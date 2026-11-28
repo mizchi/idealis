@@ -1,6 +1,6 @@
-//! Report the evidence for a rule in a Pkl specification.
+//! Report the evidence for a rule in an Idealis or Pkl specification.
 use idealis_spec::{
-    ComparisonPlan, EvaluationRevision, Evidence, GoalMeasurement, SemanticComparison,
+    ComparisonPlan, EvaluationRevision, Evidence, GoalMeasurement, SemanticComparison, Spec,
 };
 use serde::de::DeserializeOwned;
 use serde_json::json;
@@ -11,20 +11,28 @@ fn read_evidence<T: DeserializeOwned>(path: &str) -> Result<Evidence<T>, String>
     serde_json::from_str(&text).map_err(|error| format!("{path}: {error}"))
 }
 
-fn run() -> Result<(), String> {
-    let args: Vec<_> = std::env::args().skip(1).collect();
-    let [pkl, rule, mode @ ..] = args.as_slice() else {
-        return Err("usage: clause_report <spec.pkl> <rule-id> [--pin CANDIDATE | --plan CANDIDATE MAX_STATES | --assess CANDIDATE COMPARISON.json GOAL.json]".into());
-    };
+fn load_spec(path: &Path) -> Result<Spec, String> {
+    if path.extension().is_none_or(|extension| extension != "pkl") {
+        return idealis_spec::read_spec(path);
+    }
     let output = Command::new("pkl")
-        .args(["eval", "-f", "json", pkl])
+        .args(["eval", "-f", "json"])
+        .arg(path)
         .output()
         .map_err(|error| format!("pkl: {error}"))?;
     if !output.status.success() {
         return Err(String::from_utf8_lossy(&output.stderr).into_owned());
     }
     let data = String::from_utf8(output.stdout).map_err(|error| error.to_string())?;
-    let spec = idealis_spec::from_json(&data)?;
+    idealis_spec::from_json(&data)
+}
+
+fn run() -> Result<(), String> {
+    let args: Vec<_> = std::env::args().skip(1).collect();
+    let [spec, rule, mode @ ..] = args.as_slice() else {
+        return Err("usage: clause_report <spec.ideal|spec.json|spec.pkl> <rule-id> [--pin CANDIDATE | --plan CANDIDATE MAX_STATES | --assess CANDIDATE COMPARISON.json GOAL.json]".into());
+    };
+    let spec = load_spec(Path::new(spec))?;
     let report = idealis_spec::clause_report(&spec, Path::new("."), rule, 2_000_000)?;
     let output = match mode {
         [] => json!(report),

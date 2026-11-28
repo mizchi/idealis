@@ -53,7 +53,7 @@ and priorities from the model-pattern corpus.
 `entity` gives a domain concept an identity and an optional description.
 Use `entity Account "…"` for a one-line definition or
 `entity Account description = """…"""` for multiple lines. A description map
-such as `description = { ja: "口座", en: "Account" }` records translations.
+such as `description = { en: "Account", ja: "口座" }` records translations.
 Relations, parameters, and scopes refer to the same name. Rust and TypeScript
 bindings copy descriptions to the generated type, and
 `idealis-check generate <model> glossary-localized` exports all descriptions as JSON.

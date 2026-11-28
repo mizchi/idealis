@@ -5,8 +5,8 @@ import { connections, edgeCaption } from "./topology.js";
 const elk = new ELK({ algorithms: ["layered"] });
 
 function labelSize(edge, names) {
-  // Reserve room for either locale and for a single state shown by the filter.
-  const widths = [new Map(), names.ja, names.en].flatMap((locale) =>
+  // Reserve room for every locale and for a single state shown by the filter.
+  const widths = [new Map(), ...Object.values(names)].flatMap((locale) =>
     [
       edgeCaption(edge, locale),
       ...edge.states.map((state) => edgeCaption(edge, locale, state)),

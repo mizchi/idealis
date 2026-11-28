@@ -1,38 +1,12 @@
 {
-  "domains": [
-    {
-      "id": "social",
-      "name": {
-        "ja": "フォロー",
-        "en": "Following"
-      },
-      "models": ["users"]
-    },
-    {
-      "id": "publishing",
-      "name": {
-        "ja": "投稿",
-        "en": "Publishing"
-      },
-      "models": ["posts"]
-    },
-    {
-      "id": "delivery",
-      "name": {
-        "ja": "配信",
-        "en": "Delivery"
-      },
-      "models": ["relay", "queue", "consumer"]
-    },
-    {
-      "id": "timeline",
-      "name": {
-        "ja": "タイムライン",
-        "en": "Timeline"
-      },
-      "models": ["timeline"]
-    }
+  "specification": "spec.ideal",
+  "exports": [
+    "posts_publish",
+    "users_follow",
+    "users_unfollow",
+    "timeline_read"
   ],
+  "localization": { "required": ["en", "ja"], "fallback": ["en", "ja"] },
   "fragments": [
     "system.ideal",
     "types.ideal",

@@ -1,8 +1,7 @@
 # idealis-spec
 
 Idealis specifications connect domain vocabulary and natural-language rules
-to formal properties and implementation symbols. The current document
-adapter reads specifications written in Pkl. See the [language architecture](../../docs/language-architecture.md).
+to formal properties and implementation symbols. Its document adapters read native `.ideal` specifications and JSON produced from Pkl. See the [language architecture](../../docs/language-architecture.md).
 
 - `idealis_spec::links` decides what is static: unique ids, references that
   resolve, a closed vocabulary over the referenced models (every
@@ -24,6 +23,11 @@ itself, rendered to `docs/glossary.md`), `fixtures/rmodel/spec.pkl`, and
 `spec/rmodel-design.pkl`. The first two check claims through ralloy's SAT
 and rtlc. The grammar design specification uses rmodel's reference evaluator.
 See [SUPPORT.md](SUPPORT.md).
+
+## Native specifications
+
+See the [domain specification guide](../../docs/specification.md) for
+`.ideal` syntax, composition, grounding, and CLI verification.
 
 ## Toolchain vocabulary
 
@@ -50,15 +54,19 @@ stale generated vocabulary.
 ## Clause reviews
 
 A rule with separately reviewable sentences can be declared as
-`new s.ClauseRule`, where `s` is the import of `spec/Schema.pkl`.
+`rule` with `clause` blocks in `.ideal`, or as `new s.ClauseRule` in Pkl.
 Each clause has a local `id`, bilingual `text`, an optional model
 `claim`, and an optional `reviewed` revision.
 
 ```sh
 just clause-report
+just clause-report RULE-ID path/to/spec.ideal
 ```
 
-The example reports the shipment rule. It lists the clauses needing
+Without arguments, the command reports the shipment rule. The clause reviewer
+uses the reference evaluator for standalone models. For composed projects,
+`idealis-check traceability` reports the clause and its check verdict.
+The review report lists the clauses needing
 attention first, followed by the link status, correspondence review, and
 fresh reference-evaluator result for each clause. After reviewing the
 displayed sentence and its named check, record the current `revision`

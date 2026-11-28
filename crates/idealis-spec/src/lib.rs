@@ -9,6 +9,7 @@
 mod adoption;
 mod clauses;
 mod comparison;
+mod specification;
 mod vocabulary;
 pub use adoption::{
     AdoptionBlocker, EvaluationRevision, Evidence, GoalMeasurement, SemanticComparison,
@@ -20,17 +21,17 @@ pub use clauses::{
 pub use comparison::{
     Checker, CheckerReceipt, ComparisonPlan, ComparisonResult, compare_receipts, run_checker,
 };
+pub use specification::{
+    LoadedSpecification, SpecificationIndex, compile_specification, load_specification, read_spec,
+    specification_imports, symbol_site,
+};
 pub use vocabulary::{compile_vocabulary, vocabulary_uses};
 
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 
-#[derive(Clone, Debug, Deserialize, Serialize)]
-pub struct Text {
-    pub ja: String,
-    pub en: String,
-}
+pub use idealis_syntax::LocalizedText as Text;
 #[derive(Clone, Debug, Deserialize, Serialize)]
 pub struct ModelRef {
     pub path: String,
@@ -72,6 +73,8 @@ pub struct Claim {
     pub model: String,
     pub check: String,
     pub expect: String,
+    #[serde(default)]
+    pub integration: bool,
 }
 /// A sentence within a rule with its own model claim and correspondence review.
 #[derive(Clone, Debug, Deserialize)]
@@ -85,6 +88,7 @@ pub struct Clause {
 #[derive(Clone, Debug, Deserialize)]
 pub struct Rule {
     pub id: String,
+    pub context: Option<String>,
     pub text: Text,
     pub terms: Vec<String>,
     #[serde(default)]
@@ -106,7 +110,9 @@ impl Rule {
 /// An implementation checked against a model by a named test (plan 0093).
 #[derive(Clone, Debug, Deserialize)]
 pub struct Grounding {
+    pub id: Option<String>,
     pub model: String,
+    pub context: Option<String>,
     pub implementation: CodeRef,
     pub test: CodeRef,
 }
@@ -394,16 +400,24 @@ pub fn links(spec: &Spec, root: &Path) -> Vec<Problem> {
 
 /// The Japanese glossary and rules as Markdown: what jev-lint reads.
 pub fn render(spec: &Spec, source: &str) -> String {
+    fn display<'a>(text: &'a Text, language: &str) -> &'a str {
+        text.get(language)
+            .or_else(|| text.get("default"))
+            .or_else(|| text.values().next())
+            .map_or("", String::as_str)
+    }
     let mut out = format!(
         "# {}\n\n<!-- Generated from {source} by idealis-spec (plan 0092). Do not edit. -->\n",
-        spec.name.ja
+        display(&spec.name, "ja")
     );
     for group in &spec.groups {
         out.push_str(&format!("\n## {group}\n"));
         for term in spec.terms.iter().filter(|term| &term.group == group) {
             out.push_str(&format!(
                 "\n### {}（{}）\n\n{}\n\n",
-                term.name.ja, term.name.en, term.definition.ja
+                display(&term.name, "ja"),
+                display(&term.name, "en"),
+                display(&term.definition, "ja")
             ));
             out.push_str(&format!("- id: `{}`\n", term.id));
             if let Some(flow) = &term.flow {
@@ -461,7 +475,11 @@ pub fn render(spec: &Spec, source: &str) -> String {
     if !spec.rules.is_empty() {
         out.push_str("\n## rule\n");
         for rule in &spec.rules {
-            out.push_str(&format!("\n### {}\n\n{}\n\n", rule.id, rule.text.ja));
+            out.push_str(&format!(
+                "\n### {}\n\n{}\n\n",
+                rule.id,
+                display(&rule.text, "ja")
+            ));
             for claim in &rule.claims {
                 out.push_str(&format!(
                     "- `{}` の `{}` は {}\n",
@@ -469,7 +487,11 @@ pub fn render(spec: &Spec, source: &str) -> String {
                 ));
             }
             for clause in &rule.clauses {
-                out.push_str(&format!("- `{}`　{}\n", clause.id, clause.text.ja));
+                out.push_str(&format!(
+                    "- `{}`　{}\n",
+                    clause.id,
+                    display(&clause.text, "ja")
+                ));
                 if let Some(claim) = &clause.claim {
                     out.push_str(&format!(
                         "  - `{}` の `{}` は {}\n",
@@ -555,8 +577,18 @@ pub fn documents_manifest(drift: &Drift<'_>) -> Result<serde_json::Value, String
                 .collect();
             for model in models {
                 register(model, "reference");
+                let prefix = if rule
+                    .id
+                    .as_bytes()
+                    .first()
+                    .is_some_and(u8::is_ascii_uppercase)
+                {
+                    "rule"
+                } else {
+                    "native-rule"
+                };
                 comparisons.push(json!({
-                    "id": format!("rule-{}-{}", rule.id.to_ascii_lowercase(), source_id(model)),
+                    "id": format!("{prefix}-{}-{}", rule.id.to_ascii_lowercase(), source_id(model)),
                     "topic": format!("rule {} の文と、モデル {model} の宣言・action・checkの意味", rule.id),
                     "mode": "semantic",
                     "reference": {"source": source_id(model)},

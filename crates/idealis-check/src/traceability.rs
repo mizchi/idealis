@@ -2,9 +2,10 @@ use idealis_check::{Kind, conform, project, questions};
 use idealis_spec::{Claim, Rule};
 use serde::Serialize;
 use serde_json::{Value, json};
-use std::path::Path;
+use std::{collections::BTreeMap, path::Path};
 
 enum Query<'a> {
+    All,
     Rule(&'a str),
     Check { model: &'a str, check: &'a str },
 }
@@ -30,15 +31,20 @@ impl Status {
     }
 }
 
-pub(crate) fn run(spec_path: &str, mut flags: &[String]) {
-    let mut query = None;
+pub(crate) fn run(spec_path: &str, mut flags: &[String], workspace: bool) {
+    let mut query = workspace.then_some(Query::All);
+    let mut require_integration = false;
     let mut root = None;
     let mut document = None;
     let mut budget = None;
     while let [flag, args @ ..] = flags {
         match (flag.as_str(), args) {
+            ("--require-integration", rest) if workspace && !require_integration => {
+                require_integration = true;
+                flags = rest;
+            }
             ("--rule", [id, rest @ ..]) if query.is_none() => {
-                query = Some(Query::Rule(id));
+                query = Some(Query::Rule(id.strip_prefix('#').unwrap_or(id)));
                 flags = rest;
             }
             ("--check", [model, check, rest @ ..]) if query.is_none() => {
@@ -71,6 +77,7 @@ pub(crate) fn run(spec_path: &str, mut flags: &[String]) {
         Path::new(root.unwrap_or(".")),
         document,
         budget.unwrap_or_else(|| idealis_check::Budget::default().states),
+        require_integration,
     );
     let (status, output) = result.unwrap_or_else(|error| crate::fail(&error));
     println!("{}", serde_json::to_string_pretty(&output).expect("JSON"));
@@ -85,13 +92,16 @@ fn report(
     root: &Path,
     document: Option<&str>,
     budget: usize,
+    require_integration: bool,
 ) -> Result<(Status, Value), String> {
     let read =
         |path: &str| std::fs::read_to_string(path).map_err(|error| format!("{path}: {error}"));
-    let spec = idealis_spec::from_json(&read(spec_path)?)?;
+    let spec = idealis_spec::read_spec(Path::new(spec_path))?;
     let rendered = document.map(read).transpose()?;
     let mut status = Status::Matched;
     let mut rules = Vec::new();
+    let mut integration_count = 0;
+    let mut models = BTreeMap::new();
     for rule in &spec.rules {
         if matches!(query, Query::Rule(id) if id != rule.id) {
             continue;
@@ -115,7 +125,23 @@ fn report(
             if let Some(clause) = clause {
                 row["clause"] = json!({"id": clause.id, "text": clause.text});
             }
-            let claim_status = match evidence(root, claim, budget) {
+            if claim.integration {
+                integration_count += 1;
+                row["integration"] = json!(true);
+            }
+            let model = models.entry(claim.model.as_str()).or_insert_with(|| {
+                project::load_spec_model(&root.join(&claim.model).to_string_lossy())
+            });
+            let result = model.as_ref().map_err(Clone::clone).and_then(|model| {
+                if claim.integration {
+                    if model.integration_contexts.len() < 2 {
+                        return Err(format!("{}: facade needs a shared state with write and read ports in different bounded contexts", claim.model));
+                    }
+                    row["contexts"] = json!(model.integration_contexts);
+                }
+                evidence(&model.model, claim, budget)
+            });
+            let claim_status = match result {
                 Ok(evidence) => {
                     let broken = claim.check != idealis_model::DECLARATIONS
                         && evidence["diagnostics"].as_array().is_some_and(|entries| {
@@ -152,6 +178,9 @@ fn report(
         if let (Some(path), Some(rendered)) = (document, rendered.as_deref()) {
             row["document"] = locate_rule(path, rendered, rule)?;
         }
+        if let Some(context) = &rule.context {
+            row["context"] = json!(context);
+        }
         if let Some(reason) = &rule.unformalized {
             row["unformalized"] = json!(reason);
         }
@@ -164,10 +193,14 @@ fn report(
         }
         status = Status::Unlinked;
     }
-    Ok((
-        status,
-        json!({"spec": spec.id, "source": spec_path, "status": status, "rules": rules}),
-    ))
+    let mut output =
+        json!({"spec": spec.id, "source": spec_path, "status": status, "rules": rules});
+    if require_integration && integration_count == 0 {
+        status = Status::Invalid;
+        output["status"] = json!(status);
+        output["diagnostic"] = json!("specification contains no cross-context integration claim");
+    }
+    Ok((status, output))
 }
 
 fn locate_rule(path: &str, rendered: &str, rule: &Rule) -> Result<Value, String> {
@@ -179,7 +212,13 @@ fn locate_rule(path: &str, rendered: &str, rule: &Rule) -> Result<Value, String>
     let (Some((line, _)), None) = (matches.next(), matches.next()) else {
         return Err(format!("{path}: expected one heading for {}", rule.id));
     };
-    let expected = format!("\n{}\n\n", rule.text.ja);
+    let text = rule
+        .text
+        .get("ja")
+        .or_else(|| rule.text.get("default"))
+        .or_else(|| rule.text.values().next())
+        .ok_or_else(|| format!("{path}: {} has no rule text", rule.id))?;
+    let expected = format!("\n{text}\n\n");
     if !rendered
         .lines()
         .skip(line + 1)
@@ -194,10 +233,8 @@ fn locate_rule(path: &str, rendered: &str, rule: &Rule) -> Result<Value, String>
     Ok(json!({"path": path, "line": line + 1}))
 }
 
-fn evidence(root: &Path, claim: &Claim, budget: usize) -> Result<Value, String> {
-    let path = root.join(&claim.model);
-    let (model, _) = project::load_model_source(&path.to_string_lossy())?;
-    let question = questions(&model)
+fn evidence(model: &idealis_model::Model, claim: &Claim, budget: usize) -> Result<Value, String> {
+    let question = questions(model)
         .into_iter()
         .find(|question| question.name == claim.check)
         .ok_or_else(|| format!("{}: no check named {}", claim.model, claim.check))?;
@@ -211,5 +248,5 @@ fn evidence(root: &Path, claim: &Claim, budget: usize) -> Result<Value, String> 
             claim.model, claim.expect, claim.check
         ));
     }
-    conform::witness(&model, &claim.check, budget)
+    conform::witness(model, &claim.check, budget)
 }

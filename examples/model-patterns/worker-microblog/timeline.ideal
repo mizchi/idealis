@@ -1,14 +1,18 @@
+belongs_to #timeline #timeline
+
 description = {
-  ja: """初回反映でタイムライン行を作る。
-閲覧時は現在のフォローを確認する。""",
-  en: """Creates timeline rows on first delivery.
-Checks current follows on read.""",
+  en:
+    #|Creates timeline rows on first delivery.
+    #|Checks current follows on read.
+  ja:
+    #|初回反映でタイムライン行を作る。
+    #|閲覧時は現在のフォローを確認する。
 }
 
-var @appliedOnInitial: set Post
+var #@appliedOnInitial: set Post
 init { no @entries, no @applied, no @appliedOnInitial, no @replayed }
 
-behavior @apply(p: Post, author: User) {
+behavior #@apply(p: Post, author: User) {
   guard { some p.@inFlight, author in p.@authors }
   update {
     if { p not in @applied } then {
@@ -25,6 +29,6 @@ behavior @apply(p: Post, author: User) {
   }
 }
 
-behavior @read(reader: User, p: Post, author: User) {
+behavior #@read(reader: User, p: Post, author: User) {
   guard { p in reader.@entries, author in p.@authors, author in reader.@follows }
 }

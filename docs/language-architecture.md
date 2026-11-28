@@ -9,10 +9,10 @@
 | 構文       | `.ideal` の表記、構文木、ソース位置                        | `idealis-syntax`                                               |
 | モデル     | 名前解決、型検査、検査済みの宣言・式・性質                 | `idealis-syntax` の `Model` と `CheckedModel`                  |
 | 意味論     | 初期状態、操作の有効性、同時更新、スコープ逸脱             | `idealis_semantics::reference`                                 |
-| 仕様の対応 | ユビキタス言語、自然言語の規則、モデルの性質と実装への参照 | `idealis-spec`。現在の文書入力は Pkl                           |
+| 仕様の対応 | ユビキタス言語、自然言語の規則、モデルの性質と実装への参照 | `idealis-spec`。文書入力は .ideal または Pkl の JSON 出力      |
 | 検査と照合 | 検査器の選択、予算、判定、反例、実装観測と ITF             | `idealis-check`、各検査器、`idealis-core` のポータブル実行 API |
 
-今回の分離では `idealis-syntax` を `idealis-semantics` が参照する。型生成と Alloy・TLA+ への変換は `idealis-model` に置き、構文と参照評価器の型を同 crate からも利用できるようにする。`idealis-core` はポータブルな実行 API を持つ。今の `FiniteModel` は、状態と遷移を列挙した実行・再生用の形式。型検査済みの宣言モデルから生成できる形として位置づける。規則と用語は安定した ID で参照し、形式的な性質、検査結果、実装上の観測をたどれるようにする。自然言語の規則を `.ideal` に書く構文は設計中。
+今回の分離では `idealis-syntax` を `idealis-semantics` が参照する。型生成と Alloy・TLA+ への変換は `idealis-model` に置き、構文と参照評価器の型を同 crate からも利用できるようにする。`idealis-core` はポータブルな実行 API を持つ。今の `FiniteModel` は、状態と遷移を列挙した実行・再生用の形式。型検査済みの宣言モデルから生成できる形として位置づける。規則と用語は安定した ID で参照し、形式的な性質、検査結果、実装上の観測をたどれるようにする。自然言語の規則と形式モデルの対応は `.ideal` の `specification` に書く。
 
 意味論は操作をしたとき何が起こるかを決める。探索予算、検査器の対応範囲、反例を発見したかは検査結果に記録する。各バックエンドは検査済みモデルを受け取り、結果と証拠は元のモデルで照合できるようにする。[核の意味論](kernel-semantics.md) · [検査器の契約](backend-contract.md)
 
@@ -22,7 +22,7 @@
 
 有限スコープは、たとえば「蔵書1冊、名前付き会員2人」という一回のモデル化の前提になる。SAT に何状態まで渡すか、探索にどれだけ予算を使うかは実行時に指定する。現行の `scope Copy = 1` はモデルに残し、SAT のトレース長には `--sat-steps` を使う。蔵書数を変えれば問いの対象が変わり、トレース長を変えれば同じ問いに対して得られる証拠が変わる。
 
-検証計画を導入するなら、最小の単位は「モデルの参照、性質名、期待する判定、必要な証拠」とする。各実行は検査器・上限・予算を指定し、結果には実際に使ったスコープとカバレッジを残す。次の表は図書館で必要な証拠の例。現時点では個別コマンドで実行でき、計画を記述する新しい構文は保留する。
+`claim` にはモデルの性質名と期待する判定を書く。複数の規則は `idealis-check spec-check` でまとめて検査できる。次の表は図書館の性質に必要な証拠を示す。
 
 | 性質             | 期待       | 合格に必要な証拠                                                 |
 | ---------------- | ---------- | ---------------------------------------------------------------- |
@@ -35,89 +35,46 @@
 
 同じソースから生成した TLA+ では、TLC 2.19 が `LoanIsRecorded` の正常版で4状態を検査し、貸出履歴の更新を外した対照では最初の貸出で違反を返した。参照・明示・SAT・rprob もその対照を検出した。`RenCanBorrow` の生成物は条件の否定を不変条件にするため、TLC の違反が到達の証拠になる。この判定の読み替えは TLA+ 変換側が負い、業務側では `reachable` のまま書ける。[生成器の実行例](../crates/idealis-model/examples/emit.rs) · [期待判定の CLI 契約](../crates/idealis-check/README.md#check-an-expected-verdict-in-ci)
 
-## モデルを公開して別のファイルで組み合わせる案
+## モデルを接続して検査する
 
-ひとつのファイルに複数の `model Name { ... }` を置き、それぞれで状態、初期条件、操作、性質をまとめる。`export model` は、その宣言を別ファイルの名前解決で引けるようにする。インポートが解決するモデルの識別子は、ファイルを解決した結果と公開名の組とする。モデルの版は検査結果に別に記録できる。実行時の状態は、組み合わせ先でインスタンスを宣言したときに割り当てる。
+構成モデルは `.project.json` に部品と共有状態へのポート接続を指定する。部品は名前空間ごとに内部状態を持つ。同じ部品を複数回使う場合も、インスタンスごとに状態と接続を分ける。部品の型、ポートのアクセス権、共有状態の所有権を検査し、外部に公開する操作はプロジェクトの `exports` に列挙する。[モデルの接続例](../examples/model-patterns/worker-microblog/model.project.json)
 
-組み合わせも `model` で宣言する。本体の `instance` が部品の割り当てを、`connect` が接続を表すので、`composed` という修飾子は省く。組み合わせモデルにも独自の状態・操作を書ける。たとえば通知版では、会員管理と貸出の部品に加えて、通知を受け取った側の状態と通知を届ける操作を持てる。
+仕様では `import { #id } from "./source.ideal"` で名前を取り込む。ルールの所属は境界コンテキストで表し、`claim` はその性質を確かめるモデルを参照する。境界間の性質は `integration` に書き、ルートの `facade` が指す構成モデルで検査する。モデル側の `belongs_to` と仕様側の所属が食い違えば、宣言位置を報告する。[仕様と検査の実例](../examples/model-patterns/worker-microblog/public.ideal) · [仕様の書式](specification.md)
 
-共有型を一度だけ宣言し、貸出と会員管理の両方から参照する。`import` はファイル先頭に置き、複数のモデルに共通で使える。パスは `import` を書いたファイルからの相対パスとし、取り込む名前は波括弧に列挙する。
+貸出部品を会員管理へ直接つなぐと `BorrowRequiresActive` が成立する。通知経由の接続では、会員を停止した直後に通知が届く前に貸し出す2手の反例が出る。同じ性質を接続ごとに調べることで、部品をまたぐ前提を確認できる。[貸出と会員管理の照合](../examples/model-patterns/library-membership/README.md#同じ業務ルールを二つの接続で検査する)
+
+## 業務ルールと検査式を並べる案
+
+**検討中・構文未確定。** 同じモデルに属する業務ルールと検査式を、一つの `.ideal` ファイルで並べて読める形を検討する。業務文、検査式、検査結果は処理系でそれぞれ扱う。複数モデルで共有する規則は `claim`、境界をまたぐ規則は `integration` で検査対象を指定する。
+
+次は自然言語のルールにモデルの不変条件を直接添える構文案。
 
 ```ideal
-// library-types.ideal
-export entity Copy
-export enum Member = Aki | Ren
-```
-
-```ideal
-// library.ideal
-import { Copy, Member } from "./library-types.ideal"
-
-export model Membership {
-  export var activeMembers: set Member
-  init { activeMembers = Member }
-
-  behavior suspend(m: Member) {
-    guard { m in activeMembers }
-    update { activeMembers = activeMembers - m }
+rule #microblog.ack-after-write {
+  text = {
+    en: "Every acknowledged post has been applied to the timeline.",
+    ja: "ACK 済みの投稿はすべてタイムラインに反映済みである。",
   }
-}
 
-export model Library {
-  port read eligible: set Member
-  var borrower: Copy -> lone Member
-  init { no borrower }
-
-  export behavior borrow(c: Copy, m: Member) {
-    guard { m in eligible, no c.borrower }
-    update { borrower = borrower + (c -> m) }
+  invariant #AckAfterWrite {
+    acked in applied
   }
 }
 ```
 
-`export var` で公開するのは外から読み取れる状態で、更新は所有するモデルの操作が行う。取り込んだ型を別ファイルでも使う場合は、定義元から取り込む。たとえば次の `scope Copy` は、貸出モデルが参照しているのと同じ `Copy` を指定する。
-
-```ideal
-// lending-check.ideal
-import { Copy } from "./library-types.ideal"
-import { Library as LoanLibrary, Membership } from "./library.ideal"
-
-export model Lending {
-  instance members = Membership
-  instance loans = LoanLibrary
-  connect loans.eligible <- members.activeMembers
-
-  transition BorrowRequiresActive on loans.borrow {
-    m in before(members.activeMembers)
-  }
-
-  scope Copy = 1
-}
-```
-
-`as` は参照先のファイルと公開名を保ったまま、読み込む側で使う名前を指定する。`LoanLibrary` はモデル宣言への参照で、`loans` が状態を持つインスタンス。`on loans.borrow` は、その操作の引数を性質に束縛する。読み込めないファイル、存在しない公開名、同じファイル内での名前衝突は `import` の該当箇所で報告する。循環する読み込みでは、参照が戻った経路も示す。
-
-インスタンスごとに状態の持ち主を区別する。たとえば `instance branchLoans = Library` を追加すると、その支店には独自の `borrower` ができる。両方の貸出インスタンスを同じ会員管理に接続することもできる。接続時は共有する型の同一性、ポートの型とアクセス権、必須ポートの接続漏れを検査する。操作はインスタンスごとに一つずつ選んで実行し、初期状態は各インスタンスの初期条件を満たす組から作る。複数モデルの操作を一手で同期させたいケースは、同期の書き方と意味を別途詰める。
-
-公開した `Lending` は、`Library` と同じように別ファイルからインポートして部品にできる。外から参照できる操作や状態は `Lending` 自身が公開する。未接続の必須ポートがあるかは接続を解決して判断する。たとえば `Lending` は会員管理を接続し、有限スコープを与えているので、その組み合わせを一つの検査対象として選べる。
-
-部品の型検査は接続前に行える。未接続の必須ポートを持つ部品の振る舞いを検査するときは、ポートに値を供給するテスト用の環境を接続する。組み合わせたときも、部品内の性質は各インスタンスに対して調べられる。部品にまたがる性質と検査用の有限スコープは、両方を参照できるモデルに置く。非公開の操作も探索では実行できる。たとえば `suspend` を公開しなくても、停止後の貸出に至る経路は調べられる。モデルの中に別の `model` を宣言する場合の名前解決や公開範囲は、まずファイル直下の複数宣言で検証してから決める。
-
-この構文は設計案。既存の実装で同じ判断を試すと、貸出部品は `eligible: set Member` を読み取りポートとして型検査できた。直接接続では `BorrowRequiresActive` が成立し、通知を挟む接続では「Aki を停止 → 通知が届く前に Aki が借りる」の2手で違反した。まずモデルをファイル単位で集めて名前を解決し、接続を既存の部品リンカーへ渡すと、この判定を移行前後の対照に使える。[現行の貸出・会員管理モデル](../examples/model-patterns/library-membership/README.md#接続を変える)
-
-短文投稿サービスでは、ユーザー・投稿・Queue・タイムラインに送信 relay と consumer を接続した。consumer が反映済みの投稿に対して配信 ID 付きの ACK 要求を出し、Queue が別のステップで受理する。これで、古い配信への要求が新しい配信を ACK してしまう故障まで調べられた。同期的な呼び出しを構文に加える場合は、この二段階の通信とは別に意味を定義する。[構文案と実行結果](../examples/model-patterns/worker-microblog/README.md)
+この案では不変条件の宣言からルールとの参照を生成する。構文を決める前に、既存の `claim` と同じ検査式・期待判定・反例を得られること、`spec-index` で定義位置と参照を双方向に引けることを実例で確認する。ファイルを分ける場合も `.ideal` を使う前提で検討する。
 
 ## 再利用できる実装
 
 Idealis が接続層を通して外部形式やエンジンを利用する。TLA+ のパーサー、コンパイラー、探索器や Alloy・SMT-LIB の実装は、Idealis 固有の用語や `.ideal` への依存を持たずに単独で使えるようにする。
 
-| 名前                                               | 位置づけ                                                                   |
-| -------------------------------------------------- | -------------------------------------------------------------------------- |
-| `rtla`・`rtla-compiler`・`rtlc`・`ralloy`・`rusmt` | 他の形式に対応する再利用可能な Rust 実装                                   |
-| `idealis-spec`                                     | Idealis の用語、規則、性質、実装の対応                                     |
-| `rprob`                                            | ProB に着想を得た Idealis 向け探索器。将来の名前の候補は `idealis-explore` |
-| `rquint`                                           | Quint IR から TLA+ への変換器。独立配布時の名前の候補は `quint-to-tla`     |
-| `idealis-check`                                    | Idealis の検査・照合 CLI。将来の入口の候補は `idealis check`               |
+| 名前                                               | 位置づけ                                 |
+| -------------------------------------------------- | ---------------------------------------- |
+| `rtla`・`rtla-compiler`・`rtlc`・`ralloy`・`rusmt` | 他の形式に対応する再利用可能な Rust 実装 |
+| `idealis-spec`                                     | Idealis の用語、規則、性質、実装の対応   |
+| `rprob`                                            | ProB に着想を得た Idealis 向け探索器     |
+| `rquint`                                           | Quint IR から TLA+ への変換器            |
+| `idealis-check`                                    | Idealis の検査・照合 CLI                 |
 
 ## 移行
 

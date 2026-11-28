@@ -8,6 +8,10 @@ pub use numeric::validate as validate_integer_bounds;
 pub use refinement::{Refinement, RefinementOperand};
 use std::fmt;
 pub use structured::{Case, Sequence, ValueDomain, ValueType, Variant};
+pub use syntax::specification::{
+    Claim as SpecificationClaim, Specification, Symbol as SpecificationSymbol, parse_specification,
+    parse_specification_module,
+};
 pub use syntax::vocabulary::{
     LocalizedText, Vocabulary, VocabularyRole, VocabularyTerm, parse_vocabulary,
 };
@@ -16,7 +20,10 @@ pub use syntax::{
     Formula, INT, Int, IntCompare, Model, Mult, NAT, Phase, Quantifier, Record, Relation, Scope,
     SetOp, Shape, TemporalCheck, TransitionCheck,
 };
-pub use syntax::{atoms as atom_count, transition_predicate, valid_term_id};
+pub use syntax::{
+    atoms as atom_count, text_width_warnings, transition_predicate, valid_language_tag,
+    valid_term_id,
+};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ErrorKind {
@@ -101,9 +108,12 @@ pub fn parse_diagnostic(source: &str) -> Result<Model, ParseDiagnostic> {
 /// A checked model with source offsets in characters.
 pub struct LocatedModel<M = Model> {
     pub model: M,
+    pub model_offset: usize,
     pub declarations: std::collections::BTreeMap<String, usize>,
     /// Source descriptions keyed by the character offset of the declaration.
     pub descriptions: std::collections::BTreeMap<usize, std::collections::BTreeMap<String, String>>,
+    /// Expected domain and bounded context, keyed by source offset.
+    pub context_memberships: std::collections::BTreeMap<usize, (String, String)>,
     pub term_locations: std::collections::BTreeMap<String, usize>,
     /// Mutable state read by each declaration, including expanded derived expressions.
     pub state_reads: std::collections::BTreeMap<usize, std::collections::BTreeSet<String>>,
@@ -185,17 +195,21 @@ pub fn parse_located(source: &str) -> Result<LocatedModel, ParseDiagnostic> {
 pub fn parse_located_checked(source: &str) -> Result<LocatedModel<CheckedModel>, ParseDiagnostic> {
     let LocatedModel {
         model,
+        model_offset,
         declarations,
         term_locations,
         descriptions,
+        context_memberships,
         state_reads,
         update_branches,
     } = parse_located(source)?;
     Ok(LocatedModel {
         model: CheckedModel(model),
+        model_offset,
         declarations,
         term_locations,
         descriptions,
+        context_memberships,
         state_reads,
         update_branches,
     })

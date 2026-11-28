@@ -27,10 +27,27 @@ export function connections(components) {
   );
 }
 
-export function stateNames(terms, model, language) {
+export function translation(text, language, fallback) {
+  const tag = [language, "default", ...fallback].find(
+    (tag) => typeof text?.[tag] === "string" && text[tag].trim(),
+  );
+  return tag === undefined ? undefined : { tag, value: text[tag] };
+}
+
+export function translationLabel(entry, language) {
+  if (!entry) return undefined;
+  return entry.tag === "default" || entry.tag === language
+    ? entry.value
+    : entry.value + "（" + language + " 訳なし）";
+}
+
+export function stateNames(terms, model, language, fallback = []) {
   const names = new Map();
   for (const term of terms) {
-    const name = term.name?.[language];
+    const name = translationLabel(
+      translation(term.name, language, fallback),
+      language,
+    );
     if (!name) continue;
     for (const link of Array.isArray(term.model) ? term.model : []) {
       if (link.path === model && !names.has(link.name))

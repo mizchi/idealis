@@ -1,5 +1,5 @@
 use serde_json::{Value, json};
-use std::{collections::BTreeSet, fs, path::Path};
+use std::{collections::BTreeSet, path::Path};
 
 pub(crate) fn run(path: &str, state: &str, flags: &[String]) -> Result<Value, String> {
     let options = match flags {
@@ -20,9 +20,7 @@ pub(crate) fn run(path: &str, state: &str, flags: &[String]) -> Result<Value, St
         "derivations": impact.derivations,
     });
     if let Some((spec_path, root)) = options {
-        let source =
-            fs::read_to_string(spec_path).map_err(|error| format!("{spec_path}: {error}"))?;
-        let spec = idealis_spec::from_json(&source)?;
+        let spec = idealis_spec::read_spec(Path::new(spec_path))?;
         let model = Path::new(path)
             .canonicalize()
             .map_err(|error| format!("{path}: {error}"))?;
@@ -52,10 +50,14 @@ pub(crate) fn run(path: &str, state: &str, flags: &[String]) -> Result<Value, St
             .collect();
         let groundings: Vec<_> = spec.groundings.iter()
             .filter(|link| same_model(&link.model))
-            .map(|link| json!({
-                "implementation": {"path": link.implementation.path, "symbol": link.implementation.symbol},
-                "test": {"path": link.test.path, "symbol": link.test.symbol},
-            }))
+            .map(|link| {
+                let mut grounding = json!({
+                    "implementation": {"path": link.implementation.path, "symbol": link.implementation.symbol},
+                    "test": {"path": link.test.path, "symbol": link.test.symbol},
+                });
+                if let Some(id) = &link.id { grounding["id"] = json!(id); }
+                grounding
+            })
             .collect();
         report["rules"] = json!(rules);
         report["groundings"] = json!(groundings);

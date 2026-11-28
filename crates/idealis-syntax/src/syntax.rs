@@ -502,6 +502,99 @@ const TRIPLE_QUOTE: &[char] = &['"', '"', '"'];
 // No ordinary token can begin with a newline. Keep block strings distinct
 // from quoted reasons and the legacy one-line entity syntax.
 const BLOCK_STRING_TOKEN: char = '\n';
+const LINE_STRING_TOKEN: char = '\r';
+const LINE_STRING_START: &[char] = &['#', '|'];
+
+fn line_string_token(characters: &[char], position: &mut usize) -> String {
+    let mut token = String::from(LINE_STRING_TOKEN);
+    loop {
+        *position += LINE_STRING_START.len();
+        if characters.get(*position) == Some(&' ') {
+            *position += 1;
+        }
+        let start = *position;
+        while characters.get(*position).is_some_and(|&c| c != '\n') {
+            *position += 1;
+        }
+        let line = &characters[start..*position];
+        token.extend(line.strip_suffix(&['\r']).unwrap_or(line));
+        if *position == characters.len() {
+            break;
+        }
+        let mut next = *position + 1;
+        while matches!(characters.get(next), Some(' ' | '\t')) {
+            next += 1;
+        }
+        if !characters[next..].starts_with(LINE_STRING_START) {
+            break;
+        }
+        token.push('\n');
+        *position = next;
+    }
+    token
+}
+
+fn line_width(line: &str) -> usize {
+    if (line.starts_with('/') || line.starts_with("./") || line.starts_with("../"))
+        && !line.contains(char::is_whitespace)
+    {
+        return 0;
+    }
+    let mut rest = line;
+    let mut width = 0;
+    while let Some(start) = rest.find("://") {
+        let scheme = rest[..start]
+            .trim_end_matches(|c: char| c.is_ascii_alphanumeric() || matches!(c, '+' | '-' | '.'));
+        if scheme.len() == start {
+            width += rest[..start + 3].chars().count();
+            rest = &rest[start + 3..];
+            continue;
+        }
+        width += scheme.chars().count();
+        let url = &rest[start + 3..];
+        let end = url.find(|c: char| c.is_whitespace() || matches!(c, ')' | ']' | '>' | '"'));
+        rest = end.map_or("", |end| &url[end..]);
+    }
+    width + rest.chars().count()
+}
+
+fn warn_text(characters: &[char], start: usize, end: usize, warnings: &mut Vec<(usize, usize)>) {
+    let source: String = characters[start..end].iter().collect();
+    let line_literal = source.starts_with("#|");
+    let delimiter = if source.starts_with("\"\"\"") { 3 } else { 1 };
+    let (body, mut offset) = if line_literal {
+        (source.as_str(), start)
+    } else {
+        (
+            &source[delimiter..source.len() - delimiter],
+            start + delimiter,
+        )
+    };
+    for original in body.split('\n') {
+        let line = original.strip_suffix('\r').unwrap_or(original);
+        let body = if line_literal {
+            let content = line
+                .trim_start_matches([' ', '\t'])
+                .strip_prefix("#|")
+                .unwrap_or(line);
+            content.strip_prefix(' ').unwrap_or(content)
+        } else {
+            line
+        };
+        let width = line_width(body.trim());
+        if width > 140 {
+            let prefix = line.len() - body.len();
+            warnings.push((offset + line[..prefix].chars().count(), width));
+        }
+        offset += original.chars().count() + 1;
+    }
+}
+
+pub fn text_width_warnings(source: &str) -> Result<Vec<(usize, usize)>, ParseDiagnostic> {
+    let mut warnings = Vec::new();
+    lex(source, true, Some(&mut warnings))?;
+    Ok(warnings)
+}
 
 fn definition_token(characters: &[char], position: &mut usize) -> Result<String, Error> {
     if characters[*position..].starts_with(TRIPLE_QUOTE) {
@@ -554,7 +647,7 @@ fn valid_definition(text: &str) -> bool {
             .all(|c| c == '\n' || c == '\t' || definition_character(c))
 }
 
-fn valid_language_tag(tag: &str) -> bool {
+pub fn valid_language_tag(tag: &str) -> bool {
     let mut parts = tag.split('-');
     let first = parts.next().unwrap_or_default();
     (1..=8).contains(&first.len())
@@ -579,13 +672,13 @@ pub fn valid_term_id(id: &str) -> bool {
 }
 
 fn tokens(source: &str) -> Result<(Vec<String>, Vec<usize>), ParseDiagnostic> {
-    lex(source, false)
+    lex(source, false, None)
 }
 
 pub(crate) fn component_slots(
     source: &str,
 ) -> Result<Vec<(std::ops::Range<usize>, String)>, ParseDiagnostic> {
-    let (tokens, offsets) = lex(source, true)?;
+    let (tokens, offsets) = lex(source, true, None)?;
     let bytes: Vec<_> = source.char_indices().map(|(byte, _)| byte).collect();
     Ok(tokens
         .into_iter()
@@ -598,7 +691,11 @@ pub(crate) fn component_slots(
         .collect())
 }
 
-fn lex(source: &str, component: bool) -> Result<(Vec<String>, Vec<usize>), ParseDiagnostic> {
+fn lex(
+    source: &str,
+    component: bool,
+    mut warnings: Option<&mut Vec<(usize, usize)>>,
+) -> Result<(Vec<String>, Vec<usize>), ParseDiagnostic> {
     let mut tokens = Vec::new();
     let mut offsets = Vec::new();
     let characters: Vec<char> = source.chars().collect();
@@ -617,13 +714,19 @@ fn lex(source: &str, component: bool) -> Result<(Vec<String>, Vec<usize>), Parse
         }
         let start = position;
         offsets.push(start);
-        if character == '"' {
-            tokens.push(
+        if character == '"' || characters[position..].starts_with(LINE_STRING_START) {
+            let token = if character == '"' {
                 definition_token(&characters, &mut position).map_err(|error| ParseDiagnostic {
                     error,
                     offset: Some(start),
-                })?,
-            );
+                })?
+            } else {
+                line_string_token(&characters, &mut position)
+            };
+            if let Some(warnings) = warnings.as_deref_mut() {
+                warn_text(&characters, start, position, warnings);
+            }
+            tokens.push(token);
             continue;
         }
         let slot = component
@@ -661,6 +764,9 @@ fn lex(source: &str, component: bool) -> Result<(Vec<String>, Vec<usize>), Parse
 struct Locations {
     named: BTreeMap<String, usize>,
     descriptions: BTreeMap<usize, BTreeMap<String, String>>,
+    model_offset: usize,
+    context_memberships: BTreeMap<usize, (String, String)>,
+    spec_symbols: Vec<specification::Symbol>,
     terms: BTreeMap<String, usize>,
     facts: Vec<usize>,
     init: Vec<usize>,
@@ -755,6 +861,7 @@ impl Locations {
     }
 }
 
+pub(crate) mod specification;
 pub(crate) mod vocabulary;
 
 #[derive(Default)]
@@ -818,7 +925,45 @@ impl Parser {
         Ok(token)
     }
 
+    fn symbol_name(&mut self) -> Result<String, Error> {
+        if self.take("#")
+            && self.offsets.get(self.position) != Some(&(self.offsets[self.position - 1] + 1))
+        {
+            return Err(Error::syntax("expected a name immediately after #"));
+        }
+        self.name()
+    }
+
+    fn hash_id(&mut self) -> Result<String, Error> {
+        self.expect("#")?;
+        let mut end = self.offsets[self.position - 1] + 1;
+        let mut id = String::new();
+        while self.offsets.get(self.position) == Some(&end) {
+            let token = self.peek();
+            if !token
+                .bytes()
+                .all(|c| c.is_ascii_alphanumeric() || matches!(c, b'-' | b'.' | b'_'))
+            {
+                break;
+            }
+            end += token.len();
+            id.push_str(token);
+            self.position += 1;
+        }
+        if id.is_empty() {
+            return Err(Error::syntax("expected an ID after #"));
+        }
+        Ok(id)
+    }
+
     fn term_id(&mut self) -> Result<String, Error> {
+        if self.peek() == "#" {
+            let id = self.hash_id()?;
+            if valid_term_id(&id) {
+                return Ok(id);
+            }
+            return Err(Error::syntax("expected an ID such as #delivery.queue"));
+        }
         let id = self
             .peek()
             .strip_prefix('"')
@@ -831,7 +976,7 @@ impl Parser {
 
     fn declared_name(&mut self) -> Result<String, Error> {
         let offset = self.offsets.get(self.position).copied();
-        let name = self.name()?;
+        let name = self.symbol_name()?;
         self.locations
             .named
             .insert(name.clone(), offset.expect("name was read"));
@@ -861,8 +1006,9 @@ impl Parser {
 
     fn model(&mut self) -> Result<Model, Error> {
         self.expect("model")?;
+        self.locations.model_offset = self.offsets[self.position - 1];
         let mut model = Model {
-            name: self.name()?,
+            name: self.symbol_name()?,
             sigs: Vec::new(),
             entity_definitions: BTreeMap::new(),
             entity_translations: BTreeMap::new(),
@@ -896,29 +1042,24 @@ impl Parser {
                 "description" => {
                     self.position += 1;
                     self.expect("=")?;
-                    self.expect("{")?;
-                    let descriptions = self.description_entries()?;
-                    for (tag, text) in &descriptions {
-                        if !valid_language_tag(tag) || tag == "default" {
-                            return Err(Error::syntax(format!(
-                                "invalid description language tag {tag:?}"
-                            )));
-                        }
-                        if !valid_definition(text) {
-                            return Err(Error::syntax(format!(
-                                "expected a nonempty description with printable text for {tag}"
-                            )));
-                        }
-                    }
+                    let descriptions = self.localized_text()?;
                     self.locations
                         .descriptions
                         .insert(self.offsets[start], descriptions);
+                }
+                "belongs_to" => {
+                    self.position += 1;
+                    let domain = self.term_id()?;
+                    let context = self.term_id()?;
+                    self.locations
+                        .context_memberships
+                        .insert(self.offsets[start], (domain, context));
                 }
                 "term" => {
                     self.position += 1;
                     let id = self.term_id()?;
                     self.expect("for")?;
-                    let target = self.name()?;
+                    let target = self.symbol_name()?;
                     if model.term_bindings.insert(target.clone(), id).is_some() {
                         return Err(Error::syntax(format!("more than one term binds {target}")));
                     }
@@ -926,14 +1067,14 @@ impl Parser {
                 }
                 "derive" => {
                     self.position += 1;
-                    let name = self.name()?;
+                    let name = self.symbol_name()?;
                     self.expect("=")?;
                     let value = self.expression(0)?;
                     model.derivations.push((name, value));
                 }
                 "enum" => {
                     self.position += 1;
-                    let name = self.name()?;
+                    let name = self.symbol_name()?;
                     self.expect("=")?;
                     let mut members = vec![self.declared_name()?];
                     while self.take("|") {
@@ -943,19 +1084,19 @@ impl Parser {
                 }
                 "type" => {
                     self.position += 1;
-                    let name = self.name()?;
+                    let name = self.symbol_name()?;
                     self.expect("=")?;
-                    let mut children = vec![self.name()?];
+                    let mut children = vec![self.symbol_name()?];
                     while self.take("+") {
-                        children.push(self.name()?);
+                        children.push(self.symbol_name()?);
                     }
                     model.sums.push((name, children));
                 }
                 "sequence" => {
                     self.position += 1;
-                    let name = self.name()?;
+                    let name = self.symbol_name()?;
                     self.expect("=")?;
-                    let element = self.name()?;
+                    let element = self.symbol_name()?;
                     self.expect(",")?;
                     self.expect("max")?;
                     self.expect("=")?;
@@ -964,13 +1105,13 @@ impl Parser {
                 }
                 "variant" => {
                     self.position += 1;
-                    let name = self.name()?;
+                    let name = self.symbol_name()?;
                     self.expect("=")?;
                     let mut cases = Vec::new();
                     loop {
                         let tag = self.declared_name()?;
                         let payload = if self.take("(") {
-                            let t = self.name()?;
+                            let t = self.symbol_name()?;
                             self.expect(")")?;
                             Some(t)
                         } else {
@@ -986,13 +1127,13 @@ impl Parser {
                 "record" | "data" => {
                     let data = self.peek() == "data";
                     self.position += 1;
-                    let name = self.name()?;
+                    let name = self.symbol_name()?;
                     if data {
                         self.expect("=")?;
                     }
                     let mut fields = Vec::new();
                     let kind = if data && self.peek() != "{" {
-                        fields.push(("value".into(), self.name()?));
+                        fields.push(("value".into(), self.symbol_name()?));
                         self.newtypes.insert(name.clone());
                         Some(DataKind::Newtype)
                     } else {
@@ -1004,9 +1145,9 @@ impl Parser {
                                     break;
                                 }
                             }
-                            let field = self.name()?;
+                            let field = self.symbol_name()?;
                             self.expect(":")?;
-                            fields.push((field, self.name()?));
+                            fields.push((field, self.symbol_name()?));
                         }
                         data.then_some(DataKind::Record)
                     };
@@ -1032,7 +1173,7 @@ impl Parser {
                 "sig" | "entity" => {
                     let entity = self.peek() == "entity";
                     self.position += 1;
-                    let name = self.name()?;
+                    let name = self.symbol_name()?;
                     if entity {
                         self.entity_description(&name, &mut model)?;
                     }
@@ -1043,21 +1184,21 @@ impl Parser {
                         self.position += 1;
                         false
                     };
-                    let name = self.name()?;
+                    let name = self.symbol_name()?;
                     self.expect(":")?;
                     let shape = if ["set", "lone", "one", "some"].contains(&self.peek()) {
                         let mult = self.mult();
                         Shape::Unary {
-                            sig: self.name()?,
+                            sig: self.symbol_name()?,
                             mult,
                         }
                     } else {
-                        let from = self.name()?;
+                        let from = self.symbol_name()?;
                         self.expect("->")?;
                         let mult = self.mult();
                         Shape::Binary {
                             from,
-                            to: self.name()?,
+                            to: self.symbol_name()?,
                             mult,
                         }
                     };
@@ -1087,7 +1228,7 @@ impl Parser {
                     if !leads_to {
                         self.expect("eventually")?;
                     }
-                    let name = self.name()?;
+                    let name = self.symbol_name()?;
                     let params = if self.peek() == "(" {
                         self.params()?
                     } else {
@@ -1119,9 +1260,9 @@ impl Parser {
                 }
                 "transition" => {
                     self.position += 1;
-                    let name = self.name()?;
+                    let name = self.symbol_name()?;
                     let action = if self.take("on") {
-                        Some(self.name()?)
+                        Some(self.symbol_name()?)
                     } else {
                         None
                     };
@@ -1142,7 +1283,7 @@ impl Parser {
                         self.position += 1;
                         CheckKind::Reachable
                     };
-                    let name = self.name()?;
+                    let name = self.symbol_name()?;
                     let formula = Formula::And(self.block()?);
                     model.checks.push(Check {
                         name,
@@ -1177,7 +1318,7 @@ impl Parser {
                             }
                             model.scope.ints = Some((low, high));
                         } else {
-                            let sig = self.name()?;
+                            let sig = self.symbol_name()?;
                             self.expect("=")?;
                             let size = self.size(MAX_SCOPE)?;
                             if model.scope.sizes.insert(sig.clone(), size).is_some() {
@@ -1196,11 +1337,15 @@ impl Parser {
                 "fact" => self.locations.facts.resize(model.facts.len(), offset),
                 "init" => self.locations.init.resize(model.init.len(), offset),
                 "scope" => self.locations.scope = Some(offset),
-                "fairness" | "term" | "description" => {}
+                "fairness" | "term" | "description" | "belongs_to" => {}
                 _ => {
+                    let mut name = start + 1;
+                    if self.tokens[name] == "#" {
+                        name += 1;
+                    }
                     self.locations
                         .named
-                        .insert(self.tokens[start + 1].clone(), offset);
+                        .insert(self.tokens[name].clone(), offset);
                 }
             }
         }
@@ -1249,6 +1394,7 @@ impl Parser {
             };
             let tag = tag.to_ascii_lowercase();
             self.expect(":")?;
+            let line_literal = self.peek().starts_with(LINE_STRING_TOKEN);
             let text = self.description_text()?;
             if descriptions.insert(tag.clone(), text).is_some() {
                 return Err(Error::syntax(format!("duplicate description for {tag}")));
@@ -1256,7 +1402,9 @@ impl Parser {
             if self.take("}") {
                 break;
             }
-            self.expect(",")?;
+            if !line_literal || self.peek() == "," {
+                self.expect(",")?;
+            }
             if self.take("}") {
                 break;
             }
@@ -1267,7 +1415,7 @@ impl Parser {
     fn description_text(&mut self) -> Result<String, Error> {
         let text = self
             .peek()
-            .strip_prefix(['"', BLOCK_STRING_TOKEN])
+            .strip_prefix(['"', BLOCK_STRING_TOKEN, LINE_STRING_TOKEN])
             .ok_or_else(|| Error::syntax("expected a quoted description"))?
             .to_owned();
         self.position += 1;
@@ -1323,11 +1471,11 @@ impl Parser {
             let n = self.number()?;
             return Ok(RefinementOperand::Literal(if negative { -n } else { n }));
         }
-        let mut path = vec![self.name()?];
+        let mut path = vec![self.symbol_name()?];
         while self.take(".") {
             Self::chain(path.len() + 1)?;
             self.charge_nodes(1)?;
-            path.push(self.name()?);
+            path.push(self.symbol_name()?);
         }
         Ok(RefinementOperand::Field(path))
     }
@@ -1356,7 +1504,7 @@ impl Parser {
         let mut definitions = Vec::new();
         while self.peek() == "let" && self.peek_at(1) != "=" {
             self.expect("let")?;
-            let name = self.name()?;
+            let name = self.symbol_name()?;
             self.expect("=")?;
             let value = if let Some(bindings) = &mut binding_branches
                 && self.track_locations
@@ -1417,7 +1565,7 @@ impl Parser {
             self.expect("strong")?;
             FairnessKind::Strong
         };
-        let action = self.name()?;
+        let action = self.symbol_name()?;
         let each = self.take("(");
         if each {
             self.expect("*")?;
@@ -1431,9 +1579,9 @@ impl Parser {
         self.expect("(")?;
         if !self.take(")") {
             loop {
-                let param = self.name()?;
+                let param = self.symbol_name()?;
                 self.expect(":")?;
-                params.push((param, self.name()?));
+                params.push((param, self.symbol_name()?));
                 if !self.take(",") {
                     break;
                 }
@@ -1444,7 +1592,7 @@ impl Parser {
     }
 
     fn action(&mut self, explicit: bool) -> Result<Action, Error> {
-        let name = self.name()?;
+        let name = self.symbol_name()?;
         let params = self.params()?;
         let mut action = Action {
             name,
@@ -1479,7 +1627,7 @@ impl Parser {
             if self.peek().is_empty() {
                 return Err(Error::syntax("unterminated action"));
             }
-            if self.peek_at(1) == "'" {
+            if self.peek_at(1 + usize::from(self.peek() == "#")) == "'" {
                 action
                     .assignments
                     .push(self.assignment(true, &[], &mut branches)?);
@@ -1612,7 +1760,7 @@ impl Parser {
         ancestors: &[bool],
         branches: &mut Vec<crate::UpdateBranch>,
     ) -> Result<(String, Expr), Error> {
-        let var = self.name()?;
+        let var = self.symbol_name()?;
         if primed {
             self.expect("'")?;
         }
@@ -1730,20 +1878,21 @@ impl Parser {
             self.position += 2;
             let value = self.expression(0)?;
             self.expect(",")?;
-            let tag = self.name()?;
+            let tag = self.symbol_name()?;
             self.expect(")")?;
             return Ok(Formula::HasTag(value, tag));
         }
-        if ["all", "some"].contains(&self.peek()) && self.peek_at(2) == ":" {
+        let bound_at = 2 + usize::from(self.peek_at(1) == "#");
+        if ["all", "some"].contains(&self.peek()) && self.peek_at(bound_at) == ":" {
             let quantifier = if self.take("all") {
                 Quantifier::All
             } else {
                 self.position += 1;
                 Quantifier::Some
             };
-            let variable = self.name()?;
+            let variable = self.symbol_name()?;
             self.expect(":")?;
-            let sig = self.name()?;
+            let sig = self.symbol_name()?;
             self.expect("|")?;
             return Ok(Formula::Quantified(
                 quantifier,
@@ -2044,11 +2193,14 @@ impl Parser {
                 Box::new(Expr::Name("true".into())),
                 Box::new(Expr::Name("false".into())),
             )
-        } else if self.peek() == "select" && self.peek_at(1) == "(" && self.peek_at(3) == ":" {
+        } else if self.peek() == "select"
+            && self.peek_at(1) == "("
+            && self.peek_at(3 + usize::from(self.peek_at(2) == "#")) == ":"
+        {
             self.position += 2;
-            let variable = self.name()?;
+            let variable = self.symbol_name()?;
             self.expect(":")?;
-            let sort = self.name()?;
+            let sort = self.symbol_name()?;
             self.expect("|")?;
             let predicate = self.formula()?;
             self.expect(")")?;
@@ -2147,7 +2299,7 @@ impl Parser {
                     "payload" => {
                         let first = required(argument)?;
                         self.expect(",")?;
-                        Expr::Payload(first, self.name()?)
+                        Expr::Payload(first, self.symbol_name()?)
                     }
                     _ => Expr::Variant(name, argument),
                 };
@@ -3202,8 +3354,10 @@ pub(crate) fn parse(
     Ok(crate::LocatedModel {
         model,
         declarations: parser.locations.named,
+        model_offset: parser.locations.model_offset,
         term_locations: parser.locations.terms,
         descriptions: parser.locations.descriptions,
+        context_memberships: parser.locations.context_memberships,
         state_reads: state_reads.into_inner(),
         update_branches: parser.locations.update_branches,
     })

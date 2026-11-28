@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { once } from "node:events";
-import { cp, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { cp, mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import test from "node:test";
@@ -18,6 +18,9 @@ test(
     const root = await mkdtemp(join(tmpdir(), "idealis-studio-browser-"));
     t.after(() => rm(root, { recursive: true, force: true }));
     await cp(example, join(root, example), { recursive: true });
+    const runtime = "tests/model-patterns/worker-microblog-runtime.test.ts";
+    await mkdir(join(root, "tests/model-patterns"), { recursive: true });
+    await cp(runtime, join(root, runtime));
     const child = spawn(process.execPath, [server], {
       cwd: root,
       env: {
@@ -57,6 +60,63 @@ test(
     );
     assert.equal(baseline.preview.files.length, 0);
 
+    const initialLanguage = page.getByLabel("説明の言語");
+    await expect(initialLanguage).toHaveValue("en");
+    await expect(initialLanguage.locator("option")).toHaveText([
+      "English",
+      "日本語",
+    ]);
+    await initialLanguage.selectOption("ja");
+
+    await page.getByRole("button", { name: "設計", exact: true }).click();
+    await page.getByRole("button", { name: "spec.ideal", exact: true }).click();
+    await expect(
+      page
+        .getByRole("main")
+        .getByRole("heading", { name: "spec.ideal", exact: true }),
+    ).toBeVisible();
+    await page.getByRole("button", { name: "設計", exact: true }).click();
+    const context = page.getByRole("region", {
+      name: "反映確認と ACK",
+      exact: true,
+    });
+    await expect(
+      context.getByRole("button", { name: "ACK 要求", exact: true }),
+    ).toBeVisible();
+    await expect(
+      context.getByRole("button", { name: "consumer_requestAck", exact: true }),
+    ).toBeVisible();
+    await expect(
+      context.getByRole("button", {
+        name: "不変条件 · AckAfterWrite",
+        exact: true,
+      }),
+    ).toBeVisible();
+    await context
+      .getByRole("button", { name: "consumer", exact: true })
+      .click();
+    await expect(
+      page.getByRole("heading", {
+        name: "所属する境界コンテキスト",
+        exact: true,
+      }),
+    ).toBeVisible();
+    await page
+      .getByRole("main")
+      .getByRole("button", { name: "反映確認と ACK", exact: true })
+      .click();
+    await expect(context).toBeFocused();
+    await context
+      .getByRole("button", { name: "worker.ts · queue", exact: true })
+      .click();
+    await expect(
+      page
+        .getByRole("main")
+        .getByRole("heading", { name: "worker.ts", exact: true }),
+    ).toBeVisible();
+    await page
+      .getByRole("button", { name: "モデル関係図", exact: true })
+      .click();
     const graph = page.getByRole("region", { name: "構成モデルの関係図" });
     await expect(graph.getByRole("region", { name: "配信" })).toBeVisible();
     await expect(
@@ -293,6 +353,57 @@ test(
       await page.evaluate(() => document.documentElement.scrollWidth),
       390,
     );
+    const manifest = join(root, example, "model.project.json");
+    const project = JSON.parse(await readFile(manifest, "utf8"));
+    await writeFile(
+      manifest,
+      JSON.stringify({
+        ...project,
+        localization: { required: [], fallback: ["pt-BR", "ja"] },
+      }),
+    );
+    const queueFile = join(root, example, "queue.ideal");
+    const queueSource = await readFile(queueFile, "utf8");
+    await writeFile(
+      queueFile,
+      queueSource.replace(
+        'en: "Manages first delivery, retries, and acknowledgements."',
+        '"pt-BR": "Gerencia entregas."',
+      ),
+    );
+    await page
+      .getByRole("button", { name: "モデル関係図", exact: true })
+      .click();
+    const language = graph.getByLabel("説明の言語");
+    await expect(language.locator('option[value="pt-br"]')).toHaveCount(1);
+    await language.selectOption("en");
+    const queue = graph.getByRole("button", {
+      name: /^queue、保存済みの変更あり$/,
+    });
+    await expect(
+      queue.getByText("Gerencia entregas.", { exact: true }),
+    ).toBeVisible();
+    await expect(queue.getByText("en 訳なし", { exact: true })).toBeVisible();
+    await language.selectOption("pt-br");
+    await expect(
+      queue.getByText("Gerencia entregas.", { exact: true }),
+    ).toBeVisible();
+    await expect(queue.getByText("en 訳なし", { exact: true })).toHaveCount(0);
+    const specFile = join(root, example, "delivery.ideal");
+    const specSource = await readFile(specFile, "utf8");
+    await writeFile(
+      specFile,
+      specSource.replace(
+        "投稿をタイムラインに反映するための初回配信または再配信。",
+        "配".repeat(141),
+      ),
+    );
+    await expect(
+      page
+        .locator("#diagnostics")
+        .getByText(/delivery\.ideal:.*wrap it at 140/),
+    ).toBeVisible();
+    await expect(page.getByText("入力エラー", { exact: true })).toHaveCount(0);
     assert.deepEqual(errors, []);
   },
 );
