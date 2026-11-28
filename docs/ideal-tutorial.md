@@ -127,7 +127,7 @@ leads_to LoanEventuallyReturns(c: Copy) with { weak giveBack(*) }
 
 注文と決済の例では、型とプロパティベーステストの境界ケースを生成します。操作前は `validate` で入力を検査し、操作後は実装の状態をモデルと照合します。途中の観測は ITF というトレース形式で保存して再生できます。[注文と決済の実行例](../examples/model-patterns/checkout/README.md)
 
-現行の `.ideal` には用語と形式的な性質を書けます。自然言語の規則文を性質にひも付けるときは、現時点では別途 Pkl に記述します。[言語の設計](language-architecture.md)
+自然言語の規則は `.ideal` の `specification` に書き、`claim` にモデルの性質名と期待判定を指定します。[仕様の書き方](specification.md)
 
 ### 説明を複数行・複数言語で書く
 

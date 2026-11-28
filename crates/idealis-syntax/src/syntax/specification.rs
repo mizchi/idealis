@@ -64,6 +64,7 @@ pub struct Claim {
 
 pub struct Clause {
     pub id: String,
+    pub offset: usize,
     pub text: LocalizedText,
     pub claim: Option<Claim>,
     pub reviewed: Option<String>,
@@ -250,7 +251,7 @@ impl Parser {
             let name = self.spec_name()?;
             self.expect("models")?;
             self.expect("=")?;
-            let models = self.spec_list(Self::name)?;
+            let models = self.spec_list(Self::symbol_name)?;
             while !self.take("}") {
                 self.spec_item(model, spec, Some(&id))?;
             }
@@ -352,7 +353,7 @@ impl Parser {
         } else {
             default_model.to_owned()
         };
-        let check = self.name()?;
+        let check = self.symbol_name()?;
         let expect = self.peek().to_owned();
         if !matches!(
             expect.as_str(),
@@ -371,6 +372,7 @@ impl Parser {
     }
 
     fn spec_clause(&mut self, model: &str) -> Result<Clause, Error> {
+        let offset = self.offsets.get(self.position).copied().unwrap_or_default();
         let id = self.term_id()?;
         self.expect("{")?;
         let mut fields = BTreeSet::new();
@@ -396,6 +398,7 @@ impl Parser {
         let text = text.ok_or_else(|| Error::syntax(format!("{id}: missing text")))?;
         Ok(Clause {
             id,
+            offset,
             text,
             claim,
             reviewed,

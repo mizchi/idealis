@@ -86,7 +86,7 @@ test("Studio links rules to checks and previews saved edits against the startup 
   const specSource = await readFile(join(root, spec), "utf8");
   await writeFile(
     join(root, spec),
-    specSource.replace("claim AckAfterWrite", "claim MissingCheck"),
+    specSource.replace("claim #AckAfterWrite", "claim #MissingCheck"),
   );
   const unlinked = await workspace.refresh();
   assert.ok(
@@ -180,8 +180,8 @@ test("Studio previews domain membership changes and reports invalid assignments"
   const deliveryPath = join(root, example, "delivery.ideal");
   const deliverySource = await readFile(deliveryPath, "utf8");
   const withoutRelay = deliverySource.replace(
-    "models = [relay, queue]",
-    "models = [queue]",
+    "models = [#relay, #queue]",
+    "models = [#queue]",
   );
   await writeFile(deliveryPath, withoutRelay);
   const unassigned = await workspace.refresh();
@@ -190,7 +190,10 @@ test("Studio previews domain membership changes and reports invalid assignments"
       /membership drift for model relay.*has no assigned context/.test(message),
     ),
   );
-  const moved = before.replace("models = [posts]", "models = [posts, relay]");
+  const moved = before.replace(
+    "models = [#posts]",
+    "models = [#posts, #relay]",
+  );
   await writeFile(path, moved);
   const drift = await workspace.refresh();
   assert.ok(
@@ -204,8 +207,8 @@ test("Studio previews domain membership changes and reports invalid assignments"
   await writeFile(
     relay,
     (await readFile(relay, "utf8")).replace(
-      'belongs_to "delivery" "delivery-queue"',
-      'belongs_to "publishing" "publishing"',
+      "belongs_to #delivery #delivery-queue",
+      "belongs_to #publishing #publishing",
     ),
   );
   const preview = await workspace.refresh();
@@ -224,7 +227,7 @@ test("Studio previews domain membership changes and reports invalid assignments"
   );
   await writeFile(
     path,
-    moved.replace("models = [users]", "models = [users, relay]"),
+    moved.replace("models = [#users]", "models = [#users, #relay]"),
   );
   const invalid = await workspace.refresh();
   assert.ok(
@@ -259,8 +262,8 @@ test("the design view traces a bounded context and detects a changed implementat
   await writeFile(
     publicPath,
     publicSource.replace(
-      "integration ReplayKeepsRows",
-      "integration MissingReplayCheck",
+      "integration #ReplayKeepsRows",
+      "integration #MissingReplayCheck",
     ),
   );
   const importedEdit = await workspace.refresh();
@@ -296,7 +299,7 @@ test("the design view traces a bounded context and detects a changed implementat
   const document = await readFile(path, "utf8");
   await writeFile(
     path,
-    document.replace('symbol: "queue"', 'symbol: "missingQueueHandler"'),
+    document.replace("symbol: #queue", "symbol: #missingQueueHandler"),
   );
   const changed = await workspace.refresh();
   assert.ok(

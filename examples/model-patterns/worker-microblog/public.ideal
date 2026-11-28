@@ -15,7 +15,7 @@ specification #microblog.public {
         #|再配信された投稿は ACK に到達できる。
     }
     terms = [#delivery, #timeline]
-    integration ReplayKeepsRows holds
-    integration AckedAfterRedelivery reachable
+    integration #ReplayKeepsRows holds
+    integration #AckedAfterRedelivery reachable
   }
 }

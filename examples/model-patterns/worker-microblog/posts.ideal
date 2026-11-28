@@ -1,4 +1,4 @@
-belongs_to "publishing" "publishing"
+belongs_to #publishing #publishing
 
 description = {
   en: "Author saves a post.",
@@ -7,7 +7,7 @@ description = {
 
 init { no @authors }
 
-behavior @publish(p: Post, author: User) {
+behavior #@publish(p: Post, author: User) {
   guard { author = Author, no p.@authors, p = Earlier or some Earlier.@authors }
   update { @authors = @authors + (p -> author) }
 }

@@ -2,19 +2,19 @@ specification #microblog.delivery {
   name = { en: "Delivery", ja: "配信" }
   model = "examples/model-patterns/worker-microblog/model.project.json"
 
-  domain "delivery" {
+  domain #delivery {
     name = { en: "Delivery", ja: "配信" }
-    context "delivery-queue" {
+    context #delivery-queue {
       name = { en: "Queue admission and delivery", ja: "受付と配送" }
-      models = [relay, queue]
+      models = [#relay, #queue]
     }
-    context "delivery-confirmation" {
+    context #delivery-confirmation {
       name = { en: "Application confirmation and ACK", ja: "反映確認と ACK" }
-      models = [consumer]
+      models = [#consumer]
     }
   }
 
-  term "delivery" {
+  term #delivery {
     kind = state
     group = "タイムライン"
     name = { en: "delivery attempt", ja: "配信試行" }
@@ -24,7 +24,7 @@ specification #microblog.delivery {
     }
   }
 
-  term "timeline" {
+  term #timeline {
     kind = state
     group = "タイムライン"
     name = { en: "timeline row", ja: "タイムライン行" }

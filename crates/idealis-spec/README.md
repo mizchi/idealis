@@ -26,97 +26,8 @@ See [SUPPORT.md](SUPPORT.md).
 
 ## Native specifications
 
-A `specification` block joins vocabulary, rules, domains, and code references in one source. The top-level model is the default for claims and groundings.
-
-```ideal
-specification "delivery" {
-  name = { en: "Delivery", ja: "配送" }
-  model = "examples/delivery/model.project.json"
-
-  domain "delivery" {
-    name = { en: "Delivery", ja: "配送" }
-    context "consumer" {
-      name = { en: "Consumer", ja: "受信" }
-      models = [worker]
-    }
-  }
-
-  term "ack" {
-    kind = state
-    name = { en: "Acknowledgement", ja: "確認" }
-    description = "A durable record of an acknowledged message."
-  }
-
-  rule #ACK-AFTER-WRITE {
-    context = "consumer"
-    text = { en: "Acknowledge after writing.", ja: "反映後に確認する。" }
-    terms = ["ack"]
-    claim DurableAck holds
-  }
-
-  grounding #delivery.replay {
-    context = "consumer"
-    implementation = { path: "examples/delivery/worker.ts", symbol: "consume" }
-    test = { path: "examples/delivery/worker.test.ts", symbol: "replayDelivery" }
-  }
-}
-```
-
-Point a model project at this file with `"specification": "spec.ideal"`. It provides the domain memberships and vocabulary. Model declarations bind vocabulary IDs with `term "ack" for acked`. Paths inside specifications use the same root-relative convention as Pkl and JSON. An explicit path before a claim overrides the default model. Rules can include `clause "id" { ... }` blocks and a recorded `reviewed` revision. Terms support groups, aliases, excluded words, and model or code references.
-
-`idealis-check spec-compile spec.ideal` emits the existing JSON contract. `idealis-check traceability spec.ideal --rule ACK-AFTER-WRITE` checks the linked model property. The [microblog example](../../examples/model-patterns/worker-microblog/spec.ideal) also opens directly in Studio.
-
-### Split specifications and public behaviour
-
-Put named imports before the `specification` block.
-
-```ideal
-import { rule #microblog.redelivery } from "./public.ideal"
-import { domain #delivery, context #delivery-confirmation, term #delivery } from "./delivery.ideal"
-```
-
-Each file has its own `specification` block and default `model`. Its
-references resolve against local declarations and the names listed in its
-imports. Importing a domain includes its contents in the assembled
-specification. To refer to a particular context from another file, import
-that context by name. When an ID names more than one declaration kind,
-qualify the import with `domain`, `context`, `term`, `rule`, or `grounding`.
-
-Use `grounding #delivery.replay` to give an implementation and test link a
-stable ID. Named groundings can be imported and indexed. Existing
-`grounding { ... }` blocks still resolve through their enclosing specification
-or context. Rules can retain a legacy ID when switching to the `#` spelling,
-for example `rule #ACK-AFTER-WRITE`.
-
-The assembled specification includes the selected declarations and the
-dependencies they use. Transitive dependencies do not introduce names
-into the importing file. Multiple imports from one file can select
-different names. Unknown names, duplicate bindings and import cycles are
-errors.
-
-Use `#ID` with lowercase, hyphenated or dotted names for searchable IDs. IDs
-stay the same when a declaration moves to another file. Contexts can contain
-terms, rules, and groundings. Rules and groundings inherit the enclosing
-context, and claims still resolve against the model they explicitly select.
-
-The root can declare one `facade = "path/to/model.project.json"`. Its project
-`exports` lists the public actions. Ordinary `claim` entries can check
-standalone models, including explicit paths that override the local default.
-`integration CHECK EXPECTATION` checks the facade. It needs a shared state
-with write and read ports in different bounded contexts. Use a safety claim
-with a reachability claim when the behaviour also needs a concrete witness.
-
-```sh
-idealis-check spec-compile examples/model-patterns/worker-microblog/spec.ideal
-idealis-check spec-index examples/model-patterns/worker-microblog/spec.ideal '#delivery'
-idealis-check spec-check examples/model-patterns/worker-microblog/spec.ideal --require-integration
-```
-
-`spec-index` includes source positions for specification definitions, uses, and
-model-side bindings. It keys check names by model path and lists unresolved
-models separately. `spec-check` runs the ordinary and integration claims and
-reports witnesses and counterexamples. `--require-integration` rejects a
-specification with no integration claims. See the [facade rules](../../examples/model-patterns/worker-microblog/public.ideal).
+See the [domain specification guide](../../docs/specification.md) for
+`.ideal` syntax, composition, grounding, and CLI verification.
 
 ## Toolchain vocabulary
 
@@ -139,53 +50,6 @@ The second command lists producers, consumers, and tools that name the term
 as a comparison target. `just spec-write` regenerates both vocabulary JSON
 files before evaluating the main Pkl specification. `just spec-check` detects
 stale generated vocabulary.
-
-## Project translation policy
-
-Set `localization` in the model project manifest.
-
-```json
-{
-  "localization": {
-    "required": ["en", "ja"],
-    "fallback": ["en", "ja"]
-  }
-}
-```
-
-`required` checks the declared names, definitions, rule and clause text, and any
-model or entity descriptions in the project. Use an empty list while drafting.
-Both lists accept language tags such as `pt-BR`. In `.ideal` maps, quote tags
-containing a hyphen. Tag matching is case-insensitive.
-Write English before Japanese when both translations are present.
-
-An untagged literal such as `name = "ACK"` is shared text. It does not fill the
-required translations. Studio looks for the selected language, then shared text,
-then the languages in `fallback` order. When it displays another language as a
-fallback, it marks the selected translation as missing. An empty fallback list
-turns off fallback to another language. By default no translations are required,
-and Studio tries English and then Japanese for fallback. The existing Pkl
-vocabulary export retains its bilingual JSON contract.
-
-## Multiline text
-
-Consecutive lines starting with `#|` form a string with line breaks. A single
-space after each marker is optional. Use a bare `#|` for a blank line. In a
-language map, the next language starts on its own line after the block.
-
-```ideal
-text = {
-  en:
-    #|Apply the post to the timeline.
-    #|Acknowledge the delivery once the write is complete.
-  ja:
-    #|タイムラインへ反映する。
-    #|反映が完了したら ACK する。
-}
-```
-
-`idealis-check text-lint FILE.ideal` warns about prose lines over 140 characters
-and excludes URL spans from the count. Studio also displays these warnings.
 
 ## Clause reviews
 

@@ -1,4 +1,4 @@
-belongs_to "delivery" "delivery-queue"
+belongs_to #delivery #delivery-queue
 
 description = {
   en: "Manages first delivery, retries, and acknowledgements.",
@@ -7,7 +7,7 @@ description = {
 
 init { no @accepted, no @pending, no @inFlight, no @acked }
 
-behavior @enqueue(p: Post) {
+behavior #@enqueue(p: Post) {
   guard { p in @offered, p not in @accepted }
   update {
     @accepted = @accepted + p
@@ -15,7 +15,7 @@ behavior @enqueue(p: Post) {
   }
 }
 
-behavior @deliver(p: Post, delivery: Delivery) {
+behavior #@deliver(p: Post, delivery: Delivery) {
   guard { delivery in p.@pending }
   update {
     @pending = @pending - (p -> delivery)
@@ -23,7 +23,7 @@ behavior @deliver(p: Post, delivery: Delivery) {
   }
 }
 
-behavior @retry(p: Post) {
+behavior #@retry(p: Post) {
   guard { Initial in p.@inFlight }
   update {
     @inFlight = @inFlight - (p -> Initial)
@@ -31,7 +31,7 @@ behavior @retry(p: Post) {
   }
 }
 
-behavior @ack(p: Post, delivery: Delivery) {
+behavior #@ack(p: Post, delivery: Delivery) {
   guard { delivery in p.@inFlight, (p -> delivery) in @ackRequests }
   update {
     @inFlight = @inFlight - (p -> delivery)

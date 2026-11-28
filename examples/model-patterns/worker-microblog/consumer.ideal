@@ -1,4 +1,4 @@
-belongs_to "delivery" "delivery-confirmation"
+belongs_to #delivery #delivery-confirmation
 
 description = {
   en: "Requests an acknowledgement for the attempt after application.",
@@ -7,7 +7,7 @@ description = {
 
 init { no @ackRequests }
 
-behavior @requestAck(p: Post, delivery: Delivery) {
+behavior #@requestAck(p: Post, delivery: Delivery) {
   guard {
     delivery in p.@inFlight,
     p in @applied,

@@ -25,8 +25,8 @@ specification #transfer.delivery {
   model = "receiver-model.ideal"
   grounding #transfer.integration-test {
     model = "flow.project.json"
-    implementation = { path: "runtime.ts", symbol: "deliver" }
-    test = { path: "runtime.test.ts", symbol: "replay" }
+    implementation = { path: "runtime.ts", symbol: #deliver }
+    test = { path: "runtime.test.ts", symbol: #replay }
   }
   grounding #transfer.unused-test {
     implementation = { path: "runtime.ts", symbol: "unused" }
@@ -36,21 +36,21 @@ specification #transfer.delivery {
     name = "Sending"
     context #sending.outbox {
       name = "Outbox"
-      models = [sender]
+      models = [#sender]
     }
   }
   domain #receiving {
     name = "Receiving"
     context #receiving.inbox {
       name = "Inbox"
-      models = [receiver]
+      models = [#receiver]
       rule #transfer.after-send {
         text = "A token can be delivered only after it has been sent."
         terms = [#transfer.token]
-        claim "sender-model.ideal" CanSend reachable
-        claim CanReceive reachable
-        integration DeliveryAfterSend holds
-        integration DeliveryPossible reachable
+        claim "sender-model.ideal" #CanSend reachable
+        claim #CanReceive reachable
+        integration #DeliveryAfterSend holds
+        integration #DeliveryPossible reachable
       }
     }
   }
@@ -102,13 +102,13 @@ specification #transfer.terms {
     }).to_string());
     write(
         "flow.ideal",
-        "model Flow\nenum Token = Item\nvar sent: set Token\nvar delivered: set Token\ninit { no sent, no delivered }\nterm #transfer.token for sent\ninvariant DeliveryAfterSend { delivered in sent }\nreachable DeliveryPossible { some delivered }\nscope steps = 3\n",
+        "model #Flow\nenum #Token = #Item\nvar #sent: set #Token\nvar #delivered: set Token\ninit { no sent, no delivered }\nterm #transfer.token for #sent\ninvariant #DeliveryAfterSend { delivered in sent }\ninvariant #OneToken { #sent <= 1 }\nreachable #DeliveryPossible { some delivered }\nscope steps = 3\n",
     );
     write(
         "send.ideal",
-        "belongs_to #sending #sending.outbox\nbehavior @send() { update { @sent = Token } }\n",
+        "belongs_to #sending #sending.outbox\nbehavior #@send() { update { #@sent = Token } }\n",
     );
-    let receive = "belongs_to #receiving #receiving.inbox\nbehavior @deliver() { guard { some @sent } update { @delivered = Token } }\n";
+    let receive = "belongs_to #receiving #receiving.inbox\nbehavior #@deliver() { guard { some @sent } update { @delivered = Token } }\n";
     write("receive.ideal", receive);
     let run = |args: &[&str]| {
         Command::new(env!("CARGO_BIN_EXE_idealis-check"))
@@ -164,6 +164,47 @@ specification #transfer.terms {
             .any(|site| site["file"] == "flow.ideal")
     );
 
+    let rule = run(&["spec-index", "spec.ideal", "#transfer.after-send"]);
+    assert!(rule.status.success());
+    let rule: Value = serde_json::from_slice(&rule.stdout).unwrap();
+    assert!(
+        rule["symbols"][0]["outgoing"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|link| link["kind"] == "check"
+                && link["id"] == "flow.project.json::DeliveryAfterSend")
+    );
+    let property = run(&["spec-index", "spec.ideal", "#DeliveryAfterSend"]);
+    assert!(property.status.success());
+    let property: Value = serde_json::from_slice(&property.stdout).unwrap();
+    assert!(
+        !property["symbols"][0]["definitions"]
+            .as_array()
+            .unwrap()
+            .is_empty()
+    );
+    assert!(
+        property["symbols"][0]["incoming"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|link| link["kind"] == "rule" && link["id"] == "transfer.after-send")
+    );
+    assert!(
+        property["symbols"][0]["outgoing"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|link| link["kind"] == "state" && link["id"] == "flow.project.json::sent")
+    );
+    assert!(
+        grounding_index["symbols"][0]["outgoing"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|link| link["kind"] == "test" && link["id"] == "runtime.test.ts::replay")
+    );
     let checked = run(&["spec-check", "spec.ideal", "--require-integration"]);
     assert!(
         checked.status.success(),

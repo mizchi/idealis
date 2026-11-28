@@ -263,7 +263,11 @@ impl Parser {
         self.expect(",")?;
         self.expect(identifier)?;
         self.expect(":")?;
-        let name = self.vocabulary_text()?;
+        let name = if self.peek() == "#" {
+            self.hash_id()?
+        } else {
+            self.vocabulary_text()?
+        };
         self.take(",");
         self.expect("}")?;
         Ok((path, name))

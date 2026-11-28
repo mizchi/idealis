@@ -10,6 +10,17 @@
 
 設計の軸は、値や制約を扱うZ3/SMTと、状態遷移や並行実行を扱うTLA+。この二つを相互運用できるライブラリとして用意し、モデル検査・オラクル生成・実装照合を各テストツールへつなぎたい。最初の対象言語はTypeScript、Rust、Go。[目指す構成と進める順序](docs/vision.md)を参照。
 
+## Idealis を使う
+
+| やりたいこと                           | 読む資料                                               |
+| -------------------------------------- | ------------------------------------------------------ |
+| 最初のモデルを書き、反例を読む         | [はじめての Idealis](docs/ideal-tutorial.md)           |
+| モデルの構文と検査コマンドを引く       | [文法チートシート](crates/idealis-model/CHEATSHEET.md) |
+| 用語からモデル、結合検査、実装へつなぐ | [ドメイン仕様と検証](docs/specification.md)            |
+| モデル間の接続と保存した差分を見る     | [Idealis Studio](tools/idealis-studio/README.md)       |
+
+実行 API とクレートの境界は [言語設計](docs/language-architecture.md) を参照。
+
 ## 互換性と API の安定性
 
 `rtla`、`rtla-compiler`、`rtlc` は、既存の TLA+ モデルや TLC 設定をそのまま使える範囲を広げ、解析・検査を高速化することを目指す。`rusmt` も、対応する SMT-LIB 入力を増やし、求解性能を改善していく。互換性の基準は、入力を受理できるか、その意味や検査結果が参照実装と一致するかにある。現在の対応範囲は各 crate の [チェックリスト](docs/crate-checklists.md) に記録している。
@@ -110,8 +121,6 @@ TLA+はRust/Wasm frontendとtla-ts経路を持ち、`z3-solver`を任意のSMT a
 [SAT/CNF候補の評価](evals/iterations/0037-sat-foundation.md)では、Varisat 0.2.2のnative/Wasmを独立全列挙と照合し、実ブラウザの動作を確認した。実行バジェットを保証するbackendへの採用は保留中。`ralloy`や`rusmt`には組み込まず、非公開のeval crateとして分離している。
 
 `@mizchi/idealis/patterns` は、ブラウザ履歴・Node.js のコールバック順序・オブジェクトストアを、同梱の Idealis モデル と照合する接続パターンを提供する。保存した観測は ITF にして再照合できる。[使い方](docs/model-patterns.md)
-
-[はじめての Idealis](docs/ideal-tutorial.md) では、図書館の貸出を `.ideal` で書き、不変条件・到達性・返却を待つ性質を検査する。
 
 ## 実行
 

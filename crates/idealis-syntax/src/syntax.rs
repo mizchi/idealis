@@ -924,6 +924,15 @@ impl Parser {
         Ok(token)
     }
 
+    fn symbol_name(&mut self) -> Result<String, Error> {
+        if self.take("#")
+            && self.offsets.get(self.position) != Some(&(self.offsets[self.position - 1] + 1))
+        {
+            return Err(Error::syntax("expected a name immediately after #"));
+        }
+        self.name()
+    }
+
     fn hash_id(&mut self) -> Result<String, Error> {
         self.expect("#")?;
         let mut end = self.offsets[self.position - 1] + 1;
@@ -966,7 +975,7 @@ impl Parser {
 
     fn declared_name(&mut self) -> Result<String, Error> {
         let offset = self.offsets.get(self.position).copied();
-        let name = self.name()?;
+        let name = self.symbol_name()?;
         self.locations
             .named
             .insert(name.clone(), offset.expect("name was read"));
@@ -997,7 +1006,7 @@ impl Parser {
     fn model(&mut self) -> Result<Model, Error> {
         self.expect("model")?;
         let mut model = Model {
-            name: self.name()?,
+            name: self.symbol_name()?,
             sigs: Vec::new(),
             entity_definitions: BTreeMap::new(),
             entity_translations: BTreeMap::new(),
@@ -1048,7 +1057,7 @@ impl Parser {
                     self.position += 1;
                     let id = self.term_id()?;
                     self.expect("for")?;
-                    let target = self.name()?;
+                    let target = self.symbol_name()?;
                     if model.term_bindings.insert(target.clone(), id).is_some() {
                         return Err(Error::syntax(format!("more than one term binds {target}")));
                     }
@@ -1056,14 +1065,14 @@ impl Parser {
                 }
                 "derive" => {
                     self.position += 1;
-                    let name = self.name()?;
+                    let name = self.symbol_name()?;
                     self.expect("=")?;
                     let value = self.expression(0)?;
                     model.derivations.push((name, value));
                 }
                 "enum" => {
                     self.position += 1;
-                    let name = self.name()?;
+                    let name = self.symbol_name()?;
                     self.expect("=")?;
                     let mut members = vec![self.declared_name()?];
                     while self.take("|") {
@@ -1073,19 +1082,19 @@ impl Parser {
                 }
                 "type" => {
                     self.position += 1;
-                    let name = self.name()?;
+                    let name = self.symbol_name()?;
                     self.expect("=")?;
-                    let mut children = vec![self.name()?];
+                    let mut children = vec![self.symbol_name()?];
                     while self.take("+") {
-                        children.push(self.name()?);
+                        children.push(self.symbol_name()?);
                     }
                     model.sums.push((name, children));
                 }
                 "sequence" => {
                     self.position += 1;
-                    let name = self.name()?;
+                    let name = self.symbol_name()?;
                     self.expect("=")?;
-                    let element = self.name()?;
+                    let element = self.symbol_name()?;
                     self.expect(",")?;
                     self.expect("max")?;
                     self.expect("=")?;
@@ -1094,13 +1103,13 @@ impl Parser {
                 }
                 "variant" => {
                     self.position += 1;
-                    let name = self.name()?;
+                    let name = self.symbol_name()?;
                     self.expect("=")?;
                     let mut cases = Vec::new();
                     loop {
                         let tag = self.declared_name()?;
                         let payload = if self.take("(") {
-                            let t = self.name()?;
+                            let t = self.symbol_name()?;
                             self.expect(")")?;
                             Some(t)
                         } else {
@@ -1116,13 +1125,13 @@ impl Parser {
                 "record" | "data" => {
                     let data = self.peek() == "data";
                     self.position += 1;
-                    let name = self.name()?;
+                    let name = self.symbol_name()?;
                     if data {
                         self.expect("=")?;
                     }
                     let mut fields = Vec::new();
                     let kind = if data && self.peek() != "{" {
-                        fields.push(("value".into(), self.name()?));
+                        fields.push(("value".into(), self.symbol_name()?));
                         self.newtypes.insert(name.clone());
                         Some(DataKind::Newtype)
                     } else {
@@ -1134,9 +1143,9 @@ impl Parser {
                                     break;
                                 }
                             }
-                            let field = self.name()?;
+                            let field = self.symbol_name()?;
                             self.expect(":")?;
-                            fields.push((field, self.name()?));
+                            fields.push((field, self.symbol_name()?));
                         }
                         data.then_some(DataKind::Record)
                     };
@@ -1162,7 +1171,7 @@ impl Parser {
                 "sig" | "entity" => {
                     let entity = self.peek() == "entity";
                     self.position += 1;
-                    let name = self.name()?;
+                    let name = self.symbol_name()?;
                     if entity {
                         self.entity_description(&name, &mut model)?;
                     }
@@ -1173,21 +1182,21 @@ impl Parser {
                         self.position += 1;
                         false
                     };
-                    let name = self.name()?;
+                    let name = self.symbol_name()?;
                     self.expect(":")?;
                     let shape = if ["set", "lone", "one", "some"].contains(&self.peek()) {
                         let mult = self.mult();
                         Shape::Unary {
-                            sig: self.name()?,
+                            sig: self.symbol_name()?,
                             mult,
                         }
                     } else {
-                        let from = self.name()?;
+                        let from = self.symbol_name()?;
                         self.expect("->")?;
                         let mult = self.mult();
                         Shape::Binary {
                             from,
-                            to: self.name()?,
+                            to: self.symbol_name()?,
                             mult,
                         }
                     };
@@ -1217,7 +1226,7 @@ impl Parser {
                     if !leads_to {
                         self.expect("eventually")?;
                     }
-                    let name = self.name()?;
+                    let name = self.symbol_name()?;
                     let params = if self.peek() == "(" {
                         self.params()?
                     } else {
@@ -1249,9 +1258,9 @@ impl Parser {
                 }
                 "transition" => {
                     self.position += 1;
-                    let name = self.name()?;
+                    let name = self.symbol_name()?;
                     let action = if self.take("on") {
-                        Some(self.name()?)
+                        Some(self.symbol_name()?)
                     } else {
                         None
                     };
@@ -1272,7 +1281,7 @@ impl Parser {
                         self.position += 1;
                         CheckKind::Reachable
                     };
-                    let name = self.name()?;
+                    let name = self.symbol_name()?;
                     let formula = Formula::And(self.block()?);
                     model.checks.push(Check {
                         name,
@@ -1307,7 +1316,7 @@ impl Parser {
                             }
                             model.scope.ints = Some((low, high));
                         } else {
-                            let sig = self.name()?;
+                            let sig = self.symbol_name()?;
                             self.expect("=")?;
                             let size = self.size(MAX_SCOPE)?;
                             if model.scope.sizes.insert(sig.clone(), size).is_some() {
@@ -1328,9 +1337,13 @@ impl Parser {
                 "scope" => self.locations.scope = Some(offset),
                 "fairness" | "term" | "description" | "belongs_to" => {}
                 _ => {
+                    let mut name = start + 1;
+                    if self.tokens[name] == "#" {
+                        name += 1;
+                    }
                     self.locations
                         .named
-                        .insert(self.tokens[start + 1].clone(), offset);
+                        .insert(self.tokens[name].clone(), offset);
                 }
             }
         }
@@ -1456,11 +1469,11 @@ impl Parser {
             let n = self.number()?;
             return Ok(RefinementOperand::Literal(if negative { -n } else { n }));
         }
-        let mut path = vec![self.name()?];
+        let mut path = vec![self.symbol_name()?];
         while self.take(".") {
             Self::chain(path.len() + 1)?;
             self.charge_nodes(1)?;
-            path.push(self.name()?);
+            path.push(self.symbol_name()?);
         }
         Ok(RefinementOperand::Field(path))
     }
@@ -1489,7 +1502,7 @@ impl Parser {
         let mut definitions = Vec::new();
         while self.peek() == "let" && self.peek_at(1) != "=" {
             self.expect("let")?;
-            let name = self.name()?;
+            let name = self.symbol_name()?;
             self.expect("=")?;
             let value = if let Some(bindings) = &mut binding_branches
                 && self.track_locations
@@ -1550,7 +1563,7 @@ impl Parser {
             self.expect("strong")?;
             FairnessKind::Strong
         };
-        let action = self.name()?;
+        let action = self.symbol_name()?;
         let each = self.take("(");
         if each {
             self.expect("*")?;
@@ -1564,9 +1577,9 @@ impl Parser {
         self.expect("(")?;
         if !self.take(")") {
             loop {
-                let param = self.name()?;
+                let param = self.symbol_name()?;
                 self.expect(":")?;
-                params.push((param, self.name()?));
+                params.push((param, self.symbol_name()?));
                 if !self.take(",") {
                     break;
                 }
@@ -1577,7 +1590,7 @@ impl Parser {
     }
 
     fn action(&mut self, explicit: bool) -> Result<Action, Error> {
-        let name = self.name()?;
+        let name = self.symbol_name()?;
         let params = self.params()?;
         let mut action = Action {
             name,
@@ -1745,7 +1758,7 @@ impl Parser {
         ancestors: &[bool],
         branches: &mut Vec<crate::UpdateBranch>,
     ) -> Result<(String, Expr), Error> {
-        let var = self.name()?;
+        let var = self.symbol_name()?;
         if primed {
             self.expect("'")?;
         }
@@ -1863,20 +1876,21 @@ impl Parser {
             self.position += 2;
             let value = self.expression(0)?;
             self.expect(",")?;
-            let tag = self.name()?;
+            let tag = self.symbol_name()?;
             self.expect(")")?;
             return Ok(Formula::HasTag(value, tag));
         }
-        if ["all", "some"].contains(&self.peek()) && self.peek_at(2) == ":" {
+        let bound_at = 2 + usize::from(self.peek_at(1) == "#");
+        if ["all", "some"].contains(&self.peek()) && self.peek_at(bound_at) == ":" {
             let quantifier = if self.take("all") {
                 Quantifier::All
             } else {
                 self.position += 1;
                 Quantifier::Some
             };
-            let variable = self.name()?;
+            let variable = self.symbol_name()?;
             self.expect(":")?;
-            let sig = self.name()?;
+            let sig = self.symbol_name()?;
             self.expect("|")?;
             return Ok(Formula::Quantified(
                 quantifier,
@@ -2177,11 +2191,14 @@ impl Parser {
                 Box::new(Expr::Name("true".into())),
                 Box::new(Expr::Name("false".into())),
             )
-        } else if self.peek() == "select" && self.peek_at(1) == "(" && self.peek_at(3) == ":" {
+        } else if self.peek() == "select"
+            && self.peek_at(1) == "("
+            && self.peek_at(3 + usize::from(self.peek_at(2) == "#")) == ":"
+        {
             self.position += 2;
-            let variable = self.name()?;
+            let variable = self.symbol_name()?;
             self.expect(":")?;
-            let sort = self.name()?;
+            let sort = self.symbol_name()?;
             self.expect("|")?;
             let predicate = self.formula()?;
             self.expect(")")?;
@@ -2280,7 +2297,7 @@ impl Parser {
                     "payload" => {
                         let first = required(argument)?;
                         self.expect(",")?;
-                        Expr::Payload(first, self.name()?)
+                        Expr::Payload(first, self.symbol_name()?)
                     }
                     _ => Expr::Variant(name, argument),
                 };

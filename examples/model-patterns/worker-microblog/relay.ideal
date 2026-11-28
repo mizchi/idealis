@@ -1,4 +1,4 @@
-belongs_to "delivery" "delivery-queue"
+belongs_to #delivery #delivery-queue
 
 description = {
   en: "Hands saved posts to the delivery queue.",
@@ -7,7 +7,7 @@ description = {
 
 init { no @offered }
 
-behavior @offer(p: Post) {
+behavior #@offer(p: Post) {
   guard {
     some p.@authors,
     p not in @offered,

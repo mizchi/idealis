@@ -60,10 +60,18 @@ pub struct SymbolSite {
     pub column: usize,
 }
 
+#[derive(Clone, PartialEq, Eq, PartialOrd, Ord, Serialize)]
+pub struct SymbolKey {
+    kind: &'static str,
+    id: String,
+}
+
 #[derive(Default, Serialize)]
 pub struct SymbolEntry {
     pub definitions: BTreeSet<SymbolSite>,
     pub references: BTreeSet<SymbolSite>,
+    outgoing: BTreeSet<SymbolKey>,
+    incoming: BTreeSet<SymbolKey>,
 }
 
 #[derive(Default)]
@@ -79,10 +87,32 @@ impl SpecificationIndex {
         }
     }
 
+    pub fn link(&mut self, from: (&'static str, &str), to: (&'static str, &str)) {
+        self.0
+            .entry((from.0, from.1.into()))
+            .or_default()
+            .outgoing
+            .insert(SymbolKey {
+                kind: to.0,
+                id: to.1.into(),
+            });
+        self.0
+            .entry((to.0, to.1.into()))
+            .or_default()
+            .incoming
+            .insert(SymbolKey {
+                kind: from.0,
+                id: from.1.into(),
+            });
+    }
+
     pub fn report(&self, filter: Option<&str>) -> Vec<Value> {
-        self.0.iter().filter(|((_, id), _)| filter.is_none_or(|value| value == id))
+        self.0.iter().filter(|((_, id), _)| filter.is_none_or(|value|
+            value == id || id.rsplit_once("::").is_some_and(|(_, name)| value == name)
+        ))
             .map(|((kind, id), entry)| json!({
-                "kind": kind, "id": id, "definitions": entry.definitions, "references": entry.references
+                "kind": kind, "id": id, "definitions": entry.definitions, "references": entry.references,
+                "outgoing": entry.outgoing, "incoming": entry.incoming,
             })).collect()
     }
 }
@@ -323,11 +353,86 @@ fn index_module(
         }
         index.add(symbol.kind, symbol.id.clone(), site, symbol.definition);
     }
+    let definition = |kind, id: &str| {
+        module
+            .spec
+            .symbols
+            .iter()
+            .find(|symbol| symbol.definition && symbol.kind == kind && symbol.id == id)
+            .map(|symbol| site_at(symbol.offset))
+    };
+    for domain in &module.spec.domains {
+        for context in &domain.contexts {
+            index.link(("domain", &domain.id), ("context", &context.id));
+        }
+    }
+    for term in &module.spec.vocabulary.terms {
+        let key = ("term", term.id.as_str());
+        if let Some(context) = &term.context {
+            index.link(key, ("context", context));
+        }
+        for dependency in term
+            .input
+            .iter()
+            .chain(&term.output)
+            .chain(&term.compared_with)
+        {
+            index.link(key, ("term", dependency));
+        }
+        for (path, name) in &term.model {
+            models.insert(path.clone());
+            let target = format!("{path}::{name}");
+            index.link(key, ("declaration", &target));
+            if let Some(site) = definition("term", &term.id) {
+                index.add("declaration", target, site, false);
+            }
+        }
+        for (path, symbol) in term.code.iter().chain(&term.additional_code) {
+            let target = format!("{path}::{symbol}");
+            index.link(key, ("code", &target));
+            if let Some(site) = definition("term", &term.id) {
+                index.add("code", target, site, false);
+            }
+        }
+    }
+    for grounding in &module.spec.groundings {
+        let Some(id) = &grounding.id else {
+            continue;
+        };
+        let key = ("grounding", id.as_str());
+        if let Some(context) = &grounding.context {
+            index.link(key, ("context", context));
+        }
+        models.insert(grounding.model.clone());
+        index.link(key, ("model", &grounding.model));
+        for (kind, (path, symbol)) in [
+            ("code", &grounding.implementation),
+            ("test", &grounding.test),
+        ] {
+            let target = format!("{path}::{symbol}");
+            index.link(key, (kind, &target));
+            if let Some(site) = definition("grounding", id) {
+                index.add(kind, target, site, false);
+            }
+        }
+    }
     for rule in &module.spec.rules {
-        for claim in rule.claims.iter().chain(
+        let key = ("rule", rule.id.as_str());
+        if let Some(context) = &rule.context {
+            index.link(key, ("context", context));
+        }
+        for term in &rule.terms {
+            index.link(key, ("term", term));
+        }
+        for clause in &rule.clauses {
+            let id = format!("{}::{}", rule.id, clause.id);
+            index.add("clause", id.clone(), site_at(clause.offset), true);
+            index.link(key, ("clause", &id));
+        }
+        for (claim, clause) in rule.claims.iter().map(|claim| (claim, None)).chain(
             rule.clauses
                 .iter()
-                .filter_map(|clause| clause.claim.as_ref()),
+                .filter_map(|clause| clause.claim.as_ref().map(|claim| (claim, Some(clause)))),
         ) {
             let target = if claim.integration {
                 facade.unwrap_or_default()
@@ -340,7 +445,13 @@ fn index_module(
             models.insert(target.to_owned());
             let site = site_at(claim.offset);
             index.add("model", target.into(), site.clone(), false);
-            index.add("check", format!("{target}::{}", claim.check), site, false);
+            let check = format!("{target}::{}", claim.check);
+            index.link(key, ("check", &check));
+            if let Some(clause) = clause {
+                let id = format!("{}::{}", rule.id, clause.id);
+                index.link(("clause", &id), ("check", &check));
+            }
+            index.add("check", check, site, false);
         }
     }
     Ok(())

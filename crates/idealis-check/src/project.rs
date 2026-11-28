@@ -212,26 +212,138 @@ pub fn index_spec_model(
         idealis_spec::symbol_site(path, "", 0),
         true,
     );
-    for question in crate::questions(&located.model) {
-        if let Some(&offset) = located.declarations.get(&question.name) {
-            index.add(
-                "check",
-                format!("{key}::{}", question.name),
-                site(offset),
-                true,
-            );
+    let model = &located.model;
+    let qualified = |name: &str| format!("{key}::{name}");
+    let declaration_kind = |name: &str| model.term_target_kind(name).unwrap_or("declaration");
+    let declaration = qualified(&model.name);
+    index.add("model-declaration", declaration.clone(), site(0), true);
+    index.link(("model", key), ("model-declaration", &declaration));
+    for (name, &offset) in &located.declarations {
+        let id = qualified(name);
+        let kind = declaration_kind(name);
+        let location = site(offset);
+        index.add(kind, id.clone(), location.clone(), true);
+        index.link(("model", key), (kind, &id));
+        if kind != "declaration" && index.0.contains_key(&("declaration", id.clone())) {
+            index.add("declaration", id.clone(), location.clone(), true);
+            index.link(("declaration", &id), (kind, &id));
+        }
+        if let Some(states) = located.state_reads.get(&offset) {
+            for state in states {
+                let target = qualified(state);
+                index.link((kind, &id), ("state", &target));
+                index.add("state", target, location.clone(), false);
+            }
         }
     }
-    for (target, id) in &located.model.term_bindings {
+    let mut index_members = |kind, owner: &str, declarations: &[(String, String)]| {
+        let Some(&offset) = located.declarations.get(owner) else {
+            return;
+        };
+        let parent = qualified(owner);
+        for (name, sort) in declarations {
+            let id = qualified(&format!("{owner}.{name}"));
+            index.add(kind, id.clone(), site(offset), true);
+            index.link((declaration_kind(owner), &parent), (kind, &id));
+            if located.declarations.contains_key(sort) {
+                let target = qualified(sort);
+                let sort_kind = declaration_kind(sort);
+                index.link((kind, &id), (sort_kind, &target));
+                index.add(sort_kind, target, site(offset), false);
+            }
+        }
+    };
+    for record in &model.records {
+        index_members("field", &record.name, &record.fields);
+    }
+    for action in &model.actions {
+        index_members("parameter", &action.name, &action.params);
+    }
+    for check in &model.temporal {
+        index_members("parameter", &check.name, &check.params);
+    }
+    let mut link_declarations = |owner: &str, target: &str| {
+        if let Some(&offset) = located.declarations.get(owner)
+            && located.declarations.contains_key(target)
+        {
+            let target_kind = declaration_kind(target);
+            let id = qualified(target);
+            index.link(
+                (declaration_kind(owner), &qualified(owner)),
+                (target_kind, &id),
+            );
+            index.add(target_kind, id, site(offset), false);
+        }
+    };
+    for relation in &model.relations {
+        match &relation.shape {
+            idealis_model::Shape::Unary { sig, .. } => link_declarations(&relation.name, sig),
+            idealis_model::Shape::Binary { from, to, .. } => {
+                link_declarations(&relation.name, from);
+                link_declarations(&relation.name, to);
+            }
+        }
+    }
+    for (owner, members) in model.enums.iter().chain(&model.sums) {
+        for member in members {
+            link_declarations(owner, member);
+        }
+    }
+    for sequence in &model.sequences {
+        link_declarations(&sequence.name, &sequence.element);
+    }
+    for variant in &model.variants {
+        for case in &variant.cases {
+            link_declarations(&variant.name, &case.tag);
+            if let Some(payload) = &case.payload {
+                link_declarations(&case.tag, payload);
+            }
+        }
+    }
+    for action in &model.actions {
+        let id = qualified(&action.name);
+        for (state, _) in &action.assignments {
+            let target = qualified(state);
+            index.link(("action", &id), ("state", &target));
+            if let Some(&offset) = located.declarations.get(&action.name) {
+                index.add("state", target, site(offset), false);
+            }
+        }
+    }
+    for (target, id) in &model.term_bindings {
+        let kind = declaration_kind(target);
+        let source = qualified(target);
+        let location = site(located.term_locations[target]);
+        index.link((kind, &source), ("term", id));
+        index.add(kind, source, location.clone(), false);
+        index.add("term", id.clone(), location, false);
+    }
+    for fragment in &source.fragments {
+        let Some(instance) = &fragment.instance else {
+            continue;
+        };
+        let id = qualified(&instance.namespace);
         index.add(
-            "term",
+            "instance",
             id.clone(),
-            site(located.term_locations[target]),
-            false,
+            idealis_spec::symbol_site(&fragment.path, "", 0),
+            true,
         );
+        index.link(("model", key), ("instance", &id));
+        if let Some(membership) = source.context_memberships.get(&instance.namespace) {
+            index.link(("context", &membership.context), ("instance", &id));
+        }
+        for port in instance.ports.values() {
+            index.link(("instance", &id), ("state", &qualified(&port.state)));
+        }
     }
     for (&offset, (domain, context)) in &located.context_memberships {
         let location = site(offset);
+        if let Some(instance) = &source.fragment(offset).instance {
+            let id = qualified(&instance.namespace);
+            index.link(("instance", &id), ("domain", domain));
+            index.link(("instance", &id), ("context", context));
+        }
         index.add("domain", domain.clone(), location.clone(), false);
         index.add("context", context.clone(), location, false);
     }

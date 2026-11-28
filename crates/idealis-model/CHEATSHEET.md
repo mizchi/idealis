@@ -1,5 +1,7 @@
 # Idealis 文法チートシート
 
+ドメイン、用語、ルールと検査の接続は [ドメイン仕様と検証](../../docs/specification.md) を参照。
+
 ## 目的からコマンドを選ぶ
 
 リポジトリのルートで `cargo build --locked --manifest-path crates/idealis-check/Cargo.toml` を実行する。下の `idealis-check` は `crates/idealis-check/target/debug/idealis-check`。
