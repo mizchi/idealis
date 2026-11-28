@@ -1,4 +1,10 @@
-import { edgeCaption, stateNames, wireLayer } from "./topology.js";
+import {
+  edgeCaption,
+  stateNames,
+  translation,
+  translationLabel,
+  wireLayer,
+} from "./topology.js";
 
 const $ = (selector) => document.querySelector(selector);
 const labels = {
@@ -10,6 +16,7 @@ const labels = {
   check: "検査",
   state: "状態",
   rule: "仕様ルール",
+  grounding: "実装接続",
   term: "用語",
   type: "型",
   component: "構成要素",
@@ -46,7 +53,7 @@ let view = "graph";
 let selectedModel;
 let selectedConnection;
 let sharedState = "";
-let descriptionLanguage = "ja";
+let descriptionLanguage;
 let graphZoom = 1;
 let selection;
 let notice;
@@ -80,6 +87,7 @@ function renderNavigation() {
   const count = model.preview.files.length;
   $("#tabs").replaceChildren(
     button("モデル関係図", () => go("graph"), "tab", view === "graph"),
+    button("設計", () => go("design"), "tab", view === "design"),
     button("モデルと仕様", () => go("relations"), "tab", view === "relations"),
     button(
       count ? `差分プレビュー (${count})` : "差分プレビュー",
@@ -99,7 +107,9 @@ function renderNavigation() {
       list(
         "仕様ルール",
         rules.map(({ id, text: title }) =>
-          entry(title.ja, chosen("rule", id), () => select("rule", id)),
+          entry(localized(title) ?? id, chosen("rule", id), () =>
+            select("rule", id),
+          ),
         ),
       ),
       list(
@@ -178,27 +188,42 @@ function descriptionText(
   tag = "p",
   className = "model-description",
 ) {
-  if (!descriptions) return null;
-  const language = descriptions[descriptionLanguage]
-    ? descriptionLanguage
-    : descriptionLanguage === "ja"
-      ? "en"
-      : "ja";
-  if (!descriptions[language]) return null;
-  const paragraph = text(tag, descriptions[language].trim(), className);
-  paragraph.lang = language;
+  const entry = localizedEntry(descriptions);
+  if (!entry) return null;
+  const { tag: language, value } = entry;
+  const paragraph = node(tag, className);
+  const body = text("span", value.trim());
+  if (language !== "default") body.lang = language;
+  paragraph.append(body);
+  if (language !== "default" && language !== descriptionLanguage) {
+    paragraph.append(
+      text("small", descriptionLanguage + " 訳なし", "translation-fallback"),
+    );
+  }
   return paragraph;
 }
 
+function localizedEntry(value) {
+  return translation(
+    value,
+    descriptionLanguage,
+    model.current.localization.fallback,
+  );
+}
+
+function localized(value) {
+  return translationLabel(localizedEntry(value), descriptionLanguage);
+}
+
 function descriptionLanguageSelect() {
+  const { languages } = model.current.localization;
+  if (!languages.length) return null;
+  const names = { en: "English", ja: "日本語" };
   const select = node(
     "select",
     "",
-    ...[
-      ["ja", "日本語"],
-      ["en", "English"],
-    ].map(([code, label]) => {
-      const option = text("option", label);
+    ...languages.map((code) => {
+      const option = text("option", names[code] ?? code);
       option.value = code;
       option.lang = code;
       return option;
@@ -545,7 +570,7 @@ function graphPage() {
   );
   stage.style.aspectRatio = layout.width + " / " + layout.height;
   const domainNames = new Map(
-    layout.domains.map(({ id, name }) => [id, name[descriptionLanguage]]),
+    layout.domains.map(({ id, name }) => [id, localized(name) ?? id]),
   );
   const graphNodes = new Map(
     layout.nodes.map((position) => [position.name, position]),
@@ -555,7 +580,8 @@ function graphPage() {
     const name = domainNames.get(domain.id);
     const title = text("h2", name, "graph-domain-title");
     title.id = "graph-domain-" + domain.id;
-    title.lang = descriptionLanguage;
+    const language = localizedEntry(domain.name)?.tag;
+    if (language && language !== "default") title.lang = language;
     const region = node("section", "graph-domain", title);
     region.setAttribute("aria-labelledby", title.id);
     region.style.left = (100 * domain.x) / layout.width + "%";
@@ -624,6 +650,7 @@ function graphPage() {
     model.current.terms,
     model.model,
     descriptionLanguage,
+    model.current.localization.fallback,
   );
   const labelOf = (name) => names.get(name) ?? name;
   for (const edge of visible) {
@@ -795,6 +822,177 @@ function graphPage() {
   return [intro, node("div", "graph-layout", diagram)];
 }
 
+function designLink(kind, id, label = id) {
+  return button(label, () => select(kind, id), "inline-link");
+}
+
+function designRefs(entries) {
+  if (!entries.length)
+    return text("p", "実装と照合テストへの参照がありません。", "muted");
+  const reference = (label, ref) =>
+    node(
+      "div",
+      "design-reference",
+      text("span", label, "muted"),
+      ref.resolved
+        ? designLink("file", ref.path, leaf(ref.path) + " · " + ref.symbol)
+        : text(
+            "span",
+            (ref.symbol ?? ref.path ?? "参照なし") + " · 未解決",
+            "error-text",
+          ),
+    );
+  return node(
+    "div",
+    "design-groundings",
+    ...entries.map(({ id, implementation, test }) =>
+      node(
+        "div",
+        "design-grounding",
+        id ? code("#" + id) : null,
+        reference("実装", implementation),
+        reference("照合テスト", test),
+      ),
+    ),
+  );
+}
+
+function designPage() {
+  const { design, components, terms, rules, checks, stateCatalog } =
+    model.current;
+  const byId = (items, key) => new Map(items.map((item) => [item[key], item]));
+  const termsById = byId(terms, "id");
+  const rulesById = byId(rules, "id");
+  const checksByName = byId(checks, "name");
+  const states = byId(stateCatalog, "name");
+  const links = (items) =>
+    items.length
+      ? node("div", "design-links", ...items)
+      : text("p", "記述なし", "muted");
+  const section = (title, ...contents) =>
+    node("section", "design-step", text("h4", title), ...contents);
+  const ruleLinks = (ids) =>
+    links(
+      ids.map((id) =>
+        designLink("rule", id, localized(rulesById.get(id)?.text) ?? id),
+      ),
+    );
+  const contextView = (context) => {
+    const title = localized(context.name) ?? context.id;
+    const active = node(
+      "section",
+      "design-context",
+      node(
+        "header",
+        "design-context-header",
+        text("h3", title),
+        links(
+          context.models
+            .filter((name) => components.some((item) => item.name === name))
+            .map((name) => designLink("component", name)),
+        ),
+      ),
+      node(
+        "div",
+        "design-steps",
+        section(
+          "ユビキタス言語",
+          links(
+            context.terms.map((id) =>
+              designLink("term", id, localized(termsById.get(id)?.name) ?? id),
+            ),
+          ),
+        ),
+        section(
+          "状態機械",
+          links(
+            context.states.map((name) =>
+              designLink("state", name, states.get(name)?.localName ?? name),
+            ),
+          ),
+          links(context.actions.map((name) => designLink("action", name))),
+        ),
+        section(
+          "ルールと検査",
+          ruleLinks(context.rules),
+          context.checks.length
+            ? links(
+                context.checks.map((name) =>
+                  designLink(
+                    "check",
+                    name,
+                    (checksByName.get(name)?.kind === "invariant"
+                      ? "不変条件 · "
+                      : "") + name,
+                  ),
+                ),
+              )
+            : null,
+        ),
+        section("実装とテスト", designRefs(context.groundings)),
+      ),
+    );
+    active.setAttribute("aria-label", title);
+    active.id = "context-" + context.id;
+    active.tabIndex = -1;
+    return active;
+  };
+  return [
+    heading(
+      "設計",
+      model.current.name,
+      "ドメインと境界コンテキストから、用語、状態機械、検査、実装をたどる。",
+    ),
+    node(
+      "div",
+      "design-toolbar",
+      descriptionLanguageSelect(),
+      button("モデル関係図を開く", () => go("graph"), "inline-link"),
+    ),
+    ...design.domains.map((domain) =>
+      node(
+        "section",
+        "card design-domain",
+        text("h2", localized(domain.name)),
+        ...domain.contexts.map(contextView),
+      ),
+    ),
+    design.rules.length || design.groundings.length || !design.domains.length
+      ? card(
+          "アプリケーション全体",
+          design.domains.length
+            ? null
+            : text("p", "境界コンテキストの宣言がありません。"),
+          ruleLinks(design.rules),
+          design.groundings.length ? designRefs(design.groundings) : null,
+        )
+      : null,
+  ];
+}
+
+function termDetail(term) {
+  const localRefs =
+    term.model?.filter(({ path }) => path === model.model) ?? [];
+  return [
+    heading("ユビキタス言語", localized(term.name) ?? term.id, term.id),
+    card("定義", descriptionText(term.definition), descriptionLanguageSelect()),
+    card(
+      "モデルの宣言",
+      ...(localRefs.length
+        ? localRefs.map(({ name }) =>
+            model.current.actions.some((action) => action.name === name)
+              ? designLink("action", name)
+              : model.current.checks.some((check) => check.name === name)
+                ? designLink("check", name)
+                : model.current.states.some((state) => state.name === name)
+                  ? designLink("state", name)
+                  : code(name),
+          )
+        : [text("p", "このモデルへの宣言リンクがありません。")]),
+    ),
+  ];
+}
+
 function overview() {
   const { rules, checks, components } = model.current;
   const linked = rules.flatMap((rule) =>
@@ -820,7 +1018,7 @@ function overview() {
                   "div",
                   "relation",
                   button(
-                    rule.text.ja,
+                    localized(rule.text) ?? rule.id,
                     () => select("rule", rule.id),
                     "rule-link",
                   ),
@@ -878,11 +1076,13 @@ function overview() {
 }
 
 function ruleDetail(rule) {
+  const ruleSource = model.current.ruleSources[rule.id]?.file ?? model.spec;
   const terms = model.current.terms.filter(({ id }) =>
     rule.terms?.includes(id),
   );
   return [
-    heading("仕様ルール", rule.text.ja, rule.id),
+    heading("仕様ルール", localized(rule.text) ?? rule.id, rule.id),
+    descriptionLanguageSelect(),
     card(
       "対応するモデル検査",
       ...(rule.claims.length
@@ -893,12 +1093,13 @@ function ruleDetail(rule) {
               claim.resolved
                 ? linkCheck(claim.check)
                 : chip(claim.check + " · 未解決", "error"),
+              claim.integration ? chip("境界間の検査") : null,
               chip("期待 " + nameOf(claim.expect)),
               claim.clause ? code(claim.clause) : null,
               text("small", claim.model, "muted"),
             ),
           )
-        : [text("p", rule.unformalized?.ja ?? "検査リンクがありません。")]),
+        : [text("p", rule.unformalized ?? "検査リンクがありません。")]),
     ),
     terms.length
       ? card(
@@ -907,8 +1108,8 @@ function ruleDetail(rule) {
             node(
               "div",
               "term",
-              text("strong", term.name?.ja ?? term.id),
-              text("p", term.definition?.ja),
+              text("strong", localized(term.name) ?? term.id),
+              descriptionText(term.definition),
               ...(Array.isArray(term.model) ? term.model : []).map((binding) =>
                 binding.path === model.model &&
                 model.current.states.some(({ name }) => name === binding.name)
@@ -923,7 +1124,7 @@ function ruleDetail(rule) {
           ),
         )
       : null,
-    model.spec ? card("仕様のソース", openSource(model.spec)) : null,
+    ruleSource ? card("仕様のソース", openSource(ruleSource)) : null,
   ];
 }
 
@@ -977,7 +1178,9 @@ function checkDetail(check) {
                   linkRule(id),
                   text(
                     "p",
-                    model.current.rules.find((rule) => rule.id === id)?.text.ja,
+                    localized(
+                      model.current.rules.find((rule) => rule.id === id)?.text,
+                    ) ?? id,
                   ),
                 ),
               )
@@ -1019,8 +1222,30 @@ function componentDetail(component) {
   const related = model.current.components.filter(
     ({ name }) => name !== component.name,
   );
+  const membership = model.current.contextMemberships[component.name];
+  const domain = model.current.design.domains.find(
+    ({ id }) => id === membership?.domain,
+  );
+  const context = domain?.contexts.find(({ id }) => id === membership.context);
   return [
     heading("構成要素", component.name, component.file),
+    context
+      ? card(
+          "所属する境界コンテキスト",
+          text("p", localized(domain.name) ?? domain.id),
+          button(
+            localized(context.name) ?? context.id,
+            () => {
+              go("design");
+              const target = document.getElementById("context-" + context.id);
+              target?.focus();
+              target?.scrollIntoView({ block: "start" });
+            },
+            "inline-link",
+          ),
+          openSource(membership.source),
+        )
+      : null,
     descriptionText(component.description)
       ? card(
           "モデルの説明",
@@ -1078,7 +1303,27 @@ function declarationDetail(kind, declaration) {
   );
   return [
     heading(nameOf(kind), declaration.name),
-    card("宣言", pretty(declaration)),
+    ...(kind === "action"
+      ? [
+          card(
+            "ガード",
+            declaration.guards.length
+              ? pretty(declaration.guards)
+              : text("p", "条件なし"),
+          ),
+          card(
+            "状態の更新",
+            declaration.assignments.length
+              ? pretty(declaration.assignments)
+              : text("p", "更新なし"),
+          ),
+          ...model.current.components
+            .filter(
+              ({ name }) => name === model.current.owners[declaration.name],
+            )
+            .map(({ file }) => card("モデルのソース", openSource(file))),
+        ]
+      : [card("宣言", pretty(declaration))]),
     related.length
       ? card(
           "接続する構成要素",
@@ -1184,7 +1429,8 @@ function render() {
   renderNavigation();
   const { current } = model;
   const diagnostics = $("#diagnostics");
-  diagnostics.hidden = !current.diagnostics.length;
+  diagnostics.hidden = !current.diagnostics.length && !current.warnings.length;
+  diagnostics.classList.toggle("warnings-only", !current.diagnostics.length);
   diagnostics.replaceChildren(
     ...current.diagnostics.map(({ area, message }) =>
       node(
@@ -1192,14 +1438,24 @@ function render() {
         "",
         text(
           "strong",
-          area === "model" ? "モデル" : area === "layout" ? "関係図" : "仕様",
+          area === "model"
+            ? "モデル"
+            : area === "layout"
+              ? "関係図"
+              : area === "design"
+                ? "設計"
+                : "仕様",
         ),
         text("span", message),
       ),
     ),
+    ...current.warnings.map((message) =>
+      node("p", "text-warning", text("strong", "警告"), text("span", message)),
+    ),
   );
   let content;
   if (view === "graph") content = graphPage();
+  else if (view === "design") content = designPage();
   else if (view === "preview") content = preview();
   else if (selection?.kind === "file") {
     const file = selection.id;
@@ -1215,24 +1471,28 @@ function render() {
     const object =
       selection?.kind === "rule"
         ? current.rules.find(({ id }) => id === selection.id)
-        : selection?.kind === "check"
-          ? current.checks.find(({ name }) => name === selection.id)
-          : selection?.kind === "component"
-            ? current.components.find(({ name }) => name === selection.id)
-            : selection?.kind === "state"
-              ? current.states.find(({ name }) => name === selection.id)
-              : selection?.kind === "action"
-                ? current.actions.find(({ name }) => name === selection.id)
-                : undefined;
+        : selection?.kind === "term"
+          ? current.terms.find(({ id }) => id === selection.id)
+          : selection?.kind === "check"
+            ? current.checks.find(({ name }) => name === selection.id)
+            : selection?.kind === "component"
+              ? current.components.find(({ name }) => name === selection.id)
+              : selection?.kind === "state"
+                ? current.states.find(({ name }) => name === selection.id)
+                : selection?.kind === "action"
+                  ? current.actions.find(({ name }) => name === selection.id)
+                  : undefined;
     content = !object
       ? overview()
       : selection.kind === "rule"
         ? ruleDetail(object)
-        : selection.kind === "check"
-          ? checkDetail(object)
-          : selection.kind === "component"
-            ? componentDetail(object)
-            : declarationDetail(selection.kind, object);
+        : selection.kind === "term"
+          ? termDetail(object)
+          : selection.kind === "check"
+            ? checkDetail(object)
+            : selection.kind === "component"
+              ? componentDetail(object)
+              : declarationDetail(selection.kind, object);
   }
   const previousGraph = $(".graph-scroll");
   const offset = previousGraph ? graphCenter(previousGraph) : null;
@@ -1260,6 +1520,9 @@ async function poll() {
     const data = await response.json();
     if (!response.ok) throw new Error(data.error);
     model = data;
+    const { languages } = model.current.localization;
+    if (!languages.includes(descriptionLanguage))
+      descriptionLanguage = languages[0];
     notice = undefined;
     result = undefined;
     render();

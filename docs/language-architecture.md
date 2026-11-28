@@ -9,7 +9,7 @@
 | 構文       | `.ideal` の表記、構文木、ソース位置                        | `idealis-syntax`                                               |
 | モデル     | 名前解決、型検査、検査済みの宣言・式・性質                 | `idealis-syntax` の `Model` と `CheckedModel`                  |
 | 意味論     | 初期状態、操作の有効性、同時更新、スコープ逸脱             | `idealis_semantics::reference`                                 |
-| 仕様の対応 | ユビキタス言語、自然言語の規則、モデルの性質と実装への参照 | `idealis-spec`。現在の文書入力は Pkl                           |
+| 仕様の対応 | ユビキタス言語、自然言語の規則、モデルの性質と実装への参照 | `idealis-spec`。文書入力は .ideal または Pkl の JSON 出力      |
 | 検査と照合 | 検査器の選択、予算、判定、反例、実装観測と ITF             | `idealis-check`、各検査器、`idealis-core` のポータブル実行 API |
 
 今回の分離では `idealis-syntax` を `idealis-semantics` が参照する。型生成と Alloy・TLA+ への変換は `idealis-model` に置き、構文と参照評価器の型を同 crate からも利用できるようにする。`idealis-core` はポータブルな実行 API を持つ。今の `FiniteModel` は、状態と遷移を列挙した実行・再生用の形式。型検査済みの宣言モデルから生成できる形として位置づける。規則と用語は安定した ID で参照し、形式的な性質、検査結果、実装上の観測をたどれるようにする。自然言語の規則を `.ideal` に書く構文は設計中。

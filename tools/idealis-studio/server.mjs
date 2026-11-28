@@ -1,16 +1,11 @@
 import { readFile, access } from "node:fs/promises";
 import { createServer } from "node:http";
-import { dirname, join, resolve } from "node:path";
+import { join, resolve } from "node:path";
 import { createWorkspace } from "./workspace.mjs";
 
 const example = "examples/model-patterns/worker-microblog";
 const root = process.cwd();
 const model = process.argv[2] || join(example, "model.project.json");
-const spec =
-  process.argv[3] ||
-  (process.argv[2]
-    ? join(dirname(model), "spec.json")
-    : join(example, "spec.json"));
 const checker = resolve(
   process.env.IDEALIS_CHECKER ??
     "crates/idealis-check/target/debug/idealis-check",
@@ -24,16 +19,10 @@ try {
     "idealis-check が見つかりません。just studio でビルドして起動してください。",
   );
 }
-const optionalSpec =
-  process.argv[3] ||
-  (await access(resolve(root, spec)).then(
-    () => spec,
-    () => undefined,
-  ));
 const workspace = await createWorkspace({
   root,
   model,
-  spec: optionalSpec,
+  spec: process.argv[3],
   checker,
 });
 const assets = new Map(

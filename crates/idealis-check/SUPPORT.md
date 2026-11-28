@@ -4,6 +4,9 @@
 
 ## 対応済み
 
+- [x] `spec-compile` は `.ideal` の仕様を既存 JSON に変換する。合成プロジェクトの `specification` が辞書と境界を読み、`traceability` と `impact` は仕様ソースを直接読める。[microblog の仕様](../../examples/model-patterns/worker-microblog/spec.ideal)
+- [x] `localization.required` で名前・定義・規則の本文と、記述されたモデルの説明に必要な翻訳を検査する。`localization.fallback` は Studio に表示順を渡す。[検査の例](tests/localization.rs)
+
 - [x] `--checker rprob` と `--checker all` で有限の安全性・到達性・時相を検査する。対応外の理由は `capabilities` と共有し、時相の違反では再生済みの循環を返す。[登録と CLI の試験](tests/capabilities.rs)
 
 - [x] 問い: モデルの`invariant`・`reachable`と、組み込みの`Declarations`（0101）。
@@ -26,7 +29,7 @@
 - [x] `generate`: モデルからRustのtrait、TypeScriptの型とdriver、Goのinterfaceとdecoder（0104）、MoonBitのtraitとdecoder・`Server::handle`（0105）、JSON Schema、到達できる状態を生成する（0102）。JSON Schemaの検査は、生成するキーワードだけを扱う`schema::validate`で、知らないキーワードはエラーにする。
 - [x] `generate <model> typescript-types` は値・設定・状態・操作の型宣言を生成する。`--public` で操作をプロジェクトの公開リストに絞れる。[CLI の回帰試験](tests/public_bindings.rs) · [Workers での利用例](../../examples/model-patterns/worker-microblog/README.md#idealis-から接続面の型を生成する)
 
-- [x] `generate <model> source-view` は検査済み IR、元のファイルごとの説明、名前付きフラグメントのドメイン境界を返す。境界の所属は既存の名前空間へ解決する。状態宣言の所有者・型・ポートの読み書きも返す。[Studio の利用例](../../tools/idealis-studio/README.md#model-descriptions)
+- [x] `generate <model> source-view` は検査済み IR、元のファイルごとの説明、名前付きフラグメントのドメイン境界を返す。境界の所属は既存の名前空間へ解決する。状態宣言の所有者・型・ポートの読み書きも返す。ドメイン内の境界コンテキストと、仕様辞書に結び付いた宣言も表示できる。[Studio の利用例](../../tools/idealis-studio/README.md#model-descriptions)
 
 - [x] 核のIRのJSON（version 1、`ir`、0108）: Idealis の型検査前の構文木。式・論理式は`op`で区別する木、知らないtag・欠けたfield・知らないfieldは拒む。`idealis-check generate <model> ir`で書き、`.json`の入力は`idealis_model::validate`で型検査してから検査器に渡す。adapterが写せなかった部分は`omitted`。
 - [x] IR の版をフィールドや式の型より先に検査する。初期の Pkl IR を固定して現行ソースの判定と到達経路に照合する。[固定入力](../../fixtures/rcheck/ir-compat/README.md) · [回帰試験](tests/ir.rs)

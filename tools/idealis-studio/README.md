@@ -6,7 +6,7 @@ just studio
 
 Open http://127.0.0.1:4317. The default workspace is the [Worker microblog](../../examples/model-patterns/worker-microblog/).
 To open another workspace, pass an `.ideal` or `.project.json` path and optionally an Idealis spec JSON path.
-Paths in spec claims are relative to the repository root. Without a spec argument, Studio uses `spec.json` next to the model when present.
+Paths in spec claims are relative to the repository root. Studio reads the project's `specification` entry when available, then looks for a sibling `spec.ideal` or `spec.json`. An explicit third argument selects the specification to display.
 
 ```sh
 just studio examples/model-patterns/autosave/autosave.ideal examples/model-patterns/autosave/spec.json
@@ -18,9 +18,20 @@ IDEALIS_STUDIO_PORT=4318 just studio
 - **差分プレビュー** compares saved source and model declarations against the startup snapshot, including untracked files. The snapshot lasts until the server restarts. A parser error leaves the raw diff available and suspends declaration comparison.
 - **現在のモデルを検査** runs the selected check with a 200,000-state budget. When the checker returns a trace, you can inspect its commands. A saved change invalidates the previous result.
 
+## From design to implementation
+
+Open **設計** to browse domains, bounded contexts, vocabulary, state machines, rules, and implementation references together. A context can use terms from the model's checked dictionary bindings or from the natural-language rules assigned to that context.
+
+- Declare bounded contexts in `domains[].contexts` with `id`, bilingual `name`, and `models`. The existing `domains[].models` form keeps a single context with the domain's ID.
+- Microblog declares domains, contexts, terms, rules, and groundings in `spec.ideal`. Its project references the file through `specification`. The model uses `term "id" for NAME` to bind a declaration to the checked term ID.
+- A component can declare `belongs_to "domain-id" "context-id"`. Open the component to follow its resolved membership back to the context or its source. Studio reports drift if the specification removes or changes that membership.
+- Studio shows a warning with the file and line when prose exceeds 140 characters after excluding URLs. Use `#|` on consecutive lines to wrap text while keeping the line breaks.
+- Set `context` on a rule to place its linked checks in a bounded context. Open a behavior to see its guard and state updates.
+- Add `spec.groundings` with `model`, optional `context`, and `implementation` / `test` file and symbol references. Studio checks these source references on save. Run the linked tests to establish implementation correspondence.
+
 ## Domain boundaries
 
-Group the namespaces of a composed project in `model.project.json`:
+Group model namespaces with `domain` and `context` in [microblog’s native specification](../../examples/model-patterns/worker-microblog/spec.ideal). Existing JSON project manifests can also declare domain boundaries directly:
 
 ```json
 {
@@ -50,9 +61,9 @@ Add one `description` block to a model source or each composed `.ideal` fragment
 
 ```ideal
 description = {
-  ja: "初回配信・再配信・ACK を管理する。",
   en: """Manages delivery and retries.
 Acknowledges the active attempt.""",
+  ja: "初回配信・再配信・ACK を管理する。",
 }
 ```
 

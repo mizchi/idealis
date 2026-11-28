@@ -33,7 +33,7 @@ fn a_checked_vocabulary_can_be_read_as_spec_terms() {
         .find(|term| term.id == "compiler")
         .unwrap();
     assert_eq!(
-        compiler.definition.ja,
+        compiler.definition["ja"],
         "入力を読む。\nプログラムを生成する。"
     );
     assert_eq!(compiler.code[0].symbol, "compile");

@@ -12,6 +12,7 @@ import {
 import { tmpdir } from "node:os";
 import { dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { isDeepStrictEqual, promisify } from "node:util";
+import { designOverview, vocabulary } from "./design.mjs";
 import { layoutGraph } from "./layout.mjs";
 import { stateNames } from "./topology.js";
 
@@ -66,7 +67,7 @@ async function materialize(path, files) {
 const invoke = (checker, args, cwd) =>
   exec(checker, args, { cwd, timeout: 30_000, maxBuffer: 8 * limit });
 
-async function collect(root, model, spec, known) {
+async function collect(root, model, spec, known, compileSpec, specImports) {
   const files = Object.create(null);
   const diagnostics = [];
   const read = async (name, area) => {
@@ -80,10 +81,11 @@ async function collect(root, model, spec, known) {
     return files[name];
   };
   const components = [];
+  let projectSpec;
   const entry = await read(model, "model");
   if (model.endsWith(".project.json") && entry !== null) {
     try {
-      const { fragments, dictionary } = JSON.parse(entry);
+      const { fragments, dictionary, specification } = JSON.parse(entry);
       if (!Array.isArray(fragments)) throw new Error("fragments が必要です");
       const directory = dirname(model);
       const memberPath = (parent, path) => {
@@ -94,6 +96,10 @@ async function collect(root, model, spec, known) {
         return inside(root, join(project, inside(project, join(parent, path))));
       };
       if (dictionary) await read(memberPath(".", dictionary), "model");
+      if (specification) {
+        projectSpec = memberPath(".", specification);
+        spec ??= projectSpec;
+      }
       for (const fragment of fragments) {
         if (typeof fragment === "string" || !("component" in fragment)) {
           const path = typeof fragment === "string" ? fragment : fragment.path;
@@ -142,13 +148,70 @@ async function collect(root, model, spec, known) {
       diagnostics.push(diagnostic("model", error));
     }
   }
-  if (spec) await read(spec, "spec");
+  if (!spec) {
+    for (const file of ["spec.ideal", "spec.json"]) {
+      const candidate = join(dirname(model), file);
+      const value = await source(root, candidate).catch(() => null);
+      if (value === null) continue;
+      files[candidate] = value;
+      spec = candidate;
+      break;
+    }
+  }
+  const specSources = Object.create(null);
+  const readSpecTree = async (name, depth = 0) => {
+    if (Object.hasOwn(specSources, name)) return;
+    if (depth >= 64 || Object.keys(specSources).length >= 256)
+      throw new Error("仕様ファイルの import 上限を超えました");
+    const value = await read(name, "spec");
+    if (value === null) return;
+    specSources[name] = value;
+    if (!name.endsWith(".ideal")) return;
+    for (const dependency of await specImports(name, value)) {
+      if (isAbsolute(dependency) || !dependency.endsWith(".ideal"))
+        throw new Error(`相対パスの .ideal が必要です: ${dependency}`);
+      await readSpecTree(
+        inside(root, join(dirname(name), dependency)),
+        depth + 1,
+      );
+    }
+  };
+
+  let compiled;
+  let specWarnings = [];
+  try {
+    if (projectSpec) await readSpecTree(projectSpec);
+    if (spec) {
+      await readSpecTree(spec);
+      if (Object.hasOwn(specSources, spec)) {
+        ({ compiled, warnings: specWarnings } = await compileSpec(
+          spec,
+          specSources,
+        ));
+      }
+    }
+  } catch (error) {
+    diagnostics.push(diagnostic("spec", error));
+  }
+  if (spec) {
+    for (const grounding of list(compiled?.spec?.groundings)) {
+      if (grounding?.model !== model) continue;
+      for (const ref of [grounding.implementation, grounding.test]) {
+        if (typeof ref?.path !== "string") continue;
+        try {
+          await read(inside(root, ref.path), "design");
+        } catch (error) {
+          diagnostics.push(diagnostic("spec", error));
+        }
+      }
+    }
+  }
   for (const file of known) {
     // Removed fragments can still be present on disk and useful in the source view.
     if (!Object.hasOwn(files, file))
       files[file] = await source(root, file).catch(() => null);
   }
-  return { files, components, diagnostics };
+  return { files, components, diagnostics, spec, compiled, specWarnings };
 }
 
 function modelSymbols(ir, components, checks) {
@@ -188,15 +251,22 @@ function modelSymbols(ir, components, checks) {
   ];
 }
 
-function readSpec(text, model, checks) {
-  if (text === undefined) return { rules: [], terms: [] };
-  const { spec } = JSON.parse(text);
+function readSpec(document, model, checks) {
+  const { spec } = document;
   if (!spec || !Array.isArray(spec.rules ?? []))
     throw new Error("仕様の spec.rules を読み込めません");
   const checkNames = new Set(checks.map(({ name }) => name));
   const rules = list(spec.rules).map((item) => {
-    if (typeof item.id !== "string" || typeof item.text?.ja !== "string")
-      throw new Error("ルールに id と text.ja が必要です");
+    if (
+      typeof item.id !== "string" ||
+      !item.text ||
+      typeof item.text !== "object" ||
+      Array.isArray(item.text) ||
+      !Object.values(item.text).some(
+        (value) => typeof value === "string" && value.trim(),
+      )
+    )
+      throw new Error("ルールに id と text が必要です");
     const claims = [
       ...list(item.claims),
       ...list(item.clauses)
@@ -211,22 +281,37 @@ function readSpec(text, model, checks) {
     }));
     return { ...item, claims };
   });
-  return { rules, terms: list(spec.terms) };
+  const groundings = list(spec.groundings);
+  for (const ref of groundings) {
+    if (!ref || typeof ref.model !== "string")
+      throw new Error("実装接続に model が必要です");
+  }
+  return { rules, terms: list(spec.terms), groundings };
 }
 
-async function analyze(snapshot, model, spec, checker) {
+async function analyze(snapshot, model, checker) {
   const diagnostics = [...snapshot.diagnostics];
   let ir = null;
   let descriptions = {};
   let domains = [];
+  let contextMemberships = {};
+  let modelWarnings = [];
+  let dictionary = null;
+  let owners = {};
   let stateDeclarations = [];
+  let localization = { required: [], fallback: ["en", "ja"] };
   if (!diagnostics.some(({ area }) => area === "model")) {
     try {
       ({
         ir,
         descriptions,
         domains = [],
+        contextMemberships = {},
+        warnings: modelWarnings = [],
+        dictionary = null,
+        owners = {},
         stateDeclarations = [],
+        localization,
       } = await temporary(async (path) => {
         await materialize(path, snapshot.files);
         const { stdout } = await invoke(
@@ -244,14 +329,15 @@ async function analyze(snapshot, model, spec, checker) {
     ...list(ir?.checks),
     ...list(ir?.transitions).map((item) => ({ ...item, kind: "transition" })),
   ].map((item) => ({ ...item, rules: [] }));
-  let specification = { rules: [], terms: [] };
-  if (spec && snapshot.files[spec] !== null) {
+  let specification = { rules: [], terms: [], groundings: [] };
+  if (snapshot.compiled) {
     try {
-      specification = readSpec(snapshot.files[spec], model, checks);
+      specification = readSpec(snapshot.compiled, model, checks);
     } catch (error) {
       diagnostics.push(diagnostic("spec", error));
     }
   }
+  specification.terms = vocabulary(specification.terms, dictionary, model);
   for (const rule of specification.rules) {
     for (const { check, resolved } of rule.claims) {
       if (!resolved) continue;
@@ -278,15 +364,58 @@ async function analyze(snapshot, model, spec, checker) {
         ? "shared"
         : "project",
   }));
+  const actions = list(ir?.actions);
+  const design = designOverview({
+    domains,
+    owners,
+    specification,
+    stateCatalog,
+    actions,
+    files: snapshot.files,
+    model,
+  });
+  diagnostics.push(
+    ...design.issues.map((message) => ({ area: "design", message })),
+  );
+  const localizedFields = [
+    ...Object.values(descriptions),
+    ...domains.flatMap(({ name, contexts }) => [
+      name,
+      ...list(contexts).map((item) => item.name),
+    ]),
+    ...specification.terms.flatMap(({ name, definition }) => [
+      name,
+      definition,
+    ]),
+    ...specification.rules.flatMap(({ text, clauses }) => [
+      text,
+      ...list(clauses).map((clause) => clause.text),
+    ]),
+  ];
+  const languages = [
+    ...new Set([
+      ...localization.fallback,
+      ...localization.required,
+      ...localizedFields
+        .flatMap((value) => Object.keys(value ?? {}))
+        .filter((tag) => tag !== "default"),
+    ]),
+  ];
   let graph = null;
   try {
     graph = await layoutGraph(
       components,
-      {
-        ja: stateNames(specification.terms, model, "ja"),
-        en: stateNames(specification.terms, model, "en"),
-      },
-      domains,
+      Object.fromEntries(
+        languages.map((tag) => [
+          tag,
+          stateNames(specification.terms, model, tag, localization.fallback),
+        ]),
+      ),
+      domains.map((domain) => ({
+        ...domain,
+        models:
+          domain.models ?? domain.contexts.flatMap(({ models }) => models),
+      })),
     );
   } catch (error) {
     diagnostics.push(diagnostic("layout", error));
@@ -310,6 +439,13 @@ async function analyze(snapshot, model, spec, checker) {
               ),
             },
           })),
+          ...specification.groundings
+            .filter(({ id }) => id)
+            .map((grounding) => ({
+              kind: "grounding",
+              name: grounding.id,
+              value: grounding,
+            })),
           ...specification.terms.map((term) => ({
             kind: "term",
             name: term.id,
@@ -322,14 +458,20 @@ async function analyze(snapshot, model, spec, checker) {
     name: ir?.name ?? model,
     files: snapshot.files,
     description,
+    localization: { ...localization, languages },
     graph,
+    design,
+    contextMemberships,
+    ruleSources: snapshot.compiled?.ruleSources ?? {},
+    owners,
     stateCatalog,
     components,
-    actions: list(ir?.actions),
+    actions,
     states: list(ir?.relations),
     checks,
     ...specification,
     diagnostics,
+    warnings: [...new Set([...snapshot.specWarnings, ...modelWarnings])],
   };
 }
 
@@ -409,14 +551,62 @@ export async function createWorkspace({ root, model, spec, checker }) {
   model = inside(root, model);
   spec = spec ? inside(root, spec) : undefined;
   checker = resolve(checker);
-  const initial = await collect(root, model, spec, []);
-  const base = await analyze(initial, model, spec, checker);
+  let cachedSpec;
+  const importsCache = new Map();
+  const specImports = (file, text) => {
+    const cached = importsCache.get(file);
+    if (cached?.text === text) return cached.result;
+    const result = temporary(async (path) => {
+      await materialize(path, { [file]: text });
+      const { stdout } = await invoke(checker, ["spec-imports", file], path);
+      return JSON.parse(stdout);
+    });
+    importsCache.set(file, { text, result });
+    return result;
+  };
+  const compileSpec = (file, files) => {
+    if (!file.endsWith(".ideal"))
+      return { compiled: JSON.parse(files[file]), warnings: [] };
+    const key = JSON.stringify(files);
+    if (cachedSpec?.file === file && cachedSpec.key === key)
+      return cachedSpec.result;
+    const result = temporary(async (path) => {
+      await materialize(path, files);
+      const { stdout, stderr } = await invoke(
+        checker,
+        ["spec-compile", file],
+        path,
+      );
+      return {
+        compiled: JSON.parse(stdout),
+        warnings: stderr.trim().split("\n").filter(Boolean),
+      };
+    });
+    cachedSpec = { file, key, result };
+    return result;
+  };
+  const initial = await collect(
+    root,
+    model,
+    spec,
+    [],
+    compileSpec,
+    specImports,
+  );
+  const base = await analyze(initial, model, checker);
   let latest;
   let pending = Promise.resolve();
   const known = new Set(Object.keys(initial.files));
   const refresh = () => {
     const response = pending.then(async () => {
-      const snapshot = await collect(root, model, spec, known);
+      const snapshot = await collect(
+        root,
+        model,
+        spec,
+        known,
+        compileSpec,
+        specImports,
+      );
       for (const file of Object.keys(snapshot.files)) known.add(file);
       const revision = createHash("sha256")
         .update(JSON.stringify(snapshot))
@@ -424,10 +614,10 @@ export async function createWorkspace({ root, model, spec, checker }) {
       if (latest?.revision === revision) return latest;
       const current = isDeepStrictEqual(initial, snapshot)
         ? base
-        : await analyze(snapshot, model, spec, checker);
+        : await analyze(snapshot, model, checker);
       latest = {
         model,
-        spec,
+        spec: snapshot.spec,
         revision,
         current,
         preview: {

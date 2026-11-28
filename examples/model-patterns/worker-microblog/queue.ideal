@@ -1,6 +1,8 @@
+belongs_to "delivery" "delivery-queue"
+
 description = {
-  ja: "初回配信・再配信・ACK を管理する。",
   en: "Manages first delivery, retries, and acknowledgements.",
+  ja: "初回配信・再配信・ACK を管理する。",
 }
 
 init { no @accepted, no @pending, no @inFlight, no @acked }

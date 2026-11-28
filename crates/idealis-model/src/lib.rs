@@ -16,6 +16,7 @@ pub use idealis_syntax::{
     RefinementOperand, Relation, SCOPE, Scope, Sequence, SetOp, Shape, TemporalCheck,
     TransitionCheck, UpdateBranch, ValueType, Variant, Vocabulary, VocabularyRole, VocabularyTerm,
     component_slots, parse, parse_diagnostic, parse_located, parse_located_checked,
-    parse_vocabulary, valid_term_id, validate, validate_checked,
+    parse_vocabulary, text_width_warnings, valid_language_tag, valid_term_id, validate,
+    validate_checked,
 };
 pub use print::quint_like;

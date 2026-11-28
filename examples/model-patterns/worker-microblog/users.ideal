@@ -1,6 +1,8 @@
+belongs_to "social" "social"
+
 description = {
-  ja: "Reader と Author のフォロー関係を管理する。",
   en: "Manages whether Reader follows Author.",
+  ja: "Reader と Author のフォロー関係を管理する。",
 }
 
 init { no @follows }

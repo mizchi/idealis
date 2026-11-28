@@ -1,6 +1,8 @@
+belongs_to "delivery" "delivery-confirmation"
+
 description = {
-  ja: "反映を確認し、その配信試行の ACK を要求する。",
   en: "Requests an acknowledgement for the attempt after application.",
+  ja: "反映を確認し、その配信試行の ACK を要求する。",
 }
 
 init { no @ackRequests }

@@ -1,0 +1,271 @@
+use serde_json::{Value, json};
+use std::{fs, process::Command};
+
+#[test]
+fn split_spec_indexes_links_and_a_broken_boundary_interaction_fails() {
+    let root = std::env::temp_dir().join(format!("idealis-spec-workspace-{}", std::process::id()));
+    fs::create_dir_all(root.join("spec")).unwrap();
+    let write = |name: &str, text: &str| fs::write(root.join(name), text).unwrap();
+    write(
+        "spec.ideal",
+        r#"
+import { #sending, #receiving, grounding #transfer.integration-test } from "./spec/delivery.ideal"
+specification #transfer {
+  name = "Transfer"
+  model = "flow.project.json"
+  facade = "flow.project.json"
+
+}
+"#,
+    );
+    let delivery_spec = r#"
+import { #transfer.token } from "./terms.ideal"
+specification #transfer.delivery {
+  name = "Delivery"
+  model = "receiver-model.ideal"
+  grounding #transfer.integration-test {
+    model = "flow.project.json"
+    implementation = { path: "runtime.ts", symbol: "deliver" }
+    test = { path: "runtime.test.ts", symbol: "replay" }
+  }
+  grounding #transfer.unused-test {
+    implementation = { path: "runtime.ts", symbol: "unused" }
+    test = { path: "runtime.test.ts", symbol: "unused" }
+  }
+  domain #sending {
+    name = "Sending"
+    context #sending.outbox {
+      name = "Outbox"
+      models = [sender]
+    }
+  }
+  domain #receiving {
+    name = "Receiving"
+    context #receiving.inbox {
+      name = "Inbox"
+      models = [receiver]
+      rule #transfer.after-send {
+        text = "A token can be delivered only after it has been sent."
+        terms = [#transfer.token]
+        claim "sender-model.ideal" CanSend reachable
+        claim CanReceive reachable
+        integration DeliveryAfterSend holds
+        integration DeliveryPossible reachable
+      }
+    }
+  }
+}
+"#;
+    write(
+        "spec/terms.ideal",
+        r#"
+specification #transfer.terms {
+  name = "Transfer vocabulary"
+  model = "flow.project.json"
+  term #transfer.token {
+    kind = state
+    name = "Token"
+    description = "Token being transferred."
+  }
+  term #transfer.unused {
+    kind = state
+    name = "Unused token"
+    description = "A term used elsewhere."
+  }
+  rule #transfer.unused-check {
+    text = "This check is outside the entry specification."
+    terms = [#transfer.unused]
+    claim MissingCheck holds
+  }
+}
+"#,
+    );
+    write(
+        "sender-model.ideal",
+        "model Sender\nenum Token = Item\nvar sent: set Token\ninit { no sent }\nbehavior send() { update { sent = Token } }\nreachable CanSend { some sent }\n",
+    );
+    write(
+        "receiver-model.ideal",
+        "model Receiver\nenum Token = Item\nvar delivered: set Token\ninit { no delivered }\nbehavior deliver() { update { delivered = Token } }\nreachable CanReceive { some delivered }\n",
+    );
+    write("spec/delivery.ideal", delivery_spec);
+    write("flow.project.json", &json!({
+        "specification": "spec.ideal",
+        "exports": ["sender_send", "receiver_deliver"],
+        "fragments": [
+            "flow.ideal",
+            {"path":"send.ideal", "namespace":"sender", "ports":{"sent":{"state":"sent","access":"write"}}},
+            {"path":"receive.ideal", "namespace":"receiver", "ports":{
+                "sent":{"state":"sent","access":"read"}, "delivered":{"state":"delivered","access":"write"}
+            }}
+        ]
+    }).to_string());
+    write(
+        "flow.ideal",
+        "model Flow\nenum Token = Item\nvar sent: set Token\nvar delivered: set Token\ninit { no sent, no delivered }\nterm #transfer.token for sent\ninvariant DeliveryAfterSend { delivered in sent }\nreachable DeliveryPossible { some delivered }\nscope steps = 3\n",
+    );
+    write(
+        "send.ideal",
+        "belongs_to #sending #sending.outbox\nbehavior @send() { update { @sent = Token } }\n",
+    );
+    let receive = "belongs_to #receiving #receiving.inbox\nbehavior @deliver() { guard { some @sent } update { @delivered = Token } }\n";
+    write("receive.ideal", receive);
+    let run = |args: &[&str]| {
+        Command::new(env!("CARGO_BIN_EXE_idealis-check"))
+            .current_dir(&root)
+            .args(args)
+            .output()
+            .unwrap()
+    };
+    let compile = run(&["spec-compile", "spec.ideal"]);
+    assert!(
+        compile.status.success(),
+        "{}",
+        String::from_utf8_lossy(&compile.stderr)
+    );
+    let merged: Value = serde_json::from_slice(&compile.stdout).unwrap();
+    assert_eq!(merged["spec"]["rules"][0]["context"], "receiving.inbox");
+    assert_eq!(merged["spec"]["rules"].as_array().unwrap().len(), 1);
+    assert_eq!(merged["spec"]["terms"].as_array().unwrap().len(), 1);
+    let groundings = merged["spec"]["groundings"].as_array().unwrap();
+    assert_eq!(groundings.len(), 1);
+    assert_eq!(groundings[0]["id"], "transfer.integration-test");
+    let grounding_index = run(&["spec-index", "spec.ideal", "#transfer.integration-test"]);
+    assert!(grounding_index.status.success());
+    let grounding_index: Value = serde_json::from_slice(&grounding_index.stdout).unwrap();
+    assert_eq!(grounding_index["symbols"][0]["kind"], "grounding");
+    assert_eq!(
+        grounding_index["symbols"][0]["definitions"][0]["file"],
+        "spec/delivery.ideal"
+    );
+    assert_eq!(
+        grounding_index["symbols"][0]["references"][0]["file"],
+        "spec.ideal"
+    );
+    let indexed = run(&["spec-index", "spec.ideal", "#transfer.token"]);
+    assert!(
+        indexed.status.success(),
+        "{}",
+        String::from_utf8_lossy(&indexed.stderr)
+    );
+    let index: Value = serde_json::from_slice(&indexed.stdout).unwrap();
+    assert!(
+        index["symbols"][0]["references"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|site| site["file"] == "spec/delivery.ideal")
+    );
+    assert!(
+        index["symbols"][0]["references"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|site| site["file"] == "flow.ideal")
+    );
+
+    let checked = run(&["spec-check", "spec.ideal", "--require-integration"]);
+    assert!(
+        checked.status.success(),
+        "{}",
+        String::from_utf8_lossy(&checked.stdout)
+    );
+    let report: Value = serde_json::from_slice(&checked.stdout).unwrap();
+    assert_eq!(report["status"], "matched");
+    assert_eq!(
+        report["rules"][0]["claims"][2]["contexts"],
+        json!(["receiving.inbox", "sending.outbox"])
+    );
+
+    let trace = &report["rules"][0]["claims"][3]["evidence"]["trace"]["commands"];
+    assert!(
+        trace
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|step| step["kind"] == "sender_send")
+    );
+    assert!(
+        trace
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|step| step["kind"] == "receiver_deliver")
+    );
+
+    write(
+        "receive.ideal",
+        &receive.replace("guard { some @sent } ", ""),
+    );
+    let broken = run(&["spec-check", "spec.ideal", "--require-integration"]);
+    assert_eq!(
+        broken.status.code(),
+        Some(1),
+        "{}",
+        String::from_utf8_lossy(&broken.stderr)
+    );
+    let report: Value = serde_json::from_slice(&broken.stdout).unwrap();
+    assert_eq!(
+        report["rules"][0]["claims"][2]["evidence"]["verdict"],
+        "violated"
+    );
+    assert!(!report["rules"][0]["claims"][2]["evidence"]["trace"].is_null());
+    assert_eq!(report["rules"][0]["claims"][0]["status"], "matched");
+    assert_eq!(report["rules"][0]["claims"][1]["status"], "matched");
+
+    let entry = fs::read_to_string(root.join("spec.ideal")).unwrap();
+    let (body, _) = entry.trim_end().rsplit_once('}').unwrap();
+    write(
+        "spec.ideal",
+        &format!(
+            r#"{body}
+  rule #transfer.leak {{
+    text = "A transitive dependency does not introduce a name here."
+    terms = [#transfer.token]
+    unformalized = "Scope test"
+  }}
+}}
+"#
+        ),
+    );
+    let transitive = run(&["spec-compile", "spec.ideal"]);
+    assert!(!transitive.status.success());
+    assert!(String::from_utf8_lossy(&transitive.stderr).starts_with("spec.ideal:"));
+    assert!(
+        String::from_utf8_lossy(&transitive.stderr).contains("term transfer.token is not in scope")
+    );
+    write("spec.ideal", &entry);
+
+    write(
+        "spec/delivery.ideal",
+        &delivery_spec.replace("terms = [#transfer.token]", "terms = [#transfer.unused]"),
+    );
+    let missing_import = run(&["spec-compile", "spec.ideal"]);
+    assert!(!missing_import.status.success());
+    assert!(
+        String::from_utf8_lossy(&missing_import.stderr)
+            .contains("term transfer.unused is not in scope")
+    );
+    write(
+        "spec/delivery.ideal",
+        &delivery_spec.replace(
+            "import { #transfer.token }",
+            "import { #transfer.not-found }",
+        ),
+    );
+    let invalid_import = run(&["spec-compile", "spec.ideal"]);
+    assert!(!invalid_import.status.success());
+    assert!(
+        String::from_utf8_lossy(&invalid_import.stderr)
+            .contains("does not define transfer.not-found")
+    );
+
+    write(
+        "spec/delivery.ideal",
+        &format!("import {{ #transfer }} from \"../spec.ideal\"\n{delivery_spec}"),
+    );
+    let cycle = run(&["spec-compile", "spec.ideal"]);
+    assert!(!cycle.status.success());
+    assert!(String::from_utf8_lossy(&cycle.stderr).contains("import cycle"));
+    fs::remove_dir_all(root).unwrap();
+}

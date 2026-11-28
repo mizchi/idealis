@@ -1,6 +1,8 @@
+belongs_to "delivery" "delivery-queue"
+
 description = {
-  ja: "保存済みの投稿を配信 Queue に渡す。",
   en: "Hands saved posts to the delivery queue.",
+  ja: "保存済みの投稿を配信 Queue に渡す。",
 }
 
 init { no @offered }

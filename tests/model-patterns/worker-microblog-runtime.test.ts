@@ -65,7 +65,7 @@ async function snapshot(db: Database) {
 test(
   "Workers Queue redelivers after a committed D1 write and the observed trace matches Idealis",
   { timeout: 20000 },
-  async (t) => {
+  async function replayWorkerMicroblog(t) {
     const { model, config, initial } = await reachableScenario<
       Observation["command"]
     >(checker, `${directory}/model.project.json`, "RedeliveredAfterWrite");

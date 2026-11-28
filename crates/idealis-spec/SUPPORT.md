@@ -4,6 +4,7 @@
 
 ## 対応済み
 
+- [x] ネイティブ `.ideal` の仕様は Pkl と同じ仕様データに変換する。[構文と変換の試験](tests/native_specification.rs)
 - [x] `spec/Schema.pkl`の用語（id・種類・日英の名前と定義・別名・避ける語・モデルとコードへの参照）、rule（日英の文・用語・claim・形式化しない理由）、claim（モデルのcheckと期待する判定）（0092）。
 - [x] 仕様 JSON は、Pkl で空の既定値を持つ一覧を省略できる。[自動保存の仕様と照合](../../examples/model-patterns/autosave/README.md)
 - [x] `vocabulary` から入出力と比較先を含む仕様 JSON を生成する。用語 ID と種類を検査し、成果物の生成側・利用側を逆引きできる。[TLA+ の処理系辞書](../../spec/toolchain.ideal) · [回帰試験](tests/vocabulary.rs)

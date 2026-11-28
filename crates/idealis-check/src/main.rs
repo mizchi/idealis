@@ -17,8 +17,13 @@
 //! idealis-check replay-itf <model> <trace.itf.json|->
 //! idealis-check checker-request <model> <question> [--max-states N]
 //! idealis-check checker-verify <request.json> <reply.json|->
-//! idealis-check traceability <spec.json> (--rule ID | --check MODEL CHECK) [--root DIR] [--document PATH] [--max-states N]
-//! idealis-check impact <model> <state> [--spec SPEC.json [--root DIR]]
+//! idealis-check spec-compile <spec.ideal>
+//! idealis-check spec-index <spec.ideal> [ID] [--root DIR]
+//! idealis-check spec-imports <spec.ideal>
+//! idealis-check spec-check <spec.ideal|spec.json> [--root DIR] [--max-states N] [--require-integration]
+//! idealis-check text-lint <file.ideal>...
+//! idealis-check traceability <spec.ideal|spec.json> (--rule ID | --check MODEL CHECK) [--root DIR] [--document PATH] [--max-states N]
+//! idealis-check impact <model> <state> [--spec SPEC.ideal|SPEC.json [--root DIR]]
 //! Answers every question of an Idealis model, or one, and prints JSON. Exits
 //! 1 when two definite answers disagree, 2 on a usage or model error.
 use idealis_check::{Selection, Verdict};
@@ -54,10 +59,84 @@ fn main() {
         check_refinements(path, flags);
         return;
     }
-    if let [command, spec, flags @ ..] = arguments.as_slice()
-        && command == "traceability"
+    if let [command, paths @ ..] = arguments.as_slice()
+        && command == "text-lint"
     {
-        traceability::run(spec, flags);
+        if paths.is_empty() {
+            usage();
+        }
+        for path in paths {
+            let source = std::fs::read_to_string(path)
+                .unwrap_or_else(|error| fail(&format!("{path}: {error}")));
+            warn_on_long_text(path, &source);
+        }
+        return;
+    }
+    if let [command, spec] = arguments.as_slice()
+        && command == "spec-imports"
+    {
+        let source =
+            std::fs::read_to_string(spec).unwrap_or_else(|error| fail(&format!("{spec}: {error}")));
+        let imports = idealis_spec::specification_imports(&source)
+            .unwrap_or_else(|error| fail(&format!("{spec}:{error}")));
+        println!("{}", serde_json::to_string(&imports).expect("JSON"));
+        return;
+    }
+    if let [command, spec] = arguments.as_slice()
+        && command == "spec-compile"
+    {
+        let loaded = idealis_spec::load_specification(std::path::Path::new(spec))
+            .unwrap_or_else(|error| fail(&error));
+        for (path, source) in &loaded.files {
+            warn_on_long_text(&path.to_string_lossy(), source);
+        }
+        println!(
+            "{}",
+            serde_json::to_string_pretty(&loaded.document).expect("JSON")
+        );
+        return;
+    }
+    if let [command, spec, filter @ ..] = arguments.as_slice()
+        && command == "spec-index"
+    {
+        let (id, root) = match filter {
+            [] => (None, "."),
+            [id] => (Some(id.as_str()), "."),
+            [flag, root] if flag == "--root" => (None, root.as_str()),
+            [id, flag, root] if flag == "--root" => (Some(id.as_str()), root.as_str()),
+            _ => usage(),
+        };
+        let filter = id.map(|id| id.strip_prefix('#').unwrap_or(id));
+        let root = if root == "." {
+            std::path::Path::new("")
+        } else {
+            std::path::Path::new(root)
+        };
+        let mut loaded = idealis_spec::load_specification(std::path::Path::new(spec))
+            .unwrap_or_else(|error| fail(&error));
+        let unresolved: Vec<_> = loaded
+            .models
+            .iter()
+            .filter_map(|model| {
+                idealis_check::project::index_spec_model(
+                    &root.join(model),
+                    model,
+                    &mut loaded.index,
+                )
+                .err()
+                .map(|diagnostic| serde_json::json!({"model": model, "diagnostic": diagnostic}))
+            })
+            .collect();
+        let report = serde_json::json!({
+            "symbols": loaded.index.report(filter), "unresolvedModels": unresolved
+        });
+        println!("{}", serde_json::to_string_pretty(&report).expect("JSON"));
+        return;
+    }
+    if let [command, spec, flags @ ..] = arguments.as_slice()
+        && matches!(command.as_str(), "traceability" | "spec-check")
+    {
+        traceability::run(spec, flags, command == "spec-check");
         return;
     }
     if let [command, path, state, flags @ ..] = arguments.as_slice()
@@ -549,6 +628,14 @@ fn check_refinements(path: &str, flags: &[String]) {
     }
 }
 
+fn warn_on_long_text(path: &str, source: &str) {
+    let warnings = idealis_check::project::text_warnings(std::path::Path::new(path), source)
+        .unwrap_or_else(|error| fail(&error));
+    for warning in warnings {
+        eprintln!("{warning}");
+    }
+}
+
 fn load_model(path: &str) -> (idealis_model::CheckedModel, Vec<idealis_check::ir::Omitted>) {
     if path.ends_with(".json") && !idealis_check::project::is_manifest(path) {
         let source = idealis_check::project::load_source(path).unwrap_or_else(|error| fail(&error));
@@ -810,9 +897,14 @@ const USAGE: &str = "Usage:
   idealis-check replay-itf <model> <trace.itf.json|->
   idealis-check checker-request <model> <question> [--max-states N]
   idealis-check checker-verify <request.json> <reply.json|->
-  idealis-check traceability <spec.json> (--rule ID | --check MODEL CHECK)
+  idealis-check spec-compile <spec.ideal>
+  idealis-check spec-index <spec.ideal> [ID] [--root DIR]
+  idealis-check spec-imports <spec.ideal>
+  idealis-check spec-check <spec.ideal|spec.json> [--root DIR] [--max-states N] [--require-integration]
+  idealis-check text-lint <file.ideal>...
+  idealis-check traceability <spec.ideal|spec.json> (--rule ID | --check MODEL CHECK)
          [--root DIR] [--document PATH] [--max-states N]
-  idealis-check impact <model> <state> [--spec SPEC.json [--root DIR]]
+  idealis-check impact <model> <state> [--spec SPEC.ideal|SPEC.json [--root DIR]]
 
 Model inputs: .ideal source (.model also accepted), .project.json project (.rmodel.json also accepted),
               or JSON IR (except for generate).

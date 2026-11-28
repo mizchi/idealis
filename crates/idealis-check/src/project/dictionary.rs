@@ -48,18 +48,44 @@ impl Dictionary {
                     .map(|term| Term {
                         id: term.id,
                         kind: term.role.as_str().into(),
-                        name: [("ja".into(), term.name.ja), ("en".into(), term.name.en)].into(),
-                        definition: [
-                            ("ja".into(), term.description.ja),
-                            ("en".into(), term.description.en),
-                        ]
-                        .into(),
+                        name: term.name,
+                        definition: term.description,
                     })
                     .collect(),
             }
         } else {
-            serde_json::from_str(&text).map_err(|e| error(e.to_string()))?
+            let value: Value = serde_json::from_str(&text).map_err(|e| error(e.to_string()))?;
+            match value.get("spec") {
+                Some(_) => {
+                    return Self::from_spec(path, idealis_spec::from_json(&text).map_err(error)?);
+                }
+                None => serde_json::from_value(value).map_err(|e| error(e.to_string()))?,
+            }
         };
+        Self::from_document(path, document)
+    }
+
+    pub(super) fn from_spec(path: &Path, spec: idealis_spec::Spec) -> Result<Self, String> {
+        Self::from_document(
+            path,
+            Document {
+                id: spec.id,
+                terms: spec
+                    .terms
+                    .into_iter()
+                    .map(|term| Term {
+                        id: term.id,
+                        kind: term.kind,
+                        name: term.name,
+                        definition: term.definition,
+                    })
+                    .collect(),
+            },
+        )
+    }
+
+    fn from_document(path: &Path, document: Document) -> Result<Self, String> {
+        let error = |message| format!("{}: {message}", path.display());
         if !idealis_model::valid_term_id(&document.id) {
             return Err(error(format!("invalid dictionary ID {:?}", document.id)));
         }
@@ -73,7 +99,7 @@ impl Dictionary {
                 return Err(error(format!("{id}: unknown term kind {}", term.kind)));
             }
             if term.name.is_empty()
-                || term.name.keys().ne(term.definition.keys())
+                || term.definition.is_empty()
                 || term
                     .name
                     .values()
@@ -81,7 +107,7 @@ impl Dictionary {
                     .any(|s| s.trim().is_empty())
             {
                 return Err(error(format!(
-                    "{id}: name and definition must have the same nonempty translations"
+                    "{id}: name and definition need nonempty translations"
                 )));
             }
             if terms.insert(id.clone(), term).is_some() {
@@ -92,6 +118,21 @@ impl Dictionary {
             id: document.id,
             terms,
         })
+    }
+
+    pub(super) fn check_translations(
+        &self,
+        policy: &super::Localization,
+        issues: &mut Vec<String>,
+    ) {
+        for term in self.terms.values() {
+            policy.check(&format!("term {} name", term.id), &term.name, issues);
+            policy.check(
+                &format!("term {} description", term.id),
+                &term.definition,
+                issues,
+            );
+        }
     }
 
     pub(super) fn check(

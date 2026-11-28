@@ -62,7 +62,7 @@ idealis-check witness-step examples/model-patterns/checkout/checkout.ideal captu
 
 | 書きたいもの                 | 書き方                                                                                                                   |
 | ---------------------------- | ------------------------------------------------------------------------------------------------------------------------ |
-| 名前と説明を持つドメイン用語 | `entity Worker "作業者"`。複数行は `description = """…"""`、翻訳は `description = { ja: "…", en: "…" }`。                |
+| 名前と説明を持つドメイン用語 | `entity Worker "作業者"`。複数行は `description = """…"""`、翻訳は `description = { en: "…", ja: "…" }`。                |
 | 個体の型                     | `sig Lock`、または説明のない `entity Lock`。個体数は `scope Lock = 1` で指定する。                                       |
 | 名前の付いた個体             | `enum Carrier = Post \| Courier`。各メンバーが一つの個体になる。                                                         |
 | 複数の型をまとめる           | `type Actor = Worker + Robot`。所属する個体は各型の和になる。                                                            |

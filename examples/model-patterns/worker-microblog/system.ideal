@@ -1,8 +1,8 @@
 model WorkerMicroblog
 
 description = {
-  ja: "投稿、フォロー、配信、タイムラインを組み合わせた短文投稿サービス。",
   en: "A short-post service joining posts, follows, delivery, and timelines.",
+  ja: "投稿、フォロー、配信、タイムラインを組み合わせた短文投稿サービス。",
 }
 
 var follows: User -> set User
@@ -16,6 +16,15 @@ var ackRequests: Post -> set Delivery
 var entries: User -> set Post
 var applied: set Post
 var replayed: set Post
+
+term "delivery" for inFlight
+term "timeline" for entries
+term "follow" for follows
+term "post-authors" for authors
+term "delivery-offer" for offered
+term "queue-admission" for accepted
+term "timeline-applied" for applied
+term "ack-request" for ackRequests
 
 invariant AckAfterWrite { acked in applied }
 invariant IndexedPostsAreCommitted { User.entries in keys(authors) }

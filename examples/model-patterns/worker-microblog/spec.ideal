@@ -1,0 +1,178 @@
+import {
+  domain #delivery,
+  context #delivery-queue,
+  context #delivery-confirmation,
+  term #delivery,
+  term #timeline
+} from "./delivery.ideal"
+import { #microblog.redelivery } from "./public.ideal"
+
+specification "worker-microblog" {
+  name = { en: "Worker Microblog", ja: "短文投稿サービス" }
+  model = "examples/model-patterns/worker-microblog/model.project.json"
+  facade = "examples/model-patterns/worker-microblog/model.project.json"
+
+  domain "social" {
+    name = { en: "Following", ja: "フォロー" }
+    context "social" {
+      name = { en: "Following", ja: "フォロー" }
+      models = [users]
+    }
+  }
+
+  domain "publishing" {
+    name = { en: "Publishing", ja: "投稿" }
+    context "publishing" {
+      name = { en: "Publishing", ja: "投稿" }
+      models = [posts]
+    }
+  }
+
+  domain "timeline" {
+    name = { en: "Timeline", ja: "タイムライン" }
+    context "timeline" {
+      name = { en: "Timeline", ja: "タイムライン" }
+      models = [timeline]
+    }
+  }
+
+  term "follow" {
+    kind = state
+    group = "タイムライン"
+    name = { en: "follow relationship", ja: "フォロー関係" }
+    description = {
+      en: "A current following relationship between a reader and an author.",
+      ja: "読者が現在フォローしている投稿者との関係。",
+    }
+  }
+
+  term "post-authors" {
+    kind = state
+    group = "投稿と配信"
+    name = { en: "Post authorship", ja: "投稿者の記録" }
+    description = {
+      en: "The author recorded for each committed post.",
+      ja: "保存済みの投稿と、その投稿者の対応。",
+    }
+  }
+
+  term "delivery-offer" {
+    kind = state
+    group = "投稿と配信"
+    name = { en: "Delivery offer", ja: "配信依頼" }
+    description = {
+      en: "A committed post handed off for queue admission.",
+      ja: "配信の受付に渡された保存済みの投稿。",
+    }
+  }
+
+  term "queue-admission" {
+    kind = state
+    group = "投稿と配信"
+    name = { en: "Admitted posts", ja: "受付済み" }
+    description = {
+      en: "Posts already admitted by the delivery queue.",
+      ja: "配信 Queue が受け付けた投稿。",
+    }
+  }
+
+  term "timeline-applied" {
+    kind = state
+    group = "投稿と配信"
+    name = { en: "Applied posts", ja: "反映済み" }
+    description = {
+      en: "Posts whose first application to the timeline has finished.",
+      ja: "タイムラインへの初回反映を終えた投稿。",
+    }
+  }
+
+  term "ack-request" {
+    kind = state
+    group = "投稿と配信"
+    name = { en: "ACK requests", ja: "ACK 要求" }
+    description = {
+      en: "Post and delivery-attempt pairs for which the consumer requested acknowledgement.",
+      ja: "Consumer が ACK を要求した投稿と配信試行の組。",
+    }
+  }
+
+  rule #MICROBLOG-ACK-AFTER-WRITE {
+    context = "delivery-confirmation"
+    text = {
+      en: "A delivery can be acknowledged only after the post has been applied to the timeline.",
+      ja: "タイムラインへの反映処理を済ませてから配信を ACK する。",
+    }
+    terms = ["delivery", "timeline"]
+    claim AckAfterWrite holds
+  }
+
+  rule #MICROBLOG-ACK-MATCHES-DELIVERY {
+    context = "delivery-queue"
+    text = {
+      en: "An acknowledgement request applies only to the same post and delivery attempt.",
+      ja: "ACK 要求は、同じ投稿の同じ配信試行にだけ使える。",
+    }
+    terms = ["delivery"]
+    claim AckMatchesDelivery holds
+  }
+
+  rule #MICROBLOG-REPLAY-KEEPS-ROWS {
+    context = "timeline"
+    text = {
+      en: "Redelivery of an already applied post leaves timeline rows unchanged.",
+      ja: "反映済みの投稿を再配信しても、タイムライン行は変わらない。",
+    }
+    terms = ["delivery", "timeline"]
+    claim ReplayKeepsRows holds
+  }
+
+  rule #MICROBLOG-READ-RESPECTS-FOLLOW {
+    context = "timeline"
+    text = {
+      en: "A reader cannot view a post from an author they no longer follow, even if a timeline row remains.",
+      ja: "タイムライン行が残っていても、現在フォローしていない投稿者の投稿は読めない。",
+    }
+    terms = ["timeline", "follow"]
+    claim ReadRespectsFollow holds
+  }
+
+  rule #MICROBLOG-INDEXED-POSTS-COMMITTED {
+    context = "timeline"
+    text = {
+      en: "Every timeline entry refers to a committed post.",
+      ja: "タイムラインに載る投稿はすべて保存済みである。",
+    }
+    terms = ["timeline"]
+    claim IndexedPostsAreCommitted holds
+  }
+
+  grounding #microblog.follow-replay {
+    context = "social"
+    implementation = { path: "examples/model-patterns/worker-microblog/app.ts", symbol: "follow" }
+    test = { path: "tests/model-patterns/worker-microblog-runtime.test.ts", symbol: "replayWorkerMicroblog" }
+  }
+
+  grounding #microblog.publish-replay {
+    context = "publishing"
+    implementation = { path: "examples/model-patterns/worker-microblog/app.ts", symbol: "connectMicroblog" }
+    test = { path: "tests/model-patterns/worker-microblog-runtime.test.ts", symbol: "replayWorkerMicroblog" }
+  }
+
+  grounding #microblog.queue-replay {
+    context = "delivery-queue"
+    implementation = { path: "examples/model-patterns/worker-microblog/worker.ts", symbol: "connectWorker" }
+    test = { path: "tests/model-patterns/worker-microblog-runtime.test.ts", symbol: "replayWorkerMicroblog" }
+  }
+
+  grounding #microblog.ack-replay {
+    context = "delivery-confirmation"
+    implementation = { path: "examples/model-patterns/worker-microblog/worker.ts", symbol: "queue" }
+    test = { path: "tests/model-patterns/worker-microblog-runtime.test.ts", symbol: "replayWorkerMicroblog" }
+  }
+
+  grounding #microblog.timeline-replay {
+    context = "timeline"
+    implementation = { path: "examples/model-patterns/worker-microblog/worker.ts", symbol: "d1Store" }
+    test = { path: "tests/model-patterns/worker-microblog-runtime.test.ts", symbol: "replayWorkerMicroblog" }
+  }
+}

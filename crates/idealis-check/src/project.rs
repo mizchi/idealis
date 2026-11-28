@@ -6,6 +6,8 @@ use std::path::{Path, PathBuf};
 mod component;
 mod contracts;
 mod dictionary;
+mod localization;
+use localization::Localization;
 pub mod impact;
 pub use contracts::check_contracts;
 
@@ -15,6 +17,9 @@ struct Project {
     fragments: Vec<FragmentInput>,
     exports: Option<Vec<String>>,
     dictionary: Option<PathBuf>,
+    specification: Option<PathBuf>,
+    #[serde(default)]
+    localization: Localization,
     #[serde(default)]
     domains: Vec<Domain>,
 }
@@ -23,15 +28,24 @@ struct Project {
 #[serde(deny_unknown_fields)]
 struct Domain {
     id: String,
-    name: DomainName,
+    name: idealis_spec::Text,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
     models: Vec<String>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    contexts: Vec<Context>,
 }
 
 #[derive(Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
-struct DomainName {
-    ja: String,
-    en: String,
+struct Context {
+    id: String,
+    name: idealis_spec::Text,
+    models: Vec<String>,
+}
+
+struct ContextMembership {
+    domain: String,
+    context: String,
 }
 
 #[derive(Deserialize)]
@@ -129,6 +143,101 @@ pub fn load_checked_model_source(
     Ok((model, source.text))
 }
 
+pub struct SpecificationModel {
+    pub model: idealis_model::Model,
+    pub integration_contexts: BTreeSet<String>,
+}
+
+/// Load the model once and identify the contexts that interact through its named ports.
+pub fn load_spec_model(path: &str) -> Result<SpecificationModel, String> {
+    let source = read_source(path)?;
+    let model = source.model(path)?;
+    let mut ports: BTreeMap<&str, Vec<(&str, Access)>> = BTreeMap::new();
+    for instance in source
+        .fragments
+        .iter()
+        .filter_map(|fragment| fragment.instance.as_ref())
+    {
+        let Some(membership) = source.context_memberships.get(&instance.namespace) else {
+            continue;
+        };
+        for port in instance.ports.values() {
+            ports
+                .entry(&port.state)
+                .or_default()
+                .push((&membership.context, port.access));
+        }
+    }
+    let mut contexts = BTreeSet::new();
+    for endpoints in ports.values() {
+        for &(writer, access) in endpoints {
+            if access != Access::Write {
+                continue;
+            }
+            for &(reader, access) in endpoints {
+                if access == Access::Read && writer != reader {
+                    contexts.extend([writer.to_owned(), reader.to_owned()]);
+                }
+            }
+        }
+    }
+    Ok(SpecificationModel {
+        model,
+        integration_contexts: contexts,
+    })
+}
+
+/// Index resolved model declarations and model-side references in the assembled source.
+pub fn index_spec_model(
+    path: &Path,
+    key: &str,
+    index: &mut idealis_spec::SpecificationIndex,
+) -> Result<(), String> {
+    let path_label = path.to_string_lossy();
+    let source = read_source(&path_label)?;
+    let located = source.parse_model(&path_label)?;
+    let site = |offset| {
+        let fragment = source.fragment(offset);
+        let lowered = byte_offset(&source.text[fragment.start..], offset - fragment.start_char);
+        let original = fragment.original_byte(lowered);
+        idealis_spec::symbol_site(
+            &fragment.path,
+            &fragment.original[..original],
+            fragment.original[..original].chars().count(),
+        )
+    };
+    index.add(
+        "model",
+        key.into(),
+        idealis_spec::symbol_site(path, "", 0),
+        true,
+    );
+    for question in crate::questions(&located.model) {
+        if let Some(&offset) = located.declarations.get(&question.name) {
+            index.add(
+                "check",
+                format!("{key}::{}", question.name),
+                site(offset),
+                true,
+            );
+        }
+    }
+    for (target, id) in &located.model.term_bindings {
+        index.add(
+            "term",
+            id.clone(),
+            site(located.term_locations[target]),
+            false,
+        );
+    }
+    for (&offset, (domain, context)) in &located.context_memberships {
+        let location = site(offset);
+        index.add("domain", domain.clone(), location.clone(), false);
+        index.add("context", context.clone(), location, false);
+    }
+    Ok(())
+}
+
 /// Export checked IR alongside source descriptions, domains, and state bindings.
 pub fn source_view(path: &str) -> Result<serde_json::Value, String> {
     let source = read_source(path)?;
@@ -179,10 +288,50 @@ pub fn source_view(path: &str) -> Result<serde_json::Value, String> {
             })
         })
         .collect();
+    let owners: BTreeMap<_, _> = located
+        .declarations
+        .iter()
+        .filter_map(|(name, &offset)| {
+            source
+                .fragment(offset)
+                .instance
+                .as_ref()
+                .map(|instance| (name, &instance.namespace))
+        })
+        .collect();
+    let memberships: BTreeMap<_, _> = source
+        .context_memberships
+        .iter()
+        .map(|(namespace, membership)| {
+            (
+                namespace,
+                serde_json::json!({
+                    "domain": membership.domain,
+                    "context": membership.context,
+                    "source": source.context_sources.get(&membership.context).or(source.domain_source.as_ref()),
+                }),
+            )
+        })
+        .collect();
+    let mut seen = BTreeSet::new();
+    let warnings: Vec<_> = source
+        .fragments
+        .iter()
+        .filter(|fragment| seen.insert(&fragment.path))
+        .map(|fragment| text_warnings(&fragment.path, &fragment.original))
+        .collect::<Result<Vec<_>, _>>()?
+        .into_iter()
+        .flatten()
+        .collect();
     Ok(serde_json::json!({
         "ir": crate::ir::to_ir(&located.model)?,
+        "owners": owners,
+        "dictionary": source.dictionary.as_ref().map(|dictionary| dictionary.report(&located.model)),
         "descriptions": descriptions,
         "domains": source.domains,
+        "contextMemberships": memberships,
+        "warnings": warnings,
+        "localization": source.localization,
         "stateDeclarations": state_declarations,
     }))
 }
@@ -259,6 +408,10 @@ struct Source {
     exports: Option<Vec<String>>,
     domains: Vec<Domain>,
     dictionary: Option<dictionary::Dictionary>,
+    domain_source: Option<PathBuf>,
+    context_sources: BTreeMap<String, PathBuf>,
+    context_memberships: BTreeMap<String, ContextMembership>,
+    localization: Localization,
     port_shapes: BTreeMap<String, BTreeMap<String, component::Contract>>,
     contracts: BTreeMap<String, component::BehaviorContract>,
 }
@@ -404,6 +557,37 @@ impl Source {
                 ));
             }
         }
+        let mut issues = Vec::new();
+        for (&offset, description) in &located.descriptions {
+            self.localization.check(
+                &format!("{} description", self.position(offset)),
+                description,
+                &mut issues,
+            );
+        }
+        for name in located.model.entity_definitions.keys().chain(
+            located
+                .model
+                .entity_translations
+                .keys()
+                .filter(|name| !located.model.entity_definitions.contains_key(*name)),
+        ) {
+            let description = located
+                .model
+                .entity_translations
+                .get(name)
+                .cloned()
+                .unwrap_or_default();
+            self.localization.check(
+                &format!("{path}: entity {name} description"),
+                &description,
+                &mut issues,
+            );
+        }
+        if !issues.is_empty() {
+            return Err(issues.join("\n"));
+        }
+        self.check_context_memberships(&located)?;
         self.check_ownership(&located)?;
         if let Some(exports) = &self.exports {
             let mut seen = BTreeSet::new();
@@ -422,6 +606,48 @@ impl Source {
             }
         }
         Ok(located)
+    }
+
+    fn check_context_memberships(
+        &self,
+        located: &idealis_model::LocatedModel<idealis_model::CheckedModel>,
+    ) -> Result<(), String> {
+        let Some(domain_source) = &self.domain_source else {
+            return Ok(());
+        };
+        let mut declared = BTreeSet::new();
+        for (&offset, (domain, context)) in &located.context_memberships {
+            let location = self.position(offset);
+            let instance =
+                self.fragment(offset).instance.as_ref().ok_or_else(|| {
+                    format!("{location}: belongs_to requires a named model instance")
+                })?;
+            let namespace = &instance.namespace;
+            if !declared.insert(namespace) {
+                return Err(format!(
+                    "{location}: model {namespace} declares belongs_to more than once"
+                ));
+            }
+            let actual = self.context_memberships.get(namespace);
+            if actual
+                .is_some_and(|current| &current.domain == domain && &current.context == context)
+            {
+                continue;
+            }
+            let domain_source = actual
+                .and_then(|current| self.context_sources.get(&current.context))
+                .or_else(|| self.context_sources.get(context))
+                .unwrap_or(domain_source);
+            let actual = actual.map_or_else(
+                || "has no assigned context".to_owned(),
+                |current| format!("assigns it to {} / {}", current.domain, current.context),
+            );
+            return Err(format!(
+                "{location}: membership drift for model {namespace}: belongs_to expects {domain} / {context}, but {} {actual}",
+                domain_source.display(),
+            ));
+        }
+        Ok(())
     }
 
     fn check_ownership(
@@ -538,6 +764,27 @@ impl Source {
     }
 }
 
+/// Report source locations of overlong prose without affecting model validity.
+pub fn text_warnings(path: &Path, source: &str) -> Result<Vec<String>, String> {
+    let location = |offset| position(path, &source[..byte_offset(source, offset)]);
+    let widths = idealis_model::text_width_warnings(source).map_err(|diagnostic| {
+        format!(
+            "{}: {}",
+            location(diagnostic.offset.unwrap_or_default()),
+            diagnostic.error
+        )
+    })?;
+    Ok(widths
+        .into_iter()
+        .map(|(offset, count)| {
+            format!(
+                "{}: warning: text line has {count} characters; wrap it at 140 characters",
+                location(offset)
+            )
+        })
+        .collect())
+}
+
 fn byte_offset(text: &str, offset: usize) -> usize {
     text.char_indices()
         .nth(offset)
@@ -567,34 +814,69 @@ fn validate_domains(
     path: &str,
     domains: &[Domain],
     namespaces: &BTreeSet<String>,
-) -> Result<(), String> {
+) -> Result<BTreeMap<String, ContextMembership>, String> {
+    let valid_name = |name: &idealis_spec::Text| {
+        !name.is_empty() && name.values().all(|value| !value.trim().is_empty())
+    };
     let mut ids = BTreeSet::new();
-    let mut assigned = BTreeSet::new();
+    let mut context_ids = BTreeSet::new();
+    let mut assigned = BTreeMap::new();
     for domain in domains {
         let id = &domain.id;
         if !idealis_model::valid_term_id(id) || !ids.insert(id) {
             return Err(format!("{path}: invalid or duplicate domain ID {id:?}"));
         }
-        if domain.name.ja.trim().is_empty() || domain.name.en.trim().is_empty() {
-            return Err(format!(
-                "{path}: domain {id} needs both Japanese and English names"
-            ));
+        if !valid_name(&domain.name) {
+            return Err(format!("{path}: domain {id} needs a nonempty name"));
         }
-        if domain.models.is_empty() {
-            return Err(format!("{path}: domain {id} needs at least one model"));
-        }
-        for model in &domain.models {
-            if !namespaces.contains(model) {
-                return Err(format!("{path}: domain {id} names unknown model {model}"));
-            }
-            if !assigned.insert(model) {
+        let contexts: Vec<_> = match (domain.models.is_empty(), domain.contexts.is_empty()) {
+            (false, true) => vec![(id, &domain.name, &domain.models)],
+            (true, false) => domain
+                .contexts
+                .iter()
+                .map(|context| (&context.id, &context.name, &context.models))
+                .collect(),
+            _ => {
                 return Err(format!(
-                    "{path}: model {model} is assigned more than once; a model cannot be in more than one domain"
+                    "{path}: domain {id} needs either models or contexts"
                 ));
+            }
+        };
+        for (context, name, models) in contexts {
+            if !idealis_model::valid_term_id(context) || !context_ids.insert(context) {
+                return Err(format!(
+                    "{path}: invalid or duplicate context ID {context:?}"
+                ));
+            }
+            if !valid_name(name) || models.is_empty() {
+                return Err(format!(
+                    "{path}: context {context} needs a nonempty name and at least one model"
+                ));
+            }
+            for model in models {
+                if !namespaces.contains(model) {
+                    return Err(format!(
+                        "{path}: context {context} names unknown model {model}"
+                    ));
+                }
+                if assigned
+                    .insert(
+                        model.clone(),
+                        ContextMembership {
+                            domain: id.clone(),
+                            context: context.clone(),
+                        },
+                    )
+                    .is_some()
+                {
+                    return Err(format!(
+                        "{path}: model {model} is assigned more than once; a model cannot be in more than one domain or context"
+                    ));
+                }
             }
         }
     }
-    Ok(())
+    Ok(assigned)
 }
 
 fn read_source(path: &str) -> Result<Source, String> {
@@ -607,19 +889,71 @@ fn read_source(path: &str) -> Result<Source, String> {
         source.push(entry.to_owned(), read(entry)?, None)?;
         return Ok(source);
     }
-    let project: Project =
+    let mut project: Project =
         serde_json::from_str(&read(entry)?).map_err(|error| format!("{path}: {error}"))?;
     if project.fragments.is_empty() {
         return Err(format!("{path}: expected at least one fragment"));
     }
     source.exports = project.exports;
+    source.domain_source = Some(entry.to_owned());
+    project.localization.normalize(path)?;
+    source.localization = project.localization;
+    let mut translation_issues = Vec::new();
 
     let directory = entry.parent().unwrap_or_else(|| Path::new("."));
-    source.dictionary = project
-        .dictionary
-        .as_ref()
-        .map(|file| dictionary::Dictionary::read(&directory.join(file)))
-        .transpose()?;
+    source.dictionary = if let Some(specification) = project.specification {
+        if project.dictionary.is_some() || !project.domains.is_empty() {
+            return Err(format!(
+                "{path}: specification already provides the dictionary and domains"
+            ));
+        }
+        let specification = directory.join(specification);
+        source.domain_source = Some(specification.clone());
+        let error = |message| format!("{}: {message}", specification.display());
+        let compiled = idealis_spec::load_specification(&specification)?.document;
+        project.domains = serde_json::from_value(compiled["domains"].clone())
+            .map_err(|cause| error(cause.to_string()))?;
+        if let Some(sources) = compiled["contextSources"].as_object() {
+            source.context_sources = sources
+                .iter()
+                .filter_map(|(id, entry)| {
+                    Some((id.clone(), PathBuf::from(entry["file"].as_str()?)))
+                })
+                .collect();
+        }
+        let spec = idealis_spec::from_json(&compiled.to_string()).map_err(error)?;
+        source
+            .localization
+            .check_spec(&spec, &mut translation_issues);
+        Some(dictionary::Dictionary::from_spec(&specification, spec)?)
+    } else {
+        let dictionary = project
+            .dictionary
+            .as_ref()
+            .map(|file| dictionary::Dictionary::read(&directory.join(file)))
+            .transpose()?;
+        if let Some(dictionary) = &dictionary {
+            dictionary.check_translations(&source.localization, &mut translation_issues);
+        }
+        dictionary
+    };
+    for domain in &project.domains {
+        source.localization.check(
+            &format!("domain {} name", domain.id),
+            &domain.name,
+            &mut translation_issues,
+        );
+        for context in &domain.contexts {
+            source.localization.check(
+                &format!("context {} name", context.id),
+                &context.name,
+                &mut translation_issues,
+            );
+        }
+    }
+    if !translation_issues.is_empty() {
+        return Err(format!("{path}: {}", translation_issues.join("\n")));
+    }
     let mut files = BTreeMap::new();
     let mut namespaces = BTreeSet::new();
     let mut components = BTreeMap::<PathBuf, component::Checked>::new();
@@ -697,7 +1031,7 @@ fn read_source(path: &str) -> Result<Source, String> {
         };
         source.append(file, text, instance)?;
     }
-    validate_domains(path, &project.domains, &namespaces)?;
+    source.context_memberships = validate_domains(path, &project.domains, &namespaces)?;
     source.domains = project.domains;
     for (namespace, descriptor) in type_dependencies {
         for (dependency, expected) in &components[&descriptor].types {

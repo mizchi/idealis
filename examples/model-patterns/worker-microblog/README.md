@@ -90,3 +90,23 @@ crates/idealis-check/target/debug/idealis-check generate \
   examples/model-patterns/worker-microblog/model.project.json typescript-types \
   > examples/model-patterns/worker-microblog/idealis-generated.d.ts
 ```
+
+## 設計から実装を読む
+
+`just studio` の **設計** タブを開く。まず [仕様](spec.ideal) のドメインと境界コンテキストを見る。「反映確認と ACK」では、[仕様辞書](spec.ideal) の `ack-request`、[Consumer](consumer.ideal) の `requestAck`、[不変条件](system.ideal) の `AckAfterWrite`、[Workers の queue ハンドラ](worker.ts) と [照合テスト](../../../tests/model-patterns/worker-microblog-runtime.test.ts) をたどれる。用語の定義は辞書に置き、[モデル](system.ideal) の `term "ack-request" for ackRequests` が状態との対応を指定する。
+
+`model.project.json` の `specification` が `spec.ideal` を指定する。ドメイン、境界コンテキスト、用語、自然言語ルール、実装とテストの参照は同じファイルから読む。
+
+各構成要素は `belongs_to "delivery" "delivery-queue"` のように期待する所属を宣言する。Studio の構成要素の詳細から所属先へ戻れる。仕様側で所属を移動または削除すると、モデル側の宣言位置に診断が出る。
+
+`idealis-check generate model.project.json source-view` の `contextMemberships` でも、構成要素の名前からドメイン、境界コンテキスト、定義ファイルを逆引きできる。
+
+[public.ideal](public.ideal) には、複数の境界をまたぐ公開側の性質を書く。`integration` は
+[spec.ideal](spec.ideal) の `facade` を使って、再配信でタイムライン行が増えないことと、
+再配信後に ACK へ到達できることを検査する。[model.project.json](model.project.json)
+の `exports` がアプリ側の公開操作を列挙する。
+
+```sh
+checker=crates/idealis-check/target/debug/idealis-check
+"$checker" traceability examples/model-patterns/worker-microblog/spec.ideal --rule MICROBLOG-ACK-AFTER-WRITE --max-states 200000
+```

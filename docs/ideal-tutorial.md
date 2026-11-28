@@ -137,10 +137,10 @@ leads_to LoanEventuallyReturns(c: Copy) with { weak giveBack(*) }
 // 貸出と返却は、所蔵する1冊を単位に扱う。
 entity Copy description = {
   default: "図書館が所蔵する1冊",
-  ja: """図書館が所蔵する1冊。
-同じ題名でも、所蔵する1冊ずつを区別します。""",
   en: """A single copy held by the library.
-Copies with the same title are tracked separately."""
+Copies with the same title are tracked separately.""",
+  ja: """図書館が所蔵する1冊。
+同じ題名でも、所蔵する1冊ずつを区別します。"""
 }
 ```
 

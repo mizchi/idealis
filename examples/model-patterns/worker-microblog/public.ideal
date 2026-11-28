@@ -1,0 +1,21 @@
+import { context #delivery-confirmation, term #delivery, term #timeline } from "./delivery.ideal"
+
+specification #microblog.public {
+  name = { en: "Public delivery behaviour", ja: "配信の全体動作" }
+  model = "examples/model-patterns/worker-microblog/model.project.json"
+
+  rule #microblog.redelivery {
+    context = #delivery-confirmation
+    text = {
+      en:
+        #|Redelivery keeps the timeline rows unchanged.
+        #|The redelivered post can still be acknowledged.
+      ja:
+        #|再配信してもタイムライン行は変わらない。
+        #|再配信された投稿は ACK に到達できる。
+    }
+    terms = [#delivery, #timeline]
+    integration ReplayKeepsRows holds
+    integration AckedAfterRedelivery reachable
+  }
+}

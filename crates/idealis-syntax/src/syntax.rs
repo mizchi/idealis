@@ -502,6 +502,99 @@ const TRIPLE_QUOTE: &[char] = &['"', '"', '"'];
 // No ordinary token can begin with a newline. Keep block strings distinct
 // from quoted reasons and the legacy one-line entity syntax.
 const BLOCK_STRING_TOKEN: char = '\n';
+const LINE_STRING_TOKEN: char = '\r';
+const LINE_STRING_START: &[char] = &['#', '|'];
+
+fn line_string_token(characters: &[char], position: &mut usize) -> String {
+    let mut token = String::from(LINE_STRING_TOKEN);
+    loop {
+        *position += LINE_STRING_START.len();
+        if characters.get(*position) == Some(&' ') {
+            *position += 1;
+        }
+        let start = *position;
+        while characters.get(*position).is_some_and(|&c| c != '\n') {
+            *position += 1;
+        }
+        let line = &characters[start..*position];
+        token.extend(line.strip_suffix(&['\r']).unwrap_or(line));
+        if *position == characters.len() {
+            break;
+        }
+        let mut next = *position + 1;
+        while matches!(characters.get(next), Some(' ' | '\t')) {
+            next += 1;
+        }
+        if !characters[next..].starts_with(LINE_STRING_START) {
+            break;
+        }
+        token.push('\n');
+        *position = next;
+    }
+    token
+}
+
+fn line_width(line: &str) -> usize {
+    if (line.starts_with('/') || line.starts_with("./") || line.starts_with("../"))
+        && !line.contains(char::is_whitespace)
+    {
+        return 0;
+    }
+    let mut rest = line;
+    let mut width = 0;
+    while let Some(start) = rest.find("://") {
+        let scheme = rest[..start]
+            .trim_end_matches(|c: char| c.is_ascii_alphanumeric() || matches!(c, '+' | '-' | '.'));
+        if scheme.len() == start {
+            width += rest[..start + 3].chars().count();
+            rest = &rest[start + 3..];
+            continue;
+        }
+        width += scheme.chars().count();
+        let url = &rest[start + 3..];
+        let end = url.find(|c: char| c.is_whitespace() || matches!(c, ')' | ']' | '>' | '"'));
+        rest = end.map_or("", |end| &url[end..]);
+    }
+    width + rest.chars().count()
+}
+
+fn warn_text(characters: &[char], start: usize, end: usize, warnings: &mut Vec<(usize, usize)>) {
+    let source: String = characters[start..end].iter().collect();
+    let line_literal = source.starts_with("#|");
+    let delimiter = if source.starts_with("\"\"\"") { 3 } else { 1 };
+    let (body, mut offset) = if line_literal {
+        (source.as_str(), start)
+    } else {
+        (
+            &source[delimiter..source.len() - delimiter],
+            start + delimiter,
+        )
+    };
+    for original in body.split('\n') {
+        let line = original.strip_suffix('\r').unwrap_or(original);
+        let body = if line_literal {
+            let content = line
+                .trim_start_matches([' ', '\t'])
+                .strip_prefix("#|")
+                .unwrap_or(line);
+            content.strip_prefix(' ').unwrap_or(content)
+        } else {
+            line
+        };
+        let width = line_width(body.trim());
+        if width > 140 {
+            let prefix = line.len() - body.len();
+            warnings.push((offset + line[..prefix].chars().count(), width));
+        }
+        offset += original.chars().count() + 1;
+    }
+}
+
+pub fn text_width_warnings(source: &str) -> Result<Vec<(usize, usize)>, ParseDiagnostic> {
+    let mut warnings = Vec::new();
+    lex(source, true, Some(&mut warnings))?;
+    Ok(warnings)
+}
 
 fn definition_token(characters: &[char], position: &mut usize) -> Result<String, Error> {
     if characters[*position..].starts_with(TRIPLE_QUOTE) {
@@ -554,7 +647,7 @@ fn valid_definition(text: &str) -> bool {
             .all(|c| c == '\n' || c == '\t' || definition_character(c))
 }
 
-fn valid_language_tag(tag: &str) -> bool {
+pub fn valid_language_tag(tag: &str) -> bool {
     let mut parts = tag.split('-');
     let first = parts.next().unwrap_or_default();
     (1..=8).contains(&first.len())
@@ -579,13 +672,13 @@ pub fn valid_term_id(id: &str) -> bool {
 }
 
 fn tokens(source: &str) -> Result<(Vec<String>, Vec<usize>), ParseDiagnostic> {
-    lex(source, false)
+    lex(source, false, None)
 }
 
 pub(crate) fn component_slots(
     source: &str,
 ) -> Result<Vec<(std::ops::Range<usize>, String)>, ParseDiagnostic> {
-    let (tokens, offsets) = lex(source, true)?;
+    let (tokens, offsets) = lex(source, true, None)?;
     let bytes: Vec<_> = source.char_indices().map(|(byte, _)| byte).collect();
     Ok(tokens
         .into_iter()
@@ -598,7 +691,11 @@ pub(crate) fn component_slots(
         .collect())
 }
 
-fn lex(source: &str, component: bool) -> Result<(Vec<String>, Vec<usize>), ParseDiagnostic> {
+fn lex(
+    source: &str,
+    component: bool,
+    mut warnings: Option<&mut Vec<(usize, usize)>>,
+) -> Result<(Vec<String>, Vec<usize>), ParseDiagnostic> {
     let mut tokens = Vec::new();
     let mut offsets = Vec::new();
     let characters: Vec<char> = source.chars().collect();
@@ -617,13 +714,19 @@ fn lex(source: &str, component: bool) -> Result<(Vec<String>, Vec<usize>), Parse
         }
         let start = position;
         offsets.push(start);
-        if character == '"' {
-            tokens.push(
+        if character == '"' || characters[position..].starts_with(LINE_STRING_START) {
+            let token = if character == '"' {
                 definition_token(&characters, &mut position).map_err(|error| ParseDiagnostic {
                     error,
                     offset: Some(start),
-                })?,
-            );
+                })?
+            } else {
+                line_string_token(&characters, &mut position)
+            };
+            if let Some(warnings) = warnings.as_deref_mut() {
+                warn_text(&characters, start, position, warnings);
+            }
+            tokens.push(token);
             continue;
         }
         let slot = component
@@ -661,6 +764,8 @@ fn lex(source: &str, component: bool) -> Result<(Vec<String>, Vec<usize>), Parse
 struct Locations {
     named: BTreeMap<String, usize>,
     descriptions: BTreeMap<usize, BTreeMap<String, String>>,
+    context_memberships: BTreeMap<usize, (String, String)>,
+    spec_symbols: Vec<specification::Symbol>,
     terms: BTreeMap<String, usize>,
     facts: Vec<usize>,
     init: Vec<usize>,
@@ -755,6 +860,7 @@ impl Locations {
     }
 }
 
+pub(crate) mod specification;
 pub(crate) mod vocabulary;
 
 #[derive(Default)]
@@ -818,7 +924,36 @@ impl Parser {
         Ok(token)
     }
 
+    fn hash_id(&mut self) -> Result<String, Error> {
+        self.expect("#")?;
+        let mut end = self.offsets[self.position - 1] + 1;
+        let mut id = String::new();
+        while self.offsets.get(self.position) == Some(&end) {
+            let token = self.peek();
+            if !token
+                .bytes()
+                .all(|c| c.is_ascii_alphanumeric() || matches!(c, b'-' | b'.'))
+            {
+                break;
+            }
+            end += token.len();
+            id.push_str(token);
+            self.position += 1;
+        }
+        if id.is_empty() {
+            return Err(Error::syntax("expected an ID after #"));
+        }
+        Ok(id)
+    }
+
     fn term_id(&mut self) -> Result<String, Error> {
+        if self.peek() == "#" {
+            let id = self.hash_id()?;
+            if valid_term_id(&id) {
+                return Ok(id);
+            }
+            return Err(Error::syntax("expected an ID such as #delivery.queue"));
+        }
         let id = self
             .peek()
             .strip_prefix('"')
@@ -896,23 +1031,18 @@ impl Parser {
                 "description" => {
                     self.position += 1;
                     self.expect("=")?;
-                    self.expect("{")?;
-                    let descriptions = self.description_entries()?;
-                    for (tag, text) in &descriptions {
-                        if !valid_language_tag(tag) || tag == "default" {
-                            return Err(Error::syntax(format!(
-                                "invalid description language tag {tag:?}"
-                            )));
-                        }
-                        if !valid_definition(text) {
-                            return Err(Error::syntax(format!(
-                                "expected a nonempty description with printable text for {tag}"
-                            )));
-                        }
-                    }
+                    let descriptions = self.localized_text()?;
                     self.locations
                         .descriptions
                         .insert(self.offsets[start], descriptions);
+                }
+                "belongs_to" => {
+                    self.position += 1;
+                    let domain = self.term_id()?;
+                    let context = self.term_id()?;
+                    self.locations
+                        .context_memberships
+                        .insert(self.offsets[start], (domain, context));
                 }
                 "term" => {
                     self.position += 1;
@@ -1196,7 +1326,7 @@ impl Parser {
                 "fact" => self.locations.facts.resize(model.facts.len(), offset),
                 "init" => self.locations.init.resize(model.init.len(), offset),
                 "scope" => self.locations.scope = Some(offset),
-                "fairness" | "term" | "description" => {}
+                "fairness" | "term" | "description" | "belongs_to" => {}
                 _ => {
                     self.locations
                         .named
@@ -1249,6 +1379,7 @@ impl Parser {
             };
             let tag = tag.to_ascii_lowercase();
             self.expect(":")?;
+            let line_literal = self.peek().starts_with(LINE_STRING_TOKEN);
             let text = self.description_text()?;
             if descriptions.insert(tag.clone(), text).is_some() {
                 return Err(Error::syntax(format!("duplicate description for {tag}")));
@@ -1256,7 +1387,9 @@ impl Parser {
             if self.take("}") {
                 break;
             }
-            self.expect(",")?;
+            if !line_literal || self.peek() == "," {
+                self.expect(",")?;
+            }
             if self.take("}") {
                 break;
             }
@@ -1267,7 +1400,7 @@ impl Parser {
     fn description_text(&mut self) -> Result<String, Error> {
         let text = self
             .peek()
-            .strip_prefix(['"', BLOCK_STRING_TOKEN])
+            .strip_prefix(['"', BLOCK_STRING_TOKEN, LINE_STRING_TOKEN])
             .ok_or_else(|| Error::syntax("expected a quoted description"))?
             .to_owned();
         self.position += 1;
@@ -3204,6 +3337,7 @@ pub(crate) fn parse(
         declarations: parser.locations.named,
         term_locations: parser.locations.terms,
         descriptions: parser.locations.descriptions,
+        context_memberships: parser.locations.context_memberships,
         state_reads: state_reads.into_inner(),
         update_branches: parser.locations.update_branches,
     })

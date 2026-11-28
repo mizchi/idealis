@@ -1,0 +1,36 @@
+specification #microblog.delivery {
+  name = { en: "Delivery", ja: "配信" }
+  model = "examples/model-patterns/worker-microblog/model.project.json"
+
+  domain "delivery" {
+    name = { en: "Delivery", ja: "配信" }
+    context "delivery-queue" {
+      name = { en: "Queue admission and delivery", ja: "受付と配送" }
+      models = [relay, queue]
+    }
+    context "delivery-confirmation" {
+      name = { en: "Application confirmation and ACK", ja: "反映確認と ACK" }
+      models = [consumer]
+    }
+  }
+
+  term "delivery" {
+    kind = state
+    group = "タイムライン"
+    name = { en: "delivery attempt", ja: "配信試行" }
+    description = {
+      en: "An initial or retry delivery of a post.",
+      ja: "投稿をタイムラインに反映するための初回配信または再配信。",
+    }
+  }
+
+  term "timeline" {
+    kind = state
+    group = "タイムライン"
+    name = { en: "timeline row", ja: "タイムライン行" }
+    description = {
+      en: "A pair of a reader and a post indexed for that reader.",
+      ja: "読者と、その読者のタイムラインに載った投稿の組。",
+    }
+  }
+}

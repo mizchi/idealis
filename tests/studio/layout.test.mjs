@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
 import { readFile } from "node:fs/promises";
 import test from "node:test";
 import { layoutGraph } from "../../tools/idealis-studio/layout.mjs";
@@ -81,7 +82,13 @@ test("microblog routes avoid the former feedback detours", async () => {
   const { fragments } = JSON.parse(await readFile(model, "utf8"));
   const {
     spec: { terms },
-  } = JSON.parse(await readFile(root + "/spec.json", "utf8"));
+  } = JSON.parse(
+    execFileSync(
+      "crates/idealis-check/target/debug/idealis-check",
+      ["spec-compile", root + "/spec.ideal"],
+      { encoding: "utf8" },
+    ),
+  );
   const components = fragments
     .filter((fragment) => typeof fragment === "object")
     .map((fragment) => ({

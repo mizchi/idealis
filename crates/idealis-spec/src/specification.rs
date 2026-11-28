@@ -1,0 +1,362 @@
+use crate::vocabulary::{describe_syntax_error, text_json, vocabulary_json};
+use crate::{Spec, from_json};
+use idealis_syntax::{Specification, parse_specification_module};
+mod imports;
+use serde::Serialize;
+use serde_json::{Value, json};
+use std::collections::{BTreeMap, BTreeSet};
+use std::path::{Path, PathBuf};
+
+/// Compile a native specification into the same specification contract used by Pkl.
+pub fn compile_specification(source: &str) -> Result<Value, String> {
+    let spec = idealis_syntax::parse_specification(source)
+        .map_err(|diagnostic| describe_syntax_error(source, diagnostic))?;
+    Ok(lower(&spec))
+}
+
+fn lower(spec: &Specification) -> Value {
+    let mut result = vocabulary_json(&spec.vocabulary);
+    if let Some(facade) = &spec.facade {
+        result["facade"] = json!(facade);
+    }
+    let claim = |claim: &idealis_syntax::SpecificationClaim| {
+        let mut value = json!({"model": claim.model, "check": claim.check, "expect": claim.expect});
+        if claim.integration {
+            value["integration"] = json!(true);
+        }
+        value
+    };
+    result["domains"] = json!(spec.domains.iter().map(|domain| json!({
+        "id": domain.id, "name": text_json(&domain.name),
+        "contexts": domain.contexts.iter().map(|context|
+            json!({"id": context.id, "name": text_json(&context.name), "models": context.models})
+        ).collect::<Vec<_>>(),
+    })).collect::<Vec<_>>());
+    result["spec"]["rules"] = json!(spec.rules.iter().map(|rule| json!({
+        "id": rule.id, "context": rule.context, "text": text_json(&rule.text), "terms": rule.terms,
+        "claims": rule.claims.iter().map(claim).collect::<Vec<_>>(),
+        "clauses": rule.clauses.iter().map(|clause| json!({
+            "id": clause.id, "text": text_json(&clause.text),
+            "claim": clause.claim.as_ref().map(claim), "reviewed": clause.reviewed,
+        })).collect::<Vec<_>>(),
+        "unformalized": rule.unformalized,
+    })).collect::<Vec<_>>());
+    result["spec"]["groundings"] = json!(spec.groundings.iter().map(|grounding| {
+        let mut entry = json!({
+            "model": grounding.model, "context": grounding.context,
+            "implementation": {"path": grounding.implementation.0, "symbol": grounding.implementation.1},
+            "test": {"path": grounding.test.0, "symbol": grounding.test.1},
+        });
+        if let Some(id) = &grounding.id { entry["id"] = json!(id); }
+        entry
+    }).collect::<Vec<_>>());
+    result
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize)]
+pub struct SymbolSite {
+    pub file: PathBuf,
+    pub line: usize,
+    pub column: usize,
+}
+
+#[derive(Default, Serialize)]
+pub struct SymbolEntry {
+    pub definitions: BTreeSet<SymbolSite>,
+    pub references: BTreeSet<SymbolSite>,
+}
+
+#[derive(Default)]
+pub struct SpecificationIndex(pub BTreeMap<(&'static str, String), SymbolEntry>);
+
+impl SpecificationIndex {
+    pub fn add(&mut self, kind: &'static str, id: String, site: SymbolSite, defined: bool) {
+        let entry = self.0.entry((kind, id)).or_default();
+        if defined {
+            entry.definitions.insert(site);
+        } else {
+            entry.references.insert(site);
+        }
+    }
+
+    pub fn report(&self, filter: Option<&str>) -> Vec<Value> {
+        self.0.iter().filter(|((_, id), _)| filter.is_none_or(|value| value == id))
+            .map(|((kind, id), entry)| json!({
+                "kind": kind, "id": id, "definitions": entry.definitions, "references": entry.references
+            })).collect()
+    }
+}
+
+pub struct LoadedSpecification {
+    pub document: Value,
+    pub index: SpecificationIndex,
+    pub models: BTreeSet<String>,
+    pub files: BTreeMap<PathBuf, String>,
+}
+
+pub fn symbol_site(file: &Path, source: &str, offset: usize) -> SymbolSite {
+    let (mut line, mut column) = (1, 1);
+    for c in source.chars().take(offset) {
+        if c == '\n' {
+            line += 1;
+            column = 1;
+        } else {
+            column += 1;
+        }
+    }
+    SymbolSite {
+        file: file.to_owned(),
+        line,
+        column,
+    }
+}
+
+struct Module {
+    path: PathBuf,
+    source: String,
+    spec: Specification,
+    dependencies: Vec<usize>,
+}
+
+#[derive(Default)]
+struct Loader {
+    loading: Vec<PathBuf>,
+    seen: BTreeMap<PathBuf, usize>,
+    modules: Vec<Module>,
+    relative_to: Option<PathBuf>,
+}
+
+impl Loader {
+    fn read(&mut self, path: &Path) -> Result<usize, String> {
+        let canonical = path
+            .canonicalize()
+            .map_err(|error| format!("{}: {error}", path.display()))?;
+        let display = self
+            .relative_to
+            .as_ref()
+            .and_then(|cwd| canonical.strip_prefix(cwd).ok())
+            .unwrap_or(&canonical);
+        if self.loading.contains(&canonical) {
+            let cycle: Vec<_> = self
+                .loading
+                .iter()
+                .chain(std::iter::once(&canonical))
+                .map(|file| {
+                    self.relative_to
+                        .as_ref()
+                        .and_then(|cwd| file.strip_prefix(cwd).ok())
+                        .unwrap_or(file)
+                        .display()
+                        .to_string()
+                })
+                .collect();
+            return Err(format!("import cycle: {}", cycle.join(" -> ")));
+        }
+        if let Some(&index) = self.seen.get(&canonical) {
+            return Ok(index);
+        }
+        if self.loading.len() >= 64 || self.seen.len() >= 256 {
+            return Err(format!(
+                "{}: specification import limit exceeded",
+                display.display()
+            ));
+        }
+        let source = std::fs::read_to_string(&canonical)
+            .map_err(|error| format!("{}: {error}", display.display()))?;
+        let spec = parse_specification_module(&source).map_err(|error| {
+            format!(
+                "{}:{}",
+                display.display(),
+                describe_syntax_error(&source, error)
+            )
+        })?;
+        let imports: Vec<_> = spec
+            .imports
+            .iter()
+            .map(|import| import.path.clone())
+            .collect();
+        let index = self.modules.len();
+        self.seen.insert(canonical.clone(), index);
+        self.modules.push(Module {
+            path: display.to_owned(),
+            source,
+            spec,
+            dependencies: Vec::new(),
+        });
+        self.loading.push(canonical.clone());
+        for import in imports {
+            let import = Path::new(&import);
+            if import.is_absolute() || import.extension().is_none_or(|ext| ext != "ideal") {
+                return Err(format!(
+                    "{}: expected a relative .ideal import, got {}",
+                    path.display(),
+                    import.display()
+                ));
+            }
+            let dependency = self.read(
+                &canonical
+                    .parent()
+                    .expect("canonical file parent")
+                    .join(import),
+            )?;
+            self.modules[index].dependencies.push(dependency);
+        }
+        self.loading.pop();
+        Ok(index)
+    }
+}
+
+/// Discover direct imports so a caller can snapshot a specification graph before loading it.
+pub fn specification_imports(source: &str) -> Result<Vec<String>, String> {
+    parse_specification_module(source)
+        .map(|spec| spec.imports.into_iter().map(|import| import.path).collect())
+        .map_err(|error| describe_syntax_error(source, error))
+}
+
+/// Load declarations transitively, retaining the original source of indexed references.
+pub fn load_specification(path: &Path) -> Result<LoadedSpecification, String> {
+    let mut loader = Loader {
+        relative_to: (!path.is_absolute())
+            .then(std::env::current_dir)
+            .transpose()
+            .map_err(|e| e.to_string())?,
+        ..Loader::default()
+    };
+    loader.read(path)?;
+    let mut index = SpecificationIndex::default();
+    imports::select(&mut loader.modules, &mut index)?;
+    let mut modules = loader.modules.into_iter();
+    let mut root = modules.next().expect("loaded root");
+    let modules: Vec<_> = modules.collect();
+    let mut files = BTreeMap::new();
+    let mut models = BTreeSet::new();
+    let facade = root.spec.facade.clone();
+    for module in std::iter::once(&root).chain(modules.iter()) {
+        index_module(module, facade.as_deref(), &mut index, &mut models)?;
+    }
+    // Drain imports in traversal order, after collecting their original positions.
+    for module in modules {
+        if module.spec.facade.is_some() {
+            return Err(format!(
+                "{}: only the root specification can declare a facade",
+                module.path.display()
+            ));
+        }
+        root.spec
+            .vocabulary
+            .terms
+            .extend(module.spec.vocabulary.terms);
+        root.spec.domains.extend(module.spec.domains);
+        root.spec.rules.extend(module.spec.rules);
+        root.spec.groundings.extend(module.spec.groundings);
+        files.insert(module.path, module.source);
+    }
+    root.spec
+        .link()
+        .map_err(|error| format!("{}: {}", root.path.display(), error.error))?;
+    files.insert(root.path, root.source);
+    let mut document = lower(&root.spec);
+    if files.len() > 1 {
+        for (kind, field) in [("rule", "ruleSources"), ("context", "contextSources")] {
+            let sources: BTreeMap<_, _> = index
+                .0
+                .iter()
+                .filter(|((entry_kind, _), _)| *entry_kind == kind)
+                .filter_map(|((_, id), entry)| entry.definitions.first().map(|site| (id, site)))
+                .collect();
+            document[field] = json!(sources);
+        }
+    }
+    Ok(LoadedSpecification {
+        document,
+        index,
+        models,
+        files,
+    })
+}
+
+fn index_module(
+    module: &Module,
+    facade: Option<&str>,
+    index: &mut SpecificationIndex,
+    models: &mut BTreeSet<String>,
+) -> Result<(), String> {
+    models.extend(module.spec.facade.iter().cloned());
+    let mut line_starts = vec![0];
+    line_starts.extend(
+        module
+            .source
+            .chars()
+            .enumerate()
+            .filter_map(|(offset, c)| (c == '\n').then_some(offset + 1)),
+    );
+    let site_at = |offset| {
+        let line = line_starts.partition_point(|&start| start <= offset);
+        SymbolSite {
+            file: module.path.clone(),
+            line,
+            column: offset - line_starts[line - 1] + 1,
+        }
+    };
+    for symbol in &module.spec.symbols {
+        let site = site_at(symbol.offset);
+        if symbol.definition
+            && let Some(first) = index
+                .0
+                .get(&(symbol.kind, symbol.id.clone()))
+                .and_then(|entry| entry.definitions.first())
+        {
+            return Err(format!(
+                "{}:{}:{}: duplicate {} {}, first defined at {}:{}:{}",
+                site.file.display(),
+                site.line,
+                site.column,
+                symbol.kind,
+                symbol.id,
+                first.file.display(),
+                first.line,
+                first.column
+            ));
+        }
+        if symbol.kind == "model" {
+            models.insert(symbol.id.clone());
+        }
+        index.add(symbol.kind, symbol.id.clone(), site, symbol.definition);
+    }
+    for rule in &module.spec.rules {
+        for claim in rule.claims.iter().chain(
+            rule.clauses
+                .iter()
+                .filter_map(|clause| clause.claim.as_ref()),
+        ) {
+            let target = if claim.integration {
+                facade.unwrap_or_default()
+            } else {
+                &claim.model
+            };
+            if target.is_empty() {
+                continue;
+            }
+            models.insert(target.to_owned());
+            let site = site_at(claim.offset);
+            index.add("model", target.into(), site.clone(), false);
+            index.add("check", format!("{target}::{}", claim.check), site, false);
+        }
+    }
+    Ok(())
+}
+
+/// Read native `.ideal` source or legacy specification JSON.
+pub fn read_spec(path: &Path) -> Result<Spec, String> {
+    let message = |error| format!("{}: {error}", path.display());
+    if path
+        .extension()
+        .is_some_and(|extension| extension == "ideal")
+    {
+        let document = load_specification(path)?.document;
+        from_json(&document.to_string()).map_err(message)
+    } else {
+        let source = std::fs::read_to_string(path).map_err(|error| message(error.to_string()))?;
+        from_json(&source).map_err(message)
+    }
+}
