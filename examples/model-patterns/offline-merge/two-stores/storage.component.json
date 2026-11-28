@@ -1,0 +1,10 @@
+{
+  "interface": "receipt-interface.ideal",
+  "types": ["request-types.ideal"],
+  "body": "storage.ideal",
+  "ports": { "receipt": "write" },
+  "contract": {
+    "guarantees": ["ReceiptWithinHead", "ReceiptStable"],
+    "exercises": ["CanCommit"]
+  }
+}

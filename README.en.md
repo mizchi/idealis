@@ -8,6 +8,13 @@ idealis is a portable toolkit for checking properties of a formal model and test
 
 The design combines SMT for values and constraints with TLA+ for state transitions and concurrency. The goal is to connect model checking, oracle generation, and conformance testing to the test tools people already use in TypeScript, Rust, and Go. [Project roadmap](docs/vision.md)
 
+## Guides
+
+- [First model](docs/ideal-tutorial.md) and [grammar reference](crates/idealis-model/CHEATSHEET.md)
+- [Domain specifications and verification](docs/specification.md)
+- [Idealis Studio](tools/idealis-studio/README.md)
+- [Language architecture](docs/language-architecture.md)
+
 ## Compatibility and API stability
 
 `rtla`, `rtla-compiler`, and `rtlc` aim to run more existing TLA+ models and TLC configurations unchanged and to make parsing, compilation, and checking faster. Similarly, `rusmt` aims to support more SMT-LIB inputs and improve solver performance. Compatibility concerns which inputs a component accepts and whether their meaning and results agree with the reference implementation. Each crate documents the subset it supports today. [Crate support checklists](docs/crate-checklists.md)

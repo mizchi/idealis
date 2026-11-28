@@ -1,6 +1,28 @@
 {
   "comparisons": [
     {
+      "id": "terms-crates-idealis-check-readme-md",
+      "mode": "terminology",
+      "reference": {
+        "source": "docs-glossary-md"
+      },
+      "target": {
+        "source": "crates-idealis-check-readme-md"
+      },
+      "topic": "idealis の語彙（用語集）の定義・避ける語と、この文書での語の使い方"
+    },
+    {
+      "id": "terms-crates-idealis-check-support-md",
+      "mode": "terminology",
+      "reference": {
+        "source": "docs-glossary-md"
+      },
+      "target": {
+        "source": "crates-idealis-check-support-md"
+      },
+      "topic": "idealis の語彙（用語集）の定義・避ける語と、この文書での語の使い方"
+    },
+    {
       "id": "terms-crates-idealis-cli-readme-md",
       "mode": "terminology",
       "reference": {
@@ -67,6 +89,94 @@
       "topic": "idealis の語彙（用語集）の定義・避ける語と、この文書での語の使い方"
     },
     {
+      "id": "terms-crates-idealis-model-readme-md",
+      "mode": "terminology",
+      "reference": {
+        "source": "docs-glossary-md"
+      },
+      "target": {
+        "source": "crates-idealis-model-readme-md"
+      },
+      "topic": "idealis の語彙（用語集）の定義・避ける語と、この文書での語の使い方"
+    },
+    {
+      "id": "terms-crates-idealis-model-support-md",
+      "mode": "terminology",
+      "reference": {
+        "source": "docs-glossary-md"
+      },
+      "target": {
+        "source": "crates-idealis-model-support-md"
+      },
+      "topic": "idealis の語彙（用語集）の定義・避ける語と、この文書での語の使い方"
+    },
+    {
+      "id": "terms-crates-idealis-semantics-readme-md",
+      "mode": "terminology",
+      "reference": {
+        "source": "docs-glossary-md"
+      },
+      "target": {
+        "source": "crates-idealis-semantics-readme-md"
+      },
+      "topic": "idealis の語彙（用語集）の定義・避ける語と、この文書での語の使い方"
+    },
+    {
+      "id": "terms-crates-idealis-semantics-support-md",
+      "mode": "terminology",
+      "reference": {
+        "source": "docs-glossary-md"
+      },
+      "target": {
+        "source": "crates-idealis-semantics-support-md"
+      },
+      "topic": "idealis の語彙（用語集）の定義・避ける語と、この文書での語の使い方"
+    },
+    {
+      "id": "terms-crates-idealis-spec-readme-md",
+      "mode": "terminology",
+      "reference": {
+        "source": "docs-glossary-md"
+      },
+      "target": {
+        "source": "crates-idealis-spec-readme-md"
+      },
+      "topic": "idealis の語彙（用語集）の定義・避ける語と、この文書での語の使い方"
+    },
+    {
+      "id": "terms-crates-idealis-spec-support-md",
+      "mode": "terminology",
+      "reference": {
+        "source": "docs-glossary-md"
+      },
+      "target": {
+        "source": "crates-idealis-spec-support-md"
+      },
+      "topic": "idealis の語彙（用語集）の定義・避ける語と、この文書での語の使い方"
+    },
+    {
+      "id": "terms-crates-idealis-syntax-readme-md",
+      "mode": "terminology",
+      "reference": {
+        "source": "docs-glossary-md"
+      },
+      "target": {
+        "source": "crates-idealis-syntax-readme-md"
+      },
+      "topic": "idealis の語彙（用語集）の定義・避ける語と、この文書での語の使い方"
+    },
+    {
+      "id": "terms-crates-idealis-syntax-support-md",
+      "mode": "terminology",
+      "reference": {
+        "source": "docs-glossary-md"
+      },
+      "target": {
+        "source": "crates-idealis-syntax-support-md"
+      },
+      "topic": "idealis の語彙（用語集）の定義・避ける語と、この文書での語の使い方"
+    },
+    {
       "id": "terms-crates-ralloy-readme-md",
       "mode": "terminology",
       "reference": {
@@ -85,50 +195,6 @@
       },
       "target": {
         "source": "crates-ralloy-support-md"
-      },
-      "topic": "idealis の語彙（用語集）の定義・避ける語と、この文書での語の使い方"
-    },
-    {
-      "id": "terms-crates-rcheck-readme-md",
-      "mode": "terminology",
-      "reference": {
-        "source": "docs-glossary-md"
-      },
-      "target": {
-        "source": "crates-rcheck-readme-md"
-      },
-      "topic": "idealis の語彙（用語集）の定義・避ける語と、この文書での語の使い方"
-    },
-    {
-      "id": "terms-crates-rcheck-support-md",
-      "mode": "terminology",
-      "reference": {
-        "source": "docs-glossary-md"
-      },
-      "target": {
-        "source": "crates-rcheck-support-md"
-      },
-      "topic": "idealis の語彙（用語集）の定義・避ける語と、この文書での語の使い方"
-    },
-    {
-      "id": "terms-crates-rmodel-readme-md",
-      "mode": "terminology",
-      "reference": {
-        "source": "docs-glossary-md"
-      },
-      "target": {
-        "source": "crates-rmodel-readme-md"
-      },
-      "topic": "idealis の語彙（用語集）の定義・避ける語と、この文書での語の使い方"
-    },
-    {
-      "id": "terms-crates-rmodel-support-md",
-      "mode": "terminology",
-      "reference": {
-        "source": "docs-glossary-md"
-      },
-      "target": {
-        "source": "crates-rmodel-support-md"
       },
       "topic": "idealis の語彙（用語集）の定義・避ける語と、この文書での語の使い方"
     },
@@ -155,6 +221,28 @@
       "topic": "idealis の語彙（用語集）の定義・避ける語と、この文書での語の使い方"
     },
     {
+      "id": "terms-crates-rprob-readme-md",
+      "mode": "terminology",
+      "reference": {
+        "source": "docs-glossary-md"
+      },
+      "target": {
+        "source": "crates-rprob-readme-md"
+      },
+      "topic": "idealis の語彙（用語集）の定義・避ける語と、この文書での語の使い方"
+    },
+    {
+      "id": "terms-crates-rprob-support-md",
+      "mode": "terminology",
+      "reference": {
+        "source": "docs-glossary-md"
+      },
+      "target": {
+        "source": "crates-rprob-support-md"
+      },
+      "topic": "idealis の語彙（用語集）の定義・避ける語と、この文書での語の使い方"
+    },
+    {
       "id": "terms-crates-rquint-readme-md",
       "mode": "terminology",
       "reference": {
@@ -173,28 +261,6 @@
       },
       "target": {
         "source": "crates-rquint-support-md"
-      },
-      "topic": "idealis の語彙（用語集）の定義・避ける語と、この文書での語の使い方"
-    },
-    {
-      "id": "terms-crates-rspec-readme-md",
-      "mode": "terminology",
-      "reference": {
-        "source": "docs-glossary-md"
-      },
-      "target": {
-        "source": "crates-rspec-readme-md"
-      },
-      "topic": "idealis の語彙（用語集）の定義・避ける語と、この文書での語の使い方"
-    },
-    {
-      "id": "terms-crates-rspec-support-md",
-      "mode": "terminology",
-      "reference": {
-        "source": "docs-glossary-md"
-      },
-      "target": {
-        "source": "crates-rspec-support-md"
       },
       "topic": "idealis の語彙（用語集）の定義・避ける語と、この文書での語の使い方"
     },
@@ -587,6 +653,78 @@
       "topic": "rule RMODEL-GOAL の文と、モデル spec/models/rmodel-calibration.model の宣言・action・checkの意味"
     },
     {
+      "id": "rule-rmodel-evidence-provenance-spec-models-evidence-adoption-model",
+      "mode": "semantic",
+      "reference": {
+        "source": "spec-models-evidence-adoption-model"
+      },
+      "target": {
+        "heading": "RMODEL-EVIDENCE-PROVENANCE",
+        "source": "spec-rmodel-design-md"
+      },
+      "topic": "rule RMODEL-EVIDENCE-PROVENANCE の文と、モデル spec/models/evidence-adoption.model の宣言・action・checkの意味"
+    },
+    {
+      "id": "rule-rmodel-adoption-lifetime-spec-models-evidence-adoption-model",
+      "mode": "semantic",
+      "reference": {
+        "source": "spec-models-evidence-adoption-model"
+      },
+      "target": {
+        "heading": "RMODEL-ADOPTION-LIFETIME",
+        "source": "spec-rmodel-design-md"
+      },
+      "topic": "rule RMODEL-ADOPTION-LIFETIME の文と、モデル spec/models/evidence-adoption.model の宣言・action・checkの意味"
+    },
+    {
+      "id": "rule-rmodel-expected-checkers-spec-models-checker-comparison-model",
+      "mode": "semantic",
+      "reference": {
+        "source": "spec-models-checker-comparison-model"
+      },
+      "target": {
+        "heading": "RMODEL-EXPECTED-CHECKERS",
+        "source": "spec-rmodel-design-md"
+      },
+      "topic": "rule RMODEL-EXPECTED-CHECKERS の文と、モデル spec/models/checker-comparison.model の宣言・action・checkの意味"
+    },
+    {
+      "id": "rule-rmodel-receipt-immutability-spec-models-checker-comparison-model",
+      "mode": "semantic",
+      "reference": {
+        "source": "spec-models-checker-comparison-model"
+      },
+      "target": {
+        "heading": "RMODEL-RECEIPT-IMMUTABILITY",
+        "source": "spec-rmodel-design-md"
+      },
+      "topic": "rule RMODEL-RECEIPT-IMMUTABILITY の文と、モデル spec/models/checker-comparison.model の宣言・action・checkの意味"
+    },
+    {
+      "id": "rule-rmodel-measured-improvement-spec-models-measurement-gate-model",
+      "mode": "semantic",
+      "reference": {
+        "source": "spec-models-measurement-gate-model"
+      },
+      "target": {
+        "heading": "RMODEL-MEASURED-IMPROVEMENT",
+        "source": "spec-rmodel-design-md"
+      },
+      "topic": "rule RMODEL-MEASURED-IMPROVEMENT の文と、モデル spec/models/measurement-gate.model の宣言・action・checkの意味"
+    },
+    {
+      "id": "rule-rmodel-prerequisite-at-publication-spec-models-measurement-gate-model",
+      "mode": "semantic",
+      "reference": {
+        "source": "spec-models-measurement-gate-model"
+      },
+      "target": {
+        "heading": "RMODEL-PREREQUISITE-AT-PUBLICATION",
+        "source": "spec-rmodel-design-md"
+      },
+      "topic": "rule RMODEL-PREREQUISITE-AT-PUBLICATION の文と、モデル spec/models/measurement-gate.model の宣言・action・checkの意味"
+    },
+    {
       "id": "rule-rmodel-swap-spec-models-rmodel-behavior-model",
       "mode": "semantic",
       "reference": {
@@ -670,6 +808,14 @@
     }
   ],
   "files": {
+    "crates-idealis-check-readme-md": {
+      "path": "crates/idealis-check/README.md",
+      "role": "document"
+    },
+    "crates-idealis-check-support-md": {
+      "path": "crates/idealis-check/SUPPORT.md",
+      "role": "document"
+    },
     "crates-idealis-cli-readme-md": {
       "path": "crates/idealis-cli/README.md",
       "role": "document"
@@ -694,28 +840,44 @@
       "path": "crates/idealis-core/SUPPORT.md",
       "role": "document"
     },
+    "crates-idealis-model-readme-md": {
+      "path": "crates/idealis-model/README.md",
+      "role": "document"
+    },
+    "crates-idealis-model-support-md": {
+      "path": "crates/idealis-model/SUPPORT.md",
+      "role": "document"
+    },
+    "crates-idealis-semantics-readme-md": {
+      "path": "crates/idealis-semantics/README.md",
+      "role": "document"
+    },
+    "crates-idealis-semantics-support-md": {
+      "path": "crates/idealis-semantics/SUPPORT.md",
+      "role": "document"
+    },
+    "crates-idealis-spec-readme-md": {
+      "path": "crates/idealis-spec/README.md",
+      "role": "document"
+    },
+    "crates-idealis-spec-support-md": {
+      "path": "crates/idealis-spec/SUPPORT.md",
+      "role": "document"
+    },
+    "crates-idealis-syntax-readme-md": {
+      "path": "crates/idealis-syntax/README.md",
+      "role": "document"
+    },
+    "crates-idealis-syntax-support-md": {
+      "path": "crates/idealis-syntax/SUPPORT.md",
+      "role": "document"
+    },
     "crates-ralloy-readme-md": {
       "path": "crates/ralloy/README.md",
       "role": "document"
     },
     "crates-ralloy-support-md": {
       "path": "crates/ralloy/SUPPORT.md",
-      "role": "document"
-    },
-    "crates-rcheck-readme-md": {
-      "path": "crates/rcheck/README.md",
-      "role": "document"
-    },
-    "crates-rcheck-support-md": {
-      "path": "crates/rcheck/SUPPORT.md",
-      "role": "document"
-    },
-    "crates-rmodel-readme-md": {
-      "path": "crates/rmodel/README.md",
-      "role": "document"
-    },
-    "crates-rmodel-support-md": {
-      "path": "crates/rmodel/SUPPORT.md",
       "role": "document"
     },
     "crates-roracle-readme-md": {
@@ -726,20 +888,20 @@
       "path": "crates/roracle/SUPPORT.md",
       "role": "document"
     },
+    "crates-rprob-readme-md": {
+      "path": "crates/rprob/README.md",
+      "role": "document"
+    },
+    "crates-rprob-support-md": {
+      "path": "crates/rprob/SUPPORT.md",
+      "role": "document"
+    },
     "crates-rquint-readme-md": {
       "path": "crates/rquint/README.md",
       "role": "document"
     },
     "crates-rquint-support-md": {
       "path": "crates/rquint/SUPPORT.md",
-      "role": "document"
-    },
-    "crates-rspec-readme-md": {
-      "path": "crates/rspec/README.md",
-      "role": "document"
-    },
-    "crates-rspec-support-md": {
-      "path": "crates/rspec/SUPPORT.md",
       "role": "document"
     },
     "crates-rtla-compiler-readme-md": {
@@ -822,6 +984,18 @@
       "path": "fixtures/spec-controls/rule-negated.md",
       "role": "document"
     },
+    "spec-models-checker-comparison-model": {
+      "path": "spec/models/checker-comparison.model",
+      "role": "reference"
+    },
+    "spec-models-evidence-adoption-model": {
+      "path": "spec/models/evidence-adoption.model",
+      "role": "reference"
+    },
+    "spec-models-measurement-gate-model": {
+      "path": "spec/models/measurement-gate.model",
+      "role": "reference"
+    },
     "spec-models-rmodel-behavior-model": {
       "path": "spec/models/rmodel-behavior.model",
       "role": "reference"
@@ -844,24 +1018,30 @@
     }
   },
   "roots": [
+    "crates/idealis-check/README.md",
+    "crates/idealis-check/SUPPORT.md",
     "crates/idealis-cli/README.md",
     "crates/idealis-cli/SUPPORT.md",
     "crates/idealis-connect/README.md",
     "crates/idealis-connect/SUPPORT.md",
     "crates/idealis-core/README.md",
     "crates/idealis-core/SUPPORT.md",
+    "crates/idealis-model/README.md",
+    "crates/idealis-model/SUPPORT.md",
+    "crates/idealis-semantics/README.md",
+    "crates/idealis-semantics/SUPPORT.md",
+    "crates/idealis-spec/README.md",
+    "crates/idealis-spec/SUPPORT.md",
+    "crates/idealis-syntax/README.md",
+    "crates/idealis-syntax/SUPPORT.md",
     "crates/ralloy/README.md",
     "crates/ralloy/SUPPORT.md",
-    "crates/rcheck/README.md",
-    "crates/rcheck/SUPPORT.md",
-    "crates/rmodel/README.md",
-    "crates/rmodel/SUPPORT.md",
     "crates/roracle/README.md",
     "crates/roracle/SUPPORT.md",
+    "crates/rprob/README.md",
+    "crates/rprob/SUPPORT.md",
     "crates/rquint/README.md",
     "crates/rquint/SUPPORT.md",
-    "crates/rspec/README.md",
-    "crates/rspec/SUPPORT.md",
     "crates/rtla-compiler/README.md",
     "crates/rtla-compiler/SUPPORT.md",
     "crates/rtla/README.md",
@@ -882,6 +1062,9 @@
     "fixtures/spec-controls/bounded-right.md",
     "fixtures/spec-controls/bounded-wrong.md",
     "fixtures/spec-controls/rule-negated.md",
+    "spec/models/checker-comparison.model",
+    "spec/models/evidence-adoption.model",
+    "spec/models/measurement-gate.model",
     "spec/models/rmodel-behavior.model",
     "spec/models/rmodel-calibration.model",
     "spec/models/roracle-compare.model",

@@ -1,0 +1,11 @@
+{
+  "interface": "receipt-interface.ideal",
+  "types": ["request-types.ideal"],
+  "body": "delivery.ideal",
+  "ports": { "receipt": "read" },
+  "contract": {
+    "assumptions": ["StableInput"],
+    "guarantees": ["DeliveredFromReceipt"],
+    "exercises": ["CanDeliver"]
+  }
+}
