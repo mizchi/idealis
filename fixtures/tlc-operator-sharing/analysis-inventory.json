@@ -6,7 +6,7 @@
       "node_modules/tla-ts/src/lexer.ts": "b5e734bbb86e5ee2da6c20b421bac60595918d2789ec92c2a1377edfeeb39277",
       "node_modules/tla-ts/src/parser.ts": "57794c837ea7313274563e879334c9bb54784bdca28d946f780dbd070b3e0d62",
       "node_modules/tla-ts/src/ast.ts": "8e522aa040267c2727cb38c51d93d01b4c72ed4f59fdc7ed6ab97fdfa92bd459",
-      "packages/idealis/src/tla-safety.ts": "d114857b244e05873f3f9762ea6086d51f79bbc0f4f252fef29e6dd0bfaea7af",
+      "packages/idealis/src/tla-safety.ts": "bb808f3686064ba403af3dad413f4ee4766edd1bf5af8e6b238c9353228e27e1",
       "crates/rtla/src/lexer.rs": "0a08b858d36ca049f1cb865e6bb32ba66ce1e8944030a386fb6204a57dad26f6",
       "crates/rtla/src/parser.rs": "ee355466340fb65d4c92eae30725b772e01433c4e935ac5dd9aad4b78af7d50b",
       "crates/rtla/src/ast.rs": "b6fc788201f5d646dc05910bece31966dd2cad3a1f16ffd6aee799e9da84cf6d",
