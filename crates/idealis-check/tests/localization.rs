@@ -93,5 +93,36 @@ specification "loan" {
         diagnostics.contains("description: missing translation en"),
         "{diagnostics}"
     );
+    fs::write(dir.join("model.ideal"), "model Loan\n").unwrap();
+    fs::write(dir.join("component.ideal"), "// Empty component\n").unwrap();
+    let manifest_with_names = |name: Value| {
+        fs::write(
+            &manifest,
+            json!({
+                "fragments": ["model.ideal", {"path":"component.ideal", "namespace":"worker"}],
+                "localization": {"required":["pt-BR"]},
+                "domains":[{"id":"lending","name":name,"models":["worker"]}]
+            })
+            .to_string(),
+        )
+        .unwrap();
+        Command::new(env!("CARGO_BIN_EXE_idealis-check"))
+            .arg("generate")
+            .arg(&manifest)
+            .arg("source-view")
+            .output()
+            .unwrap()
+    };
+    let localized = manifest_with_names(json!({"pt-BR":"Empréstimo"}));
+    assert!(
+        localized.status.success(),
+        "{}",
+        String::from_utf8_lossy(&localized.stderr)
+    );
+    let view: Value = serde_json::from_slice(&localized.stdout).unwrap();
+    assert_eq!(view["domains"][0]["name"], json!({"pt-br":"Empréstimo"}));
+    let duplicate = manifest_with_names(json!({"pt-BR":"Empréstimo","pt-br":"Empréstimo"}));
+    assert!(!duplicate.status.success());
+    assert!(String::from_utf8_lossy(&duplicate.stderr).contains("duplicate language"));
     fs::remove_dir_all(dir).unwrap();
 }

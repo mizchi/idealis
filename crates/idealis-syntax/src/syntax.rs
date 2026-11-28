@@ -764,6 +764,7 @@ fn lex(
 struct Locations {
     named: BTreeMap<String, usize>,
     descriptions: BTreeMap<usize, BTreeMap<String, String>>,
+    model_offset: usize,
     context_memberships: BTreeMap<usize, (String, String)>,
     spec_symbols: Vec<specification::Symbol>,
     terms: BTreeMap<String, usize>,
@@ -941,7 +942,7 @@ impl Parser {
             let token = self.peek();
             if !token
                 .bytes()
-                .all(|c| c.is_ascii_alphanumeric() || matches!(c, b'-' | b'.'))
+                .all(|c| c.is_ascii_alphanumeric() || matches!(c, b'-' | b'.' | b'_'))
             {
                 break;
             }
@@ -1005,6 +1006,7 @@ impl Parser {
 
     fn model(&mut self) -> Result<Model, Error> {
         self.expect("model")?;
+        self.locations.model_offset = self.offsets[self.position - 1];
         let mut model = Model {
             name: self.symbol_name()?,
             sigs: Vec::new(),
@@ -1625,7 +1627,7 @@ impl Parser {
             if self.peek().is_empty() {
                 return Err(Error::syntax("unterminated action"));
             }
-            if self.peek_at(1) == "'" {
+            if self.peek_at(1 + usize::from(self.peek() == "#")) == "'" {
                 action
                     .assignments
                     .push(self.assignment(true, &[], &mut branches)?);
@@ -3352,6 +3354,7 @@ pub(crate) fn parse(
     Ok(crate::LocatedModel {
         model,
         declarations: parser.locations.named,
+        model_offset: parser.locations.model_offset,
         term_locations: parser.locations.terms,
         descriptions: parser.locations.descriptions,
         context_memberships: parser.locations.context_memberships,

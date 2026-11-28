@@ -216,7 +216,8 @@ fn locate_rule(path: &str, rendered: &str, rule: &Rule) -> Result<Value, String>
         .text
         .get("ja")
         .or_else(|| rule.text.get("default"))
-        .ok_or_else(|| format!("{path}: {} has no Japanese or shared text", rule.id))?;
+        .or_else(|| rule.text.values().next())
+        .ok_or_else(|| format!("{path}: {} has no rule text", rule.id))?;
     let expected = format!("\n{text}\n\n");
     if !rendered
         .lines()

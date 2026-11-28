@@ -2,6 +2,19 @@ use idealis_spec::{Spec, Text};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeSet;
 
+pub(super) fn normalize_text(label: &str, text: &mut Text) -> Result<(), String> {
+    for (tag, value) in std::mem::take(text) {
+        let tag = tag.to_ascii_lowercase();
+        if !idealis_model::valid_language_tag(&tag) {
+            return Err(format!("{label}: invalid localization language {tag:?}"));
+        }
+        if text.insert(tag.clone(), value).is_some() {
+            return Err(format!("{label}: duplicate language {tag:?}"));
+        }
+    }
+    Ok(())
+}
+
 #[derive(Deserialize, Serialize)]
 #[serde(default, deny_unknown_fields)]
 pub(super) struct Localization {

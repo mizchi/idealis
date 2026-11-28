@@ -108,6 +108,7 @@ pub fn parse_diagnostic(source: &str) -> Result<Model, ParseDiagnostic> {
 /// A checked model with source offsets in characters.
 pub struct LocatedModel<M = Model> {
     pub model: M,
+    pub model_offset: usize,
     pub declarations: std::collections::BTreeMap<String, usize>,
     /// Source descriptions keyed by the character offset of the declaration.
     pub descriptions: std::collections::BTreeMap<usize, std::collections::BTreeMap<String, String>>,
@@ -194,6 +195,7 @@ pub fn parse_located(source: &str) -> Result<LocatedModel, ParseDiagnostic> {
 pub fn parse_located_checked(source: &str) -> Result<LocatedModel<CheckedModel>, ParseDiagnostic> {
     let LocatedModel {
         model,
+        model_offset,
         declarations,
         term_locations,
         descriptions,
@@ -203,6 +205,7 @@ pub fn parse_located_checked(source: &str) -> Result<LocatedModel<CheckedModel>,
     } = parse_located(source)?;
     Ok(LocatedModel {
         model: CheckedModel(model),
+        model_offset,
         declarations,
         term_locations,
         descriptions,

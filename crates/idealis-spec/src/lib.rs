@@ -577,8 +577,18 @@ pub fn documents_manifest(drift: &Drift<'_>) -> Result<serde_json::Value, String
                 .collect();
             for model in models {
                 register(model, "reference");
+                let prefix = if rule
+                    .id
+                    .as_bytes()
+                    .first()
+                    .is_some_and(u8::is_ascii_uppercase)
+                {
+                    "rule"
+                } else {
+                    "native-rule"
+                };
                 comparisons.push(json!({
-                    "id": format!("rule-{}-{}", rule.id.to_ascii_lowercase(), source_id(model)),
+                    "id": format!("{prefix}-{}-{}", rule.id.to_ascii_lowercase(), source_id(model)),
                     "topic": format!("rule {} の文と、モデル {model} の宣言・action・checkの意味", rule.id),
                     "mode": "semantic",
                     "reference": {"source": source_id(model)},

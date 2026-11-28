@@ -193,18 +193,31 @@ async function collect(root, model, spec, known, compileSpec, specImports) {
   } catch (error) {
     diagnostics.push(diagnostic("spec", error));
   }
-  if (spec) {
-    for (const grounding of list(compiled?.spec?.groundings)) {
-      if (grounding?.model !== model) continue;
-      for (const ref of [grounding.implementation, grounding.test]) {
-        if (typeof ref?.path !== "string") continue;
-        try {
-          await read(inside(root, ref.path), "design");
-        } catch (error) {
-          diagnostics.push(diagnostic("spec", error));
-        }
+  if (compiled?.spec) {
+    const normalize = async (ref) => {
+      if (typeof ref?.path !== "string") return ref;
+      try {
+        const path = inside(root, ref.path);
+        await read(path, "design");
+        return { ...ref, path };
+      } catch (error) {
+        diagnostics.push(diagnostic("spec", error));
+        return ref;
       }
+    };
+    const groundings = [];
+    for (const grounding of list(compiled.spec.groundings)) {
+      groundings.push(
+        grounding?.model === model
+          ? {
+              ...grounding,
+              implementation: await normalize(grounding.implementation),
+              test: await normalize(grounding.test),
+            }
+          : grounding,
+      );
     }
+    compiled = { ...compiled, spec: { ...compiled.spec, groundings } };
   }
   for (const file of known) {
     // Removed fragments can still be present on disk and useful in the source view.
@@ -560,6 +573,9 @@ export async function createWorkspace({ root, model, spec, checker }) {
       await materialize(path, { [file]: text });
       const { stdout } = await invoke(checker, ["spec-imports", file], path);
       return JSON.parse(stdout);
+    }).catch((error) => {
+      if (importsCache.get(file)?.result === result) importsCache.delete(file);
+      throw error;
     });
     importsCache.set(file, { text, result });
     return result;
@@ -581,6 +597,9 @@ export async function createWorkspace({ root, model, spec, checker }) {
         compiled: JSON.parse(stdout),
         warnings: stderr.trim().split("\n").filter(Boolean),
       };
+    }).catch((error) => {
+      if (cachedSpec?.result === result) cachedSpec = undefined;
+      throw error;
     });
     cachedSpec = { file, key, result };
     return result;

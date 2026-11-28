@@ -216,7 +216,12 @@ pub fn index_spec_model(
     let qualified = |name: &str| format!("{key}::{name}");
     let declaration_kind = |name: &str| model.term_target_kind(name).unwrap_or("declaration");
     let declaration = qualified(&model.name);
-    index.add("model-declaration", declaration.clone(), site(0), true);
+    index.add(
+        "model-declaration",
+        declaration.clone(),
+        site(located.model_offset),
+        true,
+    );
     index.link(("model", key), ("model-declaration", &declaration));
     for (name, &offset) in &located.declarations {
         let id = qualified(name);
@@ -1049,13 +1054,15 @@ fn read_source(path: &str) -> Result<Source, String> {
         }
         dictionary
     };
-    for domain in &project.domains {
+    for domain in &mut project.domains {
+        localization::normalize_text(path, &mut domain.name)?;
         source.localization.check(
             &format!("domain {} name", domain.id),
             &domain.name,
             &mut translation_issues,
         );
-        for context in &domain.contexts {
+        for context in &mut domain.contexts {
+            localization::normalize_text(path, &mut context.name)?;
             source.localization.check(
                 &format!("context {} name", context.id),
                 &context.name,

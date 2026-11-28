@@ -25,7 +25,7 @@ specification #transfer.delivery {
   model = "receiver-model.ideal"
   grounding #transfer.integration-test {
     model = "flow.project.json"
-    implementation = { path: "runtime.ts", symbol: #deliver }
+    implementation = { path: "runtime.ts", symbol: #deliver_item }
     test = { path: "runtime.test.ts", symbol: #replay }
   }
   grounding #transfer.unused-test {
@@ -61,7 +61,7 @@ specification #transfer.delivery {
         r#"
 specification #transfer.terms {
   name = "Transfer vocabulary"
-  model = "flow.project.json"
+  model = "unused.project.json"
   term #transfer.token {
     kind = state
     name = "Token"
@@ -74,7 +74,7 @@ specification #transfer.terms {
   }
   rule #transfer.unused-check {
     text = "This check is outside the entry specification."
-    terms = [#transfer.unused]
+    terms = [#transfer.token, #transfer.unused]
     claim MissingCheck holds
   }
 }
@@ -102,11 +102,11 @@ specification #transfer.terms {
     }).to_string());
     write(
         "flow.ideal",
-        "model #Flow\nenum #Token = #Item\nvar #sent: set #Token\nvar #delivered: set Token\ninit { no sent, no delivered }\nterm #transfer.token for #sent\ninvariant #DeliveryAfterSend { delivered in sent }\ninvariant #OneToken { #sent <= 1 }\nreachable #DeliveryPossible { some delivered }\nscope steps = 3\n",
+        "\n// Model header below the preamble.\nmodel #Flow\nenum #Token = #Item\nvar #sent: set #Token\nvar #delivered: set Token\ninit { no sent, no delivered }\nterm #transfer.token for #sent\ninvariant #DeliveryAfterSend { delivered in sent }\ninvariant #OneToken { #sent <= 1 }\nreachable #DeliveryPossible { some delivered }\nscope steps = 3\n",
     );
     write(
         "send.ideal",
-        "belongs_to #sending #sending.outbox\nbehavior #@send() { update { #@sent = Token } }\n",
+        "belongs_to #sending #sending.outbox\naction #@send() { #@sent' = Token }\n",
     );
     let receive = "belongs_to #receiving #receiving.inbox\nbehavior #@deliver() { guard { some @sent } update { @delivered = Token } }\n";
     write("receive.ideal", receive);
@@ -130,6 +130,7 @@ specification #transfer.terms {
     let groundings = merged["spec"]["groundings"].as_array().unwrap();
     assert_eq!(groundings.len(), 1);
     assert_eq!(groundings[0]["id"], "transfer.integration-test");
+    assert_eq!(groundings[0]["implementation"]["symbol"], "deliver_item");
     let grounding_index = run(&["spec-index", "spec.ideal", "#transfer.integration-test"]);
     assert!(grounding_index.status.success());
     let grounding_index: Value = serde_json::from_slice(&grounding_index.stdout).unwrap();
@@ -163,6 +164,18 @@ specification #transfer.terms {
             .iter()
             .any(|site| site["file"] == "flow.ideal")
     );
+
+    assert_eq!(index["unresolvedModels"], json!([]));
+    assert!(
+        !index["symbols"][0]["references"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|site| site["file"] == "spec/terms.ideal")
+    );
+    let model_index = run(&["spec-index", "spec.ideal", "#Flow"]);
+    let model_index: Value = serde_json::from_slice(&model_index.stdout).unwrap();
+    assert_eq!(model_index["symbols"][0]["definitions"][0]["line"], 3);
 
     let rule = run(&["spec-index", "spec.ideal", "#transfer.after-send"]);
     assert!(rule.status.success());
@@ -279,7 +292,10 @@ specification #transfer.terms {
 
     write(
         "spec/delivery.ideal",
-        &delivery_spec.replace("terms = [#transfer.token]", "terms = [#transfer.unused]"),
+        &delivery_spec.replace(
+            "terms = [#transfer.token]",
+            "terms = [#transfer.token, #transfer.unused]",
+        ),
     );
     let missing_import = run(&["spec-compile", "spec.ideal"]);
     assert!(!missing_import.status.success());

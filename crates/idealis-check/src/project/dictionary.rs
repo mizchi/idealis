@@ -75,7 +75,7 @@ impl Dictionary {
                     .into_iter()
                     .map(|term| Term {
                         id: term.id,
-                        kind: term.kind,
+                        kind: term.flow.map_or(term.kind, |flow| flow.role),
                         name: term.name,
                         definition: term.definition,
                     })
@@ -90,8 +90,11 @@ impl Dictionary {
             return Err(error(format!("invalid dictionary ID {:?}", document.id)));
         }
         let mut terms = BTreeMap::new();
-        for term in document.terms {
+        for mut term in document.terms {
             let id = term.id.clone();
+            let label = format!("{}: term {id}", path.display());
+            super::localization::normalize_text(&label, &mut term.name)?;
+            super::localization::normalize_text(&label, &mut term.definition)?;
             if !idealis_model::valid_term_id(&id) {
                 return Err(error(format!("invalid term ID {id:?}")));
             }

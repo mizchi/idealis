@@ -1,6 +1,6 @@
 use super::{Module, SpecificationIndex, SymbolSite, symbol_site};
 use idealis_syntax::Specification;
-use std::collections::{BTreeMap, VecDeque};
+use std::collections::{BTreeMap, BTreeSet, VecDeque};
 
 type Key = (&'static str, String);
 type Scope = BTreeMap<Key, usize>;
@@ -66,7 +66,48 @@ pub(super) fn select(modules: &mut [Module], index: &mut SpecificationIndex) -> 
                     .as_ref()
                     .is_some_and(|context| names.get(&("context", context.clone())) == Some(&true))
         });
+        let retained_owners: BTreeSet<_> = module
+            .spec
+            .rules
+            .iter()
+            .map(|rule| rule.offset)
+            .chain(
+                module
+                    .spec
+                    .groundings
+                    .iter()
+                    .map(|grounding| grounding.offset),
+            )
+            .collect();
+        let default_model = &module.spec.model;
+        let uses_default_model = module.spec.rules.iter().any(|rule| {
+            rule.claims
+                .iter()
+                .chain(
+                    rule.clauses
+                        .iter()
+                        .filter_map(|clause| clause.claim.as_ref()),
+                )
+                .any(|claim| &claim.model == default_model)
+        }) || module
+            .spec
+            .groundings
+            .iter()
+            .any(|grounding| &grounding.model == default_model);
         module.spec.symbols.retain(|symbol| {
+            if symbol
+                .owner_offset
+                .is_some_and(|offset| !retained_owners.contains(&offset))
+            {
+                return false;
+            }
+            if id != 0
+                && symbol.kind == "model"
+                && &symbol.id == default_model
+                && !uses_default_model
+            {
+                return false;
+            }
             let key = (symbol.kind, symbol.id.clone());
             if is_declaration(symbol.kind) {
                 if symbol.definition {

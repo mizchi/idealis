@@ -30,6 +30,7 @@ pub struct Symbol {
     pub id: String,
     pub offset: usize,
     pub definition: bool,
+    pub owner_offset: Option<usize>,
 }
 
 pub struct Domain {
@@ -46,6 +47,7 @@ pub struct Context {
 
 pub struct Rule {
     pub id: String,
+    pub offset: usize,
     pub context: Option<String>,
     pub text: LocalizedText,
     pub terms: Vec<String>,
@@ -72,6 +74,7 @@ pub struct Clause {
 
 pub struct Grounding {
     pub id: Option<String>,
+    pub offset: usize,
     pub model: String,
     pub context: Option<String>,
     pub implementation: (String, String),
@@ -103,6 +106,7 @@ impl Parser {
             id: id.clone(),
             offset,
             definition,
+            owner_offset: None,
         });
         Ok(id)
     }
@@ -190,6 +194,7 @@ impl Parser {
         owner: Option<&str>,
     ) -> Result<(), Error> {
         let offset = self.offsets.get(self.position).copied().unwrap_or_default();
+        let start = self.locations.spec_symbols.len();
         match self.name()?.as_str() {
             "term" => {
                 let mut term = self.vocabulary_term(offset)?;
@@ -199,6 +204,7 @@ impl Parser {
                     id: term.id.clone(),
                     offset,
                     definition: true,
+                    owner_offset: None,
                 });
                 spec.vocabulary.terms.push(term);
             }
@@ -218,6 +224,11 @@ impl Parser {
                 )));
             }
         }
+        for symbol in &mut self.locations.spec_symbols[start..] {
+            if !symbol.definition {
+                symbol.owner_offset = Some(offset);
+            }
+        }
         Ok(())
     }
 
@@ -229,6 +240,7 @@ impl Parser {
             id: path.clone(),
             offset,
             definition: false,
+            owner_offset: None,
         });
         Ok(path)
     }
@@ -271,6 +283,7 @@ impl Parser {
     }
 
     fn spec_rule(&mut self, model: &str) -> Result<Rule, Error> {
+        let owner_offset = self.offsets[self.position - 1];
         let offset = self.offsets.get(self.position).copied().unwrap_or_default();
         let marked = self.peek() == "#";
         let id = if marked {
@@ -293,6 +306,7 @@ impl Parser {
             id: id.clone(),
             offset,
             definition: true,
+            owner_offset: None,
         });
         self.expect("{")?;
         let mut fields = BTreeSet::new();
@@ -335,6 +349,7 @@ impl Parser {
             .ok_or_else(|| Error::syntax(format!("{id}: expected at least one term")))?;
         Ok(Rule {
             id,
+            offset: owner_offset,
             context,
             text,
             terms,
@@ -406,6 +421,7 @@ impl Parser {
     }
 
     fn spec_grounding(&mut self, default_model: &str) -> Result<Grounding, Error> {
+        let offset = self.offsets[self.position - 1];
         let id = if self.peek() == "#" {
             Some(self.spec_id("grounding", true)?)
         } else {
@@ -429,6 +445,7 @@ impl Parser {
         let test = test.ok_or_else(|| Error::syntax("grounding missing test"))?;
         Ok(Grounding {
             id,
+            offset,
             model,
             context,
             implementation,

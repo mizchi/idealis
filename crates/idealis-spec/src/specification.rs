@@ -396,24 +396,25 @@ fn index_module(
         }
     }
     for grounding in &module.spec.groundings {
-        let Some(id) = &grounding.id else {
-            continue;
-        };
-        let key = ("grounding", id.as_str());
-        if let Some(context) = &grounding.context {
-            index.link(key, ("context", context));
-        }
+        let site = site_at(grounding.offset);
         models.insert(grounding.model.clone());
-        index.link(key, ("model", &grounding.model));
+        index.add("model", grounding.model.clone(), site.clone(), false);
+        let key = grounding.id.as_deref().map(|id| ("grounding", id));
+        if let Some(key) = key {
+            if let Some(context) = &grounding.context {
+                index.link(key, ("context", context));
+            }
+            index.link(key, ("model", &grounding.model));
+        }
         for (kind, (path, symbol)) in [
             ("code", &grounding.implementation),
             ("test", &grounding.test),
         ] {
             let target = format!("{path}::{symbol}");
-            index.link(key, (kind, &target));
-            if let Some(site) = definition("grounding", id) {
-                index.add(kind, target, site, false);
+            if let Some(key) = key {
+                index.link(key, (kind, &target));
             }
+            index.add(kind, target, site.clone(), false);
         }
     }
     for rule in &module.spec.rules {
