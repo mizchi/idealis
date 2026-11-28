@@ -48,6 +48,8 @@ GITHUB_TOKEN="$(gh auth token)" git-cliff --tag v0.0.2 --output CHANGELOG.md
 
 公開済みバージョンの中身を修正する場合は、新しいバージョンを割り当てる。
 
+crates.io の公開途中で止まった場合は、同じタグのワークフローを再実行する。公開済み crate は、yank されておらず Cargo archive の VCS 情報がタグのコミットと crate のパスに一致する場合に再利用する。登録情報の取得や公開でエラーが出た場合は停止する。
+
 registry への公開後に GitHub Release の作成だけが失敗した場合は、6 crate と npm の登録状況を確認し、既存タグに検証済みの配布物とリリースノートを添付する。
 
 ## CI の分割粒度

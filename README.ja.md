@@ -74,7 +74,7 @@ roracleのrequest/report型はRustからTSへ生成する。Node向けnapi-rsは
 | [`rtlc`](crates/rtlc)                       | 検査用IR                                       | 状態列挙、invariant・deadlock・temporal property・fairness検査と反例。nativeの探索並列化。 |
 | [`idealis-core`](crates/idealis-core)       | TLA+ソース、IR、有限モデル、観測・履歴         | frontendとcheckerの接続、実装照合、履歴検査、再生とnative JSONL/Wasm境界。                 |
 | [`rusmt`](crates/rusmt)（旧idealis-smt）    | 対応するSMT-LIB式                              | 任意精度Intの差分制約とBool式。SATモデル、UNSAT、work切れのunknownを返す独立した試作。     |
-| [`ralloy`](crates/ralloy)                   | 静的なAlloyソースと有限scope                   | sig・二項関係・fact・assertの解析と、有限構造の列挙・instanceや反例の生成。                |
+| [`ralloy`](crates/ralloy)                   | Alloy ソースと有限 scope                       | 有限の関係とトレースを検査し、instance や反例を生成する。                                  |
 | [`idealis-cli`](crates/idealis-cli)         | JSONL の要求と実装の観測                       | idealis-connect のセッションを起動し、生成した操作列とモデル差分の判定を返す。             |
 | [`idealis-connect`](crates/idealis-connect) | 有限生成器、保存case、feedback、複数実装の観測 | 生成・縮小・差分比較・再生をRustで管理し、各言語のDriverへ評価を要求する。                 |
 | [`roracle`](crates/roracle)                 | 固定入力・独立したreference・実装callback      | 同じ登録で差分テスト・保存oracle再生・正しさを確認した比較ベンチを実行する。               |
@@ -110,7 +110,7 @@ TLA+はRust/Wasm frontendとtla-ts経路を持ち、`z3-solver`を任意のSMT a
 
 [独立した`rusmt` crate](crates/rusmt)は、整数の差分制約とBoolean式をnative/Wasmで解く。定数倍、整数`ite`、Rust/JSONのassert・push/pop・一時Bool assumptionsに対応する。SMT-LIB scriptのpush/pop・複数checkも、冒頭で宣言を固定する範囲で実行できる。[対応チェックリスト](docs/smt-checklist.md)と[SMT-LIBサブセット](docs/smt-subset.md)を明示し、idealisの他crateやZ3には依存しない。Z3を再利用した比較でも小さいTTL・amount・schedulerはnativeで約3.0-3.4倍速い一方、Boolean UNSATには後退と予算切れが残る。[全17入力の比較](evals/iterations/0031-smt-reuse.md)は切り出し前の測定で、idealisの公開backendへの組み込みは保留している。
 
-[`ralloy`](crates/ralloy)は、静的なsig・二項field・関係演算・量化・run/checkを有限scope内で検査する独立crate。JVMやZ3に依存せず、nativeとホストimportのないWasmで同じ探索器を使う。Alloy AnalyzerのSAT変換、継承、時間・var、整数演算は未対応。`@mizchi/idealis/alloy`からWasmを読み、モデルの探索と実装の関係スナップショットの照合に使える。[利用手順](docs/alloy.md)と[評価手順](evals/experiments/alloy-subset/README.md)を参照。汎用backend契約とCLIへの接続は今後の対象。
+[`ralloy`](crates/ralloy) は、Alloy の関係モデルと Alloy 6 の有限長のトレースを native / Wasm で検査する独立 crate。sig の `extends` と単一の親を持つ `in`、field の `var` と `always`・`eventually`・`after`、有限ビット幅の整数演算を扱う。対応するモデルは独自の SAT 符号化で検査できる。ステップ数や整数の幅、演算子の制約は対応表を参照。`@mizchi/idealis/alloy` から Wasm を読み、モデルの探索と実装の関係スナップショットの照合に使える。 [対応チェックリスト](crates/ralloy/SUPPORT.md) · [利用手順](docs/alloy.md) · [評価手順](evals/experiments/alloy-subset/README.md)
 
 [`idealis-connect`](crates/idealis-connect)は、有限状態機械のPBT・縮小・差分比較・保存caseの再生を行う独立crate。TSは`@mizchi/idealis/testing`から同じWasmを使い、Vitest・node:test・ブラウザでDriverを動かす。[明示したactor列からのスケジュール生成](docs/testing.md#actorの操作順を制御する)も扱う。既存fast-check経路のStrategy/seed互換、任意threadの自動計装、全実行の証明は含めない。
 
