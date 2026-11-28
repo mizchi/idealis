@@ -1,10 +1,10 @@
 # idealis
 
-[日本語](README.md) · English
+[Project overview](README.md) · [日本語](README.ja.md)
 
 idealis is a portable toolkit for checking properties of a formal model and testing whether an implementation behaves as the model allows.
 
-**Development status.** Version `0.1.0-alpha.0` is a prototype. The APIs, supported language fragments, and integration between backends are still evolving. The packages have yet to be published to npm or crates.io.
+**Development status.** Version `0.0.1` is a prototype. The APIs, supported language fragments, and integration between backends are still evolving. The packages have yet to be published to npm or crates.io.
 
 The design combines SMT for values and constraints with TLA+ for state transitions and concurrency. The goal is to connect model checking, oracle generation, and conformance testing to the test tools people already use in TypeScript, Rust, and Go. [Project roadmap](docs/vision.md)
 
@@ -66,7 +66,7 @@ Each crate tracks its supported behavior in a checklist. Jev can review it local
 | [`rtlc`](crates/rtlc)                            | Model-checking IR                                                  | Enumerates states, checks invariants, deadlocks, temporal properties and fairness, and returns counterexamples. Supports native parallel exploration. |
 | [`idealis-core`](crates/idealis-core)            | TLA+ source, IR, finite models, observations, and histories        | Connects frontend and checker, checks conformance and histories, and exposes replay over native JSONL and Wasm.                                       |
 | [`rusmt`](crates/rusmt) (formerly `idealis-smt`) | Supported SMT-LIB expressions                                      | Solves arbitrary-precision integer difference constraints and Boolean formulas. Returns a SAT model, UNSAT, or unknown when the work budget expires.  |
-| [`ralloy`](crates/ralloy)                        | Static Alloy source and finite scope                               | Parses signatures, binary relations, facts, and assertions. Enumerates finite structures to produce instances or counterexamples.                     |
+| [`ralloy`](crates/ralloy)                        | Alloy source and finite scope                                      | Analyzes finite relations and bounded traces to produce instances or counterexamples.                                                                 |
 | [`idealis-cli`](crates/idealis-cli)              | JSONL requests and implementation observations                     | Runs `idealis-connect` sessions and returns generated sequences and comparison results.                                                               |
 | [`idealis-connect`](crates/idealis-connect)      | Finite generators, saved cases, feedback, and observations         | Manages generation, shrinking, differential testing, and replay in Rust. Asks language-specific drivers to evaluate cases.                            |
 | [`roracle`](crates/roracle)                      | Fixed inputs, independent references, and implementation callbacks | Reuses registrations for differential tests, saved-oracle replay, and correctness-checked benchmarks.                                                 |
@@ -100,7 +100,7 @@ The Rust/Wasm frontend handles quantified fairness over finite domains, SelectSe
 
 The standalone `rusmt` crate solves integer difference constraints and Boolean formulas on native and Wasm targets without Z3 or another idealis crate. It supports constant multiplication, integer `ite`, and assertions, push/pop, and temporary Boolean assumptions through Rust/JSON. SMT-LIB scripts can use push/pop and multiple checks when declarations are fixed at the start. Before the crate was split out, native runs on small TTL, amount, and scheduler cases were about 3.0–3.4× faster than reused Z3. Some Boolean UNSAT cases regressed or exhausted the budget. [SMT checklist](docs/smt-checklist.md) · [SMT-LIB subset](docs/smt-subset.md) · [All 17 inputs](evals/iterations/0031-smt-reuse.md)
 
-`ralloy` checks static signatures, binary fields, relational operations, quantifiers, and run/check within a finite scope. Native and import-free Wasm use the same search engine without a JVM or Z3. Alloy Analyzer's SAT translation, inheritance, temporal features, `var`, and integer arithmetic remain unsupported. `@mizchi/idealis/alloy` loads the Wasm module to explore a model or compare relational snapshots. Integration with the general backend contract and CLI is planned. [Alloy guide](docs/alloy.md) · [Evaluation](evals/experiments/alloy-subset/README.md)
+`ralloy` checks relational Alloy models and bounded Alloy 6 traces on native and Wasm targets. Its supported fragment includes signature inheritance via `extends` and single-parent `in`, `var` fields with `always`, `eventually`, and `after`, and bounded integer arithmetic. The crate implements its own SAT encoding for supported models. See the checklist for limits on steps, integer width, and operators. `@mizchi/idealis/alloy` loads the Wasm module to explore a model or compare relational snapshots. [Support checklist](crates/ralloy/SUPPORT.md) · [Alloy guide](docs/alloy.md) · [Evaluation](evals/experiments/alloy-subset/README.md)
 
 `idealis-connect` provides finite-state-machine generation, shrinking, differential checking, and saved-case replay. TS uses the same Wasm through `@mizchi/idealis/testing` with Vitest, `node:test`, or browser drivers. It can generate schedules for explicitly supplied actors. Its guarantees do not extend to fast-check strategy/seed compatibility, automatic instrumentation of arbitrary threads, or proofs over all executions. [Actor scheduling](docs/testing.md#actorの操作順を制御する)
 

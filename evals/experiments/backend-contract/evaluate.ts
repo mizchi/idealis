@@ -103,14 +103,14 @@ const native: PortableCore = {
     return { kind: "safety", result: decodeSafetyResult(message.result) };
   },
 };
-const nativeBackend = createRtlcBackend(native, { version: "0.1.0-alpha.0" });
+const nativeBackend = createRtlcBackend(native, { version: "0.0.1" });
 const wasmBackend = createRtlcBackend(
   await createPortableWasm(
     await readFile(
       "crates/idealis-core/target/wasm32-unknown-unknown/release/idealis_core.wasm",
     ),
   ),
-  { version: "0.1.0-alpha.0" },
+  { version: "0.0.1" },
 );
 const records: BackendResult[] = [];
 try {

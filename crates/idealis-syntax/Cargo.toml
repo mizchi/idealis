@@ -1,6 +1,6 @@
 [package]
 name = "idealis-syntax"
-version = "0.1.0-alpha.0"
+version = "0.0.1"
 edition = "2024"
 description = "Syntax and checked model types for the Idealis language"
 repository = "https://github.com/mizchi/idealis"

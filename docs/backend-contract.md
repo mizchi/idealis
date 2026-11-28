@@ -37,7 +37,7 @@ scopeは次を持つ。
 ```ts
 import { createRtlcBackend, runBackend } from "@mizchi/idealis/backend";
 
-const backend = createRtlcBackend(core, { version: "0.1.0-alpha.0" });
+const backend = createRtlcBackend(core, { version: "0.0.1" });
 const result = await runBackend(backend, {
   format: "modelt.backend-request",
   version: 1,

@@ -1,6 +1,6 @@
 [package]
 name = "idealis-check"
-version = "0.1.0-alpha.0"
+version = "0.0.1"
 edition = "2024"
 description = "One entry point that answers an Idealis model's questions with the reference evaluator, rtlc or ralloy's SAT"
 repository = "https://github.com/mizchi/idealis"

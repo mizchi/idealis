@@ -6,6 +6,10 @@ Rustの`#[test]`から複数実装を同じオラクルへ照合し、同じ登�
 
 ## テストへの組み込み
 
+```sh
+cargo add --dev roracle@0.0.1
+```
+
 ```rust
 use roracle::{Observation, OracleGroup};
 

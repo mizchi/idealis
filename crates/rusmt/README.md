@@ -8,7 +8,9 @@
 
 ## Rustから使う
 
-ローカルcheckoutでは依存に`rusmt = { path = "../idealis/crates/rusmt" }`を追加する。registryへは未公開。
+```sh
+cargo add rusmt@0.0.1
+```
 
 ```rust
 use rusmt::Problem;

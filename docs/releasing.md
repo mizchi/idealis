@@ -1,6 +1,6 @@
 # 配布と公開
 
-バージョンは npm / Cargo とも `0.1.0-alpha.0`。registry への公開はまだ行っていない。
+バージョンは npm / Cargo とも `0.0.1`。registry への公開はまだ行っていない。
 
 ```sh
 just package
@@ -12,40 +12,45 @@ npm の files はライブラリ、CLI、Wasm、docs に限定する。eval の�
 
 ## 初回の registry 登録
 
-初回 npm publish と Trusted Publisher の登録はアカウント所有者が行う。pack と consumer 検証を済ませてから実行する。
+初回の crates.io 公開は、[PR #128](https://github.com/mizchi/idealis/pull/128) を取り込んだ `main` の clean checkout で行う。`just check`、`just wasm-test`、`just package` を済ませ、初回公開権限のある短期限の crates.io API トークンを `cargo login` で登録する。公開順は `roracle → rtla → rtlc → rtla-compiler → rusmt → ralloy`。
+
+```sh
+set -e
+cargo login
+for crate in roracle rtla rtlc rtla-compiler rusmt ralloy; do
+  cargo publish --dry-run --locked --registry crates-io --manifest-path "crates/$crate/Cargo.toml"
+  cargo publish --locked --registry crates-io --manifest-path "crates/$crate/Cargo.toml"
+done
+```
+
+`rtla-compiler` は `rtla` と `rtlc` が索引に載ってから検証する。`ralloy` の開発時依存は `roracle`。途中で止まったら crates.io で登録状況を確認し、同じ checkout から最初の未公開 crate へ進む。全6件の公開後に `cargo logout` し、crate ごとの設定で GitHub Actions Trusted Publisher に `mizchi`、`idealis`、`release.yml`、environment `release` を登録する。 [crates.io Trusted Publishing](https://crates.io/docs/trusted-publishing)
+
+初回 npm publish と Trusted Publisher の登録もアカウント所有者が行う。pack と consumer 検証を済ませてから実行する。
 
 ```sh
 npm login --auth-type=web
-npm publish .artifacts/packages/mizchi-idealis-0.1.0-alpha.0.tgz --access public --tag next
-npm trust github @mizchi/idealis --repo mizchi/idealis --file release.yml --allow-publish -y
+npm publish .artifacts/packages/mizchi-idealis-0.0.1.tgz --access public --tag next
+npm trust github @mizchi/idealis --repo mizchi/idealis --file release.yml --env release --allow-publish -y
 npm trust list @mizchi/idealis
 ```
 
-`npm trust` は npm 11.15+ と2FAが必要。公開と OIDC の仕組みは [npm の公式説明](https://docs.npmjs.com/trusted-publishers/) を参照。`v*` タグの保護は repo 管理者が ruleset で設定する。設定変更と初回 registry 書き込みは今回自動実行していない。
-
-Cargo の初回公開はアカウントと crate 名の確認後に行う。
-
-```sh
-cargo login
-cargo publish --locked --manifest-path crates/rtla/Cargo.toml
-cargo publish --locked --manifest-path crates/rtlc/Cargo.toml
-cargo publish --locked --manifest-path crates/rtla-compiler/Cargo.toml
-cargo publish --locked --manifest-path crates/idealis-core/Cargo.toml
-cargo publish --locked --manifest-path crates/rusmt/Cargo.toml
-cargo publish --locked --manifest-path crates/ralloy/Cargo.toml
-cargo publish --locked --manifest-path crates/idealis-connect/Cargo.toml
-cargo publish --locked --manifest-path crates/idealis-cli/Cargo.toml
-```
-
-この手順は crate registry への公開を行う。Cargo の自動公開は未設定で、GitHub Release に `.crate` を添付する構成。
+`npm trust` は npm 11.15+ と2FAが必要。GitHub の `release` environment は `v*` タグからのデプロイを許可し、タグは ruleset で保護する。初回の registry 公開を済ませたあとの `v0.0.1` タグは、検証と GitHub Release の作成を実行する。 [npm Trusted Publishing](https://docs.npmjs.com/trusted-publishers/)
 
 ## 次回以降
 
-`packages/idealis/package.json` / Cargo.toml の version を同じ新しい値にし、Cargo.lock と CHANGELOG を更新してチェックを通す。初回に `0.1.0-alpha.0` を公開した後は、同じ version のタグで再 publish しない。次の `0.1.0-alpha.1` 等へ上げる。
+ルートの `package.json`、`packages/idealis/package.json`、`crates/*/Cargo.toml` の version を同じ新しい値にし、内部依存の version と Cargo.lock を更新する。リリースノートの要約を `.github/releases/v<version>.md` に用意し、タグを作る前に CHANGELOG を生成する。
 
-`v<version>` の push は release.yml を起動する。tag / npm / Cargo の version 一致、型・テスト、pack、単独 consumer、ブラウザを検査してから OIDC で npm publish し、Wasm と archives を GitHub Release へ添付する。pre-release は next、安定版は latest。NPM_TOKEN は使わない。
+```sh
+GITHUB_TOKEN="$(gh auth token)" git-cliff --tag v0.0.2 --output CHANGELOG.md
+```
 
-registry へ公開済みの version は使い回さない。途中まで公開して失敗した場合は状態を確認し、次の version で再リリースする。
+`v<version>` の push で [release.yml](../.github/workflows/release.yml) が起動する。タグ、npm、Cargo のバージョン一致と配布物を検査し、OIDC で6 crate と npm パッケージを公開する。npm の pre-release は `next`、安定版は `latest`。最後に要約と CHANGELOG の該当節を GitHub Release に載せ、Wasm と archives を添付する。Actions に長期の registry トークンを登録する手順は不要。
+
+公開済みバージョンの中身を修正する場合は、新しいバージョンを割り当てる。
+
+crates.io の公開途中で止まった場合は、同じタグのワークフローを再実行する。公開済み crate は、yank されておらず Cargo archive の VCS 情報がタグのコミットと crate のパスに一致する場合に再利用する。登録情報の取得や公開でエラーが出た場合は停止する。
+
+registry への公開後に GitHub Release の作成だけが失敗した場合は、6 crate と npm の登録状況を確認し、既存タグに検証済みの配布物とリリースノートを添付する。
 
 ## CI の分割粒度
 

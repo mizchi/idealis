@@ -1,6 +1,6 @@
 [package]
 name = "rprob"
-version = "0.1.0-alpha.0"
+version = "0.0.1"
 edition = "2024"
 description = "Experimental ProB-inspired bitset explorer for finite Idealis sets and relations"
 repository = "https://github.com/mizchi/idealis"

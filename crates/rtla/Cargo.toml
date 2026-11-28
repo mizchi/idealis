@@ -1,6 +1,6 @@
 [package]
 name = "rtla"
-version = "0.1.0-alpha.0"
+version = "0.0.1"
 edition = "2024"
 description = "Portable syntax parsing for a finite TLA+ fragment and TLC configuration"
 repository = "https://github.com/mizchi/idealis"

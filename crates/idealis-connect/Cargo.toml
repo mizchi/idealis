@@ -1,6 +1,6 @@
 [package]
 name = "idealis-connect"
-version = "0.1.0-alpha.0"
+version = "0.0.1"
 edition = "2024"
 description = "Portable property testing, shrinking and differential replay sessions"
 repository = "https://github.com/mizchi/idealis"
@@ -15,7 +15,7 @@ crate-type = ["rlib", "cdylib"]
 tla = ["dep:idealis-core"]
 
 [dependencies]
-idealis-core = { version = "=0.1.0-alpha.0", path = "../idealis-core", optional = true }
+idealis-core = { version = "=0.0.1", path = "../idealis-core", optional = true }
 serde = { version = "1.0", features = ["derive"] }
 serde_json = "1.0"
 

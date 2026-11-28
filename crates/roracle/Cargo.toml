@@ -1,8 +1,8 @@
 [package]
 name = "roracle"
-version = "0.1.0-alpha.0"
+version = "0.0.1"
 edition = "2024"
-description = "Portable differential tests, recorded oracle replay and comparative benchmarks"
+description = "Differential testing and recorded oracle replay for Rust"
 repository = "https://github.com/mizchi/idealis"
 license = "MIT"
 readme = "README.md"

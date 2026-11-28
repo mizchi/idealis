@@ -185,7 +185,7 @@ recorded.invoke('tick',trace.steps[0].action);recorded.returned('tick',trace.ste
 assert.equal(loaded.checkHistory(recorded.snapshot(),100).status,'linearizable');loaded.release();
 assert.equal(createSimulationHost().now(),0);
 const safety=JSON.parse(await readFile('safety-request.json','utf8')).request;
-const backendResult=await runBackend(createRtlcBackend(core,{version:'0.1.0-alpha.0'}),{format:'modelt.backend-request',version:1,scope:{modelId:'package-safety-v1',propertyId:'Safe-v1',semantics:'tlc-1.7.4-int32',assumptions:[]},query:{kind:'explicit',bounds:safety.bounds},input:safety.program});
+const backendResult=await runBackend(createRtlcBackend(core,{version:'${version}'}),{format:'modelt.backend-request',version:1,scope:{modelId:'package-safety-v1',propertyId:'Safe-v1',semantics:'tlc-1.7.4-int32',assumptions:[]},query:{kind:'explicit',bounds:safety.bounds},input:safety.program});
 assert.equal(backendResult.outcome.kind,'counterexample');assert.equal(backendResult.outcome.witness.kind,'behavior');
 assert.deepEqual(parseBackendResult(JSON.parse(JSON.stringify(backendResult))),backendResult);
 assert.equal(checkSafety(core,safety.program,safety.bounds).violation.trace.length,4);
@@ -552,10 +552,31 @@ assert.ok(
       "rtla",
       "rtla-compiler",
       "rtlc",
+      "roracle",
       "z3",
       "z3-sys",
     ].includes(entry.name),
   ),
+);
+execFileSync("tar", [
+  "-xzf",
+  join(directory, oracleCrate),
+  "-C",
+  alloyConsumer,
+]);
+execFileSync(
+  "cargo",
+  [
+    "test",
+    "--offline",
+    "--all-targets",
+    "--no-run",
+    "--manifest-path",
+    join(alloyConsumer, `ralloy-${version}`, "Cargo.toml"),
+    "--config",
+    `patch.crates-io.roracle.path=${JSON.stringify(join(alloyConsumer, `roracle-${version}`))}`,
+  ],
+  { stdio: "inherit" },
 );
 const alloyModule = await WebAssembly.compile(
   new Uint8Array(await readFile(join(directory, "ralloy.wasm"))).buffer,

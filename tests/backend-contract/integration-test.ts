@@ -21,7 +21,7 @@ test("the rtlc adapter executes real Wasm and keeps exhaustion, empty, assumptio
       "crates/idealis-core/target/wasm32-unknown-unknown/release/idealis_core.wasm",
     ),
   );
-  const backend = createRtlcBackend(core, { version: "0.1.0-alpha.0" });
+  const backend = createRtlcBackend(core, { version: "0.0.1" });
   const program = compileTlaSafety({
     source:
       "---- MODULE Ring ----\nEXTENDS Naturals\nVARIABLE x\nInit == x=0\nNext == x'=IF x<3 THEN x+1 ELSE 0\nSafe == x<4\n====",
