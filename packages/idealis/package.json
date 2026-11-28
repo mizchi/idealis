@@ -1,6 +1,6 @@
 {
   "name": "@mizchi/idealis",
-  "version": "0.1.0-alpha.0",
+  "version": "0.0.1",
   "description": "Portable finite models, conformance checking and reproducible fault tests for TypeScript and Rust",
   "type": "module",
   "license": "MIT",

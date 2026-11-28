@@ -1,6 +1,6 @@
 [package]
 name = "idealis-model"
-version = "0.1.0-alpha.0"
+version = "0.0.1"
 edition = "2024"
 description = "One model of structure, state and behavior, lowered to Alloy 6 and TLA+ for idealis engines"
 repository = "https://github.com/mizchi/idealis"

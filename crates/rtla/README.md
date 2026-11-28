@@ -6,7 +6,9 @@ TLA+とTLC設定を型付きASTへ変換するRustパーサー。`idealis-core`�
 
 ## Rustから使う
 
-ローカルcheckoutでは`rtla = { path = "../idealis/crates/rtla" }`を依存に追加する。
+```sh
+cargo add rtla@0.0.1
+```
 
 ```rust
 fn main() -> Result<(), rtla::ParseError> {

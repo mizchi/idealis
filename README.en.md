@@ -1,10 +1,10 @@
 # idealis
 
-[日本語](README.md) · English
+[Project overview](README.md) · [日本語](README.ja.md)
 
 idealis is a portable toolkit for checking properties of a formal model and testing whether an implementation behaves as the model allows.
 
-**Development status.** Version `0.1.0-alpha.0` is a prototype. The APIs, supported language fragments, and integration between backends are still evolving. The packages have yet to be published to npm or crates.io.
+**Development status.** Version `0.0.1` is a prototype. The APIs, supported language fragments, and integration between backends are still evolving. The packages have yet to be published to npm or crates.io.
 
 The design combines SMT for values and constraints with TLA+ for state transitions and concurrency. The goal is to connect model checking, oracle generation, and conformance testing to the test tools people already use in TypeScript, Rust, and Go. [Project roadmap](docs/vision.md)
 

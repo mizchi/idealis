@@ -89,7 +89,7 @@ dependencies = [
 
 [[package]]
 name = "idealis-core"
-version = "0.1.0-alpha.0"
+version = "0.0.1"
 dependencies = [
  "rtla-compiler",
  "rtlc",
@@ -135,7 +135,7 @@ dependencies = [
 
 [[package]]
 name = "ralloy"
-version = "0.1.0-alpha.0"
+version = "0.0.1"
 dependencies = [
  "serde",
  "serde_json",
@@ -163,7 +163,7 @@ dependencies = [
 
 [[package]]
 name = "rquint"
-version = "0.1.0-alpha.0"
+version = "0.0.1"
 dependencies = [
  "idealis-core",
  "ralloy",
@@ -173,7 +173,7 @@ dependencies = [
 
 [[package]]
 name = "rtla"
-version = "0.1.0-alpha.0"
+version = "0.0.1"
 dependencies = [
  "serde",
  "serde_json",
@@ -181,7 +181,7 @@ dependencies = [
 
 [[package]]
 name = "rtla-compiler"
-version = "0.1.0-alpha.0"
+version = "0.0.1"
 dependencies = [
  "rtla",
  "rtlc",
@@ -190,7 +190,7 @@ dependencies = [
 
 [[package]]
 name = "rtlc"
-version = "0.1.0-alpha.0"
+version = "0.0.1"
 dependencies = [
  "rayon",
  "serde",

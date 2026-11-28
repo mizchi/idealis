@@ -1,6 +1,6 @@
 [package]
 name = "ralloy"
-version = "0.1.0-alpha.0"
+version = "0.0.1"
 edition = "2024"
 description = "Portable bounded analysis for a static Alloy relational subset"
 repository = "https://github.com/mizchi/idealis"
@@ -16,7 +16,7 @@ serde = { version = "1.0", features = ["derive"] }
 serde_json = "1.0"
 
 [dev-dependencies]
-roracle = { path = "../roracle" }
+roracle = { path = "../roracle", version = "0.0.1" }
 criterion = { version = "0.8.2", default-features = false, features = ["cargo_bench_support"] }
 
 [[bench]]

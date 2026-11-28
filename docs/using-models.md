@@ -1,6 +1,6 @@
 # 有限モデル・縮小・ホスト
 
-公開前は `just package` で作った `.tgz` を consumer に `pnpm add /path/to/mizchi-idealis-0.1.0-alpha.0.tgz` で導入する。Node 24+ を使う。コア利用だけならソルバーは不要。PBT は `fast-check`、TLA+ は `tla-ts`、SMT は `z3-solver` を別途導入する。ブラウザの TLA+ 用 alias には `fflate` も必要。
+公開前は `just package` で作った `.tgz` を consumer に `pnpm add /path/to/mizchi-idealis-0.0.1.tgz` で導入する。Node 24+ を使う。コア利用だけならソルバーは不要。PBT は `fast-check`、TLA+ は `tla-ts`、SMT は `z3-solver` を別途導入する。ブラウザの TLA+ 用 alias には `fflate` も必要。
 
 ## モデルを artifact にする
 

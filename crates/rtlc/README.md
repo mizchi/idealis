@@ -26,7 +26,12 @@ model valueのwire表現は`{"type":"model-value","value":"p_1"}`。文字列の
 
 ## Rustから使う
 
-ローカルcheckoutでは`rtlc = { path = "../idealis/crates/rtlc" }`を依存に追加する。JSON IRを読む場合は`serde_json`も使う。
+JSON IRを読む例では`serde_json`も使う。
+
+```sh
+cargo add rtlc@0.0.1
+cargo add serde_json
+```
 
 ```rust
 use rtlc::{SafetyBounds, SafetyProgram};

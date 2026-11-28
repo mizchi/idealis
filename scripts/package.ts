@@ -44,7 +44,9 @@ for (const name of crates) {
     "SUPPORT.md",
     "LICENSE",
     ...(["rtla", "ralloy"].includes(name) ? ["NOTICE"] : []),
-    ...(["rusmt", "roracle"].includes(name) ? ["benches"] : []),
+    ...(["rtla-compiler", "rusmt", "ralloy", "roracle"].includes(name)
+      ? ["benches"]
+      : []),
   ])
     await cp(`crates/${name}/${file}`, resolve(workspace, name, file), {
       recursive: true,
@@ -59,7 +61,6 @@ execFileSync(
   "cargo",
   [
     "metadata",
-    "--offline",
     "--format-version",
     "1",
     "--manifest-path",

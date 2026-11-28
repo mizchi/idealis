@@ -1,6 +1,6 @@
 [package]
 name = "rtla-compiler"
-version = "0.1.0-alpha.0"
+version = "0.0.1"
 edition = "2024"
 description = "Lower rtla syntax into rtlc finite model checking IR"
 repository = "https://github.com/mizchi/idealis"
@@ -9,8 +9,8 @@ readme = "README.md"
 include = ["src/**", "tests/**", "examples/**", "benches/**", "Cargo.toml", "Cargo.lock", "README.md", "SUPPORT.md", "LICENSE"]
 
 [dependencies]
-rtla = { path = "../rtla", version = "0.1.0-alpha.0" }
-rtlc = { path = "../rtlc", version = "0.1.0-alpha.0" }
+rtla = { path = "../rtla", version = "0.0.1" }
+rtlc = { path = "../rtlc", version = "0.0.1" }
 serde_json = "1.0"
 
 [dev-dependencies]

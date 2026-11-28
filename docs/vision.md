@@ -2,7 +2,7 @@
 
 仕様を書き、モデルの性質を検査し、その仕様に実装を従わせる。idealisは、この流れを普段のテストランナーとCIへ組み込むためのポータブルなツールキットを目指す。最初の対象言語はTypeScript、Rust、Go。
 
-このページは設計の方向と今後の計画を記す。現在のAPIと対応範囲は[README](../README.md#現在の実装とこれから)、[モデルと実装の接続](using-models.md)、[backend契約](backend-contract.md)を参照。
+このページは設計の方向と今後の計画を記す。現在のAPIと対応範囲は[日本語 README](../README.ja.md#現在の実装とこれから)、[モデルと実装の接続](using-models.md)、[backend契約](backend-contract.md)を参照。
 
 業務の語彙と規則を形式的な性質へつなぐ言語を Idealis と呼び、ソースの拡張子を `.ideal` とする。言語コアと再利用可能な検査器の境界は [Idealis 言語の設計](language-architecture.md) にまとめる。
 

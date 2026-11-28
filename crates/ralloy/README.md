@@ -6,6 +6,10 @@ Alloyの関係モデル（静的な構造と、Alloy 6のvarによる状態の�
 
 ## Rustから使う
 
+```sh
+cargo add ralloy@0.0.1
+```
+
 ```rust
 use ralloy::{Model, Status};
 
@@ -97,4 +101,4 @@ just ralloy-test
 just ralloy-example
 ```
 
-[Alloy言語仕様](https://alloytools.org/spec.html)とAlloy 6.2.0のparser/ScopeComputerを参照した。出典はNOTICEへ記録する。registryへは未公開。
+[Alloy言語仕様](https://alloytools.org/spec.html)とAlloy 6.2.0のparser/ScopeComputerを参照した。出典はNOTICEへ記録する。

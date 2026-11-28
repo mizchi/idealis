@@ -11,18 +11,18 @@ dependencies = [
 
 [[package]]
 name = "idealis-semantics"
-version = "0.1.0-alpha.0"
+version = "0.0.1"
 dependencies = [
  "idealis-syntax",
 ]
 
 [[package]]
 name = "idealis-syntax"
-version = "0.1.0-alpha.0"
+version = "0.0.1"
 
 [[package]]
 name = "idealis-model"
-version = "0.1.0-alpha.0"
+version = "0.0.1"
 dependencies = [
  "idealis-semantics",
  "idealis-syntax",

@@ -1,6 +1,6 @@
 [package]
 name = "idealis-spec"
-version = "0.1.0-alpha.0"
+version = "0.0.1"
 edition = "2024"
 description = "Idealis domain vocabulary, rules and links to formal properties and implementations"
 repository = "https://github.com/mizchi/idealis"
