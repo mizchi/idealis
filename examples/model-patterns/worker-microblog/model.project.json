@@ -1,0 +1,130 @@
+{
+  "specification": "spec.ideal",
+  "exports": [
+    "posts_publish",
+    "users_follow",
+    "users_unfollow",
+    "timeline_read"
+  ],
+  "localization": { "required": ["en", "ja"], "fallback": ["en", "ja"] },
+  "fragments": [
+    "system.ideal",
+    "types.ideal",
+    {
+      "path": "users.ideal",
+      "namespace": "users",
+      "ports": {
+        "follows": {
+          "state": "follows",
+          "access": "write"
+        }
+      }
+    },
+    {
+      "path": "posts.ideal",
+      "namespace": "posts",
+      "ports": {
+        "authors": {
+          "state": "authors",
+          "access": "write"
+        }
+      }
+    },
+    {
+      "path": "relay.ideal",
+      "namespace": "relay",
+      "ports": {
+        "authors": {
+          "state": "authors",
+          "access": "read"
+        },
+        "accepted": {
+          "state": "accepted",
+          "access": "read"
+        },
+        "offered": {
+          "state": "offered",
+          "access": "write"
+        }
+      }
+    },
+    {
+      "path": "queue.ideal",
+      "namespace": "queue",
+      "ports": {
+        "offered": {
+          "state": "offered",
+          "access": "read"
+        },
+        "ackRequests": {
+          "state": "ackRequests",
+          "access": "read"
+        },
+        "accepted": {
+          "state": "accepted",
+          "access": "write"
+        },
+        "pending": {
+          "state": "pending",
+          "access": "write"
+        },
+        "inFlight": {
+          "state": "inFlight",
+          "access": "write"
+        },
+        "acked": {
+          "state": "acked",
+          "access": "write"
+        }
+      }
+    },
+    {
+      "path": "timeline.ideal",
+      "namespace": "timeline",
+      "ports": {
+        "follows": {
+          "state": "follows",
+          "access": "read"
+        },
+        "authors": {
+          "state": "authors",
+          "access": "read"
+        },
+        "inFlight": {
+          "state": "inFlight",
+          "access": "read"
+        },
+        "entries": {
+          "state": "entries",
+          "access": "write"
+        },
+        "applied": {
+          "state": "applied",
+          "access": "write"
+        },
+        "replayed": {
+          "state": "replayed",
+          "access": "write"
+        }
+      }
+    },
+    {
+      "path": "consumer.ideal",
+      "namespace": "consumer",
+      "ports": {
+        "inFlight": {
+          "state": "inFlight",
+          "access": "read"
+        },
+        "applied": {
+          "state": "applied",
+          "access": "read"
+        },
+        "ackRequests": {
+          "state": "ackRequests",
+          "access": "write"
+        }
+      }
+    }
+  ]
+}

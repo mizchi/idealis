@@ -2,6 +2,26 @@
 
 実験の実装・計測・再生は [experiments/](experiments/)、回帰テストは [tests/](../tests/)、固定入力・期待値は [fixtures/](../fixtures/) に置く。実行時にケースを生成するコードは実験に含める。保存済みの計画・実行結果・考察は記録時のパスを保持する。
 
+[0128: rprob の計測順](iterations/0128-rprob-benchmark-order.md)は、密な辺探索を変更前・候補の順序を交互にして再計測した。
+
+[0127: rprob の初期候補と遷移ディスパッチ](iterations/0127-rprob-budget-and-dispatch.md)は、予算切れを含む7負荷で候補処理とビット更新を比較した。
+
+[0126: rprob の探索コスト](iterations/0126-rprob-hot-paths.md)は、状態保存・式評価・候補走査・ガード評価を段階ごとに比較した。
+
+[0125: rprob の候補列挙](iterations/0125-rprob-candidates.md)は、試作の準備時間、ピーク RSS、準備済み探索、対応範囲を同じカーネルの変更前後で検査した。
+
+[0124: 実測から採用のゴール証拠を作る](iterations/0124-measured-goal.md)は、固定したモデルで rprob を測定し、改善と測定未確定を採用判定に渡した。
+
+[0123: 検査結果から採用の意味比較を作る](iterations/0123-checker-receipts.md)は、参照評価器と rprob の結果を同じ計画に結び、片方の欠落・旧版の混入・不一致の対照を調べた。
+
+[0122: 自己仕様の採用判断と証拠の版](iterations/0122-evidence-provenance.md)は、節レビュー・意味比較・ゴールの測定を版で照合し、改版後に旧い成功が届く例を検査する。
+
+[0121: 有限集合モデルの探索カーネル](iterations/0121-rprob-kernel.md)は、rprob のビット集合による探索を参照評価器と照合し、時間とメモリを比較した。
+
+[0120: 要件の節を名前付きの検査へ結ぶ](iterations/0120-reviewed-clauses.md)は、idealis-spec の節とレビュー版を発送のモデルに接続し、CLI で検査と対応の変更を報告する。
+
+[0119: 自然文と遷移の対応を追う](iterations/0119-requirement-links.md)は、Event-B の事例から三つのリンク構造を試し、代理読み手の評価と動作を消す修正の対照を行った。
+
 [0119: 定義を層状に重ねた call の評価の深さ](iterations/0119-call-depth-limit.md)は、rtlc の v2 で再帰しない経路の動的評価の上限を128から256に上げ、並列検査の worker に 8 MiB の stack を指定した。plan の 512 は、Chromium の dedicated Worker の Wasm の上端が深さ 806 で、規則の 1,024 に届かず採らなかった。378 入力・3,024 セルで差は 128 で拒否していたセルだけで、IR・v1・再帰の経路は変わらない。実モデルの深さ 232 との差は 10.3% で、264 の側は 256 に収まらない。
 
 [0118: 発送の仕様と3言語の再生](iterations/0118-shipment-drift-and-replay.md)は、自然言語の要件を遷移の性質に結び、二つの ITF を Rust・TypeScript・Go で再生した。
@@ -10,15 +30,15 @@
 
 [0116: 有限列、値付き variant、公平性](iterations/0116-structured-temporal.md)は、ログ・決済・配信を IR、生成型、rtlc、TLC に通した。既存の Pkl の注文とサービスも変換した。
 
-[0115: Nat と処理前のモデル検証](iterations/0115-nat-validation.md)は、整数範囲の契約を検査器ごとに明示し、Nat の出金を使って実装を呼ぶ前のガードと不変条件の検査を確認した。`just rcheck-validation` で回帰テストを再生できる。
+[0115: Nat と処理前のモデル検証](iterations/0115-nat-validation.md)は、整数範囲の契約を検査器ごとに明示し、Nat の出金を使って実装を呼ぶ前のガードと不変条件の検査を確認した。`just idealis-check-validation` で回帰テストを再生できる。
 
 [0114: rmodel の核と移植先の再検証](iterations/0114-rmodel-portability.md)は、出金・Raft・ACL と対照モデルを IR、rtlc、ralloy、TLC、Alloy Analyzer に渡し、表現の限界と検査器間の不整合を区別した。
 
-[0113: 仕様から境界を導き PBT で再生](iterations/0113-linked-boundaries.md)は、分割した出金モデルと3ノードの選挙モデルから境界を選び、Rust と TypeScript の出金実装および故障対照で検査した。`just rcheck-boundaries` で再現できる。
+[0113: 仕様から境界を導き PBT で再生](iterations/0113-linked-boundaries.md)は、分割した出金モデルと3ノードの選挙モデルから境界を選び、Rust と TypeScript の出金実装および故障対照で検査した。`just idealis-check-boundaries` で再現できる。
 
 [0112: 条件と更新の読み取り](iterations/0112-rmodel-readability.md)は、同じ三題材の `action` と `behavior` を比較した。rmodel の意味は一致し、代理読み手の正答は26/27と27/27だった。
 
-[0111: 自然言語の仕様から文法の検査を回す](iterations/0111-rmodel-spec-drift.md)は、rmodel の規則と検査を rspec と Jev につなぎ、`behavior` で最初の一周を回した。
+[0111: 自然言語の仕様から文法の検査を回す](iterations/0111-rmodel-spec-drift.md)は、rmodel の規則と検査を idealis-spec と Jev につなぎ、`behavior` で最初の一周を回した。
 
 [0110: 候補の追加と絞り込み](iterations/0110-more-candidates.md)は、Souther・Koine・Context Mapper・FizzBee・P を加えて12候補を比較した。追加候補では Souther と FizzBee が次の比較に残った。読みやすさは Haiku の週次上限により未測定。
 

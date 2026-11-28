@@ -428,7 +428,7 @@ const scopes: readonly CrateScope[] = [
     ],
   },
   {
-    name: "rspec",
+    name: "idealis-spec",
     evidence: [
       {
         path: "src/lib.rs",
@@ -438,7 +438,7 @@ const scopes: readonly CrateScope[] = [
     ],
   },
   {
-    name: "rcheck",
+    name: "idealis-check",
     evidence: [
       {
         path: "src/lib.rs",
@@ -455,15 +455,42 @@ const scopes: readonly CrateScope[] = [
     ],
   },
   {
-    name: "rmodel",
+    name: "idealis-syntax",
     evidence: [
       {
         path: "src/syntax.rs",
-        topic: "モデル言語の構文・型・actionの形の検査と拒否する入力",
+        topic: "Idealis のモデル構文と型検査",
+        context: ["src/lib.rs"],
       },
+    ],
+  },
+  {
+    name: "idealis-semantics",
+    evidence: [
+      {
+        path: "src/reference.rs",
+        topic: "検査済みモデルの有限探索、判定、反例とその再生",
+        context: ["src/reference/input.rs"],
+      },
+    ],
+  },
+  {
+    name: "idealis-model",
+    evidence: [
       {
         path: "src/emit.rs",
         topic: "AlloyとTLA+への2つの写し方、暗黙のframeと多重度の意味",
+      },
+    ],
+  },
+  {
+    name: "rprob",
+    evidence: [
+      {
+        path: "src/lib.rs",
+        topic:
+          "ビット集合・二項関係による幅優先探索、適用範囲と探索予算、最短深さ",
+        context: ["src/compile.rs", "src/bits.rs", "tests/reference.rs"],
       },
     ],
   },
@@ -623,6 +650,9 @@ export const sourceView = (root: string, staged: boolean): SourceView => {
       },
     };
   }
+  const deleted = new Set(
+    git(root, ["ls-files", "--deleted", "-z"]).toString().split("\0"),
+  );
   return {
     paths: git(root, [
       "ls-files",
@@ -633,7 +663,7 @@ export const sourceView = (root: string, staged: boolean): SourceView => {
     ])
       .toString()
       .split("\0")
-      .filter(Boolean)
+      .filter((path) => path && !deleted.has(path))
       .sort(),
     read: async (path) => {
       assert.ok(!posix.isAbsolute(path) && !path.split("/").includes(".."));

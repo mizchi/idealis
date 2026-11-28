@@ -208,6 +208,23 @@ const node = execFileSync(process.execPath, [join(consumer, "consumer.mjs")], {
 })
   .toString()
   .trim();
+await cp(
+  "tests/package/pattern-consumer.mts",
+  join(consumer, "pattern-consumer.mts"),
+);
+await cp(
+  "examples/model-patterns/semaphore/weighted-fifo.ideal",
+  join(consumer, "weighted-fifo.ideal"),
+);
+await cp(
+  "crates/idealis-check/target/debug/idealis-check",
+  join(consumer, "idealis-check"),
+);
+const patterns = execFileSync(
+  process.execPath,
+  ["pattern-consumer.mts", "./idealis-check"],
+  { cwd: consumer, encoding: "utf8" },
+).trim();
 await writeFile(
   join(consumer, "consumer.ts"),
   `import type {Model} from '@mizchi/idealis';
@@ -255,6 +272,7 @@ execFileSync(
     "--types",
     "node",
     "consumer.ts",
+    "pattern-consumer.mts",
   ],
   { cwd: consumer, stdio: "pipe" },
 );
@@ -706,6 +724,7 @@ const result = {
     .map((entry: { name: string }) => entry.name)
     .sort(),
   node,
+  patterns,
   typecheck: "passed without solver declarations",
   rust,
   rtlc,
