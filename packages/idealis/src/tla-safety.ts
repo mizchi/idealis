@@ -1752,7 +1752,8 @@ export const compileTlaSafety = (options: TlaSourceOptions): SafetyProgram => {
       const slot = child.bound;
       bindings.push({
         slot,
-        domain: domain(bound.set, context, true),
+        // Sibling names stay out of scope, but their slots are already occupied.
+        domain: domain(bound.set, { ...context, bound: slot }, true),
         ...(bound.pattern.kind === "Tuple"
           ? { tupleSize: bound.pattern.names.length }
           : {}),

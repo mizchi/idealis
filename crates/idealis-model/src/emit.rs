@@ -1889,10 +1889,7 @@ fn compose(left: &str, right: &str, id: usize) -> String {
     )
 }
 
-/// `{<<x, y>> : x \in A, y \in B}`; rtlc has no `\X`.
-/// One binder per set map: rtlc rejects a map with two binders whose
-/// domain holds another comprehension ("Invalid safety variable read",
-/// "Invalid bound variable slot", issue #112; plan 0103).
+/// Cartesian product expressed as nested one-binder maps and flattened with UNION.
 fn product(left: &str, right: &str, id: usize) -> String {
     pairwise(&format!("<<x{id}, y{id}>>"), left, right, id)
 }

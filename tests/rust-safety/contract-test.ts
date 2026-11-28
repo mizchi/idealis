@@ -9,6 +9,7 @@ import {
   decodeSafetyResult,
 } from "../../packages/idealis/src/safety.js";
 import { compileTlaSafety } from "../../packages/idealis/src/tla-safety.js";
+import { checkTlaSource } from "../../packages/idealis/src/tla-source.js";
 import { isRecord } from "../../packages/idealis/src/trace.js";
 import {
   startCiNative,
@@ -91,6 +92,53 @@ test("Rust generates TLA states and checks safety in native and Wasm without a m
     await native.close();
   }
 });
+
+const bindingDomainCases = [
+  {
+    name: "set map in an action operator",
+    source: String.raw`---- MODULE M ----
+EXTENDS Integers
+VARIABLE r
+Init == r = {}
+A(p) == r' = {<<x, y>> : x \in {1, 2}, y \in {t \in {1, 2} : t = p}}
+Next == \E p \in {1} : A(p)
+Inv == r = {} \/ r = {<<1, 1>>, <<2, 1>>}
+====`,
+    states: 2,
+  },
+  {
+    name: "quantifiers over a state-dependent comprehension",
+    source: String.raw`---- MODULE M ----
+EXTENDS Integers
+VARIABLE n
+Init == n = 2
+Next == n' = n
+S == {<<x, x>> : x \in 1..n}
+Inv == /\ \A a \in S, b \in S : a[1] = a[2] /\ b[1] = b[2]
+       /\ \E a \in S, b \in S : a[1] = 1 /\ b[1] = 2
+====`,
+    states: 1,
+  },
+];
+
+for (const { name, source, states } of bindingDomainCases) {
+  for (const irVersion of [1, 2] as const) {
+    test(`later binding domains reserve earlier slots: ${name} (IR v${irVersion})`, async () => {
+      const core = await createCiWasm();
+      const input = {
+        source,
+        config: "INIT Init\nNEXT Next\nINVARIANT Inv\nCHECK_DEADLOCK FALSE",
+        irVersion,
+      };
+      const rust = checkTlaSource(core, input, bounds);
+      assert.equal(rust.status, "complete");
+      assert.equal(rust.states, states);
+      const typescript = checkSafety(core, compileTlaSafety(input), bounds);
+      assert.equal(typescript.status, "complete");
+      assert.equal(typescript.states, states);
+    });
+  }
+}
 
 test("the unmodified upstream DieHard model finds the same shortest solution", async () => {
   const source = await readFile("fixtures/die-hard/DieHard.tla", "utf8");
