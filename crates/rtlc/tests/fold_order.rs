@@ -12,7 +12,7 @@ const MODEL_VALUES: &str =
 const FUNCTIONS: &str = "Unsupported TLA input: set fold order for strings, records or functions";
 const WIDE_KEYS: &str = "Unsupported TLA input: set fold order for integer function domains spanning more than i32::MAX";
 
-fn bounds(max_work: u32) -> SafetyBounds {
+fn bounds(max_work: u64) -> SafetyBounds {
     SafetyBounds {
         max_depth: 10,
         max_states: 100,
@@ -1026,7 +1026,7 @@ fn matching_record_fields_by_name_charges_the_budget_in_proportion_to_the_fields
                 .collect(),
         )
     };
-    let work = |count: usize| -> u32 {
+    let work = |count: usize| -> u64 {
         let (first, second) = (width(count, 0), width(count, 1));
         let expected = set(vec![first.clone(), second.clone()]);
         let body = selected_tuple_body(first, second);
@@ -1146,7 +1146,7 @@ fn a_singleton_source_holding_a_set_of_comparable_records_is_accepted() {
 
 #[test]
 fn a_wide_source_member_is_not_copied_for_each_singleton_it_is_compared_with() {
-    let work = |width: usize| -> u32 {
+    let work = |width: usize| -> u64 {
         let wide = set((0..width)
             .map(|index| text(&format!("w{index:04}")))
             .collect());

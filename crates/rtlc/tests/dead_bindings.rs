@@ -28,7 +28,7 @@ fn program(spec: &str, variant: &str, version: u64) -> SafetyProgram {
     serde_json::from_value(case["program"].clone()).unwrap()
 }
 
-fn observable(result: &SafetyResult) -> (String, Option<String>, usize, u32, u32, Value) {
+fn observable(result: &SafetyResult) -> (String, Option<String>, usize, u64, u32, Value) {
     (
         result.status.clone(),
         result.reason.clone(),
@@ -39,7 +39,7 @@ fn observable(result: &SafetyResult) -> (String, Option<String>, usize, u32, u32
     )
 }
 
-fn counts(result: &SafetyResult) -> (&str, usize, u32, u32) {
+fn counts(result: &SafetyResult) -> (&str, usize, u64, u32) {
     (
         result.status.as_str(),
         result.states,
@@ -83,7 +83,7 @@ fn unread_bindings_evaluate_each_distinct_continuation_once() {
 fn frontiers_wide_enough_for_every_worker_keep_the_tlc_counts_with_less_work() {
     let bounds = SafetyBounds {
         max_states: 1_000,
-        max_work: u32::MAX,
+        max_work: u64::from(u32::MAX),
         ..bounds()
     };
     for workers in [1, 2, 4, 8] {
@@ -113,7 +113,7 @@ fn frontiers_wide_enough_for_every_worker_keep_the_tlc_counts_with_less_work() {
 fn the_first_counterexample_of_a_wide_parallel_frontier_follows_the_tlc_trace() {
     let bounds = SafetyBounds {
         max_states: 1_000,
-        max_work: u32::MAX,
+        max_work: u64::from(u32::MAX),
         ..bounds()
     };
     for spec in ["wide-frontier", "wide-frontier-read"] {
@@ -291,7 +291,7 @@ fn runs_that_end_the_branch_are_evaluated_as_before() {
         }
         let program: SafetyProgram = serde_json::from_value(case["program"].clone()).unwrap();
         for expected in case["baseline"].as_array().unwrap() {
-            let max_work = u32::try_from(expected["maxWork"].as_u64().unwrap()).unwrap();
+            let max_work = expected["maxWork"].as_u64().unwrap();
             let actual = program
                 .check(SafetyBounds {
                     max_work,

@@ -69,7 +69,7 @@ fn invisible_monotone_actions_reduce_interleavings_and_keep_real_faults() {
         let result = program.check_with_options(bounds(), options()).unwrap();
         assert_eq!(
             (result.status.as_str(), result.states, result.generated),
-            ("complete", count + 4, count as u32 + 5)
+            ("complete", count + 4, count as u64 + 5)
         );
         let faulty = compile(&source.replace("Safe == visible <= 3", "Safe == visible < 3"));
         let result = faulty.check_with_options(bounds(), options()).unwrap();

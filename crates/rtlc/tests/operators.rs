@@ -4,7 +4,7 @@ use serde_json::{Value, json};
 #[path = "../examples/counter.rs"]
 mod counter;
 
-fn bounds(max_work: u32) -> SafetyBounds {
+fn bounds(max_work: u64) -> SafetyBounds {
     SafetyBounds {
         max_depth: 10,
         max_states: 100,

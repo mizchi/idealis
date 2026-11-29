@@ -28,7 +28,7 @@ fn program(depth: u32) -> Value {
     })
 }
 
-fn bounds(work: u32) -> SafetyBounds {
+fn bounds(work: u64) -> SafetyBounds {
     SafetyBounds {
         max_depth: 100,
         max_states: 1000,

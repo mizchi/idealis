@@ -21,7 +21,7 @@ fn check(program: &SafetyProgram, limits: SafetyBounds) -> rtlc::SafetyCoverageR
         .iter()
         .chain(&measured.coverage.next);
     assert_eq!(
-        rows.clone().map(|row| row.generated).sum::<u32>(),
+        rows.clone().map(|row| row.generated).sum::<u64>(),
         measured.result.generated
     );
     assert_eq!(
@@ -29,7 +29,7 @@ fn check(program: &SafetyProgram, limits: SafetyBounds) -> rtlc::SafetyCoverageR
         measured.result.states
     );
     assert_eq!(
-        rows.map(|row| row.work).sum::<u32>() + measured.coverage.unattributed_work,
+        rows.map(|row| row.work).sum::<u64>() + measured.coverage.unattributed_work,
         measured.result.work
     );
     measured
