@@ -325,7 +325,7 @@ const scopes: readonly CrateScope[] = [
       {
         path: "src/safety_lazy.rs",
         topic:
-          "v2の選択とDOMAINでalias/actual/record/tupleを通る有限関数の遅延観測、所有snapshotと要求key、完全観測の実体化。全観測位置のTLC lazy互換とmemoizationは対象外",
+          "v2の選択とDOMAINでalias/actual/record/tupleを通る有限関数の遅延観測、所有snapshotと要求key、完全観測の実体化。全観測位置のTLC lazy互換は対象外",
       },
       {
         path: "src/safety_definitions.rs",
@@ -334,9 +334,9 @@ const scopes: readonly CrateScope[] = [
       },
       {
         path: "src/safety_expressions.rs",
-        contains: "fn eval_reference<T>(",
+        contains: "fn eval_reference<T: Reusable>(",
         topic:
-          "call-by-nameの要求時評価、callerのlexical環境とphase、callと引数のwork課金。値のmemoizationとの区別",
+          "call-by-nameの要求時評価、callerのlexical環境とphase、callと引数のwork課金。frameの寿命に限る値の記録との区別",
       },
       {
         path: "src/safety_expressions.rs",
@@ -348,7 +348,7 @@ const scopes: readonly CrateScope[] = [
         path: "src/safety_expressions.rs",
         contains: "impl CallFrame {",
         topic:
-          "actual/capture間でのimmutableな親frameの共有、caller locals/oldと要求時評価、値cacheを持たないこと",
+          "actual/capture間で共有する親frame、要求時の評価、元の引数の値の記録（frameの寿命、条件、節の数256）",
       },
       {
         path: "src/bounded_drop.rs",

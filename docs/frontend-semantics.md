@@ -22,7 +22,7 @@ Id(value) == value
 
 `Id(Alias)[0]`と`DOMAIN Id(Alias)`は未要求のkeyのゼロ除算を起こさない。key 1の選択、完全な関数の等値比較、状態への全関数の保存では、必要な値のエラーを返す。非停止するkeyを要求して動的な再帰上限を超えた場合は`bounded/evaluation`となる。
 
-内部の遅延値は評価中だけ存在し、公開Scalarやwireに新しい値tagを追加しない。値のmemoizationも行わない。通常のScalarを要求する観測位置は全値を実体化する。EXCEPTのtarget、fold、membershipなど、すべての位置でTLCの遅延評価を再現する実装ではない。EXCEPTのreplacement内で宣言する関数のold保持は検査している。
+内部の遅延値は評価中だけ存在し、公開Scalarやwireに新しい値tagを追加しない。値の記録はframeの寿命に限り、平らで節の数が256以下の値だけを保持する。通常のScalarを要求する観測位置は全値を実体化する。EXCEPTのtarget、fold、membershipなど、すべての位置でTLCの遅延評価を再現する実装ではない。EXCEPTのreplacement内で宣言する関数のold保持は検査している。
 
 関数選択の遅延化は一時的な全関数の構築を省くため、既存の小さい対照2件ではworkが13→12、11→10になる。過去の測定やgoldenは編集せず、今回の期待値として記録する。
 

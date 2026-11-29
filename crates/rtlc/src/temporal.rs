@@ -8,7 +8,6 @@ use crate::safety_expressions::{
 };
 use crate::safety_values::Arena;
 use std::collections::{HashMap, HashSet, VecDeque};
-use std::sync::Arc;
 
 impl TemporalFormula {
     pub(crate) fn validate(&self, variables: usize, depth: usize) -> Result<(), CoreError> {
@@ -53,7 +52,7 @@ pub(crate) struct GraphEdge {
 
 struct LexicalSnapshot {
     locals: Vec<Scalar>,
-    frame: Option<Arc<CallFrame>>,
+    frame: Option<CallFrame>,
     old: Option<Scalar>,
 }
 
@@ -214,7 +213,7 @@ impl<'a> Pool<'a> {
                 negative,
                 LexicalSnapshot {
                     locals: context.locals.to_vec(),
-                    frame: context.frame.cloned().map(Arc::new),
+                    frame: context.frame.cloned(),
                     old: context.old,
                 },
             )),
@@ -293,8 +292,9 @@ fn evaluate_atom(
         .eval(
             EvalContext {
                 locals: &lexical.locals,
-                frame: lexical.frame.as_deref(),
+                frame: lexical.frame.as_ref(),
                 old: lexical.old,
+                reuse: false,
                 ..ctx
             },
             arena,

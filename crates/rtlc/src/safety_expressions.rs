@@ -3,12 +3,15 @@ use crate::ir::{
     Binding, Branch, DefinitionBody, Domain, Expression, FoldOrder, Scalar, Step, TemporalFormula,
 };
 use crate::safety_chains::Junction;
-use crate::safety_values::Arena;
 #[cfg(not(target_arch = "wasm32"))]
 use crate::safety_values::ValueRemap;
+use crate::safety_values::{Arena, NODE_COUNT_SATURATION};
+use std::cell::RefCell;
 use std::collections::HashMap;
 use std::collections::hash_map::DefaultHasher;
+use std::convert::Infallible;
 use std::hash::{Hash, Hasher};
+use std::rc::Rc;
 use std::sync::Arc;
 
 #[path = "safety_lazy.rs"]
@@ -28,33 +31,137 @@ pub(crate) struct EvalContext<'a> {
     pub(crate) evaluation_depth: u16,
     pub(crate) forwarded: u16,
     pub(crate) recursive: bool,
+    pub(crate) reuse: bool,
 }
 
 #[derive(Clone)]
-pub(crate) struct CallFrame {
+pub(crate) struct CallFrame(Option<Rc<FrameBindings>>);
+
+struct FrameBindings {
     arguments: Vec<Argument>,
     captures: Vec<Argument>,
 }
 
 #[derive(Clone)]
+enum Memo<S> {
+    Unevaluated,
+    Evaluating,
+    Memoized(S),
+    NotMemoizable,
+}
+
+enum Begin<S> {
+    Hit(S),
+    Evaluate,
+    Record,
+}
+
+fn begin<S: Clone>(memo: &RefCell<Memo<S>>) -> Begin<S> {
+    let mut memo = memo.borrow_mut();
+    match &*memo {
+        Memo::Memoized(stored) => Begin::Hit(stored.clone()),
+        Memo::Unevaluated => {
+            *memo = Memo::Evaluating;
+            Begin::Record
+        }
+        Memo::Evaluating | Memo::NotMemoizable => Begin::Evaluate,
+    }
+}
+
+trait Reusable: Sized {
+    type Stored: Clone;
+    fn argument_memo(slots: &Slots) -> Option<&RefCell<Memo<Self::Stored>>>;
+    fn recall(stored: Self::Stored) -> Self;
+    fn remember(&self, arena: &Arena) -> Option<Self::Stored>;
+}
+
+const MEMO_NODE_LIMIT: usize = 256;
+const _: () = assert!(NODE_COUNT_SATURATION > MEMO_NODE_LIMIT);
+
+impl Reusable for Scalar {
+    type Stored = Scalar;
+    fn argument_memo(slots: &Slots) -> Option<&RefCell<Memo<Scalar>>> {
+        Some(&slots.value)
+    }
+    fn recall(stored: Scalar) -> Self {
+        stored
+    }
+    fn remember(&self, arena: &Arena) -> Option<Scalar> {
+        (arena.node_count(*self) <= MEMO_NODE_LIMIT).then_some(*self)
+    }
+}
+
+impl Reusable for Arc<MembershipSet> {
+    type Stored = Infallible;
+    fn argument_memo(_: &Slots) -> Option<&RefCell<Memo<Infallible>>> {
+        None
+    }
+    fn recall(stored: Infallible) -> Self {
+        match stored {}
+    }
+    fn remember(&self, _: &Arena) -> Option<Infallible> {
+        None
+    }
+}
+
+#[inline(never)]
+fn reuse<T: Reusable>(
+    slot: &RefCell<Memo<T::Stored>>,
+    arena: &mut Arena,
+    evaluate: impl FnOnce(&mut Arena) -> Result<T, CoreError>,
+) -> Result<T, CoreError> {
+    match begin(slot) {
+        Begin::Hit(stored) => Ok(T::recall(stored)),
+        Begin::Evaluate => evaluate(arena),
+        Begin::Record => {
+            let outer = std::mem::replace(&mut arena.reads_next, false);
+            let result = evaluate(arena);
+            let read = arena.reads_next;
+            arena.reads_next = outer || read;
+            *slot.borrow_mut() = match &result {
+                Ok(value) if !read => value
+                    .remember(arena)
+                    .map_or(Memo::NotMemoizable, Memo::Memoized),
+                Ok(_) => Memo::NotMemoizable,
+                Err(_) => Memo::Unevaluated,
+            };
+            result
+        }
+    }
+}
+
 struct Argument {
     expression: Arc<Expression>,
     locals: Vec<Scalar>,
-    frame: Option<Arc<CallFrame>>,
+    frame: Option<CallFrame>,
     old: Option<Scalar>,
+    resolution: Resolution,
+}
+
+enum Resolution {
+    Forwarding(Reference),
+    Origin(Slots),
+}
+
+struct Slots {
+    value: RefCell<Memo<Scalar>>,
+    function: RefCell<Memo<lazy::FlatFunction>>,
 }
 
 impl Argument {
-    fn new(
-        expression: &Expression,
-        context: EvalContext<'_>,
-        frame: Option<Arc<CallFrame>>,
-    ) -> Self {
+    fn new(expression: &Expression, context: EvalContext<'_>, frame: Option<CallFrame>) -> Self {
         Self {
             expression: Arc::new(expression.clone()),
             locals: context.locals.to_vec(),
             frame,
             old: context.old,
+            resolution: match expression.reference() {
+                Some(reference) => Resolution::Forwarding(reference),
+                None => Resolution::Origin(Slots {
+                    value: RefCell::new(Memo::Unevaluated),
+                    function: RefCell::new(Memo::Unevaluated),
+                }),
+            },
         }
     }
 }
@@ -91,7 +198,7 @@ impl Expression {
 }
 
 #[inline(never)]
-fn evaluate_forwarded<T>(
+fn evaluate_forwarded<T: Reusable>(
     mut reference: Reference,
     mut ctx: EvalContext<'_>,
     arena: &mut Arena,
@@ -105,28 +212,38 @@ fn evaluate_forwarded<T>(
         arena.consume(1)?;
         let inner = EvalContext {
             locals: &argument.locals,
-            frame: argument.frame.as_deref(),
+            frame: argument.frame.as_ref(),
             old: argument.old,
             ..ctx
         };
-        let Some(next) = argument.expression.reference() else {
-            return evaluate(&argument.expression, inner, arena);
+        let slots = match &argument.resolution {
+            Resolution::Forwarding(next) => {
+                inner.check_nesting(arena)?;
+                reference = *next;
+                ctx = EvalContext {
+                    forwarded: inner.forwarded.saturating_add(1),
+                    ..inner
+                };
+                continue;
+            }
+            Resolution::Origin(slots) => slots,
         };
-        inner.check_nesting(arena)?;
-        reference = next;
-        ctx = EvalContext {
-            forwarded: inner.forwarded.saturating_add(1),
-            ..inner
+        return match T::argument_memo(slots).filter(|_| inner.reuse && !inner.prime) {
+            Some(memo) => reuse(memo, arena, |arena| {
+                evaluate(&argument.expression, inner, arena)
+            }),
+            None => evaluate(&argument.expression, inner, arena),
         };
     }
 }
 
 impl CallFrame {
     fn binding(&self, reference: Reference) -> Result<&Argument, CoreError> {
-        let bindings = if reference.captured {
-            &self.captures
-        } else {
-            &self.arguments
+        let bindings = self.0.as_deref();
+        let bindings = match (bindings, reference.captured) {
+            (Some(bindings), true) => &bindings.captures,
+            (Some(bindings), false) => &bindings.arguments,
+            (None, _) => &[][..],
         };
         bindings
             .get(reference.slot)
@@ -138,12 +255,11 @@ impl CallFrame {
         captures: &[Expression],
         context: EvalContext<'_>,
     ) -> Self {
-        let parent = context
-            .frame
-            .filter(|_| !arguments.is_empty() || !captures.is_empty())
-            .cloned()
-            .map(Arc::new);
-        Self {
+        if arguments.is_empty() && captures.is_empty() {
+            return Self(None);
+        }
+        let parent = context.frame.cloned();
+        Self(Some(Rc::new(FrameBindings {
             arguments: arguments
                 .iter()
                 .map(|value| Argument::new(value, context, parent.clone()))
@@ -152,7 +268,7 @@ impl CallFrame {
                 .iter()
                 .map(|value| Argument::new(value, context, parent.clone()))
                 .collect(),
-        }
+        })))
     }
 }
 
@@ -168,6 +284,7 @@ impl<'a> EvalContext<'a> {
             evaluation_depth: 0,
             forwarded: 0,
             recursive: false,
+            reuse: true,
         }
     }
     #[inline]
@@ -899,7 +1016,10 @@ impl Expression {
         }
         match self {
             Self::Literal { value } => Ok(*value),
-            Self::Read { slot, next } => ctx.read(*slot, *next),
+            Self::Read { slot, next } => {
+                arena.reads_next |= *next || ctx.prime;
+                ctx.read(*slot, *next)
+            }
             Self::Bound { slot } => ctx
                 .locals
                 .get(*slot)
@@ -948,7 +1068,7 @@ impl Expression {
         }
     }
 
-    fn eval_reference<T>(
+    fn eval_reference<T: Reusable>(
         &self,
         ctx: EvalContext<'_>,
         arena: &mut Arena,
@@ -1254,6 +1374,7 @@ impl Expression {
                 subscript,
             } => {
                 let current = if ctx.current.is_empty() || ctx.prime {
+                    arena.reads_next = true;
                     ctx.next
                         .iter()
                         .map(|value| {
@@ -1281,6 +1402,7 @@ impl Expression {
                             evaluation_depth: ctx.evaluation_depth,
                             forwarded: ctx.forwarded,
                             recursive: ctx.recursive,
+                            reuse: false,
                         },
                         &mut next,
                         arena,
@@ -1295,6 +1417,7 @@ impl Expression {
                                     forwarded: ctx.forwarded,
                                     old,
                                     recursive: ctx.recursive,
+                                    reuse: false,
                                     ..EvalContext::new(&current, next)
                                 };
                                 let before = subscript.eval(context, arena)?;
@@ -3270,6 +3393,7 @@ mod tests {
             evaluation_depth: 0,
             forwarded: 0,
             recursive: false,
+            reuse: true,
         };
         let mut arena = Arena::new(0);
         for (expression, expected) in [

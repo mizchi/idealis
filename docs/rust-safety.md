@@ -6,7 +6,7 @@
 
 `compileTlaSafety` は tla-ts の parser が返す構文木から、有限モデル用 IR を作る。Rust コアが式を評価し、Init / Next の状態生成、BFS、重複排除、不変条件・deadlock の検査、反例復元を実行する。temporal property がある場合は、有限グラフと否定した性質の generalized Büchi automaton の積から、受理する SCC を探す。全状態グラフを TS で先に列挙する必要はなく、探索中に JS へ戻らない。
 
-source APIの`irVersion?: 1 | 2`は省略・明示1で既存のsafety IR v1を返す。明示2では両frontendが式定義を共有するv2を生成し、rtlcが定義表とcallerのlexical frameを持つ遅延引数を検証・評価する。callと引数の要求へ各1 workを課金し、値はmemoizationしない。actionはinlineを維持し、明示v2は再帰expressionを扱う。v1拒否からの自動再試行は行わない。wire契約と定義順は[IR v2](safety-ir-v2.md)を参照。request envelopeやWasm ABIのversionとは別の指定である。
+source APIの`irVersion?: 1 | 2`は省略・明示1で既存のsafety IR v1を返す。明示2では両frontendが式定義を共有するv2を生成し、rtlcが定義表とcallerのlexical frameを持つ遅延引数を検証・評価する。callと引数の要求へ各1 workを課金し、元の引数の値はframeの寿命の間だけ条件付きで再利用する。actionはinlineを維持し、明示v2は再帰expressionを扱う。v1拒否からの自動再試行は行わない。wire契約と定義順は[IR v2](safety-ir-v2.md)を参照。request envelopeやWasm ABIのversionとは別の指定である。
 
 ```ts
 import { compileTlaSafety } from "@mizchi/idealis/tla";

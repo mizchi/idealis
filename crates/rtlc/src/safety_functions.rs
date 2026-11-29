@@ -11,11 +11,27 @@ fn mix_packed(mut value: u64) -> u64 {
     value ^ (value >> 33)
 }
 
+#[derive(Clone, Copy, Debug)]
+pub(super) struct Extent {
+    pub depth: u8,
+    pub nodes: u16,
+}
+
+impl Extent {
+    pub const LEAF: Self = Self { depth: 0, nodes: 1 };
+    pub fn saturating(depth: u8, nodes: usize) -> Self {
+        Self {
+            depth,
+            nodes: u16::try_from(nodes.min(super::NODE_COUNT_SATURATION)).unwrap_or(u16::MAX),
+        }
+    }
+}
+
 #[derive(Debug)]
 pub(super) struct FunctionDomain {
     pub keys: Box<[Scalar]>,
     pub hash: u64,
-    pub depth: u8,
+    pub extent: Extent,
     #[cfg(not(target_arch = "wasm32"))]
     pub root_owned: bool,
     #[cfg(not(target_arch = "wasm32"))]
@@ -260,12 +276,16 @@ impl Function {
             value,
         })
     }
-    pub fn depth(&self, mut depth: impl FnMut(Scalar) -> u8) -> u8 {
-        let values = match &self.values {
-            Values::Scalars(values) => values.iter().map(|value| depth(*value)).max().unwrap_or(0),
-            _ => 0,
-        };
-        1 + self.domain.depth.max(values)
+    pub fn extent(&self, mut child: impl FnMut(Scalar) -> Option<Extent>) -> Extent {
+        let mut depth = self.domain.extent.depth;
+        let mut nodes = 1 + usize::from(self.domain.extent.nodes) + self.len();
+        if let Values::Scalars(values) = &self.values {
+            for extent in values.iter().filter_map(|value| child(*value)) {
+                depth = depth.max(extent.depth);
+                nodes = nodes.saturating_add(usize::from(extent.nodes) - 1);
+            }
+        }
+        Extent::saturating(1 + depth, nodes)
     }
     #[cfg(not(target_arch = "wasm32"))]
     pub fn remap(self, domain: Arc<FunctionDomain>, mapping: &super::ValueRemap) -> Self {

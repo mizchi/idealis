@@ -14,7 +14,7 @@
 - [x] v2の定義IDを字句宣言順とphase / membership用途 / target signature順、captureをlexical bindingの宣言順で決める。frame-localなbinder slotとcall / parameter / capture参照を生成する。
 - [x] 定義graphの循環・level依存解析を明示stackで処理し、LETスコープで宣言ASTを参照共有する。5000定義のcompile-only対照を持ち、実行成功とは区別する。
 - [x] 生成的UNCHANGEDとSPECIFICATION subscriptの変数・tuple別名をparameter / capture経由も含め解決する。ENABLED内にも同じ対象解決を使う。v2では要求されるformal/capture targetをsource依存metadataで解析し、signature別に式定義を共有する。foldの専用frame付き呼出しも共有を維持する。
-- [x] v2の引数・captureをcaller lexical frame付きの遅延引数としてrtlcへ渡す。値のmemoizationは行わず、call entryと要求時の課金・予算判定はrtlcが担当する。
+- [x] v2の引数・captureをcaller lexical frame付きの遅延引数としてrtlcへ渡す。値の再利用（frameの寿命の間、条件付き）とcall entryと要求時の課金・予算判定はrtlcが担当する。
 
 - [x] 名前解決、定数・operatorとLETの展開、lexical scopeの保持。
 - [x] 複数の束縛を持つ内包式では、各束縛の範囲で外側の名前を参照し、範囲式内の束縛には先行する実行時スロットを避けて割り当てる。v1・v2 で照合した。[回帰試験](tests/binding_domains.rs)
