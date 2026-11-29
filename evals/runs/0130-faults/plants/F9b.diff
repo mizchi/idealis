@@ -1,0 +1,25 @@
+diff --git crates/rtlc/src/safety_fold_order.rs crates/rtlc/src/safety_fold_order.rs
+index 74875e4ea..2e9e1892c 100644
+--- crates/rtlc/src/safety_fold_order.rs
++++ crates/rtlc/src/safety_fold_order.rs
+@@ -126,6 +126,20 @@ pub(crate) fn callee_references(
+             return None;
+         }
+     }
++    if !references
++        .iter()
++        .any(|reference| matches!(reference, Reference::Bound(_)))
++        && callee
++            .iter()
++            .any(|reference| matches!(reference, Reference::Parameter(_)))
++    {
++        for index in 0..arguments.len() {
++            let reference = Reference::Parameter(index);
++            if !callee.contains(&reference) {
++                callee.push(reference);
++            }
++        }
++    }
+     Some(callee)
+ }
+ 

@@ -1,0 +1,12 @@
+diff --git crates/rtlc/src/safety_values.rs crates/rtlc/src/safety_values.rs
+index dda3230aa..d4df8c363 100644
+--- crates/rtlc/src/safety_values.rs
++++ crates/rtlc/src/safety_values.rs
+@@ -1212,7 +1212,6 @@ impl<'scope> Arena<'scope> {
+         let settled = |result: Result<Option<SelectedShape>, CoreError>| match result {
+             Ok(Some(shape)) => Ok(Selection::ManySelected(shape)),
+             Ok(None) => Ok(Selection::Refused),
+-            Err(error) if is_budget_error(&error) => Err(error),
+             Err(_) => Ok(Selection::Refused),
+         };
+         match selection {

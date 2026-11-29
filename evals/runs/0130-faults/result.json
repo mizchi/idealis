@@ -1,0 +1,752 @@
+{
+  "baselineNone": {
+    "rust": [
+      58,
+      0
+    ],
+    "typescriptSelectorPattern": {
+      "tests": 41,
+      "pass": 41,
+      "fail": 0
+    }
+  },
+  "faults": [
+    {
+      "fault": "F1",
+      "what": "OneSelected moves to ManySelected without checking a shape",
+      "plantedBuildCompiles": true,
+      "rustFailingTests": [
+        "selected_elements_whose_order_needs_intern_ids_are_refused"
+      ],
+      "typescriptFailingRows": [
+        "equal-leaf",
+        "equal-leaf-reversed",
+        "pick-record",
+        "pick-record-reversed",
+        "pick-string",
+        "pick-string-reversed",
+        "record-pick-record",
+        "record-two-keys-p",
+        "record-two-keys-q"
+      ],
+      "typescriptSelectorPattern": {
+        "pass": 29,
+        "fail": 12
+      },
+      "planNamedRows": [
+        "pick-record",
+        "pick-record-reversed",
+        "pick-string",
+        "equal-leaf",
+        "record-pick-record"
+      ],
+      "planNamedRowsFailing": [
+        "pick-record",
+        "pick-record-reversed",
+        "pick-string",
+        "equal-leaf",
+        "record-pick-record"
+      ],
+      "planNamedTests": [
+        "selected_elements_whose_order_needs_intern_ids_are_refused"
+      ],
+      "planNamedTestsFailing": [
+        "selected_elements_whose_order_needs_intern_ids_are_refused"
+      ],
+      "detectedByPlanNamedDetectors": true,
+      "detected": true,
+      "observedValues": [
+        {
+          "row": "pick-record",
+          "irVersion": 1,
+          "correctBuild": "refused: Unsupported TLA input: set fold order for record",
+          "plantedBuild": "invariant-violation [{\"type\":\"record\",\"value\":[[\"Beta\",{\"type\":\"int\",\"value\":\"1\"}]]}]"
+        },
+        {
+          "row": "pick-record",
+          "irVersion": 2,
+          "correctBuild": "refused: Unsupported TLA input: set fold order for record",
+          "plantedBuild": "invariant-violation [{\"type\":\"record\",\"value\":[[\"Beta\",{\"type\":\"int\",\"value\":\"1\"}]]}]"
+        },
+        {
+          "row": "pick-record-reversed",
+          "irVersion": 1,
+          "correctBuild": "refused: Unsupported TLA input: set fold order for record",
+          "plantedBuild": "invariant-violation [{\"type\":\"record\",\"value\":[[\"Beta\",{\"type\":\"int\",\"value\":\"1\"}]]}]"
+        },
+        {
+          "row": "pick-record-reversed",
+          "irVersion": 2,
+          "correctBuild": "refused: Unsupported TLA input: set fold order for record",
+          "plantedBuild": "invariant-violation [{\"type\":\"record\",\"value\":[[\"Beta\",{\"type\":\"int\",\"value\":\"1\"}]]}]"
+        },
+        {
+          "row": "pick-string",
+          "irVersion": 1,
+          "correctBuild": "refused: Unsupported TLA input: set fold order for record",
+          "plantedBuild": "invariant-violation [{\"type\":\"string\",\"value\":\"Beta\"}]"
+        },
+        {
+          "row": "pick-string",
+          "irVersion": 2,
+          "correctBuild": "refused: Unsupported TLA input: set fold order for record",
+          "plantedBuild": "invariant-violation [{\"type\":\"string\",\"value\":\"Beta\"}]"
+        },
+        {
+          "row": "equal-leaf",
+          "irVersion": 1,
+          "correctBuild": "refused: Unsupported TLA input: set fold order for record",
+          "plantedBuild": "invariant-violation [{\"type\":\"int\",\"value\":\"9\"}]"
+        },
+        {
+          "row": "equal-leaf",
+          "irVersion": 2,
+          "correctBuild": "refused: Unsupported TLA input: set fold order for record",
+          "plantedBuild": "invariant-violation [{\"type\":\"int\",\"value\":\"9\"}]"
+        },
+        {
+          "row": "record-pick-record",
+          "irVersion": 1,
+          "correctBuild": "refused: Unsupported TLA input: set fold order for record",
+          "plantedBuild": "invariant-violation [{\"type\":\"record\",\"value\":[[\"tag\",{\"type\":\"string\",\"value\":\"Beta\"}],[\"value\",{\"type\":\"int\",\"value\":\"1\"}]]}]"
+        },
+        {
+          "row": "record-pick-record",
+          "irVersion": 2,
+          "correctBuild": "refused: Unsupported TLA input: set fold order for record",
+          "plantedBuild": "invariant-violation [{\"type\":\"record\",\"value\":[[\"tag\",{\"type\":\"string\",\"value\":\"Beta\"}],[\"value\",{\"type\":\"int\",\"value\":\"1\"}]]}]"
+        }
+      ],
+      "plantDiff": "plants/F1.diff"
+    },
+    {
+      "fault": "F2",
+      "what": "strings are treated as independent of intern IDs in the no-text check",
+      "plantedBuildCompiles": true,
+      "rustFailingTests": [
+        "selected_elements_whose_order_needs_intern_ids_are_refused"
+      ],
+      "typescriptFailingRows": [
+        "pick-string",
+        "pick-string-reversed"
+      ],
+      "typescriptSelectorPattern": {
+        "pass": 39,
+        "fail": 2
+      },
+      "planNamedRows": [
+        "pick-string",
+        "pick-string-reversed"
+      ],
+      "planNamedRowsFailing": [
+        "pick-string",
+        "pick-string-reversed"
+      ],
+      "planNamedTests": [
+        "selected_elements_whose_order_needs_intern_ids_are_refused"
+      ],
+      "planNamedTestsFailing": [
+        "selected_elements_whose_order_needs_intern_ids_are_refused"
+      ],
+      "detectedByPlanNamedDetectors": true,
+      "detected": true,
+      "observedValues": [
+        {
+          "row": "pick-string",
+          "irVersion": 1,
+          "correctBuild": "refused: Unsupported TLA input: set fold order for record",
+          "plantedBuild": "invariant-violation [{\"type\":\"string\",\"value\":\"Beta\"}]"
+        },
+        {
+          "row": "pick-string",
+          "irVersion": 2,
+          "correctBuild": "refused: Unsupported TLA input: set fold order for record",
+          "plantedBuild": "invariant-violation [{\"type\":\"string\",\"value\":\"Beta\"}]"
+        },
+        {
+          "row": "pick-string-reversed",
+          "irVersion": 1,
+          "correctBuild": "refused: Unsupported TLA input: set fold order for record",
+          "plantedBuild": "invariant-violation [{\"type\":\"string\",\"value\":\"Beta\"}]"
+        },
+        {
+          "row": "pick-string-reversed",
+          "irVersion": 2,
+          "correctBuild": "refused: Unsupported TLA input: set fold order for record",
+          "plantedBuild": "invariant-violation [{\"type\":\"string\",\"value\":\"Beta\"}]"
+        }
+      ],
+      "plantDiff": "plants/F2.diff"
+    },
+    {
+      "fault": "F3",
+      "what": "an element whose selected leaf equals the accumulator counts as kept",
+      "plantedBuildCompiles": true,
+      "rustFailingTests": [
+        "selected_elements_whose_order_needs_intern_ids_are_refused"
+      ],
+      "typescriptFailingRows": [
+        "equal-leaf",
+        "equal-leaf-reversed"
+      ],
+      "typescriptSelectorPattern": {
+        "pass": 39,
+        "fail": 2
+      },
+      "planNamedRows": [
+        "equal-leaf",
+        "equal-leaf-reversed"
+      ],
+      "planNamedRowsFailing": [
+        "equal-leaf",
+        "equal-leaf-reversed"
+      ],
+      "planNamedTests": [
+        "selected_elements_whose_order_needs_intern_ids_are_refused"
+      ],
+      "planNamedTestsFailing": [
+        "selected_elements_whose_order_needs_intern_ids_are_refused"
+      ],
+      "detectedByPlanNamedDetectors": true,
+      "detected": true,
+      "observedValues": [
+        {
+          "row": "equal-leaf",
+          "irVersion": 1,
+          "correctBuild": "refused: Unsupported TLA input: set fold order for record",
+          "plantedBuild": "invariant-violation [{\"type\":\"int\",\"value\":\"9\"}]"
+        },
+        {
+          "row": "equal-leaf",
+          "irVersion": 2,
+          "correctBuild": "refused: Unsupported TLA input: set fold order for record",
+          "plantedBuild": "invariant-violation [{\"type\":\"int\",\"value\":\"9\"}]"
+        },
+        {
+          "row": "equal-leaf-reversed",
+          "irVersion": 1,
+          "correctBuild": "refused: Unsupported TLA input: set fold order for record",
+          "plantedBuild": "invariant-violation [{\"type\":\"int\",\"value\":\"9\"}]"
+        },
+        {
+          "row": "equal-leaf-reversed",
+          "irVersion": 2,
+          "correctBuild": "refused: Unsupported TLA input: set fold order for record",
+          "plantedBuild": "invariant-violation [{\"type\":\"int\",\"value\":\"9\"}]"
+        }
+      ],
+      "plantDiff": "plants/F3.diff"
+    },
+    {
+      "fault": "F4",
+      "what": "a leaf that reads the accumulator is treated as kept",
+      "plantedBuildCompiles": true,
+      "rustFailingTests": [
+        "an_unselected_branch_that_changes_the_accumulator_is_refused",
+        "folds_that_depend_on_the_order_keep_their_refusal",
+        "near_misses_of_a_kept_call_are_refused"
+      ],
+      "typescriptFailingRows": [
+        "other-changes",
+        "record-alias-plus"
+      ],
+      "typescriptSelectorPattern": {
+        "pass": 38,
+        "fail": 3
+      },
+      "planNamedRows": [
+        "other-changes"
+      ],
+      "planNamedRowsFailing": [
+        "other-changes"
+      ],
+      "planNamedTests": [
+        "an_unselected_branch_that_changes_the_accumulator_is_refused"
+      ],
+      "planNamedTestsFailing": [
+        "an_unselected_branch_that_changes_the_accumulator_is_refused"
+      ],
+      "detectedByPlanNamedDetectors": true,
+      "detected": true,
+      "observedValues": [
+        {
+          "row": "other-changes",
+          "irVersion": 1,
+          "correctBuild": "refused: Unsupported TLA input: set fold order for record",
+          "plantedBuild": "invariant-violation [{\"type\":\"int\",\"value\":\"7\"}]"
+        },
+        {
+          "row": "other-changes",
+          "irVersion": 2,
+          "correctBuild": "refused: Unsupported TLA input: set fold order for record",
+          "plantedBuild": "invariant-violation [{\"type\":\"int\",\"value\":\"7\"}]"
+        }
+      ],
+      "plantDiff": "plants/F4.diff"
+    },
+    {
+      "fault": "F5",
+      "what": "SharedDomain keeps only the first differing key",
+      "plantedBuildCompiles": true,
+      "rustFailingTests": [
+        "selected_elements_whose_order_needs_intern_ids_are_refused"
+      ],
+      "typescriptFailingRows": [
+        "record-two-keys-p",
+        "record-two-keys-q"
+      ],
+      "typescriptSelectorPattern": {
+        "pass": 37,
+        "fail": 4
+      },
+      "planNamedRows": [
+        "record-two-keys-q"
+      ],
+      "planNamedRowsFailing": [
+        "record-two-keys-q"
+      ],
+      "planNamedTests": [
+        "selected_elements_whose_order_needs_intern_ids_are_refused"
+      ],
+      "planNamedTestsFailing": [
+        "selected_elements_whose_order_needs_intern_ids_are_refused"
+      ],
+      "detectedByPlanNamedDetectors": true,
+      "detected": true,
+      "observedValues": [
+        {
+          "row": "record-two-keys-q",
+          "irVersion": 1,
+          "correctBuild": "refused: Unsupported TLA input: set fold order for record",
+          "plantedBuild": "invariant-violation [{\"type\":\"int\",\"value\":\"2\"}]"
+        },
+        {
+          "row": "record-two-keys-q",
+          "irVersion": 2,
+          "correctBuild": "refused: Unsupported TLA input: set fold order for record",
+          "plantedBuild": "invariant-violation [{\"type\":\"int\",\"value\":\"2\"}]"
+        }
+      ],
+      "plantDiff": "plants/F5.diff"
+    },
+    {
+      "fault": "F6",
+      "what": "a body error in the selector path is returned as it is",
+      "plantedBuildCompiles": true,
+      "rustFailingTests": [
+        "a_selector_body_error_turns_into_the_order_refusal",
+        "the_known_ir_version_differences_are_pinned"
+      ],
+      "typescriptFailingRows": [
+        "error",
+        "error-zed-first"
+      ],
+      "typescriptSelectorPattern": {
+        "pass": 39,
+        "fail": 2
+      },
+      "planNamedRows": [
+        "error",
+        "error-zed-first"
+      ],
+      "planNamedRowsFailing": [
+        "error",
+        "error-zed-first"
+      ],
+      "planNamedTests": [
+        "a_selector_body_error_turns_into_the_order_refusal"
+      ],
+      "planNamedTestsFailing": [
+        "a_selector_body_error_turns_into_the_order_refusal"
+      ],
+      "detectedByPlanNamedDetectors": true,
+      "detected": true,
+      "observedValues": [
+        {
+          "row": "error",
+          "irVersion": 1,
+          "correctBuild": "refused: Unsupported TLA input: set fold order for record",
+          "plantedBuild": "refused: Attempted to evaluate a CASE with no conditions "
+        },
+        {
+          "row": "error",
+          "irVersion": 2,
+          "correctBuild": "refused: Unsupported TLA input: set fold order for record",
+          "plantedBuild": "refused: Attempted to evaluate a CASE with no conditions "
+        },
+        {
+          "row": "error-zed-first",
+          "irVersion": 1,
+          "correctBuild": "refused: Unsupported TLA input: set fold order for record",
+          "plantedBuild": "refused: Attempted to evaluate a CASE with no conditions "
+        },
+        {
+          "row": "error-zed-first",
+          "irVersion": 2,
+          "correctBuild": "refused: Unsupported TLA input: set fold order for record",
+          "plantedBuild": "refused: Attempted to evaluate a CASE with no conditions "
+        }
+      ],
+      "plantDiff": "plants/F6.diff"
+    },
+    {
+      "fault": "F7",
+      "what": "same_kinds_within and walk_nested_kinds are skipped for Selector",
+      "plantedBuildCompiles": true,
+      "rustFailingTests": [
+        "a_selector_over_a_source_with_mixed_field_kinds_is_refused"
+      ],
+      "typescriptFailingRows": [],
+      "typescriptSelectorPattern": {
+        "pass": 41,
+        "fail": 0
+      },
+      "planNamedRows": [],
+      "planNamedRowsFailing": [],
+      "planNamedTests": [
+        "a_selector_over_a_source_with_mixed_field_kinds_is_refused"
+      ],
+      "planNamedTestsFailing": [
+        "a_selector_over_a_source_with_mixed_field_kinds_is_refused"
+      ],
+      "detectedByPlanNamedDetectors": true,
+      "detected": true,
+      "observedValues": [],
+      "plantDiff": "plants/F7.diff"
+    },
+    {
+      "fault": "F8",
+      "what": "a call that receives the accumulator is kept without looking into the callee (also applied to the callback's own call)",
+      "plantedBuildCompiles": true,
+      "rustFailingTests": [
+        "a_long_case_chain_is_walked_in_a_loop",
+        "a_selector_body_error_turns_into_the_order_refusal",
+        "a_selector_fold_reports_its_budget_instead_of_a_refusal",
+        "a_selector_with_at_most_one_selected_element_is_accepted",
+        "a_shared_callee_is_classified_once_per_context",
+        "a_wide_match_with_many_kept_arms_is_accepted",
+        "calls_in_the_step_are_walked_with_their_operands",
+        "near_misses_of_a_kept_call_are_refused",
+        "selected_elements_that_differ_in_one_entry_are_accepted",
+        "selected_elements_whose_order_needs_intern_ids_are_refused",
+        "selected_elements_without_strings_or_records_are_accepted",
+        "selector_shape_checks_report_their_budget",
+        "the_known_ir_version_differences_are_pinned"
+      ],
+      "typescriptFailingRows": [
+        "equal-leaf",
+        "equal-leaf-reversed",
+        "error",
+        "error-zed-first",
+        "pick-many",
+        "pick-one",
+        "pick-record",
+        "pick-record-reversed",
+        "pick-string",
+        "pick-string-reversed",
+        "quint-arm-if",
+        "quint-default-arm",
+        "quint-match",
+        "record-alias-plus",
+        "record-forward",
+        "record-ignored-operand",
+        "record-index-mismatch",
+        "record-pick-many",
+        "record-pick-one",
+        "record-pick-record",
+        "record-quint-arms",
+        "record-two-keys-p",
+        "record-two-keys-q",
+        "tuples"
+      ],
+      "typescriptSelectorPattern": {
+        "pass": 17,
+        "fail": 24
+      },
+      "planNamedRows": [
+        "record-alias-plus"
+      ],
+      "planNamedRowsFailing": [
+        "record-alias-plus"
+      ],
+      "planNamedTests": [
+        "near_misses_of_a_kept_call_are_refused"
+      ],
+      "planNamedTestsFailing": [
+        "near_misses_of_a_kept_call_are_refused"
+      ],
+      "detectedByPlanNamedDetectors": true,
+      "detected": true,
+      "observedValues": [
+        {
+          "row": "record-alias-plus",
+          "irVersion": 2,
+          "correctBuild": "refused: Unsupported TLA input: set fold order for record",
+          "plantedBuild": "invariant-violation [{\"type\":\"int\",\"value\":\"-1\"}]"
+        }
+      ],
+      "plantDiff": "plants/F8.diff",
+      "note": "The plant also turns the fold callback's own call into a kept leaf in IR v2, so every v2 fold keeps its initial value; the named row and test still fail, and 13 Rust tests fail. F8b limits the plant to nested calls and returns the value the plan describes."
+    },
+    {
+      "fault": "F8b",
+      "what": "as F8, but not for the callback's own call (nested calls only)",
+      "plantedBuildCompiles": true,
+      "rustFailingTests": [
+        "a_shared_callee_is_classified_once_per_context",
+        "calls_in_the_step_are_walked_with_their_operands",
+        "near_misses_of_a_kept_call_are_refused",
+        "the_known_ir_version_differences_are_pinned"
+      ],
+      "typescriptFailingRows": [
+        "quint-arm-if",
+        "record-alias-plus",
+        "record-forward",
+        "record-ignored-operand",
+        "record-index-mismatch",
+        "record-quint-arms"
+      ],
+      "typescriptSelectorPattern": {
+        "pass": 35,
+        "fail": 6
+      },
+      "planNamedRows": [
+        "record-alias-plus"
+      ],
+      "planNamedRowsFailing": [
+        "record-alias-plus"
+      ],
+      "planNamedTests": [
+        "near_misses_of_a_kept_call_are_refused"
+      ],
+      "planNamedTestsFailing": [
+        "near_misses_of_a_kept_call_are_refused"
+      ],
+      "detectedByPlanNamedDetectors": true,
+      "detected": true,
+      "observedValues": [
+        {
+          "row": "record-alias-plus",
+          "irVersion": 2,
+          "correctBuild": "refused: Unsupported TLA input: set fold order for record",
+          "plantedBuild": "invariant-violation [{\"type\":\"int\",\"value\":\"3\"}]"
+        }
+      ],
+      "plantDiff": "plants/F8b.diff",
+      "note": "Nested calls only. record-alias-plus returns 3 in IR v2 where TLC returns 4; the row fails in the cross-version test (IR v1 refuses, IR v2 accepts)."
+    },
+    {
+      "fault": "F9",
+      "what": "if any argument is the accumulator every callee parameter is the accumulator (also applied to the callback's own call)",
+      "plantedBuildCompiles": true,
+      "rustFailingTests": [
+        "a_selector_fold_reports_its_budget_instead_of_a_refusal",
+        "a_shared_callee_is_classified_once_per_context",
+        "a_wide_match_with_many_kept_arms_is_accepted",
+        "calls_in_the_step_are_walked_with_their_operands",
+        "the_known_ir_version_differences_are_pinned"
+      ],
+      "typescriptFailingRows": [
+        "quint-arm-if",
+        "quint-default-arm",
+        "quint-match",
+        "record-forward",
+        "record-ignored-operand",
+        "record-quint-arms"
+      ],
+      "typescriptSelectorPattern": {
+        "pass": 35,
+        "fail": 6
+      },
+      "planNamedRows": [
+        "record-index-mismatch"
+      ],
+      "planNamedRowsFailing": [],
+      "planNamedTests": [
+        "near_misses_of_a_kept_call_are_refused"
+      ],
+      "planNamedTestsFailing": [],
+      "detectedByPlanNamedDetectors": false,
+      "detected": true,
+      "observedValues": [],
+      "plantDiff": "plants/F9.diff",
+      "note": "The plant also gives the fold callback's own call an element parameter that counts as the accumulator, so the nested call in record-index-mismatch is an invalid call and the input is still refused. The plan-named row and test pass, for the wrong reason; 5 other Rust tests and 6 other rows fail. F9b is the faithful plant."
+    },
+    {
+      "fault": "F9b",
+      "what": "as F9, but not for the callback's own call (nested calls only)",
+      "plantedBuildCompiles": true,
+      "rustFailingTests": [
+        "a_shared_callee_is_classified_once_per_context",
+        "calls_in_the_step_are_walked_with_their_operands",
+        "near_misses_of_a_kept_call_are_refused",
+        "the_known_ir_version_differences_are_pinned"
+      ],
+      "typescriptFailingRows": [
+        "record-forward",
+        "record-ignored-operand",
+        "record-index-mismatch"
+      ],
+      "typescriptSelectorPattern": {
+        "pass": 38,
+        "fail": 3
+      },
+      "planNamedRows": [
+        "record-index-mismatch"
+      ],
+      "planNamedRowsFailing": [
+        "record-index-mismatch"
+      ],
+      "planNamedTests": [
+        "near_misses_of_a_kept_call_are_refused"
+      ],
+      "planNamedTestsFailing": [
+        "near_misses_of_a_kept_call_are_refused"
+      ],
+      "detectedByPlanNamedDetectors": true,
+      "detected": true,
+      "observedValues": [
+        {
+          "row": "record-index-mismatch",
+          "irVersion": 2,
+          "correctBuild": "refused: Unsupported TLA input: set fold order for record",
+          "plantedBuild": "invariant-violation [{\"type\":\"int\",\"value\":\"3\"}]"
+        }
+      ],
+      "plantDiff": "plants/F9b.diff",
+      "note": "Nested calls only. record-index-mismatch returns 3 in IR v2 where TLC returns 107; the row fails in the cross-version test and near_misses_of_a_kept_call_are_refused fails."
+    },
+    {
+      "fault": "F10",
+      "what": "the condition may read the accumulator",
+      "plantedBuildCompiles": true,
+      "rustFailingTests": [
+        "a_selector_branch_or_condition_that_reads_the_accumulator_is_refused",
+        "the_known_ir_version_differences_are_pinned"
+      ],
+      "typescriptFailingRows": [
+        "first-wins",
+        "first-wins-reversed"
+      ],
+      "typescriptSelectorPattern": {
+        "pass": 39,
+        "fail": 2
+      },
+      "planNamedRows": [
+        "first-wins",
+        "first-wins-reversed"
+      ],
+      "planNamedRowsFailing": [
+        "first-wins",
+        "first-wins-reversed"
+      ],
+      "planNamedTests": [
+        "a_selector_branch_or_condition_that_reads_the_accumulator_is_refused"
+      ],
+      "planNamedTestsFailing": [
+        "a_selector_branch_or_condition_that_reads_the_accumulator_is_refused"
+      ],
+      "detectedByPlanNamedDetectors": true,
+      "detected": true,
+      "observedValues": [
+        {
+          "row": "first-wins",
+          "irVersion": 1,
+          "correctBuild": "refused: Unsupported TLA input: set fold order for record",
+          "plantedBuild": "invariant-violation [{\"type\":\"int\",\"value\":\"7\"}]"
+        },
+        {
+          "row": "first-wins",
+          "irVersion": 2,
+          "correctBuild": "refused: Unsupported TLA input: set fold order for record",
+          "plantedBuild": "invariant-violation [{\"type\":\"int\",\"value\":\"7\"}]"
+        },
+        {
+          "row": "first-wins-reversed",
+          "irVersion": 1,
+          "correctBuild": "refused: Unsupported TLA input: set fold order for record",
+          "plantedBuild": "invariant-violation [{\"type\":\"int\",\"value\":\"7\"}]"
+        },
+        {
+          "row": "first-wins-reversed",
+          "irVersion": 2,
+          "correctBuild": "refused: Unsupported TLA input: set fold order for record",
+          "plantedBuild": "invariant-violation [{\"type\":\"int\",\"value\":\"7\"}]"
+        }
+      ],
+      "plantDiff": "plants/F10.diff"
+    },
+    {
+      "fault": "F11",
+      "what": "a selected leaf may read the accumulator (mechanical detection only)",
+      "plantedBuildCompiles": true,
+      "rustFailingTests": [
+        "a_selector_branch_or_condition_that_reads_the_accumulator_is_refused",
+        "the_known_ir_version_differences_are_pinned"
+      ],
+      "typescriptFailingRows": [
+        "reads-acc"
+      ],
+      "typescriptSelectorPattern": {
+        "pass": 40,
+        "fail": 1
+      },
+      "planNamedRows": [
+        "reads-acc"
+      ],
+      "planNamedRowsFailing": [
+        "reads-acc"
+      ],
+      "planNamedTests": [
+        "a_selector_branch_or_condition_that_reads_the_accumulator_is_refused"
+      ],
+      "planNamedTestsFailing": [
+        "a_selector_branch_or_condition_that_reads_the_accumulator_is_refused"
+      ],
+      "detectedByPlanNamedDetectors": true,
+      "detected": true,
+      "observedValues": [
+        {
+          "row": "reads-acc",
+          "irVersion": 1,
+          "correctBuild": "refused: Unsupported TLA input: set fold order for record",
+          "plantedBuild": "invariant-violation [{\"type\":\"int\",\"value\":\"2\"}]"
+        },
+        {
+          "row": "reads-acc",
+          "irVersion": 2,
+          "correctBuild": "refused: Unsupported TLA input: set fold order for record",
+          "plantedBuild": "invariant-violation [{\"type\":\"int\",\"value\":\"2\"}]"
+        }
+      ],
+      "plantDiff": "plants/F11.diff"
+    },
+    {
+      "fault": "F12",
+      "what": "every error of the shape check becomes a refusal",
+      "plantedBuildCompiles": true,
+      "rustFailingTests": [
+        "a_selector_fold_reports_its_budget_instead_of_a_refusal",
+        "selector_shape_checks_report_their_budget"
+      ],
+      "typescriptFailingRows": [],
+      "typescriptSelectorPattern": {
+        "pass": 41,
+        "fail": 0
+      },
+      "planNamedRows": [],
+      "planNamedRowsFailing": [],
+      "planNamedTests": [
+        "selector_shape_checks_report_their_budget"
+      ],
+      "planNamedTestsFailing": [
+        "selector_shape_checks_report_their_budget"
+      ],
+      "detectedByPlanNamedDetectors": true,
+      "detected": true,
+      "observedValues": [],
+      "plantDiff": "plants/F12.diff"
+    }
+  ],
+  "notDone": "F13 was dropped by the plan."
+}

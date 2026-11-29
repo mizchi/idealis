@@ -1,0 +1,13 @@
+diff --git crates/rtlc/src/safety_values.rs crates/rtlc/src/safety_values.rs
+index dda3230aa..78e879b5b 100644
+--- crates/rtlc/src/safety_values.rs
++++ crates/rtlc/src/safety_values.rs
+@@ -1217,7 +1217,7 @@ impl<'scope> Arena<'scope> {
+         };
+         match selection {
+             Selection::NoneSelected => Ok(Selection::OneSelected(element)),
+-            Selection::OneSelected(first) => settled(self.selected_shape(first, element)),
++            Selection::OneSelected(_) => Ok(Selection::ManySelected(SelectedShape::IdFree)),
+             Selection::ManySelected(shape) => settled(self.fits_shape(shape, element)),
+             Selection::Refused => Ok(Selection::Refused),
+         }

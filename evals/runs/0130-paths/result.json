@@ -1,0 +1,1202 @@
+{
+  "rows": 82,
+  "acceptRowsChanged": 12,
+  "acceptRows": [
+    "fold-selector-pick-one",
+    "fold-selector-pick-none",
+    "fold-selector-pick-many",
+    "fold-selector-quint-match",
+    "fold-selector-quint-default-arm",
+    "fold-selector-quint-arm-if",
+    "fold-selector-record-pick-one",
+    "fold-selector-record-pick-many",
+    "fold-selector-tuples",
+    "fold-selector-record-quint-arms",
+    "fold-selector-record-forward",
+    "fold-selector-record-ignored-operand"
+  ],
+  "refusalRowsIdenticalBeforeAndAfter": 46,
+  "refusalRowsIdentical": true,
+  "nativeEqualsWasmEverywhere": true,
+  "versionsAgreeAfter": true,
+  "perRow": {
+    "fold-selector-pick-one": [
+      {
+        "frontend": "rust",
+        "irVersion": 1,
+        "before": {
+          "refusal": "records"
+        },
+        "after": {
+          "status": "invariant-violation",
+          "initialValues": [
+            {
+              "type": "int",
+              "value": "7"
+            }
+          ]
+        },
+        "nativeEqualsWasm": true
+      },
+      {
+        "frontend": "rust",
+        "irVersion": 2,
+        "before": {
+          "refusal": "records"
+        },
+        "after": {
+          "status": "invariant-violation",
+          "initialValues": [
+            {
+              "type": "int",
+              "value": "7"
+            }
+          ]
+        },
+        "nativeEqualsWasm": true
+      }
+    ],
+    "fold-selector-pick-none": [
+      {
+        "frontend": "rust",
+        "irVersion": 1,
+        "before": {
+          "refusal": "records"
+        },
+        "after": {
+          "status": "invariant-violation",
+          "initialValues": [
+            {
+              "type": "int",
+              "value": "-1"
+            }
+          ]
+        },
+        "nativeEqualsWasm": true
+      },
+      {
+        "frontend": "rust",
+        "irVersion": 2,
+        "before": {
+          "refusal": "records"
+        },
+        "after": {
+          "status": "invariant-violation",
+          "initialValues": [
+            {
+              "type": "int",
+              "value": "-1"
+            }
+          ]
+        },
+        "nativeEqualsWasm": true
+      }
+    ],
+    "fold-selector-pick-many": [
+      {
+        "frontend": "rust",
+        "irVersion": 1,
+        "before": {
+          "refusal": "records"
+        },
+        "after": {
+          "status": "invariant-violation",
+          "initialValues": [
+            {
+              "type": "int",
+              "value": "9"
+            }
+          ]
+        },
+        "nativeEqualsWasm": true
+      },
+      {
+        "frontend": "rust",
+        "irVersion": 2,
+        "before": {
+          "refusal": "records"
+        },
+        "after": {
+          "status": "invariant-violation",
+          "initialValues": [
+            {
+              "type": "int",
+              "value": "9"
+            }
+          ]
+        },
+        "nativeEqualsWasm": true
+      }
+    ],
+    "fold-selector-quint-match": [
+      {
+        "frontend": "rust",
+        "irVersion": 1,
+        "before": {
+          "refusal": "records"
+        },
+        "after": {
+          "status": "invariant-violation",
+          "initialValues": [
+            {
+              "type": "int",
+              "value": "9"
+            }
+          ]
+        },
+        "nativeEqualsWasm": true
+      },
+      {
+        "frontend": "rust",
+        "irVersion": 2,
+        "before": {
+          "refusal": "records"
+        },
+        "after": {
+          "status": "invariant-violation",
+          "initialValues": [
+            {
+              "type": "int",
+              "value": "9"
+            }
+          ]
+        },
+        "nativeEqualsWasm": true
+      }
+    ],
+    "fold-selector-quint-default-arm": [
+      {
+        "frontend": "rust",
+        "irVersion": 1,
+        "before": {
+          "refusal": "records"
+        },
+        "after": {
+          "status": "invariant-violation",
+          "initialValues": [
+            {
+              "type": "int",
+              "value": "9"
+            }
+          ]
+        },
+        "nativeEqualsWasm": true
+      },
+      {
+        "frontend": "rust",
+        "irVersion": 2,
+        "before": {
+          "refusal": "records"
+        },
+        "after": {
+          "status": "invariant-violation",
+          "initialValues": [
+            {
+              "type": "int",
+              "value": "9"
+            }
+          ]
+        },
+        "nativeEqualsWasm": true
+      }
+    ],
+    "fold-selector-quint-arm-if": [
+      {
+        "frontend": "rust",
+        "irVersion": 1,
+        "before": {
+          "refusal": "records"
+        },
+        "after": {
+          "status": "invariant-violation",
+          "initialValues": [
+            {
+              "type": "int",
+              "value": "7"
+            }
+          ]
+        },
+        "nativeEqualsWasm": true
+      },
+      {
+        "frontend": "rust",
+        "irVersion": 2,
+        "before": {
+          "refusal": "records"
+        },
+        "after": {
+          "status": "invariant-violation",
+          "initialValues": [
+            {
+              "type": "int",
+              "value": "7"
+            }
+          ]
+        },
+        "nativeEqualsWasm": true
+      }
+    ],
+    "fold-selector-pick-record": [
+      {
+        "frontend": "rust",
+        "irVersion": 1,
+        "before": {
+          "refusal": "records"
+        },
+        "after": {
+          "refusal": "records"
+        },
+        "nativeEqualsWasm": true
+      },
+      {
+        "frontend": "rust",
+        "irVersion": 2,
+        "before": {
+          "refusal": "records"
+        },
+        "after": {
+          "refusal": "records"
+        },
+        "nativeEqualsWasm": true
+      }
+    ],
+    "fold-selector-pick-record-reversed": [
+      {
+        "frontend": "rust",
+        "irVersion": 1,
+        "before": {
+          "refusal": "records"
+        },
+        "after": {
+          "refusal": "records"
+        },
+        "nativeEqualsWasm": true
+      },
+      {
+        "frontend": "rust",
+        "irVersion": 2,
+        "before": {
+          "refusal": "records"
+        },
+        "after": {
+          "refusal": "records"
+        },
+        "nativeEqualsWasm": true
+      }
+    ],
+    "fold-selector-pick-string": [
+      {
+        "frontend": "rust",
+        "irVersion": 1,
+        "before": {
+          "refusal": "records"
+        },
+        "after": {
+          "refusal": "records"
+        },
+        "nativeEqualsWasm": true
+      },
+      {
+        "frontend": "rust",
+        "irVersion": 2,
+        "before": {
+          "refusal": "records"
+        },
+        "after": {
+          "refusal": "records"
+        },
+        "nativeEqualsWasm": true
+      }
+    ],
+    "fold-selector-pick-string-reversed": [
+      {
+        "frontend": "rust",
+        "irVersion": 1,
+        "before": {
+          "refusal": "records"
+        },
+        "after": {
+          "refusal": "records"
+        },
+        "nativeEqualsWasm": true
+      },
+      {
+        "frontend": "rust",
+        "irVersion": 2,
+        "before": {
+          "refusal": "records"
+        },
+        "after": {
+          "refusal": "records"
+        },
+        "nativeEqualsWasm": true
+      }
+    ],
+    "fold-selector-equal-leaf": [
+      {
+        "frontend": "rust",
+        "irVersion": 1,
+        "before": {
+          "refusal": "records"
+        },
+        "after": {
+          "refusal": "records"
+        },
+        "nativeEqualsWasm": true
+      },
+      {
+        "frontend": "rust",
+        "irVersion": 2,
+        "before": {
+          "refusal": "records"
+        },
+        "after": {
+          "refusal": "records"
+        },
+        "nativeEqualsWasm": true
+      }
+    ],
+    "fold-selector-equal-leaf-reversed": [
+      {
+        "frontend": "rust",
+        "irVersion": 1,
+        "before": {
+          "refusal": "records"
+        },
+        "after": {
+          "refusal": "records"
+        },
+        "nativeEqualsWasm": true
+      },
+      {
+        "frontend": "rust",
+        "irVersion": 2,
+        "before": {
+          "refusal": "records"
+        },
+        "after": {
+          "refusal": "records"
+        },
+        "nativeEqualsWasm": true
+      }
+    ],
+    "fold-selector-first-wins": [
+      {
+        "frontend": "rust",
+        "irVersion": 1,
+        "before": {
+          "refusal": "records"
+        },
+        "after": {
+          "refusal": "records"
+        },
+        "nativeEqualsWasm": true
+      },
+      {
+        "frontend": "rust",
+        "irVersion": 2,
+        "before": {
+          "refusal": "records"
+        },
+        "after": {
+          "refusal": "records"
+        },
+        "nativeEqualsWasm": true
+      }
+    ],
+    "fold-selector-first-wins-reversed": [
+      {
+        "frontend": "rust",
+        "irVersion": 1,
+        "before": {
+          "refusal": "records"
+        },
+        "after": {
+          "refusal": "records"
+        },
+        "nativeEqualsWasm": true
+      },
+      {
+        "frontend": "rust",
+        "irVersion": 2,
+        "before": {
+          "refusal": "records"
+        },
+        "after": {
+          "refusal": "records"
+        },
+        "nativeEqualsWasm": true
+      }
+    ],
+    "fold-selector-other-changes": [
+      {
+        "frontend": "rust",
+        "irVersion": 1,
+        "before": {
+          "refusal": "records"
+        },
+        "after": {
+          "refusal": "records"
+        },
+        "nativeEqualsWasm": true
+      },
+      {
+        "frontend": "rust",
+        "irVersion": 2,
+        "before": {
+          "refusal": "records"
+        },
+        "after": {
+          "refusal": "records"
+        },
+        "nativeEqualsWasm": true
+      }
+    ],
+    "fold-selector-reads-acc": [
+      {
+        "frontend": "rust",
+        "irVersion": 1,
+        "before": {
+          "refusal": "records"
+        },
+        "after": {
+          "refusal": "records"
+        },
+        "nativeEqualsWasm": true
+      },
+      {
+        "frontend": "rust",
+        "irVersion": 2,
+        "before": {
+          "refusal": "records"
+        },
+        "after": {
+          "refusal": "records"
+        },
+        "nativeEqualsWasm": true
+      }
+    ],
+    "fold-selector-last": [
+      {
+        "frontend": "rust",
+        "irVersion": 1,
+        "before": {
+          "refusal": "records"
+        },
+        "after": {
+          "refusal": "records"
+        },
+        "nativeEqualsWasm": true
+      },
+      {
+        "frontend": "rust",
+        "irVersion": 2,
+        "before": {
+          "refusal": "records"
+        },
+        "after": {
+          "refusal": "records"
+        },
+        "nativeEqualsWasm": true
+      }
+    ],
+    "fold-selector-error": [
+      {
+        "frontend": "rust",
+        "irVersion": 1,
+        "before": {
+          "refusal": "records"
+        },
+        "after": {
+          "refusal": "records"
+        },
+        "nativeEqualsWasm": true
+      },
+      {
+        "frontend": "rust",
+        "irVersion": 2,
+        "before": {
+          "refusal": "records"
+        },
+        "after": {
+          "refusal": "records"
+        },
+        "nativeEqualsWasm": true
+      }
+    ],
+    "fold-selector-error-zed-first": [
+      {
+        "frontend": "rust",
+        "irVersion": 1,
+        "before": {
+          "refusal": "records"
+        },
+        "after": {
+          "refusal": "records"
+        },
+        "nativeEqualsWasm": true
+      },
+      {
+        "frontend": "rust",
+        "irVersion": 2,
+        "before": {
+          "refusal": "records"
+        },
+        "after": {
+          "refusal": "records"
+        },
+        "nativeEqualsWasm": true
+      }
+    ],
+    "fold-selector-record-pick-one": [
+      {
+        "frontend": "rust",
+        "irVersion": 1,
+        "before": {
+          "refusal": "records"
+        },
+        "after": {
+          "status": "invariant-violation",
+          "initialValues": [
+            {
+              "type": "int",
+              "value": "7"
+            }
+          ]
+        },
+        "nativeEqualsWasm": true
+      },
+      {
+        "frontend": "rust",
+        "irVersion": 2,
+        "before": {
+          "refusal": "records"
+        },
+        "after": {
+          "status": "invariant-violation",
+          "initialValues": [
+            {
+              "type": "int",
+              "value": "7"
+            }
+          ]
+        },
+        "nativeEqualsWasm": true
+      },
+      {
+        "frontend": "ts",
+        "irVersion": 1,
+        "before": {
+          "refusal": "records"
+        },
+        "after": {
+          "status": "invariant-violation",
+          "initialValues": [
+            {
+              "type": "int",
+              "value": "7"
+            }
+          ]
+        },
+        "nativeEqualsWasm": true
+      },
+      {
+        "frontend": "ts",
+        "irVersion": 2,
+        "before": {
+          "refusal": "records"
+        },
+        "after": {
+          "status": "invariant-violation",
+          "initialValues": [
+            {
+              "type": "int",
+              "value": "7"
+            }
+          ]
+        },
+        "nativeEqualsWasm": true
+      }
+    ],
+    "fold-selector-record-pick-many": [
+      {
+        "frontend": "rust",
+        "irVersion": 1,
+        "before": {
+          "refusal": "records"
+        },
+        "after": {
+          "status": "invariant-violation",
+          "initialValues": [
+            {
+              "type": "int",
+              "value": "9"
+            }
+          ]
+        },
+        "nativeEqualsWasm": true
+      },
+      {
+        "frontend": "rust",
+        "irVersion": 2,
+        "before": {
+          "refusal": "records"
+        },
+        "after": {
+          "status": "invariant-violation",
+          "initialValues": [
+            {
+              "type": "int",
+              "value": "9"
+            }
+          ]
+        },
+        "nativeEqualsWasm": true
+      },
+      {
+        "frontend": "ts",
+        "irVersion": 1,
+        "before": {
+          "refusal": "records"
+        },
+        "after": {
+          "status": "invariant-violation",
+          "initialValues": [
+            {
+              "type": "int",
+              "value": "9"
+            }
+          ]
+        },
+        "nativeEqualsWasm": true
+      },
+      {
+        "frontend": "ts",
+        "irVersion": 2,
+        "before": {
+          "refusal": "records"
+        },
+        "after": {
+          "status": "invariant-violation",
+          "initialValues": [
+            {
+              "type": "int",
+              "value": "9"
+            }
+          ]
+        },
+        "nativeEqualsWasm": true
+      }
+    ],
+    "fold-selector-record-pick-record": [
+      {
+        "frontend": "rust",
+        "irVersion": 1,
+        "before": {
+          "refusal": "records"
+        },
+        "after": {
+          "refusal": "records"
+        },
+        "nativeEqualsWasm": true
+      },
+      {
+        "frontend": "rust",
+        "irVersion": 2,
+        "before": {
+          "refusal": "records"
+        },
+        "after": {
+          "refusal": "records"
+        },
+        "nativeEqualsWasm": true
+      },
+      {
+        "frontend": "ts",
+        "irVersion": 1,
+        "before": {
+          "refusal": "records"
+        },
+        "after": {
+          "refusal": "records"
+        },
+        "nativeEqualsWasm": true
+      },
+      {
+        "frontend": "ts",
+        "irVersion": 2,
+        "before": {
+          "refusal": "records"
+        },
+        "after": {
+          "refusal": "records"
+        },
+        "nativeEqualsWasm": true
+      }
+    ],
+    "fold-selector-tuples": [
+      {
+        "frontend": "rust",
+        "irVersion": 1,
+        "before": {
+          "refusal": "strings"
+        },
+        "after": {
+          "status": "invariant-violation",
+          "initialValues": [
+            {
+              "type": "int",
+              "value": "6"
+            }
+          ]
+        },
+        "nativeEqualsWasm": true
+      },
+      {
+        "frontend": "rust",
+        "irVersion": 2,
+        "before": {
+          "refusal": "strings"
+        },
+        "after": {
+          "status": "invariant-violation",
+          "initialValues": [
+            {
+              "type": "int",
+              "value": "6"
+            }
+          ]
+        },
+        "nativeEqualsWasm": true
+      },
+      {
+        "frontend": "ts",
+        "irVersion": 1,
+        "before": {
+          "refusal": "strings"
+        },
+        "after": {
+          "status": "invariant-violation",
+          "initialValues": [
+            {
+              "type": "int",
+              "value": "6"
+            }
+          ]
+        },
+        "nativeEqualsWasm": true
+      },
+      {
+        "frontend": "ts",
+        "irVersion": 2,
+        "before": {
+          "refusal": "strings"
+        },
+        "after": {
+          "status": "invariant-violation",
+          "initialValues": [
+            {
+              "type": "int",
+              "value": "6"
+            }
+          ]
+        },
+        "nativeEqualsWasm": true
+      }
+    ],
+    "fold-selector-record-quint-arms": [
+      {
+        "frontend": "rust",
+        "irVersion": 1,
+        "before": {
+          "refusal": "records"
+        },
+        "after": {
+          "status": "invariant-violation",
+          "initialValues": [
+            {
+              "type": "int",
+              "value": "7"
+            }
+          ]
+        },
+        "nativeEqualsWasm": true
+      },
+      {
+        "frontend": "rust",
+        "irVersion": 2,
+        "before": {
+          "refusal": "records"
+        },
+        "after": {
+          "status": "invariant-violation",
+          "initialValues": [
+            {
+              "type": "int",
+              "value": "7"
+            }
+          ]
+        },
+        "nativeEqualsWasm": true
+      },
+      {
+        "frontend": "ts",
+        "irVersion": 1,
+        "before": {
+          "refusal": "records"
+        },
+        "after": {
+          "status": "invariant-violation",
+          "initialValues": [
+            {
+              "type": "int",
+              "value": "7"
+            }
+          ]
+        },
+        "nativeEqualsWasm": true
+      },
+      {
+        "frontend": "ts",
+        "irVersion": 2,
+        "before": {
+          "refusal": "records"
+        },
+        "after": {
+          "status": "invariant-violation",
+          "initialValues": [
+            {
+              "type": "int",
+              "value": "7"
+            }
+          ]
+        },
+        "nativeEqualsWasm": true
+      }
+    ],
+    "fold-selector-record-forward": [
+      {
+        "frontend": "rust",
+        "irVersion": 1,
+        "before": {
+          "refusal": "records"
+        },
+        "after": {
+          "status": "invariant-violation",
+          "initialValues": [
+            {
+              "type": "int",
+              "value": "9"
+            }
+          ]
+        },
+        "nativeEqualsWasm": true
+      },
+      {
+        "frontend": "rust",
+        "irVersion": 2,
+        "before": {
+          "refusal": "records"
+        },
+        "after": {
+          "status": "invariant-violation",
+          "initialValues": [
+            {
+              "type": "int",
+              "value": "9"
+            }
+          ]
+        },
+        "nativeEqualsWasm": true
+      },
+      {
+        "frontend": "ts",
+        "irVersion": 1,
+        "before": {
+          "refusal": "records"
+        },
+        "after": {
+          "status": "invariant-violation",
+          "initialValues": [
+            {
+              "type": "int",
+              "value": "9"
+            }
+          ]
+        },
+        "nativeEqualsWasm": true
+      },
+      {
+        "frontend": "ts",
+        "irVersion": 2,
+        "before": {
+          "refusal": "records"
+        },
+        "after": {
+          "status": "invariant-violation",
+          "initialValues": [
+            {
+              "type": "int",
+              "value": "9"
+            }
+          ]
+        },
+        "nativeEqualsWasm": true
+      }
+    ],
+    "fold-selector-record-ignored-operand": [
+      {
+        "frontend": "rust",
+        "irVersion": 1,
+        "before": {
+          "refusal": "records"
+        },
+        "after": {
+          "status": "invariant-violation",
+          "initialValues": [
+            {
+              "type": "int",
+              "value": "3"
+            }
+          ]
+        },
+        "nativeEqualsWasm": true
+      },
+      {
+        "frontend": "rust",
+        "irVersion": 2,
+        "before": {
+          "refusal": "records"
+        },
+        "after": {
+          "status": "invariant-violation",
+          "initialValues": [
+            {
+              "type": "int",
+              "value": "3"
+            }
+          ]
+        },
+        "nativeEqualsWasm": true
+      },
+      {
+        "frontend": "ts",
+        "irVersion": 1,
+        "before": {
+          "refusal": "records"
+        },
+        "after": {
+          "status": "invariant-violation",
+          "initialValues": [
+            {
+              "type": "int",
+              "value": "3"
+            }
+          ]
+        },
+        "nativeEqualsWasm": true
+      },
+      {
+        "frontend": "ts",
+        "irVersion": 2,
+        "before": {
+          "refusal": "records"
+        },
+        "after": {
+          "status": "invariant-violation",
+          "initialValues": [
+            {
+              "type": "int",
+              "value": "3"
+            }
+          ]
+        },
+        "nativeEqualsWasm": true
+      }
+    ],
+    "fold-selector-record-alias-plus": [
+      {
+        "frontend": "rust",
+        "irVersion": 1,
+        "before": {
+          "refusal": "records"
+        },
+        "after": {
+          "refusal": "records"
+        },
+        "nativeEqualsWasm": true
+      },
+      {
+        "frontend": "rust",
+        "irVersion": 2,
+        "before": {
+          "refusal": "records"
+        },
+        "after": {
+          "refusal": "records"
+        },
+        "nativeEqualsWasm": true
+      },
+      {
+        "frontend": "ts",
+        "irVersion": 1,
+        "before": {
+          "refusal": "records"
+        },
+        "after": {
+          "refusal": "records"
+        },
+        "nativeEqualsWasm": true
+      },
+      {
+        "frontend": "ts",
+        "irVersion": 2,
+        "before": {
+          "refusal": "records"
+        },
+        "after": {
+          "refusal": "records"
+        },
+        "nativeEqualsWasm": true
+      }
+    ],
+    "fold-selector-record-index-mismatch": [
+      {
+        "frontend": "rust",
+        "irVersion": 1,
+        "before": {
+          "refusal": "records"
+        },
+        "after": {
+          "refusal": "records"
+        },
+        "nativeEqualsWasm": true
+      },
+      {
+        "frontend": "rust",
+        "irVersion": 2,
+        "before": {
+          "refusal": "records"
+        },
+        "after": {
+          "refusal": "records"
+        },
+        "nativeEqualsWasm": true
+      },
+      {
+        "frontend": "ts",
+        "irVersion": 1,
+        "before": {
+          "refusal": "records"
+        },
+        "after": {
+          "refusal": "records"
+        },
+        "nativeEqualsWasm": true
+      },
+      {
+        "frontend": "ts",
+        "irVersion": 2,
+        "before": {
+          "refusal": "records"
+        },
+        "after": {
+          "refusal": "records"
+        },
+        "nativeEqualsWasm": true
+      }
+    ],
+    "fold-selector-record-two-keys-p": [
+      {
+        "frontend": "rust",
+        "irVersion": 1,
+        "before": {
+          "refusal": "records"
+        },
+        "after": {
+          "refusal": "records"
+        },
+        "nativeEqualsWasm": true
+      },
+      {
+        "frontend": "rust",
+        "irVersion": 2,
+        "before": {
+          "refusal": "records"
+        },
+        "after": {
+          "refusal": "records"
+        },
+        "nativeEqualsWasm": true
+      },
+      {
+        "frontend": "ts",
+        "irVersion": 1,
+        "before": {
+          "refusal": "records"
+        },
+        "after": {
+          "refusal": "records"
+        },
+        "nativeEqualsWasm": true
+      },
+      {
+        "frontend": "ts",
+        "irVersion": 2,
+        "before": {
+          "refusal": "records"
+        },
+        "after": {
+          "refusal": "records"
+        },
+        "nativeEqualsWasm": true
+      }
+    ],
+    "fold-selector-record-two-keys-q": [
+      {
+        "frontend": "rust",
+        "irVersion": 1,
+        "before": {
+          "refusal": "records"
+        },
+        "after": {
+          "refusal": "records"
+        },
+        "nativeEqualsWasm": true
+      },
+      {
+        "frontend": "rust",
+        "irVersion": 2,
+        "before": {
+          "refusal": "records"
+        },
+        "after": {
+          "refusal": "records"
+        },
+        "nativeEqualsWasm": true
+      },
+      {
+        "frontend": "ts",
+        "irVersion": 1,
+        "before": {
+          "refusal": "records"
+        },
+        "after": {
+          "refusal": "records"
+        },
+        "nativeEqualsWasm": true
+      },
+      {
+        "frontend": "ts",
+        "irVersion": 2,
+        "before": {
+          "refusal": "records"
+        },
+        "after": {
+          "refusal": "records"
+        },
+        "nativeEqualsWasm": true
+      }
+    ]
+  }
+}

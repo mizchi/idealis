@@ -1,0 +1,18 @@
+diff --git crates/rtlc/src/safety_values.rs crates/rtlc/src/safety_values.rs
+index dda3230aa..387528911 100644
+--- crates/rtlc/src/safety_values.rs
++++ crates/rtlc/src/safety_values.rs
+@@ -1174,7 +1174,12 @@ impl<'scope> Arena<'scope> {
+             }
+         }
+         if let (Some(message), false, true) =
+-            (text, single, independence != OrderIndependence::Dependent)
++            (
++            text,
++            single,
++            independence != OrderIndependence::Dependent
++                && independence != OrderIndependence::Selector,
++        )
+         {
+             let comparable = self
+                 .same_kinds_within(values)

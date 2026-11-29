@@ -1,0 +1,14 @@
+diff --git crates/rtlc/src/safety_expressions.rs crates/rtlc/src/safety_expressions.rs
+index 2e7b2fbe6..33497ba45 100644
+--- crates/rtlc/src/safety_expressions.rs
++++ crates/rtlc/src/safety_expressions.rs
+@@ -1828,6 +1828,9 @@ impl Expression {
+             match route {
+                 Ok(Route::Kept) => {}
+                 Ok(Route::Selected(value)) => {
++                    if arena.equal(value, result)? {
++                        continue;
++                    }
+                     selection = arena.advance_selection(selection, *element)?;
+                     if matches!(selection, Selection::Refused) {
+                         return Err(CoreError::protocol(refusal));

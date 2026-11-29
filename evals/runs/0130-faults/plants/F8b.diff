@@ -1,0 +1,40 @@
+diff --git crates/rtlc/src/safety_expressions.rs crates/rtlc/src/safety_expressions.rs
+index 2e7b2fbe6..94c5414b9 100644
+--- crates/rtlc/src/safety_expressions.rs
++++ crates/rtlc/src/safety_expressions.rs
+@@ -1849,6 +1849,14 @@ impl Expression {
+         if references.iter().any(|reference| reference.is(self)) {
+             return Ok(Route::Kept);
+         }
++        if matches!(self, Self::Call { .. })
++            && mentions(self, references)
++            && !references
++                .iter()
++                .any(|reference| matches!(reference, AccumulatorReference::Bound(_)))
++        {
++            return Ok(Route::Kept);
++        }
+         let routed = matches!(self, Self::If { .. })
+             || (matches!(self, Self::Call { .. }) && mentions(self, references));
+         if !routed {
+diff --git crates/rtlc/src/safety_fold_order.rs crates/rtlc/src/safety_fold_order.rs
+index 74875e4ea..ba1cddb98 100644
+--- crates/rtlc/src/safety_fold_order.rs
++++ crates/rtlc/src/safety_fold_order.rs
+@@ -181,13 +181,9 @@ impl SelectorWalk<'_> {
+                     arguments,
+                     captures,
+                 } if mentions(node, references) => {
+-                    let callee = callee_references(arguments, captures, references)?;
+-                    let inner = self.summary(*definition, callee, depth + 1)?;
+-                    leaves.join(Leaves {
+-                        nesting: inner.nesting + 1,
+-                        ..inner
+-                    });
+-                    return (leaves.nesting <= CALL_NESTING_LIMIT).then_some(leaves);
++                    let _ = (definition, arguments, captures, depth);
++                    leaves.kept = true;
++                    return Some(leaves);
+                 }
+                 _ if !mentions(node, references) => {
+                     leaves.selected = true;

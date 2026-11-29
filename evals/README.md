@@ -4,6 +4,8 @@
 
 [0129: work の計数器と予算を u64 にする](iterations/0129-work-width.md)は、rtlc の work と work に比例する計数を u64 にし、wire の `maxWork` を 2^53 − 1 まで受理して、TLC が完了する 4.5e9 work の状態空間を 1 回で complete にした。9 件の人工故障の検出、既存の応答・IR の差 0、14 関数の after / before 0.906〜1.035 を記録した。
 
+[0130: 要素を選ぶ形の集合 fold](iterations/0130-selector-fold.md)は、IR から選ぶ形と分かる fold を、record・文字列を含む要素でも受理する変更を評価した。固定 TLC の 30 行（受理 12・拒否 18）、82 経路、168 セルの grid、264 比較の corpus、人工故障 12 件で検査し、今受理される入力の結果・work・IR は変わらなかった。
+
 [0128: rprob の計測順](iterations/0128-rprob-benchmark-order.md)は、密な辺探索を変更前・候補の順序を交互にして再計測した。
 
 [0127: rprob の初期候補と遷移ディスパッチ](iterations/0127-rprob-budget-and-dispatch.md)は、予算切れを含む7負荷で候補処理とビット更新を比較した。

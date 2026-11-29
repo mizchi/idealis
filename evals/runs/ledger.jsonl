@@ -723,3 +723,14 @@
 {"runId":"0129-kernel","plan":"0129-work-width","kind":"criterion","status":"complete"}
 {"runId":"0129-usable","plan":"0129-work-width","kind":"usable","status":"complete"}
 {"runId":"0129-audit","plan":"0129-work-width","kind":"audit","status":"complete"}
+{"runId":"0130-corpus","kind":"p0-corpus","plan":"0130-selector-fold","status":"complete"}
+{"runId":"0130-corpus-summary","plan":"0130-selector-fold","kind":"corpus-summary","status":"complete"}
+{"runId":"0130-red","plan":"0130-selector-fold","planSha256":"dcb2c15e6a4690193e19f8fba491fa6ebad64a743961f0a16e1552bae870a46a","kind":"red-record","status":"complete"}
+{"runId":"0130-tlc","plan":"0130-selector-fold","planSha256":"dcb2c15e6a4690193e19f8fba491fa6ebad64a743961f0a16e1552bae870a46a","kind":"tlc-capture","status":"complete"}
+{"runId":"0130-paths","plan":"0130-selector-fold","planSha256":"dcb2c15e6a4690193e19f8fba491fa6ebad64a743961f0a16e1552bae870a46a","kind":"path-comparison","status":"complete"}
+{"runId":"0130-grid","plan":"0130-selector-fold","planSha256":"dcb2c15e6a4690193e19f8fba491fa6ebad64a743961f0a16e1552bae870a46a","kind":"grid-comparison","status":"complete"}
+{"runId":"0130-temporal-parity","plan":"0130-selector-fold","planSha256":"dcb2c15e6a4690193e19f8fba491fa6ebad64a743961f0a16e1552bae870a46a","kind":"temporal-parity","status":"complete"}
+{"runId":"0130-new-path","plan":"0130-selector-fold","planSha256":"dcb2c15e6a4690193e19f8fba491fa6ebad64a743961f0a16e1552bae870a46a","kind":"new-path-cost","status":"complete"}
+{"runId":"0130-faults","plan":"0130-selector-fold","planSha256":"dcb2c15e6a4690193e19f8fba491fa6ebad64a743961f0a16e1552bae870a46a","kind":"fault-plants","status":"complete"}
+{"runId":"0130-evaluate","plan":"0130-selector-fold","planSha256":"dcb2c15e6a4690193e19f8fba491fa6ebad64a743961f0a16e1552bae870a46a","kind":"evaluate-evidence","status":"complete"}
+{"runId":"0130-audit","plan":"0130-selector-fold","planSha256":"dcb2c15e6a4690193e19f8fba491fa6ebad64a743961f0a16e1552bae870a46a","kind":"evaluation-record","status":"complete"}
