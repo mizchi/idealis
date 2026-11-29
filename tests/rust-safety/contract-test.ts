@@ -140,6 +140,55 @@ for (const { name, source, states } of bindingDomainCases) {
   }
 }
 
+test("reuses temporal atom evaluation for nested Next and composed fairness", async () => {
+  const directory = "fixtures/temporal-atom-cache";
+  const source = await readFile(`${directory}/ComposedFairness.tla`, "utf8");
+  const native = startCiNative();
+  try {
+    for (const [property, status] of [
+      ["FirstReturns", "complete"],
+      ["LastReturns", "liveness-violation"],
+    ] as const) {
+      const config = await readFile(
+        `${directory}/Composed-${property}.cfg`,
+        "utf8",
+      );
+      for (const irVersion of [1, 2] as const) {
+        const result = await native.request({
+          version: 1,
+          request: {
+            kind: "check-tla",
+            source,
+            config,
+            irVersion,
+            bounds: {
+              maxDepth: 100,
+              maxStates: 2000,
+              maxTemporalNodes: 10000,
+              maxWork: 45000,
+            },
+          },
+        });
+        assert.ok(
+          isRecord(result) && result.kind === "safety",
+          JSON.stringify(result),
+        );
+        const checked = decodeSafetyResult(result.result);
+        assert.equal(checked.status, status, `IR v${irVersion} ${property}`);
+        assert.equal(checked.states, 256);
+        assert.equal(checked.generated, 1025);
+        assert.ok(checked.work <= 45000);
+        if (status === "liveness-violation") {
+          assert.equal(checked.violation?.name, property);
+          assert.ok(checked.violation?.loopStart !== undefined);
+        }
+      }
+    }
+  } finally {
+    await native.close();
+  }
+});
+
 test("the unmodified upstream DieHard model finds the same shortest solution", async () => {
   const source = await readFile("fixtures/die-hard/DieHard.tla", "utf8");
   const core = await createCiWasm();

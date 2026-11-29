@@ -303,21 +303,113 @@ fn evaluate_atom(
     Ok(value != negative)
 }
 
+#[derive(Clone, Copy)]
+struct EdgePosition {
+    source: usize,
+    edge: usize,
+}
+
+#[derive(Clone, Copy)]
+enum CachedTruth {
+    Missing,
+    False,
+    True,
+}
+
+type AtomRows = Vec<Option<Vec<CachedTruth>>>;
+const ATOM_CACHE_BYTES: usize = 64 * 1024 * 1024;
+const _: () = assert!(std::mem::size_of::<CachedTruth>() == 1);
+
+struct AtomCache {
+    states: AtomRows,
+    edges: AtomRows,
+    state_count: usize,
+    edge_count: usize,
+    remaining: usize,
+}
+
+impl AtomCache {
+    fn new(formulas: usize, state_count: usize, edge_count: usize) -> Self {
+        Self {
+            states: vec![None; formulas],
+            edges: vec![None; formulas],
+            state_count,
+            edge_count,
+            remaining: ATOM_CACHE_BYTES,
+        }
+    }
+
+    fn evaluate(
+        &mut self,
+        pool: &Pool<'_>,
+        id: usize,
+        ctx: EvalContext<'_>,
+        position: EdgePosition,
+        arena: &mut Arena,
+    ) -> Result<bool, CoreError> {
+        let lookup = |row: &Option<Vec<CachedTruth>>, index: usize| match row.as_ref()?[index] {
+            CachedTruth::Missing => None,
+            CachedTruth::False => Some(false),
+            CachedTruth::True => Some(true),
+        };
+        if let Some(value) = lookup(&self.states[id], position.source)
+            .or_else(|| lookup(&self.edges[id], position.edge))
+        {
+            return Ok(value);
+        }
+
+        let Formula::Atom(expression, negative, lexical) = &pool.formulas[id] else {
+            unreachable!("checked temporal atom");
+        };
+        let outer_reads_next = std::mem::replace(&mut arena.reads_next, false);
+        let result = evaluate_atom(expression, *negative, lexical, ctx, arena);
+        let reads_next = arena.reads_next;
+        arena.reads_next |= outer_reads_next;
+        let value = result?;
+
+        // A top-level ENABLED in an edge context builds its own candidate successors.
+        // Reads of those candidates do not read the graph edge's target.
+        let enabled_here = matches!(expression, Expression::Enabled { .. })
+            && !ctx.current.is_empty()
+            && !ctx.prime;
+        let (row, index, len) = if !reads_next || enabled_here {
+            (&mut self.states[id], position.source, self.state_count)
+        } else {
+            (&mut self.edges[id], position.edge, self.edge_count)
+        };
+        if row.is_none() && len <= self.remaining {
+            let mut values = Vec::new();
+            if values.try_reserve_exact(len).is_ok() {
+                values.resize(len, CachedTruth::Missing);
+                *row = Some(values);
+                self.remaining -= len;
+            }
+        }
+        if let Some(values) = row {
+            values[index] = if value {
+                CachedTruth::True
+            } else {
+                CachedTruth::False
+            };
+        }
+        Ok(value)
+    }
+}
+
 impl EdgePredicate {
     fn evaluate(
         self,
         pool: &Pool<'_>,
         ctx: EvalContext<'_>,
         entered: &mut HashSet<usize>,
+        cache: &mut AtomCache,
+        position: EdgePosition,
         arena: &mut Arena,
     ) -> Result<bool, CoreError> {
         let mut atom = |id: usize, arena: &mut Arena| {
             arena.tick()?;
             enter(&pool.entries[id], entered, arena)?;
-            let Formula::Atom(expression, negative, lexical) = &pool.formulas[id] else {
-                unreachable!("checked edge predicate");
-            };
-            evaluate_atom(expression, *negative, lexical, ctx, arena)
+            cache.evaluate(pool, id, ctx, position, arena)
         };
         match self {
             Self::Atom(id) => atom(id, arena),
@@ -391,6 +483,8 @@ fn expand(
     pool: &Pool<'_>,
     required: &[usize],
     ctx: EvalContext<'_>,
+    cache: &mut AtomCache,
+    position: EdgePosition,
     arena: &mut Arena,
 ) -> Result<Vec<Alternative>, CoreError> {
     let mut stack = vec![Expansion {
@@ -411,8 +505,8 @@ fn expand(
             match &pool.formulas[id] {
                 Formula::True => {}
                 Formula::False => continue 'alternative,
-                Formula::Atom(expression, negative, lexical) => {
-                    if !evaluate_atom(expression, *negative, lexical, ctx, arena)? {
+                Formula::Atom(..) => {
+                    if !cache.evaluate(pool, id, ctx, position, arena)? {
                         continue 'alternative;
                     }
                 }
@@ -436,7 +530,7 @@ fn expand(
                 }
                 Formula::Recurring(predicate) => {
                     state.next.push(id);
-                    if !predicate.evaluate(pool, ctx, &mut state.entered, arena)? {
+                    if !predicate.evaluate(pool, ctx, &mut state.entered, cache, position, arena)? {
                         state.pending.push(id);
                     }
                 }
@@ -667,6 +761,15 @@ pub(crate) fn check(
     roots: &[usize],
     arena: &mut Arena,
 ) -> Result<Option<SafetyViolation>, CoreError> {
+    let mut edge_count = 0;
+    let offsets: Vec<_> = graph
+        .iter()
+        .map(|edges| {
+            let offset = edge_count;
+            edge_count += edges.len();
+            offset
+        })
+        .collect();
     for property in &program.properties {
         let mut pool = Pool {
             definitions: program.definitions.as_deref().unwrap_or_default(),
@@ -693,6 +796,7 @@ pub(crate) fn check(
                 "Temporal formula is a tautology (its negation is unsatisfiable)",
             ));
         }
+        let mut cache = AtomCache::new(pool.formulas.len(), graph.len(), edge_count);
         let mut product = Product {
             pool,
             nodes: vec![],
@@ -708,7 +812,7 @@ pub(crate) fn check(
             arena.tick()?;
             let source = product.nodes[index].state;
             let required = product.nodes[index].required.clone();
-            for edge in &graph[source] {
+            for (ordinal, edge) in graph[source].iter().enumerate() {
                 let current = &values[source * width..(source + 1) * width];
                 let next: Vec<_> = values[edge.target * width..(edge.target + 1) * width]
                     .iter()
@@ -719,6 +823,11 @@ pub(crate) fn check(
                     &product.pool,
                     &required,
                     EvalContext::new(current, &next),
+                    &mut cache,
+                    EdgePosition {
+                        source,
+                        edge: offsets[source] + ordinal,
+                    },
                     arena,
                 )? {
                     arena.tick()?;
