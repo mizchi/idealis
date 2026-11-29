@@ -1,0 +1,14 @@
+MEMOCOPY levels=1 status=complete work=16 remember_calls=2 refused=0 over_limit=0 largest_candidate=5 most_copied=5 over_limit_copied=0 over_limit_allocations=0 over_limit_bytes=0
+MEMOCOPY levels=2 status=complete work=21 remember_calls=3 refused=0 over_limit=0 largest_candidate=13 most_copied=13 over_limit_copied=0 over_limit_allocations=0 over_limit_bytes=0
+MEMOCOPY levels=3 status=complete work=26 remember_calls=4 refused=0 over_limit=0 largest_candidate=29 most_copied=29 over_limit_copied=0 over_limit_allocations=0 over_limit_bytes=0
+MEMOCOPY levels=4 status=complete work=31 remember_calls=5 refused=0 over_limit=0 largest_candidate=61 most_copied=61 over_limit_copied=0 over_limit_allocations=0 over_limit_bytes=0
+MEMOCOPY levels=5 status=complete work=36 remember_calls=6 refused=1 over_limit=1 largest_candidate=125 most_copied=61 over_limit_copied=0 over_limit_allocations=0 over_limit_bytes=0
+MEMOCOPY levels=6 status=complete work=45 remember_calls=7 refused=2 over_limit=2 largest_candidate=253 most_copied=61 over_limit_copied=0 over_limit_allocations=0 over_limit_bytes=0
+MEMOCOPY levels=7 status=complete work=62 remember_calls=8 refused=3 over_limit=3 largest_candidate=509 most_copied=61 over_limit_copied=0 over_limit_allocations=0 over_limit_bytes=0
+MEMOCOPY levels=8 status=complete work=95 remember_calls=9 refused=4 over_limit=4 largest_candidate=1021 most_copied=61 over_limit_copied=0 over_limit_allocations=0 over_limit_bytes=0
+MEMOCOPY levels=9 status=complete work=160 remember_calls=10 refused=5 over_limit=5 largest_candidate=2045 most_copied=61 over_limit_copied=0 over_limit_allocations=0 over_limit_bytes=0
+MEMOCOPY levels=10 status=complete work=289 remember_calls=11 refused=6 over_limit=6 largest_candidate=4093 most_copied=61 over_limit_copied=0 over_limit_allocations=0 over_limit_bytes=0
+MEMOCOPY levels=11 status=complete work=546 remember_calls=12 refused=7 over_limit=7 largest_candidate=8189 most_copied=61 over_limit_copied=0 over_limit_allocations=0 over_limit_bytes=0
+MEMOCOPY levels=12 status=complete work=1059 remember_calls=13 refused=8 over_limit=8 largest_candidate=16381 most_copied=61 over_limit_copied=0 over_limit_allocations=0 over_limit_bytes=0
+test every_remember_call_copies_at_most_the_node_limit_and_a_refused_candidate_copies_nothing ... ok
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.02s

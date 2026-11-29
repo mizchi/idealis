@@ -1,0 +1,12 @@
+diff -ru --ex <after>/crates/rtlc/src/temporal.rs crates/rtlc/src/temporal.rs
+--- <after>/crates/rtlc/src/temporal.rs	2026-11-29 06:09:42
++++ crates/rtlc/src/temporal.rs	2026-11-29 12:10:05
+@@ -294,7 +294,7 @@
+                 locals: &lexical.locals,
+                 frame: lexical.frame.as_ref(),
+                 old: lexical.old,
+-                reuse: false,
++                reuse: true,
+                 ..ctx
+             },
+             arena,

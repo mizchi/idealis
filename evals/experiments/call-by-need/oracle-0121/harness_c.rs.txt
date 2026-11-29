@@ -1,0 +1,191 @@
+
+fn probe_describe(result: &Result<SafetyResult, crate::CoreError>) -> String {
+    match result {
+        Ok(result) => format!(
+            "ok status={} reason={:?} states={} generated={} work={}",
+            result.status, result.reason, result.states, result.generated, result.work
+        ),
+        Err(error) => format!("err code={} message={}", error.code, error.message),
+    }
+}
+
+fn probe_line() -> String {
+    PROBE_LINE_BODY
+}
+
+fn forwarding_ids(first: usize, size: usize, last: impl Fn(usize) -> Value) -> Vec<Value> {
+    (0..size)
+        .map(|index| {
+            let id = first + index;
+            let body = if index + 1 == size {
+                last(id)
+            } else {
+                call(id + 1, vec![parameter(0)], vec![])
+            };
+            definition(id, body)
+        })
+        .collect()
+}
+
+fn probe_d3(size: usize) -> Result<SafetyResult, crate::CoreError> {
+    let g = 1 + size;
+    let r = g + 1;
+    let mut definitions = vec![definition(
+        0,
+        binary("and", parameter(0), call(1, vec![parameter(0)], vec![])),
+    )];
+    definitions.extend(forwarding_ids(1, size, |_| {
+        call(g, vec![binary("and", parameter(0), literal(true))], vec![])
+    }));
+    definitions.push(definition(
+        g,
+        binary("and", parameter(0), call(r, vec![parameter(0)], vec![])),
+    ));
+    let mut recursive = definition(r, parameter(0));
+    recursive["recursive"] = json!(true);
+    definitions.push(recursive);
+    checked(definitions, call(0, vec![literal(true)], vec![]))
+}
+
+fn probe_d4(size: usize) -> Result<SafetyResult, crate::CoreError> {
+    let mut definitions = vec![recursive_true(0)];
+    definitions.push(definition(
+        1,
+        binary("and", parameter(0), call(2, vec![parameter(0)], vec![])),
+    ));
+    definitions.extend(forwarding_ids(2, size, |_| parameter(0)));
+    checked(definitions, call(1, vec![call(0, vec![], vec![])], vec![]))
+}
+
+fn probe_x5() -> Result<SafetyResult, crate::CoreError> {
+    let function = json!({"op":"function","bounds":[{"slot":0,"domain":{"kind":"set","values":[integer(1)]}}],"body":integer(1)});
+    let definitions = vec![definition(
+        0,
+        binary(
+            "eq",
+            binary(
+                "add",
+                json!({"op":"at","target":parameter(0),"key":integer(1)}),
+                json!({"op":"at","target":parameter(0),"key":integer(1)}),
+            ),
+            integer(2),
+        ),
+    )];
+    checked(definitions, call(0, vec![function], vec![]))
+}
+
+#[test]
+fn probe_unit_cells() {
+    std::thread::Builder::new()
+        .stack_size(1 << 30)
+        .spawn(|| {
+            let mut cells: Vec<(String, Box<dyn Fn() -> Result<SafetyResult, crate::CoreError>>)> = vec![];
+            for chain in [248usize, 250, 251, 252, 253] {
+                cells.push((
+                    format!("d1-fold-{chain}"),
+                    Box::new(move || {
+                        let mut definitions = zero_argument_chain(0, chain);
+                        let fold = json!({"op":"fold","accumulator":0,"order":"set-members",
+                            "initial":{"op":"set","values":[]},
+                            "collection":{"op":"set","values":[text("a"), text("b")]},
+                            "body":{"op":"if","condition":parameter(0),
+                                "consequent":{"op":"cup","left":{"op":"bound","slot":0},"right":{"op":"set","values":[{"op":"bound","slot":1}]}},
+                                "alternative":{"op":"bound","slot":0}}});
+                        let body = json!({"op":"if","condition":parameter(0),
+                            "consequent":cardinality_at_least_zero(fold),"alternative":literal(false)});
+                        let invariant = frame_with_scope(vec![call(0, vec![], vec![])], vec![], 2, body);
+                        let _ = &mut definitions;
+                        checked(definitions, invariant)
+                    }),
+                ));
+            }
+            cells.push((
+                "d6-fold-251-trailing".into(),
+                Box::new(|| {
+                    let mut definitions = zero_argument_chain(0, 251);
+                    let fold = json!({"op":"fold","accumulator":0,"order":"set-members",
+                        "initial":{"op":"set","values":[]},
+                        "collection":{"op":"set","values":[text("a"), text("b")]},
+                        "body":{"op":"if","condition":parameter(0),
+                            "consequent":{"op":"cup","left":{"op":"bound","slot":0},"right":{"op":"set","values":[{"op":"bound","slot":1}]}},
+                            "alternative":{"op":"bound","slot":0}}});
+                    let body = json!({"op":"if","condition":parameter(0),
+                        "consequent":cardinality_at_least_zero(fold),"alternative":literal(false)});
+                    let mut invariant = frame_with_scope(vec![call(0, vec![], vec![])], vec![], 2, body);
+                    definitions.extend(zero_argument_chain(251, 300));
+                    invariant = binary("and", invariant, call(251, vec![], vec![]));
+                    checked(definitions, invariant)
+                }),
+            ));
+            for (levels, chain, first) in [(10, 100, true), (10, 100, false), (10, 60, false), (5, 100, false)] {
+                cells.push((
+                    format!("d2-recursion-l{levels}-c{chain}-first{first}"),
+                    Box::new(move || {
+                        let mut definitions = zero_argument_chain(0, chain);
+                        let mut recursive = definition_with(
+                            chain,
+                            2,
+                            0,
+                            json!({"op":"if","condition":binary("eq", parameter(1), integer(0)),
+                                "consequent":parameter(0),
+                                "alternative":call(chain, vec![parameter(0), binary("sub", parameter(1), integer(1))], vec![])}),
+                        );
+                        recursive["recursive"] = json!(true);
+                        definitions.push(recursive);
+                        let invariant = frame(
+                            vec![call(0, vec![], vec![])],
+                            vec![],
+                            if first {
+                                binary("and", parameter(0), call(chain, vec![parameter(0), integer(levels)], vec![]))
+                            } else {
+                                call(chain, vec![parameter(0), integer(levels)], vec![])
+                            },
+                        );
+                        checked(definitions, invariant)
+                    }),
+                ));
+            }
+            cells.push((
+                "d7-recursion-loop".into(),
+                Box::new(|| {
+                    let mut input = program();
+                    input["definitions"][0]["recursive"] = json!(true);
+                    input["definitions"][0]["body"] = call(0, vec![parameter(0)], vec![]);
+                    check(input)
+                }),
+            ));
+            for size in [30usize, 50, 60, 66, 70, 76, 80] {
+                cells.push((format!("d3-{size}"), Box::new(move || probe_d3(size))));
+                cells.push((format!("d4-{size}"), Box::new(move || probe_d4(size))));
+            }
+            for size in [30usize, 70] {
+                cells.push((format!("d4c-{size}"), Box::new(move || {
+                    let mut definitions = vec![recursive_true(0)];
+                    definitions.push(definition(1, call(2, vec![parameter(0)], vec![])));
+                    definitions.extend(forwarding_ids(2, size, |_| parameter(0)));
+                    checked(definitions, call(1, vec![call(0, vec![], vec![])], vec![]))
+                })));
+            }
+            cells.push(("x5-lazy".into(), Box::new(probe_x5)));
+            for reads in [1usize, 2, 3] {
+                let function = json!({"op":"function","bounds":[{"slot":0,"domain":{"kind":"set","values":[integer(1)]}}],"body":integer(1)});
+                let at = || json!({"op":"at","target":parameter(0),"key":integer(1)});
+                let mut body = at();
+                for _ in 1..reads {
+                    body = binary("add", body, at());
+                }
+                let definitions = vec![definition(0, body)];
+                PROBE_BEGIN
+                let outcome = evaluated_with_metadata(definitions, call(0, vec![function], vec![]), 1000);
+                println!("PROBE x5-expr-{reads}-reads | {} | {}", summarized(outcome), probe_line());
+            }
+            for (label, run) in cells {
+                PROBE_BEGIN
+                let result = run();
+                println!("PROBE {label} | {} | {}", probe_describe(&result), probe_line());
+            }
+        })
+        .unwrap()
+        .join()
+        .unwrap();
+}

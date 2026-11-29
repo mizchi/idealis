@@ -1,0 +1,21 @@
+# X12, X13, X13b, R11a on the r8 after (scratch copy of the frozen test with print lines; assertions unchanged)
+## release
+X13B-OBS peak=28022 allocations=1115567 elapsed=724.434708ms work=65607
+X13B-COUNTS total=83902470 comparable=4210690
+R11A-OBS work=299
+X12-OBS peak=1014538 bound=3434496 allocations=17007 elapsed=579.333µs work=1000
+X13-OBS peak=26774 allocations=2377 elapsed=99.875µs work=1000
+## debug
+X13B-OBS peak=28022 allocations=1115567 elapsed=7.812600083s work=65607
+X13B-COUNTS total=83902470 comparable=4210690
+R11A-OBS work=299
+X12-OBS peak=1014538 bound=3434496 allocations=17007 elapsed=3.775334ms work=1000
+X13-OBS peak=26774 allocations=2377 elapsed=891.625µs work=1000
+## F-cap (debug)
+R11a: expected ("complete", 1, 2, 299), observed ("complete", 1, 2, 71)
+X12: expected bounded/work at 1000, observed complete/None work=339
+X12: peak 71331310 exceeds 3434496
+X12: 1082910 allocations exceed 384167
+X13: expected bounded/work at 1000, observed complete/None work=131
+X13: wall time 7.635017333s exceeds 1s
+X13: 1050091 allocations exceed 384279

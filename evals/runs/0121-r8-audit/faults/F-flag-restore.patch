@@ -1,0 +1,12 @@
+diff -ru --ex <after>/crates/rtlc/src/safety_expressions.rs crates/rtlc/src/safety_expressions.rs
+--- <after>/crates/rtlc/src/safety_expressions.rs	2026-11-29 14:30:55
++++ crates/rtlc/src/safety_expressions.rs	2026-11-29 15:09:57
+@@ -117,7 +117,7 @@
+             let outer = std::mem::replace(&mut arena.reads_next, false);
+             let result = evaluate(arena);
+             let read = arena.reads_next;
+-            arena.reads_next = outer || read;
++            arena.reads_next = outer;
+             *slot.borrow_mut() = match &result {
+                 Ok(value) if !read => value
+                     .remember(arena)

@@ -1,0 +1,44 @@
+ok  A V1-1 expected 10 got complete 10
+ok  A V1-10 expected 37 got complete 37
+ok  A V1-14 expected 49 got complete 49
+ok  A V1-18 expected 61 got complete 61
+ok  A V1-2 expected 13 got complete 13
+ok  A V1-22 expected 73 got complete 73
+ok  A V1-26 expected 85 got complete 85
+ok  A V1-30 expected 97 got complete 97
+ok  A V1-31 expected 100 got complete 100
+ok  A V1-6 expected 25 got complete 25
+ok  A V2-1 expected 32 got complete 32
+ok  A V2-10 expected 185 got complete 185
+ok  A V2-11 expected 202 got complete 202
+ok  A V2-12 expected 219 got complete 219
+ok  A V2-2 expected 49 got complete 49
+ok  A V2-4 expected 83 got complete 83
+ok  A V2-6 expected 117 got complete 117
+ok  A V2-8 expected 151 got complete 151
+ok  A V3-1 expected 8 got complete 8
+ok  A V3-10 expected 2052 got complete 2052
+ok  A V3-14 expected 32772 got complete 32772
+ok  A V3-18 expected 524292 got complete 524292
+ok  A V3-2 expected 12 got complete 12
+ok  A V3-22 expected 8388612 got complete 8388612
+ok  A V3-26 expected 134217732 got complete 134217732
+ok  A V3-30 expected 2147483652 got complete 2147483652
+ok  A V3-31 expected bounded/work@4294967295 bounded 4294967295
+ok  A V3-6 expected 132 got complete 132
+ok  A V4-1 expected 152 got complete 152
+ok  A V4-2 expected 289 got complete 289
+ok  A V4-3 expected 426 got complete 426
+ok  A V4-4 expected 563 got complete 563
+ok  A V4-5 expected 700 got complete 700
+ok  A V4-6 expected 837 got complete 837
+ok  B V1-83 expected 256 got complete 256
+ok  B V1-84 expected 259 got complete 259
+ok  B V1-85 typed refusal same as before: Safety evaluation nesting exceeds 256
+ok  B V2-41 expected 712 got complete 712
+ok  B V2-42 typed refusal same as before: Safety evaluation nesting exceeds 256
+ok  B V3-35 expected bounded/work@1000000 bounded 1000000
+ok  B V3-36 expected bounded/work@1000000 bounded 1000000
+ok  B V4-25 expected 3440 got complete 3440
+ok  B V4-26 typed refusal same as before: Safety evaluation nesting exceeds 256
+BAD 0

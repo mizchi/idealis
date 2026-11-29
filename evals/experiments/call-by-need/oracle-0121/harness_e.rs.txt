@@ -1,0 +1,127 @@
+use rtla_compiler::{CompileOptions, IrVersion, compile_with_options};
+use rtlc::SafetyBounds;
+
+fn describe(result: &Result<rtlc::SafetyResult, rtlc::CoreError>) -> String {
+    match result {
+        Ok(result) => format!(
+            "ok status={} reason={:?} states={} generated={} work={}",
+            result.status, result.reason, result.states, result.generated, result.work
+        ),
+        Err(error) => format!("err code={} message={}", error.code, error.message),
+    }
+}
+
+PROBE_FN
+
+const MAX_WORK: u32 = 500_000_000;
+const CONFIG: &str = "INIT Init\nNEXT Next\nINVARIANT Inv\nCHECK_DEADLOCK FALSE\n";
+const SHARING_CONFIG: &str = "INIT Init\nNEXT Next\nINVARIANT Safe\nCHECK_DEADLOCK FALSE\n";
+const STEP_V2: &str = "Step(r) == [a |-> r.a * r.b, b |-> r.b * r.c, c |-> r.a * r.c]";
+const STEP_V4: &str = "Step(r) == LET s == [a |-> r.a * r.b, b |-> r.b * r.c, c |-> r.a * r.c] IN [a |-> s.a * s.b, b |-> s.b * s.c, c |-> s.a * s.c]";
+
+fn layers_v1(levels: usize) -> String {
+    let mut lines = vec![
+        "---- MODULE V1 ----".to_string(),
+        "EXTENDS Integers".to_string(),
+        "VARIABLE x".to_string(),
+        "L0(a) == a".to_string(),
+    ];
+    lines.extend((1..=levels).map(|level| format!("L{level}(a) == L{}(a * a)", level - 1)));
+    lines.push(format!("Init == x = L{levels}(1)"));
+    lines.push("Next == x' = x".to_string());
+    lines.push("Inv == x = 1".to_string());
+    lines.push("====".to_string());
+    lines.join("\n") + "\n"
+}
+
+fn layers_v3(levels: usize) -> String {
+    let chain: String = (0..=levels)
+        .map(|level| {
+            if level == 0 {
+                "LET v0 == 1 IN ".to_string()
+            } else {
+                format!("LET v{level} == v{} * v{} IN ", level - 1, level - 1)
+            }
+        })
+        .collect();
+    format!(
+        "---- MODULE V3 ----\nEXTENDS Integers\nVARIABLE x\nInit == {chain}x = v{levels}\nNext == x' = x\nInv == x = 1\n====\n"
+    )
+}
+
+fn layers_record(levels: usize, step: &str) -> String {
+    let mut lines = vec![
+        "---- MODULE Records ----".to_string(),
+        "EXTENDS Integers".to_string(),
+        "VARIABLE x".to_string(),
+        step.to_string(),
+        "L0(r) == r".to_string(),
+    ];
+    lines.extend((1..=levels).map(|level| format!("L{level}(r) == L{}(Step(r))", level - 1)));
+    lines.push(format!("Init == x = L{levels}([a |-> 1, b |-> 1, c |-> 1])"));
+    lines.push("Next == x' = x".to_string());
+    lines.push("Inv == TRUE".to_string());
+    lines.push("====".to_string());
+    lines.join("\n") + "\n"
+}
+
+fn sharing_work(depth: usize) -> String {
+    let mut lines = vec![
+        "---- MODULE Differential ----".to_string(),
+        "EXTENDS Naturals, Sequences".to_string(),
+        "VARIABLE x".to_string(),
+        "Init == x = 0".to_string(),
+        "Next == UNCHANGED x".to_string(),
+        "D0 == TRUE".to_string(),
+    ];
+    lines.extend((1..=depth).map(|level| format!("D{level} == D{} /\\ D{}", level - 1, level - 1)));
+    lines.push(format!("Safe == D{depth}"));
+    lines.push("====".to_string());
+    lines.join("\n") + "\n"
+}
+
+fn cells() -> Vec<(String, String, &'static str)> {
+    let mut cells = vec![];
+    for levels in 1..=6 {
+        cells.push((format!("V1-{levels}"), layers_v1(levels), CONFIG));
+        cells.push((format!("V2-{levels}"), layers_record(levels, STEP_V2), CONFIG));
+        cells.push((format!("V3-{levels}"), layers_v3(levels), CONFIG));
+        cells.push((format!("V4-{levels}"), layers_record(levels, STEP_V4), CONFIG));
+    }
+    for depth in 1..=10 {
+        cells.push((format!("sharing-work-{depth}"), sharing_work(depth), SHARING_CONFIG));
+    }
+    cells
+}
+
+#[test]
+fn predicted_cells() {
+    std::thread::Builder::new()
+        .stack_size(1 << 30)
+        .spawn(|| {
+            for (name, source, config) in cells() {
+                let module = rtla::parse_module(&source).unwrap();
+                let config = rtla::parse_config(config).unwrap();
+                let program = compile_with_options(
+                    &module,
+                    &config,
+                    CompileOptions {
+                        irVersion: IrVersion::V2,
+                    },
+                )
+                .unwrap();
+                PROBE_BEGIN
+                let result = program.check(SafetyBounds {
+                    max_depth: 100,
+                    max_states: 1000,
+                    max_work: MAX_WORK,
+                    max_temporal_nodes: None,
+                });
+                println!("PROBE predicted {name} | {} | {}", describe(&result), PROBE_LINE);
+                std::mem::forget(program);
+            }
+        })
+        .unwrap()
+        .join()
+        .unwrap();
+}

@@ -1,0 +1,1024 @@
+--- a/crates/idealis-core/src/lib.rs
++++ b/crates/idealis-core/src/lib.rs
+@@ -592,6 +592,52 @@
+                 message: error.to_string(),
+             },
+         }
++    }
++    pub fn dispatch_observed(&mut self, bytes: &[u8]) -> Vec<u8> {
++        rtlc::probe::begin();
++        let message = self.dispatch(bytes);
++        let summary = rtlc::probe::summary();
++        let published = match summary.published {
++            rtlc::probe::Published::Own => None,
++            rtlc::probe::Published::Hit(code, message) => Some(Message::Error {
++                code: code.into(),
++                message,
++            }),
++            rtlc::probe::Published::Cut(Ok(result), _) => Some(Message::Safety { result }),
++            rtlc::probe::Published::Cut(Err((code, message)), _) => Some(Message::Error {
++                code: code.into(),
++                message,
++            }),
++        };
++        let published = match published {
++            Some(message) => serde_json::to_vec(&message).expect("serializable core message"),
++            None => b"null".to_vec(),
++        };
++        let probe = serde_json::json!({
++            "peakDepth": summary.peak_depth,
++            "peakTotal": summary.peak_total,
++            "hits256": summary.hits_256,
++            "hits128": summary.hits_128,
++            "budgetExhausted": summary.exhausted,
++            "memoHits": rtlc::predict::summary().memo_hits,
++            "memoSaved": rtlc::predict::summary().saved,
++            "predictedWork": if summary.hits_256 + summary.hits_128 == 0 && !summary.exhausted {
++                serde_json::json!(rtlc::predict::summary().predicted)
++            } else {
++                serde_json::Value::Null
++            },
++        });
++        let mut probe = serde_json::to_vec(&probe).expect("serializable probe");
++        assert_eq!(probe.pop(), Some(b'}'));
++        probe.extend_from_slice(b",\"published\":");
++        probe.extend_from_slice(&published);
++        probe.push(b'}');
++        let mut output = serde_json::to_vec(&message).expect("serializable core message");
++        assert_eq!(output.pop(), Some(b'}'));
++        output.extend_from_slice(b",\"probe\":");
++        output.extend_from_slice(&probe);
++        output.push(b'}');
++        output
+     }
+     pub fn handle(&mut self, command: Command) -> Message {
+         match self.execute(command) {
+--- a/crates/idealis-core/src/main.rs
++++ b/crates/idealis-core/src/main.rs
+@@ -6,7 +6,7 @@
+     for line in io::stdin().lock().lines() {
+         println!(
+             "{}",
+-            serde_json::to_string(&engine.dispatch(line?.as_bytes()))?
++            String::from_utf8_lossy(&engine.dispatch_observed(line?.as_bytes()))
+         );
+     }
+     Ok(())
+--- a/crates/idealis-core/src/wasm.rs
++++ b/crates/idealis-core/src/wasm.rs
+@@ -22,8 +22,7 @@
+ #[unsafe(no_mangle)]
+ pub extern "C" fn modelt_dispatch() {
+     INSTANCE.with_borrow_mut(|instance| {
+-        let message = instance.engine.dispatch(&instance.input);
+-        instance.output = serde_json::to_vec(&message).expect("serializable core message");
++        instance.output = instance.engine.dispatch_observed(&instance.input);
+     });
+ }
+ #[unsafe(no_mangle)]
+--- a/crates/rtlc/src/lib.rs
++++ b/crates/rtlc/src/lib.rs
+@@ -5,6 +5,8 @@
+     ExpansionOptions, ExpansionStats, IncrementalSafetyResult, SafetyExpansionCache,
+ };
+ pub mod ir;
++pub mod predict;
++pub mod probe;
+ mod safety;
+ mod safety_chains;
+ #[cfg(test)]
+--- a/crates/rtlc/src/predict.rs
++++ b/crates/rtlc/src/predict.rs
+@@ -0,0 +1,274 @@
++use crate::ir::{Expression, SafetyResult, Scalar};
++use crate::value::CoreError;
++use std::cell::{Cell, RefCell};
++use std::collections::HashMap;
++use std::sync::Mutex;
++use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
++
++pub const NODE_LIMIT: usize = 256;
++pub const ARGUMENT_ONLY: bool = true;
++
++#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
++pub(crate) enum Use {
++    Value,
++    Function,
++    Membership,
++}
++
++pub(crate) fn use_of(type_name: &str) -> Use {
++    if type_name.ends_with("::Scalar") {
++        Use::Value
++    } else if type_name.ends_with("::FunctionValue") {
++        Use::Function
++    } else {
++        Use::Membership
++    }
++}
++
++#[derive(Clone, Copy, Debug, PartialEq, Eq)]
++enum State {
++    Evaluating,
++    Memoized,
++    NotMemoizable,
++}
++
++type ThunkKey = (u64, bool, usize, Use);
++type CallSlot = (u64, usize, Use);
++type CallKey = (Vec<Expression>, Vec<Scalar>, Option<Scalar>);
++
++struct CallRecord {
++    key: CallKey,
++    state: State,
++}
++
++#[derive(Default)]
++struct Model {
++    thunks: HashMap<ThunkKey, State>,
++    calls: HashMap<CallSlot, CallRecord>,
++    skipping: u32,
++}
++
++pub(crate) enum Token {
++    Inert,
++    Thunk { key: ThunkKey, next: u64 },
++    Call { slot: CallSlot, next: u64 },
++    Hit { work: u32 },
++}
++
++#[derive(Clone, Copy, Debug, Default)]
++pub struct Summary {
++    pub memo_hits: u32,
++    pub saved: u64,
++    pub predicted: Option<u64>,
++}
++
++thread_local! {
++    static MODEL: RefCell<Model> = RefCell::new(Model::default());
++    static NEXT_READS: Cell<u64> = const { Cell::new(0) };
++    static SAVED: Cell<u64> = const { Cell::new(0) };
++    static MEMO_HITS: Cell<u32> = const { Cell::new(0) };
++    static NO_REUSE: Cell<u32> = const { Cell::new(0) };
++}
++
++static FRAMES: AtomicU64 = AtomicU64::new(0);
++static POOL_SEEN: AtomicBool = AtomicBool::new(false);
++static SUMMARY: Mutex<Summary> = Mutex::new(Summary {
++    memo_hits: 0,
++    saved: 0,
++    predicted: None,
++});
++
++pub fn begin_run() {
++    MODEL.with_borrow_mut(|model| *model = Model::default());
++    NEXT_READS.set(0);
++    SAVED.set(0);
++    MEMO_HITS.set(0);
++    NO_REUSE.set(0);
++    POOL_SEEN.store(false, Ordering::SeqCst);
++    *SUMMARY.lock().unwrap() = Summary::default();
++}
++
++pub fn conclude(result: &Result<SafetyResult, CoreError>) {
++    let saved = SAVED.get();
++    let predicted = match result {
++        Ok(result)
++            if result.status != "bounded"
++                && !POOL_SEEN.load(Ordering::SeqCst)
++                && u64::from(result.work) >= saved =>
++        {
++            Some(u64::from(result.work) - saved)
++        }
++        _ => None,
++    };
++    *SUMMARY.lock().unwrap() = Summary {
++        memo_hits: MEMO_HITS.get(),
++        saved,
++        predicted,
++    };
++}
++
++pub fn summary() -> Summary {
++    *SUMMARY.lock().unwrap()
++}
++
++pub fn reported(unrefused_and_unexhausted: bool) -> String {
++    let summary = summary();
++    match summary.predicted {
++        Some(work) if unrefused_and_unexhausted => work.to_string(),
++        _ => "none".to_string(),
++    }
++}
++
++pub(crate) fn fresh_frame() -> u64 {
++    FRAMES.fetch_add(1, Ordering::Relaxed)
++}
++
++pub(crate) fn next_read() {
++    NEXT_READS.set(NEXT_READS.get() + 1);
++}
++
++pub(crate) struct NoReuse;
++
++impl NoReuse {
++    pub(crate) fn enter() -> Self {
++        NO_REUSE.set(NO_REUSE.get() + 1);
++        Self
++    }
++}
++
++impl Drop for NoReuse {
++    fn drop(&mut self) {
++        NO_REUSE.set(NO_REUSE.get() - 1);
++    }
++}
++
++fn in_pool() -> bool {
++    #[cfg(not(target_arch = "wasm32"))]
++    {
++        if rayon::current_thread_index().is_some() {
++            POOL_SEEN.store(true, Ordering::Relaxed);
++            return true;
++        }
++    }
++    false
++}
++
++fn refused(use_: Use, prime: bool) -> bool {
++    use_ == Use::Membership || prime || NO_REUSE.get() > 0
++}
++
++pub(crate) fn demand(
++    use_: Use,
++    frame: u64,
++    captured: bool,
++    slot: usize,
++    prime: bool,
++    work: u32,
++) -> Token {
++    if in_pool() || refused(use_, prime) {
++        return Token::Inert;
++    }
++    MODEL.with_borrow_mut(|model| {
++        if model.skipping > 0 {
++            return Token::Inert;
++        }
++        let key = (frame, captured, slot, use_);
++        match model.thunks.get(&key).copied() {
++            None => {
++                model.thunks.insert(key, State::Evaluating);
++                Token::Thunk {
++                    key,
++                    next: NEXT_READS.get(),
++                }
++            }
++            Some(State::Evaluating | State::NotMemoizable) => Token::Inert,
++            Some(State::Memoized) => {
++                model.skipping += 1;
++                Token::Hit { work }
++            }
++        }
++    })
++}
++
++pub(crate) fn call_demand(
++    use_: Use,
++    frame: u64,
++    definition: usize,
++    key: CallKey,
++    prime: bool,
++    work: u32,
++) -> Token {
++    if ARGUMENT_ONLY || in_pool() || refused(use_, prime) {
++        return Token::Inert;
++    }
++    MODEL.with_borrow_mut(|model| {
++        if model.skipping > 0 {
++            return Token::Inert;
++        }
++        let slot = (frame, definition, use_);
++        match model.calls.get(&slot) {
++            Some(record) if record.key == key => match record.state {
++                State::Evaluating | State::NotMemoizable => Token::Inert,
++                State::Memoized => {
++                    model.skipping += 1;
++                    Token::Hit { work }
++                }
++            },
++            Some(record) if record.state == State::Evaluating => Token::Inert,
++            _ => {
++                model.calls.insert(
++                    slot,
++                    CallRecord {
++                        key,
++                        state: State::Evaluating,
++                    },
++                );
++                Token::Call {
++                    slot,
++                    next: NEXT_READS.get(),
++                }
++            }
++        }
++    })
++}
++
++pub(crate) fn settle(token: Token, succeeded: bool, nodes: Option<usize>, work: u32) {
++    let flat = |next: u64| {
++        nodes.is_some_and(|nodes| nodes <= NODE_LIMIT) && NEXT_READS.get() == next
++    };
++    match token {
++        Token::Inert => {}
++        Token::Thunk { key, next } => MODEL.with_borrow_mut(|model| {
++            if succeeded {
++                let state = if flat(next) {
++                    State::Memoized
++                } else {
++                    State::NotMemoizable
++                };
++                model.thunks.insert(key, state);
++            } else {
++                model.thunks.remove(&key);
++            }
++        }),
++        Token::Call { slot, next } => MODEL.with_borrow_mut(|model| {
++            if succeeded {
++                if let Some(record) = model.calls.get_mut(&slot) {
++                    record.state = if flat(next) {
++                        State::Memoized
++                    } else {
++                        State::NotMemoizable
++                    };
++                }
++            } else {
++                model.calls.remove(&slot);
++            }
++        }),
++        Token::Hit { work: started } => MODEL.with_borrow_mut(|model| {
++            model.skipping -= 1;
++            if model.skipping == 0 {
++                SAVED.set(SAVED.get() + u64::from(work - started));
++                MEMO_HITS.set(MEMO_HITS.get() + 1);
++            }
++        }),
++    }
++}
+--- a/crates/rtlc/src/probe.rs
++++ b/crates/rtlc/src/probe.rs
+@@ -0,0 +1,219 @@
++use crate::ir::SafetyResult;
++use crate::value::CoreError;
++use std::cell::{Cell, RefCell};
++use std::sync::Mutex;
++use std::sync::atomic::{AtomicBool, AtomicU16, AtomicU32, Ordering};
++
++pub const LIMIT: u16 = 4096;
++pub const RAW_MESSAGE: &str = "Safety evaluation nesting exceeds 256";
++pub const RECURSIVE_MESSAGE: &str = "Recursive safety evaluation nesting exceeds 128";
++
++static ACTIVE: AtomicBool = AtomicBool::new(true);
++static CUTTING: AtomicBool = AtomicBool::new(false);
++static PARALLEL: AtomicBool = AtomicBool::new(false);
++static REAL_RECURSIVE_LIMIT: AtomicBool = AtomicBool::new(false);
++static EXHAUSTED: AtomicBool = AtomicBool::new(false);
++static PEAK_DEPTH: AtomicU16 = AtomicU16::new(0);
++static PEAK_TOTAL: AtomicU16 = AtomicU16::new(0);
++static HITS_256: AtomicU32 = AtomicU32::new(0);
++static HITS_128: AtomicU32 = AtomicU32::new(0);
++static PUBLISHED: Mutex<Published> = Mutex::new(Published::Own);
++
++#[derive(Clone, Debug)]
++pub enum Published {
++    Own,
++    Hit(&'static str, String),
++    Cut(Result<SafetyResult, (String, String)>, Option<u32>),
++}
++
++pub struct Summary {
++    pub peak_depth: u16,
++    pub peak_total: u16,
++    pub hits_256: u32,
++    pub hits_128: u32,
++    pub exhausted: bool,
++    pub published: Published,
++}
++
++type First = (&'static str, String, Option<u32>);
++
++thread_local! {
++    static FOLDS: RefCell<Vec<&'static str>> = const { RefCell::new(Vec::new()) };
++    static FIRST: RefCell<Option<First>> = const { RefCell::new(None) };
++    static CUT_LEN: Cell<Option<usize>> = const { Cell::new(None) };
++    static IN_WORKER: Cell<bool> = const { Cell::new(false) };
++}
++
++pub fn begin() {
++    ACTIVE.store(true, Ordering::SeqCst);
++    CUTTING.store(false, Ordering::SeqCst);
++    PARALLEL.store(false, Ordering::SeqCst);
++    REAL_RECURSIVE_LIMIT.store(false, Ordering::SeqCst);
++    EXHAUSTED.store(false, Ordering::SeqCst);
++    PEAK_DEPTH.store(0, Ordering::SeqCst);
++    PEAK_TOTAL.store(0, Ordering::SeqCst);
++    HITS_256.store(0, Ordering::SeqCst);
++    HITS_128.store(0, Ordering::SeqCst);
++    *PUBLISHED.lock().unwrap() = Published::Own;
++    reset_thread();
++}
++
++fn reset_thread() {
++    FOLDS.with_borrow_mut(Vec::clear);
++    FIRST.with_borrow_mut(|first| *first = None);
++    CUT_LEN.set(None);
++}
++
++pub fn summary() -> Summary {
++    Summary {
++        peak_depth: PEAK_DEPTH.load(Ordering::SeqCst),
++        peak_total: PEAK_TOTAL.load(Ordering::SeqCst),
++        hits_256: HITS_256.load(Ordering::SeqCst),
++        hits_128: HITS_128.load(Ordering::SeqCst),
++        exhausted: EXHAUSTED.load(Ordering::SeqCst),
++        published: PUBLISHED.lock().unwrap().clone(),
++    }
++}
++
++#[inline]
++pub(crate) fn record(depth: u16, total: u16) {
++    if ACTIVE.load(Ordering::Relaxed) {
++        PEAK_DEPTH.fetch_max(depth, Ordering::Relaxed);
++        PEAK_TOTAL.fetch_max(total, Ordering::Relaxed);
++    }
++}
++
++pub(crate) fn exhausted() {
++    if ACTIVE.load(Ordering::Relaxed) {
++        EXHAUSTED.store(true, Ordering::Relaxed);
++    }
++}
++
++pub(crate) fn hit_256() {
++    if ACTIVE.load(Ordering::Relaxed) {
++        HITS_256.fetch_add(1, Ordering::Relaxed);
++    }
++    let diagnostic = FOLDS.with_borrow(|folds| folds.last().copied());
++    FIRST.with_borrow_mut(|first| {
++        if first.is_none() {
++            *first = Some((
++                "protocol",
++                diagnostic.unwrap_or(RAW_MESSAGE).to_string(),
++                None,
++            ));
++        }
++    });
++}
++
++pub(crate) fn hit_128(work: u32) {
++    if ACTIVE.load(Ordering::Relaxed) {
++        HITS_128.fetch_add(1, Ordering::Relaxed);
++    }
++    FIRST.with_borrow_mut(|first| {
++        if first.is_none() {
++            *first = Some(("evaluation-budget", RECURSIVE_MESSAGE.to_string(), Some(work)));
++        }
++    });
++}
++
++fn aggregator_cut() -> bool {
++    CUTTING.load(Ordering::Relaxed) && !IN_WORKER.get()
++}
++
++pub(crate) fn refuses_256(depth: u16) -> bool {
++    depth >= LIMIT || aggregator_cut()
++}
++
++pub(crate) fn refuses_128(total: u16) -> bool {
++    total >= LIMIT || REAL_RECURSIVE_LIMIT.load(Ordering::Relaxed) || aggregator_cut()
++}
++
++pub(crate) fn fold_enter(replacement: Option<&'static str>) -> bool {
++    match replacement {
++        Some(message) => {
++            FOLDS.with_borrow_mut(|folds| folds.push(message));
++            true
++        }
++        None => false,
++    }
++}
++
++pub(crate) fn fold_exit(entered: bool) {
++    if entered {
++        FOLDS.with_borrow_mut(|folds| {
++            folds.pop();
++        });
++    }
++}
++
++pub(crate) fn cutting() -> bool {
++    CUTTING.load(Ordering::Relaxed)
++}
++
++pub(crate) fn mark_parallel() {
++    if ACTIVE.load(Ordering::Relaxed) {
++        PARALLEL.store(true, Ordering::Relaxed);
++    }
++}
++
++pub(crate) fn worker_begin() {
++    reset_thread();
++    IN_WORKER.set(true);
++}
++
++pub(crate) fn worker_note(length: usize) {
++    if FIRST.with_borrow(Option::is_some) && CUT_LEN.get().is_none() {
++        CUT_LEN.set(Some(length));
++    }
++}
++
++pub(crate) fn worker_end(length: usize) -> Option<(usize, &'static str, String)> {
++    IN_WORKER.set(false);
++    worker_note(length);
++    let (code, message, _) = FIRST.with_borrow(Clone::clone)?;
++    Some((CUT_LEN.get().unwrap_or(length), code, message))
++}
++
++pub(crate) fn observed(
++    mut run: impl FnMut() -> Result<SafetyResult, CoreError>,
++) -> Result<SafetyResult, CoreError> {
++    let own = run();
++    if HITS_256.load(Ordering::SeqCst) + HITS_128.load(Ordering::SeqCst) == 0 {
++        return own;
++    }
++    if !PARALLEL.load(Ordering::SeqCst) {
++        let (code, message, work) = FIRST
++            .with_borrow(Clone::clone)
++            .unwrap_or(("protocol", RAW_MESSAGE.to_string(), None));
++        if code == "evaluation-budget" {
++            ACTIVE.store(false, Ordering::SeqCst);
++            REAL_RECURSIVE_LIMIT.store(true, Ordering::SeqCst);
++            let cut = run();
++            REAL_RECURSIVE_LIMIT.store(false, Ordering::SeqCst);
++            ACTIVE.store(true, Ordering::SeqCst);
++            *PUBLISHED.lock().unwrap() = Published::Cut(
++                match &cut {
++                    Ok(result) => Ok(result.clone()),
++                    Err(error) => Err((error.code.to_string(), error.message.clone())),
++                },
++                work,
++            );
++        } else {
++            *PUBLISHED.lock().unwrap() = Published::Hit(code, message);
++        }
++        return own;
++    }
++    ACTIVE.store(false, Ordering::SeqCst);
++    CUTTING.store(true, Ordering::SeqCst);
++    let cut = run();
++    CUTTING.store(false, Ordering::SeqCst);
++    ACTIVE.store(true, Ordering::SeqCst);
++    *PUBLISHED.lock().unwrap() = Published::Cut(
++        match &cut {
++            Ok(result) => Ok(result.clone()),
++            Err(error) => Err((error.code.to_string(), error.message.clone())),
++        },
++        None,
++    );
++    own
++}
+--- a/crates/rtlc/src/safety_expressions.rs
++++ b/crates/rtlc/src/safety_expressions.rs
+@@ -32,6 +32,7 @@
+ 
+ #[derive(Clone)]
+ pub(crate) struct CallFrame {
++    id: u64,
+     arguments: Vec<Argument>,
+     captures: Vec<Argument>,
+ }
+@@ -90,18 +91,30 @@
+     }
+ }
+ 
++fn observed_nodes<T: 'static>(result: &Result<T, CoreError>, arena: &Arena) -> Option<usize> {
++    let value = result.as_ref().ok()? as &dyn std::any::Any;
++    if let Some(scalar) = value.downcast_ref::<Scalar>() {
++        let mut nodes = 0;
++        arena.observed_nodes(*scalar, &mut nodes);
++        return Some(nodes);
++    }
++    value
++        .downcast_ref::<lazy::FunctionValue>()
++        .and_then(|function| function.observed_nodes(arena))
++}
++
+ #[inline(never)]
+-fn evaluate_forwarded<T>(
++fn evaluate_forwarded<T: 'static>(
+     mut reference: Reference,
+     mut ctx: EvalContext<'_>,
+     arena: &mut Arena,
+     evaluate: fn(&Expression, EvalContext<'_>, &mut Arena) -> Result<T, CoreError>,
+ ) -> Result<T, CoreError> {
+     loop {
+-        let argument = ctx
++        let owner = ctx
+             .frame
+-            .ok_or_else(|| CoreError::protocol("Missing lexical call frame"))?
+-            .binding(reference)?;
++            .ok_or_else(|| CoreError::protocol("Missing lexical call frame"))?;
++        let argument = owner.binding(reference)?;
+         arena.consume(1)?;
+         let inner = EvalContext {
+             locals: &argument.locals,
+@@ -110,7 +123,22 @@
+             ..ctx
+         };
+         let Some(next) = argument.expression.reference() else {
+-            return evaluate(&argument.expression, inner, arena);
++            let token = crate::predict::demand(
++                crate::predict::use_of(std::any::type_name::<T>()),
++                owner.id,
++                reference.captured,
++                reference.slot,
++                ctx.prime,
++                arena.work,
++            );
++            let result = evaluate(&argument.expression, inner, arena);
++            crate::predict::settle(
++                token,
++                result.is_ok(),
++                observed_nodes(&result, arena),
++                arena.work,
++            );
++            return result;
+         };
+         inner.check_nesting(arena)?;
+         reference = next;
+@@ -144,6 +172,7 @@
+             .cloned()
+             .map(Arc::new);
+         Self {
++            id: crate::predict::fresh_frame(),
+             arguments: arguments
+                 .iter()
+                 .map(|value| Argument::new(value, context, parent.clone()))
+@@ -179,16 +208,22 @@
+         arena.metadata.is_none() && arena.definitions.is_empty() && self.frame.is_none()
+     }
+     #[inline]
+-    fn refuse_excess_nesting(&self) -> Result<(), CoreError> {
++    fn refuse_excess_nesting(&self, work: u32) -> Result<(), CoreError> {
++        crate::probe::record(self.evaluation_depth, self.nesting_depth());
+         if self.nesting_depth() >= RECURSIVE_DEPTH_LIMIT {
+             if self.recursive {
+-                return Err(CoreError {
+-                    code: "evaluation-budget",
+-                    message: "Recursive safety evaluation nesting exceeds 128".into(),
+-                });
+-            }
+-            if self.evaluation_depth >= DEPTH_LIMIT {
+-                return Err(CoreError::protocol("Safety evaluation nesting exceeds 256"));
++                crate::probe::hit_128(work);
++                if crate::probe::refuses_128(self.nesting_depth()) {
++                    return Err(CoreError {
++                        code: "evaluation-budget",
++                        message: "Recursive safety evaluation nesting exceeds 128".into(),
++                    });
++                }
++            } else if self.evaluation_depth >= DEPTH_LIMIT {
++                crate::probe::hit_256();
++                if crate::probe::refuses_256(self.evaluation_depth) {
++                    return Err(CoreError::protocol("Safety evaluation nesting exceeds 256"));
++                }
+             }
+         }
+         Ok(())
+@@ -198,19 +233,20 @@
+         if self.nesting_is_unbounded(arena) {
+             return Ok(());
+         }
+-        self.refuse_excess_nesting()
++        self.refuse_excess_nesting(arena.work)
+     }
+     #[inline]
+     pub(crate) fn descend(&mut self, arena: &Arena) -> Result<(), CoreError> {
+         if self.nesting_is_unbounded(arena) {
+             return Ok(());
+         }
+-        self.refuse_excess_nesting()?;
++        self.refuse_excess_nesting(arena.work)?;
+         self.evaluation_depth += 1;
+         Ok(())
+     }
+     fn read(self, slot: usize, next: bool) -> Result<Scalar, CoreError> {
+         if next || self.prime {
++            crate::predict::next_read();
+             self.next
+                 .get(slot)
+                 .copied()
+@@ -948,7 +984,7 @@
+         }
+     }
+ 
+-    fn eval_reference<T>(
++    fn eval_reference<T: 'static>(
+         &self,
+         ctx: EvalContext<'_>,
+         arena: &mut Arena,
+@@ -988,7 +1024,18 @@
+                 let DefinitionBody::Expression(body) = &definition.body else {
+                     return Err(CoreError::protocol("Invalid safety call body kind"));
+                 };
+-                evaluate(
++                let token = match ctx.frame {
++                    Some(caller) if arguments.is_empty() => crate::predict::call_demand(
++                        crate::predict::use_of(std::any::type_name::<T>()),
++                        caller.id,
++                        std::ptr::from_ref(definition) as usize,
++                        (captures.to_vec(), ctx.locals.to_vec(), ctx.old),
++                        ctx.prime,
++                        arena.work,
++                    ),
++                    _ => crate::predict::Token::Inert,
++                };
++                let result = evaluate(
+                     body,
+                     EvalContext {
+                         recursive: ctx.recursive || definition.recursive,
+@@ -998,7 +1045,14 @@
+                         ..ctx
+                     },
+                     arena,
+-                )
++                );
++                crate::predict::settle(
++                    token,
++                    result.is_ok(),
++                    observed_nodes(&result, arena),
++                    arena.work,
++                );
++                result
+             }
+             Self::Parameter { slot } => {
+                 evaluate_forwarded(Reference::argument(*slot), ctx, arena, evaluate)
+@@ -1243,6 +1297,7 @@
+         Ok(Scalar::Bool(result))
+     }
+     fn eval_enabled(&self, ctx: EvalContext<'_>, arena: &mut Arena) -> Result<Scalar, CoreError> {
++        let _no_reuse = crate::predict::NoReuse::enter();
+         let old = if arena.metadata.is_some() || !arena.definitions.is_empty() {
+             ctx.old
+         } else {
+@@ -1254,6 +1309,7 @@
+                 subscript,
+             } => {
+                 let current = if ctx.current.is_empty() || ctx.prime {
++                    crate::predict::next_read();
+                     ctx.next
+                         .iter()
+                         .map(|value| {
+@@ -1631,14 +1687,16 @@
+                 arena.tick()?;
+                 locals.push(result);
+                 locals.push(element);
+-                result = body
+-                    .eval(
+-                        EvalContext {
+-                            locals: &locals,
+-                            ..ctx
+-                        },
+-                        arena,
+-                    )
++                let entered = crate::probe::fold_enter(replacement);
++                let evaluated = body.eval(
++                    EvalContext {
++                        locals: &locals,
++                        ..ctx
++                    },
++                    arena,
++                );
++                crate::probe::fold_exit(entered);
++                result = evaluated
+                     .map_err(|error| match replacement {
+                         Some(message)
+                             if error.code != "budget"
+--- a/crates/rtlc/src/safety_lazy.rs
++++ b/crates/rtlc/src/safety_lazy.rs
+@@ -56,6 +56,32 @@
+     domains: Vec<(Values, Option<usize>)>,
+     body: Arc<Expression>,
+     snapshot: Snapshot,
++}
++
++impl FunctionValue {
++    pub(super) fn observed_nodes(&self, arena: &Arena) -> Option<usize> {
++        fn add(function: &FunctionValue, arena: &Arena, total: &mut usize) -> bool {
++            if *total > crate::predict::NODE_LIMIT {
++                return true;
++            }
++            match function {
++                FunctionValue::Scalar(value) => {
++                    arena.observed_nodes(*value, total);
++                    true
++                }
++                FunctionValue::Lazy(_) => false,
++                FunctionValue::Composite(entries) => {
++                    *total += 1;
++                    entries.iter().all(|(key, value)| {
++                        arena.observed_nodes(*key, total);
++                        add(value, arena, total)
++                    })
++                }
++            }
++        }
++        let mut total = 0;
++        add(self, arena, &mut total).then_some(total)
++    }
+ }
+ 
+ impl Expression {
+--- a/crates/rtlc/src/safety_parallel.rs
++++ b/crates/rtlc/src/safety_parallel.rs
+@@ -32,6 +32,7 @@
+         self.values.clear();
+     }
+     fn push(&mut self, parent: usize, action: usize, values: &[Option<Scalar>]) {
++        crate::probe::worker_note(self.events.len());
+         self.events.push(Event::Candidate {
+             parent,
+             action,
+@@ -44,6 +45,7 @@
+ struct Buffer {
+     candidates: Candidates,
+     next: Vec<Option<Scalar>>,
++    cut: Option<(usize, &'static str, String)>,
+ }
+ 
+ impl Buffer {
+@@ -51,11 +53,13 @@
+         Self {
+             candidates: Candidates::default(),
+             next: vec![None; width],
++            cut: None,
+         }
+     }
+     fn reset(&mut self) {
+         self.candidates.clear();
+         self.next.fill(None);
++        self.cut = None;
+     }
+ }
+ 
+@@ -135,6 +139,19 @@
+                     })
+                     .collect()
+             });
++            crate::probe::mark_parallel();
++            if crate::probe::cutting() {
++                for buffer in workers.buffers.iter_mut().take(expansions.len()) {
++                    if let Some((length, code, message)) = buffer.cut.take() {
++                        buffer.candidates.events.truncate(length);
++                        buffer.candidates.events.push(Event::Error(if code == "protocol" {
++                            CoreError::protocol(&message)
++                        } else {
++                            CoreError { code, message }
++                        }));
++                    }
++                }
++            }
+             arena.work += expansions.iter().map(|delta| delta.work).sum::<u32>();
+             let candidates = workers
+                 .buffers
+@@ -183,6 +200,20 @@
+         worker: usize,
+         buffer: &mut Buffer,
+     ) -> ValueDelta {
++        crate::probe::worker_begin();
++        let delta = self.expand_range_observed(range, base, budget, worker, buffer);
++        buffer.cut = crate::probe::worker_end(buffer.candidates.events.len());
++        delta
++    }
++
++    fn expand_range_observed(
++        &self,
++        range: Range<usize>,
++        base: &Arena,
++        budget: &WorkBudget,
++        worker: usize,
++        buffer: &mut Buffer,
++    ) -> ValueDelta {
+         buffer.reset();
+         let mut arena = base.fork(budget, worker);
+         for parent in range {
+@@ -229,12 +260,14 @@
+                     Ok(true) => return arena.into_delta(),
+                     Ok(false) => {}
+                     Err(error) => {
++                        crate::probe::worker_note(buffer.candidates.events.len());
+                         buffer.candidates.events.push(Event::Error(error));
+                         return arena.into_delta();
+                     }
+                 }
+             }
+             if !enabled && self.program.check_deadlock {
++                crate::probe::worker_note(buffer.candidates.events.len());
+                 buffer.candidates.events.push(Event::Deadlock(parent));
+                 break;
+             }
+--- a/crates/rtlc/src/safety_values.rs
++++ b/crates/rtlc/src/safety_values.rs
+@@ -402,6 +402,29 @@
+                 .get(index as usize - self.offset)
+                 .ok_or_else(|| CoreError::protocol("Invalid interned value")),
+             _ => Err(CoreError::protocol("Expected a collection or string")),
++        }
++    }
++    pub(crate) fn observed_nodes(&self, value: Scalar, total: &mut usize) {
++        if *total > crate::predict::NODE_LIMIT {
++            return;
++        }
++        *total += 1;
++        if !matches!(value, Scalar::Ref(_)) {
++            return;
++        }
++        match self.cell(value) {
++            Ok(Cell::Set(elements)) => {
++                for element in elements {
++                    self.observed_nodes(*element, total);
++                }
++            }
++            Ok(Cell::Function(function)) => {
++                for (key, element) in function.iter() {
++                    self.observed_nodes(key, total);
++                    self.observed_nodes(element, total);
++                }
++            }
++            Ok(Cell::String(_) | Cell::ModelValue(_)) | Err(_) => {}
+         }
+     }
+     fn intern(&mut self, cell: Cell) -> Result<Scalar, CoreError> {
+@@ -1494,6 +1517,7 @@
+ }
+ 
+ fn work_exhausted() -> CoreError {
++    crate::probe::exhausted();
+     CoreError {
+         code: "budget",
+         message: "Safety work budget exhausted".into(),
+--- a/crates/rtlc/src/safety.rs
++++ b/crates/rtlc/src/safety.rs
+@@ -209,7 +209,12 @@
+         options: SafetyOptions,
+     ) -> Result<SafetyResult, CoreError> {
+         self.validate_options(options)?;
+-        self.check_measured::<NoCoverage>(bounds, options, None, None, None)
++        crate::probe::observed(|| {
++            crate::predict::begin_run();
++            let result = self.check_measured::<NoCoverage>(bounds, options, None, None, None);
++            crate::predict::conclude(&result);
++            result
++        })
+     }
+ 
+     fn validate_options(&self, options: SafetyOptions) -> Result<(), CoreError> {
+@@ -271,16 +276,19 @@
+         workers: usize,
+         cache: Option<&mut SafetyExpansionCache>,
+     ) -> Result<SafetyResult, CoreError> {
+-        self.check_measured::<NoCoverage>(
+-            bounds,
+-            SafetyOptions {
+-                workers,
+-                ..Default::default()
+-            },
+-            None,
+-            None,
+-            cache,
+-        )
++        let options = SafetyOptions {
++            workers,
++            ..Default::default()
++        };
++        if cache.is_some() {
++            return self.check_measured::<NoCoverage>(bounds, options, None, None, cache);
++        }
++        crate::probe::observed(|| {
++            crate::predict::begin_run();
++            let result = self.check_measured::<NoCoverage>(bounds, options, None, None, None);
++            crate::predict::conclude(&result);
++            result
++        })
+     }
+     /// Export only after a complete, unreduced check of this program.
+     pub fn reachable_graph(&self, bounds: SafetyBounds) -> Result<SafetyGraph, CoreError> {
+--- a/crates/rtlc/src/temporal.rs
++++ b/crates/rtlc/src/temporal.rs
+@@ -327,6 +327,7 @@
+                 Formula::True => {}
+                 Formula::False => continue 'alternative,
+                 Formula::Atom(expression, negative, lexical) => {
++                    let _no_reuse = crate::predict::NoReuse::enter();
+                     if expression
+                         .eval(
+                             EvalContext {

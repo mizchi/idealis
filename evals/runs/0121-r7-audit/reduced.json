@@ -1,0 +1,52 @@
+{
+ "note": "Outputs removed from evals/runs/0121-r7-* after the summaries were taken; the originals are under target/0121-r7-audit-raw (git-ignored local material). digest = sha256 over 'relative path sha256' lines of the sorted files.",
+ "removedFromRuns": {
+  "0121-r7-corpus": {
+   "files": 1,
+   "bytes": 208126,
+   "digest": "e3d89443aff7eab3cd546dcd111fa2323da4da50605ec82e101bb517a0411a95"
+  },
+  "0121-r7-corpus-2": {
+   "files": 468,
+   "bytes": 43604346,
+   "digest": "cfd84a9a227b61be194a9808feb85a034681167b64ad4cb77ac6256f0b6c0526"
+  },
+  "0121-r7-tlc-diff": {
+   "files": 1333,
+   "bytes": 1198042,
+   "digest": "8aa760835ecbaa06a7bcd4c1135de677e633c4c821a2002ed103ec01eac3bc42"
+  },
+  "0121-r7-temporal-parity": {
+   "files": 2,
+   "bytes": 2523897,
+   "digest": "81b757739926e1c3ec75a9223326a0fffc68ea368254364b6ff02ccccd497183"
+  }
+ },
+ "rawDirectory": {
+  "0121-r7-corpus": {
+   "files": 1,
+   "bytes": 208126,
+   "digest": "e3d89443aff7eab3cd546dcd111fa2323da4da50605ec82e101bb517a0411a95"
+  },
+  "0121-r7-corpus-2": {
+   "files": 468,
+   "bytes": 43604346,
+   "digest": "cfd84a9a227b61be194a9808feb85a034681167b64ad4cb77ac6256f0b6c0526"
+  },
+  "0121-r7-safety": {
+   "files": 3,
+   "bytes": 247869,
+   "digest": "8f2fc95d2448361677a05349b597e43599c08eb5db501eb9f02667db8b4c070e"
+  },
+  "0121-r7-temporal-parity": {
+   "files": 2,
+   "bytes": 2523897,
+   "digest": "81b757739926e1c3ec75a9223326a0fffc68ea368254364b6ff02ccccd497183"
+  },
+  "0121-r7-tlc-diff": {
+   "files": 1333,
+   "bytes": 1198042,
+   "digest": "8aa760835ecbaa06a7bcd4c1135de677e633c4c821a2002ed103ec01eac3bc42"
+  }
+ }
+}

@@ -1,0 +1,21 @@
+{
+ "runId": "0121-r7-local-grid",
+ "plan": "0121-call-by-need",
+ "planSha256": "6ede41640ae7631a50ef3f455fd86bf69f10bfc7c1c827461827012fd3655803",
+ "planRevision": "r7",
+ "models": "five checks of a private project, called A to E; names, paths, contents and subjects are not recorded",
+ "observationBuild": {
+  "description": "candidate-1 implementation with the value-size limit made settable at run time, plus a counter of the sizes of recorded candidates; not a product, not committed",
+  "binarySha256": null,
+  "binaryNote": "the binary was removed before the record was written; the sha256 below is that of the source diff of the build",
+  "sourceDiffSha256": "5177df9931585e9517e6c2271b94cefd2c70bf9b60e76d7b8fbeb097e38f24f7"
+ },
+ "execution": {
+  "hostOrder": "one run at a time on this host, one request per run, maxWork 4,294,967,295, RSS watchdog 4 GiB (never reached)",
+  "limits": "runs with limit 64 first, then the grid of limits, then a second pass for 128/256/512/1024/2048 and the unbounded rows"
+ },
+ "afterBuild": {
+  "description": "r7 product (value-size limit constant 256), the same snapshot binary as the r7 evaluation",
+  "binarySha256": "058f4ba1ee04a1a7635d30dafacd308c54d9ac5c3282d1f3a08d13edeb75610d"
+ }
+}

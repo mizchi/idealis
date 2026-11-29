@@ -1,0 +1,274 @@
+use crate::ir::{Expression, SafetyResult, Scalar};
+use crate::value::CoreError;
+use std::cell::{Cell, RefCell};
+use std::collections::HashMap;
+use std::sync::Mutex;
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+
+pub const NODE_LIMIT: usize = 256;
+pub const ARGUMENT_ONLY: bool = true;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub(crate) enum Use {
+    Value,
+    Function,
+    Membership,
+}
+
+pub(crate) fn use_of(type_name: &str) -> Use {
+    if type_name.ends_with("::Scalar") {
+        Use::Value
+    } else if type_name.ends_with("::FunctionValue") {
+        Use::Function
+    } else {
+        Use::Membership
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum State {
+    Evaluating,
+    Memoized,
+    NotMemoizable,
+}
+
+type ThunkKey = (u64, bool, usize, Use);
+type CallSlot = (u64, usize, Use);
+type CallKey = (Vec<Expression>, Vec<Scalar>, Option<Scalar>);
+
+struct CallRecord {
+    key: CallKey,
+    state: State,
+}
+
+#[derive(Default)]
+struct Model {
+    thunks: HashMap<ThunkKey, State>,
+    calls: HashMap<CallSlot, CallRecord>,
+    skipping: u32,
+}
+
+pub(crate) enum Token {
+    Inert,
+    Thunk { key: ThunkKey, next: u64 },
+    Call { slot: CallSlot, next: u64 },
+    Hit { work: u32 },
+}
+
+#[derive(Clone, Copy, Debug, Default)]
+pub struct Summary {
+    pub memo_hits: u32,
+    pub saved: u64,
+    pub predicted: Option<u64>,
+}
+
+thread_local! {
+    static MODEL: RefCell<Model> = RefCell::new(Model::default());
+    static NEXT_READS: Cell<u64> = const { Cell::new(0) };
+    static SAVED: Cell<u64> = const { Cell::new(0) };
+    static MEMO_HITS: Cell<u32> = const { Cell::new(0) };
+    static NO_REUSE: Cell<u32> = const { Cell::new(0) };
+}
+
+static FRAMES: AtomicU64 = AtomicU64::new(0);
+static POOL_SEEN: AtomicBool = AtomicBool::new(false);
+static SUMMARY: Mutex<Summary> = Mutex::new(Summary {
+    memo_hits: 0,
+    saved: 0,
+    predicted: None,
+});
+
+pub fn begin_run() {
+    MODEL.with_borrow_mut(|model| *model = Model::default());
+    NEXT_READS.set(0);
+    SAVED.set(0);
+    MEMO_HITS.set(0);
+    NO_REUSE.set(0);
+    POOL_SEEN.store(false, Ordering::SeqCst);
+    *SUMMARY.lock().unwrap() = Summary::default();
+}
+
+pub fn conclude(result: &Result<SafetyResult, CoreError>) {
+    let saved = SAVED.get();
+    let predicted = match result {
+        Ok(result)
+            if result.status != "bounded"
+                && !POOL_SEEN.load(Ordering::SeqCst)
+                && u64::from(result.work) >= saved =>
+        {
+            Some(u64::from(result.work) - saved)
+        }
+        _ => None,
+    };
+    *SUMMARY.lock().unwrap() = Summary {
+        memo_hits: MEMO_HITS.get(),
+        saved,
+        predicted,
+    };
+}
+
+pub fn summary() -> Summary {
+    *SUMMARY.lock().unwrap()
+}
+
+pub fn reported(unrefused_and_unexhausted: bool) -> String {
+    let summary = summary();
+    match summary.predicted {
+        Some(work) if unrefused_and_unexhausted => work.to_string(),
+        _ => "none".to_string(),
+    }
+}
+
+pub(crate) fn fresh_frame() -> u64 {
+    FRAMES.fetch_add(1, Ordering::Relaxed)
+}
+
+pub(crate) fn next_read() {
+    NEXT_READS.set(NEXT_READS.get() + 1);
+}
+
+pub(crate) struct NoReuse;
+
+impl NoReuse {
+    pub(crate) fn enter() -> Self {
+        NO_REUSE.set(NO_REUSE.get() + 1);
+        Self
+    }
+}
+
+impl Drop for NoReuse {
+    fn drop(&mut self) {
+        NO_REUSE.set(NO_REUSE.get() - 1);
+    }
+}
+
+fn in_pool() -> bool {
+    #[cfg(not(target_arch = "wasm32"))]
+    {
+        if rayon::current_thread_index().is_some() {
+            POOL_SEEN.store(true, Ordering::Relaxed);
+            return true;
+        }
+    }
+    false
+}
+
+fn refused(use_: Use, prime: bool) -> bool {
+    use_ == Use::Membership || prime || NO_REUSE.get() > 0
+}
+
+pub(crate) fn demand(
+    use_: Use,
+    frame: u64,
+    captured: bool,
+    slot: usize,
+    prime: bool,
+    work: u32,
+) -> Token {
+    if in_pool() || refused(use_, prime) {
+        return Token::Inert;
+    }
+    MODEL.with_borrow_mut(|model| {
+        if model.skipping > 0 {
+            return Token::Inert;
+        }
+        let key = (frame, captured, slot, use_);
+        match model.thunks.get(&key).copied() {
+            None => {
+                model.thunks.insert(key, State::Evaluating);
+                Token::Thunk {
+                    key,
+                    next: NEXT_READS.get(),
+                }
+            }
+            Some(State::Evaluating | State::NotMemoizable) => Token::Inert,
+            Some(State::Memoized) => {
+                model.skipping += 1;
+                Token::Hit { work }
+            }
+        }
+    })
+}
+
+pub(crate) fn call_demand(
+    use_: Use,
+    frame: u64,
+    definition: usize,
+    key: CallKey,
+    prime: bool,
+    work: u32,
+) -> Token {
+    if ARGUMENT_ONLY || in_pool() || refused(use_, prime) {
+        return Token::Inert;
+    }
+    MODEL.with_borrow_mut(|model| {
+        if model.skipping > 0 {
+            return Token::Inert;
+        }
+        let slot = (frame, definition, use_);
+        match model.calls.get(&slot) {
+            Some(record) if record.key == key => match record.state {
+                State::Evaluating | State::NotMemoizable => Token::Inert,
+                State::Memoized => {
+                    model.skipping += 1;
+                    Token::Hit { work }
+                }
+            },
+            Some(record) if record.state == State::Evaluating => Token::Inert,
+            _ => {
+                model.calls.insert(
+                    slot,
+                    CallRecord {
+                        key,
+                        state: State::Evaluating,
+                    },
+                );
+                Token::Call {
+                    slot,
+                    next: NEXT_READS.get(),
+                }
+            }
+        }
+    })
+}
+
+pub(crate) fn settle(token: Token, succeeded: bool, nodes: Option<usize>, work: u32) {
+    let flat = |next: u64| {
+        nodes.is_some_and(|nodes| nodes <= NODE_LIMIT) && NEXT_READS.get() == next
+    };
+    match token {
+        Token::Inert => {}
+        Token::Thunk { key, next } => MODEL.with_borrow_mut(|model| {
+            if succeeded {
+                let state = if flat(next) {
+                    State::Memoized
+                } else {
+                    State::NotMemoizable
+                };
+                model.thunks.insert(key, state);
+            } else {
+                model.thunks.remove(&key);
+            }
+        }),
+        Token::Call { slot, next } => MODEL.with_borrow_mut(|model| {
+            if succeeded {
+                if let Some(record) = model.calls.get_mut(&slot) {
+                    record.state = if flat(next) {
+                        State::Memoized
+                    } else {
+                        State::NotMemoizable
+                    };
+                }
+            } else {
+                model.calls.remove(&slot);
+            }
+        }),
+        Token::Hit { work: started } => MODEL.with_borrow_mut(|model| {
+            model.skipping -= 1;
+            if model.skipping == 0 {
+                SAVED.set(SAVED.get() + u64::from(work - started));
+                MEMO_HITS.set(MEMO_HITS.get() + 1);
+            }
+        }),
+    }
+}

@@ -1,0 +1,13 @@
+diff -ru --ex <after>/crates/rtlc/src/safety_expressions.rs crates/rtlc/src/safety_expressions.rs
+--- <after>/crates/rtlc/src/safety_expressions.rs	2026-11-27 00:34:10
++++ crates/rtlc/src/safety_expressions.rs	2026-11-27 08:09:53
+@@ -135,9 +135,6 @@
+                     _ => Begin::Evaluate,
+                 };
+             }
+-            if matches!(record.memo, Memo::Evaluating) {
+-                return Begin::Evaluate;
+-            }
+         }
+         table.get_or_insert_with(HashMap::new).insert(
+             self.definition,

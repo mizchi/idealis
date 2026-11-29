@@ -1,0 +1,12 @@
+diff -ru --ex <after>/crates/rtlc/src/safety_expressions.rs crates/rtlc/src/safety_expressions.rs
+--- <after>/crates/rtlc/src/safety_expressions.rs	2026-11-29 10:55:21
++++ crates/rtlc/src/safety_expressions.rs	2026-11-29 12:06:04
+@@ -1018,7 +1018,7 @@
+         match self {
+             Self::Literal { value } => Ok(*value),
+             Self::Read { slot, next } => {
+-                arena.reads_next |= *next || ctx.prime;
++                arena.reads_next |= false;
+                 ctx.read(*slot, *next)
+             }
+             Self::Bound { slot } => ctx

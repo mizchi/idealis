@@ -1,0 +1,12 @@
+{
+ "runId": "0121-r8-local-grid",
+ "plan": "0121-call-by-need",
+ "planSha256": "cfca6d02b661f88c6fc2bdc73c0434fa98dff5df04cfc9b234cb2b0a7148a5e0",
+ "planRevision": "r8",
+ "models": "five checks of a private project, called A to E; names, paths, contents and subjects are not recorded",
+ "afterBuild": {
+  "description": "r8 product (value-size limit constant 256, per-cell extents)",
+  "binarySha256": "b91e81d6893568ffb765e22246439121ba789c2cd3281cb1e1f7218893fc231c"
+ },
+ "observationGrid": "carried from run 0121-r7-local-grid (the rule's answer, 256, does not change)"
+}

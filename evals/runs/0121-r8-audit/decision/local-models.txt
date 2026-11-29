@@ -1,0 +1,9 @@
+local model A: value=31906516 function=27717472 mismatches=0 cells base=7274 forks=0 merged=0
+local model B: value=101007 function=16432 mismatches=0 cells base=1111 forks=0 merged=0
+local model C: value=142529804 function=177078035 mismatches=0 cells base=10277 forks=0 merged=0
+local model D: value=190999353 function=183193178 mismatches=0 cells base=47894 forks=0 merged=0
+local model E: value=205923716 function=145296564 mismatches=0 cells base=6615 forks=0 merged=0
+value {"decisions": 571460396, "recorded": 571458376, "mismatches": 0, "notFlat": 0, "le128": 571451767, "le256": 6609, "le512": 505, "over512": 1515}
+function {"decisions": 533301681, "recorded": 454570793, "mismatches": 0, "notFlat": 78730888, "le128": 533296807, "le256": 4874, "le512": 0, "over512": 0}
+registeredCells {"base": 73171, "forks": 0, "mergedIntoBase": 0}
+ok: 0 mismatches

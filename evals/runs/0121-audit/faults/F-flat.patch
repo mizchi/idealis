@@ -1,0 +1,53 @@
+diff -ru --ex <after>/crates/rtlc/src/safety_lazy.rs crates/rtlc/src/safety_lazy.rs
+--- <after>/crates/rtlc/src/safety_lazy.rs	2026-11-27 00:34:10
++++ crates/rtlc/src/safety_lazy.rs	2026-11-27 08:07:52
+@@ -5,6 +5,7 @@
+ use std::cell::RefCell;
+ use std::sync::Arc;
+ 
++#[derive(Clone)]
+ struct Snapshot {
+     current: Vec<Scalar>,
+     next: Vec<Option<Scalar>>,
+@@ -56,6 +57,7 @@
+     Composite(Vec<(Scalar, FunctionValue)>),
+ }
+ 
++#[derive(Clone)]
+ pub(super) struct LazyFunction {
+     domains: Vec<(Values, Option<usize>)>,
+     body: Arc<Expression>,
+@@ -65,6 +67,7 @@
+ #[derive(Clone)]
+ pub(super) enum FlatFunction {
+     Scalar(Scalar),
++    Lazy(Box<LazyFunction>),
+     Composite(Vec<(Scalar, FlatFunction)>),
+ }
+ 
+@@ -72,7 +75,7 @@
+     fn from_function(function: &FunctionValue) -> Option<Self> {
+         Some(match function {
+             FunctionValue::Scalar(value) => Self::Scalar(*value),
+-            FunctionValue::Lazy(_) => return None,
++            FunctionValue::Lazy(lazy) => Self::Lazy(lazy.clone()),
+             FunctionValue::Composite(entries) => Self::Composite(
+                 entries
+                     .iter()
+@@ -85,6 +88,7 @@
+     fn into_function(self) -> FunctionValue {
+         match self {
+             Self::Scalar(value) => FunctionValue::Scalar(value),
++            Self::Lazy(lazy) => FunctionValue::Lazy(lazy),
+             Self::Composite(entries) => FunctionValue::Composite(
+                 entries
+                     .into_iter()
+@@ -99,7 +103,7 @@
+     fn fits_memo(&self, arena: &Arena, remaining: &mut usize) -> bool {
+         match self {
+             Self::Scalar(value) => arena.spend_value_nodes(*value, remaining),
+-            Self::Lazy(_) => false,
++            Self::Lazy(_) => true,
+             Self::Composite(entries) => {
+                 let Some(left) = remaining.checked_sub(1) else {
+                     return false;

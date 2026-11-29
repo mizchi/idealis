@@ -1,0 +1,28 @@
+node --experimental-strip-types scripts/check-support.ts --dry-run
+rtla: 8 comparisons, 41 sources, 93177 chars
+rtla-compiler: 25 comparisons, 85 sources, 686341 chars
+[{"path":"pnpm-lock.yaml","code":"source-budget"},{"path":"pnpm-workspace.yaml","code":"source-budget"},{"path":"scripts/check-support.ts","code":"source-budget"},{"comparisonId":"rtlc-implementation-12","path":"crates/rtlc/SUPPORT.md","code":"excerpt-budget"}]
++ actual - expected
+
++ [
++   {
++     code: 'source-budget',
++     path: 'pnpm-lock.yaml'
++   },
++   {
++     code: 'source-budget',
++     path: 'pnpm-workspace.yaml'
++   },
++   {
++     code: 'source-budget',
++     path: 'scripts/check-support.ts'
++   },
++   {
++     code: 'excerpt-budget',
++     comparisonId: 'rtlc-implementation-12',
++     path: 'crates/rtlc/SUPPORT.md'
++   }
++ ]
+- []
+
+error: recipe `support-plan` failed on line 15 with exit code 3

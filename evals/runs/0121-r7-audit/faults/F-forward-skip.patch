@@ -1,0 +1,23 @@
+diff -ru --ex <after>/crates/rtlc/src/safety_expressions.rs crates/rtlc/src/safety_expressions.rs
+--- <after>/crates/rtlc/src/safety_expressions.rs	2026-11-29 10:55:21
++++ crates/rtlc/src/safety_expressions.rs	2026-11-29 12:07:11
+@@ -210,7 +210,6 @@
+             .frame
+             .ok_or_else(|| CoreError::protocol("Missing lexical call frame"))?
+             .binding(reference)?;
+-        arena.consume(1)?;
+         let inner = EvalContext {
+             locals: &argument.locals,
+             frame: argument.frame.as_ref(),
+@@ -227,7 +226,10 @@
+                 };
+                 continue;
+             }
+-            Resolution::Origin(slots) => slots,
++            Resolution::Origin(slots) => {
++                arena.consume(1)?;
++                slots
++            }
+         };
+         return match T::argument_memo(slots).filter(|_| inner.reuse && !inner.prime) {
+             Some(memo) => reuse(memo, arena, |arena| {

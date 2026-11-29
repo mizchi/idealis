@@ -1,0 +1,17 @@
+{
+  "status": "complete",
+  "plan": "0014-value-hash",
+  "sourceVersion": "ff1441d4a9bf3f093d533299e176686e4bc7bf3930886357afe5319ed0d7d3b5",
+  "files": [
+    {
+      "path": "manifest.json",
+      "sha256": "7a62fc2fbe352e5cf755691957a1794699370b61c75ba73f6303e7f691845ba2"
+    },
+    {
+      "path": "benchmark.json",
+      "sha256": "b784b67ed244f1b6ecc12994f92cc03ee22122146e54b6495150f6a624a149cc"
+    }
+  ],
+  "cases": 10,
+  "samples": 280
+}

@@ -1,0 +1,36 @@
+cell | before work | predicted | formula | after work | verdict
+V1-1 | 10 | 10 | 10 | 10 | predicted equals formula
+V1-2 | 15 | 13 | 13 | 13 | predicted equals formula
+V1-3 | 24 | 16 | 16 | 16 | predicted equals formula
+V1-4 | 41 | 19 | 19 | 19 | predicted equals formula
+V1-5 | 74 | 22 | 22 | 22 | predicted equals formula
+V1-6 | 139 | 25 | 25 | 25 | predicted equals formula
+V2-1 | 47 | 32 | 32 | 32 | predicted equals formula
+V2-2 | 234 | 49 | 49 | 49 | predicted equals formula
+V2-3 | 1351 | 66 | 66 | 66 | predicted equals formula
+V2-4 | 8048 | 83 | 83 | 83 | predicted equals formula
+V2-5 | 48225 | 100 | 100 | 100 | predicted equals formula
+V2-6 | 289282 | 117 | 117 | 117 | predicted equals formula
+V3-1 | 8 | 8 | 8 | 8 | predicted equals formula
+V3-2 | 12 | 12 | 12 | 12 | predicted equals formula
+V3-3 | 20 | 20 | 20 | 20 | predicted equals formula
+V3-4 | 36 | 36 | 36 | 36 | predicted equals formula
+V3-5 | 68 | 68 | 68 | 68 | predicted equals formula
+V3-6 | 132 | 132 | 132 | 132 | predicted equals formula
+V4-1 | 257 | 152 | 152 | 152 | predicted equals formula
+V4-2 | 8934 | 289 | 289 | 289 | predicted equals formula
+V4-3 | 321271 | 426 | 426 | 426 | predicted equals formula
+V4-4 | 11565368 | 563 | 563 | 563 | predicted equals formula
+V4-5 | 416352825 | 700 | 700 | 700 | predicted equals formula
+V4-6 | ? | none | 837 | 837 | predicted none (before exhausted its budget)
+sharing-work-1 | 12 | 12 | 12 | 12 | predicted equals formula
+sharing-work-2 | 20 | 20 | 20 | 20 | predicted equals formula
+sharing-work-3 | 36 | 36 | 36 | 36 | predicted equals formula
+sharing-work-4 | 68 | 68 | 68 | 68 | predicted equals formula
+sharing-work-5 | 132 | 132 | 132 | 132 | predicted equals formula
+sharing-work-6 | 260 | 260 | 260 | 260 | predicted equals formula
+sharing-work-7 | 516 | 516 | 516 | 516 | predicted equals formula
+sharing-work-8 | 1028 | 1028 | 1028 | 1028 | predicted equals formula
+sharing-work-9 | 2052 | 2052 | 2052 | 2052 | predicted equals formula
+sharing-work-10 | 4100 | 4100 | 4100 | 4100 | predicted equals formula
+cells 34 problems 0

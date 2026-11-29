@@ -1,0 +1,11 @@
+OK  crates/rtlc/src/safety_definition_tests.rs
+OK  crates/rtlc/tests/call_by_need_sharing.rs
+OK  crates/rtlc/tests/stack_programs/mod.rs
+OK  crates/rtlc/tests/evaluation_stack.rs
+OK  crates/rtlc/tests/call_by_need.rs
+OK  crates/rtla-compiler/tests/call_by_need.rs
+OK  evals/experiments/call-by-need/oracle-0121.patch
+OK  evals/experiments/call-by-need/oracle-0121/predict.rs.txt
+OK  evals/experiments/call-by-need/memo-copy-0121/harness.rs.txt
+OK  evals/experiments/call-by-need/faults-0121/faults.py
+OK  evals/experiments/call-by-need/bench-inputs-0121.py

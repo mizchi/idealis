@@ -1,0 +1,338 @@
+REFUSED path paren-and-2: zero decisions
+REFUSED path flat-and-2: zero decisions
+REFUSED path paren-or-2: zero decisions
+REFUSED path flat-or-2: zero decisions
+REFUSED path if-chain-2: zero decisions
+REFUSED path case-other-2: zero decisions
+REFUSED path paren-and-3: zero decisions
+REFUSED path flat-and-3: zero decisions
+REFUSED path paren-or-3: zero decisions
+REFUSED path flat-or-3: zero decisions
+REFUSED path if-chain-3: zero decisions
+REFUSED path case-other-3: zero decisions
+REFUSED path paren-and-4: zero decisions
+REFUSED path flat-and-4: zero decisions
+REFUSED path paren-or-4: zero decisions
+REFUSED path flat-or-4: zero decisions
+REFUSED path if-chain-4: zero decisions
+REFUSED path case-other-4: zero decisions
+REFUSED path paren-and-24: zero decisions
+REFUSED path flat-and-24: zero decisions
+REFUSED path paren-or-24: zero decisions
+REFUSED path flat-or-24: zero decisions
+REFUSED path if-chain-24: zero decisions
+REFUSED path case-other-24: zero decisions
+REFUSED path paren-and-25: zero decisions
+REFUSED path flat-and-25: zero decisions
+REFUSED path paren-or-25: zero decisions
+REFUSED path flat-or-25: zero decisions
+REFUSED path if-chain-25: zero decisions
+REFUSED path case-other-25: zero decisions
+REFUSED path paren-and-38: zero decisions
+REFUSED path flat-and-38: zero decisions
+REFUSED path paren-or-38: zero decisions
+REFUSED path flat-or-38: zero decisions
+REFUSED path if-chain-38: zero decisions
+REFUSED path case-other-38: zero decisions
+REFUSED path paren-and-39: zero decisions
+REFUSED path flat-and-39: zero decisions
+REFUSED path paren-or-39: zero decisions
+REFUSED path flat-or-39: zero decisions
+REFUSED path if-chain-39: zero decisions
+REFUSED path case-other-39: zero decisions
+REFUSED path paren-and-40: zero decisions
+REFUSED path flat-and-40: zero decisions
+REFUSED path paren-or-40: zero decisions
+REFUSED path flat-or-40: zero decisions
+REFUSED path if-chain-40: zero decisions
+REFUSED path case-other-40: zero decisions
+REFUSED path paren-and-44: zero decisions
+REFUSED path flat-and-44: zero decisions
+REFUSED path paren-or-44: zero decisions
+REFUSED path flat-or-44: zero decisions
+REFUSED path if-chain-44: zero decisions
+REFUSED path case-other-44: zero decisions
+REFUSED path paren-and-47: zero decisions
+REFUSED path flat-and-47: zero decisions
+REFUSED path paren-or-47: zero decisions
+REFUSED path flat-or-47: zero decisions
+REFUSED path if-chain-47: zero decisions
+REFUSED path case-other-47: zero decisions
+REFUSED path paren-and-48: zero decisions
+REFUSED path flat-and-48: zero decisions
+REFUSED path paren-or-48: zero decisions
+REFUSED path flat-or-48: zero decisions
+REFUSED path if-chain-48: zero decisions
+REFUSED path case-other-48: zero decisions
+REFUSED path paren-and-49: zero decisions
+REFUSED path flat-and-49: zero decisions
+REFUSED path paren-or-49: zero decisions
+REFUSED path flat-or-49: zero decisions
+REFUSED path if-chain-49: zero decisions
+REFUSED path case-other-49: zero decisions
+REFUSED path paren-and-54: zero decisions
+REFUSED path flat-and-54: zero decisions
+REFUSED path paren-or-54: zero decisions
+REFUSED path flat-or-54: zero decisions
+REFUSED path if-chain-54: zero decisions
+REFUSED path case-other-54: zero decisions
+REFUSED path paren-and-61: zero decisions
+REFUSED path flat-and-61: zero decisions
+REFUSED path paren-or-61: zero decisions
+REFUSED path flat-or-61: zero decisions
+REFUSED path if-chain-61: zero decisions
+REFUSED path case-other-61: zero decisions
+REFUSED path flat-and-62: zero decisions
+REFUSED path flat-or-62: zero decisions
+REFUSED path case-other-62: zero decisions
+REFUSED path boolean-and-false-1-paren: zero decisions
+REFUSED path boolean-and-false-1-flat: zero decisions
+REFUSED path boolean-and-false-skips-1-paren: zero decisions
+REFUSED path boolean-and-false-skips-1-flat: zero decisions
+REFUSED path boolean-and-error-1-paren: zero decisions
+REFUSED path boolean-and-error-1-flat: zero decisions
+REFUSED path boolean-and-error-first-1-paren: zero decisions
+REFUSED path boolean-and-error-first-1-flat: zero decisions
+REFUSED path boolean-or-true-skips-1-paren: zero decisions
+REFUSED path boolean-or-true-skips-1-flat: zero decisions
+REFUSED path boolean-selects-1-if: zero decisions
+REFUSED path boolean-selects-1-case: zero decisions
+REFUSED path boolean-condition-error-1-if: zero decisions
+REFUSED path boolean-condition-error-1-case: zero decisions
+REFUSED path boolean-and-false-22-paren: zero decisions
+REFUSED path boolean-and-false-22-flat: zero decisions
+REFUSED path boolean-and-false-skips-22-paren: zero decisions
+REFUSED path boolean-and-false-skips-22-flat: zero decisions
+REFUSED path boolean-and-error-22-paren: zero decisions
+REFUSED path boolean-and-error-22-flat: zero decisions
+REFUSED path boolean-and-error-first-22-paren: zero decisions
+REFUSED path boolean-and-error-first-22-flat: zero decisions
+REFUSED path boolean-or-true-skips-22-paren: zero decisions
+REFUSED path boolean-or-true-skips-22-flat: zero decisions
+REFUSED path boolean-selects-22-if: zero decisions
+REFUSED path boolean-selects-22-case: zero decisions
+REFUSED path boolean-condition-error-22-if: zero decisions
+REFUSED path boolean-condition-error-22-case: zero decisions
+REFUSED path boolean-and-false-23-paren: zero decisions
+REFUSED path boolean-and-false-23-flat: zero decisions
+REFUSED path boolean-and-false-skips-23-paren: zero decisions
+REFUSED path boolean-and-false-skips-23-flat: zero decisions
+REFUSED path boolean-and-error-23-paren: zero decisions
+REFUSED path boolean-and-error-23-flat: zero decisions
+REFUSED path boolean-and-error-first-23-paren: zero decisions
+REFUSED path boolean-and-error-first-23-flat: zero decisions
+REFUSED path boolean-or-true-skips-23-paren: zero decisions
+REFUSED path boolean-or-true-skips-23-flat: zero decisions
+REFUSED path boolean-selects-23-if: zero decisions
+REFUSED path boolean-selects-23-case: zero decisions
+REFUSED path boolean-condition-error-23-if: zero decisions
+REFUSED path boolean-condition-error-23-case: zero decisions
+REFUSED path boolean-and-false-44-paren: zero decisions
+REFUSED path boolean-and-false-44-flat: zero decisions
+REFUSED path boolean-and-error-44-paren: zero decisions
+REFUSED path boolean-and-error-44-flat: zero decisions
+REFUSED path boolean-or-true-skips-44-paren: zero decisions
+REFUSED path boolean-or-true-skips-44-flat: zero decisions
+REFUSED path boolean-selects-44-if: zero decisions
+REFUSED path boolean-selects-44-case: zero decisions
+REFUSED path boolean-condition-error-44-if: zero decisions
+REFUSED path boolean-condition-error-44-case: zero decisions
+REFUSED path division-and-false-skips-1-paren: zero decisions
+REFUSED path division-and-false-skips-1-flat: zero decisions
+REFUSED path division-and-error-1-paren: zero decisions
+REFUSED path division-and-error-1-flat: zero decisions
+REFUSED path division-and-error-first-1-paren: zero decisions
+REFUSED path division-and-error-first-1-flat: zero decisions
+REFUSED path division-or-true-skips-1-paren: zero decisions
+REFUSED path division-or-true-skips-1-flat: zero decisions
+REFUSED path division-selects-1-if: zero decisions
+REFUSED path division-selects-1-case: zero decisions
+REFUSED path division-condition-error-1-if: zero decisions
+REFUSED path division-condition-error-1-case: zero decisions
+REFUSED path division-and-false-skips-22-paren: zero decisions
+REFUSED path division-and-false-skips-22-flat: zero decisions
+REFUSED path division-and-error-22-paren: zero decisions
+REFUSED path division-and-error-22-flat: zero decisions
+REFUSED path division-and-error-first-22-paren: zero decisions
+REFUSED path division-and-error-first-22-flat: zero decisions
+REFUSED path division-or-true-skips-22-paren: zero decisions
+REFUSED path division-or-true-skips-22-flat: zero decisions
+REFUSED path division-selects-22-if: zero decisions
+REFUSED path division-selects-22-case: zero decisions
+REFUSED path division-condition-error-22-if: zero decisions
+REFUSED path division-condition-error-22-case: zero decisions
+REFUSED path division-and-false-skips-23-paren: zero decisions
+REFUSED path division-and-false-skips-23-flat: zero decisions
+REFUSED path division-and-error-23-paren: zero decisions
+REFUSED path division-and-error-23-flat: zero decisions
+REFUSED path division-and-error-first-23-paren: zero decisions
+REFUSED path division-and-error-first-23-flat: zero decisions
+REFUSED path division-or-true-skips-23-paren: zero decisions
+REFUSED path division-or-true-skips-23-flat: zero decisions
+REFUSED path division-selects-23-if: zero decisions
+REFUSED path division-selects-23-case: zero decisions
+REFUSED path division-condition-error-23-if: zero decisions
+REFUSED path division-condition-error-23-case: zero decisions
+REFUSED path division-and-error-44-paren: zero decisions
+REFUSED path division-and-error-44-flat: zero decisions
+REFUSED path division-or-true-skips-44-paren: zero decisions
+REFUSED path division-or-true-skips-44-flat: zero decisions
+REFUSED path division-selects-44-if: zero decisions
+REFUSED path division-selects-44-case: zero decisions
+REFUSED path division-condition-error-44-if: zero decisions
+REFUSED path division-condition-error-44-case: zero decisions
+REFUSED path next-and-paren-44: zero decisions
+REFUSED path next-and-flat-44: zero decisions
+REFUSED path next-and-bulleted-44: zero decisions
+REFUSED path next-binders-paren-44: zero decisions
+REFUSED path next-binders-flat-44: zero decisions
+REFUSED path next-binders-bulleted-44: zero decisions
+REFUSED path next-or-paren-44: zero decisions
+REFUSED path next-or-flat-44: zero decisions
+REFUSED path next-if-54: zero decisions
+REFUSED path next-case-54: zero decisions
+REFUSED path enabled-and-paren-44: zero decisions
+REFUSED path enabled-and-flat-44: zero decisions
+REFUSED path specification-paren-45: zero decisions
+REFUSED path specification-flat-45: zero decisions
+REFUSED path membership-if-44: zero decisions
+REFUSED path membership-case-44: zero decisions
+REFUSED path mixed-and-44: zero decisions
+REFUSED path negation-38: zero decisions
+REFUSED path alternating-38: zero decisions
+REFUSED path right-and-30: zero decisions
+REFUSED path union-38: zero decisions
+REFUSED path if-then-38: zero decisions
+REFUSED path let-between-and-10: zero decisions
+REFUSED path limit-next-or-flat-4096: zero decisions
+REFUSED path flat-and-100: zero decisions
+REFUSED path flat-or-100: zero decisions
+REFUSED path flat-and-127: zero decisions
+REFUSED path flat-or-127: zero decisions
+REFUSED path flat-and-128: zero decisions
+REFUSED path flat-or-128: zero decisions
+REFUSED path case-other-100: zero decisions
+REFUSED path case-other-126: zero decisions
+REFUSED path case-other-127: zero decisions
+REFUSED path split-if-2x38: zero decisions
+REFUSED path split-and-2x38: zero decisions
+REFUSED path split-if-2x47: zero decisions
+REFUSED path split-and-2x47: zero decisions
+REFUSED path split-if-3x38: zero decisions
+REFUSED path split-and-3x38: zero decisions
+REFUSED path split-if-3x40: zero decisions
+REFUSED path split-and-3x40: zero decisions
+REFUSED path split-if-3x41: zero decisions
+REFUSED path split-and-3x41: zero decisions
+REFUSED path split-if-4x30: zero decisions
+REFUSED path split-and-4x30: zero decisions
+REFUSED path split-if-4x31: zero decisions
+REFUSED path split-and-4x31: zero decisions
+REFUSED path split-if-5x24: zero decisions
+REFUSED path split-and-5x24: zero decisions
+REFUSED path split-if-5x25: zero decisions
+REFUSED path split-and-5x25: zero decisions
+REFUSED path and-false-1: zero decisions
+REFUSED path and-false-skips-1: zero decisions
+REFUSED path and-error-first-1: zero decisions
+REFUSED path and-non-boolean-1: zero decisions
+REFUSED path or-true-skips-1: zero decisions
+REFUSED path if-selects-1: zero decisions
+REFUSED path if-condition-non-boolean-1: zero decisions
+REFUSED path if-condition-error-1: zero decisions
+REFUSED path and-false-27: zero decisions
+REFUSED path and-false-skips-27: zero decisions
+REFUSED path and-error-first-27: zero decisions
+REFUSED path and-non-boolean-27: zero decisions
+REFUSED path or-true-skips-27: zero decisions
+REFUSED path if-selects-27: zero decisions
+REFUSED path if-condition-non-boolean-27: zero decisions
+REFUSED path if-condition-error-27: zero decisions
+REFUSED path and-false-28: zero decisions
+REFUSED path and-false-skips-28: zero decisions
+REFUSED path and-error-first-28: zero decisions
+REFUSED path and-non-boolean-28: zero decisions
+REFUSED path or-true-skips-28: zero decisions
+REFUSED path if-selects-28: zero decisions
+REFUSED path if-condition-non-boolean-28: zero decisions
+REFUSED path if-condition-error-28: zero decisions
+REFUSED path and-false-54: zero decisions
+REFUSED path and-false-skips-54: zero decisions
+REFUSED path and-error-first-54: zero decisions
+REFUSED path and-non-boolean-54: zero decisions
+REFUSED path or-true-skips-54: zero decisions
+REFUSED path if-selects-54: zero decisions
+REFUSED path if-condition-non-boolean-54: zero decisions
+REFUSED path if-condition-error-54: zero decisions
+REFUSED path membership-if-54: zero decisions
+REFUSED path lazy-body-if-54: zero decisions
+REFUSED path calls-127: zero decisions
+REFUSED path calls-128: zero decisions
+REFUSED path calls-129: zero decisions
+REFUSED path hop-168: zero decisions
+REFUSED path hop-169: zero decisions
+REFUSED path hop-invariant-168: zero decisions
+REFUSED path hop-invariant-169: zero decisions
+REFUSED path unevaluated-if-300: zero decisions
+REFUSED path unevaluated-and-300: zero decisions
+REFUSED path unchanged-6: zero decisions
+REFUSED path unchanged-7: zero decisions
+REFUSED path unchanged-8: zero decisions
+REFUSED path recursion-loop: zero decisions
+REFUSED path hop-invariant-125: zero decisions
+REFUSED path hop-126: zero decisions
+REFUSED path hop-invariant-126: zero decisions
+REFUSED path let-hop-84: zero decisions
+REFUSED path set-hop-10: zero decisions
+REFUSED path set-hop-124: zero decisions
+REFUSED path set-hop-249: zero decisions
+REFUSED path set-hop-250: zero decisions
+REFUSED path primed-hop-10: zero decisions
+REFUSED path primed-hop-124: zero decisions
+REFUSED path primed-hop-248: zero decisions
+REFUSED path primed-hop-249: zero decisions
+REFUSED path and-forward-right: zero decisions
+REFUSED path layers V3 1: zero decisions
+REFUSED path layers V3 2: zero decisions
+REFUSED path layers V3 6: zero decisions
+REFUSED path layers V3 10: zero decisions
+REFUSED path layers V3 14: zero decisions
+REFUSED path layers V3 18: zero decisions
+REFUSED path layers V3 22: zero decisions
+REFUSED path layers V3 26: zero decisions
+REFUSED path layers V3 30: zero decisions
+REFUSED path layers V3 31: zero decisions
+REFUSED path layers V3 35: zero decisions
+REFUSED path layers V3 36: zero decisions
+REFUSED path refusal V1 85: zero decisions
+REFUSED path refusal V2 42: zero decisions
+REFUSED path refusal V4 26: zero decisions
+REFUSED path sharing-work-0: zero decisions
+REFUSED path sharing-work-1: zero decisions
+REFUSED path sharing-work-2: zero decisions
+REFUSED path sharing-work-3: zero decisions
+REFUSED path sharing-work-8: zero decisions
+REFUSED path sharing-work-60: zero decisions
+REFUSED path x-enabled-arg: zero decisions
+REFUSED path x-next-init: zero decisions
+REFUSED path x-next-next: zero decisions
+REFUSED path x-next-nested: zero decisions
+REFUSED path layers-val V3 2: zero decisions
+REFUSED path layers-val V3 18: zero decisions
+REFUSED path layers-val V3 31: zero decisions
+REFUSED path layers-val V3 36: zero decisions
+REFUSED sweep-A-V3-1: zero decisions
+REFUSED sweep-A-V3-2: zero decisions
+REFUSED sweep-A-V3-6: zero decisions
+REFUSED sweep-A-V3-10: zero decisions
+REFUSED sweep-A-V3-14: zero decisions
+REFUSED sweep-A-V3-18: zero decisions
+REFUSED sweep-A-V3-22: zero decisions
+REFUSED sweep-A-V3-26: zero decisions
+REFUSED sweep-A-V3-30: zero decisions
+REFUSED sweep-A-V3-31: zero decisions
+REFUSED sweep-B-V1-85: zero decisions
+REFUSED sweep-B-V3-35: zero decisions
+REFUSED sweep-B-V3-36: zero decisions
+REFUSED sweep-B-V2-42: zero decisions
+REFUSED sweep-B-V4-26: zero decisions

@@ -1,0 +1,219 @@
+use crate::ir::SafetyResult;
+use crate::value::CoreError;
+use std::cell::{Cell, RefCell};
+use std::sync::Mutex;
+use std::sync::atomic::{AtomicBool, AtomicU16, AtomicU32, Ordering};
+
+pub const LIMIT: u16 = 4096;
+pub const RAW_MESSAGE: &str = "Safety evaluation nesting exceeds 256";
+pub const RECURSIVE_MESSAGE: &str = "Recursive safety evaluation nesting exceeds 128";
+
+static ACTIVE: AtomicBool = AtomicBool::new(true);
+static CUTTING: AtomicBool = AtomicBool::new(false);
+static PARALLEL: AtomicBool = AtomicBool::new(false);
+static REAL_RECURSIVE_LIMIT: AtomicBool = AtomicBool::new(false);
+static EXHAUSTED: AtomicBool = AtomicBool::new(false);
+static PEAK_DEPTH: AtomicU16 = AtomicU16::new(0);
+static PEAK_TOTAL: AtomicU16 = AtomicU16::new(0);
+static HITS_256: AtomicU32 = AtomicU32::new(0);
+static HITS_128: AtomicU32 = AtomicU32::new(0);
+static PUBLISHED: Mutex<Published> = Mutex::new(Published::Own);
+
+#[derive(Clone, Debug)]
+pub enum Published {
+    Own,
+    Hit(&'static str, String),
+    Cut(Result<SafetyResult, (String, String)>, Option<u32>),
+}
+
+pub struct Summary {
+    pub peak_depth: u16,
+    pub peak_total: u16,
+    pub hits_256: u32,
+    pub hits_128: u32,
+    pub exhausted: bool,
+    pub published: Published,
+}
+
+type First = (&'static str, String, Option<u32>);
+
+thread_local! {
+    static FOLDS: RefCell<Vec<&'static str>> = const { RefCell::new(Vec::new()) };
+    static FIRST: RefCell<Option<First>> = const { RefCell::new(None) };
+    static CUT_LEN: Cell<Option<usize>> = const { Cell::new(None) };
+    static IN_WORKER: Cell<bool> = const { Cell::new(false) };
+}
+
+pub fn begin() {
+    ACTIVE.store(true, Ordering::SeqCst);
+    CUTTING.store(false, Ordering::SeqCst);
+    PARALLEL.store(false, Ordering::SeqCst);
+    REAL_RECURSIVE_LIMIT.store(false, Ordering::SeqCst);
+    EXHAUSTED.store(false, Ordering::SeqCst);
+    PEAK_DEPTH.store(0, Ordering::SeqCst);
+    PEAK_TOTAL.store(0, Ordering::SeqCst);
+    HITS_256.store(0, Ordering::SeqCst);
+    HITS_128.store(0, Ordering::SeqCst);
+    *PUBLISHED.lock().unwrap() = Published::Own;
+    reset_thread();
+}
+
+fn reset_thread() {
+    FOLDS.with_borrow_mut(Vec::clear);
+    FIRST.with_borrow_mut(|first| *first = None);
+    CUT_LEN.set(None);
+}
+
+pub fn summary() -> Summary {
+    Summary {
+        peak_depth: PEAK_DEPTH.load(Ordering::SeqCst),
+        peak_total: PEAK_TOTAL.load(Ordering::SeqCst),
+        hits_256: HITS_256.load(Ordering::SeqCst),
+        hits_128: HITS_128.load(Ordering::SeqCst),
+        exhausted: EXHAUSTED.load(Ordering::SeqCst),
+        published: PUBLISHED.lock().unwrap().clone(),
+    }
+}
+
+#[inline]
+pub(crate) fn record(depth: u16, total: u16) {
+    if ACTIVE.load(Ordering::Relaxed) {
+        PEAK_DEPTH.fetch_max(depth, Ordering::Relaxed);
+        PEAK_TOTAL.fetch_max(total, Ordering::Relaxed);
+    }
+}
+
+pub(crate) fn exhausted() {
+    if ACTIVE.load(Ordering::Relaxed) {
+        EXHAUSTED.store(true, Ordering::Relaxed);
+    }
+}
+
+pub(crate) fn hit_256() {
+    if ACTIVE.load(Ordering::Relaxed) {
+        HITS_256.fetch_add(1, Ordering::Relaxed);
+    }
+    let diagnostic = FOLDS.with_borrow(|folds| folds.last().copied());
+    FIRST.with_borrow_mut(|first| {
+        if first.is_none() {
+            *first = Some((
+                "protocol",
+                diagnostic.unwrap_or(RAW_MESSAGE).to_string(),
+                None,
+            ));
+        }
+    });
+}
+
+pub(crate) fn hit_128(work: u32) {
+    if ACTIVE.load(Ordering::Relaxed) {
+        HITS_128.fetch_add(1, Ordering::Relaxed);
+    }
+    FIRST.with_borrow_mut(|first| {
+        if first.is_none() {
+            *first = Some(("evaluation-budget", RECURSIVE_MESSAGE.to_string(), Some(work)));
+        }
+    });
+}
+
+fn aggregator_cut() -> bool {
+    CUTTING.load(Ordering::Relaxed) && !IN_WORKER.get()
+}
+
+pub(crate) fn refuses_256(depth: u16) -> bool {
+    depth >= LIMIT || aggregator_cut()
+}
+
+pub(crate) fn refuses_128(total: u16) -> bool {
+    total >= LIMIT || REAL_RECURSIVE_LIMIT.load(Ordering::Relaxed) || aggregator_cut()
+}
+
+pub(crate) fn fold_enter(replacement: Option<&'static str>) -> bool {
+    match replacement {
+        Some(message) => {
+            FOLDS.with_borrow_mut(|folds| folds.push(message));
+            true
+        }
+        None => false,
+    }
+}
+
+pub(crate) fn fold_exit(entered: bool) {
+    if entered {
+        FOLDS.with_borrow_mut(|folds| {
+            folds.pop();
+        });
+    }
+}
+
+pub(crate) fn cutting() -> bool {
+    CUTTING.load(Ordering::Relaxed)
+}
+
+pub(crate) fn mark_parallel() {
+    if ACTIVE.load(Ordering::Relaxed) {
+        PARALLEL.store(true, Ordering::Relaxed);
+    }
+}
+
+pub(crate) fn worker_begin() {
+    reset_thread();
+    IN_WORKER.set(true);
+}
+
+pub(crate) fn worker_note(length: usize) {
+    if FIRST.with_borrow(Option::is_some) && CUT_LEN.get().is_none() {
+        CUT_LEN.set(Some(length));
+    }
+}
+
+pub(crate) fn worker_end(length: usize) -> Option<(usize, &'static str, String)> {
+    IN_WORKER.set(false);
+    worker_note(length);
+    let (code, message, _) = FIRST.with_borrow(Clone::clone)?;
+    Some((CUT_LEN.get().unwrap_or(length), code, message))
+}
+
+pub(crate) fn observed(
+    mut run: impl FnMut() -> Result<SafetyResult, CoreError>,
+) -> Result<SafetyResult, CoreError> {
+    let own = run();
+    if HITS_256.load(Ordering::SeqCst) + HITS_128.load(Ordering::SeqCst) == 0 {
+        return own;
+    }
+    if !PARALLEL.load(Ordering::SeqCst) {
+        let (code, message, work) = FIRST
+            .with_borrow(Clone::clone)
+            .unwrap_or(("protocol", RAW_MESSAGE.to_string(), None));
+        if code == "evaluation-budget" {
+            ACTIVE.store(false, Ordering::SeqCst);
+            REAL_RECURSIVE_LIMIT.store(true, Ordering::SeqCst);
+            let cut = run();
+            REAL_RECURSIVE_LIMIT.store(false, Ordering::SeqCst);
+            ACTIVE.store(true, Ordering::SeqCst);
+            *PUBLISHED.lock().unwrap() = Published::Cut(
+                match &cut {
+                    Ok(result) => Ok(result.clone()),
+                    Err(error) => Err((error.code.to_string(), error.message.clone())),
+                },
+                work,
+            );
+        } else {
+            *PUBLISHED.lock().unwrap() = Published::Hit(code, message);
+        }
+        return own;
+    }
+    ACTIVE.store(false, Ordering::SeqCst);
+    CUTTING.store(true, Ordering::SeqCst);
+    let cut = run();
+    CUTTING.store(false, Ordering::SeqCst);
+    ACTIVE.store(true, Ordering::SeqCst);
+    *PUBLISHED.lock().unwrap() = Published::Cut(
+        match &cut {
+            Ok(result) => Ok(result.clone()),
+            Err(error) => Err((error.code.to_string(), error.message.clone())),
+        },
+        None,
+    );
+    own
+}

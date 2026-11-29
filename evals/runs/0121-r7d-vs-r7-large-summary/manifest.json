@@ -1,0 +1,33 @@
+{
+ "runId": "0121-r7d-vs-r7-large-summary",
+ "plan": "0121-call-by-need",
+ "planSha256": "6ede41640ae7631a50ef3f455fd86bf69f10bfc7c1c827461827012fd3655803",
+ "planRevision": "r7 with fallback (d)",
+ "criterion": {
+  "metadata": [
+   {
+    "binarySha256": "9a55a343832963751d77b01c85a74eb5a0238f4fb10d8dc5ef2212c8a8edbfac",
+    "benchSha256": "2c98a88b5767c9ce73fc0e17c3622baf1c1925624e4b8ff1842a5f1513c79c7b"
+   },
+   {
+    "binarySha256": "a40725646618e7fad4fc14a90c6bf0481a4fc895a7ce86d21d3d93aaec43ef3d",
+    "benchSha256": "2c98a88b5767c9ce73fc0e17c3622baf1c1925624e4b8ff1842a5f1513c79c7b"
+   }
+  ],
+  "filter": "search/v2-large",
+  "inputPath": ".artifacts/criterion-safety/inputs.json",
+  "inputSha256": "ce3de7fc6ec14443bb3efe5e769461ccdef8fe759140e7fc9aa05c6d2541be06",
+  "cpu": "Apple M5 Pro",
+  "sampleSize": 20,
+  "warmupMs": 500,
+  "measurementMs": 1000,
+  "order": [
+   "before",
+   "after",
+   "after",
+   "before"
+  ]
+ },
+ "loadStart": "13:04  up 13 days, 53 mins, 6 users, load averages: 2.62 4.30 4.93",
+ "loadEnd": "13:05  up 13 days, 53 mins, 6 users, load averages: 2.43 4.09 4.83"
+}

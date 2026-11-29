@@ -1,0 +1,12 @@
+diff -ru --ex <after>/crates/rtlc/src/safety_expressions.rs crates/rtlc/src/safety_expressions.rs
+--- <after>/crates/rtlc/src/safety_expressions.rs	2026-11-27 00:34:10
++++ crates/rtlc/src/safety_expressions.rs	2026-11-27 08:11:38
+@@ -174,7 +174,7 @@
+     fn remember(&self, arena: &Arena) -> Option<Self::Stored>;
+ }
+ 
+-const MEMO_NODE_LIMIT: usize = 64;
++const MEMO_NODE_LIMIT: usize = 63;
+ 
+ impl Reusable for Scalar {
+     type Stored = Scalar;

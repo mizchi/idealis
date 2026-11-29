@@ -1,0 +1,31 @@
+{
+ "runId": "0121-r7-abba-1-summary",
+ "plan": "0121-call-by-need",
+ "planSha256": "6ede41640ae7631a50ef3f455fd86bf69f10bfc7c1c827461827012fd3655803",
+ "planRevision": "r7",
+ "criterion": {
+  "metadata": [
+   {
+    "binarySha256": "c1ff0b338aa48dd1871ed13566e3c8df6829ed3ddfd2038ffdc01f085c7ddc8d",
+    "benchSha256": "2c98a88b5767c9ce73fc0e17c3622baf1c1925624e4b8ff1842a5f1513c79c7b"
+   },
+   {
+    "binarySha256": "9a55a343832963751d77b01c85a74eb5a0238f4fb10d8dc5ef2212c8a8edbfac",
+    "benchSha256": "2c98a88b5767c9ce73fc0e17c3622baf1c1925624e4b8ff1842a5f1513c79c7b"
+   }
+  ],
+  "filter": "search/v2-large",
+  "inputPath": ".artifacts/criterion-safety/inputs.json",
+  "inputSha256": "ce3de7fc6ec14443bb3efe5e769461ccdef8fe759140e7fc9aa05c6d2541be06",
+  "cpu": "Apple M5 Pro",
+  "sampleSize": 20,
+  "warmupMs": 500,
+  "measurementMs": 1000,
+  "order": [
+   "before",
+   "after",
+   "after",
+   "before"
+  ]
+ }
+}

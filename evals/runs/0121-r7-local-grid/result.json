@@ -1,0 +1,1132 @@
+{
+ "status": "complete",
+ "observationRuns": [
+  {
+   "model": "A",
+   "limit": 64,
+   "finishedAt": "2026-11-28T23:07:55Z",
+   "kind": "safety",
+   "status": "bounded",
+   "reason": "work",
+   "states": 492,
+   "generated": 22993,
+   "work": 4294967295,
+   "exit": 0,
+   "wallSeconds": 103,
+   "killed": false,
+   "maxRssBytes": 37912576,
+   "candidateSizeDistribution": {
+    "scalar": {
+     "candidates": 44845716,
+     "refusedForSize": 1844858,
+     "refusedFraction": 0.041137887061497694,
+     "bucketsByPowerOfTwo": {
+      "0": 17248003,
+      "1": 1588379,
+      "2": 585270,
+      "3": 10482097,
+      "4": 8849677,
+      "5": 3073820,
+      "6": 1173612,
+      "7": 1839581,
+      "8": 4809,
+      "9": 117,
+      "10": 117,
+      "11": 234
+     }
+    },
+    "function": {
+     "candidates": 29480150,
+     "refusedForSize": 2194203,
+     "refusedFraction": 0.0744298451670022,
+     "bucketsByPowerOfTwo": {
+      "2": 312892,
+      "3": 670178,
+      "4": 21397154,
+      "5": 4305862,
+      "6": 599861,
+      "7": 2189961,
+      "8": 4242
+     }
+    }
+   }
+  },
+  {
+   "model": "B",
+   "limit": 64,
+   "finishedAt": "2026-11-28T23:08:10Z",
+   "kind": "safety",
+   "status": "invariant-violation",
+   "reason": null,
+   "states": 637,
+   "generated": 4652,
+   "work": 270750623,
+   "exit": 0,
+   "wallSeconds": 14,
+   "killed": false,
+   "maxRssBytes": 19202048,
+   "candidateSizeDistribution": {
+    "scalar": {
+     "candidates": 140163,
+     "refusedForSize": 11725,
+     "refusedFraction": 0.08365260446765552,
+     "bucketsByPowerOfTwo": {
+      "0": 95127,
+      "1": 18,
+      "2": 13101,
+      "3": 7511,
+      "4": 8034,
+      "5": 3264,
+      "6": 1383,
+      "7": 11725
+     }
+    },
+    "function": {
+     "candidates": 24542,
+     "refusedForSize": 9857,
+     "refusedFraction": 0.40163800831228097,
+     "bucketsByPowerOfTwo": {
+      "0": 392,
+      "2": 7214,
+      "3": 1469,
+      "4": 4920,
+      "5": 387,
+      "6": 303,
+      "7": 9857
+     }
+    }
+   }
+  },
+  {
+   "model": "C",
+   "limit": 64,
+   "finishedAt": "2026-11-28T23:10:42Z",
+   "kind": "safety",
+   "status": "bounded",
+   "reason": "work",
+   "states": 10507,
+   "generated": 568251,
+   "work": 4294967295,
+   "exit": 0,
+   "wallSeconds": 153,
+   "killed": false,
+   "maxRssBytes": 35684352,
+   "candidateSizeDistribution": {
+    "scalar": {
+     "candidates": 127283467,
+     "refusedForSize": 169702,
+     "refusedFraction": 0.001333260351872722,
+     "bucketsByPowerOfTwo": {
+      "0": 28952142,
+      "1": 60048,
+      "2": 4385821,
+      "3": 11887886,
+      "4": 37164851,
+      "5": 33685625,
+      "6": 10977392,
+      "7": 169702
+     }
+    },
+    "function": {
+     "candidates": 179709466,
+     "refusedForSize": 265222,
+     "refusedFraction": 0.0014758376723460966,
+     "bucketsByPowerOfTwo": {
+      "0": 2081914,
+      "1": 20016,
+      "2": 3419339,
+      "3": 18975849,
+      "4": 39671309,
+      "5": 86391663,
+      "6": 28884154,
+      "7": 265222
+     }
+    }
+   }
+  },
+  {
+   "model": "D",
+   "limit": 64,
+   "finishedAt": "2026-11-28T23:13:18Z",
+   "kind": "safety",
+   "status": "bounded",
+   "reason": "work",
+   "states": 176229,
+   "generated": 1968461,
+   "work": 4294967295,
+   "exit": 0,
+   "wallSeconds": 155,
+   "killed": false,
+   "maxRssBytes": 43761664,
+   "candidateSizeDistribution": {
+    "scalar": {
+     "candidates": 190999353,
+     "refusedForSize": 0,
+     "refusedFraction": 0.0,
+     "bucketsByPowerOfTwo": {
+      "0": 41688690,
+      "2": 8021014,
+      "3": 65599344,
+      "4": 16412515,
+      "5": 31765150,
+      "6": 27512640
+     }
+    },
+    "function": {
+     "candidates": 144607285,
+     "refusedForSize": 81876,
+     "refusedFraction": 0.000566195541255062,
+     "bucketsByPowerOfTwo": {
+      "0": 28853733,
+      "2": 2305667,
+      "3": 30567083,
+      "4": 17339865,
+      "5": 46211492,
+      "6": 19247569,
+      "7": 81876
+     }
+    }
+   }
+  },
+  {
+   "model": "E",
+   "limit": 64,
+   "finishedAt": "2026-11-28T23:16:29Z",
+   "kind": "safety",
+   "status": "bounded",
+   "reason": "work",
+   "states": 44416,
+   "generated": 10916062,
+   "work": 4294967295,
+   "exit": 0,
+   "wallSeconds": 191,
+   "killed": false,
+   "maxRssBytes": 31653888,
+   "candidateSizeDistribution": {
+    "scalar": {
+     "candidates": 205923716,
+     "refusedForSize": 0,
+     "refusedFraction": 0.0,
+     "bucketsByPowerOfTwo": {
+      "0": 27055870,
+      "1": 9969373,
+      "2": 4779649,
+      "3": 70467607,
+      "4": 75281450,
+      "5": 18369767
+     }
+    },
+    "function": {
+     "candidates": 130766608,
+     "refusedForSize": 0,
+     "refusedFraction": 0.0,
+     "bucketsByPowerOfTwo": {
+      "2": 860820,
+      "3": 642354,
+      "4": 57725589,
+      "5": 51404687,
+      "6": 20133158
+     }
+    }
+   }
+  },
+  {
+   "model": "A",
+   "limit": 256,
+   "finishedAt": "2026-11-28T23:17:43Z",
+   "kind": "safety",
+   "status": "invariant-violation",
+   "reason": null,
+   "states": 1789,
+   "generated": 99420,
+   "work": 3229652023,
+   "exit": 0,
+   "wallSeconds": 75,
+   "killed": false,
+   "maxRssBytes": 38354944,
+   "candidateSizeDistribution": {
+    "scalar": {
+     "candidates": 31906516,
+     "refusedForSize": 2020,
+     "refusedFraction": 6.330995211134929e-05,
+     "bucketsByPowerOfTwo": {
+      "0": 12453755,
+      "1": 743314,
+      "2": 283644,
+      "3": 7691742,
+      "4": 6389600,
+      "5": 1704118,
+      "6": 1459168,
+      "7": 1172546,
+      "8": 6609,
+      "9": 505,
+      "10": 505,
+      "11": 1010
+     }
+    },
+    "function": {
+     "candidates": 22792735,
+     "refusedForSize": 0,
+     "refusedFraction": 0.0,
+     "bucketsByPowerOfTwo": {
+      "2": 146894,
+      "3": 309152,
+      "4": 16489444,
+      "5": 2712290,
+      "6": 1374806,
+      "7": 1755275,
+      "8": 4874
+     }
+    }
+   }
+  },
+  {
+   "model": "A",
+   "limit": 1024,
+   "finishedAt": "2026-11-28T23:18:58Z",
+   "kind": "safety",
+   "status": "invariant-violation",
+   "reason": null,
+   "states": 1789,
+   "generated": 99420,
+   "work": 3229652023,
+   "exit": 0,
+   "wallSeconds": 74,
+   "killed": false,
+   "maxRssBytes": 38617088,
+   "candidateSizeDistribution": {
+    "scalar": {
+     "candidates": 31906516,
+     "refusedForSize": 1010,
+     "refusedFraction": 3.1654976055674644e-05,
+     "bucketsByPowerOfTwo": {
+      "0": 12453755,
+      "1": 743314,
+      "2": 283644,
+      "3": 7691742,
+      "4": 6389600,
+      "5": 1704118,
+      "6": 1459168,
+      "7": 1172546,
+      "8": 6609,
+      "9": 505,
+      "10": 505,
+      "11": 1010
+     }
+    },
+    "function": {
+     "candidates": 22792735,
+     "refusedForSize": 0,
+     "refusedFraction": 0.0,
+     "bucketsByPowerOfTwo": {
+      "2": 146894,
+      "3": 309152,
+      "4": 16489444,
+      "5": 2712290,
+      "6": 1374806,
+      "7": 1755275,
+      "8": 4874
+     }
+    }
+   }
+  },
+  {
+   "model": "A",
+   "limit": 4096,
+   "finishedAt": "2026-11-28T23:20:11Z",
+   "kind": "safety",
+   "status": "invariant-violation",
+   "reason": null,
+   "states": 1789,
+   "generated": 99420,
+   "work": 3229652023,
+   "exit": 0,
+   "wallSeconds": 74,
+   "killed": false,
+   "maxRssBytes": 38174720,
+   "candidateSizeDistribution": {
+    "scalar": {
+     "candidates": 31906516,
+     "refusedForSize": 0,
+     "refusedFraction": 0.0,
+     "bucketsByPowerOfTwo": {
+      "0": 12453755,
+      "1": 743314,
+      "2": 283644,
+      "3": 7691742,
+      "4": 6389600,
+      "5": 1704118,
+      "6": 1459168,
+      "7": 1172546,
+      "8": 6609,
+      "9": 505,
+      "10": 505,
+      "11": 1010
+     }
+    },
+    "function": {
+     "candidates": 22792735,
+     "refusedForSize": 0,
+     "refusedFraction": 0.0,
+     "bucketsByPowerOfTwo": {
+      "2": 146894,
+      "3": 309152,
+      "4": 16489444,
+      "5": 2712290,
+      "6": 1374806,
+      "7": 1755275,
+      "8": 4874
+     }
+    }
+   }
+  },
+  {
+   "model": "A",
+   "limit": 16384,
+   "finishedAt": "2026-11-28T23:21:26Z",
+   "kind": "safety",
+   "status": "invariant-violation",
+   "reason": null,
+   "states": 1789,
+   "generated": 99420,
+   "work": 3229652023,
+   "exit": 0,
+   "wallSeconds": 74,
+   "killed": false,
+   "maxRssBytes": 38420480,
+   "candidateSizeDistribution": {
+    "scalar": {
+     "candidates": 31906516,
+     "refusedForSize": 0,
+     "refusedFraction": 0.0,
+     "bucketsByPowerOfTwo": {
+      "0": 12453755,
+      "1": 743314,
+      "2": 283644,
+      "3": 7691742,
+      "4": 6389600,
+      "5": 1704118,
+      "6": 1459168,
+      "7": 1172546,
+      "8": 6609,
+      "9": 505,
+      "10": 505,
+      "11": 1010
+     }
+    },
+    "function": {
+     "candidates": 22792735,
+     "refusedForSize": 0,
+     "refusedFraction": 0.0,
+     "bucketsByPowerOfTwo": {
+      "2": 146894,
+      "3": 309152,
+      "4": 16489444,
+      "5": 2712290,
+      "6": 1374806,
+      "7": 1755275,
+      "8": 4874
+     }
+    }
+   }
+  },
+  {
+   "model": "A",
+   "limit": 1048576,
+   "finishedAt": "2026-11-28T23:22:40Z",
+   "kind": "safety",
+   "status": "invariant-violation",
+   "reason": null,
+   "states": 1789,
+   "generated": 99420,
+   "work": 3229652023,
+   "exit": 0,
+   "wallSeconds": 74,
+   "killed": false,
+   "maxRssBytes": 38191104,
+   "candidateSizeDistribution": {
+    "scalar": {
+     "candidates": 31906516,
+     "refusedForSize": 0,
+     "refusedFraction": 0.0,
+     "bucketsByPowerOfTwo": {
+      "0": 12453755,
+      "1": 743314,
+      "2": 283644,
+      "3": 7691742,
+      "4": 6389600,
+      "5": 1704118,
+      "6": 1459168,
+      "7": 1172546,
+      "8": 6609,
+      "9": 505,
+      "10": 505,
+      "11": 1010
+     }
+    },
+    "function": {
+     "candidates": 22792735,
+     "refusedForSize": 0,
+     "refusedFraction": 0.0,
+     "bucketsByPowerOfTwo": {
+      "2": 146894,
+      "3": 309152,
+      "4": 16489444,
+      "5": 2712290,
+      "6": 1374806,
+      "7": 1755275,
+      "8": 4874
+     }
+    }
+   }
+  },
+  {
+   "model": "B",
+   "limit": 256,
+   "finishedAt": "2026-11-28T23:22:44Z",
+   "kind": "safety",
+   "status": "invariant-violation",
+   "reason": null,
+   "states": 637,
+   "generated": 4652,
+   "work": 82417815,
+   "exit": 0,
+   "wallSeconds": 5,
+   "killed": false,
+   "maxRssBytes": 19202048,
+   "candidateSizeDistribution": {
+    "scalar": {
+     "candidates": 101007,
+     "refusedForSize": 0,
+     "refusedFraction": 0.0,
+     "bucketsByPowerOfTwo": {
+      "0": 64947,
+      "1": 18,
+      "2": 7049,
+      "3": 7135,
+      "4": 5754,
+      "5": 3236,
+      "6": 1383,
+      "7": 11485
+     }
+    },
+    "function": {
+     "candidates": 14438,
+     "refusedForSize": 0,
+     "refusedFraction": 0.0,
+     "bucketsByPowerOfTwo": {
+      "0": 300,
+      "2": 1334,
+      "3": 593,
+      "4": 2624,
+      "5": 315,
+      "6": 291,
+      "7": 8981
+     }
+    }
+   }
+  },
+  {
+   "model": "B",
+   "limit": 1024,
+   "finishedAt": "2026-11-28T23:22:49Z",
+   "kind": "safety",
+   "status": "invariant-violation",
+   "reason": null,
+   "states": 637,
+   "generated": 4652,
+   "work": 82417815,
+   "exit": 0,
+   "wallSeconds": 5,
+   "killed": false,
+   "maxRssBytes": 19234816,
+   "candidateSizeDistribution": {
+    "scalar": {
+     "candidates": 101007,
+     "refusedForSize": 0,
+     "refusedFraction": 0.0,
+     "bucketsByPowerOfTwo": {
+      "0": 64947,
+      "1": 18,
+      "2": 7049,
+      "3": 7135,
+      "4": 5754,
+      "5": 3236,
+      "6": 1383,
+      "7": 11485
+     }
+    },
+    "function": {
+     "candidates": 14438,
+     "refusedForSize": 0,
+     "refusedFraction": 0.0,
+     "bucketsByPowerOfTwo": {
+      "0": 300,
+      "2": 1334,
+      "3": 593,
+      "4": 2624,
+      "5": 315,
+      "6": 291,
+      "7": 8981
+     }
+    }
+   }
+  },
+  {
+   "model": "B",
+   "limit": 4096,
+   "finishedAt": "2026-11-28T23:22:55Z",
+   "kind": "safety",
+   "status": "invariant-violation",
+   "reason": null,
+   "states": 637,
+   "generated": 4652,
+   "work": 82417815,
+   "exit": 0,
+   "wallSeconds": 6,
+   "killed": false,
+   "maxRssBytes": 19185664,
+   "candidateSizeDistribution": {
+    "scalar": {
+     "candidates": 101007,
+     "refusedForSize": 0,
+     "refusedFraction": 0.0,
+     "bucketsByPowerOfTwo": {
+      "0": 64947,
+      "1": 18,
+      "2": 7049,
+      "3": 7135,
+      "4": 5754,
+      "5": 3236,
+      "6": 1383,
+      "7": 11485
+     }
+    },
+    "function": {
+     "candidates": 14438,
+     "refusedForSize": 0,
+     "refusedFraction": 0.0,
+     "bucketsByPowerOfTwo": {
+      "0": 300,
+      "2": 1334,
+      "3": 593,
+      "4": 2624,
+      "5": 315,
+      "6": 291,
+      "7": 8981
+     }
+    }
+   }
+  },
+  {
+   "model": "B",
+   "limit": 16384,
+   "finishedAt": "2026-11-28T23:23:00Z",
+   "kind": "safety",
+   "status": "invariant-violation",
+   "reason": null,
+   "states": 637,
+   "generated": 4652,
+   "work": 82417815,
+   "exit": 0,
+   "wallSeconds": 5,
+   "killed": false,
+   "maxRssBytes": 19054592,
+   "candidateSizeDistribution": {
+    "scalar": {
+     "candidates": 101007,
+     "refusedForSize": 0,
+     "refusedFraction": 0.0,
+     "bucketsByPowerOfTwo": {
+      "0": 64947,
+      "1": 18,
+      "2": 7049,
+      "3": 7135,
+      "4": 5754,
+      "5": 3236,
+      "6": 1383,
+      "7": 11485
+     }
+    },
+    "function": {
+     "candidates": 14438,
+     "refusedForSize": 0,
+     "refusedFraction": 0.0,
+     "bucketsByPowerOfTwo": {
+      "0": 300,
+      "2": 1334,
+      "3": 593,
+      "4": 2624,
+      "5": 315,
+      "6": 291,
+      "7": 8981
+     }
+    }
+   }
+  },
+  {
+   "model": "B",
+   "limit": 1048576,
+   "finishedAt": "2026-11-28T23:23:05Z",
+   "kind": "safety",
+   "status": "invariant-violation",
+   "reason": null,
+   "states": 637,
+   "generated": 4652,
+   "work": 82417815,
+   "exit": 0,
+   "wallSeconds": 5,
+   "killed": false,
+   "maxRssBytes": 19120128,
+   "candidateSizeDistribution": {
+    "scalar": {
+     "candidates": 101007,
+     "refusedForSize": 0,
+     "refusedFraction": 0.0,
+     "bucketsByPowerOfTwo": {
+      "0": 64947,
+      "1": 18,
+      "2": 7049,
+      "3": 7135,
+      "4": 5754,
+      "5": 3236,
+      "6": 1383,
+      "7": 11485
+     }
+    },
+    "function": {
+     "candidates": 14438,
+     "refusedForSize": 0,
+     "refusedFraction": 0.0,
+     "bucketsByPowerOfTwo": {
+      "0": 300,
+      "2": 1334,
+      "3": 593,
+      "4": 2624,
+      "5": 315,
+      "6": 291,
+      "7": 8981
+     }
+    }
+   }
+  },
+  {
+   "model": "C",
+   "limit": 4096,
+   "finishedAt": "2026-11-28T23:25:34Z",
+   "kind": "safety",
+   "status": "bounded",
+   "reason": "work",
+   "states": 23423,
+   "generated": 1346920,
+   "work": 4294967295,
+   "exit": 0,
+   "wallSeconds": 148,
+   "killed": false,
+   "maxRssBytes": 38764544,
+   "candidateSizeDistribution": {
+    "scalar": {
+     "candidates": 142529804,
+     "refusedForSize": 0,
+     "refusedFraction": 0.0,
+     "bucketsByPowerOfTwo": {
+      "0": 42034418,
+      "1": 99144,
+      "2": 6069992,
+      "3": 21302274,
+      "4": 42982923,
+      "5": 18865238,
+      "6": 10724609,
+      "7": 451206
+     }
+    },
+    "function": {
+     "candidates": 156389727,
+     "refusedForSize": 0,
+     "refusedFraction": 0.0,
+     "bucketsByPowerOfTwo": {
+      "0": 2583862,
+      "1": 33048,
+      "2": 4093981,
+      "3": 21933923,
+      "4": 42975329,
+      "5": 43315517,
+      "6": 40777793,
+      "7": 676274
+     }
+    }
+   }
+  },
+  {
+   "model": "C",
+   "limit": 1048576,
+   "finishedAt": "2026-11-28T23:28:03Z",
+   "kind": "safety",
+   "status": "bounded",
+   "reason": "work",
+   "states": 23423,
+   "generated": 1346920,
+   "work": 4294967295,
+   "exit": 0,
+   "wallSeconds": 149,
+   "killed": false,
+   "maxRssBytes": 38682624,
+   "candidateSizeDistribution": {
+    "scalar": {
+     "candidates": 142529804,
+     "refusedForSize": 0,
+     "refusedFraction": 0.0,
+     "bucketsByPowerOfTwo": {
+      "0": 42034418,
+      "1": 99144,
+      "2": 6069992,
+      "3": 21302274,
+      "4": 42982923,
+      "5": 18865238,
+      "6": 10724609,
+      "7": 451206
+     }
+    },
+    "function": {
+     "candidates": 156389727,
+     "refusedForSize": 0,
+     "refusedFraction": 0.0,
+     "bucketsByPowerOfTwo": {
+      "0": 2583862,
+      "1": 33048,
+      "2": 4093981,
+      "3": 21933923,
+      "4": 42975329,
+      "5": 43315517,
+      "6": 40777793,
+      "7": 676274
+     }
+    }
+   }
+  },
+  {
+   "model": "A",
+   "limit": 128,
+   "finishedAt": "2026-11-29T00:19:19Z",
+   "kind": "safety",
+   "status": "invariant-violation",
+   "reason": null,
+   "states": 1789,
+   "generated": 99420,
+   "work": 3534605781,
+   "exit": 0,
+   "wallSeconds": 81,
+   "killed": false,
+   "maxRssBytes": 38240256
+  },
+  {
+   "model": "B",
+   "limit": 128,
+   "finishedAt": "2026-11-29T00:19:24Z",
+   "kind": "safety",
+   "status": "invariant-violation",
+   "reason": null,
+   "states": 637,
+   "generated": 4652,
+   "work": 82417815,
+   "exit": 0,
+   "wallSeconds": 4,
+   "killed": false,
+   "maxRssBytes": 19218432
+  },
+  {
+   "model": "C",
+   "limit": 128,
+   "finishedAt": "2026-11-29T00:21:50Z",
+   "kind": "safety",
+   "status": "bounded",
+   "reason": "work",
+   "states": 23423,
+   "generated": 1346920,
+   "work": 4294967295,
+   "exit": 0,
+   "wallSeconds": 147,
+   "killed": false,
+   "maxRssBytes": 38354944
+  },
+  {
+   "model": "C",
+   "limit": 256,
+   "finishedAt": "2026-11-29T00:24:20Z",
+   "kind": "safety",
+   "status": "bounded",
+   "reason": "work",
+   "states": 23423,
+   "generated": 1346920,
+   "work": 4294967295,
+   "exit": 0,
+   "wallSeconds": 149,
+   "killed": false,
+   "maxRssBytes": 38404096
+  },
+  {
+   "model": "C",
+   "limit": 512,
+   "finishedAt": "2026-11-29T00:26:47Z",
+   "kind": "safety",
+   "status": "bounded",
+   "reason": "work",
+   "states": 23423,
+   "generated": 1346920,
+   "work": 4294967295,
+   "exit": 0,
+   "wallSeconds": 148,
+   "killed": false,
+   "maxRssBytes": 38944768
+  },
+  {
+   "model": "C",
+   "limit": 1024,
+   "finishedAt": "2026-11-29T00:29:17Z",
+   "kind": "safety",
+   "status": "bounded",
+   "reason": "work",
+   "states": 23423,
+   "generated": 1346920,
+   "work": 4294967295,
+   "exit": 0,
+   "wallSeconds": 150,
+   "killed": false,
+   "maxRssBytes": 38551552
+  },
+  {
+   "model": "C",
+   "limit": 2048,
+   "finishedAt": "2026-11-29T00:31:47Z",
+   "kind": "safety",
+   "status": "bounded",
+   "reason": "work",
+   "states": 23423,
+   "generated": 1346920,
+   "work": 4294967295,
+   "exit": 0,
+   "wallSeconds": 149,
+   "killed": false,
+   "maxRssBytes": 38436864
+  },
+  {
+   "model": "D",
+   "limit": 128,
+   "finishedAt": "2026-11-29T00:34:20Z",
+   "kind": "safety",
+   "status": "bounded",
+   "reason": "work",
+   "states": 176229,
+   "generated": 1968461,
+   "work": 4294967295,
+   "exit": 0,
+   "wallSeconds": 154,
+   "killed": false,
+   "maxRssBytes": 43761664
+  },
+  {
+   "model": "D",
+   "limit": 256,
+   "finishedAt": "2026-11-29T00:36:56Z",
+   "kind": "safety",
+   "status": "bounded",
+   "reason": "work",
+   "states": 176229,
+   "generated": 1968461,
+   "work": 4294967295,
+   "exit": 0,
+   "wallSeconds": 156,
+   "killed": false,
+   "maxRssBytes": 40665088
+  },
+  {
+   "model": "D",
+   "limit": 1048576,
+   "finishedAt": "2026-11-29T00:39:30Z",
+   "kind": "safety",
+   "status": "bounded",
+   "reason": "work",
+   "states": 176229,
+   "generated": 1968461,
+   "work": 4294967295,
+   "exit": 0,
+   "wallSeconds": 153,
+   "killed": false,
+   "maxRssBytes": 43712512,
+   "candidateSizeDistribution": {
+    "scalar": {
+     "candidates": 190999353,
+     "refusedForSize": 0,
+     "refusedFraction": 0.0,
+     "bucketsByPowerOfTwo": {
+      "0": 41688690,
+      "2": 8021014,
+      "3": 65599344,
+      "4": 16412515,
+      "5": 31765150,
+      "6": 27512640
+     }
+    },
+    "function": {
+     "candidates": 144607285,
+     "refusedForSize": 0,
+     "refusedFraction": 0.0,
+     "bucketsByPowerOfTwo": {
+      "0": 28853733,
+      "2": 2305667,
+      "3": 30567083,
+      "4": 17339865,
+      "5": 46211492,
+      "6": 19247569,
+      "7": 81876
+     }
+    }
+   }
+  },
+  {
+   "model": "E",
+   "limit": 128,
+   "finishedAt": "2026-11-29T00:42:40Z",
+   "kind": "safety",
+   "status": "bounded",
+   "reason": "work",
+   "states": 44416,
+   "generated": 10916062,
+   "work": 4294967295,
+   "exit": 0,
+   "wallSeconds": 190,
+   "killed": false,
+   "maxRssBytes": 31539200
+  },
+  {
+   "model": "E",
+   "limit": 256,
+   "finishedAt": "2026-11-29T00:45:51Z",
+   "kind": "safety",
+   "status": "bounded",
+   "reason": "work",
+   "states": 44416,
+   "generated": 10916062,
+   "work": 4294967295,
+   "exit": 0,
+   "wallSeconds": 192,
+   "killed": false,
+   "maxRssBytes": 31588352
+  },
+  {
+   "model": "E",
+   "limit": 1048576,
+   "finishedAt": "2026-11-29T00:49:03Z",
+   "kind": "safety",
+   "status": "bounded",
+   "reason": "work",
+   "states": 44416,
+   "generated": 10916062,
+   "work": 4294967295,
+   "exit": 0,
+   "wallSeconds": 191,
+   "killed": false,
+   "maxRssBytes": 31588352,
+   "candidateSizeDistribution": {
+    "scalar": {
+     "candidates": 205923716,
+     "refusedForSize": 0,
+     "refusedFraction": 0.0,
+     "bucketsByPowerOfTwo": {
+      "0": 27055870,
+      "1": 9969373,
+      "2": 4779649,
+      "3": 70467607,
+      "4": 75281450,
+      "5": 18369767
+     }
+    },
+    "function": {
+     "candidates": 130766608,
+     "refusedForSize": 0,
+     "refusedFraction": 0.0,
+     "bucketsByPowerOfTwo": {
+      "2": 860820,
+      "3": 642354,
+      "4": 57725589,
+      "5": 51404687,
+      "6": 20133158
+     }
+    }
+   }
+  }
+ ],
+ "afterRuns": [
+  {
+   "model": "A",
+   "finishedAt": "2026-11-29T03:29:33Z",
+   "kind": "safety",
+   "status": "invariant-violation",
+   "reason": null,
+   "states": 1789,
+   "generated": 99420,
+   "work": 3229652023,
+   "wallSeconds": 74.5,
+   "maxRssBytes": 38338560,
+   "exit": 0,
+   "loadAtStart": "4.09 4.32 4.67"
+  },
+  {
+   "model": "B",
+   "finishedAt": "2026-11-29T03:29:38Z",
+   "kind": "safety",
+   "status": "invariant-violation",
+   "reason": null,
+   "states": 637,
+   "generated": 4652,
+   "work": 82417815,
+   "wallSeconds": 4.2,
+   "maxRssBytes": 19152896,
+   "exit": 0,
+   "loadAtStart": "2.62 3.86 4.46"
+  },
+  {
+   "model": "C",
+   "finishedAt": "2026-11-29T03:32:06Z",
+   "kind": "safety",
+   "status": "bounded",
+   "reason": "work",
+   "states": 23423,
+   "generated": 1346920,
+   "work": 4294967295,
+   "wallSeconds": 148.5,
+   "maxRssBytes": 38649856,
+   "exit": 0,
+   "loadAtStart": "2.57 3.82 4.45"
+  },
+  {
+   "model": "D",
+   "finishedAt": "2026-11-29T03:34:39Z",
+   "kind": "safety",
+   "status": "bounded",
+   "reason": "work",
+   "states": 176229,
+   "generated": 1968461,
+   "work": 4294967295,
+   "wallSeconds": 153.0,
+   "maxRssBytes": 41713664,
+   "exit": 0,
+   "loadAtStart": "2.33 3.28 4.12"
+  },
+  {
+   "model": "E",
+   "finishedAt": "2026-11-29T03:37:50Z",
+   "kind": "safety",
+   "status": "bounded",
+   "reason": "work",
+   "states": 44416,
+   "generated": 10916062,
+   "work": 4294967295,
+   "wallSeconds": 190.2,
+   "maxRssBytes": 31621120,
+   "exit": 0,
+   "loadAtStart": "1.73 2.77 3.78"
+  }
+ ],
+ "note": "Only judgement kind, states, generated, work, wall time, maximum RSS and the candidate-size distribution are recorded. The observation limit 1,048,576 rows give the unbounded distribution."
+}

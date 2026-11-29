@@ -1,0 +1,2 @@
+before: SIZE EvalContext=72 Argument=48 CallFrame=48 | SIZE Cell=32 FunctionDomain=40
+r8: SIZE EvalContext=72 Argument=112 CallFrame=8 | SIZE Cell=32 FunctionDomain=40 | SIZE Extent=4

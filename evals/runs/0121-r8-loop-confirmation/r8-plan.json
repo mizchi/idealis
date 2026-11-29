@@ -1,0 +1,7 @@
+{
+ "runId": "0121-r8-loop-confirmation",
+ "plan": "0121-call-by-need",
+ "planRevision": "r8",
+ "planSha256": "cfca6d02b661f88c6fc2bdc73c0434fa98dff5df04cfc9b234cb2b0a7148a5e0",
+ "note": "added after the run; the tool-written files are unchanged"
+}

@@ -1,0 +1,167 @@
+== F-none
+  lib: passed=189 failed=0 compile_error=False
+  rtlc-tests: passed=8 failed=0 compile_error=False
+  compiler: passed=83 failed=0 compile_error=False
+== F-prime
+  lib: passed=188 failed=1 compile_error=False
+    FAIL safety_definition_tests::v2_prime_reads_never_reuse_a_value_recorded_outside_prime: thread 'safety_definition_tests::v2_prime_reads_never_reuse_a_value_recorded_outside_prime' (232855934) panicked at src/safety_definition_tests.rs:3293:5: | assertion `left == right` failed |   left: Int(2)
+  rtlc-tests: passed=8 failed=0 compile_error=False
+  compiler: passed=82 failed=1 compile_error=False
+    FAIL shared_value_exclusions_keep_the_meaning_of_the_specification: thread 'shared_value_exclusions_keep_the_meaning_of_the_specification' (232864259) panicked at tests/call_by_need.rs:156:5:
+== F-enabled
+  lib: passed=188 failed=1 compile_error=False
+    FAIL safety_definition_tests::v2_enabled_branch_reads_never_reuse_the_value_recorded_outside: thread 'safety_definition_tests::v2_enabled_branch_reads_never_reuse_the_value_recorded_outside' (232875629) panicked at src/safety_definition_tests.rs:3335:5: | assertion `left == right` failed |   left: 2
+  rtlc-tests: passed=8 failed=0 compile_error=False
+  compiler: passed=83 failed=0 compile_error=False
+== F-enabled-read
+  lib: passed=189 failed=0 compile_error=False
+  rtlc-tests: passed=8 failed=0 compile_error=False
+  compiler: passed=82 failed=1 compile_error=False
+    FAIL shared_value_exclusions_keep_the_meaning_of_the_specification: thread 'shared_value_exclusions_keep_the_meaning_of_the_specification' (232903434) panicked at tests/call_by_need.rs:156:5:
+== F-next
+  lib: passed=189 failed=0 compile_error=False
+  rtlc-tests: passed=8 failed=0 compile_error=False
+  compiler: passed=82 failed=1 compile_error=False
+    FAIL shared_value_exclusions_keep_the_meaning_of_the_specification: thread 'shared_value_exclusions_keep_the_meaning_of_the_specification' (232923129) panicked at tests/call_by_need.rs:156:5:
+== F-flag-restore
+  lib: passed=189 failed=0 compile_error=False
+  rtlc-tests: passed=8 failed=0 compile_error=False
+  compiler: passed=82 failed=1 compile_error=False
+    FAIL shared_value_exclusions_keep_the_meaning_of_the_specification: thread 'shared_value_exclusions_keep_the_meaning_of_the_specification' (232942634) panicked at tests/call_by_need.rs:156:5:
+== F-forward-skip
+  lib: passed=175 failed=14 compile_error=False
+    FAIL safety_definition_tests::v2_applied_lazy_function_keeps_the_forwarded_depth_of_its_snapshot: thread 'safety_definition_tests::v2_applied_lazy_function_keeps_the_forwarded_depth_of_its_snapshot' (232954263) panicked at src/safety_definition_tests.rs:1973:5:
+    FAIL safety_definition_tests::v2_enabled_subscripts_resolve_forwarded_parameters_without_depth: thread 'safety_definition_tests::v2_enabled_subscripts_resolve_forwarded_parameters_without_depth' (232954286) panicked at src/safety_definition_tests.rs:2081:5:
+    FAIL safety_definition_tests::v2_forwarded_argument_reaches_the_origin_value_through_each_hop: thread 'safety_definition_tests::v2_forwarded_argument_reaches_the_origin_value_through_each_hop' (232954309) panicked at src/safety_definition_tests.rs:2911:5:
+    FAIL safety_definition_tests::v2_forwarded_arguments_do_not_add_evaluation_depth: thread 'safety_definition_tests::v2_forwarded_arguments_do_not_add_evaluation_depth' (232954314) panicked at src/safety_definition_tests.rs:2081:5:
+    FAIL safety_definition_tests::v2_forwarded_depth_reaches_enabled_and_snapshots: thread 'safety_definition_tests::v2_forwarded_depth_reaches_enabled_and_snapshots' (232954319) panicked at src/safety_definition_tests.rs:2081:5:
+    FAIL safety_definition_tests::v2_forwarded_sets_and_functions_do_not_add_evaluation_depth: thread 'safety_definition_tests::v2_forwarded_sets_and_functions_do_not_add_evaluation_depth' (232954320) panicked at src/safety_definition_tests.rs:2081:5:
+    FAIL safety_definition_tests::v2_forwarding_charges_each_hop_before_the_next_reference: thread 'safety_definition_tests::v2_forwarding_charges_each_hop_before_the_next_reference' (232954323) panicked at src/safety_definition_tests.rs:2081:5:
+    FAIL safety_definition_tests::v2_forwarding_errors_keep_their_messages_and_work: thread 'safety_definition_tests::v2_forwarding_errors_keep_their_messages_and_work' (232954328) panicked at src/safety_definition_tests.rs:2081:5:
+    FAIL safety_definition_tests::v2_forwarding_hops_charge_one_unit_of_work_each: thread 'safety_definition_tests::v2_forwarding_hops_charge_one_unit_of_work_each' (232954334) panicked at src/safety_definition_tests.rs:2081:5:
+    FAIL safety_definition_tests::v2_forwarding_refuses_before_the_next_reference: thread 'safety_definition_tests::v2_forwarding_refuses_before_the_next_reference' (232954336) panicked at src/safety_definition_tests.rs:2081:5:
+    FAIL safety_definition_tests::v2_recursion_entered_after_forwarding_keeps_the_former_limit: thread 'safety_definition_tests::v2_recursion_entered_after_forwarding_keeps_the_former_limit' (232954382) panicked at src/safety_definition_tests.rs:2081:5:
+    FAIL safety_definition_tests::v2_recursive_forwarding_keeps_the_former_limit: thread 'safety_definition_tests::v2_recursive_forwarding_keeps_the_former_limit' (232954392) panicked at src/safety_definition_tests.rs:2081:5:
+    FAIL safety_definition_tests::v2_refusal_continuation_enters_recursion_after_forwarding: thread 'safety_definition_tests::v2_refusal_continuation_enters_recursion_after_forwarding' (232954398) panicked at src/safety_definition_tests.rs:2081:5:
+    FAIL safety_definition_tests::v2_refusal_moves_to_the_deepest_point_after_forwarding: thread 'safety_definition_tests::v2_refusal_moves_to_the_deepest_point_after_forwarding' (232954400) panicked at src/safety_definition_tests.rs:2081:5:
+  rtlc-tests: passed=8 failed=0 compile_error=False
+  compiler: passed=79 failed=4 compile_error=False
+    FAIL layers_next_to_the_nesting_limit_keep_their_work_formulas: thread 'layers_next_to_the_nesting_limit_keep_their_work_formulas' (232962340) panicked at tests/call_by_need.rs:156:5:
+    FAIL v2_function_definition_domains_propagate_target_and_membership_requirements: thread 'v2_function_definition_domains_propagate_target_and_membership_requirements' (232966746) panicked at tests/operator_sharing.rs:570:13: | assertion `left == right` failed |   left: Object {"depth": Number(0), "generated": Number(2), 
+    FAIL v2_record_layers_cost_seventeen_work_per_level: thread 'v2_record_layers_cost_seventeen_work_per_level' (232962345) panicked at tests/call_by_need.rs:156:5:
+    FAIL v4_let_record_layers_cost_one_hundred_thirty_seven_work_per_level: thread 'v4_let_record_layers_cost_one_hundred_thirty_seven_work_per_level' (232962347) panicked at tests/call_by_need.rs:156:5:
+== F-temporal
+  lib: passed=189 failed=0 compile_error=False
+  rtlc-tests: passed=7 failed=1 compile_error=False
+    FAIL temporal_atoms_read_the_state_they_are_evaluated_in: thread 'temporal_atoms_read_the_state_they_are_evaluated_in' (232976058) panicked at tests/call_by_need.rs:263:5: | assertion `left == right` failed |   left: ("liveness-violation", 3, false)
+  compiler: passed=83 failed=0 compile_error=False
+== F-cap
+  lib: passed=183 failed=6 compile_error=False
+    FAIL safety_definition_tests::v2_function_view_size_cap_sits_between_256_and_257_nodes: thread 'safety_definition_tests::v2_function_view_size_cap_sits_between_256_and_257_nodes' (232993724) panicked at src/safety_definition_tests.rs:3133:5:
+    FAIL safety_definition_tests::v2_value_size_cap_counts_function_keys_and_values_between_255_and_257_nodes: thread 'safety_definition_tests::v2_value_size_cap_counts_function_keys_and_values_between_255_and_257_nodes' (232993808) panicked at src/safety_definition_tests.rs:3190:5:
+    FAIL safety_definition_tests::v2_value_size_cap_counts_reference_keys_of_a_packed_function_between_253_and_257_nodes: thread 'safety_definition_tests::v2_value_size_cap_counts_reference_keys_of_a_packed_function_between_253_and_257_nodes' (232993809) panicked at src/safety_definition_tests.rs:3273:5:
+    FAIL safety_definition_tests::v2_value_size_cap_counts_set_children_between_256_and_259_nodes: thread 'safety_definition_tests::v2_value_size_cap_counts_set_children_between_256_and_259_nodes' (232993810) panicked at src/safety_definition_tests.rs:3218:5:
+    FAIL safety_definition_tests::v2_value_size_cap_counts_tuple_children_between_253_and_257_nodes: thread 'safety_definition_tests::v2_value_size_cap_counts_tuple_children_between_253_and_257_nodes' (232993811) panicked at src/safety_definition_tests.rs:3246:5:
+    FAIL safety_definition_tests::v2_value_size_cap_sits_between_256_and_257_nodes: thread 'safety_definition_tests::v2_value_size_cap_sits_between_256_and_257_nodes' (232993814) panicked at src/safety_definition_tests.rs:3087:5:
+  rtlc-tests: passed=6 failed=2 compile_error=False
+    FAIL a_value_that_only_the_larger_cap_can_finish_completes_within_the_work_budget: thread 'a_value_that_only_the_larger_cap_can_finish_completes_within_the_work_budget' (232996085) panicked at tests/call_by_need_sharing.rs:279:5: | X13b: work 131 outside 65,576 plus the fixed cost, up to the budget | note: run with `RUST_
+    FAIL doubling_records_keep_exponential_work_beyond_the_size_cap_within_the_memory_bound: thread 'doubling_records_keep_exponential_work_beyond_the_size_cap_within_the_memory_bound' (232996088) panicked at tests/call_by_need_sharing.rs:248:5:
+  compiler: passed=83 failed=0 compile_error=False
+== F-cap-257
+  lib: passed=183 failed=6 compile_error=False
+    FAIL safety_definition_tests::v2_function_view_size_cap_sits_between_256_and_257_nodes: thread 'safety_definition_tests::v2_function_view_size_cap_sits_between_256_and_257_nodes' (233016335) panicked at src/safety_definition_tests.rs:3133:5:
+    FAIL safety_definition_tests::v2_value_size_cap_counts_function_keys_and_values_between_255_and_257_nodes: thread 'safety_definition_tests::v2_value_size_cap_counts_function_keys_and_values_between_255_and_257_nodes' (233016414) panicked at src/safety_definition_tests.rs:3190:5:
+    FAIL safety_definition_tests::v2_value_size_cap_counts_reference_keys_of_a_packed_function_between_253_and_257_nodes: thread 'safety_definition_tests::v2_value_size_cap_counts_reference_keys_of_a_packed_function_between_253_and_257_nodes' (233016415) panicked at src/safety_definition_tests.rs:3273:5:
+    FAIL safety_definition_tests::v2_value_size_cap_counts_set_children_between_256_and_259_nodes: thread 'safety_definition_tests::v2_value_size_cap_counts_set_children_between_256_and_259_nodes' (233016416) panicked at src/safety_definition_tests.rs:3218:5:
+    FAIL safety_definition_tests::v2_value_size_cap_counts_tuple_children_between_253_and_257_nodes: thread 'safety_definition_tests::v2_value_size_cap_counts_tuple_children_between_253_and_257_nodes' (233016417) panicked at src/safety_definition_tests.rs:3246:5:
+    FAIL safety_definition_tests::v2_value_size_cap_sits_between_256_and_257_nodes: thread 'safety_definition_tests::v2_value_size_cap_sits_between_256_and_257_nodes' (233016422) panicked at src/safety_definition_tests.rs:3087:5:
+  rtlc-tests: passed=6 failed=2 compile_error=False
+    FAIL a_value_that_only_the_larger_cap_can_finish_completes_within_the_work_budget: thread 'a_value_that_only_the_larger_cap_can_finish_completes_within_the_work_budget' (233018721) panicked at tests/call_by_need_sharing.rs:279:5: | X13b: work 131 outside 65,576 plus the fixed cost, up to the budget | note: run with `RUST_
+    FAIL doubling_records_keep_exponential_work_beyond_the_size_cap_within_the_memory_bound: thread 'doubling_records_keep_exponential_work_beyond_the_size_cap_within_the_memory_bound' (233018723) panicked at tests/call_by_need_sharing.rs:248:5:
+  compiler: passed=83 failed=0 compile_error=False
+== F-cap-255
+  lib: passed=186 failed=3 compile_error=False
+    FAIL safety_definition_tests::v2_function_view_size_cap_sits_between_256_and_257_nodes: thread 'safety_definition_tests::v2_function_view_size_cap_sits_between_256_and_257_nodes' (233038743) panicked at src/safety_definition_tests.rs:3133:5:
+    FAIL safety_definition_tests::v2_value_size_cap_counts_set_children_between_256_and_259_nodes: thread 'safety_definition_tests::v2_value_size_cap_counts_set_children_between_256_and_259_nodes' (233038825) panicked at src/safety_definition_tests.rs:3218:5:
+    FAIL safety_definition_tests::v2_value_size_cap_sits_between_256_and_257_nodes: thread 'safety_definition_tests::v2_value_size_cap_sits_between_256_and_257_nodes' (233038830) panicked at src/safety_definition_tests.rs:3087:5:
+  rtlc-tests: passed=8 failed=0 compile_error=False
+  compiler: passed=83 failed=0 compile_error=False
+== F-composite-self
+  lib: passed=188 failed=1 compile_error=False
+    FAIL safety_definition_tests::v2_function_view_size_cap_sits_between_256_and_257_nodes: thread 'safety_definition_tests::v2_function_view_size_cap_sits_between_256_and_257_nodes' (233058403) panicked at src/safety_definition_tests.rs:3133:5:
+  rtlc-tests: passed=8 failed=0 compile_error=False
+  compiler: passed=83 failed=0 compile_error=False
+== F-stored-count
+  lib: passed=183 failed=6 compile_error=False
+    FAIL safety_definition_tests::v2_function_view_size_cap_sits_between_256_and_257_nodes: thread 'safety_definition_tests::v2_function_view_size_cap_sits_between_256_and_257_nodes' (233078036) panicked at src/safety_definition_tests.rs:3133:5:
+    FAIL safety_definition_tests::v2_value_size_cap_counts_function_keys_and_values_between_255_and_257_nodes: thread 'safety_definition_tests::v2_value_size_cap_counts_function_keys_and_values_between_255_and_257_nodes' (233078110) panicked at src/safety_definition_tests.rs:3190:5:
+    FAIL safety_definition_tests::v2_value_size_cap_counts_reference_keys_of_a_packed_function_between_253_and_257_nodes: thread 'safety_definition_tests::v2_value_size_cap_counts_reference_keys_of_a_packed_function_between_253_and_257_nodes' (233078111) panicked at src/safety_definition_tests.rs:3273:5:
+    FAIL safety_definition_tests::v2_value_size_cap_counts_set_children_between_256_and_259_nodes: thread 'safety_definition_tests::v2_value_size_cap_counts_set_children_between_256_and_259_nodes' (233078113) panicked at src/safety_definition_tests.rs:3218:5:
+    FAIL safety_definition_tests::v2_value_size_cap_counts_tuple_children_between_253_and_257_nodes: thread 'safety_definition_tests::v2_value_size_cap_counts_tuple_children_between_253_and_257_nodes' (233078115) panicked at src/safety_definition_tests.rs:3246:5:
+    FAIL safety_definition_tests::v2_value_size_cap_sits_between_256_and_257_nodes: thread 'safety_definition_tests::v2_value_size_cap_sits_between_256_and_257_nodes' (233078120) panicked at src/safety_definition_tests.rs:3087:5:
+  rtlc-tests: passed=6 failed=2 compile_error=False
+    FAIL a_value_that_only_the_larger_cap_can_finish_completes_within_the_work_budget: thread 'a_value_that_only_the_larger_cap_can_finish_completes_within_the_work_budget' (233080413) panicked at tests/call_by_need_sharing.rs:279:5: | X13b: work 131 outside 65,576 plus the fixed cost, up to the budget | note: run with `RUST_
+    FAIL doubling_records_keep_exponential_work_beyond_the_size_cap_within_the_memory_bound: thread 'doubling_records_keep_exponential_work_beyond_the_size_cap_within_the_memory_bound' (233080415) panicked at tests/call_by_need_sharing.rs:248:5:
+  compiler: passed=83 failed=0 compile_error=False
+== F-ref-count
+  lib: passed=186 failed=3 compile_error=False
+    FAIL safety_definition_tests::v2_value_size_cap_counts_reference_keys_of_a_packed_function_between_253_and_257_nodes: thread 'safety_definition_tests::v2_value_size_cap_counts_reference_keys_of_a_packed_function_between_253_and_257_nodes' (233100458) panicked at src/safety_definition_tests.rs:3273:5:
+    FAIL safety_definition_tests::v2_value_size_cap_counts_set_children_between_256_and_259_nodes: thread 'safety_definition_tests::v2_value_size_cap_counts_set_children_between_256_and_259_nodes' (233100459) panicked at src/safety_definition_tests.rs:3218:5:
+    FAIL safety_definition_tests::v2_value_size_cap_counts_tuple_children_between_253_and_257_nodes: thread 'safety_definition_tests::v2_value_size_cap_counts_tuple_children_between_253_and_257_nodes' (233100460) panicked at src/safety_definition_tests.rs:3246:5:
+  rtlc-tests: passed=6 failed=2 compile_error=False
+    FAIL a_value_that_only_the_larger_cap_can_finish_completes_within_the_work_budget: thread 'a_value_that_only_the_larger_cap_can_finish_completes_within_the_work_budget' (233102753) panicked at tests/call_by_need_sharing.rs:279:5: | X13b: work 131 outside 65,576 plus the fixed cost, up to the budget | note: run with `RUST_
+    FAIL doubling_records_keep_exponential_work_beyond_the_size_cap_within_the_memory_bound: thread 'doubling_records_keep_exponential_work_beyond_the_size_cap_within_the_memory_bound' (233102755) panicked at tests/call_by_need_sharing.rs:248:5:
+  compiler: passed=83 failed=0 compile_error=False
+== F-value-children
+  lib: passed=188 failed=1 compile_error=False
+    FAIL safety_definition_tests::v2_value_size_cap_counts_tuple_children_between_253_and_257_nodes: thread 'safety_definition_tests::v2_value_size_cap_counts_tuple_children_between_253_and_257_nodes' (233122857) panicked at src/safety_definition_tests.rs:3246:5:
+  rtlc-tests: passed=6 failed=2 compile_error=False
+    FAIL a_value_that_only_the_larger_cap_can_finish_completes_within_the_work_budget: thread 'a_value_that_only_the_larger_cap_can_finish_completes_within_the_work_budget' (233125222) panicked at tests/call_by_need_sharing.rs:279:5: | X13b: work 131 outside 65,576 plus the fixed cost, up to the budget | note: run with `RUST_
+    FAIL doubling_records_keep_exponential_work_beyond_the_size_cap_within_the_memory_bound: thread 'doubling_records_keep_exponential_work_beyond_the_size_cap_within_the_memory_bound' (233125224) panicked at tests/call_by_need_sharing.rs:248:5:
+  compiler: passed=83 failed=0 compile_error=False
+== F-domain-count
+  lib: passed=186 failed=3 compile_error=False
+    FAIL safety_definition_tests::v2_value_size_cap_counts_function_keys_and_values_between_255_and_257_nodes: thread 'safety_definition_tests::v2_value_size_cap_counts_function_keys_and_values_between_255_and_257_nodes' (233145784) panicked at src/safety_definition_tests.rs:3190:5:
+    FAIL safety_definition_tests::v2_value_size_cap_counts_reference_keys_of_a_packed_function_between_253_and_257_nodes: thread 'safety_definition_tests::v2_value_size_cap_counts_reference_keys_of_a_packed_function_between_253_and_257_nodes' (233145785) panicked at src/safety_definition_tests.rs:3273:5:
+    FAIL safety_definition_tests::v2_value_size_cap_counts_tuple_children_between_253_and_257_nodes: thread 'safety_definition_tests::v2_value_size_cap_counts_tuple_children_between_253_and_257_nodes' (233145790) panicked at src/safety_definition_tests.rs:3246:5:
+  rtlc-tests: passed=7 failed=1 compile_error=False
+    FAIL a_value_that_only_the_larger_cap_can_finish_completes_within_the_work_budget: thread 'a_value_that_only_the_larger_cap_can_finish_completes_within_the_work_budget' (233148227) panicked at tests/call_by_need_sharing.rs:279:5: | X13b: work 32843 outside 65,576 plus the fixed cost, up to the budget | note: run with `RUS
+  compiler: passed=83 failed=0 compile_error=False
+== F-key-len
+  lib: passed=188 failed=1 compile_error=False
+    FAIL safety_definition_tests::v2_value_size_cap_counts_reference_keys_of_a_packed_function_between_253_and_257_nodes: thread 'safety_definition_tests::v2_value_size_cap_counts_reference_keys_of_a_packed_function_between_253_and_257_nodes' (233162973) panicked at src/safety_definition_tests.rs:3273:5:
+  rtlc-tests: passed=8 failed=0 compile_error=False
+  compiler: passed=83 failed=0 compile_error=False
+== F-packed-values
+  lib: passed=188 failed=1 compile_error=False
+    FAIL safety_definition_tests::v2_value_size_cap_counts_reference_keys_of_a_packed_function_between_253_and_257_nodes: thread 'safety_definition_tests::v2_value_size_cap_counts_reference_keys_of_a_packed_function_between_253_and_257_nodes' (233179018) panicked at src/safety_definition_tests.rs:3273:5:
+  rtlc-tests: passed=8 failed=0 compile_error=False
+  compiler: passed=83 failed=0 compile_error=False
+== F-length-wrap
+  lib: passed=188 failed=1 compile_error=False
+    FAIL safety_definition_tests::v2_value_size_cap_sits_between_256_and_257_nodes: thread 'safety_definition_tests::v2_value_size_cap_sits_between_256_and_257_nodes' (233194953) panicked at src/safety_definition_tests.rs:3087:5:
+  rtlc-tests: passed=8 failed=0 compile_error=False
+  compiler: passed=83 failed=0 compile_error=False
+== F-saturate-256
+  lib: passed=184 failed=5 compile_error=False
+    FAIL safety_definition_tests::v2_value_size_cap_counts_function_keys_and_values_between_255_and_257_nodes: thread 'safety_definition_tests::v2_value_size_cap_counts_function_keys_and_values_between_255_and_257_nodes' (233210660) panicked at src/safety_definition_tests.rs:3190:5:
+    FAIL safety_definition_tests::v2_value_size_cap_counts_reference_keys_of_a_packed_function_between_253_and_257_nodes: thread 'safety_definition_tests::v2_value_size_cap_counts_reference_keys_of_a_packed_function_between_253_and_257_nodes' (233210661) panicked at src/safety_definition_tests.rs:3273:5:
+    FAIL safety_definition_tests::v2_value_size_cap_counts_set_children_between_256_and_259_nodes: thread 'safety_definition_tests::v2_value_size_cap_counts_set_children_between_256_and_259_nodes' (233210662) panicked at src/safety_definition_tests.rs:3218:5:
+    FAIL safety_definition_tests::v2_value_size_cap_counts_tuple_children_between_253_and_257_nodes: thread 'safety_definition_tests::v2_value_size_cap_counts_tuple_children_between_253_and_257_nodes' (233210669) panicked at src/safety_definition_tests.rs:3246:5:
+    FAIL safety_definition_tests::v2_value_size_cap_sits_between_256_and_257_nodes: thread 'safety_definition_tests::v2_value_size_cap_sits_between_256_and_257_nodes' (233210670) panicked at src/safety_definition_tests.rs:3087:5:
+  rtlc-tests: passed=6 failed=2 compile_error=False
+    FAIL a_value_that_only_the_larger_cap_can_finish_completes_within_the_work_budget: thread 'a_value_that_only_the_larger_cap_can_finish_completes_within_the_work_budget' (233212711) panicked at tests/call_by_need_sharing.rs:279:5: | X13b: work 131 outside 65,576 plus the fixed cost, up to the budget | note: run with `RUST_
+    FAIL doubling_records_keep_exponential_work_beyond_the_size_cap_within_the_memory_bound: thread 'doubling_records_keep_exponential_work_beyond_the_size_cap_within_the_memory_bound' (233212713) panicked at tests/call_by_need_sharing.rs:248:5:
+  compiler: passed=83 failed=0 compile_error=False
+== F-leaf-count
+  lib: passed=188 failed=1 compile_error=False
+    FAIL safety_definition_tests::v2_function_view_size_cap_sits_between_256_and_257_nodes: thread 'safety_definition_tests::v2_function_view_size_cap_sits_between_256_and_257_nodes' (233228813) panicked at src/safety_definition_tests.rs:3133:5:
+  rtlc-tests: passed=8 failed=0 compile_error=False
+  compiler: passed=83 failed=0 compile_error=False
+== F-resolve-at-creation
+  lib: passed=186 failed=3 compile_error=False
+    FAIL safety_definition_tests::v2_forwarding_charges_each_hop_before_the_next_reference: thread 'safety_definition_tests::v2_forwarding_charges_each_hop_before_the_next_reference' (233243787) panicked at src/safety_definition_tests.rs:2081:5:
+    FAIL safety_definition_tests::v2_forwarding_errors_keep_their_messages_and_work: thread 'safety_definition_tests::v2_forwarding_errors_keep_their_messages_and_work' (233243791) panicked at src/safety_definition_tests.rs:2081:5:
+    FAIL safety_definition_tests::v2_forwarding_refuses_before_the_next_reference: thread 'safety_definition_tests::v2_forwarding_refuses_before_the_next_reference' (233243809) panicked at src/safety_definition_tests.rs:2081:5:
+  rtlc-tests: passed=8 failed=0 compile_error=False
+  compiler: passed=83 failed=0 compile_error=False

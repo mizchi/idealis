@@ -1,0 +1,15 @@
+diff -ru --ex <after>/crates/rtlc/src/safety_values.rs crates/rtlc/src/safety_values.rs
+--- <after>/crates/rtlc/src/safety_values.rs	2026-11-29 14:33:51
++++ crates/rtlc/src/safety_values.rs	2026-11-29 15:17:41
+@@ -797,10 +797,9 @@
+             return existing;
+         }
+         let mut depth = 0;
+-        let mut nodes = keys.len();
++        let nodes = keys.len();
+         for extent in keys.iter().filter_map(|key| self.child_extent(key)) {
+             depth = depth.max(extent.depth);
+-            nodes = nodes.saturating_add(usize::from(extent.nodes) - 1);
+         }
+         let extent = Extent::saturating(depth, nodes);
+         self.share_domain(Arc::new(FunctionDomain {
