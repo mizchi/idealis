@@ -1,29 +1,35 @@
 use crate::ir::{Branch, Definition, DefinitionBody, Expression, Step};
+use std::collections::HashMap;
+
+const CALL_NESTING_LIMIT: usize = 64;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum OrderIndependence {
     Dependent,
     Constant,
     Union,
+    Selector,
 }
 
-#[derive(Clone, Copy, PartialEq, Eq)]
-enum Reference {
+#[derive(Clone, Copy, PartialEq, Eq, Hash)]
+pub(crate) enum Reference {
     Bound(usize),
     Parameter(usize),
+    Capture(usize),
 }
 
 impl Reference {
-    fn is(self, expression: &Expression) -> bool {
+    pub(crate) fn is(self, expression: &Expression) -> bool {
         match (self, expression) {
             (Self::Bound(slot), Expression::Bound { slot: found })
-            | (Self::Parameter(slot), Expression::Parameter { slot: found }) => slot == *found,
+            | (Self::Parameter(slot), Expression::Parameter { slot: found })
+            | (Self::Capture(slot), Expression::Capture { slot: found }) => slot == *found,
             _ => false,
         }
     }
 }
 
-fn mentions(expression: &Expression, references: &[Reference]) -> bool {
+pub(crate) fn mentions(expression: &Expression, references: &[Reference]) -> bool {
     if references.iter().any(|reference| reference.is(expression)) {
         return true;
     }
@@ -100,6 +106,135 @@ fn is_union(expression: &Expression, accumulator: Reference) -> bool {
     }
 }
 
+pub(crate) fn callee_references(
+    arguments: &[Expression],
+    captures: &[Expression],
+    references: &[Reference],
+) -> Option<Vec<Reference>> {
+    let mut callee = Vec::new();
+    for (index, argument) in arguments.iter().enumerate() {
+        if references.iter().any(|reference| reference.is(argument)) {
+            callee.push(Reference::Parameter(index));
+        } else if mentions(argument, references) {
+            return None;
+        }
+    }
+    for (index, capture) in captures.iter().enumerate() {
+        if references.iter().any(|reference| reference.is(capture)) {
+            callee.push(Reference::Capture(index));
+        } else if mentions(capture, references) {
+            return None;
+        }
+    }
+    Some(callee)
+}
+
+#[derive(Clone, Copy, Default)]
+struct Leaves {
+    kept: bool,
+    selected: bool,
+    nesting: usize,
+}
+
+impl Leaves {
+    fn join(&mut self, other: Self) {
+        self.kept |= other.kept;
+        self.selected |= other.selected;
+        self.nesting = self.nesting.max(other.nesting);
+    }
+}
+
+struct SelectorWalk<'a> {
+    definitions: &'a [Definition],
+    summaries: HashMap<(usize, Vec<Reference>), Option<Leaves>>,
+}
+
+impl SelectorWalk<'_> {
+    fn walk(
+        &mut self,
+        expression: &Expression,
+        references: &[Reference],
+        depth: usize,
+    ) -> Option<Leaves> {
+        let mut leaves = Leaves::default();
+        let mut node = expression;
+        loop {
+            if references.iter().any(|reference| reference.is(node)) {
+                leaves.kept = true;
+                return Some(leaves);
+            }
+            match node {
+                Expression::If {
+                    condition,
+                    consequent,
+                    alternative,
+                } => {
+                    if mentions(condition, references) {
+                        return None;
+                    }
+                    leaves.join(self.walk(consequent, references, depth)?);
+                    node = alternative;
+                }
+                Expression::UnmatchedCase { .. } => return Some(leaves),
+                Expression::Call {
+                    definition,
+                    arguments,
+                    captures,
+                } if mentions(node, references) => {
+                    let callee = callee_references(arguments, captures, references)?;
+                    let inner = self.summary(*definition, callee, depth + 1)?;
+                    leaves.join(Leaves {
+                        nesting: inner.nesting + 1,
+                        ..inner
+                    });
+                    return (leaves.nesting <= CALL_NESTING_LIMIT).then_some(leaves);
+                }
+                _ if !mentions(node, references) => {
+                    leaves.selected = true;
+                    return Some(leaves);
+                }
+                _ => return None,
+            }
+        }
+    }
+
+    fn summary(
+        &mut self,
+        definition: usize,
+        references: Vec<Reference>,
+        depth: usize,
+    ) -> Option<Leaves> {
+        if depth > CALL_NESTING_LIMIT {
+            return None;
+        }
+        let key = (definition, references);
+        if let Some(found) = self.summaries.get(&key) {
+            return *found;
+        }
+        self.summaries.insert(key.clone(), None);
+        let Some(Definition {
+            recursive: false,
+            body: DefinitionBody::Expression(body),
+            ..
+        }) = self.definitions.get(definition)
+        else {
+            return None;
+        };
+        let leaves = self.walk(body, &key.1, depth);
+        self.summaries.insert(key, leaves);
+        leaves
+    }
+}
+
+fn is_selector(body: &Expression, accumulator: Reference, definitions: &[Definition]) -> bool {
+    SelectorWalk {
+        definitions,
+        summaries: HashMap::new(),
+    }
+    .walk(body, &[accumulator], 0)
+    .is_some_and(|leaves| leaves.kept && leaves.selected)
+}
+
 pub(crate) fn classify(
     accumulator: usize,
     body: &Expression,
@@ -154,6 +289,8 @@ pub(crate) fn classify(
         OrderIndependence::Constant
     } else if is_union(callee, accumulator) {
         OrderIndependence::Union
+    } else if is_selector(callee, accumulator, definitions) {
+        OrderIndependence::Selector
     } else {
         OrderIndependence::Dependent
     }
