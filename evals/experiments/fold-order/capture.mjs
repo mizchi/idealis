@@ -11,7 +11,7 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-const { TLC_JAVA, TLC_JAR, TLC_APALACHE } = process.env;
+const { TLC_JAVA, TLC_JAR, TLC_APALACHE, TLC_VARIANTS } = process.env;
 const fixtures = "fixtures/tlc-apalache-folds";
 const digest = (bytes) => createHash("sha256").update(bytes).digest("hex");
 if (
@@ -25,8 +25,24 @@ if (
 )
   throw new Error("Apalache.tla does not match the pinned SHA-256");
 
-const { foldIndependentControls } =
+const variantsSha256 =
+  "d29b8c6b11703c69a0b930b2ef09aa3f16a82ef7a7b74aac276cdd9801f239b0";
+const corpus =
   await import("../../../dist/evals/experiments/tlc-differential/corpus.js");
+const listNames = process.argv.slice(2);
+if (listNames.length === 0)
+  throw new Error("Name at least one corpus list to capture");
+const inputs = listNames.flatMap((name) => {
+  if (typeof corpus[name] !== "function")
+    throw new Error(`${name} is not a corpus list`);
+  return corpus[name]();
+});
+const usesVariants = (source) => /^EXTENDS\b.*\bVariants\b/m.test(source);
+if (inputs.some((input) => usesVariants(input.source))) {
+  if (!TLC_VARIANTS) throw new Error("TLC_VARIANTS is not set");
+  if (digest(readFileSync(TLC_VARIANTS)) !== variantsSha256)
+    throw new Error("Variants.tla does not match the pinned SHA-256");
+}
 const refusals = {
   "fold-independent-union-error": "records requires TLC field-name intern IDs",
   "fold-independent-union-nonset": "strings requires TLC intern IDs",
@@ -35,6 +51,29 @@ const refusals = {
   "fold-dependent-if-leaf": "strings requires TLC intern IDs",
   "fold-dependent-sum": "records requires TLC field-name intern IDs",
 };
+const selectorRefusals = new Set(
+  [
+    "pick-record",
+    "pick-record-reversed",
+    "pick-string",
+    "pick-string-reversed",
+    "equal-leaf",
+    "equal-leaf-reversed",
+    "first-wins",
+    "first-wins-reversed",
+    "other-changes",
+    "reads-acc",
+    "last",
+    "error",
+    "error-zed-first",
+    "record-pick-record",
+    "record-alias-plus",
+    "record-index-mismatch",
+    "record-two-keys-p",
+    "record-two-keys-q",
+  ].map((name) => `fold-selector-${name}`),
+);
+const unparsed = [];
 const refusalText = {
   strings:
     "Unsupported TLA input: set fold order for strings requires TLC intern IDs absent from the IR",
@@ -141,7 +180,7 @@ const normalize = (value) => {
 const expected = JSON.parse(readFileSync(`${fixtures}/expected.json`, "utf8"));
 const existing = new Set(expected.cases.map((entry) => entry.name));
 const added = [];
-for (const input of foldIndependentControls()) {
+for (const input of inputs) {
   if (existing.has(input.name))
     throw new Error(`${input.name} is already captured`);
   const caseDirectory = mkdtempSync(join(tmpdir(), "tlc-case-"));
@@ -149,6 +188,8 @@ for (const input of foldIndependentControls()) {
   writeFileSync(join(caseDirectory, "Differential.tla"), input.source);
   writeFileSync(join(caseDirectory, "Differential.cfg"), input.config);
   copyFileSync(TLC_APALACHE, join(caseDirectory, "Apalache.tla"));
+  if (usesVariants(input.source))
+    copyFileSync(TLC_VARIANTS, join(caseDirectory, "Variants.tla"));
   const run = spawnSync(
     TLC_JAVA,
     [
@@ -190,8 +231,15 @@ for (const input of foldIndependentControls()) {
       /violated by the initial state:\nx = ([^\n]*(?:\n(?!\n)[^\n]*)*)\n\n/.exec(
         log,
       );
-    if (initial) entry.values = [parseValue(initial[1].replace(/\n/g, " "))];
-    else {
+    if (initial) {
+      const line = initial[1].replace(/\n/g, " ");
+      try {
+        entry.values = [parseValue(line)];
+      } catch (failure) {
+        if (!selectorRefusals.has(input.name)) throw failure;
+        unparsed.push({ name: input.name, line });
+      }
+    } else {
       const states = [...log.matchAll(/^State \d+: [^\n]*\nx = ([^\n]*)\n/gm)];
       if (states.length === 0)
         throw new Error(`${input.name}: no state in log`);
@@ -209,7 +257,8 @@ for (const input of foldIndependentControls()) {
     entry.status = "error";
   } else
     throw new Error(`${input.name}: unexpected exit ${run.status}\n${log}`);
-  if (refusals[input.name])
+  if (selectorRefusals.has(input.name)) entry.unsupported = refusalText.records;
+  else if (refusals[input.name])
     entry.unsupported = refusals[input.name].startsWith("strings")
       ? refusalText.strings
       : refusalText.records;
@@ -230,7 +279,18 @@ const nowAccepted = new Set([
 for (const entry of expected.cases)
   if (nowAccepted.has(entry.name)) delete entry.unsupported;
 expected.cases.push(...added);
+const { cases, ...header } = expected;
+const withVariants = inputs.some((input) => usesVariants(input.source))
+  ? {
+      ...header,
+      variantsRelease: "v0.62.4",
+      variantsModulePath: "src/tla/Variants.tla",
+      variantsModuleSha256: variantsSha256,
+    }
+  : header;
 writeFileSync(
   `${fixtures}/expected.json`,
-  `${JSON.stringify(expected, null, 2)}\n`,
+  `${JSON.stringify({ ...withVariants, cases }, null, 2)}\n`,
 );
+for (const entry of unparsed)
+  console.log(`unparsed ${entry.name}: x = ${entry.line}`);
