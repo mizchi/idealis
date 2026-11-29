@@ -7,11 +7,11 @@ const REQUIRED_STACK: usize = if cfg!(debug_assertions) {
 };
 const NESTING_LIMIT: &str = "error protocol: Safety evaluation nesting exceeds 256";
 
-fn complete(work: u32) -> String {
+fn complete(work: u64) -> String {
     format!("complete reason=- states=1 generated=2 work={work}")
 }
 
-fn assert_boundary(kind: &str, accepted: usize, work: u32) {
+fn assert_boundary(kind: &str, accepted: usize, work: u64) {
     assert_eq!(
         stack_programs::on_stack(REQUIRED_STACK, stack_programs::program(kind, accepted)),
         complete(work),

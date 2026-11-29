@@ -1,0 +1,11 @@
+--- a/packages/idealis/src/safety.ts
++++ b/packages/idealis/src/safety.ts
+@@ -111,7 +111,7 @@
+     states: integer(value.states),
+     generated: integer(value.generated, Number.MAX_SAFE_INTEGER),
+     depth: integer(value.depth),
+-    work: integer(value.work, Number.MAX_SAFE_INTEGER),
++    work: integer(value.work),
+     violation:
+       violation === null
+         ? null

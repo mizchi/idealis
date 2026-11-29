@@ -12,7 +12,7 @@ mod measurements {
     struct Input {
         name: String,
         states: usize,
-        generated: u32,
+        generated: u64,
         program: SafetyProgram,
         options: Option<SafetyOptions>,
     }
@@ -42,7 +42,7 @@ mod measurements {
             assert_eq!(result.status, "complete");
             assert_eq!(result.states, input.states);
             assert_eq!(result.generated, input.generated);
-            group.throughput(Throughput::Elements(u64::from(input.generated)));
+            group.throughput(Throughput::Elements(input.generated));
             group.bench_function(&input.name, |bencher| {
                 bencher.iter(|| {
                     black_box(

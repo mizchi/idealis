@@ -1,0 +1,11 @@
+--- a/crates/rtlc/src/safety.rs
++++ b/crates/rtlc/src/safety.rs
+@@ -406,7 +406,7 @@
+                 })
+                 .collect();
+         }
+-        search.result.work = arena.work;
++        search.result.work = arena.work.min(u64::from(u32::MAX));
+         Ok(search.coverage.finish(search.result))
+     }
+ 

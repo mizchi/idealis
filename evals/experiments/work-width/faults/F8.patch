@@ -1,0 +1,23 @@
+--- a/packages/idealis/src/safety.ts
++++ b/packages/idealis/src/safety.ts
+@@ -20,7 +20,7 @@
+   const integer = (value: unknown, limit = 0xffff_ffff): number => {
+     if (
+       typeof value !== "number" ||
+-      !Number.isSafeInteger(value) ||
++      !Number.isInteger(value) ||
+       value < 0 ||
+       value > limit
+     )
+@@ -109,9 +109,9 @@
+     status: value.status,
+     reason: value.reason,
+     states: integer(value.states),
+-    generated: integer(value.generated, Number.MAX_SAFE_INTEGER),
++    generated: integer(value.generated, Number.POSITIVE_INFINITY),
+     depth: integer(value.depth),
+-    work: integer(value.work, Number.MAX_SAFE_INTEGER),
++    work: integer(value.work, Number.POSITIVE_INFINITY),
+     violation:
+       violation === null
+         ? null

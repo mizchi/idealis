@@ -1,0 +1,13 @@
+{
+ "plan": "0129-work-width",
+ "planSha256": "63cda3191c703f4efeee0971edefa0181eeff3e61e310b22baa9056c47f71136",
+ "planSha256AtStart": "158378cf639f288bc192f6b7469a19ef00ad158f0a6444ed1e2e1afa7209b0cc",
+ "baseRevision": "39f7fbfb5f0976fa2dfc7f6b3a6165fa7ced861c",
+ "files": [
+  "red.md",
+  "green.md",
+  "correction-0001-safety-work-existing-test.md",
+  "correction-0002-evaluation-findings.md"
+ ],
+ "frozenEntries": 21
+}

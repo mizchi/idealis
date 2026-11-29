@@ -21,6 +21,8 @@ use crate::{
 };
 use std::collections::{HashMap, HashSet};
 
+const MAX_SAFE_WORK: u64 = (1 << 53) - 1;
+
 struct Node {
     parent: Option<usize>,
     action: Option<usize>,
@@ -324,6 +326,11 @@ impl SafetyProgram {
         }
         if bounds.max_states == 0 || bounds.max_work == 0 {
             return Err(CoreError::protocol("Invalid safety program or bounds"));
+        }
+        if bounds.max_work > MAX_SAFE_WORK {
+            return Err(CoreError::protocol(
+                "Invalid safety bounds: maxWork exceeds 9007199254740991",
+            ));
         }
         let local;
         let prepared = match preparation {

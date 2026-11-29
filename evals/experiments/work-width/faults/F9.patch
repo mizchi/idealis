@@ -1,0 +1,11 @@
+--- a/crates/rtlc/src/safety_coverage.rs
++++ b/crates/rtlc/src/safety_coverage.rs
+@@ -56,7 +56,7 @@
+         };
+         row.attempts += 1;
+         row.enabled += u64::from(generated > 0);
+-        row.generated += generated;
++        row.generated += u64::from(generated as u32);
+         row.distinct += distinct;
+         row.work += work;
+     }

@@ -71,7 +71,7 @@ static ALLOCATOR: PeakAllocator = PeakAllocator;
 
 const NODES_AT_BUDGET_1000: usize = (1 << 14) + (1 << 7);
 const ALLOCATIONS_PER_WORK_ABOVE_BEFORE: usize = 382;
-const WORK_BUDGET: u32 = 1_000;
+const WORK_BUDGET: u64 = 1_000;
 const BEFORE_ALLOCATIONS_X12: usize = 2_167;
 const BEFORE_ALLOCATIONS_X13: usize = 2_279;
 const BEFORE_ALLOCATIONS_ARGUMENT_FREE: [(usize, usize); 2] = [(32, 364), (64, 630)];
@@ -141,7 +141,7 @@ struct Measured {
     elapsed: Duration,
 }
 
-fn measure(program: SafetyProgram, max_work: u32) -> Measured {
+fn measure(program: SafetyProgram, max_work: u64) -> Measured {
     std::thread::Builder::new()
         .stack_size(1 << 30)
         .spawn(move || {
@@ -248,7 +248,7 @@ fn doubling_records_keep_exponential_work_beyond_the_size_cap_within_the_memory_
     assert!(found.is_empty(), "\n{}", found.join("\n"));
 }
 
-const DOMAIN_BEFORE: u32 = 16_403;
+const DOMAIN_BEFORE: u64 = 16_403;
 
 fn allocation_findings(label: &str, observed: usize, before: usize) -> Option<String> {
     if observed == 0 || before == 0 {

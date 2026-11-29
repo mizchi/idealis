@@ -1,0 +1,70 @@
+{
+ "plan": "0129-work-width",
+ "planSha256": "63cda3191c703f4efeee0971edefa0181eeff3e61e310b22baa9056c47f71136",
+ "planSha256AtStart": "158378cf639f288bc192f6b7469a19ef00ad158f0a6444ed1e2e1afa7209b0cc",
+ "baseRevision": "39f7fbfb5f0976fa2dfc7f6b3a6165fa7ced861c",
+ "driver": "evals/experiments/call-depth/paths-0120.ts",
+ "compare": "evals/experiments/work-width/compare-paths.ts",
+ "inputs": [
+  "fixtures/nesting-chains/cases.json",
+  "fixtures/nesting-chains/cases-0075.json",
+  "fixtures/call-depth/cases-0119.json",
+  "fixtures/call-depth/cases-0120.json",
+  "fixtures/nesting-chains/quint"
+ ],
+ "summary": {
+  "cases": 410,
+  "cells": 3280,
+  "compared": {
+   "outcome": 3280,
+   "code": 3280,
+   "summary": 3280,
+   "raw": 3280,
+   "wire": 3280,
+   "publishedWire": 3280,
+   "programWire": 3280,
+   "compileText": 3280,
+   "ir": 3280,
+   "irNormalized": 3280
+  },
+  "presentInBefore": {
+   "outcome": 3280,
+   "code": 512,
+   "summary": 1308,
+   "raw": 1820,
+   "wire": 1820,
+   "publishedWire": 0,
+   "programWire": 1820,
+   "compileText": 1460,
+   "ir": 1820,
+   "irNormalized": 1820
+  },
+  "differences": 0
+ },
+ "selfChecks": {
+  "defectiveAfter": "exit 1, 1 difference (wire of alternating-38 v1 rust-native)",
+  "emptyInput": "exit 1, refused"
+ },
+ "removedFiles": [
+  {
+   "name": "before.json",
+   "bytes": 2161406,
+   "sha256": "aa075386ce5723172a02f8242939576a772a82e2abb83eef57ae5716ffa3a3da"
+  },
+  {
+   "name": "after.json",
+   "bytes": 2161405,
+   "sha256": "482cc62200e680cd83fae6e8fc939aa8b16feb0f46370c00bc81eea8c9f20db5"
+  },
+  {
+   "name": "compare.json",
+   "bytes": 505,
+   "sha256": "dae042dfa69b92ea74a251d5b8f175cf6b24d15ef58c1ee375ca1e0e82b56bf7"
+  },
+  {
+   "name": "compare-defective.json",
+   "bytes": 703,
+   "sha256": "38a039051ab2b949f0de5ed95bb104bbf5049fb75467f4f12b8b51f0412c1a0c"
+  }
+ ]
+}

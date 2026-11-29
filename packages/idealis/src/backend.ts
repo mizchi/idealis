@@ -57,12 +57,16 @@ const text = (value: unknown): string => {
     );
   return value;
 };
-const count = (value: unknown, positive = false): number => {
+const count = (
+  value: unknown,
+  positive = false,
+  limit = 0xffff_ffff,
+): number => {
   if (
     typeof value !== "number" ||
     !Number.isSafeInteger(value) ||
     value < (positive ? 1 : 0) ||
-    value > 0xffff_ffff
+    value > limit
   )
     throw new BackendContractError("Invalid backend count");
   return value;
@@ -126,7 +130,7 @@ const query = (input: unknown): BackendQuery => {
         bounds: Object.freeze({
           maxDepth: count(bounds.maxDepth),
           maxStates: count(bounds.maxStates, true),
-          maxWork: count(bounds.maxWork, true),
+          maxWork: count(bounds.maxWork, true, Number.MAX_SAFE_INTEGER),
           ...(bounds.maxTemporalNodes === undefined
             ? {}
             : { maxTemporalNodes: count(bounds.maxTemporalNodes, true) }),
@@ -447,9 +451,13 @@ const parseResult = (input: unknown, nested: boolean): BackendResult => {
           ]);
           return Object.freeze({
             states: count(progress.states),
-            generated: count(progress.generated),
+            generated: count(
+              progress.generated,
+              false,
+              Number.MAX_SAFE_INTEGER,
+            ),
             depth: count(progress.depth),
-            work: count(progress.work),
+            work: count(progress.work, false, Number.MAX_SAFE_INTEGER),
           });
         })();
   return Object.freeze({

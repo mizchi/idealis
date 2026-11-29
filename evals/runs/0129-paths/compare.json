@@ -1,0 +1,30 @@
+{
+ "cases": 410,
+ "cells": 3280,
+ "compared": {
+  "outcome": 3280,
+  "code": 3280,
+  "summary": 3280,
+  "raw": 3280,
+  "wire": 3280,
+  "publishedWire": 3280,
+  "programWire": 3280,
+  "compileText": 3280,
+  "ir": 3280,
+  "irNormalized": 3280
+ },
+ "presentInBefore": {
+  "outcome": 3280,
+  "code": 512,
+  "summary": 1308,
+  "raw": 1820,
+  "wire": 1820,
+  "publishedWire": 0,
+  "programWire": 1820,
+  "compileText": 1460,
+  "ir": 1820,
+  "irNormalized": 1820
+ },
+ "differences": 0,
+ "firstDifferences": []
+}

@@ -16,7 +16,7 @@ fn ring(limit: i32) -> Value {
     })
 }
 
-fn check(program: Value, depth: u32, states: u32, work: u32) -> Value {
+fn check(program: Value, depth: u32, states: u32, work: u64) -> Value {
     serde_json::to_value(
         Engine::default().dispatch(
             &serde_json::to_vec(&json!({

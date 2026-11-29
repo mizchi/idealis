@@ -2,6 +2,8 @@
 
 実験の実装・計測・再生は [experiments/](experiments/)、回帰テストは [tests/](../tests/)、固定入力・期待値は [fixtures/](../fixtures/) に置く。実行時にケースを生成するコードは実験に含める。保存済みの計画・実行結果・考察は記録時のパスを保持する。
 
+[0129: work の計数器と予算を u64 にする](iterations/0129-work-width.md)は、rtlc の work と work に比例する計数を u64 にし、wire の `maxWork` を 2^53 − 1 まで受理して、TLC が完了する 4.5e9 work の状態空間を 1 回で complete にした。9 件の人工故障の検出、既存の応答・IR の差 0、14 関数の after / before 0.906〜1.035 を記録した。
+
 [0128: rprob の計測順](iterations/0128-rprob-benchmark-order.md)は、密な辺探索を変更前・候補の順序を交互にして再計測した。
 
 [0127: rprob の初期候補と遷移ディスパッチ](iterations/0127-rprob-budget-and-dispatch.md)は、予算切れを含む7負荷で候補処理とビット更新を比較した。

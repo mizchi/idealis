@@ -135,7 +135,7 @@ impl<R: Recording> Search<'_, '_, R> {
                     })
                     .collect()
             });
-            arena.work += expansions.iter().map(|delta| delta.work).sum::<u32>();
+            arena.work += expansions.iter().map(|delta| delta.work).sum::<u64>();
             let candidates = workers
                 .buffers
                 .iter()

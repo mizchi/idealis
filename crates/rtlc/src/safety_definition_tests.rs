@@ -403,7 +403,7 @@ fn call_chain(
 fn evaluate_chain(
     count: usize,
     recursive: bool,
-) -> (Result<crate::ir::Scalar, crate::CoreError>, u32) {
+) -> (Result<crate::ir::Scalar, crate::CoreError>, u64) {
     use crate::safety_expressions::EvalContext;
     use crate::safety_values::Arena;
 
@@ -2034,8 +2034,8 @@ fn forwarded_root(shape: Shape, first: usize, actual: Value) -> Value {
 fn evaluated(
     definitions: Vec<Value>,
     expression: Value,
-    maximum: u32,
-) -> (Result<crate::ir::Scalar, crate::CoreError>, u32) {
+    maximum: u64,
+) -> (Result<crate::ir::Scalar, crate::CoreError>, u64) {
     use crate::safety_expressions::EvalContext;
     use crate::safety_values::Arena;
 
@@ -2058,7 +2058,7 @@ fn evaluated(
         .unwrap()
 }
 
-fn summarized(outcome: (Result<crate::ir::Scalar, crate::CoreError>, u32)) -> String {
+fn summarized(outcome: (Result<crate::ir::Scalar, crate::CoreError>, u64)) -> String {
     let (result, work) = outcome;
     match result {
         Ok(crate::ir::Scalar::Bool(value)) => format!("{value} work={work}"),
@@ -2240,7 +2240,7 @@ fn v2_refusal_continuation_enters_recursion_after_forwarding() {
 
 #[test]
 fn v2_forwarding_hops_charge_one_unit_of_work_each() {
-    let chain = |maximum: u32| {
+    let chain = |maximum: u64| {
         summarized(evaluated(
             forwarding_chain(Shape::Parameters, 0, 6),
             forwarded_root(Shape::Parameters, 0, literal(true)),
@@ -2262,7 +2262,7 @@ fn v2_forwarding_hops_charge_one_unit_of_work_each() {
 
 #[test]
 fn v2_forwarding_charges_each_hop_before_the_next_reference() {
-    let broken = |maximum: u32| {
+    let broken = |maximum: u64| {
         let mut definitions = forwarding_chain(Shape::Parameters, 0, 6);
         definitions[3]["body"]["arguments"][0]["slot"] = json!(5);
         summarized(evaluated(
@@ -2287,7 +2287,7 @@ fn v2_forwarding_charges_each_hop_before_the_next_reference() {
 
 #[test]
 fn v2_forwarding_refuses_before_the_next_reference() {
-    let chain = |second: Option<usize>, maximum: u32| {
+    let chain = |second: Option<usize>, maximum: u64| {
         let mut definitions = forwarding_chain(Shape::Parameters, 0, 255);
         if let Some(slot) = second {
             definitions[253]["body"]["arguments"][0]["slot"] = json!(slot);
@@ -2824,8 +2824,8 @@ fn binary(op: &str, left: Value, right: Value) -> Value {
 fn evaluated_with_metadata(
     definitions: Vec<Value>,
     expression: Value,
-    maximum: u32,
-) -> (Result<crate::ir::Scalar, crate::CoreError>, u32) {
+    maximum: u64,
+) -> (Result<crate::ir::Scalar, crate::CoreError>, u64) {
     use crate::safety_expressions::EvalContext;
     use crate::safety_values::Arena;
     use std::sync::Arc;
@@ -2857,8 +2857,8 @@ fn evaluated_in_state(
     expression: Value,
     current: i32,
     next: i32,
-    maximum: u32,
-) -> (Result<crate::ir::Scalar, crate::CoreError>, u32) {
+    maximum: u64,
+) -> (Result<crate::ir::Scalar, crate::CoreError>, u64) {
     use crate::safety_expressions::EvalContext;
     use crate::safety_values::Arena;
 
@@ -2885,10 +2885,10 @@ fn evaluated_in_state(
 }
 
 fn assert_budget_ladder(
-    run: &dyn Fn(u32) -> (Result<crate::ir::Scalar, crate::CoreError>, u32),
-    exhausted_at: u32,
+    run: &dyn Fn(u64) -> (Result<crate::ir::Scalar, crate::CoreError>, u64),
+    exhausted_at: u64,
     expected: crate::ir::Scalar,
-    expected_work: u32,
+    expected_work: u64,
 ) {
     let mut found = Vec::new();
     for maximum in [exhausted_at, exhausted_at + 1, exhausted_at + 2] {
@@ -3075,7 +3075,7 @@ fn v2_value_size_cap_sits_between_256_and_257_nodes() {
         assert_eq!(result.unwrap(), crate::ir::Scalar::Int(2 * elements));
         work
     };
-    let found: Vec<String> = [(255, 259u32), (256, 516u32), (65_536, 131_076u32)]
+    let found: Vec<String> = [(255, 259u64), (256, 516u64), (65_536, 131_076u64)]
         .into_iter()
         .filter_map(|(elements, expected)| {
             let observed = work_of(elements);
@@ -3087,8 +3087,8 @@ fn v2_value_size_cap_sits_between_256_and_257_nodes() {
     assert!(found.is_empty(), "\n{}", found.join("\n"));
 }
 
-const FUNCTION_VIEW_BEFORE_256: u32 = 387;
-const FUNCTION_VIEW_BEFORE_257: u32 = 389;
+const FUNCTION_VIEW_BEFORE_256: u64 = 387;
+const FUNCTION_VIEW_BEFORE_257: u64 = 389;
 
 fn record_with_last_field(last: Value) -> Value {
     let mut fields: Vec<Value> = (1..=126)
@@ -3139,7 +3139,7 @@ fn two_element_set(first: i32) -> Value {
 
 fn size_cap_differences(
     body: Value,
-    cases: Vec<(String, Value, crate::ir::Scalar, u32)>,
+    cases: Vec<(String, Value, crate::ir::Scalar, u64)>,
 ) -> Vec<String> {
     let definitions = vec![definition(0, body)];
     cases
@@ -3246,8 +3246,8 @@ fn v2_value_size_cap_counts_tuple_children_between_253_and_257_nodes() {
     assert!(found.is_empty(), "\n{}", found.join("\n"));
 }
 
-const PACKED_FUNCTION_BEFORE_63: u32 = 445;
-const PACKED_FUNCTION_BEFORE_64: u32 = 452;
+const PACKED_FUNCTION_BEFORE_63: u64 = 445;
+const PACKED_FUNCTION_BEFORE_64: u64 = 452;
 
 #[test]
 fn v2_value_size_cap_counts_reference_keys_of_a_packed_function_between_253_and_257_nodes() {
@@ -3611,7 +3611,7 @@ fn v2_lazy_function_arguments_are_evaluated_again_for_each_read() {
 
 fn lazy_function_with_built_domain(
     reads: usize,
-) -> (Result<crate::ir::Scalar, crate::CoreError>, u32) {
+) -> (Result<crate::ir::Scalar, crate::CoreError>, u64) {
     let function = json!({"op":"function",
         "bounds":[{"slot":0,"domain":{"kind":"value","value":call(1, vec![], vec![])}}],
         "body":integer(1)});
@@ -3629,7 +3629,7 @@ fn lazy_function_with_built_domain(
 
 #[test]
 fn v2_lazy_function_construction_is_paid_again_for_each_read() {
-    let works: Vec<u32> = (1..=3)
+    let works: Vec<u64> = (1..=3)
         .map(|reads| lazy_function_with_built_domain(reads).1)
         .collect();
     assert_eq!(works, [6, 10, 14]);

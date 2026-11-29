@@ -91,13 +91,13 @@ pub(crate) struct Arena<'a> {
     types: HashMap<Expression, Option<Arc<MembershipSet>>>,
     registered: RegisteredMembership,
     membership: MembershipCache,
-    pub work: u32,
-    maximum: u32,
+    pub work: u64,
+    maximum: u64,
     pub(crate) reads_next: bool,
 }
 
 impl<'scope> Arena<'scope> {
-    pub fn new(maximum: u32) -> Self {
+    pub fn new(maximum: u64) -> Self {
         Self {
             definitions: &[],
             metadata: None,
@@ -123,7 +123,7 @@ impl<'scope> Arena<'scope> {
             reads_next: false,
         }
     }
-    pub fn with_prepared(maximum: u32, prepared: &'scope PreparedProgram) -> Self {
+    pub fn with_prepared(maximum: u64, prepared: &'scope PreparedProgram) -> Self {
         Self {
             prepared: Some(prepared),
             constants: vec![None; prepared.len()],
@@ -167,17 +167,18 @@ impl<'scope> Arena<'scope> {
         if let Some((budget, worker)) = self.budget {
             let used = budget.consume(worker, count)?;
             self.work += used;
-            return if used as usize == count {
+            return if used == count as u64 {
                 Ok(())
             } else {
                 Err(work_exhausted())
             };
         }
-        if count > (self.maximum - self.work) as usize {
+        let count = count as u64;
+        if count > self.maximum - self.work {
             self.work = self.maximum;
             return Err(work_exhausted());
         }
-        self.work += count as u32;
+        self.work += count;
         Ok(())
     }
     #[cfg(not(target_arch = "wasm32"))]
@@ -1539,7 +1540,7 @@ pub(crate) struct ValueDelta {
     registered: RegisteredMembership,
     membership: MembershipCache,
     offset: usize,
-    pub work: u32,
+    pub work: u64,
 }
 
 #[cfg(not(target_arch = "wasm32"))]
@@ -1624,6 +1625,33 @@ mod tests {
         assert_eq!(members, vec![second.get(right), original]);
         let canonical = base.set(vec![Scalar::Int(2)]).unwrap();
         assert_eq!(canonical, second.get(right));
+    }
+
+    #[test]
+    fn a_budget_wider_than_u32_is_consumed_in_full_and_then_exhausted() {
+        let mut arena = Arena::new(4_294_967_306);
+        arena.consume(u32::MAX as usize).unwrap();
+        arena.consume(10).unwrap();
+        assert_eq!(arena.work, 4_294_967_305);
+        let error = arena.consume(2).unwrap_err();
+        assert_eq!(error.message, "Safety work budget exhausted");
+        assert_eq!(arena.work, 4_294_967_306);
+    }
+
+    #[cfg(not(target_arch = "wasm32"))]
+    #[test]
+    fn a_worker_arena_consumes_a_budget_wider_than_u32_and_reports_it_in_its_delta() {
+        use crate::safety_work::WorkBudget;
+        let base = Arena::new(4_294_967_306);
+        let budget = WorkBudget::new(4_294_967_306, 1);
+        let mut worker = base.fork(&budget, 0);
+        worker.consume(u32::MAX as usize).unwrap();
+        worker.consume(10).unwrap();
+        assert_eq!(worker.work, 4_294_967_305);
+        let error = worker.consume(2).unwrap_err();
+        assert_eq!(error.message, "Safety work budget exhausted");
+        assert_eq!(worker.work, 4_294_967_306);
+        assert_eq!(worker.into_delta().work, 4_294_967_306);
     }
 
     #[test]

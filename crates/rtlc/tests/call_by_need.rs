@@ -56,7 +56,7 @@ fn program(
     .unwrap()
 }
 
-fn bounds(max_work: u32) -> SafetyBounds {
+fn bounds(max_work: u64) -> SafetyBounds {
     SafetyBounds {
         max_depth: 64,
         max_states: 1000,
@@ -130,7 +130,7 @@ fn set_layers_program(levels: usize) -> SafetyProgram {
     .unwrap()
 }
 
-fn expand(program: &SafetyProgram, max_work: u32, workers: Option<usize>) -> SafetyResult {
+fn expand(program: &SafetyProgram, max_work: u64, workers: Option<usize>) -> SafetyResult {
     let program = program.clone();
     on_large_stack(move || {
         let result = match workers {
@@ -142,7 +142,7 @@ fn expand(program: &SafetyProgram, max_work: u32, workers: Option<usize>) -> Saf
     })
 }
 
-fn expand_error(program: &SafetyProgram, max_work: u32, workers: usize) -> String {
+fn expand_error(program: &SafetyProgram, max_work: u64, workers: usize) -> String {
     let program = program.clone();
     on_large_stack(move || {
         let outcome = match program.check_parallel(bounds(max_work), workers) {
@@ -158,8 +158,8 @@ fn assert_work_everywhere(
     label: &str,
     program: &SafetyProgram,
     states: usize,
-    generated: u32,
-    work: u32,
+    generated: u64,
+    work: u64,
 ) {
     let mut found = vec![];
     let mut observe = |how: String, result: SafetyResult| {

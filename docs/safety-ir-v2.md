@@ -8,7 +8,7 @@ SYMMETRYはv1だけで扱う。v2 frontendは宣言を拒否し、手書きv2 IR
 
 ## Wire契約
 
-全count/indexは`WIRE_INDEX_MAX = 4294967295`以下の0以上の整数に統一する。対象はDefinitionのid/parameterCount/captureCount/localScope、expression・action・temporal frameのparameterCount/captureCount/localScope、expression/Step/TemporalFormulaのcall.definition、parameter/capture/bound/readのslot、Bindingとbind stepのslot/tupleSize、assign/choose stepのslot、fold.accumulatorの27フィールドである。配列長とindexにも同じ範囲を適用する。TS decoderとRustのwire deserialize・直接構築したIRの検証は同じ範囲を使い、Rustはusize変換前に検査する。nativeとWasmで別の上限を使わない。範囲内でも実在ID・arity・slot・localScopeの制約は別に検査する。未使用DefinitionのparameterCount/captureCountは上限値を受理し、上限+1をprotocolで拒否する。bounds/resultの既存uint32契約は維持する。
+全count/indexは`WIRE_INDEX_MAX = 4294967295`以下の0以上の整数に統一する。対象はDefinitionのid/parameterCount/captureCount/localScope、expression・action・temporal frameのparameterCount/captureCount/localScope、expression/Step/TemporalFormulaのcall.definition、parameter/capture/bound/readのslot、Bindingとbind stepのslot/tupleSize、assign/choose stepのslot、fold.accumulatorの27フィールドである。配列長とindexにも同じ範囲を適用する。TS decoderとRustのwire deserialize・直接構築したIRの検証は同じ範囲を使い、Rustはusize変換前に検査する。nativeとWasmで別の上限を使わない。範囲内でも実在ID・arity・slot・localScopeの制約は別に検査する。未使用DefinitionのparameterCount/captureCountは上限値を受理し、上限+1をprotocolで拒否する。bounds/resultの既存uint32契約は、maxWork、resultのgeneratedとwork、coverageのattempts・enabled・generated・work・unattributedWorkを除いて維持する。これらは1以上（countは0以上）2^53 - 1以下の整数で、Rustではu64。
 
 v2はv1のprogramフィールドに必須の`definitions`配列を追加する。v1ではこのフィールドと新しい式を拒否する。未知のフィールド・versionも拒否する。v2 decoderはENABLEDの省略可能な`subscript: null`を保存し、native/Wasmの完全応答を一致させる。TS/Rustの正規化構造比較では従来どおりこのnullを省略できる。
 

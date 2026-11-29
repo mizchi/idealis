@@ -2,7 +2,7 @@ use rtla_compiler::{CompileOptions, IrVersion, compile_with_options};
 use rtlc::{SafetyBounds, SafetyProgram};
 
 const CONFIG: &str = "INIT Init\nNEXT Next\nINVARIANT Inv\nCHECK_DEADLOCK FALSE\n";
-const WIDE: u32 = 1_000_000;
+const WIDE: u64 = 1_000_000;
 
 fn compiled(source: String, config: String) -> Result<SafetyProgram, String> {
     std::thread::Builder::new()
@@ -26,7 +26,7 @@ fn compiled(source: String, config: String) -> Result<SafetyProgram, String> {
         .unwrap()
 }
 
-fn outcome(source: String, config: &str, max_work: u32) -> String {
+fn outcome(source: String, config: &str, max_work: u64) -> String {
     let program = match compiled(source, config.to_string()) {
         Ok(program) => program,
         Err(message) => return message,
@@ -128,7 +128,7 @@ fn sharing_work(depth: usize) -> String {
 fn exact_work_cells(
     label: &str,
     config: &str,
-    cells: &[(usize, u32)],
+    cells: &[(usize, u64)],
     source: &dyn Fn(usize) -> String,
 ) -> Vec<String> {
     let mut found = vec![];

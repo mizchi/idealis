@@ -1,0 +1,43 @@
+{
+ "plan": "0129-work-width",
+ "planSha256": "63cda3191c703f4efeee0971edefa0181eeff3e61e310b22baa9056c47f71136",
+ "planSha256AtStart": "158378cf639f288bc192f6b7469a19ef00ad158f0a6444ed1e2e1afa7209b0cc",
+ "baseRevision": "39f7fbfb5f0976fa2dfc7f6b3a6165fa7ced861c",
+ "results": {
+  "before-K1000-maxWork-u32max": {
+   "raw": "{\"kind\":\"safety\",\"result\":{\"status\":\"complete\",\"reason\":null,\"states\":3442951,\"generated\":10260451,\"depth\":450,\"work\":3497765609,\"violation\":null}}",
+   "rawSha256": "9f698effc5d8326340de887f5156a1d90d40a232b8572d7c15521739381cb262",
+   "milliseconds": 33666
+  },
+  "prediction": {
+   "beforeWork1000": 3497765609,
+   "predicted": 4530651209
+  },
+  "before-K1300-maxWork-u32max": {
+   "raw": "{\"kind\":\"safety\",\"result\":{\"status\":\"bounded\",\"reason\":\"work\",\"states\":3263873,\"generated\":9723148,\"depth\":349,\"work\":4294967295,\"violation\":null}}",
+   "rawSha256": "517ecc54f2ce04a503524c96efc69a6aefbbd5dbc1ab9b03fae01fb2d47bfb38",
+   "milliseconds": 45569
+  },
+  "after-K1300-maxWork-u32max": {
+   "raw": "{\"kind\":\"safety\",\"result\":{\"status\":\"bounded\",\"reason\":\"work\",\"states\":3263873,\"generated\":9723148,\"depth\":349,\"work\":4294967295,\"violation\":null}}",
+   "rawSha256": "517ecc54f2ce04a503524c96efc69a6aefbbd5dbc1ab9b03fae01fb2d47bfb38",
+   "milliseconds": 46981
+  },
+  "before-K1300-maxWork-2pow33": {
+   "raw": "{\"kind\":\"error\",\"code\":\"protocol\",\"message\":\"invalid value: integer `8589934592`, expected u32 at line 1 column 578\"}",
+   "rawSha256": "9b995b999494c5ce45b4fdfa6c7609c609118fd6a2e2bd5119a1b09344c84dd3",
+   "milliseconds": 0
+  },
+  "after-K1300-maxWork-2pow33": {
+   "raw": "{\"kind\":\"safety\",\"result\":{\"status\":\"complete\",\"reason\":null,\"states\":3442951,\"generated\":10260451,\"depth\":450,\"work\":4530651209,\"violation\":null}}",
+   "rawSha256": "a7821c54d93011e8598337fc42d3a6184b47672e36b4a1463943e78eeab45953",
+   "milliseconds": 45761
+  },
+  "after-K1300-maxWork-2pow33-workers4": {
+   "raw": "{\"kind\":\"safety\",\"result\":{\"status\":\"complete\",\"reason\":null,\"states\":3442951,\"generated\":10260451,\"depth\":450,\"work\":4530651209,\"violation\":null}}",
+   "rawSha256": "a7821c54d93011e8598337fc42d3a6184b47672e36b4a1463943e78eeab45953",
+   "milliseconds": 45449
+  },
+  "verdict": "all expectations held"
+ }
+}

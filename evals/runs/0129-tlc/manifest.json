@@ -1,0 +1,72 @@
+{
+ "plan": "0129-work-width",
+ "planSha256": "63cda3191c703f4efeee0971edefa0181eeff3e61e310b22baa9056c47f71136",
+ "planSha256AtStart": "158378cf639f288bc192f6b7469a19ef00ad158f0a6444ed1e2e1afa7209b0cc",
+ "baseRevision": "39f7fbfb5f0976fa2dfc7f6b3a6165fa7ced861c",
+ "tool": "TLC 1.7.4 revision 5a47802b",
+ "jarSha256": "936a262061c914694dfd669a543be24573c45d5aa0ff20a8b96b23d01e050e88",
+ "workers": 1,
+ "results": [
+  {
+   "name": "WorkBudget-150-1300",
+   "sourceSha256": "a8cea6561a7906e746fb6a122d9854b67a129c327b27e7aa812cd894fe1f2e3f",
+   "configSha256": "217539b628ccb260fcd89afa8bce191a7598feca7f07380118f39bec5750d6d8",
+   "expected": {
+    "distinct": 3442951,
+    "generated": 10260451,
+    "depth": 451
+   },
+   "observed": {
+    "complete": true,
+    "generated": 10260451,
+    "distinct": 3442951,
+    "depth": 451
+   },
+   "exit": 0,
+   "milliseconds": 3216,
+   "logSha256": "11de7755274aa86f4c17bf5422b3b0e64b411963a1fbaaae2451ecd374512ab6",
+   "matches": true
+  },
+  {
+   "name": "WorkBudget-10-50",
+   "sourceSha256": "a8cea6561a7906e746fb6a122d9854b67a129c327b27e7aa812cd894fe1f2e3f",
+   "configSha256": "0170823fa84f8270ac5062341b2548a066cd74f7f403106a21d49e2a767a99d1",
+   "expected": {
+    "distinct": 1331,
+    "generated": 3631,
+    "depth": 31
+   },
+   "observed": {
+    "complete": true,
+    "generated": 3631,
+    "distinct": 1331,
+    "depth": 31
+   },
+   "exit": 0,
+   "milliseconds": 666,
+   "logSha256": "2cc26023a7129a42aef95f701b610788cd89a4e77f80a5de7c7898ef5a432a56",
+   "matches": true
+  },
+  {
+   "name": "WorkBudgetNext-10-50",
+   "sourceSha256": "690f521167a61ccc671beba5c822db2925d456082e26e678a67ce24106bb9a45",
+   "configSha256": "0170823fa84f8270ac5062341b2548a066cd74f7f403106a21d49e2a767a99d1",
+   "expected": {
+    "distinct": 1331,
+    "generated": 3631,
+    "depth": 31
+   },
+   "observed": {
+    "complete": true,
+    "generated": 3631,
+    "distinct": 1331,
+    "depth": 31
+   },
+   "exit": 0,
+   "milliseconds": 685,
+   "logSha256": "f666391682c312f6384d86e7525bf2dc7dea5c766ab368a32f11496c292b3f2f",
+   "matches": true
+  }
+ ],
+ "removed": "tlc.log and metadir of the three cases (digests in results)"
+}
