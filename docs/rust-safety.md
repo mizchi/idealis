@@ -104,7 +104,7 @@ frontend の上限は、変数256、分岐4096、分岐あたり256 step、展�
 
 `PROPERTY P` の P が state predicate なら初期状態で検査する。`PROPERTY AlwaysP` の本体が `[]P` なら invariant として扱う。最短性を保証するのは BFS の safety trace。liveness の lasso は最短とは限らない。不完全な状態、型違い、overflow、不正 IR は例外となる。定数 FALSE の invariant / property も TLC と同じく探索前のエラーで、初期集合が空でも拒否する。
 
-`maxDepth` / `maxStates` / `maxWork` は必須。`maxTemporalNodes` は property ごとの積グラフの上限で、既定値は `maxStates`。積の予算切れは `bounded` / `reason: "temporal"` になる。work は分岐の処理、binding の列挙、複合値の生成、automaton の展開・SCC 検査などで共有する。命令数、wall time、厳密なメモリ量の上限ではない。自動 timeout は追加しない。maxDepth の境界でも successor が既訪問状態だけなら complete にできる。
+`maxDepth` / `maxStates` / `maxWork` は必須。`maxWork` は1以上2^53 - 1（`Number.MAX_SAFE_INTEGER`）以下で、Rustではu64。2^53 - 1を超える値は、wireでもRustのAPIでも検査の始めに`protocol`で拒否する。`maxTemporalNodes` は property ごとの積グラフの上限で、既定値は `maxStates`。積の予算切れは `bounded` / `reason: "temporal"` になる。work は分岐の処理、binding の列挙、複合値の生成、automaton の展開・SCC 検査などで共有する。命令数、wall time、厳密なメモリ量の上限ではない。自動 timeout は追加しない。maxDepth の境界でも successor が既訪問状態だけなら complete にできる。
 
 liveness では各状態に stuttering の自己遷移を追加する。WF は継続して有効な action、SF は無限回有効になる action の実行を要求する。deadlock は元の Next で判断し、自己遷移を追加して deadlock を隠さない。
 

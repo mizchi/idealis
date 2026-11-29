@@ -19,12 +19,12 @@ export const decodeSafetyCoverageReport = (
       throw new PortableCoreError("protocol", "Invalid safety coverage fields");
     return input;
   };
-  const count = (input: unknown) => {
+  const count = (input: unknown, limit = 0xffff_ffff) => {
     if (
       typeof input !== "number" ||
       !Number.isSafeInteger(input) ||
       input < 0 ||
-      input > 0xffff_ffff
+      input > limit
     )
       throw new PortableCoreError("protocol", "Invalid safety coverage count");
     return input;
@@ -45,11 +45,11 @@ export const decodeSafetyCoverageReport = (
         throw new PortableCoreError("protocol", "Invalid safety coverage name");
       const row = {
         name: value.name,
-        attempts: count(value.attempts),
-        enabled: count(value.enabled),
-        generated: count(value.generated),
+        attempts: count(value.attempts, Number.MAX_SAFE_INTEGER),
+        enabled: count(value.enabled, Number.MAX_SAFE_INTEGER),
+        generated: count(value.generated, Number.MAX_SAFE_INTEGER),
         distinct: count(value.distinct),
-        work: count(value.work),
+        work: count(value.work, Number.MAX_SAFE_INTEGER),
       };
       if (
         row.enabled > row.attempts ||
@@ -75,7 +75,7 @@ export const decodeSafetyCoverageReport = (
   const coverage = {
     initial: rows(value.initial),
     next: rows(value.next),
-    unattributedWork: count(value.unattributedWork),
+    unattributedWork: count(value.unattributedWork, Number.MAX_SAFE_INTEGER),
   };
   const actions = [...coverage.initial, ...coverage.next];
   if (

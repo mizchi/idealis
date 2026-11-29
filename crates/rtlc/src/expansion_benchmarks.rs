@@ -11,7 +11,7 @@ struct Input {
     name: String,
     program: SafetyProgram,
     states: usize,
-    generated: u32,
+    generated: u64,
 }
 
 fn main() {

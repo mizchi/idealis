@@ -208,7 +208,7 @@ impl Explicit {
         let result = match program.check(idealis_core::SafetyBounds {
             max_depth: 1_000,
             max_states: u32::try_from(budget.states).unwrap_or(u32::MAX),
-            max_work: u32::try_from(budget.work).unwrap_or(u32::MAX),
+            max_work: budget.work,
             max_temporal_nodes: (question.kind == Kind::Temporal)
                 .then_some(u32::try_from(budget.states).unwrap_or(u32::MAX)),
         }) {
@@ -380,5 +380,64 @@ impl Checker for Sat {
             diagnostics,
             ..answer(self.name(), question, coverage, verdict)
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const MODEL: &str = "model Toggle
+enum Tab = Left | Right
+var current: one Tab
+init { current = Left }
+behavior flip() { update { current = Right } }
+invariant Known { current = Left or current = Right }
+scope steps = 2";
+    const SOURCE: &str = include_str!("../../../fixtures/work-width/WorkBudget.tla");
+    const SMALL: &str = include_str!("../../../fixtures/work-width/WorkBudget_10_50.cfg");
+    const LARGE: &str = include_str!("../../../fixtures/work-width/WorkBudget_150_1300.cfg");
+
+    fn lowered(config: &'static str, budget: Budget) -> Answer {
+        let model = idealis_model::parse(MODEL).unwrap();
+        let question = Question {
+            name: "Known".into(),
+            kind: Kind::Invariant,
+        };
+        Explicit.answer_lowered(&model, &question, budget, || {
+            Ok((SOURCE.to_owned(), config.to_owned()))
+        })
+    }
+
+    #[test]
+    #[ignore = "uses more than 2^32 work"]
+    fn work_width_budget_beyond_u32_completes_the_search() {
+        let answer = lowered(
+            LARGE,
+            Budget {
+                work: 1 << 33,
+                states: 4_000_000,
+                sat: 0,
+            },
+        );
+        assert_eq!(answer.verdict, Verdict::Holds, "{answer:?}");
+        assert!(answer.diagnostics.is_empty(), "{answer:?}");
+    }
+
+    #[test]
+    fn work_width_budget_beyond_the_wire_range_is_an_error_not_a_truncation() {
+        let answer = lowered(
+            SMALL,
+            Budget {
+                work: 1 << 53,
+                states: 4_000_000,
+                sat: 0,
+            },
+        );
+        assert_eq!(answer.verdict, Verdict::Error, "{answer:?}");
+        assert_eq!(
+            answer.detail.as_deref(),
+            Some("Invalid safety bounds: maxWork exceeds 9007199254740991")
+        );
     }
 }

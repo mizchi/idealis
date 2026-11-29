@@ -762,7 +762,7 @@ impl SafetyProgram {
 pub struct SafetyBounds {
     pub max_depth: u32,
     pub max_states: u32,
-    pub max_work: u32,
+    pub max_work: u64,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub max_temporal_nodes: Option<u32>,
 }
@@ -795,9 +795,9 @@ pub struct SafetyResult {
     pub status: String,
     pub reason: Option<String>,
     pub states: usize,
-    pub generated: u32,
+    pub generated: u64,
     pub depth: u32,
-    pub work: u32,
+    pub work: u64,
     pub violation: Option<SafetyViolation>,
 }
 
@@ -805,11 +805,11 @@ pub struct SafetyResult {
 #[serde(deny_unknown_fields, rename_all = "camelCase")]
 pub struct SafetyActionCoverage {
     pub name: String,
-    pub attempts: u32,
-    pub enabled: u32,
-    pub generated: u32,
+    pub attempts: u64,
+    pub enabled: u64,
+    pub generated: u64,
     pub distinct: usize,
-    pub work: u32,
+    pub work: u64,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
@@ -817,7 +817,7 @@ pub struct SafetyActionCoverage {
 pub struct SafetyCoverage {
     pub initial: Vec<SafetyActionCoverage>,
     pub next: Vec<SafetyActionCoverage>,
-    pub unattributed_work: u32,
+    pub unattributed_work: u64,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]

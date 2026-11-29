@@ -17,12 +17,12 @@ export const decodeSafetyResult = (input: unknown): SafetyResult => {
       throw new PortableCoreError("protocol", "Invalid safety result fields");
     return value;
   };
-  const integer = (value: unknown): number => {
+  const integer = (value: unknown, limit = 0xffff_ffff): number => {
     if (
       typeof value !== "number" ||
       !Number.isSafeInteger(value) ||
       value < 0 ||
-      value > 0xffff_ffff
+      value > limit
     )
       throw new PortableCoreError("protocol", "Invalid safety result count");
     return value;
@@ -109,9 +109,9 @@ export const decodeSafetyResult = (input: unknown): SafetyResult => {
     status: value.status,
     reason: value.reason,
     states: integer(value.states),
-    generated: integer(value.generated),
+    generated: integer(value.generated, Number.MAX_SAFE_INTEGER),
     depth: integer(value.depth),
-    work: integer(value.work),
+    work: integer(value.work, Number.MAX_SAFE_INTEGER),
     violation:
       violation === null
         ? null
