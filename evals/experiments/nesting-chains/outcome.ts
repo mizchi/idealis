@@ -115,3 +115,33 @@ export const observe = async (
   }
   return { outcome: checked(await check(program)), program };
 };
+
+const withoutProbe = (
+  value: Record<string, unknown>,
+): Record<string, unknown> => {
+  const { probe: _probe, ...rest } = value;
+  return rest;
+};
+
+export const fullResponse = (reply: unknown): unknown => {
+  if (!isRecord(reply)) return reply;
+  const stripped = withoutProbe(reply);
+  return isRecord(stripped.result)
+    ? { ...stripped, result: withoutProbe(stripped.result) }
+    : stripped;
+};
+
+export const observeResponse = async (
+  compile: (input: Input) => Promise<SafetyProgram>,
+  check: (program: SafetyProgram) => Promise<unknown>,
+  input: Input,
+): Promise<unknown> => {
+  let program: SafetyProgram;
+  try {
+    program = await compile(input);
+  } catch (error) {
+    assert.ok(error instanceof Error);
+    return { stage: "compile", name: error.name, message: error.message };
+  }
+  return { stage: "check", reply: fullResponse(await check(program)) };
+};

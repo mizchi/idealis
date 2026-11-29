@@ -22,6 +22,79 @@ fn cases() -> Vec<Value> {
     serde_json::from_str(include_str!("../../../fixtures/nesting-chains/cases.json")).unwrap()
 }
 
+fn names(cases: &[Value]) -> Vec<String> {
+    cases
+        .iter()
+        .map(|case| case["name"].as_str().unwrap().to_owned())
+        .collect()
+}
+
+fn overlay_reused(
+    recorded: Vec<Value>,
+    replacements: &[Value],
+    reproduction_only: &[String],
+) -> (Vec<Value>, Vec<Value>) {
+    let known = names(&recorded);
+    let replaced = names(replacements);
+    for (index, name) in replaced.iter().enumerate() {
+        assert!(
+            known.contains(name),
+            "replacement {name} has a recorded cell"
+        );
+        assert!(
+            !replaced[..index].contains(name),
+            "replacement {name} twice"
+        );
+    }
+    for (index, name) in reproduction_only.iter().enumerate() {
+        assert!(
+            known.contains(name),
+            "reproduction-only {name} has a recorded cell"
+        );
+        assert!(
+            !replaced.contains(name),
+            "{name} is replaced and reproduction-only"
+        );
+        assert!(
+            !reproduction_only[..index].contains(name),
+            "reproduction-only {name} twice"
+        );
+    }
+    let mut rows = Vec::new();
+    let mut reproduction = Vec::new();
+    for case in recorded {
+        let name = case["name"].as_str().unwrap().to_owned();
+        let mut row = replacements
+            .iter()
+            .find(|replacement| replacement["name"] == case["name"])
+            .cloned()
+            .unwrap_or(case);
+        if reproduction_only.contains(&name) {
+            row["reproductionOnly"] = json!(["rust-v2"]);
+            reproduction.push(row.clone());
+        }
+        rows.push(row);
+    }
+    (rows, reproduction)
+}
+
+fn counted_cells(rows: &[Value], versions: &[u8]) -> usize {
+    rows.iter()
+        .map(|row| {
+            versions
+                .iter()
+                .filter(|version| !excluded(row, **version))
+                .count()
+        })
+        .sum()
+}
+
+fn excluded(row: &Value, version: u8) -> bool {
+    row["reproductionOnly"]
+        .as_array()
+        .is_some_and(|cells| cells.contains(&json!(format!("rust-v{version}"))))
+}
+
 fn cases_0075() -> Vec<Value> {
     let replacements: Vec<Value> =
         serde_json::from_str(include_str!("../../../fixtures/call-depth/cases-0119.json")).unwrap();
@@ -29,19 +102,107 @@ fn cases_0075() -> Vec<Value> {
         "../../../fixtures/nesting-chains/cases-0075.json"
     ))
     .unwrap();
-    recorded
+    let reused: Vec<Value> = serde_json::from_str(include_str!(
+        "../../../fixtures/call-by-need/cases-0121.json"
+    ))
+    .unwrap();
+    let reproduction_only: Vec<String> = serde_json::from_str(include_str!(
+        "../../../fixtures/call-by-need/reproduction-only-0121.json"
+    ))
+    .unwrap();
+    let (boundary, rest): (Vec<Value>, Vec<Value>) = recorded
+        .into_iter()
+        .partition(|case| case["group"] == "boundary-0075");
+    let (rows, _) = overlay_reused(rest, &reused, &reproduction_only);
+    boundary
         .into_iter()
         .map(|case| {
-            if case["group"] != "boundary-0075" {
-                return case;
-            }
             replacements
                 .iter()
                 .find(|replacement| replacement["name"] == case["name"])
                 .cloned()
                 .unwrap_or(case)
         })
+        .chain(rows)
         .collect()
+}
+
+#[test]
+fn reproduction_only_cells_are_listed_and_never_take_their_old_golden() {
+    let cell =
+        |name: &str, work: u64| json!({"name": name, "expect": {"rust": {"v2": {"work": work}}}});
+    let recorded = vec![cell("budget", 110), cell("other", 5)];
+    let (rows, reproduction) = overlay_reused(
+        recorded.clone(),
+        &[cell("other", 4)],
+        &["budget".to_owned()],
+    );
+    assert_eq!(names(&rows), ["budget", "other"]);
+    assert_eq!(rows[1]["expect"]["rust"]["v2"]["work"], 4);
+    assert_eq!(names(&reproduction), ["budget"]);
+    assert!(excluded(&rows[0], 2));
+    assert!(!excluded(&rows[0], 1));
+    assert!(!excluded(&rows[1], 2));
+    assert_eq!(counted_cells(&rows, &[1, 2]), 3);
+    let stored: Vec<String> = serde_json::from_str(include_str!(
+        "../../../fixtures/call-by-need/reproduction-only-0121.json"
+    ))
+    .unwrap();
+    let corrected: Vec<Value> = serde_json::from_str(include_str!(
+        "../../../fixtures/call-by-need/cases-0121.json"
+    ))
+    .unwrap();
+    assert!(
+        names(&corrected).iter().all(|name| !stored.contains(name)),
+        "no corrected cell is reproduction-only"
+    );
+}
+
+#[test]
+fn two_reproduction_only_chain_cells_drop_only_their_rust_v2_cell() {
+    let recorded: Vec<Value> = serde_json::from_str(include_str!(
+        "../../../fixtures/nesting-chains/cases-0075.json"
+    ))
+    .unwrap();
+    let listed = [
+        "recursive-plain-from-3".to_owned(),
+        "recursive-if-54-from-3".to_owned(),
+    ];
+    let (rows, reproduction) = overlay_reused(recorded.clone(), &[], &listed);
+    assert_eq!(names(&rows), names(&recorded));
+    let mut found = names(&reproduction);
+    found.sort();
+    let mut expected = listed.to_vec();
+    expected.sort();
+    assert_eq!(found, expected);
+    assert_eq!(
+        counted_cells(&rows, &[1, 2]),
+        2 * recorded.len() - listed.len()
+    );
+    for row in &rows {
+        let name = row["name"].as_str().unwrap().to_owned();
+        assert!(!excluded(row, 1), "{name} keeps Rust v1");
+        assert_eq!(excluded(row, 2), listed.contains(&name), "{name} Rust v2");
+    }
+}
+
+#[test]
+fn the_overlay_refuses_inconsistent_replacement_and_reproduction_lists() {
+    let cell = |name: &str| json!({"name": name});
+    let recorded = || vec![cell("a"), cell("b")];
+    let refused = |replacements: Vec<Value>, listed: Vec<&str>| {
+        std::panic::catch_unwind(|| {
+            let listed: Vec<String> = listed.into_iter().map(str::to_owned).collect();
+            overlay_reused(recorded(), &replacements, &listed)
+        })
+        .is_err()
+    };
+    assert!(refused(vec![cell("a")], vec!["a"]));
+    assert!(refused(vec![], vec!["missing"]));
+    assert!(refused(vec![cell("missing")], vec![]));
+    assert!(refused(vec![], vec!["b", "b"]));
+    assert!(refused(vec![cell("a"), cell("a")], vec![]));
+    assert!(!refused(vec![cell("a")], vec!["b"]));
 }
 
 fn named(cases: &[Value], name: &str) -> Value {
@@ -171,6 +332,9 @@ fn cases_from(cases: Vec<Value>, selected: impl Fn(&Value) -> bool, versions: &[
         let source = case["source"].as_str().unwrap();
         let config = case["config"].as_str().unwrap();
         for &version in versions {
+            if excluded(case, version) {
+                continue;
+            }
             let expected = &case["expect"]["rust"][format!("v{version}")];
             let (actual, program) = outcome(source, config, version);
             if !agrees(&actual, expected) {
