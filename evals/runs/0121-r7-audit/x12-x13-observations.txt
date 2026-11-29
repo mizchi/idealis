@@ -1,0 +1,21 @@
+# X12, X13, X13b and R11a measured on the r7 after (scratch copy of the frozen test with print lines; assertions unchanged)
+## release
+X13B-COUNTS total=83902470 comparable=4210690
+X13B-OBS peak=27926 allocations=1115566 elapsed=743.976ms work=65607
+R11A-OBS work=299
+X12-OBS peak=1014530 bound=3434496 allocations=17007 elapsed=521.542µs work=1000
+X13-OBS peak=26726 allocations=2376 elapsed=100.958µs work=1000
+## debug
+X13B-COUNTS total=83902470 comparable=4210690
+X13B-OBS peak=27926 allocations=1115566 elapsed=7.714156916s work=65607
+R11A-OBS work=299
+X12-OBS peak=1014530 bound=3434496 allocations=17007 elapsed=3.762833ms work=1000
+X13-OBS peak=26726 allocations=2376 elapsed=929.208µs work=1000
+## F-cap (debug) failing lines of doubling_records_keep_exponential_work_beyond_the_size_cap_within_the_memory_bound
+R11a: expected ("complete", 1, 2, 299), observed ("complete", 1, 2, 71)
+X12: expected bounded/work at 1000, observed complete/None work=339
+X12: peak 71331302 exceeds 3434496
+X12: 1082910 allocations exceed 384167
+X13: expected bounded/work at 1000, observed complete/None work=359
+X13: wall time 7.848094667s exceeds 1s
+X13: 1050318 allocations exceed 384279

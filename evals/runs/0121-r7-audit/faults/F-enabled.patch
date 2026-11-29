@@ -1,0 +1,21 @@
+diff -ru --ex <after>/crates/rtlc/src/safety_expressions.rs crates/rtlc/src/safety_expressions.rs
+--- <after>/crates/rtlc/src/safety_expressions.rs	2026-11-29 10:55:21
++++ crates/rtlc/src/safety_expressions.rs	2026-11-29 12:04:57
+@@ -1403,7 +1403,7 @@
+                             evaluation_depth: ctx.evaluation_depth,
+                             forwarded: ctx.forwarded,
+                             recursive: ctx.recursive,
+-                            reuse: false,
++                            reuse: true,
+                         },
+                         &mut next,
+                         arena,
+@@ -1418,7 +1418,7 @@
+                                     forwarded: ctx.forwarded,
+                                     old,
+                                     recursive: ctx.recursive,
+-                                    reuse: false,
++                                    reuse: true,
+                                     ..EvalContext::new(&current, next)
+                                 };
+                                 let before = subscript.eval(context, arena)?;

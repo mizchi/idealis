@@ -1,0 +1,207 @@
+use rtlc::memo_copy;
+use rtlc::{SafetyBounds, SafetyProgram};
+use serde_json::{Value, json};
+use std::alloc::{GlobalAlloc, Layout, System};
+use std::cell::Cell;
+
+thread_local! {
+    static ALLOCATIONS: Cell<usize> = const { Cell::new(0) };
+    static BYTES: Cell<usize> = const { Cell::new(0) };
+}
+
+fn count(bytes: usize) {
+    let _ = ALLOCATIONS.try_with(|calls| calls.set(calls.get() + 1));
+    let _ = BYTES.try_with(|total| total.set(total.get() + bytes));
+}
+
+fn allocations() -> (usize, usize) {
+    (ALLOCATIONS.with(Cell::get), BYTES.with(Cell::get))
+}
+
+struct Counting;
+
+unsafe impl GlobalAlloc for Counting {
+    unsafe fn alloc(&self, layout: Layout) -> *mut u8 {
+        count(layout.size());
+        unsafe { System.alloc(layout) }
+    }
+
+    unsafe fn alloc_zeroed(&self, layout: Layout) -> *mut u8 {
+        count(layout.size());
+        unsafe { System.alloc_zeroed(layout) }
+    }
+
+    unsafe fn dealloc(&self, pointer: *mut u8, layout: Layout) {
+        unsafe { System.dealloc(pointer, layout) }
+    }
+
+    unsafe fn realloc(&self, pointer: *mut u8, layout: Layout, new_size: usize) -> *mut u8 {
+        count(new_size);
+        unsafe { System.realloc(pointer, layout, new_size) }
+    }
+}
+
+#[global_allocator]
+static ALLOCATOR: Counting = Counting;
+
+const LEVELS: usize = 12;
+const MEMO_NODE_LIMIT: usize = 256;
+const EXPECTED_REFUSED_TOTAL: usize = 21;
+const EXPECTED_LARGEST_KEPT: usize = 253;
+
+fn int(value: i32) -> Value {
+    json!({"op":"literal","value":{"type":"int","value":value.to_string()}})
+}
+
+fn text(value: &str) -> Value {
+    json!({"op":"data","value":{"type":"string","value":value}})
+}
+
+fn doubling(levels: usize) -> SafetyProgram {
+    let parameter = json!({"op":"parameter","slot":0});
+    let mut definitions = vec![
+        json!({"id":0,"parameterCount":1,"captureCount":0,"bodyKind":"expression","localScope":0,"body":parameter.clone()}),
+    ];
+    definitions.extend((1..=levels).map(|level| {
+        json!({"id":level,"parameterCount":1,"captureCount":0,"bodyKind":"expression","localScope":0,
+            "body":{"op":"call","definition":level - 1,"captures":[],
+                "arguments":[{"op":"record","fields":[["l", parameter.clone()],["r", parameter.clone()]]}]}})
+    }));
+    let applied = json!({"op":"call","definition":levels,"captures":[],"arguments":[{"op":"read","slot":0,"next":false}]});
+    serde_json::from_value(json!({
+        "format":"modelt.safety-program","version":2,"name":"Doubling",
+        "variables":["x"],
+        "initial":[{"name":"Init","steps":[{"kind":"assign","slot":0,"value":int(0)}]}],
+        "next":[{"name":"Next","steps":[{"kind":"assign","slot":0,"value":{"op":"read","slot":0,"next":false}}]}],
+        "invariants":[{"name":"Inv","expression":{"op":"eq",
+            "left":{"op":"domain","argument":applied},
+            "right":{"op":"set","values":[text("l"), text("r")]}}}],
+        "assumptions":[],"checkDeadlock":false,
+        "definitions":definitions
+    }))
+    .unwrap()
+}
+
+#[test]
+fn every_remember_call_copies_at_most_the_node_limit_and_a_refused_candidate_copies_nothing() {
+    let mut lines = vec![];
+    let mut found = vec![];
+    let mut refused_total = 0;
+    let mut over_limit_total = 0;
+    let mut kept_with_copies = 0;
+    let mut largest_kept = 0;
+    for levels in 1..=LEVELS {
+        let program = doubling(levels);
+        let result = std::thread::Builder::new()
+            .stack_size(1 << 30)
+            .spawn(move || {
+                memo_copy::install(allocations);
+                memo_copy::reset();
+                let result = program
+                    .check(SafetyBounds {
+                        max_depth: 8,
+                        max_states: 100,
+                        max_work: 100_000_000,
+                        max_temporal_nodes: None,
+                    })
+                    .unwrap();
+                let calls = memo_copy::calls();
+                std::mem::forget(program);
+                (result.status.as_str().to_string(), result.work, calls)
+            })
+            .unwrap()
+            .join()
+            .unwrap();
+        let (status, work, calls) = result;
+        let most_copied = calls.iter().map(|call| call.copied_nodes).max().unwrap_or(0);
+        let refused = calls.iter().filter(|call| !call.kept).count();
+        let over_limit: Vec<_> = calls.iter().filter(|call| call.candidate_nodes > MEMO_NODE_LIMIT).collect();
+        let over_limit_copied: usize = over_limit.iter().map(|call| call.copied_nodes).sum();
+        let over_limit_allocations: usize = over_limit.iter().map(|call| call.allocations).sum();
+        let over_limit_bytes: usize = over_limit.iter().map(|call| call.allocated_bytes).sum();
+        let largest_candidate = calls.iter().map(|call| call.candidate_nodes).max().unwrap_or(0);
+        refused_total += refused;
+        largest_kept = largest_kept.max(
+            calls
+                .iter()
+                .filter(|call| call.kept)
+                .map(|call| call.candidate_nodes)
+                .max()
+                .unwrap_or(0),
+        );
+        over_limit_total += over_limit.len();
+        kept_with_copies += calls.iter().filter(|call| call.kept && call.copied_nodes > 0 && call.allocations > 0).count();
+        lines.push(format!(
+            "MEMOCOPY levels={levels} status={status} work={work} remember_calls={} refused={refused} \
+             over_limit={} largest_candidate={largest_candidate} most_copied={most_copied} \
+             over_limit_copied={over_limit_copied} over_limit_allocations={over_limit_allocations} \
+             over_limit_bytes={over_limit_bytes}",
+            calls.len(),
+            over_limit.len()
+        ));
+        if status != "complete" {
+            found.push(format!("levels {levels}: status {status}"));
+        }
+        for call in &calls {
+            if call.copied_nodes > MEMO_NODE_LIMIT {
+                found.push(format!(
+                    "levels {levels}: a remember call copied {} nodes (candidate {} nodes), limit {MEMO_NODE_LIMIT}",
+                    call.copied_nodes, call.candidate_nodes
+                ));
+                break;
+            }
+        }
+        for call in &calls {
+            if call.kept && call.candidate_nodes > MEMO_NODE_LIMIT {
+                found.push(format!(
+                    "levels {levels}: a candidate of {} nodes was kept, limit {MEMO_NODE_LIMIT}",
+                    call.candidate_nodes
+                ));
+                break;
+            }
+        }
+        for call in &calls {
+            if (call.candidate_nodes > MEMO_NODE_LIMIT || !call.kept)
+                && (call.copied_nodes != 0 || call.allocations != 0 || call.allocated_bytes != 0)
+            {
+                found.push(format!(
+                    "levels {levels}: a refused candidate of {} nodes copied {} nodes and allocated {} times ({} bytes) before the refusal",
+                    call.candidate_nodes, call.copied_nodes, call.allocations, call.allocated_bytes
+                ));
+                break;
+            }
+        }
+        for call in &calls {
+            if call.copied_nodes > call.candidate_nodes {
+                found.push(format!(
+                    "levels {levels}: a call copied {} nodes of a {}-node candidate",
+                    call.copied_nodes, call.candidate_nodes
+                ));
+                break;
+            }
+        }
+    }
+    for line in &lines {
+        println!("{line}");
+    }
+    if over_limit_total == 0 {
+        found.push("no candidate exceeded the node limit: the observation is vacuous".to_string());
+    }
+    if kept_with_copies == 0 {
+        found.push("no kept candidate was copied and allocated: the copy meters are not working".to_string());
+    }
+    if refused_total == 0 {
+        found.push("no remember call was refused: the observation is vacuous".to_string());
+    }
+    if refused_total != EXPECTED_REFUSED_TOTAL {
+        found.push(format!(
+            "refused {refused_total} candidates, expected {EXPECTED_REFUSED_TOTAL}"
+        ));
+    }
+    if largest_kept != EXPECTED_LARGEST_KEPT {
+        found.push(format!(
+            "largest kept candidate {largest_kept} nodes, expected {EXPECTED_LARGEST_KEPT}"
+        ));
+    }
+    assert!(found.is_empty(), "\n{}", found.join("\n"));
+}

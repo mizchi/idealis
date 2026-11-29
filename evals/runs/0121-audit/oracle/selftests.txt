@@ -1,0 +1,3 @@
+self-test failures 0
+self-test failures 0
+self-test failures 0

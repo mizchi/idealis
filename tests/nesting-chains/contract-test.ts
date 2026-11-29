@@ -3,6 +3,12 @@ import { createHash } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import { after, test } from "node:test";
 import {
+  type CellKey,
+  countedCells,
+  countedCellTotal,
+  overlayCases,
+} from "../../evals/experiments/call-by-need/overlay-0121.js";
+import {
   type Baseline,
   type ChainCase,
   chainCases,
@@ -30,6 +36,7 @@ import {
   type Input,
   type Outcome,
   observe,
+  observeResponse,
   parserLimit,
   bounds,
 } from "../../evals/experiments/nesting-chains/outcome.js";
@@ -61,12 +68,28 @@ const recorded0075 = (await readJson(
 const depthCases = (await readJson(
   "fixtures/call-depth/cases-0119.json",
 )) as readonly ChainCase[];
-const cases0075: readonly ChainCase[] = recorded0075.map(
-  (entry) =>
-    (entry.group === "boundary-0075"
-      ? depthCases.find((replacement) => replacement.name === entry.name)
-      : undefined) ?? entry,
+const reusedCases = (await readJson(
+  "fixtures/call-by-need/cases-0121.json",
+)) as readonly ChainCase[];
+const reproductionOnly = (await readJson(
+  "fixtures/call-by-need/reproduction-only-0121.json",
+)) as readonly string[];
+const reused = overlayCases(
+  recorded0075.filter((entry) => entry.group !== "boundary-0075"),
+  reusedCases,
+  reproductionOnly,
 );
+const cases0075: readonly ChainCase[] = [
+  ...recorded0075
+    .filter((entry) => entry.group === "boundary-0075")
+    .map(
+      (entry) =>
+        depthCases.find((replacement) => replacement.name === entry.name) ??
+        entry,
+    ),
+  ...reused.rows,
+];
+const excludedRustV2 = reused.excludedRustV2;
 const records0075 = (await readJson(
   `${directory}/records-0075.json`,
 )) as Records0075;
@@ -187,6 +210,7 @@ const expectedOn = (path: Path, entry: ChainCase, irVersion: 1 | 2): Outcome =>
 
 for (const entry of [...cases, ...cases0075])
   test(`nesting chains ${entry.group}: ${entry.name}`, async () => {
+    const checked = new Set<CellKey>();
     for (const irVersion of [1, 2] as const) {
       const input: Input = {
         source: entry.source,
@@ -201,11 +225,15 @@ for (const entry of [...cases, ...cases0075])
       for (const path of paths) {
         const expected = expectedOn(path, entry, irVersion);
         const observation = await observe(path.compile, path.check, input);
-        assert.deepEqual(
-          comparable(observation.outcome, expected),
-          expected,
-          `${path.label} v${irVersion}`,
-        );
+        const cell: CellKey = `${path.frontend}-v${irVersion}`;
+        if (cell !== "rust-v2" || !excludedRustV2.has(entry.name)) {
+          checked.add(cell);
+          assert.deepEqual(
+            comparable(observation.outcome, expected),
+            expected,
+            `${path.label} v${irVersion}`,
+          );
+        }
         if (irVersion === 2 && partner && observation.program) {
           const other = await compiled(path, partner.name, {
             source: partner.source,
@@ -234,6 +262,11 @@ for (const entry of [...cases, ...cases0075])
           `TS and Rust frontend IR v${irVersion}`,
         );
     }
+    assert.deepEqual(
+      [...checked].sort(),
+      [...countedCells(entry.name, excludedRustV2)].sort(),
+      `${entry.name} checks exactly its counted cells`,
+    );
   });
 
 const find = (name: string): ChainCase => {
@@ -261,7 +294,37 @@ test("nesting chains fixtures follow from the recorded baselines and the plan", 
   assert.deepEqual(cases, updatedCases(chainCases(baseline), records0075));
   assert.deepEqual(recorded0075, addedCases(records0075));
   assert.ok(cases.length >= 200);
-  assert.ok(cases0075.length >= 80);
+  assert.equal(
+    countedCellTotal(cases0075, excludedRustV2),
+    4 * recorded0075.length - reproductionOnly.length,
+  );
+});
+
+test("nesting chains reproduction-only cells reproduce and are never counted", async (t) => {
+  for (const entry of reused.reproduction) {
+    assert.deepEqual(
+      countedCells(entry.name, excludedRustV2),
+      ["ts-v1", "ts-v2", "rust-v1"],
+      `${entry.name} keeps every cell but Rust v2`,
+    );
+    const input: Input = {
+      source: entry.source,
+      config: entry.config,
+      irVersion: 2,
+    };
+    for (const path of paths.filter((path) => path.frontend === "rust")) {
+      const first = await observeResponse(path.compile, path.check, input);
+      const second = await observeResponse(path.compile, path.check, input);
+      assert.deepEqual(
+        second,
+        first,
+        `${path.label}: ${entry.name} reproduces`,
+      );
+    }
+  }
+  t.diagnostic(
+    `reproduction only, not a pass: ${reused.reproduction.map((entry) => entry.name).join(", ") || "none"}`,
+  );
 });
 
 const completes = (outcome: Outcome): boolean =>

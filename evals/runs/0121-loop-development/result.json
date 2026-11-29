@@ -1,0 +1,96 @@
+{
+  "runId": "0121-loop-development",
+  "split": "development",
+  "status": "complete",
+  "assessment": "improved",
+  "controlFailures": [],
+  "comparisons": [
+    {
+      "fault": "deduplication",
+      "baselineDetected": 20,
+      "candidateDetected": 20,
+      "candidateOnly": [],
+      "baselineOnly": [],
+      "baselineMedianFirstFailureOperations": 14.5,
+      "candidateMedianFirstFailureOperations": 14.5,
+      "baselineMedianFailureLength": 5.5,
+      "candidateMedianFailureLength": 6
+    },
+    {
+      "fault": "drop-ignored",
+      "baselineDetected": 14,
+      "candidateDetected": 18,
+      "candidateOnly": [
+        5,
+        6,
+        9,
+        12,
+        16
+      ],
+      "baselineOnly": [
+        17
+      ],
+      "baselineMedianFirstFailureOperations": 187,
+      "candidateMedianFirstFailureOperations": 116.5,
+      "baselineMedianFailureLength": 6.5,
+      "candidateMedianFailureLength": 8
+    },
+    {
+      "fault": "fifo-only",
+      "baselineDetected": 14,
+      "candidateDetected": 15,
+      "candidateOnly": [
+        6
+      ],
+      "baselineOnly": [],
+      "baselineMedianFirstFailureOperations": 181.5,
+      "candidateMedianFirstFailureOperations": 163,
+      "baselineMedianFailureLength": 6,
+      "candidateMedianFailureLength": 6
+    },
+    {
+      "fault": "late-retry",
+      "baselineDetected": 20,
+      "candidateDetected": 20,
+      "candidateOnly": [],
+      "baselineOnly": [],
+      "baselineMedianFirstFailureOperations": 79,
+      "candidateMedianFirstFailureOperations": 44,
+      "baselineMedianFailureLength": 7,
+      "candidateMedianFailureLength": 9
+    },
+    {
+      "fault": "persistence",
+      "baselineDetected": 20,
+      "candidateDetected": 20,
+      "candidateOnly": [],
+      "baselineOnly": [],
+      "baselineMedianFirstFailureOperations": 41.5,
+      "candidateMedianFirstFailureOperations": 33.5,
+      "baselineMedianFailureLength": 5,
+      "candidateMedianFailureLength": 9
+    }
+  ],
+  "controls": [
+    {
+      "method": "uniform-8",
+      "trials": 20,
+      "medianOperations": 512,
+      "medianResets": 57,
+      "medianElapsedMs": 0.6160834999999452
+    },
+    {
+      "method": "alternating-8-16",
+      "trials": 20,
+      "medianOperations": 512,
+      "medianResets": 40,
+      "medianElapsedMs": 0.6231665000000248
+    }
+  ],
+  "assessmentBasis": "detection counts by fault; costs require separate review; no automatic adoption",
+  "finishedAt": "2026-11-26T23:44:37.164Z",
+  "manifestDigest": "1c6edbe4b1097ee9c7c5c099cd3f102f6bc67c10da8a7018a8d490f69254f875",
+  "trialsDigest": "6ef78b8e51968bd156a94a6fe3d05680dd0fb24c537ea8c118403370ac572192",
+  "corporaDigest": "65d67b72e9e41ed646ddfcac205fa5802e9b382d03d179e6edc656ea6db089cc",
+  "witnessesDigest": "118bbf8eb23e2690107ebfa695ccf62ecd2501236f418c73cd18b75f21785579"
+}

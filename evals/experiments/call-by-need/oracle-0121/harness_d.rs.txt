@@ -1,0 +1,72 @@
+use rtlc::{SafetyBounds, SafetyProgram};
+use serde_json::{Value, json};
+
+fn describe(result: &Result<rtlc::SafetyResult, rtlc::CoreError>) -> String {
+    match result {
+        Ok(result) => format!(
+            "ok status={} reason={:?} states={} generated={} depth={} work={}",
+            result.status, result.reason, result.states, result.generated, result.depth, result.work
+        ),
+        Err(error) => format!("err code={} message={}", error.code, error.message),
+    }
+}
+
+PROBE_FN
+
+fn int(value: i32) -> Value {
+    json!({"op":"literal","value":{"type":"int","value":value.to_string()}})
+}
+
+fn chain_program(length: usize) -> SafetyProgram {
+    let mut definitions: Vec<Value> = (0..length)
+        .map(|id| {
+            let body = if id + 1 == length {
+                json!({"op":"literal","value":{"type":"bool","value":true}})
+            } else {
+                json!({"op":"call","definition":id + 1,"arguments":[],"captures":[]})
+            };
+            json!({"id":id,"parameterCount":0,"captureCount":0,"bodyKind":"expression","localScope":0,"body":body})
+        })
+        .collect();
+    definitions.shrink_to_fit();
+    serde_json::from_value(json!({
+        "format":"modelt.safety-program","version":2,"name":"AggregatorDepth",
+        "variables":["x"],
+        "initial":[{"name":"Init","steps":[
+            {"kind":"choose","slot":0,"domain":{"kind":"range","lower":int(0),"upper":int(15)}}]}],
+        "next":[{"name":"Next","steps":[{"kind":"assign","slot":0,"value":int(16)}]}],
+        "invariants":[{"name":"Inv","expression":{"op":"if",
+            "condition":{"op":"eq","left":{"op":"read","slot":0,"next":false},"right":int(16)},
+            "consequent":{"op":"call","definition":0,"arguments":[],"captures":[]},
+            "alternative":{"op":"literal","value":{"type":"bool","value":true}}}}],
+        "assumptions":[],"checkDeadlock":false,
+        "definitions":definitions
+    }))
+    .unwrap()
+}
+
+#[test]
+fn probe_parallel_aggregator() {
+    std::thread::Builder::new()
+        .stack_size(1 << 30)
+        .spawn(|| {
+            for (label, length, workers) in [
+                ("parallel-aggregator-depth-300-w2", 300usize, 2usize),
+                ("parallel-aggregator-depth-300-w4", 300, 4),
+                ("parallel-aggregator-depth-200-w2", 200, 2),
+            ] {
+                let bounds = SafetyBounds {
+                    max_depth: 100,
+                    max_states: 10_000,
+                    max_work: 4_000_000_000,
+                    max_temporal_nodes: None,
+                };
+                PROBE_BEGIN
+                let result = chain_program(length).check_parallel(bounds, workers);
+                println!("PROBE {label} | {} | {}", describe(&result), PROBE_LINE);
+            }
+        })
+        .unwrap()
+        .join()
+        .unwrap();
+}

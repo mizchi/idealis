@@ -1,0 +1,30 @@
+MEMOCOPY levels=1 status=complete work=16 remember_calls=2 refused=0 over_limit=0 largest_candidate=5 most_copied=5 over_limit_copied=0 over_limit_allocations=0 over_limit_bytes=0
+MEMOCOPY levels=2 status=complete work=21 remember_calls=3 refused=0 over_limit=0 largest_candidate=13 most_copied=13 over_limit_copied=0 over_limit_allocations=0 over_limit_bytes=0
+MEMOCOPY levels=3 status=complete work=26 remember_calls=4 refused=0 over_limit=0 largest_candidate=29 most_copied=29 over_limit_copied=0 over_limit_allocations=0 over_limit_bytes=0
+MEMOCOPY levels=4 status=complete work=31 remember_calls=5 refused=0 over_limit=0 largest_candidate=61 most_copied=61 over_limit_copied=0 over_limit_allocations=0 over_limit_bytes=0
+MEMOCOPY levels=5 status=complete work=36 remember_calls=6 refused=1 over_limit=1 largest_candidate=125 most_copied=122 over_limit_copied=122 over_limit_allocations=30 over_limit_bytes=3840
+MEMOCOPY levels=6 status=complete work=45 remember_calls=7 refused=2 over_limit=2 largest_candidate=253 most_copied=250 over_limit_copied=372 over_limit_allocations=92 over_limit_bytes=11776
+MEMOCOPY levels=7 status=complete work=62 remember_calls=8 refused=3 over_limit=3 largest_candidate=509 most_copied=506 over_limit_copied=878 over_limit_allocations=218 over_limit_bytes=27904
+MEMOCOPY levels=8 status=complete work=95 remember_calls=9 refused=4 over_limit=4 largest_candidate=1021 most_copied=1018 over_limit_copied=1896 over_limit_allocations=472 over_limit_bytes=60416
+MEMOCOPY levels=9 status=complete work=160 remember_calls=10 refused=5 over_limit=5 largest_candidate=2045 most_copied=2042 over_limit_copied=3938 over_limit_allocations=982 over_limit_bytes=125696
+MEMOCOPY levels=10 status=complete work=289 remember_calls=11 refused=6 over_limit=6 largest_candidate=4093 most_copied=4090 over_limit_copied=8028 over_limit_allocations=2004 over_limit_bytes=256512
+MEMOCOPY levels=11 status=complete work=546 remember_calls=12 refused=7 over_limit=7 largest_candidate=8189 most_copied=8186 over_limit_copied=16214 over_limit_allocations=4050 over_limit_bytes=518400
+MEMOCOPY levels=12 status=complete work=1059 remember_calls=13 refused=8 over_limit=8 largest_candidate=16381 most_copied=16378 over_limit_copied=32592 over_limit_allocations=8144 over_limit_bytes=1042432
+levels 5: a remember call copied 122 nodes (candidate 125 nodes), limit 64
+levels 5: a refused candidate of 125 nodes copied 122 nodes and allocated 30 times (3840 bytes) before the refusal
+levels 6: a remember call copied 122 nodes (candidate 125 nodes), limit 64
+levels 6: a refused candidate of 125 nodes copied 122 nodes and allocated 30 times (3840 bytes) before the refusal
+levels 7: a remember call copied 122 nodes (candidate 125 nodes), limit 64
+levels 7: a refused candidate of 125 nodes copied 122 nodes and allocated 30 times (3840 bytes) before the refusal
+levels 8: a remember call copied 122 nodes (candidate 125 nodes), limit 64
+levels 8: a refused candidate of 125 nodes copied 122 nodes and allocated 30 times (3840 bytes) before the refusal
+levels 9: a remember call copied 122 nodes (candidate 125 nodes), limit 64
+levels 9: a refused candidate of 125 nodes copied 122 nodes and allocated 30 times (3840 bytes) before the refusal
+levels 10: a remember call copied 122 nodes (candidate 125 nodes), limit 64
+levels 10: a refused candidate of 125 nodes copied 122 nodes and allocated 30 times (3840 bytes) before the refusal
+levels 11: a remember call copied 122 nodes (candidate 125 nodes), limit 64
+levels 11: a refused candidate of 125 nodes copied 122 nodes and allocated 30 times (3840 bytes) before the refusal
+levels 12: a remember call copied 122 nodes (candidate 125 nodes), limit 64
+levels 12: a refused candidate of 125 nodes copied 122 nodes and allocated 30 times (3840 bytes) before the refusal
+test every_remember_call_copies_at_most_the_node_limit_and_a_refused_candidate_copies_nothing ... FAILED
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s

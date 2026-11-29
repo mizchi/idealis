@@ -1,0 +1,11 @@
+diff -ru --ex <after>/crates/rtlc/src/safety_expressions.rs crates/rtlc/src/safety_expressions.rs
+--- <after>/crates/rtlc/src/safety_expressions.rs	2026-11-29 14:30:55
++++ crates/rtlc/src/safety_expressions.rs	2026-11-29 15:08:40
+@@ -1374,7 +1374,6 @@
+                 subscript,
+             } => {
+                 let current = if ctx.current.is_empty() || ctx.prime {
+-                    arena.reads_next = true;
+                     ctx.next
+                         .iter()
+                         .map(|value| {

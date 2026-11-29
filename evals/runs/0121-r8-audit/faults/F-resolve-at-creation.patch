@@ -1,0 +1,105 @@
+diff -ru --ex <after>/crates/rtlc/src/safety_expressions.rs crates/rtlc/src/safety_expressions.rs
+--- <after>/crates/rtlc/src/safety_expressions.rs	2026-11-29 14:30:55
++++ crates/rtlc/src/safety_expressions.rs	2026-11-29 15:21:06
+@@ -254,12 +254,12 @@
+         arguments: &[Expression],
+         captures: &[Expression],
+         context: EvalContext<'_>,
+-    ) -> Self {
++    ) -> Result<Self, CoreError> {
+         if arguments.is_empty() && captures.is_empty() {
+-            return Self(None);
++            return Ok(Self(None));
+         }
+         let parent = context.frame.cloned();
+-        Self(Some(Rc::new(FrameBindings {
++        let bindings = FrameBindings {
+             arguments: arguments
+                 .iter()
+                 .map(|value| Argument::new(value, context, parent.clone()))
+@@ -268,7 +268,27 @@
+                 .iter()
+                 .map(|value| Argument::new(value, context, parent.clone()))
+                 .collect(),
+-        })))
++        };
++        for argument in bindings.arguments.iter().chain(&bindings.captures) {
++            let Resolution::Forwarding(first) = &argument.resolution else {
++                continue;
++            };
++            let mut reference = *first;
++            let mut frame = argument.frame.as_ref();
++            loop {
++                let origin = frame
++                    .ok_or_else(|| CoreError::protocol("Missing lexical call frame"))?
++                    .binding(reference)?;
++                match &origin.resolution {
++                    Resolution::Forwarding(next) => {
++                        reference = *next;
++                        frame = origin.frame.as_ref();
++                    }
++                    Resolution::Origin(_) => break,
++                }
++            }
++        }
++        Ok(Self(Some(Rc::new(bindings))))
+     }
+ }
+ 
+@@ -1082,7 +1102,7 @@
+                 ..
+             } => {
+                 arena.consume(1)?;
+-                let frame = CallFrame::new(arguments, captures, ctx);
++                let frame = CallFrame::new(arguments, captures, ctx)?;
+                 evaluate(
+                     body,
+                     EvalContext {
+@@ -1104,7 +1124,7 @@
+                     .definitions
+                     .get(*definition)
+                     .ok_or_else(|| CoreError::protocol("Unknown safety definition"))?;
+-                let frame = CallFrame::new(arguments, captures, ctx);
++                let frame = CallFrame::new(arguments, captures, ctx)?;
+                 let DefinitionBody::Expression(body) = &definition.body else {
+                     return Err(CoreError::protocol("Invalid safety call body kind"));
+                 };
+@@ -2575,7 +2595,7 @@
+             let DefinitionBody::Action(branches) = &definition.body else {
+                 return Err(CoreError::protocol("Invalid safety call body kind"));
+             };
+-            let frame = CallFrame::new(arguments, captures, context);
++            let frame = CallFrame::new(arguments, captures, context)?;
+             let inner = EvalContext {
+                 recursive: ctx.recursive || definition.recursive,
+                 locals: &[],
+@@ -2599,7 +2619,7 @@
+             ..
+         } => {
+             arena.consume(1)?;
+-            let frame = CallFrame::new(arguments, captures, context);
++            let frame = CallFrame::new(arguments, captures, context)?;
+             let inner = EvalContext {
+                 locals: &[],
+                 frame: Some(&frame),
+diff -ru --ex <after>/crates/rtlc/src/temporal.rs crates/rtlc/src/temporal.rs
+--- <after>/crates/rtlc/src/temporal.rs	2026-11-29 06:09:42
++++ crates/rtlc/src/temporal.rs	2026-11-29 15:21:06
+@@ -168,7 +168,7 @@
+                 else {
+                     return Err(CoreError::protocol("Invalid safety call body kind"));
+                 };
+-                let frame = CallFrame::new(arguments, captures, context);
++                let frame = CallFrame::new(arguments, captures, context)?;
+                 let mut entries = entries.to_vec();
+                 entries.push(self.frame_sequence);
+                 self.frame_sequence += 1;
+@@ -191,7 +191,7 @@
+                 formula,
+                 ..
+             } => {
+-                let frame = CallFrame::new(arguments, captures, context);
++                let frame = CallFrame::new(arguments, captures, context)?;
+                 let mut entries = entries.to_vec();
+                 entries.push(self.frame_sequence);
+                 self.frame_sequence += 1;

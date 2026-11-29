@@ -1,0 +1,143 @@
+{
+ "status": "complete",
+ "afterRuns": [
+  {
+   "model": "A",
+   "finishedAt": "2026-11-29T06:28:46Z",
+   "status": "invariant-violation",
+   "reason": null,
+   "states": 1789,
+   "generated": 99420,
+   "work": 3229652023,
+   "wallSeconds": 71.1,
+   "maxRssBytes": 38551552,
+   "r7AfterMaxRssBytes": 38338560,
+   "responseBytesEqualR7After": true,
+   "decisionComparison": {
+    "valueDecisions": 31906516,
+    "functionDecisions": 27717472,
+    "mismatches": 0,
+    "registeredCellsBase": 7274,
+    "forks": 0,
+    "merged": 0
+   },
+   "cellBoundBytes": 43676
+  },
+  {
+   "model": "B",
+   "finishedAt": "2026-11-29T06:28:51Z",
+   "status": "invariant-violation",
+   "reason": null,
+   "states": 637,
+   "generated": 4652,
+   "work": 82417815,
+   "wallSeconds": 4.2,
+   "maxRssBytes": 19365888,
+   "r7AfterMaxRssBytes": 19152896,
+   "responseBytesEqualR7After": true,
+   "decisionComparison": {
+    "valueDecisions": 101007,
+    "functionDecisions": 16432,
+    "mismatches": 0,
+    "registeredCellsBase": 1111,
+    "forks": 0,
+    "merged": 0
+   },
+   "cellBoundBytes": 6698
+  },
+  {
+   "model": "C",
+   "finishedAt": "2026-11-29T06:31:05Z",
+   "status": "bounded",
+   "reason": "work",
+   "states": 23423,
+   "generated": 1346920,
+   "work": 4294967295,
+   "wallSeconds": 134.7,
+   "maxRssBytes": 39190528,
+   "r7AfterMaxRssBytes": 38649856,
+   "responseBytesEqualR7After": true,
+   "decisionComparison": {
+    "valueDecisions": 142529804,
+    "functionDecisions": 177078035,
+    "mismatches": 0,
+    "registeredCellsBase": 10277,
+    "forks": 0,
+    "merged": 0
+   },
+   "cellBoundBytes": 61694
+  },
+  {
+   "model": "D",
+   "finishedAt": "2026-11-29T06:33:27Z",
+   "status": "bounded",
+   "reason": "work",
+   "states": 176229,
+   "generated": 1968461,
+   "work": 4294967295,
+   "wallSeconds": 141.9,
+   "maxRssBytes": 44384256,
+   "r7AfterMaxRssBytes": 41713664,
+   "responseBytesEqualR7After": true,
+   "decisionComparison": {
+    "valueDecisions": 190999353,
+    "functionDecisions": 183193178,
+    "mismatches": 0,
+    "registeredCellsBase": 47894,
+    "forks": 0,
+    "merged": 0
+   },
+   "cellBoundBytes": 287396
+  },
+  {
+   "model": "E",
+   "finishedAt": "2026-11-29T06:36:24Z",
+   "status": "bounded",
+   "reason": "work",
+   "states": 44416,
+   "generated": 10916062,
+   "work": 4294967295,
+   "wallSeconds": 176.7,
+   "maxRssBytes": 31916032,
+   "r7AfterMaxRssBytes": 31621120,
+   "responseBytesEqualR7After": true,
+   "decisionComparison": {
+    "valueDecisions": 205923716,
+    "functionDecisions": 145296564,
+    "mismatches": 0,
+    "registeredCellsBase": 6615,
+    "forks": 0,
+    "merged": 0
+   },
+   "cellBoundBytes": 39722
+  }
+ ],
+ "decisionComparisonTotals": {
+  "value": {
+   "decisions": 571460396,
+   "recorded": 571458376,
+   "mismatches": 0,
+   "notFlat": 0,
+   "le128": 571451767,
+   "le256": 6609,
+   "le512": 505,
+   "over512": 1515
+  },
+  "function": {
+   "decisions": 533301681,
+   "recorded": 454570793,
+   "mismatches": 0,
+   "notFlat": 78730888,
+   "le128": 533296807,
+   "le256": 4874,
+   "le512": 0,
+   "over512": 0
+  },
+  "registeredCells": {
+   "base": 73171,
+   "forks": 0,
+   "mergedIntoBase": 0
+  }
+ },
+ "note": "decision comparison: product decision (recorded or not) against the observation build's own count of the value as a tree; buckets by candidate node count (0,128], (128,256], (256,512], over 512. cellBoundBytes is registered cells x 6 + 32 (plan bound, recorded, not judged)."
+}

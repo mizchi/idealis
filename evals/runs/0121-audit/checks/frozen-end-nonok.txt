@@ -1,0 +1,4 @@
+<after>/evals/experiments/call-by-need/oracle-0121.patch: FAILED
+<after>/evals/experiments/call-by-need/oracle-0121-after.patch: FAILED
+<after>/evals/experiments/call-by-need/oracle-0121/make-oracle.py: FAILED
+shasum: WARNING: 3 computed checksums did NOT match

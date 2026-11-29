@@ -1,0 +1,61 @@
+TLC cases: 37
+mismatches between TLC and rtlc where both reach a verdict: 0
+cases whose agreement is not judged (agrees is null; counted, never left out): 44
+  before rust-native layers V1 22: TLC complete; bounded work
+  before ts-native layers V1 22: TLC complete; bounded work
+  before rust-native layers V1 31: TLC complete; bounded work
+  before ts-native layers V1 31: TLC complete; bounded work
+  before rust-native layers V1 84: TLC complete; bounded work
+  before ts-native layers V1 84: TLC complete; bounded work
+  before rust-native layers V2 8: TLC complete; bounded work
+  before ts-native layers V2 8: TLC complete; bounded work
+  before rust-native layers V2 12: TLC complete; bounded work
+  before ts-native layers V2 12: TLC complete; bounded work
+  before rust-native layers V2 41: TLC complete; bounded work
+  before ts-native layers V2 41: TLC complete; bounded work
+  before rust-native layers V4 5: TLC complete; bounded work
+  before ts-native layers V4 5: TLC complete; bounded work
+  before rust-native layers V4 6: TLC complete; bounded work
+  before ts-native layers V4 6: TLC complete; bounded work
+  before rust-native layers V4 25: TLC complete; bounded work
+  before ts-native layers V4 25: TLC complete; bounded work
+  before rust-native parallel-layers-14: TLC complete; bounded work
+  before ts-native parallel-layers-14: TLC complete; bounded work
+  before rust-native layers-val V3 31: TLC complete; bounded work
+  before ts-native layers-val V3 31: TLC complete; bounded work
+  before rust-native layers-val V3 36: TLC complete; bounded work
+  before ts-native layers-val V3 36: TLC complete; bounded work
+  before ts-native recursive-if-54-from-3: TLC complete; compile refusal: recursive operator definitions
+  after ts-native recursive-if-54-from-3: TLC complete; compile refusal: recursive operator definitions
+  before ts-native recursive-plain-from-3: TLC complete; compile refusal: recursive operator definitions
+  after ts-native recursive-plain-from-3: TLC complete; compile refusal: recursive operator definitions
+  before ts-native recursive-if-54-from-30: TLC complete; compile refusal: recursive operator definitions
+  after ts-native recursive-if-54-from-30: TLC complete; compile refusal: recursive operator definitions
+  before ts-native recursive-plain-from-30: TLC complete; compile refusal: recursive operator definitions
+  after ts-native recursive-plain-from-30: TLC complete; compile refusal: recursive operator definitions
+  before rust-native recursive-if-54-from-40: TLC complete; bounded evaluation
+  before ts-native recursive-if-54-from-40: TLC complete; compile refusal: recursive operator definitions
+  after ts-native recursive-if-54-from-40: TLC complete; compile refusal: recursive operator definitions
+  before rust-native recursive-plain-from-40: TLC complete; bounded evaluation
+  before ts-native recursive-plain-from-40: TLC complete; compile refusal: recursive operator definitions
+  after ts-native recursive-plain-from-40: TLC complete; compile refusal: recursive operator definitions
+  before rust-native recursive-if-54-from-60: TLC complete; bounded evaluation
+  before ts-native recursive-if-54-from-60: TLC complete; compile refusal: recursive operator definitions
+  after ts-native recursive-if-54-from-60: TLC complete; compile refusal: recursive operator definitions
+  before rust-native recursive-plain-from-60: TLC complete; bounded evaluation
+  before ts-native recursive-plain-from-60: TLC complete; compile refusal: recursive operator definitions
+  after ts-native recursive-plain-from-60: TLC complete; compile refusal: recursive operator definitions
+
+[before/rust-native] cells 37, judged against TLC 21, unjudged 16
+  4 bounded evaluation
+  12 bounded work
+  21 complete (matches TLC)
+[before/ts-native] cells 37, judged against TLC 17, unjudged 20
+  12 bounded work
+  8 compile refusal: recursive operator definitions
+  17 complete (matches TLC)
+[after/rust-native] cells 37, judged against TLC 37, unjudged 0
+  37 complete (matches TLC)
+[after/ts-native] cells 37, judged against TLC 29, unjudged 8
+  8 compile refusal: recursive operator definitions
+  29 complete (matches TLC)

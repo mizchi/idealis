@@ -1,0 +1,15 @@
+diff -ru --ex <after>/crates/rtlc/src/safety_values.rs crates/rtlc/src/safety_values.rs
+--- <after>/crates/rtlc/src/safety_values.rs	2026-11-29 14:33:51
++++ crates/rtlc/src/safety_values.rs	2026-11-29 15:15:29
+@@ -460,7 +460,10 @@
+     }
+     fn child_extent(&self, value: &Scalar) -> Option<Extent> {
+         match value {
+-            Scalar::Ref(index) => Some(self.extent(*index)),
++            Scalar::Ref(index) => Some(Extent {
++                nodes: 1,
++                ..self.extent(*index)
++            }),
+             _ => None,
+         }
+     }

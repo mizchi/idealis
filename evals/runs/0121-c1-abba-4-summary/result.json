@@ -1,0 +1,156 @@
+{
+  "status": "complete",
+  "plan": "0121-call-by-need",
+  "input": "<scratch>/runs/kernel-c1/0121-abba-4",
+  "manifest": {
+    "metadata": [
+      {
+        "binarySha256": "6b57cc85ab60528c9705232f23081e0eddbafe6c6fef81bf60d95879838d2308",
+        "benchSha256": "2c98a88b5767c9ce73fc0e17c3622baf1c1925624e4b8ff1842a5f1513c79c7b"
+      },
+      {
+        "binarySha256": "3fcdb2b3e863b4a3fa885f2318b1f3d39473f30dd947e722d46eb32171994427",
+        "benchSha256": "2c98a88b5767c9ce73fc0e17c3622baf1c1925624e4b8ff1842a5f1513c79c7b"
+      }
+    ],
+    "filter": "search/v2-call-miss",
+    "inputPath": ".artifacts/criterion-safety/inputs.json",
+    "inputSha256": "6c135114c98dab7424999e9e3477d4be23e0e3965fde961b07ed906da8a524bc",
+    "cpu": "Apple M5 Pro",
+    "sampleSize": 20,
+    "warmupMs": 500,
+    "measurementMs": 1000,
+    "order": [
+      "before",
+      "after",
+      "after",
+      "before"
+    ]
+  },
+  "manifestSha256": "af0685fd221fae0e051a1f32991717c45d443c594ddb03ced82ad0c4e3fa41c0",
+  "method": "Arithmetic mean of two Criterion mean estimates per side in ABBA order. Intervals are per repetition, not pooled.",
+  "records": [
+    {
+      "name": "search/v2-call-miss/1",
+      "estimates": [
+        {
+          "path": "<scratch>/runs/kernel-c1/0121-abba-4/0/criterion/search/v2-call-miss/1/new/estimates.json",
+          "sha256": "2c71c251f3f74afeaf5028ce0c487d934c52ceefc61acd74d63dd733034c6903",
+          "mean": {
+            "confidence_interval": {
+              "confidence_level": 0.95,
+              "lower_bound": 535287.4523651514,
+              "upper_bound": 543309.4508348419
+            },
+            "point_estimate": 538585.2966079721,
+            "standard_error": 2114.2839561198602
+          }
+        },
+        {
+          "path": "<scratch>/runs/kernel-c1/0121-abba-4/1/criterion/search/v2-call-miss/1/new/estimates.json",
+          "sha256": "a71c47f2613f5ec0caf6b5656b9611aadf4e8acadc762b3b14dd1a15b708f2a2",
+          "mean": {
+            "confidence_interval": {
+              "confidence_level": 0.95,
+              "lower_bound": 627441.7715284991,
+              "upper_bound": 638172.2398425653
+            },
+            "point_estimate": 632601.3891627576,
+            "standard_error": 2751.9613262454163
+          }
+        },
+        {
+          "path": "<scratch>/runs/kernel-c1/0121-abba-4/2/criterion/search/v2-call-miss/1/new/estimates.json",
+          "sha256": "1ae33c517c8455701d842a7187871fd95dc07ed4cbafa5b837036882a676455c",
+          "mean": {
+            "confidence_interval": {
+              "confidence_level": 0.95,
+              "lower_bound": 655212.2371629596,
+              "upper_bound": 672316.089109082
+            },
+            "point_estimate": 663418.5384837695,
+            "standard_error": 4367.835133245984
+          }
+        },
+        {
+          "path": "<scratch>/runs/kernel-c1/0121-abba-4/3/criterion/search/v2-call-miss/1/new/estimates.json",
+          "sha256": "cc5c62bb1fb9410352e2252466cb015b25fda4e441ae95ae97cc720be7ee47e1",
+          "mean": {
+            "confidence_interval": {
+              "confidence_level": 0.95,
+              "lower_bound": 545176.5050975259,
+              "upper_bound": 557007.5957485003
+            },
+            "point_estimate": 550761.6972678426,
+            "standard_error": 3032.4375224795403
+          }
+        }
+      ],
+      "beforeNs": 544673.4969379073,
+      "afterNs": 648009.9638232635,
+      "ratio": 1.1897218562428724,
+      "regressionOver10Percent": true
+    },
+    {
+      "name": "search/v2-call-miss/8",
+      "estimates": [
+        {
+          "path": "<scratch>/runs/kernel-c1/0121-abba-4/0/criterion/search/v2-call-miss/8/new/estimates.json",
+          "sha256": "d099b21881ced0ad069bd6e069081018bdeb348c1c240e6d454810e75b3ce4c5",
+          "mean": {
+            "confidence_interval": {
+              "confidence_level": 0.95,
+              "lower_bound": 644118.1162224773,
+              "upper_bound": 646973.0919213736
+            },
+            "point_estimate": 645574.3657853507,
+            "standard_error": 727.435994025752
+          }
+        },
+        {
+          "path": "<scratch>/runs/kernel-c1/0121-abba-4/1/criterion/search/v2-call-miss/8/new/estimates.json",
+          "sha256": "24ebbe461fe6279861a698ab6bd43f4cfcb4f7d635fb498eedd61fcf2b317599",
+          "mean": {
+            "confidence_interval": {
+              "confidence_level": 0.95,
+              "lower_bound": 756414.671969482,
+              "upper_bound": 798602.6869388025
+            },
+            "point_estimate": 776155.1181202675,
+            "standard_error": 10832.879881992298
+          }
+        },
+        {
+          "path": "<scratch>/runs/kernel-c1/0121-abba-4/2/criterion/search/v2-call-miss/8/new/estimates.json",
+          "sha256": "6320a48a23842db01a630383b023c15164d8c764d4aef078f8c5978726972786",
+          "mean": {
+            "confidence_interval": {
+              "confidence_level": 0.95,
+              "lower_bound": 745991.5664045303,
+              "upper_bound": 753577.2063303089
+            },
+            "point_estimate": 749635.8164232667,
+            "standard_error": 1941.5208816550487
+          }
+        },
+        {
+          "path": "<scratch>/runs/kernel-c1/0121-abba-4/3/criterion/search/v2-call-miss/8/new/estimates.json",
+          "sha256": "0cf58a3478dda43acda8b9663af6d747833b06df97c94f2fc09cc4f58bfa89c0",
+          "mean": {
+            "confidence_interval": {
+              "confidence_level": 0.95,
+              "lower_bound": 652029.8470987281,
+              "upper_bound": 654593.5229423097
+            },
+            "point_estimate": 653325.763392021,
+            "standard_error": 655.0027244147067
+          }
+        }
+      ],
+      "beforeNs": 649450.0645886858,
+      "afterNs": 762895.4672717671,
+      "ratio": 1.1746791768431486,
+      "regressionOver10Percent": true
+    }
+  ]
+}

@@ -1,0 +1,12 @@
+diff -ru --ex <after>/crates/rtlc/src/safety_functions.rs crates/rtlc/src/safety_functions.rs
+--- <after>/crates/rtlc/src/safety_functions.rs	2026-11-29 14:30:55
++++ crates/rtlc/src/safety_functions.rs	2026-11-29 15:17:02
+@@ -278,7 +278,7 @@
+     }
+     pub fn extent(&self, mut child: impl FnMut(Scalar) -> Option<Extent>) -> Extent {
+         let mut depth = self.domain.extent.depth;
+-        let mut nodes = 1 + usize::from(self.domain.extent.nodes) + self.len();
++        let mut nodes = 1 + self.len();
+         if let Values::Scalars(values) = &self.values {
+             for extent in values.iter().filter_map(|value| child(*value)) {
+                 depth = depth.max(extent.depth);

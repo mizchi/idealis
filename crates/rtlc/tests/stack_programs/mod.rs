@@ -6,7 +6,7 @@ use rtlc::ir::{
 };
 use rtlc::{SafetyBounds, SafetyProgram};
 
-pub const KINDS: [&str; 17] = [
+pub const KINDS: [&str; 18] = [
     "operator",
     "value",
     "call",
@@ -24,9 +24,11 @@ pub const KINDS: [&str; 17] = [
     "update",
     "function",
     "action",
+    "record-hit",
 ];
 
 const PER_DEFINITION: usize = 30;
+const RECORD_HIT_LEVELS: usize = 100;
 
 fn int(value: i32) -> Expression {
     Expression::Literal {
@@ -278,6 +280,65 @@ fn chained(
     (call(0), definitions)
 }
 
+fn parameter() -> Expression {
+    Expression::Parameter { slot: 0 }
+}
+
+fn domain_is_not_empty(argument: Expression) -> Expression {
+    Expression::Ge {
+        left: Box::new(Expression::Cardinality {
+            argument: Box::new(Expression::Domain {
+                argument: Box::new(argument),
+            }),
+        }),
+        right: Box::new(int(1)),
+    }
+}
+
+fn call_with(definition: usize, argument: Expression) -> Expression {
+    Expression::Call {
+        definition,
+        arguments: vec![argument],
+        captures: vec![],
+    }
+}
+
+fn record_hit(size: usize) -> (Expression, Vec<Definition>) {
+    let nested = RECORD_HIT_LEVELS;
+    let mut definitions = vec![parametrized(0, 1, 0, parameter())];
+    definitions.extend((1..=nested).map(|level| {
+        parametrized(
+            level,
+            1,
+            0,
+            Expression::Record {
+                fields: vec![("f".into(), call_with(level - 1, parameter()))],
+            },
+        )
+    }));
+    let reader = nested + 1;
+    let first_chain_hop = reader + 1;
+    let count = size.max(1);
+    definitions.push(parametrized(
+        reader,
+        1,
+        0,
+        Expression::And {
+            left: Box::new(domain_is_not_empty(parameter())),
+            right: Box::new(call_with(first_chain_hop, parameter())),
+        },
+    ));
+    definitions.extend((0..count).map(|hop| {
+        let body = if hop + 1 == count {
+            domain_is_not_empty(parameter())
+        } else {
+            call_with(first_chain_hop + hop + 1, parameter())
+        };
+        parametrized(first_chain_hop + hop, 1, 0, body)
+    }));
+    (call_with(reader, call_with(nested, truth())), definitions)
+}
+
 fn invariant(size: usize, kind: &str) -> (Expression, Vec<Definition>) {
     match kind {
         "operator" => {
@@ -364,6 +425,7 @@ fn invariant(size: usize, kind: &str) -> (Expression, Vec<Definition>) {
         }
         "forward" | "capture" | "mixed" => forwarded(kind, size),
         "forward-set" => forwarded_set(size),
+        "record-hit" => record_hit(size),
         "forward-function" => forwarded_function(size),
         "update" => {
             let (root, definitions) = layered(

@@ -1,0 +1,278 @@
+{
+  "status": "complete",
+  "plan": "0121-call-by-need",
+  "input": "<scratch>/runs/kernel/d-vs-r7-values",
+  "manifest": {
+    "metadata": [
+      {
+        "binarySha256": "9a55a343832963751d77b01c85a74eb5a0238f4fb10d8dc5ef2212c8a8edbfac",
+        "benchSha256": "2c98a88b5767c9ce73fc0e17c3622baf1c1925624e4b8ff1842a5f1513c79c7b"
+      },
+      {
+        "binarySha256": "a40725646618e7fad4fc14a90c6bf0481a4fc895a7ce86d21d3d93aaec43ef3d",
+        "benchSha256": "2c98a88b5767c9ce73fc0e17c3622baf1c1925624e4b8ff1842a5f1513c79c7b"
+      }
+    ],
+    "filter": "values/",
+    "inputPath": ".artifacts/criterion-safety/inputs.json",
+    "inputSha256": "ce3de7fc6ec14443bb3efe5e769461ccdef8fe759140e7fc9aa05c6d2541be06",
+    "cpu": "Apple M5 Pro",
+    "sampleSize": 20,
+    "warmupMs": 500,
+    "measurementMs": 1000,
+    "order": [
+      "before",
+      "after",
+      "after",
+      "before"
+    ]
+  },
+  "manifestSha256": "3b3e671d9d5b552707fa795a92bb6cb76e6efec1dbc59d4c0a9e896d7a0a3ad2",
+  "method": "Arithmetic mean of two Criterion mean estimates per side in ABBA order. Intervals are per repetition, not pooled.",
+  "records": [
+    {
+      "name": "values/except-function",
+      "estimates": [
+        {
+          "path": "<scratch>/runs/kernel/d-vs-r7-values/0/criterion/values/except-function/new/estimates.json",
+          "sha256": "d6f71312044c11fd9813ecfbc96d0cbcb0e71ff441772ff7abba4f2ed170281d",
+          "mean": {
+            "confidence_interval": {
+              "confidence_level": 0.95,
+              "lower_bound": 376973.35338015005,
+              "upper_bound": 377997.6965794612
+            },
+            "point_estimate": 377469.1136910006,
+            "standard_error": 261.7774326728715
+          }
+        },
+        {
+          "path": "<scratch>/runs/kernel/d-vs-r7-values/1/criterion/values/except-function/new/estimates.json",
+          "sha256": "287ff67e8d6f175180639b2520638fa8b848e8b5f336d499bb45e8cdd100f4b9",
+          "mean": {
+            "confidence_interval": {
+              "confidence_level": 0.95,
+              "lower_bound": 448958.68289030774,
+              "upper_bound": 451188.3258111843
+            },
+            "point_estimate": 450050.6558839477,
+            "standard_error": 572.3829180315063
+          }
+        },
+        {
+          "path": "<scratch>/runs/kernel/d-vs-r7-values/2/criterion/values/except-function/new/estimates.json",
+          "sha256": "5a7c1d173802e71988c5a2635f9be7b3850d006303a5e8182d394c9b2ba970a4",
+          "mean": {
+            "confidence_interval": {
+              "confidence_level": 0.95,
+              "lower_bound": 449510.92779605405,
+              "upper_bound": 451883.8007680889
+            },
+            "point_estimate": 450568.42334224266,
+            "standard_error": 606.9482613411118
+          }
+        },
+        {
+          "path": "<scratch>/runs/kernel/d-vs-r7-values/3/criterion/values/except-function/new/estimates.json",
+          "sha256": "c00829f98d7fd13e2ec42d87c58c0c6e7ed4a762564e460b2f922d288005c74a",
+          "mean": {
+            "confidence_interval": {
+              "confidence_level": 0.95,
+              "lower_bound": 378196.9062403152,
+              "upper_bound": 381692.9059859554
+            },
+            "point_estimate": 379778.9890407601,
+            "standard_error": 896.5255859683274
+          }
+        }
+      ],
+      "beforeNs": 378624.05136588035,
+      "afterNs": 450309.53961309517,
+      "ratio": 1.1893315757110794,
+      "regressionOver10Percent": true
+    },
+    {
+      "name": "values/except-record",
+      "estimates": [
+        {
+          "path": "<scratch>/runs/kernel/d-vs-r7-values/0/criterion/values/except-record/new/estimates.json",
+          "sha256": "b56638c43a060c56b5bdbb2fdd99fe4393e4b11d688a583cdcb0bc94a345e832",
+          "mean": {
+            "confidence_interval": {
+              "confidence_level": 0.95,
+              "lower_bound": 3700061.494221452,
+              "upper_bound": 3720823.6830232586
+            },
+            "point_estimate": 3710374.560245226,
+            "standard_error": 5305.160059289673
+          }
+        },
+        {
+          "path": "<scratch>/runs/kernel/d-vs-r7-values/1/criterion/values/except-record/new/estimates.json",
+          "sha256": "bc9ab353d841efd9b8c67dc53b58a40a48eacc20c4ef331778745770238299c0",
+          "mean": {
+            "confidence_interval": {
+              "confidence_level": 0.95,
+              "lower_bound": 3781751.9148648838,
+              "upper_bound": 3795894.1434781225
+            },
+            "point_estimate": 3788759.435458459,
+            "standard_error": 3604.8784758774214
+          }
+        },
+        {
+          "path": "<scratch>/runs/kernel/d-vs-r7-values/2/criterion/values/except-record/new/estimates.json",
+          "sha256": "7b07535597fcbc25f2b6727aa2209692aef6fdb9fb9d1fa87da36871cbb3dbd7",
+          "mean": {
+            "confidence_interval": {
+              "confidence_level": 0.95,
+              "lower_bound": 3769583.9140127297,
+              "upper_bound": 3798364.8035561335
+            },
+            "point_estimate": 3782113.177460042,
+            "standard_error": 7422.478897640291
+          }
+        },
+        {
+          "path": "<scratch>/runs/kernel/d-vs-r7-values/3/criterion/values/except-record/new/estimates.json",
+          "sha256": "1ca2f1a831a457cf0444fe5cf780644ceeff6f15fb46af0ca4a3377b27d6dba5",
+          "mean": {
+            "confidence_interval": {
+              "confidence_level": 0.95,
+              "lower_bound": 3711464.4148032186,
+              "upper_bound": 3742354.7178570093
+            },
+            "point_estimate": 3725884.1364315376,
+            "standard_error": 7918.211276825685
+          }
+        }
+      ],
+      "beforeNs": 3718129.348338382,
+      "afterNs": 3785436.3064592504,
+      "ratio": 1.0181023713311501,
+      "regressionOver10Percent": false
+    },
+    {
+      "name": "values/intern-existing-functions",
+      "estimates": [
+        {
+          "path": "<scratch>/runs/kernel/d-vs-r7-values/0/criterion/values/intern-existing-functions/new/estimates.json",
+          "sha256": "da8177cb1960bc945cd6884c7e396aeaf94d2641d354202ab180ea31ac17d667",
+          "mean": {
+            "confidence_interval": {
+              "confidence_level": 0.95,
+              "lower_bound": 320854.7172424505,
+              "upper_bound": 325772.09611919435
+            },
+            "point_estimate": 323187.0165601765,
+            "standard_error": 1260.9896263692196
+          }
+        },
+        {
+          "path": "<scratch>/runs/kernel/d-vs-r7-values/1/criterion/values/intern-existing-functions/new/estimates.json",
+          "sha256": "a836d5ca2f801701bad56d4876bc571d15d515aed5dffa87c453409cd95534a5",
+          "mean": {
+            "confidence_interval": {
+              "confidence_level": 0.95,
+              "lower_bound": 318519.1945062359,
+              "upper_bound": 320582.97585990175
+            },
+            "point_estimate": 319589.88558385277,
+            "standard_error": 525.6124779074963
+          }
+        },
+        {
+          "path": "<scratch>/runs/kernel/d-vs-r7-values/2/criterion/values/intern-existing-functions/new/estimates.json",
+          "sha256": "90eceb1e3f1775a83f17c41f51048a78561de6892ee839d9464f52ffc2dc5975",
+          "mean": {
+            "confidence_interval": {
+              "confidence_level": 0.95,
+              "lower_bound": 320575.4139966864,
+              "upper_bound": 321963.4033447832
+            },
+            "point_estimate": 321241.5833087028,
+            "standard_error": 354.4285321517175
+          }
+        },
+        {
+          "path": "<scratch>/runs/kernel/d-vs-r7-values/3/criterion/values/intern-existing-functions/new/estimates.json",
+          "sha256": "129f3b2ba31b42baadf72433bfa3a6fea61e85bda978214697622122cc347ce4",
+          "mean": {
+            "confidence_interval": {
+              "confidence_level": 0.95,
+              "lower_bound": 311413.34703123604,
+              "upper_bound": 315378.07355215435
+            },
+            "point_estimate": 313355.85063275177,
+            "standard_error": 1013.6691778460794
+          }
+        }
+      ],
+      "beforeNs": 318271.4335964641,
+      "afterNs": 320415.7344462778,
+      "ratio": 1.0067373336827095,
+      "regressionOver10Percent": false
+    },
+    {
+      "name": "values/intern-new-functions",
+      "estimates": [
+        {
+          "path": "<scratch>/runs/kernel/d-vs-r7-values/0/criterion/values/intern-new-functions/new/estimates.json",
+          "sha256": "39ce8a309db5bf188e6505dc6d509dc98991d4cf02b59311f1efe9ebefc42cdd",
+          "mean": {
+            "confidence_interval": {
+              "confidence_level": 0.95,
+              "lower_bound": 371396.42349407176,
+              "upper_bound": 374051.23756452324
+            },
+            "point_estimate": 372588.1364488003,
+            "standard_error": 680.2605811292466
+          }
+        },
+        {
+          "path": "<scratch>/runs/kernel/d-vs-r7-values/1/criterion/values/intern-new-functions/new/estimates.json",
+          "sha256": "f98b067a27430e1925060ebd05f6e2882b6dd5cd26f063f5d69a877fdd37afaa",
+          "mean": {
+            "confidence_interval": {
+              "confidence_level": 0.95,
+              "lower_bound": 400766.69009288435,
+              "upper_bound": 405104.2752889153
+            },
+            "point_estimate": 402795.0962870068,
+            "standard_error": 1110.9701280906204
+          }
+        },
+        {
+          "path": "<scratch>/runs/kernel/d-vs-r7-values/2/criterion/values/intern-new-functions/new/estimates.json",
+          "sha256": "d51d16e26a32f2d1aa9e3acc644ee0b741dbe59f4d91472a8e1dfd073ec1b822",
+          "mean": {
+            "confidence_interval": {
+              "confidence_level": 0.95,
+              "lower_bound": 402802.19818322605,
+              "upper_bound": 404047.3791536132
+            },
+            "point_estimate": 403408.2527984474,
+            "standard_error": 317.77940002505534
+          }
+        },
+        {
+          "path": "<scratch>/runs/kernel/d-vs-r7-values/3/criterion/values/intern-new-functions/new/estimates.json",
+          "sha256": "78bc80c4789c887660ed57906d4bf731920c51c70869ce93ce73b03024fbcf50",
+          "mean": {
+            "confidence_interval": {
+              "confidence_level": 0.95,
+              "lower_bound": 369604.1014461836,
+              "upper_bound": 370702.173779371
+            },
+            "point_estimate": 370175.9331270296,
+            "standard_error": 280.0111744103362
+          }
+        }
+      ],
+      "beforeNs": 371382.03478791495,
+      "afterNs": 403101.67454272707,
+      "ratio": 1.0854097311759472,
+      "regressionOver10Percent": false
+    }
+  ]
+}

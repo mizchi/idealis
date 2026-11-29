@@ -1,0 +1,266 @@
+[
+  {
+    "name": "recursive-if-54-from-3",
+    "group": "position-0075",
+    "source": "---- MODULE NestingChains ----\nEXTENDS Integers\nVARIABLE x\nInit == x = 0\nNext == x' = IF x < 5 THEN x + 1 ELSE 0\nRECURSIVE R(_)\nR(n) == IF x = 1000 THEN FALSE ELSE IF x = 1001 THEN FALSE ELSE IF x = 1002 THEN FALSE ELSE IF x = 1003 THEN FALSE ELSE IF x = 1004 THEN FALSE ELSE IF x = 1005 THEN FALSE ELSE IF x = 1006 THEN FALSE ELSE IF x = 1007 THEN FALSE ELSE IF x = 1008 THEN FALSE ELSE IF x = 1009 THEN FALSE ELSE IF x = 1010 THEN FALSE ELSE IF x = 1011 THEN FALSE ELSE IF x = 1012 THEN FALSE ELSE IF x = 1013 THEN FALSE ELSE IF x = 1014 THEN FALSE ELSE IF x = 1015 THEN FALSE ELSE IF x = 1016 THEN FALSE ELSE IF x = 1017 THEN FALSE ELSE IF x = 1018 THEN FALSE ELSE IF x = 1019 THEN FALSE ELSE IF x = 1020 THEN FALSE ELSE IF x = 1021 THEN FALSE ELSE IF x = 1022 THEN FALSE ELSE IF x = 1023 THEN FALSE ELSE IF x = 1024 THEN FALSE ELSE IF x = 1025 THEN FALSE ELSE IF x = 1026 THEN FALSE ELSE IF x = 1027 THEN FALSE ELSE IF x = 1028 THEN FALSE ELSE IF x = 1029 THEN FALSE ELSE IF x = 1030 THEN FALSE ELSE IF x = 1031 THEN FALSE ELSE IF x = 1032 THEN FALSE ELSE IF x = 1033 THEN FALSE ELSE IF x = 1034 THEN FALSE ELSE IF x = 1035 THEN FALSE ELSE IF x = 1036 THEN FALSE ELSE IF x = 1037 THEN FALSE ELSE IF x = 1038 THEN FALSE ELSE IF x = 1039 THEN FALSE ELSE IF x = 1040 THEN FALSE ELSE IF x = 1041 THEN FALSE ELSE IF x = 1042 THEN FALSE ELSE IF x = 1043 THEN FALSE ELSE IF x = 1044 THEN FALSE ELSE IF x = 1045 THEN FALSE ELSE IF x = 1046 THEN FALSE ELSE IF x = 1047 THEN FALSE ELSE IF x = 1048 THEN FALSE ELSE IF x = 1049 THEN FALSE ELSE IF x = 1050 THEN FALSE ELSE IF x = 1051 THEN FALSE ELSE IF x = 1052 THEN FALSE ELSE IF x = 1053 THEN FALSE ELSE IF n = 0 THEN x >= 0 ELSE R(n - 1)\nInv == R(3)\n====\n",
+    "config": "INIT Init\nNEXT Next\nINVARIANT Inv\nCHECK_DEADLOCK FALSE\n",
+    "equivalent": null,
+    "semantic": "recursive-plain-from-3",
+    "expect": {
+      "ts": {
+        "v1": {
+          "stage": "compile",
+          "message": "operator R"
+        },
+        "v2": {
+          "stage": "compile",
+          "message": "recursive operator definitions"
+        }
+      },
+      "rust": {
+        "v1": {
+          "stage": "compile",
+          "message": "operator $linked3"
+        },
+        "v2": {
+          "stage": "result",
+          "status": "complete",
+          "states": 6,
+          "generated": 7,
+          "work": 92
+        }
+      }
+    }
+  },
+  {
+    "name": "recursive-plain-from-3",
+    "group": "position-0075",
+    "source": "---- MODULE NestingChains ----\nEXTENDS Integers\nVARIABLE x\nInit == x = 0\nNext == x' = IF x < 5 THEN x + 1 ELSE 0\nRECURSIVE R(_)\nR(n) == IF n = 0 THEN x >= 0 ELSE R(n - 1)\nInv == R(3)\n====\n",
+    "config": "INIT Init\nNEXT Next\nINVARIANT Inv\nCHECK_DEADLOCK FALSE\n",
+    "equivalent": null,
+    "semantic": null,
+    "expect": {
+      "ts": {
+        "v1": {
+          "stage": "compile",
+          "message": "operator R"
+        },
+        "v2": {
+          "stage": "compile",
+          "message": "recursive operator definitions"
+        }
+      },
+      "rust": {
+        "v1": {
+          "stage": "compile",
+          "message": "operator $linked3"
+        },
+        "v2": {
+          "stage": "result",
+          "status": "complete",
+          "states": 6,
+          "generated": 7,
+          "work": 92
+        }
+      }
+    }
+  },
+  {
+    "name": "recursive-if-54-from-30",
+    "group": "position-0075",
+    "source": "---- MODULE NestingChains ----\nEXTENDS Integers\nVARIABLE x\nInit == x = 0\nNext == x' = IF x < 5 THEN x + 1 ELSE 0\nRECURSIVE R(_)\nR(n) == IF x = 1000 THEN FALSE ELSE IF x = 1001 THEN FALSE ELSE IF x = 1002 THEN FALSE ELSE IF x = 1003 THEN FALSE ELSE IF x = 1004 THEN FALSE ELSE IF x = 1005 THEN FALSE ELSE IF x = 1006 THEN FALSE ELSE IF x = 1007 THEN FALSE ELSE IF x = 1008 THEN FALSE ELSE IF x = 1009 THEN FALSE ELSE IF x = 1010 THEN FALSE ELSE IF x = 1011 THEN FALSE ELSE IF x = 1012 THEN FALSE ELSE IF x = 1013 THEN FALSE ELSE IF x = 1014 THEN FALSE ELSE IF x = 1015 THEN FALSE ELSE IF x = 1016 THEN FALSE ELSE IF x = 1017 THEN FALSE ELSE IF x = 1018 THEN FALSE ELSE IF x = 1019 THEN FALSE ELSE IF x = 1020 THEN FALSE ELSE IF x = 1021 THEN FALSE ELSE IF x = 1022 THEN FALSE ELSE IF x = 1023 THEN FALSE ELSE IF x = 1024 THEN FALSE ELSE IF x = 1025 THEN FALSE ELSE IF x = 1026 THEN FALSE ELSE IF x = 1027 THEN FALSE ELSE IF x = 1028 THEN FALSE ELSE IF x = 1029 THEN FALSE ELSE IF x = 1030 THEN FALSE ELSE IF x = 1031 THEN FALSE ELSE IF x = 1032 THEN FALSE ELSE IF x = 1033 THEN FALSE ELSE IF x = 1034 THEN FALSE ELSE IF x = 1035 THEN FALSE ELSE IF x = 1036 THEN FALSE ELSE IF x = 1037 THEN FALSE ELSE IF x = 1038 THEN FALSE ELSE IF x = 1039 THEN FALSE ELSE IF x = 1040 THEN FALSE ELSE IF x = 1041 THEN FALSE ELSE IF x = 1042 THEN FALSE ELSE IF x = 1043 THEN FALSE ELSE IF x = 1044 THEN FALSE ELSE IF x = 1045 THEN FALSE ELSE IF x = 1046 THEN FALSE ELSE IF x = 1047 THEN FALSE ELSE IF x = 1048 THEN FALSE ELSE IF x = 1049 THEN FALSE ELSE IF x = 1050 THEN FALSE ELSE IF x = 1051 THEN FALSE ELSE IF x = 1052 THEN FALSE ELSE IF x = 1053 THEN FALSE ELSE IF n = 0 THEN x >= 0 ELSE R(n - 1)\nInv == R(30)\n====\n",
+    "config": "INIT Init\nNEXT Next\nINVARIANT Inv\nCHECK_DEADLOCK FALSE\n",
+    "equivalent": null,
+    "semantic": "recursive-plain-from-30",
+    "expect": {
+      "ts": {
+        "v1": {
+          "stage": "compile",
+          "message": "operator R"
+        },
+        "v2": {
+          "stage": "compile",
+          "message": "recursive operator definitions"
+        }
+      },
+      "rust": {
+        "v1": {
+          "stage": "compile",
+          "message": "operator $linked3"
+        },
+        "v2": {
+          "stage": "result",
+          "status": "complete",
+          "states": 6,
+          "generated": 7,
+          "work": 578
+        }
+      }
+    }
+  },
+  {
+    "name": "recursive-plain-from-30",
+    "group": "position-0075",
+    "source": "---- MODULE NestingChains ----\nEXTENDS Integers\nVARIABLE x\nInit == x = 0\nNext == x' = IF x < 5 THEN x + 1 ELSE 0\nRECURSIVE R(_)\nR(n) == IF n = 0 THEN x >= 0 ELSE R(n - 1)\nInv == R(30)\n====\n",
+    "config": "INIT Init\nNEXT Next\nINVARIANT Inv\nCHECK_DEADLOCK FALSE\n",
+    "equivalent": null,
+    "semantic": null,
+    "expect": {
+      "ts": {
+        "v1": {
+          "stage": "compile",
+          "message": "operator R"
+        },
+        "v2": {
+          "stage": "compile",
+          "message": "recursive operator definitions"
+        }
+      },
+      "rust": {
+        "v1": {
+          "stage": "compile",
+          "message": "operator $linked3"
+        },
+        "v2": {
+          "stage": "result",
+          "status": "complete",
+          "states": 6,
+          "generated": 7,
+          "work": 578
+        }
+      }
+    }
+  },
+  {
+    "name": "recursive-if-54-from-40",
+    "group": "position-0075",
+    "source": "---- MODULE NestingChains ----\nEXTENDS Integers\nVARIABLE x\nInit == x = 0\nNext == x' = IF x < 5 THEN x + 1 ELSE 0\nRECURSIVE R(_)\nR(n) == IF x = 1000 THEN FALSE ELSE IF x = 1001 THEN FALSE ELSE IF x = 1002 THEN FALSE ELSE IF x = 1003 THEN FALSE ELSE IF x = 1004 THEN FALSE ELSE IF x = 1005 THEN FALSE ELSE IF x = 1006 THEN FALSE ELSE IF x = 1007 THEN FALSE ELSE IF x = 1008 THEN FALSE ELSE IF x = 1009 THEN FALSE ELSE IF x = 1010 THEN FALSE ELSE IF x = 1011 THEN FALSE ELSE IF x = 1012 THEN FALSE ELSE IF x = 1013 THEN FALSE ELSE IF x = 1014 THEN FALSE ELSE IF x = 1015 THEN FALSE ELSE IF x = 1016 THEN FALSE ELSE IF x = 1017 THEN FALSE ELSE IF x = 1018 THEN FALSE ELSE IF x = 1019 THEN FALSE ELSE IF x = 1020 THEN FALSE ELSE IF x = 1021 THEN FALSE ELSE IF x = 1022 THEN FALSE ELSE IF x = 1023 THEN FALSE ELSE IF x = 1024 THEN FALSE ELSE IF x = 1025 THEN FALSE ELSE IF x = 1026 THEN FALSE ELSE IF x = 1027 THEN FALSE ELSE IF x = 1028 THEN FALSE ELSE IF x = 1029 THEN FALSE ELSE IF x = 1030 THEN FALSE ELSE IF x = 1031 THEN FALSE ELSE IF x = 1032 THEN FALSE ELSE IF x = 1033 THEN FALSE ELSE IF x = 1034 THEN FALSE ELSE IF x = 1035 THEN FALSE ELSE IF x = 1036 THEN FALSE ELSE IF x = 1037 THEN FALSE ELSE IF x = 1038 THEN FALSE ELSE IF x = 1039 THEN FALSE ELSE IF x = 1040 THEN FALSE ELSE IF x = 1041 THEN FALSE ELSE IF x = 1042 THEN FALSE ELSE IF x = 1043 THEN FALSE ELSE IF x = 1044 THEN FALSE ELSE IF x = 1045 THEN FALSE ELSE IF x = 1046 THEN FALSE ELSE IF x = 1047 THEN FALSE ELSE IF x = 1048 THEN FALSE ELSE IF x = 1049 THEN FALSE ELSE IF x = 1050 THEN FALSE ELSE IF x = 1051 THEN FALSE ELSE IF x = 1052 THEN FALSE ELSE IF x = 1053 THEN FALSE ELSE IF n = 0 THEN x >= 0 ELSE R(n - 1)\nInv == R(40)\n====\n",
+    "config": "INIT Init\nNEXT Next\nINVARIANT Inv\nCHECK_DEADLOCK FALSE\n",
+    "equivalent": null,
+    "semantic": "recursive-plain-from-40",
+    "expect": {
+      "ts": {
+        "v1": {
+          "stage": "compile",
+          "message": "operator R"
+        },
+        "v2": {
+          "stage": "compile",
+          "message": "recursive operator definitions"
+        }
+      },
+      "rust": {
+        "v1": {
+          "stage": "compile",
+          "message": "operator $linked3"
+        },
+        "v2": {
+          "stage": "result",
+          "status": "complete",
+          "states": 6,
+          "generated": 7,
+          "work": 758
+        }
+      }
+    }
+  },
+  {
+    "name": "recursive-plain-from-40",
+    "group": "position-0075",
+    "source": "---- MODULE NestingChains ----\nEXTENDS Integers\nVARIABLE x\nInit == x = 0\nNext == x' = IF x < 5 THEN x + 1 ELSE 0\nRECURSIVE R(_)\nR(n) == IF n = 0 THEN x >= 0 ELSE R(n - 1)\nInv == R(40)\n====\n",
+    "config": "INIT Init\nNEXT Next\nINVARIANT Inv\nCHECK_DEADLOCK FALSE\n",
+    "equivalent": null,
+    "semantic": null,
+    "expect": {
+      "ts": {
+        "v1": {
+          "stage": "compile",
+          "message": "operator R"
+        },
+        "v2": {
+          "stage": "compile",
+          "message": "recursive operator definitions"
+        }
+      },
+      "rust": {
+        "v1": {
+          "stage": "compile",
+          "message": "operator $linked3"
+        },
+        "v2": {
+          "stage": "result",
+          "status": "complete",
+          "states": 6,
+          "generated": 7,
+          "work": 758
+        }
+      }
+    }
+  },
+  {
+    "name": "recursive-if-54-from-60",
+    "group": "position-0075",
+    "source": "---- MODULE NestingChains ----\nEXTENDS Integers\nVARIABLE x\nInit == x = 0\nNext == x' = IF x < 5 THEN x + 1 ELSE 0\nRECURSIVE R(_)\nR(n) == IF x = 1000 THEN FALSE ELSE IF x = 1001 THEN FALSE ELSE IF x = 1002 THEN FALSE ELSE IF x = 1003 THEN FALSE ELSE IF x = 1004 THEN FALSE ELSE IF x = 1005 THEN FALSE ELSE IF x = 1006 THEN FALSE ELSE IF x = 1007 THEN FALSE ELSE IF x = 1008 THEN FALSE ELSE IF x = 1009 THEN FALSE ELSE IF x = 1010 THEN FALSE ELSE IF x = 1011 THEN FALSE ELSE IF x = 1012 THEN FALSE ELSE IF x = 1013 THEN FALSE ELSE IF x = 1014 THEN FALSE ELSE IF x = 1015 THEN FALSE ELSE IF x = 1016 THEN FALSE ELSE IF x = 1017 THEN FALSE ELSE IF x = 1018 THEN FALSE ELSE IF x = 1019 THEN FALSE ELSE IF x = 1020 THEN FALSE ELSE IF x = 1021 THEN FALSE ELSE IF x = 1022 THEN FALSE ELSE IF x = 1023 THEN FALSE ELSE IF x = 1024 THEN FALSE ELSE IF x = 1025 THEN FALSE ELSE IF x = 1026 THEN FALSE ELSE IF x = 1027 THEN FALSE ELSE IF x = 1028 THEN FALSE ELSE IF x = 1029 THEN FALSE ELSE IF x = 1030 THEN FALSE ELSE IF x = 1031 THEN FALSE ELSE IF x = 1032 THEN FALSE ELSE IF x = 1033 THEN FALSE ELSE IF x = 1034 THEN FALSE ELSE IF x = 1035 THEN FALSE ELSE IF x = 1036 THEN FALSE ELSE IF x = 1037 THEN FALSE ELSE IF x = 1038 THEN FALSE ELSE IF x = 1039 THEN FALSE ELSE IF x = 1040 THEN FALSE ELSE IF x = 1041 THEN FALSE ELSE IF x = 1042 THEN FALSE ELSE IF x = 1043 THEN FALSE ELSE IF x = 1044 THEN FALSE ELSE IF x = 1045 THEN FALSE ELSE IF x = 1046 THEN FALSE ELSE IF x = 1047 THEN FALSE ELSE IF x = 1048 THEN FALSE ELSE IF x = 1049 THEN FALSE ELSE IF x = 1050 THEN FALSE ELSE IF x = 1051 THEN FALSE ELSE IF x = 1052 THEN FALSE ELSE IF x = 1053 THEN FALSE ELSE IF n = 0 THEN x >= 0 ELSE R(n - 1)\nInv == R(60)\n====\n",
+    "config": "INIT Init\nNEXT Next\nINVARIANT Inv\nCHECK_DEADLOCK FALSE\n",
+    "equivalent": null,
+    "semantic": "recursive-plain-from-60",
+    "expect": {
+      "ts": {
+        "v1": {
+          "stage": "compile",
+          "message": "operator R"
+        },
+        "v2": {
+          "stage": "compile",
+          "message": "recursive operator definitions"
+        }
+      },
+      "rust": {
+        "v1": {
+          "stage": "compile",
+          "message": "operator $linked3"
+        },
+        "v2": {
+          "stage": "result",
+          "status": "complete",
+          "states": 6,
+          "generated": 7,
+          "work": 1118
+        }
+      }
+    }
+  },
+  {
+    "name": "recursive-plain-from-60",
+    "group": "position-0075",
+    "source": "---- MODULE NestingChains ----\nEXTENDS Integers\nVARIABLE x\nInit == x = 0\nNext == x' = IF x < 5 THEN x + 1 ELSE 0\nRECURSIVE R(_)\nR(n) == IF n = 0 THEN x >= 0 ELSE R(n - 1)\nInv == R(60)\n====\n",
+    "config": "INIT Init\nNEXT Next\nINVARIANT Inv\nCHECK_DEADLOCK FALSE\n",
+    "equivalent": null,
+    "semantic": null,
+    "expect": {
+      "ts": {
+        "v1": {
+          "stage": "compile",
+          "message": "operator R"
+        },
+        "v2": {
+          "stage": "compile",
+          "message": "recursive operator definitions"
+        }
+      },
+      "rust": {
+        "v1": {
+          "stage": "compile",
+          "message": "operator $linked3"
+        },
+        "v2": {
+          "stage": "result",
+          "status": "complete",
+          "states": 6,
+          "generated": 7,
+          "work": 1118
+        }
+      }
+    }
+  }
+]

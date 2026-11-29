@@ -1,0 +1,25 @@
+{
+ "note": "Outputs removed from evals/runs/0121-r8-* (and the worktree root) after the summaries were taken; originals under target/0121-r8-audit-raw (git-ignored).",
+ "removed": {
+  "0121-r8-corpus": {
+   "files": 468,
+   "bytes": 43705765,
+   "digest": "4a6b19dc65a77968c9224b90ec0008f2244b1e68d9f0dfdf7b2b089c785f7943"
+  },
+  "0121-r8-safety": {
+   "files": 3,
+   "bytes": 248574,
+   "digest": "6367bfb98ac2e570624a6c1dc58156cab7786b4f2a657b7647a91ebbf24f6aab"
+  },
+  "0121-r8-temporal-parity": {
+   "files": 2,
+   "bytes": 2523897,
+   "digest": "0fdb122033648e50361cf688c0ee40b5ecdf593d381b70768600919954c16302"
+  },
+  "0121-r8-tlc-diff": {
+   "files": 1333,
+   "bytes": 1198198,
+   "digest": "42cb2a8bfad90be33f4c38a62d26558858219fe28378d4743b508e172deae9ae"
+  }
+ }
+}

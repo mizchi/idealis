@@ -1,0 +1,4 @@
+Comparison of the r7 path responses with the r5 candidate-1 evaluation (474 inputs x v1/v2 x 4 paths), every field except probe.
+r5 before = base 0087a7ac4; r7 before = base 39f7fbfb5 (different builds, so the plan's carry-forward rule is not applied; every row was measured again).
+before: cases only in r5 0, only in r7 0, cells compared 3684, cells with any difference 0
+after: cases only in r5 0, only in r7 0, cells compared 3684, cells with any difference 0

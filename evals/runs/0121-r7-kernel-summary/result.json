@@ -1,0 +1,1741 @@
+{
+  "status": "complete",
+  "plan": "0121-call-by-need",
+  "input": "<scratch>/runs/kernel/k0",
+  "manifest": {
+    "metadata": [
+      {
+        "binarySha256": "c1ff0b338aa48dd1871ed13566e3c8df6829ed3ddfd2038ffdc01f085c7ddc8d",
+        "benchSha256": "2c98a88b5767c9ce73fc0e17c3622baf1c1925624e4b8ff1842a5f1513c79c7b"
+      },
+      {
+        "binarySha256": "9a55a343832963751d77b01c85a74eb5a0238f4fb10d8dc5ef2212c8a8edbfac",
+        "benchSha256": "2c98a88b5767c9ce73fc0e17c3622baf1c1925624e4b8ff1842a5f1513c79c7b"
+      }
+    ],
+    "inputPath": ".artifacts/criterion-safety/inputs.json",
+    "inputSha256": "ce3de7fc6ec14443bb3efe5e769461ccdef8fe759140e7fc9aa05c6d2541be06",
+    "cpu": "Apple M5 Pro",
+    "sampleSize": 20,
+    "warmupMs": 500,
+    "measurementMs": 1000,
+    "order": [
+      "before",
+      "after",
+      "after",
+      "before"
+    ]
+  },
+  "manifestSha256": "3164cc2be081126ec0c41eb707e03076fcff59945cde197c86624be1c66d6eee",
+  "method": "Arithmetic mean of two Criterion mean estimates per side in ABBA order. Intervals are per repetition, not pooled.",
+  "records": [
+    {
+      "name": "membership/function-cube",
+      "estimates": [
+        {
+          "path": "<scratch>/runs/kernel/k0/0/criterion/membership/function-cube/new/estimates.json",
+          "sha256": "e9326afeb7155b2f42e19e8986ab2ff248193601ac46df30ddc581441b7a80a0",
+          "mean": {
+            "confidence_interval": {
+              "confidence_level": 0.95,
+              "lower_bound": 1382368.4318156715,
+              "upper_bound": 1392921.7829587478
+            },
+            "point_estimate": 1387366.4891176722,
+            "standard_error": 2697.258088937938
+          }
+        },
+        {
+          "path": "<scratch>/runs/kernel/k0/1/criterion/membership/function-cube/new/estimates.json",
+          "sha256": "44e647cd1c5ab9ef5545a46ce952b8cdda337c19dbc505b4ebbbb461eb5d63d2",
+          "mean": {
+            "confidence_interval": {
+              "confidence_level": 0.95,
+              "lower_bound": 1413176.3802431123,
+              "upper_bound": 1420179.2599279266
+            },
+            "point_estimate": 1416580.1639817266,
+            "standard_error": 1786.3737928395128
+          }
+        },
+        {
+          "path": "<scratch>/runs/kernel/k0/2/criterion/membership/function-cube/new/estimates.json",
+          "sha256": "54c6cb4e1e9b4da726aedd8c418a1e0d737d00362f5301955cf912e553681fe4",
+          "mean": {
+            "confidence_interval": {
+              "confidence_level": 0.95,
+              "lower_bound": 1417417.7932213987,
+              "upper_bound": 1421927.946437451
+            },
+            "point_estimate": 1419754.2897722162,
+            "standard_error": 1156.8712484227622
+          }
+        },
+        {
+          "path": "<scratch>/runs/kernel/k0/3/criterion/membership/function-cube/new/estimates.json",
+          "sha256": "70fb5f39552f0ab8cb5110be7daa97d0648c7f60afff80aad0747d4ba7dc0779",
+          "mean": {
+            "confidence_interval": {
+              "confidence_level": 0.95,
+              "lower_bound": 1397231.7966082531,
+              "upper_bound": 1409316.922036606
+            },
+            "point_estimate": 1403089.238846784,
+            "standard_error": 3086.5843314323806
+          }
+        }
+      ],
+      "beforeNs": 1395227.863982228,
+      "afterNs": 1418167.2268769713,
+      "ratio": 1.0164413021606882,
+      "regressionOver10Percent": false
+    },
+    {
+      "name": "membership/parallel-channels",
+      "estimates": [
+        {
+          "path": "<scratch>/runs/kernel/k0/0/criterion/membership/parallel-channels/new/estimates.json",
+          "sha256": "02300021e597fd39e9bbaaf35d7e2aebb5c5e1cd411e0cde126683fefb9f13df",
+          "mean": {
+            "confidence_interval": {
+              "confidence_level": 0.95,
+              "lower_bound": 797625.3305281966,
+              "upper_bound": 804832.2543504998
+            },
+            "point_estimate": 801181.779096829,
+            "standard_error": 1840.8629509695506
+          }
+        },
+        {
+          "path": "<scratch>/runs/kernel/k0/1/criterion/membership/parallel-channels/new/estimates.json",
+          "sha256": "ed58fb5ea41a9548fddb440372d2af6dd3af8b60f61176b47422f505c67c6e0b",
+          "mean": {
+            "confidence_interval": {
+              "confidence_level": 0.95,
+              "lower_bound": 821221.7682655969,
+              "upper_bound": 825745.356225038
+            },
+            "point_estimate": 823530.8661251654,
+            "standard_error": 1156.2523331064901
+          }
+        },
+        {
+          "path": "<scratch>/runs/kernel/k0/2/criterion/membership/parallel-channels/new/estimates.json",
+          "sha256": "36dce3449386ef15d0123151cdc16a44c79bbf6ed17f5a8dad827fe0752e6495",
+          "mean": {
+            "confidence_interval": {
+              "confidence_level": 0.95,
+              "lower_bound": 824832.2050877318,
+              "upper_bound": 829544.9113039356
+            },
+            "point_estimate": 827133.678234005,
+            "standard_error": 1203.6986802694862
+          }
+        },
+        {
+          "path": "<scratch>/runs/kernel/k0/3/criterion/membership/parallel-channels/new/estimates.json",
+          "sha256": "420904425726b226f75ae4942802da970c03cd01a88fcefacfb487057f96af62",
+          "mean": {
+            "confidence_interval": {
+              "confidence_level": 0.95,
+              "lower_bound": 815724.3488380683,
+              "upper_bound": 825919.5505108169
+            },
+            "point_estimate": 820026.9542416706,
+            "standard_error": 2656.984650879299
+          }
+        }
+      ],
+      "beforeNs": 810604.3666692497,
+      "afterNs": 825332.2721795852,
+      "ratio": 1.0181690428967858,
+      "regressionOver10Percent": false
+    },
+    {
+      "name": "search/counter-product/1",
+      "estimates": [
+        {
+          "path": "<scratch>/runs/kernel/k0/0/criterion/search/counter-product/1/new/estimates.json",
+          "sha256": "892faec8b2f6f94baa16ce0f0a8e00f3299702cd36da9383bace4cb196de7ecc",
+          "mean": {
+            "confidence_interval": {
+              "confidence_level": 0.95,
+              "lower_bound": 9051693.601337563,
+              "upper_bound": 9088772.392286569
+            },
+            "point_estimate": 9068834.407969182,
+            "standard_error": 9456.237514779394
+          }
+        },
+        {
+          "path": "<scratch>/runs/kernel/k0/1/criterion/search/counter-product/1/new/estimates.json",
+          "sha256": "4d7c3c1f457f21484677269b13288593a64824297e0708133c85fbed343ca280",
+          "mean": {
+            "confidence_interval": {
+              "confidence_level": 0.95,
+              "lower_bound": 9366841.994209709,
+              "upper_bound": 9406911.99280745
+            },
+            "point_estimate": 9386361.30906389,
+            "standard_error": 10199.671243114602
+          }
+        },
+        {
+          "path": "<scratch>/runs/kernel/k0/2/criterion/search/counter-product/1/new/estimates.json",
+          "sha256": "4393c21262bc29bea0dbf18a21bff1ff5ace1b0db381aee432354ec413ffba72",
+          "mean": {
+            "confidence_interval": {
+              "confidence_level": 0.95,
+              "lower_bound": 9369387.722147943,
+              "upper_bound": 9386026.314690787
+            },
+            "point_estimate": 9377738.296467088,
+            "standard_error": 4230.835998308052
+          }
+        },
+        {
+          "path": "<scratch>/runs/kernel/k0/3/criterion/search/counter-product/1/new/estimates.json",
+          "sha256": "bfd4704e867e0a7fa09ab85b9594d7882a8befa8e3de246390c6601f0293bb41",
+          "mean": {
+            "confidence_interval": {
+              "confidence_level": 0.95,
+              "lower_bound": 9167886.325935679,
+              "upper_bound": 9207659.403903648
+            },
+            "point_estimate": 9186320.214835268,
+            "standard_error": 10131.528125110528
+          }
+        }
+      ],
+      "beforeNs": 9127577.311402224,
+      "afterNs": 9382049.802765489,
+      "ratio": 1.0278795218798504,
+      "regressionOver10Percent": false
+    },
+    {
+      "name": "search/counter-product/8",
+      "estimates": [
+        {
+          "path": "<scratch>/runs/kernel/k0/0/criterion/search/counter-product/8/new/estimates.json",
+          "sha256": "0458ee1d9ed5e828d424622c4824f509c608160308738c566ff5244526d8e5d1",
+          "mean": {
+            "confidence_interval": {
+              "confidence_level": 0.95,
+              "lower_bound": 9075354.206105718,
+              "upper_bound": 9112342.80803881
+            },
+            "point_estimate": 9093033.296870112,
+            "standard_error": 9441.949020663427
+          }
+        },
+        {
+          "path": "<scratch>/runs/kernel/k0/1/criterion/search/counter-product/8/new/estimates.json",
+          "sha256": "dd9ee2cf95fb3ead65c8f41473c7ae38b5d8238e3ba3fed21504decda02f7ce2",
+          "mean": {
+            "confidence_interval": {
+              "confidence_level": 0.95,
+              "lower_bound": 9346330.05026697,
+              "upper_bound": 9361778.200307423
+            },
+            "point_estimate": 9353657.24627768,
+            "standard_error": 3932.384205709751
+          }
+        },
+        {
+          "path": "<scratch>/runs/kernel/k0/2/criterion/search/counter-product/8/new/estimates.json",
+          "sha256": "8c364c5897c09c7d66c2326706dec077b6757c99f08693a2f16a1c3e638ad78e",
+          "mean": {
+            "confidence_interval": {
+              "confidence_level": 0.95,
+              "lower_bound": 9380675.565634262,
+              "upper_bound": 9399060.82812276
+            },
+            "point_estimate": 9389609.476826131,
+            "standard_error": 4708.485419342408
+          }
+        },
+        {
+          "path": "<scratch>/runs/kernel/k0/3/criterion/search/counter-product/8/new/estimates.json",
+          "sha256": "3a377e45d8c15c30a11ce99915d083e7ca059499eb42fc4b35a3e4883a9a689a",
+          "mean": {
+            "confidence_interval": {
+              "confidence_level": 0.95,
+              "lower_bound": 9171899.545957116,
+              "upper_bound": 9198564.880646747
+            },
+            "point_estimate": 9184525.103959352,
+            "standard_error": 6813.946419962967
+          }
+        }
+      ],
+      "beforeNs": 9138779.200414732,
+      "afterNs": 9371633.361551907,
+      "ratio": 1.0254797884958866,
+      "regressionOver10Percent": false
+    },
+    {
+      "name": "search/function-cube/1",
+      "estimates": [
+        {
+          "path": "<scratch>/runs/kernel/k0/0/criterion/search/function-cube/1/new/estimates.json",
+          "sha256": "2e60d9375869b6066cee6d441d287b980630ab755e3b3936b82926bc8e24e2fe",
+          "mean": {
+            "confidence_interval": {
+              "confidence_level": 0.95,
+              "lower_bound": 5209853.440029047,
+              "upper_bound": 5245265.085813214
+            },
+            "point_estimate": 5225941.576603788,
+            "standard_error": 9108.906992079374
+          }
+        },
+        {
+          "path": "<scratch>/runs/kernel/k0/1/criterion/search/function-cube/1/new/estimates.json",
+          "sha256": "e403b2602c16e0e2038796cee62fe4784ae46abf2d31989ecef0410e6669b7e1",
+          "mean": {
+            "confidence_interval": {
+              "confidence_level": 0.95,
+              "lower_bound": 5380827.914562816,
+              "upper_bound": 5396277.313010371
+            },
+            "point_estimate": 5388717.073175478,
+            "standard_error": 3926.940081908283
+          }
+        },
+        {
+          "path": "<scratch>/runs/kernel/k0/2/criterion/search/function-cube/1/new/estimates.json",
+          "sha256": "c9e32c7a1d12a03a9e664cc3126967c920eed85119ea21eac9262ac98cc3c2eb",
+          "mean": {
+            "confidence_interval": {
+              "confidence_level": 0.95,
+              "lower_bound": 5381145.277989805,
+              "upper_bound": 5410305.307188673
+            },
+            "point_estimate": 5394228.119825901,
+            "standard_error": 7471.4130736404695
+          }
+        },
+        {
+          "path": "<scratch>/runs/kernel/k0/3/criterion/search/function-cube/1/new/estimates.json",
+          "sha256": "cd930ba2f08a24bd84b04ca5bc090086bb6107e80939abbe664aada807d62011",
+          "mean": {
+            "confidence_interval": {
+              "confidence_level": 0.95,
+              "lower_bound": 5264302.0159363905,
+              "upper_bound": 5292947.3243395295
+            },
+            "point_estimate": 5277823.002896697,
+            "standard_error": 7310.848011894188
+          }
+        }
+      ],
+      "beforeNs": 5251882.289750243,
+      "afterNs": 5391472.596500689,
+      "ratio": 1.0265791004156501,
+      "regressionOver10Percent": false
+    },
+    {
+      "name": "search/function-cube/8",
+      "estimates": [
+        {
+          "path": "<scratch>/runs/kernel/k0/0/criterion/search/function-cube/8/new/estimates.json",
+          "sha256": "5bc9b497dff2ba76ed1b8194ba356e7ad800c636d111ae6a5535ac2a5cd69bb4",
+          "mean": {
+            "confidence_interval": {
+              "confidence_level": 0.95,
+              "lower_bound": 5083119.235721717,
+              "upper_bound": 5130774.121218795
+            },
+            "point_estimate": 5106970.953751111,
+            "standard_error": 12181.274953864491
+          }
+        },
+        {
+          "path": "<scratch>/runs/kernel/k0/1/criterion/search/function-cube/8/new/estimates.json",
+          "sha256": "7811a934342cdbfc15e7c2e6b77c7b62e5ef55112213a51ccb70c3365d619d11",
+          "mean": {
+            "confidence_interval": {
+              "confidence_level": 0.95,
+              "lower_bound": 5325706.080227766,
+              "upper_bound": 5410931.757479252
+            },
+            "point_estimate": 5362879.92639695,
+            "standard_error": 21965.43543015135
+          }
+        },
+        {
+          "path": "<scratch>/runs/kernel/k0/2/criterion/search/function-cube/8/new/estimates.json",
+          "sha256": "9bba1417b7866aebb24a1ab141a42c84218e4872709dd0c20442b9799d8f7a79",
+          "mean": {
+            "confidence_interval": {
+              "confidence_level": 0.95,
+              "lower_bound": 5269407.554287361,
+              "upper_bound": 5326371.085831668
+            },
+            "point_estimate": 5298341.846829614,
+            "standard_error": 14560.274296181135
+          }
+        },
+        {
+          "path": "<scratch>/runs/kernel/k0/3/criterion/search/function-cube/8/new/estimates.json",
+          "sha256": "a7668668ba0d986fe7c8848111dc5cebd6ddfab079ab0e235afc854e746b8040",
+          "mean": {
+            "confidence_interval": {
+              "confidence_level": 0.95,
+              "lower_bound": 5039907.597768805,
+              "upper_bound": 5104454.288669537
+            },
+            "point_estimate": 5069983.9362637745,
+            "standard_error": 16443.180478622668
+          }
+        }
+      ],
+      "beforeNs": 5088477.445007443,
+      "afterNs": 5330610.886613281,
+      "ratio": 1.047584654589244,
+      "regressionOver10Percent": false
+    },
+    {
+      "name": "search/linear-ring/1",
+      "estimates": [
+        {
+          "path": "<scratch>/runs/kernel/k0/0/criterion/search/linear-ring/1/new/estimates.json",
+          "sha256": "ac269f26778066d94587de5cd096d403ac5d04c8c28fe364a92d61b5e385f65b",
+          "mean": {
+            "confidence_interval": {
+              "confidence_level": 0.95,
+              "lower_bound": 946043.3168579007,
+              "upper_bound": 951427.9703771243
+            },
+            "point_estimate": 948652.4149631327,
+            "standard_error": 1377.0818683701116
+          }
+        },
+        {
+          "path": "<scratch>/runs/kernel/k0/1/criterion/search/linear-ring/1/new/estimates.json",
+          "sha256": "52a6966bd61fee8c49614098cd665bf1c056f0ff98586ba6c4a782317595232d",
+          "mean": {
+            "confidence_interval": {
+              "confidence_level": 0.95,
+              "lower_bound": 980771.3228254378,
+              "upper_bound": 985257.0147707199
+            },
+            "point_estimate": 982933.4507451899,
+            "standard_error": 1148.8702011327628
+          }
+        },
+        {
+          "path": "<scratch>/runs/kernel/k0/2/criterion/search/linear-ring/1/new/estimates.json",
+          "sha256": "66535922455f7a88ae0e03a68bdb6e5a849b5fa6f4cba1fa20b1463d16a29b3b",
+          "mean": {
+            "confidence_interval": {
+              "confidence_level": 0.95,
+              "lower_bound": 994750.9174336763,
+              "upper_bound": 1000418.510339065
+            },
+            "point_estimate": 997460.65163339,
+            "standard_error": 1454.372668663205
+          }
+        },
+        {
+          "path": "<scratch>/runs/kernel/k0/3/criterion/search/linear-ring/1/new/estimates.json",
+          "sha256": "2f761259eaae84398c2fd14f635a00436d3500800e144de486fb967e42371cd2",
+          "mean": {
+            "confidence_interval": {
+              "confidence_level": 0.95,
+              "lower_bound": 953946.6524554034,
+              "upper_bound": 957208.4293735907
+            },
+            "point_estimate": 955577.3886403078,
+            "standard_error": 829.9524432872246
+          }
+        }
+      ],
+      "beforeNs": 952114.9018017203,
+      "afterNs": 990197.0511892899,
+      "ratio": 1.039997430263412,
+      "regressionOver10Percent": false
+    },
+    {
+      "name": "search/linear-ring/8",
+      "estimates": [
+        {
+          "path": "<scratch>/runs/kernel/k0/0/criterion/search/linear-ring/8/new/estimates.json",
+          "sha256": "50a93ddebd84f9c3795093f91772d8fbba64926c12ce925a5779afd63294a8cf",
+          "mean": {
+            "confidence_interval": {
+              "confidence_level": 0.95,
+              "lower_bound": 948201.6425203682,
+              "upper_bound": 952535.2254530678
+            },
+            "point_estimate": 950286.8894427627,
+            "standard_error": 1105.7807165171405
+          }
+        },
+        {
+          "path": "<scratch>/runs/kernel/k0/1/criterion/search/linear-ring/8/new/estimates.json",
+          "sha256": "1a3229838152b220456d31f6efe5081d0cce3494c9e2ce69d99bbde6fbcce4c8",
+          "mean": {
+            "confidence_interval": {
+              "confidence_level": 0.95,
+              "lower_bound": 980375.5532148436,
+              "upper_bound": 984679.2694119385
+            },
+            "point_estimate": 982399.6286215552,
+            "standard_error": 1103.5102052663067
+          }
+        },
+        {
+          "path": "<scratch>/runs/kernel/k0/2/criterion/search/linear-ring/8/new/estimates.json",
+          "sha256": "26ae54a6bd1f1d8654ebd0db800ce68e470ee15c38ecc4ca5f5b8b395a0221db",
+          "mean": {
+            "confidence_interval": {
+              "confidence_level": 0.95,
+              "lower_bound": 991741.0967431858,
+              "upper_bound": 996716.8810236069
+            },
+            "point_estimate": 994419.6168988857,
+            "standard_error": 1268.303238033452
+          }
+        },
+        {
+          "path": "<scratch>/runs/kernel/k0/3/criterion/search/linear-ring/8/new/estimates.json",
+          "sha256": "b87f8e43348932570cd217449a35a0e09e79d8464299837583d84a067628fb98",
+          "mean": {
+            "confidence_interval": {
+              "confidence_level": 0.95,
+              "lower_bound": 950838.5197362235,
+              "upper_bound": 953431.9467655842
+            },
+            "point_estimate": 952100.2783080365,
+            "standard_error": 661.4975376598122
+          }
+        }
+      ],
+      "beforeNs": 951193.5838753995,
+      "afterNs": 988409.6227602204,
+      "ratio": 1.039125620184688,
+      "regressionOver10Percent": false
+    },
+    {
+      "name": "search/parallel-channels/1",
+      "estimates": [
+        {
+          "path": "<scratch>/runs/kernel/k0/0/criterion/search/parallel-channels/1/new/estimates.json",
+          "sha256": "ebba5d7417bca36e30425021343937d1cae20d11916e99ce95a4bab5745a43e9",
+          "mean": {
+            "confidence_interval": {
+              "confidence_level": 0.95,
+              "lower_bound": 9726960.383125003,
+              "upper_bound": 9800659.38416667
+            },
+            "point_estimate": 9761608.325,
+            "standard_error": 18858.95292020273
+          }
+        },
+        {
+          "path": "<scratch>/runs/kernel/k0/1/criterion/search/parallel-channels/1/new/estimates.json",
+          "sha256": "41e8b33bd671da42a6f5d840351a3dbb12be24bcca5e02f9bd0ad116e3e0d26e",
+          "mean": {
+            "confidence_interval": {
+              "confidence_level": 0.95,
+              "lower_bound": 9866100.683125,
+              "upper_bound": 9889177.799791666
+            },
+            "point_estimate": 9877490.616666667,
+            "standard_error": 5896.435320716618
+          }
+        },
+        {
+          "path": "<scratch>/runs/kernel/k0/2/criterion/search/parallel-channels/1/new/estimates.json",
+          "sha256": "c4126e68e148a3c3df66394edc4687b2b411ca0b1f8ba19b7c94da7ab167b59e",
+          "mean": {
+            "confidence_interval": {
+              "confidence_level": 0.95,
+              "lower_bound": 9900418.339791667,
+              "upper_bound": 9950518.0425
+            },
+            "point_estimate": 9921784.366666667,
+            "standard_error": 13010.731692788097
+          }
+        },
+        {
+          "path": "<scratch>/runs/kernel/k0/3/criterion/search/parallel-channels/1/new/estimates.json",
+          "sha256": "e65f341ec30d4400ba284ce672295d66e0706e90d408a1ca71355f98921013bd",
+          "mean": {
+            "confidence_interval": {
+              "confidence_level": 0.95,
+              "lower_bound": 9860701.0325,
+              "upper_bound": 9883637.551458333
+            },
+            "point_estimate": 9872018.766666666,
+            "standard_error": 5867.268659486086
+          }
+        }
+      ],
+      "beforeNs": 9816813.545833332,
+      "afterNs": 9899637.491666667,
+      "ratio": 1.0084369480429307,
+      "regressionOver10Percent": false
+    },
+    {
+      "name": "search/parallel-channels/8",
+      "estimates": [
+        {
+          "path": "<scratch>/runs/kernel/k0/0/criterion/search/parallel-channels/8/new/estimates.json",
+          "sha256": "b1f69091c930e5e87e6a992d34ee6b9937bff64ac6d7b2b927fc7cef570aa3b2",
+          "mean": {
+            "confidence_interval": {
+              "confidence_level": 0.95,
+              "lower_bound": 5764680.659881441,
+              "upper_bound": 5812841.483031551
+            },
+            "point_estimate": 5788674.291113237,
+            "standard_error": 12290.11932877977
+          }
+        },
+        {
+          "path": "<scratch>/runs/kernel/k0/1/criterion/search/parallel-channels/8/new/estimates.json",
+          "sha256": "1c7f3bb805e2189b3d5cf671b8a18543b2480b2cecb50cb44a3621667257b380",
+          "mean": {
+            "confidence_interval": {
+              "confidence_level": 0.95,
+              "lower_bound": 5721610.63246239,
+              "upper_bound": 5756942.732992995
+            },
+            "point_estimate": 5739060.012382733,
+            "standard_error": 9040.246827001207
+          }
+        },
+        {
+          "path": "<scratch>/runs/kernel/k0/2/criterion/search/parallel-channels/8/new/estimates.json",
+          "sha256": "feb2d12c61c7bfda27afaa3689a61194ae6a2d410434279029a0c84c31c66257",
+          "mean": {
+            "confidence_interval": {
+              "confidence_level": 0.95,
+              "lower_bound": 5550731.816373188,
+              "upper_bound": 5642172.424494372
+            },
+            "point_estimate": 5594658.460932879,
+            "standard_error": 23439.844849703222
+          }
+        },
+        {
+          "path": "<scratch>/runs/kernel/k0/3/criterion/search/parallel-channels/8/new/estimates.json",
+          "sha256": "992219e19206098458fce6db3a66c7793ccbe6079dcb79c8855fc5fb0b1508f7",
+          "mean": {
+            "confidence_interval": {
+              "confidence_level": 0.95,
+              "lower_bound": 5734704.819393752,
+              "upper_bound": 5788211.04400838
+            },
+            "point_estimate": 5762519.763093898,
+            "standard_error": 13656.13392482643
+          }
+        }
+      ],
+      "beforeNs": 5775597.0271035675,
+      "afterNs": 5666859.236657806,
+      "ratio": 0.9811728917485968,
+      "regressionOver10Percent": false
+    },
+    {
+      "name": "search/v2-call-miss/1",
+      "estimates": [
+        {
+          "path": "<scratch>/runs/kernel/k0/0/criterion/search/v2-call-miss/1/new/estimates.json",
+          "sha256": "2364f67b1f065fc642c486887661a128a6ed6549f5bef992c72b3e7c52da4981",
+          "mean": {
+            "confidence_interval": {
+              "confidence_level": 0.95,
+              "lower_bound": 532662.16289315,
+              "upper_bound": 536462.0706327824
+            },
+            "point_estimate": 534564.3251749829,
+            "standard_error": 972.285201941608
+          }
+        },
+        {
+          "path": "<scratch>/runs/kernel/k0/1/criterion/search/v2-call-miss/1/new/estimates.json",
+          "sha256": "64b383a0ad045e480a1436c7fca1809696d77cdba34dbce1a2fc15934a449536",
+          "mean": {
+            "confidence_interval": {
+              "confidence_level": 0.95,
+              "lower_bound": 492261.41805191454,
+              "upper_bound": 494831.4775713681
+            },
+            "point_estimate": 493523.4942934242,
+            "standard_error": 655.6239000535446
+          }
+        },
+        {
+          "path": "<scratch>/runs/kernel/k0/2/criterion/search/v2-call-miss/1/new/estimates.json",
+          "sha256": "76ad8495be8925390b8dfc71373d4f3967258b74865ad0c8cba67fe4b04819eb",
+          "mean": {
+            "confidence_interval": {
+              "confidence_level": 0.95,
+              "lower_bound": 497704.43573321344,
+              "upper_bound": 502339.7745573196
+            },
+            "point_estimate": 499679.618605201,
+            "standard_error": 1196.0975836135767
+          }
+        },
+        {
+          "path": "<scratch>/runs/kernel/k0/3/criterion/search/v2-call-miss/1/new/estimates.json",
+          "sha256": "c39b99f1a1037133625f7014489ba8e5c6050bae78f3193f7c4d5b019825e3f5",
+          "mean": {
+            "confidence_interval": {
+              "confidence_level": 0.95,
+              "lower_bound": 532187.406448894,
+              "upper_bound": 537082.1442496174
+            },
+            "point_estimate": 534589.4853200677,
+            "standard_error": 1246.7588071115786
+          }
+        }
+      ],
+      "beforeNs": 534576.9052475253,
+      "afterNs": 496601.5564493126,
+      "ratio": 0.9289618604443285,
+      "regressionOver10Percent": false
+    },
+    {
+      "name": "search/v2-call-miss/8",
+      "estimates": [
+        {
+          "path": "<scratch>/runs/kernel/k0/0/criterion/search/v2-call-miss/8/new/estimates.json",
+          "sha256": "5d3c9fe864e189e7c25f98671a69370decb50b194c9ebadab6534a690540ebcc",
+          "mean": {
+            "confidence_interval": {
+              "confidence_level": 0.95,
+              "lower_bound": 640672.5068333456,
+              "upper_bound": 649141.2031449252
+            },
+            "point_estimate": 644794.1222381518,
+            "standard_error": 2171.999736426176
+          }
+        },
+        {
+          "path": "<scratch>/runs/kernel/k0/1/criterion/search/v2-call-miss/8/new/estimates.json",
+          "sha256": "191b2316100e55a4fe44cf49d96c84c29fab0c719238c1a4562feb547ea6e134",
+          "mean": {
+            "confidence_interval": {
+              "confidence_level": 0.95,
+              "lower_bound": 597841.2537683395,
+              "upper_bound": 604091.5979095404
+            },
+            "point_estimate": 600612.9689887257,
+            "standard_error": 1599.1411161720998
+          }
+        },
+        {
+          "path": "<scratch>/runs/kernel/k0/2/criterion/search/v2-call-miss/8/new/estimates.json",
+          "sha256": "081ecaf349d109b2b17e70e4a1ee4568954a1100bf95ace7c3d2cdc10ec9d3cc",
+          "mean": {
+            "confidence_interval": {
+              "confidence_level": 0.95,
+              "lower_bound": 612187.0422228698,
+              "upper_bound": 616081.1918138932
+            },
+            "point_estimate": 614109.93582042,
+            "standard_error": 995.1764955692066
+          }
+        },
+        {
+          "path": "<scratch>/runs/kernel/k0/3/criterion/search/v2-call-miss/8/new/estimates.json",
+          "sha256": "3519c9339f337c1d5bf81705f69d9773214a1f4875864f4618a2431345f60ad7",
+          "mean": {
+            "confidence_interval": {
+              "confidence_level": 0.95,
+              "lower_bound": 647701.2642153065,
+              "upper_bound": 650967.2032381672
+            },
+            "point_estimate": 649323.3287869951,
+            "standard_error": 835.8144531236593
+          }
+        }
+      ],
+      "beforeNs": 647058.7255125735,
+      "afterNs": 607361.4524045729,
+      "ratio": 0.9386496595397055,
+      "regressionOver10Percent": false
+    },
+    {
+      "name": "search/v2-call-rekey/1",
+      "estimates": [
+        {
+          "path": "<scratch>/runs/kernel/k0/0/criterion/search/v2-call-rekey/1/new/estimates.json",
+          "sha256": "d3335bab4cff00816fce4b64d5ba443fcbb6d99de30f90c50feac4835f2129a9",
+          "mean": {
+            "confidence_interval": {
+              "confidence_level": 0.95,
+              "lower_bound": 2420265.0090512102,
+              "upper_bound": 2441505.6365391673
+            },
+            "point_estimate": 2430725.64316227,
+            "standard_error": 5436.716619446408
+          }
+        },
+        {
+          "path": "<scratch>/runs/kernel/k0/1/criterion/search/v2-call-rekey/1/new/estimates.json",
+          "sha256": "1ab875bfd1086e3884860904ea51b0a167564b8b7effc10b109e55b7f0cdd8c5",
+          "mean": {
+            "confidence_interval": {
+              "confidence_level": 0.95,
+              "lower_bound": 2487976.340516742,
+              "upper_bound": 2518544.9046547622
+            },
+            "point_estimate": 2500761.1436843667,
+            "standard_error": 7920.210561409543
+          }
+        },
+        {
+          "path": "<scratch>/runs/kernel/k0/2/criterion/search/v2-call-rekey/1/new/estimates.json",
+          "sha256": "7562a4a1872947bdf9691a48dce4a4021a28b5776ac73537e821bcd77d356bef",
+          "mean": {
+            "confidence_interval": {
+              "confidence_level": 0.95,
+              "lower_bound": 2488013.812574483,
+              "upper_bound": 2509913.9199597035
+            },
+            "point_estimate": 2497524.246389261,
+            "standard_error": 5660.5201907630535
+          }
+        },
+        {
+          "path": "<scratch>/runs/kernel/k0/3/criterion/search/v2-call-rekey/1/new/estimates.json",
+          "sha256": "35e9c7e9e73748663d7e12b618d53e243906eaab2223cd40dd53278f9fa17c4e",
+          "mean": {
+            "confidence_interval": {
+              "confidence_level": 0.95,
+              "lower_bound": 2408411.82810462,
+              "upper_bound": 2430059.66364485
+            },
+            "point_estimate": 2417106.728103071,
+            "standard_error": 5750.1063676320655
+          }
+        }
+      ],
+      "beforeNs": 2423916.1856326703,
+      "afterNs": 2499142.6950368136,
+      "ratio": 1.0310351116305239,
+      "regressionOver10Percent": false
+    },
+    {
+      "name": "search/v2-call-rekey/8",
+      "estimates": [
+        {
+          "path": "<scratch>/runs/kernel/k0/0/criterion/search/v2-call-rekey/8/new/estimates.json",
+          "sha256": "b96e1831bd8c907f58a535fedb6d97bd735a75756bc3776c31750e2fe0f253a4",
+          "mean": {
+            "confidence_interval": {
+              "confidence_level": 0.95,
+              "lower_bound": 2562400.8423841274,
+              "upper_bound": 2622903.9705044082
+            },
+            "point_estimate": 2592177.100010379,
+            "standard_error": 15476.311459929871
+          }
+        },
+        {
+          "path": "<scratch>/runs/kernel/k0/1/criterion/search/v2-call-rekey/8/new/estimates.json",
+          "sha256": "1562f70bbb6d06bcae2a08a451276104bed7fc08864e132401b32eb0c2723b8d",
+          "mean": {
+            "confidence_interval": {
+              "confidence_level": 0.95,
+              "lower_bound": 2626440.197528343,
+              "upper_bound": 2660584.336469044
+            },
+            "point_estimate": 2640990.837951651,
+            "standard_error": 8845.831583622175
+          }
+        },
+        {
+          "path": "<scratch>/runs/kernel/k0/2/criterion/search/v2-call-rekey/8/new/estimates.json",
+          "sha256": "24da9e3b64661406e279f60b0efabc72342f42d0de7a47e3f0179526b9ae701b",
+          "mean": {
+            "confidence_interval": {
+              "confidence_level": 0.95,
+              "lower_bound": 2617235.1465102844,
+              "upper_bound": 2673634.397661611
+            },
+            "point_estimate": 2637941.114157474,
+            "standard_error": 16338.09216517651
+          }
+        },
+        {
+          "path": "<scratch>/runs/kernel/k0/3/criterion/search/v2-call-rekey/8/new/estimates.json",
+          "sha256": "9a98198676d8f036229690bf33db5786254d4a1d09e5eaf68ab9a6d1852454e8",
+          "mean": {
+            "confidence_interval": {
+              "confidence_level": 0.95,
+              "lower_bound": 2557613.4312237673,
+              "upper_bound": 2618675.457173224
+            },
+            "point_estimate": 2585277.912799581,
+            "standard_error": 15716.816947292715
+          }
+        }
+      ],
+      "beforeNs": 2588727.50640498,
+      "afterNs": 2639465.9760545623,
+      "ratio": 1.0195997722912304,
+      "regressionOver10Percent": false
+    },
+    {
+      "name": "search/v2-forward/1",
+      "estimates": [
+        {
+          "path": "<scratch>/runs/kernel/k0/0/criterion/search/v2-forward/1/new/estimates.json",
+          "sha256": "38dff60d9058d7dce053b6f63d61e4661b7787b95672c93446a96ea49e693279",
+          "mean": {
+            "confidence_interval": {
+              "confidence_level": 0.95,
+              "lower_bound": 92620.45158862225,
+              "upper_bound": 93451.07222902859
+            },
+            "point_estimate": 92975.4770930522,
+            "standard_error": 215.19798631567363
+          }
+        },
+        {
+          "path": "<scratch>/runs/kernel/k0/1/criterion/search/v2-forward/1/new/estimates.json",
+          "sha256": "6ec9d751c8c397db64cd4a6e3dd5f555a0efe64fb455654263fee7bc2e1cf562",
+          "mean": {
+            "confidence_interval": {
+              "confidence_level": 0.95,
+              "lower_bound": 91103.97058792095,
+              "upper_bound": 91408.50625402304
+            },
+            "point_estimate": 91254.95677768186,
+            "standard_error": 77.71469863831696
+          }
+        },
+        {
+          "path": "<scratch>/runs/kernel/k0/2/criterion/search/v2-forward/1/new/estimates.json",
+          "sha256": "faab4f275cc2cef5f8d0ec20202b02dd3255f275f43a50ea2133b54452ceaa8e",
+          "mean": {
+            "confidence_interval": {
+              "confidence_level": 0.95,
+              "lower_bound": 90262.33592973997,
+              "upper_bound": 90560.52535166475
+            },
+            "point_estimate": 90399.06173665004,
+            "standard_error": 76.38485496382977
+          }
+        },
+        {
+          "path": "<scratch>/runs/kernel/k0/3/criterion/search/v2-forward/1/new/estimates.json",
+          "sha256": "8a0dc4ef06946253bd051096fe61fa8912c808479376a8ad163177ea1c116597",
+          "mean": {
+            "confidence_interval": {
+              "confidence_level": 0.95,
+              "lower_bound": 93555.0306635553,
+              "upper_bound": 93767.9904195751
+            },
+            "point_estimate": 93659.9010432066,
+            "standard_error": 54.43063284587723
+          }
+        }
+      ],
+      "beforeNs": 93317.6890681294,
+      "afterNs": 90827.00925716595,
+      "ratio": 0.973309671126285,
+      "regressionOver10Percent": false
+    },
+    {
+      "name": "search/v2-forward/8",
+      "estimates": [
+        {
+          "path": "<scratch>/runs/kernel/k0/0/criterion/search/v2-forward/8/new/estimates.json",
+          "sha256": "66d248afa071fe4a14fc3064b53b78c50bb387e737d05b26e587fee71bd3bb04",
+          "mean": {
+            "confidence_interval": {
+              "confidence_level": 0.95,
+              "lower_bound": 93960.90018064978,
+              "upper_bound": 95465.52635633617
+            },
+            "point_estimate": 94678.69476834912,
+            "standard_error": 383.7173064063362
+          }
+        },
+        {
+          "path": "<scratch>/runs/kernel/k0/1/criterion/search/v2-forward/8/new/estimates.json",
+          "sha256": "8b15cd6d5cd65bec838008c5ce7617dc3fb4de92faf31a4f268b383236e7739e",
+          "mean": {
+            "confidence_interval": {
+              "confidence_level": 0.95,
+              "lower_bound": 91221.63163135383,
+              "upper_bound": 91471.06916114007
+            },
+            "point_estimate": 91344.74720602842,
+            "standard_error": 64.1493313583903
+          }
+        },
+        {
+          "path": "<scratch>/runs/kernel/k0/2/criterion/search/v2-forward/8/new/estimates.json",
+          "sha256": "9130a3fd96316fde757fac5d61319e4fdf857ff4340bd2a9d85fa2552b7b1392",
+          "mean": {
+            "confidence_interval": {
+              "confidence_level": 0.95,
+              "lower_bound": 89994.83027228616,
+              "upper_bound": 90257.1342505709
+            },
+            "point_estimate": 90121.31639130591,
+            "standard_error": 67.0797663518016
+          }
+        },
+        {
+          "path": "<scratch>/runs/kernel/k0/3/criterion/search/v2-forward/8/new/estimates.json",
+          "sha256": "1ad9d579db5ecd76dc4100a77952fe51c84b0112b7723861ba1b8db56839d923",
+          "mean": {
+            "confidence_interval": {
+              "confidence_level": 0.95,
+              "lower_bound": 94193.27487530853,
+              "upper_bound": 95163.80620498423
+            },
+            "point_estimate": 94653.87278049249,
+            "standard_error": 248.66039499995577
+          }
+        }
+      ],
+      "beforeNs": 94666.2837744208,
+      "afterNs": 90733.03179866716,
+      "ratio": 0.9584513955874074,
+      "regressionOver10Percent": false
+    },
+    {
+      "name": "search/v2-hit/1",
+      "estimates": [
+        {
+          "path": "<scratch>/runs/kernel/k0/0/criterion/search/v2-hit/1/new/estimates.json",
+          "sha256": "ff87c62e56213c597560b46e2d80c2116a868f07f7ccadb3f1834b097adfb049",
+          "mean": {
+            "confidence_interval": {
+              "confidence_level": 0.95,
+              "lower_bound": 5394486.149876579,
+              "upper_bound": 5430136.68427651
+            },
+            "point_estimate": 5410370.22256612,
+            "standard_error": 9170.353611834802
+          }
+        },
+        {
+          "path": "<scratch>/runs/kernel/k0/1/criterion/search/v2-hit/1/new/estimates.json",
+          "sha256": "20b9758d0082f2855be390c2ba8fa857ac84c46e9c5ee4e9edadfcc57af6314c",
+          "mean": {
+            "confidence_interval": {
+              "confidence_level": 0.95,
+              "lower_bound": 356258.2777617709,
+              "upper_bound": 357562.9586295388
+            },
+            "point_estimate": 356841.98427266267,
+            "standard_error": 334.7260604092127
+          }
+        },
+        {
+          "path": "<scratch>/runs/kernel/k0/2/criterion/search/v2-hit/1/new/estimates.json",
+          "sha256": "28488369f0fbd5de2579760a3528ce05a680fd5fd32b644d514a497c68f6086c",
+          "mean": {
+            "confidence_interval": {
+              "confidence_level": 0.95,
+              "lower_bound": 360103.1170799457,
+              "upper_bound": 368780.63025819126
+            },
+            "point_estimate": 363295.89460355986,
+            "standard_error": 2493.680242447426
+          }
+        },
+        {
+          "path": "<scratch>/runs/kernel/k0/3/criterion/search/v2-hit/1/new/estimates.json",
+          "sha256": "8d9d311a23a462bec0c1e9fd9c641c751580ed9a73f7109c8c564e31a1eee441",
+          "mean": {
+            "confidence_interval": {
+              "confidence_level": 0.95,
+              "lower_bound": 5417312.022183819,
+              "upper_bound": 5425044.269677327
+            },
+            "point_estimate": 5421240.401002428,
+            "standard_error": 1970.131995352616
+          }
+        }
+      ],
+      "beforeNs": 5415805.311784274,
+      "afterNs": 360068.93943811127,
+      "ratio": 0.06648483811902095,
+      "regressionOver10Percent": false
+    },
+    {
+      "name": "search/v2-hit/8",
+      "estimates": [
+        {
+          "path": "<scratch>/runs/kernel/k0/0/criterion/search/v2-hit/8/new/estimates.json",
+          "sha256": "dd23b66d16ae80d7c895bfdec943384017b28e2e1eb6071ef79ab7f7ed47153c",
+          "mean": {
+            "confidence_interval": {
+              "confidence_level": 0.95,
+              "lower_bound": 5530903.272392719,
+              "upper_bound": 5570036.261026417
+            },
+            "point_estimate": 5550180.757468826,
+            "standard_error": 9998.782304816645
+          }
+        },
+        {
+          "path": "<scratch>/runs/kernel/k0/1/criterion/search/v2-hit/8/new/estimates.json",
+          "sha256": "eabb93725ae2f300f61078f7692879341b39f38232ad113a2f3dc34fb7bfe917",
+          "mean": {
+            "confidence_interval": {
+              "confidence_level": 0.95,
+              "lower_bound": 461905.18300350814,
+              "upper_bound": 464889.1084251359
+            },
+            "point_estimate": 463348.49114479346,
+            "standard_error": 762.7414012353062
+          }
+        },
+        {
+          "path": "<scratch>/runs/kernel/k0/2/criterion/search/v2-hit/8/new/estimates.json",
+          "sha256": "a2f6f9c1ffb197f3d1313efc42a215563d5d6d6149c26ecc4673b3407b48eb91",
+          "mean": {
+            "confidence_interval": {
+              "confidence_level": 0.95,
+              "lower_bound": 465505.1198235086,
+              "upper_bound": 469275.22116945486
+            },
+            "point_estimate": 467301.6288308512,
+            "standard_error": 964.469576272757
+          }
+        },
+        {
+          "path": "<scratch>/runs/kernel/k0/3/criterion/search/v2-hit/8/new/estimates.json",
+          "sha256": "4aa56e25c99ddbe8c56d0bf6443cb5067cc666cc590eb860ac31a03cc9cb3781",
+          "mean": {
+            "confidence_interval": {
+              "confidence_level": 0.95,
+              "lower_bound": 5537783.042661035,
+              "upper_bound": 5551982.928035026
+            },
+            "point_estimate": 5545013.817804118,
+            "standard_error": 3616.125762442564
+          }
+        }
+      ],
+      "beforeNs": 5547597.287636472,
+      "afterNs": 465325.0599878223,
+      "ratio": 0.08387866599921709,
+      "regressionOver10Percent": false
+    },
+    {
+      "name": "search/v2-large-argument-paid/1",
+      "estimates": [
+        {
+          "path": "<scratch>/runs/kernel/k0/0/criterion/search/v2-large-argument-paid/1/new/estimates.json",
+          "sha256": "3959f99ebffc3db09adb3c2e03a6b2f723e9e0a0267bce5c09f0523a3033a84c",
+          "mean": {
+            "confidence_interval": {
+              "confidence_level": 0.95,
+              "lower_bound": 103975.33012103548,
+              "upper_bound": 104517.29091817565
+            },
+            "point_estimate": 104246.91995240535,
+            "standard_error": 138.04194515194283
+          }
+        },
+        {
+          "path": "<scratch>/runs/kernel/k0/1/criterion/search/v2-large-argument-paid/1/new/estimates.json",
+          "sha256": "79f1cdc043dc7dbf8cf2ff0ba4a742343f509cb4cce84ce5cc0e222b8e7c1607",
+          "mean": {
+            "confidence_interval": {
+              "confidence_level": 0.95,
+              "lower_bound": 143125.78197269142,
+              "upper_bound": 143730.22283388206
+            },
+            "point_estimate": 143403.55445475728,
+            "standard_error": 155.05862470453272
+          }
+        },
+        {
+          "path": "<scratch>/runs/kernel/k0/2/criterion/search/v2-large-argument-paid/1/new/estimates.json",
+          "sha256": "0076c2a9e13690dfe578690cfd39b0be5848008abae5221481677583ca5fe9ef",
+          "mean": {
+            "confidence_interval": {
+              "confidence_level": 0.95,
+              "lower_bound": 155013.33513714813,
+              "upper_bound": 157452.20129409287
+            },
+            "point_estimate": 156109.26994681975,
+            "standard_error": 628.7136286221124
+          }
+        },
+        {
+          "path": "<scratch>/runs/kernel/k0/3/criterion/search/v2-large-argument-paid/1/new/estimates.json",
+          "sha256": "65b6289432b9e6e62ee18a8f3498cfea6e2ac5a4d1bf41e970c3d919aecb9782",
+          "mean": {
+            "confidence_interval": {
+              "confidence_level": 0.95,
+              "lower_bound": 101460.07841692261,
+              "upper_bound": 101963.88303453106
+            },
+            "point_estimate": 101697.82999319829,
+            "standard_error": 128.8214874602315
+          }
+        }
+      ],
+      "beforeNs": 102972.37497280183,
+      "afterNs": 149756.4122007885,
+      "ratio": 1.454335808417974,
+      "regressionOver10Percent": true
+    },
+    {
+      "name": "search/v2-large-argument-paid/8",
+      "estimates": [
+        {
+          "path": "<scratch>/runs/kernel/k0/0/criterion/search/v2-large-argument-paid/8/new/estimates.json",
+          "sha256": "cdc743560f782c63583c00b02ca3b3a0cf59e5f0c5cf9535661ae63915ee859a",
+          "mean": {
+            "confidence_interval": {
+              "confidence_level": 0.95,
+              "lower_bound": 102652.58551586594,
+              "upper_bound": 103843.27321637647
+            },
+            "point_estimate": 103221.23322607628,
+            "standard_error": 304.5122044273816
+          }
+        },
+        {
+          "path": "<scratch>/runs/kernel/k0/1/criterion/search/v2-large-argument-paid/8/new/estimates.json",
+          "sha256": "a04d142ff8bb5f7d5384a7698f2f76fca9f44290880dbb23066749fd806b22b6",
+          "mean": {
+            "confidence_interval": {
+              "confidence_level": 0.95,
+              "lower_bound": 146373.60000789227,
+              "upper_bound": 147305.5986123903
+            },
+            "point_estimate": 146808.41376974634,
+            "standard_error": 238.4721803801044
+          }
+        },
+        {
+          "path": "<scratch>/runs/kernel/k0/2/criterion/search/v2-large-argument-paid/8/new/estimates.json",
+          "sha256": "3c8d8ce480460287f5e299057500ffd3bc87009e3cf8617af551573c2efd3b30",
+          "mean": {
+            "confidence_interval": {
+              "confidence_level": 0.95,
+              "lower_bound": 155229.02208490734,
+              "upper_bound": 158066.50295227434
+            },
+            "point_estimate": 156719.35315650352,
+            "standard_error": 722.2156858677699
+          }
+        },
+        {
+          "path": "<scratch>/runs/kernel/k0/3/criterion/search/v2-large-argument-paid/8/new/estimates.json",
+          "sha256": "05f4cd076e7c75811ffdc2e5eee6511c5b08c8ee26d8fe46f087f306c10c0838",
+          "mean": {
+            "confidence_interval": {
+              "confidence_level": 0.95,
+              "lower_bound": 104025.2375307495,
+              "upper_bound": 104293.61099355132
+            },
+            "point_estimate": 104157.19984911542,
+            "standard_error": 68.76745997747145
+          }
+        }
+      ],
+      "beforeNs": 103689.21653759584,
+      "afterNs": 151763.88346312492,
+      "ratio": 1.4636419150500386,
+      "regressionOver10Percent": true
+    },
+    {
+      "name": "search/v2-large-argument/1",
+      "estimates": [
+        {
+          "path": "<scratch>/runs/kernel/k0/0/criterion/search/v2-large-argument/1/new/estimates.json",
+          "sha256": "875433120173a1424df1a4c8f64c004eb434fbbb26cf06b003cb732b1076cf75",
+          "mean": {
+            "confidence_interval": {
+              "confidence_level": 0.95,
+              "lower_bound": 98957.42793879108,
+              "upper_bound": 99424.55283421311
+            },
+            "point_estimate": 99182.59117387711,
+            "standard_error": 119.57156042218615
+          }
+        },
+        {
+          "path": "<scratch>/runs/kernel/k0/1/criterion/search/v2-large-argument/1/new/estimates.json",
+          "sha256": "a4a042d4ed7b1f2769b889a35ceea62076defe073fb01bb7208a53838c53951f",
+          "mean": {
+            "confidence_interval": {
+              "confidence_level": 0.95,
+              "lower_bound": 117909.99385257445,
+              "upper_bound": 118262.17163961449
+            },
+            "point_estimate": 118078.75748968062,
+            "standard_error": 90.37833534199501
+          }
+        },
+        {
+          "path": "<scratch>/runs/kernel/k0/2/criterion/search/v2-large-argument/1/new/estimates.json",
+          "sha256": "b1ae9a1eb71d8a29c63953b0a91cd1ee581d7e58c8073f189e21e4f6e847f3ce",
+          "mean": {
+            "confidence_interval": {
+              "confidence_level": 0.95,
+              "lower_bound": 125273.31654123549,
+              "upper_bound": 126129.87533757451
+            },
+            "point_estimate": 125696.28109783916,
+            "standard_error": 218.95160588496734
+          }
+        },
+        {
+          "path": "<scratch>/runs/kernel/k0/3/criterion/search/v2-large-argument/1/new/estimates.json",
+          "sha256": "d0ef7357d5b527964f34f5b400ab712483e14672501ba48caf5fae70755f48f5",
+          "mean": {
+            "confidence_interval": {
+              "confidence_level": 0.95,
+              "lower_bound": 97412.99802234418,
+              "upper_bound": 98131.6158845637
+            },
+            "point_estimate": 97782.02641841295,
+            "standard_error": 182.786441921882
+          }
+        }
+      ],
+      "beforeNs": 98482.30879614502,
+      "afterNs": 121887.51929375989,
+      "ratio": 1.2376590352492938,
+      "regressionOver10Percent": true
+    },
+    {
+      "name": "search/v2-large-argument/8",
+      "estimates": [
+        {
+          "path": "<scratch>/runs/kernel/k0/0/criterion/search/v2-large-argument/8/new/estimates.json",
+          "sha256": "35f61e231349ca12ffeb73f21403709b5eee7a1fd2e9590bb2a840315e9e1438",
+          "mean": {
+            "confidence_interval": {
+              "confidence_level": 0.95,
+              "lower_bound": 99078.48273710154,
+              "upper_bound": 99648.62909373909
+            },
+            "point_estimate": 99353.12775527265,
+            "standard_error": 144.71640214359047
+          }
+        },
+        {
+          "path": "<scratch>/runs/kernel/k0/1/criterion/search/v2-large-argument/8/new/estimates.json",
+          "sha256": "fa5ba2691be2f5a40ac3748cef26f75010f1216390b3a3277607223ae10d2fbe",
+          "mean": {
+            "confidence_interval": {
+              "confidence_level": 0.95,
+              "lower_bound": 121140.37419865248,
+              "upper_bound": 122180.16863164408
+            },
+            "point_estimate": 121624.95828583739,
+            "standard_error": 266.75487759050907
+          }
+        },
+        {
+          "path": "<scratch>/runs/kernel/k0/2/criterion/search/v2-large-argument/8/new/estimates.json",
+          "sha256": "1c7d3c307f13de9785806f035178ff50c80f3ffdbf10b622ee240d390d63b592",
+          "mean": {
+            "confidence_interval": {
+              "confidence_level": 0.95,
+              "lower_bound": 126611.11685998816,
+              "upper_bound": 127238.53983037401
+            },
+            "point_estimate": 126917.90547332831,
+            "standard_error": 160.98358944630814
+          }
+        },
+        {
+          "path": "<scratch>/runs/kernel/k0/3/criterion/search/v2-large-argument/8/new/estimates.json",
+          "sha256": "7b7849fb0ec146c0211815044ce69cdac4f0bd0bd816aca13312994d8fcb7873",
+          "mean": {
+            "confidence_interval": {
+              "confidence_level": 0.95,
+              "lower_bound": 98046.13216537845,
+              "upper_bound": 98534.11977639167
+            },
+            "point_estimate": 98291.74425732059,
+            "standard_error": 125.01324539798533
+          }
+        }
+      ],
+      "beforeNs": 98822.43600629663,
+      "afterNs": 124271.43187958284,
+      "ratio": 1.2575224503842901,
+      "regressionOver10Percent": true
+    },
+    {
+      "name": "search/v2-no-repeat/1",
+      "estimates": [
+        {
+          "path": "<scratch>/runs/kernel/k0/0/criterion/search/v2-no-repeat/1/new/estimates.json",
+          "sha256": "a521c564f323d75924f61da35582cdfff1d87127cd304981b9937f3c1006da71",
+          "mean": {
+            "confidence_interval": {
+              "confidence_level": 0.95,
+              "lower_bound": 116603.29613909524,
+              "upper_bound": 117131.2798150733
+            },
+            "point_estimate": 116850.06279035642,
+            "standard_error": 135.4307089339295
+          }
+        },
+        {
+          "path": "<scratch>/runs/kernel/k0/1/criterion/search/v2-no-repeat/1/new/estimates.json",
+          "sha256": "4eb9fca0efe9826e6b02c1808ca6d49cd2287a3f01f4f7fde2354cdc03606a8c",
+          "mean": {
+            "confidence_interval": {
+              "confidence_level": 0.95,
+              "lower_bound": 111381.77700080375,
+              "upper_bound": 111913.60506394267
+            },
+            "point_estimate": 111642.63873649105,
+            "standard_error": 136.2641954877635
+          }
+        },
+        {
+          "path": "<scratch>/runs/kernel/k0/2/criterion/search/v2-no-repeat/1/new/estimates.json",
+          "sha256": "f6b61ddee180e03df0e60f7d16bb039b7d836ccb00e825244a3d414165c26730",
+          "mean": {
+            "confidence_interval": {
+              "confidence_level": 0.95,
+              "lower_bound": 110335.08378562551,
+              "upper_bound": 110855.3673118486
+            },
+            "point_estimate": 110554.47485683222,
+            "standard_error": 135.02288777975863
+          }
+        },
+        {
+          "path": "<scratch>/runs/kernel/k0/3/criterion/search/v2-no-repeat/1/new/estimates.json",
+          "sha256": "ca08589c700e703bc7442417b5dd08a84e8b0c7708016fde89e991c7c22e2cda",
+          "mean": {
+            "confidence_interval": {
+              "confidence_level": 0.95,
+              "lower_bound": 115897.47149636835,
+              "upper_bound": 116785.37884281862
+            },
+            "point_estimate": 116274.15678487,
+            "standard_error": 231.91900931957485
+          }
+        }
+      ],
+      "beforeNs": 116562.10978761321,
+      "afterNs": 111098.55679666164,
+      "ratio": 0.9531275386066135,
+      "regressionOver10Percent": false
+    },
+    {
+      "name": "search/v2-no-repeat/8",
+      "estimates": [
+        {
+          "path": "<scratch>/runs/kernel/k0/0/criterion/search/v2-no-repeat/8/new/estimates.json",
+          "sha256": "51b50db6e985a9417692d8ef4fcb7a11f210ea665a020488d14783001f24a1e7",
+          "mean": {
+            "confidence_interval": {
+              "confidence_level": 0.95,
+              "lower_bound": 116394.27069594295,
+              "upper_bound": 116722.07978257324
+            },
+            "point_estimate": 116556.66164747789,
+            "standard_error": 83.82109286113405
+          }
+        },
+        {
+          "path": "<scratch>/runs/kernel/k0/1/criterion/search/v2-no-repeat/8/new/estimates.json",
+          "sha256": "b04fce0caf5df6820452932ff5d49c9946c4537c95d0bc124f700526b74b2f38",
+          "mean": {
+            "confidence_interval": {
+              "confidence_level": 0.95,
+              "lower_bound": 111397.77012872334,
+              "upper_bound": 111961.82774802014
+            },
+            "point_estimate": 111661.71852755314,
+            "standard_error": 144.2809204146517
+          }
+        },
+        {
+          "path": "<scratch>/runs/kernel/k0/2/criterion/search/v2-no-repeat/8/new/estimates.json",
+          "sha256": "78fc5b2757d00acc107bb31c3380ee2ec3f05a417c8d9dee26f54aaf2f178fb6",
+          "mean": {
+            "confidence_interval": {
+              "confidence_level": 0.95,
+              "lower_bound": 110252.62850273275,
+              "upper_bound": 110536.46934583187
+            },
+            "point_estimate": 110391.0538107577,
+            "standard_error": 72.72474044121446
+          }
+        },
+        {
+          "path": "<scratch>/runs/kernel/k0/3/criterion/search/v2-no-repeat/8/new/estimates.json",
+          "sha256": "dd3d93e23aede94570c0fe8aad54b8d60bf4c3ab5c223e1d2bf38fe25ecd067e",
+          "mean": {
+            "confidence_interval": {
+              "confidence_level": 0.95,
+              "lower_bound": 116795.8450258211,
+              "upper_bound": 118247.34119284204
+            },
+            "point_estimate": 117476.40687469048,
+            "standard_error": 371.1907992753973
+          }
+        }
+      ],
+      "beforeNs": 117016.53426108419,
+      "afterNs": 111026.38616915542,
+      "ratio": 0.9488093872395528,
+      "regressionOver10Percent": false
+    },
+    {
+      "name": "values/except-function",
+      "estimates": [
+        {
+          "path": "<scratch>/runs/kernel/k0/0/criterion/values/except-function/new/estimates.json",
+          "sha256": "c47251976e5b163f858ad4db6a0d153568df3a73da3def6f0263ca913fc8782a",
+          "mean": {
+            "confidence_interval": {
+              "confidence_level": 0.95,
+              "lower_bound": 359926.591998999,
+              "upper_bound": 363542.8720271351
+            },
+            "point_estimate": 361568.7341485616,
+            "standard_error": 926.5569759724115
+          }
+        },
+        {
+          "path": "<scratch>/runs/kernel/k0/1/criterion/values/except-function/new/estimates.json",
+          "sha256": "e96b3d8460e99d1039cfb64e365642b941413b5c432bc2f39bf46987709cee91",
+          "mean": {
+            "confidence_interval": {
+              "confidence_level": 0.95,
+              "lower_bound": 374045.2472102377,
+              "upper_bound": 376366.4062393847
+            },
+            "point_estimate": 375183.1530406997,
+            "standard_error": 594.7307016976598
+          }
+        },
+        {
+          "path": "<scratch>/runs/kernel/k0/2/criterion/values/except-function/new/estimates.json",
+          "sha256": "b7f0aa493989ff51ff73ec8531560cc854ef77f0e08f7b28f6b22845bf181d29",
+          "mean": {
+            "confidence_interval": {
+              "confidence_level": 0.95,
+              "lower_bound": 375436.2499673974,
+              "upper_bound": 376843.350743324
+            },
+            "point_estimate": 376140.37633398816,
+            "standard_error": 360.01430358557764
+          }
+        },
+        {
+          "path": "<scratch>/runs/kernel/k0/3/criterion/values/except-function/new/estimates.json",
+          "sha256": "616539ced441c0718da4decf8d7489b403abf5bf21e4908392b93c261dc7c7f0",
+          "mean": {
+            "confidence_interval": {
+              "confidence_level": 0.95,
+              "lower_bound": 378646.4359519921,
+              "upper_bound": 380214.0833916641
+            },
+            "point_estimate": 379415.7672075278,
+            "standard_error": 401.834869008003
+          }
+        }
+      ],
+      "beforeNs": 370492.25067804474,
+      "afterNs": 375661.76468734397,
+      "ratio": 1.0139530961844367,
+      "regressionOver10Percent": false
+    },
+    {
+      "name": "values/except-record",
+      "estimates": [
+        {
+          "path": "<scratch>/runs/kernel/k0/0/criterion/values/except-record/new/estimates.json",
+          "sha256": "6cc74212dcdbdae23cd218cec8b2bed45dc3d486dd46c91f2a7528a73471aa66",
+          "mean": {
+            "confidence_interval": {
+              "confidence_level": 0.95,
+              "lower_bound": 3538591.6732057855,
+              "upper_bound": 3599465.316799246
+            },
+            "point_estimate": 3565622.704316584,
+            "standard_error": 15664.579029108694
+          }
+        },
+        {
+          "path": "<scratch>/runs/kernel/k0/1/criterion/values/except-record/new/estimates.json",
+          "sha256": "0971809b437cdb19395dfb9c1dcedf9d065b50f3667a4a9a185a0f46c8347fea",
+          "mean": {
+            "confidence_interval": {
+              "confidence_level": 0.95,
+              "lower_bound": 3659068.613231271,
+              "upper_bound": 3685048.446961142
+            },
+            "point_estimate": 3672276.205632652,
+            "standard_error": 6632.036806769756
+          }
+        },
+        {
+          "path": "<scratch>/runs/kernel/k0/2/criterion/values/except-record/new/estimates.json",
+          "sha256": "ef89c3cb1ca92928525b36e42e96ca39c6ce04c55d389630df2f3db1e58d0ce3",
+          "mean": {
+            "confidence_interval": {
+              "confidence_level": 0.95,
+              "lower_bound": 3688337.205878409,
+              "upper_bound": 3714770.208746699
+            },
+            "point_estimate": 3701761.3074567965,
+            "standard_error": 6727.324975799458
+          }
+        },
+        {
+          "path": "<scratch>/runs/kernel/k0/3/criterion/values/except-record/new/estimates.json",
+          "sha256": "fc03cd62e5abd8ac734a0cd1241e5e42a0c4e65c4768dde6ee93202e53ec7cdf",
+          "mean": {
+            "confidence_interval": {
+              "confidence_level": 0.95,
+              "lower_bound": 3717629.434672939,
+              "upper_bound": 3736711.956363259
+            },
+            "point_estimate": 3727013.970191366,
+            "standard_error": 4872.716462873121
+          }
+        }
+      ],
+      "beforeNs": 3646318.3372539748,
+      "afterNs": 3687018.756544724,
+      "ratio": 1.011162058692166,
+      "regressionOver10Percent": false
+    },
+    {
+      "name": "values/intern-existing-functions",
+      "estimates": [
+        {
+          "path": "<scratch>/runs/kernel/k0/0/criterion/values/intern-existing-functions/new/estimates.json",
+          "sha256": "624caf0f0edc3302a07ebda8c16ec7a2ac97bc31ad09a7c184ed8cefb9840081",
+          "mean": {
+            "confidence_interval": {
+              "confidence_level": 0.95,
+              "lower_bound": 312794.98959207715,
+              "upper_bound": 315425.05925593263
+            },
+            "point_estimate": 314151.5368836195,
+            "standard_error": 673.2107746567713
+          }
+        },
+        {
+          "path": "<scratch>/runs/kernel/k0/1/criterion/values/intern-existing-functions/new/estimates.json",
+          "sha256": "3da0e8f18c1256ace926d9b150aa3a317d163422797f78c4d9c398ec86d1e679",
+          "mean": {
+            "confidence_interval": {
+              "confidence_level": 0.95,
+              "lower_bound": 321282.02450841584,
+              "upper_bound": 325975.09144527675
+            },
+            "point_estimate": 323674.89699214324,
+            "standard_error": 1201.9937964330659
+          }
+        },
+        {
+          "path": "<scratch>/runs/kernel/k0/2/criterion/values/intern-existing-functions/new/estimates.json",
+          "sha256": "7f3151f5b5666dfe1dfadb9daf2803e34e76a96cc0c3aebe417f4b32a4418b3a",
+          "mean": {
+            "confidence_interval": {
+              "confidence_level": 0.95,
+              "lower_bound": 318113.7305702899,
+              "upper_bound": 321616.31752719526
+            },
+            "point_estimate": 319916.954719636,
+            "standard_error": 892.5970508598293
+          }
+        },
+        {
+          "path": "<scratch>/runs/kernel/k0/3/criterion/values/intern-existing-functions/new/estimates.json",
+          "sha256": "aa0234f8e444161a32c3c0722db6abfd539137585d2e6d9dfc5c5c5cfdfe298b",
+          "mean": {
+            "confidence_interval": {
+              "confidence_level": 0.95,
+              "lower_bound": 316929.738892438,
+              "upper_bound": 318522.4941882993
+            },
+            "point_estimate": 317693.7368010588,
+            "standard_error": 409.00910407536503
+          }
+        }
+      ],
+      "beforeNs": 315922.6368423392,
+      "afterNs": 321795.9258558896,
+      "ratio": 1.0185909090663912,
+      "regressionOver10Percent": false
+    },
+    {
+      "name": "values/intern-new-functions",
+      "estimates": [
+        {
+          "path": "<scratch>/runs/kernel/k0/0/criterion/values/intern-new-functions/new/estimates.json",
+          "sha256": "daff643f618a0fa86b99d8544a5c432f698d6a5652f579b4dc9ccc5cb6c23733",
+          "mean": {
+            "confidence_interval": {
+              "confidence_level": 0.95,
+              "lower_bound": 362973.04351057037,
+              "upper_bound": 366396.93719033565
+            },
+            "point_estimate": 364704.5885144138,
+            "standard_error": 870.22011498119
+          }
+        },
+        {
+          "path": "<scratch>/runs/kernel/k0/1/criterion/values/intern-new-functions/new/estimates.json",
+          "sha256": "42d738b39f182b677a9aeb3254d5e8320e9b0f5f47a75875d48453fd454cf8ea",
+          "mean": {
+            "confidence_interval": {
+              "confidence_level": 0.95,
+              "lower_bound": 371515.0504681787,
+              "upper_bound": 377437.109119365
+            },
+            "point_estimate": 374282.04316198046,
+            "standard_error": 1518.5460071010596
+          }
+        },
+        {
+          "path": "<scratch>/runs/kernel/k0/2/criterion/values/intern-new-functions/new/estimates.json",
+          "sha256": "36f1cac9fe44a6c96df55237ee47f9b007297575391b769579b9ceeda4888715",
+          "mean": {
+            "confidence_interval": {
+              "confidence_level": 0.95,
+              "lower_bound": 370965.6754597715,
+              "upper_bound": 373371.6336438996
+            },
+            "point_estimate": 372136.13200138224,
+            "standard_error": 616.3354445994094
+          }
+        },
+        {
+          "path": "<scratch>/runs/kernel/k0/3/criterion/values/intern-new-functions/new/estimates.json",
+          "sha256": "3b28567f141cb53f8e43a84a9ab87ce2888b9bbd912efcb8a7b4c5a4f6c427bc",
+          "mean": {
+            "confidence_interval": {
+              "confidence_level": 0.95,
+              "lower_bound": 368755.10715565685,
+              "upper_bound": 370935.14404980856
+            },
+            "point_estimate": 369857.9134496894,
+            "standard_error": 558.5741442640037
+          }
+        }
+      ],
+      "beforeNs": 367281.2509820516,
+      "afterNs": 373209.0875816813,
+      "ratio": 1.0161397745835912,
+      "regressionOver10Percent": false
+    }
+  ]
+}

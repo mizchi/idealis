@@ -1,0 +1,167 @@
+{
+ "note": "Outputs removed from evals/runs/0121-* after the summaries were taken; the originals are under target/0121-audit-raw (git-ignored local material). digest = sha256 over 'relative path sha256' lines of the sorted files.",
+ "removedFromRuns": {
+  "0121-corpus": {
+   "files": 468,
+   "bytes": 43393416,
+   "digest": "9acace9fc48994b9e16ac9575b52cb0356d31e9aa26e3e64f77610255a616117"
+  },
+  "0121-tlc-diff": {
+   "files": 1333,
+   "bytes": 1174086,
+   "digest": "f4fab4cede1a24a80dbee4fc9efd6be59eeb30267848dd670717543c1d320418"
+  },
+  "0121-temporal-parity": {
+   "files": 2,
+   "bytes": 2493872,
+   "digest": "422e5ae56ce9252b08266b7b48e01b20ff77aee07ce39e6c398d3a180ff90439"
+  }
+ },
+ "rawDirectory": {
+  "0121-corpus": {
+   "files": 468,
+   "bytes": 43393416,
+   "digest": "9acace9fc48994b9e16ac9575b52cb0356d31e9aa26e3e64f77610255a616117"
+  },
+  "0121-safety": {
+   "files": 3,
+   "bytes": 219912,
+   "digest": "983bc39a0541445db46fb1b3b61de56cb3bad6e4c979a8f76d294e394b1addb3"
+  },
+  "0121-temporal-parity": {
+   "files": 2,
+   "bytes": 2493872,
+   "digest": "422e5ae56ce9252b08266b7b48e01b20ff77aee07ce39e6c398d3a180ff90439"
+  },
+  "0121-tlc-diff": {
+   "files": 1333,
+   "bytes": 1174086,
+   "digest": "f4fab4cede1a24a80dbee4fc9efd6be59eeb30267848dd670717543c1d320418"
+  },
+  "analysis-paths.json": {
+   "files": 1,
+   "bytes": 20910,
+   "digest": "3786bd551df9ec1f004a9daaba99e1370a7836183634c39d82f305dd1d8813f5"
+  },
+  "checks": {
+   "files": 6,
+   "bytes": 31626,
+   "digest": "3533fe04298b6025e157b058bab727b9b3079804e3834261e8549c30fcb54899"
+  },
+  "cli": {
+   "files": 1,
+   "bytes": 434,
+   "digest": "6c0bd09cc071e2a53538305f2c1a0946c1234153fdb0141bd618bb4097f00d7f"
+  },
+  "commands-raw.tsv": {
+   "files": 1,
+   "bytes": 126166,
+   "digest": "847bc0921a34590c321e39477c9752cf3a707f42912c8be0a5a75b6caef770e5"
+  },
+  "faults": {
+   "files": 137,
+   "bytes": 503629,
+   "digest": "d0b2e79051d08c78f08abd6b38fdf2897d2ee1af5dd20a7ad394747d32ffd0cf"
+  },
+  "kernel": {
+   "files": 910,
+   "bytes": 613563,
+   "digest": "c852e4e617775b1b27a0698373663b307367a524d857e095029d5f302e82a7db"
+  },
+  "logs": {
+   "files": 702,
+   "bytes": 1869508,
+   "digest": "34a87faf7bb22dd0003ef4ef29e37a14dd09edcbc8303236e0ed2dd433b92584"
+  },
+  "memo-copy": {
+   "files": 10,
+   "bytes": 24591,
+   "digest": "ce928c43e4465c9995ef21b5d415d6d138cdc0f1b3ece39f01c6355865812d2e"
+  },
+  "mutator-report": {
+   "files": 1,
+   "bytes": 187627,
+   "digest": "598437cd5450ff638688729432df0b417d84edbd6661a1f3e97412cdac9841af"
+  },
+  "n-logs": {
+   "files": 16,
+   "bytes": 118426,
+   "digest": "b5a2ae54104273c0f8b8ecb7f59a343a61f4756eac3b5ef9da52822e774cc418"
+  },
+  "oracle": {
+   "files": 8,
+   "bytes": 2367,
+   "digest": "d45a47a9b932fef77d5d6795f409beb9aaaf8e7d92e9245ff9926a723df57fab"
+  },
+  "oracle-probe-norm": {
+   "files": 15,
+   "bytes": 310292,
+   "digest": "298ebb34b63915c8126e3807247947e28ba518bd20d0863ab145cbb2c5f39be4"
+  },
+  "parallel": {
+   "files": 2,
+   "bytes": 2507,
+   "digest": "9b0e034875a4d0134cb3d5df9a767bff701e32327e91c440b73e53f1a529e5cb"
+  },
+  "paths": {
+   "files": 28,
+   "bytes": 26160389,
+   "digest": "6b0f992305f67c1be5803f3c3d8c461fd187fb5dc1816c49047a8bfca8bef5aa"
+  },
+  "paths-logs": {
+   "files": 40,
+   "bytes": 4430,
+   "digest": "ccc3e907102d620e4a7b329d6aa1f5bb885d3b73e3e6c1c6c7cd79cf230a568a"
+  },
+  "stack": {
+   "files": 4,
+   "bytes": 167988,
+   "digest": "37a5081c4922e8da96fe448267cba33858b2dddd83874359d5ae342227356a3c"
+  },
+  "sweep": {
+   "files": 258,
+   "bytes": 239014,
+   "digest": "2d23fc0bf4ede39cfad93ee688d8afb5bf1b9a1cbd51a62affaa58ebd1e29679"
+  },
+  "sweep-logs": {
+   "files": 258,
+   "bytes": 4937,
+   "digest": "48dc0caa7ceac2ac015c96788b5fc511a8f3af8ec3239a1734e7bbe75e1e23eb"
+  },
+  "sweep-summary.json": {
+   "files": 1,
+   "bytes": 46016,
+   "digest": "70d4b96d87d7ea45037377e37aae13c7c8ba0eff73e35ca49fecfb28464c4f9c"
+  },
+  "tlc": {
+   "files": 148,
+   "bytes": 92365,
+   "digest": "f505796dd95b8da295e2c035e17dd2c39ce466b1b677324ddbdfcb4f228b72c4"
+  },
+  "tlc-analysis": {
+   "files": 2,
+   "bytes": 8886,
+   "digest": "cbe3755517534dd17f2eed53321fac1ba8f854ec7ec675c5f5bbbe458a1acc24"
+  },
+  "tlc-cases.json": {
+   "files": 1,
+   "bytes": 26063,
+   "digest": "eca7ec31112bf87d5c0001fa8baa065f9aaefc358cc6d8b210bf35ff03cad559"
+  },
+  "tlc-results.json": {
+   "files": 1,
+   "bytes": 7743,
+   "digest": "f6a4ff36b91c33c9ad3369989dfbea5c57d9f73e8d98383d0278c784da209297"
+  },
+  "wasm": {
+   "files": 8,
+   "bytes": 42746,
+   "digest": "0d360e24982835cdb6bf71d8b319a393c7f5e2295ba75b3b8c15f4a2026ca4b6"
+  },
+  "wasm-summary.md": {
+   "files": 1,
+   "bytes": 2217,
+   "digest": "dbc0e5763f4439dbd7050678a0a715bc35ebbd5f0780b62aa6f994c344c8f927"
+  }
+ }
+}

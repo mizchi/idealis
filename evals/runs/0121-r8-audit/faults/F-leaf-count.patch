@@ -1,0 +1,18 @@
+diff -ru --ex <after>/crates/rtlc/src/safety_lazy.rs crates/rtlc/src/safety_lazy.rs
+--- <after>/crates/rtlc/src/safety_lazy.rs	2026-11-29 06:08:57
++++ crates/rtlc/src/safety_lazy.rs	2026-11-29 15:20:27
+@@ -98,7 +98,13 @@
+ impl FunctionValue {
+     fn fits_memo(&self, arena: &Arena, remaining: &mut usize) -> bool {
+         match self {
+-            Self::Scalar(value) => arena.spend_value_nodes(*value, remaining),
++            Self::Scalar(_) => match remaining.checked_sub(1) {
++                Some(left) => {
++                    *remaining = left;
++                    true
++                }
++                None => false,
++            },
+             Self::Lazy(_) => false,
+             Self::Composite(entries) => {
+                 let Some(left) = remaining.checked_sub(1) else {

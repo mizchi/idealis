@@ -347,37 +347,6 @@ fn v2_nested_identity_has_exactly_four_units_of_work() {
 }
 
 #[test]
-fn v2_repeated_parameter_reads_reexecute_the_argument_without_a_value_cache() {
-    use crate::ir::{Definition, Expression, Scalar};
-    use crate::safety_expressions::EvalContext;
-    use crate::safety_values::Arena;
-
-    let definitions: Vec<Definition> = serde_json::from_value(json!([
-        definition(0, json!({"op":"parameter","slot":0})),
-        definition(
-            1,
-            json!({"op":"and","left":{"op":"parameter","slot":0},"right":{"op":"parameter","slot":0}})
-        )
-    ]))
-    .unwrap();
-    let expression: Expression =
-        serde_json::from_value(call(1, vec![call(0, vec![literal(true)], vec![])], vec![]))
-            .unwrap();
-    for maximum in [6, 7, 8] {
-        let mut arena = Arena::new(maximum);
-        arena.definitions = &definitions;
-        let result = expression.eval(EvalContext::new(&[], &[]), &mut arena);
-        if maximum == 6 {
-            assert_eq!(result.unwrap_err().code, "budget");
-            assert_eq!(arena.work, 6);
-        } else {
-            assert_eq!(result.unwrap(), Scalar::Bool(true));
-            assert_eq!(arena.work, 7);
-        }
-    }
-}
-
-#[test]
 fn v2_phase_summary_validation_does_not_expand_nested_actuals_exponentially() {
     let mut input = program();
     input["definitions"][0]["body"] = json!({"op":"enabled","branches":[{"name":"Nested","steps":[{"kind":"assign","slot":0,"value":{"op":"read","slot":0,"next":false}},{"kind":"guard","expression":{"op":"and","left":{"op":"parameter","slot":0},"right":{"op":"prime","argument":{"op":"parameter","slot":0}}}}]}]});
@@ -2838,4 +2807,830 @@ fn v1_enabled_subscripts_at_256_skip_the_depth_check() {
             .unwrap(),
         Scalar::Bool(false)
     );
+}
+
+fn definition_with(id: usize, parameters: usize, captures: usize, body: Value) -> Value {
+    json!({"id":id,"parameterCount":parameters,"captureCount":captures,"bodyKind":"expression","localScope":0,"body":body})
+}
+
+fn parameter(slot: usize) -> Value {
+    json!({"op":"parameter","slot":slot})
+}
+
+fn binary(op: &str, left: Value, right: Value) -> Value {
+    json!({"op":op,"left":left,"right":right})
+}
+
+fn evaluated_with_metadata(
+    definitions: Vec<Value>,
+    expression: Value,
+    maximum: u32,
+) -> (Result<crate::ir::Scalar, crate::CoreError>, u32) {
+    use crate::safety_expressions::EvalContext;
+    use crate::safety_values::Arena;
+    use std::sync::Arc;
+
+    std::thread::Builder::new()
+        .stack_size(REQUIRED_STACK)
+        .spawn(move || {
+            let mut input = program();
+            input["definitions"] = Value::Array(definitions);
+            let program: SafetyProgram = serde_json::from_value(input).unwrap();
+            let metadata = Arc::new(crate::safety_definitions::validate_program(&program).unwrap());
+            let expression: crate::ir::Expression = serde_json::from_value(expression).unwrap();
+            let mut arena = Arena::new(maximum);
+            arena.definitions = program.definitions.as_deref().unwrap();
+            arena.metadata = Some(metadata);
+            let result = expression.eval(
+                EvalContext::new(&[crate::ir::Scalar::Int(0)], &[]),
+                &mut arena,
+            );
+            (result, arena.work)
+        })
+        .unwrap()
+        .join()
+        .unwrap()
+}
+
+fn evaluated_in_state(
+    definitions: Vec<Value>,
+    expression: Value,
+    current: i32,
+    next: i32,
+    maximum: u32,
+) -> (Result<crate::ir::Scalar, crate::CoreError>, u32) {
+    use crate::safety_expressions::EvalContext;
+    use crate::safety_values::Arena;
+
+    std::thread::Builder::new()
+        .stack_size(REQUIRED_STACK)
+        .spawn(move || {
+            let definitions: Vec<crate::ir::Definition> =
+                serde_json::from_value(Value::Array(definitions)).unwrap();
+            let expression: crate::ir::Expression = serde_json::from_value(expression).unwrap();
+            let mut arena = Arena::new(maximum);
+            arena.definitions = &definitions;
+            let result = expression.eval(
+                EvalContext::new(
+                    &[crate::ir::Scalar::Int(current)],
+                    &[Some(crate::ir::Scalar::Int(next))],
+                ),
+                &mut arena,
+            );
+            (result, arena.work)
+        })
+        .unwrap()
+        .join()
+        .unwrap()
+}
+
+fn assert_budget_ladder(
+    run: &dyn Fn(u32) -> (Result<crate::ir::Scalar, crate::CoreError>, u32),
+    exhausted_at: u32,
+    expected: crate::ir::Scalar,
+    expected_work: u32,
+) {
+    let mut found = Vec::new();
+    for maximum in [exhausted_at, exhausted_at + 1, exhausted_at + 2] {
+        let (result, work) = run(maximum);
+        if maximum == exhausted_at {
+            match result {
+                Err(error) if error.code == "budget" && work == maximum => {}
+                other => found.push(format!(
+                    "maxWork {maximum}: expected budget exhaustion at {maximum}, observed {:?} work={work}",
+                    other.map_err(|error| error.code)
+                )),
+            }
+        } else if result.as_ref().ok() != Some(&expected) || work != expected_work {
+            found.push(format!(
+                "maxWork {maximum}: expected {expected:?} work={expected_work}, observed {:?} work={work}",
+                result.map_err(|error| error.code)
+            ));
+        }
+    }
+    assert!(found.is_empty(), "\n{}", found.join("\n"));
+}
+
+#[test]
+fn v2_repeated_parameter_reads_reuse_the_argument_value() {
+    let definitions = vec![
+        definition(0, parameter(0)),
+        definition(1, binary("and", parameter(0), parameter(0))),
+    ];
+    let expression = call(1, vec![call(0, vec![literal(true)], vec![])], vec![]);
+    assert_budget_ladder(
+        &|maximum| evaluated(definitions.clone(), expression.clone(), maximum),
+        4,
+        crate::ir::Scalar::Bool(true),
+        5,
+    );
+}
+
+#[test]
+fn v2_repeated_argumentless_calls_evaluate_again_for_each_call() {
+    let definitions = vec![
+        definition_with(0, 0, 0, literal(true)),
+        definition_with(
+            1,
+            0,
+            0,
+            binary("and", call(0, vec![], vec![]), call(0, vec![], vec![])),
+        ),
+        definition_with(
+            2,
+            0,
+            0,
+            binary("and", call(1, vec![], vec![]), call(1, vec![], vec![])),
+        ),
+    ];
+    let expression = call(2, vec![], vec![]);
+    assert_budget_ladder(
+        &|maximum| evaluated(definitions.clone(), expression.clone(), maximum),
+        6,
+        crate::ir::Scalar::Bool(true),
+        7,
+    );
+}
+
+#[test]
+fn v2_forwarded_argument_reaches_the_origin_value_through_each_hop() {
+    let definitions = vec![
+        definition(0, parameter(0)),
+        definition(
+            1,
+            binary(
+                "add",
+                call(0, vec![parameter(0)], vec![]),
+                call(0, vec![parameter(0)], vec![]),
+            ),
+        ),
+    ];
+    let expression = call(1, vec![call(0, vec![integer(1)], vec![])], vec![]);
+    assert_budget_ladder(
+        &|maximum| evaluated(definitions.clone(), expression.clone(), maximum),
+        8,
+        crate::ir::Scalar::Int(2),
+        9,
+    );
+}
+
+#[test]
+fn v2_repeated_record_field_reads_reuse_the_function_view() {
+    let record = json!({"op":"record","fields":[["a", integer(1)],["b", integer(2)]]});
+    let definitions = vec![definition(
+        0,
+        binary(
+            "add",
+            json!({"op":"at","target":parameter(0),"key":text("a")}),
+            json!({"op":"at","target":parameter(0),"key":text("b")}),
+        ),
+    )];
+    let expression = call(0, vec![record], vec![]);
+    assert_budget_ladder(
+        &|maximum| evaluated_with_metadata(definitions.clone(), expression.clone(), maximum),
+        6,
+        crate::ir::Scalar::Int(3),
+        7,
+    );
+}
+
+fn empty_head() -> Value {
+    json!({"op":"head","argument":{"op":"tuple","values":[]}})
+}
+
+#[test]
+fn v2_unused_and_forwarded_arguments_stay_unevaluated() {
+    let definitions = vec![
+        definition(0, parameter(0)),
+        definition_with(1, 2, 0, binary("add", parameter(0), parameter(0))),
+        definition(
+            2,
+            call(
+                1,
+                vec![call(0, vec![integer(1)], vec![]), parameter(0)],
+                vec![],
+            ),
+        ),
+    ];
+    let expression = call(2, vec![empty_head()], vec![]);
+    assert_budget_ladder(
+        &|maximum| evaluated(definitions.clone(), expression.clone(), maximum),
+        5,
+        crate::ir::Scalar::Int(2),
+        6,
+    );
+}
+
+#[test]
+fn v2_argument_errors_keep_their_message_after_reused_values() {
+    let definitions = vec![
+        definition(0, parameter(0)),
+        definition_with(
+            1,
+            2,
+            0,
+            binary(
+                "add",
+                binary("add", parameter(0), parameter(0)),
+                parameter(1),
+            ),
+        ),
+    ];
+    let expression = call(
+        1,
+        vec![call(0, vec![integer(1)], vec![]), empty_head()],
+        vec![],
+    );
+    let (result, work) = evaluated(definitions, expression, 1000);
+    let error = result.unwrap_err();
+    assert_eq!(error.code, "protocol");
+    assert!(
+        error.message.contains("Head of an empty sequence"),
+        "{}",
+        error.message
+    );
+    assert_eq!(work, 7);
+}
+
+fn set_of(count: i32) -> Value {
+    json!({"op":"set","values":(1..=count).map(integer).collect::<Vec<_>>()})
+}
+
+#[test]
+fn v2_value_size_cap_sits_between_256_and_257_nodes() {
+    let definitions = vec![definition(
+        0,
+        binary(
+            "add",
+            json!({"op":"cardinality","argument":parameter(0)}),
+            json!({"op":"cardinality","argument":parameter(0)}),
+        ),
+    )];
+    let work_of = |elements: i32| {
+        let (result, work) = evaluated(
+            definitions.clone(),
+            call(0, vec![set_of(elements)], vec![]),
+            1_000_000,
+        );
+        assert_eq!(result.unwrap(), crate::ir::Scalar::Int(2 * elements));
+        work
+    };
+    let found: Vec<String> = [(255, 259u32), (256, 516u32), (65_536, 131_076u32)]
+        .into_iter()
+        .filter_map(|(elements, expected)| {
+            let observed = work_of(elements);
+            (observed != expected).then(|| {
+                format!("{elements} elements: expected work {expected}, observed {observed}")
+            })
+        })
+        .collect();
+    assert!(found.is_empty(), "\n{}", found.join("\n"));
+}
+
+const FUNCTION_VIEW_BEFORE_256: u32 = 387;
+const FUNCTION_VIEW_BEFORE_257: u32 = 389;
+
+fn record_with_last_field(last: Value) -> Value {
+    let mut fields: Vec<Value> = (1..=126)
+        .map(|index| json!([format!("k{index}"), integer(index)]))
+        .collect();
+    fields.push(json!(["k127", last]));
+    json!({"op":"record","fields":fields})
+}
+
+#[test]
+fn v2_function_view_size_cap_sits_between_256_and_257_nodes() {
+    let definitions = vec![definition(
+        0,
+        binary(
+            "add",
+            json!({"op":"at","target":parameter(0),"key":text("k1")}),
+            json!({"op":"at","target":parameter(0),"key":text("k1")}),
+        ),
+    )];
+    let work_of = |last: Value| {
+        let (result, work) = evaluated_with_metadata(
+            definitions.clone(),
+            call(0, vec![record_with_last_field(last)], vec![]),
+            1_000_000,
+        );
+        assert_eq!(result.unwrap(), crate::ir::Scalar::Int(2));
+        work
+    };
+    let one_element = json!({"op":"set","values":[integer(1)]});
+    let two_elements = json!({"op":"set","values":[integer(1), integer(2)]});
+    let found: Vec<String> = [
+        ("256 nodes", one_element, FUNCTION_VIEW_BEFORE_256 - 128),
+        ("257 nodes", two_elements, FUNCTION_VIEW_BEFORE_257),
+    ]
+    .into_iter()
+    .filter_map(|(label, last, expected)| {
+        let observed = work_of(last);
+        (observed != expected)
+            .then(|| format!("{label}: expected work {expected}, observed {observed}"))
+    })
+    .collect();
+    assert!(found.is_empty(), "\n{}", found.join("\n"));
+}
+
+fn two_element_set(first: i32) -> Value {
+    json!({"op":"set","values":[integer(first), integer(first + 1)]})
+}
+
+fn size_cap_differences(
+    body: Value,
+    cases: Vec<(String, Value, crate::ir::Scalar, u32)>,
+) -> Vec<String> {
+    let definitions = vec![definition(0, body)];
+    cases
+        .into_iter()
+        .filter_map(|(label, argument, expected_result, expected_work)| {
+            let (result, observed) = evaluated(
+                definitions.clone(),
+                call(0, vec![argument], vec![]),
+                1_000_000,
+            );
+            match result {
+                Ok(value) if value == expected_result && observed == expected_work => None,
+                Ok(value) => Some(format!(
+                    "{label}: expected {expected_result:?} with work {expected_work}, observed {value:?} with work {observed}"
+                )),
+                Err(error) => Some(format!("{label}: unexpected error {}", error.message)),
+            }
+        })
+        .collect()
+}
+
+#[test]
+fn v2_value_size_cap_counts_function_keys_and_values_between_255_and_257_nodes() {
+    let body = binary(
+        "add",
+        json!({"op":"len","argument":parameter(0)}),
+        json!({"op":"len","argument":parameter(0)}),
+    );
+    let tuple_of =
+        |count: i32| json!({"op":"tuple","values":(1..=count).map(integer).collect::<Vec<_>>()});
+    let found = size_cap_differences(
+        body,
+        vec![
+            (
+                "127 integers (255 nodes)".into(),
+                tuple_of(127),
+                crate::ir::Scalar::Int(254),
+                131,
+            ),
+            (
+                "128 integers (257 nodes)".into(),
+                tuple_of(128),
+                crate::ir::Scalar::Int(256),
+                260,
+            ),
+        ],
+    );
+    assert!(found.is_empty(), "\n{}", found.join("\n"));
+}
+
+#[test]
+fn v2_value_size_cap_counts_set_children_between_256_and_259_nodes() {
+    let body = binary(
+        "add",
+        json!({"op":"cardinality","argument":parameter(0)}),
+        json!({"op":"cardinality","argument":parameter(0)}),
+    );
+    let set_of_pairs = |count: i32| json!({"op":"set","values":(1..=count).map(two_element_set).collect::<Vec<_>>()});
+    let found = size_cap_differences(
+        body,
+        vec![
+            (
+                "85 pairs (256 nodes)".into(),
+                set_of_pairs(85),
+                crate::ir::Scalar::Int(170),
+                344,
+            ),
+            (
+                "86 pairs (259 nodes)".into(),
+                set_of_pairs(86),
+                crate::ir::Scalar::Int(172),
+                606,
+            ),
+        ],
+    );
+    assert!(found.is_empty(), "\n{}", found.join("\n"));
+}
+
+#[test]
+fn v2_value_size_cap_counts_tuple_children_between_253_and_257_nodes() {
+    let body = binary(
+        "add",
+        json!({"op":"len","argument":parameter(0)}),
+        json!({"op":"len","argument":parameter(0)}),
+    );
+    let tuple_of_pairs = |count: i32| json!({"op":"tuple","values":(1..=count).map(two_element_set).collect::<Vec<_>>()});
+    let found = size_cap_differences(
+        body,
+        vec![
+            (
+                "63 pairs (253 nodes)".into(),
+                tuple_of_pairs(63),
+                crate::ir::Scalar::Int(126),
+                256,
+            ),
+            (
+                "64 pairs (257 nodes)".into(),
+                tuple_of_pairs(64),
+                crate::ir::Scalar::Int(128),
+                452,
+            ),
+        ],
+    );
+    assert!(found.is_empty(), "\n{}", found.join("\n"));
+}
+
+const PACKED_FUNCTION_BEFORE_63: u32 = 445;
+const PACKED_FUNCTION_BEFORE_64: u32 = 452;
+
+#[test]
+fn v2_value_size_cap_counts_reference_keys_of_a_packed_function_between_253_and_257_nodes() {
+    let body = binary("eq", parameter(0), parameter(0));
+    let function_over_pairs = |count: i32| json!({"op":"function","bounds":[{"slot":0,"domain":{"kind":"set","values":(1..=count).map(two_element_set).collect::<Vec<_>>()}}],"body":literal(true)});
+    let found = size_cap_differences(
+        body,
+        vec![
+            (
+                "63 pair keys (253 nodes)".into(),
+                function_over_pairs(63),
+                crate::ir::Scalar::Bool(true),
+                PACKED_FUNCTION_BEFORE_63 - 3 * 63,
+            ),
+            (
+                "64 pair keys (257 nodes)".into(),
+                function_over_pairs(64),
+                crate::ir::Scalar::Bool(true),
+                PACKED_FUNCTION_BEFORE_64,
+            ),
+        ],
+    );
+    assert!(found.is_empty(), "\n{}", found.join("\n"));
+}
+
+#[test]
+fn v2_prime_reads_never_reuse_a_value_recorded_outside_prime() {
+    let definitions = vec![definition(0, parameter(0))];
+    let frame_with_prime = frame(
+        vec![call(
+            0,
+            vec![json!({"op":"read","slot":0,"next":false})],
+            vec![],
+        )],
+        vec![],
+        binary(
+            "add",
+            parameter(0),
+            json!({"op":"prime","argument":parameter(0)}),
+        ),
+    );
+    let (result, work) = evaluated_in_state(definitions, frame_with_prime, 1, 5, 1000);
+    assert_eq!(result.unwrap(), crate::ir::Scalar::Int(6));
+    assert_eq!(work, 7);
+}
+
+#[test]
+fn v2_enabled_branch_reads_never_reuse_the_value_recorded_outside() {
+    let definitions = vec![definition(0, parameter(0))];
+    let outer = binary("eq", parameter(0), integer(1));
+    let inner = binary(
+        "and",
+        binary("eq", parameter(0), integer(1)),
+        binary("eq", parameter(0), integer(1)),
+    );
+    let enabled = json!({"op":"enabled","branches":[{"name":"B","steps":[{"kind":"guard","expression":inner}]}]});
+    let with_enabled = frame(
+        vec![call(
+            0,
+            vec![json!({"op":"read","slot":0,"next":false})],
+            vec![],
+        )],
+        vec![],
+        binary("and", outer.clone(), enabled),
+    );
+    let literal_guards = json!({"op":"enabled","branches":[{"name":"B","steps":[{"kind":"guard","expression":binary(
+        "and",
+        binary("eq", integer(1), integer(1)),
+        binary("eq", integer(1), integer(1)),
+    )}]}]});
+    let without_reads = frame(
+        vec![call(
+            0,
+            vec![json!({"op":"read","slot":0,"next":false})],
+            vec![],
+        )],
+        vec![],
+        binary("and", outer, literal_guards),
+    );
+    let (reference, reference_work) =
+        evaluated_in_state(definitions.clone(), without_reads, 1, 5, 1000);
+    assert_eq!(reference.unwrap(), crate::ir::Scalar::Bool(true));
+    let (result, work) = evaluated_in_state(definitions, with_enabled, 1, 5, 1000);
+    assert_eq!(result.unwrap(), crate::ir::Scalar::Bool(true));
+    assert_eq!(work - reference_work, 6);
+}
+
+#[test]
+fn v2_argumentless_calls_with_other_captures_or_old_values_keep_their_own_value() {
+    let definitions = vec![definition_with(0, 0, 1, json!({"op":"capture","slot":0}))];
+    let d = |capture: Value| call(0, vec![], vec![capture]);
+    let pair = json!({"op":"tuple","values":[d(integer(1)), d(integer(2))]});
+    let by_expression = frame(
+        vec![],
+        vec![],
+        binary(
+            "eq",
+            pair,
+            json!({"op":"tuple","values":[integer(1), integer(2)]}),
+        ),
+    );
+    let old = json!({"op":"old"});
+    let update = json!({"op":"update","target":{"op":"tuple","values":[integer(10), integer(20)]},"updates":[
+        {"path":[integer(1)],"value":binary("add", d(old.clone()), d(old.clone()))},
+        {"path":[integer(2)],"value":binary("add", d(old.clone()), d(old))}
+    ]});
+    let by_old = frame(
+        vec![],
+        vec![],
+        binary(
+            "eq",
+            update,
+            json!({"op":"tuple","values":[integer(20), integer(40)]}),
+        ),
+    );
+    let nested = frame(
+        vec![],
+        vec![],
+        binary(
+            "eq",
+            json!({"op":"tuple","values":[
+                d(binary("add", integer(1), d(integer(1)))),
+                d(integer(1))
+            ]}),
+            json!({"op":"tuple","values":[integer(2), integer(1)]}),
+        ),
+    );
+    let found: Vec<String> = [
+        ("capture expression", by_expression),
+        ("old", by_old),
+        ("evaluating record, other key", nested),
+    ]
+    .into_iter()
+    .filter_map(|(label, expression)| {
+        let (result, _) = evaluated(definitions.clone(), expression, 10_000);
+        (result.ok() != Some(crate::ir::Scalar::Bool(true))).then(|| label.to_string())
+    })
+    .collect();
+    assert!(found.is_empty(), "wrong value for: {found:?}");
+}
+
+#[test]
+fn v2_loop_that_never_reads_its_argument_keeps_the_recursive_limit_work() {
+    let mut input = program();
+    input["definitions"][0]["recursive"] = json!(true);
+    input["definitions"][0]["body"] = call(0, vec![parameter(0)], vec![]);
+    let result = check(input).unwrap();
+    assert_eq!(result.status, "bounded");
+    assert_eq!(result.reason.as_deref(), Some("evaluation"));
+    assert_eq!(result.work, 128);
+}
+
+fn frame_with_scope(
+    arguments: Vec<Value>,
+    captures: Vec<Value>,
+    scope: usize,
+    body: Value,
+) -> Value {
+    json!({"op":"frame","parameterCount":arguments.len(),"captureCount":captures.len(),"localScope":scope,"arguments":arguments,"captures":captures,"body":body})
+}
+
+fn reread_inside_fold(chain: usize, trailing: Option<()>) -> String {
+    let mut definitions = zero_argument_chain(0, chain);
+    let fold = json!({"op":"fold","accumulator":0,"order":"set-members",
+        "initial":{"op":"set","values":[]},
+        "collection":{"op":"set","values":[text("a"), text("b")]},
+        "body":{"op":"if","condition":parameter(0),
+            "consequent":{"op":"cup","left":{"op":"bound","slot":0},"right":{"op":"set","values":[{"op":"bound","slot":1}]}},
+            "alternative":{"op":"bound","slot":0}}});
+    let body = json!({"op":"if","condition":parameter(0),
+        "consequent":binary("eq", fold, json!({"op":"set","values":[text("a"), text("b")]})),"alternative":literal(false)});
+    let mut invariant = frame_with_scope(vec![call(0, vec![], vec![])], vec![], 2, body);
+    if trailing.is_some() {
+        definitions.extend(zero_argument_chain(chain, 300));
+        invariant = binary("and", invariant, call(chain, vec![], vec![]));
+    }
+    walked(checked(definitions, invariant))
+}
+
+#[test]
+fn v2_fold_body_reuses_an_argument_whose_second_read_would_pass_the_depth_limit() {
+    assert_eq!(
+        reread_inside_fold(252, None),
+        "complete states=1 generated=2"
+    );
+}
+
+#[test]
+fn v2_fold_diagnostic_is_dropped_when_the_reread_hits_but_a_later_chain_still_refuses() {
+    assert_eq!(reread_inside_fold(251, Some(())), DEPTH_REFUSAL);
+}
+
+fn reread_in_recursion(levels: i32, chain: usize, read_first: bool) -> String {
+    let mut definitions = zero_argument_chain(0, chain);
+    let mut recursive = definition_with(
+        chain,
+        2,
+        0,
+        json!({"op":"if","condition":binary("eq", parameter(1), integer(0)),
+            "consequent":parameter(0),
+            "alternative":call(chain, vec![parameter(0), binary("sub", parameter(1), integer(1))], vec![])}),
+    );
+    recursive["recursive"] = json!(true);
+    definitions.push(recursive);
+    let invariant = frame(
+        vec![call(0, vec![], vec![])],
+        vec![],
+        if read_first {
+            binary(
+                "and",
+                parameter(0),
+                call(chain, vec![parameter(0), integer(levels)], vec![]),
+            )
+        } else {
+            call(chain, vec![parameter(0), integer(levels)], vec![])
+        },
+    );
+    match checked(definitions, invariant) {
+        Ok(result) => format!(
+            "{}/{:?} states={} generated={}",
+            result.status, result.reason, result.states, result.generated
+        ),
+        Err(error) => format!("error {}: {}", error.code, error.message),
+    }
+}
+
+#[test]
+fn v2_recursive_body_reuses_a_value_recorded_outside_recursion() {
+    assert_eq!(
+        reread_in_recursion(10, 100, true),
+        "complete/None states=1 generated=2"
+    );
+}
+
+#[test]
+fn v2_recursive_body_still_refuses_a_chain_nothing_recorded() {
+    assert_eq!(
+        reread_in_recursion(10, 100, false),
+        "bounded/Some(\"evaluation\") states=0 generated=0"
+    );
+    assert_eq!(
+        reread_in_recursion(10, 60, false),
+        "complete/None states=1 generated=2"
+    );
+}
+
+fn hop_chain(first: usize, size: usize, end: impl Fn() -> Value) -> Vec<Value> {
+    (0..size)
+        .map(|index| {
+            let body = if index + 1 == size {
+                end()
+            } else {
+                call(first + index + 1, vec![parameter(0)], vec![])
+            };
+            definition(first + index, body)
+        })
+        .collect()
+}
+
+fn completed(result: Result<SafetyResult, crate::CoreError>) -> String {
+    match result {
+        Ok(result) => format!(
+            "{}/{:?} states={} generated={}",
+            result.status, result.reason, result.states, result.generated
+        ),
+        Err(error) => format!("error {}: {}", error.code, error.message),
+    }
+}
+
+fn reread_after_nested_forwarding(hops: usize) -> String {
+    let recursive_call = hops + 1;
+    let recursive_leaf = hops + 2;
+    let mut definitions = vec![definition(
+        0,
+        binary("and", parameter(0), call(1, vec![parameter(0)], vec![])),
+    )];
+    definitions.extend(hop_chain(1, hops, || {
+        call(
+            recursive_call,
+            vec![binary("and", parameter(0), literal(true))],
+            vec![],
+        )
+    }));
+    definitions.push(definition(
+        recursive_call,
+        binary(
+            "and",
+            parameter(0),
+            call(recursive_leaf, vec![parameter(0)], vec![]),
+        ),
+    ));
+    let mut leaf = definition(recursive_leaf, parameter(0));
+    leaf["recursive"] = json!(true);
+    definitions.push(leaf);
+    completed(checked(definitions, call(0, vec![literal(true)], vec![])))
+}
+
+fn reread_recursive_argument_after_forwarding(hops: usize, read_first: bool) -> String {
+    let mut definitions = vec![recursive_true(0)];
+    definitions.push(definition(
+        1,
+        if read_first {
+            binary("and", parameter(0), call(2, vec![parameter(0)], vec![]))
+        } else {
+            call(2, vec![parameter(0)], vec![])
+        },
+    ));
+    definitions.extend(hop_chain(2, hops, || parameter(0)));
+    completed(checked(
+        definitions,
+        call(1, vec![call(0, vec![], vec![])], vec![]),
+    ))
+}
+
+#[test]
+fn v2_value_recorded_before_nested_forwarding_is_reused_inside_a_recursive_body() {
+    assert_eq!(
+        reread_after_nested_forwarding(70),
+        "complete/None states=1 generated=2"
+    );
+}
+
+#[test]
+fn v2_recursive_argument_is_reused_after_forwarding_through_a_long_chain() {
+    assert_eq!(
+        reread_recursive_argument_after_forwarding(70, true),
+        "complete/None states=1 generated=2"
+    );
+}
+
+#[test]
+fn v2_recursive_argument_read_only_after_a_long_chain_is_still_refused() {
+    assert_eq!(
+        reread_recursive_argument_after_forwarding(70, false),
+        "bounded/Some(\"evaluation\") states=0 generated=0"
+    );
+    assert_eq!(
+        reread_recursive_argument_after_forwarding(30, false),
+        "complete/None states=1 generated=2"
+    );
+}
+
+#[test]
+fn v2_lazy_function_arguments_are_evaluated_again_for_each_read() {
+    let function = json!({"op":"function","bounds":[{"slot":0,"domain":{"kind":"set","values":[integer(1)]}}],"body":integer(1)});
+    let select = || json!({"op":"at","target":parameter(0),"key":integer(1)});
+    let definitions = vec![definition(0, binary("add", select(), select()))];
+    assert_budget_ladder(
+        &|maximum| {
+            evaluated_with_metadata(
+                definitions.clone(),
+                call(0, vec![function.clone()], vec![]),
+                maximum,
+            )
+        },
+        4,
+        crate::ir::Scalar::Int(2),
+        5,
+    );
+}
+
+fn lazy_function_with_built_domain(
+    reads: usize,
+) -> (Result<crate::ir::Scalar, crate::CoreError>, u32) {
+    let function = json!({"op":"function",
+        "bounds":[{"slot":0,"domain":{"kind":"value","value":call(1, vec![], vec![])}}],
+        "body":integer(1)});
+    let select = || json!({"op":"at","target":parameter(0),"key":integer(1)});
+    let mut body = select();
+    for _ in 1..reads {
+        body = binary("add", body, select());
+    }
+    let definitions = vec![
+        definition(0, body),
+        definition(1, json!({"op":"set","values":[integer(1)]})),
+    ];
+    evaluated_with_metadata(definitions, call(0, vec![function], vec![]), 1000)
+}
+
+#[test]
+fn v2_lazy_function_construction_is_paid_again_for_each_read() {
+    let works: Vec<u32> = (1..=3)
+        .map(|reads| lazy_function_with_built_domain(reads).1)
+        .collect();
+    assert_eq!(works, [6, 10, 14]);
 }

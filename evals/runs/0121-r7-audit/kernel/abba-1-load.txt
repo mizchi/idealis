@@ -1,0 +1,2 @@
+start 11:18  up 12 days, 23:06, 6 users, load averages: 2.76 7.15 8.27
+end   11:19  up 12 days, 23:07, 6 users, load averages: 2.27 6.61 8.03

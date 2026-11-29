@@ -1,0 +1,18 @@
+fn probe_line() -> String {
+    let summary = rtlc::probe::summary();
+    let published = match summary.published {
+        rtlc::probe::Published::Own => "own".to_string(),
+        rtlc::probe::Published::Hit(code, message) => format!("hit:error code={code} message={message}"),
+        rtlc::probe::Published::Cut(result, work) => format!(
+            "cut(hitWork={work:?}):{}",
+            describe(&result.map_err(|(code, message)| rtlc::CoreError {
+                code: Box::leak(code.into_boxed_str()),
+                message,
+            }))
+        ),
+    };
+    format!(
+        "peak={} total={} h256={} h128={} exh={} pub={published}",
+        summary.peak_depth, summary.peak_total, summary.hits_256, summary.hits_128, summary.exhausted
+    )
+}

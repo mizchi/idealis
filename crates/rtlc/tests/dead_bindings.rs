@@ -245,19 +245,41 @@ fn the_work_budget_still_bounds_replayed_continuations() {
     }
 }
 
+fn deep_action(depth: u32) -> SafetyProgram {
+    let fixtures: Value = serde_json::from_str(FIXTURES).unwrap();
+    let mut case = fixtures["cases"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|case| case["spec"] == "deep-action-21" && case["irVersion"] == 2)
+        .unwrap()["program"]
+        .clone();
+    case["next"][0]["steps"][0]["arguments"][0]["value"]["value"] =
+        Value::String(depth.to_string());
+    serde_json::from_value(case).unwrap()
+}
+
 #[test]
 fn bind_runs_keep_the_evaluation_depth_check() {
-    let deepest = program("deep-action-20", "complete", 2)
-        .check(bounds())
-        .unwrap();
+    let deepest = deep_action(30).check(bounds()).unwrap();
     assert_eq!(counts(&deepest), ("complete", 2, 3, 1));
-    let beyond = program("deep-action-21", "bounded", 2)
-        .check(bounds())
-        .unwrap();
+    let beyond = deep_action(31).check(bounds()).unwrap();
     assert_eq!(
         (beyond.status.as_str(), beyond.reason.as_deref()),
         ("bounded", Some("evaluation"))
     );
+    assert_eq!((beyond.states, beyond.generated, beyond.work), (1, 1, 284));
+}
+
+#[test]
+fn bind_runs_reuse_the_argument_the_former_depth_check_refused() {
+    for variant in [
+        ("deep-action-20", "complete"),
+        ("deep-action-21", "bounded"),
+    ] {
+        let result = program(variant.0, variant.1, 2).check(bounds()).unwrap();
+        assert_eq!(counts(&result), ("complete", 2, 3, 1), "{}", variant.0);
+    }
 }
 
 #[test]

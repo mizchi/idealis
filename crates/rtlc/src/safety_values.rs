@@ -7,7 +7,7 @@ use crate::safety_prepared::PreparedProgram;
 #[cfg(not(target_arch = "wasm32"))]
 use crate::safety_work::WorkBudget;
 use crate::{CoreError, Value};
-use functions::{Function, FunctionDomain, FunctionUpdate, FunctionValues};
+use functions::{Extent, Function, FunctionDomain, FunctionUpdate, FunctionValues};
 use std::cmp::Ordering;
 use std::collections::{HashMap, HashSet};
 use std::hash::{BuildHasherDefault, Hash, Hasher};
@@ -64,6 +64,9 @@ impl Hasher for ValueHasher {
     }
 }
 
+pub(crate) const NODE_COUNT_SATURATION: usize = 257;
+const _: () = assert!(NODE_COUNT_SATURATION <= u16::MAX as usize);
+
 type RegisteredMembership = HashMap<usize, Option<Option<Arc<MembershipSet>>>>;
 
 type MembershipCache = HashMap<(u64, Scalar), Vec<(Arc<MembershipSet>, bool)>>;
@@ -81,7 +84,7 @@ pub(crate) struct Arena<'a> {
     domains: HashMap<u64, Vec<Arc<FunctionDomain>>>,
     #[cfg(not(target_arch = "wasm32"))]
     aliases: Vec<Arc<FunctionDomain>>,
-    depths: Vec<u8>,
+    extents: Vec<Extent>,
     index: HashMap<u64, u32, BuildHasherDefault<ValueHasher>>,
     links: Vec<Option<u32>>,
     data: HashMap<Value, Scalar>,
@@ -90,6 +93,7 @@ pub(crate) struct Arena<'a> {
     membership: MembershipCache,
     pub work: u32,
     maximum: u32,
+    pub(crate) reads_next: bool,
 }
 
 impl<'scope> Arena<'scope> {
@@ -107,7 +111,7 @@ impl<'scope> Arena<'scope> {
             domains: HashMap::new(),
             #[cfg(not(target_arch = "wasm32"))]
             aliases: Vec::new(),
-            depths: vec![],
+            extents: vec![],
             index: HashMap::default(),
             links: vec![],
             data: HashMap::new(),
@@ -116,6 +120,7 @@ impl<'scope> Arena<'scope> {
             membership: HashMap::new(),
             work: 0,
             maximum,
+            reads_next: false,
         }
     }
     pub fn with_prepared(maximum: u32, prepared: &'scope PreparedProgram) -> Self {
@@ -194,7 +199,7 @@ impl<'scope> Arena<'scope> {
                 let alias = Arc::new(FunctionDomain {
                     keys: domain.keys.clone(),
                     hash: domain.hash,
-                    depth: domain.depth,
+                    extent: domain.extent,
                     root_owned: true,
                     root: Some(Arc::clone(root)),
                 });
@@ -404,6 +409,21 @@ impl<'scope> Arena<'scope> {
             _ => Err(CoreError::protocol("Expected a collection or string")),
         }
     }
+    pub(crate) fn node_count(&self, value: Scalar) -> usize {
+        match value {
+            Scalar::Ref(index) => usize::from(self.extent(index).nodes),
+            _ => 1,
+        }
+    }
+    pub(crate) fn spend_value_nodes(&self, value: Scalar, remaining: &mut usize) -> bool {
+        match remaining.checked_sub(self.node_count(value)) {
+            Some(left) => {
+                *remaining = left;
+                true
+            }
+            None => false,
+        }
+    }
     fn intern(&mut self, cell: Cell) -> Result<Scalar, CoreError> {
         self.insert(cell, true)
     }
@@ -431,11 +451,17 @@ impl<'scope> Arena<'scope> {
         }
         self.base.and_then(|base| base.find_updated(hash, update))
     }
-    fn depth(&self, index: u32) -> u8 {
+    fn extent(&self, index: u32) -> Extent {
         if (index as usize) < self.offset {
-            self.base.unwrap().depth(index)
+            self.base.unwrap().extent(index)
         } else {
-            self.depths[index as usize - self.offset]
+            self.extents[index as usize - self.offset]
+        }
+    }
+    fn child_extent(&self, value: &Scalar) -> Option<Extent> {
+        match value {
+            Scalar::Ref(index) => Some(self.extent(*index)),
+            _ => None,
         }
     }
     fn insert(&mut self, cell: Cell, charge: bool) -> Result<Scalar, CoreError> {
@@ -448,15 +474,20 @@ impl<'scope> Arena<'scope> {
         self.insert_new(cell, hash, charge)
     }
     fn insert_new(&mut self, cell: Cell, hash: u64, charge: bool) -> Result<Scalar, CoreError> {
-        let depth = |value: &Scalar| match value {
-            Scalar::Ref(index) => self.depth(*index),
-            _ => 0,
+        let extent = match &cell {
+            Cell::String(_) | Cell::ModelValue(_) => Extent::LEAF,
+            Cell::Set(values) => {
+                let mut depth = 0;
+                let mut nodes = 1 + values.len();
+                for extent in values.iter().filter_map(|value| self.child_extent(value)) {
+                    depth = depth.max(extent.depth);
+                    nodes = nodes.saturating_add(usize::from(extent.nodes) - 1);
+                }
+                Extent::saturating(1 + depth, nodes)
+            }
+            Cell::Function(values) => values.extent(|value| self.child_extent(&value)),
         };
-        let depth = match &cell {
-            Cell::String(_) | Cell::ModelValue(_) => 0,
-            Cell::Set(values) => 1 + values.iter().map(depth).max().unwrap_or(0),
-            Cell::Function(values) => values.depth(|value| depth(&value)),
-        };
+        let depth = extent.depth;
         if depth > 64 {
             return Err(CoreError::protocol("TLA value nesting exceeds 64"));
         }
@@ -467,7 +498,7 @@ impl<'scope> Arena<'scope> {
             .map_err(|_| CoreError::protocol("Value store exhausted"))?;
         self.links.push(self.index.insert(hash, index));
         self.cells.push(cell);
-        self.depths.push(depth);
+        self.extents.push(extent);
         Ok(Scalar::Ref(index))
     }
     pub fn string(&mut self, value: String) -> Result<Scalar, CoreError> {
@@ -765,18 +796,17 @@ impl<'scope> Arena<'scope> {
         if let Some(existing) = self.find_domain(hash, &keys) {
             return existing;
         }
-        let depth = keys
-            .iter()
-            .map(|key| match key {
-                Scalar::Ref(index) => self.depth(*index),
-                _ => 0,
-            })
-            .max()
-            .unwrap_or(0);
+        let mut depth = 0;
+        let mut nodes = keys.len();
+        for extent in keys.iter().filter_map(|key| self.child_extent(key)) {
+            depth = depth.max(extent.depth);
+            nodes = nodes.saturating_add(usize::from(extent.nodes) - 1);
+        }
+        let extent = Extent::saturating(depth, nodes);
         self.share_domain(Arc::new(FunctionDomain {
             keys: keys.into_boxed_slice(),
             hash,
-            depth,
+            extent,
             #[cfg(not(target_arch = "wasm32"))]
             root_owned: self.base.is_none(),
             #[cfg(not(target_arch = "wasm32"))]

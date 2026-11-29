@@ -1,0 +1,104 @@
+== F-none
+  lib: passed=184 failed=0 compile_error=False
+  rtlc-tests: passed=6 failed=0 compile_error=False
+  compiler: passed=83 failed=0 compile_error=False
+== F-prime
+  lib: passed=183 failed=1 compile_error=False
+    FAIL safety_definition_tests::v2_prime_reads_never_reuse_a_value_recorded_outside_prime: thread 'safety_definition_tests::v2_prime_reads_never_reuse_a_value_recorded_outside_prime' (174227325) panicked at src/safety_definition_tests.rs:3107:5: | assertion `left == right` failed |   left: Int(2)
+  rtlc-tests: passed=6 failed=0 compile_error=False
+  compiler: passed=82 failed=1 compile_error=False
+    FAIL shared_value_exclusions_keep_the_meaning_of_the_specification: thread 'shared_value_exclusions_keep_the_meaning_of_the_specification' (174231488) panicked at tests/call_by_need.rs:156:5:
+== F-enabled
+  lib: passed=183 failed=1 compile_error=False
+    FAIL safety_definition_tests::v2_enabled_branch_reads_never_reuse_the_value_recorded_outside: thread 'safety_definition_tests::v2_enabled_branch_reads_never_reuse_the_value_recorded_outside' (174237369) panicked at src/safety_definition_tests.rs:3149:5: | assertion `left == right` failed |   left: 2
+  rtlc-tests: passed=6 failed=0 compile_error=False
+  compiler: passed=83 failed=0 compile_error=False
+== F-enabled-read
+  lib: passed=184 failed=0 compile_error=False
+  rtlc-tests: passed=6 failed=0 compile_error=False
+  compiler: passed=82 failed=1 compile_error=False
+    FAIL shared_value_exclusions_keep_the_meaning_of_the_specification: thread 'shared_value_exclusions_keep_the_meaning_of_the_specification' (174250637) panicked at tests/call_by_need.rs:156:5:
+== F-next
+  lib: passed=184 failed=0 compile_error=False
+  rtlc-tests: passed=6 failed=0 compile_error=False
+  compiler: passed=82 failed=1 compile_error=False
+    FAIL shared_value_exclusions_keep_the_meaning_of_the_specification: thread 'shared_value_exclusions_keep_the_meaning_of_the_specification' (174260584) panicked at tests/call_by_need.rs:156:5:
+== F-flag-restore
+  lib: passed=184 failed=0 compile_error=False
+  rtlc-tests: passed=6 failed=0 compile_error=False
+  compiler: passed=82 failed=1 compile_error=False
+    FAIL shared_value_exclusions_keep_the_meaning_of_the_specification: thread 'shared_value_exclusions_keep_the_meaning_of_the_specification' (174269682) panicked at tests/call_by_need.rs:156:5:
+== F-flat
+  lib: passed=183 failed=1 compile_error=False
+    FAIL safety_definition_tests::v2_lazy_function_construction_is_paid_again_for_each_read: thread 'safety_definition_tests::v2_lazy_function_construction_is_paid_again_for_each_read' (174276175) panicked at src/safety_definition_tests.rs:3449:5: | assertion `left == right` failed |   left: [6, 8, 10]
+  rtlc-tests: passed=6 failed=0 compile_error=False
+  compiler: passed=82 failed=1 compile_error=False
+    FAIL shared_value_exclusions_keep_the_meaning_of_the_specification: thread 'shared_value_exclusions_keep_the_meaning_of_the_specification' (174280757) panicked at tests/call_by_need.rs:156:5:
+== F-flat-top
+  lib: passed=184 failed=0 compile_error=False
+  rtlc-tests: passed=6 failed=0 compile_error=False
+  compiler: passed=82 failed=1 compile_error=False
+    FAIL shared_value_exclusions_keep_the_meaning_of_the_specification: thread 'shared_value_exclusions_keep_the_meaning_of_the_specification' (174289442) panicked at tests/call_by_need.rs:156:5:
+== F-key-locals
+  lib: passed=184 failed=0 compile_error=False
+  rtlc-tests: passed=6 failed=0 compile_error=False
+  compiler: passed=82 failed=1 compile_error=False
+    FAIL shared_value_exclusions_keep_the_meaning_of_the_specification: thread 'shared_value_exclusions_keep_the_meaning_of_the_specification' (174298598) panicked at tests/call_by_need.rs:156:5:
+== F-key-old
+  lib: passed=183 failed=1 compile_error=False
+    FAIL safety_definition_tests::v2_argumentless_call_records_are_keyed_by_capture_expression_and_old: thread 'safety_definition_tests::v2_argumentless_call_records_are_keyed_by_capture_expression_and_old' (174303721) panicked at src/safety_definition_tests.rs:3203:5: | wrong value for: ["old"] | note: run with `RUST_BACKTRACE=1` environment
+  rtlc-tests: passed=6 failed=0 compile_error=False
+  compiler: passed=83 failed=0 compile_error=False
+== F-key-captures
+  lib: passed=183 failed=1 compile_error=False
+    FAIL safety_definition_tests::v2_argumentless_call_records_are_keyed_by_capture_expression_and_old: thread 'safety_definition_tests::v2_argumentless_call_records_are_keyed_by_capture_expression_and_old' (174313209) panicked at src/safety_definition_tests.rs:3203:5: | wrong value for: ["capture expression", "evaluating record, other key"] 
+  rtlc-tests: passed=6 failed=0 compile_error=False
+  compiler: passed=83 failed=0 compile_error=False
+== F-rekey-evaluating
+  lib: passed=183 failed=1 compile_error=False
+    FAIL safety_definition_tests::v2_argumentless_call_records_are_keyed_by_capture_expression_and_old: thread 'safety_definition_tests::v2_argumentless_call_records_are_keyed_by_capture_expression_and_old' (174322677) panicked at src/safety_definition_tests.rs:3203:5: | wrong value for: ["evaluating record, other key"] | note: run with `RUST
+  rtlc-tests: passed=6 failed=0 compile_error=False
+  compiler: passed=83 failed=0 compile_error=False
+== F-forward-skip
+  lib: passed=170 failed=14 compile_error=False
+    FAIL safety_definition_tests::v2_applied_lazy_function_keeps_the_forwarded_depth_of_its_snapshot: thread 'safety_definition_tests::v2_applied_lazy_function_keeps_the_forwarded_depth_of_its_snapshot' (174331358) panicked at src/safety_definition_tests.rs:1973:5:
+    FAIL safety_definition_tests::v2_enabled_subscripts_resolve_forwarded_parameters_without_depth: thread 'safety_definition_tests::v2_enabled_subscripts_resolve_forwarded_parameters_without_depth' (174331379) panicked at src/safety_definition_tests.rs:2081:5:
+    FAIL safety_definition_tests::v2_forwarded_argument_reaches_the_origin_value_through_each_hop: thread 'safety_definition_tests::v2_forwarded_argument_reaches_the_origin_value_through_each_hop' (174331406) panicked at src/safety_definition_tests.rs:2911:5:
+    FAIL safety_definition_tests::v2_forwarded_arguments_do_not_add_evaluation_depth: thread 'safety_definition_tests::v2_forwarded_arguments_do_not_add_evaluation_depth' (174331410) panicked at src/safety_definition_tests.rs:2081:5:
+    FAIL safety_definition_tests::v2_forwarded_depth_reaches_enabled_and_snapshots: thread 'safety_definition_tests::v2_forwarded_depth_reaches_enabled_and_snapshots' (174331415) panicked at src/safety_definition_tests.rs:2081:5:
+    FAIL safety_definition_tests::v2_forwarded_sets_and_functions_do_not_add_evaluation_depth: thread 'safety_definition_tests::v2_forwarded_sets_and_functions_do_not_add_evaluation_depth' (174331419) panicked at src/safety_definition_tests.rs:2081:5:
+    FAIL safety_definition_tests::v2_forwarding_charges_each_hop_before_the_next_reference: thread 'safety_definition_tests::v2_forwarding_charges_each_hop_before_the_next_reference' (174331424) panicked at src/safety_definition_tests.rs:2081:5:
+    FAIL safety_definition_tests::v2_forwarding_errors_keep_their_messages_and_work: thread 'safety_definition_tests::v2_forwarding_errors_keep_their_messages_and_work' (174331429) panicked at src/safety_definition_tests.rs:2081:5:
+    FAIL safety_definition_tests::v2_forwarding_hops_charge_one_unit_of_work_each: thread 'safety_definition_tests::v2_forwarding_hops_charge_one_unit_of_work_each' (174331430) panicked at src/safety_definition_tests.rs:2081:5:
+    FAIL safety_definition_tests::v2_forwarding_refuses_before_the_next_reference: thread 'safety_definition_tests::v2_forwarding_refuses_before_the_next_reference' (174331436) panicked at src/safety_definition_tests.rs:2081:5:
+    FAIL safety_definition_tests::v2_recursion_entered_after_forwarding_keeps_the_former_limit: thread 'safety_definition_tests::v2_recursion_entered_after_forwarding_keeps_the_former_limit' (174331473) panicked at src/safety_definition_tests.rs:2081:5:
+    FAIL safety_definition_tests::v2_recursive_forwarding_keeps_the_former_limit: thread 'safety_definition_tests::v2_recursive_forwarding_keeps_the_former_limit' (174331484) panicked at src/safety_definition_tests.rs:2081:5:
+    FAIL safety_definition_tests::v2_refusal_continuation_enters_recursion_after_forwarding: thread 'safety_definition_tests::v2_refusal_continuation_enters_recursion_after_forwarding' (174331485) panicked at src/safety_definition_tests.rs:2081:5:
+    FAIL safety_definition_tests::v2_refusal_moves_to_the_deepest_point_after_forwarding: thread 'safety_definition_tests::v2_refusal_moves_to_the_deepest_point_after_forwarding' (174331492) panicked at src/safety_definition_tests.rs:2081:5:
+  rtlc-tests: passed=6 failed=0 compile_error=False
+  compiler: passed=79 failed=4 compile_error=False
+    FAIL layers_next_to_the_nesting_limit_complete_with_their_linear_work: thread 'layers_next_to_the_nesting_limit_complete_with_their_linear_work' (174335730) panicked at tests/call_by_need.rs:156:5:
+    FAIL v2_function_definition_domains_propagate_target_and_membership_requirements: thread 'v2_function_definition_domains_propagate_target_and_membership_requirements' (174338465) panicked at tests/operator_sharing.rs:571:13: | assertion `left == right` failed |   left: Object {"depth": Number(0), "generated": Number(2), 
+    FAIL v2_record_layers_cost_seventeen_work_per_level: thread 'v2_record_layers_cost_seventeen_work_per_level' (174335735) panicked at tests/call_by_need.rs:156:5:
+    FAIL v4_let_record_layers_cost_thirty_two_work_per_level: thread 'v4_let_record_layers_cost_thirty_two_work_per_level' (174335737) panicked at tests/call_by_need.rs:156:5:
+== F-cap
+  lib: passed=183 failed=1 compile_error=False
+    FAIL safety_definition_tests::v2_value_size_cap_sits_between_64_and_65_nodes: thread 'safety_definition_tests::v2_value_size_cap_sits_between_64_and_65_nodes' (174340185) panicked at src/safety_definition_tests.rs:3087:5:
+  rtlc-tests: passed=5 failed=1 compile_error=False
+    FAIL doubling_records_keep_exponential_work_beyond_the_size_cap_within_the_memory_bound: thread 'doubling_records_keep_exponential_work_beyond_the_size_cap_within_the_memory_bound' (174341858) panicked at tests/call_by_need_sharing.rs:205:5:
+  compiler: passed=83 failed=0 compile_error=False
+== F-cap-65
+  lib: passed=183 failed=1 compile_error=False
+    FAIL safety_definition_tests::v2_value_size_cap_sits_between_64_and_65_nodes: thread 'safety_definition_tests::v2_value_size_cap_sits_between_64_and_65_nodes' (174351661) panicked at src/safety_definition_tests.rs:3087:5:
+  rtlc-tests: passed=6 failed=0 compile_error=False
+  compiler: passed=83 failed=0 compile_error=False
+== F-cap-63
+  lib: passed=183 failed=1 compile_error=False
+    FAIL safety_definition_tests::v2_value_size_cap_sits_between_64_and_65_nodes: thread 'safety_definition_tests::v2_value_size_cap_sits_between_64_and_65_nodes' (174363829) panicked at src/safety_definition_tests.rs:3087:5:
+  rtlc-tests: passed=6 failed=0 compile_error=False
+  compiler: passed=83 failed=0 compile_error=False
+== F-temporal
+  lib: passed=184 failed=0 compile_error=False
+  rtlc-tests: passed=5 failed=1 compile_error=False
+    FAIL temporal_atoms_read_the_state_they_are_evaluated_in: thread 'temporal_atoms_read_the_state_they_are_evaluated_in' (174378079) panicked at tests/call_by_need.rs:263:5: | assertion `left == right` failed |   left: ("liveness-violation", 3, false)
+  compiler: passed=83 failed=0 compile_error=False

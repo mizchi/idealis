@@ -1,0 +1,980 @@
+{
+  "source": "in-process cargo probes; Rust frontend only; tool paths and host names omitted",
+  "selfCheck": {
+    "nestingChains": "692 cells (v1 and v2), 4 with hits, 0 mismatches",
+    "deepAction": "60 cells, 40 with hits, 0 mismatches",
+    "unit": "31 cells, 18 with hits, 0 mismatches"
+  },
+  "nestingChains": [
+    {
+      "cell": "position-0075 recursive-if-54-from-3 v2",
+      "before": "ok status=complete reason=None states=6 generated=7 work=110",
+      "oracle": {
+        "peakDepth": 17,
+        "peakTotal": 17,
+        "hits256": 0,
+        "hits128": 0,
+        "budgetExhausted": false,
+        "published": "own"
+      },
+      "oracleAfter": {
+        "own": "ok status=complete reason=None states=6 generated=7 work=92",
+        "peakDepth": 13,
+        "peakTotal": 13,
+        "hits256": 0,
+        "hits128": 0,
+        "budgetExhausted": false,
+        "published": "own"
+      }
+    },
+    {
+      "cell": "position-0075 recursive-plain-from-3 v2",
+      "before": "ok status=complete reason=None states=6 generated=7 work=110",
+      "oracle": {
+        "peakDepth": 17,
+        "peakTotal": 17,
+        "hits256": 0,
+        "hits128": 0,
+        "budgetExhausted": false,
+        "published": "own"
+      },
+      "oracleAfter": {
+        "own": "ok status=complete reason=None states=6 generated=7 work=92",
+        "peakDepth": 13,
+        "peakTotal": 13,
+        "hits256": 0,
+        "hits128": 0,
+        "budgetExhausted": false,
+        "published": "own"
+      }
+    },
+    {
+      "cell": "position-0075 recursive-if-54-from-30 v2",
+      "before": "ok status=complete reason=None states=6 generated=7 work=3188",
+      "oracle": {
+        "peakDepth": 125,
+        "peakTotal": 125,
+        "hits256": 0,
+        "hits128": 0,
+        "budgetExhausted": false,
+        "published": "own"
+      },
+      "oracleAfter": {
+        "own": "ok status=complete reason=None states=6 generated=7 work=578",
+        "peakDepth": 67,
+        "peakTotal": 67,
+        "hits256": 0,
+        "hits128": 0,
+        "budgetExhausted": false,
+        "published": "own"
+      }
+    },
+    {
+      "cell": "position-0075 recursive-plain-from-30 v2",
+      "before": "ok status=complete reason=None states=6 generated=7 work=3188",
+      "oracle": {
+        "peakDepth": 125,
+        "peakTotal": 125,
+        "hits256": 0,
+        "hits128": 0,
+        "budgetExhausted": false,
+        "published": "own"
+      },
+      "oracleAfter": {
+        "own": "ok status=complete reason=None states=6 generated=7 work=578",
+        "peakDepth": 67,
+        "peakTotal": 67,
+        "hits256": 0,
+        "hits128": 0,
+        "budgetExhausted": false,
+        "published": "own"
+      }
+    },
+    {
+      "cell": "position-0075 recursive-if-54-from-40 v2",
+      "before": "ok status=bounded reason=Some(\"evaluation\") states=1 generated=1 work=563",
+      "oracle": {
+        "peakDepth": 166,
+        "peakTotal": 166,
+        "hits256": 0,
+        "hits128": 3060,
+        "budgetExhausted": false,
+        "published": "cut(hitWork=Some(563)):ok status=bounded reason=Some(\"evaluation\") states=1 generated=1 work=563 trace="
+      },
+      "oracleAfter": {
+        "own": "ok status=complete reason=None states=6 generated=7 work=758",
+        "peakDepth": 87,
+        "peakTotal": 87,
+        "hits256": 0,
+        "hits128": 0,
+        "budgetExhausted": false,
+        "published": "own"
+      }
+    },
+    {
+      "cell": "position-0075 recursive-plain-from-40 v2",
+      "before": "ok status=bounded reason=Some(\"evaluation\") states=1 generated=1 work=563",
+      "oracle": {
+        "peakDepth": 166,
+        "peakTotal": 166,
+        "hits256": 0,
+        "hits128": 3060,
+        "budgetExhausted": false,
+        "published": "cut(hitWork=Some(563)):ok status=bounded reason=Some(\"evaluation\") states=1 generated=1 work=563 trace="
+      },
+      "oracleAfter": {
+        "own": "ok status=complete reason=None states=6 generated=7 work=758",
+        "peakDepth": 87,
+        "peakTotal": 87,
+        "hits256": 0,
+        "hits128": 0,
+        "budgetExhausted": false,
+        "published": "own"
+      }
+    },
+    {
+      "cell": "position-0075 recursive-if-54-from-60 v2",
+      "before": "ok status=bounded reason=Some(\"evaluation\") states=1 generated=1 work=563",
+      "oracle": {
+        "peakDepth": 246,
+        "peakTotal": 246,
+        "hits256": 0,
+        "hits128": 27180,
+        "budgetExhausted": false,
+        "published": "cut(hitWork=Some(563)):ok status=bounded reason=Some(\"evaluation\") states=1 generated=1 work=563 trace="
+      },
+      "oracleAfter": {
+        "own": "ok status=complete reason=None states=6 generated=7 work=1118",
+        "peakDepth": 127,
+        "peakTotal": 127,
+        "hits256": 0,
+        "hits128": 0,
+        "budgetExhausted": false,
+        "published": "own"
+      }
+    },
+    {
+      "cell": "position-0075 recursive-plain-from-60 v2",
+      "before": "ok status=bounded reason=Some(\"evaluation\") states=1 generated=1 work=563",
+      "oracle": {
+        "peakDepth": 246,
+        "peakTotal": 246,
+        "hits256": 0,
+        "hits128": 27180,
+        "budgetExhausted": false,
+        "published": "cut(hitWork=Some(563)):ok status=bounded reason=Some(\"evaluation\") states=1 generated=1 work=563 trace="
+      },
+      "oracleAfter": {
+        "own": "ok status=complete reason=None states=6 generated=7 work=1118",
+        "peakDepth": 127,
+        "peakTotal": 127,
+        "hits256": 0,
+        "hits128": 0,
+        "budgetExhausted": false,
+        "published": "own"
+      }
+    }
+  ],
+  "deepAction": [
+    {
+      "cell": "deep-action-20",
+      "before": "ok status=complete reason=None states=2 generated=3 depth=1 work=1220",
+      "oracle": {
+        "peakDepth": 124,
+        "peakTotal": 124,
+        "hits256": 0,
+        "hits128": 0,
+        "budgetExhausted": false,
+        "published": "own"
+      },
+      "oracleAfter": {
+        "own": "ok status=complete reason=None states=2 generated=3 depth=1 work=420",
+        "peakDepth": 85,
+        "peakTotal": 85,
+        "hits256": 0,
+        "hits128": 0,
+        "budgetExhausted": false,
+        "published": "own"
+      }
+    },
+    {
+      "cell": "deep-action-21",
+      "before": "ok status=bounded reason=Some(\"evaluation\") states=1 generated=1 depth=0 work=614",
+      "oracle": {
+        "peakDepth": 131,
+        "peakTotal": 131,
+        "hits256": 0,
+        "hits128": 30,
+        "budgetExhausted": false,
+        "published": "cut(hitWork=Some(614)):ok status=bounded reason=Some(\"evaluation\") states=1 generated=1 depth=0 work=614"
+      },
+      "oracleAfter": {
+        "own": "ok status=complete reason=None states=2 generated=3 depth=1 work=440",
+        "peakDepth": 89,
+        "peakTotal": 89,
+        "hits256": 0,
+        "hits128": 0,
+        "budgetExhausted": false,
+        "published": "own"
+      }
+    },
+    {
+      "cell": "deep-action-22",
+      "before": "ok status=bounded reason=Some(\"evaluation\") states=1 generated=1 depth=0 work=614",
+      "oracle": {
+        "peakDepth": 137,
+        "peakTotal": 137,
+        "hits256": 0,
+        "hits128": 120,
+        "budgetExhausted": false,
+        "published": "cut(hitWork=Some(614)):ok status=bounded reason=Some(\"evaluation\") states=1 generated=1 depth=0 work=614"
+      },
+      "oracleAfter": {
+        "own": "ok status=complete reason=None states=2 generated=3 depth=1 work=460",
+        "peakDepth": 93,
+        "peakTotal": 93,
+        "hits256": 0,
+        "hits128": 0,
+        "budgetExhausted": false,
+        "published": "own"
+      }
+    },
+    {
+      "cell": "deep-action-29",
+      "before": "ok status=bounded reason=Some(\"evaluation\") states=1 generated=1 depth=0 work=614",
+      "oracle": {
+        "peakDepth": 179,
+        "peakTotal": 179,
+        "hits256": 0,
+        "hits128": 2430,
+        "budgetExhausted": false,
+        "published": "cut(hitWork=Some(614)):ok status=bounded reason=Some(\"evaluation\") states=1 generated=1 depth=0 work=614"
+      },
+      "oracleAfter": {
+        "own": "ok status=complete reason=None states=2 generated=3 depth=1 work=600",
+        "peakDepth": 121,
+        "peakTotal": 121,
+        "hits256": 0,
+        "hits128": 0,
+        "budgetExhausted": false,
+        "published": "own"
+      }
+    },
+    {
+      "cell": "deep-action-30",
+      "before": "ok status=bounded reason=Some(\"evaluation\") states=1 generated=1 depth=0 work=614",
+      "oracle": {
+        "peakDepth": 185,
+        "peakTotal": 185,
+        "hits256": 0,
+        "hits128": 3000,
+        "budgetExhausted": false,
+        "published": "cut(hitWork=Some(614)):ok status=bounded reason=Some(\"evaluation\") states=1 generated=1 depth=0 work=614"
+      },
+      "oracleAfter": {
+        "own": "ok status=complete reason=None states=2 generated=3 depth=1 work=620",
+        "peakDepth": 125,
+        "peakTotal": 125,
+        "hits256": 0,
+        "hits128": 0,
+        "budgetExhausted": false,
+        "published": "own"
+      }
+    },
+    {
+      "cell": "deep-action-31",
+      "before": "ok status=bounded reason=Some(\"evaluation\") states=1 generated=1 depth=0 work=614",
+      "oracle": {
+        "peakDepth": 191,
+        "peakTotal": 191,
+        "hits256": 0,
+        "hits128": 3630,
+        "budgetExhausted": false,
+        "published": "cut(hitWork=Some(614)):ok status=bounded reason=Some(\"evaluation\") states=1 generated=1 depth=0 work=614"
+      },
+      "oracleAfter": {
+        "own": "ok status=complete reason=None states=2 generated=3 depth=1 work=640",
+        "peakDepth": 129,
+        "peakTotal": 129,
+        "hits256": 0,
+        "hits128": 16,
+        "budgetExhausted": false,
+        "published": "cut(hitWork=Some(284)):ok status=bounded reason=Some(\"evaluation\") states=1 generated=1 depth=0 work=284"
+      }
+    },
+    {
+      "cell": "deep-action-32",
+      "before": "ok status=bounded reason=Some(\"evaluation\") states=1 generated=1 depth=0 work=614",
+      "oracle": {
+        "peakDepth": 197,
+        "peakTotal": 197,
+        "hits256": 0,
+        "hits128": 4316,
+        "budgetExhausted": false,
+        "published": "cut(hitWork=Some(614)):ok status=bounded reason=Some(\"evaluation\") states=1 generated=1 depth=0 work=614"
+      },
+      "oracleAfter": {
+        "own": "ok status=complete reason=None states=2 generated=3 depth=1 work=660",
+        "peakDepth": 133,
+        "peakTotal": 133,
+        "hits256": 0,
+        "hits128": 68,
+        "budgetExhausted": false,
+        "published": "cut(hitWork=Some(284)):ok status=bounded reason=Some(\"evaluation\") states=1 generated=1 depth=0 work=284"
+      }
+    }
+  ],
+  "unit": [
+    {
+      "cell": "x5-expr-1-reads",
+      "before": "non-boolean work=3",
+      "oracle": {
+        "peakDepth": 5,
+        "peakTotal": 5,
+        "hits256": 0,
+        "hits128": 0,
+        "budgetExhausted": false,
+        "published": "own"
+      },
+      "oracleAfter": {
+        "own": "non-boolean work=3",
+        "peakDepth": 5,
+        "peakTotal": 5,
+        "hits256": 0,
+        "hits128": 0,
+        "budgetExhausted": false,
+        "published": "own"
+      }
+    },
+    {
+      "cell": "x5-expr-2-reads",
+      "before": "non-boolean work=5",
+      "oracle": {
+        "peakDepth": 6,
+        "peakTotal": 6,
+        "hits256": 0,
+        "hits128": 0,
+        "budgetExhausted": false,
+        "published": "own"
+      },
+      "oracleAfter": {
+        "own": "non-boolean work=5",
+        "peakDepth": 6,
+        "peakTotal": 6,
+        "hits256": 0,
+        "hits128": 0,
+        "budgetExhausted": false,
+        "published": "own"
+      }
+    },
+    {
+      "cell": "x5-expr-3-reads",
+      "before": "non-boolean work=7",
+      "oracle": {
+        "peakDepth": 7,
+        "peakTotal": 7,
+        "hits256": 0,
+        "hits128": 0,
+        "budgetExhausted": false,
+        "published": "own"
+      },
+      "oracleAfter": {
+        "own": "non-boolean work=7",
+        "peakDepth": 7,
+        "peakTotal": 7,
+        "hits256": 0,
+        "hits128": 0,
+        "budgetExhausted": false,
+        "published": "own"
+      }
+    },
+    {
+      "cell": "d1-fold-248",
+      "before": "ok status=complete reason=None states=1 generated=2 work=1532",
+      "oracle": {
+        "peakDepth": 255,
+        "peakTotal": 255,
+        "hits256": 0,
+        "hits128": 0,
+        "budgetExhausted": false,
+        "published": "own"
+      },
+      "oracleAfter": {
+        "own": "ok status=complete reason=None states=1 generated=2 work=540",
+        "peakDepth": 251,
+        "peakTotal": 251,
+        "hits256": 0,
+        "hits128": 0,
+        "budgetExhausted": false,
+        "published": "own"
+      }
+    },
+    {
+      "cell": "d1-fold-250",
+      "before": "err code=protocol message=Unsupported TLA input: set fold order for strings requires TLC intern IDs absent from the IR",
+      "oracle": {
+        "peakDepth": 257,
+        "peakTotal": 257,
+        "hits256": 12,
+        "hits128": 0,
+        "budgetExhausted": false,
+        "published": "hit:error code=protocol message=Unsupported TLA input: set fold order for strings requires TLC intern IDs absent from the IR"
+      },
+      "oracleAfter": {
+        "own": "ok status=complete reason=None states=1 generated=2 work=544",
+        "peakDepth": 253,
+        "peakTotal": 253,
+        "hits256": 0,
+        "hits128": 0,
+        "budgetExhausted": false,
+        "published": "own"
+      }
+    },
+    {
+      "cell": "d1-fold-251",
+      "before": "err code=protocol message=Unsupported TLA input: set fold order for strings requires TLC intern IDs absent from the IR",
+      "oracle": {
+        "peakDepth": 258,
+        "peakTotal": 258,
+        "hits256": 20,
+        "hits128": 0,
+        "budgetExhausted": false,
+        "published": "hit:error code=protocol message=Unsupported TLA input: set fold order for strings requires TLC intern IDs absent from the IR"
+      },
+      "oracleAfter": {
+        "own": "ok status=complete reason=None states=1 generated=2 work=546",
+        "peakDepth": 254,
+        "peakTotal": 254,
+        "hits256": 0,
+        "hits128": 0,
+        "budgetExhausted": false,
+        "published": "own"
+      }
+    },
+    {
+      "cell": "d1-fold-252",
+      "before": "err code=protocol message=Unsupported TLA input: set fold order for strings requires TLC intern IDs absent from the IR",
+      "oracle": {
+        "peakDepth": 259,
+        "peakTotal": 259,
+        "hits256": 28,
+        "hits128": 0,
+        "budgetExhausted": false,
+        "published": "hit:error code=protocol message=Unsupported TLA input: set fold order for strings requires TLC intern IDs absent from the IR"
+      },
+      "oracleAfter": {
+        "own": "ok status=complete reason=None states=1 generated=2 work=548",
+        "peakDepth": 255,
+        "peakTotal": 255,
+        "hits256": 0,
+        "hits128": 0,
+        "budgetExhausted": false,
+        "published": "own"
+      }
+    },
+    {
+      "cell": "d1-fold-253",
+      "before": "err code=protocol message=Safety evaluation nesting exceeds 256",
+      "oracle": {
+        "peakDepth": 260,
+        "peakTotal": 260,
+        "hits256": 38,
+        "hits128": 0,
+        "budgetExhausted": false,
+        "published": "hit:error code=protocol message=Safety evaluation nesting exceeds 256"
+      },
+      "oracleAfter": {
+        "own": "ok status=complete reason=None states=1 generated=2 work=550",
+        "peakDepth": 256,
+        "peakTotal": 256,
+        "hits256": 2,
+        "hits128": 0,
+        "budgetExhausted": false,
+        "published": "hit:error code=protocol message=Safety evaluation nesting exceeds 256"
+      }
+    },
+    {
+      "cell": "d6-fold-251-trailing",
+      "before": "err code=protocol message=Unsupported TLA input: set fold order for strings requires TLC intern IDs absent from the IR",
+      "oracle": {
+        "peakDepth": 301,
+        "peakTotal": 301,
+        "hits256": 210,
+        "hits128": 0,
+        "budgetExhausted": false,
+        "published": "hit:error code=protocol message=Unsupported TLA input: set fold order for strings requires TLC intern IDs absent from the IR"
+      },
+      "oracleAfter": {
+        "own": "ok status=complete reason=None states=1 generated=2 work=1146",
+        "peakDepth": 301,
+        "peakTotal": 301,
+        "hits256": 182,
+        "hits128": 0,
+        "budgetExhausted": false,
+        "published": "hit:error code=protocol message=Safety evaluation nesting exceeds 256"
+      }
+    },
+    {
+      "cell": "d2-recursion-l10-c100-firsttrue",
+      "before": "ok status=bounded reason=Some(\"evaluation\") states=0 generated=0 work=283",
+      "oracle": {
+        "peakDepth": 125,
+        "peakTotal": 136,
+        "hits256": 0,
+        "hits128": 34,
+        "budgetExhausted": false,
+        "published": "cut(hitWork=Some(283)):ok status=bounded reason=Some(\"evaluation\") states=0 generated=0 work=283"
+      },
+      "oracleAfter": {
+        "own": "ok status=complete reason=None states=1 generated=2 work=296",
+        "peakDepth": 102,
+        "peakTotal": 102,
+        "hits256": 0,
+        "hits128": 0,
+        "budgetExhausted": false,
+        "published": "own"
+      }
+    },
+    {
+      "cell": "d2-recursion-l10-c100-firstfalse",
+      "before": "ok status=bounded reason=Some(\"evaluation\") states=0 generated=0 work=183",
+      "oracle": {
+        "peakDepth": 124,
+        "peakTotal": 135,
+        "hits256": 0,
+        "hits128": 30,
+        "budgetExhausted": false,
+        "published": "cut(hitWork=Some(183)):ok status=bounded reason=Some(\"evaluation\") states=0 generated=0 work=183"
+      },
+      "oracleAfter": {
+        "own": "ok status=complete reason=None states=1 generated=2 work=294",
+        "peakDepth": 124,
+        "peakTotal": 135,
+        "hits256": 0,
+        "hits128": 30,
+        "budgetExhausted": false,
+        "published": "cut(hitWork=Some(138)):ok status=bounded reason=Some(\"evaluation\") states=0 generated=0 work=138"
+      }
+    },
+    {
+      "cell": "d2-recursion-l10-c60-firstfalse",
+      "before": "ok status=complete reason=None states=1 generated=2 work=304",
+      "oracle": {
+        "peakDepth": 83,
+        "peakTotal": 94,
+        "hits256": 0,
+        "hits128": 0,
+        "budgetExhausted": false,
+        "published": "own"
+      },
+      "oracleAfter": {
+        "own": "ok status=complete reason=None states=1 generated=2 work=214",
+        "peakDepth": 83,
+        "peakTotal": 94,
+        "hits256": 0,
+        "hits128": 0,
+        "budgetExhausted": false,
+        "published": "own"
+      }
+    },
+    {
+      "cell": "d2-recursion-l5-c100-firstfalse",
+      "before": "ok status=complete reason=None states=1 generated=2 work=274",
+      "oracle": {
+        "peakDepth": 113,
+        "peakTotal": 119,
+        "hits256": 0,
+        "hits128": 0,
+        "budgetExhausted": false,
+        "published": "own"
+      },
+      "oracleAfter": {
+        "own": "ok status=complete reason=None states=1 generated=2 work=254",
+        "peakDepth": 113,
+        "peakTotal": 119,
+        "hits256": 0,
+        "hits128": 0,
+        "budgetExhausted": false,
+        "published": "own"
+      }
+    },
+    {
+      "cell": "d7-recursion-loop",
+      "before": "ok status=bounded reason=Some(\"evaluation\") states=0 generated=0 work=128",
+      "oracle": {
+        "peakDepth": 4096,
+        "peakTotal": 4096,
+        "hits256": 0,
+        "hits128": 7937,
+        "budgetExhausted": false,
+        "published": "cut(hitWork=Some(128)):ok status=bounded reason=Some(\"evaluation\") states=0 generated=0 work=128"
+      },
+      "oracleAfter": {
+        "own": "ok status=bounded reason=Some(\"evaluation\") states=0 generated=0 work=4096",
+        "peakDepth": 4096,
+        "peakTotal": 4096,
+        "hits256": 0,
+        "hits128": 7937,
+        "budgetExhausted": false,
+        "published": "cut(hitWork=Some(128)):ok status=bounded reason=Some(\"evaluation\") states=0 generated=0 work=128"
+      }
+    },
+    {
+      "cell": "d3-30",
+      "before": "ok status=complete reason=None states=1 generated=2 work=202",
+      "oracle": {
+        "peakDepth": 38,
+        "peakTotal": 68,
+        "hits256": 0,
+        "hits128": 0,
+        "budgetExhausted": false,
+        "published": "own"
+      },
+      "oracleAfter": {
+        "own": "ok status=complete reason=None states=1 generated=2 work=140",
+        "peakDepth": 37,
+        "peakTotal": 66,
+        "hits256": 0,
+        "hits128": 0,
+        "budgetExhausted": false,
+        "published": "own"
+      }
+    },
+    {
+      "cell": "d4-30",
+      "before": "ok status=complete reason=None states=1 generated=2 work=134",
+      "oracle": {
+        "peakDepth": 33,
+        "peakTotal": 63,
+        "hits256": 0,
+        "hits128": 0,
+        "budgetExhausted": false,
+        "published": "own"
+      },
+      "oracleAfter": {
+        "own": "ok status=complete reason=None states=1 generated=2 work=132",
+        "peakDepth": 33,
+        "peakTotal": 62,
+        "hits256": 0,
+        "hits128": 0,
+        "budgetExhausted": false,
+        "published": "own"
+      }
+    },
+    {
+      "cell": "d3-50",
+      "before": "ok status=complete reason=None states=1 generated=2 work=322",
+      "oracle": {
+        "peakDepth": 58,
+        "peakTotal": 108,
+        "hits256": 0,
+        "hits128": 0,
+        "budgetExhausted": false,
+        "published": "own"
+      },
+      "oracleAfter": {
+        "own": "ok status=complete reason=None states=1 generated=2 work=220",
+        "peakDepth": 57,
+        "peakTotal": 106,
+        "hits256": 0,
+        "hits128": 0,
+        "budgetExhausted": false,
+        "published": "own"
+      }
+    },
+    {
+      "cell": "d4-50",
+      "before": "ok status=complete reason=None states=1 generated=2 work=214",
+      "oracle": {
+        "peakDepth": 53,
+        "peakTotal": 103,
+        "hits256": 0,
+        "hits128": 0,
+        "budgetExhausted": false,
+        "published": "own"
+      },
+      "oracleAfter": {
+        "own": "ok status=complete reason=None states=1 generated=2 work=212",
+        "peakDepth": 53,
+        "peakTotal": 102,
+        "hits256": 0,
+        "hits128": 0,
+        "budgetExhausted": false,
+        "published": "own"
+      }
+    },
+    {
+      "cell": "d3-60",
+      "before": "ok status=bounded reason=Some(\"evaluation\") states=0 generated=0 work=188",
+      "oracle": {
+        "peakDepth": 68,
+        "peakTotal": 129,
+        "hits256": 0,
+        "hits128": 4,
+        "budgetExhausted": false,
+        "published": "cut(hitWork=Some(188)):ok status=bounded reason=Some(\"evaluation\") states=0 generated=0 work=188"
+      },
+      "oracleAfter": {
+        "own": "ok status=complete reason=None states=1 generated=2 work=260",
+        "peakDepth": 67,
+        "peakTotal": 126,
+        "hits256": 0,
+        "hits128": 0,
+        "budgetExhausted": false,
+        "published": "own"
+      }
+    },
+    {
+      "cell": "d4-60",
+      "before": "ok status=complete reason=None states=1 generated=2 work=254",
+      "oracle": {
+        "peakDepth": 63,
+        "peakTotal": 123,
+        "hits256": 0,
+        "hits128": 0,
+        "budgetExhausted": false,
+        "published": "own"
+      },
+      "oracleAfter": {
+        "own": "ok status=complete reason=None states=1 generated=2 work=252",
+        "peakDepth": 63,
+        "peakTotal": 122,
+        "hits256": 0,
+        "hits128": 0,
+        "budgetExhausted": false,
+        "published": "own"
+      }
+    },
+    {
+      "cell": "d3-66",
+      "before": "ok status=bounded reason=Some(\"evaluation\") states=0 generated=0 work=194",
+      "oracle": {
+        "peakDepth": 74,
+        "peakTotal": 141,
+        "hits256": 0,
+        "hits128": 28,
+        "budgetExhausted": false,
+        "published": "cut(hitWork=Some(194)):ok status=bounded reason=Some(\"evaluation\") states=0 generated=0 work=194"
+      },
+      "oracleAfter": {
+        "own": "ok status=complete reason=None states=1 generated=2 work=284",
+        "peakDepth": 73,
+        "peakTotal": 138,
+        "hits256": 0,
+        "hits128": 0,
+        "budgetExhausted": false,
+        "published": "own"
+      }
+    },
+    {
+      "cell": "d4-66",
+      "before": "ok status=bounded reason=Some(\"evaluation\") states=0 generated=0 work=137",
+      "oracle": {
+        "peakDepth": 70,
+        "peakTotal": 136,
+        "hits256": 0,
+        "hits128": 2,
+        "budgetExhausted": false,
+        "published": "cut(hitWork=Some(137)):ok status=bounded reason=Some(\"evaluation\") states=0 generated=0 work=137"
+      },
+      "oracleAfter": {
+        "own": "ok status=complete reason=None states=1 generated=2 work=276",
+        "peakDepth": 69,
+        "peakTotal": 134,
+        "hits256": 0,
+        "hits128": 0,
+        "budgetExhausted": false,
+        "published": "own"
+      }
+    },
+    {
+      "cell": "d3-70",
+      "before": "ok status=bounded reason=Some(\"evaluation\") states=0 generated=0 work=198",
+      "oracle": {
+        "peakDepth": 78,
+        "peakTotal": 149,
+        "hits256": 0,
+        "hits128": 44,
+        "budgetExhausted": false,
+        "published": "cut(hitWork=Some(198)):ok status=bounded reason=Some(\"evaluation\") states=0 generated=0 work=198"
+      },
+      "oracleAfter": {
+        "own": "ok status=complete reason=None states=1 generated=2 work=300",
+        "peakDepth": 77,
+        "peakTotal": 146,
+        "hits256": 0,
+        "hits128": 0,
+        "budgetExhausted": false,
+        "published": "own"
+      }
+    },
+    {
+      "cell": "d4-70",
+      "before": "ok status=bounded reason=Some(\"evaluation\") states=0 generated=0 work=145",
+      "oracle": {
+        "peakDepth": 74,
+        "peakTotal": 144,
+        "hits256": 0,
+        "hits128": 2,
+        "budgetExhausted": false,
+        "published": "cut(hitWork=Some(145)):ok status=bounded reason=Some(\"evaluation\") states=0 generated=0 work=145"
+      },
+      "oracleAfter": {
+        "own": "ok status=complete reason=None states=1 generated=2 work=292",
+        "peakDepth": 73,
+        "peakTotal": 142,
+        "hits256": 0,
+        "hits128": 0,
+        "budgetExhausted": false,
+        "published": "own"
+      }
+    },
+    {
+      "cell": "d3-76",
+      "before": "ok status=bounded reason=Some(\"evaluation\") states=0 generated=0 work=204",
+      "oracle": {
+        "peakDepth": 84,
+        "peakTotal": 161,
+        "hits256": 0,
+        "hits128": 68,
+        "budgetExhausted": false,
+        "published": "cut(hitWork=Some(204)):ok status=bounded reason=Some(\"evaluation\") states=0 generated=0 work=204"
+      },
+      "oracleAfter": {
+        "own": "ok status=complete reason=None states=1 generated=2 work=324",
+        "peakDepth": 83,
+        "peakTotal": 158,
+        "hits256": 0,
+        "hits128": 0,
+        "budgetExhausted": false,
+        "published": "own"
+      }
+    },
+    {
+      "cell": "d4-76",
+      "before": "ok status=bounded reason=Some(\"evaluation\") states=0 generated=0 work=157",
+      "oracle": {
+        "peakDepth": 80,
+        "peakTotal": 156,
+        "hits256": 0,
+        "hits128": 2,
+        "budgetExhausted": false,
+        "published": "cut(hitWork=Some(157)):ok status=bounded reason=Some(\"evaluation\") states=0 generated=0 work=157"
+      },
+      "oracleAfter": {
+        "own": "ok status=complete reason=None states=1 generated=2 work=316",
+        "peakDepth": 79,
+        "peakTotal": 154,
+        "hits256": 0,
+        "hits128": 0,
+        "budgetExhausted": false,
+        "published": "own"
+      }
+    },
+    {
+      "cell": "d3-80",
+      "before": "ok status=bounded reason=Some(\"evaluation\") states=0 generated=0 work=208",
+      "oracle": {
+        "peakDepth": 88,
+        "peakTotal": 169,
+        "hits256": 0,
+        "hits128": 84,
+        "budgetExhausted": false,
+        "published": "cut(hitWork=Some(208)):ok status=bounded reason=Some(\"evaluation\") states=0 generated=0 work=208"
+      },
+      "oracleAfter": {
+        "own": "ok status=complete reason=None states=1 generated=2 work=340",
+        "peakDepth": 87,
+        "peakTotal": 166,
+        "hits256": 0,
+        "hits128": 0,
+        "budgetExhausted": false,
+        "published": "own"
+      }
+    },
+    {
+      "cell": "d4-80",
+      "before": "ok status=bounded reason=Some(\"evaluation\") states=0 generated=0 work=165",
+      "oracle": {
+        "peakDepth": 84,
+        "peakTotal": 164,
+        "hits256": 0,
+        "hits128": 2,
+        "budgetExhausted": false,
+        "published": "cut(hitWork=Some(165)):ok status=bounded reason=Some(\"evaluation\") states=0 generated=0 work=165"
+      },
+      "oracleAfter": {
+        "own": "ok status=complete reason=None states=1 generated=2 work=332",
+        "peakDepth": 83,
+        "peakTotal": 162,
+        "hits256": 0,
+        "hits128": 0,
+        "budgetExhausted": false,
+        "published": "own"
+      }
+    },
+    {
+      "cell": "d4c-30",
+      "before": "ok status=complete reason=None states=1 generated=2 work=130",
+      "oracle": {
+        "peakDepth": 32,
+        "peakTotal": 62,
+        "hits256": 0,
+        "hits128": 0,
+        "budgetExhausted": false,
+        "published": "own"
+      },
+      "oracleAfter": {
+        "own": "ok status=complete reason=None states=1 generated=2 work=130",
+        "peakDepth": 32,
+        "peakTotal": 62,
+        "hits256": 0,
+        "hits128": 0,
+        "budgetExhausted": false,
+        "published": "own"
+      }
+    },
+    {
+      "cell": "d4c-70",
+      "before": "ok status=bounded reason=Some(\"evaluation\") states=0 generated=0 work=143",
+      "oracle": {
+        "peakDepth": 73,
+        "peakTotal": 143,
+        "hits256": 0,
+        "hits128": 2,
+        "budgetExhausted": false,
+        "published": "cut(hitWork=Some(143)):ok status=bounded reason=Some(\"evaluation\") states=0 generated=0 work=143"
+      },
+      "oracleAfter": {
+        "own": "ok status=complete reason=None states=1 generated=2 work=290",
+        "peakDepth": 73,
+        "peakTotal": 143,
+        "hits256": 0,
+        "hits128": 2,
+        "budgetExhausted": false,
+        "published": "cut(hitWork=Some(143)):ok status=bounded reason=Some(\"evaluation\") states=0 generated=0 work=143"
+      }
+    },
+    {
+      "cell": "x5-lazy",
+      "before": "ok status=complete reason=None states=1 generated=2 work=14",
+      "oracle": {
+        "peakDepth": 7,
+        "peakTotal": 7,
+        "hits256": 0,
+        "hits128": 0,
+        "budgetExhausted": false,
+        "published": "own"
+      },
+      "oracleAfter": {
+        "own": "ok status=complete reason=None states=1 generated=2 work=14",
+        "peakDepth": 7,
+        "peakTotal": 7,
+        "hits256": 0,
+        "hits128": 0,
+        "budgetExhausted": false,
+        "published": "own"
+      }
+    }
+  ]
+}

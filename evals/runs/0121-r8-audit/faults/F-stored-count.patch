@@ -1,0 +1,19 @@
+diff -ru --ex <after>/crates/rtlc/src/safety_values.rs crates/rtlc/src/safety_values.rs
+--- <after>/crates/rtlc/src/safety_values.rs	2026-11-29 14:33:51
++++ crates/rtlc/src/safety_values.rs	2026-11-29 15:14:43
+@@ -483,9 +483,13 @@
+                     depth = depth.max(extent.depth);
+                     nodes = nodes.saturating_add(usize::from(extent.nodes) - 1);
+                 }
+-                Extent::saturating(1 + depth, nodes)
++                let _ = nodes;
++                Extent::saturating(1 + depth, 1)
+             }
+-            Cell::Function(values) => values.extent(|value| self.child_extent(&value)),
++            Cell::Function(values) => {
++                let extent = values.extent(|value| self.child_extent(&value));
++                Extent::saturating(extent.depth, 1)
++            }
+         };
+         let depth = extent.depth;
+         if depth > 64 {

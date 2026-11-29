@@ -1,0 +1,21 @@
+diff -ru --ex <after>/crates/rtlc/src/safety_expressions.rs crates/rtlc/src/safety_expressions.rs
+--- <after>/crates/rtlc/src/safety_expressions.rs	2026-11-27 00:34:10
++++ crates/rtlc/src/safety_expressions.rs	2026-11-27 08:05:52
+@@ -334,7 +334,7 @@
+             }
+             Resolution::Origin(slots) => slots,
+         };
+-        return match T::argument_memo(slots).filter(|_| inner.reuse && !inner.prime) {
++        return match T::argument_memo(slots).filter(|_| inner.reuse) {
+             Some(memo) => reuse(memo, arena, |arena| {
+                 evaluate(&argument.expression, inner, arena)
+             }),
+@@ -1234,7 +1234,7 @@
+                 };
+                 let records = ctx
+                     .frame
+-                    .filter(|_| arguments.is_empty() && ctx.reuse && !ctx.prime)
++                    .filter(|_| arguments.is_empty() && ctx.reuse)
+                     .and_then(T::call_records);
+                 match records {
+                     Some(table) => reuse(

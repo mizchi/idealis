@@ -1,0 +1,79 @@
+[
+ {
+  "cell": "R10b",
+  "workers": 2,
+  "maxWork": 129,
+  "results": {
+   "bounded/work/16/20/129": 1,
+   "bounded/work/16/22/129": 1,
+   "bounded/work/16/26/129": 12,
+   "bounded/work/16/21/129": 6
+  }
+ },
+ {
+  "cell": "R10b",
+  "workers": 2,
+  "maxWork": 100,
+  "results": {
+   "bounded/work/16/20/100": 9,
+   "bounded/work/16/23/100": 8,
+   "bounded/work/16/19/100": 3
+  }
+ },
+ {
+  "cell": "R10b",
+  "workers": 2,
+  "maxWork": 20000,
+  "results": {
+   "complete/null/16/32/178": 20
+  }
+ },
+ {
+  "cell": "P",
+  "workers": 2,
+  "maxWork": 700,
+  "results": {
+   "bounded/work/32/32/700": 20
+  }
+ },
+ {
+  "cell": "P",
+  "workers": 2,
+  "maxWork": 1494,
+  "results": {
+   "bounded/work/32/32/1494": 20
+  }
+ },
+ {
+  "cell": "P",
+  "workers": 2,
+  "maxWork": 1100000,
+  "results": {
+   "complete/null/32/64/1016372": 20
+  }
+ },
+ {
+  "cell": "P",
+  "workers": 8,
+  "maxWork": 700,
+  "results": {
+   "bounded/work/32/32/700": 20
+  }
+ },
+ {
+  "cell": "P",
+  "workers": 8,
+  "maxWork": 1494,
+  "results": {
+   "bounded/work/32/32/1494": 20
+  }
+ },
+ {
+  "cell": "P",
+  "workers": 8,
+  "maxWork": 1100000,
+  "results": {
+   "complete/null/32/64/1016372": 20
+  }
+ }
+]

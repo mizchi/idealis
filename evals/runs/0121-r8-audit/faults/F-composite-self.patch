@@ -1,0 +1,14 @@
+diff -ru --ex <after>/crates/rtlc/src/safety_lazy.rs crates/rtlc/src/safety_lazy.rs
+--- <after>/crates/rtlc/src/safety_lazy.rs	2026-11-29 06:08:57
++++ crates/rtlc/src/safety_lazy.rs	2026-11-29 15:14:04
+@@ -101,10 +101,6 @@
+             Self::Scalar(value) => arena.spend_value_nodes(*value, remaining),
+             Self::Lazy(_) => false,
+             Self::Composite(entries) => {
+-                let Some(left) = remaining.checked_sub(1) else {
+-                    return false;
+-                };
+-                *remaining = left;
+                 entries.iter().all(|(key, value)| {
+                     arena.spend_value_nodes(*key, remaining) && value.fits_memo(arena, remaining)
+                 })

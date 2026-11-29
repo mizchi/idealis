@@ -1,0 +1,16 @@
+rustc: rustc 1.100.0 (0ef1bc386 2026-11-09)
+cargo: cargo 1.100.0 (3acc79c0c 2026-11-05)
+node: v24.22.3
+pnpm: 12.21.0
+java: openjdk version "21.0.11" 2026-04-21 LTS
+go: go version go1.25.14 darwin/arm64
+wazero: require github.com/tetratelabs/wazero v1.12.0
+tlc jar sha256: 936a262061c914694dfd669a543be24573c45d5aa0ff20a8b96b23d01e050e88
+apalache archive sha256: b781b53bba32fac14ac2e02b0332e1dc2edc64cb7b850c0608d8142cc7aa2ef4
+playwright: Version 1.65.1
+host: Darwin arm64
+cpus: 15
+cpu model: Apple M5 Pro
+base commit: 39f7fbfb5f0976fa2dfc7f6b3a6165fa7ced861c
+plan sha256: 6ede41640ae7631a50ef3f455fd86bf69f10bfc7c1c827461827012fd3655803
+before tree: git archive of the base commit (no local modifications); bench source sha256 equal in before, after and the r5-equivalent tree

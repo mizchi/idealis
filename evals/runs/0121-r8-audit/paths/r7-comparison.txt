@@ -1,0 +1,7 @@
+Comparison of r8 path responses with the r7 evaluation (474 inputs x v1/v2 x 4 paths), every field except probe.
+after: cells compared 3684, cells differing from the r7 after 0
+oracle-after: 3684, 0; before: 3684, 0; oracle: 3684, 0
+analysis-paths.json (all counts and lists) is identical to the r7 analysis.
+sweeps: 43 after cells, 0 differ from r7 in status/reason/states/generated/work/message/termination.
+probe cells (692/60/3/31/34): responses of the r8 after equal the r7 after on every probe line.
+local models A-E: response bytes identical to the r7 after.

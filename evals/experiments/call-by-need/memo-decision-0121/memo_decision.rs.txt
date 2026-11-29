@@ -1,0 +1,100 @@
+use serde_json::{Value, json};
+use std::sync::atomic::{AtomicU64, Ordering};
+
+pub const WALK_LIMIT: usize = 513;
+const RECORD_LIMIT: usize = 256;
+
+const DECISIONS: usize = 0;
+const RECORDED: usize = 1;
+const MISMATCHES: usize = 2;
+const LE_128: usize = 3;
+const LE_256: usize = 4;
+const LE_512: usize = 5;
+const OVER_512: usize = 6;
+const NOT_FLAT: usize = 7;
+const STRIDE: usize = 8;
+const BASE_CELLS: usize = 2 * STRIDE;
+const FORK_CELLS: usize = BASE_CELLS + 1;
+const MERGED_CELLS: usize = BASE_CELLS + 2;
+const COUNTERS: usize = BASE_CELLS + 3;
+
+static COUNTS: [AtomicU64; COUNTERS] = [const { AtomicU64::new(0) }; COUNTERS];
+
+#[derive(Clone, Copy)]
+pub enum Use {
+    Value = 0,
+    Function = 1,
+}
+
+fn add(index: usize, amount: u64) {
+    COUNTS[index].fetch_add(amount, Ordering::Relaxed);
+}
+
+fn get(index: usize) -> u64 {
+    COUNTS[index].load(Ordering::Relaxed)
+}
+
+pub fn reset() {
+    for counter in &COUNTS {
+        counter.store(0, Ordering::Relaxed);
+    }
+}
+
+pub fn decided(kind: Use, tree_nodes: usize, flat: bool, recorded: bool) -> bool {
+    let at = kind as usize * STRIDE;
+    let expected = flat && tree_nodes <= RECORD_LIMIT;
+    add(at + DECISIONS, 1);
+    if recorded {
+        add(at + RECORDED, 1);
+    }
+    if !flat {
+        add(at + NOT_FLAT, 1);
+    }
+    if recorded != expected {
+        add(at + MISMATCHES, 1);
+    }
+    add(
+        at + match tree_nodes {
+            0..=128 => LE_128,
+            129..=256 => LE_256,
+            257..=512 => LE_512,
+            _ => OVER_512,
+        },
+        1,
+    );
+    recorded
+}
+
+pub fn registered(in_fork: bool) {
+    add(if in_fork { FORK_CELLS } else { BASE_CELLS }, 1);
+}
+
+pub fn merged(count: usize) {
+    add(MERGED_CELLS, count as u64);
+}
+
+fn use_report(kind: Use) -> Value {
+    let at = kind as usize * STRIDE;
+    json!({
+        "decisions": get(at + DECISIONS),
+        "recorded": get(at + RECORDED),
+        "mismatches": get(at + MISMATCHES),
+        "notFlat": get(at + NOT_FLAT),
+        "le128": get(at + LE_128),
+        "le256": get(at + LE_256),
+        "le512": get(at + LE_512),
+        "over512": get(at + OVER_512),
+    })
+}
+
+pub fn report() -> Value {
+    json!({
+        "value": use_report(Use::Value),
+        "function": use_report(Use::Function),
+        "registeredCells": {
+            "base": get(BASE_CELLS),
+            "forks": get(FORK_CELLS),
+            "mergedIntoBase": get(MERGED_CELLS),
+        },
+    })
+}

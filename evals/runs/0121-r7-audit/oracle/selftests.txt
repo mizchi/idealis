@@ -1,0 +1,6 @@
+ok: empty logs: exit 1, expected nonzero: predicted cells compared 0 withheld 0 compile refusals 0 problems 0
+self-test failures 0
+ok: after log empty: exit 1, expected nonzero: cells 0 problems 34
+self-test failures 0
+ok: parallel cell without a hit differing only in generated: exit 1, expected nonzero: cells 1 with hits 0 problems 1
+self-test failures 0

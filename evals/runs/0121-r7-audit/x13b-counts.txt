@@ -1,0 +1,2 @@
+test a_value_that_only_the_larger_cap_can_finish_completes_within_the_work_budget ... X13B-COUNTS total=83902470 comparable=4210690
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 2 filtered out; finished in 0.73s

@@ -1,0 +1,212 @@
+[
+ {
+  "name": "layers V1 2",
+  "source": "---- MODULE V1 ----\nEXTENDS Integers\nVARIABLE x\nL0(a) == a\nL1(a) == L0(a * a)\nL2(a) == L1(a * a)\nInit == x = L2(1)\nNext == x' = x\nInv == x = 1\n====\n",
+  "config": "INIT Init\nNEXT Next\nINVARIANT Inv\nCHECK_DEADLOCK FALSE\n",
+  "irVersion": 2
+ },
+ {
+  "name": "layers V1 22",
+  "source": "---- MODULE V1 ----\nEXTENDS Integers\nVARIABLE x\nL0(a) == a\nL1(a) == L0(a * a)\nL2(a) == L1(a * a)\nL3(a) == L2(a * a)\nL4(a) == L3(a * a)\nL5(a) == L4(a * a)\nL6(a) == L5(a * a)\nL7(a) == L6(a * a)\nL8(a) == L7(a * a)\nL9(a) == L8(a * a)\nL10(a) == L9(a * a)\nL11(a) == L10(a * a)\nL12(a) == L11(a * a)\nL13(a) == L12(a * a)\nL14(a) == L13(a * a)\nL15(a) == L14(a * a)\nL16(a) == L15(a * a)\nL17(a) == L16(a * a)\nL18(a) == L17(a * a)\nL19(a) == L18(a * a)\nL20(a) == L19(a * a)\nL21(a) == L20(a * a)\nL22(a) == L21(a * a)\nInit == x = L22(1)\nNext == x' = x\nInv == x = 1\n====\n",
+  "config": "INIT Init\nNEXT Next\nINVARIANT Inv\nCHECK_DEADLOCK FALSE\n",
+  "irVersion": 2
+ },
+ {
+  "name": "layers V1 31",
+  "source": "---- MODULE V1 ----\nEXTENDS Integers\nVARIABLE x\nL0(a) == a\nL1(a) == L0(a * a)\nL2(a) == L1(a * a)\nL3(a) == L2(a * a)\nL4(a) == L3(a * a)\nL5(a) == L4(a * a)\nL6(a) == L5(a * a)\nL7(a) == L6(a * a)\nL8(a) == L7(a * a)\nL9(a) == L8(a * a)\nL10(a) == L9(a * a)\nL11(a) == L10(a * a)\nL12(a) == L11(a * a)\nL13(a) == L12(a * a)\nL14(a) == L13(a * a)\nL15(a) == L14(a * a)\nL16(a) == L15(a * a)\nL17(a) == L16(a * a)\nL18(a) == L17(a * a)\nL19(a) == L18(a * a)\nL20(a) == L19(a * a)\nL21(a) == L20(a * a)\nL22(a) == L21(a * a)\nL23(a) == L22(a * a)\nL24(a) == L23(a * a)\nL25(a) == L24(a * a)\nL26(a) == L25(a * a)\nL27(a) == L26(a * a)\nL28(a) == L27(a * a)\nL29(a) == L28(a * a)\nL30(a) == L29(a * a)\nL31(a) == L30(a * a)\nInit == x = L31(1)\nNext == x' = x\nInv == x = 1\n====\n",
+  "config": "INIT Init\nNEXT Next\nINVARIANT Inv\nCHECK_DEADLOCK FALSE\n",
+  "irVersion": 2
+ },
+ {
+  "name": "layers V1 84",
+  "source": "---- MODULE V1 ----\nEXTENDS Integers\nVARIABLE x\nL0(a) == a\nL1(a) == L0(a * a)\nL2(a) == L1(a * a)\nL3(a) == L2(a * a)\nL4(a) == L3(a * a)\nL5(a) == L4(a * a)\nL6(a) == L5(a * a)\nL7(a) == L6(a * a)\nL8(a) == L7(a * a)\nL9(a) == L8(a * a)\nL10(a) == L9(a * a)\nL11(a) == L10(a * a)\nL12(a) == L11(a * a)\nL13(a) == L12(a * a)\nL14(a) == L13(a * a)\nL15(a) == L14(a * a)\nL16(a) == L15(a * a)\nL17(a) == L16(a * a)\nL18(a) == L17(a * a)\nL19(a) == L18(a * a)\nL20(a) == L19(a * a)\nL21(a) == L20(a * a)\nL22(a) == L21(a * a)\nL23(a) == L22(a * a)\nL24(a) == L23(a * a)\nL25(a) == L24(a * a)\nL26(a) == L25(a * a)\nL27(a) == L26(a * a)\nL28(a) == L27(a * a)\nL29(a) == L28(a * a)\nL30(a) == L29(a * a)\nL31(a) == L30(a * a)\nL32(a) == L31(a * a)\nL33(a) == L32(a * a)\nL34(a) == L33(a * a)\nL35(a) == L34(a * a)\nL36(a) == L35(a * a)\nL37(a) == L36(a * a)\nL38(a) == L37(a * a)\nL39(a) == L38(a * a)\nL40(a) == L39(a * a)\nL41(a) == L40(a * a)\nL42(a) == L41(a * a)\nL43(a) == L42(a * a)\nL44(a) == L43(a * a)\nL45(a) == L44(a * a)\nL46(a) == L45(a * a)\nL47(a) == L46(a * a)\nL48(a) == L47(a * a)\nL49(a) == L48(a * a)\nL50(a) == L49(a * a)\nL51(a) == L50(a * a)\nL52(a) == L51(a * a)\nL53(a) == L52(a * a)\nL54(a) == L53(a * a)\nL55(a) == L54(a * a)\nL56(a) == L55(a * a)\nL57(a) == L56(a * a)\nL58(a) == L57(a * a)\nL59(a) == L58(a * a)\nL60(a) == L59(a * a)\nL61(a) == L60(a * a)\nL62(a) == L61(a * a)\nL63(a) == L62(a * a)\nL64(a) == L63(a * a)\nL65(a) == L64(a * a)\nL66(a) == L65(a * a)\nL67(a) == L66(a * a)\nL68(a) == L67(a * a)\nL69(a) == L68(a * a)\nL70(a) == L69(a * a)\nL71(a) == L70(a * a)\nL72(a) == L71(a * a)\nL73(a) == L72(a * a)\nL74(a) == L73(a * a)\nL75(a) == L74(a * a)\nL76(a) == L75(a * a)\nL77(a) == L76(a * a)\nL78(a) == L77(a * a)\nL79(a) == L78(a * a)\nL80(a) == L79(a * a)\nL81(a) == L80(a * a)\nL82(a) == L81(a * a)\nL83(a) == L82(a * a)\nL84(a) == L83(a * a)\nInit == x = L84(1)\nNext == x' = x\nInv == x = 1\n====\n",
+  "config": "INIT Init\nNEXT Next\nINVARIANT Inv\nCHECK_DEADLOCK FALSE\n",
+  "irVersion": 2
+ },
+ {
+  "name": "layers V2 2",
+  "source": "---- MODULE Records ----\nEXTENDS Integers\nVARIABLE x\nStep(r) == [a |-> r.a * r.b, b |-> r.b * r.c, c |-> r.a * r.c]\nL0(r) == r\nL1(r) == L0(Step(r))\nL2(r) == L1(Step(r))\nInit == x = L2([a |-> 1, b |-> 1, c |-> 1])\nNext == x' = x\nInv == TRUE\n====\n",
+  "config": "INIT Init\nNEXT Next\nINVARIANT Inv\nCHECK_DEADLOCK FALSE\n",
+  "irVersion": 2
+ },
+ {
+  "name": "layers V2 8",
+  "source": "---- MODULE Records ----\nEXTENDS Integers\nVARIABLE x\nStep(r) == [a |-> r.a * r.b, b |-> r.b * r.c, c |-> r.a * r.c]\nL0(r) == r\nL1(r) == L0(Step(r))\nL2(r) == L1(Step(r))\nL3(r) == L2(Step(r))\nL4(r) == L3(Step(r))\nL5(r) == L4(Step(r))\nL6(r) == L5(Step(r))\nL7(r) == L6(Step(r))\nL8(r) == L7(Step(r))\nInit == x = L8([a |-> 1, b |-> 1, c |-> 1])\nNext == x' = x\nInv == TRUE\n====\n",
+  "config": "INIT Init\nNEXT Next\nINVARIANT Inv\nCHECK_DEADLOCK FALSE\n",
+  "irVersion": 2
+ },
+ {
+  "name": "layers V2 12",
+  "source": "---- MODULE Records ----\nEXTENDS Integers\nVARIABLE x\nStep(r) == [a |-> r.a * r.b, b |-> r.b * r.c, c |-> r.a * r.c]\nL0(r) == r\nL1(r) == L0(Step(r))\nL2(r) == L1(Step(r))\nL3(r) == L2(Step(r))\nL4(r) == L3(Step(r))\nL5(r) == L4(Step(r))\nL6(r) == L5(Step(r))\nL7(r) == L6(Step(r))\nL8(r) == L7(Step(r))\nL9(r) == L8(Step(r))\nL10(r) == L9(Step(r))\nL11(r) == L10(Step(r))\nL12(r) == L11(Step(r))\nInit == x = L12([a |-> 1, b |-> 1, c |-> 1])\nNext == x' = x\nInv == TRUE\n====\n",
+  "config": "INIT Init\nNEXT Next\nINVARIANT Inv\nCHECK_DEADLOCK FALSE\n",
+  "irVersion": 2
+ },
+ {
+  "name": "layers V2 41",
+  "source": "---- MODULE Records ----\nEXTENDS Integers\nVARIABLE x\nStep(r) == [a |-> r.a * r.b, b |-> r.b * r.c, c |-> r.a * r.c]\nL0(r) == r\nL1(r) == L0(Step(r))\nL2(r) == L1(Step(r))\nL3(r) == L2(Step(r))\nL4(r) == L3(Step(r))\nL5(r) == L4(Step(r))\nL6(r) == L5(Step(r))\nL7(r) == L6(Step(r))\nL8(r) == L7(Step(r))\nL9(r) == L8(Step(r))\nL10(r) == L9(Step(r))\nL11(r) == L10(Step(r))\nL12(r) == L11(Step(r))\nL13(r) == L12(Step(r))\nL14(r) == L13(Step(r))\nL15(r) == L14(Step(r))\nL16(r) == L15(Step(r))\nL17(r) == L16(Step(r))\nL18(r) == L17(Step(r))\nL19(r) == L18(Step(r))\nL20(r) == L19(Step(r))\nL21(r) == L20(Step(r))\nL22(r) == L21(Step(r))\nL23(r) == L22(Step(r))\nL24(r) == L23(Step(r))\nL25(r) == L24(Step(r))\nL26(r) == L25(Step(r))\nL27(r) == L26(Step(r))\nL28(r) == L27(Step(r))\nL29(r) == L28(Step(r))\nL30(r) == L29(Step(r))\nL31(r) == L30(Step(r))\nL32(r) == L31(Step(r))\nL33(r) == L32(Step(r))\nL34(r) == L33(Step(r))\nL35(r) == L34(Step(r))\nL36(r) == L35(Step(r))\nL37(r) == L36(Step(r))\nL38(r) == L37(Step(r))\nL39(r) == L38(Step(r))\nL40(r) == L39(Step(r))\nL41(r) == L40(Step(r))\nInit == x = L41([a |-> 1, b |-> 1, c |-> 1])\nNext == x' = x\nInv == TRUE\n====\n",
+  "config": "INIT Init\nNEXT Next\nINVARIANT Inv\nCHECK_DEADLOCK FALSE\n",
+  "irVersion": 2
+ },
+ {
+  "name": "layers V4 2",
+  "source": "---- MODULE Records ----\nEXTENDS Integers\nVARIABLE x\nStep(r) == LET s == [a |-> r.a * r.b, b |-> r.b * r.c, c |-> r.a * r.c] IN [a |-> s.a * s.b, b |-> s.b * s.c, c |-> s.a * s.c]\nL0(r) == r\nL1(r) == L0(Step(r))\nL2(r) == L1(Step(r))\nInit == x = L2([a |-> 1, b |-> 1, c |-> 1])\nNext == x' = x\nInv == TRUE\n====\n",
+  "config": "INIT Init\nNEXT Next\nINVARIANT Inv\nCHECK_DEADLOCK FALSE\n",
+  "irVersion": 2
+ },
+ {
+  "name": "layers V4 5",
+  "source": "---- MODULE Records ----\nEXTENDS Integers\nVARIABLE x\nStep(r) == LET s == [a |-> r.a * r.b, b |-> r.b * r.c, c |-> r.a * r.c] IN [a |-> s.a * s.b, b |-> s.b * s.c, c |-> s.a * s.c]\nL0(r) == r\nL1(r) == L0(Step(r))\nL2(r) == L1(Step(r))\nL3(r) == L2(Step(r))\nL4(r) == L3(Step(r))\nL5(r) == L4(Step(r))\nInit == x = L5([a |-> 1, b |-> 1, c |-> 1])\nNext == x' = x\nInv == TRUE\n====\n",
+  "config": "INIT Init\nNEXT Next\nINVARIANT Inv\nCHECK_DEADLOCK FALSE\n",
+  "irVersion": 2
+ },
+ {
+  "name": "layers V4 6",
+  "source": "---- MODULE Records ----\nEXTENDS Integers\nVARIABLE x\nStep(r) == LET s == [a |-> r.a * r.b, b |-> r.b * r.c, c |-> r.a * r.c] IN [a |-> s.a * s.b, b |-> s.b * s.c, c |-> s.a * s.c]\nL0(r) == r\nL1(r) == L0(Step(r))\nL2(r) == L1(Step(r))\nL3(r) == L2(Step(r))\nL4(r) == L3(Step(r))\nL5(r) == L4(Step(r))\nL6(r) == L5(Step(r))\nInit == x = L6([a |-> 1, b |-> 1, c |-> 1])\nNext == x' = x\nInv == TRUE\n====\n",
+  "config": "INIT Init\nNEXT Next\nINVARIANT Inv\nCHECK_DEADLOCK FALSE\n",
+  "irVersion": 2
+ },
+ {
+  "name": "layers V4 25",
+  "source": "---- MODULE Records ----\nEXTENDS Integers\nVARIABLE x\nStep(r) == LET s == [a |-> r.a * r.b, b |-> r.b * r.c, c |-> r.a * r.c] IN [a |-> s.a * s.b, b |-> s.b * s.c, c |-> s.a * s.c]\nL0(r) == r\nL1(r) == L0(Step(r))\nL2(r) == L1(Step(r))\nL3(r) == L2(Step(r))\nL4(r) == L3(Step(r))\nL5(r) == L4(Step(r))\nL6(r) == L5(Step(r))\nL7(r) == L6(Step(r))\nL8(r) == L7(Step(r))\nL9(r) == L8(Step(r))\nL10(r) == L9(Step(r))\nL11(r) == L10(Step(r))\nL12(r) == L11(Step(r))\nL13(r) == L12(Step(r))\nL14(r) == L13(Step(r))\nL15(r) == L14(Step(r))\nL16(r) == L15(Step(r))\nL17(r) == L16(Step(r))\nL18(r) == L17(Step(r))\nL19(r) == L18(Step(r))\nL20(r) == L19(Step(r))\nL21(r) == L20(Step(r))\nL22(r) == L21(Step(r))\nL23(r) == L22(Step(r))\nL24(r) == L23(Step(r))\nL25(r) == L24(Step(r))\nInit == x = L25([a |-> 1, b |-> 1, c |-> 1])\nNext == x' = x\nInv == TRUE\n====\n",
+  "config": "INIT Init\nNEXT Next\nINVARIANT Inv\nCHECK_DEADLOCK FALSE\n",
+  "irVersion": 2
+ },
+ {
+  "name": "layers V3 2",
+  "source": "---- MODULE V3 ----\nEXTENDS Integers\nVARIABLE x\nInit == LET v0 == 1 IN LET v1 == v0 * v0 IN LET v2 == v1 * v1 IN x = v2\nNext == x' = x\nInv == x = 1\n====\n",
+  "config": "INIT Init\nNEXT Next\nINVARIANT Inv\nCHECK_DEADLOCK FALSE\n",
+  "irVersion": 2
+ },
+ {
+  "name": "layers V3 14",
+  "source": "---- MODULE V3 ----\nEXTENDS Integers\nVARIABLE x\nInit == LET v0 == 1 IN LET v1 == v0 * v0 IN LET v2 == v1 * v1 IN LET v3 == v2 * v2 IN LET v4 == v3 * v3 IN LET v5 == v4 * v4 IN LET v6 == v5 * v5 IN LET v7 == v6 * v6 IN LET v8 == v7 * v7 IN LET v9 == v8 * v8 IN LET v10 == v9 * v9 IN LET v11 == v10 * v10 IN LET v12 == v11 * v11 IN LET v13 == v12 * v12 IN LET v14 == v13 * v13 IN x = v14\nNext == x' = x\nInv == x = 1\n====\n",
+  "config": "INIT Init\nNEXT Next\nINVARIANT Inv\nCHECK_DEADLOCK FALSE\n",
+  "irVersion": 2
+ },
+ {
+  "name": "layers V3 18",
+  "source": "---- MODULE V3 ----\nEXTENDS Integers\nVARIABLE x\nInit == LET v0 == 1 IN LET v1 == v0 * v0 IN LET v2 == v1 * v1 IN LET v3 == v2 * v2 IN LET v4 == v3 * v3 IN LET v5 == v4 * v4 IN LET v6 == v5 * v5 IN LET v7 == v6 * v6 IN LET v8 == v7 * v7 IN LET v9 == v8 * v8 IN LET v10 == v9 * v9 IN LET v11 == v10 * v10 IN LET v12 == v11 * v11 IN LET v13 == v12 * v12 IN LET v14 == v13 * v13 IN LET v15 == v14 * v14 IN LET v16 == v15 * v15 IN LET v17 == v16 * v16 IN LET v18 == v17 * v17 IN x = v18\nNext == x' = x\nInv == x = 1\n====\n",
+  "config": "INIT Init\nNEXT Next\nINVARIANT Inv\nCHECK_DEADLOCK FALSE\n",
+  "irVersion": 2
+ },
+ {
+  "name": "parallel-layers-14",
+  "source": "---- MODULE P ----\nEXTENDS Integers\nVARIABLE x\nL0(a) == a\nL1(a) == L0(a * a)\nL2(a) == L1(a * a)\nL3(a) == L2(a * a)\nL4(a) == L3(a * a)\nL5(a) == L4(a * a)\nL6(a) == L5(a * a)\nL7(a) == L6(a * a)\nL8(a) == L7(a * a)\nL9(a) == L8(a * a)\nL10(a) == L9(a * a)\nL11(a) == L10(a * a)\nL12(a) == L11(a * a)\nL13(a) == L12(a * a)\nL14(a) == L13(a * a)\nInit == x \\in 0..31\nNext == x' = IF x = 31 THEN 0 ELSE x + L14(1)\nInv == TRUE\n====\n",
+  "config": "INIT Init\nNEXT Next\nINVARIANT Inv\nCHECK_DEADLOCK FALSE\n",
+  "irVersion": 2
+ },
+ {
+  "name": "x-prime",
+  "source": "---- MODULE M ----\nEXTENDS Integers\nVARIABLE x\nSucc(v) == IF v < 3 THEN v + 1 ELSE 0\nCheck(v) == Succ(v) = v'\nInit == x = 0\nNext == x' = Succ(x) /\\ Check(x)\n====\n",
+  "config": "INIT Init\nNEXT Next\nCHECK_DEADLOCK TRUE\n",
+  "irVersion": 2
+ },
+ {
+  "name": "x-enabled-arg",
+  "source": "---- MODULE M ----\nEXTENDS Integers\nVARIABLE x\nA(v) == \\/ (x' = 1 /\\ v) \\/ (x' = 2 /\\ v)\nInit == x = 0\nNext == A((ENABLED (x = 1 /\\ x' = x))')\nInv == TRUE\n====\n",
+  "config": "INIT Init\nNEXT Next\nINVARIANT Inv\nCHECK_DEADLOCK FALSE\n",
+  "irVersion": 2
+ },
+ {
+  "name": "x-next-init",
+  "source": "---- MODULE M ----\nEXTENDS Integers\nVARIABLES x, y\nF(v) == (x = 0 \\/ x = 1) /\\ y = v\nInit == F(x)\nNext == UNCHANGED <<x, y>>\nInv == x = y\n====\n",
+  "config": "INIT Init\nNEXT Next\nINVARIANT Inv\nCHECK_DEADLOCK FALSE\n",
+  "irVersion": 2
+ },
+ {
+  "name": "x-next-next",
+  "source": "---- MODULE M ----\nEXTENDS Integers\nVARIABLES x, y\nA(v) == \\/ (x' = 1 /\\ y' = v) \\/ (x' = 2 /\\ y' = v)\nInit == x = 0 /\\ y = 0\nNext == A(x')\nInv == x = y\n====\n",
+  "config": "INIT Init\nNEXT Next\nINVARIANT Inv\nCHECK_DEADLOCK FALSE\n",
+  "irVersion": 2
+ },
+ {
+  "name": "x-next-nested",
+  "source": "---- MODULE M ----\nEXTENDS Integers\nVARIABLES x, y\nId(p) == p\nA(v) == \\/ (x' = 1 /\\ y' = v) \\/ (x' = 2 /\\ y' = v)\nInit == x = 0 /\\ y = 0\nNext == A(Id(x'))\nInv == x = y\n====\n",
+  "config": "INIT Init\nNEXT Next\nINVARIANT Inv\nCHECK_DEADLOCK FALSE\n",
+  "irVersion": 2
+ },
+ {
+  "name": "x-flat",
+  "source": "---- MODULE M ----\nEXTENDS Integers\nVARIABLE x\nA(f) == \\/ (x' = 1 /\\ f[1] = 1) \\/ (x' = 2 /\\ f[1] = 2)\nInit == x = 0\nNext == A([k \\in {1} |-> x'])\nInv == TRUE\n====\n",
+  "config": "INIT Init\nNEXT Next\nINVARIANT Inv\nCHECK_DEADLOCK FALSE\n",
+  "irVersion": 2
+ },
+ {
+  "name": "x-flat-nested",
+  "source": "---- MODULE M ----\nEXTENDS Integers\nVARIABLE x\nA(f) == \\/ (x' = 1 /\\ f.g[1] = 1) \\/ (x' = 2 /\\ f.g[1] = 2)\nInit == x = 0\nNext == A([g |-> [k \\in {1} |-> x']])\nInv == TRUE\n====\n",
+  "config": "INIT Init\nNEXT Next\nINVARIANT Inv\nCHECK_DEADLOCK FALSE\n",
+  "irVersion": 2
+ },
+ {
+  "name": "x-locals",
+  "source": "---- MODULE M ----\nEXTENDS Integers\nVARIABLE x\nOk(s) == \\A i \\in s : LET v == i * 10 IN v + v = 20 * i\nInit == x = 0\nNext == UNCHANGED x\nInv == Ok({x + 1, x + 2})\n====\n",
+  "config": "INIT Init\nNEXT Next\nINVARIANT Inv\nCHECK_DEADLOCK FALSE\n",
+  "irVersion": 2
+ },
+ {
+  "name": "x-lazy",
+  "source": "---- MODULE M ----\nEXTENDS Integers, Sequences\nVARIABLE x\nF(a, b) == a + a\nInit == x = 0\nNext == UNCHANGED x\nInv == F(x, Head(<<>>)) = 2 * x\n====\n",
+  "config": "INIT Init\nNEXT Next\nINVARIANT Inv\nCHECK_DEADLOCK FALSE\n",
+  "irVersion": 2
+ },
+ {
+  "name": "layers-val V3 2",
+  "source": "---- MODULE V3 ----\nEXTENDS Integers\nVARIABLE x\nVal == LET v0 == 1 IN LET v1 == v0 * v0 IN LET v2 == v1 * v1 IN v2\nInit == x = Val\nNext == x' = x\nInv == x = 1\n====\n",
+  "config": "INIT Init\nNEXT Next\nINVARIANT Inv\nCHECK_DEADLOCK FALSE\n"
+ },
+ {
+  "name": "layers-val V3 18",
+  "source": "---- MODULE V3 ----\nEXTENDS Integers\nVARIABLE x\nVal == LET v0 == 1 IN LET v1 == v0 * v0 IN LET v2 == v1 * v1 IN LET v3 == v2 * v2 IN LET v4 == v3 * v3 IN LET v5 == v4 * v4 IN LET v6 == v5 * v5 IN LET v7 == v6 * v6 IN LET v8 == v7 * v7 IN LET v9 == v8 * v8 IN LET v10 == v9 * v9 IN LET v11 == v10 * v10 IN LET v12 == v11 * v11 IN LET v13 == v12 * v12 IN LET v14 == v13 * v13 IN LET v15 == v14 * v14 IN LET v16 == v15 * v15 IN LET v17 == v16 * v16 IN LET v18 == v17 * v17 IN v18\nInit == x = Val\nNext == x' = x\nInv == x = 1\n====\n",
+  "config": "INIT Init\nNEXT Next\nINVARIANT Inv\nCHECK_DEADLOCK FALSE\n"
+ },
+ {
+  "name": "layers-val V3 31",
+  "source": "---- MODULE V3 ----\nEXTENDS Integers\nVARIABLE x\nVal == LET v0 == 1 IN LET v1 == v0 * v0 IN LET v2 == v1 * v1 IN LET v3 == v2 * v2 IN LET v4 == v3 * v3 IN LET v5 == v4 * v4 IN LET v6 == v5 * v5 IN LET v7 == v6 * v6 IN LET v8 == v7 * v7 IN LET v9 == v8 * v8 IN LET v10 == v9 * v9 IN LET v11 == v10 * v10 IN LET v12 == v11 * v11 IN LET v13 == v12 * v12 IN LET v14 == v13 * v13 IN LET v15 == v14 * v14 IN LET v16 == v15 * v15 IN LET v17 == v16 * v16 IN LET v18 == v17 * v17 IN LET v19 == v18 * v18 IN LET v20 == v19 * v19 IN LET v21 == v20 * v20 IN LET v22 == v21 * v21 IN LET v23 == v22 * v22 IN LET v24 == v23 * v23 IN LET v25 == v24 * v24 IN LET v26 == v25 * v25 IN LET v27 == v26 * v26 IN LET v28 == v27 * v27 IN LET v29 == v28 * v28 IN LET v30 == v29 * v29 IN LET v31 == v30 * v30 IN v31\nInit == x = Val\nNext == x' = x\nInv == x = 1\n====\n",
+  "config": "INIT Init\nNEXT Next\nINVARIANT Inv\nCHECK_DEADLOCK FALSE\n"
+ },
+ {
+  "name": "layers-val V3 36",
+  "source": "---- MODULE V3 ----\nEXTENDS Integers\nVARIABLE x\nVal == LET v0 == 1 IN LET v1 == v0 * v0 IN LET v2 == v1 * v1 IN LET v3 == v2 * v2 IN LET v4 == v3 * v3 IN LET v5 == v4 * v4 IN LET v6 == v5 * v5 IN LET v7 == v6 * v6 IN LET v8 == v7 * v7 IN LET v9 == v8 * v8 IN LET v10 == v9 * v9 IN LET v11 == v10 * v10 IN LET v12 == v11 * v11 IN LET v13 == v12 * v12 IN LET v14 == v13 * v13 IN LET v15 == v14 * v14 IN LET v16 == v15 * v15 IN LET v17 == v16 * v16 IN LET v18 == v17 * v17 IN LET v19 == v18 * v18 IN LET v20 == v19 * v19 IN LET v21 == v20 * v20 IN LET v22 == v21 * v21 IN LET v23 == v22 * v22 IN LET v24 == v23 * v23 IN LET v25 == v24 * v24 IN LET v26 == v25 * v25 IN LET v27 == v26 * v26 IN LET v28 == v27 * v27 IN LET v29 == v28 * v28 IN LET v30 == v29 * v29 IN LET v31 == v30 * v30 IN LET v32 == v31 * v31 IN LET v33 == v32 * v32 IN LET v34 == v33 * v33 IN LET v35 == v34 * v34 IN LET v36 == v35 * v35 IN v36\nInit == x = Val\nNext == x' = x\nInv == x = 1\n====\n",
+  "config": "INIT Init\nNEXT Next\nINVARIANT Inv\nCHECK_DEADLOCK FALSE\n"
+ },
+ {
+  "name": "recursive-if-54-from-3",
+  "source": "---- MODULE NestingChains ----\nEXTENDS Integers\nVARIABLE x\nInit == x = 0\nNext == x' = IF x < 5 THEN x + 1 ELSE 0\nRECURSIVE R(_)\nR(n) == IF x = 1000 THEN FALSE ELSE IF x = 1001 THEN FALSE ELSE IF x = 1002 THEN FALSE ELSE IF x = 1003 THEN FALSE ELSE IF x = 1004 THEN FALSE ELSE IF x = 1005 THEN FALSE ELSE IF x = 1006 THEN FALSE ELSE IF x = 1007 THEN FALSE ELSE IF x = 1008 THEN FALSE ELSE IF x = 1009 THEN FALSE ELSE IF x = 1010 THEN FALSE ELSE IF x = 1011 THEN FALSE ELSE IF x = 1012 THEN FALSE ELSE IF x = 1013 THEN FALSE ELSE IF x = 1014 THEN FALSE ELSE IF x = 1015 THEN FALSE ELSE IF x = 1016 THEN FALSE ELSE IF x = 1017 THEN FALSE ELSE IF x = 1018 THEN FALSE ELSE IF x = 1019 THEN FALSE ELSE IF x = 1020 THEN FALSE ELSE IF x = 1021 THEN FALSE ELSE IF x = 1022 THEN FALSE ELSE IF x = 1023 THEN FALSE ELSE IF x = 1024 THEN FALSE ELSE IF x = 1025 THEN FALSE ELSE IF x = 1026 THEN FALSE ELSE IF x = 1027 THEN FALSE ELSE IF x = 1028 THEN FALSE ELSE IF x = 1029 THEN FALSE ELSE IF x = 1030 THEN FALSE ELSE IF x = 1031 THEN FALSE ELSE IF x = 1032 THEN FALSE ELSE IF x = 1033 THEN FALSE ELSE IF x = 1034 THEN FALSE ELSE IF x = 1035 THEN FALSE ELSE IF x = 1036 THEN FALSE ELSE IF x = 1037 THEN FALSE ELSE IF x = 1038 THEN FALSE ELSE IF x = 1039 THEN FALSE ELSE IF x = 1040 THEN FALSE ELSE IF x = 1041 THEN FALSE ELSE IF x = 1042 THEN FALSE ELSE IF x = 1043 THEN FALSE ELSE IF x = 1044 THEN FALSE ELSE IF x = 1045 THEN FALSE ELSE IF x = 1046 THEN FALSE ELSE IF x = 1047 THEN FALSE ELSE IF x = 1048 THEN FALSE ELSE IF x = 1049 THEN FALSE ELSE IF x = 1050 THEN FALSE ELSE IF x = 1051 THEN FALSE ELSE IF x = 1052 THEN FALSE ELSE IF x = 1053 THEN FALSE ELSE IF n = 0 THEN x >= 0 ELSE R(n - 1)\nInv == R(3)\n====\n",
+  "config": "INIT Init\nNEXT Next\nINVARIANT Inv\nCHECK_DEADLOCK FALSE\n"
+ },
+ {
+  "name": "recursive-plain-from-3",
+  "source": "---- MODULE NestingChains ----\nEXTENDS Integers\nVARIABLE x\nInit == x = 0\nNext == x' = IF x < 5 THEN x + 1 ELSE 0\nRECURSIVE R(_)\nR(n) == IF n = 0 THEN x >= 0 ELSE R(n - 1)\nInv == R(3)\n====\n",
+  "config": "INIT Init\nNEXT Next\nINVARIANT Inv\nCHECK_DEADLOCK FALSE\n"
+ },
+ {
+  "name": "recursive-if-54-from-30",
+  "source": "---- MODULE NestingChains ----\nEXTENDS Integers\nVARIABLE x\nInit == x = 0\nNext == x' = IF x < 5 THEN x + 1 ELSE 0\nRECURSIVE R(_)\nR(n) == IF x = 1000 THEN FALSE ELSE IF x = 1001 THEN FALSE ELSE IF x = 1002 THEN FALSE ELSE IF x = 1003 THEN FALSE ELSE IF x = 1004 THEN FALSE ELSE IF x = 1005 THEN FALSE ELSE IF x = 1006 THEN FALSE ELSE IF x = 1007 THEN FALSE ELSE IF x = 1008 THEN FALSE ELSE IF x = 1009 THEN FALSE ELSE IF x = 1010 THEN FALSE ELSE IF x = 1011 THEN FALSE ELSE IF x = 1012 THEN FALSE ELSE IF x = 1013 THEN FALSE ELSE IF x = 1014 THEN FALSE ELSE IF x = 1015 THEN FALSE ELSE IF x = 1016 THEN FALSE ELSE IF x = 1017 THEN FALSE ELSE IF x = 1018 THEN FALSE ELSE IF x = 1019 THEN FALSE ELSE IF x = 1020 THEN FALSE ELSE IF x = 1021 THEN FALSE ELSE IF x = 1022 THEN FALSE ELSE IF x = 1023 THEN FALSE ELSE IF x = 1024 THEN FALSE ELSE IF x = 1025 THEN FALSE ELSE IF x = 1026 THEN FALSE ELSE IF x = 1027 THEN FALSE ELSE IF x = 1028 THEN FALSE ELSE IF x = 1029 THEN FALSE ELSE IF x = 1030 THEN FALSE ELSE IF x = 1031 THEN FALSE ELSE IF x = 1032 THEN FALSE ELSE IF x = 1033 THEN FALSE ELSE IF x = 1034 THEN FALSE ELSE IF x = 1035 THEN FALSE ELSE IF x = 1036 THEN FALSE ELSE IF x = 1037 THEN FALSE ELSE IF x = 1038 THEN FALSE ELSE IF x = 1039 THEN FALSE ELSE IF x = 1040 THEN FALSE ELSE IF x = 1041 THEN FALSE ELSE IF x = 1042 THEN FALSE ELSE IF x = 1043 THEN FALSE ELSE IF x = 1044 THEN FALSE ELSE IF x = 1045 THEN FALSE ELSE IF x = 1046 THEN FALSE ELSE IF x = 1047 THEN FALSE ELSE IF x = 1048 THEN FALSE ELSE IF x = 1049 THEN FALSE ELSE IF x = 1050 THEN FALSE ELSE IF x = 1051 THEN FALSE ELSE IF x = 1052 THEN FALSE ELSE IF x = 1053 THEN FALSE ELSE IF n = 0 THEN x >= 0 ELSE R(n - 1)\nInv == R(30)\n====\n",
+  "config": "INIT Init\nNEXT Next\nINVARIANT Inv\nCHECK_DEADLOCK FALSE\n"
+ },
+ {
+  "name": "recursive-plain-from-30",
+  "source": "---- MODULE NestingChains ----\nEXTENDS Integers\nVARIABLE x\nInit == x = 0\nNext == x' = IF x < 5 THEN x + 1 ELSE 0\nRECURSIVE R(_)\nR(n) == IF n = 0 THEN x >= 0 ELSE R(n - 1)\nInv == R(30)\n====\n",
+  "config": "INIT Init\nNEXT Next\nINVARIANT Inv\nCHECK_DEADLOCK FALSE\n"
+ },
+ {
+  "name": "recursive-if-54-from-40",
+  "source": "---- MODULE NestingChains ----\nEXTENDS Integers\nVARIABLE x\nInit == x = 0\nNext == x' = IF x < 5 THEN x + 1 ELSE 0\nRECURSIVE R(_)\nR(n) == IF x = 1000 THEN FALSE ELSE IF x = 1001 THEN FALSE ELSE IF x = 1002 THEN FALSE ELSE IF x = 1003 THEN FALSE ELSE IF x = 1004 THEN FALSE ELSE IF x = 1005 THEN FALSE ELSE IF x = 1006 THEN FALSE ELSE IF x = 1007 THEN FALSE ELSE IF x = 1008 THEN FALSE ELSE IF x = 1009 THEN FALSE ELSE IF x = 1010 THEN FALSE ELSE IF x = 1011 THEN FALSE ELSE IF x = 1012 THEN FALSE ELSE IF x = 1013 THEN FALSE ELSE IF x = 1014 THEN FALSE ELSE IF x = 1015 THEN FALSE ELSE IF x = 1016 THEN FALSE ELSE IF x = 1017 THEN FALSE ELSE IF x = 1018 THEN FALSE ELSE IF x = 1019 THEN FALSE ELSE IF x = 1020 THEN FALSE ELSE IF x = 1021 THEN FALSE ELSE IF x = 1022 THEN FALSE ELSE IF x = 1023 THEN FALSE ELSE IF x = 1024 THEN FALSE ELSE IF x = 1025 THEN FALSE ELSE IF x = 1026 THEN FALSE ELSE IF x = 1027 THEN FALSE ELSE IF x = 1028 THEN FALSE ELSE IF x = 1029 THEN FALSE ELSE IF x = 1030 THEN FALSE ELSE IF x = 1031 THEN FALSE ELSE IF x = 1032 THEN FALSE ELSE IF x = 1033 THEN FALSE ELSE IF x = 1034 THEN FALSE ELSE IF x = 1035 THEN FALSE ELSE IF x = 1036 THEN FALSE ELSE IF x = 1037 THEN FALSE ELSE IF x = 1038 THEN FALSE ELSE IF x = 1039 THEN FALSE ELSE IF x = 1040 THEN FALSE ELSE IF x = 1041 THEN FALSE ELSE IF x = 1042 THEN FALSE ELSE IF x = 1043 THEN FALSE ELSE IF x = 1044 THEN FALSE ELSE IF x = 1045 THEN FALSE ELSE IF x = 1046 THEN FALSE ELSE IF x = 1047 THEN FALSE ELSE IF x = 1048 THEN FALSE ELSE IF x = 1049 THEN FALSE ELSE IF x = 1050 THEN FALSE ELSE IF x = 1051 THEN FALSE ELSE IF x = 1052 THEN FALSE ELSE IF x = 1053 THEN FALSE ELSE IF n = 0 THEN x >= 0 ELSE R(n - 1)\nInv == R(40)\n====\n",
+  "config": "INIT Init\nNEXT Next\nINVARIANT Inv\nCHECK_DEADLOCK FALSE\n"
+ },
+ {
+  "name": "recursive-plain-from-40",
+  "source": "---- MODULE NestingChains ----\nEXTENDS Integers\nVARIABLE x\nInit == x = 0\nNext == x' = IF x < 5 THEN x + 1 ELSE 0\nRECURSIVE R(_)\nR(n) == IF n = 0 THEN x >= 0 ELSE R(n - 1)\nInv == R(40)\n====\n",
+  "config": "INIT Init\nNEXT Next\nINVARIANT Inv\nCHECK_DEADLOCK FALSE\n"
+ },
+ {
+  "name": "recursive-if-54-from-60",
+  "source": "---- MODULE NestingChains ----\nEXTENDS Integers\nVARIABLE x\nInit == x = 0\nNext == x' = IF x < 5 THEN x + 1 ELSE 0\nRECURSIVE R(_)\nR(n) == IF x = 1000 THEN FALSE ELSE IF x = 1001 THEN FALSE ELSE IF x = 1002 THEN FALSE ELSE IF x = 1003 THEN FALSE ELSE IF x = 1004 THEN FALSE ELSE IF x = 1005 THEN FALSE ELSE IF x = 1006 THEN FALSE ELSE IF x = 1007 THEN FALSE ELSE IF x = 1008 THEN FALSE ELSE IF x = 1009 THEN FALSE ELSE IF x = 1010 THEN FALSE ELSE IF x = 1011 THEN FALSE ELSE IF x = 1012 THEN FALSE ELSE IF x = 1013 THEN FALSE ELSE IF x = 1014 THEN FALSE ELSE IF x = 1015 THEN FALSE ELSE IF x = 1016 THEN FALSE ELSE IF x = 1017 THEN FALSE ELSE IF x = 1018 THEN FALSE ELSE IF x = 1019 THEN FALSE ELSE IF x = 1020 THEN FALSE ELSE IF x = 1021 THEN FALSE ELSE IF x = 1022 THEN FALSE ELSE IF x = 1023 THEN FALSE ELSE IF x = 1024 THEN FALSE ELSE IF x = 1025 THEN FALSE ELSE IF x = 1026 THEN FALSE ELSE IF x = 1027 THEN FALSE ELSE IF x = 1028 THEN FALSE ELSE IF x = 1029 THEN FALSE ELSE IF x = 1030 THEN FALSE ELSE IF x = 1031 THEN FALSE ELSE IF x = 1032 THEN FALSE ELSE IF x = 1033 THEN FALSE ELSE IF x = 1034 THEN FALSE ELSE IF x = 1035 THEN FALSE ELSE IF x = 1036 THEN FALSE ELSE IF x = 1037 THEN FALSE ELSE IF x = 1038 THEN FALSE ELSE IF x = 1039 THEN FALSE ELSE IF x = 1040 THEN FALSE ELSE IF x = 1041 THEN FALSE ELSE IF x = 1042 THEN FALSE ELSE IF x = 1043 THEN FALSE ELSE IF x = 1044 THEN FALSE ELSE IF x = 1045 THEN FALSE ELSE IF x = 1046 THEN FALSE ELSE IF x = 1047 THEN FALSE ELSE IF x = 1048 THEN FALSE ELSE IF x = 1049 THEN FALSE ELSE IF x = 1050 THEN FALSE ELSE IF x = 1051 THEN FALSE ELSE IF x = 1052 THEN FALSE ELSE IF x = 1053 THEN FALSE ELSE IF n = 0 THEN x >= 0 ELSE R(n - 1)\nInv == R(60)\n====\n",
+  "config": "INIT Init\nNEXT Next\nINVARIANT Inv\nCHECK_DEADLOCK FALSE\n"
+ },
+ {
+  "name": "recursive-plain-from-60",
+  "source": "---- MODULE NestingChains ----\nEXTENDS Integers\nVARIABLE x\nInit == x = 0\nNext == x' = IF x < 5 THEN x + 1 ELSE 0\nRECURSIVE R(_)\nR(n) == IF n = 0 THEN x >= 0 ELSE R(n - 1)\nInv == R(60)\n====\n",
+  "config": "INIT Init\nNEXT Next\nINVARIANT Inv\nCHECK_DEADLOCK FALSE\n"
+ }
+]

@@ -1,7 +1,8 @@
-use super::{CallFrame, EvalContext, Values};
+use super::{CallFrame, EvalContext, MEMO_NODE_LIMIT, Memo, Reusable, Slots, Values};
 use crate::CoreError;
 use crate::ir::{Expression, Scalar};
 use crate::safety_values::Arena;
+use std::cell::RefCell;
 use std::sync::Arc;
 
 struct Snapshot {
@@ -10,10 +11,11 @@ struct Snapshot {
     locals: Vec<Scalar>,
     old: Option<Scalar>,
     prime: bool,
-    frame: Option<Arc<CallFrame>>,
+    frame: Option<CallFrame>,
     evaluation_depth: u16,
     forwarded: u16,
     recursive: bool,
+    reuse: bool,
 }
 
 impl Snapshot {
@@ -24,10 +26,11 @@ impl Snapshot {
             locals: context.locals.to_vec(),
             old: context.old,
             prime: context.prime,
-            frame: context.frame.cloned().map(Arc::new),
+            frame: context.frame.cloned(),
             evaluation_depth: context.evaluation_depth,
             forwarded: context.forwarded,
             recursive: context.recursive,
+            reuse: context.reuse,
         }
     }
 
@@ -38,10 +41,11 @@ impl Snapshot {
             locals: &self.locals,
             old: self.old,
             prime: self.prime,
-            frame: self.frame.as_deref(),
+            frame: self.frame.as_ref(),
             evaluation_depth: self.evaluation_depth,
             forwarded: self.forwarded,
             recursive: self.recursive,
+            reuse: self.reuse,
         }
     }
 }
@@ -56,6 +60,72 @@ pub(super) struct LazyFunction {
     domains: Vec<(Values, Option<usize>)>,
     body: Arc<Expression>,
     snapshot: Snapshot,
+}
+
+#[derive(Clone)]
+pub(super) enum FlatFunction {
+    Scalar(Scalar),
+    Composite(Vec<(Scalar, FlatFunction)>),
+}
+
+impl FlatFunction {
+    fn from_function(function: &FunctionValue) -> Option<Self> {
+        Some(match function {
+            FunctionValue::Scalar(value) => Self::Scalar(*value),
+            FunctionValue::Lazy(_) => return None,
+            FunctionValue::Composite(entries) => Self::Composite(
+                entries
+                    .iter()
+                    .map(|(key, value)| Some((*key, Self::from_function(value)?)))
+                    .collect::<Option<_>>()?,
+            ),
+        })
+    }
+
+    fn into_function(self) -> FunctionValue {
+        match self {
+            Self::Scalar(value) => FunctionValue::Scalar(value),
+            Self::Composite(entries) => FunctionValue::Composite(
+                entries
+                    .into_iter()
+                    .map(|(key, value)| (key, value.into_function()))
+                    .collect(),
+            ),
+        }
+    }
+}
+
+impl FunctionValue {
+    fn fits_memo(&self, arena: &Arena, remaining: &mut usize) -> bool {
+        match self {
+            Self::Scalar(value) => arena.spend_value_nodes(*value, remaining),
+            Self::Lazy(_) => false,
+            Self::Composite(entries) => {
+                let Some(left) = remaining.checked_sub(1) else {
+                    return false;
+                };
+                *remaining = left;
+                entries.iter().all(|(key, value)| {
+                    arena.spend_value_nodes(*key, remaining) && value.fits_memo(arena, remaining)
+                })
+            }
+        }
+    }
+}
+
+impl Reusable for FunctionValue {
+    type Stored = FlatFunction;
+    fn argument_memo(slots: &Slots) -> Option<&RefCell<Memo<FlatFunction>>> {
+        Some(&slots.function)
+    }
+    fn recall(stored: FlatFunction) -> Self {
+        stored.into_function()
+    }
+    fn remember(&self, arena: &Arena) -> Option<FlatFunction> {
+        self.fits_memo(arena, &mut { MEMO_NODE_LIMIT })
+            .then(|| FlatFunction::from_function(self))
+            .flatten()
+    }
 }
 
 impl Expression {
