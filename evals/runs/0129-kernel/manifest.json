@@ -1,0 +1,41 @@
+{
+ "plan": "0129-work-width",
+ "planSha256": "63cda3191c703f4efeee0971edefa0181eeff3e61e310b22baa9056c47f71136",
+ "planSha256AtStart": "158378cf639f288bc192f6b7469a19ef00ad158f0a6444ed1e2e1afa7209b0cc",
+ "baseRevision": "39f7fbfb5f0976fa2dfc7f6b3a6165fa7ced861c",
+ "run": "0129-kernel-r2 (the first attempt 0129-kernel failed at once: the binary-name argument was missing; no output)",
+ "metadata": [
+  {
+   "binarySha256": "12c143b45926644a7a9a2644f53972ed05efedc13e49b0874e66043b49c39877",
+   "benchSha256": "2c98a88b5767c9ce73fc0e17c3622baf1c1925624e4b8ff1842a5f1513c79c7b"
+  },
+  {
+   "binarySha256": "00c9d94490a1264f369a3635f37fb1dbda6bebbc290844b78750e134780c9eab",
+   "benchSha256": "fd397e425869deed5be9192e5f0fd9457299e6a6f2c8d4881c70dc2f352d74c3"
+  }
+ ],
+ "benchSha256Before": "2c98a88b5767c9ce73fc0e17c3622baf1c1925624e4b8ff1842a5f1513c79c7b",
+ "benchSha256After": "fd397e425869deed5be9192e5f0fd9457299e6a6f2c8d4881c70dc2f352d74c3",
+ "benchmarksRsDiffSha256": "322f37b45955e203e834c3749ce1f9823f224a6a6718143dfad7372c32af0455",
+ "driverCopyDiffSha256": "ac5a1a9035f8da8ce926e657dcafe5e146a8cdb2e5a19e28e31b3007e7221b78",
+ "inputSha256": "a9df6debe79bf441a8ff51b48f352077d3d6804d12e58afc962cb34365569f25",
+ "sampleSize": 20,
+ "warmupMs": 500,
+ "measurementMs": 1000,
+ "order": [
+  "before",
+  "after",
+  "after",
+  "before"
+ ],
+ "cpu": "Apple M5 Pro",
+ "loadPrecondition": "1-minute load below 7 (15 logical cores minus 8) before the run",
+ "loadBefore1_5_15": "6.51 6.15 8.20",
+ "loadAfter1_5_15": "4.23 5.50 7.69",
+ "ratioMin": 0.9058121149431033,
+ "ratioMax": 1.0346375826961762,
+ "functionsAtOrAbove1.10": 0,
+ "recheck": "not triggered",
+ "removedFiles": 454,
+ "removedBytes": 231094
+}

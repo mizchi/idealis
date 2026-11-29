@@ -1,0 +1,11 @@
+--- a/crates/idealis-check/src/checkers.rs
++++ b/crates/idealis-check/src/checkers.rs
+@@ -208,7 +208,7 @@
+         let result = match program.check(idealis_core::SafetyBounds {
+             max_depth: 1_000,
+             max_states: u32::try_from(budget.states).unwrap_or(u32::MAX),
+-            max_work: budget.work,
++            max_work: u64::from(u32::try_from(budget.work).unwrap_or(u32::MAX)),
+             max_temporal_nodes: (question.kind == Kind::Temporal)
+                 .then_some(u32::try_from(budget.states).unwrap_or(u32::MAX)),
+         }) {

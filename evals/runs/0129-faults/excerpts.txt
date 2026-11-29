@@ -1,0 +1,232 @@
+== fault-F1-R5.log
+✖ work width Wasm Rust frontend check-tla keeps its response across maxWork values (23.474542ms)
+✖ work width Wasm TS frontend check-safety keeps its response across maxWork values (16.417709ms)
+✖ work width Wasm prepared check keeps its response across maxWork values (7.525584ms)
+✖ work width Wasm coverage keeps its response across maxWork values (7.907ms)
+✖ failing tests:
+✖ work width Wasm Rust frontend check-tla keeps its response across maxWork values (23.474542ms)
+  AssertionError [ERR_ASSERTION]: 4294977296
+✖ work width Wasm TS frontend check-safety keeps its response across maxWork values (16.417709ms)
+  AssertionError [ERR_ASSERTION]: 4294977296
+✖ work width Wasm prepared check keeps its response across maxWork values (7.525584ms)
+  AssertionError [ERR_ASSERTION]: 4294977296
+✖ work width Wasm coverage keeps its response across maxWork values (7.907ms)
+  AssertionError [ERR_ASSERTION]: 4294977296
+
+== fault-F2-R1.log
+test worker_side_cost_keeps_check_safety_parallel_across_widths ... FAILED
+test worker_side_cost_keeps_two_worker_check_safety_across_widths ... FAILED
+thread 'worker_side_cost_keeps_check_safety_parallel_across_widths' (252676521) panicked at tests/work_width.rs:112:9:
+assertion `left == right` failed: check-safety-parallel maxWork 4294977296
+  left: "{\"kind\":\"safety\",\"result\":{\"depth\":7,\"generated\":173,\"reason\":\"work\",\"states\":87,\"status\":\"bounded\",\"violation\":null,\"work\":10003}}"
+ right: "{\"kind\":\"safety\",\"result\":{\"depth\":30,\"generated\":3631,\"reason\":null,\"states\":1331,\"status\":\"complete\",\"violation\":null,\"work\":204978}}"
+thread 'worker_side_cost_keeps_two_worker_check_safety_across_widths' (252676523) panicked at tests/work_width.rs:112:9:
+assertion `left == right` failed: check-safety-2 maxWork 4294977296
+  left: "{\"kind\":\"safety\",\"result\":{\"depth\":7,\"generated\":173,\"reason\":\"work\",\"states\":87,\"status\":\"bounded\",\"violation\":null,\"work\":10003}}"
+ right: "{\"kind\":\"safety\",\"result\":{\"depth\":30,\"generated\":3631,\"reason\":null,\"states\":1331,\"status\":\"complete\",\"violation\":null,\"work\":204978}}"
+test result: FAILED. 24 passed; 2 failed; 3 ignored; 0 measured; 0 filtered out; finished in 1.08s
+
+== fault-F3-R6.log
+test work_width_sequential_check_completes_with_the_fixed_tlc_counts ... FAILED
+test work_width_four_workers_complete_with_the_fixed_tlc_counts ... FAILED
+thread 'work_width_sequential_check_completes_with_the_fixed_tlc_counts' (252733810) panicked at tests/work_width.rs:357:5:
+assertion `left == right` failed
+  left: Object {"kind": String("safety"), "result": Object {"depth": Number(450), "generated": Number(10260451), "reason": Null, "states": Number(3442951), "status": String("complete"), "violation": Null, "work": Number(4294967295)}}
+ right: Object {"kind": String("safety"), "result": Object {"depth": Number(450), "generated": Number(10260451), "reason": Null, "states": Number(3442951), "status": String("complete"), "violation": Null, "work": Number(4530651209)}}
+thread 'work_width_four_workers_complete_with_the_fixed_tlc_counts' (252733809) panicked at tests/work_width.rs:375:5:
+test result: FAILED. 1 passed; 2 failed; 0 ignored; 0 measured; 26 filtered out; finished in 51.86s
+
+== fault-F4-R7.log
+test checkers::tests::work_width_budget_beyond_u32_completes_the_search ... FAILED
+thread 'checkers::tests::work_width_budget_beyond_u32_completes_the_search' (252753862) panicked at src/checkers.rs:423:9:
+assertion `left == right` failed: Answer { question: "Known", checker: "explicit", verdict: Unknown, coverage: Complete, depth: None, detail: Some("bounded"), diagnostics: [Budget { resource: "work" }], lasso: None }
+  left: Unknown
+ right: Holds
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 1 filtered out; finished in 51.86s
+
+== fault-F4-R7b.log
+test checkers::tests::work_width_budget_beyond_the_wire_range_is_an_error_not_a_truncation ... FAILED
+thread 'checkers::tests::work_width_budget_beyond_the_wire_range_is_an_error_not_a_truncation' (252749054) panicked at src/checkers.rs:437:9:
+assertion `left == right` failed: Answer { question: "Known", checker: "explicit", verdict: Holds, coverage: Complete, depth: None, detail: None, diagnostics: [], lasso: None }
+  left: Holds
+ right: Error
+test result: FAILED. 0 passed; 1 failed; 1 ignored; 0 measured; 0 filtered out; finished in 0.01s
+
+== fault-F5-R1.log
+test refusals::check_safety_coverage ... FAILED
+test refusals::check_prepared_safety_batch ... FAILED
+test the_rust_api_refuses_the_same_widths_as_the_wire ... FAILED
+test refusals::check_prepared_safety ... FAILED
+test refusals::check_safety_with_one_worker ... FAILED
+test refusals::check_safety_parallel ... FAILED
+test refusals::check_safety_with_two_workers ... FAILED
+test an_engine_keeps_answering_after_a_refusal ... FAILED
+test refusals::check_tla ... FAILED
+test a_refused_job_is_reported_at_its_position_in_a_batch ... FAILED
+test refusals::check_safety_incremental ... FAILED
+thread 'refusals::check_safety_coverage' (252782709) panicked at tests/work_width.rs:131:9:
+assertion `left == right` failed: check-safety-coverage maxWork 9007199254740992
+  left: Object {"kind": String("safety-coverage"), "report": Object {"coverage": Object {"initial": Array [Object {"attempts": Number(1), "distinct": Number(1), "enabled": Number(1), "generated": Number(1), "name": String("Init"), "work": N
+
+== fault-F5-R5.log
+✖ work width Wasm Rust frontend check-tla refuses maxWork 2^53 with a typed protocol error (2.800167ms)
+✖ work width Wasm TS frontend check-safety refuses maxWork 2^53 with a typed protocol error (2.954833ms)
+✖ work width Wasm prepared check refuses maxWork 2^53 with a typed protocol error (2.967666ms)
+✖ work width Wasm coverage refuses maxWork 2^53 with a typed protocol error (2.924375ms)
+✖ work width Wasm answers the TLC counts and keeps working after a refusal (5.22325ms)
+✖ work width native Rust frontend check-tla refuses maxWork 2^53 with a typed protocol error (1.546ms)
+✖ work width native TS frontend check-safety refuses maxWork 2^53 with a typed protocol error (1.724959ms)
+✖ work width native prepared check refuses maxWork 2^53 with a typed protocol error (1.643708ms)
+✖ work width native coverage refuses maxWork 2^53 with a typed protocol error (1.505916ms)
+✖ work width native answers the TLC counts and keeps working after a refusal (2.575083ms)
+✖ failing tests:
+✖ work width Wasm Rust frontend check-tla refuses maxWork 2^53 with a typed protocol error (2.800167ms)
+  AssertionError [ERR_ASSERTION]: Missing expected rejection (isRefusal).
+✖ work width Wasm TS frontend check-safety refuses maxWork 2^53 with a typed protocol error (2.954833ms)
+
+== fault-F5-R7b.log
+test checkers::tests::work_width_budget_beyond_the_wire_range_is_an_error_not_a_truncation ... FAILED
+thread 'checkers::tests::work_width_budget_beyond_the_wire_range_is_an_error_not_a_truncation' (252785210) panicked at src/checkers.rs:437:9:
+assertion `left == right` failed: Answer { question: "Known", checker: "explicit", verdict: Holds, coverage: Complete, depth: None, detail: None, diagnostics: [], lasso: None }
+  left: Holds
+ right: Error
+test result: FAILED. 0 passed; 1 failed; 1 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+== fault-F6-R1.log
+test refusals::check_safety_with_one_worker ... FAILED
+test refusals::check_tla ... FAILED
+test an_engine_keeps_answering_after_a_refusal ... FAILED
+test refusals::check_prepared_safety_batch ... FAILED
+test refusals::check_prepared_safety ... FAILED
+test refusals::check_safety_coverage ... FAILED
+test the_rust_api_refuses_the_same_widths_as_the_wire ... FAILED
+test refusals::check_safety_parallel ... FAILED
+test refusals::check_safety_with_two_workers ... FAILED
+test a_refused_job_is_reported_at_its_position_in_a_batch ... FAILED
+test refusals::check_safety_incremental ... FAILED
+thread 'refusals::check_safety_with_one_worker' (252801080) panicked at tests/work_width.rs:131:9:
+assertion `left == right` failed: check-safety-1 maxWork 9007199254740992
+  left: Object {"kind": String("safety"), "result": Object {"depth": Number(30), "generated": Number(3631), "reason": Null, "states": Number(1331), "status": String("complete"), "violation": Null, "work": Number(86449)}}
+
+== fault-F6-R5.log
+✖ work width Wasm Rust frontend check-tla refuses maxWork 2^53 with a typed protocol error (2.786666ms)
+✖ work width Wasm TS frontend check-safety refuses maxWork 2^53 with a typed protocol error (2.891334ms)
+✖ work width Wasm prepared check refuses maxWork 2^53 with a typed protocol error (2.989875ms)
+✖ work width Wasm coverage refuses maxWork 2^53 with a typed protocol error (2.92025ms)
+✖ work width Wasm answers the TLC counts and keeps working after a refusal (5.203ms)
+✖ work width native Rust frontend check-tla refuses maxWork 2^53 with a typed protocol error (1.556625ms)
+✖ work width native TS frontend check-safety refuses maxWork 2^53 with a typed protocol error (1.685792ms)
+✖ work width native prepared check refuses maxWork 2^53 with a typed protocol error (1.543ms)
+✖ work width native coverage refuses maxWork 2^53 with a typed protocol error (1.505125ms)
+✖ work width native answers the TLC counts and keeps working after a refusal (2.658708ms)
+✖ failing tests:
+✖ work width Wasm Rust frontend check-tla refuses maxWork 2^53 with a typed protocol error (2.786666ms)
+  AssertionError [ERR_ASSERTION]: Missing expected rejection (isRefusal).
+✖ work width Wasm TS frontend check-safety refuses maxWork 2^53 with a typed protocol error (2.891334ms)
+
+== fault-F6-R7b.log
+test checkers::tests::work_width_budget_beyond_the_wire_range_is_an_error_not_a_truncation ... FAILED
+thread 'checkers::tests::work_width_budget_beyond_the_wire_range_is_an_error_not_a_truncation' (252803534) panicked at src/checkers.rs:437:9:
+assertion `left == right` failed: Answer { question: "Known", checker: "explicit", verdict: Holds, coverage: Complete, depth: None, detail: None, diagnostics: [], lasso: None }
+  left: Holds
+ right: Error
+test result: FAILED. 0 passed; 1 failed; 1 ignored; 0 measured; 0 filtered out; finished in 0.01s
+
+== fault-F7-R4-r2.log
+   × safety results accept work-proportional counts up to the safe integer and keep states and depth at u32 1ms
+   × coverage accepts work-proportional counts up to the safe integer and keeps distinct at u32 0ms
+ FAIL  |core| tests/safety.vitest.test.ts > safety results accept work-proportional counts up to the safe integer and keep states and depth at u32
+PortableCoreError: Invalid safety result count
+     27|       throw new PortableCoreError("protocol", "Invalid safety result c…
+ FAIL  |core| tests/safety.vitest.test.ts > coverage accepts work-proportional counts up to the safe integer and keeps distinct at u32
+PortableCoreError: Invalid safety result count
+     27|       throw new PortableCoreError("protocol", "Invalid safety result c…
+
+== fault-F7-R4.log
+   × safety results accept work-proportional counts up to the safe integer and keep states and depth at u32 1ms
+   × coverage accepts work-proportional counts up to the safe integer and keeps distinct at u32 0ms
+ FAIL  |core| tests/safety.vitest.test.ts > safety results accept work-proportional counts up to the safe integer and keep states and depth at u32
+PortableCoreError: Invalid safety result count
+     27|       throw new PortableCoreError("protocol", "Invalid safety result c…
+ FAIL  |core| tests/safety.vitest.test.ts > coverage accepts work-proportional counts up to the safe integer and keeps distinct at u32
+PortableCoreError: Invalid safety result count
+     27|       throw new PortableCoreError("protocol", "Invalid safety result c…
+
+== fault-F7-R5.log
+✖ work width Wasm Rust frontend check-tla refuses maxWork 2^53 with a typed protocol error (3.07075ms)
+✖ work width Wasm TS frontend check-safety refuses maxWork 2^53 with a typed protocol error (3.061958ms)
+✖ work width Wasm prepared check refuses maxWork 2^53 with a typed protocol error (3.009292ms)
+✖ work width Wasm coverage refuses maxWork 2^53 with a typed protocol error (2.869958ms)
+✖ work width Wasm answers the TLC counts and keeps working after a refusal (5.220292ms)
+✖ work width native Rust frontend check-tla refuses maxWork 2^53 with a typed protocol error (1.258625ms)
+✖ work width native TS frontend check-safety refuses maxWork 2^53 with a typed protocol error (1.507583ms)
+✖ work width native prepared check refuses maxWork 2^53 with a typed protocol error (1.552792ms)
+✖ work width native coverage refuses maxWork 2^53 with a typed protocol error (1.495292ms)
+✖ work width native answers the TLC counts and keeps working after a refusal (2.527583ms)
+✖ failing tests:
+✖ work width Wasm Rust frontend check-tla refuses maxWork 2^53 with a typed protocol error (3.07075ms)
+  AssertionError [ERR_ASSERTION]: Missing expected rejection (isRefusal).
+✖ work width Wasm TS frontend check-safety refuses maxWork 2^53 with a typed protocol error (3.061958ms)
+
+== fault-F8-R4-r2.log
+   × safety results accept work-proportional counts up to the safe integer and keep states and depth at u32 1ms
+ FAIL  |core| tests/safety.vitest.test.ts > safety results accept work-proportional counts up to the safe integer and keep states and depth at u32
+AssertionError: Missing expected exception.
+
+== fault-F8-R4-r4.log
+   × safety results accept work-proportional counts up to the safe integer and keep states and depth at u32 1ms
+ FAIL  |core| tests/safety.vitest.test.ts > safety results accept work-proportional counts up to the safe integer and keep states and depth at u32
+AssertionError: Missing expected exception.
+
+== fault-F8-R4.log
+   × safety results accept work-proportional counts up to the safe integer and keep states and depth at u32 1ms
+ FAIL  |core| tests/safety.vitest.test.ts > safety results accept work-proportional counts up to the safe integer and keep states and depth at u32
+AssertionError: Missing expected exception.
+
+== fault-F8-R5.log
+✖ work width Wasm Rust frontend check-tla refuses maxWork 2^53 with a typed protocol error (2.812458ms)
+✖ work width Wasm TS frontend check-safety refuses maxWork 2^53 with a typed protocol error (2.852584ms)
+✖ work width Wasm prepared check refuses maxWork 2^53 with a typed protocol error (2.994417ms)
+✖ work width Wasm coverage refuses maxWork 2^53 with a typed protocol error (2.934209ms)
+✖ work width Wasm answers the TLC counts and keeps working after a refusal (5.211209ms)
+✖ work width native Rust frontend check-tla refuses maxWork 2^53 with a typed protocol error (1.299083ms)
+✖ work width native TS frontend check-safety refuses maxWork 2^53 with a typed protocol error (1.48225ms)
+✖ work width native prepared check refuses maxWork 2^53 with a typed protocol error (1.519875ms)
+✖ work width native coverage refuses maxWork 2^53 with a typed protocol error (1.550458ms)
+✖ work width native answers the TLC counts and keeps working after a refusal (2.564542ms)
+✖ failing tests:
+✖ work width Wasm Rust frontend check-tla refuses maxWork 2^53 with a typed protocol error (2.812458ms)
+  AssertionError [ERR_ASSERTION]: Missing expected rejection (isRefusal).
+✖ work width Wasm TS frontend check-safety refuses maxWork 2^53 with a typed protocol error (2.852584ms)
+
+== fault-F8b-R5.log
+✖ work width Wasm Rust frontend check-tla refuses maxWork 2^53 with a typed protocol error (2.841917ms)
+✖ work width Wasm TS frontend check-safety refuses maxWork 2^53 with a typed protocol error (2.936292ms)
+✖ work width Wasm prepared check refuses maxWork 2^53 with a typed protocol error (3.017958ms)
+✖ work width Wasm coverage refuses maxWork 2^53 with a typed protocol error (2.96025ms)
+✖ work width Wasm answers the TLC counts and keeps working after a refusal (5.229417ms)
+✖ work width native Rust frontend check-tla refuses maxWork 2^53 with a typed protocol error (1.269458ms)
+✖ work width native TS frontend check-safety refuses maxWork 2^53 with a typed protocol error (1.523333ms)
+✖ work width native prepared check refuses maxWork 2^53 with a typed protocol error (1.519875ms)
+✖ work width native coverage refuses maxWork 2^53 with a typed protocol error (1.543541ms)
+✖ work width native answers the TLC counts and keeps working after a refusal (2.501417ms)
+✖ failing tests:
+✖ work width Wasm Rust frontend check-tla refuses maxWork 2^53 with a typed protocol error (2.841917ms)
+  AssertionError [ERR_ASSERTION]: Missing expected rejection (isRefusal).
+✖ work width Wasm TS frontend check-safety refuses maxWork 2^53 with a typed protocol error (2.936292ms)
+
+== fault-F9-R8-r4.log
+test safety::coverage::tests::a_row_counts_past_the_u32_ceiling_in_one_record ... FAILED
+thread 'safety::coverage::tests::a_row_counts_past_the_u32_ceiling_in_one_record' (254123699) panicked at src/safety_coverage.rs:122:9:
+assertion `left == right` failed
+  left: 4999999999
+ right: 9294967295
+test result: FAILED. 1 passed; 1 failed; 0 ignored; 0 measured; 169 filtered out; finished in 0.00s
+
+== fault-F9ctl-fault-R8-r3.log
+test safety::coverage::tests::a_row_counts_past_the_u32_ceiling_in_one_record ... FAILED
+thread 'safety::coverage::tests::a_row_counts_past_the_u32_ceiling_in_one_record' (252908723) panicked at src/safety_coverage.rs:122:9:
+assertion `left == right` failed
+  left: 4999999999
+ right: 9294967295
+test result: FAILED. 1 passed; 1 failed; 0 ignored; 0 measured; 169 filtered out; finished in 0.00s

@@ -1,0 +1,17 @@
+--- a/crates/rtlc/src/safety_values.rs
++++ b/crates/rtlc/src/safety_values.rs
+@@ -168,12 +168,11 @@
+                 Err(work_exhausted())
+             };
+         }
+-        let count = count as u64;
+-        if count > self.maximum - self.work {
++        if count > (self.maximum - self.work) as usize {
+             self.work = self.maximum;
+             return Err(work_exhausted());
+         }
+-        self.work += count;
++        self.work += count as u64;
+         Ok(())
+     }
+     #[cfg(not(target_arch = "wasm32"))]

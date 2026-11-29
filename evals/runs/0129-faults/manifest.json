@@ -1,0 +1,585 @@
+{
+ "plan": "0129-work-width",
+ "planSha256": "63cda3191c703f4efeee0971edefa0181eeff3e61e310b22baa9056c47f71136",
+ "planSha256AtStart": "158378cf639f288bc192f6b7469a19ef00ad158f0a6444ed1e2e1afa7209b0cc",
+ "baseRevision": "39f7fbfb5f0976fa2dfc7f6b3a6165fa7ced861c",
+ "patchSha256": {
+  "F1": "279b21d8d7612526acd0cad7bba6e5340a7d933841f269a41ae29864f4bb4fbf",
+  "F2": "75a10c0b5fae5c3939426dff4745b901813f1120e5a8cdc01a8e37d68ea51c09",
+  "F3": "eb1c39213871b52644a47a6223ef449827ca39f111b5bec224f7b9d9ff1f149f",
+  "F4": "d82ec71dfce5b4e1429a2ef2d5fe070898019b901287226925adb6bb8520e790",
+  "F5": "f2464b8281bc4e84b37062fee360e1d8a4dc90a2b56b234afb7d511f5d5e9c3c",
+  "F6": "aa7da9ecc67fd140bbaca960d84e92e4d38c09dfde902c3dd47ae8237036e46f",
+  "F7": "175375b31bc89907a138e364e4c7f6887ddfc416505cedb73673b4ea47588f4e",
+  "F8": "885c3fd1de7b5492480cd633c112c798e34c1a5b803b5387a86e320ebac3ee8b",
+  "F8b": "277cf2c046f8a0d0b49bfbe319b4236057c40cae5d7615a46836cf0a7dad017e",
+  "F9": "7d300a58a19a7a6bdc6f31d430a2ed25363fcbef866e7f0c3ac154c6decdae12"
+ },
+ "runs": {
+  "none": [
+   {
+    "run": "fault-none-build-ts",
+    "exit": "2",
+    "wallSeconds": "1.9"
+   },
+   {
+    "run": "fault-none-build-ts",
+    "exit": "0",
+    "wallSeconds": "0.6"
+   },
+   {
+    "run": "fault-none-build-native",
+    "exit": "0",
+    "wallSeconds": "0.1"
+   },
+   {
+    "run": "fault-none-build-wasm",
+    "exit": "0",
+    "wallSeconds": "24.7"
+   },
+   {
+    "run": "fault-none-R1",
+    "exit": "0",
+    "wallSeconds": "8.7"
+   },
+   {
+    "run": "fault-none-R2-R3-R8",
+    "exit": "0",
+    "wallSeconds": "8.0"
+   },
+   {
+    "run": "fault-none-R7b",
+    "exit": "0",
+    "wallSeconds": "31.2"
+   },
+   {
+    "run": "fault-none-R5",
+    "exit": "0",
+    "wallSeconds": "0.4"
+   },
+   {
+    "run": "fault-none-R4",
+    "exit": "0",
+    "wallSeconds": "0.7"
+   },
+   {
+    "run": "fault-none-R6",
+    "exit": "0",
+    "wallSeconds": "107.0"
+   },
+   {
+    "run": "fault-none-R7",
+    "exit": "0",
+    "wallSeconds": "71.7"
+   },
+   {
+    "run": "fault-none-build-native-r2",
+    "exit": "0",
+    "wallSeconds": "39.4"
+   },
+   {
+    "run": "fault-none-build-wasm-r2",
+    "exit": "0",
+    "wallSeconds": "21.9"
+   },
+   {
+    "run": "fault-none-build-ts-r2",
+    "exit": "0",
+    "wallSeconds": "0.6"
+   },
+   {
+    "run": "fault-none-R5-r2",
+    "exit": "0",
+    "wallSeconds": "0.4"
+   },
+   {
+    "run": "fault-none-R4-r2",
+    "exit": "0",
+    "wallSeconds": "0.3"
+   },
+   {
+    "run": "fault-none-R8-r3",
+    "exit": "0",
+    "wallSeconds": "1.0"
+   },
+   {
+    "run": "fault-none-build-native-r4",
+    "exit": "0",
+    "wallSeconds": "39.0"
+   },
+   {
+    "run": "fault-none-build-wasm-r4",
+    "exit": "0",
+    "wallSeconds": "21.9"
+   },
+   {
+    "run": "fault-none-build-ts-r4",
+    "exit": "0",
+    "wallSeconds": "0.7"
+   },
+   {
+    "run": "fault-none-R8-r4",
+    "exit": "0",
+    "wallSeconds": "1.3"
+   },
+   {
+    "run": "fault-none-R4-r4",
+    "exit": "0",
+    "wallSeconds": "0.4"
+   }
+  ],
+  "F1": [
+   {
+    "run": "fault-F1-build-native",
+    "exit": "0",
+    "wallSeconds": "39.5"
+   },
+   {
+    "run": "fault-F1-build-wasm",
+    "exit": "0",
+    "wallSeconds": "22.2"
+   },
+   {
+    "run": "fault-F1-R1",
+    "exit": "0",
+    "wallSeconds": "2.7"
+   },
+   {
+    "run": "fault-F1-R2-R3-R8",
+    "exit": "0",
+    "wallSeconds": "1.1"
+   },
+   {
+    "run": "fault-F1-R5",
+    "exit": "1",
+    "wallSeconds": "0.4"
+   },
+   {
+    "run": "fault-F1-R6",
+    "exit": "0",
+    "wallSeconds": "103.8"
+   }
+  ],
+  "F2": [
+   {
+    "run": "fault-F2-build-native",
+    "exit": "0",
+    "wallSeconds": "39.2"
+   },
+   {
+    "run": "fault-F2-build-wasm",
+    "exit": "0",
+    "wallSeconds": "22.1"
+   },
+   {
+    "run": "fault-F2-R1",
+    "exit": "101",
+    "wallSeconds": "2.7"
+   },
+   {
+    "run": "fault-F2-R2-R3-R8",
+    "exit": "0",
+    "wallSeconds": "1.1"
+   },
+   {
+    "run": "fault-F2-R5",
+    "exit": "0",
+    "wallSeconds": "0.4"
+   },
+   {
+    "run": "fault-F2-R6",
+    "exit": "0",
+    "wallSeconds": "103.4"
+   }
+  ],
+  "F3": [
+   {
+    "run": "fault-F3-build-native",
+    "exit": "0",
+    "wallSeconds": "39.6"
+   },
+   {
+    "run": "fault-F3-build-wasm",
+    "exit": "0",
+    "wallSeconds": "22.0"
+   },
+   {
+    "run": "fault-F3-R1",
+    "exit": "0",
+    "wallSeconds": "2.6"
+   },
+   {
+    "run": "fault-F3-R2-R3-R8",
+    "exit": "0",
+    "wallSeconds": "1.4"
+   },
+   {
+    "run": "fault-F3-R5",
+    "exit": "0",
+    "wallSeconds": "0.4"
+   },
+   {
+    "run": "fault-F3-R6",
+    "exit": "101",
+    "wallSeconds": "104.0"
+   }
+  ],
+  "F4": [
+   {
+    "run": "fault-F4-R7b",
+    "exit": "101",
+    "wallSeconds": "1.8"
+   },
+   {
+    "run": "fault-F4-R7",
+    "exit": "101",
+    "wallSeconds": "67.2"
+   }
+  ],
+  "F5": [
+   {
+    "run": "fault-F5-build-native",
+    "exit": "0",
+    "wallSeconds": "39.3"
+   },
+   {
+    "run": "fault-F5-build-wasm",
+    "exit": "0",
+    "wallSeconds": "22.1"
+   },
+   {
+    "run": "fault-F5-R1",
+    "exit": "101",
+    "wallSeconds": "2.7"
+   },
+   {
+    "run": "fault-F5-R2-R3-R8",
+    "exit": "0",
+    "wallSeconds": "1.3"
+   },
+   {
+    "run": "fault-F5-R5",
+    "exit": "1",
+    "wallSeconds": "0.4"
+   },
+   {
+    "run": "fault-F5-R7b",
+    "exit": "101",
+    "wallSeconds": "2.5"
+   }
+  ],
+  "F6": [
+   {
+    "run": "fault-F6-build-native",
+    "exit": "0",
+    "wallSeconds": "39.4"
+   },
+   {
+    "run": "fault-F6-build-wasm",
+    "exit": "0",
+    "wallSeconds": "22.0"
+   },
+   {
+    "run": "fault-F6-R1",
+    "exit": "101",
+    "wallSeconds": "2.7"
+   },
+   {
+    "run": "fault-F6-R2-R3-R8",
+    "exit": "0",
+    "wallSeconds": "1.4"
+   },
+   {
+    "run": "fault-F6-R5",
+    "exit": "1",
+    "wallSeconds": "0.4"
+   },
+   {
+    "run": "fault-F6-R7b",
+    "exit": "101",
+    "wallSeconds": "2.8"
+   }
+  ],
+  "F7": [
+   {
+    "run": "fault-F7-build-ts",
+    "exit": "0",
+    "wallSeconds": "0.6"
+   },
+   {
+    "run": "fault-F7-R5",
+    "exit": "1",
+    "wallSeconds": "0.3"
+   },
+   {
+    "run": "fault-F7-R4",
+    "exit": "1",
+    "wallSeconds": "0.3"
+   },
+   {
+    "run": "fault-F7-build-ts-restore",
+    "exit": "0",
+    "wallSeconds": "0.6"
+   },
+   {
+    "run": "fault-F7-build-ts-r2",
+    "exit": "0",
+    "wallSeconds": "0.6"
+   },
+   {
+    "run": "fault-F7-R5-r2",
+    "exit": "0",
+    "wallSeconds": "0.2"
+   },
+   {
+    "run": "fault-F7-R4-r2",
+    "exit": "1",
+    "wallSeconds": "0.3"
+   },
+   {
+    "run": "fault-F7-build-ts-restore-r2",
+    "exit": "0",
+    "wallSeconds": "0.7"
+   }
+  ],
+  "F8": [
+   {
+    "run": "fault-F8-build-ts",
+    "exit": "0",
+    "wallSeconds": "0.6"
+   },
+   {
+    "run": "fault-F8-R5",
+    "exit": "1",
+    "wallSeconds": "0.3"
+   },
+   {
+    "run": "fault-F8-R4",
+    "exit": "1",
+    "wallSeconds": "0.3"
+   },
+   {
+    "run": "fault-F8-build-ts-restore",
+    "exit": "0",
+    "wallSeconds": "0.6"
+   },
+   {
+    "run": "fault-F8-build-ts-r2",
+    "exit": "0",
+    "wallSeconds": "0.6"
+   },
+   {
+    "run": "fault-F8-R5-r2",
+    "exit": "0",
+    "wallSeconds": "0.3"
+   },
+   {
+    "run": "fault-F8-R4-r2",
+    "exit": "1",
+    "wallSeconds": "0.3"
+   },
+   {
+    "run": "fault-F8-build-ts-restore-r2",
+    "exit": "0",
+    "wallSeconds": "0.6"
+   },
+   {
+    "run": "fault-F8-build-ts-r4",
+    "exit": "0",
+    "wallSeconds": "0.6"
+   },
+   {
+    "run": "fault-F8-R5-r4",
+    "exit": "0",
+    "wallSeconds": "0.4"
+   },
+   {
+    "run": "fault-F8-R4-r4",
+    "exit": "1",
+    "wallSeconds": "0.3"
+   },
+   {
+    "run": "fault-F8-build-ts-restore-r4",
+    "exit": "0",
+    "wallSeconds": "0.6"
+   }
+  ],
+  "F8b": [
+   {
+    "run": "fault-F8b-build-ts",
+    "exit": "0",
+    "wallSeconds": "0.6"
+   },
+   {
+    "run": "fault-F8b-R5",
+    "exit": "1",
+    "wallSeconds": "0.2"
+   },
+   {
+    "run": "fault-F8b-R4",
+    "exit": "0",
+    "wallSeconds": "0.3"
+   },
+   {
+    "run": "fault-F8b-build-ts-restore",
+    "exit": "0",
+    "wallSeconds": "0.6"
+   },
+   {
+    "run": "fault-F8b-build-ts-r2",
+    "exit": "0",
+    "wallSeconds": "0.6"
+   },
+   {
+    "run": "fault-F8b-R5-r2",
+    "exit": "0",
+    "wallSeconds": "0.3"
+   },
+   {
+    "run": "fault-F8b-R4-r2",
+    "exit": "0",
+    "wallSeconds": "0.3"
+   },
+   {
+    "run": "fault-F8b-build-ts-restore-r2",
+    "exit": "0",
+    "wallSeconds": "0.6"
+   },
+   {
+    "run": "fault-F8b-build-ts-r4",
+    "exit": "0",
+    "wallSeconds": "0.6"
+   },
+   {
+    "run": "fault-F8b-R5-r4",
+    "exit": "0",
+    "wallSeconds": "0.3"
+   },
+   {
+    "run": "fault-F8b-R4-r4",
+    "exit": "0",
+    "wallSeconds": "0.3"
+   },
+   {
+    "run": "fault-F8b-build-ts-restore-r4",
+    "exit": "0",
+    "wallSeconds": "0.6"
+   }
+  ],
+  "F9": [
+   {
+    "run": "fault-F9-build-native",
+    "exit": "0",
+    "wallSeconds": "39.3"
+   },
+   {
+    "run": "fault-F9-build-wasm",
+    "exit": "0",
+    "wallSeconds": "22.2"
+   },
+   {
+    "run": "fault-F9-R1",
+    "exit": "0",
+    "wallSeconds": "2.7"
+   },
+   {
+    "run": "fault-F9-R2-R3-R8",
+    "exit": "0",
+    "wallSeconds": "1.4"
+   },
+   {
+    "run": "fault-F9-R5",
+    "exit": "0",
+    "wallSeconds": "0.4"
+   },
+   {
+    "run": "fault-F9-R6",
+    "exit": "0",
+    "wallSeconds": "104.6"
+   },
+   {
+    "run": "fault-F9-R7b",
+    "exit": "0",
+    "wallSeconds": "2.8"
+   },
+   {
+    "run": "fault-F9-R7",
+    "exit": "0",
+    "wallSeconds": "69.0"
+   },
+   {
+    "run": "fault-F9-R8-r3",
+    "exit": "0",
+    "wallSeconds": "1.0"
+   },
+   {
+    "run": "fault-F9-build-native-r4",
+    "exit": "0",
+    "wallSeconds": "39.2"
+   },
+   {
+    "run": "fault-F9-build-wasm-r4",
+    "exit": "0",
+    "wallSeconds": "21.9"
+   },
+   {
+    "run": "fault-F9-R1-r4",
+    "exit": "0",
+    "wallSeconds": "3.0"
+   },
+   {
+    "run": "fault-F9-R2-R3-R8-r4",
+    "exit": "0",
+    "wallSeconds": "1.0"
+   },
+   {
+    "run": "fault-F9-R8-r4",
+    "exit": "101",
+    "wallSeconds": "0.1"
+   },
+   {
+    "run": "fault-F9-R5-r4",
+    "exit": "0",
+    "wallSeconds": "0.4"
+   },
+   {
+    "run": "fault-F9-R6-r4",
+    "exit": "0",
+    "wallSeconds": "101.7"
+   },
+   {
+    "run": "fault-F9-R7b-r4",
+    "exit": "0",
+    "wallSeconds": "2.1"
+   },
+   {
+    "run": "fault-F9-R7-r4",
+    "exit": "0",
+    "wallSeconds": "67.9"
+   }
+  ],
+  "F9ctl": [
+   {
+    "run": "fault-F9ctl-base-R238",
+    "exit": "0",
+    "wallSeconds": "1.0"
+   },
+   {
+    "run": "fault-F9ctl-fault-R238",
+    "exit": "0",
+    "wallSeconds": "1.0"
+   },
+   {
+    "run": "fault-F9ctl-base-R8-r3",
+    "exit": "0",
+    "wallSeconds": "1.0"
+   },
+   {
+    "run": "fault-F9ctl-fault-R8-r3",
+    "exit": "101",
+    "wallSeconds": "1.0"
+   }
+  ]
+ },
+ "note": "faults applied to a scratch copy only; sources restored and compared byte for byte after each run; detector run names carry the suffix of the rerun they belong to (r2: TS faults after rebuilding native and Wasm from restored source; r3: R8 filter; r4: after the plan 63cda319 corrections)"
+}

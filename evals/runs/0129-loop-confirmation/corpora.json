@@ -1,0 +1,402 @@
+[
+  {
+    "seed": 41,
+    "method": "uniform-8",
+    "generationMs": 0.6140419999999267,
+    "cases": 57,
+    "requestedOperations": 512,
+    "modelSteps": 455,
+    "states": 45,
+    "edges": 166
+  },
+  {
+    "seed": 41,
+    "method": "alternating-8-16",
+    "generationMs": 0.6592920000000504,
+    "cases": 40,
+    "requestedOperations": 512,
+    "modelSteps": 472,
+    "states": 47,
+    "edges": 194
+  },
+  {
+    "seed": 42,
+    "method": "uniform-8",
+    "generationMs": 0.5447079999999005,
+    "cases": 57,
+    "requestedOperations": 512,
+    "modelSteps": 455,
+    "states": 47,
+    "edges": 171
+  },
+  {
+    "seed": 42,
+    "method": "alternating-8-16",
+    "generationMs": 0.6292089999999462,
+    "cases": 40,
+    "requestedOperations": 512,
+    "modelSteps": 472,
+    "states": 48,
+    "edges": 186
+  },
+  {
+    "seed": 43,
+    "method": "uniform-8",
+    "generationMs": 0.5936669999998685,
+    "cases": 57,
+    "requestedOperations": 512,
+    "modelSteps": 455,
+    "states": 49,
+    "edges": 189
+  },
+  {
+    "seed": 43,
+    "method": "alternating-8-16",
+    "generationMs": 0.7383330000000115,
+    "cases": 40,
+    "requestedOperations": 512,
+    "modelSteps": 472,
+    "states": 51,
+    "edges": 208
+  },
+  {
+    "seed": 44,
+    "method": "uniform-8",
+    "generationMs": 0.6309999999998581,
+    "cases": 57,
+    "requestedOperations": 512,
+    "modelSteps": 455,
+    "states": 44,
+    "edges": 169
+  },
+  {
+    "seed": 44,
+    "method": "alternating-8-16",
+    "generationMs": 0.6818749999999909,
+    "cases": 40,
+    "requestedOperations": 512,
+    "modelSteps": 472,
+    "states": 48,
+    "edges": 189
+  },
+  {
+    "seed": 45,
+    "method": "uniform-8",
+    "generationMs": 0.6324590000001535,
+    "cases": 57,
+    "requestedOperations": 512,
+    "modelSteps": 455,
+    "states": 49,
+    "edges": 171
+  },
+  {
+    "seed": 45,
+    "method": "alternating-8-16",
+    "generationMs": 0.6969169999999849,
+    "cases": 40,
+    "requestedOperations": 512,
+    "modelSteps": 472,
+    "states": 47,
+    "edges": 193
+  },
+  {
+    "seed": 46,
+    "method": "uniform-8",
+    "generationMs": 0.5894589999998061,
+    "cases": 57,
+    "requestedOperations": 512,
+    "modelSteps": 455,
+    "states": 50,
+    "edges": 191
+  },
+  {
+    "seed": 46,
+    "method": "alternating-8-16",
+    "generationMs": 0.9599580000001424,
+    "cases": 40,
+    "requestedOperations": 512,
+    "modelSteps": 472,
+    "states": 51,
+    "edges": 199
+  },
+  {
+    "seed": 47,
+    "method": "uniform-8",
+    "generationMs": 0.58462499999996,
+    "cases": 57,
+    "requestedOperations": 512,
+    "modelSteps": 455,
+    "states": 44,
+    "edges": 158
+  },
+  {
+    "seed": 47,
+    "method": "alternating-8-16",
+    "generationMs": 0.6916670000000522,
+    "cases": 40,
+    "requestedOperations": 512,
+    "modelSteps": 472,
+    "states": 51,
+    "edges": 187
+  },
+  {
+    "seed": 48,
+    "method": "uniform-8",
+    "generationMs": 0.5622920000000704,
+    "cases": 57,
+    "requestedOperations": 512,
+    "modelSteps": 455,
+    "states": 50,
+    "edges": 166
+  },
+  {
+    "seed": 48,
+    "method": "alternating-8-16",
+    "generationMs": 0.6287079999999605,
+    "cases": 40,
+    "requestedOperations": 512,
+    "modelSteps": 472,
+    "states": 47,
+    "edges": 190
+  },
+  {
+    "seed": 49,
+    "method": "uniform-8",
+    "generationMs": 0.5279579999998987,
+    "cases": 57,
+    "requestedOperations": 512,
+    "modelSteps": 455,
+    "states": 48,
+    "edges": 174
+  },
+  {
+    "seed": 49,
+    "method": "alternating-8-16",
+    "generationMs": 0.5835420000000795,
+    "cases": 40,
+    "requestedOperations": 512,
+    "modelSteps": 472,
+    "states": 51,
+    "edges": 200
+  },
+  {
+    "seed": 50,
+    "method": "uniform-8",
+    "generationMs": 0.5446669999998903,
+    "cases": 57,
+    "requestedOperations": 512,
+    "modelSteps": 455,
+    "states": 44,
+    "edges": 167
+  },
+  {
+    "seed": 50,
+    "method": "alternating-8-16",
+    "generationMs": 0.6371670000000904,
+    "cases": 40,
+    "requestedOperations": 512,
+    "modelSteps": 472,
+    "states": 51,
+    "edges": 191
+  },
+  {
+    "seed": 51,
+    "method": "uniform-8",
+    "generationMs": 0.5804590000000189,
+    "cases": 57,
+    "requestedOperations": 512,
+    "modelSteps": 455,
+    "states": 52,
+    "edges": 183
+  },
+  {
+    "seed": 51,
+    "method": "alternating-8-16",
+    "generationMs": 0.6997499999999945,
+    "cases": 40,
+    "requestedOperations": 512,
+    "modelSteps": 472,
+    "states": 51,
+    "edges": 199
+  },
+  {
+    "seed": 52,
+    "method": "uniform-8",
+    "generationMs": 0.6024159999999483,
+    "cases": 57,
+    "requestedOperations": 512,
+    "modelSteps": 455,
+    "states": 45,
+    "edges": 171
+  },
+  {
+    "seed": 52,
+    "method": "alternating-8-16",
+    "generationMs": 0.6795839999999771,
+    "cases": 40,
+    "requestedOperations": 512,
+    "modelSteps": 472,
+    "states": 47,
+    "edges": 195
+  },
+  {
+    "seed": 53,
+    "method": "uniform-8",
+    "generationMs": 0.6099999999999,
+    "cases": 57,
+    "requestedOperations": 512,
+    "modelSteps": 455,
+    "states": 45,
+    "edges": 167
+  },
+  {
+    "seed": 53,
+    "method": "alternating-8-16",
+    "generationMs": 0.667709000000059,
+    "cases": 40,
+    "requestedOperations": 512,
+    "modelSteps": 472,
+    "states": 48,
+    "edges": 187
+  },
+  {
+    "seed": 54,
+    "method": "uniform-8",
+    "generationMs": 0.6311660000001211,
+    "cases": 57,
+    "requestedOperations": 512,
+    "modelSteps": 455,
+    "states": 47,
+    "edges": 164
+  },
+  {
+    "seed": 54,
+    "method": "alternating-8-16",
+    "generationMs": 0.6623749999998836,
+    "cases": 40,
+    "requestedOperations": 512,
+    "modelSteps": 472,
+    "states": 47,
+    "edges": 196
+  },
+  {
+    "seed": 55,
+    "method": "uniform-8",
+    "generationMs": 0.5823330000000624,
+    "cases": 57,
+    "requestedOperations": 512,
+    "modelSteps": 455,
+    "states": 50,
+    "edges": 177
+  },
+  {
+    "seed": 55,
+    "method": "alternating-8-16",
+    "generationMs": 0.6747090000001208,
+    "cases": 40,
+    "requestedOperations": 512,
+    "modelSteps": 472,
+    "states": 48,
+    "edges": 192
+  },
+  {
+    "seed": 56,
+    "method": "uniform-8",
+    "generationMs": 0.5717090000000553,
+    "cases": 57,
+    "requestedOperations": 512,
+    "modelSteps": 455,
+    "states": 48,
+    "edges": 165
+  },
+  {
+    "seed": 56,
+    "method": "alternating-8-16",
+    "generationMs": 0.6575000000000273,
+    "cases": 40,
+    "requestedOperations": 512,
+    "modelSteps": 472,
+    "states": 46,
+    "edges": 184
+  },
+  {
+    "seed": 57,
+    "method": "uniform-8",
+    "generationMs": 0.5490829999998823,
+    "cases": 57,
+    "requestedOperations": 512,
+    "modelSteps": 455,
+    "states": 45,
+    "edges": 168
+  },
+  {
+    "seed": 57,
+    "method": "alternating-8-16",
+    "generationMs": 0.6579580000000078,
+    "cases": 40,
+    "requestedOperations": 512,
+    "modelSteps": 472,
+    "states": 48,
+    "edges": 184
+  },
+  {
+    "seed": 58,
+    "method": "uniform-8",
+    "generationMs": 0.5693750000000364,
+    "cases": 57,
+    "requestedOperations": 512,
+    "modelSteps": 455,
+    "states": 48,
+    "edges": 168
+  },
+  {
+    "seed": 58,
+    "method": "alternating-8-16",
+    "generationMs": 0.6646250000001146,
+    "cases": 40,
+    "requestedOperations": 512,
+    "modelSteps": 472,
+    "states": 49,
+    "edges": 189
+  },
+  {
+    "seed": 59,
+    "method": "uniform-8",
+    "generationMs": 0.5626669999999194,
+    "cases": 57,
+    "requestedOperations": 512,
+    "modelSteps": 455,
+    "states": 42,
+    "edges": 161
+  },
+  {
+    "seed": 59,
+    "method": "alternating-8-16",
+    "generationMs": 0.6569170000000213,
+    "cases": 40,
+    "requestedOperations": 512,
+    "modelSteps": 472,
+    "states": 53,
+    "edges": 200
+  },
+  {
+    "seed": 60,
+    "method": "uniform-8",
+    "generationMs": 0.5561250000000655,
+    "cases": 57,
+    "requestedOperations": 512,
+    "modelSteps": 455,
+    "states": 46,
+    "edges": 168
+  },
+  {
+    "seed": 60,
+    "method": "alternating-8-16",
+    "generationMs": 0.5950000000000273,
+    "cases": 40,
+    "requestedOperations": 512,
+    "modelSteps": 472,
+    "states": 49,
+    "edges": 193
+  }
+]

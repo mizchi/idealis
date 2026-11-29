@@ -1,0 +1,470 @@
+{
+  "warmupBatches": 3,
+  "measuredBatches": 9,
+  "profiledHistory": {
+    "format": "modelt.portable-trace",
+    "version": 1,
+    "model": "fifo-mutex",
+    "initial": {
+      "type": "record",
+      "value": [
+        [
+          "granted",
+          {
+            "type": "list",
+            "value": []
+          }
+        ],
+        [
+          "locked",
+          {
+            "type": "bool",
+            "value": false
+          }
+        ]
+      ]
+    },
+    "steps": [
+      {
+        "action": {
+          "type": "record",
+          "value": [
+            [
+              "id",
+              {
+                "type": "string",
+                "value": "a"
+              }
+            ],
+            [
+              "type",
+              {
+                "type": "string",
+                "value": "acquire"
+              }
+            ]
+          ]
+        },
+        "observation": {
+          "type": "record",
+          "value": [
+            [
+              "granted",
+              {
+                "type": "list",
+                "value": [
+                  {
+                    "type": "string",
+                    "value": "a"
+                  }
+                ]
+              }
+            ],
+            [
+              "locked",
+              {
+                "type": "bool",
+                "value": true
+              }
+            ]
+          ]
+        }
+      },
+      {
+        "action": {
+          "type": "record",
+          "value": [
+            [
+              "id",
+              {
+                "type": "string",
+                "value": "b"
+              }
+            ],
+            [
+              "type",
+              {
+                "type": "string",
+                "value": "acquire"
+              }
+            ]
+          ]
+        },
+        "observation": {
+          "type": "record",
+          "value": [
+            [
+              "granted",
+              {
+                "type": "list",
+                "value": [
+                  {
+                    "type": "string",
+                    "value": "a"
+                  }
+                ]
+              }
+            ],
+            [
+              "locked",
+              {
+                "type": "bool",
+                "value": true
+              }
+            ]
+          ]
+        }
+      },
+      {
+        "action": {
+          "type": "record",
+          "value": [
+            [
+              "id",
+              {
+                "type": "string",
+                "value": "c"
+              }
+            ],
+            [
+              "type",
+              {
+                "type": "string",
+                "value": "acquire"
+              }
+            ]
+          ]
+        },
+        "observation": {
+          "type": "record",
+          "value": [
+            [
+              "granted",
+              {
+                "type": "list",
+                "value": [
+                  {
+                    "type": "string",
+                    "value": "a"
+                  }
+                ]
+              }
+            ],
+            [
+              "locked",
+              {
+                "type": "bool",
+                "value": true
+              }
+            ]
+          ]
+        }
+      },
+      {
+        "action": {
+          "type": "record",
+          "value": [
+            [
+              "type",
+              {
+                "type": "string",
+                "value": "release"
+              }
+            ]
+          ]
+        },
+        "observation": {
+          "type": "record",
+          "value": [
+            [
+              "granted",
+              {
+                "type": "list",
+                "value": [
+                  {
+                    "type": "string",
+                    "value": "a"
+                  },
+                  {
+                    "type": "string",
+                    "value": "b"
+                  }
+                ]
+              }
+            ],
+            [
+              "locked",
+              {
+                "type": "bool",
+                "value": true
+              }
+            ]
+          ]
+        }
+      },
+      {
+        "action": {
+          "type": "record",
+          "value": [
+            [
+              "type",
+              {
+                "type": "string",
+                "value": "release"
+              }
+            ]
+          ]
+        },
+        "observation": {
+          "type": "record",
+          "value": [
+            [
+              "granted",
+              {
+                "type": "list",
+                "value": [
+                  {
+                    "type": "string",
+                    "value": "a"
+                  },
+                  {
+                    "type": "string",
+                    "value": "b"
+                  },
+                  {
+                    "type": "string",
+                    "value": "c"
+                  }
+                ]
+              }
+            ],
+            [
+              "locked",
+              {
+                "type": "bool",
+                "value": true
+              }
+            ]
+          ]
+        }
+      }
+    ]
+  },
+  "correctnessControls": 3,
+  "tsSetupMs": 0.2837499999998272,
+  "nativeStartupMs": 2.415625000000091,
+  "batches": [
+    {
+      "size": 1,
+      "inputBytes": 39024,
+      "targets": [
+        {
+          "name": "ts-prepared",
+          "samplesMs": [
+            0.043582999999898675,
+            0.041999999999916326,
+            0.042832999999973254,
+            0.04129100000000108,
+            0.046875,
+            0.041958000000022366,
+            0.045208999999886146,
+            0.04129100000000108,
+            0.04250000000001819
+          ],
+          "medianMs": 0.04250000000001819,
+          "perHistoryMs": 0.04250000000001819
+        },
+        {
+          "name": "ts-wire",
+          "samplesMs": [
+            0.5432499999999436,
+            0.5238749999998618,
+            0.5181250000000546,
+            0.5102079999999205,
+            0.5216669999999795,
+            0.5341249999999036,
+            0.48700000000008004,
+            0.46220900000002985,
+            0.46937499999989996
+          ],
+          "medianMs": 0.5181250000000546,
+          "perHistoryMs": 0.5181250000000546
+        },
+        {
+          "name": "wasm-wire",
+          "samplesMs": [
+            0.44041600000014114,
+            0.4325420000000122,
+            0.41924999999991996,
+            0.4242910000000393,
+            0.41450000000008913,
+            0.41495899999995345,
+            0.4910409999999956,
+            0.45849999999995816,
+            0.42420799999990777
+          ],
+          "medianMs": 0.4242910000000393,
+          "perHistoryMs": 0.4242910000000393
+        },
+        {
+          "name": "native-jsonl",
+          "samplesMs": [
+            0.3653750000000855,
+            0.356708000000026,
+            0.34379100000001017,
+            0.38933300000007875,
+            0.3415419999998903,
+            0.5968340000001717,
+            0.4107500000000073,
+            0.3472910000000411,
+            0.33512499999983447
+          ],
+          "medianMs": 0.356708000000026,
+          "perHistoryMs": 0.356708000000026
+        }
+      ]
+    },
+    {
+      "size": 16,
+      "inputBytes": 62529,
+      "targets": [
+        {
+          "name": "ts-prepared",
+          "samplesMs": [
+            0.5735420000000886,
+            0.5626670000001468,
+            0.55662499999994,
+            0.5522919999998521,
+            0.7477919999998903,
+            0.5666670000000522,
+            0.582540999999992,
+            0.5740840000000844,
+            0.5574579999999969
+          ],
+          "medianMs": 0.5666670000000522,
+          "perHistoryMs": 0.03541668750000326
+        },
+        {
+          "name": "ts-wire",
+          "samplesMs": [
+            1.4696670000000722,
+            1.4619169999998576,
+            1.4292920000000322,
+            1.412375000000111,
+            1.4515409999999065,
+            1.4230840000000171,
+            1.4527089999999134,
+            1.4919159999999465,
+            1.433416999999963
+          ],
+          "medianMs": 1.4515409999999065,
+          "perHistoryMs": 0.09072131249999416
+        },
+        {
+          "name": "wasm-wire",
+          "samplesMs": [
+            1.2507499999999254,
+            1.2571250000000873,
+            1.1925830000000133,
+            1.1884170000000722,
+            1.2292919999999867,
+            1.2213749999998527,
+            1.1995419999998376,
+            1.1648749999999382,
+            1.2041670000000977
+          ],
+          "medianMs": 1.2041670000000977,
+          "perHistoryMs": 0.0752604375000061
+        },
+        {
+          "name": "native-jsonl",
+          "samplesMs": [
+            0.9275410000000193,
+            0.954332999999906,
+            0.8887089999998352,
+            0.9647500000000946,
+            0.8946670000000267,
+            0.8929169999998976,
+            0.8460830000001351,
+            0.8771249999999782,
+            0.9158749999999145
+          ],
+          "medianMs": 0.8946670000000267,
+          "perHistoryMs": 0.05591668750000167
+        }
+      ]
+    },
+    {
+      "size": 64,
+      "inputBytes": 137745,
+      "targets": [
+        {
+          "name": "ts-prepared",
+          "samplesMs": [
+            2.230209000000059,
+            2.6418330000001333,
+            3.743791999999985,
+            3.2014160000001084,
+            2.3231660000001284,
+            3.031500000000051,
+            2.7490419999999176,
+            2.255333000000064,
+            2.3051249999998618
+          ],
+          "medianMs": 2.6418330000001333,
+          "perHistoryMs": 0.04127864062500208
+        },
+        {
+          "name": "ts-wire",
+          "samplesMs": [
+            6.584707999999864,
+            5.592000000000098,
+            5.825708999999961,
+            6.803041000000121,
+            4.7165410000000065,
+            4.666041999999834,
+            4.658832999999959,
+            4.623417000000245,
+            5.08620800000017
+          ],
+          "medianMs": 5.08620800000017,
+          "perHistoryMs": 0.07947200000000265
+        },
+        {
+          "name": "wasm-wire",
+          "samplesMs": [
+            3.5146250000000236,
+            3.702874999999949,
+            3.8582920000001195,
+            3.66541600000005,
+            3.4780839999998534,
+            3.5337500000000546,
+            3.4957079999999223,
+            3.427041999999801,
+            3.5147910000000593
+          ],
+          "medianMs": 3.5147910000000593,
+          "perHistoryMs": 0.054918609375000926
+        },
+        {
+          "name": "native-jsonl",
+          "samplesMs": [
+            2.6711250000000746,
+            4.252250000000004,
+            3.1402080000000296,
+            2.709292000000005,
+            2.6097090000000662,
+            2.626083000000108,
+            2.5808750000001055,
+            2.655416999999943,
+            2.53183399999989
+          ],
+          "medianMs": 2.655416999999943,
+          "perHistoryMs": 0.04149089062499911
+        }
+      ]
+    }
+  ],
+  "scope": "Every batch size repeats the same first history. Other histories are correctness controls outside timing. Recording disabled. ts-prepared excludes loading; wire profiles include JSON/model loading, validation and full results. Native uses one persistent process; IPC is included and process startup is separate. Wall times are use costs, not CPU language ratios.",
+  "wasmStartupMs": 3.2012090000000626
+}

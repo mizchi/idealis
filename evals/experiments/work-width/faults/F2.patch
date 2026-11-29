@@ -1,0 +1,14 @@
+--- a/crates/rtlc/src/safety_parallel.rs
++++ b/crates/rtlc/src/safety_parallel.rs
+@@ -124,7 +124,10 @@
+                 .step_by(chunk)
+                 .map(|first| first..(first + chunk).min(end))
+                 .collect();
+-            let budget = WorkBudget::new(self.bounds.max_work - arena.work, ranges.len());
++            let budget = WorkBudget::new(
++                u64::from((self.bounds.max_work - arena.work) as u32),
++                ranges.len(),
++            );
+             let expansions: Vec<_> = workers.pool.install(|| {
+                 ranges
+                     .into_par_iter()

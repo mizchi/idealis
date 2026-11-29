@@ -1,0 +1,68 @@
+{
+ "plan": "0129-work-width",
+ "planSha256": "63cda3191c703f4efeee0971edefa0181eeff3e61e310b22baa9056c47f71136",
+ "planSha256AtStart": "158378cf639f288bc192f6b7469a19ef00ad158f0a6444ed1e2e1afa7209b0cc",
+ "baseRevision": "39f7fbfb5f0976fa2dfc7f6b3a6165fa7ced861c",
+ "cases": 156,
+ "commands": 1560,
+ "byteComparisons": 4680,
+ "byteDifferences": 0,
+ "resultSha256": "c51ec4bf59dd8dd02a3d25b0fbbeb2567ee5022303db02d4d4e69e5b55f25493",
+ "resultBytes": 2393236,
+ "limits": [
+  {
+   "maxDepth": 100,
+   "maxStates": 1000,
+   "maxWork": 1000000,
+   "maxTemporalNodes": 10000
+  },
+  {
+   "maxDepth": 100,
+   "maxStates": 1000,
+   "maxWork": 1,
+   "maxTemporalNodes": 10000
+  },
+  {
+   "maxDepth": 100,
+   "maxStates": 1000,
+   "maxWork": 17,
+   "maxTemporalNodes": 10000
+  },
+  {
+   "maxDepth": 100,
+   "maxStates": 1000,
+   "maxWork": 99,
+   "maxTemporalNodes": 10000
+  },
+  {
+   "maxDepth": 100,
+   "maxStates": 1000,
+   "maxWork": 511,
+   "maxTemporalNodes": 10000
+  },
+  {
+   "maxDepth": 100,
+   "maxStates": 1000,
+   "maxWork": 10000,
+   "maxTemporalNodes": 10000
+  },
+  {
+   "maxDepth": 0,
+   "maxStates": 1000,
+   "maxWork": 1000000,
+   "maxTemporalNodes": 10000
+  },
+  {
+   "maxDepth": 100,
+   "maxStates": 1,
+   "maxWork": 1000000,
+   "maxTemporalNodes": 10000
+  },
+  {
+   "maxDepth": 100,
+   "maxStates": 1000,
+   "maxWork": 1000000,
+   "maxTemporalNodes": 1
+  }
+ ]
+}
