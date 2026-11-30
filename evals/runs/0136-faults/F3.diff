@@ -1,0 +1,32 @@
+--- a/crates/rtlc/src/safety_expressions.rs
++++ b/crates/rtlc/src/safety_expressions.rs
+@@ -549,4 +549,5 @@
+ ) -> Result<T, CoreError> {
+     let Some(request) = let_request::<T>(definition, call.captures, ctx) else {
++        arena.consume(1)?;
+         return call.evaluate(ctx, arena, evaluate);
+     };
+@@ -554,6 +555,10 @@
+     match let_begin::<T>(request) {
+         LetStart::Hit(stored) => Ok(T::recall(stored)),
+-        LetStart::Evaluate => call.evaluate(ctx, arena, evaluate),
++        LetStart::Evaluate => {
++            arena.consume(1)?;
++            call.evaluate(ctx, arena, evaluate)
++        }
+         LetStart::Record => {
++            arena.consume(1)?;
+             let outer = std::mem::replace(&mut arena.reads_next, false);
+             let result = call.evaluate(ctx, arena, evaluate);
+@@ -1447,5 +1452,4 @@
+                 captures,
+             } => {
+-                arena.consume(1)?;
+                 let definition = arena
+                     .definitions
+@@ -1470,4 +1474,5 @@
+                     return eval_let_call(*id, call, ctx, arena, evaluate);
+                 }
++                arena.consume(1)?;
+                 let frame = CallFrame::new(arguments, captures, ctx);
+                 evaluate(

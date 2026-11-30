@@ -1,0 +1,233 @@
+[
+ {
+  "cell": "hop",
+  "largest": 125,
+  "accepted": "complete 5 6 1277",
+  "firstFailing": 126,
+  "failure": "error protocol: Safety evaluation nesting exceeds 256",
+  "searched": [
+   1,
+   2000
+  ]
+ },
+ {
+  "cell": "hop-source",
+  "largest": 125,
+  "accepted": "complete 5 6 1277",
+  "firstFailing": 126,
+  "failure": "error protocol: Safety evaluation nesting exceeds 256",
+  "searched": [
+   1,
+   2000
+  ]
+ },
+ {
+  "cell": "operator",
+  "largest": 245,
+  "accepted": "complete 1 2 13",
+  "firstFailing": 246,
+  "failure": "error protocol: Safety evaluation nesting exceeds 256",
+  "searched": [
+   1,
+   4000
+  ]
+ },
+ {
+  "cell": "value",
+  "largest": 122,
+  "accepted": "complete 1 2 153",
+  "firstFailing": 123,
+  "failure": "error protocol: Safety evaluation nesting exceeds 256",
+  "searched": [
+   1,
+   4000
+  ]
+ },
+ {
+  "cell": "call",
+  "largest": 255,
+  "accepted": "complete 1 2 261",
+  "firstFailing": 256,
+  "failure": "error protocol: Safety evaluation nesting exceeds 256",
+  "searched": [
+   1,
+   4000
+  ]
+ },
+ {
+  "cell": "membership",
+  "largest": 243,
+  "accepted": "complete 1 2 25",
+  "firstFailing": 244,
+  "failure": "error protocol: Safety evaluation nesting exceeds 256",
+  "searched": [
+   1,
+   4000
+  ]
+ },
+ {
+  "cell": "binding",
+  "largest": 231,
+  "accepted": "complete 1 2 275",
+  "firstFailing": 232,
+  "failure": "error protocol: Safety evaluation nesting exceeds 256",
+  "searched": [
+   1,
+   4000
+  ]
+ },
+ {
+  "cell": "enabled",
+  "largest": 239,
+  "accepted": "complete 1 2 259",
+  "firstFailing": 240,
+  "failure": "error protocol: Safety evaluation nesting exceeds 256",
+  "searched": [
+   1,
+   4000
+  ]
+ },
+ {
+  "cell": "bind-run",
+  "largest": 231,
+  "accepted": "complete 1 2 259",
+  "firstFailing": 232,
+  "failure": "error protocol: Safety evaluation nesting exceeds 256",
+  "searched": [
+   1,
+   4000
+  ]
+ },
+ {
+  "cell": "lazy",
+  "largest": 122,
+  "accepted": "complete 1 2 135",
+  "firstFailing": 123,
+  "failure": "error protocol: Safety evaluation nesting exceeds 256",
+  "searched": [
+   1,
+   4000
+  ]
+ },
+ {
+  "cell": "temporal",
+  "largest": 255,
+  "accepted": "complete 1 2 775",
+  "firstFailing": 256,
+  "failure": "error protocol: Safety evaluation nesting exceeds 256",
+  "searched": [
+   1,
+   4000
+  ]
+ },
+ {
+  "cell": "forward",
+  "largest": 254,
+  "accepted": "complete 1 2 1020",
+  "firstFailing": 255,
+  "failure": "error protocol: Safety evaluation nesting exceeds 256",
+  "searched": [
+   1,
+   4000
+  ]
+ },
+ {
+  "cell": "capture",
+  "largest": 254,
+  "accepted": "complete 1 2 1020",
+  "firstFailing": 255,
+  "failure": "error protocol: Safety evaluation nesting exceeds 256",
+  "searched": [
+   1,
+   4000
+  ]
+ },
+ {
+  "cell": "mixed",
+  "largest": 254,
+  "accepted": "complete 1 2 1020",
+  "firstFailing": 255,
+  "failure": "error protocol: Safety evaluation nesting exceeds 256",
+  "searched": [
+   1,
+   4000
+  ]
+ },
+ {
+  "cell": "forward-set",
+  "largest": 250,
+  "accepted": "complete 1 2 1007",
+  "firstFailing": 251,
+  "failure": "error protocol: Safety evaluation nesting exceeds 256",
+  "searched": [
+   1,
+   4000
+  ]
+ },
+ {
+  "cell": "forward-function",
+  "largest": 249,
+  "accepted": "complete 1 2 503",
+  "firstFailing": 250,
+  "failure": "error protocol: Safety evaluation nesting exceeds 256",
+  "searched": [
+   1,
+   4000
+  ]
+ },
+ {
+  "cell": "update",
+  "largest": 243,
+  "accepted": "complete 1 2 291",
+  "firstFailing": 244,
+  "failure": "error protocol: Safety evaluation nesting exceeds 256",
+  "searched": [
+   1,
+   4000
+  ]
+ },
+ {
+  "cell": "function",
+  "largest": 62,
+  "accepted": "complete 1 2 138",
+  "firstFailing": 63,
+  "failure": "error protocol: Safety evaluation nesting exceeds 256",
+  "searched": [
+   1,
+   4000
+  ]
+ },
+ {
+  "cell": "action",
+  "largest": 255,
+  "accepted": "complete 1 2 274",
+  "firstFailing": 256,
+  "failure": "error protocol: Safety evaluation nesting exceeds 256",
+  "searched": [
+   1,
+   4000
+  ]
+ },
+ {
+  "cell": "record-hit",
+  "largest": 249,
+  "accepted": "complete 1 2 1612",
+  "firstFailing": 250,
+  "failure": "error protocol: Safety evaluation nesting exceeds 256",
+  "searched": [
+   1,
+   4000
+  ]
+ },
+ {
+  "cell": "let-capture",
+  "largest": 127,
+  "accepted": "complete 1 2 8259",
+  "firstFailing": 128,
+  "failure": "error protocol: Safety evaluation nesting exceeds 256",
+  "searched": [
+   1,
+   4000
+  ]
+ }
+]

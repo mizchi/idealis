@@ -1,0 +1,87 @@
+$ cargo test --locked --target-dir <worktree>/.local/target/compiler --manifest-path <worktree>/crates/rtla-compiler/Cargo.toml --test call_by_need
+exit=101
+test a_let_in_a_temporal_atom_keeps_its_states_and_generated_counts ... ok
+test let_values_of_two_hundred_fifty_six_nodes_are_memoized ... ok
+test let_chain_references_cost_one_work_each ... FAILED
+test chains_of_closed_nullary_lets_fit_a_linear_work_budget ... ok
+test shared_value_exclusions_keep_the_meaning_of_the_specification ... ok
+test let_chains_under_a_binder_stay_linear ... ok
+test let_controls_keep_their_states_and_generated_counts ... ok
+test let_controls_keep_their_work_and_responses ... ok
+test let_chains_in_an_action_body_stay_linear ... ok
+test sharing_work_chains_add_two_work_per_level ... ok
+test layers_past_the_nesting_limit_keep_their_refusal ... ok
+test let_chains_that_read_two_earlier_levels_are_evaluated_once_per_declaration ... FAILED
+test let_chains_that_read_a_parameter_cost_eight_work_per_level ... FAILED
+test v3_let_chains_add_two_work_per_level ... ok
+test v2_record_layers_cost_seventeen_work_per_level ... ok
+test v4_let_record_layers_cost_thirty_two_work_per_level ... FAILED
+test layers_next_to_the_nesting_limit_keep_their_work_formulas ... FAILED
+test v1_layers_cost_three_work_per_level ... ok
+test let_chains_in_v1_keep_their_work ... ok
+thread 'let_chain_references_cost_one_work_each' (321405171) panicked at tests/call_by_need.rs:495:9:
+  left: 0
+thread 'let_chains_that_read_two_earlier_levels_are_evaluated_once_per_declaration' (321405175) panicked at tests/call_by_need.rs:162:5:
+let-two-back 2 at maxWork 35: expected `complete states=1 generated=2 work=35`, observed `complete states=1 generated=2 work=29`
+let-two-back 2 at maxWork 34: expected `bounded/work work=34`, observed `complete states=1 generated=2 work=29`
+let-two-back 4 at maxWork 51: expected `complete states=1 generated=2 work=51`, observed `complete states=1 generated=2 work=39`
+let-two-back 4 at maxWork 50: expected `bounded/work work=50`, observed `complete states=1 generated=2 work=39`
+let-two-back 6 at maxWork 67: expected `complete states=1 generated=2 work=67`, observed `complete states=1 generated=2 work=49`
+let-two-back 6 at maxWork 66: expected `bounded/work work=66`, observed `complete states=1 generated=2 work=49`
+let-two-back 10 at maxWork 99: expected `complete states=1 generated=2 work=99`, observed `complete states=1 generated=2 work=69`
+let-two-back 10 at maxWork 98: expected `bounded/work work=98`, observed `complete states=1 generated=2 work=69`
+thread 'let_chains_that_read_a_parameter_cost_eight_work_per_level' (321405174) panicked at tests/call_by_need.rs:162:5:
+let-chain 1 at maxWork 27: expected `complete states=1 generated=2 work=27`, observed `complete states=1 generated=2 work=24`
+let-chain 1 at maxWork 26: expected `bounded/work work=26`, observed `complete states=1 generated=2 work=24`
+let-chain 2 at maxWork 35: expected `complete states=1 generated=2 work=35`, observed `complete states=1 generated=2 work=29`
+let-chain 2 at maxWork 34: expected `bounded/work work=34`, observed `complete states=1 generated=2 work=29`
+let-chain 4 at maxWork 51: expected `complete states=1 generated=2 work=51`, observed `complete states=1 generated=2 work=39`
+let-chain 4 at maxWork 50: expected `bounded/work work=50`, observed `complete states=1 generated=2 work=39`
+let-chain 6 at maxWork 67: expected `complete states=1 generated=2 work=67`, observed `complete states=1 generated=2 work=49`
+let-chain 6 at maxWork 66: expected `bounded/work work=66`, observed `complete states=1 generated=2 work=49`
+let-chain 8 at maxWork 83: expected `complete states=1 generated=2 work=83`, observed `complete states=1 generated=2 work=59`
+let-chain 8 at maxWork 82: expected `bounded/work work=82`, observed `complete states=1 generated=2 work=59`
+thread 'v4_let_record_layers_cost_thirty_two_work_per_level' (321405319) panicked at tests/call_by_need.rs:162:5:
+V4 1 at maxWork 47: expected `complete states=1 generated=2 work=47`, observed `complete states=1 generated=2 work=42`
+V4 1 at maxWork 46: expected `bounded/work work=46`, observed `complete states=1 generated=2 work=42`
+V4 2 at maxWork 79: expected `complete states=1 generated=2 work=79`, observed `complete states=1 generated=2 work=69`
+V4 2 at maxWork 78: expected `bounded/work work=78`, observed `complete states=1 generated=2 work=69`
+V4 3 at maxWork 111: expected `complete states=1 generated=2 work=111`, observed `complete states=1 generated=2 work=96`
+V4 3 at maxWork 110: expected `bounded/work work=110`, observed `complete states=1 generated=2 work=96`
+V4 4 at maxWork 143: expected `complete states=1 generated=2 work=143`, observed `complete states=1 generated=2 work=123`
+V4 4 at maxWork 142: expected `bounded/work work=142`, observed `complete states=1 generated=2 work=123`
+V4 5 at maxWork 175: expected `complete states=1 generated=2 work=175`, observed `complete states=1 generated=2 work=150`
+V4 5 at maxWork 174: expected `bounded/work work=174`, observed `complete states=1 generated=2 work=150`
+V4 6 at maxWork 207: expected `complete states=1 generated=2 work=207`, observed `complete states=1 generated=2 work=177`
+V4 6 at maxWork 206: expected `bounded/work work=206`, observed `complete states=1 generated=2 work=177`
+thread 'layers_next_to_the_nesting_limit_keep_their_work_formulas' (321405169) panicked at tests/call_by_need.rs:162:5:
+V4 25: expected `complete states=1 generated=2 work=815`, observed `complete states=1 generated=2 work=690`
+test result: FAILED. 14 passed; 5 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.09s
+error: test failed, to rerun pass `--test call_by_need`
+$ cargo test --locked --target-dir <worktree>/.local/target/rtlc --manifest-path <worktree>/crates/rtlc/Cargo.toml --test evaluation_stack
+exit=101
+test a_let_first_referenced_in_a_too_deep_position_keeps_its_refusal ... ok
+test calls_reach_the_nesting_limit_within_the_required_stack ... ok
+test expression_operators_reach_the_nesting_limit_within_the_required_stack ... ok
+test action_steps_reach_the_nesting_limit_within_the_required_stack ... ok
+test a_recorded_let_succeeds_in_a_position_too_deep_to_evaluate_it ... FAILED
+test function_applications_reach_the_nesting_limit_within_the_required_stack ... ok
+test enabled_steps_reach_the_nesting_limit_within_the_required_stack ... ok
+test lazy_functions_reach_the_nesting_limit_within_the_required_stack ... ok
+test membership_sets_reach_the_nesting_limit_within_the_required_stack ... ok
+test forwarded_parameters_reach_the_nesting_limit_within_the_required_stack ... ok
+test forwarded_function_applications_reach_the_nesting_limit_within_the_required_stack ... ok
+test forwarded_membership_sets_reach_the_nesting_limit_within_the_required_stack ... ok
+test temporal_calls_reach_the_nesting_limit_within_the_required_stack ... ok
+test quantifier_bindings_reach_the_nesting_limit_within_the_required_stack ... ok
+test unread_binder_locals_reach_the_nesting_limit_within_the_required_stack ... ok
+test alternating_forwards_reach_the_nesting_limit_within_the_required_stack ... ok
+test value_operators_reach_the_nesting_limit_within_the_required_stack ... ok
+test let_captures_reach_the_nesting_limit_within_the_required_stack ... ok
+test forwarded_captures_reach_the_nesting_limit_within_the_required_stack ... ok
+test nested_updates_reach_the_nesting_limit_within_the_required_stack ... ok
+test recorded_nested_records_hit_at_the_nesting_limit_within_the_required_stack ... ok
+thread 'a_recorded_let_succeeds_in_a_position_too_deep_to_evaluate_it' (321406078) panicked at tests/evaluation_stack.rs:129:5:
+  left: "complete reason=- states=1 generated=2 work=40"
+test result: FAILED. 20 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.02s
+error: test failed, to rerun pass `--test evaluation_stack`

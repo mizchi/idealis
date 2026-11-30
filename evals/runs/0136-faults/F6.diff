@@ -1,0 +1,9 @@
+--- a/crates/rtlc/src/safety_expressions.rs
++++ b/crates/rtlc/src/safety_expressions.rs
+@@ -179,5 +179,5 @@
+     }
+     fn remember(&self, arena: &Arena) -> Option<Scalar> {
+-        (arena.node_count(*self) <= MEMO_NODE_LIMIT).then_some(*self)
++        Some(*self)
+     }
+ }

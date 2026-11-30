@@ -1,0 +1,9 @@
+--- a/crates/rtlc/src/safety_expressions.rs
++++ b/crates/rtlc/src/safety_expressions.rs
+@@ -561,5 +561,5 @@
+             arena.reads_next = outer || read;
+             let state = match &result {
+-                Ok(value) if !read => Some(
++                Ok(value) => Some(
+                     value
+                         .remember(arena)

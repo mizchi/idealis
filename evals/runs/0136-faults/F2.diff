@@ -1,0 +1,12 @@
+--- a/crates/rtlc/src/safety_expressions.rs
++++ b/crates/rtlc/src/safety_expressions.rs
+@@ -469,5 +469,8 @@
+                 }
+             }
+-            Expression::Bound { slot } => KeyPart::Value(*ctx.locals.get(*slot)?),
++            Expression::Bound { slot } => {
++                ctx.locals.get(*slot)?;
++                KeyPart::Value(Scalar::Int(0))
++            }
+             Expression::Old => KeyPart::Value(ctx.old?),
+             _ => return None,

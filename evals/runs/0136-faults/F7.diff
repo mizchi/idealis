@@ -1,0 +1,16 @@
+--- a/crates/rtlc/src/safety_expressions.rs
++++ b/crates/rtlc/src/safety_expressions.rs
+@@ -464,7 +464,10 @@
+                 }
+                 KeyPart::Origin {
+-                    frame: Rc::as_ptr(origin) as usize,
+-                    slot: u32::try_from(slot).ok()?,
+-                    captured,
++                    frame: 0,
++                    slot: reference.slot as u32,
++                    captured: {
++                        let _ = (slot, captured, Rc::as_ptr(origin));
++                        reference.captured
++                    },
+                 }
+             }

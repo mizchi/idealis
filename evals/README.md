@@ -2,6 +2,8 @@
 
 実験の実装・計測・再生は [experiments/](experiments/)、回帰テストは [tests/](../tests/)、固定入力・期待値は [fixtures/](../fixtures/) に置く。実行時にケースを生成するコードは実験に含める。保存済みの計画・実行結果・考察は記録時のパスを保持する。
 
+[0136: 引数のない LET の値の再利用](iterations/0136-let-values.md)は、operator や action の本体の中で parameter や局所の束縛に依る引数なしの LET の値を、capture の元の引数ごとに frame の寿命の間だけ再利用した。LET を段に重ねた再現の入力（D=4〜7）で work が 2.9 億〜246 億から 280 万〜424 万に下がり、状態・生成は変わらなかった。人工故障 10 件の検出、4 経路・並列・stack・Wasm の上端、Criterion と確保の予算で検査した。
+
 [0131: 強公平性の SCC 判定](iterations/0131-streett-fairness.md)は、SF の数による tableau の分岐を除き、反例のループを再生して公平性と性質の否定を検査した。
 
 [0130: 時相 atom の評価キャッシュ](iterations/0130-temporal-atom-cache.md)は、入れ子の Next と合成 action の公平性で、atom の評価を状態または辺ごとに再利用した。v1/v2 の成立・反例、work、実行時間を基準版と比較した。
