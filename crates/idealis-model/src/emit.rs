@@ -1452,18 +1452,24 @@ impl Tla<'_> {
                 let value = payload
                     .as_ref()
                     .map_or_else(|| "\"\"".into(), |value| self.literal(value));
-                format!("[tag |-> \"{tag}\", value |-> {value}]")
+                Self::tagged_value(tag, &value)
             }
         }
+    }
+
+    fn tagged_value(tag: &str, value: &str) -> String {
+        // Different tags have different domains, so their payloads never need comparing.
+        format!("[tag \\in {{\"{tag}\"}} |-> {value}]")
     }
 
     fn tagged(&mut self, tag: &str, payload: Option<String>) -> String {
         match payload {
             Some(set) => {
                 let id = self.next();
-                format!("{{[tag |-> \"{tag}\", value |-> v{id}] : v{id} \\in {set}}}")
+                let value = Self::tagged_value(tag, &format!("v{id}"));
+                format!("{{{value} : v{id} \\in {set}}}")
             }
-            None => format!("{{[tag |-> \"{tag}\", value |-> \"\"]}}"),
+            None => format!("{{{}}}", Self::tagged_value(tag, "\"\"")),
         }
     }
 
@@ -1687,7 +1693,7 @@ impl Tla<'_> {
                 let set = self.expression(expr, scope).0;
                 (
                     format!(
-                        "{{v{id}.value : v{id} \\in {{w{id} \\in {set} : w{id}.tag = \"{tag}\"}}}}"
+                        "{{v{id}[\"{tag}\"] : v{id} \\in {{w{id} \\in {set} : \"{tag}\" \\in DOMAIN w{id}}}}}"
                     ),
                     Arity::Set,
                 )
@@ -1833,7 +1839,7 @@ impl Tla<'_> {
             Formula::HasTag(expr, tag) => {
                 let id = self.next();
                 let set = self.expression(expr, scope).0;
-                format!("(\\E v{id} \\in {set} : v{id}.tag = \"{tag}\")")
+                format!("(\\E v{id} \\in {set} : \"{tag}\" \\in DOMAIN v{id})")
             }
             Formula::Empty(counted) => format!("({} = {{}})", self.expression(counted, scope).0),
             Formula::Not(inner) => format!("(~{})", self.formula(inner, scope)),
