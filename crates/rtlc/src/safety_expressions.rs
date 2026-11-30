@@ -16,6 +16,7 @@ use std::sync::Arc;
 
 #[path = "safety_lazy.rs"]
 mod lazy;
+pub(crate) use lazy::FunctionHead;
 
 const RECURSIVE_DEPTH_LIMIT: u16 = 128;
 const DEPTH_LIMIT: u16 = 256;
@@ -238,6 +239,10 @@ fn evaluate_forwarded<T: Reusable>(
 }
 
 impl CallFrame {
+    pub(crate) fn is_empty(&self) -> bool {
+        self.0.is_none()
+    }
+
     fn binding(&self, reference: Reference) -> Result<&Argument, CoreError> {
         let bindings = self.0.as_deref();
         let bindings = match (bindings, reference.captured) {

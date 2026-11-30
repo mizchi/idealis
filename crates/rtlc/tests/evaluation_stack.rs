@@ -97,12 +97,12 @@ fn forwarded_function_applications_reach_the_nesting_limit_within_the_required_s
 
 #[test]
 fn nested_updates_reach_the_nesting_limit_within_the_required_stack() {
-    assert_boundary("update", 243, 291);
+    assert_boundary("update", 243, 260);
 }
 
 #[test]
 fn function_applications_reach_the_nesting_limit_within_the_required_stack() {
-    assert_boundary("function", 62, 138);
+    assert_boundary("function", 62, 88);
 }
 
 #[test]

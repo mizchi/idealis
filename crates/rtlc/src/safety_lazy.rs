@@ -56,8 +56,18 @@ pub(super) enum FunctionValue {
     Composite(Vec<(Scalar, FunctionValue)>),
 }
 
+#[derive(Clone)]
+pub(crate) enum FunctionHead {
+    Scalar(Scalar),
+    Lazy {
+        domains: Arc<[(Values, Option<usize>)]>,
+        body: Arc<Expression>,
+        depth_offset: u16,
+    },
+}
+
 pub(super) struct LazyFunction {
-    domains: Vec<(Values, Option<usize>)>,
+    domains: Arc<[(Values, Option<usize>)]>,
     body: Arc<Expression>,
     snapshot: Snapshot,
 }
@@ -164,6 +174,14 @@ impl Expression {
                 }
                 Ok(FunctionValue::Composite(result))
             }
+            Self::Call {
+                definition,
+                arguments,
+                captures,
+            } if arguments.is_empty() && captures.is_empty() && context.reuse && !context.prime => {
+                context.descend(arena)?;
+                self.eval_closed_function_head(*definition, context, arena)
+            }
             Self::Frame { .. }
             | Self::Call { .. }
             | Self::Parameter { .. }
@@ -202,7 +220,7 @@ impl Expression {
                 let domains = bounds
                     .iter()
                     .map(|binding| Ok((binding.domain.values(context, arena)?, binding.tuple_size)))
-                    .collect::<Result<_, CoreError>>()?;
+                    .collect::<Result<Arc<[_]>, CoreError>>()?;
                 Ok(FunctionValue::Lazy(Box::new(LazyFunction {
                     domains,
                     body: Arc::new(body.as_ref().clone()),
@@ -210,6 +228,96 @@ impl Expression {
                 })))
             }
             _ => Ok(FunctionValue::Scalar(self.eval(context, arena)?)),
+        }
+    }
+}
+
+impl Expression {
+    #[inline(never)]
+    fn eval_closed_function_head(
+        &self,
+        definition: usize,
+        context: EvalContext<'_>,
+        arena: &mut Arena,
+    ) -> Result<FunctionValue, CoreError> {
+        let closed = arena
+            .definitions
+            .get(definition)
+            .is_some_and(|definition| !definition.recursive)
+            && arena
+                .metadata
+                .as_ref()
+                .is_some_and(|metadata| metadata.is_closed_definition(definition));
+        if !closed {
+            return self.eval_reference(context, arena, Self::eval_function);
+        }
+        if let Some(head) = arena.function_heads.get(&definition).cloned() {
+            arena.consume(1)?;
+            return Ok(head.apply(context));
+        }
+        let outer = std::mem::replace(&mut arena.reads_next, false);
+        let result = self.eval_reference(context, arena, Self::eval_function);
+        let reads_next = arena.reads_next;
+        arena.reads_next |= outer;
+        let value = result?;
+        if !reads_next && let Some(head) = FunctionHead::of(&value, context, arena) {
+            arena.function_heads.insert(definition, head);
+        }
+        Ok(value)
+    }
+}
+
+impl FunctionHead {
+    fn of(value: &FunctionValue, context: EvalContext<'_>, arena: &Arena) -> Option<Self> {
+        match value {
+            FunctionValue::Scalar(value) => {
+                (arena.node_count(*value) <= MEMO_NODE_LIMIT).then_some(Self::Scalar(*value))
+            }
+            FunctionValue::Lazy(function) => {
+                let snapshot = &function.snapshot;
+                let own_frame = snapshot.frame.as_ref().is_some_and(CallFrame::is_empty);
+                (snapshot.locals.is_empty()
+                    && snapshot.old.is_none()
+                    && own_frame
+                    && !snapshot.prime
+                    && snapshot.reuse
+                    && snapshot.recursive == context.recursive
+                    && snapshot.forwarded == context.forwarded)
+                    .then(|| {
+                        snapshot
+                            .evaluation_depth
+                            .checked_sub(context.evaluation_depth)
+                    })
+                    .flatten()
+                    .map(|depth_offset| Self::Lazy {
+                        domains: Arc::clone(&function.domains),
+                        body: Arc::clone(&function.body),
+                        depth_offset,
+                    })
+            }
+            FunctionValue::Composite(_) => None,
+        }
+    }
+
+    fn apply(self, context: EvalContext<'_>) -> FunctionValue {
+        match self {
+            Self::Scalar(value) => FunctionValue::Scalar(value),
+            Self::Lazy {
+                domains,
+                body,
+                depth_offset,
+            } => {
+                let mut snapshot = Snapshot::new(context);
+                snapshot.locals.clear();
+                snapshot.old = None;
+                snapshot.frame = Some(CallFrame::new(&[], &[], context));
+                snapshot.evaluation_depth = context.evaluation_depth.saturating_add(depth_offset);
+                FunctionValue::Lazy(Box::new(LazyFunction {
+                    domains,
+                    body,
+                    snapshot,
+                }))
+            }
         }
     }
 }
@@ -255,7 +363,7 @@ impl FunctionValue {
                         }
                         Values::Items(values) => {
                             let mut found = false;
-                            for candidate in values.clone() {
+                            for &candidate in values.as_slice() {
                                 if arena.equal(candidate, key)? {
                                     found = true;
                                     break;

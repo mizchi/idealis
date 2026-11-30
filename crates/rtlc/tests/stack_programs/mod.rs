@@ -700,7 +700,7 @@ pub fn closed_function_references(padding: usize, body_levels: usize) -> SafetyP
         target: Box::new(call(0)),
         key: Box::new(int(1)),
     };
-    let expected = if body_levels % 2 == 0 { 1 } else { -1 };
+    let expected = if body_levels.is_multiple_of(2) { 1 } else { -1 };
     let zero = |value: Expression| Expression::Eq {
         left: Box::new(value),
         right: Box::new(int(expected)),

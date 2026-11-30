@@ -11,12 +11,14 @@ struct Summary {
     parameters: BTreeMap<usize, u8>,
     captures: BTreeMap<usize, u8>,
     contextual: bool,
+    lexical: bool,
     stateful: bool,
 }
 
 impl Summary {
     fn merge(&mut self, other: Self) {
         self.contextual |= other.contextual;
+        self.lexical |= other.lexical;
         self.stateful |= other.stateful;
         for (slot, phases) in other.parameters {
             *self.parameters.entry(slot).or_default() |= phases;
@@ -598,6 +600,7 @@ impl Analyzer<'_> {
         }
         let mut summary = Summary {
             contextual: required.contextual,
+            lexical: required.lexical,
             stateful: required.stateful,
             ..Summary::default()
         };
@@ -786,13 +789,13 @@ impl Analyzer<'_> {
                 if *slot >= context.locals {
                     return Err(invalid("Unbound quantified variable"));
                 }
-                summary.contextual = true;
+                summary.lexical = true;
             }
             Expression::Old => {
                 if !context.old {
                     return Err(invalid("Unbound EXCEPT @"));
                 }
-                summary.contextual = true;
+                summary.lexical = true;
             }
             Expression::UnmatchedCase { location } => {
                 if location.is_empty() {
@@ -1050,7 +1053,10 @@ impl Metadata {
     pub(crate) fn is_context_free(&self, expression: &Expression) -> bool {
         self.expression(expression, Context::root(1))
             .is_ok_and(|summary| {
-                !summary.contextual && summary.parameters.is_empty() && summary.captures.is_empty()
+                !summary.contextual
+                    && !summary.lexical
+                    && summary.parameters.is_empty()
+                    && summary.captures.is_empty()
             })
     }
 }
