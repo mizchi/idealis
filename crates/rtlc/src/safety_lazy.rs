@@ -253,6 +253,7 @@ impl Expression {
         }
         if let Some(head) = arena.function_heads.get(&definition).cloned() {
             arena.consume(1)?;
+            head.check_nesting(context, arena)?;
             return Ok(head.apply(context));
         }
         let outer = std::mem::replace(&mut arena.reads_next, false);
@@ -293,6 +294,19 @@ impl FunctionHead {
                     })
             }
             FunctionValue::Composite(_) => None,
+        }
+    }
+
+    fn check_nesting(&self, context: EvalContext<'_>, arena: &Arena) -> Result<(), CoreError> {
+        match self {
+            Self::Scalar(_) => Ok(()),
+            Self::Lazy { depth_offset, .. } => EvalContext {
+                evaluation_depth: context
+                    .evaluation_depth
+                    .saturating_add(depth_offset.saturating_sub(1)),
+                ..context
+            }
+            .check_nesting(arena),
         }
     }
 
