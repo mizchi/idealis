@@ -650,3 +650,87 @@ pub fn on_stack(bytes: usize, program: SafetyProgram) -> String {
         .join()
         .expect("join")
 }
+
+pub fn closed_function_references(padding: usize, body_levels: usize) -> SafetyProgram {
+    let negated = |levels: usize, inner: Expression| {
+        (0..levels).fold(inner, |inner, _| Expression::Neg {
+            argument: Box::new(inner),
+        })
+    };
+    let chunks = body_levels.div_ceil(PER_DEFINITION).max(1);
+    let mut definitions: Vec<Definition> = (0..chunks)
+        .map(|chunk| {
+            let levels = if chunk + 1 == chunks {
+                body_levels - PER_DEFINITION * (chunks - 1)
+            } else {
+                PER_DEFINITION
+            };
+            let inner = if chunk + 1 == chunks {
+                Expression::Parameter { slot: 0 }
+            } else {
+                Expression::Call {
+                    definition: chunk + 2,
+                    arguments: vec![Expression::Parameter { slot: 0 }],
+                    captures: vec![],
+                }
+            };
+            parametrized(chunk + 1, 1, 0, negated(levels, inner))
+        })
+        .collect();
+    let body = Expression::Call {
+        definition: 1,
+        arguments: vec![Expression::Bound { slot: 0 }],
+        captures: vec![],
+    };
+    let head = definition(
+        0,
+        1,
+        Expression::Function {
+            bounds: vec![Binding {
+                tuple_size: None,
+                slot: 0,
+                domain: Domain::Set {
+                    values: vec![int(1)],
+                },
+            }],
+            body: Box::new(body),
+        },
+    );
+    let reference = || Expression::At {
+        target: Box::new(call(0)),
+        key: Box::new(int(1)),
+    };
+    let expected = if body_levels % 2 == 0 { 1 } else { -1 };
+    let zero = |value: Expression| Expression::Eq {
+        left: Box::new(value),
+        right: Box::new(int(expected)),
+    };
+    let first_pad = definitions.len() + 1;
+    let pads: Vec<Definition> = (0..padding)
+        .map(|pad| {
+            let inner = if pad + 1 == padding {
+                reference()
+            } else {
+                call(first_pad + pad + 1)
+            };
+            definition(first_pad + pad, 0, inner)
+        })
+        .collect();
+    let padded = if padding == 0 {
+        reference()
+    } else {
+        call(first_pad)
+    };
+    let mut program = program("function", 1);
+    program.invariants = vec![Predicate {
+        name: "Inv".into(),
+        expression: Expression::And {
+            left: Box::new(zero(reference())),
+            right: Box::new(zero(padded)),
+        },
+    }];
+    definitions.insert(0, head);
+    definitions.extend(pads);
+    program.definitions = Some(definitions);
+    program
+}

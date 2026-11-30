@@ -209,6 +209,45 @@ export const sharingWork = (depth: number): Input => {
   return input(lines.join("\n"), "Safe");
 };
 
+export const closedFunctionHead = (size: number, references: number): Input =>
+  input(
+    [
+      "---- MODULE M ----",
+      "EXTENDS Integers",
+      `T == IF \\A i \\in 1..${size} : \\A j \\in 1..${size} : i + j > 0 THEN [k \\in 0..2 |-> k] ELSE [k \\in 0..2 |-> 0]`,
+      "VARIABLE x",
+      `Init == x = ${range(1, references)
+        .map((index) => `T[${(index - 1) % 3}]`)
+        .join(" + ")}`,
+      "Next == x' = x",
+      "Inv == x \\in 0..9",
+      "====",
+      "",
+    ].join("\n"),
+  );
+
+export const setAsFunReference = (size: number): Input =>
+  input(
+    [
+      "---- MODULE M ----",
+      "EXTENDS Integers, Apalache",
+      `N == ${size}`,
+      "T == SetAsFun({ <<i, i + 1>> : i \\in 0..N })",
+      "VARIABLE x",
+      "Init == x = 0",
+      "Next == \\E d \\in 1..3 : x < N /\\ x' = T[x] + d - 1",
+      "Inv == x \\in 0..N + 3",
+      "====",
+      "",
+    ].join("\n"),
+  );
+
+export const setAsFunReferenceBefore = {
+  states: 103,
+  generated: 301,
+  work: 12_624_582,
+} as const;
+
 export const sharingExhaustionBudget = 256;
 
 export const sharingCells: readonly (readonly [number, number | null])[] = [

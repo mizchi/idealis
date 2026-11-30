@@ -114,3 +114,16 @@ fn action_steps_reach_the_nesting_limit_within_the_required_stack() {
 fn recorded_nested_records_hit_at_the_nesting_limit_within_the_required_stack() {
     assert_boundary("record-hit", 249, 1_612);
 }
+
+fn closed_function_outcome(padding: usize) -> String {
+    stack_programs::on_stack(
+        REQUIRED_STACK,
+        stack_programs::closed_function_references(padding, 100),
+    )
+}
+
+#[test]
+fn a_closed_function_body_keeps_its_nesting_limit_after_an_earlier_reference() {
+    assert!(closed_function_outcome(143).starts_with("complete"));
+    assert_eq!(closed_function_outcome(144), NESTING_LIMIT);
+}
