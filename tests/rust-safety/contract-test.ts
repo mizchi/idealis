@@ -189,6 +189,194 @@ test("reuses temporal atom evaluation for nested Next and composed fairness", as
   }
 });
 
+test("strong fairness fits in a property-sized temporal product in native and Wasm", async () => {
+  const source = await readFile(
+    "fixtures/streett-fairness/FairCounters.tla",
+    "utf8",
+  );
+  const config =
+    "CONSTANTS Width = 4 StrongCount = 4\nSPECIFICATION Spec\nPROPERTIES FirstReturns\nCHECK_DEADLOCK FALSE";
+  const native = startCiNative();
+  const wasm = await createCiWasm();
+  try {
+    for (const irVersion of [1, 2] as const) {
+      for (const [maxTemporalNodes, maxWork, status, reason] of [
+        [1024, 1_000_000, "complete", null],
+        [1, 1_000_000, "bounded", "temporal"],
+        [1024, 1, "bounded", "work"],
+      ] as const) {
+        const input = { source, config, irVersion };
+        const limit = { ...bounds, maxStates: 1024, maxTemporalNodes, maxWork };
+        const result = await native.request({
+          version: 1,
+          request: { kind: "check-tla", ...input, bounds: limit },
+        });
+        assert.ok(
+          isRecord(result) && result.kind === "safety",
+          JSON.stringify(result),
+        );
+        const checked = decodeSafetyResult(result.result);
+        assert.equal(
+          checked.status,
+          status,
+          `IR v${irVersion} with ${maxTemporalNodes} product nodes`,
+        );
+        assert.equal(checked.reason, reason);
+        if (status === "complete") {
+          assert.equal(checked.states, 256);
+          assert.equal(checked.generated, 1025);
+        }
+        assert.deepEqual(checkTlaSource(wasm, input, limit), checked);
+      }
+    }
+  } finally {
+    await native.close();
+  }
+});
+
+test("strong fairness refines components and returns a replayable fair lasso", async () => {
+  const source = await readFile(
+    "fixtures/streett-fairness/Guarded.tla",
+    "utf8",
+  );
+  const wasm = await createCiWasm();
+  for (const irVersion of [1, 2] as const) {
+    for (const spec of [
+      "Strong",
+      "Weak",
+      "Refine",
+      "Witness",
+      "Quantified",
+    ] as const) {
+      const result = checkTlaSource(
+        wasm,
+        {
+          source,
+          config: `SPECIFICATION ${spec}\nPROPERTIES ReachesTwo\nCHECK_DEADLOCK FALSE`,
+          irVersion,
+        },
+        bounds,
+      );
+      assert.equal(result.states, 3, spec);
+      assert.equal(result.generated, 4, spec);
+      if (spec === "Strong" || spec === "Quantified") {
+        assert.equal(result.status, "complete", spec);
+        continue;
+      }
+
+      assert.equal(result.status, "liveness-violation", spec);
+      const violation = result.violation;
+      assert.ok(violation && violation.loopStart !== undefined, spec);
+      assert.equal(violation.name, "ReachesTwo");
+      const states = violation.trace.map(({ values }) => {
+        const value = values[0];
+        assert.ok(value?.type === "int", spec);
+        return Number(value.value);
+      });
+      assert.equal(states[0], 0, spec);
+      assert.ok(
+        states.every((x) => x !== 2),
+        spec,
+      );
+      const edges = states.map((from, index) => {
+        const to = states[index + 1] ?? states[violation.loopStart!];
+        const action =
+          index + 1 < states.length
+            ? violation.trace[index + 1]?.action
+            : violation.loopAction;
+        if (from === to) {
+          assert.equal(action, "<stuttering>", spec);
+        } else {
+          assert.equal(action, from === 0 ? "Enter" : "Back", spec);
+          assert.equal(to, 1 - from, spec);
+        }
+        return { from, to };
+      });
+      const loop = edges.slice(violation.loopStart);
+      assert.ok(loop.length > 0, spec);
+      const enters = loop.some(({ from, to }) => from === 0 && to === 1);
+      const goesBack = loop.some(({ from, to }) => from === 1 && to === 0);
+      if (spec === "Weak") {
+        // Enter and Escape are each disabled on some loop edge, or taken.
+        assert.ok(enters || loop.some(({ from }) => from !== 0), spec);
+        assert.ok(
+          loop.some(({ from }) => from !== 1),
+          spec,
+        );
+      } else if (spec === "Refine") {
+        // Escape is never taken, so it must be disabled on every loop edge.
+        assert.ok(
+          loop.every(({ from }) => from === 0),
+          spec,
+        );
+      } else {
+        assert.ok(enters && goesBack, spec);
+      }
+    }
+  }
+});
+
+test("Streett refinement rechecks a second pair after the first cut", async () => {
+  const source = await readFile(
+    "fixtures/streett-fairness/Guarded.tla",
+    "utf8",
+  );
+  const wasm = await createCiWasm();
+  for (const irVersion of [1, 2] as const) {
+    const result = checkTlaSource(
+      wasm,
+      {
+        source,
+        config:
+          "SPECIFICATION Cascade\nPROPERTIES ReachesThree\nCHECK_DEADLOCK FALSE",
+        irVersion,
+      },
+      bounds,
+    );
+    assert.equal(result.status, "complete");
+    assert.equal(result.states, 4);
+    assert.equal(result.generated, 6);
+  }
+});
+
+test("unclassified fairness uses the tableau and an invalid action remains an error", async () => {
+  const source = await readFile(
+    "fixtures/streett-fairness/Guarded.tla",
+    "utf8",
+  );
+  const wasm = await createCiWasm();
+  for (const irVersion of [1, 2] as const) {
+    const input = {
+      source,
+      config:
+        "SPECIFICATION Alternative\nPROPERTIES ReachesTwo\nCHECK_DEADLOCK FALSE",
+      irVersion,
+    };
+    assert.equal(
+      checkTlaSource(wasm, input, bounds).status,
+      "liveness-violation",
+    );
+    for (const [spec, property] of [
+      ["Invalid", "ReachesTwo"],
+      ["Invalid", "StartsAtZero"],
+      ["InvalidConditional", "ReachesTwo"],
+    ]) {
+      assert.throws(
+        () =>
+          checkTlaSource(
+            wasm,
+            {
+              ...input,
+              config: `SPECIFICATION ${spec}\nPROPERTIES ${property}\nCHECK_DEADLOCK FALSE`,
+            },
+            bounds,
+          ),
+        /division by zero/i,
+      );
+    }
+  }
+});
+
 test("the unmodified upstream DieHard model finds the same shortest solution", async () => {
   const source = await readFile("fixtures/die-hard/DieHard.tla", "utf8");
   const core = await createCiWasm();
