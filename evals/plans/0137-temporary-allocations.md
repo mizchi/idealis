@@ -8,13 +8,13 @@
 
 すべて rtlc の v2 の評価器（`safety_expressions.rs` と `safety_values.rs`）の中で、次の 5 か所。
 
-| 場所 | 今の確保 | 変更後 |
-| --- | --- | --- |
-| `eval_variant_tag` | 要素が 1 つか確かめて key を読むためだけに `Arena::entries` で `Vec` を作る | `Arena` に、要素が 1 つの関数の key を返す accessor（`sole_key`）を足して使う。確保しない |
-| `Arena::comparable` | 集合・関数の比較のたびに `pairs` の `Vec` を作る | 組を集めずに走査する。比較の順序と、最初に等しくない組で止まる点は同じ |
-| `eval_set_or_tuple`、`Arena::tuple` | 容量を指定しない `push` と、entries の `collect` が伸長する | 要素数で `with_capacity` して 1 回で確保する |
-| `visit_bindings`、`eval_comprehension` | 束縛の段ごとに `ctx.locals.to_vec()` してから `push`（容量 `len` で確保して、`push` で伸長する 2 回）。関数の comprehension は、key が 1 つでも `locals[..].to_vec()` を作る | `with_capacity(len + 1)` で 1 回にする。key が 1 つなら slice から直接読み、`Vec` を作らない |
-| `eval_record` | フィールドごとに `arena.string(name.clone())` で `String` を複製し、intern の hit で捨てる | 借用の `&str` で intern を引く（`Arena::string_ref`）。新しい文字列のときだけ確保する。`result` は `with_capacity` |
+| 場所                                   | 今の確保                                                                                                                                                                     | 変更後                                                                                                             |
+| -------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------ |
+| `eval_variant_tag`                     | 要素が 1 つか確かめて key を読むためだけに `Arena::entries` で `Vec` を作る                                                                                                  | `Arena` に、要素が 1 つの関数の key を返す accessor（`sole_key`）を足して使う。確保しない                          |
+| `Arena::comparable`                    | 集合・関数の比較のたびに `pairs` の `Vec` を作る                                                                                                                             | 組を集めずに走査する。比較の順序と、最初に等しくない組で止まる点は同じ                                             |
+| `eval_set_or_tuple`、`Arena::tuple`    | 容量を指定しない `push` と、entries の `collect` が伸長する                                                                                                                  | 要素数で `with_capacity` して 1 回で確保する                                                                       |
+| `visit_bindings`、`eval_comprehension` | 束縛の段ごとに `ctx.locals.to_vec()` してから `push`（容量 `len` で確保して、`push` で伸長する 2 回）。関数の comprehension は、key が 1 つでも `locals[..].to_vec()` を作る | `with_capacity(len + 1)` で 1 回にする。key が 1 つなら slice から直接読み、`Vec` を作らない                       |
+| `eval_record`                          | フィールドごとに `arena.string(name.clone())` で `String` を複製し、intern の hit で捨てる                                                                                   | 借用の `&str` で intern を引く（`Arena::string_ref`）。新しい文字列のときだけ確保する。`result` は `with_capacity` |
 
 対象外。
 
@@ -37,16 +37,16 @@
 
 各場所の before の回数は、基準の木で測って定数にする。after の予算は、before から導いた削減数を引いた値以下にする。
 
-| テスト | 評価する式 | 1 回あたりの削減（予測） | K = 64 の削減 |
-| --- | --- | ---: | ---: |
-| `variant_tag_reads_the_key_without_listing_entries` | `VariantTag(x) = VariantTag(x)`（`x` は 1 フィールドの record） | 2（`Vec` 2 つ） | 128 |
-| `ordering_sets_of_sets_collects_no_pairs` | `Cardinality(UNION x) = 2`（`x` は `{{{1, 2}}, {{3, 4}}}`、内側の集合 2 つを比べる） | 1 | 64 |
-| `ordering_sets_of_tuples_collects_no_pairs` | 同上（`x` は `{{<<1, 2>>}, {<<3, 4>>}}`、関数 2 つを比べる） | 1 | 64 |
-| `a_five_element_tuple_is_sized_once` | `<<x, x, x, x, x>> = <<x, x, x, x, x>>` | 4（式の `Vec` と `Arena::tuple` の `collect` がそれぞれ容量 4 から伸びる。左右 2 つ） | 256 |
-| `a_five_element_set_is_sized_once` | `{x, x, x, x, x} = {x, x, x, x, x}` | 2（式の `Vec`。左右 2 つ） | 128 |
-| `nested_bindings_copy_the_locals_once` | `\A i \in 1..K : \A j \in 1..2 : TRUE` | 1（内側の `\A` が 1 回ごとに 2 回確保していた） | 64 |
-| `a_function_with_one_bound_builds_no_key_vector` | `Cardinality(DOMAIN [i \in 1..K \|-> i]) = K` | 1（key ごとの `to_vec`） | 64 |
-| `a_record_interns_field_names_without_copying` | `[a \|-> x, b \|-> x, c \|-> x] = [a \|-> x, b \|-> x, c \|-> x]` | 6（`name.clone()` が 3 つずつ） | 384 |
+| テスト                                              | 評価する式                                                                           |                                                              1 回あたりの削減（予測） | K = 64 の削減 |
+| --------------------------------------------------- | ------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------: | ------------: |
+| `variant_tag_reads_the_key_without_listing_entries` | `VariantTag(x) = VariantTag(x)`（`x` は 1 フィールドの record）                      |                                                                       2（`Vec` 2 つ） |           128 |
+| `ordering_sets_of_sets_collects_no_pairs`           | `Cardinality(UNION x) = 2`（`x` は `{{{1, 2}}, {{3, 4}}}`、内側の集合 2 つを比べる） |                                                                                     1 |            64 |
+| `ordering_sets_of_tuples_collects_no_pairs`         | 同上（`x` は `{{<<1, 2>>}, {<<3, 4>>}}`、関数 2 つを比べる）                         |                                                                                     1 |            64 |
+| `a_five_element_tuple_is_sized_once`                | `<<x, x, x, x, x>> = <<x, x, x, x, x>>`                                              | 4（式の `Vec` と `Arena::tuple` の `collect` がそれぞれ容量 4 から伸びる。左右 2 つ） |           256 |
+| `a_five_element_set_is_sized_once`                  | `{x, x, x, x, x} = {x, x, x, x, x}`                                                  |                                                            2（式の `Vec`。左右 2 つ） |           128 |
+| `nested_bindings_copy_the_locals_once`              | `\A i \in 1..K : \A j \in 1..2 : TRUE`                                               |                                       1（内側の `\A` が 1 回ごとに 2 回確保していた） |            64 |
+| `a_function_with_one_bound_builds_no_key_vector`    | `Cardinality(DOMAIN [i \in 1..K \|-> i]) = K`                                        |                                                              1（key ごとの `to_vec`） |            64 |
+| `a_record_interns_field_names_without_copying`      | `[a \|-> x, b \|-> x, c \|-> x] = [a \|-> x, b \|-> x, c \|-> x]`                    |                                                       6（`name.clone()` が 3 つずつ） |           384 |
 
 予測は、`Vec` の伸長が容量 0 → 4 → 8 のとき（要素が `Scalar` で 8 byte）の確保の回数から導いた。測った before が予測と違う場合は、plan の表ではなく、Red の記録に差を書く。
 
