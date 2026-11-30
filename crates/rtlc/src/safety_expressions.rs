@@ -2227,6 +2227,11 @@ enum MembershipKind {
     },
     Records(Vec<(Scalar, Arc<MembershipSet>)>),
     Subsets(Scalar),
+    Binary {
+        left: Arc<MembershipSet>,
+        right: Arc<MembershipSet>,
+        union: bool,
+    },
 }
 impl Hash for MembershipSet {
     fn hash<H: Hasher>(&self, state: &mut H) {
@@ -2292,18 +2297,17 @@ impl MembershipSet {
         };
         let kind = match expression {
             Expression::MapSet { bounds, body }
-                if arena.metadata.is_some()
-                    && matches!(
-                        (bounds.as_slice(), body.as_ref()),
-                        (
-                            [Binding {
-                                slot,
-                                tuple_size: None,
-                                domain: Domain::Range { .. },
-                            }],
-                            Expression::Bound { slot: body_slot }
-                        ) if slot == body_slot
-                    ) =>
+                if matches!(
+                    (bounds.as_slice(), body.as_ref()),
+                    (
+                        [Binding {
+                            slot,
+                            tuple_size: None,
+                            domain: Domain::Range { .. },
+                        }],
+                        Expression::Bound { slot: body_slot }
+                    ) if slot == body_slot
+                ) =>
             {
                 let Domain::Range { lower, upper } = &bounds[0].domain else {
                     unreachable!()
@@ -2328,6 +2332,13 @@ impl MembershipSet {
                 }
                 values.sort_by(|left, right| arena.total(left.0, right.0));
                 MembershipKind::Records(values)
+            }
+            Expression::Cup { left, right } | Expression::Difference { left, right } => {
+                MembershipKind::Binary {
+                    left: Self::eval(left, ctx, arena)?,
+                    right: Self::eval(right, ctx, arena)?,
+                    union: matches!(expression, Expression::Cup { .. }),
+                }
             }
             Expression::Powerset { argument } => {
                 MembershipKind::Subsets(argument.eval(ctx, arena)?)
@@ -2357,6 +2368,10 @@ impl MembershipSet {
             MembershipKind::Finite(value) | MembershipKind::Subsets(value) => {
                 mapping.get(*value) != *value
             }
+            MembershipKind::Binary { left, right, .. } => {
+                !Arc::ptr_eq(left, &left.remap(mapping))
+                    || !Arc::ptr_eq(right, &right.remap(mapping))
+            }
             MembershipKind::Range { .. } => false,
             MembershipKind::Sequences(set) => !Arc::ptr_eq(set, &set.remap(mapping)),
             MembershipKind::Functions { domain, range } => {
@@ -2372,6 +2387,11 @@ impl MembershipSet {
         let kind = match &self.kind {
             MembershipKind::Finite(value) => MembershipKind::Finite(mapping.get(*value)),
             MembershipKind::Subsets(value) => MembershipKind::Subsets(mapping.get(*value)),
+            MembershipKind::Binary { left, right, union } => MembershipKind::Binary {
+                left: left.remap(mapping),
+                right: right.remap(mapping),
+                union: *union,
+            },
             MembershipKind::Range { lower, upper } => MembershipKind::Range {
                 lower: *lower,
                 upper: *upper,
@@ -2393,7 +2413,10 @@ impl MembershipSet {
     fn contains_uncached(&self, value: Scalar, arena: &mut Arena) -> Result<bool, CoreError> {
         if !matches!(
             self.kind,
-            MembershipKind::Finite(_) | MembershipKind::Subsets(_) | MembershipKind::Range { .. }
+            MembershipKind::Finite(_)
+                | MembershipKind::Subsets(_)
+                | MembershipKind::Range { .. }
+                | MembershipKind::Binary { .. }
         ) && arena.model_membership(value)?
         {
             return Ok(false);
@@ -2409,6 +2432,14 @@ impl MembershipSet {
                 }
                 let value = value.integer()?;
                 Ok(*lower <= value && value <= *upper)
+            }
+            MembershipKind::Binary { left, right, union } => {
+                let holds = left.contains(value, arena)?;
+                if holds == *union {
+                    Ok(holds)
+                } else {
+                    Ok(right.contains(value, arena)? == *union)
+                }
             }
             MembershipKind::Subsets(set) => {
                 for element in arena.members(value)? {

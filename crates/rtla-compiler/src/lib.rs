@@ -197,6 +197,26 @@ fn source_children(value: &Expression) -> Vec<Expression> {
         })
         .collect()
 }
+fn membership_set_binary(operator: &str, arity: usize) -> Option<bool> {
+    match (operator, arity) {
+        ("\\cup" | "\\union", 2) => Some(true),
+        ("\\", 2) => Some(false),
+        _ => None,
+    }
+}
+
+// Literal-only sets already have the finite domain representation. Keep
+// their established IR and budget accounting.
+fn literal_set_tree(value: &Expression) -> bool {
+    match &value.node {
+        E::SetEnumeration { .. } => true,
+        E::Apply { operator, args } if membership_set_binary(operator, args.len()).is_some() => {
+            args.iter().all(literal_set_tree)
+        }
+        _ => false,
+    }
+}
+
 fn decode_expression(value: Json) -> Result<ir::Expression> {
     serde_json::from_value(value).map_err(|error| CompileError {
         message: format!("invalid generated IR: {error}"),
@@ -1306,13 +1326,15 @@ impl Compiler<'_> {
                         }
                         _ => {}
                     }
+                    let set_binary = matches!(&value.node, E::Apply { operator, args }
+                        if membership_set_binary(operator, args.len()).is_some());
                     for (child, inner, descriptor) in self
                         .requirement_children(&value, &context)?
                         .into_iter()
                         .rev()
                     {
                         let child_purpose = descriptor.membership == "start"
-                            || purpose && descriptor.membership == "inherit";
+                            || purpose && (set_binary || descriptor.membership == "inherit");
                         tasks.push(Task::Expression(child, inner, child_purpose, owner));
                     }
                 }
@@ -2896,9 +2918,7 @@ impl Compiler<'_> {
                 }
                 Ok(result)
             }
-            E::Identifier { name }
-                if self.version == IrVersion::V2 && (name == "Nat" || name == "Int") =>
-            {
+            E::Identifier { name } if name == "Nat" || name == "Int" => {
                 if !self.arithmetic() || name == "Int" && !self.extends("Integers") {
                     return unsupported("infinite enumeration");
                 }
@@ -2916,15 +2936,23 @@ impl Compiler<'_> {
                 let (body, expanded) = self.call(name, &[], context)?;
                 self.membership_set(&body, &expanded)
             }
-            E::Apply { operator, args }
-                if self.version == IrVersion::V2 && self.has(context, operator) =>
-            {
-                self.shared_call(operator, args, context, true)
+            E::Apply { operator, args } if self.has(context, operator) => {
+                let (body, expanded) = self.call(operator, args, context)?;
+                self.membership_set(&body, &expanded)
             }
             E::Apply { operator, args }
                 if operator == "Seq" && args.len() == 1 && self.extends("Sequences") =>
             {
                 Ok(json!({"op":"sequence-set","argument":self.membership_set(&args[0],&child)?}))
+            }
+            E::Apply { operator, args }
+                if membership_set_binary(operator, args.len()).is_some() =>
+            {
+                Ok(
+                    json!({"op":if membership_set_binary(operator, args.len()) == Some(true) {"cup"} else {"difference"},
+                    "left":self.membership_set(&args[0], &child)?,
+                    "right":self.membership_set(&args[1], &child)?}),
+                )
             }
             E::FunctionSet { domain, range } => Ok(
                 json!({"op":"function-set","left":self.expression(domain,&child)?,"right":self.membership_set(range,&child)?}),
@@ -2965,11 +2993,23 @@ impl Compiler<'_> {
                 let (body, expanded) = self.call(name, &[], context)?;
                 self.membership(left, &body, &expanded)
             }
+            E::Apply { operator, args } if self.has(context, operator) => {
+                let (body, expanded) = self.call(operator, args, context)?;
+                self.membership(left, &body, &expanded)
+            }
             E::Apply { operator, args }
                 if operator == "Seq" && args.len() == 1 && self.extends("Sequences") =>
             {
                 Ok(
                     json!({"op":"sequence-in","left":left,"right":self.membership_set(&args[0],&context.nested()?)?}),
+                )
+            }
+            E::Apply { operator, args }
+                if membership_set_binary(operator, args.len()).is_some()
+                    && !literal_set_tree(value) =>
+            {
+                Ok(
+                    json!({"op":"function-in","left":left,"right":self.membership_set(value,context)?}),
                 )
             }
             E::RecordSet { .. } | E::FunctionSet { .. } => Ok(
