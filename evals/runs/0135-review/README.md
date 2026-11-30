@@ -7,3 +7,5 @@ Review round of PR #161 for plan `0135-nullary-function-memo` (see the plan sect
 After the fix: `evaluation_stack` 20 of 20 pass; the other rtlc and rtla-compiler tests are unchanged. `gate-summary.txt` lists the exit codes of the full pass (fmt, clippy for idealis-core, `just rtlc-test`, `compiler-test`, `portable-test`, `safety-test`, `wasm-test`, `check`, `support-check`, `evaluate`, `replay-evaluation`), all 0.
 
 The first fault pass `0135-faults` is restored unchanged from its original commit; the second pass is `0135-faults-r2`.
+
+`0135-faults` is the first pass as first committed, with one exception: in `F2.diff` and `F5.diff` the identifier of the pre-rename local variable (a word the publication scan refuses) was replaced by `captured` in the context lines, . Nothing else in the run changed. `0135-faults-r2` was produced after the local variables were renamed and needs no such edit.

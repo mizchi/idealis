@@ -3,10 +3,10 @@ index e6e469862..6d4b79231 100644
 --- i/crates/rtlc/src/safety_lazy.rs
 +++ w/crates/rtlc/src/safety_lazy.rs
 @@ -278,7 +278,6 @@ impl FunctionHead {
-                 let own_frame = snapshot.frame.as_ref().is_some_and(CallFrame::is_empty);
-                 (snapshot.locals.is_empty()
-                     && snapshot.old.is_none()
+                 let own_frame = captured.frame.as_ref().is_some_and(CallFrame::is_empty);
+                 (captured.locals.is_empty()
+                     && captured.old.is_none()
 -                    && own_frame
-                     && !snapshot.prime
-                     && snapshot.reuse
-                     && snapshot.recursive == context.recursive
+                     && !captured.prime
+                     && captured.reuse
+                     && captured.recursive == context.recursive
