@@ -4,10 +4,6 @@ use rtlc::{SafetyBounds, SafetyProgram};
 const CONFIG: &str = "INIT Init\nNEXT Next\nINVARIANT Inv\nCHECK_DEADLOCK FALSE\n";
 const WIDE: u64 = 1_000_000;
 
-fn compiled(source: String, config: String) -> Result<SafetyProgram, String> {
-    compiled_with(source, config, IrVersion::V2)
-}
-
 fn compiled_with(
     source: String,
     config: String,
