@@ -1,6 +1,7 @@
 set -eu
 output=$1
 binary=$(find crates/rtlc/target/release/build -path '*/out/safety-*' -type f -perm -u+x ! -name '*.d' | head -n 2)
+test -n "$binary"
 test "$(printf '%s\n' "$binary" | wc -l)" -eq 1
 mkdir "$output"
 cp "$binary" "$output/safety-bench"

@@ -21,3 +21,7 @@
 ## 持ち主の判断が要る点
 
 既存のテスト `crates/rtlc/tests/call_by_need_sharing.rs` の `calls_without_arguments_or_captures_allocate_as_often_as_before` が失敗する。引数のない呼び出し N 個の集合の評価が `Vec` を 1 回で確保するので、固定している確保の回数が 32 個で 364 から 358、64 個で 630 から 622 に減った。減る方向の変化で、work・状態・生成・status は同じ。「既存のテストは変えない」の条件に従い、定数 `BEFORE_ALLOCATIONS_ARGUMENT_FREE`（`[(32, 364), (64, 630)]`）は変えていない。`[(32, 358), (64, 622)]` に置き換えれば通る。置き換えるか、`eval_set_or_tuple` の `with_capacity` だけを外すかを決める。
+
+## レビューの追記
+
+PR #166 のレビューの指摘（`freeze-0137.sh`）: `find` が何も見つけないと `binary` が空になるが、`printf '%s\n'` が 1 行を出すので件数の検査を通り、出力の directory を作ってから `cp` で失敗した。指摘のとおりだったので、件数の検査の前に空の選択を拒否する `test -n` を足した。空の選択で、直す前は終了コード 1 で出力の directory が残り、直した後は終了コード 1 で作られない。複数の一致は今までどおり拒否する。測定の run と結果は変えていない（この script は before / after の凍結にだけ使い、凍結は直す前の script で済んでいる）。
