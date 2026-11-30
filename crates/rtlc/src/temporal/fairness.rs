@@ -55,7 +55,7 @@ impl Fairness {
                 return Ok(None);
             }
         }
-        Ok((!fairness.streett.is_empty()).then_some(fairness))
+        Ok((!fairness.streett.is_empty() || !fairness.recurring.is_empty()).then_some(fairness))
     }
 
     pub(super) fn recurrence_bits(&self) -> u64 {

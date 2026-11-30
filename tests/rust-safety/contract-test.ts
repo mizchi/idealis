@@ -195,6 +195,32 @@ test("reuses temporal atom evaluation for nested Next and composed fairness", as
   }
 });
 
+test("weak fairness uses the component labels within the work budget", async () => {
+  const source = await readFile(
+    "fixtures/streett-fairness/FairCounters.tla",
+    "utf8",
+  );
+  const wasm = await createCiWasm();
+  for (const [irVersion, maxWork] of [
+    [1, 1_600_000],
+    [2, 2_100_000],
+  ] as const) {
+    const result = checkTlaSource(
+      wasm,
+      {
+        source,
+        config:
+          "CONSTANTS Width = 6 StrongCount = 0\nSPECIFICATION Spec\nPROPERTY FirstReturns\nCHECK_DEADLOCK FALSE",
+        irVersion,
+      },
+      { ...bounds, maxStates: 10000, maxTemporalNodes: 20000, maxWork },
+    );
+    assert.equal(result.status, "complete");
+    assert.equal(result.states, 4096);
+    assert.equal(result.generated, 24577);
+  }
+});
+
 test("strong fairness fits in a property-sized temporal product in native and Wasm", async () => {
   const source = await readFile(
     "fixtures/streett-fairness/FairCounters.tla",
