@@ -184,3 +184,12 @@ follow-up の issue の候補は `CHOOSE` の文字列の順序の 1 件（issue
 | `without_text` が予算を使う前に確保する           | A                             | Red: `a_shape_check_with_too_little_budget_does_not_allocate_for_the_width`。幅 20,000 で、予算が 6 割と 7 割の 2 回の確保量の差が 640,295 byte で、上限 480,000 を超えて失敗した。変更後は 320,264 byte。変更: 幅を先に work に使ってから、子の確保と走査を行う。`differing_key` の組の確保も同じ順にした。 |
 
 残る 320,264 byte は、この 2 つの予算の間にある別の段の確保で、幅に比例する。形の確認の外にあり、この指摘の範囲外とする。
+
+## main（#157）との統合
+
+2026-11-30。PR の merge ref の CI が、`a_selector_over_a_source_with_mixed_field_kinds_is_refused` で失敗した。main の #157（record の集合で、同じ domain の record の同名 field が違う kind の値を持つと集合の構築で拒否する）が、この入力を fold の前の集合の構築で TLC と同じ `Incomparable TLA values in record fields` で拒否するようになったためで、テストの期待は順序の拒否（records）のままだった。main を merge commit で取り込み、ローカルで同じ失敗を再現した。
+
+- **変更**: 同じ domain の record の kind の混在の期待を、`Incomparable TLA values in record fields` にした。入力は変えず、ほかの assertion（モデル値の期待を含む）は変えない。selector の形の確認と順序の拒否の挙動は変わらない。
+- **目的の維持**: 入力は fold に入る前に拒否される。selector がこの集合を受理しないという目的は、拒否の文言が変わっても保たれる。
+- **fold の形の確認に届く別の構築**: 探したが、見つからなかった。`\cup` で 2 つの集合をつなぐ形は、構築のときに同じ文言で拒否される。tuple に包んだ record の混在は `Incomparable TLA values` で、fold の前に拒否される。domain の違う record（`[tag, v]` と `[tag, v, x]`）の同名 field の混在は、選ばれた要素が 1 個なので受理される。これは #157 が #113 に残した、domain の違う record の比較で、この PR の範囲外にある。
+- **確認**: rtlc の cargo test 471 件、rtla-compiler 279 件。
