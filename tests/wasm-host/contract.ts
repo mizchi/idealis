@@ -83,7 +83,7 @@ export const registerWasmHostContract = (
         status: "complete",
         states: 1,
         generated: 2,
-        bounded: { status: "bounded", reason: "work", work: 256 },
+        bounded: { status: "bounded", reason: "work", work: 127 },
         isolated: false,
       },
     },

@@ -1059,6 +1059,18 @@ impl Expression {
             | Self::Implies { .. }
             | Self::If { .. }
             | Self::In { .. } => self.eval_scalar_operator(ctx, arena),
+            Self::Call {
+                definition,
+                arguments,
+                captures,
+            } if arguments.is_empty()
+                && captures.is_empty()
+                && ctx.reuse
+                && !ctx.prime
+                && ctx.frame.is_some_and(|frame| frame.0.is_none()) =>
+            {
+                self.eval_closed_nullary_call(*definition, ctx, arena)
+            }
             Self::Frame { .. }
             | Self::Call { .. }
             | Self::Parameter { .. }
@@ -1066,6 +1078,39 @@ impl Expression {
             Self::Enabled { .. } => self.eval_enabled(ctx, arena),
             _ => self.eval_operator(ctx, arena),
         }
+    }
+
+    #[inline(never)]
+    fn eval_closed_nullary_call(
+        &self,
+        definition: usize,
+        ctx: EvalContext<'_>,
+        arena: &mut Arena,
+    ) -> Result<Scalar, CoreError> {
+        if arena.definitions.get(definition).is_some_and(|definition| {
+            !definition.recursive
+                && matches!(&definition.body, DefinitionBody::Expression(body)
+                        if !matches!(body, Expression::Literal { .. } | Expression::Data { .. }))
+        }) && arena
+            .metadata
+            .as_ref()
+            .is_some_and(|metadata| metadata.is_closed_definition(definition))
+        {
+            if let Some(value) = arena.nullary_values.get(&definition).copied() {
+                arena.tick()?;
+                return Ok(value);
+            }
+            let outer = std::mem::replace(&mut arena.reads_next, false);
+            let result = self.eval_reference(ctx, arena, Self::eval);
+            let reads_next = arena.reads_next;
+            arena.reads_next |= outer;
+            let value = result?;
+            if !reads_next && arena.node_count(value) <= MEMO_NODE_LIMIT {
+                arena.nullary_values.insert(definition, value);
+            }
+            return Ok(value);
+        }
+        self.eval_reference(ctx, arena, Self::eval)
     }
 
     fn eval_reference<T: Reusable>(
