@@ -2179,3 +2179,67 @@ fn a_selector_over_a_source_with_mixed_field_kinds_is_refused() {
         );
     }
 }
+
+fn wide_pair(width: i32) -> SafetyProgram {
+    let sequence = |shift: i32| tuple((0..width).map(|index| int(index + shift)).collect());
+    let collection = set(vec![
+        record(vec![("tag", text("A")), ("w", sequence(0))]),
+        record(vec![("tag", text("A")), ("w", sequence(1))]),
+    ]);
+    let body = when(
+        compare("eq", at(elem(), "tag"), text("A")),
+        at(elem(), "w"),
+        acc(),
+    );
+    fold_program(1, &int(-1), &collection, &body, &tuple(vec![]))
+}
+
+#[test]
+fn the_selected_shape_check_charges_every_entry_of_a_wide_value() {
+    let work = |width: i32| run(&wide_pair(width)).unwrap().work;
+    assert_eq!(work(110) - work(10), 1000);
+    assert_eq!(work(1110) - work(110), 10000);
+}
+
+fn rooted(root: Value, definitions: Vec<Value>, expected: &Value) -> SafetyProgram {
+    let fold = json!({"op":"fold","accumulator":0,"initial":int(-1),"collection":rs(),"order":"set-members","body":root});
+    wire(2, expected.clone(), fold, definitions)
+}
+
+#[test]
+fn a_root_call_that_does_not_pass_the_fold_slots_in_order_is_still_walked() {
+    let element_kept =
+        |accumulator: Value| when(s_is(parameter(0), 1), at(parameter(0), "p"), accumulator);
+    let swapped = |expected: &Value| {
+        rooted(
+            call(0, vec![bound(1), bound(0)], vec![]),
+            vec![callee(0, 2, 0, element_kept(parameter(1)))],
+            expected,
+        )
+    };
+    let captured = |expected: &Value| {
+        rooted(
+            call(0, vec![bound(1)], vec![bound(0)]),
+            vec![callee(0, 1, 1, element_kept(capture(0)))],
+            expected,
+        )
+    };
+    for (name, build) in [
+        ("swapped", &swapped as &dyn Fn(&Value) -> SafetyProgram),
+        ("captured accumulator", &captured),
+    ] {
+        assert!(holds(&build(&int(3)), name), "{name}");
+        assert!(!holds(&build(&int(7)), name), "{name} control");
+    }
+    let reads_accumulator = rooted(
+        call(0, vec![bound(1), bound(0)], vec![]),
+        vec![callee(
+            0,
+            2,
+            0,
+            when(s_is(parameter(0), 1), add_one(parameter(1)), parameter(1)),
+        )],
+        &int(0),
+    );
+    assert_eq!(refusal(&reads_accumulator), RECORDS);
+}
