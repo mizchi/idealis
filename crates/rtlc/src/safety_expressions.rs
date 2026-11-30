@@ -1661,18 +1661,37 @@ impl Expression {
         };
         Ok({
             let mut selected = None;
+            let uncertain = || {
+                CoreError::protocol(
+                    "Unsupported TLA input: CHOOSE order for strings or records requires TLC intern IDs absent from the IR",
+                )
+            };
             visit_bindings(
                 std::slice::from_ref(binding),
                 0,
                 ctx,
                 arena,
                 &mut |bound, arena| {
-                    if body.eval(bound, arena)?.boolean()? {
-                        selected = bound.locals.last().copied();
-                        Ok(false)
-                    } else {
-                        Ok(true)
+                    let holds = body.eval(bound, arena).and_then(Scalar::boolean);
+                    let holds = match holds {
+                        Err(error)
+                            if selected.is_some() && matches!(error.code, "protocol" | "value") =>
+                        {
+                            return Err(uncertain());
+                        }
+                        result => result?,
+                    };
+                    if !holds {
+                        return Ok(true);
                     }
+                    if selected.is_some() {
+                        return Err(uncertain());
+                    }
+                    let value = bound.locals[binding.slot];
+                    selected = Some(value);
+                    // Without intern-sensitive data in the first witness, its
+                    // comparison with other candidates does not need intern IDs.
+                    arena.choose_needs_intern_ids(value)
                 },
             )?;
             selected.ok_or_else(|| {
