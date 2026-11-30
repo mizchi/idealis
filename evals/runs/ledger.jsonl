@@ -734,3 +734,4 @@
 {"runId":"0130-faults","plan":"0130-selector-fold","planSha256":"dcb2c15e6a4690193e19f8fba491fa6ebad64a743961f0a16e1552bae870a46a","kind":"fault-plants","status":"complete"}
 {"runId":"0130-evaluate","plan":"0130-selector-fold","planSha256":"dcb2c15e6a4690193e19f8fba491fa6ebad64a743961f0a16e1552bae870a46a","kind":"evaluate-evidence","status":"complete"}
 {"runId":"0130-audit","plan":"0130-selector-fold","planSha256":"dcb2c15e6a4690193e19f8fba491fa6ebad64a743961f0a16e1552bae870a46a","kind":"evaluation-record","status":"complete"}
+{"runId":"0136-red","plan":"0136-let-values","planSha256":"997de0cfee374aa599da18e380ebbfbc40e673b1fe7530c60e5444e9875836b0","kind":"red-record","status":"complete"}

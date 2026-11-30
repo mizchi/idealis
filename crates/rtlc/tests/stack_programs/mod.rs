@@ -6,7 +6,7 @@ use rtlc::ir::{
 };
 use rtlc::{SafetyBounds, SafetyProgram};
 
-pub const KINDS: [&str; 18] = [
+pub const KINDS: [&str; 22] = [
     "operator",
     "value",
     "call",
@@ -25,6 +25,10 @@ pub const KINDS: [&str; 18] = [
     "function",
     "action",
     "record-hit",
+    "let-capture",
+    "let-hit-shallow-first",
+    "let-hit-deep-first",
+    "let-single",
 ];
 
 const PER_DEFINITION: usize = 30;
@@ -339,6 +343,116 @@ fn record_hit(size: usize) -> (Expression, Vec<Definition>) {
     (call_with(reader, call_with(nested, truth())), definitions)
 }
 
+fn let_capture(size: usize) -> (Expression, Vec<Definition>) {
+    let count = size.max(1);
+    let definitions = (0..count)
+        .map(|id| {
+            let capture = Expression::Capture { slot: 0 };
+            let body = if id + 1 == count {
+                capture
+            } else {
+                Expression::Add {
+                    left: Box::new(capture.clone()),
+                    right: Box::new(Expression::Call {
+                        definition: id + 1,
+                        arguments: vec![],
+                        captures: vec![capture],
+                    }),
+                }
+            };
+            Definition {
+                recursive: false,
+                id,
+                parameter_count: 0,
+                capture_count: 1,
+                body_kind: BodyKind::Expression,
+                local_scope: 0,
+                body: body.into(),
+            }
+        })
+        .collect();
+    (
+        Expression::Eq {
+            left: Box::new(Expression::Call {
+                definition: 0,
+                arguments: vec![],
+                captures: vec![x()],
+            }),
+            right: Box::new(int(0)),
+        },
+        definitions,
+    )
+}
+
+const LET_BODY_DEPTH: usize = 220;
+
+fn negated(levels: usize, inner: Expression) -> Expression {
+    (0..levels).fold(inner, |inner, _| Expression::Neg {
+        argument: Box::new(inner),
+    })
+}
+
+fn let_hit(size: usize, deep_first: bool) -> (Expression, Vec<Definition>) {
+    let_references(size, deep_first, true)
+}
+
+fn let_references(size: usize, deep_first: bool, twice: bool) -> (Expression, Vec<Definition>) {
+    let reference = Expression::Call {
+        definition: 1,
+        arguments: vec![],
+        captures: vec![parameter()],
+    };
+    let shallow = Expression::Eq {
+        left: Box::new(reference.clone()),
+        right: Box::new(int(1)),
+    };
+    let deep = Expression::Eq {
+        left: Box::new(negated(size, reference)),
+        right: Box::new(int(1)),
+    };
+    let (left, right) = if deep_first {
+        (deep, shallow)
+    } else {
+        (shallow, deep)
+    };
+    let reader = if twice {
+        Expression::And {
+            left: Box::new(left),
+            right: Box::new(right),
+        }
+    } else {
+        left
+    };
+    let mut definitions = vec![parametrized(0, 1, 0, reader)];
+    let count = LET_BODY_DEPTH.div_ceil(PER_DEFINITION);
+    definitions.extend((0..count).map(|index| {
+        let id = index + 1;
+        let capture = Expression::Capture { slot: 0 };
+        let body = if index + 1 == count {
+            negated(LET_BODY_DEPTH - PER_DEFINITION * index, capture)
+        } else {
+            negated(
+                PER_DEFINITION,
+                Expression::Call {
+                    definition: id + 1,
+                    arguments: vec![],
+                    captures: vec![capture],
+                },
+            )
+        };
+        Definition {
+            recursive: false,
+            id,
+            parameter_count: 0,
+            capture_count: 1,
+            body_kind: BodyKind::Expression,
+            local_scope: 0,
+            body: body.into(),
+        }
+    }));
+    (call_with(0, int(1)), definitions)
+}
+
 fn invariant(size: usize, kind: &str) -> (Expression, Vec<Definition>) {
     match kind {
         "operator" => {
@@ -426,6 +540,10 @@ fn invariant(size: usize, kind: &str) -> (Expression, Vec<Definition>) {
         "forward" | "capture" | "mixed" => forwarded(kind, size),
         "forward-set" => forwarded_set(size),
         "record-hit" => record_hit(size),
+        "let-capture" => let_capture(size),
+        "let-hit-shallow-first" => let_hit(size, false),
+        "let-hit-deep-first" => let_hit(size, true),
+        "let-single" => let_references(size, false, false),
         "forward-function" => forwarded_function(size),
         "update" => {
             let (root, definitions) = layered(

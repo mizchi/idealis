@@ -83,7 +83,7 @@ export const closedForm: Readonly<
 > = {
   V1: { slope: 3, fixed: 7 },
   V2: { slope: 17, fixed: 15 },
-  V4: { slope: 137, fixed: 15 },
+  V4: { slope: 32, fixed: 15 },
 };
 
 export const closedWork = (family: Family, levels: number): number =>
@@ -154,12 +154,60 @@ export const layerCells: readonly LayerCell[] = [
     [8, 151],
   ]),
   ...cells("V4", [
-    [1, 152],
-    [2, 289],
-    [3, 426],
-    [4, 563],
-    [5, 700],
+    [1, 47],
+    [2, 79],
+    [3, 111],
+    [4, 143],
+    [5, 175],
   ]),
+];
+
+export type LetReach = "previous" | "two-levels";
+
+const letLevel = (level: number, reach: LetReach): string => {
+  if (level === 0) return "Base(n)";
+  const near = level - 1;
+  const far = level === 1 || reach === "previous" ? near : level - 2;
+  return `[a |-> r${near}.a + r${far}.b, b |-> r${near}.b + r${far}.a]`;
+};
+
+export const letChain = (levels: number, reach: LetReach): Input =>
+  input(
+    [
+      "---- MODULE Chain ----",
+      "EXTENDS Integers",
+      "VARIABLE x",
+      "Base(n) == [a |-> n, b |-> n + 1]",
+      `Step(n) == ${range(0, levels)
+        .map((level) => `LET r${level} == ${letLevel(level, reach)} IN `)
+        .join("")}r${levels}.a`,
+      "Init == x = Step(1)",
+      "Next == x' = x",
+      "Inv == TRUE",
+      "====",
+      "",
+    ].join("\n"),
+  );
+
+export interface LetChainCell {
+  readonly label: string;
+  readonly input: Input;
+  readonly work: number;
+}
+
+const letChainCells = (
+  reach: LetReach,
+  sizes: readonly number[],
+): readonly LetChainCell[] =>
+  sizes.map((levels) => ({
+    label: `let-${reach} ${levels}`,
+    input: letChain(levels, reach),
+    work: 19 + 8 * levels,
+  }));
+
+export const letCells: readonly LetChainCell[] = [
+  ...letChainCells("previous", [1, 2, 4, 6, 8]),
+  ...letChainCells("two-levels", [2, 4, 6, 10]),
 ];
 
 export const boundaryCells: readonly LayerCell[] = [

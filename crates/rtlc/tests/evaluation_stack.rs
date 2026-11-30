@@ -114,3 +114,34 @@ fn action_steps_reach_the_nesting_limit_within_the_required_stack() {
 fn recorded_nested_records_hit_at_the_nesting_limit_within_the_required_stack() {
     assert_boundary("record-hit", 249, 1_612);
 }
+
+#[test]
+fn let_captures_reach_the_nesting_limit_within_the_required_stack() {
+    assert_boundary("let-capture", 127, 8_259);
+}
+
+#[test]
+fn a_recorded_let_succeeds_in_a_position_too_deep_to_evaluate_it() {
+    assert_eq!(
+        stack_programs::on_stack(REQUIRED_STACK, stack_programs::program("let-single", 24)),
+        complete(40)
+    );
+    assert_eq!(
+        stack_programs::on_stack(
+            REQUIRED_STACK,
+            stack_programs::program("let-hit-shallow-first", 24)
+        ),
+        complete(42)
+    );
+}
+
+#[test]
+fn a_let_first_referenced_in_a_too_deep_position_keeps_its_refusal() {
+    assert_eq!(
+        stack_programs::on_stack(
+            REQUIRED_STACK,
+            stack_programs::program("let-hit-deep-first", 24)
+        ),
+        NESTING_LIMIT
+    );
+}

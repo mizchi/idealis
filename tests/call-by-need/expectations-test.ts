@@ -253,7 +253,7 @@ test("the closed forms are the plan's candidate 1 formulas", () => {
   );
   assert.deepEqual(
     [1, 2, 3, 4, 5, 6].map((levels) => closedWork("V4", levels)),
-    [152, 289, 426, 563, 700, 837],
+    [47, 79, 111, 143, 175, 207],
   );
   assert.deepEqual(
     [10, 84].map((levels) => closedWork("V1", levels)),
