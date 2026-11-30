@@ -274,20 +274,16 @@ impl FunctionHead {
                 (arena.node_count(*value) <= MEMO_NODE_LIMIT).then_some(Self::Scalar(*value))
             }
             FunctionValue::Lazy(function) => {
-                let snapshot = &function.snapshot;
-                let own_frame = snapshot.frame.as_ref().is_some_and(CallFrame::is_empty);
-                (snapshot.locals.is_empty()
-                    && snapshot.old.is_none()
+                let held = &function.snapshot;
+                let own_frame = held.frame.as_ref().is_some_and(CallFrame::is_empty);
+                (held.locals.is_empty()
+                    && held.old.is_none()
                     && own_frame
-                    && !snapshot.prime
-                    && snapshot.reuse
-                    && snapshot.recursive == context.recursive
-                    && snapshot.forwarded == context.forwarded)
-                    .then(|| {
-                        snapshot
-                            .evaluation_depth
-                            .checked_sub(context.evaluation_depth)
-                    })
+                    && !held.prime
+                    && held.reuse
+                    && held.recursive == context.recursive
+                    && held.forwarded == context.forwarded)
+                    .then(|| held.evaluation_depth.checked_sub(context.evaluation_depth))
                     .flatten()
                     .map(|depth_offset| Self::Lazy {
                         domains: Arc::clone(&function.domains),
@@ -307,15 +303,15 @@ impl FunctionHead {
                 body,
                 depth_offset,
             } => {
-                let mut snapshot = Snapshot::new(context);
-                snapshot.locals.clear();
-                snapshot.old = None;
-                snapshot.frame = Some(CallFrame::new(&[], &[], context));
-                snapshot.evaluation_depth = context.evaluation_depth.saturating_add(depth_offset);
+                let mut restored = Snapshot::new(context);
+                restored.locals.clear();
+                restored.old = None;
+                restored.frame = Some(CallFrame::new(&[], &[], context));
+                restored.evaluation_depth = context.evaluation_depth.saturating_add(depth_offset);
                 FunctionValue::Lazy(Box::new(LazyFunction {
                     domains,
                     body,
-                    snapshot,
+                    snapshot: restored,
                 }))
             }
         }
