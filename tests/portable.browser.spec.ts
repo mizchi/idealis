@@ -159,7 +159,7 @@ test("reduces a model-value symmetry group in Chromium without host imports", as
   });
 });
 
-test("executes shared operator IR and bounds exponential work in Chromium", async ({
+test("executes shared operator IR under a work budget in Chromium", async ({
   page,
 }) => {
   await page.goto(origin);
@@ -179,7 +179,7 @@ test("executes shared operator IR and bounds exponential work in Chromium", asyn
     status: "complete",
     states: 1,
     generated: 2,
-    bounded: { status: "bounded", reason: "work", work: 256 },
+    bounded: { status: "bounded", reason: "work", work: 127 },
     isolated: false,
   });
 });

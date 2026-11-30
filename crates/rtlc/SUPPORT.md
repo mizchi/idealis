@@ -19,11 +19,13 @@
 - [x] `[]<> P` の `P` が原子条件または二つの原子条件の選言なら、各辺で条件を記録し、循環内で成立する辺の有無を検査する。[循環の試験](tests/temporal_sets.rs) · [配信の公平性の比較](../idealis-check/tests/witness.rs)。
 - [x] signed 32-bit整数、Bool、文字列、有限集合・有限関数。recordとsequenceも有限関数として等価性を判定する。
 - [x] IRの算術・集合・関数・record・sequence操作、有限量化、EXCEPTと@、foldの評価。
+- [x] 同じフィールド名集合を持つrecordを集合にまとめるときは、対応する列の値の種類を確認する。TLCのフィールド比較順で先に比較されうる異種の値を拒否する。model valueと入れ子の比較は既存の規則を使う。
 - [x] 未一致CASEの評価時エラーと、singletonの文字列domainに限定したvariant-tag。
 - [x] select-seq / sort-seqのcallback IRとassert。選択は順序・重複を保ち、sortはTLCと同じ挿入順で新要素と直前要素を比較する。callbackのslotを検査し、反復・比較でworkを消費する。assertはmessageも評価する。
 - [x] maxDepth/maxStates/maxWorkとtemporal積グラフの予算を扱う。
 - [x] safety IR v1を維持し、明示v2のexpression定義表とcall / parameter / captureを検証・評価する。未指定の循環とID、arity、capture、frame内slot、phase違反を拒否する。明示recursiveの強連結成分はphase summaryの固定点で検証する。
 - [x] v2の引数はcallerのlexical frameを保持し、要求時のcurrent / next / primeで評価する。元の引数の値は、prime・ENABLED・temporal atom・membershipの外でnextを読まず、平らで節の数が256以下のときだけframeの寿命の間再利用する。call entryと引数評価（再利用した要求を含む）に各1 workを課金し、枯渇をbounded/workにする。
+- [x] v2の引数・captureなしの呼び出し内では、非再帰で状態と字句環境に依存しない呼び出しの小さい成功値を再利用する。prime、ENABLED、temporal atomでは使わず、hit時も呼び出しを課金する。
 - [x] recursiveフラグ付きv2の自己・相互再帰expression定義。
 - [x] v2の共有action定義とStep call。expression/action/temporalのkind、arity、capture、phaseと再帰SCCを検証し、代入・分岐の巻き戻しとcallerの継続を実行する。再帰評価の128段超過はbounded/evaluation、work枯渇はbounded/workにする。
 - [x] callのactual/captureは一つのimmutableな親frameを共有する。再利用は上の条件の値に限り、要求時のworkとcurrent/next/primeを維持する。ソース生成の受理範囲とは区別する。
@@ -52,10 +54,12 @@
 
 - [x] model valueを文字列と区別して保持・比較し、typed model valueの不正な等価比較を評価エラーにする。portable値のtagはmodel-value。
 - [x] 整数のfloor division、正の除数によるmodulo、非負指数のpower。ゼロ除算・0^0・i32 overflowは評価エラー。
-- [x] 有限domainの式CHOOSE。正規化した順序の最初の一致を選び、tuple pattern、短絡と無解時エラーを扱う。Step::Chooseによる状態の候補代入とは別。
+- [x] 有限domainの式CHOOSE。正規化した順序の最初の一致を選び、tuple pattern、短絡と無解時エラーを扱う。文字列や record の intern 順が選択に影響しうる場合は、候補が一意と確認できなければ拒否する。Step::Chooseによる状態の候補代入とは別。
 - [x] state/action constraintで探索を制限する。除外する境界候補もinvariantと対応するpropertyを検査し、除外をdeadlockとは扱わない。completeは制約後のグラフに対する結果。
 - [x] 時間論理のforall/existsを定数の有限domainで展開する。tuple、空domain、入れ子を扱い、展開もwork予算を消費する。
 - [x] temporal展開の訪問済み式は256式以下で固定長bit集合に保持し、それより大きいpoolはHashSetへ戻す。todo/next/pendingの順序とworkのtickは変えない。
+- [x] temporal atom の真偽値は property ごとに、式と到達状態または元の graph edge の組で再利用する。次状態を読まない評価と、現在状態から候補を列挙する `ENABLED` は状態単位。キャッシュの行データは64 MiBまで。ヒット時も tableau の訪問と定義への入口を課金し、式の再評価にかかる work を省く。
+- [x] fairness が recurrence と強公平性の形の連言なら、性質の積 SCC 上で判定する。弱公平性だけの構成も、到達グラフの辺に反復条件のラベルを付けて検査する。元グラフの辺ごとに最大64 bitの条件ラベルと1 bitの評価済み印を使う。lasso のすべてのループ辺が必要な永続条件を満たし、それぞれの反復条件を満たす辺がループにある。未分類の式やラベル用メモリの確保失敗は合成 tableau へ戻る。先行評価が深さの上限に達した場合は、残りの work 予算で合成 tableau を試す。native は `RTLC_FAIRNESS_TABLEAU=1` で常に合成 tableau を使う。work と lasso の形は経路により変わる。
 - [x] 単一の2〜64個のuntyped model value群に対する限定SYMMETRY。全群をdomainに持つ関数のInt/Boolまたはflat recordと、node部分集合を扱う。recordのfield名・Int/Bool型を関数内で揃える。同じnodeの関数値・集合所属を同じ行として完全比較する。個別の群要素・順序依存式と未対応shapeは拒否する。
 - [x] 同一視用keyと具体状態を分離し、元の具体状態から探索・traceを作る。node行を連続配置し、検査済みの先頭recordと同じScalarだけschema再構築を省く。key構築と代表選択の論理workは同じ値でも維持する。宣言がInit/Next/invariantを保つことは利用者の前提で、gateをequivariance証明とは扱わない。
 - [x] SafetyOptionsのsymmetry_actionsはopt-in。先頭に単一node bindingを持つbranchの同じ行を代表だけ展開する。Init・複数binding・tuple binding・全群以外のdomainは通常展開。generated/workは削減後の計数。

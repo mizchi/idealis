@@ -1036,6 +1036,17 @@ impl Metadata {
             })
     }
 
+    pub(crate) fn is_closed_definition(&self, id: usize) -> bool {
+        let mut summaries = self.summaries[id].iter().flatten().peekable();
+        summaries.peek().is_some()
+            && summaries.all(|summary| {
+                !summary.contextual
+                    && !summary.stateful
+                    && summary.parameters.is_empty()
+                    && summary.captures.is_empty()
+            })
+    }
+
     pub(crate) fn is_context_free(&self, expression: &Expression) -> bool {
         self.expression(expression, Context::root(1))
             .is_ok_and(|summary| {

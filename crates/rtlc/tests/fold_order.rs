@@ -1103,7 +1103,11 @@ fn a_source_set_with_mixed_field_kinds_is_refused_before_the_fold_is_admitted() 
     ]);
     for version in [1, 2] {
         let program = fold_program(version, &int(0), &mixed, &body, &int(2));
-        assert_eq!(refusal(&program), RECORDS, "v{version} mixed");
+        assert_eq!(
+            refusal(&program),
+            "Incomparable TLA values in record fields",
+            "v{version} mixed"
+        );
         let program = fold_program(version, &int(0), &compatible, &body, &int(2));
         assert!(
             holds(&program, "compatible source"),
@@ -1126,7 +1130,10 @@ fn a_singleton_source_holding_a_set_of_incomparable_records_is_refused() {
     for version in [1, 2] {
         let program = fold_program(version, &int(0), &set(vec![mixed.clone()]), &body, &int(1));
         let message = refusal(&program);
-        assert_eq!(message, RECORDS, "v{version}");
+        assert_eq!(
+            message, "Incomparable TLA values in record fields",
+            "v{version}"
+        );
     }
 }
 

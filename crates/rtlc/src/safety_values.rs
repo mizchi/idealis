@@ -77,6 +77,7 @@ pub(crate) struct Arena<'a> {
     base: Option<&'a Arena<'a>>,
     prepared: Option<&'a PreparedProgram>,
     constants: Vec<Option<Scalar>>,
+    pub(crate) nullary_values: HashMap<usize, Scalar>,
     offset: usize,
     #[cfg(not(target_arch = "wasm32"))]
     budget: Option<(&'a WorkBudget, usize)>,
@@ -104,6 +105,7 @@ impl<'scope> Arena<'scope> {
             base: None,
             prepared: None,
             constants: Vec::new(),
+            nullary_values: HashMap::new(),
             offset: 0,
             #[cfg(not(target_arch = "wasm32"))]
             budget: None,
@@ -748,13 +750,94 @@ impl<'scope> Arena<'scope> {
         values = self.ordered(values)?;
         self.intern(Cell::Set(values))
     }
+    pub(crate) fn choose_needs_intern_ids(&mut self, value: Scalar) -> Result<bool, CoreError> {
+        if !matches!(value, Scalar::Ref(_)) {
+            return Ok(false);
+        }
+        let mut pending = vec![value];
+        let mut visited = HashSet::new();
+        while let Some(value) = pending.pop() {
+            let Scalar::Ref(index) = value else { continue };
+            if !visited.insert(index) {
+                continue;
+            }
+            let width = match self.cell(value)? {
+                Cell::String(_) => return Ok(true),
+                Cell::Set(values) => values.len(),
+                Cell::Function(entries) => entries.len() * 2,
+                Cell::ModelValue(_) => 0,
+            };
+            self.consume(width + 1)?;
+            match self.cell(value)? {
+                Cell::Set(values) => pending.extend(values),
+                Cell::Function(entries) => {
+                    for (key, element) in entries.iter() {
+                        pending.extend([key, element]);
+                    }
+                }
+                _ => {}
+            }
+        }
+        Ok(false)
+    }
     pub fn ordered(&self, mut values: Vec<Scalar>) -> Result<Vec<Scalar>, CoreError> {
         values.sort_by(|left, right| self.total(*left, *right));
         for pair in values.windows(2) {
             self.comparable(pair[0], pair[1])?;
         }
         values.dedup();
+        self.require_matching_record_field_kinds(&values)?;
         Ok(values)
+    }
+    /// TLC compares records in field-name intern order. Every corresponding
+    /// field in a shared layout can be the first field it compares.
+    fn require_matching_record_field_kinds(&self, values: &[Scalar]) -> Result<(), CoreError> {
+        if values.len() < 2 {
+            return Ok(());
+        }
+        let mut first_domain = None;
+        let mut first_kinds = [0; 64];
+        let mut other_kinds = HashMap::new();
+        for value in values {
+            if !matches!(value, Scalar::Ref(_)) {
+                continue;
+            }
+            let Ok(Cell::Function(record)) = self.cell(*value) else {
+                continue;
+            };
+            if record.is_empty()
+                || !record
+                    .domain
+                    .keys
+                    .iter()
+                    .all(|key| matches!(key, Scalar::Ref(_)) && self.text(*key).is_some())
+            {
+                continue;
+            }
+            let domain = record.domain.keys.as_ptr();
+            let kinds = if record.len() <= first_kinds.len()
+                && *first_domain.get_or_insert(domain) == domain
+            {
+                &mut first_kinds[..record.len()]
+            } else {
+                other_kinds
+                    .entry(domain)
+                    .or_insert_with(|| vec![0; record.len()])
+            };
+            for (kind, field) in kinds.iter_mut().zip(record.values()) {
+                let rank = self.rank(field);
+                // Model values have distinct compatibility rules.
+                if rank != 0 {
+                    if *kind != 0 && *kind != rank {
+                        return Err(CoreError::protocol(
+                            "Incomparable TLA values in record fields",
+                        ));
+                    }
+                    *kind = rank;
+                }
+            }
+        }
+        Ok(())
     }
     pub fn tuple(&mut self, values: Vec<Scalar>) -> Result<Scalar, CoreError> {
         self.function(
