@@ -281,7 +281,8 @@ impl FunctionHead {
                     && own_frame
                     && !held.prime
                     && held.reuse
-                    && held.recursive == context.recursive
+                    && !context.recursive
+                    && !held.recursive
                     && held.forwarded == context.forwarded)
                     .then(|| held.evaluation_depth.checked_sub(context.evaluation_depth))
                     .flatten()
