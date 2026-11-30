@@ -2173,7 +2173,11 @@ fn a_selector_over_a_source_with_mixed_field_kinds_is_refused() {
     ]);
     for version in [1, 2] {
         let program = fold_program(version, &int(-1), &mixed_kinds, &by_tag, &int(0));
-        assert_eq!(refusal(&program), RECORDS, "v{version} mixed kinds");
+        assert_eq!(
+            refusal(&program),
+            "Incomparable TLA values in record fields",
+            "v{version} mixed kinds"
+        );
         let program = fold_program(
             version,
             &int(-1),
