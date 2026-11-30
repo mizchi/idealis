@@ -84,3 +84,7 @@ Red は意図した理由、つまり確保の回数の超過で失敗しなけ�
 - `a_record_interns_field_names_without_copying`: 削減を 384 から 381 にした。新しいフィールド名の最初の 1 回は、複製した `String` がそのまま格納される（before）のと、`to_owned` で格納する（after）のとで確保の回数が同じで、削減がない。異なる名前 3 つ分を引いた。
 
 取り直した Red は [0137-red-2](../runs/0137-red-2/README.md)。
+
+## 追記 2026-12-01: 既存の確保の定数
+
+実装の後、既存のテスト `call_by_need_sharing.rs` の `calls_without_arguments_or_captures_allocate_as_often_as_before` だけが失敗した。引数のない呼び出し N 個の集合を評価する式が、`eval_set_or_tuple` の `Vec` を 1 回で確保するようになり、確保の回数が 32 個で 364 から 358、64 個で 630 から 622 に減った。work・状態・生成・status は変わらない。このテストは確保が増えないことを守るので、定数 2 つだけを減った値に置き換えた。表明は変えていない。
