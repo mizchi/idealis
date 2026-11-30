@@ -987,6 +987,7 @@ pub(crate) fn check(
         edge_count,
     };
     let maximum = bounds.max_temporal_nodes.unwrap_or(bounds.max_states) as usize;
+    let force_tableau = std::env::var_os("RTLC_FAIRNESS_TABLEAU").is_some_and(|value| value == "1");
     for property in &program.properties {
         let mut pool = Pool {
             definitions: program.definitions.as_deref().unwrap_or_default(),
@@ -1013,7 +1014,11 @@ pub(crate) fn check(
             ));
         }
 
-        let separated = Fairness::classify(&pool, conjuncts, arena)?;
+        let separated = if force_tableau {
+            None
+        } else {
+            Fairness::classify(&pool, conjuncts, arena)?
+        };
         let labels = separated
             .as_ref()
             .and_then(|fairness| Labels::new(fairness, graph.edge_count));
@@ -1021,10 +1026,14 @@ pub(crate) fn check(
             Some(labels) => {
                 match graph.build_product(&pool, root, roots, maximum, Some(labels), arena) {
                     Ok(product) => Some(product),
-                    // Separation can visit an ill-typed expression that the
-                    // original formula would prune. Preserve that evaluation
-                    // path, keeping all work charged to the same budget.
+                    // Separation can visit an expression that the original
+                    // formula would prune. All work stays charged to the same budget.
                     Err(error) if matches!(error.code, "protocol" | "value") => None,
+                    Err(error)
+                        if error.code == "evaluation-budget" && arena.work < bounds.max_work =>
+                    {
+                        None
+                    }
                     Err(error) => return Err(error),
                 }
             }

@@ -4,8 +4,6 @@ use super::{
 };
 use std::collections::HashSet;
 
-const UNEVALUATED: u64 = 1 << 63;
-
 /// Recurrence needs a witness edge. Each Streett pair needs a recurrence
 /// witness or a loop on which its persistence predicate always holds.
 #[derive(Default)]
@@ -53,7 +51,7 @@ impl Fairness {
                     if constant(pool, id, arena)?.is_some_and(|value| value || !active) => {}
                 _ => return Ok(None),
             }
-            if fairness.recurring.len() + 2 * fairness.streett.len() > 63 {
+            if fairness.recurring.len() + 2 * fairness.streett.len() > u64::BITS as usize {
                 return Ok(None);
             }
         }
@@ -61,7 +59,11 @@ impl Fairness {
     }
 
     pub(super) fn recurrence_bits(&self) -> u64 {
-        (1 << self.recurring.len()) - 1
+        if self.recurring.len() == u64::BITS as usize {
+            u64::MAX
+        } else {
+            (1 << self.recurring.len()) - 1
+        }
     }
 
     /// Each pair uses one bit for persistence Q and then one for recurrence P.
@@ -116,6 +118,7 @@ fn constant(pool: &Pool<'_>, id: usize, arena: &mut Arena) -> Result<Option<bool
 pub(super) struct Labels<'a> {
     pub(super) fairness: &'a Fairness,
     masks: Vec<u64>,
+    known: Vec<u64>,
     entered: HashSet<usize>,
 }
 
@@ -123,10 +126,15 @@ impl<'a> Labels<'a> {
     pub(super) fn new(fairness: &'a Fairness, edge_count: usize) -> Option<Self> {
         let mut masks = Vec::new();
         masks.try_reserve_exact(edge_count).ok()?;
-        masks.resize(edge_count, UNEVALUATED);
+        masks.resize(edge_count, 0);
+        let words = edge_count.div_ceil(u64::BITS as usize);
+        let mut known = Vec::new();
+        known.try_reserve_exact(words).ok()?;
+        known.resize(words, 0);
         Some(Self {
             fairness,
             masks,
+            known,
             entered: HashSet::new(),
         })
     }
@@ -140,7 +148,9 @@ impl<'a> Labels<'a> {
         arena: &mut Arena,
     ) -> Result<u64, CoreError> {
         let slot = &mut self.masks[position.edge];
-        if *slot != UNEVALUATED {
+        let known = &mut self.known[position.edge / u64::BITS as usize];
+        let bit = 1 << (position.edge % u64::BITS as usize);
+        if *known & bit != 0 {
             return Ok(*slot);
         }
 
@@ -169,6 +179,7 @@ impl<'a> Labels<'a> {
             evaluate(*predicate)?;
         }
         *slot = mask;
+        *known |= bit;
         Ok(mask)
     }
 }
