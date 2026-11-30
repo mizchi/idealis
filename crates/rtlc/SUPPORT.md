@@ -57,7 +57,7 @@
 - [x] 時間論理のforall/existsを定数の有限domainで展開する。tuple、空domain、入れ子を扱い、展開もwork予算を消費する。
 - [x] temporal展開の訪問済み式は256式以下で固定長bit集合に保持し、それより大きいpoolはHashSetへ戻す。todo/next/pendingの順序とworkのtickは変えない。
 - [x] temporal atom の真偽値は property ごとに、式と到達状態または元の graph edge の組で再利用する。次状態を読まない評価と、現在状態から候補を列挙する `ENABLED` は状態単位。キャッシュの行データは64 MiBまで。ヒット時も tableau の訪問と定義への入口を課金し、式の再評価にかかる work を省く。
-- [x] fairness が recurrence と強公平性の形の連言なら、強公平性を含む場合は性質の積 SCC 上で判定する。反復条件と永続条件に最大63 bitを使い、すべてのループ条件を満たす辺で lasso を構成する。未分類の式やラベル用メモリの確保失敗は合成 tableau へ戻る。work と lasso の形は経路により変わる。
+- [x] fairness が recurrence と強公平性の形の連言なら、性質の積 SCC 上で判定する。弱公平性だけの構成も、到達グラフの辺に反復条件のラベルを付けて検査する。反復条件と永続条件に最大63 bitを使い、すべてのループ条件を満たす辺で lasso を構成する。未分類の式やラベル用メモリの確保失敗は合成 tableau へ戻る。work と lasso の形は経路により変わる。
 - [x] 単一の2〜64個のuntyped model value群に対する限定SYMMETRY。全群をdomainに持つ関数のInt/Boolまたはflat recordと、node部分集合を扱う。recordのfield名・Int/Bool型を関数内で揃える。同じnodeの関数値・集合所属を同じ行として完全比較する。個別の群要素・順序依存式と未対応shapeは拒否する。
 - [x] 同一視用keyと具体状態を分離し、元の具体状態から探索・traceを作る。node行を連続配置し、検査済みの先頭recordと同じScalarだけschema再構築を省く。key構築と代表選択の論理workは同じ値でも維持する。宣言がInit/Next/invariantを保つことは利用者の前提で、gateをequivariance証明とは扱わない。
 - [x] SafetyOptionsのsymmetry_actionsはopt-in。先頭に単一node bindingを持つbranchの同じ行を代表だけ展開する。Init・複数binding・tuple binding・全群以外のdomainは通常展開。generated/workは削減後の計数。

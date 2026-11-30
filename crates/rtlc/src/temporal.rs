@@ -1013,15 +1013,7 @@ pub(crate) fn check(
             ));
         }
 
-        let mut separated = None;
-        // A persistence clause introduces an Until. With recurrences alone,
-        // the original tableau does not branch on fairness.
-        if pool.acceptance[property_acceptance..]
-            .iter()
-            .any(|id| matches!(pool.formulas[*id], Formula::Until(..)))
-        {
-            separated = Fairness::classify(&pool, conjuncts, arena)?;
-        }
+        let separated = Fairness::classify(&pool, conjuncts, arena)?;
         let labels = separated
             .as_ref()
             .and_then(|fairness| Labels::new(fairness, graph.edge_count));
