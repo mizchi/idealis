@@ -1085,7 +1085,7 @@ impl<'scope> Arena<'scope> {
         }
         Ok(())
     }
-    fn fold_independence(&self, fold: &Expression) -> OrderIndependence {
+    pub(crate) fn fold_independence(&self, fold: &Expression) -> OrderIndependence {
         match self.prepared {
             Some(prepared) => prepared.fold_independence(fold, self.definitions),
             None => match fold {
@@ -1324,7 +1324,9 @@ impl<'scope> Arena<'scope> {
         message: &'static str,
     ) -> Result<OrderIndependence, CoreError> {
         match self.fold_independence(fold) {
-            OrderIndependence::Dependent => Err(CoreError::protocol(message)),
+            OrderIndependence::Dependent | OrderIndependence::Reset => {
+                Err(CoreError::protocol(message))
+            }
             independence => Ok(independence),
         }
     }

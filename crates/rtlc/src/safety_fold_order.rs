@@ -9,6 +9,7 @@ pub(crate) enum OrderIndependence {
     Constant,
     Union,
     Selector,
+    Reset,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Hash)]
@@ -290,6 +291,8 @@ pub(crate) fn classify(
         OrderIndependence::Constant
     } else if is_union(callee, accumulator) {
         OrderIndependence::Union
+    } else if !mentions(callee, &[accumulator]) {
+        OrderIndependence::Reset
     } else if is_selector(callee, accumulator, definitions) {
         OrderIndependence::Selector
     } else {
