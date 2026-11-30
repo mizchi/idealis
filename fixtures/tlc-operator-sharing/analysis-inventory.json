@@ -5706,6 +5706,7 @@
         "Naturals",
         "Next",
         "SPECIFICATION action",
+        "SPECIFICATION fairness guard must be constant",
         "SPECIFICATION operator arguments must be constant",
         "SPECIFICATION subscript",
         "SPECIFICATION subscript must cover every state variable",
