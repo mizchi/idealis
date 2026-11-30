@@ -278,3 +278,11 @@ TS のライブラリの source（`packages/idealis/src`）は変えないので
 - 対照の work が before と同じ。
 - F1〜F5 がそれぞれ、挙げたテストで検出される。
 - 期待値を変えたテストが、すべて「期待値が変わる既存のテスト」の理由で説明できる。
+
+## 評価の途中で見つけた条件の変更（2026-11-30）
+
+評価の前に固定した条件のうち、次の 3 点を変える。結果を見て判定の基準を緩めたものはなく、故障を足す・検出する経路を書き換える変更である。
+
+1. **F1 は等価な故障だった。** `is_closed_definition` から `stateful` の確認を外しても、状態を読む式（`Read`・`UnmatchedCase`・`ENABLED`）は同時に `contextual` を立てるので、判定は変わらず、どのテストも失敗しなかった。F1 を F1b に置き換える。F1b は `is_closed_definition` から `contextual` と `stateful` の両方の確認を外す（状態を読む定義を閉じたとみなす）。検出するテストは、状態を読む定義の対照（`closed_function_controls_keep_their_responses_and_work`）と `safety_definition_tests` の「状態か frame を読む定義は閉じていない」。元の F1 の失敗しない結果は run に残す。
+2. **F3 の検出の経路。** 恒等式と「W で complete、W − 1 で bounded/work」の性質は、W を同じ実装で測るので、hit の課金を外しても成り立つ。F3 は work の値を固定した対照（`closed_function_controls_keep_their_responses_and_work`、`evaluation_stack.rs` の `function` と `update`）で検出する。恒等式と境界の性質は、課金の個数が参照の数に比例しないことと、4 経路で work が一致することだけを担う。
+3. **TS の契約テストは work の値を固定しない。** 期待値を after の出力から写さないため、TS の 4 経路と 2 経路では、同じ入力の恒等式、測った W の境界、経路間の W の一致、`Repro` N=100 の work が before の 1/20 以下であること（before は 12,624,582）を検査する。値の固定は Rust 側の対照が受け持つ。
