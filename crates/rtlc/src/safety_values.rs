@@ -954,10 +954,10 @@ impl<'scope> Arena<'scope> {
         fold: &Expression,
     ) -> Result<FoldMembers, CoreError> {
         let members = self.members(value)?;
-        let replacement = self.check_fold_order(&members, fold)?;
+        let acceptance = self.check_fold_order(&members, fold)?;
         Ok(FoldMembers {
             members,
-            replacement,
+            acceptance,
         })
     }
     pub fn require_comparable_members(
@@ -1183,7 +1183,7 @@ impl<'scope> Arena<'scope> {
         &mut self,
         values: &[Scalar],
         fold: &Expression,
-    ) -> Result<Option<&'static str>, CoreError> {
+    ) -> Result<FoldAcceptance, CoreError> {
         let single = values.len() <= 1;
         let mut text = None;
         let mut independence = OrderIndependence::Dependent;
@@ -1282,9 +1282,132 @@ impl<'scope> Arena<'scope> {
                 ),
             );
         }
-        Ok((independence == OrderIndependence::Union)
-            .then_some(text)
-            .flatten())
+        Ok(match (independence, text) {
+            (OrderIndependence::Union, Some(refusal)) => FoldAcceptance::Union { refusal },
+            (OrderIndependence::Selector, Some(refusal)) => FoldAcceptance::Selector { refusal },
+            _ => FoldAcceptance::Plain,
+        })
+    }
+    pub(crate) fn advance_selection(
+        &mut self,
+        selection: Selection,
+        element: Scalar,
+    ) -> Result<Selection, CoreError> {
+        let settled = |result: Result<Option<SelectedShape>, CoreError>| match result {
+            Ok(Some(shape)) => Ok(Selection::ManySelected(shape)),
+            Ok(None) => Ok(Selection::Refused),
+            Err(error) if is_budget_error(&error) => Err(error),
+            Err(_) => Ok(Selection::Refused),
+        };
+        match selection {
+            Selection::NoneSelected => Ok(Selection::OneSelected(element)),
+            Selection::OneSelected(first) => settled(self.selected_shape(first, element)),
+            Selection::ManySelected(shape) => settled(self.fits_shape(shape, element)),
+            Selection::Refused => Ok(Selection::Refused),
+        }
+    }
+    fn selected_shape(
+        &mut self,
+        first: Scalar,
+        second: Scalar,
+    ) -> Result<Option<SelectedShape>, CoreError> {
+        if self.without_text(first)? && self.without_text(second)? {
+            return Ok(Some(SelectedShape::IdFree));
+        }
+        match self.differing_key(first, second)? {
+            Some((key, left, right)) if self.without_text(left)? && self.without_text(right)? => {
+                Ok(Some(SelectedShape::SharedDomain { first, key }))
+            }
+            _ => Ok(None),
+        }
+    }
+    fn fits_shape(
+        &mut self,
+        shape: SelectedShape,
+        element: Scalar,
+    ) -> Result<Option<SelectedShape>, CoreError> {
+        match shape {
+            SelectedShape::IdFree => Ok(self.without_text(element)?.then_some(shape)),
+            SelectedShape::SharedDomain { first, key } => {
+                match self.differing_key(first, element)? {
+                    Some((found, _, value)) if self.equal(found, key)? => {
+                        Ok(self.without_text(value)?.then_some(shape))
+                    }
+                    _ => Ok(None),
+                }
+            }
+        }
+    }
+    fn differing_key(
+        &mut self,
+        left: Scalar,
+        right: Scalar,
+    ) -> Result<Option<(Scalar, Scalar, Scalar)>, CoreError> {
+        let width = match (self.cell(left), self.cell(right)) {
+            (Ok(Cell::Function(left)), Ok(Cell::Function(right))) if left.len() == right.len() => {
+                left.len()
+            }
+            _ => return Ok(None),
+        };
+        self.consume(width)?;
+        let (Ok(Cell::Function(left)), Ok(Cell::Function(right))) =
+            (self.cell(left), self.cell(right))
+        else {
+            return Ok(None);
+        };
+        let pairs: Vec<_> = left.iter().zip(right.iter()).collect();
+        let mut differing = None;
+        for ((left_key, left_value), (right_key, right_value)) in pairs {
+            if !self.equal(left_key, right_key)? {
+                return Ok(None);
+            }
+            if !self.equal(left_value, right_value)? {
+                if differing.is_some() {
+                    return Ok(None);
+                }
+                differing = Some((left_key, left_value, right_value));
+            }
+        }
+        Ok(differing)
+    }
+    fn without_text(&mut self, value: Scalar) -> Result<bool, CoreError> {
+        self.tick()?;
+        let mut pending = vec![value];
+        let mut visited = HashSet::new();
+        while let Some(value) = pending.pop() {
+            let Scalar::Ref(index) = value else {
+                continue;
+            };
+            if !visited.insert(index) {
+                continue;
+            }
+            self.tick()?;
+            let width = match self.cell(value)? {
+                Cell::String(_) | Cell::ModelValue(_) => return Ok(false),
+                Cell::Set(members) => members.len(),
+                Cell::Function(entries) => entries.len() * 2,
+            };
+            self.consume(width)?;
+            let children: Vec<Scalar> = match self.cell(value)? {
+                Cell::String(_) | Cell::ModelValue(_) => return Ok(false),
+                Cell::Set(members) => members.to_vec(),
+                Cell::Function(entries) => {
+                    if !entries.is_empty()
+                        && entries
+                            .iter()
+                            .all(|entry| matches!(self.cell(entry.0), Ok(Cell::String(_))))
+                    {
+                        return Ok(false);
+                    }
+                    entries
+                        .iter()
+                        .flat_map(|(key, value)| [key, value])
+                        .collect()
+                }
+            };
+            pending.extend(children);
+        }
+        Ok(true)
     }
     fn text_fold_order(
         &self,
@@ -1300,9 +1423,9 @@ impl<'scope> Arena<'scope> {
         &mut self,
         values: &[Scalar],
         refusal: CoreError,
-    ) -> Result<Option<&'static str>, CoreError> {
+    ) -> Result<FoldAcceptance, CoreError> {
         match self.walk_nested_kinds(values.to_vec()) {
-            Ok(()) => Ok(None),
+            Ok(()) => Ok(FoldAcceptance::Plain),
             Err(error) if matches!(error.code, "budget" | "evaluation-budget") => Err(error),
             Err(_) => Err(refusal),
         }
@@ -1313,7 +1436,7 @@ impl<'scope> Arena<'scope> {
         single: bool,
         text: Option<&'static str>,
         error: CoreError,
-    ) -> Result<Option<&'static str>, CoreError> {
+    ) -> Result<FoldAcceptance, CoreError> {
         if single {
             self.exempt_singleton(values, text.map_or(error, CoreError::protocol))
         } else {
@@ -1597,10 +1720,41 @@ const STRING_FOLD_ORDER: &str =
     "Unsupported TLA input: set fold order for strings requires TLC intern IDs absent from the IR";
 const RECORD_FOLD_ORDER: &str = "Unsupported TLA input: set fold order for records requires TLC field-name intern IDs absent from the IR";
 
+#[derive(Debug, Clone, Copy)]
+pub(crate) enum FoldAcceptance {
+    Plain,
+    Union { refusal: &'static str },
+    Selector { refusal: &'static str },
+}
+
 #[derive(Debug)]
 pub(crate) struct FoldMembers {
     pub members: Vec<Scalar>,
-    pub replacement: Option<&'static str>,
+    pub acceptance: FoldAcceptance,
+}
+
+#[derive(Debug, Clone, Copy)]
+pub(crate) enum SelectedShape {
+    IdFree,
+    SharedDomain { first: Scalar, key: Scalar },
+}
+
+#[derive(Debug, Clone, Copy)]
+pub(crate) enum Selection {
+    NoneSelected,
+    OneSelected(Scalar),
+    ManySelected(SelectedShape),
+    Refused,
+}
+
+fn is_budget_error(error: &CoreError) -> bool {
+    matches!(error.code, "budget" | "evaluation-budget")
+}
+
+pub(crate) fn passes_through_selector(error: &CoreError) -> bool {
+    is_budget_error(error)
+        || error.message.starts_with("Unsupported TLA input")
+        || error.message == "Safety evaluation nesting exceeds 256"
 }
 
 fn unsupported_fold_order() -> CoreError {

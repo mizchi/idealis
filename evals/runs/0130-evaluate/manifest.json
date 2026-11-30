@@ -1,0 +1,21 @@
+{
+  "runId": "0130-evaluate",
+  "plan": "0130-selector-fold",
+  "planSha256": "dcb2c15e6a4690193e19f8fba491fa6ebad64a743961f0a16e1552bae870a46a",
+  "baseRevision": "0d2fca12611de1c2c3cf1483ba2fcf11e98a8628",
+  "kind": "evaluate-evidence",
+  "status": "complete",
+  "host": {
+    "os": "darwin",
+    "arch": "arm64",
+    "logicalCores": 15,
+    "memoryBytes": 68719476736,
+    "node": "v24.22.3",
+    "rustc": "rustc 1.100.0 (0ef1bc386 2026-11-09)"
+  },
+  "commands": [
+    "just evaluate evals/runs/0130-evaluate",
+    "just replay-evaluation evals/runs/0130-evaluate/witnesses.json"
+  ],
+  "replay": "6 schedules replayed; fixed implementation passed"
+}

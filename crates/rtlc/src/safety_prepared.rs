@@ -257,6 +257,44 @@ mod tests {
     }
 
     #[test]
+    fn a_selector_class_is_computed_once_per_prepared_program() {
+        let literal = |value: &str| json!({"op":"literal","value":{"type":"int","value":value}});
+        let pick = json!({"op":"if",
+            "condition":{"op":"eq","left":{"op":"bound","slot":1},"right":literal("1")},
+            "consequent":{"op":"bound","slot":1},
+            "alternative":{"op":"bound","slot":0}});
+        let fold = json!({"op":"fold","accumulator":0,"initial":literal("0"),"collection":{"op":"set","values":[literal("1"),literal("2")]},"order":"set-members","body":pick});
+        let program: SafetyProgram = serde_json::from_value(json!({
+            "format":"modelt.safety-program","version":1,"name":"Fold","variables":["x"],
+            "initial":[{"name":"Init","steps":[{"kind":"assign","slot":0,"value":literal("0")}]}],
+            "next":[{"name":"Next","steps":[{"kind":"assign","slot":0,"value":literal("0")}]}],
+            "invariants":[{"name":"Safe","expression":{"op":"eq","left":fold,"right":literal("1")}}],
+            "assumptions":[],"checkDeadlock":false
+        }))
+        .unwrap();
+        let prepared = PreparedProgram::new(&program);
+        let fold = match &program.invariants[0].expression {
+            Expression::Eq { left, .. } => left.as_ref(),
+            _ => unreachable!(),
+        };
+        let cell = prepared
+            .fold_orders
+            .get(&(std::ptr::from_ref(fold) as usize))
+            .unwrap();
+        assert!(cell.get().is_none());
+        assert_eq!(
+            prepared.fold_independence(fold, &[]),
+            OrderIndependence::Selector
+        );
+        assert_eq!(cell.get(), Some(&OrderIndependence::Selector));
+        assert_eq!(
+            prepared.fold_independence(fold, &[]),
+            OrderIndependence::Selector
+        );
+        assert_eq!(prepared.fold_orders.len(), 1);
+    }
+
+    #[test]
     fn bind_plans_are_found_only_for_the_program_own_branches() {
         let fixtures: serde_json::Value =
             serde_json::from_str(include_str!("../tests/dead-bindings-fixtures.json")).unwrap();

@@ -1,0 +1,25 @@
+diff --git 1/target/0130-eval/trigger/eval_fold.before 2/target/0130-eval/trigger/eval_fold.after
+index bcb6cc6ab..1fa3f7244 100644
+--- 1/target/0130-eval/trigger/eval_fold.before
++++ 2/target/0130-eval/trigger/eval_fold.after
+@@ -18,7 +18,19 @@
+             let (elements, replacement) = match order {
+                 FoldOrder::SetMembers => {
+                     let found = arena.fold_members(source, self)?;
+-                    (found.members, found.replacement)
++                    match found.acceptance {
++                        FoldAcceptance::Plain => (found.members, None),
++                        FoldAcceptance::Union { refusal } => (found.members, Some(refusal)),
++                        FoldAcceptance::Selector { refusal } => {
++                            return Self::eval_selector_fold(
++                                body,
++                                &found.members,
++                                (result, refusal),
++                                ctx,
++                                arena,
++                            );
++                        }
++                    }
+                 }
+                 FoldOrder::SequenceLeft => (arena.sequence(source)?, None),
+             };

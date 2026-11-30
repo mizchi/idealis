@@ -1,0 +1,13 @@
+diff --git crates/rtlc/src/safety_expressions.rs crates/rtlc/src/safety_expressions.rs
+index 2e7b2fbe6..4e75b7f59 100644
+--- crates/rtlc/src/safety_expressions.rs
++++ crates/rtlc/src/safety_expressions.rs
+@@ -1835,7 +1835,7 @@ impl Expression {
+                     result = value;
+                 }
+                 Err(error) if passes_through_selector(&error) => return Err(error),
+-                Err(_) => return Err(CoreError::protocol(refusal)),
++                Err(error) => return Err(error),
+             }
+         }
+         Ok(result)

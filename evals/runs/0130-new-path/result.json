@@ -1,0 +1,279 @@
+{
+  "table": [
+    {
+      "irVersion": "v1",
+      "states": 1,
+      "kind": "integers-one-selected",
+      "work": 133,
+      "runs": [
+        3.6,
+        3.7,
+        3.6
+      ],
+      "medianOfRunsMicroseconds": 3.6
+    },
+    {
+      "irVersion": "v1",
+      "states": 1,
+      "kind": "variants-one-selected",
+      "work": 8645,
+      "runs": [
+        127.2,
+        128.2,
+        127.9
+      ],
+      "medianOfRunsMicroseconds": 127.9
+    },
+    {
+      "irVersion": "v1",
+      "states": 1,
+      "kind": "integers-64-selected",
+      "work": 133,
+      "runs": [
+        3.2,
+        3.2,
+        3.1
+      ],
+      "medianOfRunsMicroseconds": 3.2
+    },
+    {
+      "irVersion": "v1",
+      "states": 1,
+      "kind": "variants-64-selected",
+      "work": 10664,
+      "runs": [
+        125.4,
+        126.2,
+        125.4
+      ],
+      "medianOfRunsMicroseconds": 125.4
+    },
+    {
+      "irVersion": "v1",
+      "states": 64,
+      "kind": "integers-one-selected",
+      "work": 8323,
+      "runs": [
+        129.5,
+        127.4,
+        126.5
+      ],
+      "medianOfRunsMicroseconds": 127.4
+    },
+    {
+      "irVersion": "v1",
+      "states": 64,
+      "kind": "variants-one-selected",
+      "work": 545027,
+      "runs": [
+        7454.5,
+        7386.1,
+        7439.5
+      ],
+      "medianOfRunsMicroseconds": 7439.5
+    },
+    {
+      "irVersion": "v1",
+      "states": 64,
+      "kind": "integers-64-selected",
+      "work": 8323,
+      "runs": [
+        117.1,
+        116.2,
+        115.6
+      ],
+      "medianOfRunsMicroseconds": 116.2
+    },
+    {
+      "irVersion": "v1",
+      "states": 64,
+      "kind": "variants-64-selected",
+      "work": 678212,
+      "runs": [
+        7560.5,
+        7532.5,
+        7607.1
+      ],
+      "medianOfRunsMicroseconds": 7560.5
+    },
+    {
+      "irVersion": "v2",
+      "states": 1,
+      "kind": "integers-one-selected",
+      "work": 325,
+      "runs": [
+        21.2,
+        22,
+        21
+      ],
+      "medianOfRunsMicroseconds": 21.2
+    },
+    {
+      "irVersion": "v2",
+      "states": 1,
+      "kind": "variants-one-selected",
+      "work": 8774,
+      "runs": [
+        154.2,
+        155.3,
+        154.8
+      ],
+      "medianOfRunsMicroseconds": 154.8
+    },
+    {
+      "irVersion": "v2",
+      "states": 1,
+      "kind": "integers-64-selected",
+      "work": 325,
+      "runs": [
+        19.6,
+        19.5,
+        19.3
+      ],
+      "medianOfRunsMicroseconds": 19.5
+    },
+    {
+      "irVersion": "v2",
+      "states": 1,
+      "kind": "variants-64-selected",
+      "work": 10856,
+      "runs": [
+        154.5,
+        158,
+        156.2
+      ],
+      "medianOfRunsMicroseconds": 156.2
+    },
+    {
+      "irVersion": "v2",
+      "states": 64,
+      "kind": "integers-one-selected",
+      "work": 20611,
+      "runs": [
+        458.6,
+        453.8,
+        454.9
+      ],
+      "medianOfRunsMicroseconds": 454.9
+    },
+    {
+      "irVersion": "v2",
+      "states": 64,
+      "kind": "variants-one-selected",
+      "work": 553283,
+      "runs": [
+        7900.5,
+        7891.3,
+        7938.4
+      ],
+      "medianOfRunsMicroseconds": 7900.5
+    },
+    {
+      "irVersion": "v2",
+      "states": 64,
+      "kind": "integers-64-selected",
+      "work": 20611,
+      "runs": [
+        439.8,
+        430.5,
+        430.8
+      ],
+      "medianOfRunsMicroseconds": 430.8
+    },
+    {
+      "irVersion": "v2",
+      "states": 64,
+      "kind": "variants-64-selected",
+      "work": 690500,
+      "runs": [
+        8367.5,
+        8079.5,
+        8266
+      ],
+      "medianOfRunsMicroseconds": 8266
+    }
+  ],
+  "ratios": [
+    {
+      "irVersion": "v1",
+      "kind": "integers-one-selected",
+      "workRatio64Over1": 62.58,
+      "timeRatio64Over1": 35.4
+    },
+    {
+      "irVersion": "v1",
+      "kind": "variants-one-selected",
+      "workRatio64Over1": 63.05,
+      "timeRatio64Over1": 58.2
+    },
+    {
+      "irVersion": "v1",
+      "kind": "integers-64-selected",
+      "workRatio64Over1": 62.58,
+      "timeRatio64Over1": 36.3
+    },
+    {
+      "irVersion": "v1",
+      "kind": "variants-64-selected",
+      "workRatio64Over1": 63.6,
+      "timeRatio64Over1": 60.3
+    },
+    {
+      "irVersion": "v1",
+      "states": 1,
+      "variantsOverIntegersTime": {
+        "oneSelected": 35.5,
+        "all64Selected": 39.2
+      }
+    },
+    {
+      "irVersion": "v1",
+      "states": 64,
+      "variantsOverIntegersTime": {
+        "oneSelected": 58.4,
+        "all64Selected": 65.1
+      }
+    },
+    {
+      "irVersion": "v2",
+      "kind": "integers-one-selected",
+      "workRatio64Over1": 63.42,
+      "timeRatio64Over1": 21.5
+    },
+    {
+      "irVersion": "v2",
+      "kind": "variants-one-selected",
+      "workRatio64Over1": 63.06,
+      "timeRatio64Over1": 51
+    },
+    {
+      "irVersion": "v2",
+      "kind": "integers-64-selected",
+      "workRatio64Over1": 63.42,
+      "timeRatio64Over1": 22.1
+    },
+    {
+      "irVersion": "v2",
+      "kind": "variants-64-selected",
+      "workRatio64Over1": 63.61,
+      "timeRatio64Over1": 52.9
+    },
+    {
+      "irVersion": "v2",
+      "states": 1,
+      "variantsOverIntegersTime": {
+        "oneSelected": 7.3,
+        "all64Selected": 8
+      }
+    },
+    {
+      "irVersion": "v2",
+      "states": 64,
+      "variantsOverIntegersTime": {
+        "oneSelected": 17.4,
+        "all64Selected": 19.2
+      }
+    }
+  ],
+  "runs": 3
+}
