@@ -1,0 +1,98 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta
+      name="description"
+      content="Parse TLA+ and analyze Alloy in your browser with the Idealis Wasm engines."
+    />
+    <title>Idealis Language Playground</title>
+    <link rel="stylesheet" href="./playground.css" />
+  </head>
+  <body>
+    <main>
+      <header class="intro">
+        <div>
+          <a class="project" href="https://github.com/mizchi/idealis"
+            >Idealis</a
+          >
+          <h1>Language Playground</h1>
+        </div>
+        <div class="engines" role="group" aria-label="Language engine">
+          <button id="rtla" type="button" aria-pressed="true">rtla</button>
+          <button id="ralloy" type="button" aria-pressed="false">ralloy</button>
+        </div>
+      </header>
+
+      <form id="workspace" class="workspace">
+        <section class="pane editor" aria-labelledby="source-label">
+          <header class="pane-header">
+            <h2><label id="source-label" for="source">TLA+ source</label></h2>
+            <button id="example" class="quiet" type="button">
+              Reset example
+            </button>
+          </header>
+          <div id="parser-options" class="options">
+            <label for="parser-kind">Input</label>
+            <select id="parser-kind">
+              <option value="module">TLA+ module</option>
+              <option value="expression">TLA+ expression</option>
+              <option value="config">TLC config</option>
+            </select>
+          </div>
+          <div id="alloy-options" class="options" hidden>
+            <label>
+              Command index
+              <input
+                id="command"
+                type="number"
+                inputmode="numeric"
+                min="0"
+                max="4294967295"
+                step="1"
+                value="0"
+                required
+                disabled
+              />
+            </label>
+            <label>
+              Work budget
+              <input
+                id="max-work"
+                type="number"
+                inputmode="numeric"
+                min="0"
+                max="9007199254740991"
+                step="1"
+                value="100000"
+                required
+                disabled
+              />
+            </label>
+          </div>
+          <textarea
+            id="source"
+            spellcheck="false"
+            autocapitalize="off"
+            autocomplete="off"
+            wrap="off"
+          ></textarea>
+          <footer class="actions">
+            <button id="run" class="primary" type="submit">Parse</button>
+            <button id="stop" type="button" hidden>Stop</button>
+            <p id="scope">Syntax only. Returns a JSON AST or diagnostic.</p>
+          </footer>
+        </section>
+        <section class="pane result" aria-labelledby="result-label">
+          <header class="pane-header">
+            <h2 id="result-label">Result</h2>
+            <output id="status" role="status" for="source">Ready</output>
+          </header>
+          <pre id="output" aria-label="JSON result" tabindex="0"></pre>
+        </section>
+      </form>
+    </main>
+    <script type="module" src="./playground.ts"></script>
+  </body>
+</html>

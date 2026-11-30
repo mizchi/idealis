@@ -1315,3 +1315,19 @@ studio-build:
 
 studio-test: studio-build
   node --test tests/studio/*.test.mjs
+
+playground-wasm:
+  cargo build --release --locked --lib --target wasm32-unknown-unknown --manifest-path crates/rtla/Cargo.toml
+  cargo build --release --locked --lib --target wasm32-unknown-unknown --manifest-path crates/ralloy/Cargo.toml
+
+playground: playground-wasm
+  pnpm exec vp dev tools/idealis-playground
+
+playground-build: playground-wasm
+  pnpm exec vp build tools/idealis-playground --base ./
+
+playground-test: playground-wasm
+  pnpm exec vp test run --project=wasm tests/playground/runner.vitest.ts
+
+playground-browser: playground-build
+  pnpm exec playwright test --project=playground

@@ -26,6 +26,8 @@ cargo run --quiet --locked --manifest-path crates/roracle/Cargo.toml --example c
 
 [Example source](crates/roracle/examples/comparison.rs) · [Oracle API and replay](crates/roracle/README.md) · [Define and check a state machine](docs/ideal-tutorial.md)
 
+Run `just playground` to parse TLA+ or analyze Alloy in your browser with the [Language Playground](tools/idealis-playground/README.md).
+
 ## Components
 
 | Component                                                                       | Use it to                                                                                      |
