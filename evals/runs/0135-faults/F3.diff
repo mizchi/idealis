@@ -1,5 +1,5 @@
 diff --git i/crates/rtlc/src/safety_lazy.rs w/crates/rtlc/src/safety_lazy.rs
-index ed4d2c4ff..ec3206a58 100644
+index e6e469862..e3abc6030 100644
 --- i/crates/rtlc/src/safety_lazy.rs
 +++ w/crates/rtlc/src/safety_lazy.rs
 @@ -252,7 +252,6 @@ impl Expression {

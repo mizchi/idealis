@@ -1,6 +1,6 @@
 # 0135 引数なしで閉じた定義を関数位置で参照するとき、関数の頭を再利用する
 
-[#159](https://github.com/mizchi/idealis/issues/159)を扱う。[plan](../plans/0135-nullary-function-memo.md)（sha256 bd6105fcc59bc3f03f8d8c93972e9514c3453be97af23dcc97ed22a9ba28a8e3。評価の開始時は dbde3e1add5659e94bf14af03ab578fe003fac7debfb00f5bdb1fd07b8f5239c で、実装の前に書式だけを整え、評価の途中で見つけた 3 件の条件の変更を末尾の節に追記した）を 258733c28（origin/main）を基準に記録し、実装は rtlc の v2 の評価と定義の要約だけを変えた。(a) 定義の要約に `lexical` を足し、定義の中の束縛を持つだけの引数なし定義を閉じた定義とする。(b) 関数位置（`T[x]`・`DOMAIN T`）の引数・capture なしの参照で、閉じた非再帰の定義の「関数の頭」（遅延関数の key の集合・本体・評価の深さの差、または節の数が 256 以下の `Scalar`）を検査中の `Arena` に記録して再利用する。key ごとの値は記録しない。IR・wire・`contracts.ts`・両 frontend・v1・SetAsFun の下ろし方は変えていない。この文書は評価の段の記録で、`evals/runs/0135-*` に出力を残した（[audit](../runs/0135-audit/README.md)）。push と remote merge は含めない。
+[#159](https://github.com/mizchi/idealis/issues/159)を扱う。[plan](../plans/0135-nullary-function-memo.md)（sha256 8b9fd88490393412ec965a711ae8ed4e65a70de11924d567a6e8bd8cdf3c0ba2。レビューの回の後の値で、その前は bd6105fcc59bc3f03f8d8c93972e9514c3453be97af23dcc97ed22a9ba28a8e3。評価の開始時は dbde3e1add5659e94bf14af03ab578fe003fac7debfb00f5bdb1fd07b8f5239c で、実装の前に書式だけを整え、評価の途中で見つけた 3 件の条件の変更を末尾の節に追記した）を 258733c28（origin/main）を基準に記録し、実装は rtlc の v2 の評価と定義の要約だけを変えた。(a) 定義の要約に `lexical` を足し、定義の中の束縛を持つだけの引数なし定義を閉じた定義とする。(b) 関数位置（`T[x]`・`DOMAIN T`）の引数・capture なしの参照で、閉じた非再帰の定義の「関数の頭」（遅延関数の key の集合・本体・評価の深さの差、または節の数が 256 以下の `Scalar`）を検査中の `Arena` に記録して再利用する。key ごとの値は記録しない。IR・wire・`contracts.ts`・両 frontend・v1・SetAsFun の下ろし方は変えていない。この文書は評価の段の記録で、`evals/runs/0135-*` に出力を残した（[audit](../runs/0135-audit/README.md)）。push と remote merge は含めない。
 
 ## 結果
 
@@ -16,7 +16,7 @@ issue の `Repro`（`T == SetAsFun({ <<i, i + 1>> : i \in 0..N })`、`Next == \E
 | ReproFew   | 400 | 13 / 31     |  19,441,488 |    683,853 |           28.4 |               0.94 秒 |              0.04 秒 |
 | ReproFixed | 400 | 403 / 1,201 |       9,629 |      8,430 |            1.1 |               0.00 秒 |              0.00 秒 |
 
-仮説と予測は評価の前に plan へ固定した。`Repro` の N=100 / 200 / 400 は before の 1/20 以下（実測 1/83 以下）で、N=400 は maxWork 10,000,000 以内に complete になった。after の work は N を倍にすると約 4 倍で、n² ではない。残る費用は、最初の 1 回の重複 key の検査（O(n²)）と、参照ごとの `choose`（O(n)）である。`ReproFixed`（SetAsFun を使わない）は work が 9,629 から 8,430 に下がった。同じ関数の頭の再利用が効いた分で、状態・生成は同じ。
+仮説と予測は評価の前に plan へ固定した。`Repro` の N=100 / 200 / 400 は before の 1/20 以下（実測 1/83 以下）で、N=400 は maxWork 10,000,000 以内に complete になった。after の work は N を倍にすると約 4 倍（3.9 倍・4.0 倍）で、n² と整合する。before は約 8 倍（7.8 倍・7.9 倍）で、n³ と整合する。参照の数が N に比例し、参照 1 回が O(n²) だったためである。after に残る n² は、最初の 1 回の重複 key の検査（O(n²)）が支配し、参照ごとの `choose`（O(n)）がそれに加わる。`ReproFixed`（SetAsFun を使わない）は work が 9,629 から 8,430 に下がった。同じ関数の頭の再利用が効いた分で、状態・生成は同じ。
 
 ## Red
 
@@ -70,3 +70,16 @@ F3 を TS の 4 経路では流していない。Rust のテストが検出し�
 - 参照ごとの `choose`（O(n)）と、最初の 1 回の重複 key の検査（O(n²)）は残る。plan の候補 4（SetAsFun の下ろし方を線形にする）と候補 5（key ごとの値の記録）は、手元のモデルで計測して支配的なら別の issue にする。
 - 頭の評価だけが入れ子の上限に当たる参照は、hit で成功に変わりうる（plan の健全性 6）。key の本体は hit でも新しい評価と同じ深さで評価する。
 - TS の 4 経路の恒等式・境界・経路間の一致は W を測って検査し、値は固定していない。値の固定は Rust の対照が受け持つ。
+
+## レビューの回
+
+PR #161 のレビューの 5 件を分類した。
+
+- 再帰する呼び出し側が関数の頭を記録すると、後の非再帰の参照が `recursive` の偽で復元され、新しい評価と入れ子の上限（128）が食い違う（実際の欠陥）。再現する入力を Red のテスト `a_head_warmed_from_a_recursive_caller_keeps_the_recursive_limit_for_later_references` にした。非再帰の `T`（再帰する引数なし定義 `R` を呼ぶ）を、再帰する `C` が `DOMAIN T` で参照した後に `T[1]` を参照する。key の本体は 150 段で、新しい評価は `bounded reason=evaluation`（work 7）、修正前の hit は complete（work 38）だった。修正は記録の条件を「呼び出し側が再帰でなく、遅延関数も再帰でない」にすることで、記録の対象は狭まる（plan の追記 4）。
+- 「n² ではない」の記述の誤り。after は約 4 倍で n² と整合し、before は約 8 倍で n³ と整合する。本文を直した。
+- README の 1/83〜1/331 は `Repro` の範囲で、`ReproFew` は 1/24.5〜1/28.4。索引を直した。
+- 人工故障の run を置き換えた記録。最初の pass を `0135-faults` に元のまま戻し、改名後の pass を `0135-faults-r2` として残した。
+- `drive.py` が既存の出力に追記する。排他的な作成に変えた。2 つの結果ファイルはどちらも新しいファイルへ 1 回の実行で書いたもので、値は変わらない。
+- 同じレビューの nitpick（`drive.py` を `evals/experiments/` へ移す）は移さない。記録した run が使った driver を、その run の下に残すためである。
+
+修正後に `cargo fmt --check`、clippy `-D warnings`、plan の `just` recipe を流し直した。終了コードはこの回の報告に記す。

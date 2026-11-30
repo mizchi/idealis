@@ -1,22 +1,24 @@
 diff --git i/crates/rtlc/src/safety_lazy.rs w/crates/rtlc/src/safety_lazy.rs
-index ed4d2c4ff..137340b89 100644
+index e6e469862..2a9534709 100644
 --- i/crates/rtlc/src/safety_lazy.rs
 +++ w/crates/rtlc/src/safety_lazy.rs
-@@ -283,7 +283,7 @@ impl FunctionHead {
-                     && held.reuse
-                     && held.recursive == context.recursive
-                     && held.forwarded == context.forwarded)
--                    .then(|| held.evaluation_depth.checked_sub(context.evaluation_depth))
-+                    .then(|| Some(held.evaluation_depth))
+@@ -284,9 +284,7 @@ impl FunctionHead {
+                     && snapshot.recursive == context.recursive
+                     && snapshot.forwarded == context.forwarded)
+                     .then(|| {
+-                        snapshot
+-                            .evaluation_depth
+-                            .checked_sub(context.evaluation_depth)
++                        Some(snapshot.evaluation_depth)
+                     })
                      .flatten()
                      .map(|depth_offset| Self::Lazy {
-                         domains: Arc::clone(&function.domains),
-@@ -307,7 +307,7 @@ impl FunctionHead {
-                 restored.locals.clear();
-                 restored.old = None;
-                 restored.frame = Some(CallFrame::new(&[], &[], context));
--                restored.evaluation_depth = context.evaluation_depth.saturating_add(depth_offset);
-+                restored.evaluation_depth = depth_offset;
+@@ -311,7 +309,7 @@ impl FunctionHead {
+                 snapshot.locals.clear();
+                 snapshot.old = None;
+                 snapshot.frame = Some(CallFrame::new(&[], &[], context));
+-                snapshot.evaluation_depth = context.evaluation_depth.saturating_add(depth_offset);
++                snapshot.evaluation_depth = depth_offset;
                  FunctionValue::Lazy(Box::new(LazyFunction {
                      domains,
                      body,

@@ -1,6 +1,6 @@
 # 0135-faults
 
-Artificial faults of plan `0135-nullary-function-memo`, planted one at a time in the worktree at the commit `refactor(rtlc): rename locals in the function head reuse` (an earlier pass on the commit before the rename gave the same detections; this pass replaced it), run with the three test binaries below, and reverted with `git checkout -- crates` before the next one. None is committed. `F*.diff` is the planted change, `F*.txt` the filtered output of `cargo test --test set_as_fun` (rtla-compiler), `cargo test --test evaluation_stack` and `cargo test --lib safety_definition_tests` (rtlc), in that order.
+Artificial faults of plan `0135-nullary-function-memo`, planted one at a time in the worktree at the commit after the implementation (`perf(rtlc): reuse the head of a closed nullary function in function position`), run with the three test binaries below, and reverted with `git checkout -- crates` before the next one. None is committed. `F*.diff` is the planted change, `F*.txt` the filtered output of `cargo test --test set_as_fun` (rtla-compiler), `cargo test --test evaluation_stack` and `cargo test --lib safety_definition_tests` (rtlc), in that order.
 
 | Fault | Planted change | Detected by |
 | ----- | -------------- | ----------- |

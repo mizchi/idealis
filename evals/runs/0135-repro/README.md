@@ -15,3 +15,5 @@
 Work, states and generated are identical in the three repetitions of each cell. The first `after` run of `Repro` N=100 took 0.260 seconds (cold start); the others 0.011 and 0.012. Times are reference values and are not used to judge.
 
 A local variable rename in the implementation followed the first measurement (the `after` binary of the table is the build before the rename). `results-final-binary.jsonl` repeats the whole driver with the build after the rename (sha256 fd5bc4fdf515b98e2778a32c28a578fd2debf70c3f07d6084767004e71300c14): status, states, generated and work of every cell equal those of `results.jsonl`.
+
+`drive.py` creates its output file exclusively and refuses an existing one (changed in the review round; `results.jsonl` and `results-final-binary.jsonl` were each written by one invocation into a new file, so the data are unaffected). A further measurement needs a new file name.

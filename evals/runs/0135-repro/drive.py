@@ -35,7 +35,7 @@ def run(binary, text):
     return done.returncode, elapsed, reply
 
 
-with open(OUT, "a") as out:
+with open(OUT, "x") as out:
     for name, n, definition, limit in CASES:
         text = source(name, n, definition, limit)
         for rep in (1, 2, 3):

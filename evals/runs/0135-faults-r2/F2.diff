@@ -1,0 +1,12 @@
+diff --git i/crates/rtlc/src/safety_lazy.rs w/crates/rtlc/src/safety_lazy.rs
+index ed4d2c4ff..038aad018 100644
+--- i/crates/rtlc/src/safety_lazy.rs
++++ w/crates/rtlc/src/safety_lazy.rs
+@@ -278,7 +278,6 @@ impl FunctionHead {
+                 let own_frame = held.frame.as_ref().is_some_and(CallFrame::is_empty);
+                 (held.locals.is_empty()
+                     && held.old.is_none()
+-                    && own_frame
+                     && !held.prime
+                     && held.reuse
+                     && held.recursive == context.recursive

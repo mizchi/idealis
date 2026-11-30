@@ -2,7 +2,7 @@
 
 実験の実装・計測・再生は [experiments/](experiments/)、回帰テストは [tests/](../tests/)、固定入力・期待値は [fixtures/](../fixtures/) に置く。実行時にケースを生成するコードは実験に含める。保存済みの計画・実行結果・考察は記録時のパスを保持する。
 
-[0135: 引数なしで閉じた定義の関数位置の参照](iterations/0135-nullary-function-memo.md)は、閉じた引数なし定義の遅延関数の頭（key の集合と本体）を検査中に再利用し、`SetAsFun` を参照する入力の work を before の 1/83〜1/331 にした。状態・生成・エラーの文言は変えず、F1b〜F5 の人工故障と TLC の対照を記録した。
+[0135: 引数なしで閉じた定義の関数位置の参照](iterations/0135-nullary-function-memo.md)は、閉じた引数なし定義の遅延関数の頭（key の集合と本体）を検査中に再利用し、`SetAsFun` を参照する入力の work を、`Repro` で before の 1/83〜1/331、`ReproFew` で 1/24.5〜1/28.4 にした。状態・生成・エラーの文言は変えず、F1b〜F5 の人工故障と TLC の対照を記録した。
 
 [0131: 強公平性の SCC 判定](iterations/0131-streett-fairness.md)は、SF の数による tableau の分岐を除き、反例のループを再生して公平性と性質の否定を検査した。
 

@@ -286,3 +286,9 @@ TS のライブラリの source（`packages/idealis/src`）は変えないので
 1. **F1 は等価な故障だった。** `is_closed_definition` から `stateful` の確認を外しても、状態を読む式（`Read`・`UnmatchedCase`・`ENABLED`）は同時に `contextual` を立てるので、判定は変わらず、どのテストも失敗しなかった。F1 を F1b に置き換える。F1b は `is_closed_definition` から `contextual` と `stateful` の両方の確認を外す（状態を読む定義を閉じたとみなす）。検出するテストは、状態を読む定義の対照（`closed_function_controls_keep_their_responses_and_work`）と `safety_definition_tests` の「状態か frame を読む定義は閉じていない」。元の F1 の失敗しない結果は run に残す。
 2. **F3 の検出の経路。** 恒等式と「W で complete、W − 1 で bounded/work」の性質は、W を同じ実装で測るので、hit の課金を外しても成り立つ。F3 は work の値を固定した対照（`closed_function_controls_keep_their_responses_and_work`、`evaluation_stack.rs` の `function` と `update`）で検出する。恒等式と境界の性質は、課金の個数が参照の数に比例しないことと、4 経路で work が一致することだけを担う。
 3. **TS の契約テストは work の値を固定しない。** 期待値を after の出力から写さないため、TS の 4 経路と 2 経路では、同じ入力の恒等式、測った W の境界、経路間の W の一致、`Repro` N=100 の work が before の 1/20 以下であること（before は 12,624,582）を検査する。値の固定は Rust 側の対照が受け持つ。
+
+## レビューの回で見つけた条件の変更（2026-11-30）
+
+PR のレビューで、関数の頭を記録する条件の誤りが見つかった。再現する入力を Red のテストにして確かめた。
+
+4. **再帰する呼び出し側では遅延関数の頭を記録しない。** 記録の条件の「遅延関数の `recursive` が呼び出し側と同じ」は、再帰がないことを示さない。再帰する呼び出し側が、非再帰の `T`（再帰する引数なし定義 `R` を呼んで遅延関数を返す）を `DOMAIN T` で参照すると、両方が真のまま頭が記録される。後で非再帰の呼び出し側が hit すると、遅延関数は `recursive` が偽で復元され、新しく評価したときの真（`R` の中）と食い違う。key の本体が 128 を超え 256 以下の入れ子になる入力は、新しい評価では `Recursive safety evaluation nesting exceeds 128` で bounded/evaluation になるのに、hit では complete になった（`recursive_head_references(true, 150)`）。記録の条件を「呼び出し側が再帰でなく、遅延関数も再帰でない」に変える。記録の対象は狭まるだけで、広がらない。`Scalar` の頭は評価を終えた値なので変えない。この条件に対応する人工故障（条件を外す）は、新しいテストが検出する。

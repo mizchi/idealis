@@ -1,11 +1,11 @@
      Running tests/set_as_fun.rs (target/debug/build/rtla-compiler/3a34fce07d470705/out/set_as_fun-3a34fce07d470705)
-test result: ok. 15 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.17s
+test result: ok. 15 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.10s
      Running tests/evaluation_stack.rs (target/debug/build/rtlc/51df5cddf13f304b/out/evaluation_stack-51df5cddf13f304b)
 test a_closed_function_body_keeps_its_nesting_limit_after_an_earlier_reference ... FAILED
-thread 'a_closed_function_body_keeps_its_nesting_limit_after_an_earlier_reference' (315997770) panicked at tests/evaluation_stack.rs:128:5:
+thread 'a_closed_function_body_keeps_its_nesting_limit_after_an_earlier_reference' (315791520) panicked at tests/evaluation_stack.rs:128:5:
 assertion `left == right` failed
   left: "complete reason=- states=1 generated=2 work=180"
 test result: FAILED. 18 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.02s
 error: test failed, to rerun pass `--test evaluation_stack`
      Running unittests src/lib.rs (target/debug/build/rtlc/91da3cc284ddf6cd/out/rtlc-91da3cc284ddf6cd)
-test result: ok. 141 passed; 0 failed; 0 ignored; 0 measured; 57 filtered out; finished in 0.58s
+test result: ok. 141 passed; 0 failed; 0 ignored; 0 measured; 57 filtered out; finished in 0.54s
