@@ -2006,52 +2006,22 @@ fn selected_elements_whose_order_needs_intern_ids_are_refused() {
 }
 
 #[test]
-fn a_selector_branch_or_condition_that_reads_the_accumulator_is_refused() {
-    let letters = set(vec![
-        variant("A", int(1)),
-        variant("B", int(2)),
-        variant("A", int(3)),
-    ]);
-    let clear_store = set(vec![variant("ClearX", int(7)), variant("StoreX", int(3))]);
+fn an_accumulator_dependent_selector_guard_is_refused() {
+    let collection = set(vec![variant("ClearX", int(7)), variant("StoreX", int(3))]);
     let negative = compare("lt", acc(), int(0));
     let and = |left: Value, right: Value| json!({"op":"and","left":left,"right":right});
-    let cases = [
-        (
-            "count",
-            int(0),
-            letters.clone(),
-            when(tag_is("A", elem()), add_one(acc()), acc()),
+    let first_wins = when(
+        and(negative.clone(), tag_is("ClearX", elem())),
+        at(elem(), "ClearX"),
+        when(
+            and(negative, tag_is("StoreX", elem())),
+            at(elem(), "StoreX"),
+            acc(),
         ),
-        (
-            "maximum",
-            int(-1),
-            letters,
-            when(
-                and(tag_is("A", elem()), compare("gt", at(elem(), "A"), acc())),
-                at(elem(), "A"),
-                acc(),
-            ),
-        ),
-        (
-            "first wins",
-            int(-1),
-            clear_store,
-            when(
-                and(negative.clone(), tag_is("ClearX", elem())),
-                at(elem(), "ClearX"),
-                when(
-                    and(negative, tag_is("StoreX", elem())),
-                    at(elem(), "StoreX"),
-                    acc(),
-                ),
-            ),
-        ),
-    ];
+    );
     for version in [1, 2] {
-        for (name, initial, collection, body) in &cases {
-            let program = fold_program(version, initial, collection, body, &int(0));
-            assert_eq!(refusal(&program), RECORDS, "v{version} {name}");
-        }
+        let program = fold_program(version, &int(-1), &collection, &first_wins, &int(0));
+        assert_eq!(refusal(&program), RECORDS, "v{version}");
     }
 }
 

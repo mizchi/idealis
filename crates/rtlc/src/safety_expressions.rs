@@ -4,7 +4,8 @@ use crate::ir::{
 };
 use crate::safety_chains::Junction;
 use crate::safety_fold_order::{
-    OrderIndependence, Reference as AccumulatorReference, callee_references, mentions,
+    Aggregate, OrderIndependence, Reference as AccumulatorReference, aggregate, callee_references,
+    mentions,
 };
 #[cfg(not(target_arch = "wasm32"))]
 use crate::safety_values::ValueRemap;
@@ -1773,6 +1774,35 @@ impl Expression {
                         }
                         FoldAcceptance::Plain => (found.members, None),
                         FoldAcceptance::Union { refusal } => (found.members, Some(refusal)),
+                        FoldAcceptance::Aggregate { refusal } => {
+                            let mut current =
+                                initial_value.expect("aggregation evaluates its initial value");
+                            let mut locals = ctx.locals.to_vec();
+                            for element in found.members {
+                                arena.tick()?;
+                                locals.extend([current, element]);
+                                let at = EvalContext {
+                                    locals: &locals,
+                                    ..ctx
+                                };
+                                current = body
+                                    .eval_aggregate(
+                                        current,
+                                        AccumulatorReference::Bound(*accumulator),
+                                        at,
+                                        arena,
+                                    )
+                                    .map_err(|error| {
+                                        if passes_through_selector(&error) {
+                                            error
+                                        } else {
+                                            CoreError::protocol(refusal)
+                                        }
+                                    })?;
+                                locals.truncate(*accumulator);
+                            }
+                            return Ok(current);
+                        }
                         FoldAcceptance::Selector { refusal } => {
                             return Self::eval_selector_fold(
                                 body,
@@ -1818,6 +1848,88 @@ impl Expression {
             }
             result
         })
+    }
+    fn eval_aggregate(
+        &self,
+        current: Scalar,
+        reference: AccumulatorReference,
+        mut ctx: EvalContext<'_>,
+        arena: &mut Arena,
+    ) -> Result<Scalar, CoreError> {
+        ctx.descend(arena)?;
+        if let Self::Call {
+            definition,
+            arguments,
+            captures,
+        } = self
+        {
+            let references = callee_references(arguments, captures, &[reference])
+                .ok_or_else(|| CoreError::protocol("Invalid aggregate fold call"))?;
+            let [reference] = references.as_slice() else {
+                return Err(CoreError::protocol("Invalid aggregate fold references"));
+            };
+            arena.tick()?;
+            let definition = &arena.definitions[*definition];
+            let DefinitionBody::Expression(body) = &definition.body else {
+                return Err(CoreError::protocol("Invalid aggregate fold body"));
+            };
+            let frame = CallFrame::new(arguments, captures, ctx);
+            return body.eval_aggregate(
+                current,
+                *reference,
+                EvalContext {
+                    locals: &[],
+                    frame: Some(&frame),
+                    old: None,
+                    recursive: ctx.recursive || definition.recursive,
+                    ..ctx
+                },
+                arena,
+            );
+        }
+        let operation = aggregate(self, reference)
+            .ok_or_else(|| CoreError::protocol("Unsupported aggregate fold body"))?;
+        match operation {
+            Aggregate::Count { guard, amount } => {
+                if !guard.eval(ctx, arena)?.boolean()? {
+                    return Ok(current);
+                }
+                current
+                    .integer()?
+                    .checked_add(amount)
+                    .map(Scalar::Int)
+                    .ok_or_else(|| CoreError::protocol("Integer overflow"))
+            }
+            Aggregate::Boolean { and, term } => {
+                // Validate every contribution even after the accumulated Boolean
+                // could short circuit. Unknown TLC order could evaluate it first.
+                let left = current.boolean()?;
+                let right = term.eval(ctx, arena)?.boolean()?;
+                Ok(Scalar::Bool(if and {
+                    left && right
+                } else {
+                    left || right
+                }))
+            }
+            Aggregate::Extremum {
+                maximum,
+                guard,
+                score,
+            } => {
+                if let Some(guard) = guard
+                    && !guard.eval(ctx, arena)?.boolean()?
+                {
+                    return Ok(current);
+                }
+                let previous = current.integer()?;
+                let next = score.eval(ctx, arena)?.integer()?;
+                Ok(Scalar::Int(if maximum {
+                    previous.max(next)
+                } else {
+                    previous.min(next)
+                }))
+            }
+        }
     }
     fn eval_selector_fold(
         body: &Expression,

@@ -1202,6 +1202,7 @@ impl<'scope> Arena<'scope> {
         Ok(match (independence, text) {
             (OrderIndependence::Union, Some(refusal)) => FoldAcceptance::Union { refusal },
             (OrderIndependence::Selector, Some(refusal)) => FoldAcceptance::Selector { refusal },
+            (OrderIndependence::Aggregate, Some(refusal)) => FoldAcceptance::Aggregate { refusal },
             _ => FoldAcceptance::Plain,
         })
     }
@@ -1636,6 +1637,7 @@ pub(crate) enum FoldAcceptance {
     Plain,
     Union { refusal: &'static str },
     Selector { refusal: &'static str },
+    Aggregate { refusal: &'static str },
 }
 
 #[derive(Debug)]

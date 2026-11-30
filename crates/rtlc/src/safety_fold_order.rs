@@ -10,6 +10,7 @@ pub(crate) enum OrderIndependence {
     Union,
     Selector,
     Reset,
+    Aggregate,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Hash)]
@@ -236,6 +237,102 @@ fn is_selector(body: &Expression, accumulator: Reference, definitions: &[Definit
     .is_some_and(|leaves| leaves.kept && leaves.selected)
 }
 
+pub(crate) enum Aggregate<'a> {
+    Count {
+        guard: &'a Expression,
+        amount: i32,
+    },
+    Boolean {
+        and: bool,
+        term: &'a Expression,
+    },
+    Extremum {
+        maximum: bool,
+        guard: Option<&'a Expression>,
+        score: &'a Expression,
+    },
+}
+
+fn without_boolean_identity(mut expression: &Expression) -> &Expression {
+    loop {
+        expression = match expression {
+            Expression::And { left, right }
+                if matches!(
+                    left.as_ref(),
+                    Expression::Literal {
+                        value: crate::ir::Scalar::Bool(true)
+                    }
+                ) =>
+            {
+                right
+            }
+            Expression::Or { left, right }
+                if matches!(
+                    left.as_ref(),
+                    Expression::Literal {
+                        value: crate::ir::Scalar::Bool(false)
+                    }
+                ) =>
+            {
+                right
+            }
+            _ => return expression,
+        };
+    }
+}
+
+pub(crate) fn aggregate(body: &Expression, accumulator: Reference) -> Option<Aggregate<'_>> {
+    let body = without_boolean_identity(body);
+    let independent = |expression| !mentions(expression, &[accumulator]);
+    match body {
+        Expression::And { left, right } | Expression::Or { left, right }
+            if accumulator.is(without_boolean_identity(left)) && independent(right) =>
+        {
+            Some(Aggregate::Boolean {
+                and: matches!(body, Expression::And { .. }),
+                term: right,
+            })
+        }
+        Expression::If {
+            condition,
+            consequent,
+            alternative,
+        } if accumulator.is(alternative) => {
+            if independent(condition)
+                && let Expression::Add { left, right } = consequent.as_ref()
+                && accumulator.is(left)
+                && let Expression::Literal {
+                    value: crate::ir::Scalar::Int(amount),
+                } = right.as_ref()
+            {
+                return Some(Aggregate::Count {
+                    guard: condition,
+                    amount: *amount,
+                });
+            }
+            let (guard, comparison) = match condition.as_ref() {
+                Expression::And { left, right } if independent(left) => {
+                    (Some(left.as_ref()), right.as_ref())
+                }
+                comparison => (None, comparison),
+            };
+            let (maximum, score, previous) = match comparison {
+                Expression::Gt { left, right } => (true, left, right),
+                Expression::Lt { left, right } => (false, left, right),
+                _ => return None,
+            };
+            (accumulator.is(previous) && independent(score) && score == consequent).then_some(
+                Aggregate::Extremum {
+                    maximum,
+                    guard,
+                    score,
+                },
+            )
+        }
+        _ => None,
+    }
+}
+
 pub(crate) fn classify(
     accumulator: usize,
     body: &Expression,
@@ -291,6 +388,8 @@ pub(crate) fn classify(
         OrderIndependence::Constant
     } else if is_union(callee, accumulator) {
         OrderIndependence::Union
+    } else if aggregate(callee, accumulator).is_some() {
+        OrderIndependence::Aggregate
     } else if !mentions(callee, &[accumulator]) {
         OrderIndependence::Reset
     } else if is_selector(callee, accumulator, definitions) {
