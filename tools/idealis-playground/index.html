@@ -5,7 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <meta
       name="description"
-      content="Parse TLA+ and analyze Alloy in your browser with the Idealis Wasm engines."
+      content="Check TLA+ models and analyze Alloy in your browser with the Idealis Wasm engines."
     />
     <title>Idealis Language Playground</title>
     <link rel="stylesheet" href="./playground.css" />
@@ -25,7 +25,7 @@
         </div>
       </header>
 
-      <form id="workspace" class="workspace">
+      <form id="workspace" class="workspace" data-mode="check">
         <section class="pane editor" aria-labelledby="source-label">
           <header class="pane-header">
             <h2><label id="source-label" for="source">TLA+ source</label></h2>
@@ -36,6 +36,7 @@
           <div id="parser-options" class="options">
             <label for="parser-kind">Input</label>
             <select id="parser-kind">
+              <option value="check">TLA+ model</option>
               <option value="module">TLA+ module</option>
               <option value="expression">TLA+ expression</option>
               <option value="config">TLC config</option>
@@ -78,10 +79,62 @@
             autocomplete="off"
             wrap="off"
           ></textarea>
+          <div id="checker-options">
+            <label for="config-source">TLC config</label>
+            <textarea
+              id="config-source"
+              spellcheck="false"
+              autocapitalize="off"
+              autocomplete="off"
+              wrap="off"
+            ></textarea>
+            <fieldset
+              id="checker-bounds"
+              class="options"
+              aria-label="Exploration limits"
+            >
+              <label>
+                Max depth
+                <input
+                  id="max-depth"
+                  type="number"
+                  min="0"
+                  max="4294967295"
+                  step="1"
+                  value="100"
+                  required
+                />
+              </label>
+              <label>
+                Max states
+                <input
+                  id="max-states"
+                  type="number"
+                  min="1"
+                  max="4294967295"
+                  step="1"
+                  value="1000"
+                  required
+                />
+              </label>
+              <label>
+                Work budget
+                <input
+                  id="checker-work"
+                  type="number"
+                  min="1"
+                  max="9007199254740991"
+                  step="1"
+                  value="100000"
+                  required
+                />
+              </label>
+            </fieldset>
+          </div>
           <footer class="actions">
-            <button id="run" class="primary" type="submit">Parse</button>
+            <button id="run" class="primary" type="submit">Run model</button>
             <button id="stop" type="button" hidden>Stop</button>
-            <p id="scope">Syntax only. Returns a JSON AST or diagnostic.</p>
+            <p id="scope">Checks the supported finite TLA+ fragment.</p>
           </footer>
         </section>
         <section class="pane result" aria-labelledby="result-label">

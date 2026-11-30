@@ -1,9 +1,13 @@
+import type { SafetyBounds } from "../../packages/idealis/src/contracts.js";
+import { PortableCoreError } from "../../packages/idealis/src/portable-value.js";
+import { createPortableWasm } from "../../packages/idealis/src/portable-wasm.js";
+import { checkTlaSource } from "../../packages/idealis/src/tla-source.js";
 import { isRecord } from "../../packages/idealis/src/trace.js";
 
 export type Engine = "rtla" | "ralloy";
 export type ParserKind = "module" | "expression" | "config";
 
-export type PlaygroundRequest =
+type ParseOrAlloyRequest =
   | {
       readonly engine: "rtla";
       readonly kind: ParserKind;
@@ -15,6 +19,16 @@ export type PlaygroundRequest =
       readonly command: number;
       readonly maxWork: number;
     };
+
+export type TlaCheckRequest = {
+  readonly engine: "rtla";
+  readonly kind: "check";
+  readonly source: string;
+  readonly config: string;
+  readonly bounds: SafetyBounds;
+};
+
+export type PlaygroundRequest = ParseOrAlloyRequest | TlaCheckRequest;
 
 export type PlaygroundResult = {
   readonly status: string;
@@ -30,7 +44,7 @@ const alloyStatuses = new Set([
 ]);
 
 const readResult = (
-  request: PlaygroundRequest,
+  request: ParseOrAlloyRequest,
   response: unknown,
 ): PlaygroundResult => {
   if (isRecord(response)) {
@@ -81,7 +95,7 @@ export const createEngine = async (engine: Engine, bytes: Uint8Array) => {
   const encoder = new TextEncoder();
   const decoder = new TextDecoder("utf-8", { fatal: true });
 
-  return (request: PlaygroundRequest): PlaygroundResult => {
+  return (request: ParseOrAlloyRequest): PlaygroundResult => {
     if (request.engine !== engine)
       throw new Error(`Expected a ${engine} request`);
     const { source } = request;
@@ -109,4 +123,21 @@ export const createEngine = async (engine: Engine, bytes: Uint8Array) => {
     const response: unknown = JSON.parse(decoder.decode(output));
     return readResult(request, response);
   };
+};
+
+export const runTlaModel = async (
+  bytes: Uint8Array,
+  { source, config, bounds }: TlaCheckRequest,
+): Promise<PlaygroundResult> => {
+  const core = await createPortableWasm(bytes);
+  try {
+    const result = checkTlaSource(core, { source, config }, bounds);
+    return { status: result.status, output: { ...result } };
+  } catch (error) {
+    if (!(error instanceof PortableCoreError)) throw error;
+    return {
+      status: "error",
+      output: { code: error.code, message: error.message },
+    };
+  }
 };

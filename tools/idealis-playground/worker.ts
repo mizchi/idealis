@@ -1,6 +1,15 @@
-import { createEngine, type PlaygroundRequest } from "./engine.js";
+import {
+  createEngine,
+  runTlaModel,
+  type PlaygroundRequest,
+  type TlaCheckRequest,
+} from "./engine.js";
 
 const binaries = {
+  "idealis-core": new URL(
+    "../../crates/idealis-core/target/wasm32-unknown-unknown/release/idealis_core.wasm",
+    import.meta.url,
+  ),
   rtla: new URL(
     "../../crates/rtla/target/wasm32-unknown-unknown/release/rtla.wasm",
     import.meta.url,
@@ -11,18 +20,22 @@ const binaries = {
   ),
 };
 
+const isTlaCheck = (request: PlaygroundRequest): request is TlaCheckRequest =>
+  request.engine === "rtla" && request.kind === "check";
+
 self.onmessage = async ({ data }: MessageEvent<PlaygroundRequest>) => {
   try {
-    const response = await fetch(binaries[data.engine]);
+    const binary = isTlaCheck(data) ? "idealis-core" : data.engine;
+    const response = await fetch(binaries[binary]);
     if (!response.ok)
       throw new Error(
-        `Could not load ${data.engine}.wasm (HTTP ${response.status})`,
+        `Could not load ${binary} Wasm (HTTP ${response.status})`,
       );
-    const run = await createEngine(
-      data.engine,
-      new Uint8Array(await response.arrayBuffer()),
-    );
-    self.postMessage(run(data));
+    const bytes = new Uint8Array(await response.arrayBuffer());
+    const result = isTlaCheck(data)
+      ? await runTlaModel(bytes, data)
+      : (await createEngine(data.engine, bytes))(data);
+    self.postMessage(result);
   } catch (error) {
     self.postMessage({
       status: "error",

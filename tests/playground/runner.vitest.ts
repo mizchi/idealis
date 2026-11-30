@@ -2,7 +2,9 @@ import { readFile } from "node:fs/promises";
 import { beforeAll, expect, test } from "vite-plus/test";
 import {
   createEngine,
+  runTlaModel,
   type Engine,
+  type TlaCheckRequest,
 } from "../../tools/idealis-playground/engine.js";
 
 const load = async (engine: Engine) =>
@@ -15,8 +17,15 @@ const load = async (engine: Engine) =>
 
 let rtla: Awaited<ReturnType<typeof load>>;
 let ralloy: Awaited<ReturnType<typeof load>>;
+let checker: Uint8Array;
 beforeAll(async () => {
-  [rtla, ralloy] = await Promise.all([load("rtla"), load("ralloy")]);
+  [rtla, ralloy, checker] = await Promise.all([
+    load("rtla"),
+    load("ralloy"),
+    readFile(
+      "crates/idealis-core/target/wasm32-unknown-unknown/release/idealis_core.wasm",
+    ),
+  ]);
 });
 
 test("rtla returns ASTs for modules, expressions, and TLC configs", () => {
@@ -48,6 +57,64 @@ test("rtla returns source locations and can parse again after a syntax error", (
   expect(
     rtla({ engine: "rtla", kind: "expression", source: "42" }),
   ).toMatchObject({ status: "parsed", output: { kind: "Number", value: 42 } });
+});
+
+const counter: TlaCheckRequest = {
+  engine: "rtla",
+  kind: "check",
+  source: `---- MODULE Counter ----
+EXTENDS Naturals
+VARIABLE count
+Init == count = 0
+Next == count' = (count + 1) % 4
+Nonnegative == count >= 0
+BelowThree == count < 3
+====`,
+  config: "INIT Init\nNEXT Next\nINVARIANT BelowThree",
+  bounds: { maxDepth: 40, maxStates: 100, maxWork: 10_000 },
+};
+
+test("the TLA+ checker returns a counterexample trace", async () => {
+  expect(await runTlaModel(checker, counter)).toMatchObject({
+    status: "invariant-violation",
+    output: {
+      violation: {
+        name: "BelowThree",
+        trace: ["0", "1", "2", "3"].map((value) => ({
+          values: [{ type: "int", value }],
+        })),
+      },
+    },
+  });
+});
+
+test("the TLA+ checker distinguishes complete, bounded, empty, and error", async () => {
+  const safe = {
+    ...counter,
+    config: counter.config.replace("BelowThree", "Nonnegative"),
+  };
+  expect(await runTlaModel(checker, safe)).toMatchObject({
+    status: "complete",
+    output: { states: 4, violation: null },
+  });
+  expect(
+    await runTlaModel(checker, {
+      ...safe,
+      bounds: { ...safe.bounds, maxStates: 1 },
+    }),
+  ).toMatchObject({ status: "bounded", output: { reason: "states" } });
+  expect(
+    await runTlaModel(checker, {
+      ...safe,
+      source: safe.source.replace("Init == count = 0", "Init == FALSE"),
+    }),
+  ).toMatchObject({ status: "empty", output: { states: 0, violation: null } });
+  expect(
+    await runTlaModel(checker, { ...safe, config: "INIT Missing\nNEXT Next" }),
+  ).toMatchObject({
+    status: "error",
+    output: { message: expect.stringContaining("Missing") },
+  });
 });
 
 const relational = {

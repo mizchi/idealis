@@ -53,6 +53,7 @@ test("parses and edits rtla inputs from the built playground", async ({
   page,
 }) => {
   await page.goto(url);
+  await page.getByLabel("Input", { exact: true }).selectOption("module");
   const status = page.getByRole("status");
   const output = page.getByLabel("JSON result");
   await page.getByRole("button", { name: "Parse" }).click();
@@ -81,6 +82,31 @@ test("parses and edits rtla inputs from the built playground", async ({
   await expect(output).toContainText('"kind": "Forall"');
 });
 
+test("runs TLA+ source and an editable TLC config in the built playground", async ({
+  page,
+}) => {
+  await page.goto(url);
+  const run = page.getByRole("button", { name: "Run model" });
+  const status = page.getByRole("status");
+  const output = page.getByLabel("JSON result");
+  await run.click();
+  await expect(status).toHaveText("invariant-violation");
+  await expect(output).toContainText('"name": "BelowThree"');
+  await expect(output).toContainText('"value": "3"');
+
+  await page
+    .getByRole("textbox", { name: "TLC config" })
+    .fill("INIT Init\nNEXT Next\nINVARIANT Nonnegative");
+  await run.click();
+  await expect(status).toHaveText("complete");
+  await expect(output).toContainText('"states": 4');
+
+  await page.getByLabel("Max states").fill("1");
+  await run.click();
+  await expect(status).toHaveText("bounded");
+  await expect(output).toContainText('"reason": "states"');
+});
+
 test("selects and budgets real Alloy commands on a narrow screen", async ({
   page,
 }) => {
@@ -100,7 +126,7 @@ test("selects and budgets real Alloy commands on a narrow screen", async ({
   await expect(status).toHaveText("counterexample");
   await expect(output).toContainText('"label": "FindCycle"');
 
-  await page.getByLabel("Work budget").fill("0");
+  await page.getByRole("spinbutton", { name: "Work budget" }).fill("0");
   await analyze.click();
   await expect(status).toHaveText("unknown");
   await expect(output).toContainText('"instance": null');
@@ -111,19 +137,19 @@ test("selects and budgets real Alloy commands on a narrow screen", async ({
 
 test("stops a pending run and accepts another request", async ({ page }) => {
   await page.goto(url);
-  const binary = "**/assets/rtla-*.wasm";
+  const binary = "**/assets/idealis_core-*.wasm";
   await page.route(binary, () => undefined);
   const requested = page.waitForRequest(binary);
-  const parse = page.getByRole("button", { name: "Parse" });
+  const run = page.getByRole("button", { name: "Run model" });
   const status = page.getByRole("status");
 
-  await parse.click();
+  await run.click();
   await requested;
   await expect(status).toHaveText("Running…");
   await page.getByRole("button", { name: "Stop" }).click();
   await expect(status).toHaveText("Stopped");
   await page.unroute(binary);
 
-  await parse.click();
-  await expect(status).toHaveText("parsed");
+  await run.click();
+  await expect(status).toHaveText("invariant-violation");
 });

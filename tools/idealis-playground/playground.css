@@ -172,6 +172,29 @@ textarea {
   resize: vertical;
 }
 
+[data-mode="check"] #source {
+  height: clamp(13rem, 31vh, 28rem);
+}
+
+#checker-options > label {
+  display: block;
+  padding: 0.55rem 1rem;
+  font-size: 0.875rem;
+  font-weight: 600;
+}
+
+#config-source {
+  width: 100%;
+  height: 7rem;
+}
+
+#checker-bounds {
+  min-width: 0;
+  margin: 0;
+  border: 0;
+  border-bottom: 1px solid var(--line);
+}
+
 textarea:focus-visible,
 pre:focus-visible {
   outline-offset: -2px;
