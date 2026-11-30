@@ -748,6 +748,36 @@ impl<'scope> Arena<'scope> {
         values = self.ordered(values)?;
         self.intern(Cell::Set(values))
     }
+    pub(crate) fn choose_needs_intern_ids(&mut self, value: Scalar) -> Result<bool, CoreError> {
+        if !matches!(value, Scalar::Ref(_)) {
+            return Ok(false);
+        }
+        let mut pending = vec![value];
+        let mut visited = HashSet::new();
+        while let Some(value) = pending.pop() {
+            let Scalar::Ref(index) = value else { continue };
+            if !visited.insert(index) {
+                continue;
+            }
+            let width = match self.cell(value)? {
+                Cell::String(_) => return Ok(true),
+                Cell::Set(values) => values.len(),
+                Cell::Function(entries) => entries.len() * 2,
+                Cell::ModelValue(_) => 0,
+            };
+            self.consume(width + 1)?;
+            match self.cell(value)? {
+                Cell::Set(values) => pending.extend(values),
+                Cell::Function(entries) => {
+                    for (key, element) in entries.iter() {
+                        pending.extend([key, element]);
+                    }
+                }
+                _ => {}
+            }
+        }
+        Ok(false)
+    }
     pub fn ordered(&self, mut values: Vec<Scalar>) -> Result<Vec<Scalar>, CoreError> {
         values.sort_by(|left, right| self.total(*left, *right));
         for pair in values.windows(2) {

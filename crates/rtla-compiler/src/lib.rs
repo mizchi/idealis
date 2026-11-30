@@ -3541,6 +3541,34 @@ impl Compiler<'_> {
             _ => Ok(atom(self.expression(value, context)?)),
         }
     }
+    fn guarded_fairness<'a>(
+        &self,
+        value: &'a Expression,
+        context: &Context,
+    ) -> Option<(&'a Expression, &'a Expression)> {
+        let (condition, body) = match &value.node {
+            E::Apply { operator, args } if operator == "=>" && args.len() == 2 => {
+                (&args[0], &args[1])
+            }
+            E::If {
+                condition,
+                consequent,
+                alternative,
+            } if matches!(&alternative.node, E::Identifier { name } if name == "TRUE") => {
+                (condition.as_ref(), consequent.as_ref())
+            }
+            _ => return None,
+        };
+        let temporal = match &body.node {
+            E::WeakFairness { .. } | E::StrongFairness { .. } => true,
+            E::Identifier { name } | E::Apply { operator: name, .. } => self.scopes[context.scope]
+                .get(name)
+                .is_some_and(|entry| self.temporal_ids.contains(&entry.id)),
+            _ => false,
+        };
+        temporal.then_some((condition, body))
+    }
+
     fn parts(
         &mut self,
         value: &Expression,
@@ -3555,6 +3583,24 @@ impl Compiler<'_> {
                 fairness.push(formula);
                 return Ok(());
             }
+        }
+        if let Some((condition, body)) = self.guarded_fairness(value, context) {
+            let condition = self.expression(condition, context)?;
+            if self.level(&condition) != 0 {
+                return unsupported("SPECIFICATION fairness guard must be constant");
+            }
+            let child = Context {
+                bound: context.bound + 1,
+                ..context.nested()?
+            };
+            let formula = self.temporal(body, &child)?;
+            fairness.push(json!({
+                "kind":"forall",
+                "bounds":[{"slot":context.bound,"domain":{"kind":"range","lower":integer(1)?,
+                    "upper":{"op":"if","condition":condition,"consequent":integer(1)?,"alternative":integer(0)?}}}],
+                "formula":formula
+            }));
+            return Ok(());
         }
         match &value.node {
             E::Identifier { name } if self.has(context, name) => {

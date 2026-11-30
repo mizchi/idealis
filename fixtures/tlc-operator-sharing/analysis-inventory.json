@@ -10,9 +10,9 @@
       "crates/rtla/src/lexer.rs": "0a08b858d36ca049f1cb865e6bb32ba66ce1e8944030a386fb6204a57dad26f6",
       "crates/rtla/src/parser.rs": "ee355466340fb65d4c92eae30725b772e01433c4e935ac5dd9aad4b78af7d50b",
       "crates/rtla/src/ast.rs": "b6fc788201f5d646dc05910bece31966dd2cad3a1f16ffd6aee799e9da84cf6d",
-      "crates/rtla-compiler/src/lib.rs": "e680c31638cab3bb383fcdd48d457be9e75a3587115746d4b4a864bbc75431f7",
+      "crates/rtla-compiler/src/lib.rs": "05113e05aa8ec933d451e82b27922888fb48c9c42281f0f177fd373074e1ae21",
       "crates/rtla-compiler/src/typed.rs": "049fdae8e3e03f6d3c9b8754572035c47bf0eeb220b798234b05315f94115702",
-      "crates/rtla-compiler/src/typed_lower.rs": "42fd8301d991d8e5769360a3ad883d47e8a85c58ab1d48483e53caac9633583d",
+      "crates/rtla-compiler/src/typed_lower.rs": "a6271a0b0a71d4dbb636f3466a92548594b16fc7891a3a40869fc27bc57bd62e",
       "crates/rtla-compiler/src/typed_expr.rs": "58b831d85191261de9f8118e2049a65c9642b690e73180398a75836b16b39227"
     },
     "parser": {
@@ -5706,6 +5706,7 @@
         "Naturals",
         "Next",
         "SPECIFICATION action",
+        "SPECIFICATION fairness guard must be constant",
         "SPECIFICATION operator arguments must be constant",
         "SPECIFICATION subscript",
         "SPECIFICATION subscript must cover every state variable",
