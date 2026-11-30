@@ -1296,9 +1296,9 @@ impl<'scope> Arena<'scope> {
                 continue;
             }
             self.tick()?;
-            match self.cell(value)? {
+            let children: Vec<Scalar> = match self.cell(value)? {
                 Cell::String(_) | Cell::ModelValue(_) => return Ok(false),
-                Cell::Set(members) => pending.extend(members.iter().copied()),
+                Cell::Set(members) => members.to_vec(),
                 Cell::Function(entries) => {
                     if !entries.is_empty()
                         && entries
@@ -1307,12 +1307,14 @@ impl<'scope> Arena<'scope> {
                     {
                         return Ok(false);
                     }
-                    for (key, value) in entries.iter() {
-                        pending.push(key);
-                        pending.push(value);
-                    }
+                    entries
+                        .iter()
+                        .flat_map(|(key, value)| [key, value])
+                        .collect()
                 }
-            }
+            };
+            self.consume(children.len())?;
+            pending.extend(children);
         }
         Ok(true)
     }

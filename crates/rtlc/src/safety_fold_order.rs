@@ -264,18 +264,19 @@ pub(crate) fn classify(
             {
                 return OrderIndependence::Constant;
             }
-            let [
-                Expression::Bound { slot: first },
-                Expression::Bound { slot: second },
-            ] = arguments.as_slice()
-            else {
-                return OrderIndependence::Dependent;
-            };
-            if *first != accumulator
-                || *second != accumulator + 1
-                || captures.iter().any(|capture| mentions(capture, &slots))
-            {
-                return OrderIndependence::Dependent;
+            let canonical = matches!(
+                arguments.as_slice(),
+                [
+                    Expression::Bound { slot: first },
+                    Expression::Bound { slot: second },
+                ] if *first == accumulator && *second == accumulator + 1
+            ) && !captures.iter().any(|capture| mentions(capture, &slots));
+            if !canonical {
+                return if mentions(body, &slots[1..]) && is_selector(body, slots[0], definitions) {
+                    OrderIndependence::Selector
+                } else {
+                    OrderIndependence::Dependent
+                };
             }
             (callee, Reference::Parameter(0), Reference::Parameter(1))
         }
