@@ -83,3 +83,13 @@ PR #161 のレビューの 5 件を分類した。
 - 同じレビューの nitpick（`drive.py` を `evals/experiments/` へ移す）は移さない。記録した run が使った driver を、その run の下に残すためである。
 
 修正後に `cargo fmt --check`、clippy `-D warnings`、plan の `just` recipe を流し直した。終了コードはこの回の報告に記す。
+
+## main（#142）との統合
+
+レビューの回の後、origin/main が af420a4de（[#142](https://github.com/mizchi/idealis/pull/142)、選択子 fold）へ進んだため、merge commit で取り込んだ（force push なし）。
+
+衝突は `evals/runs/ledger.jsonl` の 1 件だけで、両側の行を残して解いた（main 側の 0130 の行を先に、この変更の 0135 の行を後に置いた）。`crates/rtlc/src/safety_expressions.rs`・`safety_values.rs`・`crates/rtlc/SUPPORT.md`・`evals/README.md` は自動で統合された。
+
+意味の衝突を確かめた。#142 は fold の選択子を辿る経路（`safety_fold_order.rs` の参照解析と `safety_expressions.rs` の fold の呼び出しの評価）を足しただけで、関数位置の `eval_function` の `Call` の腕、`FunctionHead`、`Arena::function_heads` には触れない。fold の呼び出しは自分の frame を作って評価し、関数の頭の記録を通らない。関数の頭の再利用の条件は変えていない。
+
+統合した tree で、`cargo fmt --check`・idealis-core の clippy `-D warnings`・`just rtlc-test`・`compiler-test`・`portable-test`・`safety-test`・`wasm-test`・`check`・`support-check` を流し直した。終了コードは `evals/runs/0135-main-merge/gate-summary.txt`。
