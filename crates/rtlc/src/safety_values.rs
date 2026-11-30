@@ -1260,16 +1260,19 @@ impl<'scope> Arena<'scope> {
         left: Scalar,
         right: Scalar,
     ) -> Result<Option<(Scalar, Scalar, Scalar)>, CoreError> {
+        let width = match (self.cell(left), self.cell(right)) {
+            (Ok(Cell::Function(left)), Ok(Cell::Function(right))) if left.len() == right.len() => {
+                left.len()
+            }
+            _ => return Ok(None),
+        };
+        self.consume(width)?;
         let (Ok(Cell::Function(left)), Ok(Cell::Function(right))) =
             (self.cell(left), self.cell(right))
         else {
             return Ok(None);
         };
-        if left.len() != right.len() {
-            return Ok(None);
-        }
         let pairs: Vec<_> = left.iter().zip(right.iter()).collect();
-        self.consume(pairs.len())?;
         let mut differing = None;
         for ((left_key, left_value), (right_key, right_value)) in pairs {
             if !self.equal(left_key, right_key)? {
@@ -1296,6 +1299,12 @@ impl<'scope> Arena<'scope> {
                 continue;
             }
             self.tick()?;
+            let width = match self.cell(value)? {
+                Cell::String(_) | Cell::ModelValue(_) => return Ok(false),
+                Cell::Set(members) => members.len(),
+                Cell::Function(entries) => entries.len() * 2,
+            };
+            self.consume(width)?;
             let children: Vec<Scalar> = match self.cell(value)? {
                 Cell::String(_) | Cell::ModelValue(_) => return Ok(false),
                 Cell::Set(members) => members.to_vec(),
@@ -1313,7 +1322,6 @@ impl<'scope> Arena<'scope> {
                         .collect()
                 }
             };
-            self.consume(children.len())?;
             pending.extend(children);
         }
         Ok(true)
