@@ -800,6 +800,42 @@ impl Compiler<'_> {
                 return Ok(());
             }
         }
+        if let Some((condition, body)) = self.guarded_fairness(value, context) {
+            let condition = self.expression_ir(condition, context)?;
+            let mut checked = condition.clone();
+            for frame in context.temporal_frames.iter().rev() {
+                checked = frame_expression(frame, checked)?;
+            }
+            self.lower_pending()?;
+            if typed::level_summary(Node::Expression(&checked), &self.level_cache.borrow()).base
+                != 0
+            {
+                return unsupported("SPECIFICATION fairness guard must be constant");
+            }
+            let child = Context {
+                bound: context.bound + 1,
+                ..context.nested()?
+            };
+            let integer = |value| I::Literal {
+                value: ir::Scalar::Int(value),
+            };
+            fairness.push(T::Forall {
+                bounds: vec![ir::Binding {
+                    slot: context.bound,
+                    tuple_size: None,
+                    domain: ir::Domain::Range {
+                        lower: Box::new(integer(1)),
+                        upper: Box::new(I::If {
+                            condition: Box::new(condition),
+                            consequent: Box::new(integer(1)),
+                            alternative: Box::new(integer(0)),
+                        }),
+                    },
+                }],
+                formula: Box::new(self.temporal_ir(body, &child)?),
+            });
+            return Ok(());
+        }
         match &value.node {
             E::Identifier { name } if self.has(context, name) => {
                 let (body, expanded) = self.call(name, &[], context)?;

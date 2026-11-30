@@ -52,6 +52,7 @@
 - [x] IR v1/v2でEXTENDS SequencesのSelectSeqとEXTENDS TLCのSortSeqをlowerする。callbackは可視のoperator名またはLAMBDAを静的に特殊化し、SelectSeqは1引数、SortSeqは2引数。定義元scope、LET捕捉とprimeを保持する。
 - [x] IR v1/v2でEXTENDS TLCのAssertをlowerする。conditionとmessageの両方を評価し、TRUE以外はmessage付きの評価エラーにする。
 - [x] SPECIFICATION内の定数有限domain上のforall/exists fairness。tuple・入れ子・空domainと定数引数のwrapperを扱う。state依存domainと量化したInit/Nextの一般的な分解は対象外。
+- [x] SPECIFICATIONの公平性を定数の条件で切り替える `c => F` と `IF c THEN F ELSE TRUE`。ガードは時相式の展開時に評価し、状態依存の条件は拒否する。
 - [ ] TLCのRandomElement、TLCGet、TLCSet。
 - [ ] 最小整数リテラル-2147483648のTLC診断互換。Rust frontendの既存の例外受理と比較元TLCには差がある。計算式-2147483647 - 1は対応する。
 
