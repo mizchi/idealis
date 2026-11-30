@@ -345,15 +345,12 @@ fn lower_value(enums: &BTreeMap<&str, &str>, data: Data) -> Portable {
                 .map(|value| lower_value(enums, value))
                 .collect(),
         ),
-        Data::Variant(tag, value) => Portable::Record(vec![
-            ("tag".into(), Portable::String(tag)),
-            (
-                "value".into(),
-                value.map_or_else(
-                    || Portable::String(String::new()),
-                    |value| lower_value(enums, *value),
-                ),
+        Data::Variant(tag, value) => Portable::Record(vec![(
+            tag,
+            value.map_or_else(
+                || Portable::String(String::new()),
+                |value| lower_value(enums, *value),
             ),
-        ]),
+        )]),
     }
 }
