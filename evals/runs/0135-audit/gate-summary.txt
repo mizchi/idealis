@@ -1,0 +1,12 @@
+fmt exit 0
+fmt-compiler exit 0
+fmt-core exit 0
+clippy-core exit 0
+rtlc-test exit 0
+compiler-test exit 0
+portable-test exit 0
+safety-test exit 0
+wasm-test exit 0
+check exit 0
+support-check exit 0
+finished

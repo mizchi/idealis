@@ -56,7 +56,7 @@ v2のmembership descriptorでは、単一のrange bindingとそのslotだけを�
 
 call entryと引数・captureの要求時にそれぞれ`Arena::consume(1)`へ課金する。直接評価`Id(Id(TRUE))`は4 workで、maxWork 3 / 4 / 5は枯渇 / 成功 / 成功となる。探索の既存費用は別に加算する。枯渇はbounded / reason:workで、上限を超えない。再利用した値の要求（hit）も1 workで、`Id(Id(TRUE))`の4 workは変わらない。membership descriptorもcallを毎回通し、記録でこの課金を省略しない。
 
-定義graphを先に検証し、明示再帰の強連結成分を固定点で解析する。phase別の受理条件・formalへの依存とconstant / context-free metadataをactualとcaptureへ合成する。callを葉として判定しない。frontend nesting 40、checkerの定義内expression深さ48、値深さ64、TS decoder深さ128は変更しない。call graphの経路長を定義内の式深さとして加算しない。v2の動的な式・membership・branch・binder評価は別に、再帰しない経路は入れ子256まで、再帰する定義に入った経路は入れ子128までとし、再帰経路の超過はbounded/evaluation、通常の不正な深さはprotocolエラーにする。引数の値の記録はframeの寿命に限る。引数・captureなしの呼び出し内で別の非再帰・閉じた引数なし定義を読む場合、状態と字句環境に依存しない小さい成功値を検査中のArenaで再利用する。prime・ENABLED・temporal atomではこの記録を使わず、hitにもcall entryの1 workを課金する。
+定義graphを先に検証し、明示再帰の強連結成分を固定点で解析する。phase別の受理条件・formalへの依存とconstant / context-free metadataをactualとcaptureへ合成する。callを葉として判定しない。frontend nesting 40、checkerの定義内expression深さ48、値深さ64、TS decoder深さ128は変更しない。call graphの経路長を定義内の式深さとして加算しない。v2の動的な式・membership・branch・binder評価は別に、再帰しない経路は入れ子256まで、再帰する定義に入った経路は入れ子128までとし、再帰経路の超過はbounded/evaluation、通常の不正な深さはprotocolエラーにする。引数の値の記録はframeの寿命に限る。引数・captureなしの呼び出し内で別の非再帰・閉じた引数なし定義を読む場合、状態・次状態・引数・captureに依存しない（定義の中の束縛は持てる）小さい成功値を検査中のArenaで再利用する。関数位置（`T[x]`・`DOMAIN T`）の参照は呼び出し側のframeを問わず、遅延関数のkey集合・本体・評価の深さの差を同じArenaに記録し、hitではそこから関数を作り直す。keyごとの値と、引数のframeを持つ遅延関数・record / tupleの中の関数・エラー・次状態を読んだ評価は記録しない。prime・ENABLED・temporal atomではこの記録を使わず、hitにもcall entryの1 workを課金する。
 
 v2のcheckerは、`and`の`left`が直接`and`である連鎖（`or`も同じ）と、`if`の`alternative`が直接`if`である連鎖を、段ごとに再帰せず明示的なloopでたどり、連鎖全体を1段の入れ子として数える。式の評価、遅延関数、membershipのIF、構造の検証、metadataの解析の5か所で同じ規則を使う。連鎖の先頭で1段進め、各項・各条件・各枝・最後の`alternative`はその深さで評価・検証する。連言は最も左の項から評価して偽で止まり、選言は真で止まり、IF連鎖は条件を先頭から評価して最初に真になった枝だけを評価する。評価順・短絡・最初に報告するエラー・workは段ごとに数えたときと同じで、IR・wire・v1の数え方は変えない。`right`側と`consequent`側の入れ子、`implies`、時間論理の連言・選言、actionのbranchは段ごとに数える。連鎖を1段と数えてもIRの深さは長さに比例するため、v2の検証は式の木の根からのIRの深さが128を超える入力を`Safety IR expression nesting exceeds 128`で拒否する。frontendの出力検査とJSON・TSのdecoderも128なので、この拒否はRustのAPIで直接組んだIRにだけ現れる。最上位のinvariantに置いたとき、Rustの経路では平たい連言・選言は128項、CASEは127枝、括弧つきの連鎖とIF連鎖はparserの上限の手前の61段まで受理し、それより長い入力はfrontendの出力検査128かparser 64で拒否する。
 
@@ -64,7 +64,7 @@ v2のfrontendは、同じ種類の`And`（または`Or`）が直接の項にな�
 
 ## 検証範囲
 
-rtlc unit testsは不正IR、frame-local slot、直接評価のwork境界を検査する。operator-sharing cohortではTS/Rustが生成するv2を保存済みTLCログと照合し、chain、binder、lexical capture、未使用 / 使用引数、prime、ENABLEDを検査する。両frontendの正規化後構造、native / Wasmの完全応答、定義数・call edge数・serialized bytesの線形増加も検査する。定数の両枝を評価するchainと、引数を繰り返し読む層状の定義では、対象の記録によりworkが層の数に線形となる。必要な予算を下回る場合はbounded / workとなる。
+rtlc unit testsは不正IR、frame-local slot、直接評価のwork境界を検査する。operator-sharing cohortではTS/Rustが生成するv2を保存済みTLCログと照合し、chain、binder、lexical capture、未使用 / 使用引数、prime、ENABLEDを検査する。両frontendの正規化後構造、native / Wasmの完全応答、定義数・call edge数・serialized bytesの線形増加も検査する。定数の両枝を評価するchainと、引数を繰り返し読む層状の定義では、対象の記録によりworkが層の数に線形となる。必要な予算を下回る場合はbounded / workとなる。閉じた引数なし定義を関数位置で繰り返し参照する入力（`SetAsFun`の引数なし定義を含む）では、頭の評価の費用は参照の数によらず1回で、work差は頭の大きさに対して参照1回分となる。参照しないkeyのエラーと、重複keyの`SetAsFun`の拒否は変わらない。
 
 UNCHANGED・ENABLED・SPECIFICATION subscriptのtuple別名展開は、v1と同じ入れ子の数え方で40を超える入力を拒否し、受理する集合を、次に述べるUNCHANGEDの限界を除いてv1に一致させる。UNCHANGED・ENABLEDの展開はleafが後段の枝の上限と同じ256個を超える入力も拒否する。v2はtuple別名の連鎖`Vn == <<V(n-1), V(n-1)>>`に対する`UNCHANGED Vn`を、n=7（展開後のleafが128個）まで受理し、n=8（leafが256個）を検査時に`Safety evaluation nesting exceeds 256`で拒否する。v1はn=8まで受理し、n=9以上はv1・v2とも`Safety branch exceeds 256 steps`で拒否する。これは測定した現在のv2の限界で、原因は調べていない。
 
@@ -115,7 +115,7 @@ action展開はbranch.stepsとaction frame.branchesのedgeだけを数え、actu
 
 Definitionのoptionalな`recursive: true`は自己・相互再帰を明示する。省略とfalseは従来どおり循環を拒否する。強連結成分の全定義にフラグを要求し、phase・parameter・captureの依存を固定点で検査する。未評価分岐でも不正なphaseやarityを許可しない。
 
-再帰経路の動的評価は128段までで、超過は`bounded / evaluation`となる。work枯渇は`bounded / work`。制限を超えた再帰をcompleteやemptyにしない。再帰の呼び出しごとに新しいframe（新しい引数の記録）を作る。深さの拒否に当たる入力は、記録によって結果が変わりうる。Rust frontendは明示v2の再帰actionを生成する。
+再帰経路の動的評価は128段までで、超過は`bounded / evaluation`となる。work枯渇は`bounded / work`。制限を超えた再帰をcompleteやemptyにしない。再帰の呼び出しごとに新しいframe（新しい引数の記録）を作る。深さの拒否に当たる入力は、記録によって結果が変わりうる。関数位置の頭の再利用では、頭の評価だけが深さの拒否に当たる参照が、hitで成功に変わりうる。keyの本体はhitでも新しい評価と同じ深さで評価する。Rust frontendは明示v2の再帰actionを生成する。
 
 引数なしLET定義の自由な`@`は宣言側の環境を保持し、引数あり定義の`@`は適用側の環境に従う。Rustのv2では、別のEXCEPTへ入る引数なし定義を明示した遅延引数へ変換する。この組合せはv1と旧TS frontendで理由を示して拒否する。
 

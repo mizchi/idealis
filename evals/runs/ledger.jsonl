@@ -723,3 +723,9 @@
 {"runId":"0129-kernel","plan":"0129-work-width","kind":"criterion","status":"complete"}
 {"runId":"0129-usable","plan":"0129-work-width","kind":"usable","status":"complete"}
 {"runId":"0129-audit","plan":"0129-work-width","kind":"audit","status":"complete"}
+{"runId":"0135-red","plan":"0135-nullary-function-memo","kind":"audit","status":"complete"}
+{"runId":"0135-tlc","plan":"0135-nullary-function-memo","kind":"tlc-differential","status":"complete"}
+{"runId":"0135-repro","plan":"0135-nullary-function-memo","kind":"benchmark","status":"complete"}
+{"runId":"0135-faults","plan":"0135-nullary-function-memo","kind":"faults","status":"complete"}
+{"runId":"0135-paths","plan":"0135-nullary-function-memo","kind":"paths","status":"complete"}
+{"runId":"0135-audit","plan":"0135-nullary-function-memo","kind":"audit","status":"complete"}

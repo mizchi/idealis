@@ -1,0 +1,12 @@
+diff --git i/crates/rtlc/src/safety_lazy.rs w/crates/rtlc/src/safety_lazy.rs
+index ed4d2c4ff..ec3206a58 100644
+--- i/crates/rtlc/src/safety_lazy.rs
++++ w/crates/rtlc/src/safety_lazy.rs
+@@ -252,7 +252,6 @@ impl Expression {
+             return self.eval_reference(context, arena, Self::eval_function);
+         }
+         if let Some(head) = arena.function_heads.get(&definition).cloned() {
+-            arena.consume(1)?;
+             return Ok(head.apply(context));
+         }
+         let outer = std::mem::replace(&mut arena.reads_next, false);

@@ -1,0 +1,16 @@
+✔ call by need charges the head of a closed function once on TS frontend to Wasm (3.676833ms)
+✔ call by need charges the head of a closed function once on TS frontend to native (3.242875ms)
+✔ call by need charges the head of a closed function once on Rust frontend Wasm (2.641667ms)
+✔ call by need charges the head of a closed function once on Rust frontend native (1.695542ms)
+✔ call by need charges a closed function head identically on every path (0.060834ms)
+✔ call by need builds a nullary SetAsFun once per check on Rust frontend Wasm (38.838792ms)
+✔ call by need builds a nullary SetAsFun once per check on Rust frontend native (22.703917ms)
+✔ call by need builds a nullary SetAsFun with the same work on both Rust paths (0.077834ms)
+ℹ tests 236
+ℹ suites 0
+ℹ pass 236
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 545.793083

@@ -25,7 +25,8 @@
 - [x] maxDepth/maxStates/maxWorkとtemporal積グラフの予算を扱う。
 - [x] safety IR v1を維持し、明示v2のexpression定義表とcall / parameter / captureを検証・評価する。未指定の循環とID、arity、capture、frame内slot、phase違反を拒否する。明示recursiveの強連結成分はphase summaryの固定点で検証する。
 - [x] v2の引数はcallerのlexical frameを保持し、要求時のcurrent / next / primeで評価する。元の引数の値は、prime・ENABLED・temporal atom・membershipの外でnextを読まず、平らで節の数が256以下のときだけframeの寿命の間再利用する。call entryと引数評価（再利用した要求を含む）に各1 workを課金し、枯渇をbounded/workにする。
-- [x] v2の引数・captureなしの呼び出し内では、非再帰で状態と字句環境に依存しない呼び出しの小さい成功値を再利用する。prime、ENABLED、temporal atomでは使わず、hit時も呼び出しを課金する。
+- [x] v2の引数・captureなしの呼び出し内では、非再帰で状態・次状態・引数・captureに依存しない呼び出しの小さい成功値を再利用する。定義の中の束縛（量化・集合の内包・関数の構成・CHOOSE・EXCEPTの`@`）は持てる。prime、ENABLED、temporal atomでは使わず、hit時も呼び出しを課金する。
+- [x] v2の関数位置（`T[x]`・`DOMAIN T`）の引数・captureなしの参照も、同じ閉じた定義なら呼び出し側のframeを問わず、遅延関数のkey集合・本体・評価の深さの差（関数の頭）を検査中のArenaに記録して再利用する。keyごとの値は記録せず、選んだkeyだけを毎回評価する。引数のframeを持つ遅延関数（`T == G(5)`）、record・tupleの中の関数、エラー、次状態を読んだ評価は記録しない。hitは呼び出しの1 workだけを課金して頭の評価を省き、domainの確認とkeyごとの課金は毎回行う。参照しないkeyのエラーは今までどおり出ない。
 - [x] recursiveフラグ付きv2の自己・相互再帰expression定義。
 - [x] v2の共有action定義とStep call。expression/action/temporalのkind、arity、capture、phaseと再帰SCCを検証し、代入・分岐の巻き戻しとcallerの継続を実行する。再帰評価の128段超過はbounded/evaluation、work枯渇はbounded/workにする。
 - [x] callのactual/captureは一つのimmutableな親frameを共有する。再利用は上の条件の値に限り、要求時のworkとcurrent/next/primeを維持する。ソース生成の受理範囲とは区別する。

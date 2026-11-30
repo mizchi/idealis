@@ -1,0 +1,10 @@
+test safety_definition_tests::a_definition_with_only_its_own_bindings_is_closed ... FAILED
+test safety_definition_tests::a_definition_that_reads_state_or_its_frame_is_not_closed ... ok
+test safety_definition_tests::bindings_keep_an_expression_from_being_context_free ... ok
+failures:
+---- safety_definition_tests::a_definition_with_only_its_own_bindings_is_closed stdout ----
+thread 'safety_definition_tests::a_definition_with_only_its_own_bindings_is_closed' (315180605) panicked at src/safety_definition_tests.rs:3674:9:
+{"body":{"left":{"op":"bound","slot":0},"op":"ge","right":{"op":"literal","value":{"type":"int","value":"0"}}},"bounds":[{"domain":{"kind":"range","lower":{"op":"literal","value":{"type":"int","value":"0"}},"upper":{"op":"literal","value":{"type":"int","value":"2"}}},"slot":0}],"op":"forall"}
+failures:
+    safety_definition_tests::a_definition_with_only_its_own_bindings_is_closed
+test result: FAILED. 140 passed; 1 failed; 0 ignored; 0 measured; 57 filtered out; finished in 0.49s
