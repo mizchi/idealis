@@ -507,6 +507,27 @@ impl<'scope> Arena<'scope> {
     pub fn string(&mut self, value: String) -> Result<Scalar, CoreError> {
         self.intern(Cell::String(value))
     }
+    pub fn string_ref(&mut self, value: &str) -> Result<Scalar, CoreError> {
+        let mut hasher = ValueHasher::default();
+        std::mem::discriminant(&Cell::String(String::new())).hash(&mut hasher);
+        value.hash(&mut hasher);
+        let hash = hasher.finish();
+        if let Some(index) = self.find_string(hash, value) {
+            return Ok(Scalar::Ref(index));
+        }
+        self.insert_new(Cell::String(value.to_owned()), hash, true)
+    }
+    fn find_string(&self, hash: u64, value: &str) -> Option<u32> {
+        let mut candidate = self.index.get(&hash).copied();
+        while let Some(index) = candidate {
+            let local = index as usize - self.offset;
+            if matches!(&self.cells[local], Cell::String(text) if text == value) {
+                return Some(index);
+            }
+            candidate = self.links[local];
+        }
+        self.base.and_then(|base| base.find_string(hash, value))
+    }
     pub fn data(&mut self, value: &Value) -> Result<Scalar, CoreError> {
         if let Some(result) = self
             .data
@@ -679,23 +700,26 @@ impl<'scope> Arena<'scope> {
         if matches!(left, Scalar::Int(_) | Scalar::Bool(_)) {
             return Ok(());
         }
-        let pairs: Vec<(Scalar, Scalar)> = match (self.cell(left), self.cell(right)) {
+        match (self.cell(left), self.cell(right)) {
             (Ok(Cell::Set(left)), Ok(Cell::Set(right))) if left.len() == right.len() => {
-                left.iter().copied().zip(right.iter().copied()).collect()
+                for (left, right) in left.iter().copied().zip(right.iter().copied()) {
+                    self.comparable(left, right)?;
+                    if self.total(left, right) != Ordering::Equal {
+                        break;
+                    }
+                }
             }
             (Ok(Cell::Function(left)), Ok(Cell::Function(right))) if left.len() == right.len() => {
-                left.iter()
-                    .zip(right.iter())
-                    .flat_map(|(left, right)| [(left.0, right.0), (left.1, right.1)])
-                    .collect()
+                'entries: for (left, right) in left.iter().zip(right.iter()) {
+                    for (left, right) in [(left.0, right.0), (left.1, right.1)] {
+                        self.comparable(left, right)?;
+                        if self.total(left, right) != Ordering::Equal {
+                            break 'entries;
+                        }
+                    }
+                }
             }
-            _ => vec![],
-        };
-        for (left, right) in pairs {
-            self.comparable(left, right)?;
-            if self.total(left, right) != Ordering::Equal {
-                break;
-            }
+            _ => {}
         }
         Ok(())
     }
@@ -840,21 +864,17 @@ impl<'scope> Arena<'scope> {
         Ok(())
     }
     pub fn tuple(&mut self, values: Vec<Scalar>) -> Result<Scalar, CoreError> {
-        self.function(
-            values
-                .into_iter()
-                .enumerate()
-                .map(|(index, value)| {
-                    Ok((
-                        Scalar::Int(
-                            i32::try_from(index + 1)
-                                .map_err(|_| CoreError::protocol("Sequence too long"))?,
-                        ),
-                        value,
-                    ))
-                })
-                .collect::<Result<_, CoreError>>()?,
-        )
+        let mut entries = Vec::with_capacity(values.len());
+        for (index, value) in values.into_iter().enumerate() {
+            entries.push((
+                Scalar::Int(
+                    i32::try_from(index + 1)
+                        .map_err(|_| CoreError::protocol("Sequence too long"))?,
+                ),
+                value,
+            ));
+        }
+        self.function(entries)
     }
     fn find_domain(&self, hash: u64, keys: &[Scalar]) -> Option<Arc<FunctionDomain>> {
         self.domains
@@ -1473,6 +1493,18 @@ impl<'scope> Arena<'scope> {
     pub fn entries(&self, function: Scalar) -> Result<Vec<(Scalar, Scalar)>, CoreError> {
         match self.cell(function)? {
             Cell::Function(values) => Ok(values.iter().collect()),
+            _ => Err(CoreError::protocol("Expected a function")),
+        }
+    }
+    pub fn sole_key(&self, function: Scalar) -> Result<Option<Scalar>, CoreError> {
+        match self.cell(function)? {
+            Cell::Function(values) => {
+                let mut entries = values.iter();
+                Ok(match (entries.next(), entries.next()) {
+                    (Some((key, _)), None) => Some(key),
+                    _ => None,
+                })
+            }
             _ => Err(CoreError::protocol("Expected a function")),
         }
     }
