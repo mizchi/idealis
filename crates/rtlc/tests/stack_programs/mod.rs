@@ -815,3 +815,46 @@ pub fn recursive_head_references(warm: bool, body_levels: usize) -> SafetyProgra
     program.definitions = Some(definitions);
     program
 }
+
+pub fn domain_head_references(warm: bool, padding: usize) -> SafetyProgram {
+    let function = Expression::Function {
+        bounds: vec![Binding {
+            tuple_size: None,
+            slot: 0,
+            domain: Domain::Set {
+                values: vec![int(1)],
+            },
+        }],
+        body: Box::new(int(0)),
+    };
+    let reference = || Expression::Eq {
+        left: Box::new(Expression::Domain {
+            argument: Box::new(call(0)),
+        }),
+        right: Box::new(singleton(int(1))),
+    };
+    let mut definitions = vec![definition(0, 1, function)];
+    definitions.extend((0..padding).map(|pad| {
+        let inner = if pad + 1 == padding {
+            reference()
+        } else {
+            call(pad + 2)
+        };
+        definition(pad + 1, 0, inner)
+    }));
+    let padded = if padding == 0 { reference() } else { call(1) };
+    let mut program = program("function", 1);
+    program.invariants = vec![Predicate {
+        name: "Inv".into(),
+        expression: if warm {
+            Expression::And {
+                left: Box::new(reference()),
+                right: Box::new(padded),
+            }
+        } else {
+            padded
+        },
+    }];
+    program.definitions = Some(definitions);
+    program
+}

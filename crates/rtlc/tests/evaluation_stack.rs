@@ -146,3 +146,24 @@ fn a_head_warmed_from_a_recursive_caller_keeps_the_recursive_limit_for_later_ref
         outcome(true)
     );
 }
+
+#[test]
+fn a_warmed_head_is_refused_at_the_depths_a_cold_evaluation_refuses() {
+    let outcome = |warm: bool, padding: usize| {
+        stack_programs::on_stack(
+            REQUIRED_STACK,
+            stack_programs::domain_head_references(warm, padding),
+        )
+    };
+    assert!(outcome(false, 251).starts_with("complete"));
+    assert_eq!(outcome(false, 252), NESTING_LIMIT);
+    for padding in 240..=256 {
+        let cold = outcome(false, padding);
+        let warm = outcome(true, padding);
+        assert_eq!(
+            warm == NESTING_LIMIT,
+            cold == NESTING_LIMIT,
+            "{padding}: cold {cold}, warm {warm}"
+        );
+    }
+}
