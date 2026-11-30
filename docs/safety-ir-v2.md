@@ -115,7 +115,7 @@ action展開はbranch.stepsとaction frame.branchesのedgeだけを数え、actu
 
 Definitionのoptionalな`recursive: true`は自己・相互再帰を明示する。省略とfalseは従来どおり循環を拒否する。強連結成分の全定義にフラグを要求し、phase・parameter・captureの依存を固定点で検査する。未評価分岐でも不正なphaseやarityを許可しない。
 
-再帰経路の動的評価は128段までで、超過は`bounded / evaluation`となる。work枯渇は`bounded / work`。制限を超えた再帰をcompleteやemptyにしない。再帰の呼び出しごとに新しいframe（新しい引数の記録）を作る。深さの拒否に当たる入力は、記録によって結果が変わりうる。関数位置の頭の再利用では、頭の評価だけが深さの拒否に当たる参照が、hitで成功に変わりうる。keyの本体はhitでも新しい評価と同じ深さで評価する。Rust frontendは明示v2の再帰actionを生成する。
+再帰経路の動的評価は128段までで、超過は`bounded / evaluation`となる。work枯渇は`bounded / work`。制限を超えた再帰をcompleteやemptyにしない。再帰の呼び出しごとに新しいframe（新しい引数の記録）を作る。深さの拒否に当たる入力は、記録によって結果が変わりうる。関数位置の頭の再利用では、頭を返す最後の段の深さはhitでも新しい評価と同じ入力を拒否する。頭の内側（条件などの評価）だけが深さの拒否に当たる参照は、hitで成功に変わりうる。keyの本体はhitでも新しい評価と同じ深さで評価する。Rust frontendは明示v2の再帰actionを生成する。
 
 引数なしLET定義の自由な`@`は宣言側の環境を保持し、引数あり定義の`@`は適用側の環境に従う。Rustのv2では、別のEXCEPTへ入る引数なし定義を明示した遅延引数へ変換する。この組合せはv1と旧TS frontendで理由を示して拒否する。
 

@@ -1,0 +1,1 @@
+{"case": "Repro", "n": 100, "binary": "before", "rep": 1, "exit": 3, "seconds": 0.19, "sourceSha256": "e1e1237ea8c35350a679f81f392d22dd76ba85d68dc0cf01832f0e0a55a44712", "decoded": false, "stdout": "", "stderr": "boom\n"}

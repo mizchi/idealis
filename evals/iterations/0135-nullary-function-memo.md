@@ -93,3 +93,10 @@ PR #161 のレビューの 5 件を分類した。
 意味の衝突を確かめた。#142 は fold の選択子を辿る経路（`safety_fold_order.rs` の参照解析と `safety_expressions.rs` の fold の呼び出しの評価）を足しただけで、関数位置の `eval_function` の `Call` の腕、`FunctionHead`、`Arena::function_heads` には触れない。fold の呼び出しは自分の frame を作って評価し、関数の頭の記録を通らない。関数の頭の再利用の条件は変えていない。
 
 統合した tree で、`cargo fmt --check`・idealis-core の clippy `-D warnings`・`just rtlc-test`・`compiler-test`・`portable-test`・`safety-test`・`wasm-test`・`check`・`support-check` を流し直した。終了コードは `evals/runs/0135-main-merge/gate-summary.txt`。
+
+## 2 回目のレビューの回
+
+- hit が入れ子の上限の確認を飛ばす（実際の差）。`DOMAIN` のように関数を返した後に descend しない消費者では、深さ 256 の位置で新しい評価は拒否され、warm の hit は成功した。再現する入力を Red のテスト `a_warmed_head_is_refused_at_the_depths_a_cold_evaluation_refuses` にした（padding 252 で、新しい評価は `Safety evaluation nesting exceeds 256`、warm は complete・work 268）。hit が記録した深さの差 − 1 だけ深い位置で同じ確認をしてから復元するように直した（plan の追記 5）。浅い位置の hit と既存の work の期待値は変わらない。頭の内側だけが当たる拒否の差は、記録していないので残る（plan の健全性 6）。
+- `drive.py` が失敗した試行を記録しない。run を編集せず、試行ごとに終了コード・stdout・stderr を、復号の前に記録する driver を新しい run `0135-repro-r2` に置いた（偽の binary での自己検査を含む。測定は流していない）。
+- `pnpm` が壊れた環境の回避を、前回の PATH の shim から `NPM_CONFIG_USERCONFIG=/dev/null` に替えた。この回の検査は shim を使わない。`0135-main-merge` の記録は変えていない。
+- plan の sha256 はこの回の追記の後で 5a7d5eef85fb50bdf6dca186c58bbceb0489a4222f3caa2ed68232560ead8eda（前は 8b9fd88490393412ec965a711ae8ed4e65a70de11924d567a6e8bd8cdf3c0ba2）。
