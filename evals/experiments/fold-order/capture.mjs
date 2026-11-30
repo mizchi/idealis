@@ -68,7 +68,6 @@ const selectorRefusals = new Set(
     "first-wins",
     "first-wins-reversed",
     "other-changes",
-    "reads-acc",
     "last",
     "error",
     "error-zed-first",
