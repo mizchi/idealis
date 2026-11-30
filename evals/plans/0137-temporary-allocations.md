@@ -75,3 +75,12 @@ Red は意図した理由、つまり確保の回数の超過で失敗しなけ�
 ## 計画の変更
 
 この計画の条件を変えるときは、末尾に日付つきの節を追記する。上の本文は編集しない。
+
+## 追記 2026-12-01: Red の取り直し
+
+最初の Red（[0137-red](../runs/0137-red/README.md)）のあとに、実装の前で、テストの 2 件を直した。条件（5 か所、変えないもの、検査）は変えていない。
+
+- `a_function_with_one_bound_builds_no_key_vector`: 評価する式を `Cardinality(DOMAIN [i \in 1..K |-> i]) = K` から、同じ関数 2 つの比較 `[i \in 1..K |-> i] = [i \in 1..K |-> i]` に変えた。前の式は、metadata があると `DOMAIN` が関数の値を作らない経路を通り、`eval_comprehension` に着かなかった（基準でも確保が減る余地がない）。1 回あたりの削減は 1、式の中に 2 つあるので K = 64 で 128。
+- `a_record_interns_field_names_without_copying`: 削減を 384 から 381 にした。新しいフィールド名の最初の 1 回は、複製した `String` がそのまま格納される（before）のと、`to_owned` で格納する（after）のとで確保の回数が同じで、削減がない。異なる名前 3 つ分を引いた。
+
+取り直した Red は [0137-red-2](../runs/0137-red-2/README.md)。

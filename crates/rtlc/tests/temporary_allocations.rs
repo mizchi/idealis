@@ -40,7 +40,7 @@ const SETS_OF_TUPLES: (usize, u64) = (470, 210);
 const TUPLE: (usize, u64) = (569, 709);
 const SET: (usize, u64) = (309, 709);
 const NESTED_BINDINGS: (usize, u64) = (295, 388);
-const FUNCTION: (usize, u64) = (70, 133);
+const FUNCTION: (usize, u64) = (335, 261);
 const RECORD: (usize, u64) = (567, 456);
 
 fn int(value: i32) -> Expression {
@@ -183,7 +183,10 @@ fn assert_budget(
     saved: usize,
 ) {
     let (allocations, measured_work) = measured(program);
-    assert_eq!(measured_work, work, "{name}: work must not change");
+    assert_eq!(
+        measured_work, work,
+        "{name}: work must not change ({allocations} allocations)"
+    );
     assert!(
         allocations + saved <= allocations_before,
         "{name}: {allocations} allocations, {allocations_before} before, at least {saved} fewer expected"
@@ -261,20 +264,12 @@ fn nested_bindings_copy_the_locals_once() {
 
 #[test]
 fn a_function_with_one_bound_builds_no_key_vector() {
-    let function = Expression::Function {
+    let function = || Expression::Function {
         bounds: vec![range(0, ITERATIONS)],
         body: Box::new(Expression::Bound { slot: 0 }),
     };
-    let program = program(
-        int(1),
-        cardinality_is(
-            Expression::Domain {
-                argument: Box::new(function),
-            },
-            ITERATIONS as i32,
-        ),
-    );
-    assert_budget("function", &program, FUNCTION, ITERATIONS);
+    let program = program(int(1), equal(function(), function()));
+    assert_budget("function", &program, FUNCTION, 2 * ITERATIONS);
 }
 
 #[test]
@@ -284,7 +279,7 @@ fn a_record_interns_field_names_without_copying() {
         int(1),
         repeated(equal(record(&names, read), record(&names, read))),
     );
-    assert_budget("record", &program, RECORD, 6 * ITERATIONS);
+    assert_budget("record", &program, RECORD, 6 * ITERATIONS - names.len());
 }
 
 #[test]
