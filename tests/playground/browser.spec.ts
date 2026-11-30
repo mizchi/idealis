@@ -120,6 +120,8 @@ test("selects and budgets real Alloy commands on a narrow screen", async ({
   await analyze.click();
   await expect(status).toHaveText("instance");
   await expect(output).toContainText('"label": "FindEdge"');
+  await page.getByRole("link", { name: "View result" }).click();
+  await expect(status).toBeInViewport();
 
   await page.getByLabel("Command index").fill("1");
   await analyze.click();

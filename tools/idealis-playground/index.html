@@ -11,29 +11,33 @@
     <link rel="stylesheet" href="./playground.css" />
   </head>
   <body>
-    <main>
-      <header class="intro">
-        <div>
-          <a class="project" href="https://github.com/mizchi/idealis"
-            >Idealis</a
-          >
-          <h1>Language Playground</h1>
-        </div>
+    <header class="masthead">
+      <div class="shell masthead-inner">
+        <a class="project" href="https://github.com/mizchi/idealis">Idealis</a>
         <div class="engines" role="group" aria-label="Language engine">
-          <button id="rtla" type="button" aria-pressed="true">rtla</button>
-          <button id="ralloy" type="button" aria-pressed="false">ralloy</button>
+          <button id="rtla" type="button" aria-pressed="true">
+            TLA+ <code>rtla</code>
+          </button>
+          <button id="ralloy" type="button" aria-pressed="false">
+            Alloy <code>ralloy</code>
+          </button>
         </div>
+      </div>
+    </header>
+    <main class="shell">
+      <header class="intro">
+        <h1 id="page-title">Language Playground</h1>
+        <p>Check TLA+ and Alloy models locally in your browser.</p>
       </header>
 
-      <form id="workspace" class="workspace" data-mode="check">
-        <section class="pane editor" aria-labelledby="source-label">
-          <header class="pane-header">
-            <h2><label id="source-label" for="source">TLA+ source</label></h2>
-            <button id="example" class="quiet" type="button">
-              Reset example
-            </button>
-          </header>
-          <div id="parser-options" class="options">
+      <form
+        id="workspace"
+        class="workspace"
+        data-mode="check"
+        aria-labelledby="page-title"
+      >
+        <div class="toolbar">
+          <div id="parser-options" class="toolbar-fields">
             <label for="parser-kind">Input</label>
             <select id="parser-kind">
               <option value="check">TLA+ model</option>
@@ -42,7 +46,7 @@
               <option value="config">TLC config</option>
             </select>
           </div>
-          <div id="alloy-options" class="options" hidden>
+          <div id="alloy-options" class="toolbar-fields" hidden>
             <label>
               Command index
               <input
@@ -72,78 +76,120 @@
               />
             </label>
           </div>
-          <textarea
-            id="source"
-            spellcheck="false"
-            autocapitalize="off"
-            autocomplete="off"
-            wrap="off"
-          ></textarea>
-          <div id="checker-options">
-            <label for="config-source">TLC config</label>
+          <div class="actions">
+            <a id="result-jump" href="#result" hidden>View result</a>
+            <button
+              id="run"
+              class="primary"
+              type="submit"
+              aria-controls="result"
+            >
+              Run model
+            </button>
+            <button id="stop" class="secondary" type="button" hidden>
+              Stop
+            </button>
+          </div>
+        </div>
+        <div class="workspace-grid">
+          <section class="pane editor" aria-labelledby="editor-title">
+            <h2 id="editor-title" class="visually-hidden">Editor</h2>
+            <div class="editor-header">
+              <label id="source-label" class="editor-label" for="source"
+                >TLA+ source</label
+              >
+              <button id="example" class="secondary" type="button">
+                Reset example
+              </button>
+            </div>
             <textarea
-              id="config-source"
+              id="source"
               spellcheck="false"
               autocapitalize="off"
               autocomplete="off"
               wrap="off"
             ></textarea>
-            <fieldset
-              id="checker-bounds"
-              class="options"
-              aria-label="Exploration limits"
-            >
-              <label>
-                Max depth
-                <input
-                  id="max-depth"
-                  type="number"
-                  min="0"
-                  max="4294967295"
-                  step="1"
-                  value="100"
-                  required
-                />
-              </label>
-              <label>
-                Max states
-                <input
-                  id="max-states"
-                  type="number"
-                  min="1"
-                  max="4294967295"
-                  step="1"
-                  value="1000"
-                  required
-                />
-              </label>
-              <label>
-                Work budget
-                <input
-                  id="checker-work"
-                  type="number"
-                  min="1"
-                  max="9007199254740991"
-                  step="1"
-                  value="100000"
-                  required
-                />
-              </label>
-            </fieldset>
-          </div>
-          <footer class="actions">
-            <button id="run" class="primary" type="submit">Run model</button>
-            <button id="stop" type="button" hidden>Stop</button>
-            <p id="scope">Checks the supported finite TLA+ fragment.</p>
-          </footer>
-        </section>
-        <section class="pane result" aria-labelledby="result-label">
-          <header class="pane-header">
-            <h2 id="result-label">Result</h2>
-            <output id="status" role="status" for="source">Ready</output>
-          </header>
-          <pre id="output" aria-label="JSON result" tabindex="0"></pre>
-        </section>
+            <div id="checker-options">
+              <label class="editor-label" for="config-source">TLC config</label>
+              <textarea
+                id="config-source"
+                spellcheck="false"
+                autocapitalize="off"
+                autocomplete="off"
+                wrap="off"
+              ></textarea>
+              <fieldset id="checker-bounds">
+                <legend>Exploration limits</legend>
+                <div class="limit-fields">
+                  <label>
+                    Max depth
+                    <input
+                      id="max-depth"
+                      type="number"
+                      inputmode="numeric"
+                      min="0"
+                      max="4294967295"
+                      step="1"
+                      value="100"
+                      required
+                    />
+                  </label>
+                  <label>
+                    Max states
+                    <input
+                      id="max-states"
+                      type="number"
+                      inputmode="numeric"
+                      min="1"
+                      max="4294967295"
+                      step="1"
+                      value="1000"
+                      required
+                    />
+                  </label>
+                  <label>
+                    Work budget
+                    <input
+                      id="checker-work"
+                      type="number"
+                      inputmode="numeric"
+                      min="1"
+                      max="9007199254740991"
+                      step="1"
+                      value="100000"
+                      required
+                    />
+                  </label>
+                </div>
+              </fieldset>
+            </div>
+          </section>
+          <section
+            id="result"
+            class="pane result"
+            aria-labelledby="result-label"
+            tabindex="-1"
+          >
+            <header class="result-header">
+              <h2 id="result-label">Result</h2>
+              <output id="status" role="status" for="source config-source"
+                >Ready</output
+              >
+            </header>
+            <div class="result-body">
+              <p id="result-empty">Run the input to see the JSON result.</p>
+              <pre
+                id="output"
+                aria-label="JSON result"
+                tabindex="0"
+                hidden
+              ></pre>
+            </div>
+            <p id="scope" class="scope">
+              Checks the supported finite TLA+ fragment.
+            </p>
+          </section>
+        </div>
       </form>
     </main>
     <script type="module" src="./playground.ts"></script>

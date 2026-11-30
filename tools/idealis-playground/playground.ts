@@ -57,6 +57,8 @@ const run = element<HTMLButtonElement>("run");
 const stop = element<HTMLButtonElement>("stop");
 const reset = element<HTMLButtonElement>("example");
 const output = element<HTMLPreElement>("output");
+const emptyResult = element<HTMLParagraphElement>("result-empty");
+const resultJump = element<HTMLAnchorElement>("result-jump");
 const status = element<HTMLOutputElement>("status");
 
 const drafts = { ...examples };
@@ -65,6 +67,10 @@ let activeWorker: Worker | undefined;
 
 const show = (label: string, value?: PlaygroundResult["output"]) => {
   status.value = label;
+  status.dataset.state = label;
+  emptyResult.hidden = value !== undefined || label === "Running…";
+  output.hidden = value === undefined;
+  resultJump.hidden = value === undefined;
   output.textContent =
     value === undefined ? "" : JSON.stringify(value, null, 2);
   output.scrollTop = 0;
