@@ -2407,6 +2407,136 @@
      "message": "Incomparable typed model values"
     }
    }
+  },
+  {
+   "name": "mv_typed_before_untyped_miss",
+   "expression": "<<1>> \\in {<<A_1>>,<<M1>>,<<M2>>,<<M3>>}",
+   "tlc": {
+    "kind": "error",
+    "message": "Attempted to check equality of typed model value A_1 and non-model value"
+   },
+   "observed": {
+    "ts-v1": {
+     "stage": "compile",
+     "message": "literal (integers must fit signed 32 bits; model values are not strings)"
+    },
+    "ts-v2": {
+     "stage": "compile",
+     "message": "literal (integers must fit signed 32 bits; model values are not strings)"
+    },
+    "rust-v1": {
+     "stage": "check",
+     "message": "Incomparable typed model values"
+    },
+    "rust-v2": {
+     "stage": "check",
+     "message": "Incomparable typed model values"
+    }
+   }
+  },
+  {
+   "name": "mv_typed_before_untyped_cap",
+   "expression": "({<<1>>} \\cap {<<A_1>>,<<M1>>,<<M2>>,<<M3>>}) = {}",
+   "tlc": {
+    "kind": "error",
+    "message": "Attempted to check equality of typed model value A_1 and non-model value"
+   },
+   "observed": {
+    "ts-v1": {
+     "stage": "compile",
+     "message": "literal (integers must fit signed 32 bits; model values are not strings)"
+    },
+    "ts-v2": {
+     "stage": "compile",
+     "message": "literal (integers must fit signed 32 bits; model values are not strings)"
+    },
+    "rust-v1": {
+     "stage": "check",
+     "message": "Incomparable typed model values"
+    },
+    "rust-v2": {
+     "stage": "check",
+     "message": "Incomparable typed model values"
+    }
+   }
+  },
+  {
+   "name": "mv_typed_before_untyped_sub",
+   "expression": "{<<1>>} \\subseteq {<<A_1>>,<<M1>>,<<M2>>,<<M3>>}",
+   "tlc": {
+    "kind": "error",
+    "message": "Attempted to check equality of typed model value A_1 and non-model value"
+   },
+   "observed": {
+    "ts-v1": {
+     "stage": "compile",
+     "message": "literal (integers must fit signed 32 bits; model values are not strings)"
+    },
+    "ts-v2": {
+     "stage": "compile",
+     "message": "literal (integers must fit signed 32 bits; model values are not strings)"
+    },
+    "rust-v1": {
+     "stage": "check",
+     "message": "Incomparable typed model values"
+    },
+    "rust-v2": {
+     "stage": "check",
+     "message": "Incomparable typed model values"
+    }
+   }
+  },
+  {
+   "name": "mv_typed_before_untyped_cup",
+   "expression": "Cardinality({<<1>>} \\cup {<<A_1>>,<<M1>>,<<M2>>,<<M3>>}) = 5",
+   "tlc": {
+    "kind": "error",
+    "message": "Attempted to check equality of the typed model value A_1 and the non-model value"
+   },
+   "observed": {
+    "ts-v1": {
+     "stage": "compile",
+     "message": "literal (integers must fit signed 32 bits; model values are not strings)"
+    },
+    "ts-v2": {
+     "stage": "compile",
+     "message": "literal (integers must fit signed 32 bits; model values are not strings)"
+    },
+    "rust-v1": {
+     "stage": "check",
+     "message": "Incomparable typed model values"
+    },
+    "rust-v2": {
+     "stage": "check",
+     "message": "Incomparable typed model values"
+    }
+   }
+  },
+  {
+   "name": "mv_typed_before_untyped_set_miss",
+   "expression": "1 \\in {A_1, M1, M2, M3}",
+   "tlc": {
+    "kind": "error",
+    "message": "Attempted to check equality of typed model value A_1 and non-model value"
+   },
+   "observed": {
+    "ts-v1": {
+     "stage": "compile",
+     "message": "literal (integers must fit signed 32 bits; model values are not strings)"
+    },
+    "ts-v2": {
+     "stage": "compile",
+     "message": "literal (integers must fit signed 32 bits; model values are not strings)"
+    },
+    "rust-v1": {
+     "stage": "check",
+     "message": "Incomparable typed model values"
+    },
+    "rust-v2": {
+     "stage": "check",
+     "message": "Incomparable typed model values"
+    }
+   }
   }
  ],
  "reproductions": [

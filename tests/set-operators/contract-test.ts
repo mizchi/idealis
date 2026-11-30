@@ -125,7 +125,7 @@ for (const path of paths)
 const stricterThanTlc = ["big_mem_str_vs_tuples"];
 
 test("every recorded response agrees with TLC except the listed stricter one", () => {
-  assert.equal(fixture.cases.length, 86);
+  assert.equal(fixture.cases.length, 91);
   assert.deepEqual(
     fixture.cases
       .filter((entry) => kindOf(entry.observed["rust-v2"]) !== entry.tlc.kind)

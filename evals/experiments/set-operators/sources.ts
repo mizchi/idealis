@@ -38,12 +38,12 @@ export const fixturePath = "fixtures/set-operators/cases.json";
 export const readFixture = (): Fixture =>
   JSON.parse(readFileSync(fixturePath, "utf8"));
 
-const constants = "M1, M2, t_1, t_2, u_1";
+const constants = "M1, M2, M3, A_1, t_1, t_2, u_1";
 
 export const caseInput = (expression: string, irVersion: 1 | 2): Input => ({
   source: `---- MODULE SetOperators ----\nEXTENDS Integers, Sequences, FiniteSets\nCONSTANTS ${constants}\nVARIABLE x\nInit == x = 0\nNext == x' = x\nInv == ${expression}\n====\n`,
   config:
-    "INIT Init\nNEXT Next\nINVARIANT Inv\nCONSTANTS M1 = M1 M2 = M2 t_1 = t_1 t_2 = t_2 u_1 = u_1\nCHECK_DEADLOCK FALSE\n",
+    "INIT Init\nNEXT Next\nINVARIANT Inv\nCONSTANTS M1 = M1 M2 = M2 M3 = M3 A_1 = A_1 t_1 = t_1 t_2 = t_2 u_1 = u_1\nCHECK_DEADLOCK FALSE\n",
   irVersion,
 });
 
