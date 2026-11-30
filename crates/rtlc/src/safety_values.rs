@@ -97,6 +97,29 @@ pub(crate) struct Arena<'a> {
     pub(crate) reads_next: bool,
 }
 
+#[cfg(test)]
+pub(crate) mod candidates {
+    use std::cell::Cell;
+
+    thread_local! {
+        static EXAMINED: Cell<u64> = const { Cell::new(0) };
+    }
+
+    pub(crate) fn count() {
+        EXAMINED.with(|examined| examined.set(examined.get() + 1));
+    }
+
+    pub(crate) fn take() -> u64 {
+        EXAMINED.with(|examined| examined.replace(0))
+    }
+}
+
+#[cfg(not(test))]
+mod candidates {
+    #[inline(always)]
+    pub(super) fn count() {}
+}
+
 impl<'scope> Arena<'scope> {
     pub fn new(maximum: u64) -> Self {
         Self {
@@ -1448,6 +1471,7 @@ impl<'scope> Arena<'scope> {
             return Err(CoreError::protocol("Membership requires a finite set"));
         };
         for candidate in values {
+            candidates::count();
             if self.equal(value, *candidate)? {
                 return Ok(true);
             }

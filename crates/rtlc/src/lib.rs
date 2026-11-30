@@ -14,6 +14,8 @@ mod safety_expressions;
 mod safety_fold_order;
 mod safety_partial_order;
 mod safety_prepared;
+#[cfg(test)]
+mod safety_set_operator_tests;
 mod safety_symmetry;
 mod safety_values;
 #[cfg(not(target_arch = "wasm32"))]
