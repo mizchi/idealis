@@ -86,6 +86,7 @@ pub(crate) struct Arena<'a> {
     #[cfg(not(target_arch = "wasm32"))]
     aliases: Vec<Arc<FunctionDomain>>,
     extents: Vec<Extent>,
+    holds_model_value: bool,
     index: HashMap<u64, u32, BuildHasherDefault<ValueHasher>>,
     links: Vec<Option<u32>>,
     data: HashMap<Value, Scalar>,
@@ -137,6 +138,7 @@ impl<'scope> Arena<'scope> {
             #[cfg(not(target_arch = "wasm32"))]
             aliases: Vec::new(),
             extents: vec![],
+            holds_model_value: false,
             index: HashMap::default(),
             links: vec![],
             data: HashMap::new(),
@@ -523,6 +525,7 @@ impl<'scope> Arena<'scope> {
         let index = u32::try_from(self.offset + self.cells.len())
             .map_err(|_| CoreError::protocol("Value store exhausted"))?;
         self.links.push(self.index.insert(hash, index));
+        self.holds_model_value |= matches!(cell, Cell::ModelValue(_));
         self.cells.push(cell);
         self.extents.push(extent);
         Ok(Scalar::Ref(index))
@@ -1470,10 +1473,36 @@ impl<'scope> Arena<'scope> {
         let Cell::Set(values) = self.cell(set)? else {
             return Err(CoreError::protocol("Membership requires a finite set"));
         };
+        if self.orders_totally(values) {
+            return self.search(value, values);
+        }
         for candidate in values {
             candidates::count();
             if self.equal(value, *candidate)? {
                 return Ok(true);
+            }
+        }
+        Ok(false)
+    }
+    fn holds_model_value(&self) -> bool {
+        self.holds_model_value || self.base.is_some_and(Arena::holds_model_value)
+    }
+    fn orders_totally(&self, values: &[Scalar]) -> bool {
+        !values.is_empty() && !self.holds_model_value()
+    }
+    fn search(&self, value: Scalar, values: &[Scalar]) -> Result<bool, CoreError> {
+        let (mut low, mut high) = (0, values.len());
+        while low < high {
+            let middle = low + (high - low) / 2;
+            let candidate = values[middle];
+            candidates::count();
+            if self.equal(value, candidate)? {
+                return Ok(true);
+            }
+            if self.total(value, candidate) == Ordering::Less {
+                high = middle;
+            } else {
+                low = middle + 1;
             }
         }
         Ok(false)
