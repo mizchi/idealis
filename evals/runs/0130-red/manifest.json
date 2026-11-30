@@ -1,0 +1,32 @@
+{
+  "runId": "0130-red",
+  "plan": "0130-selector-fold",
+  "planSha256": "dcb2c15e6a4690193e19f8fba491fa6ebad64a743961f0a16e1552bae870a46a",
+  "baseRevision": "0d2fca12611de1c2c3cf1483ba2fcf11e98a8628",
+  "kind": "red-record",
+  "status": "complete",
+  "host": {
+    "os": "darwin",
+    "arch": "arm64",
+    "logicalCores": 15,
+    "memoryBytes": 68719476736,
+    "node": "v24.22.3",
+    "rustc": "rustc 1.100.0 (0ef1bc386 2026-11-09)"
+  },
+  "treeDescription": "base product source (4 rtlc source files from the base revision) with the Stage T tests, fixtures and drivers",
+  "binaries": {
+    "idealis-core": "9572a0c852b843d5ab0a5b97068b85bad8ba7a7038a34307ad2349d9b9782c5b",
+    "idealis_core.wasm": "25cf51c1d6424c136c5219d4b870d9c522ef21e4c2fb8add612956e6360d54e8"
+  },
+  "baseSources": {
+    "crates/rtlc/src/safety_expressions.rs": "e74b95711de2d3c083784baf4d6515dd3631cb3d84fc04368023c7f4be829b5a",
+    "crates/rtlc/src/safety_fold_order.rs": "4d032ebec1d52ab4bbb03d2a12c0794cecee879b728c9e7cd716c82ff7d2c9e1",
+    "crates/rtlc/src/safety_prepared.rs": "61ee829e8cda169c221d0587133dfa765bece969cd3ce3d8b67bd768f1de06b5",
+    "crates/rtlc/src/safety_values.rs": "0a1270cf3a3efc59cd90f1ffb201927cbc40d6c66da2b4f1134367d492d7b9e9"
+  },
+  "commands": [
+    "cargo test --locked --manifest-path crates/rtlc/Cargo.toml --test fold_order",
+    "node --test --test-name-pattern=selector dist/tests/tlc-differential/regression-test.js",
+    "node --test dist/tests/tlc-differential/regression-test.js"
+  ]
+}

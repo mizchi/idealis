@@ -1,0 +1,9 @@
+{
+  "status": "complete",
+  "removed": {
+    "files": 468,
+    "bytes": 43428937,
+    "sha256OfNameAndContentStream": "fc472b56f34da9adca10b6ac99eb2cadee83d53dd580d0b41a7c55fd9e237b36"
+  },
+  "summary": "../0130-corpus-summary/result.json"
+}

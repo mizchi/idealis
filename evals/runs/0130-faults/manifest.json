@@ -1,0 +1,26 @@
+{
+  "runId": "0130-faults",
+  "plan": "0130-selector-fold",
+  "planSha256": "dcb2c15e6a4690193e19f8fba491fa6ebad64a743961f0a16e1552bae870a46a",
+  "baseRevision": "0d2fca12611de1c2c3cf1483ba2fcf11e98a8628",
+  "kind": "fault-plants",
+  "status": "complete",
+  "host": {
+    "os": "darwin",
+    "arch": "arm64",
+    "logicalCores": 15,
+    "memoryBytes": 68719476736,
+    "node": "v24.22.3",
+    "rustc": "rustc 1.100.0 (0ef1bc386 2026-11-09)"
+  },
+  "method": "each plant applied to a scratch copy of the after tree; then cargo test --test fold_order (debug), release native and Wasm builds, and the selector rows of regression-test.js; the copy restored before the next plant",
+  "plantSources": [
+    "crates/rtlc/src/safety_expressions.rs",
+    "crates/rtlc/src/safety_fold_order.rs",
+    "crates/rtlc/src/safety_values.rs"
+  ],
+  "binariesAfter": {
+    "idealis-core": "8f66dfda4fbe1ad416d98924c17887b5fd4944c767326cdb087fc2805b069849",
+    "idealis_core.wasm": "96ae48e585a43854c3eb2bd4fb676d93f4302c59c19964c10e9906718f6acfbf"
+  }
+}

@@ -8,6 +8,8 @@ import {
   foldIndependentControls,
   foldOrderControls,
   foldRejections,
+  foldSelectorControls,
+  foldSelectorVariantControls,
 } from "../../evals/experiments/tlc-differential/corpus.js";
 import { digest } from "../../evals/experiments/usable/provenance.js";
 import type {
@@ -81,6 +83,7 @@ for (const input of [
   ...boundaries(),
   ...foldOrderControls(),
   ...foldIndependentControls(),
+  ...foldSelectorControls(),
 ])
   test(`TLC regression: ${input.name}`, async () => {
     if (input.expectedRejection) {
@@ -203,6 +206,7 @@ const singletonInputs = [
 ];
 for (const input of [
   ...foldIndependentControls(),
+  ...foldSelectorControls(),
   ...foldOrderControls().filter((entry) =>
     singletonInputs.includes(entry.name),
   ),
@@ -253,6 +257,76 @@ for (const input of [
     assert.equal(first.result.states, second.result.states);
     assert.deepEqual(first.result.violation, second.result.violation);
     assert.equal(fixture.unsupported, undefined);
+  });
+
+for (const input of foldSelectorVariantControls())
+  test(`selector fold over variants agrees across IR versions and checkers: ${input.name}`, async () => {
+    const fixture = golden.find((entry) => entry.name === input.name);
+    assert.ok(fixture, input.name);
+    assert.equal(fixture.sourceSha256, digest(input.source));
+    assert.equal(fixture.configSha256, digest(input.config));
+    assert.equal(
+      fixture.logSha256,
+      digest(await readFile(`fixtures/${fixture.directory}/${fixture.log}`)),
+    );
+    const outcome = async (irVersion: 1 | 2) => {
+      const program = compileTlaSource(core, { ...input, irVersion });
+      let wasm: unknown;
+      try {
+        wasm = { kind: "safety", result: checkSafety(core, program, bounds) };
+      } catch (failure) {
+        assert.ok(failure instanceof PortableCoreError);
+        wasm = { kind: "error", code: failure.code, message: failure.message };
+      }
+      const native = startCiNative();
+      try {
+        const response = await native.request({
+          version: 1,
+          request: { kind: "check-safety", program, bounds },
+        });
+        assert.deepEqual(response, wasm);
+      } finally {
+        await native.close();
+      }
+      return wasm;
+    };
+    const first = await outcome(1);
+    const second = await outcome(2);
+    assert.ok(isRecord(first) && isRecord(second));
+    assert.equal(
+      first.kind,
+      second.kind,
+      `${input.name}: ${JSON.stringify([first, second])}`,
+    );
+    if (fixture.unsupported !== undefined) {
+      for (const outcomeOf of [first, second]) {
+        assert.equal(outcomeOf.kind, "error", input.name);
+        assert.equal(outcomeOf.code, "protocol", input.name);
+        assert.ok(
+          typeof outcomeOf.message === "string" &&
+            outcomeOf.message.includes(fixture.unsupported),
+          `${input.name}: ${JSON.stringify(outcomeOf)}`,
+        );
+      }
+      assert.equal(second.message, first.message, input.name);
+      return;
+    }
+    assert.equal(
+      first.kind,
+      "safety",
+      `${input.name}: ${JSON.stringify([first, second])}`,
+    );
+    assert.ok(isRecord(first.result) && isRecord(second.result));
+    assert.equal(first.result.status, "invariant-violation", input.name);
+    assert.equal(second.result.status, first.result.status, input.name);
+    for (const result of [first.result, second.result]) {
+      assert.ok(isRecord(result.violation), input.name);
+      assert.ok(Array.isArray(result.violation.trace), input.name);
+      const initial = result.violation.trace[0];
+      assert.ok(isRecord(initial), input.name);
+      assert.deepEqual(initial.values, fixture.values, input.name);
+    }
+    assert.deepEqual(first.result.violation, second.result.violation);
   });
 
 test("unmatched CASE IR requires a nonempty location and exact fields", () => {

@@ -3,9 +3,12 @@ use crate::ir::{
     Binding, Branch, DefinitionBody, Domain, Expression, FoldOrder, Scalar, Step, TemporalFormula,
 };
 use crate::safety_chains::Junction;
+use crate::safety_fold_order::{Reference as AccumulatorReference, callee_references, mentions};
 #[cfg(not(target_arch = "wasm32"))]
 use crate::safety_values::ValueRemap;
-use crate::safety_values::{Arena, NODE_COUNT_SATURATION};
+use crate::safety_values::{
+    Arena, FoldAcceptance, NODE_COUNT_SATURATION, Selection, passes_through_selector,
+};
 use std::cell::RefCell;
 use std::collections::HashMap;
 use std::collections::hash_map::DefaultHasher;
@@ -33,6 +36,11 @@ pub(crate) struct EvalContext<'a> {
     pub(crate) forwarded: u16,
     pub(crate) recursive: bool,
     pub(crate) reuse: bool,
+}
+
+enum Route {
+    Kept,
+    Selected(Scalar),
 }
 
 #[derive(Clone)]
@@ -1814,7 +1822,19 @@ impl Expression {
             let (elements, replacement) = match order {
                 FoldOrder::SetMembers => {
                     let found = arena.fold_members(source, self)?;
-                    (found.members, found.replacement)
+                    match found.acceptance {
+                        FoldAcceptance::Plain => (found.members, None),
+                        FoldAcceptance::Union { refusal } => (found.members, Some(refusal)),
+                        FoldAcceptance::Selector { refusal } => {
+                            return Self::eval_selector_fold(
+                                body,
+                                &found.members,
+                                (result, refusal),
+                                ctx,
+                                arena,
+                            );
+                        }
+                    }
                 }
                 FoldOrder::SequenceLeft => (arena.sequence(source)?, None),
             };
@@ -1848,6 +1868,112 @@ impl Expression {
             }
             result
         })
+    }
+    fn eval_selector_fold(
+        body: &Expression,
+        elements: &[Scalar],
+        (initial, refusal): (Scalar, &'static str),
+        ctx: EvalContext<'_>,
+        arena: &mut Arena,
+    ) -> Result<Scalar, CoreError> {
+        let accumulator = ctx.locals.len();
+        let references = [AccumulatorReference::Bound(accumulator)];
+        let mut result = initial;
+        let mut selection = Selection::NoneSelected;
+        let mut locals = ctx.locals.to_vec();
+        for element in elements {
+            arena.tick()?;
+            locals.push(result);
+            locals.push(*element);
+            let route = body.eval_route(
+                EvalContext {
+                    locals: &locals,
+                    ..ctx
+                },
+                arena,
+                &references,
+            );
+            locals.truncate(ctx.locals.len());
+            match route {
+                Ok(Route::Kept) => {}
+                Ok(Route::Selected(value)) => {
+                    selection = arena.advance_selection(selection, *element)?;
+                    if matches!(selection, Selection::Refused) {
+                        return Err(CoreError::protocol(refusal));
+                    }
+                    result = value;
+                }
+                Err(error) if passes_through_selector(&error) => return Err(error),
+                Err(_) => return Err(CoreError::protocol(refusal)),
+            }
+        }
+        Ok(result)
+    }
+    fn eval_route(
+        &self,
+        ctx: EvalContext<'_>,
+        arena: &mut Arena,
+        references: &[AccumulatorReference],
+    ) -> Result<Route, CoreError> {
+        if references.iter().any(|reference| reference.is(self)) {
+            return Ok(Route::Kept);
+        }
+        let routed = matches!(self, Self::If { .. })
+            || (matches!(self, Self::Call { .. }) && mentions(self, references));
+        if !routed {
+            return self.eval(ctx, arena).map(Route::Selected);
+        }
+        let mut ctx = ctx;
+        if ctx.nesting_depth() >= RECURSIVE_DEPTH_LIMIT {
+            let mut checked = ctx;
+            checked.descend(arena)?;
+        }
+        ctx.descend(arena)?;
+        match self {
+            Self::Call {
+                definition,
+                arguments,
+                captures,
+            } => {
+                arena.consume(1)?;
+                let callee = callee_references(arguments, captures, references)
+                    .ok_or_else(|| CoreError::protocol("Invalid fold selector call"))?;
+                let definition = arena
+                    .definitions
+                    .get(*definition)
+                    .ok_or_else(|| CoreError::protocol("Unknown safety definition"))?;
+                let frame = CallFrame::new(arguments, captures, ctx);
+                let DefinitionBody::Expression(body) = &definition.body else {
+                    return Err(CoreError::protocol("Invalid safety call body kind"));
+                };
+                body.eval_route(
+                    EvalContext {
+                        recursive: ctx.recursive || definition.recursive,
+                        locals: &[],
+                        frame: Some(&frame),
+                        old: None,
+                        ..ctx
+                    },
+                    arena,
+                    &callee,
+                )
+            }
+            _ => {
+                let mut node = self;
+                while let Self::If {
+                    condition,
+                    consequent,
+                    alternative,
+                } = node
+                {
+                    if condition.eval(ctx, arena)?.boolean()? {
+                        return consequent.eval_route(ctx, arena, references);
+                    }
+                    node = alternative;
+                }
+                node.eval_route(ctx, arena, references)
+            }
+        }
     }
     #[inline]
     fn eval_select_seq(

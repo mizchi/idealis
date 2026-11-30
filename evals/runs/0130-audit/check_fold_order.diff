@@ -1,0 +1,26 @@
+diff --git 1/target/0130-eval/trigger/check_fold_order.before 2/target/0130-eval/trigger/check_fold_order.after
+index 402be0544..f7e912222 100644
+--- 1/target/0130-eval/trigger/check_fold_order.before
++++ 2/target/0130-eval/trigger/check_fold_order.after
+@@ -2,7 +2,7 @@
+         &mut self,
+         values: &[Scalar],
+         fold: &Expression,
+-    ) -> Result<Option<&'static str>, CoreError> {
++    ) -> Result<FoldAcceptance, CoreError> {
+         let single = values.len() <= 1;
+         let mut text = None;
+         let mut independence = OrderIndependence::Dependent;
+@@ -101,7 +101,9 @@
+                 ),
+             );
+         }
+-        Ok((independence == OrderIndependence::Union)
+-            .then_some(text)
+-            .flatten())
++        Ok(match (independence, text) {
++            (OrderIndependence::Union, Some(refusal)) => FoldAcceptance::Union { refusal },
++            (OrderIndependence::Selector, Some(refusal)) => FoldAcceptance::Selector { refusal },
++            _ => FoldAcceptance::Plain,
++        })
+     }

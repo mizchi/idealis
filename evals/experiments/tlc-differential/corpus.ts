@@ -385,6 +385,171 @@ export const foldIndependentControls = (): readonly Input[] => [
     "Op(a, b) == a + b.v",
   ),
 ];
+const foldVariantValue = (
+  name: string,
+  expression: string,
+  definitions: string,
+): Input => ({
+  name: `fold-selector-${name}`,
+  family: "value",
+  source: `---- MODULE Differential ----\nEXTENDS Integers, Sequences, FiniteSets, Apalache, Variants\nVARIABLE x\n${definitions}\nInit == x = (${expression})\nNext == UNCHANGED x\nProp == x # x\n====`,
+  config: "INIT Init\nNEXT Next\nINVARIANT Prop\nCHECK_DEADLOCK FALSE",
+});
+const pickClear =
+  'Pick(g, e) == CASE VariantTag(e) = "ClearX" -> VariantGetUnsafe("ClearX", e) [] OTHER -> g';
+const clearStore = '{Variant("ClearX", 7), Variant("StoreX", 3)}';
+const effs =
+  'Effs == {Variant("ClearX", 7), Variant("StoreX", 3), Variant("ClearX", 9)}';
+const quintArms = (leaf: string) =>
+  `L2(g, e) == CASE VariantTag(e) = "ClearX" -> LET L0(v_1) == ${leaf} IN L0((VariantGetUnsafe("ClearX", e))) [] OTHER -> (LET L1(id__2) == g IN L1({}))`;
+const pickRecord = (intern: string, name: string) =>
+  foldVariantValue(
+    name,
+    'ApaFoldSet(Pick, Variant("Alpha", 0), Effs)',
+    `Intern == ${intern}\nEffs == {Variant("Write", Variant("Alpha", 1)), Variant("Write", Variant("Beta", 1)), Variant("Other", Variant("Alpha", 5))}\nPick(g, e) == CASE VariantTag(e) = "Write" -> VariantGetUnsafe("Write", e) [] OTHER -> g`,
+  );
+const pickString = (intern: string, name: string) =>
+  foldVariantValue(
+    name,
+    'ApaFoldSet(Pick, "none", {Variant("Write", "Alpha"), Variant("Write", "Beta"), Variant("Other", "Alpha")})',
+    `Intern == ${intern}\nPick(g, e) == CASE VariantTag(e) = "Write" -> VariantGetUnsafe("Write", e) [] OTHER -> g`,
+  );
+const equalLeaf = (intern: string, name: string) =>
+  foldVariantValue(
+    name,
+    'ApaFoldSet(Pick, 7, {Variant("ClearX", 0), Variant("StoreX", 0)})',
+    `${intern}Pick(g, e) == CASE VariantTag(e) = "ClearX" -> 7 [] VariantTag(e) = "StoreX" -> 9 [] OTHER -> g`,
+  );
+const firstWins = (intern: string, name: string) =>
+  foldVariantValue(
+    name,
+    `ApaFoldSet(Pick, -1, ${clearStore})`,
+    `${intern}Pick(g, e) == CASE g < 0 /\\ VariantTag(e) = "ClearX" -> VariantGetUnsafe("ClearX", e) [] g < 0 /\\ VariantTag(e) = "StoreX" -> VariantGetUnsafe("StoreX", e) [] OTHER -> g`,
+  );
+const errorPick = (intern: string, name: string) =>
+  foldVariantValue(
+    name,
+    'ApaFoldSet(Pick, -1, {Variant("ClearX", 7), Variant("StoreX", 3), Variant("Zed", 1)})',
+    `${intern}Pick(g, e) == CASE VariantTag(e) = "ClearX" -> VariantGetUnsafe("ClearX", e) [] VariantTag(e) = "StoreX" -> g`,
+  );
+export const foldSelectorVariantControls = (): readonly Input[] => [
+  foldVariantValue(
+    "pick-one",
+    `ApaFoldSet(Pick, -1, ${clearStore})`,
+    pickClear,
+  ),
+  foldVariantValue(
+    "pick-none",
+    'ApaFoldSet(Pick, -1, {Variant("StoreX", 7), Variant("StoreY", 3)})',
+    pickClear,
+  ),
+  foldVariantValue(
+    "pick-many",
+    "ApaFoldSet(Pick, -1, Effs)",
+    `${effs}\n${pickClear}`,
+  ),
+  foldVariantValue(
+    "quint-match",
+    'LET __QUINT_LAMBDA2(g, e) == (CASE VariantTag(e) = "ClearX" -> LET __QUINT_LAMBDA0(v_1) == v_1 IN __QUINT_LAMBDA0((VariantGetUnsafe("ClearX", e))) [] VariantTag(e) = "StoreX" -> LET __QUINT_LAMBDA1(id__2) == g IN __QUINT_LAMBDA1((VariantGetUnsafe("StoreX", e)))) IN ApaFoldSet(__QUINT_LAMBDA2, -1, Effs)',
+    effs,
+  ),
+  foldVariantValue(
+    "quint-default-arm",
+    `LET ${quintArms("v_1")} IN ApaFoldSet(L2, -1, Effs)`,
+    effs,
+  ),
+  foldVariantValue(
+    "quint-arm-if",
+    `LET ${quintArms("IF v_1 > 0 THEN v_1 ELSE g")} IN ApaFoldSet(L2, -1, {Variant("ClearX", 7), Variant("StoreX", 3), Variant("ClearX", -9)})`,
+    "",
+  ),
+  pickRecord('<<"Alpha", "Beta">>', "pick-record"),
+  pickRecord('<<"Beta", "Alpha">>', "pick-record-reversed"),
+  pickString('<<"Alpha", "Beta">>', "pick-string"),
+  pickString('<<"Beta", "Alpha">>', "pick-string-reversed"),
+  equalLeaf("", "equal-leaf"),
+  equalLeaf('Intern == <<"StoreX", "ClearX">>\n', "equal-leaf-reversed"),
+  firstWins("", "first-wins"),
+  firstWins('Intern == <<"StoreX", "ClearX">>\n', "first-wins-reversed"),
+  foldVariantValue(
+    "other-changes",
+    `ApaFoldSet(Pick, -1, ${clearStore})`,
+    'Pick(g, e) == CASE VariantTag(e) = "ClearX" -> VariantGetUnsafe("ClearX", e) [] OTHER -> g + 1',
+  ),
+  foldVariantValue(
+    "reads-acc",
+    'ApaFoldSet(Cnt, 0, {Variant("A", 1), Variant("B", 2), Variant("A", 3)})',
+    'Cnt(a, e) == IF VariantTag(e) = "A" THEN a + 1 ELSE a',
+  ),
+  foldVariantValue(
+    "last",
+    'ApaFoldSet(Last, Variant("A", 0), {Variant("ClearX", 7), Variant("ClearX", 9)})',
+    "Last(a, e) == e",
+  ),
+  errorPick("", "error"),
+  errorPick('Intern == <<"Zed">>\n', "error-zed-first"),
+];
+const selectorRm =
+  'Rm == {[tag |-> "ClearX", value |-> 7], [tag |-> "StoreX", value |-> 3], [tag |-> "ClearX", value |-> 9]}';
+const selectorRs = "Rs == {[s |-> 1, p |-> 3], [s |-> 2, p |-> 7]}";
+const selectorClear = 'Op(a, b) == IF b.tag = "ClearX" THEN b.value ELSE a';
+export const foldSelectorControls = (): readonly Input[] => [
+  foldValue(
+    "selector-record-pick-one",
+    'ApaFoldSet(Op, -1, {[tag |-> "ClearX", value |-> 7], [tag |-> "StoreX", value |-> 3]})',
+    selectorClear,
+  ),
+  foldValue(
+    "selector-record-pick-many",
+    "ApaFoldSet(Op, -1, Rm)",
+    `${selectorRm}\n${selectorClear}`,
+  ),
+  foldValue(
+    "selector-record-pick-record",
+    'ApaFoldSet(Op, [tag |-> "Alpha", value |-> 0], {[tag |-> "Write", value |-> [tag |-> "Alpha", value |-> 1]], [tag |-> "Write", value |-> [tag |-> "Beta", value |-> 1]], [tag |-> "Other", value |-> [tag |-> "Alpha", value |-> 5]]})',
+    'Op(a, b) == IF b.tag = "Write" THEN b.value ELSE a',
+  ),
+  foldValue(
+    "selector-tuples",
+    'ApaFoldSet(Op, -1, {<<1, 5>>, <<2, 6>>, <<3, "x">>})',
+    "Op(a, b) == IF b[1] < 3 THEN b[2] ELSE a",
+  ),
+  foldValue(
+    "selector-record-quint-arms",
+    'LET L2(g, e) == CASE e.tag = "ClearX" -> LET L0(v_1) == IF v_1 > 0 THEN v_1 ELSE g IN L0((e.value)) [] OTHER -> (LET L1(id__2) == g IN L1({})) IN ApaFoldSet(L2, -1, {[tag |-> "ClearX", value |-> 7], [tag |-> "StoreX", value |-> 3], [tag |-> "ClearX", value |-> -9]})',
+    "",
+  ),
+  foldValue(
+    "selector-record-forward",
+    "ApaFoldSet(Op, -1, Rm)",
+    `${selectorRm}\nInner(a, b) == IF b.tag = "ClearX" THEN b.value ELSE a\nOp(a, b) == Inner(a, b)`,
+  ),
+  foldValue(
+    "selector-record-ignored-operand",
+    "ApaFoldSet(Op, -1, Rs)",
+    `${selectorRs}\nK(u, w) == w\nOp(acc, el) == IF el.s = 1 THEN K(acc, el.p) ELSE acc`,
+  ),
+  foldValue(
+    "selector-record-alias-plus",
+    "ApaFoldSet(Op, -1, Rs)",
+    `${selectorRs}\nOp(acc, el) == LET k == acc + 1 IN IF el.s = 1 THEN el.p ELSE k`,
+  ),
+  foldValue(
+    "selector-record-index-mismatch",
+    "ApaFoldSet(Op, -1, Rs)",
+    `${selectorRs}\nK(u, w) == w\nOp(acc, el) == IF el.s = 1 THEN el.p ELSE K(acc, el.p + 100)`,
+  ),
+  foldValue(
+    "selector-record-two-keys-p",
+    "ApaFoldSet(Op, -1, {[s |-> 1, p |-> 1, q |-> 2], [s |-> 1, p |-> 2, q |-> 1], [s |-> 0, p |-> 0, q |-> 0]})",
+    "Order == <<[p |-> 0], [q |-> 0]>>\nOp(acc, el) == IF el.s = 1 THEN el.p ELSE acc",
+  ),
+  foldValue(
+    "selector-record-two-keys-q",
+    "ApaFoldSet(Op, -1, {[s |-> 1, p |-> 1, q |-> 2], [s |-> 1, p |-> 2, q |-> 1], [s |-> 0, p |-> 0, q |-> 0]})",
+    "Order == <<[q |-> 0], [p |-> 0]>>\nOp(acc, el) == IF el.s = 1 THEN el.p ELSE acc",
+  ),
+];
 export const foldRejections = (): readonly Input[] => [
   ...(
     [

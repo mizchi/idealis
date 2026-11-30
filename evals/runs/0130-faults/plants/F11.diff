@@ -1,0 +1,17 @@
+diff --git crates/rtlc/src/safety_fold_order.rs crates/rtlc/src/safety_fold_order.rs
+index 74875e4ea..5ad121c74 100644
+--- crates/rtlc/src/safety_fold_order.rs
++++ crates/rtlc/src/safety_fold_order.rs
+@@ -189,11 +189,10 @@ impl SelectorWalk<'_> {
+                     });
+                     return (leaves.nesting <= CALL_NESTING_LIMIT).then_some(leaves);
+                 }
+-                _ if !mentions(node, references) => {
++                _ => {
+                     leaves.selected = true;
+                     return Some(leaves);
+                 }
+-                _ => return None,
+             }
+         }
+     }

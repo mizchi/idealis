@@ -1,8 +1,8 @@
 # Apalache fold の TLC 対照
 
-2026-11-16 に TLC v1.7.4、revision `5a47802b5c391f59ecdd44117981f4ff8c0656ba` で採取したログ。jar の SHA-256 は `936a262061c914694dfd669a543be24573c45d5aa0ff20a8b96b23d01e050e88`。Apalache 0.56.1 の `tla2sany/StandardModules/Apalache.tla` の SHA-256 は `a9115b404e72c58fd085f81bc59cc918f8adac49feabfb57f8e285bc7ab5cfac`。採取前に両方を検証した。module 原本はリポジトリに含めず、隔離した scratch の各ケースディレクトリにだけ配置する。
+2026-11-16 に TLC v1.7.4、revision `5a47802b5c391f59ecdd44117981f4ff8c0656ba` で採取したログ。jar の SHA-256 は `936a262061c914694dfd669a543be24573c45d5aa0ff20a8b96b23d01e050e88`。Apalache 0.56.1 の `tla2sany/StandardModules/Apalache.tla` の SHA-256 は `a9115b404e72c58fd085f81bc59cc918f8adac49feabfb57f8e285bc7ab5cfac`。採取前に両方を検証した。`Variants` を使う入力だけは、Apalache v0.62.4 の `src/tla/Variants.tla`（SHA-256 `d29b8c6b11703c69a0b930b2ef09aa3f16a82ef7a7b74aac276cdd9801f239b0`。v0.63.0 と同じ byte 列。版・path・digest は `expected.json` の top-level にある）も同じ検証をして配置する。`Apalache.tla` は 0.56.1 と 0.62.4 で同じ digest である。module 原本はリポジトリに含めず、隔離した scratch の各ケースディレクトリにだけ配置する。
 
-入力は `evals/experiments/tlc-differential/corpus.ts` の `foldCases` / `foldOrderControls` / `foldRejections` / `functionOrderCases` の63件と、`foldIndependentControls` の22件（順序に依存しない fold の受理と拒否の対照）の85件。すべてに `goldenFrontendParity` を宣言し、受理時の TS / Rust frontend の IR、拒否時の両 frontend の拒否、および native / Wasm を比較する。source と config を各ケースの `Differential.tla` / `Differential.cfg` にそのまま保存する。`TLC_JAR` は pinned jar の絶対パス、`TLC_TMP` はケースごとに分離した一時ディレクトリ。JVM は1つずつ起動し、value-order で追加する24ログを再採取した。既存37ログのバイト列は保持した。2026-11-24 に `foldIndependentControls` の22ログを同じ command・置換・1つずつの JVM で追加し、既存63ログのバイト列は変えていない（駆動は `evals/runs/0089-tlc/capture.mjs`）。2026-11-17 に直接等価比較と fold body の等価比較の2ログを追加し、先行61ログは保持した。
+入力は `evals/experiments/tlc-differential/corpus.ts` の `foldCases` / `foldOrderControls` / `foldRejections` / `functionOrderCases` の63件と、`foldIndependentControls` の22件（順序に依存しない fold の受理と拒否の対照）、`foldSelectorVariantControls` の19件と `foldSelectorControls` の11件（要素を選ぶ形の fold の対照）の115件。`foldSelectorVariantControls` は `EXTENDS Variants` を使い、TS frontend が `Variants` を拒否するので `goldenFrontendParity` を持たない。`foldSelectorVariantControls` を除くすべてに `goldenFrontendParity` を宣言し、受理時の TS / Rust frontend の IR、拒否時の両 frontend の拒否、および native / Wasm を比較する。source と config を各ケースの `Differential.tla` / `Differential.cfg` にそのまま保存する。`TLC_JAR` は pinned jar の絶対パス、`TLC_TMP` はケースごとに分離した一時ディレクトリ。JVM は1つずつ起動し、value-order で追加する24ログを再採取した。既存37ログのバイト列は保持した。2026-11-24 に `foldIndependentControls` の22ログを同じ command・置換・1つずつの JVM で追加し、既存63ログのバイト列は変えていない（駆動は `evals/runs/0089-tlc/capture.mjs`）。2026-11-17 に直接等価比較と fold body の等価比較の2ログを追加し、先行61ログは保持した。
 
 ```sh
 java -Xmx256m -Djava.io.tmpdir="$TLC_TMP" -cp "$TLC_JAR" tlc2.TLC -workers 1 -nowarning Differential.tla
@@ -81,5 +81,17 @@ sequence は先頭から処理し、文字列・record・関数を含む任意�
 | S | `fold-singleton-last`, `fold-singleton-error` | 要素1個の値と評価エラーが一致 |
 | R1 の形だが body がエラー | `fold-independent-union-error`, `fold-independent-union-nonset` | TLC は評価エラー。idealis は従来の拒否 |
 | 順序に依存する | `fold-dependent-last`, `fold-dependent-reads-acc`, `fold-dependent-if-leaf`, `fold-dependent-sum` | TLC は値を返す。idealis は従来の拒否 |
+
+## 要素を選ぶ fold（selector）
+
+body が `IF` / `CASE` の木で、条件が累積値を読まず、選ばれない枝が累積値そのものを返し、選ばれる枝が累積値を読まない fold は、選ばれる要素の数と形で受理を決める。選ばれる要素が1個以下なら受理する。2個以上のときは、選ばれた要素のどれも文字列・record を含まない（`IdFree`）か、同じ domain の関数・record で1つの key の値だけが違い、その値が文字列・record を含まない（`SharedDomain`）場合に受理し、それ以外は従来の拒否を返す。累積値を読む枝（数える・`/\`・max）と、選ばれない枝がない body（`Last`）は拒否のまま。`call` の中は、累積値を渡す引数・capture の位置から callee の body を同じ規則でたどる。
+
+| 対照 | ケース（`fold-selector-` の後） | TLC / idealis |
+| --- | --- | --- |
+| 受理（選ばれる要素が0・1個） | `pick-one`, `pick-none`, `record-pick-one` | 値が一致 |
+| 受理（2個以上） | `pick-many`, `quint-match`, `quint-default-arm`, `quint-arm-if`, `tuples`, `record-pick-many`, `record-quint-arms`, `record-forward`, `record-ignored-operand` | 値が一致 |
+| 拒否（値が文字列・record、tag 違い） | `pick-record`, `pick-record-reversed`, `pick-string`, `pick-string-reversed`, `equal-leaf`, `equal-leaf-reversed`, `record-pick-record`, `record-two-keys-p`, `record-two-keys-q` | TLC の値は intern の順で変わる。idealis は従来の拒否 |
+| 拒否（累積値を読む・選ばれない枝がない・累積値から計算する） | `first-wins`, `first-wins-reversed`, `other-changes`, `reads-acc`, `last`, `record-alias-plus`, `record-index-mismatch` | 従来の拒否 |
+| 拒否（body のエラー） | `error`, `error-zed-first` | 従来の拒否。TLC は遅延評価で最後に選ばれた要素までの step だけを評価する |
 
 `fold-dependent-reads-acc` と `fold-dependent-if-leaf` の TLC の値は、`Op(a, b)` の引数名が `a`・`b` を先に intern するという読みと一致した。

@@ -1,0 +1,54 @@
+{
+  "planSha256": {
+    "atStart": "dcb2c15e6a4690193e19f8fba491fa6ebad64a743961f0a16e1552bae870a46a",
+    "atEnd": "dcb2c15e6a4690193e19f8fba491fa6ebad64a743961f0a16e1552bae870a46a",
+    "same": true
+  },
+  "frozen": {
+    "entriesChecked": 120,
+    "changed": 0,
+    "freezeEntryForThePlan": "The plan entry of the Stage T freeze holds the pre-revision digest e7931552...; the plan was revised after Stage T (section on conditions found in Stage T) and is checked against the sha256 given for this evaluation instead."
+  },
+  "unchangedPaths": {
+    "sameAsBaseAtEnd": true,
+    "paths": {
+      "crates/rtla/src": {
+        "files": 11,
+        "sha256": "479442dde536928204cd73ff221bdf36d9d802ca9d8b5074326c11a7b5b160a6"
+      },
+      "crates/rtla-compiler/src": {
+        "files": 21,
+        "sha256": "ce037517112dcdd7e3ce02d22de021c6d582d3b5a42572f8da2c889f2c307bcb"
+      },
+      "crates/rtlc/src/ir.rs": {
+        "files": 1,
+        "sha256": "f066febb23b8aac24c685bdea65bf0e214720c2a69ee2e950c8211389da15007"
+      },
+      "packages/idealis/src": {
+        "files": 47,
+        "sha256": "b0265764b9756fb9113f351aebb77e042bef3fc3790b072d3f739d47cce97346"
+      },
+      "crates/idealis-core/src": {
+        "files": 7,
+        "sha256": "952d6a5d648d505fe6b050b7dd18b68b2e123d7bb8c69ae7dba653746c5ef4d4"
+      }
+    }
+  },
+  "changedFilesInTree": [
+    "crates/rtla-compiler/README.md",
+    "crates/rtla-compiler/SUPPORT.md",
+    "crates/rtlc/SUPPORT.md",
+    "crates/rtlc/src/safety_expressions.rs",
+    "crates/rtlc/src/safety_fold_order.rs",
+    "crates/rtlc/src/safety_prepared.rs",
+    "crates/rtlc/src/safety_values.rs",
+    "crates/rtlc/tests/fold_order.rs",
+    "docs/rust-frontend.md",
+    "docs/rust-safety.md",
+    "evals/experiments/fold-order/capture.mjs",
+    "evals/experiments/tlc-differential/corpus.ts",
+    "fixtures/tlc-apalache-folds/README.md",
+    "fixtures/tlc-apalache-folds/expected.json",
+    "tests/tlc-differential/regression-test.ts"
+  ]
+}

@@ -1,0 +1,14 @@
+diff --git crates/rtlc/src/safety_fold_order.rs crates/rtlc/src/safety_fold_order.rs
+index 74875e4ea..1407ad9cb 100644
+--- crates/rtlc/src/safety_fold_order.rs
++++ crates/rtlc/src/safety_fold_order.rs
+@@ -169,9 +169,6 @@ impl SelectorWalk<'_> {
+                     consequent,
+                     alternative,
+                 } => {
+-                    if mentions(condition, references) {
+-                        return None;
+-                    }
+                     leaves.join(self.walk(consequent, references, depth)?);
+                     node = alternative;
+                 }

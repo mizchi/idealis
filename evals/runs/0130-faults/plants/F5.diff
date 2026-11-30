@@ -1,0 +1,17 @@
+diff --git crates/rtlc/src/safety_values.rs crates/rtlc/src/safety_values.rs
+index dda3230aa..a17224d47 100644
+--- crates/rtlc/src/safety_values.rs
++++ crates/rtlc/src/safety_values.rs
+@@ -1275,10 +1275,9 @@ impl<'scope> Arena<'scope> {
+                 return Ok(None);
+             }
+             if !self.equal(left_value, right_value)? {
+-                if differing.is_some() {
+-                    return Ok(None);
++                if differing.is_none() {
++                    differing = Some((left_key, left_value, right_value));
+                 }
+-                differing = Some((left_key, left_value, right_value));
+             }
+         }
+         Ok(differing)
