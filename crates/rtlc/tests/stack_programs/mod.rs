@@ -734,3 +734,84 @@ pub fn closed_function_references(padding: usize, body_levels: usize) -> SafetyP
     program.definitions = Some(definitions);
     program
 }
+
+pub fn recursive_head_references(warm: bool, body_levels: usize) -> SafetyProgram {
+    let chunks = body_levels.div_ceil(PER_DEFINITION).max(1);
+    let chain = (0..chunks).map(|chunk| {
+        let levels = if chunk + 1 == chunks {
+            body_levels - PER_DEFINITION * (chunks - 1)
+        } else {
+            PER_DEFINITION
+        };
+        let inner = if chunk + 1 == chunks {
+            Expression::Parameter { slot: 0 }
+        } else {
+            Expression::Call {
+                definition: chunk + 4,
+                arguments: vec![Expression::Parameter { slot: 0 }],
+                captures: vec![],
+            }
+        };
+        let body = (0..levels).fold(inner, |inner, _| Expression::Neg {
+            argument: Box::new(inner),
+        });
+        parametrized(chunk + 3, 1, 0, body)
+    });
+    let recursive = |id: usize, local_scope: usize, body: Expression| Definition {
+        recursive: true,
+        ..definition(id, local_scope, body)
+    };
+    let select = |consequent: Expression, again: usize| Expression::If {
+        condition: Box::new(truth()),
+        consequent: Box::new(consequent),
+        alternative: Box::new(call(again)),
+    };
+    let function = Expression::Function {
+        bounds: vec![Binding {
+            tuple_size: None,
+            slot: 0,
+            domain: Domain::Set {
+                values: vec![int(1)],
+            },
+        }],
+        body: Box::new(Expression::Call {
+            definition: 3,
+            arguments: vec![Expression::Bound { slot: 0 }],
+            captures: vec![],
+        }),
+    };
+    let keys = Expression::Eq {
+        left: Box::new(Expression::Domain {
+            argument: Box::new(call(0)),
+        }),
+        right: Box::new(singleton(int(1))),
+    };
+    let mut definitions = vec![
+        definition(0, 0, call(1)),
+        recursive(1, 1, select(function, 1)),
+        recursive(2, 0, select(keys, 2)),
+    ];
+    definitions.extend(chain);
+    let expected = if body_levels.is_multiple_of(2) { 1 } else { -1 };
+    let selected = Expression::Eq {
+        left: Box::new(Expression::At {
+            target: Box::new(call(0)),
+            key: Box::new(int(1)),
+        }),
+        right: Box::new(int(expected)),
+    };
+    let mut program = program("function", 1);
+    program.invariants = vec![Predicate {
+        name: "Inv".into(),
+        expression: if warm {
+            Expression::And {
+                left: Box::new(call(2)),
+                right: Box::new(selected),
+            }
+        } else {
+            selected
+        },
+    }];
+    program.definitions = Some(definitions);
+    program
+}

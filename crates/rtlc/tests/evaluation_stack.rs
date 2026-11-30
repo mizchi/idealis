@@ -127,3 +127,22 @@ fn a_closed_function_body_keeps_its_nesting_limit_after_an_earlier_reference() {
     assert!(closed_function_outcome(143).starts_with("complete"));
     assert_eq!(closed_function_outcome(144), NESTING_LIMIT);
 }
+
+#[test]
+fn a_head_warmed_from_a_recursive_caller_keeps_the_recursive_limit_for_later_references() {
+    let outcome = |warm: bool| {
+        stack_programs::on_stack(
+            REQUIRED_STACK,
+            stack_programs::recursive_head_references(warm, 150),
+        )
+    };
+    assert_eq!(
+        outcome(false),
+        "bounded reason=evaluation states=0 generated=0 work=7"
+    );
+    assert!(
+        outcome(true).starts_with("bounded reason=evaluation states=0 generated=0"),
+        "{}",
+        outcome(true)
+    );
+}
