@@ -19,6 +19,7 @@
 - [x] `[]<> P` の `P` が原子条件または二つの原子条件の選言なら、各辺で条件を記録し、循環内で成立する辺の有無を検査する。[循環の試験](tests/temporal_sets.rs) · [配信の公平性の比較](../idealis-check/tests/witness.rs)。
 - [x] signed 32-bit整数、Bool、文字列、有限集合・有限関数。recordとsequenceも有限関数として等価性を判定する。
 - [x] IRの算術・集合・関数・record・sequence操作、有限量化、EXCEPTと@、foldの評価。
+- [x] 同じフィールド名集合を持つrecordを集合にまとめるときは、対応する列の値の種類を確認する。TLCのフィールド比較順で先に比較されうる異種の値を拒否する。model valueと入れ子の比較は既存の規則を使う。
 - [x] 未一致CASEの評価時エラーと、singletonの文字列domainに限定したvariant-tag。
 - [x] select-seq / sort-seqのcallback IRとassert。選択は順序・重複を保ち、sortはTLCと同じ挿入順で新要素と直前要素を比較する。callbackのslotを検査し、反復・比較でworkを消費する。assertはmessageも評価する。
 - [x] maxDepth/maxStates/maxWorkとtemporal積グラフの予算を扱う。
