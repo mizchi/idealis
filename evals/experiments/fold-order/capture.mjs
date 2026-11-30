@@ -14,17 +14,6 @@ import { join } from "node:path";
 const { TLC_JAVA, TLC_JAR, TLC_APALACHE, TLC_VARIANTS } = process.env;
 const fixtures = "fixtures/tlc-apalache-folds";
 const digest = (bytes) => createHash("sha256").update(bytes).digest("hex");
-if (
-  digest(readFileSync(TLC_JAR)) !==
-  "936a262061c914694dfd669a543be24573c45d5aa0ff20a8b96b23d01e050e88"
-)
-  throw new Error("TLC jar does not match the pinned SHA-256");
-if (
-  digest(readFileSync(TLC_APALACHE)) !==
-  "a9115b404e72c58fd085f81bc59cc918f8adac49feabfb57f8e285bc7ab5cfac"
-)
-  throw new Error("Apalache.tla does not match the pinned SHA-256");
-
 const variantsSha256 =
   "d29b8c6b11703c69a0b930b2ef09aa3f16a82ef7a7b74aac276cdd9801f239b0";
 const corpus =
@@ -37,6 +26,23 @@ const inputs = listNames.flatMap((name) => {
     throw new Error(`${name} is not a corpus list`);
   return corpus[name]();
 });
+const duplicateName = inputs.find(
+  (input, index) =>
+    inputs.findIndex((other) => other.name === input.name) !== index,
+);
+if (duplicateName)
+  throw new Error(`${duplicateName.name} is named more than once`);
+if (
+  digest(readFileSync(TLC_JAR)) !==
+  "936a262061c914694dfd669a543be24573c45d5aa0ff20a8b96b23d01e050e88"
+)
+  throw new Error("TLC jar does not match the pinned SHA-256");
+if (
+  digest(readFileSync(TLC_APALACHE)) !==
+  "a9115b404e72c58fd085f81bc59cc918f8adac49feabfb57f8e285bc7ab5cfac"
+)
+  throw new Error("Apalache.tla does not match the pinned SHA-256");
+
 const usesVariants = (source) => /^EXTENDS\b.*\bVariants\b/m.test(source);
 if (inputs.some((input) => usesVariants(input.source))) {
   if (!TLC_VARIANTS) throw new Error("TLC_VARIANTS is not set");

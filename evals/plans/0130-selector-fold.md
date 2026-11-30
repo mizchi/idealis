@@ -542,3 +542,16 @@ TS のライブラリの source（`packages/idealis/src`）は変えないので
 4. **prepared program で `Selector` の分類が 1 回だけ計算されることのテストは、Stage I で書く。**
    - このテストは product の source（`crates/rtlc/src/safety_prepared.rs` の test module）にあり、新しい状態 `OrderIndependence::Selector` が要る。
    - Stage T の後に足すテストは、これだけである。
+
+## CodeRabbit のレビューの後に変えた条件
+
+2026-11-30。PR #142 への CodeRabbit のレビューのうち、次の 2 つが plan の条件を変える。変えない指摘と理由は iteration の「レビュー（PR #142）への対応」に書く。
+
+1. **fold の body が `call` のとき、引数と capture の並びを問わない。**
+   - 「body の取り出し」の「v2 は `call` の `arguments` がちょうど `[bound accumulator, bound accumulator + 1]` で、`captures` が 2 つの slot を読まないときだけ」を、次に置き換える。この並びのときの分類（`Constant`・`Union`・`Selector`）は今のまま。
+   - 並びが違うとき（累積値と要素を入れ替えた引数、累積値を capture で渡す形、引数が要素から計算した式の形）は、`Constant` の判定（どの引数・capture も 2 つの slot を読まない）の後に、body の `call` そのものを R = {`bound accumulator`} で規則 5 に当てはめる。要素を読み、`Kept` と `Selected` の葉があるときだけ `Selector`、それ以外は `Dependent` のまま。`Union` と、要素を読まない形（`Constant`）は広げない。
+   - 理由: 規則 5 の R' は引数・capture の位置ごとに作るので、「TLC と同じ結果になる理由」の 1〜5 は root の並びに依らない。経路の評価は、すでに body の `call` に `callee_references` を使っている。分類だけが並びを限っていた。今受理される入力の結果・work・IR は変わらない（今は `Dependent` で拒否される入力だけが対象）。
+   - 両 frontend は並びが違う callback を出さない。この変更で受理が増えるのは手で組んだ IR だけである。
+2. **形の確認の費用に、走査する集合の members と関数の key・値の数を足す。**
+   - 「形の確認は 2 個目以降の選ばれた要素の値の大きさに比例する」を満たすため、`without_text` が cell をたどるとき、その cell の members と関数の key・値の数だけ work を使う。値が整数だけの列も、幅に比例して予算に届く。
+   - 理由: 共有する値は 1 回だけ展開する（`visited`）が、cell の幅の走査に work がなく、残りの予算が少ないときに幅に比例する確保と走査が予算の外で走る。
