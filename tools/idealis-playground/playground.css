@@ -225,6 +225,28 @@ input {
   width: 6.85rem;
 }
 
+.example-field {
+  flex: 1 1 17rem;
+  flex-wrap: nowrap;
+  min-width: 0;
+}
+
+#example-picker {
+  flex: 1;
+  min-width: 0;
+  max-width: 20rem;
+}
+
+.example-guide {
+  margin-bottom: 0.75rem;
+  padding: 0.65rem 0.75rem;
+  border-inline-start: 3px solid #b6b4e5;
+  color: var(--muted);
+  background: #f7f8fd;
+  font-size: 0.875rem;
+  line-height: 1.5;
+}
+
 .primary,
 .secondary {
   padding-inline: 0.95rem;

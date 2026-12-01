@@ -169,3 +169,43 @@ test("stops a pending run and accepts another request", async ({ page }) => {
   await run.click();
   await expect(status).toHaveText("Invariant violated");
 });
+
+test("loads learning examples with their inputs, limits and guidance", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto(url);
+  const examples = page.getByLabel("Example", { exact: true });
+  const status = page.getByRole("status");
+
+  await examples.selectOption("tla-liveness");
+  await expect(page.getByText(/weak fairness/i)).toBeVisible();
+  await expect(page.getByLabel("TLC config", { exact: true })).toHaveValue(
+    /PROPERTY EventuallyOne/,
+  );
+  await page.getByRole("button", { name: "Run model" }).click();
+  await expect(status).toHaveText("Liveness violated");
+  await expect(page.getByText(/The trace loops back/)).toBeVisible();
+
+  await examples.selectOption("alloy-budget");
+  await expect(
+    page.getByRole("button", { name: "Alloy ralloy" }),
+  ).toHaveAttribute("aria-pressed", "true");
+  const budget = page.getByRole("spinbutton", { name: "Work budget" });
+  await expect(budget).toHaveValue("0");
+  await budget.fill("100000");
+  await page.getByRole("button", { name: "Reset example" }).click();
+  await expect(budget).toHaveValue("0");
+  await page.getByRole("button", { name: "Analyze" }).click();
+  await expect(status).toHaveText("Work limit reached");
+
+  await examples.selectOption("parse-diagnostic");
+  await expect(page.getByLabel("Input", { exact: true })).toHaveValue(
+    "expression",
+  );
+  await page.getByRole("button", { name: "Parse" }).click();
+  await expect(status).toHaveText("Syntax error");
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(
+    390,
+  );
+});

@@ -4,8 +4,10 @@ import {
   createEngine,
   runTlaModel,
   type Engine,
+  type PlaygroundRequest,
   type TlaCheckRequest,
 } from "../../tools/idealis-playground/engine.js";
+import { exampleGroups } from "../../tools/idealis-playground/examples.js";
 
 const load = async (engine: Engine) =>
   createEngine(
@@ -26,6 +28,74 @@ beforeAll(async () => {
       "crates/idealis-core/target/wasm32-unknown-unknown/release/idealis_core.wasm",
     ),
   ]);
+});
+
+const learningExamples = exampleGroups.flatMap(({ entries }) => entries);
+const expectedVerdicts: Readonly<Record<string, string>> = {
+  "tla-counterexample": "invariant-violation",
+  "tla-complete": "complete",
+  "tla-bounded": "bounded",
+  "tla-deadlock": "deadlock",
+  "tla-liveness": "liveness-violation",
+  "tla-empty": "empty",
+  "parse-module": "parsed",
+  "parse-expression": "parsed",
+  "parse-diagnostic": "syntax",
+  "parse-config": "parsed",
+  "alloy-instance": "instance",
+  "alloy-counterexample": "counterexample",
+  "alloy-scope": "no-counterexample",
+  "alloy-no-instance": "no-instance",
+  "alloy-budget": "unknown",
+  "alloy-temporal": "counterexample",
+};
+
+const runExample = (request: PlaygroundRequest) => {
+  if (request.engine === "ralloy") return ralloy(request);
+  if (request.kind === "check") return runTlaModel(checker, request);
+  return rtla(request);
+};
+
+test("the examples list covers each expected outcome and uses unique IDs", () => {
+  expect(learningExamples.map(({ id }) => id).sort()).toEqual(
+    Object.keys(expectedVerdicts).sort(),
+  );
+});
+
+test.each(learningExamples)(
+  "$id produces its teaching outcome",
+  async ({ id, request }) => {
+    expect((await runExample(request)).status).toBe(expectedVerdicts[id]);
+  },
+);
+
+test("the TLA+ deadlock and fairness exercises demonstrate their advertised changes", async () => {
+  const model = (id: string) => {
+    const request = learningExamples.find(
+      (example) => example.id === id,
+    )?.request;
+    if (request?.engine !== "rtla" || request.kind !== "check")
+      throw new Error(`Missing TLA+ example ${id}`);
+    return request;
+  };
+  const deadlock = model("tla-deadlock");
+  expect(
+    await runExample({
+      ...deadlock,
+      config: `${deadlock.config}\nCHECK_DEADLOCK FALSE`,
+    }),
+  ).toMatchObject({ status: "complete", output: { states: 2 } });
+
+  const liveness = model("tla-liveness");
+  expect(
+    await runExample({
+      ...liveness,
+      source: liveness.source.replace(
+        "Spec == Init /\\ [][Next]_x",
+        "Spec == Init /\\ [][Next]_x /\\ WF_x(Next)",
+      ),
+    }),
+  ).toMatchObject({ status: "complete" });
 });
 
 test("rtla returns ASTs for modules, expressions, and TLC configs", () => {

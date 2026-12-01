@@ -1,40 +1,12 @@
-import type {
-  ParserKind,
-  PlaygroundRequest,
-  PlaygroundResult,
-} from "./engine.js";
+import type { PlaygroundRequest, PlaygroundResult } from "./engine.js";
+import {
+  exampleGroups,
+  examples,
+  type Example,
+  type Mode,
+  type RtlaMode,
+} from "./examples.js";
 import { renderResult } from "./result.js";
-
-type RtlaMode = ParserKind | "check";
-type Mode = RtlaMode | "ralloy";
-
-const counter = `---- MODULE Counter ----
-EXTENDS Naturals
-VARIABLE count
-
-Init == count = 0
-Next == count' = (count + 1) % 4
-Nonnegative == count >= 0
-BelowThree == count < 3
-====
-`;
-const counterConfig = "INIT Init\nNEXT Next\nINVARIANT BelowThree\n";
-const examples: Record<Mode, string> = {
-  check: counter,
-  module: counter,
-  expression: "∀ i ∈ {1, 2}: i ≤ 2",
-  config: counterConfig,
-  ralloy: `sig Node { edge: set Node }
-
-fact { no iden & edge }
-
-pred HasEdge { some edge }
-FindEdge: run HasEdge for 2 but exactly 2 Node, 0 Int
-
-assert Acyclic { no iden & ^edge }
-FindCycle: check Acyclic for 2 but exactly 2 Node, 0 Int
-`,
-};
 
 const element = <T extends HTMLElement>(id: string) => {
   const node = document.getElementById(id);
@@ -46,6 +18,8 @@ const form = element<HTMLFormElement>("workspace");
 const rtlaButton = element<HTMLButtonElement>("rtla");
 const ralloyButton = element<HTMLButtonElement>("ralloy");
 const parserKind = element<HTMLSelectElement>("parser-kind");
+const examplePicker = element<HTMLSelectElement>("example-picker");
+const exampleGuide = element("example-guide");
 const command = element<HTMLInputElement>("command");
 const maxWork = element<HTMLInputElement>("max-work");
 const source = element<HTMLTextAreaElement>("source");
@@ -64,7 +38,30 @@ const emptyResult = element<HTMLParagraphElement>("result-empty");
 const resultJump = element<HTMLAnchorElement>("result-jump");
 const status = element<HTMLOutputElement>("status");
 
-const drafts = { ...examples };
+const selectedExamples: Record<Mode, Example> = {
+  check: examples.check[0],
+  module: examples.module[0],
+  expression: examples.expression[0],
+  config: examples.config[0],
+  ralloy: examples.ralloy[0],
+};
+const drafts: Record<Mode, string> = {
+  check: selectedExamples.check.request.source,
+  module: selectedExamples.module.request.source,
+  expression: selectedExamples.expression.request.source,
+  config: selectedExamples.config.request.source,
+  ralloy: selectedExamples.ralloy.request.source,
+};
+const availableExamples = new Map<string, Example>();
+for (const { label, entries } of exampleGroups) {
+  const group = document.createElement("optgroup");
+  group.label = label;
+  for (const example of entries) {
+    availableExamples.set(example.id, example);
+    group.append(new Option(example.title, example.id));
+  }
+  examplePicker.append(group);
+}
 let mode: Mode = "check";
 let activeWorker: Worker | undefined;
 
@@ -88,6 +85,7 @@ const setRunning = (running: boolean) => {
   config.readOnly = running;
   reset.disabled = running;
   parserKind.disabled = running;
+  examplePicker.disabled = running;
   command.disabled = maxWork.disabled = running || mode !== "ralloy";
   bounds.disabled = running || mode !== "check";
   stop.hidden = !running;
@@ -105,6 +103,9 @@ const selectMode = (next: Mode) => {
   const alloy = mode === "ralloy";
   const check = mode === "check";
   form.dataset.mode = mode;
+  if (mode !== "ralloy") parserKind.value = mode;
+  examplePicker.value = selectedExamples[mode].id;
+  exampleGuide.textContent = selectedExamples[mode].guide;
   rtlaButton.setAttribute("aria-pressed", String(!alloy));
   ralloyButton.setAttribute("aria-pressed", String(alloy));
   element("parser-options").hidden = alloy;
@@ -125,6 +126,27 @@ const selectMode = (next: Mode) => {
   show("Ready");
 };
 
+const applyExampleSettings = (request: PlaygroundRequest) => {
+  if (request.engine === "ralloy") {
+    command.value = String(request.command);
+    maxWork.value = String(request.maxWork);
+  } else if (request.kind === "check") {
+    config.value = request.config;
+    maxDepth.value = String(request.bounds.maxDepth);
+    maxStates.value = String(request.bounds.maxStates);
+    checkerWork.value = String(request.bounds.maxWork);
+  }
+};
+
+const loadExample = (example: Example) => {
+  const { request } = example;
+  const next = request.engine === "ralloy" ? "ralloy" : request.kind;
+  selectedExamples[next] = example;
+  drafts[next] = request.source;
+  applyExampleSettings(request);
+  selectMode(next);
+};
+
 rtlaButton.onclick = () => {
   if (mode === "ralloy") selectMode(parserKind.value as RtlaMode);
 };
@@ -132,22 +154,17 @@ ralloyButton.onclick = () => {
   if (mode !== "ralloy") selectMode("ralloy");
 };
 parserKind.onchange = () => selectMode(parserKind.value as RtlaMode);
+examplePicker.onchange = () => {
+  const example = availableExamples.get(examplePicker.value);
+  if (example) loadExample(example);
+};
 source.oninput = () => {
   drafts[mode] = source.value;
   show("Ready");
 };
 command.oninput = maxWork.oninput = () => show("Ready");
 config.oninput = bounds.oninput = () => show("Ready");
-reset.onclick = () => {
-  source.value = drafts[mode] = examples[mode];
-  if (mode === "check") {
-    config.value = counterConfig;
-    maxDepth.value = maxDepth.defaultValue;
-    maxStates.value = maxStates.defaultValue;
-    checkerWork.value = checkerWork.defaultValue;
-  }
-  show("Ready");
-};
+reset.onclick = () => loadExample(selectedExamples[mode]);
 stop.onclick = () => {
   endRun();
   show("Stopped");
@@ -206,5 +223,5 @@ form.onsubmit = (event) => {
   worker.postMessage(request);
 };
 
-config.value = counterConfig;
-selectMode("check");
+applyExampleSettings(selectedExamples.ralloy.request);
+loadExample(selectedExamples.check);
