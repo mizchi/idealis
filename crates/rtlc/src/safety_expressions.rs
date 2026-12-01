@@ -1070,6 +1070,18 @@ impl Expression {
             | Self::Implies { .. }
             | Self::If { .. }
             | Self::In { .. } => self.eval_scalar_operator(ctx, arena),
+            Self::Call {
+                definition,
+                arguments,
+                captures,
+            } if arguments.is_empty()
+                && captures.is_empty()
+                && ctx.reuse
+                && !ctx.prime
+                && ctx.frame.is_some_and(|frame| frame.0.is_none()) =>
+            {
+                self.eval_closed_nullary_call(*definition, ctx, arena)
+            }
             Self::Frame { .. }
             | Self::Call { .. }
             | Self::Parameter { .. }
@@ -1077,6 +1089,39 @@ impl Expression {
             Self::Enabled { .. } => self.eval_enabled(ctx, arena),
             _ => self.eval_operator(ctx, arena),
         }
+    }
+
+    #[inline(never)]
+    fn eval_closed_nullary_call(
+        &self,
+        definition: usize,
+        ctx: EvalContext<'_>,
+        arena: &mut Arena,
+    ) -> Result<Scalar, CoreError> {
+        if arena.definitions.get(definition).is_some_and(|definition| {
+            !definition.recursive
+                && matches!(&definition.body, DefinitionBody::Expression(body)
+                        if !matches!(body, Expression::Literal { .. } | Expression::Data { .. }))
+        }) && arena
+            .metadata
+            .as_ref()
+            .is_some_and(|metadata| metadata.is_closed_definition(definition))
+        {
+            if let Some(value) = arena.nullary_values.get(&definition).copied() {
+                arena.tick()?;
+                return Ok(value);
+            }
+            let outer = std::mem::replace(&mut arena.reads_next, false);
+            let result = self.eval_reference(ctx, arena, Self::eval);
+            let reads_next = arena.reads_next;
+            arena.reads_next |= outer;
+            let value = result?;
+            if !reads_next && arena.node_count(value) <= MEMO_NODE_LIMIT {
+                arena.nullary_values.insert(definition, value);
+            }
+            return Ok(value);
+        }
+        self.eval_reference(ctx, arena, Self::eval)
     }
 
     fn eval_reference<T: Reusable>(
@@ -1569,7 +1614,7 @@ impl Expression {
             return Err(CoreError::protocol("Expected a set or tuple"));
         };
         Ok({
-            let mut result = vec![];
+            let mut result = Vec::with_capacity(values.len());
             for value in values {
                 arena.tick()?;
                 result.push(value.eval(ctx, arena)?);
@@ -1587,10 +1632,10 @@ impl Expression {
             return Err(CoreError::protocol("Expected record"));
         };
         Ok({
-            let mut result = vec![];
+            let mut result = Vec::with_capacity(fields.len());
             for (name, value) in fields {
                 arena.tick()?;
-                let name = arena.string(name.clone())?;
+                let name = arena.string_ref(name)?;
                 let value = value.eval(ctx, arena)?;
                 result.push((name, value));
             }
@@ -1672,18 +1717,37 @@ impl Expression {
         };
         Ok({
             let mut selected = None;
+            let uncertain = || {
+                CoreError::protocol(
+                    "Unsupported TLA input: CHOOSE order for strings or records requires TLC intern IDs absent from the IR",
+                )
+            };
             visit_bindings(
                 std::slice::from_ref(binding),
                 0,
                 ctx,
                 arena,
                 &mut |bound, arena| {
-                    if body.eval(bound, arena)?.boolean()? {
-                        selected = bound.locals.last().copied();
-                        Ok(false)
-                    } else {
-                        Ok(true)
+                    let holds = body.eval(bound, arena).and_then(Scalar::boolean);
+                    let holds = match holds {
+                        Err(error)
+                            if selected.is_some() && matches!(error.code, "protocol" | "value") =>
+                        {
+                            return Err(uncertain());
+                        }
+                        result => result?,
+                    };
+                    if !holds {
+                        return Ok(true);
                     }
+                    if selected.is_some() {
+                        return Err(uncertain());
+                    }
+                    let value = bound.locals[binding.slot];
+                    selected = Some(value);
+                    // Without intern-sensitive data in the first witness, its
+                    // comparison with other candidates does not need intern IDs.
+                    arena.choose_needs_intern_ids(value)
                 },
             )?;
             selected.ok_or_else(|| {
@@ -1709,11 +1773,11 @@ impl Expression {
             visit_bindings(bounds, 0, ctx, arena, &mut |inner, arena| {
                 let value = body.eval(inner, arena)?;
                 if matches!(self, Self::Function { .. }) {
-                    let keys = inner.locals[ctx.locals.len()..].to_vec();
+                    let keys = &inner.locals[ctx.locals.len()..];
                     let key = if keys.len() == 1 {
                         keys[0]
                     } else {
-                        arena.tuple(keys)?
+                        arena.tuple(keys.to_vec())?
                     };
                     entries.push((key, value));
                 } else if matches!(self, Self::Filter { .. }) {
@@ -2178,13 +2242,14 @@ impl Expression {
         };
         Ok({
             let value = argument.eval(ctx, arena)?;
-            let entries = arena.entries(value)?;
-            if entries.len() != 1 || arena.text(entries[0].0).is_none() {
-                return Err(CoreError::protocol(
-                    "Unsupported TLA input: VariantTag requires a singleton string domain",
-                ));
+            match arena.sole_key(value)? {
+                Some(key) if arena.text(key).is_some() => key,
+                _ => {
+                    return Err(CoreError::protocol(
+                        "Unsupported TLA input: VariantTag requires a singleton string domain",
+                    ));
+                }
             }
-            entries[0].0
         })
     }
     #[inline]
@@ -2764,7 +2829,8 @@ pub(crate) fn visit_bindings(
         return visitor(ctx, arena);
     };
     let values = binding.domain.values(ctx, arena)?;
-    let mut locals = ctx.locals.to_vec();
+    let mut locals = Vec::with_capacity(ctx.locals.len() + 1);
+    locals.extend_from_slice(ctx.locals);
     if binding.slot != locals.len() {
         return Err(CoreError::protocol("Unbound variable slot"));
     }

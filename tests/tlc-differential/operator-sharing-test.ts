@@ -176,11 +176,10 @@ const assertOracle = (fixture: Golden, outcome: unknown) => {
   if (fixture.name === "sharing-work-60") {
     assert.equal(outcome.kind, "safety", JSON.stringify(outcome));
     assert.ok(isRecord(outcome.result));
-    assert.equal(outcome.result.status, "bounded");
-    assert.equal(outcome.result.reason, "work");
-    assert.ok(
-      typeof outcome.result.work === "number" && outcome.result.work <= 256,
-    );
+    assert.equal(outcome.result.status, "complete");
+    assert.equal(outcome.result.states, 1);
+    assert.equal(outcome.result.generated, 2);
+    assert.equal(outcome.result.work, 128);
     return;
   }
   if (fixture.status === "error") {

@@ -423,7 +423,7 @@ export const runSharedIr = async (assetBase = "") => {
   const bounded = checkTlaSource(
     core,
     { ...sharing(60, true), irVersion: 2 },
-    { ...bounds, maxWork: 256 },
+    { ...bounds, maxWork: 127 },
   );
   return {
     version: program.version,

@@ -2,6 +2,8 @@ use crate::ir::{Branch, Definition, DefinitionBody, Expression, Step};
 use std::collections::HashMap;
 
 const CALL_NESTING_LIMIT: usize = 64;
+const SUMMARIES_PER_DEFINITION: usize = 4;
+const SUMMARIES_SLACK: usize = 64;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum OrderIndependence {
@@ -149,6 +151,7 @@ impl Leaves {
 struct SelectorWalk<'a> {
     definitions: &'a [Definition],
     summaries: HashMap<(usize, Vec<Reference>), Option<Leaves>>,
+    capacity: usize,
 }
 
 impl SelectorWalk<'_> {
@@ -213,6 +216,9 @@ impl SelectorWalk<'_> {
         if let Some(found) = self.summaries.get(&key) {
             return *found;
         }
+        if self.summaries.len() >= self.capacity {
+            return None;
+        }
         self.summaries.insert(key.clone(), None);
         let Some(Definition {
             recursive: false,
@@ -228,12 +234,13 @@ impl SelectorWalk<'_> {
     }
 }
 
-fn is_selector(body: &Expression, accumulator: Reference, definitions: &[Definition]) -> bool {
+fn is_selector(body: &Expression, references: &[Reference], definitions: &[Definition]) -> bool {
     SelectorWalk {
         definitions,
         summaries: HashMap::new(),
+        capacity: SUMMARIES_PER_DEFINITION * definitions.len() + SUMMARIES_SLACK,
     }
-    .walk(body, &[accumulator], 0)
+    .walk(body, references, 0)
     .is_some_and(|leaves| leaves.kept && leaves.selected)
 }
 
@@ -282,17 +289,19 @@ fn without_boolean_identity(mut expression: &Expression) -> &Expression {
 }
 
 pub(crate) fn aggregate(body: &Expression, accumulator: Reference) -> Option<Aggregate<'_>> {
-    let body = without_boolean_identity(body);
     let independent = |expression| !mentions(expression, &[accumulator]);
+    // Only Boolean aggregates preserve the operand checks of TRUE /\ and FALSE \/.
+    let boolean_body = without_boolean_identity(body);
+    if let Expression::And { left, right } | Expression::Or { left, right } = boolean_body
+        && accumulator.is(without_boolean_identity(left))
+        && independent(right)
+    {
+        return Some(Aggregate::Boolean {
+            and: matches!(boolean_body, Expression::And { .. }),
+            term: right,
+        });
+    }
     match body {
-        Expression::And { left, right } | Expression::Or { left, right }
-            if accumulator.is(without_boolean_identity(left)) && independent(right) =>
-        {
-            Some(Aggregate::Boolean {
-                and: matches!(body, Expression::And { .. }),
-                term: right,
-            })
-        }
         Expression::If {
             condition,
             consequent,
@@ -370,7 +379,10 @@ pub(crate) fn classify(
                 ] if *first == accumulator && *second == accumulator + 1
             ) && !captures.iter().any(|capture| mentions(capture, &slots));
             if !canonical {
-                return if mentions(body, &slots[1..]) && is_selector(body, slots[0], definitions) {
+                let selector = mentions(body, &slots[1..])
+                    && callee_references(arguments, captures, &slots[..1])
+                        .is_some_and(|references| is_selector(callee, &references, definitions));
+                return if selector {
                     OrderIndependence::Selector
                 } else {
                     OrderIndependence::Dependent
@@ -392,7 +404,7 @@ pub(crate) fn classify(
         OrderIndependence::Aggregate
     } else if !mentions(callee, &[accumulator]) {
         OrderIndependence::Reset
-    } else if is_selector(callee, accumulator, definitions) {
+    } else if is_selector(callee, &[accumulator], definitions) {
         OrderIndependence::Selector
     } else {
         OrderIndependence::Dependent

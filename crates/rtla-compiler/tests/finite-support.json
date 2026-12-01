@@ -390,7 +390,8 @@
     "family": "choose",
     "source": "---- MODULE Differential ----\nEXTENDS Integers\nVARIABLE x\nInit == x = CHOOSE n \\in {\"z\", \"a\", \"b\"}: n # \"a\"\nNext == UNCHANGED x\nSafe == x = \"b\"\n====",
     "config": "INIT Init\nNEXT Next\nINVARIANT Safe",
-    "expected": "complete"
+    "expected": "model-error",
+    "error": "choose order"
   },
   {
     "name": "temporal-nested",

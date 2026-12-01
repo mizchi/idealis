@@ -84,3 +84,30 @@ fn order_dependent_arithmetic_and_ill_typed_contributions_are_refused() {
         }
     }
 }
+
+#[test]
+fn boolean_identities_do_not_bypass_operand_types_in_integer_folds() {
+    for version in [IrVersion::V1, IrVersion::V2] {
+        for (definition, integer_result) in [
+            (
+                r#"Op(a,e) == TRUE /\ (IF VariantTag(e) = "A" THEN a + 1 ELSE a)"#,
+                "2",
+            ),
+            (
+                r#"Op(a,e) == FALSE \/ (IF VariantTag(e) = "A" THEN a + 1 ELSE a)"#,
+                "2",
+            ),
+            (
+                r#"Op(a,e) == TRUE /\ (IF VariantTag(e) = "A" /\ VariantGetUnsafe("A",e) > a THEN VariantGetUnsafe("A",e) ELSE a)"#,
+                "3",
+            ),
+        ] {
+            let error = check(definition, "0", integer_result, version)
+                .expect_err("logical operands must be Boolean");
+            assert!(
+                error.message.contains("set fold order"),
+                "{version:?} {definition}: {error}"
+            );
+        }
+    }
+}

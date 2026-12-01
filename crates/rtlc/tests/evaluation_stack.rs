@@ -32,12 +32,12 @@ fn expression_operators_reach_the_nesting_limit_within_the_required_stack() {
 
 #[test]
 fn value_operators_reach_the_nesting_limit_within_the_required_stack() {
-    assert_boundary("value", 122, 267);
+    assert_boundary("value", 122, 153);
 }
 
 #[test]
 fn calls_reach_the_nesting_limit_within_the_required_stack() {
-    assert_boundary("call", 255, 514);
+    assert_boundary("call", 255, 261);
 }
 
 #[test]
@@ -47,7 +47,7 @@ fn membership_sets_reach_the_nesting_limit_within_the_required_stack() {
 
 #[test]
 fn quantifier_bindings_reach_the_nesting_limit_within_the_required_stack() {
-    assert_boundary("binding", 231, 482);
+    assert_boundary("binding", 231, 275);
 }
 
 #[test]
@@ -97,7 +97,7 @@ fn forwarded_function_applications_reach_the_nesting_limit_within_the_required_s
 
 #[test]
 fn nested_updates_reach_the_nesting_limit_within_the_required_stack() {
-    assert_boundary("update", 243, 512);
+    assert_boundary("update", 243, 291);
 }
 
 #[test]

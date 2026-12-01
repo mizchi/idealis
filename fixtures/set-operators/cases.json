@@ -1,0 +1,2676 @@
+{
+ "cases": [
+  {
+   "name": "mem_int_str",
+   "expression": "1 \\in {\"a\",\"b\"}",
+   "tlc": {
+    "kind": "error",
+    "message": "Attempted to check equality of string \"a\" with non-string:"
+   },
+   "observed": {
+    "ts-v1": {
+     "stage": "check",
+     "message": "Incomparable TLA values"
+    },
+    "ts-v2": {
+     "stage": "check",
+     "message": "Incomparable TLA values"
+    },
+    "rust-v1": {
+     "stage": "check",
+     "message": "Incomparable TLA values"
+    },
+    "rust-v2": {
+     "stage": "check",
+     "message": "Incomparable TLA values"
+    }
+   }
+  },
+  {
+   "name": "mem_str_int",
+   "expression": "\"a\" \\in {1,2,3}",
+   "tlc": {
+    "kind": "error",
+    "message": "Attempted to check equality of integer 1 with non-integer:"
+   },
+   "observed": {
+    "ts-v1": {
+     "stage": "check",
+     "message": "Incomparable TLA values"
+    },
+    "ts-v2": {
+     "stage": "check",
+     "message": "Incomparable TLA values"
+    },
+    "rust-v1": {
+     "stage": "check",
+     "message": "Incomparable TLA values"
+    },
+    "rust-v2": {
+     "stage": "check",
+     "message": "Incomparable TLA values"
+    }
+   }
+  },
+  {
+   "name": "mem_set_int",
+   "expression": "{1} \\in {1,2}",
+   "tlc": {
+    "kind": "error",
+    "message": "Attempted to check equality of integer 1 with non-integer:"
+   },
+   "observed": {
+    "ts-v1": {
+     "stage": "check",
+     "message": "Incomparable TLA values"
+    },
+    "ts-v2": {
+     "stage": "check",
+     "message": "Incomparable TLA values"
+    },
+    "rust-v1": {
+     "stage": "check",
+     "message": "Incomparable TLA values"
+    },
+    "rust-v2": {
+     "stage": "check",
+     "message": "Incomparable TLA values"
+    }
+   }
+  },
+  {
+   "name": "mem_int_set",
+   "expression": "1 \\in {{1},{2}}",
+   "tlc": {
+    "kind": "error",
+    "message": "Attempted to check equality of the set {1} with the value:"
+   },
+   "observed": {
+    "ts-v1": {
+     "stage": "check",
+     "message": "Incomparable TLA values"
+    },
+    "ts-v2": {
+     "stage": "check",
+     "message": "Incomparable TLA values"
+    },
+    "rust-v1": {
+     "stage": "check",
+     "message": "Incomparable TLA values"
+    },
+    "rust-v2": {
+     "stage": "check",
+     "message": "Incomparable TLA values"
+    }
+   }
+  },
+  {
+   "name": "mem_tup_mismatch_first",
+   "expression": "<<1,2>> \\in {<<1,\"a\">>}",
+   "tlc": {
+    "kind": "error",
+    "message": "Attempted to check equality of string \"a\" with non-string:"
+   },
+   "observed": {
+    "ts-v1": {
+     "stage": "check",
+     "message": "Incomparable TLA values"
+    },
+    "ts-v2": {
+     "stage": "check",
+     "message": "Incomparable TLA values"
+    },
+    "rust-v1": {
+     "stage": "check",
+     "message": "Incomparable TLA values"
+    },
+    "rust-v2": {
+     "stage": "check",
+     "message": "Incomparable TLA values"
+    }
+   }
+  },
+  {
+   "name": "mem_tup_shared_prefix_mid",
+   "expression": "<<3,\"x\">> \\in {<<0,1>>,<<1,1>>,<<2,1>>,<<3,1>>,<<4,1>>}",
+   "tlc": {
+    "kind": "error",
+    "message": "Attempted to check equality of integer 1 with non-integer:"
+   },
+   "observed": {
+    "ts-v1": {
+     "stage": "check",
+     "message": "Incomparable TLA values"
+    },
+    "ts-v2": {
+     "stage": "check",
+     "message": "Incomparable TLA values"
+    },
+    "rust-v1": {
+     "stage": "check",
+     "message": "Incomparable TLA values"
+    },
+    "rust-v2": {
+     "stage": "check",
+     "message": "Incomparable TLA values"
+    }
+   }
+  },
+  {
+   "name": "mem_tup_shared_prefix_first",
+   "expression": "<<0,\"x\">> \\in {<<0,1>>,<<1,1>>,<<2,1>>,<<3,1>>,<<4,1>>}",
+   "tlc": {
+    "kind": "error",
+    "message": "Attempted to check equality of integer 1 with non-integer:"
+   },
+   "observed": {
+    "ts-v1": {
+     "stage": "check",
+     "message": "Incomparable TLA values"
+    },
+    "ts-v2": {
+     "stage": "check",
+     "message": "Incomparable TLA values"
+    },
+    "rust-v1": {
+     "stage": "check",
+     "message": "Incomparable TLA values"
+    },
+    "rust-v2": {
+     "stage": "check",
+     "message": "Incomparable TLA values"
+    }
+   }
+  },
+  {
+   "name": "mem_tup_earlier_differs",
+   "expression": "<<9,\"x\">> \\in {<<0,1>>,<<1,1>>,<<2,1>>,<<3,1>>,<<4,1>>}",
+   "tlc": {
+    "kind": "false"
+   },
+   "observed": {
+    "ts-v1": {
+     "stage": "check",
+     "message": "Constant invariant or property is false"
+    },
+    "ts-v2": {
+     "stage": "check",
+     "message": "Constant invariant or property is false"
+    },
+    "rust-v1": {
+     "stage": "check",
+     "message": "Constant invariant or property is false"
+    },
+    "rust-v2": {
+     "stage": "check",
+     "message": "Constant invariant or property is false"
+    }
+   }
+  },
+  {
+   "name": "mem_set_in_sets_mism",
+   "expression": "{1} \\in {{\"a\"},{\"b\"}}",
+   "tlc": {
+    "kind": "error",
+    "message": "Attempted to check equality of string \"a\" with non-string:"
+   },
+   "observed": {
+    "ts-v1": {
+     "stage": "check",
+     "message": "Incomparable TLA values"
+    },
+    "ts-v2": {
+     "stage": "check",
+     "message": "Incomparable TLA values"
+    },
+    "rust-v1": {
+     "stage": "check",
+     "message": "Incomparable TLA values"
+    },
+    "rust-v2": {
+     "stage": "check",
+     "message": "Incomparable TLA values"
+    }
+   }
+  },
+  {
+   "name": "mem_model_int",
+   "expression": "M1 \\in {1,2}",
+   "tlc": {
+    "kind": "false"
+   },
+   "observed": {
+    "ts-v1": {
+     "stage": "compile",
+     "message": "literal (integers must fit signed 32 bits; model values are not strings)"
+    },
+    "ts-v2": {
+     "stage": "compile",
+     "message": "literal (integers must fit signed 32 bits; model values are not strings)"
+    },
+    "rust-v1": {
+     "stage": "check",
+     "message": "Constant invariant or property is false"
+    },
+    "rust-v2": {
+     "stage": "check",
+     "message": "Constant invariant or property is false"
+    }
+   }
+  },
+  {
+   "name": "mem_int_model",
+   "expression": "1 \\in {M1,M2}",
+   "tlc": {
+    "kind": "false"
+   },
+   "observed": {
+    "ts-v1": {
+     "stage": "compile",
+     "message": "literal (integers must fit signed 32 bits; model values are not strings)"
+    },
+    "ts-v2": {
+     "stage": "compile",
+     "message": "literal (integers must fit signed 32 bits; model values are not strings)"
+    },
+    "rust-v1": {
+     "stage": "check",
+     "message": "Constant invariant or property is false"
+    },
+    "rust-v2": {
+     "stage": "check",
+     "message": "Constant invariant or property is false"
+    }
+   }
+  },
+  {
+   "name": "mem_int_typed",
+   "expression": "1 \\in {t_1,t_2}",
+   "tlc": {
+    "kind": "error",
+    "message": "Attempted to check equality of typed model value t_1 and non-model value"
+   },
+   "observed": {
+    "ts-v1": {
+     "stage": "compile",
+     "message": "literal (integers must fit signed 32 bits; model values are not strings)"
+    },
+    "ts-v2": {
+     "stage": "compile",
+     "message": "literal (integers must fit signed 32 bits; model values are not strings)"
+    },
+    "rust-v1": {
+     "stage": "check",
+     "message": "Incomparable typed model values"
+    },
+    "rust-v2": {
+     "stage": "check",
+     "message": "Incomparable typed model values"
+    }
+   }
+  },
+  {
+   "name": "mem_typed_int",
+   "expression": "t_1 \\in {1,2}",
+   "tlc": {
+    "kind": "error",
+    "message": "Attempted to check equality of the typed model value t_1 and the non-model value"
+   },
+   "observed": {
+    "ts-v1": {
+     "stage": "compile",
+     "message": "literal (integers must fit signed 32 bits; model values are not strings)"
+    },
+    "ts-v2": {
+     "stage": "compile",
+     "message": "literal (integers must fit signed 32 bits; model values are not strings)"
+    },
+    "rust-v1": {
+     "stage": "check",
+     "message": "Incomparable typed model values"
+    },
+    "rust-v2": {
+     "stage": "check",
+     "message": "Incomparable typed model values"
+    }
+   }
+  },
+  {
+   "name": "mem_typed_typed_other",
+   "expression": "u_1 \\in {t_1,t_2}",
+   "tlc": {
+    "kind": "error",
+    "message": "Attempted to check equality of the differently-typed model values t_1 and u_1"
+   },
+   "observed": {
+    "ts-v1": {
+     "stage": "compile",
+     "message": "literal (integers must fit signed 32 bits; model values are not strings)"
+    },
+    "ts-v2": {
+     "stage": "compile",
+     "message": "literal (integers must fit signed 32 bits; model values are not strings)"
+    },
+    "rust-v1": {
+     "stage": "check",
+     "message": "Incomparable typed model values"
+    },
+    "rust-v2": {
+     "stage": "check",
+     "message": "Incomparable typed model values"
+    }
+   }
+  },
+  {
+   "name": "mem_typed_untyped",
+   "expression": "t_1 \\in {M1,M2}",
+   "tlc": {
+    "kind": "false"
+   },
+   "observed": {
+    "ts-v1": {
+     "stage": "compile",
+     "message": "literal (integers must fit signed 32 bits; model values are not strings)"
+    },
+    "ts-v2": {
+     "stage": "compile",
+     "message": "literal (integers must fit signed 32 bits; model values are not strings)"
+    },
+    "rust-v1": {
+     "stage": "check",
+     "message": "Constant invariant or property is false"
+    },
+    "rust-v2": {
+     "stage": "check",
+     "message": "Constant invariant or property is false"
+    }
+   }
+  },
+  {
+   "name": "mem_empty",
+   "expression": "1 \\in {}",
+   "tlc": {
+    "kind": "false"
+   },
+   "observed": {
+    "ts-v1": {
+     "stage": "check",
+     "message": "Constant invariant or property is false"
+    },
+    "ts-v2": {
+     "stage": "check",
+     "message": "Constant invariant or property is false"
+    },
+    "rust-v1": {
+     "stage": "check",
+     "message": "Constant invariant or property is false"
+    },
+    "rust-v2": {
+     "stage": "check",
+     "message": "Constant invariant or property is false"
+    }
+   }
+  },
+  {
+   "name": "cap_int_str",
+   "expression": "{1,2} \\cap {\"a\"} = {}",
+   "tlc": {
+    "kind": "error",
+    "message": "Attempted to check equality of string \"a\" with non-string:"
+   },
+   "observed": {
+    "ts-v1": {
+     "stage": "check",
+     "message": "Incomparable TLA values"
+    },
+    "ts-v2": {
+     "stage": "check",
+     "message": "Incomparable TLA values"
+    },
+    "rust-v1": {
+     "stage": "check",
+     "message": "Incomparable TLA values"
+    },
+    "rust-v2": {
+     "stage": "check",
+     "message": "Incomparable TLA values"
+    }
+   }
+  },
+  {
+   "name": "cap_str_int",
+   "expression": "{\"a\"} \\cap {1,2} = {}",
+   "tlc": {
+    "kind": "error",
+    "message": "Attempted to check equality of integer 1 with non-integer:"
+   },
+   "observed": {
+    "ts-v1": {
+     "stage": "check",
+     "message": "Incomparable TLA values"
+    },
+    "ts-v2": {
+     "stage": "check",
+     "message": "Incomparable TLA values"
+    },
+    "rust-v1": {
+     "stage": "check",
+     "message": "Incomparable TLA values"
+    },
+    "rust-v2": {
+     "stage": "check",
+     "message": "Incomparable TLA values"
+    }
+   }
+  },
+  {
+   "name": "cap_model_int",
+   "expression": "{M1} \\cap {1} = {}",
+   "tlc": {
+    "kind": "true"
+   },
+   "observed": {
+    "ts-v1": {
+     "stage": "compile",
+     "message": "literal (integers must fit signed 32 bits; model values are not strings)"
+    },
+    "ts-v2": {
+     "stage": "compile",
+     "message": "literal (integers must fit signed 32 bits; model values are not strings)"
+    },
+    "rust-v1": {
+     "stage": "result",
+     "status": "complete",
+     "states": 1,
+     "generated": 2,
+     "work": 14
+    },
+    "rust-v2": {
+     "stage": "result",
+     "status": "complete",
+     "states": 1,
+     "generated": 2,
+     "work": 16
+    }
+   }
+  },
+  {
+   "name": "cap_typed_int",
+   "expression": "{t_1} \\cap {1} = {}",
+   "tlc": {
+    "kind": "error",
+    "message": "Attempted to check equality of the typed model value t_1 and the non-model value"
+   },
+   "observed": {
+    "ts-v1": {
+     "stage": "compile",
+     "message": "literal (integers must fit signed 32 bits; model values are not strings)"
+    },
+    "ts-v2": {
+     "stage": "compile",
+     "message": "literal (integers must fit signed 32 bits; model values are not strings)"
+    },
+    "rust-v1": {
+     "stage": "check",
+     "message": "Incomparable typed model values"
+    },
+    "rust-v2": {
+     "stage": "check",
+     "message": "Incomparable typed model values"
+    }
+   }
+  },
+  {
+   "name": "cap_int_typed",
+   "expression": "{1} \\cap {t_1} = {}",
+   "tlc": {
+    "kind": "error",
+    "message": "Attempted to check equality of typed model value t_1 and non-model value"
+   },
+   "observed": {
+    "ts-v1": {
+     "stage": "compile",
+     "message": "literal (integers must fit signed 32 bits; model values are not strings)"
+    },
+    "ts-v2": {
+     "stage": "compile",
+     "message": "literal (integers must fit signed 32 bits; model values are not strings)"
+    },
+    "rust-v1": {
+     "stage": "check",
+     "message": "Incomparable typed model values"
+    },
+    "rust-v2": {
+     "stage": "check",
+     "message": "Incomparable typed model values"
+    }
+   }
+  },
+  {
+   "name": "cap_empty",
+   "expression": "{} \\cap {1} = {}",
+   "tlc": {
+    "kind": "true"
+   },
+   "observed": {
+    "ts-v1": {
+     "stage": "result",
+     "status": "complete",
+     "states": 1,
+     "generated": 2,
+     "work": 8
+    },
+    "ts-v2": {
+     "stage": "result",
+     "status": "complete",
+     "states": 1,
+     "generated": 2,
+     "work": 10
+    },
+    "rust-v1": {
+     "stage": "result",
+     "status": "complete",
+     "states": 1,
+     "generated": 2,
+     "work": 8
+    },
+    "rust-v2": {
+     "stage": "result",
+     "status": "complete",
+     "states": 1,
+     "generated": 2,
+     "work": 10
+    }
+   }
+  },
+  {
+   "name": "cap_tup_mismatch",
+   "expression": "{<<1,2>>} \\cap {<<1,\"a\">>} = {}",
+   "tlc": {
+    "kind": "error",
+    "message": "Attempted to check equality of string \"a\" with non-string:"
+   },
+   "observed": {
+    "ts-v1": {
+     "stage": "check",
+     "message": "Incomparable TLA values"
+    },
+    "ts-v2": {
+     "stage": "check",
+     "message": "Incomparable TLA values"
+    },
+    "rust-v1": {
+     "stage": "check",
+     "message": "Incomparable TLA values"
+    },
+    "rust-v2": {
+     "stage": "check",
+     "message": "Incomparable TLA values"
+    }
+   }
+  },
+  {
+   "name": "cap_tup_farmism",
+   "expression": "{<<3,\"x\">>} \\cap {<<0,1>>,<<1,1>>,<<2,1>>,<<3,1>>,<<4,1>>} = {}",
+   "tlc": {
+    "kind": "error",
+    "message": "Attempted to check equality of integer 1 with non-integer:"
+   },
+   "observed": {
+    "ts-v1": {
+     "stage": "check",
+     "message": "Incomparable TLA values"
+    },
+    "ts-v2": {
+     "stage": "check",
+     "message": "Incomparable TLA values"
+    },
+    "rust-v1": {
+     "stage": "check",
+     "message": "Incomparable TLA values"
+    },
+    "rust-v2": {
+     "stage": "check",
+     "message": "Incomparable TLA values"
+    }
+   }
+  },
+  {
+   "name": "diff_int_str",
+   "expression": "({1,2} \\ {\"a\"}) = {1,2}",
+   "tlc": {
+    "kind": "error",
+    "message": "Attempted to check equality of string \"a\" with non-string:"
+   },
+   "observed": {
+    "ts-v1": {
+     "stage": "check",
+     "message": "Incomparable TLA values"
+    },
+    "ts-v2": {
+     "stage": "check",
+     "message": "Incomparable TLA values"
+    },
+    "rust-v1": {
+     "stage": "check",
+     "message": "Incomparable TLA values"
+    },
+    "rust-v2": {
+     "stage": "check",
+     "message": "Incomparable TLA values"
+    }
+   }
+  },
+  {
+   "name": "diff_str_int",
+   "expression": "({\"a\"} \\ {1,2}) = {\"a\"}",
+   "tlc": {
+    "kind": "error",
+    "message": "Attempted to check equality of integer 1 with non-integer:"
+   },
+   "observed": {
+    "ts-v1": {
+     "stage": "check",
+     "message": "Incomparable TLA values"
+    },
+    "ts-v2": {
+     "stage": "check",
+     "message": "Incomparable TLA values"
+    },
+    "rust-v1": {
+     "stage": "check",
+     "message": "Incomparable TLA values"
+    },
+    "rust-v2": {
+     "stage": "check",
+     "message": "Incomparable TLA values"
+    }
+   }
+  },
+  {
+   "name": "diff_model_int",
+   "expression": "({M1} \\ {1}) = {M1}",
+   "tlc": {
+    "kind": "true"
+   },
+   "observed": {
+    "ts-v1": {
+     "stage": "compile",
+     "message": "literal (integers must fit signed 32 bits; model values are not strings)"
+    },
+    "ts-v2": {
+     "stage": "compile",
+     "message": "literal (integers must fit signed 32 bits; model values are not strings)"
+    },
+    "rust-v1": {
+     "stage": "result",
+     "status": "complete",
+     "states": 1,
+     "generated": 2,
+     "work": 15
+    },
+    "rust-v2": {
+     "stage": "result",
+     "status": "complete",
+     "states": 1,
+     "generated": 2,
+     "work": 17
+    }
+   }
+  },
+  {
+   "name": "diff_typed_int",
+   "expression": "({t_1} \\ {1}) = {t_1}",
+   "tlc": {
+    "kind": "error",
+    "message": "Attempted to check equality of the typed model value t_1 and the non-model value"
+   },
+   "observed": {
+    "ts-v1": {
+     "stage": "compile",
+     "message": "literal (integers must fit signed 32 bits; model values are not strings)"
+    },
+    "ts-v2": {
+     "stage": "compile",
+     "message": "literal (integers must fit signed 32 bits; model values are not strings)"
+    },
+    "rust-v1": {
+     "stage": "check",
+     "message": "Incomparable typed model values"
+    },
+    "rust-v2": {
+     "stage": "check",
+     "message": "Incomparable typed model values"
+    }
+   }
+  },
+  {
+   "name": "diff_int_typed",
+   "expression": "({1} \\ {t_1}) = {1}",
+   "tlc": {
+    "kind": "error",
+    "message": "Attempted to check equality of typed model value t_1 and non-model value"
+   },
+   "observed": {
+    "ts-v1": {
+     "stage": "compile",
+     "message": "literal (integers must fit signed 32 bits; model values are not strings)"
+    },
+    "ts-v2": {
+     "stage": "compile",
+     "message": "literal (integers must fit signed 32 bits; model values are not strings)"
+    },
+    "rust-v1": {
+     "stage": "check",
+     "message": "Incomparable typed model values"
+    },
+    "rust-v2": {
+     "stage": "check",
+     "message": "Incomparable typed model values"
+    }
+   }
+  },
+  {
+   "name": "diff_empty_left",
+   "expression": "({} \\ {1}) = {}",
+   "tlc": {
+    "kind": "true"
+   },
+   "observed": {
+    "ts-v1": {
+     "stage": "result",
+     "status": "complete",
+     "states": 1,
+     "generated": 2,
+     "work": 8
+    },
+    "ts-v2": {
+     "stage": "result",
+     "status": "complete",
+     "states": 1,
+     "generated": 2,
+     "work": 10
+    },
+    "rust-v1": {
+     "stage": "result",
+     "status": "complete",
+     "states": 1,
+     "generated": 2,
+     "work": 8
+    },
+    "rust-v2": {
+     "stage": "result",
+     "status": "complete",
+     "states": 1,
+     "generated": 2,
+     "work": 10
+    }
+   }
+  },
+  {
+   "name": "diff_tup_farmism",
+   "expression": "({<<3,\"x\">>} \\ {<<0,1>>,<<1,1>>,<<2,1>>,<<3,1>>,<<4,1>>}) = {<<3,\"x\">>}",
+   "tlc": {
+    "kind": "error",
+    "message": "Attempted to check equality of integer 1 with non-integer:"
+   },
+   "observed": {
+    "ts-v1": {
+     "stage": "check",
+     "message": "Incomparable TLA values"
+    },
+    "ts-v2": {
+     "stage": "check",
+     "message": "Incomparable TLA values"
+    },
+    "rust-v1": {
+     "stage": "check",
+     "message": "Incomparable TLA values"
+    },
+    "rust-v2": {
+     "stage": "check",
+     "message": "Incomparable TLA values"
+    }
+   }
+  },
+  {
+   "name": "sub_int_str",
+   "expression": "{1,2} \\subseteq {\"a\"}",
+   "tlc": {
+    "kind": "error",
+    "message": "Attempted to check equality of string \"a\" with non-string:"
+   },
+   "observed": {
+    "ts-v1": {
+     "stage": "check",
+     "message": "Incomparable TLA values"
+    },
+    "ts-v2": {
+     "stage": "check",
+     "message": "Incomparable TLA values"
+    },
+    "rust-v1": {
+     "stage": "check",
+     "message": "Incomparable TLA values"
+    },
+    "rust-v2": {
+     "stage": "check",
+     "message": "Incomparable TLA values"
+    }
+   }
+  },
+  {
+   "name": "sub_str_int",
+   "expression": "{\"a\"} \\subseteq {1,2}",
+   "tlc": {
+    "kind": "error",
+    "message": "Attempted to check equality of integer 1 with non-integer:"
+   },
+   "observed": {
+    "ts-v1": {
+     "stage": "check",
+     "message": "Incomparable TLA values"
+    },
+    "ts-v2": {
+     "stage": "check",
+     "message": "Incomparable TLA values"
+    },
+    "rust-v1": {
+     "stage": "check",
+     "message": "Incomparable TLA values"
+    },
+    "rust-v2": {
+     "stage": "check",
+     "message": "Incomparable TLA values"
+    }
+   }
+  },
+  {
+   "name": "sub_model_int",
+   "expression": "{M1} \\subseteq {1}",
+   "tlc": {
+    "kind": "false"
+   },
+   "observed": {
+    "ts-v1": {
+     "stage": "compile",
+     "message": "literal (integers must fit signed 32 bits; model values are not strings)"
+    },
+    "ts-v2": {
+     "stage": "compile",
+     "message": "literal (integers must fit signed 32 bits; model values are not strings)"
+    },
+    "rust-v1": {
+     "stage": "check",
+     "message": "Constant invariant or property is false"
+    },
+    "rust-v2": {
+     "stage": "check",
+     "message": "Constant invariant or property is false"
+    }
+   }
+  },
+  {
+   "name": "sub_typed_int",
+   "expression": "{t_1} \\subseteq {1}",
+   "tlc": {
+    "kind": "error",
+    "message": "Attempted to check equality of the typed model value t_1 and the non-model value"
+   },
+   "observed": {
+    "ts-v1": {
+     "stage": "compile",
+     "message": "literal (integers must fit signed 32 bits; model values are not strings)"
+    },
+    "ts-v2": {
+     "stage": "compile",
+     "message": "literal (integers must fit signed 32 bits; model values are not strings)"
+    },
+    "rust-v1": {
+     "stage": "check",
+     "message": "Incomparable typed model values"
+    },
+    "rust-v2": {
+     "stage": "check",
+     "message": "Incomparable typed model values"
+    }
+   }
+  },
+  {
+   "name": "sub_int_typed",
+   "expression": "{1} \\subseteq {t_1}",
+   "tlc": {
+    "kind": "error",
+    "message": "Attempted to check equality of typed model value t_1 and non-model value"
+   },
+   "observed": {
+    "ts-v1": {
+     "stage": "compile",
+     "message": "literal (integers must fit signed 32 bits; model values are not strings)"
+    },
+    "ts-v2": {
+     "stage": "compile",
+     "message": "literal (integers must fit signed 32 bits; model values are not strings)"
+    },
+    "rust-v1": {
+     "stage": "check",
+     "message": "Incomparable typed model values"
+    },
+    "rust-v2": {
+     "stage": "check",
+     "message": "Incomparable typed model values"
+    }
+   }
+  },
+  {
+   "name": "sub_empty_left",
+   "expression": "{} \\subseteq {1}",
+   "tlc": {
+    "kind": "true"
+   },
+   "observed": {
+    "ts-v1": {
+     "stage": "result",
+     "status": "complete",
+     "states": 1,
+     "generated": 2,
+     "work": 8
+    },
+    "ts-v2": {
+     "stage": "result",
+     "status": "complete",
+     "states": 1,
+     "generated": 2,
+     "work": 10
+    },
+    "rust-v1": {
+     "stage": "result",
+     "status": "complete",
+     "states": 1,
+     "generated": 2,
+     "work": 8
+    },
+    "rust-v2": {
+     "stage": "result",
+     "status": "complete",
+     "states": 1,
+     "generated": 2,
+     "work": 10
+    }
+   }
+  },
+  {
+   "name": "sub_empty_right",
+   "expression": "{1} \\subseteq {}",
+   "tlc": {
+    "kind": "false"
+   },
+   "observed": {
+    "ts-v1": {
+     "stage": "check",
+     "message": "Constant invariant or property is false"
+    },
+    "ts-v2": {
+     "stage": "check",
+     "message": "Constant invariant or property is false"
+    },
+    "rust-v1": {
+     "stage": "check",
+     "message": "Constant invariant or property is false"
+    },
+    "rust-v2": {
+     "stage": "check",
+     "message": "Constant invariant or property is false"
+    }
+   }
+  },
+  {
+   "name": "sub_tup_farmism",
+   "expression": "{<<3,\"x\">>} \\subseteq {<<0,1>>,<<1,1>>,<<2,1>>,<<3,1>>,<<4,1>>}",
+   "tlc": {
+    "kind": "error",
+    "message": "Attempted to check equality of integer 1 with non-integer:"
+   },
+   "observed": {
+    "ts-v1": {
+     "stage": "check",
+     "message": "Incomparable TLA values"
+    },
+    "ts-v2": {
+     "stage": "check",
+     "message": "Incomparable TLA values"
+    },
+    "rust-v1": {
+     "stage": "check",
+     "message": "Incomparable TLA values"
+    },
+    "rust-v2": {
+     "stage": "check",
+     "message": "Incomparable TLA values"
+    }
+   }
+  },
+  {
+   "name": "cup_int_str",
+   "expression": "Cardinality({1,2} \\cup {\"a\"}) = 3",
+   "tlc": {
+    "kind": "error",
+    "message": "Attempted to check equality of integer 1 with non-integer:"
+   },
+   "observed": {
+    "ts-v1": {
+     "stage": "check",
+     "message": "Incomparable TLA values"
+    },
+    "ts-v2": {
+     "stage": "check",
+     "message": "Incomparable TLA values"
+    },
+    "rust-v1": {
+     "stage": "check",
+     "message": "Incomparable TLA values"
+    },
+    "rust-v2": {
+     "stage": "check",
+     "message": "Incomparable TLA values"
+    }
+   }
+  },
+  {
+   "name": "cup_model_int",
+   "expression": "Cardinality({M1} \\cup {1}) = 2",
+   "tlc": {
+    "kind": "true"
+   },
+   "observed": {
+    "ts-v1": {
+     "stage": "compile",
+     "message": "literal (integers must fit signed 32 bits; model values are not strings)"
+    },
+    "ts-v2": {
+     "stage": "compile",
+     "message": "literal (integers must fit signed 32 bits; model values are not strings)"
+    },
+    "rust-v1": {
+     "stage": "result",
+     "status": "complete",
+     "states": 1,
+     "generated": 2,
+     "work": 14
+    },
+    "rust-v2": {
+     "stage": "result",
+     "status": "complete",
+     "states": 1,
+     "generated": 2,
+     "work": 16
+    }
+   }
+  },
+  {
+   "name": "cup_typed_int",
+   "expression": "Cardinality({t_1} \\cup {1}) = 2",
+   "tlc": {
+    "kind": "error",
+    "message": "Attempted to check equality of typed model value t_1 and non-model value"
+   },
+   "observed": {
+    "ts-v1": {
+     "stage": "compile",
+     "message": "literal (integers must fit signed 32 bits; model values are not strings)"
+    },
+    "ts-v2": {
+     "stage": "compile",
+     "message": "literal (integers must fit signed 32 bits; model values are not strings)"
+    },
+    "rust-v1": {
+     "stage": "check",
+     "message": "Incomparable typed model values"
+    },
+    "rust-v2": {
+     "stage": "check",
+     "message": "Incomparable typed model values"
+    }
+   }
+  },
+  {
+   "name": "cup_int_typed",
+   "expression": "Cardinality({1} \\cup {t_1}) = 2",
+   "tlc": {
+    "kind": "error",
+    "message": "Attempted to check equality of the typed model value t_1 and the non-model value"
+   },
+   "observed": {
+    "ts-v1": {
+     "stage": "compile",
+     "message": "literal (integers must fit signed 32 bits; model values are not strings)"
+    },
+    "ts-v2": {
+     "stage": "compile",
+     "message": "literal (integers must fit signed 32 bits; model values are not strings)"
+    },
+    "rust-v1": {
+     "stage": "check",
+     "message": "Incomparable typed model values"
+    },
+    "rust-v2": {
+     "stage": "check",
+     "message": "Incomparable typed model values"
+    }
+   }
+  },
+  {
+   "name": "cup_set_eq",
+   "expression": "{1} \\cup {\"a\"} = {1,\"a\"}",
+   "tlc": {
+    "kind": "error",
+    "message": "Attempted to check equality of integer 1 with non-integer:"
+   },
+   "observed": {
+    "ts-v1": {
+     "stage": "check",
+     "message": "Incomparable TLA values"
+    },
+    "ts-v2": {
+     "stage": "check",
+     "message": "Incomparable TLA values"
+    },
+    "rust-v1": {
+     "stage": "check",
+     "message": "Incomparable TLA values"
+    },
+    "rust-v2": {
+     "stage": "check",
+     "message": "Incomparable TLA values"
+    }
+   }
+  },
+  {
+   "name": "cup_tup_mism",
+   "expression": "Cardinality({<<1,2>>} \\cup {<<1,\"a\">>}) = 2",
+   "tlc": {
+    "kind": "error",
+    "message": "Attempted to check equality of integer 2 with non-integer:"
+   },
+   "observed": {
+    "ts-v1": {
+     "stage": "check",
+     "message": "Incomparable TLA values"
+    },
+    "ts-v2": {
+     "stage": "check",
+     "message": "Incomparable TLA values"
+    },
+    "rust-v1": {
+     "stage": "check",
+     "message": "Incomparable TLA values"
+    },
+    "rust-v2": {
+     "stage": "check",
+     "message": "Incomparable TLA values"
+    }
+   }
+  },
+  {
+   "name": "cup_tup_ok",
+   "expression": "Cardinality({<<1,2>>} \\cup {<<2,\"a\">>}) = 2",
+   "tlc": {
+    "kind": "true"
+   },
+   "observed": {
+    "ts-v1": {
+     "stage": "result",
+     "status": "complete",
+     "states": 1,
+     "generated": 2,
+     "work": 24
+    },
+    "ts-v2": {
+     "stage": "result",
+     "status": "complete",
+     "states": 1,
+     "generated": 2,
+     "work": 26
+    },
+    "rust-v1": {
+     "stage": "result",
+     "status": "complete",
+     "states": 1,
+     "generated": 2,
+     "work": 24
+    },
+    "rust-v2": {
+     "stage": "result",
+     "status": "complete",
+     "states": 1,
+     "generated": 2,
+     "work": 26
+    }
+   }
+  },
+  {
+   "name": "big_mem_hit",
+   "expression": "<<7,8>> \\in {<<i, i+1>> : i \\in 0..19}",
+   "tlc": {
+    "kind": "true"
+   },
+   "observed": {
+    "ts-v1": {
+     "stage": "result",
+     "status": "complete",
+     "states": 1,
+     "generated": 2,
+     "work": 149
+    },
+    "ts-v2": {
+     "stage": "result",
+     "status": "complete",
+     "states": 1,
+     "generated": 2,
+     "work": 151
+    },
+    "rust-v1": {
+     "stage": "result",
+     "status": "complete",
+     "states": 1,
+     "generated": 2,
+     "work": 149
+    },
+    "rust-v2": {
+     "stage": "result",
+     "status": "complete",
+     "states": 1,
+     "generated": 2,
+     "work": 151
+    }
+   }
+  },
+  {
+   "name": "big_mem_miss_between",
+   "expression": "<<7,9>> \\in {<<i, i+1>> : i \\in 0..19}",
+   "tlc": {
+    "kind": "false"
+   },
+   "observed": {
+    "ts-v1": {
+     "stage": "check",
+     "message": "Constant invariant or property is false"
+    },
+    "ts-v2": {
+     "stage": "check",
+     "message": "Constant invariant or property is false"
+    },
+    "rust-v1": {
+     "stage": "check",
+     "message": "Constant invariant or property is false"
+    },
+    "rust-v2": {
+     "stage": "check",
+     "message": "Constant invariant or property is false"
+    }
+   }
+  },
+  {
+   "name": "big_mem_miss_above",
+   "expression": "<<30,31>> \\in {<<i, i+1>> : i \\in 0..19}",
+   "tlc": {
+    "kind": "false"
+   },
+   "observed": {
+    "ts-v1": {
+     "stage": "check",
+     "message": "Constant invariant or property is false"
+    },
+    "ts-v2": {
+     "stage": "check",
+     "message": "Constant invariant or property is false"
+    },
+    "rust-v1": {
+     "stage": "check",
+     "message": "Constant invariant or property is false"
+    },
+    "rust-v2": {
+     "stage": "check",
+     "message": "Constant invariant or property is false"
+    }
+   }
+  },
+  {
+   "name": "big_mem_miss_below",
+   "expression": "<<-1,0>> \\in {<<i, i+1>> : i \\in 0..19}",
+   "tlc": {
+    "kind": "false"
+   },
+   "observed": {
+    "ts-v1": {
+     "stage": "check",
+     "message": "Constant invariant or property is false"
+    },
+    "ts-v2": {
+     "stage": "check",
+     "message": "Constant invariant or property is false"
+    },
+    "rust-v1": {
+     "stage": "check",
+     "message": "Constant invariant or property is false"
+    },
+    "rust-v2": {
+     "stage": "check",
+     "message": "Constant invariant or property is false"
+    }
+   }
+  },
+  {
+   "name": "big_mem_str_hit",
+   "expression": "\"k7\" \\in {\"k0\",\"k1\",\"k2\",\"k3\",\"k4\",\"k5\",\"k6\",\"k7\",\"k8\"}",
+   "tlc": {
+    "kind": "true"
+   },
+   "observed": {
+    "ts-v1": {
+     "stage": "result",
+     "status": "complete",
+     "states": 1,
+     "generated": 2,
+     "work": 13
+    },
+    "ts-v2": {
+     "stage": "result",
+     "status": "complete",
+     "states": 1,
+     "generated": 2,
+     "work": 15
+    },
+    "rust-v1": {
+     "stage": "result",
+     "status": "complete",
+     "states": 1,
+     "generated": 2,
+     "work": 13
+    },
+    "rust-v2": {
+     "stage": "result",
+     "status": "complete",
+     "states": 1,
+     "generated": 2,
+     "work": 15
+    }
+   }
+  },
+  {
+   "name": "big_mem_str_miss",
+   "expression": "\"k75\" \\in {\"k0\",\"k1\",\"k2\",\"k3\",\"k4\",\"k5\",\"k6\",\"k7\",\"k8\"}",
+   "tlc": {
+    "kind": "false"
+   },
+   "observed": {
+    "ts-v1": {
+     "stage": "check",
+     "message": "Constant invariant or property is false"
+    },
+    "ts-v2": {
+     "stage": "check",
+     "message": "Constant invariant or property is false"
+    },
+    "rust-v1": {
+     "stage": "check",
+     "message": "Constant invariant or property is false"
+    },
+    "rust-v2": {
+     "stage": "check",
+     "message": "Constant invariant or property is false"
+    }
+   }
+  },
+  {
+   "name": "big_mem_int_hit",
+   "expression": "7 \\in 0..19",
+   "tlc": {
+    "kind": "true"
+   },
+   "observed": {
+    "ts-v1": {
+     "stage": "result",
+     "status": "complete",
+     "states": 1,
+     "generated": 2,
+     "work": 4
+    },
+    "ts-v2": {
+     "stage": "result",
+     "status": "complete",
+     "states": 1,
+     "generated": 2,
+     "work": 6
+    },
+    "rust-v1": {
+     "stage": "result",
+     "status": "complete",
+     "states": 1,
+     "generated": 2,
+     "work": 4
+    },
+    "rust-v2": {
+     "stage": "result",
+     "status": "complete",
+     "states": 1,
+     "generated": 2,
+     "work": 6
+    }
+   }
+  },
+  {
+   "name": "big_mem_sets_hit",
+   "expression": "{2,3} \\in {{i, i+1} : i \\in 0..19}",
+   "tlc": {
+    "kind": "true"
+   },
+   "observed": {
+    "ts-v1": {
+     "stage": "result",
+     "status": "complete",
+     "states": 1,
+     "generated": 2,
+     "work": 149
+    },
+    "ts-v2": {
+     "stage": "result",
+     "status": "complete",
+     "states": 1,
+     "generated": 2,
+     "work": 151
+    },
+    "rust-v1": {
+     "stage": "result",
+     "status": "complete",
+     "states": 1,
+     "generated": 2,
+     "work": 149
+    },
+    "rust-v2": {
+     "stage": "result",
+     "status": "complete",
+     "states": 1,
+     "generated": 2,
+     "work": 151
+    }
+   }
+  },
+  {
+   "name": "big_mem_sets_miss_len",
+   "expression": "{2,3,4} \\in {{i, i+1} : i \\in 0..19}",
+   "tlc": {
+    "kind": "false"
+   },
+   "observed": {
+    "ts-v1": {
+     "stage": "check",
+     "message": "Constant invariant or property is false"
+    },
+    "ts-v2": {
+     "stage": "check",
+     "message": "Constant invariant or property is false"
+    },
+    "rust-v1": {
+     "stage": "check",
+     "message": "Constant invariant or property is false"
+    },
+    "rust-v2": {
+     "stage": "check",
+     "message": "Constant invariant or property is false"
+    }
+   }
+  },
+  {
+   "name": "big_mem_rec_hit",
+   "expression": "[a |-> 3, b |-> 4] \\in {[a |-> i, b |-> i+1] : i \\in 0..19}",
+   "tlc": {
+    "kind": "true"
+   },
+   "observed": {
+    "ts-v1": {
+     "stage": "result",
+     "status": "complete",
+     "states": 1,
+     "generated": 2,
+     "work": 151
+    },
+    "ts-v2": {
+     "stage": "result",
+     "status": "complete",
+     "states": 1,
+     "generated": 2,
+     "work": 153
+    },
+    "rust-v1": {
+     "stage": "result",
+     "status": "complete",
+     "states": 1,
+     "generated": 2,
+     "work": 151
+    },
+    "rust-v2": {
+     "stage": "result",
+     "status": "complete",
+     "states": 1,
+     "generated": 2,
+     "work": 153
+    }
+   }
+  },
+  {
+   "name": "big_mem_rec_miss",
+   "expression": "[a |-> 3, b |-> 5] \\in {[a |-> i, b |-> i+1] : i \\in 0..19}",
+   "tlc": {
+    "kind": "false"
+   },
+   "observed": {
+    "ts-v1": {
+     "stage": "check",
+     "message": "Constant invariant or property is false"
+    },
+    "ts-v2": {
+     "stage": "check",
+     "message": "Constant invariant or property is false"
+    },
+    "rust-v1": {
+     "stage": "check",
+     "message": "Constant invariant or property is false"
+    },
+    "rust-v2": {
+     "stage": "check",
+     "message": "Constant invariant or property is false"
+    }
+   }
+  },
+  {
+   "name": "big_mem_err_mid",
+   "expression": "<<10,\"x\">> \\in {<<i, i+1>> : i \\in 0..19}",
+   "tlc": {
+    "kind": "error",
+    "message": "Attempted to check equality of integer 11 with non-integer:"
+   },
+   "observed": {
+    "ts-v1": {
+     "stage": "check",
+     "message": "Incomparable TLA values"
+    },
+    "ts-v2": {
+     "stage": "check",
+     "message": "Incomparable TLA values"
+    },
+    "rust-v1": {
+     "stage": "check",
+     "message": "Incomparable TLA values"
+    },
+    "rust-v2": {
+     "stage": "check",
+     "message": "Incomparable TLA values"
+    }
+   }
+  },
+  {
+   "name": "big_mem_err_edge_first",
+   "expression": "<<0,\"x\">> \\in {<<i, i+1>> : i \\in 0..19}",
+   "tlc": {
+    "kind": "error",
+    "message": "Attempted to check equality of integer 1 with non-integer:"
+   },
+   "observed": {
+    "ts-v1": {
+     "stage": "check",
+     "message": "Incomparable TLA values"
+    },
+    "ts-v2": {
+     "stage": "check",
+     "message": "Incomparable TLA values"
+    },
+    "rust-v1": {
+     "stage": "check",
+     "message": "Incomparable TLA values"
+    },
+    "rust-v2": {
+     "stage": "check",
+     "message": "Incomparable TLA values"
+    }
+   }
+  },
+  {
+   "name": "big_mem_err_edge_last",
+   "expression": "<<19,\"x\">> \\in {<<i, i+1>> : i \\in 0..19}",
+   "tlc": {
+    "kind": "error",
+    "message": "Attempted to check equality of integer 20 with non-integer:"
+   },
+   "observed": {
+    "ts-v1": {
+     "stage": "check",
+     "message": "Incomparable TLA values"
+    },
+    "ts-v2": {
+     "stage": "check",
+     "message": "Incomparable TLA values"
+    },
+    "rust-v1": {
+     "stage": "check",
+     "message": "Incomparable TLA values"
+    },
+    "rust-v2": {
+     "stage": "check",
+     "message": "Incomparable TLA values"
+    }
+   }
+  },
+  {
+   "name": "big_mem_noerr_other_prefix",
+   "expression": "<<40,\"x\">> \\in {<<i, i+1>> : i \\in 0..19}",
+   "tlc": {
+    "kind": "false"
+   },
+   "observed": {
+    "ts-v1": {
+     "stage": "check",
+     "message": "Constant invariant or property is false"
+    },
+    "ts-v2": {
+     "stage": "check",
+     "message": "Constant invariant or property is false"
+    },
+    "rust-v1": {
+     "stage": "check",
+     "message": "Constant invariant or property is false"
+    },
+    "rust-v2": {
+     "stage": "check",
+     "message": "Constant invariant or property is false"
+    }
+   }
+  },
+  {
+   "name": "big_mem_str_vs_tuples",
+   "expression": "\"a\" \\in {<<i, i+1>> : i \\in 0..19}",
+   "tlc": {
+    "kind": "false"
+   },
+   "observed": {
+    "ts-v1": {
+     "stage": "check",
+     "message": "Incomparable TLA values"
+    },
+    "ts-v2": {
+     "stage": "check",
+     "message": "Incomparable TLA values"
+    },
+    "rust-v1": {
+     "stage": "check",
+     "message": "Incomparable TLA values"
+    },
+    "rust-v2": {
+     "stage": "check",
+     "message": "Incomparable TLA values"
+    }
+   }
+  },
+  {
+   "name": "big_mem_tuples_vs_ints",
+   "expression": "<<1,2>> \\in 0..19",
+   "tlc": {
+    "kind": "error",
+    "message": "Attempted to check if the value:"
+   },
+   "observed": {
+    "ts-v1": {
+     "stage": "check",
+     "message": "Expected an integer"
+    },
+    "ts-v2": {
+     "stage": "check",
+     "message": "Expected an integer"
+    },
+    "rust-v1": {
+     "stage": "check",
+     "message": "Expected an integer"
+    },
+    "rust-v2": {
+     "stage": "check",
+     "message": "Expected an integer"
+    }
+   }
+  },
+  {
+   "name": "big_cap_count",
+   "expression": "Cardinality({<<i, i+1>> : i \\in 0..19} \\cap {<<i, i+1>> : i \\in 10..29}) = 10",
+   "tlc": {
+    "kind": "true"
+   },
+   "observed": {
+    "ts-v1": {
+     "stage": "result",
+     "status": "complete",
+     "states": 1,
+     "generated": 2,
+     "work": 317
+    },
+    "ts-v2": {
+     "stage": "result",
+     "status": "complete",
+     "states": 1,
+     "generated": 2,
+     "work": 319
+    },
+    "rust-v1": {
+     "stage": "result",
+     "status": "complete",
+     "states": 1,
+     "generated": 2,
+     "work": 317
+    },
+    "rust-v2": {
+     "stage": "result",
+     "status": "complete",
+     "states": 1,
+     "generated": 2,
+     "work": 319
+    }
+   }
+  },
+  {
+   "name": "big_cap_empty",
+   "expression": "({<<i, i+1>> : i \\in 0..19} \\cap {<<i, 0>> : i \\in 30..49}) = {}",
+   "tlc": {
+    "kind": "true"
+   },
+   "observed": {
+    "ts-v1": {
+     "stage": "result",
+     "status": "complete",
+     "states": 1,
+     "generated": 2,
+     "work": 327
+    },
+    "ts-v2": {
+     "stage": "result",
+     "status": "complete",
+     "states": 1,
+     "generated": 2,
+     "work": 329
+    },
+    "rust-v1": {
+     "stage": "result",
+     "status": "complete",
+     "states": 1,
+     "generated": 2,
+     "work": 327
+    },
+    "rust-v2": {
+     "stage": "result",
+     "status": "complete",
+     "states": 1,
+     "generated": 2,
+     "work": 329
+    }
+   }
+  },
+  {
+   "name": "big_diff_count",
+   "expression": "Cardinality({<<i, i+1>> : i \\in 0..19} \\ {<<i, i+1>> : i \\in 10..29}) = 10",
+   "tlc": {
+    "kind": "true"
+   },
+   "observed": {
+    "ts-v1": {
+     "stage": "result",
+     "status": "complete",
+     "states": 1,
+     "generated": 2,
+     "work": 317
+    },
+    "ts-v2": {
+     "stage": "result",
+     "status": "complete",
+     "states": 1,
+     "generated": 2,
+     "work": 319
+    },
+    "rust-v1": {
+     "stage": "result",
+     "status": "complete",
+     "states": 1,
+     "generated": 2,
+     "work": 317
+    },
+    "rust-v2": {
+     "stage": "result",
+     "status": "complete",
+     "states": 1,
+     "generated": 2,
+     "work": 319
+    }
+   }
+  },
+  {
+   "name": "big_sub_true",
+   "expression": "{<<i, i+1>> : i \\in 5..9} \\subseteq {<<i, i+1>> : i \\in 0..19}",
+   "tlc": {
+    "kind": "true"
+   },
+   "observed": {
+    "ts-v1": {
+     "stage": "result",
+     "status": "complete",
+     "states": 1,
+     "generated": 2,
+     "work": 186
+    },
+    "ts-v2": {
+     "stage": "result",
+     "status": "complete",
+     "states": 1,
+     "generated": 2,
+     "work": 188
+    },
+    "rust-v1": {
+     "stage": "result",
+     "status": "complete",
+     "states": 1,
+     "generated": 2,
+     "work": 186
+    },
+    "rust-v2": {
+     "stage": "result",
+     "status": "complete",
+     "states": 1,
+     "generated": 2,
+     "work": 188
+    }
+   }
+  },
+  {
+   "name": "big_sub_false",
+   "expression": "{<<i, i+1>> : i \\in 5..25} \\subseteq {<<i, i+1>> : i \\in 0..19}",
+   "tlc": {
+    "kind": "false"
+   },
+   "observed": {
+    "ts-v1": {
+     "stage": "check",
+     "message": "Constant invariant or property is false"
+    },
+    "ts-v2": {
+     "stage": "check",
+     "message": "Constant invariant or property is false"
+    },
+    "rust-v1": {
+     "stage": "check",
+     "message": "Constant invariant or property is false"
+    },
+    "rust-v2": {
+     "stage": "check",
+     "message": "Constant invariant or property is false"
+    }
+   }
+  },
+  {
+   "name": "big_cup_count",
+   "expression": "Cardinality({<<i, i+1>> : i \\in 0..19} \\cup {<<i, i+1>> : i \\in 10..29}) = 30",
+   "tlc": {
+    "kind": "true"
+   },
+   "observed": {
+    "ts-v1": {
+     "stage": "result",
+     "status": "complete",
+     "states": 1,
+     "generated": 2,
+     "work": 317
+    },
+    "ts-v2": {
+     "stage": "result",
+     "status": "complete",
+     "states": 1,
+     "generated": 2,
+     "work": 319
+    },
+    "rust-v1": {
+     "stage": "result",
+     "status": "complete",
+     "states": 1,
+     "generated": 2,
+     "work": 317
+    },
+    "rust-v2": {
+     "stage": "result",
+     "status": "complete",
+     "states": 1,
+     "generated": 2,
+     "work": 319
+    }
+   }
+  },
+  {
+   "name": "big_cap_err",
+   "expression": "({<<i, i+1>> : i \\in 0..19} \\cap {<<5, \"x\">>}) = {}",
+   "tlc": {
+    "kind": "error",
+    "message": "Attempted to check equality of string \"x\" with non-string:"
+   },
+   "observed": {
+    "ts-v1": {
+     "stage": "check",
+     "message": "Incomparable TLA values"
+    },
+    "ts-v2": {
+     "stage": "check",
+     "message": "Incomparable TLA values"
+    },
+    "rust-v1": {
+     "stage": "check",
+     "message": "Incomparable TLA values"
+    },
+    "rust-v2": {
+     "stage": "check",
+     "message": "Incomparable TLA values"
+    }
+   }
+  },
+  {
+   "name": "big_cap_noerr",
+   "expression": "({<<i, i+1>> : i \\in 0..19} \\cap {<<50, \"x\">>}) = {}",
+   "tlc": {
+    "kind": "true"
+   },
+   "observed": {
+    "ts-v1": {
+     "stage": "result",
+     "status": "complete",
+     "states": 1,
+     "generated": 2,
+     "work": 195
+    },
+    "ts-v2": {
+     "stage": "result",
+     "status": "complete",
+     "states": 1,
+     "generated": 2,
+     "work": 197
+    },
+    "rust-v1": {
+     "stage": "result",
+     "status": "complete",
+     "states": 1,
+     "generated": 2,
+     "work": 195
+    },
+    "rust-v2": {
+     "stage": "result",
+     "status": "complete",
+     "states": 1,
+     "generated": 2,
+     "work": 197
+    }
+   }
+  },
+  {
+   "name": "big_diff_err",
+   "expression": "({<<i, i+1>> : i \\in 0..19} \\ {<<5, \"x\">>}) = {}",
+   "tlc": {
+    "kind": "error",
+    "message": "Attempted to check equality of string \"x\" with non-string:"
+   },
+   "observed": {
+    "ts-v1": {
+     "stage": "check",
+     "message": "Incomparable TLA values"
+    },
+    "ts-v2": {
+     "stage": "check",
+     "message": "Incomparable TLA values"
+    },
+    "rust-v1": {
+     "stage": "check",
+     "message": "Incomparable TLA values"
+    },
+    "rust-v2": {
+     "stage": "check",
+     "message": "Incomparable TLA values"
+    }
+   }
+  },
+  {
+   "name": "big_sub_err_first",
+   "expression": "{<<5, \"x\">>} \\subseteq {<<i, i+1>> : i \\in 0..19}",
+   "tlc": {
+    "kind": "error",
+    "message": "Attempted to check equality of integer 6 with non-integer:"
+   },
+   "observed": {
+    "ts-v1": {
+     "stage": "check",
+     "message": "Incomparable TLA values"
+    },
+    "ts-v2": {
+     "stage": "check",
+     "message": "Incomparable TLA values"
+    },
+    "rust-v1": {
+     "stage": "check",
+     "message": "Incomparable TLA values"
+    },
+    "rust-v2": {
+     "stage": "check",
+     "message": "Incomparable TLA values"
+    }
+   }
+  },
+  {
+   "name": "big_cup_err",
+   "expression": "Cardinality({<<i, i+1>> : i \\in 0..19} \\cup {<<5, \"x\">>}) = 21",
+   "tlc": {
+    "kind": "error",
+    "message": "Attempted to check equality of integer 6 with non-integer:"
+   },
+   "observed": {
+    "ts-v1": {
+     "stage": "check",
+     "message": "Incomparable TLA values"
+    },
+    "ts-v2": {
+     "stage": "check",
+     "message": "Incomparable TLA values"
+    },
+    "rust-v1": {
+     "stage": "check",
+     "message": "Incomparable TLA values"
+    },
+    "rust-v2": {
+     "stage": "check",
+     "message": "Incomparable TLA values"
+    }
+   }
+  },
+  {
+   "name": "mv_tuple_typed_mid",
+   "expression": "<<1>> \\in {<<M1>>,<<M2>>,<<t_1>>}",
+   "tlc": {
+    "kind": "error",
+    "message": "Attempted to check equality of typed model value t_1 and non-model value"
+   },
+   "observed": {
+    "ts-v1": {
+     "stage": "compile",
+     "message": "literal (integers must fit signed 32 bits; model values are not strings)"
+    },
+    "ts-v2": {
+     "stage": "compile",
+     "message": "literal (integers must fit signed 32 bits; model values are not strings)"
+    },
+    "rust-v1": {
+     "stage": "check",
+     "message": "Incomparable typed model values"
+    },
+    "rust-v2": {
+     "stage": "check",
+     "message": "Incomparable typed model values"
+    }
+   }
+  },
+  {
+   "name": "mv_tuple_typed_first",
+   "expression": "<<1>> \\in {<<t_1>>,<<t_2>>}",
+   "tlc": {
+    "kind": "error",
+    "message": "Attempted to check equality of typed model value t_1 and non-model value"
+   },
+   "observed": {
+    "ts-v1": {
+     "stage": "compile",
+     "message": "literal (integers must fit signed 32 bits; model values are not strings)"
+    },
+    "ts-v2": {
+     "stage": "compile",
+     "message": "literal (integers must fit signed 32 bits; model values are not strings)"
+    },
+    "rust-v1": {
+     "stage": "check",
+     "message": "Incomparable typed model values"
+    },
+    "rust-v2": {
+     "stage": "check",
+     "message": "Incomparable typed model values"
+    }
+   }
+  },
+  {
+   "name": "mv_tuple_untyped",
+   "expression": "<<1>> \\in {<<M1>>,<<M2>>}",
+   "tlc": {
+    "kind": "false"
+   },
+   "observed": {
+    "ts-v1": {
+     "stage": "compile",
+     "message": "literal (integers must fit signed 32 bits; model values are not strings)"
+    },
+    "ts-v2": {
+     "stage": "compile",
+     "message": "literal (integers must fit signed 32 bits; model values are not strings)"
+    },
+    "rust-v1": {
+     "stage": "check",
+     "message": "Constant invariant or property is false"
+    },
+    "rust-v2": {
+     "stage": "check",
+     "message": "Constant invariant or property is false"
+    }
+   }
+  },
+  {
+   "name": "mv_tuple_hit",
+   "expression": "<<M1>> \\in {<<M1>>,<<M2>>}",
+   "tlc": {
+    "kind": "true"
+   },
+   "observed": {
+    "ts-v1": {
+     "stage": "compile",
+     "message": "literal (integers must fit signed 32 bits; model values are not strings)"
+    },
+    "ts-v2": {
+     "stage": "compile",
+     "message": "literal (integers must fit signed 32 bits; model values are not strings)"
+    },
+    "rust-v1": {
+     "stage": "result",
+     "status": "complete",
+     "states": 1,
+     "generated": 2,
+     "work": 14
+    },
+    "rust-v2": {
+     "stage": "result",
+     "status": "complete",
+     "states": 1,
+     "generated": 2,
+     "work": 16
+    }
+   }
+  },
+  {
+   "name": "mv_typed_tuple_hit",
+   "expression": "<<t_1>> \\in {<<t_1>>,<<t_2>>}",
+   "tlc": {
+    "kind": "true"
+   },
+   "observed": {
+    "ts-v1": {
+     "stage": "compile",
+     "message": "literal (integers must fit signed 32 bits; model values are not strings)"
+    },
+    "ts-v2": {
+     "stage": "compile",
+     "message": "literal (integers must fit signed 32 bits; model values are not strings)"
+    },
+    "rust-v1": {
+     "stage": "result",
+     "status": "complete",
+     "states": 1,
+     "generated": 2,
+     "work": 14
+    },
+    "rust-v2": {
+     "stage": "result",
+     "status": "complete",
+     "states": 1,
+     "generated": 2,
+     "work": 16
+    }
+   }
+  },
+  {
+   "name": "mv_typed_other_hit",
+   "expression": "<<u_1>> \\in {<<t_1>>,<<t_2>>}",
+   "tlc": {
+    "kind": "error",
+    "message": "Attempted to check equality of the differently-typed model values t_1 and u_1"
+   },
+   "observed": {
+    "ts-v1": {
+     "stage": "compile",
+     "message": "literal (integers must fit signed 32 bits; model values are not strings)"
+    },
+    "ts-v2": {
+     "stage": "compile",
+     "message": "literal (integers must fit signed 32 bits; model values are not strings)"
+    },
+    "rust-v1": {
+     "stage": "check",
+     "message": "Incomparable typed model values"
+    },
+    "rust-v2": {
+     "stage": "check",
+     "message": "Incomparable typed model values"
+    }
+   }
+  },
+  {
+   "name": "mv_set_with_typed",
+   "expression": "{1} \\in {{t_1},{t_2}}",
+   "tlc": {
+    "kind": "error",
+    "message": "Attempted to check equality of typed model value t_1 and non-model value"
+   },
+   "observed": {
+    "ts-v1": {
+     "stage": "compile",
+     "message": "literal (integers must fit signed 32 bits; model values are not strings)"
+    },
+    "ts-v2": {
+     "stage": "compile",
+     "message": "literal (integers must fit signed 32 bits; model values are not strings)"
+    },
+    "rust-v1": {
+     "stage": "check",
+     "message": "Incomparable typed model values"
+    },
+    "rust-v2": {
+     "stage": "check",
+     "message": "Incomparable typed model values"
+    }
+   }
+  },
+  {
+   "name": "mv_cap_tuple",
+   "expression": "({<<1>>} \\cap {<<M1>>,<<M2>>,<<t_1>>}) = {}",
+   "tlc": {
+    "kind": "error",
+    "message": "Attempted to check equality of typed model value t_1 and non-model value"
+   },
+   "observed": {
+    "ts-v1": {
+     "stage": "compile",
+     "message": "literal (integers must fit signed 32 bits; model values are not strings)"
+    },
+    "ts-v2": {
+     "stage": "compile",
+     "message": "literal (integers must fit signed 32 bits; model values are not strings)"
+    },
+    "rust-v1": {
+     "stage": "check",
+     "message": "Incomparable typed model values"
+    },
+    "rust-v2": {
+     "stage": "check",
+     "message": "Incomparable typed model values"
+    }
+   }
+  },
+  {
+   "name": "mv_cap_tuple_typed",
+   "expression": "({<<1>>} \\cap {<<t_1>>,<<t_2>>}) = {}",
+   "tlc": {
+    "kind": "error",
+    "message": "Attempted to check equality of typed model value t_1 and non-model value"
+   },
+   "observed": {
+    "ts-v1": {
+     "stage": "compile",
+     "message": "literal (integers must fit signed 32 bits; model values are not strings)"
+    },
+    "ts-v2": {
+     "stage": "compile",
+     "message": "literal (integers must fit signed 32 bits; model values are not strings)"
+    },
+    "rust-v1": {
+     "stage": "check",
+     "message": "Incomparable typed model values"
+    },
+    "rust-v2": {
+     "stage": "check",
+     "message": "Incomparable typed model values"
+    }
+   }
+  },
+  {
+   "name": "mv_cup_tuple",
+   "expression": "Cardinality({<<1>>} \\cup {<<t_1>>,<<t_2>>}) = 3",
+   "tlc": {
+    "kind": "error",
+    "message": "Attempted to check equality of the typed model value t_1 and the non-model value"
+   },
+   "observed": {
+    "ts-v1": {
+     "stage": "compile",
+     "message": "literal (integers must fit signed 32 bits; model values are not strings)"
+    },
+    "ts-v2": {
+     "stage": "compile",
+     "message": "literal (integers must fit signed 32 bits; model values are not strings)"
+    },
+    "rust-v1": {
+     "stage": "check",
+     "message": "Incomparable typed model values"
+    },
+    "rust-v2": {
+     "stage": "check",
+     "message": "Incomparable typed model values"
+    }
+   }
+  },
+  {
+   "name": "mv_str_vs_model",
+   "expression": "\"a\" \\in {M1, M2}",
+   "tlc": {
+    "kind": "false"
+   },
+   "observed": {
+    "ts-v1": {
+     "stage": "compile",
+     "message": "literal (integers must fit signed 32 bits; model values are not strings)"
+    },
+    "ts-v2": {
+     "stage": "compile",
+     "message": "literal (integers must fit signed 32 bits; model values are not strings)"
+    },
+    "rust-v1": {
+     "stage": "check",
+     "message": "Constant invariant or property is false"
+    },
+    "rust-v2": {
+     "stage": "check",
+     "message": "Constant invariant or property is false"
+    }
+   }
+  },
+  {
+   "name": "mv_str_vs_typed",
+   "expression": "\"a\" \\in {t_1, t_2}",
+   "tlc": {
+    "kind": "error",
+    "message": "Attempted to check equality of typed model value t_1 and non-model value"
+   },
+   "observed": {
+    "ts-v1": {
+     "stage": "compile",
+     "message": "literal (integers must fit signed 32 bits; model values are not strings)"
+    },
+    "ts-v2": {
+     "stage": "compile",
+     "message": "literal (integers must fit signed 32 bits; model values are not strings)"
+    },
+    "rust-v1": {
+     "stage": "check",
+     "message": "Incomparable typed model values"
+    },
+    "rust-v2": {
+     "stage": "check",
+     "message": "Incomparable typed model values"
+    }
+   }
+  },
+  {
+   "name": "mv_typed_before_untyped_miss",
+   "expression": "<<1>> \\in {<<A_1>>,<<M1>>,<<M2>>,<<M3>>}",
+   "tlc": {
+    "kind": "error",
+    "message": "Attempted to check equality of typed model value A_1 and non-model value"
+   },
+   "observed": {
+    "ts-v1": {
+     "stage": "compile",
+     "message": "literal (integers must fit signed 32 bits; model values are not strings)"
+    },
+    "ts-v2": {
+     "stage": "compile",
+     "message": "literal (integers must fit signed 32 bits; model values are not strings)"
+    },
+    "rust-v1": {
+     "stage": "check",
+     "message": "Incomparable typed model values"
+    },
+    "rust-v2": {
+     "stage": "check",
+     "message": "Incomparable typed model values"
+    }
+   }
+  },
+  {
+   "name": "mv_typed_before_untyped_cap",
+   "expression": "({<<1>>} \\cap {<<A_1>>,<<M1>>,<<M2>>,<<M3>>}) = {}",
+   "tlc": {
+    "kind": "error",
+    "message": "Attempted to check equality of typed model value A_1 and non-model value"
+   },
+   "observed": {
+    "ts-v1": {
+     "stage": "compile",
+     "message": "literal (integers must fit signed 32 bits; model values are not strings)"
+    },
+    "ts-v2": {
+     "stage": "compile",
+     "message": "literal (integers must fit signed 32 bits; model values are not strings)"
+    },
+    "rust-v1": {
+     "stage": "check",
+     "message": "Incomparable typed model values"
+    },
+    "rust-v2": {
+     "stage": "check",
+     "message": "Incomparable typed model values"
+    }
+   }
+  },
+  {
+   "name": "mv_typed_before_untyped_sub",
+   "expression": "{<<1>>} \\subseteq {<<A_1>>,<<M1>>,<<M2>>,<<M3>>}",
+   "tlc": {
+    "kind": "error",
+    "message": "Attempted to check equality of typed model value A_1 and non-model value"
+   },
+   "observed": {
+    "ts-v1": {
+     "stage": "compile",
+     "message": "literal (integers must fit signed 32 bits; model values are not strings)"
+    },
+    "ts-v2": {
+     "stage": "compile",
+     "message": "literal (integers must fit signed 32 bits; model values are not strings)"
+    },
+    "rust-v1": {
+     "stage": "check",
+     "message": "Incomparable typed model values"
+    },
+    "rust-v2": {
+     "stage": "check",
+     "message": "Incomparable typed model values"
+    }
+   }
+  },
+  {
+   "name": "mv_typed_before_untyped_cup",
+   "expression": "Cardinality({<<1>>} \\cup {<<A_1>>,<<M1>>,<<M2>>,<<M3>>}) = 5",
+   "tlc": {
+    "kind": "error",
+    "message": "Attempted to check equality of the typed model value A_1 and the non-model value"
+   },
+   "observed": {
+    "ts-v1": {
+     "stage": "compile",
+     "message": "literal (integers must fit signed 32 bits; model values are not strings)"
+    },
+    "ts-v2": {
+     "stage": "compile",
+     "message": "literal (integers must fit signed 32 bits; model values are not strings)"
+    },
+    "rust-v1": {
+     "stage": "check",
+     "message": "Incomparable typed model values"
+    },
+    "rust-v2": {
+     "stage": "check",
+     "message": "Incomparable typed model values"
+    }
+   }
+  },
+  {
+   "name": "mv_typed_before_untyped_set_miss",
+   "expression": "1 \\in {A_1, M1, M2, M3}",
+   "tlc": {
+    "kind": "error",
+    "message": "Attempted to check equality of typed model value A_1 and non-model value"
+   },
+   "observed": {
+    "ts-v1": {
+     "stage": "compile",
+     "message": "literal (integers must fit signed 32 bits; model values are not strings)"
+    },
+    "ts-v2": {
+     "stage": "compile",
+     "message": "literal (integers must fit signed 32 bits; model values are not strings)"
+    },
+    "rust-v1": {
+     "stage": "check",
+     "message": "Incomparable typed model values"
+    },
+    "rust-v2": {
+     "stage": "check",
+     "message": "Incomparable typed model values"
+    }
+   }
+  }
+ ],
+ "reproductions": [
+  {
+   "name": "cap",
+   "observed": {
+    "ts-v1": {
+     "stage": "result",
+     "status": "complete",
+     "states": 36,
+     "generated": 61,
+     "work": 13708
+    },
+    "ts-v2": {
+     "stage": "result",
+     "status": "complete",
+     "states": 36,
+     "generated": 61,
+     "work": 19576
+    },
+    "rust-v1": {
+     "stage": "result",
+     "status": "complete",
+     "states": 36,
+     "generated": 61,
+     "work": 13708
+    },
+    "rust-v2": {
+     "stage": "result",
+     "status": "complete",
+     "states": 36,
+     "generated": 61,
+     "work": 19576
+    }
+   }
+  },
+  {
+   "name": "cup",
+   "observed": {
+    "ts-v1": {
+     "stage": "result",
+     "status": "complete",
+     "states": 36,
+     "generated": 61,
+     "work": 13476
+    },
+    "ts-v2": {
+     "stage": "result",
+     "status": "complete",
+     "states": 36,
+     "generated": 61,
+     "work": 19344
+    },
+    "rust-v1": {
+     "stage": "result",
+     "status": "complete",
+     "states": 36,
+     "generated": 61,
+     "work": 13476
+    },
+    "rust-v2": {
+     "stage": "result",
+     "status": "complete",
+     "states": 36,
+     "generated": 61,
+     "work": 19344
+    }
+   }
+  },
+  {
+   "name": "eq",
+   "observed": {
+    "ts-v1": {
+     "stage": "result",
+     "status": "complete",
+     "states": 36,
+     "generated": 61,
+     "work": 12062
+    },
+    "ts-v2": {
+     "stage": "result",
+     "status": "complete",
+     "states": 36,
+     "generated": 61,
+     "work": 17930
+    },
+    "rust-v1": {
+     "stage": "result",
+     "status": "complete",
+     "states": 36,
+     "generated": 61,
+     "work": 12062
+    },
+    "rust-v2": {
+     "stage": "result",
+     "status": "complete",
+     "states": 36,
+     "generated": 61,
+     "work": 17930
+    }
+   }
+  },
+  {
+   "name": "full",
+   "observed": {
+    "ts-v1": {
+     "stage": "result",
+     "status": "complete",
+     "states": 36,
+     "generated": 61,
+     "work": 38244
+    },
+    "ts-v2": {
+     "stage": "result",
+     "status": "complete",
+     "states": 36,
+     "generated": 61,
+     "work": 55776
+    },
+    "rust-v1": {
+     "stage": "result",
+     "status": "complete",
+     "states": 36,
+     "generated": 61,
+     "work": 38244
+    },
+    "rust-v2": {
+     "stage": "result",
+     "status": "complete",
+     "states": 36,
+     "generated": 61,
+     "work": 55776
+    }
+   }
+  }
+ ]
+}

@@ -1,5 +1,7 @@
 use rtlc::{CoreError, SafetyBounds, SafetyProgram, SafetyResult};
 use serde_json::{Value, json};
+use std::alloc::{GlobalAlloc, Layout, System};
+use std::cell::Cell;
 
 #[path = "../examples/counter.rs"]
 mod counter;
@@ -1101,7 +1103,11 @@ fn a_source_set_with_mixed_field_kinds_is_refused_before_the_fold_is_admitted() 
     ]);
     for version in [1, 2] {
         let program = fold_program(version, &int(0), &mixed, &body, &int(2));
-        assert_eq!(refusal(&program), RECORDS, "v{version} mixed");
+        assert_eq!(
+            refusal(&program),
+            "Incomparable TLA values in record fields",
+            "v{version} mixed"
+        );
         let program = fold_program(version, &int(0), &compatible, &body, &int(2));
         assert!(
             holds(&program, "compatible source"),
@@ -1124,7 +1130,10 @@ fn a_singleton_source_holding_a_set_of_incomparable_records_is_refused() {
     for version in [1, 2] {
         let program = fold_program(version, &int(0), &set(vec![mixed.clone()]), &body, &int(1));
         let message = refusal(&program);
-        assert_eq!(message, RECORDS, "v{version}");
+        assert_eq!(
+            message, "Incomparable TLA values in record fields",
+            "v{version}"
+        );
     }
 }
 
@@ -2134,7 +2143,11 @@ fn a_selector_over_a_source_with_mixed_field_kinds_is_refused() {
     ]);
     for version in [1, 2] {
         let program = fold_program(version, &int(-1), &mixed_kinds, &by_tag, &int(0));
-        assert_eq!(refusal(&program), RECORDS, "v{version} mixed kinds");
+        assert_eq!(
+            refusal(&program),
+            "Incomparable TLA values in record fields",
+            "v{version} mixed kinds"
+        );
         let program = fold_program(
             version,
             &int(-1),
@@ -2212,4 +2225,123 @@ fn a_root_call_that_does_not_pass_the_fold_slots_in_order_is_still_walked() {
         &int(0),
     );
     assert_eq!(refusal(&reads_accumulator), RECORDS);
+}
+
+thread_local! {
+    static ALLOCATED: Cell<usize> = const { Cell::new(0) };
+}
+
+struct CountingAllocator;
+
+unsafe impl GlobalAlloc for CountingAllocator {
+    unsafe fn alloc(&self, layout: Layout) -> *mut u8 {
+        let _ = ALLOCATED.try_with(|total| total.set(total.get() + layout.size()));
+        unsafe { System.alloc(layout) }
+    }
+
+    unsafe fn dealloc(&self, pointer: *mut u8, layout: Layout) {
+        unsafe { System.dealloc(pointer, layout) }
+    }
+
+    unsafe fn realloc(&self, pointer: *mut u8, layout: Layout, new_size: usize) -> *mut u8 {
+        let _ = ALLOCATED.try_with(|total| total.set(total.get() + new_size));
+        unsafe { System.realloc(pointer, layout, new_size) }
+    }
+}
+
+#[global_allocator]
+static ALLOCATOR: CountingAllocator = CountingAllocator;
+
+fn allocated_by_check(program: &SafetyProgram, budget: u64) -> (usize, String) {
+    let before = ALLOCATED.with(Cell::get);
+    let result = program.check(bounds(budget)).unwrap();
+    (ALLOCATED.with(Cell::get) - before, result.status)
+}
+
+#[test]
+fn a_shape_check_with_too_little_budget_does_not_allocate_for_the_width() {
+    let width = 20_000;
+    let program = wide_pair(width);
+    let work = program.check(bounds(100_000_000)).unwrap().work;
+    let (before, before_status) = allocated_by_check(&program, work * 6 / 10);
+    let (inside, inside_status) = allocated_by_check(&program, work * 7 / 10);
+    assert_eq!(
+        (before_status.as_str(), inside_status.as_str()),
+        ("bounded", "bounded")
+    );
+    assert!(inside - before < 24 * width as usize, "{before} {inside}");
+}
+
+fn reordered_chain(calls_below_root: usize) -> SafetyProgram {
+    let mut definitions = Vec::new();
+    for index in 0..calls_below_root {
+        definitions.push(callee(
+            index,
+            2,
+            0,
+            call(index + 1, vec![parameter(0), parameter(1)], vec![]),
+        ));
+    }
+    definitions.push(callee(
+        calls_below_root,
+        2,
+        0,
+        when(s_is(parameter(0), 1), at(parameter(0), "p"), parameter(1)),
+    ));
+    rooted(
+        call(0, vec![bound(1), bound(0)], vec![]),
+        definitions,
+        &int(3),
+    )
+}
+
+#[test]
+fn the_call_limit_below_a_reordered_root_call_is_the_same_as_below_a_canonical_one() {
+    assert!(holds(&reordered_chain(64), "64 calls"));
+    assert_eq!(refusal(&reordered_chain(65)), RECORDS);
+}
+
+fn branching_chain(levels: usize) -> SafetyProgram {
+    let parameters = levels + 3;
+    let arguments = |level: usize, toggled: Option<usize>| -> Vec<Value> {
+        (0..parameters)
+            .map(|slot| match toggled {
+                Some(target) if slot == target => parameter(0),
+                _ if level == 0 && slot > 1 => parameter(1),
+                _ => parameter(slot),
+            })
+            .collect()
+    };
+    let forwarding = |level: usize| {
+        let toggled = level + 2;
+        let wide = |arguments: Vec<Value>| call(level + 1, arguments, vec![]);
+        callee(
+            level,
+            if level == 0 { 2 } else { parameters },
+            0,
+            when(
+                s_is(parameter(1), 1),
+                wide(arguments(level, None)),
+                wide(arguments(level, Some(toggled))),
+            ),
+        )
+    };
+    let mut definitions: Vec<Value> = (0..levels).map(forwarding).collect();
+    definitions.push(callee(
+        levels,
+        parameters,
+        0,
+        when(s_is(parameter(1), 1), at(parameter(1), "p"), parameter(0)),
+    ));
+    rooted(
+        call(0, vec![bound(0), bound(1)], vec![]),
+        definitions,
+        &int(3),
+    )
+}
+
+#[test]
+fn a_selector_walk_over_many_reference_layouts_is_bounded() {
+    assert!(holds(&branching_chain(3), "3 levels"));
+    assert_eq!(refusal(&branching_chain(16)), RECORDS);
 }

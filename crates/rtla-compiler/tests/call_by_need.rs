@@ -178,18 +178,18 @@ fn v1_layers_cost_three_work_per_level() {
 }
 
 #[test]
-fn v3_let_chains_double_their_work_per_level() {
+fn v3_let_chains_add_two_work_per_level() {
     assert_clean(exact_work_cells(
         "V3",
         CONFIG,
         &[
             (1, 8),
-            (2, 12),
-            (6, 132),
-            (10, 2_052),
-            (14, 32_772),
-            (18, 524_292),
-            (22, 8_388_612),
+            (2, 10),
+            (6, 18),
+            (10, 26),
+            (14, 34),
+            (18, 42),
+            (22, 50),
         ],
         &layers_v3,
     ));
@@ -225,18 +225,14 @@ fn v4_let_record_layers_cost_one_hundred_thirty_seven_work_per_level() {
 }
 
 #[test]
-fn sharing_work_chains_double_their_work_per_level() {
+fn sharing_work_chains_add_two_work_per_level() {
     let config = "INIT Init\nNEXT Next\nINVARIANT Safe\nCHECK_DEADLOCK FALSE\n";
     assert_clean(exact_work_cells(
         "sharing-work",
         config,
-        &[(0, 8), (1, 12), (2, 20), (3, 36), (8, 1_028)],
+        &[(0, 8), (1, 10), (2, 12), (3, 14), (8, 24), (60, 128)],
         &sharing_work,
     ));
-    assert_eq!(
-        outcome(sharing_work(60), config, 256),
-        "bounded/work work=256"
-    );
 }
 
 #[test]
@@ -253,8 +249,16 @@ fn layers_next_to_the_nesting_limit_keep_their_work_formulas() {
             layers_v1(84),
             "complete states=1 generated=2 work=259",
         ),
-        ("V3 35", layers_v3(35), "bounded/work work=1000000"),
-        ("V3 36", layers_v3(36), "bounded/work work=1000000"),
+        (
+            "V3 35",
+            layers_v3(35),
+            "complete states=1 generated=2 work=76",
+        ),
+        (
+            "V3 36",
+            layers_v3(36),
+            "complete states=1 generated=2 work=78",
+        ),
         (
             "V2 41",
             layers_record(41, STEP_V2),
@@ -366,4 +370,15 @@ fn shared_value_exclusions_keep_the_meaning_of_the_specification() {
         }
     }
     assert_clean(found);
+}
+
+#[test]
+fn chains_of_closed_nullary_lets_fit_a_linear_work_budget() {
+    for depth in [14, 35] {
+        let result = outcome(layers_v3(depth), CONFIG, 1000);
+        assert!(
+            result.starts_with("complete states=1 generated=2 work="),
+            "{result}"
+        );
+    }
 }

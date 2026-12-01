@@ -9,7 +9,6 @@ import {
   parallelCell,
   refusalCells,
   sharingCells,
-  sharingExhaustionBudget,
   sharingWork,
 } from "../../evals/experiments/call-by-need/sources.js";
 import {
@@ -129,8 +128,16 @@ const exhausted = (work: number): Outcome => ({
   work,
 });
 
+const currentLayerCells = [
+  ...layerCells.filter(({ label }) => !label.startsWith("V3 ")),
+  ...[...layerCells, ...exhaustionCells]
+    .filter(({ label }) => label.startsWith("V3 "))
+    .map((cell) => ({ ...cell, work: 2 * Number(cell.label.slice(3)) + 6 })),
+  ...boundaryCells,
+];
+
 for (const path of paths)
-  for (const cell of [...layerCells, ...boundaryCells])
+  for (const cell of currentLayerCells)
     test(`call by need ${cell.label} costs exactly ${cell.work} on ${path.label}`, async () => {
       assert.deepEqual(
         await outcomeWithin(path, cell.input, cell.work),
@@ -139,15 +146,6 @@ for (const path of paths)
       assert.deepEqual(
         await outcomeWithin(path, cell.input, cell.work - 1),
         exhausted(cell.work - 1),
-      );
-    });
-
-for (const path of paths)
-  for (const cell of exhaustionCells)
-    test(`call by need ${cell.label} exhausts the work budget on ${path.label}`, async () => {
-      assert.deepEqual(
-        await outcomeWithin(path, cell.input, bounds.maxWork),
-        exhausted(bounds.maxWork),
       );
     });
 
@@ -172,22 +170,17 @@ for (const path of paths)
     });
 
 for (const path of paths)
-  for (const [depth, work] of sharingCells)
-    test(`call by need sharing-work-${depth} ${work === null ? `exhausts maxWork ${sharingExhaustionBudget}` : `costs exactly ${work}`} on ${path.label}`, async () => {
+  for (const [depth] of sharingCells) {
+    const work = 2 * depth + 8;
+    test(`call by need sharing-work-${depth} costs exactly ${work} on ${path.label}`, async () => {
       const input = sharingWork(depth);
-      if (work === null) {
-        assert.deepEqual(
-          await outcomeWithin(path, input, sharingExhaustionBudget),
-          exhausted(sharingExhaustionBudget),
-        );
-        return;
-      }
       assert.deepEqual(await outcomeWithin(path, input, work), completes(work));
       assert.deepEqual(
         await outcomeWithin(path, input, work - 1),
         exhausted(work - 1),
       );
     });
+  }
 
 for (const path of paths) {
   test(`call by need P (parallel-expansion input, sequential check) costs exactly ${parallelCell.work} on ${path.label}`, async () => {

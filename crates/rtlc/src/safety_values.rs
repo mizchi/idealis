@@ -77,6 +77,7 @@ pub(crate) struct Arena<'a> {
     base: Option<&'a Arena<'a>>,
     prepared: Option<&'a PreparedProgram>,
     constants: Vec<Option<Scalar>>,
+    pub(crate) nullary_values: HashMap<usize, Scalar>,
     offset: usize,
     #[cfg(not(target_arch = "wasm32"))]
     budget: Option<(&'a WorkBudget, usize)>,
@@ -85,6 +86,7 @@ pub(crate) struct Arena<'a> {
     #[cfg(not(target_arch = "wasm32"))]
     aliases: Vec<Arc<FunctionDomain>>,
     extents: Vec<Extent>,
+    holds_model_value: bool,
     index: HashMap<u64, u32, BuildHasherDefault<ValueHasher>>,
     links: Vec<Option<u32>>,
     data: HashMap<Value, Scalar>,
@@ -96,6 +98,29 @@ pub(crate) struct Arena<'a> {
     pub(crate) reads_next: bool,
 }
 
+#[cfg(test)]
+pub(crate) mod candidates {
+    use std::cell::Cell;
+
+    thread_local! {
+        static EXAMINED: Cell<u64> = const { Cell::new(0) };
+    }
+
+    pub(crate) fn count() {
+        EXAMINED.with(|examined| examined.set(examined.get() + 1));
+    }
+
+    pub(crate) fn take() -> u64 {
+        EXAMINED.with(|examined| examined.replace(0))
+    }
+}
+
+#[cfg(not(test))]
+mod candidates {
+    #[inline(always)]
+    pub(super) fn count() {}
+}
+
 impl<'scope> Arena<'scope> {
     pub fn new(maximum: u64) -> Self {
         Self {
@@ -104,6 +129,7 @@ impl<'scope> Arena<'scope> {
             base: None,
             prepared: None,
             constants: Vec::new(),
+            nullary_values: HashMap::new(),
             offset: 0,
             #[cfg(not(target_arch = "wasm32"))]
             budget: None,
@@ -112,6 +138,7 @@ impl<'scope> Arena<'scope> {
             #[cfg(not(target_arch = "wasm32"))]
             aliases: Vec::new(),
             extents: vec![],
+            holds_model_value: false,
             index: HashMap::default(),
             links: vec![],
             data: HashMap::new(),
@@ -498,12 +525,34 @@ impl<'scope> Arena<'scope> {
         let index = u32::try_from(self.offset + self.cells.len())
             .map_err(|_| CoreError::protocol("Value store exhausted"))?;
         self.links.push(self.index.insert(hash, index));
+        self.holds_model_value |= matches!(cell, Cell::ModelValue(_));
         self.cells.push(cell);
         self.extents.push(extent);
         Ok(Scalar::Ref(index))
     }
     pub fn string(&mut self, value: String) -> Result<Scalar, CoreError> {
         self.intern(Cell::String(value))
+    }
+    pub fn string_ref(&mut self, value: &str) -> Result<Scalar, CoreError> {
+        let mut hasher = ValueHasher::default();
+        std::mem::discriminant(&Cell::String(String::new())).hash(&mut hasher);
+        value.hash(&mut hasher);
+        let hash = hasher.finish();
+        if let Some(index) = self.find_string(hash, value) {
+            return Ok(Scalar::Ref(index));
+        }
+        self.insert_new(Cell::String(value.to_owned()), hash, true)
+    }
+    fn find_string(&self, hash: u64, value: &str) -> Option<u32> {
+        let mut candidate = self.index.get(&hash).copied();
+        while let Some(index) = candidate {
+            let local = index as usize - self.offset;
+            if matches!(&self.cells[local], Cell::String(text) if text == value) {
+                return Some(index);
+            }
+            candidate = self.links[local];
+        }
+        self.base.and_then(|base| base.find_string(hash, value))
     }
     pub fn data(&mut self, value: &Value) -> Result<Scalar, CoreError> {
         if let Some(result) = self
@@ -677,23 +726,26 @@ impl<'scope> Arena<'scope> {
         if matches!(left, Scalar::Int(_) | Scalar::Bool(_)) {
             return Ok(());
         }
-        let pairs: Vec<(Scalar, Scalar)> = match (self.cell(left), self.cell(right)) {
+        match (self.cell(left), self.cell(right)) {
             (Ok(Cell::Set(left)), Ok(Cell::Set(right))) if left.len() == right.len() => {
-                left.iter().copied().zip(right.iter().copied()).collect()
+                for (left, right) in left.iter().copied().zip(right.iter().copied()) {
+                    self.comparable(left, right)?;
+                    if self.total(left, right) != Ordering::Equal {
+                        break;
+                    }
+                }
             }
             (Ok(Cell::Function(left)), Ok(Cell::Function(right))) if left.len() == right.len() => {
-                left.iter()
-                    .zip(right.iter())
-                    .flat_map(|(left, right)| [(left.0, right.0), (left.1, right.1)])
-                    .collect()
+                'entries: for (left, right) in left.iter().zip(right.iter()) {
+                    for (left, right) in [(left.0, right.0), (left.1, right.1)] {
+                        self.comparable(left, right)?;
+                        if self.total(left, right) != Ordering::Equal {
+                            break 'entries;
+                        }
+                    }
+                }
             }
-            _ => vec![],
-        };
-        for (left, right) in pairs {
-            self.comparable(left, right)?;
-            if self.total(left, right) != Ordering::Equal {
-                break;
-            }
+            _ => {}
         }
         Ok(())
     }
@@ -748,30 +800,107 @@ impl<'scope> Arena<'scope> {
         values = self.ordered(values)?;
         self.intern(Cell::Set(values))
     }
+    pub(crate) fn choose_needs_intern_ids(&mut self, value: Scalar) -> Result<bool, CoreError> {
+        if !matches!(value, Scalar::Ref(_)) {
+            return Ok(false);
+        }
+        let mut pending = vec![value];
+        let mut visited = HashSet::new();
+        while let Some(value) = pending.pop() {
+            let Scalar::Ref(index) = value else { continue };
+            if !visited.insert(index) {
+                continue;
+            }
+            let width = match self.cell(value)? {
+                Cell::String(_) => return Ok(true),
+                Cell::Set(values) => values.len(),
+                Cell::Function(entries) => entries.len() * 2,
+                Cell::ModelValue(_) => 0,
+            };
+            self.consume(width + 1)?;
+            match self.cell(value)? {
+                Cell::Set(values) => pending.extend(values),
+                Cell::Function(entries) => {
+                    for (key, element) in entries.iter() {
+                        pending.extend([key, element]);
+                    }
+                }
+                _ => {}
+            }
+        }
+        Ok(false)
+    }
     pub fn ordered(&self, mut values: Vec<Scalar>) -> Result<Vec<Scalar>, CoreError> {
         values.sort_by(|left, right| self.total(*left, *right));
         for pair in values.windows(2) {
             self.comparable(pair[0], pair[1])?;
         }
         values.dedup();
+        self.require_matching_record_field_kinds(&values)?;
         Ok(values)
     }
+    /// TLC compares records in field-name intern order. Every corresponding
+    /// field in a shared layout can be the first field it compares.
+    fn require_matching_record_field_kinds(&self, values: &[Scalar]) -> Result<(), CoreError> {
+        if values.len() < 2 {
+            return Ok(());
+        }
+        let mut first_domain = None;
+        let mut first_kinds = [0; 64];
+        let mut other_kinds = HashMap::new();
+        for value in values {
+            if !matches!(value, Scalar::Ref(_)) {
+                continue;
+            }
+            let Ok(Cell::Function(record)) = self.cell(*value) else {
+                continue;
+            };
+            if record.is_empty()
+                || !record
+                    .domain
+                    .keys
+                    .iter()
+                    .all(|key| matches!(key, Scalar::Ref(_)) && self.text(*key).is_some())
+            {
+                continue;
+            }
+            let domain = record.domain.keys.as_ptr();
+            let kinds = if record.len() <= first_kinds.len()
+                && *first_domain.get_or_insert(domain) == domain
+            {
+                &mut first_kinds[..record.len()]
+            } else {
+                other_kinds
+                    .entry(domain)
+                    .or_insert_with(|| vec![0; record.len()])
+            };
+            for (kind, field) in kinds.iter_mut().zip(record.values()) {
+                let rank = self.rank(field);
+                // Model values have distinct compatibility rules.
+                if rank != 0 {
+                    if *kind != 0 && *kind != rank {
+                        return Err(CoreError::protocol(
+                            "Incomparable TLA values in record fields",
+                        ));
+                    }
+                    *kind = rank;
+                }
+            }
+        }
+        Ok(())
+    }
     pub fn tuple(&mut self, values: Vec<Scalar>) -> Result<Scalar, CoreError> {
-        self.function(
-            values
-                .into_iter()
-                .enumerate()
-                .map(|(index, value)| {
-                    Ok((
-                        Scalar::Int(
-                            i32::try_from(index + 1)
-                                .map_err(|_| CoreError::protocol("Sequence too long"))?,
-                        ),
-                        value,
-                    ))
-                })
-                .collect::<Result<_, CoreError>>()?,
-        )
+        let mut entries = Vec::with_capacity(values.len());
+        for (index, value) in values.into_iter().enumerate() {
+            entries.push((
+                Scalar::Int(
+                    i32::try_from(index + 1)
+                        .map_err(|_| CoreError::protocol("Sequence too long"))?,
+                ),
+                value,
+            ));
+        }
+        self.function(entries)
     }
     fn find_domain(&self, hash: u64, keys: &[Scalar]) -> Option<Arc<FunctionDomain>> {
         self.domains
@@ -1261,16 +1390,19 @@ impl<'scope> Arena<'scope> {
         left: Scalar,
         right: Scalar,
     ) -> Result<Option<(Scalar, Scalar, Scalar)>, CoreError> {
+        let width = match (self.cell(left), self.cell(right)) {
+            (Ok(Cell::Function(left)), Ok(Cell::Function(right))) if left.len() == right.len() => {
+                left.len()
+            }
+            _ => return Ok(None),
+        };
+        self.consume(width)?;
         let (Ok(Cell::Function(left)), Ok(Cell::Function(right))) =
             (self.cell(left), self.cell(right))
         else {
             return Ok(None);
         };
-        if left.len() != right.len() {
-            return Ok(None);
-        }
         let pairs: Vec<_> = left.iter().zip(right.iter()).collect();
-        self.consume(pairs.len())?;
         let mut differing = None;
         for ((left_key, left_value), (right_key, right_value)) in pairs {
             if !self.equal(left_key, right_key)? {
@@ -1297,6 +1429,12 @@ impl<'scope> Arena<'scope> {
                 continue;
             }
             self.tick()?;
+            let width = match self.cell(value)? {
+                Cell::String(_) | Cell::ModelValue(_) => return Ok(false),
+                Cell::Set(members) => members.len(),
+                Cell::Function(entries) => entries.len() * 2,
+            };
+            self.consume(width)?;
             let children: Vec<Scalar> = match self.cell(value)? {
                 Cell::String(_) | Cell::ModelValue(_) => return Ok(false),
                 Cell::Set(members) => members.to_vec(),
@@ -1314,7 +1452,6 @@ impl<'scope> Arena<'scope> {
                         .collect()
                 }
             };
-            self.consume(children.len())?;
             pending.extend(children);
         }
         Ok(true)
@@ -1359,9 +1496,36 @@ impl<'scope> Arena<'scope> {
         let Cell::Set(values) = self.cell(set)? else {
             return Err(CoreError::protocol("Membership requires a finite set"));
         };
+        if self.orders_totally(values) {
+            return self.search(value, values);
+        }
         for candidate in values {
+            candidates::count();
             if self.equal(value, *candidate)? {
                 return Ok(true);
+            }
+        }
+        Ok(false)
+    }
+    fn holds_model_value(&self) -> bool {
+        self.holds_model_value || self.base.is_some_and(Arena::holds_model_value)
+    }
+    fn orders_totally(&self, values: &[Scalar]) -> bool {
+        !values.is_empty() && !self.holds_model_value()
+    }
+    fn search(&self, value: Scalar, values: &[Scalar]) -> Result<bool, CoreError> {
+        let (mut low, mut high) = (0, values.len());
+        while low < high {
+            let middle = low + (high - low) / 2;
+            let candidate = values[middle];
+            candidates::count();
+            if self.equal(value, candidate)? {
+                return Ok(true);
+            }
+            if self.total(value, candidate) == Ordering::Less {
+                high = middle;
+            } else {
+                low = middle + 1;
             }
         }
         Ok(false)
@@ -1385,6 +1549,18 @@ impl<'scope> Arena<'scope> {
     pub fn entries(&self, function: Scalar) -> Result<Vec<(Scalar, Scalar)>, CoreError> {
         match self.cell(function)? {
             Cell::Function(values) => Ok(values.iter().collect()),
+            _ => Err(CoreError::protocol("Expected a function")),
+        }
+    }
+    pub fn sole_key(&self, function: Scalar) -> Result<Option<Scalar>, CoreError> {
+        match self.cell(function)? {
+            Cell::Function(values) => {
+                let mut entries = values.iter();
+                Ok(match (entries.next(), entries.next()) {
+                    (Some((key, _)), None) => Some(key),
+                    _ => None,
+                })
+            }
             _ => Err(CoreError::protocol("Expected a function")),
         }
     }
