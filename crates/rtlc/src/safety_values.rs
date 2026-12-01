@@ -988,6 +988,12 @@ impl<'scope> Arena<'scope> {
         let function = self.make_function(values);
         self.intern(Cell::Function(function))
     }
+    pub fn set_len(&self, value: Scalar) -> Option<usize> {
+        let Ok(Cell::Set(values)) = self.cell(value) else {
+            return None;
+        };
+        Some(values.len())
+    }
     pub fn members(&self, value: Scalar) -> Result<Vec<Scalar>, CoreError> {
         match self.cell(value)? {
             Cell::Set(values) => Ok(values.clone()),

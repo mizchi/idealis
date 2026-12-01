@@ -739,6 +739,7 @@ impl Expression {
             | Self::FunctionSet { left, right }
             | Self::FunctionIn { left, right }
             | Self::SequenceIn { left, right } => vec![left, right],
+            Self::Interval { lower, upper } => vec![lower, upper],
             Self::If {
                 condition,
                 consequent,
@@ -1570,6 +1571,12 @@ impl Expression {
             Self::SequenceIn { .. } => return self.eval_sequence_in(ctx, arena),
             Self::SequenceSet { .. } => {
                 return Err(CoreError::protocol("Sequence sets cannot be enumerated"));
+            }
+            Self::Interval { lower, upper } => {
+                let lower = lower.eval(ctx, arena)?.integer()?;
+                let upper = upper.eval(ctx, arena)?.integer()?;
+                let values = interval_values(lower, upper, arena)?.collect();
+                arena.set(values)?
             }
             Self::Enabled { .. } => self.eval_enabled(ctx, arena)?,
         })
@@ -2558,12 +2565,13 @@ pub(crate) struct MembershipSet {
     cacheable: bool,
     hash: u64,
 }
-#[derive(PartialEq, Eq, Hash)]
+#[derive(Clone, PartialEq, Eq, Hash)]
 enum MembershipKind {
     Finite(Scalar),
     Range {
         lower: i32,
         upper: i32,
+        interval: bool,
     },
     Sequences(Arc<MembershipSet>),
     Functions {
@@ -2572,7 +2580,23 @@ enum MembershipKind {
     },
     Records(Vec<(Scalar, Arc<MembershipSet>)>),
     Subsets(Scalar),
+    Binary {
+        left: Arc<MembershipSet>,
+        right: Arc<MembershipSet>,
+        union: bool,
+    },
 }
+fn interval_len(lower: i32, upper: i32) -> u64 {
+    (i64::from(upper) - i64::from(lower) + 1).max(0) as u64
+}
+
+fn interval_values(lower: i32, upper: i32, arena: &mut Arena) -> Result<Values, CoreError> {
+    let len = usize::try_from(interval_len(lower, upper))
+        .map_err(|_| CoreError::protocol("Integer interval size overflow"))?;
+    arena.consume(len)?;
+    Ok(Values::Range(lower..=upper))
+}
+
 impl Hash for MembershipSet {
     fn hash<H: Hasher>(&self, state: &mut H) {
         state.write_u64(self.hash);
@@ -2637,18 +2661,17 @@ impl MembershipSet {
         };
         let kind = match expression {
             Expression::MapSet { bounds, body }
-                if arena.metadata.is_some()
-                    && matches!(
-                        (bounds.as_slice(), body.as_ref()),
-                        (
-                            [Binding {
-                                slot,
-                                tuple_size: None,
-                                domain: Domain::Range { .. },
-                            }],
-                            Expression::Bound { slot: body_slot }
-                        ) if slot == body_slot
-                    ) =>
+                if matches!(
+                    (bounds.as_slice(), body.as_ref()),
+                    (
+                        [Binding {
+                            slot,
+                            tuple_size: None,
+                            domain: Domain::Range { .. },
+                        }],
+                        Expression::Bound { slot: body_slot }
+                    ) if slot == body_slot
+                ) =>
             {
                 let Domain::Range { lower, upper } = &bounds[0].domain else {
                     unreachable!()
@@ -2656,8 +2679,14 @@ impl MembershipSet {
                 MembershipKind::Range {
                     lower: lower.eval(ctx, arena)?.integer()?,
                     upper: upper.eval(ctx, arena)?.integer()?,
+                    interval: false,
                 }
             }
+            Expression::Interval { lower, upper } => MembershipKind::Range {
+                lower: lower.eval(ctx, arena)?.integer()?,
+                upper: upper.eval(ctx, arena)?.integer()?,
+                interval: true,
+            },
             Expression::SequenceSet { argument } => {
                 MembershipKind::Sequences(Self::eval(argument, ctx, arena)?)
             }
@@ -2674,6 +2703,16 @@ impl MembershipSet {
                 values.sort_by(|left, right| arena.total(left.0, right.0));
                 MembershipKind::Records(values)
             }
+            Expression::Cup { left, right } | Expression::Difference { left, right } => {
+                let left = Self::eval(left, ctx, arena)?;
+                let right = Self::eval(right, ctx, arena)?;
+                Self::binary(
+                    left,
+                    right,
+                    matches!(expression, Expression::Cup { .. }),
+                    arena,
+                )?
+            }
             Expression::Powerset { argument } => {
                 MembershipKind::Subsets(argument.eval(ctx, arena)?)
             }
@@ -2684,6 +2723,73 @@ impl MembershipSet {
             arena.cache_membership_type(expression, cacheable.then(|| Arc::clone(&prepared)));
         }
         Ok(prepared)
+    }
+    fn reducible_len(&self, arena: &Arena) -> Option<u64> {
+        match self.kind {
+            MembershipKind::Finite(set) => arena.set_len(set).map(|len| len as u64),
+            MembershipKind::Range {
+                lower,
+                upper,
+                interval: true,
+            } => Some(interval_len(lower, upper)),
+            _ => None,
+        }
+    }
+    fn reducible_values(&self, arena: &mut Arena) -> Result<Values, CoreError> {
+        match self.kind {
+            MembershipKind::Finite(set) => {
+                let len = arena.set_len(set).expect("reducible finite set");
+                arena.consume(len)?;
+                Ok(Values::Items(arena.members(set)?.into_iter()))
+            }
+            MembershipKind::Range { lower, upper, .. } => interval_values(lower, upper, arena),
+            _ => unreachable!("only intervals and explicit finite sets are reducible"),
+        }
+    }
+    fn binary(
+        mut left: Arc<Self>,
+        mut right: Arc<Self>,
+        union: bool,
+        arena: &mut Arena,
+    ) -> Result<MembershipKind, CoreError> {
+        let mut reducible = left.reducible_len(arena);
+        if union && reducible.is_none() {
+            reducible = right.reducible_len(arena);
+            if reducible.is_some() {
+                std::mem::swap(&mut left, &mut right);
+            }
+        }
+        // TLC dispatches union to the first reducible operand, falling back to
+        // the second. Its eager unions and differences check the operands
+        // before testing the caller's candidate.
+        if let Some(len) = reducible {
+            if union {
+                if len == 0 {
+                    return Ok(right.kind.clone());
+                }
+                if matches!(left.kind, MembershipKind::Range { .. }) && len > i32::MAX as u64 {
+                    return Err(CoreError::protocol("Integer interval size overflow"));
+                }
+                if right.reducible_len(arena).is_some() {
+                    let mut values: Vec<_> = left.reducible_values(arena)?.collect();
+                    for value in right.reducible_values(arena)? {
+                        if !left.contains(value, arena)? {
+                            values.push(value);
+                        }
+                    }
+                    return arena.set(values).map(MembershipKind::Finite);
+                }
+            } else {
+                let mut values = Vec::new();
+                for value in left.reducible_values(arena)? {
+                    if !right.contains(value, arena)? {
+                        values.push(value);
+                    }
+                }
+                return arena.set(values).map(MembershipKind::Finite);
+            }
+        }
+        Ok(MembershipKind::Binary { left, right, union })
     }
     fn contains(self: &Arc<Self>, value: Scalar, arena: &mut Arena) -> Result<bool, CoreError> {
         let cacheable = self.cacheable && matches!(self.kind, MembershipKind::Records(_));
@@ -2698,54 +2804,85 @@ impl MembershipSet {
     }
     #[cfg(not(target_arch = "wasm32"))]
     pub(crate) fn remap(self: &Arc<Self>, mapping: &ValueRemap) -> Arc<Self> {
-        let changed = match &self.kind {
-            MembershipKind::Finite(value) | MembershipKind::Subsets(value) => {
-                mapping.get(*value) != *value
-            }
-            MembershipKind::Range { .. } => false,
-            MembershipKind::Sequences(set) => !Arc::ptr_eq(set, &set.remap(mapping)),
-            MembershipKind::Functions { domain, range } => {
-                mapping.get(*domain) != *domain || !Arc::ptr_eq(range, &range.remap(mapping))
-            }
-            MembershipKind::Records(fields) => fields.iter().any(|(key, set)| {
-                mapping.get(*key) != *key || !Arc::ptr_eq(set, &set.remap(mapping))
-            }),
-        };
-        if !changed {
-            return Arc::clone(self);
+        self.remap_once(mapping, &mut HashMap::new())
+    }
+    #[cfg(not(target_arch = "wasm32"))]
+    fn remap_once(
+        self: &Arc<Self>,
+        mapping: &ValueRemap,
+        seen: &mut HashMap<*const Self, Arc<Self>>,
+    ) -> Arc<Self> {
+        let key = Arc::as_ptr(self);
+        if let Some(found) = seen.get(&key) {
+            return Arc::clone(found);
         }
-        let kind = match &self.kind {
-            MembershipKind::Finite(value) => MembershipKind::Finite(mapping.get(*value)),
-            MembershipKind::Subsets(value) => MembershipKind::Subsets(mapping.get(*value)),
-            MembershipKind::Range { lower, upper } => MembershipKind::Range {
-                lower: *lower,
-                upper: *upper,
-            },
-            MembershipKind::Sequences(set) => MembershipKind::Sequences(set.remap(mapping)),
-            MembershipKind::Functions { domain, range } => MembershipKind::Functions {
-                domain: mapping.get(*domain),
-                range: range.remap(mapping),
-            },
-            MembershipKind::Records(fields) => MembershipKind::Records(
-                fields
-                    .iter()
-                    .map(|(key, set)| (mapping.get(*key), set.remap(mapping)))
-                    .collect(),
-            ),
+        let mut changed = false;
+        let mut scalar = |old| {
+            let new = mapping.get(old);
+            changed |= new != old;
+            new
         };
-        Self::new(kind, self.cacheable)
+        let kind = match &self.kind {
+            MembershipKind::Finite(value) => MembershipKind::Finite(scalar(*value)),
+            MembershipKind::Subsets(value) => MembershipKind::Subsets(scalar(*value)),
+            MembershipKind::Range { .. } => return Arc::clone(self),
+            MembershipKind::Binary { left, right, union } => {
+                let mapped_left = left.remap_once(mapping, seen);
+                let mapped_right = right.remap_once(mapping, seen);
+                changed = !Arc::ptr_eq(left, &mapped_left) || !Arc::ptr_eq(right, &mapped_right);
+                MembershipKind::Binary {
+                    left: mapped_left,
+                    right: mapped_right,
+                    union: *union,
+                }
+            }
+            MembershipKind::Sequences(set) => {
+                let mapped = set.remap_once(mapping, seen);
+                changed = !Arc::ptr_eq(set, &mapped);
+                MembershipKind::Sequences(mapped)
+            }
+            MembershipKind::Functions { domain, range } => {
+                let domain = scalar(*domain);
+                let mapped = range.remap_once(mapping, seen);
+                changed |= !Arc::ptr_eq(range, &mapped);
+                MembershipKind::Functions {
+                    domain,
+                    range: mapped,
+                }
+            }
+            MembershipKind::Records(fields) => {
+                let mut mapped_fields = Vec::with_capacity(fields.len());
+                for (key, set) in fields {
+                    let mapped_key = mapping.get(*key);
+                    let mapped_set = set.remap_once(mapping, seen);
+                    changed |= *key != mapped_key || !Arc::ptr_eq(set, &mapped_set);
+                    mapped_fields.push((mapped_key, mapped_set));
+                }
+                MembershipKind::Records(mapped_fields)
+            }
+        };
+        let mapped = if changed {
+            Self::new(kind, self.cacheable)
+        } else {
+            Arc::clone(self)
+        };
+        seen.insert(key, Arc::clone(&mapped));
+        mapped
     }
     fn contains_uncached(&self, value: Scalar, arena: &mut Arena) -> Result<bool, CoreError> {
         if !matches!(
             self.kind,
-            MembershipKind::Finite(_) | MembershipKind::Subsets(_) | MembershipKind::Range { .. }
+            MembershipKind::Finite(_)
+                | MembershipKind::Subsets(_)
+                | MembershipKind::Range { .. }
+                | MembershipKind::Binary { .. }
         ) && arena.model_membership(value)?
         {
             return Ok(false);
         }
         match &self.kind {
             MembershipKind::Finite(set) => arena.contains(value, *set),
-            MembershipKind::Range { lower, upper } => {
+            MembershipKind::Range { lower, upper, .. } => {
                 if lower > upper {
                     return Ok(false);
                 }
@@ -2754,6 +2891,15 @@ impl MembershipSet {
                 }
                 let value = value.integer()?;
                 Ok(*lower <= value && value <= *upper)
+            }
+            MembershipKind::Binary { left, right, union } => {
+                arena.tick()?;
+                let holds = left.contains(value, arena)?;
+                if holds == *union {
+                    Ok(holds)
+                } else {
+                    Ok(right.contains(value, arena)? == *union)
+                }
             }
             MembershipKind::Subsets(set) => {
                 for element in arena.members(value)? {
@@ -3507,18 +3653,19 @@ mod tests {
     }
 
     fn membership(element: Expression) -> Expression {
+        record_field_membership(Expression::Set {
+            values: vec![element],
+        })
+    }
+
+    fn record_field_membership(set: Expression) -> Expression {
         Expression::FunctionIn {
             left: Box::new(Expression::Read {
                 slot: 0,
                 next: false,
             }),
             right: Box::new(Expression::RecordSet {
-                fields: vec![(
-                    "value".into(),
-                    Expression::Set {
-                        values: vec![element],
-                    },
-                )],
+                fields: vec![("value".into(), set)],
             }),
         }
     }
@@ -3595,8 +3742,15 @@ mod tests {
         let first = membership(Expression::Literal {
             value: Scalar::Int(1),
         });
-        let second = membership(Expression::Literal {
-            value: Scalar::Int(2),
+        let second = record_field_membership(Expression::Cup {
+            left: Box::new(Expression::Set {
+                values: vec![Expression::Literal {
+                    value: Scalar::Int(2),
+                }],
+            }),
+            right: Box::new(Expression::RecordSet {
+                fields: vec![("other".into(), Expression::Set { values: vec![] })],
+            }),
         });
         let mut left = base.fork(&budget, 0);
         let mut right = base.fork(&budget, 1);
