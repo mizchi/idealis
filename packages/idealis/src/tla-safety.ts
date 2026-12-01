@@ -2393,6 +2393,7 @@ export const compileTlaSafety = (options: TlaSourceOptions): SafetyProgram => {
         argument: membershipSet(value.args[0], nested(context)),
       };
     if (
+      shared &&
       value.kind === "Apply" &&
       value.operator === ".." &&
       value.args[0] &&

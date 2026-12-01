@@ -83,7 +83,7 @@ Safe == x \in (Nat \cup {1}) \ {1}
 
 fn membership_model(predicate: &str) -> String {
     format!(
-        "---- MODULE M ----\nEXTENDS Naturals\nVARIABLE x\nInit == x = 0\nNext == x < 1 /\\ x' = x + 1\nSafe == {predicate}\n===="
+        "---- MODULE M ----\nEXTENDS Naturals\nRange == 0..2\nVARIABLE x\nInit == x = 0\nNext == x < 1 /\\ x' = x + 1\nSafe == {predicate}\n===="
     )
 }
 
@@ -93,6 +93,7 @@ fn symbolic_membership_checks_reducible_operands_like_tlc() {
         for predicate in [
             r#"x \in (Nat \cup {TRUE})"#,
             r#"x \in (0..2 \cup {TRUE})"#,
+            r#"x \in (Range \cup {TRUE})"#,
             r#"x \notin ({TRUE} \ [a: Nat])"#,
         ] {
             let error =

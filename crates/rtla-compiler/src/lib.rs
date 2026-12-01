@@ -2888,6 +2888,15 @@ impl Compiler<'_> {
     }
 
     fn membership_set(&mut self, value: &Expression, context: &Context) -> Result<Json> {
+        self.membership_set_at(value, context, false)
+    }
+
+    fn membership_set_at(
+        &mut self,
+        value: &Expression,
+        context: &Context,
+        binary_operand: bool,
+    ) -> Result<Json> {
         if self.version == IrVersion::V2 {
             return Ok(json!(self.membership_ir(value, context)?));
         }
@@ -2934,18 +2943,20 @@ impl Compiler<'_> {
                     return self.shared_call(name, &[], context, true);
                 }
                 let (body, expanded) = self.call(name, &[], context)?;
-                self.membership_set(&body, &expanded)
+                self.membership_set_at(&body, &expanded, binary_operand)
             }
             E::Apply { operator, args } if self.has(context, operator) => {
                 let (body, expanded) = self.call(operator, args, context)?;
-                self.membership_set(&body, &expanded)
+                self.membership_set_at(&body, &expanded, binary_operand)
             }
             E::Apply { operator, args }
                 if operator == "Seq" && args.len() == 1 && self.extends("Sequences") =>
             {
                 Ok(json!({"op":"sequence-set","argument":self.membership_set(&args[0],&child)?}))
             }
-            E::Apply { operator, args } if operator == ".." && args.len() == 2 => {
+            E::Apply { operator, args }
+                if binary_operand && operator == ".." && args.len() == 2 =>
+            {
                 if !self.arithmetic() {
                     return unsupported("range requires Naturals");
                 }
@@ -2958,8 +2969,8 @@ impl Compiler<'_> {
             {
                 Ok(
                     json!({"op":if membership_set_binary(operator, args.len()) == Some(true) {"cup"} else {"difference"},
-                    "left":self.membership_set(&args[0], &child)?,
-                    "right":self.membership_set(&args[1], &child)?}),
+                    "left":self.membership_set_at(&args[0], &child, true)?,
+                    "right":self.membership_set_at(&args[1], &child, true)?}),
                 )
             }
             E::FunctionSet { domain, range } => Ok(
