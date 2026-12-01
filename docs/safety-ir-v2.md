@@ -52,7 +52,7 @@ callはactualの式とcallerのimmutableなlexical frame（locals、parameter / 
 
 動的評価の入れ子は、再帰しない経路で256段までを受理し、深さ256に達する入力を検査時の`Safety evaluation nesting exceeds 256`（protocolエラー）で拒否する。引数が`Parameter` / `Capture`だけの転送は、段ごとの再帰ではなく1つのloopでたどる。hopごとに`consume(1)`と深さの判定を行い、work・エラーの順序は変えない。hopは評価の再帰の段ではなく転送の段に積み、再帰しない経路の256は評価の再帰の段だけと比べる。再帰する定義に入った経路は、転送を含めた2つの段の合計（転送を段ごとに数えた深さ）が128に達すると`bounded / evaluation`になり、この上限は変えない。葉の検査・ENABLEDのsubscriptの見積もり・遅延関数のsnapshotも合計を使う。256段の評価に必要なnativeのstackは、releaseで2 MiB、debugで8 MiBのthreadが要件で、並列検査のworkerのthreadは8 MiBを明示して確保する。Wasmは線形メモリのstackが尽きる前に型付きの拒否を返す。
 
-v2のmembership descriptorでは、単一のrange bindingとそのslotだけを返す`map-set`を整数区間として検査する。`tupleSize`を持たないidentity形だけを対象とし、区間を列挙せず両端を評価する。空区間、model value、整数以外の診断は従来のrange所属と同じ順に処理する。v2のIF/CASEで選ばれたmembership結果へも用途を保ち、条件と選択枝を毎回評価する。未選択枝を評価せず、通常の値としての`map-set`とv1の評価は列挙を維持する。
+v1/v2のmembership descriptorでは、単一のrange bindingとそのslotだけを返す`map-set`を列挙せずに検査する。`tupleSize`を持たないidentity形だけを対象とし、両端を評価する。所属用IRの`interval`はTLA+の整数区間`a..b`を表す。和・差では、有限集合や`interval`に対するTLCの先行評価を行い、列挙のworkを事前に計上する。空区間、model value、整数以外の診断は従来のrange所属と同じ順に処理する。v2のIF/CASEで選ばれたmembership結果へも用途を保ち、条件と選択枝を毎回評価する。通常の値としての`map-set`は列挙を維持する。
 
 call entryと引数・captureの要求時にそれぞれ`Arena::consume(1)`へ課金する。直接評価`Id(Id(TRUE))`は4 workで、maxWork 3 / 4 / 5は枯渇 / 成功 / 成功となる。探索の既存費用は別に加算する。枯渇はbounded / reason:workで、上限を超えない。再利用した値の要求（hit）も1 workで、`Id(Id(TRUE))`の4 workは変わらない。membership descriptorもcallを毎回通し、記録でこの課金を省略しない。
 
