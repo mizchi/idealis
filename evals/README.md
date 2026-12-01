@@ -2,6 +2,8 @@
 
 実験の実装・計測・再生は [experiments/](experiments/)、回帰テストは [tests/](../tests/)、固定入力・期待値は [fixtures/](../fixtures/) に置く。実行時にケースを生成するコードは実験に含める。保存済みの計画・実行結果・考察は記録時のパスを保持する。
 
+[0139: native binary の allocator](iterations/0139-mimalloc-allocator.md)は、`idealis-core` の binary だけの global allocator を mimalloc 0.1.52 にした。基準では失敗する allocator の観測テストを Red から Green にし、Wasm の依存の木には入れず、生成した中立の入力 4 件の user CPU は 0.76〜0.96、repository の入力 2 件は揺れの幅に収まった。work・状態・生成は変わらず、rtlc の Criterion は A/A の対照で 3 回のうち 2 回の後退がなかった。
+
 [0138: 集合演算子の所属判定](iterations/0138-set-operator-membership.md)は、`Arena::contains` を、model value のない arena の空でない集合に限り二分探索にし、`\cup` / `\cap` / `\` / `\subseteq` の O(n·m) を O(n log m) にした。TLC 1.7.4 と 91 入力を比べ、誤りの文言・work・応答の差は 0、人工故障 6 件の検出、再現の user CPU は `\cap` 11.58→1.55 秒・全部 22.37→4.26 秒（TLC 4.20 秒）、Criterion の 14 関数は 0.982〜1.037 を記録した。
 
 [0137: 評価器の一時的な確保](iterations/0137-temporary-allocations.md)は、rtlc の評価器が結果に使わない `Vec` と `String` を確保していた 5 か所（`VariantTag`・集合と関数の比較・tuple と集合・束縛と comprehension・record のフィールド名）を、値・work・エラーを変えずに減らした。確保の回数のテスト 8 件を Red から Green にし、`tagged_union` の user CPU は 0.87、Criterion の 36 関数に再現する後退はなかった。固定していた確保の回数を持つ既存のテスト 1 件が、減った値で失敗する。
