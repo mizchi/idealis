@@ -1,0 +1,122 @@
+[
+  {
+    "model": "tuple_sets",
+    "run": 0,
+    "side": "before",
+    "user_seconds": 15.24,
+    "status": "complete",
+    "states": 3721,
+    "generated": 7321,
+    "work": 223729949
+  },
+  {
+    "model": "tuple_sets",
+    "run": 0,
+    "side": "after",
+    "user_seconds": 14.82,
+    "status": "complete",
+    "states": 3721,
+    "generated": 7321,
+    "work": 223729949
+  },
+  {
+    "model": "tuple_sets",
+    "run": 1,
+    "side": "after",
+    "user_seconds": 15.03,
+    "status": "complete",
+    "states": 3721,
+    "generated": 7321,
+    "work": 223729949
+  },
+  {
+    "model": "tuple_sets",
+    "run": 1,
+    "side": "before",
+    "user_seconds": 13.86,
+    "status": "complete",
+    "states": 3721,
+    "generated": 7321,
+    "work": 223729949
+  },
+  {
+    "model": "tuple_sets",
+    "run": 2,
+    "side": "before",
+    "user_seconds": 13.68,
+    "status": "complete",
+    "states": 3721,
+    "generated": 7321,
+    "work": 223729949
+  },
+  {
+    "model": "tuple_sets",
+    "run": 2,
+    "side": "after",
+    "user_seconds": 12.88,
+    "status": "complete",
+    "states": 3721,
+    "generated": 7321,
+    "work": 223729949
+  },
+  {
+    "model": "tagged_union",
+    "run": 0,
+    "side": "before",
+    "user_seconds": 17.88,
+    "status": "complete",
+    "states": 3001,
+    "generated": 3001,
+    "work": 300124011
+  },
+  {
+    "model": "tagged_union",
+    "run": 0,
+    "side": "after",
+    "user_seconds": 16.12,
+    "status": "complete",
+    "states": 3001,
+    "generated": 3001,
+    "work": 300124011
+  },
+  {
+    "model": "tagged_union",
+    "run": 1,
+    "side": "after",
+    "user_seconds": 15.91,
+    "status": "complete",
+    "states": 3001,
+    "generated": 3001,
+    "work": 300124011
+  },
+  {
+    "model": "tagged_union",
+    "run": 1,
+    "side": "before",
+    "user_seconds": 18.19,
+    "status": "complete",
+    "states": 3001,
+    "generated": 3001,
+    "work": 300124011
+  },
+  {
+    "model": "tagged_union",
+    "run": 2,
+    "side": "before",
+    "user_seconds": 18.52,
+    "status": "complete",
+    "states": 3001,
+    "generated": 3001,
+    "work": 300124011
+  },
+  {
+    "model": "tagged_union",
+    "run": 2,
+    "side": "after",
+    "user_seconds": 15.48,
+    "status": "complete",
+    "states": 3001,
+    "generated": 3001,
+    "work": 300124011
+  }
+]

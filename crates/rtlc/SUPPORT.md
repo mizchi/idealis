@@ -19,11 +19,13 @@
 - [x] `[]<> P` の `P` が原子条件または二つの原子条件の選言なら、各辺で条件を記録し、循環内で成立する辺の有無を検査する。[循環の試験](tests/temporal_sets.rs) · [配信の公平性の比較](../idealis-check/tests/witness.rs)。
 - [x] signed 32-bit整数、Bool、文字列、有限集合・有限関数。recordとsequenceも有限関数として等価性を判定する。
 - [x] IRの算術・集合・関数・record・sequence操作、有限量化、EXCEPTと@、foldの評価。
+- [x] 同じフィールド名集合を持つrecordを集合にまとめるときは、対応する列の値の種類を確認する。TLCのフィールド比較順で先に比較されうる異種の値を拒否する。model valueと入れ子の比較は既存の規則を使う。
 - [x] 未一致CASEの評価時エラーと、singletonの文字列domainに限定したvariant-tag。
 - [x] select-seq / sort-seqのcallback IRとassert。選択は順序・重複を保ち、sortはTLCと同じ挿入順で新要素と直前要素を比較する。callbackのslotを検査し、反復・比較でworkを消費する。assertはmessageも評価する。
 - [x] maxDepth/maxStates/maxWorkとtemporal積グラフの予算を扱う。
 - [x] safety IR v1を維持し、明示v2のexpression定義表とcall / parameter / captureを検証・評価する。未指定の循環とID、arity、capture、frame内slot、phase違反を拒否する。明示recursiveの強連結成分はphase summaryの固定点で検証する。
 - [x] v2の引数はcallerのlexical frameを保持し、要求時のcurrent / next / primeで評価する。元の引数の値は、prime・ENABLED・temporal atom・membershipの外でnextを読まず、平らで節の数が256以下のときだけframeの寿命の間再利用する。call entryと引数評価（再利用した要求を含む）に各1 workを課金し、枯渇をbounded/workにする。
+- [x] v2の引数・captureなしの呼び出し内では、非再帰で状態と字句環境に依存しない呼び出しの小さい成功値を再利用する。prime、ENABLED、temporal atomでは使わず、hit時も呼び出しを課金する。
 - [x] recursiveフラグ付きv2の自己・相互再帰expression定義。
 - [x] v2の共有action定義とStep call。expression/action/temporalのkind、arity、capture、phaseと再帰SCCを検証し、代入・分岐の巻き戻しとcallerの継続を実行する。再帰評価の128段超過はbounded/evaluation、work枯渇はbounded/workにする。
 - [x] callのactual/captureは一つのimmutableな親frameを共有する。再利用は上の条件の値に限り、要求時のworkとcurrent/next/primeを維持する。ソース生成の受理範囲とは区別する。
@@ -57,6 +59,7 @@
 - [x] 時間論理のforall/existsを定数の有限domainで展開する。tuple、空domain、入れ子を扱い、展開もwork予算を消費する。
 - [x] temporal展開の訪問済み式は256式以下で固定長bit集合に保持し、それより大きいpoolはHashSetへ戻す。todo/next/pendingの順序とworkのtickは変えない。
 - [x] temporal atom の真偽値は property ごとに、式と到達状態または元の graph edge の組で再利用する。次状態を読まない評価と、現在状態から候補を列挙する `ENABLED` は状態単位。キャッシュの行データは64 MiBまで。ヒット時も tableau の訪問と定義への入口を課金し、式の再評価にかかる work を省く。
+- [x] fairness が recurrence と強公平性の形の連言なら、性質の積 SCC 上で判定する。弱公平性だけの構成も、到達グラフの辺に反復条件のラベルを付けて検査する。元グラフの辺ごとに最大64 bitの条件ラベルと1 bitの評価済み印を使う。lasso のすべてのループ辺が必要な永続条件を満たし、それぞれの反復条件を満たす辺がループにある。未分類の式やラベル用メモリの確保失敗は合成 tableau へ戻る。先行評価が深さの上限に達した場合は、残りの work 予算で合成 tableau を試す。native は `RTLC_FAIRNESS_TABLEAU=1` で常に合成 tableau を使う。work と lasso の形は経路により変わる。
 - [x] 単一の2〜64個のuntyped model value群に対する限定SYMMETRY。全群をdomainに持つ関数のInt/Boolまたはflat recordと、node部分集合を扱う。recordのfield名・Int/Bool型を関数内で揃える。同じnodeの関数値・集合所属を同じ行として完全比較する。個別の群要素・順序依存式と未対応shapeは拒否する。
 - [x] 同一視用keyと具体状態を分離し、元の具体状態から探索・traceを作る。node行を連続配置し、検査済みの先頭recordと同じScalarだけschema再構築を省く。key構築と代表選択の論理workは同じ値でも維持する。宣言がInit/Next/invariantを保つことは利用者の前提で、gateをequivariance証明とは扱わない。
 - [x] SafetyOptionsのsymmetry_actionsはopt-in。先頭に単一node bindingを持つbranchの同じ行を代表だけ展開する。Init・複数binding・tuple binding・全群以外のdomainは通常展開。generated/workは削減後の計数。
@@ -83,12 +86,13 @@
 ## 制約と根拠
 
 - [x] complete / bounded / empty / 各違反 / 評価エラーを区別する。boundedやemptyを安全の証明にしない。
-- [x] 型所属はidentity range map-setを列挙せず判定する。所属の和と差は左右の集合の所属を短絡評価する。通常値のmap-setと、所属以外の和・差は列挙を維持する。
+- [x] 型所属はidentity range map-setを列挙せず判定する。所属の和ではTLCと同じく、有限リテラル集合や整数区間を優先し、両側がその形なら先に和を作る。差の左側がその形なら先に差を作る。それ以外の和と差の所属は短絡評価する。通常値のmap-setと、所属以外の和・差は列挙を維持する。
 - [x] v2の動的評価の入れ子は、再帰しない経路で256まで、再帰する定義に入った経路で128まで。再帰経路の超過は`bounded / evaluation`、再帰しない経路の超過は`Safety evaluation nesting exceeds 256`のprotocolエラー。引数が`Parameter` / `Capture`だけの転送は1つのloopでたどり、hopごとに`consume(1)`と深さの判定を行って転送の段に積む。256は評価の再帰の段だけと比べ、128・葉の検査・ENABLEDのsubscriptの見積もり・遅延関数のsnapshotは転送を含めた合計と比べる。定義内expression深さ48や既存v1の制限とは別に扱う。
 - [x] v2は、`and`の`left`が直接`and`である連鎖（`or`も同じ）と`if`の`alternative`が直接`if`である連鎖を、評価・遅延関数・membershipのIF・構造の検証・metadataの解析で明示的なloopでたどり、連鎖全体を定義内expression深さ48と動的評価（再帰しない経路は256、再帰する定義に入った経路は128）の1段と数える。評価順・短絡・最初のエラー・workは変えない。v1の数え方は変えない。v2は式の木の根からのIRの深さ128を超える入力を`Safety IR expression nesting exceeds 128`で拒否する。
 - [x] 評価の再帰で積まれるframeを小さくするため、`eval_operator`と`eval_scalar_operator`の腕を別の関数に分けている。式の演算子・値の演算子・call・membership・量化の束縛・ENABLEDのstep・binderのlocals・遅延関数・時間論理・引数の転送・EXCEPTの入れ子・関数適用・actionのstepに、membershipと関数適用の先への転送・captureの転送・`Parameter`と`Capture`が交互に並ぶ転送を加えた17種類が、動的評価256の直前で受理され直後で型付きに拒否されることを`tests/evaluation_stack.rs`が検査する。要件はreleaseが2 MiB、debugが8 MiBのthreadで、debugの2 MiBのthreadは約240段を超えると中断しうる。並列探索のworkerのthreadは8 MiBのstackを明示し、`safety_parallel.rs`のunit testと`tests/parallel_stack.rs`が検査する。
 - [x] workはwall timeや厳密なメモリ上限ではない。並列探索のworkと予算境界の部分結果は逐次と同じとは限らない。
-- [x] 集合foldの文字列・record、関数key幅等の制限を維持する。ただし要素が1個以下、body が要素を読まない、body が累積値に`\union`で集合を足す（足す集合とIFの条件が累積値を読まない）fold は、文字列・recordを含んでも受理し、固定TLCのログと照合する。要素が1個以下の集合でも、その要素の中の入れ子の集合・関数のdomain・recordが比較可能であることを先に確かめ、比べられない組があれば従来の拒否を返す。累積値は、足す`\union`の直接の被演算子でなければならない（`acc \union ({elem} \union {"x"})`は受理し、`(acc \union {elem}) \union {"x"}`は受理しない）。要素が2個以上で文字列・recordを含む集合に比べられない組（fieldの種類の食い違いなど）がある場合は、受理する前に従来の拒否を返す。累積値に足すfoldのbodyが評価エラーの場合と、結果の要素に比較できない組（整数と型付きmodel valueなど）がある場合は、従来の拒否を返す。置き換えない例外は、要素が1個の集合（bodyのエラーをそのまま返す）、`Unsupported TLA input`で始まる別の拒否、予算切れ（`budget`・`evaluation-budget`）。要素が2個以上でmodel valueを含む集合foldは未対応。汎用Valueのvariantの存在だけで対応とは数えない。
+- [x] 集合foldの文字列・record、関数key幅等の制限を維持する。ただし要素が1個以下、body が要素を読まない、body が累積値に`\union`で集合を足す（足す集合とIFの条件が累積値を読まない）fold は、文字列・recordを含んでも受理し、固定TLCのログと照合する。要素が1個以下の集合でも、その要素の中の入れ子の集合・関数のdomain・recordが比較可能であることを先に確かめ、比べられない組があれば従来の拒否を返す。累積値は、足す`\union`の直接の被演算子でなければならない（`acc \union ({elem} \union {"x"})`は受理し、`(acc \union {elem}) \union {"x"}`は受理しない）。body が要素を選ぶ形（`IF` / `CASE` の条件が累積値を読まず、選ばれない枝が累積値そのものを返し、選ばれる枝が累積値を読まない。`call` の中は累積値を渡す引数・captureの位置でたどり、fold の body が`call`のときも、累積値と要素を渡す引数・captureの位置は問わない。`call`の入れ子は64段までで、fold の callback 自身の`call`は数えない）の fold は、選ばれた要素が1個以下なら受理し、2個以上なら選ばれた要素が文字列・recordを含まない場合と、同じdomainで1つのkeyの値だけが違い、その違う値が（入れ子の中も含めて）文字列・recordを含まない場合に受理して、固定TLCのログと照合する。単一の整数リテラルを条件付きで足す、Boolの連言・選言を累積する、整数のmin/maxを選ぶ形は受理する。Boolの各寄与を評価し、任意の順序で評価エラーを隠さないことを確かめる。要素が2個以上で文字列・recordを含む集合に比べられない組（fieldの種類の食い違いなど）がある場合は、受理する前に従来の拒否を返す。累積値に足すfoldのbodyが評価エラーの場合と、結果の要素に比較できない組（整数と型付きmodel valueなど）がある場合は、従来の拒否を返す。置き換えない例外は、要素が1個の集合（bodyのエラーをそのまま返す）、`Unsupported TLA input`で始まる別の拒否、予算切れ（`budget`・`evaluation-budget`）。要素を選ぶ形のfoldでは、bodyのエラーも従来の拒否になり、置き換えない例外は`Unsupported TLA input`で始まる別の拒否、予算切れ、入れ子の上限のエラー`Safety evaluation nesting exceeds 256`である。累積値に足すfoldでは、この入れ子の上限のエラーも従来の拒否に置き換わる。要素が2個以上でmodel valueを含む集合foldは未対応。汎用Valueのvariantの存在だけで対応とは数えない。
+- [x] 各要素について累積値をそのまま返すか選び直す形の集合foldと、累積値を読まずに要素依存の値で置き換える形の集合foldでは、後ろから選び、上書きされる値と未使用の初期値を評価しない。文字列・recordを含む集合で選び直す形では順序の検証を維持する。
 
 [README](README.md)、[IR](src/ir.rs)、[探索](src/safety.rs)、[関数値](src/safety_functions.rs)、[値の登録・移送](src/safety_values.rs)、[時間的性質](src/temporal.rs)、[定数の準備](src/safety_prepared.rs)、[限定symmetry](src/safety_symmetry.rs)、[適用条件](../../docs/symmetry.md)、[並列探索](src/safety_parallel.rs)、[回帰](tests/parallel_safety.rs)、[有限対応の比較入力](../rtla-compiler/tests/finite-support.json)、[対応fragment](../../docs/rust-safety.md)を参照。
 

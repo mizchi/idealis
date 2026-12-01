@@ -1,5 +1,7 @@
 use rtlc::{CoreError, SafetyBounds, SafetyProgram, SafetyResult};
 use serde_json::{Value, json};
+use std::alloc::{GlobalAlloc, Layout, System};
+use std::cell::Cell;
 
 #[path = "../examples/counter.rs"]
 mod counter;
@@ -1101,7 +1103,11 @@ fn a_source_set_with_mixed_field_kinds_is_refused_before_the_fold_is_admitted() 
     ]);
     for version in [1, 2] {
         let program = fold_program(version, &int(0), &mixed, &body, &int(2));
-        assert_eq!(refusal(&program), RECORDS, "v{version} mixed");
+        assert_eq!(
+            refusal(&program),
+            "Incomparable TLA values in record fields",
+            "v{version} mixed"
+        );
         let program = fold_program(version, &int(0), &compatible, &body, &int(2));
         assert!(
             holds(&program, "compatible source"),
@@ -1124,7 +1130,10 @@ fn a_singleton_source_holding_a_set_of_incomparable_records_is_refused() {
     for version in [1, 2] {
         let program = fold_program(version, &int(0), &set(vec![mixed.clone()]), &body, &int(1));
         let message = refusal(&program);
-        assert_eq!(message, RECORDS, "v{version}");
+        assert_eq!(
+            message, "Incomparable TLA values in record fields",
+            "v{version}"
+        );
     }
 }
 
@@ -1230,4 +1239,1109 @@ fn integer_function_keys_that_could_overflow_in_tlc_are_refused_in_a_result() {
         let program = fold_program(version, &set(vec![]), &collection, &near, &expected);
         assert!(holds(&program, "near keys"), "v{version} near");
     }
+}
+
+fn variant(tag: &str, value: Value) -> Value {
+    record(vec![(tag, value)])
+}
+
+fn compare(op: &str, left: Value, right: Value) -> Value {
+    json!({"op":op,"left":left,"right":right})
+}
+
+fn when(condition: Value, consequent: Value, alternative: Value) -> Value {
+    json!({"op":"if","condition":condition,"consequent":consequent,"alternative":alternative})
+}
+
+fn tag_is(tag: &str, element: Value) -> Value {
+    compare(
+        "eq",
+        json!({"op":"variant-tag","argument":element}),
+        text(tag),
+    )
+}
+
+fn unmatched() -> Value {
+    json!({"op":"unmatched-case","location":"line 3, column 13"})
+}
+
+fn at_index(target: Value, index: i32) -> Value {
+    json!({"op":"at","target":target,"key":int(index)})
+}
+
+fn call(definition: usize, arguments: Vec<Value>, captures: Vec<Value>) -> Value {
+    json!({"op":"call","definition":definition,"arguments":arguments,"captures":captures})
+}
+
+fn capture(slot: usize) -> Value {
+    json!({"op":"capture","slot":slot})
+}
+
+fn callee(id: usize, parameters: usize, captures: usize, body: Value) -> Value {
+    json!({"id":id,"parameterCount":parameters,"captureCount":captures,"bodyKind":"expression","localScope":0,"body":body})
+}
+
+fn pick(tag: &str) -> Value {
+    when(tag_is(tag, elem()), at(elem(), tag), acc())
+}
+
+fn add_one(value: Value) -> Value {
+    json!({"op":"add","left":value,"right":int(1)})
+}
+
+#[derive(Clone)]
+struct Versioned {
+    initial: Value,
+    collection: Value,
+    expanded: Value,
+    callback: Value,
+    callees: Vec<Value>,
+    expected: Value,
+}
+
+impl Versioned {
+    fn program(&self, version: u8) -> SafetyProgram {
+        let (body, definitions) = if version == 1 {
+            (self.expanded.clone(), vec![])
+        } else {
+            let mut definitions = vec![callee(0, 2, 0, self.callback.clone())];
+            definitions.extend(self.callees.iter().cloned());
+            (call(0, vec![bound(0), bound(1)], vec![]), definitions)
+        };
+        let fold = json!({"op":"fold","accumulator":0,"initial":self.initial,"collection":self.collection,"order":"set-members","body":body});
+        wire(version, self.expected.clone(), fold, definitions)
+    }
+
+    fn expecting(&self, expected: Value) -> Self {
+        Self {
+            expected,
+            ..self.clone()
+        }
+    }
+}
+
+fn effs() -> Value {
+    set(vec![
+        variant("ClearX", int(7)),
+        variant("StoreX", int(3)),
+        variant("ClearX", int(9)),
+    ])
+}
+
+fn rs() -> Value {
+    set(vec![
+        record(vec![("s", int(1)), ("p", int(3))]),
+        record(vec![("s", int(2)), ("p", int(7))]),
+    ])
+}
+
+fn rm() -> Value {
+    set(vec![
+        record(vec![("tag", text("ClearX")), ("value", int(7))]),
+        record(vec![("tag", text("StoreX")), ("value", int(3))]),
+        record(vec![("tag", text("ClearX")), ("value", int(9))]),
+    ])
+}
+
+fn s_is(element: Value, value: i32) -> Value {
+    compare("eq", at(element, "s"), int(value))
+}
+
+#[test]
+fn a_selector_with_at_most_one_selected_element_is_accepted() {
+    let unmatched_at_the_end = when(
+        tag_is("ClearX", elem()),
+        at(elem(), "ClearX"),
+        when(tag_is("StoreX", elem()), acc(), unmatched()),
+    );
+    let cases = [
+        (
+            "one selected",
+            set(vec![variant("ClearX", int(7)), variant("StoreX", int(3))]),
+            pick("ClearX"),
+            int(7),
+            int(8),
+        ),
+        (
+            "none selected",
+            set(vec![variant("StoreX", int(7)), variant("StoreY", int(3))]),
+            pick("ClearX"),
+            int(-1),
+            int(7),
+        ),
+        (
+            "unmatched case that no element reaches",
+            set(vec![variant("ClearX", int(7)), variant("StoreX", int(3))]),
+            unmatched_at_the_end,
+            int(7),
+            int(-1),
+        ),
+    ];
+    for version in [1, 2] {
+        for (name, collection, body, expected, wrong) in &cases {
+            let program = fold_program(version, &int(-1), collection, body, expected);
+            assert!(holds(&program, name), "v{version} {name}");
+            let other = fold_program(version, &int(-1), collection, body, wrong);
+            assert!(!holds(&other, name), "v{version} {name} control");
+        }
+    }
+}
+
+#[test]
+fn selected_elements_that_differ_in_one_entry_are_accepted() {
+    let by_record_field = when(
+        compare("eq", at(elem(), "tag"), text("ClearX")),
+        at(elem(), "value"),
+        acc(),
+    );
+    let same_tag_pair = set(vec![
+        record(vec![("tag", text("ClearX")), ("value", int(7))]),
+        record(vec![("tag", text("ClearX")), ("value", int(9))]),
+    ]);
+    let cases = [
+        (
+            "variants of one tag",
+            effs(),
+            pick("ClearX"),
+            int(9),
+            int(7),
+        ),
+        (
+            "records with a tag field",
+            rm(),
+            by_record_field.clone(),
+            int(9),
+            int(7),
+        ),
+        (
+            "records that differ only in value",
+            same_tag_pair,
+            by_record_field,
+            int(9),
+            int(7),
+        ),
+    ];
+    for version in [1, 2] {
+        for (name, collection, body, expected, wrong) in &cases {
+            let program = fold_program(version, &int(-1), collection, body, expected);
+            assert!(holds(&program, name), "v{version} {name}");
+            let other = fold_program(version, &int(-1), collection, body, wrong);
+            assert!(!holds(&other, name), "v{version} {name} control");
+        }
+    }
+}
+
+fn tuples_with_a_string() -> Value {
+    set(vec![
+        tuple(vec![int(1), int(5)]),
+        tuple(vec![int(2), int(6)]),
+        tuple(vec![int(3), text("x")]),
+    ])
+}
+
+fn first_below_three() -> Value {
+    when(
+        compare("lt", at_index(elem(), 1), int(3)),
+        at_index(elem(), 2),
+        acc(),
+    )
+}
+
+#[test]
+fn selected_elements_without_strings_or_records_are_accepted() {
+    for version in [1, 2] {
+        let collection = tuples_with_a_string();
+        let body = first_below_three();
+        let program = fold_program(version, &int(-1), &collection, &body, &int(6));
+        assert!(holds(&program, "tuples"), "v{version}");
+        let other = fold_program(version, &int(-1), &collection, &body, &int(5));
+        assert!(!holds(&other, "tuples control"), "v{version} control");
+    }
+}
+
+fn call_cases() -> Vec<(&'static str, Versioned, Value)> {
+    let (a, e) = (bound(0), bound(1));
+    let (p0, p1) = (parameter(0), parameter(1));
+    let arm_if = set(vec![
+        variant("ClearX", int(7)),
+        variant("StoreX", int(3)),
+        variant("ClearX", int(-9)),
+    ]);
+    vec![
+        (
+            "exhaustive match with a kept arm that captures the accumulator",
+            Versioned {
+                initial: int(-1),
+                collection: effs(),
+                expanded: when(
+                    tag_is("ClearX", e.clone()),
+                    at(e.clone(), "ClearX"),
+                    when(tag_is("StoreX", e.clone()), a.clone(), unmatched()),
+                ),
+                callback: when(
+                    tag_is("ClearX", p1.clone()),
+                    call(1, vec![at(p1.clone(), "ClearX")], vec![]),
+                    when(
+                        tag_is("StoreX", p1.clone()),
+                        call(2, vec![at(p1.clone(), "StoreX")], vec![p0.clone()]),
+                        unmatched(),
+                    ),
+                ),
+                callees: vec![callee(1, 1, 0, parameter(0)), callee(2, 1, 1, capture(0))],
+                expected: int(9),
+            },
+            int(-1),
+        ),
+        (
+            "default arm that applies a lambda to an empty set",
+            Versioned {
+                initial: int(-1),
+                collection: effs(),
+                expanded: when(
+                    tag_is("ClearX", e.clone()),
+                    at(e.clone(), "ClearX"),
+                    a.clone(),
+                ),
+                callback: when(
+                    tag_is("ClearX", p1.clone()),
+                    call(1, vec![at(p1.clone(), "ClearX")], vec![]),
+                    call(2, vec![set(vec![])], vec![p0.clone()]),
+                ),
+                callees: vec![callee(1, 1, 0, parameter(0)), callee(2, 1, 1, capture(0))],
+                expected: int(9),
+            },
+            int(-1),
+        ),
+        (
+            "arm with a condition",
+            Versioned {
+                initial: int(-1),
+                collection: arm_if,
+                expanded: when(
+                    tag_is("ClearX", e.clone()),
+                    when(
+                        compare("gt", at(e.clone(), "ClearX"), int(0)),
+                        at(e.clone(), "ClearX"),
+                        a.clone(),
+                    ),
+                    a.clone(),
+                ),
+                callback: when(
+                    tag_is("ClearX", p1.clone()),
+                    call(1, vec![at(p1.clone(), "ClearX")], vec![p0.clone()]),
+                    call(2, vec![set(vec![])], vec![p0.clone()]),
+                ),
+                callees: vec![
+                    callee(
+                        1,
+                        1,
+                        1,
+                        when(
+                            compare("gt", parameter(0), int(0)),
+                            parameter(0),
+                            capture(0),
+                        ),
+                    ),
+                    callee(2, 1, 1, capture(0)),
+                ],
+                expected: int(7),
+            },
+            int(-1),
+        ),
+        (
+            "call that receives and discards the accumulator",
+            Versioned {
+                initial: int(-1),
+                collection: rs(),
+                expanded: when(s_is(e.clone(), 1), at(e.clone(), "p"), a.clone()),
+                callback: when(
+                    s_is(p1.clone(), 1),
+                    call(1, vec![p0.clone(), at(p1.clone(), "p")], vec![]),
+                    p0.clone(),
+                ),
+                callees: vec![callee(1, 2, 0, parameter(1))],
+                expected: int(3),
+            },
+            int(-1),
+        ),
+        (
+            "callback that forwards the accumulator and the element",
+            Versioned {
+                initial: int(-1),
+                collection: rm(),
+                expanded: when(
+                    compare("eq", at(e.clone(), "tag"), text("ClearX")),
+                    at(e.clone(), "value"),
+                    a.clone(),
+                ),
+                callback: call(1, vec![p0.clone(), p1.clone()], vec![]),
+                callees: vec![callee(
+                    1,
+                    2,
+                    0,
+                    when(
+                        compare("eq", at(parameter(1), "tag"), text("ClearX")),
+                        at(parameter(1), "value"),
+                        parameter(0),
+                    ),
+                )],
+                expected: int(9),
+            },
+            int(-1),
+        ),
+        (
+            "accumulator bound to a name",
+            Versioned {
+                initial: int(-1),
+                collection: rs(),
+                expanded: when(s_is(e.clone(), 1), at(e.clone(), "p"), a.clone()),
+                callback: when(
+                    s_is(p1.clone(), 1),
+                    at(p1.clone(), "p"),
+                    call(1, vec![], vec![p0.clone()]),
+                ),
+                callees: vec![callee(1, 0, 1, capture(0))],
+                expected: int(3),
+            },
+            int(-1),
+        ),
+    ]
+}
+
+#[test]
+fn calls_in_the_step_are_walked_with_their_operands() {
+    for (name, case, wrong) in call_cases() {
+        for version in [1, 2] {
+            assert!(holds(&case.program(version), name), "v{version} {name}");
+            let other = case.expecting(wrong.clone()).program(version);
+            assert!(!holds(&other, name), "v{version} {name} control");
+        }
+    }
+}
+
+fn balanced(low: usize, high: usize, key: &Value, leaf: &dyn Fn(usize) -> Value) -> Value {
+    if high - low == 1 {
+        return leaf(low);
+    }
+    let middle = low + (high - low) / 2;
+    when(
+        compare("lt", at(key.clone(), "n"), int(middle as i32)),
+        balanced(low, middle, key, leaf),
+        balanced(middle, high, key, leaf),
+    )
+}
+
+#[test]
+fn a_wide_match_with_many_kept_arms_is_accepted() {
+    let arms = 70;
+    let numbered =
+        |number: usize, value: i32| record(vec![("n", int(number as i32)), ("v", int(value))]);
+    let collection = set(vec![numbered(arms, 5), numbered(3, 1), numbered(69, 2)]);
+    let expanded = balanced(0, arms + 1, &bound(1), &|index| {
+        if index == arms {
+            at(bound(1), "v")
+        } else {
+            bound(0)
+        }
+    });
+    let callback = balanced(0, arms + 1, &parameter(1), &|index| {
+        if index == arms {
+            call(arms + 1, vec![at(parameter(1), "v")], vec![])
+        } else {
+            call(index + 1, vec![set(vec![])], vec![parameter(0)])
+        }
+    });
+    let mut callees: Vec<Value> = (0..arms)
+        .map(|index| callee(index + 1, 1, 1, capture(0)))
+        .collect();
+    callees.push(callee(arms + 1, 1, 0, parameter(0)));
+    let case = Versioned {
+        initial: int(-1),
+        collection,
+        expanded,
+        callback,
+        callees,
+        expected: int(5),
+    };
+    for version in [1, 2] {
+        assert!(holds(&case.program(version), "wide match"), "v{version}");
+        let wrong = case.expecting(int(-1));
+        assert!(
+            !holds(&wrong.program(version), "wide match"),
+            "v{version} control"
+        );
+    }
+}
+
+fn shared_callee_chain(stages: usize) -> Versioned {
+    let stage_body = |next: usize, index: i32| {
+        when(
+            s_is(parameter(1), index),
+            call(next, vec![parameter(0), parameter(1)], vec![]),
+            call(next, vec![parameter(0), parameter(1)], vec![]),
+        )
+    };
+    let mut callees: Vec<Value> = (1..stages)
+        .map(|index| callee(index, 2, 0, stage_body(index + 1, index as i32)))
+        .collect();
+    callees.push(callee(
+        stages,
+        2,
+        0,
+        when(s_is(parameter(1), 1), at(parameter(1), "p"), parameter(0)),
+    ));
+    Versioned {
+        initial: int(-1),
+        collection: rs(),
+        expanded: Value::Null,
+        callback: stage_body(1, 0),
+        callees,
+        expected: int(3),
+    }
+}
+
+#[test]
+fn a_shared_callee_is_classified_once_per_context() {
+    let case = shared_callee_chain(60);
+    assert!(holds(&case.program(2), "shared callee chain"));
+    assert!(!holds(
+        &case.expecting(int(-1)).program(2),
+        "shared callee chain control"
+    ));
+}
+
+#[test]
+fn a_long_case_chain_is_walked_in_a_loop() {
+    let arms = 40;
+    let tag = |index: usize| format!("T{index}");
+    let collection = set(vec![
+        variant("T0", int(5)),
+        variant("T39", int(1)),
+        variant("Zq", int(3)),
+    ]);
+    let mut body = acc();
+    for index in (0..arms).rev() {
+        let leaf = if index == 0 { at(elem(), "T0") } else { acc() };
+        body = when(tag_is(&tag(index), elem()), leaf, body);
+    }
+    for version in [1, 2] {
+        let program = fold_program(version, &int(-1), &collection, &body, &int(5));
+        assert!(holds(&program, "long chain"), "v{version}");
+        let wrong = fold_program(version, &int(-1), &collection, &body, &int(-1));
+        assert!(!holds(&wrong, "long chain"), "v{version} control");
+    }
+}
+
+fn two_variants() -> Value {
+    set(vec![variant("ClearX", int(1)), variant("StoreX", int(2))])
+}
+
+fn looping_selector() -> Versioned {
+    let looping = json!({"id":1,"recursive":true,"parameterCount":1,"captureCount":0,"bodyKind":"expression","localScope":0,
+        "body":call(1, vec![parameter(0)], vec![])});
+    Versioned {
+        initial: int(-1),
+        collection: two_variants(),
+        expanded: Value::Null,
+        callback: when(
+            tag_is("ClearX", parameter(1)),
+            call(1, vec![at(parameter(1), "ClearX")], vec![]),
+            parameter(0),
+        ),
+        callees: vec![looping],
+        expected: int(1),
+    }
+}
+
+fn deep_selector() -> Versioned {
+    let chain = 300;
+    let mut callees = vec![callee(1, 1, 0, parameter(0))];
+    for index in 2..=chain {
+        callees.push(callee(
+            index,
+            1,
+            0,
+            add_one(call(index - 1, vec![parameter(0)], vec![])),
+        ));
+    }
+    Versioned {
+        initial: int(-1),
+        collection: two_variants(),
+        expanded: Value::Null,
+        callback: when(
+            tag_is("ClearX", parameter(1)),
+            call(chain, vec![at(parameter(1), "ClearX")], vec![]),
+            parameter(0),
+        ),
+        callees,
+        expected: int(1),
+    }
+}
+
+#[test]
+fn a_selector_fold_reports_its_budget_instead_of_a_refusal() {
+    for version in [1, 2] {
+        let program = fold_program(version, &int(-1), &effs(), &pick("ClearX"), &int(9));
+        let complete = program.check(bounds(100_000)).unwrap();
+        assert_eq!(complete.status, "complete", "v{version}");
+        for budget in 1..complete.work {
+            let result = program.check(bounds(budget)).unwrap();
+            assert_eq!(result.status, "bounded", "v{version} budget {budget}");
+        }
+    }
+    let result = run(&looping_selector().program(2)).unwrap();
+    assert_eq!(result.status, "bounded");
+    assert_eq!(result.reason.as_deref(), Some("evaluation"));
+    let error = run(&deep_selector().program(2)).unwrap_err();
+    assert_eq!(error.code, "protocol");
+    assert_eq!(error.message, "Safety evaluation nesting exceeds 256");
+}
+
+#[test]
+fn selector_shape_checks_report_their_budget() {
+    let (tuples, tuple_body) = (tuples_with_a_string(), first_below_three());
+    let cases = [
+        ("shared domain", effs(), pick("ClearX"), int(9)),
+        ("without strings or records", tuples, tuple_body, int(6)),
+    ];
+    for version in [1, 2] {
+        for (name, collection, body, expected) in &cases {
+            let program = fold_program(version, &int(-1), collection, body, expected);
+            let complete = program
+                .check(bounds(100_000))
+                .unwrap_or_else(|error| panic!("v{version} {name}: {}", error.message));
+            assert_eq!(complete.status, "complete", "v{version} {name}");
+            for budget in 1..complete.work {
+                let result = program.check(bounds(budget)).unwrap();
+                assert_eq!(
+                    result.status, "bounded",
+                    "v{version} {name} budget {budget}"
+                );
+            }
+        }
+    }
+}
+
+fn forwarding_chain(depth: usize) -> Versioned {
+    let leaf = when(s_is(parameter(1), 1), at(parameter(1), "p"), parameter(0));
+    let forward = || call(1, vec![parameter(0), parameter(1)], vec![]);
+    let mut callees = Vec::new();
+    for index in 1..depth {
+        callees.push(callee(
+            index,
+            2,
+            0,
+            call(index + 1, vec![parameter(0), parameter(1)], vec![]),
+        ));
+    }
+    callees.push(callee(depth, 2, 0, leaf));
+    Versioned {
+        initial: int(-1),
+        collection: rs(),
+        expanded: when(s_is(bound(1), 1), at(bound(1), "p"), bound(0)),
+        callback: forward(),
+        callees,
+        expected: int(3),
+    }
+}
+
+#[test]
+fn the_known_ir_version_differences_are_pinned() {
+    for depth in [64, 65] {
+        let case = forwarding_chain(depth);
+        assert!(
+            holds(&case.program(1), "forwarding chain"),
+            "v1 depth {depth}"
+        );
+        if depth == 64 {
+            assert!(
+                holds(&case.program(2), "forwarding chain"),
+                "v2 depth {depth}"
+            );
+        } else {
+            assert_eq!(refusal(&case.program(2)), RECORDS, "v2 depth {depth}");
+        }
+    }
+
+    let by_identity = Versioned {
+        initial: int(-1),
+        collection: rs(),
+        expanded: when(s_is(bound(1), 1), at(bound(1), "p"), bound(0)),
+        callback: call(
+            1,
+            vec![call(2, vec![parameter(0)], vec![]), parameter(1)],
+            vec![],
+        ),
+        callees: vec![
+            callee(
+                1,
+                2,
+                0,
+                when(s_is(parameter(1), 1), at(parameter(1), "p"), parameter(0)),
+            ),
+            callee(2, 1, 0, parameter(0)),
+        ],
+        expected: int(3),
+    };
+    assert!(holds(&by_identity.program(1), "identity operand"), "v1");
+    assert_eq!(refusal(&by_identity.program(2)), RECORDS, "v2");
+
+    let unread_condition = |condition: Value| Versioned {
+        initial: int(0),
+        collection: rs(),
+        expanded: when(condition.clone(), int(5), bound(0)),
+        callback: when(
+            condition,
+            call(1, vec![parameter(0), parameter(1)], vec![]),
+            parameter(0),
+        ),
+        callees: vec![callee(1, 2, 0, int(5))],
+        expected: int(0),
+    };
+    let never = unread_condition(compare("eq", int(1), int(2)));
+    assert!(holds(&never.program(1), "element discarded"), "v1");
+    assert!(holds(&never.program(2), "element discarded"), "v2");
+    let failing = unread_condition(compare(
+        "eq",
+        json!({"op":"head","argument":tuple(vec![])}),
+        int(1),
+    ));
+    assert_eq!(
+        run(&failing.program(1)).unwrap_err().message,
+        "Head of an empty sequence"
+    );
+    assert_eq!(refusal(&failing.program(2)), RECORDS);
+
+    let discarded_in_condition = Versioned {
+        initial: int(-1),
+        collection: rs(),
+        expanded: when(s_is(bound(1), 1), at(bound(1), "p"), bound(0)),
+        callback: when(
+            compare(
+                "eq",
+                at(call(1, vec![parameter(0), parameter(1)], vec![]), "s"),
+                int(1),
+            ),
+            at(parameter(1), "p"),
+            parameter(0),
+        ),
+        callees: vec![callee(1, 2, 0, parameter(1))],
+        expected: int(3),
+    };
+    assert!(holds(&discarded_in_condition.program(1), "condition"), "v1");
+    assert_eq!(refusal(&discarded_in_condition.program(2)), RECORDS, "v2");
+
+    let discarded_in_leaf = Versioned {
+        initial: int(-1),
+        collection: rs(),
+        expanded: when(s_is(bound(1), 1), add_one(at(bound(1), "p")), bound(0)),
+        callback: when(
+            s_is(parameter(1), 1),
+            add_one(call(1, vec![parameter(0), at(parameter(1), "p")], vec![])),
+            parameter(0),
+        ),
+        callees: vec![callee(1, 2, 0, parameter(1))],
+        expected: int(4),
+    };
+    assert!(holds(&discarded_in_leaf.program(1), "leaf"), "v1");
+    assert_eq!(refusal(&discarded_in_leaf.program(2)), RECORDS, "v2");
+}
+
+#[test]
+fn selected_elements_whose_order_needs_intern_ids_are_refused() {
+    let tagged_leaves = when(
+        tag_is("ClearX", elem()),
+        int(7),
+        when(tag_is("StoreX", elem()), int(9), acc()),
+    );
+    let two_keys = |first: Fields, second: Fields, third: Fields| {
+        set(vec![record(first), record(second), record(third)])
+    };
+    let by_s = when(s_is(elem(), 1), at(elem(), "p"), acc());
+    let cases = [
+        (
+            "selected elements with different tags",
+            int(7),
+            set(vec![variant("ClearX", int(0)), variant("StoreX", int(0))]),
+            tagged_leaves,
+        ),
+        (
+            "string values",
+            text("none"),
+            set(vec![
+                variant("Write", text("Alpha")),
+                variant("Write", text("Beta")),
+                variant("Other", text("Alpha")),
+            ]),
+            pick("Write"),
+        ),
+        (
+            "record values",
+            variant("Alpha", int(0)),
+            set(vec![
+                variant("Write", variant("Alpha", int(1))),
+                variant("Write", variant("Beta", int(1))),
+                variant("Other", variant("Alpha", int(5))),
+            ]),
+            pick("Write"),
+        ),
+        (
+            "two keys that differ in opposite directions",
+            int(-1),
+            two_keys(
+                vec![("s", int(1)), ("p", int(1)), ("q", int(2))],
+                vec![("s", int(1)), ("p", int(2)), ("q", int(1))],
+                vec![("s", int(0)), ("p", int(0)), ("q", int(0))],
+            ),
+            by_s.clone(),
+        ),
+        (
+            "two keys that differ in opposite directions with the fields reordered",
+            int(-1),
+            two_keys(
+                vec![("s", int(1)), ("q", int(2)), ("p", int(1))],
+                vec![("s", int(1)), ("q", int(1)), ("p", int(2))],
+                vec![("s", int(0)), ("q", int(0)), ("p", int(0))],
+            ),
+            by_s,
+        ),
+    ];
+    for version in [1, 2] {
+        for (name, initial, collection, body) in &cases {
+            let program = fold_program(version, initial, collection, body, &int(0));
+            assert_eq!(refusal(&program), RECORDS, "v{version} {name}");
+        }
+    }
+}
+
+#[test]
+fn an_accumulator_dependent_selector_guard_is_refused() {
+    let collection = set(vec![variant("ClearX", int(7)), variant("StoreX", int(3))]);
+    let negative = compare("lt", acc(), int(0));
+    let and = |left: Value, right: Value| json!({"op":"and","left":left,"right":right});
+    let first_wins = when(
+        and(negative.clone(), tag_is("ClearX", elem())),
+        at(elem(), "ClearX"),
+        when(
+            and(negative, tag_is("StoreX", elem())),
+            at(elem(), "StoreX"),
+            acc(),
+        ),
+    );
+    for version in [1, 2] {
+        let program = fold_program(version, &int(-1), &collection, &first_wins, &int(0));
+        assert_eq!(refusal(&program), RECORDS, "v{version}");
+    }
+}
+
+#[test]
+fn an_unselected_branch_that_changes_the_accumulator_is_refused() {
+    let collection = set(vec![variant("ClearX", int(7)), variant("StoreX", int(3))]);
+    let body = when(
+        tag_is("ClearX", elem()),
+        at(elem(), "ClearX"),
+        add_one(acc()),
+    );
+    for version in [1, 2] {
+        let program = fold_program(version, &int(-1), &collection, &body, &int(0));
+        assert_eq!(refusal(&program), RECORDS, "v{version}");
+    }
+}
+
+#[test]
+fn near_misses_of_a_kept_call_are_refused() {
+    let alias_plus = Versioned {
+        initial: int(-1),
+        collection: rs(),
+        expanded: when(s_is(bound(1), 1), at(bound(1), "p"), add_one(bound(0))),
+        callback: when(
+            s_is(parameter(1), 1),
+            at(parameter(1), "p"),
+            call(1, vec![], vec![parameter(0)]),
+        ),
+        callees: vec![callee(1, 0, 1, add_one(capture(0)))],
+        expected: int(4),
+    };
+    let index_mismatch = Versioned {
+        initial: int(-1),
+        collection: rs(),
+        expanded: when(
+            s_is(bound(1), 1),
+            at(bound(1), "p"),
+            json!({"op":"add","left":at(bound(1), "p"),"right":int(100)}),
+        ),
+        callback: when(
+            s_is(parameter(1), 1),
+            at(parameter(1), "p"),
+            call(
+                1,
+                vec![
+                    parameter(0),
+                    json!({"op":"add","left":at(parameter(1), "p"),"right":int(100)}),
+                ],
+                vec![],
+            ),
+        ),
+        callees: vec![callee(1, 2, 0, parameter(1))],
+        expected: int(107),
+    };
+    for (name, case) in [
+        ("alias plus", alias_plus),
+        ("index mismatch", index_mismatch),
+    ] {
+        for version in [1, 2] {
+            assert_eq!(
+                refusal(&case.program(version)),
+                RECORDS,
+                "v{version} {name}"
+            );
+        }
+    }
+}
+
+#[test]
+fn a_body_without_an_unselected_branch_is_not_a_selector() {
+    let collection = set(vec![variant("ClearX", int(7)), variant("ClearX", int(9))]);
+    for version in [1, 2] {
+        let program = fold_program(version, &int(0), &collection, &elem(), &int(0));
+        assert_eq!(refusal(&program), RECORDS, "v{version}");
+    }
+}
+
+#[test]
+fn a_selector_body_error_turns_into_the_order_refusal() {
+    let collection = set(vec![
+        variant("ClearX", int(7)),
+        variant("StoreX", int(3)),
+        variant("Zed", int(1)),
+    ]);
+    let body = when(
+        tag_is("ClearX", elem()),
+        at(elem(), "ClearX"),
+        when(tag_is("StoreX", elem()), acc(), unmatched()),
+    );
+    for version in [1, 2] {
+        let program = fold_program(version, &int(-1), &collection, &body, &int(0));
+        assert_eq!(refusal(&program), RECORDS, "v{version}");
+    }
+}
+
+#[test]
+fn a_selector_over_a_source_with_mixed_field_kinds_is_refused() {
+    let mixed_kinds = set(vec![
+        record(vec![("tag", text("A")), ("v", int(1))]),
+        record(vec![("tag", text("B")), ("v", truth())]),
+    ]);
+    let by_tag = when(
+        compare("eq", at(elem(), "tag"), text("A")),
+        at(elem(), "v"),
+        acc(),
+    );
+    let unselected_model_value = set(vec![
+        variant("ClearX", int(7)),
+        variant("StoreX", model_value("m")),
+    ]);
+    for version in [1, 2] {
+        let program = fold_program(version, &int(-1), &mixed_kinds, &by_tag, &int(0));
+        assert_eq!(
+            refusal(&program),
+            "Incomparable TLA values in record fields",
+            "v{version} mixed kinds"
+        );
+        let program = fold_program(
+            version,
+            &int(-1),
+            &unselected_model_value,
+            &pick("ClearX"),
+            &int(0),
+        );
+        let message = refusal(&program);
+        assert!(
+            message == RECORDS || message == MODEL_VALUES,
+            "v{version} model value: {message}"
+        );
+    }
+}
+
+fn wide_pair(width: i32) -> SafetyProgram {
+    let sequence = |shift: i32| tuple((0..width).map(|index| int(index + shift)).collect());
+    let collection = set(vec![
+        record(vec![("tag", text("A")), ("w", sequence(0))]),
+        record(vec![("tag", text("A")), ("w", sequence(1))]),
+    ]);
+    let body = when(
+        compare("eq", at(elem(), "tag"), text("A")),
+        at(elem(), "w"),
+        acc(),
+    );
+    fold_program(1, &int(-1), &collection, &body, &tuple(vec![]))
+}
+
+#[test]
+fn the_selected_shape_check_charges_every_entry_of_a_wide_value() {
+    let work = |width: i32| run(&wide_pair(width)).unwrap().work;
+    assert_eq!(work(110) - work(10), 1000);
+    assert_eq!(work(1110) - work(110), 10000);
+}
+
+fn rooted(root: Value, definitions: Vec<Value>, expected: &Value) -> SafetyProgram {
+    let fold = json!({"op":"fold","accumulator":0,"initial":int(-1),"collection":rs(),"order":"set-members","body":root});
+    wire(2, expected.clone(), fold, definitions)
+}
+
+#[test]
+fn a_root_call_that_does_not_pass_the_fold_slots_in_order_is_still_walked() {
+    let element_kept =
+        |accumulator: Value| when(s_is(parameter(0), 1), at(parameter(0), "p"), accumulator);
+    let swapped = |expected: &Value| {
+        rooted(
+            call(0, vec![bound(1), bound(0)], vec![]),
+            vec![callee(0, 2, 0, element_kept(parameter(1)))],
+            expected,
+        )
+    };
+    let captured = |expected: &Value| {
+        rooted(
+            call(0, vec![bound(1)], vec![bound(0)]),
+            vec![callee(0, 1, 1, element_kept(capture(0)))],
+            expected,
+        )
+    };
+    for (name, build) in [
+        ("swapped", &swapped as &dyn Fn(&Value) -> SafetyProgram),
+        ("captured accumulator", &captured),
+    ] {
+        assert!(holds(&build(&int(3)), name), "{name}");
+        assert!(!holds(&build(&int(7)), name), "{name} control");
+    }
+    let reads_accumulator = rooted(
+        call(0, vec![bound(1), bound(0)], vec![]),
+        vec![callee(
+            0,
+            2,
+            0,
+            when(s_is(parameter(0), 1), add_one(parameter(1)), parameter(1)),
+        )],
+        &int(0),
+    );
+    assert_eq!(refusal(&reads_accumulator), RECORDS);
+}
+
+thread_local! {
+    static ALLOCATED: Cell<usize> = const { Cell::new(0) };
+}
+
+struct CountingAllocator;
+
+unsafe impl GlobalAlloc for CountingAllocator {
+    unsafe fn alloc(&self, layout: Layout) -> *mut u8 {
+        let _ = ALLOCATED.try_with(|total| total.set(total.get() + layout.size()));
+        unsafe { System.alloc(layout) }
+    }
+
+    unsafe fn dealloc(&self, pointer: *mut u8, layout: Layout) {
+        unsafe { System.dealloc(pointer, layout) }
+    }
+
+    unsafe fn realloc(&self, pointer: *mut u8, layout: Layout, new_size: usize) -> *mut u8 {
+        let _ = ALLOCATED.try_with(|total| total.set(total.get() + new_size));
+        unsafe { System.realloc(pointer, layout, new_size) }
+    }
+}
+
+#[global_allocator]
+static ALLOCATOR: CountingAllocator = CountingAllocator;
+
+fn allocated_by_check(program: &SafetyProgram, budget: u64) -> (usize, String) {
+    let before = ALLOCATED.with(Cell::get);
+    let result = program.check(bounds(budget)).unwrap();
+    (ALLOCATED.with(Cell::get) - before, result.status)
+}
+
+#[test]
+fn a_shape_check_with_too_little_budget_does_not_allocate_for_the_width() {
+    let width = 20_000;
+    let program = wide_pair(width);
+    let work = program.check(bounds(100_000_000)).unwrap().work;
+    let (before, before_status) = allocated_by_check(&program, work * 6 / 10);
+    let (inside, inside_status) = allocated_by_check(&program, work * 7 / 10);
+    assert_eq!(
+        (before_status.as_str(), inside_status.as_str()),
+        ("bounded", "bounded")
+    );
+    assert!(inside - before < 24 * width as usize, "{before} {inside}");
+}
+
+fn reordered_chain(calls_below_root: usize) -> SafetyProgram {
+    let mut definitions = Vec::new();
+    for index in 0..calls_below_root {
+        definitions.push(callee(
+            index,
+            2,
+            0,
+            call(index + 1, vec![parameter(0), parameter(1)], vec![]),
+        ));
+    }
+    definitions.push(callee(
+        calls_below_root,
+        2,
+        0,
+        when(s_is(parameter(0), 1), at(parameter(0), "p"), parameter(1)),
+    ));
+    rooted(
+        call(0, vec![bound(1), bound(0)], vec![]),
+        definitions,
+        &int(3),
+    )
+}
+
+#[test]
+fn the_call_limit_below_a_reordered_root_call_is_the_same_as_below_a_canonical_one() {
+    assert!(holds(&reordered_chain(64), "64 calls"));
+    assert_eq!(refusal(&reordered_chain(65)), RECORDS);
+}
+
+fn branching_chain(levels: usize) -> SafetyProgram {
+    let parameters = levels + 3;
+    let arguments = |level: usize, toggled: Option<usize>| -> Vec<Value> {
+        (0..parameters)
+            .map(|slot| match toggled {
+                Some(target) if slot == target => parameter(0),
+                _ if level == 0 && slot > 1 => parameter(1),
+                _ => parameter(slot),
+            })
+            .collect()
+    };
+    let forwarding = |level: usize| {
+        let toggled = level + 2;
+        let wide = |arguments: Vec<Value>| call(level + 1, arguments, vec![]);
+        callee(
+            level,
+            if level == 0 { 2 } else { parameters },
+            0,
+            when(
+                s_is(parameter(1), 1),
+                wide(arguments(level, None)),
+                wide(arguments(level, Some(toggled))),
+            ),
+        )
+    };
+    let mut definitions: Vec<Value> = (0..levels).map(forwarding).collect();
+    definitions.push(callee(
+        levels,
+        parameters,
+        0,
+        when(s_is(parameter(1), 1), at(parameter(1), "p"), parameter(0)),
+    ));
+    rooted(
+        call(0, vec![bound(0), bound(1)], vec![]),
+        definitions,
+        &int(3),
+    )
+}
+
+#[test]
+fn a_selector_walk_over_many_reference_layouts_is_bounded() {
+    assert!(holds(&branching_chain(3), "3 levels"));
+    assert_eq!(refusal(&branching_chain(16)), RECORDS);
 }

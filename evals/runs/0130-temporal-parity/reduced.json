@@ -1,0 +1,20 @@
+{
+  "status": "complete",
+  "cases": 156,
+  "commands": 1560,
+  "byteComparisons": 4680,
+  "byteDifferences": 0,
+  "comparison": "exact before/after native and Wasm responses, plus raw response bytes",
+  "removed": [
+    {
+      "file": "result.json",
+      "bytes": 2393236,
+      "sha256": "c51ec4bf59dd8dd02a3d25b0fbbeb2567ee5022303db02d4d4e69e5b55f25493"
+    },
+    {
+      "file": "manifest.json",
+      "bytes": 135895,
+      "sha256": "d5ecae33b24c58f29e29b889fb7ca367f80e001548785e27dcc35aa799c9531f"
+    }
+  ]
+}

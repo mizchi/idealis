@@ -5,6 +5,9 @@
   "apalacheRelease": "0.56.1",
   "apalacheModulePath": "tla2sany/StandardModules/Apalache.tla",
   "apalacheModuleSha256": "a9115b404e72c58fd085f81bc59cc918f8adac49feabfb57f8e285bc7ab5cfac",
+  "variantsRelease": "v0.62.4",
+  "variantsModulePath": "src/tla/Variants.tla",
+  "variantsModuleSha256": "d29b8c6b11703c69a0b930b2ef09aa3f16a82ef7a7b74aac276cdd9801f239b0",
   "cases": [
     {
       "name": "fold-sequence-values",
@@ -2400,6 +2403,506 @@
         {
           "type": "int",
           "value": "3"
+        }
+      ],
+      "unsupported": "Unsupported TLA input: set fold order for records requires TLC field-name intern IDs absent from the IR"
+    },
+    {
+      "name": "fold-selector-pick-one",
+      "sourceSha256": "c1b4f424fda85885f3e096866db1ad0e2edafc595dbf2f2747741d4ec9321f36",
+      "configSha256": "58de36f4ceaca3bc03812614aa7610f31b6c29dc06d6ebaef235f09762f255fe",
+      "log": "fold-selector-pick-one.log",
+      "logSha256": "c53a7813808d48a65f6c149f12bbd4e7da5c1689b6923ed6149bde887fae1df6",
+      "exit": 12,
+      "status": "invariant-violation",
+      "values": [
+        {
+          "type": "int",
+          "value": "7"
+        }
+      ]
+    },
+    {
+      "name": "fold-selector-pick-none",
+      "sourceSha256": "1f9eefa269026b77779de07f072aa095a5bae67a348fc0bbe6c22607cc2f4a50",
+      "configSha256": "58de36f4ceaca3bc03812614aa7610f31b6c29dc06d6ebaef235f09762f255fe",
+      "log": "fold-selector-pick-none.log",
+      "logSha256": "08f812ff8af2c194d15f5b5c9c5469c42063a524b2d67280fdbea93e15c13b62",
+      "exit": 12,
+      "status": "invariant-violation",
+      "values": [
+        {
+          "type": "int",
+          "value": "-1"
+        }
+      ]
+    },
+    {
+      "name": "fold-selector-pick-many",
+      "sourceSha256": "a7300155e7ddd30d71c3da724e541fbb74148855b32b0d4eebf17a8a58dc44ec",
+      "configSha256": "58de36f4ceaca3bc03812614aa7610f31b6c29dc06d6ebaef235f09762f255fe",
+      "log": "fold-selector-pick-many.log",
+      "logSha256": "f8871447c22b9d6b3ebfda21641cc1a87b48146a30ae823f2e6d680eeb20c207",
+      "exit": 12,
+      "status": "invariant-violation",
+      "values": [
+        {
+          "type": "int",
+          "value": "9"
+        }
+      ]
+    },
+    {
+      "name": "fold-selector-quint-match",
+      "sourceSha256": "579c785266e7d347e7c9aad17c9aac962bdeaed22b3eafc2edbd4a837c3c340c",
+      "configSha256": "58de36f4ceaca3bc03812614aa7610f31b6c29dc06d6ebaef235f09762f255fe",
+      "log": "fold-selector-quint-match.log",
+      "logSha256": "2ed6c439b0beb833039bccd90a8bfe2d414b3da5df5c61effcccd2c9141e18e5",
+      "exit": 12,
+      "status": "invariant-violation",
+      "values": [
+        {
+          "type": "int",
+          "value": "9"
+        }
+      ]
+    },
+    {
+      "name": "fold-selector-quint-default-arm",
+      "sourceSha256": "1e6f54fede0fb36944cdf123272d9c9f2b22db7797c319cc68d50719c4d031d2",
+      "configSha256": "58de36f4ceaca3bc03812614aa7610f31b6c29dc06d6ebaef235f09762f255fe",
+      "log": "fold-selector-quint-default-arm.log",
+      "logSha256": "1c6b09633f45147a3b2aaa8a3b218ee27220c404ec13ef6d271ab12a54f3ff9e",
+      "exit": 12,
+      "status": "invariant-violation",
+      "values": [
+        {
+          "type": "int",
+          "value": "9"
+        }
+      ]
+    },
+    {
+      "name": "fold-selector-quint-arm-if",
+      "sourceSha256": "04ef335ccbf24aaeeaa6e7ebecf83a4d23eb8117b3e5d095f9da3ae38526debd",
+      "configSha256": "58de36f4ceaca3bc03812614aa7610f31b6c29dc06d6ebaef235f09762f255fe",
+      "log": "fold-selector-quint-arm-if.log",
+      "logSha256": "f385b6d2481ffb008c8b7003a0051b12f8c18fb25f43676a6943a4cd7991c818",
+      "exit": 12,
+      "status": "invariant-violation",
+      "values": [
+        {
+          "type": "int",
+          "value": "7"
+        }
+      ]
+    },
+    {
+      "name": "fold-selector-pick-record",
+      "sourceSha256": "39621d1819384db6f266b6e89b3f2379914ed14b8afa374fff6ce1115d2e7f22",
+      "configSha256": "58de36f4ceaca3bc03812614aa7610f31b6c29dc06d6ebaef235f09762f255fe",
+      "log": "fold-selector-pick-record.log",
+      "logSha256": "f70b9324c2bb20f99e304d41edaf3ba2d39999771371500765b46ac1bca0d24a",
+      "exit": 12,
+      "status": "invariant-violation",
+      "values": [
+        {
+          "type": "record",
+          "value": [
+            [
+              "Beta",
+              {
+                "type": "int",
+                "value": "1"
+              }
+            ]
+          ]
+        }
+      ],
+      "unsupported": "Unsupported TLA input: set fold order for records requires TLC field-name intern IDs absent from the IR"
+    },
+    {
+      "name": "fold-selector-pick-record-reversed",
+      "sourceSha256": "0187903c8b0c2f9675581915699a946e5355fb5d2c81d5502e4a678ac0cc6919",
+      "configSha256": "58de36f4ceaca3bc03812614aa7610f31b6c29dc06d6ebaef235f09762f255fe",
+      "log": "fold-selector-pick-record-reversed.log",
+      "logSha256": "828093aa6aa85563f550165c80306630f35901cd9e411fb9a84d10d35f92115f",
+      "exit": 12,
+      "status": "invariant-violation",
+      "values": [
+        {
+          "type": "record",
+          "value": [
+            [
+              "Alpha",
+              {
+                "type": "int",
+                "value": "1"
+              }
+            ]
+          ]
+        }
+      ],
+      "unsupported": "Unsupported TLA input: set fold order for records requires TLC field-name intern IDs absent from the IR"
+    },
+    {
+      "name": "fold-selector-pick-string",
+      "sourceSha256": "965c2830f5333a27721c9b1c7120c3617ef855ceedb1de7ef344b81edb21788e",
+      "configSha256": "58de36f4ceaca3bc03812614aa7610f31b6c29dc06d6ebaef235f09762f255fe",
+      "log": "fold-selector-pick-string.log",
+      "logSha256": "44376f13c6d576898e55c1cc24f2687d2e8c7bc3389e0aea4755cf870e4ccf1a",
+      "exit": 12,
+      "status": "invariant-violation",
+      "values": [
+        {
+          "type": "string",
+          "value": "Beta"
+        }
+      ],
+      "unsupported": "Unsupported TLA input: set fold order for records requires TLC field-name intern IDs absent from the IR"
+    },
+    {
+      "name": "fold-selector-pick-string-reversed",
+      "sourceSha256": "9fcfe5bd523c3af328bf66eed836aa2e1a31a5580096eef217f585d1dd7ae98d",
+      "configSha256": "58de36f4ceaca3bc03812614aa7610f31b6c29dc06d6ebaef235f09762f255fe",
+      "log": "fold-selector-pick-string-reversed.log",
+      "logSha256": "3e8822f7562a679db25fde67a0b32006ad76923495d6574a9f22615a93413161",
+      "exit": 12,
+      "status": "invariant-violation",
+      "values": [
+        {
+          "type": "string",
+          "value": "Alpha"
+        }
+      ],
+      "unsupported": "Unsupported TLA input: set fold order for records requires TLC field-name intern IDs absent from the IR"
+    },
+    {
+      "name": "fold-selector-equal-leaf",
+      "sourceSha256": "c568c21d4c739f80c67eade5783404d3c33d42f913dc3f94c924f2524fffdd13",
+      "configSha256": "58de36f4ceaca3bc03812614aa7610f31b6c29dc06d6ebaef235f09762f255fe",
+      "log": "fold-selector-equal-leaf.log",
+      "logSha256": "f771983ea5dfede3d03192b667b892876308e2598d5fcbc0a5705e8a2068a21a",
+      "exit": 12,
+      "status": "invariant-violation",
+      "values": [
+        {
+          "type": "int",
+          "value": "9"
+        }
+      ],
+      "unsupported": "Unsupported TLA input: set fold order for records requires TLC field-name intern IDs absent from the IR"
+    },
+    {
+      "name": "fold-selector-equal-leaf-reversed",
+      "sourceSha256": "70d85661b80f88980c6947c099c7a3559b6210218ac2b2b7565e01bb7e5b1a3e",
+      "configSha256": "58de36f4ceaca3bc03812614aa7610f31b6c29dc06d6ebaef235f09762f255fe",
+      "log": "fold-selector-equal-leaf-reversed.log",
+      "logSha256": "9a2eb8673c7fbd4da7f185ea5055d05f9c3d429385fc94ed064445b319703019",
+      "exit": 12,
+      "status": "invariant-violation",
+      "values": [
+        {
+          "type": "int",
+          "value": "7"
+        }
+      ],
+      "unsupported": "Unsupported TLA input: set fold order for records requires TLC field-name intern IDs absent from the IR"
+    },
+    {
+      "name": "fold-selector-first-wins",
+      "sourceSha256": "3ad444411a3d65079172c9f14942b3c763dc5295d996d16693e75c14d0b16e69",
+      "configSha256": "58de36f4ceaca3bc03812614aa7610f31b6c29dc06d6ebaef235f09762f255fe",
+      "log": "fold-selector-first-wins.log",
+      "logSha256": "2741530c7b5ad8acece24c9fc9a9c8483aef14d9bc3c7a6fdd52b0eb7284ba0b",
+      "exit": 12,
+      "status": "invariant-violation",
+      "values": [
+        {
+          "type": "int",
+          "value": "7"
+        }
+      ],
+      "unsupported": "Unsupported TLA input: set fold order for records requires TLC field-name intern IDs absent from the IR"
+    },
+    {
+      "name": "fold-selector-first-wins-reversed",
+      "sourceSha256": "29760b70e4fcab5cd0815c054edb4b9b6fc5c0f772e54ee02fa6a2246d10d44f",
+      "configSha256": "58de36f4ceaca3bc03812614aa7610f31b6c29dc06d6ebaef235f09762f255fe",
+      "log": "fold-selector-first-wins-reversed.log",
+      "logSha256": "34fc4dc03491863fba2088b62aab9ee5b8633a1eeb8a21a8d6881f642b8d6b40",
+      "exit": 12,
+      "status": "invariant-violation",
+      "values": [
+        {
+          "type": "int",
+          "value": "3"
+        }
+      ],
+      "unsupported": "Unsupported TLA input: set fold order for records requires TLC field-name intern IDs absent from the IR"
+    },
+    {
+      "name": "fold-selector-other-changes",
+      "sourceSha256": "301e5e555d163bc24cf95f1a7c7359fd0cdd1775b8aa5bd0ea7d40c4fe78503c",
+      "configSha256": "58de36f4ceaca3bc03812614aa7610f31b6c29dc06d6ebaef235f09762f255fe",
+      "log": "fold-selector-other-changes.log",
+      "logSha256": "b98063e115aa137ca8dfb2b33188badb5fcf499d548bb5c70cd95388b93a79b5",
+      "exit": 12,
+      "status": "invariant-violation",
+      "values": [
+        {
+          "type": "int",
+          "value": "8"
+        }
+      ],
+      "unsupported": "Unsupported TLA input: set fold order for records requires TLC field-name intern IDs absent from the IR"
+    },
+    {
+      "name": "fold-selector-reads-acc",
+      "sourceSha256": "3097d784c6076e94ce0188cd980e0d202c8a464139d7c25e1cf5ea3782df73fc",
+      "configSha256": "58de36f4ceaca3bc03812614aa7610f31b6c29dc06d6ebaef235f09762f255fe",
+      "log": "fold-selector-reads-acc.log",
+      "logSha256": "5f1a93c2dbd010d316d2efe98a7a32574efeb19deb01bdb84b312b2c6cbb426f",
+      "exit": 12,
+      "status": "invariant-violation",
+      "values": [
+        {
+          "type": "int",
+          "value": "2"
+        }
+      ]
+    },
+    {
+      "name": "fold-selector-last",
+      "sourceSha256": "4474575a4ef7e892c9335e5c69d90377fda75c7a1ca0f297675290958344dc28",
+      "configSha256": "58de36f4ceaca3bc03812614aa7610f31b6c29dc06d6ebaef235f09762f255fe",
+      "log": "fold-selector-last.log",
+      "logSha256": "b311ff283b0c07180806774ce1a306708e6f378d03ba2eac6966f9e2756f5176",
+      "exit": 12,
+      "status": "invariant-violation",
+      "values": [
+        {
+          "type": "record",
+          "value": [
+            [
+              "ClearX",
+              {
+                "type": "int",
+                "value": "9"
+              }
+            ]
+          ]
+        }
+      ],
+      "unsupported": "Unsupported TLA input: set fold order for records requires TLC field-name intern IDs absent from the IR"
+    },
+    {
+      "name": "fold-selector-error",
+      "sourceSha256": "e9b6f653aaeea165d087ffbd51534a61d05b8b3faeda0797bfe8c3b4d27560cd",
+      "configSha256": "58de36f4ceaca3bc03812614aa7610f31b6c29dc06d6ebaef235f09762f255fe",
+      "log": "fold-selector-error.log",
+      "logSha256": "f2ba246a0702287aac5e52ae3496b9d80fc256fdf3114e78b3ff237b4c9ff9c4",
+      "exit": 75,
+      "status": "error",
+      "unsupported": "Unsupported TLA input: set fold order for records requires TLC field-name intern IDs absent from the IR"
+    },
+    {
+      "name": "fold-selector-error-zed-first",
+      "sourceSha256": "1589c4f4762cb193ccfb4bde83af0a411bb6411f8c8d351bfcba8101b3b318d3",
+      "configSha256": "58de36f4ceaca3bc03812614aa7610f31b6c29dc06d6ebaef235f09762f255fe",
+      "log": "fold-selector-error-zed-first.log",
+      "logSha256": "781cc21c47decac94bdb3f7801749c70d365bed137c831594474e575271fc968",
+      "exit": 12,
+      "status": "invariant-violation",
+      "values": [
+        {
+          "type": "int",
+          "value": "7"
+        }
+      ],
+      "unsupported": "Unsupported TLA input: set fold order for records requires TLC field-name intern IDs absent from the IR"
+    },
+    {
+      "name": "fold-selector-record-pick-one",
+      "sourceSha256": "eea5e589a47b624786456ccf897c7a866fdf7226ea8644fa7872df34bd24160d",
+      "configSha256": "58de36f4ceaca3bc03812614aa7610f31b6c29dc06d6ebaef235f09762f255fe",
+      "log": "fold-selector-record-pick-one.log",
+      "logSha256": "270321a4254f56ed339ad47e889cf30eae34bda953e65dc3229d5d4130a63143",
+      "exit": 12,
+      "status": "invariant-violation",
+      "values": [
+        {
+          "type": "int",
+          "value": "7"
+        }
+      ]
+    },
+    {
+      "name": "fold-selector-record-pick-many",
+      "sourceSha256": "84c0955838719f627b33daaf12611fe8fcbef9f0435c1384887fb6205cc128e7",
+      "configSha256": "58de36f4ceaca3bc03812614aa7610f31b6c29dc06d6ebaef235f09762f255fe",
+      "log": "fold-selector-record-pick-many.log",
+      "logSha256": "1a16d94c371ef56e7474d4cca76bb2bde7067cafa662a5b8e350cbb4a985c695",
+      "exit": 12,
+      "status": "invariant-violation",
+      "values": [
+        {
+          "type": "int",
+          "value": "9"
+        }
+      ]
+    },
+    {
+      "name": "fold-selector-record-pick-record",
+      "sourceSha256": "0af409909ce118f303e2c9d6b5e6a6a2d8efbd152391fdcb2a9c23018d96ef49",
+      "configSha256": "58de36f4ceaca3bc03812614aa7610f31b6c29dc06d6ebaef235f09762f255fe",
+      "log": "fold-selector-record-pick-record.log",
+      "logSha256": "fdaa9def99bcf8fa66d1e96294c47eeb6bc263d730063d8dccb9e8c40f462c5f",
+      "exit": 12,
+      "status": "invariant-violation",
+      "values": [
+        {
+          "type": "record",
+          "value": [
+            [
+              "tag",
+              {
+                "type": "string",
+                "value": "Beta"
+              }
+            ],
+            [
+              "value",
+              {
+                "type": "int",
+                "value": "1"
+              }
+            ]
+          ]
+        }
+      ],
+      "unsupported": "Unsupported TLA input: set fold order for records requires TLC field-name intern IDs absent from the IR"
+    },
+    {
+      "name": "fold-selector-tuples",
+      "sourceSha256": "733751f4bb58192ec4981e65ad36d99328aabc3128c91622aecabc2cba2418d3",
+      "configSha256": "58de36f4ceaca3bc03812614aa7610f31b6c29dc06d6ebaef235f09762f255fe",
+      "log": "fold-selector-tuples.log",
+      "logSha256": "cdabcb5c8635222610b3f6fbc86e2cd1065986463c9f4c5102ea59d6b41b04cf",
+      "exit": 12,
+      "status": "invariant-violation",
+      "values": [
+        {
+          "type": "int",
+          "value": "6"
+        }
+      ]
+    },
+    {
+      "name": "fold-selector-record-quint-arms",
+      "sourceSha256": "1ba8bcd060a37494f34a8216eadafeb24ed5734ea75a031ad517cee6335fa418",
+      "configSha256": "58de36f4ceaca3bc03812614aa7610f31b6c29dc06d6ebaef235f09762f255fe",
+      "log": "fold-selector-record-quint-arms.log",
+      "logSha256": "2551a486443a233fc44e7fd89699e67ea63022b68d1bfecac3b465aec634905b",
+      "exit": 12,
+      "status": "invariant-violation",
+      "values": [
+        {
+          "type": "int",
+          "value": "7"
+        }
+      ]
+    },
+    {
+      "name": "fold-selector-record-forward",
+      "sourceSha256": "949ba1b3926cbae9935dc69a3de4fedff171440a4a33a2a97c245fd8f2794e29",
+      "configSha256": "58de36f4ceaca3bc03812614aa7610f31b6c29dc06d6ebaef235f09762f255fe",
+      "log": "fold-selector-record-forward.log",
+      "logSha256": "d552ea1a3fcb3cf9c01a87461a08820d3a993dd2812d03d1ddd44d49f5166460",
+      "exit": 12,
+      "status": "invariant-violation",
+      "values": [
+        {
+          "type": "int",
+          "value": "9"
+        }
+      ]
+    },
+    {
+      "name": "fold-selector-record-ignored-operand",
+      "sourceSha256": "aa332cb9e300c35da412250745e1a2dc6b244f00a0b8ceb0d2103bcfc3656a77",
+      "configSha256": "58de36f4ceaca3bc03812614aa7610f31b6c29dc06d6ebaef235f09762f255fe",
+      "log": "fold-selector-record-ignored-operand.log",
+      "logSha256": "83ef7b7e298f625f45556107596c9246cdf56941dfbf6316339cd00f5befd249",
+      "exit": 12,
+      "status": "invariant-violation",
+      "values": [
+        {
+          "type": "int",
+          "value": "3"
+        }
+      ]
+    },
+    {
+      "name": "fold-selector-record-alias-plus",
+      "sourceSha256": "73d6e71706e6fbb90c49a33f1d5cd24cc713afdfc13a04bc837c79853a4b6f87",
+      "configSha256": "58de36f4ceaca3bc03812614aa7610f31b6c29dc06d6ebaef235f09762f255fe",
+      "log": "fold-selector-record-alias-plus.log",
+      "logSha256": "b0d8452f5a61e99e38d76834cef3f8e1ba334d5309136fcc8adfe1681dee21d4",
+      "exit": 12,
+      "status": "invariant-violation",
+      "values": [
+        {
+          "type": "int",
+          "value": "4"
+        }
+      ],
+      "unsupported": "Unsupported TLA input: set fold order for records requires TLC field-name intern IDs absent from the IR"
+    },
+    {
+      "name": "fold-selector-record-index-mismatch",
+      "sourceSha256": "42a622871be7805b6c1045209909e8fe70997360fa50e2ed6c88991602af5005",
+      "configSha256": "58de36f4ceaca3bc03812614aa7610f31b6c29dc06d6ebaef235f09762f255fe",
+      "log": "fold-selector-record-index-mismatch.log",
+      "logSha256": "33313425cf26136fccc583bb06e81127ff402432fe071dd25028e5c5d7dcc268",
+      "exit": 12,
+      "status": "invariant-violation",
+      "values": [
+        {
+          "type": "int",
+          "value": "107"
+        }
+      ],
+      "unsupported": "Unsupported TLA input: set fold order for records requires TLC field-name intern IDs absent from the IR"
+    },
+    {
+      "name": "fold-selector-record-two-keys-p",
+      "sourceSha256": "320a30fce2db097d58b9130fbde85a401159657e3441028e8fd611d8c7376d6d",
+      "configSha256": "58de36f4ceaca3bc03812614aa7610f31b6c29dc06d6ebaef235f09762f255fe",
+      "log": "fold-selector-record-two-keys-p.log",
+      "logSha256": "e5579265a74b0bd720d9c40db7903c2a704c9ad9e2c3f1888489d80ab6cfc82e",
+      "exit": 12,
+      "status": "invariant-violation",
+      "values": [
+        {
+          "type": "int",
+          "value": "2"
+        }
+      ],
+      "unsupported": "Unsupported TLA input: set fold order for records requires TLC field-name intern IDs absent from the IR"
+    },
+    {
+      "name": "fold-selector-record-two-keys-q",
+      "sourceSha256": "aaef54c78105d3f9006c112ca0c73dc1adbc34efbcc05d808ec58ac4923803ab",
+      "configSha256": "58de36f4ceaca3bc03812614aa7610f31b6c29dc06d6ebaef235f09762f255fe",
+      "log": "fold-selector-record-two-keys-q.log",
+      "logSha256": "acc52463af20a2ecf03d01be8b0323c12bca41e8001f9eb780100b8334d85cf1",
+      "exit": 12,
+      "status": "invariant-violation",
+      "values": [
+        {
+          "type": "int",
+          "value": "1"
         }
       ],
       "unsupported": "Unsupported TLA input: set fold order for records requires TLC field-name intern IDs absent from the IR"

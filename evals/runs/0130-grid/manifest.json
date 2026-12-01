@@ -1,0 +1,28 @@
+{
+  "runId": "0130-grid",
+  "plan": "0130-selector-fold",
+  "planSha256": "dcb2c15e6a4690193e19f8fba491fa6ebad64a743961f0a16e1552bae870a46a",
+  "baseRevision": "0d2fca12611de1c2c3cf1483ba2fcf11e98a8628",
+  "kind": "grid-comparison",
+  "status": "complete",
+  "host": {
+    "os": "darwin",
+    "arch": "arm64",
+    "logicalCores": 15,
+    "memoryBytes": 68719476736,
+    "node": "v24.22.3",
+    "rustc": "rustc 1.100.0 (0ef1bc386 2026-11-09)"
+  },
+  "driver": "evals/experiments/fold-order/grid.rs, 14 sets x 6 bodies x IR v1/v2, release build, copied into crates/rtla-compiler/examples for the run and removed",
+  "driverSha256": "8bc3079b1de462c0031f8224b3725176fd1ef8cf50d35d56973b67cd5c53484c",
+  "binaries": {
+    "before": {
+      "idealis-core": "9572a0c852b843d5ab0a5b97068b85bad8ba7a7038a34307ad2349d9b9782c5b",
+      "idealis_core.wasm": "25cf51c1d6424c136c5219d4b870d9c522ef21e4c2fb8add612956e6360d54e8"
+    },
+    "after": {
+      "idealis-core": "8f66dfda4fbe1ad416d98924c17887b5fd4944c767326cdb087fc2805b069849",
+      "idealis_core.wasm": "96ae48e585a43854c3eb2bd4fb676d93f4302c59c19964c10e9906718f6acfbf"
+    }
+  }
+}

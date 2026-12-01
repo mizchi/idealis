@@ -1,0 +1,64 @@
+{
+  "rust": {
+    "passed": 48,
+    "failed": 10,
+    "failing": [
+      "a_long_case_chain_is_walked_in_a_loop",
+      "a_selector_fold_reports_its_budget_instead_of_a_refusal",
+      "a_selector_with_at_most_one_selected_element_is_accepted",
+      "a_shared_callee_is_classified_once_per_context",
+      "a_wide_match_with_many_kept_arms_is_accepted",
+      "calls_in_the_step_are_walked_with_their_operands",
+      "selected_elements_that_differ_in_one_entry_are_accepted",
+      "selected_elements_without_strings_or_records_are_accepted",
+      "selector_shape_checks_report_their_budget",
+      "the_known_ir_version_differences_are_pinned"
+    ]
+  },
+  "typescriptSelectorPattern": {
+    "tests": 41,
+    "pass": 23,
+    "fail": 18,
+    "checkedFromLog": true
+  },
+  "typescriptFile": {
+    "tests": 1360,
+    "pass": 1342,
+    "fail": 18,
+    "failingRows": [
+      "TLC regression: fold-selector-record-forward",
+      "TLC regression: fold-selector-record-ignored-operand",
+      "TLC regression: fold-selector-record-pick-many",
+      "TLC regression: fold-selector-record-pick-one",
+      "TLC regression: fold-selector-record-quint-arms",
+      "TLC regression: fold-selector-tuples",
+      "fold independence agrees across frontends, IR versions and checkers: fold-selector-record-forward",
+      "fold independence agrees across frontends, IR versions and checkers: fold-selector-record-ignored-operand",
+      "fold independence agrees across frontends, IR versions and checkers: fold-selector-record-pick-many",
+      "fold independence agrees across frontends, IR versions and checkers: fold-selector-record-pick-one",
+      "fold independence agrees across frontends, IR versions and checkers: fold-selector-record-quint-arms",
+      "fold independence agrees across frontends, IR versions and checkers: fold-selector-tuples",
+      "selector fold over variants agrees across IR versions and checkers: fold-selector-pick-many",
+      "selector fold over variants agrees across IR versions and checkers: fold-selector-pick-none",
+      "selector fold over variants agrees across IR versions and checkers: fold-selector-pick-one",
+      "selector fold over variants agrees across IR versions and checkers: fold-selector-quint-arm-if",
+      "selector fold over variants agrees across IR versions and checkers: fold-selector-quint-default-arm",
+      "selector fold over variants agrees across IR versions and checkers: fold-selector-quint-match"
+    ]
+  },
+  "refusalWordingBefore": {
+    "fold-selector-pick-one": "records",
+    "fold-selector-pick-none": "records",
+    "fold-selector-pick-many": "records",
+    "fold-selector-quint-match": "records",
+    "fold-selector-quint-default-arm": "records",
+    "fold-selector-quint-arm-if": "records",
+    "fold-selector-record-pick-one": "records",
+    "fold-selector-record-pick-many": "records",
+    "fold-selector-tuples": "strings",
+    "fold-selector-record-quint-arms": "records",
+    "fold-selector-record-forward": "records",
+    "fold-selector-record-ignored-operand": "records"
+  },
+  "note": "Every failing test is an accept row or an accept test of the plan; the 18 refusal rows and every existing test pass on the base product."
+}

@@ -1,0 +1,22 @@
+{
+  "runId": "0130-new-path",
+  "plan": "0130-selector-fold",
+  "planSha256": "dcb2c15e6a4690193e19f8fba491fa6ebad64a743961f0a16e1552bae870a46a",
+  "baseRevision": "0d2fca12611de1c2c3cf1483ba2fcf11e98a8628",
+  "kind": "new-path-cost",
+  "status": "complete",
+  "host": {
+    "os": "darwin",
+    "arch": "arm64",
+    "logicalCores": 15,
+    "memoryBytes": 68719476736,
+    "node": "v24.22.3",
+    "rustc": "rustc 1.100.0 (0ef1bc386 2026-11-09)"
+  },
+  "driver": "evals/experiments/fold-order/selector_cost.rs, copied into crates/rtlc/examples for the run and removed",
+  "driverSha256": "63f6c4e79c6bf73785e53f7d194dd55a76f18620a950091f4017c10ffb95fc25",
+  "method": "release build of the after tree, 400 check calls per cell, median, three runs",
+  "loadAverageAtStart": "2.96 8.57 17.28",
+  "model": "Next assigns x to (x + (fold - 62)) mod states; the fold selects from 64 elements with IF-then-element-else-accumulator and always yields 63",
+  "note": "No threshold is applied. The same variant sets are refused on the base product, so no before time exists for them; the integer sets take the unchanged path."
+}

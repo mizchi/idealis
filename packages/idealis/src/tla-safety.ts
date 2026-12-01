@@ -1984,6 +1984,20 @@ export const compileTlaSafety = (options: TlaSourceOptions): SafetyProgram => {
           expression(field.value, child),
         ]),
       };
+    if (
+      value.kind === "Apply" &&
+      value.operator === ".." &&
+      value.args[0] &&
+      value.args[1]
+    ) {
+      if (!hasArithmetic) return unsupported("range requires Naturals");
+      const child = nested(context);
+      return {
+        op: "interval",
+        lower: expression(value.args[0], child),
+        upper: expression(value.args[1], child),
+      };
+    }
     if (value.kind === "FunctionSet")
       return {
         op: "function-set",

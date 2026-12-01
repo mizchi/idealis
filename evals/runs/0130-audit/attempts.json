@@ -1,0 +1,10 @@
+{
+  "attempts": [
+    {
+      "name": "red",
+      "outcome": "failed",
+      "reason": "The scratch copy of the base tree had no evals/runs, so regression-test.js could not start (ENOENT on a run input). The Rust part of the attempt passed with 48 passed and 10 failed. The tree was linked to the runs directory and the same commands were run again (0130-red). The log of the first attempt was overwritten by the second run."
+    }
+  ],
+  "otherRuns": "Every other run was executed once and kept."
+}

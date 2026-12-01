@@ -114,9 +114,10 @@ macro_rules! oracle {
             } else {
                 let result = serde_json::to_value(result.unwrap()).unwrap();
                 if $case == "sharing-work-60" {
-                    assert_eq!(result["status"], "bounded");
-                    assert_eq!(result["reason"], "work");
-                    assert!(result["work"].as_u64().unwrap() <= 256);
+                    assert_eq!(result["status"], "complete");
+                    assert_eq!(result["states"], 1);
+                    assert_eq!(result["generated"], 2);
+                    assert_eq!(result["work"], 128);
                 } else if fixture["status"] == "invariant-violation" {
                     assert_eq!(result["status"], fixture["status"]);
                     assert_eq!(result["violation"]["name"], fixture["violation"]["name"]);

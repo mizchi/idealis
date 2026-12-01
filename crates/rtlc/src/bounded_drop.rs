@@ -299,6 +299,10 @@ fn detach_expression(node: &mut Expression, budget: usize, worklist: &mut Workli
         Expression::Record { fields } | Expression::RecordSet { fields } => {
             dispose_fields(mem::take(fields), budget, worklist)
         }
+        Expression::Interval { lower, upper } => {
+            detach_boxed(lower, budget, worklist);
+            detach_boxed(upper, budget, worklist);
+        }
         Expression::At { target, key } => {
             detach_boxed(target, budget, worklist);
             detach_boxed(key, budget, worklist);

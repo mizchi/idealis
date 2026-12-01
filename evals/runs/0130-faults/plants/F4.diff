@@ -1,0 +1,30 @@
+diff --git crates/rtlc/src/safety_expressions.rs crates/rtlc/src/safety_expressions.rs
+index 2e7b2fbe6..0c04612db 100644
+--- crates/rtlc/src/safety_expressions.rs
++++ crates/rtlc/src/safety_expressions.rs
+@@ -1852,6 +1852,9 @@ impl Expression {
+         let routed = matches!(self, Self::If { .. })
+             || (matches!(self, Self::Call { .. }) && mentions(self, references));
+         if !routed {
++            if mentions(self, references) {
++                return Ok(Route::Kept);
++            }
+             return self.eval(ctx, arena).map(Route::Selected);
+         }
+         let mut ctx = ctx;
+diff --git crates/rtlc/src/safety_fold_order.rs crates/rtlc/src/safety_fold_order.rs
+index 74875e4ea..f55ae23fc 100644
+--- crates/rtlc/src/safety_fold_order.rs
++++ crates/rtlc/src/safety_fold_order.rs
+@@ -193,7 +193,10 @@ impl SelectorWalk<'_> {
+                     leaves.selected = true;
+                     return Some(leaves);
+                 }
+-                _ => return None,
++                _ => {
++                    leaves.kept = true;
++                    return Some(leaves);
++                }
+             }
+         }
+     }

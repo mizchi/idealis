@@ -32,7 +32,7 @@
 - [x] EXTENDS ApalacheでSetAsFun。`SetAsFun(S)`は`DOMAIN`が`{p[1] : p \in S}`で各keyを`p[2]`へ写す関数で、`Map()`、`Map(k -> v, ...)`、`setToMap()`の生成物を受理する。同じkeyに異なる値の組があれば、CHOOSEの選択順を保証できないため評価時エラー`SetAsFun: a key has more than one value`で拒否する。
 - [x] 定義元moduleのEXTENDS ApalacheでMkSeq。`MkSeq(n, F)`は`[i \in 1..n |-> F(i)]`と同じsequenceで、`n`が0以下なら空のsequenceになる。`F`は引数を1つ取る可視のoperator名またはLAMBDAで、Quintの`range(a, b)`が出すLET定義のoperatorを渡す形（`ApaFoldSeqLeft`の列として使う形を含む）を受理する。範囲`1..n`のために、呼び出し側moduleがNaturals・Integers・Sequences・FiniteSetsのいずれもEXTENDSしていなければ`range requires Naturals`で拒否する。
 - [x] 直積`A \X B \X ...`（Quintの`tuples()`の生成物）。TLCと同じく3項以上は入れ子の組ではなくn項tupleの集合になる。成分ごとの集合の単一束縛の`{<<a, b>> : ...}`をUNIONで束ねて展開し、集合・membership・量化・CHOOSEのdomainと`Cardinality`で使える。展開は先の成分ごとに後の成分の集合を再評価し、直積を実体化する。
-- [x] v1/v2の集合の和・差への所属。関数の値域やrecordのフィールド型を含む所属の右辺で、Nat/Intを列挙せず判定する。
+- [x] v1/v2の集合の和・差への所属。関数の値域やrecordのフィールド型を含む所属の右辺で、Nat/Intを列挙せず判定する。所属用IRでは整数区間を区別し、TLCと同じタイミングで有限集合・区間の和や差を評価する。
 - [x] 同じimport下の`:=`をApalache定義の等号として扱う。
 - [x] EXTENDS VariantsでApalache 0.63.0のVariant / VariantTag / VariantGetUnsafe。tag取得はsingletonの文字列domainに限定する。
 - [x] EXTENDS TLCのimport自体を受理する。任意のTLC operatorを受理する意味ではない。
@@ -84,7 +84,7 @@
 
 - [x] v2のUNCHANGED・ENABLED・SPECIFICATION subscriptのtuple別名展開は、v1と同じ入れ子の数え方で40を超える入力を`expression or operator nesting exceeds 40`で拒否し、node上限内の固定したtuple chainでv1の受理境界と照合し、「非対応・対象外」に記したUNCHANGEDの差を保持する。UNCHANGED・ENABLEDの展開はleafが後段の枝の上限と同じ256個を超える入力を`Safety branch exceeds 256 steps`で拒否する。
 - [x] frontendの式nesting / bound variable 40、checkerの定義内式48 / 値64、TS decoder128とv2の動的な評価入れ子（再帰しない経路は256、再帰する定義に入った経路は128）を緩めない。引数を`Parameter` / `Capture`のまま受け渡すだけの転送は256に数えず、128には数える。call経路長と定義内式のnestingを区別する。
-- [x] 集合foldの値種と順序の制約を守る。文字列・recordや一部の関数を拒否する範囲と、順序に依存しないため受理する範囲は[README](README.md)に従う。
+- [x] 集合foldの値種と順序の制約を守る。文字列・recordや一部の関数を拒否する範囲と、順序に依存しないため受理する範囲は[README](README.md)に従う。要素を選ぶ形の fold（selector）も、同じREADMEの条件で受理する。
 - [x] 未対応・型エラー・予算切れを検査成功へ読み替えない。探索予算と結果はrtlcの契約。
 - [x] source bundleの追加moduleは256、importの深さは40、展開後のsymbolは4096まで。欠落・循環・衝突を拒否し、ファイルシステムやネットワークを読まない。
 - [x] Moduleを直接渡す場合もASTの書き換え深さは64段まで。未使用の定義でも過度に深いASTを拒否する。

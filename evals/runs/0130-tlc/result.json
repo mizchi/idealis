@@ -1,0 +1,438 @@
+{
+  "capturedRows": 30,
+  "existingRows": 85,
+  "existingRowsUnchanged": true,
+  "rows": [
+    {
+      "name": "fold-selector-pick-one",
+      "exit": 12,
+      "status": "invariant-violation",
+      "logSha256": "c53a7813808d48a65f6c149f12bbd4e7da5c1689b6923ed6149bde887fae1df6",
+      "values": [
+        {
+          "type": "int",
+          "value": "7"
+        }
+      ],
+      "refused": false
+    },
+    {
+      "name": "fold-selector-pick-none",
+      "exit": 12,
+      "status": "invariant-violation",
+      "logSha256": "08f812ff8af2c194d15f5b5c9c5469c42063a524b2d67280fdbea93e15c13b62",
+      "values": [
+        {
+          "type": "int",
+          "value": "-1"
+        }
+      ],
+      "refused": false
+    },
+    {
+      "name": "fold-selector-pick-many",
+      "exit": 12,
+      "status": "invariant-violation",
+      "logSha256": "f8871447c22b9d6b3ebfda21641cc1a87b48146a30ae823f2e6d680eeb20c207",
+      "values": [
+        {
+          "type": "int",
+          "value": "9"
+        }
+      ],
+      "refused": false
+    },
+    {
+      "name": "fold-selector-quint-match",
+      "exit": 12,
+      "status": "invariant-violation",
+      "logSha256": "2ed6c439b0beb833039bccd90a8bfe2d414b3da5df5c61effcccd2c9141e18e5",
+      "values": [
+        {
+          "type": "int",
+          "value": "9"
+        }
+      ],
+      "refused": false
+    },
+    {
+      "name": "fold-selector-quint-default-arm",
+      "exit": 12,
+      "status": "invariant-violation",
+      "logSha256": "1c6b09633f45147a3b2aaa8a3b218ee27220c404ec13ef6d271ab12a54f3ff9e",
+      "values": [
+        {
+          "type": "int",
+          "value": "9"
+        }
+      ],
+      "refused": false
+    },
+    {
+      "name": "fold-selector-quint-arm-if",
+      "exit": 12,
+      "status": "invariant-violation",
+      "logSha256": "f385b6d2481ffb008c8b7003a0051b12f8c18fb25f43676a6943a4cd7991c818",
+      "values": [
+        {
+          "type": "int",
+          "value": "7"
+        }
+      ],
+      "refused": false
+    },
+    {
+      "name": "fold-selector-pick-record",
+      "exit": 12,
+      "status": "invariant-violation",
+      "logSha256": "f70b9324c2bb20f99e304d41edaf3ba2d39999771371500765b46ac1bca0d24a",
+      "values": [
+        {
+          "type": "record",
+          "value": [
+            [
+              "Beta",
+              {
+                "type": "int",
+                "value": "1"
+              }
+            ]
+          ]
+        }
+      ],
+      "refused": true
+    },
+    {
+      "name": "fold-selector-pick-record-reversed",
+      "exit": 12,
+      "status": "invariant-violation",
+      "logSha256": "828093aa6aa85563f550165c80306630f35901cd9e411fb9a84d10d35f92115f",
+      "values": [
+        {
+          "type": "record",
+          "value": [
+            [
+              "Alpha",
+              {
+                "type": "int",
+                "value": "1"
+              }
+            ]
+          ]
+        }
+      ],
+      "refused": true
+    },
+    {
+      "name": "fold-selector-pick-string",
+      "exit": 12,
+      "status": "invariant-violation",
+      "logSha256": "44376f13c6d576898e55c1cc24f2687d2e8c7bc3389e0aea4755cf870e4ccf1a",
+      "values": [
+        {
+          "type": "string",
+          "value": "Beta"
+        }
+      ],
+      "refused": true
+    },
+    {
+      "name": "fold-selector-pick-string-reversed",
+      "exit": 12,
+      "status": "invariant-violation",
+      "logSha256": "3e8822f7562a679db25fde67a0b32006ad76923495d6574a9f22615a93413161",
+      "values": [
+        {
+          "type": "string",
+          "value": "Alpha"
+        }
+      ],
+      "refused": true
+    },
+    {
+      "name": "fold-selector-equal-leaf",
+      "exit": 12,
+      "status": "invariant-violation",
+      "logSha256": "f771983ea5dfede3d03192b667b892876308e2598d5fcbc0a5705e8a2068a21a",
+      "values": [
+        {
+          "type": "int",
+          "value": "9"
+        }
+      ],
+      "refused": true
+    },
+    {
+      "name": "fold-selector-equal-leaf-reversed",
+      "exit": 12,
+      "status": "invariant-violation",
+      "logSha256": "9a2eb8673c7fbd4da7f185ea5055d05f9c3d429385fc94ed064445b319703019",
+      "values": [
+        {
+          "type": "int",
+          "value": "7"
+        }
+      ],
+      "refused": true
+    },
+    {
+      "name": "fold-selector-first-wins",
+      "exit": 12,
+      "status": "invariant-violation",
+      "logSha256": "2741530c7b5ad8acece24c9fc9a9c8483aef14d9bc3c7a6fdd52b0eb7284ba0b",
+      "values": [
+        {
+          "type": "int",
+          "value": "7"
+        }
+      ],
+      "refused": true
+    },
+    {
+      "name": "fold-selector-first-wins-reversed",
+      "exit": 12,
+      "status": "invariant-violation",
+      "logSha256": "34fc4dc03491863fba2088b62aab9ee5b8633a1eeb8a21a8d6881f642b8d6b40",
+      "values": [
+        {
+          "type": "int",
+          "value": "3"
+        }
+      ],
+      "refused": true
+    },
+    {
+      "name": "fold-selector-other-changes",
+      "exit": 12,
+      "status": "invariant-violation",
+      "logSha256": "b98063e115aa137ca8dfb2b33188badb5fcf499d548bb5c70cd95388b93a79b5",
+      "values": [
+        {
+          "type": "int",
+          "value": "8"
+        }
+      ],
+      "refused": true
+    },
+    {
+      "name": "fold-selector-reads-acc",
+      "exit": 12,
+      "status": "invariant-violation",
+      "logSha256": "5f1a93c2dbd010d316d2efe98a7a32574efeb19deb01bdb84b312b2c6cbb426f",
+      "values": [
+        {
+          "type": "int",
+          "value": "2"
+        }
+      ],
+      "refused": true
+    },
+    {
+      "name": "fold-selector-last",
+      "exit": 12,
+      "status": "invariant-violation",
+      "logSha256": "b311ff283b0c07180806774ce1a306708e6f378d03ba2eac6966f9e2756f5176",
+      "values": [
+        {
+          "type": "record",
+          "value": [
+            [
+              "ClearX",
+              {
+                "type": "int",
+                "value": "9"
+              }
+            ]
+          ]
+        }
+      ],
+      "refused": true
+    },
+    {
+      "name": "fold-selector-error",
+      "exit": 75,
+      "status": "error",
+      "logSha256": "f2ba246a0702287aac5e52ae3496b9d80fc256fdf3114e78b3ff237b4c9ff9c4",
+      "values": null,
+      "refused": true
+    },
+    {
+      "name": "fold-selector-error-zed-first",
+      "exit": 12,
+      "status": "invariant-violation",
+      "logSha256": "781cc21c47decac94bdb3f7801749c70d365bed137c831594474e575271fc968",
+      "values": [
+        {
+          "type": "int",
+          "value": "7"
+        }
+      ],
+      "refused": true
+    },
+    {
+      "name": "fold-selector-record-pick-one",
+      "exit": 12,
+      "status": "invariant-violation",
+      "logSha256": "270321a4254f56ed339ad47e889cf30eae34bda953e65dc3229d5d4130a63143",
+      "values": [
+        {
+          "type": "int",
+          "value": "7"
+        }
+      ],
+      "refused": false
+    },
+    {
+      "name": "fold-selector-record-pick-many",
+      "exit": 12,
+      "status": "invariant-violation",
+      "logSha256": "1a16d94c371ef56e7474d4cca76bb2bde7067cafa662a5b8e350cbb4a985c695",
+      "values": [
+        {
+          "type": "int",
+          "value": "9"
+        }
+      ],
+      "refused": false
+    },
+    {
+      "name": "fold-selector-record-pick-record",
+      "exit": 12,
+      "status": "invariant-violation",
+      "logSha256": "fdaa9def99bcf8fa66d1e96294c47eeb6bc263d730063d8dccb9e8c40f462c5f",
+      "values": [
+        {
+          "type": "record",
+          "value": [
+            [
+              "tag",
+              {
+                "type": "string",
+                "value": "Beta"
+              }
+            ],
+            [
+              "value",
+              {
+                "type": "int",
+                "value": "1"
+              }
+            ]
+          ]
+        }
+      ],
+      "refused": true
+    },
+    {
+      "name": "fold-selector-tuples",
+      "exit": 12,
+      "status": "invariant-violation",
+      "logSha256": "cdabcb5c8635222610b3f6fbc86e2cd1065986463c9f4c5102ea59d6b41b04cf",
+      "values": [
+        {
+          "type": "int",
+          "value": "6"
+        }
+      ],
+      "refused": false
+    },
+    {
+      "name": "fold-selector-record-quint-arms",
+      "exit": 12,
+      "status": "invariant-violation",
+      "logSha256": "2551a486443a233fc44e7fd89699e67ea63022b68d1bfecac3b465aec634905b",
+      "values": [
+        {
+          "type": "int",
+          "value": "7"
+        }
+      ],
+      "refused": false
+    },
+    {
+      "name": "fold-selector-record-forward",
+      "exit": 12,
+      "status": "invariant-violation",
+      "logSha256": "d552ea1a3fcb3cf9c01a87461a08820d3a993dd2812d03d1ddd44d49f5166460",
+      "values": [
+        {
+          "type": "int",
+          "value": "9"
+        }
+      ],
+      "refused": false
+    },
+    {
+      "name": "fold-selector-record-ignored-operand",
+      "exit": 12,
+      "status": "invariant-violation",
+      "logSha256": "83ef7b7e298f625f45556107596c9246cdf56941dfbf6316339cd00f5befd249",
+      "values": [
+        {
+          "type": "int",
+          "value": "3"
+        }
+      ],
+      "refused": false
+    },
+    {
+      "name": "fold-selector-record-alias-plus",
+      "exit": 12,
+      "status": "invariant-violation",
+      "logSha256": "b0d8452f5a61e99e38d76834cef3f8e1ba334d5309136fcc8adfe1681dee21d4",
+      "values": [
+        {
+          "type": "int",
+          "value": "4"
+        }
+      ],
+      "refused": true
+    },
+    {
+      "name": "fold-selector-record-index-mismatch",
+      "exit": 12,
+      "status": "invariant-violation",
+      "logSha256": "33313425cf26136fccc583bb06e81127ff402432fe071dd25028e5c5d7dcc268",
+      "values": [
+        {
+          "type": "int",
+          "value": "107"
+        }
+      ],
+      "refused": true
+    },
+    {
+      "name": "fold-selector-record-two-keys-p",
+      "exit": 12,
+      "status": "invariant-violation",
+      "logSha256": "e5579265a74b0bd720d9c40db7903c2a704c9ad9e2c3f1888489d80ab6cfc82e",
+      "values": [
+        {
+          "type": "int",
+          "value": "2"
+        }
+      ],
+      "refused": true
+    },
+    {
+      "name": "fold-selector-record-two-keys-q",
+      "exit": 12,
+      "status": "invariant-violation",
+      "logSha256": "acc52463af20a2ecf03d01be8b0323c12bca41e8001f9eb780100b8334d85cf1",
+      "values": [
+        {
+          "type": "int",
+          "value": "1"
+        }
+      ],
+      "refused": true
+    }
+  ],
+  "independentRecapture": {
+    "note": "A second capture with the same driver into a copy of the fixtures without the 30 logs reproduced every row of expected.json except logSha256; logs differ only in TLC's random fingerprint seed line and, in one log, the elapsed seconds.",
+    "rowsEqualIgnoringLogSha256": true,
+    "logsEqualAfterNormalisingSeedAndElapsed": 30,
+    "logsEqualByteForByte": 0,
+    "variantsModuleSource": "tla2sany/StandardModules/Variants.tla and Apalache.tla inside the Apalache 0.62.4 release archive have the pinned sha256"
+  }
+}

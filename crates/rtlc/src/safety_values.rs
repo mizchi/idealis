@@ -77,6 +77,7 @@ pub(crate) struct Arena<'a> {
     base: Option<&'a Arena<'a>>,
     prepared: Option<&'a PreparedProgram>,
     constants: Vec<Option<Scalar>>,
+    pub(crate) nullary_values: HashMap<usize, Scalar>,
     offset: usize,
     #[cfg(not(target_arch = "wasm32"))]
     budget: Option<(&'a WorkBudget, usize)>,
@@ -85,6 +86,7 @@ pub(crate) struct Arena<'a> {
     #[cfg(not(target_arch = "wasm32"))]
     aliases: Vec<Arc<FunctionDomain>>,
     extents: Vec<Extent>,
+    holds_model_value: bool,
     index: HashMap<u64, u32, BuildHasherDefault<ValueHasher>>,
     links: Vec<Option<u32>>,
     data: HashMap<Value, Scalar>,
@@ -96,6 +98,29 @@ pub(crate) struct Arena<'a> {
     pub(crate) reads_next: bool,
 }
 
+#[cfg(test)]
+pub(crate) mod candidates {
+    use std::cell::Cell;
+
+    thread_local! {
+        static EXAMINED: Cell<u64> = const { Cell::new(0) };
+    }
+
+    pub(crate) fn count() {
+        EXAMINED.with(|examined| examined.set(examined.get() + 1));
+    }
+
+    pub(crate) fn take() -> u64 {
+        EXAMINED.with(|examined| examined.replace(0))
+    }
+}
+
+#[cfg(not(test))]
+mod candidates {
+    #[inline(always)]
+    pub(super) fn count() {}
+}
+
 impl<'scope> Arena<'scope> {
     pub fn new(maximum: u64) -> Self {
         Self {
@@ -104,6 +129,7 @@ impl<'scope> Arena<'scope> {
             base: None,
             prepared: None,
             constants: Vec::new(),
+            nullary_values: HashMap::new(),
             offset: 0,
             #[cfg(not(target_arch = "wasm32"))]
             budget: None,
@@ -112,6 +138,7 @@ impl<'scope> Arena<'scope> {
             #[cfg(not(target_arch = "wasm32"))]
             aliases: Vec::new(),
             extents: vec![],
+            holds_model_value: false,
             index: HashMap::default(),
             links: vec![],
             data: HashMap::new(),
@@ -498,12 +525,34 @@ impl<'scope> Arena<'scope> {
         let index = u32::try_from(self.offset + self.cells.len())
             .map_err(|_| CoreError::protocol("Value store exhausted"))?;
         self.links.push(self.index.insert(hash, index));
+        self.holds_model_value |= matches!(cell, Cell::ModelValue(_));
         self.cells.push(cell);
         self.extents.push(extent);
         Ok(Scalar::Ref(index))
     }
     pub fn string(&mut self, value: String) -> Result<Scalar, CoreError> {
         self.intern(Cell::String(value))
+    }
+    pub fn string_ref(&mut self, value: &str) -> Result<Scalar, CoreError> {
+        let mut hasher = ValueHasher::default();
+        std::mem::discriminant(&Cell::String(String::new())).hash(&mut hasher);
+        value.hash(&mut hasher);
+        let hash = hasher.finish();
+        if let Some(index) = self.find_string(hash, value) {
+            return Ok(Scalar::Ref(index));
+        }
+        self.insert_new(Cell::String(value.to_owned()), hash, true)
+    }
+    fn find_string(&self, hash: u64, value: &str) -> Option<u32> {
+        let mut candidate = self.index.get(&hash).copied();
+        while let Some(index) = candidate {
+            let local = index as usize - self.offset;
+            if matches!(&self.cells[local], Cell::String(text) if text == value) {
+                return Some(index);
+            }
+            candidate = self.links[local];
+        }
+        self.base.and_then(|base| base.find_string(hash, value))
     }
     pub fn data(&mut self, value: &Value) -> Result<Scalar, CoreError> {
         if let Some(result) = self
@@ -677,23 +726,26 @@ impl<'scope> Arena<'scope> {
         if matches!(left, Scalar::Int(_) | Scalar::Bool(_)) {
             return Ok(());
         }
-        let pairs: Vec<(Scalar, Scalar)> = match (self.cell(left), self.cell(right)) {
+        match (self.cell(left), self.cell(right)) {
             (Ok(Cell::Set(left)), Ok(Cell::Set(right))) if left.len() == right.len() => {
-                left.iter().copied().zip(right.iter().copied()).collect()
+                for (left, right) in left.iter().copied().zip(right.iter().copied()) {
+                    self.comparable(left, right)?;
+                    if self.total(left, right) != Ordering::Equal {
+                        break;
+                    }
+                }
             }
             (Ok(Cell::Function(left)), Ok(Cell::Function(right))) if left.len() == right.len() => {
-                left.iter()
-                    .zip(right.iter())
-                    .flat_map(|(left, right)| [(left.0, right.0), (left.1, right.1)])
-                    .collect()
+                'entries: for (left, right) in left.iter().zip(right.iter()) {
+                    for (left, right) in [(left.0, right.0), (left.1, right.1)] {
+                        self.comparable(left, right)?;
+                        if self.total(left, right) != Ordering::Equal {
+                            break 'entries;
+                        }
+                    }
+                }
             }
-            _ => vec![],
-        };
-        for (left, right) in pairs {
-            self.comparable(left, right)?;
-            if self.total(left, right) != Ordering::Equal {
-                break;
-            }
+            _ => {}
         }
         Ok(())
     }
@@ -784,24 +836,71 @@ impl<'scope> Arena<'scope> {
             self.comparable(pair[0], pair[1])?;
         }
         values.dedup();
+        self.require_matching_record_field_kinds(&values)?;
         Ok(values)
     }
+    /// TLC compares records in field-name intern order. Every corresponding
+    /// field in a shared layout can be the first field it compares.
+    fn require_matching_record_field_kinds(&self, values: &[Scalar]) -> Result<(), CoreError> {
+        if values.len() < 2 {
+            return Ok(());
+        }
+        let mut first_domain = None;
+        let mut first_kinds = [0; 64];
+        let mut other_kinds = HashMap::new();
+        for value in values {
+            if !matches!(value, Scalar::Ref(_)) {
+                continue;
+            }
+            let Ok(Cell::Function(record)) = self.cell(*value) else {
+                continue;
+            };
+            if record.is_empty()
+                || !record
+                    .domain
+                    .keys
+                    .iter()
+                    .all(|key| matches!(key, Scalar::Ref(_)) && self.text(*key).is_some())
+            {
+                continue;
+            }
+            let domain = record.domain.keys.as_ptr();
+            let kinds = if record.len() <= first_kinds.len()
+                && *first_domain.get_or_insert(domain) == domain
+            {
+                &mut first_kinds[..record.len()]
+            } else {
+                other_kinds
+                    .entry(domain)
+                    .or_insert_with(|| vec![0; record.len()])
+            };
+            for (kind, field) in kinds.iter_mut().zip(record.values()) {
+                let rank = self.rank(field);
+                // Model values have distinct compatibility rules.
+                if rank != 0 {
+                    if *kind != 0 && *kind != rank {
+                        return Err(CoreError::protocol(
+                            "Incomparable TLA values in record fields",
+                        ));
+                    }
+                    *kind = rank;
+                }
+            }
+        }
+        Ok(())
+    }
     pub fn tuple(&mut self, values: Vec<Scalar>) -> Result<Scalar, CoreError> {
-        self.function(
-            values
-                .into_iter()
-                .enumerate()
-                .map(|(index, value)| {
-                    Ok((
-                        Scalar::Int(
-                            i32::try_from(index + 1)
-                                .map_err(|_| CoreError::protocol("Sequence too long"))?,
-                        ),
-                        value,
-                    ))
-                })
-                .collect::<Result<_, CoreError>>()?,
-        )
+        let mut entries = Vec::with_capacity(values.len());
+        for (index, value) in values.into_iter().enumerate() {
+            entries.push((
+                Scalar::Int(
+                    i32::try_from(index + 1)
+                        .map_err(|_| CoreError::protocol("Sequence too long"))?,
+                ),
+                value,
+            ));
+        }
+        self.function(entries)
     }
     fn find_domain(&self, hash: u64, keys: &[Scalar]) -> Option<Arc<FunctionDomain>> {
         self.domains
@@ -889,6 +988,12 @@ impl<'scope> Arena<'scope> {
         let function = self.make_function(values);
         self.intern(Cell::Function(function))
     }
+    pub fn set_len(&self, value: Scalar) -> Option<usize> {
+        let Ok(Cell::Set(values)) = self.cell(value) else {
+            return None;
+        };
+        Some(values.len())
+    }
     pub fn members(&self, value: Scalar) -> Result<Vec<Scalar>, CoreError> {
         match self.cell(value)? {
             Cell::Set(values) => Ok(values.clone()),
@@ -901,10 +1006,10 @@ impl<'scope> Arena<'scope> {
         fold: &Expression,
     ) -> Result<FoldMembers, CoreError> {
         let members = self.members(value)?;
-        let replacement = self.check_fold_order(&members, fold)?;
+        let acceptance = self.check_fold_order(&members, fold)?;
         Ok(FoldMembers {
             members,
-            replacement,
+            acceptance,
         })
     }
     pub fn require_comparable_members(
@@ -1115,7 +1220,7 @@ impl<'scope> Arena<'scope> {
         }
         Ok(())
     }
-    fn fold_independence(&self, fold: &Expression) -> OrderIndependence {
+    pub(crate) fn fold_independence(&self, fold: &Expression) -> OrderIndependence {
         match self.prepared {
             Some(prepared) => prepared.fold_independence(fold, self.definitions),
             None => match fold {
@@ -1130,7 +1235,7 @@ impl<'scope> Arena<'scope> {
         &mut self,
         values: &[Scalar],
         fold: &Expression,
-    ) -> Result<Option<&'static str>, CoreError> {
+    ) -> Result<FoldAcceptance, CoreError> {
         let single = values.len() <= 1;
         let mut text = None;
         let mut independence = OrderIndependence::Dependent;
@@ -1229,9 +1334,133 @@ impl<'scope> Arena<'scope> {
                 ),
             );
         }
-        Ok((independence == OrderIndependence::Union)
-            .then_some(text)
-            .flatten())
+        Ok(match (independence, text) {
+            (OrderIndependence::Union, Some(refusal)) => FoldAcceptance::Union { refusal },
+            (OrderIndependence::Selector, Some(refusal)) => FoldAcceptance::Selector { refusal },
+            (OrderIndependence::Aggregate, Some(refusal)) => FoldAcceptance::Aggregate { refusal },
+            _ => FoldAcceptance::Plain,
+        })
+    }
+    pub(crate) fn advance_selection(
+        &mut self,
+        selection: Selection,
+        element: Scalar,
+    ) -> Result<Selection, CoreError> {
+        let settled = |result: Result<Option<SelectedShape>, CoreError>| match result {
+            Ok(Some(shape)) => Ok(Selection::ManySelected(shape)),
+            Ok(None) => Ok(Selection::Refused),
+            Err(error) if is_budget_error(&error) => Err(error),
+            Err(_) => Ok(Selection::Refused),
+        };
+        match selection {
+            Selection::NoneSelected => Ok(Selection::OneSelected(element)),
+            Selection::OneSelected(first) => settled(self.selected_shape(first, element)),
+            Selection::ManySelected(shape) => settled(self.fits_shape(shape, element)),
+            Selection::Refused => Ok(Selection::Refused),
+        }
+    }
+    fn selected_shape(
+        &mut self,
+        first: Scalar,
+        second: Scalar,
+    ) -> Result<Option<SelectedShape>, CoreError> {
+        if self.without_text(first)? && self.without_text(second)? {
+            return Ok(Some(SelectedShape::IdFree));
+        }
+        match self.differing_key(first, second)? {
+            Some((key, left, right)) if self.without_text(left)? && self.without_text(right)? => {
+                Ok(Some(SelectedShape::SharedDomain { first, key }))
+            }
+            _ => Ok(None),
+        }
+    }
+    fn fits_shape(
+        &mut self,
+        shape: SelectedShape,
+        element: Scalar,
+    ) -> Result<Option<SelectedShape>, CoreError> {
+        match shape {
+            SelectedShape::IdFree => Ok(self.without_text(element)?.then_some(shape)),
+            SelectedShape::SharedDomain { first, key } => {
+                match self.differing_key(first, element)? {
+                    Some((found, _, value)) if self.equal(found, key)? => {
+                        Ok(self.without_text(value)?.then_some(shape))
+                    }
+                    _ => Ok(None),
+                }
+            }
+        }
+    }
+    fn differing_key(
+        &mut self,
+        left: Scalar,
+        right: Scalar,
+    ) -> Result<Option<(Scalar, Scalar, Scalar)>, CoreError> {
+        let width = match (self.cell(left), self.cell(right)) {
+            (Ok(Cell::Function(left)), Ok(Cell::Function(right))) if left.len() == right.len() => {
+                left.len()
+            }
+            _ => return Ok(None),
+        };
+        self.consume(width)?;
+        let (Ok(Cell::Function(left)), Ok(Cell::Function(right))) =
+            (self.cell(left), self.cell(right))
+        else {
+            return Ok(None);
+        };
+        let pairs: Vec<_> = left.iter().zip(right.iter()).collect();
+        let mut differing = None;
+        for ((left_key, left_value), (right_key, right_value)) in pairs {
+            if !self.equal(left_key, right_key)? {
+                return Ok(None);
+            }
+            if !self.equal(left_value, right_value)? {
+                if differing.is_some() {
+                    return Ok(None);
+                }
+                differing = Some((left_key, left_value, right_value));
+            }
+        }
+        Ok(differing)
+    }
+    fn without_text(&mut self, value: Scalar) -> Result<bool, CoreError> {
+        self.tick()?;
+        let mut pending = vec![value];
+        let mut visited = HashSet::new();
+        while let Some(value) = pending.pop() {
+            let Scalar::Ref(index) = value else {
+                continue;
+            };
+            if !visited.insert(index) {
+                continue;
+            }
+            self.tick()?;
+            let width = match self.cell(value)? {
+                Cell::String(_) | Cell::ModelValue(_) => return Ok(false),
+                Cell::Set(members) => members.len(),
+                Cell::Function(entries) => entries.len() * 2,
+            };
+            self.consume(width)?;
+            let children: Vec<Scalar> = match self.cell(value)? {
+                Cell::String(_) | Cell::ModelValue(_) => return Ok(false),
+                Cell::Set(members) => members.to_vec(),
+                Cell::Function(entries) => {
+                    if !entries.is_empty()
+                        && entries
+                            .iter()
+                            .all(|entry| matches!(self.cell(entry.0), Ok(Cell::String(_))))
+                    {
+                        return Ok(false);
+                    }
+                    entries
+                        .iter()
+                        .flat_map(|(key, value)| [key, value])
+                        .collect()
+                }
+            };
+            pending.extend(children);
+        }
+        Ok(true)
     }
     fn text_fold_order(
         &self,
@@ -1239,7 +1468,9 @@ impl<'scope> Arena<'scope> {
         message: &'static str,
     ) -> Result<OrderIndependence, CoreError> {
         match self.fold_independence(fold) {
-            OrderIndependence::Dependent => Err(CoreError::protocol(message)),
+            OrderIndependence::Dependent | OrderIndependence::Reset => {
+                Err(CoreError::protocol(message))
+            }
             independence => Ok(independence),
         }
     }
@@ -1247,9 +1478,9 @@ impl<'scope> Arena<'scope> {
         &mut self,
         values: &[Scalar],
         refusal: CoreError,
-    ) -> Result<Option<&'static str>, CoreError> {
+    ) -> Result<FoldAcceptance, CoreError> {
         match self.walk_nested_kinds(values.to_vec()) {
-            Ok(()) => Ok(None),
+            Ok(()) => Ok(FoldAcceptance::Plain),
             Err(error) if matches!(error.code, "budget" | "evaluation-budget") => Err(error),
             Err(_) => Err(refusal),
         }
@@ -1260,7 +1491,7 @@ impl<'scope> Arena<'scope> {
         single: bool,
         text: Option<&'static str>,
         error: CoreError,
-    ) -> Result<Option<&'static str>, CoreError> {
+    ) -> Result<FoldAcceptance, CoreError> {
         if single {
             self.exempt_singleton(values, text.map_or(error, CoreError::protocol))
         } else {
@@ -1271,9 +1502,36 @@ impl<'scope> Arena<'scope> {
         let Cell::Set(values) = self.cell(set)? else {
             return Err(CoreError::protocol("Membership requires a finite set"));
         };
+        if self.orders_totally(values) {
+            return self.search(value, values);
+        }
         for candidate in values {
+            candidates::count();
             if self.equal(value, *candidate)? {
                 return Ok(true);
+            }
+        }
+        Ok(false)
+    }
+    fn holds_model_value(&self) -> bool {
+        self.holds_model_value || self.base.is_some_and(Arena::holds_model_value)
+    }
+    fn orders_totally(&self, values: &[Scalar]) -> bool {
+        !values.is_empty() && !self.holds_model_value()
+    }
+    fn search(&self, value: Scalar, values: &[Scalar]) -> Result<bool, CoreError> {
+        let (mut low, mut high) = (0, values.len());
+        while low < high {
+            let middle = low + (high - low) / 2;
+            let candidate = values[middle];
+            candidates::count();
+            if self.equal(value, candidate)? {
+                return Ok(true);
+            }
+            if self.total(value, candidate) == Ordering::Less {
+                high = middle;
+            } else {
+                low = middle + 1;
             }
         }
         Ok(false)
@@ -1297,6 +1555,18 @@ impl<'scope> Arena<'scope> {
     pub fn entries(&self, function: Scalar) -> Result<Vec<(Scalar, Scalar)>, CoreError> {
         match self.cell(function)? {
             Cell::Function(values) => Ok(values.iter().collect()),
+            _ => Err(CoreError::protocol("Expected a function")),
+        }
+    }
+    pub fn sole_key(&self, function: Scalar) -> Result<Option<Scalar>, CoreError> {
+        match self.cell(function)? {
+            Cell::Function(values) => {
+                let mut entries = values.iter();
+                Ok(match (entries.next(), entries.next()) {
+                    (Some((key, _)), None) => Some(key),
+                    _ => None,
+                })
+            }
             _ => Err(CoreError::protocol("Expected a function")),
         }
     }
@@ -1544,10 +1814,42 @@ const STRING_FOLD_ORDER: &str =
     "Unsupported TLA input: set fold order for strings requires TLC intern IDs absent from the IR";
 const RECORD_FOLD_ORDER: &str = "Unsupported TLA input: set fold order for records requires TLC field-name intern IDs absent from the IR";
 
+#[derive(Debug, Clone, Copy)]
+pub(crate) enum FoldAcceptance {
+    Plain,
+    Union { refusal: &'static str },
+    Selector { refusal: &'static str },
+    Aggregate { refusal: &'static str },
+}
+
 #[derive(Debug)]
 pub(crate) struct FoldMembers {
     pub members: Vec<Scalar>,
-    pub replacement: Option<&'static str>,
+    pub acceptance: FoldAcceptance,
+}
+
+#[derive(Debug, Clone, Copy)]
+pub(crate) enum SelectedShape {
+    IdFree,
+    SharedDomain { first: Scalar, key: Scalar },
+}
+
+#[derive(Debug, Clone, Copy)]
+pub(crate) enum Selection {
+    NoneSelected,
+    OneSelected(Scalar),
+    ManySelected(SelectedShape),
+    Refused,
+}
+
+fn is_budget_error(error: &CoreError) -> bool {
+    matches!(error.code, "budget" | "evaluation-budget")
+}
+
+pub(crate) fn passes_through_selector(error: &CoreError) -> bool {
+    is_budget_error(error)
+        || error.message.starts_with("Unsupported TLA input")
+        || error.message == "Safety evaluation nesting exceeds 256"
 }
 
 fn unsupported_fold_order() -> CoreError {

@@ -9,6 +9,9 @@ use crate::safety_expressions::{
 use crate::safety_values::Arena;
 use std::collections::{HashMap, HashSet, VecDeque};
 
+mod fairness;
+use fairness::{Fairness, Labels};
+
 impl TemporalFormula {
     pub(crate) fn validate(&self, variables: usize, depth: usize) -> Result<(), CoreError> {
         self.validate_locals(variables, depth, 0)
@@ -563,31 +566,37 @@ fn expand(
 #[derive(Clone)]
 struct ProductEdge {
     target: usize,
-    action: Option<usize>,
+    graph_edge: usize,
+    fairness: u64,
     pending: Vec<usize>,
 }
+impl ProductEdge {
+    fn satisfies(&self, required: u64) -> bool {
+        self.fairness & required == required
+    }
+}
+type ProductLink = (usize, usize);
 struct ProductNode {
     state: usize,
     required: Vec<usize>,
-    parent: Option<(usize, usize)>,
+    parent: Option<ProductLink>,
 }
 struct Cycle {
     entry: usize,
-    edges: Vec<(usize, usize)>,
+    edges: Vec<ProductLink>,
 }
-struct Product<'a> {
-    pool: Pool<'a>,
+struct Product {
     nodes: Vec<ProductNode>,
     edges: Vec<Vec<ProductEdge>>,
     lookup: HashMap<(usize, Vec<usize>), usize>,
     maximum: usize,
 }
-impl Product<'_> {
+impl Product {
     fn node(
         &mut self,
         state: usize,
         required: Vec<usize>,
-        parent: Option<(usize, usize)>,
+        parent: Option<ProductLink>,
     ) -> Result<usize, CoreError> {
         if let Some(index) = self.lookup.get(&(state, required.clone())) {
             return Ok(*index);
@@ -608,67 +617,14 @@ impl Product<'_> {
         self.edges.push(vec![]);
         Ok(index)
     }
-    fn components(&self, arena: &mut Arena) -> Result<Vec<Vec<usize>>, CoreError> {
-        let mut visited = vec![false; self.nodes.len()];
-        let mut order = vec![];
-        for root in 0..self.nodes.len() {
-            if visited[root] {
-                continue;
-            }
-            visited[root] = true;
-            let mut stack = vec![(root, 0)];
-            while let Some((node, position)) = stack.last_mut() {
-                arena.tick()?;
-                if let Some(edge) = self.edges[*node].get(*position) {
-                    *position += 1;
-                    if !visited[edge.target] {
-                        visited[edge.target] = true;
-                        stack.push((edge.target, 0));
-                    }
-                } else {
-                    order.push(*node);
-                    stack.pop();
-                }
-            }
-        }
-        let mut reverse = vec![vec![]; self.nodes.len()];
-        for (source, edges) in self.edges.iter().enumerate() {
-            for edge in edges {
-                arena.tick()?;
-                reverse[edge.target].push(source);
-            }
-        }
-        visited.fill(false);
-        let mut components = vec![];
-        for root in order.into_iter().rev() {
-            if visited[root] {
-                continue;
-            }
-            visited[root] = true;
-            let mut component = vec![];
-            let mut stack = vec![root];
-            while let Some(node) = stack.pop() {
-                arena.tick()?;
-                component.push(node);
-                for parent in &reverse[node] {
-                    if !visited[*parent] {
-                        visited[*parent] = true;
-                        stack.push(*parent);
-                    }
-                }
-            }
-            component.sort_unstable();
-            components.push(component);
-        }
-        Ok(components)
-    }
     fn path(
         &self,
         start: usize,
         end: usize,
         members: &HashSet<usize>,
+        required: u64,
         arena: &mut Arena,
-    ) -> Result<Vec<(usize, usize)>, CoreError> {
+    ) -> Result<Vec<ProductLink>, CoreError> {
         if start == end {
             return Ok(vec![]);
         }
@@ -677,7 +633,10 @@ impl Product<'_> {
         while let Some(source) = queue.pop_front() {
             arena.tick()?;
             for (index, edge) in self.edges[source].iter().enumerate() {
-                if members.contains(&edge.target) && !parents.contains_key(&edge.target) {
+                if edge.satisfies(required)
+                    && members.contains(&edge.target)
+                    && !parents.contains_key(&edge.target)
+                {
                     parents.insert(edge.target, Some((source, index)));
                     if edge.target == end {
                         let mut path = vec![];
@@ -695,21 +654,54 @@ impl Product<'_> {
         }
         Err(CoreError::protocol("Broken temporal component"))
     }
-    fn accepting_cycle(&self, arena: &mut Arena) -> Result<Option<Cycle>, CoreError> {
-        for component in self.components(arena)? {
+    fn cycle_through(
+        &self,
+        component: &[usize],
+        members: &HashSet<usize>,
+        required: u64,
+        selected: Vec<ProductLink>,
+        arena: &mut Arena,
+    ) -> Result<Cycle, CoreError> {
+        let entry = component[0];
+        let mut current = entry;
+        let mut edges = vec![];
+        for (source, index) in selected {
+            edges.extend(self.path(current, source, members, required, arena)?);
+            edges.push((source, index));
+            current = self.edges[source][index].target;
+        }
+        edges.extend(self.path(current, entry, members, required, arena)?);
+        Ok(Cycle { entry, edges })
+    }
+
+    fn accepting_cycle(
+        &self,
+        acceptance: &[usize],
+        fairness: Option<&Fairness>,
+        arena: &mut Arena,
+    ) -> Result<Option<Cycle>, CoreError> {
+        let mut scratch = Components::new(self.nodes.len());
+        let components = scratch.find(self, 0..self.nodes.len(), |_| true, arena)?;
+        let mut work: Vec<_> = components
+            .into_iter()
+            .rev()
+            .map(|component| (component, 0))
+            .collect();
+        'component: while let Some((component, required)) = work.pop() {
             let entry = component[0];
             let members: HashSet<_> = component.iter().copied().collect();
-            if component.len() == 1 && !self.edges[entry].iter().any(|edge| edge.target == entry) {
+            let within =
+                |edge: &ProductEdge| edge.satisfies(required) && members.contains(&edge.target);
+            if component.len() == 1 && !self.edges[entry].iter().any(within) {
                 continue;
             }
             let mut selected = vec![];
-            let mut accepting = true;
-            for obligation in &self.pool.acceptance {
+            for obligation in acceptance {
                 let mut witness = None;
                 'find: for source in &component {
                     for (index, edge) in self.edges[*source].iter().enumerate() {
                         arena.tick()?;
-                        if members.contains(&edge.target) && !edge.pending.contains(obligation) {
+                        if within(edge) && !edge.pending.contains(obligation) {
                             witness = Some((*source, index));
                             break 'find;
                         }
@@ -718,36 +710,253 @@ impl Product<'_> {
                 if let Some(edge) = witness {
                     selected.push(edge);
                 } else {
-                    accepting = false;
-                    break;
+                    continue 'component;
                 }
             }
-            if !accepting {
-                continue;
+
+            if let Some(fairness) = fairness {
+                let mut summary = ComponentLabels::new();
+                for source in &component {
+                    for (index, edge) in self.edges[*source].iter().enumerate() {
+                        arena.tick()?;
+                        if within(edge) {
+                            summary.record(edge.fairness, (*source, index));
+                        }
+                    }
+                }
+
+                let mut witnesses = fairness.recurrence_bits();
+                if witnesses & !summary.any != 0 {
+                    continue;
+                }
+                let mut refined = required;
+                for (q, p) in fairness.pair_bits() {
+                    if summary.any & p != 0 {
+                        witnesses |= p;
+                    } else if summary.all & q == 0 {
+                        // With no P edge in this component, a fair loop must
+                        // stay entirely on Q edges. Recompute SCCs after the cut.
+                        refined |= q;
+                    }
+                }
+                if refined != required {
+                    let components = scratch.find(
+                        self,
+                        component.iter().copied(),
+                        |edge| edge.satisfies(refined) && members.contains(&edge.target),
+                        arena,
+                    )?;
+                    work.extend(
+                        components
+                            .into_iter()
+                            .rev()
+                            .map(|component| (component, refined)),
+                    );
+                    continue;
+                }
+                for bit in set_bits(witnesses) {
+                    selected.push(summary.witness[bit].expect("witness for a present label"));
+                }
             }
+
             if selected.is_empty() {
-                let Some(index) = self.edges[entry]
-                    .iter()
-                    .position(|edge| members.contains(&edge.target))
-                else {
+                let Some(index) = self.edges[entry].iter().position(within) else {
                     continue;
                 };
                 selected.push((entry, index));
             }
-            let mut current = entry;
-            let mut cycle = vec![];
-            for (source, index) in selected {
-                cycle.extend(self.path(current, source, &members, arena)?);
-                cycle.push((source, index));
-                current = self.edges[source][index].target;
-            }
-            cycle.extend(self.path(current, entry, &members, arena)?);
-            return Ok(Some(Cycle {
-                entry,
-                edges: cycle,
-            }));
+            return self
+                .cycle_through(&component, &members, required, selected, arena)
+                .map(Some);
         }
         Ok(None)
+    }
+}
+
+fn set_bits(mut mask: u64) -> impl Iterator<Item = usize> {
+    std::iter::from_fn(move || {
+        if mask == 0 {
+            return None;
+        }
+        let bit = mask.trailing_zeros() as usize;
+        mask &= mask - 1;
+        Some(bit)
+    })
+}
+
+struct ComponentLabels {
+    any: u64,
+    all: u64,
+    witness: [Option<ProductLink>; 64],
+}
+
+impl ComponentLabels {
+    fn new() -> Self {
+        Self {
+            any: 0,
+            all: u64::MAX,
+            witness: [None; 64],
+        }
+    }
+
+    fn record(&mut self, mask: u64, edge: ProductLink) {
+        for bit in set_bits(mask & !self.any) {
+            self.witness[bit] = Some(edge);
+        }
+        self.any |= mask;
+        self.all &= mask;
+    }
+}
+
+struct Components {
+    visited: Vec<bool>,
+    reverse: Vec<Vec<usize>>,
+}
+
+impl Components {
+    fn new(size: usize) -> Self {
+        Self {
+            visited: vec![false; size],
+            reverse: vec![vec![]; size],
+        }
+    }
+
+    /// The filter keeps traversal within the supplied nodes and, during
+    /// refinement, restricts it to edges that survived earlier cuts.
+    fn find(
+        &mut self,
+        product: &Product,
+        nodes: impl Iterator<Item = usize> + Clone,
+        allows: impl Fn(&ProductEdge) -> bool,
+        arena: &mut Arena,
+    ) -> Result<Vec<Vec<usize>>, CoreError> {
+        let mut order = vec![];
+        for root in nodes.clone() {
+            if self.visited[root] {
+                continue;
+            }
+            self.visited[root] = true;
+            let mut stack = vec![(root, 0)];
+            while let Some((node, position)) = stack.last_mut() {
+                arena.tick()?;
+                if let Some(edge) = product.edges[*node].get(*position) {
+                    *position += 1;
+                    if !self.visited[edge.target] && allows(edge) {
+                        self.visited[edge.target] = true;
+                        stack.push((edge.target, 0));
+                    }
+                } else {
+                    order.push(*node);
+                    stack.pop();
+                }
+            }
+        }
+        for source in nodes.clone() {
+            self.visited[source] = false;
+            for edge in &product.edges[source] {
+                arena.tick()?;
+                if allows(edge) {
+                    self.reverse[edge.target].push(source);
+                }
+            }
+        }
+        let mut components = vec![];
+        for root in order.into_iter().rev() {
+            if self.visited[root] {
+                continue;
+            }
+            self.visited[root] = true;
+            let mut component = vec![];
+            let mut stack = vec![root];
+            while let Some(node) = stack.pop() {
+                arena.tick()?;
+                component.push(node);
+                for parent in &self.reverse[node] {
+                    if !self.visited[*parent] {
+                        self.visited[*parent] = true;
+                        stack.push(*parent);
+                    }
+                }
+            }
+            component.sort_unstable();
+            components.push(component);
+        }
+        for source in nodes {
+            self.visited[source] = false;
+            self.reverse[source].clear();
+        }
+        Ok(components)
+    }
+}
+
+struct TemporalGraph<'a> {
+    values: &'a [Scalar],
+    width: usize,
+    edges: &'a [Vec<GraphEdge>],
+    offsets: Vec<usize>,
+    edge_count: usize,
+}
+
+impl TemporalGraph<'_> {
+    fn state(&self, index: usize) -> &[Scalar] {
+        &self.values[index * self.width..(index + 1) * self.width]
+    }
+
+    fn build_product(
+        &self,
+        pool: &Pool<'_>,
+        root: usize,
+        roots: &[usize],
+        maximum: usize,
+        mut labels: Option<Labels<'_>>,
+        arena: &mut Arena,
+    ) -> Result<Product, CoreError> {
+        let mut cache = AtomCache::new(pool.formulas.len(), self.edges.len(), self.edge_count);
+        let mut product = Product {
+            nodes: vec![],
+            edges: vec![],
+            lookup: HashMap::new(),
+            maximum,
+        };
+        for state in roots {
+            product.node(*state, vec![root], None)?;
+        }
+        let mut index = 0;
+        let mut next = Vec::with_capacity(self.width);
+        while index < product.nodes.len() {
+            arena.tick()?;
+            let source = product.nodes[index].state;
+            let required = product.nodes[index].required.clone();
+            let current = self.state(source);
+            for (ordinal, edge) in self.edges[source].iter().enumerate() {
+                next.clear();
+                next.extend(self.state(edge.target).iter().copied().map(Some));
+                let ctx = EvalContext::new(current, &next);
+                let position = EdgePosition {
+                    source,
+                    edge: self.offsets[source] + ordinal,
+                };
+                // The combined tableau evaluates fairness before the property
+                // can prune this edge. Keep that evaluation for type errors.
+                let fairness = match &mut labels {
+                    Some(labels) => labels.evaluate(pool, ctx, &mut cache, position, arena)?,
+                    None => 0,
+                };
+                for alternative in expand(pool, &required, ctx, &mut cache, position, arena)? {
+                    arena.tick()?;
+                    let link = (index, product.edges[index].len());
+                    let target = product.node(edge.target, alternative.next, Some(link))?;
+                    product.edges[index].push(ProductEdge {
+                        target,
+                        graph_edge: ordinal,
+                        fairness,
+                        pending: alternative.pending,
+                    });
+                }
+            }
+            index += 1;
+        }
+        Ok(product)
     }
 }
 
@@ -770,6 +979,15 @@ pub(crate) fn check(
             offset
         })
         .collect();
+    let graph = TemporalGraph {
+        values,
+        width,
+        edges: graph,
+        offsets,
+        edge_count,
+    };
+    let maximum = bounds.max_temporal_nodes.unwrap_or(bounds.max_states) as usize;
+    let force_tableau = std::env::var_os("RTLC_FAIRNESS_TABLEAU").is_some_and(|value| value == "1");
     for property in &program.properties {
         let mut pool = Pool {
             definitions: program.definitions.as_deref().unwrap_or_default(),
@@ -780,121 +998,98 @@ pub(crate) fn check(
             active_entries: vec![],
             lower_entered: HashSet::new(),
         };
-        let mut root = pool.lower(
-            &property.formula,
-            true,
-            EvalContext::new(&[], &[]),
-            &[],
-            arena,
-        )?;
+        let context = EvalContext::new(&[], &[]);
+        let root = pool.lower(&property.formula, true, context, &[], arena)?;
+        let property_acceptance = pool.acceptance.len();
+        let mut combined = root;
+        let mut conjuncts = Vec::with_capacity(program.fairness.len());
         for fairness in &program.fairness {
-            let fairness = pool.lower(fairness, false, EvalContext::new(&[], &[]), &[], arena)?;
-            root = pool.add(Formula::And(fairness, root));
+            let fairness = pool.lower(fairness, false, context, &[], arena)?;
+            combined = pool.add(Formula::And(fairness, combined));
+            conjuncts.push(fairness);
         }
-        if matches!(pool.formulas[root], Formula::False) {
+        if matches!(pool.formulas[combined], Formula::False) {
             return Err(CoreError::protocol(
                 "Temporal formula is a tautology (its negation is unsatisfiable)",
             ));
         }
-        let mut cache = AtomCache::new(pool.formulas.len(), graph.len(), edge_count);
-        let mut product = Product {
-            pool,
-            nodes: vec![],
-            edges: vec![],
-            lookup: HashMap::new(),
-            maximum: bounds.max_temporal_nodes.unwrap_or(bounds.max_states) as usize,
+
+        let separated = if force_tableau {
+            None
+        } else {
+            Fairness::classify(&pool, conjuncts, arena)?
         };
-        for state in roots {
-            product.node(*state, vec![root], None)?;
-        }
-        let mut index = 0;
-        while index < product.nodes.len() {
-            arena.tick()?;
-            let source = product.nodes[index].state;
-            let required = product.nodes[index].required.clone();
-            for (ordinal, edge) in graph[source].iter().enumerate() {
-                let current = &values[source * width..(source + 1) * width];
-                let next: Vec<_> = values[edge.target * width..(edge.target + 1) * width]
-                    .iter()
-                    .copied()
-                    .map(Some)
-                    .collect();
-                for alternative in expand(
-                    &product.pool,
-                    &required,
-                    EvalContext::new(current, &next),
-                    &mut cache,
-                    EdgePosition {
-                        source,
-                        edge: offsets[source] + ordinal,
-                    },
-                    arena,
-                )? {
-                    arena.tick()?;
-                    let ordinal = product.edges[index].len();
-                    let target =
-                        product.node(edge.target, alternative.next, Some((index, ordinal)))?;
-                    product.edges[index].push(ProductEdge {
-                        target,
-                        action: edge.action,
-                        pending: alternative.pending,
-                    });
+        let labels = separated
+            .as_ref()
+            .and_then(|fairness| Labels::new(fairness, graph.edge_count));
+        let candidate = match labels {
+            Some(labels) => {
+                match graph.build_product(&pool, root, roots, maximum, Some(labels), arena) {
+                    Ok(product) => Some(product),
+                    // Separation can visit an expression that the original
+                    // formula would prune. All work stays charged to the same budget.
+                    Err(error) if matches!(error.code, "protocol" | "value") => None,
+                    Err(error)
+                        if error.code == "evaluation-budget" && arena.work < bounds.max_work =>
+                    {
+                        None
+                    }
+                    Err(error) => return Err(error),
                 }
             }
-            index += 1;
-        }
-        if let Some(cycle) = product.accepting_cycle(arena)? {
-            let entry = cycle.entry;
-            let cycle = cycle.edges;
+            None => None,
+        };
+        let (product, acceptance, fairness) = if let Some(product) = candidate {
+            (
+                product,
+                &pool.acceptance[..property_acceptance],
+                separated.as_ref(),
+            )
+        } else {
+            (
+                graph.build_product(&pool, combined, roots, maximum, None, arena)?,
+                pool.acceptance.as_slice(),
+                None,
+            )
+        };
+
+        if let Some(cycle) = product.accepting_cycle(acceptance, fairness, arena)? {
             let mut prefix = vec![];
-            let mut current = entry;
+            let mut current = cycle.entry;
             while let Some((source, index)) = product.nodes[current].parent {
                 prefix.push((source, index));
                 current = source;
             }
             prefix.reverse();
-            let mut trace = vec![SafetyTraceStep {
-                action: None,
-                values: values[product.nodes[current].state * width
-                    ..(product.nodes[current].state + 1) * width]
-                    .iter()
-                    .map(|value| arena.portable(*value))
-                    .collect::<Result<_, _>>()?,
-            }];
-            let label = |action: Option<usize>| {
-                action
+            let loop_start = prefix.len();
+            let (closing, cycle) = cycle.edges.split_last().expect("nonempty temporal cycle");
+            let label = |(source, index): ProductLink| {
+                let edge = &product.edges[source][index];
+                graph.edges[product.nodes[source].state][edge.graph_edge]
+                    .action
                     .map(|index| program.next[index].name.clone())
                     .unwrap_or_else(|| "<stuttering>".into())
             };
-            for (source, index) in &prefix {
-                let edge = &product.edges[*source][*index];
-                let state = product.nodes[edge.target].state;
-                trace.push(SafetyTraceStep {
-                    action: Some(label(edge.action)),
-                    values: values[state * width..(state + 1) * width]
+            let trace_step = |node: usize, action| -> Result<SafetyTraceStep, CoreError> {
+                Ok(SafetyTraceStep {
+                    action,
+                    values: graph
+                        .state(product.nodes[node].state)
                         .iter()
                         .map(|value| arena.portable(*value))
                         .collect::<Result<_, _>>()?,
-                });
+                })
+            };
+            let mut trace = vec![trace_step(current, None)?];
+            for (source, index) in prefix.into_iter().chain(cycle.iter().copied()) {
+                let edge = &product.edges[source][index];
+                trace.push(trace_step(edge.target, Some(label((source, index))))?);
             }
-            let loop_start = trace.len() - 1;
-            for (source, index) in cycle.iter().take(cycle.len() - 1) {
-                let edge = &product.edges[*source][*index];
-                let state = product.nodes[edge.target].state;
-                trace.push(SafetyTraceStep {
-                    action: Some(label(edge.action)),
-                    values: values[state * width..(state + 1) * width]
-                        .iter()
-                        .map(|value| arena.portable(*value))
-                        .collect::<Result<_, _>>()?,
-                });
-            }
-            let (source, index) = cycle[cycle.len() - 1];
             return Ok(Some(SafetyViolation {
                 name: property.name.clone(),
                 trace,
                 loop_start: Some(loop_start),
-                loop_action: Some(label(product.edges[source][index].action)),
+                loop_action: Some(label(*closing)),
             }));
         }
     }

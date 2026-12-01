@@ -2945,6 +2945,14 @@ impl Compiler<'_> {
             {
                 Ok(json!({"op":"sequence-set","argument":self.membership_set(&args[0],&child)?}))
             }
+            E::Apply { operator, args } if operator == ".." && args.len() == 2 => {
+                if !self.arithmetic() {
+                    return unsupported("range requires Naturals");
+                }
+                Ok(
+                    json!({"op":"interval","lower":self.expression(&args[0], &child)?,"upper":self.expression(&args[1], &child)?}),
+                )
+            }
             E::Apply { operator, args }
                 if membership_set_binary(operator, args.len()).is_some() =>
             {

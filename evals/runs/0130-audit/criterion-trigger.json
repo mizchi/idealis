@@ -1,0 +1,10 @@
+{
+  "rule": "Criterion runs when the diff of eval_fold and check_fold_order contains a change other than the single match that maps the acceptance type and calls the Selector branch, and the lines that map check_fold_order's return value to the enum.",
+  "functions": {
+    "eval_fold": "one hunk: `(found.members, found.replacement)` replaced by a match on found.acceptance (Plain -> (members, None), Union -> (members, Some(refusal)), Selector -> return eval_selector_fold(...)); the element loops are unchanged",
+    "check_fold_order": "two hunks: the return type, and the final return value mapped to FoldAcceptance; the scan is unchanged"
+  },
+  "triggered": false,
+  "criterionRun": false,
+  "decisiveCheck": "work, IR and results of every previously accepted input are identical (0130-grid, 0130-corpus, 0130-temporal-parity)"
+}

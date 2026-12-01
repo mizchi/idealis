@@ -575,6 +575,15 @@ impl Compiler<'_> {
                     argument: Box::new(self.membership_ir(&args[0], &child)?),
                 }
             }
+            E::Apply { operator, args } if operator == ".." && args.len() == 2 => {
+                if !self.arithmetic() {
+                    return unsupported("range requires Naturals");
+                }
+                I::Interval {
+                    lower: Box::new(self.expression_ir(&args[0], &child)?),
+                    upper: Box::new(self.expression_ir(&args[1], &child)?),
+                }
+            }
             E::Apply { operator, args }
                 if membership_set_binary(operator, args.len()).is_some() =>
             {

@@ -1,0 +1,14 @@
+diff --git crates/rtlc/src/safety_values.rs crates/rtlc/src/safety_values.rs
+index dda3230aa..cb2d02836 100644
+--- crates/rtlc/src/safety_values.rs
++++ crates/rtlc/src/safety_values.rs
+@@ -1296,7 +1296,8 @@ impl<'scope> Arena<'scope> {
+             }
+             self.tick()?;
+             match self.cell(value)? {
+-                Cell::String(_) | Cell::ModelValue(_) => return Ok(false),
++                Cell::ModelValue(_) => return Ok(false),
++                Cell::String(_) => {}
+                 Cell::Set(members) => pending.extend(members.iter().copied()),
+                 Cell::Function(entries) => {
+                     if !entries.is_empty()
