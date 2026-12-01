@@ -1,0 +1,13 @@
+diff --git i/crates/rtlc/src/safety_values.rs w/crates/rtlc/src/safety_values.rs
+index 0435b9956..7dee9a9f8 100644
+--- i/crates/rtlc/src/safety_values.rs
++++ w/crates/rtlc/src/safety_values.rs
+@@ -1485,7 +1485,7 @@ impl<'scope> Arena<'scope> {
+         Ok(false)
+     }
+     fn holds_model_value(&self) -> bool {
+-        self.holds_model_value || self.base.is_some_and(Arena::holds_model_value)
++        self.holds_model_value
+     }
+     fn orders_totally(&self, values: &[Scalar]) -> bool {
+         !values.is_empty() && !self.holds_model_value()

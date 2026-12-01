@@ -1,0 +1,44 @@
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.03s
+     Running unittests src/lib.rs (crates/rtlc/target/debug/build/rtlc/91da3cc284ddf6cd/out/rtlc-91da3cc284ddf6cd)
+running 12 tests
+test safety_set_operator_tests::a_typed_model_value_is_refused_at_the_first_candidate ... ok
+test safety_set_operator_tests::strings_and_integers_use_the_same_search ... FAILED
+test safety_set_operator_tests::a_value_of_another_rank_is_refused_at_the_first_candidate ... ok
+test safety_set_operator_tests::a_model_value_in_the_base_store_keeps_the_linear_scan_in_a_fork ... ok
+test safety_set_operator_tests::a_model_value_in_the_value_store_keeps_the_linear_scan ... ok
+test safety_set_operator_tests::a_failed_lookup_in_a_perfect_search_tree_examines_one_candidate_per_level ... FAILED
+test safety_set_operator_tests::lookups_in_every_comparable_set_of_sets_match_the_linear_scan ... ok
+test safety_set_operator_tests::set_operators_examine_one_candidate_per_level_for_each_left_member ... FAILED
+test safety_set_operator_tests::lookups_in_every_comparable_set_of_tuples_match_the_linear_scan ... ok
+test safety_set_operator_tests::lookups_with_model_values_match_the_linear_scan ... ok
+test safety_set_operator_tests::set_operators_charge_the_same_work_as_before ... ok
+test safety_set_operator_tests::a_successful_lookup_examines_at_most_one_candidate_per_level ... FAILED
+failures:
+---- safety_set_operator_tests::strings_and_integers_use_the_same_search stdout ----
+thread 'safety_set_operator_tests::strings_and_integers_use_the_same_search' (325394184) panicked at src/safety_set_operator_tests.rs:83:5:
+assertion `left == right` failed
+  left: (false, 1023)
+ right: (false, 10)
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+---- safety_set_operator_tests::a_failed_lookup_in_a_perfect_search_tree_examines_one_candidate_per_level stdout ----
+thread 'safety_set_operator_tests::a_failed_lookup_in_a_perfect_search_tree_examines_one_candidate_per_level' (325394173) panicked at src/safety_set_operator_tests.rs:57:9:
+assertion `left == right` failed
+  left: (false, 1023)
+ right: (false, 10)
+---- safety_set_operator_tests::set_operators_examine_one_candidate_per_level_for_each_left_member stdout ----
+thread 'safety_set_operator_tests::set_operators_examine_one_candidate_per_level_for_each_left_member' (325394183) panicked at src/safety_set_operator_tests.rs:108:9:
+assertion `left == right` failed: cap
+  left: 65472
+ right: 640
+---- safety_set_operator_tests::a_successful_lookup_examines_at_most_one_candidate_per_level stdout ----
+thread 'safety_set_operator_tests::a_successful_lookup_examines_at_most_one_candidate_per_level' (325394176) panicked at src/safety_set_operator_tests.rs:72:5:
+assertion `left == right` failed
+  left: 1023
+ right: 10
+failures:
+    safety_set_operator_tests::a_failed_lookup_in_a_perfect_search_tree_examines_one_candidate_per_level
+    safety_set_operator_tests::a_successful_lookup_examines_at_most_one_candidate_per_level
+    safety_set_operator_tests::set_operators_examine_one_candidate_per_level_for_each_left_member
+    safety_set_operator_tests::strings_and_integers_use_the_same_search
+test result: FAILED. 8 passed; 4 failed; 0 ignored; 0 measured; 196 filtered out; finished in 0.09s
+error: test failed, to rerun pass `--lib`

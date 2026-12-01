@@ -1,0 +1,13 @@
+diff --git i/crates/rtlc/src/safety_values.rs w/crates/rtlc/src/safety_values.rs
+index 0435b9956..e1e0e4107 100644
+--- i/crates/rtlc/src/safety_values.rs
++++ w/crates/rtlc/src/safety_values.rs
+@@ -1496,7 +1496,7 @@ impl<'scope> Arena<'scope> {
+             let middle = low + (high - low) / 2;
+             let candidate = values[middle];
+             candidates::count();
+-            if self.equal(value, candidate)? {
++            if self.total(value, candidate) == Ordering::Equal {
+                 return Ok(true);
+             }
+             if self.total(value, candidate) == Ordering::Less {
