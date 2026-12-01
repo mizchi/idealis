@@ -86,6 +86,7 @@ pub(crate) struct Arena<'a> {
     #[cfg(not(target_arch = "wasm32"))]
     aliases: Vec<Arc<FunctionDomain>>,
     extents: Vec<Extent>,
+    holds_model_value: bool,
     index: HashMap<u64, u32, BuildHasherDefault<ValueHasher>>,
     links: Vec<Option<u32>>,
     data: HashMap<Value, Scalar>,
@@ -95,6 +96,29 @@ pub(crate) struct Arena<'a> {
     pub work: u64,
     maximum: u64,
     pub(crate) reads_next: bool,
+}
+
+#[cfg(test)]
+pub(crate) mod candidates {
+    use std::cell::Cell;
+
+    thread_local! {
+        static EXAMINED: Cell<u64> = const { Cell::new(0) };
+    }
+
+    pub(crate) fn count() {
+        EXAMINED.with(|examined| examined.set(examined.get() + 1));
+    }
+
+    pub(crate) fn take() -> u64 {
+        EXAMINED.with(|examined| examined.replace(0))
+    }
+}
+
+#[cfg(not(test))]
+mod candidates {
+    #[inline(always)]
+    pub(super) fn count() {}
 }
 
 impl<'scope> Arena<'scope> {
@@ -114,6 +138,7 @@ impl<'scope> Arena<'scope> {
             #[cfg(not(target_arch = "wasm32"))]
             aliases: Vec::new(),
             extents: vec![],
+            holds_model_value: false,
             index: HashMap::default(),
             links: vec![],
             data: HashMap::new(),
@@ -500,12 +525,34 @@ impl<'scope> Arena<'scope> {
         let index = u32::try_from(self.offset + self.cells.len())
             .map_err(|_| CoreError::protocol("Value store exhausted"))?;
         self.links.push(self.index.insert(hash, index));
+        self.holds_model_value |= matches!(cell, Cell::ModelValue(_));
         self.cells.push(cell);
         self.extents.push(extent);
         Ok(Scalar::Ref(index))
     }
     pub fn string(&mut self, value: String) -> Result<Scalar, CoreError> {
         self.intern(Cell::String(value))
+    }
+    pub fn string_ref(&mut self, value: &str) -> Result<Scalar, CoreError> {
+        let mut hasher = ValueHasher::default();
+        std::mem::discriminant(&Cell::String(String::new())).hash(&mut hasher);
+        value.hash(&mut hasher);
+        let hash = hasher.finish();
+        if let Some(index) = self.find_string(hash, value) {
+            return Ok(Scalar::Ref(index));
+        }
+        self.insert_new(Cell::String(value.to_owned()), hash, true)
+    }
+    fn find_string(&self, hash: u64, value: &str) -> Option<u32> {
+        let mut candidate = self.index.get(&hash).copied();
+        while let Some(index) = candidate {
+            let local = index as usize - self.offset;
+            if matches!(&self.cells[local], Cell::String(text) if text == value) {
+                return Some(index);
+            }
+            candidate = self.links[local];
+        }
+        self.base.and_then(|base| base.find_string(hash, value))
     }
     pub fn data(&mut self, value: &Value) -> Result<Scalar, CoreError> {
         if let Some(result) = self
@@ -679,23 +726,26 @@ impl<'scope> Arena<'scope> {
         if matches!(left, Scalar::Int(_) | Scalar::Bool(_)) {
             return Ok(());
         }
-        let pairs: Vec<(Scalar, Scalar)> = match (self.cell(left), self.cell(right)) {
+        match (self.cell(left), self.cell(right)) {
             (Ok(Cell::Set(left)), Ok(Cell::Set(right))) if left.len() == right.len() => {
-                left.iter().copied().zip(right.iter().copied()).collect()
+                for (left, right) in left.iter().copied().zip(right.iter().copied()) {
+                    self.comparable(left, right)?;
+                    if self.total(left, right) != Ordering::Equal {
+                        break;
+                    }
+                }
             }
             (Ok(Cell::Function(left)), Ok(Cell::Function(right))) if left.len() == right.len() => {
-                left.iter()
-                    .zip(right.iter())
-                    .flat_map(|(left, right)| [(left.0, right.0), (left.1, right.1)])
-                    .collect()
+                'entries: for (left, right) in left.iter().zip(right.iter()) {
+                    for (left, right) in [(left.0, right.0), (left.1, right.1)] {
+                        self.comparable(left, right)?;
+                        if self.total(left, right) != Ordering::Equal {
+                            break 'entries;
+                        }
+                    }
+                }
             }
-            _ => vec![],
-        };
-        for (left, right) in pairs {
-            self.comparable(left, right)?;
-            if self.total(left, right) != Ordering::Equal {
-                break;
-            }
+            _ => {}
         }
         Ok(())
     }
@@ -840,21 +890,17 @@ impl<'scope> Arena<'scope> {
         Ok(())
     }
     pub fn tuple(&mut self, values: Vec<Scalar>) -> Result<Scalar, CoreError> {
-        self.function(
-            values
-                .into_iter()
-                .enumerate()
-                .map(|(index, value)| {
-                    Ok((
-                        Scalar::Int(
-                            i32::try_from(index + 1)
-                                .map_err(|_| CoreError::protocol("Sequence too long"))?,
-                        ),
-                        value,
-                    ))
-                })
-                .collect::<Result<_, CoreError>>()?,
-        )
+        let mut entries = Vec::with_capacity(values.len());
+        for (index, value) in values.into_iter().enumerate() {
+            entries.push((
+                Scalar::Int(
+                    i32::try_from(index + 1)
+                        .map_err(|_| CoreError::protocol("Sequence too long"))?,
+                ),
+                value,
+            ));
+        }
+        self.function(entries)
     }
     fn find_domain(&self, hash: u64, keys: &[Scalar]) -> Option<Arc<FunctionDomain>> {
         self.domains
@@ -1168,7 +1214,7 @@ impl<'scope> Arena<'scope> {
         }
         Ok(())
     }
-    fn fold_independence(&self, fold: &Expression) -> OrderIndependence {
+    pub(crate) fn fold_independence(&self, fold: &Expression) -> OrderIndependence {
         match self.prepared {
             Some(prepared) => prepared.fold_independence(fold, self.definitions),
             None => match fold {
@@ -1285,6 +1331,7 @@ impl<'scope> Arena<'scope> {
         Ok(match (independence, text) {
             (OrderIndependence::Union, Some(refusal)) => FoldAcceptance::Union { refusal },
             (OrderIndependence::Selector, Some(refusal)) => FoldAcceptance::Selector { refusal },
+            (OrderIndependence::Aggregate, Some(refusal)) => FoldAcceptance::Aggregate { refusal },
             _ => FoldAcceptance::Plain,
         })
     }
@@ -1415,7 +1462,9 @@ impl<'scope> Arena<'scope> {
         message: &'static str,
     ) -> Result<OrderIndependence, CoreError> {
         match self.fold_independence(fold) {
-            OrderIndependence::Dependent => Err(CoreError::protocol(message)),
+            OrderIndependence::Dependent | OrderIndependence::Reset => {
+                Err(CoreError::protocol(message))
+            }
             independence => Ok(independence),
         }
     }
@@ -1447,9 +1496,36 @@ impl<'scope> Arena<'scope> {
         let Cell::Set(values) = self.cell(set)? else {
             return Err(CoreError::protocol("Membership requires a finite set"));
         };
+        if self.orders_totally(values) {
+            return self.search(value, values);
+        }
         for candidate in values {
+            candidates::count();
             if self.equal(value, *candidate)? {
                 return Ok(true);
+            }
+        }
+        Ok(false)
+    }
+    fn holds_model_value(&self) -> bool {
+        self.holds_model_value || self.base.is_some_and(Arena::holds_model_value)
+    }
+    fn orders_totally(&self, values: &[Scalar]) -> bool {
+        !values.is_empty() && !self.holds_model_value()
+    }
+    fn search(&self, value: Scalar, values: &[Scalar]) -> Result<bool, CoreError> {
+        let (mut low, mut high) = (0, values.len());
+        while low < high {
+            let middle = low + (high - low) / 2;
+            let candidate = values[middle];
+            candidates::count();
+            if self.equal(value, candidate)? {
+                return Ok(true);
+            }
+            if self.total(value, candidate) == Ordering::Less {
+                high = middle;
+            } else {
+                low = middle + 1;
             }
         }
         Ok(false)
@@ -1473,6 +1549,18 @@ impl<'scope> Arena<'scope> {
     pub fn entries(&self, function: Scalar) -> Result<Vec<(Scalar, Scalar)>, CoreError> {
         match self.cell(function)? {
             Cell::Function(values) => Ok(values.iter().collect()),
+            _ => Err(CoreError::protocol("Expected a function")),
+        }
+    }
+    pub fn sole_key(&self, function: Scalar) -> Result<Option<Scalar>, CoreError> {
+        match self.cell(function)? {
+            Cell::Function(values) => {
+                let mut entries = values.iter();
+                Ok(match (entries.next(), entries.next()) {
+                    (Some((key, _)), None) => Some(key),
+                    _ => None,
+                })
+            }
             _ => Err(CoreError::protocol("Expected a function")),
         }
     }
@@ -1725,6 +1813,7 @@ pub(crate) enum FoldAcceptance {
     Plain,
     Union { refusal: &'static str },
     Selector { refusal: &'static str },
+    Aggregate { refusal: &'static str },
 }
 
 #[derive(Debug)]

@@ -693,7 +693,7 @@ portable-replay run: build
 safety-build: portable-build build
 
 safety-test: safety-build
-  node --test dist/tests/rust-safety/contract-test.js dist/tests/collections-temporal/contract-test.js dist/tests/tlc-differential/compare-test.js dist/tests/tlc-differential/regression-test.js dist/tests/nesting-chains/contract-test.js dist/tests/nesting-chains/abba-report-test.js dist/tests/nesting-chains/stack-cell-test.js dist/tests/nesting-chains/reproduction-response-test.js dist/tests/call-depth/contract-test.js dist/tests/call-by-need/contract-test.js dist/tests/call-by-need/expectations-test.js dist/tests/call-by-need/sweep-test.js dist/tests/work-width/contract-test.js
+  node --test dist/tests/rust-safety/contract-test.js dist/tests/collections-temporal/contract-test.js dist/tests/tlc-differential/compare-test.js dist/tests/tlc-differential/regression-test.js dist/tests/nesting-chains/contract-test.js dist/tests/nesting-chains/abba-report-test.js dist/tests/nesting-chains/stack-cell-test.js dist/tests/nesting-chains/reproduction-response-test.js dist/tests/call-depth/contract-test.js dist/tests/call-by-need/contract-test.js dist/tests/call-by-need/expectations-test.js dist/tests/call-by-need/sweep-test.js dist/tests/work-width/contract-test.js dist/tests/set-operators/contract-test.js
 
 work-width-release:
   cargo test --release --locked --manifest-path crates/idealis-core/Cargo.toml --test work_width -- --ignored
@@ -1315,3 +1315,20 @@ studio-build:
 
 studio-test: studio-build
   node --test tests/studio/*.test.mjs
+
+playground-wasm:
+  cargo build --release --locked --lib --target wasm32-unknown-unknown --manifest-path crates/idealis-core/Cargo.toml
+  cargo build --release --locked --lib --target wasm32-unknown-unknown --manifest-path crates/rtla/Cargo.toml
+  cargo build --release --locked --lib --target wasm32-unknown-unknown --manifest-path crates/ralloy/Cargo.toml
+
+playground: playground-wasm
+  pnpm exec vp dev tools/idealis-playground
+
+playground-build: playground-wasm
+  pnpm exec vp build tools/idealis-playground --base ./
+
+playground-test: playground-wasm
+  pnpm exec vp test run --project=wasm tests/playground/runner.vitest.ts
+
+playground-browser: playground-build
+  pnpm exec playwright test --project=playground

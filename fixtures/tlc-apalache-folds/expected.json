@@ -2670,8 +2670,7 @@
           "type": "int",
           "value": "2"
         }
-      ],
-      "unsupported": "Unsupported TLA input: set fold order for records requires TLC field-name intern IDs absent from the IR"
+      ]
     },
     {
       "name": "fold-selector-last",

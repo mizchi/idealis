@@ -1,0 +1,199 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta
+      name="description"
+      content="Check TLA+ models and analyze Alloy in your browser with the Idealis Wasm engines."
+    />
+    <title>Idealis Language Playground</title>
+    <link rel="stylesheet" href="./playground.css" />
+  </head>
+  <body>
+    <header class="masthead">
+      <div class="shell masthead-inner">
+        <a class="project" href="https://github.com/mizchi/idealis">Idealis</a>
+        <div class="engines" role="group" aria-label="Language engine">
+          <button id="rtla" type="button" aria-pressed="true">
+            TLA+ <code>rtla</code>
+          </button>
+          <button id="ralloy" type="button" aria-pressed="false">
+            Alloy <code>ralloy</code>
+          </button>
+        </div>
+      </div>
+    </header>
+    <main class="shell">
+      <header class="intro">
+        <h1 id="page-title">Language Playground</h1>
+        <p>Check TLA+ and Alloy models locally in your browser.</p>
+      </header>
+
+      <form
+        id="workspace"
+        class="workspace"
+        data-mode="check"
+        aria-labelledby="page-title"
+      >
+        <div class="toolbar">
+          <div id="parser-options" class="toolbar-fields">
+            <label for="parser-kind">Input</label>
+            <select id="parser-kind">
+              <option value="check">TLA+ model</option>
+              <option value="module">TLA+ module</option>
+              <option value="expression">TLA+ expression</option>
+              <option value="config">TLC config</option>
+            </select>
+          </div>
+          <div id="alloy-options" class="toolbar-fields" hidden>
+            <label>
+              Command index
+              <input
+                id="command"
+                type="number"
+                inputmode="numeric"
+                min="0"
+                max="4294967295"
+                step="1"
+                required
+                disabled
+              />
+            </label>
+            <label>
+              Work budget
+              <input
+                id="max-work"
+                type="number"
+                inputmode="numeric"
+                min="0"
+                max="9007199254740991"
+                step="1"
+                required
+                disabled
+              />
+            </label>
+          </div>
+          <div class="toolbar-fields example-field">
+            <label for="example-picker">Example</label>
+            <select
+              id="example-picker"
+              aria-describedby="example-guide"
+            ></select>
+          </div>
+          <div class="actions">
+            <a id="result-jump" href="#result" hidden>View result</a>
+            <button
+              id="run"
+              class="primary"
+              type="submit"
+              aria-controls="result"
+            >
+              Run model
+            </button>
+            <button id="stop" class="secondary" type="button" hidden>
+              Stop
+            </button>
+          </div>
+        </div>
+        <div class="workspace-grid">
+          <section class="pane editor" aria-labelledby="editor-title">
+            <h2 id="editor-title" class="visually-hidden">Editor</h2>
+            <div class="editor-header">
+              <label id="source-label" class="editor-label" for="source"
+                >TLA+ source</label
+              >
+              <button id="example" class="secondary" type="button">
+                Reset example
+              </button>
+            </div>
+            <p id="example-guide" class="example-guide" aria-live="polite"></p>
+            <textarea
+              id="source"
+              spellcheck="false"
+              autocapitalize="off"
+              autocomplete="off"
+              wrap="off"
+            ></textarea>
+            <div id="checker-options">
+              <label class="editor-label" for="config-source">TLC config</label>
+              <textarea
+                id="config-source"
+                spellcheck="false"
+                autocapitalize="off"
+                autocomplete="off"
+                wrap="off"
+              ></textarea>
+              <fieldset id="checker-bounds">
+                <legend>Exploration limits</legend>
+                <div class="limit-fields">
+                  <label>
+                    Max depth
+                    <input
+                      id="max-depth"
+                      type="number"
+                      inputmode="numeric"
+                      min="0"
+                      max="4294967295"
+                      step="1"
+                      required
+                    />
+                  </label>
+                  <label>
+                    Max states
+                    <input
+                      id="max-states"
+                      type="number"
+                      inputmode="numeric"
+                      min="1"
+                      max="4294967295"
+                      step="1"
+                      required
+                    />
+                  </label>
+                  <label>
+                    Work budget
+                    <input
+                      id="checker-work"
+                      type="number"
+                      inputmode="numeric"
+                      min="1"
+                      max="9007199254740991"
+                      step="1"
+                      required
+                    />
+                  </label>
+                </div>
+              </fieldset>
+            </div>
+          </section>
+          <section
+            id="result"
+            class="pane result"
+            aria-labelledby="result-label"
+            tabindex="-1"
+          >
+            <header class="result-header">
+              <h2 id="result-label">Result</h2>
+              <output id="status" role="status" for="source config-source"
+                >Ready</output
+              >
+            </header>
+            <div class="result-body">
+              <p id="result-empty">Run the input to see the result.</p>
+              <div id="result-report" hidden></div>
+            </div>
+            <details id="raw-result" hidden>
+              <summary>Raw JSON</summary>
+              <pre id="output" aria-label="JSON result" tabindex="0"></pre>
+            </details>
+            <p id="scope" class="scope">
+              Checks the supported finite TLA+ fragment.
+            </p>
+          </section>
+        </div>
+      </form>
+    </main>
+    <script type="module" src="./playground.ts"></script>
+  </body>
+</html>
