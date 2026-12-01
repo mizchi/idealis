@@ -32,7 +32,7 @@
 - [x] EXTENDS ApalacheでSetAsFun。`SetAsFun(S)`は`DOMAIN`が`{p[1] : p \in S}`で各keyを`p[2]`へ写す関数で、`Map()`、`Map(k -> v, ...)`、`setToMap()`の生成物を受理する。同じkeyに異なる値の組があれば、CHOOSEの選択順を保証できないため評価時エラー`SetAsFun: a key has more than one value`で拒否する。
 - [x] 定義元moduleのEXTENDS ApalacheでMkSeq。`MkSeq(n, F)`は`[i \in 1..n |-> F(i)]`と同じsequenceで、`n`が0以下なら空のsequenceになる。`F`は引数を1つ取る可視のoperator名またはLAMBDAで、Quintの`range(a, b)`が出すLET定義のoperatorを渡す形（`ApaFoldSeqLeft`の列として使う形を含む）を受理する。範囲`1..n`のために、呼び出し側moduleがNaturals・Integers・Sequences・FiniteSetsのいずれもEXTENDSしていなければ`range requires Naturals`で拒否する。
 - [x] 直積`A \X B \X ...`（Quintの`tuples()`の生成物）。TLCと同じく3項以上は入れ子の組ではなくn項tupleの集合になる。成分ごとの集合の単一束縛の`{<<a, b>> : ...}`をUNIONで束ねて展開し、集合・membership・量化・CHOOSEのdomainと`Cardinality`で使える。展開は先の成分ごとに後の成分の集合を再評価し、直積を実体化する。
-- [x] v1/v2の集合の和・差への所属。関数の値域やrecordのフィールド型を含む所属の右辺で、Nat/Intを列挙せず判定する。所属用IRでは整数区間を区別し、TLCと同じタイミングで有限集合・区間の和や差を評価する。
+- [x] v1/v2の集合の和・差への所属。関数の値域やrecordのフィールド型を含む所属の右辺で、Nat/Intを列挙せず判定する。所属用IRでは整数区間を区別し、TLCと同じタイミングで有限集合・区間の和や差を評価する。 v1では、`Nat` / `Int` 自体を演算子の値引数に渡す形は未対応。
 - [x] 同じimport下の`:=`をApalache定義の等号として扱う。
 - [x] EXTENDS VariantsでApalache 0.63.0のVariant / VariantTag / VariantGetUnsafe。tag取得はsingletonの文字列domainに限定する。
 - [x] EXTENDS TLCのimport自体を受理する。任意のTLC operatorを受理する意味ではない。
