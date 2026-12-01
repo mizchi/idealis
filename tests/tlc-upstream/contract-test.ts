@@ -6,7 +6,11 @@ import {
   mergeRows,
   type Row,
 } from "../../evals/experiments/tlc-upstream/corpus.js";
-import { observeTlc } from "../../evals/experiments/tlc-upstream/observe.js";
+import {
+  observeTlc,
+  observeCandidate,
+  confirmViolationOrder,
+} from "../../evals/experiments/tlc-upstream/observe.js";
 
 test("every configuration is inventoried and alternate module names are explicit", () => {
   assert.deepEqual(
@@ -151,4 +155,49 @@ test("TLC initial action property violations retain the property name and first 
       length: 1,
     },
   );
+});
+
+test("liveness versus deadlock remains a difference until final TLC reproduces the deadlock", () => {
+  const result = observeCandidate({
+    exit: 0,
+    signal: null,
+    error: null,
+    stdout: JSON.stringify({
+      kind: "safety",
+      result: {
+        status: "deadlock",
+        states: 4,
+        generated: 7,
+        depth: 0,
+        work: 8,
+        reason: null,
+        violation: { name: "deadlock", trace: [{ action: null, values: [] }] },
+      },
+    }),
+    stderr: "",
+  });
+  const row: Row = {
+    config: "Mixed.cfg",
+    status: "difference",
+    differences: ["Verdict differs"],
+  };
+  const primary = tlc(message(2116, "Temporal properties were violated."), 13);
+  const final = tlc(
+    message(2114, "Deadlock reached.") +
+      message(2217, "1: <Initial predicate>") +
+      message(
+        2199,
+        "7 states generated, 4 distinct states found, 2 states left on queue.",
+      ),
+    11,
+  );
+  assert.equal(
+    confirmViolationOrder(row, primary, final, result).status,
+    "violation-order",
+  );
+  assert.deepEqual(
+    confirmViolationOrder(row, primary, { ...final, generated: 8 }, result),
+    row,
+  );
+  assert.deepEqual(confirmViolationOrder(row, primary, primary, result), row);
 });

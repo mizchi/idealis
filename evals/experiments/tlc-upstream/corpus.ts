@@ -19,6 +19,7 @@ export type ModelCase = {
 export const statuses = [
   "matched",
   "known-difference",
+  "violation-order",
   "difference",
   "empty",
   "bounded",

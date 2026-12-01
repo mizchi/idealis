@@ -31,6 +31,7 @@ import {
 } from "./corpus.js";
 import {
   compare,
+  confirmViolationOrder,
   observeCandidate,
   observeTlc,
   type ProcessLog,
@@ -264,6 +265,29 @@ async function runCase(
     const native = observeCandidate(nativeLog);
     const wasm = observeCandidate(wasmLog);
     let row = compare(item.config, reference, native, wasm);
+    let finalCheck:
+      | {
+          args: string[];
+          reference: ReturnType<typeof observeTlc>;
+          log: ProcessLog;
+        }
+      | undefined;
+    if (
+      row.status === "difference" &&
+      reference.status === "liveness-violation" &&
+      "result" in native &&
+      native.result.status === "deadlock"
+    ) {
+      const finalArgs = args.toSpliced(
+        args.indexOf("-config"),
+        0,
+        "-lncheck",
+        "final",
+      );
+      const log = execute(java, finalArgs, cwd);
+      finalCheck = { args: finalArgs, reference: observeTlc(log), log };
+      row = confirmViolationOrder(row, reference, finalCheck.reference, native);
+    }
     if (
       item.config === "DieHardTLA.cfg" &&
       (reference.status !== "complete" ||
@@ -298,6 +322,7 @@ async function runCase(
       modules: Object.keys(modules),
       instructions: { tlc: args, request: request.request.kind },
       logs: { tlc: referenceLog, native: nativeLog, wasm: wasmLog },
+      ...(finalCheck ? { finalCheck } : {}),
     });
     return row;
   } finally {

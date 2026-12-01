@@ -14,6 +14,8 @@
 - [x] v2の定義IDを字句宣言順とphase / membership用途 / target signature順、captureをlexical bindingの宣言順で決める。frame-localなbinder slotとcall / parameter / capture参照を生成する。
 - [x] 定義graphの循環・level依存解析を明示stackで処理し、LETスコープで宣言ASTを参照共有する。5000定義のcompile-only対照を持ち、実行成功とは区別する。
 - [x] 生成的UNCHANGEDとSPECIFICATION subscriptの変数・tuple別名をparameter / capture経由も含め解決する。ENABLED内にも同じ対象解決を使う。v2では要求されるformal/capture targetをsource依存metadataで解析し、signature別に式定義を共有する。foldの専用frame付き呼出しも共有を維持する。
+- [x] v2 の action で状態変数を渡した formal の prime を代入先へ解決する。値の式を渡した場合は制約式として評価する。v2 の連言で、直接の代入や有限集合からの選択によって全スロットが埋まった後の定数ガードの選言は真偽を判定する。[上流回帰](tests/upstream_parity.rs)
+- [x] 同じ状態変数を渡した複数の INSTANCE 変数が ENABLED 内の連言で個別に代入される場合、元の変数ごとに witness を束縛する。対象は aliased 変数の独立した等式と状態述語の連言。[上流回帰](tests/upstream_parity.rs)
 - [x] v2の引数・captureをcaller lexical frame付きの遅延引数としてrtlcへ渡す。値の再利用（frameの寿命の間、条件付き）とcall entryと要求時の課金・予算判定はrtlcが担当する。
 
 - [x] 名前解決、定数・operatorとLETの展開、lexical scopeの保持。

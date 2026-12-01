@@ -490,6 +490,20 @@ impl Linker<'_> {
             };
             mapping.insert(id.clone(), expression);
         }
+        let mut alias_heads = BTreeMap::new();
+        let mut aliases = BTreeSet::new();
+        for id in template.variables.keys() {
+            if let Some(Expression {
+                node: E::Identifier { name },
+                ..
+            }) = mapping.get(id)
+                && let Some(previous) = alias_heads.insert(name, id)
+            {
+                aliases.insert(previous.clone());
+                aliases.insert(id.clone());
+            }
+        }
+        let previous_aliases = std::mem::replace(&mut self.rewrite.enabled_aliases, aliases);
         for (id, definition) in &template.definitions {
             let name = match &mapping[id].node {
                 E::Identifier { name } | E::Apply { operator: name, .. } => name,
@@ -512,6 +526,7 @@ impl Linker<'_> {
                 .origins
                 .insert(name.clone(), template.origins[id].clone());
         }
+        self.rewrite.enabled_aliases = previous_aliases;
         for (name, symbol) in &template.symbols {
             if symbol.local || symbol.captured || symbol.kind != Kind::Definition {
                 continue;
@@ -818,6 +833,7 @@ pub(crate) fn resolve(
             depth: 0,
             namespaces: BTreeMap::new(),
             translated: BTreeSet::new(),
+            enabled_aliases: BTreeSet::new(),
         },
     };
     let sources = nested::flatten(root, modules)?;

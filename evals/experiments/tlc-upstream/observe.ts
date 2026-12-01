@@ -223,3 +223,33 @@ export function compare(
     );
   return row("matched");
 }
+
+// A periodic TLC liveness check can win the race against a reachable
+// deadlock. The follow-up disables periodic liveness checks only.
+export function confirmViolationOrder(
+  row: Row,
+  primary: Reference,
+  final: Reference,
+  native: Candidate,
+): Row {
+  if (
+    row.status !== "difference" ||
+    primary.status !== "liveness-violation" ||
+    final.status !== "deadlock" ||
+    !("result" in native) ||
+    native.result.status !== "deadlock" ||
+    final.length === undefined ||
+    final.length !== native.result.violation?.trace.length ||
+    final.states !== native.result.states ||
+    final.generated !== native.result.generated
+  )
+    return row;
+  return {
+    ...row,
+    status: "violation-order",
+    differences: [
+      ...row.differences,
+      "TLC with -lncheck final reproduces idealis's deadlock, trace length, and state counts",
+    ],
+  };
+}
