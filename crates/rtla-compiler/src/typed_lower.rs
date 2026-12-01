@@ -455,25 +455,37 @@ impl Compiler<'_> {
                 bound,
                 ..child.clone()
             };
-            // TLC evaluates a remaining disjunction as a predicate once the
-            // pending state is fully assigned. Before that, each arm can generate a state.
-            let prefix = &frame.result[frame.branch].steps;
-            let assigned = matches!(operand.node, E::Or { .. })
+            let mut additions = self.action_ir(operand, &context, name)?;
+            // Once the state is complete, TLC tests a disjunction of constant
+            // guards once instead of emitting a copy for each true arm.
+            if matches!(operand.node, E::Or { .. })
+                && additions.len() > 1
+                && additions.iter().all(|branch| {
+                    let [Step::Guard { expression }] = branch.steps.as_slice() else {
+                        return false;
+                    };
+                    let level = typed::level_summary(
+                        Node::Expression(expression),
+                        &self.level_cache.borrow(),
+                    );
+                    level.base == 0 && level.parameters.is_empty() && level.captures.is_empty()
+                })
                 && self.slots.values().all(|slot| {
-                    prefix.iter().any(|step| match step {
-                        Step::Assign { slot: assigned, .. }
-                        | Step::Choose { slot: assigned, .. } => assigned == slot,
-                        _ => false,
-                    })
-                });
-            let additions = if assigned {
-                vec![branch(
+                    frame.result[frame.branch]
+                        .steps
+                        .iter()
+                        .any(|step| match step {
+                            Step::Assign { slot: assigned, .. }
+                            | Step::Choose { slot: assigned, .. } => assigned == slot,
+                            _ => false,
+                        })
+                })
+            {
+                additions = vec![branch(
                     name,
                     vec![guard(self.expression_ir(operand, &context)?)],
-                )]
-            } else {
-                self.action_ir(operand, &context, name)?
-            };
+                )];
+            }
             frame.append(additions)?;
             frame.branch += 1;
         }
