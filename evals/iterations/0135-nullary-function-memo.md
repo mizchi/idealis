@@ -100,3 +100,7 @@ PR #161 のレビューの 5 件を分類した。
 - `drive.py` が失敗した試行を記録しない。run を編集せず、試行ごとに終了コード・stdout・stderr を、復号の前に記録する driver を新しい run `0135-repro-r2` に置いた（偽の binary での自己検査を含む。測定は流していない）。
 - `pnpm` が壊れた環境の回避を、前回の PATH の shim から `NPM_CONFIG_USERCONFIG=/dev/null` に替えた。この回の検査は shim を使わない。`0135-main-merge` の記録は変えていない。
 - plan の sha256 はこの回の追記の後で 5a7d5eef85fb50bdf6dca186c58bbceb0489a4222f3caa2ed68232560ead8eda（前は 8b9fd88490393412ec965a711ae8ed4e65a70de11924d567a6e8bd8cdf3c0ba2）。
+
+## main（#160・#166・#167）との再統合
+
+origin/main が a857021d9 へ進んだため、merge commit で取り込んだ（force push なし）。衝突は `evals/README.md`（索引の 0135・0138・0137 の項目）と `evals/runs/ledger.jsonl` の 2 件で、両側を残して解いた。`crates/rtlc/src` は自動で統合され、#166・#167 は関数の頭の記録（`eval_function` の `Call` の腕、`FunctionHead`、`Arena::function_heads`）に触れないため、コードの変更は要らなかった。統合した tree で fmt・clippy・`just rtlc-test`・`compiler-test`・`portable-test`・`safety-test`・`wasm-test`・`check`・`support-check` を流し直し、すべて 0（[0135-main-merge-r2](../runs/0135-main-merge-r2/README.md)）。空き容量は 35 GiB で始め、ビルド中に 31 GiB まで下がった。
