@@ -61,5 +61,6 @@ export default defineConfig({
     },
     { name: "alloy", testDir: "tests/alloy-subset", workers: 1 },
     { name: "alloy-instance", testDir: "tests/alloy-instance", workers: 1 },
+    { name: "playground", testDir: "tests/playground" },
   ],
 });

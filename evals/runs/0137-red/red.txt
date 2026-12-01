@@ -1,0 +1,19 @@
+test a_five_element_set_is_sized_once ... FAILED
+test a_five_element_tuple_is_sized_once ... FAILED
+test a_function_with_one_bound_builds_no_key_vector ... FAILED
+test a_record_interns_field_names_without_copying ... FAILED
+test nested_bindings_copy_the_locals_once ... FAILED
+test ordering_refuses_incomparable_nested_values_and_accepts_the_rest ... ok
+test ordering_sets_of_sets_collects_no_pairs ... FAILED
+test ordering_sets_of_tuples_collects_no_pairs ... FAILED
+test variant_tag_reads_the_key_without_listing_entries ... FAILED
+test variant_tag_refuses_what_is_not_a_singleton_string_domain ... ok
+set: 309 allocations, 309 before, at least 128 fewer expected
+tuple: 569 allocations, 569 before, at least 256 fewer expected
+function: 70 allocations, 70 before, at least 64 fewer expected
+record: 567 allocations, 567 before, at least 384 fewer expected
+nested_bindings: 295 allocations, 295 before, at least 64 fewer expected
+sets_of_sets: 462 allocations, 462 before, at least 64 fewer expected
+sets_of_tuples: 470 allocations, 470 before, at least 64 fewer expected
+variant_tag: 187 allocations, 187 before, at least 128 fewer expected
+test result: FAILED. 2 passed; 8 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s

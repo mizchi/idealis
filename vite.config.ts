@@ -39,7 +39,11 @@ export default defineConfig({
       project("core", "tests/**/*.vitest.test.ts"),
       project("cache", "tests/verified-cache/runner.vitest.ts"),
       project("expansions", "tests/cached-expansions/runner.vitest.ts"),
-      project("wasm", "tests/wasm-host/runner.vitest.ts"),
+      project(
+        "wasm",
+        "tests/wasm-host/runner.vitest.ts",
+        "tests/playground/runner.vitest.ts",
+      ),
       project("native-oracle", "tests/roracle-native/runner.vitest.ts"),
       project("typed-oracle", "tests/roracle-wit/runner.vitest.ts"),
       project("testing", "tests/testing-core/runner.vitest.ts"),

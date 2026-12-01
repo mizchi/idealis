@@ -21,6 +21,7 @@
     "examples/**/*.ts",
     "evals/experiments/**/*.ts",
     "tests/**/*.ts",
+    "tools/idealis-playground/**/*.ts",
     "*.config.ts"
   ]
 }
