@@ -451,14 +451,29 @@ impl Compiler<'_> {
                     true, inner, bound, name,
                 )));
             }
-            let additions = self.action_ir(
-                operand,
-                &Context {
-                    bound,
-                    ..child.clone()
-                },
-                name,
-            )?;
+            let context = Context {
+                bound,
+                ..child.clone()
+            };
+            // TLC evaluates a remaining disjunction as a predicate once the
+            // pending state is fully assigned. Before that, each arm can generate a state.
+            let prefix = &frame.result[frame.branch].steps;
+            let assigned = matches!(operand.node, E::Or { .. })
+                && self.slots.values().all(|slot| {
+                    prefix.iter().any(|step| match step {
+                        Step::Assign { slot: assigned, .. }
+                        | Step::Choose { slot: assigned, .. } => assigned == slot,
+                        _ => false,
+                    })
+                });
+            let additions = if assigned {
+                vec![branch(
+                    name,
+                    vec![guard(self.expression_ir(operand, &context)?)],
+                )]
+            } else {
+                self.action_ir(operand, &context, name)?
+            };
             frame.append(additions)?;
             frame.branch += 1;
         }
