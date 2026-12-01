@@ -1611,7 +1611,7 @@ impl Expression {
             return Err(CoreError::protocol("Expected a set or tuple"));
         };
         Ok({
-            let mut result = vec![];
+            let mut result = Vec::with_capacity(values.len());
             for value in values {
                 arena.tick()?;
                 result.push(value.eval(ctx, arena)?);
@@ -1629,10 +1629,10 @@ impl Expression {
             return Err(CoreError::protocol("Expected record"));
         };
         Ok({
-            let mut result = vec![];
+            let mut result = Vec::with_capacity(fields.len());
             for (name, value) in fields {
                 arena.tick()?;
-                let name = arena.string(name.clone())?;
+                let name = arena.string_ref(name)?;
                 let value = value.eval(ctx, arena)?;
                 result.push((name, value));
             }
@@ -1770,11 +1770,11 @@ impl Expression {
             visit_bindings(bounds, 0, ctx, arena, &mut |inner, arena| {
                 let value = body.eval(inner, arena)?;
                 if matches!(self, Self::Function { .. }) {
-                    let keys = inner.locals[ctx.locals.len()..].to_vec();
+                    let keys = &inner.locals[ctx.locals.len()..];
                     let key = if keys.len() == 1 {
                         keys[0]
                     } else {
-                        arena.tuple(keys)?
+                        arena.tuple(keys.to_vec())?
                     };
                     entries.push((key, value));
                 } else if matches!(self, Self::Filter { .. }) {
@@ -2088,13 +2088,14 @@ impl Expression {
         };
         Ok({
             let value = argument.eval(ctx, arena)?;
-            let entries = arena.entries(value)?;
-            if entries.len() != 1 || arena.text(entries[0].0).is_none() {
-                return Err(CoreError::protocol(
-                    "Unsupported TLA input: VariantTag requires a singleton string domain",
-                ));
+            match arena.sole_key(value)? {
+                Some(key) if arena.text(key).is_some() => key,
+                _ => {
+                    return Err(CoreError::protocol(
+                        "Unsupported TLA input: VariantTag requires a singleton string domain",
+                    ));
+                }
             }
-            entries[0].0
         })
     }
     #[inline]
@@ -2674,7 +2675,8 @@ pub(crate) fn visit_bindings(
         return visitor(ctx, arena);
     };
     let values = binding.domain.values(ctx, arena)?;
-    let mut locals = ctx.locals.to_vec();
+    let mut locals = Vec::with_capacity(ctx.locals.len() + 1);
+    locals.extend_from_slice(ctx.locals);
     if binding.slot != locals.len() {
         return Err(CoreError::protocol("Unbound variable slot"));
     }
