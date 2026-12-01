@@ -8,12 +8,12 @@ native の release build で、system malloc の確保と解放が評価器の�
 
 ## 変えるもの
 
-| 場所 | 変更 |
-| --- | --- |
-| `crates/idealis-core/Cargo.toml` | `[target.'cfg(not(target_arch = "wasm32"))'.dependencies]` に `mimalloc = { version = "=0.1.52", default-features = false }` を足す |
-| `crates/idealis-core/src/main.rs` | `#[global_allocator] static ALLOCATOR: mimalloc::MiMalloc = mimalloc::MiMalloc;` を足す |
-| `crates/idealis-core/Cargo.lock` | 依存の追加に伴う更新だけ |
-| `crates/idealis-core/tests/global_allocator.rs` | 新しいテスト（下の「証拠」） |
+| 場所                                            | 変更                                                                                                                                |
+| ----------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------- |
+| `crates/idealis-core/Cargo.toml`                | `[target.'cfg(not(target_arch = "wasm32"))'.dependencies]` に `mimalloc = { version = "=0.1.52", default-features = false }` を足す |
+| `crates/idealis-core/src/main.rs`               | `#[global_allocator] static ALLOCATOR: mimalloc::MiMalloc = mimalloc::MiMalloc;` を足す                                             |
+| `crates/idealis-core/Cargo.lock`                | 依存の追加に伴う更新だけ                                                                                                            |
+| `crates/idealis-core/tests/global_allocator.rs` | 新しいテスト（下の「証拠」）                                                                                                        |
 
 ### 指定する場所
 
@@ -84,3 +84,10 @@ native の release build で、system malloc の確保と解放が評価器の�
 ## 計画の変更
 
 この計画の条件を変えるときは、末尾に日付つきの節を追記する。上の本文は編集しない。
+
+## 追記 2026-12-01: 実装での変更
+
+- `idealis-core` に依存する crate（`idealis-check`・`idealis-connect`・`idealis-model`・`idealis-spec`・`rquint`・`evals/experiments/shared-oracle-rust`）の `Cargo.lock` も、`--locked` の build のために更新する。変わるのは `cc`・`find-msvc-tools`・`libmimalloc-sys`・`mimalloc`・`shlex` の追加だけで、既存の版は変わらない。「他の crate の `Cargo.lock` が変わらない」は誤りだった。これらの crate の native の build にも mimalloc の C の build が入る。
+- `main.rs` の `#[global_allocator]` に `#[cfg(not(target_arch = "wasm32"))]` を付ける。dependency が target 条件つきなので、wasm32 の bin の build でも参照が残らない。
+- Criterion は rtlc の source を変えないので、before と after の bench の binary は同じ。同じ binary を両側に置く A/A の対照にし、`bench-fixtures.json` の 14 関数だけを測る（0137 の 36 関数の追加入力は使わない）。
+- 中立の再現入力に、`tuple_sets`・`tagged_union` に加えて、手元の中立の生成入力 4 件（CASE 30 arm、表の lookup、定数の参照 2 件）を同じ手順で測る。この 4 件の入力は repository にない。
