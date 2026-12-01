@@ -744,3 +744,4 @@
 {"runId":"0136-wasm-ceiling","plan":"0136-let-values","planSha256":"997de0cfee374aa599da18e380ebbfbc40e673b1fe7530c60e5444e9875836b0","kind":"wasm-ceiling","status":"complete"}
 {"runId":"0136-audit","plan":"0136-let-values","planSha256":"997de0cfee374aa599da18e380ebbfbc40e673b1fe7530c60e5444e9875836b0","kind":"evaluation-record","status":"complete"}
 {"runId":"0138-kernel-summary","plan":"0063-evaluator-tuning","kind":"criterion-summary","status":"complete"}
+{"runId":"0136-merge-kernel","plan":"0136-let-values","planSha256":"997de0cfee374aa599da18e380ebbfbc40e673b1fe7530c60e5444e9875836b0","kind":"criterion-summary","status":"complete"}

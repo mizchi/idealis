@@ -82,3 +82,9 @@ Green の後に 1 つずつ最終の実装へ植えた（[0136-faults](../runs/0
 - 深さの上限だけに当たる参照は、hit で成功に変わりうる（plan の健全性 6）。`a_recorded_let_succeeds_in_a_position_too_deep_to_evaluate_it` が、before は `Safety evaluation nesting exceeds 256`、after は complete であることを固定する。
 - stack は capture を持つ引数なしの呼び出しを段ごとに通る形で増えた。条件の範囲に収まるが、release の `capture` 254 段は 68 から 212 KiB で、増え幅は小さくない。
 - `v2-let-miss` の予算（1.2167）は 1 worker の 3 回のうち 1 回で超え、余裕が小さい。
+
+## main の取り込み
+
+main が #160・#166・#167・#153 などで進んだので、merge commit で取り込んだ。衝突は `evals/README.md` の索引と `evals/runs/ledger.jsonl` の追記だけで、両方の行を残した。`crates/*/src` に衝突はなく、`eval_reference` の `Call` の腕・`FrameBindings`・`CallFrame`・`Argument` の元の解決は main の側で変わっていない。main が足した集約 fold の経路は `CallFrame::new` を自分で呼ぶが、`eval_route` と同じく記録を読み書きしない（コードの変更は要らない）。
+
+取り込んだ後の木で `cargo fmt --check`、idealis-core の clippy、`just rtlc-test`・`compiler-test`・`portable-test`・`safety-test`・`wasm-test`・`check`・`support-check` がすべて 0。Criterion は [0136-merge-kernel](../runs/0136-merge-kernel/README.md)。予算内で、`v2-let-miss` は 1.188・1.181。
