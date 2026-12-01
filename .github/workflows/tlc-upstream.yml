@@ -1,0 +1,124 @@
+name: TLC upstream model audit
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - .github/workflows/tlc-upstream.yml
+      - .github/actions/setup/action.yml
+      - crates/idealis-core/**
+      - crates/rtla/**
+      - crates/rtla-compiler/**
+      - crates/rtlc/**
+      - evals/experiments/tlc-upstream/**
+      - evals/plans/tlc-upstream-audit.md
+      - tests/tlc-upstream/**
+permissions:
+  contents: read
+concurrency:
+  group: tlc-upstream-${{ github.ref }}
+  cancel-in-progress: true
+env:
+  CI: true
+jobs:
+  prepare:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: tlaplus/tlaplus
+          ref: 5a47802b5c391f59ecdd44117981f4ff8c0656ba # v1.7.4
+          path: .artifacts/upstream-tlc
+          sparse-checkout: tlatools/org.lamport.tlatools/test-model
+          persist-credentials: false
+      - uses: ./.github/actions/setup
+      - run: node --test dist/tests/tlc-upstream/contract-test.js
+      - run: rustup target add wasm32-unknown-unknown
+      - run: just portable-build
+      - name: Seal the reference sources and executables
+        run: |
+          set -euo pipefail
+          mkdir -p .artifacts/audit-runtime
+          curl --fail --location --retry 3 --max-time 60 \
+            --output .artifacts/tla2tools.jar \
+            https://github.com/tlaplus/tlaplus/releases/download/v1.7.4/tla2tools.jar
+          node dist/evals/experiments/tlc-upstream/run.js prepare \
+            .artifacts/upstream-tlc .artifacts/audit-runtime/bundle \
+            crates/idealis-core/target/release/idealis-core \
+            crates/idealis-core/target/wasm32-unknown-unknown/release/idealis_core.wasm \
+            .artifacts/tla2tools.jar 16
+          cp -R dist .artifacts/audit-runtime/
+          cp package.json .artifacts/audit-runtime/
+          tar -czf .artifacts/audit-bundle.tar.gz -C .artifacts/audit-runtime .
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: tlc-upstream-bundle
+          path: .artifacts/audit-bundle.tar.gz
+          if-no-files-found: error
+          overwrite: true
+          retention-days: 30
+
+  audit:
+    needs: prepare
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      max-parallel: 8
+      matrix:
+        shard: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15]
+    steps:
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24.22.3
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: tlc-upstream-bundle
+      - name: Run one shard
+        env:
+          SHARD: ${{ matrix.shard }}
+        run: |
+          tar -xzf audit-bundle.tar.gz
+          node dist/evals/experiments/tlc-upstream/run.js shard bundle "$JAVA_HOME_21_X64/bin/java" report "$SHARD"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: ${{ !cancelled() }}
+        with:
+          name: tlc-upstream-shard-${{ matrix.shard }}
+          path: report
+          if-no-files-found: error
+          overwrite: true
+          retention-days: 30
+
+  summary:
+    needs: [prepare, audit]
+    if: ${{ !cancelled() && needs.prepare.result == 'success' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24.22.3
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: tlc-upstream-bundle
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: tlc-upstream-shard-*
+          path: reports
+      - name: Verify coverage and publish the outcome
+        run: |
+          tar -xzf audit-bundle.tar.gz
+          node dist/evals/experiments/tlc-upstream/run.js merge bundle reports summary
+      - if: ${{ !cancelled() && hashFiles('summary/summary.md') != '' }}
+        run: cat summary/summary.md >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: ${{ !cancelled() && hashFiles('summary/summary.json') != '' }}
+        with:
+          name: tlc-upstream-summary
+          path: summary
+          if-no-files-found: error
+          overwrite: true
+          retention-days: 30

@@ -7,3 +7,5 @@
 [#171](https://github.com/mizchi/idealis/issues/171) の2件は、事前試行で観測した組み合わせを既知差分として扱う。別の結果が出た場合は元の観測を上書きしない。基準の DieHardTLA と DoInitFunctorInvariant は、TLC との比較に加えて既知の結果を検査する。初回の全件実行は監査として差分を保存し、網羅性、対照、JVM/実行ファイルの起動、native/Wasm の応答整合を CI で検査する。
 
 各 run はコミット、設定の対応表、ハッシュ、全ケースの生出力と判定を artifact に残す。集約は manifest、担当 shard と結果の重複・欠落を検査する。再検査は Actions の再実行、または同じ参照・成果物・設定から単一ケースを指定して行う。
+
+初回の疎通で固定 jar が上流の Java override の class ファイルを自動ロードし、公開 jar に含まれないテストクラスで停止した。配布 jar の条件に合わせ、作業コピーから Java override のソースとバイナリを外す。.tla と .cfg はそのまま使う。[tlaplus/tlaplus#964](https://github.com/tlaplus/tlaplus/issues/964)

@@ -816,6 +816,13 @@ tlc-diff java jar phase run: safety-build tlc-modules
 tlc-diff-replay java jar saved run: safety-build tlc-modules
   node dist/evals/experiments/tlc-differential/run.js {{quote(java)}} {{quote(jar)}} replay {{quote(run)}} {{quote(saved)}}
 
+tlc-upstream-test: build
+  node --test dist/tests/tlc-upstream/contract-test.js
+
+# Run one case against the preserved bundle from CI.
+tlc-upstream-case bundle java config run: build
+  node dist/evals/experiments/tlc-upstream/run.js case {{quote(bundle)}} {{quote(java)}} {{quote(run)}} {{quote(config)}}
+
 checker-bench-test: build
   node --test dist/tests/checker-benchmark/contract-test.js
 
