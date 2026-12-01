@@ -3,7 +3,10 @@ use crate::ir::{
     Binding, Branch, DefinitionBody, Domain, Expression, FoldOrder, Scalar, Step, TemporalFormula,
 };
 use crate::safety_chains::Junction;
-use crate::safety_fold_order::{Reference as AccumulatorReference, callee_references, mentions};
+use crate::safety_fold_order::{
+    Aggregate, OrderIndependence, Reference as AccumulatorReference, aggregate, callee_references,
+    mentions,
+};
 #[cfg(not(target_arch = "wasm32"))]
 use crate::safety_values::ValueRemap;
 use crate::safety_values::{
@@ -39,7 +42,7 @@ pub(crate) struct EvalContext<'a> {
 
 enum Route {
     Kept,
-    Selected(Scalar),
+    Selected(Option<Scalar>),
 }
 
 #[derive(Clone)]
@@ -1812,19 +1815,64 @@ impl Expression {
             if *accumulator != ctx.locals.len() {
                 return Err(CoreError::protocol("Invalid fold variable slot"));
             }
-            let mut result = initial.eval(ctx, arena)?;
+            let selector = matches!(order, FoldOrder::SetMembers)
+                && matches!(
+                    arena.fold_independence(self),
+                    OrderIndependence::Selector | OrderIndependence::Reset
+                );
+            let initial_value = (!selector).then(|| initial.eval(ctx, arena)).transpose()?;
             let source = collection.eval(ctx, arena)?;
             let (elements, replacement) = match order {
                 FoldOrder::SetMembers => {
                     let found = arena.fold_members(source, self)?;
                     match found.acceptance {
+                        FoldAcceptance::Plain if selector => {
+                            return Self::eval_selector_fold(
+                                body,
+                                &found.members,
+                                initial,
+                                None,
+                                ctx,
+                                arena,
+                            );
+                        }
                         FoldAcceptance::Plain => (found.members, None),
                         FoldAcceptance::Union { refusal } => (found.members, Some(refusal)),
+                        FoldAcceptance::Aggregate { refusal } => {
+                            let mut current =
+                                initial_value.expect("aggregation evaluates its initial value");
+                            let mut locals = ctx.locals.to_vec();
+                            for element in found.members {
+                                arena.tick()?;
+                                locals.extend([current, element]);
+                                let at = EvalContext {
+                                    locals: &locals,
+                                    ..ctx
+                                };
+                                current = body
+                                    .eval_aggregate(
+                                        current,
+                                        AccumulatorReference::Bound(*accumulator),
+                                        at,
+                                        arena,
+                                    )
+                                    .map_err(|error| {
+                                        if passes_through_selector(&error) {
+                                            error
+                                        } else {
+                                            CoreError::protocol(refusal)
+                                        }
+                                    })?;
+                                locals.truncate(*accumulator);
+                            }
+                            return Ok(current);
+                        }
                         FoldAcceptance::Selector { refusal } => {
                             return Self::eval_selector_fold(
                                 body,
                                 &found.members,
-                                (result, refusal),
+                                initial,
+                                Some(refusal),
                                 ctx,
                                 arena,
                             );
@@ -1833,6 +1881,7 @@ impl Expression {
                 }
                 FoldOrder::SequenceLeft => (arena.sequence(source)?, None),
             };
+            let mut result = initial_value.expect("non-selector fold evaluates its initial value");
             let mut locals = ctx.locals.to_vec();
             for element in elements {
                 arena.tick()?;
@@ -1864,21 +1913,106 @@ impl Expression {
             result
         })
     }
+    fn eval_aggregate(
+        &self,
+        current: Scalar,
+        reference: AccumulatorReference,
+        mut ctx: EvalContext<'_>,
+        arena: &mut Arena,
+    ) -> Result<Scalar, CoreError> {
+        ctx.descend(arena)?;
+        if let Self::Call {
+            definition,
+            arguments,
+            captures,
+        } = self
+        {
+            let references = callee_references(arguments, captures, &[reference])
+                .ok_or_else(|| CoreError::protocol("Invalid aggregate fold call"))?;
+            let [reference] = references.as_slice() else {
+                return Err(CoreError::protocol("Invalid aggregate fold references"));
+            };
+            arena.tick()?;
+            let definition = &arena.definitions[*definition];
+            let DefinitionBody::Expression(body) = &definition.body else {
+                return Err(CoreError::protocol("Invalid aggregate fold body"));
+            };
+            let frame = CallFrame::new(arguments, captures, ctx);
+            return body.eval_aggregate(
+                current,
+                *reference,
+                EvalContext {
+                    locals: &[],
+                    frame: Some(&frame),
+                    old: None,
+                    recursive: ctx.recursive || definition.recursive,
+                    ..ctx
+                },
+                arena,
+            );
+        }
+        let operation = aggregate(self, reference)
+            .ok_or_else(|| CoreError::protocol("Unsupported aggregate fold body"))?;
+        match operation {
+            Aggregate::Count { guard, amount } => {
+                if !guard.eval(ctx, arena)?.boolean()? {
+                    return Ok(current);
+                }
+                current
+                    .integer()?
+                    .checked_add(amount)
+                    .map(Scalar::Int)
+                    .ok_or_else(|| CoreError::protocol("Integer overflow"))
+            }
+            Aggregate::Boolean { and, term } => {
+                // Validate every contribution even after the accumulated Boolean
+                // could short circuit. Unknown TLC order could evaluate it first.
+                let left = current.boolean()?;
+                let right = term.eval(ctx, arena)?.boolean()?;
+                Ok(Scalar::Bool(if and {
+                    left && right
+                } else {
+                    left || right
+                }))
+            }
+            Aggregate::Extremum {
+                maximum,
+                guard,
+                score,
+            } => {
+                if let Some(guard) = guard
+                    && !guard.eval(ctx, arena)?.boolean()?
+                {
+                    return Ok(current);
+                }
+                let previous = current.integer()?;
+                let next = score.eval(ctx, arena)?.integer()?;
+                Ok(Scalar::Int(if maximum {
+                    previous.max(next)
+                } else {
+                    previous.min(next)
+                }))
+            }
+        }
+    }
     fn eval_selector_fold(
         body: &Expression,
         elements: &[Scalar],
-        (initial, refusal): (Scalar, &'static str),
+        initial: &Expression,
+        refusal: Option<&'static str>,
         ctx: EvalContext<'_>,
         arena: &mut Arena,
     ) -> Result<Scalar, CoreError> {
         let accumulator = ctx.locals.len();
         let references = [AccumulatorReference::Bound(accumulator)];
-        let mut result = initial;
+        let mut result = None;
         let mut selection = Selection::NoneSelected;
         let mut locals = ctx.locals.to_vec();
-        for element in elements {
+        // The last selected element overwrites the earlier result. Only
+        // compare earlier selectors if TLC's element order is ambiguous.
+        for element in elements.iter().rev() {
             arena.tick()?;
-            locals.push(result);
+            locals.push(Scalar::Bool(false)); // No selected route reads the accumulator.
             locals.push(*element);
             let route = body.eval_route(
                 EvalContext {
@@ -1887,28 +2021,44 @@ impl Expression {
                 },
                 arena,
                 &references,
+                result.is_none(),
             );
-            locals.truncate(ctx.locals.len());
+            locals.truncate(accumulator);
             match route {
                 Ok(Route::Kept) => {}
                 Ok(Route::Selected(value)) => {
+                    let Some(refusal) = refusal else {
+                        return Ok(value.expect("first selected route evaluates its result"));
+                    };
                     selection = arena.advance_selection(selection, *element)?;
                     if matches!(selection, Selection::Refused) {
                         return Err(CoreError::protocol(refusal));
                     }
-                    result = value;
+                    if value.is_some() {
+                        result = value;
+                    }
                 }
-                Err(error) if passes_through_selector(&error) => return Err(error),
-                Err(_) => return Err(CoreError::protocol(refusal)),
+                Err(error) => {
+                    return Err(match refusal {
+                        Some(refusal) if !passes_through_selector(&error) => {
+                            CoreError::protocol(refusal)
+                        }
+                        _ => error,
+                    });
+                }
             }
         }
-        Ok(result)
+        match result {
+            Some(value) => Ok(value),
+            None => initial.eval(ctx, arena),
+        }
     }
     fn eval_route(
         &self,
         ctx: EvalContext<'_>,
         arena: &mut Arena,
         references: &[AccumulatorReference],
+        evaluate_selected: bool,
     ) -> Result<Route, CoreError> {
         if references.iter().any(|reference| reference.is(self)) {
             return Ok(Route::Kept);
@@ -1916,7 +2066,10 @@ impl Expression {
         let routed = matches!(self, Self::If { .. })
             || (matches!(self, Self::Call { .. }) && mentions(self, references));
         if !routed {
-            return self.eval(ctx, arena).map(Route::Selected);
+            return evaluate_selected
+                .then(|| self.eval(ctx, arena))
+                .transpose()
+                .map(Route::Selected);
         }
         let mut ctx = ctx;
         if ctx.nesting_depth() >= RECURSIVE_DEPTH_LIMIT {
@@ -1951,6 +2104,7 @@ impl Expression {
                     },
                     arena,
                     &callee,
+                    evaluate_selected,
                 )
             }
             _ => {
@@ -1962,11 +2116,11 @@ impl Expression {
                 } = node
                 {
                     if condition.eval(ctx, arena)?.boolean()? {
-                        return consequent.eval_route(ctx, arena, references);
+                        return consequent.eval_route(ctx, arena, references, evaluate_selected);
                     }
                     node = alternative;
                 }
-                node.eval_route(ctx, arena, references)
+                node.eval_route(ctx, arena, references, evaluate_selected)
             }
         }
     }
