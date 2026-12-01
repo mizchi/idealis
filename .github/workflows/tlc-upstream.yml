@@ -52,11 +52,12 @@ jobs:
             .artifacts/tla2tools.jar 16
           cp -R dist .artifacts/audit-runtime/
           cp package.json .artifacts/audit-runtime/
-          tar -czf .artifacts/audit-bundle.tar.gz -C .artifacts/audit-runtime .
+          tar -czf audit-bundle.tar.gz -C .artifacts/audit-runtime .
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: tlc-upstream-bundle
-          path: .artifacts/audit-bundle.tar.gz
+          path: audit-bundle.tar.gz
+          compression-level: 0
           if-no-files-found: error
           overwrite: true
           retention-days: 30

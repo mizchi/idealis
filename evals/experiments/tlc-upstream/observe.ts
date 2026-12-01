@@ -51,6 +51,7 @@ export function observeTlc(raw: ProcessLog): Reference {
     return { status: "reference-error", states, generated };
   for (const [code, status] of [
     [2107, "invariant-violation"],
+    [2108, "property-violation"],
     [2110, "invariant-violation"],
     [2112, "property-violation"],
     [2114, "deadlock"],
@@ -58,10 +59,12 @@ export function observeTlc(raw: ProcessLog): Reference {
   ] as const) {
     const message = frames.get(code)?.[0];
     if (message === undefined) continue;
-    const name = /^(?:Invariant|Action property) (\S+) is violated/.exec(
-      message,
-    )?.[1];
-    const length = code === 2107 ? 1 : frames.get(2217)?.length;
+    const name =
+      /^(?:Invariant|Property|Action property) (\S+) is violated/.exec(
+        message,
+      )?.[1];
+    const length =
+      code === 2107 || code === 2108 ? 1 : frames.get(2217)?.length;
     return {
       status,
       states,

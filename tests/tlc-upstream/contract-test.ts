@@ -136,3 +136,19 @@ test("the merge rejects missing shards, duplicate cases and swapped shard assign
     ]),
   );
 });
+
+test("TLC initial action property violations retain the property name and first state", () => {
+  assert.deepEqual(
+    tlc(
+      message(2108, "Property Always is violated by the initial state:\nx = 9"),
+      13,
+    ),
+    {
+      status: "property-violation",
+      states: null,
+      generated: null,
+      name: "Always",
+      length: 1,
+    },
+  );
+});
