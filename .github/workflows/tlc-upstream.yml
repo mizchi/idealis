@@ -51,7 +51,8 @@ jobs:
             crates/idealis-core/target/wasm32-unknown-unknown/release/idealis_core.wasm \
             .artifacts/tla2tools.jar 16
           cp -R dist .artifacts/audit-runtime/
-          cp package.json .artifacts/audit-runtime/
+          cp package.json LICENSE .artifacts/audit-runtime/
+          cp .artifacts/upstream-tlc/LICENSE .artifacts/audit-runtime/tlaplus-LICENSE
           tar -czf audit-bundle.tar.gz -C .artifacts/audit-runtime .
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
