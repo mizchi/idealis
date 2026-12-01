@@ -1,0 +1,105 @@
+ --> tests/call_by_need.rs:7:4
+  |
+7 | fn compiled(source: String, config: String) -> Result<SafetyProgram, String> {
+  |    ^^^^^^^^
+  |
+  = note: `#[warn(dead_code)]` (part of `#[warn(unused)]`) on by default
+
+
+running 19 tests
+test a_let_in_a_temporal_atom_keeps_its_states_and_generated_counts ... ok
+test let_values_of_two_hundred_fifty_six_nodes_are_memoized ... FAILED
+test let_chain_references_cost_one_work_each ... FAILED
+test chains_of_closed_nullary_lets_fit_a_linear_work_budget ... ok
+test shared_value_exclusions_keep_the_meaning_of_the_specification ... ok
+test let_controls_keep_their_states_and_generated_counts ... ok
+test let_controls_keep_their_work_and_responses ... ok
+test let_chains_under_a_binder_stay_linear ... FAILED
+test sharing_work_chains_add_two_work_per_level ... ok
+test layers_past_the_nesting_limit_keep_their_refusal ... ok
+test let_chains_that_read_a_parameter_cost_eight_work_per_level ... FAILED
+test let_chains_that_read_two_earlier_levels_are_evaluated_once_per_declaration ... FAILED
+test v3_let_chains_add_two_work_per_level ... ok
+test v4_let_record_layers_cost_thirty_two_work_per_level ... FAILED
+test v2_record_layers_cost_seventeen_work_per_level ... ok
+test layers_next_to_the_nesting_limit_keep_their_work_formulas ... FAILED
+test v1_layers_cost_three_work_per_level ... ok
+test let_chains_in_an_action_body_stay_linear ... FAILED
+test let_chains_in_v1_keep_their_work ... ok
+
+failures:
+
+---- let_values_of_two_hundred_fifty_six_nodes_are_memoized stdout ----
+
+thread 'let_values_of_two_hundred_fifty_six_nodes_are_memoized' (317925475) panicked at tests/call_by_need.rs:603:5:
+work 1539
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+---- let_chain_references_cost_one_work_each stdout ----
+
+thread 'let_chain_references_cost_one_work_each' (317925467) panicked at tests/call_by_need.rs:495:9:
+assertion `left == right` failed: 2 levels
+  left: 478
+ right: 2
+
+---- let_chains_under_a_binder_stay_linear stdout ----
+
+thread 'let_chains_under_a_binder_stay_linear' (317925472) panicked at tests/call_by_need.rs:508:5:
+[156, 360, 816, 1824, 4032]
+
+---- let_chains_that_read_a_parameter_cost_eight_work_per_level stdout ----
+
+thread 'let_chains_that_read_a_parameter_cost_eight_work_per_level' (317925470) panicked at tests/call_by_need.rs:162:5:
+
+let-chain 1 at maxWork 27: expected `complete states=1 generated=2 work=27`, observed `bounded/work work=27`
+let-chain 2 at maxWork 35: expected `complete states=1 generated=2 work=35`, observed `bounded/work work=35`
+let-chain 4 at maxWork 51: expected `complete states=1 generated=2 work=51`, observed `bounded/work work=51`
+let-chain 6 at maxWork 67: expected `complete states=1 generated=2 work=67`, observed `bounded/work work=67`
+let-chain 8 at maxWork 83: expected `complete states=1 generated=2 work=83`, observed `bounded/work work=83`
+
+---- let_chains_that_read_two_earlier_levels_are_evaluated_once_per_declaration stdout ----
+
+thread 'let_chains_that_read_two_earlier_levels_are_evaluated_once_per_declaration' (317925471) panicked at tests/call_by_need.rs:162:5:
+
+let-two-back 2 at maxWork 35: expected `complete states=1 generated=2 work=35`, observed `bounded/work work=35`
+let-two-back 4 at maxWork 51: expected `complete states=1 generated=2 work=51`, observed `bounded/work work=51`
+let-two-back 6 at maxWork 67: expected `complete states=1 generated=2 work=67`, observed `bounded/work work=67`
+let-two-back 10 at maxWork 99: expected `complete states=1 generated=2 work=99`, observed `bounded/work work=99`
+
+---- v4_let_record_layers_cost_thirty_two_work_per_level stdout ----
+
+thread 'v4_let_record_layers_cost_thirty_two_work_per_level' (317925620) panicked at tests/call_by_need.rs:162:5:
+
+V4 1 at maxWork 47: expected `complete states=1 generated=2 work=47`, observed `bounded/work work=47`
+V4 2 at maxWork 79: expected `complete states=1 generated=2 work=79`, observed `bounded/work work=79`
+V4 3 at maxWork 111: expected `complete states=1 generated=2 work=111`, observed `bounded/work work=111`
+V4 4 at maxWork 143: expected `complete states=1 generated=2 work=143`, observed `bounded/work work=143`
+V4 5 at maxWork 175: expected `complete states=1 generated=2 work=175`, observed `bounded/work work=175`
+V4 6 at maxWork 207: expected `complete states=1 generated=2 work=207`, observed `bounded/work work=207`
+
+---- layers_next_to_the_nesting_limit_keep_their_work_formulas stdout ----
+
+thread 'layers_next_to_the_nesting_limit_keep_their_work_formulas' (317925465) panicked at tests/call_by_need.rs:162:5:
+
+V4 25: expected `complete states=1 generated=2 work=815`, observed `complete states=1 generated=2 work=3440`
+
+---- let_chains_in_an_action_body_stay_linear stdout ----
+
+thread 'let_chains_in_an_action_body_stay_linear' (317925468) panicked at tests/call_by_need.rs:502:5:
+[752, 3392, 15104, 66560, 290816]
+
+
+failures:
+    layers_next_to_the_nesting_limit_keep_their_work_formulas
+    let_chain_references_cost_one_work_each
+    let_chains_in_an_action_body_stay_linear
+    let_chains_that_read_a_parameter_cost_eight_work_per_level
+    let_chains_that_read_two_earlier_levels_are_evaluated_once_per_declaration
+    let_chains_under_a_binder_stay_linear
+    let_values_of_two_hundred_fifty_six_nodes_are_memoized
+    v4_let_record_layers_cost_thirty_two_work_per_level
+
+test result: FAILED. 11 passed; 8 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.09s
+
+error: test failed, to rerun pass `--test call_by_need`
+exit=101

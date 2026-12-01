@@ -12,7 +12,7 @@ use crate::safety_values::ValueRemap;
 use crate::safety_values::{
     Arena, FoldAcceptance, NODE_COUNT_SATURATION, Selection, passes_through_selector,
 };
-use std::cell::RefCell;
+use std::cell::{OnceCell, RefCell};
 use std::collections::HashMap;
 use std::collections::hash_map::DefaultHasher;
 use std::convert::Infallible;
@@ -51,6 +51,92 @@ pub(crate) struct CallFrame(Option<Rc<FrameBindings>>);
 struct FrameBindings {
     arguments: Vec<Argument>,
     captures: Vec<Argument>,
+    generation: u32,
+    rows: RefCell<Option<Box<RowTable>>>,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, Hash)]
+enum LetUse {
+    Value,
+    Function,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum KeyPart {
+    Origin {
+        frame: usize,
+        slot: u32,
+        captured: bool,
+    },
+    Value(Scalar),
+}
+
+enum RowState {
+    Evaluating,
+    NotMemoizable,
+    Value(Scalar),
+    Function(lazy::FlatFunction),
+}
+
+#[derive(Default)]
+struct RowTable(Vec<Row>);
+
+impl std::ops::Deref for RowTable {
+    type Target = Vec<Row>;
+    fn deref(&self) -> &Vec<Row> {
+        &self.0
+    }
+}
+
+impl std::ops::DerefMut for RowTable {
+    fn deref_mut(&mut self) -> &mut Vec<Row> {
+        &mut self.0
+    }
+}
+
+struct Row {
+    id: (usize, LetUse),
+    key: Key,
+    state: RowState,
+}
+
+enum Key {
+    Inline { len: usize, parts: [KeyPart; 2] },
+    Heap(Box<[KeyPart]>),
+}
+
+impl Key {
+    fn parts(&self) -> &[KeyPart] {
+        match self {
+            Self::Inline { len, parts } => &parts[..*len],
+            Self::Heap(parts) => parts,
+        }
+    }
+}
+
+impl PartialEq for Key {
+    fn eq(&self, other: &Self) -> bool {
+        self.parts() == other.parts()
+    }
+}
+
+#[derive(Clone)]
+struct OriginAddress {
+    frame: Rc<FrameBindings>,
+    slot: usize,
+    captured: bool,
+}
+
+struct LetRequest<'a> {
+    place: &'a FrameBindings,
+    id: (usize, LetUse),
+    key: Key,
+}
+
+enum LetStart<S> {
+    Hit(S),
+    Evaluate,
+    Record,
 }
 
 #[derive(Clone)]
@@ -81,6 +167,9 @@ fn begin<S: Clone>(memo: &RefCell<Memo<S>>) -> Begin<S> {
 
 trait Reusable: Sized {
     type Stored: Clone;
+    const LET_USE: Option<LetUse>;
+    fn row_state(stored: Self::Stored) -> RowState;
+    fn row_stored(state: &RowState) -> Option<Self::Stored>;
     fn argument_memo(slots: &Slots) -> Option<&RefCell<Memo<Self::Stored>>>;
     fn recall(stored: Self::Stored) -> Self;
     fn remember(&self, arena: &Arena) -> Option<Self::Stored>;
@@ -91,6 +180,16 @@ const _: () = assert!(NODE_COUNT_SATURATION > MEMO_NODE_LIMIT);
 
 impl Reusable for Scalar {
     type Stored = Scalar;
+    const LET_USE: Option<LetUse> = Some(LetUse::Value);
+    fn row_state(stored: Scalar) -> RowState {
+        RowState::Value(stored)
+    }
+    fn row_stored(state: &RowState) -> Option<Scalar> {
+        match state {
+            RowState::Value(value) => Some(*value),
+            _ => None,
+        }
+    }
     fn argument_memo(slots: &Slots) -> Option<&RefCell<Memo<Scalar>>> {
         Some(&slots.value)
     }
@@ -104,6 +203,13 @@ impl Reusable for Scalar {
 
 impl Reusable for Arc<MembershipSet> {
     type Stored = Infallible;
+    const LET_USE: Option<LetUse> = None;
+    fn row_state(stored: Infallible) -> RowState {
+        match stored {}
+    }
+    fn row_stored(_: &RowState) -> Option<Infallible> {
+        None
+    }
     fn argument_memo(_: &Slots) -> Option<&RefCell<Memo<Infallible>>> {
         None
     }
@@ -150,7 +256,7 @@ struct Argument {
 }
 
 enum Resolution {
-    Forwarding(Reference),
+    Forwarding(Reference, OnceCell<Option<OriginAddress>>),
     Origin(Slots),
 }
 
@@ -161,18 +267,46 @@ struct Slots {
 
 impl Argument {
     fn new(expression: &Expression, context: EvalContext<'_>, frame: Option<CallFrame>) -> Self {
+        let reference = expression.reference();
         Self {
             expression: Arc::new(expression.clone()),
             locals: context.locals.to_vec(),
             frame,
             old: context.old,
-            resolution: match expression.reference() {
-                Some(reference) => Resolution::Forwarding(reference),
+            resolution: match reference {
+                Some(reference) => Resolution::Forwarding(reference, OnceCell::new()),
                 None => Resolution::Origin(Slots {
                     value: RefCell::new(Memo::Unevaluated),
                     function: RefCell::new(Memo::Unevaluated),
                 }),
             },
+        }
+    }
+
+    fn origin(&self) -> Option<&OriginAddress> {
+        let Resolution::Forwarding(_, origin) = &self.resolution else {
+            return None;
+        };
+        origin.get_or_init(|| self.resolve_origin()).as_ref()
+    }
+
+    fn resolve_origin(&self) -> Option<OriginAddress> {
+        let mut argument = self;
+        loop {
+            let Resolution::Forwarding(reference, _) = argument.resolution else {
+                return None;
+            };
+            let parent = argument.frame.as_ref()?;
+            let bindings = parent.0.as_ref()?;
+            let next = parent.binding(reference).ok()?;
+            if matches!(next.resolution, Resolution::Origin(_)) {
+                return Some(OriginAddress {
+                    frame: bindings.clone(),
+                    slot: reference.slot,
+                    captured: reference.captured,
+                });
+            }
+            argument = next;
         }
     }
 }
@@ -228,7 +362,7 @@ fn evaluate_forwarded<T: Reusable>(
             ..ctx
         };
         let slots = match &argument.resolution {
-            Resolution::Forwarding(next) => {
+            Resolution::Forwarding(next, _) => {
                 inner.check_nesting(arena)?;
                 reference = *next;
                 ctx = EvalContext {
@@ -270,6 +404,10 @@ impl CallFrame {
             return Self(None);
         }
         let parent = context.frame.cloned();
+        let generation = parent
+            .as_ref()
+            .and_then(|parent| parent.0.as_ref())
+            .map_or(0, |bindings| bindings.generation + 1);
         Self(Some(Rc::new(FrameBindings {
             arguments: arguments
                 .iter()
@@ -279,7 +417,179 @@ impl CallFrame {
                 .iter()
                 .map(|value| Argument::new(value, context, parent.clone()))
                 .collect(),
+            generation,
+            rows: RefCell::new(None),
         })))
+    }
+}
+
+struct CallSite<'e> {
+    arguments: &'e [Expression],
+    captures: &'e [Expression],
+    body: &'e Expression,
+    recursive: bool,
+}
+
+impl CallSite<'_> {
+    #[inline]
+    fn evaluate<T: Reusable>(
+        &self,
+        ctx: EvalContext<'_>,
+        arena: &mut Arena,
+        evaluate: fn(&Expression, EvalContext<'_>, &mut Arena) -> Result<T, CoreError>,
+    ) -> Result<T, CoreError> {
+        let frame = CallFrame::new(self.arguments, self.captures, ctx);
+        evaluate(
+            self.body,
+            EvalContext {
+                recursive: self.recursive,
+                locals: &[],
+                frame: Some(&frame),
+                old: None,
+                ..ctx
+            },
+            arena,
+        )
+    }
+}
+
+#[inline]
+fn let_request<'a, T: Reusable>(
+    definition: usize,
+    captures: &[Expression],
+    ctx: EvalContext<'a>,
+) -> Option<LetRequest<'a>> {
+    let use_ = T::LET_USE?;
+    let frame = ctx.frame?;
+    let own = frame.0.as_ref()?;
+    let mut nearest: Option<&'a Rc<FrameBindings>> = None;
+    let mut inline = [KeyPart::Value(Scalar::Int(0)); 2];
+    let mut spilled = (captures.len() > inline.len()).then(|| Vec::with_capacity(captures.len()));
+    let mut len = 0;
+    for capture in captures {
+        let part = match capture {
+            Expression::Parameter { .. } | Expression::Capture { .. } => {
+                let reference = capture.reference()?;
+                let argument = frame.binding(reference).ok()?;
+                let (origin, slot, captured) = match &argument.resolution {
+                    Resolution::Origin(_) => (own, reference.slot, reference.captured),
+                    Resolution::Forwarding(..) => {
+                        let address = argument.origin()?;
+                        (&address.frame, address.slot, address.captured)
+                    }
+                };
+                if nearest.is_none_or(|nearest| origin.generation > nearest.generation) {
+                    nearest = Some(origin);
+                }
+                KeyPart::Origin {
+                    frame: Rc::as_ptr(origin) as usize,
+                    slot: u32::try_from(slot).ok()?,
+                    captured,
+                }
+            }
+            Expression::Bound { slot } => KeyPart::Value(*ctx.locals.get(*slot)?),
+            Expression::Old => KeyPart::Value(ctx.old?),
+            _ => return None,
+        };
+        match spilled.as_mut() {
+            Some(parts) => parts.push(part),
+            None => {
+                inline[len] = part;
+                len += 1;
+            }
+        }
+    }
+    let key = match spilled {
+        Some(parts) => Key::Heap(parts.into_boxed_slice()),
+        None => Key::Inline { len, parts: inline },
+    };
+    Some(LetRequest {
+        place: nearest.unwrap_or(own),
+        id: (definition, use_),
+        key,
+    })
+}
+
+#[inline]
+fn let_begin<T: Reusable>(request: LetRequest<'_>) -> LetStart<T::Stored> {
+    let LetRequest { place, id, key } = request;
+    let mut rows = place.rows.borrow_mut();
+    let rows = rows.get_or_insert_with(Box::default);
+    let Some(index) = rows.iter().position(|row| row.id == id) else {
+        rows.push(Row {
+            id,
+            key,
+            state: RowState::Evaluating,
+        });
+        return LetStart::Record;
+    };
+    let row = &mut rows[index];
+    if row.key == key {
+        return match T::row_stored(&row.state) {
+            Some(stored) => LetStart::Hit(stored),
+            None => LetStart::Evaluate,
+        };
+    }
+    if matches!(row.state, RowState::Evaluating) {
+        return LetStart::Evaluate;
+    }
+    *row = Row {
+        id,
+        key,
+        state: RowState::Evaluating,
+    };
+    LetStart::Record
+}
+
+#[inline]
+fn let_finish(place: &FrameBindings, id: (usize, LetUse), state: Option<RowState>) {
+    let mut rows = place.rows.borrow_mut();
+    let Some(rows) = rows.as_mut() else {
+        return;
+    };
+    let Some(index) = rows.iter().position(|row| row.id == id) else {
+        return;
+    };
+    match state {
+        Some(state) => rows[index].state = state,
+        None => {
+            rows.swap_remove(index);
+        }
+    }
+}
+
+#[inline(never)]
+fn eval_let_call<T: Reusable>(
+    definition: usize,
+    call: CallSite<'_>,
+    ctx: EvalContext<'_>,
+    arena: &mut Arena,
+    evaluate: fn(&Expression, EvalContext<'_>, &mut Arena) -> Result<T, CoreError>,
+) -> Result<T, CoreError> {
+    let Some(request) = let_request::<T>(definition, call.captures, ctx) else {
+        return call.evaluate(ctx, arena, evaluate);
+    };
+    let (place, id) = (request.place, request.id);
+    match let_begin::<T>(request) {
+        LetStart::Hit(stored) => Ok(T::recall(stored)),
+        LetStart::Evaluate => call.evaluate(ctx, arena, evaluate),
+        LetStart::Record => {
+            let outer = std::mem::replace(&mut arena.reads_next, false);
+            let result = call.evaluate(ctx, arena, evaluate);
+            let read = arena.reads_next;
+            arena.reads_next = outer || read;
+            let state = match &result {
+                Ok(value) if !read => Some(
+                    value
+                        .remember(arena)
+                        .map_or(RowState::NotMemoizable, T::row_state),
+                ),
+                Ok(_) => Some(RowState::NotMemoizable),
+                Err(_) => None,
+            };
+            let_finish(place, id, state);
+            result
+        }
     }
 }
 
@@ -1152,23 +1462,38 @@ impl Expression {
                 )
             }
             Self::Call {
-                definition,
+                definition: id,
                 arguments,
                 captures,
             } => {
                 arena.consume(1)?;
                 let definition = arena
                     .definitions
-                    .get(*definition)
+                    .get(*id)
                     .ok_or_else(|| CoreError::protocol("Unknown safety definition"))?;
-                let frame = CallFrame::new(arguments, captures, ctx);
                 let DefinitionBody::Expression(body) = &definition.body else {
                     return Err(CoreError::protocol("Invalid safety call body kind"));
                 };
+                let recursive = ctx.recursive || definition.recursive;
+                if arguments.is_empty()
+                    && !captures.is_empty()
+                    && ctx.reuse
+                    && !ctx.prime
+                    && !definition.recursive
+                {
+                    let call = CallSite {
+                        arguments,
+                        captures,
+                        body,
+                        recursive,
+                    };
+                    return eval_let_call(*id, call, ctx, arena, evaluate);
+                }
+                let frame = CallFrame::new(arguments, captures, ctx);
                 evaluate(
                     body,
                     EvalContext {
-                        recursive: ctx.recursive || definition.recursive,
+                        recursive,
                         locals: &[],
                         frame: Some(&frame),
                         old: None,
