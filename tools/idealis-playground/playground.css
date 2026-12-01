@@ -404,28 +404,122 @@ textarea {
 }
 
 .result-body {
-  position: relative;
+  min-width: 0;
+}
+
+.result-body:has(#result-report[hidden]) {
   display: grid;
-  min-height: 22rem;
+  min-height: 16rem;
   flex: 1;
   place-items: center;
+  border: 1px solid var(--line);
   border-radius: 0.55rem;
-  color: #e8ebf9;
-  background: #20243a;
+  background: #f7f8fd;
 }
 
 #result-empty {
   padding: 1rem;
-  color: #c8cee9;
+  color: var(--muted);
   text-align: center;
 }
 
+#result-report {
+  display: grid;
+  gap: 1rem;
+  overflow-wrap: anywhere;
+}
+
+#result-report p {
+  line-height: 1.5;
+}
+
+.result-facts {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(7rem, 1fr));
+  gap: 0.6rem;
+  margin: 0;
+}
+
+.result-facts > div {
+  padding: 0.65rem 0.75rem;
+  border: 1px solid var(--line);
+  border-radius: 0.45rem;
+  background: #f7f8fd;
+}
+
+.result-facts dt,
+.result-table th {
+  color: var(--muted);
+  font-size: 0.875rem;
+  font-weight: 650;
+}
+
+.result-facts dd {
+  margin: 0.2rem 0 0;
+  font-weight: 650;
+}
+
+.result-table {
+  max-height: 22rem;
+  overflow: auto;
+  border: 1px solid var(--line);
+  border-radius: 0.45rem;
+}
+
+.result-table table {
+  width: 100%;
+  border-collapse: collapse;
+  text-align: start;
+}
+
+.result-table caption,
+.result-table th,
+.result-table td,
+.result-table p {
+  padding: 0.55rem 0.75rem;
+  text-align: start;
+}
+
+.result-table caption {
+  background: #f0f1f9;
+  font-weight: 700;
+}
+
+.result-table th,
+.result-table td {
+  border-top: 1px solid var(--line);
+  vertical-align: top;
+}
+
+.result-table :is(th, td):first-child {
+  white-space: nowrap;
+}
+
+.result-table td {
+  font: 0.875rem/1.5 var(--mono);
+  white-space: pre-wrap;
+}
+
+#raw-result {
+  margin-top: 1rem;
+  border-top: 1px solid var(--line);
+}
+
+#raw-result summary {
+  padding-block: 0.55rem;
+  color: var(--accent);
+  font-size: 0.875rem;
+  font-weight: 650;
+  cursor: pointer;
+}
+
 #output {
-  position: absolute;
-  inset: 0;
+  max-height: 22rem;
   overflow: auto;
   padding: 0.85rem;
-  border-radius: inherit;
+  border-radius: 0.55rem;
+  color: #e8ebf9;
+  background: #20243a;
 }
 
 #output:focus-visible {
@@ -454,10 +548,6 @@ textarea {
     grid-template-columns: minmax(0, 1fr);
   }
 
-  .result-body {
-    min-height: 20rem;
-  }
-
   #output {
     white-space: pre-wrap;
     overflow-wrap: anywhere;
@@ -481,6 +571,21 @@ textarea {
 }
 
 @media (max-width: 27rem) {
+  [data-mode="check"] .result-facts {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 0.4rem;
+  }
+
+  .result-facts > div,
+  .result-table th,
+  .result-table td {
+    padding-inline: 0.5rem;
+  }
+
+  .result-table th:nth-child(3) {
+    width: 50%;
+  }
+
   .toolbar-fields label {
     flex-wrap: wrap;
   }

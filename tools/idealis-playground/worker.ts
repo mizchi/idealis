@@ -38,6 +38,7 @@ self.onmessage = async ({ data }: MessageEvent<PlaygroundRequest>) => {
     self.postMessage(result);
   } catch (error) {
     self.postMessage({
+      kind: "error",
       status: "error",
       output: {
         message: error instanceof Error ? error.message : String(error),

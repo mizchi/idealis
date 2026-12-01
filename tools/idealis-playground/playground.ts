@@ -3,6 +3,7 @@ import type {
   PlaygroundRequest,
   PlaygroundResult,
 } from "./engine.js";
+import { renderResult } from "./result.js";
 
 type RtlaMode = ParserKind | "check";
 type Mode = RtlaMode | "ralloy";
@@ -57,6 +58,8 @@ const run = element<HTMLButtonElement>("run");
 const stop = element<HTMLButtonElement>("stop");
 const reset = element<HTMLButtonElement>("example");
 const output = element<HTMLPreElement>("output");
+const report = element("result-report");
+const rawResult = element<HTMLDetailsElement>("raw-result");
 const emptyResult = element<HTMLParagraphElement>("result-empty");
 const resultJump = element<HTMLAnchorElement>("result-jump");
 const status = element<HTMLOutputElement>("status");
@@ -65,14 +68,16 @@ const drafts = { ...examples };
 let mode: Mode = "check";
 let activeWorker: Worker | undefined;
 
-const show = (label: string, value?: PlaygroundResult["output"]) => {
-  status.value = label;
+const show = (label: string, result?: PlaygroundResult) => {
   status.dataset.state = label;
-  emptyResult.hidden = value !== undefined || label === "Running…";
-  output.hidden = value === undefined;
-  resultJump.hidden = value === undefined;
-  output.textContent =
-    value === undefined ? "" : JSON.stringify(value, null, 2);
+  emptyResult.hidden = result !== undefined || label === "Running…";
+  report.hidden = result === undefined;
+  rawResult.hidden = result === undefined;
+  resultJump.hidden = result === undefined;
+  rawResult.open = false;
+  status.value = result ? renderResult(report, result) : label;
+  if (!result) report.replaceChildren();
+  output.textContent = result ? JSON.stringify(result.output, null, 2) : "";
   output.scrollTop = 0;
   output.scrollLeft = 0;
 };
@@ -187,13 +192,15 @@ form.onsubmit = (event) => {
   worker.onmessage = ({ data }: MessageEvent<PlaygroundResult>) => {
     if (worker !== activeWorker) return;
     endRun();
-    show(data.status, data.output);
+    show(data.status, data);
   };
   worker.onerror = (event) => {
     if (worker !== activeWorker) return;
     endRun();
     show("error", {
-      message: event.message || "Could not start the Wasm worker",
+      kind: "error",
+      status: "error",
+      output: { message: event.message || "Could not start the Wasm worker" },
     });
   };
   worker.postMessage(request);

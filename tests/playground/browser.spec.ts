@@ -57,19 +57,26 @@ test("parses and edits rtla inputs from the built playground", async ({
   const status = page.getByRole("status");
   const output = page.getByLabel("JSON result");
   await page.getByRole("button", { name: "Parse" }).click();
-  await expect(status).toHaveText("parsed");
+  await expect(status).toHaveText("Module parsed");
+  await expect(page.getByText("Counter", { exact: true })).toBeVisible();
+  await expect(output).toBeHidden();
+  await page.getByText("Raw JSON", { exact: true }).click();
+  await expect(output).toBeVisible();
   await expect(output).toContainText('"name": "Counter"');
 
   await page.getByLabel("Input", { exact: true }).selectOption("config");
   await page.getByRole("button", { name: "Parse" }).click();
-  await expect(status).toHaveText("parsed");
-  await expect(output).toContainText('"init": "Init"');
+  await expect(status).toHaveText("Config parsed");
+  await expect(
+    page.getByRole("definition").filter({ hasText: /^Init$/ }),
+  ).toBeVisible();
+  await expect(output).toBeHidden();
 
   await page.getByLabel("Input", { exact: true }).selectOption("expression");
   await page.getByRole("textbox", { name: "TLA+ source" }).fill("1 = 2 = 3");
   await page.getByRole("button", { name: "Parse" }).click();
-  await expect(status).toHaveText("syntax");
-  await expect(output).toContainText('"line": 1');
+  await expect(status).toHaveText("Syntax error");
+  await expect(page.getByText(/Line 1, column/)).toBeVisible();
 
   await page.getByRole("button", { name: "ralloy" }).click();
   await page.getByRole("button", { name: "rtla" }).click();
@@ -78,8 +85,10 @@ test("parses and edits rtla inputs from the built playground", async ({
   );
   await page.getByRole("button", { name: "Reset example" }).click();
   await page.getByRole("button", { name: "Parse" }).click();
-  await expect(status).toHaveText("parsed");
-  await expect(output).toContainText('"kind": "Forall"');
+  await expect(status).toHaveText("Expression parsed");
+  await expect(
+    page.getByText("Universal quantifier", { exact: true }),
+  ).toBeVisible();
 });
 
 test("runs TLA+ source and an editable TLC config in the built playground", async ({
@@ -88,23 +97,24 @@ test("runs TLA+ source and an editable TLC config in the built playground", asyn
   await page.goto(url);
   const run = page.getByRole("button", { name: "Run model" });
   const status = page.getByRole("status");
-  const output = page.getByLabel("JSON result");
   await run.click();
-  await expect(status).toHaveText("invariant-violation");
-  await expect(output).toContainText('"name": "BelowThree"');
-  await expect(output).toContainText('"value": "3"');
+  await expect(status).toHaveText("Invariant violated");
+  await expect(page.getByText(/BelowThree failed/)).toBeVisible();
+  const trace = page.getByRole("table", { name: "Counterexample trace" });
+  await expect(trace.getByText("count = 0", { exact: true })).toBeVisible();
+  await expect(trace.getByText("count = 3", { exact: true })).toBeVisible();
 
   await page
     .getByRole("textbox", { name: "TLC config" })
     .fill("INIT Init\nNEXT Next\nINVARIANT Nonnegative");
   await run.click();
-  await expect(status).toHaveText("complete");
-  await expect(output).toContainText('"states": 4');
+  await expect(status).toHaveText("Exploration complete");
+  await expect(page.getByText("4", { exact: true })).toBeVisible();
 
   await page.getByLabel("Max states").fill("1");
   await run.click();
-  await expect(status).toHaveText("bounded");
-  await expect(output).toContainText('"reason": "states"');
+  await expect(status).toHaveText("Exploration limited");
+  await expect(page.getByText(/state limit/)).toBeVisible();
 });
 
 test("selects and budgets real Alloy commands on a narrow screen", async ({
@@ -115,23 +125,27 @@ test("selects and budgets real Alloy commands on a narrow screen", async ({
   await page.getByRole("button", { name: "ralloy" }).click();
   const analyze = page.getByRole("button", { name: "Analyze" });
   const status = page.getByRole("status");
-  const output = page.getByLabel("JSON result");
-
   await analyze.click();
-  await expect(status).toHaveText("instance");
-  await expect(output).toContainText('"label": "FindEdge"');
+  await expect(status).toHaveText("Instance found");
+  await expect(page.getByText("run FindEdge", { exact: true })).toBeVisible();
+  await expect(page.getByRole("table", { name: "Signatures" })).toBeVisible();
   await page.getByRole("link", { name: "View result" }).click();
   await expect(status).toBeInViewport();
 
   await page.getByLabel("Command index").fill("1");
   await analyze.click();
-  await expect(status).toHaveText("counterexample");
-  await expect(output).toContainText('"label": "FindCycle"');
+  await expect(status).toHaveText("Counterexample found");
+  await expect(
+    page.getByText("check FindCycle", { exact: true }),
+  ).toBeVisible();
+  await expect(page.getByRole("table", { name: "Relations" })).toContainText(
+    "Node$0 → Node$1",
+  );
 
   await page.getByRole("spinbutton", { name: "Work budget" }).fill("0");
   await analyze.click();
-  await expect(status).toHaveText("unknown");
-  await expect(output).toContainText('"instance": null');
+  await expect(status).toHaveText("Work limit reached");
+  await expect(page.getByRole("table", { name: "Signatures" })).toHaveCount(0);
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(
     390,
   );
@@ -153,5 +167,5 @@ test("stops a pending run and accepts another request", async ({ page }) => {
   await page.unroute(binary);
 
   await run.click();
-  await expect(status).toHaveText("invariant-violation");
+  await expect(status).toHaveText("Invariant violated");
 });

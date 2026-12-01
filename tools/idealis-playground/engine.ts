@@ -1,7 +1,11 @@
-import type { SafetyBounds } from "../../packages/idealis/src/contracts.js";
+import type {
+  SafetyBounds,
+  SafetyResult,
+} from "../../packages/idealis/src/contracts.js";
 import { PortableCoreError } from "../../packages/idealis/src/portable-value.js";
 import { createPortableWasm } from "../../packages/idealis/src/portable-wasm.js";
-import { checkTlaSource } from "../../packages/idealis/src/tla-source.js";
+import { checkSafety } from "../../packages/idealis/src/safety.js";
+import { compileTlaSource } from "../../packages/idealis/src/tla-source.js";
 import { isRecord } from "../../packages/idealis/src/trace.js";
 
 export type Engine = "rtla" | "ralloy";
@@ -30,10 +34,18 @@ export type TlaCheckRequest = {
 
 export type PlaygroundRequest = ParseOrAlloyRequest | TlaCheckRequest;
 
-export type PlaygroundResult = {
-  readonly status: string;
-  readonly output: Readonly<Record<string, unknown>>;
-};
+export type PlaygroundResult =
+  | {
+      readonly kind: "check";
+      readonly status: SafetyResult["status"];
+      readonly output: SafetyResult;
+      readonly variables: readonly string[];
+    }
+  | {
+      readonly kind: ParserKind | "alloy" | "error";
+      readonly status: string;
+      readonly output: Readonly<Record<string, unknown>>;
+    };
 
 const alloyStatuses = new Set([
   "instance",
@@ -54,11 +66,16 @@ const readResult = (
       typeof response.error.kind === "string" &&
       typeof response.error.message === "string"
     ) {
-      return { status: response.error.kind, output: response.error };
+      return {
+        kind: "error",
+        status: response.error.kind,
+        output: response.error,
+      };
     }
     if (request.engine === "rtla" && response.kind === request.kind) {
       const output = response[request.kind];
-      if (isRecord(output)) return { status: "parsed", output };
+      if (isRecord(output))
+        return { kind: request.kind, status: "parsed", output };
     }
     if (request.engine === "ralloy" && response.kind === "analysis") {
       const output = response.result;
@@ -67,7 +84,7 @@ const readResult = (
         typeof output.status === "string" &&
         alloyStatuses.has(output.status)
       ) {
-        return { status: output.status, output };
+        return { kind: "alloy", status: output.status, output };
       }
     }
   }
@@ -131,11 +148,18 @@ export const runTlaModel = async (
 ): Promise<PlaygroundResult> => {
   const core = await createPortableWasm(bytes);
   try {
-    const result = checkTlaSource(core, { source, config }, bounds);
-    return { status: result.status, output: { ...result } };
+    const program = compileTlaSource(core, { source, config });
+    const result = checkSafety(core, program, bounds);
+    return {
+      kind: "check",
+      status: result.status,
+      output: result,
+      variables: program.variables,
+    };
   } catch (error) {
     if (!(error instanceof PortableCoreError)) throw error;
     return {
+      kind: "error",
       status: "error",
       output: { code: error.code, message: error.message },
     };

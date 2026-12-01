@@ -177,14 +177,13 @@
               >
             </header>
             <div class="result-body">
-              <p id="result-empty">Run the input to see the JSON result.</p>
-              <pre
-                id="output"
-                aria-label="JSON result"
-                tabindex="0"
-                hidden
-              ></pre>
+              <p id="result-empty">Run the input to see the result.</p>
+              <div id="result-report" hidden></div>
             </div>
+            <details id="raw-result" hidden>
+              <summary>Raw JSON</summary>
+              <pre id="output" aria-label="JSON result" tabindex="0"></pre>
+            </details>
             <p id="scope" class="scope">
               Checks the supported finite TLA+ fragment.
             </p>
