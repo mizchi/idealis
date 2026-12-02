@@ -2,6 +2,8 @@
 
 実験の実装・計測・再生は [experiments/](experiments/)、回帰テストは [tests/](../tests/)、固定入力・期待値は [fixtures/](../fixtures/) に置く。実行時にケースを生成するコードは実験に含める。保存済みの計画・実行結果・考察は記録時のパスを保持する。
 
+[0141: 閉じた引数なし定義の記録を、呼び出し側の frame によらず使う](iterations/0141-closed-constant-calls.md)は、#156 の閉じた引数なし定義の記録を、評価の根と、引数か capture を持つ frame の中の呼び出しからも使うようにし、記録に作った位置を持たせて深さの拒否を変えない形にした。issue の再現は user CPU 6.62 秒から 2.76 秒（TLC 2.21 秒）、work は 1.74 億から 1.19 億で、状態・生成は同じ。期待値が変わったテストは、基準の work から hit で省く分を引いた値と 8,251 回の検査で一致した。Criterion の既存のセルに再現する後退はない。
+
 [0136: 引数のない LET の値の再利用](iterations/0136-let-values.md)は、operator や action の本体の中で parameter や局所の束縛に依る引数なしの LET の値を、capture の元の引数ごとに frame の寿命の間だけ再利用した。LET を段に重ねた再現の入力（D=4〜7）で work が 2.9 億〜246 億から 280 万〜424 万に下がり、状態・生成は変わらなかった。人工故障 10 件の検出、4 経路・並列・stack・Wasm の上端、Criterion と確保の予算で検査した。
 [0138: 集合演算子の所属判定](iterations/0138-set-operator-membership.md)は、`Arena::contains` を、model value のない arena の空でない集合に限り二分探索にし、`\cup` / `\cap` / `\` / `\subseteq` の O(n·m) を O(n log m) にした。TLC 1.7.4 と 91 入力を比べ、誤りの文言・work・応答の差は 0、人工故障 6 件の検出、再現の user CPU は `\cap` 11.58→1.55 秒・全部 22.37→4.26 秒（TLC 4.20 秒）、Criterion の 14 関数は 0.982〜1.037 を記録した。
 

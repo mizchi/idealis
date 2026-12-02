@@ -751,3 +751,5 @@
 {"runId":"0141-wasm-ceiling","plan":"0141-closed-constant-calls","planSha256":"0663ebfa1acb0bd101bdc906a28ae73d895089efedfa59da7f6636735ef652a2","kind":"wasm-ceiling","status":"complete"}
 {"runId":"0141-go","plan":"0141-closed-constant-calls","planSha256":"0663ebfa1acb0bd101bdc906a28ae73d895089efedfa59da7f6636735ef652a2","kind":"path-comparison","status":"complete"}
 {"runId":"0141-checks","plan":"0141-closed-constant-calls","planSha256":"0663ebfa1acb0bd101bdc906a28ae73d895089efedfa59da7f6636735ef652a2","kind":"verification","status":"complete"}
+{"runId":"0141-kernel","plan":"0141-closed-constant-calls","planSha256":"0663ebfa1acb0bd101bdc906a28ae73d895089efedfa59da7f6636735ef652a2","kind":"criterion-summary","status":"complete"}
+{"runId":"0141-time","plan":"0141-closed-constant-calls","planSha256":"0663ebfa1acb0bd101bdc906a28ae73d895089efedfa59da7f6636735ef652a2","kind":"repro-comparison","status":"complete"}
