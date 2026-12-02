@@ -45,10 +45,10 @@ r2（2026-12-02）: 50c703bae で Red を流した後と、最初の Green の�
 
 issue の再現（`repro_const_op`、N = 30,000、K = 100、`INIT Init` / `NEXT Next` / `INVARIANT Inv`、IR v2、1 worker）。issue の値は af420a4de に #161・#162 を合わせた build のもので、この計画の基準ではまだ測っていない。
 
-| 入力 | idealis | 条件を外した試作 | TLC 1.7.4 |
-| --- | ---: | ---: | ---: |
-| `v = A`（定数を参照） | 7.35 秒（work 1.74 × 10^8） | 2.70 秒（work 1.19 × 10^8） | 2.19 秒 |
-| 対照：`VariantTag(v) = "A"` | 2.93 秒（work 9.28 × 10^7） | 2.86 秒 | 3.07 秒 |
+| 入力                        |                     idealis |            条件を外した試作 | TLC 1.7.4 |
+| --------------------------- | --------------------------: | --------------------------: | --------: |
+| `v = A`（定数を参照）       | 7.35 秒（work 1.74 × 10^8） | 2.70 秒（work 1.19 × 10^8） |   2.19 秒 |
+| 対照：`VariantTag(v) = "A"` | 2.93 秒（work 9.28 × 10^7） |                     2.86 秒 |   3.07 秒 |
 
 状態 120,001・生成 479,989 はすべて同じ。`A == Variant("A", [tag |-> "UNIT"])` は Rust frontend で `function`（定義域 `{"A"}`、本体は record）になり、`Literal` でも `Data` でもない。`Score(v, i)` の中の `A` は引数を持つ frame から、`Init` と `Next` の `A`〜`D` は frame の外から呼ばれるので、どれも #156 の記録を使わない。
 
@@ -116,6 +116,7 @@ main では、自分の中で束縛を持つ定義（`Bound` が `contextual` �
    - main との違いは 1 つある。引数も capture もない本体の中の呼び出し（#156 の範囲。閉じた定義の本体の中の、別の閉じた定義の呼び出しを含む）を、main は評価すると深すぎる位置でも記録から返せる。どちらの参照が先かで結果が変わる。規則の後は、その要求は新しく評価したときと同じく拒否される。#156 より前と同じ結果で、新しい失敗の種類ではない。
    - 再帰する operator: `F(n)` の最初の評価では、段ごとに位置が深くなるので段ごとに 1 回評価しうる。記録は最も深い段の位置で終わるので、後の状態ではすべての段が hit になる。
    - 費用: hit ごとに比較 3 つ、記録ごとに 6 byte。miss の費用は main を超えない。
+
 4. **ENABLED・temporal・prime。** ENABLED の branch と subscript、temporal の atom は `reuse` が偽で、表を読みも書きもしない（今と同じ）。temporal の lowering は束縛の定義域を `reuse` が真・frame が `None` か temporal の frame で評価するので、表を使う。値は同じ。prime の中（`ctx.prime`）は対象外のまま。
 5. **並列と fork。** worker の記録は worker の `Arena` の番地を持ち、base では有効でない。この変更は worker の表を worker の中に閉じる。将来 base の表を worker から読むときは worker から base の向きだけにし、記録を `ValueDelta` で運ぶときは `ValueRemap` を通す。並列の work は chunk の分け方に依る（`docs/rust-safety.md` 58 行のとおり、並列の work は逐次と同じとは限らない）。入力・予算・worker の数を決めれば同じ値になる。
 6. **再帰。** 再帰する定義（明示 recursive の強連結成分）は今と同じく対象外。閉じた定義を再帰する operator の中から呼ぶ要求は対象で、深さは 3 の規則で扱う。
@@ -154,13 +155,13 @@ after の評価を流す前に固定する。値は上の課金の規則と恒�
 
 `crates/rtla-compiler/tests/call_by_need.rs`（Rust frontend → rtlc）。`C == Cardinality({1, 2, 3, 4, 5, 6, 7, 8})`（c = 9）と双子 `C == 8` を同じ形のモジュールに置き、status・状態・生成が同じで、W(C, R) − W(双子, R) が正で R ∈ {1, 2, 8, 32} で同じ値であることを確かめる。main ではこの差は参照ごとに増える（状態を読まない invariant は 1 状態の検査で 2 回評価されるので、引数を持つ operator の形は 16R）。
 
-| テスト | 形 |
-| --- | --- |
-| `closed_constants_in_operators_with_arguments_are_evaluated_once` | `F(v) == v + C`、`Inv == \A i \in 1..R : F(i) > 0` |
-| `closed_constants_at_the_action_root_are_evaluated_once` | `Next == \E i \in 1..R : x' = x /\ i + C > 0` |
-| `closed_constants_in_let_bodies_with_captures_are_evaluated_once` | `Inv == \A i \in 1..R : LET w == i + C IN w > 0`（capture だけを持つ frame） |
-| `closed_constants_are_evaluated_once_across_states` | operator の形で `Init == x \in 0..(S - 1)`、S ∈ {1, 4, 16} |
-| `variant_constants_cost_what_string_constants_cost_per_reference` | issue の再現の N = 3、K ∈ {2, 4, 8}。variant と文字列の差が K に依らない |
+| テスト                                                               | 形                                                                                   |
+| -------------------------------------------------------------------- | ------------------------------------------------------------------------------------ |
+| `closed_constants_in_operators_with_arguments_are_evaluated_once`    | `F(v) == v + C`、`Inv == \A i \in 1..R : F(i) > 0`                                   |
+| `closed_constants_at_the_action_root_are_evaluated_once`             | `Next == \E i \in 1..R : x' = x /\ i + C > 0`                                        |
+| `closed_constants_in_let_bodies_with_captures_are_evaluated_once`    | `Inv == \A i \in 1..R : LET w == i + C IN w > 0`（capture だけを持つ frame）         |
+| `closed_constants_are_evaluated_once_across_states`                  | operator の形で `Init == x \in 0..(S - 1)`、S ∈ {1, 4, 16}                           |
+| `variant_constants_cost_what_string_constants_cost_per_reference`    | issue の再現の N = 3、K ∈ {2, 4, 8}。variant と文字列の差が K に依らない             |
 | `closed_constants_of_two_hundred_fifty_six_nodes_are_evaluated_once` | 255 要素の集合の literal の `Big` と双子 `Big == {}`、`F(v) == v + Cardinality(Big)` |
 
 `crates/rtlc/tests/evaluation_stack.rs`（IR を直接組む。`stack_programs::closed_reads`）。閉じた定義は `Neg` 220 段を 30 段ずつの定義の鎖にしたもの（値は 1）。呼び出し側は 3 種類（引数も capture もない定義、引数を持つ定義、invariant の根）。invariant は `x = 0` との連言で、1 状態の検査で 1 回だけ評価される。
@@ -178,21 +179,21 @@ after の評価を流す前に固定する。値は上の課金の規則と恒�
 
 `crates/rtla-compiler/tests/call_by_need.rs`。「毎回評価」は W(対象, R) − W(双子, R) が R の一次式で、参照 1 つあたりの増分が正であること、つまり参照ごとに本体を評価し直すこと。before と after の両方で成り立つ。
 
-| テスト | 確かめること |
-| --- | --- |
-| `closed_constants_in_a_named_invariant_are_evaluated_once` | `Inv == \A i \in 1..R : i + C > 0`。名前付きの invariant の本体は `CallFrame(None)` で走るので、#156 の記録で基準でも 1 回だけ評価 |
-| `state_reading_constants_are_evaluated_at_every_reference` | `C == Cardinality({1, ..., 7, x - x + 8})`（状態を読む）を Red の 3 つの形と名前付きの invariant で参照すると毎回評価 |
-| `state_reading_constants_keep_their_values_in_every_position` | `St == x + 1` を根と引数を持つ frame から読み、x が変わっても値が従う（`complete states=3 generated=4`） |
-| `closed_constants_under_a_prime_are_evaluated_at_every_reference` | `Next == x' = x /\ \A i \in 1..R : (i + C)' > 0` で毎回評価 |
-| `closed_constants_inside_enabled_are_evaluated_at_every_reference` | `Op(n) == ENABLED (x' = n + C)`、`Next == x' = x /\ \A i \in 1..R : Op(i)` で毎回評価 |
-| `closed_constants_in_temporal_atoms_are_evaluated_at_every_reference` | `Prop == []<>(x >= 0 /\ \A i \in 1..R : i + C > 0)` で毎回評価 |
-| `closed_sets_in_membership_descriptors_keep_their_work` | `Inv == x = 0 /\ \A i \in 1..R : <<1>> \in Seq(S)`、`S == {1, ..., 8}` の応答が基準と同じ（work 19・23・47・143） |
-| `closed_constants_of_two_hundred_fifty_seven_nodes_are_evaluated_at_every_reference` | 256 要素の集合の literal の `Big` を毎回評価 |
-| `closed_constants_in_function_position_are_evaluated_at_every_reference` | `G == [i \in 1..8 \|-> 0]` の `G[1]` と状態を読む双子の差が R の一次式（増分は 0 でもよい。#161 が入ると変わる。「他の PR との関係」） |
-| `v1_programs_evaluate_closed_constants_at_every_reference` | v1 の IR で operator の形が毎回評価 |
-| `failing_closed_constants_fail_with_the_same_error_in_every_position` | `Bad == CHOOSE i \in {} : TRUE` を引数を持つ frame・根・action の根から読むと、どれも `CHOOSE: no element of the domain satisfied the predicate` |
-| `an_unreferenced_failing_closed_constant_changes_nothing` | 参照しない `Bad` を足しても応答（work を含む）が同じ |
-| `parallel_workers_find_the_states_and_violations_of_the_serial_check` | issue の再現の N = 3 と違反する変形で、2・4 worker の status・状態・生成・違反の名前と trace が逐次と同じ |
+| テスト                                                                               | 確かめること                                                                                                                                     |
+| ------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `closed_constants_in_a_named_invariant_are_evaluated_once`                           | `Inv == \A i \in 1..R : i + C > 0`。名前付きの invariant の本体は `CallFrame(None)` で走るので、#156 の記録で基準でも 1 回だけ評価               |
+| `state_reading_constants_are_evaluated_at_every_reference`                           | `C == Cardinality({1, ..., 7, x - x + 8})`（状態を読む）を Red の 3 つの形と名前付きの invariant で参照すると毎回評価                            |
+| `state_reading_constants_keep_their_values_in_every_position`                        | `St == x + 1` を根と引数を持つ frame から読み、x が変わっても値が従う（`complete states=3 generated=4`）                                         |
+| `closed_constants_under_a_prime_are_evaluated_at_every_reference`                    | `Next == x' = x /\ \A i \in 1..R : (i + C)' > 0` で毎回評価                                                                                      |
+| `closed_constants_inside_enabled_are_evaluated_at_every_reference`                   | `Op(n) == ENABLED (x' = n + C)`、`Next == x' = x /\ \A i \in 1..R : Op(i)` で毎回評価                                                            |
+| `closed_constants_in_temporal_atoms_are_evaluated_at_every_reference`                | `Prop == []<>(x >= 0 /\ \A i \in 1..R : i + C > 0)` で毎回評価                                                                                   |
+| `closed_sets_in_membership_descriptors_keep_their_work`                              | `Inv == x = 0 /\ \A i \in 1..R : <<1>> \in Seq(S)`、`S == {1, ..., 8}` の応答が基準と同じ（work 19・23・47・143）                                |
+| `closed_constants_of_two_hundred_fifty_seven_nodes_are_evaluated_at_every_reference` | 256 要素の集合の literal の `Big` を毎回評価                                                                                                     |
+| `closed_constants_in_function_position_are_evaluated_at_every_reference`             | `G == [i \in 1..8 \|-> 0]` の `G[1]` と状態を読む双子の差が R の一次式（増分は 0 でもよい。#161 が入ると変わる。「他の PR との関係」）           |
+| `v1_programs_evaluate_closed_constants_at_every_reference`                           | v1 の IR で operator の形が毎回評価                                                                                                              |
+| `failing_closed_constants_fail_with_the_same_error_in_every_position`                | `Bad == CHOOSE i \in {} : TRUE` を引数を持つ frame・根・action の根から読むと、どれも `CHOOSE: no element of the domain satisfied the predicate` |
+| `an_unreferenced_failing_closed_constant_changes_nothing`                            | 参照しない `Bad` を足しても応答（work を含む）が同じ                                                                                             |
+| `parallel_workers_find_the_states_and_violations_of_the_serial_check`                | issue の再現の N = 3 と違反する変形で、2・4 worker の status・状態・生成・違反の名前と trace が逐次と同じ                                        |
 
 `crates/rtlc/tests/call_by_need.rs`（IR を直接組む）。
 
@@ -218,18 +219,18 @@ after の評価を流す前に固定する。値は上の課金の規則と恒�
 
 Green の後に 1 つずつ植え、挙げたテストが検出することを記録する。
 
-| 故障 | 検出するテスト |
-| --- | --- |
-| F1 位置を比べずに hit にする | 境界の組 |
-| F2 位置の規則の `recursive` の項を外す | 再帰の底の参照 |
-| F3 位置を `descend` の前で採る（1 段ずれる） | 境界の組（深い側）と、同じ位置の 2 回目の work が 1 |
-| F4 `ctx.reuse` の条件を外す | ENABLED の対照 |
-| F5 `!ctx.prime` の条件を外す | prime の対照 |
-| F6 `is_closed_definition` を外す | 状態を読む定義の 2 つの対照 |
-| F7 `!definition.recursive` を外す | 再帰する強連結成分の対照 |
-| F8 257 節以上の値も記録する | 257 節の対照 |
-| F9 hit を 0 work にする | Red の恒等式 |
-| F10 worker の記録を `ValueRemap` を通さずに base へ移す | 並列の対照 |
+| 故障                                                    | 検出するテスト                                      |
+| ------------------------------------------------------- | --------------------------------------------------- |
+| F1 位置を比べずに hit にする                            | 境界の組                                            |
+| F2 位置の規則の `recursive` の項を外す                  | 再帰の底の参照                                      |
+| F3 位置を `descend` の前で採る（1 段ずれる）            | 境界の組（深い側）と、同じ位置の 2 回目の work が 1 |
+| F4 `ctx.reuse` の条件を外す                             | ENABLED の対照                                      |
+| F5 `!ctx.prime` の条件を外す                            | prime の対照                                        |
+| F6 `is_closed_definition` を外す                        | 状態を読む定義の 2 つの対照                         |
+| F7 `!definition.recursive` を外す                       | 再帰する強連結成分の対照                            |
+| F8 257 節以上の値も記録する                             | 257 節の対照                                        |
+| F9 hit を 0 work にする                                 | Red の恒等式                                        |
+| F10 worker の記録を `ValueRemap` を通さずに base へ移す | 並列の対照                                          |
 
 ## 計測
 

@@ -271,7 +271,10 @@ for (const cell of closedCells)
       for (const count of cell.counts)
         for (const constant of [closedSubject, closedTwin])
           works.push(
-            await completedWork(path, closedShapes[cell.shape](constant, count)),
+            await completedWork(
+              path,
+              closedShapes[cell.shape](constant, count),
+            ),
           );
       byPath.set(path.label, works);
     }
