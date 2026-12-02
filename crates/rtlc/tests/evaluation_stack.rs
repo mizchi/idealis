@@ -121,6 +121,16 @@ fn let_captures_reach_the_nesting_limit_within_the_required_stack() {
 }
 
 #[test]
+fn closed_constants_read_from_argument_frames_reach_the_nesting_limit_within_the_required_stack() {
+    assert_boundary("closed-operator", 125, 756);
+}
+
+#[test]
+fn alternating_closed_constants_and_operators_reach_the_nesting_limit_within_the_required_stack() {
+    assert_boundary("closed-alternating", 84, 257);
+}
+
+#[test]
 fn a_recorded_let_succeeds_in_a_position_too_deep_to_evaluate_it() {
     assert_eq!(
         stack_programs::on_stack(REQUIRED_STACK, stack_programs::program("let-single", 24)),
