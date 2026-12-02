@@ -22,11 +22,11 @@ pub(crate) struct Symmetry {
 }
 
 impl Symmetry {
-    pub fn action_members(
+    pub fn action_members<'p>(
         &self,
-        branch: &Branch,
-        context: EvalContext<'_>,
-        arena: &mut Arena,
+        branch: &'p Branch,
+        context: EvalContext<'_, 'p>,
+        arena: &mut Arena<'p>,
     ) -> Result<Option<Vec<Scalar>>, CoreError> {
         if let [
             Step::Bind {
@@ -315,13 +315,13 @@ impl Symmetry {
     }
 }
 
-pub(crate) fn visit_representatives(
-    branch: &Branch,
-    context: EvalContext<'_>,
+pub(crate) fn visit_representatives<'p>(
+    branch: &'p Branch,
+    context: EvalContext<'_, 'p>,
     next: &mut [Option<Scalar>],
-    arena: &mut Arena,
+    arena: &mut Arena<'p>,
     members: &[Scalar],
-    visitor: &mut impl FnMut(&[Option<Scalar>], &mut Arena) -> Result<bool, CoreError>,
+    visitor: &mut impl FnMut(&[Option<Scalar>], &mut Arena<'p>) -> Result<bool, CoreError>,
 ) -> Result<bool, CoreError> {
     arena.tick()?;
     for member in members {

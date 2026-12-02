@@ -31,10 +31,24 @@ fn operator(name: &str) -> Expression {
     .unwrap()
 }
 
-fn evaluate(arena: &mut Arena, name: &str, left: Scalar, right: Scalar) -> (Scalar, u64) {
+fn operators() -> [(&'static str, Expression); 4] {
+    ["cap", "difference", "cup", "subset-eq"].map(|name| (name, operator(name)))
+}
+
+fn evaluate<'p>(
+    arena: &mut Arena<'p>,
+    operators: &'p [(&str, Expression)],
+    name: &str,
+    left: Scalar,
+    right: Scalar,
+) -> (Scalar, u64) {
     let before = arena.work;
     let slots = [left, right];
-    let result = operator(name)
+    let (_, expression) = operators
+        .iter()
+        .find(|(candidate, _)| *candidate == name)
+        .unwrap();
+    let result = expression
         .eval(EvalContext::new(&slots, &[]), arena)
         .unwrap();
     (result, arena.work - before)
@@ -99,22 +113,24 @@ fn strings_and_integers_use_the_same_search() {
 
 #[test]
 fn set_operators_examine_one_candidate_per_level_for_each_left_member() {
+    let operators = operators();
     let mut arena = Arena::new(WIDE);
     let right = rows(&mut arena, 100, RIGHT);
     let left = rows(&mut arena, 5000, LEFT);
     for name in ["cap", "difference", "cup"] {
         candidates::take();
-        evaluate(&mut arena, name, left, right);
+        evaluate(&mut arena, &operators, name, left, right);
         assert_eq!(candidates::take(), LEFT as u64 * PROBES, "{name}");
     }
     candidates::take();
-    let (result, _) = evaluate(&mut arena, "subset-eq", left, right);
+    let (result, _) = evaluate(&mut arena, &operators, "subset-eq", left, right);
     assert_eq!(result, Scalar::Bool(false));
     assert_eq!(candidates::take(), PROBES);
 }
 
 #[test]
 fn set_operators_charge_the_same_work_as_before() {
+    let operators = operators();
     let mut arena = Arena::new(WIDE);
     let right = rows(&mut arena, 100, RIGHT);
     let left = rows(&mut arena, 5000, LEFT);
@@ -128,7 +144,11 @@ fn set_operators_charge_the_same_work_as_before() {
         ("subset-eq", overlapping, right, WORK_SUBSET_OVERLAPPING),
     ];
     for (name, left, right, work) in cells {
-        assert_eq!(evaluate(&mut arena, name, left, right).1, work, "{name}");
+        assert_eq!(
+            evaluate(&mut arena, &operators, name, left, right).1,
+            work,
+            "{name}"
+        );
     }
 }
 
