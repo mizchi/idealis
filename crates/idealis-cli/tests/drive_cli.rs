@@ -5,6 +5,15 @@ const MODEL: &str = concat!(
     "/../../fixtures/stdio-driver/counter.json"
 );
 const DRIVER: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/drivers/counter.pl");
+const COIN_MODEL: &str = concat!(
+    env!("CARGO_MANIFEST_DIR"),
+    "/../../fixtures/stdio-driver/coin.json"
+);
+const COIN_DRIVER: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/drivers/coin.pl");
+const IDLE_MODEL: &str = concat!(
+    env!("CARGO_MANIFEST_DIR"),
+    "/../../fixtures/stdio-driver/idle.json"
+);
 
 struct Run {
     code: Option<i32>,
@@ -13,12 +22,16 @@ struct Run {
 }
 
 fn drive(args: &[&str], env: &[(&str, &str)]) -> Run {
+    drive_with(MODEL, DRIVER, args, env)
+}
+
+fn drive_with(model: &str, driver: &str, args: &[&str], env: &[(&str, &str)]) -> Run {
     let mut cmd = Command::new(env!("CARGO_BIN_EXE_idealis"));
     cmd.arg("drive")
         .arg("--model")
-        .arg(MODEL)
+        .arg(model)
         .args(args)
-        .args(["--", "perl", DRIVER]);
+        .args(["--", "perl", driver]);
     cmd.env_remove("IDEALIS_EXAMPLE_BUG")
         .env_remove("IDEALIS_DRIVER_FAIL");
     for (k, v) in env {
@@ -171,4 +184,151 @@ fn a_driver_that_exits_early_is_an_error() {
         .output()
         .unwrap();
     assert_eq!(out.status.code(), Some(2));
+}
+
+fn temp_dir(name: &str) -> std::path::PathBuf {
+    let dir = std::env::temp_dir().join(format!("idealis-drive-{}-{name}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    dir
+}
+
+fn assert_host_error(r: &Run, needle: &str) {
+    assert_eq!(r.code, Some(2), "{}{}", r.stdout, r.stderr);
+    assert!(
+        r.stdout.is_empty(),
+        "no report on a host error: {}",
+        r.stdout
+    );
+    assert!(r.stderr.contains(needle), "{}", r.stderr);
+}
+
+#[test]
+fn a_hello_with_another_version_is_an_error() {
+    assert_host_error(
+        &drive(&[], &[("IDEALIS_DRIVER_FAIL", "hello-version")]),
+        "version 1",
+    );
+}
+
+#[test]
+fn a_reply_that_is_not_json_is_an_error() {
+    assert_host_error(
+        &drive(&[], &[("IDEALIS_DRIVER_FAIL", "not-json")]),
+        "not JSON",
+    );
+}
+
+#[test]
+fn a_step_reply_without_an_observation_is_an_error() {
+    assert_host_error(
+        &drive(&[], &[("IDEALIS_DRIVER_FAIL", "no-observation")]),
+        "no observation",
+    );
+}
+
+#[test]
+fn replaying_a_case_the_model_cannot_run_is_an_error() {
+    let dir = temp_dir("invalid-replay");
+    let path = dir.join("case.json");
+    std::fs::write(
+        &path,
+        serde_json::to_vec(&serde_json::json!({
+            "format": "idealis.test-case", "version": 1, "rng": "xorshift32-v1",
+            "generatorId": "bounded-counter", "generatorVersion": "1", "seed": 1, "index": 0,
+            "actions": [{"type": "string", "value": "dec"}],
+        }))
+        .unwrap(),
+    )
+    .unwrap();
+    let r = drive(&["--replay", path.to_str().unwrap()], &[]);
+    assert_host_error(&r, "cannot run");
+}
+
+#[test]
+fn edge_cover_reports_edges_a_correct_nondeterministic_sut_does_not_reach() {
+    let r = drive_with(COIN_MODEL, COIN_DRIVER, &[], &[]);
+    assert_eq!(r.code, Some(0), "{}{}", r.stdout, r.stderr);
+    let rep = report(&r);
+    assert_eq!(rep["status"], "matched");
+    assert_eq!(rep["transitions"], 5);
+    assert_eq!(rep["cases"], 4, "one path per reachable transition");
+    let unreached = rep["unreached"].as_array().unwrap();
+    assert_eq!(unreached.len(), 1, "{rep}");
+    assert_eq!(unreached[0]["source"], "t");
+    assert_eq!(unreached[0]["action"]["value"], "take-t");
+    let unreachable = rep["unreachable"].as_array().unwrap();
+    assert_eq!(unreachable.len(), 1, "{rep}");
+    assert_eq!(unreachable[0]["source"], "orphan");
+}
+
+#[test]
+fn the_check_stops_at_the_first_mismatch() {
+    // The driver refuses every step after the bug fired, so running past the mismatch would fail.
+    let r = drive(
+        &[
+            "--property",
+            "--seed",
+            "1",
+            "--cases",
+            "64",
+            "--min-length",
+            "8",
+            "--max-length",
+            "48",
+        ],
+        &[
+            ("IDEALIS_EXAMPLE_BUG", "1"),
+            ("IDEALIS_DRIVER_FAIL", "after-bug"),
+        ],
+    );
+    assert_eq!(r.code, Some(1), "{}{}", r.stdout, r.stderr);
+    let rep = report(&r);
+    assert_eq!(actions(&rep["counterexample"]), ["inc", "inc", "inc"]);
+    assert_eq!(rep["mismatch"]["case"], rep["counterexample"]);
+    assert_eq!(rep["mismatch"]["checkedSteps"], 3);
+}
+
+#[test]
+fn a_driver_that_stops_replying_times_out() {
+    let start = std::time::Instant::now();
+    let r = drive(&["--timeout", "300"], &[("IDEALIS_DRIVER_FAIL", "hang")]);
+    assert_host_error(&r, "300 ms");
+    assert!(
+        start.elapsed() < std::time::Duration::from_secs(10),
+        "{:?}",
+        start.elapsed()
+    );
+}
+
+#[test]
+fn numeric_options_reject_values_past_their_width() {
+    let r = drive(&["--seed", "4294967297"], &[]);
+    assert_host_error(&r, "--seed is too large");
+    let r = drive(&["--timeout", "0"], &[]);
+    assert_host_error(&r, "--timeout");
+}
+
+#[test]
+fn a_failed_bye_is_an_error() {
+    assert_host_error(
+        &drive(&[], &[("IDEALIS_DRIVER_FAIL", "bye")]),
+        "bye failure requested",
+    );
+}
+
+#[test]
+fn a_driver_exiting_nonzero_is_an_error() {
+    assert_host_error(
+        &drive(&[], &[("IDEALIS_DRIVER_FAIL", "exit")]),
+        "driver exited with",
+    );
+}
+
+#[test]
+fn a_model_without_transitions_still_checks_the_reset() {
+    let r = drive_with(IDLE_MODEL, DRIVER, &[], &[]);
+    assert_eq!(r.code, Some(0), "{}{}", r.stdout, r.stderr);
+    let rep = report(&r);
+    assert_eq!(rep["cases"], 1);
+    assert_eq!(rep["transitions"], 0);
 }

@@ -19,6 +19,8 @@ idealis drive --model counter.json --property --seed 1 --cases 128 \
 idealis drive --model counter.json --replay case.json -- escript driver  # 保存した反例を再生
 ```
 
+各 case は 1 操作ずつモデルと照合し、最初の不一致で止める。応答は `--timeout <ms>` (既定 30000) 以内に返らなければ Driver を止めて終了コード 2 にする。
+
 [ライブラリとプロトコル](../idealis-connect/README.md) · [対応範囲](SUPPORT.md)
 
 ## TLA+ ファイルを検査する

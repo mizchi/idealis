@@ -4,16 +4,27 @@
 //! (idealis-connect).
 
 use crate::Result;
-use idealis_connect::{ActionEdge, Case, Effect, Generator, Plan, Session, TestStatus, Verdict};
+use idealis_connect::{Case, Effect, Generator, Phase, Plan, Session, TestStatus, Verdict};
 use idealis_core::{
-    ConformanceResult, FiniteModel, PreparedFiniteModel, Status, Step, Trace, Value,
+    ConformanceResult, Effect as ModelEffect, FiniteModel, PreparedFiniteModel, Response, Status,
+    Value,
 };
 use serde_json::{Value as Json, json};
-use std::collections::{BTreeMap, BTreeSet, VecDeque};
+use sha2::{Digest, Sha256};
+use std::collections::{BTreeMap, VecDeque};
 use std::io::{BufRead, BufReader, Write};
-use std::process::{Child, ChildStdin, ChildStdout, Command, Stdio};
+use std::num::{IntErrorKind, ParseIntError};
+use std::process::{Child, ChildStdin, Command, ExitStatus, Stdio};
+use std::sync::mpsc::{Receiver, RecvTimeoutError, channel};
+use std::time::{Duration, Instant};
 
-const USAGE: &str = "Usage: idealis drive --model model.json [--edge-cover | --property [--seed N] [--cases N] [--min-length N] [--max-length N] | --replay case.json] [--report path] -- command [args...]";
+const USAGE: &str = "Usage: idealis drive --model model.json [--edge-cover | --property [--seed N] [--cases N] [--min-length N] [--max-length N] [--max-shrink-checks N] | --replay case.json] [--timeout ms] [--report path] -- command [args...]";
+
+/// How long an abandoned driver gets to exit after its stdin closes before it is killed.
+const CLEANUP_GRACE: Duration = Duration::from_secs(2);
+/// Longer signatures are replaced by their SHA-256 digest.
+const SIGNATURE_LIMIT: usize = 256;
+const MAX_WORK: u32 = 50_000_000;
 
 enum Mode {
     EdgeCover,
@@ -29,12 +40,23 @@ struct Options {
     min_length: usize,
     max_length: usize,
     max_shrink_checks: u32,
+    timeout: Duration,
     report: Option<String>,
     command: Vec<String>,
 }
 
 fn usage(message: &str) -> (u8, String) {
     (2, format!("{message}\n{USAGE}"))
+}
+
+/// Parses a numeric option at the width of its field, so an out-of-range value is an error.
+fn number<T: std::str::FromStr<Err = ParseIntError>>(name: &str, v: Option<String>) -> Result<T> {
+    v.ok_or_else(|| usage(&format!("{name} needs a value")))?
+        .parse()
+        .map_err(|e: ParseIntError| match e.kind() {
+            IntErrorKind::PosOverflow => usage(&format!("{name} is too large")),
+            _ => usage(&format!("{name} needs a non-negative integer")),
+        })
 }
 
 fn parse(mut args: impl Iterator<Item = String>) -> Result<Options> {
@@ -46,13 +68,9 @@ fn parse(mut args: impl Iterator<Item = String>) -> Result<Options> {
         min_length: 0,
         max_length: 64,
         max_shrink_checks: 512,
+        timeout: Duration::from_millis(30_000),
         report: None,
         command: vec![],
-    };
-    let number = |name: &str, v: Option<String>| -> Result<u64> {
-        v.ok_or_else(|| usage(&format!("{name} needs a value")))?
-            .parse()
-            .map_err(|_| usage(&format!("{name} needs a non-negative integer")))
     };
     while let Some(arg) = args.next() {
         match arg.as_str() {
@@ -65,12 +83,19 @@ fn parse(mut args: impl Iterator<Item = String>) -> Result<Options> {
             "--report" => {
                 o.report = Some(args.next().ok_or_else(|| usage("--report needs a path"))?)
             }
-            "--seed" => o.seed = number("--seed", args.next())? as u32,
-            "--cases" => o.cases = number("--cases", args.next())? as u32,
-            "--min-length" => o.min_length = number("--min-length", args.next())? as usize,
-            "--max-length" => o.max_length = number("--max-length", args.next())? as usize,
+            "--seed" => o.seed = number("--seed", args.next())?,
+            "--cases" => o.cases = number("--cases", args.next())?,
+            "--min-length" => o.min_length = number("--min-length", args.next())?,
+            "--max-length" => o.max_length = number("--max-length", args.next())?,
             "--max-shrink-checks" => {
-                o.max_shrink_checks = number("--max-shrink-checks", args.next())? as u32
+                o.max_shrink_checks = number("--max-shrink-checks", args.next())?
+            }
+            "--timeout" => {
+                let ms: u64 = number("--timeout", args.next())?;
+                if ms == 0 {
+                    return Err(usage("--timeout must be 1 or more"));
+                }
+                o.timeout = Duration::from_millis(ms);
             }
             "--" => {
                 o.command = args.by_ref().collect();
@@ -91,15 +116,36 @@ fn parse(mut args: impl Iterator<Item = String>) -> Result<Options> {
     Ok(o)
 }
 
-/// A running driver process. Every request gets exactly one JSON line back.
+/// Waits for the child until `limit`, then kills it. Returns its exit status.
+fn wait_bounded(child: &mut Child, limit: Duration) -> std::io::Result<ExitStatus> {
+    let deadline = Instant::now() + limit;
+    loop {
+        if let Some(status) = child.try_wait()? {
+            return Ok(status);
+        }
+        if Instant::now() >= deadline {
+            let _ = child.kill();
+            return child.wait();
+        }
+        std::thread::sleep(Duration::from_millis(10));
+    }
+}
+
+/// One line read by the reader thread: `Ok(None)` is EOF.
+type Line = std::result::Result<Option<String>, String>;
+
+/// A running driver process. Every request gets exactly one JSON line back within `timeout`.
+/// Dropping a driver that was not closed closes its stdin, waits briefly, then kills it.
 struct Driver {
     child: Child,
-    stdin: ChildStdin,
-    stdout: BufReader<ChildStdout>,
+    stdin: Option<ChildStdin>,
+    lines: Receiver<Line>,
+    timeout: Duration,
+    closed: bool,
 }
 
 impl Driver {
-    fn spawn(command: &[String]) -> Result<Self> {
+    fn spawn(command: &[String], timeout: Duration) -> Result<Self> {
         let mut child = Command::new(&command[0])
             .args(&command[1..])
             .stdin(Stdio::piped())
@@ -107,12 +153,30 @@ impl Driver {
             .stderr(Stdio::inherit())
             .spawn()
             .map_err(|e| (2, format!("cannot start driver {:?}: {e}", command[0])))?;
-        let stdin = child.stdin.take().expect("piped stdin");
-        let stdout = BufReader::new(child.stdout.take().expect("piped stdout"));
+        let stdin = child.stdin.take();
+        let stdout = child.stdout.take().expect("piped stdout");
+        let (tx, lines) = channel();
+        std::thread::spawn(move || {
+            let mut reader = BufReader::new(stdout);
+            loop {
+                let mut line = String::new();
+                let item = match reader.read_line(&mut line) {
+                    Ok(0) => Ok(None),
+                    Ok(_) => Ok(Some(line)),
+                    Err(e) => Err(e.to_string()),
+                };
+                let last = !matches!(item, Ok(Some(_)));
+                if tx.send(item).is_err() || last {
+                    break;
+                }
+            }
+        });
         Ok(Self {
             child,
             stdin,
-            stdout,
+            lines,
+            timeout,
+            closed: false,
         })
     }
 
@@ -120,18 +184,31 @@ impl Driver {
         let op = request["op"].as_str().unwrap_or("?").to_string();
         let mut line = serde_json::to_string(&request).expect("serializable request");
         line.push('\n');
-        self.stdin
+        let stdin = self
+            .stdin
+            .as_mut()
+            .ok_or_else(|| (2, format!("driver stdin is closed before {op}")))?;
+        stdin
             .write_all(line.as_bytes())
-            .and_then(|_| self.stdin.flush())
+            .and_then(|_| stdin.flush())
             .map_err(|e| (2, format!("driver closed its stdin during {op}: {e}")))?;
-        let mut reply = String::new();
-        let n = self
-            .stdout
-            .read_line(&mut reply)
-            .map_err(|e| (2, format!("cannot read the driver reply to {op}: {e}")))?;
-        if n == 0 {
-            return Err((2, format!("driver exited without replying to {op}")));
-        }
+        let reply = match self.lines.recv_timeout(self.timeout) {
+            Ok(Ok(Some(reply))) => reply,
+            Ok(Ok(None)) | Err(RecvTimeoutError::Disconnected) => {
+                return Err((2, format!("driver exited without replying to {op}")));
+            }
+            Ok(Err(e)) => return Err((2, format!("cannot read the driver reply to {op}: {e}"))),
+            Err(RecvTimeoutError::Timeout) => {
+                let _ = self.child.kill();
+                return Err((
+                    2,
+                    format!(
+                        "driver did not reply to {op} within {} ms; killed it",
+                        self.timeout.as_millis()
+                    ),
+                ));
+            }
+        };
         let reply: Json = serde_json::from_str(reply.trim_end()).map_err(|e| {
             (
                 2,
@@ -184,66 +261,104 @@ impl Driver {
         Ok(())
     }
 
-    /// Runs one case and returns the observed trace.
-    fn run(&mut self, model: &str, case: u32, actions: &[Value]) -> Result<Trace> {
-        let initial =
-            Self::observation(self.request(json!({"op": "reset", "case": case}))?, "reset")?;
-        let mut steps = Vec::with_capacity(actions.len());
-        for (index, action) in actions.iter().enumerate() {
-            let reply = self
-                .request(json!({"op": "step", "case": case, "index": index, "action": action}))?;
-            steps.push(Step {
-                action: action.clone(),
-                observation: Self::observation(reply, "step")?,
-            });
+    /// Sends `bye`, closes stdin and waits for the driver to exit 0.
+    fn close(mut self) -> Result<()> {
+        self.closed = true;
+        let bye = self.request(json!({"op": "bye"}));
+        drop(self.stdin.take());
+        let status = wait_bounded(&mut self.child, self.timeout);
+        bye?;
+        match status {
+            Ok(status) if status.success() => Ok(()),
+            Ok(status) => Err((2, format!("driver exited with {status}"))),
+            Err(e) => Err((2, format!("cannot wait for the driver: {e}"))),
         }
-        self.request(json!({"op": "end", "case": case}))?;
-        Ok(Trace {
-            format: "modelt.portable-trace".into(),
-            version: 1,
-            model: model.into(),
-            initial,
-            steps,
-        })
     }
+}
 
-    fn close(mut self) {
-        let _ = self.request(json!({"op": "bye"}));
-        drop(self.stdin);
-        let _ = self.child.wait();
+impl Drop for Driver {
+    fn drop(&mut self) {
+        if !self.closed {
+            drop(self.stdin.take());
+            let _ = wait_bounded(&mut self.child, CLEANUP_GRACE);
+        }
     }
 }
 
 struct Checker {
     model: PreparedFiniteModel,
-    name: String,
     driver: Driver,
-    next_case: u32,
+    next_case: u64,
 }
 
 impl Checker {
+    /// Runs one case step by step against the model: the driver sees `reset`, then one `step` per
+    /// action until the first mismatch (or an action the model cannot take), then `end`.
     fn check(&mut self, actions: &[Value]) -> Result<ConformanceResult> {
         let case = self.next_case;
         self.next_case += 1;
-        let trace = self.driver.run(&self.name, case, actions)?;
-        self.model
-            .check_history(trace)
-            .map_err(|e| (2, format!("model check failed: {e}")))
+        let model_error = |e: idealis_core::CoreError| (2, format!("model check failed: {e}"));
+        let mut session = idealis_core::Session::new(self.model.name().into(), actions.to_vec())
+            .map_err(model_error)?;
+        let mut index = 0usize;
+        loop {
+            let effect = session.effect();
+            let (id, response) = match &effect {
+                ModelEffect::ModelInitial { id } | ModelEffect::ModelStep { id, .. } => (
+                    *id,
+                    self.model
+                        .response(&effect)
+                        .map_err(model_error)?
+                        .ok_or_else(|| (2, "model gave no response to its own effect".into()))?,
+                ),
+                ModelEffect::DriverReset { id } => {
+                    let reply = self.driver.request(json!({"op": "reset", "case": case}))?;
+                    (
+                        *id,
+                        Response::Observation {
+                            observation: Driver::observation(reply, "reset")?,
+                        },
+                    )
+                }
+                ModelEffect::DriverStep { id, action } => {
+                    let reply = self.driver.request(
+                        json!({"op": "step", "case": case, "index": index, "action": action}),
+                    )?;
+                    index += 1;
+                    (
+                        *id,
+                        Response::Observation {
+                            observation: Driver::observation(reply, "step")?,
+                        },
+                    )
+                }
+                ModelEffect::Done { result } => {
+                    self.driver.request(json!({"op": "end", "case": case}))?;
+                    return Ok(result.clone());
+                }
+            };
+            session.resume(id, response).map_err(model_error)?;
+        }
     }
 }
 
-/// The signature of a mismatch: the failing action, or "reset".
+/// The signature of a mismatch: the failing action as canonical JSON (or "reset"),
+/// replaced by "sha256:<hex>" of that JSON when it is longer than 256 bytes.
 fn signature(result: &ConformanceResult) -> String {
-    match result
+    let text = match result
         .checked_steps
         .checked_sub(1)
         .and_then(|i| result.trace.steps.get(i))
     {
-        Some(step) if result.checked_steps > 0 => {
-            serde_json::to_string(&step.action).expect("serializable")
-        }
-        _ => "reset".into(),
+        Some(step) => serde_json::to_string(&step.action).expect("serializable"),
+        None => return "reset".into(),
+    };
+    if text.len() <= SIGNATURE_LIMIT {
+        return text;
     }
+    let digest = Sha256::digest(text.as_bytes());
+    let hex: String = digest.iter().map(|b| format!("{b:02x}")).collect();
+    format!("sha256:{hex}")
 }
 
 fn mismatch_json(case: Json, result: &ConformanceResult) -> Json {
@@ -264,8 +379,28 @@ fn case_json(actions: &[Value]) -> Json {
     })
 }
 
-/// One path per transition: the shortest path from an initial state to its source, plus the transition.
-fn edge_cover(model: &FiniteModel) -> Vec<Vec<Value>> {
+/// A model transition named by its source state and action.
+struct Transition {
+    source: String,
+    action: Value,
+}
+
+impl Transition {
+    fn json(&self) -> Json {
+        json!({"source": self.source, "action": self.action})
+    }
+}
+
+struct EdgeCover {
+    /// One path per transition whose source is reachable: the shortest path from an initial
+    /// state to the source, plus the transition.
+    paths: Vec<(Transition, Vec<Value>)>,
+    /// Transitions whose source no initial state reaches.
+    unreachable: Vec<Transition>,
+    transitions: usize,
+}
+
+fn edge_cover(model: &FiniteModel) -> EdgeCover {
     let index: BTreeMap<&str, usize> = model
         .states
         .iter()
@@ -293,41 +428,29 @@ fn edge_cover(model: &FiniteModel) -> Vec<Vec<Value>> {
             }
         }
     }
-    let mut paths = vec![];
+    let mut cover = EdgeCover {
+        paths: vec![],
+        unreachable: vec![],
+        transitions: 0,
+    };
     for state in &model.states {
-        if let Some(pre) = prefix.get(&state.key) {
-            for edge in &state.transitions {
-                let mut path = pre.clone();
-                path.push(edge.action.clone());
-                paths.push(path);
+        for edge in &state.transitions {
+            cover.transitions += 1;
+            let transition = Transition {
+                source: state.key.clone(),
+                action: edge.action.clone(),
+            };
+            match prefix.get(&state.key) {
+                Some(pre) => {
+                    let mut path = pre.clone();
+                    path.push(edge.action.clone());
+                    cover.paths.push((transition, path));
+                }
+                None => cover.unreachable.push(transition),
             }
         }
     }
-    paths
-}
-
-fn generator(model: &FiniteModel, min_length: usize, max_length: usize) -> Generator {
-    let mut states = BTreeMap::new();
-    for state in &model.states {
-        let edges = state
-            .transitions
-            .iter()
-            .map(|e| ActionEdge {
-                action: serde_json::to_value(&e.action).expect("serializable"),
-                target: e.target.clone(),
-            })
-            .collect();
-        states.insert(state.key.clone(), edges);
-    }
-    let initial: BTreeSet<String> = model.initial.iter().map(|i| i.key.clone()).collect();
-    Generator {
-        id: model.name.clone(),
-        version: "1".into(),
-        initial: initial.into_iter().collect(),
-        states,
-        min_length,
-        max_length,
-    }
+    cover
 }
 
 fn actions_of(case: &Case) -> Result<Vec<Value>> {
@@ -341,14 +464,16 @@ fn actions_of(case: &Case) -> Result<Vec<Value>> {
 }
 
 /// Drives one idealis-connect session to completion. Each Evaluate runs the case on the driver.
+/// Also returns the confirmed mismatch: the result of the confirmation run, if it mismatched.
 fn drive_session(
     checker: &mut Checker,
     mut session: Session,
-) -> Result<idealis_connect::TestResult> {
+) -> Result<(idealis_connect::TestResult, Option<ConformanceResult>)> {
+    let mut confirmed = None;
     loop {
         match session.effect() {
-            Effect::Done { result } => return Ok(result),
-            Effect::Evaluate { id, case, .. } => {
+            Effect::Done { result } => return Ok((result, confirmed)),
+            Effect::Evaluate { id, phase, case } => {
                 let actions = actions_of(&case)?;
                 let result = checker.check(&actions)?;
                 let verdict = match result.status {
@@ -358,9 +483,12 @@ fn drive_session(
                     },
                     Status::Invalid => Verdict::Invalid {},
                 };
+                if phase == Phase::Confirmation && result.status == Status::Mismatch {
+                    confirmed = Some(result);
+                }
                 session
                     .resume(id, verdict)
-                    .map_err(|e| (2, format!("generator session failed: {e:?}")))?;
+                    .map_err(|e| (2, format!("generator session failed: {e}")))?;
             }
         }
     }
@@ -373,134 +501,193 @@ fn status_name(status: &TestStatus) -> String {
         .unwrap_or_default()
 }
 
+fn run_edge_cover(checker: &mut Checker, model: &FiniteModel) -> Result<(u8, Json)> {
+    let cover = edge_cover(model);
+    let mut paths = cover.paths;
+    if paths.is_empty() {
+        // Nothing to cover: still check that reset reproduces an initial observation.
+        paths.push((
+            Transition {
+                source: String::new(),
+                action: Value::Null,
+            },
+            vec![],
+        ));
+    }
+    let unreachable: Vec<Json> = cover.unreachable.iter().map(Transition::json).collect();
+    let mut unreached = vec![];
+    let mut mismatch = None;
+    for (transition, path) in &paths {
+        let result = checker.check(path)?;
+        match result.status {
+            Status::Matched => {}
+            Status::Invalid => unreached.push(transition.json()),
+            Status::Mismatch => {
+                mismatch = Some(mismatch_json(case_json(path), &result));
+                break;
+            }
+        }
+    }
+    let mut report = json!({
+        "mode": "edge-cover", "model": model.name,
+        "status": if mismatch.is_some() { "mismatch" } else { "matched" },
+        "cases": paths.len(), "transitions": cover.transitions,
+        "unreached": unreached, "unreachable": unreachable,
+    });
+    let code = match mismatch {
+        Some(m) => {
+            report["mismatch"] = m;
+            1
+        }
+        None => 0,
+    };
+    Ok((code, report))
+}
+
+fn run_replay(checker: &mut Checker, name: &str, path: &str) -> Result<(u8, Json)> {
+    let text = std::fs::read(path).map_err(|e| (2, format!("cannot read {path}: {e}")))?;
+    let case: Case = serde_json::from_slice(&text)
+        .map_err(|e| (2, format!("{path} is not an idealis.test-case: {e}")))?;
+    let result = checker.check(&actions_of(&case)?)?;
+    match result.status {
+        Status::Matched => Ok((
+            0,
+            json!({"mode": "replay", "model": name, "status": "matched"}),
+        )),
+        Status::Mismatch => Ok((
+            1,
+            json!({"mode": "replay", "model": name, "status": "mismatch", "mismatch": mismatch_json(serde_json::to_value(&case).map_err(|e| (2, e.to_string()))?, &result)}),
+        )),
+        Status::Invalid => Err((
+            2,
+            format!(
+                "the model cannot run the replayed case: the action at index {} is not enabled there",
+                result.checked_steps
+            ),
+        )),
+    }
+}
+
+fn run_property(checker: &mut Checker, model: &FiniteModel, o: &Options) -> Result<(u8, Json)> {
+    let generator = |min| {
+        Generator::from_finite_model(model, "1", min, o.max_length)
+            .map_err(|e| (2, format!("cannot build a generator from the model: {e}")))
+    };
+    let plan = Plan {
+        generator: generator(o.min_length)?,
+        seed: o.seed,
+        cases: o.cases,
+        max_attempts: o.cases.saturating_mul(4).max(1),
+        max_shrink_checks: o.max_shrink_checks,
+        max_work: MAX_WORK,
+    };
+    let session =
+        Session::property(plan).map_err(|e| (2, format!("cannot start property session: {e}")))?;
+    let (mut result, mut confirmed) = drive_session(checker, session)?;
+    // The generation minimum also bounds shrinking: shrink again on the same graph without it.
+    if result.status == TestStatus::Failed
+        && o.min_length > 0
+        && let Some(case) = result.counterexample.clone()
+    {
+        let session = Session::shrink(generator(0)?, case, o.max_shrink_checks, MAX_WORK)
+            .map_err(|e| (2, format!("cannot start shrink session: {e}")))?;
+        let (again, again_confirmed) = drive_session(checker, session)?;
+        if again.status == TestStatus::Failed {
+            result.counterexample = again.counterexample;
+            result.shrink = again.shrink;
+            result.signature = again.signature;
+            confirmed = again_confirmed;
+        }
+    }
+    let mismatch = match (&result.counterexample, confirmed) {
+        (Some(case), Some(run)) if result.status == TestStatus::Failed => Some(mismatch_json(
+            serde_json::to_value(case).map_err(|e| (2, e.to_string()))?,
+            &run,
+        )),
+        _ => None,
+    };
+    let code = match result.status {
+        TestStatus::Passed => 0,
+        TestStatus::Failed => 1,
+        _ => 2,
+    };
+    Ok((
+        code,
+        json!({
+            "mode": "property", "model": model.name, "status": status_name(&result.status),
+            "seed": result.seed, "cases": result.cases, "attempts": result.attempts,
+            "skips": result.skips, "reason": result.reason, "shrink": result.shrink,
+            "signature": result.signature, "counterexample": result.counterexample,
+            "mismatch": mismatch,
+        }),
+    ))
+}
+
 pub fn run(args: impl Iterator<Item = String>) -> Result<u8> {
     let o = parse(args)?;
     let source =
         std::fs::read(&o.model).map_err(|e| (2, format!("cannot read {}: {e}", o.model)))?;
     let model: FiniteModel = serde_json::from_slice(&source)
         .map_err(|e| (2, format!("{} is not a finite model: {e}", o.model)))?;
-    let name = model.name.clone();
     let prepared = model
         .clone()
         .prepare()
         .map_err(|e| (2, format!("invalid finite model: {e}")))?;
-    let mut driver = Driver::spawn(&o.command)?;
-    driver.hello(&name)?;
+    let mut driver = Driver::spawn(&o.command, o.timeout)?;
+    driver.hello(&model.name)?;
     let mut checker = Checker {
         model: prepared,
-        name: name.clone(),
         driver,
         next_case: 0,
     };
-
     let (code, report) = match &o.mode {
-        Mode::EdgeCover => {
-            let paths = edge_cover(&model);
-            let mut outcome = (
-                0,
-                json!({"mode": "edge-cover", "model": name, "status": "matched", "cases": paths.len()}),
-            );
-            for path in &paths {
-                let result = checker.check(path)?;
-                match result.status {
-                    Status::Matched => {}
-                    Status::Mismatch => {
-                        outcome = (
-                            1,
-                            json!({"mode": "edge-cover", "model": name, "status": "mismatch", "cases": paths.len(), "mismatch": mismatch_json(case_json(path), &result)}),
-                        );
-                        break;
-                    }
-                    Status::Invalid => {
-                        return Err((2, "edge-cover produced a path the model rejects".into()));
-                    }
-                }
-            }
-            outcome
-        }
-        Mode::Replay(path) => {
-            let text = std::fs::read(path).map_err(|e| (2, format!("cannot read {path}: {e}")))?;
-            let case: Case = serde_json::from_slice(&text)
-                .map_err(|e| (2, format!("{path} is not an idealis.test-case: {e}")))?;
-            let actions = actions_of(&case)?;
-            let result = checker.check(&actions)?;
-            match result.status {
-                Status::Matched => (
-                    0,
-                    json!({"mode": "replay", "model": name, "status": "matched"}),
-                ),
-                Status::Mismatch => (
-                    1,
-                    json!({"mode": "replay", "model": name, "status": "mismatch", "mismatch": mismatch_json(serde_json::to_value(&case).map_err(|e| (2, e.to_string()))?, &result)}),
-                ),
-                Status::Invalid => (
-                    2,
-                    json!({"mode": "replay", "model": name, "status": "invalid"}),
-                ),
-            }
-        }
-        Mode::Property => {
-            let generator_full = generator(&model, o.min_length, o.max_length);
-            let plan = Plan {
-                generator: generator_full.clone(),
-                seed: o.seed,
-                cases: o.cases,
-                max_attempts: o.cases.saturating_mul(4).max(1),
-                max_shrink_checks: o.max_shrink_checks,
-                max_work: 50_000_000,
-            };
-            let session = Session::property(plan)
-                .map_err(|e| (2, format!("cannot start property session: {e:?}")))?;
-            let mut result = drive_session(&mut checker, session)?;
-            // The generation minimum also bounds shrinking: shrink again on the same graph without it.
-            if result.status == TestStatus::Failed
-                && o.min_length > 0
-                && let Some(case) = result.counterexample.clone()
-            {
-                let relaxed = generator(&model, 0, o.max_length);
-                let session = Session::shrink(relaxed, case, o.max_shrink_checks, 50_000_000)
-                    .map_err(|e| (2, format!("cannot start shrink session: {e:?}")))?;
-                let again = drive_session(&mut checker, session)?;
-                if again.counterexample.is_some() {
-                    result.counterexample = again.counterexample;
-                    result.shrink = again.shrink;
-                    result.signature = again.signature;
-                }
-            }
-            // Re-run the final counterexample once so the report carries its observations.
-            let mismatch = match &result.counterexample {
-                Some(case) => {
-                    let actions = actions_of(case)?;
-                    let r = checker.check(&actions)?;
-                    Some(mismatch_json(
-                        serde_json::to_value(case).map_err(|e| (2, e.to_string()))?,
-                        &r,
-                    ))
-                }
-                None => None,
-            };
-            let status = status_name(&result.status);
-            let code = match result.status {
-                TestStatus::Passed => 0,
-                TestStatus::Failed => 1,
-                _ => 2,
-            };
-            (
-                code,
-                json!({
-                    "mode": "property", "model": name, "status": status, "seed": result.seed,
-                    "cases": result.cases, "attempts": result.attempts, "skips": result.skips,
-                    "reason": result.reason, "shrink": result.shrink, "signature": result.signature,
-                    "counterexample": result.counterexample, "mismatch": mismatch,
-                }),
-            )
-        }
+        Mode::EdgeCover => run_edge_cover(&mut checker, &model)?,
+        Mode::Replay(path) => run_replay(&mut checker, &model.name, path)?,
+        Mode::Property => run_property(&mut checker, &model, &o)?,
     };
-    checker.driver.close();
+    checker.driver.close()?;
     let text = serde_json::to_string_pretty(&report).expect("serializable report");
     if let Some(path) = &o.report {
         std::fs::write(path, &text).map_err(|e| (2, format!("cannot write {path}: {e}")))?;
     }
     println!("{text}");
     Ok(code)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use idealis_core::{Step, Trace};
+
+    fn failing_at(action: Value) -> ConformanceResult {
+        ConformanceResult {
+            status: Status::Mismatch,
+            checked_steps: 1,
+            actual: Value::Null,
+            expected: vec![],
+            trace: Trace {
+                format: "modelt.portable-trace".into(),
+                version: 1,
+                model: "m".into(),
+                initial: Value::Null,
+                steps: vec![Step {
+                    action,
+                    observation: Value::Null,
+                }],
+            },
+        }
+    }
+
+    #[test]
+    fn short_signatures_are_the_canonical_action() {
+        let s = signature(&failing_at(Value::String("inc".into())));
+        assert_eq!(s, r#"{"type":"string","value":"inc"}"#);
+    }
+
+    #[test]
+    fn long_signatures_are_hashed() {
+        let s = signature(&failing_at(Value::String("x".repeat(300))));
+        assert!(s.starts_with("sha256:"), "{s}");
+        assert_eq!(s.len(), "sha256:".len() + 64);
+    }
 }

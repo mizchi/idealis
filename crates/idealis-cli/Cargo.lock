@@ -97,12 +97,14 @@ dependencies = [
  "rtla-compiler",
  "rtlc",
  "serde_json",
+ "sha2",
 ]
 
 [[package]]
 name = "idealis-connect"
 version = "0.0.1"
 dependencies = [
+ "idealis-core",
  "serde",
  "serde_json",
 ]
