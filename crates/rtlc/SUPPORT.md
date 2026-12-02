@@ -43,6 +43,8 @@
 
 - [x] packed関数の内部hashはdomain/payload/型saltをfmix64で混合する。公式C++の7出力、固定4,096値の分布、Bool/Intの衝突で完全比較とcanonical identityを検査する。汎用関数のhashと公開Value/IRは維持する。
 
+- [x] 値の全順序（`total`）と比較可能性（`comparable`）は、左右が同じScalar（同じ参照）なら子を辿らずにEqual・Okを返す。値はhash-consingされ、同じ参照は同じ内容なので、返す値・誤り・workは変わらない。共有された幅の広い子を持つ値の比較は、共有の子の幅に依らない呼び出し回数になる（`src/safety_comparison_tests.rs`）。
+
 - [x] immutableなprogramのData式をslotへ登録し、Arenaごとに初回成功後のScalarをcacheする。未評価分岐の値を先に評価せず、失敗・状態依存式をcacheしない。未登録の式は従来の評価へ戻り、workerのlocal Refはmergeでremapする。
 - [x] Data式のslot索引では内部address専用hashと完全なkey比較を使う。ユーザー値・集合・関数・探索状態のhashと等価性、lazy評価・work課金は変更しない。
 - [x] 連続するbindの後続が読まない束縛を持つ場合、読む束縛の値の組ごとに後続を一度だけ評価し、同じ組では記録したsuccessor列を同じ順序でvisitorへ渡し直す。状態・生成数・反例・探索順を維持する。再生では継続の入口とsuccessorごとに1 workを課金し、workは変更前を超えない。計画はPreparedProgramがprogramの持つbranchにだけ作り、複製したbranchとENABLEDを含む後続は従来の評価へ戻す。記録は1回の展開の中だけで使い、継続とsuccessorの件数に上限を持ち、再生のない並びでは記録をやめる。

@@ -1,0 +1,52 @@
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.70s
+     Running unittests src/lib.rs (crates/rtlc/target/debug/build/rtlc/91da3cc284ddf6cd/out/rtlc-91da3cc284ddf6cd)
+
+running 6 tests
+test safety_comparison_tests::a_difference_after_a_shared_component_is_still_ordered_and_refused ... ok
+test safety_comparison_tests::an_identical_value_is_equal_and_comparable_to_itself ... ok
+test safety_comparison_tests::comparable_of_two_tuples_sharing_a_wide_component_visits_a_constant_number_of_values ... FAILED
+test safety_comparison_tests::total_of_two_tuples_sharing_a_wide_component_visits_five_values ... FAILED
+test safety_comparison_tests::building_a_set_of_tuples_sharing_a_wide_component_costs_the_same_at_any_width ... FAILED
+test safety_comparison_tests::searching_tuples_sharing_a_wide_component_costs_the_same_at_any_width ... FAILED
+
+failures:
+
+---- safety_comparison_tests::comparable_of_two_tuples_sharing_a_wide_component_visits_a_constant_number_of_values stdout ----
+
+thread 'safety_comparison_tests::comparable_of_two_tuples_sharing_a_wide_component_visits_a_constant_number_of_values' (433094560) panicked at src/safety_comparison_tests.rs:54:9:
+assertion `left == right` failed: width 16
+  left: (84, 5)
+ right: (4, 5)
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+---- safety_comparison_tests::total_of_two_tuples_sharing_a_wide_component_visits_five_values stdout ----
+
+thread 'safety_comparison_tests::total_of_two_tuples_sharing_a_wide_component_visits_five_values' (433094562) panicked at src/safety_comparison_tests.rs:42:9:
+assertion `left == right` failed: width 16
+  left: (85, 0)
+ right: (5, 0)
+
+---- safety_comparison_tests::building_a_set_of_tuples_sharing_a_wide_component_costs_the_same_at_any_width stdout ----
+
+thread 'safety_comparison_tests::building_a_set_of_tuples_sharing_a_wide_component_costs_the_same_at_any_width' (433094559) panicked at src/safety_comparison_tests.rs:74:5:
+assertion `left == right` failed
+  left: (179368, 35)
+ right: (2968, 35)
+
+---- safety_comparison_tests::searching_tuples_sharing_a_wide_component_costs_the_same_at_any_width stdout ----
+
+thread 'safety_comparison_tests::searching_tuples_sharing_a_wide_component_costs_the_same_at_any_width' (433094561) panicked at src/safety_comparison_tests.rs:94:9:
+assertion `left == right` failed: 40
+  left: (true, (15375, 0))
+ right: (true, (255, 0))
+
+
+failures:
+    safety_comparison_tests::building_a_set_of_tuples_sharing_a_wide_component_costs_the_same_at_any_width
+    safety_comparison_tests::comparable_of_two_tuples_sharing_a_wide_component_visits_a_constant_number_of_values
+    safety_comparison_tests::searching_tuples_sharing_a_wide_component_costs_the_same_at_any_width
+    safety_comparison_tests::total_of_two_tuples_sharing_a_wide_component_visits_five_values
+
+test result: FAILED. 2 passed; 4 failed; 0 ignored; 0 measured; 208 filtered out; finished in 0.04s
+
+error: test failed, to rerun pass `--lib`
