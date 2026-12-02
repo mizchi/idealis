@@ -266,6 +266,11 @@ const expression = (input: unknown, depth: number, version: 1 | 2): void => {
       if (typeof input.next !== "boolean")
         throw new PortableCoreError("protocol", "Invalid compiled read");
       return;
+    case "interval":
+      fields(input, ["op", "lower", "upper"]);
+      expression(input.lower, child, version);
+      expression(input.upper, child, version);
+      return;
     case "set":
     case "tuple":
       fields(input, ["op", "values"]);

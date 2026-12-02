@@ -48,13 +48,13 @@ captureは自由なlexical bindingの集合を、束縛の宣言順へ並べる�
 
 ## 評価と検証
 
-callはactualの式とcallerのimmutableなlexical frame（locals、parameter / captureのthunk、EXCEPTのold）を持つ新しいframeを作る。parameter / captureは読むたびに要求として課金し、元の引数（式がparameter / captureそのものでない引数）の値は、条件がそろうときだけframeの寿命の間再利用する。条件は、prime・ENABLED・temporal atom・membershipの用途の外であること、評価の間にnextを読まないこと、値が平らで節の数が256以下であること。転送だけの引数はhopごとに判定と課金をしてから、着いた先の元の引数の記録だけが当たる。current / next / primeはlexical frameへ固定せず、読んだ時点の動的contextを使う。定義本体の外側oldは直接読めず、明示captureが必要。ENABLEDのfresh next列挙と短絡順は従来どおり。
+callはactualの式とcallerのimmutableなlexical frame（locals、parameter / captureのthunk、EXCEPTのold）を持つ新しいframeを作る。parameter / captureは読むたびに要求として課金し、元の引数（式がparameter / captureそのものでない引数）の値は、条件がそろうときだけframeの寿命の間再利用する。条件は、prime・ENABLED・temporal atom・membershipの用途の外であること、評価の間にnextを読まないこと、値が平らで節の数が256以下であること。転送だけの引数はhopごとに判定と課金をしてから、着いた先の元の引数の記録だけが当たる。引数がなくcaptureを持つ呼び出し（LETの値）も、同じ条件で、captureが着く元の引数と局所の束縛・EXCEPTの`@`の値を鍵にして、(定義, 用途)ごとに1つ記録する。記録の場所は、元の引数を持つframeのうち呼び出し側に最も近いもので、frameと一緒に解放される。再帰する定義、captureのない呼び出し、鍵を求められないcaptureは対象にしない。current / next / primeはlexical frameへ固定せず、読んだ時点の動的contextを使う。定義本体の外側oldは直接読めず、明示captureが必要。ENABLEDのfresh next列挙と短絡順は従来どおり。
 
 動的評価の入れ子は、再帰しない経路で256段までを受理し、深さ256に達する入力を検査時の`Safety evaluation nesting exceeds 256`（protocolエラー）で拒否する。引数が`Parameter` / `Capture`だけの転送は、段ごとの再帰ではなく1つのloopでたどる。hopごとに`consume(1)`と深さの判定を行い、work・エラーの順序は変えない。hopは評価の再帰の段ではなく転送の段に積み、再帰しない経路の256は評価の再帰の段だけと比べる。再帰する定義に入った経路は、転送を含めた2つの段の合計（転送を段ごとに数えた深さ）が128に達すると`bounded / evaluation`になり、この上限は変えない。葉の検査・ENABLEDのsubscriptの見積もり・遅延関数のsnapshotも合計を使う。256段の評価に必要なnativeのstackは、releaseで2 MiB、debugで8 MiBのthreadが要件で、並列検査のworkerのthreadは8 MiBを明示して確保する。Wasmは線形メモリのstackが尽きる前に型付きの拒否を返す。
 
-v2のmembership descriptorでは、単一のrange bindingとそのslotだけを返す`map-set`を整数区間として検査する。`tupleSize`を持たないidentity形だけを対象とし、区間を列挙せず両端を評価する。空区間、model value、整数以外の診断は従来のrange所属と同じ順に処理する。v2のIF/CASEで選ばれたmembership結果へも用途を保ち、条件と選択枝を毎回評価する。未選択枝を評価せず、通常の値としての`map-set`とv1の評価は列挙を維持する。
+v1/v2のmembership descriptorでは、単一のrange bindingとそのslotだけを返す`map-set`を列挙せずに検査する。`tupleSize`を持たないidentity形だけを対象とし、両端を評価する。所属用IRの`interval`はTLA+の整数区間`a..b`を表す。和・差では、有限集合や`interval`に対するTLCの先行評価を行い、列挙のworkを事前に計上する。空区間、model value、整数以外の診断は従来のrange所属と同じ順に処理する。v2のIF/CASEで選ばれたmembership結果へも用途を保ち、条件と選択枝を毎回評価する。通常の値としての`map-set`は列挙を維持する。
 
-call entryと引数・captureの要求時にそれぞれ`Arena::consume(1)`へ課金する。直接評価`Id(Id(TRUE))`は4 workで、maxWork 3 / 4 / 5は枯渇 / 成功 / 成功となる。探索の既存費用は別に加算する。枯渇はbounded / reason:workで、上限を超えない。再利用した値の要求（hit）も1 workで、`Id(Id(TRUE))`の4 workは変わらない。membership descriptorもcallを毎回通し、記録でこの課金を省略しない。
+call entryと引数・captureの要求時にそれぞれ`Arena::consume(1)`へ課金する。直接評価`Id(Id(TRUE))`は4 workで、maxWork 3 / 4 / 5は枯渇 / 成功 / 成功となる。探索の既存費用は別に加算する。枯渇はbounded / reason:workで、上限を超えない。再利用した値の要求（hit）も1 workで、`Id(Id(TRUE))`の4 workは変わらない。LETの値の記録のhitも、call entryの1 workだけを課金し、本体の評価とその中のcaptureの要求を省く。membership descriptorもcallを毎回通し、記録でこの課金を省略しない。
 
 定義graphを先に検証し、明示再帰の強連結成分を固定点で解析する。phase別の受理条件・formalへの依存とconstant / context-free metadataをactualとcaptureへ合成する。callを葉として判定しない。frontend nesting 40、checkerの定義内expression深さ48、値深さ64、TS decoder深さ128は変更しない。call graphの経路長を定義内の式深さとして加算しない。v2の動的な式・membership・branch・binder評価は別に、再帰しない経路は入れ子256まで、再帰する定義に入った経路は入れ子128までとし、再帰経路の超過はbounded/evaluation、通常の不正な深さはprotocolエラーにする。引数の値の記録はframeの寿命に限る。引数・captureなしの呼び出し内で別の非再帰・閉じた引数なし定義を読む場合、状態・次状態・引数・captureに依存しない（定義の中の束縛は持てる）小さい成功値を検査中のArenaで再利用する。関数位置（`T[x]`・`DOMAIN T`）の参照は呼び出し側のframeを問わず、遅延関数のkey集合・本体・評価の深さの差を同じArenaに記録し、hitではそこから関数を作り直す。keyごとの値と、引数のframeを持つ遅延関数・record / tupleの中の関数・エラー・次状態を読んだ評価、再帰する定義の中で評価した遅延関数の頭は記録しない。prime・ENABLED・temporal atomではこの記録を使わず、hitにもcall entryの1 workを課金する。
 
@@ -64,7 +64,7 @@ v2のfrontendは、同じ種類の`And`（または`Or`）が直接の項にな�
 
 ## 検証範囲
 
-rtlc unit testsは不正IR、frame-local slot、直接評価のwork境界を検査する。operator-sharing cohortではTS/Rustが生成するv2を保存済みTLCログと照合し、chain、binder、lexical capture、未使用 / 使用引数、prime、ENABLEDを検査する。両frontendの正規化後構造、native / Wasmの完全応答、定義数・call edge数・serialized bytesの線形増加も検査する。定数の両枝を評価するchainと、引数を繰り返し読む層状の定義では、対象の記録によりworkが層の数に線形となる。必要な予算を下回る場合はbounded / workとなる。閉じた引数なし定義を関数位置で繰り返し参照する入力（`SetAsFun`の引数なし定義を含む）では、頭の評価の費用は参照の数によらず1回で、work差は頭の大きさに対して参照1回分となる。参照しないkeyのエラーと、重複keyの`SetAsFun`の拒否は変わらない。
+rtlc unit testsは不正IR、frame-local slot、直接評価のwork境界を検査する。operator-sharing cohortではTS/Rustが生成するv2を保存済みTLCログと照合し、chain、binder、lexical capture、未使用 / 使用引数、prime、ENABLEDを検査する。両frontendの正規化後構造、native / Wasmの完全応答、定義数・call edge数・serialized bytesの線形増加も検査する。定数の両枝を評価するchainと、引数を繰り返し読む層状の定義では、対象の記録によりworkが層の数に線形となる。parameterや局所の束縛に依る引数なしLETを段に重ね、前の段を複数回読む定義でも、captureの元の引数ごとの記録によりworkが段の数に線形となる。必要な予算を下回る場合はbounded / workとなる。閉じた引数なし定義を関数位置で繰り返し参照する入力（`SetAsFun`の引数なし定義を含む）では、頭の評価の費用は参照の数によらず1回で、work差は頭の大きさに対して参照1回分となる。参照しないkeyのエラーと、重複keyの`SetAsFun`の拒否は変わらない。
 
 UNCHANGED・ENABLED・SPECIFICATION subscriptのtuple別名展開は、v1と同じ入れ子の数え方で40を超える入力を拒否し、受理する集合を、次に述べるUNCHANGEDの限界を除いてv1に一致させる。UNCHANGED・ENABLEDの展開はleafが後段の枝の上限と同じ256個を超える入力も拒否する。v2はtuple別名の連鎖`Vn == <<V(n-1), V(n-1)>>`に対する`UNCHANGED Vn`を、n=7（展開後のleafが128個）まで受理し、n=8（leafが256個）を検査時に`Safety evaluation nesting exceeds 256`で拒否する。v1はn=8まで受理し、n=9以上はv1・v2とも`Safety branch exceeds 256 steps`で拒否する。これは測定した現在のv2の限界で、原因は調べていない。
 

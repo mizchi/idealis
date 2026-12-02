@@ -2,6 +2,8 @@
 
 実験の実装・計測・再生は [experiments/](experiments/)、回帰テストは [tests/](../tests/)、固定入力・期待値は [fixtures/](../fixtures/) に置く。実行時にケースを生成するコードは実験に含める。保存済みの計画・実行結果・考察は記録時のパスを保持する。
 
+[0136: 引数のない LET の値の再利用](iterations/0136-let-values.md)は、operator や action の本体の中で parameter や局所の束縛に依る引数なしの LET の値を、capture の元の引数ごとに frame の寿命の間だけ再利用した。LET を段に重ねた再現の入力（D=4〜7）で work が 2.9 億〜246 億から 280 万〜424 万に下がり、状態・生成は変わらなかった。人工故障 10 件の検出、4 経路・並列・stack・Wasm の上端、Criterion と確保の予算で検査した。
+
 [0135: 引数なしで閉じた定義の関数位置の参照](iterations/0135-nullary-function-memo.md)は、閉じた引数なし定義の遅延関数の頭（key の集合と本体）を検査中に再利用し、`SetAsFun` を参照する入力の work を、`Repro` で before の 1/83〜1/331、`ReproFew` で 1/24.5〜1/28.4 にした。状態・生成・エラーの文言は変えず、F1b〜F5 の人工故障と TLC の対照を記録した。
 
 [0138: 集合演算子の所属判定](iterations/0138-set-operator-membership.md)は、`Arena::contains` を、model value のない arena の空でない集合に限り二分探索にし、`\cup` / `\cap` / `\` / `\subseteq` の O(n·m) を O(n log m) にした。TLC 1.7.4 と 91 入力を比べ、誤りの文言・work・応答の差は 0、人工故障 6 件の検出、再現の user CPU は `\cap` 11.58→1.55 秒・全部 22.37→4.26 秒（TLC 4.20 秒）、Criterion の 14 関数は 0.982〜1.037 を記録した。

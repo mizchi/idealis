@@ -322,6 +322,7 @@ pub(crate) fn module(input: &Module, names: &mut BTreeMap<String, String>) -> Re
             depth: 0,
             namespaces: BTreeMap::new(),
             translated: BTreeSet::new(),
+            enabled_aliases: BTreeSet::new(),
         },
         active: BTreeMap::new(),
         depth: 0,

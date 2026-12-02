@@ -21,9 +21,151 @@ pub(crate) struct Rewriter {
     pub depth: usize,
     pub namespaces: BTreeMap<String, usize>,
     pub translated: BTreeSet<String>,
+    pub enabled_aliases: BTreeSet<String>,
 }
 
 impl Rewriter {
+    // TLC ENABLED binds the original variable symbols in its witness even
+    // when two of them read the same current variable after INSTANCE.
+    fn enabled_alias_witness(
+        &mut self,
+        value: &Expression,
+        names: &Names,
+    ) -> Result<Option<Expression>> {
+        fn prime_name(value: &Expression) -> Option<&str> {
+            let E::Prime { expression } = &value.node else {
+                return None;
+            };
+            let E::Identifier { name } = &expression.node else {
+                return None;
+            };
+            Some(name)
+        }
+        fn primes(value: &Expression) -> Vec<&Expression> {
+            use crate::analysis::{Node, analysis_children};
+            let mut pending = vec![value];
+            let mut result = vec![];
+            while let Some(value) = pending.pop() {
+                if matches!(value.node, E::Prime { .. }) {
+                    result.push(value);
+                } else {
+                    pending.extend(
+                        analysis_children(Node::Source(value))
+                            .into_iter()
+                            .filter_map(|edge| match edge.node {
+                                Node::Source(child) => Some(child),
+                                _ => None,
+                            }),
+                    );
+                }
+            }
+            result
+        }
+        if self.enabled_aliases.is_empty() {
+            return Ok(None);
+        }
+        let mut seen = BTreeMap::new();
+        let mut collision = false;
+        for prime in primes(value) {
+            if let Some(symbol) = prime_name(prime)
+                && self.enabled_aliases.contains(symbol)
+                && let Some(Expression {
+                    node: E::Identifier { name },
+                    ..
+                }) = names.get(symbol)
+            {
+                collision |= seen
+                    .insert(name, symbol.to_owned())
+                    .is_some_and(|prior| prior != symbol);
+            }
+        }
+        if !collision {
+            return Ok(None);
+        }
+        let mut operands = vec![];
+        let mut pending = vec![value];
+        while let Some(operand) = pending.pop() {
+            if let E::And {
+                operands: nested, ..
+            } = &operand.node
+            {
+                pending.extend(nested.iter().rev());
+            } else {
+                operands.push(operand);
+            }
+        }
+        let mut bound = BTreeMap::<String, String>::new();
+        let mut steps = vec![];
+        for operand in operands {
+            let location = operand.location;
+            let assignment = match &operand.node {
+                E::Apply { operator, args } if operator == "=" && args.len() == 2 => {
+                    prime_name(&args[0])
+                        .map(|symbol| (symbol, &args[1]))
+                        .or_else(|| prime_name(&args[1]).map(|symbol| (symbol, &args[0])))
+                }
+                _ => None,
+            };
+            if let Some((symbol, rhs)) = assignment
+                && self.enabled_aliases.contains(symbol)
+                && names
+                    .get(symbol)
+                    .is_some_and(|value| matches!(value.node, E::Identifier { .. }))
+                && primes(rhs).is_empty()
+            {
+                if let Some(local) = bound.get(symbol) {
+                    steps.push((
+                        None,
+                        Expression {
+                            location,
+                            node: E::Apply {
+                                operator: "=".into(),
+                                args: vec![identifier(local, location), rhs.clone()],
+                            },
+                        },
+                    ));
+                } else {
+                    let local = self.fresh();
+                    bound.insert(symbol.to_owned(), local.clone());
+                    steps.push((Some(local), rhs.clone()));
+                }
+            } else if primes(operand).is_empty() {
+                steps.push((None, operand.clone()));
+            } else {
+                return unsupported(
+                    "ENABLED with aliased INSTANCE variables requires conjunctive assignments and state predicates",
+                );
+            }
+        }
+        let mut body = identifier("TRUE", value.location);
+        for (binding, expression) in steps.into_iter().rev() {
+            let location = expression.location;
+            body = Expression {
+                location,
+                node: if let Some(name) = binding {
+                    E::Exists {
+                        bounds: vec![Bound {
+                            pattern: Pattern::Name { name },
+                            set: Expression {
+                                location,
+                                node: E::SetEnumeration {
+                                    elements: vec![expression],
+                                },
+                            },
+                        }],
+                        body: Box::new(body),
+                    }
+                } else {
+                    E::And {
+                        operands: vec![expression, body],
+                        is_bulleted: false,
+                    }
+                },
+            };
+        }
+        Ok(Some(body))
+    }
+
     fn qualifier_arguments(&self, name: &str) -> Result<()> {
         for (index, _) in name.match_indices('!') {
             if self
@@ -456,9 +598,16 @@ impl Rewriter {
                     self.expression(operand, names)?;
                 }
             }
+            E::Enabled { expression } => {
+                if let Some(mut witness) = self.enabled_alias_witness(expression, names)? {
+                    self.expression(&mut witness, names)?;
+                    **expression = witness;
+                } else {
+                    self.expression(expression, names)?;
+                }
+            }
             E::Prime { expression }
             | E::Unchanged { expression }
-            | E::Enabled { expression }
             | E::Always { expression }
             | E::Eventually { expression } => self.expression(expression, names)?,
             E::If {

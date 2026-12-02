@@ -1,0 +1,2006 @@
+✔ call by need V1 1 costs exactly 10 on TS frontend to Wasm (17.948375ms)
+✔ call by need V1 2 costs exactly 13 on TS frontend to Wasm (1.472792ms)
+✔ call by need V1 6 costs exactly 25 on TS frontend to Wasm (2.190834ms)
+✔ call by need V1 10 costs exactly 37 on TS frontend to Wasm (2.405333ms)
+✔ call by need V1 14 costs exactly 49 on TS frontend to Wasm (2.732542ms)
+✔ call by need V1 18 costs exactly 61 on TS frontend to Wasm (3.851209ms)
+✔ call by need V1 22 costs exactly 73 on TS frontend to Wasm (3.262541ms)
+✔ call by need V2 1 costs exactly 32 on TS frontend to Wasm (3.166167ms)
+✔ call by need V2 2 costs exactly 49 on TS frontend to Wasm (1.081167ms)
+✔ call by need V2 4 costs exactly 83 on TS frontend to Wasm (1.48925ms)
+✔ call by need V2 6 costs exactly 117 on TS frontend to Wasm (1.483875ms)
+✔ call by need V2 8 costs exactly 151 on TS frontend to Wasm (2.064167ms)
+✖ call by need V4 1 costs exactly 47 on TS frontend to Wasm (1.82ms)
+✖ call by need V4 2 costs exactly 79 on TS frontend to Wasm (1.14975ms)
+✖ call by need V4 3 costs exactly 111 on TS frontend to Wasm (0.953584ms)
+✖ call by need V4 4 costs exactly 143 on TS frontend to Wasm (0.929166ms)
+✖ call by need V4 5 costs exactly 175 on TS frontend to Wasm (1.424792ms)
+✔ call by need V3 1 costs exactly 8 on TS frontend to Wasm (0.586041ms)
+✔ call by need V3 2 costs exactly 10 on TS frontend to Wasm (0.653208ms)
+✔ call by need V3 6 costs exactly 18 on TS frontend to Wasm (1.199375ms)
+✔ call by need V3 10 costs exactly 26 on TS frontend to Wasm (1.299917ms)
+✔ call by need V3 14 costs exactly 34 on TS frontend to Wasm (1.632625ms)
+✔ call by need V3 18 costs exactly 42 on TS frontend to Wasm (1.847333ms)
+✔ call by need V3 22 costs exactly 50 on TS frontend to Wasm (2.32375ms)
+✔ call by need V3 35 costs exactly 76 on TS frontend to Wasm (3.935333ms)
+✔ call by need V3 36 costs exactly 78 on TS frontend to Wasm (4.262166ms)
+✔ call by need V1 26 costs exactly 85 on TS frontend to Wasm (3.455125ms)
+✔ call by need V1 30 costs exactly 97 on TS frontend to Wasm (3.281584ms)
+✔ call by need V1 31 costs exactly 100 on TS frontend to Wasm (3.334542ms)
+✔ call by need V1 83 costs exactly 256 on TS frontend to Wasm (8.250458ms)
+✔ call by need V1 84 costs exactly 259 on TS frontend to Wasm (9.45975ms)
+✔ call by need V2 10 costs exactly 185 on TS frontend to Wasm (2.635333ms)
+✔ call by need V2 11 costs exactly 202 on TS frontend to Wasm (1.986916ms)
+✔ call by need V2 12 costs exactly 219 on TS frontend to Wasm (3.083167ms)
+✔ call by need V2 41 costs exactly 712 on TS frontend to Wasm (6.540875ms)
+✖ call by need V4 6 costs exactly 207 on TS frontend to Wasm (1.45675ms)
+✖ call by need V4 25 costs exactly 815 on TS frontend to Wasm (2.617958ms)
+✔ call by need V1 1 costs exactly 10 on TS frontend to native (9.774209ms)
+✔ call by need V1 2 costs exactly 13 on TS frontend to native (0.919958ms)
+✔ call by need V1 6 costs exactly 25 on TS frontend to native (2.374375ms)
+✔ call by need V1 10 costs exactly 37 on TS frontend to native (1.64325ms)
+✔ call by need V1 14 costs exactly 49 on TS frontend to native (1.738833ms)
+✔ call by need V1 18 costs exactly 61 on TS frontend to native (2.359542ms)
+✔ call by need V1 22 costs exactly 73 on TS frontend to native (2.817834ms)
+✔ call by need V2 1 costs exactly 32 on TS frontend to native (1.161458ms)
+✔ call by need V2 2 costs exactly 49 on TS frontend to native (1.568166ms)
+✔ call by need V2 4 costs exactly 83 on TS frontend to native (1.849334ms)
+✔ call by need V2 6 costs exactly 117 on TS frontend to native (1.730625ms)
+✔ call by need V2 8 costs exactly 151 on TS frontend to native (1.741667ms)
+✖ call by need V4 1 costs exactly 47 on TS frontend to native (0.928208ms)
+✖ call by need V4 2 costs exactly 79 on TS frontend to native (1.33175ms)
+✖ call by need V4 3 costs exactly 111 on TS frontend to native (0.922833ms)
+✖ call by need V4 4 costs exactly 143 on TS frontend to native (0.974541ms)
+✖ call by need V4 5 costs exactly 175 on TS frontend to native (0.901417ms)
+✔ call by need V3 1 costs exactly 8 on TS frontend to native (0.724333ms)
+✔ call by need V3 2 costs exactly 10 on TS frontend to native (0.513458ms)
+✔ call by need V3 6 costs exactly 18 on TS frontend to native (0.823958ms)
+✔ call by need V3 10 costs exactly 26 on TS frontend to native (1.098166ms)
+✔ call by need V3 14 costs exactly 34 on TS frontend to native (1.514958ms)
+✔ call by need V3 18 costs exactly 42 on TS frontend to native (1.818625ms)
+✔ call by need V3 22 costs exactly 50 on TS frontend to native (2.359667ms)
+✔ call by need V3 35 costs exactly 76 on TS frontend to native (2.959916ms)
+✔ call by need V3 36 costs exactly 78 on TS frontend to native (3.010667ms)
+✔ call by need V1 26 costs exactly 85 on TS frontend to native (2.545792ms)
+✔ call by need V1 30 costs exactly 97 on TS frontend to native (3.076042ms)
+✔ call by need V1 31 costs exactly 100 on TS frontend to native (3.075042ms)
+✔ call by need V1 83 costs exactly 256 on TS frontend to native (7.44475ms)
+✔ call by need V1 84 costs exactly 259 on TS frontend to native (7.414042ms)
+✔ call by need V2 10 costs exactly 185 on TS frontend to native (1.557417ms)
+✔ call by need V2 11 costs exactly 202 on TS frontend to native (1.723209ms)
+✔ call by need V2 12 costs exactly 219 on TS frontend to native (1.821958ms)
+✔ call by need V2 41 costs exactly 712 on TS frontend to native (5.246584ms)
+✖ call by need V4 6 costs exactly 207 on TS frontend to native (1.161292ms)
+✖ call by need V4 25 costs exactly 815 on TS frontend to native (2.302875ms)
+✔ call by need V1 1 costs exactly 10 on Rust frontend Wasm (12.308458ms)
+✔ call by need V1 2 costs exactly 13 on Rust frontend Wasm (1.069959ms)
+✔ call by need V1 6 costs exactly 25 on Rust frontend Wasm (1.232583ms)
+✔ call by need V1 10 costs exactly 37 on Rust frontend Wasm (1.623208ms)
+✔ call by need V1 14 costs exactly 49 on Rust frontend Wasm (2.099625ms)
+✔ call by need V1 18 costs exactly 61 on Rust frontend Wasm (2.899541ms)
+✔ call by need V1 22 costs exactly 73 on Rust frontend Wasm (3.239958ms)
+✔ call by need V2 1 costs exactly 32 on Rust frontend Wasm (1.422542ms)
+✔ call by need V2 2 costs exactly 49 on Rust frontend Wasm (1.107417ms)
+✔ call by need V2 4 costs exactly 83 on Rust frontend Wasm (1.632833ms)
+✔ call by need V2 6 costs exactly 117 on Rust frontend Wasm (1.817833ms)
+✔ call by need V2 8 costs exactly 151 on Rust frontend Wasm (2.556375ms)
+✖ call by need V4 1 costs exactly 47 on Rust frontend Wasm (1.420958ms)
+✖ call by need V4 2 costs exactly 79 on Rust frontend Wasm (0.9645ms)
+✖ call by need V4 3 costs exactly 111 on Rust frontend Wasm (1.019458ms)
+✖ call by need V4 4 costs exactly 143 on Rust frontend Wasm (1.035583ms)
+✖ call by need V4 5 costs exactly 175 on Rust frontend Wasm (1.431666ms)
+✔ call by need V3 1 costs exactly 8 on Rust frontend Wasm (0.649375ms)
+✔ call by need V3 2 costs exactly 10 on Rust frontend Wasm (0.559041ms)
+✔ call by need V3 6 costs exactly 18 on Rust frontend Wasm (0.956375ms)
+✔ call by need V3 10 costs exactly 26 on Rust frontend Wasm (1.173875ms)
+✔ call by need V3 14 costs exactly 34 on Rust frontend Wasm (1.537875ms)
+✔ call by need V3 18 costs exactly 42 on Rust frontend Wasm (2.035958ms)
+✔ call by need V3 22 costs exactly 50 on Rust frontend Wasm (2.526167ms)
+✔ call by need V3 35 costs exactly 76 on Rust frontend Wasm (3.370084ms)
+✔ call by need V3 36 costs exactly 78 on Rust frontend Wasm (2.766167ms)
+✔ call by need V1 26 costs exactly 85 on Rust frontend Wasm (2.235625ms)
+✔ call by need V1 30 costs exactly 97 on Rust frontend Wasm (2.303125ms)
+✔ call by need V1 31 costs exactly 100 on Rust frontend Wasm (2.396416ms)
+✔ call by need V1 83 costs exactly 256 on Rust frontend Wasm (5.569833ms)
+✔ call by need V1 84 costs exactly 259 on Rust frontend Wasm (5.574917ms)
+✔ call by need V2 10 costs exactly 185 on Rust frontend Wasm (1.305625ms)
+✔ call by need V2 11 costs exactly 202 on Rust frontend Wasm (1.294167ms)
+✔ call by need V2 12 costs exactly 219 on Rust frontend Wasm (1.364541ms)
+✔ call by need V2 41 costs exactly 712 on Rust frontend Wasm (3.55525ms)
+✖ call by need V4 6 costs exactly 207 on Rust frontend Wasm (0.972958ms)
+✖ call by need V4 25 costs exactly 815 on Rust frontend Wasm (1.449291ms)
+✔ call by need V1 1 costs exactly 10 on Rust frontend native (2.427917ms)
+✔ call by need V1 2 costs exactly 13 on Rust frontend native (0.473333ms)
+✔ call by need V1 6 costs exactly 25 on Rust frontend native (0.707042ms)
+✔ call by need V1 10 costs exactly 37 on Rust frontend native (0.809083ms)
+✔ call by need V1 14 costs exactly 49 on Rust frontend native (1.095792ms)
+✔ call by need V1 18 costs exactly 61 on Rust frontend native (1.247292ms)
+✔ call by need V1 22 costs exactly 73 on Rust frontend native (1.533958ms)
+✔ call by need V2 1 costs exactly 32 on Rust frontend native (0.55875ms)
+✔ call by need V2 2 costs exactly 49 on Rust frontend native (0.592625ms)
+✔ call by need V2 4 costs exactly 83 on Rust frontend native (0.651541ms)
+✔ call by need V2 6 costs exactly 117 on Rust frontend native (0.841916ms)
+✔ call by need V2 8 costs exactly 151 on Rust frontend native (0.911167ms)
+✖ call by need V4 1 costs exactly 47 on Rust frontend native (0.480292ms)
+✖ call by need V4 2 costs exactly 79 on Rust frontend native (0.448167ms)
+✖ call by need V4 3 costs exactly 111 on Rust frontend native (0.50675ms)
+✖ call by need V4 4 costs exactly 143 on Rust frontend native (0.531292ms)
+✖ call by need V4 5 costs exactly 175 on Rust frontend native (0.643208ms)
+✔ call by need V3 1 costs exactly 8 on Rust frontend native (0.356583ms)
+✔ call by need V3 2 costs exactly 10 on Rust frontend native (0.32275ms)
+✔ call by need V3 6 costs exactly 18 on Rust frontend native (0.480167ms)
+✔ call by need V3 10 costs exactly 26 on Rust frontend native (0.622042ms)
+✔ call by need V3 14 costs exactly 34 on Rust frontend native (0.79475ms)
+✔ call by need V3 18 costs exactly 42 on Rust frontend native (0.939084ms)
+✔ call by need V3 22 costs exactly 50 on Rust frontend native (1.157625ms)
+✔ call by need V3 35 costs exactly 76 on Rust frontend native (1.746417ms)
+✔ call by need V3 36 costs exactly 78 on Rust frontend native (1.786667ms)
+✔ call by need V1 26 costs exactly 85 on Rust frontend native (1.534916ms)
+✔ call by need V1 30 costs exactly 97 on Rust frontend native (1.670583ms)
+✔ call by need V1 31 costs exactly 100 on Rust frontend native (1.697833ms)
+✔ call by need V1 83 costs exactly 256 on Rust frontend native (4.084875ms)
+✔ call by need V1 84 costs exactly 259 on Rust frontend native (4.295708ms)
+✔ call by need V2 10 costs exactly 185 on Rust frontend native (2.145083ms)
+✔ call by need V2 11 costs exactly 202 on Rust frontend native (1.119792ms)
+✔ call by need V2 12 costs exactly 219 on Rust frontend native (0.998959ms)
+✔ call by need V2 41 costs exactly 712 on Rust frontend native (2.496542ms)
+✖ call by need V4 6 costs exactly 207 on Rust frontend native (0.608125ms)
+✖ call by need V4 25 costs exactly 815 on Rust frontend native (1.017375ms)
+✖ call by need let-previous 1 costs exactly 27 on TS frontend to Wasm (1.0815ms)
+✖ call by need let-previous 2 costs exactly 35 on TS frontend to Wasm (0.764792ms)
+✖ call by need let-previous 4 costs exactly 51 on TS frontend to Wasm (1.050833ms)
+✖ call by need let-previous 6 costs exactly 67 on TS frontend to Wasm (1.807542ms)
+✖ call by need let-previous 8 costs exactly 83 on TS frontend to Wasm (1.865291ms)
+✖ call by need let-two-levels 2 costs exactly 35 on TS frontend to Wasm (0.718958ms)
+✖ call by need let-two-levels 4 costs exactly 51 on TS frontend to Wasm (1.134417ms)
+✖ call by need let-two-levels 6 costs exactly 67 on TS frontend to Wasm (1.2675ms)
+✖ call by need let-two-levels 10 costs exactly 99 on TS frontend to Wasm (1.912042ms)
+✖ call by need let-previous 1 costs exactly 27 on TS frontend to native (1.585625ms)
+✖ call by need let-previous 2 costs exactly 35 on TS frontend to native (0.667792ms)
+✖ call by need let-previous 4 costs exactly 51 on TS frontend to native (0.913459ms)
+✖ call by need let-previous 6 costs exactly 67 on TS frontend to native (1.466417ms)
+✖ call by need let-previous 8 costs exactly 83 on TS frontend to native (1.491375ms)
+✖ call by need let-two-levels 2 costs exactly 35 on TS frontend to native (0.714458ms)
+✖ call by need let-two-levels 4 costs exactly 51 on TS frontend to native (1.136917ms)
+✖ call by need let-two-levels 6 costs exactly 67 on TS frontend to native (1.25325ms)
+✖ call by need let-two-levels 10 costs exactly 99 on TS frontend to native (1.808083ms)
+✖ call by need let-previous 1 costs exactly 27 on Rust frontend Wasm (0.74075ms)
+✖ call by need let-previous 2 costs exactly 35 on Rust frontend Wasm (0.585416ms)
+✖ call by need let-previous 4 costs exactly 51 on Rust frontend Wasm (0.83475ms)
+✖ call by need let-previous 6 costs exactly 67 on Rust frontend Wasm (1.145167ms)
+✖ call by need let-previous 8 costs exactly 83 on Rust frontend Wasm (1.344708ms)
+✖ call by need let-two-levels 2 costs exactly 35 on Rust frontend Wasm (0.552416ms)
+✖ call by need let-two-levels 4 costs exactly 51 on Rust frontend Wasm (0.765542ms)
+✖ call by need let-two-levels 6 costs exactly 67 on Rust frontend Wasm (1.010125ms)
+✖ call by need let-two-levels 10 costs exactly 99 on Rust frontend Wasm (1.506584ms)
+✖ call by need let-previous 1 costs exactly 27 on Rust frontend native (0.928458ms)
+✖ call by need let-previous 2 costs exactly 35 on Rust frontend native (0.513375ms)
+✖ call by need let-previous 4 costs exactly 51 on Rust frontend native (0.752083ms)
+✖ call by need let-previous 6 costs exactly 67 on Rust frontend native (0.737333ms)
+✖ call by need let-previous 8 costs exactly 83 on Rust frontend native (0.832625ms)
+✖ call by need let-two-levels 2 costs exactly 35 on Rust frontend native (0.376792ms)
+✖ call by need let-two-levels 4 costs exactly 51 on Rust frontend native (0.558167ms)
+✖ call by need let-two-levels 6 costs exactly 67 on Rust frontend native (0.706709ms)
+✖ call by need let-two-levels 10 costs exactly 99 on Rust frontend native (1.08375ms)
+✔ call by need V1 85 keeps its evaluation refusal on TS frontend to Wasm (4.434917ms)
+✔ call by need V3 37 keeps its frontend refusal on TS frontend to Wasm (0.711583ms)
+✔ call by need V2 42 keeps its evaluation refusal on TS frontend to Wasm (2.353416ms)
+✔ call by need V4 26 keeps its evaluation refusal on TS frontend to Wasm (1.702708ms)
+✔ call by need V1 85 keeps its evaluation refusal on TS frontend to native (3.78525ms)
+✔ call by need V3 37 keeps its frontend refusal on TS frontend to native (0.660584ms)
+✔ call by need V2 42 keeps its evaluation refusal on TS frontend to native (2.029417ms)
+✔ call by need V4 26 keeps its evaluation refusal on TS frontend to native (1.553ms)
+✔ call by need V1 85 keeps its evaluation refusal on Rust frontend Wasm (3.009083ms)
+✔ call by need V3 37 keeps its frontend refusal on Rust frontend Wasm (0.742083ms)
+✔ call by need V2 42 keeps its evaluation refusal on Rust frontend Wasm (1.705166ms)
+✔ call by need V4 26 keeps its evaluation refusal on Rust frontend Wasm (1.389667ms)
+✔ call by need V1 85 keeps its evaluation refusal on Rust frontend native (2.43ms)
+✔ call by need V3 37 keeps its frontend refusal on Rust frontend native (0.565375ms)
+✔ call by need V2 42 keeps its evaluation refusal on Rust frontend native (1.286042ms)
+✔ call by need V4 26 keeps its evaluation refusal on Rust frontend native (1.013333ms)
+✔ call by need sharing-work-0 costs exactly 8 on TS frontend to Wasm (0.767125ms)
+✔ call by need sharing-work-1 costs exactly 10 on TS frontend to Wasm (0.528125ms)
+✔ call by need sharing-work-2 costs exactly 12 on TS frontend to Wasm (0.365541ms)
+✔ call by need sharing-work-3 costs exactly 14 on TS frontend to Wasm (0.39325ms)
+✔ call by need sharing-work-8 costs exactly 24 on TS frontend to Wasm (0.928208ms)
+✔ call by need sharing-work-60 costs exactly 128 on TS frontend to Wasm (3.771541ms)
+✔ call by need sharing-work-0 costs exactly 8 on TS frontend to native (0.600834ms)
+✔ call by need sharing-work-1 costs exactly 10 on TS frontend to native (0.384625ms)
+✔ call by need sharing-work-2 costs exactly 12 on TS frontend to native (0.381667ms)
+✔ call by need sharing-work-3 costs exactly 14 on TS frontend to native (0.442541ms)
+✔ call by need sharing-work-8 costs exactly 24 on TS frontend to native (0.655041ms)
+✔ call by need sharing-work-60 costs exactly 128 on TS frontend to native (3.490917ms)
+✔ call by need sharing-work-0 costs exactly 8 on Rust frontend Wasm (0.91575ms)
+✔ call by need sharing-work-1 costs exactly 10 on Rust frontend Wasm (0.292041ms)
+✔ call by need sharing-work-2 costs exactly 12 on Rust frontend Wasm (0.291708ms)
+✔ call by need sharing-work-3 costs exactly 14 on Rust frontend Wasm (0.316208ms)
+✔ call by need sharing-work-8 costs exactly 24 on Rust frontend Wasm (0.52425ms)
+✔ call by need sharing-work-60 costs exactly 128 on Rust frontend Wasm (2.614334ms)
+✔ call by need sharing-work-0 costs exactly 8 on Rust frontend native (0.605209ms)
+✔ call by need sharing-work-1 costs exactly 10 on Rust frontend native (0.256833ms)
+✔ call by need sharing-work-2 costs exactly 12 on Rust frontend native (0.253333ms)
+✔ call by need sharing-work-3 costs exactly 14 on Rust frontend native (0.272ms)
+✔ call by need sharing-work-8 costs exactly 24 on Rust frontend native (0.404125ms)
+✔ call by need sharing-work-60 costs exactly 128 on Rust frontend native (1.843917ms)
+✔ call by need P (parallel-expansion input, sequential check) costs exactly 1494 on TS frontend to Wasm (2.750916ms)
+✔ call by need exclusion x-prime keeps its states and generated on TS frontend to Wasm (0.912292ms)
+✔ call by need exclusion x-enabled-arg keeps its states and generated on TS frontend to Wasm (1.074292ms)
+✔ call by need exclusion x-next-init keeps its states and generated on TS frontend to Wasm (0.486ms)
+✔ call by need exclusion x-next-next keeps its states and generated on TS frontend to Wasm (0.385375ms)
+✔ call by need exclusion x-next-nested keeps its states and generated on TS frontend to Wasm (0.375083ms)
+✔ call by need exclusion x-flat keeps its states and generated on TS frontend to Wasm (1.107375ms)
+✔ call by need exclusion x-flat-nested keeps its states and generated on TS frontend to Wasm (0.501583ms)
+✔ call by need exclusion x-locals keeps its states and generated on TS frontend to Wasm (1.290042ms)
+✔ call by need exclusion x-lazy keeps its states and generated on TS frontend to Wasm (0.437541ms)
+✔ call by need P (parallel-expansion input, sequential check) costs exactly 1494 on TS frontend to native (2.199708ms)
+✔ call by need exclusion x-prime keeps its states and generated on TS frontend to native (0.407709ms)
+✔ call by need exclusion x-enabled-arg keeps its states and generated on TS frontend to native (0.367417ms)
+✔ call by need exclusion x-next-init keeps its states and generated on TS frontend to native (0.324666ms)
+✔ call by need exclusion x-next-next keeps its states and generated on TS frontend to native (0.744542ms)
+✔ call by need exclusion x-next-nested keeps its states and generated on TS frontend to native (0.439708ms)
+✔ call by need exclusion x-flat keeps its states and generated on TS frontend to native (0.423542ms)
+✔ call by need exclusion x-flat-nested keeps its states and generated on TS frontend to native (0.534625ms)
+✔ call by need exclusion x-locals keeps its states and generated on TS frontend to native (0.482334ms)
+✔ call by need exclusion x-lazy keeps its states and generated on TS frontend to native (0.292083ms)
+✔ call by need P (parallel-expansion input, sequential check) costs exactly 1494 on Rust frontend Wasm (2.032833ms)
+✔ call by need exclusion x-prime keeps its states and generated on Rust frontend Wasm (1.267625ms)
+✔ call by need exclusion x-enabled-arg keeps its states and generated on Rust frontend Wasm (0.481791ms)
+✔ call by need exclusion x-next-init keeps its states and generated on Rust frontend Wasm (0.281125ms)
+✔ call by need exclusion x-next-next keeps its states and generated on Rust frontend Wasm (0.246084ms)
+✔ call by need exclusion x-next-nested keeps its states and generated on Rust frontend Wasm (0.275417ms)
+✔ call by need exclusion x-flat keeps its states and generated on Rust frontend Wasm (1.034333ms)
+✔ call by need exclusion x-flat-nested keeps its states and generated on Rust frontend Wasm (0.34525ms)
+✔ call by need exclusion x-locals keeps its states and generated on Rust frontend Wasm (0.395708ms)
+✔ call by need exclusion x-lazy keeps its states and generated on Rust frontend Wasm (0.226417ms)
+✔ call by need P (parallel-expansion input, sequential check) costs exactly 1494 on Rust frontend native (1.238417ms)
+✔ call by need exclusion x-prime keeps its states and generated on Rust frontend native (0.249791ms)
+✔ call by need exclusion x-enabled-arg keeps its states and generated on Rust frontend native (0.285959ms)
+✔ call by need exclusion x-next-init keeps its states and generated on Rust frontend native (0.187208ms)
+✔ call by need exclusion x-next-next keeps its states and generated on Rust frontend native (0.2155ms)
+✔ call by need exclusion x-next-nested keeps its states and generated on Rust frontend native (0.260416ms)
+✔ call by need exclusion x-flat keeps its states and generated on Rust frontend native (0.245292ms)
+✔ call by need exclusion x-flat-nested keeps its states and generated on Rust frontend native (0.238042ms)
+✔ call by need exclusion x-locals keeps its states and generated on Rust frontend native (0.257166ms)
+✔ call by need exclusion x-lazy keeps its states and generated on Rust frontend native (0.225375ms)
+✔ a work-only cell takes the formula value, not the before value (0.813917ms)
+✔ a work-only cell without a derivation is refused (0.319417ms)
+✔ a depth refusal takes the published value of the after oracle (0.060375ms)
+✔ an exhausted-budget cell without a pre-derived value is reproduction only (0.075292ms)
+✔ a reproduction-only cell is listed and never takes its old golden (0.168459ms)
+✔ the two from-3 chain cells lose only their Rust v2 cell and the count follows (2.928459ms)
+✔ the overlay refuses inconsistent replacement and reproduction lists (0.378291ms)
+✔ the stored reproduction-only list names no corrected cell (0.512875ms)
+✔ every four-path work cell follows the closed form of its family (0.103708ms)
+✔ the four-path cells reach the nesting boundary of every family (0.13025ms)
+✔ the closed forms are the plan's candidate 1 formulas (0.097875ms)
+ℹ tests 275
+ℹ suites 0
+ℹ pass 211
+ℹ fail 64
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 539.531292
+
+✖ failing tests:
+
+test at dist/tests/call-by-need/contract-test.js:87:9
+✖ call by need V4 1 costs exactly 47 on TS frontend to Wasm (1.82ms)
+  AssertionError [ERR_ASSERTION]: Expected values to be strictly deep-equal:
+  + actual - expected
+  
+    {
+  +   reason: 'work',
+  -   generated: 2,
+      stage: 'result',
+  +   status: 'bounded',
+  -   states: 1,
+  -   status: 'complete',
+      work: 47
+    }
+  
+      at TestContext.<anonymous> (file://<worktree>/dist/tests/call-by-need/contract-test.js:88:20)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: { stage: 'result', status: 'bounded', reason: 'work', work: 47 },
+    expected: { stage: 'result', status: 'complete', states: 1, generated: 2, work: 47 },
+    operator: 'deepStrictEqual',
+    diff: 'simple'
+  }
+
+test at dist/tests/call-by-need/contract-test.js:87:9
+✖ call by need V4 2 costs exactly 79 on TS frontend to Wasm (1.14975ms)
+  AssertionError [ERR_ASSERTION]: Expected values to be strictly deep-equal:
+  + actual - expected
+  
+    {
+  +   reason: 'work',
+  -   generated: 2,
+      stage: 'result',
+  +   status: 'bounded',
+  -   states: 1,
+  -   status: 'complete',
+      work: 79
+    }
+  
+      at TestContext.<anonymous> (file://<worktree>/dist/tests/call-by-need/contract-test.js:88:20)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: { stage: 'result', status: 'bounded', reason: 'work', work: 79 },
+    expected: { stage: 'result', status: 'complete', states: 1, generated: 2, work: 79 },
+    operator: 'deepStrictEqual',
+    diff: 'simple'
+  }
+
+test at dist/tests/call-by-need/contract-test.js:87:9
+✖ call by need V4 3 costs exactly 111 on TS frontend to Wasm (0.953584ms)
+  AssertionError [ERR_ASSERTION]: Expected values to be strictly deep-equal:
+  + actual - expected
+  
+    {
+  +   reason: 'work',
+  -   generated: 2,
+      stage: 'result',
+  +   status: 'bounded',
+  -   states: 1,
+  -   status: 'complete',
+      work: 111
+    }
+  
+      at TestContext.<anonymous> (file://<worktree>/dist/tests/call-by-need/contract-test.js:88:20)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: { stage: 'result', status: 'bounded', reason: 'work', work: 111 },
+    expected: { stage: 'result', status: 'complete', states: 1, generated: 2, work: 111 },
+    operator: 'deepStrictEqual',
+    diff: 'simple'
+  }
+
+test at dist/tests/call-by-need/contract-test.js:87:9
+✖ call by need V4 4 costs exactly 143 on TS frontend to Wasm (0.929166ms)
+  AssertionError [ERR_ASSERTION]: Expected values to be strictly deep-equal:
+  + actual - expected
+  
+    {
+  +   reason: 'work',
+  -   generated: 2,
+      stage: 'result',
+  +   status: 'bounded',
+  -   states: 1,
+  -   status: 'complete',
+      work: 143
+    }
+  
+      at TestContext.<anonymous> (file://<worktree>/dist/tests/call-by-need/contract-test.js:88:20)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: { stage: 'result', status: 'bounded', reason: 'work', work: 143 },
+    expected: { stage: 'result', status: 'complete', states: 1, generated: 2, work: 143 },
+    operator: 'deepStrictEqual',
+    diff: 'simple'
+  }
+
+test at dist/tests/call-by-need/contract-test.js:87:9
+✖ call by need V4 5 costs exactly 175 on TS frontend to Wasm (1.424792ms)
+  AssertionError [ERR_ASSERTION]: Expected values to be strictly deep-equal:
+  + actual - expected
+  
+    {
+  +   reason: 'work',
+  -   generated: 2,
+      stage: 'result',
+  +   status: 'bounded',
+  -   states: 1,
+  -   status: 'complete',
+      work: 175
+    }
+  
+      at TestContext.<anonymous> (file://<worktree>/dist/tests/call-by-need/contract-test.js:88:20)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: { stage: 'result', status: 'bounded', reason: 'work', work: 175 },
+    expected: { stage: 'result', status: 'complete', states: 1, generated: 2, work: 175 },
+    operator: 'deepStrictEqual',
+    diff: 'simple'
+  }
+
+test at dist/tests/call-by-need/contract-test.js:87:9
+✖ call by need V4 6 costs exactly 207 on TS frontend to Wasm (1.45675ms)
+  AssertionError [ERR_ASSERTION]: Expected values to be strictly deep-equal:
+  + actual - expected
+  
+    {
+  +   reason: 'work',
+  -   generated: 2,
+      stage: 'result',
+  +   status: 'bounded',
+  -   states: 1,
+  -   status: 'complete',
+      work: 207
+    }
+  
+      at TestContext.<anonymous> (file://<worktree>/dist/tests/call-by-need/contract-test.js:88:20)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: { stage: 'result', status: 'bounded', reason: 'work', work: 207 },
+    expected: { stage: 'result', status: 'complete', states: 1, generated: 2, work: 207 },
+    operator: 'deepStrictEqual',
+    diff: 'simple'
+  }
+
+test at dist/tests/call-by-need/contract-test.js:87:9
+✖ call by need V4 25 costs exactly 815 on TS frontend to Wasm (2.617958ms)
+  AssertionError [ERR_ASSERTION]: Expected values to be strictly deep-equal:
+  + actual - expected
+  
+    {
+  +   reason: 'work',
+  -   generated: 2,
+      stage: 'result',
+  +   status: 'bounded',
+  -   states: 1,
+  -   status: 'complete',
+      work: 815
+    }
+  
+      at TestContext.<anonymous> (file://<worktree>/dist/tests/call-by-need/contract-test.js:88:20)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: { stage: 'result', status: 'bounded', reason: 'work', work: 815 },
+    expected: { stage: 'result', status: 'complete', states: 1, generated: 2, work: 815 },
+    operator: 'deepStrictEqual',
+    diff: 'simple'
+  }
+
+test at dist/tests/call-by-need/contract-test.js:87:9
+✖ call by need V4 1 costs exactly 47 on TS frontend to native (0.928208ms)
+  AssertionError [ERR_ASSERTION]: Expected values to be strictly deep-equal:
+  + actual - expected
+  
+    {
+  +   reason: 'work',
+  -   generated: 2,
+      stage: 'result',
+  +   status: 'bounded',
+  -   states: 1,
+  -   status: 'complete',
+      work: 47
+    }
+  
+      at TestContext.<anonymous> (file://<worktree>/dist/tests/call-by-need/contract-test.js:88:20)
+      at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: { stage: 'result', status: 'bounded', reason: 'work', work: 47 },
+    expected: { stage: 'result', status: 'complete', states: 1, generated: 2, work: 47 },
+    operator: 'deepStrictEqual',
+    diff: 'simple'
+  }
+
+test at dist/tests/call-by-need/contract-test.js:87:9
+✖ call by need V4 2 costs exactly 79 on TS frontend to native (1.33175ms)
+  AssertionError [ERR_ASSERTION]: Expected values to be strictly deep-equal:
+  + actual - expected
+  
+    {
+  +   reason: 'work',
+  -   generated: 2,
+      stage: 'result',
+  +   status: 'bounded',
+  -   states: 1,
+  -   status: 'complete',
+      work: 79
+    }
+  
+      at TestContext.<anonymous> (file://<worktree>/dist/tests/call-by-need/contract-test.js:88:20)
+      at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: { stage: 'result', status: 'bounded', reason: 'work', work: 79 },
+    expected: { stage: 'result', status: 'complete', states: 1, generated: 2, work: 79 },
+    operator: 'deepStrictEqual',
+    diff: 'simple'
+  }
+
+test at dist/tests/call-by-need/contract-test.js:87:9
+✖ call by need V4 3 costs exactly 111 on TS frontend to native (0.922833ms)
+  AssertionError [ERR_ASSERTION]: Expected values to be strictly deep-equal:
+  + actual - expected
+  
+    {
+  +   reason: 'work',
+  -   generated: 2,
+      stage: 'result',
+  +   status: 'bounded',
+  -   states: 1,
+  -   status: 'complete',
+      work: 111
+    }
+  
+      at TestContext.<anonymous> (file://<worktree>/dist/tests/call-by-need/contract-test.js:88:20)
+      at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: { stage: 'result', status: 'bounded', reason: 'work', work: 111 },
+    expected: { stage: 'result', status: 'complete', states: 1, generated: 2, work: 111 },
+    operator: 'deepStrictEqual',
+    diff: 'simple'
+  }
+
+test at dist/tests/call-by-need/contract-test.js:87:9
+✖ call by need V4 4 costs exactly 143 on TS frontend to native (0.974541ms)
+  AssertionError [ERR_ASSERTION]: Expected values to be strictly deep-equal:
+  + actual - expected
+  
+    {
+  +   reason: 'work',
+  -   generated: 2,
+      stage: 'result',
+  +   status: 'bounded',
+  -   states: 1,
+  -   status: 'complete',
+      work: 143
+    }
+  
+      at TestContext.<anonymous> (file://<worktree>/dist/tests/call-by-need/contract-test.js:88:20)
+      at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: { stage: 'result', status: 'bounded', reason: 'work', work: 143 },
+    expected: { stage: 'result', status: 'complete', states: 1, generated: 2, work: 143 },
+    operator: 'deepStrictEqual',
+    diff: 'simple'
+  }
+
+test at dist/tests/call-by-need/contract-test.js:87:9
+✖ call by need V4 5 costs exactly 175 on TS frontend to native (0.901417ms)
+  AssertionError [ERR_ASSERTION]: Expected values to be strictly deep-equal:
+  + actual - expected
+  
+    {
+  +   reason: 'work',
+  -   generated: 2,
+      stage: 'result',
+  +   status: 'bounded',
+  -   states: 1,
+  -   status: 'complete',
+      work: 175
+    }
+  
+      at TestContext.<anonymous> (file://<worktree>/dist/tests/call-by-need/contract-test.js:88:20)
+      at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: { stage: 'result', status: 'bounded', reason: 'work', work: 175 },
+    expected: { stage: 'result', status: 'complete', states: 1, generated: 2, work: 175 },
+    operator: 'deepStrictEqual',
+    diff: 'simple'
+  }
+
+test at dist/tests/call-by-need/contract-test.js:87:9
+✖ call by need V4 6 costs exactly 207 on TS frontend to native (1.161292ms)
+  AssertionError [ERR_ASSERTION]: Expected values to be strictly deep-equal:
+  + actual - expected
+  
+    {
+  +   reason: 'work',
+  -   generated: 2,
+      stage: 'result',
+  +   status: 'bounded',
+  -   states: 1,
+  -   status: 'complete',
+      work: 207
+    }
+  
+      at TestContext.<anonymous> (file://<worktree>/dist/tests/call-by-need/contract-test.js:88:20)
+      at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: { stage: 'result', status: 'bounded', reason: 'work', work: 207 },
+    expected: { stage: 'result', status: 'complete', states: 1, generated: 2, work: 207 },
+    operator: 'deepStrictEqual',
+    diff: 'simple'
+  }
+
+test at dist/tests/call-by-need/contract-test.js:87:9
+✖ call by need V4 25 costs exactly 815 on TS frontend to native (2.302875ms)
+  AssertionError [ERR_ASSERTION]: Expected values to be strictly deep-equal:
+  + actual - expected
+  
+    {
+  +   reason: 'work',
+  -   generated: 2,
+      stage: 'result',
+  +   status: 'bounded',
+  -   states: 1,
+  -   status: 'complete',
+      work: 815
+    }
+  
+      at TestContext.<anonymous> (file://<worktree>/dist/tests/call-by-need/contract-test.js:88:20)
+      at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: { stage: 'result', status: 'bounded', reason: 'work', work: 815 },
+    expected: { stage: 'result', status: 'complete', states: 1, generated: 2, work: 815 },
+    operator: 'deepStrictEqual',
+    diff: 'simple'
+  }
+
+test at dist/tests/call-by-need/contract-test.js:87:9
+✖ call by need V4 1 costs exactly 47 on Rust frontend Wasm (1.420958ms)
+  AssertionError [ERR_ASSERTION]: Expected values to be strictly deep-equal:
+  + actual - expected
+  
+    {
+  +   reason: 'work',
+  -   generated: 2,
+      stage: 'result',
+  +   status: 'bounded',
+  -   states: 1,
+  -   status: 'complete',
+      work: 47
+    }
+  
+      at TestContext.<anonymous> (file://<worktree>/dist/tests/call-by-need/contract-test.js:88:20)
+      at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: { stage: 'result', status: 'bounded', reason: 'work', work: 47 },
+    expected: { stage: 'result', status: 'complete', states: 1, generated: 2, work: 47 },
+    operator: 'deepStrictEqual',
+    diff: 'simple'
+  }
+
+test at dist/tests/call-by-need/contract-test.js:87:9
+✖ call by need V4 2 costs exactly 79 on Rust frontend Wasm (0.9645ms)
+  AssertionError [ERR_ASSERTION]: Expected values to be strictly deep-equal:
+  + actual - expected
+  
+    {
+  +   reason: 'work',
+  -   generated: 2,
+      stage: 'result',
+  +   status: 'bounded',
+  -   states: 1,
+  -   status: 'complete',
+      work: 79
+    }
+  
+      at TestContext.<anonymous> (file://<worktree>/dist/tests/call-by-need/contract-test.js:88:20)
+      at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: { stage: 'result', status: 'bounded', reason: 'work', work: 79 },
+    expected: { stage: 'result', status: 'complete', states: 1, generated: 2, work: 79 },
+    operator: 'deepStrictEqual',
+    diff: 'simple'
+  }
+
+test at dist/tests/call-by-need/contract-test.js:87:9
+✖ call by need V4 3 costs exactly 111 on Rust frontend Wasm (1.019458ms)
+  AssertionError [ERR_ASSERTION]: Expected values to be strictly deep-equal:
+  + actual - expected
+  
+    {
+  +   reason: 'work',
+  -   generated: 2,
+      stage: 'result',
+  +   status: 'bounded',
+  -   states: 1,
+  -   status: 'complete',
+      work: 111
+    }
+  
+      at TestContext.<anonymous> (file://<worktree>/dist/tests/call-by-need/contract-test.js:88:20)
+      at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: { stage: 'result', status: 'bounded', reason: 'work', work: 111 },
+    expected: { stage: 'result', status: 'complete', states: 1, generated: 2, work: 111 },
+    operator: 'deepStrictEqual',
+    diff: 'simple'
+  }
+
+test at dist/tests/call-by-need/contract-test.js:87:9
+✖ call by need V4 4 costs exactly 143 on Rust frontend Wasm (1.035583ms)
+  AssertionError [ERR_ASSERTION]: Expected values to be strictly deep-equal:
+  + actual - expected
+  
+    {
+  +   reason: 'work',
+  -   generated: 2,
+      stage: 'result',
+  +   status: 'bounded',
+  -   states: 1,
+  -   status: 'complete',
+      work: 143
+    }
+  
+      at TestContext.<anonymous> (file://<worktree>/dist/tests/call-by-need/contract-test.js:88:20)
+      at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: { stage: 'result', status: 'bounded', reason: 'work', work: 143 },
+    expected: { stage: 'result', status: 'complete', states: 1, generated: 2, work: 143 },
+    operator: 'deepStrictEqual',
+    diff: 'simple'
+  }
+
+test at dist/tests/call-by-need/contract-test.js:87:9
+✖ call by need V4 5 costs exactly 175 on Rust frontend Wasm (1.431666ms)
+  AssertionError [ERR_ASSERTION]: Expected values to be strictly deep-equal:
+  + actual - expected
+  
+    {
+  +   reason: 'work',
+  -   generated: 2,
+      stage: 'result',
+  +   status: 'bounded',
+  -   states: 1,
+  -   status: 'complete',
+      work: 175
+    }
+  
+      at TestContext.<anonymous> (file://<worktree>/dist/tests/call-by-need/contract-test.js:88:20)
+      at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: { stage: 'result', status: 'bounded', reason: 'work', work: 175 },
+    expected: { stage: 'result', status: 'complete', states: 1, generated: 2, work: 175 },
+    operator: 'deepStrictEqual',
+    diff: 'simple'
+  }
+
+test at dist/tests/call-by-need/contract-test.js:87:9
+✖ call by need V4 6 costs exactly 207 on Rust frontend Wasm (0.972958ms)
+  AssertionError [ERR_ASSERTION]: Expected values to be strictly deep-equal:
+  + actual - expected
+  
+    {
+  +   reason: 'work',
+  -   generated: 2,
+      stage: 'result',
+  +   status: 'bounded',
+  -   states: 1,
+  -   status: 'complete',
+      work: 207
+    }
+  
+      at TestContext.<anonymous> (file://<worktree>/dist/tests/call-by-need/contract-test.js:88:20)
+      at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: { stage: 'result', status: 'bounded', reason: 'work', work: 207 },
+    expected: { stage: 'result', status: 'complete', states: 1, generated: 2, work: 207 },
+    operator: 'deepStrictEqual',
+    diff: 'simple'
+  }
+
+test at dist/tests/call-by-need/contract-test.js:87:9
+✖ call by need V4 25 costs exactly 815 on Rust frontend Wasm (1.449291ms)
+  AssertionError [ERR_ASSERTION]: Expected values to be strictly deep-equal:
+  + actual - expected
+  
+    {
+  +   reason: 'work',
+  -   generated: 2,
+      stage: 'result',
+  +   status: 'bounded',
+  -   states: 1,
+  -   status: 'complete',
+      work: 815
+    }
+  
+      at TestContext.<anonymous> (file://<worktree>/dist/tests/call-by-need/contract-test.js:88:20)
+      at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: { stage: 'result', status: 'bounded', reason: 'work', work: 815 },
+    expected: { stage: 'result', status: 'complete', states: 1, generated: 2, work: 815 },
+    operator: 'deepStrictEqual',
+    diff: 'simple'
+  }
+
+test at dist/tests/call-by-need/contract-test.js:87:9
+✖ call by need V4 1 costs exactly 47 on Rust frontend native (0.480292ms)
+  AssertionError [ERR_ASSERTION]: Expected values to be strictly deep-equal:
+  + actual - expected
+  
+    {
+  +   reason: 'work',
+  -   generated: 2,
+      stage: 'result',
+  +   status: 'bounded',
+  -   states: 1,
+  -   status: 'complete',
+      work: 47
+    }
+  
+      at TestContext.<anonymous> (file://<worktree>/dist/tests/call-by-need/contract-test.js:88:20)
+      at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: { stage: 'result', status: 'bounded', reason: 'work', work: 47 },
+    expected: { stage: 'result', status: 'complete', states: 1, generated: 2, work: 47 },
+    operator: 'deepStrictEqual',
+    diff: 'simple'
+  }
+
+test at dist/tests/call-by-need/contract-test.js:87:9
+✖ call by need V4 2 costs exactly 79 on Rust frontend native (0.448167ms)
+  AssertionError [ERR_ASSERTION]: Expected values to be strictly deep-equal:
+  + actual - expected
+  
+    {
+  +   reason: 'work',
+  -   generated: 2,
+      stage: 'result',
+  +   status: 'bounded',
+  -   states: 1,
+  -   status: 'complete',
+      work: 79
+    }
+  
+      at TestContext.<anonymous> (file://<worktree>/dist/tests/call-by-need/contract-test.js:88:20)
+      at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: { stage: 'result', status: 'bounded', reason: 'work', work: 79 },
+    expected: { stage: 'result', status: 'complete', states: 1, generated: 2, work: 79 },
+    operator: 'deepStrictEqual',
+    diff: 'simple'
+  }
+
+test at dist/tests/call-by-need/contract-test.js:87:9
+✖ call by need V4 3 costs exactly 111 on Rust frontend native (0.50675ms)
+  AssertionError [ERR_ASSERTION]: Expected values to be strictly deep-equal:
+  + actual - expected
+  
+    {
+  +   reason: 'work',
+  -   generated: 2,
+      stage: 'result',
+  +   status: 'bounded',
+  -   states: 1,
+  -   status: 'complete',
+      work: 111
+    }
+  
+      at TestContext.<anonymous> (file://<worktree>/dist/tests/call-by-need/contract-test.js:88:20)
+      at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: { stage: 'result', status: 'bounded', reason: 'work', work: 111 },
+    expected: { stage: 'result', status: 'complete', states: 1, generated: 2, work: 111 },
+    operator: 'deepStrictEqual',
+    diff: 'simple'
+  }
+
+test at dist/tests/call-by-need/contract-test.js:87:9
+✖ call by need V4 4 costs exactly 143 on Rust frontend native (0.531292ms)
+  AssertionError [ERR_ASSERTION]: Expected values to be strictly deep-equal:
+  + actual - expected
+  
+    {
+  +   reason: 'work',
+  -   generated: 2,
+      stage: 'result',
+  +   status: 'bounded',
+  -   states: 1,
+  -   status: 'complete',
+      work: 143
+    }
+  
+      at TestContext.<anonymous> (file://<worktree>/dist/tests/call-by-need/contract-test.js:88:20)
+      at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: { stage: 'result', status: 'bounded', reason: 'work', work: 143 },
+    expected: { stage: 'result', status: 'complete', states: 1, generated: 2, work: 143 },
+    operator: 'deepStrictEqual',
+    diff: 'simple'
+  }
+
+test at dist/tests/call-by-need/contract-test.js:87:9
+✖ call by need V4 5 costs exactly 175 on Rust frontend native (0.643208ms)
+  AssertionError [ERR_ASSERTION]: Expected values to be strictly deep-equal:
+  + actual - expected
+  
+    {
+  +   reason: 'work',
+  -   generated: 2,
+      stage: 'result',
+  +   status: 'bounded',
+  -   states: 1,
+  -   status: 'complete',
+      work: 175
+    }
+  
+      at TestContext.<anonymous> (file://<worktree>/dist/tests/call-by-need/contract-test.js:88:20)
+      at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: { stage: 'result', status: 'bounded', reason: 'work', work: 175 },
+    expected: { stage: 'result', status: 'complete', states: 1, generated: 2, work: 175 },
+    operator: 'deepStrictEqual',
+    diff: 'simple'
+  }
+
+test at dist/tests/call-by-need/contract-test.js:87:9
+✖ call by need V4 6 costs exactly 207 on Rust frontend native (0.608125ms)
+  AssertionError [ERR_ASSERTION]: Expected values to be strictly deep-equal:
+  + actual - expected
+  
+    {
+  +   reason: 'work',
+  -   generated: 2,
+      stage: 'result',
+  +   status: 'bounded',
+  -   states: 1,
+  -   status: 'complete',
+      work: 207
+    }
+  
+      at TestContext.<anonymous> (file://<worktree>/dist/tests/call-by-need/contract-test.js:88:20)
+      at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: { stage: 'result', status: 'bounded', reason: 'work', work: 207 },
+    expected: { stage: 'result', status: 'complete', states: 1, generated: 2, work: 207 },
+    operator: 'deepStrictEqual',
+    diff: 'simple'
+  }
+
+test at dist/tests/call-by-need/contract-test.js:87:9
+✖ call by need V4 25 costs exactly 815 on Rust frontend native (1.017375ms)
+  AssertionError [ERR_ASSERTION]: Expected values to be strictly deep-equal:
+  + actual - expected
+  
+    {
+  +   reason: 'work',
+  -   generated: 2,
+      stage: 'result',
+  +   status: 'bounded',
+  -   states: 1,
+  -   status: 'complete',
+      work: 815
+    }
+  
+      at TestContext.<anonymous> (file://<worktree>/dist/tests/call-by-need/contract-test.js:88:20)
+      at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: { stage: 'result', status: 'bounded', reason: 'work', work: 815 },
+    expected: { stage: 'result', status: 'complete', states: 1, generated: 2, work: 815 },
+    operator: 'deepStrictEqual',
+    diff: 'simple'
+  }
+
+test at dist/tests/call-by-need/contract-test.js:93:9
+✖ call by need let-previous 1 costs exactly 27 on TS frontend to Wasm (1.0815ms)
+  AssertionError [ERR_ASSERTION]: Expected values to be strictly deep-equal:
+  + actual - expected
+  
+    {
+  +   reason: 'work',
+  -   generated: 2,
+      stage: 'result',
+  +   status: 'bounded',
+  -   states: 1,
+  -   status: 'complete',
+      work: 27
+    }
+  
+      at TestContext.<anonymous> (file://<worktree>/dist/tests/call-by-need/contract-test.js:94:20)
+      at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: { stage: 'result', status: 'bounded', reason: 'work', work: 27 },
+    expected: { stage: 'result', status: 'complete', states: 1, generated: 2, work: 27 },
+    operator: 'deepStrictEqual',
+    diff: 'simple'
+  }
+
+test at dist/tests/call-by-need/contract-test.js:93:9
+✖ call by need let-previous 2 costs exactly 35 on TS frontend to Wasm (0.764792ms)
+  AssertionError [ERR_ASSERTION]: Expected values to be strictly deep-equal:
+  + actual - expected
+  
+    {
+  +   reason: 'work',
+  -   generated: 2,
+      stage: 'result',
+  +   status: 'bounded',
+  -   states: 1,
+  -   status: 'complete',
+      work: 35
+    }
+  
+      at TestContext.<anonymous> (file://<worktree>/dist/tests/call-by-need/contract-test.js:94:20)
+      at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: { stage: 'result', status: 'bounded', reason: 'work', work: 35 },
+    expected: { stage: 'result', status: 'complete', states: 1, generated: 2, work: 35 },
+    operator: 'deepStrictEqual',
+    diff: 'simple'
+  }
+
+test at dist/tests/call-by-need/contract-test.js:93:9
+✖ call by need let-previous 4 costs exactly 51 on TS frontend to Wasm (1.050833ms)
+  AssertionError [ERR_ASSERTION]: Expected values to be strictly deep-equal:
+  + actual - expected
+  
+    {
+  +   reason: 'work',
+  -   generated: 2,
+      stage: 'result',
+  +   status: 'bounded',
+  -   states: 1,
+  -   status: 'complete',
+      work: 51
+    }
+  
+      at TestContext.<anonymous> (file://<worktree>/dist/tests/call-by-need/contract-test.js:94:20)
+      at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: { stage: 'result', status: 'bounded', reason: 'work', work: 51 },
+    expected: { stage: 'result', status: 'complete', states: 1, generated: 2, work: 51 },
+    operator: 'deepStrictEqual',
+    diff: 'simple'
+  }
+
+test at dist/tests/call-by-need/contract-test.js:93:9
+✖ call by need let-previous 6 costs exactly 67 on TS frontend to Wasm (1.807542ms)
+  AssertionError [ERR_ASSERTION]: Expected values to be strictly deep-equal:
+  + actual - expected
+  
+    {
+  +   reason: 'work',
+  -   generated: 2,
+      stage: 'result',
+  +   status: 'bounded',
+  -   states: 1,
+  -   status: 'complete',
+      work: 67
+    }
+  
+      at TestContext.<anonymous> (file://<worktree>/dist/tests/call-by-need/contract-test.js:94:20)
+      at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: { stage: 'result', status: 'bounded', reason: 'work', work: 67 },
+    expected: { stage: 'result', status: 'complete', states: 1, generated: 2, work: 67 },
+    operator: 'deepStrictEqual',
+    diff: 'simple'
+  }
+
+test at dist/tests/call-by-need/contract-test.js:93:9
+✖ call by need let-previous 8 costs exactly 83 on TS frontend to Wasm (1.865291ms)
+  AssertionError [ERR_ASSERTION]: Expected values to be strictly deep-equal:
+  + actual - expected
+  
+    {
+  +   reason: 'work',
+  -   generated: 2,
+      stage: 'result',
+  +   status: 'bounded',
+  -   states: 1,
+  -   status: 'complete',
+      work: 83
+    }
+  
+      at TestContext.<anonymous> (file://<worktree>/dist/tests/call-by-need/contract-test.js:94:20)
+      at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: { stage: 'result', status: 'bounded', reason: 'work', work: 83 },
+    expected: { stage: 'result', status: 'complete', states: 1, generated: 2, work: 83 },
+    operator: 'deepStrictEqual',
+    diff: 'simple'
+  }
+
+test at dist/tests/call-by-need/contract-test.js:93:9
+✖ call by need let-two-levels 2 costs exactly 35 on TS frontend to Wasm (0.718958ms)
+  AssertionError [ERR_ASSERTION]: Expected values to be strictly deep-equal:
+  + actual - expected
+  
+    {
+  +   reason: 'work',
+  -   generated: 2,
+      stage: 'result',
+  +   status: 'bounded',
+  -   states: 1,
+  -   status: 'complete',
+      work: 35
+    }
+  
+      at TestContext.<anonymous> (file://<worktree>/dist/tests/call-by-need/contract-test.js:94:20)
+      at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: { stage: 'result', status: 'bounded', reason: 'work', work: 35 },
+    expected: { stage: 'result', status: 'complete', states: 1, generated: 2, work: 35 },
+    operator: 'deepStrictEqual',
+    diff: 'simple'
+  }
+
+test at dist/tests/call-by-need/contract-test.js:93:9
+✖ call by need let-two-levels 4 costs exactly 51 on TS frontend to Wasm (1.134417ms)
+  AssertionError [ERR_ASSERTION]: Expected values to be strictly deep-equal:
+  + actual - expected
+  
+    {
+  +   reason: 'work',
+  -   generated: 2,
+      stage: 'result',
+  +   status: 'bounded',
+  -   states: 1,
+  -   status: 'complete',
+      work: 51
+    }
+  
+      at TestContext.<anonymous> (file://<worktree>/dist/tests/call-by-need/contract-test.js:94:20)
+      at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: { stage: 'result', status: 'bounded', reason: 'work', work: 51 },
+    expected: { stage: 'result', status: 'complete', states: 1, generated: 2, work: 51 },
+    operator: 'deepStrictEqual',
+    diff: 'simple'
+  }
+
+test at dist/tests/call-by-need/contract-test.js:93:9
+✖ call by need let-two-levels 6 costs exactly 67 on TS frontend to Wasm (1.2675ms)
+  AssertionError [ERR_ASSERTION]: Expected values to be strictly deep-equal:
+  + actual - expected
+  
+    {
+  +   reason: 'work',
+  -   generated: 2,
+      stage: 'result',
+  +   status: 'bounded',
+  -   states: 1,
+  -   status: 'complete',
+      work: 67
+    }
+  
+      at TestContext.<anonymous> (file://<worktree>/dist/tests/call-by-need/contract-test.js:94:20)
+      at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: { stage: 'result', status: 'bounded', reason: 'work', work: 67 },
+    expected: { stage: 'result', status: 'complete', states: 1, generated: 2, work: 67 },
+    operator: 'deepStrictEqual',
+    diff: 'simple'
+  }
+
+test at dist/tests/call-by-need/contract-test.js:93:9
+✖ call by need let-two-levels 10 costs exactly 99 on TS frontend to Wasm (1.912042ms)
+  AssertionError [ERR_ASSERTION]: Expected values to be strictly deep-equal:
+  + actual - expected
+  
+    {
+  +   reason: 'work',
+  -   generated: 2,
+      stage: 'result',
+  +   status: 'bounded',
+  -   states: 1,
+  -   status: 'complete',
+      work: 99
+    }
+  
+      at TestContext.<anonymous> (file://<worktree>/dist/tests/call-by-need/contract-test.js:94:20)
+      at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: { stage: 'result', status: 'bounded', reason: 'work', work: 99 },
+    expected: { stage: 'result', status: 'complete', states: 1, generated: 2, work: 99 },
+    operator: 'deepStrictEqual',
+    diff: 'simple'
+  }
+
+test at dist/tests/call-by-need/contract-test.js:93:9
+✖ call by need let-previous 1 costs exactly 27 on TS frontend to native (1.585625ms)
+  AssertionError [ERR_ASSERTION]: Expected values to be strictly deep-equal:
+  + actual - expected
+  
+    {
+  +   reason: 'work',
+  -   generated: 2,
+      stage: 'result',
+  +   status: 'bounded',
+  -   states: 1,
+  -   status: 'complete',
+      work: 27
+    }
+  
+      at TestContext.<anonymous> (file://<worktree>/dist/tests/call-by-need/contract-test.js:94:20)
+      at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: { stage: 'result', status: 'bounded', reason: 'work', work: 27 },
+    expected: { stage: 'result', status: 'complete', states: 1, generated: 2, work: 27 },
+    operator: 'deepStrictEqual',
+    diff: 'simple'
+  }
+
+test at dist/tests/call-by-need/contract-test.js:93:9
+✖ call by need let-previous 2 costs exactly 35 on TS frontend to native (0.667792ms)
+  AssertionError [ERR_ASSERTION]: Expected values to be strictly deep-equal:
+  + actual - expected
+  
+    {
+  +   reason: 'work',
+  -   generated: 2,
+      stage: 'result',
+  +   status: 'bounded',
+  -   states: 1,
+  -   status: 'complete',
+      work: 35
+    }
+  
+      at TestContext.<anonymous> (file://<worktree>/dist/tests/call-by-need/contract-test.js:94:20)
+      at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: { stage: 'result', status: 'bounded', reason: 'work', work: 35 },
+    expected: { stage: 'result', status: 'complete', states: 1, generated: 2, work: 35 },
+    operator: 'deepStrictEqual',
+    diff: 'simple'
+  }
+
+test at dist/tests/call-by-need/contract-test.js:93:9
+✖ call by need let-previous 4 costs exactly 51 on TS frontend to native (0.913459ms)
+  AssertionError [ERR_ASSERTION]: Expected values to be strictly deep-equal:
+  + actual - expected
+  
+    {
+  +   reason: 'work',
+  -   generated: 2,
+      stage: 'result',
+  +   status: 'bounded',
+  -   states: 1,
+  -   status: 'complete',
+      work: 51
+    }
+  
+      at TestContext.<anonymous> (file://<worktree>/dist/tests/call-by-need/contract-test.js:94:20)
+      at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: { stage: 'result', status: 'bounded', reason: 'work', work: 51 },
+    expected: { stage: 'result', status: 'complete', states: 1, generated: 2, work: 51 },
+    operator: 'deepStrictEqual',
+    diff: 'simple'
+  }
+
+test at dist/tests/call-by-need/contract-test.js:93:9
+✖ call by need let-previous 6 costs exactly 67 on TS frontend to native (1.466417ms)
+  AssertionError [ERR_ASSERTION]: Expected values to be strictly deep-equal:
+  + actual - expected
+  
+    {
+  +   reason: 'work',
+  -   generated: 2,
+      stage: 'result',
+  +   status: 'bounded',
+  -   states: 1,
+  -   status: 'complete',
+      work: 67
+    }
+  
+      at TestContext.<anonymous> (file://<worktree>/dist/tests/call-by-need/contract-test.js:94:20)
+      at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: { stage: 'result', status: 'bounded', reason: 'work', work: 67 },
+    expected: { stage: 'result', status: 'complete', states: 1, generated: 2, work: 67 },
+    operator: 'deepStrictEqual',
+    diff: 'simple'
+  }
+
+test at dist/tests/call-by-need/contract-test.js:93:9
+✖ call by need let-previous 8 costs exactly 83 on TS frontend to native (1.491375ms)
+  AssertionError [ERR_ASSERTION]: Expected values to be strictly deep-equal:
+  + actual - expected
+  
+    {
+  +   reason: 'work',
+  -   generated: 2,
+      stage: 'result',
+  +   status: 'bounded',
+  -   states: 1,
+  -   status: 'complete',
+      work: 83
+    }
+  
+      at TestContext.<anonymous> (file://<worktree>/dist/tests/call-by-need/contract-test.js:94:20)
+      at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: { stage: 'result', status: 'bounded', reason: 'work', work: 83 },
+    expected: { stage: 'result', status: 'complete', states: 1, generated: 2, work: 83 },
+    operator: 'deepStrictEqual',
+    diff: 'simple'
+  }
+
+test at dist/tests/call-by-need/contract-test.js:93:9
+✖ call by need let-two-levels 2 costs exactly 35 on TS frontend to native (0.714458ms)
+  AssertionError [ERR_ASSERTION]: Expected values to be strictly deep-equal:
+  + actual - expected
+  
+    {
+  +   reason: 'work',
+  -   generated: 2,
+      stage: 'result',
+  +   status: 'bounded',
+  -   states: 1,
+  -   status: 'complete',
+      work: 35
+    }
+  
+      at TestContext.<anonymous> (file://<worktree>/dist/tests/call-by-need/contract-test.js:94:20)
+      at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: { stage: 'result', status: 'bounded', reason: 'work', work: 35 },
+    expected: { stage: 'result', status: 'complete', states: 1, generated: 2, work: 35 },
+    operator: 'deepStrictEqual',
+    diff: 'simple'
+  }
+
+test at dist/tests/call-by-need/contract-test.js:93:9
+✖ call by need let-two-levels 4 costs exactly 51 on TS frontend to native (1.136917ms)
+  AssertionError [ERR_ASSERTION]: Expected values to be strictly deep-equal:
+  + actual - expected
+  
+    {
+  +   reason: 'work',
+  -   generated: 2,
+      stage: 'result',
+  +   status: 'bounded',
+  -   states: 1,
+  -   status: 'complete',
+      work: 51
+    }
+  
+      at TestContext.<anonymous> (file://<worktree>/dist/tests/call-by-need/contract-test.js:94:20)
+      at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: { stage: 'result', status: 'bounded', reason: 'work', work: 51 },
+    expected: { stage: 'result', status: 'complete', states: 1, generated: 2, work: 51 },
+    operator: 'deepStrictEqual',
+    diff: 'simple'
+  }
+
+test at dist/tests/call-by-need/contract-test.js:93:9
+✖ call by need let-two-levels 6 costs exactly 67 on TS frontend to native (1.25325ms)
+  AssertionError [ERR_ASSERTION]: Expected values to be strictly deep-equal:
+  + actual - expected
+  
+    {
+  +   reason: 'work',
+  -   generated: 2,
+      stage: 'result',
+  +   status: 'bounded',
+  -   states: 1,
+  -   status: 'complete',
+      work: 67
+    }
+  
+      at TestContext.<anonymous> (file://<worktree>/dist/tests/call-by-need/contract-test.js:94:20)
+      at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: { stage: 'result', status: 'bounded', reason: 'work', work: 67 },
+    expected: { stage: 'result', status: 'complete', states: 1, generated: 2, work: 67 },
+    operator: 'deepStrictEqual',
+    diff: 'simple'
+  }
+
+test at dist/tests/call-by-need/contract-test.js:93:9
+✖ call by need let-two-levels 10 costs exactly 99 on TS frontend to native (1.808083ms)
+  AssertionError [ERR_ASSERTION]: Expected values to be strictly deep-equal:
+  + actual - expected
+  
+    {
+  +   reason: 'work',
+  -   generated: 2,
+      stage: 'result',
+  +   status: 'bounded',
+  -   states: 1,
+  -   status: 'complete',
+      work: 99
+    }
+  
+      at TestContext.<anonymous> (file://<worktree>/dist/tests/call-by-need/contract-test.js:94:20)
+      at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: { stage: 'result', status: 'bounded', reason: 'work', work: 99 },
+    expected: { stage: 'result', status: 'complete', states: 1, generated: 2, work: 99 },
+    operator: 'deepStrictEqual',
+    diff: 'simple'
+  }
+
+test at dist/tests/call-by-need/contract-test.js:93:9
+✖ call by need let-previous 1 costs exactly 27 on Rust frontend Wasm (0.74075ms)
+  AssertionError [ERR_ASSERTION]: Expected values to be strictly deep-equal:
+  + actual - expected
+  
+    {
+  +   reason: 'work',
+  -   generated: 2,
+      stage: 'result',
+  +   status: 'bounded',
+  -   states: 1,
+  -   status: 'complete',
+      work: 27
+    }
+  
+      at TestContext.<anonymous> (file://<worktree>/dist/tests/call-by-need/contract-test.js:94:20)
+      at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: { stage: 'result', status: 'bounded', reason: 'work', work: 27 },
+    expected: { stage: 'result', status: 'complete', states: 1, generated: 2, work: 27 },
+    operator: 'deepStrictEqual',
+    diff: 'simple'
+  }
+
+test at dist/tests/call-by-need/contract-test.js:93:9
+✖ call by need let-previous 2 costs exactly 35 on Rust frontend Wasm (0.585416ms)
+  AssertionError [ERR_ASSERTION]: Expected values to be strictly deep-equal:
+  + actual - expected
+  
+    {
+  +   reason: 'work',
+  -   generated: 2,
+      stage: 'result',
+  +   status: 'bounded',
+  -   states: 1,
+  -   status: 'complete',
+      work: 35
+    }
+  
+      at TestContext.<anonymous> (file://<worktree>/dist/tests/call-by-need/contract-test.js:94:20)
+      at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: { stage: 'result', status: 'bounded', reason: 'work', work: 35 },
+    expected: { stage: 'result', status: 'complete', states: 1, generated: 2, work: 35 },
+    operator: 'deepStrictEqual',
+    diff: 'simple'
+  }
+
+test at dist/tests/call-by-need/contract-test.js:93:9
+✖ call by need let-previous 4 costs exactly 51 on Rust frontend Wasm (0.83475ms)
+  AssertionError [ERR_ASSERTION]: Expected values to be strictly deep-equal:
+  + actual - expected
+  
+    {
+  +   reason: 'work',
+  -   generated: 2,
+      stage: 'result',
+  +   status: 'bounded',
+  -   states: 1,
+  -   status: 'complete',
+      work: 51
+    }
+  
+      at TestContext.<anonymous> (file://<worktree>/dist/tests/call-by-need/contract-test.js:94:20)
+      at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: { stage: 'result', status: 'bounded', reason: 'work', work: 51 },
+    expected: { stage: 'result', status: 'complete', states: 1, generated: 2, work: 51 },
+    operator: 'deepStrictEqual',
+    diff: 'simple'
+  }
+
+test at dist/tests/call-by-need/contract-test.js:93:9
+✖ call by need let-previous 6 costs exactly 67 on Rust frontend Wasm (1.145167ms)
+  AssertionError [ERR_ASSERTION]: Expected values to be strictly deep-equal:
+  + actual - expected
+  
+    {
+  +   reason: 'work',
+  -   generated: 2,
+      stage: 'result',
+  +   status: 'bounded',
+  -   states: 1,
+  -   status: 'complete',
+      work: 67
+    }
+  
+      at TestContext.<anonymous> (file://<worktree>/dist/tests/call-by-need/contract-test.js:94:20)
+      at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: { stage: 'result', status: 'bounded', reason: 'work', work: 67 },
+    expected: { stage: 'result', status: 'complete', states: 1, generated: 2, work: 67 },
+    operator: 'deepStrictEqual',
+    diff: 'simple'
+  }
+
+test at dist/tests/call-by-need/contract-test.js:93:9
+✖ call by need let-previous 8 costs exactly 83 on Rust frontend Wasm (1.344708ms)
+  AssertionError [ERR_ASSERTION]: Expected values to be strictly deep-equal:
+  + actual - expected
+  
+    {
+  +   reason: 'work',
+  -   generated: 2,
+      stage: 'result',
+  +   status: 'bounded',
+  -   states: 1,
+  -   status: 'complete',
+      work: 83
+    }
+  
+      at TestContext.<anonymous> (file://<worktree>/dist/tests/call-by-need/contract-test.js:94:20)
+      at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: { stage: 'result', status: 'bounded', reason: 'work', work: 83 },
+    expected: { stage: 'result', status: 'complete', states: 1, generated: 2, work: 83 },
+    operator: 'deepStrictEqual',
+    diff: 'simple'
+  }
+
+test at dist/tests/call-by-need/contract-test.js:93:9
+✖ call by need let-two-levels 2 costs exactly 35 on Rust frontend Wasm (0.552416ms)
+  AssertionError [ERR_ASSERTION]: Expected values to be strictly deep-equal:
+  + actual - expected
+  
+    {
+  +   reason: 'work',
+  -   generated: 2,
+      stage: 'result',
+  +   status: 'bounded',
+  -   states: 1,
+  -   status: 'complete',
+      work: 35
+    }
+  
+      at TestContext.<anonymous> (file://<worktree>/dist/tests/call-by-need/contract-test.js:94:20)
+      at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: { stage: 'result', status: 'bounded', reason: 'work', work: 35 },
+    expected: { stage: 'result', status: 'complete', states: 1, generated: 2, work: 35 },
+    operator: 'deepStrictEqual',
+    diff: 'simple'
+  }
+
+test at dist/tests/call-by-need/contract-test.js:93:9
+✖ call by need let-two-levels 4 costs exactly 51 on Rust frontend Wasm (0.765542ms)
+  AssertionError [ERR_ASSERTION]: Expected values to be strictly deep-equal:
+  + actual - expected
+  
+    {
+  +   reason: 'work',
+  -   generated: 2,
+      stage: 'result',
+  +   status: 'bounded',
+  -   states: 1,
+  -   status: 'complete',
+      work: 51
+    }
+  
+      at TestContext.<anonymous> (file://<worktree>/dist/tests/call-by-need/contract-test.js:94:20)
+      at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: { stage: 'result', status: 'bounded', reason: 'work', work: 51 },
+    expected: { stage: 'result', status: 'complete', states: 1, generated: 2, work: 51 },
+    operator: 'deepStrictEqual',
+    diff: 'simple'
+  }
+
+test at dist/tests/call-by-need/contract-test.js:93:9
+✖ call by need let-two-levels 6 costs exactly 67 on Rust frontend Wasm (1.010125ms)
+  AssertionError [ERR_ASSERTION]: Expected values to be strictly deep-equal:
+  + actual - expected
+  
+    {
+  +   reason: 'work',
+  -   generated: 2,
+      stage: 'result',
+  +   status: 'bounded',
+  -   states: 1,
+  -   status: 'complete',
+      work: 67
+    }
+  
+      at TestContext.<anonymous> (file://<worktree>/dist/tests/call-by-need/contract-test.js:94:20)
+      at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: { stage: 'result', status: 'bounded', reason: 'work', work: 67 },
+    expected: { stage: 'result', status: 'complete', states: 1, generated: 2, work: 67 },
+    operator: 'deepStrictEqual',
+    diff: 'simple'
+  }
+
+test at dist/tests/call-by-need/contract-test.js:93:9
+✖ call by need let-two-levels 10 costs exactly 99 on Rust frontend Wasm (1.506584ms)
+  AssertionError [ERR_ASSERTION]: Expected values to be strictly deep-equal:
+  + actual - expected
+  
+    {
+  +   reason: 'work',
+  -   generated: 2,
+      stage: 'result',
+  +   status: 'bounded',
+  -   states: 1,
+  -   status: 'complete',
+      work: 99
+    }
+  
+      at TestContext.<anonymous> (file://<worktree>/dist/tests/call-by-need/contract-test.js:94:20)
+      at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: { stage: 'result', status: 'bounded', reason: 'work', work: 99 },
+    expected: { stage: 'result', status: 'complete', states: 1, generated: 2, work: 99 },
+    operator: 'deepStrictEqual',
+    diff: 'simple'
+  }
+
+test at dist/tests/call-by-need/contract-test.js:93:9
+✖ call by need let-previous 1 costs exactly 27 on Rust frontend native (0.928458ms)
+  AssertionError [ERR_ASSERTION]: Expected values to be strictly deep-equal:
+  + actual - expected
+  
+    {
+  +   reason: 'work',
+  -   generated: 2,
+      stage: 'result',
+  +   status: 'bounded',
+  -   states: 1,
+  -   status: 'complete',
+      work: 27
+    }
+  
+      at TestContext.<anonymous> (file://<worktree>/dist/tests/call-by-need/contract-test.js:94:20)
+      at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: { stage: 'result', status: 'bounded', reason: 'work', work: 27 },
+    expected: { stage: 'result', status: 'complete', states: 1, generated: 2, work: 27 },
+    operator: 'deepStrictEqual',
+    diff: 'simple'
+  }
+
+test at dist/tests/call-by-need/contract-test.js:93:9
+✖ call by need let-previous 2 costs exactly 35 on Rust frontend native (0.513375ms)
+  AssertionError [ERR_ASSERTION]: Expected values to be strictly deep-equal:
+  + actual - expected
+  
+    {
+  +   reason: 'work',
+  -   generated: 2,
+      stage: 'result',
+  +   status: 'bounded',
+  -   states: 1,
+  -   status: 'complete',
+      work: 35
+    }
+  
+      at TestContext.<anonymous> (file://<worktree>/dist/tests/call-by-need/contract-test.js:94:20)
+      at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: { stage: 'result', status: 'bounded', reason: 'work', work: 35 },
+    expected: { stage: 'result', status: 'complete', states: 1, generated: 2, work: 35 },
+    operator: 'deepStrictEqual',
+    diff: 'simple'
+  }
+
+test at dist/tests/call-by-need/contract-test.js:93:9
+✖ call by need let-previous 4 costs exactly 51 on Rust frontend native (0.752083ms)
+  AssertionError [ERR_ASSERTION]: Expected values to be strictly deep-equal:
+  + actual - expected
+  
+    {
+  +   reason: 'work',
+  -   generated: 2,
+      stage: 'result',
+  +   status: 'bounded',
+  -   states: 1,
+  -   status: 'complete',
+      work: 51
+    }
+  
+      at TestContext.<anonymous> (file://<worktree>/dist/tests/call-by-need/contract-test.js:94:20)
+      at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: { stage: 'result', status: 'bounded', reason: 'work', work: 51 },
+    expected: { stage: 'result', status: 'complete', states: 1, generated: 2, work: 51 },
+    operator: 'deepStrictEqual',
+    diff: 'simple'
+  }
+
+test at dist/tests/call-by-need/contract-test.js:93:9
+✖ call by need let-previous 6 costs exactly 67 on Rust frontend native (0.737333ms)
+  AssertionError [ERR_ASSERTION]: Expected values to be strictly deep-equal:
+  + actual - expected
+  
+    {
+  +   reason: 'work',
+  -   generated: 2,
+      stage: 'result',
+  +   status: 'bounded',
+  -   states: 1,
+  -   status: 'complete',
+      work: 67
+    }
+  
+      at TestContext.<anonymous> (file://<worktree>/dist/tests/call-by-need/contract-test.js:94:20)
+      at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: { stage: 'result', status: 'bounded', reason: 'work', work: 67 },
+    expected: { stage: 'result', status: 'complete', states: 1, generated: 2, work: 67 },
+    operator: 'deepStrictEqual',
+    diff: 'simple'
+  }
+
+test at dist/tests/call-by-need/contract-test.js:93:9
+✖ call by need let-previous 8 costs exactly 83 on Rust frontend native (0.832625ms)
+  AssertionError [ERR_ASSERTION]: Expected values to be strictly deep-equal:
+  + actual - expected
+  
+    {
+  +   reason: 'work',
+  -   generated: 2,
+      stage: 'result',
+  +   status: 'bounded',
+  -   states: 1,
+  -   status: 'complete',
+      work: 83
+    }
+  
+      at TestContext.<anonymous> (file://<worktree>/dist/tests/call-by-need/contract-test.js:94:20)
+      at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: { stage: 'result', status: 'bounded', reason: 'work', work: 83 },
+    expected: { stage: 'result', status: 'complete', states: 1, generated: 2, work: 83 },
+    operator: 'deepStrictEqual',
+    diff: 'simple'
+  }
+
+test at dist/tests/call-by-need/contract-test.js:93:9
+✖ call by need let-two-levels 2 costs exactly 35 on Rust frontend native (0.376792ms)
+  AssertionError [ERR_ASSERTION]: Expected values to be strictly deep-equal:
+  + actual - expected
+  
+    {
+  +   reason: 'work',
+  -   generated: 2,
+      stage: 'result',
+  +   status: 'bounded',
+  -   states: 1,
+  -   status: 'complete',
+      work: 35
+    }
+  
+      at TestContext.<anonymous> (file://<worktree>/dist/tests/call-by-need/contract-test.js:94:20)
+      at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: { stage: 'result', status: 'bounded', reason: 'work', work: 35 },
+    expected: { stage: 'result', status: 'complete', states: 1, generated: 2, work: 35 },
+    operator: 'deepStrictEqual',
+    diff: 'simple'
+  }
+
+test at dist/tests/call-by-need/contract-test.js:93:9
+✖ call by need let-two-levels 4 costs exactly 51 on Rust frontend native (0.558167ms)
+  AssertionError [ERR_ASSERTION]: Expected values to be strictly deep-equal:
+  + actual - expected
+  
+    {
+  +   reason: 'work',
+  -   generated: 2,
+      stage: 'result',
+  +   status: 'bounded',
+  -   states: 1,
+  -   status: 'complete',
+      work: 51
+    }
+  
+      at TestContext.<anonymous> (file://<worktree>/dist/tests/call-by-need/contract-test.js:94:20)
+      at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: { stage: 'result', status: 'bounded', reason: 'work', work: 51 },
+    expected: { stage: 'result', status: 'complete', states: 1, generated: 2, work: 51 },
+    operator: 'deepStrictEqual',
+    diff: 'simple'
+  }
+
+test at dist/tests/call-by-need/contract-test.js:93:9
+✖ call by need let-two-levels 6 costs exactly 67 on Rust frontend native (0.706709ms)
+  AssertionError [ERR_ASSERTION]: Expected values to be strictly deep-equal:
+  + actual - expected
+  
+    {
+  +   reason: 'work',
+  -   generated: 2,
+      stage: 'result',
+  +   status: 'bounded',
+  -   states: 1,
+  -   status: 'complete',
+      work: 67
+    }
+  
+      at TestContext.<anonymous> (file://<worktree>/dist/tests/call-by-need/contract-test.js:94:20)
+      at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: { stage: 'result', status: 'bounded', reason: 'work', work: 67 },
+    expected: { stage: 'result', status: 'complete', states: 1, generated: 2, work: 67 },
+    operator: 'deepStrictEqual',
+    diff: 'simple'
+  }
+
+test at dist/tests/call-by-need/contract-test.js:93:9
+✖ call by need let-two-levels 10 costs exactly 99 on Rust frontend native (1.08375ms)
+  AssertionError [ERR_ASSERTION]: Expected values to be strictly deep-equal:
+  + actual - expected
+  
+    {
+  +   reason: 'work',
+  -   generated: 2,
+      stage: 'result',
+  +   status: 'bounded',
+  -   states: 1,
+  -   status: 'complete',
+      work: 99
+    }
+  
+      at TestContext.<anonymous> (file://<worktree>/dist/tests/call-by-need/contract-test.js:94:20)
+      at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: { stage: 'result', status: 'bounded', reason: 'work', work: 99 },
+    expected: { stage: 'result', status: 'complete', states: 1, generated: 2, work: 99 },
+    operator: 'deepStrictEqual',
+    diff: 'simple'
+  }

@@ -148,6 +148,26 @@ fn a_head_warmed_from_a_recursive_caller_keeps_the_recursive_limit_for_later_ref
 }
 
 #[test]
+fn let_captures_reach_the_nesting_limit_within_the_required_stack() {
+    assert_boundary("let-capture", 127, 8_259);
+}
+
+#[test]
+fn a_recorded_let_succeeds_in_a_position_too_deep_to_evaluate_it() {
+    assert_eq!(
+        stack_programs::on_stack(REQUIRED_STACK, stack_programs::program("let-single", 24)),
+        complete(40)
+    );
+    assert_eq!(
+        stack_programs::on_stack(
+            REQUIRED_STACK,
+            stack_programs::program("let-hit-shallow-first", 24)
+        ),
+        complete(42)
+    );
+}
+
+#[test]
 fn a_warmed_head_is_refused_at_the_depths_a_cold_evaluation_refuses() {
     let outcome = |warm: bool, padding: usize| {
         stack_programs::on_stack(
@@ -166,4 +186,15 @@ fn a_warmed_head_is_refused_at_the_depths_a_cold_evaluation_refuses() {
             "{padding}: cold {cold}, warm {warm}"
         );
     }
+}
+
+#[test]
+fn a_let_first_referenced_in_a_too_deep_position_keeps_its_refusal() {
+    assert_eq!(
+        stack_programs::on_stack(
+            REQUIRED_STACK,
+            stack_programs::program("let-hit-deep-first", 24)
+        ),
+        NESTING_LIMIT
+    );
 }

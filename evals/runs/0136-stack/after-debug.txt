@@ -1,0 +1,38 @@
+operator:245 kind complete reason=- states=1 generated=2 work=13 1348 SIGABRT
+operator:246 kind error protocol: Safety evaluation nesting exceeds 256 1364 SIGABRT
+value:122 kind complete reason=- states=1 generated=2 work=153 1476 SIGABRT
+value:123 kind error protocol: Safety evaluation nesting exceeds 256 1476 SIGABRT
+call:255 kind complete reason=- states=1 generated=2 work=261 980 SIGABRT
+call:256 kind error protocol: Safety evaluation nesting exceeds 256 980 SIGABRT
+membership:243 kind complete reason=- states=1 generated=2 work=25 2020 SIGABRT
+membership:244 kind error protocol: Safety evaluation nesting exceeds 256 2036 SIGABRT
+binding:231 kind complete reason=- states=1 generated=2 work=275 516 SIGABRT
+binding:232 kind error protocol: Safety evaluation nesting exceeds 256 516 SIGABRT
+enabled:239 kind complete reason=- states=1 generated=2 work=259 1844 SIGABRT
+enabled:240 kind error protocol: Safety evaluation nesting exceeds 256 1828 SIGABRT
+bind-run:231 kind complete reason=- states=1 generated=2 work=259 660 SIGABRT
+bind-run:232 kind error protocol: Safety evaluation nesting exceeds 256 660 SIGABRT
+lazy:122 kind complete reason=- states=1 generated=2 work=135 1956 SIGABRT
+lazy:123 kind error protocol: Safety evaluation nesting exceeds 256 1972 SIGABRT
+temporal:255 kind complete reason=- states=1 generated=2 work=775 1204 SIGABRT
+temporal:256 kind error protocol: Safety evaluation nesting exceeds 256 1204 SIGABRT
+forward:254 kind complete reason=- states=1 generated=2 work=1020 804 SIGABRT
+forward:255 kind error protocol: Safety evaluation nesting exceeds 256 788 SIGABRT
+capture:254 kind complete reason=- states=1 generated=2 work=1020 1140 SIGABRT
+capture:255 kind error protocol: Safety evaluation nesting exceeds 256 1124 SIGABRT
+mixed:254 kind complete reason=- states=1 generated=2 work=1020 980 SIGABRT
+mixed:255 kind error protocol: Safety evaluation nesting exceeds 256 948 SIGABRT
+forward-set:250 kind complete reason=- states=1 generated=2 work=1007 2420 SIGABRT
+forward-set:251 kind error protocol: Safety evaluation nesting exceeds 256 2420 SIGABRT
+forward-function:249 kind complete reason=- states=1 generated=2 work=503 2356 SIGABRT
+forward-function:250 kind error protocol: Safety evaluation nesting exceeds 256 2372 SIGABRT
+update:243 kind complete reason=- states=1 generated=2 work=291 1780 SIGABRT
+update:244 kind error protocol: Safety evaluation nesting exceeds 256 1780 SIGABRT
+function:62 kind complete reason=- states=1 generated=2 work=138 740 SIGABRT
+function:63 kind error protocol: Safety evaluation nesting exceeds 256 724 SIGABRT
+action:255 kind complete reason=- states=1 generated=2 work=274 1956 SIGABRT
+action:256 kind error protocol: Safety evaluation nesting exceeds 256 1892 SIGABRT
+record-hit:249 kind complete reason=- states=1 generated=2 work=1612 1764 SIGABRT
+record-hit:250 kind error protocol: Safety evaluation nesting exceeds 256 1748 SIGABRT
+let-capture:127 kind complete reason=- states=1 generated=2 work=8259 1396 SIGABRT
+let-capture:128 kind error protocol: Safety evaluation nesting exceeds 256 1396 SIGABRT

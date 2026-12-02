@@ -3,13 +3,16 @@ use crate::ir::{
     Binding, Branch, DefinitionBody, Domain, Expression, FoldOrder, Scalar, Step, TemporalFormula,
 };
 use crate::safety_chains::Junction;
-use crate::safety_fold_order::{Reference as AccumulatorReference, callee_references, mentions};
+use crate::safety_fold_order::{
+    Aggregate, OrderIndependence, Reference as AccumulatorReference, aggregate, callee_references,
+    mentions,
+};
 #[cfg(not(target_arch = "wasm32"))]
 use crate::safety_values::ValueRemap;
 use crate::safety_values::{
     Arena, FoldAcceptance, NODE_COUNT_SATURATION, Selection, passes_through_selector,
 };
-use std::cell::RefCell;
+use std::cell::{OnceCell, RefCell};
 use std::collections::HashMap;
 use std::collections::hash_map::DefaultHasher;
 use std::convert::Infallible;
@@ -40,7 +43,7 @@ pub(crate) struct EvalContext<'a> {
 
 enum Route {
     Kept,
-    Selected(Scalar),
+    Selected(Option<Scalar>),
 }
 
 #[derive(Clone)]
@@ -49,6 +52,92 @@ pub(crate) struct CallFrame(Option<Rc<FrameBindings>>);
 struct FrameBindings {
     arguments: Vec<Argument>,
     captures: Vec<Argument>,
+    generation: u32,
+    rows: RefCell<Option<Box<RowTable>>>,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, Hash)]
+enum LetUse {
+    Value,
+    Function,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum KeyPart {
+    Origin {
+        frame: usize,
+        slot: u32,
+        captured: bool,
+    },
+    Value(Scalar),
+}
+
+enum RowState {
+    Evaluating,
+    NotMemoizable,
+    Value(Scalar),
+    Function(lazy::FlatFunction),
+}
+
+#[derive(Default)]
+struct RowTable(Vec<Row>);
+
+impl std::ops::Deref for RowTable {
+    type Target = Vec<Row>;
+    fn deref(&self) -> &Vec<Row> {
+        &self.0
+    }
+}
+
+impl std::ops::DerefMut for RowTable {
+    fn deref_mut(&mut self) -> &mut Vec<Row> {
+        &mut self.0
+    }
+}
+
+struct Row {
+    id: (usize, LetUse),
+    key: Key,
+    state: RowState,
+}
+
+enum Key {
+    Inline { len: usize, parts: [KeyPart; 2] },
+    Heap(Box<[KeyPart]>),
+}
+
+impl Key {
+    fn parts(&self) -> &[KeyPart] {
+        match self {
+            Self::Inline { len, parts } => &parts[..*len],
+            Self::Heap(parts) => parts,
+        }
+    }
+}
+
+impl PartialEq for Key {
+    fn eq(&self, other: &Self) -> bool {
+        self.parts() == other.parts()
+    }
+}
+
+#[derive(Clone)]
+struct OriginAddress {
+    frame: Rc<FrameBindings>,
+    slot: usize,
+    captured: bool,
+}
+
+struct LetRequest<'a> {
+    place: &'a FrameBindings,
+    id: (usize, LetUse),
+    key: Key,
+}
+
+enum LetStart<S> {
+    Hit(S),
+    Evaluate,
+    Record,
 }
 
 #[derive(Clone)]
@@ -79,6 +168,9 @@ fn begin<S: Clone>(memo: &RefCell<Memo<S>>) -> Begin<S> {
 
 trait Reusable: Sized {
     type Stored: Clone;
+    const LET_USE: Option<LetUse>;
+    fn row_state(stored: Self::Stored) -> RowState;
+    fn row_stored(state: &RowState) -> Option<Self::Stored>;
     fn argument_memo(slots: &Slots) -> Option<&RefCell<Memo<Self::Stored>>>;
     fn recall(stored: Self::Stored) -> Self;
     fn remember(&self, arena: &Arena) -> Option<Self::Stored>;
@@ -89,6 +181,16 @@ const _: () = assert!(NODE_COUNT_SATURATION > MEMO_NODE_LIMIT);
 
 impl Reusable for Scalar {
     type Stored = Scalar;
+    const LET_USE: Option<LetUse> = Some(LetUse::Value);
+    fn row_state(stored: Scalar) -> RowState {
+        RowState::Value(stored)
+    }
+    fn row_stored(state: &RowState) -> Option<Scalar> {
+        match state {
+            RowState::Value(value) => Some(*value),
+            _ => None,
+        }
+    }
     fn argument_memo(slots: &Slots) -> Option<&RefCell<Memo<Scalar>>> {
         Some(&slots.value)
     }
@@ -102,6 +204,13 @@ impl Reusable for Scalar {
 
 impl Reusable for Arc<MembershipSet> {
     type Stored = Infallible;
+    const LET_USE: Option<LetUse> = None;
+    fn row_state(stored: Infallible) -> RowState {
+        match stored {}
+    }
+    fn row_stored(_: &RowState) -> Option<Infallible> {
+        None
+    }
     fn argument_memo(_: &Slots) -> Option<&RefCell<Memo<Infallible>>> {
         None
     }
@@ -148,7 +257,7 @@ struct Argument {
 }
 
 enum Resolution {
-    Forwarding(Reference),
+    Forwarding(Reference, OnceCell<Option<OriginAddress>>),
     Origin(Slots),
 }
 
@@ -159,18 +268,46 @@ struct Slots {
 
 impl Argument {
     fn new(expression: &Expression, context: EvalContext<'_>, frame: Option<CallFrame>) -> Self {
+        let reference = expression.reference();
         Self {
             expression: Arc::new(expression.clone()),
             locals: context.locals.to_vec(),
             frame,
             old: context.old,
-            resolution: match expression.reference() {
-                Some(reference) => Resolution::Forwarding(reference),
+            resolution: match reference {
+                Some(reference) => Resolution::Forwarding(reference, OnceCell::new()),
                 None => Resolution::Origin(Slots {
                     value: RefCell::new(Memo::Unevaluated),
                     function: RefCell::new(Memo::Unevaluated),
                 }),
             },
+        }
+    }
+
+    fn origin(&self) -> Option<&OriginAddress> {
+        let Resolution::Forwarding(_, origin) = &self.resolution else {
+            return None;
+        };
+        origin.get_or_init(|| self.resolve_origin()).as_ref()
+    }
+
+    fn resolve_origin(&self) -> Option<OriginAddress> {
+        let mut argument = self;
+        loop {
+            let Resolution::Forwarding(reference, _) = argument.resolution else {
+                return None;
+            };
+            let parent = argument.frame.as_ref()?;
+            let bindings = parent.0.as_ref()?;
+            let next = parent.binding(reference).ok()?;
+            if matches!(next.resolution, Resolution::Origin(_)) {
+                return Some(OriginAddress {
+                    frame: bindings.clone(),
+                    slot: reference.slot,
+                    captured: reference.captured,
+                });
+            }
+            argument = next;
         }
     }
 }
@@ -226,7 +363,7 @@ fn evaluate_forwarded<T: Reusable>(
             ..ctx
         };
         let slots = match &argument.resolution {
-            Resolution::Forwarding(next) => {
+            Resolution::Forwarding(next, _) => {
                 inner.check_nesting(arena)?;
                 reference = *next;
                 ctx = EvalContext {
@@ -272,6 +409,10 @@ impl CallFrame {
             return Self(None);
         }
         let parent = context.frame.cloned();
+        let generation = parent
+            .as_ref()
+            .and_then(|parent| parent.0.as_ref())
+            .map_or(0, |bindings| bindings.generation + 1);
         Self(Some(Rc::new(FrameBindings {
             arguments: arguments
                 .iter()
@@ -281,7 +422,179 @@ impl CallFrame {
                 .iter()
                 .map(|value| Argument::new(value, context, parent.clone()))
                 .collect(),
+            generation,
+            rows: RefCell::new(None),
         })))
+    }
+}
+
+struct CallSite<'e> {
+    arguments: &'e [Expression],
+    captures: &'e [Expression],
+    body: &'e Expression,
+    recursive: bool,
+}
+
+impl CallSite<'_> {
+    #[inline]
+    fn evaluate<T: Reusable>(
+        &self,
+        ctx: EvalContext<'_>,
+        arena: &mut Arena,
+        evaluate: fn(&Expression, EvalContext<'_>, &mut Arena) -> Result<T, CoreError>,
+    ) -> Result<T, CoreError> {
+        let frame = CallFrame::new(self.arguments, self.captures, ctx);
+        evaluate(
+            self.body,
+            EvalContext {
+                recursive: self.recursive,
+                locals: &[],
+                frame: Some(&frame),
+                old: None,
+                ..ctx
+            },
+            arena,
+        )
+    }
+}
+
+#[inline]
+fn let_request<'a, T: Reusable>(
+    definition: usize,
+    captures: &[Expression],
+    ctx: EvalContext<'a>,
+) -> Option<LetRequest<'a>> {
+    let use_ = T::LET_USE?;
+    let frame = ctx.frame?;
+    let own = frame.0.as_ref()?;
+    let mut nearest: Option<&'a Rc<FrameBindings>> = None;
+    let mut inline = [KeyPart::Value(Scalar::Int(0)); 2];
+    let mut spilled = (captures.len() > inline.len()).then(|| Vec::with_capacity(captures.len()));
+    let mut len = 0;
+    for capture in captures {
+        let part = match capture {
+            Expression::Parameter { .. } | Expression::Capture { .. } => {
+                let reference = capture.reference()?;
+                let argument = frame.binding(reference).ok()?;
+                let (origin, slot, captured) = match &argument.resolution {
+                    Resolution::Origin(_) => (own, reference.slot, reference.captured),
+                    Resolution::Forwarding(..) => {
+                        let address = argument.origin()?;
+                        (&address.frame, address.slot, address.captured)
+                    }
+                };
+                if nearest.is_none_or(|nearest| origin.generation > nearest.generation) {
+                    nearest = Some(origin);
+                }
+                KeyPart::Origin {
+                    frame: Rc::as_ptr(origin) as usize,
+                    slot: u32::try_from(slot).ok()?,
+                    captured,
+                }
+            }
+            Expression::Bound { slot } => KeyPart::Value(*ctx.locals.get(*slot)?),
+            Expression::Old => KeyPart::Value(ctx.old?),
+            _ => return None,
+        };
+        match spilled.as_mut() {
+            Some(parts) => parts.push(part),
+            None => {
+                inline[len] = part;
+                len += 1;
+            }
+        }
+    }
+    let key = match spilled {
+        Some(parts) => Key::Heap(parts.into_boxed_slice()),
+        None => Key::Inline { len, parts: inline },
+    };
+    Some(LetRequest {
+        place: nearest.unwrap_or(own),
+        id: (definition, use_),
+        key,
+    })
+}
+
+#[inline]
+fn let_begin<T: Reusable>(request: LetRequest<'_>) -> LetStart<T::Stored> {
+    let LetRequest { place, id, key } = request;
+    let mut rows = place.rows.borrow_mut();
+    let rows = rows.get_or_insert_with(Box::default);
+    let Some(index) = rows.iter().position(|row| row.id == id) else {
+        rows.push(Row {
+            id,
+            key,
+            state: RowState::Evaluating,
+        });
+        return LetStart::Record;
+    };
+    let row = &mut rows[index];
+    if row.key == key {
+        return match T::row_stored(&row.state) {
+            Some(stored) => LetStart::Hit(stored),
+            None => LetStart::Evaluate,
+        };
+    }
+    if matches!(row.state, RowState::Evaluating) {
+        return LetStart::Evaluate;
+    }
+    *row = Row {
+        id,
+        key,
+        state: RowState::Evaluating,
+    };
+    LetStart::Record
+}
+
+#[inline]
+fn let_finish(place: &FrameBindings, id: (usize, LetUse), state: Option<RowState>) {
+    let mut rows = place.rows.borrow_mut();
+    let Some(rows) = rows.as_mut() else {
+        return;
+    };
+    let Some(index) = rows.iter().position(|row| row.id == id) else {
+        return;
+    };
+    match state {
+        Some(state) => rows[index].state = state,
+        None => {
+            rows.swap_remove(index);
+        }
+    }
+}
+
+#[inline(never)]
+fn eval_let_call<T: Reusable>(
+    definition: usize,
+    call: CallSite<'_>,
+    ctx: EvalContext<'_>,
+    arena: &mut Arena,
+    evaluate: fn(&Expression, EvalContext<'_>, &mut Arena) -> Result<T, CoreError>,
+) -> Result<T, CoreError> {
+    let Some(request) = let_request::<T>(definition, call.captures, ctx) else {
+        return call.evaluate(ctx, arena, evaluate);
+    };
+    let (place, id) = (request.place, request.id);
+    match let_begin::<T>(request) {
+        LetStart::Hit(stored) => Ok(T::recall(stored)),
+        LetStart::Evaluate => call.evaluate(ctx, arena, evaluate),
+        LetStart::Record => {
+            let outer = std::mem::replace(&mut arena.reads_next, false);
+            let result = call.evaluate(ctx, arena, evaluate);
+            let read = arena.reads_next;
+            arena.reads_next = outer || read;
+            let state = match &result {
+                Ok(value) if !read => Some(
+                    value
+                        .remember(arena)
+                        .map_or(RowState::NotMemoizable, T::row_state),
+                ),
+                Ok(_) => Some(RowState::NotMemoizable),
+                Err(_) => None,
+            };
+            let_finish(place, id, state);
+            result
+        }
     }
 }
 
@@ -741,6 +1054,7 @@ impl Expression {
             | Self::FunctionSet { left, right }
             | Self::FunctionIn { left, right }
             | Self::SequenceIn { left, right } => vec![left, right],
+            Self::Interval { lower, upper } => vec![lower, upper],
             Self::If {
                 condition,
                 consequent,
@@ -1153,23 +1467,38 @@ impl Expression {
                 )
             }
             Self::Call {
-                definition,
+                definition: id,
                 arguments,
                 captures,
             } => {
                 arena.consume(1)?;
                 let definition = arena
                     .definitions
-                    .get(*definition)
+                    .get(*id)
                     .ok_or_else(|| CoreError::protocol("Unknown safety definition"))?;
-                let frame = CallFrame::new(arguments, captures, ctx);
                 let DefinitionBody::Expression(body) = &definition.body else {
                     return Err(CoreError::protocol("Invalid safety call body kind"));
                 };
+                let recursive = ctx.recursive || definition.recursive;
+                if arguments.is_empty()
+                    && !captures.is_empty()
+                    && ctx.reuse
+                    && !ctx.prime
+                    && !definition.recursive
+                {
+                    let call = CallSite {
+                        arguments,
+                        captures,
+                        body,
+                        recursive,
+                    };
+                    return eval_let_call(*id, call, ctx, arena, evaluate);
+                }
+                let frame = CallFrame::new(arguments, captures, ctx);
                 evaluate(
                     body,
                     EvalContext {
-                        recursive: ctx.recursive || definition.recursive,
+                        recursive,
                         locals: &[],
                         frame: Some(&frame),
                         old: None,
@@ -1573,6 +1902,12 @@ impl Expression {
             Self::SequenceSet { .. } => {
                 return Err(CoreError::protocol("Sequence sets cannot be enumerated"));
             }
+            Self::Interval { lower, upper } => {
+                let lower = lower.eval(ctx, arena)?.integer()?;
+                let upper = upper.eval(ctx, arena)?.integer()?;
+                let values = interval_values(lower, upper, arena)?.collect();
+                arena.set(values)?
+            }
             Self::Enabled { .. } => self.eval_enabled(ctx, arena)?,
         })
     }
@@ -1817,19 +2152,64 @@ impl Expression {
             if *accumulator != ctx.locals.len() {
                 return Err(CoreError::protocol("Invalid fold variable slot"));
             }
-            let mut result = initial.eval(ctx, arena)?;
+            let selector = matches!(order, FoldOrder::SetMembers)
+                && matches!(
+                    arena.fold_independence(self),
+                    OrderIndependence::Selector | OrderIndependence::Reset
+                );
+            let initial_value = (!selector).then(|| initial.eval(ctx, arena)).transpose()?;
             let source = collection.eval(ctx, arena)?;
             let (elements, replacement) = match order {
                 FoldOrder::SetMembers => {
                     let found = arena.fold_members(source, self)?;
                     match found.acceptance {
+                        FoldAcceptance::Plain if selector => {
+                            return Self::eval_selector_fold(
+                                body,
+                                &found.members,
+                                initial,
+                                None,
+                                ctx,
+                                arena,
+                            );
+                        }
                         FoldAcceptance::Plain => (found.members, None),
                         FoldAcceptance::Union { refusal } => (found.members, Some(refusal)),
+                        FoldAcceptance::Aggregate { refusal } => {
+                            let mut current =
+                                initial_value.expect("aggregation evaluates its initial value");
+                            let mut locals = ctx.locals.to_vec();
+                            for element in found.members {
+                                arena.tick()?;
+                                locals.extend([current, element]);
+                                let at = EvalContext {
+                                    locals: &locals,
+                                    ..ctx
+                                };
+                                current = body
+                                    .eval_aggregate(
+                                        current,
+                                        AccumulatorReference::Bound(*accumulator),
+                                        at,
+                                        arena,
+                                    )
+                                    .map_err(|error| {
+                                        if passes_through_selector(&error) {
+                                            error
+                                        } else {
+                                            CoreError::protocol(refusal)
+                                        }
+                                    })?;
+                                locals.truncate(*accumulator);
+                            }
+                            return Ok(current);
+                        }
                         FoldAcceptance::Selector { refusal } => {
                             return Self::eval_selector_fold(
                                 body,
                                 &found.members,
-                                (result, refusal),
+                                initial,
+                                Some(refusal),
                                 ctx,
                                 arena,
                             );
@@ -1838,6 +2218,7 @@ impl Expression {
                 }
                 FoldOrder::SequenceLeft => (arena.sequence(source)?, None),
             };
+            let mut result = initial_value.expect("non-selector fold evaluates its initial value");
             let mut locals = ctx.locals.to_vec();
             for element in elements {
                 arena.tick()?;
@@ -1869,21 +2250,106 @@ impl Expression {
             result
         })
     }
+    fn eval_aggregate(
+        &self,
+        current: Scalar,
+        reference: AccumulatorReference,
+        mut ctx: EvalContext<'_>,
+        arena: &mut Arena,
+    ) -> Result<Scalar, CoreError> {
+        ctx.descend(arena)?;
+        if let Self::Call {
+            definition,
+            arguments,
+            captures,
+        } = self
+        {
+            let references = callee_references(arguments, captures, &[reference])
+                .ok_or_else(|| CoreError::protocol("Invalid aggregate fold call"))?;
+            let [reference] = references.as_slice() else {
+                return Err(CoreError::protocol("Invalid aggregate fold references"));
+            };
+            arena.tick()?;
+            let definition = &arena.definitions[*definition];
+            let DefinitionBody::Expression(body) = &definition.body else {
+                return Err(CoreError::protocol("Invalid aggregate fold body"));
+            };
+            let frame = CallFrame::new(arguments, captures, ctx);
+            return body.eval_aggregate(
+                current,
+                *reference,
+                EvalContext {
+                    locals: &[],
+                    frame: Some(&frame),
+                    old: None,
+                    recursive: ctx.recursive || definition.recursive,
+                    ..ctx
+                },
+                arena,
+            );
+        }
+        let operation = aggregate(self, reference)
+            .ok_or_else(|| CoreError::protocol("Unsupported aggregate fold body"))?;
+        match operation {
+            Aggregate::Count { guard, amount } => {
+                if !guard.eval(ctx, arena)?.boolean()? {
+                    return Ok(current);
+                }
+                current
+                    .integer()?
+                    .checked_add(amount)
+                    .map(Scalar::Int)
+                    .ok_or_else(|| CoreError::protocol("Integer overflow"))
+            }
+            Aggregate::Boolean { and, term } => {
+                // Validate every contribution even after the accumulated Boolean
+                // could short circuit. Unknown TLC order could evaluate it first.
+                let left = current.boolean()?;
+                let right = term.eval(ctx, arena)?.boolean()?;
+                Ok(Scalar::Bool(if and {
+                    left && right
+                } else {
+                    left || right
+                }))
+            }
+            Aggregate::Extremum {
+                maximum,
+                guard,
+                score,
+            } => {
+                if let Some(guard) = guard
+                    && !guard.eval(ctx, arena)?.boolean()?
+                {
+                    return Ok(current);
+                }
+                let previous = current.integer()?;
+                let next = score.eval(ctx, arena)?.integer()?;
+                Ok(Scalar::Int(if maximum {
+                    previous.max(next)
+                } else {
+                    previous.min(next)
+                }))
+            }
+        }
+    }
     fn eval_selector_fold(
         body: &Expression,
         elements: &[Scalar],
-        (initial, refusal): (Scalar, &'static str),
+        initial: &Expression,
+        refusal: Option<&'static str>,
         ctx: EvalContext<'_>,
         arena: &mut Arena,
     ) -> Result<Scalar, CoreError> {
         let accumulator = ctx.locals.len();
         let references = [AccumulatorReference::Bound(accumulator)];
-        let mut result = initial;
+        let mut result = None;
         let mut selection = Selection::NoneSelected;
         let mut locals = ctx.locals.to_vec();
-        for element in elements {
+        // The last selected element overwrites the earlier result. Only
+        // compare earlier selectors if TLC's element order is ambiguous.
+        for element in elements.iter().rev() {
             arena.tick()?;
-            locals.push(result);
+            locals.push(Scalar::Bool(false)); // No selected route reads the accumulator.
             locals.push(*element);
             let route = body.eval_route(
                 EvalContext {
@@ -1892,28 +2358,44 @@ impl Expression {
                 },
                 arena,
                 &references,
+                result.is_none(),
             );
-            locals.truncate(ctx.locals.len());
+            locals.truncate(accumulator);
             match route {
                 Ok(Route::Kept) => {}
                 Ok(Route::Selected(value)) => {
+                    let Some(refusal) = refusal else {
+                        return Ok(value.expect("first selected route evaluates its result"));
+                    };
                     selection = arena.advance_selection(selection, *element)?;
                     if matches!(selection, Selection::Refused) {
                         return Err(CoreError::protocol(refusal));
                     }
-                    result = value;
+                    if value.is_some() {
+                        result = value;
+                    }
                 }
-                Err(error) if passes_through_selector(&error) => return Err(error),
-                Err(_) => return Err(CoreError::protocol(refusal)),
+                Err(error) => {
+                    return Err(match refusal {
+                        Some(refusal) if !passes_through_selector(&error) => {
+                            CoreError::protocol(refusal)
+                        }
+                        _ => error,
+                    });
+                }
             }
         }
-        Ok(result)
+        match result {
+            Some(value) => Ok(value),
+            None => initial.eval(ctx, arena),
+        }
     }
     fn eval_route(
         &self,
         ctx: EvalContext<'_>,
         arena: &mut Arena,
         references: &[AccumulatorReference],
+        evaluate_selected: bool,
     ) -> Result<Route, CoreError> {
         if references.iter().any(|reference| reference.is(self)) {
             return Ok(Route::Kept);
@@ -1921,7 +2403,10 @@ impl Expression {
         let routed = matches!(self, Self::If { .. })
             || (matches!(self, Self::Call { .. }) && mentions(self, references));
         if !routed {
-            return self.eval(ctx, arena).map(Route::Selected);
+            return evaluate_selected
+                .then(|| self.eval(ctx, arena))
+                .transpose()
+                .map(Route::Selected);
         }
         let mut ctx = ctx;
         if ctx.nesting_depth() >= RECURSIVE_DEPTH_LIMIT {
@@ -1956,6 +2441,7 @@ impl Expression {
                     },
                     arena,
                     &callee,
+                    evaluate_selected,
                 )
             }
             _ => {
@@ -1967,11 +2453,11 @@ impl Expression {
                 } = node
                 {
                     if condition.eval(ctx, arena)?.boolean()? {
-                        return consequent.eval_route(ctx, arena, references);
+                        return consequent.eval_route(ctx, arena, references, evaluate_selected);
                     }
                     node = alternative;
                 }
-                node.eval_route(ctx, arena, references)
+                node.eval_route(ctx, arena, references, evaluate_selected)
             }
         }
     }
@@ -2409,12 +2895,13 @@ pub(crate) struct MembershipSet {
     cacheable: bool,
     hash: u64,
 }
-#[derive(PartialEq, Eq, Hash)]
+#[derive(Clone, PartialEq, Eq, Hash)]
 enum MembershipKind {
     Finite(Scalar),
     Range {
         lower: i32,
         upper: i32,
+        interval: bool,
     },
     Sequences(Arc<MembershipSet>),
     Functions {
@@ -2423,7 +2910,23 @@ enum MembershipKind {
     },
     Records(Vec<(Scalar, Arc<MembershipSet>)>),
     Subsets(Scalar),
+    Binary {
+        left: Arc<MembershipSet>,
+        right: Arc<MembershipSet>,
+        union: bool,
+    },
 }
+fn interval_len(lower: i32, upper: i32) -> u64 {
+    (i64::from(upper) - i64::from(lower) + 1).max(0) as u64
+}
+
+fn interval_values(lower: i32, upper: i32, arena: &mut Arena) -> Result<Values, CoreError> {
+    let len = usize::try_from(interval_len(lower, upper))
+        .map_err(|_| CoreError::protocol("Integer interval size overflow"))?;
+    arena.consume(len)?;
+    Ok(Values::Range(lower..=upper))
+}
+
 impl Hash for MembershipSet {
     fn hash<H: Hasher>(&self, state: &mut H) {
         state.write_u64(self.hash);
@@ -2488,18 +2991,17 @@ impl MembershipSet {
         };
         let kind = match expression {
             Expression::MapSet { bounds, body }
-                if arena.metadata.is_some()
-                    && matches!(
-                        (bounds.as_slice(), body.as_ref()),
-                        (
-                            [Binding {
-                                slot,
-                                tuple_size: None,
-                                domain: Domain::Range { .. },
-                            }],
-                            Expression::Bound { slot: body_slot }
-                        ) if slot == body_slot
-                    ) =>
+                if matches!(
+                    (bounds.as_slice(), body.as_ref()),
+                    (
+                        [Binding {
+                            slot,
+                            tuple_size: None,
+                            domain: Domain::Range { .. },
+                        }],
+                        Expression::Bound { slot: body_slot }
+                    ) if slot == body_slot
+                ) =>
             {
                 let Domain::Range { lower, upper } = &bounds[0].domain else {
                     unreachable!()
@@ -2507,8 +3009,14 @@ impl MembershipSet {
                 MembershipKind::Range {
                     lower: lower.eval(ctx, arena)?.integer()?,
                     upper: upper.eval(ctx, arena)?.integer()?,
+                    interval: false,
                 }
             }
+            Expression::Interval { lower, upper } => MembershipKind::Range {
+                lower: lower.eval(ctx, arena)?.integer()?,
+                upper: upper.eval(ctx, arena)?.integer()?,
+                interval: true,
+            },
             Expression::SequenceSet { argument } => {
                 MembershipKind::Sequences(Self::eval(argument, ctx, arena)?)
             }
@@ -2525,6 +3033,16 @@ impl MembershipSet {
                 values.sort_by(|left, right| arena.total(left.0, right.0));
                 MembershipKind::Records(values)
             }
+            Expression::Cup { left, right } | Expression::Difference { left, right } => {
+                let left = Self::eval(left, ctx, arena)?;
+                let right = Self::eval(right, ctx, arena)?;
+                Self::binary(
+                    left,
+                    right,
+                    matches!(expression, Expression::Cup { .. }),
+                    arena,
+                )?
+            }
             Expression::Powerset { argument } => {
                 MembershipKind::Subsets(argument.eval(ctx, arena)?)
             }
@@ -2535,6 +3053,73 @@ impl MembershipSet {
             arena.cache_membership_type(expression, cacheable.then(|| Arc::clone(&prepared)));
         }
         Ok(prepared)
+    }
+    fn reducible_len(&self, arena: &Arena) -> Option<u64> {
+        match self.kind {
+            MembershipKind::Finite(set) => arena.set_len(set).map(|len| len as u64),
+            MembershipKind::Range {
+                lower,
+                upper,
+                interval: true,
+            } => Some(interval_len(lower, upper)),
+            _ => None,
+        }
+    }
+    fn reducible_values(&self, arena: &mut Arena) -> Result<Values, CoreError> {
+        match self.kind {
+            MembershipKind::Finite(set) => {
+                let len = arena.set_len(set).expect("reducible finite set");
+                arena.consume(len)?;
+                Ok(Values::Items(arena.members(set)?.into_iter()))
+            }
+            MembershipKind::Range { lower, upper, .. } => interval_values(lower, upper, arena),
+            _ => unreachable!("only intervals and explicit finite sets are reducible"),
+        }
+    }
+    fn binary(
+        mut left: Arc<Self>,
+        mut right: Arc<Self>,
+        union: bool,
+        arena: &mut Arena,
+    ) -> Result<MembershipKind, CoreError> {
+        let mut reducible = left.reducible_len(arena);
+        if union && reducible.is_none() {
+            reducible = right.reducible_len(arena);
+            if reducible.is_some() {
+                std::mem::swap(&mut left, &mut right);
+            }
+        }
+        // TLC dispatches union to the first reducible operand, falling back to
+        // the second. Its eager unions and differences check the operands
+        // before testing the caller's candidate.
+        if let Some(len) = reducible {
+            if union {
+                if len == 0 {
+                    return Ok(right.kind.clone());
+                }
+                if matches!(left.kind, MembershipKind::Range { .. }) && len > i32::MAX as u64 {
+                    return Err(CoreError::protocol("Integer interval size overflow"));
+                }
+                if right.reducible_len(arena).is_some() {
+                    let mut values: Vec<_> = left.reducible_values(arena)?.collect();
+                    for value in right.reducible_values(arena)? {
+                        if !left.contains(value, arena)? {
+                            values.push(value);
+                        }
+                    }
+                    return arena.set(values).map(MembershipKind::Finite);
+                }
+            } else {
+                let mut values = Vec::new();
+                for value in left.reducible_values(arena)? {
+                    if !right.contains(value, arena)? {
+                        values.push(value);
+                    }
+                }
+                return arena.set(values).map(MembershipKind::Finite);
+            }
+        }
+        Ok(MembershipKind::Binary { left, right, union })
     }
     fn contains(self: &Arc<Self>, value: Scalar, arena: &mut Arena) -> Result<bool, CoreError> {
         let cacheable = self.cacheable && matches!(self.kind, MembershipKind::Records(_));
@@ -2549,54 +3134,85 @@ impl MembershipSet {
     }
     #[cfg(not(target_arch = "wasm32"))]
     pub(crate) fn remap(self: &Arc<Self>, mapping: &ValueRemap) -> Arc<Self> {
-        let changed = match &self.kind {
-            MembershipKind::Finite(value) | MembershipKind::Subsets(value) => {
-                mapping.get(*value) != *value
-            }
-            MembershipKind::Range { .. } => false,
-            MembershipKind::Sequences(set) => !Arc::ptr_eq(set, &set.remap(mapping)),
-            MembershipKind::Functions { domain, range } => {
-                mapping.get(*domain) != *domain || !Arc::ptr_eq(range, &range.remap(mapping))
-            }
-            MembershipKind::Records(fields) => fields.iter().any(|(key, set)| {
-                mapping.get(*key) != *key || !Arc::ptr_eq(set, &set.remap(mapping))
-            }),
-        };
-        if !changed {
-            return Arc::clone(self);
+        self.remap_once(mapping, &mut HashMap::new())
+    }
+    #[cfg(not(target_arch = "wasm32"))]
+    fn remap_once(
+        self: &Arc<Self>,
+        mapping: &ValueRemap,
+        seen: &mut HashMap<*const Self, Arc<Self>>,
+    ) -> Arc<Self> {
+        let key = Arc::as_ptr(self);
+        if let Some(found) = seen.get(&key) {
+            return Arc::clone(found);
         }
-        let kind = match &self.kind {
-            MembershipKind::Finite(value) => MembershipKind::Finite(mapping.get(*value)),
-            MembershipKind::Subsets(value) => MembershipKind::Subsets(mapping.get(*value)),
-            MembershipKind::Range { lower, upper } => MembershipKind::Range {
-                lower: *lower,
-                upper: *upper,
-            },
-            MembershipKind::Sequences(set) => MembershipKind::Sequences(set.remap(mapping)),
-            MembershipKind::Functions { domain, range } => MembershipKind::Functions {
-                domain: mapping.get(*domain),
-                range: range.remap(mapping),
-            },
-            MembershipKind::Records(fields) => MembershipKind::Records(
-                fields
-                    .iter()
-                    .map(|(key, set)| (mapping.get(*key), set.remap(mapping)))
-                    .collect(),
-            ),
+        let mut changed = false;
+        let mut scalar = |old| {
+            let new = mapping.get(old);
+            changed |= new != old;
+            new
         };
-        Self::new(kind, self.cacheable)
+        let kind = match &self.kind {
+            MembershipKind::Finite(value) => MembershipKind::Finite(scalar(*value)),
+            MembershipKind::Subsets(value) => MembershipKind::Subsets(scalar(*value)),
+            MembershipKind::Range { .. } => return Arc::clone(self),
+            MembershipKind::Binary { left, right, union } => {
+                let mapped_left = left.remap_once(mapping, seen);
+                let mapped_right = right.remap_once(mapping, seen);
+                changed = !Arc::ptr_eq(left, &mapped_left) || !Arc::ptr_eq(right, &mapped_right);
+                MembershipKind::Binary {
+                    left: mapped_left,
+                    right: mapped_right,
+                    union: *union,
+                }
+            }
+            MembershipKind::Sequences(set) => {
+                let mapped = set.remap_once(mapping, seen);
+                changed = !Arc::ptr_eq(set, &mapped);
+                MembershipKind::Sequences(mapped)
+            }
+            MembershipKind::Functions { domain, range } => {
+                let domain = scalar(*domain);
+                let mapped = range.remap_once(mapping, seen);
+                changed |= !Arc::ptr_eq(range, &mapped);
+                MembershipKind::Functions {
+                    domain,
+                    range: mapped,
+                }
+            }
+            MembershipKind::Records(fields) => {
+                let mut mapped_fields = Vec::with_capacity(fields.len());
+                for (key, set) in fields {
+                    let mapped_key = mapping.get(*key);
+                    let mapped_set = set.remap_once(mapping, seen);
+                    changed |= *key != mapped_key || !Arc::ptr_eq(set, &mapped_set);
+                    mapped_fields.push((mapped_key, mapped_set));
+                }
+                MembershipKind::Records(mapped_fields)
+            }
+        };
+        let mapped = if changed {
+            Self::new(kind, self.cacheable)
+        } else {
+            Arc::clone(self)
+        };
+        seen.insert(key, Arc::clone(&mapped));
+        mapped
     }
     fn contains_uncached(&self, value: Scalar, arena: &mut Arena) -> Result<bool, CoreError> {
         if !matches!(
             self.kind,
-            MembershipKind::Finite(_) | MembershipKind::Subsets(_) | MembershipKind::Range { .. }
+            MembershipKind::Finite(_)
+                | MembershipKind::Subsets(_)
+                | MembershipKind::Range { .. }
+                | MembershipKind::Binary { .. }
         ) && arena.model_membership(value)?
         {
             return Ok(false);
         }
         match &self.kind {
             MembershipKind::Finite(set) => arena.contains(value, *set),
-            MembershipKind::Range { lower, upper } => {
+            MembershipKind::Range { lower, upper, .. } => {
                 if lower > upper {
                     return Ok(false);
                 }
@@ -2605,6 +3221,15 @@ impl MembershipSet {
                 }
                 let value = value.integer()?;
                 Ok(*lower <= value && value <= *upper)
+            }
+            MembershipKind::Binary { left, right, union } => {
+                arena.tick()?;
+                let holds = left.contains(value, arena)?;
+                if holds == *union {
+                    Ok(holds)
+                } else {
+                    Ok(right.contains(value, arena)? == *union)
+                }
             }
             MembershipKind::Subsets(set) => {
                 for element in arena.members(value)? {
@@ -3358,18 +3983,19 @@ mod tests {
     }
 
     fn membership(element: Expression) -> Expression {
+        record_field_membership(Expression::Set {
+            values: vec![element],
+        })
+    }
+
+    fn record_field_membership(set: Expression) -> Expression {
         Expression::FunctionIn {
             left: Box::new(Expression::Read {
                 slot: 0,
                 next: false,
             }),
             right: Box::new(Expression::RecordSet {
-                fields: vec![(
-                    "value".into(),
-                    Expression::Set {
-                        values: vec![element],
-                    },
-                )],
+                fields: vec![("value".into(), set)],
             }),
         }
     }
@@ -3446,8 +4072,15 @@ mod tests {
         let first = membership(Expression::Literal {
             value: Scalar::Int(1),
         });
-        let second = membership(Expression::Literal {
-            value: Scalar::Int(2),
+        let second = record_field_membership(Expression::Cup {
+            left: Box::new(Expression::Set {
+                values: vec![Expression::Literal {
+                    value: Scalar::Int(2),
+                }],
+            }),
+            right: Box::new(Expression::RecordSet {
+                fields: vec![("other".into(), Expression::Set { values: vec![] })],
+            }),
         });
         let mut left = base.fork(&budget, 0);
         let mut right = base.fork(&budget, 1);

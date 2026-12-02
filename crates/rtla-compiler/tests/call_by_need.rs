@@ -4,7 +4,11 @@ use rtlc::{SafetyBounds, SafetyProgram};
 const CONFIG: &str = "INIT Init\nNEXT Next\nINVARIANT Inv\nCHECK_DEADLOCK FALSE\n";
 const WIDE: u64 = 1_000_000;
 
-fn compiled(source: String, config: String) -> Result<SafetyProgram, String> {
+fn compiled_with(
+    source: String,
+    config: String,
+    version: IrVersion,
+) -> Result<SafetyProgram, String> {
     std::thread::Builder::new()
         .stack_size(64 * 1024 * 1024)
         .spawn(move || {
@@ -12,14 +16,8 @@ fn compiled(source: String, config: String) -> Result<SafetyProgram, String> {
                 rtla::parse_module(&source).map_err(|error| format!("parse: {error:?}"))?;
             let config =
                 rtla::parse_config(&config).map_err(|error| format!("config: {error:?}"))?;
-            compile_with_options(
-                &module,
-                &config,
-                CompileOptions {
-                    irVersion: IrVersion::V2,
-                },
-            )
-            .map_err(|error| format!("compile: {error:?}"))
+            compile_with_options(&module, &config, CompileOptions { irVersion: version })
+                .map_err(|error| format!("compile: {error:?}"))
         })
         .unwrap()
         .join()
@@ -27,7 +25,11 @@ fn compiled(source: String, config: String) -> Result<SafetyProgram, String> {
 }
 
 fn outcome(source: String, config: &str, max_work: u64) -> String {
-    let program = match compiled(source, config.to_string()) {
+    outcome_with(source, config, max_work, IrVersion::V2)
+}
+
+fn outcome_with(source: String, config: &str, max_work: u64, version: IrVersion) -> String {
+    let program = match compiled_with(source, config.to_string(), version) {
         Ok(program) => program,
         Err(message) => return message,
     };
@@ -215,11 +217,11 @@ fn v2_record_layers_cost_seventeen_work_per_level() {
 }
 
 #[test]
-fn v4_let_record_layers_cost_one_hundred_thirty_seven_work_per_level() {
+fn v4_let_record_layers_cost_thirty_two_work_per_level() {
     assert_clean(exact_work_cells(
         "V4",
         CONFIG,
-        &[(1, 152), (2, 289), (3, 426), (4, 563), (5, 700), (6, 837)],
+        &[(1, 47), (2, 79), (3, 111), (4, 143), (5, 175), (6, 207)],
         &|levels| layers_record(levels, STEP_V4),
     ));
 }
@@ -267,7 +269,7 @@ fn layers_next_to_the_nesting_limit_keep_their_work_formulas() {
         (
             "V4 25",
             layers_record(25, STEP_V4),
-            "complete states=1 generated=2 work=3440",
+            "complete states=1 generated=2 work=815",
         ),
     ] {
         let observed = outcome(source, CONFIG, WIDE);
@@ -381,4 +383,218 @@ fn chains_of_closed_nullary_lets_fit_a_linear_work_budget() {
             "{result}"
         );
     }
+}
+
+#[derive(Clone, Copy)]
+enum Reach {
+    Previous,
+    TwoLevels,
+}
+
+fn let_level(level: usize, reach: Reach) -> String {
+    match (level, reach) {
+        (0, _) => "Base(n)".to_string(),
+        (1, _) | (_, Reach::Previous) => {
+            let from = level - 1;
+            format!("[a |-> r{from}.a + r{from}.b, b |-> r{from}.b + r{from}.a]")
+        }
+        (_, Reach::TwoLevels) => {
+            let (near, far) = (level - 1, level - 2);
+            format!("[a |-> r{near}.a + r{far}.b, b |-> r{near}.b + r{far}.a]")
+        }
+    }
+}
+
+fn let_chain_body(levels: usize, reach: Reach) -> String {
+    (0..=levels)
+        .map(|level| format!("LET r{level} == {} IN ", let_level(level, reach)))
+        .collect()
+}
+
+fn let_chain(levels: usize, reach: Reach, references: usize) -> String {
+    let last = vec![format!("r{levels}.a"); references].join(" + ");
+    format!(
+        "---- MODULE Chain ----\nEXTENDS Integers\nVARIABLE x\nBase(n) == [a |-> n, b |-> n + 1]\nStep(n) == {}{last}\nInit == x = Step(1)\nNext == x' = x\nInv == TRUE\n====\n",
+        let_chain_body(levels, reach)
+    )
+}
+
+fn let_chain_in_action(levels: usize) -> String {
+    format!(
+        "---- MODULE Chain ----\nEXTENDS Integers\nVARIABLE x\nBase(n) == [a |-> n, b |-> n + 1]\nInit == x = 0\nNext == \\E n \\in 0..0 : {}x' = r{levels}.a % 2\nInv == TRUE\n====\n",
+        let_chain_body(levels, Reach::Previous)
+    )
+}
+
+fn let_chain_under_binder(levels: usize) -> String {
+    let chain: String = (0..=levels)
+        .map(|level| {
+            if level == 0 {
+                "LET v0 == i + n IN ".to_string()
+            } else {
+                format!("LET v{level} == v{} + v{} IN ", level - 1, level - 1)
+            }
+        })
+        .collect();
+    format!(
+        "---- MODULE Chain ----\nEXTENDS Integers\nVARIABLE x\nOp(n) == \\A i \\in 1..3 : {chain}v{levels} > 0\nInit == x = 0\nNext == x' = x\nInv == Op(x)\n====\n"
+    )
+}
+
+fn complete_work(source: String) -> u64 {
+    let result = outcome(source, CONFIG, WIDE);
+    let (head, work) = result
+        .rsplit_once(" work=")
+        .unwrap_or_else(|| panic!("no work in `{result}`"));
+    assert!(head.starts_with("complete "), "{result}");
+    work.parse().unwrap()
+}
+
+fn work_steps(
+    source: &dyn Fn(usize) -> String,
+    levels: std::ops::RangeInclusive<usize>,
+) -> Vec<u64> {
+    let works: Vec<u64> = levels.map(|level| complete_work(source(level))).collect();
+    works.windows(2).map(|pair| pair[1] - pair[0]).collect()
+}
+
+#[test]
+fn let_chains_that_read_a_parameter_cost_eight_work_per_level() {
+    let cells: Vec<(usize, u64)> = [1, 2, 4, 6, 8]
+        .into_iter()
+        .map(|levels| (levels, 19 + 8 * levels as u64))
+        .collect();
+    assert_clean(exact_work_cells("let-chain", CONFIG, &cells, &|levels| {
+        let_chain(levels, Reach::Previous, 1)
+    }));
+}
+
+#[test]
+fn let_chains_that_read_two_earlier_levels_are_evaluated_once_per_declaration() {
+    let cells: Vec<(usize, u64)> = [2, 4, 6, 10]
+        .into_iter()
+        .map(|levels| (levels, 19 + 8 * levels as u64))
+        .collect();
+    assert_clean(exact_work_cells(
+        "let-two-back",
+        CONFIG,
+        &cells,
+        &|levels| let_chain(levels, Reach::TwoLevels, 1),
+    ));
+}
+
+#[test]
+fn let_chain_references_cost_one_work_each() {
+    for levels in [2, 6] {
+        let once = complete_work(let_chain(levels, Reach::Previous, 1));
+        let three_times = complete_work(let_chain(levels, Reach::Previous, 3));
+        assert_eq!(three_times - once, 2, "{levels} levels");
+    }
+}
+
+#[test]
+fn let_chains_in_an_action_body_stay_linear() {
+    let steps = work_steps(&let_chain_in_action, 2..=7);
+    assert!(steps.windows(2).all(|pair| pair[0] == pair[1]), "{steps:?}");
+}
+
+#[test]
+fn let_chains_under_a_binder_stay_linear() {
+    let steps = work_steps(&let_chain_under_binder, 2..=7);
+    assert!(steps.windows(2).all(|pair| pair[0] == pair[1]), "{steps:?}");
+}
+
+#[test]
+fn let_controls_keep_their_work_and_responses() {
+    let cases: Vec<(&str, String, &str)> = vec![
+        ("next-read", "---- MODULE M ----\nEXTENDS Integers\nVARIABLE x\nOp(n) == LET r == x' + n IN \\/ (x' = 1 /\\ r = 1 + n) \\/ (x' = 2 /\\ r = 2 + n)\nInit == x = 0\nNext == x = 0 /\\ Op(0)\nInv == TRUE\n====\n".to_string(), "complete states=3 generated=3 work=27"),
+        ("enabled", "---- MODULE M ----\nEXTENDS Integers\nVARIABLE x\nOp(n) == ENABLED (LET r == x + n IN LET s == r + r IN x' = s + s)\nInit == x = 0\nNext == x < 3 /\\ Op(1) /\\ x' = x + 1\nInv == TRUE\n====\n".to_string(), "complete states=4 generated=4 work=83"),
+        ("unread-error", "---- MODULE M ----\nEXTENDS Integers\nVARIABLE x\nOp(n) == LET bad == CHOOSE y \\in {} : TRUE IN LET ok == n + 1 IN ok\nInit == x = 0\nNext == x' = x\nInv == Op(x) >= 0\n====\n".to_string(), "complete states=1 generated=2 work=9"),
+        ("read-choose-error", "---- MODULE M ----\nEXTENDS Integers\nVARIABLE x\nOp(n) == LET bad == CHOOSE y \\in {} : TRUE IN bad + n\nInit == x = 0\nNext == x' = x\nInv == Op(x) >= 0\n====\n".to_string(), "error protocol: CHOOSE: no element of the domain satisfied the predicate"),
+        ("read-assert-error", "---- MODULE M ----\nEXTENDS Integers, TLC\nVARIABLE x\nOp(n) == LET bad == Assert(n > 100, \"boom\") IN LET ok == bad /\\ bad IN ok\nInit == x = 0\nNext == x' = x\nInv == Op(x)\n====\n".to_string(), "error protocol: TLC assertion failed: String(\"boom\")"),
+        ("lazy-function", "---- MODULE M ----\nEXTENDS Integers\nVARIABLE x\nOp(n) == LET f == [i \\in 0..n |-> IF i = 1 THEN CHOOSE y \\in {} : TRUE ELSE i] IN f[0] + f[n]\nInit == x = 0\nNext == x' = x\nInv == Op(2) = 2\n====\n".to_string(), "complete states=1 generated=2 work=26"),
+        ("257-nodes", "---- MODULE M ----\nEXTENDS Integers, FiniteSets\nVARIABLE x\nOp(n) == LET s == {i + n : i \\in 1..256} IN Cardinality(s) + Cardinality(s)\nInit == x = 0\nNext == x' = x\nInv == Op(x) = 512\n====\n".to_string(), "complete states=1 generated=2 work=1545"),
+        ("membership", "---- MODULE M ----\nEXTENDS Integers\nVARIABLE x\nOp(n) == LET S == {n, n + 1} IN n \\in S /\\ (n + 1) \\in S\nInit == x = 0\nNext == x' = x\nInv == Op(x)\n====\n".to_string(), "complete states=1 generated=2 work=23"),
+        ("capture-less", "---- MODULE M ----\nEXTENDS Integers\nVARIABLE x\nCl == 1 + 2
+St == x + 1
+Op(n) == Cl + Cl + St + St + n
+Z == Cl + Cl + St + St\nInit == x = 0\nNext == x' = x\nInv == Op(x) >= 0 /\\ Z > 0\n====\n".to_string(), "complete states=1 generated=2 work=16"),
+        ("selector-fold", "---- MODULE M ----\nEXTENDS Integers, Apalache\nVARIABLE x\nPick(n, acc, e) == IF e.tag = \"ClearX\" THEN (LET r == e.value + n IN r + 1) ELSE acc\nInit == x = 0\nNext == x' = x\nInv == LET n == 1 IN ApaFoldSet(LAMBDA acc, e: Pick(n, acc, e), 0, {[tag |-> \"ClearX\", value |-> 7], [tag |-> \"StoreX\", value |-> 3]}) = 9\n====\n".to_string(), "complete states=1 generated=2 work=61"),
+    ];
+    let mut found = vec![];
+    for (label, source, expected) in cases {
+        let observed = outcome(source, CONFIG, WIDE);
+        if observed != expected {
+            found.push(format!(
+                "{label}: expected `{expected}`, observed `{observed}`"
+            ));
+        }
+    }
+    assert_clean(found);
+}
+
+#[test]
+fn let_controls_keep_their_states_and_generated_counts() {
+    let cases: Vec<(&str, String, &str)> = vec![
+        ("prime-inside-and-outside", "---- MODULE M ----\nEXTENDS Integers\nVARIABLE x\nOp(n) == LET r == x + n IN r = x + n /\\ x' = x + 1 /\\ r' = x + 1 + n\nInit == x = 0\nNext == x < 3 /\\ Op(1)\nInv == TRUE\n====\n".to_string(), "complete states=4 generated=4"),
+        ("state-read", "---- MODULE M ----\nEXTENDS Integers\nVARIABLE x\nOp(n) == LET r == x + n IN LET s == r + r IN s + s\nInit == x = 0\nNext == x' = (x + 1) % 3\nInv == Op(1) = 4 * (x + 1)\n====\n".to_string(), "complete states=3 generated=4"),
+        ("recursive-operator", "---- MODULE M ----\nEXTENDS Integers\nVARIABLE x\nRECURSIVE F(_)
+F(n) == LET r == n + 1 IN IF n = 0 THEN r ELSE F(n - 1) + r + r\nInit == x = 0\nNext == x' = x\nInv == F(3) = 19\n====\n".to_string(), "complete states=1 generated=2"),
+        ("bound-capture", "---- MODULE M ----\nEXTENDS Integers\nVARIABLE x\nOp(n) == \\A i \\in 1..3 : LET v == i + n IN v = i + n\nInit == x = 0\nNext == x' = x\nInv == Op(x)\n====\n".to_string(), "complete states=1 generated=2"),
+        ("two-origins-one-place", "---- MODULE M ----\nEXTENDS Integers\nVARIABLE x\nOp(a, b) == LET G(p) == LET q == p + 1 IN q + q IN G(a) + G(b)\nInit == x = 0\nNext == x' = x\nInv == Op(x + 1, x + 2) = 4 * x + 10\n====\n".to_string(), "complete states=1 generated=2"),
+        ("old-capture", "---- MODULE M ----\nEXTENDS Integers\nVARIABLE x\nOp(n, f) == \\A k \\in 1..2 : [f EXCEPT ![k] = LET r == @ + n IN r + r][k] = 2 * (f[k] + n)\nInit == x = 0\nNext == x' = x\nInv == Op(x, [j \\in 1..2 |-> j * 10])\n====\n".to_string(), "complete states=1 generated=2"),
+        ("two-uses", "---- MODULE M ----\nEXTENDS Integers\nVARIABLE x\nOp(n) == \\A i \\in 1..2 : LET r == [a |-> i + n] IN r.a = i + n /\\ r = [a |-> i + n]\nInit == x = 0\nNext == x' = x\nInv == Op(x)\n====\n".to_string(), "complete states=1 generated=2"),
+        ("primed-enabled", "---- MODULE M ----\nEXTENDS Integers\nVARIABLE x\nA(n) == LET r == x + n IN r = x + n /\\ x' = (x + 1) % 3 /\\ (ENABLED (r = x + n /\\ x' = x))'\nInit == x = 0\nNext == A(1)\nInv == TRUE\n====\n".to_string(), "complete states=3 generated=4"),
+    ];
+    let mut found = vec![];
+    for (label, source, expected) in cases {
+        let observed = outcome(source, CONFIG, WIDE);
+        let observed = observed
+            .rsplit_once(" work=")
+            .map_or(observed.clone(), |(head, _)| head.to_string());
+        if observed != expected {
+            found.push(format!(
+                "{label}: expected `{expected}`, observed `{observed}`"
+            ));
+        }
+    }
+    assert_clean(found);
+}
+
+#[test]
+fn a_let_in_a_temporal_atom_keeps_its_states_and_generated_counts() {
+    let source = "---- MODULE M ----\nEXTENDS Integers\nVARIABLE x\nInit == x = 0\nNext == x' = (x + 1) % 4\nSpec == Init /\\ [][Next]_x /\\ WF_x(Next)\nP(c) == []<>(LET r == x + c IN r = c + 3)\nProp == P(1)\n====\n";
+    let observed = outcome(
+        source.to_string(),
+        "SPECIFICATION Spec\nPROPERTY Prop\nCHECK_DEADLOCK FALSE\n",
+        WIDE,
+    );
+    assert_eq!(observed, "complete states=4 generated=5 work=266");
+}
+
+#[test]
+fn let_chains_in_v1_keep_their_work() {
+    let observed: Vec<String> = [
+        (1, Reach::Previous),
+        (4, Reach::Previous),
+        (4, Reach::TwoLevels),
+    ]
+    .into_iter()
+    .map(|(levels, reach)| outcome_with(let_chain(levels, reach, 1), CONFIG, WIDE, IrVersion::V1))
+    .collect();
+    assert_eq!(
+        observed,
+        [
+            "complete states=1 generated=2 work=18",
+            "complete states=1 generated=2 work=693",
+            "complete states=1 generated=2 work=213",
+        ]
+    );
+}
+
+#[test]
+fn let_values_of_two_hundred_fifty_six_nodes_are_memoized() {
+    let source = "---- MODULE M ----\nEXTENDS Integers, FiniteSets\nVARIABLE x\nOp(n) == LET s == {i + n : i \\in 1..255} IN Cardinality(s) + Cardinality(s)\nInit == x = 0\nNext == x' = x\nInv == Op(x) = 510\n====\n";
+    let work = complete_work(source.to_string());
+    assert!(work < 1539, "work {work}");
 }

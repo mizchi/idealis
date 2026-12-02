@@ -26,6 +26,6 @@ The release is experimental. A matched finite history covers the supplied action
 
 Expansion caching defaults to disabled. Set `enabled: true` to use it. An omitted or false flag delegates to the ordinary checker, leaves the cache unchanged, and returns zero cache counters.
 
-明示v2のaction/temporal helperは共有callまたはanonymous frameでcallerの遅延引数を保持する。binder・EXCEPT oldと要求時のprimeを分離し、入口と引数要求へ各1 workを課金する。sourceの対応範囲はcompilerが判断する。再帰expressionとaction定義は明示v2で扱う。Rust frontendが生成する再帰actionの範囲は[呼出しと制限](../../docs/recursive-actions.md)を参照。
+明示v2のaction/temporal helperは共有callまたはanonymous frameでcallerの遅延引数を保持する。binder・EXCEPT oldと要求時のprimeを分離し、入口と引数要求へ各1 workを課金し、captureを持つ引数なしの呼び出し（LETの値）は条件がそろうときにframeの寿命の間だけ再利用する。sourceの対応範囲はcompilerが判断する。再帰expressionとaction定義は明示v2で扱う。Rust frontendが生成する再帰actionの範囲は[呼出しと制限](../../docs/recursive-actions.md)を参照。
 
 明示IR v2のsource level検査・遅延関数観測・action/temporal共有はrtla-compilerとrtlcへ委譲する。[範囲と検査方法](../../docs/frontend-semantics.md)を参照。

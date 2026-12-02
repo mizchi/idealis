@@ -573,6 +573,11 @@ type SafetyExpressionFor<Version extends 1 | 2> =
   | { readonly op: "old" }
   | { readonly op: "unmatched-case"; readonly location: string }
   | {
+      readonly op: "interval";
+      readonly lower: SafetyExpressionFor<Version>;
+      readonly upper: SafetyExpressionFor<Version>;
+    }
+  | {
       readonly op: "set" | "tuple";
       readonly values: readonly SafetyExpressionFor<Version>[];
     }

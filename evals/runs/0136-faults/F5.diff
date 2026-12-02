@@ -1,0 +1,8 @@
+--- a/crates/rtlc/src/safety_expressions.rs
++++ b/crates/rtlc/src/safety_expressions.rs
+@@ -1459,5 +1459,4 @@
+                     && !captures.is_empty()
+                     && ctx.reuse
+-                    && !ctx.prime
+                     && !definition.recursive
+                 {

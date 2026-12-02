@@ -1,4 +1,6 @@
-use super::{CallFrame, EvalContext, MEMO_NODE_LIMIT, Memo, Reusable, Slots, Values};
+use super::{
+    CallFrame, EvalContext, LetUse, MEMO_NODE_LIMIT, Memo, Reusable, RowState, Slots, Values,
+};
 use crate::CoreError;
 use crate::ir::{Expression, Scalar};
 use crate::safety_values::Arena;
@@ -125,6 +127,16 @@ impl FunctionValue {
 
 impl Reusable for FunctionValue {
     type Stored = FlatFunction;
+    const LET_USE: Option<LetUse> = Some(LetUse::Function);
+    fn row_state(stored: FlatFunction) -> RowState {
+        RowState::Function(stored)
+    }
+    fn row_stored(state: &RowState) -> Option<FlatFunction> {
+        match state {
+            RowState::Function(function) => Some(function.clone()),
+            _ => None,
+        }
+    }
     fn argument_memo(slots: &Slots) -> Option<&RefCell<Memo<FlatFunction>>> {
         Some(&slots.function)
     }

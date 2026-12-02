@@ -1,0 +1,23 @@
+
+running 4 tests
+test calls_without_captures_allocate_as_before ... ok
+test a_missing_let_allocates_at_most_one_more_time_than_before ... ok
+test recording_many_lets_in_one_frame_grows_the_table_logarithmically ... ok
+test a_recorded_let_reference_allocates_less_than_an_evaluated_one ... FAILED
+
+failures:
+
+---- a_recorded_let_reference_allocates_less_than_an_evaluated_one stdout ----
+
+thread 'a_recorded_let_reference_allocates_less_than_an_evaluated_one' (317930086) panicked at tests/let_value_allocations.rs:215:5:
+6 allocations per extra reference, 6 before
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+
+failures:
+    a_recorded_let_reference_allocates_less_than_an_evaluated_one
+
+test result: FAILED. 3 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+error: test failed, to rerun pass `--test let_value_allocations`
+exit=101

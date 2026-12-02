@@ -631,7 +631,7 @@ fn v2_range_descriptor_keeps_integer_errors_and_empty_range_order() {
 }
 
 #[test]
-fn v2_range_descriptor_does_not_change_value_enumeration_or_v1_membership() {
+fn range_membership_avoids_enumeration_in_both_ir_versions() {
     let mut input = program();
     input["definitions"] = json!([]);
     input["invariants"][0]["expression"] = json!({"op":"function-in","left":integer(0),"right":range_descriptor(integer(0),integer(i32::MAX))});
@@ -652,8 +652,7 @@ fn v2_range_descriptor_does_not_change_value_enumeration_or_v1_membership() {
         .unwrap()
         .check(bounds)
         .unwrap();
-    assert_eq!(result.status, "bounded");
-    assert_eq!(result.reason.as_deref(), Some("work"));
+    assert_eq!(result.status, "complete");
     input["version"] = json!(2);
     input["definitions"] = json!([]);
     input["invariants"][0]["expression"] = json!({"op":"eq","left":range_descriptor(integer(0),integer(i32::MAX)),"right":{"op":"set","values":[integer(0)]}});

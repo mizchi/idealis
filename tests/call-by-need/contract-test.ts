@@ -7,6 +7,7 @@ import {
   exclusionCells,
   exhaustionCells,
   layerCells,
+  letCells,
   parallelCell,
   refusalCells,
   setAsFunReference,
@@ -141,6 +142,19 @@ const currentLayerCells = [
 
 for (const path of paths)
   for (const cell of currentLayerCells)
+    test(`call by need ${cell.label} costs exactly ${cell.work} on ${path.label}`, async () => {
+      assert.deepEqual(
+        await outcomeWithin(path, cell.input, cell.work),
+        completes(cell.work),
+      );
+      assert.deepEqual(
+        await outcomeWithin(path, cell.input, cell.work - 1),
+        exhausted(cell.work - 1),
+      );
+    });
+
+for (const path of paths)
+  for (const cell of letCells)
     test(`call by need ${cell.label} costs exactly ${cell.work} on ${path.label}`, async () => {
       assert.deepEqual(
         await outcomeWithin(path, cell.input, cell.work),

@@ -990,6 +990,12 @@ impl<'scope> Arena<'scope> {
         let function = self.make_function(values);
         self.intern(Cell::Function(function))
     }
+    pub fn set_len(&self, value: Scalar) -> Option<usize> {
+        let Ok(Cell::Set(values)) = self.cell(value) else {
+            return None;
+        };
+        Some(values.len())
+    }
     pub fn members(&self, value: Scalar) -> Result<Vec<Scalar>, CoreError> {
         match self.cell(value)? {
             Cell::Set(values) => Ok(values.clone()),
@@ -1216,7 +1222,7 @@ impl<'scope> Arena<'scope> {
         }
         Ok(())
     }
-    fn fold_independence(&self, fold: &Expression) -> OrderIndependence {
+    pub(crate) fn fold_independence(&self, fold: &Expression) -> OrderIndependence {
         match self.prepared {
             Some(prepared) => prepared.fold_independence(fold, self.definitions),
             None => match fold {
@@ -1333,6 +1339,7 @@ impl<'scope> Arena<'scope> {
         Ok(match (independence, text) {
             (OrderIndependence::Union, Some(refusal)) => FoldAcceptance::Union { refusal },
             (OrderIndependence::Selector, Some(refusal)) => FoldAcceptance::Selector { refusal },
+            (OrderIndependence::Aggregate, Some(refusal)) => FoldAcceptance::Aggregate { refusal },
             _ => FoldAcceptance::Plain,
         })
     }
@@ -1463,7 +1470,9 @@ impl<'scope> Arena<'scope> {
         message: &'static str,
     ) -> Result<OrderIndependence, CoreError> {
         match self.fold_independence(fold) {
-            OrderIndependence::Dependent => Err(CoreError::protocol(message)),
+            OrderIndependence::Dependent | OrderIndependence::Reset => {
+                Err(CoreError::protocol(message))
+            }
             independence => Ok(independence),
         }
     }
@@ -1812,6 +1821,7 @@ pub(crate) enum FoldAcceptance {
     Plain,
     Union { refusal: &'static str },
     Selector { refusal: &'static str },
+    Aggregate { refusal: &'static str },
 }
 
 #[derive(Debug)]

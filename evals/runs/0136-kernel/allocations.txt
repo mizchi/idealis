@@ -1,0 +1,5 @@
+rtlc/tests/let_value_allocations.rs, debug, allocations per loop iteration or in total
+
+            miss/iteration  extra/reference  distinct (24 LETs, one frame)  capture-less (24 calls)
+before          6               6                1907                            508
+after           6               0                1912                            508
