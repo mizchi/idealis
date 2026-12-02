@@ -2,6 +2,7 @@
 
 実験の実装・計測・再生は [experiments/](experiments/)、回帰テストは [tests/](../tests/)、固定入力・期待値は [fixtures/](../fixtures/) に置く。実行時にケースを生成するコードは実験に含める。保存済みの計画・実行結果・考察は記録時のパスを保持する。
 
+[0140: 呼び出しの引数と frame の確保](iterations/0140-call-arguments.md)は、v2 の呼び出しの引数と遅延関数の body を、複製せずに検査の間借りている IR の参照で持ち、frame が呼び出し側の locals・`old`・親を 1 つずつ持つようにした。frame の確保は引数の数と大きさに依らず 3 回以下になり、issue の再現 `call_args` の user CPU は 12.65 秒から 7.56 秒（TLC 4.23 秒）、状態・生成・work は変わらなかった。確保の回数のテスト 5 件の Red / Green と、Criterion の 42 関数で検査した。
 [0136: 引数のない LET の値の再利用](iterations/0136-let-values.md)は、operator や action の本体の中で parameter や局所の束縛に依る引数なしの LET の値を、capture の元の引数ごとに frame の寿命の間だけ再利用した。LET を段に重ねた再現の入力（D=4〜7）で work が 2.9 億〜246 億から 280 万〜424 万に下がり、状態・生成は変わらなかった。人工故障 10 件の検出、4 経路・並列・stack・Wasm の上端、Criterion と確保の予算で検査した。
 [0138: 集合演算子の所属判定](iterations/0138-set-operator-membership.md)は、`Arena::contains` を、model value のない arena の空でない集合に限り二分探索にし、`\cup` / `\cap` / `\` / `\subseteq` の O(n·m) を O(n log m) にした。TLC 1.7.4 と 91 入力を比べ、誤りの文言・work・応答の差は 0、人工故障 6 件の検出、再現の user CPU は `\cap` 11.58→1.55 秒・全部 22.37→4.26 秒（TLC 4.20 秒）、Criterion の 14 関数は 0.982〜1.037 を記録した。
 

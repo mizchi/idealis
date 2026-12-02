@@ -745,3 +745,8 @@
 {"runId":"0136-audit","plan":"0136-let-values","planSha256":"997de0cfee374aa599da18e380ebbfbc40e673b1fe7530c60e5444e9875836b0","kind":"evaluation-record","status":"complete"}
 {"runId":"0138-kernel-summary","plan":"0063-evaluator-tuning","kind":"criterion-summary","status":"complete"}
 {"runId":"0136-merge-kernel","plan":"0136-let-values","planSha256":"997de0cfee374aa599da18e380ebbfbc40e673b1fe7530c60e5444e9875836b0","kind":"criterion-summary","status":"complete"}
+{"runId":"0140-red","plan":"0140-call-arguments","planSha256":"b493beff5ed7a9d16c73e4c9307cf251d7bd72d1f9f070df147e9db3e6b19593","kind":"red-record","status":"complete"}
+{"runId":"0140-green","plan":"0140-call-arguments","planSha256":"b493beff5ed7a9d16c73e4c9307cf251d7bd72d1f9f070df147e9db3e6b19593","kind":"green-record","status":"complete"}
+{"runId":"0140-time","plan":"0140-call-arguments","planSha256":"b493beff5ed7a9d16c73e4c9307cf251d7bd72d1f9f070df147e9db3e6b19593","kind":"repro-comparison","status":"complete"}
+{"runId":"0140-kernel","plan":"0140-call-arguments","planSha256":"b493beff5ed7a9d16c73e4c9307cf251d7bd72d1f9f070df147e9db3e6b19593","kind":"criterion-summary","status":"complete"}
+{"runId":"0140-checks","plan":"0140-call-arguments","planSha256":"b493beff5ed7a9d16c73e4c9307cf251d7bd72d1f9f070df147e9db3e6b19593","kind":"evaluation-record","status":"complete"}

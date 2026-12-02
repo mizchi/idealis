@@ -97,3 +97,10 @@ plan 0137 と同じ手順（20 samples、warmup 0.5 秒、measurement 1 秒、be
 ## 計画の変更
 
 この計画の条件を変えるときは、末尾に日付つきの節を追記する。上の本文は編集しない。
+
+## 追記 2026-12-02: 実装の後に変えたテスト
+
+実装の後、条件（設計、変えないもの、検査）は変えずに、既存のテスト 3 か所を直した。表明は変えていない。
+
+- `crates/rtlc/src/safety_expressions.rs` の unit test `leaf_evaluation_preserves_context_errors_and_lazy_branches` と、`crates/rtlc/src/safety_set_operator_tests.rs` の `evaluate`: `Arena<'p>` が評価する式の寿命を持つので、1 つの `Arena` を、作ったあとに作る一時的な式の評価へ使い回せなくなった（借用の検査で compile できない）。式を `Arena` より先に作るように並べ替えた。`evaluate` は、作っておいた演算子の式を名前で引く。評価する式・値・work の表明は同じ。
+- `crates/rtlc/tests/let_value_allocations.rs` の `calls_without_captures_allocate_as_before`: 不変条件の呼び出し 1 つ（引数 1、locals が空）の frame が、引数の `Arc` を確保しなくなり、固定していた確保の回数が 508 から 506 に減った（不変条件は 2 回評価される）。このテストは確保が増えないことを守るので、plan 0137 の追記と同じく、定数だけを減った値に置き換えた。

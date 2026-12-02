@@ -1,0 +1,12 @@
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.07s
+     Running tests/call_argument_allocations.rs (target/debug/build/rtlc/6f814affb699f80e/out/call_argument_allocations-6f814affb699f80e)
+
+running 5 tests
+test a_call_does_not_copy_its_argument_expressions ... ok
+test a_call_frame_with_arguments_and_captures_allocates_three_times ... ok
+test a_call_frame_with_locals_allocates_three_times ... ok
+test a_call_frame_without_locals_allocates_twice ... ok
+test a_lazy_function_does_not_copy_its_body ... ok
+
+test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+
