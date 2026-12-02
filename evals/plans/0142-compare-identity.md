@@ -10,10 +10,10 @@
 - `total` は rank が同じ集合・関数（tuple と record を含む）で、子を 1 つずつ `total` で比べ、最初に違う子で決める。`comparable` は rank の確認の後、同じ長さの集合・関数の子を 1 つずつ `comparable` と `total` で下る。どちらも、左右が同じ参照でも、共有の子の全体を下る。tuple や record が幅の広い同じ子（同じ参照）を持つとき、1 回の比較の量が共有の子の幅に比例する。#165 の `<<i, x, i + x>>` の欄は整数だけなので、この量は小さい。
 - 変更を入れた木と基準の木を、release の `rtla-compiler` の example（TLA+ を IR v2 にコンパイルし、状態数の上限つきで検査する、この repository に commit しない一時の driver）で比べた probe。1 worker、user CPU、before / after を交互に 3 回、中央値。各入力で status・states・generated・work は両側で同じだった。測定の間の load は 1 分平均で 4〜23（別の作業が走っていた）。
 
-  | 入力 | 状態 | before（秒） | after（秒） | after / before |
-  | --- | ---: | ---: | ---: | ---: |
-  | #165 の再現（`seq_sets`、complete） | 10,201 | 3.99 | 3.83 | 0.96 |
-  | Quint から生成した 6 つのモデルの 1 つ目（モデル A、状態数の上限で打ち切り） | 30,000 | 84.95 | 76.55 | 0.90 |
+  | 入力                                                                         |   状態 | before（秒） | after（秒） | after / before |
+  | ---------------------------------------------------------------------------- | -----: | -----------: | ----------: | -------------: |
+  | #165 の再現（`seq_sets`、complete）                                          | 10,201 |         3.99 |        3.83 |           0.96 |
+  | Quint から生成した 6 つのモデルの 1 つ目（モデル A、状態数の上限で打ち切り） | 30,000 |        84.95 |       76.55 |           0.90 |
 
   モデル A の 3 回は、before が 87.8・85.0・83.1 秒、after が 76.6・79.1・75.8 秒。残りの 5 つのモデル（B〜F、同じ条件で状態数の上限を固定）の after / before は、1.017、1.002、0.96、0.996、0.962。B の 1.017 は、3 回の after のばらつき（29.5〜32.3 秒）の中にある。
 
@@ -60,12 +60,12 @@ Criterion は既存の関数で、後退がないことを見る（下の「Crit
 
 `crates/rtlc/src/safety_comparison_tests.rs`。`rows(width)` は `<<i, i + 1>>` の `width` 個の集合（幅 `width` の共有の子）、`tail(width, n)` は `<<rows(width), n>>`。計数は入口の呼び出し回数で、再帰の呼び出しを含む。基準の値は、テストを書いた後に基準の木で数えた（Red の出力と同じ）。幅 1,024 の値は、幅 16 の値と、幅に比例する構造から数えた（2 つ目の表明は幅 16 で先に失敗するので、Red の出力には幅 16 だけが出る）。
 
-| テスト | 表明 | 基準（幅 16 / 1,024） | 変更後 |
-| --- | --- | ---: | ---: |
-| `total_of_two_tuples_sharing_a_wide_component_visits_five_values` | `total(tail(w, 1), tail(w, 2))` が `Less` で、`total` の呼び出しが 5 回、`comparable` は 0 回 | 85 / 5,125 | 5 |
-| `comparable_of_two_tuples_sharing_a_wide_component_visits_a_constant_number_of_values` | `comparable(tail(w, 1), tail(w, 2))` が `Ok` で、呼び出しが `total` 4 回・`comparable` 5 回 | `total` 228 と `comparable` 85 / 14,340 と 5,125 | 4 と 5 |
-| `building_a_set_of_tuples_sharing_a_wide_component_costs_the_same_at_any_width` | 8 要素の逆順の `set` で、幅 16 と 1,024 の `total` と `comparable` の呼び出し回数が等しい | 幅 16 が 3,976 と 595、幅 1,024 が 243,880 と 35,875 | 等しい |
-| `searching_tuples_sharing_a_wide_component_costs_the_same_at_any_width` | 63 要素の集合で、見つかる値（40）と見つからない値（41）の `contains` の `total` の回数が、幅 16 と 1,024 で等しい | 40 の `total` が幅 16 で 255、幅 1,024 で 15,375 | 等しい |
+| テスト                                                                                 | 表明                                                                                                              |                                基準（幅 16 / 1,024） | 変更後 |
+| -------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------: | -----: |
+| `total_of_two_tuples_sharing_a_wide_component_visits_five_values`                      | `total(tail(w, 1), tail(w, 2))` が `Less` で、`total` の呼び出しが 5 回、`comparable` は 0 回                     |                                           85 / 5,125 |      5 |
+| `comparable_of_two_tuples_sharing_a_wide_component_visits_a_constant_number_of_values` | `comparable(tail(w, 1), tail(w, 2))` が `Ok` で、呼び出しが `total` 4 回・`comparable` 5 回                       |     `total` 228 と `comparable` 85 / 14,340 と 5,125 | 4 と 5 |
+| `building_a_set_of_tuples_sharing_a_wide_component_costs_the_same_at_any_width`        | 8 要素の逆順の `set` で、幅 16 と 1,024 の `total` と `comparable` の呼び出し回数が等しい                         | 幅 16 が 3,976 と 595、幅 1,024 が 243,880 と 35,875 | 等しい |
+| `searching_tuples_sharing_a_wide_component_costs_the_same_at_any_width`                | 63 要素の集合で、見つかる値（40）と見つからない値（41）の `contains` の `total` の回数が、幅 16 と 1,024 で等しい |     40 の `total` が幅 16 で 255、幅 1,024 で 15,375 | 等しい |
 
 Red は、意図した理由（呼び出し回数の表明）で失敗しなければならない。構文・型・panic・値の表明の失敗は Red に数えない。回数の表明は、返り値の表明の後に置き、返り値が基準で同じことを先に示す。
 
