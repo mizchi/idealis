@@ -7,6 +7,7 @@ package Idealis::Value;
 
 use strict;
 use warnings;
+use B ();
 use Carp ();
 use Encode ();
 use JSON::PP ();
@@ -18,7 +19,7 @@ our $VERSION = '0.1.0';
 our @EXPORT_OK = qw(
   vnull vbool vint vstring vbytes vlist vrecord vset vmap vmodel
   type_of value_of is_type as_bool as_int as_string as_bytes
-  canonicalize encode_canonical to_native
+  canonicalize canonicalize_wire encode_canonical to_native
 );
 our %EXPORT_TAGS = (all => \@EXPORT_OK);
 
@@ -144,8 +145,30 @@ sub _check_scalar_string {
 
 sub _utf8 { my ($s) = @_; return Encode::encode('UTF-8', $s) }
 
+# Set (via local) while validating JSON decoded from the wire: scalar payloads of
+# int / string / bytes / model-value and record field names must then be JSON strings.
+our $WIRE = 0;
+
+# A scalar that JSON::PP would emit as a number (numeric flags without a string
+# flag) is a JSON number on the wire. Same rule as JSON::PP's own encoder.
+sub _check_wire_string {
+  my ($what, $x) = @_;
+  return unless $WIRE;
+  my $flags = B::svref_2object(\$x)->FLAGS;
+  Carp::croak("$what must be a JSON string, got a JSON number")
+    if $flags & (B::SVp_IOK | B::SVp_NOK) && !($flags & B::SVp_POK);
+}
+
+# canonicalize for a value decoded from wire JSON: additionally rejects JSON numbers
+# where the format requires strings (e.g. {"type":"int","value":1}).
+sub canonicalize_wire {
+  local $WIRE = 1;
+  return canonicalize(@_);
+}
+
 # Validate and return the canonical form (sorted record / set / map, set deduplicated).
-# Croaks on anything that is not a portable value.
+# Croaks on anything that is not a portable value. Hand-built values may use Perl
+# numbers for int / string payloads; use canonicalize_wire for decoded wire JSON.
 sub canonicalize {
   my ($v) = @_;
   Carp::croak('not a portable value: ' . (defined $v ? "'$v'" : 'undef'))
@@ -169,19 +192,23 @@ sub canonicalize {
   }
   if ($t eq 'int') {
     Carp::croak('int: value must be a string') if !defined $x || ref $x;
+    _check_wire_string('int: value', $x);
     return vint($x);
   }
   if ($t eq q(model-value)) {
+    _check_wire_string('model-value: value', $x) if defined $x && !ref $x;
     Carp::croak(q(model-value: name must match [A-Za-z_][A-Za-z0-9_]*))
       if !defined $x || ref $x || "$x" !~ /\A[A-Za-z_][A-Za-z0-9_]*\z/;
     return {type => $t, value => "$x"};
   }
   if ($t eq q(string)) {
     Carp::croak("$t: value must be a string") if !defined $x || ref $x;
+    _check_wire_string("$t: value", $x);
     _check_scalar_string($x);
     return {type => $t, value => "$x"};
   }
   if ($t eq 'bytes') {
+    _check_wire_string('bytes: value', $x) if defined $x && !ref $x;
     Carp::croak('bytes: value must be lower even-length hex')
       if !defined $x || ref $x || "$x" !~ /\A(?:[0-9a-f]{2})*\z/;
     return {type => 'bytes', value => "$x"};
@@ -206,6 +233,7 @@ sub canonicalize {
       Carp::croak('record: entry must be [field, value]') unless ref $p eq 'ARRAY' && @$p == 2;
       my ($f, $fv) = @$p;
       Carp::croak('record: field must be a string') if !defined $f || ref $f;
+      _check_wire_string('record: field', $f);
       _check_scalar_string($f);
       Carp::croak("record: duplicate field '$f'") if $seen{$f}++;
       push @pairs, [_utf8($f), ["$f", canonicalize($fv)]];

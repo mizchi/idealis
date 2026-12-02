@@ -89,6 +89,21 @@ subtest 'errors are ok:false and the loop continues' => sub {
   is $res->[11]{observation}{value}, '1';
 };
 
+subtest 'wire action payloads must be JSON strings' => sub {
+  my ($count, $res) = drive(\%cb,
+    {op => 'reset', case => 0},
+    '{"op":"step","case":0,"index":0,"action":{"type":"string","value":1}}',
+    '{"op":"step","case":0,"index":1,"action":{"type":"int","value":1}}',
+    {op => 'step', case => 0, index => 2, action => vstring('inc')},
+  );
+  is $count, 4;
+  ok !$res->[1]{ok}, 'numeric string payload rejected';
+  like $res->[1]{error}, qr/string/;
+  ok !$res->[2]{ok}, 'numeric int payload rejected';
+  like $res->[2]{error}, qr/string/;
+  ok $res->[3]{ok}, 'still serving';
+};
+
 subtest 'stray print goes to stderr, not protocol' => sub {
   my $err = '';
   open my $errfh, '>', \$err or die;

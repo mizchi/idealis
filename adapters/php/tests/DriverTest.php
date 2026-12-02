@@ -132,3 +132,54 @@ test('observation is encoded canonically', function (): void {
     assert_same(true, $responses[0]['ok']);
     assert_same('{"ok":true,"observation":{"type":"record","value":[["a",{"type":"null"}],["b",{"type":"string","value":"é/"}]]}}' . "\n", $raw);
 });
+
+test('whitespace-only lines produce no response', function (): void {
+    [$reset, $step] = counter_callbacks();
+    $in = fopen('php://memory', 'w+');
+    $out = fopen('php://memory', 'w+');
+    fwrite($in, "  \t\n\r\n");
+    rewind($in);
+    assert_same(0, Driver::run($reset, $step, $in, $out));
+    rewind($out);
+    assert_same('', (string) stream_get_contents($out));
+});
+
+/** Stream that accepts at most $limit bytes in total, then reports 0 bytes written. */
+final class ShortWriteStream
+{
+    public static int $limit = 0;
+    /** @var resource|null */
+    public $context;
+    private int $written = 0;
+
+    public function stream_open(string $path, string $mode, int $options, ?string &$opened): bool
+    {
+        $this->written = 0;
+        return true;
+    }
+
+    public function stream_write(string $data): int
+    {
+        $n = max(0, min(strlen($data), self::$limit - $this->written));
+        $this->written += $n;
+        return $n;
+    }
+
+    public function stream_flush(): bool
+    {
+        return true;
+    }
+}
+
+test('short write to the output stops the driver with 1', function (): void {
+    [$reset, $step] = counter_callbacks();
+    if (!in_array('idealis-short', stream_get_wrappers(), true)) {
+        stream_wrapper_register('idealis-short', ShortWriteStream::class);
+    }
+    ShortWriteStream::$limit = 5;
+    $in = fopen('php://memory', 'w+');
+    fwrite($in, "{\"op\":\"reset\",\"case\":0}\n{\"op\":\"reset\",\"case\":1}\n");
+    rewind($in);
+    $out = fopen('idealis-short://out', 'w');
+    assert_same(1, Driver::run($reset, $step, $in, $out));
+});

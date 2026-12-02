@@ -17,7 +17,7 @@ final class Driver
     private const JSON_FLAGS = JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_LINE_TERMINATORS | JSON_INVALID_UTF8_SUBSTITUTE;
 
     /**
-     * stdin の EOF まで要求を処理する。正常に EOF へ達したら 0、出力に書けなければ 1 を返す。
+     * stdin の EOF まで要求を処理する。正常に EOF へ達したら 0、出力に書けなければ (部分書き込みを含む) 1 を返す。空白のみの行は読み飛ばす。
      *
      * @param callable(): Value $reset SUT を初期状態へ完全に戻し、初期観測を返す
      * @param callable(Value): Value $step action を SUT に適用し、観測を返す
@@ -27,16 +27,18 @@ final class Driver
     public static function run(callable $reset, callable $step, $in = STDIN, $out = STDOUT): int
     {
         while (($line = fgets($in)) !== false) {
-            $line = rtrim($line, "\r\n");
-            if ($line === '') {
+            if (trim($line, " \t\r\n") === '') {
                 continue;
             }
+            $line = rtrim($line, "\r\n");
             $response = self::handle($line, $reset, $step);
             $encoded = json_encode($response, self::JSON_FLAGS);
             if ($encoded === false) {
                 $encoded = json_encode(['ok' => false, 'error' => 'failed to encode response: ' . json_last_error_msg()], self::JSON_FLAGS);
             }
-            if (fwrite($out, $encoded . "\n") === false || !fflush($out)) {
+            $payload = $encoded . "\n";
+            $n = fwrite($out, $payload);
+            if ($n !== strlen($payload) || !fflush($out)) {
                 return 1;
             }
         }

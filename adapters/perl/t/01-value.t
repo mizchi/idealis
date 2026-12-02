@@ -75,18 +75,45 @@ subtest 'to_native' => sub {
   is_deeply to_native(vmap([[vint(1), vbool(1)]])), [[1, 1]];
 };
 
+subtest 'wire scalars must be JSON strings' => sub {
+  my $D = JSON::PP->new->utf8;
+  for my $json (
+    '{"type":"int","value":1}',
+    '{"type":"int","value":-7}',
+    '{"type":"string","value":1}',
+    '{"type":"string","value":1.5}',
+    '{"type":"bytes","value":0}',
+    '{"type":"bytes","value":12}',
+    '{"type":"model-value","value":1}',
+    '{"type":"record","value":[[1,{"type":"null"}]]}',
+    '{"type":"list","value":[{"type":"int","value":2}]}',
+    '{"type":"map","value":[[{"type":"int","value":1},{"type":"null"}]]}',
+  ) {
+    ok !eval { canonicalize_wire($D->decode($json)); 1 }, "wire rejects $json";
+  }
+  is enc(canonicalize_wire($D->decode('{"type":"int","value":"1"}'))), '{"type":"int","value":"1"}';
+  # a decoded string later used in numeric context is still a JSON string
+  my $v = $D->decode('{"type":"string","value":"12"}');
+  my $n = $v->{value} + 0;
+  is enc(canonicalize_wire($v)), '{"type":"string","value":"12"}', 'numified string accepted';
+  # hand-built observations keep accepting Perl numbers
+  is enc(canonicalize({type => 'int', value => 5})), '{"type":"int","value":"5"}';
+  is enc(canonicalize({type => 'string', value => 5})), '{"type":"string","value":"5"}';
+  is enc(canonicalize({type => 'record', value => [[1, vnull()]]})), '{"type":"record","value":[["1",{"type":"null"}]]}';
+};
+
 subtest 'shared fixture fixtures/portable-values.json' => sub {
   my $path = File::Spec->catfile($FindBin::Bin, '..', '..', '..', 'fixtures', 'portable-values.json');
-  plan skip_all => 'fixture not found' unless -f $path;
+  ok(-f $path, "fixture exists at $path") or BAIL_OUT("shared fixture not found: $path");
   open my $fh, '<:raw', $path or die $!;
   my $fx = JSON::PP->new->utf8->decode(do { local $/; <$fh> });
   for my $c (@{$fx->{valid}}) {
-    is encode_canonical($c->{input}), Encode::encode('UTF-8', $c->{canonical}), "valid: $c->{name}";
+    is enc(canonicalize_wire($c->{input})), Encode::encode('UTF-8', $c->{canonical}), "valid: $c->{name}";
   }
   for my $c (@{$fx->{invalid}}) {
     my $ok = eval {
       my $in = exists $c->{input} ? $c->{input} : JSON::PP->new->utf8->decode($c->{json});
-      canonicalize($in); 1;
+      canonicalize_wire($in); 1;
     };
     ok !$ok, "invalid: $c->{name}";
   }

@@ -96,7 +96,7 @@ sub _dispatch {
     my $case  = _int_field($req, 'case');
     my $index = _int_field($req, 'index');
     die "missing action\n" unless exists $req->{action};
-    my $action = Idealis::Value::canonicalize($req->{action});
+    my $action = Idealis::Value::canonicalize_wire($req->{action});
     my $obs = $args->{step}->($action, $case, $index);
     return {ok => JSON::PP::true(), observation => _observation($obs)};
   }
