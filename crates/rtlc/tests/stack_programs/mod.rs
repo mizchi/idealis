@@ -768,3 +768,78 @@ pub fn on_stack(bytes: usize, program: SafetyProgram) -> String {
         .join()
         .expect("join")
 }
+
+#[derive(Clone, Copy, Debug)]
+pub enum ClosedCaller {
+    Nullary,
+    Operator,
+    Root,
+}
+
+pub const CLOSED_CALLERS: [ClosedCaller; 3] = [
+    ClosedCaller::Nullary,
+    ClosedCaller::Operator,
+    ClosedCaller::Root,
+];
+const CLOSED_BODY_DEPTH: usize = 220;
+const CLOSED_FIRST: usize = 1;
+
+fn closed_chain(depth: usize) -> Vec<Definition> {
+    let count = depth.div_ceil(PER_DEFINITION).max(1);
+    (0..count)
+        .map(|index| {
+            let body = if index + 1 == count {
+                negated(depth - PER_DEFINITION * index, int(1))
+            } else {
+                negated(PER_DEFINITION, call(CLOSED_FIRST + index + 1))
+            };
+            definition(CLOSED_FIRST + index, 0, body)
+        })
+        .collect()
+}
+
+fn closed_reference(wrapping: usize) -> Expression {
+    let sign = if wrapping.is_multiple_of(2) { 1 } else { -1 };
+    Expression::Eq {
+        left: Box::new(negated(wrapping, call(CLOSED_FIRST))),
+        right: Box::new(int(sign)),
+    }
+}
+
+fn unreferenced_truth() -> Expression {
+    Expression::Eq {
+        left: Box::new(int(1)),
+        right: Box::new(int(1)),
+    }
+}
+
+pub fn invariant_program(expression: Expression, definitions: Vec<Definition>) -> SafetyProgram {
+    let mut program = program("call", 1);
+    program.invariants = vec![Predicate {
+        name: "Inv".into(),
+        expression: Expression::And {
+            left: Box::new(Expression::Eq {
+                left: Box::new(x()),
+                right: Box::new(int(0)),
+            }),
+            right: Box::new(expression),
+        },
+    }];
+    program.definitions = Some(definitions);
+    program
+}
+
+pub fn closed_reads(caller: ClosedCaller, first: Option<usize>, second: usize) -> SafetyProgram {
+    let reads = Expression::And {
+        left: Box::new(first.map_or_else(unreferenced_truth, closed_reference)),
+        right: Box::new(closed_reference(second)),
+    };
+    let (reader, invariant) = match caller {
+        ClosedCaller::Nullary => (definition(0, 0, reads), call(0)),
+        ClosedCaller::Operator => (parametrized(0, 1, 0, reads), call_with(0, int(1))),
+        ClosedCaller::Root => (definition(0, 0, truth()), reads),
+    };
+    let mut definitions = vec![reader];
+    definitions.extend(closed_chain(CLOSED_BODY_DEPTH));
+    invariant_program(invariant, definitions)
+}

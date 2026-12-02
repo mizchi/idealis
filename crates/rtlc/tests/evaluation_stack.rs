@@ -145,3 +145,31 @@ fn a_let_first_referenced_in_a_too_deep_position_keeps_its_refusal() {
         NESTING_LIMIT
     );
 }
+
+fn closed_work(program: rtlc::SafetyProgram) -> i128 {
+    let outcome = stack_programs::on_stack(REQUIRED_STACK, program);
+    outcome
+        .strip_prefix("complete reason=- states=1 generated=2 work=")
+        .and_then(|work| work.parse().ok())
+        .unwrap_or_else(|| panic!("expected a complete check, observed `{outcome}`"))
+}
+
+#[test]
+fn closed_constants_are_reused_at_the_same_or_a_shallower_position() {
+    for caller in stack_programs::CLOSED_CALLERS {
+        let work = |first: Option<usize>, second: usize| {
+            closed_work(stack_programs::closed_reads(caller, first, second))
+        };
+        let once = work(None, 10);
+        assert_eq!(
+            work(Some(10), 10) - once,
+            1,
+            "{caller:?}: a second reference at the recorded position"
+        );
+        assert_eq!(
+            work(Some(10), 0) - once,
+            1,
+            "{caller:?}: a second reference above the recorded position"
+        );
+    }
+}

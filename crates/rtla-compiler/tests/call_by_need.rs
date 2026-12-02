@@ -598,3 +598,457 @@ fn let_values_of_two_hundred_fifty_six_nodes_are_memoized() {
     let work = complete_work(source.to_string());
     assert!(work < 1539, "work {work}");
 }
+
+const CLOSED: &str = "C == Cardinality({1, 2, 3, 4, 5, 6, 7, 8})";
+const STATE_READING: &str = "C == Cardinality({1, 2, 3, 4, 5, 6, 7, x - x + 8})";
+const LITERAL: &str = "C == 8";
+const REFERENCES: [usize; 4] = [1, 2, 8, 32];
+const TEMPORAL: &str = "SPECIFICATION Spec\nPROPERTY Prop\nCHECK_DEADLOCK FALSE\n";
+const CHOOSE_FAILURE: &str =
+    "error protocol: CHOOSE: no element of the domain satisfied the predicate";
+const VARIANT_CONSTANTS: &str = "A == Variant(\"A\", [tag |-> \"UNIT\"])\nB == Variant(\"B\", [tag |-> \"UNIT\"])\nC == Variant(\"C\", [tag |-> \"UNIT\"])\nD == Variant(\"D\", [tag |-> \"UNIT\"])";
+const STRING_CONSTANTS: &str = "A == \"A\"\nB == \"B\"\nC == \"C\"\nD == \"D\"";
+const UNIT_VARIANT_SCORE: &str = "Score(v, i) == IF v = A THEN i ELSE IF v = B THEN i + 1 ELSE IF v = C THEN i + 2 ELSE i + 3\nTotal(v) == Cardinality({ i \\in 1..K : Score(v, i) % 2 = 0 })";
+
+type Shape = fn(&str, usize) -> String;
+
+fn closed_module(constant: &str, body: &str) -> String {
+    format!(
+        "---- MODULE Closed ----\nEXTENDS Integers, FiniteSets, Sequences\nVARIABLE x\n{constant}\n{body}\n====\n"
+    )
+}
+
+fn in_operator(constant: &str, references: usize) -> String {
+    closed_module(
+        constant,
+        &format!(
+            "F(v) == v + C\nInit == x = 0\nNext == x' = x\nInv == \\A i \\in 1..{references} : F(i) > 0"
+        ),
+    )
+}
+
+fn in_named_invariant(constant: &str, references: usize) -> String {
+    closed_module(
+        constant,
+        &format!("Init == x = 0\nNext == x' = x\nInv == \\A i \\in 1..{references} : i + C > 0"),
+    )
+}
+
+fn at_action_root(constant: &str, references: usize) -> String {
+    closed_module(
+        constant,
+        &format!(
+            "Init == x = 0\nNext == \\E i \\in 1..{references} : x' = x /\\ i + C > 0\nInv == x = 0"
+        ),
+    )
+}
+
+fn in_let_with_capture(constant: &str, references: usize) -> String {
+    closed_module(
+        constant,
+        &format!(
+            "Init == x = 0\nNext == x' = x\nInv == \\A i \\in 1..{references} : LET w == i + C IN w > 0"
+        ),
+    )
+}
+
+fn across_states(constant: &str, states: usize) -> String {
+    let last = states - 1;
+    closed_module(
+        constant,
+        &format!("F(v) == v + C\nInit == x \\in 0..{last}\nNext == x' = x\nInv == F(x) >= 0"),
+    )
+}
+
+fn under_prime(constant: &str, references: usize) -> String {
+    closed_module(
+        constant,
+        &format!(
+            "Init == x = 0\nNext == x' = x /\\ \\A i \\in 1..{references} : (i + C)' > 0\nInv == x = 0"
+        ),
+    )
+}
+
+fn under_enabled(constant: &str, references: usize) -> String {
+    closed_module(
+        constant,
+        &format!(
+            "Op(n) == ENABLED (x' = n + C)\nInit == x = 0\nNext == x' = x /\\ \\A i \\in 1..{references} : Op(i)\nInv == x = 0"
+        ),
+    )
+}
+
+fn in_temporal_atom(constant: &str, references: usize) -> String {
+    closed_module(
+        constant,
+        &format!(
+            "Init == x = 0\nNext == x' = (x + 1) % 2\nSpec == Init /\\ [][Next]_x /\\ WF_x(Next)\nProp == []<>(x >= 0 /\\ \\A i \\in 1..{references} : i + C > 0)"
+        ),
+    )
+}
+
+fn in_sequence_membership(set: &str, references: usize) -> String {
+    closed_module(
+        set,
+        &format!(
+            "Init == x = 0\nNext == x' = x\nInv == x = 0 /\\ \\A i \\in 1..{references} : <<1>> \\in Seq(S)"
+        ),
+    )
+}
+
+fn set_of(size: usize) -> String {
+    let elements: Vec<String> = (1..=size).map(|element| element.to_string()).collect();
+    format!("Big == {{{}}}", elements.join(", "))
+}
+
+fn cardinality_in_operator(set: &str, references: usize) -> String {
+    closed_module(
+        set,
+        &format!(
+            "F(v) == v + Cardinality(Big)\nInit == x = 0\nNext == x' = x\nInv == \\A i \\in 1..{references} : F(i) > 0"
+        ),
+    )
+}
+
+fn in_function_position(function: &str, references: usize) -> String {
+    closed_module(
+        function,
+        &format!(
+            "F(v) == v + G[1]\nInit == x = 0\nNext == x' = x\nInv == x = 0 /\\ \\A i \\in 1..{references} : F(i) >= 0"
+        ),
+    )
+}
+
+fn unit_variants(constants: &str, k: usize) -> String {
+    format!(
+        "---- MODULE UnitVariants ----\nEXTENDS Integers, FiniteSets, Variants\nN == 3\nK == {k}\nVARIABLES x, n\n{constants}\n{UNIT_VARIANT_SCORE}\nInit == x = A /\\ n = 0\nNext == n < N /\\ n' = n + 1 /\\ x' \\in {{A, B, C, D}}\nInv == Total(x) >= 0\n====\n"
+    )
+}
+
+fn wide_unit_variants(invariant: &str) -> String {
+    format!(
+        "---- MODULE WideUnitVariants ----\nEXTENDS Integers, FiniteSets, Variants\nN == 2\nK == 4\nVARIABLES x, n, y\n{VARIANT_CONSTANTS}\n{UNIT_VARIANT_SCORE}\nInit == x = A /\\ n = 0 /\\ y = 1\nNext == n < N /\\ n' = n + 1 /\\ x' \\in {{A, B, C, D}} /\\ y' \\in 1..8\nInv == {invariant}\n====\n"
+    )
+}
+
+fn head_and_work(source: String, config: &str, version: IrVersion) -> (String, u64) {
+    let result = outcome_with(source, config, WIDE, version);
+    let (head, work) = result
+        .rsplit_once(" work=")
+        .unwrap_or_else(|| panic!("no work in `{result}`"));
+    assert!(head.starts_with("complete "), "{result}");
+    (head.to_string(), work.parse().unwrap())
+}
+
+fn work_differences(
+    subject: &str,
+    twin: &str,
+    shape: Shape,
+    counts: &[usize],
+    config: &str,
+    version: IrVersion,
+) -> Vec<(usize, u64)> {
+    counts
+        .iter()
+        .map(|&count| {
+            let (subject_head, subject_work) =
+                head_and_work(shape(subject, count), config, version);
+            let (twin_head, twin_work) = head_and_work(shape(twin, count), config, version);
+            assert_eq!(
+                subject_head, twin_head,
+                "`{subject}` and `{twin}` at {count}"
+            );
+            let difference = subject_work.checked_sub(twin_work).unwrap_or_else(|| {
+                panic!(
+                    "`{subject}` at {count}: work {subject_work} is below {twin_work} of `{twin}`"
+                )
+            });
+            (count, difference)
+        })
+        .collect()
+}
+
+fn closed_differences(subject: &str, shape: Shape, counts: &[usize]) -> Vec<(usize, u64)> {
+    work_differences(subject, LITERAL, shape, counts, CONFIG, IrVersion::V2)
+}
+
+fn work_per_count(label: &str, differences: &[(usize, u64)]) -> u64 {
+    let (first_count, first) = differences[0];
+    let (second_count, second) = differences[1];
+    let step = second.checked_sub(first).unwrap_or_else(|| {
+        panic!("{label}: the subject got cheaper than its twin, observed {differences:?}")
+    }) / (second_count - first_count) as u64;
+    assert!(
+        differences.iter().all(|&(count, difference)| {
+            difference == first + (count - first_count) as u64 * step
+        }),
+        "{label}: expected the same work for every further count, observed {differences:?}"
+    );
+    step
+}
+
+fn assert_evaluated_once(label: &str, differences: &[(usize, u64)]) {
+    assert!(
+        differences[0].1 > 0 && work_per_count(label, differences) == 0,
+        "{label}: expected the same positive difference for every count, observed {differences:?}"
+    );
+}
+
+fn assert_evaluated_every_time(label: &str, differences: &[(usize, u64)]) {
+    assert!(
+        work_per_count(label, differences) > 0,
+        "{label}: expected every further reference to cost more than its twin, observed {differences:?}"
+    );
+}
+
+fn assert_same_work_per_reference(label: &str, differences: &[(usize, u64)]) {
+    work_per_count(label, differences);
+}
+
+#[test]
+fn closed_constants_in_operators_with_arguments_are_evaluated_once() {
+    assert_evaluated_once(
+        "operator",
+        &closed_differences(CLOSED, in_operator, &REFERENCES),
+    );
+}
+
+#[test]
+fn closed_constants_in_a_named_invariant_are_evaluated_once() {
+    assert_evaluated_once(
+        "named invariant",
+        &closed_differences(CLOSED, in_named_invariant, &REFERENCES),
+    );
+}
+
+#[test]
+fn closed_constants_at_the_action_root_are_evaluated_once() {
+    assert_evaluated_once(
+        "action root",
+        &closed_differences(CLOSED, at_action_root, &REFERENCES),
+    );
+}
+
+#[test]
+fn closed_constants_in_let_bodies_with_captures_are_evaluated_once() {
+    assert_evaluated_once(
+        "let",
+        &closed_differences(CLOSED, in_let_with_capture, &REFERENCES),
+    );
+}
+
+#[test]
+fn closed_constants_are_evaluated_once_across_states() {
+    assert_evaluated_once(
+        "states",
+        &closed_differences(CLOSED, across_states, &[1, 4, 16]),
+    );
+}
+
+#[test]
+fn variant_constants_cost_what_string_constants_cost_per_reference() {
+    assert_evaluated_once(
+        "unit variants",
+        &work_differences(
+            VARIANT_CONSTANTS,
+            STRING_CONSTANTS,
+            unit_variants,
+            &[2, 4, 8],
+            CONFIG,
+            IrVersion::V2,
+        ),
+    );
+}
+
+#[test]
+fn closed_constants_of_two_hundred_fifty_six_nodes_are_evaluated_once() {
+    assert_evaluated_once(
+        "256 nodes",
+        &work_differences(
+            &set_of(255),
+            "Big == {}",
+            cardinality_in_operator,
+            &REFERENCES,
+            CONFIG,
+            IrVersion::V2,
+        ),
+    );
+}
+
+#[test]
+fn state_reading_constants_are_evaluated_at_every_reference() {
+    let shapes: [(&str, Shape); 4] = [
+        ("operator", in_operator),
+        ("named invariant", in_named_invariant),
+        ("action root", at_action_root),
+        ("let", in_let_with_capture),
+    ];
+    for (label, shape) in shapes {
+        let differences = closed_differences(STATE_READING, shape, &REFERENCES);
+        assert_evaluated_every_time(label, &differences);
+    }
+}
+
+#[test]
+fn state_reading_constants_keep_their_values_in_every_position() {
+    let source = "---- MODULE M ----\nEXTENDS Integers\nVARIABLE x\nSt == x + 1\nF(n) == St + n\nInit == x = 0\nNext == x' = (x + 1) % 3\nInv == St = x + 1 /\\ F(0) = x + 1 /\\ \\A i \\in 1..2 : F(i) = x + 1 + i\n====\n";
+    let observed = outcome(source.to_string(), CONFIG, WIDE);
+    let head = observed
+        .rsplit_once(" work=")
+        .map_or(observed.as_str(), |(head, _)| head);
+    assert_eq!(head, "complete states=3 generated=4");
+}
+
+#[test]
+fn closed_constants_under_a_prime_are_evaluated_at_every_reference() {
+    let differences = closed_differences(CLOSED, under_prime, &REFERENCES);
+    assert_evaluated_every_time("prime", &differences);
+}
+
+#[test]
+fn closed_constants_inside_enabled_are_evaluated_at_every_reference() {
+    let differences = closed_differences(CLOSED, under_enabled, &REFERENCES);
+    assert_evaluated_every_time("ENABLED", &differences);
+}
+
+#[test]
+fn closed_constants_in_temporal_atoms_are_evaluated_at_every_reference() {
+    let differences = work_differences(
+        CLOSED,
+        LITERAL,
+        in_temporal_atom,
+        &REFERENCES,
+        TEMPORAL,
+        IrVersion::V2,
+    );
+    assert_evaluated_every_time("temporal atom", &differences);
+}
+
+#[test]
+fn closed_sets_in_membership_descriptors_keep_their_work() {
+    let observed: Vec<String> = REFERENCES
+        .iter()
+        .map(|&references| {
+            outcome(
+                in_sequence_membership("S == {1, 2, 3, 4, 5, 6, 7, 8}", references),
+                CONFIG,
+                WIDE,
+            )
+        })
+        .collect();
+    assert_eq!(
+        observed,
+        [
+            "complete states=1 generated=2 work=19",
+            "complete states=1 generated=2 work=23",
+            "complete states=1 generated=2 work=47",
+            "complete states=1 generated=2 work=143",
+        ]
+    );
+}
+
+#[test]
+fn closed_constants_of_two_hundred_fifty_seven_nodes_are_evaluated_at_every_reference() {
+    let differences = work_differences(
+        &set_of(256),
+        "Big == {}",
+        cardinality_in_operator,
+        &REFERENCES,
+        CONFIG,
+        IrVersion::V2,
+    );
+    assert_evaluated_every_time("257 nodes", &differences);
+}
+
+#[test]
+fn closed_constants_in_function_position_are_evaluated_at_every_reference() {
+    assert_same_work_per_reference(
+        "function position",
+        &work_differences(
+            "G == [i \\in 1..8 |-> 0]",
+            "G == [i \\in 1..8 |-> x - x]",
+            in_function_position,
+            &REFERENCES,
+            CONFIG,
+            IrVersion::V2,
+        ),
+    );
+}
+
+#[test]
+fn v1_programs_evaluate_closed_constants_at_every_reference() {
+    let differences = work_differences(
+        CLOSED,
+        LITERAL,
+        in_operator,
+        &REFERENCES,
+        CONFIG,
+        IrVersion::V1,
+    );
+    assert_evaluated_every_time("v1", &differences);
+}
+
+#[test]
+fn failing_closed_constants_fail_with_the_same_error_in_every_position() {
+    let failing = "Bad == CHOOSE i \\in {} : TRUE";
+    let bodies = [
+        "F(v) == v + Bad\nInit == x = 0\nNext == x' = x\nInv == F(x) > 0",
+        "Init == x = 0\nNext == x' = x\nInv == Bad + Bad > 0",
+        "Init == x = 0\nNext == x' = x + 0 * Bad\nInv == TRUE",
+    ];
+    for body in bodies {
+        assert_eq!(
+            outcome(closed_module(failing, body), CONFIG, WIDE),
+            CHOOSE_FAILURE,
+            "{body}"
+        );
+    }
+}
+
+#[test]
+fn an_unreferenced_failing_closed_constant_changes_nothing() {
+    let with_failure = format!("{CLOSED}\nBad == CHOOSE i \\in {{}} : TRUE");
+    let observed = outcome(in_operator(&with_failure, 8), CONFIG, WIDE);
+    assert!(observed.starts_with("complete "), "{observed}");
+    assert_eq!(observed, outcome(in_operator(CLOSED, 8), CONFIG, WIDE));
+}
+
+fn serial_and_parallel(source: String) -> Vec<String> {
+    let program = compiled_with(source, CONFIG.to_string(), IrVersion::V2).unwrap();
+    std::thread::Builder::new()
+        .stack_size(1 << 30)
+        .spawn(move || {
+            let limits = SafetyBounds {
+                max_depth: 64,
+                max_states: 100,
+                max_work: WIDE,
+                max_temporal_nodes: None,
+            };
+            let describe = |result: rtlc::SafetyResult| {
+                format!(
+                    "{} states={} generated={} violation={:?}",
+                    result.status, result.states, result.generated, result.violation
+                )
+            };
+            let mut observed = vec![describe(program.check(limits).unwrap())];
+            for workers in [2, 4] {
+                observed.push(describe(program.check_parallel(limits, workers).unwrap()));
+            }
+            std::mem::forget(program);
+            observed
+        })
+        .unwrap()
+        .join()
+        .unwrap()
+}
+
+#[test]
+fn parallel_workers_find_the_states_and_violations_of_the_serial_check() {
+    for invariant in ["Total(x) >= 0", "Total(x) >= 0 /\\ n < 2"] {
+        let observed = serial_and_parallel(wide_unit_variants(invariant));
+        assert!(
+            observed.iter().all(|entry| *entry == observed[0]),
+            "{invariant}: {observed:#?}"
+        );
+    }
+}
