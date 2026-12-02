@@ -653,9 +653,6 @@ impl<'scope> Arena<'scope> {
     }
     pub fn total(&self, left: Scalar, right: Scalar) -> Ordering {
         comparisons::count_total();
-        if left == right {
-            return Ordering::Equal;
-        }
         let rank = self.rank(left).cmp(&self.rank(right));
         if rank != Ordering::Equal {
             return rank;
@@ -663,6 +660,7 @@ impl<'scope> Arena<'scope> {
         match (left, right) {
             (Scalar::Bool(left), Scalar::Bool(right)) => left.cmp(&right),
             (Scalar::Int(left), Scalar::Int(right)) => left.cmp(&right),
+            _ if left == right => Ordering::Equal,
             _ => match (self.cell(left), self.cell(right)) {
                 (Ok(Cell::String(left)), Ok(Cell::String(right))) => {
                     left.encode_utf16().cmp(right.encode_utf16())
@@ -746,13 +744,13 @@ impl<'scope> Arena<'scope> {
     }
     pub fn comparable(&self, left: Scalar, right: Scalar) -> Result<(), CoreError> {
         comparisons::count_comparable();
-        if left == right {
-            return Ok(());
-        }
         if matches!(
             (left, right),
             (Scalar::Int(_), Scalar::Int(_)) | (Scalar::Bool(_), Scalar::Bool(_))
         ) {
+            return Ok(());
+        }
+        if left == right {
             return Ok(());
         }
         if (matches!(left, Scalar::Ref(_)) && matches!(self.cell(left), Ok(Cell::ModelValue(_))))
