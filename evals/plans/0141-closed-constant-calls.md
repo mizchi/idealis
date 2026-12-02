@@ -11,6 +11,20 @@
 
 この iteration では rtlc の v2 の評価だけを変える。IR・wire・`contracts.ts`・両 frontend・v1・関数位置・membership の用途・LET の行・引数の記録は変えない。#161・#174 の上には重ねず、main から分ける（「他の PR との関係」）。
 
+## 改訂
+
+r2（2026-12-02）: 50c703bae で Red を流した後と、最初の Green の後の改訂。直したのはテストだけで、設計・予測・実装の範囲は変えていない。
+
+1. **「毎回評価」の判定を一次式にした。** r1 は W(対象, R) − W(双子, R) = R × (W(対象, 1) − W(双子, 1)) を求めていた。`constants_in_a_recursive_component_are_evaluated_at_every_reference` は基準で 16R + 1 になり、参照の数に依らない 1 回だけの差（+1）で失敗した。参照ごとの評価とは関係がないので、差が R の一次式で、参照 1 つあたりの増分が正であることを求める形にした。「1 回だけ評価」は、差が正で、参照 1 つあたりの増分が 0 であること。基準でも、action の根の形と状態をまたぐ形は 8R + 1、8S + 1 で、同じ 1 回だけの差を持つ。
+2. **`closed_reads` の invariant が状態を読むようにした。** 状態を読まない invariant は、1 状態の検査で 2 回評価される。r1 の「2 回目の参照は 1 work」はこの 2 回を数えておらず、引数も capture もない呼び出し側で基準でも 2 になり、意図しない理由で失敗した。`invariant_program` が `x = 0` との連言にして、invariant を 1 回だけ評価する。境界の組と再帰の底のテストは境界を探し直すので、期待値は変わらない。
+3. **`closed_constants_at_the_invariant_root_are_evaluated_once` を対照に移した。** Rust frontend は名前付きの invariant を引数なしの定義にして呼ぶので、その本体は `CallFrame(None)` で走り、#156 の記録が基準でも効く。このテストは基準で通った。frame の外（`ctx.frame` が `None`）の invariant の位置は、frontend の入力からは作れないので、IR を直接組む `evaluation_stack.rs` の根の呼び出し側だけで確かめる。テストは `closed_constants_in_a_named_invariant_are_evaluated_once` に名前を変え、基準と after の両方で 1 回だけ評価する対照にした。
+4. **Red の記録。** 意図した理由で失敗したもの: `call_by_need.rs`（rtla-compiler）の 6 件（引数を持つ operator 16R、action の根 8R + 1、LET 16R、状態をまたぐ 8S + 1、256 節 510R、unit variant が K に対して 56 ずつ増える）、`evaluation_stack.rs` の `closed_constants_are_reused_at_the_same_or_a_shallower_position`（引数を持つ呼び出し側で 2）、位置の規則の 2 件（境界の組は記録した位置の 1 段下で complete、再帰の底は complete）。対照はすべて基準で通った。
+5. **最初の Green（条件を外した commit）で見つかったテストの欠陥。** 実装の後に流すと、次の 3 つがテストの側の誤りだった。直した後に基準で流し直し、Red の 6 件が意図した理由で失敗し、対照がすべて通ることを確かめた。
+   - `closed_constants_of_two_hundred_fifty_six_nodes_are_evaluated_once` と 257 節の対照は `Big == 1..255` / `1..256` を使っていた。Rust frontend は区間の定義を束縛を持つ `map-set` にし、基準ではこの定義は閉じていない（`Bound` が `contextual` になる）。256 節のテストは実装の後も通らず、257 節の対照は大きさの上限を確かめていなかった。どちらも 255 要素・256 要素の集合の literal にした。基準で 256 節のテストは差 510R で失敗し、257 節の対照は通る。
+   - `closed_sets_in_membership_descriptors_are_evaluated_at_every_reference` は、閉じた集合と状態を読む双子を比べていた。基準の membership の経路は閉じた集合を cache するので（参照 1 つあたり 4 work）、双子との差はその cache を測っていた。実装の後は、閉じた方だけ名前付きの invariant 全体が閉じた定義になり、根の hit で差が負になった。invariant が `x` を読む形にし、基準の応答（work 19・23・47・143）をそのまま固定する `closed_sets_in_membership_descriptors_keep_their_work` にした。
+   - 関数位置の対照も、invariant が `x` を読む形にした。閉じた方だけ名前付きの invariant が閉じた定義になると、実装の後にその根の hit が差に入るため。
+6. **変わる golden の形。** 状態を読まない invariant は 1 状態の検査で 2 回評価される。名前付きの invariant は引数なしの定義の根の呼び出しになるので、その定義が閉じていれば、2 回目の評価は根の hit（1 work）になる。既存のテストで期待値が変わったものは、この形と、根の文脈で評価される引数の中の閉じた定義だけだった（iteration に一覧を書く）。
+
 ## 観測
 
 issue の再現（`repro_const_op`、N = 30,000、K = 100、`INIT Init` / `NEXT Next` / `INVARIANT Inv`、IR v2、1 worker）。issue の値は af420a4de に #161・#162 を合わせた build のもので、この計画の基準ではまだ測っていない。
@@ -122,19 +136,18 @@ after の評価を流す前に固定する。値は上の課金の規則と恒�
 
 ### Red（条件を外す commit）
 
-`crates/rtla-compiler/tests/call_by_need.rs`（Rust frontend → rtlc）。`C == Cardinality({1, 2, 3, 4, 5, 6, 7, 8})`（c = 9）と双子 `C == 8` を同じ形のモジュールに置き、status・状態・生成が同じで、W(C, R) − W(双子, R) が正で R ∈ {1, 2, 8, 32} で同じ値であることを確かめる。main ではこの差は 8R。
+`crates/rtla-compiler/tests/call_by_need.rs`（Rust frontend → rtlc）。`C == Cardinality({1, 2, 3, 4, 5, 6, 7, 8})`（c = 9）と双子 `C == 8` を同じ形のモジュールに置き、status・状態・生成が同じで、W(C, R) − W(双子, R) が正で R ∈ {1, 2, 8, 32} で同じ値であることを確かめる。main ではこの差は参照ごとに増える（状態を読まない invariant は 1 状態の検査で 2 回評価されるので、引数を持つ operator の形は 16R）。
 
 | テスト | 形 |
 | --- | --- |
 | `closed_constants_in_operators_with_arguments_are_evaluated_once` | `F(v) == v + C`、`Inv == \A i \in 1..R : F(i) > 0` |
-| `closed_constants_at_the_invariant_root_are_evaluated_once` | `Inv == \A i \in 1..R : i + C > 0` |
 | `closed_constants_at_the_action_root_are_evaluated_once` | `Next == \E i \in 1..R : x' = x /\ i + C > 0` |
 | `closed_constants_in_let_bodies_with_captures_are_evaluated_once` | `Inv == \A i \in 1..R : LET w == i + C IN w > 0`（capture だけを持つ frame） |
 | `closed_constants_are_evaluated_once_across_states` | operator の形で `Init == x \in 0..(S - 1)`、S ∈ {1, 4, 16} |
 | `variant_constants_cost_what_string_constants_cost_per_reference` | issue の再現の N = 3、K ∈ {2, 4, 8}。variant と文字列の差が K に依らない |
-| `closed_constants_of_two_hundred_fifty_six_nodes_are_evaluated_once` | `Big == 1..255` と双子 `Big == {}`、`F(v) == v + Cardinality(Big)` |
+| `closed_constants_of_two_hundred_fifty_six_nodes_are_evaluated_once` | 255 要素の集合の literal の `Big` と双子 `Big == {}`、`F(v) == v + Cardinality(Big)` |
 
-`crates/rtlc/tests/evaluation_stack.rs`（IR を直接組む。`stack_programs::closed_reads`）。閉じた定義は `Neg` 220 段を 30 段ずつの定義の鎖にしたもの（値は 1）。呼び出し側は 3 種類（引数も capture もない定義、引数を持つ定義、invariant の根）。
+`crates/rtlc/tests/evaluation_stack.rs`（IR を直接組む。`stack_programs::closed_reads`）。閉じた定義は `Neg` 220 段を 30 段ずつの定義の鎖にしたもの（値は 1）。呼び出し側は 3 種類（引数も capture もない定義、引数を持つ定義、invariant の根）。invariant は `x = 0` との連言で、1 状態の検査で 1 回だけ評価される。
 
 - `closed_constants_are_reused_at_the_same_or_a_shallower_position`: 1 回目の参照を `Neg` 10 段の下に置き、2 回目を同じ深さか根の近くに置く。2 回目の work が 1。main では、引数を持つ定義と根の呼び出し側で 2（外側の定義の call entry と、内側の #156 の hit）なので失敗する。引数も capture もない呼び出し側は main でも 1。
 
@@ -147,26 +160,27 @@ after の評価を流す前に固定する。値は上の課金の規則と恒�
 
 ### 対照（before と同じ応答）
 
-`crates/rtla-compiler/tests/call_by_need.rs`。「毎回評価」は W(対象, R) − W(双子, R) = R × (W(対象, 1) − W(双子, 1))、つまり参照ごとに本体を評価し直すこと。before と after の両方で成り立つ。
+`crates/rtla-compiler/tests/call_by_need.rs`。「毎回評価」は W(対象, R) − W(双子, R) が R の一次式で、参照 1 つあたりの増分が正であること、つまり参照ごとに本体を評価し直すこと。before と after の両方で成り立つ。
 
 | テスト | 確かめること |
 | --- | --- |
-| `state_reading_constants_are_evaluated_at_every_reference` | `C == Cardinality({1, ..., 7, x - x + 8})`（状態を読む）を Red の 4 つの形で参照すると毎回評価、差は正 |
+| `closed_constants_in_a_named_invariant_are_evaluated_once` | `Inv == \A i \in 1..R : i + C > 0`。名前付きの invariant の本体は `CallFrame(None)` で走るので、#156 の記録で基準でも 1 回だけ評価 |
+| `state_reading_constants_are_evaluated_at_every_reference` | `C == Cardinality({1, ..., 7, x - x + 8})`（状態を読む）を Red の 3 つの形と名前付きの invariant で参照すると毎回評価 |
 | `state_reading_constants_keep_their_values_in_every_position` | `St == x + 1` を根と引数を持つ frame から読み、x が変わっても値が従う（`complete states=3 generated=4`） |
-| `closed_constants_under_a_prime_are_evaluated_at_every_reference` | `Next == x' = x /\ \A i \in 1..R : (i + C)' > 0` で毎回評価、差は正 |
-| `closed_constants_inside_enabled_are_evaluated_at_every_reference` | `Op(n) == ENABLED (x' = n + C)`、`Next == x' = x /\ \A i \in 1..R : Op(i)` で毎回評価、差は正 |
-| `closed_constants_in_temporal_atoms_are_evaluated_at_every_reference` | `Prop == []<>(x >= 0 /\ \A i \in 1..R : i + C > 0)` で毎回評価、差は正 |
-| `closed_sets_in_membership_descriptors_are_evaluated_at_every_reference` | `<<1>> \in Seq(S)` の `S == {1, ..., 8}` と状態を読む `S == {x - x + 1}` の差が R に比例 |
-| `closed_constants_of_two_hundred_fifty_seven_nodes_are_evaluated_at_every_reference` | `Big == 1..256` を毎回評価、差は正 |
-| `closed_constants_in_function_position_are_evaluated_at_every_reference` | `G == [i \in 1..8 \|-> 0]` の `G[1]` と状態を読む双子の差が R に比例（#161 が入ると変わる。「他の PR との関係」） |
-| `v1_programs_evaluate_closed_constants_at_every_reference` | v1 の IR で operator の形が毎回評価、差は正 |
+| `closed_constants_under_a_prime_are_evaluated_at_every_reference` | `Next == x' = x /\ \A i \in 1..R : (i + C)' > 0` で毎回評価 |
+| `closed_constants_inside_enabled_are_evaluated_at_every_reference` | `Op(n) == ENABLED (x' = n + C)`、`Next == x' = x /\ \A i \in 1..R : Op(i)` で毎回評価 |
+| `closed_constants_in_temporal_atoms_are_evaluated_at_every_reference` | `Prop == []<>(x >= 0 /\ \A i \in 1..R : i + C > 0)` で毎回評価 |
+| `closed_sets_in_membership_descriptors_keep_their_work` | `Inv == x = 0 /\ \A i \in 1..R : <<1>> \in Seq(S)`、`S == {1, ..., 8}` の応答が基準と同じ（work 19・23・47・143） |
+| `closed_constants_of_two_hundred_fifty_seven_nodes_are_evaluated_at_every_reference` | 256 要素の集合の literal の `Big` を毎回評価 |
+| `closed_constants_in_function_position_are_evaluated_at_every_reference` | `G == [i \in 1..8 \|-> 0]` の `G[1]` と状態を読む双子の差が R の一次式（増分は 0 でもよい。#161 が入ると変わる。「他の PR との関係」） |
+| `v1_programs_evaluate_closed_constants_at_every_reference` | v1 の IR で operator の形が毎回評価 |
 | `failing_closed_constants_fail_with_the_same_error_in_every_position` | `Bad == CHOOSE i \in {} : TRUE` を引数を持つ frame・根・action の根から読むと、どれも `CHOOSE: no element of the domain satisfied the predicate` |
 | `an_unreferenced_failing_closed_constant_changes_nothing` | 参照しない `Bad` を足しても応答（work を含む）が同じ |
 | `parallel_workers_find_the_states_and_violations_of_the_serial_check` | issue の再現の N = 3 と違反する変形で、2・4 worker の status・状態・生成・違反の名前と trace が逐次と同じ |
 
 `crates/rtlc/tests/call_by_need.rs`（IR を直接組む）。
 
-- `constants_in_a_recursive_component_are_evaluated_at_every_reference`: 自分を呼ぶ（到達しない枝で）引数なしの定義を `recursive: true` にし、根から R 回参照すると毎回評価、差は正。
+- `constants_in_a_recursive_component_are_evaluated_at_every_reference`: 自分を呼ぶ（到達しない枝で）引数なしの定義を `recursive: true` にし、根から R 回参照すると毎回評価。
 
 対照のどれかが 50c703bae で失敗したら、それはテストの欠陥として Red の段で直し、この計画の改訂に書く（membership の集合の cache や temporal の atom の分け方のように、基準の動きを読み違えている場合）。
 
