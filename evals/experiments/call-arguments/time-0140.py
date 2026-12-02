@@ -1,6 +1,8 @@
 import json, os, re, subprocess, sys, tempfile
 
 before_core, after_core, java, jar, output = sys.argv[1:6]
+jar = os.path.abspath(jar)
+java = os.path.abspath(java) if os.sep in java else java
 directory = os.path.dirname(os.path.abspath(__file__))
 name = "call_args"
 runs = 3

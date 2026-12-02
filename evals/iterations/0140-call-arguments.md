@@ -28,3 +28,7 @@ open の #161 は、閉じた引数なしの定義の遅延関数の head（`dom
 ## 残り
 
 - 遅延関数の `Snapshot` は、作るたびに `current`・`next`・`locals` を `Vec` に複製する。この iteration の対象外。
+
+## レビューの追記
+
+PR #174 のレビューの指摘（`time-0140.py`）: TLC の子 process は一時 directory で動くので、相対 path の `jar`（と path で与えた `java`）は解決できず、測定が止まる。指摘のとおりだったので、`jar` を絶対 path にし、`java` は path のときだけ絶対 path にした（command 名は PATH の探索のまま）。[0140-time](../runs/0140-time/README.md) の測定は、直す前の script に絶対 path を渡して流したもので、結果は変わらない。
