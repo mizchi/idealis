@@ -92,9 +92,12 @@ crash_in_reset_and_invalid_observation_test() ->
 
 invalid_action_and_version_test() ->
     {Reset, Step} = counter(),
-    ?assertMatch([#{<<"ok">> := false}, #{<<"ok">> := false}, #{<<"ok">> := false}],
+    ?assertMatch([#{<<"ok">> := false}, #{<<"ok">> := false}, #{<<"ok">> := false},
+                  #{<<"ok">> := false}, #{<<"ok">> := false}],
                  script([<<"{\"op\":\"step\",\"case\":0,\"index\":0,\"action\":{\"type\":\"int\",\"value\":\"01\"}}\n">>,
                          <<"{\"op\":\"hello\",\"protocol\":\"idealis.stdio-driver\",\"version\":2}\n">>,
+                         <<"{\"op\":\"hello\"}\n">>,
+                         <<"{\"op\":\"hello\",\"protocol\":\"idealis.stdio-driver\"}\n">>,
                          <<"[1]\n">>], Reset, Step)).
 
 arity_and_end_hook_test() ->

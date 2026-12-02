@@ -51,14 +51,14 @@ list(L) -> erlang:error({invalid_value, {list, L}}).
 -spec record(#{unicode:chardata() => value()} | [{unicode:chardata(), value()}]) -> value().
 record(M) when is_map(M) -> record(maps:to_list(M));
 record(L) when is_list(L) ->
-    Fields = lists:sort([{utf8(K), normalize(V)} || {K, V} <- L]),
+    Fields = lists:sort([{utf8(K), normalize(V)} || {K, V} <- pairs(record, L)]),
     no_duplicates(record, [K || {K, _} <- Fields]),
     ?TV(<<"record">>, [[K, V] || {K, V} <- Fields]);
 record(X) -> erlang:error({invalid_value, {record, X}}).
 
 -spec set([value()]) -> value().
 set(L) when is_list(L) ->
-    Keyed = lists:ukeysort(1, [{encode(N), N} || N <- [normalize(V) || V <- L]]),
+    Keyed = lists:ukeysort(1, [{encode_canonical(N), N} || N <- [normalize(V) || V <- L]]),
     ?TV(<<"set">>, [N || {_, N} <- Keyed]);
 set(X) -> erlang:error({invalid_value, {set, X}}).
 
@@ -66,7 +66,8 @@ set(X) -> erlang:error({invalid_value, {set, X}}).
 -spec map(#{value() => value()} | [{value(), value()}]) -> value().
 map(M) when is_map(M) -> map(maps:to_list(M));
 map(L) when is_list(L) ->
-    Entries = lists:sort([{encode(normalize(K)), normalize(K), normalize(V)} || {K, V} <- L]),
+    Entries = lists:sort([{encode_canonical(NK), NK, normalize(V)}
+                          || {K, V} <- pairs(map, L), NK <- [normalize(K)]]),
     no_duplicates(map, [E || {E, _, _} <- Entries]),
     ?TV(<<"map">>, [[K, V] || {_, K, V} <- Entries]);
 map(X) -> erlang:error({invalid_value, {map, X}}).
@@ -100,13 +101,17 @@ normalize(?PTV(<<"bytes">>, S) = V) when is_binary(S) ->
 normalize(?PTV(<<"list">>, L)) when is_list(L) -> list(L);
 normalize(?PTV(<<"set">>, L)) when is_list(L) -> set(L);
 normalize(?PTV(<<"record">>, L) = V) when is_list(L) ->
-    record([pair(V, P) || P <- L]);
+    record([record_pair(V, P) || P <- L]);
 normalize(?PTV(<<"map">>, L) = V) when is_list(L) ->
     map([pair(V, P) || P <- L]);
 normalize(X) -> erlang:error({invalid_value, X}).
 
 pair(_, [K, V]) -> {K, V};
 pair(Whole, _) -> erlang:error({invalid_value, Whole}).
+
+%% Decoded record fields: the name must already be a (UTF-8) string.
+record_pair(_, [K, V]) when is_binary(K) -> {K, V};
+record_pair(Whole, _) -> erlang:error({invalid_value, Whole}).
 
 %% Native Erlang terms:
 %%   null -> null, bool -> true | false, int -> integer(), string -> binary(),
@@ -136,14 +141,18 @@ from_native(S) when is_binary(S) -> string(S);
 from_native({bytes, B}) -> bytes(B);
 from_native({model_value, S}) -> model_value(S);
 from_native({set, L}) when is_list(L) -> set([from_native(X) || X <- L]);
-from_native({map, L}) when is_list(L) -> map([{from_native(K), from_native(X)} || {K, X} <- L]);
+from_native({map, L}) when is_list(L) ->
+    map([{from_native(K), from_native(X)} || {K, X} <- pairs(map, L)]);
 from_native(L) when is_list(L) -> list([from_native(X) || X <- L]);
 from_native(M) when is_map(M) -> record([{K, from_native(X)} || {K, X} <- maps:to_list(M)]);
 from_native(X) -> erlang:error({invalid_value, X}).
 
 %% Canonical JSON (binary) of a portable value.
 -spec encode(value()) -> binary().
-encode(V) -> iolist_to_binary(encode_json(normalize(V))).
+encode(V) -> encode_canonical(normalize(V)).
+
+%% encode/1 for a value that is already normalized.
+encode_canonical(N) -> iolist_to_binary(encode_json(N)).
 
 %% JSON encoder with sorted object keys. Accepts maps with binary keys,
 %% lists, binaries (strings), integers, true/false/null.
@@ -165,10 +174,18 @@ join([]) -> [];
 join([H | T]) -> [H | [[$,, X] || X <- T]].
 
 utf8(S) ->
-    case unicode:characters_to_binary(S) of
+    try unicode:characters_to_binary(S) of
         B when is_binary(B) -> B;
         _ -> erlang:error({invalid_value, {string, S}})
+    catch error:badarg -> erlang:error({invalid_value, {string, S}})
     end.
+
+%% [{K, V}] entries; anything else is rejected rather than skipped.
+pairs(Kind, L) ->
+    [case E of
+         {_, _} -> E;
+         _ -> erlang:error({invalid_value, {Kind, E}})
+     end || E <- L].
 
 no_duplicates(Kind, Keys) ->
     case length(Keys) =:= length(lists:usort(Keys)) of

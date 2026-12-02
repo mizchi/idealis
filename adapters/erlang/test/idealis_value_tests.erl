@@ -58,19 +58,34 @@ native_roundtrip_test() ->
     ?assertEqual(Native, ?V:to_native(?V:from_native(Native))).
 
 shared_fixture_test() ->
-    Path = filename:join([code:lib_dir(idealis), "..", "..", "..", "..", "..", "..",
+    Path = filename:join([filename:dirname(?FILE), "..", "..", "..",
                           "fixtures", "portable-values.json"]),
-    case file:read_file(Path) of
-        {error, _} -> ok; % not inside the repository checkout
-        {ok, Bin} ->
-            #{<<"valid">> := Valid, <<"invalid">> := Invalid} = json:decode(Bin),
-            [?assertEqual({Name, Canonical}, {Name, ?V:encode(Input)})
-             || #{<<"name">> := Name, <<"input">> := Input, <<"canonical">> := Canonical} <- Valid],
-            [?assertEqual({Name, false}, {Name, ?V:is_value(Input)})
-             || #{<<"name">> := Name, <<"input">> := Input} <- Invalid],
-            %% Entries given as raw JSON must be rejected at decode or validation.
-            [?assertEqual({Name, false},
-                          {Name, try ?V:is_value(json:decode(Json)) catch _:_ -> false end})
-             || #{<<"name">> := Name, <<"json">> := Json} <- Invalid],
-            ok
-    end.
+    ?assertMatch({ok, _}, file:read_file(Path)),
+    {ok, Bin} = file:read_file(Path),
+    #{<<"valid">> := Valid, <<"invalid">> := Invalid} = json:decode(Bin),
+    [?assertEqual({Name, Canonical}, {Name, ?V:encode(Input)})
+     || #{<<"name">> := Name, <<"input">> := Input, <<"canonical">> := Canonical} <- Valid],
+    [?assertEqual({Name, false}, {Name, ?V:is_value(Input)})
+     || #{<<"name">> := Name, <<"input">> := Input} <- Invalid],
+    %% Entries given as raw JSON must be rejected at decode or validation.
+    [?assertEqual({Name, false},
+                  {Name, try ?V:is_value(json:decode(Json)) catch _:_ -> false end})
+     || #{<<"name">> := Name, <<"json">> := Json} <- Invalid],
+    ok.
+
+record_field_name_must_be_string_test_() ->
+    Bad = [#{<<"type">> => <<"record">>, <<"value">> => [[1, #{<<"type">> => <<"null">>}]]},
+           #{<<"type">> => <<"record">>, <<"value">> => [[[<<"a">>], #{<<"type">> => <<"null">>}]]},
+           #{<<"type">> => <<"record">>, <<"value">> => [[<<"a">>]]}],
+    [[?_assertError({invalid_value, _}, ?V:normalize(R)), ?_assertEqual(false, ?V:is_value(R))]
+     || R <- Bad].
+
+scalar_payload_must_be_string_test_() ->
+    [?_assertEqual(false, ?V:is_value(#{<<"type">> => T, <<"value">> => 1}))
+     || T <- [<<"int">>, <<"string">>, <<"bytes">>, <<"model-value">>]].
+
+non_pair_entries_rejected_test_() ->
+    [?_assertError({invalid_value, _}, ?V:from_native({map, [{1, 2}, 1.5]})),
+     ?_assertError({invalid_value, _}, ?V:record([{<<"a">>, ?V:null()}, x])),
+     ?_assertError({invalid_value, _}, ?V:map([{?V:int(1), ?V:null()}, x])),
+     ?_assertError({invalid_value, _}, ?V:record([{1, ?V:null()}]))].

@@ -6,12 +6,17 @@
 
 main() ->
     Bug = os:getenv("IDEALIS_EXAMPLE_BUG") =:= "1",
+    %% IDEALIS_EXAMPLE_NOISE=1 makes the callbacks log and print, to check
+    %% that none of it reaches the protocol stream on stdout.
+    Noise = os:getenv("IDEALIS_EXAMPLE_NOISE") =:= "1",
     Reset = fun() ->
+        Noise andalso noise(reset),
         ok = counter_sut:stop(),
         {ok, _} = counter_sut:start(Bug),
         idealis_value:int(counter_sut:read())
     end,
     Step = fun(Action) ->
+        Noise andalso noise(step),
         N = case idealis_value:to_native(Action) of
                 <<"inc">> -> counter_sut:inc();
                 <<"dec">> -> counter_sut:dec();
@@ -21,3 +26,9 @@ main() ->
     end,
     ok = idealis_driver:run(Reset, Step),
     erlang:halt(0).
+
+noise(Where) ->
+    io:format("counter_driver: io:format in ~p~n", [Where]),
+    logger:warning("counter_driver: logger:warning in ~p", [Where]),
+    spawn(fun() -> io:format("counter_driver: io:format from a process spawned in ~p~n", [Where]) end),
+    true.

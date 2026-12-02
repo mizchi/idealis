@@ -26,18 +26,46 @@ run(ResetFun, StepFun) -> run(ResetFun, StepFun, #{}).
 
 %% Runs until the reader reports eof, then returns ok. A caller started with
 %% `erl -noshell -s Mod main` should call erlang:halt(0) afterwards.
+%%
+%% Without a `write` option the protocol goes to the `user` io server
+%% (stdout). So that nothing else lands there, the calling process's group
+%% leader is switched to standard_error for the duration of the loop (callbacks
+%% and processes they spawn inherit it), and logger's default handler is moved
+%% to standard_error. Processes started before run/3 keep their group leader.
 -spec run(function(), function(), opts()) -> ok.
 run(ResetFun, StepFun, Opts) ->
     Read = maps:get(read, Opts, fun read_stdin/0),
     Write = maps:get(write, Opts, fun write_stdout/1),
     case {maps:is_key(read, Opts), maps:is_key(write, Opts)} of
         {true, true} -> ok;
-        _ -> ok = io:setopts(standard_io, [binary, {encoding, unicode}])
+        _ -> ok = io:setopts(user, [binary, {encoding, unicode}])
     end,
     Handlers = #{reset => ResetFun, step => StepFun,
                  'end' => maps:get('end', Opts, fun(_) -> ok end)},
     put(idealis_driver_log, maps:get(log, Opts, true)),
-    loop(Read, Write, Handlers).
+    case maps:is_key(write, Opts) of
+        true -> loop(Read, Write, Handlers);
+        false ->
+            ok = logger_to_stderr(),
+            Leader = group_leader(),
+            group_leader(whereis(standard_error), self()),
+            try loop(Read, Write, Handlers)
+            after group_leader(Leader, self())
+            end
+    end.
+
+%% logger_std_h refuses to change `type` at runtime, so the default handler
+%% is replaced with one of the same level, filters and formatter.
+logger_to_stderr() ->
+    case logger:get_handler_config(default) of
+        {ok, #{module := logger_std_h, config := #{type := Type}} = Config}
+          when Type =:= standard_io; Type =:= user ->
+            Keep = maps:with([level, filter_default, filters, formatter], Config),
+            ok = logger:remove_handler(default),
+            ok = logger:add_handler(default, logger_std_h,
+                                    Keep#{config => #{type => standard_error}});
+        _ -> ok
+    end.
 
 loop(Read, Write, Handlers) ->
     case Read() of
@@ -63,7 +91,7 @@ handle_line(Line, Handlers) ->
     iolist_to_binary(idealis_value:encode_json(Response)).
 
 dispatch(#{<<"op">> := <<"hello">>} = R, _) ->
-    case {maps:get(<<"protocol">>, R, ?PROTOCOL), maps:get(<<"version">>, R, ?VERSION)} of
+    case {maps:get(<<"protocol">>, R, undefined), maps:get(<<"version">>, R, undefined)} of
         {?PROTOCOL, ?VERSION} -> #{<<"ok">> => true, <<"version">> => ?VERSION};
         {P, V} -> failure(fmt("unsupported protocol ~ts version ~p", [show(P), V]))
     end;
@@ -118,7 +146,7 @@ show(B) when is_binary(B) -> B;
 show(X) -> io_lib:format("~p", [X]).
 
 read_stdin() ->
-    case io:get_line(standard_io, "") of
+    case io:get_line(user, "") of
         eof -> eof;
         {error, _} -> eof;
         Line when is_binary(Line) -> {ok, Line};
@@ -127,4 +155,4 @@ read_stdin() ->
 
 %% io:put_chars is synchronous with the io server, so each response is handed
 %% to the port before the next request is read.
-write_stdout(Data) -> ok = io:put_chars(standard_io, Data).
+write_stdout(Data) -> ok = io:put_chars(user, Data).
