@@ -6,7 +6,7 @@ use rtlc::ir::{
 };
 use rtlc::{SafetyBounds, SafetyProgram};
 
-pub const KINDS: [&str; 22] = [
+pub const KINDS: [&str; 24] = [
     "operator",
     "value",
     "call",
@@ -29,6 +29,8 @@ pub const KINDS: [&str; 22] = [
     "let-hit-shallow-first",
     "let-hit-deep-first",
     "let-single",
+    "closed-operator",
+    "closed-alternating",
 ];
 
 const PER_DEFINITION: usize = 30;
@@ -453,6 +455,63 @@ fn let_references(size: usize, deep_first: bool, twice: bool) -> (Expression, Ve
     (call_with(0, int(1)), definitions)
 }
 
+fn closed_operator(size: usize) -> (Expression, Vec<Definition>) {
+    let count = size.max(1);
+    let constant = Expression::Cardinality {
+        argument: Box::new(call(count)),
+    };
+    let mut definitions: Vec<Definition> = (0..count)
+        .map(|id| {
+            let inner = if id + 1 == count {
+                parameter()
+            } else {
+                call_with(id + 1, parameter())
+            };
+            parametrized(
+                id,
+                1,
+                0,
+                Expression::Add {
+                    left: Box::new(inner),
+                    right: Box::new(constant.clone()),
+                },
+            )
+        })
+        .collect();
+    definitions.push(definition(count, 0, singleton(int(1))));
+    (
+        Expression::Ge {
+            left: Box::new(call_with(0, int(0))),
+            right: Box::new(int(0)),
+        },
+        definitions,
+    )
+}
+
+fn closed_alternating(size: usize) -> (Expression, Vec<Definition>) {
+    let count = size.max(1);
+    let mut definitions = Vec::with_capacity(2 * count);
+    for level in 0..count {
+        definitions.push(definition(2 * level, 0, call_with(2 * level + 1, int(1))));
+        let body = if level + 1 == count {
+            parameter()
+        } else {
+            Expression::Add {
+                left: Box::new(parameter()),
+                right: Box::new(call(2 * level + 2)),
+            }
+        };
+        definitions.push(parametrized(2 * level + 1, 1, 0, body));
+    }
+    (
+        Expression::Ge {
+            left: Box::new(call(0)),
+            right: Box::new(int(0)),
+        },
+        definitions,
+    )
+}
+
 fn invariant(size: usize, kind: &str) -> (Expression, Vec<Definition>) {
     match kind {
         "operator" => {
@@ -544,6 +603,8 @@ fn invariant(size: usize, kind: &str) -> (Expression, Vec<Definition>) {
         "let-hit-shallow-first" => let_hit(size, false),
         "let-hit-deep-first" => let_hit(size, true),
         "let-single" => let_references(size, false, false),
+        "closed-operator" => closed_operator(size),
+        "closed-alternating" => closed_alternating(size),
         "forward-function" => forwarded_function(size),
         "update" => {
             let (root, definitions) = layered(
