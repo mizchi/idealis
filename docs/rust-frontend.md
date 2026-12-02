@@ -85,7 +85,7 @@ just package
 
 Rust frontendとrtlcの追加対応は[crateのチェックリスト](../crates/rtla-compiler/SUPPORT.md)を参照。model value、有限CHOOSE、整数の\div / % / ^、CONSTRAINT / ACTION_CONSTRAINT、PROPERTY内の定数有限domain上の時間論理量化を扱う。既存TS frontendの対応範囲とは区別する。
 
-生成的UNCHANGEDはcallerの字句環境で変数/tuple targetを解決する。v2のactual/captureはcaller frameを保持して要求時のcurrent/next/primeで評価し、元の引数の値はframeの寿命の間だけ条件付きで再利用する。call entryと引数要求へ各1 workを課金する。LET内の自由な`@`はTLC対照に従う。`@`を含む引数を呼出し先の別のEXCEPTへ渡す場合はv2を要求する。
+生成的UNCHANGEDはcallerの字句環境で変数/tuple targetを解決する。v2のactual/captureはcaller frameを保持して要求時のcurrent/next/primeで評価し、元の引数の値と、LETの値（captureを持つ引数なしの呼び出し）の値はframeの寿命の間だけ条件付きで再利用する。call entryと引数要求へ各1 workを課金する。LET内の自由な`@`はTLC対照に従う。`@`を含む引数を呼出し先の別のEXCEPTへ渡す場合はv2を要求する。
 
 TSの`compileTlaSafety`は独立した比較frontendとして残す。Rustの新しい文法・elaborationへ自動で切り替えず、受理範囲の差は差分テストで区別する。sourceとIRの共有部分はrole/scopeのexhaustiveな子列挙で解析し、Rust固有のelaboration入力は別の位置表へ記録する。wireのcount/indexはWIRE_INDEX_MAX（4294967295）をusize変換前に検査し、直接構築したIRにも適用する。
 

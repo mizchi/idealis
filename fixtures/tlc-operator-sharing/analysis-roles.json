@@ -865,6 +865,30 @@
   },
   {
     "space": "ir-expression",
+    "constructor": "interval",
+    "operatorClass": "",
+    "position": "lower",
+    "role": "value",
+    "scope": "caller",
+    "forwarding": {
+      "action": "stop",
+      "membership": "stop"
+    }
+  },
+  {
+    "space": "ir-expression",
+    "constructor": "interval",
+    "operatorClass": "",
+    "position": "upper",
+    "role": "value",
+    "scope": "caller",
+    "forwarding": {
+      "action": "stop",
+      "membership": "stop"
+    }
+  },
+  {
+    "space": "ir-expression",
     "constructor": "le",
     "operatorClass": "",
     "position": "left",

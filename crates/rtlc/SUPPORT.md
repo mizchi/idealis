@@ -25,6 +25,7 @@
 - [x] maxDepth/maxStates/maxWorkとtemporal積グラフの予算を扱う。
 - [x] safety IR v1を維持し、明示v2のexpression定義表とcall / parameter / captureを検証・評価する。未指定の循環とID、arity、capture、frame内slot、phase違反を拒否する。明示recursiveの強連結成分はphase summaryの固定点で検証する。
 - [x] v2の引数はcallerのlexical frameを保持し、要求時のcurrent / next / primeで評価する。元の引数の値は、prime・ENABLED・temporal atom・membershipの外でnextを読まず、平らで節の数が256以下のときだけframeの寿命の間再利用する。call entryと引数評価（再利用した要求を含む）に各1 workを課金し、枯渇をbounded/workにする。
+- [x] v2の引数のない呼び出しがcaptureを持つ場合（LETの値）は、captureが着く元の引数と局所の束縛・EXCEPTの`@`の値を鍵にして、(定義, 用途)ごとに1行を、元の引数を持つframeのうち呼び出し側に最も近いものへ記録する。値と関数位置の用途だけを対象にし、再帰する定義、captureのない呼び出し、prime・ENABLED・temporal atomの中、nextを読む評価、平らでない値、節の数が256を超える値、評価エラーは記録しない。hit時もcall entryの1 workを課金する。
 - [x] v2の引数・captureなしの呼び出し内では、非再帰で状態と字句環境に依存しない呼び出しの小さい成功値を再利用する。prime、ENABLED、temporal atomでは使わず、hit時も呼び出しを課金する。
 - [x] recursiveフラグ付きv2の自己・相互再帰expression定義。
 - [x] v2の共有action定義とStep call。expression/action/temporalのkind、arity、capture、phaseと再帰SCCを検証し、代入・分岐の巻き戻しとcallerの継続を実行する。再帰評価の128段超過はbounded/evaluation、work枯渇はbounded/workにする。
@@ -86,7 +87,7 @@
 ## 制約と根拠
 
 - [x] complete / bounded / empty / 各違反 / 評価エラーを区別する。boundedやemptyを安全の証明にしない。
-- [x] v2の型所属はidentity range map-setを列挙せず判定する。通常値のmap-setとv1の評価は列挙を維持する。
+- [x] 型所属はidentity range map-setを列挙せず判定する。所属の和ではTLCと同じく、有限リテラル集合や整数区間を優先し、両側がその形なら先に和を作る。差の左側がその形なら先に差を作る。それ以外の和と差の所属は短絡評価する。通常値のmap-setと、所属以外の和・差は列挙を維持する。
 - [x] v2の動的評価の入れ子は、再帰しない経路で256まで、再帰する定義に入った経路で128まで。再帰経路の超過は`bounded / evaluation`、再帰しない経路の超過は`Safety evaluation nesting exceeds 256`のprotocolエラー。引数が`Parameter` / `Capture`だけの転送は1つのloopでたどり、hopごとに`consume(1)`と深さの判定を行って転送の段に積む。256は評価の再帰の段だけと比べ、128・葉の検査・ENABLEDのsubscriptの見積もり・遅延関数のsnapshotは転送を含めた合計と比べる。定義内expression深さ48や既存v1の制限とは別に扱う。
 - [x] v2は、`and`の`left`が直接`and`である連鎖（`or`も同じ）と`if`の`alternative`が直接`if`である連鎖を、評価・遅延関数・membershipのIF・構造の検証・metadataの解析で明示的なloopでたどり、連鎖全体を定義内expression深さ48と動的評価（再帰しない経路は256、再帰する定義に入った経路は128）の1段と数える。評価順・短絡・最初のエラー・workは変えない。v1の数え方は変えない。v2は式の木の根からのIRの深さ128を超える入力を`Safety IR expression nesting exceeds 128`で拒否する。
 - [x] 評価の再帰で積まれるframeを小さくするため、`eval_operator`と`eval_scalar_operator`の腕を別の関数に分けている。式の演算子・値の演算子・call・membership・量化の束縛・ENABLEDのstep・binderのlocals・遅延関数・時間論理・引数の転送・EXCEPTの入れ子・関数適用・actionのstepに、membershipと関数適用の先への転送・captureの転送・`Parameter`と`Capture`が交互に並ぶ転送を加えた17種類が、動的評価256の直前で受理され直後で型付きに拒否されることを`tests/evaluation_stack.rs`が検査する。要件はreleaseが2 MiB、debugが8 MiBのthreadで、debugの2 MiBのthreadは約240段を超えると中断しうる。並列探索のworkerのthreadは8 MiBのstackを明示し、`safety_parallel.rs`のunit testと`tests/parallel_stack.rs`が検査する。

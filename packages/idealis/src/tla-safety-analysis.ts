@@ -470,6 +470,7 @@ const irBinder = (action = "stop") =>
     body: expr("binder-body", "binder", action),
   }) as const;
 const expressionDescriptors = {
+  interval: { op: a, lower: expr(), upper: expr() },
   data: { op: a, value: a },
   bound: { op: a, slot: a },
   old: { op: a },

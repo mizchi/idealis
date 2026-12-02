@@ -74,6 +74,10 @@ pub enum Expression {
     Set {
         values: Vec<Self>,
     },
+    Interval {
+        lower: Box<Self>,
+        upper: Box<Self>,
+    },
     Tuple {
         values: Vec<Self>,
     },

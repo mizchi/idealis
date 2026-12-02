@@ -1,6 +1,6 @@
 use crate::analysis::{Node, analysis_children};
-use crate::unsupported;
 use crate::{CompileError, Compiler, Context, E, Expression, Phase, Result, Target, typed};
+use crate::{literal_set_tree, membership_set_binary, unsupported};
 use rtla::ast::{self, ConfigValue, DefinitionKind, Pattern};
 use rtlc::ir::{self, Domain, Expression as I, Scalar};
 use std::collections::BTreeMap;
@@ -575,6 +575,26 @@ impl Compiler<'_> {
                     argument: Box::new(self.membership_ir(&args[0], &child)?),
                 }
             }
+            E::Apply { operator, args } if operator == ".." && args.len() == 2 => {
+                if !self.arithmetic() {
+                    return unsupported("range requires Naturals");
+                }
+                I::Interval {
+                    lower: Box::new(self.expression_ir(&args[0], &child)?),
+                    upper: Box::new(self.expression_ir(&args[1], &child)?),
+                }
+            }
+            E::Apply { operator, args }
+                if membership_set_binary(operator, args.len()).is_some() =>
+            {
+                let left = Box::new(self.membership_ir(&args[0], &child)?);
+                let right = Box::new(self.membership_ir(&args[1], &child)?);
+                if membership_set_binary(operator, args.len()) == Some(true) {
+                    I::Cup { left, right }
+                } else {
+                    I::Difference { left, right }
+                }
+            }
             E::FunctionSet { domain, range } => I::FunctionSet {
                 left: Box::new(self.expression_ir(domain, &child)?),
                 right: Box::new(self.membership_ir(range, &child)?),
@@ -611,6 +631,15 @@ impl Compiler<'_> {
                 I::SequenceIn {
                     left: Box::new(left),
                     right: Box::new(self.membership_ir(&args[0], &context.nested()?)?),
+                }
+            }
+            E::Apply { operator, args }
+                if membership_set_binary(operator, args.len()).is_some()
+                    && !literal_set_tree(value) =>
+            {
+                I::FunctionIn {
+                    left: Box::new(left),
+                    right: Box::new(self.membership_ir(value, context)?),
                 }
             }
             E::RecordSet { .. } | E::FunctionSet { .. } => I::FunctionIn {

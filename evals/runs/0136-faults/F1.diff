@@ -1,0 +1,12 @@
+--- a/crates/rtlc/src/safety_expressions.rs
++++ b/crates/rtlc/src/safety_expressions.rs
+@@ -486,5 +486,8 @@
+     };
+     Some(LetRequest {
+-        place: nearest.unwrap_or(own),
++        place: {
++            let _ = nearest;
++            own
++        },
+         id: (definition, use_),
+         key,

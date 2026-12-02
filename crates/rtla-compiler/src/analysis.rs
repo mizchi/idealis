@@ -436,6 +436,10 @@ macro_rules! expression_edges_body {
             I::Not { argument } => add("not", "argument", $node::Expression(argument)),
             I::Neg { argument } => add("neg", "argument", $node::Expression(argument)),
             I::Prime { argument } => add("prime", "argument", $node::Expression(argument)),
+            I::Interval { lower, upper } => {
+                add("interval", "lower", $node::Expression(lower));
+                add("interval", "upper", $node::Expression(upper));
+            }
             I::Cup { left, right } => {
                 add("cup", "left", $node::Expression(left));
                 add("cup", "right", $node::Expression(right));
@@ -2207,6 +2211,10 @@ fn expression_samples() -> Vec<I> {
         I::Not { argument: one() },
         I::Neg { argument: one() },
         I::Prime { argument: one() },
+        I::Interval {
+            lower: one(),
+            upper: one(),
+        },
         I::Cup {
             left: one(),
             right: one(),

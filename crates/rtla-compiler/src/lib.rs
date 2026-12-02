@@ -144,6 +144,20 @@ enum Target {
     Tuple(Vec<Target>),
     Binding(usize),
 }
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum TargetUse {
+    Assignment,
+    Required,
+}
+type TargetRequirements = BTreeMap<usize, TargetUse>;
+
+fn add_target_use(requirements: &mut TargetRequirements, binding: usize, usage: TargetUse) {
+    let slot = requirements.entry(binding).or_insert(usage);
+    if usage == TargetUse::Required {
+        *slot = usage;
+    }
+}
+
 fn target_leaves(target: &Target) -> usize {
     match target {
         Target::Tuple(elements) => elements
@@ -156,7 +170,7 @@ fn target_leaves(target: &Target) -> usize {
 #[derive(Clone)]
 struct Shared {
     recursive: bool,
-    key: (usize, u8, bool, Vec<Target>, ir::BodyKind),
+    key: (usize, u8, bool, Vec<Option<Target>>, ir::BodyKind),
     captures: Vec<usize>,
     definition: Option<ir::Definition>,
     parameter_count: usize,
@@ -181,7 +195,7 @@ struct Compiler<'a> {
     shared: Vec<Shared>,
     draining: bool,
     target_nesting: usize,
-    target_requirements: HashMap<(usize, bool), Vec<usize>>,
+    target_requirements: HashMap<(usize, bool), TargetRequirements>,
     membership_requirements: HashMap<(usize, bool), Vec<usize>>,
     next_binding: usize,
     binding_keys: HashMap<(usize, usize, u8, usize, String), usize>,
@@ -197,6 +211,26 @@ fn source_children(value: &Expression) -> Vec<Expression> {
         })
         .collect()
 }
+fn membership_set_binary(operator: &str, arity: usize) -> Option<bool> {
+    match (operator, arity) {
+        ("\\cup" | "\\union", 2) => Some(true),
+        ("\\", 2) => Some(false),
+        _ => None,
+    }
+}
+
+// Literal-only sets already have the finite domain representation. Keep
+// their established IR and budget accounting.
+fn literal_set_tree(value: &Expression) -> bool {
+    match &value.node {
+        E::SetEnumeration { .. } => true,
+        E::Apply { operator, args } if membership_set_binary(operator, args.len()).is_some() => {
+            args.iter().all(literal_set_tree)
+        }
+        _ => false,
+    }
+}
+
 fn decode_expression(value: Json) -> Result<ir::Expression> {
     serde_json::from_value(value).map_err(|error| CompileError {
         message: format!("invalid generated IR: {error}"),
@@ -809,19 +843,29 @@ impl Compiler<'_> {
             message: "generative UNCHANGED requires state variables".into(),
         })
     }
-    fn target_bindings(target: &Target, output: &mut Vec<usize>) {
+    fn target_bindings(target: &Target, usage: TargetUse, output: &mut TargetRequirements) {
         match target {
-            Target::Binding(binding) => {
-                if !output.contains(binding) {
-                    output.push(*binding);
-                }
-            }
+            Target::Binding(binding) => add_target_use(output, *binding, usage),
             Target::Tuple(elements) => {
                 for element in elements {
-                    Self::target_bindings(element, output);
+                    Self::target_bindings(element, usage, output);
                 }
             }
             Target::Slot(_) => {}
+        }
+    }
+    fn resolve_target_use(
+        &mut self,
+        value: &Expression,
+        context: &Context,
+        usage: TargetUse,
+    ) -> Result<Option<Target>> {
+        match usage {
+            TargetUse::Required => self.resolve_target(value, context).map(Some),
+            TargetUse::Assignment => Ok(self
+                .resolve_target(value, context)
+                .ok()
+                .filter(|target| matches!(target, Target::Slot(_) | Target::Binding(_)))),
         }
     }
     fn target_json(target: &Target) -> Result<Json> {
@@ -833,7 +877,12 @@ impl Compiler<'_> {
             Target::Binding(_) => unsupported("generative UNCHANGED requires state variables"),
         }
     }
-    fn requirements(&mut self, name: &str, context: &Context, action: bool) -> Result<Vec<usize>> {
+    fn requirements(
+        &mut self,
+        name: &str,
+        context: &Context,
+        action: bool,
+    ) -> Result<TargetRequirements> {
         let position = self.scopes[context.scope][name].id;
         if let Some(result) = self.target_requirements.get(&(position, action)) {
             return Ok(result.clone());
@@ -856,7 +905,7 @@ impl Compiler<'_> {
         context: &Context,
         action: bool,
         refresh: bool,
-    ) -> Result<(Vec<usize>, bool)> {
+    ) -> Result<(TargetRequirements, bool)> {
         enum Task {
             Expression(Expression, Context, bool, (usize, bool)),
             Call(
@@ -881,11 +930,11 @@ impl Compiler<'_> {
             action,
             None,
         )];
-        let mut working: HashMap<(usize, bool), Vec<usize>> = HashMap::new();
+        let mut working: HashMap<(usize, bool), TargetRequirements> = HashMap::new();
         let mut active = HashSet::new();
         let mut visited = HashSet::new();
         let mut recursive = false;
-        let mut result = vec![];
+        let mut result = TargetRequirements::new();
         while let Some(task) = tasks.pop() {
             match task {
                 Task::Finish(key) => {
@@ -906,8 +955,8 @@ impl Compiler<'_> {
                         .or_else(|| self.target_requirements.get(&key))
                         .cloned()
                         .unwrap_or_default();
-                    let mut mapped = vec![];
-                    for binding in requirements {
+                    let mut mapped = TargetRequirements::new();
+                    for (binding, usage) in requirements {
                         let parameter =
                             if let DefinitionKind::Operator { params } = &entry.definition.head {
                                 params.iter().enumerate().find_map(|(slot, _)| {
@@ -923,25 +972,24 @@ impl Compiler<'_> {
                                 );
                             }
                             if let Some(actual) = args.get(slot) {
-                                let target = self.resolve_target(actual, &context)?;
-                                Self::target_bindings(&target, &mut mapped);
-                            } else if owner.is_none() {
-                                if !mapped.contains(&binding) {
-                                    mapped.push(binding);
+                                if let Some(target) =
+                                    self.resolve_target_use(actual, &context, usage)?
+                                {
+                                    Self::target_bindings(&target, usage, &mut mapped);
                                 }
+                            } else if owner.is_none() {
+                                add_target_use(&mut mapped, binding, usage);
                             } else {
                                 return unsupported(format!("operator {}", entry.definition.name));
                             }
-                        } else if !mapped.contains(&binding) {
-                            mapped.push(binding);
+                        } else {
+                            add_target_use(&mut mapped, binding, usage);
                         }
                     }
                     if let Some(owner) = owner {
                         let output = working.get_mut(&owner).unwrap();
-                        for binding in mapped {
-                            if !output.contains(&binding) {
-                                output.push(binding);
-                            }
+                        for (binding, usage) in mapped {
+                            add_target_use(output, binding, usage);
                         }
                     } else {
                         result = mapped;
@@ -1082,6 +1130,7 @@ impl Compiler<'_> {
                                             .resolve_target_within(child, &context, leaf_limit)?;
                                         Self::target_bindings(
                                             &target,
+                                            TargetUse::Required,
                                             working.get_mut(&owner).unwrap(),
                                         );
                                     }
@@ -1095,6 +1144,26 @@ impl Compiler<'_> {
                                 }
                             }
                             continue;
+                        }
+                        E::Apply { operator, args } if action && args.len() == 2 => {
+                            let equality =
+                                operator == "=" || operator == ":=" && self.extends("Apalache");
+                            let targets = if equality {
+                                args.as_slice()
+                            } else if operator == "\\in" {
+                                &args[..1]
+                            } else {
+                                &[]
+                            };
+                            for candidate in targets {
+                                if let Some(binding) = Self::primed_binding(candidate, &context) {
+                                    add_target_use(
+                                        working.get_mut(&owner).unwrap(),
+                                        binding,
+                                        TargetUse::Assignment,
+                                    );
+                                }
+                            }
                         }
                         _ => {}
                     }
@@ -1306,13 +1375,15 @@ impl Compiler<'_> {
                         }
                         _ => {}
                     }
+                    let set_binary = matches!(&value.node, E::Apply { operator, args }
+                        if membership_set_binary(operator, args.len()).is_some());
                     for (child, inner, descriptor) in self
                         .requirement_children(&value, &context)?
                         .into_iter()
                         .rev()
                     {
                         let child_purpose = descriptor.membership == "start"
-                            || purpose && descriptor.membership == "inherit";
+                            || purpose && (set_binary || descriptor.membership == "inherit");
                         tasks.push(Task::Expression(child, inner, child_purpose, owner));
                     }
                 }
@@ -1495,7 +1566,7 @@ impl Compiler<'_> {
         let position = entry.id;
         let required = self.requirements(name, context, action)?;
         let mut targets = BTreeMap::new();
-        for binding in required {
+        for (binding, usage) in required {
             let parameter = if let DefinitionKind::Operator { params } = &entry.definition.head {
                 params.iter().enumerate().find_map(|(slot, _)| {
                     (self.binding_id(position, 0, slot) == binding).then_some(slot)
@@ -1504,30 +1575,32 @@ impl Compiler<'_> {
                 None
             };
             let target = if let Some(slot) = parameter {
-                self.resolve_target(
+                self.resolve_target_use(
                     args.get(slot).ok_or_else(|| CompileError {
                         message: format!("operator {name}"),
                     })?,
                     context,
+                    usage,
                 )?
             } else if let Some((actual, caller, _)) = context
                 .target_actuals
                 .get(&binding)
                 .or_else(|| entry.target_actuals.get(&binding))
             {
-                self.resolve_target(actual, caller)?
+                self.resolve_target_use(actual, caller, usage)?
             } else {
                 context
                     .static_targets
                     .get(&binding)
                     .or_else(|| entry.static_targets.get(&binding))
                     .cloned()
-                    .ok_or_else(|| CompileError {
-                        message: "generative UNCHANGED requires state variables".into(),
-                    })?
             };
-            Self::target_json(&target)?;
-            targets.insert(binding, target);
+            if let Some(target) = target {
+                Self::target_json(&target)?;
+                targets.insert(binding, target);
+            } else if usage == TargetUse::Required {
+                return unsupported("generative UNCHANGED requires state variables");
+            }
         }
         Ok(targets)
     }
@@ -1623,7 +1696,7 @@ impl Compiler<'_> {
             Phase::Next => 3,
         };
         let required = self.requirements(name, context, kind == ir::BodyKind::Action)?;
-        for binding in &required {
+        for binding in required.keys() {
             if !targets.contains_key(binding)
                 && let Some(target) = context
                     .static_targets
@@ -1635,10 +1708,12 @@ impl Compiler<'_> {
         }
         let signature = required
             .iter()
-            .map(|binding| {
-                targets.get(binding).cloned().ok_or_else(|| CompileError {
-                    message: "generative UNCHANGED requires state variables".into(),
-                })
+            .map(|(binding, usage)| {
+                let target = targets.get(binding).cloned();
+                if target.is_none() && *usage == TargetUse::Required {
+                    return unsupported("generative UNCHANGED requires state variables");
+                }
+                Ok(target)
             })
             .collect::<Result<Vec<_>>>()?;
         let key = (position, phase, membership, signature, kind);
@@ -2866,6 +2941,15 @@ impl Compiler<'_> {
     }
 
     fn membership_set(&mut self, value: &Expression, context: &Context) -> Result<Json> {
+        self.membership_set_at(value, context, false)
+    }
+
+    fn membership_set_at(
+        &mut self,
+        value: &Expression,
+        context: &Context,
+        binary_operand: bool,
+    ) -> Result<Json> {
         if self.version == IrVersion::V2 {
             return Ok(json!(self.membership_ir(value, context)?));
         }
@@ -2896,9 +2980,7 @@ impl Compiler<'_> {
                 }
                 Ok(result)
             }
-            E::Identifier { name }
-                if self.version == IrVersion::V2 && (name == "Nat" || name == "Int") =>
-            {
+            E::Identifier { name } if name == "Nat" || name == "Int" => {
                 if !self.arithmetic() || name == "Int" && !self.extends("Integers") {
                     return unsupported("infinite enumeration");
                 }
@@ -2914,17 +2996,35 @@ impl Compiler<'_> {
                     return self.shared_call(name, &[], context, true);
                 }
                 let (body, expanded) = self.call(name, &[], context)?;
-                self.membership_set(&body, &expanded)
+                self.membership_set_at(&body, &expanded, binary_operand)
             }
-            E::Apply { operator, args }
-                if self.version == IrVersion::V2 && self.has(context, operator) =>
-            {
-                self.shared_call(operator, args, context, true)
+            E::Apply { operator, args } if self.has(context, operator) => {
+                let (body, expanded) = self.call(operator, args, context)?;
+                self.membership_set_at(&body, &expanded, binary_operand)
             }
             E::Apply { operator, args }
                 if operator == "Seq" && args.len() == 1 && self.extends("Sequences") =>
             {
                 Ok(json!({"op":"sequence-set","argument":self.membership_set(&args[0],&child)?}))
+            }
+            E::Apply { operator, args }
+                if binary_operand && operator == ".." && args.len() == 2 =>
+            {
+                if !self.arithmetic() {
+                    return unsupported("range requires Naturals");
+                }
+                Ok(
+                    json!({"op":"interval","lower":self.expression(&args[0], &child)?,"upper":self.expression(&args[1], &child)?}),
+                )
+            }
+            E::Apply { operator, args }
+                if membership_set_binary(operator, args.len()).is_some() =>
+            {
+                Ok(
+                    json!({"op":if membership_set_binary(operator, args.len()) == Some(true) {"cup"} else {"difference"},
+                    "left":self.membership_set_at(&args[0], &child, true)?,
+                    "right":self.membership_set_at(&args[1], &child, true)?}),
+                )
             }
             E::FunctionSet { domain, range } => Ok(
                 json!({"op":"function-set","left":self.expression(domain,&child)?,"right":self.membership_set(range,&child)?}),
@@ -2965,11 +3065,23 @@ impl Compiler<'_> {
                 let (body, expanded) = self.call(name, &[], context)?;
                 self.membership(left, &body, &expanded)
             }
+            E::Apply { operator, args } if self.has(context, operator) => {
+                let (body, expanded) = self.call(operator, args, context)?;
+                self.membership(left, &body, &expanded)
+            }
             E::Apply { operator, args }
                 if operator == "Seq" && args.len() == 1 && self.extends("Sequences") =>
             {
                 Ok(
                     json!({"op":"sequence-in","left":left,"right":self.membership_set(&args[0],&context.nested()?)?}),
+                )
+            }
+            E::Apply { operator, args }
+                if membership_set_binary(operator, args.len()).is_some()
+                    && !literal_set_tree(value) =>
+            {
+                Ok(
+                    json!({"op":"function-in","left":left,"right":self.membership_set(value,context)?}),
                 )
             }
             E::RecordSet { .. } | E::FunctionSet { .. } => Ok(
@@ -2981,6 +3093,15 @@ impl Compiler<'_> {
             _ => Ok(json!({"op":"in","value":left,"domain":self.domain(value,context,false)?})),
         }
     }
+    fn primed_binding(value: &Expression, context: &Context) -> Option<usize> {
+        let E::Prime { expression } = &value.node else {
+            return None;
+        };
+        let E::Identifier { name } = &expression.node else {
+            return None;
+        };
+        context.binding_ids.get(name).copied()
+    }
     fn target(&self, value: &Expression, context: &Context) -> Option<usize> {
         match &value.node {
             E::Identifier { name }
@@ -2988,19 +3109,21 @@ impl Compiler<'_> {
             {
                 self.slots.get(name).copied()
             }
-            E::Prime { expression: _ }
+            E::Prime { expression }
                 if self.version == IrVersion::V2 && context.phase == Phase::Next =>
             {
-                analysis::analysis_children(analysis::Node::Source(value))
-                    .into_iter()
-                    .filter(|edge| edge.descriptor.role == "prime-argument")
-                    .find_map(|edge| match edge.node {
-                        analysis::Node::Source(Expression {
-                            node: E::Identifier { name },
-                            location: _,
-                        }) if !context.locals.contains_key(name) => self.slots.get(name).copied(),
+                if let Some(binding) = Self::primed_binding(value, context) {
+                    return match context.static_targets.get(&binding) {
+                        Some(Target::Slot(slot)) => Some(*slot),
                         _ => None,
-                    })
+                    };
+                }
+                match &expression.node {
+                    E::Identifier { name } if !context.locals.contains_key(name) => {
+                        self.slots.get(name).copied()
+                    }
+                    _ => None,
+                }
             }
             E::Prime { expression } if context.phase == Phase::Next => match &expression.node {
                 E::Identifier { name } if !context.locals.contains_key(name) => {
@@ -3071,10 +3194,13 @@ impl Compiler<'_> {
                     let mut child = context;
                     child.scope = entry.scope;
                     child.locals = entry.locals.clone();
-                    for parameter in params {
+                    child.binding_ids = entry.binding_ids.clone();
+                    for (slot, parameter) in params.iter().enumerate() {
+                        let binding = self.binding_id(position, 0, slot);
+                        child.binding_ids.insert(parameter.name.clone(), binding);
                         child
                             .locals
-                            .insert(parameter.name.clone(), decode_expression(boolean(false))?);
+                            .insert(parameter.name.clone(), ir::Expression::Parameter { slot });
                     }
                     tasks.push(Task::Finish(1, Some((position, phase))));
                     tasks.push(Task::Expression(entry.definition.body.clone(), child));
@@ -3105,6 +3231,9 @@ impl Compiler<'_> {
                                         .any(|edge| match edge.node {
                                             analysis::Node::Source(candidate) => {
                                                 self.target(candidate, &context).is_some()
+                                                    || context.phase == Phase::Next
+                                                        && Self::primed_binding(candidate, &context)
+                                                            .is_some()
                                             }
                                             _ => false,
                                         })
