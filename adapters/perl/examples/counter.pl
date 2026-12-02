@@ -1,6 +1,6 @@
 #!/usr/bin/env perl
-# Driver for fixtures/stdio-driver/counter.json (bounded counter 0..3).
-#   idealis drive --model ../../fixtures/stdio-driver/counter.json -- perl -Ilib examples/counter.pl
+# Driver for crates/idealis-cli/tests/specs/stdio-driver/counter.json (bounded counter 0..3).
+#   idealis drive --model ../../crates/idealis-cli/tests/specs/stdio-driver/counter.json -- perl -Ilib examples/counter.pl
 # IDEALIS_EXAMPLE_BUG=1 makes the SUT wrong: inc from 2 does nothing.
 use strict;
 use warnings;

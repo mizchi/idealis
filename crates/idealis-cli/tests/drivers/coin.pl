@@ -1,5 +1,5 @@
 #!/usr/bin/env perl
-# Test-only stdio driver for fixtures/stdio-driver/coin.json: a correct SUT whose flip always lands heads.
+# Test-only stdio driver for tests/specs/stdio-driver/coin.json: a correct SUT whose flip always lands heads.
 use strict;
 use warnings;
 use JSON::PP;

@@ -2,7 +2,9 @@
   "format": "modelt.finite-model",
   "version": 1,
   "name": "coin",
-  "initial": [{ "key": "0", "observation": { "type": "string", "value": "start" } }],
+  "initial": [
+    { "key": "0", "observation": { "type": "string", "value": "start" } }
+  ],
   "states": [
     {
       "key": "0",

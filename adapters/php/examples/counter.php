@@ -1,6 +1,6 @@
 <?php
 
-// bounded counter (0..3) の Driver。モデルは fixtures/stdio-driver/counter.json。
+// bounded counter (0..3) の Driver。モデルは crates/idealis-cli/tests/specs/stdio-driver/counter.json。
 // IDEALIS_EXAMPLE_BUG=1 で、2 からの inc が何もしない故障版になる。
 
 declare(strict_types=1);

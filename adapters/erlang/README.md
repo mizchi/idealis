@@ -9,7 +9,7 @@ OTP 27+ (標準の `json` module を使う)。依存なしの rebar3 library app
 例は `examples/counter` (上限 3 のカウンタを gen_server で実装)。`IDEALIS_EXAMPLE_BUG=1` で 2 からの inc が何もしない故障版になる。 `IDEALIS_EXAMPLE_NOISE=1` で callback が `io:format` / `logger:warning` / spawn したプロセスからの `io:format` を出す (stdout が汚れないことの確認用)。
 
 ```sh
-idealis drive --model fixtures/stdio-driver/counter.json -- adapters/erlang/examples/counter/run.sh
+idealis drive --model crates/idealis-cli/tests/specs/stdio-driver/counter.json -- adapters/erlang/examples/counter/run.sh
 ```
 
 `./test.sh` で EUnit を実行する (erl が無ければ `nix shell nixpkgs#erlang nixpkgs#rebar3` を使う)。`IDEALIS_BIN` を指定すると、正常版が終了コード 0、故障版が edge-cover と `--property --seed 1` で 1 になること、`IDEALIS_EXAMPLE_NOISE=1` でも正常版が 0 になることも検査する。相対パスの `IDEALIS_BIN` は呼び出し元のディレクトリ基準で解決する。

@@ -1,5 +1,5 @@
 #!/usr/bin/env perl
-# Test-only stdio driver for fixtures/stdio-driver/counter.json (bounded counter).
+# Test-only stdio driver for tests/specs/stdio-driver/counter.json (bounded counter).
 # IDEALIS_EXAMPLE_BUG=1: inc from 2 does nothing.
 # IDEALIS_DRIVER_FAIL selects a protocol fault:
 #   step          every step answers ok:false

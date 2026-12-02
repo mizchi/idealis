@@ -18,7 +18,7 @@ if [ ! -x "$IDEALIS_BIN" ]; then
   exit 1
 fi
 
-model=../../fixtures/stdio-driver/counter.json
+model=../../crates/idealis-cli/tests/specs/stdio-driver/counter.json
 failed=0
 
 expect() {

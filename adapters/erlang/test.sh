@@ -26,7 +26,7 @@ if [ ! -x "$IDEALIS_BIN" ]; then
   exit 1
 fi
 
-model="$here/../../fixtures/stdio-driver/counter.json"
+model="$here/../../crates/idealis-cli/tests/specs/stdio-driver/counter.json"
 driver="$here/examples/counter/run.sh"
 # Compile the example once so the timed runs do not include erlc.
 "$driver" </dev/null

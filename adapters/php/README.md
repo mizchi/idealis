@@ -27,7 +27,7 @@ exit(Driver::run(
 ```
 
 ```sh
-idealis drive --model fixtures/stdio-driver/counter.json -- php adapters/php/examples/counter.php
+idealis drive --model crates/idealis-cli/tests/specs/stdio-driver/counter.json -- php adapters/php/examples/counter.php
 ```
 
 stdout はプロトコル専用なので、ログは stderr に書く。`Driver::run` は stdin の EOF で 0 を返す。

@@ -13,7 +13,7 @@ PHP="${PHP:-php}"
 if ! command -v "$PHP" >/dev/null && command -v nix >/dev/null && [[ -z "${IDEALIS_IN_NIX:-}" ]]; then
   IDEALIS_IN_NIX=1 exec nix shell nixpkgs#php -c bash "$PWD/test.sh" "$@"
 fi
-MODEL="../../fixtures/stdio-driver/counter.json"
+MODEL="../../crates/idealis-cli/tests/specs/stdio-driver/counter.json"
 
 "$PHP" tests/run.php
 

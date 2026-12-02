@@ -2,17 +2,17 @@ use std::process::Command;
 
 const MODEL: &str = concat!(
     env!("CARGO_MANIFEST_DIR"),
-    "/../../fixtures/stdio-driver/counter.json"
+    "/tests/specs/stdio-driver/counter.json"
 );
 const DRIVER: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/drivers/counter.pl");
 const COIN_MODEL: &str = concat!(
     env!("CARGO_MANIFEST_DIR"),
-    "/../../fixtures/stdio-driver/coin.json"
+    "/tests/specs/stdio-driver/coin.json"
 );
 const COIN_DRIVER: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/drivers/coin.pl");
 const IDLE_MODEL: &str = concat!(
     env!("CARGO_MANIFEST_DIR"),
-    "/../../fixtures/stdio-driver/idle.json"
+    "/tests/specs/stdio-driver/idle.json"
 );
 
 struct Run {
