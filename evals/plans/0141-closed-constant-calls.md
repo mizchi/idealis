@@ -13,6 +13,22 @@
 
 ## 改訂
 
+r3（2026-12-02）: rtlc と rtla-compiler の Green の後、TS・Wasm・ブラウザの経路を流す前の改訂。TS・Wasm・Go・ブラウザのテストと計測はまだ流していない。
+
+1. **TS・Wasm・ブラウザの golden を、Rust の経路で確かめた恒等式から導いた。** どれも「状態を読まない invariant の 2 回目の評価で、閉じた名前付きの invariant の根の呼び出しが hit になる」形で、基準の work から hit が省く c − 1 を引いた。
+   - `tests/call-by-need/contract-test.ts` の sharing-work: 2D + 8 → 2D + 7。Rust の `sharing_work_chains_add_two_work_per_level` で、各段の基準と記録の模擬（下の 3）の差が 1。
+   - `tests/tlc-differential/operator-sharing-test.ts` の sharing-work-60: 128 → 127。同じ。
+   - `tests/tlc-differential/operator-sharing-limits-test.ts` の転送の program: work 12 → 9。Rust の `forwarding_4096_arguments_through_3_levels_completes_within_256_mib` と同じ IR で、省いた work が 3。
+   - `tests/portable-browser-entry.ts`・`tests/portable.browser.spec.ts`・`tests/wasm-host/contract.ts` の `sharing(60, true)`: 完了に要る work が 128 → 127 になり、maxWork 127 では complete になる。予算を 126 にし、bounded/work の work を 126 にした。同じ入力を Rust の経路で流し、基準 128、省いた work 1、after 127 を確かめた。
+   - `fixtures/set-operators/cases.json` の 9 件（`cap_model_int`・`cap_empty`・`diff_model_int`・`diff_empty_left`・`sub_empty_left`・`cup_model_int`・`cup_tup_ok`・`mv_tuple_hit`・`mv_typed_tuple_hit`）の `rust-v2`: 16→13、10→9、17→13、10→9、10→9、16→13、26→19、16→13、16→13。省いた work はそれぞれ 3・1・4・1・1・3・7・3・3。`ts-v2` は、基準で `rust-v2` と同じ応答だった 4 件（`cap_empty`・`diff_empty_left`・`sub_empty_left`・`cup_tup_ok`）だけを同じ値にした。残る 5 件の `ts-v2` は TS frontend の compile の拒否で、変わらない。
+   - TS frontend の経路の値は、基準で Rust frontend と同じ応答だった入力について、同じ IR の形なら同じ work を省くという仮定で導いた。TS の経路を流すまで確かめていない。
+2. **fixture の他の入力は変わらない。** `fixtures/nesting-chains/cases.json`・`cases-0075.json`・`fixtures/call-by-need/cases-0121.json`・`fixtures/call-depth/cases-0119.json`・`cases-0120.json`・`fixtures/set-operators/cases.json` の 539 入力を Rust frontend の v2 で基準と after に流し（bounds は TS の契約テストと同じ maxDepth 100・maxStates 1000・maxWork 1,000,000）、応答が変わったのは上の 9 件だけだった。
+3. **恒等式の確かめ方。** 基準の評価器に、新しい表の動きを模擬する計数器（commit しない）を入れた。閉じた定義の要求ごとに、新しい表なら hit になる要求では、基準がその要求に払った work − 1 を足す。1 回の検査ごとに「基準の work − 足した値」と after の work を比べた。rtlc と rtla-compiler の全テストの 7,711 回の検査と、上の 540 入力で一致した。一致しなかったのは、並列の予算の切れ目が実行ごとに変わるテスト（`wide_batches_keep_budget_cuts_and_action_constraint_errors`）、並行に呼ぶテストの出力の順（`concurrent_callers_share_only_immutable_preparation`、多重集合としては一致）、基準で bounded/work だった sharing-work の予算の境界の 6 セル（after では complete）だけ。位置の規則の commit について、記録が覆わない位置での評価し直しを数えると、全テストで 0 回だった（既存のテストの work は条件を外した commit と同じ）。
+4. **TS の契約テストの形。** `closedCells`（operator・action の根・LET・状態をまたぐ形）は、各経路で双子との差が正で数に依らないことと、同じ frontend の Wasm と native が同じ work であることを確かめる。TS frontend と Rust frontend の work が等しいことは求めない（この入力で両 frontend の IR が同じ形かを確かめていないため）。名前付きの invariant の形は、どちらの経路でも基準から 1 回だけ評価になるので入れていない。
+5. **Go の経路。** `evals/experiments/call-by-need/go-0141.ts` は `call-depth/go` の probe で `closedCells` を Wasm の core に流し、双子との差が数に依らないことを確かめる。
+6. **stack の kind。** `closed-operator` と `closed-alternating` を `stack_programs` に足した。境界のテスト（`assert_boundary`）は、計測の段で基準と after の受理の上端を測ってから足す。
+7. **他の crate。** rquint・idealis-model・idealis-connect のテストに、v2 の work の値を固定する assertion はない。小さい予算で complete や違反を求めるテストはあるが、work が減っても結果は変わらない。rquint（dev-dependency）と idealis-model は native の core の crate に依存するので、この段では流していない。
+
 r2（2026-12-02）: 50c703bae で Red を流した後と、最初の Green の後の改訂。直したのはテストだけで、設計・予測・実装の範囲は変えていない。
 
 1. **「毎回評価」の判定を一次式にした。** r1 は W(対象, R) − W(双子, R) = R × (W(対象, 1) − W(双子, 1)) を求めていた。`constants_in_a_recursive_component_are_evaluated_at_every_reference` は基準で 16R + 1 になり、参照の数に依らない 1 回だけの差（+1）で失敗した。参照ごとの評価とは関係がないので、差が R の一次式で、参照 1 つあたりの増分が正であることを求める形にした。「1 回だけ評価」は、差が正で、参照 1 つあたりの増分が 0 であること。基準でも、action の根の形と状態をまたぐ形は 8R + 1、8S + 1 で、同じ 1 回だけの差を持つ。
@@ -186,7 +202,7 @@ after の評価を流す前に固定する。値は上の課金の規則と恒�
 
 ### TS の契約テスト
 
-`tests/call-by-need/contract-test.ts` と `evals/experiments/call-by-need/sources.ts` に、Red の 4 つの形（operator・invariant の根・action の根・LET）を `closedCells` として足し、4 経路（TS / Rust の frontend × Wasm / native）で同じ work と、双子との差が R に依らないことを確かめる。Red で失敗する。Go の経路は `go-0121.ts` の形で同じ work を確かめる。
+`tests/call-by-need/contract-test.ts` と `evals/experiments/call-by-need/sources.ts` に、operator・action の根・LET・状態をまたぐ形を `closedCells` として足し、4 経路（TS / Rust の frontend × Wasm / native）の各経路で双子との差が数に依らないこと、同じ frontend の Wasm と native が同じ work であることを確かめる（r3 の 4）。基準では失敗する。Go の経路は `go-0141.ts` で同じ恒等式を確かめる。
 
 ### 期待値が変わる既存のテスト
 
