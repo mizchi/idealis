@@ -1,0 +1,28 @@
+case	round	side	user_s	status	states	generated	work	counts_equal	load_1min
+seq_sets	1	before	3.82	complete	10201	20201	97505757	yes	3.44
+seq_sets	1	first-version	3.95	complete	10201	20201	97505757	yes	3.33
+seq_sets	1	scalar-path	4.04	complete	10201	20201	97505757	yes	3.30
+seq_sets	2	before	3.58	complete	10201	20201	97505757	yes	3.60
+seq_sets	2	first-version	3.56	complete	10201	20201	97505757	yes	3.72
+seq_sets	2	scalar-path	3.66	complete	10201	20201	97505757	yes	3.74
+seq_sets	3	before	3.89	complete	10201	20201	97505757	yes	4.72
+seq_sets	3	first-version	3.76	complete	10201	20201	97505757	yes	5.14
+seq_sets	3	scalar-path	3.59	complete	10201	20201	97505757	yes	4.61
+A	1	before	77.92	bounded				yes	9.10
+A	1	first-version	76.27	bounded				yes	5.59
+A	1	scalar-path	72.97	bounded				yes	3.49
+A	2	before	79.82	bounded				yes	4.93
+A	2	first-version	72.46	bounded				yes	2.94
+A	2	scalar-path	73.65	bounded				yes	3.25
+A	3	before	75.52	bounded				yes	3.13
+A	3	first-version	76.49	bounded				yes	3.23
+A	3	scalar-path	73.65	bounded				yes	3.62
+D	1	before	21.83	bounded				yes	3.60
+D	1	first-version	21.91	bounded				yes	3.79
+D	1	scalar-path	21.58	bounded				yes	3.72
+D	2	before	20.66	bounded				yes	4.75
+D	2	first-version	23.34	bounded				yes	5.62
+D	2	scalar-path	21.24	bounded				yes	5.05
+D	3	before	21.72	bounded				yes	3.23
+D	3	first-version	21.21	bounded				yes	2.88
+D	3	scalar-path	21.97	bounded				yes	3.44

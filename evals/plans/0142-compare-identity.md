@@ -108,3 +108,13 @@ plan 0138 と同じ手順（入力 `crates/rtlc/src/bench-fixtures.json`、20 sa
 
 1. **予測の誤り。** plan は、`total` だけ・`comparable` だけに早期判定を入れた木で、対応するテストだけが緑になると書いた。`comparable` は共有の子の `total` も呼ぶので、`comparable` だけの木では 4 件すべてが赤のままだった（`comparable` の回数は 5 に下がるが `total` が 84 のまま）。`total` だけの木では `total` の単独のテストと `contains` のテストが緑になり、`comparable` のテストと集合の構築のテストが赤だった。どちらの関数も、外すと回数の表明のどれかが赤になる点は予測のとおり。結果は [0142-green](../runs/0142-green/README.md)。
 2. **probe の after の木。** probe の after は、実装の木からテスト用の計数器だけを除いた木（通常の build では計数器は何もしない関数に置き換わる）で測った。[0142-probe](../runs/0142-probe/README.md)。
+
+## 追記 2026-12-02: Criterion の後退と、直した 2 か所
+
+Criterion（[0142-kernel](../runs/0142-kernel/README.md)）で、`values/intern-existing-functions` と `values/intern-new-functions` が、最初の版で 3 回とも基準の 1.14 倍を超えた（plan の 10% の規則）。規則に従って原因を調べ、その場所だけを直した。条件（設計の「同値の理由」、変えないもの、採用条件、規則）は変えていない。
+
+1. **原因は 2 つ。** (a) 早期判定を `total` の先頭に置くと、整数どうしの比較にも比較が 1 回増える（計数器を外した最初の版で 1.05 前後）。(b) cargo は bench の target を `cfg(test)` で build するので、テスト用の計数器が bench の binary で動き、呼び出しごとに thread-local の加算が入る（早期判定のない対照で 1.06〜1.13）。計数器は release の library には入らない。同じ source を別の作業ディレクトリで build した対照は 1.0 付近で、ディレクトリは原因ではない。
+2. **直した 2 か所。** 早期判定を、`total` の `Ref` どうしの腕と、`comparable` の `Int` / `Int`・`Bool` / `Bool` の経路の後ろへ移した。計数器とそのテストを `all(test, debug_assertions)` にして、bench の binary から外した（テストは既定の debug で動く）。「テストの形」の「通常のビルドでは何もしない関数に置き換わる」は、「debug assertions のないビルドでは呼び出しがない」に変わった。`total` の早期判定は `rank` の比較の後に移ったので、同じ参照でも `rank` の 2 回の cell の参照は残る。
+3. **結果。** 14 関数の after / before は 0.924〜1.051（3 回のうち 2 回で 10% を超えるセルはない）。`cargo test`・clippy・fmt と、`just` の検査（[0142-checks](../runs/0142-checks/README.md)）は最後の commit で通った。呼び出し回数のテスト 4 件と対照 2 件は、最後の commit でも同じ回数で通った（[0142-green](../runs/0142-green/README.md)）。
+4. **時間の読み直し。** 最初の probe の 0.90（モデル A）は、load が 4〜23 の中で、最初の版を測った値だった。直した版を load 1.7〜3.1 で測り直すと 0.997 で、基準・最初の版・直した版を同じ作業ディレクトリで並べた測定でも 6% 以内に収まった（[0142-probe-final](../runs/0142-probe-final/README.md)）。#165 の再現は release の `idealis-core` の `measure.ts` で、変種ごとの after / before が 0.960〜1.038、状態・生成・work・status は同じだった（[0142-time](../runs/0142-time/README.md)）。採用条件（a）（b）は満たした。高速化は条件にしておらず、user CPU が下がったとは言えない。この変更の効果は、共有の子を持つ値の比較が子の幅に依らない呼び出し回数になることである。
+5. **TLC。** 「時間と TLC との一致」の TLC（java）の測定は流していない。

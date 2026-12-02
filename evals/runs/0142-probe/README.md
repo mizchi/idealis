@@ -1,8 +1,10 @@
 # 0142-probe
 
+最初の版（早期判定を `total`・`comparable` の先頭に置いた版）の probe。load が 4〜23 の中で測った。直した版の測り直しは [0142-probe-final](../0142-probe-final/README.md) にあり、効果はほぼ消えた。
+
 [plan 0142](../../plans/0142-compare-identity.md) の probe。採否の証拠にしない。正式な測定は、plan の「時間と TLC との一致」の手順で、新しい run の ID で取り直す。
 
-- before は基準 50c703bae の木、after は基準に早期判定の 2 か所だけを足した木（実装の木 4fd97b79d とは、テスト用の計数器だけが違う。計数器は通常の build で何もしない関数に置き換わる）。どちらも release の `rtla-compiler` の example（TLA+ のソースと設定を IR v2 にコンパイルし、状態数の上限つきで `check` する。この repository に commit しない一時の driver）を、それぞれの木で build して流した。1 worker、`/usr/bin/time -p` の user CPU。
+- before は基準 50c703bae の木、after は基準に早期判定の 2 か所だけを足した木（最初の版の実装の木 efb6061db とは、テスト用の計数器だけが違う。計数器は通常の build で何もしない関数に置き換わる）。どちらも release の `rtla-compiler` の example（TLA+ のソースと設定を IR v2 にコンパイルし、状態数の上限つきで `check` する。この repository に commit しない一時の driver）を、それぞれの木で build して流した。1 worker、`/usr/bin/time -p` の user CPU。
 - 入力ごとに before / after の順を回ごとに入れ替え、3 回流した（`result.tsv`）。status・states・generated・work は、入力ごと・回ごとに両側で同じだった（`counts_equal`）。
 - host: Apple M5 Pro。load は 1 分平均で 4〜23（別の作業が走っていた）。1 回目は load が高く、絶対値は目安で、比の桁を見る。
 

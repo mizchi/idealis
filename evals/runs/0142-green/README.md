@@ -1,6 +1,6 @@
 # 0142-green
 
-[plan 0142](../../plans/0142-compare-identity.md) の Green。実装の木（4fd97b79d）で `cargo test --locked --lib -- safety_comparison_tests`（rtlc、debug）を実行した。終了コード 0、6 件が通った。出力は `green.txt`。
+[plan 0142](../../plans/0142-compare-identity.md) の Green。最初の版の実装の木（efb6061db）で `cargo test --locked --lib -- safety_comparison_tests`（rtlc、debug）を実行した。終了コード 0、6 件が通った。出力は `green.txt`。
 
 | テスト | 変更後 |
 | --- | --- |
@@ -21,3 +21,7 @@ plan の「部分適用の対照」。実装の木から、`total` だけ（`par
 | `comparable` だけ | なし | 4 件すべて。`comparable_of_two_tuples…` は `comparable` が 5 に下がるが、`comparable` の中の `total` が共有の子を下るので `total` は 84 のまま |
 
 `comparable` の中で `total` を呼ぶので、`comparable` の早期判定だけでは `total` の下りが残る。どちらの関数も、早期判定を外すと回数の表明のどれかが赤になる。
+
+## 最後の commit
+
+早期判定を `total` の `Ref` どうしの腕と `comparable` のスカラの経路の後ろへ移し、計数器を `all(test, debug_assertions)` にした最後の commit（a85893b7f）でも、同じ 6 件が通った（`green-final.txt`、rtlc の lib 214 件）。回数は同じで、`total` の単独の呼び出しは 5 回、`comparable` は `total` 4 回・`comparable` 5 回。計数器は `cfg(test)` の debug の build でだけ数えるので、`--release` の lib のテストでは 6 件が対象から外れる（208 件が通る。[0142-checks](../0142-checks/README.md)）。上の「部分適用の対照」は最初の版の木で流した。
