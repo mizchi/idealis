@@ -121,6 +121,39 @@ mod candidates {
     pub(super) fn count() {}
 }
 
+#[cfg(test)]
+pub(crate) mod comparisons {
+    use std::cell::Cell;
+
+    thread_local! {
+        static TOTAL: Cell<u64> = const { Cell::new(0) };
+        static COMPARABLE: Cell<u64> = const { Cell::new(0) };
+    }
+
+    pub(crate) fn count_total() {
+        TOTAL.with(|calls| calls.set(calls.get() + 1));
+    }
+
+    pub(crate) fn count_comparable() {
+        COMPARABLE.with(|calls| calls.set(calls.get() + 1));
+    }
+
+    pub(crate) fn take() -> (u64, u64) {
+        (
+            TOTAL.with(|calls| calls.replace(0)),
+            COMPARABLE.with(|calls| calls.replace(0)),
+        )
+    }
+}
+
+#[cfg(not(test))]
+mod comparisons {
+    #[inline(always)]
+    pub(super) fn count_total() {}
+    #[inline(always)]
+    pub(super) fn count_comparable() {}
+}
+
 impl<'scope> Arena<'scope> {
     pub fn new(maximum: u64) -> Self {
         Self {
@@ -619,6 +652,7 @@ impl<'scope> Arena<'scope> {
         }
     }
     pub fn total(&self, left: Scalar, right: Scalar) -> Ordering {
+        comparisons::count_total();
         let rank = self.rank(left).cmp(&self.rank(right));
         if rank != Ordering::Equal {
             return rank;
@@ -708,6 +742,7 @@ impl<'scope> Arena<'scope> {
         Ok(true)
     }
     pub fn comparable(&self, left: Scalar, right: Scalar) -> Result<(), CoreError> {
+        comparisons::count_comparable();
         if matches!(
             (left, right),
             (Scalar::Int(_), Scalar::Int(_)) | (Scalar::Bool(_), Scalar::Bool(_))
