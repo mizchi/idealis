@@ -154,6 +154,12 @@ fn closed_work(program: rtlc::SafetyProgram) -> i128 {
         .unwrap_or_else(|| panic!("expected a complete check, observed `{outcome}`"))
 }
 
+fn without_work(outcome: &str) -> &str {
+    outcome
+        .rsplit_once(" work=")
+        .map_or(outcome, |(head, _)| head)
+}
+
 #[test]
 fn closed_constants_are_reused_at_the_same_or_a_shallower_position() {
     for caller in stack_programs::CLOSED_CALLERS {
@@ -172,4 +178,63 @@ fn closed_constants_are_reused_at_the_same_or_a_shallower_position() {
             "{caller:?}: a second reference above the recorded position"
         );
     }
+}
+
+#[test]
+fn a_closed_constant_recorded_at_the_deepest_accepted_position_is_refused_one_level_deeper() {
+    for caller in stack_programs::CLOSED_CALLERS {
+        let run = |first: Option<usize>, second: usize| {
+            stack_programs::on_stack(
+                REQUIRED_STACK,
+                stack_programs::closed_reads(caller, first, second),
+            )
+        };
+        let boundary = (0..=40)
+            .find(|&wrapping| run(None, wrapping) == NESTING_LIMIT)
+            .unwrap_or_else(|| panic!("{caller:?}: one reference is accepted up to 40 levels"));
+        assert!(
+            boundary > 0,
+            "{caller:?}: one reference is refused without wrapping"
+        );
+        let accepted = boundary - 1;
+        let again = run(Some(accepted), accepted);
+        assert!(
+            again.starts_with("complete "),
+            "{caller:?}: recorded and referenced again at {accepted}: {again}"
+        );
+        assert_eq!(
+            run(Some(accepted), boundary),
+            NESTING_LIMIT,
+            "{caller:?}: recorded at {accepted}, referenced at {boundary}"
+        );
+    }
+}
+
+#[test]
+fn a_closed_constant_recorded_outside_recursion_is_refused_where_recursion_makes_it_too_deep() {
+    let run = |levels: i32, outside: Option<usize>| {
+        stack_programs::on_stack(
+            REQUIRED_STACK,
+            stack_programs::closed_inside_recursion(levels, outside),
+        )
+    };
+    let outside = Some(stack_programs::OUTSIDE_RECURSION_WRAPPING);
+    let boundary = (1..=40)
+        .find(|&levels| run(levels, None).starts_with("bounded reason=evaluation "))
+        .expect("a fresh evaluation at the bottom of 40 levels of recursion is refused");
+    assert!(
+        boundary > 1,
+        "the reference is refused at the first level of recursion"
+    );
+    let below = run(boundary - 1, outside);
+    assert!(
+        below.starts_with("complete "),
+        "recorded outside, referenced {} levels deep: {below}",
+        boundary - 1
+    );
+    assert_eq!(
+        without_work(&run(boundary, outside)),
+        without_work(&run(boundary, None)),
+        "recorded outside, referenced {boundary} levels deep"
+    );
 }

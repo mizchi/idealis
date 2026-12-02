@@ -178,6 +178,31 @@ trait Reusable: Sized {
 const MEMO_NODE_LIMIT: usize = 256;
 const _: () = assert!(NODE_COUNT_SATURATION > MEMO_NODE_LIMIT);
 
+#[derive(Clone, Copy)]
+pub(crate) struct ClosedValue {
+    value: Scalar,
+    depth: u16,
+    nesting: u16,
+    recursive: bool,
+}
+
+impl ClosedValue {
+    fn at(value: Scalar, ctx: EvalContext<'_>) -> Self {
+        Self {
+            value,
+            depth: ctx.evaluation_depth,
+            nesting: ctx.nesting_depth(),
+            recursive: ctx.recursive,
+        }
+    }
+
+    fn covers(self, ctx: EvalContext<'_>) -> bool {
+        ctx.evaluation_depth <= self.depth
+            && ctx.nesting_depth() <= self.nesting
+            && (self.recursive || !ctx.recursive)
+    }
+}
+
 impl Reusable for Scalar {
     type Stored = Scalar;
     const LET_USE: Option<LetUse> = Some(LetUse::Value);
@@ -1413,9 +1438,11 @@ impl Expression {
             .as_ref()
             .is_some_and(|metadata| metadata.is_closed_definition(definition))
         {
-            if let Some(value) = arena.nullary_values.get(&definition).copied() {
+            if let Some(recorded) = arena.nullary_values.get(&definition).copied()
+                && recorded.covers(ctx)
+            {
                 arena.tick()?;
-                return Ok(value);
+                return Ok(recorded.value);
             }
             let outer = std::mem::replace(&mut arena.reads_next, false);
             let result = self.eval_reference(ctx, arena, Self::eval);
@@ -1423,7 +1450,9 @@ impl Expression {
             arena.reads_next |= outer;
             let value = result?;
             if !reads_next && arena.node_count(value) <= MEMO_NODE_LIMIT {
-                arena.nullary_values.insert(definition, value);
+                arena
+                    .nullary_values
+                    .insert(definition, ClosedValue::at(value, ctx));
             }
             return Ok(value);
         }

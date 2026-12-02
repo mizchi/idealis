@@ -781,7 +781,9 @@ pub const CLOSED_CALLERS: [ClosedCaller; 3] = [
     ClosedCaller::Operator,
     ClosedCaller::Root,
 ];
+pub const OUTSIDE_RECURSION_WRAPPING: usize = 40;
 const CLOSED_BODY_DEPTH: usize = 220;
+const RECURSION_BODY_DEPTH: usize = 100;
 const CLOSED_FIRST: usize = 1;
 
 fn closed_chain(depth: usize) -> Vec<Definition> {
@@ -841,5 +843,38 @@ pub fn closed_reads(caller: ClosedCaller, first: Option<usize>, second: usize) -
     };
     let mut definitions = vec![reader];
     definitions.extend(closed_chain(CLOSED_BODY_DEPTH));
+    invariant_program(invariant, definitions)
+}
+
+pub fn closed_inside_recursion(levels: i32, outside: Option<usize>) -> SafetyProgram {
+    let recursion = Definition {
+        recursive: true,
+        id: 0,
+        parameter_count: 1,
+        capture_count: 0,
+        body_kind: BodyKind::Expression,
+        local_scope: 0,
+        body: Expression::If {
+            condition: Box::new(Expression::Eq {
+                left: Box::new(parameter()),
+                right: Box::new(int(0)),
+            }),
+            consequent: Box::new(closed_reference(0)),
+            alternative: Box::new(call_with(
+                0,
+                Expression::Sub {
+                    left: Box::new(parameter()),
+                    right: Box::new(int(1)),
+                },
+            )),
+        }
+        .into(),
+    };
+    let mut definitions = vec![recursion];
+    definitions.extend(closed_chain(RECURSION_BODY_DEPTH));
+    let invariant = Expression::And {
+        left: Box::new(outside.map_or_else(unreferenced_truth, closed_reference)),
+        right: Box::new(call_with(0, int(levels))),
+    };
     invariant_program(invariant, definitions)
 }
