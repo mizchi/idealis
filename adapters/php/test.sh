@@ -42,3 +42,8 @@ expect 0 "edge-cover" env IDEALIS_EXAMPLE_BUG=0 "$IDEALIS_BIN" drive --model "$M
 expect 0 "property" env IDEALIS_EXAMPLE_BUG=0 "$IDEALIS_BIN" drive --model "$MODEL" --property --seed 1 -- "$PHP" examples/counter.php
 expect 1 "edge-cover bug" env IDEALIS_EXAMPLE_BUG=1 "$IDEALIS_BIN" drive --model "$MODEL" -- "$PHP" examples/counter.php
 expect 1 "property bug" env IDEALIS_EXAMPLE_BUG=1 "$IDEALIS_BIN" drive --model "$MODEL" --property --seed 1 -- "$PHP" examples/counter.php
+
+# 並行実行 (op run)。競合はタイミング次第なので、既定の 64 case で見逃しを実質なくす (docs/stdio-driver.md)。
+CAP_MODEL="../../crates/idealis-cli/tests/specs/stdio-driver/frequency-cap.json"
+expect 0 "concurrent" env IDEALIS_EXAMPLE_RACE=0 "$IDEALIS_BIN" drive --model "$CAP_MODEL" --concurrent --processes 3 --seed 1 -- "$PHP" examples/frequency_cap.php
+expect 1 "concurrent race" env IDEALIS_EXAMPLE_RACE=1 "$IDEALIS_BIN" drive --model "$CAP_MODEL" --concurrent --processes 3 --seed 1 -- "$PHP" examples/frequency_cap.php

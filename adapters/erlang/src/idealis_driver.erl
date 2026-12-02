@@ -8,9 +8,12 @@
 %% ResetFun: fun() -> Observation | fun(Case) -> Observation
 %% StepFun:  fun(Action) -> Observation | fun(Action, #{case, index}) -> Observation
 %% Action and Observation are portable values (see idealis_value).
+%%
+%% Concurrent runs (op `run`): pass `run => fun(Processes, Case) -> Events` in
+%% Opts, usually `fun(Ps, _) -> idealis_driver:run_processes(Ps, Call) end`.
 -module(idealis_driver).
 
--export([run/2, run/3, handle_line/2]).
+-export([run/2, run/3, handle_line/2, run_processes/2]).
 
 -define(PROTOCOL, <<"idealis.stdio-driver">>).
 -define(VERSION, 1).
@@ -18,8 +21,14 @@
 -type opts() :: #{read => fun(() -> {ok, binary()} | eof),
                   write => fun((iodata()) -> any()),
                   'end' => fun((integer() | undefined) -> any()),
+                  run => fun(([[term()]], integer()) -> [event()]),
                   log => boolean()}.
--export_type([opts/0]).
+%% One event of a concurrent run. `at` is a monotonic time shared by all
+%% processes of the run (erlang:monotonic_time/0 is).
+-type event() :: #{process := non_neg_integer(), index := non_neg_integer(),
+                   kind := invoke | return, at := integer(),
+                   observation => term()}.
+-export_type([opts/0, event/0]).
 
 -spec run(function(), function()) -> ok.
 run(ResetFun, StepFun) -> run(ResetFun, StepFun, #{}).
@@ -41,7 +50,8 @@ run(ResetFun, StepFun, Opts) ->
         _ -> ok = io:setopts(user, [binary, {encoding, unicode}])
     end,
     Handlers = #{reset => ResetFun, step => StepFun,
-                 'end' => maps:get('end', Opts, fun(_) -> ok end)},
+                 'end' => maps:get('end', Opts, fun(_) -> ok end),
+                 run => maps:get(run, Opts, undefined)},
     put(idealis_driver_log, maps:get(log, Opts, true)),
     case maps:is_key(write, Opts) of
         true -> loop(Read, Write, Handlers);
@@ -109,6 +119,23 @@ dispatch(#{<<"op">> := <<"step">>} = R, #{step := Step}) ->
                 apply_arity(Step, [Action], [Action, Ctx])
             end)
     end;
+dispatch(#{<<"op">> := <<"run">>}, #{run := undefined}) ->
+    failure(<<"this driver does not support run (no run option)">>);
+dispatch(#{<<"op">> := <<"run">>} = R, #{run := Run}) ->
+    guarded(fun() ->
+        Case = maps:get(<<"case">>, R, undefined),
+        Processes = case maps:get(<<"processes">>, R, undefined) of
+                        Ps when is_list(Ps) ->
+                            [case P of
+                                 L when is_list(L) -> [idealis_value:normalize(A) || A <- L];
+                                 _ -> error(invalid_processes)
+                             end || P <- Ps];
+                        _ -> error(invalid_processes)
+                    end,
+        Events = Run(Processes, Case),
+        is_list(Events) orelse error({run_did_not_return_a_list, Events}),
+        #{<<"ok">> => true, <<"events">> => [wire_event(E) || E <- Events]}
+    end);
 dispatch(#{<<"op">> := <<"end">>} = R, #{'end' := End}) ->
     guarded(fun() -> End(maps:get(<<"case">>, R, undefined)), #{<<"ok">> => true} end);
 dispatch(#{<<"op">> := <<"bye">>}, _) ->
@@ -117,6 +144,63 @@ dispatch(#{<<"op">> := Op}, _) ->
     failure(fmt("unknown op: ~ts", [show(Op)]));
 dispatch(_, _) ->
     failure(<<"request without op">>).
+
+wire_event(#{process := P, index := I, kind := Kind, at := At} = E)
+  when is_integer(P), P >= 0, is_integer(I), I >= 0, is_integer(At),
+       (Kind =:= invoke orelse Kind =:= return) ->
+    Base = #{<<"process">> => P, <<"index">> => I,
+             <<"kind">> => atom_to_binary(Kind), <<"at">> => integer_to_binary(At)},
+    case Kind of
+        invoke -> Base;
+        return -> Base#{<<"observation">> => idealis_value:normalize(maps:get(observation, E))}
+    end;
+wire_event(E) ->
+    error({invalid_run_event, E}).
+
+%% Runs each process's actions in its own Erlang process, all released at
+%% once, and returns the events for the `run` op. Call is
+%% fun(Action) -> Observation or fun(Action, #{process, index}) -> Observation;
+%% it runs in the spawned process, so the SUT it calls must be shared (a
+%% registered server, an ets table, a database). Raises if a call raises.
+-spec run_processes([[term()]], function()) -> [event()].
+run_processes(Processes, Call) ->
+    Parent = self(),
+    Ref = make_ref(),
+    Workers = [spawn_monitor(fun() -> worker(Parent, Ref, P, Actions, Call) end)
+               || {P, Actions} <- lists:enumerate(0, Processes)],
+    [Pid ! {go, Ref} || {Pid, _} <- Workers],
+    Results = [collect(Ref, P, W) || {P, W} <- lists:enumerate(0, Workers)],
+    case [Reason || {error, Reason} <- Results] of
+        [] -> lists:append([Events || {ok, Events} <- Results]);
+        Errors -> error({run_processes_failed, Errors})
+    end.
+
+worker(Parent, Ref, P, Actions, Call) ->
+    receive {go, Ref} -> ok end,
+    Result = try {ok, worker_events(P, Actions, Call)}
+             catch Class:Reason -> {error, {process, P, {Class, Reason}}}
+             end,
+    Parent ! {Ref, self(), Result}.
+
+worker_events(P, Actions, Call) ->
+    lists:append(
+        [begin
+             Invoke = erlang:monotonic_time(),
+             Obs = idealis_value:normalize(
+                     apply_arity(Call, [Action], [Action, #{process => P, index => I}])),
+             Return = erlang:monotonic_time(),
+             [#{process => P, index => I, kind => invoke, at => Invoke},
+              #{process => P, index => I, kind => return, at => Return, observation => Obs}]
+         end || {I, Action} <- lists:enumerate(0, Actions)]).
+
+collect(Ref, P, {Pid, Mon}) ->
+    receive
+        {Ref, Pid, Result} ->
+            erlang:demonitor(Mon, [flush]),
+            Result;
+        {'DOWN', Mon, process, Pid, Reason} ->
+            {error, {process, P, Reason}}
+    end.
 
 observe(Fun) ->
     guarded(fun() ->

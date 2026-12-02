@@ -28,8 +28,11 @@ fi
 
 model="$here/../../crates/idealis-cli/tests/specs/stdio-driver/counter.json"
 driver="$here/examples/counter/run.sh"
-# Compile the example once so the timed runs do not include erlc.
+cap_model="$here/../../crates/idealis-cli/tests/specs/stdio-driver/frequency-cap.json"
+cap_driver="$here/examples/frequency_cap/run.sh"
+# Compile the examples once so the timed runs do not include erlc.
 "$driver" </dev/null
+"$cap_driver" </dev/null
 
 expect() {
   want=$1; shift
@@ -50,3 +53,7 @@ expect 1 env IDEALIS_EXAMPLE_BUG=1 "$IDEALIS_BIN" drive --model "$model" -- "$dr
 expect 1 env IDEALIS_EXAMPLE_BUG=1 "$IDEALIS_BIN" drive --model "$model" --property --seed 1 -- "$driver"
 # Logger output and io:format in callbacks must not reach the protocol stream.
 expect 0 env IDEALIS_EXAMPLE_BUG=0 IDEALIS_EXAMPLE_NOISE=1 "$IDEALIS_BIN" drive --model "$model" -- "$driver"
+# Concurrent runs (op run). The race is timing-dependent; 64 cases (the default) make a miss
+# vanishingly unlikely (see docs/stdio-driver.md).
+expect 0 env IDEALIS_EXAMPLE_RACE=0 "$IDEALIS_BIN" drive --model "$cap_model" --concurrent --processes 3 --seed 1 -- "$cap_driver"
+expect 1 env IDEALIS_EXAMPLE_RACE=1 "$IDEALIS_BIN" drive --model "$cap_model" --concurrent --processes 3 --seed 1 -- "$cap_driver"

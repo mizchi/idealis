@@ -43,4 +43,12 @@ expect 0 "property correct" \
 expect 1 "property bug" \
   env IDEALIS_EXAMPLE_BUG=1 "$IDEALIS_BIN" drive --model "$model" --property --seed 1 -- perl -Ilib examples/counter.pl
 
+# Concurrent runs (op run). The race is timing-dependent; 64 cases (the default) make a miss
+# vanishingly unlikely (see docs/stdio-driver.md).
+cap_model=../../crates/idealis-cli/tests/specs/stdio-driver/frequency-cap.json
+expect 0 "concurrent correct" \
+  env IDEALIS_EXAMPLE_RACE=0 "$IDEALIS_BIN" drive --model "$cap_model" --concurrent --processes 3 --seed 1 -- perl -Ilib examples/frequency_cap.pl
+expect 1 "concurrent race" \
+  env IDEALIS_EXAMPLE_RACE=1 "$IDEALIS_BIN" drive --model "$cap_model" --concurrent --processes 3 --seed 1 -- perl -Ilib examples/frequency_cap.pl
+
 exit "$failed"

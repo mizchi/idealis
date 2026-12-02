@@ -9,6 +9,8 @@ use warnings;
 use Carp ();
 use IO::Handle ();
 use JSON::PP ();
+use POSIX ();
+use Time::HiRes ();
 use Idealis::Value ();
 
 our $VERSION = '0.1.0';
@@ -23,6 +25,7 @@ my $JSON = JSON::PP->new->utf8->canonical;
 #   step  => sub { my ($action, $case, $index) = @_; ...; return $observation },
 #   end   => sub { my ($case) = @_; ... },          # optional
 #   hello => sub { my ($model_name) = @_; ... },    # optional
+#   run   => sub { my ($processes, $case) = @_; ...; return \@events },  # optional
 #   in    => \*STDIN, out => \*STDOUT,              # optional
 # );
 # Observations / actions are portable values (Idealis::Value).
@@ -32,7 +35,7 @@ sub run {
   for my $k (qw(reset step)) {
     Carp::croak("Idealis::Driver::run: '$k' callback is required") unless ref $args{$k} eq 'CODE';
   }
-  for my $k (qw(end hello)) {
+  for my $k (qw(end hello run)) {
     Carp::croak("Idealis::Driver::run: '$k' must be a code ref")
       if defined $args{$k} && ref $args{$k} ne 'CODE';
   }
@@ -100,6 +103,17 @@ sub _dispatch {
     my $obs = $args->{step}->($action, $case, $index);
     return {ok => JSON::PP::true(), observation => _observation($obs)};
   }
+  if ($op eq 'run') {
+    die "this driver does not support run (no 'run' callback)\n" unless $args->{run};
+    my $case = _int_field($req, 'case');
+    my $procs = $req->{processes};
+    die "missing or invalid processes\n"
+      unless ref $procs eq 'ARRAY' && !grep { ref $_ ne 'ARRAY' } @$procs;
+    my @processes = map { [map { Idealis::Value::canonicalize_wire($_) } @$_] } @$procs;
+    my $events = $args->{run}->(\@processes, $case);
+    die "run callback must return an array ref of events\n" unless ref $events eq 'ARRAY';
+    return {ok => JSON::PP::true(), events => [map { _event($_) } @$events]};
+  }
   if ($op eq 'end') {
     my $case = _int_field($req, 'case');
     $args->{end}->($case) if $args->{end};
@@ -123,6 +137,88 @@ sub _observation {
   my $v = eval { Idealis::Value::canonicalize($obs) };
   die 'callback returned an invalid observation: ' . _msg($@) . "\n" unless defined $v;
   return $v;
+}
+
+sub _event {
+  my ($e) = @_;
+  die "run event must be a hash ref\n" unless ref $e eq 'HASH';
+  for my $k (qw(process index kind at)) {
+    die "run event without $k\n" unless defined $e->{$k} && !ref $e->{$k};
+  }
+  my %out = (
+    process => 0 + $e->{process},
+    index   => 0 + $e->{index},
+    kind    => "$e->{kind}",
+    at      => "$e->{at}",
+  );
+  $out{observation} = _observation($e->{observation}) if $out{kind} eq 'return';
+  return \%out;
+}
+
+# A monotonic clock in nanoseconds as a decimal string. All processes of one machine share it.
+sub now_ns {
+  return sprintf '%.0f', Time::HiRes::clock_gettime(Time::HiRes::CLOCK_MONOTONIC()) * 1e9;
+}
+
+# run_forked(\@processes, sub { my ($action, $process, $index) = @_; ...; return $observation })
+# Runs each process's actions in its own forked child, all children released at once, and
+# returns the events for the `run` op. The callback runs in the child, so the SUT state it
+# touches must be shared between OS processes (a file, a database, a server); open per-process
+# handles inside the callback. Dies if a callback dies or a child does not exit 0.
+sub run_forked {
+  my ($processes, $call) = @_;
+  pipe(my $go_r, my $go_w) or die "pipe: $!\n";
+  my (@pids, @readers);
+  for my $p (0 .. $#$processes) {
+    pipe(my $r, my $w) or die "pipe: $!\n";
+    my $pid = fork;
+    die "fork: $!\n" unless defined $pid;
+    if (!$pid) {
+      close $go_w;
+      close $r;
+      # Keep the protocol channel clean: anything the callback prints goes to stderr.
+      open STDOUT, '>&', \*STDERR;
+      my $buf;
+      sysread $go_r, $buf, 1;    # blocks until the parent closes the barrier
+      my $ok = eval {
+        my $i = 0;
+        for my $action (@{ $processes->[$p] }) {
+          my $invoke = now_ns();
+          my $obs = Idealis::Value::canonicalize($call->($action, $p, $i));
+          my $return = now_ns();
+          print {$w} $JSON->encode({process => $p, index => $i, kind => 'invoke', at => $invoke}), "\n";
+          print {$w} $JSON->encode(
+            {process => $p, index => $i, kind => 'return', at => $return, observation => $obs}), "\n";
+          $i++;
+        }
+        1;
+      };
+      print {$w} $JSON->encode({error => _msg($@)}), "\n" unless $ok;
+      close $w;
+      POSIX::_exit($ok ? 0 : 1);
+    }
+    close $w;
+    push @pids,    $pid;
+    push @readers, $r;
+  }
+  close $go_r;
+  close $go_w;    # release every child at once
+  my (@events, @errors);
+  for my $p (0 .. $#readers) {
+    my $r = $readers[$p];
+    while (defined(my $line = <$r>)) {
+      my $e = $JSON->decode($line);
+      if (exists $e->{error}) { push @errors, "process $p: $e->{error}" }
+      else                    { push @events, $e }
+    }
+    close $r;
+  }
+  for my $p (0 .. $#pids) {
+    waitpid $pids[$p], 0;
+    push @errors, "process $p exited with status " . ($? >> 8) if $? && !@errors;
+  }
+  die join('; ', @errors) . "\n" if @errors;
+  return \@events;
 }
 
 sub _fail { return {ok => JSON::PP::false(), error => $_[0]} }
