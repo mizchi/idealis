@@ -13,6 +13,11 @@
 
 ## 改訂
 
+r4（2026-12-02）: 時間を測らない検査（[0141-checks](../runs/0141-checks/README.md)）の後の改訂。設計・予測・計測の手順は変えていない。
+
+1. **r2 の 4 の値の訂正。** 引数を持つ operator と LET の形の基準の差は 16R ではなく 16R + 1 だった（R = 1・2・8・32 で 17・33・129・513、[0141-red](../runs/0141-red/README.md)）。参照の数に依らない 1 回だけの差で、r2 の 1 の判定（一次式）には影響しない。
+2. **stack の kind の境界のテスト。** r3 の 6 で後に回した `closed-operator`（125 段）と `closed-alternating`（84 段）の境界を before と after で測り、同じだったので `evaluation_stack.rs` の境界のテストにした（[0141-stack](../runs/0141-stack/README.md)）。
+
 r3（2026-12-02）: rtlc と rtla-compiler の Green の後、TS・Wasm・ブラウザの経路を流す前の改訂。TS・Wasm・Go・ブラウザのテストと計測はまだ流していない。
 
 1. **TS・Wasm・ブラウザの golden を、Rust の経路で確かめた恒等式から導いた。** どれも「状態を読まない invariant の 2 回目の評価で、閉じた名前付きの invariant の根の呼び出しが hit になる」形で、基準の work から hit が省く c − 1 を引いた。

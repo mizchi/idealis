@@ -745,3 +745,9 @@
 {"runId":"0136-audit","plan":"0136-let-values","planSha256":"997de0cfee374aa599da18e380ebbfbc40e673b1fe7530c60e5444e9875836b0","kind":"evaluation-record","status":"complete"}
 {"runId":"0138-kernel-summary","plan":"0063-evaluator-tuning","kind":"criterion-summary","status":"complete"}
 {"runId":"0136-merge-kernel","plan":"0136-let-values","planSha256":"997de0cfee374aa599da18e380ebbfbc40e673b1fe7530c60e5444e9875836b0","kind":"criterion-summary","status":"complete"}
+{"runId":"0141-red","plan":"0141-closed-constant-calls","planSha256":"0663ebfa1acb0bd101bdc906a28ae73d895089efedfa59da7f6636735ef652a2","kind":"red-record","status":"complete"}
+{"runId":"0141-goldens","plan":"0141-closed-constant-calls","planSha256":"0663ebfa1acb0bd101bdc906a28ae73d895089efedfa59da7f6636735ef652a2","kind":"golden-identity","status":"complete"}
+{"runId":"0141-stack","plan":"0141-closed-constant-calls","planSha256":"0663ebfa1acb0bd101bdc906a28ae73d895089efedfa59da7f6636735ef652a2","kind":"stack-measurement","status":"complete"}
+{"runId":"0141-wasm-ceiling","plan":"0141-closed-constant-calls","planSha256":"0663ebfa1acb0bd101bdc906a28ae73d895089efedfa59da7f6636735ef652a2","kind":"wasm-ceiling","status":"complete"}
+{"runId":"0141-go","plan":"0141-closed-constant-calls","planSha256":"0663ebfa1acb0bd101bdc906a28ae73d895089efedfa59da7f6636735ef652a2","kind":"path-comparison","status":"complete"}
+{"runId":"0141-checks","plan":"0141-closed-constant-calls","planSha256":"0663ebfa1acb0bd101bdc906a28ae73d895089efedfa59da7f6636735ef652a2","kind":"verification","status":"complete"}
