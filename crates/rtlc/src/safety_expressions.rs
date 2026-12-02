@@ -1385,12 +1385,7 @@ impl Expression {
                 definition,
                 arguments,
                 captures,
-            } if arguments.is_empty()
-                && captures.is_empty()
-                && ctx.reuse
-                && !ctx.prime
-                && ctx.frame.is_some_and(|frame| frame.0.is_none()) =>
-            {
+            } if arguments.is_empty() && captures.is_empty() && ctx.reuse && !ctx.prime => {
                 self.eval_closed_nullary_call(*definition, ctx, arena)
             }
             Self::Frame { .. }

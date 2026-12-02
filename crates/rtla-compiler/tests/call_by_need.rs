@@ -232,7 +232,7 @@ fn sharing_work_chains_add_two_work_per_level() {
     assert_clean(exact_work_cells(
         "sharing-work",
         config,
-        &[(0, 8), (1, 10), (2, 12), (3, 14), (8, 24), (60, 128)],
+        &[(0, 7), (1, 9), (2, 11), (3, 13), (8, 23), (60, 127)],
         &sharing_work,
     ));
 }
