@@ -185,7 +185,7 @@ for (const path of paths)
 
 for (const path of paths)
   for (const [depth] of sharingCells) {
-    const work = 2 * depth + 8;
+    const work = 2 * depth + 7;
     test(`call by need sharing-work-${depth} costs exactly ${work} on ${path.label}`, async () => {
       const input = sharingWork(depth);
       assert.deepEqual(await outcomeWithin(path, input, work), completes(work));

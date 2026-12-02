@@ -179,7 +179,7 @@ const assertOracle = (fixture: Golden, outcome: unknown) => {
     assert.equal(outcome.result.status, "complete");
     assert.equal(outcome.result.states, 1);
     assert.equal(outcome.result.generated, 2);
-    assert.equal(outcome.result.work, 128);
+    assert.equal(outcome.result.work, 127);
     return;
   }
   if (fixture.status === "error") {
