@@ -121,7 +121,8 @@ mod candidates {
     pub(super) fn count() {}
 }
 
-#[cfg(test)]
+// Debug-only: the bench target also sets cfg(test), and a thread-local increment per call skews its kernel cells.
+#[cfg(all(test, debug_assertions))]
 pub(crate) mod comparisons {
     use std::cell::Cell;
 
@@ -144,14 +145,6 @@ pub(crate) mod comparisons {
             COMPARABLE.with(|calls| calls.replace(0)),
         )
     }
-}
-
-#[cfg(not(test))]
-mod comparisons {
-    #[inline(always)]
-    pub(super) fn count_total() {}
-    #[inline(always)]
-    pub(super) fn count_comparable() {}
 }
 
 impl<'scope> Arena<'scope> {
@@ -652,6 +645,7 @@ impl<'scope> Arena<'scope> {
         }
     }
     pub fn total(&self, left: Scalar, right: Scalar) -> Ordering {
+        #[cfg(all(test, debug_assertions))]
         comparisons::count_total();
         let rank = self.rank(left).cmp(&self.rank(right));
         if rank != Ordering::Equal {
@@ -743,6 +737,7 @@ impl<'scope> Arena<'scope> {
         Ok(true)
     }
     pub fn comparable(&self, left: Scalar, right: Scalar) -> Result<(), CoreError> {
+        #[cfg(all(test, debug_assertions))]
         comparisons::count_comparable();
         if matches!(
             (left, right),
