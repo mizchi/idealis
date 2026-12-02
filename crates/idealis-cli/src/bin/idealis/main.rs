@@ -1,3 +1,4 @@
+mod drive;
 mod modules;
 mod tla;
 mod tlc;
@@ -12,9 +13,10 @@ fn main() -> ExitCode {
     let result = match args.next().as_deref() {
         Some("tlc") => tlc::run(args),
         Some("tla") => tla::run(args),
+        Some("drive") => drive::run(args),
         _ => Err((
             1,
-            "Usage: idealis tlc [options] spec | idealis tla [-s] [-l] [-stat] spec...".into(),
+            "Usage: idealis tlc [options] spec | idealis tla [-s] [-l] [-stat] spec... | idealis drive --model model.json [--edge-cover|--property|--replay case.json] -- command...".into(),
         )),
     };
     match result {

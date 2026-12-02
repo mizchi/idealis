@@ -8,6 +8,17 @@ echo '{"version":1,"request":{"kind":"compare","oracle":{"kind":"allowed","value
 
 この例では counter の観測値 3 が許容集合から外れるため、応答の `result.status` は `mismatch` になる。生成・縮小・再生ではプロセスを開いたままにし、各 `Evaluate` に対応する ID と判定を `resume` で返す。
 
+## 別プロセスの Driver と照合する
+
+`idealis drive` は、標準入出力で reset / step を受ける Driver プロセスを起動し、有限モデルと照合する。PHP・Perl・Erlang のように Wasm を埋め込めない言語の実装に使う。[プロトコル](../../docs/stdio-driver.md)、各言語の adapter は [adapters/](../../adapters)。
+
+```sh
+idealis drive --model counter.json -- php driver.php                  # 全遷移を 1 回ずつ
+idealis drive --model counter.json --property --seed 1 --cases 128 \
+  --min-length 16 --max-length 128 --report out.json -- perl driver.pl  # 長い列 + 縮小
+idealis drive --model counter.json --replay case.json -- escript driver  # 保存した反例を再生
+```
+
 [ライブラリとプロトコル](../idealis-connect/README.md) · [対応範囲](SUPPORT.md)
 
 ## TLA+ ファイルを検査する
