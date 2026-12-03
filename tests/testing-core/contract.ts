@@ -75,6 +75,61 @@ export const registerContract = (
     );
     assert.ok(Object.isFrozen(passed.trials));
   });
+  test("structural limits are named when exceeded and can be raised per request", async () => {
+    const runtime = await createTestingWasm(
+      await readFile(
+        "crates/idealis-connect/target/wasm32-unknown-unknown/release/idealis_connect.wasm",
+      ),
+    );
+    const long = {
+      ...plan(),
+      generator: { ...plan().generator, minLength: 200, maxLength: 200 },
+      cases: 2,
+      maxAttempts: 2,
+    };
+    const exceeded = await runtime
+      .property(long, () => ({ status: "matched" }))
+      .then(
+        () => assert.fail("a case longer than limits.maxActions ran"),
+        (error: unknown) => error,
+      );
+    assert.ok(exceeded instanceof TestingError);
+    assert.equal(exceeded.kind, "resource");
+    assert.deepEqual(exceeded.limit, {
+      name: "maxActions",
+      configured: 128,
+      actual: 200,
+      ceiling: 4096,
+    });
+    assert.match(exceeded.message, /limits\.maxActions = 128/u);
+    const lengths: number[] = [];
+    const raised = await runtime.property(
+      { ...long, limits: { maxActions: 200 } },
+      (testCase) => {
+        lengths.push(testCase.actions.length);
+        return { status: "matched" };
+      },
+    );
+    assert.equal(raised.status, "passed");
+    assert.deepEqual(lengths, [200, 200]);
+    const replayed = await runtime.replay(
+      raised.trials[0]!.case,
+      () => ({ status: "matched" }),
+      undefined,
+      { maxActions: 200 },
+    );
+    assert.equal(replayed.status, "passed");
+    await assert.rejects(
+      runtime.property({ ...plan(), limits: { maxActions: 0 } }, () => ({
+        status: "matched",
+      })),
+      (error: unknown) =>
+        error instanceof TestingError &&
+        error.kind === "protocol" &&
+        error.limit === undefined &&
+        /maxActions/u.test(error.message),
+    );
+  });
   test("native and Wasm agree with TS generation, shrinking, differential testing and real counter replay", async () => {
     const records: unknown[] = [];
     const checked = await verify([0x36a1, 0x36a2], (record) =>

@@ -2,6 +2,7 @@ import type {
   TestingCase,
   TestingEvaluator,
   TestingGenerator,
+  TestingLimits,
   TestingObservation,
   TestingPlan,
   TestingRequest,
@@ -29,6 +30,8 @@ export type {
   TestingEvaluator,
   TestingGenerator,
   TestingJson,
+  TestingLimitExceeded,
+  TestingLimits,
   TestingObservation,
   TestingPhase,
   TestingPlan,
@@ -41,7 +44,7 @@ export type {
   TestingTrial,
   TestingVerdict,
 } from "./contracts.js";
-export { TestingError } from "./testing-wire.js";
+export { TestingError, testingCeilings } from "./testing-wire.js";
 
 export const createTestingRuntime = (
   dispatch: (request: TestingRequest) => unknown | Promise<unknown>,
@@ -99,7 +102,11 @@ export const createTestingRuntime = (
       generator: TestingGenerator,
       testCase: TestingCase,
       evaluate: TestingEvaluator,
-      budget: { readonly maxChecks: number; readonly maxWork: number },
+      budget: {
+        readonly maxChecks: number;
+        readonly maxWork: number;
+        readonly limits?: TestingLimits;
+      },
     ) =>
       run(
         {
@@ -108,6 +115,7 @@ export const createTestingRuntime = (
           case: testCase,
           maxChecks: budget.maxChecks,
           maxWork: budget.maxWork,
+          ...(budget.limits === undefined ? {} : { limits: budget.limits }),
         },
         evaluate,
       ),
@@ -115,12 +123,14 @@ export const createTestingRuntime = (
       testCase: TestingCase,
       evaluate: TestingEvaluator,
       expectedSignature?: string,
+      limits?: TestingLimits,
     ) =>
       run(
         {
           kind: "replay",
           case: testCase,
           expectedSignature: expectedSignature ?? null,
+          ...(limits === undefined ? {} : { limits }),
         },
         evaluate,
       ),
