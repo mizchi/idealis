@@ -1,7 +1,7 @@
 import type {
   ConcurrentHistory,
   ConcurrentResult,
-  FiniteModel,
+  FiniteModelArtifact,
   HistoryEvent,
   HistoryRecorder,
   PortableValue,
@@ -154,7 +154,7 @@ export const createHistoryRecorder = (
 };
 
 export const checkConcurrentHistory = (
-  artifact: FiniteModel,
+  artifact: FiniteModelArtifact,
   input: ConcurrentHistory,
   maxNodes: number,
 ): ConcurrentResult => {

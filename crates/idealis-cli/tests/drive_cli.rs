@@ -18,6 +18,15 @@ const CAP_DRIVER: &str = concat!(
     env!("CARGO_MANIFEST_DIR"),
     "/tests/drivers/frequency_cap.pl"
 );
+// The same graphs in the compact v2 encoding (stringifyFiniteModel).
+const COMPACT_MODEL: &str = concat!(
+    env!("CARGO_MANIFEST_DIR"),
+    "/tests/specs/stdio-driver/counter.compact.json"
+);
+const COMPACT_COIN_MODEL: &str = concat!(
+    env!("CARGO_MANIFEST_DIR"),
+    "/tests/specs/stdio-driver/coin.compact.json"
+);
 const IDLE_MODEL: &str = concat!(
     env!("CARGO_MANIFEST_DIR"),
     "/tests/specs/stdio-driver/idle.json"
@@ -548,5 +557,34 @@ fn limit_options_reject_zero_and_values_past_the_ceiling() {
     ] {
         assert_host_error(&drive(&["--property", flag, "0"], &[]), flag);
         assert_host_error(&drive(&["--property", flag, "4294967295"], &[]), "ceiling");
+    }
+}
+
+#[test]
+fn compact_models_drive_exactly_like_expanded_ones() {
+    let property = [
+        "--property",
+        "--seed",
+        "11",
+        "--cases",
+        "16",
+        "--max-length",
+        "12",
+    ];
+    for (expanded, compact, driver) in [
+        (MODEL, COMPACT_MODEL, DRIVER),
+        (COIN_MODEL, COMPACT_COIN_MODEL, COIN_DRIVER),
+    ] {
+        for (args, env) in [
+            (&[][..], &[][..]),
+            (&[][..], &[("IDEALIS_EXAMPLE_BUG", "1")][..]),
+            (&property[..], &[][..]),
+            (&property[..], &[("IDEALIS_EXAMPLE_BUG", "1")][..]),
+        ] {
+            let left = drive_with(expanded, driver, args, env);
+            let right = drive_with(compact, driver, args, env);
+            assert_eq!(left.code, right.code, "{}{}", right.stdout, right.stderr);
+            assert_eq!(report(&left), report(&right), "{args:?} {env:?}");
+        }
     }
 }

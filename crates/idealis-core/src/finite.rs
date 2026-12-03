@@ -101,14 +101,205 @@ pub struct FiniteState {
     pub violations: Vec<String>,
     pub transitions: Vec<Edge>,
 }
-#[derive(Clone, Debug, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
+/// A finite model in its expanded (v1) form. Deserialization also accepts the
+/// compact v2 encoding (interned `values` / `labels`, index edges) and expands
+/// it, so every loader sees the same graph; serialization always writes v1.
+#[derive(Clone, Debug, Serialize)]
 pub struct FiniteModel {
     pub format: String,
     pub version: u32,
     pub name: String,
     pub initial: Vec<Initial>,
     pub states: Vec<FiniteState>,
+}
+
+type CompactState = (String, Vec<usize>, Vec<(usize, usize, usize)>);
+
+struct CompactWire {
+    format: String,
+    name: String,
+    values: Vec<Value>,
+    labels: Vec<String>,
+    initial: Vec<(usize, usize)>,
+    states: Vec<CompactState>,
+}
+
+fn entry<T, E: serde::de::Error>(table: &[T], index: usize) -> Result<&T, E> {
+    table
+        .get(index)
+        .ok_or_else(|| E::custom("invalid compact finite index"))
+}
+
+impl CompactWire {
+    fn expand<E: serde::de::Error>(self) -> Result<FiniteModel, E> {
+        let keys: Vec<&String> = self.states.iter().map(|(key, _, _)| key).collect();
+        let initial = self
+            .initial
+            .iter()
+            .map(|&(state, observation)| {
+                Ok(Initial {
+                    key: entry::<_, E>(&keys, state)?.to_string(),
+                    observation: entry::<_, E>(&self.values, observation)?.clone(),
+                })
+            })
+            .collect::<Result<_, E>>()?;
+        let states = self
+            .states
+            .iter()
+            .map(|(key, violations, transitions)| {
+                Ok(FiniteState {
+                    key: key.clone(),
+                    violations: violations
+                        .iter()
+                        .map(|&label| entry::<_, E>(&self.labels, label).cloned())
+                        .collect::<Result<_, E>>()?,
+                    transitions: transitions
+                        .iter()
+                        .map(|&(action, target, observation)| {
+                            Ok(Edge {
+                                action: entry::<_, E>(&self.values, action)?.clone(),
+                                target: entry::<_, E>(&keys, target)?.to_string(),
+                                observation: entry::<_, E>(&self.values, observation)?.clone(),
+                            })
+                        })
+                        .collect::<Result<_, E>>()?,
+                })
+            })
+            .collect::<Result<_, E>>()?;
+        Ok(FiniteModel {
+            format: self.format,
+            version: 1,
+            name: self.name,
+            initial,
+            states,
+        })
+    }
+}
+
+/// A field read before `version` is known is kept as JSON and typed later;
+/// writers put `version` first, so the usual path decodes directly.
+enum Part<T> {
+    Typed(T),
+    Raw(serde_json::Value),
+}
+
+impl<T: serde::de::DeserializeOwned> Part<T> {
+    fn typed<E: serde::de::Error>(self) -> Result<T, E> {
+        match self {
+            Part::Typed(value) => Ok(value),
+            Part::Raw(value) => serde_json::from_value(value).map_err(E::custom),
+        }
+    }
+}
+
+const FIELDS: &[&str] = &[
+    "format", "version", "name", "values", "labels", "initial", "states",
+];
+
+struct ModelVisitor;
+
+impl<'de> serde::de::Visitor<'de> for ModelVisitor {
+    type Value = FiniteModel;
+    fn expecting(&self, formatter: &mut std::fmt::Formatter) -> std::fmt::Result {
+        formatter.write_str("a modelt.finite-model object")
+    }
+    fn visit_map<A: serde::de::MapAccess<'de>>(self, mut map: A) -> Result<FiniteModel, A::Error> {
+        use serde::de::Error;
+        fn once<T, E: Error>(slot: &mut Option<T>, field: &'static str, value: T) -> Result<(), E> {
+            if slot.replace(value).is_some() {
+                return Err(E::duplicate_field(field));
+            }
+            Ok(())
+        }
+        let (mut format, mut version, mut name) = (None::<String>, None::<u32>, None::<String>);
+        let mut values = None::<Vec<Value>>;
+        let mut labels = None::<Vec<String>>;
+        let mut expanded_initial = None::<Part<Vec<Initial>>>;
+        let mut compact_initial = None::<Part<Vec<(usize, usize)>>>;
+        let mut expanded_states = None::<Part<Vec<FiniteState>>>;
+        let mut compact_states = None::<Part<Vec<CompactState>>>;
+        let mut raw_initial = None::<serde_json::Value>;
+        let mut raw_states = None::<serde_json::Value>;
+        while let Some(key) = map.next_key::<String>()? {
+            match key.as_str() {
+                "format" => once(&mut format, "format", map.next_value()?)?,
+                "version" => once(&mut version, "version", map.next_value()?)?,
+                "name" => once(&mut name, "name", map.next_value()?)?,
+                "values" => once(&mut values, "values", map.next_value()?)?,
+                "labels" => once(&mut labels, "labels", map.next_value()?)?,
+                "initial" => match version {
+                    _ if raw_initial.is_some()
+                        || expanded_initial.is_some()
+                        || compact_initial.is_some() =>
+                    {
+                        return Err(A::Error::duplicate_field("initial"));
+                    }
+                    Some(2) => compact_initial = Some(Part::Typed(map.next_value()?)),
+                    Some(_) => expanded_initial = Some(Part::Typed(map.next_value()?)),
+                    None => raw_initial = Some(map.next_value()?),
+                },
+                "states" => match version {
+                    _ if raw_states.is_some()
+                        || expanded_states.is_some()
+                        || compact_states.is_some() =>
+                    {
+                        return Err(A::Error::duplicate_field("states"));
+                    }
+                    Some(2) => compact_states = Some(Part::Typed(map.next_value()?)),
+                    Some(_) => expanded_states = Some(Part::Typed(map.next_value()?)),
+                    None => raw_states = Some(map.next_value()?),
+                },
+                other => return Err(A::Error::unknown_field(other, FIELDS)),
+            }
+        }
+        let format = format.ok_or_else(|| A::Error::missing_field("format"))?;
+        let version = version.ok_or_else(|| A::Error::missing_field("version"))?;
+        let name = name.ok_or_else(|| A::Error::missing_field("name"))?;
+        if version == 2 {
+            let initial = compact_initial
+                .or(raw_initial.map(Part::Raw))
+                .ok_or_else(|| A::Error::missing_field("initial"))?
+                .typed()?;
+            let states = compact_states
+                .or(raw_states.map(Part::Raw))
+                .ok_or_else(|| A::Error::missing_field("states"))?
+                .typed()?;
+            return CompactWire {
+                format,
+                name,
+                values: values.ok_or_else(|| A::Error::missing_field("values"))?,
+                labels: labels.ok_or_else(|| A::Error::missing_field("labels"))?,
+                initial,
+                states,
+            }
+            .expand();
+        }
+        if values.is_some() {
+            return Err(A::Error::unknown_field("values", &FIELDS[..3]));
+        }
+        if labels.is_some() {
+            return Err(A::Error::unknown_field("labels", &FIELDS[..3]));
+        }
+        Ok(FiniteModel {
+            format,
+            version,
+            name,
+            initial: expanded_initial
+                .or(raw_initial.map(Part::Raw))
+                .ok_or_else(|| A::Error::missing_field("initial"))?
+                .typed()?,
+            states: expanded_states
+                .or(raw_states.map(Part::Raw))
+                .ok_or_else(|| A::Error::missing_field("states"))?
+                .typed()?,
+        })
+    }
+}
+
+impl<'de> Deserialize<'de> for FiniteModel {
+    fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        deserializer.deserialize_map(ModelVisitor)
+    }
 }
 
 impl FiniteModel {
