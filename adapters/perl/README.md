@@ -10,4 +10,15 @@ Perl 5.16+。core module (JSON::PP、Math::BigInt) だけを使い、CPAN 依存
 idealis drive --model ../../crates/idealis-cli/tests/specs/stdio-driver/counter.json -- perl -Ilib examples/counter.pl
 ```
 
-`./test.sh` は `prove -Ilib t` を実行する。`IDEALIS_BIN` を設定すると、`examples/counter.pl` (`IDEALIS_EXAMPLE_BUG=1` で故障版) を `idealis drive` で検査する。
+## 並行実行
+
+`idealis drive --concurrent` の `run` op ([プロトコル](../../docs/stdio-driver.md#並行実行---concurrent)) には `run => sub { my ($processes, $case) = @_; ... return \@events }` で応える。`Idealis::Driver::run_forked($processes, sub { my ($action, $process, $index) = @_; ... })` は process ごとに fork し、全員が揃ってから一斉に callback を順に呼び、`CLOCK_MONOTONIC` の invoke / return の時刻を集めて返す。callback は子プロセスで走るので、SUT の状態はファイル・DB・サーバーなどプロセス間で共有される場所に置く。子の STDOUT は STDERR に向け、子は `POSIX::_exit` で終わる (END block は走らない)。
+
+```sh
+idealis drive --model ../../crates/idealis-cli/tests/specs/stdio-driver/frequency-cap.json \
+  --concurrent --processes 3 -- perl -Ilib examples/frequency_cap.pl
+```
+
+`examples/frequency_cap.pl` は上限 2 の frequency cap をファイルと flock で実装する。`IDEALIS_EXAMPLE_RACE=1` で lock を外し、確認と書き込みの間に 2ms 待つ競合版になる。
+
+`./test.sh` は `prove -Ilib t` を実行する。`IDEALIS_BIN` を設定すると、`examples/counter.pl` (`IDEALIS_EXAMPLE_BUG=1` で故障版) と `examples/frequency_cap.pl` (`IDEALIS_EXAMPLE_RACE=1` で競合版、`--concurrent`) を `idealis drive` で検査する。

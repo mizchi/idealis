@@ -16,7 +16,7 @@ fn main() -> ExitCode {
         Some("drive") => drive::run(args),
         _ => Err((
             1,
-            "Usage: idealis tlc [options] spec | idealis tla [-s] [-l] [-stat] spec... | idealis drive --model model.json [--edge-cover|--property|--replay case.json] -- command...".into(),
+            "Usage: idealis tlc [options] spec | idealis tla [-s] [-l] [-stat] spec... | idealis drive --model model.json [--edge-cover|--property|--replay case.json|--concurrent] -- command...".into(),
         )),
     };
     match result {

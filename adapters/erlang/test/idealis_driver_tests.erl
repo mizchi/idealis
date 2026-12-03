@@ -117,3 +117,70 @@ blank_lines_get_no_response_test() ->
     {Reset, Step} = counter(),
     Responses = script([<<"\n">>, <<"  \r\n">>, <<"{\"op\":\"reset\",\"case\":0}\r\n">>], Reset, Step),
     ?assertEqual([#{<<"ok">> => true, <<"observation">> => int(0)}], Responses).
+
+run_line(Processes) ->
+    iolist_to_binary(["{\"op\":\"run\",\"case\":0,\"processes\":",
+                      json:encode(Processes), "}\n"]).
+
+str(S) -> #{<<"type">> => <<"string">>, <<"value">> => S}.
+
+run_without_option_test() ->
+    {Reset, Step} = counter(),
+    [R] = script([run_line([[]])], Reset, Step),
+    ?assertMatch(#{<<"ok">> := false}, R).
+
+run_op_test() ->
+    {Reset, Step} = counter(),
+    Self = self(),
+    Run = fun(Ps, Case) ->
+        Self ! {seen, Ps, Case},
+        [#{process => 0, index => 0, kind => invoke, at => -5},
+         #{process => 0, index => 0, kind => return, at => 7, observation => idealis_value:int(1)}]
+    end,
+    [R] = script([run_line([[str(<<"a">>)], []])], Reset, Step, #{run => Run}),
+    ?assertEqual(#{<<"ok">> => true,
+                   <<"events">> => [#{<<"process">> => 0, <<"index">> => 0,
+                                      <<"kind">> => <<"invoke">>, <<"at">> => <<"-5">>},
+                                    #{<<"process">> => 0, <<"index">> => 0,
+                                      <<"kind">> => <<"return">>, <<"at">> => <<"7">>,
+                                      <<"observation">> => int(1)}]}, R),
+    receive {seen, Ps, Case} ->
+        ?assertEqual(0, Case),
+        ?assertEqual([[idealis_value:string(<<"a">>)], []], Ps)
+    after 0 -> error(not_called)
+    end,
+    Bad = fun(_, _) -> [#{process => 0, index => 0, kind => start, at => 1}] end,
+    [B] = script([run_line([[]])], Reset, Step, #{run => Bad}),
+    ?assertMatch(#{<<"ok">> := false}, B),
+    [C] = script([<<"{\"op\":\"run\",\"case\":0,\"processes\":3}\n">>], Reset, Step, #{run => Run}),
+    ?assertMatch(#{<<"ok">> := false}, C).
+
+run_processes_test() ->
+    Call = fun(Action, #{process := P, index := I}) ->
+        idealis_value:string(iolist_to_binary(
+            [idealis_value:to_native(Action), $@, integer_to_list(P), $., integer_to_list(I)]))
+    end,
+    Events = idealis_driver:run_processes(
+               [[idealis_value:string(<<"a">>), idealis_value:string(<<"b">>)],
+                [idealis_value:string(<<"c">>)]], Call),
+    ?assertEqual(6, length(Events)),
+    At = fun(P, I, K) ->
+        [#{at := T}] = [E || #{process := P0, index := I0, kind := K0} = E <- Events,
+                             P0 =:= P, I0 =:= I, K0 =:= K],
+        T
+    end,
+    [?assert(At(P, I, return) >= At(P, I, invoke)) || {P, I} <- [{0, 0}, {0, 1}, {1, 0}]],
+    ?assert(At(0, 1, invoke) >= At(0, 0, return)),
+    [Obs] = [O || #{process := 0, index := 1, kind := return, observation := O} <- Events],
+    ?assertEqual(idealis_value:string(<<"b@0.1">>), Obs).
+
+run_processes_failure_test() ->
+    Call = fun(Action) ->
+        case idealis_value:to_native(Action) of
+            <<"boom">> -> error(boom);
+            _ -> Action
+        end
+    end,
+    ?assertError({run_processes_failed, [{process, 1, {error, boom}}]},
+                 idealis_driver:run_processes([[idealis_value:string(<<"a">>)],
+                                               [idealis_value:string(<<"boom">>)]], Call)).

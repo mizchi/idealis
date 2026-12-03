@@ -6,7 +6,8 @@
 - [x] `idealis tla` は構文解析と限定した名前・level の検査を行う。検出した式の level 違反を診断し、`-s`、`-l` と v1.7.4 の `-stat` を受け、未対応オプションを拒否する。
 - [ ] TLC/SANY の全オプション・全意味解析・出力形式との完全互換、Java へのフォールバック。
 - [x] `idealis drive` は有限モデルと、標準入出力の Driver プロセス ([プロトコル](../../docs/stdio-driver.md)) を照合する。全遷移被覆 (`--edge-cover`)、idealis-connect の生成と縮小 (`--property`。生成時の最短長を外して縮め直す)、保存 case の再生 (`--replay`) を扱う。matched / passed は0、mismatch / failed は1、Driver・プロトコル・モデルの失敗は2。
-- [ ] Driver プロセスの並行履歴 (invoke / return)、crash からの復旧、case ごとのプロセス再起動。
+- [x] `idealis drive --concurrent` は、Driver に複数の論理 process の操作列を同時に実行させ (`run` op)、返った invoke / return の event を時刻順の `modelt.concurrent-history` にして idealis-core の `check_concurrent` で線形化可能性を調べる。全 action が全到達状態で実行できるモデルに限る。linearizable は0、not-linearizable は1、inconclusive と不正な event は2。
+- [ ] 並行の反例の縮小と再生、応答を得られなかった操作 (unknown / fail / cancel) の event、crash からの復旧、case ごとのプロセス再起動。
 - [ ] TLA+ ソースから直接 Driver を照合する経路 (有限モデル artifact を経由する)。
 
 [実行口](src/main.rs)と[差分の入出力テスト](tests/jsonl.rs)、[Driver 照合のテスト](tests/drive_cli.rs)を参照。

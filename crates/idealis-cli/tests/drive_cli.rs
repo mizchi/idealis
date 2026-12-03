@@ -10,6 +10,14 @@ const COIN_MODEL: &str = concat!(
     "/tests/specs/stdio-driver/coin.json"
 );
 const COIN_DRIVER: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/drivers/coin.pl");
+const CAP_MODEL: &str = concat!(
+    env!("CARGO_MANIFEST_DIR"),
+    "/tests/specs/stdio-driver/frequency-cap.json"
+);
+const CAP_DRIVER: &str = concat!(
+    env!("CARGO_MANIFEST_DIR"),
+    "/tests/drivers/frequency_cap.pl"
+);
 const IDLE_MODEL: &str = concat!(
     env!("CARGO_MANIFEST_DIR"),
     "/tests/specs/stdio-driver/idle.json"
@@ -33,6 +41,7 @@ fn drive_with(model: &str, driver: &str, args: &[&str], env: &[(&str, &str)]) ->
         .args(args)
         .args(["--", "perl", driver]);
     cmd.env_remove("IDEALIS_EXAMPLE_BUG")
+        .env_remove("IDEALIS_EXAMPLE_RACE")
         .env_remove("IDEALIS_DRIVER_FAIL");
     for (k, v) in env {
         cmd.env(k, v);
@@ -331,4 +340,108 @@ fn a_model_without_transitions_still_checks_the_reset() {
     let rep = report(&r);
     assert_eq!(rep["cases"], 1);
     assert_eq!(rep["transitions"], 0);
+}
+
+fn concurrent(args: &[&str], env: &[(&str, &str)]) -> Run {
+    let mut all = vec!["--concurrent"];
+    all.extend_from_slice(args);
+    drive_with(CAP_MODEL, CAP_DRIVER, &all, env)
+}
+
+#[test]
+fn concurrent_passes_a_linearizable_driver() {
+    let r = concurrent(&["--processes", "3", "--length", "4", "--cases", "32"], &[]);
+    assert_eq!(r.code, Some(0), "{}{}", r.stdout, r.stderr);
+    let rep = report(&r);
+    assert_eq!(rep["mode"], "concurrent");
+    assert_eq!(rep["status"], "linearizable");
+    assert_eq!(rep["cases"], 32);
+    assert_eq!(rep["processes"], 3);
+    assert!(rep.get("counterexample").is_none());
+}
+
+#[test]
+fn concurrent_reports_a_lost_update_as_not_linearizable() {
+    let dir = temp_dir("concurrent-race");
+    let out = dir.join("report.json");
+    let r = concurrent(
+        &["--processes", "3", "--report", out.to_str().unwrap()],
+        &[("IDEALIS_EXAMPLE_RACE", "1")],
+    );
+    assert_eq!(r.code, Some(1), "{}{}", r.stdout, r.stderr);
+    let rep = report(&r);
+    assert_eq!(rep["status"], "not-linearizable");
+    let saved: serde_json::Value = serde_json::from_slice(&std::fs::read(&out).unwrap()).unwrap();
+    assert_eq!(saved, rep);
+    let cx = &rep["counterexample"];
+    assert_eq!(cx["processes"].as_array().unwrap().len(), 3);
+    let h = &cx["history"];
+    assert_eq!(h["format"], "modelt.concurrent-history");
+    assert_eq!(h["model"], "frequency-cap");
+    assert_eq!(h["initial"]["value"], "0");
+    let events = h["events"].as_array().unwrap();
+    let ops: usize = cx["processes"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|p| p.as_array().unwrap().len())
+        .sum();
+    assert_eq!(
+        events.len(),
+        2 * ops,
+        "one invoke and one return per action"
+    );
+    // Real-time order: the driver listed the events backwards, the host sorted them.
+    assert_eq!(events[0]["kind"], "invoke");
+    assert_eq!(events[events.len() - 1]["kind"], "return");
+}
+
+#[test]
+fn concurrent_runs_are_reproducible_from_the_seed() {
+    let env = [("IDEALIS_EXAMPLE_RACE", "1")];
+    let a = report(&concurrent(&["--seed", "7"], &env));
+    let b = report(&concurrent(&["--seed", "7"], &env));
+    assert_eq!(a, b);
+}
+
+#[test]
+fn concurrent_needs_every_action_enabled_everywhere() {
+    // The bounded counter cannot dec at 0 or inc at 3.
+    assert_host_error(
+        &drive(&["--concurrent"], &[]),
+        "enabled in every reachable state",
+    );
+}
+
+#[test]
+fn concurrent_reports_an_exhausted_node_budget_as_inconclusive() {
+    let r = concurrent(
+        &["--processes", "4", "--length", "4", "--max-nodes", "1"],
+        &[],
+    );
+    assert_eq!(r.code, Some(2), "{}{}", r.stdout, r.stderr);
+    assert_eq!(report(&r)["status"], "inconclusive");
+}
+
+#[test]
+fn concurrent_driver_faults_are_errors() {
+    for (fault, needle) in [
+        ("run", "run failure requested"),
+        ("run-no-return", "miss the invoke or return"),
+        ("run-early", "returns before it is invoked"),
+        ("run-bad-obs", "not a portable value"),
+    ] {
+        assert_host_error(&concurrent(&[], &[("IDEALIS_DRIVER_FAIL", fault)]), needle);
+    }
+    // A sequential-only driver answers the unknown op with ok:false.
+    let r = drive_with(CAP_MODEL, DRIVER, &["--concurrent"], &[]);
+    assert_host_error(&r, "unknown op run");
+}
+
+#[test]
+fn concurrent_options_are_checked() {
+    assert_host_error(&concurrent(&["--processes", "0"], &[]), "--processes");
+    assert_host_error(&concurrent(&["--processes", "65"], &[]), "--processes");
+    assert_host_error(&concurrent(&["--length", "0"], &[]), "--length");
+    assert_host_error(&concurrent(&["--max-nodes", "0"], &[]), "--max-nodes");
 }

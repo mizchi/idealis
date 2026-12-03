@@ -1,0 +1,100 @@
+{
+  "format": "modelt.finite-model",
+  "version": 1,
+  "name": "frequency-cap",
+  "initial": [
+    {
+      "key": "0",
+      "observation": {
+        "type": "int",
+        "value": "0"
+      }
+    }
+  ],
+  "states": [
+    {
+      "key": "0",
+      "violations": [],
+      "transitions": [
+        {
+          "action": {
+            "type": "string",
+            "value": "request"
+          },
+          "target": "1",
+          "observation": {
+            "type": "string",
+            "value": "served"
+          }
+        },
+        {
+          "action": {
+            "type": "string",
+            "value": "read"
+          },
+          "target": "0",
+          "observation": {
+            "type": "int",
+            "value": "0"
+          }
+        }
+      ]
+    },
+    {
+      "key": "1",
+      "violations": [],
+      "transitions": [
+        {
+          "action": {
+            "type": "string",
+            "value": "request"
+          },
+          "target": "2",
+          "observation": {
+            "type": "string",
+            "value": "served"
+          }
+        },
+        {
+          "action": {
+            "type": "string",
+            "value": "read"
+          },
+          "target": "1",
+          "observation": {
+            "type": "int",
+            "value": "1"
+          }
+        }
+      ]
+    },
+    {
+      "key": "2",
+      "violations": [],
+      "transitions": [
+        {
+          "action": {
+            "type": "string",
+            "value": "request"
+          },
+          "target": "2",
+          "observation": {
+            "type": "string",
+            "value": "rejected"
+          }
+        },
+        {
+          "action": {
+            "type": "string",
+            "value": "read"
+          },
+          "target": "2",
+          "observation": {
+            "type": "int",
+            "value": "2"
+          }
+        }
+      ]
+    }
+  ]
+}

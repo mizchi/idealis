@@ -17,6 +17,8 @@ idealis drive --model counter.json -- php driver.php                  # 全遷�
 idealis drive --model counter.json --property --seed 1 --cases 128 \
   --min-length 16 --max-length 128 --report out.json -- perl driver.pl  # 長い列 + 縮小
 idealis drive --model counter.json --replay case.json -- escript driver  # 保存した反例を再生
+idealis drive --model frequency-cap.json --concurrent --processes 3 \
+  --length 3 --seed 1 -- php driver.php                                # 並行実行の履歴を線形化可能性で検査
 ```
 
 各 case は 1 操作ずつモデルと照合し、最初の不一致で止める。応答は `--timeout <ms>` (既定 30000) 以内に返らなければ Driver を止めて終了コード 2 にする。

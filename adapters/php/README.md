@@ -32,6 +32,21 @@ idealis drive --model crates/idealis-cli/tests/specs/stdio-driver/counter.json -
 
 stdout はプロトコル専用なので、ログは stderr に書く。`Driver::run` は stdin の EOF で 0 を返す。
 
+## 並行実行
+
+`idealis drive --concurrent` の `run` op ([プロトコル](../../docs/stdio-driver.md#並行実行---concurrent)) には、`Driver::run` の名前付き引数 `run:` で応える。`Driver::runForked($processes, $call)` は process ごとに `pcntl_fork` し (pcntl と posix 拡張が必要)、全員が揃ってから一斉に `$call($action, $process, $index)` を順に呼び、`hrtime(true)` の invoke / return の時刻を集めて返す。`$call` は子プロセスで走るので、SUT の状態はファイル・DB・サーバーなどプロセス間で共有される場所に置き、接続は `$call` の中で開く。子の `echo` は stderr に流し、子は SIGKILL で自分を終えるので shutdown 関数やデストラクタは子では走らない。
+
+```php
+exit(Driver::run($reset, $step, run: fn (array $processes): array => Driver::runForked($processes, $step)));
+```
+
+```sh
+idealis drive --model crates/idealis-cli/tests/specs/stdio-driver/frequency-cap.json \
+  --concurrent --processes 3 -- php adapters/php/examples/frequency_cap.php
+```
+
+`examples/frequency_cap.php` は上限 2 の frequency cap をファイルと flock で実装する。`IDEALIS_EXAMPLE_RACE=1` で lock を外し、確認と書き込みの間に 2ms 待つ競合版になる。
+
 ## 値
 
 `Idealis\Value` は [portable value](../../docs/portable-core.md#値とトレース) の immutable な表現で、生成時に検証と正規化をする。
@@ -56,4 +71,4 @@ adapters/php/test.sh                                   # 単体テスト (Value�
 IDEALIS_BIN=target/release/idealis adapters/php/test.sh  # counter example を idealis drive で検査
 ```
 
-`IDEALIS_BIN` を渡すと、正常版が edge-cover / property で終了コード 0、`IDEALIS_EXAMPLE_BUG=1` の故障版が 1 になることを確認する。PHP が無ければ `nix shell nixpkgs#php -c adapters/php/test.sh`。
+`IDEALIS_BIN` を渡すと、正常版が edge-cover / property で終了コード 0、`IDEALIS_EXAMPLE_BUG=1` の故障版が 1 になること、frequency cap の正常版が `--concurrent` で 0、`IDEALIS_EXAMPLE_RACE=1` の競合版が 1 になることを確認する。PHP が無ければ `nix shell nixpkgs#php -c adapters/php/test.sh`。

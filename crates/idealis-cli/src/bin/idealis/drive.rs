@@ -3,6 +3,8 @@
 //! returns observations; this host owns checking (idealis-core) and generation/shrinking
 //! (idealis-connect).
 
+mod concurrent;
+
 use crate::Result;
 use idealis_connect::{Case, Effect, Generator, Phase, Plan, Session, TestStatus, Verdict};
 use idealis_core::{
@@ -18,7 +20,7 @@ use std::process::{Child, ChildStdin, Command, ExitStatus, Stdio};
 use std::sync::mpsc::{Receiver, RecvTimeoutError, channel};
 use std::time::{Duration, Instant};
 
-const USAGE: &str = "Usage: idealis drive --model model.json [--edge-cover | --property [--seed N] [--cases N] [--min-length N] [--max-length N] [--max-shrink-checks N] | --replay case.json] [--timeout ms] [--report path] -- command [args...]";
+const USAGE: &str = "Usage: idealis drive --model model.json [--edge-cover | --property [--seed N] [--cases N] [--min-length N] [--max-length N] [--max-shrink-checks N] | --replay case.json | --concurrent [--processes N] [--length N] [--seed N] [--cases N] [--max-nodes N]] [--timeout ms] [--report path] -- command [args...]";
 
 /// How long an abandoned driver gets to exit after its stdin closes before it is killed.
 const CLEANUP_GRACE: Duration = Duration::from_secs(2);
@@ -30,6 +32,7 @@ enum Mode {
     EdgeCover,
     Property,
     Replay(String),
+    Concurrent,
 }
 
 struct Options {
@@ -40,6 +43,9 @@ struct Options {
     min_length: usize,
     max_length: usize,
     max_shrink_checks: u32,
+    processes: usize,
+    length: usize,
+    max_nodes: u32,
     timeout: Duration,
     report: Option<String>,
     command: Vec<String>,
@@ -68,6 +74,9 @@ fn parse(mut args: impl Iterator<Item = String>) -> Result<Options> {
         min_length: 0,
         max_length: 64,
         max_shrink_checks: 512,
+        processes: 2,
+        length: 3,
+        max_nodes: 100_000,
         timeout: Duration::from_millis(30_000),
         report: None,
         command: vec![],
@@ -77,6 +86,10 @@ fn parse(mut args: impl Iterator<Item = String>) -> Result<Options> {
             "--model" => o.model = args.next().ok_or_else(|| usage("--model needs a path"))?,
             "--edge-cover" => o.mode = Mode::EdgeCover,
             "--property" => o.mode = Mode::Property,
+            "--concurrent" => o.mode = Mode::Concurrent,
+            "--processes" => o.processes = number("--processes", args.next())?,
+            "--length" => o.length = number("--length", args.next())?,
+            "--max-nodes" => o.max_nodes = number("--max-nodes", args.next())?,
             "--replay" => {
                 o.mode = Mode::Replay(args.next().ok_or_else(|| usage("--replay needs a path"))?)
             }
@@ -112,6 +125,18 @@ fn parse(mut args: impl Iterator<Item = String>) -> Result<Options> {
     }
     if o.seed == 0 {
         return Err(usage("--seed must be 1 or more"));
+    }
+    if !(1..=concurrent::MAX_PROCESSES).contains(&o.processes) {
+        return Err(usage(&format!(
+            "--processes must be between 1 and {}",
+            concurrent::MAX_PROCESSES
+        )));
+    }
+    if o.length == 0 {
+        return Err(usage("--length must be 1 or more"));
+    }
+    if o.max_nodes == 0 {
+        return Err(usage("--max-nodes must be 1 or more"));
     }
     Ok(o)
 }
@@ -644,6 +669,7 @@ pub fn run(args: impl Iterator<Item = String>) -> Result<u8> {
         Mode::EdgeCover => run_edge_cover(&mut checker, &model)?,
         Mode::Replay(path) => run_replay(&mut checker, &model.name, path)?,
         Mode::Property => run_property(&mut checker, &model, &o)?,
+        Mode::Concurrent => concurrent::run(&mut checker, &model, &o)?,
     };
     checker.driver.close()?;
     let text = serde_json::to_string_pretty(&report).expect("serializable report");
