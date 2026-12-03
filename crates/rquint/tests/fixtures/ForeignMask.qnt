@@ -14,3 +14,4 @@ module ForeignMask {
   action step = local' = local
   val safe = local == 0
 }
+module SameName { import X as X }

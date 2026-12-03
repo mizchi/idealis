@@ -5,7 +5,7 @@
 ## 対応済み
 
 - [x] 平坦化した1 moduleの`var`・`val`・`def`・`action`・型定義。`init`・`step`と名前を指定した不変条件を`INIT`・`NEXT`・`INVARIANT`にする（0089）。
-- [x] `translate_entry` は型検査済みの未平坦化 bundle の `main`・名前解決表と検査対象から、必要な定義のみを選ぶ。直接の修飾 import とその連鎖に対応し、同じ名前空間の同じ定義は一度だけリンクする。`q::inv` は否定を含むコンパイル済みの不変条件を保つ（[統合テスト](tests/entry.rs)）。
+- [x] `translate_entry` は型検査済みの未平坦化 bundle の `main`・名前解決表と検査対象から、必要な定義のみを選ぶ。直接の修飾 import とその連鎖に対応し、同じ名前空間の同じ定義は一度だけリンクする。`init`・`step`・不変条件に直接指定する定義は引数なしに限るが、その定義からは引数付き定義を呼び出せる。`q::inv` は否定を含むコンパイル済みの不変条件を保つ（[統合テスト](tests/entry.rs)）。
 - [x] 論理・整数・比較・`ite`、集合（和・積・差・`map`・`filter`・量化・`to`・`powerset`・`flatten`・`size`）、list（`nth`の0始まりの添字・`append`・`concat`・`head`・`tail`・`length`）、tuple、record、map（`mapBy`・`get`・`set`・`put`・`keys`）（0089）。
 - [x] 集合の`fold`（`CHOOSE`の順）とlistの`foldl`を、LETの中の`RECURSIVE`演算子で書く（0089）。
 - [x] sum typeの値を`[tag, value]`のrecordにし、`match`を`CASE`にする。`nondet`の`oneOf`は`\E`、`all`・`any`は`/\`・`\/`（0089）。

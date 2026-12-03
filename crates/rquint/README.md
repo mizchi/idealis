@@ -42,5 +42,7 @@ shares a definition only within the same qualified import path. A reached
 stateful import with a partially referenced state vector is refused. An
 omitted import must be provably stateless, including its own imports. A
 module source potentially masked by an alias from a different module is
-refused rather than guessed. Direct qualified entry names are supported. This
-API is opt-in; it does not change `translate`, `to_alloy` or Quint's CLI.
+refused rather than guessed. A direct `import M as M` does not itself change
+that binding. Init, step and invariant names may be qualified, but must select
+definitions that take no arguments. They can call parameterized definitions.
+This API is opt-in; it does not change `translate`, `to_alloy` or Quint's CLI.

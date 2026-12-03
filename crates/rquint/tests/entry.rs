@@ -16,23 +16,27 @@ fn outcome(property: &str) -> (String, usize) {
 }
 
 fn check(out: rquint::Translation) -> (String, usize) {
-    let program = idealis_core::compile_tla_with_options(
+    let r = check_result(out).unwrap();
+    (r.status, r.states)
+}
+
+fn check_result(
+    out: rquint::Translation,
+) -> Result<idealis_core::SafetyResult, idealis_core::CoreError> {
+    idealis_core::compile_tla_with_options(
         &out.source,
         &out.config,
         idealis_core::CompileOptions {
             irVersion: idealis_core::IrVersion::V2,
         },
     )
-    .unwrap();
-    let r = program
-        .check(idealis_core::SafetyBounds {
-            max_depth: 8,
-            max_states: 32,
-            max_work: 100_000,
-            max_temporal_nodes: None,
-        })
-        .unwrap();
-    (r.status, r.states)
+    .unwrap()
+    .check(idealis_core::SafetyBounds {
+        max_depth: 8,
+        max_states: 32,
+        max_work: 100_000,
+        max_temporal_nodes: None,
+    })
 }
 
 #[test]
@@ -92,6 +96,46 @@ fn shared_stateful_actions_keep_separate_initial_and_transition_forms() {
 }
 
 #[test]
+fn parameterized_definitions_cannot_be_selected_as_command_roots() {
+    let root = "Left::setTo";
+    let input = include_str!("fixtures/stateful.json");
+    for selected in [
+        Options {
+            init: root.into(),
+            ..options("safe")
+        },
+        Options {
+            step: root.into(),
+            ..options("safe")
+        },
+        options(root),
+    ] {
+        let error = translate_entry(input, &selected).unwrap_err();
+        assert_eq!(
+            error.0,
+            "unsupported Quint construct: command root Left::setTo requires arguments"
+        );
+    }
+}
+
+#[test]
+fn initializing_one_alias_does_not_initialize_the_other() {
+    let input = include_str!("fixtures/aliased-state.json");
+    for (init, missing) in [("init", "Right_x"), ("other", "Left_x")] {
+        let selected = Options {
+            init: init.into(),
+            ..options("safe")
+        };
+        let linked = translate_entry(input, &selected).unwrap();
+        let error = check_result(linked).unwrap_err();
+        assert_eq!(
+            error.message,
+            format!("Incomplete safety state in action q_entryInit0; unassigned: {missing}")
+        );
+    }
+}
+
+#[test]
 fn unary_named_set_operator_checks_both_verdicts() {
     let input = include_str!("fixtures/operators.json");
     assert_eq!(
@@ -145,19 +189,33 @@ fn long_ordered_choices_under_lexical_bindings_fit_the_native_parser() {
 fn skipped_definitions_cannot_hide_an_uninitialized_imported_state_variable() {
     let bundles: Value =
         serde_json::from_str(include_str!("fixtures/import-boundaries.json")).unwrap();
-    for main in ["Unused", "ForeignMask"] {
-        assert!(
-            translate_entry(&bundles[main].to_string(), &options("safe")).is_err(),
-            "{main}"
-        );
-    }
-    let mut no_witness = bundles["ForeignMask"].clone();
-    no_witness["table"].as_object_mut().unwrap().remove("17");
-    no_witness["modules"][3]["declarations"]
+    assert!(translate_entry(&bundles["Unused"].to_string(), &options("safe")).is_err());
+    let foreign = &bundles["ForeignMask"];
+    let mut no_witness = foreign.clone();
+    let module = no_witness["modules"]
         .as_array_mut()
         .unwrap()
-        .retain(|d| d["name"] != "dead");
-    assert!(translate_entry(&no_witness.to_string(), &options("safe")).is_err());
+        .iter_mut()
+        .find(|m| m["name"] == "ForeignMask")
+        .unwrap();
+    let declarations = module["declarations"].as_array_mut().unwrap();
+    let dead = declarations
+        .iter()
+        .position(|d| d["name"] == "dead")
+        .unwrap();
+    let reference = declarations.remove(dead)["expr"]["id"].to_string();
+    no_witness["table"]
+        .as_object_mut()
+        .unwrap()
+        .remove(&reference)
+        .unwrap();
+    for input in [foreign, &no_witness] {
+        let refusal = translate_entry(&input.to_string(), &options("safe")).unwrap_err();
+        assert_eq!(
+            refusal.0,
+            "unsupported Quint construct: module X may be masked by a foreign import"
+        );
+    }
 }
 
 #[test]
@@ -231,22 +289,7 @@ fn import_sources_are_bound_in_compiler_order_not_id_order() {
             .lines()
             .any(|line| line == "Skipped_check == Skipped_x")
     );
-    let program = idealis_core::compile_tla_with_options(
-        &linked.source,
-        &linked.config,
-        idealis_core::CompileOptions {
-            irVersion: idealis_core::IrVersion::V2,
-        },
-    )
-    .unwrap();
-    let error = program
-        .check(idealis_core::SafetyBounds {
-            max_depth: 8,
-            max_states: 32,
-            max_work: 100_000,
-            max_temporal_nodes: None,
-        })
-        .unwrap_err();
+    let error = check_result(linked).unwrap_err();
     assert_eq!(
         error.message,
         "Incomplete safety state in action q_init; unassigned: Skipped_x"

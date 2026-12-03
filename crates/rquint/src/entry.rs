@@ -153,12 +153,13 @@ impl<'ir> Linker<'ir> {
         for module in array(ir, "modules")? {
             let id = id(module)?;
             let module_name = name(module, "name")?;
-            for alias in module["declarations"]
-                .as_array()
-                .into_iter()
-                .flatten()
-                .filter_map(|decl| decl.get("qualifiedName").and_then(Value::as_str))
-            {
+            for decl in module["declarations"].as_array().into_iter().flatten() {
+                let Some(alias) = decl.get("qualifiedName").and_then(Value::as_str) else {
+                    continue;
+                };
+                if Import::read(decl).is_ok_and(|import| import.module == alias) {
+                    continue;
+                }
                 alias_owners.entry(alias).or_default().insert(id);
             }
             if modules.insert(id, module).is_some()
@@ -393,11 +394,13 @@ impl<'ir> Linker<'ir> {
             result.ok_or_else(missing)?
         };
         let origin = self.namespaces[namespace].module;
-        if !matches!(
-            self.headers[&origin].by_id[&id].kind,
-            DeclarationKind::Def(_)
-        ) {
+        let declaration = self.headers[&origin].by_id[&id];
+        if !matches!(declaration.kind, DeclarationKind::Def(_)) {
             return Err(missing());
+        }
+        let expr = &declaration.value["expr"];
+        if expr["kind"] == "lambda" && !array(expr, "params")?.is_empty() {
+            return unsupported(format!("command root {name} requires arguments"));
         }
         let index = self.schedule(Binding { namespace, id })?;
         Ok(self.nodes[index].name.clone())

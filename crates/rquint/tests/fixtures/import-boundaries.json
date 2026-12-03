@@ -1255,6 +1255,13 @@
         ]
       },
       {
+        "id": 33,
+        "name": "SameName",
+        "declarations": [
+          { "id": 32, "kind": "import", "protoName": "X", "qualifiedName": "X" }
+        ]
+      },
+      {
         "id": 31,
         "name": "ForeignMask",
         "declarations": [
@@ -1330,15 +1337,15 @@
             }
           },
           {
-            "id": 34,
+            "id": 36,
             "kind": "def",
             "name": "q::inv",
             "qualifier": "val",
             "expr": {
-              "id": 33,
+              "id": 35,
               "kind": "app",
               "opcode": "and",
-              "args": [{ "id": 32, "kind": "name", "name": "safe" }]
+              "args": [{ "id": 34, "kind": "name", "name": "safe" }]
             }
           }
         ]
@@ -1493,7 +1500,7 @@
         },
         "depth": 0
       },
-      "32": {
+      "34": {
         "id": 30,
         "kind": "def",
         "name": "safe",
@@ -1509,16 +1516,16 @@
         },
         "depth": 0
       },
-      "34": {
-        "id": 34,
+      "36": {
+        "id": 36,
         "kind": "def",
         "name": "q::inv",
         "qualifier": "val",
         "expr": {
-          "id": 33,
+          "id": 35,
           "kind": "app",
           "opcode": "and",
-          "args": [{ "id": 32, "kind": "name", "name": "safe" }]
+          "args": [{ "id": 34, "kind": "name", "name": "safe" }]
         },
         "depth": 0
       }
