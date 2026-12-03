@@ -1,0 +1,279 @@
+{
+  "cold": {
+    "normal/none": {
+      "samples": 5,
+      "runtimeMs": 0.078,
+      "compileMs": 1068.983,
+      "instantiateMs": 0.15,
+      "totalMs": 1069.209
+    },
+    "normal/dir-empty": {
+      "samples": 5,
+      "runtimeMs": 0.079,
+      "compileMs": 1042.516,
+      "instantiateMs": 0.12,
+      "totalMs": 1042.712
+    },
+    "normal/dir-warm": {
+      "samples": 5,
+      "runtimeMs": 0.074,
+      "compileMs": 34.416,
+      "instantiateMs": 0.112,
+      "totalMs": 34.592
+    },
+    "race/none": {
+      "samples": 3,
+      "runtimeMs": 0.561,
+      "compileMs": 17018.148,
+      "instantiateMs": 0.655,
+      "totalMs": 17019.339
+    },
+    "race/dir-empty": {
+      "samples": 3,
+      "runtimeMs": 0.561,
+      "compileMs": 17172.588,
+      "instantiateMs": 0.717,
+      "totalMs": 17174.307
+    },
+    "race/dir-warm": {
+      "samples": 3,
+      "runtimeMs": 0.537,
+      "compileMs": 396.995,
+      "instantiateMs": 0.565,
+      "totalMs": 398.116
+    }
+  },
+  "second": {
+    "normal/no-cache": 1082.204,
+    "normal/memory-cache": 32.764,
+    "race/no-cache": 17854.44,
+    "race/memory-cache": 338.209
+  },
+  "warm": {
+    "counter-edges": {
+      "shared": {
+        "totalMs": 1.139,
+        "driverMs": 0.024,
+        "corePerPathUs": 111.567,
+        "coreShare": 0.979
+      },
+      "reload": {
+        "totalMs": 2.135,
+        "driverMs": 0.024,
+        "corePerPathUs": 210.863,
+        "coreShare": 0.988
+      },
+      "finite": {
+        "totalMs": 1.892,
+        "driverMs": 0.025,
+        "corePerPathUs": 186.773,
+        "coreShare": 0.987
+      },
+      "new-core": {
+        "totalMs": 9337.748,
+        "driverMs": 0.056,
+        "corePerPathUs": 933769.179,
+        "coreShare": 1
+      },
+      "native-proto": {
+        "totalMs": 0.943,
+        "driverMs": 0.037,
+        "corePerPathUs": 90.638,
+        "coreShare": 0.96
+      },
+      "histories-wasm": {
+        "totalMs": 0.607,
+        "driverMs": 0,
+        "corePerPathUs": 60.75,
+        "coreShare": 1
+      },
+      "histories-native": {
+        "totalMs": 0.196,
+        "driverMs": 0,
+        "corePerPathUs": 19.644,
+        "coreShare": 1
+      }
+    },
+    "counter-walks": {
+      "shared": {
+        "totalMs": 116.007,
+        "driverMs": 3.995,
+        "corePerPathUs": 560.224,
+        "coreShare": 0.965
+      },
+      "reload": {
+        "totalMs": 145.378,
+        "driverMs": 4.145,
+        "corePerPathUs": 706.338,
+        "coreShare": 0.971
+      },
+      "finite": {
+        "totalMs": 137.298,
+        "driverMs": 4.114,
+        "corePerPathUs": 666.321,
+        "coreShare": 0.971
+      },
+      "native-proto": {
+        "totalMs": 85.842,
+        "driverMs": 5.278,
+        "corePerPathUs": 404.841,
+        "coreShare": 0.938
+      },
+      "histories-wasm": {
+        "totalMs": 53.719,
+        "driverMs": 0,
+        "corePerPathUs": 268.593,
+        "coreShare": 1
+      },
+      "histories-native": {
+        "totalMs": 11.878,
+        "driverMs": 0,
+        "corePerPathUs": 59.389,
+        "coreShare": 1
+      }
+    },
+    "ring-walks": {
+      "shared": {
+        "totalMs": 284.761,
+        "driverMs": 9.825,
+        "corePerPathUs": 1374.595,
+        "coreShare": 0.966
+      },
+      "reload": {
+        "totalMs": 1693.142,
+        "driverMs": 10.175,
+        "corePerPathUs": 8414.286,
+        "coreShare": 0.994
+      },
+      "finite": {
+        "totalMs": 1678.49,
+        "driverMs": 10.207,
+        "corePerPathUs": 8334.262,
+        "coreShare": 0.994
+      },
+      "native-proto": {
+        "totalMs": 213.007,
+        "driverMs": 12.289,
+        "corePerPathUs": 1001.821,
+        "coreShare": 0.94
+      },
+      "histories-wasm": {
+        "totalMs": 132.544,
+        "driverMs": 0,
+        "corePerPathUs": 662.722,
+        "coreShare": 1
+      },
+      "histories-native": {
+        "totalMs": 26.131,
+        "driverMs": 0,
+        "corePerPathUs": 130.656,
+        "coreShare": 1
+      }
+    },
+    "ring-negative": {
+      "shared": {
+        "totalMs": 63.216,
+        "driverMs": 1.003,
+        "corePerPathUs": 311.183,
+        "coreShare": 0.984
+      },
+      "reload": {
+        "totalMs": 1702.846,
+        "driverMs": 1.482,
+        "corePerPathUs": 8506.337,
+        "coreShare": 0.999
+      },
+      "finite": {
+        "totalMs": 1718.647,
+        "driverMs": 1.66,
+        "corePerPathUs": 8583.713,
+        "coreShare": 0.999
+      },
+      "native-proto": {
+        "totalMs": 66.825,
+        "driverMs": 2.058,
+        "corePerPathUs": 323.835,
+        "coreShare": 0.969
+      },
+      "histories-wasm": {
+        "totalMs": 24.685,
+        "driverMs": 0,
+        "corePerPathUs": 123.426,
+        "coreShare": 1
+      },
+      "histories-native": {
+        "totalMs": 4.686,
+        "driverMs": 0,
+        "corePerPathUs": 23.429,
+        "coreShare": 1
+      }
+    }
+  },
+  "warmRace": {
+    "counter-walks": {
+      "shared": {
+        "totalMs": 849.799,
+        "driverMs": 72.673,
+        "corePerPathUs": 3885.632,
+        "coreShare": 0.912
+      }
+    },
+    "ring-walks": {
+      "shared": {
+        "totalMs": 1744.889,
+        "driverMs": 151.227,
+        "corePerPathUs": 7955.572,
+        "coreShare": 0.91
+      }
+    }
+  },
+  "fixed": {
+    "wasmUsPerCall": 9.018,
+    "nativeUsPerCall": 9.762
+  },
+  "ratios": {
+    "counter-edges": {
+      "reload/shared": 1.89,
+      "finite/shared": 1.674,
+      "new-core/shared": 8369.582,
+      "native-proto/shared": 0.812,
+      "kernel native/wasm": 0.323
+    },
+    "counter-walks": {
+      "reload/shared": 1.261,
+      "finite/shared": 1.189,
+      "native-proto/shared": 0.723,
+      "kernel native/wasm": 0.221
+    },
+    "ring-walks": {
+      "reload/shared": 6.121,
+      "finite/shared": 6.063,
+      "native-proto/shared": 0.729,
+      "kernel native/wasm": 0.197
+    },
+    "ring-negative": {
+      "reload/shared": 27.335,
+      "finite/shared": 27.584,
+      "native-proto/shared": 1.041,
+      "kernel native/wasm": 0.19
+    }
+  },
+  "criteria": {
+    "cacheRatio": {
+      "normal": 0.032,
+      "race": 0.023
+    },
+    "startupOverPath": 777.8,
+    "nativeRatios": [
+      0.812,
+      0.723,
+      0.729,
+      1.041
+    ]
+  },
+  "decisions": {
+    "compileCache": true,
+    "processShare": true,
+    "nativeCore": false
+  }
+}
