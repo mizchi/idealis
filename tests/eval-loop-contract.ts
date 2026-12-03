@@ -4,7 +4,12 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { compareTrials } from "../evals/experiments/benchmark.js";
 import { parsePlan } from "../evals/experiments/protocol.js";
-import { readPlan, runEvaluation } from "../evals/experiments/runner.js";
+import {
+  readPlan,
+  runEvaluation,
+  sourceFingerprint,
+  sourcePathspecs,
+} from "../evals/experiments/runner.js";
 
 export const registerEvalLoopContract = (
   test: (name: string, run: () => void | Promise<void>) => unknown,
@@ -83,6 +88,26 @@ export const registerEvalLoopContract = (
     } finally {
       await rm(root, { recursive: true });
     }
+  });
+
+  test("dirty paths are scanned only where the source digest reads", async () => {
+    const { files } = await sourceFingerprint();
+    assert.ok(files.length > 0);
+    const covered = (path: string) =>
+      sourcePathspecs.some((spec) =>
+        spec.startsWith(":(glob)")
+          ? new RegExp(
+              `^${spec
+                .slice(":(glob)".length)
+                .replaceAll(".", "\\.")
+                .replaceAll("*", "[^/]*")}$`,
+            ).test(path)
+          : path === spec || path.startsWith(`${spec}/`),
+      );
+    assert.deepEqual(
+      files.map((file) => file.path).filter((path) => !covered(path)),
+      [],
+    );
   });
 
   test("method comparison keeps improvements, regressions and broken controls distinct", () => {

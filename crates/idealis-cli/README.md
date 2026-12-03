@@ -25,6 +25,15 @@ idealis drive --model frequency-cap.json --concurrent --processes 3 \
 
 各 case は 1 操作ずつモデルと照合し、最初の不一致で止める。応答は `--timeout <ms>` (既定 30000) 以内に返らなければ Driver を止めて終了コード 2 にする。
 
+`idealis mutate` は、モデルの変異体 (初期状態・遷移先・観測を変えたもの、遷移を消したもの) を列挙し、同じ照合が変異体をいくつ殺すかを数える。照合の判別力を測るもので、実装のバグを数えるものではない。[変異体と照合の判別力](../../docs/model-mutants.md)。
+
+```sh
+idealis mutate list counter.json                                      # 変異体と分類 (distinguishable / undetectable / equivalent / unknown)
+idealis mutate run counter.json -- perl driver.pl                     # 各変異体を edge-cover で照合し、killed / survived を数える
+idealis mutate run counter.json --property --seed 1 --cases 64 \
+  --max-mutants 20 --min-score 0.9 -- perl driver.pl                  # 標本と下限
+```
+
 [ライブラリとプロトコル](../idealis-connect/README.md) · [対応範囲](SUPPORT.md)
 
 ## TLA+ ファイルを検査する

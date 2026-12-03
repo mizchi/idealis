@@ -28,16 +28,16 @@ const CLEANUP_GRACE: Duration = Duration::from_secs(2);
 const SIGNATURE_LIMIT: usize = 256;
 const MAX_WORK: u32 = 50_000_000;
 
-enum Mode {
+pub(crate) enum Mode {
     EdgeCover,
     Property,
     Replay(String),
     Concurrent,
 }
 
-struct Options {
-    model: String,
-    mode: Mode,
+pub(crate) struct Options {
+    pub(crate) model: String,
+    pub(crate) mode: Mode,
     seed: u32,
     cases: u32,
     min_length: usize,
@@ -78,7 +78,7 @@ fn limit(name: &str, v: Option<String>, field: fn(&Limits) -> u32) -> Result<u32
     Ok(value as u32)
 }
 
-fn parse(mut args: impl Iterator<Item = String>) -> Result<Options> {
+pub(crate) fn parse(mut args: impl Iterator<Item = String>) -> Result<Options> {
     let mut o = Options {
         model: String::new(),
         mode: Mode::EdgeCover,
@@ -678,12 +678,15 @@ fn run_property(checker: &mut Checker, model: &FiniteModel, o: &Options) -> Resu
     ))
 }
 
-pub fn run(args: impl Iterator<Item = String>) -> Result<u8> {
-    let o = parse(args)?;
-    let source =
-        std::fs::read(&o.model).map_err(|e| (2, format!("cannot read {}: {e}", o.model)))?;
-    let model: FiniteModel = serde_json::from_slice(&source)
-        .map_err(|e| (2, format!("{} is not a finite model: {e}", o.model)))?;
+/// Reads a `modelt.finite-model` artifact.
+pub(crate) fn load(path: &str) -> Result<FiniteModel> {
+    let source = std::fs::read(path).map_err(|e| (2, format!("cannot read {path}: {e}")))?;
+    serde_json::from_slice(&source).map_err(|e| (2, format!("{path} is not a finite model: {e}")))
+}
+
+/// Runs the check selected by `o` against `model` with a fresh driver process, and returns the
+/// exit code and result JSON that `idealis drive` would report. `o.model` is not read.
+pub(crate) fn check(model: &FiniteModel, o: &Options) -> Result<(u8, Json)> {
     let prepared = model
         .clone()
         .prepare()
@@ -696,12 +699,32 @@ pub fn run(args: impl Iterator<Item = String>) -> Result<u8> {
         next_case: 0,
     };
     let (code, report) = match &o.mode {
-        Mode::EdgeCover => run_edge_cover(&mut checker, &model)?,
+        Mode::EdgeCover => run_edge_cover(&mut checker, model)?,
         Mode::Replay(path) => run_replay(&mut checker, &model.name, path)?,
-        Mode::Property => run_property(&mut checker, &model, &o)?,
-        Mode::Concurrent => concurrent::run(&mut checker, &model, &o)?,
+        Mode::Property => run_property(&mut checker, model, o)?,
+        Mode::Concurrent => concurrent::run(&mut checker, model, o)?,
     };
     checker.driver.close()?;
+    Ok((code, report))
+}
+
+/// The check options that shape a result, for reports that run the check repeatedly.
+pub(crate) fn describe(o: &Options) -> Json {
+    match &o.mode {
+        Mode::EdgeCover => json!({"mode": "edge-cover"}),
+        Mode::Replay(path) => json!({"mode": "replay", "case": path}),
+        Mode::Property => json!({
+            "mode": "property", "seed": o.seed, "cases": o.cases, "minLength": o.min_length,
+            "maxLength": o.max_length, "maxShrinkChecks": o.max_shrink_checks,
+        }),
+        Mode::Concurrent => json!({"mode": "concurrent"}),
+    }
+}
+
+pub fn run(args: impl Iterator<Item = String>) -> Result<u8> {
+    let o = parse(args)?;
+    let model = load(&o.model)?;
+    let (code, report) = check(&model, &o)?;
     let text = serde_json::to_string_pretty(&report).expect("serializable report");
     if let Some(path) = &o.report {
         std::fs::write(path, &text).map_err(|e| (2, format!("cannot write {path}: {e}")))?;

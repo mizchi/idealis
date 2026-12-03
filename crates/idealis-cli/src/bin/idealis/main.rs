@@ -1,5 +1,6 @@
 mod drive;
 mod modules;
+mod mutate;
 mod tla;
 mod tlc;
 
@@ -14,9 +15,10 @@ fn main() -> ExitCode {
         Some("tlc") => tlc::run(args),
         Some("tla") => tla::run(args),
         Some("drive") => drive::run(args),
+        Some("mutate") => mutate::dispatch(args),
         _ => Err((
             1,
-            "Usage: idealis tlc [options] spec | idealis tla [-s] [-l] [-stat] spec... | idealis drive --model model.json [--edge-cover|--property|--replay case.json|--concurrent] -- command...".into(),
+            "Usage: idealis tlc [options] spec | idealis tla [-s] [-l] [-stat] spec... | idealis drive --model model.json [--edge-cover|--property|--replay case.json|--concurrent] -- command... | idealis mutate list|show|run model.json ...".into(),
         )),
     };
     match result {

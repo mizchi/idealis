@@ -732,7 +732,7 @@ cross-build: portable-build build
   mkdir -p .artifacts/go
   cd adapters/go && CGO_ENABLED=0 go build -o ../../.artifacts/go/counter-replay ./cmd/counter-replay
 
-# stdio Driver protocol: Rust host tests, then each adapter (PHP / Erlang via nix when absent).
+# stdio Driver protocol: Rust host tests, then each adapter (PHP / Erlang via nix when absent; JS on Node).
 driver-test:
   cargo fmt --manifest-path crates/idealis-cli/Cargo.toml -- --check
   cargo clippy --all-targets --locked --manifest-path crates/idealis-cli/Cargo.toml -- -D warnings
@@ -741,6 +741,7 @@ driver-test:
   IDEALIS_BIN="$PWD/crates/idealis-cli/target/release/idealis" adapters/perl/test.sh
   IDEALIS_BIN="$PWD/crates/idealis-cli/target/release/idealis" adapters/php/test.sh
   IDEALIS_BIN="$PWD/crates/idealis-cli/target/release/idealis" adapters/erlang/test.sh
+  IDEALIS_BIN="$PWD/crates/idealis-cli/target/release/idealis" adapters/js/test.sh
 
 cross-test: cross-build
   cargo fmt --manifest-path evals/experiments/shared-oracle-rust/Cargo.toml -- --check
