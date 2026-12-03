@@ -77,7 +77,7 @@ pub(crate) struct Arena<'a> {
     base: Option<&'a Arena<'a>>,
     prepared: Option<&'a PreparedProgram>,
     constants: Vec<Option<Scalar>>,
-    pub(crate) nullary_values: HashMap<usize, Scalar>,
+    pub(crate) nullary_values: HashMap<usize, crate::safety_expressions::ClosedValue>,
     offset: usize,
     #[cfg(not(target_arch = "wasm32"))]
     budget: Option<(&'a WorkBudget, usize)>,

@@ -753,3 +753,11 @@
 {"runId":"0142-kernel-quint","plan":"0142-compare-identity","planSha256":"e7c7ed1921cb97819ce0ffb82e01e701340f057e36f8afbc0fed74fd9db27a63","kind":"criterion-summary","status":"complete"}
 {"runId":"0142-time","plan":"0142-compare-identity","planSha256":"e7c7ed1921cb97819ce0ffb82e01e701340f057e36f8afbc0fed74fd9db27a63","kind":"repro-comparison","status":"complete"}
 {"runId":"0142-probe-final","plan":"0142-compare-identity","planSha256":"e7c7ed1921cb97819ce0ffb82e01e701340f057e36f8afbc0fed74fd9db27a63","kind":"repro-probe","status":"complete"}
+{"runId":"0141-red","plan":"0141-closed-constant-calls","planSha256":"0663ebfa1acb0bd101bdc906a28ae73d895089efedfa59da7f6636735ef652a2","kind":"red-record","status":"complete"}
+{"runId":"0141-goldens","plan":"0141-closed-constant-calls","planSha256":"0663ebfa1acb0bd101bdc906a28ae73d895089efedfa59da7f6636735ef652a2","kind":"golden-identity","status":"complete"}
+{"runId":"0141-stack","plan":"0141-closed-constant-calls","planSha256":"0663ebfa1acb0bd101bdc906a28ae73d895089efedfa59da7f6636735ef652a2","kind":"stack-measurement","status":"complete"}
+{"runId":"0141-wasm-ceiling","plan":"0141-closed-constant-calls","planSha256":"0663ebfa1acb0bd101bdc906a28ae73d895089efedfa59da7f6636735ef652a2","kind":"wasm-ceiling","status":"complete"}
+{"runId":"0141-go","plan":"0141-closed-constant-calls","planSha256":"0663ebfa1acb0bd101bdc906a28ae73d895089efedfa59da7f6636735ef652a2","kind":"path-comparison","status":"complete"}
+{"runId":"0141-checks","plan":"0141-closed-constant-calls","planSha256":"0663ebfa1acb0bd101bdc906a28ae73d895089efedfa59da7f6636735ef652a2","kind":"verification","status":"complete"}
+{"runId":"0141-kernel","plan":"0141-closed-constant-calls","planSha256":"0663ebfa1acb0bd101bdc906a28ae73d895089efedfa59da7f6636735ef652a2","kind":"criterion-summary","status":"complete"}
+{"runId":"0141-time","plan":"0141-closed-constant-calls","planSha256":"0663ebfa1acb0bd101bdc906a28ae73d895089efedfa59da7f6636735ef652a2","kind":"repro-comparison","status":"complete"}

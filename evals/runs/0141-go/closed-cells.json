@@ -1,0 +1,101 @@
+[
+ {
+  "shape": "operator",
+  "differences": [
+   {
+    "count": 1,
+    "subject": 23,
+    "twin": 14
+   },
+   {
+    "count": 2,
+    "subject": 31,
+    "twin": 22
+   },
+   {
+    "count": 8,
+    "subject": 79,
+    "twin": 70
+   },
+   {
+    "count": 32,
+    "subject": 271,
+    "twin": 262
+   }
+  ],
+  "constant": true
+ },
+ {
+  "shape": "action-root",
+  "differences": [
+   {
+    "count": 1,
+    "subject": 17,
+    "twin": 8
+   },
+   {
+    "count": 2,
+    "subject": 21,
+    "twin": 12
+   },
+   {
+    "count": 8,
+    "subject": 45,
+    "twin": 36
+   },
+   {
+    "count": 32,
+    "subject": 141,
+    "twin": 132
+   }
+  ],
+  "constant": true
+ },
+ {
+  "shape": "let",
+  "differences": [
+   {
+    "count": 1,
+    "subject": 23,
+    "twin": 14
+   },
+   {
+    "count": 2,
+    "subject": 31,
+    "twin": 22
+   },
+   {
+    "count": 8,
+    "subject": 79,
+    "twin": 70
+   },
+   {
+    "count": 32,
+    "subject": 271,
+    "twin": 262
+   }
+  ],
+  "constant": true
+ },
+ {
+  "shape": "states",
+  "differences": [
+   {
+    "count": 1,
+    "subject": 17,
+    "twin": 8
+   },
+   {
+    "count": 4,
+    "subject": 38,
+    "twin": 29
+   },
+   {
+    "count": 16,
+    "subject": 122,
+    "twin": 113
+   }
+  ],
+  "constant": true
+ }
+]

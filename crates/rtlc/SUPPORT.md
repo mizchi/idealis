@@ -26,7 +26,7 @@
 - [x] safety IR v1を維持し、明示v2のexpression定義表とcall / parameter / captureを検証・評価する。未指定の循環とID、arity、capture、frame内slot、phase違反を拒否する。明示recursiveの強連結成分はphase summaryの固定点で検証する。
 - [x] v2の引数はcallerのlexical frameを保持し、要求時のcurrent / next / primeで評価する。元の引数の値は、prime・ENABLED・temporal atom・membershipの外でnextを読まず、平らで節の数が256以下のときだけframeの寿命の間再利用する。call entryと引数評価（再利用した要求を含む）に各1 workを課金し、枯渇をbounded/workにする。
 - [x] v2の引数のない呼び出しがcaptureを持つ場合（LETの値）は、captureが着く元の引数と局所の束縛・EXCEPTの`@`の値を鍵にして、(定義, 用途)ごとに1行を、元の引数を持つframeのうち呼び出し側に最も近いものへ記録する。値と関数位置の用途だけを対象にし、再帰する定義、captureのない呼び出し、prime・ENABLED・temporal atomの中、nextを読む評価、平らでない値、節の数が256を超える値、評価エラーは記録しない。hit時もcall entryの1 workを課金する。
-- [x] v2の引数・captureなしの呼び出し内では、非再帰で状態と字句環境に依存しない呼び出しの小さい成功値を再利用する。prime、ENABLED、temporal atomでは使わず、hit時も呼び出しを課金する。
+- [x] v2の引数・captureなしの呼び出しでは、呼び出し側のframe（評価の根、引数・captureを持つframeを含む）によらず、非再帰で状態と字句環境に依存しない定義の小さい成功値を検査中のArenaで再利用する。記録した位置より深い要求と、再帰の経路から非再帰の経路の記録への要求は評価し直すので、深さの拒否は記録で変わらない。prime、ENABLED、temporal atomでは使わず、hit時も呼び出しを課金する。
 - [x] recursiveフラグ付きv2の自己・相互再帰expression定義。
 - [x] v2の共有action定義とStep call。expression/action/temporalのkind、arity、capture、phaseと再帰SCCを検証し、代入・分岐の巻き戻しとcallerの継続を実行する。再帰評価の128段超過はbounded/evaluation、work枯渇はbounded/workにする。
 - [x] callのactual/captureは一つのimmutableな親frameを共有する。再利用は上の条件の値に限り、要求時のworkとcurrent/next/primeを維持する。ソース生成の受理範囲とは区別する。

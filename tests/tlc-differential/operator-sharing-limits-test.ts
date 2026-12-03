@@ -330,7 +330,7 @@ const assertForwarded = (measured: Measured) => {
       states: 1,
       generated: 2,
       depth: 0,
-      work: 12,
+      work: 9,
       violation: null,
     },
   });

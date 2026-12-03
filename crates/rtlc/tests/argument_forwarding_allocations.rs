@@ -128,7 +128,7 @@ fn forwarding_4096_arguments_through_3_levels_completes_within_256_mib() {
             "states":1,
             "generated":2,
             "depth":0,
-            "work":12,
+            "work":9,
             "violation":null
         })
     );
