@@ -50,7 +50,29 @@ export const readCompletedRun = async (directory: string) => {
   return { manifest, result, trials, corpora, witnesses };
 };
 
-const fingerprint = async () => {
+const SOURCE_DIRECTORIES = [
+  "packages/idealis/src",
+  "examples",
+  "evals/experiments/harness",
+];
+const SOURCE_FILES = [
+  "justfile",
+  "package.json",
+  "packages/idealis/package.json",
+  "pnpm-workspace.yaml",
+  "pnpm-lock.yaml",
+];
+
+// git pathspecs for exactly what sourceFingerprint reads. The manifest records
+// dirty paths only here: a whole-tree `git status` also walks ignored build
+// output and dependencies, which took seconds per run on a developer checkout.
+export const sourcePathspecs: readonly string[] = [
+  ...SOURCE_DIRECTORIES,
+  ":(glob)evals/experiments/*.ts",
+  ...SOURCE_FILES,
+];
+
+export const sourceFingerprint = async () => {
   const collect = async (directory: string): Promise<string[]> => {
     const entries = await readdir(directory, { withFileTypes: true });
     return (
@@ -71,19 +93,9 @@ const fingerprint = async () => {
     .filter((entry) => entry.isFile() && entry.name.endsWith(".ts"))
     .map((entry) => join("evals/experiments", entry.name));
   const paths = [
-    ...(
-      await Promise.all(
-        ["packages/idealis/src", "examples", "evals/experiments/harness"].map(
-          collect,
-        ),
-      )
-    ).flat(),
+    ...(await Promise.all(SOURCE_DIRECTORIES.map(collect))).flat(),
     ...entrypoints,
-    "justfile",
-    "package.json",
-    "packages/idealis/package.json",
-    "pnpm-workspace.yaml",
-    "pnpm-lock.yaml",
+    ...SOURCE_FILES,
   ].sort();
   const files = await Promise.all(
     paths.map(async (path) => ({
@@ -108,7 +120,7 @@ export const runEvaluation = async (
     throw new EvaluationProtocolError("Invalid run ID");
   if (split !== "development" && split !== "confirmation")
     throw new EvaluationProtocolError("Invalid split");
-  const source = await fingerprint();
+  const source = await sourceFingerprint();
   const planDigest = digest(plan);
   const parent = await (async () => {
     if (split !== "confirmation") return null;
@@ -145,9 +157,13 @@ export const runEvaluation = async (
     revision: execFileSync("git", ["rev-parse", "HEAD"], {
       encoding: "utf8",
     }).trim(),
-    dirtyPaths: execFileSync("git", ["status", "--porcelain"], {
-      encoding: "utf8",
-    })
+    dirtyPaths: execFileSync(
+      "git",
+      ["status", "--porcelain", "--", ...sourcePathspecs],
+      {
+        encoding: "utf8",
+      },
+    )
       .trim()
       .split("\n")
       .filter(Boolean),
@@ -163,7 +179,7 @@ export const runEvaluation = async (
       plan,
       split === "development" ? plan.developmentSeeds : plan.confirmationSeeds,
     );
-    if ((await fingerprint()).sourceDigest !== source.sourceDigest)
+    if ((await sourceFingerprint()).sourceDigest !== source.sourceDigest)
       throw new EvaluationProtocolError(
         "Implementation changed during the run",
       );
