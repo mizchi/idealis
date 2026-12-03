@@ -5,6 +5,8 @@
 - [x] `idealis tlc` は .tla と .cfg を読み、有限検査を実行する。`-workers auto` と明示の `-modelcheck`、反例の変数差分表示 `-difftrace`、`-h` を扱う。探索完了は0、違反は種類別に10〜13。定数 FALSE の invariant / property は設定エラー151。予算切れと空の初期状態はそれぞれ bounded / empty と出力して255で終了する。--fulltrace は変数名と値を全状態について表示する。--expect-violation は通常完了を1、デッドロックと invariant/property 違反を0にする。
 - [x] `idealis tla` は構文解析と限定した名前・level の検査を行う。検出した式の level 違反を診断し、`-s`、`-l` と v1.7.4 の `-stat` を受け、未対応オプションを拒否する。
 - [ ] TLC/SANY の全オプション・全意味解析・出力形式との完全互換、Java へのフォールバック。
-- [ ] SUT プロセスの起動、観測の自動収集。
+- [x] `idealis drive` は有限モデルと、標準入出力の Driver プロセス ([プロトコル](../../docs/stdio-driver.md)) を照合する。全遷移被覆 (`--edge-cover`)、idealis-connect の生成と縮小 (`--property`。生成時の最短長を外して縮め直す)、保存 case の再生 (`--replay`) を扱う。matched / passed は0、mismatch / failed は1、Driver・プロトコル・モデルの失敗は2。
+- [ ] Driver プロセスの並行履歴 (invoke / return)、crash からの復旧、case ごとのプロセス再起動。
+- [ ] TLA+ ソースから直接 Driver を照合する経路 (有限モデル artifact を経由する)。
 
-[実行口](src/main.rs)と[差分の入出力テスト](tests/jsonl.rs)を参照。
+[実行口](src/main.rs)と[差分の入出力テスト](tests/jsonl.rs)、[Driver 照合のテスト](tests/drive_cli.rs)を参照。

@@ -619,7 +619,13 @@ execFileSync(
     "--offline",
     "--manifest-path",
     cliManifest,
-    ...["idealis-connect", "rtla", "rtlc", "rtla-compiler"].flatMap((name) => [
+    ...[
+      "idealis-connect",
+      "idealis-core",
+      "rtla",
+      "rtlc",
+      "rtla-compiler",
+    ].flatMap((name) => [
       "--config",
       `patch.crates-io.${name}.path=${JSON.stringify(join(name === "idealis-connect" ? testingConsumer : consumer, `${name}-${version}`))}`,
     ]),

@@ -239,6 +239,20 @@
         "type": "model-value",
         "value": "alice\n"
       }
+    },
+    {
+      "name": "int payload as JSON number",
+      "input": {
+        "type": "int",
+        "value": 1
+      }
+    },
+    {
+      "name": "string payload as JSON number",
+      "input": {
+        "type": "string",
+        "value": 1
+      }
     }
   ]
 }

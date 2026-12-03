@@ -1,0 +1,150 @@
+{
+  "format": "modelt.finite-model",
+  "version": 1,
+  "name": "bounded-counter",
+  "initial": [
+    {
+      "key": "0",
+      "observation": {
+        "type": "int",
+        "value": "0"
+      }
+    }
+  ],
+  "states": [
+    {
+      "key": "0",
+      "violations": [],
+      "transitions": [
+        {
+          "action": {
+            "type": "string",
+            "value": "inc"
+          },
+          "target": "1",
+          "observation": {
+            "type": "int",
+            "value": "1"
+          }
+        },
+        {
+          "action": {
+            "type": "string",
+            "value": "read"
+          },
+          "target": "0",
+          "observation": {
+            "type": "int",
+            "value": "0"
+          }
+        }
+      ]
+    },
+    {
+      "key": "1",
+      "violations": [],
+      "transitions": [
+        {
+          "action": {
+            "type": "string",
+            "value": "inc"
+          },
+          "target": "2",
+          "observation": {
+            "type": "int",
+            "value": "2"
+          }
+        },
+        {
+          "action": {
+            "type": "string",
+            "value": "dec"
+          },
+          "target": "0",
+          "observation": {
+            "type": "int",
+            "value": "0"
+          }
+        },
+        {
+          "action": {
+            "type": "string",
+            "value": "read"
+          },
+          "target": "1",
+          "observation": {
+            "type": "int",
+            "value": "1"
+          }
+        }
+      ]
+    },
+    {
+      "key": "2",
+      "violations": [],
+      "transitions": [
+        {
+          "action": {
+            "type": "string",
+            "value": "inc"
+          },
+          "target": "3",
+          "observation": {
+            "type": "int",
+            "value": "3"
+          }
+        },
+        {
+          "action": {
+            "type": "string",
+            "value": "dec"
+          },
+          "target": "1",
+          "observation": {
+            "type": "int",
+            "value": "1"
+          }
+        },
+        {
+          "action": {
+            "type": "string",
+            "value": "read"
+          },
+          "target": "2",
+          "observation": {
+            "type": "int",
+            "value": "2"
+          }
+        }
+      ]
+    },
+    {
+      "key": "3",
+      "violations": [],
+      "transitions": [
+        {
+          "action": {
+            "type": "string",
+            "value": "dec"
+          },
+          "target": "2",
+          "observation": {
+            "type": "int",
+            "value": "2"
+          }
+        },
+        {
+          "action": {
+            "type": "string",
+            "value": "read"
+          },
+          "target": "3",
+          "observation": {
+            "type": "int",
+            "value": "3"
+          }
+        }
+      ]
+    }
+  ]
+}

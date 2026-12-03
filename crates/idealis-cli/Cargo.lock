@@ -92,16 +92,29 @@ name = "idealis-cli"
 version = "0.0.1"
 dependencies = [
  "idealis-connect",
+ "idealis-core",
  "rtla",
  "rtla-compiler",
  "rtlc",
  "serde_json",
+ "sha2",
 ]
 
 [[package]]
 name = "idealis-connect"
 version = "0.0.1"
 dependencies = [
+ "idealis-core",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
+name = "idealis-core"
+version = "0.0.1"
+dependencies = [
+ "rtla-compiler",
+ "rtlc",
  "serde",
  "serde_json",
 ]
