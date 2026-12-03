@@ -745,6 +745,14 @@
 {"runId":"0136-audit","plan":"0136-let-values","planSha256":"997de0cfee374aa599da18e380ebbfbc40e673b1fe7530c60e5444e9875836b0","kind":"evaluation-record","status":"complete"}
 {"runId":"0138-kernel-summary","plan":"0063-evaluator-tuning","kind":"criterion-summary","status":"complete"}
 {"runId":"0136-merge-kernel","plan":"0136-let-values","planSha256":"997de0cfee374aa599da18e380ebbfbc40e673b1fe7530c60e5444e9875836b0","kind":"criterion-summary","status":"complete"}
+{"runId":"0142-red","plan":"0142-compare-identity","planSha256":"e7c7ed1921cb97819ce0ffb82e01e701340f057e36f8afbc0fed74fd9db27a63","kind":"red-record","status":"complete"}
+{"runId":"0142-green","plan":"0142-compare-identity","planSha256":"e7c7ed1921cb97819ce0ffb82e01e701340f057e36f8afbc0fed74fd9db27a63","kind":"green-record","status":"complete"}
+{"runId":"0142-probe","plan":"0142-compare-identity","planSha256":"e7c7ed1921cb97819ce0ffb82e01e701340f057e36f8afbc0fed74fd9db27a63","kind":"repro-probe","status":"complete"}
+{"runId":"0142-checks","plan":"0142-compare-identity","planSha256":"e7c7ed1921cb97819ce0ffb82e01e701340f057e36f8afbc0fed74fd9db27a63","kind":"evaluation-record","status":"complete"}
+{"runId":"0142-kernel","plan":"0142-compare-identity","planSha256":"e7c7ed1921cb97819ce0ffb82e01e701340f057e36f8afbc0fed74fd9db27a63","kind":"criterion-summary","status":"complete"}
+{"runId":"0142-kernel-quint","plan":"0142-compare-identity","planSha256":"e7c7ed1921cb97819ce0ffb82e01e701340f057e36f8afbc0fed74fd9db27a63","kind":"criterion-summary","status":"complete"}
+{"runId":"0142-time","plan":"0142-compare-identity","planSha256":"e7c7ed1921cb97819ce0ffb82e01e701340f057e36f8afbc0fed74fd9db27a63","kind":"repro-comparison","status":"complete"}
+{"runId":"0142-probe-final","plan":"0142-compare-identity","planSha256":"e7c7ed1921cb97819ce0ffb82e01e701340f057e36f8afbc0fed74fd9db27a63","kind":"repro-probe","status":"complete"}
 {"runId":"0141-red","plan":"0141-closed-constant-calls","planSha256":"0663ebfa1acb0bd101bdc906a28ae73d895089efedfa59da7f6636735ef652a2","kind":"red-record","status":"complete"}
 {"runId":"0141-goldens","plan":"0141-closed-constant-calls","planSha256":"0663ebfa1acb0bd101bdc906a28ae73d895089efedfa59da7f6636735ef652a2","kind":"golden-identity","status":"complete"}
 {"runId":"0141-stack","plan":"0141-closed-constant-calls","planSha256":"0663ebfa1acb0bd101bdc906a28ae73d895089efedfa59da7f6636735ef652a2","kind":"stack-measurement","status":"complete"}
