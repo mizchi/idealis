@@ -21,6 +21,8 @@ idealis drive --model frequency-cap.json --concurrent --processes 3 \
   --length 3 --seed 1 -- php driver.php                                # 並行実行の履歴を線形化可能性で検査
 ```
 
+`--property` の上限 (既定で 1 case 128 手・256 case・生成器 1,024 状態 / 10,000 遷移) は `--max-actions` `--max-cases` `--max-states` `--max-transitions` `--max-trial-bytes` で上げられる。上限に当たると、どの上限か・設定値・変更するオプションを stderr に出して終了コード 2 になる。[上限の一覧](../idealis-connect/README.md#上限)
+
 各 case は 1 操作ずつモデルと照合し、最初の不一致で止める。応答は `--timeout <ms>` (既定 30000) 以内に返らなければ Driver を止めて終了コード 2 にする。
 
 [ライブラリとプロトコル](../idealis-connect/README.md) · [対応範囲](SUPPORT.md)
