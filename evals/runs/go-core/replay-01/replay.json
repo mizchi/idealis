@@ -1,0 +1,81 @@
+{
+  "run": "evals/runs/go-core/measurement-01",
+  "problems": [],
+  "notes": [
+    "adapter changed since the run: adapters/go/core.go",
+    "adapter changed since the run: adapters/go/idealis_test.go",
+    "adapter changed since the run: adapters/go/interop_test.go",
+    "adapter changed since the run: adapters/go/testkit/locate.go"
+  ],
+  "workloads": [
+    {
+      "name": "counter-edges",
+      "paths": 10,
+      "actions": 25,
+      "exchanges": 47,
+      "statuses": {
+        "matched": 10
+      },
+      "digests": {
+        "finite": "7d69ec10edcb1fa448a060dff1a263a1594b10db9e1c6a85e7694c3d5ad0f65e",
+        "histories-native": "7d69ec10edcb1fa448a060dff1a263a1594b10db9e1c6a85e7694c3d5ad0f65e",
+        "histories-wasm": "7d69ec10edcb1fa448a060dff1a263a1594b10db9e1c6a85e7694c3d5ad0f65e",
+        "native-proto": "7d69ec10edcb1fa448a060dff1a263a1594b10db9e1c6a85e7694c3d5ad0f65e",
+        "new-core": "7d69ec10edcb1fa448a060dff1a263a1594b10db9e1c6a85e7694c3d5ad0f65e",
+        "reload": "7d69ec10edcb1fa448a060dff1a263a1594b10db9e1c6a85e7694c3d5ad0f65e",
+        "shared": "7d69ec10edcb1fa448a060dff1a263a1594b10db9e1c6a85e7694c3d5ad0f65e"
+      }
+    },
+    {
+      "name": "counter-walks",
+      "paths": 200,
+      "actions": 4823,
+      "exchanges": 5225,
+      "statuses": {
+        "matched": 200
+      },
+      "digests": {
+        "finite": "3c086c933af0aa42184fe66291f94cda1bf0559e4f8b66e0c0c31609a208378a",
+        "histories-native": "3c086c933af0aa42184fe66291f94cda1bf0559e4f8b66e0c0c31609a208378a",
+        "histories-wasm": "3c086c933af0aa42184fe66291f94cda1bf0559e4f8b66e0c0c31609a208378a",
+        "native-proto": "3c086c933af0aa42184fe66291f94cda1bf0559e4f8b66e0c0c31609a208378a",
+        "reload": "3c086c933af0aa42184fe66291f94cda1bf0559e4f8b66e0c0c31609a208378a",
+        "shared": "3c086c933af0aa42184fe66291f94cda1bf0559e4f8b66e0c0c31609a208378a"
+      }
+    },
+    {
+      "name": "ring-walks",
+      "paths": 200,
+      "actions": 11261,
+      "exchanges": 11663,
+      "statuses": {
+        "matched": 200
+      },
+      "digests": {
+        "finite": "d8c57c4449b7f6c47e6f1dfcab830d8b0a1e2e8296709b9f9a9bd0984f326189",
+        "histories-native": "d8c57c4449b7f6c47e6f1dfcab830d8b0a1e2e8296709b9f9a9bd0984f326189",
+        "histories-wasm": "d8c57c4449b7f6c47e6f1dfcab830d8b0a1e2e8296709b9f9a9bd0984f326189",
+        "native-proto": "d8c57c4449b7f6c47e6f1dfcab830d8b0a1e2e8296709b9f9a9bd0984f326189",
+        "reload": "d8c57c4449b7f6c47e6f1dfcab830d8b0a1e2e8296709b9f9a9bd0984f326189",
+        "shared": "d8c57c4449b7f6c47e6f1dfcab830d8b0a1e2e8296709b9f9a9bd0984f326189"
+      }
+    },
+    {
+      "name": "ring-negative",
+      "paths": 200,
+      "actions": 11261,
+      "exchanges": 1379,
+      "statuses": {
+        "mismatch": 200
+      },
+      "digests": {
+        "finite": "73a069a350a6d7226112fe74f9579d076eec3ad1eef99862d61a29a17178cccb",
+        "histories-native": "73a069a350a6d7226112fe74f9579d076eec3ad1eef99862d61a29a17178cccb",
+        "histories-wasm": "73a069a350a6d7226112fe74f9579d076eec3ad1eef99862d61a29a17178cccb",
+        "native-proto": "73a069a350a6d7226112fe74f9579d076eec3ad1eef99862d61a29a17178cccb",
+        "reload": "73a069a350a6d7226112fe74f9579d076eec3ad1eef99862d61a29a17178cccb",
+        "shared": "73a069a350a6d7226112fe74f9579d076eec3ad1eef99862d61a29a17178cccb"
+      }
+    }
+  ]
+}

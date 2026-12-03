@@ -727,6 +727,15 @@ go-test: portable-build build
   cd adapters/go && CGO_ENABLED=0 go test -count=1 ./...
   cd adapters/go && go test -race -count=1 ./...
   node dist/scripts/go-consumer.js
+  test -z "$(gofmt -l evals/experiments/go-core/bench)"
+  cd evals/experiments/go-core/bench && go vet ./...
+
+# Go adapter core costs (#185). Measure alone, after builds and tests; see evals/plans/go-core.md.
+go-core-eval run: portable-build build
+  node dist/evals/experiments/go-core/run.js {{quote(run)}}
+
+go-core-replay run output: portable-build build
+  node dist/evals/experiments/go-core/replay.js {{quote(run)}} {{quote(output)}}
 
 cross-build: portable-build build
   cargo build --release --locked --manifest-path evals/experiments/shared-oracle-rust/Cargo.toml

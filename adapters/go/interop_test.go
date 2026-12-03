@@ -31,8 +31,42 @@ func assertJSONEqual(t *testing.T, actual, expected any) {
 	}
 }
 
+// The same TS-generated verdicts must hold for a freshly compiled core and for one
+// whose machine code was written to, then read back from, a compilation cache dir.
 func TestTSFiniteModelsAndHostTapes(t *testing.T) {
-	core := loadCore(t)
+	dir := t.TempDir()
+	cores := []struct {
+		name string
+		core func(*testing.T) *idealis.Core
+	}{
+		{"compiled", compiledCore},
+		{"cache-fill", func(t *testing.T) *idealis.Core {
+			core := cachedCore(t, cacheDir(t, dir))
+			if entries, err := os.ReadDir(dir); err != nil || len(entries) == 0 {
+				t.Fatalf("compiled core was not written to the cache dir: %v", err)
+			}
+			return core
+		}},
+		// A fresh Cache on the same dir stands for a later process: it loads, not compiles.
+		{"cache-load", func(t *testing.T) *idealis.Core { return cachedCore(t, cacheDir(t, dir)) }},
+	}
+	for _, entry := range cores {
+		t.Run(entry.name, func(t *testing.T) { checkTSFixtures(t, entry.core(t)) })
+	}
+}
+
+func cacheDir(t *testing.T, dir string) *idealis.Cache {
+	t.Helper()
+	cache, err := idealis.NewCacheDir(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = cache.Close(context.Background()) })
+	return cache
+}
+
+func checkTSFixtures(t *testing.T, core *idealis.Core) {
+	t.Helper()
 	bytes, err := os.ReadFile("../../.artifacts/go/fixtures.json")
 	if err != nil {
 		t.Fatalf("run just go-test to prepare TS fixtures: %v", err)

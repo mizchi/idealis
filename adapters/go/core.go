@@ -25,8 +25,28 @@ type Core struct {
 // New loads ABI v1 bytes without WASI, host imports, CGO or subprocesses.
 // No deadline is added. Cancelling a Wasm call closes that instance.
 func New(ctx context.Context, wasm []byte) (*Core, error) {
-	runtime := wazero.NewRuntimeWithConfig(ctx, wazero.NewRuntimeConfig().WithCloseOnContextDone(true))
-	module, err := runtime.Instantiate(ctx, wasm)
+	return NewWithOptions(ctx, wasm, Options{})
+}
+
+// NewWithOptions is New with a compilation Cache. Verdicts do not depend on Options.
+func NewWithOptions(ctx context.Context, wasm []byte, options Options) (*Core, error) {
+	config := wazero.NewRuntimeConfig().WithCloseOnContextDone(true)
+	if options.Cache != nil {
+		config = config.WithCompilationCache(options.Cache.compiled)
+	}
+	runtime := wazero.NewRuntimeWithConfig(ctx, config)
+	var module api.Module
+	var err error
+	if options.Cache == nil {
+		module, err = runtime.Instantiate(ctx, wasm)
+	} else {
+		// Runtime.Instantiate closes its compiled module with the instance, which evicts
+		// it from an in-memory cache. Compiling separately keeps it for the next Core.
+		var compiled wazero.CompiledModule
+		if compiled, err = runtime.CompileModule(ctx, wasm); err == nil {
+			module, err = runtime.InstantiateModule(ctx, compiled, wazero.NewModuleConfig())
+		}
+	}
 	if err != nil {
 		_ = runtime.Close(context.WithoutCancel(ctx))
 		return nil, err
