@@ -18,6 +18,8 @@ The checker implementation and its Criterion benchmarks live in [rtlc](../rtlc).
 
 See the [repository](https://github.com/mizchi/idealis) for TypeScript bindings, the shared value format, examples, and evaluations. The `idealis-core` binary accepts the same versioned JSON commands over stdin/stdout, one JSON object per line.
 
+The native `idealis-core` binary uses mimalloc as its global allocator (`main.rs` only; the library, other crates and the Wasm build keep their allocator). Building it compiles the bundled C sources, so a C compiler is required on native targets.
+
 The release is experimental. A matched finite history covers the supplied actions and observations; it is not a refinement proof or a liveness guarantee.
 
 `compile_tla_with_options(source, config, CompileOptions { irVersion: IrVersion::V1 })` selects v1. Omitted `irVersion` retains v1. Explicit v2 shares expression definitions and supports marked recursion, module linking and configuration overrides. Calls and argument demands consume work; original arguments are reused for the lifetime of their frame under stated conditions. Recursive evaluation exhaustion returns bounded/evaluation. Marked recursive assignment actions use shared action definitions in explicit v2; nonrecursive action operators that need a caller frame can also be shared. Native/Wasm requests also accept `syntaxVersion: "1.7.4" | "1.8.0"` for the Rust parser's precedence table. The request envelope and Wasm ABI remain at version 1.
