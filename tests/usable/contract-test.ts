@@ -6,6 +6,7 @@ import { exerciseHost } from "../../evals/experiments/usable/scenario.js";
 import { counterModel } from "../../examples/counter-model.js";
 import { createCounter } from "../../examples/durable-counter.js";
 import { checkConformance } from "../../packages/idealis/src/conformance.js";
+import type { FiniteModelArtifact } from "../../packages/idealis/src/contracts.js";
 import {
   checkFiniteHistory,
   compileFiniteModel,
@@ -18,6 +19,7 @@ import {
   coreDeletionCandidates,
   createPortableWasm,
   fromPortableValue,
+  loadFiniteModel,
   toPortableTrace,
   toPortableValue,
   verifyHostTape,
@@ -26,6 +28,7 @@ import {
   deletionCandidates,
   shrinkCounterexample,
 } from "../../packages/idealis/src/shrink.js";
+import type { FiniteModelFixtures } from "../../scripts/finite-model-fixtures.js";
 
 test("the same host tape replays in TS, Rust/Wasm and native Rust", async () => {
   const host = createSimulationHost({ seed: 3 });
@@ -197,5 +200,32 @@ test("shared shrinking candidates and counter artifact preserve existing verdict
       checkFiniteHistories(core, compiled.model, [trace])[0],
       await checkFiniteHistory(createFiniteModel(compiled.model), trace),
     );
+  }
+});
+
+test("the Wasm core gives expanded and compact artifacts the same verdicts", async () => {
+  const core = await wasm();
+  const cases = JSON.parse(
+    await readFile("fixtures/finite-model/cases.json", "utf8"),
+  ) as FiniteModelFixtures;
+  for (const entry of cases.models) {
+    const traces = entry.histories.map((history) => history.trace);
+    const verdicts = await Promise.all(
+      [entry.expanded, entry.compact].map(async (file) => {
+        const artifact = JSON.parse(
+          await readFile(`fixtures/finite-model/${file}`, "utf8"),
+        ) as FiniteModelArtifact;
+        const loaded = loadFiniteModel(core, artifact);
+        const results = loaded.checkHistories(traces);
+        loaded.release();
+        assert.deepEqual(checkFiniteHistories(core, artifact, traces), results);
+        assert.deepEqual(
+          results.map((result) => result.status),
+          entry.histories.map((history) => history.status),
+        );
+        return results;
+      }),
+    );
+    assert.deepEqual(verdicts[1], verdicts[0], entry.name);
   }
 });

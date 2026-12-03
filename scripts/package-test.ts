@@ -130,7 +130,7 @@ import {createTestingWasm} from '@mizchi/idealis/testing';
 import {createAlloyWasm,AlloyError} from '@mizchi/idealis/alloy';
 import {compileTlaSource,checkTlaSource,createPortableWasm,checkFiniteHistories,decodePortableTrace,loadFiniteModel,checkSafety,checkSafetyCoverage,prepareSafetyProgram} from '@mizchi/idealis/portable';
 import {createHistoryRecorder} from '@mizchi/idealis/history';
-import {parseFiniteModel} from '@mizchi/idealis/finite';
+import {parseFiniteModel,stringifyFiniteModel} from '@mizchi/idealis/finite';
 import {createSimulationHost} from '@mizchi/idealis/host';
 import {planSchedule,runSchedule} from '@mizchi/idealis/scheduling';
 import {createRtlcBackend,runBackend,parseBackendResult} from '@mizchi/idealis/backend';
@@ -179,6 +179,7 @@ assert.equal(parsed.expression.kind,'Prime');assert.equal(parsed.expression.expr
 const model=parseFiniteModel(JSON.parse(await readFile('model.json','utf8')));
 const trace=decodePortableTrace(await readFile('history.json','utf8'));
 assert.equal(checkFiniteHistories(core,model,[trace])[0].status,'matched');
+const compactModel=JSON.parse(stringifyFiniteModel(model,{encoding:'compact'}));assert.equal(compactModel.version,2);assert.deepEqual(parseFiniteModel(compactModel),model);assert.deepEqual(checkFiniteHistories(core,compactModel,[trace]),checkFiniteHistories(core,model,[trace]));
 const loaded=loadFiniteModel(core,model);
 const recorded=createHistoryRecorder(model.name,trace.initial);
 recorded.invoke('tick',trace.steps[0].action);recorded.returned('tick',trace.steps[0].observation);
@@ -239,7 +240,7 @@ const schedule:TestingSchedule={id:'typecheck',version:'1',actors:[{id:'actor',o
 const testingCase:TestingCase={format:'idealis.test-case',version:1,rng:'xorshift32-v1',generatorId:'g',generatorVersion:'1',seed:1,index:0,actions:[]};void testingCase;void createTestingWasm;
 import {createAlloyWasm,type AlloyInstance} from '@mizchi/idealis/alloy';
 const observed:AlloyInstance={signatures:{N:[]},fields:{edge:[]}};void observed;void createAlloyWasm;
-import {compileFiniteModel,createFiniteModel} from '@mizchi/idealis/finite';
+import {compileFiniteModel,createFiniteModel,stringifyFiniteModel,type CompactFiniteModel} from '@mizchi/idealis/finite';
 import {createSimulationHost} from '@mizchi/idealis/host';
 import {createPortableWasm,compileTlaSource,checkTlaSource,checkSafetyCoverage,prepareSafetyProgram,type PreparedSafetyProgram,type SafetyCheck,type SafetyBatchResult,type SafetyCoverageReport} from '@mizchi/idealis/portable';
 import {createSafetyExpansionCache,checkSafetyIncremental,mergeSafetyExpansions,type SafetyExpansionCache} from '@mizchi/idealis/portable';
@@ -249,7 +250,7 @@ import {createHistoryRecorder,checkConcurrentHistory} from '@mizchi/idealis/hist
 import {createRtlcBackend,runBackend,parseBackendResult,type BackendResult} from '@mizchi/idealis/backend';
 const model:Model<number,'tick',number>={name:'typed',initial:()=>[{state:0,observation:0}],actions:()=>['tick'],step:()=>[{state:0,observation:0}],key:String};
 const compiled=compileFiniteModel(model,{maxDepth:1,maxStates:1});
-if(compiled.model){createFiniteModel(compiled.model);checkConcurrentHistory(compiled.model,createHistoryRecorder(model.name,{type:'int',value:'0'}).snapshot(),100);}
+if(compiled.model){createFiniteModel(compiled.model);const compactTypes:CompactFiniteModel=JSON.parse(stringifyFiniteModel(compiled.model,{encoding:'compact'}));createFiniteModel(compactTypes);checkConcurrentHistory(compiled.model,createHistoryRecorder(model.name,{type:'int',value:'0'}).snapshot(),100);}
 createSimulationHost({seed:1});
 void createPortableWasm;void compileTlaSource;void checkTlaSource;void checkSafetyCoverage;
 const preparedTypes=(prepared:PreparedSafetyProgram,jobs:readonly SafetyCheck[]):readonly SafetyBatchResult[]=>prepared.checkBatch(jobs);void preparedTypes;void prepareSafetyProgram;
@@ -284,6 +285,36 @@ const checked = spawnSync(
 );
 assert.equal(checked.status, 0, checked.stderr);
 assert.equal(JSON.parse(checked.stdout).status, "matched");
+// The compact (v2) encoding of the same artifact checks alike.
+await writeFile(
+  join(consumer, "model.compact.json"),
+  JSON.stringify({
+    format: "modelt.finite-model",
+    version: 2,
+    name: "package-smoke",
+    values: [
+      { type: "int", value: "0" },
+      { type: "string", value: "tick" },
+      { type: "int", value: "1" },
+    ],
+    labels: [],
+    initial: [[0, 0]],
+    states: [
+      ["0", [], [[1, 1, 2]]],
+      ["1", [], []],
+    ],
+  }),
+);
+const compactChecked = spawnSync(
+  cli,
+  [
+    "check",
+    join(consumer, "model.compact.json"),
+    join(consumer, "history.json"),
+  ],
+  { encoding: "utf8" },
+);
+assert.equal(compactChecked.stdout, checked.stdout, compactChecked.stderr);
 await writeFile(
   join(consumer, "history.json"),
   JSON.stringify({

@@ -189,7 +189,7 @@ export interface PortableCommand {
         readonly right: SafetyExpansionCache;
         readonly maxEntries: number;
       }
-    | { readonly kind: "load-model"; readonly model: FiniteModel }
+    | { readonly kind: "load-model"; readonly model: FiniteModelArtifact }
     | { readonly kind: "release-model"; readonly handle: number }
     | {
         readonly kind: "start-loaded";
@@ -211,12 +211,12 @@ export interface PortableCommand {
     | { readonly kind: "replay-host"; readonly tape: HostTape }
     | {
         readonly kind: "start-finite";
-        readonly model: FiniteModel;
+        readonly model: FiniteModelArtifact;
         readonly actions: readonly PortableValue[];
       }
     | {
         readonly kind: "check-finite";
-        readonly model: FiniteModel;
+        readonly model: FiniteModelArtifact;
         readonly traces: readonly PortableTrace[];
       }
     | { readonly kind: "shrink-candidates"; readonly length: number }
@@ -969,6 +969,36 @@ export interface FiniteModel {
     }[];
   }[];
 }
+
+/**
+ * Compact (interned) encoding of a finite model. It carries the same graph as
+ * {@link FiniteModel}: `values` interns action and observation values,
+ * `labels` interns violation names, edges are `[action, target, observation]`
+ * indices and `target` / initial states index `states`. Loaders accept both
+ * encodings; v1 stays the default output.
+ */
+export interface CompactFiniteModel {
+  readonly format: "modelt.finite-model";
+  readonly version: 2;
+  readonly name: string;
+  readonly values: readonly PortableValue[];
+  readonly labels: readonly string[];
+  readonly initial: readonly (readonly [state: number, observation: number])[];
+  readonly states: readonly (readonly [
+    key: string,
+    violations: readonly number[],
+    transitions: readonly (readonly [
+      action: number,
+      target: number,
+      observation: number,
+    ])[],
+  ])[];
+}
+
+/** Either serialized form of a finite model. */
+export type FiniteModelArtifact = FiniteModel | CompactFiniteModel;
+
+export type FiniteModelEncoding = "expanded" | "compact";
 
 export type HistoryEvent =
   | {
