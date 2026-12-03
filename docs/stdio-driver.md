@@ -102,8 +102,8 @@ Driver は各 process の action 列を、process どうしは同時に、proces
 
 - 各 action に invoke と return がちょうど 1 つずつ要る。return の `at` は invoke 以上、同じ process の次の invoke は前の return 以上。event の並び順は問わない (ホストが `at` で並べ替える)。
 - ホストは `at` の昇順に並べ、同時刻なら invoke を return より先に置く (時刻が同じ操作は重なっていたものとして扱う。誤検出の側に倒さない)。id `p<process>.<index>` の `modelt.concurrent-history` に組み立てて検査する。`reset` の観測が履歴の initial になる。
-- 時計は「invoke の時刻 ≤ 実際の呼び出し開始」「実際の応答 ≤ return の時刻」を守れば、どの process で読んでもよい。同じマシンの `CLOCK_MONOTONIC` 系 (Perl `Time::HiRes::clock_gettime(CLOCK_MONOTONIC)`、PHP `hrtime(true)`、Erlang `erlang:monotonic_time()`) は fork した OS プロセス間・Erlang プロセス間で共有できる。複数マシンの時計を混ぜるのは対象外。event をメッセージの到着順で並べるのは不可 (遅れて届いた invoke が、実際より後に始まったように見える)。
-- process の実体は言語に任せる。Perl は fork、PHP は `pcntl_fork` (pcntl と posix 拡張が必要。無い環境では `proc_open` した worker でもよい)、Erlang は spawn。SUT の状態はそれらの間で共有されている必要がある (ファイル、DB、サーバー、登録済みプロセスなど)。各 adapter は fork / spawn して event を集める helper を持つ。
+- 時計は「invoke の時刻 ≤ 実際の呼び出し開始」「実際の応答 ≤ return の時刻」を守れば、どの process で読んでもよい。同じマシンの `CLOCK_MONOTONIC` 系 (Perl `Time::HiRes::clock_gettime(CLOCK_MONOTONIC)`、PHP `hrtime(true)`、Erlang `erlang:monotonic_time()`) は fork した OS プロセス間・Erlang プロセス間で共有できる。JS (Node) の adapter は単一スレッドの協調スケジューラで process を async 関数として動かし、invoke / return のたびに 1 進む Driver 内の論理時計を使う ([adapters/js](../adapters/js/README.md#並行実行と協調スケジューラ))。複数マシンの時計を混ぜるのは対象外。event をメッセージの到着順で並べるのは不可 (遅れて届いた invoke が、実際より後に始まったように見える)。
+- process の実体は言語に任せる。Perl は fork、PHP は `pcntl_fork` (pcntl と posix 拡張が必要。無い環境では `proc_open` した worker でもよい)、Erlang は spawn、JS は同じ event loop 上の async 関数 (await の点を seed つきの scheduler が 1 つずつ開ける)。SUT の状態はそれらの間で共有されている必要がある (ファイル、DB、サーバー、登録済みプロセスなど)。各 adapter は fork / spawn して event を集める helper を持つ。
 - 不正な event (欠け、重複、範囲外、時刻の逆転、portable value でない観測) は Driver の失敗として終了コード 2。
 
 `--concurrent` は、モデルの到達可能な全状態で、到達可能な遷移に現れる全 action が実行できることを要求する (満たさなければ実行前に終了コード 2)。各 process は状態を見ずに action を選ぶので、ある状態で無効な action を含むモデルでは、正しい SUT も線形化不能に見えてしまうため。action は seed から決まる xorshift32 で、その action 集合から一様に選ぶ。
@@ -117,6 +117,6 @@ Driver は各 process の action 列を、process どうしは同時に、proces
 
 - 縮小と保存 case の再生 (`--replay`) は逐次の操作列だけ。並行の反例は履歴 JSON として残る。
 - invoke 後に応答を得られなかった操作 (`unknown` / `fail` / `cancel`)。core の checker は扱えるが、`run` の event では表せない。
-- process の schedule の制御。interleaving は OS / VM に任せ、記録した時刻で判定する。
+- ホストからの process の schedule の制御。interleaving は Driver (OS / VM、JS adapter では Driver 内の scheduler) に任せ、記録した時刻で判定する。
 - SUT の時計・乱数・I/O の制御。必要なら Driver が自分で注入し、操作としてモデルへ明示する。
 - Driver プロセスの crash からの復旧。応答が途切れたら (EOF、または `--timeout` 超過) 失敗 (終了コード 2) にする。`bye` が失敗したときと、Driver が 0 以外の終了コードで終わったときも、判定に関わらず終了コード 2 にする。
