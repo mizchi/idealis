@@ -1,0 +1,489 @@
+{
+  "modules": [
+    {
+      "id": 35,
+      "name": "Operators",
+      "declarations": [
+        {
+          "kind": "var",
+          "name": "x",
+          "typeAnnotation": { "id": 9, "kind": "int" },
+          "id": 10,
+          "depth": 0
+        },
+        {
+          "id": 14,
+          "kind": "def",
+          "name": "init",
+          "qualifier": "action",
+          "expr": {
+            "id": 13,
+            "kind": "app",
+            "opcode": "assign",
+            "args": [
+              { "id": 12, "kind": "name", "name": "x" },
+              { "id": 11, "kind": "int", "value": 1 }
+            ]
+          }
+        },
+        {
+          "id": 18,
+          "kind": "def",
+          "name": "step",
+          "qualifier": "action",
+          "expr": {
+            "id": 17,
+            "kind": "app",
+            "opcode": "assign",
+            "args": [
+              { "id": 16, "kind": "name", "name": "x" },
+              { "id": 15, "kind": "name", "name": "x" }
+            ]
+          }
+        },
+        {
+          "id": 8,
+          "kind": "def",
+          "name": "successor",
+          "qualifier": "puredef",
+          "expr": {
+            "id": 7,
+            "kind": "lambda",
+            "params": [
+              {
+                "id": 2,
+                "name": "n",
+                "typeAnnotation": { "id": 1, "kind": "int" }
+              }
+            ],
+            "qualifier": "puredef",
+            "expr": {
+              "id": 6,
+              "kind": "app",
+              "opcode": "iadd",
+              "args": [
+                { "id": 4, "kind": "name", "name": "n" },
+                { "id": 5, "kind": "int", "value": 1 }
+              ]
+            }
+          },
+          "typeAnnotation": {
+            "kind": "oper",
+            "args": [{ "id": 1, "kind": "int" }],
+            "res": { "id": 3, "kind": "int" }
+          }
+        },
+        {
+          "id": 26,
+          "kind": "def",
+          "name": "safe",
+          "qualifier": "val",
+          "expr": {
+            "id": 25,
+            "kind": "app",
+            "opcode": "eq",
+            "args": [
+              {
+                "id": 22,
+                "kind": "app",
+                "opcode": "map",
+                "args": [
+                  {
+                    "id": 20,
+                    "kind": "app",
+                    "opcode": "Set",
+                    "args": [{ "id": 19, "kind": "name", "name": "x" }]
+                  },
+                  { "id": 21, "kind": "name", "name": "successor" }
+                ]
+              },
+              {
+                "id": 24,
+                "kind": "app",
+                "opcode": "Set",
+                "args": [{ "id": 23, "kind": "int", "value": 2 }]
+              }
+            ]
+          }
+        },
+        {
+          "id": 34,
+          "kind": "def",
+          "name": "broken",
+          "qualifier": "val",
+          "expr": {
+            "id": 33,
+            "kind": "app",
+            "opcode": "eq",
+            "args": [
+              {
+                "id": 30,
+                "kind": "app",
+                "opcode": "map",
+                "args": [
+                  {
+                    "id": 28,
+                    "kind": "app",
+                    "opcode": "Set",
+                    "args": [{ "id": 27, "kind": "name", "name": "x" }]
+                  },
+                  { "id": 29, "kind": "name", "name": "successor" }
+                ]
+              },
+              {
+                "id": 32,
+                "kind": "app",
+                "opcode": "Set",
+                "args": [{ "id": 31, "kind": "int", "value": 3 }]
+              }
+            ]
+          }
+        },
+        {
+          "id": 39,
+          "kind": "def",
+          "name": "q::init",
+          "qualifier": "action",
+          "expr": { "id": 38, "kind": "name", "name": "init" }
+        },
+        {
+          "id": 41,
+          "kind": "def",
+          "name": "q::step",
+          "qualifier": "action",
+          "expr": { "id": 40, "kind": "name", "name": "step" }
+        },
+        {
+          "id": 44,
+          "kind": "def",
+          "name": "q::inv",
+          "qualifier": "val",
+          "expr": {
+            "id": 43,
+            "kind": "app",
+            "opcode": "and",
+            "args": [{ "id": 42, "kind": "name", "name": "safe" }]
+          }
+        }
+      ]
+    }
+  ],
+  "table": {
+    "4": {
+      "id": 2,
+      "name": "n",
+      "typeAnnotation": { "id": 1, "kind": "int" },
+      "kind": "param",
+      "depth": 1
+    },
+    "8": {
+      "id": 8,
+      "kind": "def",
+      "name": "successor",
+      "qualifier": "puredef",
+      "expr": {
+        "id": 7,
+        "kind": "lambda",
+        "params": [
+          { "id": 2, "name": "n", "typeAnnotation": { "id": 1, "kind": "int" } }
+        ],
+        "qualifier": "puredef",
+        "expr": {
+          "id": 6,
+          "kind": "app",
+          "opcode": "iadd",
+          "args": [
+            { "id": 4, "kind": "name", "name": "n" },
+            { "id": 5, "kind": "int", "value": 1 }
+          ]
+        }
+      },
+      "typeAnnotation": {
+        "kind": "oper",
+        "args": [{ "id": 1, "kind": "int" }],
+        "res": { "id": 3, "kind": "int" }
+      },
+      "depth": 0
+    },
+    "12": {
+      "kind": "var",
+      "name": "x",
+      "typeAnnotation": { "id": 9, "kind": "int" },
+      "id": 10,
+      "depth": 0
+    },
+    "14": {
+      "id": 14,
+      "kind": "def",
+      "name": "init",
+      "qualifier": "action",
+      "expr": {
+        "id": 13,
+        "kind": "app",
+        "opcode": "assign",
+        "args": [
+          { "id": 12, "kind": "name", "name": "x" },
+          { "id": 11, "kind": "int", "value": 1 }
+        ]
+      },
+      "depth": 0
+    },
+    "15": {
+      "kind": "var",
+      "name": "x",
+      "typeAnnotation": { "id": 9, "kind": "int" },
+      "id": 10,
+      "depth": 0
+    },
+    "16": {
+      "kind": "var",
+      "name": "x",
+      "typeAnnotation": { "id": 9, "kind": "int" },
+      "id": 10,
+      "depth": 0
+    },
+    "18": {
+      "id": 18,
+      "kind": "def",
+      "name": "step",
+      "qualifier": "action",
+      "expr": {
+        "id": 17,
+        "kind": "app",
+        "opcode": "assign",
+        "args": [
+          { "id": 16, "kind": "name", "name": "x" },
+          { "id": 15, "kind": "name", "name": "x" }
+        ]
+      },
+      "depth": 0
+    },
+    "19": {
+      "kind": "var",
+      "name": "x",
+      "typeAnnotation": { "id": 9, "kind": "int" },
+      "id": 10,
+      "depth": 0
+    },
+    "21": {
+      "id": 8,
+      "kind": "def",
+      "name": "successor",
+      "qualifier": "puredef",
+      "expr": {
+        "id": 7,
+        "kind": "lambda",
+        "params": [
+          { "id": 2, "name": "n", "typeAnnotation": { "id": 1, "kind": "int" } }
+        ],
+        "qualifier": "puredef",
+        "expr": {
+          "id": 6,
+          "kind": "app",
+          "opcode": "iadd",
+          "args": [
+            { "id": 4, "kind": "name", "name": "n" },
+            { "id": 5, "kind": "int", "value": 1 }
+          ]
+        }
+      },
+      "depth": 0
+    },
+    "26": {
+      "id": 26,
+      "kind": "def",
+      "name": "safe",
+      "qualifier": "val",
+      "expr": {
+        "id": 25,
+        "kind": "app",
+        "opcode": "eq",
+        "args": [
+          {
+            "id": 22,
+            "kind": "app",
+            "opcode": "map",
+            "args": [
+              {
+                "id": 20,
+                "kind": "app",
+                "opcode": "Set",
+                "args": [{ "id": 19, "kind": "name", "name": "x" }]
+              },
+              { "id": 21, "kind": "name", "name": "successor" }
+            ]
+          },
+          {
+            "id": 24,
+            "kind": "app",
+            "opcode": "Set",
+            "args": [{ "id": 23, "kind": "int", "value": 2 }]
+          }
+        ]
+      },
+      "depth": 0
+    },
+    "27": {
+      "kind": "var",
+      "name": "x",
+      "typeAnnotation": { "id": 9, "kind": "int" },
+      "id": 10,
+      "depth": 0
+    },
+    "29": {
+      "id": 8,
+      "kind": "def",
+      "name": "successor",
+      "qualifier": "puredef",
+      "expr": {
+        "id": 7,
+        "kind": "lambda",
+        "params": [
+          { "id": 2, "name": "n", "typeAnnotation": { "id": 1, "kind": "int" } }
+        ],
+        "qualifier": "puredef",
+        "expr": {
+          "id": 6,
+          "kind": "app",
+          "opcode": "iadd",
+          "args": [
+            { "id": 4, "kind": "name", "name": "n" },
+            { "id": 5, "kind": "int", "value": 1 }
+          ]
+        }
+      },
+      "depth": 0
+    },
+    "34": {
+      "id": 34,
+      "kind": "def",
+      "name": "broken",
+      "qualifier": "val",
+      "expr": {
+        "id": 33,
+        "kind": "app",
+        "opcode": "eq",
+        "args": [
+          {
+            "id": 30,
+            "kind": "app",
+            "opcode": "map",
+            "args": [
+              {
+                "id": 28,
+                "kind": "app",
+                "opcode": "Set",
+                "args": [{ "id": 27, "kind": "name", "name": "x" }]
+              },
+              { "id": 29, "kind": "name", "name": "successor" }
+            ]
+          },
+          {
+            "id": 32,
+            "kind": "app",
+            "opcode": "Set",
+            "args": [{ "id": 31, "kind": "int", "value": 3 }]
+          }
+        ]
+      },
+      "depth": 0
+    },
+    "38": {
+      "id": 14,
+      "kind": "def",
+      "name": "init",
+      "qualifier": "action",
+      "expr": {
+        "id": 13,
+        "kind": "app",
+        "opcode": "assign",
+        "args": [
+          { "id": 12, "kind": "name", "name": "x" },
+          { "id": 11, "kind": "int", "value": 1 }
+        ]
+      },
+      "depth": 0
+    },
+    "39": {
+      "id": 39,
+      "kind": "def",
+      "name": "q::init",
+      "qualifier": "action",
+      "expr": { "id": 38, "kind": "name", "name": "init" },
+      "depth": 0
+    },
+    "40": {
+      "id": 18,
+      "kind": "def",
+      "name": "step",
+      "qualifier": "action",
+      "expr": {
+        "id": 17,
+        "kind": "app",
+        "opcode": "assign",
+        "args": [
+          { "id": 16, "kind": "name", "name": "x" },
+          { "id": 15, "kind": "name", "name": "x" }
+        ]
+      },
+      "depth": 0
+    },
+    "41": {
+      "id": 41,
+      "kind": "def",
+      "name": "q::step",
+      "qualifier": "action",
+      "expr": { "id": 40, "kind": "name", "name": "step" },
+      "depth": 0
+    },
+    "42": {
+      "id": 26,
+      "kind": "def",
+      "name": "safe",
+      "qualifier": "val",
+      "expr": {
+        "id": 25,
+        "kind": "app",
+        "opcode": "eq",
+        "args": [
+          {
+            "id": 22,
+            "kind": "app",
+            "opcode": "map",
+            "args": [
+              {
+                "id": 20,
+                "kind": "app",
+                "opcode": "Set",
+                "args": [{ "id": 19, "kind": "name", "name": "x" }]
+              },
+              { "id": 21, "kind": "name", "name": "successor" }
+            ]
+          },
+          {
+            "id": 24,
+            "kind": "app",
+            "opcode": "Set",
+            "args": [{ "id": 23, "kind": "int", "value": 2 }]
+          }
+        ]
+      },
+      "depth": 0
+    },
+    "44": {
+      "id": 44,
+      "kind": "def",
+      "name": "q::inv",
+      "qualifier": "val",
+      "expr": {
+        "id": 43,
+        "kind": "app",
+        "opcode": "and",
+        "args": [{ "id": 42, "kind": "name", "name": "safe" }]
+      },
+      "depth": 0
+    }
+  },
+  "errors": [],
+  "main": "Operators"
+}

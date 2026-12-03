@@ -21,3 +21,26 @@ folds take elements in `CHOOSE` order, like Apalache's TLC definition of
 `ApaFoldSet`; variants become `[tag |-> "Name", value |-> v]` records; Quint's
 0-based list indices become TLA+'s 1-based ones. Unknown declarations,
 operators and names are errors. See [SUPPORT.md](SUPPORT.md).
+
+For entry-directed translation, pass the **bundle file** written by Quint,
+not the single-module JSON printed to stdout:
+
+```sh
+quint compile Model.qnt --target json --flatten=false --main Model \
+  --init init --step step --invariant 'not(bad)' --out bundle.json
+cargo run --release --manifest-path crates/rquint/Cargo.toml --example emit_entry -- \
+  bundle.json Model.tla Model.cfg q::init q::step check-deadlock q::inv
+```
+
+`rquint::translate_entry(&bundle, &options)` follows resolved references
+from the chosen definitions. Pass `q::inv` for the **compiled expression**,
+including negation, or name individual invariant definitions in `Options`.
+Choose the same deadlock policy and checker bounds as the original command.
+Quint still checks the whole input. Direct qualified imports are supported;
+parameterized instances, wildcard imports and exports are not. The linker
+shares a definition only within the same qualified import path. A reached
+stateful import with a partially referenced state vector is refused. An
+omitted import must be provably stateless, including its own imports. A
+module source potentially masked by an alias from a different module is
+refused rather than guessed. Direct qualified entry names are supported. This
+API is opt-in; it does not change `translate`, `to_alloy` or Quint's CLI.

@@ -8,6 +8,7 @@
 //! TLA+'s 1-based ones. Constructs outside the subset are rejected, never
 //! given another meaning.
 mod alloy;
+mod entry;
 pub use alloy::{Bounds, OVERFLOW_LABEL, to_alloy};
 use serde_json::Value;
 use std::collections::{BTreeMap, BTreeSet};
@@ -50,13 +51,29 @@ pub struct Translation {
     pub config: String,
 }
 
-pub fn translate(ir: &str, options: &Options) -> Result<Translation> {
+pub fn translate_entry(ir: &str, options: &Options) -> Result<Translation> {
+    let ir = parse_ir(ir)?;
+    let linked = entry::link(&ir, options)?;
+    emit_module(
+        &linked.main,
+        &linked.declarations,
+        &linked.options,
+        Some(&linked.order),
+    )
+}
+
+fn parse_ir(ir: &str) -> Result<Value> {
     let ir: Value = serde_json::from_str(ir).map_err(|error| Error(format!("IR JSON: {error}")))?;
     if let Some(errors) = ir["errors"].as_array()
         && !errors.is_empty()
     {
         return Err(Error(format!("Quint reported {} errors", errors.len())));
     }
+    Ok(ir)
+}
+
+pub fn translate(ir: &str, options: &Options) -> Result<Translation> {
+    let ir = parse_ir(ir)?;
     let main = ir["main"]
         .as_str()
         .ok_or_else(|| Error("IR without a main module".into()))?;
@@ -64,9 +81,23 @@ pub fn translate(ir: &str, options: &Options) -> Result<Translation> {
         .as_array()
         .and_then(|modules| modules.iter().find(|module| module["name"] == main))
         .ok_or_else(|| Error(format!("main module {main} not in the IR")))?;
+    emit_module(
+        main,
+        module["declarations"].as_array().map_or(&[], Vec::as_slice),
+        options,
+        None,
+    )
+}
+
+fn emit_module(
+    main: &str,
+    declarations: &[Value],
+    options: &Options,
+    dependency_order: Option<&[String]>,
+) -> Result<Translation> {
     let mut variables = Vec::new();
     let mut definitions = BTreeMap::new();
-    for declaration in module["declarations"].as_array().into_iter().flatten() {
+    for declaration in declarations {
         match declaration["kind"].as_str() {
             Some("var") => {
                 let name = text(&declaration["name"])?;
@@ -77,7 +108,7 @@ pub fn translate(ir: &str, options: &Options) -> Result<Translation> {
                 let name = text(&declaration["name"])?;
                 // Quint's own aliases for the entry points; namespaced
                 // definitions of a flattened import are kept.
-                if name.starts_with("q::") {
+                if dependency_order.is_none() && name.starts_with("q::") {
                     continue;
                 }
                 reserved(name)?;
@@ -120,6 +151,7 @@ pub fn translate(ir: &str, options: &Options) -> Result<Translation> {
         scopes: Vec::new(),
         fresh: 0,
         initial: false,
+        initial_helpers: dependency_order.map(|_| InitialHelpers::default()),
     };
     let mut emitted = BTreeMap::new();
     for (name, declaration) in &definitions {
@@ -131,7 +163,23 @@ pub fn translate(ir: &str, options: &Options) -> Result<Translation> {
     // predicate (review of #102).
     emitter.initial = true;
     let initial = emitter.expression(&definitions[&options.init]["expr"])?;
-    emitter.initial = false;
+    let ordered = match dependency_order {
+        Some(names) => names.to_vec(),
+        None => order(&definitions)?,
+    };
+    let mut initial_definitions = Vec::new();
+    if emitter.initial_helpers.is_some() {
+        for name in ordered.iter().rev() {
+            if let Some(alias) = emitter
+                .initial_helpers
+                .as_ref()
+                .and_then(|h| h.names.get(name))
+                .cloned()
+            {
+                initial_definitions.push(emitter.definition(&alias, &definitions[name])?);
+            }
+        }
+    }
     let mut source = format!(
         "---- MODULE {} ----\nEXTENDS Integers, Sequences, FiniteSets, TLC\n",
         identifier(main)
@@ -140,8 +188,12 @@ pub fn translate(ir: &str, options: &Options) -> Result<Translation> {
         let names: Vec<String> = variables.iter().map(|name| identifier(name)).collect();
         source.push_str(&format!("VARIABLES {}\n", names.join(", ")));
     }
-    for name in order(&definitions)? {
+    for name in ordered {
         source.push_str(&emitted[&name]);
+        source.push('\n');
+    }
+    for definition in initial_definitions.into_iter().rev() {
+        source.push_str(&definition);
         source.push('\n');
     }
     source.push_str(&format!("{INITIAL} == {initial}\n"));
@@ -279,12 +331,28 @@ fn order(definitions: &BTreeMap<String, Value>) -> Result<Vec<String>> {
     Ok(ordered)
 }
 
+#[derive(Default)]
+struct InitialHelpers {
+    names: BTreeMap<String, String>,
+}
+
+impl InitialHelpers {
+    fn name(&mut self, action: &str) -> String {
+        let next = self.names.len();
+        self.names
+            .entry(action.into())
+            .or_insert_with(|| format!("q_entryInit{next}"))
+            .clone()
+    }
+}
+
 struct Emitter<'a> {
     globals: &'a BTreeSet<String>,
     definitions: &'a BTreeMap<String, Value>,
     /// Emitting the initializer: assignments are unprimed equalities and
     /// the actions it calls are inlined.
     initial: bool,
+    initial_helpers: Option<InitialHelpers>,
     /// Bound names (lambda, let, nondet) with their unique TLA+ names.
     scopes: Vec<(String, String)>,
     fresh: usize,
@@ -361,6 +429,31 @@ impl Emitter<'_> {
     /// A set comprehension or quantifier over one lambda parameter.
     fn binder(&mut self, set: &Value, lambda: &Value) -> Result<(String, String, String)> {
         let set = self.expression(set)?;
+        if self.initial_helpers.is_some() && lambda["kind"] == "name" {
+            let operator = text(&lambda["name"])?;
+            if self.scopes.iter().any(|(name, _)| name == operator) {
+                return unsupported("a local operator passed to a set operator");
+            }
+            let definition = self
+                .definitions
+                .get(operator)
+                .ok_or_else(|| Error(format!("unknown set operator argument {operator}")))?;
+            let parameters = &definition["expr"]["params"];
+            if definition["expr"]["kind"] != "lambda"
+                || !parameters.as_array().is_some_and(|args| args.len() == 1)
+                || !matches!(definition["qualifier"].as_str(), Some("def" | "puredef"))
+            {
+                return unsupported(format!(
+                    "set operator argument {operator} is not a unary definition"
+                ));
+            }
+            let bound = self.bound("element");
+            return Ok((
+                bound.clone(),
+                set,
+                format!("{}({bound})", identifier(operator)),
+            ));
+        }
         let (params, body) = self.lambda(lambda)?;
         let [(name, tla)] = params.as_slice() else {
             return unsupported("a set operator lambda with several parameters");
@@ -401,6 +494,9 @@ impl Emitter<'_> {
                     && let Some(definition) = self.definitions.get(name)
                     && definition["qualifier"] == "action"
                 {
+                    if let Some(helpers) = &mut self.initial_helpers {
+                        return Ok(helpers.name(name));
+                    }
                     let callers = std::mem::take(&mut self.scopes);
                     let inlined = self.expression(&definition["expr"]);
                     self.scopes = callers;
@@ -439,6 +535,29 @@ impl Emitter<'_> {
             self.scopes.pop();
             return Ok(format!("(\\E {tla} \\in {set}: {})", body?));
         }
+        {
+            let mark = self.scopes.len();
+            let mut values = vec![self.let_value(definition, &tla)?];
+            self.scopes.push((name, tla));
+            let mut body = &expression["expr"];
+            while self.initial_helpers.is_some()
+                && body["kind"] == "let"
+                && body["opdef"]["qualifier"] != "nondet"
+            {
+                let def = &body["opdef"];
+                let name = text(&def["name"])?.to_owned();
+                let tla = self.bound(&name);
+                values.push(self.let_value(def, &tla)?);
+                self.scopes.push((name, tla));
+                body = &body["expr"];
+            }
+            let body = self.expression(body);
+            self.scopes.truncate(mark);
+            Ok(format!("(LET {} IN {})", values.join("  "), body?))
+        }
+    }
+
+    fn let_value(&mut self, definition: &Value, tla: &str) -> Result<String> {
         let value = if definition["expr"]["kind"] == "lambda" {
             let (params, body) = self.lambda(&definition["expr"])?;
             let tla_params: Vec<String> = params.iter().map(|(_, tla)| tla.clone()).collect();
@@ -450,10 +569,7 @@ impl Emitter<'_> {
         } else {
             format!("{tla} == {}", self.expression(&definition["expr"])?)
         };
-        self.scopes.push((name, tla));
-        let body = self.expression(&expression["expr"]);
-        self.scopes.pop();
-        Ok(format!("(LET {value} IN {})", body?))
+        Ok(value)
     }
 
     fn application(&mut self, expression: &Value) -> Result<String> {
@@ -468,6 +584,10 @@ impl Emitter<'_> {
             && definition["qualifier"] == "action"
         {
             let values = self.all(&arguments)?;
+            if let Some(helpers) = &mut self.initial_helpers {
+                let alias = helpers.name(opcode);
+                return Ok(format!("{alias}({})", values.join(", ")));
+            }
             let lambda = definition["expr"].clone();
             // The body sees its parameters and the globals, never the
             // caller's local bindings (issue #105).
@@ -516,6 +636,32 @@ impl Emitter<'_> {
             "iff" => binary(self, "<=>")?,
             "eq" => binary(self, "=")?,
             "neq" => binary(self, "#")?,
+            "ite" if self.initial_helpers.is_some() => {
+                let mut chain = format!(
+                    "(IF {} THEN {} ELSE ",
+                    self.expression(at(0)?)?,
+                    self.expression(at(1)?)?
+                );
+                let mut tail = at(2)?;
+                while tail["kind"] == "app" && tail["opcode"] == "ite" {
+                    let [test, yes, no] = tail["args"]
+                        .as_array()
+                        .map(Vec::as_slice)
+                        .unwrap_or_default()
+                    else {
+                        return Err(Error("ite must have three arguments".into()));
+                    };
+                    chain.push_str(&format!(
+                        "IF {} THEN {} ELSE ",
+                        self.expression(test)?,
+                        self.expression(yes)?
+                    ));
+                    tail = no;
+                }
+                chain.push_str(&self.expression(tail)?);
+                chain.push(')');
+                chain
+            }
             "ite" => format!(
                 "(IF {} THEN {} ELSE {})",
                 self.expression(at(0)?)?,
