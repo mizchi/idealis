@@ -26,13 +26,13 @@ workは生成の各段階と候補の受理検査を数え、JSON復号・plan�
 
 構造の上限は `Limits` で変えられる。既定値は従来と同じで、上げられるのは固定の上限 (`Limits::CEILING`) まで。0 と固定の上限を超える値は protocol error になる。
 
-| 上限 | 既定 | 固定の上限 | 対象 | `idealis drive` |
-| --- | --- | --- | --- | --- |
-| `maxActions` | 128 | 4,096 | case の action 数、Generator の `maxLength` | `--max-actions` |
-| `maxCases` | 256 | 65,536 | 1 property セッションの正常 case 数。`maxAttempts` は `16 * maxCases` まで | `--max-cases` |
-| `maxStates` | 1,024 | 1,048,576 | Generator の状態数 | `--max-states` |
-| `maxTransitions` | 10,000 | 4,194,304 | Generator の遷移数 (全状態の合計) | `--max-transitions` |
-| `maxTrialBytes` | 16 MiB | 256 MiB | 1 セッションの trial 記録 (JSON) | `--max-trial-bytes` |
+| 上限             | 既定   | 固定の上限 | 対象                                                                       | `idealis drive`     |
+| ---------------- | ------ | ---------- | -------------------------------------------------------------------------- | ------------------- |
+| `maxActions`     | 128    | 4,096      | case の action 数、Generator の `maxLength`                                | `--max-actions`     |
+| `maxCases`       | 256    | 65,536     | 1 property セッションの正常 case 数。`maxAttempts` は `16 * maxCases` まで | `--max-cases`       |
+| `maxStates`      | 1,024  | 1,048,576  | Generator の状態数                                                         | `--max-states`      |
+| `maxTransitions` | 10,000 | 4,194,304  | Generator の遷移数 (全状態の合計)                                          | `--max-transitions` |
+| `maxTrialBytes`  | 16 MiB | 256 MiB    | 1 セッションの trial 記録 (JSON)                                           | `--max-trial-bytes` |
 
 Rust では `Plan::limits`、`Session::shrink_with_limits`、`Session::replay_with_limits`、`Generator::from_finite_model_with_limits` に渡す。生成器と Plan には同じ値を使う。wire では property の `plan.limits`、shrink / replay request の `limits` に `{ "maxActions": 256 }` のような object を置く。省略した field と `limits` 自体の省略は既定値になるので、既存のクライアントはそのまま動く。未知の field は protocol error。
 
