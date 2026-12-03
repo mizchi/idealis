@@ -5,20 +5,24 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"os"
 	"reflect"
 	"testing"
 
 	idealis "github.com/mizchi/idealis/adapters/go"
 )
 
+// testCache shares compiled code across this package's Cores: each compile takes about
+// 17 s under -race. compiledCore and the cache tests still exercise uncached New.
+var testCache = idealis.NewCache()
+
 func loadCore(t *testing.T) *idealis.Core {
 	t.Helper()
-	wasm, err := os.ReadFile("../../crates/idealis-core/target/wasm32-unknown-unknown/release/idealis_core.wasm")
-	if err != nil {
-		t.Fatal(err)
-	}
-	core, err := idealis.New(context.Background(), wasm)
+	return cachedCore(t, testCache)
+}
+
+func compiledCore(t *testing.T) *idealis.Core {
+	t.Helper()
+	core, err := idealis.New(context.Background(), readWasm(t))
 	if err != nil {
 		t.Fatal(err)
 	}
