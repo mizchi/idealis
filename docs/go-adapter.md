@@ -101,4 +101,4 @@ func main() {
 
 1つの Core は1操作を実行する。並行・再入は `ErrBusy`、閉じた instance は error を返す。worker ごとに Core を作り、終了時に `Close` する。自動の timeout は設定しない。
 
-Go への BFS / PBT の移植、goroutine scheduler、Go の記録ホスト、OS 障害注入は含まない。縮小候補は候補の列挙までで、失敗の同一性を保つ縮小ループは呼び出し元が持つ。
+Go への BFS / PBT の移植、Go の記録ホスト、OS 障害注入は含まない。`idealis` package の縮小候補は候補の列挙までで、失敗の同一性を保つ縮小ループは呼び出し元が持つ。別 package の [`testkit`](../adapters/go/README.md#testkit) は、生成と縮小を idealis-cli に任せる property 実行と、yield 点で切り替える協調スケジューラを提供する。

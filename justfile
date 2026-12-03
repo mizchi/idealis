@@ -720,6 +720,7 @@ safety-tlc java jar: safety-build
   node dist/evals/experiments/rust-safety/tlc-check.js {{quote(java)}} {{quote(jar)}}
 
 go-test: portable-build build
+  cargo build --release --locked --manifest-path crates/idealis-cli/Cargo.toml
   node dist/evals/experiments/go/prepare.js
   test -z "$(gofmt -l adapters/go)"
   cd adapters/go && go vet ./...
