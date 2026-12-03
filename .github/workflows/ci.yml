@@ -277,6 +277,8 @@ jobs:
           go-version: 1.25.x
           cache-dependency-path: adapters/go/go.sum
       - run: node dist/evals/experiments/go/prepare.js
+      # testkit の property テストは idealis-cli を使う (just go-test と同じ)
+      - run: cargo build --release --locked --manifest-path crates/idealis-cli/Cargo.toml
       - run: test -z "$(gofmt -l adapters/go)"
       - run: go mod verify && go vet ./...
         working-directory: adapters/go
