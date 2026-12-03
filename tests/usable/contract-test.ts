@@ -1,6 +1,8 @@
 import assert from "node:assert/strict";
-import { execFileSync } from "node:child_process";
-import { readFile } from "node:fs/promises";
+import { execFileSync, spawnSync } from "node:child_process";
+import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { test } from "node:test";
 import { exerciseHost } from "../../evals/experiments/usable/scenario.js";
 import { counterModel } from "../../examples/counter-model.js";
@@ -227,5 +229,55 @@ test("the Wasm core gives expanded and compact artifacts the same verdicts", asy
       }),
     );
     assert.deepEqual(verdicts[1], verdicts[0], entry.name);
+  }
+});
+
+test("idealis meta maps files to model names without compiling", async () => {
+  const directory = await mkdtemp(join(tmpdir(), "idealis-meta-"));
+  const cli = "dist/packages/idealis/cli/idealis.js";
+  const run = (...args: string[]) =>
+    spawnSync(process.execPath, [cli, "meta", ...args], { encoding: "utf8" });
+  try {
+    await writeFile(
+      join(directory, "lock.ts"),
+      'export const meta = { name: "fifo-mutex", clause: "4.2" } as const;\nthrow new Error("executed");\n',
+    );
+    await writeFile(
+      join(directory, "plain.mjs"),
+      'export const model = { name: "plain-model", initial: () => [], actions: () => [], step: () => [], key: String };\n',
+    );
+    const artifact = join(directory, "artifact.json");
+    await writeFile(
+      artifact,
+      await readFile("fixtures/finite-model/branching.compact.json", "utf8"),
+    );
+    const listed = run(join(directory, "lock.ts"), artifact);
+    assert.equal(listed.status, 0, listed.stderr);
+    assert.deepEqual(JSON.parse(listed.stdout), [
+      {
+        file: join(directory, "lock.ts"),
+        via: "static",
+        meta: { name: "fifo-mutex", clause: "4.2" },
+      },
+      {
+        file: artifact,
+        via: "artifact",
+        meta: { name: 'branching "labels" ✓' },
+      },
+    ]);
+    const missing = run(join(directory, "plain.mjs"));
+    assert.equal(missing.status, 1);
+    assert.match(missing.stderr, /no static model metadata/);
+    const imported = run("--import", join(directory, "plain.mjs"));
+    assert.equal(imported.status, 0, imported.stderr);
+    assert.deepEqual(JSON.parse(imported.stdout), [
+      {
+        file: join(directory, "plain.mjs"),
+        via: "import",
+        meta: { name: "plain-model" },
+      },
+    ]);
+  } finally {
+    await rm(directory, { recursive: true });
   }
 });

@@ -131,6 +131,7 @@ import {createAlloyWasm,AlloyError} from '@mizchi/idealis/alloy';
 import {compileTlaSource,checkTlaSource,createPortableWasm,checkFiniteHistories,decodePortableTrace,loadFiniteModel,checkSafety,checkSafetyCoverage,prepareSafetyProgram} from '@mizchi/idealis/portable';
 import {createHistoryRecorder} from '@mizchi/idealis/history';
 import {parseFiniteModel,stringifyFiniteModel} from '@mizchi/idealis/finite';
+import {extractModelMeta} from '@mizchi/idealis';
 import {createSimulationHost} from '@mizchi/idealis/host';
 import {planSchedule,runSchedule} from '@mizchi/idealis/scheduling';
 import {createRtlcBackend,runBackend,parseBackendResult} from '@mizchi/idealis/backend';
@@ -180,6 +181,7 @@ const model=parseFiniteModel(JSON.parse(await readFile('model.json','utf8')));
 const trace=decodePortableTrace(await readFile('history.json','utf8'));
 assert.equal(checkFiniteHistories(core,model,[trace])[0].status,'matched');
 const compactModel=JSON.parse(stringifyFiniteModel(model,{encoding:'compact'}));assert.equal(compactModel.version,2);assert.deepEqual(parseFiniteModel(compactModel),model);assert.deepEqual(checkFiniteHistories(core,compactModel,[trace]),checkFiniteHistories(core,model,[trace]));
+assert.deepEqual(extractModelMeta("export const meta = { name: 'package-smoke' };"),{name:'package-smoke'});
 const loaded=loadFiniteModel(core,model);
 const recorded=createHistoryRecorder(model.name,trace.initial);
 recorded.invoke('tick',trace.steps[0].action);recorded.returned('tick',trace.steps[0].observation);
@@ -241,6 +243,8 @@ const testingCase:TestingCase={format:'idealis.test-case',version:1,rng:'xorshif
 import {createAlloyWasm,type AlloyInstance} from '@mizchi/idealis/alloy';
 const observed:AlloyInstance={signatures:{N:[]},fields:{edge:[]}};void observed;void createAlloyWasm;
 import {compileFiniteModel,createFiniteModel,stringifyFiniteModel,type CompactFiniteModel} from '@mizchi/idealis/finite';
+import {defineModelMeta,type ModelMeta} from '@mizchi/idealis';
+const declaredMeta:ModelMeta=defineModelMeta({name:'typed',clause:'1'} as const);void declaredMeta;
 import {createSimulationHost} from '@mizchi/idealis/host';
 import {createPortableWasm,compileTlaSource,checkTlaSource,checkSafetyCoverage,prepareSafetyProgram,type PreparedSafetyProgram,type SafetyCheck,type SafetyBatchResult,type SafetyCoverageReport} from '@mizchi/idealis/portable';
 import {createSafetyExpansionCache,checkSafetyIncremental,mergeSafetyExpansions,type SafetyExpansionCache} from '@mizchi/idealis/portable';
@@ -285,7 +289,7 @@ const checked = spawnSync(
 );
 assert.equal(checked.status, 0, checked.stderr);
 assert.equal(JSON.parse(checked.stdout).status, "matched");
-// The compact (v2) encoding of the same artifact checks alike.
+// The compact (v2) encoding of the same artifact checks and lists alike.
 await writeFile(
   join(consumer, "model.compact.json"),
   JSON.stringify({
@@ -315,6 +319,16 @@ const compactChecked = spawnSync(
   { encoding: "utf8" },
 );
 assert.equal(compactChecked.stdout, checked.stdout, compactChecked.stderr);
+const listed = spawnSync(
+  cli,
+  ["meta", join(consumer, "model.json"), join(consumer, "model.compact.json")],
+  { encoding: "utf8" },
+);
+assert.equal(listed.status, 0, listed.stderr);
+assert.deepEqual(
+  JSON.parse(listed.stdout).map((entry: { meta: unknown }) => entry.meta),
+  [{ name: "package-smoke" }, { name: "package-smoke" }],
+);
 await writeFile(
   join(consumer, "history.json"),
   JSON.stringify({

@@ -42,6 +42,32 @@ await writeFile("model.json", stringifyFiniteModel(compiled.model, { encoding: "
 
 圧縮形式で減るのは、同じ操作・観測の繰り返しと、`JSON.stringify(model, null, 2)` の字下げ。state key は状態の同一性として残すので、key の長いモデルでは key が残りの大半を占める。gzip などの圧縮転送はローダーで扱わない。git は object を zlib で圧縮し、テキストの差分で保存するので、`.gz` にすると差分保存が効かなくなる。計測は `just artifact-format-eval evals/runs/artifact-format/measure.json` と [記録](../evals/runs/artifact-format/measure.json)。
 
+## compile せずにモデル名を読む
+
+モデルの隣に静的なメタデータを置くと、ファイル名とモデル名の対応表を別に持たずに済む。
+
+```ts
+import { defineModelMeta, type Model } from "@mizchi/idealis";
+
+export const meta = defineModelMeta({
+  name: "fifo-mutex",
+  description: "FIFO mutex with three clients",
+  clauses: ["4.2"],
+} as const);
+export const model: Model<State, Action, Observation> = { name: meta.name, /* ... */ };
+```
+
+```sh
+idealis meta models/*.ts artifacts/*.json        # [{ "file", "via", "meta" }, ...]
+idealis meta --import models/legacy.ts
+```
+
+- 静的 (`extractModelMeta(source)`・既定の `idealis meta`): モジュールを実行せず、`export const meta = {...}` の JSON に近いリテラル (文字列・数・真偽値・null・配列・object、`as const`・`satisfies`・`defineModelMeta(...)` の包み) だけを読む。計算した値、spread、`${}` のある template、shorthand、`name` の無い object は `ModelMetaError`。宣言が無ければ `undefined`。検出は字句単位で、コメントと文字列は飛ばすが、正規表現リテラルは解釈しない。依存の解決・副作用・型の除去が要らない代わりに、`meta` を書く規約が要る。
+- 実行 (`idealis meta --import`): モジュールを import し、`meta` export か、唯一の Model 形の export の `name` を返す。`meta` が無い既存のモデルにも使えるが、top-level のコード・依存の import・副作用を実行する。`.ts` は Node 24 の型除去で読める構文に限る。
+- artifact (`*.json`): `format` と `name` だけを見る。グラフは検査しない。
+
+`model.name` と `meta.name` の一致は、`name: meta.name` と書くことで保つ。どちらの方法も状態空間の探索は行わない。
+
 ## TS / Rust から同じモデルを使う
 
 ```ts

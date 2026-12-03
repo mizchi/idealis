@@ -1000,6 +1000,24 @@ export type FiniteModelArtifact = FiniteModel | CompactFiniteModel;
 
 export type FiniteModelEncoding = "expanded" | "compact";
 
+/** JSON literal allowed in statically readable model metadata. */
+export type ModelMetaValue =
+  | string
+  | number
+  | boolean
+  | null
+  | readonly ModelMetaValue[]
+  | { readonly [field: string]: ModelMetaValue };
+
+/**
+ * Static model metadata declared next to a model (`export const meta = {...}`)
+ * so tools can map files to model names without compiling the state space.
+ */
+export interface ModelMeta {
+  readonly name: string;
+  readonly [field: string]: ModelMetaValue;
+}
+
 export type HistoryEvent =
   | {
       readonly kind: "invoke";
