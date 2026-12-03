@@ -71,6 +71,7 @@ fn constrained_graph_preserves_initial_observations_and_checks_live_stores() {
             max_attempts: 16,
             max_shrink_checks: 64,
             max_work: 100000,
+            limits: Default::default(),
         };
         let report = idealis_connect::tla::check(&model, plan, &mut Store(true)).unwrap();
         assert_eq!(report.result.status, idealis_connect::TestStatus::Failed);
@@ -134,6 +135,7 @@ Next == x = 0 /\ UNCHANGED x /\ act' = <<"put", 0>> /\ obs' = 0
         max_attempts: 2,
         max_shrink_checks: 3,
         max_work: 10000,
+        limits: Default::default(),
     };
     let report = idealis_connect::tla::check(&model, plan, &mut Store(false)).unwrap();
     assert_eq!(report.result.status, idealis_connect::TestStatus::Exhausted);
@@ -154,6 +156,7 @@ fn reset_mismatch_keeps_the_whole_saved_case_even_when_no_steps_ran() {
             max_attempts: 2,
             max_shrink_checks: 16,
             max_work: 10000,
+            limits: Default::default(),
         };
         let report = idealis_connect::tla::check(&model, plan, &mut Store(false)).unwrap();
         assert_eq!(report.result.status, idealis_connect::TestStatus::Failed);
@@ -165,4 +168,37 @@ fn reset_mismatch_keeps_the_whole_saved_case_even_when_no_steps_ran() {
             serde_json::to_value(report.result.counterexample.unwrap().actions).unwrap()
         );
     }
+}
+#[test]
+fn finite_model_generators_name_the_length_limit_and_accept_raised_limits() {
+    let model = finite_model(MODEL, CFG, ConnectSpec::default(), bounds()).unwrap();
+    let error = idealis_connect::Generator::from_finite_model(&model, "1", 0, 200)
+        .err()
+        .unwrap();
+    assert_eq!(error.limit.unwrap().name, "maxActions");
+    let limits = idealis_connect::Limits {
+        max_actions: 200,
+        ..Default::default()
+    };
+    let generator =
+        idealis_connect::Generator::from_finite_model_with_limits(&model, "1", 200, 200, &limits)
+            .unwrap();
+    let plan = idealis_connect::Plan {
+        generator,
+        seed: 3,
+        cases: 2,
+        max_attempts: 2,
+        max_shrink_checks: 16,
+        max_work: 1_000_000,
+        limits,
+    };
+    let report = idealis_connect::tla::check(&model, plan, &mut Store(false)).unwrap();
+    assert_eq!(report.result.status, idealis_connect::TestStatus::Passed);
+    assert!(
+        report
+            .result
+            .trials
+            .iter()
+            .all(|t| t.case.actions.len() == 200)
+    );
 }

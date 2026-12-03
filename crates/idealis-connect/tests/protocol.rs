@@ -54,7 +54,8 @@ fn malformed_generators_and_cases_fail_before_executing_the_sut() {
             cases: 1,
             max_attempts: 1,
             max_shrink_checks: 2,
-            max_work: 10
+            max_work: 10,
+            limits: Default::default(),
         })
         .err()
         .unwrap()

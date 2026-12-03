@@ -1,6 +1,7 @@
 mod compare;
 mod engine;
 mod generator;
+mod limits;
 mod schedule;
 mod session;
 mod shrink;
@@ -12,6 +13,7 @@ mod wasm;
 pub use compare::{Comparison, ComparisonStatus, Differential, Observation, Target, compare};
 pub use engine::Engine;
 pub use generator::{ActionEdge, Case, Generator};
+pub use limits::{LimitExceeded, Limits};
 pub use schedule::{Schedule, ScheduleActor};
 pub use session::{
     Effect, Phase, Plan, Session, ShrinkStatus, ShrinkSummary, TestResult, TestStatus, Trial,
@@ -33,18 +35,23 @@ pub enum ErrorKind {
 pub struct Error {
     pub kind: ErrorKind,
     pub message: String,
+    /// Present when a structural limit was exceeded; absent on the wire otherwise.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub limit: Option<LimitExceeded>,
 }
 impl Error {
     fn protocol(message: impl Into<String>) -> Self {
         Self {
             kind: ErrorKind::Protocol,
             message: message.into(),
+            limit: None,
         }
     }
     fn resource(message: impl Into<String>) -> Self {
         Self {
             kind: ErrorKind::Resource,
             message: message.into(),
+            limit: None,
         }
     }
 }

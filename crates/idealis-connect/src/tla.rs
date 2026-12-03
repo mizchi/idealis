@@ -1,5 +1,7 @@
 //! Optional adapter for a finite TLA+ model with action and observation variables.
-use crate::{ActionEdge, Effect, Error, Generator, Phase, Plan, Session, TestResult, Verdict};
+use crate::{
+    ActionEdge, Effect, Error, Generator, Limits, Phase, Plan, Session, TestResult, Verdict,
+};
 use idealis_core::{
     ConformanceResult, CoreError, Edge, Effect as ModelEffect, FiniteState, Initial,
     PreparedFiniteModel, Response,
@@ -173,12 +175,30 @@ fn drive(
 }
 
 impl Generator {
+    /// [`Generator::from_finite_model_with_limits`] with [`Limits::default`].
     pub fn from_finite_model(
         model: &FiniteModel,
         version: &str,
         min_length: usize,
         max_length: usize,
     ) -> Result<Self, Error> {
+        Self::from_finite_model_with_limits(
+            model,
+            version,
+            min_length,
+            max_length,
+            &Limits::default(),
+        )
+    }
+    /// Builds a generator checked against `limits`; use the same limits in the [`Plan`].
+    pub fn from_finite_model_with_limits(
+        model: &FiniteModel,
+        version: &str,
+        min_length: usize,
+        max_length: usize,
+        limits: &Limits,
+    ) -> Result<Self, Error> {
+        limits.validate()?;
         let model = model.clone().normalize().map_err(model_error)?;
         let initial = model
             .initial
@@ -209,7 +229,7 @@ impl Generator {
             min_length,
             max_length,
         }
-        .normalize()
+        .normalize(limits)
     }
 }
 
