@@ -113,6 +113,10 @@ Driver は各 process の action 列を、process どうしは同時に、proces
 - 競合の検出は確率的。結果は「この実行で観測した履歴」についての判定で、`linearizable` は競合が無いことの証明ではない。検出率は Driver が process を揃えて走らせるか (各 adapter の helper は全員が揃ってから一斉に始める) と、競合窓の幅に依存する。各 adapter の frequency cap 例 (`--processes 3 --length 3`、競合窓 2ms) を macOS で `--cases 1`、seed 1〜200 で流したときの 1 case あたりの検出率は Perl 174/200、PHP 175/200、Erlang 177/200 (約 87%)。各 adapter の `test.sh` は既定の 64 case で回すので、独立と見なした見逃し確率は 0.13^64 程度で無視できる。正しい版は 64 case × 30 seed で誤検出 0 (lock があれば判定は時刻に依らないため、誤検出は起きない)。
 - `--timeout` は `run` の応答 1 行にもそのまま効くので、全 process の実行時間が収まる値にする。
 
+## 照合の判別力
+
+照合が壊したモデルを拒むかは `idealis mutate run <model> [drive の選択肢] -- <command>` で数える。[モデルの変異体と照合の判別力](model-mutants.md)。
+
 ## 対象外
 
 - 縮小と保存 case の再生 (`--replay`) は逐次の操作列だけ。並行の反例は履歴 JSON として残る。
