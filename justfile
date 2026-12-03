@@ -777,6 +777,14 @@ usable-eval *args: build
 usable-replay run: build
   node dist/evals/experiments/usable/replay.js {{quote(run)}}
 
+# Issue #183: artifact bytes and load time, v1 versus compact (v2).
+artifact-format-eval output baseline="": portable-build build
+  node dist/evals/experiments/artifact-format/measure.js {{quote(output)}} {{baseline}}
+
+# Rewrite fixtures/finite-model and the compact drive specs after a model change.
+finite-fixtures: build
+  node dist/scripts/finite-model-fixtures.js
+
 usable-benchmark input output: build
   node dist/evals/experiments/usable/benchmark-run.js {{quote(input)}} {{quote(output)}}
 

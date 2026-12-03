@@ -6,7 +6,9 @@ import { registerBudgetContract } from "./budget-contract.js";
 import { registerContract } from "./contract.js";
 import { registerEvalLoopContract } from "./eval-loop-contract.js";
 import { registerEvaluationContract } from "./evaluation-contract.js";
+import { registerFiniteArtifactContract } from "./finite-artifact-contract.js";
 import { registerIntegrationContract } from "./integration-contract.js";
+import { registerModelMetaContract } from "./model-meta-contract.js";
 import { registerPortableContract } from "./portable-contract.js";
 import { registerPropertyContract } from "./property-contract.js";
 import { registerSafetyContract } from "./safety-contract.js";
@@ -49,6 +51,12 @@ registerPortableContract((name, run) => {
   test(name, run);
 });
 registerUsableContract((name, run) => {
+  test(name, run);
+});
+registerFiniteArtifactContract((name, run) => {
+  test(name, run);
+});
+registerModelMetaContract((name, run) => {
   test(name, run);
 });
 registerAsyncContract((name, run) => {
