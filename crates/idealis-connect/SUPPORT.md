@@ -12,6 +12,7 @@
 - [x] 許容観測集合と各targetの差分比較。対象の多数決をオラクルにしない。
 - [x] Scheduleのactorごとの順序を保つ操作列と有限Generatorへの変換。
 - [x] version付きCase、JSONのsafe integer、protocol/resource上限とwork予算。
+- [x] 構造の上限 `Limits` (case の action 数・セッションの case 数・Generator の状態数と遷移数・trial 記録) を Plan / shrink / replay と wire の `limits` で設定する。既定値は従来値、固定の上限 `Limits::CEILING` を超える値と 0 は拒否する。超過は `limit` (name / configured / actual / ceiling) 付きの resource error で、変更方法を message に含める。
 - [x] serde/serde_jsonを使う独立Rustライブラリ、nativeのEngine::dispatchとホストimport不要のWasm ABI v1。
 
 ## 非対応・対象外
@@ -23,6 +24,7 @@
 
 ## 制約と根拠
 
+- [x] 上限の超過を切り詰めて passed / complete にしない。生成や SUT 実行の前に error にする。
 - [x] passedは指定数の有効caseが正常だった意味。invalidだけならexhausted、work不足ならinconclusiveとする。
 - [x] unknownの縮小候補がある場合にminimalとせず、異なるsignatureや非再現を成功へ変換しない。
 - [x] Scheduleは1〜8 actor、合計128操作、最大1024状態。構築費用はSessionのwork予算外で、構造上限で制限する。

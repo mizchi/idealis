@@ -6,7 +6,7 @@
 mod concurrent;
 
 use crate::Result;
-use idealis_connect::{Case, Effect, Generator, Phase, Plan, Session, TestStatus, Verdict};
+use idealis_connect::{Case, Effect, Generator, Limits, Phase, Plan, Session, TestStatus, Verdict};
 use idealis_core::{
     ConformanceResult, Effect as ModelEffect, FiniteModel, PreparedFiniteModel, Response, Status,
     Value,
@@ -20,7 +20,7 @@ use std::process::{Child, ChildStdin, Command, ExitStatus, Stdio};
 use std::sync::mpsc::{Receiver, RecvTimeoutError, channel};
 use std::time::{Duration, Instant};
 
-const USAGE: &str = "Usage: idealis drive --model model.json [--edge-cover | --property [--seed N] [--cases N] [--min-length N] [--max-length N] [--max-shrink-checks N] | --replay case.json | --concurrent [--processes N] [--length N] [--seed N] [--cases N] [--max-nodes N]] [--timeout ms] [--report path] -- command [args...]";
+const USAGE: &str = "Usage: idealis drive --model model.json [--edge-cover | --property [--seed N] [--cases N] [--min-length N] [--max-length N] [--max-shrink-checks N] [--max-actions N] [--max-cases N] [--max-states N] [--max-transitions N] [--max-trial-bytes N] | --replay case.json | --concurrent [--processes N] [--length N] [--seed N] [--cases N] [--max-nodes N]] [--timeout ms] [--report path] -- command [args...]";
 
 /// How long an abandoned driver gets to exit after its stdin closes before it is killed.
 const CLEANUP_GRACE: Duration = Duration::from_secs(2);
@@ -43,6 +43,7 @@ pub(crate) struct Options {
     min_length: usize,
     max_length: usize,
     max_shrink_checks: u32,
+    limits: Limits,
     processes: usize,
     length: usize,
     max_nodes: u32,
@@ -65,6 +66,18 @@ fn number<T: std::str::FromStr<Err = ParseIntError>>(name: &str, v: Option<Strin
         })
 }
 
+/// Parses a structural limit: 1 up to its hard ceiling in [`Limits::CEILING`].
+fn limit(name: &str, v: Option<String>, field: fn(&Limits) -> u32) -> Result<u32> {
+    let ceiling = field(&Limits::CEILING);
+    let value: u64 = number(name, v)?;
+    if value == 0 || value > u64::from(ceiling) {
+        return Err(usage(&format!(
+            "{name} must be between 1 and {ceiling} (the hard ceiling)"
+        )));
+    }
+    Ok(value as u32)
+}
+
 pub(crate) fn parse(mut args: impl Iterator<Item = String>) -> Result<Options> {
     let mut o = Options {
         model: String::new(),
@@ -74,6 +87,7 @@ pub(crate) fn parse(mut args: impl Iterator<Item = String>) -> Result<Options> {
         min_length: 0,
         max_length: 64,
         max_shrink_checks: 512,
+        limits: Limits::default(),
         processes: 2,
         length: 3,
         max_nodes: 100_000,
@@ -102,6 +116,15 @@ pub(crate) fn parse(mut args: impl Iterator<Item = String>) -> Result<Options> {
             "--max-length" => o.max_length = number("--max-length", args.next())?,
             "--max-shrink-checks" => {
                 o.max_shrink_checks = number("--max-shrink-checks", args.next())?
+            }
+            "--max-actions" => o.limits.max_actions = limit(&arg, args.next(), |c| c.max_actions)?,
+            "--max-cases" => o.limits.max_cases = limit(&arg, args.next(), |c| c.max_cases)?,
+            "--max-states" => o.limits.max_states = limit(&arg, args.next(), |c| c.max_states)?,
+            "--max-transitions" => {
+                o.limits.max_transitions = limit(&arg, args.next(), |c| c.max_transitions)?
+            }
+            "--max-trial-bytes" => {
+                o.limits.max_trial_bytes = limit(&arg, args.next(), |c| c.max_trial_bytes)?
             }
             "--timeout" => {
                 let ms: u64 = number("--timeout", args.next())?;
@@ -595,7 +618,7 @@ fn run_replay(checker: &mut Checker, name: &str, path: &str) -> Result<(u8, Json
 
 fn run_property(checker: &mut Checker, model: &FiniteModel, o: &Options) -> Result<(u8, Json)> {
     let generator = |min| {
-        Generator::from_finite_model(model, "1", min, o.max_length)
+        Generator::from_finite_model_with_limits(model, "1", min, o.max_length, &o.limits)
             .map_err(|e| (2, format!("cannot build a generator from the model: {e}")))
     };
     let plan = Plan {
@@ -605,6 +628,7 @@ fn run_property(checker: &mut Checker, model: &FiniteModel, o: &Options) -> Resu
         max_attempts: o.cases.saturating_mul(4).max(1),
         max_shrink_checks: o.max_shrink_checks,
         max_work: MAX_WORK,
+        limits: o.limits,
     };
     let session =
         Session::property(plan).map_err(|e| (2, format!("cannot start property session: {e}")))?;
@@ -614,8 +638,14 @@ fn run_property(checker: &mut Checker, model: &FiniteModel, o: &Options) -> Resu
         && o.min_length > 0
         && let Some(case) = result.counterexample.clone()
     {
-        let session = Session::shrink(generator(0)?, case, o.max_shrink_checks, MAX_WORK)
-            .map_err(|e| (2, format!("cannot start shrink session: {e}")))?;
+        let session = Session::shrink_with_limits(
+            generator(0)?,
+            case,
+            o.max_shrink_checks,
+            MAX_WORK,
+            o.limits,
+        )
+        .map_err(|e| (2, format!("cannot start shrink session: {e}")))?;
         let (again, again_confirmed) = drive_session(checker, session)?;
         if again.status == TestStatus::Failed {
             result.counterexample = again.counterexample;

@@ -5,6 +5,7 @@ import type {
   TestingEffect,
   TestingGenerator,
   TestingJson,
+  TestingLimitExceeded,
   TestingObservation,
   TestingPhase,
   TestingResult,
@@ -18,10 +19,35 @@ export class TestingError extends Error {
   constructor(
     readonly kind: "protocol" | "resource",
     message: string,
+    /** Present when a structural limit was exceeded. */
+    readonly limit?: TestingLimitExceeded,
   ) {
     super(message);
   }
 }
+/**
+ * Hard ceilings of the configurable limits. Responses are checked against these because the
+ * engine has already enforced the limits configured for the request.
+ */
+export const testingCeilings = Object.freeze({
+  maxActions: 4096,
+  maxCases: 65_536,
+  maxStates: 1_048_576,
+  maxTransitions: 4_194_304,
+  maxTrialBytes: 256 * 1024 * 1024,
+});
+const limitNames: readonly string[] = Object.keys(testingCeilings);
+const limitExceeded = (input: unknown): TestingLimitExceeded => {
+  const value = fields(input, ["name", "configured", "actual", "ceiling"]);
+  if (typeof value.name !== "string" || !limitNames.includes(value.name))
+    throw new TestingError("protocol", "Unknown testing limit");
+  return Object.freeze({
+    name: value.name as TestingLimitExceeded["name"],
+    configured: count(value.configured, true),
+    actual: count(value.actual),
+    ceiling: count(value.ceiling, true),
+  });
+};
 export const fields = (
   input: unknown,
   keys: readonly string[],
@@ -117,7 +143,7 @@ export const generator = (input: unknown): TestingGenerator => {
     !Array.isArray(value.initial) ||
     value.initial.length === 0 ||
     !isRecord(value.states) ||
-    Object.keys(value.states).length > 1024
+    Object.keys(value.states).length > testingCeilings.maxStates
   )
     throw new TestingError("protocol", "Invalid testing generator states");
   const initial = value.initial.map((entry: unknown) => text(entry));
@@ -125,7 +151,7 @@ export const generator = (input: unknown): TestingGenerator => {
   const maxLength = count(value.maxLength);
   if (
     minLength > maxLength ||
-    maxLength > 128 ||
+    maxLength > testingCeilings.maxActions ||
     new Set(initial).size !== initial.length
   )
     throw new TestingError("protocol", "Invalid testing generator bounds");
@@ -137,7 +163,7 @@ export const generator = (input: unknown): TestingGenerator => {
         if (!Array.isArray(entries))
           throw new TestingError("protocol", "Invalid testing generator edges");
         edges += entries.length;
-        if (edges > 10_000)
+        if (edges > testingCeilings.maxTransitions)
           throw new TestingError(
             "resource",
             "Testing generator exceeds edge limit",
@@ -235,7 +261,7 @@ const testCase = (input: unknown): TestingCase => {
     value.version !== 1 ||
     value.rng !== "xorshift32-v1" ||
     !Array.isArray(value.actions) ||
-    value.actions.length > 128
+    value.actions.length > testingCeilings.maxActions
   )
     throw new TestingError("protocol", "Invalid testing case");
   return Object.freeze({
@@ -419,10 +445,13 @@ export const reply = (
   kind: string,
 ): Record<string, unknown> => {
   if (isRecord(input) && input.kind === "error") {
-    const value = fields(fields(input, ["kind", "error"]).error, [
-      "kind",
-      "message",
-    ]);
+    const error = fields(input, ["kind", "error"]).error;
+    const value = fields(
+      error,
+      isRecord(error) && Object.hasOwn(error, "limit")
+        ? ["kind", "message", "limit"]
+        : ["kind", "message"],
+    );
     if (value.kind !== "protocol" && value.kind !== "resource")
       throw new TestingError("protocol", "Unknown testing error kind");
     throw new TestingError(
@@ -430,6 +459,7 @@ export const reply = (
       typeof value.message === "string"
         ? value.message
         : "Invalid testing error message",
+      value.limit === undefined ? undefined : limitExceeded(value.limit),
     );
   }
   const value = fields(

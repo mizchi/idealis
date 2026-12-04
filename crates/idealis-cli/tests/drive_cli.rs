@@ -455,6 +455,111 @@ fn concurrent_options_are_checked() {
     assert_host_error(&concurrent(&["--max-nodes", "0"], &[]), "--max-nodes");
 }
 
+/// Writes an unbounded-counter chain of `states` states with `reads` no-op actions per state.
+/// The counter driver matches it, so only the configured limits decide whether it runs.
+fn chain_model(name: &str, states: usize, reads: usize) -> String {
+    let int = |n: usize| serde_json::json!({"type": "int", "value": n.to_string()});
+    let action = |a: String| serde_json::json!({"type": "string", "value": a});
+    let states: Vec<_> = (0..states)
+        .map(|i| {
+            let mut transitions = vec![];
+            if i + 1 < states {
+                transitions.push(serde_json::json!({"action": action("inc".into()), "target": (i + 1).to_string(), "observation": int(i + 1)}));
+            }
+            if i > 0 {
+                transitions.push(serde_json::json!({"action": action("dec".into()), "target": (i - 1).to_string(), "observation": int(i - 1)}));
+            }
+            for r in 0..reads {
+                transitions.push(serde_json::json!({"action": action(format!("read{r}")), "target": i.to_string(), "observation": int(i)}));
+            }
+            serde_json::json!({"key": i.to_string(), "violations": [], "transitions": transitions})
+        })
+        .collect();
+    let model = serde_json::json!({
+        "format": "modelt.finite-model", "version": 1, "name": "bounded-counter",
+        "initial": [{"key": "0", "observation": int(0)}], "states": states,
+    });
+    let path = temp_dir(name).join("model.json");
+    std::fs::write(&path, serde_json::to_vec(&model).unwrap()).unwrap();
+    path.to_string_lossy().into_owned()
+}
+
+/// A limit error names the limit, its configured value and the flag that raises it.
+fn assert_limit_error(r: &Run, name: &str, configured: &str, flag: &str) {
+    assert_host_error(r, &format!("limits.{name} = {configured}"));
+    assert!(r.stderr.contains(flag), "{}", r.stderr);
+}
+
+#[test]
+fn property_case_length_limit_is_named_and_can_be_raised() {
+    let long = [
+        "--property",
+        "--cases",
+        "4",
+        "--min-length",
+        "150",
+        "--max-length",
+        "200",
+    ];
+    assert_limit_error(&drive(&long, &[]), "maxActions", "128", "--max-actions");
+    let r = drive(&[&long[..], &["--max-actions", "200"]].concat(), &[]);
+    assert_eq!(r.code, Some(0), "{}{}", r.stdout, r.stderr);
+    assert_eq!(report(&r)["status"], "passed");
+}
+
+#[test]
+fn property_case_count_limit_is_named_and_can_be_raised() {
+    let many = ["--property", "--cases", "300", "--max-length", "4"];
+    assert_limit_error(&drive(&many, &[]), "maxCases", "256", "--max-cases");
+    let r = drive(&[&many[..], &["--max-cases", "300"]].concat(), &[]);
+    assert_eq!(r.code, Some(0), "{}{}", r.stdout, r.stderr);
+    assert_eq!(report(&r)["cases"], 300);
+}
+
+#[test]
+fn property_generator_state_limit_is_named_and_can_be_raised() {
+    let model = chain_model("states", 1100, 0);
+    let args = ["--property", "--cases", "4", "--max-length", "8"];
+    let r = drive_with(&model, DRIVER, &args, &[]);
+    assert_limit_error(&r, "maxStates", "1024", "--max-states");
+    let r = drive_with(
+        &model,
+        DRIVER,
+        &[&args[..], &["--max-states", "1100"]].concat(),
+        &[],
+    );
+    assert_eq!(r.code, Some(0), "{}{}", r.stdout, r.stderr);
+}
+
+#[test]
+fn property_generator_transition_limit_is_named_and_can_be_raised() {
+    let model = chain_model("transitions", 1000, 10);
+    let args = ["--property", "--cases", "4", "--max-length", "8"];
+    let r = drive_with(&model, DRIVER, &args, &[]);
+    assert_limit_error(&r, "maxTransitions", "10000", "--max-transitions");
+    let r = drive_with(
+        &model,
+        DRIVER,
+        &[&args[..], &["--max-transitions", "20000"]].concat(),
+        &[],
+    );
+    assert_eq!(r.code, Some(0), "{}{}", r.stdout, r.stderr);
+}
+
+#[test]
+fn limit_options_reject_zero_and_values_past_the_ceiling() {
+    for flag in [
+        "--max-actions",
+        "--max-cases",
+        "--max-states",
+        "--max-transitions",
+        "--max-trial-bytes",
+    ] {
+        assert_host_error(&drive(&["--property", flag, "0"], &[]), flag);
+        assert_host_error(&drive(&["--property", flag, "4294967295"], &[]), "ceiling");
+    }
+}
+
 #[test]
 fn compact_models_drive_exactly_like_expanded_ones() {
     let property = [

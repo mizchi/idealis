@@ -55,6 +55,7 @@ idealis drive --model model.json [mode] [options] -- <command> [args...]
 - 各 case は 1 操作ずつ照合する。ホストは `reset` の後、モデルがその操作を実行できるときだけ `step` を送り、最初の不一致か、モデルが実行できない操作に当たった時点で `end` を送って case を終える。不一致の後の操作は Driver に送らない。
 - signature は「失敗した位置の操作」(reset で失敗したら `reset`) の canonical JSON。256 バイトを超えるときは、その JSON の SHA-256 を `sha256:<16 進 64 桁>` で表す。
 - 生成時の最短長は縮小にも効くので、失敗した場合は最短長 0 の同じグラフで縮め直す。縮め直しが失敗 (`failed`) を再現したときだけ、その結果を採る。
+- `--property` の構造の上限は `--max-actions` (case の操作数と `--max-length` の上限、既定 128)、`--max-cases` (既定 256)、`--max-states` (既定 1024)、`--max-transitions` (既定 10000)、`--max-trial-bytes` (既定 16 MiB) で変えられる。0 と固定の上限 (4096 / 65536 / 1048576 / 4194304 / 256 MiB) を超える値は終了コード 2。上限に当たったときは結果 JSON を書かず、`maxActions` などの上限の名前・設定値・実際の値・変更するオプションを stderr に出して終了コード 2 にする。例えば 200 手の列は `--max-length 200 --max-actions 200` で生成する。[上限の一覧](../crates/idealis-connect/README.md#上限)
 - `--timeout <ms>` (既定 30000) は Driver の応答 1 行ごとの待ち時間。超えたら Driver を kill して終了コード 2 にする。
 - `--report <path>` と stdout に結果 JSON を書く。書くのは実行が判定に至ったとき、つまり終了コード 0 / 1 のときと、`--property` が `error` / `inconclusive` / `exhausted` で、`--concurrent` が `inconclusive` で終わったとき (終了コード 2)。失敗時は縮小済みの反例 (`idealis.test-case`) と、確認実行で得た期待観測・実測観測を含む。モデル・プロトコル・Driver の失敗では結果 JSON を書かず、stderr にメッセージだけを出す。
 - `--edge-cover` の結果 JSON は、遷移の総数 `transitions`、初期状態から到達できない遷移元を持つ遷移 `unreachable`、到達できる遷移のうち実行で通れなかった遷移 `unreached` (それぞれ `source` の状態 key と `action`) を含む。

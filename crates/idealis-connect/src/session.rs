@@ -1,6 +1,7 @@
 use crate::generator::Random;
+use crate::limits::{ATTEMPTS_PER_CASE, Limit};
 use crate::shrink::Shrinker;
-use crate::{Case, Error, Generator, Work, text};
+use crate::{Case, Error, Generator, Limits, Work, text};
 use serde::{Deserialize, Serialize};
 
 #[derive(Clone, Copy, Debug, Deserialize, PartialEq, Eq, Serialize)]
@@ -57,6 +58,9 @@ pub struct Plan {
     pub max_attempts: u32,
     pub max_shrink_checks: u32,
     pub max_work: u32,
+    /// Structural limits. Absent on the wire means [`Limits::default`].
+    #[serde(default)]
+    pub limits: Limits,
 }
 #[derive(Clone, Debug, Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
@@ -104,9 +108,10 @@ pub struct Session {
     next_id: u32,
     replay_signature: Option<String>,
     record_bytes: usize,
+    limits: Limits,
 }
 impl Session {
-    fn new(seed: u32, maximum: u32) -> Self {
+    fn new(seed: u32, maximum: u32, limits: Limits) -> Self {
         let result = TestResult {
             status: TestStatus::Inconclusive,
             reason: None,
@@ -133,40 +138,58 @@ impl Session {
             next_id: 1,
             replay_signature: None,
             record_bytes: 0,
+            limits,
         }
     }
     pub fn property(mut plan: Plan) -> Result<Self, Error> {
-        if plan.seed == 0
-            || plan.cases == 0
-            || plan.cases > 256
-            || plan.max_attempts < plan.cases
-            || plan.max_attempts > 4096
-            || !(2..=512).contains(&plan.max_shrink_checks)
-        {
-            return Err(Error::protocol("invalid property budgets or seed"));
+        let limits = plan.limits;
+        limits.validate()?;
+        if plan.seed == 0 || plan.cases == 0 {
+            return Err(Error::protocol("property needs a nonzero seed and cases"));
         }
-        plan.generator = plan.generator.normalize()?;
-        let mut session = Self::new(plan.seed, plan.max_work);
+        limits.check(Limit::Cases, plan.cases as usize, "requested case count")?;
+        let max_attempts = limits.max_cases.saturating_mul(ATTEMPTS_PER_CASE);
+        if plan.max_attempts < plan.cases || plan.max_attempts > max_attempts {
+            return Err(Error::protocol(format!(
+                "maxAttempts must be between cases and {ATTEMPTS_PER_CASE} * limits.maxCases = {max_attempts}"
+            )));
+        }
+        if !(2..=512).contains(&plan.max_shrink_checks) {
+            return Err(Error::protocol("maxShrinkChecks must be between 2 and 512"));
+        }
+        plan.generator = plan.generator.normalize(&limits)?;
+        let mut session = Self::new(plan.seed, plan.max_work, limits);
         session.generator = Some(plan.generator.clone());
         session.plan = Some(plan);
         session.generate();
         Ok(session)
     }
+    /// [`Session::shrink_with_limits`] with [`Limits::default`].
     pub fn shrink(
         generator: Generator,
         case: Case,
         max_checks: u32,
         max_work: u32,
     ) -> Result<Self, Error> {
+        Self::shrink_with_limits(generator, case, max_checks, max_work, Limits::default())
+    }
+    pub fn shrink_with_limits(
+        generator: Generator,
+        case: Case,
+        max_checks: u32,
+        max_work: u32,
+        limits: Limits,
+    ) -> Result<Self, Error> {
+        limits.validate()?;
         if !(2..=512).contains(&max_checks) {
             return Err(Error::protocol("shrinking needs 2-512 checks"));
         }
-        let generator = generator.normalize()?;
-        let case = case.normalize()?;
+        let generator = generator.normalize(&limits)?;
+        let case = case.normalize(&limits)?;
         if case.generator_id != generator.id || case.generator_version != generator.version {
             return Err(Error::protocol("case generator identity differs"));
         }
-        let mut session = Self::new(case.seed, max_work);
+        let mut session = Self::new(case.seed, max_work, limits);
         session.generator = Some(generator);
         session.shrinker = Some(Shrinker::new(case.clone(), String::new(), max_checks));
         match session
@@ -181,12 +204,21 @@ impl Session {
         }
         Ok(session)
     }
+    /// [`Session::replay_with_limits`] with [`Limits::default`].
     pub fn replay(case: Case, expected_signature: Option<String>) -> Result<Self, Error> {
-        let case = case.normalize()?;
+        Self::replay_with_limits(case, expected_signature, Limits::default())
+    }
+    pub fn replay_with_limits(
+        case: Case,
+        expected_signature: Option<String>,
+        limits: Limits,
+    ) -> Result<Self, Error> {
+        limits.validate()?;
+        let case = case.normalize(&limits)?;
         if let Some(signature) = &expected_signature {
             text(signature)?;
         }
-        let mut session = Self::new(case.seed, 0);
+        let mut session = Self::new(case.seed, 0, limits);
         session.result.attempts = 1;
         session.replay_signature = expected_signature;
         session.emit(Phase::Replay, case);
@@ -278,9 +310,11 @@ impl Session {
         let bytes = serde_json::to_vec(&trial)
             .expect("serializable trial")
             .len();
-        if self.record_bytes + bytes > 16 * 1024 * 1024 {
-            return Err(Error::resource("trial records exceed 16 MiB"));
-        }
+        self.limits.check(
+            Limit::TrialBytes,
+            self.record_bytes + bytes,
+            "serialized trial records in bytes",
+        )?;
         self.record_bytes += bytes;
         self.result.trials.push(trial.clone());
         match *phase {
