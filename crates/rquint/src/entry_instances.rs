@@ -1,5 +1,5 @@
 use super::{Id, array, id, is_integer, name, string};
-use crate::{Error, Result, unsupported};
+use crate::{Error, Result, string_literal, unsupported};
 use serde_json::{Map, Value, json};
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -33,22 +33,19 @@ impl<'ir> Instance<'ir> {
         main: Id,
         table: &Map<String, Value>,
     ) -> Result<Option<Self>> {
-        let mut instances = modules.iter().enumerate().flat_map(|(index, module)| {
-            module["declarations"]
-                .as_array()
-                .into_iter()
-                .flatten()
-                .filter(|declaration| declaration["kind"] == "instance")
-                .map(move |declaration| (index, module, declaration))
-        });
-        let Some((owner_index, owner, declaration)) = instances.next() else {
+        let (owner_index, owner) = modules
+            .iter()
+            .enumerate()
+            .find(|(_, module)| module["id"].as_u64() == Some(main))
+            .ok_or_else(|| Error("instance owner not in the IR".into()))?;
+        let mut instances = array(owner, "declarations")?
+            .iter()
+            .filter(|declaration| declaration["kind"] == "instance");
+        let Some(declaration) = instances.next() else {
             return Ok(None);
         };
         if instances.next().is_some() {
             return unsupported("multiple module instances");
-        }
-        if id(owner)? != main {
-            return unsupported("a module instance outside the main module");
         }
         if declaration["identityOverride"] != true
             || declaration.get("qualifiedName").is_some()
@@ -67,17 +64,6 @@ impl<'ir> Instance<'ir> {
             .iter()
             .find(|module| module["name"] == prototype_name)
             .ok_or_else(|| Error("instance prototype not found before the owner".into()))?;
-
-        for module in modules {
-            for other in module["declarations"].as_array().into_iter().flatten() {
-                if matches!(other["kind"].as_str(), Some("import" | "export"))
-                    && (other["protoName"] == prototype_name
-                        || other["qualifiedName"] == prototype_name)
-                {
-                    return unsupported("another import or export of the instance prototype");
-                }
-            }
-        }
 
         let mut members = BTreeMap::new();
         let mut names = BTreeSet::new();
@@ -129,13 +115,8 @@ impl<'ir> Instance<'ir> {
             {
                 return unsupported("instance override must be a closed literal");
             }
-            if literal_kind == "str"
-                && expression["value"].as_str().is_some_and(|text| {
-                    text.chars()
-                        .any(|ch| ch == '\0' || ch.escape_debug().count() > 2)
-                })
-            {
-                return unsupported("instance string override cannot be emitted as a TLA+ literal");
+            if literal_kind == "str" {
+                string_literal::encode(string(expression, "value")?, "instance string override")?;
             }
             if !occurrences.insert(key)
                 || !occurrences.insert(occurrence)
@@ -167,6 +148,13 @@ impl<'ir> Instance<'ir> {
             return unsupported("incomplete instance overrides");
         }
         Ok(Some(instance))
+    }
+
+    pub(super) fn check_coexisting_import(&self, source: Id, alias: Option<&str>) -> Result<()> {
+        if source == self.prototype || alias == Some(self.prototype_name) {
+            return unsupported("another import or export of the instance prototype");
+        }
+        Ok(())
     }
 
     pub(super) fn supplies(&self, module: Id, declaration: Id) -> bool {

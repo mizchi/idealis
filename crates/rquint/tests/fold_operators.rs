@@ -26,6 +26,69 @@ fn strings_naming_fold_symbols_keep_the_same_tlc_input_in_both_modes() {
     }
 }
 
+const SYMBOLS: &str = include_str!("fixtures/fold-symbols.json");
+
+fn assert_standard_fold(ir: &str) {
+    let roots = Options {
+        invariants: vec!["good".into(), "bad".into()],
+        ..Default::default()
+    };
+    let standard = translate_entry(ir, &roots).unwrap();
+    let optional = translate_entry_with_folds(ir, &roots, FoldOperators::Apalache).unwrap();
+    assert_eq!(optional.source, standard.source);
+    assert_eq!(optional.config, standard.config);
+    let result = idealis_core::compile_tla_with_options(
+        &optional.source,
+        &optional.config,
+        CompileOptions {
+            irVersion: IrVersion::V2,
+        },
+    )
+    .unwrap()
+    .check(SafetyBounds {
+        max_depth: 4,
+        max_states: 4,
+        max_work: 10_000,
+        max_temporal_nodes: None,
+    })
+    .unwrap();
+    assert_eq!(
+        (result.status.as_str(), result.states, result.depth),
+        ("invariant-violation", 2, 1)
+    );
+    assert_eq!(result.violation.unwrap().name, "bad");
+}
+
+#[test]
+fn model_declarations_do_not_shadow_the_apalache_module_exports() {
+    for symbol in [
+        "Guess",
+        "Gen",
+        "SetAsFun",
+        "MkSeq",
+        "FunAsSeq",
+        "Skolem",
+        "Expand",
+        "ConstCardinality",
+        "ApaFoldSet",
+        "ApaFoldSeqLeft",
+        "Repeat",
+    ] {
+        assert_standard_fold(&SYMBOLS.replace("Guess", symbol));
+    }
+}
+
+#[test]
+fn a_module_named_apalache_does_not_import_itself() {
+    let ir = SYMBOLS.replace("FoldSymbols", "Apalache");
+    let error =
+        translate_entry_with_folds(&ir, &Options::default(), FoldOperators::Apalache).unwrap_err();
+    assert_eq!(
+        error.0,
+        "unsupported Quint construct: a module named Apalache cannot import Apalache fold operators"
+    );
+}
+
 #[test]
 fn apalache_folds_do_not_spend_evaluation_depth_on_iteration() {
     for (name, status) in [("good", "complete"), ("bad", "invariant-violation")] {

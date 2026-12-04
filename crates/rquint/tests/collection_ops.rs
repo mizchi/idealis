@@ -41,6 +41,8 @@ fn collection_values_preserve_domains_order_and_boundaries() {
         "segment",
         "update",
         "mapping",
+        "mapUpdate",
+        "mapInsert",
     ] {
         let result = check(property).unwrap();
         assert_eq!(
@@ -52,6 +54,12 @@ fn collection_values_preserve_domains_order_and_boundaries() {
     let violation = check("wrong").unwrap();
     assert_eq!(violation.status, "invariant-violation");
     assert_eq!(violation.depth, 1);
+}
+
+#[test]
+fn setting_an_absent_map_key_is_an_evaluation_error() {
+    let error = check("missingMapKey").unwrap_err();
+    assert!(error.message.contains("non-existing key"), "{error}");
 }
 
 #[test]

@@ -1,0 +1,684 @@
+{
+  "main": "Main",
+  "modules": [
+    {
+      "id": 3,
+      "name": "Seed",
+      "declarations": [
+        {
+          "id": 2,
+          "kind": "def",
+          "name": "qentry0",
+          "qualifier": "pureval",
+          "expr": {
+            "id": 1,
+            "kind": "int",
+            "value": 1
+          }
+        }
+      ]
+    },
+    {
+      "id": 27,
+      "name": "Bound",
+      "declarations": [
+        {
+          "kind": "var",
+          "name": "x",
+          "typeAnnotation": {
+            "id": 5,
+            "kind": "int"
+          },
+          "id": 6,
+          "depth": 0
+        },
+        {
+          "id": 14,
+          "kind": "def",
+          "name": "advance",
+          "qualifier": "action",
+          "expr": {
+            "id": 13,
+            "kind": "app",
+            "opcode": "assign",
+            "args": [
+              {
+                "id": 12,
+                "kind": "name",
+                "name": "x"
+              },
+              {
+                "id": 11,
+                "kind": "int",
+                "value": 0
+              }
+            ]
+          }
+        },
+        {
+          "id": 4,
+          "kind": "import",
+          "defName": "*",
+          "protoName": "Seed"
+        },
+        {
+          "id": 10,
+          "kind": "def",
+          "name": "start",
+          "qualifier": "action",
+          "expr": {
+            "id": 9,
+            "kind": "app",
+            "opcode": "assign",
+            "args": [
+              {
+                "id": 8,
+                "kind": "name",
+                "name": "x"
+              },
+              {
+                "id": 7,
+                "kind": "name",
+                "name": "qentry0"
+              }
+            ]
+          }
+        },
+        {
+          "id": 22,
+          "kind": "def",
+          "name": "good",
+          "qualifier": "val",
+          "expr": {
+            "id": 21,
+            "kind": "app",
+            "opcode": "or",
+            "args": [
+              {
+                "id": 17,
+                "kind": "app",
+                "opcode": "eq",
+                "args": [
+                  {
+                    "id": 15,
+                    "kind": "name",
+                    "name": "x"
+                  },
+                  {
+                    "id": 16,
+                    "kind": "int",
+                    "value": 0
+                  }
+                ]
+              },
+              {
+                "id": 20,
+                "kind": "app",
+                "opcode": "eq",
+                "args": [
+                  {
+                    "id": 18,
+                    "kind": "name",
+                    "name": "x"
+                  },
+                  {
+                    "id": 19,
+                    "kind": "name",
+                    "name": "qentry0"
+                  }
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "id": 26,
+          "kind": "def",
+          "name": "initialOnly",
+          "qualifier": "val",
+          "expr": {
+            "id": 25,
+            "kind": "app",
+            "opcode": "eq",
+            "args": [
+              {
+                "id": 23,
+                "kind": "name",
+                "name": "x"
+              },
+              {
+                "id": 24,
+                "kind": "name",
+                "name": "qentry0"
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": 33,
+      "name": "Main",
+      "declarations": [
+        {
+          "id": 28,
+          "kind": "import",
+          "defName": "*",
+          "protoName": "Bound"
+        },
+        {
+          "id": 30,
+          "kind": "def",
+          "name": "init",
+          "qualifier": "action",
+          "expr": {
+            "id": 29,
+            "kind": "name",
+            "name": "start"
+          }
+        },
+        {
+          "id": 32,
+          "kind": "def",
+          "name": "step",
+          "qualifier": "action",
+          "expr": {
+            "id": 31,
+            "kind": "name",
+            "name": "advance"
+          }
+        },
+        {
+          "id": 37,
+          "kind": "def",
+          "name": "q::init",
+          "qualifier": "action",
+          "expr": {
+            "id": 36,
+            "kind": "name",
+            "name": "init"
+          }
+        },
+        {
+          "id": 39,
+          "kind": "def",
+          "name": "q::step",
+          "qualifier": "action",
+          "expr": {
+            "id": 38,
+            "kind": "name",
+            "name": "step"
+          }
+        },
+        {
+          "id": 42,
+          "kind": "def",
+          "name": "q::inv",
+          "qualifier": "val",
+          "expr": {
+            "id": 41,
+            "kind": "app",
+            "opcode": "and",
+            "args": [
+              {
+                "id": 40,
+                "kind": "name",
+                "name": "good"
+              }
+            ]
+          }
+        }
+      ]
+    }
+  ],
+  "table": {
+    "2": {
+      "id": 2,
+      "kind": "def",
+      "name": "qentry0",
+      "qualifier": "pureval",
+      "expr": {
+        "id": 1,
+        "kind": "int",
+        "value": 1
+      },
+      "depth": 0
+    },
+    "7": {
+      "id": 2,
+      "kind": "def",
+      "name": "qentry0",
+      "qualifier": "pureval",
+      "expr": {
+        "id": 1,
+        "kind": "int",
+        "value": 1
+      },
+      "depth": 0,
+      "importedFrom": {
+        "id": 4,
+        "kind": "import",
+        "defName": "*",
+        "protoName": "Seed"
+      },
+      "hidden": true
+    },
+    "8": {
+      "kind": "var",
+      "name": "x",
+      "typeAnnotation": {
+        "id": 5,
+        "kind": "int"
+      },
+      "id": 6,
+      "depth": 0
+    },
+    "10": {
+      "id": 10,
+      "kind": "def",
+      "name": "start",
+      "qualifier": "action",
+      "expr": {
+        "id": 9,
+        "kind": "app",
+        "opcode": "assign",
+        "args": [
+          {
+            "id": 8,
+            "kind": "name",
+            "name": "x"
+          },
+          {
+            "id": 7,
+            "kind": "name",
+            "name": "qentry0"
+          }
+        ]
+      },
+      "depth": 0
+    },
+    "12": {
+      "kind": "var",
+      "name": "x",
+      "typeAnnotation": {
+        "id": 5,
+        "kind": "int"
+      },
+      "id": 6,
+      "depth": 0
+    },
+    "14": {
+      "id": 14,
+      "kind": "def",
+      "name": "advance",
+      "qualifier": "action",
+      "expr": {
+        "id": 13,
+        "kind": "app",
+        "opcode": "assign",
+        "args": [
+          {
+            "id": 12,
+            "kind": "name",
+            "name": "x"
+          },
+          {
+            "id": 11,
+            "kind": "int",
+            "value": 0
+          }
+        ]
+      },
+      "depth": 0
+    },
+    "15": {
+      "kind": "var",
+      "name": "x",
+      "typeAnnotation": {
+        "id": 5,
+        "kind": "int"
+      },
+      "id": 6,
+      "depth": 0
+    },
+    "18": {
+      "kind": "var",
+      "name": "x",
+      "typeAnnotation": {
+        "id": 5,
+        "kind": "int"
+      },
+      "id": 6,
+      "depth": 0
+    },
+    "19": {
+      "id": 2,
+      "kind": "def",
+      "name": "qentry0",
+      "qualifier": "pureval",
+      "expr": {
+        "id": 1,
+        "kind": "int",
+        "value": 1
+      },
+      "depth": 0,
+      "importedFrom": {
+        "id": 4,
+        "kind": "import",
+        "defName": "*",
+        "protoName": "Seed"
+      },
+      "hidden": true
+    },
+    "22": {
+      "id": 22,
+      "kind": "def",
+      "name": "good",
+      "qualifier": "val",
+      "expr": {
+        "id": 21,
+        "kind": "app",
+        "opcode": "or",
+        "args": [
+          {
+            "id": 17,
+            "kind": "app",
+            "opcode": "eq",
+            "args": [
+              {
+                "id": 15,
+                "kind": "name",
+                "name": "x"
+              },
+              {
+                "id": 16,
+                "kind": "int",
+                "value": 0
+              }
+            ]
+          },
+          {
+            "id": 20,
+            "kind": "app",
+            "opcode": "eq",
+            "args": [
+              {
+                "id": 18,
+                "kind": "name",
+                "name": "x"
+              },
+              {
+                "id": 19,
+                "kind": "name",
+                "name": "qentry0"
+              }
+            ]
+          }
+        ]
+      },
+      "depth": 0
+    },
+    "23": {
+      "kind": "var",
+      "name": "x",
+      "typeAnnotation": {
+        "id": 5,
+        "kind": "int"
+      },
+      "id": 6,
+      "depth": 0
+    },
+    "24": {
+      "id": 2,
+      "kind": "def",
+      "name": "qentry0",
+      "qualifier": "pureval",
+      "expr": {
+        "id": 1,
+        "kind": "int",
+        "value": 1
+      },
+      "depth": 0,
+      "importedFrom": {
+        "id": 4,
+        "kind": "import",
+        "defName": "*",
+        "protoName": "Seed"
+      },
+      "hidden": true
+    },
+    "26": {
+      "id": 26,
+      "kind": "def",
+      "name": "initialOnly",
+      "qualifier": "val",
+      "expr": {
+        "id": 25,
+        "kind": "app",
+        "opcode": "eq",
+        "args": [
+          {
+            "id": 23,
+            "kind": "name",
+            "name": "x"
+          },
+          {
+            "id": 24,
+            "kind": "name",
+            "name": "qentry0"
+          }
+        ]
+      },
+      "depth": 0
+    },
+    "29": {
+      "id": 10,
+      "kind": "def",
+      "name": "start",
+      "qualifier": "action",
+      "expr": {
+        "id": 9,
+        "kind": "app",
+        "opcode": "assign",
+        "args": [
+          {
+            "id": 8,
+            "kind": "name",
+            "name": "x"
+          },
+          {
+            "id": 7,
+            "kind": "name",
+            "name": "qentry0"
+          }
+        ]
+      },
+      "depth": 0,
+      "importedFrom": {
+        "id": 28,
+        "kind": "import",
+        "defName": "*",
+        "protoName": "Bound"
+      },
+      "hidden": true
+    },
+    "30": {
+      "id": 30,
+      "kind": "def",
+      "name": "init",
+      "qualifier": "action",
+      "expr": {
+        "id": 29,
+        "kind": "name",
+        "name": "start"
+      },
+      "depth": 0
+    },
+    "31": {
+      "id": 14,
+      "kind": "def",
+      "name": "advance",
+      "qualifier": "action",
+      "expr": {
+        "id": 13,
+        "kind": "app",
+        "opcode": "assign",
+        "args": [
+          {
+            "id": 12,
+            "kind": "name",
+            "name": "x"
+          },
+          {
+            "id": 11,
+            "kind": "int",
+            "value": 0
+          }
+        ]
+      },
+      "depth": 0,
+      "importedFrom": {
+        "id": 28,
+        "kind": "import",
+        "defName": "*",
+        "protoName": "Bound"
+      },
+      "hidden": true
+    },
+    "32": {
+      "id": 32,
+      "kind": "def",
+      "name": "step",
+      "qualifier": "action",
+      "expr": {
+        "id": 31,
+        "kind": "name",
+        "name": "advance"
+      },
+      "depth": 0
+    },
+    "36": {
+      "id": 30,
+      "kind": "def",
+      "name": "init",
+      "qualifier": "action",
+      "expr": {
+        "id": 29,
+        "kind": "name",
+        "name": "start"
+      },
+      "depth": 0
+    },
+    "37": {
+      "id": 37,
+      "kind": "def",
+      "name": "q::init",
+      "qualifier": "action",
+      "expr": {
+        "id": 36,
+        "kind": "name",
+        "name": "init"
+      },
+      "depth": 0
+    },
+    "38": {
+      "id": 32,
+      "kind": "def",
+      "name": "step",
+      "qualifier": "action",
+      "expr": {
+        "id": 31,
+        "kind": "name",
+        "name": "advance"
+      },
+      "depth": 0
+    },
+    "39": {
+      "id": 39,
+      "kind": "def",
+      "name": "q::step",
+      "qualifier": "action",
+      "expr": {
+        "id": 38,
+        "kind": "name",
+        "name": "step"
+      },
+      "depth": 0
+    },
+    "40": {
+      "id": 22,
+      "kind": "def",
+      "name": "good",
+      "qualifier": "val",
+      "expr": {
+        "id": 21,
+        "kind": "app",
+        "opcode": "or",
+        "args": [
+          {
+            "id": 17,
+            "kind": "app",
+            "opcode": "eq",
+            "args": [
+              {
+                "id": 15,
+                "kind": "name",
+                "name": "x"
+              },
+              {
+                "id": 16,
+                "kind": "int",
+                "value": 0
+              }
+            ]
+          },
+          {
+            "id": 20,
+            "kind": "app",
+            "opcode": "eq",
+            "args": [
+              {
+                "id": 18,
+                "kind": "name",
+                "name": "x"
+              },
+              {
+                "id": 19,
+                "kind": "name",
+                "name": "qentry0"
+              }
+            ]
+          }
+        ]
+      },
+      "depth": 0,
+      "importedFrom": {
+        "id": 28,
+        "kind": "import",
+        "defName": "*",
+        "protoName": "Bound"
+      },
+      "hidden": true
+    },
+    "42": {
+      "id": 42,
+      "kind": "def",
+      "name": "q::inv",
+      "qualifier": "val",
+      "expr": {
+        "id": 41,
+        "kind": "app",
+        "opcode": "and",
+        "args": [
+          {
+            "id": 40,
+            "kind": "name",
+            "name": "good"
+          }
+        ]
+      },
+      "depth": 0
+    }
+  },
+  "errors": []
+}

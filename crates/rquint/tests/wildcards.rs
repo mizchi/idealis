@@ -6,6 +6,9 @@ const SHARED: &str = include_str!("fixtures/wildcards/shared.json");
 const VISIBILITY: &str = include_str!("fixtures/wildcards/visibility.json");
 const DISTINCT: &str = include_str!("fixtures/wildcards/distinct.json");
 const ORDER: &str = include_str!("fixtures/wildcards/order.json");
+const ALIAS_DIAMOND: &str = include_str!("fixtures/wildcards/alias-diamond.json");
+const ALIAS_DIAMOND_SEPARATE: &str = include_str!("fixtures/wildcards/alias-diamond-separate.json");
+const ENTRY_NAME_COLLISION: &str = include_str!("fixtures/wildcards/entry-name-collision.json");
 
 fn options(init: &str, step: &str, invariant: &str) -> Options {
     Options {
@@ -80,6 +83,57 @@ fn wildcard_reimports_share_state_and_dependencies_in_a_diamond() {
     assert_complete(out, 2);
     let out = translate_entry(SHARED, &options("init", "step", "broken")).unwrap();
     assert_eq!(check(out).unwrap().status, "invariant-violation");
+}
+
+#[test]
+fn the_same_qualified_alias_under_wildcards_shares_state() {
+    let out = translate_entry(ALIAS_DIAMOND, &options("init", "step", "shared")).unwrap();
+    assert!(out.source.lines().any(|line| line == "VARIABLES View_x"));
+    assert_complete(out, 2);
+
+    let out = translate_entry(ALIAS_DIAMOND, &options("init", "step", "broken")).unwrap();
+    let result = check(out).unwrap();
+    assert_eq!(
+        (result.status.as_str(), result.states),
+        ("invariant-violation", 2)
+    );
+}
+
+#[test]
+fn the_same_alias_under_a_different_qualification_keeps_its_own_state() {
+    let out =
+        translate_entry(ALIAS_DIAMOND_SEPARATE, &options("init", "step", "separate")).unwrap();
+    assert!(
+        out.source
+            .lines()
+            .any(|line| line == "VARIABLES View_x, Other_View_x")
+    );
+    let error = check(out).unwrap_err();
+    assert!(error.message.starts_with("Incomplete safety state"));
+    assert!(error.message.ends_with("unassigned: Other_View_x"));
+}
+
+#[test]
+fn generated_init_avoids_a_transitive_wildcard_definition_reached_later() {
+    let out = translate_entry(
+        ENTRY_NAME_COLLISION,
+        &options("q::init", "q::step", "q::inv"),
+    )
+    .unwrap();
+    assert!(out.source.lines().any(|line| line == "qentry0 == 1"));
+    assert!(out.source.lines().any(|line| line == "qentry1 == init"));
+    assert_complete(out, 2);
+
+    let out = translate_entry(
+        ENTRY_NAME_COLLISION,
+        &options("q::init", "q::step", "initialOnly"),
+    )
+    .unwrap();
+    let result = check(out).unwrap();
+    assert_eq!(
+        (result.status.as_str(), result.states),
+        ("invariant-violation", 2)
+    );
 }
 
 #[test]

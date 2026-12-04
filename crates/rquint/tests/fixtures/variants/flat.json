@@ -3,7 +3,7 @@
   "errors": [],
   "modules": [
     {
-      "id": 475,
+      "id": 478,
       "name": "VariantValues",
       "declarations": [
         {
@@ -707,26 +707,26 @@
           }
         },
         {
-          "id": 415,
+          "id": 418,
           "kind": "def",
           "name": "broken",
           "qualifier": "val",
           "expr": {
-            "id": 414,
+            "id": 417,
             "kind": "app",
             "opcode": "not",
             "args": [
               {
-                "id": 413,
+                "id": 416,
                 "kind": "app",
                 "opcode": "contains",
                 "args": [
-                  { "id": 410, "kind": "name", "name": "items" },
+                  { "id": 413, "kind": "name", "name": "items" },
                   {
-                    "id": 412,
+                    "id": 415,
                     "kind": "app",
                     "opcode": "Count",
-                    "args": [{ "id": 411, "kind": "int", "value": 2 }]
+                    "args": [{ "id": 414, "kind": "int", "value": 2 }]
                   }
                 ]
               }
@@ -734,50 +734,50 @@
           }
         },
         {
-          "id": 430,
+          "id": 433,
           "kind": "def",
           "name": "controlAt",
           "qualifier": "puredef",
           "expr": {
-            "id": 429,
+            "id": 432,
             "kind": "lambda",
             "params": [
               {
-                "id": 417,
+                "id": 420,
                 "name": "n",
-                "typeAnnotation": { "id": 416, "kind": "int" }
+                "typeAnnotation": { "id": 419, "kind": "int" }
               }
             ],
             "qualifier": "puredef",
             "expr": {
-              "id": 428,
+              "id": 431,
               "kind": "app",
               "opcode": "Set",
               "args": [
                 {
-                  "id": 421,
+                  "id": 424,
                   "kind": "app",
                   "opcode": "Count",
-                  "args": [{ "id": 420, "kind": "name", "name": "n" }]
+                  "args": [{ "id": 423, "kind": "name", "name": "n" }]
                 },
                 {
-                  "id": 423,
+                  "id": 426,
                   "kind": "app",
                   "opcode": "Also",
-                  "args": [{ "id": 422, "kind": "name", "name": "n" }]
+                  "args": [{ "id": 425, "kind": "name", "name": "n" }]
                 },
                 {
-                  "id": 427,
+                  "id": 430,
                   "kind": "app",
                   "opcode": "Count",
                   "args": [
                     {
-                      "id": 426,
+                      "id": 429,
                       "kind": "app",
                       "opcode": "iadd",
                       "args": [
-                        { "id": 424, "kind": "name", "name": "n" },
-                        { "id": 425, "kind": "int", "value": 0 }
+                        { "id": 427, "kind": "name", "name": "n" },
+                        { "id": 428, "kind": "int", "value": 0 }
                       ]
                     }
                   ]
@@ -787,70 +787,70 @@
           },
           "typeAnnotation": {
             "kind": "oper",
-            "args": [{ "id": 416, "kind": "int" }],
+            "args": [{ "id": 419, "kind": "int" }],
             "res": {
-              "id": 419,
+              "id": 422,
               "kind": "set",
-              "elem": { "id": 418, "kind": "const", "name": "Item" }
+              "elem": { "id": 421, "kind": "const", "name": "Item" }
             }
           }
         },
         {
-          "id": 464,
+          "id": 467,
           "kind": "def",
           "name": "minimalMixedSafe",
           "qualifier": "val",
           "expr": {
-            "id": 463,
+            "id": 466,
             "kind": "app",
             "opcode": "ite",
             "args": [
               {
-                "id": 453,
+                "id": 456,
                 "kind": "app",
                 "opcode": "eq",
                 "args": [
-                  { "id": 451, "kind": "name", "name": "phase" },
-                  { "id": 452, "kind": "int", "value": 0 }
+                  { "id": 454, "kind": "name", "name": "phase" },
+                  { "id": 455, "kind": "int", "value": 0 }
                 ]
               },
-              { "id": 454, "kind": "bool", "value": true },
+              { "id": 457, "kind": "bool", "value": true },
               {
-                "id": 462,
+                "id": 465,
                 "kind": "app",
                 "opcode": "eq",
                 "args": [
                   {
-                    "id": 460,
+                    "id": 463,
                     "kind": "app",
                     "opcode": "size",
                     "args": [
                       {
-                        "id": 459,
+                        "id": 462,
                         "kind": "app",
                         "opcode": "Set",
                         "args": [
                           {
-                            "id": 456,
+                            "id": 459,
                             "kind": "app",
                             "opcode": "Count",
                             "args": [
-                              { "id": 455, "kind": "name", "name": "phase" }
+                              { "id": 458, "kind": "name", "name": "phase" }
                             ]
                           },
                           {
-                            "id": 458,
+                            "id": 461,
                             "kind": "app",
                             "opcode": "Flag",
                             "args": [
-                              { "id": 457, "kind": "bool", "value": true }
+                              { "id": 460, "kind": "bool", "value": true }
                             ]
                           }
                         ]
                       }
                     ]
                   },
-                  { "id": 461, "kind": "int", "value": 2 }
+                  { "id": 464, "kind": "int", "value": 2 }
                 ]
               }
             ]
@@ -1267,12 +1267,12 @@
           }
         },
         {
-          "id": 409,
+          "id": 412,
           "kind": "def",
           "name": "nestedSafe",
           "qualifier": "val",
           "expr": {
-            "id": 408,
+            "id": 411,
             "kind": "app",
             "opcode": "and",
             "args": [
@@ -1823,7 +1823,7 @@
                 ]
               },
               {
-                "id": 407,
+                "id": 404,
                 "kind": "app",
                 "opcode": "eq",
                 "args": [
@@ -1841,55 +1841,64 @@
                       { "id": 401, "kind": "name", "name": "phase" }
                     ]
                   },
+                  { "id": 403, "kind": "name", "name": "phase" }
+                ]
+              },
+              {
+                "id": 410,
+                "kind": "app",
+                "opcode": "eq",
+                "args": [
                   {
-                    "id": 406,
+                    "id": 408,
                     "kind": "app",
                     "opcode": "ignore",
                     "args": [
                       {
-                        "id": 404,
+                        "id": 406,
                         "kind": "app",
                         "opcode": "Flag",
-                        "args": [{ "id": 403, "kind": "bool", "value": true }]
+                        "args": [{ "id": 405, "kind": "bool", "value": true }]
                       },
-                      { "id": 405, "kind": "name", "name": "phase" }
+                      { "id": 407, "kind": "name", "name": "phase" }
                     ]
-                  }
+                  },
+                  { "id": 409, "kind": "name", "name": "phase" }
                 ]
               }
             ]
           }
         },
         {
-          "id": 439,
+          "id": 442,
           "kind": "def",
           "name": "controlInit",
           "qualifier": "action",
           "expr": {
-            "id": 438,
+            "id": 441,
             "kind": "app",
             "opcode": "actionAll",
             "args": [
               {
-                "id": 433,
+                "id": 436,
                 "kind": "app",
                 "opcode": "assign",
                 "args": [
-                  { "id": 432, "kind": "name", "name": "phase" },
-                  { "id": 431, "kind": "int", "value": 0 }
+                  { "id": 435, "kind": "name", "name": "phase" },
+                  { "id": 434, "kind": "int", "value": 0 }
                 ]
               },
               {
-                "id": 437,
+                "id": 440,
                 "kind": "app",
                 "opcode": "assign",
                 "args": [
-                  { "id": 436, "kind": "name", "name": "items" },
+                  { "id": 439, "kind": "name", "name": "items" },
                   {
-                    "id": 435,
+                    "id": 438,
                     "kind": "app",
                     "opcode": "controlAt",
-                    "args": [{ "id": 434, "kind": "int", "value": 0 }]
+                    "args": [{ "id": 437, "kind": "int", "value": 0 }]
                   }
                 ]
               }
@@ -1897,45 +1906,45 @@
           }
         },
         {
-          "id": 450,
+          "id": 453,
           "kind": "def",
           "name": "controlStep",
           "qualifier": "action",
           "expr": {
-            "id": 449,
+            "id": 452,
             "kind": "app",
             "opcode": "actionAll",
             "args": [
               {
-                "id": 443,
+                "id": 446,
                 "kind": "app",
                 "opcode": "assign",
                 "args": [
-                  { "id": 442, "kind": "name", "name": "phase" },
+                  { "id": 445, "kind": "name", "name": "phase" },
                   {
-                    "id": 441,
+                    "id": 444,
                     "kind": "app",
                     "opcode": "advance",
-                    "args": [{ "id": 440, "kind": "name", "name": "phase" }]
+                    "args": [{ "id": 443, "kind": "name", "name": "phase" }]
                   }
                 ]
               },
               {
-                "id": 448,
+                "id": 451,
                 "kind": "app",
                 "opcode": "assign",
                 "args": [
-                  { "id": 447, "kind": "name", "name": "items" },
+                  { "id": 450, "kind": "name", "name": "items" },
                   {
-                    "id": 446,
+                    "id": 449,
                     "kind": "app",
                     "opcode": "controlAt",
                     "args": [
                       {
-                        "id": 445,
+                        "id": 448,
                         "kind": "app",
                         "opcode": "advance",
-                        "args": [{ "id": 444, "kind": "name", "name": "phase" }]
+                        "args": [{ "id": 447, "kind": "name", "name": "phase" }]
                       }
                     ]
                   }
@@ -1945,70 +1954,70 @@
           }
         },
         {
-          "id": 474,
+          "id": 477,
           "kind": "def",
           "name": "controlSafe",
           "qualifier": "val",
           "expr": {
-            "id": 473,
+            "id": 476,
             "kind": "app",
             "opcode": "and",
             "args": [
               {
-                "id": 468,
+                "id": 471,
                 "kind": "app",
                 "opcode": "eq",
                 "args": [
-                  { "id": 465, "kind": "name", "name": "items" },
+                  { "id": 468, "kind": "name", "name": "items" },
                   {
-                    "id": 467,
+                    "id": 470,
                     "kind": "app",
                     "opcode": "controlAt",
-                    "args": [{ "id": 466, "kind": "name", "name": "phase" }]
+                    "args": [{ "id": 469, "kind": "name", "name": "phase" }]
                   }
                 ]
               },
               {
-                "id": 472,
+                "id": 475,
                 "kind": "app",
                 "opcode": "eq",
                 "args": [
                   {
-                    "id": 470,
+                    "id": 473,
                     "kind": "app",
                     "opcode": "size",
-                    "args": [{ "id": 469, "kind": "name", "name": "items" }]
+                    "args": [{ "id": 472, "kind": "name", "name": "items" }]
                   },
-                  { "id": 471, "kind": "int", "value": 2 }
+                  { "id": 474, "kind": "int", "value": 2 }
                 ]
               }
             ]
           }
         },
         {
-          "id": 479,
+          "id": 482,
           "kind": "def",
           "name": "q::init",
           "qualifier": "action",
-          "expr": { "id": 478, "kind": "name", "name": "init" }
-        },
-        {
-          "id": 481,
-          "kind": "def",
-          "name": "q::step",
-          "qualifier": "action",
-          "expr": { "id": 480, "kind": "name", "name": "step" }
+          "expr": { "id": 481, "kind": "name", "name": "init" }
         },
         {
           "id": 484,
           "kind": "def",
+          "name": "q::step",
+          "qualifier": "action",
+          "expr": { "id": 483, "kind": "name", "name": "step" }
+        },
+        {
+          "id": 487,
+          "kind": "def",
           "name": "q::inv",
           "qualifier": "val",
           "expr": {
-            "id": 483,
+            "id": 486,
             "kind": "app",
             "opcode": "and",
-            "args": [{ "id": 482, "kind": "name", "name": "collectionSafe" }]
+            "args": [{ "id": 485, "kind": "name", "name": "collectionSafe" }]
           }
         }
       ]

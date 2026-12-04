@@ -26,6 +26,12 @@ struct Binding {
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
+enum Traversal {
+    Emit,
+    Footprint,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
 enum DeclarationKind<'ir> {
     Def(&'ir str),
     Var,
@@ -120,21 +126,19 @@ struct Headers<'ir> {
     visible: Option<BTreeMap<String, Visible<'ir>>>,
 }
 
-struct Namespace<'ir> {
+struct Namespace {
     module: Id,
     prefix: String,
     qualification: usize,
-    children: BTreeMap<(&'ir str, Id), usize>,
     variables: BTreeMap<usize, usize>,
 }
 
-impl Namespace<'_> {
+impl Namespace {
     fn new(module: Id, prefix: String, qualification: usize) -> Self {
         Self {
             module,
             prefix,
             qualification,
-            children: BTreeMap::new(),
             variables: BTreeMap::new(),
         }
     }
@@ -156,13 +160,13 @@ struct Linker<'ir> {
     alias_owners: BTreeMap<&'ir str, BTreeSet<Id>>,
     header_ids: BTreeSet<Id>,
     headers: BTreeMap<Id, Headers<'ir>>,
-    namespaces: Vec<Namespace<'ir>>,
+    namespaces: Vec<Namespace>,
+    qualified_namespaces: BTreeMap<(usize, &'ir str, Id), usize>,
     wildcard_namespaces: BTreeMap<(usize, Id), usize>,
     next_wildcard_scope: usize,
     scheduled: BTreeMap<Binding, usize>,
     nodes: Vec<Node<'ir>>,
     lowered: BTreeMap<String, usize>,
-    next_alias: usize,
     #[cfg(test)]
     visits: Vec<Binding>,
 }
@@ -204,14 +208,7 @@ impl<'ir> Linker<'ir> {
         let main_id = *module_names
             .get(main)
             .ok_or_else(|| Error(format!("main module {main} not in the IR")))?;
-        let instance = if array(modules[&main_id], "declarations")?
-            .iter()
-            .any(|d| d["kind"] == "instance")
-        {
-            Instance::read(input, main_id, table)?
-        } else {
-            None
-        };
+        let instance = Instance::read(input, main_id, table)?;
         let header_ids = modules.keys().copied().collect();
         Ok((
             Self {
@@ -223,12 +220,12 @@ impl<'ir> Linker<'ir> {
                 header_ids,
                 headers: BTreeMap::new(),
                 namespaces: vec![Namespace::new(main_id, String::new(), 0)],
+                qualified_namespaces: BTreeMap::new(),
                 wildcard_namespaces: BTreeMap::new(),
                 next_wildcard_scope: 0,
                 scheduled: BTreeMap::new(),
                 nodes: Vec::new(),
                 lowered: BTreeMap::new(),
-                next_alias: 0,
                 #[cfg(test)]
                 visits: Vec::new(),
             },
@@ -242,13 +239,14 @@ impl<'ir> Linker<'ir> {
         }
         let origin = self.modules[&module];
         let mut headers = Headers::default();
-        let mut imports: Vec<(Id, Import<'ir>)> = Vec::new();
+        let mut aliases = BTreeMap::new();
         for (position, value) in array(origin, "declarations")?.iter().enumerate() {
             let declaration_id = id(value)?;
             if !self.header_ids.insert(declaration_id) {
                 return Err(Error(format!("duplicate declaration id {declaration_id}")));
             }
-            let kind = match string(value, "kind")? {
+            let kind = string(value, "kind")?;
+            let kind = match kind {
                 "def" => DeclarationKind::Def(qualifier(value)?),
                 "var" => DeclarationKind::Var,
                 "typedef" => DeclarationKind::Typedef,
@@ -260,51 +258,76 @@ impl<'ir> Linker<'ir> {
                 {
                     DeclarationKind::LiteralConstant
                 }
-                "instance" => {
-                    let source = name(value, "protoName");
-                    let Some((instance, source)) = self
-                        .instance
-                        .as_ref()
-                        .zip(source.ok())
-                        .filter(|(i, _)| i.owner == module && i.declaration == value)
-                    else {
-                        return unsupported(format!("declaration instance in {}", origin["name"]));
-                    };
-                    if self.module_names.get(source) != Some(&instance.prototype) {
-                        return Err(Error("inconsistent instance prototype".into()));
-                    }
-                    imports.push((
-                        declaration_id,
+                "instance" | "import" => {
+                    let import = if kind == "instance" {
+                        if self.instance.as_ref().is_none_or(|instance| {
+                            instance.owner != module || instance.declaration != value
+                        }) {
+                            return unsupported(format!(
+                                "declaration instance in {}",
+                                origin["name"]
+                            ));
+                        }
+                        let source = name(value, "protoName")?;
                         Import {
                             module: source,
                             qualified_name: None,
                             from_source: value.get("fromSource").and_then(Value::as_str),
                             mode: ImportMode::Instance(source),
-                        },
-                    ));
-                    continue;
-                }
-                "import" => {
-                    let import = Import::read(value)?;
-                    imports.push((declaration_id, import));
+                        }
+                    } else {
+                        Import::read(value)?
+                    };
+                    let source = self.resolve_module(module, import.module, &aliases)?;
+                    if let Some(instance) = &self.instance {
+                        match import.mode {
+                            ImportMode::Instance(_) if source != instance.prototype => {
+                                return Err(Error("inconsistent instance prototype".into()));
+                            }
+                            ImportMode::Instance(_) => {}
+                            _ => instance.check_coexisting_import(source, import.qualified_name)?,
+                        }
+                    }
+                    if let Some(alias) = import.qualified_name {
+                        aliases.insert(alias, source);
+                    }
+                    headers.imports.push(ImportEdge {
+                        id: declaration_id,
+                        declaration: import,
+                        source,
+                    });
                     continue;
                 }
                 "export"
                     if module == self.namespaces[0].module
                         && value["defName"] == "*"
-                        && value.as_object().is_some_and(|fields| fields.len() == 4) =>
+                        && value.get("doc").is_none_or(Value::is_string)
+                        && value.as_object().is_some_and(|fields| {
+                            fields.keys().all(|field| {
+                                matches!(
+                                    field.as_str(),
+                                    "id" | "kind" | "protoName" | "defName" | "doc"
+                                )
+                            })
+                        }) =>
                 {
                     let module_name = name(value, "protoName")?;
-                    let mut sources = imports.iter().filter(|(_, import)| {
-                        import.module == module_name || import.qualified_name == Some(module_name)
+                    if aliases.contains_key(module_name) {
+                        return unsupported("main reexport of a masked wildcard import");
+                    }
+                    let source = self.resolve_module(module, module_name, &aliases)?;
+                    let mut sources = headers.imports.iter().filter(|edge| {
+                        edge.source == source
+                            && edge.declaration.module == module_name
+                            && edge.declaration.mode == ImportMode::Wildcard
                     });
-                    let Some(&(edge, import)) = sources.next() else {
+                    let Some(edge) = sources.next() else {
                         return unsupported("main reexport without preceding wildcard import");
                     };
-                    if sources.next().is_some() || import.mode != ImportMode::Wildcard {
+                    if sources.next().is_some() {
                         return unsupported("main reexport without a unique wildcard import");
                     }
-                    headers.reexports.insert(declaration_id, (edge, value));
+                    headers.reexports.insert(declaration_id, (edge.id, value));
                     continue;
                 }
                 other => return unsupported(format!("declaration {other} in {}", origin["name"])),
@@ -329,36 +352,25 @@ impl<'ir> Linker<'ir> {
                 headers.variables.push(declaration_id);
             }
         }
-        let mut aliases = BTreeMap::new();
-        for (id, import) in imports {
-            let source = if let Some(&source) = aliases.get(import.module) {
-                source
-            } else {
-                if self
-                    .alias_owners
-                    .get(import.module)
-                    .is_some_and(|owners| owners.iter().any(|&owner| owner != module))
-                {
-                    return unsupported(format!(
-                        "module {} may be masked by a foreign import",
-                        import.module
-                    ));
-                }
-                *self.module_names.get(import.module).ok_or_else(|| {
-                    Error(format!("imported module {} not in the IR", import.module))
-                })?
-            };
-            if let Some(alias) = import.qualified_name {
-                aliases.insert(alias, source);
-            }
-            headers.imports.push(ImportEdge {
-                id,
-                declaration: import,
-                source,
-            });
-        }
         self.headers.insert(module, headers);
         Ok(())
+    }
+
+    fn resolve_module(&self, owner: Id, module: &str, aliases: &BTreeMap<&str, Id>) -> Result<Id> {
+        if let Some(&source) = aliases.get(module) {
+            return Ok(source);
+        }
+        if self
+            .alias_owners
+            .get(module)
+            .is_some_and(|owners| owners.iter().any(|&other| other != owner))
+        {
+            return unsupported(format!("module {module} may be masked by a foreign import"));
+        }
+        self.module_names
+            .get(module)
+            .copied()
+            .ok_or_else(|| Error(format!("imported module {module} not in the IR")))
     }
 
     fn inspect_import_graph(&mut self, main: Id) -> Result<()> {
@@ -441,19 +453,33 @@ impl<'ir> Linker<'ir> {
     }
 
     fn imported_namespace(&self, parent: usize, edge: ImportEdge<'ir>) -> Option<usize> {
-        let namespace = &self.namespaces[parent];
+        let qualification = self.namespaces[parent].qualification;
         match edge.declaration.mode {
-            ImportMode::Qualified(alias) | ImportMode::Instance(alias) => {
-                namespace.children.get(&(alias, edge.source)).copied()
-            }
+            ImportMode::Qualified(alias) | ImportMode::Instance(alias) => self
+                .qualified_namespaces
+                .get(&(qualification, alias, edge.source))
+                .copied(),
             ImportMode::Wildcard => self
                 .wildcard_namespaces
-                .get(&(namespace.qualification, edge.source))
+                .get(&(qualification, edge.source))
                 .copied(),
         }
     }
 
-    fn follow(&mut self, parent: usize, edge: ImportEdge<'ir>) -> Result<usize> {
+    fn follow(
+        &mut self,
+        parent: usize,
+        edge: ImportEdge<'ir>,
+        traversal: Traversal,
+    ) -> Result<usize> {
+        if traversal == Traversal::Footprint {
+            return self.imported_namespace(parent, edge).ok_or_else(|| {
+                Error(format!(
+                    "unlinked import of {} in footprint proof",
+                    edge.declaration.module
+                ))
+            });
+        }
         let child = self.enter_import(parent, edge);
         self.expose_wildcards()?;
         Ok(child)
@@ -469,10 +495,11 @@ impl<'ir> Linker<'ir> {
             ..
         } = edge;
         let child = self.namespaces.len();
-        let scope = &mut self.namespaces[parent];
+        let scope = &self.namespaces[parent];
         let (prefix, qualification) = match import.mode {
             ImportMode::Qualified(alias) | ImportMode::Instance(alias) => {
-                scope.children.insert((alias, module), child);
+                self.qualified_namespaces
+                    .insert((scope.qualification, alias, module), child);
                 (format!("{}{alias}::", scope.prefix), child)
             }
             ImportMode::Wildcard => {
@@ -496,7 +523,7 @@ impl<'ir> Linker<'ir> {
                 if edge.declaration.mode == ImportMode::Wildcard {
                     let namespace = self.enter_import(parent, edge);
                     for id in self.headers[&edge.source].variables.clone() {
-                        self.schedule(Binding { namespace, id })?;
+                        self.schedule(Binding { namespace, id }, Traversal::Emit)?;
                     }
                 }
             }
@@ -504,30 +531,36 @@ impl<'ir> Linker<'ir> {
         Ok(())
     }
 
-    fn schedule(&mut self, binding: Binding) -> Result<usize> {
+    fn init_alias(&self) -> String {
+        let wildcard_names: BTreeSet<_> = self.namespaces[1..]
+            .iter()
+            .filter(|scope| scope.qualification == 0)
+            .flat_map(|scope| self.headers[&scope.module].by_name.keys().copied())
+            .filter(|name| name.starts_with("qentry"))
+            .collect();
+        (0..)
+            .map(|index| format!("qentry{index}"))
+            .find(|name| !wildcard_names.contains(name.as_str()) && self.visible(0, name).is_none())
+            .expect("finite set of Quint declarations")
+    }
+
+    fn schedule(&mut self, binding: Binding, traversal: Traversal) -> Result<usize> {
         if let Some(&index) = self.scheduled.get(&binding) {
             return Ok(index);
         }
         let namespace = &self.namespaces[binding.namespace];
         let declaration = self.headers[&namespace.module].by_id[&binding.id];
-        let name = if binding.namespace == 0
-            && matches!(declaration.kind, DeclarationKind::Def(_))
-            && declaration.name == "q::init"
-        {
-            loop {
-                let candidate = format!("qentry{}", self.next_alias);
-                self.next_alias += 1;
-                if self.visible(binding.namespace, &candidate).is_none() {
-                    break candidate;
-                }
-            }
-        } else {
-            format!("{}{}", namespace.prefix, declaration.name)
-        };
+        let main_definition =
+            binding.namespace == 0 && matches!(declaration.kind, DeclarationKind::Def(_));
+        let name =
+            if traversal == Traversal::Emit && main_definition && declaration.name == "q::init" {
+                self.init_alias()
+            } else {
+                format!("{}{}", namespace.prefix, declaration.name)
+            };
         let lowered = identifier(&name);
-        let command_alias = binding.namespace == 0
-            && matches!(declaration.kind, DeclarationKind::Def(_))
-            && matches!(name.as_str(), "q::inv" | "q::step");
+        let command_alias =
+            main_definition && matches!(declaration.name, "q::init" | "q::inv" | "q::step");
         if (!command_alias && lowered.starts_with("q_"))
             || builtin_constant(&name)
             || builtin_arity(&name).is_some()
@@ -535,15 +568,18 @@ impl<'ir> Linker<'ir> {
             return unsupported(format!("entry binding {name} uses a reserved name"));
         }
         let index = self.nodes.len();
-        if let Some(&other) = self.lowered.get(&lowered) {
-            return unsupported(format!(
-                "names {} and {name} collide as {lowered}",
-                self.nodes[other].name
-            ));
+        if traversal == Traversal::Emit {
+            if let Some(&other) = self.lowered.get(&lowered) {
+                return unsupported(format!(
+                    "names {} and {name} collide as {lowered}",
+                    self.nodes[other].name
+                ));
+            }
+            self.lowered.insert(lowered, index);
         }
-        self.lowered.insert(lowered, index);
         self.scheduled.insert(binding, index);
-        let rewritten = if declaration.kind == DeclarationKind::Var {
+        let rewritten = if traversal == Traversal::Emit && declaration.kind == DeclarationKind::Var
+        {
             self.namespaces[binding.namespace]
                 .variables
                 .insert(declaration.position, index);
@@ -568,7 +604,7 @@ impl<'ir> Linker<'ir> {
         let missing = || Error(format!("definition {name} not found in the main module"));
         let Visible { id, import } = self.visible(0, name).ok_or_else(missing)?;
         let namespace = match import {
-            Some(edge) => self.follow(0, edge)?,
+            Some(edge) => self.follow(0, edge, Traversal::Emit)?,
             None => 0,
         };
         let origin = self.namespaces[namespace].module;
@@ -580,7 +616,7 @@ impl<'ir> Linker<'ir> {
         if expr["kind"] == "lambda" && !array(expr, "params")?.is_empty() {
             return unsupported(format!("command root {name} requires arguments"));
         }
-        let index = self.schedule(Binding { namespace, id })?;
+        let index = self.schedule(Binding { namespace, id }, Traversal::Emit)?;
         Ok(self.nodes[index].name.clone())
     }
 
@@ -588,7 +624,7 @@ impl<'ir> Linker<'ir> {
         let main_id = self.namespaces[0].module;
         self.inspect_import_graph(main_id)?;
         for id in self.headers[&main_id].variables.clone() {
-            self.schedule(Binding { namespace: 0, id })?;
+            self.schedule(Binding { namespace: 0, id }, Traversal::Emit)?;
         }
         self.expose_wildcards()?;
         let options = Options {
@@ -600,7 +636,7 @@ impl<'ir> Linker<'ir> {
                 .map(|name| self.root(name))
                 .collect::<Result<_>>()?,
         };
-        self.expand_from(0)?;
+        self.expand_from(0, Traversal::Emit)?;
         self.certify_omitted_imports()?;
         let selected = self.topological_order()?;
         self.certify_state_vectors()?;
@@ -624,10 +660,10 @@ impl<'ir> Linker<'ir> {
         })
     }
 
-    fn expand_from(&mut self, mut index: usize) -> Result<()> {
+    fn expand_from(&mut self, mut index: usize, traversal: Traversal) -> Result<()> {
         while index < self.nodes.len() {
             if matches!(self.nodes[index].declaration.kind, DeclarationKind::Def(_)) {
-                self.rewrite(index)?;
+                self.rewrite(index, traversal)?;
             }
             index += 1;
         }
@@ -652,10 +688,13 @@ impl<'ir> Linker<'ir> {
                     })
                     .collect();
                 for id in roots {
-                    self.schedule(Binding { namespace: 0, id })?;
+                    self.schedule(Binding { namespace: 0, id }, Traversal::Footprint)?;
                 }
-                self.expand_from(start)?;
-                if self.namespaces[index].variables.is_empty() {
+                self.expand_from(start, Traversal::Footprint)?;
+                if self.nodes[start..]
+                    .iter()
+                    .all(|node| node.declaration.kind != DeclarationKind::Var)
+                {
                     continue;
                 }
             }
@@ -709,7 +748,7 @@ impl<'ir> Linker<'ir> {
         Ok(())
     }
 
-    fn rewrite(&mut self, index: usize) -> Result<()> {
+    fn rewrite(&mut self, index: usize, traversal: Traversal) -> Result<()> {
         let node = &self.nodes[index];
         let canonical = node.declaration.value;
         let binding = node.binding;
@@ -721,18 +760,21 @@ impl<'ir> Linker<'ir> {
         let mut body = Body {
             linker: self,
             namespace: binding.namespace,
+            traversal,
             locals: Vec::new(),
             next_local: 0,
             dependencies: BTreeSet::new(),
         };
         let expr = body.expression(&canonical["expr"], 0)?;
-        let dependencies = body.dependencies;
-        let node = &mut self.nodes[index];
-        node.dependencies = dependencies;
-        node.rewritten = Some(replace(
-            canonical,
-            [("name", Value::from(node.name.as_str())), ("expr", expr)],
-        ));
+        if traversal == Traversal::Emit {
+            let dependencies = body.dependencies;
+            let node = &mut self.nodes[index];
+            node.dependencies = dependencies;
+            node.rewritten = Some(replace(
+                canonical,
+                [("name", Value::from(node.name.as_str())), ("expr", expr)],
+            ));
+        }
         Ok(())
     }
 
@@ -857,6 +899,7 @@ enum Target<'ir> {
 struct Body<'link, 'ir> {
     linker: &'link mut Linker<'ir>,
     namespace: usize,
+    traversal: Traversal,
     locals: Vec<Local<'ir>>,
     next_local: usize,
     dependencies: BTreeSet<usize>,
@@ -1033,7 +1076,7 @@ impl<'ir> Body<'_, 'ir> {
                     return Err(malformed());
                 }
                 let target = instance.imported_target(origin, row, spelling)?;
-                let namespace = self.linker.follow(self.namespace, edge)?;
+                let namespace = self.linker.follow(self.namespace, edge, self.traversal)?;
                 match target {
                     InstanceTarget::Literal(literal) => return Ok(Target::Literal(literal)),
                     InstanceTarget::Declaration(id) if id == target_id => namespace,
@@ -1064,7 +1107,7 @@ impl<'ir> Body<'_, 'ir> {
                 {
                     return Err(malformed());
                 }
-                self.linker.follow(self.namespace, edge)?
+                self.linker.follow(self.namespace, edge, self.traversal)?
             }
             (None, None) if unqualified && raw_name == spelling => self.namespace,
             _ => return Err(malformed()),
@@ -1077,10 +1120,13 @@ impl<'ir> Body<'_, 'ir> {
         if declaration.name != raw_name || declaration.kind.as_str() != kind {
             return Err(malformed());
         }
-        let index = self.linker.schedule(Binding {
-            namespace,
-            id: target_id,
-        })?;
+        let index = self.linker.schedule(
+            Binding {
+                namespace,
+                id: target_id,
+            },
+            self.traversal,
+        )?;
         if kind == "def" {
             self.dependencies.insert(index);
         }

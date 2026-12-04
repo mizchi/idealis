@@ -1,7 +1,7 @@
-//! Quint JSON IR (`quint compile --target json`) to standard TLA+ and a TLC
-//! configuration for rtlc, without Apalache (plan 0089).
+//! Translates Quint JSON IR (`quint compile --target json`) to TLA+ and a TLC configuration.
 //!
-//! The output uses only `Integers`, `Sequences`, `FiniteSets` and `TLC`.
+//! Standard output uses only `Integers`, `Sequences`, `FiniteSets` and `TLC`.
+//! When opt-in fold operators are emitted, TLC also needs `Apalache` on its module path.
 //! Set folds pick elements with `CHOOSE x \in S: TRUE`, the order of
 //! Apalache's TLC definition of `ApaFoldSet`; variants normally use
 //! constructor-specific record fields. Quint's 0-based list indices become
@@ -11,6 +11,7 @@ mod alloy;
 mod collections;
 mod entry;
 mod fold_shapes;
+mod string_literal;
 pub use alloy::{Bounds, OVERFLOW_LABEL, to_alloy};
 use serde_json::Value;
 use std::collections::{BTreeMap, BTreeSet};
@@ -180,8 +181,17 @@ fn emit_module(
         initial: false,
         initial_helpers: dependency_order.map(|_| InitialHelpers::default()),
     };
-    if emitter.folds == FoldOperators::Apalache && !emitter.fold_name_literals().is_empty() {
-        emitter.folds = FoldOperators::Standard;
+    if emitter.folds == FoldOperators::Apalache {
+        if identifier(main) == "Apalache" {
+            return unsupported("a module named Apalache cannot import Apalache fold operators");
+        }
+        if APALACHE_EXPORTS
+            .iter()
+            .any(|&name| lowered.contains_key(name))
+            || !emitter.fold_name_literals().is_empty()
+        {
+            emitter.folds = FoldOperators::Standard;
+        }
     }
     let mut emitted = BTreeMap::new();
     for (name, declaration) in &definitions {
@@ -212,15 +222,7 @@ fn emit_module(
     }
     let extension = match emitter.folds {
         FoldOperators::Standard => "",
-        FoldOperators::Apalache => {
-            if ["ApaFoldSet", "ApaFoldSeqLeft"]
-                .iter()
-                .any(|&op| lowered.contains_key(op))
-            {
-                return unsupported("a declaration masks an Apalache fold operator");
-            }
-            ", Apalache"
-        }
+        FoldOperators::Apalache => ", Apalache",
     };
     let mut source = format!(
         "---- MODULE {} ----\nEXTENDS Integers, Sequences, FiniteSets, TLC{extension}\n",
@@ -246,6 +248,21 @@ fn emit_module(
     }
     Ok(Translation { source, config })
 }
+
+const APALACHE_EXPORTS: &[&str] = &[
+    ":=",
+    "Gen",
+    "Guess",
+    "SetAsFun",
+    "MkSeq",
+    "FunAsSeq",
+    "Skolem",
+    "Expand",
+    "ConstCardinality",
+    "ApaFoldSet",
+    "ApaFoldSeqLeft",
+    "Repeat",
+];
 
 /// The predicate the TLC configuration's INIT names.
 const INITIAL: &str = "q_init";
@@ -559,7 +576,7 @@ impl Emitter<'_> {
             } else {
                 "FALSE".into()
             }),
-            Some("str") => Ok(format!("{:?}", text(&expression["value"])?)),
+            Some("str") => string_literal::encode(text(&expression["value"])?, "string value"),
             Some("name") => {
                 let name = text(&expression["name"])?;
                 if let Some((_, tla)) = self.scopes.iter().rev().find(|(quint, _)| quint == name) {
@@ -869,12 +886,17 @@ impl Emitter<'_> {
                 format!("{map}[{}]", self.expression(at(1)?)?)
             }
             "keys" => format!("(DOMAIN {})", self.expression(at(0)?)?),
-            "set" => format!(
-                "[{} EXCEPT ![{}] = {}]",
-                self.expression(at(0)?)?,
-                self.expression(at(1)?)?,
-                self.expression(at(2)?)?
-            ),
+            "set" => {
+                let map = self.expression(at(0)?)?;
+                let key = self.expression(at(1)?)?;
+                let value = self.expression(at(2)?)?;
+                let target = self.bound("map");
+                let index = self.bound("key");
+                format!(
+                    "(LET {target} == {map}  {index} == {key} IN IF {index} \\in DOMAIN {target} \
+                     THEN [{target} EXCEPT ![{index}] = {value}] ELSE Assert(FALSE, \"Quint set: non-existing key\"))"
+                )
+            }
             "put" => {
                 let map = self.expression(at(0)?)?;
                 let key = self.expression(at(1)?)?;

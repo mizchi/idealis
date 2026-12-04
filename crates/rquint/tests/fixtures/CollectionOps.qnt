@@ -16,4 +16,7 @@ module CollectionOps {
   val invalidSlice = List(7).slice(1, 0) == List()
   val invalidUpdate = List(7).replaceAt(1, 3) == List(7)
   val invalidRange = range(2, 0) == List()
+  val mapUpdate = Map(0 -> 3).set(0, x).get(0) == x
+  val mapInsert = Map(0 -> 3).put(1, x) == Map(0 -> 3, 1 -> x)
+  val missingMapKey = Map(0 -> 3).set(1, x) == Map(0 -> 3)
 }

@@ -59,7 +59,8 @@ module VariantValues {
     nestedScore(Box(Empty), 17) == 30,
     nestedScore(Box(value(phase)), 17) == 17,
     nestedScore(Plain(true), 17) == 18,
-    ignore(Count(phase), phase) == ignore(Flag(true), phase),
+    ignore(Count(phase), phase) == phase,
+    ignore(Flag(true), phase) == phase,
   }
 
   val broken = not(items.contains(Count(2)))

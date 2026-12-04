@@ -2,7 +2,7 @@
   "main": "CollectionOps",
   "modules": [
     {
-      "id": 224,
+      "id": 265,
       "name": "CollectionOps",
       "declarations": [
         {
@@ -522,6 +522,170 @@
                 "args": [
                   { "id": 196, "kind": "int", "value": 9 },
                   { "id": 197, "kind": "int", "value": 8 }
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "id": 235,
+          "kind": "def",
+          "name": "mapUpdate",
+          "qualifier": "val",
+          "expr": {
+            "id": 234,
+            "kind": "app",
+            "opcode": "eq",
+            "args": [
+              {
+                "id": 232,
+                "kind": "app",
+                "opcode": "get",
+                "args": [
+                  {
+                    "id": 230,
+                    "kind": "app",
+                    "opcode": "set",
+                    "args": [
+                      {
+                        "id": 227,
+                        "kind": "app",
+                        "opcode": "Map",
+                        "args": [
+                          {
+                            "id": 226,
+                            "kind": "app",
+                            "opcode": "Tup",
+                            "args": [
+                              { "id": 224, "kind": "int", "value": 0 },
+                              { "id": 225, "kind": "int", "value": 3 }
+                            ]
+                          }
+                        ]
+                      },
+                      { "id": 228, "kind": "int", "value": 0 },
+                      { "id": 229, "kind": "name", "name": "x" }
+                    ]
+                  },
+                  { "id": 231, "kind": "int", "value": 0 }
+                ]
+              },
+              { "id": 233, "kind": "name", "name": "x" }
+            ]
+          }
+        },
+        {
+          "id": 251,
+          "kind": "def",
+          "name": "mapInsert",
+          "qualifier": "val",
+          "expr": {
+            "id": 250,
+            "kind": "app",
+            "opcode": "eq",
+            "args": [
+              {
+                "id": 242,
+                "kind": "app",
+                "opcode": "put",
+                "args": [
+                  {
+                    "id": 239,
+                    "kind": "app",
+                    "opcode": "Map",
+                    "args": [
+                      {
+                        "id": 238,
+                        "kind": "app",
+                        "opcode": "Tup",
+                        "args": [
+                          { "id": 236, "kind": "int", "value": 0 },
+                          { "id": 237, "kind": "int", "value": 3 }
+                        ]
+                      }
+                    ]
+                  },
+                  { "id": 240, "kind": "int", "value": 1 },
+                  { "id": 241, "kind": "name", "name": "x" }
+                ]
+              },
+              {
+                "id": 249,
+                "kind": "app",
+                "opcode": "Map",
+                "args": [
+                  {
+                    "id": 245,
+                    "kind": "app",
+                    "opcode": "Tup",
+                    "args": [
+                      { "id": 243, "kind": "int", "value": 0 },
+                      { "id": 244, "kind": "int", "value": 3 }
+                    ]
+                  },
+                  {
+                    "id": 248,
+                    "kind": "app",
+                    "opcode": "Tup",
+                    "args": [
+                      { "id": 246, "kind": "int", "value": 1 },
+                      { "id": 247, "kind": "name", "name": "x" }
+                    ]
+                  }
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "id": 264,
+          "kind": "def",
+          "name": "missingMapKey",
+          "qualifier": "val",
+          "expr": {
+            "id": 263,
+            "kind": "app",
+            "opcode": "eq",
+            "args": [
+              {
+                "id": 258,
+                "kind": "app",
+                "opcode": "set",
+                "args": [
+                  {
+                    "id": 255,
+                    "kind": "app",
+                    "opcode": "Map",
+                    "args": [
+                      {
+                        "id": 254,
+                        "kind": "app",
+                        "opcode": "Tup",
+                        "args": [
+                          { "id": 252, "kind": "int", "value": 0 },
+                          { "id": 253, "kind": "int", "value": 3 }
+                        ]
+                      }
+                    ]
+                  },
+                  { "id": 256, "kind": "int", "value": 1 },
+                  { "id": 257, "kind": "name", "name": "x" }
+                ]
+              },
+              {
+                "id": 262,
+                "kind": "app",
+                "opcode": "Map",
+                "args": [
+                  {
+                    "id": 261,
+                    "kind": "app",
+                    "opcode": "Tup",
+                    "args": [
+                      { "id": 259, "kind": "int", "value": 0 },
+                      { "id": 260, "kind": "int", "value": 3 }
+                    ]
+                  }
                 ]
               }
             ]
@@ -1916,6 +2080,208 @@
             ]
           },
           { "id": 221, "kind": "app", "opcode": "List", "args": [] }
+        ]
+      },
+      "depth": 0
+    },
+    "229": {
+      "kind": "var",
+      "name": "x",
+      "typeAnnotation": { "id": 1, "kind": "int" },
+      "id": 2,
+      "depth": 0
+    },
+    "233": {
+      "kind": "var",
+      "name": "x",
+      "typeAnnotation": { "id": 1, "kind": "int" },
+      "id": 2,
+      "depth": 0
+    },
+    "235": {
+      "id": 235,
+      "kind": "def",
+      "name": "mapUpdate",
+      "qualifier": "val",
+      "expr": {
+        "id": 234,
+        "kind": "app",
+        "opcode": "eq",
+        "args": [
+          {
+            "id": 232,
+            "kind": "app",
+            "opcode": "get",
+            "args": [
+              {
+                "id": 230,
+                "kind": "app",
+                "opcode": "set",
+                "args": [
+                  {
+                    "id": 227,
+                    "kind": "app",
+                    "opcode": "Map",
+                    "args": [
+                      {
+                        "id": 226,
+                        "kind": "app",
+                        "opcode": "Tup",
+                        "args": [
+                          { "id": 224, "kind": "int", "value": 0 },
+                          { "id": 225, "kind": "int", "value": 3 }
+                        ]
+                      }
+                    ]
+                  },
+                  { "id": 228, "kind": "int", "value": 0 },
+                  { "id": 229, "kind": "name", "name": "x" }
+                ]
+              },
+              { "id": 231, "kind": "int", "value": 0 }
+            ]
+          },
+          { "id": 233, "kind": "name", "name": "x" }
+        ]
+      },
+      "depth": 0
+    },
+    "241": {
+      "kind": "var",
+      "name": "x",
+      "typeAnnotation": { "id": 1, "kind": "int" },
+      "id": 2,
+      "depth": 0
+    },
+    "247": {
+      "kind": "var",
+      "name": "x",
+      "typeAnnotation": { "id": 1, "kind": "int" },
+      "id": 2,
+      "depth": 0
+    },
+    "251": {
+      "id": 251,
+      "kind": "def",
+      "name": "mapInsert",
+      "qualifier": "val",
+      "expr": {
+        "id": 250,
+        "kind": "app",
+        "opcode": "eq",
+        "args": [
+          {
+            "id": 242,
+            "kind": "app",
+            "opcode": "put",
+            "args": [
+              {
+                "id": 239,
+                "kind": "app",
+                "opcode": "Map",
+                "args": [
+                  {
+                    "id": 238,
+                    "kind": "app",
+                    "opcode": "Tup",
+                    "args": [
+                      { "id": 236, "kind": "int", "value": 0 },
+                      { "id": 237, "kind": "int", "value": 3 }
+                    ]
+                  }
+                ]
+              },
+              { "id": 240, "kind": "int", "value": 1 },
+              { "id": 241, "kind": "name", "name": "x" }
+            ]
+          },
+          {
+            "id": 249,
+            "kind": "app",
+            "opcode": "Map",
+            "args": [
+              {
+                "id": 245,
+                "kind": "app",
+                "opcode": "Tup",
+                "args": [
+                  { "id": 243, "kind": "int", "value": 0 },
+                  { "id": 244, "kind": "int", "value": 3 }
+                ]
+              },
+              {
+                "id": 248,
+                "kind": "app",
+                "opcode": "Tup",
+                "args": [
+                  { "id": 246, "kind": "int", "value": 1 },
+                  { "id": 247, "kind": "name", "name": "x" }
+                ]
+              }
+            ]
+          }
+        ]
+      },
+      "depth": 0
+    },
+    "257": {
+      "kind": "var",
+      "name": "x",
+      "typeAnnotation": { "id": 1, "kind": "int" },
+      "id": 2,
+      "depth": 0
+    },
+    "264": {
+      "id": 264,
+      "kind": "def",
+      "name": "missingMapKey",
+      "qualifier": "val",
+      "expr": {
+        "id": 263,
+        "kind": "app",
+        "opcode": "eq",
+        "args": [
+          {
+            "id": 258,
+            "kind": "app",
+            "opcode": "set",
+            "args": [
+              {
+                "id": 255,
+                "kind": "app",
+                "opcode": "Map",
+                "args": [
+                  {
+                    "id": 254,
+                    "kind": "app",
+                    "opcode": "Tup",
+                    "args": [
+                      { "id": 252, "kind": "int", "value": 0 },
+                      { "id": 253, "kind": "int", "value": 3 }
+                    ]
+                  }
+                ]
+              },
+              { "id": 256, "kind": "int", "value": 1 },
+              { "id": 257, "kind": "name", "name": "x" }
+            ]
+          },
+          {
+            "id": 262,
+            "kind": "app",
+            "opcode": "Map",
+            "args": [
+              {
+                "id": 261,
+                "kind": "app",
+                "opcode": "Tup",
+                "args": [
+                  { "id": 259, "kind": "int", "value": 0 },
+                  { "id": 260, "kind": "int", "value": 3 }
+                ]
+              }
+            ]
+          }
         ]
       },
       "depth": 0

@@ -23,8 +23,12 @@ constructor projections can avoid selecting a traversal order. Entry-directed va
 per constructor, so different constructors need not compare their payloads.
 Flattened modules using only unit variants retain the `tag`/`value` layout.
 `tuples(A, B, ...)` forms a flat Cartesian product (two or more factors).
-Lists use Quint's zero-based indices and exclusive upper bounds. Unknown declarations,
-operators and names are errors. See [SUPPORT.md](SUPPORT.md).
+Lists use Quint's zero-based indices and exclusive upper bounds. Map `set`
+requires an existing key; use `put` to insert a new one. String values preserve
+form feed, tab, line feed, carriage return, quote and backslash using TLA+
+escapes. Unsupported characters are reported by code point rather than
+emitted with a Rust-only escape. Unknown declarations, operators and names
+are errors. See [SUPPORT.md](SUPPORT.md).
 
 For entry-directed translation, pass the **bundle file** written by Quint,
 not the single-module JSON printed to stdout:
@@ -44,22 +48,32 @@ The native checker implements these operators; running that output with TLC
 requires the `Apalache` module on its module path. A string literal beginning
 with `q_`, or equal to `Apalache`, `ApaFoldSet` or `ApaFoldSeqLeft`, keeps the
 standard module unchanged: emitting an identifier with the same spelling can
-change TLC's choice order. Multiple distinct projected payloads also keep the
-original recursive choice rather than guessing the last element.
+change TLC's choice order. A declaration that would shadow an export of
+`Apalache` (for example, `Guess`) also keeps the standard output. A main
+module named `Apalache` cannot request Apalache folds. Multiple distinct
+projected payloads keep the original recursive choice rather than guessing
+the last element.
 
 Pass `q::inv` for the **compiled expression**,
 including negation, or name individual invariant definitions in `Options`.
 Choose the same deadlock policy and checker bounds as the original command.
 Quint still checks the whole input. Direct qualified imports keep separate
 namespaces; wildcard imports of the same module in the same qualified scope
-share their definitions and variables. An imported wildcard variable remains
+share their definitions and variables, including a common qualified alias
+reached through either side of a wildcard diamond. An imported wildcard variable remains
 part of the state even when no selected definition reads it. The main module
-may re-export its own matching `import M.*` with `export M.*`.
+may re-export a unique preceding `import M.*` with `export M.*`, even with a
+documentation comment or a separate `import M as Other`.
 
 A single main-module `import M(k = literal, ...).*` may supply all prototype
-constants with integer, boolean or string literal IR nodes. Quint 0.33.1
+constants with literal IR nodes of the matching type. The prototype constants
+must be annotated directly with `int`, `bool` or `str`; aliases of those types
+are not resolved for instance overrides. Quint 0.33.1
 represents `-1` as a unary application, not a literal node. Aliased, nested,
-partial and multiple instances are not supported. Distinct wildcard definitions
+partial and multiple reachable instances are not supported. A second import
+or re-export of the prototype in main's import graph is not supported either.
+An ordinary import in an unrelated module does not count, provided it does
+not mask the prototype's name. Distinct wildcard definitions
 that would emit the same name are refused. A reached qualified import with a
 partially referenced state vector is refused. When the bundle contains only
 main and a qualified leaf, and that leaf contributes no variables, the linker verifies this against **all** main
