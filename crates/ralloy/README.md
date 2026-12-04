@@ -36,6 +36,22 @@ fn main() -> Result<(), ralloy::Error> {
 
 これは1つの観測構造への適合性検査。未観測の入力や時間的な実装の振る舞いを保証しない。workは構造の検査と式の評価を数え、parserとJSON復号の費用を含めない。
 
+## 宣言の依存とlint
+
+`Model::outline()`は、構文木から宣言（sig・field・pred/fun・assert・fact・command）と、それぞれが参照するsig・field・pred/funを返す。量化した名前・引数・signature factの`this`は参照に数えない。`check A`と`run P`は`target`に対象の名前を持つ。commandを解析しないので、work予算を使わない。
+
+`Model::lint(max_work)`は次を返す。
+
+| rule | severity | 内容 |
+| --- | --- | --- |
+| `vacuous-premise` | suspect | `前提 implies 結論`の形のcheckで、factとcommandのscopeの下で前提を満たす構造がない。結論を検査せずに成り立つ |
+| `premise-unknown` | unknown | 前提をwork予算内で決められなかった。合格として扱わない |
+| `unchecked-assertion` | warn | どのcheckにも使われないassert |
+| `unreferenced-signature` | warn | 式・親・fieldの列・使われるfieldの所有者のどれにも出ないsig。使われる親の`one`の子は使われるとみなす |
+| `unreferenced-field` | warn | どの式にも出ないfield |
+
+前提はcheckと同じscopeのrunとして解析する。最上位の`implies`だけを見て、量化の内側の前提は検査しない。bit幅の桁あふれに結果が依存するかは判定しない（ralloyに桁あふれを禁止する解析がないため）。
+
 ## 対応するサブセット
 
 - sigとone/lone/some、`abstract`、`extends`、親が1つの`in`、一括宣言、signature fact。名前が一意なfield。fieldの既定multiplicityはone。`A -> B`・`A -> B -> C`と`A m -> n B`で4項までのfieldを書ける。
@@ -66,7 +82,7 @@ no-counterexampleはスコープ外の証明ではない。no-instanceもスコ�
 
 ## nativeとWasm
 
-`ralloy` binaryはJSONLをstdin/stdoutで扱う。
+`ralloy` binaryはJSONLをstdin/stdoutで扱う。requestの`kind`は`analyze`・`check-instance`・`outline`（`source`のみ）・`lint`（`source`と`maxWork`）。
 
 ```json
 {

@@ -24,6 +24,14 @@ enum Request {
         #[serde(rename = "maxWork")]
         max_work: u64,
     },
+    Outline {
+        source: String,
+    },
+    Lint {
+        source: String,
+        #[serde(rename = "maxWork")]
+        max_work: u64,
+    },
 }
 #[derive(Default)]
 pub struct Engine;
@@ -56,6 +64,12 @@ impl Engine {
             } => Ok(
                 json!({"kind":"instance-check","result":Model::parse(&source)?.check_instance(command, &instance, max_work)?}),
             ),
+            Request::Outline { source } => {
+                Ok(json!({"kind":"outline","result":Model::parse(&source)?.outline()}))
+            }
+            Request::Lint { source, max_work } => {
+                Ok(json!({"kind":"lint","result":Model::parse(&source)?.lint(max_work)?}))
+            }
         }
     }
 }

@@ -2,6 +2,7 @@ mod check;
 mod engine;
 mod eval;
 mod instance;
+mod outline;
 mod parser;
 mod sat;
 mod search;
@@ -10,6 +11,10 @@ mod syntax;
 mod wasm;
 
 pub use engine::Engine;
+pub use outline::{
+    Finding, Lint, Outline, OutlineAssertion, OutlineCommand, OutlineField, OutlineParent,
+    OutlinePredicate, OutlineSignature, References, Severity,
+};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 
@@ -196,6 +201,17 @@ impl Model {
     ) -> Result<InstanceCheck, Error> {
         let (metadata, body) = self.get_command(command)?;
         instance::check(&self.syntax, metadata, body, instance, max_work)
+    }
+    /// Declarations and the names each one refers to, read from the syntax
+    /// tree without analyzing any command.
+    pub fn outline(&self) -> Outline {
+        outline::outline(&self.syntax)
+    }
+    /// Unused declarations and checks whose premise no structure satisfies.
+    /// Each premise is analyzed as a run with the check's scope and up to
+    /// `max_work`; an undecided premise is reported, not skipped.
+    pub fn lint(&self, max_work: u64) -> Result<Lint, Error> {
+        outline::lint(&self.syntax, &self.commands, max_work)
     }
     pub fn analyze(&self, command: usize, max_work: u64) -> Result<Analysis, Error> {
         let (metadata, body) = self.get_command(command)?;
