@@ -1,0 +1,13 @@
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.81s
+     Running unittests src/lib.rs (crates/rtlc/target/debug/build/rtlc/91da3cc284ddf6cd/out/rtlc-91da3cc284ddf6cd)
+
+running 6 tests
+test safety_comparison_tests::a_difference_after_a_shared_component_is_still_ordered_and_refused ... ok
+test safety_comparison_tests::an_identical_value_is_equal_and_comparable_to_itself ... ok
+test safety_comparison_tests::total_of_two_tuples_sharing_a_wide_component_visits_five_values ... ok
+test safety_comparison_tests::comparable_of_two_tuples_sharing_a_wide_component_visits_a_constant_number_of_values ... ok
+test safety_comparison_tests::building_a_set_of_tuples_sharing_a_wide_component_costs_the_same_at_any_width ... ok
+test safety_comparison_tests::searching_tuples_sharing_a_wide_component_costs_the_same_at_any_width ... ok
+
+test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 208 filtered out; finished in 0.01s
+

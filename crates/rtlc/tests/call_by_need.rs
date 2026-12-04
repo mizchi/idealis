@@ -330,3 +330,57 @@ fn a_parallel_violation_published_first_survives_a_depth_refusal_in_a_later_rang
         )
     );
 }
+
+fn constant_reference_work(recursive: bool, references: usize) -> u64 {
+    let elements: Vec<Json> = (1..=8).map(int).collect();
+    let body = if recursive {
+        json!({"op":"if","condition":boolean(false),"consequent":call(0, vec![]),
+            "alternative":{"op":"cardinality","argument":{"op":"set","values":elements}}})
+    } else {
+        int(8)
+    };
+    let mut constant = definition(0, 0, body);
+    constant["recursive"] = json!(recursive);
+    let reference = binary("eq", call(0, vec![]), int(8));
+    let invariant = (1..references).fold(reference.clone(), |left, _| {
+        binary("and", left, reference.clone())
+    });
+    let program = program(
+        vec!["x"],
+        vec![json!({"kind":"assign","slot":0,"value":int(0)})],
+        json!({"kind":"assign","slot":0,"value":int(0)}),
+        invariant,
+        vec![constant],
+    );
+    let result = expand(&program, 1_000_000, None);
+    assert_eq!(
+        (result.status.as_str(), result.states),
+        ("complete", 1),
+        "recursive={recursive} references={references}"
+    );
+    result.work
+}
+
+#[test]
+fn constants_in_a_recursive_component_are_evaluated_at_every_reference() {
+    let differences: Vec<(usize, u64)> = [1, 2, 8, 32]
+        .into_iter()
+        .map(|references| {
+            (
+                references,
+                constant_reference_work(true, references)
+                    - constant_reference_work(false, references),
+            )
+        })
+        .collect();
+    let (first_count, first) = differences[0];
+    let (second_count, second) = differences[1];
+    let per_reference = (second - first) / (second_count - first_count) as u64;
+    assert!(
+        per_reference > 0
+            && differences.iter().all(|&(references, difference)| {
+                difference == first + (references - first_count) as u64 * per_reference
+            }),
+        "expected the same positive work for every further reference, observed {differences:?}"
+    );
+}

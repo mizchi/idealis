@@ -1,0 +1,122 @@
+[
+  {
+    "model": "tuple_sets",
+    "run": 0,
+    "side": "before",
+    "user_seconds": 10.02,
+    "status": "complete",
+    "states": 3721,
+    "generated": 7321,
+    "work": 223729949
+  },
+  {
+    "model": "tuple_sets",
+    "run": 0,
+    "side": "after",
+    "user_seconds": 10.15,
+    "status": "complete",
+    "states": 3721,
+    "generated": 7321,
+    "work": 223729949
+  },
+  {
+    "model": "tuple_sets",
+    "run": 1,
+    "side": "after",
+    "user_seconds": 9.93,
+    "status": "complete",
+    "states": 3721,
+    "generated": 7321,
+    "work": 223729949
+  },
+  {
+    "model": "tuple_sets",
+    "run": 1,
+    "side": "before",
+    "user_seconds": 10.3,
+    "status": "complete",
+    "states": 3721,
+    "generated": 7321,
+    "work": 223729949
+  },
+  {
+    "model": "tuple_sets",
+    "run": 2,
+    "side": "before",
+    "user_seconds": 10.1,
+    "status": "complete",
+    "states": 3721,
+    "generated": 7321,
+    "work": 223729949
+  },
+  {
+    "model": "tuple_sets",
+    "run": 2,
+    "side": "after",
+    "user_seconds": 9.68,
+    "status": "complete",
+    "states": 3721,
+    "generated": 7321,
+    "work": 223729949
+  },
+  {
+    "model": "tagged_union",
+    "run": 0,
+    "side": "before",
+    "user_seconds": 15.07,
+    "status": "complete",
+    "states": 3001,
+    "generated": 3001,
+    "work": 300124011
+  },
+  {
+    "model": "tagged_union",
+    "run": 0,
+    "side": "after",
+    "user_seconds": 15.35,
+    "status": "complete",
+    "states": 3001,
+    "generated": 3001,
+    "work": 300124011
+  },
+  {
+    "model": "tagged_union",
+    "run": 1,
+    "side": "after",
+    "user_seconds": 16.11,
+    "status": "complete",
+    "states": 3001,
+    "generated": 3001,
+    "work": 300124011
+  },
+  {
+    "model": "tagged_union",
+    "run": 1,
+    "side": "before",
+    "user_seconds": 16.74,
+    "status": "complete",
+    "states": 3001,
+    "generated": 3001,
+    "work": 300124011
+  },
+  {
+    "model": "tagged_union",
+    "run": 2,
+    "side": "before",
+    "user_seconds": 15.26,
+    "status": "complete",
+    "states": 3001,
+    "generated": 3001,
+    "work": 300124011
+  },
+  {
+    "model": "tagged_union",
+    "run": 2,
+    "side": "after",
+    "user_seconds": 16.58,
+    "status": "complete",
+    "states": 3001,
+    "generated": 3001,
+    "work": 300124011
+  }
+]

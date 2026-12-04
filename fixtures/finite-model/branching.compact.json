@@ -1,0 +1,22 @@
+{"format":"modelt.finite-model","version":2,"name":"branching \"labels\" ✓",
+"labels":["even","below-five"],
+"values":[
+{"type":"string","value":"start"},
+{"type":"string","value":"inc"},
+{"type":"int","value":"1"},
+{"type":"string","value":"fork"},
+{"type":"string","value":"forked"},
+{"type":"int","value":"2"},
+{"type":"int","value":"3"},
+{"type":"int","value":"4"},
+{"type":"string","value":"reset"}
+],
+"initial":[[0,0],[1,0]],
+"states":[
+["s0\n\"\"",[],[[1,1,2],[3,2,4],[3,0,4]]],
+["s1\n\"✓\"",[0],[[1,2,5],[3,3,4],[3,1,4]]],
+["s2\n\"\"",[],[[1,3,6],[3,4,4],[3,2,4]]],
+["s3\n\"✓\"",[0],[[1,4,7],[3,5,4],[3,3,4]]],
+["s4\n\"\"",[],[[8,0,0]]],
+["s5\n\"✓\"",[1,0],[[8,0,0]]]
+]}

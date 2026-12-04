@@ -3,6 +3,10 @@ import { readFile } from "node:fs/promises";
 import { after, test } from "node:test";
 import {
   boundaryCells,
+  closedCells,
+  closedShapes,
+  closedSubject,
+  closedTwin,
   exclusionCells,
   exhaustionCells,
   layerCells,
@@ -185,7 +189,7 @@ for (const path of paths)
 
 for (const path of paths)
   for (const [depth] of sharingCells) {
-    const work = 2 * depth + 8;
+    const work = 2 * depth + 7;
     test(`call by need sharing-work-${depth} costs exactly ${work} on ${path.label}`, async () => {
       const input = sharingWork(depth);
       assert.deepEqual(await outcomeWithin(path, input, work), completes(work));
@@ -221,3 +225,65 @@ for (const path of paths) {
       );
     });
 }
+
+const completedWork = async (path: Path, input: Input): Promise<number> => {
+  const outcome = await outcomeWithin(path, input, bounds.maxWork);
+  assert.ok(
+    outcome.stage === "result" &&
+      outcome.status === "complete" &&
+      outcome.work !== null,
+    JSON.stringify(outcome),
+  );
+  return outcome.work;
+};
+
+const closedDifferences = async (
+  path: Path,
+  cell: (typeof closedCells)[number],
+): Promise<readonly number[]> => {
+  const differences: number[] = [];
+  for (const count of cell.counts) {
+    const build = closedShapes[cell.shape];
+    const subject = await completedWork(path, build(closedSubject, count));
+    const twin = await completedWork(path, build(closedTwin, count));
+    differences.push(subject - twin);
+  }
+  return differences;
+};
+
+for (const path of paths)
+  for (const cell of closedCells)
+    test(`call by need closed constant (${cell.shape}) is evaluated once on ${path.label}`, async () => {
+      const differences = await closedDifferences(path, cell);
+      const [first] = differences;
+      assert.ok(first !== undefined && first > 0, JSON.stringify(differences));
+      assert.deepEqual(
+        differences,
+        differences.map(() => first),
+      );
+    });
+
+for (const cell of closedCells)
+  test(`call by need closed constant (${cell.shape}) costs the same on Wasm and native for each frontend`, async () => {
+    const byPath = new Map<string, readonly number[]>();
+    for (const path of paths) {
+      const works: number[] = [];
+      for (const count of cell.counts)
+        for (const constant of [closedSubject, closedTwin])
+          works.push(
+            await completedWork(
+              path,
+              closedShapes[cell.shape](constant, count),
+            ),
+          );
+      byPath.set(path.label, works);
+    }
+    assert.deepEqual(
+      byPath.get("TS frontend to Wasm"),
+      byPath.get("TS frontend to native"),
+    );
+    assert.deepEqual(
+      byPath.get("Rust frontend Wasm"),
+      byPath.get("Rust frontend native"),
+    );
+  });

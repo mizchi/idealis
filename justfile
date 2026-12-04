@@ -720,17 +720,38 @@ safety-tlc java jar: safety-build
   node dist/evals/experiments/rust-safety/tlc-check.js {{quote(java)}} {{quote(jar)}}
 
 go-test: portable-build build
+  cargo build --release --locked --manifest-path crates/idealis-cli/Cargo.toml
   node dist/evals/experiments/go/prepare.js
   test -z "$(gofmt -l adapters/go)"
   cd adapters/go && go vet ./...
   cd adapters/go && CGO_ENABLED=0 go test -count=1 ./...
   cd adapters/go && go test -race -count=1 ./...
   node dist/scripts/go-consumer.js
+  test -z "$(gofmt -l evals/experiments/go-core/bench)"
+  cd evals/experiments/go-core/bench && go vet ./...
+
+# Go adapter core costs (#185). Measure alone, after builds and tests; see evals/plans/go-core.md.
+go-core-eval run: portable-build build
+  node dist/evals/experiments/go-core/run.js {{quote(run)}}
+
+go-core-replay run output: portable-build build
+  node dist/evals/experiments/go-core/replay.js {{quote(run)}} {{quote(output)}}
 
 cross-build: portable-build build
   cargo build --release --locked --manifest-path evals/experiments/shared-oracle-rust/Cargo.toml
   mkdir -p .artifacts/go
   cd adapters/go && CGO_ENABLED=0 go build -o ../../.artifacts/go/counter-replay ./cmd/counter-replay
+
+# stdio Driver protocol: Rust host tests, then each adapter (PHP / Erlang via nix when absent; JS on Node).
+driver-test:
+  cargo fmt --manifest-path crates/idealis-cli/Cargo.toml -- --check
+  cargo clippy --all-targets --locked --manifest-path crates/idealis-cli/Cargo.toml -- -D warnings
+  cargo test --locked --manifest-path crates/idealis-cli/Cargo.toml --test drive_cli
+  cargo build --release --locked --manifest-path crates/idealis-cli/Cargo.toml
+  IDEALIS_BIN="$PWD/crates/idealis-cli/target/release/idealis" adapters/perl/test.sh
+  IDEALIS_BIN="$PWD/crates/idealis-cli/target/release/idealis" adapters/php/test.sh
+  IDEALIS_BIN="$PWD/crates/idealis-cli/target/release/idealis" adapters/erlang/test.sh
+  IDEALIS_BIN="$PWD/crates/idealis-cli/target/release/idealis" adapters/js/test.sh
 
 cross-test: cross-build
   cargo fmt --manifest-path evals/experiments/shared-oracle-rust/Cargo.toml -- --check
@@ -765,6 +786,14 @@ usable-eval *args: build
 
 usable-replay run: build
   node dist/evals/experiments/usable/replay.js {{quote(run)}}
+
+# Issue #183: artifact bytes and load time, v1 versus compact (v2).
+artifact-format-eval output baseline="": portable-build build
+  node dist/evals/experiments/artifact-format/measure.js {{quote(output)}} {{baseline}}
+
+# Rewrite fixtures/finite-model and the compact drive specs after a model change.
+finite-fixtures: build
+  node dist/scripts/finite-model-fixtures.js
 
 usable-benchmark input output: build
   node dist/evals/experiments/usable/benchmark-run.js {{quote(input)}} {{quote(output)}}

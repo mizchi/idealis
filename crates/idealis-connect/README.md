@@ -20,13 +20,37 @@ Generatorはid/version、初期状態、各状態のaction/target、minLength/ma
 
 Caseはformat=idealis.test-case、version=1、rng、generatorId/generatorVersion、seed/index、全actionsを持つ。モデルやDriverの版は評価側のmanifestへ固定する。JSONでは配列の順序を保持し、objectのfield順は比較に影響しない。数値はsafe integerに限り、任意精度整数・集合等はホストで既存のPortableValueへ正規化してから渡す。
 
-上限は1024状態、10,000遷移、128 actions、action当たり8 KiB、JSON再帰32段、case/request当たり1 MiB。1セッションは最大256正常case、4096 attempts、512縮小checks、16 MiBのtrial記録を扱う。超える入力はprotocol/resource error。workは生成の各段階と候補の受理検査を数え、JSON復号・plan検査・SUT実行の時間を含めない。SUT評価回数はattempts/checksで制限する。
+workは生成の各段階と候補の受理検査を数え、JSON復号・plan検査・SUT実行の時間を含めない。SUT評価回数はattempts/checksで制限する。
+
+## 上限
+
+構造の上限は `Limits` で変えられる。既定値は従来と同じで、上げられるのは固定の上限 (`Limits::CEILING`) まで。0 と固定の上限を超える値は protocol error になる。
+
+| 上限             | 既定   | 固定の上限 | 対象                                                                       | `idealis drive`     |
+| ---------------- | ------ | ---------- | -------------------------------------------------------------------------- | ------------------- |
+| `maxActions`     | 128    | 4,096      | case の action 数、Generator の `maxLength`                                | `--max-actions`     |
+| `maxCases`       | 256    | 65,536     | 1 property セッションの正常 case 数。`maxAttempts` は `16 * maxCases` まで | `--max-cases`       |
+| `maxStates`      | 1,024  | 1,048,576  | Generator の状態数                                                         | `--max-states`      |
+| `maxTransitions` | 10,000 | 4,194,304  | Generator の遷移数 (全状態の合計)                                          | `--max-transitions` |
+| `maxTrialBytes`  | 16 MiB | 256 MiB    | 1 セッションの trial 記録 (JSON)                                           | `--max-trial-bytes` |
+
+Rust では `Plan::limits`、`Session::shrink_with_limits`、`Session::replay_with_limits`、`Generator::from_finite_model_with_limits` に渡す。生成器と Plan には同じ値を使う。wire では property の `plan.limits`、shrink / replay request の `limits` に `{ "maxActions": 256 }` のような object を置く。省略した field と `limits` 自体の省略は既定値になるので、既存のクライアントはそのまま動く。未知の field は protocol error。
+
+上限を超えた入力は、生成や SUT 実行の前に resource error になる。上限で作業を切り詰めて passed や complete を返すことはない。error は従来の `kind` / `message` に加えて `limit` を持つ。
+
+```json
+{"kind":"error","error":{"kind":"resource","message":"requested case count is 300, exceeding limits.maxCases = 256; raise limits.maxCases (Rust: Limits::max_cases, idealis drive: --max-cases) up to the hard ceiling 65536, or split the run into several sessions with different seeds","limit":{"name":"maxCases","configured":256,"actual":300,"ceiling":65536}}}
+```
+
+上限に当たらない error は `limit` を持たない。trial 記録の上限はセッションの途中 (`resume`) で当たることがあり、そのときは要求を消費せず、セッションは完了しない。
+
+次の上限は固定で、設定では変えられない。action 当たり 8 KiB、JSON 再帰 32 段、case と request 当たり 1 MiB、縮小 checks 2〜512、識別子 1〜256 バイト。wire の request は 1 MiB に収める必要があるので、大きな Generator は Rust API か `idealis drive` で使う。Schedule は 1〜8 actor、合計 128 操作、1024 状態のまま。
 
 ## 明示した並行操作列
 
 `Schedule { id, version, actors }`の各actorは`ScheduleActor { id, operations }`。`Schedule::generator()`はprogram counterの直積からGeneratorを作る。actionは`{ actor, step, operation }`となり、同actor内の操作順を維持する。stepは0始まり。[examples/schedule.rs](examples/schedule.rs)を参照。
 
-1-8 actor、合計128操作、最大1024状態を構築前に検査する。actor IDは一意にする。空の操作列も許す。最短長0、最長長は合計操作数で、prefixも生成・縮小の対象。任意の単一削除でactor内の順序やoperationが崩れる候補は受理しない。構築はSessionのwork予算外で、構造の上限により制限する。
+1-8 actor、合計128操作、最大1024状態を構築前に検査する。この上限は `Limits` では変えない。actor IDは一意にする。空の操作列も許す。最短長0、最長長は合計操作数で、prefixも生成・縮小の対象。任意の単一削除でactor内の順序やoperationが崩れる候補は受理しない。構築はSessionのwork予算外で、構造の上限により制限する。
 
 SUTはホストが指定actorを1操作ずつ進める。threadやawaitの自動計装、ブロッキングやweak memoryのモデル化は含まない。PBTのpassedを全スケジュールの完全探索と解釈しない。Loomは評価crateだけで利用し、このcrateやWasmの依存へ含めない。
 
@@ -53,7 +77,7 @@ cargo run --release --manifest-path crates/idealis-connect/Cargo.toml --features
 
 `tla::finite_model(source, config, spec, bounds)` は完全探索した具体状態から `tla::FiniteModel` を作る。初期状態は探索の根から取得し、同じキーでも異なる初期観測を保存する。操作と観測は到達先の状態から読む。既定の変数名は `act` と `obs`。状態制約・操作制約で除外した辺、および時相検査が補った stuttering は含めない。予算切れ・empty・違反・対称性縮約ではエラーになる。
 
-`ConnectSpec` で変数名を指定できる。既定では注釈変数を除いた値で状態をまとめ、各グループの全メンバーで（操作、射影先、観測）の集合が一致するときだけ採用する。拒否された場合は `project_annotations: false` で完全な状態を保持できる。Generator の 1,024 状態・10,000 辺を超える場合は、モデルの有限領域を小さくする。
+`ConnectSpec` で変数名を指定できる。既定では注釈変数を除いた値で状態をまとめ、各グループの全メンバーで（操作、射影先、観測）の集合が一致するときだけ採用する。拒否された場合は `project_annotations: false` で完全な状態を保持できる。Generator の 1,024 状態・10,000 辺を超える場合は、モデルの有限領域を小さくするか、`Generator::from_finite_model_with_limits` と `Plan::limits` で上限を上げる。
 
 手書きのテストアダプタに `tla::Driver` の reset / step を実装し、固定操作列には `tla::check_driver`、生成・縮小には `Generator::from_finite_model` と `tla::check` を使う。非決定的な観測後に操作を続けられない列は invalid として扱う。確認した mismatch は反例の操作列・失敗位置・許容観測・実測値を返す。
 

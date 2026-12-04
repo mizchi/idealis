@@ -1,5 +1,5 @@
 use crate::{
-    Case, Error, Generator, Observation, Plan, Schedule, Session, Target, Verdict, compare,
+    Case, Error, Generator, Limits, Observation, Plan, Schedule, Session, Target, Verdict, compare,
 };
 use serde::Deserialize;
 use serde_json::{Value, json};
@@ -26,11 +26,15 @@ enum Request {
         max_checks: u32,
         #[serde(rename = "maxWork")]
         max_work: u32,
+        #[serde(default)]
+        limits: Limits,
     },
     Replay {
         case: Case,
         #[serde(rename = "expectedSignature")]
         expected_signature: Option<String>,
+        #[serde(default)]
+        limits: Limits,
     },
     Resume {
         id: u32,
@@ -96,11 +100,15 @@ impl Engine {
                         case,
                         max_checks,
                         max_work,
-                    } => Session::shrink(generator, case, max_checks, max_work)?,
+                        limits,
+                    } => {
+                        Session::shrink_with_limits(generator, case, max_checks, max_work, limits)?
+                    }
                     Request::Replay {
                         case,
                         expected_signature,
-                    } => Session::replay(case, expected_signature)?,
+                        limits,
+                    } => Session::replay_with_limits(case, expected_signature, limits)?,
                     _ => unreachable!("handled request"),
                 };
                 let result = json!({"kind":"effect","effect":session.effect()});

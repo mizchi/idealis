@@ -10,6 +10,7 @@
 - [x] Sessionのeffect/responseでModelとDriverを呼び出し、観測がモデルの許す候補に含まれるか照合する。
 - [x] 保存Traceの再生と、matched / mismatch / invalidの区別。effect IDの不一致を拒否する。
 - [x] version付きFiniteModelの読み込み・検査・準備と、観測付き遷移表への履歴照合。
+- [x] FiniteModelの圧縮形式 (version 2: `values` / `labels` の表と index の edge) を読み込み時に展開し、version 1 と同じグラフ・判定にする。範囲外 index、tuple の長さ違い、未知の field を拒否する。書き出しは version 1 のまま。gzip などの圧縮転送は扱わない。[共有 fixture](../../fixtures/finite-model/cases.json) と [展開の試験](tests/finite_encodings.rs) を参照。
 - [x] 有限モデルに対する並行履歴の検査。unknown/cancelと確定したreturn/failを区別し、予算切れを成功にしない。
 - [x] 状態付きmodel handleを再利用するprotocol。
 - [x] 操作列の削除・依存を扱う縮小候補。SUTで同じ失敗が残るかの判断は呼び出し側が担当する。

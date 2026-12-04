@@ -44,6 +44,8 @@ if (result.status !== "linearizable") throw new Error(result.status);
 
 実際の Driver は実装を呼び、開始前に invoke、応答を観測した位置で returned を記録する。`Driver.step` は逐次実行用のまま。並行処理の schedule と I/O は呼び出し元が所有し、recorder はそれを強制制御しない。
 
+PHP・Perl・Erlang など別プロセスの実装は、`idealis drive --concurrent` で同じ checker に通せる。Driver が `run` op で各 process の invoke / return と時刻を返し、ホストが履歴に組み立てる ([標準入出力の Driver プロトコル](stdio-driver.md#並行実行---concurrent))。
+
 ## イベントの意味
 
 wire format は `modelt.concurrent-history` version1、model 名、initial の観測、順序付き events。イベントの順序は単一の観測者・制御された scheduler が得た論理順序。複数ノードの時計を自動で統合する機能はない。

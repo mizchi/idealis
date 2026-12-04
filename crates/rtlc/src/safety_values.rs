@@ -77,7 +77,7 @@ pub(crate) struct Arena<'a> {
     base: Option<&'a Arena<'a>>,
     prepared: Option<&'a PreparedProgram>,
     constants: Vec<Option<Scalar>>,
-    pub(crate) nullary_values: HashMap<usize, Scalar>,
+    pub(crate) nullary_values: HashMap<usize, crate::safety_expressions::ClosedValue>,
     offset: usize,
     #[cfg(not(target_arch = "wasm32"))]
     budget: Option<(&'a WorkBudget, usize)>,
@@ -119,6 +119,32 @@ pub(crate) mod candidates {
 mod candidates {
     #[inline(always)]
     pub(super) fn count() {}
+}
+
+// Debug-only: the bench target also sets cfg(test), and a thread-local increment per call skews its kernel cells.
+#[cfg(all(test, debug_assertions))]
+pub(crate) mod comparisons {
+    use std::cell::Cell;
+
+    thread_local! {
+        static TOTAL: Cell<u64> = const { Cell::new(0) };
+        static COMPARABLE: Cell<u64> = const { Cell::new(0) };
+    }
+
+    pub(crate) fn count_total() {
+        TOTAL.with(|calls| calls.set(calls.get() + 1));
+    }
+
+    pub(crate) fn count_comparable() {
+        COMPARABLE.with(|calls| calls.set(calls.get() + 1));
+    }
+
+    pub(crate) fn take() -> (u64, u64) {
+        (
+            TOTAL.with(|calls| calls.replace(0)),
+            COMPARABLE.with(|calls| calls.replace(0)),
+        )
+    }
 }
 
 impl<'scope> Arena<'scope> {
@@ -619,6 +645,8 @@ impl<'scope> Arena<'scope> {
         }
     }
     pub fn total(&self, left: Scalar, right: Scalar) -> Ordering {
+        #[cfg(all(test, debug_assertions))]
+        comparisons::count_total();
         let rank = self.rank(left).cmp(&self.rank(right));
         if rank != Ordering::Equal {
             return rank;
@@ -626,6 +654,7 @@ impl<'scope> Arena<'scope> {
         match (left, right) {
             (Scalar::Bool(left), Scalar::Bool(right)) => left.cmp(&right),
             (Scalar::Int(left), Scalar::Int(right)) => left.cmp(&right),
+            _ if left == right => Ordering::Equal,
             _ => match (self.cell(left), self.cell(right)) {
                 (Ok(Cell::String(left)), Ok(Cell::String(right))) => {
                     left.encode_utf16().cmp(right.encode_utf16())
@@ -708,10 +737,15 @@ impl<'scope> Arena<'scope> {
         Ok(true)
     }
     pub fn comparable(&self, left: Scalar, right: Scalar) -> Result<(), CoreError> {
+        #[cfg(all(test, debug_assertions))]
+        comparisons::count_comparable();
         if matches!(
             (left, right),
             (Scalar::Int(_), Scalar::Int(_)) | (Scalar::Bool(_), Scalar::Bool(_))
         ) {
+            return Ok(());
+        }
+        if left == right {
             return Ok(());
         }
         if (matches!(left, Scalar::Ref(_)) && matches!(self.cell(left), Ok(Cell::ModelValue(_))))

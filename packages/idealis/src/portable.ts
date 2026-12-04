@@ -1,9 +1,12 @@
 export type {
+  CompactFiniteModel,
   ConcurrentHistory,
   ConcurrentResult,
   DeletionRange,
   ExpansionStats,
   FiniteModel,
+  FiniteModelArtifact,
+  FiniteModelEncoding,
   HistoryEvent,
   HistoryRecorder,
   HostTape,
@@ -35,9 +38,11 @@ export type {
 } from "./contracts.js";
 export {
   checkFiniteHistory,
+  compactFiniteModel,
   compileFiniteModel,
   createFiniteModel,
   parseFiniteModel,
+  stringifyFiniteModel,
 } from "./finite.js";
 export {
   checkConcurrentHistory,

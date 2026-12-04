@@ -22,6 +22,14 @@ for (const file of await readdir("adapters/go")) {
     continue;
   await copyFile(join("adapters/go", file), join(consumer, "sdk", file));
 }
+await mkdir(join(consumer, "sdk", "testkit"));
+for (const file of await readdir("adapters/go/testkit")) {
+  if (!file.endsWith(".go") || file.endsWith("_test.go")) continue;
+  await copyFile(
+    join("adapters/go/testkit", file),
+    join(consumer, "sdk", "testkit", file),
+  );
+}
 await copyFile(
   "crates/idealis-core/target/wasm32-unknown-unknown/release/idealis_core.wasm",
   join(consumer, "idealis-core.wasm"),
@@ -87,6 +95,34 @@ func TestStandalone(t *testing.T) {
   history := idealis.ConcurrentHistory{Format:"modelt.concurrent-history",Version:1,Model:"toggle",Initial:initial,Events:[]idealis.HistoryEvent{{Kind:"invoke",ID:"a",Action:toggle},{Kind:"return",ID:"a",Observation:observed}}}
   checked, err := loaded.CheckHistory(ctx,history,100)
   if err != nil || checked.Status != "linearizable" { t.Fatalf("loaded history: %+v %v",checked,err) }
+}
+`,
+);
+await writeFile(
+  join(consumer, "testkit_test.go"),
+  `package main
+
+import (
+  "context"
+  "testing"
+  idealis "github.com/mizchi/idealis/adapters/go"
+  "github.com/mizchi/idealis/adapters/go/testkit"
+)
+
+func TestTestkitEdgeCover(t *testing.T) {
+  core := testkit.Core(t, "idealis-core.wasm")
+  suite := testkit.NewSuite(t, core, testkit.Artifact(t, ".", "toggle"))
+  newDriver := func() idealis.Driver {
+    enabled := false
+    return idealis.Driver{
+      Reset: func(context.Context) (idealis.Value, error) { enabled = false; return idealis.ValueOf(enabled) },
+      Step: func(context.Context, idealis.Value) (idealis.Value, error) { enabled = !enabled; return idealis.ValueOf(enabled) },
+    }
+  }
+  report, err := suite.CheckEdges(context.Background(), newDriver, 0)
+  if err != nil { t.Fatal(err) }
+  if report.Checked == 0 || report.Matched() != report.Checked { t.Fatalf("edge cover: %+v", report) }
+  testkit.RequireMatched(t, report)
 }
 `,
 );

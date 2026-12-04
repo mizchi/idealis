@@ -490,7 +490,7 @@
      "status": "complete",
      "states": 1,
      "generated": 2,
-     "work": 16
+     "work": 13
     }
    }
   },
@@ -565,7 +565,7 @@
      "status": "complete",
      "states": 1,
      "generated": 2,
-     "work": 10
+     "work": 9
     },
     "rust-v1": {
      "stage": "result",
@@ -579,7 +579,7 @@
      "status": "complete",
      "states": 1,
      "generated": 2,
-     "work": 10
+     "work": 9
     }
    }
   },
@@ -714,7 +714,7 @@
      "status": "complete",
      "states": 1,
      "generated": 2,
-     "work": 17
+     "work": 13
     }
    }
   },
@@ -789,7 +789,7 @@
      "status": "complete",
      "states": 1,
      "generated": 2,
-     "work": 10
+     "work": 9
     },
     "rust-v1": {
      "stage": "result",
@@ -803,7 +803,7 @@
      "status": "complete",
      "states": 1,
      "generated": 2,
-     "work": 10
+     "work": 9
     }
    }
   },
@@ -981,7 +981,7 @@
      "status": "complete",
      "states": 1,
      "generated": 2,
-     "work": 10
+     "work": 9
     },
     "rust-v1": {
      "stage": "result",
@@ -995,7 +995,7 @@
      "status": "complete",
      "states": 1,
      "generated": 2,
-     "work": 10
+     "work": 9
     }
    }
   },
@@ -1103,7 +1103,7 @@
      "status": "complete",
      "states": 1,
      "generated": 2,
-     "work": 16
+     "work": 13
     }
    }
   },
@@ -1230,7 +1230,7 @@
      "status": "complete",
      "states": 1,
      "generated": 2,
-     "work": 26
+     "work": 19
     },
     "rust-v1": {
      "stage": "result",
@@ -1244,7 +1244,7 @@
      "status": "complete",
      "states": 1,
      "generated": 2,
-     "work": 26
+     "work": 19
     }
    }
   },
@@ -2192,7 +2192,7 @@
      "status": "complete",
      "states": 1,
      "generated": 2,
-     "work": 16
+     "work": 13
     }
    }
   },
@@ -2223,7 +2223,7 @@
      "status": "complete",
      "states": 1,
      "generated": 2,
-     "work": 16
+     "work": 13
     }
    }
   },

@@ -179,7 +179,7 @@ test("executes shared operator IR under a work budget in Chromium", async ({
     status: "complete",
     states: 1,
     generated: 2,
-    bounded: { status: "bounded", reason: "work", work: 127 },
+    bounded: { status: "bounded", reason: "work", work: 126 },
     isolated: false,
   });
 });

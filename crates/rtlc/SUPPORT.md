@@ -26,7 +26,7 @@
 - [x] safety IR v1を維持し、明示v2のexpression定義表とcall / parameter / captureを検証・評価する。未指定の循環とID、arity、capture、frame内slot、phase違反を拒否する。明示recursiveの強連結成分はphase summaryの固定点で検証する。
 - [x] v2の引数はcallerのlexical frameを保持し、要求時のcurrent / next / primeで評価する。元の引数の値は、prime・ENABLED・temporal atom・membershipの外でnextを読まず、平らで節の数が256以下のときだけframeの寿命の間再利用する。call entryと引数評価（再利用した要求を含む）に各1 workを課金し、枯渇をbounded/workにする。
 - [x] v2の引数のない呼び出しがcaptureを持つ場合（LETの値）は、captureが着く元の引数と局所の束縛・EXCEPTの`@`の値を鍵にして、(定義, 用途)ごとに1行を、元の引数を持つframeのうち呼び出し側に最も近いものへ記録する。値と関数位置の用途だけを対象にし、再帰する定義、captureのない呼び出し、prime・ENABLED・temporal atomの中、nextを読む評価、平らでない値、節の数が256を超える値、評価エラーは記録しない。hit時もcall entryの1 workを課金する。
-- [x] v2の引数・captureなしの呼び出し内では、非再帰で状態と字句環境に依存しない呼び出しの小さい成功値を再利用する。prime、ENABLED、temporal atomでは使わず、hit時も呼び出しを課金する。
+- [x] v2の引数・captureなしの呼び出しでは、呼び出し側のframe（評価の根、引数・captureを持つframeを含む）によらず、非再帰で状態と字句環境に依存しない定義の小さい成功値を検査中のArenaで再利用する。記録した位置より深い要求と、再帰の経路から非再帰の経路の記録への要求は評価し直すので、深さの拒否は記録で変わらない。prime、ENABLED、temporal atomでは使わず、hit時も呼び出しを課金する。
 - [x] recursiveフラグ付きv2の自己・相互再帰expression定義。
 - [x] v2の共有action定義とStep call。expression/action/temporalのkind、arity、capture、phaseと再帰SCCを検証し、代入・分岐の巻き戻しとcallerの継続を実行する。再帰評価の128段超過はbounded/evaluation、work枯渇はbounded/workにする。
 - [x] callのactual/captureは一つのimmutableな親frameを共有する。再利用は上の条件の値に限り、要求時のworkとcurrent/next/primeを維持する。ソース生成の受理範囲とは区別する。
@@ -43,6 +43,8 @@
 - [x] 汎用Scalar列の関数更新は、コピー前のborrowed viewでbase/localの既存値を検索する。hash衝突はdomain/payloadを完全比較し、新規の値だけを確保する。packed値とpackedへの復帰、workと深さの検査を維持する。
 
 - [x] packed関数の内部hashはdomain/payload/型saltをfmix64で混合する。公式C++の7出力、固定4,096値の分布、Bool/Intの衝突で完全比較とcanonical identityを検査する。汎用関数のhashと公開Value/IRは維持する。
+
+- [x] 値の全順序（`total`）と比較可能性（`comparable`）は、左右が同じScalar（同じ参照）なら子を辿らずにEqual・Okを返す。値はhash-consingされ、同じ参照は同じ内容なので、返す値・誤り・workは変わらない。共有された幅の広い子を持つ値の比較は、共有の子の幅に依らない呼び出し回数になる（`src/safety_comparison_tests.rs`）。
 
 - [x] immutableなprogramのData式をslotへ登録し、Arenaごとに初回成功後のScalarをcacheする。未評価分岐の値を先に評価せず、失敗・状態依存式をcacheしない。未登録の式は従来の評価へ戻り、workerのlocal Refはmergeでremapする。
 - [x] Data式のslot索引では内部address専用hashと完全なkey比較を使う。ユーザー値・集合・関数・探索状態のhashと等価性、lazy評価・work課金は変更しない。

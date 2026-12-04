@@ -1,7 +1,10 @@
 import type { ExplorationBounds } from "./checker.js";
 import { checkConformance } from "./conformance.js";
 import type {
+  CompactFiniteModel,
   FiniteModel,
+  FiniteModelArtifact,
+  FiniteModelEncoding,
   Model,
   PortableEncoding,
   PortableResult,
@@ -16,7 +19,12 @@ import {
 } from "./portable-value.js";
 import { isRecord } from "./trace.js";
 
-export type { FiniteModel } from "./contracts.js";
+export type {
+  CompactFiniteModel,
+  FiniteModel,
+  FiniteModelArtifact,
+  FiniteModelEncoding,
+} from "./contracts.js";
 
 export interface FiniteCompilation {
   readonly status: "complete" | "bounded" | "empty";
@@ -130,7 +138,87 @@ const text = (value: unknown): string => {
   normalizePortableValue({ type: "string", value });
   return value;
 };
-export const parseFiniteModel = (value: unknown): FiniteModel => {
+const checkedKeys = (states: FiniteModel["states"]): Set<string> => {
+  const keys = new Set(states.map((state) => state.key));
+  if (
+    keys.size !== states.length ||
+    states.some((state) =>
+      state.transitions.some((edge) => !keys.has(edge.target)),
+    )
+  )
+    throw new PortableCoreError(
+      "protocol",
+      "Duplicate state or missing target",
+    );
+  return keys;
+};
+const tuple = (value: unknown, length: number): readonly unknown[] => {
+  if (!Array.isArray(value) || value.length !== length)
+    throw new PortableCoreError("protocol", "Invalid compact finite tuple");
+  return value;
+};
+const list = (value: unknown): readonly unknown[] => {
+  if (!Array.isArray(value))
+    throw new PortableCoreError("protocol", "Invalid compact finite list");
+  return value;
+};
+const lookup = <T>(table: readonly T[], index: unknown): T => {
+  if (
+    typeof index !== "number" ||
+    !Number.isSafeInteger(index) ||
+    index < 0 ||
+    index >= table.length
+  )
+    throw new PortableCoreError("protocol", "Invalid compact finite index");
+  return table[index] as T;
+};
+const parseCompact = (value: unknown): FiniteModel => {
+  const source = object(value, [
+    "format",
+    "version",
+    "name",
+    "values",
+    "labels",
+    "initial",
+    "states",
+  ]);
+  if (source.format !== "modelt.finite-model" || source.version !== 2)
+    throw new PortableCoreError("protocol", "Unsupported finite model");
+  const values = list(source.values).map((entry) =>
+    normalizePortableValue(entry),
+  );
+  const labels = list(source.labels).map((entry) => text(entry));
+  const rows = list(source.states).map((entry) => tuple(entry, 3));
+  const keys = rows.map(([key]) => text(key));
+  const states = rows.map(([, violations, transitions], index) => ({
+    key: keys[index] as string,
+    violations: list(violations).map((label) => lookup(labels, label)),
+    transitions: list(transitions).map((edge) => {
+      const [action, target, observation] = tuple(edge, 3);
+      return {
+        action: lookup(values, action),
+        target: lookup(keys, target),
+        observation: lookup(values, observation),
+      };
+    }),
+  }));
+  checkedKeys(states);
+  const initial = list(source.initial).map((entry) => {
+    const [state, observation] = tuple(entry, 2);
+    return {
+      key: lookup(keys, state),
+      observation: lookup(values, observation),
+    };
+  });
+  return {
+    format: "modelt.finite-model",
+    version: 1,
+    name: text(source.name),
+    initial,
+    states,
+  };
+};
+const parseExpanded = (value: unknown): FiniteModel => {
   const source = object(value, [
     "format",
     "version",
@@ -162,17 +250,7 @@ export const parseFiniteModel = (value: unknown): FiniteModel => {
       }),
     };
   });
-  const keys = new Set(states.map((state) => state.key));
-  if (
-    keys.size !== states.length ||
-    states.some((state) =>
-      state.transitions.some((edge) => !keys.has(edge.target)),
-    )
-  )
-    throw new PortableCoreError(
-      "protocol",
-      "Duplicate state or missing target",
-    );
+  const keys = checkedKeys(states);
   const initial = source.initial.map((value: unknown) => {
     const entry = object(value, ["key", "observation"]);
     const key = text(entry.key);
@@ -189,8 +267,104 @@ export const parseFiniteModel = (value: unknown): FiniteModel => {
   };
 };
 
+/**
+ * Validate either serialized form (expanded v1 or compact v2) and return the
+ * expanded in-memory model. Both forms denote the same graph.
+ */
+export const parseFiniteModel = (value: unknown): FiniteModel =>
+  isRecord(value) && value.version === 2
+    ? parseCompact(value)
+    : parseExpanded(value);
+
+/** Intern actions, observations and labels; edges refer to them by index. */
+export const compactFiniteModel = (
+  artifact: FiniteModelArtifact,
+): CompactFiniteModel => {
+  const model = parseFiniteModel(artifact);
+  const values: FiniteModel["initial"][number]["observation"][] = [];
+  const valueIndex = new Map<string, number>();
+  const value = (entry: (typeof values)[number]): number => {
+    const key = JSON.stringify(entry);
+    let index = valueIndex.get(key);
+    if (index === undefined) {
+      index = values.length;
+      values.push(entry);
+      valueIndex.set(key, index);
+    }
+    return index;
+  };
+  const labels: string[] = [];
+  const labelIndex = new Map<string, number>();
+  const label = (name: string): number => {
+    let index = labelIndex.get(name);
+    if (index === undefined) {
+      index = labels.length;
+      labels.push(name);
+      labelIndex.set(name, index);
+    }
+    return index;
+  };
+  const stateIndex = new Map(model.states.map((state, i) => [state.key, i]));
+  const target = (key: string) => stateIndex.get(key) as number;
+  const initial = model.initial.map(
+    (entry) => [target(entry.key), value(entry.observation)] as const,
+  );
+  const states = model.states.map(
+    (state) =>
+      [
+        state.key,
+        state.violations.map(label),
+        state.transitions.map(
+          (edge) =>
+            [
+              value(edge.action),
+              target(edge.target),
+              value(edge.observation),
+            ] as const,
+        ),
+      ] as const,
+  );
+  return {
+    format: "modelt.finite-model",
+    version: 2,
+    name: model.name,
+    values,
+    labels,
+    initial,
+    states,
+  };
+};
+
+/**
+ * Serialize a finite model. `expanded` (default) is minified v1 JSON.
+ * `compact` is v2 JSON with one interned value and one state per line so
+ * that diffs of tracked artifacts stay local.
+ */
+export const stringifyFiniteModel = (
+  artifact: FiniteModelArtifact,
+  options: { readonly encoding?: FiniteModelEncoding } = {},
+): string => {
+  if ((options.encoding ?? "expanded") === "expanded")
+    return JSON.stringify(parseFiniteModel(artifact));
+  const model = compactFiniteModel(artifact);
+  const line = (entry: unknown) => JSON.stringify(entry);
+  return [
+    `{"format":${line(model.format)},"version":2,"name":${line(model.name)},`,
+    `"labels":${line(model.labels)},`,
+    `"values":[`,
+    model.values.map(line).join(",\n"),
+    `],`,
+    `"initial":${line(model.initial)},`,
+    `"states":[`,
+    model.states.map(line).join(",\n"),
+    `]}`,
+  ]
+    .filter((part) => part !== "")
+    .join("\n");
+};
+
 export const createFiniteModel = (
-  artifact: FiniteModel,
+  artifact: FiniteModelArtifact,
 ): Model<string, PortableValue, PortableValue> => {
   const model = parseFiniteModel(artifact);
   const states = new Map(model.states.map((state) => [state.key, state]));

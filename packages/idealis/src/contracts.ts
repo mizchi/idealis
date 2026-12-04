@@ -189,7 +189,7 @@ export interface PortableCommand {
         readonly right: SafetyExpansionCache;
         readonly maxEntries: number;
       }
-    | { readonly kind: "load-model"; readonly model: FiniteModel }
+    | { readonly kind: "load-model"; readonly model: FiniteModelArtifact }
     | { readonly kind: "release-model"; readonly handle: number }
     | {
         readonly kind: "start-loaded";
@@ -211,12 +211,12 @@ export interface PortableCommand {
     | { readonly kind: "replay-host"; readonly tape: HostTape }
     | {
         readonly kind: "start-finite";
-        readonly model: FiniteModel;
+        readonly model: FiniteModelArtifact;
         readonly actions: readonly PortableValue[];
       }
     | {
         readonly kind: "check-finite";
-        readonly model: FiniteModel;
+        readonly model: FiniteModelArtifact;
         readonly traces: readonly PortableTrace[];
       }
     | { readonly kind: "shrink-candidates"; readonly length: number }
@@ -970,6 +970,54 @@ export interface FiniteModel {
   }[];
 }
 
+/**
+ * Compact (interned) encoding of a finite model. It carries the same graph as
+ * {@link FiniteModel}: `values` interns action and observation values,
+ * `labels` interns violation names, edges are `[action, target, observation]`
+ * indices and `target` / initial states index `states`. Loaders accept both
+ * encodings; v1 stays the default output.
+ */
+export interface CompactFiniteModel {
+  readonly format: "modelt.finite-model";
+  readonly version: 2;
+  readonly name: string;
+  readonly values: readonly PortableValue[];
+  readonly labels: readonly string[];
+  readonly initial: readonly (readonly [state: number, observation: number])[];
+  readonly states: readonly (readonly [
+    key: string,
+    violations: readonly number[],
+    transitions: readonly (readonly [
+      action: number,
+      target: number,
+      observation: number,
+    ])[],
+  ])[];
+}
+
+/** Either serialized form of a finite model. */
+export type FiniteModelArtifact = FiniteModel | CompactFiniteModel;
+
+export type FiniteModelEncoding = "expanded" | "compact";
+
+/** JSON literal allowed in statically readable model metadata. */
+export type ModelMetaValue =
+  | string
+  | number
+  | boolean
+  | null
+  | readonly ModelMetaValue[]
+  | { readonly [field: string]: ModelMetaValue };
+
+/**
+ * Static model metadata declared next to a model (`export const meta = {...}`)
+ * so tools can map files to model names without compiling the state space.
+ */
+export interface ModelMeta {
+  readonly name: string;
+  readonly [field: string]: ModelMetaValue;
+}
+
 export type HistoryEvent =
   | {
       readonly kind: "invoke";
@@ -1231,6 +1279,26 @@ export interface TestingCase {
   readonly index: number;
   readonly actions: readonly TestingJson[];
 }
+/**
+ * Structural limits of a testing session. Every field is optional; an omitted field keeps
+ * its default (maxActions 128, maxCases 256, maxStates 1024, maxTransitions 10000,
+ * maxTrialBytes 16 MiB). Values must be between 1 and the hard ceiling (4096, 65536,
+ * 1048576, 4194304, 256 MiB). maxAttempts may be up to 16 * maxCases.
+ */
+export interface TestingLimits {
+  readonly maxActions?: number;
+  readonly maxCases?: number;
+  readonly maxStates?: number;
+  readonly maxTransitions?: number;
+  readonly maxTrialBytes?: number;
+}
+/** The limit a resource error exceeded: its name, configured value, observed size and ceiling. */
+export interface TestingLimitExceeded {
+  readonly name: keyof TestingLimits;
+  readonly configured: number;
+  readonly actual: number;
+  readonly ceiling: number;
+}
 export interface TestingPlan {
   readonly generator: TestingGenerator;
   readonly seed: number;
@@ -1238,6 +1306,7 @@ export interface TestingPlan {
   readonly maxAttempts: number;
   readonly maxShrinkChecks: number;
   readonly maxWork: number;
+  readonly limits?: TestingLimits;
 }
 export type TestingVerdict =
   | { readonly status: "matched" | "invalid" }
@@ -1323,11 +1392,13 @@ export type TestingRequest =
       readonly case: TestingCase;
       readonly maxChecks: number;
       readonly maxWork: number;
+      readonly limits?: TestingLimits;
     }
   | {
       readonly kind: "replay";
       readonly case: TestingCase;
       readonly expectedSignature: string | null;
+      readonly limits?: TestingLimits;
     }
   | {
       readonly kind: "resume";
@@ -1354,12 +1425,17 @@ export interface TestingRuntime {
     generator: TestingGenerator,
     testCase: TestingCase,
     evaluate: TestingEvaluator,
-    budget: { readonly maxChecks: number; readonly maxWork: number },
+    budget: {
+      readonly maxChecks: number;
+      readonly maxWork: number;
+      readonly limits?: TestingLimits;
+    },
   ) => Promise<TestingResult>;
   readonly replay: (
     testCase: TestingCase,
     evaluate: TestingEvaluator,
     expectedSignature?: string,
+    limits?: TestingLimits,
   ) => Promise<TestingResult>;
   readonly compare: (
     oracle: TestingObservation,
