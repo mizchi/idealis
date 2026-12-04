@@ -766,3 +766,8 @@
 {"runId":"0140-time","plan":"0140-call-arguments","planSha256":"b493beff5ed7a9d16c73e4c9307cf251d7bd72d1f9f070df147e9db3e6b19593","kind":"repro-comparison","status":"complete"}
 {"runId":"0140-kernel","plan":"0140-call-arguments","planSha256":"b493beff5ed7a9d16c73e4c9307cf251d7bd72d1f9f070df147e9db3e6b19593","kind":"criterion-summary","status":"complete"}
 {"runId":"0140-checks","plan":"0140-call-arguments","planSha256":"b493beff5ed7a9d16c73e4c9307cf251d7bd72d1f9f070df147e9db3e6b19593","kind":"evaluation-record","status":"complete"}
+{"runId":"0143-ralloy-baseline-development","kind":"ralloy-criterion","plan":"0143-ralloy-portfolio-load-watch","stage":"baseline-development","status":"complete","binary":"840e8df3713c136efb54346e16c37e91e4d7a6118014b9bec5d31618812933da"}
+{"runId":"0143-ralloy-candidate-development","kind":"ralloy-criterion","plan":"0143-ralloy-portfolio-load-watch","stage":"candidate-development","status":"complete","binary":"6a1c1a54ffb918040dd4932577d7f9cf8759322ecabdf9dd5d447889adeaa5df"}
+{"runId":"0143-ralloy-candidate-confirmation","kind":"ralloy-criterion","plan":"0143-ralloy-portfolio-load-watch","stage":"candidate-confirmation","status":"complete","binary":"6a1c1a54ffb918040dd4932577d7f9cf8759322ecabdf9dd5d447889adeaa5df"}
+{"runId":"0143-ralloy-baseline-confirmation","kind":"ralloy-criterion","plan":"0143-ralloy-portfolio-load-watch","stage":"baseline-confirmation","status":"complete","binary":"840e8df3713c136efb54346e16c37e91e4d7a6118014b9bec5d31618812933da"}
+{"runId":"0143-ralloy-comparison","kind":"ralloy-comparison","plan":"0143-ralloy-portfolio-load-watch","status":"complete","decision":"adopt"}

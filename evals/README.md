@@ -2,6 +2,8 @@
 
 実験の実装・計測・再生は [experiments/](experiments/)、回帰テストは [tests/](../tests/)、固定入力・期待値は [fixtures/](../fixtures/) に置く。実行時にケースを生成するコードは実験に含める。保存済みの計画・実行結果・考察は記録時のパスを保持する。
 
+[0143: 総当たりとSATのportfolioを、負荷を測りながら測り直す](iterations/0143-ralloy-portfolio-load-watch.md)は、0088でrevertしたralloyのportfolio（総当たりを5000 workまで試し、残りの予算でSAT）を入れ直し、測定中の負荷を2秒ごとに記録して測り直した。負荷の最大は4.23で上限8に当たらず、`core-set-algebra`は46.4 msから0.33 ms、`core-dense-graph`は381 µsから103 µs、ほかの11ケースは0.94〜1.06で`adopt`。
+
 [0141: 閉じた引数なし定義の記録を、呼び出し側の frame によらず使う](iterations/0141-closed-constant-calls.md)は、#156 の閉じた引数なし定義の記録を、評価の根と、引数か capture を持つ frame の中の呼び出しからも使うようにし、記録に作った位置を持たせて深さの拒否を変えない形にした。issue の再現は user CPU 6.62 秒から 2.76 秒（TLC 2.21 秒）、work は 1.74 億から 1.19 億で、状態・生成は同じ。期待値が変わったテストは、基準の work から hit で省く分を引いた値と 8,251 回の検査で一致した。Criterion の既存のセルに再現する後退はない。
 
 [0140: 呼び出しの引数と frame の確保](iterations/0140-call-arguments.md)は、v2 の呼び出しの引数と遅延関数の body を、複製せずに検査の間借りている IR の参照で持ち、frame が呼び出し側の locals・`old`・親を 1 つずつ持つようにした。frame の確保は引数の数と大きさに依らず 3 回以下になり、issue の再現 `call_args` の user CPU は 12.65 秒から 7.56 秒（TLC 4.23 秒）、状態・生成・work は変わらなかった。確保の回数のテスト 5 件の Red / Green と、Criterion の 42 関数で検査した。

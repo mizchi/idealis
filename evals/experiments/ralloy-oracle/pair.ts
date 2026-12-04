@@ -39,6 +39,12 @@ const thresholds: Record<string, (name: string) => number> = {
   // evals/plans/0088-ralloy-portfolio.md and 0088a (same thresholds)
   "0088-ralloy-portfolio": () => 1.1,
   "0088a-ralloy-portfolio-remeasure": () => 1.1,
+  // evals/plans/0143-ralloy-portfolio-load-watch.md
+  "0143-ralloy-portfolio-load-watch": () => 1.1,
+};
+// Plans that void a set when the 1-minute load went above this in any run.
+const loadCeilings: Record<string, number> = {
+  "0143-ralloy-portfolio-load-watch": 8,
 };
 const required = thresholds[plan];
 assert.ok(required, plan);
@@ -51,8 +57,17 @@ const runs = await Promise.all(
   paths.map(async (path) => ({
     manifest: JSON.parse(await readFile(join(path, "manifest.json"), "utf8")),
     result: JSON.parse(await readFile(join(path, "result.json"), "utf8")),
+    load: loadCeilings[plan]
+      ? (JSON.parse(await readFile(join(path, "load.json"), "utf8")) as {
+          maxOneMinute: number;
+        })
+      : undefined,
   })),
 );
+const maxLoad = runs.map((run) => run.load?.maxOneMinute);
+const ceiling = loadCeilings[plan];
+const voided =
+  ceiling !== undefined && maxLoad.some((value) => (value ?? 0) > ceiling);
 const [before, after, afterConfirmation, beforeConfirmation] = runs;
 assert.ok(before && after && afterConfirmation && beforeConfirmation);
 const hash = (run: typeof before) => run.manifest.binary.sha256;
@@ -90,7 +105,14 @@ const rows = (before.result.results as Estimate[]).map(({ name }) => {
 const result = {
   status: "complete",
   plan,
-  decision: rows.every((row) => row.accepted) ? "adopt" : "hold",
+  // A voided set is kept as a record and decides nothing (plan 0143).
+  decision: voided
+    ? "void"
+    : rows.every((row) => row.accepted)
+      ? "adopt"
+      : "hold",
+  maxLoad,
+  loadCeiling: ceiling,
   rejected: rows.filter((row) => !row.accepted).map((row) => row.name),
   runs: paths,
   rows,

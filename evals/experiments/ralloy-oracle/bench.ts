@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { spawnSync } from "node:child_process";
+import { spawn } from "node:child_process";
 import {
   appendFile,
   mkdir,
@@ -51,17 +51,38 @@ await save("manifest.json", {
     confidence: 0.95,
   },
 });
-const run = spawnSync(resolve(binary), ["--bench", "--noplot"], {
-  env: { ...process.env, CRITERION_HOME: resolve(directory, "criterion") },
-  encoding: "utf8",
-  maxBuffer: 64 * 1024 * 1024,
+// The 1-minute load average every 2 s while Criterion runs (plan 0143:
+// 0088a only looked at the load when a run started).
+const load: { atMs: number; oneMinute: number }[] = [];
+const started = Date.now();
+const sample = () =>
+  load.push({ atMs: Date.now() - started, oneMinute: loadavg()[0]! });
+sample();
+const timer = setInterval(sample, 2000);
+const run = await new Promise<{
+  status: number | null;
+  stdout: string;
+  stderr: string;
+}>((done, fail) => {
+  const child = spawn(resolve(binary), ["--bench", "--noplot"], {
+    env: { ...process.env, CRITERION_HOME: resolve(directory, "criterion") },
+  });
+  let stdout = "";
+  let stderr = "";
+  child.stdout.on("data", (chunk) => (stdout += chunk));
+  child.stderr.on("data", (chunk) => (stderr += chunk));
+  child.on("error", fail);
+  child.on("close", (status) => done({ status, stdout, stderr }));
 });
-await writeFile(join(directory, "stdout.log"), run.stdout ?? "", {
-  flag: "wx",
+clearInterval(timer);
+sample();
+await save("load.json", {
+  intervalMs: 2000,
+  maxOneMinute: Math.max(...load.map((entry) => entry.oneMinute)),
+  samples: load,
 });
-await writeFile(join(directory, "stderr.log"), run.stderr ?? "", {
-  flag: "wx",
-});
+await writeFile(join(directory, "stdout.log"), run.stdout, { flag: "wx" });
+await writeFile(join(directory, "stderr.log"), run.stderr, { flag: "wx" });
 assert.equal(run.status, 0, run.stderr);
 const results = [];
 for (const name of cases) {

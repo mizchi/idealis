@@ -42,20 +42,24 @@ fn main() -> Result<(), ralloy::Error> {
 
 `Model::lint(max_work)`は次を返す。
 
-| rule                     | severity | 内容                                                                                                         |
-| ------------------------ | -------- | ------------------------------------------------------------------------------------------------------------ |
-| `vacuous-premise`        | suspect  | `前提 implies 結論`の形のcheckで、factとcommandのscopeの下で前提を満たす構造がない。結論を検査せずに成り立つ |
-| `premise-unknown`        | unknown  | 前提をwork予算内で決められなかった。合格として扱わない                                                       |
-| `unchecked-assertion`    | warn     | どのcheckにも使われないassert                                                                                |
-| `unreferenced-signature` | warn     | 式・親・fieldの列・使われるfieldの所有者のどれにも出ないsig。使われる親の`one`の子は使われるとみなす         |
-| `unreferenced-field`     | warn     | どの式にも出ないfield                                                                                        |
+| rule                     | severity | 内容                                                                                                            |
+| ------------------------ | -------- | --------------------------------------------------------------------------------------------------------------- |
+| `vacuous-premise`        | suspect  | `前提 implies 結論`の形のcheckで、factとcommandのscopeの下で前提を満たす構造がない。結論を検査せずに成り立つ    |
+| `premise-unknown`        | unknown  | 前提をwork予算内で決められなかった。合格として扱わない                                                          |
+| `unchecked-assertion`    | warn     | どのcheckにも使われないassert                                                                                   |
+| `unreferenced-signature` | warn     | 式・親・fieldの列・使われるfieldの所有者のどれにも出ないsig。使われる親の`one`の子は使われるとみなす            |
+| `unreferenced-field`     | warn     | どの式にも出ないfield                                                                                           |
+| `expectation-mismatch`   | suspect  | `expect N`を持つcommandの結果が期待と違う。0はinstance（checkでは反例）がないこと、それ以外はあることを期待する |
+| `expectation-unknown`    | unknown  | `expect N`を持つcommandをwork予算内で決められなかった。期待どおりとして扱わない                                 |
+
+未使用の宣言の3つのruleは、`open`したmoduleの宣言を対象にしない。outlineの各宣言は、`open`したmoduleのものなら`module`にそのpathを持つ。
 
 前提はcheckと同じscopeのrunとして解析する。最上位の`implies`だけを見て、量化の内側の前提は検査しない。bit幅の桁あふれに結果が依存するかは判定しない（ralloyに桁あふれを禁止する解析がないため）。
 
 ## 対応するサブセット
 
 - sigとone/lone/some、`abstract`、`extends`、親が1つの`in`、一括宣言、signature fact。名前が一意なfield。fieldの既定multiplicityはone。`A -> B`・`A -> B -> C`と`A m -> n B`で4項までのfieldを書ける。
-- fact、引数付きpred/fun（引数は既定の`one`）、名前付きassert、run/check、全体scopeと型ごとの上限・exactly。呼び出しは`P[a, b]`・`a.P[b]`・`p.f`、それ以外の`r[x]`はbox join。
+- fact、引数付きpred/fun（引数は既定の`one`）、名前付きassert、run/check、全体scopeと型ごとの上限・exactly、`expect N`。呼び出しは`P[a, b]`・`a.P[b]`・`p.f`、それ以外の`r[x]`はbox join。
 - 関係の和、差、交差、積、join、転置、推移閉包、反射推移閉包、domain/range制限。
 - 等価・包含、論理結合、単一atomを束縛するall/no/some/one/loneとdisj。
 - none、univ、iden、Int、String。noneは単項の空集合で、二項の空関係はnone -> noneと書く。既定4-bitのInt atomはuniv/idenへ含める。0 Intも指定できる。
@@ -64,7 +68,9 @@ fn main() -> Result<(), ralloy::Error> {
 
 signatureは最大16個、fieldは最大8個、signatureのscopeは最大8、Intは0-5 bit、全体は64 atomまで。2列以上のfieldは、ownerのatomごとのtuple空間が64まで。sourceは1 MiB、10万token、tokenは256 bytes、式の再帰は48段、同一式の連続演算は512 tokenまで。超える入力はresource errorにする。
 
-module読込、setを束縛する高階量化、5項以上の関係、var sig、`until`・`releases`・過去の時相演算子は未対応として拒否する。Alloyの型検査全体や全構文の互換性は示さない。
+`open path [as alias]`は、hostが渡したmodule（pathからsourceへの対応。`Model::parse_with_modules`、JSONLの`modules`）か、組み込みの`util/boolean`を読み込む。読み込んだmoduleの宣言は1つの名前空間へ合わせ、`alias/Name`・`path/Name`・`this/Name`は`Name`を指す。同じmoduleを何度`open`しても1回だけ読み、そのmoduleのcommandは使わない。2つのmoduleが同じ名前を宣言するとエラーにする。引数付きのmodule（`util/ordering[S]`など）と`private`は未対応として拒否する。
+
+setを束縛する高階量化、5項以上の関係、var sig、`until`・`releases`・過去の時相演算子は未対応として拒否する。Alloyの型検査全体や全構文の互換性は示さない。
 
 ## 結果と探索
 
@@ -78,11 +84,11 @@ module読込、setを束縛する高階量化、5項以上の関係、var sig、
 
 no-counterexampleはスコープ外の証明ではない。no-instanceもスコープ外の不整合を意味しない。未対応、構文・型・scope・protocol違反は`Error`として返し、検査成功へ変換しない。
 
-関係をbit matrixとして評価し、signatureの個数とfieldを列挙する。atom名で区別できないモデルでは、signatureごとに標準のatom名を使う。入れ替えられるatomの重複した枝は、lex-leaderで探索の途中で刈る。`div`・`rem`を含まないモデルで、fieldのslotの幅が24 bitを超えるcommandは、関係・sigの階層・整数（bitベクトル）をAIGとTseitin変換でCNFにし、ralloyの中のCDCLで解く。workは列挙と式の評価を数え、parserの費用やwall clockの上限ではない。
+関係をbit matrixとして評価し、signatureの個数とfieldを列挙する。atom名で区別できないモデルでは、signatureごとに標準のatom名を使う。入れ替えられるatomの重複した枝は、lex-leaderで探索の途中で刈る。`div`・`rem`を含まないモデルのcommandは、まず列挙をwork予算`min(5000, 全体)`で解き、終わらなければ残りの予算で、関係・sigの階層・整数（bitベクトル）をAIGとTseitin変換でCNFにし、ralloyの中のCDCLで解く（0088、0143）。workは両方の合計。workは列挙と式の評価を数え、parserの費用やwall clockの上限ではない。
 
 ## nativeとWasm
 
-`ralloy` binaryはJSONLをstdin/stdoutで扱う。requestの`kind`は`analyze`・`check-instance`・`outline`（`source`のみ）・`lint`（`source`と`maxWork`）。
+`ralloy` binaryはJSONLをstdin/stdoutで扱う。requestの`kind`は`analyze`・`check-instance`・`outline`（`source`のみ）・`lint`（`source`と`maxWork`）。どのrequestも、`open`で読むmoduleを`modules`（pathからsourceへのobject、省略可）で渡せる。
 
 ```json
 {
