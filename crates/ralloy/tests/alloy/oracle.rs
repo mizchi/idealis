@@ -14,6 +14,9 @@ pub const BUDGET: u64 = 50_000_000;
 #[serde(deny_unknown_fields)]
 pub struct AlloyModel {
     pub source: String,
+    /// Modules the model `open`s, by path (the upstream group only).
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub modules: BTreeMap<String, String>,
 }
 
 /// Whether each labeled command has a solution: an instance for `run`, a
@@ -37,9 +40,96 @@ pub fn models(group: &str) -> Vec<(String, AlloyModel)> {
         .map(|path| {
             let id = path.file_stem().unwrap().to_string_lossy().into_owned();
             let source = std::fs::read_to_string(&path).unwrap();
-            (id, AlloyModel { source })
+            (
+                id,
+                AlloyModel {
+                    source,
+                    modules: BTreeMap::new(),
+                },
+            )
         })
         .collect()
+}
+
+/// The models shipped with Alloy 6.2.0 (`upstream/models`), by their path
+/// below it without `.als`. Each one carries the modules it can `open`:
+/// Alloy's `util` and every `.als` below the model's root, which is the
+/// file's directory with the `module` path taken off its end (Alloy's own
+/// rule; the file's directory when the path does not end in it).
+pub fn upstream_models() -> Vec<(String, AlloyModel)> {
+    let base = root().join("upstream");
+    let models = base.join("models");
+    let util: BTreeMap<String, String> = als_files(&base.join("util"))
+        .into_iter()
+        .map(|path| {
+            let name = path.file_stem().unwrap().to_string_lossy().into_owned();
+            (
+                format!("util/{name}"),
+                std::fs::read_to_string(&path).unwrap(),
+            )
+        })
+        .collect();
+    als_files(&models)
+        .into_iter()
+        .map(|path| {
+            let source = std::fs::read_to_string(&path).unwrap();
+            let id = key(&models, &path);
+            let module = source
+                .split_whitespace()
+                .collect::<Vec<_>>()
+                .windows(2)
+                .find(|pair| pair[0] == "module")
+                .map(|pair| pair[1].split('[').next().unwrap().to_owned());
+            let stem = path.with_extension("");
+            let model_root = module
+                .as_deref()
+                .and_then(|module| {
+                    let stem = stem.to_string_lossy();
+                    stem.strip_suffix(module)
+                        .filter(|rest| rest.ends_with('/'))
+                        .map(PathBuf::from)
+                })
+                .unwrap_or_else(|| path.parent().unwrap().to_path_buf());
+            let mut modules = util.clone();
+            for other in als_files(&model_root) {
+                if other != path {
+                    modules.insert(
+                        key(&model_root, &other),
+                        std::fs::read_to_string(&other).unwrap(),
+                    );
+                }
+            }
+            (id, AlloyModel { source, modules })
+        })
+        .collect()
+}
+
+/// Every `.als` below `directory`, sorted.
+fn als_files(directory: &Path) -> Vec<PathBuf> {
+    let mut out = Vec::new();
+    let mut stack = vec![directory.to_path_buf()];
+    while let Some(directory) = stack.pop() {
+        for entry in std::fs::read_dir(&directory).unwrap() {
+            let path = entry.unwrap().path();
+            if path.is_dir() {
+                stack.push(path);
+            } else if path.extension().is_some_and(|extension| extension == "als") {
+                out.push(path);
+            }
+        }
+    }
+    out.sort();
+    out
+}
+
+/// `path` below `base`, `/`-separated and without `.als`.
+fn key(base: &Path, path: &Path) -> String {
+    let relative = path.strip_prefix(base).unwrap().with_extension("");
+    relative
+        .components()
+        .map(|component| component.as_os_str().to_string_lossy())
+        .collect::<Vec<_>>()
+        .join("/")
 }
 
 /// Analyzes every command. A found instance must also pass ralloy's own
@@ -50,7 +140,26 @@ pub fn ralloy(model: &AlloyModel) -> Observation<Outcomes> {
 
 /// Like `ralloy`, leaving out the commands labeled in `skipped`.
 pub fn ralloy_except(model: &AlloyModel, skipped: &[&str]) -> Observation<Outcomes> {
-    let parsed = match Model::parse(&model.source) {
+    analyze_all(model, skipped, false, BUDGET)
+}
+
+/// Like `ralloy`, keying each command by its index (`00`, `01`, ...) as the
+/// upstream recording does: Alloy's receipts merge commands of one name.
+pub fn ralloy_by_index(model: &AlloyModel) -> Observation<Outcomes> {
+    analyze_all(model, &[], true, UPSTREAM_BUDGET)
+}
+
+/// Work budget per command of the upstream group: lower than `BUDGET` so the
+/// replay stays short; reaching it is `unknown`, never agreement.
+pub const UPSTREAM_BUDGET: u64 = 5_000_000;
+
+fn analyze_all(
+    model: &AlloyModel,
+    skipped: &[&str],
+    by_index: bool,
+    budget: u64,
+) -> Observation<Outcomes> {
+    let parsed = match Model::parse_with_modules(&model.source, &model.modules) {
         Ok(parsed) => parsed,
         Err(error) => {
             return Observation::Error {
@@ -63,7 +172,7 @@ pub fn ralloy_except(model: &AlloyModel, skipped: &[&str]) -> Observation<Outcom
         if skipped.contains(&command.label.as_str()) {
             continue;
         }
-        let analysis = match parsed.analyze(index, BUDGET) {
+        let analysis = match parsed.analyze(index, budget) {
             Ok(analysis) => analysis,
             Err(error) => {
                 return Observation::Error {
@@ -90,14 +199,19 @@ pub fn ralloy_except(model: &AlloyModel, skipped: &[&str]) -> Observation<Outcom
                     Some(ralloy::CheckReason::Property),
                 ),
             };
-            let checked = parsed.check_instance(index, instance, BUDGET);
+            let checked = parsed.check_instance(index, instance, budget);
             if !matches!(checked, Ok(ref check) if (check.status, check.reason) == expected) {
                 return Observation::Invalid {
                     reason: format!("{}: instance fails its own check", command.label),
                 };
             }
         }
-        outcomes.insert(command.label.clone(), solved);
+        let key = if by_index {
+            format!("{index:02}")
+        } else {
+            command.label.clone()
+        };
+        outcomes.insert(key, solved);
     }
     Observation::value(outcomes)
 }

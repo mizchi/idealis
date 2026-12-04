@@ -7,6 +7,7 @@
 - [x] sig: トップレベル・`abstract`・`extends`・親が1つの`in`、one/lone/some、`sig A, B {}`、signature fact。子の明示scopeは親を超えず、one/exactlyの子は親を広げる（0080）。
 - [x] field: 名前が一意で4項まで、`A m -> n B`。fact、assert、run/check、全体scope・型ごとの上限・exactly、`for`なしの既定3（0079、0080）。
 - [x] 宣言数はシグネチャ16、フィールド8、述語とアサーションの合計64、コマンド64まで。複数名を展開した後の件数を数え、上限を超えた種類・件数・上限を返す。[上限チェック](src/lib.rs)
+- [x] 名前は2文字目から`"`を含められる（`b"`）。`a.r[x]`はdot joinが先に結合して`(a.r)[x]`になる（Alloyの優先順位）。
 - [x] 式: 4項までの和・差・交差・積・join・domain/range制限、転置・閉包、比較・論理結合、atomを束縛する量化とdisj、none/univ/iden/Int/String、引数付きpred/funとbox join（0079、0081）。
 - [x] 整数: リテラル、`#e`、`plus`などの算術、比較。Int型の関係は値の和になり、bit幅の2の補数で桁あふれする（0082）。
 - [x] `条件 implies 値 else 値` は、同じ種類の式または同じ項数の関係から値を選ぶ。有限列挙と SAT が同じ結果を返し、反例を評価器で再検査する。[条件式のテスト](tests/semantics.rs)。
@@ -21,6 +22,8 @@
 ## Alloyとの差分テスト
 
 - [x] 公式Alloy 6.2.0の答えをroracleの`CheckReport`として保存し、`cargo test`で再生する。5 group・38モデル・178 commandすべてで一致する（0078〜0086）。時相の5モデル・25 commandも一致する（0090）。
+
+- [x] Alloy 6.2.0に同梱された83モデル（`tests/alloy/upstream`）を番号ごとに再生し、ralloyが答えるモデルはすべて一致する。一致するモデルの一覧を`upstream.ratchet.json`で固定する。一致しないモデルの大半は未対応の構文（引数付きmodule、`let`、`private`など）で、その件数はテストの出力にある。
 
 [評価0078](../../evals/iterations/0078-ralloy-alloy-oracle.md)から[0086](../../evals/iterations/0086-ralloy-sat-hierarchy-integers.md)を参照。
 

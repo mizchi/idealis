@@ -515,6 +515,10 @@ ralloy-test:
 ralloy-oracle-record group java=".artifacts/tlc/arm64/jdk-21.0.13+9-jre/Contents/Home/bin/java" jar=".artifacts/alloy-subset/org.alloytools.alloy.dist.jar":
   cargo run --release --locked --manifest-path crates/ralloy/Cargo.toml --example record_alloy -- {{quote(group)}} {{quote(absolute_path(java))}} {{quote(absolute_path(jar))}}
 
+# Records Alloy 6.2.0's answers for the models shipped with Alloy (tests/alloy/upstream).
+ralloy-upstream-record java=".artifacts/tlc/arm64/jdk-21.0.13+9-jre/Contents/Home/bin/java" jar=".artifacts/alloy-subset/org.alloytools.alloy.dist.jar" timeout="120":
+  cargo run --release --locked --manifest-path crates/ralloy/Cargo.toml --example record_upstream -- {{quote(absolute_path(java))}} {{quote(absolute_path(jar))}} {{quote(timeout)}}
+
 ralloy-oracle-bench:
   cargo bench --locked --manifest-path crates/ralloy/Cargo.toml --bench oracle
 

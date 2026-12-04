@@ -110,6 +110,12 @@ no-counterexampleはスコープ外の証明ではない。no-instanceもスコ�
 
 `tests/alloy/<group>/*.als`のモデルを公式Alloy 6.2.0（SAT4J）で1回実行し、commandごとに解があるか（runならinstance、checkならcounterexample）を[roracle](../roracle)の`CheckReport`として`tests/alloy/<group>.json`へ保存する。`tests/alloy_oracle.rs`は現在のモデルを登録して保存した答えを`replay`し、ralloyだけを実行する。予算切れ、解析エラー、自分の`check_instance`で再現できないinstanceは一致にしない。モデルを編集して記録し直していなければ、入力の不一致で失敗する。
 
+### Alloyの同梱モデル
+
+`tests/alloy/upstream/`は、Alloy 6.2.0（タグ`v6.2.0`）に同梱された`book/`・`examples/`の83モデルと`util/`を変えずに複製したもの（出典とライセンスは[NOTICE](tests/alloy/upstream/NOTICE.md)）。`just ralloy-upstream-record`は各ファイルをその場でAlloyに渡し、commandを1つずつ（`--command <番号>`）実行して、番号（`00`、`01`…）をキーに`tests/alloy/upstream.json`へ保存する。Alloyのreceiptは同じ名前のcommandを1つにまとめるので、名前ではなく番号で照合する。
+
+`upstream_agrees_with_alloy`は、ralloyが答えたモデルではcommandごとにAlloyと一致することを求める。ralloyが拒否した（エラー）モデルと予算（commandごとに500万work）で決まらないモデルは未対応として理由別に数え、一致には数えない。Alloy自身が解けなかったモデルは除く。一致するモデルの一覧を`upstream.ratchet.json`に持ち、一覧から外れても、一覧にないモデルが一致しても失敗する（一覧を更新して、増えたことを記録する）。
+
 記録にはJavaとAlloyのjarが必要で、再生には不要。instanceがAlloyでも成り立つかは検査していない。
 
 ```sh

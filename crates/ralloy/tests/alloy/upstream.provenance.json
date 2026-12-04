@@ -1,0 +1,345 @@
+{
+  "group": "upstream",
+  "jar": "org.alloytools.alloy.dist.jar",
+  "jarSha256": "6b8c1cb5bc93bedfc7c61435c4e1ab6e688a242dc702a394628d9a9801edb78d",
+  "java": "openjdk version \"21.0.13.1\" 2026-11-17 LTS",
+  "keys": "command index, two digits",
+  "models": [
+    {
+      "id": "book/appendixA/addressBook1",
+      "sha256": "2916bc70d61e8ec4ae658dce61238e6ffba753d38a625c7c90d79b167b295a21"
+    },
+    {
+      "id": "book/appendixA/addressBook2",
+      "sha256": "f477611a95b337d1fcd72acd42f3719bb17e30ed7660d371b062e5782301bb6c"
+    },
+    {
+      "id": "book/appendixA/barbers",
+      "sha256": "81697944b87bbe454c3f2b7d1ea808e9b94d5eae6ffa34f2a2c31522b8229e1f"
+    },
+    {
+      "id": "book/appendixA/closure",
+      "sha256": "ad7c5b1912fba7cccc45868d721b76237ec97214927e441a654bad8c22f7e949"
+    },
+    {
+      "id": "book/appendixA/distribution",
+      "sha256": "fe4926ea1ddc9f8c19fda09c1c52f5fe3a534ef6a269b3d0235b4d1e6da9a27d"
+    },
+    {
+      "id": "book/appendixA/phones",
+      "sha256": "567393e5848f7156fa1e92e6f8303a7988e8c0db7219c8411dd01fee8aec7fb1"
+    },
+    {
+      "id": "book/appendixA/prison",
+      "sha256": "60ea689a5956dea47d8cb19194369ded58e17a11341f400ff240260b2b5c8e71"
+    },
+    {
+      "id": "book/appendixA/properties",
+      "sha256": "1d10fdac80c2b8b6052cb990fcd5b740594cab1d5eecff235579723a9af6dc1a"
+    },
+    {
+      "id": "book/appendixA/ring",
+      "sha256": "11ed1c6a64347feea63413fca2881cff41faf6d8dcc9747839ebd8ca0fadf0f6"
+    },
+    {
+      "id": "book/appendixA/spanning",
+      "sha256": "78ce2d339ebefca3e7d047817419ad12208d198f21cfed511d6496c93e6e86d0"
+    },
+    {
+      "id": "book/appendixA/tree",
+      "sha256": "870ff57f18b2a57bab9a38c4e38daef1b0acfa496cae33fa9f59a6a7acfcbf52"
+    },
+    {
+      "id": "book/appendixA/tube",
+      "sha256": "9dc2c03b4b809d24244ebcede3fa325dbcf6c1a4e53b394f46bce1e9fcc74aa3"
+    },
+    {
+      "id": "book/appendixA/undirected",
+      "sha256": "efb75eda38d64309d3de4b5b2a98484d463f1a233871432def37a6712a374b59"
+    },
+    {
+      "id": "book/appendixE/p300-hotel",
+      "sha256": "9f0b9baad4b1edee247b19c43a0929a0f37c0d099c2ee33f3bdf6f68a7c708b8"
+    },
+    {
+      "id": "book/appendixE/p303-hotel",
+      "sha256": "4ddfc2939c0e5274df5f6d982889f35e308e4b02ae4ae0f292faf7f1bfb08bba"
+    },
+    {
+      "id": "book/appendixE/p306-hotel",
+      "sha256": "1e46c8095be6d8ed2cb6d5cc8e925a368f3972c0d02ac33385f97afd789d0c72"
+    },
+    {
+      "id": "book/chapter2/addressBook1a",
+      "sha256": "118da96b8cc7b6a03c897320cde66afd34c712eb8c17c43a0bc958c6f76562fb"
+    },
+    {
+      "id": "book/chapter2/addressBook1b",
+      "sha256": "3996b228c5f7e3fb7d270a25df0b981149948fc073cb70043b7e87e472d5e304"
+    },
+    {
+      "id": "book/chapter2/addressBook1c",
+      "sha256": "adbdaddcef72b4f77bb882f92cdccad90a4c0d69e42e1e58ef0d4d51863467d4"
+    },
+    {
+      "id": "book/chapter2/addressBook1d",
+      "sha256": "99d5fedc3928edff567be564ea23d40bbb24155f98cdcec9f16ab4f4c54b116a"
+    },
+    {
+      "id": "book/chapter2/addressBook1e",
+      "sha256": "f1953a70be64ce47542f5ec492d9e11f83dc53ec948d5d958fa9d70fb690937f"
+    },
+    {
+      "id": "book/chapter2/addressBook1f",
+      "sha256": "de8d8c5179d948b264e1165c214ecc44ff33b71f27fc3434e7372363b0760931"
+    },
+    {
+      "id": "book/chapter2/addressBook1g",
+      "sha256": "91d8f299a533a20f51f8d648c35d651eae4d7daf81cba1abef4085548d247f55"
+    },
+    {
+      "id": "book/chapter2/addressBook1h",
+      "sha256": "d68674c6f66225d5e68a492fb4233236c35cd0406eb15f14977e182e4ab99238"
+    },
+    {
+      "id": "book/chapter2/addressBook2a",
+      "sha256": "61bfa9a547b23cd9481eb85cfc61443107b59373b51530bd091df40d189f0c42"
+    },
+    {
+      "id": "book/chapter2/addressBook2b",
+      "sha256": "f4e493dcde55e633eb9d60a9b07a293a90dc73224ab189a6ade5ac8892eef4ce"
+    },
+    {
+      "id": "book/chapter2/addressBook2c",
+      "sha256": "fb1eb802264a0722e6be18e555bd7417844b56bbc74f994f265e165c60b0cd49"
+    },
+    {
+      "id": "book/chapter2/addressBook2d",
+      "sha256": "d027700d3a0dba0213934ee4ec84db308e30a8475d85e2a487f68ffa8d66cebe"
+    },
+    {
+      "id": "book/chapter2/addressBook2e",
+      "sha256": "32fbfdd696c96c4410df4e0306b419f07e9792e8093daf9ba426981e998903ae"
+    },
+    {
+      "id": "book/chapter2/addressBook3a",
+      "sha256": "e4f482f20a3c10e8e1e002f69d68fad545c25189d896c4664d67a2eae756ced0"
+    },
+    {
+      "id": "book/chapter2/addressBook3b",
+      "sha256": "144f2316b68ec690725361d971b8f82ac194b17815d973c9e01c03399ff73852"
+    },
+    {
+      "id": "book/chapter2/addressBook3c",
+      "sha256": "9245492831606815d684878ddf9d964ba1ac516a0f0ee88667932144650629d4"
+    },
+    {
+      "id": "book/chapter2/addressBook3d",
+      "sha256": "5d82b4404f16fe23a4b5ba5ee87e6617e7c23c6051204b7a2895db9f7c1877b3"
+    },
+    {
+      "id": "book/chapter4/filesystem",
+      "sha256": "ac933fa9f797bd9ca45755a867c66b8f18c3f391df0b5f900cafa027184a2466"
+    },
+    {
+      "id": "book/chapter4/grandpa1",
+      "sha256": "2bbc4d5bb68fb766d5d732736684f54cace77b827fd86741412f05ffa493599e"
+    },
+    {
+      "id": "book/chapter4/grandpa2",
+      "sha256": "2b139cba3116de07aa2ad68d6e4b4f80b0f9c46f1dac0e686fc57555c1d3227e"
+    },
+    {
+      "id": "book/chapter4/grandpa3",
+      "sha256": "971c89c4aee389ffba96e0c8b2e08889e66a2e27f4952a52b23014a1266393b8"
+    },
+    {
+      "id": "book/chapter4/lights",
+      "sha256": "6ef723caa33d8fa51d96c270a64c3f2a747613cbe6ae2db4fabb70f656a6538e"
+    },
+    {
+      "id": "book/chapter5/addressBook",
+      "sha256": "9383713ee5e0f7e3881632e631dd72430dfc81a7548c3d080d518df1c06f9a51"
+    },
+    {
+      "id": "book/chapter5/lists",
+      "sha256": "a9f3b0bf707ad1f808fabe1b05f617c6912f571ab6a203cd78d5fa7acf144acc"
+    },
+    {
+      "id": "book/chapter5/sets1",
+      "sha256": "6ee59dd1c19d73c18d8d4dfbbe9bbe11c6e8c214834620b4b2157f6be1cf7b6b"
+    },
+    {
+      "id": "book/chapter5/sets2",
+      "sha256": "aad226bd619a4a66bf968a663b4d934707aad208dad0ad946521bf58eb3bd1d8"
+    },
+    {
+      "id": "book/chapter6/hotel1",
+      "sha256": "be3abac2a7c9775874bf82a1d1582a57ee675254459f1054e19a61bea76ffc3f"
+    },
+    {
+      "id": "book/chapter6/hotel2",
+      "sha256": "f91d0b71f6ca398525e3a15acfca0d8a7512bbd94ca016693db12b8a57da662f"
+    },
+    {
+      "id": "book/chapter6/hotel3",
+      "sha256": "46a1e6fde59749bae573f14f667c9924a1e86ea1e9eff5cca4abf2c63477e6c2"
+    },
+    {
+      "id": "book/chapter6/hotel4",
+      "sha256": "fd82bf34ae7b8117d8f1467259c741bf22abc95fd20ffe8806efe0fec69300cd"
+    },
+    {
+      "id": "book/chapter6/mediaAssets",
+      "sha256": "caf2367ca4da4211bae9c460ad5e87ef11d452830086a0e30b46aa26c86e187a"
+    },
+    {
+      "id": "book/chapter6/memory/abstractMemory",
+      "sha256": "585217815de6cec7ecefc8bb656b009db55067e0f615a2c967944882b4fabac1"
+    },
+    {
+      "id": "book/chapter6/memory/cacheMemory",
+      "sha256": "cfc99f80d9e6328a9c50a7ea0d17a5e1851e9e55cf21175d9f9f34a06f443f40"
+    },
+    {
+      "id": "book/chapter6/memory/checkCache",
+      "sha256": "38a3ba1b35017442a3faf1b847422249cb680e8e7888f41606d0006511ec09d3"
+    },
+    {
+      "id": "book/chapter6/memory/checkFixedSize",
+      "sha256": "d9fa99d0e60e5dc31599f40d450022fa56b544f3293727727522ba5801870b6e"
+    },
+    {
+      "id": "book/chapter6/memory/fixedSizeMemory",
+      "sha256": "c4ed9394b0e3795d890d8e961dbc2485d58a4fd043c5316383956f6190085d9c"
+    },
+    {
+      "id": "book/chapter6/memory/fixedSizeMemory_H",
+      "sha256": "de79a0aa5eb559365bee727a6e204fa3fac891397dd6d80815bf0058e13dcbb8"
+    },
+    {
+      "id": "book/chapter6/ringElection1",
+      "sha256": "2ffefc2a27a6e723507fb242b581f914013d80d868f54986b4e3ecf90901d292"
+    },
+    {
+      "id": "book/chapter6/ringElection2",
+      "sha256": "7b6e8686651b163122dc1d872b8372dabddf7b7ba1744e7a9cf0da4eaaeb0abe"
+    },
+    {
+      "id": "examples/algorithms/dijkstra",
+      "sha256": "898248bb658f3a9c9164db25a82f433c38040c0bd52a397994488e7f86e8eb5e"
+    },
+    {
+      "id": "examples/algorithms/messaging",
+      "sha256": "a1b126c049a6cbb74bad8cd6507ba2f0808f552dbdf0fe007a91e5d5cadd7ccb"
+    },
+    {
+      "id": "examples/algorithms/opt_spantree",
+      "sha256": "6c6ad9f3572566c002b6f4d237fcc6bdcb2c5d526f2c2a8072f643e32b17f318"
+    },
+    {
+      "id": "examples/algorithms/peterson",
+      "sha256": "36d92c8c132a3d5d0625a7c8229a5a6088061e8ef52da214c53d9de99d28f2db"
+    },
+    {
+      "id": "examples/algorithms/ringlead",
+      "sha256": "c1a6f644bcb5c435cf28e76e31bb077974ac663680cdbc6528949594a49ddb28"
+    },
+    {
+      "id": "examples/algorithms/s_ringlead",
+      "sha256": "1f0dbafd455348fd082fbff5d36b73e158fdaf402e1a89b00e5fb995f79c1240"
+    },
+    {
+      "id": "examples/algorithms/stable_mutex_ring",
+      "sha256": "a76b0574dc5cc0b7f38d68b635d950038bf0ea2bd59785f130f3a8a835bc0e56"
+    },
+    {
+      "id": "examples/algorithms/stable_orient_ring",
+      "sha256": "581ae1f72a3022b396f9ce3fee23ada4f03bc1cde9b1209cde948417c7e375fb"
+    },
+    {
+      "id": "examples/algorithms/stable_ringlead",
+      "sha256": "0a6f8ade338b8de5c45b49b3d06ed90e8d54256846bc1274d7e28c6334a193f0"
+    },
+    {
+      "id": "examples/case_studies/chord",
+      "sha256": "699dba8e555bf801ab1af93a9506df7cb5e12c957da88cc4fa67d858a5463574"
+    },
+    {
+      "id": "examples/case_studies/chord2",
+      "sha256": "290b9d5e213fad62498b16795425106c8bd9bc1cb0971c1394d6c5488b618bee"
+    },
+    {
+      "id": "examples/case_studies/chordbugmodel",
+      "sha256": "e95a0326b5f54b7623112eac6b32e4f5c97746a0a77dfd247658953fafc49c15"
+    },
+    {
+      "id": "examples/case_studies/com",
+      "sha256": "81d620bb52ddce0ab6e51e2b28c5c3c2bb7ca64617451a33113e282f0e9df0bc"
+    },
+    {
+      "id": "examples/case_studies/firewire",
+      "sha256": "a49da42464d4f310592d0695c710c5f22e821fd8685752d87eda7ac1138cd866"
+    },
+    {
+      "id": "examples/case_studies/ins",
+      "sha256": "d65cc70689595d37e4ba7a868752dbbffce5d3acb19e1612ca8e93c738c73456"
+    },
+    {
+      "id": "examples/puzzles/handshake",
+      "sha256": "a7f464d4595fac73e1c29e8c2ba5239f4154361eaca9b67e72b3da2f1df489a5"
+    },
+    {
+      "id": "examples/systems/file_system",
+      "sha256": "98d8fb3129c0dfe9946a59942a019d6a45c53c86220f3be8900098656e4d61d2"
+    },
+    {
+      "id": "examples/systems/javatypes_soundness",
+      "sha256": "6854da1c16edba849ed04b9d7c9c023a22adac58e4197db92f42ebbf89196aee"
+    },
+    {
+      "id": "examples/systems/lists",
+      "sha256": "5c24a1508d9006763bafc442071f641e93f24416996e44cbb1a836d64becc937"
+    },
+    {
+      "id": "examples/systems/marksweepgc",
+      "sha256": "bda14dde490360ec5c5740c5b9ae8ead9c3aaabe2c5149d2a6ffcfff3c9b3919"
+    },
+    {
+      "id": "examples/systems/views",
+      "sha256": "705411bbef1cc23623c85cfc2ab1a7937601e318caeec0e2ca1371afc4f898ff"
+    },
+    {
+      "id": "examples/temporal/buffer",
+      "sha256": "2987d937c323b716d345467453acb5fbe97d8b3c71238f782d33553558ca766f"
+    },
+    {
+      "id": "examples/temporal/leader",
+      "sha256": "7fb9d7ed5fdc30660fed886503c1e7a852a8f5c23564541f4f4c2259db1fe3b7"
+    },
+    {
+      "id": "examples/temporal/leader_events",
+      "sha256": "e9e764d7ef8d24b8f25cef380f0e60e8b96504df2371f599adc48426e9ecbfc8"
+    },
+    {
+      "id": "examples/temporal/trash",
+      "sha256": "93ebcc8fa3a3bdc9a80a5d563e219c0e1a08278fa2345341e69db9d9ebfba88b"
+    },
+    {
+      "id": "examples/toys/ceilingsAndFloors",
+      "sha256": "fd301d0f83f91b26dc44db74984b2a585088d767ba66576c324e08891c0dace4"
+    },
+    {
+      "id": "examples/toys/numbering",
+      "sha256": "12a3f9f3f8ff113d80a4ca22aab776e18b2b91e546bb0abb935a7d6488ce415c"
+    },
+    {
+      "id": "examples/tutorial/farmer",
+      "sha256": "af75da2de31aa2508b41fa08391e7d71fb699627d214fc12dafcdd548a32a8d5"
+    }
+  ],
+  "reference": "alloy-6.2.0",
+  "solver": "sat4j",
+  "source": "https://github.com/AlloyTools/org.alloytools.alloy/tree/v6.2.0",
+  "timeoutSeconds": 120
+}

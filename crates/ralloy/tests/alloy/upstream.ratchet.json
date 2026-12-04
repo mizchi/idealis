@@ -1,0 +1,25 @@
+{
+  "agree": [
+    "book/appendixA/prison",
+    "book/appendixA/ring",
+    "book/appendixA/tube",
+    "book/appendixA/undirected",
+    "book/chapter2/addressBook1a",
+    "book/chapter2/addressBook1b",
+    "book/chapter2/addressBook1c",
+    "book/chapter2/addressBook1d",
+    "book/chapter2/addressBook1e",
+    "book/chapter2/addressBook1f",
+    "book/chapter2/addressBook1g",
+    "book/chapter2/addressBook2a",
+    "book/chapter2/addressBook2b",
+    "book/chapter2/addressBook2c",
+    "book/chapter2/addressBook2d",
+    "book/chapter4/filesystem",
+    "book/chapter4/grandpa1",
+    "book/chapter5/addressBook",
+    "book/chapter5/lists",
+    "book/chapter5/sets1",
+    "examples/systems/marksweepgc"
+  ]
+}

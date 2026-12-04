@@ -731,7 +731,8 @@ mod tests {
         let mut groups: Vec<_> = std::fs::read_dir(&root)
             .unwrap()
             .map(|entry| entry.unwrap().path())
-            .filter(|path| path.is_dir())
+            // The vendored upstream models have their own replay test.
+            .filter(|path| path.is_dir() && !path.ends_with("upstream"))
             .collect();
         groups.sort();
         for group in groups {

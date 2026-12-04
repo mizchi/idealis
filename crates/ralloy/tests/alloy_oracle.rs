@@ -95,3 +95,98 @@ fn integers_agree_with_alloy() {
 fn temporal_agrees_with_alloy() {
     replay("temporal", &[]);
 }
+
+/// The models shipped with Alloy 6.2.0 (`tests/alloy/upstream`), keyed by
+/// command index. A model ralloy answers must agree with Alloy command by
+/// command; a model ralloy rejects (error) or leaves undecided (unknown) is
+/// unsupported, never agreement. `upstream.ratchet.json` lists the models
+/// that agree: losing one fails, and so does gaining one until the list is
+/// updated, so the count only moves on purpose.
+/// Regenerate the recording with `just ralloy-upstream-record`.
+#[test]
+fn upstream_agrees_with_alloy() {
+    let saved: CheckReport<AlloyModel, Outcomes> = serde_json::from_str(
+        &std::fs::read_to_string(oracle::root().join("upstream.json")).expect("record it first"),
+    )
+    .unwrap();
+    let mut group = OracleGroup::new("upstream");
+    for (id, model) in oracle::upstream_models() {
+        group.case(id, model);
+    }
+    group
+        .reference("alloy-6.2.0", |_| unreachable!("replay never runs Alloy"))
+        .test_function("ralloy", oracle::ralloy_by_index);
+    let report = group.replay(&saved).unwrap();
+
+    let mut agreed = Vec::new();
+    let mut failures = Vec::new();
+    let mut unsupported = std::collections::BTreeMap::<String, Vec<String>>::new();
+    let mut not_recorded = 0;
+    for case in &report.cases {
+        let id = case.case.id.clone();
+        if !matches!(case.reference, roracle::Observation::Value { .. }) {
+            not_recorded += 1;
+            continue;
+        }
+        let comparison = &case.comparisons[0];
+        match (&comparison.status, &comparison.actual) {
+            (roracle::Status::Matched, _) => agreed.push(id),
+            (_, roracle::Observation::Error { message }) => {
+                // Group by the message without its numbers and names.
+                let reason: String = message
+                    .split(':')
+                    .next_back()
+                    .unwrap_or(message)
+                    .chars()
+                    .map(|c| if c.is_ascii_digit() { 'N' } else { c })
+                    .collect();
+                unsupported
+                    .entry(reason.trim().to_owned())
+                    .or_default()
+                    .push(id);
+            }
+            (_, roracle::Observation::Unknown { .. }) => unsupported
+                .entry("work budget".into())
+                .or_default()
+                .push(id),
+            _ => failures.push(format!(
+                "{id}: {:?} vs {:?}",
+                case.reference, comparison.actual
+            )),
+        }
+    }
+    eprintln!(
+        "upstream: {} agree, {} unsupported, {} not answered by Alloy, of {}",
+        agreed.len(),
+        unsupported.values().map(Vec::len).sum::<usize>(),
+        not_recorded,
+        report.cases.len()
+    );
+    let mut reasons: Vec<_> = unsupported.iter().collect();
+    reasons.sort_by_key(|(_, ids)| std::cmp::Reverse(ids.len()));
+    for (reason, ids) in reasons {
+        eprintln!("  {:3} {reason}", ids.len());
+    }
+    assert!(
+        failures.is_empty(),
+        "ralloy disagrees with Alloy:\n{}",
+        failures.join("\n")
+    );
+
+    let ratchet: Vec<String> = serde_json::from_str::<serde_json::Value>(
+        &std::fs::read_to_string(oracle::root().join("upstream.ratchet.json")).unwrap(),
+    )
+    .unwrap()["agree"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|id| id.as_str().unwrap().to_owned())
+        .collect();
+    let lost: Vec<_> = ratchet.iter().filter(|id| !agreed.contains(id)).collect();
+    let gained: Vec<_> = agreed.iter().filter(|id| !ratchet.contains(id)).collect();
+    assert!(lost.is_empty(), "no longer agree with Alloy: {lost:?}");
+    assert!(
+        gained.is_empty(),
+        "now agree with Alloy; add them to upstream.ratchet.json: {gained:?}"
+    );
+}
