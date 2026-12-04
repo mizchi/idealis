@@ -3631,7 +3631,7 @@ fn v2_lazy_function_construction_is_paid_again_for_each_read() {
     let works: Vec<u64> = (1..=3)
         .map(|reads| lazy_function_with_built_domain(reads).1)
         .collect();
-    assert_eq!(works, [6, 10, 14]);
+    assert_eq!(works, [6, 9, 12]);
 }
 
 fn range_binding(slot: usize) -> Value {

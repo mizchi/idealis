@@ -2,11 +2,18 @@
 
 実験の実装・計測・再生は [experiments/](experiments/)、回帰テストは [tests/](../tests/)、固定入力・期待値は [fixtures/](../fixtures/) に置く。実行時にケースを生成するコードは実験に含める。保存済みの計画・実行結果・考察は記録時のパスを保持する。
 
+[0141: 閉じた引数なし定義の記録を、呼び出し側の frame によらず使う](iterations/0141-closed-constant-calls.md)は、#156 の閉じた引数なし定義の記録を、評価の根と、引数か capture を持つ frame の中の呼び出しからも使うようにし、記録に作った位置を持たせて深さの拒否を変えない形にした。issue の再現は user CPU 6.62 秒から 2.76 秒（TLC 2.21 秒）、work は 1.74 億から 1.19 億で、状態・生成は同じ。期待値が変わったテストは、基準の work から hit で省く分を引いた値と 8,251 回の検査で一致した。Criterion の既存のセルに再現する後退はない。
+
+[0140: 呼び出しの引数と frame の確保](iterations/0140-call-arguments.md)は、v2 の呼び出しの引数と遅延関数の body を、複製せずに検査の間借りている IR の参照で持ち、frame が呼び出し側の locals・`old`・親を 1 つずつ持つようにした。frame の確保は引数の数と大きさに依らず 3 回以下になり、issue の再現 `call_args` の user CPU は 12.65 秒から 7.56 秒（TLC 4.23 秒）、状態・生成・work は変わらなかった。確保の回数のテスト 5 件の Red / Green と、Criterion の 42 関数で検査した。
+
+[0139: native binary の allocator](iterations/0139-mimalloc-allocator.md)は、`idealis-core` の binary だけの global allocator を mimalloc 0.1.52 にした。基準では失敗する allocator の観測テストを Red から Green にし、Wasm の依存の木には入れず、生成した中立の入力 4 件の user CPU は 0.76〜0.96、repository の入力 2 件は揺れの幅に収まった。work・状態・生成は変わらず、rtlc の Criterion は A/A の対照で 3 回のうち 2 回の後退がなかった。
+
 [0136: 引数のない LET の値の再利用](iterations/0136-let-values.md)は、operator や action の本体の中で parameter や局所の束縛に依る引数なしの LET の値を、capture の元の引数ごとに frame の寿命の間だけ再利用した。LET を段に重ねた再現の入力（D=4〜7）で work が 2.9 億〜246 億から 280 万〜424 万に下がり、状態・生成は変わらなかった。人工故障 10 件の検出、4 経路・並列・stack・Wasm の上端、Criterion と確保の予算で検査した。
 
-[0135: 引数なしで閉じた定義の関数位置の参照](iterations/0135-nullary-function-memo.md)は、閉じた引数なし定義の遅延関数の頭（key の集合と本体）を検査中に再利用し、`SetAsFun` を参照する入力の work を、`Repro` で before の 1/83〜1/331、`ReproFew` で 1/24.5〜1/28.4 にした。状態・生成・エラーの文言は変えず、F1b〜F5 の人工故障と TLC の対照を記録した。
+[0135: 閉じた引数なし定義の関数位置の参照](iterations/0135-nullary-function-memo.md)は、`SetAsFun` の key 集合を同じ評価位置で再利用する。深い位置からの参照は評価し直し、選ばなかった key の本体は評価しない。
 
 [0138: 集合演算子の所属判定](iterations/0138-set-operator-membership.md)は、`Arena::contains` を、model value のない arena の空でない集合に限り二分探索にし、`\cup` / `\cap` / `\` / `\subseteq` の O(n·m) を O(n log m) にした。TLC 1.7.4 と 91 入力を比べ、誤りの文言・work・応答の差は 0、人工故障 6 件の検出、再現の user CPU は `\cap` 11.58→1.55 秒・全部 22.37→4.26 秒（TLC 4.20 秒）、Criterion の 14 関数は 0.982〜1.037 を記録した。
+[0142: 値の全順序と比較可能性の同一参照](iterations/0142-compare-identity.md)は、`Arena::total` と `Arena::comparable` に `Arena::equal` と同じ同一参照の早期判定を入れ、幅の広い同じ子を共有する値の比較を、子の幅に依らない呼び出し回数にした。値・work・誤りは変えない。呼び出し回数のテスト 4 件の Red / Green、Criterion の 14 関数（0.924〜1.051。最初の版は `values/intern-*` が 1.14 倍を超え、早期判定の場所と bench で動くテスト用の計数器を直した）、`quint_generated`、#165 の再現の user CPU（4 変種で 0.960〜1.038）を記録した。user CPU が下がったとは言えない。
 
 [0137: 評価器の一時的な確保](iterations/0137-temporary-allocations.md)は、rtlc の評価器が結果に使わない `Vec` と `String` を確保していた 5 か所（`VariantTag`・集合と関数の比較・tuple と集合・束縛と comprehension・record のフィールド名）を、値・work・エラーを変えずに減らした。確保の回数のテスト 8 件を Red から Green にし、`tagged_union` の user CPU は 0.87、Criterion の 36 関数に再現する後退はなかった。固定していた確保の回数を持つ既存のテスト 1 件が、減った値で失敗する。
 

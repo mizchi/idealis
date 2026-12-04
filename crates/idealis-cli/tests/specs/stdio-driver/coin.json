@@ -1,0 +1,59 @@
+{
+  "format": "modelt.finite-model",
+  "version": 1,
+  "name": "coin",
+  "initial": [
+    { "key": "0", "observation": { "type": "string", "value": "start" } }
+  ],
+  "states": [
+    {
+      "key": "0",
+      "violations": [],
+      "transitions": [
+        {
+          "action": { "type": "string", "value": "flip" },
+          "target": "h",
+          "observation": { "type": "string", "value": "heads" }
+        },
+        {
+          "action": { "type": "string", "value": "flip" },
+          "target": "t",
+          "observation": { "type": "string", "value": "tails" }
+        }
+      ]
+    },
+    {
+      "key": "h",
+      "violations": [],
+      "transitions": [
+        {
+          "action": { "type": "string", "value": "take-h" },
+          "target": "0",
+          "observation": { "type": "string", "value": "start" }
+        }
+      ]
+    },
+    {
+      "key": "t",
+      "violations": [],
+      "transitions": [
+        {
+          "action": { "type": "string", "value": "take-t" },
+          "target": "0",
+          "observation": { "type": "string", "value": "start" }
+        }
+      ]
+    },
+    {
+      "key": "orphan",
+      "violations": [],
+      "transitions": [
+        {
+          "action": { "type": "string", "value": "noop" },
+          "target": "0",
+          "observation": { "type": "string", "value": "start" }
+        }
+      ]
+    }
+  ]
+}

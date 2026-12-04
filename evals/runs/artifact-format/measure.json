@@ -1,0 +1,202 @@
+{
+  "format": "idealis.artifact-format-measure",
+  "version": 1,
+  "node": "v24.22.3",
+  "rows": [
+    {
+      "model": "fifo-mutex",
+      "states": 49,
+      "edges": 82,
+      "bytes": {
+        "v1Pretty": {
+          "raw": 102778,
+          "gzip": 2106
+        },
+        "v1": {
+          "raw": 37390,
+          "gzip": 1244
+        },
+        "compact": {
+          "raw": 11299,
+          "gzip": 1005
+        }
+      },
+      "v1Breakdown": {
+        "stateKeys": 4227,
+        "edgeTargets": 7125,
+        "actions": 7125,
+        "observations": 13699,
+        "structure": 5214,
+        "valueReferences": 165,
+        "distinctValues": 35
+      },
+      "load": {
+        "v1": {
+          "tsParseMs": 0.418,
+          "wasmLoadMs": 0.909,
+          "baselineWasmLoadMs": 0.989
+        },
+        "compact": {
+          "tsParseMs": 0.137,
+          "wasmLoadMs": 0.357
+        }
+      }
+    },
+    {
+      "model": "durable-counter",
+      "states": 56,
+      "edges": 432,
+      "bytes": {
+        "v1Pretty": {
+          "raw": 436196,
+          "gzip": 6330
+        },
+        "v1": {
+          "raw": 150473,
+          "gzip": 2771
+        },
+        "compact": {
+          "raw": 10715,
+          "gzip": 1447
+        }
+      },
+      "v1Breakdown": {
+        "stateKeys": 4530,
+        "edgeTargets": 33772,
+        "actions": 48080,
+        "observations": 45681,
+        "structure": 18410,
+        "valueReferences": 865,
+        "distinctValues": 14
+      },
+      "load": {
+        "v1": {
+          "tsParseMs": 1.641,
+          "wasmLoadMs": 2.894,
+          "baselineWasmLoadMs": 2.939
+        },
+        "compact": {
+          "tsParseMs": 0.099,
+          "wasmLoadMs": 0.668
+        }
+      }
+    },
+    {
+      "model": "ring512",
+      "states": 512,
+      "edges": 512,
+      "bytes": {
+        "v1Pretty": {
+          "raw": 161167,
+          "gzip": 4938
+        },
+        "v1": {
+          "raw": 72511,
+          "gzip": 4453
+        },
+        "compact": {
+          "raw": 28351,
+          "gzip": 4407
+        }
+      },
+      "v1Breakdown": {
+        "stateKeys": 2450,
+        "edgeTargets": 2450,
+        "actions": 13312,
+        "observations": 14252,
+        "structure": 40047,
+        "valueReferences": 1025,
+        "distinctValues": 512
+      },
+      "load": {
+        "v1": {
+          "tsParseMs": 0.688,
+          "wasmLoadMs": 1.189,
+          "baselineWasmLoadMs": 1.191
+        },
+        "compact": {
+          "tsParseMs": 0.351,
+          "wasmLoadMs": 0.779
+        }
+      }
+    },
+    {
+      "model": "fifo-mutex-5",
+      "states": 1631,
+      "edges": 2936,
+      "bytes": {
+        "v1Pretty": {
+          "raw": 4147864,
+          "gzip": 72569
+        },
+        "v1": {
+          "raw": 1515242,
+          "gzip": 40186
+        },
+        "compact": {
+          "raw": 375753,
+          "gzip": 28398
+        }
+      },
+      "v1Breakdown": {
+        "stateKeys": 177125,
+        "edgeTargets": 319675,
+        "actions": 259677,
+        "observations": 583089,
+        "structure": 175676,
+        "valueReferences": 5873,
+        "distinctValues": 657
+      },
+      "load": {
+        "v1": {
+          "tsParseMs": 13.442,
+          "wasmLoadMs": 28.569,
+          "baselineWasmLoadMs": 28.852
+        },
+        "compact": {
+          "tsParseMs": 2.722,
+          "wasmLoadMs": 9.494
+        }
+      }
+    },
+    {
+      "model": "fifo-mutex-6",
+      "states": 11743,
+      "edges": 21529,
+      "bytes": {
+        "v1Pretty": {
+          "raw": 32143392,
+          "gzip": 538404
+        },
+        "v1": {
+          "raw": 11805987,
+          "gzip": 289363
+        },
+        "compact": {
+          "raw": 2810029,
+          "gzip": 200973
+        }
+      },
+      "v1Breakdown": {
+        "stateKeys": 1411116,
+        "edgeTargets": 2591286,
+        "actions": 1912170,
+        "observations": 4613206,
+        "structure": 1278209,
+        "valueReferences": 43059,
+        "distinctValues": 3920
+      },
+      "load": {
+        "v1": {
+          "tsParseMs": 107.269,
+          "wasmLoadMs": 224.809,
+          "baselineWasmLoadMs": 230.064
+        },
+        "compact": {
+          "tsParseMs": 19.435,
+          "wasmLoadMs": 73.389
+        }
+      }
+    }
+  ]
+}

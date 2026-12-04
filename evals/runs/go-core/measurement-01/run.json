@@ -1,0 +1,3477 @@
+{
+ "plan": "evals/plans/go-core.md",
+ "environment": {
+  "platform": "darwin",
+  "arch": "arm64",
+  "os": "Darwin 25.6.0 arm64",
+  "cpu": "Apple M3 Pro",
+  "go": "go version go1.26.2 darwin/arm64",
+  "node": "v24.22.3"
+ },
+ "digests": {
+  "files": {
+   "evals/experiments/go-core/bench/go.mod": "8ac12d63299d9dce6fa2ec40e98a8cb22dc6389eda2106b98632699c5516709b",
+   "evals/experiments/go-core/bench/go.sum": "cea54d921525fe5bc10db3146d1e25ef004400a3c2386acae505c4b582c0255f",
+   "evals/experiments/go-core/bench/main.go": "8a88dcd00ca5d157fb16089e262802b9f49fef58c21a7b967edadf26edb29681",
+   "evals/experiments/go-core/bench/native.go": "c878f889ee24cbf098e157c23d1830c1cd770ce06dfdf0d7c6fd84426460e8c6",
+   "evals/experiments/go-core/bench/norace.go": "312b86cc64fc7069476c9ca90368ba427b563fe421becb95a43f3591946e1098",
+   "evals/experiments/go-core/bench/race.go": "35804c148d7afdc98c476df2bebe81ff1614de7c6fc2503b10b61595d4395e66",
+   "evals/experiments/go-core/bench/workload.go": "b4032b42cbb8a33e1b51845a0627b46d904c4ca5b6f07a5e916fbf1ee0dd3a27",
+   "adapters/go/contracts.go": "543a1cebc5c21a2f784ad24bca72ed4ab7bd4cf76061aa751dd4a7ed14488b44",
+   "adapters/go/core.go": "76612977a983fdc861d5ef37a5ac45f6fcfffc0c3410d3ad375111798009ebbe",
+   "adapters/go/go.mod": "c6101e6ee8f3950c2f2ac784339f50cad7940244bd0666345184565ebd4450a9",
+   "adapters/go/go.sum": "cea54d921525fe5bc10db3146d1e25ef004400a3c2386acae505c4b582c0255f",
+   "adapters/go/idealis_test.go": "a86fed8460ea238738a5d036f77d7c73cba47dffe6b272d7a9d7ba973e0c608b",
+   "adapters/go/interop_test.go": "9567ab887e5aedb699bf0e94a60b924beb7d036cb87a138881900029d8e7a69c",
+   "adapters/go/lifecycle_test.go": "2a5c10164842c9c0751316fd10b82fcb9e2916ca298a467fdf0c17beb7e05234",
+   "adapters/go/loaded.go": "789624e849ab3e417c17d30276146983d28cab35c6d8ae8f40222b1e5c758983",
+   "adapters/go/loaded_test.go": "c9e34794a946696568b718c8add99568eef9f6a2b6047f3c9efde223663c7aad",
+   "adapters/go/run.go": "091a0b551f866a5ec8f29dae97c9eef20de0951c26509612de22ee6015027964",
+   "adapters/go/value.go": "4322e92fd7926706d5608344bc1f65161464b0e091c37a12a3a345078d59e9ec",
+   "adapters/go/value_test.go": "38b16399789bcc830e9e5f67ee0f872e2b083345dd5b0eed7498284308a5ba53",
+   "adapters/go/testkit/artifact.go": "843319ade484860aff993f72c86cb52f55b7b945f07afbdfc277b54f46fa6008",
+   "adapters/go/testkit/concurrent_test.go": "a5c5ac517b2acee0b6fa036ee07029a224a420117d7e8327a4dd45fd88cfa7d3",
+   "adapters/go/testkit/doc.go": "96388b1148067efac5894e2f74949da5eee403ccec1bc84ea5c110ae60a73c28",
+   "adapters/go/testkit/graph.go": "30b557af0f99add443f4a5e81fe997b6a058b47b29007edc148a4838a8295a5d",
+   "adapters/go/testkit/graph_test.go": "a0872fde144136d21614f155c2047cf95c6305c6ec8462a1499ff6e4483f8103",
+   "adapters/go/testkit/helpers_test.go": "627493a10e16577825770891104c1f853fe52b79e9bbfc9d4bf412c2e2db3a0d",
+   "adapters/go/testkit/history.go": "7fe30f3b89666a319f6766ca553b304c38ff4e4f94e1e40d7f6da53ecb94f245",
+   "adapters/go/testkit/locate.go": "077ea2f8d33aa285d4c11ae5084ceea0a0047eb15afd0671f83fab7ec7427acd",
+   "adapters/go/testkit/locate_test.go": "497815222157ff6d51401393969ef0e6d53ff8ae1c86daee87fdae220bb0a158",
+   "adapters/go/testkit/property.go": "4fc673c6a8e047d529bd89c33834b48c65c90cf4b8e920b70b04e952f2a334df",
+   "adapters/go/testkit/property_test.go": "ce3721f72a485cdd8a4c66f1d950b05b47a72df393cf1b84157997c40cd5007c",
+   "adapters/go/testkit/scheduler.go": "e7be97f5a28af6eec4c3dea65c2ae902ba0a558f2cd361b19e050c657338b342",
+   "adapters/go/testkit/seeds.go": "0a04756311ff55d85949f86c8c1bfd55e7760b330b6f787de2bc7eaec9173708",
+   "adapters/go/testkit/stringdriver.go": "dca26d848e04c323fc5689c24935a80faeac030eb0e39caa67ad8af2e5cc4544",
+   "adapters/go/testkit/stringdriver_test.go": "9863b96a47c47f31aa7a8350b4fbaa210a51904321f787760f4fb115f038c574",
+   "adapters/go/testkit/suite.go": "ed5c29b8bf83ed8bbea58ade6504f7d66ce8f6117a7f774d6afa507107a8e038",
+   "adapters/go/testkit/suite_test.go": "6f766c09f52f02852becb551d5affd172fd826ed99373dc21e947bf969f0a200",
+   "crates/idealis-cli/tests/specs/stdio-driver/counter.json": "78337e2516f4e1419d32a7666f4bb0b1da82ad39430f919fa237779421e27f2e"
+  },
+  "wasm": "93a8029c87fe7a5a4eeaaf1efb9bfeb45214e35973ad8c712bff1353e3c1f1fd",
+  "native": "024490c2502c88469e22429e8f04f81e291c0dcee775ca291fe320f9603847ac"
+ },
+ "raw": {
+  "cold": [
+   {
+    "build": "normal",
+    "cache": "none",
+    "sample": 0,
+    "phases": {
+     "compileMs": 1137.4935,
+     "instantiateMs": 0.140125,
+     "runtimeMs": 0.101292,
+     "totalMs": 1137.734917
+    }
+   },
+   {
+    "build": "normal",
+    "cache": "dir-empty",
+    "sample": 0,
+    "phases": {
+     "compileMs": 1099.797375,
+     "instantiateMs": 0.138125,
+     "runtimeMs": 0.084084,
+     "totalMs": 1100.0195840000001
+    }
+   },
+   {
+    "build": "normal",
+    "cache": "dir-warm",
+    "sample": 0,
+    "phases": {
+     "compileMs": 42.310792,
+     "instantiateMs": 0.136208,
+     "runtimeMs": 0.07925,
+     "totalMs": 42.526250000000005
+    }
+   },
+   {
+    "build": "normal",
+    "cache": "none",
+    "sample": 1,
+    "phases": {
+     "compileMs": 1088.210792,
+     "instantiateMs": 0.160375,
+     "runtimeMs": 0.085667,
+     "totalMs": 1088.456834
+    }
+   },
+   {
+    "build": "normal",
+    "cache": "dir-empty",
+    "sample": 1,
+    "phases": {
+     "compileMs": 1042.516375,
+     "instantiateMs": 0.115709,
+     "runtimeMs": 0.079917,
+     "totalMs": 1042.7120009999999
+    }
+   },
+   {
+    "build": "normal",
+    "cache": "dir-warm",
+    "sample": 1,
+    "phases": {
+     "compileMs": 34.237541,
+     "instantiateMs": 0.112042,
+     "runtimeMs": 0.067583,
+     "totalMs": 34.417166
+    }
+   },
+   {
+    "build": "normal",
+    "cache": "none",
+    "sample": 2,
+    "phases": {
+     "compileMs": 911.043458,
+     "instantiateMs": 0.122542,
+     "runtimeMs": 0.077083,
+     "totalMs": 911.243083
+    }
+   },
+   {
+    "build": "normal",
+    "cache": "dir-empty",
+    "sample": 2,
+    "phases": {
+     "compileMs": 926.924459,
+     "instantiateMs": 0.120125,
+     "runtimeMs": 0.065667,
+     "totalMs": 927.110251
+    }
+   },
+   {
+    "build": "normal",
+    "cache": "dir-warm",
+    "sample": 2,
+    "phases": {
+     "compileMs": 33.978,
+     "instantiateMs": 0.104791,
+     "runtimeMs": 0.073625,
+     "totalMs": 34.156416
+    }
+   },
+   {
+    "build": "normal",
+    "cache": "none",
+    "sample": 3,
+    "phases": {
+     "compileMs": 908.268542,
+     "instantiateMs": 0.161334,
+     "runtimeMs": 0.077625,
+     "totalMs": 908.507501
+    }
+   },
+   {
+    "build": "normal",
+    "cache": "dir-empty",
+    "sample": 3,
+    "phases": {
+     "compileMs": 928.627458,
+     "instantiateMs": 0.116416,
+     "runtimeMs": 0.063833,
+     "totalMs": 928.807707
+    }
+   },
+   {
+    "build": "normal",
+    "cache": "dir-warm",
+    "sample": 3,
+    "phases": {
+     "compileMs": 34.416458,
+     "instantiateMs": 0.111417,
+     "runtimeMs": 0.064542,
+     "totalMs": 34.592417000000005
+    }
+   },
+   {
+    "build": "normal",
+    "cache": "none",
+    "sample": 4,
+    "phases": {
+     "compileMs": 1068.982541,
+     "instantiateMs": 0.150375,
+     "runtimeMs": 0.075625,
+     "totalMs": 1069.208541
+    }
+   },
+   {
+    "build": "normal",
+    "cache": "dir-empty",
+    "sample": 4,
+    "phases": {
+     "compileMs": 1217.516584,
+     "instantiateMs": 0.3135,
+     "runtimeMs": 0.079167,
+     "totalMs": 1217.909251
+    }
+   },
+   {
+    "build": "normal",
+    "cache": "dir-warm",
+    "sample": 4,
+    "phases": {
+     "compileMs": 54.978333,
+     "instantiateMs": 0.120292,
+     "runtimeMs": 0.172542,
+     "totalMs": 55.271167
+    }
+   },
+   {
+    "build": "race",
+    "cache": "none",
+    "sample": 0,
+    "phases": {
+     "compileMs": 17229.9265,
+     "instantiateMs": 4.534458,
+     "runtimeMs": 0.561125,
+     "totalMs": 17235.022083
+    }
+   },
+   {
+    "build": "race",
+    "cache": "dir-empty",
+    "sample": 0,
+    "phases": {
+     "compileMs": 17172.587583,
+     "instantiateMs": 1.150083,
+     "runtimeMs": 0.569125,
+     "totalMs": 17174.306791000003
+    }
+   },
+   {
+    "build": "race",
+    "cache": "dir-warm",
+    "sample": 0,
+    "phases": {
+     "compileMs": 415.931666,
+     "instantiateMs": 0.63175,
+     "runtimeMs": 0.524375,
+     "totalMs": 417.08779100000004
+    }
+   },
+   {
+    "build": "race",
+    "cache": "none",
+    "sample": 1,
+    "phases": {
+     "compileMs": 15941.992,
+     "instantiateMs": 0.655209,
+     "runtimeMs": 0.600875,
+     "totalMs": 15943.248084
+    }
+   },
+   {
+    "build": "race",
+    "cache": "dir-empty",
+    "sample": 1,
+    "phases": {
+     "compileMs": 15483.026125,
+     "instantiateMs": 0.717084,
+     "runtimeMs": 0.518375,
+     "totalMs": 15484.261584
+    }
+   },
+   {
+    "build": "race",
+    "cache": "dir-warm",
+    "sample": 1,
+    "phases": {
+     "compileMs": 370.560042,
+     "instantiateMs": 0.56525,
+     "runtimeMs": 0.537208,
+     "totalMs": 371.6625
+    }
+   },
+   {
+    "build": "race",
+    "cache": "none",
+    "sample": 2,
+    "phases": {
+     "compileMs": 17018.148458,
+     "instantiateMs": 0.652708,
+     "runtimeMs": 0.538,
+     "totalMs": 17019.339166
+    }
+   },
+   {
+    "build": "race",
+    "cache": "dir-empty",
+    "sample": 2,
+    "phases": {
+     "compileMs": 20014.006584,
+     "instantiateMs": 0.671792,
+     "runtimeMs": 0.561,
+     "totalMs": 20015.239376
+    }
+   },
+   {
+    "build": "race",
+    "cache": "dir-warm",
+    "sample": 2,
+    "phases": {
+     "compileMs": 396.99525,
+     "instantiateMs": 0.559291,
+     "runtimeMs": 0.561291,
+     "totalMs": 398.11583199999995
+    }
+   }
+  ],
+  "second": [
+   {
+    "build": "normal",
+    "rows": [
+     {
+      "index": 0,
+      "memoryCache": false,
+      "phases": {
+       "compileMs": 1264.604375,
+       "instantiateMs": 0.140667,
+       "runtimeMs": 0.200584,
+       "totalMs": 1264.9456259999997
+      }
+     },
+     {
+      "index": 1,
+      "memoryCache": false,
+      "phases": {
+       "compileMs": 1131.528209,
+       "instantiateMs": 0.130666,
+       "runtimeMs": 0.05,
+       "totalMs": 1131.708875
+      }
+     },
+     {
+      "index": 2,
+      "memoryCache": false,
+      "phases": {
+       "compileMs": 1058.184875,
+       "instantiateMs": 0.10475,
+       "runtimeMs": 0.051209,
+       "totalMs": 1058.3408339999999
+      }
+     },
+     {
+      "index": 3,
+      "memoryCache": false,
+      "phases": {
+       "compileMs": 1053.494583,
+       "instantiateMs": 0.116917,
+       "runtimeMs": 0.045,
+       "totalMs": 1053.6565
+      }
+     },
+     {
+      "index": 4,
+      "memoryCache": false,
+      "phases": {
+       "compileMs": 1127.745834,
+       "instantiateMs": 0.128292,
+       "runtimeMs": 0.053167,
+       "totalMs": 1127.9272930000002
+      }
+     },
+     {
+      "index": 5,
+      "memoryCache": false,
+      "phases": {
+       "compileMs": 1082.023125,
+       "instantiateMs": 0.120125,
+       "runtimeMs": 0.060917,
+       "totalMs": 1082.2041669999999
+      }
+     },
+     {
+      "index": 0,
+      "memoryCache": true,
+      "phases": {
+       "compileMs": 1044.9775,
+       "instantiateMs": 0.119916,
+       "runtimeMs": 0.054167,
+       "totalMs": 1045.151583
+      }
+     },
+     {
+      "index": 1,
+      "memoryCache": true,
+      "phases": {
+       "compileMs": 31.848708,
+       "instantiateMs": 0.131834,
+       "runtimeMs": 0.009583,
+       "totalMs": 31.990125
+      }
+     },
+     {
+      "index": 2,
+      "memoryCache": true,
+      "phases": {
+       "compileMs": 34.20575,
+       "instantiateMs": 0.139333,
+       "runtimeMs": 0.010167,
+       "totalMs": 34.355250000000005
+      }
+     },
+     {
+      "index": 3,
+      "memoryCache": true,
+      "phases": {
+       "compileMs": 33.357291,
+       "instantiateMs": 0.142542,
+       "runtimeMs": 0.008291,
+       "totalMs": 33.508123999999995
+      }
+     },
+     {
+      "index": 4,
+      "memoryCache": true,
+      "phases": {
+       "compileMs": 32.274583,
+       "instantiateMs": 0.092292,
+       "runtimeMs": 0.010042,
+       "totalMs": 32.376917
+      }
+     },
+     {
+      "index": 5,
+      "memoryCache": true,
+      "phases": {
+       "compileMs": 32.332833,
+       "instantiateMs": 0.419084,
+       "runtimeMs": 0.012375,
+       "totalMs": 32.764292
+      }
+     }
+    ]
+   },
+   {
+    "build": "race",
+    "rows": [
+     {
+      "index": 0,
+      "memoryCache": false,
+      "phases": {
+       "compileMs": 19674.350667,
+       "instantiateMs": 0.640916,
+       "runtimeMs": 0.921958,
+       "totalMs": 19675.913540999998
+      }
+     },
+     {
+      "index": 1,
+      "memoryCache": false,
+      "phases": {
+       "compileMs": 20575.346125,
+       "instantiateMs": 1.224709,
+       "runtimeMs": 0.546541,
+       "totalMs": 20577.117374999998
+      }
+     },
+     {
+      "index": 2,
+      "memoryCache": false,
+      "phases": {
+       "compileMs": 17852.775542,
+       "instantiateMs": 1.202834,
+       "runtimeMs": 0.461292,
+       "totalMs": 17854.439668
+      }
+     },
+     {
+      "index": 3,
+      "memoryCache": false,
+      "phases": {
+       "compileMs": 22644.807542,
+       "instantiateMs": 0.692916,
+       "runtimeMs": 0.867333,
+       "totalMs": 22646.367790999997
+      }
+     },
+     {
+      "index": 4,
+      "memoryCache": false,
+      "phases": {
+       "compileMs": 16890.300083,
+       "instantiateMs": 0.553958,
+       "runtimeMs": 0.515333,
+       "totalMs": 16891.369373999998
+      }
+     },
+     {
+      "index": 5,
+      "memoryCache": false,
+      "phases": {
+       "compileMs": 15890.965833,
+       "instantiateMs": 0.599833,
+       "runtimeMs": 0.483292,
+       "totalMs": 15892.048958000001
+      }
+     },
+     {
+      "index": 0,
+      "memoryCache": true,
+      "phases": {
+       "compileMs": 14284.066,
+       "instantiateMs": 0.566709,
+       "runtimeMs": 0.489791,
+       "totalMs": 14285.122500000001
+      }
+     },
+     {
+      "index": 1,
+      "memoryCache": true,
+      "phases": {
+       "compileMs": 342.185958,
+       "instantiateMs": 0.572959,
+       "runtimeMs": 0.011542,
+       "totalMs": 342.7704590000001
+      }
+     },
+     {
+      "index": 2,
+      "memoryCache": true,
+      "phases": {
+       "compileMs": 337.627791,
+       "instantiateMs": 0.566042,
+       "runtimeMs": 0.015459,
+       "totalMs": 338.209292
+      }
+     },
+     {
+      "index": 3,
+      "memoryCache": true,
+      "phases": {
+       "compileMs": 343.633417,
+       "instantiateMs": 0.490541,
+       "runtimeMs": 0.013709,
+       "totalMs": 344.137667
+      }
+     },
+     {
+      "index": 4,
+      "memoryCache": true,
+      "phases": {
+       "compileMs": 335.943,
+       "instantiateMs": 0.523042,
+       "runtimeMs": 0.015959,
+       "totalMs": 336.48200099999997
+      }
+     },
+     {
+      "index": 5,
+      "memoryCache": true,
+      "phases": {
+       "compileMs": 334.706167,
+       "instantiateMs": 0.47075,
+       "runtimeMs": 0.017375,
+       "totalMs": 335.194292
+      }
+     }
+    ]
+   }
+  ],
+  "warm": {
+   "fixed": [
+    {
+     "calls": 1000,
+     "core": "wasm",
+     "ns": 8996417,
+     "sample": 0
+    },
+    {
+     "calls": 1000,
+     "core": "wasm",
+     "ns": 8619333,
+     "sample": 1
+    },
+    {
+     "calls": 1000,
+     "core": "wasm",
+     "ns": 9040291,
+     "sample": 2
+    },
+    {
+     "calls": 1000,
+     "core": "wasm",
+     "ns": 8959208,
+     "sample": 3
+    },
+    {
+     "calls": 1000,
+     "core": "wasm",
+     "ns": 9147250,
+     "sample": 4
+    },
+    {
+     "calls": 1000,
+     "core": "wasm",
+     "ns": 9094834,
+     "sample": 5
+    },
+    {
+     "calls": 1000,
+     "core": "wasm",
+     "ns": 8915042,
+     "sample": 6
+    },
+    {
+     "calls": 1000,
+     "core": "wasm",
+     "ns": 8917041,
+     "sample": 7
+    },
+    {
+     "calls": 1000,
+     "core": "wasm",
+     "ns": 9363959,
+     "sample": 8
+    },
+    {
+     "calls": 1000,
+     "core": "wasm",
+     "ns": 9267542,
+     "sample": 9
+    },
+    {
+     "calls": 1000,
+     "core": "native",
+     "ns": 9870917,
+     "sample": 0
+    },
+    {
+     "calls": 1000,
+     "core": "native",
+     "ns": 10495500,
+     "sample": 1
+    },
+    {
+     "calls": 1000,
+     "core": "native",
+     "ns": 10691000,
+     "sample": 2
+    },
+    {
+     "calls": 1000,
+     "core": "native",
+     "ns": 9469834,
+     "sample": 3
+    },
+    {
+     "calls": 1000,
+     "core": "native",
+     "ns": 10451583,
+     "sample": 4
+    },
+    {
+     "calls": 1000,
+     "core": "native",
+     "ns": 10712042,
+     "sample": 5
+    },
+    {
+     "calls": 1000,
+     "core": "native",
+     "ns": 9652833,
+     "sample": 6
+    },
+    {
+     "calls": 1000,
+     "core": "native",
+     "ns": 9566750,
+     "sample": 7
+    },
+    {
+     "calls": 1000,
+     "core": "native",
+     "ns": 9415250,
+     "sample": 8
+    },
+    {
+     "calls": 1000,
+     "core": "native",
+     "ns": 9433083,
+     "sample": 9
+    }
+   ],
+   "mode": "warm",
+   "race": false,
+   "samples": [
+    {
+     "workload": "counter-edges",
+     "strategy": "shared",
+     "sample": 0,
+     "ns": 1124959,
+     "driverNs": 24211,
+     "paths": 10,
+     "order": 0,
+     "perPathUs": 110.07480000000001
+    },
+    {
+     "workload": "counter-edges",
+     "strategy": "reload",
+     "sample": 0,
+     "ns": 2081917,
+     "driverNs": 24296,
+     "paths": 10,
+     "order": 1,
+     "perPathUs": 205.7621
+    },
+    {
+     "workload": "counter-edges",
+     "strategy": "finite",
+     "sample": 0,
+     "ns": 1878958,
+     "driverNs": 24919,
+     "paths": 10,
+     "order": 2,
+     "perPathUs": 185.4039
+    },
+    {
+     "workload": "counter-edges",
+     "strategy": "new-core",
+     "sample": 0,
+     "ns": 9313850708,
+     "driverNs": 57335,
+     "paths": 10,
+     "order": 3,
+     "perPathUs": 931379.3373
+    },
+    {
+     "workload": "counter-edges",
+     "strategy": "native-proto",
+     "sample": 0,
+     "ns": 944791,
+     "driverNs": 36207,
+     "paths": 10,
+     "calls": 47,
+     "order": 4,
+     "perPathUs": 90.85839999999999
+    },
+    {
+     "workload": "counter-edges",
+     "strategy": "histories-wasm",
+     "sample": 0,
+     "ns": 697125,
+     "driverNs": 0,
+     "paths": 10,
+     "order": 5,
+     "perPathUs": 69.7125
+    },
+    {
+     "workload": "counter-edges",
+     "strategy": "histories-native",
+     "sample": 0,
+     "ns": 293500,
+     "driverNs": 0,
+     "paths": 10,
+     "order": 6,
+     "perPathUs": 29.35
+    },
+    {
+     "workload": "counter-edges",
+     "strategy": "reload",
+     "sample": 1,
+     "ns": 2164250,
+     "driverNs": 27628,
+     "paths": 10,
+     "order": 0,
+     "perPathUs": 213.66219999999998
+    },
+    {
+     "workload": "counter-edges",
+     "strategy": "finite",
+     "sample": 1,
+     "ns": 1870958,
+     "driverNs": 25830,
+     "paths": 10,
+     "order": 1,
+     "perPathUs": 184.5128
+    },
+    {
+     "workload": "counter-edges",
+     "strategy": "new-core",
+     "sample": 1,
+     "ns": 9293726125,
+     "driverNs": 54625,
+     "paths": 10,
+     "order": 2,
+     "perPathUs": 929367.15
+    },
+    {
+     "workload": "counter-edges",
+     "strategy": "native-proto",
+     "sample": 1,
+     "ns": 941542,
+     "driverNs": 37375,
+     "paths": 10,
+     "calls": 47,
+     "order": 3,
+     "perPathUs": 90.4167
+    },
+    {
+     "workload": "counter-edges",
+     "strategy": "histories-wasm",
+     "sample": 1,
+     "ns": 604542,
+     "driverNs": 0,
+     "paths": 10,
+     "order": 4,
+     "perPathUs": 60.4542
+    },
+    {
+     "workload": "counter-edges",
+     "strategy": "histories-native",
+     "sample": 1,
+     "ns": 189292,
+     "driverNs": 0,
+     "paths": 10,
+     "order": 5,
+     "perPathUs": 18.9292
+    },
+    {
+     "workload": "counter-edges",
+     "strategy": "shared",
+     "sample": 1,
+     "ns": 1086709,
+     "driverNs": 24294,
+     "paths": 10,
+     "order": 6,
+     "perPathUs": 106.2415
+    },
+    {
+     "workload": "counter-edges",
+     "strategy": "finite",
+     "sample": 2,
+     "ns": 2401334,
+     "driverNs": 37663,
+     "paths": 10,
+     "order": 0,
+     "perPathUs": 236.3671
+    },
+    {
+     "workload": "counter-edges",
+     "strategy": "new-core",
+     "sample": 2,
+     "ns": 9687539666,
+     "driverNs": 55831,
+     "paths": 10,
+     "order": 1,
+     "perPathUs": 968748.3835000001
+    },
+    {
+     "workload": "counter-edges",
+     "strategy": "native-proto",
+     "sample": 2,
+     "ns": 910334,
+     "driverNs": 33835,
+     "paths": 10,
+     "calls": 47,
+     "order": 2,
+     "perPathUs": 87.6499
+    },
+    {
+     "workload": "counter-edges",
+     "strategy": "histories-wasm",
+     "sample": 2,
+     "ns": 657667,
+     "driverNs": 0,
+     "paths": 10,
+     "order": 3,
+     "perPathUs": 65.7667
+    },
+    {
+     "workload": "counter-edges",
+     "strategy": "histories-native",
+     "sample": 2,
+     "ns": 197000,
+     "driverNs": 0,
+     "paths": 10,
+     "order": 4,
+     "perPathUs": 19.7
+    },
+    {
+     "workload": "counter-edges",
+     "strategy": "shared",
+     "sample": 2,
+     "ns": 1389000,
+     "driverNs": 26457,
+     "paths": 10,
+     "order": 5,
+     "perPathUs": 136.2543
+    },
+    {
+     "workload": "counter-edges",
+     "strategy": "reload",
+     "sample": 2,
+     "ns": 2447791,
+     "driverNs": 29082,
+     "paths": 10,
+     "order": 6,
+     "perPathUs": 241.87089999999998
+    },
+    {
+     "workload": "counter-edges",
+     "strategy": "new-core",
+     "sample": 3,
+     "ns": 9721087833,
+     "driverNs": 55793,
+     "paths": 10,
+     "order": 0,
+     "perPathUs": 972103.2039999999
+    },
+    {
+     "workload": "counter-edges",
+     "strategy": "native-proto",
+     "sample": 3,
+     "ns": 919292,
+     "driverNs": 34254,
+     "paths": 10,
+     "calls": 47,
+     "order": 1,
+     "perPathUs": 88.5038
+    },
+    {
+     "workload": "counter-edges",
+     "strategy": "histories-wasm",
+     "sample": 3,
+     "ns": 603833,
+     "driverNs": 0,
+     "paths": 10,
+     "order": 2,
+     "perPathUs": 60.3833
+    },
+    {
+     "workload": "counter-edges",
+     "strategy": "histories-native",
+     "sample": 3,
+     "ns": 191584,
+     "driverNs": 0,
+     "paths": 10,
+     "order": 3,
+     "perPathUs": 19.1584
+    },
+    {
+     "workload": "counter-edges",
+     "strategy": "shared",
+     "sample": 3,
+     "ns": 1046583,
+     "driverNs": 28503,
+     "paths": 10,
+     "order": 4,
+     "perPathUs": 101.808
+    },
+    {
+     "workload": "counter-edges",
+     "strategy": "reload",
+     "sample": 3,
+     "ns": 1944625,
+     "driverNs": 22669,
+     "paths": 10,
+     "order": 5,
+     "perPathUs": 192.19559999999998
+    },
+    {
+     "workload": "counter-edges",
+     "strategy": "finite",
+     "sample": 3,
+     "ns": 1866708,
+     "driverNs": 24665,
+     "paths": 10,
+     "order": 6,
+     "perPathUs": 184.2043
+    },
+    {
+     "workload": "counter-edges",
+     "strategy": "native-proto",
+     "sample": 4,
+     "ns": 813250,
+     "driverNs": 34249,
+     "paths": 10,
+     "calls": 47,
+     "order": 0,
+     "perPathUs": 77.9001
+    },
+    {
+     "workload": "counter-edges",
+     "strategy": "histories-wasm",
+     "sample": 4,
+     "ns": 537583,
+     "driverNs": 0,
+     "paths": 10,
+     "order": 1,
+     "perPathUs": 53.7583
+    },
+    {
+     "workload": "counter-edges",
+     "strategy": "histories-native",
+     "sample": 4,
+     "ns": 179916,
+     "driverNs": 0,
+     "paths": 10,
+     "order": 2,
+     "perPathUs": 17.9916
+    },
+    {
+     "workload": "counter-edges",
+     "strategy": "shared",
+     "sample": 4,
+     "ns": 1145000,
+     "driverNs": 23089,
+     "paths": 10,
+     "order": 3,
+     "perPathUs": 112.1911
+    },
+    {
+     "workload": "counter-edges",
+     "strategy": "reload",
+     "sample": 4,
+     "ns": 2146208,
+     "driverNs": 24248,
+     "paths": 10,
+     "order": 4,
+     "perPathUs": 212.196
+    },
+    {
+     "workload": "counter-edges",
+     "strategy": "finite",
+     "sample": 4,
+     "ns": 1934542,
+     "driverNs": 24208,
+     "paths": 10,
+     "order": 5,
+     "perPathUs": 191.0334
+    },
+    {
+     "workload": "counter-edges",
+     "strategy": "new-core",
+     "sample": 4,
+     "ns": 9951530792,
+     "driverNs": 60339,
+     "paths": 10,
+     "order": 6,
+     "perPathUs": 995147.0453
+    },
+    {
+     "workload": "counter-edges",
+     "strategy": "histories-wasm",
+     "sample": 5,
+     "ns": 601542,
+     "driverNs": 0,
+     "paths": 10,
+     "order": 0,
+     "perPathUs": 60.1542
+    },
+    {
+     "workload": "counter-edges",
+     "strategy": "histories-native",
+     "sample": 5,
+     "ns": 243041,
+     "driverNs": 0,
+     "paths": 10,
+     "order": 1,
+     "perPathUs": 24.3041
+    },
+    {
+     "workload": "counter-edges",
+     "strategy": "shared",
+     "sample": 5,
+     "ns": 1046250,
+     "driverNs": 23416,
+     "paths": 10,
+     "order": 2,
+     "perPathUs": 102.2834
+    },
+    {
+     "workload": "counter-edges",
+     "strategy": "reload",
+     "sample": 5,
+     "ns": 1920000,
+     "driverNs": 22042,
+     "paths": 10,
+     "order": 3,
+     "perPathUs": 189.7958
+    },
+    {
+     "workload": "counter-edges",
+     "strategy": "finite",
+     "sample": 5,
+     "ns": 1802875,
+     "driverNs": 23837,
+     "paths": 10,
+     "order": 4,
+     "perPathUs": 177.9038
+    },
+    {
+     "workload": "counter-edges",
+     "strategy": "new-core",
+     "sample": 5,
+     "ns": 9300422416,
+     "driverNs": 54791,
+     "paths": 10,
+     "order": 5,
+     "perPathUs": 930036.7625
+    },
+    {
+     "workload": "counter-edges",
+     "strategy": "native-proto",
+     "sample": 5,
+     "ns": 974959,
+     "driverNs": 39626,
+     "paths": 10,
+     "calls": 47,
+     "order": 6,
+     "perPathUs": 93.5333
+    },
+    {
+     "workload": "counter-edges",
+     "strategy": "histories-native",
+     "sample": 6,
+     "ns": 195875,
+     "driverNs": 0,
+     "paths": 10,
+     "order": 0,
+     "perPathUs": 19.5875
+    },
+    {
+     "workload": "counter-edges",
+     "strategy": "shared",
+     "sample": 6,
+     "ns": 1167125,
+     "driverNs": 24709,
+     "paths": 10,
+     "order": 1,
+     "perPathUs": 114.24159999999999
+    },
+    {
+     "workload": "counter-edges",
+     "strategy": "reload",
+     "sample": 6,
+     "ns": 2225334,
+     "driverNs": 23709,
+     "paths": 10,
+     "order": 2,
+     "perPathUs": 220.1625
+    },
+    {
+     "workload": "counter-edges",
+     "strategy": "finite",
+     "sample": 6,
+     "ns": 2068333,
+     "driverNs": 24163,
+     "paths": 10,
+     "order": 3,
+     "perPathUs": 204.417
+    },
+    {
+     "workload": "counter-edges",
+     "strategy": "new-core",
+     "sample": 6,
+     "ns": 9355420042,
+     "driverNs": 56208,
+     "paths": 10,
+     "order": 4,
+     "perPathUs": 935536.3834
+    },
+    {
+     "workload": "counter-edges",
+     "strategy": "native-proto",
+     "sample": 6,
+     "ns": 948167,
+     "driverNs": 35874,
+     "paths": 10,
+     "calls": 47,
+     "order": 5,
+     "perPathUs": 91.2293
+    },
+    {
+     "workload": "counter-edges",
+     "strategy": "histories-wasm",
+     "sample": 6,
+     "ns": 608416,
+     "driverNs": 0,
+     "paths": 10,
+     "order": 6,
+     "perPathUs": 60.84160000000001
+    },
+    {
+     "workload": "counter-edges",
+     "strategy": "shared",
+     "sample": 7,
+     "ns": 1133042,
+     "driverNs": 23622,
+     "paths": 10,
+     "order": 0,
+     "perPathUs": 110.94200000000001
+    },
+    {
+     "workload": "counter-edges",
+     "strategy": "reload",
+     "sample": 7,
+     "ns": 2124459,
+     "driverNs": 29163,
+     "paths": 10,
+     "order": 1,
+     "perPathUs": 209.5296
+    },
+    {
+     "workload": "counter-edges",
+     "strategy": "finite",
+     "sample": 7,
+     "ns": 1904792,
+     "driverNs": 23378,
+     "paths": 10,
+     "order": 2,
+     "perPathUs": 188.1414
+    },
+    {
+     "workload": "counter-edges",
+     "strategy": "new-core",
+     "sample": 7,
+     "ns": 9320075083,
+     "driverNs": 55335,
+     "paths": 10,
+     "order": 3,
+     "perPathUs": 932001.9748
+    },
+    {
+     "workload": "counter-edges",
+     "strategy": "native-proto",
+     "sample": 7,
+     "ns": 903583,
+     "driverNs": 38748,
+     "paths": 10,
+     "calls": 47,
+     "order": 4,
+     "perPathUs": 86.4835
+    },
+    {
+     "workload": "counter-edges",
+     "strategy": "histories-wasm",
+     "sample": 7,
+     "ns": 606583,
+     "driverNs": 0,
+     "paths": 10,
+     "order": 5,
+     "perPathUs": 60.6583
+    },
+    {
+     "workload": "counter-edges",
+     "strategy": "histories-native",
+     "sample": 7,
+     "ns": 199083,
+     "driverNs": 0,
+     "paths": 10,
+     "order": 6,
+     "perPathUs": 19.9083
+    },
+    {
+     "workload": "counter-edges",
+     "strategy": "reload",
+     "sample": 8,
+     "ns": 2035500,
+     "driverNs": 23624,
+     "paths": 10,
+     "order": 0,
+     "perPathUs": 201.1876
+    },
+    {
+     "workload": "counter-edges",
+     "strategy": "finite",
+     "sample": 8,
+     "ns": 1779250,
+     "driverNs": 25085,
+     "paths": 10,
+     "order": 1,
+     "perPathUs": 175.41649999999998
+    },
+    {
+     "workload": "counter-edges",
+     "strategy": "new-core",
+     "sample": 8,
+     "ns": 9300299083,
+     "driverNs": 51957,
+     "paths": 10,
+     "order": 2,
+     "perPathUs": 930024.7126
+    },
+    {
+     "workload": "counter-edges",
+     "strategy": "native-proto",
+     "sample": 8,
+     "ns": 967166,
+     "driverNs": 40623,
+     "paths": 10,
+     "calls": 47,
+     "order": 3,
+     "perPathUs": 92.6543
+    },
+    {
+     "workload": "counter-edges",
+     "strategy": "histories-wasm",
+     "sample": 8,
+     "ns": 612459,
+     "driverNs": 0,
+     "paths": 10,
+     "order": 4,
+     "perPathUs": 61.24589999999999
+    },
+    {
+     "workload": "counter-edges",
+     "strategy": "histories-native",
+     "sample": 8,
+     "ns": 187208,
+     "driverNs": 0,
+     "paths": 10,
+     "order": 5,
+     "perPathUs": 18.7208
+    },
+    {
+     "workload": "counter-edges",
+     "strategy": "shared",
+     "sample": 8,
+     "ns": 1191875,
+     "driverNs": 24000,
+     "paths": 10,
+     "order": 6,
+     "perPathUs": 116.7875
+    },
+    {
+     "workload": "counter-edges",
+     "strategy": "finite",
+     "sample": 9,
+     "ns": 1916000,
+     "driverNs": 24543,
+     "paths": 10,
+     "order": 0,
+     "perPathUs": 189.1457
+    },
+    {
+     "workload": "counter-edges",
+     "strategy": "new-core",
+     "sample": 9,
+     "ns": 9838068166,
+     "driverNs": 56417,
+     "paths": 10,
+     "order": 1,
+     "perPathUs": 983801.1749
+    },
+    {
+     "workload": "counter-edges",
+     "strategy": "native-proto",
+     "sample": 9,
+     "ns": 1054083,
+     "driverNs": 42709,
+     "paths": 10,
+     "calls": 47,
+     "order": 2,
+     "perPathUs": 101.1374
+    },
+    {
+     "workload": "counter-edges",
+     "strategy": "histories-wasm",
+     "sample": 9,
+     "ns": 685083,
+     "driverNs": 0,
+     "paths": 10,
+     "order": 3,
+     "perPathUs": 68.50829999999999
+    },
+    {
+     "workload": "counter-edges",
+     "strategy": "histories-native",
+     "sample": 9,
+     "ns": 211042,
+     "driverNs": 0,
+     "paths": 10,
+     "order": 4,
+     "perPathUs": 21.1042
+    },
+    {
+     "workload": "counter-edges",
+     "strategy": "shared",
+     "sample": 9,
+     "ns": 1558875,
+     "driverNs": 30835,
+     "paths": 10,
+     "order": 5,
+     "perPathUs": 152.804
+    },
+    {
+     "workload": "counter-edges",
+     "strategy": "reload",
+     "sample": 9,
+     "ns": 2376708,
+     "driverNs": 28212,
+     "paths": 10,
+     "order": 6,
+     "perPathUs": 234.8496
+    },
+    {
+     "workload": "counter-walks",
+     "strategy": "shared",
+     "sample": 0,
+     "ns": 112405209,
+     "driverNs": 3884956,
+     "paths": 200,
+     "order": 0,
+     "perPathUs": 542.601265
+    },
+    {
+     "workload": "counter-walks",
+     "strategy": "reload",
+     "sample": 0,
+     "ns": 138541208,
+     "driverNs": 4054955,
+     "paths": 200,
+     "order": 1,
+     "perPathUs": 672.4312649999999
+    },
+    {
+     "workload": "counter-walks",
+     "strategy": "finite",
+     "sample": 0,
+     "ns": 130055708,
+     "driverNs": 3812976,
+     "paths": 200,
+     "order": 2,
+     "perPathUs": 631.21366
+    },
+    {
+     "workload": "counter-walks",
+     "strategy": "native-proto",
+     "sample": 0,
+     "ns": 82495000,
+     "driverNs": 5387881,
+     "paths": 200,
+     "calls": 5225,
+     "order": 3,
+     "perPathUs": 385.53559500000006
+    },
+    {
+     "workload": "counter-walks",
+     "strategy": "histories-wasm",
+     "sample": 0,
+     "ns": 50241958,
+     "driverNs": 0,
+     "paths": 200,
+     "order": 4,
+     "perPathUs": 251.20979
+    },
+    {
+     "workload": "counter-walks",
+     "strategy": "histories-native",
+     "sample": 0,
+     "ns": 10946250,
+     "driverNs": 0,
+     "paths": 200,
+     "order": 5,
+     "perPathUs": 54.73125
+    },
+    {
+     "workload": "counter-walks",
+     "strategy": "reload",
+     "sample": 1,
+     "ns": 132991208,
+     "driverNs": 3784370,
+     "paths": 200,
+     "order": 0,
+     "perPathUs": 646.03419
+    },
+    {
+     "workload": "counter-walks",
+     "strategy": "finite",
+     "sample": 1,
+     "ns": 129459292,
+     "driverNs": 3766286,
+     "paths": 200,
+     "order": 1,
+     "perPathUs": 628.46503
+    },
+    {
+     "workload": "counter-walks",
+     "strategy": "native-proto",
+     "sample": 1,
+     "ns": 82119792,
+     "driverNs": 5357897,
+     "paths": 200,
+     "calls": 5225,
+     "order": 2,
+     "perPathUs": 383.809475
+    },
+    {
+     "workload": "counter-walks",
+     "strategy": "histories-wasm",
+     "sample": 1,
+     "ns": 51035834,
+     "driverNs": 0,
+     "paths": 200,
+     "order": 3,
+     "perPathUs": 255.17917
+    },
+    {
+     "workload": "counter-walks",
+     "strategy": "histories-native",
+     "sample": 1,
+     "ns": 11132292,
+     "driverNs": 0,
+     "paths": 200,
+     "order": 4,
+     "perPathUs": 55.66146
+    },
+    {
+     "workload": "counter-walks",
+     "strategy": "shared",
+     "sample": 1,
+     "ns": 111779625,
+     "driverNs": 3877232,
+     "paths": 200,
+     "order": 5,
+     "perPathUs": 539.511965
+    },
+    {
+     "workload": "counter-walks",
+     "strategy": "finite",
+     "sample": 2,
+     "ns": 136004833,
+     "driverNs": 4170296,
+     "paths": 200,
+     "order": 0,
+     "perPathUs": 659.172685
+    },
+    {
+     "workload": "counter-walks",
+     "strategy": "native-proto",
+     "sample": 2,
+     "ns": 82699417,
+     "driverNs": 5236956,
+     "paths": 200,
+     "calls": 5225,
+     "order": 1,
+     "perPathUs": 387.312305
+    },
+    {
+     "workload": "counter-walks",
+     "strategy": "histories-wasm",
+     "sample": 2,
+     "ns": 50384875,
+     "driverNs": 0,
+     "paths": 200,
+     "order": 2,
+     "perPathUs": 251.924375
+    },
+    {
+     "workload": "counter-walks",
+     "strategy": "histories-native",
+     "sample": 2,
+     "ns": 11080708,
+     "driverNs": 0,
+     "paths": 200,
+     "order": 3,
+     "perPathUs": 55.40354
+    },
+    {
+     "workload": "counter-walks",
+     "strategy": "shared",
+     "sample": 2,
+     "ns": 113205042,
+     "driverNs": 3924355,
+     "paths": 200,
+     "order": 4,
+     "perPathUs": 546.4034350000001
+    },
+    {
+     "workload": "counter-walks",
+     "strategy": "reload",
+     "sample": 2,
+     "ns": 134068208,
+     "driverNs": 3846241,
+     "paths": 200,
+     "order": 5,
+     "perPathUs": 651.109835
+    },
+    {
+     "workload": "counter-walks",
+     "strategy": "native-proto",
+     "sample": 3,
+     "ns": 85441458,
+     "driverNs": 4457206,
+     "paths": 200,
+     "calls": 5225,
+     "order": 0,
+     "perPathUs": 404.92125999999996
+    },
+    {
+     "workload": "counter-walks",
+     "strategy": "histories-wasm",
+     "sample": 3,
+     "ns": 54465333,
+     "driverNs": 0,
+     "paths": 200,
+     "order": 1,
+     "perPathUs": 272.326665
+    },
+    {
+     "workload": "counter-walks",
+     "strategy": "histories-native",
+     "sample": 3,
+     "ns": 12483042,
+     "driverNs": 0,
+     "paths": 200,
+     "order": 2,
+     "perPathUs": 62.415209999999995
+    },
+    {
+     "workload": "counter-walks",
+     "strategy": "shared",
+     "sample": 3,
+     "ns": 111953250,
+     "driverNs": 3841130,
+     "paths": 200,
+     "order": 3,
+     "perPathUs": 540.5606
+    },
+    {
+     "workload": "counter-walks",
+     "strategy": "reload",
+     "sample": 3,
+     "ns": 134081791,
+     "driverNs": 3815617,
+     "paths": 200,
+     "order": 4,
+     "perPathUs": 651.33087
+    },
+    {
+     "workload": "counter-walks",
+     "strategy": "finite",
+     "sample": 3,
+     "ns": 132989167,
+     "driverNs": 3905799,
+     "paths": 200,
+     "order": 5,
+     "perPathUs": 645.41684
+    },
+    {
+     "workload": "counter-walks",
+     "strategy": "histories-wasm",
+     "sample": 4,
+     "ns": 49980875,
+     "driverNs": 0,
+     "paths": 200,
+     "order": 0,
+     "perPathUs": 249.904375
+    },
+    {
+     "workload": "counter-walks",
+     "strategy": "histories-native",
+     "sample": 4,
+     "ns": 11574917,
+     "driverNs": 0,
+     "paths": 200,
+     "order": 1,
+     "perPathUs": 57.874584999999996
+    },
+    {
+     "workload": "counter-walks",
+     "strategy": "shared",
+     "sample": 4,
+     "ns": 114842250,
+     "driverNs": 3859202,
+     "paths": 200,
+     "order": 2,
+     "perPathUs": 554.9152399999999
+    },
+    {
+     "workload": "counter-walks",
+     "strategy": "reload",
+     "sample": 4,
+     "ns": 208220667,
+     "driverNs": 4543066,
+     "paths": 200,
+     "order": 3,
+     "perPathUs": 1018.388005
+    },
+    {
+     "workload": "counter-walks",
+     "strategy": "finite",
+     "sample": 4,
+     "ns": 137446375,
+     "driverNs": 4057205,
+     "paths": 200,
+     "order": 4,
+     "perPathUs": 666.9458500000001
+    },
+    {
+     "workload": "counter-walks",
+     "strategy": "native-proto",
+     "sample": 4,
+     "ns": 83119500,
+     "driverNs": 5066623,
+     "paths": 200,
+     "calls": 5225,
+     "order": 5,
+     "perPathUs": 390.26438499999995
+    },
+    {
+     "workload": "counter-walks",
+     "strategy": "histories-native",
+     "sample": 5,
+     "ns": 11376625,
+     "driverNs": 0,
+     "paths": 200,
+     "order": 0,
+     "perPathUs": 56.883125
+    },
+    {
+     "workload": "counter-walks",
+     "strategy": "shared",
+     "sample": 5,
+     "ns": 117172333,
+     "driverNs": 4065621,
+     "paths": 200,
+     "order": 1,
+     "perPathUs": 565.53356
+    },
+    {
+     "workload": "counter-walks",
+     "strategy": "reload",
+     "sample": 5,
+     "ns": 140642375,
+     "driverNs": 3986490,
+     "paths": 200,
+     "order": 2,
+     "perPathUs": 683.2794250000001
+    },
+    {
+     "workload": "counter-walks",
+     "strategy": "finite",
+     "sample": 5,
+     "ns": 137148875,
+     "driverNs": 4009631,
+     "paths": 200,
+     "order": 3,
+     "perPathUs": 665.69622
+    },
+    {
+     "workload": "counter-walks",
+     "strategy": "native-proto",
+     "sample": 5,
+     "ns": 86243291,
+     "driverNs": 5291050,
+     "paths": 200,
+     "calls": 5225,
+     "order": 4,
+     "perPathUs": 404.76120499999996
+    },
+    {
+     "workload": "counter-walks",
+     "strategy": "histories-wasm",
+     "sample": 5,
+     "ns": 53982083,
+     "driverNs": 0,
+     "paths": 200,
+     "order": 5,
+     "perPathUs": 269.910415
+    },
+    {
+     "workload": "counter-walks",
+     "strategy": "shared",
+     "sample": 6,
+     "ns": 149478917,
+     "driverNs": 5507032,
+     "paths": 200,
+     "order": 0,
+     "perPathUs": 719.8594250000001
+    },
+    {
+     "workload": "counter-walks",
+     "strategy": "reload",
+     "sample": 6,
+     "ns": 197201083,
+     "driverNs": 7486913,
+     "paths": 200,
+     "order": 1,
+     "perPathUs": 948.5708500000001
+    },
+    {
+     "workload": "counter-walks",
+     "strategy": "finite",
+     "sample": 6,
+     "ns": 146978583,
+     "driverNs": 4287948,
+     "paths": 200,
+     "order": 2,
+     "perPathUs": 713.4531750000001
+    },
+    {
+     "workload": "counter-walks",
+     "strategy": "native-proto",
+     "sample": 6,
+     "ns": 128464042,
+     "driverNs": 4962204,
+     "paths": 200,
+     "calls": 5225,
+     "order": 3,
+     "perPathUs": 617.50919
+    },
+    {
+     "workload": "counter-walks",
+     "strategy": "histories-wasm",
+     "sample": 6,
+     "ns": 53455208,
+     "driverNs": 0,
+     "paths": 200,
+     "order": 4,
+     "perPathUs": 267.27603999999997
+    },
+    {
+     "workload": "counter-walks",
+     "strategy": "histories-native",
+     "sample": 6,
+     "ns": 12180542,
+     "driverNs": 0,
+     "paths": 200,
+     "order": 5,
+     "perPathUs": 60.90271
+    },
+    {
+     "workload": "counter-walks",
+     "strategy": "reload",
+     "sample": 7,
+     "ns": 156769792,
+     "driverNs": 4832055,
+     "paths": 200,
+     "order": 0,
+     "perPathUs": 759.688685
+    },
+    {
+     "workload": "counter-walks",
+     "strategy": "finite",
+     "sample": 7,
+     "ns": 148533792,
+     "driverNs": 4394207,
+     "paths": 200,
+     "order": 1,
+     "perPathUs": 720.6979249999999
+    },
+    {
+     "workload": "counter-walks",
+     "strategy": "native-proto",
+     "sample": 7,
+     "ns": 105693125,
+     "driverNs": 5265924,
+     "paths": 200,
+     "calls": 5225,
+     "order": 2,
+     "perPathUs": 502.136005
+    },
+    {
+     "workload": "counter-walks",
+     "strategy": "histories-wasm",
+     "sample": 7,
+     "ns": 56373833,
+     "driverNs": 0,
+     "paths": 200,
+     "order": 3,
+     "perPathUs": 281.869165
+    },
+    {
+     "workload": "counter-walks",
+     "strategy": "histories-native",
+     "sample": 7,
+     "ns": 12475166,
+     "driverNs": 0,
+     "paths": 200,
+     "order": 4,
+     "perPathUs": 62.37582999999999
+    },
+    {
+     "workload": "counter-walks",
+     "strategy": "shared",
+     "sample": 7,
+     "ns": 129645041,
+     "driverNs": 4651023,
+     "paths": 200,
+     "order": 5,
+     "perPathUs": 624.97009
+    },
+    {
+     "workload": "counter-walks",
+     "strategy": "finite",
+     "sample": 8,
+     "ns": 148111875,
+     "driverNs": 4378829,
+     "paths": 200,
+     "order": 0,
+     "perPathUs": 718.6652300000001
+    },
+    {
+     "workload": "counter-walks",
+     "strategy": "native-proto",
+     "sample": 8,
+     "ns": 87896792,
+     "driverNs": 5496187,
+     "paths": 200,
+     "calls": 5225,
+     "order": 1,
+     "perPathUs": 412.003025
+    },
+    {
+     "workload": "counter-walks",
+     "strategy": "histories-wasm",
+     "sample": 8,
+     "ns": 58586584,
+     "driverNs": 0,
+     "paths": 200,
+     "order": 2,
+     "perPathUs": 292.93292
+    },
+    {
+     "workload": "counter-walks",
+     "strategy": "histories-native",
+     "sample": 8,
+     "ns": 12823292,
+     "driverNs": 0,
+     "paths": 200,
+     "order": 3,
+     "perPathUs": 64.11646
+    },
+    {
+     "workload": "counter-walks",
+     "strategy": "shared",
+     "sample": 8,
+     "ns": 129833000,
+     "driverNs": 4412052,
+     "paths": 200,
+     "order": 4,
+     "perPathUs": 627.10474
+    },
+    {
+     "workload": "counter-walks",
+     "strategy": "reload",
+     "sample": 8,
+     "ns": 155210375,
+     "driverNs": 4697066,
+     "paths": 200,
+     "order": 5,
+     "perPathUs": 752.566545
+    },
+    {
+     "workload": "counter-walks",
+     "strategy": "native-proto",
+     "sample": 9,
+     "ns": 89734959,
+     "driverNs": 5575158,
+     "paths": 200,
+     "calls": 5225,
+     "order": 0,
+     "perPathUs": 420.799005
+    },
+    {
+     "workload": "counter-walks",
+     "strategy": "histories-wasm",
+     "sample": 9,
+     "ns": 56409250,
+     "driverNs": 0,
+     "paths": 200,
+     "order": 1,
+     "perPathUs": 282.04625
+    },
+    {
+     "workload": "counter-walks",
+     "strategy": "histories-native",
+     "sample": 9,
+     "ns": 12912542,
+     "driverNs": 0,
+     "paths": 200,
+     "order": 2,
+     "perPathUs": 64.56271
+    },
+    {
+     "workload": "counter-walks",
+     "strategy": "shared",
+     "sample": 9,
+     "ns": 130492209,
+     "driverNs": 4658315,
+     "paths": 200,
+     "order": 3,
+     "perPathUs": 629.16947
+    },
+    {
+     "workload": "counter-walks",
+     "strategy": "reload",
+     "sample": 9,
+     "ns": 150113584,
+     "driverNs": 4234298,
+     "paths": 200,
+     "order": 4,
+     "perPathUs": 729.39643
+    },
+    {
+     "workload": "counter-walks",
+     "strategy": "finite",
+     "sample": 9,
+     "ns": 145940500,
+     "driverNs": 4330248,
+     "paths": 200,
+     "order": 5,
+     "perPathUs": 708.0512600000001
+    },
+    {
+     "workload": "ring-walks",
+     "strategy": "shared",
+     "sample": 0,
+     "ns": 290702208,
+     "driverNs": 9886814,
+     "paths": 200,
+     "order": 0,
+     "perPathUs": 1404.0769699999998
+    },
+    {
+     "workload": "ring-walks",
+     "strategy": "reload",
+     "sample": 0,
+     "ns": 1598041417,
+     "driverNs": 9794270,
+     "paths": 200,
+     "order": 1,
+     "perPathUs": 7941.235735
+    },
+    {
+     "workload": "ring-walks",
+     "strategy": "finite",
+     "sample": 0,
+     "ns": 1615491709,
+     "driverNs": 9808559,
+     "paths": 200,
+     "order": 2,
+     "perPathUs": 8028.415749999999
+    },
+    {
+     "workload": "ring-walks",
+     "strategy": "native-proto",
+     "sample": 0,
+     "ns": 193744958,
+     "driverNs": 11612427,
+     "paths": 200,
+     "calls": 11663,
+     "order": 3,
+     "perPathUs": 910.662655
+    },
+    {
+     "workload": "ring-walks",
+     "strategy": "histories-wasm",
+     "sample": 0,
+     "ns": 136851833,
+     "driverNs": 0,
+     "paths": 200,
+     "order": 4,
+     "perPathUs": 684.259165
+    },
+    {
+     "workload": "ring-walks",
+     "strategy": "histories-native",
+     "sample": 0,
+     "ns": 27772458,
+     "driverNs": 0,
+     "paths": 200,
+     "order": 5,
+     "perPathUs": 138.86229
+    },
+    {
+     "workload": "ring-walks",
+     "strategy": "reload",
+     "sample": 1,
+     "ns": 1699829958,
+     "driverNs": 10228725,
+     "paths": 200,
+     "order": 0,
+     "perPathUs": 8448.006165
+    },
+    {
+     "workload": "ring-walks",
+     "strategy": "finite",
+     "sample": 1,
+     "ns": 1716970500,
+     "driverNs": 10357737,
+     "paths": 200,
+     "order": 1,
+     "perPathUs": 8533.063815
+    },
+    {
+     "workload": "ring-walks",
+     "strategy": "native-proto",
+     "sample": 1,
+     "ns": 173413708,
+     "driverNs": 11050147,
+     "paths": 200,
+     "calls": 11663,
+     "order": 2,
+     "perPathUs": 811.8178049999999
+    },
+    {
+     "workload": "ring-walks",
+     "strategy": "histories-wasm",
+     "sample": 1,
+     "ns": 127835334,
+     "driverNs": 0,
+     "paths": 200,
+     "order": 3,
+     "perPathUs": 639.1766700000001
+    },
+    {
+     "workload": "ring-walks",
+     "strategy": "histories-native",
+     "sample": 1,
+     "ns": 26068125,
+     "driverNs": 0,
+     "paths": 200,
+     "order": 4,
+     "perPathUs": 130.340625
+    },
+    {
+     "workload": "ring-walks",
+     "strategy": "shared",
+     "sample": 1,
+     "ns": 260829334,
+     "driverNs": 8795479,
+     "paths": 200,
+     "order": 5,
+     "perPathUs": 1260.169275
+    },
+    {
+     "workload": "ring-walks",
+     "strategy": "finite",
+     "sample": 2,
+     "ns": 1571645125,
+     "driverNs": 9307985,
+     "paths": 200,
+     "order": 0,
+     "perPathUs": 7811.685699999999
+    },
+    {
+     "workload": "ring-walks",
+     "strategy": "native-proto",
+     "sample": 2,
+     "ns": 180500500,
+     "driverNs": 12013257,
+     "paths": 200,
+     "calls": 11663,
+     "order": 1,
+     "perPathUs": 842.436215
+    },
+    {
+     "workload": "ring-walks",
+     "strategy": "histories-wasm",
+     "sample": 2,
+     "ns": 124667541,
+     "driverNs": 0,
+     "paths": 200,
+     "order": 2,
+     "perPathUs": 623.337705
+    },
+    {
+     "workload": "ring-walks",
+     "strategy": "histories-native",
+     "sample": 2,
+     "ns": 25354833,
+     "driverNs": 0,
+     "paths": 200,
+     "order": 3,
+     "perPathUs": 126.774165
+    },
+    {
+     "workload": "ring-walks",
+     "strategy": "shared",
+     "sample": 2,
+     "ns": 267583750,
+     "driverNs": 9229073,
+     "paths": 200,
+     "order": 4,
+     "perPathUs": 1291.773385
+    },
+    {
+     "workload": "ring-walks",
+     "strategy": "reload",
+     "sample": 2,
+     "ns": 1622272041,
+     "driverNs": 9943208,
+     "paths": 200,
+     "order": 5,
+     "perPathUs": 8061.644165000001
+    },
+    {
+     "workload": "ring-walks",
+     "strategy": "native-proto",
+     "sample": 3,
+     "ns": 222449000,
+     "driverNs": 12046230,
+     "paths": 200,
+     "calls": 11663,
+     "order": 0,
+     "perPathUs": 1052.01385
+    },
+    {
+     "workload": "ring-walks",
+     "strategy": "histories-wasm",
+     "sample": 3,
+     "ns": 184030458,
+     "driverNs": 0,
+     "paths": 200,
+     "order": 1,
+     "perPathUs": 920.1522900000001
+    },
+    {
+     "workload": "ring-walks",
+     "strategy": "histories-native",
+     "sample": 3,
+     "ns": 26194209,
+     "driverNs": 0,
+     "paths": 200,
+     "order": 2,
+     "perPathUs": 130.971045
+    },
+    {
+     "workload": "ring-walks",
+     "strategy": "shared",
+     "sample": 3,
+     "ns": 275977833,
+     "driverNs": 9606468,
+     "paths": 200,
+     "order": 3,
+     "perPathUs": 1331.8568249999998
+    },
+    {
+     "workload": "ring-walks",
+     "strategy": "reload",
+     "sample": 3,
+     "ns": 1700300916,
+     "driverNs": 10122221,
+     "paths": 200,
+     "order": 4,
+     "perPathUs": 8450.893475
+    },
+    {
+     "workload": "ring-walks",
+     "strategy": "finite",
+     "sample": 3,
+     "ns": 1675308416,
+     "driverNs": 18793234,
+     "paths": 200,
+     "order": 5,
+     "perPathUs": 8282.57591
+    },
+    {
+     "workload": "ring-walks",
+     "strategy": "histories-wasm",
+     "sample": 4,
+     "ns": 123019292,
+     "driverNs": 0,
+     "paths": 200,
+     "order": 0,
+     "perPathUs": 615.09646
+    },
+    {
+     "workload": "ring-walks",
+     "strategy": "histories-native",
+     "sample": 4,
+     "ns": 25758208,
+     "driverNs": 0,
+     "paths": 200,
+     "order": 1,
+     "perPathUs": 128.79103999999998
+    },
+    {
+     "workload": "ring-walks",
+     "strategy": "shared",
+     "sample": 4,
+     "ns": 257655875,
+     "driverNs": 8892164,
+     "paths": 200,
+     "order": 2,
+     "perPathUs": 1243.818555
+    },
+    {
+     "workload": "ring-walks",
+     "strategy": "reload",
+     "sample": 4,
+     "ns": 1570957125,
+     "driverNs": 10940404,
+     "paths": 200,
+     "order": 3,
+     "perPathUs": 7800.083605
+    },
+    {
+     "workload": "ring-walks",
+     "strategy": "finite",
+     "sample": 4,
+     "ns": 1672447959,
+     "driverNs": 10290181,
+     "paths": 200,
+     "order": 4,
+     "perPathUs": 8310.78889
+    },
+    {
+     "workload": "ring-walks",
+     "strategy": "native-proto",
+     "sample": 4,
+     "ns": 276242792,
+     "driverNs": 12531007,
+     "paths": 200,
+     "calls": 11663,
+     "order": 5,
+     "perPathUs": 1318.5589249999998
+    },
+    {
+     "workload": "ring-walks",
+     "strategy": "histories-native",
+     "sample": 5,
+     "ns": 26276708,
+     "driverNs": 0,
+     "paths": 200,
+     "order": 0,
+     "perPathUs": 131.38353999999998
+    },
+    {
+     "workload": "ring-walks",
+     "strategy": "shared",
+     "sample": 5,
+     "ns": 280888709,
+     "driverNs": 9763694,
+     "paths": 200,
+     "order": 1,
+     "perPathUs": 1355.6250750000002
+    },
+    {
+     "workload": "ring-walks",
+     "strategy": "reload",
+     "sample": 5,
+     "ns": 1717712542,
+     "driverNs": 10112870,
+     "paths": 200,
+     "order": 2,
+     "perPathUs": 8537.99836
+    },
+    {
+     "workload": "ring-walks",
+     "strategy": "finite",
+     "sample": 5,
+     "ns": 1712802167,
+     "driverNs": 10002796,
+     "paths": 200,
+     "order": 3,
+     "perPathUs": 8513.996855
+    },
+    {
+     "workload": "ring-walks",
+     "strategy": "native-proto",
+     "sample": 5,
+     "ns": 211382834,
+     "driverNs": 12538288,
+     "paths": 200,
+     "calls": 11663,
+     "order": 4,
+     "perPathUs": 994.22273
+    },
+    {
+     "workload": "ring-walks",
+     "strategy": "histories-wasm",
+     "sample": 5,
+     "ns": 144829500,
+     "driverNs": 0,
+     "paths": 200,
+     "order": 5,
+     "perPathUs": 724.1475
+    },
+    {
+     "workload": "ring-walks",
+     "strategy": "shared",
+     "sample": 6,
+     "ns": 288633208,
+     "driverNs": 9920373,
+     "paths": 200,
+     "order": 0,
+     "perPathUs": 1393.5641750000002
+    },
+    {
+     "workload": "ring-walks",
+     "strategy": "reload",
+     "sample": 6,
+     "ns": 1778252333,
+     "driverNs": 10398358,
+     "paths": 200,
+     "order": 1,
+     "perPathUs": 8839.269875
+    },
+    {
+     "workload": "ring-walks",
+     "strategy": "finite",
+     "sample": 6,
+     "ns": 1830519708,
+     "driverNs": 12683914,
+     "paths": 200,
+     "order": 2,
+     "perPathUs": 9089.17897
+    },
+    {
+     "workload": "ring-walks",
+     "strategy": "native-proto",
+     "sample": 6,
+     "ns": 314945709,
+     "driverNs": 16451616,
+     "paths": 200,
+     "calls": 11663,
+     "order": 3,
+     "perPathUs": 1492.4704649999999
+    },
+    {
+     "workload": "ring-walks",
+     "strategy": "histories-wasm",
+     "sample": 6,
+     "ns": 128236875,
+     "driverNs": 0,
+     "paths": 200,
+     "order": 4,
+     "perPathUs": 641.184375
+    },
+    {
+     "workload": "ring-walks",
+     "strategy": "histories-native",
+     "sample": 6,
+     "ns": 26855250,
+     "driverNs": 0,
+     "paths": 200,
+     "order": 5,
+     "perPathUs": 134.27625
+    },
+    {
+     "workload": "ring-walks",
+     "strategy": "reload",
+     "sample": 7,
+     "ns": 1686454375,
+     "driverNs": 10341303,
+     "paths": 200,
+     "order": 0,
+     "perPathUs": 8380.56536
+    },
+    {
+     "workload": "ring-walks",
+     "strategy": "finite",
+     "sample": 7,
+     "ns": 1681670917,
+     "driverNs": 10124013,
+     "paths": 200,
+     "order": 1,
+     "perPathUs": 8357.73452
+    },
+    {
+     "workload": "ring-walks",
+     "strategy": "native-proto",
+     "sample": 7,
+     "ns": 221956500,
+     "driverNs": 13329374,
+     "paths": 200,
+     "calls": 11663,
+     "order": 2,
+     "perPathUs": 1043.13563
+    },
+    {
+     "workload": "ring-walks",
+     "strategy": "histories-wasm",
+     "sample": 7,
+     "ns": 211343875,
+     "driverNs": 0,
+     "paths": 200,
+     "order": 3,
+     "perPathUs": 1056.719375
+    },
+    {
+     "workload": "ring-walks",
+     "strategy": "histories-native",
+     "sample": 7,
+     "ns": 44869958,
+     "driverNs": 0,
+     "paths": 200,
+     "order": 4,
+     "perPathUs": 224.34978999999998
+    },
+    {
+     "workload": "ring-walks",
+     "strategy": "shared",
+     "sample": 7,
+     "ns": 528532792,
+     "driverNs": 16673519,
+     "paths": 200,
+     "order": 5,
+     "perPathUs": 2559.296365
+    },
+    {
+     "workload": "ring-walks",
+     "strategy": "finite",
+     "sample": 8,
+     "ns": 2007044958,
+     "driverNs": 12359258,
+     "paths": 200,
+     "order": 0,
+     "perPathUs": 9973.4285
+    },
+    {
+     "workload": "ring-walks",
+     "strategy": "native-proto",
+     "sample": 8,
+     "ns": 214630209,
+     "driverNs": 12746416,
+     "paths": 200,
+     "calls": 11663,
+     "order": 1,
+     "perPathUs": 1009.4189650000001
+    },
+    {
+     "workload": "ring-walks",
+     "strategy": "histories-wasm",
+     "sample": 8,
+     "ns": 144884125,
+     "driverNs": 0,
+     "paths": 200,
+     "order": 2,
+     "perPathUs": 724.420625
+    },
+    {
+     "workload": "ring-walks",
+     "strategy": "histories-native",
+     "sample": 8,
+     "ns": 25879584,
+     "driverNs": 0,
+     "paths": 200,
+     "order": 3,
+     "perPathUs": 129.39792
+    },
+    {
+     "workload": "ring-walks",
+     "strategy": "shared",
+     "sample": 8,
+     "ns": 316933250,
+     "driverNs": 10642711,
+     "paths": 200,
+     "order": 4,
+     "perPathUs": 1531.452695
+    },
+    {
+     "workload": "ring-walks",
+     "strategy": "reload",
+     "sample": 8,
+     "ns": 1850898500,
+     "driverNs": 12017711,
+     "paths": 200,
+     "order": 5,
+     "perPathUs": 9194.403945
+    },
+    {
+     "workload": "ring-walks",
+     "strategy": "native-proto",
+     "sample": 9,
+     "ns": 177006125,
+     "driverNs": 11182068,
+     "paths": 200,
+     "calls": 11663,
+     "order": 0,
+     "perPathUs": 829.120285
+    },
+    {
+     "workload": "ring-walks",
+     "strategy": "histories-wasm",
+     "sample": 9,
+     "ns": 125200750,
+     "driverNs": 0,
+     "paths": 200,
+     "order": 1,
+     "perPathUs": 626.00375
+    },
+    {
+     "workload": "ring-walks",
+     "strategy": "histories-native",
+     "sample": 9,
+     "ns": 25809791,
+     "driverNs": 0,
+     "paths": 200,
+     "order": 2,
+     "perPathUs": 129.048955
+    },
+    {
+     "workload": "ring-walks",
+     "strategy": "shared",
+     "sample": 9,
+     "ns": 326389083,
+     "driverNs": 12152847,
+     "paths": 200,
+     "order": 3,
+     "perPathUs": 1571.1811799999998
+    },
+    {
+     "workload": "ring-walks",
+     "strategy": "reload",
+     "sample": 9,
+     "ns": 1582839791,
+     "driverNs": 9661491,
+     "paths": 200,
+     "order": 4,
+     "perPathUs": 7865.891500000001
+    },
+    {
+     "workload": "ring-walks",
+     "strategy": "finite",
+     "sample": 9,
+     "ns": 1654467042,
+     "driverNs": 10043712,
+     "paths": 200,
+     "order": 5,
+     "perPathUs": 8222.11665
+    },
+    {
+     "workload": "ring-negative",
+     "strategy": "shared",
+     "sample": 0,
+     "ns": 57736958,
+     "driverNs": 923253,
+     "paths": 200,
+     "order": 0,
+     "perPathUs": 284.068525
+    },
+    {
+     "workload": "ring-negative",
+     "strategy": "reload",
+     "sample": 0,
+     "ns": 1320464458,
+     "driverNs": 1021610,
+     "paths": 200,
+     "order": 1,
+     "perPathUs": 6597.21424
+    },
+    {
+     "workload": "ring-negative",
+     "strategy": "finite",
+     "sample": 0,
+     "ns": 1378156292,
+     "driverNs": 1189863,
+     "paths": 200,
+     "order": 2,
+     "perPathUs": 6884.832145
+    },
+    {
+     "workload": "ring-negative",
+     "strategy": "native-proto",
+     "sample": 0,
+     "ns": 28148417,
+     "driverNs": 1226162,
+     "paths": 200,
+     "calls": 1379,
+     "order": 3,
+     "perPathUs": 134.611275
+    },
+    {
+     "workload": "ring-negative",
+     "strategy": "histories-wasm",
+     "sample": 0,
+     "ns": 20680625,
+     "driverNs": 0,
+     "paths": 200,
+     "order": 4,
+     "perPathUs": 103.403125
+    },
+    {
+     "workload": "ring-negative",
+     "strategy": "histories-native",
+     "sample": 0,
+     "ns": 3958083,
+     "driverNs": 0,
+     "paths": 200,
+     "order": 5,
+     "perPathUs": 19.790415
+    },
+    {
+     "workload": "ring-negative",
+     "strategy": "reload",
+     "sample": 1,
+     "ns": 1383310667,
+     "driverNs": 1130740,
+     "paths": 200,
+     "order": 0,
+     "perPathUs": 6910.899635
+    },
+    {
+     "workload": "ring-negative",
+     "strategy": "finite",
+     "sample": 1,
+     "ns": 1423778958,
+     "driverNs": 1342122,
+     "paths": 200,
+     "order": 1,
+     "perPathUs": 7112.184179999999
+    },
+    {
+     "workload": "ring-negative",
+     "strategy": "native-proto",
+     "sample": 1,
+     "ns": 32435125,
+     "driverNs": 1187962,
+     "paths": 200,
+     "calls": 1379,
+     "order": 2,
+     "perPathUs": 156.235815
+    },
+    {
+     "workload": "ring-negative",
+     "strategy": "histories-wasm",
+     "sample": 1,
+     "ns": 20241833,
+     "driverNs": 0,
+     "paths": 200,
+     "order": 3,
+     "perPathUs": 101.209165
+    },
+    {
+     "workload": "ring-negative",
+     "strategy": "histories-native",
+     "sample": 1,
+     "ns": 4277875,
+     "driverNs": 0,
+     "paths": 200,
+     "order": 4,
+     "perPathUs": 21.389375
+    },
+    {
+     "workload": "ring-negative",
+     "strategy": "shared",
+     "sample": 1,
+     "ns": 58432000,
+     "driverNs": 920105,
+     "paths": 200,
+     "order": 5,
+     "perPathUs": 287.55947499999996
+    },
+    {
+     "workload": "ring-negative",
+     "strategy": "finite",
+     "sample": 2,
+     "ns": 1521396416,
+     "driverNs": 1231870,
+     "paths": 200,
+     "order": 0,
+     "perPathUs": 7600.822730000001
+    },
+    {
+     "workload": "ring-negative",
+     "strategy": "native-proto",
+     "sample": 2,
+     "ns": 57523458,
+     "driverNs": 1712072,
+     "paths": 200,
+     "calls": 1379,
+     "order": 1,
+     "perPathUs": 279.05692999999997
+    },
+    {
+     "workload": "ring-negative",
+     "strategy": "histories-wasm",
+     "sample": 2,
+     "ns": 20301709,
+     "driverNs": 0,
+     "paths": 200,
+     "order": 2,
+     "perPathUs": 101.508545
+    },
+    {
+     "workload": "ring-negative",
+     "strategy": "histories-native",
+     "sample": 2,
+     "ns": 4318917,
+     "driverNs": 0,
+     "paths": 200,
+     "order": 3,
+     "perPathUs": 21.594585000000002
+    },
+    {
+     "workload": "ring-negative",
+     "strategy": "shared",
+     "sample": 2,
+     "ns": 61734917,
+     "driverNs": 946025,
+     "paths": 200,
+     "order": 4,
+     "perPathUs": 303.94446
+    },
+    {
+     "workload": "ring-negative",
+     "strategy": "reload",
+     "sample": 2,
+     "ns": 1393799167,
+     "driverNs": 1291467,
+     "paths": 200,
+     "order": 5,
+     "perPathUs": 6962.5385
+    },
+    {
+     "workload": "ring-negative",
+     "strategy": "native-proto",
+     "sample": 3,
+     "ns": 38175708,
+     "driverNs": 1239622,
+     "paths": 200,
+     "calls": 1379,
+     "order": 0,
+     "perPathUs": 184.68043
+    },
+    {
+     "workload": "ring-negative",
+     "strategy": "histories-wasm",
+     "sample": 3,
+     "ns": 21008750,
+     "driverNs": 0,
+     "paths": 200,
+     "order": 1,
+     "perPathUs": 105.04375
+    },
+    {
+     "workload": "ring-negative",
+     "strategy": "histories-native",
+     "sample": 3,
+     "ns": 4596500,
+     "driverNs": 0,
+     "paths": 200,
+     "order": 2,
+     "perPathUs": 22.9825
+    },
+    {
+     "workload": "ring-negative",
+     "strategy": "shared",
+     "sample": 3,
+     "ns": 58801750,
+     "driverNs": 906753,
+     "paths": 200,
+     "order": 3,
+     "perPathUs": 289.474985
+    },
+    {
+     "workload": "ring-negative",
+     "strategy": "reload",
+     "sample": 3,
+     "ns": 1689983792,
+     "driverNs": 1814060,
+     "paths": 200,
+     "order": 4,
+     "perPathUs": 8440.84866
+    },
+    {
+     "workload": "ring-negative",
+     "strategy": "finite",
+     "sample": 3,
+     "ns": 1791549541,
+     "driverNs": 1750300,
+     "paths": 200,
+     "order": 5,
+     "perPathUs": 8948.996205
+    },
+    {
+     "workload": "ring-negative",
+     "strategy": "histories-wasm",
+     "sample": 4,
+     "ns": 19160125,
+     "driverNs": 0,
+     "paths": 200,
+     "order": 0,
+     "perPathUs": 95.800625
+    },
+    {
+     "workload": "ring-negative",
+     "strategy": "histories-native",
+     "sample": 4,
+     "ns": 3959125,
+     "driverNs": 0,
+     "paths": 200,
+     "order": 1,
+     "perPathUs": 19.795625
+    },
+    {
+     "workload": "ring-negative",
+     "strategy": "shared",
+     "sample": 4,
+     "ns": 61317500,
+     "driverNs": 992644,
+     "paths": 200,
+     "order": 2,
+     "perPathUs": 301.62428
+    },
+    {
+     "workload": "ring-negative",
+     "strategy": "reload",
+     "sample": 4,
+     "ns": 1547508167,
+     "driverNs": 1169474,
+     "paths": 200,
+     "order": 3,
+     "perPathUs": 7731.693465
+    },
+    {
+     "workload": "ring-negative",
+     "strategy": "finite",
+     "sample": 4,
+     "ns": 1666413000,
+     "driverNs": 1568801,
+     "paths": 200,
+     "order": 4,
+     "perPathUs": 8324.220995
+    },
+    {
+     "workload": "ring-negative",
+     "strategy": "native-proto",
+     "sample": 4,
+     "ns": 29284125,
+     "driverNs": 1189540,
+     "paths": 200,
+     "calls": 1379,
+     "order": 5,
+     "perPathUs": 140.472925
+    },
+    {
+     "workload": "ring-negative",
+     "strategy": "histories-native",
+     "sample": 5,
+     "ns": 4775000,
+     "driverNs": 0,
+     "paths": 200,
+     "order": 0,
+     "perPathUs": 23.875
+    },
+    {
+     "workload": "ring-negative",
+     "strategy": "shared",
+     "sample": 5,
+     "ns": 64697041,
+     "driverNs": 1012700,
+     "paths": 200,
+     "order": 1,
+     "perPathUs": 318.421705
+    },
+    {
+     "workload": "ring-negative",
+     "strategy": "reload",
+     "sample": 5,
+     "ns": 1715708708,
+     "driverNs": 1343659,
+     "paths": 200,
+     "order": 2,
+     "perPathUs": 8571.825245
+    },
+    {
+     "workload": "ring-negative",
+     "strategy": "finite",
+     "sample": 5,
+     "ns": 2136414208,
+     "driverNs": 3704785,
+     "paths": 200,
+     "order": 3,
+     "perPathUs": 10663.547115
+    },
+    {
+     "workload": "ring-negative",
+     "strategy": "native-proto",
+     "sample": 5,
+     "ns": 76125917,
+     "driverNs": 2403194,
+     "paths": 200,
+     "calls": 1379,
+     "order": 4,
+     "perPathUs": 368.613615
+    },
+    {
+     "workload": "ring-negative",
+     "strategy": "histories-wasm",
+     "sample": 5,
+     "ns": 33004708,
+     "driverNs": 0,
+     "paths": 200,
+     "order": 5,
+     "perPathUs": 165.02354
+    },
+    {
+     "workload": "ring-negative",
+     "strategy": "shared",
+     "sample": 6,
+     "ns": 103267417,
+     "driverNs": 1760580,
+     "paths": 200,
+     "order": 0,
+     "perPathUs": 507.534185
+    },
+    {
+     "workload": "ring-negative",
+     "strategy": "reload",
+     "sample": 6,
+     "ns": 1943013000,
+     "driverNs": 1753643,
+     "paths": 200,
+     "order": 1,
+     "perPathUs": 9706.296785
+    },
+    {
+     "workload": "ring-negative",
+     "strategy": "finite",
+     "sample": 6,
+     "ns": 1770880917,
+     "driverNs": 2239922,
+     "paths": 200,
+     "order": 2,
+     "perPathUs": 8843.204975
+    },
+    {
+     "workload": "ring-negative",
+     "strategy": "native-proto",
+     "sample": 6,
+     "ns": 115401083,
+     "driverNs": 2920421,
+     "paths": 200,
+     "calls": 1379,
+     "order": 3,
+     "perPathUs": 562.40331
+    },
+    {
+     "workload": "ring-negative",
+     "strategy": "histories-wasm",
+     "sample": 6,
+     "ns": 29902334,
+     "driverNs": 0,
+     "paths": 200,
+     "order": 4,
+     "perPathUs": 149.51166999999998
+    },
+    {
+     "workload": "ring-negative",
+     "strategy": "histories-native",
+     "sample": 6,
+     "ns": 5009625,
+     "driverNs": 0,
+     "paths": 200,
+     "order": 5,
+     "perPathUs": 25.048125
+    },
+    {
+     "workload": "ring-negative",
+     "strategy": "reload",
+     "sample": 7,
+     "ns": 2930444167,
+     "driverNs": 4000407,
+     "paths": 200,
+     "order": 0,
+     "perPathUs": 14632.218799999999
+    },
+    {
+     "workload": "ring-negative",
+     "strategy": "finite",
+     "sample": 7,
+     "ns": 3469666709,
+     "driverNs": 15554376,
+     "paths": 200,
+     "order": 1,
+     "perPathUs": 17270.561665
+    },
+    {
+     "workload": "ring-negative",
+     "strategy": "native-proto",
+     "sample": 7,
+     "ns": 195823333,
+     "driverNs": 3196623,
+     "paths": 200,
+     "calls": 1379,
+     "order": 2,
+     "perPathUs": 963.13355
+    },
+    {
+     "workload": "ring-negative",
+     "strategy": "histories-wasm",
+     "sample": 7,
+     "ns": 40140583,
+     "driverNs": 0,
+     "paths": 200,
+     "order": 3,
+     "perPathUs": 200.702915
+    },
+    {
+     "workload": "ring-negative",
+     "strategy": "histories-native",
+     "sample": 7,
+     "ns": 15284458,
+     "driverNs": 0,
+     "paths": 200,
+     "order": 4,
+     "perPathUs": 76.42229
+    },
+    {
+     "workload": "ring-negative",
+     "strategy": "shared",
+     "sample": 7,
+     "ns": 107082666,
+     "driverNs": 1730811,
+     "paths": 200,
+     "order": 5,
+     "perPathUs": 526.759275
+    },
+    {
+     "workload": "ring-negative",
+     "strategy": "finite",
+     "sample": 8,
+     "ns": 3616570708,
+     "driverNs": 5559700,
+     "paths": 200,
+     "order": 0,
+     "perPathUs": 18055.05504
+    },
+    {
+     "workload": "ring-negative",
+     "strategy": "native-proto",
+     "sample": 8,
+     "ns": 277955167,
+     "driverNs": 5763119,
+     "paths": 200,
+     "calls": 1379,
+     "order": 1,
+     "perPathUs": 1360.96024
+    },
+    {
+     "workload": "ring-negative",
+     "strategy": "histories-wasm",
+     "sample": 8,
+     "ns": 28361583,
+     "driverNs": 0,
+     "paths": 200,
+     "order": 2,
+     "perPathUs": 141.80791499999998
+    },
+    {
+     "workload": "ring-negative",
+     "strategy": "histories-native",
+     "sample": 8,
+     "ns": 6331000,
+     "driverNs": 0,
+     "paths": 200,
+     "order": 3,
+     "perPathUs": 31.655
+    },
+    {
+     "workload": "ring-negative",
+     "strategy": "shared",
+     "sample": 8,
+     "ns": 137879625,
+     "driverNs": 2117329,
+     "paths": 200,
+     "order": 4,
+     "perPathUs": 678.81148
+    },
+    {
+     "workload": "ring-negative",
+     "strategy": "reload",
+     "sample": 8,
+     "ns": 3413312625,
+     "driverNs": 4446335,
+     "paths": 200,
+     "order": 5,
+     "perPathUs": 17044.33145
+    },
+    {
+     "workload": "ring-negative",
+     "strategy": "native-proto",
+     "sample": 9,
+     "ns": 106000084,
+     "driverNs": 3201418,
+     "paths": 200,
+     "calls": 1379,
+     "order": 0,
+     "perPathUs": 513.99333
+    },
+    {
+     "workload": "ring-negative",
+     "strategy": "histories-wasm",
+     "sample": 9,
+     "ns": 36847375,
+     "driverNs": 0,
+     "paths": 200,
+     "order": 1,
+     "perPathUs": 184.236875
+    },
+    {
+     "workload": "ring-negative",
+     "strategy": "histories-native",
+     "sample": 9,
+     "ns": 7515166,
+     "driverNs": 0,
+     "paths": 200,
+     "order": 2,
+     "perPathUs": 37.57583
+    },
+    {
+     "workload": "ring-negative",
+     "strategy": "shared",
+     "sample": 9,
+     "ns": 102392584,
+     "driverNs": 1923829,
+     "paths": 200,
+     "order": 3,
+     "perPathUs": 502.34377500000005
+    },
+    {
+     "workload": "ring-negative",
+     "strategy": "reload",
+     "sample": 9,
+     "ns": 2004140000,
+     "driverNs": 1621207,
+     "paths": 200,
+     "order": 4,
+     "perPathUs": 10012.593965
+    },
+    {
+     "workload": "ring-negative",
+     "strategy": "finite",
+     "sample": 9,
+     "ns": 1456291625,
+     "driverNs": 1011333,
+     "paths": 200,
+     "order": 5,
+     "perPathUs": 7276.401459999999
+    }
+   ],
+   "workloads": [
+    {
+     "name": "counter-edges",
+     "paths": 10,
+     "actions": 25,
+     "exchanges": 47,
+     "statuses": {
+      "matched": 10
+     },
+     "digests": {
+      "finite": "7d69ec10edcb1fa448a060dff1a263a1594b10db9e1c6a85e7694c3d5ad0f65e",
+      "histories-native": "7d69ec10edcb1fa448a060dff1a263a1594b10db9e1c6a85e7694c3d5ad0f65e",
+      "histories-wasm": "7d69ec10edcb1fa448a060dff1a263a1594b10db9e1c6a85e7694c3d5ad0f65e",
+      "native-proto": "7d69ec10edcb1fa448a060dff1a263a1594b10db9e1c6a85e7694c3d5ad0f65e",
+      "new-core": "7d69ec10edcb1fa448a060dff1a263a1594b10db9e1c6a85e7694c3d5ad0f65e",
+      "reload": "7d69ec10edcb1fa448a060dff1a263a1594b10db9e1c6a85e7694c3d5ad0f65e",
+      "shared": "7d69ec10edcb1fa448a060dff1a263a1594b10db9e1c6a85e7694c3d5ad0f65e"
+     }
+    },
+    {
+     "name": "counter-walks",
+     "paths": 200,
+     "actions": 4823,
+     "exchanges": 5225,
+     "statuses": {
+      "matched": 200
+     },
+     "digests": {
+      "finite": "3c086c933af0aa42184fe66291f94cda1bf0559e4f8b66e0c0c31609a208378a",
+      "histories-native": "3c086c933af0aa42184fe66291f94cda1bf0559e4f8b66e0c0c31609a208378a",
+      "histories-wasm": "3c086c933af0aa42184fe66291f94cda1bf0559e4f8b66e0c0c31609a208378a",
+      "native-proto": "3c086c933af0aa42184fe66291f94cda1bf0559e4f8b66e0c0c31609a208378a",
+      "reload": "3c086c933af0aa42184fe66291f94cda1bf0559e4f8b66e0c0c31609a208378a",
+      "shared": "3c086c933af0aa42184fe66291f94cda1bf0559e4f8b66e0c0c31609a208378a"
+     }
+    },
+    {
+     "name": "ring-walks",
+     "paths": 200,
+     "actions": 11261,
+     "exchanges": 11663,
+     "statuses": {
+      "matched": 200
+     },
+     "digests": {
+      "finite": "d8c57c4449b7f6c47e6f1dfcab830d8b0a1e2e8296709b9f9a9bd0984f326189",
+      "histories-native": "d8c57c4449b7f6c47e6f1dfcab830d8b0a1e2e8296709b9f9a9bd0984f326189",
+      "histories-wasm": "d8c57c4449b7f6c47e6f1dfcab830d8b0a1e2e8296709b9f9a9bd0984f326189",
+      "native-proto": "d8c57c4449b7f6c47e6f1dfcab830d8b0a1e2e8296709b9f9a9bd0984f326189",
+      "reload": "d8c57c4449b7f6c47e6f1dfcab830d8b0a1e2e8296709b9f9a9bd0984f326189",
+      "shared": "d8c57c4449b7f6c47e6f1dfcab830d8b0a1e2e8296709b9f9a9bd0984f326189"
+     }
+    },
+    {
+     "name": "ring-negative",
+     "paths": 200,
+     "actions": 11261,
+     "exchanges": 1379,
+     "statuses": {
+      "mismatch": 200
+     },
+     "digests": {
+      "finite": "73a069a350a6d7226112fe74f9579d076eec3ad1eef99862d61a29a17178cccb",
+      "histories-native": "73a069a350a6d7226112fe74f9579d076eec3ad1eef99862d61a29a17178cccb",
+      "histories-wasm": "73a069a350a6d7226112fe74f9579d076eec3ad1eef99862d61a29a17178cccb",
+      "native-proto": "73a069a350a6d7226112fe74f9579d076eec3ad1eef99862d61a29a17178cccb",
+      "reload": "73a069a350a6d7226112fe74f9579d076eec3ad1eef99862d61a29a17178cccb",
+      "shared": "73a069a350a6d7226112fe74f9579d076eec3ad1eef99862d61a29a17178cccb"
+     }
+    }
+   ]
+  },
+  "warmRace": {
+   "fixed": [
+    {
+     "calls": 100,
+     "core": "wasm",
+     "ns": 5572209,
+     "sample": 0
+    },
+    {
+     "calls": 100,
+     "core": "wasm",
+     "ns": 5349042,
+     "sample": 1
+    },
+    {
+     "calls": 100,
+     "core": "wasm",
+     "ns": 5870708,
+     "sample": 2
+    },
+    {
+     "calls": 100,
+     "core": "wasm",
+     "ns": 5434542,
+     "sample": 3
+    },
+    {
+     "calls": 100,
+     "core": "wasm",
+     "ns": 5795458,
+     "sample": 4
+    }
+   ],
+   "mode": "warm",
+   "race": true,
+   "samples": [
+    {
+     "workload": "counter-walks",
+     "strategy": "shared",
+     "sample": 0,
+     "ns": 710653667,
+     "driverNs": 63967496,
+     "paths": 200,
+     "order": 0,
+     "perPathUs": 3233.430855
+    },
+    {
+     "workload": "counter-walks",
+     "strategy": "shared",
+     "sample": 1,
+     "ns": 849799083,
+     "driverNs": 72672698,
+     "paths": 200,
+     "order": 0,
+     "perPathUs": 3885.631925
+    },
+    {
+     "workload": "counter-walks",
+     "strategy": "shared",
+     "sample": 2,
+     "ns": 1559482500,
+     "driverNs": 99890680,
+     "paths": 200,
+     "order": 0,
+     "perPathUs": 7297.9591
+    },
+    {
+     "workload": "counter-walks",
+     "strategy": "shared",
+     "sample": 3,
+     "ns": 929787458,
+     "driverNs": 81522866,
+     "paths": 200,
+     "order": 0,
+     "perPathUs": 4241.3229599999995
+    },
+    {
+     "workload": "counter-walks",
+     "strategy": "shared",
+     "sample": 4,
+     "ns": 788074334,
+     "driverNs": 71808018,
+     "paths": 200,
+     "order": 0,
+     "perPathUs": 3581.33158
+    },
+    {
+     "workload": "ring-walks",
+     "strategy": "shared",
+     "sample": 0,
+     "ns": 1800633916,
+     "driverNs": 162525985,
+     "paths": 200,
+     "order": 0,
+     "perPathUs": 8190.5396550000005
+    },
+    {
+     "workload": "ring-walks",
+     "strategy": "shared",
+     "sample": 1,
+     "ns": 1744888833,
+     "driverNs": 153774447,
+     "paths": 200,
+     "order": 0,
+     "perPathUs": 7955.57193
+    },
+    {
+     "workload": "ring-walks",
+     "strategy": "shared",
+     "sample": 2,
+     "ns": 1819049750,
+     "driverNs": 151226987,
+     "paths": 200,
+     "order": 0,
+     "perPathUs": 8339.113815
+    },
+    {
+     "workload": "ring-walks",
+     "strategy": "shared",
+     "sample": 3,
+     "ns": 1657804375,
+     "driverNs": 151061681,
+     "paths": 200,
+     "order": 0,
+     "perPathUs": 7533.71347
+    },
+    {
+     "workload": "ring-walks",
+     "strategy": "shared",
+     "sample": 4,
+     "ns": 1610352958,
+     "driverNs": 144896499,
+     "paths": 200,
+     "order": 0,
+     "perPathUs": 7327.282295
+    }
+   ],
+   "workloads": [
+    {
+     "name": "counter-walks",
+     "paths": 200,
+     "actions": 4823,
+     "exchanges": 0,
+     "statuses": {
+      "matched": 200
+     },
+     "digests": {
+      "shared": "3c086c933af0aa42184fe66291f94cda1bf0559e4f8b66e0c0c31609a208378a"
+     }
+    },
+    {
+     "name": "ring-walks",
+     "paths": 200,
+     "actions": 11261,
+     "exchanges": 0,
+     "statuses": {
+      "matched": 200
+     },
+     "digests": {
+      "shared": "d8c57c4449b7f6c47e6f1dfcab830d8b0a1e2e8296709b9f9a9bd0984f326189"
+     }
+    }
+   ]
+  }
+ }
+}

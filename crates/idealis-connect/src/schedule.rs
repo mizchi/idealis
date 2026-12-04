@@ -89,6 +89,6 @@ impl Schedule {
             min_length: 0,
             max_length: operation_count,
         }
-        .normalize()
+        .normalize(&crate::Limits::default())
     }
 }

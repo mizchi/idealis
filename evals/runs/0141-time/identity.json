@@ -1,0 +1,242 @@
+[
+  {
+    "k": 50,
+    "n": 10000,
+    "model": "repro_const_op",
+    "side": "before",
+    "status": "complete",
+    "states": 40001,
+    "generated": 159989,
+    "work": 29420370
+  },
+  {
+    "k": 50,
+    "n": 10000,
+    "model": "repro_const_op",
+    "side": "after",
+    "status": "complete",
+    "states": 40001,
+    "generated": 159989,
+    "work": 20100308
+  },
+  {
+    "k": 50,
+    "n": 10000,
+    "model": "repro_strings",
+    "side": "before",
+    "status": "complete",
+    "states": 40001,
+    "generated": 159989,
+    "work": 20100285
+  },
+  {
+    "k": 50,
+    "n": 10000,
+    "model": "repro_strings",
+    "side": "after",
+    "status": "complete",
+    "states": 40001,
+    "generated": 159989,
+    "work": 20100285
+  },
+  {
+    "k": 50,
+    "n": 30000,
+    "model": "repro_const_op",
+    "side": "before",
+    "status": "complete",
+    "states": 120001,
+    "generated": 479989,
+    "work": 88260370
+  },
+  {
+    "k": 50,
+    "n": 30000,
+    "model": "repro_const_op",
+    "side": "after",
+    "status": "complete",
+    "states": 120001,
+    "generated": 479989,
+    "work": 60300308
+  },
+  {
+    "k": 50,
+    "n": 30000,
+    "model": "repro_strings",
+    "side": "before",
+    "status": "complete",
+    "states": 120001,
+    "generated": 479989,
+    "work": 60300285
+  },
+  {
+    "k": 50,
+    "n": 30000,
+    "model": "repro_strings",
+    "side": "after",
+    "status": "complete",
+    "states": 120001,
+    "generated": 479989,
+    "work": 60300285
+  },
+  {
+    "k": 100,
+    "n": 10000,
+    "model": "repro_const_op",
+    "side": "before",
+    "status": "complete",
+    "states": 40001,
+    "generated": 159989,
+    "work": 57920770
+  },
+  {
+    "k": 100,
+    "n": 10000,
+    "model": "repro_const_op",
+    "side": "after",
+    "status": "complete",
+    "states": 40001,
+    "generated": 159989,
+    "work": 39600608
+  },
+  {
+    "k": 100,
+    "n": 10000,
+    "model": "repro_strings",
+    "side": "before",
+    "status": "complete",
+    "states": 40001,
+    "generated": 159989,
+    "work": 39600585
+  },
+  {
+    "k": 100,
+    "n": 10000,
+    "model": "repro_strings",
+    "side": "after",
+    "status": "complete",
+    "states": 40001,
+    "generated": 159989,
+    "work": 39600585
+  },
+  {
+    "k": 100,
+    "n": 30000,
+    "model": "repro_const_op",
+    "side": "before",
+    "status": "complete",
+    "states": 120001,
+    "generated": 479989,
+    "work": 173760770
+  },
+  {
+    "k": 100,
+    "n": 30000,
+    "model": "repro_const_op",
+    "side": "after",
+    "status": "complete",
+    "states": 120001,
+    "generated": 479989,
+    "work": 118800608
+  },
+  {
+    "k": 100,
+    "n": 30000,
+    "model": "repro_strings",
+    "side": "before",
+    "status": "complete",
+    "states": 120001,
+    "generated": 479989,
+    "work": 118800585
+  },
+  {
+    "k": 100,
+    "n": 30000,
+    "model": "repro_strings",
+    "side": "after",
+    "status": "complete",
+    "states": 120001,
+    "generated": 479989,
+    "work": 118800585
+  },
+  {
+    "k": 200,
+    "n": 10000,
+    "model": "repro_const_op",
+    "side": "before",
+    "status": "complete",
+    "states": 40001,
+    "generated": 159989,
+    "work": 114921570
+  },
+  {
+    "k": 200,
+    "n": 10000,
+    "model": "repro_const_op",
+    "side": "after",
+    "status": "complete",
+    "states": 40001,
+    "generated": 159989,
+    "work": 78601208
+  },
+  {
+    "k": 200,
+    "n": 10000,
+    "model": "repro_strings",
+    "side": "before",
+    "status": "complete",
+    "states": 40001,
+    "generated": 159989,
+    "work": 78601185
+  },
+  {
+    "k": 200,
+    "n": 10000,
+    "model": "repro_strings",
+    "side": "after",
+    "status": "complete",
+    "states": 40001,
+    "generated": 159989,
+    "work": 78601185
+  },
+  {
+    "k": 200,
+    "n": 30000,
+    "model": "repro_const_op",
+    "side": "before",
+    "status": "complete",
+    "states": 120001,
+    "generated": 479989,
+    "work": 344761570
+  },
+  {
+    "k": 200,
+    "n": 30000,
+    "model": "repro_const_op",
+    "side": "after",
+    "status": "complete",
+    "states": 120001,
+    "generated": 479989,
+    "work": 235801208
+  },
+  {
+    "k": 200,
+    "n": 30000,
+    "model": "repro_strings",
+    "side": "before",
+    "status": "complete",
+    "states": 120001,
+    "generated": 479989,
+    "work": 235801185
+  },
+  {
+    "k": 200,
+    "n": 30000,
+    "model": "repro_strings",
+    "side": "after",
+    "status": "complete",
+    "states": 120001,
+    "generated": 479989,
+    "work": 235801185
+  }
+]

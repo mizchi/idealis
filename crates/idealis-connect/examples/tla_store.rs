@@ -56,6 +56,7 @@ fn main() -> Result<(), Box<dyn Error>> {
         max_attempts: 256,
         max_shrink_checks: 64,
         max_work: 1_000_000,
+        limits: Default::default(),
     };
     let report = tla::check(&model, plan, &mut Store::default())?;
     println!(

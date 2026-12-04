@@ -1,4 +1,5 @@
-use crate::{Error, Work, canonical, text};
+use crate::limits::Limit;
+use crate::{Error, Limits, Work, canonical, text};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::collections::{BTreeMap, BTreeSet};
@@ -32,7 +33,7 @@ pub struct Case {
     pub actions: Vec<Value>,
 }
 impl Case {
-    pub(crate) fn normalize(mut self) -> Result<Self, Error> {
+    pub(crate) fn normalize(mut self, limits: &Limits) -> Result<Self, Error> {
         if self.format != "idealis.test-case"
             || self.version != 1
             || self.rng != "xorshift32-v1"
@@ -42,10 +43,9 @@ impl Case {
         }
         text(&self.generator_id)?;
         text(&self.generator_version)?;
-        if self.actions.len() > 128
-            || serde_json::to_vec(&self).expect("serializable case").len() > 1_048_576
-        {
-            return Err(Error::resource("case exceeds 128 actions or 1 MiB"));
+        limits.check(Limit::Actions, self.actions.len(), "case action count")?;
+        if serde_json::to_vec(&self).expect("serializable case").len() > 1_048_576 {
+            return Err(Error::resource("case exceeds 1 MiB"));
         }
         self.actions = self
             .actions
@@ -65,19 +65,21 @@ impl Random {
     }
 }
 impl Generator {
-    pub(crate) fn normalize(mut self) -> Result<Self, Error> {
+    pub(crate) fn normalize(mut self, limits: &Limits) -> Result<Self, Error> {
         text(&self.id)?;
         text(&self.version)?;
-        if self.min_length > self.max_length || self.max_length > 128 {
-            return Err(Error::resource(
-                "generator length must satisfy min <= max <= 128",
+        if self.min_length > self.max_length {
+            return Err(Error::protocol(
+                "generator length must satisfy minLength <= maxLength",
             ));
         }
-        if self.states.len() > 1024 || self.states.values().map(Vec::len).sum::<usize>() > 10_000 {
-            return Err(Error::resource(
-                "generator exceeds 1024 states or 10000 edges; reduce model domains or use a verified state projection",
-            ));
-        }
+        limits.check(Limit::Actions, self.max_length, "generator maxLength")?;
+        limits.check(Limit::States, self.states.len(), "generator state count")?;
+        limits.check(
+            Limit::Transitions,
+            self.states.values().map(Vec::len).sum::<usize>(),
+            "generator transition count",
+        )?;
         if self.initial.is_empty()
             || self.initial.iter().collect::<BTreeSet<_>>().len() != self.initial.len()
             || self

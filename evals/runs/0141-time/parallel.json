@@ -1,0 +1,16 @@
+[
+  {
+    "workers": 2,
+    "status": "complete",
+    "states": 120001,
+    "generated": 479989,
+    "work": 118800608
+  },
+  {
+    "workers": 4,
+    "status": "complete",
+    "states": 120001,
+    "generated": 479989,
+    "work": 118800608
+  }
+]

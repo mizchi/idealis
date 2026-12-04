@@ -14,10 +14,10 @@ pub(super) struct Fairness {
 }
 
 impl Fairness {
-    pub(super) fn classify(
-        pool: &Pool<'_>,
+    pub(super) fn classify<'p>(
+        pool: &Pool<'p>,
         conjuncts: Vec<usize>,
-        arena: &mut Arena,
+        arena: &mut Arena<'p>,
     ) -> Result<Option<Self>, CoreError> {
         let mut fairness = Self::default();
         let mut todo: Vec<_> = conjuncts.into_iter().map(|id| (id, true)).collect();
@@ -95,7 +95,11 @@ fn streett_pair(
     Some((pool.edge_predicate(condition)?, recurrence))
 }
 
-fn constant(pool: &Pool<'_>, id: usize, arena: &mut Arena) -> Result<Option<bool>, CoreError> {
+fn constant<'p>(
+    pool: &Pool<'p>,
+    id: usize,
+    arena: &mut Arena<'p>,
+) -> Result<Option<bool>, CoreError> {
     let Formula::Atom(expression, negative, lexical) = &pool.formulas[id] else {
         return Ok(None);
     };
@@ -139,13 +143,13 @@ impl<'a> Labels<'a> {
         })
     }
 
-    pub(super) fn evaluate(
+    pub(super) fn evaluate<'p>(
         &mut self,
-        pool: &Pool<'_>,
-        ctx: EvalContext<'_>,
+        pool: &Pool<'p>,
+        ctx: EvalContext<'_, 'p>,
         cache: &mut AtomCache,
         position: EdgePosition,
-        arena: &mut Arena,
+        arena: &mut Arena<'p>,
     ) -> Result<u64, CoreError> {
         let slot = &mut self.masks[position.edge];
         let known = &mut self.known[position.edge / u64::BITS as usize];

@@ -644,7 +644,7 @@ impl<'program, R: Recording> Search<'program, '_, R> {
     fn expand(
         &mut self,
         index: usize,
-        arena: &mut Arena,
+        arena: &mut Arena<'program>,
         current: &mut [Scalar],
         next: &mut [Option<Scalar>],
     ) -> Result<(), CoreError> {
@@ -689,7 +689,7 @@ impl<'program, R: Recording> Search<'program, '_, R> {
     fn expand_cached(
         &mut self,
         index: usize,
-        arena: &mut Arena,
+        arena: &mut Arena<'program>,
         cache: &mut SafetyExpansionCache,
         current_buffer: &mut [Scalar],
         next_buffer: &mut [Option<Scalar>],
@@ -798,10 +798,10 @@ impl<'program, R: Recording> Search<'program, '_, R> {
     #[allow(clippy::too_many_arguments)]
     fn walk(
         &mut self,
-        arena: &mut Arena,
-        branch: BranchCursor<'_>,
+        arena: &mut Arena<'program>,
+        branch: BranchCursor<'program>,
         position: usize,
-        context: EvalContext<'_>,
+        context: EvalContext<'_, 'program>,
         next: &mut [Option<Scalar>],
         parent: Option<usize>,
         enabled: &mut bool,
@@ -863,7 +863,7 @@ impl<'program, R: Recording> Search<'program, '_, R> {
         values: &[Option<Scalar>],
         parent: Option<usize>,
         action: usize,
-        arena: &mut Arena,
+        arena: &mut Arena<'program>,
     ) -> Result<(), CoreError> {
         let hash = get_hash(values).ok_or_else(|| {
             let branch = if parent.is_some() {
@@ -1067,7 +1067,7 @@ fn check_properties<'a>(
     parent: Option<usize>,
     store: &StateStore,
     is_new: bool,
-    arena: &mut Arena,
+    arena: &mut Arena<'a>,
 ) -> Result<Option<(&'static str, &'a str)>, CoreError> {
     if is_new {
         for predicate in &program.invariants {

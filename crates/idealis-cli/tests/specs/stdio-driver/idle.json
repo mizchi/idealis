@@ -1,0 +1,7 @@
+{
+  "format": "modelt.finite-model",
+  "version": 1,
+  "name": "idle",
+  "initial": [{ "key": "0", "observation": { "type": "int", "value": "0" } }],
+  "states": [{ "key": "0", "violations": [], "transitions": [] }]
+}

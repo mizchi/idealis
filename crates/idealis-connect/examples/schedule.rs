@@ -25,6 +25,7 @@ fn main() -> Result<(), idealis_connect::Error> {
         max_attempts: 4,
         max_shrink_checks: 16,
         max_work: 1000,
+        limits: Default::default(),
     })?;
     loop {
         match session.effect() {

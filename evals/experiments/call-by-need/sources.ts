@@ -461,3 +461,62 @@ export const exclusionCells: readonly ExclusionCell[] = [
     2,
   ),
 ];
+
+export const closedSubject = "C == Cardinality({1, 2, 3, 4, 5, 6, 7, 8})";
+export const closedTwin = "C == 8";
+
+const closedModule = (constant: string, body: readonly string[]): Input =>
+  input(
+    [
+      "---- MODULE Closed ----",
+      "EXTENDS Integers, FiniteSets",
+      "VARIABLE x",
+      constant,
+      ...body,
+      "====",
+      "",
+    ].join("\n"),
+  );
+
+export type ClosedShape = "operator" | "action-root" | "let" | "states";
+
+export const closedShapes: Readonly<
+  Record<ClosedShape, (constant: string, count: number) => Input>
+> = {
+  operator: (constant, count) =>
+    closedModule(constant, [
+      "F(v) == v + C",
+      "Init == x = 0",
+      "Next == x' = x",
+      `Inv == \\A i \\in 1..${count} : F(i) > 0`,
+    ]),
+  "action-root": (constant, count) =>
+    closedModule(constant, [
+      "Init == x = 0",
+      `Next == \\E i \\in 1..${count} : x' = x /\\ i + C > 0`,
+      "Inv == x = 0",
+    ]),
+  let: (constant, count) =>
+    closedModule(constant, [
+      "Init == x = 0",
+      "Next == x' = x",
+      `Inv == \\A i \\in 1..${count} : LET w == i + C IN w > 0`,
+    ]),
+  states: (constant, count) =>
+    closedModule(constant, [
+      "F(v) == v + C",
+      `Init == x \\in 0..${count - 1}`,
+      "Next == x' = x",
+      "Inv == F(x) >= 0",
+    ]),
+};
+
+export const closedCells: readonly {
+  readonly shape: ClosedShape;
+  readonly counts: readonly number[];
+}[] = [
+  { shape: "operator", counts: [1, 2, 8, 32] },
+  { shape: "action-root", counts: [1, 2, 8, 32] },
+  { shape: "let", counts: [1, 2, 8, 32] },
+  { shape: "states", counts: [1, 4, 16] },
+];

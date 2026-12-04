@@ -1,0 +1,24 @@
+{
+  "metadata": [
+    {
+      "binarySha256": "72434a9d5330b8f7134c456cce0353f030cec9ca692d074e458b235cac78ab12",
+      "benchSha256": "fd397e425869deed5be9192e5f0fd9457299e6a6f2c8d4881c70dc2f352d74c3"
+    },
+    {
+      "binarySha256": "e277e0d5b83917424651d850aae2bcb22adaafd595f2b4feb04d63dd86ef3b70",
+      "benchSha256": "fd397e425869deed5be9192e5f0fd9457299e6a6f2c8d4881c70dc2f352d74c3"
+    }
+  ],
+  "inputPath": "crates/rtlc/src/bench-fixtures.json",
+  "inputSha256": "a9df6debe79bf441a8ff51b48f352077d3d6804d12e58afc962cb34365569f25",
+  "cpu": "Apple M5 Pro",
+  "sampleSize": 20,
+  "warmupMs": 500,
+  "measurementMs": 1000,
+  "order": [
+    "before",
+    "after",
+    "after",
+    "before"
+  ]
+}

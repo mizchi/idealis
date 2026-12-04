@@ -1,0 +1,43 @@
+case	round	side	user_s	status	states	generated	work	counts_equal	load_1min
+seq_sets	1	before	3.60	complete	10201	20201	97505757	yes	2.44
+seq_sets	1	after	3.58	complete	10201	20201	97505757	yes	2.32
+seq_sets	2	before	3.66	complete	10201	20201	97505757	yes	2.13
+seq_sets	2	after	3.47	complete	10201	20201	97505757	yes	2.23
+seq_sets	3	before	3.52	complete	10201	20201	97505757	yes	2.37
+seq_sets	3	after	3.50	complete	10201	20201	97505757	yes	2.58
+A	1	before	74.36	bounded				yes	2.73
+A	1	after	74.70	bounded				yes	2.12
+A	2	before	72.09	bounded				yes	2.32
+A	2	after	71.90	bounded				yes	2.30
+A	3	before	72.29	bounded				yes	2.44
+A	3	after	72.10	bounded				yes	2.05
+B	1	before	27.08	bounded				yes	2.10
+B	1	after	26.53	bounded				yes	2.65
+B	2	before	26.33	bounded				yes	2.23
+B	2	after	26.08	bounded				yes	2.06
+B	3	before	26.35	bounded				yes	1.69
+B	3	after	25.67	bounded				yes	2.99
+C	1	before	4.02	bounded				yes	2.68
+C	1	after	4.05	bounded				yes	3.03
+C	2	before	3.87	bounded				yes	2.04
+C	2	after	3.84	bounded				yes	2.13
+C	3	before	3.84	bounded				yes	2.83
+C	3	after	3.84	bounded				yes	2.68
+D	1	before	20.72	bounded				yes	3.14
+D	1	after	20.77	bounded				yes	2.90
+D	2	before	20.40	bounded				yes	2.03
+D	2	after	20.54	bounded				yes	2.05
+D	3	before	20.63	bounded				yes	2.69
+D	3	after	20.42	bounded				yes	2.58
+E	1	before	6.46	bounded				yes	2.91
+E	1	after	6.50	bounded				yes	2.69
+E	2	before	6.45	bounded				yes	2.09
+E	2	after	6.55	bounded				yes	2.19
+E	3	before	6.41	bounded				yes	2.55
+E	3	after	6.48	bounded				yes	2.59
+F	1	before	11.80	bounded				yes	2.57
+F	1	after	11.70	bounded				yes	2.44
+F	2	before	11.67	bounded				yes	2.23
+F	2	after	11.64	bounded				yes	2.00
+F	3	before	11.70	bounded				yes	2.57
+F	3	after	11.61	bounded				yes	2.37

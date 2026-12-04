@@ -1,0 +1,1448 @@
+use crate::{Error, Options, Result, identifier, unsupported};
+use serde_json::{Map, Value};
+use std::collections::{BTreeMap, BTreeSet};
+
+pub(super) struct Linked {
+    pub(super) main: String,
+    pub(super) declarations: Vec<Value>,
+    pub(super) options: Options,
+    pub(super) order: Vec<String>,
+}
+
+pub(super) fn link(ir: &Value, options: &Options) -> Result<Linked> {
+    let (mut linker, main) = Linker::new(ir)?;
+    linker.run(main, options)
+}
+
+type Id = u64;
+
+#[derive(Clone, Copy, Debug, Eq, Ord, PartialEq, PartialOrd)]
+struct Binding {
+    namespace: usize,
+    id: Id,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum DeclarationKind<'ir> {
+    Def(&'ir str),
+    Var,
+}
+
+impl DeclarationKind<'_> {
+    fn as_str(self) -> &'static str {
+        match self {
+            Self::Def(_) => "def",
+            Self::Var => "var",
+        }
+    }
+}
+
+#[derive(Clone, Copy)]
+struct Declaration<'ir> {
+    name: &'ir str,
+    kind: DeclarationKind<'ir>,
+    position: usize,
+    value: &'ir Value,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+struct Import<'ir> {
+    module: &'ir str,
+    qualified_name: Option<&'ir str>,
+    from_source: Option<&'ir str>,
+}
+
+impl<'ir> Import<'ir> {
+    fn read(value: &'ir Value) -> Result<Self> {
+        if value["kind"] != "import"
+            || value.get("defName").is_some()
+            || value.get("overrides").is_some()
+        {
+            return unsupported("an import other than a direct qualified import");
+        }
+        Ok(Self {
+            module: name(value, "protoName")?,
+            qualified_name: value.get("qualifiedName").map(checked_name).transpose()?,
+            from_source: value
+                .get("fromSource")
+                .map(|source| {
+                    source
+                        .as_str()
+                        .ok_or_else(|| Error("invalid import fromSource".into()))
+                })
+                .transpose()?,
+        })
+    }
+
+    fn alias(self) -> &'ir str {
+        self.qualified_name.unwrap_or(self.module)
+    }
+}
+
+#[derive(Clone, Copy)]
+struct ImportEdge<'ir> {
+    declaration: Import<'ir>,
+    source: Id,
+}
+
+#[derive(Default)]
+struct Headers<'ir> {
+    by_id: BTreeMap<Id, Declaration<'ir>>,
+    by_name: BTreeMap<&'ir str, Id>,
+    imports: BTreeMap<Id, ImportEdge<'ir>>,
+    variables: Vec<Id>,
+}
+
+struct Namespace<'ir> {
+    module: Id,
+    prefix: String,
+    parent: Option<usize>,
+    children: BTreeMap<(&'ir str, Id), usize>,
+    variables: BTreeMap<usize, usize>,
+}
+
+impl Namespace<'_> {
+    fn new(module: Id, prefix: String, parent: Option<usize>) -> Self {
+        Self {
+            module,
+            prefix,
+            parent,
+            children: BTreeMap::new(),
+            variables: BTreeMap::new(),
+        }
+    }
+}
+
+struct Node<'ir> {
+    binding: Binding,
+    declaration: Declaration<'ir>,
+    name: String,
+    dependencies: BTreeSet<usize>,
+    rewritten: Option<Value>,
+}
+
+struct Linker<'ir> {
+    table: &'ir Map<String, Value>,
+    modules: BTreeMap<Id, &'ir Value>,
+    module_names: BTreeMap<&'ir str, Id>,
+    alias_owners: BTreeMap<&'ir str, BTreeSet<Id>>,
+    header_ids: BTreeSet<Id>,
+    headers: BTreeMap<Id, Headers<'ir>>,
+    namespaces: Vec<Namespace<'ir>>,
+    scheduled: BTreeMap<Binding, usize>,
+    nodes: Vec<Node<'ir>>,
+    lowered: BTreeMap<String, usize>,
+    next_alias: usize,
+    #[cfg(test)]
+    visits: Vec<Binding>,
+}
+
+impl<'ir> Linker<'ir> {
+    fn new(ir: &'ir Value) -> Result<(Self, &'ir str)> {
+        let errors = array(ir, "errors")?;
+        if !errors.is_empty() {
+            return Err(Error(format!("Quint reported {} errors", errors.len())));
+        }
+        let main = name(ir, "main")?;
+        let table = ir["table"]
+            .as_object()
+            .ok_or_else(|| Error("invalid Quint lookup table".into()))?;
+        let mut modules = BTreeMap::new();
+        let mut alias_owners: BTreeMap<&str, BTreeSet<Id>> = BTreeMap::new();
+        let mut module_names = BTreeMap::new();
+        for module in array(ir, "modules")? {
+            let id = id(module)?;
+            let module_name = name(module, "name")?;
+            for decl in module["declarations"].as_array().into_iter().flatten() {
+                let Some(alias) = decl.get("qualifiedName").and_then(Value::as_str) else {
+                    continue;
+                };
+                if Import::read(decl).is_ok_and(|import| import.module == alias) {
+                    continue;
+                }
+                alias_owners.entry(alias).or_default().insert(id);
+            }
+            if modules.insert(id, module).is_some()
+                || module_names.insert(module_name, id).is_some()
+            {
+                return Err(Error(format!(
+                    "duplicate module header {module_name} ({id})"
+                )));
+            }
+        }
+        let main_id = *module_names
+            .get(main)
+            .ok_or_else(|| Error(format!("main module {main} not in the IR")))?;
+        let header_ids = modules.keys().copied().collect();
+        Ok((
+            Self {
+                table,
+                modules,
+                module_names,
+                alias_owners,
+                header_ids,
+                headers: BTreeMap::new(),
+                namespaces: vec![Namespace::new(main_id, String::new(), None)],
+                scheduled: BTreeMap::new(),
+                nodes: Vec::new(),
+                lowered: BTreeMap::new(),
+                next_alias: 0,
+                #[cfg(test)]
+                visits: Vec::new(),
+            },
+            main,
+        ))
+    }
+
+    fn inspect(&mut self, module: Id) -> Result<()> {
+        if self.headers.contains_key(&module) {
+            return Ok(());
+        }
+        let origin = self.modules[&module];
+        let mut headers = Headers::default();
+        let mut imports = Vec::new();
+        for (position, value) in array(origin, "declarations")?.iter().enumerate() {
+            let declaration_id = id(value)?;
+            if !self.header_ids.insert(declaration_id) {
+                return Err(Error(format!("duplicate declaration id {declaration_id}")));
+            }
+            let kind = match string(value, "kind")? {
+                "def" => DeclarationKind::Def(qualifier(value)?),
+                "var" => DeclarationKind::Var,
+                "typedef" => continue,
+                "import" => {
+                    let import = Import::read(value)?;
+                    imports.push((declaration_id, import));
+                    continue;
+                }
+                other => return unsupported(format!("declaration {other} in {}", origin["name"])),
+            };
+            let name = name(value, "name")?;
+            if headers.by_name.insert(name, declaration_id).is_some() {
+                return Err(Error(format!(
+                    "duplicate declaration {name} in {}",
+                    origin["name"]
+                )));
+            }
+            headers.by_id.insert(
+                declaration_id,
+                Declaration {
+                    name,
+                    kind,
+                    position,
+                    value,
+                },
+            );
+            if kind == DeclarationKind::Var {
+                headers.variables.push(declaration_id);
+            }
+        }
+        let mut aliases = BTreeMap::new();
+        for (id, import) in imports {
+            let source = if let Some(&source) = aliases.get(import.module) {
+                source
+            } else {
+                if self
+                    .alias_owners
+                    .get(import.module)
+                    .is_some_and(|owners| owners.iter().any(|&owner| owner != module))
+                {
+                    return unsupported(format!(
+                        "module {} may be masked by a foreign import",
+                        import.module
+                    ));
+                }
+                *self.module_names.get(import.module).ok_or_else(|| {
+                    Error(format!("imported module {} not in the IR", import.module))
+                })?
+            };
+            if let Some(alias) = import.qualified_name {
+                aliases.insert(alias, source);
+            }
+            headers.imports.insert(
+                id,
+                ImportEdge {
+                    declaration: import,
+                    source,
+                },
+            );
+        }
+        self.headers.insert(module, headers);
+        Ok(())
+    }
+
+    fn follow(&mut self, parent: usize, edge: ImportEdge<'ir>) -> Result<usize> {
+        let ImportEdge {
+            declaration: import,
+            source: module,
+        } = edge;
+        let alias = import.alias();
+        let key = (alias, module);
+        if let Some(&child) = self.namespaces[parent].children.get(&key) {
+            return Ok(child);
+        }
+        let mut ancestor = Some(parent);
+        while let Some(index) = ancestor {
+            let namespace = &self.namespaces[index];
+            if namespace.module == module {
+                return unsupported(format!(
+                    "recursive import of {} through {alias}",
+                    import.module
+                ));
+            }
+            ancestor = namespace.parent;
+        }
+        self.inspect(module)?;
+        let child = self.namespaces.len();
+        let prefix = format!("{}{alias}::", self.namespaces[parent].prefix);
+        self.namespaces[parent].children.insert(key, child);
+        self.namespaces
+            .push(Namespace::new(module, prefix, Some(parent)));
+        Ok(child)
+    }
+
+    fn schedule(&mut self, binding: Binding) -> Result<usize> {
+        if let Some(&index) = self.scheduled.get(&binding) {
+            return Ok(index);
+        }
+        let namespace = &self.namespaces[binding.namespace];
+        let headers = &self.headers[&namespace.module];
+        let declaration = headers.by_id[&binding.id];
+        let name = if binding.namespace == 0
+            && matches!(declaration.kind, DeclarationKind::Def(_))
+            && declaration.name == "q::init"
+        {
+            loop {
+                let candidate = format!("qentry{}", self.next_alias);
+                self.next_alias += 1;
+                if !headers.by_name.contains_key(candidate.as_str()) {
+                    break candidate;
+                }
+            }
+        } else {
+            format!("{}{}", namespace.prefix, declaration.name)
+        };
+        let lowered = identifier(&name);
+        let command_alias = binding.namespace == 0
+            && matches!(declaration.kind, DeclarationKind::Def(_))
+            && matches!(name.as_str(), "q::inv" | "q::step");
+        if (!command_alias && lowered.starts_with("q_"))
+            || builtin_constant(&name)
+            || builtin_arity(&name).is_some()
+        {
+            return unsupported(format!("entry binding {name} uses a reserved name"));
+        }
+        let index = self.nodes.len();
+        if let Some(&other) = self.lowered.get(&lowered) {
+            return unsupported(format!(
+                "names {} and {name} collide as {lowered}",
+                self.nodes[other].name
+            ));
+        }
+        self.lowered.insert(lowered, index);
+        self.scheduled.insert(binding, index);
+        let rewritten = if declaration.kind == DeclarationKind::Var {
+            self.namespaces[binding.namespace]
+                .variables
+                .insert(declaration.position, index);
+            Some(replace(
+                declaration.value,
+                [("name", Value::from(name.as_str()))],
+            ))
+        } else {
+            None
+        };
+        self.nodes.push(Node {
+            binding,
+            declaration,
+            name,
+            dependencies: BTreeSet::new(),
+            rewritten,
+        });
+        Ok(index)
+    }
+
+    fn root(&mut self, name: &str) -> Result<String> {
+        let main = self.namespaces[0].module;
+        let headers = &self.headers[&main];
+        let missing = || Error(format!("definition {name} not found in the main module"));
+        let (namespace, id) = if let Some(&id) = headers.by_name.get(name) {
+            (0, id)
+        } else {
+            let mut targets = Vec::new();
+            for &edge in headers.imports.values() {
+                if let Some(member) = name
+                    .strip_prefix(edge.declaration.alias())
+                    .and_then(|s| s.strip_prefix("::"))
+                {
+                    targets.push((edge, member));
+                }
+            }
+            let mut result = None;
+            for (edge, member) in targets {
+                self.inspect(edge.source)?;
+                if let Some(&id) = self.headers[&edge.source].by_name.get(member) {
+                    let namespace = self.follow(0, edge)?;
+                    if result
+                        .replace((namespace, id))
+                        .is_some_and(|previous| previous != (namespace, id))
+                    {
+                        return unsupported(format!("ambiguous command root {name}"));
+                    }
+                }
+            }
+            result.ok_or_else(missing)?
+        };
+        let origin = self.namespaces[namespace].module;
+        let declaration = self.headers[&origin].by_id[&id];
+        if !matches!(declaration.kind, DeclarationKind::Def(_)) {
+            return Err(missing());
+        }
+        let expr = &declaration.value["expr"];
+        if expr["kind"] == "lambda" && !array(expr, "params")?.is_empty() {
+            return unsupported(format!("command root {name} requires arguments"));
+        }
+        let index = self.schedule(Binding { namespace, id })?;
+        Ok(self.nodes[index].name.clone())
+    }
+
+    fn run(&mut self, main: &str, options: &Options) -> Result<Linked> {
+        let main_id = self.namespaces[0].module;
+        self.inspect(main_id)?;
+        for id in self.headers[&main_id].variables.clone() {
+            self.schedule(Binding { namespace: 0, id })?;
+        }
+        let options = Options {
+            init: self.root(&options.init)?,
+            step: self.root(&options.step)?,
+            invariants: options
+                .invariants
+                .iter()
+                .map(|name| self.root(name))
+                .collect::<Result<_>>()?,
+        };
+        let mut index = 0;
+        while index < self.nodes.len() {
+            if matches!(self.nodes[index].declaration.kind, DeclarationKind::Def(_)) {
+                self.rewrite(index)?;
+            }
+            index += 1;
+        }
+        self.certify_omitted_imports()?;
+        let mut declarations = Vec::with_capacity(self.nodes.len());
+        for namespace in &self.namespaces {
+            let expected = self.headers[&namespace.module].variables.len();
+            if namespace.variables.len() != expected {
+                return unsupported(format!(
+                    "namespace {} refers to {} of {expected} declared variables",
+                    namespace.prefix.trim_end_matches("::"),
+                    namespace.variables.len()
+                ));
+            }
+            for &index in namespace.variables.values() {
+                declarations.push(self.nodes[index].rewritten.take().expect("linked variable"));
+            }
+        }
+        let mut order = Vec::new();
+        for index in self.topological_order()? {
+            let node = &mut self.nodes[index];
+            order.push(node.name.clone());
+            declarations.push(node.rewritten.take().expect("linked definition"));
+        }
+        Ok(Linked {
+            main: main.into(),
+            declarations,
+            options,
+            order,
+        })
+    }
+
+    fn certify_omitted_imports(&mut self) -> Result<()> {
+        let mut pending = Vec::new();
+        for namespace in &self.namespaces {
+            for edge in self.headers[&namespace.module].imports.values() {
+                if !namespace
+                    .children
+                    .contains_key(&(edge.declaration.alias(), edge.source))
+                {
+                    pending.push(edge.source);
+                }
+            }
+        }
+        let mut checked = BTreeSet::new();
+        while let Some(module) = pending.pop() {
+            if !checked.insert(module) {
+                continue;
+            }
+            self.inspect(module)?;
+            let headers = &self.headers[&module];
+            if !headers.variables.is_empty() {
+                return unsupported(format!(
+                    "omitted import of stateful module {}",
+                    self.modules[&module]["name"]
+                ));
+            }
+            pending.extend(headers.imports.values().map(|edge| edge.source));
+        }
+        Ok(())
+    }
+
+    fn rewrite(&mut self, index: usize) -> Result<()> {
+        let node = &self.nodes[index];
+        let canonical = node.declaration.value;
+        let binding = node.binding;
+        if let DeclarationKind::Def(qualifier @ ("run" | "temporal")) = node.declaration.kind {
+            return unsupported(format!("{qualifier} definition {}", node.declaration.name));
+        }
+        #[cfg(test)]
+        self.visits.push(binding);
+        let mut body = Body {
+            linker: self,
+            namespace: binding.namespace,
+            locals: Vec::new(),
+            next_local: 0,
+            dependencies: BTreeSet::new(),
+        };
+        let expr = body.expression(&canonical["expr"], 0)?;
+        let dependencies = body.dependencies;
+        let node = &mut self.nodes[index];
+        node.dependencies = dependencies;
+        node.rewritten = Some(replace(
+            canonical,
+            [("name", Value::from(node.name.as_str())), ("expr", expr)],
+        ));
+        Ok(())
+    }
+
+    fn topological_order(&self) -> Result<Vec<usize>> {
+        let mut ready = BTreeSet::new();
+        let mut remaining = vec![0; self.nodes.len()];
+        let mut dependents = vec![Vec::new(); self.nodes.len()];
+        let mut definitions = 0;
+        for (index, node) in self.nodes.iter().enumerate() {
+            if node.declaration.kind == DeclarationKind::Var {
+                continue;
+            }
+            definitions += 1;
+            remaining[index] = node.dependencies.len();
+            if remaining[index] == 0 {
+                ready.insert((node.name.as_str(), index));
+            }
+            for &dependency in &node.dependencies {
+                dependents[dependency].push(index);
+            }
+        }
+        let mut order = Vec::with_capacity(definitions);
+        while let Some((_, index)) = ready.pop_first() {
+            order.push(index);
+            for &dependent in &dependents[index] {
+                remaining[dependent] -= 1;
+                if remaining[dependent] == 0 {
+                    ready.insert((self.nodes[dependent].name.as_str(), dependent));
+                }
+            }
+        }
+        if order.len() != definitions {
+            return unsupported("recursive definitions");
+        }
+        Ok(order)
+    }
+}
+
+fn id(value: &Value) -> Result<Id> {
+    value["id"]
+        .as_u64()
+        .ok_or_else(|| Error("missing or invalid Quint id".into()))
+}
+
+fn string<'ir>(value: &'ir Value, field: &str) -> Result<&'ir str> {
+    value[field]
+        .as_str()
+        .ok_or_else(|| Error(format!("missing or invalid Quint {field}")))
+}
+
+fn array<'ir>(value: &'ir Value, field: &str) -> Result<&'ir [Value]> {
+    value[field]
+        .as_array()
+        .map(Vec::as_slice)
+        .ok_or_else(|| Error(format!("missing or invalid Quint {field}")))
+}
+
+fn name<'ir>(value: &'ir Value, field: &str) -> Result<&'ir str> {
+    checked_name(&value[field])
+}
+
+fn checked_name(value: &Value) -> Result<&str> {
+    value
+        .as_str()
+        .filter(|name| {
+            name.split("::").all(|segment| {
+                let mut bytes = segment.bytes();
+                bytes
+                    .next()
+                    .is_some_and(|byte| byte.is_ascii_alphabetic() || byte == b'_')
+                    && bytes.all(|byte| byte.is_ascii_alphanumeric() || byte == b'_')
+            })
+        })
+        .ok_or_else(|| Error("missing or invalid Quint identifier".into()))
+}
+
+fn qualifier(value: &Value) -> Result<&str> {
+    match string(value, "qualifier")? {
+        qualifier @ ("pureval" | "puredef" | "val" | "def" | "nondet" | "action" | "run"
+        | "temporal") => Ok(qualifier),
+        other => Err(Error(format!("invalid Quint qualifier {other}"))),
+    }
+}
+
+fn reject_unsupported_qualifier(value: &Value) -> Result<&str> {
+    match qualifier(value)? {
+        qualifier @ ("run" | "temporal") => {
+            unsupported(format!("{qualifier} definition {}", value["name"]))
+        }
+        qualifier => Ok(qualifier),
+    }
+}
+
+fn replace<const N: usize>(value: &Value, replacements: [(&str, Value); N]) -> Value {
+    let mut object: Map<String, Value> = value
+        .as_object()
+        .expect("validated Quint object")
+        .iter()
+        .filter(|(key, _)| !replacements.iter().any(|(field, _)| key == field))
+        .map(|(key, value)| (key.clone(), value.clone()))
+        .collect();
+    object.extend(replacements.map(|(key, value)| (key.to_owned(), value)));
+    Value::Object(object)
+}
+
+struct Local<'ir> {
+    name: &'ir str,
+    rewritten: String,
+    id: Id,
+    kind: &'static str,
+    depth: u64,
+    pending: bool,
+}
+
+enum Target {
+    Builtin,
+    Local(String),
+    Global(usize),
+}
+
+struct Body<'link, 'ir> {
+    linker: &'link mut Linker<'ir>,
+    namespace: usize,
+    locals: Vec<Local<'ir>>,
+    next_local: usize,
+    dependencies: BTreeSet<usize>,
+}
+
+impl<'ir> Body<'_, 'ir> {
+    fn expression(&mut self, value: &'ir Value, depth: u64) -> Result<Value> {
+        let occurrence = id(value)?;
+        match string(value, "kind")? {
+            "name" => self.name_use(value, occurrence, false),
+            "app" => self.application(value, occurrence, depth, false),
+            "lambda" => self.lambda(value, depth + 1),
+            "let" => self.let_expression(value, depth + 1),
+            "bool" if value["value"].is_boolean() => Ok(value.clone()),
+            "str" if value["value"].is_string() => Ok(value.clone()),
+            "int" if is_integer(&value["value"]) => Ok(value.clone()),
+            kind @ ("bool" | "str" | "int") => {
+                Err(Error(format!("invalid {kind} literal {occurrence}")))
+            }
+            other => unsupported(format!("expression {other}")),
+        }
+    }
+
+    fn push_local(
+        &mut self,
+        value: &'ir Value,
+        kind: &'static str,
+        depth: u64,
+        pending: bool,
+    ) -> Result<&str> {
+        let name = name(value, "name")?;
+        let id = id(value)?;
+        let rewritten = format!("q_local{}", self.next_local);
+        self.next_local += 1;
+        self.locals.push(Local {
+            name,
+            rewritten,
+            id,
+            kind,
+            depth,
+            pending,
+        });
+        Ok(&self.locals.last().expect("pushed local").rewritten)
+    }
+
+    fn lambda(&mut self, value: &'ir Value, depth: u64) -> Result<Value> {
+        reject_unsupported_qualifier(value)?;
+        let mark = self.locals.len();
+        let mut names = BTreeSet::new();
+        let mut ids = BTreeSet::new();
+        let mut params = Vec::new();
+        for param in array(value, "params")? {
+            let name = name(param, "name")?;
+            if !ids.insert(id(param)?) || (name != "_" && !names.insert(name)) {
+                return Err(Error(format!("duplicate lambda parameter {name}")));
+            }
+            let rewritten = self.push_local(param, "param", depth, false)?;
+            params.push(replace(param, [("name", Value::from(rewritten))]));
+        }
+        let expr = self.expression(&value["expr"], depth)?;
+        self.locals.truncate(mark);
+        Ok(replace(
+            value,
+            [("params", Value::Array(params)), ("expr", expr)],
+        ))
+    }
+
+    fn let_expression(&mut self, value: &'ir Value, depth: u64) -> Result<Value> {
+        let opdef = &value["opdef"];
+        if opdef["kind"] != "def" {
+            return Err(Error("invalid Quint let definition".into()));
+        }
+        let qualifier = reject_unsupported_qualifier(opdef)?;
+        let mark = self.locals.len();
+        self.push_local(opdef, "def", depth + 1, true)?;
+        let rhs = &opdef["expr"];
+        let rhs = if qualifier == "nondet" {
+            if rhs["kind"] != "app" || rhs["opcode"] != "oneOf" {
+                return unsupported("nondet without oneOf");
+            }
+            self.application(rhs, id(rhs)?, depth + 1, true)?
+        } else {
+            self.expression(rhs, depth + 1)?
+        };
+        let local = &mut self.locals[mark];
+        local.pending = false;
+        let opdef = replace(
+            opdef,
+            [
+                ("name", Value::from(local.rewritten.as_str())),
+                ("expr", rhs),
+            ],
+        );
+        let expr = self.expression(&value["expr"], depth)?;
+        self.locals.truncate(mark);
+        Ok(replace(value, [("opdef", opdef), ("expr", expr)]))
+    }
+
+    fn target(&mut self, occurrence: Id, spelling: &str, builtin: bool) -> Result<Target> {
+        let malformed = || {
+            Error(format!(
+                "inconsistent Quint binding for {spelling} at {occurrence}"
+            ))
+        };
+        let local = self
+            .locals
+            .iter()
+            .rev()
+            .find(|local| local.name != "_" && local.name == spelling);
+        let Some(row) = self.linker.table.get(&occurrence.to_string()) else {
+            return if builtin && local.is_none() {
+                Ok(Target::Builtin)
+            } else {
+                Err(Error(format!(
+                    "missing Quint binding for {spelling} at {occurrence}"
+                )))
+            };
+        };
+        if builtin {
+            return Err(malformed());
+        }
+        let target_id = id(row)?;
+        let raw_name = name(row, "name")?;
+        let kind = string(row, "kind")?;
+        let depth = row["depth"].as_u64().ok_or_else(malformed)?;
+        let import_metadata = row.get("importedFrom");
+        let namespaces = row.get("namespaces");
+        let unqualified = import_metadata.is_none()
+            && namespaces.is_none_or(|namespaces| namespaces.as_array().is_some_and(Vec::is_empty));
+        if let Some(local) = local {
+            if !unqualified
+                || target_id != local.id
+                || raw_name != local.name
+                || kind != local.kind
+                || depth != local.depth
+            {
+                return Err(malformed());
+            }
+            if local.pending {
+                return unsupported(format!("recursive local definition {spelling}"));
+            }
+            return Ok(Target::Local(local.rewritten.clone()));
+        }
+        if depth != 0 || !matches!(kind, "def" | "var") {
+            return Err(malformed());
+        }
+        let origin = self.linker.namespaces[self.namespace].module;
+        let namespace = if let Some(metadata) = import_metadata {
+            let headers = &self.linker.headers[&origin];
+            let edge = *headers.imports.get(&id(metadata)?).ok_or_else(malformed)?;
+            let import = edge.declaration;
+            let prefix = format!("{}::", import.alias());
+            let recorded = matches!(namespaces.and_then(Value::as_array).map(Vec::as_slice), Some([alias]) if alias.as_str() == Some(import.alias()));
+            let implicit = namespaces.is_none() && raw_name.starts_with(&prefix);
+            if Import::read(metadata)? != import
+                || !(recorded || implicit)
+                || spelling
+                    .strip_prefix(import.alias())
+                    .and_then(|rest| rest.strip_prefix("::"))
+                    != Some(raw_name)
+                || headers.by_name.contains_key(spelling)
+            {
+                return Err(malformed());
+            }
+            self.linker.follow(self.namespace, edge)?
+        } else {
+            if !unqualified || raw_name != spelling {
+                return Err(malformed());
+            }
+            self.namespace
+        };
+        let module = self.linker.namespaces[namespace].module;
+        let declaration = self.linker.headers[&module]
+            .by_id
+            .get(&target_id)
+            .ok_or_else(malformed)?;
+        if declaration.name != raw_name || declaration.kind.as_str() != kind {
+            return Err(malformed());
+        }
+        let index = self.linker.schedule(Binding {
+            namespace,
+            id: target_id,
+        })?;
+        if kind == "def" {
+            self.dependencies.insert(index);
+        }
+        Ok(Target::Global(index))
+    }
+
+    fn name_use(&mut self, value: &Value, occurrence: Id, assignment: bool) -> Result<Value> {
+        let spelling = name(value, "name")?;
+        let target = self.target(occurrence, spelling, builtin_constant(spelling))?;
+        if assignment
+            && !matches!(target, Target::Global(index) if self.linker.nodes[index].declaration.kind == DeclarationKind::Var)
+        {
+            return unsupported(format!("assign target {spelling} is not a variable"));
+        }
+        Ok(replace(
+            value,
+            [("name", self.rewritten_target(target, spelling))],
+        ))
+    }
+
+    fn rewritten_target(&self, target: Target, spelling: &str) -> Value {
+        match target {
+            Target::Builtin => Value::from(spelling),
+            Target::Local(name) => Value::from(name),
+            Target::Global(index) => Value::from(self.linker.nodes[index].name.as_str()),
+        }
+    }
+
+    fn application(
+        &mut self,
+        value: &'ir Value,
+        occurrence: Id,
+        depth: u64,
+        nondet: bool,
+    ) -> Result<Value> {
+        let opcode = name(value, "opcode")?;
+        let arguments = array(value, "args")?;
+        let arity = builtin_arity(opcode);
+        let target = self.target(occurrence, opcode, arity.is_some())?;
+        if let Some(arity) = arity {
+            arity.validate(opcode, arguments)?;
+        }
+        if opcode == "oneOf" && !nondet {
+            return unsupported("oneOf outside a nondet let");
+        }
+        let mut rewritten = Vec::with_capacity(arguments.len());
+        for (position, argument) in arguments.iter().enumerate() {
+            if opcode == "assign" && position == 0 {
+                if argument["kind"] != "name" {
+                    return unsupported("assign target is not a variable name");
+                }
+                rewritten.push(self.name_use(argument, id(argument)?, true)?);
+            } else {
+                rewritten.push(self.expression(argument, depth)?);
+            }
+        }
+        Ok(replace(
+            value,
+            [
+                ("opcode", self.rewritten_target(target, opcode)),
+                ("args", Value::Array(rewritten)),
+            ],
+        ))
+    }
+}
+
+fn is_integer(value: &Value) -> bool {
+    if value.is_i64() || value.is_u64() {
+        return true;
+    }
+    value.as_str().is_some_and(|value| {
+        let digits = value.strip_prefix('-').unwrap_or(value);
+        !digits.is_empty() && digits.bytes().all(|byte| byte.is_ascii_digit())
+    })
+}
+
+fn builtin_constant(name: &str) -> bool {
+    matches!(name, "Bool" | "Int" | "Nat")
+}
+
+enum Arity {
+    Any,
+    Exact(usize),
+    Record,
+    Variants,
+}
+
+impl Arity {
+    fn validate(self, opcode: &str, args: &[Value]) -> Result<()> {
+        let valid = match self {
+            Self::Any => true,
+            Self::Exact(count) => args.len() == count,
+            Self::Record => {
+                args.len().is_multiple_of(2)
+                    && args.iter().step_by(2).all(|arg| arg["kind"] == "str")
+            }
+            Self::Variants => {
+                args.len() >= 3
+                    && !args.len().is_multiple_of(2)
+                    && args[1..].iter().step_by(2).all(|arg| arg["kind"] == "str")
+            }
+        };
+        let label = match opcode {
+            "variant" => Some(0),
+            "field" | "with" => Some(1),
+            _ => None,
+        };
+        if !valid || label.is_some_and(|index| args[index]["kind"] != "str") {
+            return Err(Error(format!("malformed arguments to {opcode}")));
+        }
+        Ok(())
+    }
+}
+
+fn builtin_arity(opcode: &str) -> Option<Arity> {
+    use Arity::*;
+    Some(match opcode {
+        "and" | "or" | "actionAll" | "actionAny" | "Set" | "List" | "Tup" => Any,
+        "not" | "iuminus" | "size" | "powerset" | "flatten" | "length" | "head" | "tail"
+        | "keys" | "oneOf" => Exact(1),
+        "implies" | "iff" | "eq" | "neq" | "iadd" | "isub" | "imul" | "idiv" | "imod" | "ipow"
+        | "ilt" | "ilte" | "igt" | "igte" | "assign" | "contains" | "in" | "union"
+        | "intersect" | "exclude" | "subseteq" | "to" | "map" | "filter" | "exists" | "forall"
+        | "nth" | "item" | "append" | "concat" | "field" | "get" | "mapBy" | "variant" => Exact(2),
+        "ite" | "fold" | "foldl" | "with" | "set" | "put" => Exact(3),
+        "Rec" => Record,
+        "matchVariant" => Variants,
+        _ => return None,
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    fn definition(id: Id, name: &str, expr: Value) -> Value {
+        json!({"id": id, "kind": "def", "name": name, "qualifier": "val", "expr": expr})
+    }
+
+    fn reference(id: Id, name: &str) -> Value {
+        json!({"id": id, "kind": "name", "name": name})
+    }
+
+    fn row(id: Id, name: &str, kind: &str, depth: u64) -> Value {
+        json!({"id": id, "kind": kind, "name": name, "depth": depth})
+    }
+
+    fn bundle(declarations: Vec<Value>, table: Map<String, Value>) -> Value {
+        json!({"main": "Entry", "errors": [], "modules": [{"id": 1, "name": "Entry", "declarations": declarations}], "table": table})
+    }
+
+    fn fixture() -> Value {
+        serde_json::from_str(include_str!("../tests/fixtures/entry.json")).unwrap()
+    }
+
+    fn safe() -> Options {
+        Options {
+            invariants: vec!["safe".into()],
+            ..Options::default()
+        }
+    }
+
+    fn refusal(bundle: &Value, options: &Options) -> String {
+        link(bundle, options)
+            .err()
+            .expect("bundle must be refused")
+            .0
+    }
+
+    #[test]
+    fn shared_diamonds_rewrite_each_body_once_in_all_graph_sizes() {
+        for layers in [1, 8, 64] {
+            let mut table = Map::new();
+            let mut occurrence = 1000;
+            let mut use_def = |id: Id, name: &str| {
+                occurrence += 1;
+                let mut binding = row(id, name, "def", 0);
+                binding["expr"] = json!({"kind": "invalid table copy"});
+                table.insert(occurrence.to_string(), binding);
+                reference(occurrence, name)
+            };
+            let mut declarations = vec![definition(
+                10,
+                "base",
+                json!({"id": 2, "kind": "bool", "value": true}),
+            )];
+            let mut expected = vec!["base".to_owned()];
+            let mut previous = (10, "base".to_owned());
+            for layer in 0..layers {
+                let left = format!("left{layer}");
+                let right = format!("right{layer}");
+                let join = format!("join{layer}");
+                let first = 11 + 3 * layer;
+                declarations.push(definition(first, &left, use_def(previous.0, &previous.1)));
+                declarations.push(definition(
+                    first + 1,
+                    &right,
+                    use_def(previous.0, &previous.1),
+                ));
+                declarations.push(definition(first + 2, &join, json!({
+                    "id": first + 500, "kind": "app", "opcode": "and",
+                    "args": [use_def(first, &left), use_def(first + 1, &right), use_def(first, &left)]
+                })));
+                expected.extend([left, right, join.clone()]);
+                previous = (first + 2, join);
+            }
+            let options = Options {
+                init: previous.1.clone(),
+                step: previous.1,
+                invariants: Vec::new(),
+            };
+            let ir = bundle(declarations, table);
+            let (mut linker, main) = Linker::new(&ir).unwrap();
+            let linked = linker.run(main, &options).unwrap();
+            assert_eq!(linked.order, expected);
+            assert_eq!(
+                link(&ir, &options).unwrap().declarations,
+                linked.declarations
+            );
+            let visited: BTreeSet<_> = linker.visits.iter().copied().collect();
+            assert_eq!(linker.visits.len(), (1 + 3 * layers) as usize);
+            assert_eq!(
+                visited,
+                (10..=10 + 3 * layers)
+                    .map(|id| Binding { namespace: 0, id })
+                    .collect()
+            );
+        }
+    }
+
+    #[test]
+    fn recursive_definitions_and_growing_import_paths_are_refused() {
+        for (name, id) in [("init", 10), ("step", 11)] {
+            let ir = bundle(
+                vec![
+                    definition(10, "init", reference(100, name)),
+                    definition(11, "step", reference(101, "init")),
+                ],
+                [
+                    ("100".into(), row(id, name, "def", 0)),
+                    ("101".into(), row(10, "init", "def", 0)),
+                ]
+                .into_iter()
+                .collect(),
+            );
+            assert!(refusal(&ir, &Options::default()).contains("recursive definitions"));
+        }
+
+        let to_child =
+            json!({"id": 2, "kind": "import", "protoName": "Child", "qualifiedName": "C"});
+        let to_entry =
+            json!({"id": 4, "kind": "import", "protoName": "Entry", "qualifiedName": "Again"});
+        let mut ir = bundle(
+            vec![
+                to_child.clone(),
+                definition(10, "init", reference(100, "C::member")),
+                definition(
+                    11,
+                    "step",
+                    json!({"id": 101, "kind": "bool", "value": true}),
+                ),
+            ],
+            Map::new(),
+        );
+        ir["modules"].as_array_mut().unwrap().push(json!({"id": 3, "name": "Child", "declarations": [to_entry, definition(20, "member", reference(200, "Again::init"))]}));
+        ir["table"]["100"] = json!({"id": 20, "name": "member", "kind": "def", "depth": 0, "importedFrom": to_child, "namespaces": ["C"]});
+        ir["table"]["200"] = json!({"id": 10, "name": "init", "kind": "def", "depth": 0, "importedFrom": to_entry, "namespaces": ["Again"]});
+        assert!(refusal(&ir, &Options::default()).contains("recursive import"));
+    }
+
+    #[test]
+    fn main_and_nested_namespaces_stay_separate_and_binders_cannot_capture_them() {
+        let mut ir = fixture();
+        ir["modules"][0]["declarations"][1]["expr"]["params"][0]["name"] = json!("M::L::unit");
+        ir["modules"][0]["declarations"][1]["expr"]["expr"]["args"][0]["name"] =
+            json!("M::L::unit");
+        ir["table"]["6"]["name"] = json!("M::L::unit");
+        let options = Options {
+            invariants: vec!["safe".into(), "unit".into()],
+            ..Options::default()
+        };
+        let (mut linker, main) = Linker::new(&ir).unwrap();
+        let linked = linker.run(main, &options).unwrap();
+        let declaration = linked
+            .declarations
+            .iter()
+            .find(|decl| decl["name"] == "M::L::add")
+            .unwrap();
+        let lambda = &declaration["expr"];
+        assert_eq!(
+            lambda["params"][0]["name"],
+            lambda["expr"]["args"][0]["name"]
+        );
+        assert_ne!(lambda["params"][0]["name"], "M::L::unit");
+        assert_eq!(lambda["expr"]["args"][1]["name"], "M::L::unit");
+        let count = |id| {
+            linker
+                .visits
+                .iter()
+                .filter(|binding| binding.id == id)
+                .count()
+        };
+        assert_eq!(count(2), 2);
+        assert_eq!(count(10), 2);
+        assert_eq!(count(27), 1);
+        assert!(linked.order.contains(&"Other::unit".into()));
+        assert!(!linked.order.contains(&"ignored".into()));
+        assert_eq!(linked.options.invariants, options.invariants);
+    }
+
+    #[test]
+    fn local_let_identity_respects_shadowing_and_refuses_recursion_or_escape() {
+        let mut ir = bundle(
+            vec![
+                definition(
+                    10,
+                    "init",
+                    json!({"id": 100, "kind": "let",
+                        "opdef": definition(20, "value", json!({"id": 102, "kind": "lambda", "qualifier": "def",
+                            "params": [{"id": 23, "name": "value"}], "expr": reference(101, "value")})),
+                        "expr": {"id": 103, "kind": "app", "opcode": "value", "args": [{"id": 104, "kind": "int", "value": 1}]}
+                    }),
+                ),
+                definition(
+                    11,
+                    "step",
+                    json!({"id": 105, "kind": "bool", "value": true}),
+                ),
+                definition(
+                    12,
+                    "value",
+                    json!({"id": 106, "kind": "str", "value": "global"}),
+                ),
+            ],
+            [
+                ("101".into(), row(23, "value", "param", 3)),
+                ("103".into(), row(20, "value", "def", 2)),
+            ]
+            .into_iter()
+            .collect(),
+        );
+        let options = Options::default();
+        let linked = link(&ir, &options).unwrap();
+        let expr = &linked.declarations[0]["expr"];
+        assert_eq!(expr["opdef"]["name"], expr["expr"]["opcode"]);
+        assert_ne!(
+            expr["opdef"]["name"],
+            expr["opdef"]["expr"]["params"][0]["name"]
+        );
+        ir["modules"][0]["declarations"][1]["expr"] = reference(105, "value");
+        ir["table"]["105"] = row(20, "value", "def", 2);
+        assert!(refusal(&ir, &options).contains("inconsistent Quint binding for value at 105"));
+        ir["modules"][0]["declarations"][1]["expr"] =
+            json!({"id": 105, "kind": "bool", "value": true});
+        ir["table"]["103"] = row(12, "value", "def", 0);
+        assert!(refusal(&ir, &options).contains("inconsistent Quint binding for value at 103"));
+        ir["table"]["103"] = row(20, "value", "def", 2);
+        ir["modules"][0]["declarations"][0]["expr"]["opdef"]["expr"] = reference(101, "value");
+        ir["table"]["101"] = row(20, "value", "def", 2);
+        assert!(refusal(&ir, &options).contains("recursive local definition value"));
+    }
+
+    #[test]
+    fn default_source_imports_and_generated_entry_aliases_rewrite_exactly() {
+        let mut ir = fixture();
+        let middle = &mut ir["modules"][2]["declarations"];
+        let import = json!({"id": 12, "kind": "import", "protoName": "Leaf", "fromSource": "leaf"});
+        middle[0] = import.clone();
+        middle[1]["expr"]["opcode"] = json!("Leaf::add");
+        ir["table"]["14"]["importedFrom"] = import;
+        ir["table"]["14"]["namespaces"] = json!(["Leaf"]);
+        ir["modules"][3]["declarations"]
+            .as_array_mut()
+            .unwrap()
+            .push(definition(999, "qentry0", Value::Null));
+
+        let options = Options {
+            init: "q::init".into(),
+            step: "q::step".into(),
+            invariants: vec!["q::inv".into()],
+        };
+        let linked = link(&ir, &options).unwrap();
+        assert!(linked.order.contains(&"M::Leaf::add".into()));
+        assert!(
+            !linked
+                .order
+                .iter()
+                .any(|name| name == "q::init" || name == "qentry0")
+        );
+        for (alias, target) in [
+            (&linked.options.init, "init"),
+            (&linked.options.step, "step"),
+            (&linked.options.invariants[0], "safe"),
+        ] {
+            let position = |name: &str| linked.order.iter().position(|item| item == name).unwrap();
+            assert!(position(target) < position(alias));
+        }
+        ir["table"]["14"]["importedFrom"]["fromSource"] = json!("other");
+        assert!(refusal(&ir, &options).contains("inconsistent Quint binding for Leaf::add"));
+    }
+
+    #[test]
+    fn reached_variable_sets_must_be_complete_in_each_namespace() {
+        let mut ir: Value =
+            serde_json::from_str(include_str!("../tests/fixtures/stateful.json")).unwrap();
+        let modules = ir["modules"].as_array_mut().unwrap();
+        let declaration = json!({"id": 400, "kind": "var", "name": "z", "typeAnnotation": {"kind": "int", "id": 401}});
+        modules[1]["declarations"]
+            .as_array_mut()
+            .unwrap()
+            .insert(0, declaration.clone());
+        let linked = link(&ir, &safe()).unwrap();
+        let variable_names = |linked: Linked| {
+            linked
+                .declarations
+                .into_iter()
+                .filter(|decl| decl["kind"] == "var")
+                .map(|decl| decl["name"].as_str().unwrap().to_owned())
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(variable_names(linked), ["z", "y", "Left::x"]);
+        let mut imported_var = declaration;
+        imported_var["id"] = json!(402);
+        ir["modules"][0]["declarations"]
+            .as_array_mut()
+            .unwrap()
+            .insert(0, imported_var);
+        assert!(refusal(&ir, &safe()).contains("namespace Left refers to 1 of 2"));
+        let extra =
+            json!({"id": 403, "kind": "import", "protoName": "Slot", "qualifiedName": "Right"});
+        let right = json!({"id": 404, "kind": "app", "opcode": "and", "args": [reference(405, "Right::one"), reference(406, "Left::one"), reference(407, "Left::z")]});
+        let main = ir["modules"][1]["declarations"].as_array_mut().unwrap();
+        main.push(extra.clone());
+        main.iter_mut().find(|def| def["name"] == "safe").unwrap()["expr"] = right;
+        let left = main
+            .iter()
+            .find(|decl| decl["kind"] == "import")
+            .unwrap()
+            .clone();
+        let one_id = ir["modules"][0]["declarations"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|decl| decl["name"] == "one")
+            .unwrap()["id"]
+            .clone();
+        ir["table"]["405"] = json!({"id": one_id, "name": "one", "kind": "def", "depth": 0, "importedFrom": extra, "namespaces": ["Right"]});
+        ir["table"]["406"] = json!({"id": one_id, "name": "one", "kind": "def", "depth": 0, "importedFrom": left, "namespaces": ["Left"]});
+        ir["table"]["407"] = json!({"id": 402, "name": "z", "kind": "var", "depth": 0, "importedFrom": left, "namespaces": ["Left"]});
+        assert!(refusal(&ir, &safe()).contains("namespace Right refers to 1 of 2"));
+        ir["modules"][1]["declarations"]
+            .as_array_mut()
+            .unwrap()
+            .iter_mut()
+            .find(|def| def["name"] == "safe")
+            .unwrap()["expr"]["args"]
+            .as_array_mut()
+            .unwrap()
+            .remove(0);
+        assert!(refusal(&ir, &safe()).contains("omitted import of stateful module"));
+    }
+
+    #[test]
+    fn missing_malformed_or_misbound_reached_input_fails_closed() {
+        let original = fixture();
+        for field in ["errors", "main", "modules", "table"] {
+            let mut ir = original.clone();
+            ir.as_object_mut().unwrap().remove(field);
+            assert!(link(&ir, &safe()).is_err(), "missing {field}");
+        }
+        for (pointer, change) in [
+            ("/errors", json!([{"message": "diagnostic"}])),
+            ("/modules/3/declarations/4/expr/args", Value::Null),
+            ("/modules/0/declarations/1/expr/params", json!({})),
+            (
+                "/modules/0/declarations/0/expr",
+                json!({"id": 1, "kind": "bool"}),
+            ),
+            ("/modules/0/declarations/0/expr/value", json!(1.5)),
+            (
+                "/modules/3/declarations/4/expr/args/0",
+                json!({"id": 42, "kind": "str", "name": "x", "value": "x"}),
+            ),
+            ("/table/42", row(27, "unit", "def", 0)),
+            ("/table/36/id", json!(27)),
+            ("/table/36/kind", json!("var")),
+            ("/table/36/depth", json!(1)),
+            ("/table/36/namespaces", json!(["Other", "Leaf"])),
+            ("/table/36/importedFrom/qualifiedName", json!("M")),
+            ("/table/35", row(27, "unit", "def", 0)),
+        ] {
+            let mut ir = original.clone();
+            *ir.pointer_mut(pointer).unwrap() = change;
+            assert!(link(&ir, &safe()).is_err(), "malformed {pointer}");
+        }
+        let mut ir = original.clone();
+        ir["modules"][2]["declarations"][1]["expr"]["opcode"] = json!("unit");
+        ir["table"].as_object_mut().unwrap().remove("14");
+        let options = Options {
+            invariants: vec!["safe".into(), "unit".into()],
+            ..Options::default()
+        };
+        assert!(refusal(&ir, &options).contains("missing Quint binding for unit at 14"));
+        let mut ir = original.clone();
+        ir["modules"][3]["declarations"][4]["expr"]["args"][0] = reference(42, "unit");
+        ir["table"]["42"] = row(27, "unit", "def", 0);
+        assert!(refusal(&ir, &safe()).contains("assign target unit is not a variable"));
+        let missing = Options {
+            init: "Entry::init".into(),
+            ..safe()
+        };
+        assert!(refusal(&original, &missing).contains("not found in the main module"));
+    }
+
+    #[test]
+    fn unused_modules_stay_uninspected_but_reached_module_wide_constructs_fail() {
+        let mut ir = fixture();
+        ir["modules"][1]["declarations"] = Value::Null;
+        let unused = json!({"id": 901, "kind": "import", "protoName": "Outside"});
+        ir["modules"][3]["declarations"]
+            .as_array_mut()
+            .unwrap()
+            .push(unused);
+        assert!(link(&ir, &safe()).is_err());
+        ir["modules"][3]["declarations"]
+            .as_array_mut()
+            .unwrap()
+            .pop();
+        for kind in ["assume", "const", "instance", "export"] {
+            ir["modules"][2]["declarations"]
+                .as_array_mut()
+                .unwrap()
+                .push(json!({"id": 902, "kind": kind}));
+            assert!(refusal(&ir, &safe()).contains(kind));
+            ir["modules"][2]["declarations"]
+                .as_array_mut()
+                .unwrap()
+                .pop();
+        }
+    }
+
+    #[test]
+    fn lowered_names_cannot_collide_with_each_other_or_emitter_names() {
+        let mut ir = fixture();
+        ir["modules"][3]["declarations"]
+            .as_array_mut()
+            .unwrap()
+            .push(definition(
+                903,
+                "Other_add",
+                json!({"id": 904, "kind": "bool", "value": true}),
+            ));
+        let options = Options {
+            invariants: vec!["Other_add".into()],
+            ..Options::default()
+        };
+        assert!(refusal(&ir, &options).contains("collide as Other_add"));
+
+        ir["modules"][3]["declarations"][3]["qualifiedName"] = json!("q");
+        ir["modules"][3]["declarations"][8]["expr"]["expr"]["args"][0]["opcode"] = json!("q::add");
+        ir["table"]["36"]["importedFrom"]["qualifiedName"] = json!("q");
+        ir["table"]["36"]["namespaces"] = json!(["q"]);
+        assert!(refusal(&ir, &options).contains("q::add uses a reserved name"));
+    }
+
+    #[test]
+    fn imports_using_the_same_alias_keep_their_declared_origins() {
+        let first = json!({"id": 7, "kind": "import", "protoName": "One", "qualifiedName": "Both"});
+        let second =
+            json!({"id": 8, "kind": "import", "protoName": "Two", "qualifiedName": "Both"});
+        let mut ir = bundle(
+            vec![
+                first.clone(),
+                second.clone(),
+                definition(10, "init", reference(9, "Both::first")),
+                definition(12, "step", reference(11, "Both::second")),
+            ],
+            Map::new(),
+        );
+        ir["modules"].as_array_mut().unwrap().extend([
+            json!({"id": 3, "name": "One", "declarations": [definition(2, "first", json!({"id": 100, "kind": "int", "value": 1}))]}),
+            json!({"id": 6, "name": "Two", "declarations": [definition(5, "second", json!({"id": 101, "kind": "int", "value": 2}))]}),
+        ]);
+        ir["table"]["9"] = json!({"id": 2, "name": "first", "kind": "def", "depth": 0, "importedFrom": first, "namespaces": ["Both"]});
+        ir["table"]["11"] = json!({"id": 5, "name": "second", "kind": "def", "depth": 0, "importedFrom": second, "namespaces": ["Both"]});
+        let linked = link(&ir, &Options::default()).unwrap();
+        assert_eq!(
+            linked.order,
+            ["Both::first", "Both::second", "init", "step"]
+        );
+        ir["table"]["9"]["importedFrom"] = second;
+        assert!(
+            refusal(&ir, &Options::default())
+                .contains("inconsistent Quint binding for Both::first")
+        );
+    }
+
+    #[test]
+    fn builtin_constants_and_nondeterministic_let_have_no_lookup_rows() {
+        let mut ir = bundle(
+            vec![
+                definition(
+                    10,
+                    "init",
+                    json!({"id": 100, "kind": "let",
+                        "opdef": {"id": 20, "kind": "def", "name": "x", "qualifier": "nondet", "expr": {
+                            "id": 101, "kind": "app", "opcode": "oneOf", "args": [reference(102, "Bool")]
+                        }}, "expr": reference(103, "x")
+                    }),
+                ),
+                definition(
+                    11,
+                    "step",
+                    json!({"id": 104, "kind": "bool", "value": true}),
+                ),
+            ],
+            [("103".into(), row(20, "x", "def", 2))]
+                .into_iter()
+                .collect(),
+        );
+        let linked = link(&ir, &Options::default()).unwrap();
+        let expr = &linked.declarations[0]["expr"];
+        assert_eq!(expr["opdef"]["expr"]["args"][0]["name"], "Bool");
+        assert_eq!(expr["opdef"]["name"], expr["expr"]["name"]);
+        ir["modules"][0]["declarations"][0]["expr"]["opdef"]["expr"]["args"] = json!([]);
+        assert!(refusal(&ir, &Options::default()).contains("malformed arguments to oneOf"));
+    }
+}

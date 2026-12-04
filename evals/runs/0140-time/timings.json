@@ -1,0 +1,83 @@
+[
+  {
+    "run": 0,
+    "side": "before",
+    "user_seconds": 12.97,
+    "status": "complete",
+    "states": 22801,
+    "generated": 45301,
+    "work": 159081677
+  },
+  {
+    "run": 0,
+    "side": "after",
+    "user_seconds": 7.55,
+    "status": "complete",
+    "states": 22801,
+    "generated": 45301,
+    "work": 159081677
+  },
+  {
+    "run": 0,
+    "side": "tlc",
+    "user_seconds": 4.23,
+    "status": "complete",
+    "states": 22801,
+    "generated": 45301,
+    "version": "2.19"
+  },
+  {
+    "run": 1,
+    "side": "tlc",
+    "user_seconds": 4.29,
+    "status": "complete",
+    "states": 22801,
+    "generated": 45301,
+    "version": "2.19"
+  },
+  {
+    "run": 1,
+    "side": "after",
+    "user_seconds": 7.62,
+    "status": "complete",
+    "states": 22801,
+    "generated": 45301,
+    "work": 159081677
+  },
+  {
+    "run": 1,
+    "side": "before",
+    "user_seconds": 12.62,
+    "status": "complete",
+    "states": 22801,
+    "generated": 45301,
+    "work": 159081677
+  },
+  {
+    "run": 2,
+    "side": "before",
+    "user_seconds": 12.65,
+    "status": "complete",
+    "states": 22801,
+    "generated": 45301,
+    "work": 159081677
+  },
+  {
+    "run": 2,
+    "side": "after",
+    "user_seconds": 7.56,
+    "status": "complete",
+    "states": 22801,
+    "generated": 45301,
+    "work": 159081677
+  },
+  {
+    "run": 2,
+    "side": "tlc",
+    "user_seconds": 4.17,
+    "status": "complete",
+    "states": 22801,
+    "generated": 45301,
+    "version": "2.19"
+  }
+]

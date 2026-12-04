@@ -20,9 +20,16 @@ export type {
   ConformanceResult,
   Driver,
   Model,
+  ModelMeta,
+  ModelMetaValue,
   Trace,
   Transition,
 } from "./contracts.js";
+export {
+  defineModelMeta,
+  extractModelMeta,
+  ModelMetaError,
+} from "./model-meta.js";
 export {
   decodeTrace,
   encodeTrace,

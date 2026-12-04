@@ -3,7 +3,11 @@ import { readFile } from "node:fs/promises";
 import { after, test } from "node:test";
 import {
   boundaryCells,
+  closedCells,
   closedFunctionHead,
+  closedShapes,
+  closedSubject,
+  closedTwin,
   exclusionCells,
   exhaustionCells,
   layerCells,
@@ -188,7 +192,7 @@ for (const path of paths)
 
 for (const path of paths)
   for (const [depth] of sharingCells) {
-    const work = 2 * depth + 8;
+    const work = 2 * depth + 7;
     test(`call by need sharing-work-${depth} costs exactly ${work} on ${path.label}`, async () => {
       const input = sharingWork(depth);
       assert.deepEqual(await outcomeWithin(path, input, work), completes(work));
@@ -225,25 +229,40 @@ for (const path of paths) {
     });
 }
 
-const unlimitedWork = Number.MAX_SAFE_INTEGER;
-
-const completedWork = async (path: Path, input: Input): Promise<number> => {
-  const observed = await outcomeWithin(path, input, unlimitedWork);
-  assert.ok(observed.stage === "result" && observed.status === "complete");
-  assert.ok(observed.work !== null);
-  return observed.work;
+const completedWork = async (
+  path: Path,
+  input: Input,
+  maxWork = bounds.maxWork,
+): Promise<number> => {
+  const outcome = await outcomeWithin(path, input, maxWork);
+  assert.ok(
+    outcome.stage === "result" &&
+      outcome.status === "complete" &&
+      outcome.work !== null,
+    JSON.stringify(outcome),
+  );
+  return outcome.work;
 };
 
+const unlimitedWork = Number.MAX_SAFE_INTEGER;
 const headWorks = new Map<string, number>();
 
 for (const path of paths)
   test(`call by need charges the head of a closed function once on ${path.label}`, async () => {
     const growth = async (references: number) =>
-      (await completedWork(path, closedFunctionHead(20, references))) -
-      (await completedWork(path, closedFunctionHead(10, references)));
+      (await completedWork(
+        path,
+        closedFunctionHead(20, references),
+        unlimitedWork,
+      )) -
+      (await completedWork(
+        path,
+        closedFunctionHead(10, references),
+        unlimitedWork,
+      ));
     assert.equal(await growth(3), await growth(1));
     const input = closedFunctionHead(20, 3);
-    const work = await completedWork(path, input);
+    const work = await completedWork(path, input, unlimitedWork);
     headWorks.set(path.label, work);
     assert.deepEqual(await outcomeWithin(path, input, work), completes(work));
     assert.deepEqual(
@@ -263,7 +282,7 @@ const setAsFunWorks = new Map<string, number>();
 for (const path of rustPaths)
   test(`call by need builds a nullary SetAsFun once per check on ${path.label}`, async () => {
     const input = setAsFunReference(100);
-    const work = await completedWork(path, input);
+    const work = await completedWork(path, input, unlimitedWork);
     setAsFunWorks.set(path.label, work);
     const { states, generated } = setAsFunReferenceBefore;
     assert.deepEqual(
@@ -281,3 +300,54 @@ test("call by need builds a nullary SetAsFun with the same work on both Rust pat
   assert.equal(setAsFunWorks.size, rustPaths.length);
   assert.equal(new Set(setAsFunWorks.values()).size, 1);
 });
+
+const closedDifferences = async (
+  path: Path,
+  cell: (typeof closedCells)[number],
+): Promise<readonly number[]> => {
+  const differences: number[] = [];
+  for (const count of cell.counts) {
+    const build = closedShapes[cell.shape];
+    const subject = await completedWork(path, build(closedSubject, count));
+    const twin = await completedWork(path, build(closedTwin, count));
+    differences.push(subject - twin);
+  }
+  return differences;
+};
+
+for (const path of paths)
+  for (const cell of closedCells)
+    test(`call by need closed constant (${cell.shape}) is evaluated once on ${path.label}`, async () => {
+      const differences = await closedDifferences(path, cell);
+      const [first] = differences;
+      assert.ok(first !== undefined && first > 0, JSON.stringify(differences));
+      assert.deepEqual(
+        differences,
+        differences.map(() => first),
+      );
+    });
+
+for (const cell of closedCells)
+  test(`call by need closed constant (${cell.shape}) costs the same on Wasm and native for each frontend`, async () => {
+    const byPath = new Map<string, readonly number[]>();
+    for (const path of paths) {
+      const works: number[] = [];
+      for (const count of cell.counts)
+        for (const constant of [closedSubject, closedTwin])
+          works.push(
+            await completedWork(
+              path,
+              closedShapes[cell.shape](constant, count),
+            ),
+          );
+      byPath.set(path.label, works);
+    }
+    assert.deepEqual(
+      byPath.get("TS frontend to Wasm"),
+      byPath.get("TS frontend to native"),
+    );
+    assert.deepEqual(
+      byPath.get("Rust frontend Wasm"),
+      byPath.get("Rust frontend native"),
+    );
+  });

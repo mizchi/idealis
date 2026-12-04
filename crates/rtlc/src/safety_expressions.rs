@@ -28,13 +28,13 @@ const RECURSIVE_DEPTH_LIMIT: u16 = 128;
 const DEPTH_LIMIT: u16 = 256;
 
 #[derive(Clone, Copy)]
-pub(crate) struct EvalContext<'a> {
+pub(crate) struct EvalContext<'a, 'p> {
     pub current: &'a [Scalar],
     pub next: &'a [Option<Scalar>],
     pub locals: &'a [Scalar],
     pub old: Option<Scalar>,
     pub prime: bool,
-    pub(crate) frame: Option<&'a CallFrame>,
+    pub(crate) frame: Option<&'a CallFrame<'p>>,
     pub(crate) evaluation_depth: u16,
     pub(crate) forwarded: u16,
     pub(crate) recursive: bool,
@@ -47,11 +47,14 @@ enum Route {
 }
 
 #[derive(Clone)]
-pub(crate) struct CallFrame(Option<Rc<FrameBindings>>);
+pub(crate) struct CallFrame<'p>(Option<Rc<FrameBindings<'p>>>);
 
-struct FrameBindings {
-    arguments: Vec<Argument>,
-    captures: Vec<Argument>,
+struct FrameBindings<'p> {
+    bindings: Vec<Argument<'p>>,
+    parameters: usize,
+    parent: Option<CallFrame<'p>>,
+    locals: Box<[Scalar]>,
+    old: Option<Scalar>,
     generation: u32,
     rows: RefCell<Option<Box<RowTable>>>,
 }
@@ -122,14 +125,14 @@ impl PartialEq for Key {
 }
 
 #[derive(Clone)]
-struct OriginAddress {
-    frame: Rc<FrameBindings>,
+struct OriginAddress<'p> {
+    frame: Rc<FrameBindings<'p>>,
     slot: usize,
     captured: bool,
 }
 
-struct LetRequest<'a> {
-    place: &'a FrameBindings,
+struct LetRequest<'a, 'p> {
+    place: &'a FrameBindings<'p>,
     id: (usize, LetUse),
     key: Key,
 }
@@ -179,6 +182,31 @@ trait Reusable: Sized {
 const MEMO_NODE_LIMIT: usize = 256;
 const _: () = assert!(NODE_COUNT_SATURATION > MEMO_NODE_LIMIT);
 
+#[derive(Clone, Copy)]
+pub(crate) struct ClosedValue<T> {
+    value: T,
+    depth: u16,
+    nesting: u16,
+    recursive: bool,
+}
+
+impl<T> ClosedValue<T> {
+    fn at(value: T, ctx: EvalContext<'_, '_>) -> Self {
+        Self {
+            value,
+            depth: ctx.evaluation_depth,
+            nesting: ctx.nesting_depth(),
+            recursive: ctx.recursive,
+        }
+    }
+
+    fn covers(&self, ctx: EvalContext<'_, '_>) -> bool {
+        ctx.evaluation_depth <= self.depth
+            && ctx.nesting_depth() <= self.nesting
+            && (self.recursive || !ctx.recursive)
+    }
+}
+
 impl Reusable for Scalar {
     type Stored = Scalar;
     const LET_USE: Option<LetUse> = Some(LetUse::Value);
@@ -222,11 +250,14 @@ impl Reusable for Arc<MembershipSet> {
     }
 }
 
+type Evaluate<'p, T> =
+    fn(&'p Expression, EvalContext<'_, 'p>, &mut Arena<'p>) -> Result<T, CoreError>;
+
 #[inline(never)]
-fn reuse<T: Reusable>(
+fn reuse<'p, T: Reusable>(
     slot: &RefCell<Memo<T::Stored>>,
-    arena: &mut Arena,
-    evaluate: impl FnOnce(&mut Arena) -> Result<T, CoreError>,
+    arena: &mut Arena<'p>,
+    evaluate: impl FnOnce(&mut Arena<'p>) -> Result<T, CoreError>,
 ) -> Result<T, CoreError> {
     match begin(slot) {
         Begin::Hit(stored) => Ok(T::recall(stored)),
@@ -248,16 +279,13 @@ fn reuse<T: Reusable>(
     }
 }
 
-struct Argument {
-    expression: Arc<Expression>,
-    locals: Vec<Scalar>,
-    frame: Option<CallFrame>,
-    old: Option<Scalar>,
-    resolution: Resolution,
+struct Argument<'p> {
+    expression: &'p Expression,
+    resolution: Resolution<'p>,
 }
 
-enum Resolution {
-    Forwarding(Reference, OnceCell<Option<OriginAddress>>),
+enum Resolution<'p> {
+    Forwarding(Reference, OnceCell<Option<OriginAddress<'p>>>),
     Origin(Slots),
 }
 
@@ -266,14 +294,11 @@ struct Slots {
     function: RefCell<Memo<lazy::FlatFunction>>,
 }
 
-impl Argument {
-    fn new(expression: &Expression, context: EvalContext<'_>, frame: Option<CallFrame>) -> Self {
+impl<'p> Argument<'p> {
+    fn new(expression: &'p Expression) -> Self {
         let reference = expression.reference();
         Self {
-            expression: Arc::new(expression.clone()),
-            locals: context.locals.to_vec(),
-            frame,
-            old: context.old,
+            expression,
             resolution: match reference {
                 Some(reference) => Resolution::Forwarding(reference, OnceCell::new()),
                 None => Resolution::Origin(Slots {
@@ -284,20 +309,21 @@ impl Argument {
         }
     }
 
-    fn origin(&self) -> Option<&OriginAddress> {
+    fn origin(&self, holder: &FrameBindings<'p>) -> Option<&OriginAddress<'p>> {
         let Resolution::Forwarding(_, origin) = &self.resolution else {
             return None;
         };
-        origin.get_or_init(|| self.resolve_origin()).as_ref()
+        origin.get_or_init(|| self.resolve_origin(holder)).as_ref()
     }
 
-    fn resolve_origin(&self) -> Option<OriginAddress> {
+    fn resolve_origin(&self, holder: &FrameBindings<'p>) -> Option<OriginAddress<'p>> {
         let mut argument = self;
+        let mut holder = holder;
         loop {
             let Resolution::Forwarding(reference, _) = argument.resolution else {
                 return None;
             };
-            let parent = argument.frame.as_ref()?;
+            let parent = holder.parent.as_ref()?;
             let bindings = parent.0.as_ref()?;
             let next = parent.binding(reference).ok()?;
             if matches!(next.resolution, Resolution::Origin(_)) {
@@ -308,6 +334,7 @@ impl Argument {
                 });
             }
             argument = next;
+            holder = bindings;
         }
     }
 }
@@ -344,22 +371,22 @@ impl Expression {
 }
 
 #[inline(never)]
-fn evaluate_forwarded<T: Reusable>(
+fn evaluate_forwarded<'p, T: Reusable>(
     mut reference: Reference,
-    mut ctx: EvalContext<'_>,
-    arena: &mut Arena,
-    evaluate: fn(&Expression, EvalContext<'_>, &mut Arena) -> Result<T, CoreError>,
+    mut ctx: EvalContext<'_, 'p>,
+    arena: &mut Arena<'p>,
+    evaluate: Evaluate<'p, T>,
 ) -> Result<T, CoreError> {
     loop {
-        let argument = ctx
+        let frame = ctx
             .frame
-            .ok_or_else(|| CoreError::protocol("Missing lexical call frame"))?
-            .binding(reference)?;
+            .ok_or_else(|| CoreError::protocol("Missing lexical call frame"))?;
+        let (holder, argument) = frame.holder_binding(reference)?;
         arena.consume(1)?;
         let inner = EvalContext {
-            locals: &argument.locals,
-            frame: argument.frame.as_ref(),
-            old: argument.old,
+            locals: &holder.locals,
+            frame: holder.parent.as_ref(),
+            old: holder.old,
             ..ctx
         };
         let slots = match &argument.resolution {
@@ -376,34 +403,47 @@ fn evaluate_forwarded<T: Reusable>(
         };
         return match T::argument_memo(slots).filter(|_| inner.reuse && !inner.prime) {
             Some(memo) => reuse(memo, arena, |arena| {
-                evaluate(&argument.expression, inner, arena)
+                evaluate(argument.expression, inner, arena)
             }),
-            None => evaluate(&argument.expression, inner, arena),
+            None => evaluate(argument.expression, inner, arena),
         };
     }
 }
 
-impl CallFrame {
-    pub(crate) fn is_empty(&self) -> bool {
+impl<'p> FrameBindings<'p> {
+    fn binding(&self, reference: Reference) -> Option<&Argument<'p>> {
+        let (arguments, captures) = self.bindings.split_at(self.parameters);
+        if reference.captured {
+            captures.get(reference.slot)
+        } else {
+            arguments.get(reference.slot)
+        }
+    }
+}
+
+impl<'p> CallFrame<'p> {
+    fn is_empty(&self) -> bool {
         self.0.is_none()
     }
 
-    fn binding(&self, reference: Reference) -> Result<&Argument, CoreError> {
-        let bindings = self.0.as_deref();
-        let bindings = match (bindings, reference.captured) {
-            (Some(bindings), true) => &bindings.captures,
-            (Some(bindings), false) => &bindings.arguments,
-            (None, _) => &[][..],
-        };
-        bindings
-            .get(reference.slot)
+    fn holder_binding(
+        &self,
+        reference: Reference,
+    ) -> Result<(&FrameBindings<'p>, &Argument<'p>), CoreError> {
+        self.0
+            .as_deref()
+            .and_then(|holder| Some((holder, holder.binding(reference)?)))
             .ok_or_else(|| CoreError::protocol("Invalid lexical reference"))
     }
 
+    fn binding(&self, reference: Reference) -> Result<&Argument<'p>, CoreError> {
+        self.holder_binding(reference).map(|(_, argument)| argument)
+    }
+
     pub(crate) fn new(
-        arguments: &[Expression],
-        captures: &[Expression],
-        context: EvalContext<'_>,
+        arguments: &'p [Expression],
+        captures: &'p [Expression],
+        context: EvalContext<'_, 'p>,
     ) -> Self {
         if arguments.is_empty() && captures.is_empty() {
             return Self(None);
@@ -414,34 +454,35 @@ impl CallFrame {
             .and_then(|parent| parent.0.as_ref())
             .map_or(0, |bindings| bindings.generation + 1);
         Self(Some(Rc::new(FrameBindings {
-            arguments: arguments
+            bindings: arguments
                 .iter()
-                .map(|value| Argument::new(value, context, parent.clone()))
+                .chain(captures)
+                .map(Argument::new)
                 .collect(),
-            captures: captures
-                .iter()
-                .map(|value| Argument::new(value, context, parent.clone()))
-                .collect(),
+            parameters: arguments.len(),
+            parent,
+            locals: context.locals.into(),
+            old: context.old,
             generation,
             rows: RefCell::new(None),
         })))
     }
 }
 
-struct CallSite<'e> {
-    arguments: &'e [Expression],
-    captures: &'e [Expression],
-    body: &'e Expression,
+struct CallSite<'p> {
+    arguments: &'p [Expression],
+    captures: &'p [Expression],
+    body: &'p Expression,
     recursive: bool,
 }
 
-impl CallSite<'_> {
+impl<'p> CallSite<'p> {
     #[inline]
     fn evaluate<T: Reusable>(
         &self,
-        ctx: EvalContext<'_>,
-        arena: &mut Arena,
-        evaluate: fn(&Expression, EvalContext<'_>, &mut Arena) -> Result<T, CoreError>,
+        ctx: EvalContext<'_, 'p>,
+        arena: &mut Arena<'p>,
+        evaluate: Evaluate<'p, T>,
     ) -> Result<T, CoreError> {
         let frame = CallFrame::new(self.arguments, self.captures, ctx);
         evaluate(
@@ -459,15 +500,15 @@ impl CallSite<'_> {
 }
 
 #[inline]
-fn let_request<'a, T: Reusable>(
+fn let_request<'a, 'p, T: Reusable>(
     definition: usize,
     captures: &[Expression],
-    ctx: EvalContext<'a>,
-) -> Option<LetRequest<'a>> {
+    ctx: EvalContext<'a, 'p>,
+) -> Option<LetRequest<'a, 'p>> {
     let use_ = T::LET_USE?;
     let frame = ctx.frame?;
     let own = frame.0.as_ref()?;
-    let mut nearest: Option<&'a Rc<FrameBindings>> = None;
+    let mut nearest: Option<&'a Rc<FrameBindings<'p>>> = None;
     let mut inline = [KeyPart::Value(Scalar::Int(0)); 2];
     let mut spilled = (captures.len() > inline.len()).then(|| Vec::with_capacity(captures.len()));
     let mut len = 0;
@@ -479,7 +520,7 @@ fn let_request<'a, T: Reusable>(
                 let (origin, slot, captured) = match &argument.resolution {
                     Resolution::Origin(_) => (own, reference.slot, reference.captured),
                     Resolution::Forwarding(..) => {
-                        let address = argument.origin()?;
+                        let address = argument.origin(own)?;
                         (&address.frame, address.slot, address.captured)
                     }
                 };
@@ -516,7 +557,7 @@ fn let_request<'a, T: Reusable>(
 }
 
 #[inline]
-fn let_begin<T: Reusable>(request: LetRequest<'_>) -> LetStart<T::Stored> {
+fn let_begin<T: Reusable>(request: LetRequest<'_, '_>) -> LetStart<T::Stored> {
     let LetRequest { place, id, key } = request;
     let mut rows = place.rows.borrow_mut();
     let rows = rows.get_or_insert_with(Box::default);
@@ -547,7 +588,7 @@ fn let_begin<T: Reusable>(request: LetRequest<'_>) -> LetStart<T::Stored> {
 }
 
 #[inline]
-fn let_finish(place: &FrameBindings, id: (usize, LetUse), state: Option<RowState>) {
+fn let_finish(place: &FrameBindings<'_>, id: (usize, LetUse), state: Option<RowState>) {
     let mut rows = place.rows.borrow_mut();
     let Some(rows) = rows.as_mut() else {
         return;
@@ -564,12 +605,12 @@ fn let_finish(place: &FrameBindings, id: (usize, LetUse), state: Option<RowState
 }
 
 #[inline(never)]
-fn eval_let_call<T: Reusable>(
+fn eval_let_call<'p, T: Reusable>(
     definition: usize,
-    call: CallSite<'_>,
-    ctx: EvalContext<'_>,
-    arena: &mut Arena,
-    evaluate: fn(&Expression, EvalContext<'_>, &mut Arena) -> Result<T, CoreError>,
+    call: CallSite<'p>,
+    ctx: EvalContext<'_, 'p>,
+    arena: &mut Arena<'p>,
+    evaluate: Evaluate<'p, T>,
 ) -> Result<T, CoreError> {
     let Some(request) = let_request::<T>(definition, call.captures, ctx) else {
         return call.evaluate(ctx, arena, evaluate);
@@ -598,7 +639,7 @@ fn eval_let_call<T: Reusable>(
     }
 }
 
-impl<'a> EvalContext<'a> {
+impl<'a, 'p> EvalContext<'a, 'p> {
     pub fn new(current: &'a [Scalar], next: &'a [Option<Scalar>]) -> Self {
         Self {
             current,
@@ -824,10 +865,10 @@ impl Domain {
         }
         Ok(())
     }
-    pub(crate) fn values(
-        &self,
-        ctx: EvalContext<'_>,
-        arena: &mut Arena,
+    pub(crate) fn values<'p>(
+        &'p self,
+        ctx: EvalContext<'_, 'p>,
+        arena: &mut Arena<'p>,
     ) -> Result<Values, CoreError> {
         Ok(match self {
             Self::Range { lower, upper } => Values::Range(
@@ -846,11 +887,11 @@ impl Domain {
             }
         })
     }
-    pub(crate) fn contains(
-        &self,
+    pub(crate) fn contains<'p>(
+        &'p self,
         value: Scalar,
-        ctx: EvalContext<'_>,
-        arena: &mut Arena,
+        ctx: EvalContext<'_, 'p>,
+        arena: &mut Arena<'p>,
     ) -> Result<bool, CoreError> {
         match self {
             Self::Range { lower, upper } => {
@@ -1332,10 +1373,10 @@ impl Expression {
         Ok(())
     }
     #[inline(always)]
-    pub(crate) fn eval(
-        &self,
-        ctx: EvalContext<'_>,
-        arena: &mut Arena,
+    pub(crate) fn eval<'p>(
+        &'p self,
+        ctx: EvalContext<'_, 'p>,
+        arena: &mut Arena<'p>,
     ) -> Result<Scalar, CoreError> {
         if ctx.nesting_depth() >= RECURSIVE_DEPTH_LIMIT {
             let mut checked = ctx;
@@ -1359,10 +1400,10 @@ impl Expression {
         }
     }
     #[inline(never)]
-    fn eval_nonleaf(
-        &self,
-        mut ctx: EvalContext<'_>,
-        arena: &mut Arena,
+    fn eval_nonleaf<'p>(
+        &'p self,
+        mut ctx: EvalContext<'_, 'p>,
+        arena: &mut Arena<'p>,
     ) -> Result<Scalar, CoreError> {
         ctx.descend(arena)?;
         match self {
@@ -1390,12 +1431,7 @@ impl Expression {
                 definition,
                 arguments,
                 captures,
-            } if arguments.is_empty()
-                && captures.is_empty()
-                && ctx.reuse
-                && !ctx.prime
-                && ctx.frame.is_some_and(|frame| frame.0.is_none()) =>
-            {
+            } if arguments.is_empty() && captures.is_empty() && ctx.reuse && !ctx.prime => {
                 self.eval_closed_nullary_call(*definition, ctx, arena)
             }
             Self::Frame { .. }
@@ -1408,11 +1444,11 @@ impl Expression {
     }
 
     #[inline(never)]
-    fn eval_closed_nullary_call(
-        &self,
+    fn eval_closed_nullary_call<'p>(
+        &'p self,
         definition: usize,
-        ctx: EvalContext<'_>,
-        arena: &mut Arena,
+        ctx: EvalContext<'_, 'p>,
+        arena: &mut Arena<'p>,
     ) -> Result<Scalar, CoreError> {
         if arena.definitions.get(definition).is_some_and(|definition| {
             !definition.recursive
@@ -1421,11 +1457,13 @@ impl Expression {
         }) && arena
             .metadata
             .as_ref()
-            .is_some_and(|metadata| metadata.is_closed_definition(definition))
+            .is_some_and(|metadata| metadata.is_closed_value_definition(definition))
         {
-            if let Some(value) = arena.nullary_values.get(&definition).copied() {
+            if let Some(recorded) = arena.nullary_values.get(&definition).copied()
+                && recorded.covers(ctx)
+            {
                 arena.tick()?;
-                return Ok(value);
+                return Ok(recorded.value);
             }
             let outer = std::mem::replace(&mut arena.reads_next, false);
             let result = self.eval_reference(ctx, arena, Self::eval);
@@ -1433,18 +1471,20 @@ impl Expression {
             arena.reads_next |= outer;
             let value = result?;
             if !reads_next && arena.node_count(value) <= MEMO_NODE_LIMIT {
-                arena.nullary_values.insert(definition, value);
+                arena
+                    .nullary_values
+                    .insert(definition, ClosedValue::at(value, ctx));
             }
             return Ok(value);
         }
         self.eval_reference(ctx, arena, Self::eval)
     }
 
-    fn eval_reference<T: Reusable>(
-        &self,
-        ctx: EvalContext<'_>,
-        arena: &mut Arena,
-        evaluate: fn(&Expression, EvalContext<'_>, &mut Arena) -> Result<T, CoreError>,
+    fn eval_reference<'p, T: Reusable>(
+        &'p self,
+        ctx: EvalContext<'_, 'p>,
+        arena: &mut Arena<'p>,
+        evaluate: Evaluate<'p, T>,
     ) -> Result<T, CoreError> {
         match self {
             Self::Frame {
@@ -1517,10 +1557,10 @@ impl Expression {
         }
     }
 
-    fn eval_scalar_operator(
-        &self,
-        ctx: EvalContext<'_>,
-        arena: &mut Arena,
+    fn eval_scalar_operator<'p>(
+        &'p self,
+        ctx: EvalContext<'_, 'p>,
+        arena: &mut Arena<'p>,
     ) -> Result<Scalar, CoreError> {
         Ok(match self {
             Self::Prime { argument } => argument.eval(EvalContext { prime: true, ..ctx }, arena)?,
@@ -1551,7 +1591,11 @@ impl Expression {
         })
     }
     #[inline]
-    fn eval_neg(&self, ctx: EvalContext<'_>, arena: &mut Arena) -> Result<Scalar, CoreError> {
+    fn eval_neg<'p>(
+        &'p self,
+        ctx: EvalContext<'_, 'p>,
+        arena: &mut Arena<'p>,
+    ) -> Result<Scalar, CoreError> {
         let Self::Neg { argument } = self else {
             return Err(CoreError::protocol("Expected neg"));
         };
@@ -1564,10 +1608,10 @@ impl Expression {
         ))
     }
     #[inline]
-    fn eval_arithmetic(
-        &self,
-        ctx: EvalContext<'_>,
-        arena: &mut Arena,
+    fn eval_arithmetic<'p>(
+        &'p self,
+        ctx: EvalContext<'_, 'p>,
+        arena: &mut Arena<'p>,
     ) -> Result<Scalar, CoreError> {
         let (Self::Add { left, right } | Self::Sub { left, right } | Self::Mul { left, right }) =
             self
@@ -1588,7 +1632,11 @@ impl Expression {
         })
     }
     #[inline]
-    fn eval_div(&self, ctx: EvalContext<'_>, arena: &mut Arena) -> Result<Scalar, CoreError> {
+    fn eval_div<'p>(
+        &'p self,
+        ctx: EvalContext<'_, 'p>,
+        arena: &mut Arena<'p>,
+    ) -> Result<Scalar, CoreError> {
         let Self::Div { left, right } = self else {
             return Err(CoreError::protocol("Expected div"));
         };
@@ -1609,7 +1657,11 @@ impl Expression {
         })
     }
     #[inline]
-    fn eval_mod(&self, ctx: EvalContext<'_>, arena: &mut Arena) -> Result<Scalar, CoreError> {
+    fn eval_mod<'p>(
+        &'p self,
+        ctx: EvalContext<'_, 'p>,
+        arena: &mut Arena<'p>,
+    ) -> Result<Scalar, CoreError> {
         let Self::Mod { left, right } = self else {
             return Err(CoreError::protocol("Expected mod"));
         };
@@ -1623,7 +1675,11 @@ impl Expression {
         })
     }
     #[inline]
-    fn eval_pow(&self, ctx: EvalContext<'_>, arena: &mut Arena) -> Result<Scalar, CoreError> {
+    fn eval_pow<'p>(
+        &'p self,
+        ctx: EvalContext<'_, 'p>,
+        arena: &mut Arena<'p>,
+    ) -> Result<Scalar, CoreError> {
         let Self::Pow { left, right } = self else {
             return Err(CoreError::protocol("Expected pow"));
         };
@@ -1643,7 +1699,11 @@ impl Expression {
         })
     }
     #[inline]
-    fn eval_equality(&self, ctx: EvalContext<'_>, arena: &mut Arena) -> Result<Scalar, CoreError> {
+    fn eval_equality<'p>(
+        &'p self,
+        ctx: EvalContext<'_, 'p>,
+        arena: &mut Arena<'p>,
+    ) -> Result<Scalar, CoreError> {
         let (Self::Eq { left, right } | Self::Ne { left, right }) = self else {
             return Err(CoreError::protocol("Expected an equality"));
         };
@@ -1654,10 +1714,10 @@ impl Expression {
         })
     }
     #[inline]
-    fn eval_comparison(
-        &self,
-        ctx: EvalContext<'_>,
-        arena: &mut Arena,
+    fn eval_comparison<'p>(
+        &'p self,
+        ctx: EvalContext<'_, 'p>,
+        arena: &mut Arena<'p>,
     ) -> Result<Scalar, CoreError> {
         let (Self::Lt { left, right }
         | Self::Le { left, right }
@@ -1678,7 +1738,11 @@ impl Expression {
         })
     }
     #[inline]
-    fn eval_and(&self, ctx: EvalContext<'_>, arena: &mut Arena) -> Result<Scalar, CoreError> {
+    fn eval_and<'p>(
+        &'p self,
+        ctx: EvalContext<'_, 'p>,
+        arena: &mut Arena<'p>,
+    ) -> Result<Scalar, CoreError> {
         let Self::And { left, right } = self else {
             return Err(CoreError::protocol("Expected and"));
         };
@@ -1687,7 +1751,11 @@ impl Expression {
         ))
     }
     #[inline]
-    fn eval_or(&self, ctx: EvalContext<'_>, arena: &mut Arena) -> Result<Scalar, CoreError> {
+    fn eval_or<'p>(
+        &'p self,
+        ctx: EvalContext<'_, 'p>,
+        arena: &mut Arena<'p>,
+    ) -> Result<Scalar, CoreError> {
         let Self::Or { left, right } = self else {
             return Err(CoreError::protocol("Expected or"));
         };
@@ -1696,7 +1764,11 @@ impl Expression {
         ))
     }
     #[inline]
-    fn eval_implies(&self, ctx: EvalContext<'_>, arena: &mut Arena) -> Result<Scalar, CoreError> {
+    fn eval_implies<'p>(
+        &'p self,
+        ctx: EvalContext<'_, 'p>,
+        arena: &mut Arena<'p>,
+    ) -> Result<Scalar, CoreError> {
         let Self::Implies { left, right } = self else {
             return Err(CoreError::protocol("Expected implies"));
         };
@@ -1705,7 +1777,11 @@ impl Expression {
         ))
     }
     #[inline]
-    fn eval_if(&self, ctx: EvalContext<'_>, arena: &mut Arena) -> Result<Scalar, CoreError> {
+    fn eval_if<'p>(
+        &'p self,
+        ctx: EvalContext<'_, 'p>,
+        arena: &mut Arena<'p>,
+    ) -> Result<Scalar, CoreError> {
         let mut node = self;
         while let Self::If {
             condition,
@@ -1721,7 +1797,11 @@ impl Expression {
         node.eval(ctx, arena)
     }
     #[inline]
-    fn eval_in(&self, ctx: EvalContext<'_>, arena: &mut Arena) -> Result<Scalar, CoreError> {
+    fn eval_in<'p>(
+        &'p self,
+        ctx: EvalContext<'_, 'p>,
+        arena: &mut Arena<'p>,
+    ) -> Result<Scalar, CoreError> {
         let Self::In { value, domain } = self else {
             return Err(CoreError::protocol("Expected in"));
         };
@@ -1731,11 +1811,11 @@ impl Expression {
         })
     }
     #[inline(never)]
-    fn eval_junction(
-        &self,
+    fn eval_junction<'p>(
+        &'p self,
         junction: Junction,
-        ctx: EvalContext<'_>,
-        arena: &mut Arena,
+        ctx: EvalContext<'_, 'p>,
+        arena: &mut Arena<'p>,
     ) -> Result<Scalar, CoreError> {
         let decisive = junction == Junction::Or;
         let mut result = !decisive;
@@ -1749,7 +1829,11 @@ impl Expression {
         })?;
         Ok(Scalar::Bool(result))
     }
-    fn eval_enabled(&self, ctx: EvalContext<'_>, arena: &mut Arena) -> Result<Scalar, CoreError> {
+    fn eval_enabled<'p>(
+        &'p self,
+        ctx: EvalContext<'_, 'p>,
+        arena: &mut Arena<'p>,
+    ) -> Result<Scalar, CoreError> {
         let old = if arena.metadata.is_some() || !arena.definitions.is_empty() {
             ctx.old
         } else {
@@ -1833,7 +1917,11 @@ impl Expression {
         })
     }
     #[inline(never)]
-    fn eval_operator(&self, ctx: EvalContext<'_>, arena: &mut Arena) -> Result<Scalar, CoreError> {
+    fn eval_operator<'p>(
+        &'p self,
+        ctx: EvalContext<'_, 'p>,
+        arena: &mut Arena<'p>,
+    ) -> Result<Scalar, CoreError> {
         Ok(match self {
             Self::Literal { .. } | Self::Read { .. } | Self::Bound { .. } | Self::Old => {
                 return self.eval(ctx, arena);
@@ -1912,7 +2000,11 @@ impl Expression {
         })
     }
     #[inline]
-    fn eval_assert(&self, ctx: EvalContext<'_>, arena: &mut Arena) -> Result<Scalar, CoreError> {
+    fn eval_assert<'p>(
+        &'p self,
+        ctx: EvalContext<'_, 'p>,
+        arena: &mut Arena<'p>,
+    ) -> Result<Scalar, CoreError> {
         let Self::Assert { condition, message } = self else {
             return Err(CoreError::protocol("Expected assert"));
         };
@@ -1929,10 +2021,10 @@ impl Expression {
         })
     }
     #[inline]
-    fn eval_unmatched_case(
-        &self,
-        _ctx: EvalContext<'_>,
-        _arena: &mut Arena,
+    fn eval_unmatched_case<'p>(
+        &'p self,
+        _ctx: EvalContext<'_, 'p>,
+        _arena: &mut Arena<'p>,
     ) -> Result<Scalar, CoreError> {
         let Self::UnmatchedCase { location } = self else {
             return Err(CoreError::protocol("Expected unmatched case"));
@@ -1942,10 +2034,10 @@ impl Expression {
         )))
     }
     #[inline]
-    fn eval_set_or_tuple(
-        &self,
-        ctx: EvalContext<'_>,
-        arena: &mut Arena,
+    fn eval_set_or_tuple<'p>(
+        &'p self,
+        ctx: EvalContext<'_, 'p>,
+        arena: &mut Arena<'p>,
     ) -> Result<Scalar, CoreError> {
         let (Self::Set { values } | Self::Tuple { values }) = self else {
             return Err(CoreError::protocol("Expected a set or tuple"));
@@ -1964,7 +2056,11 @@ impl Expression {
         })
     }
     #[inline]
-    fn eval_record(&self, ctx: EvalContext<'_>, arena: &mut Arena) -> Result<Scalar, CoreError> {
+    fn eval_record<'p>(
+        &'p self,
+        ctx: EvalContext<'_, 'p>,
+        arena: &mut Arena<'p>,
+    ) -> Result<Scalar, CoreError> {
         let Self::Record { fields } = self else {
             return Err(CoreError::protocol("Expected record"));
         };
@@ -1980,7 +2076,11 @@ impl Expression {
         })
     }
     #[inline]
-    fn eval_at(&self, ctx: EvalContext<'_>, arena: &mut Arena) -> Result<Scalar, CoreError> {
+    fn eval_at<'p>(
+        &'p self,
+        ctx: EvalContext<'_, 'p>,
+        arena: &mut Arena<'p>,
+    ) -> Result<Scalar, CoreError> {
         let Self::At { target, key } = self else {
             return Err(CoreError::protocol("Expected at"));
         };
@@ -1996,7 +2096,11 @@ impl Expression {
         })
     }
     #[inline]
-    fn eval_update(&self, ctx: EvalContext<'_>, arena: &mut Arena) -> Result<Scalar, CoreError> {
+    fn eval_update<'p>(
+        &'p self,
+        ctx: EvalContext<'_, 'p>,
+        arena: &mut Arena<'p>,
+    ) -> Result<Scalar, CoreError> {
         let Self::Update { target, updates } = self else {
             return Err(CoreError::protocol("Expected update"));
         };
@@ -2024,10 +2128,10 @@ impl Expression {
         })
     }
     #[inline]
-    fn eval_quantifier(
-        &self,
-        ctx: EvalContext<'_>,
-        arena: &mut Arena,
+    fn eval_quantifier<'p>(
+        &'p self,
+        ctx: EvalContext<'_, 'p>,
+        arena: &mut Arena<'p>,
     ) -> Result<Scalar, CoreError> {
         let (Self::Forall { bounds, body } | Self::Exists { bounds, body }) = self else {
             return Err(CoreError::protocol("Expected a quantifier"));
@@ -2048,7 +2152,11 @@ impl Expression {
         })
     }
     #[inline]
-    fn eval_choose(&self, ctx: EvalContext<'_>, arena: &mut Arena) -> Result<Scalar, CoreError> {
+    fn eval_choose<'p>(
+        &'p self,
+        ctx: EvalContext<'_, 'p>,
+        arena: &mut Arena<'p>,
+    ) -> Result<Scalar, CoreError> {
         let Self::Choose { binding, body } = self else {
             return Err(CoreError::protocol("Expected choose"));
         };
@@ -2093,10 +2201,10 @@ impl Expression {
         })
     }
     #[inline]
-    fn eval_comprehension(
-        &self,
-        ctx: EvalContext<'_>,
-        arena: &mut Arena,
+    fn eval_comprehension<'p>(
+        &'p self,
+        ctx: EvalContext<'_, 'p>,
+        arena: &mut Arena<'p>,
     ) -> Result<Scalar, CoreError> {
         let (Self::Function { bounds, body }
         | Self::Filter { bounds, body }
@@ -2137,7 +2245,11 @@ impl Expression {
         })
     }
     #[inline]
-    fn eval_fold(&self, ctx: EvalContext<'_>, arena: &mut Arena) -> Result<Scalar, CoreError> {
+    fn eval_fold<'p>(
+        &'p self,
+        ctx: EvalContext<'_, 'p>,
+        arena: &mut Arena<'p>,
+    ) -> Result<Scalar, CoreError> {
         let Self::Fold {
             accumulator,
             initial,
@@ -2250,12 +2362,12 @@ impl Expression {
             result
         })
     }
-    fn eval_aggregate(
-        &self,
+    fn eval_aggregate<'p>(
+        &'p self,
         current: Scalar,
         reference: AccumulatorReference,
-        mut ctx: EvalContext<'_>,
-        arena: &mut Arena,
+        mut ctx: EvalContext<'_, 'p>,
+        arena: &mut Arena<'p>,
     ) -> Result<Scalar, CoreError> {
         ctx.descend(arena)?;
         if let Self::Call {
@@ -2332,13 +2444,13 @@ impl Expression {
             }
         }
     }
-    fn eval_selector_fold(
-        body: &Expression,
+    fn eval_selector_fold<'p>(
+        body: &'p Expression,
         elements: &[Scalar],
-        initial: &Expression,
+        initial: &'p Expression,
         refusal: Option<&'static str>,
-        ctx: EvalContext<'_>,
-        arena: &mut Arena,
+        ctx: EvalContext<'_, 'p>,
+        arena: &mut Arena<'p>,
     ) -> Result<Scalar, CoreError> {
         let accumulator = ctx.locals.len();
         let references = [AccumulatorReference::Bound(accumulator)];
@@ -2390,10 +2502,10 @@ impl Expression {
             None => initial.eval(ctx, arena),
         }
     }
-    fn eval_route(
-        &self,
-        ctx: EvalContext<'_>,
-        arena: &mut Arena,
+    fn eval_route<'p>(
+        &'p self,
+        ctx: EvalContext<'_, 'p>,
+        arena: &mut Arena<'p>,
         references: &[AccumulatorReference],
         evaluate_selected: bool,
     ) -> Result<Route, CoreError> {
@@ -2462,10 +2574,10 @@ impl Expression {
         }
     }
     #[inline]
-    fn eval_select_seq(
-        &self,
-        ctx: EvalContext<'_>,
-        arena: &mut Arena,
+    fn eval_select_seq<'p>(
+        &'p self,
+        ctx: EvalContext<'_, 'p>,
+        arena: &mut Arena<'p>,
     ) -> Result<Scalar, CoreError> {
         let Self::SelectSeq {
             slot,
@@ -2507,7 +2619,11 @@ impl Expression {
         })
     }
     #[inline]
-    fn eval_sort_seq(&self, ctx: EvalContext<'_>, arena: &mut Arena) -> Result<Scalar, CoreError> {
+    fn eval_sort_seq<'p>(
+        &'p self,
+        ctx: EvalContext<'_, 'p>,
+        arena: &mut Arena<'p>,
+    ) -> Result<Scalar, CoreError> {
         let Self::SortSeq {
             slot,
             sequence,
@@ -2556,7 +2672,11 @@ impl Expression {
         })
     }
     #[inline]
-    fn eval_domain(&self, ctx: EvalContext<'_>, arena: &mut Arena) -> Result<Scalar, CoreError> {
+    fn eval_domain<'p>(
+        &'p self,
+        ctx: EvalContext<'_, 'p>,
+        arena: &mut Arena<'p>,
+    ) -> Result<Scalar, CoreError> {
         let Self::Domain { argument } = self else {
             return Err(CoreError::protocol("Expected domain"));
         };
@@ -2569,10 +2689,10 @@ impl Expression {
         })
     }
     #[inline]
-    fn eval_variant_tag(
-        &self,
-        ctx: EvalContext<'_>,
-        arena: &mut Arena,
+    fn eval_variant_tag<'p>(
+        &'p self,
+        ctx: EvalContext<'_, 'p>,
+        arena: &mut Arena<'p>,
     ) -> Result<Scalar, CoreError> {
         let Self::VariantTag { argument } = self else {
             return Err(CoreError::protocol("Expected variant tag"));
@@ -2590,10 +2710,10 @@ impl Expression {
         })
     }
     #[inline]
-    fn eval_cardinality(
-        &self,
-        ctx: EvalContext<'_>,
-        arena: &mut Arena,
+    fn eval_cardinality<'p>(
+        &'p self,
+        ctx: EvalContext<'_, 'p>,
+        arena: &mut Arena<'p>,
     ) -> Result<Scalar, CoreError> {
         let Self::Cardinality { argument } = self else {
             return Err(CoreError::protocol("Expected cardinality"));
@@ -2607,10 +2727,10 @@ impl Expression {
         })
     }
     #[inline]
-    fn eval_len_head_tail(
-        &self,
-        ctx: EvalContext<'_>,
-        arena: &mut Arena,
+    fn eval_len_head_tail<'p>(
+        &'p self,
+        ctx: EvalContext<'_, 'p>,
+        arena: &mut Arena<'p>,
     ) -> Result<Scalar, CoreError> {
         let (Self::Len { argument } | Self::Head { argument } | Self::Tail { argument }) = self
         else {
@@ -2656,10 +2776,10 @@ impl Expression {
         })
     }
     #[inline]
-    fn eval_append_or_concat(
-        &self,
-        ctx: EvalContext<'_>,
-        arena: &mut Arena,
+    fn eval_append_or_concat<'p>(
+        &'p self,
+        ctx: EvalContext<'_, 'p>,
+        arena: &mut Arena<'p>,
     ) -> Result<Scalar, CoreError> {
         let (Self::Append { left, right } | Self::Concat { left, right }) = self else {
             return Err(CoreError::protocol("Expected Append or concatenation"));
@@ -2695,7 +2815,11 @@ impl Expression {
         })
     }
     #[inline]
-    fn eval_subseq(&self, ctx: EvalContext<'_>, arena: &mut Arena) -> Result<Scalar, CoreError> {
+    fn eval_subseq<'p>(
+        &'p self,
+        ctx: EvalContext<'_, 'p>,
+        arena: &mut Arena<'p>,
+    ) -> Result<Scalar, CoreError> {
         let Self::Subseq { sequence, from, to } = self else {
             return Err(CoreError::protocol("Expected subseq"));
         };
@@ -2727,10 +2851,10 @@ impl Expression {
         })
     }
     #[inline]
-    fn eval_set_operator(
-        &self,
-        ctx: EvalContext<'_>,
-        arena: &mut Arena,
+    fn eval_set_operator<'p>(
+        &'p self,
+        ctx: EvalContext<'_, 'p>,
+        arena: &mut Arena<'p>,
     ) -> Result<Scalar, CoreError> {
         let (Self::Cup { left, right }
         | Self::Cap { left, right }
@@ -2767,7 +2891,11 @@ impl Expression {
         })
     }
     #[inline]
-    fn eval_union(&self, ctx: EvalContext<'_>, arena: &mut Arena) -> Result<Scalar, CoreError> {
+    fn eval_union<'p>(
+        &'p self,
+        ctx: EvalContext<'_, 'p>,
+        arena: &mut Arena<'p>,
+    ) -> Result<Scalar, CoreError> {
         let Self::Union { argument } = self else {
             return Err(CoreError::protocol("Expected union"));
         };
@@ -2782,7 +2910,11 @@ impl Expression {
         })
     }
     #[inline]
-    fn eval_powerset(&self, ctx: EvalContext<'_>, arena: &mut Arena) -> Result<Scalar, CoreError> {
+    fn eval_powerset<'p>(
+        &'p self,
+        ctx: EvalContext<'_, 'p>,
+        arena: &mut Arena<'p>,
+    ) -> Result<Scalar, CoreError> {
         let Self::Powerset { argument } = self else {
             return Err(CoreError::protocol("Expected powerset"));
         };
@@ -2804,10 +2936,10 @@ impl Expression {
         })
     }
     #[inline]
-    fn eval_function_set(
-        &self,
-        ctx: EvalContext<'_>,
-        arena: &mut Arena,
+    fn eval_function_set<'p>(
+        &'p self,
+        ctx: EvalContext<'_, 'p>,
+        arena: &mut Arena<'p>,
     ) -> Result<Scalar, CoreError> {
         let Self::FunctionSet { left, right } = self else {
             return Err(CoreError::protocol("Expected function set"));
@@ -2828,10 +2960,10 @@ impl Expression {
         })
     }
     #[inline]
-    fn eval_record_set(
-        &self,
-        ctx: EvalContext<'_>,
-        arena: &mut Arena,
+    fn eval_record_set<'p>(
+        &'p self,
+        ctx: EvalContext<'_, 'p>,
+        arena: &mut Arena<'p>,
     ) -> Result<Scalar, CoreError> {
         let Self::RecordSet { fields } = self else {
             return Err(CoreError::protocol("Expected record set"));
@@ -2855,10 +2987,10 @@ impl Expression {
         })
     }
     #[inline]
-    fn eval_function_in(
-        &self,
-        ctx: EvalContext<'_>,
-        arena: &mut Arena,
+    fn eval_function_in<'p>(
+        &'p self,
+        ctx: EvalContext<'_, 'p>,
+        arena: &mut Arena<'p>,
     ) -> Result<Scalar, CoreError> {
         let Self::FunctionIn { left, right } = self else {
             return Err(CoreError::protocol("Expected function in"));
@@ -2870,10 +3002,10 @@ impl Expression {
         })
     }
     #[inline]
-    fn eval_sequence_in(
-        &self,
-        ctx: EvalContext<'_>,
-        arena: &mut Arena,
+    fn eval_sequence_in<'p>(
+        &'p self,
+        ctx: EvalContext<'_, 'p>,
+        arena: &mut Arena<'p>,
     ) -> Result<Scalar, CoreError> {
         let Self::SequenceIn { left, right } = self else {
             return Err(CoreError::protocol("Expected sequence in"));
@@ -2945,10 +3077,10 @@ impl MembershipSet {
             hash: hasher.finish(),
         })
     }
-    fn eval(
-        expression: &Expression,
-        ctx: EvalContext<'_>,
-        arena: &mut Arena,
+    fn eval<'p>(
+        expression: &'p Expression,
+        ctx: EvalContext<'_, 'p>,
+        arena: &mut Arena<'p>,
     ) -> Result<Arc<Self>, CoreError> {
         let mut ctx = ctx;
         ctx.descend(arena)?;
@@ -3292,12 +3424,12 @@ impl MembershipSet {
     }
 }
 
-pub(crate) fn visit_bindings(
-    bindings: &[Binding],
+pub(crate) fn visit_bindings<'p>(
+    bindings: &'p [Binding],
     position: usize,
-    ctx: EvalContext<'_>,
-    arena: &mut Arena,
-    visitor: &mut impl FnMut(EvalContext<'_>, &mut Arena) -> Result<bool, CoreError>,
+    ctx: EvalContext<'_, 'p>,
+    arena: &mut Arena<'p>,
+    visitor: &mut impl FnMut(EvalContext<'_, 'p>, &mut Arena<'p>) -> Result<bool, CoreError>,
 ) -> Result<bool, CoreError> {
     let mut ctx = ctx;
     ctx.descend(arena)?;
@@ -3365,16 +3497,16 @@ fn enumerate_functions(
     }
 }
 
-type BranchVisitor<'a> =
-    dyn FnMut(&mut [Option<Scalar>], &mut Arena) -> Result<bool, CoreError> + 'a;
+type BranchVisitor<'a, 'p> =
+    dyn FnMut(&mut [Option<Scalar>], &mut Arena<'p>) -> Result<bool, CoreError> + 'a;
 
-pub(crate) fn visit_branch(
-    branch: &Branch,
+pub(crate) fn visit_branch<'p>(
+    branch: &'p Branch,
     position: usize,
-    ctx: EvalContext<'_>,
+    ctx: EvalContext<'_, 'p>,
     next: &mut [Option<Scalar>],
-    arena: &mut Arena,
-    visitor: &mut BranchVisitor<'_>,
+    arena: &mut Arena<'p>,
+    visitor: &mut BranchVisitor<'_, 'p>,
 ) -> Result<bool, CoreError> {
     let mut ctx = ctx;
     ctx.descend(arena)?;
@@ -3654,15 +3786,15 @@ pub(crate) fn plan_bind_runs<'a>(
 }
 
 #[allow(clippy::too_many_arguments)]
-fn visit_bind_run(
-    branch: &Branch,
+fn visit_bind_run<'p>(
+    branch: &'p Branch,
     position: usize,
     run: &BindRun,
-    ctx: EvalContext<'_>,
+    ctx: EvalContext<'_, 'p>,
     locals: &mut Vec<Scalar>,
     next: &mut [Option<Scalar>],
-    arena: &mut Arena,
-    visitor: &mut BranchVisitor<'_>,
+    arena: &mut Arena<'p>,
+    visitor: &mut BranchVisitor<'_, 'p>,
     continuations: &mut Continuations,
 ) -> Result<bool, CoreError> {
     if position == run.end {
@@ -3724,14 +3856,14 @@ fn visit_bind_run(
 }
 
 #[allow(clippy::too_many_arguments)]
-fn visit_continuation(
-    branch: &Branch,
+fn visit_continuation<'p>(
+    branch: &'p Branch,
     run: &BindRun,
-    ctx: EvalContext<'_>,
+    ctx: EvalContext<'_, 'p>,
     locals: &[Scalar],
     next: &mut [Option<Scalar>],
-    arena: &mut Arena,
-    visitor: &mut BranchVisitor<'_>,
+    arena: &mut Arena<'p>,
+    visitor: &mut BranchVisitor<'_, 'p>,
     continuations: &mut Continuations,
 ) -> Result<bool, CoreError> {
     let key: Vec<Scalar> = run.read.iter().map(|slot| locals[*slot]).collect();
@@ -4225,8 +4357,7 @@ mod tests {
             recursive: false,
             reuse: true,
         };
-        let mut arena = Arena::new(0);
-        for (expression, expected) in [
+        let values = [
             (
                 Expression::Literal {
                     value: Scalar::Bool(false),
@@ -4258,11 +4389,8 @@ mod tests {
                 },
                 Scalar::Int(7),
             ),
-        ] {
-            assert_eq!(expression.eval(context, &mut arena).unwrap(), expected);
-        }
-        let empty = EvalContext::new(&[], &[]);
-        for (expression, expected) in [
+        ];
+        let errors = [
             (
                 Expression::Read {
                     slot: 0,
@@ -4279,10 +4407,16 @@ mod tests {
             ),
             (Expression::Bound { slot: 0 }, "Unbound quantified variable"),
             (Expression::Old, "Unbound EXCEPT @"),
-        ] {
+        ];
+        let mut arena = Arena::new(0);
+        for (expression, expected) in &values {
+            assert_eq!(expression.eval(context, &mut arena).unwrap(), *expected);
+        }
+        let empty = EvalContext::new(&[], &[]);
+        for (expression, expected) in &errors {
             assert_eq!(
                 expression.eval(empty, &mut arena).unwrap_err().message,
-                expected
+                *expected
             );
         }
         let expression = Expression::If {

@@ -5,6 +5,7 @@
 ## 対応済み
 
 - [x] 平坦化した1 moduleの`var`・`val`・`def`・`action`・型定義。`init`・`step`と名前を指定した不変条件を`INIT`・`NEXT`・`INVARIANT`にする（0089）。
+- [x] `translate_entry` は型検査済みの未平坦化 bundle の `main`・名前解決表と検査対象から、必要な定義のみを選ぶ。直接の修飾 import とその連鎖に対応し、同じ名前空間の同じ定義は一度だけリンクする。`init`・`step`・不変条件に直接指定する定義は引数なしに限るが、その定義からは引数付き定義を呼び出せる。`q::inv` は否定を含むコンパイル済みの不変条件を保つ（[統合テスト](tests/entry.rs)）。
 - [x] 論理・整数・比較・`ite`、集合（和・積・差・`map`・`filter`・量化・`to`・`powerset`・`flatten`・`size`）、list（`nth`の0始まりの添字・`append`・`concat`・`head`・`tail`・`length`）、tuple、record、map（`mapBy`・`get`・`set`・`put`・`keys`）（0089）。
 - [x] 集合の`fold`（`CHOOSE`の順）とlistの`foldl`を、LETの中の`RECURSIVE`演算子で書く（0089）。
 - [x] sum typeの値を`[tag, value]`のrecordにし、`match`を`CASE`にする。`nondet`の`oneOf`は`\E`、`all`・`any`は`/\`・`\/`（0089）。
@@ -22,7 +23,7 @@
 
 ## 非対応・対象外
 
-- [ ] `const`・`temporal`・`run`の定義、module間のimport・instance（平坦化しないIR）、Quintのrandom simulatorとREPL。
+- [ ] `const`・`temporal`・`run`の定義、ワイルドカード import・export・引数付き instance、到達した import 先の状態変数の一部だけを使う場合、省略する import の推移先が状態を持つ場合、他モジュールでの別名により import 元が曖昧な場合、Quintのrandom simulatorとREPL。
 - [ ] 上に挙げていないopcode（`always`・`eventually`・`setOfMaps`・`range`・`slice`・`select`など）。未知のopcodeは拒否する。
 - [ ] SATの経路でのbool・record・map・listの状態変数、状態に依存するfold、掛け算・割り算の桁あふれの符号化。
 - [ ] Quintの型検査と効果の検査。IRはQuintが検査した後のものとして読む。

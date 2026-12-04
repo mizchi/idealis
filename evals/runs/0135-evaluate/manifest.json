@@ -1,0 +1,22 @@
+{
+  "runId": "0135-evaluate",
+  "plan": "0135-nullary-function-memo",
+  "planSha256": "bd6105fcc59bc3f03f8d8c93972e9514c3453be97af23dcc97ed22a9ba28a8e3",
+  "kind": "evaluate-evidence",
+  "status": "complete",
+  "baseRevision": "258733c2893ccc7075a1575c48d0686e1a10662e",
+  "recordRevision": "fa5c82fc1ab5aba01231f90e451a0f7c190b41f1",
+  "host": {
+    "os": "darwin",
+    "arch": "arm64",
+    "logicalCores": 15,
+    "memoryBytes": 68719476736,
+    "node": "v24.22.3",
+    "rustc": "1.100.0"
+  },
+  "commands": [
+    "just evaluate evals/runs/0135-evaluate",
+    "just replay-evaluation evals/runs/0135-evaluate/witnesses.json"
+  ],
+  "replay": "6 schedules replayed; fixed implementation passed"
+}

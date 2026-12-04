@@ -1,0 +1,242 @@
+[
+ {
+  "input": "repro_case_case.req.json",
+  "run": 0,
+  "side": "before",
+  "user_seconds": 14.64,
+  "status": "complete",
+  "states": 180001,
+  "generated": 539995,
+  "work": 369900398
+ },
+ {
+  "input": "repro_case_case.req.json",
+  "run": 0,
+  "side": "after",
+  "user_seconds": 14.03,
+  "status": "complete",
+  "states": 180001,
+  "generated": 539995,
+  "work": 369900398
+ },
+ {
+  "input": "repro_case_case.req.json",
+  "run": 1,
+  "side": "after",
+  "user_seconds": 14.43,
+  "status": "complete",
+  "states": 180001,
+  "generated": 539995,
+  "work": 369900398
+ },
+ {
+  "input": "repro_case_case.req.json",
+  "run": 1,
+  "side": "before",
+  "user_seconds": 15.0,
+  "status": "complete",
+  "states": 180001,
+  "generated": 539995,
+  "work": 369900398
+ },
+ {
+  "input": "repro_case_case.req.json",
+  "run": 2,
+  "side": "before",
+  "user_seconds": 15.28,
+  "status": "complete",
+  "states": 180001,
+  "generated": 539995,
+  "work": 369900398
+ },
+ {
+  "input": "repro_case_case.req.json",
+  "run": 2,
+  "side": "after",
+  "user_seconds": 14.66,
+  "status": "complete",
+  "states": 180001,
+  "generated": 539995,
+  "work": 369900398
+ },
+ {
+  "input": "repro_case_table.req.json",
+  "run": 0,
+  "side": "before",
+  "user_seconds": 11.86,
+  "status": "complete",
+  "states": 180001,
+  "generated": 539995,
+  "work": 434702438
+ },
+ {
+  "input": "repro_case_table.req.json",
+  "run": 0,
+  "side": "after",
+  "user_seconds": 8.88,
+  "status": "complete",
+  "states": 180001,
+  "generated": 539995,
+  "work": 434702438
+ },
+ {
+  "input": "repro_case_table.req.json",
+  "run": 1,
+  "side": "after",
+  "user_seconds": 8.83,
+  "status": "complete",
+  "states": 180001,
+  "generated": 539995,
+  "work": 434702438
+ },
+ {
+  "input": "repro_case_table.req.json",
+  "run": 1,
+  "side": "before",
+  "user_seconds": 11.73,
+  "status": "complete",
+  "states": 180001,
+  "generated": 539995,
+  "work": 434702438
+ },
+ {
+  "input": "repro_case_table.req.json",
+  "run": 2,
+  "side": "before",
+  "user_seconds": 11.54,
+  "status": "complete",
+  "states": 180001,
+  "generated": 539995,
+  "work": 434702438
+ },
+ {
+  "input": "repro_case_table.req.json",
+  "run": 2,
+  "side": "after",
+  "user_seconds": 8.9,
+  "status": "complete",
+  "states": 180001,
+  "generated": 539995,
+  "work": 434702438
+ },
+ {
+  "input": "repro_const_op.req.json",
+  "run": 0,
+  "side": "before",
+  "user_seconds": 7.59,
+  "status": "complete",
+  "states": 120001,
+  "generated": 479989,
+  "work": 173760770
+ },
+ {
+  "input": "repro_const_op.req.json",
+  "run": 0,
+  "side": "after",
+  "user_seconds": 6.22,
+  "status": "complete",
+  "states": 120001,
+  "generated": 479989,
+  "work": 173760770
+ },
+ {
+  "input": "repro_const_op.req.json",
+  "run": 1,
+  "side": "after",
+  "user_seconds": 6.22,
+  "status": "complete",
+  "states": 120001,
+  "generated": 479989,
+  "work": 173760770
+ },
+ {
+  "input": "repro_const_op.req.json",
+  "run": 1,
+  "side": "before",
+  "user_seconds": 7.24,
+  "status": "complete",
+  "states": 120001,
+  "generated": 479989,
+  "work": 173760770
+ },
+ {
+  "input": "repro_const_op.req.json",
+  "run": 2,
+  "side": "before",
+  "user_seconds": 7.08,
+  "status": "complete",
+  "states": 120001,
+  "generated": 479989,
+  "work": 173760770
+ },
+ {
+  "input": "repro_const_op.req.json",
+  "run": 2,
+  "side": "after",
+  "user_seconds": 6.27,
+  "status": "complete",
+  "states": 120001,
+  "generated": 479989,
+  "work": 173760770
+ },
+ {
+  "input": "repro_const_tag.req.json",
+  "run": 0,
+  "side": "before",
+  "user_seconds": 2.65,
+  "status": "complete",
+  "states": 120001,
+  "generated": 479989,
+  "work": 92760470
+ },
+ {
+  "input": "repro_const_tag.req.json",
+  "run": 0,
+  "side": "after",
+  "user_seconds": 2.36,
+  "status": "complete",
+  "states": 120001,
+  "generated": 479989,
+  "work": 92760470
+ },
+ {
+  "input": "repro_const_tag.req.json",
+  "run": 1,
+  "side": "after",
+  "user_seconds": 2.48,
+  "status": "complete",
+  "states": 120001,
+  "generated": 479989,
+  "work": 92760470
+ },
+ {
+  "input": "repro_const_tag.req.json",
+  "run": 1,
+  "side": "before",
+  "user_seconds": 2.94,
+  "status": "complete",
+  "states": 120001,
+  "generated": 479989,
+  "work": 92760470
+ },
+ {
+  "input": "repro_const_tag.req.json",
+  "run": 2,
+  "side": "before",
+  "user_seconds": 2.98,
+  "status": "complete",
+  "states": 120001,
+  "generated": 479989,
+  "work": 92760470
+ },
+ {
+  "input": "repro_const_tag.req.json",
+  "run": 2,
+  "side": "after",
+  "user_seconds": 2.65,
+  "status": "complete",
+  "states": 120001,
+  "generated": 479989,
+  "work": 92760470
+ }
+]

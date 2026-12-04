@@ -53,16 +53,16 @@ pub(crate) struct GraphEdge {
     pub action: Option<usize>,
 }
 
-struct LexicalSnapshot {
+struct LexicalSnapshot<'a> {
     locals: Vec<Scalar>,
-    frame: Option<CallFrame>,
+    frame: Option<CallFrame<'a>>,
     old: Option<Scalar>,
 }
 
 enum Formula<'a> {
     True,
     False,
-    Atom(&'a Expression, bool, LexicalSnapshot),
+    Atom(&'a Expression, bool, LexicalSnapshot<'a>),
     And(usize, usize),
     Or(usize, usize),
     Until(usize, usize),
@@ -138,9 +138,9 @@ impl<'a> Pool<'a> {
         &mut self,
         formula: &'a TemporalFormula,
         negative: bool,
-        context: EvalContext<'_>,
+        context: EvalContext<'_, 'a>,
         entries: &[usize],
-        arena: &mut Arena,
+        arena: &mut Arena<'a>,
     ) -> Result<usize, CoreError> {
         let previous = std::mem::replace(&mut self.active_entries, entries.to_vec());
         let result = self.lower_inner(formula, negative, context, entries, arena);
@@ -151,9 +151,9 @@ impl<'a> Pool<'a> {
         &mut self,
         formula: &'a TemporalFormula,
         negative: bool,
-        mut context: EvalContext<'_>,
+        mut context: EvalContext<'_, 'a>,
         entries: &[usize],
-        arena: &mut Arena,
+        arena: &mut Arena<'a>,
     ) -> Result<usize, CoreError> {
         context.descend(arena)?;
         arena.tick()?;
@@ -284,12 +284,12 @@ impl<'a> Pool<'a> {
         })
     }
 }
-fn evaluate_atom(
-    expression: &Expression,
+fn evaluate_atom<'p>(
+    expression: &'p Expression,
     negative: bool,
-    lexical: &LexicalSnapshot,
-    ctx: EvalContext<'_>,
-    arena: &mut Arena,
+    lexical: &LexicalSnapshot<'p>,
+    ctx: EvalContext<'_, 'p>,
+    arena: &mut Arena<'p>,
 ) -> Result<bool, CoreError> {
     let value = expression
         .eval(
@@ -342,13 +342,13 @@ impl AtomCache {
         }
     }
 
-    fn evaluate(
+    fn evaluate<'p>(
         &mut self,
-        pool: &Pool<'_>,
+        pool: &Pool<'p>,
         id: usize,
-        ctx: EvalContext<'_>,
+        ctx: EvalContext<'_, 'p>,
         position: EdgePosition,
-        arena: &mut Arena,
+        arena: &mut Arena<'p>,
     ) -> Result<bool, CoreError> {
         let lookup = |row: &Option<Vec<CachedTruth>>, index: usize| match row.as_ref()?[index] {
             CachedTruth::Missing => None,
@@ -400,16 +400,16 @@ impl AtomCache {
 }
 
 impl EdgePredicate {
-    fn evaluate(
+    fn evaluate<'p>(
         self,
-        pool: &Pool<'_>,
-        ctx: EvalContext<'_>,
+        pool: &Pool<'p>,
+        ctx: EvalContext<'_, 'p>,
         entered: &mut HashSet<usize>,
         cache: &mut AtomCache,
         position: EdgePosition,
-        arena: &mut Arena,
+        arena: &mut Arena<'p>,
     ) -> Result<bool, CoreError> {
-        let mut atom = |id: usize, arena: &mut Arena| {
+        let mut atom = |id: usize, arena: &mut Arena<'p>| {
             arena.tick()?;
             enter(&pool.entries[id], entered, arena)?;
             cache.evaluate(pool, id, ctx, position, arena)
@@ -482,13 +482,13 @@ struct Alternative {
     next: Vec<usize>,
     pending: Vec<usize>,
 }
-fn expand(
-    pool: &Pool<'_>,
+fn expand<'p>(
+    pool: &Pool<'p>,
     required: &[usize],
-    ctx: EvalContext<'_>,
+    ctx: EvalContext<'_, 'p>,
     cache: &mut AtomCache,
     position: EdgePosition,
-    arena: &mut Arena,
+    arena: &mut Arena<'p>,
 ) -> Result<Vec<Alternative>, CoreError> {
     let mut stack = vec![Expansion {
         todo: required.to_vec(),
@@ -902,14 +902,14 @@ impl TemporalGraph<'_> {
         &self.values[index * self.width..(index + 1) * self.width]
     }
 
-    fn build_product(
+    fn build_product<'p>(
         &self,
-        pool: &Pool<'_>,
+        pool: &Pool<'p>,
         root: usize,
         roots: &[usize],
         maximum: usize,
         mut labels: Option<Labels<'_>>,
-        arena: &mut Arena,
+        arena: &mut Arena<'p>,
     ) -> Result<Product, CoreError> {
         let mut cache = AtomCache::new(pool.formulas.len(), self.edges.len(), self.edge_count);
         let mut product = Product {
@@ -961,14 +961,14 @@ impl TemporalGraph<'_> {
 }
 
 #[allow(clippy::too_many_arguments)]
-pub(crate) fn check(
-    program: &SafetyProgram,
+pub(crate) fn check<'p>(
+    program: &'p SafetyProgram,
     bounds: SafetyBounds,
     values: &[Scalar],
     width: usize,
     graph: &[Vec<GraphEdge>],
     roots: &[usize],
-    arena: &mut Arena,
+    arena: &mut Arena<'p>,
 ) -> Result<Option<SafetyViolation>, CoreError> {
     let mut edge_count = 0;
     let offsets: Vec<_> = graph

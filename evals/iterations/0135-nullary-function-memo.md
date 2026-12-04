@@ -104,3 +104,11 @@ PR #161 のレビューの 5 件を分類した。
 ## main（#160・#166・#167）との再統合
 
 origin/main が a857021d9 へ進んだため、merge commit で取り込んだ（force push なし）。衝突は `evals/README.md`（索引の 0135・0138・0137 の項目）と `evals/runs/ledger.jsonl` の 2 件で、両側を残して解いた。`crates/rtlc/src` は自動で統合され、#166・#167 は関数の頭の記録（`eval_function` の `Call` の腕、`FunctionHead`、`Arena::function_heads`）に触れないため、コードの変更は要らなかった。統合した tree で fmt・clippy・`just rtlc-test`・`compiler-test`・`portable-test`・`safety-test`・`wasm-test`・`check`・`support-check` を流し直し、すべて 0（[0135-main-merge-r2](../runs/0135-main-merge-r2/README.md)）。空き容量は 35 GiB で始め、ビルド中に 31 GiB まで下がった。
+
+## #176・#174 との統合
+
+main `8355bd985` 上の実測を[七つの比較と深さの再現](../runs/0135-main-depth-recheck/README.md)に記録した。`Repro` N=100 / 200 / 400 の両側で完全探索の 103 / 203 / 403 状態・301 / 601 / 1,201 生成を保ち、work は 12,624,582 / 98,479,132 / 777,878,232 から 151,797 / 593,547 / 2,347,047 になった。
+
+スカラーと遅延関数の頭に #176 と同じ位置の条件を用い、覆わない要求は内側の式を含めて評価し直す。遅延関数の本体は #174 の IR から借り、記録に実際の本体の文脈を保持する。`evaluation_stack` の function の境界は深さ 62・work 72 で main と一致した。
+
+計測後の設計上の補足：当初の設計 (a) と異なり、定義内部の `Bound`・`Old` を許すのは関数位置の頭だけとした。値位置にも広げると、#176 が再利用する通常の式の work まで変わるためである。この補足は計測時の plan や受け入れ条件の変更ではない。

@@ -117,7 +117,7 @@ macro_rules! oracle {
                     assert_eq!(result["status"], "complete");
                     assert_eq!(result["states"], 1);
                     assert_eq!(result["generated"], 2);
-                    assert_eq!(result["work"], 128);
+                    assert_eq!(result["work"], 127);
                 } else if fixture["status"] == "invariant-violation" {
                     assert_eq!(result["status"], fixture["status"]);
                     assert_eq!(result["violation"]["name"], fixture["violation"]["name"]);

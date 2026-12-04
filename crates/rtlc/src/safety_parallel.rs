@@ -105,12 +105,12 @@ pub(super) fn is_expensive(program: &SafetyProgram) -> bool {
             .any(|predicate| !predicate.expression.is_scalar_cost())
 }
 
-impl<R: Recording> Search<'_, '_, R> {
+impl<'program, R: Recording> Search<'program, '_, R> {
     pub(super) fn parallel_frontier(
         &mut self,
         frontier: Range<usize>,
         workers: &mut Workers,
-        arena: &mut Arena,
+        arena: &mut Arena<'program>,
     ) -> Result<(), CoreError> {
         let mut start = frontier.start;
         while start < frontier.end {

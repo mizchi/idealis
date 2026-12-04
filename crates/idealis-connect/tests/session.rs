@@ -12,6 +12,7 @@ fn plan() -> Plan {
         max_attempts: 128,
         max_shrink_checks: 128,
         max_work: 100_000,
+        limits: Default::default(),
     }
 }
 fn case(actions: serde_json::Value) -> idealis_connect::Case {

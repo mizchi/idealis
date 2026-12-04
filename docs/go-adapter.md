@@ -81,15 +81,16 @@ func main() {
 
 モデルの再利用は `Core.LoadModel`。戻り値の `CheckHistory` で並行・未完了の履歴、`CheckHistories` で逐次履歴 batch、`Check` で実 Driver を照合し、最後に `Close` する。保存された並行履歴は `CheckHistoryJSON` に JSON 原文を渡せる。[非同期履歴の意味](async-history.md) を参照。
 
-| API                                            | 用途                                 |
-| ---------------------------------------------- | ------------------------------------ |
-| `Check(ctx, Model, Driver, actions)`           | Go のモデル callback と実装を照合    |
-| `CheckFinite(ctx, modelJSON, Driver, actions)` | 共通有限モデルを使い Go の実装を照合 |
-| `Replay(ctx, Trace, Driver)`                   | 保存オラクルに対して実装を実行       |
-| `CheckHistories(ctx, modelJSON, traces)`       | 実観測の履歴 batch をモデルと照合    |
-| `Canonicalize(ctx, Value)`                     | 共通の値の検証・正規化               |
-| `DeletionCandidates(ctx, length)`              | 反例を削除して縮める候補を列挙       |
-| `ReplayHost(ctx, tapeJSON)`                    | HostTape の操作・結果を再検証        |
+| API                                                     | 用途                                                       |
+| ------------------------------------------------------- | ---------------------------------------------------------- |
+| `New(ctx, wasm)` / `NewWithOptions(ctx, wasm, Options)` | Core の作成。`Options.Cache` で compile 済みの機械語を共有 |
+| `Check(ctx, Model, Driver, actions)`                    | Go のモデル callback と実装を照合                          |
+| `CheckFinite(ctx, modelJSON, Driver, actions)`          | 共通有限モデルを使い Go の実装を照合                       |
+| `Replay(ctx, Trace, Driver)`                            | 保存オラクルに対して実装を実行                             |
+| `CheckHistories(ctx, modelJSON, traces)`                | 実観測の履歴 batch をモデルと照合                          |
+| `Canonicalize(ctx, Value)`                              | 共通の値の検証・正規化                                     |
+| `DeletionCandidates(ctx, length)`                       | 反例を削除して縮める候補を列挙                             |
+| `ReplayHost(ctx, tapeJSON)`                             | HostTape の操作・結果を再検証                              |
 
 `Model.Initial` は `[]Transition`、`Model.Step` は候補 `[]State` と操作を受け、`[]Transition` を返す。候補は履歴の観測で絞り込まれる。`State.Key` は将来の振る舞いを識別できる値にする。観測と callback の引数は immutable な snapshot として扱う。
 
@@ -99,6 +100,14 @@ func main() {
 
 `Driver.Dispose` は optional。受け付けた照合ごとに成功・error・panic を含め1回実行する。error または panic 時は pending session を cancel し、panic は呼び出し元へ伝える。cleanup には cancellation を外した context を渡し、複数の error は `errors.Join` で保持する。callback は渡された context を尊重する必要があり、SDK は callback の goroutine を強制停止しない。Wasm 呼び出し中の cancel は instance を閉じるため、その場合は新しい Core を作る。
 
+## 起動と照合の費用
+
+[計測](../evals/iterations/go-core.md)では、時間のほとんどがコア側にある。内訳と対策は次のとおり。
+
+- **起動はほぼ全部が wazero の compile。** release の core で約 1.07 秒、`-race` の build では約 17 秒。instantiate は 1 ms 未満。`NewCache()` を `NewWithOptions(ctx, wasm, Options{Cache: cache})` に渡すと、同じ process の 2 個目以降の Core は約 33 ms（`-race` 約 340 ms）になる。`NewCacheDir(dir)` は機械語を dir にも書き、次の process は約 35 ms（`-race` 約 400 ms）で読み込む。`go test` は package ごとに別 process なので、dir の cache が効く。dir は実行される機械語を含むので、build cache と同じく他者に書かせない。Options は判定に影響しない（TS fixture の全 Result を compile 直後・cache 書き込み・cache 読み込みの 3 通りで照合している）。
+- **model は 1 回だけ `LoadModel` し、経路ごとに作り直さない。** 256 状態のモデルで、経路ごとの `LoadModel` や `CheckFinite`（毎回 model を索引化する）は、1 回読み込んだ handle の `Check` より 1 経路あたり 6〜27 倍遅い。負の対照のように早く mismatch で止まる経路ほど、索引化の比重が大きい。
+- **残りは往復の費用。** `Check` は 1 操作ごとにコアと 1 往復する（JSON の encode / decode を含め約 9 µs）。同じ判定を native の別 process で行う試作でも、往復の費用は約 10 µs で変わらず、1 経路あたり 0.72〜1.04 倍にとどまったため、native の経路は入れていない。
+
 1つの Core は1操作を実行する。並行・再入は `ErrBusy`、閉じた instance は error を返す。worker ごとに Core を作り、終了時に `Close` する。自動の timeout は設定しない。
 
-Go への BFS / PBT の移植、goroutine scheduler、Go の記録ホスト、OS 障害注入は含まない。縮小候補は候補の列挙までで、失敗の同一性を保つ縮小ループは呼び出し元が持つ。
+Go への BFS / PBT の移植、Go の記録ホスト、OS 障害注入は含まない。`idealis` package の縮小候補は候補の列挙までで、失敗の同一性を保つ縮小ループは呼び出し元が持つ。別 package の [`testkit`](../adapters/go/README.md#testkit) は、生成と縮小を idealis-cli に任せる property 実行と、yield 点で切り替える協調スケジューラを提供する。

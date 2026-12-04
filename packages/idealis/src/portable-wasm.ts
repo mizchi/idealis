@@ -2,7 +2,7 @@ import type {
   ConcurrentResult,
   DeletionRange,
   Driver,
-  FiniteModel,
+  FiniteModelArtifact,
   HostTape,
   LoadedFiniteModel,
   Model,
@@ -575,7 +575,7 @@ export const checkPortableTrace = async <Action, Observation>(
 
 export const checkFiniteConformance = async (
   core: PortableCore,
-  model: FiniteModel,
+  model: FiniteModelArtifact,
   driver: Driver<PortableValue, PortableValue>,
   actions: readonly PortableValue[],
 ): Promise<PortableResult> =>
@@ -603,7 +603,7 @@ export const checkFiniteConformance = async (
 
 export const checkFiniteHistories = (
   core: PortableCore,
-  model: FiniteModel,
+  model: FiniteModelArtifact,
   traces: readonly PortableTrace[],
 ): readonly PortableResult[] => {
   const result = core.request({
@@ -617,7 +617,7 @@ export const checkFiniteHistories = (
 
 export const loadFiniteModel = (
   core: PortableCore,
-  artifact: FiniteModel,
+  artifact: FiniteModelArtifact,
 ): LoadedFiniteModel => {
   const loaded = core.request({
     version: 1,

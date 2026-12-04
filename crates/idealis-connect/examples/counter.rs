@@ -57,6 +57,7 @@ fn main() -> Result<(), idealis_connect::Error> {
         max_attempts: 128,
         max_shrink_checks: 128,
         max_work: 100_000,
+        limits: Default::default(),
     })?;
     let case = loop {
         match session.effect() {

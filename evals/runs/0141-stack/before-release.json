@@ -1,0 +1,1388 @@
+[
+ {
+  "family": "operator",
+  "length": 245,
+  "reference": {
+   "family": "operator",
+   "length": 245,
+   "exit": 0,
+   "signal": null,
+   "spawnError": null,
+   "stdout": "kind complete reason=- states=1 generated=2 work=13",
+   "stderr": ""
+  },
+  "minimumKibibytes": 292,
+  "atMinimum": {
+   "family": "operator",
+   "length": 245,
+   "exit": 0,
+   "signal": null,
+   "spawnError": null,
+   "stdout": "kind complete reason=- states=1 generated=2 work=13",
+   "stderr": ""
+  },
+  "belowMinimum": {
+   "family": "operator",
+   "length": 245,
+   "exit": null,
+   "signal": "SIGABRT",
+   "spawnError": null,
+   "stdout": "",
+   "stderr": "thread '<unknown>' (434181547) has overflowed its stack\nfatal runtime error: stack overflow, aborting"
+  },
+  "runs": 18
+ },
+ {
+  "family": "operator",
+  "length": 246,
+  "reference": {
+   "family": "operator",
+   "length": 246,
+   "exit": 0,
+   "signal": null,
+   "spawnError": null,
+   "stdout": "kind error protocol: Safety evaluation nesting exceeds 256",
+   "stderr": ""
+  },
+  "minimumKibibytes": 292,
+  "atMinimum": {
+   "family": "operator",
+   "length": 246,
+   "exit": 0,
+   "signal": null,
+   "spawnError": null,
+   "stdout": "kind error protocol: Safety evaluation nesting exceeds 256",
+   "stderr": ""
+  },
+  "belowMinimum": {
+   "family": "operator",
+   "length": 246,
+   "exit": null,
+   "signal": "SIGABRT",
+   "spawnError": null,
+   "stdout": "",
+   "stderr": "thread '<unknown>' (434181832) has overflowed its stack\nfatal runtime error: stack overflow, aborting"
+  },
+  "runs": 18
+ },
+ {
+  "family": "value",
+  "length": 122,
+  "reference": {
+   "family": "value",
+   "length": 122,
+   "exit": 0,
+   "signal": null,
+   "spawnError": null,
+   "stdout": "kind complete reason=- states=1 generated=2 work=153",
+   "stderr": ""
+  },
+  "minimumKibibytes": 164,
+  "atMinimum": {
+   "family": "value",
+   "length": 122,
+   "exit": 0,
+   "signal": null,
+   "spawnError": null,
+   "stdout": "kind complete reason=- states=1 generated=2 work=153",
+   "stderr": ""
+  },
+  "belowMinimum": {
+   "family": "value",
+   "length": 122,
+   "exit": null,
+   "signal": "SIGABRT",
+   "spawnError": null,
+   "stdout": "",
+   "stderr": "thread '<unknown>' (434182190) has overflowed its stack\nfatal runtime error: stack overflow, aborting"
+  },
+  "runs": 18
+ },
+ {
+  "family": "value",
+  "length": 123,
+  "reference": {
+   "family": "value",
+   "length": 123,
+   "exit": 0,
+   "signal": null,
+   "spawnError": null,
+   "stdout": "kind error protocol: Safety evaluation nesting exceeds 256",
+   "stderr": ""
+  },
+  "minimumKibibytes": 180,
+  "atMinimum": {
+   "family": "value",
+   "length": 123,
+   "exit": 0,
+   "signal": null,
+   "spawnError": null,
+   "stdout": "kind error protocol: Safety evaluation nesting exceeds 256",
+   "stderr": ""
+  },
+  "belowMinimum": {
+   "family": "value",
+   "length": 123,
+   "exit": null,
+   "signal": "SIGABRT",
+   "spawnError": null,
+   "stdout": "",
+   "stderr": "thread '<unknown>' (434182541) has overflowed its stack\nfatal runtime error: stack overflow, aborting"
+  },
+  "runs": 18
+ },
+ {
+  "family": "call",
+  "length": 255,
+  "reference": {
+   "family": "call",
+   "length": 255,
+   "exit": 0,
+   "signal": null,
+   "spawnError": null,
+   "stdout": "kind complete reason=- states=1 generated=2 work=261",
+   "stderr": ""
+  },
+  "minimumKibibytes": 116,
+  "atMinimum": {
+   "family": "call",
+   "length": 255,
+   "exit": 0,
+   "signal": null,
+   "spawnError": null,
+   "stdout": "kind complete reason=- states=1 generated=2 work=261",
+   "stderr": ""
+  },
+  "belowMinimum": {
+   "family": "call",
+   "length": 255,
+   "exit": null,
+   "signal": "SIGABRT",
+   "spawnError": null,
+   "stdout": "",
+   "stderr": "thread '<unknown>' (434183003) has overflowed its stack\nfatal runtime error: stack overflow, aborting"
+  },
+  "runs": 18
+ },
+ {
+  "family": "call",
+  "length": 256,
+  "reference": {
+   "family": "call",
+   "length": 256,
+   "exit": 0,
+   "signal": null,
+   "spawnError": null,
+   "stdout": "kind error protocol: Safety evaluation nesting exceeds 256",
+   "stderr": ""
+  },
+  "minimumKibibytes": 116,
+  "atMinimum": {
+   "family": "call",
+   "length": 256,
+   "exit": 0,
+   "signal": null,
+   "spawnError": null,
+   "stdout": "kind error protocol: Safety evaluation nesting exceeds 256",
+   "stderr": ""
+  },
+  "belowMinimum": {
+   "family": "call",
+   "length": 256,
+   "exit": null,
+   "signal": "SIGABRT",
+   "spawnError": null,
+   "stdout": "",
+   "stderr": "thread '<unknown>' (434183344) has overflowed its stack\nfatal runtime error: stack overflow, aborting"
+  },
+  "runs": 18
+ },
+ {
+  "family": "membership",
+  "length": 243,
+  "reference": {
+   "family": "membership",
+   "length": 243,
+   "exit": 0,
+   "signal": null,
+   "spawnError": null,
+   "stdout": "kind complete reason=- states=1 generated=2 work=25",
+   "stderr": ""
+  },
+  "minimumKibibytes": 260,
+  "atMinimum": {
+   "family": "membership",
+   "length": 243,
+   "exit": 0,
+   "signal": null,
+   "spawnError": null,
+   "stdout": "kind complete reason=- states=1 generated=2 work=25",
+   "stderr": ""
+  },
+  "belowMinimum": {
+   "family": "membership",
+   "length": 243,
+   "exit": null,
+   "signal": "SIGABRT",
+   "spawnError": null,
+   "stdout": "",
+   "stderr": "thread '<unknown>' (434183701) has overflowed its stack\nfatal runtime error: stack overflow, aborting"
+  },
+  "runs": 18
+ },
+ {
+  "family": "membership",
+  "length": 244,
+  "reference": {
+   "family": "membership",
+   "length": 244,
+   "exit": 0,
+   "signal": null,
+   "spawnError": null,
+   "stdout": "kind error protocol: Safety evaluation nesting exceeds 256",
+   "stderr": ""
+  },
+  "minimumKibibytes": 260,
+  "atMinimum": {
+   "family": "membership",
+   "length": 244,
+   "exit": 0,
+   "signal": null,
+   "spawnError": null,
+   "stdout": "kind error protocol: Safety evaluation nesting exceeds 256",
+   "stderr": ""
+  },
+  "belowMinimum": {
+   "family": "membership",
+   "length": 244,
+   "exit": null,
+   "signal": "SIGABRT",
+   "spawnError": null,
+   "stdout": "",
+   "stderr": "thread '<unknown>' (434184050) has overflowed its stack\nfatal runtime error: stack overflow, aborting"
+  },
+  "runs": 18
+ },
+ {
+  "family": "binding",
+  "length": 231,
+  "reference": {
+   "family": "binding",
+   "length": 231,
+   "exit": 0,
+   "signal": null,
+   "spawnError": null,
+   "stdout": "kind complete reason=- states=1 generated=2 work=275",
+   "stderr": ""
+  },
+  "minimumKibibytes": 100,
+  "atMinimum": {
+   "family": "binding",
+   "length": 231,
+   "exit": 0,
+   "signal": null,
+   "spawnError": null,
+   "stdout": "kind complete reason=- states=1 generated=2 work=275",
+   "stderr": ""
+  },
+  "belowMinimum": {
+   "family": "binding",
+   "length": 231,
+   "exit": null,
+   "signal": "SIGABRT",
+   "spawnError": null,
+   "stdout": "",
+   "stderr": "thread '<unknown>' (434184382) has overflowed its stack\nfatal runtime error: stack overflow, aborting"
+  },
+  "runs": 18
+ },
+ {
+  "family": "binding",
+  "length": 232,
+  "reference": {
+   "family": "binding",
+   "length": 232,
+   "exit": 0,
+   "signal": null,
+   "spawnError": null,
+   "stdout": "kind error protocol: Safety evaluation nesting exceeds 256",
+   "stderr": ""
+  },
+  "minimumKibibytes": 100,
+  "atMinimum": {
+   "family": "binding",
+   "length": 232,
+   "exit": 0,
+   "signal": null,
+   "spawnError": null,
+   "stdout": "kind error protocol: Safety evaluation nesting exceeds 256",
+   "stderr": ""
+  },
+  "belowMinimum": {
+   "family": "binding",
+   "length": 232,
+   "exit": null,
+   "signal": "SIGABRT",
+   "spawnError": null,
+   "stdout": "",
+   "stderr": "thread '<unknown>' (434184733) has overflowed its stack\nfatal runtime error: stack overflow, aborting"
+  },
+  "runs": 18
+ },
+ {
+  "family": "enabled",
+  "length": 239,
+  "reference": {
+   "family": "enabled",
+   "length": 239,
+   "exit": 0,
+   "signal": null,
+   "spawnError": null,
+   "stdout": "kind complete reason=- states=1 generated=2 work=259",
+   "stderr": ""
+  },
+  "minimumKibibytes": 148,
+  "atMinimum": {
+   "family": "enabled",
+   "length": 239,
+   "exit": 0,
+   "signal": null,
+   "spawnError": null,
+   "stdout": "kind complete reason=- states=1 generated=2 work=259",
+   "stderr": ""
+  },
+  "belowMinimum": {
+   "family": "enabled",
+   "length": 239,
+   "exit": null,
+   "signal": "SIGABRT",
+   "spawnError": null,
+   "stdout": "",
+   "stderr": "thread '<unknown>' (434185005) has overflowed its stack\nfatal runtime error: stack overflow, aborting"
+  },
+  "runs": 18
+ },
+ {
+  "family": "enabled",
+  "length": 240,
+  "reference": {
+   "family": "enabled",
+   "length": 240,
+   "exit": 0,
+   "signal": null,
+   "spawnError": null,
+   "stdout": "kind error protocol: Safety evaluation nesting exceeds 256",
+   "stderr": ""
+  },
+  "minimumKibibytes": 148,
+  "atMinimum": {
+   "family": "enabled",
+   "length": 240,
+   "exit": 0,
+   "signal": null,
+   "spawnError": null,
+   "stdout": "kind error protocol: Safety evaluation nesting exceeds 256",
+   "stderr": ""
+  },
+  "belowMinimum": {
+   "family": "enabled",
+   "length": 240,
+   "exit": null,
+   "signal": "SIGABRT",
+   "spawnError": null,
+   "stdout": "",
+   "stderr": "thread '<unknown>' (434185269) has overflowed its stack\nfatal runtime error: stack overflow, aborting"
+  },
+  "runs": 18
+ },
+ {
+  "family": "bind-run",
+  "length": 231,
+  "reference": {
+   "family": "bind-run",
+   "length": 231,
+   "exit": 0,
+   "signal": null,
+   "spawnError": null,
+   "stdout": "kind complete reason=- states=1 generated=2 work=259",
+   "stderr": ""
+  },
+  "minimumKibibytes": 132,
+  "atMinimum": {
+   "family": "bind-run",
+   "length": 231,
+   "exit": 0,
+   "signal": null,
+   "spawnError": null,
+   "stdout": "kind complete reason=- states=1 generated=2 work=259",
+   "stderr": ""
+  },
+  "belowMinimum": {
+   "family": "bind-run",
+   "length": 231,
+   "exit": null,
+   "signal": "SIGABRT",
+   "spawnError": null,
+   "stdout": "",
+   "stderr": "thread '<unknown>' (434185635) has overflowed its stack\nfatal runtime error: stack overflow, aborting"
+  },
+  "runs": 18
+ },
+ {
+  "family": "bind-run",
+  "length": 232,
+  "reference": {
+   "family": "bind-run",
+   "length": 232,
+   "exit": 0,
+   "signal": null,
+   "spawnError": null,
+   "stdout": "kind error protocol: Safety evaluation nesting exceeds 256",
+   "stderr": ""
+  },
+  "minimumKibibytes": 132,
+  "atMinimum": {
+   "family": "bind-run",
+   "length": 232,
+   "exit": 0,
+   "signal": null,
+   "spawnError": null,
+   "stdout": "kind error protocol: Safety evaluation nesting exceeds 256",
+   "stderr": ""
+  },
+  "belowMinimum": {
+   "family": "bind-run",
+   "length": 232,
+   "exit": null,
+   "signal": "SIGABRT",
+   "spawnError": null,
+   "stdout": "",
+   "stderr": "thread '<unknown>' (434186061) has overflowed its stack\nfatal runtime error: stack overflow, aborting"
+  },
+  "runs": 18
+ },
+ {
+  "family": "lazy",
+  "length": 122,
+  "reference": {
+   "family": "lazy",
+   "length": 122,
+   "exit": 0,
+   "signal": null,
+   "spawnError": null,
+   "stdout": "kind complete reason=- states=1 generated=2 work=135",
+   "stderr": ""
+  },
+  "minimumKibibytes": 132,
+  "atMinimum": {
+   "family": "lazy",
+   "length": 122,
+   "exit": 0,
+   "signal": null,
+   "spawnError": null,
+   "stdout": "kind complete reason=- states=1 generated=2 work=135",
+   "stderr": ""
+  },
+  "belowMinimum": {
+   "family": "lazy",
+   "length": 122,
+   "exit": null,
+   "signal": "SIGABRT",
+   "spawnError": null,
+   "stdout": "",
+   "stderr": "thread '<unknown>' (434186338) has overflowed its stack\nfatal runtime error: stack overflow, aborting"
+  },
+  "runs": 18
+ },
+ {
+  "family": "lazy",
+  "length": 123,
+  "reference": {
+   "family": "lazy",
+   "length": 123,
+   "exit": 0,
+   "signal": null,
+   "spawnError": null,
+   "stdout": "kind error protocol: Safety evaluation nesting exceeds 256",
+   "stderr": ""
+  },
+  "minimumKibibytes": 132,
+  "atMinimum": {
+   "family": "lazy",
+   "length": 123,
+   "exit": 0,
+   "signal": null,
+   "spawnError": null,
+   "stdout": "kind error protocol: Safety evaluation nesting exceeds 256",
+   "stderr": ""
+  },
+  "belowMinimum": {
+   "family": "lazy",
+   "length": 123,
+   "exit": null,
+   "signal": "SIGABRT",
+   "spawnError": null,
+   "stdout": "",
+   "stderr": "thread '<unknown>' (434186669) has overflowed its stack\nfatal runtime error: stack overflow, aborting"
+  },
+  "runs": 18
+ },
+ {
+  "family": "temporal",
+  "length": 255,
+  "reference": {
+   "family": "temporal",
+   "length": 255,
+   "exit": 0,
+   "signal": null,
+   "spawnError": null,
+   "stdout": "kind complete reason=- states=1 generated=2 work=775",
+   "stderr": ""
+  },
+  "minimumKibibytes": 84,
+  "atMinimum": {
+   "family": "temporal",
+   "length": 255,
+   "exit": 0,
+   "signal": null,
+   "spawnError": null,
+   "stdout": "kind complete reason=- states=1 generated=2 work=775",
+   "stderr": ""
+  },
+  "belowMinimum": {
+   "family": "temporal",
+   "length": 255,
+   "exit": null,
+   "signal": "SIGABRT",
+   "spawnError": null,
+   "stdout": "",
+   "stderr": "thread '<unknown>' (434187102) has overflowed its stack\nfatal runtime error: stack overflow, aborting"
+  },
+  "runs": 18
+ },
+ {
+  "family": "temporal",
+  "length": 256,
+  "reference": {
+   "family": "temporal",
+   "length": 256,
+   "exit": 0,
+   "signal": null,
+   "spawnError": null,
+   "stdout": "kind error protocol: Safety evaluation nesting exceeds 256",
+   "stderr": ""
+  },
+  "minimumKibibytes": 84,
+  "atMinimum": {
+   "family": "temporal",
+   "length": 256,
+   "exit": 0,
+   "signal": null,
+   "spawnError": null,
+   "stdout": "kind error protocol: Safety evaluation nesting exceeds 256",
+   "stderr": ""
+  },
+  "belowMinimum": {
+   "family": "temporal",
+   "length": 256,
+   "exit": null,
+   "signal": "SIGABRT",
+   "spawnError": null,
+   "stdout": "",
+   "stderr": "thread '<unknown>' (434187481) has overflowed its stack\nfatal runtime error: stack overflow, aborting"
+  },
+  "runs": 18
+ },
+ {
+  "family": "forward",
+  "length": 254,
+  "reference": {
+   "family": "forward",
+   "length": 254,
+   "exit": 0,
+   "signal": null,
+   "spawnError": null,
+   "stdout": "kind complete reason=- states=1 generated=2 work=1020",
+   "stderr": ""
+  },
+  "minimumKibibytes": 68,
+  "atMinimum": {
+   "family": "forward",
+   "length": 254,
+   "exit": 0,
+   "signal": null,
+   "spawnError": null,
+   "stdout": "kind complete reason=- states=1 generated=2 work=1020",
+   "stderr": ""
+  },
+  "belowMinimum": {
+   "family": "forward",
+   "length": 254,
+   "exit": null,
+   "signal": "SIGABRT",
+   "spawnError": null,
+   "stdout": "",
+   "stderr": "thread '<unknown>' (434187879) has overflowed its stack\nfatal runtime error: stack overflow, aborting"
+  },
+  "runs": 18
+ },
+ {
+  "family": "forward",
+  "length": 255,
+  "reference": {
+   "family": "forward",
+   "length": 255,
+   "exit": 0,
+   "signal": null,
+   "spawnError": null,
+   "stdout": "kind error protocol: Safety evaluation nesting exceeds 256",
+   "stderr": ""
+  },
+  "minimumKibibytes": 68,
+  "atMinimum": {
+   "family": "forward",
+   "length": 255,
+   "exit": 0,
+   "signal": null,
+   "spawnError": null,
+   "stdout": "kind error protocol: Safety evaluation nesting exceeds 256",
+   "stderr": ""
+  },
+  "belowMinimum": {
+   "family": "forward",
+   "length": 255,
+   "exit": null,
+   "signal": "SIGABRT",
+   "spawnError": null,
+   "stdout": "",
+   "stderr": "thread '<unknown>' (434188331) has overflowed its stack\nfatal runtime error: stack overflow, aborting"
+  },
+  "runs": 18
+ },
+ {
+  "family": "capture",
+  "length": 254,
+  "reference": {
+   "family": "capture",
+   "length": 254,
+   "exit": 0,
+   "signal": null,
+   "spawnError": null,
+   "stdout": "kind complete reason=- states=1 generated=2 work=1020",
+   "stderr": ""
+  },
+  "minimumKibibytes": 212,
+  "atMinimum": {
+   "family": "capture",
+   "length": 254,
+   "exit": 0,
+   "signal": null,
+   "spawnError": null,
+   "stdout": "kind complete reason=- states=1 generated=2 work=1020",
+   "stderr": ""
+  },
+  "belowMinimum": {
+   "family": "capture",
+   "length": 254,
+   "exit": null,
+   "signal": "SIGABRT",
+   "spawnError": null,
+   "stdout": "",
+   "stderr": "thread '<unknown>' (434188740) has overflowed its stack\nfatal runtime error: stack overflow, aborting"
+  },
+  "runs": 18
+ },
+ {
+  "family": "capture",
+  "length": 255,
+  "reference": {
+   "family": "capture",
+   "length": 255,
+   "exit": 0,
+   "signal": null,
+   "spawnError": null,
+   "stdout": "kind error protocol: Safety evaluation nesting exceeds 256",
+   "stderr": ""
+  },
+  "minimumKibibytes": 196,
+  "atMinimum": {
+   "family": "capture",
+   "length": 255,
+   "exit": 0,
+   "signal": null,
+   "spawnError": null,
+   "stdout": "kind error protocol: Safety evaluation nesting exceeds 256",
+   "stderr": ""
+  },
+  "belowMinimum": {
+   "family": "capture",
+   "length": 255,
+   "exit": null,
+   "signal": "SIGABRT",
+   "spawnError": null,
+   "stdout": "",
+   "stderr": "thread '<unknown>' (434189107) has overflowed its stack\nfatal runtime error: stack overflow, aborting"
+  },
+  "runs": 18
+ },
+ {
+  "family": "mixed",
+  "length": 254,
+  "reference": {
+   "family": "mixed",
+   "length": 254,
+   "exit": 0,
+   "signal": null,
+   "spawnError": null,
+   "stdout": "kind complete reason=- states=1 generated=2 work=1020",
+   "stderr": ""
+  },
+  "minimumKibibytes": 132,
+  "atMinimum": {
+   "family": "mixed",
+   "length": 254,
+   "exit": 0,
+   "signal": null,
+   "spawnError": null,
+   "stdout": "kind complete reason=- states=1 generated=2 work=1020",
+   "stderr": ""
+  },
+  "belowMinimum": {
+   "family": "mixed",
+   "length": 254,
+   "exit": null,
+   "signal": "SIGABRT",
+   "spawnError": null,
+   "stdout": "",
+   "stderr": "thread '<unknown>' (434189637) has overflowed its stack\nfatal runtime error: stack overflow, aborting"
+  },
+  "runs": 18
+ },
+ {
+  "family": "mixed",
+  "length": 255,
+  "reference": {
+   "family": "mixed",
+   "length": 255,
+   "exit": 0,
+   "signal": null,
+   "spawnError": null,
+   "stdout": "kind error protocol: Safety evaluation nesting exceeds 256",
+   "stderr": ""
+  },
+  "minimumKibibytes": 132,
+  "atMinimum": {
+   "family": "mixed",
+   "length": 255,
+   "exit": 0,
+   "signal": null,
+   "spawnError": null,
+   "stdout": "kind error protocol: Safety evaluation nesting exceeds 256",
+   "stderr": ""
+  },
+  "belowMinimum": {
+   "family": "mixed",
+   "length": 255,
+   "exit": null,
+   "signal": "SIGABRT",
+   "spawnError": null,
+   "stdout": "",
+   "stderr": "thread '<unknown>' (434190017) has overflowed its stack\nfatal runtime error: stack overflow, aborting"
+  },
+  "runs": 18
+ },
+ {
+  "family": "forward-set",
+  "length": 250,
+  "reference": {
+   "family": "forward-set",
+   "length": 250,
+   "exit": 0,
+   "signal": null,
+   "spawnError": null,
+   "stdout": "kind complete reason=- states=1 generated=2 work=1007",
+   "stderr": ""
+  },
+  "minimumKibibytes": 260,
+  "atMinimum": {
+   "family": "forward-set",
+   "length": 250,
+   "exit": 0,
+   "signal": null,
+   "spawnError": null,
+   "stdout": "kind complete reason=- states=1 generated=2 work=1007",
+   "stderr": ""
+  },
+  "belowMinimum": {
+   "family": "forward-set",
+   "length": 250,
+   "exit": null,
+   "signal": "SIGABRT",
+   "spawnError": null,
+   "stdout": "",
+   "stderr": "thread '<unknown>' (434190367) has overflowed its stack\nfatal runtime error: stack overflow, aborting"
+  },
+  "runs": 18
+ },
+ {
+  "family": "forward-set",
+  "length": 251,
+  "reference": {
+   "family": "forward-set",
+   "length": 251,
+   "exit": 0,
+   "signal": null,
+   "spawnError": null,
+   "stdout": "kind error protocol: Safety evaluation nesting exceeds 256",
+   "stderr": ""
+  },
+  "minimumKibibytes": 260,
+  "atMinimum": {
+   "family": "forward-set",
+   "length": 251,
+   "exit": 0,
+   "signal": null,
+   "spawnError": null,
+   "stdout": "kind error protocol: Safety evaluation nesting exceeds 256",
+   "stderr": ""
+  },
+  "belowMinimum": {
+   "family": "forward-set",
+   "length": 251,
+   "exit": null,
+   "signal": "SIGABRT",
+   "spawnError": null,
+   "stdout": "",
+   "stderr": "thread '<unknown>' (434190698) has overflowed its stack\nfatal runtime error: stack overflow, aborting"
+  },
+  "runs": 18
+ },
+ {
+  "family": "forward-function",
+  "length": 249,
+  "reference": {
+   "family": "forward-function",
+   "length": 249,
+   "exit": 0,
+   "signal": null,
+   "spawnError": null,
+   "stdout": "kind complete reason=- states=1 generated=2 work=503",
+   "stderr": ""
+  },
+  "minimumKibibytes": 132,
+  "atMinimum": {
+   "family": "forward-function",
+   "length": 249,
+   "exit": 0,
+   "signal": null,
+   "spawnError": null,
+   "stdout": "kind complete reason=- states=1 generated=2 work=503",
+   "stderr": ""
+  },
+  "belowMinimum": {
+   "family": "forward-function",
+   "length": 249,
+   "exit": null,
+   "signal": "SIGABRT",
+   "spawnError": null,
+   "stdout": "",
+   "stderr": "thread '<unknown>' (434191094) has overflowed its stack\nfatal runtime error: stack overflow, aborting"
+  },
+  "runs": 18
+ },
+ {
+  "family": "forward-function",
+  "length": 250,
+  "reference": {
+   "family": "forward-function",
+   "length": 250,
+   "exit": 0,
+   "signal": null,
+   "spawnError": null,
+   "stdout": "kind error protocol: Safety evaluation nesting exceeds 256",
+   "stderr": ""
+  },
+  "minimumKibibytes": 132,
+  "atMinimum": {
+   "family": "forward-function",
+   "length": 250,
+   "exit": 0,
+   "signal": null,
+   "spawnError": null,
+   "stdout": "kind error protocol: Safety evaluation nesting exceeds 256",
+   "stderr": ""
+  },
+  "belowMinimum": {
+   "family": "forward-function",
+   "length": 250,
+   "exit": null,
+   "signal": "SIGABRT",
+   "spawnError": null,
+   "stdout": "",
+   "stderr": "thread '<unknown>' (434191582) has overflowed its stack\nfatal runtime error: stack overflow, aborting"
+  },
+  "runs": 18
+ },
+ {
+  "family": "update",
+  "length": 243,
+  "reference": {
+   "family": "update",
+   "length": 243,
+   "exit": 0,
+   "signal": null,
+   "spawnError": null,
+   "stdout": "kind complete reason=- states=1 generated=2 work=291",
+   "stderr": ""
+  },
+  "minimumKibibytes": 132,
+  "atMinimum": {
+   "family": "update",
+   "length": 243,
+   "exit": 0,
+   "signal": null,
+   "spawnError": null,
+   "stdout": "kind complete reason=- states=1 generated=2 work=291",
+   "stderr": ""
+  },
+  "belowMinimum": {
+   "family": "update",
+   "length": 243,
+   "exit": null,
+   "signal": "SIGABRT",
+   "spawnError": null,
+   "stdout": "",
+   "stderr": "thread '<unknown>' (434191931) has overflowed its stack\nfatal runtime error: stack overflow, aborting"
+  },
+  "runs": 18
+ },
+ {
+  "family": "update",
+  "length": 244,
+  "reference": {
+   "family": "update",
+   "length": 244,
+   "exit": 0,
+   "signal": null,
+   "spawnError": null,
+   "stdout": "kind error protocol: Safety evaluation nesting exceeds 256",
+   "stderr": ""
+  },
+  "minimumKibibytes": 132,
+  "atMinimum": {
+   "family": "update",
+   "length": 244,
+   "exit": 0,
+   "signal": null,
+   "spawnError": null,
+   "stdout": "kind error protocol: Safety evaluation nesting exceeds 256",
+   "stderr": ""
+  },
+  "belowMinimum": {
+   "family": "update",
+   "length": 244,
+   "exit": null,
+   "signal": "SIGABRT",
+   "spawnError": null,
+   "stdout": "",
+   "stderr": "thread '<unknown>' (434192372) has overflowed its stack\nfatal runtime error: stack overflow, aborting"
+  },
+  "runs": 18
+ },
+ {
+  "family": "function",
+  "length": 62,
+  "reference": {
+   "family": "function",
+   "length": 62,
+   "exit": 0,
+   "signal": null,
+   "spawnError": null,
+   "stdout": "kind complete reason=- states=1 generated=2 work=138",
+   "stderr": ""
+  },
+  "minimumKibibytes": 52,
+  "atMinimum": {
+   "family": "function",
+   "length": 62,
+   "exit": 0,
+   "signal": null,
+   "spawnError": null,
+   "stdout": "kind complete reason=- states=1 generated=2 work=138",
+   "stderr": ""
+  },
+  "belowMinimum": {
+   "family": "function",
+   "length": 62,
+   "exit": null,
+   "signal": "SIGABRT",
+   "spawnError": null,
+   "stdout": "",
+   "stderr": "thread '<unknown>' (434192718) has overflowed its stack\nfatal runtime error: stack overflow, aborting"
+  },
+  "runs": 18
+ },
+ {
+  "family": "function",
+  "length": 63,
+  "reference": {
+   "family": "function",
+   "length": 63,
+   "exit": 0,
+   "signal": null,
+   "spawnError": null,
+   "stdout": "kind error protocol: Safety evaluation nesting exceeds 256",
+   "stderr": ""
+  },
+  "minimumKibibytes": 52,
+  "atMinimum": {
+   "family": "function",
+   "length": 63,
+   "exit": 0,
+   "signal": null,
+   "spawnError": null,
+   "stdout": "kind error protocol: Safety evaluation nesting exceeds 256",
+   "stderr": ""
+  },
+  "belowMinimum": {
+   "family": "function",
+   "length": 63,
+   "exit": null,
+   "signal": "SIGABRT",
+   "spawnError": null,
+   "stdout": "",
+   "stderr": "thread '<unknown>' (434193113) has overflowed its stack\nfatal runtime error: stack overflow, aborting"
+  },
+  "runs": 18
+ },
+ {
+  "family": "action",
+  "length": 255,
+  "reference": {
+   "family": "action",
+   "length": 255,
+   "exit": 0,
+   "signal": null,
+   "spawnError": null,
+   "stdout": "kind complete reason=- states=1 generated=2 work=274",
+   "stderr": ""
+  },
+  "minimumKibibytes": 148,
+  "atMinimum": {
+   "family": "action",
+   "length": 255,
+   "exit": 0,
+   "signal": null,
+   "spawnError": null,
+   "stdout": "kind complete reason=- states=1 generated=2 work=274",
+   "stderr": ""
+  },
+  "belowMinimum": {
+   "family": "action",
+   "length": 255,
+   "exit": null,
+   "signal": "SIGABRT",
+   "spawnError": null,
+   "stdout": "",
+   "stderr": "thread '<unknown>' (434193446) has overflowed its stack\nfatal runtime error: stack overflow, aborting"
+  },
+  "runs": 18
+ },
+ {
+  "family": "action",
+  "length": 256,
+  "reference": {
+   "family": "action",
+   "length": 256,
+   "exit": 0,
+   "signal": null,
+   "spawnError": null,
+   "stdout": "kind error protocol: Safety evaluation nesting exceeds 256",
+   "stderr": ""
+  },
+  "minimumKibibytes": 148,
+  "atMinimum": {
+   "family": "action",
+   "length": 256,
+   "exit": 0,
+   "signal": null,
+   "spawnError": null,
+   "stdout": "kind error protocol: Safety evaluation nesting exceeds 256",
+   "stderr": ""
+  },
+  "belowMinimum": {
+   "family": "action",
+   "length": 256,
+   "exit": null,
+   "signal": "SIGABRT",
+   "spawnError": null,
+   "stdout": "",
+   "stderr": "thread '<unknown>' (434193803) has overflowed its stack\nfatal runtime error: stack overflow, aborting"
+  },
+  "runs": 18
+ },
+ {
+  "family": "record-hit",
+  "length": 249,
+  "reference": {
+   "family": "record-hit",
+   "length": 249,
+   "exit": 0,
+   "signal": null,
+   "spawnError": null,
+   "stdout": "kind complete reason=- states=1 generated=2 work=1612",
+   "stderr": ""
+  },
+  "minimumKibibytes": 100,
+  "atMinimum": {
+   "family": "record-hit",
+   "length": 249,
+   "exit": 0,
+   "signal": null,
+   "spawnError": null,
+   "stdout": "kind complete reason=- states=1 generated=2 work=1612",
+   "stderr": ""
+  },
+  "belowMinimum": {
+   "family": "record-hit",
+   "length": 249,
+   "exit": null,
+   "signal": "SIGABRT",
+   "spawnError": null,
+   "stdout": "",
+   "stderr": "thread '<unknown>' (434194218) has overflowed its stack\nfatal runtime error: stack overflow, aborting"
+  },
+  "runs": 18
+ },
+ {
+  "family": "record-hit",
+  "length": 250,
+  "reference": {
+   "family": "record-hit",
+   "length": 250,
+   "exit": 0,
+   "signal": null,
+   "spawnError": null,
+   "stdout": "kind error protocol: Safety evaluation nesting exceeds 256",
+   "stderr": ""
+  },
+  "minimumKibibytes": 100,
+  "atMinimum": {
+   "family": "record-hit",
+   "length": 250,
+   "exit": 0,
+   "signal": null,
+   "spawnError": null,
+   "stdout": "kind error protocol: Safety evaluation nesting exceeds 256",
+   "stderr": ""
+  },
+  "belowMinimum": {
+   "family": "record-hit",
+   "length": 250,
+   "exit": null,
+   "signal": "SIGABRT",
+   "spawnError": null,
+   "stdout": "",
+   "stderr": "thread '<unknown>' (434194560) has overflowed its stack\nfatal runtime error: stack overflow, aborting"
+  },
+  "runs": 18
+ },
+ {
+  "family": "let-capture",
+  "length": 127,
+  "reference": {
+   "family": "let-capture",
+   "length": 127,
+   "exit": 0,
+   "signal": null,
+   "spawnError": null,
+   "stdout": "kind complete reason=- states=1 generated=2 work=8259",
+   "stderr": ""
+  },
+  "minimumKibibytes": 260,
+  "atMinimum": {
+   "family": "let-capture",
+   "length": 127,
+   "exit": 0,
+   "signal": null,
+   "spawnError": null,
+   "stdout": "kind complete reason=- states=1 generated=2 work=8259",
+   "stderr": ""
+  },
+  "belowMinimum": {
+   "family": "let-capture",
+   "length": 127,
+   "exit": null,
+   "signal": "SIGABRT",
+   "spawnError": null,
+   "stdout": "",
+   "stderr": "thread '<unknown>' (434195037) has overflowed its stack\nfatal runtime error: stack overflow, aborting"
+  },
+  "runs": 18
+ },
+ {
+  "family": "let-capture",
+  "length": 128,
+  "reference": {
+   "family": "let-capture",
+   "length": 128,
+   "exit": 0,
+   "signal": null,
+   "spawnError": null,
+   "stdout": "kind error protocol: Safety evaluation nesting exceeds 256",
+   "stderr": ""
+  },
+  "minimumKibibytes": 260,
+  "atMinimum": {
+   "family": "let-capture",
+   "length": 128,
+   "exit": 0,
+   "signal": null,
+   "spawnError": null,
+   "stdout": "kind error protocol: Safety evaluation nesting exceeds 256",
+   "stderr": ""
+  },
+  "belowMinimum": {
+   "family": "let-capture",
+   "length": 128,
+   "exit": null,
+   "signal": "SIGABRT",
+   "spawnError": null,
+   "stdout": "",
+   "stderr": "thread '<unknown>' (434195412) has overflowed its stack\nfatal runtime error: stack overflow, aborting"
+  },
+  "runs": 18
+ },
+ {
+  "family": "closed-operator",
+  "length": 125,
+  "reference": {
+   "family": "closed-operator",
+   "length": 125,
+   "exit": 0,
+   "signal": null,
+   "spawnError": null,
+   "stdout": "kind complete reason=- states=1 generated=2 work=1005",
+   "stderr": ""
+  },
+  "minimumKibibytes": 180,
+  "atMinimum": {
+   "family": "closed-operator",
+   "length": 125,
+   "exit": 0,
+   "signal": null,
+   "spawnError": null,
+   "stdout": "kind complete reason=- states=1 generated=2 work=1005",
+   "stderr": ""
+  },
+  "belowMinimum": {
+   "family": "closed-operator",
+   "length": 125,
+   "exit": null,
+   "signal": "SIGABRT",
+   "spawnError": null,
+   "stdout": "",
+   "stderr": "thread '<unknown>' (434195793) has overflowed its stack\nfatal runtime error: stack overflow, aborting"
+  },
+  "runs": 18
+ },
+ {
+  "family": "closed-operator",
+  "length": 126,
+  "reference": {
+   "family": "closed-operator",
+   "length": 126,
+   "exit": 0,
+   "signal": null,
+   "spawnError": null,
+   "stdout": "kind error protocol: Safety evaluation nesting exceeds 256",
+   "stderr": ""
+  },
+  "minimumKibibytes": 180,
+  "atMinimum": {
+   "family": "closed-operator",
+   "length": 126,
+   "exit": 0,
+   "signal": null,
+   "spawnError": null,
+   "stdout": "kind error protocol: Safety evaluation nesting exceeds 256",
+   "stderr": ""
+  },
+  "belowMinimum": {
+   "family": "closed-operator",
+   "length": 126,
+   "exit": null,
+   "signal": "SIGABRT",
+   "spawnError": null,
+   "stdout": "",
+   "stderr": "thread '<unknown>' (434196206) has overflowed its stack\nfatal runtime error: stack overflow, aborting"
+  },
+  "runs": 18
+ },
+ {
+  "family": "closed-alternating",
+  "length": 84,
+  "reference": {
+   "family": "closed-alternating",
+   "length": 84,
+   "exit": 0,
+   "signal": null,
+   "spawnError": null,
+   "stdout": "kind complete reason=- states=1 generated=2 work=508",
+   "stderr": ""
+  },
+  "minimumKibibytes": 148,
+  "atMinimum": {
+   "family": "closed-alternating",
+   "length": 84,
+   "exit": 0,
+   "signal": null,
+   "spawnError": null,
+   "stdout": "kind complete reason=- states=1 generated=2 work=508",
+   "stderr": ""
+  },
+  "belowMinimum": {
+   "family": "closed-alternating",
+   "length": 84,
+   "exit": null,
+   "signal": "SIGABRT",
+   "spawnError": null,
+   "stdout": "",
+   "stderr": "thread '<unknown>' (434196574) has overflowed its stack\nfatal runtime error: stack overflow, aborting"
+  },
+  "runs": 18
+ },
+ {
+  "family": "closed-alternating",
+  "length": 85,
+  "reference": {
+   "family": "closed-alternating",
+   "length": 85,
+   "exit": 0,
+   "signal": null,
+   "spawnError": null,
+   "stdout": "kind error protocol: Safety evaluation nesting exceeds 256",
+   "stderr": ""
+  },
+  "minimumKibibytes": 148,
+  "atMinimum": {
+   "family": "closed-alternating",
+   "length": 85,
+   "exit": 0,
+   "signal": null,
+   "spawnError": null,
+   "stdout": "kind error protocol: Safety evaluation nesting exceeds 256",
+   "stderr": ""
+  },
+  "belowMinimum": {
+   "family": "closed-alternating",
+   "length": 85,
+   "exit": null,
+   "signal": "SIGABRT",
+   "spawnError": null,
+   "stdout": "",
+   "stderr": "thread '<unknown>' (434196913) has overflowed its stack\nfatal runtime error: stack overflow, aborting"
+  },
+  "runs": 18
+ }
+]

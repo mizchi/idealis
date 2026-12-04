@@ -7,6 +7,8 @@ pub use expansions::{
 pub mod ir;
 mod safety;
 mod safety_chains;
+#[cfg(all(test, debug_assertions))]
+mod safety_comparison_tests;
 #[cfg(test)]
 mod safety_definition_tests;
 mod safety_definitions;

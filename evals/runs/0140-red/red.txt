@@ -1,0 +1,53 @@
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.03s
+     Running tests/call_argument_allocations.rs (target/debug/build/rtlc/6f814affb699f80e/out/call_argument_allocations-6f814affb699f80e)
+
+running 5 tests
+test a_call_does_not_copy_its_argument_expressions ... FAILED
+test a_call_frame_with_arguments_and_captures_allocates_three_times ... FAILED
+test a_call_frame_with_locals_allocates_three_times ... FAILED
+test a_call_frame_without_locals_allocates_twice ... FAILED
+test a_lazy_function_does_not_copy_its_body ... FAILED
+
+failures:
+
+---- a_call_does_not_copy_its_argument_expressions stdout ----
+
+thread 'a_call_does_not_copy_its_argument_expressions' (425713348) panicked at tests/call_argument_allocations.rs:276:5:
+assertion `left == right` failed: allocations per call grow with the size of the argument expressions
+  left: 56
+ right: 8
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+---- a_call_frame_with_arguments_and_captures_allocates_three_times stdout ----
+
+thread 'a_call_frame_with_arguments_and_captures_allocates_three_times' (425713349) panicked at tests/call_argument_allocations.rs:334:5:
+9 allocations per call frame, at most 3 expected
+
+---- a_call_frame_with_locals_allocates_three_times stdout ----
+
+thread 'a_call_frame_with_locals_allocates_three_times' (425713350) panicked at tests/call_argument_allocations.rs:305:5:
+8 allocations per call frame, at most 3 expected
+
+---- a_call_frame_without_locals_allocates_twice stdout ----
+
+thread 'a_call_frame_without_locals_allocates_twice' (425713351) panicked at tests/call_argument_allocations.rs:363:5:
+5 allocations per call frame, at most 2 expected
+
+---- a_lazy_function_does_not_copy_its_body stdout ----
+
+thread 'a_lazy_function_does_not_copy_its_body' (425713352) panicked at tests/call_argument_allocations.rs:286:5:
+assertion `left == right` failed: allocations per lazy function grow with the size of its body
+  left: 24
+ right: 8
+
+
+failures:
+    a_call_does_not_copy_its_argument_expressions
+    a_call_frame_with_arguments_and_captures_allocates_three_times
+    a_call_frame_with_locals_allocates_three_times
+    a_call_frame_without_locals_allocates_twice
+    a_lazy_function_does_not_copy_its_body
+
+test result: FAILED. 0 passed; 5 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+
+error: test failed, to rerun pass `--test call_argument_allocations`

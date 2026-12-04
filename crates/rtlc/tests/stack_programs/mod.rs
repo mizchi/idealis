@@ -6,7 +6,7 @@ use rtlc::ir::{
 };
 use rtlc::{SafetyBounds, SafetyProgram};
 
-pub const KINDS: [&str; 22] = [
+pub const KINDS: [&str; 24] = [
     "operator",
     "value",
     "call",
@@ -29,6 +29,8 @@ pub const KINDS: [&str; 22] = [
     "let-hit-shallow-first",
     "let-hit-deep-first",
     "let-single",
+    "closed-operator",
+    "closed-alternating",
 ];
 
 const PER_DEFINITION: usize = 30;
@@ -288,13 +290,17 @@ fn parameter() -> Expression {
     Expression::Parameter { slot: 0 }
 }
 
+fn domain_size(argument: Expression) -> Expression {
+    Expression::Cardinality {
+        argument: Box::new(Expression::Domain {
+            argument: Box::new(argument),
+        }),
+    }
+}
+
 fn domain_is_not_empty(argument: Expression) -> Expression {
     Expression::Ge {
-        left: Box::new(Expression::Cardinality {
-            argument: Box::new(Expression::Domain {
-                argument: Box::new(argument),
-            }),
-        }),
+        left: Box::new(domain_size(argument)),
         right: Box::new(int(1)),
     }
 }
@@ -453,6 +459,63 @@ fn let_references(size: usize, deep_first: bool, twice: bool) -> (Expression, Ve
     (call_with(0, int(1)), definitions)
 }
 
+fn closed_operator(size: usize) -> (Expression, Vec<Definition>) {
+    let count = size.max(1);
+    let constant = Expression::Cardinality {
+        argument: Box::new(call(count)),
+    };
+    let mut definitions: Vec<Definition> = (0..count)
+        .map(|id| {
+            let inner = if id + 1 == count {
+                parameter()
+            } else {
+                call_with(id + 1, parameter())
+            };
+            parametrized(
+                id,
+                1,
+                0,
+                Expression::Add {
+                    left: Box::new(inner),
+                    right: Box::new(constant.clone()),
+                },
+            )
+        })
+        .collect();
+    definitions.push(definition(count, 0, singleton(int(1))));
+    (
+        Expression::Ge {
+            left: Box::new(call_with(0, int(0))),
+            right: Box::new(int(0)),
+        },
+        definitions,
+    )
+}
+
+fn closed_alternating(size: usize) -> (Expression, Vec<Definition>) {
+    let count = size.max(1);
+    let mut definitions = Vec::with_capacity(2 * count);
+    for level in 0..count {
+        definitions.push(definition(2 * level, 0, call_with(2 * level + 1, int(1))));
+        let body = if level + 1 == count {
+            parameter()
+        } else {
+            Expression::Add {
+                left: Box::new(parameter()),
+                right: Box::new(call(2 * level + 2)),
+            }
+        };
+        definitions.push(parametrized(2 * level + 1, 1, 0, body));
+    }
+    (
+        Expression::Ge {
+            left: Box::new(call(0)),
+            right: Box::new(int(0)),
+        },
+        definitions,
+    )
+}
+
 fn invariant(size: usize, kind: &str) -> (Expression, Vec<Definition>) {
     match kind {
         "operator" => {
@@ -544,6 +607,8 @@ fn invariant(size: usize, kind: &str) -> (Expression, Vec<Definition>) {
         "let-hit-shallow-first" => let_hit(size, false),
         "let-hit-deep-first" => let_hit(size, true),
         "let-single" => let_references(size, false, false),
+        "closed-operator" => closed_operator(size),
+        "closed-alternating" => closed_alternating(size),
         "forward-function" => forwarded_function(size),
         "update" => {
             let (root, definitions) = layered(
@@ -853,6 +918,171 @@ pub fn closed_function_references(padding: usize, body_levels: usize) -> SafetyP
     program
 }
 
+#[derive(Clone, Copy, Debug)]
+pub enum ClosedCaller {
+    Nullary,
+    Operator,
+    Root,
+}
+
+pub const CLOSED_CALLERS: [ClosedCaller; 3] = [
+    ClosedCaller::Nullary,
+    ClosedCaller::Operator,
+    ClosedCaller::Root,
+];
+pub const OUTSIDE_RECURSION_WRAPPING: usize = 40;
+const CLOSED_BODY_DEPTH: usize = 220;
+const RECURSION_BODY_DEPTH: usize = 100;
+const CLOSED_FIRST: usize = 1;
+
+fn closed_chain(depth: usize) -> Vec<Definition> {
+    let count = depth.div_ceil(PER_DEFINITION).max(1);
+    (0..count)
+        .map(|index| {
+            let body = if index + 1 == count {
+                negated(depth - PER_DEFINITION * index, int(1))
+            } else {
+                negated(PER_DEFINITION, call(CLOSED_FIRST + index + 1))
+            };
+            definition(CLOSED_FIRST + index, 0, body)
+        })
+        .collect()
+}
+
+fn closed_reference(wrapping: usize) -> Expression {
+    let sign = if wrapping.is_multiple_of(2) { 1 } else { -1 };
+    Expression::Eq {
+        left: Box::new(negated(wrapping, call(CLOSED_FIRST))),
+        right: Box::new(int(sign)),
+    }
+}
+
+pub fn closed_head_reads(lazy: bool, warm: Option<usize>, padding: usize) -> SafetyProgram {
+    let head = if lazy {
+        Expression::Function {
+            bounds: vec![Binding {
+                tuple_size: None,
+                slot: 0,
+                domain: Domain::Set {
+                    values: vec![call(CLOSED_FIRST)],
+                },
+            }],
+            body: Box::new(Expression::Bound { slot: 0 }),
+        }
+    } else {
+        Expression::Append {
+            left: Box::new(Expression::Tuple { values: vec![] }),
+            right: Box::new(call(CLOSED_FIRST)),
+        }
+    };
+    let reference = |padding: usize| Expression::Eq {
+        left: Box::new(negated(
+            padding,
+            Expression::At {
+                target: Box::new(call(0)),
+                key: Box::new(int(1)),
+            },
+        )),
+        right: Box::new(int(if padding.is_multiple_of(2) { 1 } else { -1 })),
+    };
+    let checks = Expression::And {
+        left: Box::new(warm.map_or_else(unreferenced_truth, reference)),
+        right: Box::new(reference(padding)),
+    };
+    let mut definitions = vec![definition(0, usize::from(lazy), head)];
+    definitions.extend(closed_chain(CLOSED_BODY_DEPTH));
+    invariant_program(checks, definitions)
+}
+
+#[derive(Clone, Copy)]
+pub enum ForwardedHeadDepth {
+    Domain,
+    Body,
+}
+
+pub fn forwarded_head_reads(
+    depth: ForwardedHeadDepth,
+    same_head: bool,
+    padding: usize,
+) -> SafetyProgram {
+    let mut definitions = closed_chain(108);
+    definitions[0].recursive = true;
+    let shallow = definitions.len() + 1;
+    let (domain, body) = match depth {
+        ForwardedHeadDepth::Domain => (call(CLOSED_FIRST), int(1)),
+        ForwardedHeadDepth::Body => (call(shallow), call(CLOSED_FIRST)),
+    };
+    let function = Expression::Function {
+        bounds: vec![Binding {
+            tuple_size: None,
+            slot: 0,
+            domain: Domain::Set {
+                values: vec![domain],
+            },
+        }],
+        body: Box::new(body),
+    };
+    definitions.insert(0, definition(0, 1, function.clone()));
+    definitions.push(definition(shallow, 0, int(1)));
+    let cold_head = definitions.len();
+    definitions.push(definition(cold_head, 1, function));
+    let capture = definitions.len();
+    definitions.push(Definition {
+        capture_count: 1,
+        ..definition(capture, 0, reference(Passing::Capture))
+    });
+    let forward = definitions.len();
+    definitions.push(parametrized(
+        forward,
+        1,
+        0,
+        forwarding_call("capture", capture, parameter()),
+    ));
+
+    let check = |padding: usize, value| Expression::Eq {
+        left: Box::new(negated(padding, value)),
+        right: Box::new(int(if padding.is_multiple_of(2) { 1 } else { -1 })),
+    };
+    let target = call_with(forward, call(if same_head { 0 } else { cold_head }));
+    let probe = match depth {
+        ForwardedHeadDepth::Domain => domain_size(target),
+        ForwardedHeadDepth::Body => Expression::At {
+            target: Box::new(target),
+            key: Box::new(int(1)),
+        },
+    };
+    invariant_program(
+        Expression::And {
+            left: Box::new(check(8, domain_size(call(0)))),
+            right: Box::new(check(padding, probe)),
+        },
+        definitions,
+    )
+}
+
+fn unreferenced_truth() -> Expression {
+    Expression::Eq {
+        left: Box::new(int(1)),
+        right: Box::new(int(1)),
+    }
+}
+
+pub fn invariant_program(expression: Expression, definitions: Vec<Definition>) -> SafetyProgram {
+    let mut program = program("call", 1);
+    program.invariants = vec![Predicate {
+        name: "Inv".into(),
+        expression: Expression::And {
+            left: Box::new(Expression::Eq {
+                left: Box::new(x()),
+                right: Box::new(int(0)),
+            }),
+            right: Box::new(expression),
+        },
+    }];
+    program.definitions = Some(definitions);
+    program
+}
+
 pub fn recursive_head_references(warm: bool, body_levels: usize) -> SafetyProgram {
     let chunks = body_levels.div_ceil(PER_DEFINITION).max(1);
     let chain = (0..chunks).map(|chunk| {
@@ -962,17 +1192,65 @@ pub fn domain_head_references(warm: bool, padding: usize) -> SafetyProgram {
     }));
     let padded = if padding == 0 { reference() } else { call(1) };
     let mut program = program("function", 1);
-    program.invariants = vec![Predicate {
+    program.invariants.clear();
+    if warm {
+        program.invariants.push(Predicate {
+            name: "Warm".into(),
+            expression: reference(),
+        });
+    }
+    program.invariants.push(Predicate {
         name: "Inv".into(),
-        expression: if warm {
-            Expression::And {
-                left: Box::new(reference()),
-                right: Box::new(padded),
-            }
-        } else {
-            padded
-        },
-    }];
+        expression: padded,
+    });
     program.definitions = Some(definitions);
     program
+}
+
+pub fn closed_reads(caller: ClosedCaller, first: Option<usize>, second: usize) -> SafetyProgram {
+    let reads = Expression::And {
+        left: Box::new(first.map_or_else(unreferenced_truth, closed_reference)),
+        right: Box::new(closed_reference(second)),
+    };
+    let (reader, invariant) = match caller {
+        ClosedCaller::Nullary => (definition(0, 0, reads), call(0)),
+        ClosedCaller::Operator => (parametrized(0, 1, 0, reads), call_with(0, int(1))),
+        ClosedCaller::Root => (definition(0, 0, truth()), reads),
+    };
+    let mut definitions = vec![reader];
+    definitions.extend(closed_chain(CLOSED_BODY_DEPTH));
+    invariant_program(invariant, definitions)
+}
+
+pub fn closed_inside_recursion(levels: i32, outside: Option<usize>) -> SafetyProgram {
+    let recursion = Definition {
+        recursive: true,
+        id: 0,
+        parameter_count: 1,
+        capture_count: 0,
+        body_kind: BodyKind::Expression,
+        local_scope: 0,
+        body: Expression::If {
+            condition: Box::new(Expression::Eq {
+                left: Box::new(parameter()),
+                right: Box::new(int(0)),
+            }),
+            consequent: Box::new(closed_reference(0)),
+            alternative: Box::new(call_with(
+                0,
+                Expression::Sub {
+                    left: Box::new(parameter()),
+                    right: Box::new(int(1)),
+                },
+            )),
+        }
+        .into(),
+    };
+    let mut definitions = vec![recursion];
+    definitions.extend(closed_chain(RECURSION_BODY_DEPTH));
+    let invariant = Expression::And {
+        left: Box::new(outside.map_or_else(unreferenced_truth, closed_reference)),
+        right: Box::new(call_with(0, int(levels))),
+    };
+    invariant_program(invariant, definitions)
 }
