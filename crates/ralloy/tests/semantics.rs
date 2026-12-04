@@ -361,3 +361,29 @@ fn applications_call_predicates_despite_shadowing_parameters() {
     let source = "sig A {} one sig S { var v: one A } pred step[x: A] { after { x = S.v } } pred wrap[step: A] { step[step] } run { wrap[S.v] } for 2";
     assert!(Model::parse(source).is_err());
 }
+
+#[test]
+fn dot_join_binds_tighter_than_box_join() {
+    // Alloy reads `h.right[n]` as `(h.right)[n]`, that is `n.(h.right)`,
+    // not `h.(right[n])`. Found by the upstream model marksweepgc.
+    let model = ralloy::Model::parse(
+        "sig Node {}
+         sig H { right: Node -> lone Node }
+         check { all h: H, n: Node | h.right[n] = n.(h.right) } for 3 but 0 Int
+         check { all h: H, n, m: Node | h.right.right[n] = n.(h.right.right) } for 2 but 0 Int
+         run { some h: H, n: Node | some h.right[n] } for 2 but 0 Int",
+    )
+    .unwrap();
+    assert_eq!(
+        model.analyze(0, 50_000_000).unwrap().status,
+        ralloy::Status::NoCounterexample
+    );
+    assert_eq!(
+        model.analyze(1, 50_000_000).unwrap().status,
+        ralloy::Status::NoCounterexample
+    );
+    assert_eq!(
+        model.analyze(2, 50_000_000).unwrap().status,
+        ralloy::Status::Instance
+    );
+}

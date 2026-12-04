@@ -172,9 +172,10 @@ fn tokenize(source: &str) -> Result<Vec<String>, Error> {
         }
         let start = position;
         if word(bytes[position]) {
-            // A qualified name `a/b/Name` is one token.
+            // A qualified name `a/b/Name` is one token. After the first
+            // character a name may hold `"` (Alloy's `b"`).
             loop {
-                while position < bytes.len() && word(bytes[position]) {
+                while position < bytes.len() && (word(bytes[position]) || bytes[position] == b'"') {
                     position += 1;
                 }
                 if position + 1 < bytes.len()
@@ -285,6 +286,16 @@ fn resolve(expression: Expr, arities: &std::collections::BTreeMap<String, usize>
                 }
                 Expr::Name(name) if arities.get(&name).is_some_and(|arity| *arity > 0) => {
                     Expr::Apply(name, vec![left])
+                }
+                // `a.r[x]` is the box join `(a.r)[x]`: the dot binds tighter
+                // than the box (Alloy's precedence), unless `r` is a call.
+                Expr::Apply(name, arguments) if !BUILTINS.contains(&name.as_str()) => {
+                    arguments.into_iter().map(go).fold(
+                        Expr::Binary(Binary::Join, Box::new(left), Box::new(Expr::Name(name))),
+                        |joined, argument| {
+                            Expr::Binary(Binary::Join, Box::new(argument), Box::new(joined))
+                        },
+                    )
                 }
                 right => Expr::Binary(Binary::Join, Box::new(left), Box::new(go(right))),
             }
