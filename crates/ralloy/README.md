@@ -42,13 +42,13 @@ fn main() -> Result<(), ralloy::Error> {
 
 `Model::lint(max_work)`は次を返す。
 
-| rule | severity | 内容 |
-| --- | --- | --- |
-| `vacuous-premise` | suspect | `前提 implies 結論`の形のcheckで、factとcommandのscopeの下で前提を満たす構造がない。結論を検査せずに成り立つ |
-| `premise-unknown` | unknown | 前提をwork予算内で決められなかった。合格として扱わない |
-| `unchecked-assertion` | warn | どのcheckにも使われないassert |
-| `unreferenced-signature` | warn | 式・親・fieldの列・使われるfieldの所有者のどれにも出ないsig。使われる親の`one`の子は使われるとみなす |
-| `unreferenced-field` | warn | どの式にも出ないfield |
+| rule                     | severity | 内容                                                                                                         |
+| ------------------------ | -------- | ------------------------------------------------------------------------------------------------------------ |
+| `vacuous-premise`        | suspect  | `前提 implies 結論`の形のcheckで、factとcommandのscopeの下で前提を満たす構造がない。結論を検査せずに成り立つ |
+| `premise-unknown`        | unknown  | 前提をwork予算内で決められなかった。合格として扱わない                                                       |
+| `unchecked-assertion`    | warn     | どのcheckにも使われないassert                                                                                |
+| `unreferenced-signature` | warn     | 式・親・fieldの列・使われるfieldの所有者のどれにも出ないsig。使われる親の`one`の子は使われるとみなす         |
+| `unreferenced-field`     | warn     | どの式にも出ないfield                                                                                        |
 
 前提はcheckと同じscopeのrunとして解析する。最上位の`implies`だけを見て、量化の内側の前提は検査しない。bit幅の桁あふれに結果が依存するかは判定しない（ralloyに桁あふれを禁止する解析がないため）。
 
