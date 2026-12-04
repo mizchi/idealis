@@ -27,6 +27,9 @@ pub struct OutlineParent {
 #[derive(Clone, Debug, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct OutlineSignature {
+    /// The opened module that declares it; none for the model's own.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub module: Option<String>,
     pub name: String,
     /// `set`, `one`, `lone` or `some`.
     pub multiplicity: String,
@@ -37,6 +40,9 @@ pub struct OutlineSignature {
 #[derive(Clone, Debug, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct OutlineField {
+    /// The opened module that declares it; none for the model's own.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub module: Option<String>,
     pub name: String,
     pub owner: String,
     pub columns: Vec<String>,
@@ -45,6 +51,9 @@ pub struct OutlineField {
 #[derive(Clone, Debug, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct OutlinePredicate {
+    /// The opened module that declares it; none for the model's own.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub module: Option<String>,
     pub name: String,
     pub function: bool,
     pub references: References,
@@ -52,6 +61,9 @@ pub struct OutlinePredicate {
 #[derive(Clone, Debug, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct OutlineAssertion {
+    /// The opened module that declares it; none for the model's own.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub module: Option<String>,
     pub name: String,
     /// The body is `premise implies conclusion` at the top level.
     pub premise: bool,
@@ -230,6 +242,7 @@ pub(crate) fn outline(module: &Module) -> Outline {
         .iter()
         .map(|s| OutlineSignature {
             name: s.name.clone(),
+            module: module.origins.get(&s.name).cloned(),
             multiplicity: multiplicity(s.mult).into(),
             abstract_: s.abstract_,
             parent: s.parent.as_ref().map(|(relation, name)| OutlineParent {
@@ -247,6 +260,7 @@ pub(crate) fn outline(module: &Module) -> Outline {
         .iter()
         .map(|f| OutlineField {
             name: f.name.clone(),
+            module: module.origins.get(&f.name).cloned(),
             owner: f.owner.clone(),
             columns: f.columns.clone(),
             var: f.var,
@@ -261,6 +275,7 @@ pub(crate) fn outline(module: &Module) -> Outline {
             parts.push(&p.body);
             OutlinePredicate {
                 name: name.clone(),
+                module: module.origins.get(name).cloned(),
                 function: p.function,
                 references: references(module, &parts, &params),
             }
@@ -271,6 +286,7 @@ pub(crate) fn outline(module: &Module) -> Outline {
         .iter()
         .map(|(name, body)| OutlineAssertion {
             name: name.clone(),
+            module: module.origins.get(name).cloned(),
             premise: premise(body).is_some(),
             references: references(module, &[body], &[]),
         })
@@ -361,6 +377,52 @@ pub(crate) fn lint(module: &Module, commands: &[Command], max_work: u64) -> Resu
         }
     }
 
+    // A command with `expect N` is analyzed and compared: 0 expects no
+    // instance (for a check, no counterexample), anything else expects one.
+    for (index, raw) in module.commands.iter().enumerate() {
+        let Some(expect) = commands[index].expect else {
+            continue;
+        };
+        let body = match (&raw.kind, &raw.body) {
+            (Kind::Check, Expr::Name(name)) => &module.assertions[name],
+            (_, body) => body,
+        };
+        let analysis = search::analyze(module, &commands[index], body, max_work)?;
+        stats.work += analysis.stats.work;
+        stats.candidates += analysis.stats.candidates;
+        stats.fact_instances += analysis.stats.fact_instances;
+        let found = match analysis.status {
+            Status::Instance | Status::Counterexample => true,
+            Status::NoInstance | Status::NoCounterexample => false,
+            Status::Unknown => {
+                findings.push(finding(
+                    "expectation-unknown",
+                    Severity::Unknown,
+                    &raw.label,
+                    format!("the command was not decided within {max_work} work"),
+                ));
+                continue;
+            }
+        };
+        if found != (expect != 0) {
+            let noun = if raw.kind == Kind::Check {
+                "counterexample"
+            } else {
+                "instance"
+            };
+            findings.push(finding(
+                "expectation-mismatch",
+                Severity::Suspect,
+                &raw.label,
+                format!(
+                    "expect {expect} asks for {} {noun}, but the analysis found {}",
+                    if expect == 0 { "no" } else { "an" },
+                    if found { "one" } else { "none" },
+                ),
+            ));
+        }
+    }
+
     let checked: BTreeSet<&str> = outline
         .commands
         .iter()
@@ -368,7 +430,7 @@ pub(crate) fn lint(module: &Module, commands: &[Command], max_work: u64) -> Resu
         .filter_map(|c| c.target.as_deref())
         .collect();
     for assertion in &outline.assertions {
-        if !checked.contains(assertion.name.as_str()) {
+        if assertion.module.is_none() && !checked.contains(assertion.name.as_str()) {
             findings.push(finding(
                 "unchecked-assertion",
                 Severity::Warn,
@@ -422,7 +484,7 @@ pub(crate) fn lint(module: &Module, commands: &[Command], max_work: u64) -> Resu
         }
     }
     for signature in &outline.signatures {
-        if !used_signatures.contains(signature.name.as_str()) {
+        if signature.module.is_none() && !used_signatures.contains(signature.name.as_str()) {
             findings.push(finding(
                 "unreferenced-signature",
                 Severity::Warn,
@@ -432,7 +494,7 @@ pub(crate) fn lint(module: &Module, commands: &[Command], max_work: u64) -> Resu
         }
     }
     for field in &outline.fields {
-        if !used_fields.contains(field.name.as_str()) {
+        if field.module.is_none() && !used_fields.contains(field.name.as_str()) {
             findings.push(finding(
                 "unreferenced-field",
                 Severity::Warn,

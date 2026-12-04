@@ -57,6 +57,19 @@ export const registerContract = (
       () => runtime.analyze({ ...input, source: "var sig N {} run {}" }),
       AlloyError,
     );
+    const expected = runtime.analyze({
+      ...input,
+      source:
+        "open lib/n as g\ncheck { no iden & g/edge } for 2 but 0 Int expect 1",
+      modules: { "lib/n": "module lib/n\nsig N { edge: set N }" },
+    });
+    assert.equal(expected.status, "counterexample");
+    assert.equal(expected.command.expect, 1);
+    assert.equal(found.command.expect, undefined);
+    assert.throws(
+      () => runtime.analyze({ ...input, source: "open lib/missing\nrun {}" }),
+      AlloyError,
+    );
     assert.ok(Object.isFrozen(found.instance.fields));
   });
   test("observed structures agree between public Wasm and native JSONL", async () => {

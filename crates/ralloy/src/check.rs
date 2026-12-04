@@ -301,6 +301,7 @@ pub(crate) fn validate(module: &Module) -> Result<Vec<Command>, Error> {
                 integer_bitwidth: command.scope.bitwidth,
                 steps,
             },
+            expect: command.expect,
         });
     }
     Ok(commands)

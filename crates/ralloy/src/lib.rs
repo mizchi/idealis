@@ -2,6 +2,7 @@ mod check;
 mod engine;
 mod eval;
 mod instance;
+mod library;
 mod outline;
 mod parser;
 mod sat;
@@ -148,6 +149,10 @@ pub struct Command {
     pub label: String,
     pub kind: Kind,
     pub scope: Scope,
+    /// The `expect N` of the command: 0 when no instance (or counterexample)
+    /// is expected, any other number when one is.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub expect: Option<u32>,
 }
 #[derive(Debug, Default, Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
@@ -185,7 +190,15 @@ pub struct Model {
 }
 impl Model {
     pub fn parse(source: &str) -> Result<Self, Error> {
-        let mut syntax = parser::parse(source)?;
+        Self::parse_with_modules(source, &BTreeMap::new())
+    }
+    /// Parses a model whose `open`s name the modules in `modules` (path to
+    /// source) or a built-in module such as `util/boolean`.
+    pub fn parse_with_modules(
+        source: &str,
+        modules: &BTreeMap<String, String>,
+    ) -> Result<Self, Error> {
+        let mut syntax = parser::parse_with_modules(source, modules)?;
         let commands = check::validate(&syntax)?;
         syntax.hierarchy = check::hierarchy(&syntax)?;
         Ok(Self { syntax, commands })

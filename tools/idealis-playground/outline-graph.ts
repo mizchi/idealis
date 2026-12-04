@@ -10,6 +10,8 @@ export type References = {
 export type Outline = {
   readonly signatures: readonly {
     readonly name: string;
+    /** The opened module that declares it; absent for the model's own. */
+    readonly module?: string;
     readonly multiplicity: string;
     readonly abstract: boolean;
     readonly parent: {

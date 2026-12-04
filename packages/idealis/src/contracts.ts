@@ -1189,6 +1189,8 @@ export interface AlloyInput {
   readonly source: string;
   readonly command: number;
   readonly maxWork: number;
+  /** Sources of the modules the model `open`s, by path. */
+  readonly modules?: Readonly<Record<string, string>>;
 }
 export interface AlloyCommand {
   readonly label: string;
@@ -1201,6 +1203,8 @@ export interface AlloyCommand {
     }[];
     readonly integerBitwidth: number;
   };
+  /** The command's `expect N`: 0 expects no instance, others expect one. */
+  readonly expect?: number;
 }
 export interface AlloyStats {
   readonly work: number;

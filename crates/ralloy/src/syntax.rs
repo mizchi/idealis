@@ -117,6 +117,7 @@ pub(crate) struct RawCommand {
     pub kind: Kind,
     pub body: Expr,
     pub scope: RawScope,
+    pub expect: Option<u32>,
 }
 /// A pred (formula body) or fun (relation body) with its parameters, each
 /// of the default `one` multiplicity.
@@ -187,4 +188,7 @@ pub(crate) struct Module {
     pub commands: Vec<RawCommand>,
     /// Signature indices, parents first; set once by `Model::parse`.
     pub hierarchy: Vec<usize>,
+    /// The opened module that declares a signature, field, pred, fun or
+    /// assertion; declarations of the model itself have none.
+    pub origins: BTreeMap<String, String>,
 }

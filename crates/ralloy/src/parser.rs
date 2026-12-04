@@ -1,9 +1,10 @@
+use crate::library;
 use crate::syntax::{
     Binary, Declaration, Expr, Field, Module, Mult, Parent, Predicate, Quantifier, RawCommand,
     RawScope, Signature, Unary,
 };
 use crate::{DeclarationCounts, Error, ErrorKind, Kind};
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
 struct Parser {
     tokens: Vec<String>,
@@ -11,13 +12,146 @@ struct Parser {
     depth: usize,
 }
 
-pub(crate) fn parse(source: &str) -> Result<Module, Error> {
+/// Parses a model whose `open`s name modules supplied by the host (by path)
+/// or built in (`util/boolean`). Each opened module is merged once; its
+/// commands are dropped and its declarations remember the module.
+pub(crate) fn parse_with_modules(
+    source: &str,
+    modules: &BTreeMap<String, String>,
+) -> Result<Module, Error> {
+    let mut loader = Loader {
+        modules,
+        loaded: BTreeSet::new(),
+        merged: Module::default(),
+    };
+    loader.load(None, source)?;
+    let mut module = loader.merged;
+    if module.commands.is_empty() {
+        return Err(Error::new(
+            ErrorKind::Unsupported,
+            "at least one run/check is required",
+        ));
+    }
+    for (signature, body) in std::mem::take(&mut module.signature_facts) {
+        let fact = signature_fact(&module, &signature, body);
+        module.facts.push(fact);
+    }
+    resolve_calls(&mut module);
+    Ok(module)
+}
+
+struct Loader<'a> {
+    modules: &'a BTreeMap<String, String>,
+    loaded: BTreeSet<String>,
+    merged: Module,
+}
+impl Loader<'_> {
+    /// Loads a module (the root when `path` is `None`) after the modules it
+    /// opens, and merges its declarations.
+    fn load(&mut self, path: Option<&str>, source: &str) -> Result<(), Error> {
+        let mut parser = Parser {
+            tokens: tokenize(source)?,
+            position: 0,
+            depth: 0,
+        };
+        let mut prefixes: BTreeSet<String> = BTreeSet::from(["this".to_owned()]);
+        if parser.take("module") {
+            prefixes.insert(parser.name()?);
+            if parser.peek() == "[" {
+                return Err(Error::new(
+                    ErrorKind::Unsupported,
+                    format!("parameterized module {}", path.unwrap_or("")),
+                ));
+            }
+        }
+        while parser.take("open") {
+            let opened = parser.name()?;
+            if parser.peek() == "[" {
+                return Err(Error::new(
+                    ErrorKind::Unsupported,
+                    format!("parameterized module {opened}"),
+                ));
+            }
+            if parser.take("as") {
+                prefixes.insert(parser.name()?);
+            }
+            prefixes.insert(opened.clone());
+            if self.loaded.insert(opened.clone()) {
+                let text = match self.modules.get(&opened) {
+                    Some(text) => text.as_str(),
+                    None => library::source(&opened).ok_or_else(|| {
+                        Error::new(
+                            ErrorKind::Unsupported,
+                            format!("module {opened} is neither supplied nor built in"),
+                        )
+                    })?,
+                };
+                self.load(Some(&opened), text)?;
+            }
+        }
+        // `alias/Name`, `path/Name` and `this/Name` all name `Name`: the
+        // merged module has one namespace.
+        for token in &mut parser.tokens[parser.position..] {
+            if let Some((prefix, name)) = token.rsplit_once('/')
+                && prefixes.contains(prefix)
+            {
+                *token = name.to_owned();
+            }
+        }
+        let module = parser.module()?;
+        self.merge(path, module)
+    }
+    fn merge(&mut self, path: Option<&str>, module: Module) -> Result<(), Error> {
+        let here = path.unwrap_or("the model");
+        let claim = |merged: &mut Module, name: &str| -> Result<(), Error> {
+            if let Some(other) = merged.origins.get(name) {
+                return Err(Error::new(
+                    ErrorKind::Type,
+                    format!("{name} is declared in both {other} and {here}"),
+                ));
+            }
+            merged.origins.insert(name.to_owned(), here.to_owned());
+            Ok(())
+        };
+        let merged = &mut self.merged;
+        for signature in &module.signatures {
+            claim(merged, &signature.name)?;
+        }
+        for name in module.predicates.keys().chain(module.assertions.keys()) {
+            claim(merged, name)?;
+        }
+        for field in &module.fields {
+            claim(merged, &field.name)?;
+        }
+        merged.signatures.extend(module.signatures);
+        merged.fields.extend(module.fields);
+        merged.facts.extend(module.facts);
+        merged.signature_facts.extend(module.signature_facts);
+        merged.predicates.extend(module.predicates);
+        merged.assertions.extend(module.assertions);
+        if path.is_none() {
+            merged.commands = module.commands;
+            // Only declarations of opened modules keep an origin.
+            merged.origins.retain(|_, origin| origin != "the model");
+        }
+        DeclarationCounts {
+            signatures: merged.signatures.len(),
+            fields: merged.fields.len(),
+            predicates_and_assertions: merged.predicates.len() + merged.assertions.len(),
+            commands: merged.commands.len(),
+        }
+        .check_limits()
+    }
+}
+
+fn tokenize(source: &str) -> Result<Vec<String>, Error> {
     if source.len() > 1_048_576 {
         return Err(Error::new(ErrorKind::Resource, "source exceeds 1 MiB"));
     }
     let bytes = source.as_bytes();
     let mut tokens = Vec::new();
     let mut position = 0;
+    let word = |byte: u8| byte.is_ascii_alphanumeric() || byte == b'_';
     while position < bytes.len() {
         if bytes[position].is_ascii_whitespace() {
             position += 1;
@@ -37,11 +171,20 @@ pub(crate) fn parse(source: &str) -> Result<Module, Error> {
             continue;
         }
         let start = position;
-        if bytes[position].is_ascii_alphanumeric() || bytes[position] == b'_' {
-            while position < bytes.len()
-                && (bytes[position].is_ascii_alphanumeric() || bytes[position] == b'_')
-            {
-                position += 1;
+        if word(bytes[position]) {
+            // A qualified name `a/b/Name` is one token.
+            loop {
+                while position < bytes.len() && word(bytes[position]) {
+                    position += 1;
+                }
+                if position + 1 < bytes.len()
+                    && bytes[position] == b'/'
+                    && (bytes[position + 1].is_ascii_alphabetic() || bytes[position + 1] == b'_')
+                {
+                    position += 1;
+                } else {
+                    break;
+                }
             }
         } else if let Some(operator) = [
             "<=>", "=>", "=<", "<=", ">=", "->", "<:", ":>", "&&", "||", "!=", "!in",
@@ -66,18 +209,7 @@ pub(crate) fn parse(source: &str) -> Result<Module, Error> {
             return Err(Error::new(ErrorKind::Resource, "too many tokens"));
         }
     }
-    let mut module = Parser {
-        tokens,
-        position: 0,
-        depth: 0,
-    }
-    .module()?;
-    for (signature, body) in std::mem::take(&mut module.signature_facts) {
-        let fact = signature_fact(&module, &signature, body);
-        module.facts.push(fact);
-    }
-    resolve_calls(&mut module);
-    Ok(module)
+    Ok(tokens)
 }
 
 /// Resolves `name[...]`, receiver calls and runs of parameterized preds
@@ -392,9 +524,6 @@ impl Parser {
     }
     fn module(mut self) -> Result<Module, Error> {
         let mut module = Module::default();
-        if self.take("module") {
-            self.name()?;
-        }
         while !self.peek().is_empty() {
             if self.take(";") {
                 continue;
@@ -611,11 +740,19 @@ impl Parser {
                     Expr::Name(self.name()?)
                 };
                 let scope = self.scope()?;
+                let expect = if self.take("expect") {
+                    Some(u32::try_from(self.number()?).map_err(|_| {
+                        Error::new(ErrorKind::Syntax, "expect takes a small number")
+                    })?)
+                } else {
+                    None
+                };
                 module.commands.push(RawCommand {
                     label,
                     kind,
                     body,
                     scope,
+                    expect,
                 });
             }
             DeclarationCounts {
@@ -625,12 +762,6 @@ impl Parser {
                 commands: module.commands.len(),
             }
             .check_limits()?;
-        }
-        if module.commands.is_empty() {
-            return Err(Error::new(
-                ErrorKind::Unsupported,
-                "at least one run/check is required",
-            ));
         }
         Ok(module)
     }
@@ -652,7 +783,7 @@ impl Parser {
             } else if self.peek().is_empty()
                 || [
                     "sig", "fact", "pred", "assert", "run", "check", "one", "lone", "some", ";",
-                    "abstract",
+                    "abstract", "expect",
                 ]
                 .contains(&self.peek())
                 || self
