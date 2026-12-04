@@ -5,23 +5,22 @@ use crate::CoreError;
 use crate::ir::{Expression, Scalar};
 use crate::safety_values::Arena;
 use std::cell::RefCell;
-use std::sync::Arc;
 
-struct Snapshot {
+struct Snapshot<'p> {
     current: Vec<Scalar>,
     next: Vec<Option<Scalar>>,
     locals: Vec<Scalar>,
     old: Option<Scalar>,
     prime: bool,
-    frame: Option<CallFrame>,
+    frame: Option<CallFrame<'p>>,
     evaluation_depth: u16,
     forwarded: u16,
     recursive: bool,
     reuse: bool,
 }
 
-impl Snapshot {
-    fn new(context: EvalContext<'_>) -> Self {
+impl<'p> Snapshot<'p> {
+    fn new(context: EvalContext<'_, 'p>) -> Self {
         Self {
             current: context.current.to_vec(),
             next: context.next.to_vec(),
@@ -36,7 +35,7 @@ impl Snapshot {
         }
     }
 
-    fn context(&self) -> EvalContext<'_> {
+    fn context(&self) -> EvalContext<'_, 'p> {
         EvalContext {
             current: &self.current,
             next: &self.next,
@@ -52,16 +51,16 @@ impl Snapshot {
     }
 }
 
-pub(super) enum FunctionValue {
+pub(super) enum FunctionValue<'p> {
     Scalar(Scalar),
-    Lazy(Box<LazyFunction>),
-    Composite(Vec<(Scalar, FunctionValue)>),
+    Lazy(Box<LazyFunction<'p>>),
+    Composite(Vec<(Scalar, FunctionValue<'p>)>),
 }
 
-pub(super) struct LazyFunction {
+pub(super) struct LazyFunction<'p> {
     domains: Vec<(Values, Option<usize>)>,
-    body: Arc<Expression>,
-    snapshot: Snapshot,
+    body: &'p Expression,
+    snapshot: Snapshot<'p>,
 }
 
 #[derive(Clone)]
@@ -71,7 +70,7 @@ pub(super) enum FlatFunction {
 }
 
 impl FlatFunction {
-    fn from_function(function: &FunctionValue) -> Option<Self> {
+    fn from_function(function: &FunctionValue<'_>) -> Option<Self> {
         Some(match function {
             FunctionValue::Scalar(value) => Self::Scalar(*value),
             FunctionValue::Lazy(_) => return None,
@@ -84,7 +83,7 @@ impl FlatFunction {
         })
     }
 
-    fn into_function(self) -> FunctionValue {
+    fn into_function<'p>(self) -> FunctionValue<'p> {
         match self {
             Self::Scalar(value) => FunctionValue::Scalar(value),
             Self::Composite(entries) => FunctionValue::Composite(
@@ -97,7 +96,7 @@ impl FlatFunction {
     }
 }
 
-impl FunctionValue {
+impl FunctionValue<'_> {
     fn fits_memo(&self, arena: &Arena, remaining: &mut usize) -> bool {
         match self {
             Self::Scalar(value) => arena.spend_value_nodes(*value, remaining),
@@ -115,7 +114,7 @@ impl FunctionValue {
     }
 }
 
-impl Reusable for FunctionValue {
+impl Reusable for FunctionValue<'_> {
     type Stored = FlatFunction;
     const LET_USE: Option<LetUse> = Some(LetUse::Function);
     fn row_state(stored: FlatFunction) -> RowState {
@@ -141,11 +140,11 @@ impl Reusable for FunctionValue {
 }
 
 impl Expression {
-    pub(super) fn eval_function(
-        &self,
-        mut context: EvalContext<'_>,
-        arena: &mut Arena,
-    ) -> Result<FunctionValue, CoreError> {
+    pub(super) fn eval_function<'p>(
+        &'p self,
+        mut context: EvalContext<'_, 'p>,
+        arena: &mut Arena<'p>,
+    ) -> Result<FunctionValue<'p>, CoreError> {
         match self {
             Self::At { target, key } => {
                 context.descend(arena)?;
@@ -217,7 +216,7 @@ impl Expression {
                     .collect::<Result<_, CoreError>>()?;
                 Ok(FunctionValue::Lazy(Box::new(LazyFunction {
                     domains,
-                    body: Arc::new(body.as_ref().clone()),
+                    body,
                     snapshot: Snapshot::new(context),
                 })))
             }
@@ -226,12 +225,12 @@ impl Expression {
     }
 }
 
-impl FunctionValue {
-    pub(super) fn at(self, key: Scalar, arena: &mut Arena) -> Result<Scalar, CoreError> {
+impl<'p> FunctionValue<'p> {
+    pub(super) fn at(self, key: Scalar, arena: &mut Arena<'p>) -> Result<Scalar, CoreError> {
         self.select(key, arena)?.materialize(arena)
     }
 
-    fn select(self, key: Scalar, arena: &mut Arena) -> Result<Self, CoreError> {
+    fn select(self, key: Scalar, arena: &mut Arena<'p>) -> Result<Self, CoreError> {
         match self {
             Self::Scalar(value) => Ok(Self::Scalar(arena.at(value, key)?)),
             Self::Composite(mut values) => {
@@ -298,13 +297,13 @@ impl FunctionValue {
         }
     }
 
-    fn materialize(self, arena: &mut Arena) -> Result<Scalar, CoreError> {
-        fn visit(
-            function: &LazyFunction,
+    fn materialize(self, arena: &mut Arena<'p>) -> Result<Scalar, CoreError> {
+        fn visit<'p>(
+            function: &LazyFunction<'p>,
             position: usize,
-            mut context: EvalContext<'_>,
+            mut context: EvalContext<'_, 'p>,
             entries: &mut Vec<(Scalar, Scalar)>,
-            arena: &mut Arena,
+            arena: &mut Arena<'p>,
         ) -> Result<(), CoreError> {
             context.descend(arena)?;
             if let Some((values, tuple_size)) = function.domains.get(position) {

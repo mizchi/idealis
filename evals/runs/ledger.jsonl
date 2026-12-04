@@ -761,3 +761,8 @@
 {"runId":"0141-checks","plan":"0141-closed-constant-calls","planSha256":"0663ebfa1acb0bd101bdc906a28ae73d895089efedfa59da7f6636735ef652a2","kind":"verification","status":"complete"}
 {"runId":"0141-kernel","plan":"0141-closed-constant-calls","planSha256":"0663ebfa1acb0bd101bdc906a28ae73d895089efedfa59da7f6636735ef652a2","kind":"criterion-summary","status":"complete"}
 {"runId":"0141-time","plan":"0141-closed-constant-calls","planSha256":"0663ebfa1acb0bd101bdc906a28ae73d895089efedfa59da7f6636735ef652a2","kind":"repro-comparison","status":"complete"}
+{"runId":"0140-red","plan":"0140-call-arguments","planSha256":"b493beff5ed7a9d16c73e4c9307cf251d7bd72d1f9f070df147e9db3e6b19593","kind":"red-record","status":"complete"}
+{"runId":"0140-green","plan":"0140-call-arguments","planSha256":"b493beff5ed7a9d16c73e4c9307cf251d7bd72d1f9f070df147e9db3e6b19593","kind":"green-record","status":"complete"}
+{"runId":"0140-time","plan":"0140-call-arguments","planSha256":"b493beff5ed7a9d16c73e4c9307cf251d7bd72d1f9f070df147e9db3e6b19593","kind":"repro-comparison","status":"complete"}
+{"runId":"0140-kernel","plan":"0140-call-arguments","planSha256":"b493beff5ed7a9d16c73e4c9307cf251d7bd72d1f9f070df147e9db3e6b19593","kind":"criterion-summary","status":"complete"}
+{"runId":"0140-checks","plan":"0140-call-arguments","planSha256":"b493beff5ed7a9d16c73e4c9307cf251d7bd72d1f9f070df147e9db3e6b19593","kind":"evaluation-record","status":"complete"}

@@ -37,7 +37,7 @@ static ALLOCATOR: CountingAllocator = CountingAllocator;
 const MISS_ALLOCATIONS_BEFORE: usize = 6;
 const REFERENCE_ALLOCATIONS_BEFORE: usize = 6;
 const DISTINCT_ALLOCATIONS_BEFORE: usize = 1907;
-const CAPTURE_LESS_ALLOCATIONS_BEFORE: usize = 508;
+const CAPTURE_LESS_ALLOCATIONS_BEFORE: usize = 506;
 const DISTINCT: usize = 24;
 const ITERATIONS: [usize; 2] = [64, 128];
 
