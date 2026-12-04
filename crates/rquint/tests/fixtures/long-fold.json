@@ -1,0 +1,633 @@
+{
+  "main": "LongFold",
+  "modules": [
+    {
+      "id": 55,
+      "name": "LongFold",
+      "declarations": [
+        {
+          "kind": "var",
+          "name": "x",
+          "typeAnnotation": { "id": 1, "kind": "int" },
+          "id": 2,
+          "depth": 0
+        },
+        {
+          "id": 10,
+          "kind": "def",
+          "name": "step",
+          "qualifier": "action",
+          "expr": {
+            "id": 9,
+            "kind": "app",
+            "opcode": "assign",
+            "args": [
+              { "id": 8, "kind": "name", "name": "x" },
+              { "id": 7, "kind": "int", "value": 1 }
+            ]
+          }
+        },
+        {
+          "id": 22,
+          "kind": "def",
+          "name": "total",
+          "qualifier": "val",
+          "expr": {
+            "id": 21,
+            "kind": "app",
+            "opcode": "foldl",
+            "args": [
+              {
+                "id": 13,
+                "kind": "app",
+                "opcode": "range",
+                "args": [
+                  { "id": 11, "kind": "int", "value": 0 },
+                  { "id": 12, "kind": "int", "value": 160 }
+                ]
+              },
+              { "id": 14, "kind": "name", "name": "x" },
+              {
+                "id": 20,
+                "kind": "lambda",
+                "params": [
+                  { "id": 15, "name": "acc" },
+                  { "id": 16, "name": "n" }
+                ],
+                "qualifier": "def",
+                "expr": {
+                  "id": 19,
+                  "kind": "app",
+                  "opcode": "iadd",
+                  "args": [
+                    { "id": 17, "kind": "name", "name": "acc" },
+                    { "id": 18, "kind": "name", "name": "n" }
+                  ]
+                }
+              }
+            ]
+          }
+        },
+        {
+          "id": 34,
+          "kind": "def",
+          "name": "sum",
+          "qualifier": "val",
+          "expr": {
+            "id": 33,
+            "kind": "app",
+            "opcode": "fold",
+            "args": [
+              {
+                "id": 25,
+                "kind": "app",
+                "opcode": "to",
+                "args": [
+                  { "id": 23, "kind": "int", "value": 1 },
+                  { "id": 24, "kind": "int", "value": 4 }
+                ]
+              },
+              { "id": 26, "kind": "name", "name": "x" },
+              {
+                "id": 32,
+                "kind": "lambda",
+                "params": [
+                  { "id": 27, "name": "acc" },
+                  { "id": 28, "name": "n" }
+                ],
+                "qualifier": "def",
+                "expr": {
+                  "id": 31,
+                  "kind": "app",
+                  "opcode": "iadd",
+                  "args": [
+                    { "id": 29, "kind": "name", "name": "acc" },
+                    { "id": 30, "kind": "name", "name": "n" }
+                  ]
+                }
+              }
+            ]
+          }
+        },
+        {
+          "id": 6,
+          "kind": "def",
+          "name": "init",
+          "qualifier": "action",
+          "expr": {
+            "id": 5,
+            "kind": "app",
+            "opcode": "assign",
+            "args": [
+              { "id": 4, "kind": "name", "name": "x" },
+              { "id": 3, "kind": "int", "value": 0 }
+            ]
+          }
+        },
+        {
+          "id": 46,
+          "kind": "def",
+          "name": "good",
+          "qualifier": "val",
+          "expr": {
+            "id": 45,
+            "kind": "app",
+            "opcode": "and",
+            "args": [
+              {
+                "id": 39,
+                "kind": "app",
+                "opcode": "eq",
+                "args": [
+                  { "id": 35, "kind": "name", "name": "total" },
+                  {
+                    "id": 38,
+                    "kind": "app",
+                    "opcode": "iadd",
+                    "args": [
+                      { "id": 36, "kind": "int", "value": 12720 },
+                      { "id": 37, "kind": "name", "name": "x" }
+                    ]
+                  }
+                ]
+              },
+              {
+                "id": 44,
+                "kind": "app",
+                "opcode": "eq",
+                "args": [
+                  { "id": 40, "kind": "name", "name": "sum" },
+                  {
+                    "id": 43,
+                    "kind": "app",
+                    "opcode": "iadd",
+                    "args": [
+                      { "id": 41, "kind": "int", "value": 10 },
+                      { "id": 42, "kind": "name", "name": "x" }
+                    ]
+                  }
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "id": 54,
+          "kind": "def",
+          "name": "bad",
+          "qualifier": "val",
+          "expr": {
+            "id": 53,
+            "kind": "app",
+            "opcode": "and",
+            "args": [
+              {
+                "id": 49,
+                "kind": "app",
+                "opcode": "eq",
+                "args": [
+                  { "id": 47, "kind": "name", "name": "total" },
+                  { "id": 48, "kind": "int", "value": 12720 }
+                ]
+              },
+              {
+                "id": 52,
+                "kind": "app",
+                "opcode": "eq",
+                "args": [
+                  { "id": 50, "kind": "name", "name": "sum" },
+                  { "id": 51, "kind": "int", "value": 10 }
+                ]
+              }
+            ]
+          }
+        }
+      ]
+    }
+  ],
+  "table": {
+    "4": {
+      "kind": "var",
+      "name": "x",
+      "typeAnnotation": { "id": 1, "kind": "int" },
+      "id": 2,
+      "depth": 0
+    },
+    "6": {
+      "id": 6,
+      "kind": "def",
+      "name": "init",
+      "qualifier": "action",
+      "expr": {
+        "id": 5,
+        "kind": "app",
+        "opcode": "assign",
+        "args": [
+          { "id": 4, "kind": "name", "name": "x" },
+          { "id": 3, "kind": "int", "value": 0 }
+        ]
+      },
+      "depth": 0
+    },
+    "8": {
+      "kind": "var",
+      "name": "x",
+      "typeAnnotation": { "id": 1, "kind": "int" },
+      "id": 2,
+      "depth": 0
+    },
+    "10": {
+      "id": 10,
+      "kind": "def",
+      "name": "step",
+      "qualifier": "action",
+      "expr": {
+        "id": 9,
+        "kind": "app",
+        "opcode": "assign",
+        "args": [
+          { "id": 8, "kind": "name", "name": "x" },
+          { "id": 7, "kind": "int", "value": 1 }
+        ]
+      },
+      "depth": 0
+    },
+    "14": {
+      "kind": "var",
+      "name": "x",
+      "typeAnnotation": { "id": 1, "kind": "int" },
+      "id": 2,
+      "depth": 0
+    },
+    "17": { "id": 15, "name": "acc", "kind": "param", "depth": 1 },
+    "18": { "id": 16, "name": "n", "kind": "param", "depth": 1 },
+    "22": {
+      "id": 22,
+      "kind": "def",
+      "name": "total",
+      "qualifier": "val",
+      "expr": {
+        "id": 21,
+        "kind": "app",
+        "opcode": "foldl",
+        "args": [
+          {
+            "id": 13,
+            "kind": "app",
+            "opcode": "range",
+            "args": [
+              { "id": 11, "kind": "int", "value": 0 },
+              { "id": 12, "kind": "int", "value": 160 }
+            ]
+          },
+          { "id": 14, "kind": "name", "name": "x" },
+          {
+            "id": 20,
+            "kind": "lambda",
+            "params": [
+              { "id": 15, "name": "acc" },
+              { "id": 16, "name": "n" }
+            ],
+            "qualifier": "def",
+            "expr": {
+              "id": 19,
+              "kind": "app",
+              "opcode": "iadd",
+              "args": [
+                { "id": 17, "kind": "name", "name": "acc" },
+                { "id": 18, "kind": "name", "name": "n" }
+              ]
+            }
+          }
+        ]
+      },
+      "depth": 0
+    },
+    "26": {
+      "kind": "var",
+      "name": "x",
+      "typeAnnotation": { "id": 1, "kind": "int" },
+      "id": 2,
+      "depth": 0
+    },
+    "29": {
+      "id": 27,
+      "name": "acc",
+      "kind": "param",
+      "depth": 1,
+      "shadowing": false
+    },
+    "30": {
+      "id": 28,
+      "name": "n",
+      "kind": "param",
+      "depth": 1,
+      "shadowing": false
+    },
+    "34": {
+      "id": 34,
+      "kind": "def",
+      "name": "sum",
+      "qualifier": "val",
+      "expr": {
+        "id": 33,
+        "kind": "app",
+        "opcode": "fold",
+        "args": [
+          {
+            "id": 25,
+            "kind": "app",
+            "opcode": "to",
+            "args": [
+              { "id": 23, "kind": "int", "value": 1 },
+              { "id": 24, "kind": "int", "value": 4 }
+            ]
+          },
+          { "id": 26, "kind": "name", "name": "x" },
+          {
+            "id": 32,
+            "kind": "lambda",
+            "params": [
+              { "id": 27, "name": "acc" },
+              { "id": 28, "name": "n" }
+            ],
+            "qualifier": "def",
+            "expr": {
+              "id": 31,
+              "kind": "app",
+              "opcode": "iadd",
+              "args": [
+                { "id": 29, "kind": "name", "name": "acc" },
+                { "id": 30, "kind": "name", "name": "n" }
+              ]
+            }
+          }
+        ]
+      },
+      "depth": 0
+    },
+    "35": {
+      "id": 22,
+      "kind": "def",
+      "name": "total",
+      "qualifier": "val",
+      "expr": {
+        "id": 21,
+        "kind": "app",
+        "opcode": "foldl",
+        "args": [
+          {
+            "id": 13,
+            "kind": "app",
+            "opcode": "range",
+            "args": [
+              { "id": 11, "kind": "int", "value": 0 },
+              { "id": 12, "kind": "int", "value": 160 }
+            ]
+          },
+          { "id": 14, "kind": "name", "name": "x" },
+          {
+            "id": 20,
+            "kind": "lambda",
+            "params": [
+              { "id": 15, "name": "acc" },
+              { "id": 16, "name": "n" }
+            ],
+            "qualifier": "def",
+            "expr": {
+              "id": 19,
+              "kind": "app",
+              "opcode": "iadd",
+              "args": [
+                { "id": 17, "kind": "name", "name": "acc" },
+                { "id": 18, "kind": "name", "name": "n" }
+              ]
+            }
+          }
+        ]
+      },
+      "depth": 0
+    },
+    "37": {
+      "kind": "var",
+      "name": "x",
+      "typeAnnotation": { "id": 1, "kind": "int" },
+      "id": 2,
+      "depth": 0
+    },
+    "40": {
+      "id": 34,
+      "kind": "def",
+      "name": "sum",
+      "qualifier": "val",
+      "expr": {
+        "id": 33,
+        "kind": "app",
+        "opcode": "fold",
+        "args": [
+          {
+            "id": 25,
+            "kind": "app",
+            "opcode": "to",
+            "args": [
+              { "id": 23, "kind": "int", "value": 1 },
+              { "id": 24, "kind": "int", "value": 4 }
+            ]
+          },
+          { "id": 26, "kind": "name", "name": "x" },
+          {
+            "id": 32,
+            "kind": "lambda",
+            "params": [
+              { "id": 27, "name": "acc" },
+              { "id": 28, "name": "n" }
+            ],
+            "qualifier": "def",
+            "expr": {
+              "id": 31,
+              "kind": "app",
+              "opcode": "iadd",
+              "args": [
+                { "id": 29, "kind": "name", "name": "acc" },
+                { "id": 30, "kind": "name", "name": "n" }
+              ]
+            }
+          }
+        ]
+      },
+      "depth": 0
+    },
+    "42": {
+      "kind": "var",
+      "name": "x",
+      "typeAnnotation": { "id": 1, "kind": "int" },
+      "id": 2,
+      "depth": 0
+    },
+    "46": {
+      "id": 46,
+      "kind": "def",
+      "name": "good",
+      "qualifier": "val",
+      "expr": {
+        "id": 45,
+        "kind": "app",
+        "opcode": "and",
+        "args": [
+          {
+            "id": 39,
+            "kind": "app",
+            "opcode": "eq",
+            "args": [
+              { "id": 35, "kind": "name", "name": "total" },
+              {
+                "id": 38,
+                "kind": "app",
+                "opcode": "iadd",
+                "args": [
+                  { "id": 36, "kind": "int", "value": 12720 },
+                  { "id": 37, "kind": "name", "name": "x" }
+                ]
+              }
+            ]
+          },
+          {
+            "id": 44,
+            "kind": "app",
+            "opcode": "eq",
+            "args": [
+              { "id": 40, "kind": "name", "name": "sum" },
+              {
+                "id": 43,
+                "kind": "app",
+                "opcode": "iadd",
+                "args": [
+                  { "id": 41, "kind": "int", "value": 10 },
+                  { "id": 42, "kind": "name", "name": "x" }
+                ]
+              }
+            ]
+          }
+        ]
+      },
+      "depth": 0
+    },
+    "47": {
+      "id": 22,
+      "kind": "def",
+      "name": "total",
+      "qualifier": "val",
+      "expr": {
+        "id": 21,
+        "kind": "app",
+        "opcode": "foldl",
+        "args": [
+          {
+            "id": 13,
+            "kind": "app",
+            "opcode": "range",
+            "args": [
+              { "id": 11, "kind": "int", "value": 0 },
+              { "id": 12, "kind": "int", "value": 160 }
+            ]
+          },
+          { "id": 14, "kind": "name", "name": "x" },
+          {
+            "id": 20,
+            "kind": "lambda",
+            "params": [
+              { "id": 15, "name": "acc" },
+              { "id": 16, "name": "n" }
+            ],
+            "qualifier": "def",
+            "expr": {
+              "id": 19,
+              "kind": "app",
+              "opcode": "iadd",
+              "args": [
+                { "id": 17, "kind": "name", "name": "acc" },
+                { "id": 18, "kind": "name", "name": "n" }
+              ]
+            }
+          }
+        ]
+      },
+      "depth": 0
+    },
+    "50": {
+      "id": 34,
+      "kind": "def",
+      "name": "sum",
+      "qualifier": "val",
+      "expr": {
+        "id": 33,
+        "kind": "app",
+        "opcode": "fold",
+        "args": [
+          {
+            "id": 25,
+            "kind": "app",
+            "opcode": "to",
+            "args": [
+              { "id": 23, "kind": "int", "value": 1 },
+              { "id": 24, "kind": "int", "value": 4 }
+            ]
+          },
+          { "id": 26, "kind": "name", "name": "x" },
+          {
+            "id": 32,
+            "kind": "lambda",
+            "params": [
+              { "id": 27, "name": "acc" },
+              { "id": 28, "name": "n" }
+            ],
+            "qualifier": "def",
+            "expr": {
+              "id": 31,
+              "kind": "app",
+              "opcode": "iadd",
+              "args": [
+                { "id": 29, "kind": "name", "name": "acc" },
+                { "id": 30, "kind": "name", "name": "n" }
+              ]
+            }
+          }
+        ]
+      },
+      "depth": 0
+    },
+    "54": {
+      "id": 54,
+      "kind": "def",
+      "name": "bad",
+      "qualifier": "val",
+      "expr": {
+        "id": 53,
+        "kind": "app",
+        "opcode": "and",
+        "args": [
+          {
+            "id": 49,
+            "kind": "app",
+            "opcode": "eq",
+            "args": [
+              { "id": 47, "kind": "name", "name": "total" },
+              { "id": 48, "kind": "int", "value": 12720 }
+            ]
+          },
+          {
+            "id": 52,
+            "kind": "app",
+            "opcode": "eq",
+            "args": [
+              { "id": 50, "kind": "name", "name": "sum" },
+              { "id": 51, "kind": "int", "value": 10 }
+            ]
+          }
+        ]
+      },
+      "depth": 0
+    }
+  },
+  "errors": []
+}

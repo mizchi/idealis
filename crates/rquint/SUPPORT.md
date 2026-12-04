@@ -6,10 +6,14 @@
 
 - [x] 平坦化した1 moduleの`var`・`val`・`def`・`action`・型定義。`init`・`step`と名前を指定した不変条件を`INIT`・`NEXT`・`INVARIANT`にする（0089）。
 - [x] `translate_entry` は型検査済みの未平坦化 bundle の `main`・名前解決表と検査対象から、必要な定義のみを選ぶ。直接の修飾 import とその連鎖に対応し、同じ名前空間の同じ定義は一度だけリンクする。`init`・`step`・不変条件に直接指定する定義は引数なしに限るが、その定義からは引数付き定義を呼び出せる。`q::inv` は否定を含むコンパイル済みの不変条件を保つ（[統合テスト](tests/entry.rs)）。
+- [x] `import M.*` は非修飾のコマンド根・状態変数を同じ修飾スコープに取り込む。別名を付けた import の状態とは共有しない。main で対応する `import M.*` に続く `export M.*` も、名前解決表の出所を確認する（[wildcard](tests/wildcards.rs)、[export](tests/main_export.rs)）。
+- [x] main で一度だけ使う `import M(k = literal, ...).*` は、全定数に型の合う整数・真偽値・文字列を明示した場合に限って、そのインスタンスの名前空間で置き換える（[テスト](src/entry_instances.rs)）。
+- [x] 2集合以上の `tuples`、`indices`、`range`、`slice`、`replaceAt`、`Map` の空・非空の構成と重複 key の後勝ち（[検査](tests/collection_ops.rs)）。
 - [x] 論理・整数・比較・`ite`、集合（和・積・差・`map`・`filter`・量化・`to`・`powerset`・`flatten`・`size`）、list（`nth`の0始まりの添字・`append`・`concat`・`head`・`tail`・`length`）、tuple、record、map（`mapBy`・`get`・`set`・`put`・`keys`）（0089）。
-- [x] 集合の`fold`（`CHOOSE`の順）とlistの`foldl`を、LETの中の`RECURSIVE`演算子で書く（0089）。
-- [x] sum typeの値を`[tag, value]`のrecordにし、`match`を`CASE`にする。`nondet`の`oneOf`は`\E`、`all`・`any`は`/\`・`\/`（0089）。
-- [x] 出力は`Integers`・`Sequences`・`FiniteSets`・`TLC`だけを使い、ApalacheのmoduleやJVMを必要としない。依存はserde_jsonだけで、Wasmにもビルドできる。
+- [x] 集合の `fold` は和集合や射影の結果が順序に依存しないと確認した場合に限って展開順を省ける。既定では一般の `fold` と `foldl` はローカル再帰で表す。`FoldOperators::Apalache` は `ApaFoldSet`・`ApaFoldSeqLeft` も使える。`q_` で始まる文字列、または追加するモジュール名・演算子名と同じ文字列が定義にあるときは、TLC の選択順を保つため標準出力のままにする（[検査](tests/fold_operators.rs)）。
+- [x] 一つだけ修飾 import した葉モジュールの状態を一切参照しない場合は、main の未選択の定義とその依存先も調べてから状態変数を省く。定義の出力は選んだ根から到達する範囲に限る（[検査](tests/leaf_footprint.rs)）。
+- [x] sum type はコンストラクタごとに異なる field の record とし、`match` は該当する payload を読む。異なる型の payload の集合でも照合できる。平坦化済みで unit variant だけの入力は従来の `[tag, value]` を使う（[検査](tests/variant_values.rs)）。`nondet`の`oneOf`は`\E`、`all`・`any`は`/\`・`\/`（0089）。
+- [x] 既定の出力は`Integers`・`Sequences`・`FiniteSets`・`TLC`だけを使い、ApalacheのmoduleやJVMを必要としない。依存はserde_jsonだけで、Wasmにもビルドできる。
 
 - [x] `to_alloy`: 整数とunitのvariantの状態変数を持つモデルを、Alloy 6へ写してralloyのSATで有界に検査する（5 bitの整数・8 steps）。状態に依存しない式は変換時に評価し、bit幅に収まらない定数は拒否する（0095）。状態に依存する足し算・引き算・符号反転の桁あふれは`c_overflow`で検出し、反例があれば判定を未確定にする。状態に依存する掛け算は拒否する（0096）。
 
@@ -23,8 +27,8 @@
 
 ## 非対応・対象外
 
-- [ ] `const`・`temporal`・`run`の定義、ワイルドカード import・export・引数付き instance、到達した import 先の状態変数の一部だけを使う場合、省略する import の推移先が状態を持つ場合、他モジュールでの別名により import 元が曖昧な場合、Quintのrandom simulatorとREPL。
-- [ ] 上に挙げていないopcode（`always`・`eventually`・`setOfMaps`・`range`・`slice`・`select`など）。未知のopcodeは拒否する。
+- [ ] 明示していない `const`・`temporal`・`run` の定義、個別名の import、main の対応するワイルドカード以外の export、別名・式・複数の instance、到達した import 先の状態変数の一部だけを使う場合、省略する import の推移先が状態を持つ場合、他モジュールでの別名により import 元が曖昧な場合、Quintのrandom simulatorとREPL。
+- [ ] 上に挙げていないopcode（`always`・`eventually`・`setOfMaps`・`select`など）。未知のopcodeは拒否する。
 - [ ] SATの経路でのbool・record・map・listの状態変数、状態に依存するfold、掛け算・割り算の桁あふれの符号化。
 - [ ] Quintの型検査と効果の検査。IRはQuintが検査した後のものとして読む。
 

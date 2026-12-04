@@ -1,0 +1,267 @@
+{
+  "main": "MainExport",
+  "modules": [
+    {
+      "id": 11,
+      "name": "Wheel",
+      "declarations": [
+        {
+          "kind": "var",
+          "name": "phase",
+          "typeAnnotation": { "id": 1, "kind": "int" },
+          "id": 2,
+          "depth": 0
+        },
+        {
+          "id": 10,
+          "kind": "def",
+          "name": "advance",
+          "qualifier": "action",
+          "expr": {
+            "id": 9,
+            "kind": "app",
+            "opcode": "assign",
+            "args": [
+              { "id": 8, "kind": "name", "name": "phase" },
+              { "id": 7, "kind": "int", "value": 1 }
+            ]
+          }
+        },
+        {
+          "id": 6,
+          "kind": "def",
+          "name": "begin",
+          "qualifier": "action",
+          "expr": {
+            "id": 5,
+            "kind": "app",
+            "opcode": "assign",
+            "args": [
+              { "id": 4, "kind": "name", "name": "phase" },
+              { "id": 3, "kind": "int", "value": 0 }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": 26,
+      "name": "MainExport",
+      "declarations": [
+        { "id": 12, "kind": "import", "defName": "*", "protoName": "Wheel" },
+        { "id": 13, "kind": "export", "defName": "*", "protoName": "Wheel" },
+        {
+          "id": 15,
+          "kind": "def",
+          "name": "init",
+          "qualifier": "action",
+          "expr": { "id": 14, "kind": "name", "name": "begin" }
+        },
+        {
+          "id": 17,
+          "kind": "def",
+          "name": "step",
+          "qualifier": "action",
+          "expr": { "id": 16, "kind": "name", "name": "advance" }
+        },
+        {
+          "id": 21,
+          "kind": "def",
+          "name": "good",
+          "qualifier": "val",
+          "expr": {
+            "id": 20,
+            "kind": "app",
+            "opcode": "igte",
+            "args": [
+              { "id": 18, "kind": "name", "name": "phase" },
+              { "id": 19, "kind": "int", "value": 0 }
+            ]
+          }
+        },
+        {
+          "id": 25,
+          "kind": "def",
+          "name": "broken",
+          "qualifier": "val",
+          "expr": {
+            "id": 24,
+            "kind": "app",
+            "opcode": "eq",
+            "args": [
+              { "id": 22, "kind": "name", "name": "phase" },
+              { "id": 23, "kind": "int", "value": 0 }
+            ]
+          }
+        }
+      ]
+    }
+  ],
+  "table": {
+    "4": {
+      "kind": "var",
+      "name": "phase",
+      "typeAnnotation": { "id": 1, "kind": "int" },
+      "id": 2,
+      "depth": 0
+    },
+    "6": {
+      "id": 6,
+      "kind": "def",
+      "name": "begin",
+      "qualifier": "action",
+      "expr": {
+        "id": 5,
+        "kind": "app",
+        "opcode": "assign",
+        "args": [
+          { "id": 4, "kind": "name", "name": "phase" },
+          { "id": 3, "kind": "int", "value": 0 }
+        ]
+      },
+      "depth": 0
+    },
+    "8": {
+      "kind": "var",
+      "name": "phase",
+      "typeAnnotation": { "id": 1, "kind": "int" },
+      "id": 2,
+      "depth": 0
+    },
+    "10": {
+      "id": 10,
+      "kind": "def",
+      "name": "advance",
+      "qualifier": "action",
+      "expr": {
+        "id": 9,
+        "kind": "app",
+        "opcode": "assign",
+        "args": [
+          { "id": 8, "kind": "name", "name": "phase" },
+          { "id": 7, "kind": "int", "value": 1 }
+        ]
+      },
+      "depth": 0
+    },
+    "14": {
+      "id": 6,
+      "kind": "def",
+      "name": "begin",
+      "qualifier": "action",
+      "expr": {
+        "id": 5,
+        "kind": "app",
+        "opcode": "assign",
+        "args": [
+          { "id": 4, "kind": "name", "name": "phase" },
+          { "id": 3, "kind": "int", "value": 0 }
+        ]
+      },
+      "depth": 0,
+      "importedFrom": {
+        "id": 13,
+        "kind": "export",
+        "defName": "*",
+        "protoName": "Wheel"
+      }
+    },
+    "15": {
+      "id": 15,
+      "kind": "def",
+      "name": "init",
+      "qualifier": "action",
+      "expr": { "id": 14, "kind": "name", "name": "begin" },
+      "depth": 0
+    },
+    "16": {
+      "id": 10,
+      "kind": "def",
+      "name": "advance",
+      "qualifier": "action",
+      "expr": {
+        "id": 9,
+        "kind": "app",
+        "opcode": "assign",
+        "args": [
+          { "id": 8, "kind": "name", "name": "phase" },
+          { "id": 7, "kind": "int", "value": 1 }
+        ]
+      },
+      "depth": 0,
+      "importedFrom": {
+        "id": 13,
+        "kind": "export",
+        "defName": "*",
+        "protoName": "Wheel"
+      }
+    },
+    "17": {
+      "id": 17,
+      "kind": "def",
+      "name": "step",
+      "qualifier": "action",
+      "expr": { "id": 16, "kind": "name", "name": "advance" },
+      "depth": 0
+    },
+    "18": {
+      "kind": "var",
+      "name": "phase",
+      "typeAnnotation": { "id": 1, "kind": "int" },
+      "id": 2,
+      "depth": 0,
+      "importedFrom": {
+        "id": 13,
+        "kind": "export",
+        "defName": "*",
+        "protoName": "Wheel"
+      }
+    },
+    "21": {
+      "id": 21,
+      "kind": "def",
+      "name": "good",
+      "qualifier": "val",
+      "expr": {
+        "id": 20,
+        "kind": "app",
+        "opcode": "igte",
+        "args": [
+          { "id": 18, "kind": "name", "name": "phase" },
+          { "id": 19, "kind": "int", "value": 0 }
+        ]
+      },
+      "depth": 0
+    },
+    "22": {
+      "kind": "var",
+      "name": "phase",
+      "typeAnnotation": { "id": 1, "kind": "int" },
+      "id": 2,
+      "depth": 0,
+      "importedFrom": {
+        "id": 13,
+        "kind": "export",
+        "defName": "*",
+        "protoName": "Wheel"
+      }
+    },
+    "25": {
+      "id": 25,
+      "kind": "def",
+      "name": "broken",
+      "qualifier": "val",
+      "expr": {
+        "id": 24,
+        "kind": "app",
+        "opcode": "eq",
+        "args": [
+          { "id": 22, "kind": "name", "name": "phase" },
+          { "id": 23, "kind": "int", "value": 0 }
+        ]
+      },
+      "depth": 0
+    }
+  },
+  "errors": []
+}

@@ -1,4 +1,7 @@
+#[path = "entry_instances.rs"]
+mod instances;
 use crate::{Error, Options, Result, identifier, unsupported};
+use instances::{Instance, InstanceTarget, Literal};
 use serde_json::{Map, Value};
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -26,6 +29,8 @@ struct Binding {
 enum DeclarationKind<'ir> {
     Def(&'ir str),
     Var,
+    LiteralConstant,
+    Typedef,
 }
 
 impl DeclarationKind<'_> {
@@ -33,6 +38,8 @@ impl DeclarationKind<'_> {
         match self {
             Self::Def(_) => "def",
             Self::Var => "var",
+            Self::LiteralConstant => "const",
+            Self::Typedef => "typedef",
         }
     }
 }
@@ -46,23 +53,37 @@ struct Declaration<'ir> {
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
+enum ImportMode<'ir> {
+    Qualified(&'ir str),
+    Instance(&'ir str),
+    Wildcard,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
 struct Import<'ir> {
     module: &'ir str,
     qualified_name: Option<&'ir str>,
     from_source: Option<&'ir str>,
+    mode: ImportMode<'ir>,
 }
 
 impl<'ir> Import<'ir> {
     fn read(value: &'ir Value) -> Result<Self> {
-        if value["kind"] != "import"
-            || value.get("defName").is_some()
-            || value.get("overrides").is_some()
-        {
-            return unsupported("an import other than a direct qualified import");
+        if value["kind"] != "import" || value.get("overrides").is_some() {
+            return unsupported("an import other than a direct qualified or wildcard import");
         }
+        let module = name(value, "protoName")?;
+        let qualified_name = value.get("qualifiedName").map(checked_name).transpose()?;
+        let mode = match value.get("defName") {
+            None => ImportMode::Qualified(qualified_name.unwrap_or(module)),
+            Some(def) if def == "*" && qualified_name.is_none() => ImportMode::Wildcard,
+            Some(_) => {
+                return unsupported("an import other than a direct qualified or wildcard import");
+            }
+        };
         Ok(Self {
-            module: name(value, "protoName")?,
-            qualified_name: value.get("qualifiedName").map(checked_name).transpose()?,
+            module,
+            qualified_name,
             from_source: value
                 .get("fromSource")
                 .map(|source| {
@@ -71,42 +92,48 @@ impl<'ir> Import<'ir> {
                         .ok_or_else(|| Error("invalid import fromSource".into()))
                 })
                 .transpose()?,
+            mode,
         })
-    }
-
-    fn alias(self) -> &'ir str {
-        self.qualified_name.unwrap_or(self.module)
     }
 }
 
 #[derive(Clone, Copy)]
 struct ImportEdge<'ir> {
+    id: Id,
     declaration: Import<'ir>,
     source: Id,
+}
+
+#[derive(Clone, Copy)]
+struct Visible<'ir> {
+    id: Id,
+    import: Option<ImportEdge<'ir>>,
 }
 
 #[derive(Default)]
 struct Headers<'ir> {
     by_id: BTreeMap<Id, Declaration<'ir>>,
     by_name: BTreeMap<&'ir str, Id>,
-    imports: BTreeMap<Id, ImportEdge<'ir>>,
+    imports: Vec<ImportEdge<'ir>>,
+    reexports: BTreeMap<Id, (Id, &'ir Value)>,
     variables: Vec<Id>,
+    visible: Option<BTreeMap<String, Visible<'ir>>>,
 }
 
 struct Namespace<'ir> {
     module: Id,
     prefix: String,
-    parent: Option<usize>,
+    qualification: usize,
     children: BTreeMap<(&'ir str, Id), usize>,
     variables: BTreeMap<usize, usize>,
 }
 
 impl Namespace<'_> {
-    fn new(module: Id, prefix: String, parent: Option<usize>) -> Self {
+    fn new(module: Id, prefix: String, qualification: usize) -> Self {
         Self {
             module,
             prefix,
-            parent,
+            qualification,
             children: BTreeMap::new(),
             variables: BTreeMap::new(),
         }
@@ -122,6 +149,7 @@ struct Node<'ir> {
 }
 
 struct Linker<'ir> {
+    instance: Option<Instance<'ir>>,
     table: &'ir Map<String, Value>,
     modules: BTreeMap<Id, &'ir Value>,
     module_names: BTreeMap<&'ir str, Id>,
@@ -129,6 +157,8 @@ struct Linker<'ir> {
     header_ids: BTreeSet<Id>,
     headers: BTreeMap<Id, Headers<'ir>>,
     namespaces: Vec<Namespace<'ir>>,
+    wildcard_namespaces: BTreeMap<(usize, Id), usize>,
+    next_wildcard_scope: usize,
     scheduled: BTreeMap<Binding, usize>,
     nodes: Vec<Node<'ir>>,
     lowered: BTreeMap<String, usize>,
@@ -150,7 +180,8 @@ impl<'ir> Linker<'ir> {
         let mut modules = BTreeMap::new();
         let mut alias_owners: BTreeMap<&str, BTreeSet<Id>> = BTreeMap::new();
         let mut module_names = BTreeMap::new();
-        for module in array(ir, "modules")? {
+        let input = array(ir, "modules")?;
+        for module in input {
             let id = id(module)?;
             let module_name = name(module, "name")?;
             for decl in module["declarations"].as_array().into_iter().flatten() {
@@ -173,16 +204,27 @@ impl<'ir> Linker<'ir> {
         let main_id = *module_names
             .get(main)
             .ok_or_else(|| Error(format!("main module {main} not in the IR")))?;
+        let instance = if array(modules[&main_id], "declarations")?
+            .iter()
+            .any(|d| d["kind"] == "instance")
+        {
+            Instance::read(input, main_id, table)?
+        } else {
+            None
+        };
         let header_ids = modules.keys().copied().collect();
         Ok((
             Self {
                 table,
+                instance,
                 modules,
                 module_names,
                 alias_owners,
                 header_ids,
                 headers: BTreeMap::new(),
-                namespaces: vec![Namespace::new(main_id, String::new(), None)],
+                namespaces: vec![Namespace::new(main_id, String::new(), 0)],
+                wildcard_namespaces: BTreeMap::new(),
+                next_wildcard_scope: 0,
                 scheduled: BTreeMap::new(),
                 nodes: Vec::new(),
                 lowered: BTreeMap::new(),
@@ -200,7 +242,7 @@ impl<'ir> Linker<'ir> {
         }
         let origin = self.modules[&module];
         let mut headers = Headers::default();
-        let mut imports = Vec::new();
+        let mut imports: Vec<(Id, Import<'ir>)> = Vec::new();
         for (position, value) in array(origin, "declarations")?.iter().enumerate() {
             let declaration_id = id(value)?;
             if !self.header_ids.insert(declaration_id) {
@@ -209,10 +251,60 @@ impl<'ir> Linker<'ir> {
             let kind = match string(value, "kind")? {
                 "def" => DeclarationKind::Def(qualifier(value)?),
                 "var" => DeclarationKind::Var,
-                "typedef" => continue,
+                "typedef" => DeclarationKind::Typedef,
+                "const"
+                    if self
+                        .instance
+                        .as_ref()
+                        .is_some_and(|i| i.supplies(module, declaration_id)) =>
+                {
+                    DeclarationKind::LiteralConstant
+                }
+                "instance" => {
+                    let source = name(value, "protoName");
+                    let Some((instance, source)) = self
+                        .instance
+                        .as_ref()
+                        .zip(source.ok())
+                        .filter(|(i, _)| i.owner == module && i.declaration == value)
+                    else {
+                        return unsupported(format!("declaration instance in {}", origin["name"]));
+                    };
+                    if self.module_names.get(source) != Some(&instance.prototype) {
+                        return Err(Error("inconsistent instance prototype".into()));
+                    }
+                    imports.push((
+                        declaration_id,
+                        Import {
+                            module: source,
+                            qualified_name: None,
+                            from_source: value.get("fromSource").and_then(Value::as_str),
+                            mode: ImportMode::Instance(source),
+                        },
+                    ));
+                    continue;
+                }
                 "import" => {
                     let import = Import::read(value)?;
                     imports.push((declaration_id, import));
+                    continue;
+                }
+                "export"
+                    if module == self.namespaces[0].module
+                        && value["defName"] == "*"
+                        && value.as_object().is_some_and(|fields| fields.len() == 4) =>
+                {
+                    let module_name = name(value, "protoName")?;
+                    let mut sources = imports.iter().filter(|(_, import)| {
+                        import.module == module_name || import.qualified_name == Some(module_name)
+                    });
+                    let Some(&(edge, import)) = sources.next() else {
+                        return unsupported("main reexport without preceding wildcard import");
+                    };
+                    if sources.next().is_some() || import.mode != ImportMode::Wildcard {
+                        return unsupported("main reexport without a unique wildcard import");
+                    }
+                    headers.reexports.insert(declaration_id, (edge, value));
                     continue;
                 }
                 other => return unsupported(format!("declaration {other} in {}", origin["name"])),
@@ -259,46 +351,157 @@ impl<'ir> Linker<'ir> {
             if let Some(alias) = import.qualified_name {
                 aliases.insert(alias, source);
             }
-            headers.imports.insert(
+            headers.imports.push(ImportEdge {
                 id,
-                ImportEdge {
-                    declaration: import,
-                    source,
-                },
-            );
+                declaration: import,
+                source,
+            });
         }
         self.headers.insert(module, headers);
         Ok(())
     }
 
+    fn inspect_import_graph(&mut self, main: Id) -> Result<()> {
+        let mut active = BTreeSet::new();
+        let mut checked = BTreeSet::new();
+        let mut pending = vec![(main, false)];
+        while let Some((module, leaving)) = pending.pop() {
+            if leaving {
+                self.prepare_scope(module)?;
+                active.remove(&module);
+                checked.insert(module);
+            } else if !checked.contains(&module) {
+                if !active.insert(module) {
+                    return unsupported(format!(
+                        "recursive import of {}",
+                        self.modules[&module]["name"]
+                    ));
+                }
+                self.inspect(module)?;
+                pending.push((module, true));
+                pending.extend(
+                    self.headers[&module]
+                        .imports
+                        .iter()
+                        .rev()
+                        .map(|edge| (edge.source, false)),
+                );
+            }
+        }
+        Ok(())
+    }
+
+    fn prepare_scope(&mut self, module: Id) -> Result<()> {
+        let headers = &self.headers[&module];
+        let mut visible: BTreeMap<_, _> = headers
+            .by_name
+            .iter()
+            .map(|(&name, &id)| (name.to_owned(), Visible { id, import: None }))
+            .collect();
+        for &edge in &headers.imports {
+            let source = &self.headers[&edge.source];
+            for (&name, &id) in &source.by_name {
+                let spelling = match edge.declaration.mode {
+                    ImportMode::Qualified(alias) => format!("{alias}::{name}"),
+                    ImportMode::Wildcard | ImportMode::Instance(_) => name.to_owned(),
+                };
+                if let Some(previous) = visible.get(&spelling)
+                    && (previous.id != id
+                        || !previous.import.is_some_and(|prior| {
+                            prior.source == edge.source
+                                && prior.declaration.mode == edge.declaration.mode
+                        }))
+                {
+                    return unsupported(format!("ambiguous Quint binding for {spelling}"));
+                }
+                visible.insert(
+                    spelling,
+                    Visible {
+                        id,
+                        import: Some(edge),
+                    },
+                );
+            }
+        }
+        self.headers
+            .get_mut(&module)
+            .expect("inspected module")
+            .visible = Some(visible);
+        Ok(())
+    }
+
+    fn visible(&self, namespace: usize, spelling: &str) -> Option<Visible<'ir>> {
+        let module = self.namespaces[namespace].module;
+        self.headers[&module]
+            .visible
+            .as_ref()
+            .expect("prepared scope")
+            .get(spelling)
+            .copied()
+    }
+
+    fn imported_namespace(&self, parent: usize, edge: ImportEdge<'ir>) -> Option<usize> {
+        let namespace = &self.namespaces[parent];
+        match edge.declaration.mode {
+            ImportMode::Qualified(alias) | ImportMode::Instance(alias) => {
+                namespace.children.get(&(alias, edge.source)).copied()
+            }
+            ImportMode::Wildcard => self
+                .wildcard_namespaces
+                .get(&(namespace.qualification, edge.source))
+                .copied(),
+        }
+    }
+
     fn follow(&mut self, parent: usize, edge: ImportEdge<'ir>) -> Result<usize> {
+        let child = self.enter_import(parent, edge);
+        self.expose_wildcards()?;
+        Ok(child)
+    }
+
+    fn enter_import(&mut self, parent: usize, edge: ImportEdge<'ir>) -> usize {
+        if let Some(child) = self.imported_namespace(parent, edge) {
+            return child;
+        }
         let ImportEdge {
             declaration: import,
             source: module,
+            ..
         } = edge;
-        let alias = import.alias();
-        let key = (alias, module);
-        if let Some(&child) = self.namespaces[parent].children.get(&key) {
-            return Ok(child);
-        }
-        let mut ancestor = Some(parent);
-        while let Some(index) = ancestor {
-            let namespace = &self.namespaces[index];
-            if namespace.module == module {
-                return unsupported(format!(
-                    "recursive import of {} through {alias}",
-                    import.module
-                ));
-            }
-            ancestor = namespace.parent;
-        }
-        self.inspect(module)?;
         let child = self.namespaces.len();
-        let prefix = format!("{}{alias}::", self.namespaces[parent].prefix);
-        self.namespaces[parent].children.insert(key, child);
+        let scope = &mut self.namespaces[parent];
+        let (prefix, qualification) = match import.mode {
+            ImportMode::Qualified(alias) | ImportMode::Instance(alias) => {
+                scope.children.insert((alias, module), child);
+                (format!("{}{alias}::", scope.prefix), child)
+            }
+            ImportMode::Wildcard => {
+                self.wildcard_namespaces
+                    .insert((scope.qualification, module), child);
+                (scope.prefix.clone(), scope.qualification)
+            }
+        };
         self.namespaces
-            .push(Namespace::new(module, prefix, Some(parent)));
-        Ok(child)
+            .push(Namespace::new(module, prefix, qualification));
+        child
+    }
+
+    fn expose_wildcards(&mut self) -> Result<()> {
+        while self.next_wildcard_scope < self.namespaces.len() {
+            let parent = self.next_wildcard_scope;
+            self.next_wildcard_scope += 1;
+            let module = self.namespaces[parent].module;
+            for index in 0..self.headers[&module].imports.len() {
+                let edge = self.headers[&module].imports[index];
+                if edge.declaration.mode == ImportMode::Wildcard {
+                    let namespace = self.enter_import(parent, edge);
+                    for id in self.headers[&edge.source].variables.clone() {
+                        self.schedule(Binding { namespace, id })?;
+                    }
+                }
+            }
+        }
+        Ok(())
     }
 
     fn schedule(&mut self, binding: Binding) -> Result<usize> {
@@ -306,8 +509,7 @@ impl<'ir> Linker<'ir> {
             return Ok(index);
         }
         let namespace = &self.namespaces[binding.namespace];
-        let headers = &self.headers[&namespace.module];
-        let declaration = headers.by_id[&binding.id];
+        let declaration = self.headers[&namespace.module].by_id[&binding.id];
         let name = if binding.namespace == 0
             && matches!(declaration.kind, DeclarationKind::Def(_))
             && declaration.name == "q::init"
@@ -315,7 +517,7 @@ impl<'ir> Linker<'ir> {
             loop {
                 let candidate = format!("qentry{}", self.next_alias);
                 self.next_alias += 1;
-                if !headers.by_name.contains_key(candidate.as_str()) {
+                if self.visible(binding.namespace, &candidate).is_none() {
                     break candidate;
                 }
             }
@@ -363,35 +565,11 @@ impl<'ir> Linker<'ir> {
     }
 
     fn root(&mut self, name: &str) -> Result<String> {
-        let main = self.namespaces[0].module;
-        let headers = &self.headers[&main];
         let missing = || Error(format!("definition {name} not found in the main module"));
-        let (namespace, id) = if let Some(&id) = headers.by_name.get(name) {
-            (0, id)
-        } else {
-            let mut targets = Vec::new();
-            for &edge in headers.imports.values() {
-                if let Some(member) = name
-                    .strip_prefix(edge.declaration.alias())
-                    .and_then(|s| s.strip_prefix("::"))
-                {
-                    targets.push((edge, member));
-                }
-            }
-            let mut result = None;
-            for (edge, member) in targets {
-                self.inspect(edge.source)?;
-                if let Some(&id) = self.headers[&edge.source].by_name.get(member) {
-                    let namespace = self.follow(0, edge)?;
-                    if result
-                        .replace((namespace, id))
-                        .is_some_and(|previous| previous != (namespace, id))
-                    {
-                        return unsupported(format!("ambiguous command root {name}"));
-                    }
-                }
-            }
-            result.ok_or_else(missing)?
+        let Visible { id, import } = self.visible(0, name).ok_or_else(missing)?;
+        let namespace = match import {
+            Some(edge) => self.follow(0, edge)?,
+            None => 0,
         };
         let origin = self.namespaces[namespace].module;
         let declaration = self.headers[&origin].by_id[&id];
@@ -408,10 +586,11 @@ impl<'ir> Linker<'ir> {
 
     fn run(&mut self, main: &str, options: &Options) -> Result<Linked> {
         let main_id = self.namespaces[0].module;
-        self.inspect(main_id)?;
+        self.inspect_import_graph(main_id)?;
         for id in self.headers[&main_id].variables.clone() {
             self.schedule(Binding { namespace: 0, id })?;
         }
+        self.expose_wildcards()?;
         let options = Options {
             init: self.root(&options.init)?,
             step: self.root(&options.step)?,
@@ -421,30 +600,18 @@ impl<'ir> Linker<'ir> {
                 .map(|name| self.root(name))
                 .collect::<Result<_>>()?,
         };
-        let mut index = 0;
-        while index < self.nodes.len() {
-            if matches!(self.nodes[index].declaration.kind, DeclarationKind::Def(_)) {
-                self.rewrite(index)?;
-            }
-            index += 1;
-        }
+        self.expand_from(0)?;
         self.certify_omitted_imports()?;
-        let mut declarations = Vec::with_capacity(self.nodes.len());
+        let selected = self.topological_order()?;
+        self.certify_state_vectors()?;
+        let mut declarations = Vec::new();
         for namespace in &self.namespaces {
-            let expected = self.headers[&namespace.module].variables.len();
-            if namespace.variables.len() != expected {
-                return unsupported(format!(
-                    "namespace {} refers to {} of {expected} declared variables",
-                    namespace.prefix.trim_end_matches("::"),
-                    namespace.variables.len()
-                ));
-            }
             for &index in namespace.variables.values() {
                 declarations.push(self.nodes[index].rewritten.take().expect("linked variable"));
             }
         }
         let mut order = Vec::new();
-        for index in self.topological_order()? {
+        for index in selected {
             let node = &mut self.nodes[index];
             order.push(node.name.clone());
             declarations.push(node.rewritten.take().expect("linked definition"));
@@ -457,14 +624,70 @@ impl<'ir> Linker<'ir> {
         })
     }
 
-    fn certify_omitted_imports(&mut self) -> Result<()> {
+    fn expand_from(&mut self, mut index: usize) -> Result<()> {
+        while index < self.nodes.len() {
+            if matches!(self.nodes[index].declaration.kind, DeclarationKind::Def(_)) {
+                self.rewrite(index)?;
+            }
+            index += 1;
+        }
+        Ok(())
+    }
+
+    fn certify_state_vectors(&mut self) -> Result<()> {
+        for index in 0..self.namespaces.len() {
+            let namespace = &self.namespaces[index];
+            let expected = self.headers[&namespace.module].variables.len();
+            let referred = namespace.variables.len();
+            if referred == expected {
+                continue;
+            }
+            if referred == 0 && self.is_sole_qualified_leaf(index) {
+                let start = self.nodes.len();
+                let roots: Vec<_> = self.headers[&self.namespaces[0].module]
+                    .by_id
+                    .iter()
+                    .filter_map(|(&id, decl)| {
+                        matches!(decl.kind, DeclarationKind::Def(_)).then_some(id)
+                    })
+                    .collect();
+                for id in roots {
+                    self.schedule(Binding { namespace: 0, id })?;
+                }
+                self.expand_from(start)?;
+                if self.namespaces[index].variables.is_empty() {
+                    continue;
+                }
+            }
+            return unsupported(format!(
+                "namespace {} refers to {referred} of {expected} declared variables",
+                self.namespaces[index].prefix.trim_end_matches("::")
+            ));
+        }
+        Ok(())
+    }
+
+    fn is_sole_qualified_leaf(&self, index: usize) -> bool {
+        let [main, leaf] = self.namespaces.as_slice() else {
+            return false;
+        };
+        let headers = &self.headers[&main.module];
+        let [edge] = headers.imports.as_slice() else {
+            return false;
+        };
+        index == 1
+            && self.modules.len() == 2
+            && edge.source == leaf.module
+            && matches!(edge.declaration.mode, ImportMode::Qualified(_))
+            && headers.reexports.is_empty()
+            && self.headers[&leaf.module].imports.is_empty()
+    }
+
+    fn certify_omitted_imports(&self) -> Result<()> {
         let mut pending = Vec::new();
-        for namespace in &self.namespaces {
-            for edge in self.headers[&namespace.module].imports.values() {
-                if !namespace
-                    .children
-                    .contains_key(&(edge.declaration.alias(), edge.source))
-                {
+        for (index, namespace) in self.namespaces.iter().enumerate() {
+            for &edge in &self.headers[&namespace.module].imports {
+                if self.imported_namespace(index, edge).is_none() {
                     pending.push(edge.source);
                 }
             }
@@ -474,7 +697,6 @@ impl<'ir> Linker<'ir> {
             if !checked.insert(module) {
                 continue;
             }
-            self.inspect(module)?;
             let headers = &self.headers[&module];
             if !headers.variables.is_empty() {
                 return unsupported(format!(
@@ -482,7 +704,7 @@ impl<'ir> Linker<'ir> {
                     self.modules[&module]["name"]
                 ));
             }
-            pending.extend(headers.imports.values().map(|edge| edge.source));
+            pending.extend(headers.imports.iter().map(|edge| edge.source));
         }
         Ok(())
     }
@@ -625,7 +847,8 @@ struct Local<'ir> {
     pending: bool,
 }
 
-enum Target {
+enum Target<'ir> {
+    Literal(Literal<'ir>),
     Builtin,
     Local(String),
     Global(usize),
@@ -732,7 +955,7 @@ impl<'ir> Body<'_, 'ir> {
         Ok(replace(value, [("opdef", opdef), ("expr", expr)]))
     }
 
-    fn target(&mut self, occurrence: Id, spelling: &str, builtin: bool) -> Result<Target> {
+    fn target(&mut self, occurrence: Id, spelling: &str, builtin: bool) -> Result<Target<'ir>> {
         let malformed = || {
             Error(format!(
                 "inconsistent Quint binding for {spelling} at {occurrence}"
@@ -761,6 +984,12 @@ impl<'ir> Body<'_, 'ir> {
         let depth = row["depth"].as_u64().ok_or_else(malformed)?;
         let import_metadata = row.get("importedFrom");
         let namespaces = row.get("namespaces");
+        if row
+            .get("hidden")
+            .is_some_and(|hidden| hidden.as_bool() != Some(import_metadata.is_some()))
+        {
+            return Err(malformed());
+        }
         let unqualified = import_metadata.is_none()
             && namespaces.is_none_or(|namespaces| namespaces.as_array().is_some_and(Vec::is_empty));
         if let Some(local) = local {
@@ -777,33 +1006,68 @@ impl<'ir> Body<'_, 'ir> {
             }
             return Ok(Target::Local(local.rewritten.clone()));
         }
-        if depth != 0 || !matches!(kind, "def" | "var") {
+        if depth != 0 || !matches!(kind, "def" | "var" | "const") {
             return Err(malformed());
         }
         let origin = self.linker.namespaces[self.namespace].module;
-        let namespace = if let Some(metadata) = import_metadata {
-            let headers = &self.linker.headers[&origin];
-            let edge = *headers.imports.get(&id(metadata)?).ok_or_else(malformed)?;
-            let import = edge.declaration;
-            let prefix = format!("{}::", import.alias());
-            let recorded = matches!(namespaces.and_then(Value::as_array).map(Vec::as_slice), Some([alias]) if alias.as_str() == Some(import.alias()));
-            let implicit = namespaces.is_none() && raw_name.starts_with(&prefix);
-            if Import::read(metadata)? != import
-                || !(recorded || implicit)
-                || spelling
-                    .strip_prefix(import.alias())
-                    .and_then(|rest| rest.strip_prefix("::"))
-                    != Some(raw_name)
-                || headers.by_name.contains_key(spelling)
-            {
-                return Err(malformed());
+        if import_metadata.is_some_and(|h| h["kind"] == "instance")
+            && self
+                .linker
+                .instance
+                .as_ref()
+                .is_none_or(|i| i.owner != origin)
+        {
+            return Err(Error(format!(
+                "inconsistent instance binding for {spelling}"
+            )));
+        }
+        let visible = self
+            .linker
+            .visible(self.namespace, spelling)
+            .filter(|visible| visible.id == target_id)
+            .ok_or_else(malformed)?;
+        let namespace = match (visible.import, import_metadata) {
+            (Some(edge), _) if matches!(edge.declaration.mode, ImportMode::Instance(_)) => {
+                let instance = self.linker.instance.as_ref().ok_or_else(malformed)?;
+                if id(instance.declaration)? != edge.id || instance.prototype != edge.source {
+                    return Err(malformed());
+                }
+                let target = instance.imported_target(origin, row, spelling)?;
+                let namespace = self.linker.follow(self.namespace, edge)?;
+                match target {
+                    InstanceTarget::Literal(literal) => return Ok(Target::Literal(literal)),
+                    InstanceTarget::Declaration(id) if id == target_id => namespace,
+                    _ => return Err(malformed()),
+                }
             }
-            self.linker.follow(self.namespace, edge)?
-        } else {
-            if !unqualified || raw_name != spelling {
-                return Err(malformed());
+            (None, None) if kind == "const" => {
+                let instance = self.linker.instance.as_ref().ok_or_else(malformed)?;
+                return Ok(Target::Literal(
+                    instance.prototype_literal(origin, row, spelling)?,
+                ));
             }
-            self.namespace
+            (Some(edge), Some(metadata)) => {
+                let header_id = id(metadata)?;
+                let origin = self.linker.namespaces[self.namespace].module;
+                let linked = match metadata["kind"].as_str() {
+                    Some("export") => self.linker.headers[&origin]
+                        .reexports
+                        .get(&header_id)
+                        .is_some_and(|&(source, header)| source == edge.id && header == metadata),
+                    Some("import") => {
+                        header_id == edge.id
+                            && Import::read(metadata).ok() == Some(edge.declaration)
+                    }
+                    _ => false,
+                };
+                if !linked || !import_namespaces_match(edge.declaration.mode, raw_name, namespaces)
+                {
+                    return Err(malformed());
+                }
+                self.linker.follow(self.namespace, edge)?
+            }
+            (None, None) if unqualified && raw_name == spelling => self.namespace,
+            _ => return Err(malformed()),
         };
         let module = self.linker.namespaces[namespace].module;
         let declaration = self.linker.headers[&module]
@@ -831,18 +1095,26 @@ impl<'ir> Body<'_, 'ir> {
         {
             return unsupported(format!("assign target {spelling} is not a variable"));
         }
-        Ok(replace(
-            value,
-            [("name", self.rewritten_target(target, spelling))],
-        ))
+        match target {
+            Target::Literal(literal) => Ok(literal.expression(occurrence)),
+            _ => Ok(replace(
+                value,
+                [("name", self.rewritten_target(target, spelling)?)],
+            )),
+        }
     }
 
-    fn rewritten_target(&self, target: Target, spelling: &str) -> Value {
-        match target {
+    fn rewritten_target(&self, target: Target<'ir>, spelling: &str) -> Result<Value> {
+        Ok(match target {
+            Target::Literal(_) => {
+                return unsupported(format!(
+                    "instance constant {spelling} applied as an operator"
+                ));
+            }
             Target::Builtin => Value::from(spelling),
             Target::Local(name) => Value::from(name),
             Target::Global(index) => Value::from(self.linker.nodes[index].name.as_str()),
-        }
+        })
     }
 
     fn application(
@@ -876,10 +1148,25 @@ impl<'ir> Body<'_, 'ir> {
         Ok(replace(
             value,
             [
-                ("opcode", self.rewritten_target(target, opcode)),
+                ("opcode", self.rewritten_target(target, opcode)?),
                 ("args", Value::Array(rewritten)),
             ],
         ))
+    }
+}
+
+fn import_namespaces_match(mode: ImportMode<'_>, name: &str, namespaces: Option<&Value>) -> bool {
+    let recorded = namespaces.and_then(Value::as_array).map(Vec::as_slice);
+    match mode {
+        ImportMode::Instance(_) => false,
+        ImportMode::Wildcard => namespaces.is_none() || recorded == Some(&[]),
+        ImportMode::Qualified(alias) => {
+            matches!(recorded, Some([namespace]) if namespace.as_str() == Some(alias))
+                || (namespaces.is_none()
+                    && name
+                        .strip_prefix(alias)
+                        .is_some_and(|rest| rest.starts_with("::")))
+        }
     }
 }
 
@@ -900,6 +1187,7 @@ fn builtin_constant(name: &str) -> bool {
 enum Arity {
     Any,
     Exact(usize),
+    Product,
     Record,
     Variants,
 }
@@ -909,6 +1197,10 @@ impl Arity {
         let valid = match self {
             Self::Any => true,
             Self::Exact(count) => args.len() == count,
+            Self::Product if args.len() < 2 => {
+                return unsupported("tuples requires at least two factors");
+            }
+            Self::Product => true,
             Self::Record => {
                 args.len().is_multiple_of(2)
                     && args.iter().step_by(2).all(|arg| arg["kind"] == "str")
@@ -934,14 +1226,16 @@ impl Arity {
 fn builtin_arity(opcode: &str) -> Option<Arity> {
     use Arity::*;
     Some(match opcode {
-        "and" | "or" | "actionAll" | "actionAny" | "Set" | "List" | "Tup" => Any,
+        "and" | "or" | "actionAll" | "actionAny" | "Set" | "Map" | "List" | "Tup" => Any,
+        "tuples" => Product,
         "not" | "iuminus" | "size" | "powerset" | "flatten" | "length" | "head" | "tail"
-        | "keys" | "oneOf" => Exact(1),
+        | "keys" | "indices" | "oneOf" => Exact(1),
         "implies" | "iff" | "eq" | "neq" | "iadd" | "isub" | "imul" | "idiv" | "imod" | "ipow"
         | "ilt" | "ilte" | "igt" | "igte" | "assign" | "contains" | "in" | "union"
         | "intersect" | "exclude" | "subseteq" | "to" | "map" | "filter" | "exists" | "forall"
-        | "nth" | "item" | "append" | "concat" | "field" | "get" | "mapBy" | "variant" => Exact(2),
-        "ite" | "fold" | "foldl" | "with" | "set" | "put" => Exact(3),
+        | "nth" | "item" | "append" | "concat" | "field" | "get" | "mapBy" | "range"
+        | "variant" => Exact(2),
+        "ite" | "fold" | "foldl" | "with" | "set" | "put" | "slice" | "replaceAt" => Exact(3),
         "Rec" => Record,
         "matchVariant" => Variants,
         _ => return None,
