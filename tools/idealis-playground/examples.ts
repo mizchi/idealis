@@ -63,8 +63,10 @@ const alloy = (
   source: string,
   command = 0,
   maxWork = 100000,
+  action: "analyze" | "outline" = "analyze",
 ): PlaygroundRequest => ({
   engine: "ralloy",
+  ...(action === "outline" ? { action } : {}),
   source,
   command,
   maxWork,
@@ -228,6 +230,29 @@ StaysRed: check { always { Light.color = Red } } for 3 but 4 steps
 `,
         0,
         1000000,
+      ),
+    },
+    {
+      id: "alloy-outline",
+      title: "Pixels · A check that tests nothing",
+      guide:
+        "Outline draws each command, the preds it calls and the signatures they use. The fact NoBlue makes the premise of NoBlueWithoutRed impossible, so the check passes without testing anything. Delete the fact and outline again.",
+      request: alloy(
+        `abstract sig Color {}
+one sig Red, Blue extends Color {}
+sig Pixel { color: one Color }
+
+fact NoBlue { no color.Blue }
+pred hasBlue { some color.Blue }
+pred painted { some Pixel }
+
+assert NoBlueWithoutRed { hasBlue implies some color.Red }
+NoBlueWithoutRed: check NoBlueWithoutRed for 3 but 0 Int
+Painted: run painted for 3 but 0 Int
+`,
+        0,
+        100000,
+        "outline",
       ),
     },
   ],

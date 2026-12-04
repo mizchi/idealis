@@ -151,6 +151,40 @@ test("selects and budgets real Alloy commands on a narrow screen", async ({
   );
 });
 
+test("outlines an Alloy model as a dependency graph with lint findings", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto(url);
+  await page.getByRole("button", { name: "ralloy" }).click();
+  await page.getByLabel("Example").selectOption("alloy-outline");
+  const status = page.getByRole("status");
+  await page.getByRole("button", { name: "Outline" }).click();
+  await expect(status).toHaveText("Checks that test nothing");
+  const graph = page.getByRole("region", { name: "Dependency graph" });
+  await expect(graph).toBeVisible();
+  const vacuous = graph.getByRole("button", {
+    name: /^command NoBlueWithoutRed/,
+  });
+  await expect(vacuous).toHaveAccessibleName(/vacuous premise/);
+  await expect(page.getByRole("table", { name: "Findings" })).toContainText(
+    "vacuous-premise",
+  );
+  await vacuous.click();
+  await expect(vacuous).toHaveAttribute("aria-pressed", "true");
+  await expect(
+    graph.getByRole("button", { name: /^signature Color/ }),
+  ).toHaveClass(/related/);
+  await expect(graph.locator("svg path.related").first()).toBeAttached();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(
+    390,
+  );
+
+  await page.getByLabel("Action").selectOption("analyze");
+  await page.getByRole("button", { name: "Analyze" }).click();
+  await expect(status).not.toHaveText("Checks that test nothing");
+});
+
 test("stops a pending run and accepts another request", async ({ page }) => {
   await page.goto(url);
   const binary = "**/assets/idealis_core-*.wasm";

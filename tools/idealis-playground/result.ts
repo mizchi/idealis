@@ -4,6 +4,8 @@ import type {
 } from "../../packages/idealis/src/contracts.js";
 import { isRecord } from "../../packages/idealis/src/trace.js";
 import type { PlaygroundResult } from "./engine.js";
+import { buildOutlineGraph } from "./outline-graph.js";
+import { renderOutlineGraph } from "./outline-view.js";
 
 type Fact = readonly [label: string, value: string];
 type Table = {
@@ -236,7 +238,46 @@ const describeAlloy = (
   };
 };
 
+const outlineLabels = {
+  suspect: [
+    "Checks that test nothing",
+    "A check holds without testing its conclusion because no structure satisfies its premise.",
+  ],
+  unknown: [
+    "Premises undecided",
+    "The work budget ran out before a premise was decided. Raise the budget; an undecided premise is not a pass.",
+  ],
+  warn: [
+    "Unused declarations",
+    "Some declarations are never used by a check, a fact or another declaration.",
+  ],
+  clean: [
+    "No findings",
+    "Every check has a satisfiable premise and every declaration is used.",
+  ],
+} as const;
+
 const describe = (result: PlaygroundResult): Report => {
+  if (result.kind === "alloy-outline") {
+    const { outline, lint } = result.output;
+    const [label, summary] = outlineLabels[result.status];
+    return {
+      label,
+      summary,
+      facts: [
+        ["Commands", String(outline.commands.length)],
+        ["Findings", String(lint.findings.length)],
+        ["Work", String(lint.stats.work)],
+      ],
+      tables: [
+        {
+          title: "Findings",
+          columns: ["Severity", "Rule", "Subject"],
+          rows: lint.findings.map((f) => [f.severity, f.rule, f.subject]),
+        },
+      ],
+    };
+  }
   const { kind, status, output } = result;
   switch (kind) {
     case "check":
@@ -350,6 +391,12 @@ export const renderResult = (
   container.replaceChildren();
   if (report.summary) container.append(element("p", report.summary));
   const facts = report.facts?.filter(([, value]) => value);
+  const graph =
+    result.kind === "alloy-outline"
+      ? renderOutlineGraph(
+          buildOutlineGraph(result.output.outline, result.output.lint),
+        )
+      : undefined;
   if (facts?.length) {
     const list = element("dl");
     list.className = "result-facts";
@@ -360,7 +407,9 @@ export const renderResult = (
     }
     container.append(list);
   }
-  for (const table of report.tables ?? []) container.append(renderTable(table));
+  if (graph) container.append(graph);
+  for (const table of report.tables ?? [])
+    if (table.rows.length) container.append(renderTable(table));
   if (report.note) container.append(element("p", report.note));
   return report.label;
 };

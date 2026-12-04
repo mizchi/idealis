@@ -7,6 +7,7 @@ import { createPortableWasm } from "../../packages/idealis/src/portable-wasm.js"
 import { checkSafety } from "../../packages/idealis/src/safety.js";
 import { compileTlaSource } from "../../packages/idealis/src/tla-source.js";
 import { isRecord } from "../../packages/idealis/src/trace.js";
+import type { Lint, Outline } from "./outline-graph.js";
 
 export type Engine = "rtla" | "ralloy";
 export type ParserKind = "module" | "expression" | "config";
@@ -19,6 +20,9 @@ type ParseOrAlloyRequest =
     }
   | {
       readonly engine: "ralloy";
+      /** `analyze` runs one command; `outline` lists declarations and lints
+       *  the model (each premise analyzed with up to `maxWork`). */
+      readonly action?: "analyze" | "outline";
       readonly source: string;
       readonly command: number;
       readonly maxWork: number;
@@ -42,6 +46,12 @@ export type PlaygroundResult =
       readonly variables: readonly string[];
     }
   | {
+      readonly kind: "alloy-outline";
+      /** The most severe finding, or `clean`. */
+      readonly status: "suspect" | "unknown" | "warn" | "clean";
+      readonly output: { readonly outline: Outline; readonly lint: Lint };
+    }
+  | {
       readonly kind: ParserKind | "alloy" | "error";
       readonly status: string;
       readonly output: Readonly<Record<string, unknown>>;
@@ -55,23 +65,52 @@ const alloyStatuses = new Set([
   "unknown",
 ]);
 
+const readError = (response: unknown): PlaygroundResult | undefined =>
+  isRecord(response) &&
+  response.kind === "error" &&
+  isRecord(response.error) &&
+  typeof response.error.kind === "string" &&
+  typeof response.error.message === "string"
+    ? { kind: "error", status: response.error.kind, output: response.error }
+    : undefined;
+
+const readOutline = (outline: unknown, lint: unknown): PlaygroundResult => {
+  const failed = readError(outline) ?? readError(lint);
+  if (failed) return failed;
+  if (
+    isRecord(outline) &&
+    outline.kind === "outline" &&
+    isRecord(outline.result) &&
+    isRecord(lint) &&
+    lint.kind === "lint" &&
+    isRecord(lint.result) &&
+    Array.isArray(lint.result.findings)
+  ) {
+    const result = lint.result as Lint;
+    const severities = new Set(result.findings.map((f) => f.severity));
+    const status = severities.has("suspect")
+      ? "suspect"
+      : severities.has("unknown")
+        ? "unknown"
+        : severities.has("warn")
+          ? "warn"
+          : "clean";
+    return {
+      kind: "alloy-outline",
+      status,
+      output: { outline: outline.result as Outline, lint: result },
+    };
+  }
+  throw new Error("Unexpected ralloy Wasm response");
+};
+
 const readResult = (
   request: ParseOrAlloyRequest,
   response: unknown,
 ): PlaygroundResult => {
   if (isRecord(response)) {
-    if (
-      response.kind === "error" &&
-      isRecord(response.error) &&
-      typeof response.error.kind === "string" &&
-      typeof response.error.message === "string"
-    ) {
-      return {
-        kind: "error",
-        status: response.error.kind,
-        output: response.error,
-      };
-    }
+    const failed = readError(response);
+    if (failed) return failed;
     if (request.engine === "rtla" && response.kind === request.kind) {
       const output = response[request.kind];
       if (isRecord(output))
@@ -112,22 +151,7 @@ export const createEngine = async (engine: Engine, bytes: Uint8Array) => {
   const encoder = new TextEncoder();
   const decoder = new TextDecoder("utf-8", { fatal: true });
 
-  return (request: ParseOrAlloyRequest): PlaygroundResult => {
-    if (request.engine !== engine)
-      throw new Error(`Expected a ${engine} request`);
-    const { source } = request;
-    const payload =
-      request.engine === "rtla"
-        ? { kind: request.kind, source }
-        : {
-            version: 1,
-            request: {
-              kind: "analyze",
-              source,
-              command: request.command,
-              maxWork: request.maxWork,
-            },
-          };
+  const call = (payload: unknown): unknown => {
     const input = encoder.encode(JSON.stringify(payload));
     const pointer = resize(input.byteLength) >>> 0;
     new Uint8Array(memory.buffer, pointer, input.byteLength).set(input);
@@ -137,8 +161,35 @@ export const createEngine = async (engine: Engine, bytes: Uint8Array) => {
       outputPtr() >>> 0,
       outputLen() >>> 0,
     );
-    const response: unknown = JSON.parse(decoder.decode(output));
-    return readResult(request, response);
+    return JSON.parse(decoder.decode(output));
+  };
+
+  return (request: ParseOrAlloyRequest): PlaygroundResult => {
+    if (request.engine !== engine)
+      throw new Error(`Expected a ${engine} request`);
+    const { source } = request;
+    if (request.engine === "rtla")
+      return readResult(request, call({ kind: request.kind, source }));
+    if (request.action === "outline")
+      return readOutline(
+        call({ version: 1, request: { kind: "outline", source } }),
+        call({
+          version: 1,
+          request: { kind: "lint", source, maxWork: request.maxWork },
+        }),
+      );
+    return readResult(
+      request,
+      call({
+        version: 1,
+        request: {
+          kind: "analyze",
+          source,
+          command: request.command,
+          maxWork: request.maxWork,
+        },
+      }),
+    );
   };
 };
 
