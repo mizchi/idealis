@@ -54,7 +54,8 @@ export const registerContract = (
       AlloyError,
     );
     assert.throws(
-      () => runtime.analyze({ ...input, source: "var sig N {} run {}" }),
+      () =>
+        runtime.analyze({ ...input, source: "abstract var sig N {} run {}" }),
       AlloyError,
     );
     const expected = runtime.analyze({

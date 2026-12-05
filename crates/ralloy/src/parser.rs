@@ -500,7 +500,41 @@ fn resolve_calls(module: &mut Module) -> Result<(), Error> {
         .iter()
         .map(|(name, predicate)| (name.clone(), predicate.arity()))
         .collect();
-    let resolve = |expression: Expr| resolve(expression, &arities);
+    // `s.name`, where `name` is both a pred of one parameter and a fun of
+    // none: Alloy picks by type. A signature `s` outside the pred's
+    // parameter signature can only be the fun's operand.
+    let within = |signature: &str, target: &str| {
+        let mut current = Some(signature.to_owned());
+        while let Some(name) = current {
+            if name == target {
+                return true;
+            }
+            current = module
+                .signatures
+                .iter()
+                .find(|candidate| candidate.name == name)
+                .and_then(|candidate| candidate.parent.as_ref().map(|(_, parent)| parent.clone()));
+        }
+        false
+    };
+    let mut joins = BTreeSet::new();
+    for (name, predicate) in &module.predicates {
+        if predicate.arity() != 1 || !arities.contains_key(&format!("{name}#0")) {
+            continue;
+        }
+        let Expr::Name(domain) = &predicate.params[0].domain else {
+            continue;
+        };
+        for signature in &module.signatures {
+            if module.signatures.iter().any(|s| s.name == *domain)
+                && !within(&signature.name, domain)
+                && !within(domain, &signature.name)
+            {
+                joins.insert(format!("{}.{name}", signature.name));
+            }
+        }
+    }
+    let resolve = |expression: Expr| resolve(expression, &arities, &joins);
     for fact in &mut module.facts {
         *fact = resolve(std::mem::replace(fact, Expr::Block(vec![])));
     }
@@ -593,9 +627,28 @@ pub(crate) fn substitute(expression: Expr, name: &str, value: &Expr) -> Expr {
 }
 /// Integer functions that are calls rather than box joins (plan 0082).
 pub(crate) const BUILTINS: [&str; 6] = ["plus", "minus", "mul", "div", "rem", "negate"];
-fn resolve(expression: Expr, arities: &std::collections::BTreeMap<String, usize>) -> Expr {
-    let go = |expression: Expr| resolve(expression, arities);
+fn resolve(
+    expression: Expr,
+    arities: &std::collections::BTreeMap<String, usize>,
+    joins: &BTreeSet<String>,
+) -> Expr {
+    let go = |expression: Expr| resolve(expression, arities, joins);
     match expression {
+        // The definition of an overloaded name with as many parameters as
+        // the call has arguments.
+        Expr::Apply(name, arguments)
+            if arities.get(&name) != Some(&arguments.len())
+                && arities.contains_key(&format!("{name}#{}", arguments.len())) =>
+        {
+            let name = format!("{name}#{}", arguments.len());
+            Expr::Apply(name, arguments.into_iter().map(go).collect())
+        }
+        Expr::Name(name)
+            if arities.get(&name).is_some_and(|arity| *arity > 0)
+                && arities.contains_key(&format!("{name}#0")) =>
+        {
+            Expr::Name(format!("{name}#0"))
+        }
         Expr::Apply(name, arguments) => {
             let mut arguments: Vec<Expr> = arguments.into_iter().map(go).collect();
             if let Some(&arity) = arities.get(&name)
@@ -625,6 +678,16 @@ fn resolve(expression: Expr, arities: &std::collections::BTreeMap<String, usize>
                     let mut all = vec![left];
                     all.extend(arguments.into_iter().map(go));
                     Expr::Apply(name, all)
+                }
+                Expr::Name(name)
+                    if matches!(&left, Expr::Name(signature)
+                        if joins.contains(&format!("{signature}.{name}"))) =>
+                {
+                    Expr::Binary(
+                        Binary::Join,
+                        Box::new(left),
+                        Box::new(Expr::Name(format!("{name}#0"))),
+                    )
                 }
                 Expr::Name(name) if arities.get(&name).is_some_and(|arity| *arity > 0) => {
                     Expr::Apply(name, vec![left])
@@ -877,9 +940,20 @@ impl Parser {
             if self.take("private") {
                 continue;
             }
-            if ["sig", "one", "lone", "some", "abstract"].contains(&self.peek()) {
-                let abstract_ = self.take("abstract");
-                let mult = self.mult(Mult::Set);
+            if ["sig", "one", "lone", "some", "abstract", "var"].contains(&self.peek()) {
+                // Qualifiers in any order: `var one sig`, `one var sig`.
+                let (mut abstract_, mut var, mut mult) = (false, false, Mult::Set);
+                loop {
+                    if self.take("abstract") {
+                        abstract_ = true;
+                    } else if self.take("var") {
+                        var = true;
+                    } else if ["one", "lone", "some"].contains(&self.peek()) {
+                        mult = self.mult(Mult::Set);
+                    } else {
+                        break;
+                    }
+                }
                 self.expect("sig")?;
                 let mut owners = vec![self.name()?];
                 while self.take(",") {
@@ -974,6 +1048,33 @@ impl Parser {
                         mult,
                         abstract_,
                         parent: parent.clone(),
+                        var,
+                    });
+                }
+            } else if self.take("enum") {
+                // `enum E { A, B }`: an abstract signature whose atoms are the
+                // one signatures `A` and `B`.
+                let name = self.name()?;
+                self.expect("{")?;
+                let mut members = vec![self.name()?];
+                while self.take(",") {
+                    members.push(self.name()?);
+                }
+                self.expect("}")?;
+                module.signatures.push(Signature {
+                    name: name.clone(),
+                    mult: Mult::Set,
+                    abstract_: true,
+                    parent: None,
+                    var: false,
+                });
+                for member in members {
+                    module.signatures.push(Signature {
+                        name: member,
+                        mult: Mult::One,
+                        abstract_: false,
+                        parent: Some((Parent::Extends, name.clone())),
+                        var: false,
                     });
                 }
             } else if self.take("fact") {
@@ -1019,7 +1120,16 @@ impl Parser {
                     function,
                     higher_order: self.higher_order,
                 };
-                if module.predicates.insert(name, predicate).is_some() {
+                // A second pred or fun of the name with another number of
+                // parameters is kept as `name#arity`; calls pick it by their
+                // number of arguments (`resolve`).
+                let key = match module.predicates.get(&name) {
+                    Some(first) if first.arity() != predicate.arity() => {
+                        format!("{name}#{}", predicate.arity())
+                    }
+                    _ => name,
+                };
+                if module.predicates.insert(key, predicate).is_some() {
                     return Err(Error::new(ErrorKind::Type, "duplicate predicate"));
                 }
             } else if self.take("assert") {
@@ -1029,7 +1139,7 @@ impl Parser {
                     return Err(Error::new(ErrorKind::Type, "duplicate assertion"));
                 }
             } else {
-                let label = if self
+                let mut label = if self
                     .tokens
                     .get(self.position + 1)
                     .is_some_and(|token| token == ":")
@@ -1053,7 +1163,14 @@ impl Parser {
                 let body = if self.peek() == "{" {
                     self.block()?
                 } else {
-                    Expr::Name(self.name()?)
+                    let name = self.name()?;
+                    if self.peek() == "{" {
+                        // `run name { body }`: the name labels the command.
+                        label = name;
+                        self.block()?
+                    } else {
+                        Expr::Name(name)
+                    }
                 };
                 let scope = self.scope()?;
                 let expect = if self.take("expect") {
@@ -1100,7 +1217,7 @@ impl Parser {
             } else if self.peek().is_empty()
                 || [
                     "sig", "fact", "pred", "assert", "run", "check", "one", "lone", "some", ";",
-                    "abstract", "expect",
+                    "abstract", "expect", "var", "enum",
                 ]
                 .contains(&self.peek())
                 || self
@@ -1192,6 +1309,13 @@ impl Parser {
         }
         Ok(declarations)
     }
+    /// `{` followed by a declaration: a set comprehension, not a block.
+    fn comprehension_ahead(&mut self) -> bool {
+        self.position += 1;
+        let ahead = self.declaration_ahead();
+        self.position -= 1;
+        ahead
+    }
     fn declaration_ahead(&self) -> bool {
         let mut position = self.position;
         if self
@@ -1229,6 +1353,13 @@ impl Parser {
             let inner = self.expression(0)?;
             self.expect(")")?;
             inner
+        } else if self.peek() == "{" && self.comprehension_ahead() {
+            self.expect("{")?;
+            let declarations = self.declarations(false)?;
+            self.expect("|")?;
+            let body = self.expression(0)?;
+            self.expect("}")?;
+            Expr::Quantified(Quantifier::Comprehension, declarations, Box::new(body))
         } else if self.peek() == "{" {
             self.block()?
         } else if ["all", "no", "some", "one", "lone"].contains(&self.peek()) {
@@ -1288,11 +1419,23 @@ impl Parser {
             body
         } else if self.take("not") || self.take("!") {
             Expr::Unary(Unary::Not, Box::new(self.expression(5)?))
-        } else if ["always", "eventually", "after"].contains(&self.peek()) {
+        } else if [
+            "always",
+            "eventually",
+            "after",
+            "once",
+            "historically",
+            "before",
+        ]
+        .contains(&self.peek())
+        {
             let operator = match self.peek() {
                 "always" => Unary::Always,
                 "eventually" => Unary::Eventually,
-                _ => Unary::After,
+                "after" => Unary::After,
+                "once" => Unary::Once,
+                "historically" => Unary::Historically,
+                _ => Unary::Before,
             };
             self.position += 1;
             Expr::Unary(operator, Box::new(self.expression(5)?))

@@ -579,6 +579,8 @@ impl Search<'_> {
             trace: std::slice::from_ref(world),
             time: 0,
             back: 0,
+            lap: 0,
+            laps: 0,
         };
         for fact in &self.module.facts {
             if !evaluator.formula(fact)? {

@@ -21,6 +21,8 @@ pub(crate) struct Signature {
     pub mult: Mult,
     pub abstract_: bool,
     pub parent: Option<(Parent, String)>,
+    /// `var sig`: the members change from state to state.
+    pub var: bool,
 }
 /// `name: mult A` declares a binary field; `name: A m -> n B` and
 /// `name: A -> B -> C` declare fields of arity three and four (plan 0079).
@@ -62,6 +64,28 @@ pub(crate) enum Unary {
     Eventually,
     After,
     Prime,
+    /// Past operators: at some state so far, at every state so far, and in
+    /// the state before (false in the first state).
+    Once,
+    Historically,
+    Before,
+}
+impl Unary {
+    pub fn temporal(self) -> bool {
+        matches!(
+            self,
+            Self::Always
+                | Self::Eventually
+                | Self::After
+                | Self::Prime
+                | Self::Once
+                | Self::Historically
+                | Self::Before
+        )
+    }
+    pub fn past(self) -> bool {
+        matches!(self, Self::Once | Self::Historically | Self::Before)
+    }
 }
 #[derive(Clone, Copy)]
 pub(crate) enum Binary {
@@ -100,6 +124,9 @@ pub(crate) enum Quantifier {
     Some,
     One,
     Lone,
+    /// `{x: A | f}`: not a formula but the relation of the bindings for
+    /// which the body holds.
+    Comprehension,
 }
 #[derive(Clone)]
 pub(crate) struct Declaration {
@@ -156,12 +183,7 @@ pub(crate) fn uses_temporal(expression: &Expr) -> bool {
         Expr::Name(_) | Expr::Number(_) => false,
         Expr::Apply(_, arguments) => arguments.iter().any(uses_temporal),
         Expr::Block(expressions) => expressions.iter().any(uses_temporal),
-        Expr::Unary(operator, child) => {
-            matches!(
-                operator,
-                Unary::Always | Unary::Eventually | Unary::After | Unary::Prime
-            ) || uses_temporal(child)
-        }
+        Expr::Unary(operator, child) => operator.temporal() || uses_temporal(child),
         Expr::Binary(_, left, right) => uses_temporal(left) || uses_temporal(right),
         Expr::Conditional(test, yes, no) => {
             [test, yes, no].into_iter().any(|part| uses_temporal(part))
@@ -174,11 +196,75 @@ pub(crate) fn uses_temporal(expression: &Expr) -> bool {
         }
     }
 }
+/// The deepest nesting of past operators in the expression and the preds and
+/// funs it calls. A lasso whose loop is unrolled this many times gives each
+/// past operator its value: from that lap on, the past of a state of the
+/// loop no longer changes.
+pub(crate) fn past_depth(module: &Module, expression: &Expr) -> usize {
+    fn depth(module: &Module, expression: &Expr, visiting: &mut Vec<String>) -> usize {
+        let call = |name: &String, visiting: &mut Vec<String>| match module.predicates.get(name) {
+            Some(predicate) if !visiting.contains(name) => {
+                visiting.push(name.clone());
+                let inner = depth(module, &predicate.body, visiting);
+                visiting.pop();
+                inner
+            }
+            _ => 0,
+        };
+        match expression {
+            Expr::Number(_) => 0,
+            Expr::Name(name) => call(name, visiting),
+            Expr::Apply(name, arguments) => {
+                let inner = call(name, visiting);
+                arguments
+                    .iter()
+                    .map(|argument| depth(module, argument, visiting))
+                    .fold(inner, usize::max)
+            }
+            Expr::Block(parts) => parts
+                .iter()
+                .map(|part| depth(module, part, visiting))
+                .max()
+                .unwrap_or(0),
+            Expr::Unary(operator, child) => {
+                usize::from(operator.past()) + depth(module, child, visiting)
+            }
+            Expr::Binary(_, left, right) => {
+                depth(module, left, visiting).max(depth(module, right, visiting))
+            }
+            Expr::Conditional(test, yes, no) => [test, yes, no]
+                .into_iter()
+                .map(|part| depth(module, part, visiting))
+                .max()
+                .unwrap_or(0),
+            Expr::Quantified(_, declarations, body) => {
+                let inner = depth(module, body, visiting);
+                declarations
+                    .iter()
+                    .map(|declaration| depth(module, &declaration.domain, visiting))
+                    .fold(inner, usize::max)
+            }
+        }
+    }
+    depth(module, expression, &mut Vec::new())
+}
+/// The laps of the loop a command unrolls: the past depth of its facts and
+/// body.
+pub(crate) fn laps(module: &Module, body: &Expr) -> usize {
+    module
+        .facts
+        .iter()
+        .chain([body])
+        .map(|expression| past_depth(module, expression))
+        .max()
+        .unwrap_or(0)
+}
 impl Module {
     /// Temporal for every command: a var field, or a temporal fact or
     /// predicate (plan 0090).
     fn temporal_everywhere(&self) -> bool {
         self.fields.iter().any(|field| field.var)
+            || self.signatures.iter().any(|signature| signature.var)
             || self.facts.iter().any(uses_temporal)
             || self.predicates.values().any(|predicate| {
                 uses_temporal(&predicate.body)

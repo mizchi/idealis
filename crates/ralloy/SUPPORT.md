@@ -15,6 +15,7 @@
 - [x] SATでも、小さな予算で決まらないcommandには、lex-leaderの制約で対称性を断つ（0144a）。
 - [x] `div`・`rem`を含まないモデルのcommandは、列挙を5000 workまで試し、決まらなければ残りの予算で関係・階層・整数をSATへ符号化してralloy内のCDCLで解く（0085、0086、0088、0143）。
 - [x] 時相（Alloy 6）: fieldの`var`、`always`・`eventually`・`after`、prime、`N steps`（既定10）。長さstepsのlassoをSATへ展開して解き、traceを評価器で検査し直す。時相の演算子のないfactとcommandは最初の状態で、fieldの宣言は全状態で成り立つ（0090）。
+- [x] var sig（所属が状態ごとに変わる）、過去の`once`・`historically`・`before`（loopを過去の深さだけ展開する）、集合の内包、`enum`、引数の数が違う同名のpred/fun、`run name { … }`。upstreamの`leader`・`leader_events`がAlloyと一致する。
 - [x] 宣言の依存（`outline`）と lint: 未使用の assert・sig・field、前提を満たす構造がない check（`vacuous-premise`）、予算内に決まらない前提（`premise-unknown`）。前提は最上位の`implies`だけを見る。[テスト](tests/outline.rs)
 - [x] `open path [as alias]`: hostが渡すmoduleと組み込みの`util/boolean`。宣言を1つの名前空間へ合わせ、`alias/Name`・`path/Name`・`this/Name`を解決する。同じmoduleは1回だけ読み、そのcommandは使わない。名前の衝突はエラー。[テスト](tests/open.rs)
 - [x] 引数付きmodule（`open util/ordering[S]`、`module m[exactly A, B]`）: 引数ごとに1つのinstanceとして読み、宣言を`alias/Name`（aliasがなければpath）に改名する。修飾のない名前は、openを何段たどってでも届くinstanceのうち宣言する1つに解決する。複数が宣言する同じ項数のfieldは和にする（joinの相手の型で選ぶAlloyと同じ値になる）。それ以外の重複は拒否する。`exactly`の引数はscopeを固定し、モデル自身の引数は新しい最上位sigになる。組み込みの`pred/totalOrder`も展開する。[テスト](tests/open.rs)
@@ -35,7 +36,7 @@
 ## 非対応・対象外
 
 - [ ] 親が複数の`in`、`@field`、`run`で量化する`set`などの引数、skolem化できない高階量化、型で選ぶ名前の解決（fieldの和で済むもの以外）、5項以上の関係、`sum`、整数を関係として使う式、0による割り算。
-- [ ] 時相: var sig、`until`・`releases`・`;`、過去の演算子、`1..N steps`の下限、無限の検査、TSのcontractでのtraceの受け渡し。
+- [ ] 時相: `until`・`releases`・`since`・`triggered`・`;`、`1..N steps`の下限、無限の検査、TSのcontractでのtraceの受け渡し。fieldを持つvar sigなど、READMEに書いたvar sigの形。enumの順序。型で選ぶ同名の解決の一般形。
 - [ ] Alloy全体の構文・型検査、`div`・`rem`のSAT符号化。
 - [ ] lint: 量化の内側の前提、bit幅の桁あふれに依存する結果の検出（桁あふれを禁止する解析がない）。
 - [ ] 固定instanceの一致だけから未観測の実装履歴を保証すること。

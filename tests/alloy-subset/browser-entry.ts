@@ -16,7 +16,7 @@ export const run = async (assetBase = "") => {
   );
   const rejected = core.request({
     kind: "analyze",
-    source: "var sig N {} run {}",
+    source: "abstract var sig N {} run {}",
     command: 0,
     maxWork: 1000,
   });
