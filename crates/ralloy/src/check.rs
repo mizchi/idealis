@@ -95,6 +95,12 @@ fn refuse_var_signatures(module: &Module) -> Result<(), Error> {
 }
 
 pub(crate) fn validate(module: &Module) -> Result<Vec<Command>, Error> {
+    if !module.other_parents.is_empty() {
+        return Err(Error::new(
+            ErrorKind::Unsupported,
+            "subset signatures of several parents",
+        ));
+    }
     let mut checker = Checker {
         module,
         globals: BTreeMap::new(),

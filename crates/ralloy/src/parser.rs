@@ -3,7 +3,7 @@ use crate::syntax::{
     Binary, Declaration, Expr, Field, Module, Mult, Parent, Predicate, Quantifier, RawCommand,
     RawScope, Signature, Unary,
 };
-use crate::{DeclarationCounts, Error, ErrorKind, Kind};
+use crate::{DeclarationCounts, Error, ErrorKind, Kind, Limits};
 use std::collections::{BTreeMap, BTreeSet};
 
 struct Parser {
@@ -13,6 +13,7 @@ struct Parser {
     /// Set when a parameter list just read had a `set`, `lone` or `some`
     /// parameter.
     higher_order: bool,
+    limits: Limits,
 }
 
 /// Parses a model whose `open`s name modules supplied by the host (by path)
@@ -22,7 +23,17 @@ pub(crate) fn parse_with_modules(
     source: &str,
     modules: &BTreeMap<String, String>,
 ) -> Result<Module, Error> {
+    parse_within(source, modules, Limits::ANALYSIS)
+}
+
+/// `parse_with_modules` under the given bounds on declarations.
+pub(crate) fn parse_within(
+    source: &str,
+    modules: &BTreeMap<String, String>,
+    limits: Limits,
+) -> Result<Module, Error> {
     let mut loader = Loader {
+        limits,
         modules,
         loaded: BTreeMap::new(),
         instances: BTreeMap::new(),
@@ -30,7 +41,7 @@ pub(crate) fn parse_with_modules(
     };
     loader.load(None, source, &[], None)?;
     let mut module = loader.merged;
-    if module.commands.is_empty() {
+    if limits.commands_required && module.commands.is_empty() {
         return Err(Error::new(
             ErrorKind::Unsupported,
             "at least one run/check is required",
@@ -48,6 +59,7 @@ pub(crate) fn parse_with_modules(
 }
 
 struct Loader<'a> {
+    limits: Limits,
     modules: &'a BTreeMap<String, String>,
     /// Modules without parameters already merged, by path, with the
     /// instances reachable through their opens.
@@ -100,6 +112,7 @@ impl Loader<'_> {
             position: 0,
             depth: 0,
             higher_order: false,
+            limits: self.limits,
         };
         let here = path.unwrap_or("the model").to_owned();
         // A qualifier names a module: `None` for one merged into the shared
@@ -233,6 +246,7 @@ impl Loader<'_> {
                 position: body_start,
                 depth: 0,
                 higher_order: false,
+                limits: self.limits,
             }
             .module()?,
         );
@@ -324,6 +338,7 @@ impl Loader<'_> {
         merged.signature_facts.extend(module.signature_facts);
         merged.predicates.extend(module.predicates);
         merged.assertions.extend(module.assertions);
+        merged.other_parents.extend(module.other_parents);
         if root {
             merged.commands = module.commands;
             // Only declarations of opened modules keep an origin.
@@ -335,7 +350,7 @@ impl Loader<'_> {
             predicates_and_assertions: merged.predicates.len() + merged.assertions.len(),
             commands: merged.commands.len(),
         }
-        .check_limits()
+        .check_within(self.limits)
     }
 }
 
@@ -967,11 +982,14 @@ impl Parser {
                     Some((Parent::Extends, self.name()?))
                 } else if self.take("in") {
                     let parent = self.name()?;
-                    if self.peek() == "+" {
-                        return Err(Error::new(
-                            ErrorKind::Unsupported,
-                            "subset signatures of several parents",
-                        ));
+                    let mut others = Vec::new();
+                    while self.take("+") {
+                        others.push(self.name()?);
+                    }
+                    if !others.is_empty() {
+                        for owner in &owners {
+                            module.other_parents.insert(owner.clone(), others.clone());
+                        }
                     }
                     Some((Parent::In, parent))
                 } else {
@@ -1199,7 +1217,7 @@ impl Parser {
                 predicates_and_assertions: module.predicates.len() + module.assertions.len(),
                 commands: module.commands.len(),
             }
-            .check_limits()?;
+            .check_within(self.limits)?;
         }
         Ok(module)
     }

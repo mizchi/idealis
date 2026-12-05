@@ -60,21 +60,52 @@ pub struct DeclarationCounts {
     pub commands: usize,
 }
 
+/// Bounds on declarations, so a hostile source cannot make type checking
+/// and lowering unbounded.
+#[derive(Clone, Copy)]
+pub(crate) struct Limits {
+    signatures: usize,
+    fields: usize,
+    predicates_and_assertions: usize,
+    commands: usize,
+    /// Analysis needs a command; an outline reads a module of declarations.
+    pub commands_required: bool,
+}
+impl Limits {
+    /// Signatures stay at 16: the type masks give each one a bit. Alloy's
+    /// own models declare up to 11 fields and 75 preds.
+    pub const ANALYSIS: Self = Self {
+        signatures: 16,
+        fields: 32,
+        predicates_and_assertions: 128,
+        commands: 64,
+        commands_required: true,
+    };
+    /// An outline neither type checks nor lowers: the bound only keeps the
+    /// syntax tree of a hostile source small.
+    pub const OUTLINE: Self = Self {
+        signatures: 1024,
+        fields: 1024,
+        predicates_and_assertions: 1024,
+        commands: 1024,
+        commands_required: false,
+    };
+}
+
 impl DeclarationCounts {
-    /// Bounds on declarations, so a hostile source cannot make type
-    /// checking and lowering unbounded. Signatures stay at 16: the type
-    /// masks give each one a bit. Alloy's own models declare up to 11
-    /// fields and 75 preds.
     pub fn check_limits(&self) -> Result<(), Error> {
+        self.check_within(Limits::ANALYSIS)
+    }
+    pub(crate) fn check_within(&self, limits: Limits) -> Result<(), Error> {
         for (count, limit, declarations) in [
-            (self.signatures, 16, "signatures"),
-            (self.fields, 32, "fields"),
+            (self.signatures, limits.signatures, "signatures"),
+            (self.fields, limits.fields, "fields"),
             (
                 self.predicates_and_assertions,
-                128,
+                limits.predicates_and_assertions,
                 "predicates and assertions",
             ),
-            (self.commands, 64, "commands"),
+            (self.commands, limits.commands, "commands"),
         ] {
             if count > limit {
                 return Err(Error::new(
@@ -224,6 +255,16 @@ impl Model {
     /// tree without analyzing any command.
     pub fn outline(&self) -> Outline {
         outline::outline(&self.syntax)
+    }
+    /// The outline of a source without checking it for analysis: no type
+    /// check, no bound on scopes, more declarations than analysis takes, and
+    /// no command required. For models too large to analyze.
+    pub fn read_outline(
+        source: &str,
+        modules: &BTreeMap<String, String>,
+    ) -> Result<Outline, Error> {
+        let syntax = parser::parse_within(source, modules, Limits::OUTLINE)?;
+        Ok(outline::outline(&syntax))
     }
     /// Unused declarations and checks whose premise no structure satisfies.
     /// Each premise is analyzed as a run with the check's scope and up to

@@ -16,7 +16,7 @@
 - [x] `div`・`rem`を含まないモデルのcommandは、列挙を5000 workまで試し、決まらなければ残りの予算で関係・階層・整数をSATへ符号化してralloy内のCDCLで解く（0085、0086、0088、0143）。
 - [x] 時相（Alloy 6）: fieldの`var`、`always`・`eventually`・`after`、prime、`N steps`（既定10）。長さstepsのlassoをSATへ展開して解き、traceを評価器で検査し直す。時相の演算子のないfactとcommandは最初の状態で、fieldの宣言は全状態で成り立つ（0090）。
 - [x] var sig（所属が状態ごとに変わる）、過去の`once`・`historically`・`before`（loopを過去の深さだけ展開する）、集合の内包、`enum`、引数の数が違う同名のpred/fun、`run name { … }`。二項の時相演算子`until`・`releases`・`since`・`triggered`。upstreamの`leader`・`leader_events`がAlloyと一致する。
-- [x] 宣言の依存（`outline`）と lint: 未使用の assert・sig・field、前提を満たす構造がない check（`vacuous-premise`）、予算内に決まらない前提（`premise-unknown`）。前提は最上位の`implies`だけを見る。[テスト](tests/outline.rs)
+- [x] 宣言の依存（`outline`）と lint: 未使用の assert・sig・field、前提を満たす構造がない check（`vacuous-premise`）、予算内に決まらない前提（`premise-unknown`）。前提は最上位の`implies`だけを見る。outlineは解析の上限（sig 16個・scope 8）を超えるモデル、commandの無いmodule、複数の親を持つsubset sigも読む。[テスト](tests/outline.rs)
 - [x] `open path [as alias]`: hostが渡すmoduleと組み込みの`util/boolean`。宣言を1つの名前空間へ合わせ、`alias/Name`・`path/Name`・`this/Name`を解決する。同じmoduleは1回だけ読み、そのcommandは使わない。名前の衝突はエラー。[テスト](tests/open.rs)
 - [x] 引数付きmodule（`open util/ordering[S]`、`module m[exactly A, B]`）: 引数ごとに1つのinstanceとして読み、宣言を`alias/Name`（aliasがなければpath）に改名する。修飾のない名前は、openを何段たどってでも届くinstanceのうち宣言する1つに解決する。複数が宣言する同じ項数のfieldは和にする（joinの相手の型で選ぶAlloyと同じ値になる）。それ以外の重複は拒否する。`exactly`の引数はscopeを固定し、モデル自身の引数は新しい最上位sigになる。組み込みの`pred/totalOrder`も展開する。[テスト](tests/open.rs)
 - [x] fieldの範囲は式でよい: 同じsigの別のfield（`addr: names -> some Target`）、和（`Name + Addr`）、括弧（`(Room -> lone Key) -> Time`）、arrowの両側の多重度。sigだけの鎖は今までどおり境界と多重度で直接符号化し、それ以外は式から列のsigを推論して（関係のないsigの和は`univ`）、`f in 範囲`と多重度をsignature factにする。`in`の右辺の`A m -> n B`も同じ制約に展開する。ほかの場所の多重度付きarrowは拒否する。[テスト](tests/ranges.rs)

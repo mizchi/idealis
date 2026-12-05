@@ -326,4 +326,8 @@ pub(crate) struct Module {
     /// Signatures bound to an `exactly` parameter of an opened module: their
     /// scope is exact in every command.
     pub exact_signatures: BTreeSet<String>,
+    /// `sig S in A + B`: the parents of `S` after the first, which
+    /// `Signature::parent` holds. Analysis refuses them; the outline lists
+    /// them.
+    pub other_parents: BTreeMap<String, Vec<String>>,
 }
