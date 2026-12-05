@@ -41,10 +41,13 @@ const thresholds: Record<string, (name: string) => number> = {
   "0088a-ralloy-portfolio-remeasure": () => 1.1,
   // evals/plans/0143-ralloy-portfolio-load-watch.md
   "0143-ralloy-portfolio-load-watch": () => 1.1,
+  // evals/plans/0144-ralloy-sat-symmetry-breaking.md
+  "0144-ralloy-sat-symmetry-breaking": () => 1.1,
 };
 // Plans that void a set when the 1-minute load went above this in any run.
 const loadCeilings: Record<string, number> = {
   "0143-ralloy-portfolio-load-watch": 8,
+  "0144-ralloy-sat-symmetry-breaking": 8,
 };
 const required = thresholds[plan];
 assert.ok(required, plan);
