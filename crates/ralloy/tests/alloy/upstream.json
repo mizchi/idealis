@@ -733,7 +733,7 @@
           "status": "error",
           "actual": {
             "kind": "error",
-            "message": "Syntax: expected |, got { at token 11"
+            "message": "Unsupported: quantifier domain must be unary"
           }
         }
       ]
@@ -1233,7 +1233,7 @@
           "status": "error",
           "actual": {
             "kind": "error",
-            "message": "Unsupported: parameterized module util/ordering"
+            "message": "Unsupported: expected supported identifier, got ("
           }
         }
       ]
@@ -1273,7 +1273,7 @@
           "status": "error",
           "actual": {
             "kind": "error",
-            "message": "Unsupported: parameterized module util/ordering"
+            "message": "Unsupported: expected supported identifier, got ("
           }
         }
       ]
@@ -1314,7 +1314,7 @@
           "status": "error",
           "actual": {
             "kind": "error",
-            "message": "Unsupported: parameterized module util/ordering"
+            "message": "Unsupported: expected supported identifier, got ("
           }
         }
       ]
@@ -2086,7 +2086,7 @@
           "status": "error",
           "actual": {
             "kind": "error",
-            "message": "Unsupported: parameterized module util/ordering"
+            "message": "Type: unknown field range names"
           }
         }
       ]
@@ -2142,7 +2142,7 @@
           "status": "error",
           "actual": {
             "kind": "error",
-            "message": "Unsupported: parameterized module util/ordering"
+            "message": "Type: unknown field range names"
           }
         }
       ]
@@ -2198,7 +2198,7 @@
           "status": "error",
           "actual": {
             "kind": "error",
-            "message": "Unsupported: parameterized module util/ordering"
+            "message": "Type: unknown field range names"
           }
         }
       ]
@@ -2255,7 +2255,7 @@
           "status": "error",
           "actual": {
             "kind": "error",
-            "message": "Unsupported: parameterized module util/ordering"
+            "message": "Type: unknown field range names"
           }
         }
       ]
@@ -2438,10 +2438,13 @@
       "comparisons": [
         {
           "id": "ralloy",
-          "status": "error",
+          "status": "matched",
           "actual": {
-            "kind": "error",
-            "message": "Unsupported: expected supported identifier, got let"
+            "kind": "value",
+            "value": {
+              "00": false,
+              "01": true
+            }
           }
         }
       ]
@@ -2481,10 +2484,14 @@
       "comparisons": [
         {
           "id": "ralloy",
-          "status": "error",
+          "status": "matched",
           "actual": {
-            "kind": "error",
-            "message": "Unsupported: expected supported identifier, got let"
+            "kind": "value",
+            "value": {
+              "00": false,
+              "01": true,
+              "02": false
+            }
           }
         }
       ]
@@ -2572,10 +2579,12 @@
       "comparisons": [
         {
           "id": "ralloy",
-          "status": "error",
+          "status": "matched",
           "actual": {
-            "kind": "error",
-            "message": "Unsupported: expected supported identifier, got let"
+            "kind": "value",
+            "value": {
+              "00": false
+            }
           }
         }
       ]
@@ -3038,7 +3047,7 @@
           "status": "error",
           "actual": {
             "kind": "error",
-            "message": "Unsupported: parameterized module util/ordering"
+            "message": "Unsupported: expected supported identifier, got ->"
           }
         }
       ]
@@ -3131,7 +3140,7 @@
           "status": "error",
           "actual": {
             "kind": "error",
-            "message": "Unsupported: parameterized module util/ordering"
+            "message": "Unsupported: expected supported identifier, got ->"
           }
         }
       ]
@@ -3222,7 +3231,7 @@
           "status": "error",
           "actual": {
             "kind": "error",
-            "message": "Unsupported: parameterized module util/ordering"
+            "message": "Unsupported: expected supported identifier, got ->"
           }
         }
       ]
@@ -3313,7 +3322,7 @@
           "status": "error",
           "actual": {
             "kind": "error",
-            "message": "Unsupported: parameterized module util/ordering"
+            "message": "Unsupported: expected supported identifier, got ->"
           }
         }
       ]
@@ -3496,10 +3505,13 @@
       "comparisons": [
         {
           "id": "ralloy",
-          "status": "error",
+          "status": "matched",
           "actual": {
-            "kind": "error",
-            "message": "Unsupported: parameterized module "
+            "kind": "value",
+            "value": {
+              "00": false,
+              "01": false
+            }
           }
         }
       ]
@@ -3590,7 +3602,7 @@
           "status": "error",
           "actual": {
             "kind": "error",
-            "message": "Unsupported: parameterized module "
+            "message": "Unsupported: expected supported identifier, got set"
           }
         }
       ]
@@ -3684,7 +3696,7 @@
           "status": "error",
           "actual": {
             "kind": "error",
-            "message": "Unsupported: parameterized module "
+            "message": "Unsupported: expected supported identifier, got set"
           }
         }
       ]
@@ -3774,10 +3786,10 @@
       "comparisons": [
         {
           "id": "ralloy",
-          "status": "error",
+          "status": "unknown",
           "actual": {
-            "kind": "error",
-            "message": "Unsupported: parameterized module "
+            "kind": "unknown",
+            "reason": "writeOk: work budget"
           }
         }
       ]
@@ -3868,7 +3880,7 @@
           "status": "error",
           "actual": {
             "kind": "error",
-            "message": "Unsupported: parameterized module "
+            "message": "Unsupported: at least one run/check is required"
           }
         }
       ]
@@ -3959,7 +3971,7 @@
           "status": "error",
           "actual": {
             "kind": "error",
-            "message": "Unsupported: parameterized module "
+            "message": "Unsupported: at least one run/check is required"
           }
         }
       ]
@@ -4052,7 +4064,7 @@
           "status": "error",
           "actual": {
             "kind": "error",
-            "message": "Unsupported: parameterized module util/ordering"
+            "message": "Unsupported: expected supported identifier, got :"
           }
         }
       ]
@@ -4147,7 +4159,7 @@
           "status": "error",
           "actual": {
             "kind": "error",
-            "message": "Unsupported: parameterized module util/ordering"
+            "message": "Unsupported: expected supported identifier, got :"
           }
         }
       ]
@@ -4265,10 +4277,10 @@
       "comparisons": [
         {
           "id": "ralloy",
-          "status": "error",
+          "status": "unknown",
           "actual": {
-            "kind": "error",
-            "message": "Unsupported: parameterized module util/ordering"
+            "kind": "unknown",
+            "reason": "command-2: work budget"
           }
         }
       ]
@@ -4388,7 +4400,7 @@
           "status": "error",
           "actual": {
             "kind": "error",
-            "message": "Unsupported: parameterized module util/ordering"
+            "message": "Unsupported: expected supported identifier, got :"
           }
         }
       ]
@@ -4506,10 +4518,10 @@
       "comparisons": [
         {
           "id": "ralloy",
-          "status": "error",
+          "status": "unknown",
           "actual": {
-            "kind": "error",
-            "message": "Unsupported: parameterized module util/ordering"
+            "kind": "unknown",
+            "reason": "command-1: work budget"
           }
         }
       ]
@@ -4631,7 +4643,7 @@
           "status": "error",
           "actual": {
             "kind": "error",
-            "message": "Unsupported: parameterized module util/ordering"
+            "message": "Type: expected relation"
           }
         }
       ]
@@ -4754,7 +4766,7 @@
           "status": "error",
           "actual": {
             "kind": "error",
-            "message": "Unsupported: paragraph private"
+            "message": "Unsupported: expected supported identifier, got :"
           }
         }
       ]
@@ -4871,7 +4883,7 @@
           "status": "error",
           "actual": {
             "kind": "error",
-            "message": "Unsupported: parameterized module util/ordering"
+            "message": "Unsupported: expected supported identifier, got set"
           }
         }
       ]
@@ -4992,7 +5004,7 @@
           "status": "error",
           "actual": {
             "kind": "error",
-            "message": "Unsupported: parameterized module util/ordering"
+            "message": "Unsupported: expected supported identifier, got :"
           }
         }
       ]
@@ -5109,10 +5121,13 @@
       "comparisons": [
         {
           "id": "ralloy",
-          "status": "error",
+          "status": "matched",
           "actual": {
-            "kind": "error",
-            "message": "Unsupported: paragraph private"
+            "kind": "value",
+            "value": {
+              "00": true,
+              "01": true
+            }
           }
         }
       ]
@@ -5236,7 +5251,7 @@
           "status": "error",
           "actual": {
             "kind": "error",
-            "message": "Unsupported: parameterized module util/ordering"
+            "message": "Unsupported: expected supported identifier, got :"
           }
         }
       ]
@@ -5371,7 +5386,7 @@
           "status": "error",
           "actual": {
             "kind": "error",
-            "message": "Unsupported: parameters other than one"
+            "message": "Unsupported: box join of a compound expression"
           }
         }
       ]
@@ -5490,7 +5505,7 @@
           "status": "error",
           "actual": {
             "kind": "error",
-            "message": "Unsupported: parameters other than one"
+            "message": "Unsupported: box join of a compound expression"
           }
         }
       ]
@@ -5537,7 +5552,7 @@
           "status": "error",
           "actual": {
             "kind": "error",
-            "message": "Unsupported: expected supported identifier, got let"
+            "message": "Unsupported: box join of a compound expression"
           }
         }
       ]
@@ -5660,7 +5675,7 @@
           "status": "error",
           "actual": {
             "kind": "error",
-            "message": "Unsupported: parameters other than one"
+            "message": "Unsupported: overloaded or duplicate field names"
           }
         }
       ]
@@ -5902,7 +5917,7 @@
           "status": "error",
           "actual": {
             "kind": "error",
-            "message": "Unsupported: parameters other than one"
+            "message": "Unsupported: only named unary field ranges are supported"
           }
         }
       ]
@@ -6024,7 +6039,7 @@
           "status": "error",
           "actual": {
             "kind": "error",
-            "message": "Syntax: expected |, got { at token 100"
+            "message": "Resource: signature scope exceeds 8"
           }
         }
       ]
@@ -6474,7 +6489,7 @@
           "status": "error",
           "actual": {
             "kind": "error",
-            "message": "Unsupported: parameterized module util/ordering"
+            "message": "Unsupported: expected supported identifier, got :"
           }
         }
       ]
@@ -6561,7 +6576,7 @@
           "status": "error",
           "actual": {
             "kind": "error",
-            "message": "Unsupported: parameterized module util/ordering"
+            "message": "Unsupported: expected supported identifier, got :"
           }
         }
       ]
@@ -6604,7 +6619,7 @@
           "status": "error",
           "actual": {
             "kind": "error",
-            "message": "Unsupported: parameterized module util/ordering"
+            "message": "Unsupported: paragraph var"
           }
         }
       ]
@@ -6801,10 +6816,10 @@
       "comparisons": [
         {
           "id": "ralloy",
-          "status": "error",
+          "status": "unknown",
           "actual": {
-            "kind": "error",
-            "message": "Unsupported: parameters other than one"
+            "kind": "unknown",
+            "reason": "command-0: work budget"
           }
         }
       ]
@@ -6924,7 +6939,7 @@
           "status": "error",
           "actual": {
             "kind": "error",
-            "message": "Unsupported: parameterized module util/ordering"
+            "message": "Scope: missing scope for Object"
           }
         }
       ]

@@ -1,5 +1,5 @@
 use crate::Kind;
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Mult {
@@ -71,6 +71,9 @@ pub(crate) enum Binary {
     Join,
     Domain,
     Range,
+    /// `a ++ b`: `b` and the rows of `a` whose first atom `b` does not
+    /// relate.
+    Override,
     /// Integer comparisons (plan 0082).
     Less,
     LessEqual,
@@ -125,6 +128,8 @@ pub(crate) struct Predicate {
     pub params: Vec<Declaration>,
     pub body: Expr,
     pub function: bool,
+    /// Some parameter is `set`, `lone` or `some`.
+    pub higher_order: bool,
 }
 /// Whether an expression uses a temporal operator.
 pub(crate) fn uses_temporal(expression: &Expr) -> bool {
@@ -191,4 +196,7 @@ pub(crate) struct Module {
     /// The opened module that declares a signature, field, pred, fun or
     /// assertion; declarations of the model itself have none.
     pub origins: BTreeMap<String, String>,
+    /// Signatures bound to an `exactly` parameter of an opened module: their
+    /// scope is exact in every command.
+    pub exact_signatures: BTreeSet<String>,
 }

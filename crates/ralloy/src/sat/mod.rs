@@ -760,6 +760,26 @@ impl<'a> Translator<'a> {
                         })
                     }
                     Binary::Union => Value::Relation(self.union(&left, &right)?),
+                    Binary::Override => {
+                        // A row of the left stays unless the right relates
+                        // its first atom.
+                        let mut covered: BTreeMap<u8, Gate> = BTreeMap::new();
+                        for (tuple, &gate) in &right.tuples {
+                            self.budget.tick()?;
+                            let before = covered.get(&tuple[0]).copied().unwrap_or(FALSE);
+                            covered.insert(tuple[0], self.circuit.or(before, gate));
+                        }
+                        let mut kept = Relation::new(left.arity);
+                        for (tuple, &gate) in &left.tuples {
+                            self.budget.tick()?;
+                            let free = covered.get(&tuple[0]).copied().unwrap_or(FALSE) ^ 1;
+                            let row = self.circuit.and(gate, free);
+                            if row != FALSE {
+                                kept.tuples.insert(tuple.clone(), row);
+                            }
+                        }
+                        Value::Relation(self.union(&kept, &right)?)
+                    }
                     Binary::Intersection | Binary::Difference => {
                         let mut output = Relation::new(left.arity);
                         for (tuple, &gate) in &left.tuples {

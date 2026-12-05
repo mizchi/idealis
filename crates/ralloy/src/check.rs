@@ -212,6 +212,7 @@ pub(crate) fn validate(module: &Module) -> Result<Vec<Command>, Error> {
                     })?,
             };
             let maximum = parent.map_or(maximum, |bound| maximum.min(bound));
+            let exact = exact || module.exact_signatures.contains(&signature.name);
             bounds.insert(&signature.name, (maximum, exact));
         }
         // Children with exact counts (one sigs, `exactly N`) grow their

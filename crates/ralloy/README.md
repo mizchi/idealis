@@ -68,7 +68,9 @@ fn main() -> Result<(), ralloy::Error> {
 
 signatureは最大16個、fieldは最大8個、signatureのscopeは最大8、Intは0-5 bit、全体は64 atomまで。2列以上のfieldは、ownerのatomごとのtuple空間が64まで。sourceは1 MiB、10万token、tokenは256 bytes、式の再帰は48段、同一式の連続演算は512 tokenまで。超える入力はresource errorにする。
 
-`open path [as alias]`は、hostが渡したmodule（pathからsourceへの対応。`Model::parse_with_modules`、JSONLの`modules`）か、組み込みの`util/boolean`を読み込む。読み込んだmoduleの宣言は1つの名前空間へ合わせ、`alias/Name`・`path/Name`・`this/Name`は`Name`を指す。同じmoduleを何度`open`しても1回だけ読み、そのmoduleのcommandは使わない。2つのmoduleが同じ名前を宣言するとエラーにする。引数付きのmodule（`util/ordering[S]`など）と`private`は未対応として拒否する。
+`open path [as alias]`は、hostが渡したmodule（pathからsourceへの対応。`Model::parse_with_modules`、JSONLの`modules`）か、組み込みの`util/boolean`を読み込む。読み込んだmoduleの宣言は1つの名前空間へ合わせ、`alias/Name`・`path/Name`・`this/Name`は`Name`を指す。同じmoduleを何度`open`しても1回だけ読み、そのmoduleのcommandは使わない。引数のない2つのmoduleが同じ名前を宣言するとエラーにする。
+
+引数付きのmodule（`util/ordering[S]`など）は、引数の組ごとに1つのinstanceとして読み、宣言を`alias/Name`（aliasがなければ`path/Name`）に改名する。修飾のない名前は、`open`を何段たどってでも届くinstanceのうち、それを宣言する1つに解決する。複数のinstanceが同じ項数のfieldを宣言していれば、それらの和にする。Alloyはjoinの相手の型で1つを選ぶが、ほかのfieldの所有者は別のsigなので、joinした値は同じになる。sig・pred・項数の違うfieldの重複は、型で選ぶ代わりに未対応として拒否する。`exactly`の引数はその引数のscopeを固定し、モデル自身の`module m[A]`の引数は新しい最上位sigになる。
 
 setを束縛する高階量化、5項以上の関係、var sig、`until`・`releases`・過去の時相演算子は未対応として拒否する。Alloyの型検査全体や全構文の互換性は示さない。
 

@@ -335,7 +335,10 @@ fn cli_reports_the_state_budget_and_unsupported_engine_separately() {
 }
 
 #[test]
-fn alloy_declaration_capacity_is_reported_before_running_sat() {
+/// Nine relations were over the old cap of 8 fields; SAT now answers them
+/// alongside the other checkers. The cap itself is checked at its boundary
+/// below.
+fn sat_answers_a_model_with_nine_relations() {
     let model = root().join("examples/model-patterns/crash-recovery/decoder-retirement.ideal");
     let output = std::process::Command::new(env!("CARGO_BIN_EXE_idealis-check"))
         .arg(model)
@@ -355,21 +358,26 @@ fn alloy_declaration_capacity_is_reported_before_running_sat() {
     let reports: serde_json::Value = serde_json::from_slice(&output.stdout).unwrap();
     let report = &reports[0];
     let answers = report["answers"].as_array().unwrap();
-    assert_eq!(answers.len(), 3, "{report}");
+    assert_eq!(answers.len(), 4, "{report}");
     assert!(answers.iter().all(|answer| answer["verdict"] == "holds"));
-    assert_eq!(report["unsupported"][0]["checker"], "sat");
-    assert_eq!(
-        report["unsupported"][0]["reason"],
-        "Alloy declaration limit: 9 fields exceed the limit of 8"
+    assert!(
+        answers.iter().any(|answer| answer["checker"] == "sat"),
+        "{report}"
     );
+    assert_eq!(
+        report["unsupported"].as_array().map_or(0, Vec::len),
+        0,
+        "{report}"
+    );
+    assert_eq!(report["disagreement"], false);
 }
 
 #[test]
 fn sat_preflight_matches_the_generated_alloy_at_all_declaration_boundaries() {
     let cases = [
         ("signatures", 13, "{enums}"),
-        ("fields", 8, "enum S = Atom"),
-        ("predicates and assertions", 64, "enum S = Atom"),
+        ("fields", 32, "enum S = Atom"),
+        ("predicates and assertions", 128, "enum S = Atom"),
         ("commands", 63, "enum S = Atom"),
     ];
     for (resource, at_limit, prefix) in cases {

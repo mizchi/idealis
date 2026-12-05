@@ -10,6 +10,9 @@ struct Parser {
     tokens: Vec<String>,
     position: usize,
     depth: usize,
+    /// Set when a parameter list just read had a `set`, `lone` or `some`
+    /// parameter.
+    higher_order: bool,
 }
 
 /// Parses a model whose `open`s name modules supplied by the host (by path)
@@ -21,10 +24,11 @@ pub(crate) fn parse_with_modules(
 ) -> Result<Module, Error> {
     let mut loader = Loader {
         modules,
-        loaded: BTreeSet::new(),
+        loaded: BTreeMap::new(),
+        instances: BTreeMap::new(),
         merged: Module::default(),
     };
-    loader.load(None, source)?;
+    loader.load(None, source, &[], None)?;
     let mut module = loader.merged;
     if module.commands.is_empty() {
         return Err(Error::new(
@@ -36,75 +40,263 @@ pub(crate) fn parse_with_modules(
         let fact = signature_fact(&module, &signature, body);
         module.facts.push(fact);
     }
-    resolve_calls(&mut module);
+    resolve_calls(&mut module)?;
     Ok(module)
 }
 
 struct Loader<'a> {
     modules: &'a BTreeMap<String, String>,
-    loaded: BTreeSet<String>,
+    /// Modules without parameters already merged, by path, with the
+    /// instances reachable through their opens.
+    loaded: BTreeMap<String, Reachable>,
+    /// Instances of parameterized modules: (path, arguments) to the prefix
+    /// of their names and the instances reachable through them, themselves
+    /// included.
+    instances: BTreeMap<(String, Vec<String>), (String, Reachable)>,
     merged: Module,
 }
+
+/// The names a module declares, and the arity of each of its fields.
+#[derive(Clone, Default)]
+struct Declared {
+    names: BTreeSet<String>,
+    fields: BTreeMap<String, usize>,
+}
+
+/// Instances reachable through a module's opens, at any depth: Alloy
+/// resolves an unqualified name in every one of them.
+type Reachable = BTreeMap<String, Declared>;
 impl Loader<'_> {
+    fn source(&self, path: &str) -> Result<String, Error> {
+        match self.modules.get(path) {
+            Some(text) => Ok(text.clone()),
+            None => library::source(path).map(str::to_owned).ok_or_else(|| {
+                Error::new(
+                    ErrorKind::Unsupported,
+                    format!("module {path} is neither supplied nor built in"),
+                )
+            }),
+        }
+    }
     /// Loads a module (the root when `path` is `None`) after the modules it
-    /// opens, and merges its declarations.
-    fn load(&mut self, path: Option<&str>, source: &str) -> Result<(), Error> {
+    /// opens and merges its declarations. A parameterized module is loaded
+    /// once per list of `arguments`, its parameters replaced by them and its
+    /// declarations renamed `prefix/name`. Returns the instances reachable
+    /// through it, itself included when it is one.
+    fn load(
+        &mut self,
+        path: Option<&str>,
+        source: &str,
+        arguments: &[String],
+        prefix: Option<&str>,
+    ) -> Result<Reachable, Error> {
+        let mut tokens = tokenize(source)?;
+        expand_total_order(&mut tokens)?;
         let mut parser = Parser {
-            tokens: tokenize(source)?,
+            tokens,
             position: 0,
             depth: 0,
+            higher_order: false,
         };
-        let mut prefixes: BTreeSet<String> = BTreeSet::from(["this".to_owned()]);
+        let here = path.unwrap_or("the model").to_owned();
+        // A qualifier names a module: `None` for one merged into the shared
+        // namespace, `Some(prefix)` for an instance with renamed names.
+        let own = prefix.map(str::to_owned);
+        let mut qualifiers: BTreeMap<String, Option<String>> =
+            BTreeMap::from([("this".to_owned(), own.clone())]);
+        let mut parameters: Vec<(String, bool)> = Vec::new();
         if parser.take("module") {
-            prefixes.insert(parser.name()?);
-            if parser.peek() == "[" {
-                return Err(Error::new(
-                    ErrorKind::Unsupported,
-                    format!("parameterized module {}", path.unwrap_or("")),
-                ));
+            qualifiers.insert(parser.name()?, own.clone());
+            if parser.take("[") {
+                loop {
+                    let exact = parser.take("exactly");
+                    parameters.push((parser.name()?, exact));
+                    if !parser.take(",") {
+                        break;
+                    }
+                }
+                parser.expect("]")?;
             }
         }
+        // The model's own parameters are new top-level signatures (Alloy).
+        let own_parameters = path.is_none() && arguments.is_empty();
+        let arguments: Vec<String> = if own_parameters {
+            parameters.iter().map(|(name, _)| name.clone()).collect()
+        } else {
+            arguments.to_vec()
+        };
+        let arguments = arguments.as_slice();
+        if parameters.len() != arguments.len() {
+            return Err(Error::new(
+                if arguments.is_empty() {
+                    ErrorKind::Unsupported
+                } else {
+                    ErrorKind::Type
+                },
+                format!(
+                    "module {here} takes {} signatures, opened with {}",
+                    parameters.len(),
+                    arguments.len()
+                ),
+            ));
+        }
+        let substitution: BTreeMap<String, String> = parameters
+            .iter()
+            .map(|(name, _)| name.clone())
+            .zip(arguments.iter().cloned())
+            .collect();
+        for ((_, exact), argument) in parameters.iter().zip(arguments) {
+            if *exact {
+                self.merged.exact_signatures.insert(argument.clone());
+            }
+        }
+        // Names of the instances opened here, for unqualified references.
+        let mut visible = Reachable::new();
         while parser.take("open") {
             let opened = parser.name()?;
-            if parser.peek() == "[" {
-                return Err(Error::new(
-                    ErrorKind::Unsupported,
-                    format!("parameterized module {opened}"),
-                ));
+            let mut opened_arguments = Vec::new();
+            if parser.take("[") {
+                loop {
+                    let argument = parser.name()?;
+                    opened_arguments.push(qualify(&argument, &qualifiers, &substitution));
+                    if !parser.take(",") {
+                        break;
+                    }
+                }
+                parser.expect("]")?;
             }
-            if parser.take("as") {
-                prefixes.insert(parser.name()?);
-            }
-            prefixes.insert(opened.clone());
-            if self.loaded.insert(opened.clone()) {
-                let text = match self.modules.get(&opened) {
-                    Some(text) => text.as_str(),
-                    None => library::source(&opened).ok_or_else(|| {
-                        Error::new(
-                            ErrorKind::Unsupported,
-                            format!("module {opened} is neither supplied nor built in"),
-                        )
-                    })?,
+            let alias = if parser.take("as") {
+                Some(parser.name()?)
+            } else {
+                None
+            };
+            let qualifier = if opened_arguments.is_empty() {
+                let reachable = match self.loaded.get(&opened) {
+                    Some(found) => found.clone(),
+                    None => {
+                        // Claimed before loading, so a cycle stops here.
+                        self.loaded.insert(opened.clone(), Reachable::new());
+                        let text = self.source(&opened)?;
+                        let reachable = self.load(Some(&opened), &text, &[], None)?;
+                        self.loaded.insert(opened.clone(), reachable.clone());
+                        reachable
+                    }
                 };
-                self.load(Some(&opened), text)?;
+                visible.extend(reachable);
+                None
+            } else {
+                let key = (opened.clone(), opened_arguments.clone());
+                let (instance, reachable) = match self.instances.get(&key) {
+                    Some(found) => found.clone(),
+                    None => {
+                        let taken = |candidate: &str| {
+                            self.instances.values().any(|(other, _)| other == candidate)
+                        };
+                        let mut instance = alias.clone().unwrap_or_else(|| opened.clone());
+                        if taken(&instance) {
+                            instance = format!("{opened}[{}]", opened_arguments.join(","));
+                        }
+                        let text = self.source(&opened)?;
+                        let reachable =
+                            self.load(Some(&opened), &text, &opened_arguments, Some(&instance))?;
+                        self.instances
+                            .insert(key, (instance.clone(), reachable.clone()));
+                        (instance, reachable)
+                    }
+                };
+                visible.extend(reachable);
+                Some(instance)
+            };
+            qualifiers.insert(opened.clone(), qualifier.clone());
+            if let Some(alias) = alias {
+                qualifiers.insert(alias, qualifier);
             }
         }
-        // `alias/Name`, `path/Name` and `this/Name` all name `Name`: the
-        // merged module has one namespace.
-        for token in &mut parser.tokens[parser.position..] {
-            if let Some((prefix, name)) = token.rsplit_once('/')
-                && prefixes.contains(prefix)
-            {
-                *token = name.to_owned();
+        // First pass: qualified names and parameters. Parsing it tells the
+        // names this module declares.
+        let body_start = parser.position;
+        if own_parameters {
+            for (name, _) in parameters.iter().rev() {
+                let declaration = ["sig", name, "{", "}"].map(str::to_owned);
+                parser.tokens.splice(body_start..body_start, declaration);
+            }
+        }
+        for token in &mut parser.tokens[body_start..] {
+            *token = qualify(token, &qualifiers, &substitution);
+        }
+        let declared = declared_names(
+            &Parser {
+                tokens: parser.tokens.clone(),
+                position: body_start,
+                depth: 0,
+                higher_order: false,
+            }
+            .module()?,
+        );
+        // Second pass: an instance renames what it declares; an unqualified
+        // name declared by one reachable instance (and not here) is that one's.
+        let body = parser.tokens.split_off(body_start);
+        for token in body {
+            if token.contains('/') {
+                parser.tokens.push(token);
+                continue;
+            }
+            if declared.names.contains(token.as_str()) {
+                parser.tokens.push(match prefix {
+                    Some(prefix) => format!("{prefix}/{token}"),
+                    None => token,
+                });
+                continue;
+            }
+            let owners: Vec<(&String, &Declared)> = visible
+                .iter()
+                .filter(|(_, names)| names.names.contains(token.as_str()))
+                .collect();
+            let arities: BTreeSet<Option<&usize>> = owners
+                .iter()
+                .map(|(_, names)| names.fields.get(token.as_str()))
+                .collect();
+            match owners.as_slice() {
+                [] => parser.tokens.push(token),
+                [(owner, _)] => parser.tokens.push(format!("{owner}/{token}")),
+                // Fields of one arity: Alloy keeps the one whose owner the
+                // other side of the join can be. Their union joins the same,
+                // because the other fields' owners are other signatures.
+                _ if arities.len() == 1 && !arities.contains(&None) => {
+                    parser.tokens.push("(".to_owned());
+                    for (index, (owner, _)) in owners.iter().enumerate() {
+                        if index > 0 {
+                            parser.tokens.push("+".to_owned());
+                        }
+                        parser.tokens.push(format!("{owner}/{token}"));
+                    }
+                    parser.tokens.push(")".to_owned());
+                }
+                _ => {
+                    return Err(Error::new(
+                        ErrorKind::Unsupported,
+                        format!(
+                            "{token} is declared by several opened modules; qualify it (Alloy picks by type)"
+                        ),
+                    ));
+                }
             }
         }
         let module = parser.module()?;
-        self.merge(path, module)
+        let origin = match prefix {
+            Some(prefix) if Some(prefix) != path => format!("{here} as {prefix}"),
+            _ => here,
+        };
+        self.merge(path.is_none(), &origin, module)?;
+        if let Some(prefix) = prefix {
+            visible.insert(prefix.to_owned(), declared);
+        }
+        Ok(visible)
     }
-    fn merge(&mut self, path: Option<&str>, module: Module) -> Result<(), Error> {
-        let here = path.unwrap_or("the model");
+    fn merge(&mut self, root: bool, here: &str, module: Module) -> Result<(), Error> {
         let claim = |merged: &mut Module, name: &str| -> Result<(), Error> {
-            if let Some(other) = merged.origins.get(name) {
+            // Duplicates within one module are the type checker's to report.
+            if let Some(other) = merged.origins.get(name).filter(|other| *other != here) {
                 return Err(Error::new(
                     ErrorKind::Type,
                     format!("{name} is declared in both {other} and {here}"),
@@ -129,7 +321,7 @@ impl Loader<'_> {
         merged.signature_facts.extend(module.signature_facts);
         merged.predicates.extend(module.predicates);
         merged.assertions.extend(module.assertions);
-        if path.is_none() {
+        if root {
             merged.commands = module.commands;
             // Only declarations of opened modules keep an origin.
             merged.origins.retain(|_, origin| origin != "the model");
@@ -142,6 +334,79 @@ impl Loader<'_> {
         }
         .check_limits()
     }
+}
+
+/// `alias/Name`, `path/Name` and `this/Name` name `Name` in a module merged
+/// into the shared namespace and `prefix/Name` in an instance; a parameter
+/// names its argument.
+fn qualify(
+    token: &str,
+    qualifiers: &BTreeMap<String, Option<String>>,
+    substitution: &BTreeMap<String, String>,
+) -> String {
+    if let Some((qualifier, name)) = token.rsplit_once('/')
+        && let Some(prefix) = qualifiers.get(qualifier)
+    {
+        return match prefix {
+            Some(prefix) => format!("{prefix}/{name}"),
+            None => substitution
+                .get(name)
+                .cloned()
+                .unwrap_or_else(|| name.to_owned()),
+        };
+    }
+    substitution
+        .get(token)
+        .cloned()
+        .unwrap_or_else(|| token.to_owned())
+}
+
+/// The signature, field, pred/fun and assertion names a module declares.
+fn declared_names(module: &Module) -> Declared {
+    Declared {
+        names: module
+            .signatures
+            .iter()
+            .map(|signature| signature.name.clone())
+            .chain(module.fields.iter().map(|field| field.name.clone()))
+            .chain(module.predicates.keys().cloned())
+            .chain(module.assertions.keys().cloned())
+            .collect(),
+        fields: module
+            .fields
+            .iter()
+            .map(|field| (field.name.clone(), field.columns.len() + 1))
+            .collect(),
+    }
+}
+
+/// Alloy's built-in `pred/totalOrder[elem, first, next]`, expanded where it
+/// is called: `next` orders `elem` in one chain from `first`.
+fn expand_total_order(tokens: &mut Vec<String>) -> Result<(), Error> {
+    while let Some(start) = tokens.iter().position(|token| token == "pred/totalOrder") {
+        let arguments = tokens.get(start + 1..start + 8);
+        let Some([open, elem, comma, first, comma2, next, close]) = arguments else {
+            return Err(Error::new(
+                ErrorKind::Unsupported,
+                "pred/totalOrder needs three names",
+            ));
+        };
+        if open != "[" || comma != "," || comma2 != "," || close != "]" {
+            return Err(Error::new(
+                ErrorKind::Unsupported,
+                "pred/totalOrder needs three names",
+            ));
+        }
+        let (e, f, n) = (elem, first, next);
+        let expansion = tokenize(&format!(
+            "((no {e} and no {f} and no {n}) or (one {f} and {f} in {e} and {n} in {e} -> {e} \
+             and no {n}.{f} and (all totalOrder_x: {e} - {f} | one {n}.totalOrder_x) \
+             and (all totalOrder_x: {e} | lone totalOrder_x.{n} and totalOrder_x not in totalOrder_x.^{n}) \
+             and {e} in {f}.*{n}))"
+        ))?;
+        tokens.splice(start..start + 8, expansion);
+    }
+    Ok(())
 }
 
 fn tokenize(source: &str) -> Result<Vec<String>, Error> {
@@ -188,7 +453,7 @@ fn tokenize(source: &str) -> Result<Vec<String>, Error> {
                 }
             }
         } else if let Some(operator) = [
-            "<=>", "=>", "=<", "<=", ">=", "->", "<:", ":>", "&&", "||", "!=", "!in",
+            "<=>", "=>", "=<", "<=", ">=", "->", "<:", ":>", "&&", "||", "!=", "!in", "++",
         ]
         .into_iter()
         .find(|operator| source[position..].starts_with(operator))
@@ -218,7 +483,7 @@ fn tokenize(source: &str) -> Result<Vec<String>, Error> {
 /// else is the box join `b.(a.e)`; `a.P[b]` is `P[a, b]` and `p.f` is `f[p]`
 /// for a pred/fun with parameters; `run P` with parameters is
 /// `some params | P[params]`.
-fn resolve_calls(module: &mut Module) {
+fn resolve_calls(module: &mut Module) -> Result<(), Error> {
     let arities: std::collections::BTreeMap<String, usize> = module
         .predicates
         .iter()
@@ -242,6 +507,15 @@ fn resolve_calls(module: &mut Module) {
         command.body = match body {
             Expr::Name(name)
                 if command.kind == Kind::Run
+                    && module.predicates.get(&name).is_some_and(|p| p.higher_order) =>
+            {
+                return Err(Error::new(
+                    ErrorKind::Unsupported,
+                    format!("run of {name}, whose set, lone or some parameters it would quantify"),
+                ));
+            }
+            Expr::Name(name)
+                if command.kind == Kind::Run
                     && arities.get(&name).is_some_and(|arity| *arity > 0) =>
             {
                 let params = module.predicates[&name].params.clone();
@@ -258,6 +532,53 @@ fn resolve_calls(module: &mut Module) {
             body => resolve(body),
         };
     }
+    Ok(())
+}
+/// Replaces the free occurrences of `name` with `value`. A binder of the
+/// same name shadows it; `name[args]` becomes the box join on `value`.
+fn substitute(expression: Expr, name: &str, value: &Expr) -> Expr {
+    let go = |expression: Expr| substitute(expression, name, value);
+    match expression {
+        Expr::Name(found) if found == name => value.clone(),
+        Expr::Name(_) | Expr::Number(_) => expression,
+        Expr::Apply(found, arguments) if found == name => arguments
+            .into_iter()
+            .map(go)
+            .fold(value.clone(), |joined, argument| {
+                Expr::Binary(Binary::Join, Box::new(argument), Box::new(joined))
+            }),
+        Expr::Apply(found, arguments) => {
+            Expr::Apply(found, arguments.into_iter().map(go).collect())
+        }
+        Expr::Block(expressions) => Expr::Block(expressions.into_iter().map(go).collect()),
+        Expr::Unary(operator, child) => Expr::Unary(operator, Box::new(go(*child))),
+        Expr::Binary(operator, left, right) => {
+            Expr::Binary(operator, Box::new(go(*left)), Box::new(go(*right)))
+        }
+        Expr::Conditional(test, yes, no) => {
+            Expr::Conditional(Box::new(go(*test)), Box::new(go(*yes)), Box::new(go(*no)))
+        }
+        Expr::Quantified(quantifier, declarations, body) => {
+            let mut shadowed = false;
+            let declarations = declarations
+                .into_iter()
+                .map(|declaration| {
+                    let domain = if shadowed {
+                        declaration.domain
+                    } else {
+                        go(declaration.domain)
+                    };
+                    shadowed |= declaration.names.iter().any(|bound| bound == name);
+                    Declaration {
+                        domain,
+                        ..declaration
+                    }
+                })
+                .collect();
+            let body = if shadowed { *body } else { go(*body) };
+            Expr::Quantified(quantifier, declarations, Box::new(body))
+        }
+    }
 }
 /// Integer functions that are calls rather than box joins (plan 0082).
 pub(crate) const BUILTINS: [&str; 6] = ["plus", "minus", "mul", "div", "rem", "negate"];
@@ -265,8 +586,18 @@ fn resolve(expression: Expr, arities: &std::collections::BTreeMap<String, usize>
     let go = |expression: Expr| resolve(expression, arities);
     match expression {
         Expr::Apply(name, arguments) => {
-            let arguments: Vec<Expr> = arguments.into_iter().map(go).collect();
-            if arities.contains_key(&name) || BUILTINS.contains(&name.as_str()) {
+            let mut arguments: Vec<Expr> = arguments.into_iter().map(go).collect();
+            if let Some(&arity) = arities.get(&name)
+                && arguments.len() > arity
+            {
+                // `f[a, b]` with a one-parameter fun is `f[a][b]`: the rest
+                // box-join the fun's value.
+                let rest = arguments.split_off(arity);
+                rest.into_iter()
+                    .fold(Expr::Apply(name, arguments), |joined, argument| {
+                        Expr::Binary(Binary::Join, Box::new(argument), Box::new(joined))
+                    })
+            } else if arities.contains_key(&name) || BUILTINS.contains(&name.as_str()) {
                 Expr::Apply(name, arguments)
             } else {
                 arguments
@@ -539,6 +870,11 @@ impl Parser {
             if self.take(";") {
                 continue;
             }
+            // `private` only hides a name from other modules; opened modules
+            // share one namespace or are renamed whole, so it changes nothing.
+            if self.take("private") {
+                continue;
+            }
             if ["sig", "one", "lone", "some", "abstract"].contains(&self.peek()) {
                 let abstract_ = self.take("abstract");
                 let mult = self.mult(Mult::Set);
@@ -567,6 +903,7 @@ impl Parser {
                 self.expect("{")?;
                 let first = module.fields.len();
                 while !self.take("}") {
+                    self.take("private");
                     let var = self.take("var");
                     let mut names = vec![self.name()?];
                     while self.take(",") {
@@ -684,6 +1021,7 @@ impl Parser {
                     self.expect("pred")?;
                 }
                 let name = self.name()?;
+                self.higher_order = false;
                 let params = if self.take("[") {
                     if self.take("]") {
                         Vec::new()
@@ -713,6 +1051,7 @@ impl Parser {
                     params,
                     body,
                     function,
+                    higher_order: self.higher_order,
                 };
                 if module.predicates.insert(name, predicate).is_some() {
                     return Err(Error::new(ErrorKind::Type, "duplicate predicate"));
@@ -865,13 +1204,14 @@ impl Parser {
             }
             self.expect(":")?;
             if parameters {
+                // Calls bind the argument's value whatever the multiplicity;
+                // only `run P` cares, and refuses such a pred.
                 if ["set", "lone", "some"].contains(&self.peek()) {
-                    return Err(Error::new(
-                        ErrorKind::Unsupported,
-                        "parameters other than one",
-                    ));
+                    self.position += 1;
+                    self.higher_order = true;
+                } else {
+                    self.take("one");
                 }
-                self.take("one");
             }
             let domain = self.expression(0)?;
             declarations.push(Declaration {
@@ -936,8 +1276,13 @@ impl Parser {
                     _ => Quantifier::Lone,
                 };
                 let declarations = self.declarations(false)?;
-                self.expect("|")?;
-                Expr::Quantified(quantifier, declarations, Box::new(self.expression(0)?))
+                let body = if self.peek() == "{" {
+                    self.block()?
+                } else {
+                    self.expect("|")?;
+                    self.expression(0)?
+                };
+                Expr::Quantified(quantifier, declarations, Box::new(body))
             } else {
                 let operator = match word.as_str() {
                     "no" => Unary::No,
@@ -948,6 +1293,32 @@ impl Parser {
                 };
                 Expr::Unary(operator, Box::new(self.expression(7)?))
             }
+        } else if self.take("let") {
+            // `let a = e, b = f | body` (or `{ body }`) is substitution:
+            // later bindings and the body see earlier ones.
+            let mut bindings: Vec<(String, Expr)> = Vec::new();
+            loop {
+                let name = self.name()?;
+                self.expect("=")?;
+                let mut value = self.expression(1)?;
+                for (bound, earlier) in &bindings {
+                    value = substitute(value, bound, earlier);
+                }
+                bindings.push((name, value));
+                if !self.take(",") {
+                    break;
+                }
+            }
+            let mut body = if self.peek() == "{" {
+                self.block()?
+            } else {
+                self.expect("|")?;
+                self.expression(0)?
+            };
+            for (name, value) in bindings.iter().rev() {
+                body = substitute(body, name, value);
+            }
+            body
         } else if self.take("not") || self.take("!") {
             Expr::Unary(Unary::Not, Box::new(self.expression(5)?))
         } else if ["always", "eventually", "after"].contains(&self.peek()) {
@@ -1042,10 +1413,12 @@ impl Parser {
                 }
                 "+" => (Binary::Union, 8, false),
                 "-" => (Binary::Difference, 8, false),
-                "&" => (Binary::Intersection, 9, false),
-                "->" => (Binary::Product, 10, true),
-                "<:" => (Binary::Domain, 11, false),
-                ":>" => (Binary::Range, 12, false),
+                // Alloy: `+ -` < `++` < `&` < `->` < `<:` < `:>` < `.`.
+                "++" => (Binary::Override, 9, false),
+                "&" => (Binary::Intersection, 10, false),
+                "->" => (Binary::Product, 11, true),
+                "<:" => (Binary::Domain, 12, false),
+                ":>" => (Binary::Range, 13, false),
                 "." => (Binary::Join, 14, false),
                 _ => break,
             };

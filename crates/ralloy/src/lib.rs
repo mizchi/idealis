@@ -59,14 +59,17 @@ pub struct DeclarationCounts {
 }
 
 impl DeclarationCounts {
-    /// Check the same declaration limits used by the Alloy parser.
+    /// Bounds on declarations, so a hostile source cannot make type
+    /// checking and lowering unbounded. Signatures stay at 16: the type
+    /// masks give each one a bit. Alloy's own models declare up to 11
+    /// fields and 75 preds.
     pub fn check_limits(&self) -> Result<(), Error> {
         for (count, limit, declarations) in [
             (self.signatures, 16, "signatures"),
-            (self.fields, 8, "fields"),
+            (self.fields, 32, "fields"),
             (
                 self.predicates_and_assertions,
-                64,
+                128,
                 "predicates and assertions",
             ),
             (self.commands, 64, "commands"),
