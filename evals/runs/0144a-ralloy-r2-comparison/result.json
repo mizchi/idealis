@@ -1,0 +1,436 @@
+{
+  "status": "complete",
+  "plan": "0144a-ralloy-sat-staged-symmetry-breaking",
+  "decision": "void",
+  "maxLoad": [
+    6.4716796875,
+    28.67822265625,
+    24.89013671875,
+    12.85302734375
+  ],
+  "loadCeiling": 8,
+  "rejected": [
+    "core-cardinality-formulas",
+    "core-dag-closure",
+    "core-dense-graph",
+    "core-exact-scopes",
+    "core-graph-cycles",
+    "core-iff-implies",
+    "core-multiplicity",
+    "core-pigeonhole",
+    "core-preds",
+    "core-quantifiers",
+    "core-restrictions"
+  ],
+  "runs": [
+    "evals/runs/0144a-ralloy-r2-baseline-development",
+    "evals/runs/0144a-ralloy-r2-candidate-development",
+    "evals/runs/0144a-ralloy-r2-candidate-confirmation",
+    "evals/runs/0144a-ralloy-r2-baseline-confirmation"
+  ],
+  "rows": [
+    {
+      "name": "core-cardinality-formulas",
+      "baselineNs": 6222.13811728395,
+      "candidateNs": 14774.89590212048,
+      "developmentRatio": 2.3745689381401784,
+      "confirmationRatio": 1.0910897283202134,
+      "confidenceIntervals": [
+        {
+          "confidence_level": 0.95,
+          "lower_bound": 6194.043479179089,
+          "upper_bound": 6288.216993439377
+        },
+        {
+          "confidence_level": 0.95,
+          "lower_bound": 13511.018926553672,
+          "upper_bound": 16128.317588462683
+        },
+        {
+          "confidence_level": 0.95,
+          "lower_bound": 6589.856361818029,
+          "upper_bound": 6715.060804558791
+        },
+        {
+          "confidence_level": 0.95,
+          "lower_bound": 6089.0457228433725,
+          "upper_bound": 6123.175627817129
+        }
+      ],
+      "requiredRatio": 1.1,
+      "accepted": false
+    },
+    {
+      "name": "core-dag-closure",
+      "baselineNs": 100808.11403508772,
+      "candidateNs": 227777.01118326117,
+      "developmentRatio": 2.2595106888318544,
+      "confirmationRatio": 1.07812262253551,
+      "confidenceIntervals": [
+        {
+          "confidence_level": 0.95,
+          "lower_bound": 100557.50497076023,
+          "upper_bound": 101384.41428571429
+        },
+        {
+          "confidence_level": 0.95,
+          "lower_bound": 219788.52123015875,
+          "upper_bound": 248353.91921768707
+        },
+        {
+          "confidence_level": 0.95,
+          "lower_bound": 103537.33763586957,
+          "upper_bound": 105422.96580218663
+        },
+        {
+          "confidence_level": 0.95,
+          "lower_bound": 97094.74304267162,
+          "upper_bound": 98006.94976452118
+        }
+      ],
+      "requiredRatio": 1.1,
+      "accepted": false
+    },
+    {
+      "name": "core-dense-graph",
+      "baselineNs": 105466.34277777778,
+      "candidateNs": 254884.23553240742,
+      "developmentRatio": 2.416735318768564,
+      "confirmationRatio": 1.0589954862163222,
+      "confidenceIntervals": [
+        {
+          "confidence_level": 0.95,
+          "lower_bound": 105160.15151515152,
+          "upper_bound": 105720.36653439153
+        },
+        {
+          "confidence_level": 0.95,
+          "lower_bound": 230737.21296296298,
+          "upper_bound": 264108.57314814813
+        },
+        {
+          "confidence_level": 0.95,
+          "lower_bound": 109101.49147727274,
+          "upper_bound": 111141.66309400825
+        },
+        {
+          "confidence_level": 0.95,
+          "lower_bound": 103268.53729977117,
+          "upper_bound": 105345.41109253066
+        }
+      ],
+      "requiredRatio": 1.1,
+      "accepted": false
+    },
+    {
+      "name": "core-exact-scopes",
+      "baselineNs": 6458.195999902018,
+      "candidateNs": 14872.40070995313,
+      "developmentRatio": 2.3028723052348936,
+      "confirmationRatio": 1.0278763101393118,
+      "confidenceIntervals": [
+        {
+          "confidence_level": 0.95,
+          "lower_bound": 6421.466163694558,
+          "upper_bound": 6631.45042866941
+        },
+        {
+          "confidence_level": 0.95,
+          "lower_bound": 13656.245762928827,
+          "upper_bound": 15575.145569821732
+        },
+        {
+          "confidence_level": 0.95,
+          "lower_bound": 6407.110241180706,
+          "upper_bound": 6445.273038156947
+        },
+        {
+          "confidence_level": 0.95,
+          "lower_bound": 6207.220440928665,
+          "upper_bound": 6312.87749017038
+        }
+      ],
+      "requiredRatio": 1.1,
+      "accepted": false
+    },
+    {
+      "name": "core-graph-cycles",
+      "baselineNs": 9528.628632264528,
+      "candidateNs": 24668.114289346555,
+      "developmentRatio": 2.5888420297773793,
+      "confirmationRatio": 1.0147505294869195,
+      "confidenceIntervals": [
+        {
+          "confidence_level": 0.95,
+          "lower_bound": 9498.368612224449,
+          "upper_bound": 9579.036042673582
+        },
+        {
+          "confidence_level": 0.95,
+          "lower_bound": 21613.17510160264,
+          "upper_bound": 27127.626424501424
+        },
+        {
+          "confidence_level": 0.95,
+          "lower_bound": 9204.046621182586,
+          "upper_bound": 9227.171215074724
+        },
+        {
+          "confidence_level": 0.95,
+          "lower_bound": 9076.949567723343,
+          "upper_bound": 9095.236227185398
+        }
+      ],
+      "requiredRatio": 1.1,
+      "accepted": false
+    },
+    {
+      "name": "core-iff-implies",
+      "baselineNs": 22179.09406713505,
+      "candidateNs": 53247.91060710988,
+      "developmentRatio": 2.4008154005718634,
+      "confirmationRatio": 0.9871135220722135,
+      "confidenceIntervals": [
+        {
+          "confidence_level": 0.95,
+          "lower_bound": 21952.712412177985,
+          "upper_bound": 22343.1796891633
+        },
+        {
+          "confidence_level": 0.95,
+          "lower_bound": 49829.094736842104,
+          "upper_bound": 57510.99749837557
+        },
+        {
+          "confidence_level": 0.95,
+          "lower_bound": 21525.648423595223,
+          "upper_bound": 21648.37941320693
+        },
+        {
+          "confidence_level": 0.95,
+          "lower_bound": 21800.918007662833,
+          "upper_bound": 21972.133953658093
+        }
+      ],
+      "requiredRatio": 1.1,
+      "accepted": false
+    },
+    {
+      "name": "core-multiplicity",
+      "baselineNs": 55002.98586744639,
+      "candidateNs": 143152.25,
+      "developmentRatio": 2.6026268891108493,
+      "confirmationRatio": 0.966365100528085,
+      "confidenceIntervals": [
+        {
+          "confidence_level": 0.95,
+          "lower_bound": 54949.5730994152,
+          "upper_bound": 55064.310463659145
+        },
+        {
+          "confidence_level": 0.95,
+          "lower_bound": 135410.86373269896,
+          "upper_bound": 150544.82024886878
+        },
+        {
+          "confidence_level": 0.95,
+          "lower_bound": 54958.90435606061,
+          "upper_bound": 55644.25848214286
+        },
+        {
+          "confidence_level": 0.95,
+          "lower_bound": 56293.40178571429,
+          "upper_bound": 57274.82067932068
+        }
+      ],
+      "requiredRatio": 1.1,
+      "accepted": false
+    },
+    {
+      "name": "core-pigeonhole",
+      "baselineNs": 28365.748709122203,
+      "candidateNs": 72841.26136363635,
+      "developmentRatio": 2.5679301509221637,
+      "confirmationRatio": 0.9967956566959524,
+      "confidenceIntervals": [
+        {
+          "confidence_level": 0.95,
+          "lower_bound": 28098.677710843374,
+          "upper_bound": 28513.659136546186
+        },
+        {
+          "confidence_level": 0.95,
+          "lower_bound": 67468.2763047138,
+          "upper_bound": 77346.38579545455
+        },
+        {
+          "confidence_level": 0.95,
+          "lower_bound": 27952.993851457497,
+          "upper_bound": 28672.414617775896
+        },
+        {
+          "confidence_level": 0.95,
+          "lower_bound": 28126.676288487284,
+          "upper_bound": 28177.974397590362
+        }
+      ],
+      "requiredRatio": 1.1,
+      "accepted": false
+    },
+    {
+      "name": "core-preds",
+      "baselineNs": 14042.338247542895,
+      "candidateNs": 35739.06590413943,
+      "developmentRatio": 2.5450936499405996,
+      "confirmationRatio": 0.9919703335827975,
+      "confidenceIntervals": [
+        {
+          "confidence_level": 0.95,
+          "lower_bound": 14018.633165560077,
+          "upper_bound": 14049.181709145429
+        },
+        {
+          "confidence_level": 0.95,
+          "lower_bound": 32785.00522875817,
+          "upper_bound": 39376.56262254902
+        },
+        {
+          "confidence_level": 0.95,
+          "lower_bound": 14107.455037313433,
+          "upper_bound": 14177.479379418695
+        },
+        {
+          "confidence_level": 0.95,
+          "lower_bound": 14173.547324651254,
+          "upper_bound": 14354.200959488273
+        }
+      ],
+      "requiredRatio": 1.1,
+      "accepted": false
+    },
+    {
+      "name": "core-quantifiers",
+      "baselineNs": 12307.530790285658,
+      "candidateNs": 29391.183353139233,
+      "developmentRatio": 2.3880649867102273,
+      "confirmationRatio": 0.9893832147656516,
+      "confidenceIntervals": [
+        {
+          "confidence_level": 0.95,
+          "lower_bound": 12019.008067440174,
+          "upper_bound": 12385.774002900653
+        },
+        {
+          "confidence_level": 0.95,
+          "lower_bound": 27200.74705387205,
+          "upper_bound": 33266.71930415263
+        },
+        {
+          "confidence_level": 0.95,
+          "lower_bound": 12002.512702436277,
+          "upper_bound": 12105.00606376898
+        },
+        {
+          "confidence_level": 0.95,
+          "lower_bound": 12155.267512980627,
+          "upper_bound": 12223.093186253205
+        }
+      ],
+      "requiredRatio": 1.1,
+      "accepted": false
+    },
+    {
+      "name": "core-restrictions",
+      "baselineNs": 14791.871282941596,
+      "candidateNs": 29681.03832004905,
+      "developmentRatio": 2.0065776501366708,
+      "confirmationRatio": 1.0079934882977042,
+      "confidenceIntervals": [
+        {
+          "confidence_level": 0.95,
+          "lower_bound": 14570.57516718107,
+          "upper_bound": 15302.925481334509
+        },
+        {
+          "confidence_level": 0.95,
+          "lower_bound": 22592.263728403213,
+          "upper_bound": 35438.887216431634
+        },
+        {
+          "confidence_level": 0.95,
+          "lower_bound": 14595.141763802294,
+          "upper_bound": 14744.814964157707
+        },
+        {
+          "confidence_level": 0.95,
+          "lower_bound": 14524.723966033966,
+          "upper_bound": 14594.876051282052
+        }
+      ],
+      "requiredRatio": 1.1,
+      "accepted": false
+    },
+    {
+      "name": "core-set-algebra",
+      "baselineNs": 826757.7467948718,
+      "candidateNs": 341477.4319444444,
+      "developmentRatio": 0.41303203177504544,
+      "confirmationRatio": 1.0069370273945626,
+      "confidenceIntervals": [
+        {
+          "confidence_level": 0.95,
+          "lower_bound": 737481.8627622377,
+          "upper_bound": 875458.8815789474
+        },
+        {
+          "confidence_level": 0.95,
+          "lower_bound": 340655.98468137253,
+          "upper_bound": 344255.0389309764
+        },
+        {
+          "confidence_level": 0.95,
+          "lower_bound": 330425.6464397671,
+          "upper_bound": 332381.0344827586
+        },
+        {
+          "confidence_level": 0.95,
+          "lower_bound": 328434.6228448276,
+          "upper_bound": 329417.915229885
+        }
+      ],
+      "requiredRatio": 1.1,
+      "accepted": true
+    },
+    {
+      "name": "core-sig-multiplicity",
+      "baselineNs": 15695.808049494646,
+      "candidateNs": 6755.644921981932,
+      "developmentRatio": 0.43041077596507954,
+      "confirmationRatio": 1.0067501605735638,
+      "confidenceIntervals": [
+        {
+          "confidence_level": 0.95,
+          "lower_bound": 14111.754848456236,
+          "upper_bound": 16397.383767739306
+        },
+        {
+          "confidence_level": 0.95,
+          "lower_bound": 6736.276690391459,
+          "upper_bound": 6803.4029715302495
+        },
+        {
+          "confidence_level": 0.95,
+          "lower_bound": 6476.347118332111,
+          "upper_bound": 6519.162267257039
+        },
+        {
+          "confidence_level": 0.95,
+          "lower_bound": 6449.033231223055,
+          "upper_bound": 6463.027442137509
+        }
+      ],
+      "requiredRatio": 1.1,
+      "accepted": true
+    }
+  ]
+}

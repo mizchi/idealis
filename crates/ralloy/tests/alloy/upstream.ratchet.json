@@ -10,6 +10,7 @@
     "book/appendixA/tube",
     "book/appendixA/undirected",
     "book/appendixE/p300-hotel",
+    "book/appendixE/p303-hotel",
     "book/chapter2/addressBook1a",
     "book/chapter2/addressBook1b",
     "book/chapter2/addressBook1c",
@@ -34,7 +35,9 @@
     "book/chapter5/lists",
     "book/chapter5/sets1",
     "book/chapter6/memory/abstractMemory",
+    "examples/algorithms/dijkstra",
     "examples/algorithms/stable_orient_ring",
+    "examples/systems/lists",
     "examples/systems/marksweepgc"
   ]
 }

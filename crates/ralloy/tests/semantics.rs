@@ -458,3 +458,51 @@ fn thirty_two_fields_and_a_hundred_twenty_eight_preds_are_admitted() {
         "Alloy declaration limit: 129 predicates and assertions exceed the limit of 128"
     );
 }
+
+#[test]
+fn sat_breaks_the_symmetry_of_atoms_when_a_check_is_hard() {
+    // Plan 0144a: eight pigeons in seven holes, injectively, has no
+    // instance. Without breaking the symmetry of the atoms, SAT does not
+    // decide it within this budget.
+    let model = Model::parse(
+        "sig Pigeon { hole: one Hole }
+         sig Hole {}
+         fact { all disj p, q: Pigeon | p.hole != q.hole }
+         check { #Pigeon <= #Hole } for 8 Pigeon, 7 Hole, 5 Int",
+    )
+    .unwrap();
+    let analysis = model.analyze_backend(0, 2_000_000, true).unwrap().unwrap();
+    assert_eq!(
+        analysis.status,
+        Status::NoCounterexample,
+        "{:?}",
+        analysis.stats
+    );
+}
+
+#[test]
+fn sat_stops_within_its_budget_when_the_tuples_outnumber_the_first_slice() {
+    // Plan 0144a: a check SAT does not decide within the budget, padded
+    // with 31 var fields of 8 * 64 tuples in 10 states (158,720 in all):
+    // more than the work SAT first spends without symmetry breaking. The
+    // budget must still bound it.
+    let fields: Vec<String> = (0..31).map(|i| format!("var f{i}: A -> A")).collect();
+    let source = format!(
+        "sig Pigeon {{ hole: one Hole }} sig Hole {{}} sig A {{ {} }}
+         fact {{ all disj p, q: Pigeon | p.hole != q.hole }}
+         check {{ #Pigeon <= #Hole }}
+         for 8 Pigeon, 7 Hole, exactly 8 A, 5 Int, 10 steps",
+        fields.join(", ")
+    );
+    let (sender, receiver) = std::sync::mpsc::channel();
+    std::thread::spawn(move || {
+        let model = Model::parse(&source).unwrap();
+        sender
+            .send(model.analyze_backend(0, 400_000, true).unwrap().unwrap())
+            .unwrap();
+    });
+    let analysis = receiver
+        .recv_timeout(std::time::Duration::from_secs(60))
+        .expect("SAT ran past its budget");
+    assert!(analysis.stats.work <= 400_000, "{:?}", analysis.stats);
+}

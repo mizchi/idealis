@@ -86,7 +86,7 @@ signatureは最大16個、fieldは最大32個、predとassertは合わせて128�
 
 no-counterexampleはスコープ外の証明ではない。no-instanceもスコープ外の不整合を意味しない。未対応、構文・型・scope・protocol違反は`Error`として返し、検査成功へ変換しない。
 
-関係をbit matrixとして評価し、signatureの個数とfieldを列挙する。atom名で区別できないモデルでは、signatureごとに標準のatom名を使う。入れ替えられるatomの重複した枝は、lex-leaderで探索の途中で刈る。`div`・`rem`を含まないモデルのcommandは、まず列挙をwork予算`min(5000, 全体)`で解き、終わらなければ残りの予算で、関係・sigの階層・整数（bitベクトル）をAIGとTseitin変換でCNFにし、ralloyの中のCDCLで解く（0088、0143）。workは両方の合計。workは列挙と式の評価を数え、parserの費用やwall clockの上限ではない。
+関係をbit matrixとして評価し、signatureの個数とfieldを列挙する。atom名で区別できないモデルでは、signatureごとに標準のatom名を使う。入れ替えられるatomの重複した枝は、lex-leaderで探索の途中で刈る。`div`・`rem`を含まないモデルのcommandは、まず列挙をwork予算`min(5000, 全体)`で解き、終わらなければ残りの予算で、関係・sigの階層・整数（bitベクトル）をAIGとTseitin変換でCNFにし、ralloyの中のCDCLで解く（0088、0143）。SATは、まず予算`min(100000, 残り)`で解き、終わらなければ、同じ最上位sigのatomの入れ替えをlex-leaderの制約で断って解き直す（0144a）。workは全段の合計。workは列挙と式の評価を数え、parserの費用やwall clockの上限ではない。
 
 ## nativeとWasm
 

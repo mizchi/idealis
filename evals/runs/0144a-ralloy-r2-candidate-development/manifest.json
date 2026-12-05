@@ -1,0 +1,28 @@
+{
+  "plan": "0144a-ralloy-sat-staged-symmetry-breaking",
+  "stage": "candidate-development",
+  "library": "508d74462+0144a",
+  "binary": {
+    "path": "/private/tmp/claude-501/s/647360820148/0144a/bench-candidate",
+    "sha256": "b46b9dbd7b4245e1a546a514188a0c77cc81071fd3cc035ec83cb1c1e1d24d19"
+  },
+  "benchSource": "e01f08be4338afdc96f78af4602e7b6438250f6ac5c5d05cfcfbafbc25b518b5",
+  "environment": {
+    "cpu": "Apple M3 Pro",
+    "logicalCpus": 12,
+    "os": "25.6.0",
+    "loadAverage": [
+      8.916015625,
+      7.8525390625,
+      7.2578125
+    ],
+    "dedicatedHost": false
+  },
+  "conditions": {
+    "samples": 20,
+    "warmupSeconds": 1,
+    "measurementSeconds": 2,
+    "statistic": "median",
+    "confidence": 0.95
+  }
+}

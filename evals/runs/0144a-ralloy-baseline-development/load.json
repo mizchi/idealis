@@ -1,0 +1,14 @@
+{
+  "intervalMs": 2000,
+  "maxOneMinute": 2.9267578125,
+  "samples": [
+    {
+      "atMs": 0,
+      "oneMinute": 2.9267578125
+    },
+    {
+      "atMs": 383,
+      "oneMinute": 2.9267578125
+    }
+  ]
+}

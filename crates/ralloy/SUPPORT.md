@@ -12,6 +12,7 @@
 - [x] 整数: リテラル、`#e`、`plus`などの算術、比較。Int型の関係は値の和になり、bit幅の2の補数で桁あふれする（0082）。
 - [x] `条件 implies 値 else 値` は、同じ種類の式または同じ項数の関係から値を選ぶ。有限列挙と SAT が同じ結果を返し、反例を評価器で再検査する。[条件式のテスト](tests/semantics.rs)。
 - [x] 入れ替えられるatomの対称性を、lex-leaderで探索の途中で除く。2列以上のfieldとsubset sigも扱う（0083、0084）。
+- [x] SATでも、小さな予算で決まらないcommandには、lex-leaderの制約で対称性を断つ（0144a）。
 - [x] `div`・`rem`を含まないモデルのcommandは、列挙を5000 workまで試し、決まらなければ残りの予算で関係・階層・整数をSATへ符号化してralloy内のCDCLで解く（0085、0086、0088、0143）。
 - [x] 時相（Alloy 6）: fieldの`var`、`always`・`eventually`・`after`、prime、`N steps`（既定10）。長さstepsのlassoをSATへ展開して解き、traceを評価器で検査し直す。時相の演算子のないfactとcommandは最初の状態で、fieldの宣言は全状態で成り立つ（0090）。
 - [x] 宣言の依存（`outline`）と lint: 未使用の assert・sig・field、前提を満たす構造がない check（`vacuous-premise`）、予算内に決まらない前提（`premise-unknown`）。前提は最上位の`implies`だけを見る。[テスト](tests/outline.rs)

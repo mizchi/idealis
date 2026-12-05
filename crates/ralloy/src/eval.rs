@@ -135,7 +135,7 @@ pub(crate) struct Budget {
 }
 impl Budget {
     pub fn tick(&mut self) -> Result<(), ()> {
-        if self.stats.work == self.limit {
+        if self.stats.work >= self.limit {
             return Err(());
         }
         self.stats.work += 1;
