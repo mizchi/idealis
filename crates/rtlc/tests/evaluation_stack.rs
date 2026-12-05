@@ -6,6 +6,7 @@ const REQUIRED_STACK: usize = if cfg!(debug_assertions) {
     2 * 1024 * 1024
 };
 const NESTING_LIMIT: &str = "error protocol: Safety evaluation nesting exceeds 256";
+const INITIAL_INVARIANT_BUDGET: &str = "bounded reason=evaluation states=1 generated=1";
 
 fn complete(work: u64) -> String {
     format!("complete reason=- states=1 generated=2 work={work}")
@@ -97,7 +98,7 @@ fn forwarded_function_applications_reach_the_nesting_limit_within_the_required_s
 
 #[test]
 fn nested_updates_reach_the_nesting_limit_within_the_required_stack() {
-    assert_boundary("update", 243, 291);
+    assert_boundary("update", 243, 260);
 }
 
 #[test]
@@ -113,6 +114,38 @@ fn action_steps_reach_the_nesting_limit_within_the_required_stack() {
 #[test]
 fn recorded_nested_records_hit_at_the_nesting_limit_within_the_required_stack() {
     assert_boundary("record-hit", 249, 1_612);
+}
+
+fn closed_function_outcome(padding: usize) -> String {
+    stack_programs::on_stack(
+        REQUIRED_STACK,
+        stack_programs::closed_function_references(padding, 100),
+    )
+}
+
+#[test]
+fn a_closed_function_body_keeps_its_nesting_limit_after_an_earlier_reference() {
+    assert!(closed_function_outcome(143).starts_with("complete"));
+    assert_eq!(closed_function_outcome(144), NESTING_LIMIT);
+}
+
+#[test]
+fn a_head_warmed_from_a_recursive_caller_keeps_the_recursive_limit_for_later_references() {
+    let outcome = |warm: bool| {
+        stack_programs::on_stack(
+            REQUIRED_STACK,
+            stack_programs::recursive_head_references(warm, 150),
+        )
+    };
+    assert_eq!(
+        outcome(false),
+        "bounded reason=evaluation states=0 generated=0 work=7"
+    );
+    assert!(
+        outcome(true).starts_with("bounded reason=evaluation states=0 generated=0"),
+        "{}",
+        outcome(true)
+    );
 }
 
 #[test]
@@ -143,6 +176,100 @@ fn a_recorded_let_succeeds_in_a_position_too_deep_to_evaluate_it() {
         ),
         complete(42)
     );
+}
+
+#[test]
+fn a_warmed_head_is_refused_at_the_depths_a_cold_evaluation_refuses() {
+    let outcome = |warm: bool, padding: usize| {
+        stack_programs::on_stack(
+            REQUIRED_STACK,
+            stack_programs::domain_head_references(warm, padding),
+        )
+    };
+    assert!(outcome(false, 251).starts_with("complete"));
+    assert_eq!(outcome(false, 252), NESTING_LIMIT);
+    for padding in 240..=256 {
+        let cold = outcome(false, padding);
+        let warm = outcome(true, padding);
+        assert_eq!(
+            warm == NESTING_LIMIT,
+            cold == NESTING_LIMIT,
+            "{padding}: cold {cold}, warm {warm}"
+        );
+    }
+}
+
+#[test]
+fn a_scalar_head_rechecks_its_closed_body_at_a_deeper_position() {
+    assert_closed_head_boundary(false);
+}
+
+#[test]
+fn a_lazy_head_rechecks_its_domain_at_a_deeper_position() {
+    assert_closed_head_boundary(true);
+}
+
+#[test]
+fn closed_heads_are_reused_at_the_same_or_a_shallower_position() {
+    for lazy in [false, true] {
+        let work =
+            |warm, padding| closed_work(stack_programs::closed_head_reads(lazy, warm, padding));
+        let once = work(None, 21);
+        let expected = if lazy { 2 } else { 1 };
+        assert_eq!(work(Some(21), 21) - once, expected, "lazy: {lazy}");
+        assert_eq!(work(Some(21), 0) - once, expected, "lazy: {lazy}");
+    }
+}
+
+fn assert_closed_head_boundary(lazy: bool) {
+    for warm in [None, Some(0)] {
+        let run = |padding| {
+            stack_programs::on_stack(
+                REQUIRED_STACK,
+                stack_programs::closed_head_reads(lazy, warm, padding),
+            )
+        };
+        let accepted = run(21);
+        assert!(accepted.starts_with("complete "), "{warm:?}: {accepted}");
+        assert_eq!(run(22), NESTING_LIMIT, "warm padding {warm:?}");
+    }
+}
+
+#[test]
+fn a_forwarded_lazy_head_rechecks_its_domain_at_greater_total_nesting() {
+    let run = |same_head, padding| {
+        stack_programs::on_stack(
+            REQUIRED_STACK,
+            stack_programs::forwarded_head_reads(
+                stack_programs::ForwardedHeadDepth::Domain,
+                same_head,
+                padding,
+            ),
+        )
+    };
+    for same_head in [false, true] {
+        assert_eq!(without_work(&run(same_head, 4)), without_work(&complete(0)));
+        assert_eq!(without_work(&run(same_head, 5)), INITIAL_INVARIANT_BUDGET);
+    }
+}
+
+#[test]
+fn a_reused_lazy_head_applies_its_body_at_the_callers_forwarded_depth() {
+    let program = |same_head, padding| {
+        stack_programs::forwarded_head_reads(
+            stack_programs::ForwardedHeadDepth::Body,
+            same_head,
+            padding,
+        )
+    };
+    let cold = closed_work(program(false, 3));
+    let reused = closed_work(program(true, 3));
+    assert!(reused < cold, "reused work {reused}, cold work {cold}");
+
+    for same_head in [false, true] {
+        let rejected = stack_programs::on_stack(REQUIRED_STACK, program(same_head, 4));
+        assert_eq!(without_work(&rejected), INITIAL_INVARIANT_BUDGET);
+    }
 }
 
 #[test]

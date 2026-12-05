@@ -1,0 +1,12 @@
+free-GiB 49
+portable-test exit 0
+free-GiB 49
+safety-test exit 0
+free-GiB 49
+wasm-test exit 0
+free-GiB 49
+check exit 0
+free-GiB 49
+support-check exit 0
+finished
+check-after-docs exit 0

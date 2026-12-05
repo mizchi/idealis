@@ -1,0 +1,14 @@
+     Running tests/set_as_fun.rs (target/debug/build/rtla-compiler/3a34fce07d470705/out/set_as_fun-3a34fce07d470705)
+test closed_function_controls_keep_their_responses_and_work ... FAILED
+thread 'closed_function_controls_keep_their_responses_and_work' (315798445) panicked at tests/set_as_fun.rs:421:9:
+assertion `left == right` failed: a definition that reads state follows the state
+  left: "error protocol: Function argument is outside its domain"
+test result: FAILED. 14 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.09s
+error: test failed, to rerun pass `--test set_as_fun`
+     Running tests/evaluation_stack.rs (target/debug/build/rtlc/51df5cddf13f304b/out/evaluation_stack-51df5cddf13f304b)
+test result: ok. 19 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.03s
+     Running unittests src/lib.rs (target/debug/build/rtlc/91da3cc284ddf6cd/out/rtlc-91da3cc284ddf6cd)
+test safety_definition_tests::a_definition_that_reads_state_or_its_frame_is_not_closed ... FAILED
+thread 'safety_definition_tests::a_definition_that_reads_state_or_its_frame_is_not_closed' (315799492) panicked at src/safety_definition_tests.rs:3698:9:
+test result: FAILED. 140 passed; 1 failed; 0 ignored; 0 measured; 57 filtered out; finished in 0.53s
+error: test failed, to rerun pass `--lib`

@@ -4,6 +4,7 @@ import { after, test } from "node:test";
 import {
   boundaryCells,
   closedCells,
+  closedFunctionHead,
   closedShapes,
   closedSubject,
   closedTwin,
@@ -13,6 +14,8 @@ import {
   letCells,
   parallelCell,
   refusalCells,
+  setAsFunReference,
+  setAsFunReferenceBefore,
   sharingCells,
   sharingWork,
 } from "../../evals/experiments/call-by-need/sources.js";
@@ -226,8 +229,12 @@ for (const path of paths) {
     });
 }
 
-const completedWork = async (path: Path, input: Input): Promise<number> => {
-  const outcome = await outcomeWithin(path, input, bounds.maxWork);
+const completedWork = async (
+  path: Path,
+  input: Input,
+  maxWork = bounds.maxWork,
+): Promise<number> => {
+  const outcome = await outcomeWithin(path, input, maxWork);
   assert.ok(
     outcome.stage === "result" &&
       outcome.status === "complete" &&
@@ -236,6 +243,63 @@ const completedWork = async (path: Path, input: Input): Promise<number> => {
   );
   return outcome.work;
 };
+
+const unlimitedWork = Number.MAX_SAFE_INTEGER;
+const headWorks = new Map<string, number>();
+
+for (const path of paths)
+  test(`call by need charges the head of a closed function once on ${path.label}`, async () => {
+    const growth = async (references: number) =>
+      (await completedWork(
+        path,
+        closedFunctionHead(20, references),
+        unlimitedWork,
+      )) -
+      (await completedWork(
+        path,
+        closedFunctionHead(10, references),
+        unlimitedWork,
+      ));
+    assert.equal(await growth(3), await growth(1));
+    const input = closedFunctionHead(20, 3);
+    const work = await completedWork(path, input, unlimitedWork);
+    headWorks.set(path.label, work);
+    assert.deepEqual(await outcomeWithin(path, input, work), completes(work));
+    assert.deepEqual(
+      await outcomeWithin(path, input, work - 1),
+      exhausted(work - 1),
+    );
+  });
+
+test("call by need charges a closed function head identically on every path", () => {
+  assert.equal(headWorks.size, paths.length);
+  assert.equal(new Set(headWorks.values()).size, 1);
+});
+
+const rustPaths = paths.filter(({ label }) => label.startsWith("Rust"));
+const setAsFunWorks = new Map<string, number>();
+
+for (const path of rustPaths)
+  test(`call by need builds a nullary SetAsFun once per check on ${path.label}`, async () => {
+    const input = setAsFunReference(100);
+    const work = await completedWork(path, input, unlimitedWork);
+    setAsFunWorks.set(path.label, work);
+    const { states, generated } = setAsFunReferenceBefore;
+    assert.deepEqual(
+      await outcomeWithin(path, input, work),
+      completeWith(states, generated, work),
+    );
+    assert.deepEqual(
+      await outcomeWithin(path, input, work - 1),
+      exhausted(work - 1),
+    );
+    assert.ok(work * 20 <= setAsFunReferenceBefore.work, `${work}`);
+  });
+
+test("call by need builds a nullary SetAsFun with the same work on both Rust paths", () => {
+  assert.equal(setAsFunWorks.size, rustPaths.length);
+  assert.equal(new Set(setAsFunWorks.values()).size, 1);
+});
 
 const closedDifferences = async (
   path: Path,

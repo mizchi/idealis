@@ -1,0 +1,23 @@
+free-GiB 54
+fmt-rtlc exit 0
+free-GiB 54
+fmt-compiler exit 0
+free-GiB 54
+fmt-core exit 0
+free-GiB 54
+clippy-core exit 0
+free-GiB 54
+rtlc-test exit 0
+free-GiB 54
+compiler-test exit 0
+free-GiB 53
+portable-test exit 1
+free-GiB 52
+safety-test exit 1
+free-GiB 52
+wasm-test exit 1
+free-GiB 53
+check exit 1
+free-GiB 52
+support-check exit 0
+finished

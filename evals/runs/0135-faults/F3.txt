@@ -1,0 +1,20 @@
+     Running tests/set_as_fun.rs (target/debug/build/rtla-compiler/3a34fce07d470705/out/set_as_fun-3a34fce07d470705)
+test closed_function_controls_keep_their_responses_and_work ... FAILED
+thread 'closed_function_controls_keep_their_responses_and_work' (315783869) panicked at tests/set_as_fun.rs:421:9:
+assertion `left == right` failed: keys that are never selected are never evaluated
+  left: "complete states=2 generated=3 work=11"
+test result: FAILED. 14 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.13s
+error: test failed, to rerun pass `--test set_as_fun`
+     Running tests/evaluation_stack.rs (target/debug/build/rtlc/51df5cddf13f304b/out/evaluation_stack-51df5cddf13f304b)
+test function_applications_reach_the_nesting_limit_within_the_required_stack ... FAILED
+test nested_updates_reach_the_nesting_limit_within_the_required_stack ... FAILED
+thread 'function_applications_reach_the_nesting_limit_within_the_required_stack' (315784785) panicked at tests/evaluation_stack.rs:15:5:
+assertion `left == right` failed: function 62
+  left: "complete reason=- states=1 generated=2 work=87"
+thread 'nested_updates_reach_the_nesting_limit_within_the_required_stack' (315784788) panicked at tests/evaluation_stack.rs:15:5:
+assertion `left == right` failed: update 243
+  left: "complete reason=- states=1 generated=2 work=259"
+test result: FAILED. 17 passed; 2 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+error: test failed, to rerun pass `--test evaluation_stack`
+     Running unittests src/lib.rs (target/debug/build/rtlc/91da3cc284ddf6cd/out/rtlc-91da3cc284ddf6cd)
+test result: ok. 141 passed; 0 failed; 0 ignored; 0 measured; 57 filtered out; finished in 0.56s

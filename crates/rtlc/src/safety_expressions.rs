@@ -22,6 +22,7 @@ use std::sync::Arc;
 
 #[path = "safety_lazy.rs"]
 mod lazy;
+pub(crate) use lazy::FunctionHead;
 
 const RECURSIVE_DEPTH_LIMIT: u16 = 128;
 const DEPTH_LIMIT: u16 = 256;
@@ -182,15 +183,15 @@ const MEMO_NODE_LIMIT: usize = 256;
 const _: () = assert!(NODE_COUNT_SATURATION > MEMO_NODE_LIMIT);
 
 #[derive(Clone, Copy)]
-pub(crate) struct ClosedValue {
-    value: Scalar,
+pub(crate) struct ClosedValue<T> {
+    value: T,
     depth: u16,
     nesting: u16,
     recursive: bool,
 }
 
-impl ClosedValue {
-    fn at(value: Scalar, ctx: EvalContext<'_, '_>) -> Self {
+impl<T> ClosedValue<T> {
+    fn at(value: T, ctx: EvalContext<'_, '_>) -> Self {
         Self {
             value,
             depth: ctx.evaluation_depth,
@@ -199,7 +200,7 @@ impl ClosedValue {
         }
     }
 
-    fn covers(self, ctx: EvalContext<'_, '_>) -> bool {
+    fn covers(&self, ctx: EvalContext<'_, '_>) -> bool {
         ctx.evaluation_depth <= self.depth
             && ctx.nesting_depth() <= self.nesting
             && (self.recursive || !ctx.recursive)
@@ -421,6 +422,10 @@ impl<'p> FrameBindings<'p> {
 }
 
 impl<'p> CallFrame<'p> {
+    fn is_empty(&self) -> bool {
+        self.0.is_none()
+    }
+
     fn holder_binding(
         &self,
         reference: Reference,
@@ -1452,7 +1457,7 @@ impl Expression {
         }) && arena
             .metadata
             .as_ref()
-            .is_some_and(|metadata| metadata.is_closed_definition(definition))
+            .is_some_and(|metadata| metadata.is_closed_value_definition(definition))
         {
             if let Some(recorded) = arena.nullary_values.get(&definition).copied()
                 && recorded.covers(ctx)
