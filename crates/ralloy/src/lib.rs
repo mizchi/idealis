@@ -2,6 +2,8 @@ mod check;
 mod engine;
 mod eval;
 mod instance;
+mod library;
+mod outline;
 mod parser;
 mod sat;
 mod search;
@@ -10,6 +12,10 @@ mod syntax;
 mod wasm;
 
 pub use engine::Engine;
+pub use outline::{
+    Finding, Lint, Outline, OutlineAssertion, OutlineCommand, OutlineField, OutlineParent,
+    OutlinePredicate, OutlineSignature, References, Severity,
+};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 
@@ -53,14 +59,17 @@ pub struct DeclarationCounts {
 }
 
 impl DeclarationCounts {
-    /// Check the same declaration limits used by the Alloy parser.
+    /// Bounds on declarations, so a hostile source cannot make type
+    /// checking and lowering unbounded. Signatures stay at 16: the type
+    /// masks give each one a bit. Alloy's own models declare up to 11
+    /// fields and 75 preds.
     pub fn check_limits(&self) -> Result<(), Error> {
         for (count, limit, declarations) in [
             (self.signatures, 16, "signatures"),
-            (self.fields, 8, "fields"),
+            (self.fields, 32, "fields"),
             (
                 self.predicates_and_assertions,
-                64,
+                128,
                 "predicates and assertions",
             ),
             (self.commands, 64, "commands"),
@@ -143,6 +152,10 @@ pub struct Command {
     pub label: String,
     pub kind: Kind,
     pub scope: Scope,
+    /// The `expect N` of the command: 0 when no instance (or counterexample)
+    /// is expected, any other number when one is.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub expect: Option<u32>,
 }
 #[derive(Debug, Default, Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
@@ -180,7 +193,15 @@ pub struct Model {
 }
 impl Model {
     pub fn parse(source: &str) -> Result<Self, Error> {
-        let mut syntax = parser::parse(source)?;
+        Self::parse_with_modules(source, &BTreeMap::new())
+    }
+    /// Parses a model whose `open`s name the modules in `modules` (path to
+    /// source) or a built-in module such as `util/boolean`.
+    pub fn parse_with_modules(
+        source: &str,
+        modules: &BTreeMap<String, String>,
+    ) -> Result<Self, Error> {
+        let mut syntax = parser::parse_with_modules(source, modules)?;
         let commands = check::validate(&syntax)?;
         syntax.hierarchy = check::hierarchy(&syntax)?;
         Ok(Self { syntax, commands })
@@ -196,6 +217,17 @@ impl Model {
     ) -> Result<InstanceCheck, Error> {
         let (metadata, body) = self.get_command(command)?;
         instance::check(&self.syntax, metadata, body, instance, max_work)
+    }
+    /// Declarations and the names each one refers to, read from the syntax
+    /// tree without analyzing any command.
+    pub fn outline(&self) -> Outline {
+        outline::outline(&self.syntax)
+    }
+    /// Unused declarations and checks whose premise no structure satisfies.
+    /// Each premise is analyzed as a run with the check's scope and up to
+    /// `max_work`; an undecided premise is reported, not skipped.
+    pub fn lint(&self, max_work: u64) -> Result<Lint, Error> {
+        outline::lint(&self.syntax, &self.commands, max_work)
     }
     pub fn analyze(&self, command: usize, max_work: u64) -> Result<Analysis, Error> {
         let (metadata, body) = self.get_command(command)?;

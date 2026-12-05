@@ -8,6 +8,10 @@ import {
   type TlaCheckRequest,
 } from "../../tools/idealis-playground/engine.js";
 import { exampleGroups } from "../../tools/idealis-playground/examples.js";
+import {
+  buildOutlineGraph,
+  orderLayers,
+} from "../../tools/idealis-playground/outline-graph.js";
 
 const load = async (engine: Engine) =>
   createEngine(
@@ -48,6 +52,7 @@ const expectedVerdicts: Readonly<Record<string, string>> = {
   "alloy-no-instance": "no-instance",
   "alloy-budget": "unknown",
   "alloy-temporal": "counterexample",
+  "alloy-outline": "suspect",
 };
 
 const runExample = (request: PlaygroundRequest) => {
@@ -243,4 +248,114 @@ test("ralloy preserves a temporal counterexample and its loop index", async () =
       instance: { trace: expect.any(Array), back: expect.any(Number) },
     },
   });
+});
+
+const outlineSource = `sig Node { succ: lone Node }
+one sig Switch {}
+abstract sig Color {}
+one sig Red, Green extends Color {}
+pred enabled { some Switch }
+pred colored { some Color }
+assert Vacuous { not enabled implies some Node }
+assert Unused { some Node }
+check Vacuous for 2 but 0 Int
+run colored for 2 but 0 Int
+Block: run { some succ } for 2 but 0 Int
+`;
+
+test("ralloy outlines a model and lints it in one request", () => {
+  const result = ralloy({
+    engine: "ralloy",
+    action: "outline",
+    source: outlineSource,
+    command: 0,
+    maxWork: 100000,
+  });
+  expect(result).toMatchObject({ kind: "alloy-outline", status: "suspect" });
+  if (result.kind !== "alloy-outline") throw new Error("expected an outline");
+  const rules = result.output.lint.findings.map(
+    (finding) => `${finding.rule}:${finding.subject}`,
+  );
+  expect(rules.sort()).toEqual([
+    "unchecked-assertion:Unused",
+    "vacuous-premise:command-0",
+  ]);
+});
+
+test("the outline graph folds a checked assertion into its command and atoms into their parent", () => {
+  const result = ralloy({
+    engine: "ralloy",
+    action: "outline",
+    source: outlineSource,
+    command: 0,
+    maxWork: 100000,
+  });
+  if (result.kind !== "alloy-outline") throw new Error("expected an outline");
+  const graph = buildOutlineGraph(result.output.outline, result.output.lint);
+  const edge = (from: string, to: string) =>
+    graph.edges.some((e) => e.from === from && e.to === to);
+  const node = (id: string) => graph.nodes.find((n) => n.id === id);
+
+  expect(node("command:command-0")).toMatchObject({
+    label: "Vacuous",
+    assertion: "Vacuous",
+    severity: "suspect",
+  });
+  expect(edge("command:command-0", "predicate:enabled")).toBe(true);
+  expect(edge("predicate:enabled", "signature:Switch")).toBe(true);
+  expect(edge("command:command-1", "predicate:colored")).toBe(true);
+  expect(edge("command:Block", "signature:Node")).toBe(true);
+  // An unchecked assertion keeps its own node in the first column.
+  expect(node("assertion:Unused")).toMatchObject({
+    layer: 0,
+    severity: "warn",
+  });
+  // Red and Green are folded into Color.
+  expect(node("signature:Color")).toMatchObject({ atoms: 2 });
+  expect(node("signature:Red")).toBeUndefined();
+  const last = Math.max(...graph.nodes.map((n) => n.layer));
+  expect(
+    graph.nodes
+      .filter((n) => n.kind === "signature")
+      .every((n) => n.layer === last),
+  ).toBe(true);
+});
+
+test("layer ordering finds a crossing-free order when one exists", () => {
+  const node = (id: string, layer: number) => ({
+    id,
+    kind: "predicate" as const,
+    label: id,
+    layer,
+  });
+  const graph = {
+    nodes: [
+      node("a", 0),
+      node("b", 0),
+      node("p", 1),
+      node("q", 1),
+      node("x", 2),
+      node("y", 2),
+    ],
+    edges: [
+      { from: "a", to: "q" },
+      { from: "b", to: "p" },
+      { from: "p", to: "x" },
+      { from: "q", to: "y" },
+    ],
+  };
+  const layers = orderLayers(graph);
+  const position = new Map(
+    layers.flatMap((layer) => layer.map((n, i) => [n.id, i] as const)),
+  );
+  const crossings = graph.edges.filter((e) =>
+    graph.edges.some(
+      (f) =>
+        e !== f &&
+        (position.get(e.from)! - position.get(f.from)!) *
+          (position.get(e.to)! - position.get(f.to)!) <
+          0,
+    ),
+  );
+  expect(crossings).toEqual([]);
 });

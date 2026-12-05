@@ -361,3 +361,100 @@ fn applications_call_predicates_despite_shadowing_parameters() {
     let source = "sig A {} one sig S { var v: one A } pred step[x: A] { after { x = S.v } } pred wrap[step: A] { step[step] } run { wrap[S.v] } for 2";
     assert!(Model::parse(source).is_err());
 }
+
+#[test]
+fn dot_join_binds_tighter_than_box_join() {
+    // Alloy reads `h.right[n]` as `(h.right)[n]`, that is `n.(h.right)`,
+    // not `h.(right[n])`. Found by the upstream model marksweepgc.
+    let model = ralloy::Model::parse(
+        "sig Node {}
+         sig H { right: Node -> lone Node }
+         check { all h: H, n: Node | h.right[n] = n.(h.right) } for 3 but 0 Int
+         check { all h: H, n, m: Node | h.right.right[n] = n.(h.right.right) } for 2 but 0 Int
+         run { some h: H, n: Node | some h.right[n] } for 2 but 0 Int",
+    )
+    .unwrap();
+    assert_eq!(
+        model.analyze(0, 50_000_000).unwrap().status,
+        ralloy::Status::NoCounterexample
+    );
+    assert_eq!(
+        model.analyze(1, 50_000_000).unwrap().status,
+        ralloy::Status::NoCounterexample
+    );
+    assert_eq!(
+        model.analyze(2, 50_000_000).unwrap().status,
+        ralloy::Status::Instance
+    );
+}
+
+#[test]
+fn override_replaces_the_rows_of_the_left_whose_first_atom_the_right_relates() {
+    // a ++ b = b + (a - (dom(b) <: a)), on both backends.
+    let binary = ralloy::Model::parse(
+        "sig A {}
+         sig M { data: A -> lone A }
+         check { all m, n: M | m.data ++ n.data = n.data + (m.data - ((n.data).A <: m.data)) } for 3 but 0 Int
+         -- binds tighter than + and looser than &
+         check { all m, n: M | m.data ++ n.data + m.data = (m.data ++ n.data) + m.data } for 2 but 0 Int
+         check { all m, n: M | m.data ++ n.data & m.data = m.data ++ (n.data & m.data) } for 2 but 0 Int
+         run { some m: M, a, b: A | m.data ++ (a -> b) != m.data } for 2 but 0 Int",
+    )
+    .unwrap();
+    let ternary = ralloy::Model::parse(
+        "sig A {}
+         sig M { cube: A -> A -> A }
+         check { all m, n: M | m.cube ++ n.cube = n.cube + (m.cube - (((n.cube).A).A <: m.cube)) } for 2 but 2 A, 2 M, 0 Int",
+    )
+    .unwrap();
+    for (model, index) in [(&binary, 0), (&binary, 1), (&binary, 2), (&ternary, 0)] {
+        for sat in [false, true] {
+            let analysis = model
+                .analyze_backend(index, 50_000_000, sat)
+                .unwrap()
+                .unwrap();
+            assert_eq!(
+                analysis.status,
+                ralloy::Status::NoCounterexample,
+                "{index} sat={sat}"
+            );
+        }
+    }
+    assert_eq!(
+        binary.analyze(3, 50_000_000).unwrap().status,
+        ralloy::Status::Instance
+    );
+}
+
+/// Alloy's own models declare up to 11 fields and 75 preds (the upstream
+/// replay); ralloy admits 32 fields and 128 preds and assertions.
+#[test]
+fn thirty_two_fields_and_a_hundred_twenty_eight_preds_are_admitted() {
+    let model = |fields: usize, preds: usize| {
+        let fields: Vec<String> = (0..fields).map(|i| format!("f{i}: lone A")).collect();
+        let preds: Vec<String> = (0..preds)
+            .map(|i| format!("pred p{i} {{ some A }}"))
+            .collect();
+        format!(
+            "sig A {{ {} }}\n{}\nrun {{ some A.f0 and p0 }} for 2 but 0 Int",
+            fields.join(", "),
+            preds.join("\n")
+        )
+    };
+    // Enumerating 32 fields exhausts the budget; the portfolio hands the
+    // command to SAT.
+    let admitted = Model::parse(&model(32, 128)).unwrap();
+    assert_eq!(
+        admitted.analyze(0, 2_000_000).unwrap().status,
+        Status::Instance
+    );
+    let message = |source: String| Model::parse(&source).err().unwrap().message;
+    assert_eq!(
+        message(model(33, 1)),
+        "Alloy declaration limit: 33 fields exceed the limit of 32"
+    );
+    assert_eq!(
+        message(model(1, 129)),
+        "Alloy declaration limit: 129 predicates and assertions exceed the limit of 128"
+    );
+}

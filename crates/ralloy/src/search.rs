@@ -19,12 +19,25 @@ pub(crate) fn analyze(
         }
         return Ok(crate::sat::analyze(module, command, body, max_work));
     }
-    // Wide searches of the relational core go to SAT (plan 0085).
-    if crate::sat::supported_for(module, body) && crate::sat::width(module, command) > 24 {
-        return Ok(crate::sat::analyze(module, command, body, max_work));
+    if !crate::sat::supported_for(module, body) {
+        return Ok(enumerate(module, command, body, max_work));
     }
-    Ok(enumerate(module, command, body, max_work))
+    // Enumerate under a small budget first, so commands with quick answers
+    // stay fast, and hand what it cannot finish to SAT with the rest of the
+    // budget (plans 0088, 0143).
+    let slice = ENUMERATION_SLICE.min(max_work);
+    let first = enumerate(module, command, body, slice);
+    if first.status != Status::Unknown || slice == max_work {
+        return Ok(first);
+    }
+    let mut second = crate::sat::analyze(module, command, body, max_work - first.stats.work);
+    second.stats.work += first.stats.work;
+    second.stats.candidates += first.stats.candidates;
+    Ok(second)
 }
+/// Work the enumerator gets before a command moves to SAT: about the fixed
+/// cost of a small SAT translation (plan 0088, remeasured in 0143).
+pub(crate) const ENUMERATION_SLICE: u64 = 5_000;
 /// The enumerator alone, whatever the width.
 pub(crate) fn enumerate(
     module: &Module,
@@ -627,6 +640,44 @@ impl Search<'_> {
 }
 
 #[cfg(test)]
+mod portfolio_tests {
+    use super::{ENUMERATION_SLICE, analyze};
+    use crate::{Model, Status};
+
+    /// The enumerator cannot finish this check within the slice.
+    const WIDE: &str =
+        "sig S { a: set S, b: set S } assert A { a + b = b + a } check A for 3 but 0 Int";
+
+    #[test]
+    fn work_never_exceeds_the_budget_across_both_backends() {
+        let model = Model::parse(WIDE).unwrap();
+        let (command, body) = model.get_command(0).unwrap();
+        for budget in [ENUMERATION_SLICE + 1, ENUMERATION_SLICE * 3, 50_000_000] {
+            let analysis = analyze(&model.syntax, command, body, budget).unwrap();
+            assert!(
+                analysis.stats.work <= budget,
+                "{budget}: {}",
+                analysis.stats.work
+            );
+        }
+        let solved = analyze(&model.syntax, command, body, 50_000_000).unwrap();
+        assert_eq!(solved.status, Status::NoCounterexample);
+        assert!(solved.stats.work > ENUMERATION_SLICE);
+        // The enumerator alone needs over a million work for this check.
+        assert!(solved.stats.work < 100_000, "{}", solved.stats.work);
+    }
+
+    #[test]
+    fn budgets_within_the_slice_only_enumerate() {
+        let model = Model::parse(WIDE).unwrap();
+        let (command, body) = model.get_command(0).unwrap();
+        let analysis = analyze(&model.syntax, command, body, ENUMERATION_SLICE).unwrap();
+        assert_eq!(analysis.status, Status::Unknown);
+        assert_eq!(analysis.stats.work, ENUMERATION_SLICE);
+    }
+}
+
+#[cfg(test)]
 mod tests {
     use super::{Symmetry, analyze_with, tuple_permutation};
     use crate::eval::{World, bits};
@@ -680,7 +731,8 @@ mod tests {
         let mut groups: Vec<_> = std::fs::read_dir(&root)
             .unwrap()
             .map(|entry| entry.unwrap().path())
-            .filter(|path| path.is_dir())
+            // The vendored upstream models have their own replay test.
+            .filter(|path| path.is_dir() && !path.ends_with("upstream"))
             .collect();
         groups.sort();
         for group in groups {

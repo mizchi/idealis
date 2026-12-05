@@ -36,10 +36,30 @@ fn main() -> Result<(), ralloy::Error> {
 
 これは1つの観測構造への適合性検査。未観測の入力や時間的な実装の振る舞いを保証しない。workは構造の検査と式の評価を数え、parserとJSON復号の費用を含めない。
 
+## 宣言の依存とlint
+
+`Model::outline()`は、構文木から宣言（sig・field・pred/fun・assert・fact・command）と、それぞれが参照するsig・field・pred/funを返す。量化した名前・引数・signature factの`this`は参照に数えない。`check A`と`run P`は`target`に対象の名前を持つ。commandを解析しないので、work予算を使わない。
+
+`Model::lint(max_work)`は次を返す。
+
+| rule                     | severity | 内容                                                                                                            |
+| ------------------------ | -------- | --------------------------------------------------------------------------------------------------------------- |
+| `vacuous-premise`        | suspect  | `前提 implies 結論`の形のcheckで、factとcommandのscopeの下で前提を満たす構造がない。結論を検査せずに成り立つ    |
+| `premise-unknown`        | unknown  | 前提をwork予算内で決められなかった。合格として扱わない                                                          |
+| `unchecked-assertion`    | warn     | どのcheckにも使われないassert                                                                                   |
+| `unreferenced-signature` | warn     | 式・親・fieldの列・使われるfieldの所有者のどれにも出ないsig。使われる親の`one`の子は使われるとみなす            |
+| `unreferenced-field`     | warn     | どの式にも出ないfield                                                                                           |
+| `expectation-mismatch`   | suspect  | `expect N`を持つcommandの結果が期待と違う。0はinstance（checkでは反例）がないこと、それ以外はあることを期待する |
+| `expectation-unknown`    | unknown  | `expect N`を持つcommandをwork予算内で決められなかった。期待どおりとして扱わない                                 |
+
+未使用の宣言の3つのruleは、`open`したmoduleの宣言を対象にしない。outlineの各宣言は、`open`したmoduleのものなら`module`にそのpathを持つ。
+
+前提はcheckと同じscopeのrunとして解析する。最上位の`implies`だけを見て、量化の内側の前提は検査しない。bit幅の桁あふれに結果が依存するかは判定しない（ralloyに桁あふれを禁止する解析がないため）。
+
 ## 対応するサブセット
 
 - sigとone/lone/some、`abstract`、`extends`、親が1つの`in`、一括宣言、signature fact。名前が一意なfield。fieldの既定multiplicityはone。`A -> B`・`A -> B -> C`と`A m -> n B`で4項までのfieldを書ける。
-- fact、引数付きpred/fun（引数は既定の`one`）、名前付きassert、run/check、全体scopeと型ごとの上限・exactly。呼び出しは`P[a, b]`・`a.P[b]`・`p.f`、それ以外の`r[x]`はbox join。
+- fact、引数付きpred/fun（引数は既定の`one`）、名前付きassert、run/check、全体scopeと型ごとの上限・exactly、`expect N`。呼び出しは`P[a, b]`・`a.P[b]`・`p.f`、それ以外の`r[x]`はbox join。
 - 関係の和、差、交差、積、join、転置、推移閉包、反射推移閉包、domain/range制限。
 - 等価・包含、論理結合、単一atomを束縛するall/no/some/one/loneとdisj。
 - none、univ、iden、Int、String。noneは単項の空集合で、二項の空関係はnone -> noneと書く。既定4-bitのInt atomはuniv/idenへ含める。0 Intも指定できる。
@@ -48,7 +68,11 @@ fn main() -> Result<(), ralloy::Error> {
 
 signatureは最大16個、fieldは最大8個、signatureのscopeは最大8、Intは0-5 bit、全体は64 atomまで。2列以上のfieldは、ownerのatomごとのtuple空間が64まで。sourceは1 MiB、10万token、tokenは256 bytes、式の再帰は48段、同一式の連続演算は512 tokenまで。超える入力はresource errorにする。
 
-module読込、setを束縛する高階量化、5項以上の関係、var sig、`until`・`releases`・過去の時相演算子は未対応として拒否する。Alloyの型検査全体や全構文の互換性は示さない。
+`open path [as alias]`は、hostが渡したmodule（pathからsourceへの対応。`Model::parse_with_modules`、JSONLの`modules`）か、組み込みの`util/boolean`を読み込む。読み込んだmoduleの宣言は1つの名前空間へ合わせ、`alias/Name`・`path/Name`・`this/Name`は`Name`を指す。同じmoduleを何度`open`しても1回だけ読み、そのmoduleのcommandは使わない。引数のない2つのmoduleが同じ名前を宣言するとエラーにする。
+
+引数付きのmodule（`util/ordering[S]`など）は、引数の組ごとに1つのinstanceとして読み、宣言を`alias/Name`（aliasがなければ`path/Name`）に改名する。修飾のない名前は、`open`を何段たどってでも届くinstanceのうち、それを宣言する1つに解決する。複数のinstanceが同じ項数のfieldを宣言していれば、それらの和にする。Alloyはjoinの相手の型で1つを選ぶが、ほかのfieldの所有者は別のsigなので、joinした値は同じになる。sig・pred・項数の違うfieldの重複は、型で選ぶ代わりに未対応として拒否する。`exactly`の引数はその引数のscopeを固定し、モデル自身の`module m[A]`の引数は新しい最上位sigになる。
+
+setを束縛する高階量化、5項以上の関係、var sig、`until`・`releases`・過去の時相演算子は未対応として拒否する。Alloyの型検査全体や全構文の互換性は示さない。
 
 ## 結果と探索
 
@@ -62,11 +86,11 @@ module読込、setを束縛する高階量化、5項以上の関係、var sig、
 
 no-counterexampleはスコープ外の証明ではない。no-instanceもスコープ外の不整合を意味しない。未対応、構文・型・scope・protocol違反は`Error`として返し、検査成功へ変換しない。
 
-関係をbit matrixとして評価し、signatureの個数とfieldを列挙する。atom名で区別できないモデルでは、signatureごとに標準のatom名を使う。入れ替えられるatomの重複した枝は、lex-leaderで探索の途中で刈る。`div`・`rem`を含まないモデルで、fieldのslotの幅が24 bitを超えるcommandは、関係・sigの階層・整数（bitベクトル）をAIGとTseitin変換でCNFにし、ralloyの中のCDCLで解く。workは列挙と式の評価を数え、parserの費用やwall clockの上限ではない。
+関係をbit matrixとして評価し、signatureの個数とfieldを列挙する。atom名で区別できないモデルでは、signatureごとに標準のatom名を使う。入れ替えられるatomの重複した枝は、lex-leaderで探索の途中で刈る。`div`・`rem`を含まないモデルのcommandは、まず列挙をwork予算`min(5000, 全体)`で解き、終わらなければ残りの予算で、関係・sigの階層・整数（bitベクトル）をAIGとTseitin変換でCNFにし、ralloyの中のCDCLで解く（0088、0143）。workは両方の合計。workは列挙と式の評価を数え、parserの費用やwall clockの上限ではない。
 
 ## nativeとWasm
 
-`ralloy` binaryはJSONLをstdin/stdoutで扱う。
+`ralloy` binaryはJSONLをstdin/stdoutで扱う。requestの`kind`は`analyze`・`check-instance`・`outline`（`source`のみ）・`lint`（`source`と`maxWork`）。どのrequestも、`open`で読むmoduleを`modules`（pathからsourceへのobject、省略可）で渡せる。
 
 ```json
 {
@@ -87,6 +111,12 @@ no-counterexampleはスコープ外の証明ではない。no-instanceもスコ�
 ## Alloyとの差分テスト
 
 `tests/alloy/<group>/*.als`のモデルを公式Alloy 6.2.0（SAT4J）で1回実行し、commandごとに解があるか（runならinstance、checkならcounterexample）を[roracle](../roracle)の`CheckReport`として`tests/alloy/<group>.json`へ保存する。`tests/alloy_oracle.rs`は現在のモデルを登録して保存した答えを`replay`し、ralloyだけを実行する。予算切れ、解析エラー、自分の`check_instance`で再現できないinstanceは一致にしない。モデルを編集して記録し直していなければ、入力の不一致で失敗する。
+
+### Alloyの同梱モデル
+
+`tests/alloy/upstream/`は、Alloy 6.2.0（タグ`v6.2.0`）に同梱された`book/`・`examples/`の83モデルと`util/`を変えずに複製したもの（出典とライセンスは[NOTICE](tests/alloy/upstream/NOTICE.md)）。`just ralloy-upstream-record`は各ファイルをその場でAlloyに渡し、commandを1つずつ（`--command <番号>`）実行して、番号（`00`、`01`…）をキーに`tests/alloy/upstream.json`へ保存する。Alloyのreceiptは同じ名前のcommandを1つにまとめるので、名前ではなく番号で照合する。
+
+`upstream_agrees_with_alloy`は、ralloyが答えたモデルではcommandごとにAlloyと一致することを求める。ralloyが拒否した（エラー）モデルと予算（commandごとに500万work）で決まらないモデルは未対応として理由別に数え、一致には数えない。Alloy自身が解けなかったモデルは除く。一致するモデルの一覧を`upstream.ratchet.json`に持ち、一覧から外れても、一覧にないモデルが一致しても失敗する（一覧を更新して、増えたことを記録する）。
 
 記録にはJavaとAlloyのjarが必要で、再生には不要。instanceがAlloyでも成り立つかは検査していない。
 

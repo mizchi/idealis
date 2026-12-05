@@ -38,11 +38,14 @@ export class AlloyError extends Error {
 const fields = (
   input: unknown,
   names: readonly string[],
+  optional: readonly string[] = [],
 ): Record<string, unknown> => {
   if (
     !isRecord(input) ||
-    Object.keys(input).length !== names.length ||
-    names.some((name) => !Object.hasOwn(input, name))
+    names.some((name) => !Object.hasOwn(input, name)) ||
+    Object.keys(input).some(
+      (name) => !names.includes(name) && !optional.includes(name),
+    )
   )
     throw new AlloyError("protocol", "Unexpected Alloy fields");
   return input;
@@ -100,7 +103,7 @@ const instance = (input: unknown): AlloyInstance => {
   });
 };
 const command = (input: unknown): AlloyCommand => {
-  const value = fields(input, ["label", "kind", "scope"]);
+  const value = fields(input, ["label", "kind", "scope"], ["expect"]);
   const scope = fields(value.scope, ["signatures", "integerBitwidth"]);
   if (
     (value.kind !== "run" && value.kind !== "check") ||
@@ -130,6 +133,9 @@ const command = (input: unknown): AlloyCommand => {
       signatures: Object.freeze(signatures),
       integerBitwidth: count(scope.integerBitwidth, 5),
     }),
+    ...(value.expect === undefined
+      ? {}
+      : { expect: count(value.expect, 0xffff_ffff) }),
   });
 };
 const stats = (input: unknown): AlloyStats => {
@@ -207,11 +213,23 @@ const checked = (input: unknown): AlloyInstanceCheck => {
   });
 };
 const query = (input: AlloyInput) => {
-  const value = fields(input, ["source", "command", "maxWork"]);
+  const value = fields(input, ["source", "command", "maxWork"], ["modules"]);
+  if (value.modules !== undefined && !isRecord(value.modules))
+    throw new AlloyError("protocol", "Invalid Alloy modules");
   return {
     source: text(value.source),
     command: count(value.command, 0xffff_ffff),
     maxWork: count(value.maxWork),
+    ...(value.modules === undefined
+      ? {}
+      : {
+          modules: Object.fromEntries(
+            Object.entries(value.modules).map(([path, source]) => [
+              path,
+              text(source),
+            ]),
+          ),
+        }),
   };
 };
 

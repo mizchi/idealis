@@ -463,6 +463,7 @@ impl Evaluator<'_> {
         let across = matches!(left, Relation::Nary(..))
             || matches!(right, Relation::Nary(..))
             || matches!(operator, Binary::Product) && (left.arity(), right.arity()) != (1, 1)
+            || matches!(operator, Binary::Override)
             || matches!(operator, Binary::Domain) && right.arity() == 1
             || matches!(operator, Binary::Range) && left.arity() == 1;
         if across {
@@ -588,6 +589,14 @@ impl Evaluator<'_> {
             Binary::In => return Ok(Value::Formula(left.is_subset(&right))),
             Binary::NotIn => return Ok(Value::Formula(!left.is_subset(&right))),
             Binary::Union => (left_arity, &left | &right),
+            Binary::Override => {
+                let firsts: BTreeSet<u8> = right.iter().map(|tuple| tuple[0]).collect();
+                let kept = left
+                    .iter()
+                    .filter(|tuple| !firsts.contains(&tuple[0]))
+                    .cloned();
+                (left_arity, right.iter().cloned().chain(kept).collect())
+            }
             Binary::Difference => (left_arity, &left - &right),
             Binary::Intersection => (left_arity, &left & &right),
             Binary::Product => {

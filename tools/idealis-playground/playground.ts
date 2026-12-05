@@ -20,6 +20,7 @@ const ralloyButton = element<HTMLButtonElement>("ralloy");
 const parserKind = element<HTMLSelectElement>("parser-kind");
 const examplePicker = element<HTMLSelectElement>("example-picker");
 const exampleGuide = element("example-guide");
+const alloyAction = element<HTMLSelectElement>("alloy-action");
 const command = element<HTMLInputElement>("command");
 const maxWork = element<HTMLInputElement>("max-work");
 const source = element<HTMLTextAreaElement>("source");
@@ -86,7 +87,9 @@ const setRunning = (running: boolean) => {
   reset.disabled = running;
   parserKind.disabled = running;
   examplePicker.disabled = running;
-  command.disabled = maxWork.disabled = running || mode !== "ralloy";
+  alloyAction.disabled = maxWork.disabled = running || mode !== "ralloy";
+  command.disabled =
+    running || mode !== "ralloy" || alloyAction.value === "outline";
   bounds.disabled = running || mode !== "check";
   stop.hidden = !running;
 };
@@ -121,13 +124,20 @@ const selectMode = (next: Mode) => {
     : check
       ? "Checks the supported finite TLA+ fragment."
       : "Syntax only. Returns a JSON AST or diagnostic.";
-  run.textContent = alloy ? "Analyze" : check ? "Run model" : "Parse";
+  run.textContent = alloy
+    ? alloyAction.value === "outline"
+      ? "Outline"
+      : "Analyze"
+    : check
+      ? "Run model"
+      : "Parse";
   source.value = drafts[mode];
   show("Ready");
 };
 
 const applyExampleSettings = (request: PlaygroundRequest) => {
   if (request.engine === "ralloy") {
+    alloyAction.value = request.action ?? "analyze";
     command.value = String(request.command);
     maxWork.value = String(request.maxWork);
   } else if (request.kind === "check") {
@@ -163,6 +173,7 @@ source.oninput = () => {
   show("Ready");
 };
 command.oninput = maxWork.oninput = () => show("Ready");
+alloyAction.onchange = () => selectMode("ralloy");
 config.oninput = bounds.oninput = () => show("Ready");
 reset.onclick = () => loadExample(selectedExamples[mode]);
 stop.onclick = () => {
@@ -175,6 +186,7 @@ const currentRequest = (): PlaygroundRequest => {
   if (mode === "ralloy") {
     return {
       engine: mode,
+      action: alloyAction.value === "outline" ? "outline" : "analyze",
       source: source.value,
       command: command.valueAsNumber,
       maxWork: maxWork.valueAsNumber,
