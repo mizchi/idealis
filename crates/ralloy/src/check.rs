@@ -43,6 +43,11 @@ struct Checker<'a> {
     /// Result types of the preds and funs checked so far.
     validated: BTreeMap<String, Type>,
     work: usize,
+    /// Set by a quantifier over several columns, which only skolemization
+    /// can solve (`skolem`): facts and commands may not keep one.
+    relational: bool,
+    /// The preds and funs that quantify over several columns.
+    relational_predicates: BTreeSet<String>,
 }
 
 pub(crate) fn validate(module: &Module) -> Result<Vec<Command>, Error> {
@@ -52,6 +57,8 @@ pub(crate) fn validate(module: &Module) -> Result<Vec<Command>, Error> {
         visiting: BTreeSet::new(),
         validated: BTreeMap::new(),
         work: 0,
+        relational: false,
+        relational_predicates: BTreeSet::new(),
     };
     for (index, name) in module
         .signatures
@@ -95,7 +102,7 @@ pub(crate) fn validate(module: &Module) -> Result<Vec<Command>, Error> {
                 .signatures
                 .iter()
                 .any(|signature| &signature.name == column)
-                && !["Int", "String"].contains(&column.as_str())
+                && !["Int", "String", "univ"].contains(&column.as_str())
             {
                 return Err(Error::new(
                     ErrorKind::Type,
@@ -128,7 +135,16 @@ pub(crate) fn validate(module: &Module) -> Result<Vec<Command>, Error> {
     for name in module.predicates.keys() {
         checker.predicate(name, 0)?;
     }
-    for expression in module.facts.iter().chain(module.assertions.values()) {
+    for expression in module.facts.iter() {
+        checker.relational = false;
+        checker
+            .expression(expression, &BTreeMap::new(), 0)?
+            .boolean()?;
+        checker.refuse_relational()?;
+    }
+    // An assertion's quantifiers over relations are skolemized when a check
+    // names it; one that cannot be is refused with its command.
+    for expression in module.assertions.values() {
         checker
             .expression(expression, &BTreeMap::new(), 0)?
             .boolean()?;
@@ -143,7 +159,9 @@ pub(crate) fn validate(module: &Module) -> Result<Vec<Command>, Error> {
         } else {
             &command.body
         };
+        checker.relational = false;
         checker.expression(body, &BTreeMap::new(), 0)?.boolean()?;
+        checker.refuse_relational()?;
         if command.scope.bitwidth > 5 || command.scope.overall.is_some_and(|maximum| maximum > 8) {
             return Err(Error::new(
                 ErrorKind::Resource,
@@ -360,10 +378,22 @@ pub(crate) fn hierarchy(module: &Module) -> Result<Vec<usize>, Error> {
 impl Checker<'_> {
     /// The result type of a pred (formula) or fun (relation), checking its
     /// body once with the parameters typed by their domains.
+    fn refuse_relational(&self) -> Result<(), Error> {
+        if self.relational {
+            return Err(Error::new(
+                ErrorKind::Unsupported,
+                "quantifier domain must be unary (Alloy skolemizes only a some of a run, \
+                 an all of a check and the parameters of a run pred)",
+            ));
+        }
+        Ok(())
+    }
     fn predicate(&mut self, name: &str, depth: usize) -> Result<Type, Error> {
         if let Some(kind) = self.validated.get(name) {
+            self.relational |= self.relational_predicates.contains(name);
             return Ok(kind.clone());
         }
+        let outer = std::mem::replace(&mut self.relational, false);
         let predicate = self
             .module
             .predicates
@@ -384,6 +414,10 @@ impl Checker<'_> {
         }
         self.visiting.remove(name);
         self.validated.insert(name.to_owned(), kind.clone());
+        if self.relational {
+            self.relational_predicates.insert(name.to_owned());
+        }
+        self.relational |= outer;
         Ok(kind)
     }
     /// Each parameter name with the column types of its domain.
@@ -629,10 +663,7 @@ impl Checker<'_> {
                         .expression(&declaration.domain, &locals, depth + 1)?
                         .columns()?;
                     if domain.len() != 1 {
-                        return Err(Error::new(
-                            ErrorKind::Unsupported,
-                            "quantifier domain must be unary",
-                        ));
+                        self.relational = true;
                     }
                     for name in &declaration.names {
                         if !seen.insert(name) {

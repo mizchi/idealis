@@ -94,7 +94,6 @@ pub(crate) fn width(module: &Module, command: &Command) -> usize {
 /// The tuples one field can hold in one state: its owner's bound times the
 /// bounds of its columns.
 fn field_width(module: &Module, command: &Command, field: &crate::syntax::Field) -> usize {
-    let _ = module;
     let integers = if command.scope.integer_bitwidth == 0 {
         0
     } else {
@@ -103,6 +102,17 @@ fn field_width(module: &Module, command: &Command, field: &crate::syntax::Field)
     let maximum = |name: &str| match name {
         "Int" => integers,
         "String" => 0,
+        // Every atom: the integers and the top-level signatures' bounds.
+        "univ" => {
+            integers
+                + module
+                    .signatures
+                    .iter()
+                    .zip(&command.scope.signatures)
+                    .filter(|(signature, _)| signature.parent.is_none())
+                    .map(|(_, scope)| scope.maximum)
+                    .sum::<usize>()
+        }
         name => command
             .scope
             .signatures
@@ -183,6 +193,15 @@ pub(crate) fn analyze(module: &Module, command: &Command, body: &Expr, max_work:
 }
 
 impl<'a> Translator<'a> {
+    /// The atoms a field column (or owner) may hold: its signature, or every
+    /// atom for a range of unrelated signatures (`A + B`) and a skolem
+    /// relation over `univ`.
+    fn column(&self, column: &str) -> Relation {
+        match column {
+            "univ" => self.universe.clone(),
+            _ => self.signatures[column].clone(),
+        }
+    }
     fn new(module: &'a Module, command: &Command, max_work: u64) -> Self {
         let integers = if command.scope.integer_bitwidth == 0 {
             0
@@ -250,11 +269,11 @@ impl<'a> Translator<'a> {
             bitwidth: command.scope.integer_bitwidth,
         };
         for field in &module.fields {
-            let owner = translator.signatures[&field.owner].clone();
+            let owner = translator.column(&field.owner);
             let columns: Vec<Relation> = field
                 .columns
                 .iter()
-                .map(|column| translator.signatures[column].clone())
+                .map(|column| translator.column(column))
                 .collect();
             let copies = if field.var {
                 translator.states.len()
@@ -374,11 +393,11 @@ impl<'a> Translator<'a> {
             .filter(|(state, field)| *state == 0 || field.var)
         {
             let relation = self.states[state][&field.name].clone();
-            let owner = self.signatures[&field.owner].clone();
+            let owner = self.column(&field.owner);
             let columns: Vec<Relation> = field
                 .columns
                 .iter()
-                .map(|column| self.signatures[column].clone())
+                .map(|column| self.column(column))
                 .collect();
             for (tuple, &gate) in &relation.tuples {
                 self.budget.tick()?;
@@ -1098,7 +1117,7 @@ mod tests {
         for path in paths {
             let model = Model::parse(&std::fs::read_to_string(&path).unwrap()).unwrap();
             for index in 0..model.commands().len() {
-                let (command, body) = model.get_command(index).unwrap();
+                let (command, body, _) = model.get_command(index).unwrap();
                 // Temporal commands have no enumerator to compare against.
                 if !supported_for(&model.syntax, body) || model.syntax.temporal_for(body) {
                     continue;

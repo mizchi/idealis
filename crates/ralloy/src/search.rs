@@ -651,7 +651,7 @@ mod portfolio_tests {
     #[test]
     fn work_never_exceeds_the_budget_across_both_backends() {
         let model = Model::parse(WIDE).unwrap();
-        let (command, body) = model.get_command(0).unwrap();
+        let (command, body, _) = model.get_command(0).unwrap();
         for budget in [ENUMERATION_SLICE + 1, ENUMERATION_SLICE * 3, 50_000_000] {
             let analysis = analyze(&model.syntax, command, body, budget).unwrap();
             assert!(
@@ -670,7 +670,7 @@ mod portfolio_tests {
     #[test]
     fn budgets_within_the_slice_only_enumerate() {
         let model = Model::parse(WIDE).unwrap();
-        let (command, body) = model.get_command(0).unwrap();
+        let (command, body, _) = model.get_command(0).unwrap();
         let analysis = analyze(&model.syntax, command, body, ENUMERATION_SLICE).unwrap();
         assert_eq!(analysis.status, Status::Unknown);
         assert_eq!(analysis.stats.work, ENUMERATION_SLICE);
@@ -744,7 +744,7 @@ mod tests {
             for path in models {
                 let model = Model::parse(&std::fs::read_to_string(&path).unwrap()).unwrap();
                 for index in 0..model.commands().len() {
-                    let (command, body) = model.get_command(index).unwrap();
+                    let (command, body, _) = model.get_command(index).unwrap();
                     let run = |incremental| {
                         analyze_with(&model.syntax, command, body, 3_000_000, incremental, true)
                     };

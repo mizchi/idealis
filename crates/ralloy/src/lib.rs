@@ -5,8 +5,10 @@ mod instance;
 mod library;
 mod outline;
 mod parser;
+mod ranges;
 mod sat;
 mod search;
+mod skolem;
 mod syntax;
 #[cfg(target_arch = "wasm32")]
 mod wasm;
@@ -215,8 +217,8 @@ impl Model {
         instance: &Instance,
         max_work: u64,
     ) -> Result<InstanceCheck, Error> {
-        let (metadata, body) = self.get_command(command)?;
-        instance::check(&self.syntax, metadata, body, instance, max_work)
+        let (metadata, body, syntax) = self.get_command(command)?;
+        instance::check(&syntax, metadata, body, instance, max_work)
     }
     /// Declarations and the names each one refers to, read from the syntax
     /// tree without analyzing any command.
@@ -230,8 +232,8 @@ impl Model {
         outline::lint(&self.syntax, &self.commands, max_work)
     }
     pub fn analyze(&self, command: usize, max_work: u64) -> Result<Analysis, Error> {
-        let (metadata, body) = self.get_command(command)?;
-        search::analyze(&self.syntax, metadata, body, max_work)
+        let (metadata, body, syntax) = self.get_command(command)?;
+        search::analyze(&syntax, metadata, body, max_work)
     }
     /// Measurement hook (plan 0087): one backend regardless of width, or
     /// `None` when the SAT backend does not cover the model. Not a stable API.
@@ -242,23 +244,35 @@ impl Model {
         max_work: u64,
         sat: bool,
     ) -> Result<Option<Analysis>, Error> {
-        let (metadata, body) = self.get_command(command)?;
-        if !sat::supported_for(&self.syntax, body) || !sat && self.syntax.temporal_for(body) {
+        let (metadata, body, syntax) = self.get_command(command)?;
+        if !sat::supported_for(&syntax, body) || !sat && syntax.temporal_for(body) {
             return Ok(None);
         }
         Ok(Some(if sat {
-            sat::analyze(&self.syntax, metadata, body, max_work)
+            sat::analyze(&syntax, metadata, body, max_work)
         } else {
-            search::enumerate(&self.syntax, metadata, body, max_work)
+            search::enumerate(&syntax, metadata, body, max_work)
         }))
     }
     /// The bits the enumerator's field slots choose for a command (plan 0087).
     #[doc(hidden)]
     pub fn search_width(&self, command: usize) -> Result<usize, Error> {
-        let (metadata, _) = self.get_command(command)?;
-        Ok(sat::width(&self.syntax, metadata))
+        let (metadata, _, syntax) = self.get_command(command)?;
+        Ok(sat::width(&syntax, metadata))
     }
-    fn get_command(&self, command: usize) -> Result<(&Command, &syntax::Expr), Error> {
+    /// A command, its body, and the module it sees (without the skolem
+    /// relations of other commands).
+    fn get_command(
+        &self,
+        command: usize,
+    ) -> Result<
+        (
+            &Command,
+            &syntax::Expr,
+            std::borrow::Cow<'_, syntax::Module>,
+        ),
+        Error,
+    > {
         let metadata = self
             .commands
             .get(command)
@@ -269,6 +283,10 @@ impl Model {
         } else {
             body
         };
-        Ok((metadata, body))
+        let syntax = match skolem::for_command(&self.syntax, command) {
+            Some(module) => std::borrow::Cow::Owned(module),
+            None => std::borrow::Cow::Borrowed(&self.syntax),
+        };
+        Ok((metadata, body, syntax))
     }
 }

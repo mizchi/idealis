@@ -36,11 +36,14 @@ pub(crate) fn parse_with_modules(
             "at least one run/check is required",
         ));
     }
+    crate::ranges::resolve_ranges(&mut module)?;
     for (signature, body) in std::mem::take(&mut module.signature_facts) {
         let fact = signature_fact(&module, &signature, body);
         module.facts.push(fact);
     }
     resolve_calls(&mut module)?;
+    crate::ranges::expand_arrows(&mut module)?;
+    crate::skolem::skolemize(&mut module);
     Ok(module)
 }
 
@@ -375,7 +378,15 @@ fn declared_names(module: &Module) -> Declared {
         fields: module
             .fields
             .iter()
-            .map(|field| (field.name.clone(), field.columns.len() + 1))
+            .map(|field| {
+                let columns = field
+                    .range
+                    .as_ref()
+                    .map_or(field.columns.len(), |(_, range)| {
+                        crate::ranges::declared_columns(range)
+                    });
+                (field.name.clone(), columns + 1)
+            })
             .collect(),
     }
 }
@@ -536,7 +547,7 @@ fn resolve_calls(module: &mut Module) -> Result<(), Error> {
 }
 /// Replaces the free occurrences of `name` with `value`. A binder of the
 /// same name shadows it; `name[args]` becomes the box join on `value`.
-fn substitute(expression: Expr, name: &str, value: &Expr) -> Expr {
+pub(crate) fn substitute(expression: Expr, name: &str, value: &Expr) -> Expr {
     let go = |expression: Expr| substitute(expression, name, value);
     match expression {
         Expr::Name(found) if found == name => value.clone(),
@@ -842,15 +853,6 @@ impl Parser {
         Ok(result)
     }
     /// A signature name in a field type, including the builtin Int and String.
-    fn column(&mut self) -> Result<String, Error> {
-        if ["Int", "String"].contains(&self.peek()) {
-            let name = self.peek().to_owned();
-            self.position += 1;
-            Ok(name)
-        } else {
-            self.name()
-        }
-    }
     fn mult(&mut self, default: Mult) -> Mult {
         if self.take("one") {
             Mult::One
@@ -910,52 +912,22 @@ impl Parser {
                         names.push(self.name()?);
                     }
                     self.expect(":")?;
-                    let explicit = ["one", "lone", "some", "set"].contains(&self.peek());
-                    let field_mult = self.mult(Mult::One);
-                    let mut columns = vec![self.column()?];
-                    let mut arrows = Vec::new();
-                    loop {
-                        let left = ["one", "lone", "some", "set"].contains(&self.peek());
-                        let start = self.position;
-                        let left_mult = self.mult(Mult::Set);
-                        if !self.take("->") {
-                            if left {
-                                self.position = start;
-                            }
-                            break;
-                        }
-                        let right_mult = self.mult(Mult::Set);
-                        arrows.push((left_mult, right_mult));
-                        columns.push(self.column()?);
-                    }
-                    if !arrows.is_empty() && explicit {
-                        return Err(Error::new(
-                            ErrorKind::Unsupported,
-                            "multiplicity before an arrow field type",
-                        ));
-                    }
-                    if arrows.len() > 2
-                        || arrows.len() == 2
-                            && arrows.iter().any(|arrow| *arrow != (Mult::Set, Mult::Set))
-                    {
-                        return Err(Error::new(
-                            ErrorKind::Unsupported,
-                            "arrow multiplicities beyond one arrow, or fields above arity four",
-                        ));
-                    }
-                    let arrow = (arrows.len() == 1).then(|| arrows[0]);
+                    let explicit = ["one", "lone", "some", "set"]
+                        .contains(&self.peek())
+                        .then(|| self.mult(Mult::Set));
+                    // A union binds looser than an arrow; a comparison ends
+                    // the range.
+                    let range = self.expression(8)?;
                     for name in names {
                         module.fields.push(Field {
                             name,
                             owner: owners[0].clone(),
-                            columns: columns.clone(),
-                            mult: if arrows.is_empty() {
-                                field_mult
-                            } else {
-                                Mult::Set
-                            },
-                            arrow,
+                            columns: Vec::new(),
+                            mult: Mult::Set,
+                            arrow: None,
                             var,
+                            range: Some((explicit, range.clone())),
+                            skolem: None,
                         });
                     }
                     if self.take(",") {
@@ -964,7 +936,7 @@ impl Parser {
                     if self.peek() != "}" {
                         return Err(Error::new(
                             ErrorKind::Unsupported,
-                            "only named unary field ranges are supported",
+                            format!("expected , or }} after a field range, got {}", self.peek()),
                         ));
                     }
                 }
@@ -972,25 +944,19 @@ impl Parser {
                 // the others of a multiple declaration.
                 let declared: Vec<_> = module.fields[first..]
                     .iter()
-                    .map(|field| {
-                        (
-                            field.name.clone(),
-                            field.columns.clone(),
-                            field.mult,
-                            field.arrow,
-                            field.var,
-                        )
-                    })
+                    .map(|field| (field.name.clone(), field.var, field.range.clone()))
                     .collect();
                 for owner in &owners[1..] {
-                    for (name, columns, mult, arrow, var) in &declared {
+                    for (name, var, range) in &declared {
                         module.fields.push(Field {
                             name: name.clone(),
                             owner: owner.clone(),
-                            columns: columns.clone(),
-                            mult: *mult,
-                            arrow: *arrow,
+                            columns: Vec::new(),
+                            mult: Mult::Set,
+                            arrow: None,
                             var: *var,
+                            range: range.clone(),
+                            skolem: None,
                         });
                     }
                 }
@@ -1103,6 +1069,7 @@ impl Parser {
                     body,
                     scope,
                     expect,
+                    target: None,
                 });
             }
             DeclarationCounts {
@@ -1390,6 +1357,33 @@ impl Parser {
                 left = Expr::Apply(name, arguments);
                 continue;
             }
+            // `A m -> n B`: a multiplicity word before `->`, or right after
+            // it, belongs to the arrow (Alloy's arrow multiplicities).
+            let mult_word = |token: Option<&String>| {
+                token.is_some_and(|token| ["one", "lone", "some", "set"].contains(&token.as_str()))
+            };
+            if self.peek() == "->"
+                || mult_word(self.tokens.get(self.position))
+                    && self
+                        .tokens
+                        .get(self.position + 1)
+                        .is_some_and(|token| token == "->")
+            {
+                if 11 < minimum {
+                    break;
+                }
+                let left_mult = self.mult(Mult::Set);
+                self.expect("->")?;
+                let right_mult = self.mult(Mult::Set);
+                let right = self.expression(11)?;
+                let operator = if left_mult == Mult::Set && right_mult == Mult::Set {
+                    Binary::Product
+                } else {
+                    Binary::Arrow(left_mult, right_mult)
+                };
+                left = Expr::Binary(operator, Box::new(left), Box::new(right));
+                continue;
+            }
             let (operator, precedence, right_associative) = match self.peek() {
                 "or" | "||" => (Binary::Or, 1, false),
                 "iff" | "<=>" => (Binary::Iff, 2, false),
@@ -1416,7 +1410,6 @@ impl Parser {
                 // Alloy: `+ -` < `++` < `&` < `->` < `<:` < `:>` < `.`.
                 "++" => (Binary::Override, 9, false),
                 "&" => (Binary::Intersection, 10, false),
-                "->" => (Binary::Product, 11, true),
                 "<:" => (Binary::Domain, 12, false),
                 ":>" => (Binary::Range, 13, false),
                 "." => (Binary::Join, 14, false),
