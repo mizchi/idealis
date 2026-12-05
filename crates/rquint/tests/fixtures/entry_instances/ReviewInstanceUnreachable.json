@@ -1,0 +1,535 @@
+{
+  "errors": [],
+  "main": "ReviewInstanceUnreachable",
+  "modules": [
+    {
+      "id": 31,
+      "name": "Base",
+      "declarations": [
+        {
+          "kind": "const",
+          "name": "bound",
+          "typeAnnotation": {
+            "id": 19,
+            "kind": "int"
+          },
+          "id": 20,
+          "depth": 0
+        },
+        {
+          "kind": "var",
+          "name": "slot",
+          "typeAnnotation": {
+            "id": 21,
+            "kind": "int"
+          },
+          "id": 22,
+          "depth": 0
+        },
+        {
+          "id": 26,
+          "kind": "def",
+          "name": "setup",
+          "qualifier": "action",
+          "expr": {
+            "id": 25,
+            "kind": "app",
+            "opcode": "assign",
+            "args": [
+              {
+                "id": 24,
+                "kind": "name",
+                "name": "slot"
+              },
+              {
+                "id": 23,
+                "kind": "name",
+                "name": "bound"
+              }
+            ]
+          }
+        },
+        {
+          "id": 30,
+          "kind": "def",
+          "name": "update",
+          "qualifier": "action",
+          "expr": {
+            "id": 29,
+            "kind": "app",
+            "opcode": "assign",
+            "args": [
+              {
+                "id": 28,
+                "kind": "name",
+                "name": "slot"
+              },
+              {
+                "id": 27,
+                "kind": "name",
+                "name": "slot"
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": 18,
+      "name": "ReviewInstanceUnreachable",
+      "declarations": [
+        {
+          "id": 5,
+          "kind": "instance",
+          "protoName": "Base",
+          "overrides": [
+            [
+              {
+                "id": 4,
+                "name": "bound"
+              },
+              {
+                "id": 3,
+                "kind": "int",
+                "value": 3
+              }
+            ]
+          ],
+          "identityOverride": true,
+          "fromSource": "./Base"
+        },
+        {
+          "id": 13,
+          "kind": "def",
+          "name": "safe",
+          "qualifier": "val",
+          "expr": {
+            "id": 12,
+            "kind": "app",
+            "opcode": "eq",
+            "args": [
+              {
+                "id": 10,
+                "kind": "name",
+                "name": "slot"
+              },
+              {
+                "id": 11,
+                "kind": "int",
+                "value": 3
+              }
+            ]
+          }
+        },
+        {
+          "id": 17,
+          "kind": "def",
+          "name": "broken",
+          "qualifier": "val",
+          "expr": {
+            "id": 16,
+            "kind": "app",
+            "opcode": "eq",
+            "args": [
+              {
+                "id": 14,
+                "kind": "name",
+                "name": "slot"
+              },
+              {
+                "id": 15,
+                "kind": "int",
+                "value": 4
+              }
+            ]
+          }
+        },
+        {
+          "id": 7,
+          "kind": "def",
+          "name": "init",
+          "qualifier": "action",
+          "expr": {
+            "id": 6,
+            "kind": "name",
+            "name": "setup"
+          }
+        },
+        {
+          "id": 9,
+          "kind": "def",
+          "name": "step",
+          "qualifier": "action",
+          "expr": {
+            "id": 8,
+            "kind": "name",
+            "name": "update"
+          }
+        }
+      ]
+    },
+    {
+      "id": 2,
+      "name": "Side",
+      "declarations": [
+        {
+          "id": 1,
+          "kind": "import",
+          "protoName": "Base",
+          "qualifiedName": "Plain",
+          "fromSource": "./Base"
+        }
+      ]
+    }
+  ],
+  "table": {
+    "4": {
+      "kind": "const",
+      "name": "bound",
+      "typeAnnotation": {
+        "id": 19,
+        "kind": "int"
+      },
+      "id": 20,
+      "depth": 0,
+      "importedFrom": {
+        "id": 5,
+        "kind": "instance",
+        "protoName": "Base",
+        "overrides": [
+          [
+            {
+              "id": 4,
+              "name": "bound"
+            },
+            {
+              "id": 3,
+              "kind": "int",
+              "value": 3
+            }
+          ]
+        ],
+        "identityOverride": true,
+        "fromSource": "./Base"
+      },
+      "hidden": true,
+      "namespaces": ["Base", "ReviewInstanceUnreachable"]
+    },
+    "6": {
+      "id": 26,
+      "kind": "def",
+      "name": "setup",
+      "qualifier": "action",
+      "expr": {
+        "id": 25,
+        "kind": "app",
+        "opcode": "assign",
+        "args": [
+          {
+            "id": 24,
+            "kind": "name",
+            "name": "slot"
+          },
+          {
+            "id": 23,
+            "kind": "name",
+            "name": "bound"
+          }
+        ]
+      },
+      "depth": 0,
+      "importedFrom": {
+        "id": 5,
+        "kind": "instance",
+        "protoName": "Base",
+        "overrides": [
+          [
+            {
+              "id": 4,
+              "name": "bound"
+            },
+            {
+              "id": 3,
+              "kind": "int",
+              "value": 3
+            }
+          ]
+        ],
+        "identityOverride": true,
+        "fromSource": "./Base"
+      },
+      "hidden": true,
+      "namespaces": ["Base", "ReviewInstanceUnreachable"]
+    },
+    "7": {
+      "id": 7,
+      "kind": "def",
+      "name": "init",
+      "qualifier": "action",
+      "expr": {
+        "id": 6,
+        "kind": "name",
+        "name": "setup"
+      },
+      "depth": 0
+    },
+    "8": {
+      "id": 30,
+      "kind": "def",
+      "name": "update",
+      "qualifier": "action",
+      "expr": {
+        "id": 29,
+        "kind": "app",
+        "opcode": "assign",
+        "args": [
+          {
+            "id": 28,
+            "kind": "name",
+            "name": "slot"
+          },
+          {
+            "id": 27,
+            "kind": "name",
+            "name": "slot"
+          }
+        ]
+      },
+      "depth": 0,
+      "importedFrom": {
+        "id": 5,
+        "kind": "instance",
+        "protoName": "Base",
+        "overrides": [
+          [
+            {
+              "id": 4,
+              "name": "bound"
+            },
+            {
+              "id": 3,
+              "kind": "int",
+              "value": 3
+            }
+          ]
+        ],
+        "identityOverride": true,
+        "fromSource": "./Base"
+      },
+      "hidden": true,
+      "namespaces": ["Base", "ReviewInstanceUnreachable"]
+    },
+    "9": {
+      "id": 9,
+      "kind": "def",
+      "name": "step",
+      "qualifier": "action",
+      "expr": {
+        "id": 8,
+        "kind": "name",
+        "name": "update"
+      },
+      "depth": 0
+    },
+    "10": {
+      "kind": "var",
+      "name": "slot",
+      "typeAnnotation": {
+        "id": 21,
+        "kind": "int"
+      },
+      "id": 22,
+      "depth": 0,
+      "importedFrom": {
+        "id": 5,
+        "kind": "instance",
+        "protoName": "Base",
+        "overrides": [
+          [
+            {
+              "id": 4,
+              "name": "bound"
+            },
+            {
+              "id": 3,
+              "kind": "int",
+              "value": 3
+            }
+          ]
+        ],
+        "identityOverride": true,
+        "fromSource": "./Base"
+      },
+      "hidden": true,
+      "namespaces": ["Base", "ReviewInstanceUnreachable"]
+    },
+    "13": {
+      "id": 13,
+      "kind": "def",
+      "name": "safe",
+      "qualifier": "val",
+      "expr": {
+        "id": 12,
+        "kind": "app",
+        "opcode": "eq",
+        "args": [
+          {
+            "id": 10,
+            "kind": "name",
+            "name": "slot"
+          },
+          {
+            "id": 11,
+            "kind": "int",
+            "value": 3
+          }
+        ]
+      },
+      "depth": 0
+    },
+    "14": {
+      "kind": "var",
+      "name": "slot",
+      "typeAnnotation": {
+        "id": 21,
+        "kind": "int"
+      },
+      "id": 22,
+      "depth": 0,
+      "importedFrom": {
+        "id": 5,
+        "kind": "instance",
+        "protoName": "Base",
+        "overrides": [
+          [
+            {
+              "id": 4,
+              "name": "bound"
+            },
+            {
+              "id": 3,
+              "kind": "int",
+              "value": 3
+            }
+          ]
+        ],
+        "identityOverride": true,
+        "fromSource": "./Base"
+      },
+      "hidden": true,
+      "namespaces": ["Base", "ReviewInstanceUnreachable"]
+    },
+    "17": {
+      "id": 17,
+      "kind": "def",
+      "name": "broken",
+      "qualifier": "val",
+      "expr": {
+        "id": 16,
+        "kind": "app",
+        "opcode": "eq",
+        "args": [
+          {
+            "id": 14,
+            "kind": "name",
+            "name": "slot"
+          },
+          {
+            "id": 15,
+            "kind": "int",
+            "value": 4
+          }
+        ]
+      },
+      "depth": 0
+    },
+    "23": {
+      "kind": "const",
+      "name": "bound",
+      "typeAnnotation": {
+        "id": 19,
+        "kind": "int"
+      },
+      "id": 20,
+      "depth": 0
+    },
+    "24": {
+      "kind": "var",
+      "name": "slot",
+      "typeAnnotation": {
+        "id": 21,
+        "kind": "int"
+      },
+      "id": 22,
+      "depth": 0
+    },
+    "26": {
+      "id": 26,
+      "kind": "def",
+      "name": "setup",
+      "qualifier": "action",
+      "expr": {
+        "id": 25,
+        "kind": "app",
+        "opcode": "assign",
+        "args": [
+          {
+            "id": 24,
+            "kind": "name",
+            "name": "slot"
+          },
+          {
+            "id": 23,
+            "kind": "name",
+            "name": "bound"
+          }
+        ]
+      },
+      "depth": 0
+    },
+    "27": {
+      "kind": "var",
+      "name": "slot",
+      "typeAnnotation": {
+        "id": 21,
+        "kind": "int"
+      },
+      "id": 22,
+      "depth": 0
+    },
+    "28": {
+      "kind": "var",
+      "name": "slot",
+      "typeAnnotation": {
+        "id": 21,
+        "kind": "int"
+      },
+      "id": 22,
+      "depth": 0
+    },
+    "30": {
+      "id": 30,
+      "kind": "def",
+      "name": "update",
+      "qualifier": "action",
+      "expr": {
+        "id": 29,
+        "kind": "app",
+        "opcode": "assign",
+        "args": [
+          {
+            "id": 28,
+            "kind": "name",
+            "name": "slot"
+          },
+          {
+            "id": 27,
+            "kind": "name",
+            "name": "slot"
+          }
+        ]
+      },
+      "depth": 0
+    }
+  }
+}

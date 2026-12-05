@@ -1,0 +1,320 @@
+{
+  "main": "InstanceLiteral",
+  "modules": [
+    {
+      "id": 13,
+      "name": "LiteralProto",
+      "declarations": [
+        {
+          "kind": "const",
+          "name": "label",
+          "typeAnnotation": { "id": 1, "kind": "str" },
+          "id": 2,
+          "depth": 0
+        },
+        {
+          "kind": "var",
+          "name": "slot",
+          "typeAnnotation": { "id": 3, "kind": "str" },
+          "id": 4,
+          "depth": 0
+        },
+        {
+          "id": 12,
+          "kind": "def",
+          "name": "repeat",
+          "qualifier": "action",
+          "expr": {
+            "id": 11,
+            "kind": "app",
+            "opcode": "assign",
+            "args": [
+              { "id": 10, "kind": "name", "name": "slot" },
+              { "id": 9, "kind": "name", "name": "slot" }
+            ]
+          }
+        },
+        {
+          "id": 8,
+          "kind": "def",
+          "name": "setup",
+          "qualifier": "action",
+          "expr": {
+            "id": 7,
+            "kind": "app",
+            "opcode": "assign",
+            "args": [
+              { "id": 6, "kind": "name", "name": "slot" },
+              { "id": 5, "kind": "name", "name": "label" }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": 25,
+      "name": "InstanceLiteral",
+      "declarations": [
+        {
+          "id": 16,
+          "kind": "instance",
+          "protoName": "LiteralProto",
+          "overrides": [
+            [
+              { "id": 15, "name": "label" },
+              { "id": 14, "kind": "str", "value": "" }
+            ]
+          ],
+          "identityOverride": true
+        },
+        {
+          "id": 18,
+          "kind": "def",
+          "name": "init",
+          "qualifier": "action",
+          "expr": { "id": 17, "kind": "name", "name": "setup" }
+        },
+        {
+          "id": 20,
+          "kind": "def",
+          "name": "step",
+          "qualifier": "action",
+          "expr": { "id": 19, "kind": "name", "name": "repeat" }
+        },
+        {
+          "id": 24,
+          "kind": "def",
+          "name": "never",
+          "qualifier": "val",
+          "expr": {
+            "id": 23,
+            "kind": "app",
+            "opcode": "neq",
+            "args": [
+              { "id": 21, "kind": "name", "name": "slot" },
+              { "id": 22, "kind": "name", "name": "slot" }
+            ]
+          }
+        }
+      ]
+    }
+  ],
+  "table": {
+    "5": {
+      "kind": "const",
+      "name": "label",
+      "typeAnnotation": { "id": 1, "kind": "str" },
+      "id": 2,
+      "depth": 0
+    },
+    "6": {
+      "kind": "var",
+      "name": "slot",
+      "typeAnnotation": { "id": 3, "kind": "str" },
+      "id": 4,
+      "depth": 0
+    },
+    "8": {
+      "id": 8,
+      "kind": "def",
+      "name": "setup",
+      "qualifier": "action",
+      "expr": {
+        "id": 7,
+        "kind": "app",
+        "opcode": "assign",
+        "args": [
+          { "id": 6, "kind": "name", "name": "slot" },
+          { "id": 5, "kind": "name", "name": "label" }
+        ]
+      },
+      "depth": 0
+    },
+    "9": {
+      "kind": "var",
+      "name": "slot",
+      "typeAnnotation": { "id": 3, "kind": "str" },
+      "id": 4,
+      "depth": 0
+    },
+    "10": {
+      "kind": "var",
+      "name": "slot",
+      "typeAnnotation": { "id": 3, "kind": "str" },
+      "id": 4,
+      "depth": 0
+    },
+    "12": {
+      "id": 12,
+      "kind": "def",
+      "name": "repeat",
+      "qualifier": "action",
+      "expr": {
+        "id": 11,
+        "kind": "app",
+        "opcode": "assign",
+        "args": [
+          { "id": 10, "kind": "name", "name": "slot" },
+          { "id": 9, "kind": "name", "name": "slot" }
+        ]
+      },
+      "depth": 0
+    },
+    "15": {
+      "kind": "const",
+      "name": "label",
+      "typeAnnotation": { "id": 1, "kind": "str" },
+      "id": 2,
+      "depth": 0,
+      "importedFrom": {
+        "id": 16,
+        "kind": "instance",
+        "protoName": "LiteralProto",
+        "overrides": [
+          [
+            { "id": 15, "name": "label" },
+            { "id": 14, "kind": "str", "value": "" }
+          ]
+        ],
+        "identityOverride": true
+      },
+      "hidden": true,
+      "namespaces": ["LiteralProto", "InstanceLiteral"]
+    },
+    "17": {
+      "id": 8,
+      "kind": "def",
+      "name": "setup",
+      "qualifier": "action",
+      "expr": {
+        "id": 7,
+        "kind": "app",
+        "opcode": "assign",
+        "args": [
+          { "id": 6, "kind": "name", "name": "slot" },
+          { "id": 5, "kind": "name", "name": "label" }
+        ]
+      },
+      "depth": 0,
+      "importedFrom": {
+        "id": 16,
+        "kind": "instance",
+        "protoName": "LiteralProto",
+        "overrides": [
+          [
+            { "id": 15, "name": "label" },
+            { "id": 14, "kind": "str", "value": "" }
+          ]
+        ],
+        "identityOverride": true
+      },
+      "hidden": true,
+      "namespaces": ["LiteralProto", "InstanceLiteral"]
+    },
+    "18": {
+      "id": 18,
+      "kind": "def",
+      "name": "init",
+      "qualifier": "action",
+      "expr": { "id": 17, "kind": "name", "name": "setup" },
+      "depth": 0
+    },
+    "19": {
+      "id": 12,
+      "kind": "def",
+      "name": "repeat",
+      "qualifier": "action",
+      "expr": {
+        "id": 11,
+        "kind": "app",
+        "opcode": "assign",
+        "args": [
+          { "id": 10, "kind": "name", "name": "slot" },
+          { "id": 9, "kind": "name", "name": "slot" }
+        ]
+      },
+      "depth": 0,
+      "importedFrom": {
+        "id": 16,
+        "kind": "instance",
+        "protoName": "LiteralProto",
+        "overrides": [
+          [
+            { "id": 15, "name": "label" },
+            { "id": 14, "kind": "str", "value": "" }
+          ]
+        ],
+        "identityOverride": true
+      },
+      "hidden": true,
+      "namespaces": ["LiteralProto", "InstanceLiteral"]
+    },
+    "20": {
+      "id": 20,
+      "kind": "def",
+      "name": "step",
+      "qualifier": "action",
+      "expr": { "id": 19, "kind": "name", "name": "repeat" },
+      "depth": 0
+    },
+    "21": {
+      "kind": "var",
+      "name": "slot",
+      "typeAnnotation": { "id": 3, "kind": "str" },
+      "id": 4,
+      "depth": 0,
+      "importedFrom": {
+        "id": 16,
+        "kind": "instance",
+        "protoName": "LiteralProto",
+        "overrides": [
+          [
+            { "id": 15, "name": "label" },
+            { "id": 14, "kind": "str", "value": "" }
+          ]
+        ],
+        "identityOverride": true
+      },
+      "hidden": true,
+      "namespaces": ["LiteralProto", "InstanceLiteral"]
+    },
+    "22": {
+      "kind": "var",
+      "name": "slot",
+      "typeAnnotation": { "id": 3, "kind": "str" },
+      "id": 4,
+      "depth": 0,
+      "importedFrom": {
+        "id": 16,
+        "kind": "instance",
+        "protoName": "LiteralProto",
+        "overrides": [
+          [
+            { "id": 15, "name": "label" },
+            { "id": 14, "kind": "str", "value": "" }
+          ]
+        ],
+        "identityOverride": true
+      },
+      "hidden": true,
+      "namespaces": ["LiteralProto", "InstanceLiteral"]
+    },
+    "24": {
+      "id": 24,
+      "kind": "def",
+      "name": "never",
+      "qualifier": "val",
+      "expr": {
+        "id": 23,
+        "kind": "app",
+        "opcode": "neq",
+        "args": [
+          { "id": 21, "kind": "name", "name": "slot" },
+          { "id": 22, "kind": "name", "name": "slot" }
+        ]
+      },
+      "depth": 0
+    }
+  },
+  "errors": []
+}

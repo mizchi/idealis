@@ -1,14 +1,17 @@
-//! Quint JSON IR (`quint compile --target json`) to standard TLA+ and a TLC
-//! configuration for rtlc, without Apalache (plan 0089).
+//! Translates Quint JSON IR (`quint compile --target json`) to TLA+ and a TLC configuration.
 //!
-//! The output uses only `Integers`, `Sequences`, `FiniteSets` and `TLC`.
+//! Standard output uses only `Integers`, `Sequences`, `FiniteSets` and `TLC`.
+//! When opt-in fold operators are emitted, TLC also needs `Apalache` on its module path.
 //! Set folds pick elements with `CHOOSE x \in S: TRUE`, the order of
-//! Apalache's TLC definition of `ApaFoldSet`; variants are records
-//! `[tag |-> "Name", value |-> v]`; Quint's 0-based list indices become
+//! Apalache's TLC definition of `ApaFoldSet`; variants normally use
+//! constructor-specific record fields. Quint's 0-based list indices become
 //! TLA+'s 1-based ones. Constructs outside the subset are rejected, never
 //! given another meaning.
 mod alloy;
+mod collections;
 mod entry;
+mod fold_shapes;
+mod string_literal;
 pub use alloy::{Bounds, OVERFLOW_LABEL, to_alloy};
 use serde_json::Value;
 use std::collections::{BTreeMap, BTreeSet};
@@ -51,7 +54,22 @@ pub struct Translation {
     pub config: String,
 }
 
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum FoldOperators {
+    #[default]
+    Standard,
+    Apalache,
+}
+
 pub fn translate_entry(ir: &str, options: &Options) -> Result<Translation> {
+    translate_entry_with_folds(ir, options, FoldOperators::Standard)
+}
+
+pub fn translate_entry_with_folds(
+    ir: &str,
+    options: &Options,
+    folds: FoldOperators,
+) -> Result<Translation> {
     let ir = parse_ir(ir)?;
     let linked = entry::link(&ir, options)?;
     emit_module(
@@ -59,6 +77,7 @@ pub fn translate_entry(ir: &str, options: &Options) -> Result<Translation> {
         &linked.declarations,
         &linked.options,
         Some(&linked.order),
+        folds,
     )
 }
 
@@ -86,6 +105,7 @@ pub fn translate(ir: &str, options: &Options) -> Result<Translation> {
         module["declarations"].as_array().map_or(&[], Vec::as_slice),
         options,
         None,
+        FoldOperators::Standard,
     )
 }
 
@@ -94,6 +114,7 @@ fn emit_module(
     declarations: &[Value],
     options: &Options,
     dependency_order: Option<&[String]>,
+    folds: FoldOperators,
 ) -> Result<Translation> {
     let mut variables = Vec::new();
     let mut definitions = BTreeMap::new();
@@ -148,11 +169,30 @@ fn emit_module(
     let mut emitter = Emitter {
         globals: &globals,
         definitions: &definitions,
+        lowered_globals: &lowered,
+        folds,
+        shared_unit_layout: dependency_order.is_none()
+            && definitions
+                .values()
+                .all(|definition| uses_only_unit_variants(&definition["expr"])),
         scopes: Vec::new(),
+        fold_literals: Default::default(),
         fresh: 0,
         initial: false,
         initial_helpers: dependency_order.map(|_| InitialHelpers::default()),
     };
+    if emitter.folds == FoldOperators::Apalache {
+        if identifier(main) == "Apalache" {
+            return unsupported("a module named Apalache cannot import Apalache fold operators");
+        }
+        if APALACHE_EXPORTS
+            .iter()
+            .any(|&name| lowered.contains_key(name))
+            || !emitter.fold_name_literals().is_empty()
+        {
+            emitter.folds = FoldOperators::Standard;
+        }
+    }
     let mut emitted = BTreeMap::new();
     for (name, declaration) in &definitions {
         emitted.insert(name.clone(), emitter.definition(name, declaration)?);
@@ -180,8 +220,12 @@ fn emit_module(
             }
         }
     }
+    let extension = match emitter.folds {
+        FoldOperators::Standard => "",
+        FoldOperators::Apalache => ", Apalache",
+    };
     let mut source = format!(
-        "---- MODULE {} ----\nEXTENDS Integers, Sequences, FiniteSets, TLC\n",
+        "---- MODULE {} ----\nEXTENDS Integers, Sequences, FiniteSets, TLC{extension}\n",
         identifier(main)
     );
     if !variables.is_empty() {
@@ -205,6 +249,21 @@ fn emit_module(
     Ok(Translation { source, config })
 }
 
+const APALACHE_EXPORTS: &[&str] = &[
+    ":=",
+    "Gen",
+    "Guess",
+    "SetAsFun",
+    "MkSeq",
+    "FunAsSeq",
+    "Skolem",
+    "Expand",
+    "ConstCardinality",
+    "ApaFoldSet",
+    "ApaFoldSeqLeft",
+    "Repeat",
+];
+
 /// The predicate the TLC configuration's INIT names.
 const INITIAL: &str = "q_init";
 
@@ -227,6 +286,30 @@ pub(crate) fn text(value: &Value) -> Result<&str> {
 /// A TLA+ identifier for a Quint name.
 fn identifier(name: &str) -> String {
     name.replace("::", "_")
+}
+
+fn uses_only_unit_variants(value: &Value) -> bool {
+    match value {
+        Value::Object(_) if value["opcode"] == "variant" => {
+            let payload = &value["args"][1];
+            payload["kind"] == "app"
+                && payload["opcode"] == "Tup"
+                && payload["args"].as_array().is_some_and(Vec::is_empty)
+        }
+        Value::Object(fields) => fields.values().all(uses_only_unit_variants),
+        Value::Array(elements) => elements.iter().all(uses_only_unit_variants),
+        _ => true,
+    }
+}
+
+fn variant_field(label: &str) -> String {
+    use std::fmt::Write;
+
+    let mut field = String::from("qv_");
+    for byte in label.bytes() {
+        write!(field, "{byte:02x}").expect("writing to a String");
+    }
+    field
 }
 
 /// Definitions in an order where each one follows the ones it uses.
@@ -349,12 +432,16 @@ impl InitialHelpers {
 struct Emitter<'a> {
     globals: &'a BTreeSet<String>,
     definitions: &'a BTreeMap<String, Value>,
+    lowered_globals: &'a BTreeMap<String, &'a str>,
+    shared_unit_layout: bool,
+    folds: FoldOperators,
     /// Emitting the initializer: assignments are unprimed equalities and
     /// the actions it calls are inlined.
     initial: bool,
     initial_helpers: Option<InitialHelpers>,
     /// Bound names (lambda, let, nondet) with their unique TLA+ names.
     scopes: Vec<(String, String)>,
+    fold_literals: std::cell::OnceCell<BTreeSet<&'a str>>,
     fresh: usize,
 }
 
@@ -398,12 +485,17 @@ impl Emitter<'_> {
         Ok((params, &lambda["expr"]))
     }
     fn bound(&mut self, name: &str) -> String {
-        self.fresh += 1;
         let stem: String = name
             .chars()
             .filter(|character| character.is_ascii_alphanumeric())
             .collect();
-        format!("q_{stem}_{}", self.fresh)
+        loop {
+            self.fresh += 1;
+            let name = format!("q_{stem}_{}", self.fresh);
+            if !self.lowered_globals.contains_key(&name) {
+                return name;
+            }
+        }
     }
     /// Emits `body` with one lambda's parameters bound to TLA+ expressions.
     fn apply(&mut self, lambda: &Value, arguments: &[String]) -> Result<String> {
@@ -484,7 +576,7 @@ impl Emitter<'_> {
             } else {
                 "FALSE".into()
             }),
-            Some("str") => Ok(format!("{:?}", text(&expression["value"])?)),
+            Some("str") => string_literal::encode(text(&expression["value"])?, "string value"),
             Some("name") => {
                 let name = text(&expression["name"])?;
                 if let Some((_, tla)) = self.scopes.iter().rev().find(|(quint, _)| quint == name) {
@@ -743,6 +835,12 @@ impl Emitter<'_> {
                 let (bound, set, body) = self.binder(at(0)?, at(1)?)?;
                 format!("(\\A {bound} \\in {set} : {body})")
             }
+            "tuples" | "indices" | "range" | "slice" | "replaceAt" | "Map" => {
+                self.collection(opcode, &arguments)?
+            }
+            "fold" if let [collection, seed, lambda] = arguments.as_slice() => {
+                self.set_fold(collection, seed, lambda)?
+            }
             "fold" | "foldl" => self.fold(opcode == "fold", at(0)?, at(1)?, at(2)?)?,
             "List" | "Tup" => format!("<<{}>>", self.all(&arguments)?.join(", ")),
             "nth" => {
@@ -788,12 +886,17 @@ impl Emitter<'_> {
                 format!("{map}[{}]", self.expression(at(1)?)?)
             }
             "keys" => format!("(DOMAIN {})", self.expression(at(0)?)?),
-            "set" => format!(
-                "[{} EXCEPT ![{}] = {}]",
-                self.expression(at(0)?)?,
-                self.expression(at(1)?)?,
-                self.expression(at(2)?)?
-            ),
+            "set" => {
+                let map = self.expression(at(0)?)?;
+                let key = self.expression(at(1)?)?;
+                let value = self.expression(at(2)?)?;
+                let target = self.bound("map");
+                let index = self.bound("key");
+                format!(
+                    "(LET {target} == {map}  {index} == {key} IN IF {index} \\in DOMAIN {target} \
+                     THEN [{target} EXCEPT ![{index}] = {value}] ELSE Assert(FALSE, \"Quint set: non-existing key\"))"
+                )
+            }
             "put" => {
                 let map = self.expression(at(0)?)?;
                 let key = self.expression(at(1)?)?;
@@ -808,37 +911,75 @@ impl Emitter<'_> {
                 let (bound, set, body) = self.binder(at(0)?, at(1)?)?;
                 format!("[{bound} \\in {set} |-> {body}]")
             }
-            "variant" => format!(
-                "[tag |-> {:?}, value |-> {}]",
-                text(&at(0)?["value"])?,
-                self.expression(at(1)?)?
-            ),
-            "matchVariant" => {
-                let subject = self.expression(at(0)?)?;
-                let mut cases = Vec::new();
-                if arguments.len() < 3 || arguments.len() % 2 == 0 {
-                    return Err(Error(
-                        "matchVariant needs a subject and label/handler pairs".into(),
-                    ));
+            "variant" => {
+                let label = text(&at(0)?["value"])?;
+                let payload = self.expression(at(1)?)?;
+                if self.shared_unit_layout {
+                    format!("[tag |-> {label:?}, value |-> {payload}]")
+                } else {
+                    format!("[{} |-> {payload}]", variant_field(label))
                 }
-                for pair in arguments[1..].chunks(2) {
-                    let [label, handler] = pair else {
-                        return Err(Error("matchVariant needs label/handler pairs".into()));
-                    };
-                    let label = text(&label["value"])?;
-                    let value = format!("{subject}.value");
-                    let body = self.apply(handler, &[value])?;
-                    cases.push(if label == "_" {
-                        format!("OTHER -> {body}")
-                    } else {
-                        format!("{subject}.tag = {label:?} -> {body}")
-                    });
-                }
-                format!("(CASE {})", cases.join(" [] "))
             }
+            "matchVariant" => self.match_variant(&arguments)?,
             other => return unsupported(format!("operator {other}")),
         })
     }
+    fn match_variant(&mut self, arguments: &[Value]) -> Result<String> {
+        if arguments.len() < 3 || arguments.len().is_multiple_of(2) {
+            return Err(Error(
+                "matchVariant needs a subject and label/handler pairs".into(),
+            ));
+        }
+        let scrutinee = self.expression(&arguments[0])?;
+        let subject = if self.shared_unit_layout {
+            scrutinee.clone()
+        } else {
+            self.bound("variant")
+        };
+        let mut cases = Vec::new();
+        let mut seen_labels = BTreeSet::new();
+        let (arms, _) = arguments[1..].as_chunks::<2>();
+        for [label, handler] in arms {
+            let label = text(&label["value"])?;
+            if !seen_labels.insert(label) {
+                continue;
+            }
+            let (guard, payload) = if label == "_" {
+                let guard = if cases.is_empty() {
+                    format!("DOMAIN ({subject}) # {{}}")
+                } else {
+                    "OTHER".to_owned()
+                };
+                let payload = if self.shared_unit_layout {
+                    format!("{subject}.value")
+                } else {
+                    let key = self.bound("variantKey");
+                    format!("{subject}[CHOOSE {key} \\in (DOMAIN {subject}) : TRUE]")
+                };
+                (guard, payload)
+            } else if self.shared_unit_layout {
+                (
+                    format!("{subject}.tag = {label:?}"),
+                    format!("{subject}.value"),
+                )
+            } else {
+                let field = variant_field(label);
+                (
+                    format!("{field:?} \\in (DOMAIN {subject})"),
+                    format!("{subject}.{field}"),
+                )
+            };
+            let body = self.apply(handler, &[payload])?;
+            cases.push(format!("{guard} -> {body}"));
+        }
+        let matched = format!("(CASE {})", cases.join(" [] "));
+        Ok(if self.shared_unit_layout {
+            matched
+        } else {
+            format!("(LET {subject} == {scrutinee} IN {matched})")
+        })
+    }
+
     fn all(&mut self, arguments: &[Value]) -> Result<Vec<String>> {
         arguments
             .iter()
@@ -856,6 +997,23 @@ impl Emitter<'_> {
     ) -> Result<String> {
         let collection = self.expression(collection)?;
         let initial = self.expression(initial)?;
+        if self.folds == FoldOperators::Apalache {
+            let function = self.bound("nativeFold");
+            let acc = self.bound("foldAcc");
+            let element = self.bound("foldElement");
+            let body = self.apply(lambda, &[acc.clone(), element.clone()])?;
+            let fold = if set { "ApaFoldSet" } else { "ApaFoldSeqLeft" };
+            return Ok(format!(
+                "(LET {function}({acc}, {element}) == {body} IN {fold}({function}, {initial}, {collection}))"
+            ));
+        }
+        let (operator, definition) = self.recursive_fold(set, lambda)?;
+        Ok(format!(
+            "(LET {definition} IN {operator}({initial}, {collection}))"
+        ))
+    }
+
+    fn recursive_fold(&mut self, set: bool, lambda: &Value) -> Result<(String, String)> {
         self.fresh += 1;
         let id = self.fresh;
         let (operator, accumulator, rest, element) = (
@@ -878,9 +1036,10 @@ impl Emitter<'_> {
                 format!("Tail({rest})"),
             )
         };
-        Ok(format!(
-            "(LET RECURSIVE {operator}(_, _) {operator}({accumulator}, {rest}) == IF {rest} = {empty} THEN {accumulator} ELSE LET {element} == {pick} IN {operator}({step}, {remaining}) IN {operator}({initial}, {collection}))"
-        ))
+        let definition = format!(
+            "RECURSIVE {operator}(_, _) {operator}({accumulator}, {rest}) == IF {rest} = {empty} THEN {accumulator} ELSE LET {element} == {pick} IN {operator}({step}, {remaining})"
+        );
+        Ok((operator, definition))
     }
 }
 

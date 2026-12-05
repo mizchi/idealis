@@ -1,0 +1,660 @@
+{
+  "stage": "compiling",
+  "warnings": [],
+  "modules": [
+    {
+      "id": 20,
+      "name": "RangeCapture",
+      "declarations": [
+        {
+          "kind": "var",
+          "name": "q::from_1",
+          "typeAnnotation": { "id": 1, "kind": "int" },
+          "id": 2,
+          "depth": 0,
+          "importedFrom": {
+            "id": 4,
+            "kind": "import",
+            "protoName": "S",
+            "qualifiedName": "q"
+          },
+          "hidden": true,
+          "namespaces": ["q"]
+        },
+        {
+          "id": 12,
+          "kind": "def",
+          "name": "step",
+          "qualifier": "action",
+          "expr": {
+            "id": 11,
+            "kind": "app",
+            "opcode": "assign",
+            "args": [
+              { "id": 10, "kind": "name", "name": "q::from_1" },
+              { "id": 9, "kind": "name", "name": "q::from_1" }
+            ]
+          }
+        },
+        {
+          "id": 19,
+          "kind": "def",
+          "name": "aSafe",
+          "qualifier": "val",
+          "expr": {
+            "id": 18,
+            "kind": "app",
+            "opcode": "eq",
+            "args": [
+              {
+                "id": 16,
+                "kind": "app",
+                "opcode": "length",
+                "args": [
+                  {
+                    "id": 15,
+                    "kind": "app",
+                    "opcode": "range",
+                    "args": [
+                      { "id": 13, "kind": "int", "value": 0 },
+                      { "id": 14, "kind": "name", "name": "q::from_1" }
+                    ]
+                  }
+                ]
+              },
+              { "id": 17, "kind": "int", "value": 0 }
+            ]
+          }
+        },
+        {
+          "id": 8,
+          "kind": "def",
+          "name": "init",
+          "qualifier": "action",
+          "expr": {
+            "id": 7,
+            "kind": "app",
+            "opcode": "assign",
+            "args": [
+              { "id": 6, "kind": "name", "name": "q::from_1" },
+              { "id": 5, "kind": "int", "value": 2 }
+            ]
+          }
+        },
+        {
+          "id": 24,
+          "kind": "def",
+          "name": "q::init",
+          "qualifier": "action",
+          "expr": { "id": 23, "kind": "name", "name": "init" }
+        },
+        {
+          "id": 26,
+          "kind": "def",
+          "name": "q::step",
+          "qualifier": "action",
+          "expr": { "id": 25, "kind": "name", "name": "step" }
+        },
+        {
+          "id": 29,
+          "kind": "def",
+          "name": "q::inv",
+          "qualifier": "val",
+          "expr": {
+            "id": 28,
+            "kind": "app",
+            "opcode": "and",
+            "args": [{ "id": 27, "kind": "name", "name": "aSafe" }]
+          }
+        }
+      ]
+    }
+  ],
+  "table": {
+    "6": {
+      "kind": "var",
+      "name": "q::from_1",
+      "typeAnnotation": { "id": 1, "kind": "int" },
+      "id": 2,
+      "depth": 0,
+      "hidden": true,
+      "namespaces": ["q"]
+    },
+    "8": {
+      "id": 8,
+      "kind": "def",
+      "name": "init",
+      "qualifier": "action",
+      "expr": {
+        "id": 7,
+        "kind": "app",
+        "opcode": "assign",
+        "args": [
+          { "id": 6, "kind": "name", "name": "q::from_1" },
+          { "id": 5, "kind": "int", "value": 2 }
+        ]
+      },
+      "depth": 0
+    },
+    "9": {
+      "kind": "var",
+      "name": "q::from_1",
+      "typeAnnotation": { "id": 1, "kind": "int" },
+      "id": 2,
+      "depth": 0,
+      "hidden": true,
+      "namespaces": ["q"]
+    },
+    "10": {
+      "kind": "var",
+      "name": "q::from_1",
+      "typeAnnotation": { "id": 1, "kind": "int" },
+      "id": 2,
+      "depth": 0,
+      "hidden": true,
+      "namespaces": ["q"]
+    },
+    "12": {
+      "id": 12,
+      "kind": "def",
+      "name": "step",
+      "qualifier": "action",
+      "expr": {
+        "id": 11,
+        "kind": "app",
+        "opcode": "assign",
+        "args": [
+          { "id": 10, "kind": "name", "name": "q::from_1" },
+          { "id": 9, "kind": "name", "name": "q::from_1" }
+        ]
+      },
+      "depth": 0
+    },
+    "14": {
+      "kind": "var",
+      "name": "q::from_1",
+      "typeAnnotation": { "id": 1, "kind": "int" },
+      "id": 2,
+      "depth": 0,
+      "hidden": true,
+      "namespaces": ["q"]
+    },
+    "19": {
+      "id": 19,
+      "kind": "def",
+      "name": "aSafe",
+      "qualifier": "val",
+      "expr": {
+        "id": 18,
+        "kind": "app",
+        "opcode": "eq",
+        "args": [
+          {
+            "id": 16,
+            "kind": "app",
+            "opcode": "length",
+            "args": [
+              {
+                "id": 15,
+                "kind": "app",
+                "opcode": "range",
+                "args": [
+                  { "id": 13, "kind": "int", "value": 0 },
+                  { "id": 14, "kind": "name", "name": "q::from_1" }
+                ]
+              }
+            ]
+          },
+          { "id": 17, "kind": "int", "value": 0 }
+        ]
+      },
+      "depth": 0
+    },
+    "23": {
+      "id": 8,
+      "kind": "def",
+      "name": "init",
+      "qualifier": "action",
+      "expr": {
+        "id": 7,
+        "kind": "app",
+        "opcode": "assign",
+        "args": [
+          { "id": 6, "kind": "name", "name": "q::from_1" },
+          { "id": 5, "kind": "int", "value": 2 }
+        ]
+      },
+      "depth": 0
+    },
+    "24": {
+      "id": 24,
+      "kind": "def",
+      "name": "q::init",
+      "qualifier": "action",
+      "expr": { "id": 23, "kind": "name", "name": "init" },
+      "depth": 0
+    },
+    "25": {
+      "id": 12,
+      "kind": "def",
+      "name": "step",
+      "qualifier": "action",
+      "expr": {
+        "id": 11,
+        "kind": "app",
+        "opcode": "assign",
+        "args": [
+          { "id": 10, "kind": "name", "name": "q::from_1" },
+          { "id": 9, "kind": "name", "name": "q::from_1" }
+        ]
+      },
+      "depth": 0
+    },
+    "26": {
+      "id": 26,
+      "kind": "def",
+      "name": "q::step",
+      "qualifier": "action",
+      "expr": { "id": 25, "kind": "name", "name": "step" },
+      "depth": 0
+    },
+    "27": {
+      "id": 19,
+      "kind": "def",
+      "name": "aSafe",
+      "qualifier": "val",
+      "expr": {
+        "id": 18,
+        "kind": "app",
+        "opcode": "eq",
+        "args": [
+          {
+            "id": 16,
+            "kind": "app",
+            "opcode": "length",
+            "args": [
+              {
+                "id": 15,
+                "kind": "app",
+                "opcode": "range",
+                "args": [
+                  { "id": 13, "kind": "int", "value": 0 },
+                  { "id": 14, "kind": "name", "name": "q::from_1" }
+                ]
+              }
+            ]
+          },
+          { "id": 17, "kind": "int", "value": 0 }
+        ]
+      },
+      "depth": 0
+    },
+    "29": {
+      "id": 29,
+      "kind": "def",
+      "name": "q::inv",
+      "qualifier": "val",
+      "expr": {
+        "id": 28,
+        "kind": "app",
+        "opcode": "and",
+        "args": [{ "id": 27, "kind": "name", "name": "aSafe" }]
+      },
+      "depth": 0
+    }
+  },
+  "types": {
+    "2": {
+      "typeVariables": [],
+      "rowVariables": [],
+      "type": { "id": 1, "kind": "int" }
+    },
+    "5": { "typeVariables": [], "rowVariables": [], "type": { "kind": "int" } },
+    "6": {
+      "typeVariables": [],
+      "rowVariables": [],
+      "type": { "id": 1, "kind": "int" }
+    },
+    "7": {
+      "typeVariables": [],
+      "rowVariables": [],
+      "type": { "id": 3, "kind": "bool" }
+    },
+    "8": {
+      "typeVariables": [],
+      "rowVariables": [],
+      "type": { "id": 3, "kind": "bool" }
+    },
+    "9": {
+      "typeVariables": [],
+      "rowVariables": [],
+      "type": { "id": 1, "kind": "int" }
+    },
+    "10": {
+      "typeVariables": [],
+      "rowVariables": [],
+      "type": { "id": 1, "kind": "int" }
+    },
+    "11": {
+      "typeVariables": [],
+      "rowVariables": [],
+      "type": { "id": 3, "kind": "bool" }
+    },
+    "12": {
+      "typeVariables": [],
+      "rowVariables": [],
+      "type": { "id": 3, "kind": "bool" }
+    },
+    "13": {
+      "typeVariables": [],
+      "rowVariables": [],
+      "type": { "kind": "int" }
+    },
+    "14": {
+      "typeVariables": [],
+      "rowVariables": [],
+      "type": { "id": 1, "kind": "int" }
+    },
+    "15": {
+      "typeVariables": [],
+      "rowVariables": [],
+      "type": { "id": 4, "kind": "list", "elem": { "id": 3, "kind": "int" } }
+    },
+    "16": {
+      "typeVariables": [],
+      "rowVariables": [],
+      "type": { "id": 3, "kind": "int" }
+    },
+    "17": {
+      "typeVariables": [],
+      "rowVariables": [],
+      "type": { "kind": "int" }
+    },
+    "18": {
+      "typeVariables": [],
+      "rowVariables": [],
+      "type": { "id": 3, "kind": "bool" }
+    },
+    "19": {
+      "typeVariables": [],
+      "rowVariables": [],
+      "type": { "id": 3, "kind": "bool" }
+    },
+    "23": {
+      "typeVariables": [],
+      "rowVariables": [],
+      "type": { "id": 3, "kind": "bool" }
+    },
+    "24": {
+      "typeVariables": [],
+      "rowVariables": [],
+      "type": { "id": 3, "kind": "bool" }
+    },
+    "25": {
+      "typeVariables": [],
+      "rowVariables": [],
+      "type": { "id": 3, "kind": "bool" }
+    },
+    "26": {
+      "typeVariables": [],
+      "rowVariables": [],
+      "type": { "id": 3, "kind": "bool" }
+    },
+    "27": {
+      "typeVariables": [],
+      "rowVariables": [],
+      "type": { "id": 3, "kind": "bool" }
+    },
+    "28": {
+      "typeVariables": [],
+      "rowVariables": [],
+      "type": { "id": 2, "kind": "bool" }
+    },
+    "29": {
+      "typeVariables": [],
+      "rowVariables": [],
+      "type": { "id": 2, "kind": "bool" }
+    }
+  },
+  "effects": {
+    "2": {
+      "effect": {
+        "kind": "concrete",
+        "components": [
+          {
+            "kind": "read",
+            "entity": {
+              "kind": "concrete",
+              "stateVariables": [{ "name": "from_1", "reference": 2 }]
+            }
+          }
+        ]
+      },
+      "effectVariables": [],
+      "entityVariables": []
+    },
+    "5": {
+      "effect": { "kind": "concrete", "components": [] },
+      "effectVariables": [],
+      "entityVariables": []
+    },
+    "6": {
+      "effect": {
+        "kind": "concrete",
+        "components": [
+          {
+            "kind": "read",
+            "entity": {
+              "kind": "concrete",
+              "stateVariables": [{ "name": "from_1", "reference": 2 }]
+            }
+          }
+        ]
+      },
+      "effectVariables": [],
+      "entityVariables": []
+    },
+    "7": {
+      "effect": {
+        "kind": "concrete",
+        "components": [
+          {
+            "kind": "update",
+            "entity": {
+              "kind": "concrete",
+              "stateVariables": [{ "name": "from_1", "reference": 2 }]
+            }
+          }
+        ]
+      },
+      "effectVariables": [],
+      "entityVariables": []
+    },
+    "8": {
+      "effectVariables": [],
+      "entityVariables": [],
+      "effect": {
+        "kind": "concrete",
+        "components": [
+          {
+            "kind": "update",
+            "entity": {
+              "kind": "concrete",
+              "stateVariables": [{ "name": "from_1", "reference": 2 }]
+            }
+          }
+        ]
+      }
+    },
+    "9": {
+      "effect": {
+        "kind": "concrete",
+        "components": [
+          {
+            "kind": "read",
+            "entity": {
+              "kind": "concrete",
+              "stateVariables": [{ "name": "from_1", "reference": 2 }]
+            }
+          }
+        ]
+      },
+      "effectVariables": [],
+      "entityVariables": []
+    },
+    "10": {
+      "effect": {
+        "kind": "concrete",
+        "components": [
+          {
+            "kind": "read",
+            "entity": {
+              "kind": "concrete",
+              "stateVariables": [{ "name": "from_1", "reference": 2 }]
+            }
+          }
+        ]
+      },
+      "effectVariables": [],
+      "entityVariables": []
+    },
+    "11": {
+      "effect": {
+        "kind": "concrete",
+        "components": [
+          {
+            "kind": "read",
+            "entity": {
+              "kind": "concrete",
+              "stateVariables": [{ "name": "from_1", "reference": 2 }]
+            }
+          },
+          {
+            "kind": "update",
+            "entity": {
+              "kind": "concrete",
+              "stateVariables": [{ "name": "from_1", "reference": 2 }]
+            }
+          }
+        ]
+      },
+      "effectVariables": [],
+      "entityVariables": []
+    },
+    "12": {
+      "effectVariables": [],
+      "entityVariables": [],
+      "effect": {
+        "kind": "concrete",
+        "components": [
+          {
+            "kind": "read",
+            "entity": {
+              "kind": "concrete",
+              "stateVariables": [{ "name": "from_1", "reference": 2 }]
+            }
+          },
+          {
+            "kind": "update",
+            "entity": {
+              "kind": "concrete",
+              "stateVariables": [{ "name": "from_1", "reference": 2 }]
+            }
+          }
+        ]
+      }
+    },
+    "13": {
+      "effect": { "kind": "concrete", "components": [] },
+      "effectVariables": [],
+      "entityVariables": []
+    },
+    "14": {
+      "effect": {
+        "kind": "concrete",
+        "components": [
+          {
+            "kind": "read",
+            "entity": {
+              "kind": "concrete",
+              "stateVariables": [{ "name": "from_1", "reference": 2 }]
+            }
+          }
+        ]
+      },
+      "effectVariables": [],
+      "entityVariables": []
+    },
+    "15": {
+      "effect": {
+        "kind": "concrete",
+        "components": [
+          {
+            "kind": "read",
+            "entity": {
+              "kind": "concrete",
+              "stateVariables": [{ "name": "from_1", "reference": 2 }]
+            }
+          }
+        ]
+      },
+      "effectVariables": [],
+      "entityVariables": []
+    },
+    "16": {
+      "effect": {
+        "kind": "concrete",
+        "components": [
+          {
+            "kind": "read",
+            "entity": {
+              "kind": "concrete",
+              "stateVariables": [{ "name": "from_1", "reference": 2 }]
+            }
+          }
+        ]
+      },
+      "effectVariables": [],
+      "entityVariables": []
+    },
+    "17": {
+      "effect": { "kind": "concrete", "components": [] },
+      "effectVariables": [],
+      "entityVariables": []
+    },
+    "18": {
+      "effect": {
+        "kind": "concrete",
+        "components": [
+          {
+            "kind": "read",
+            "entity": {
+              "kind": "concrete",
+              "stateVariables": [{ "name": "from_1", "reference": 2 }]
+            }
+          }
+        ]
+      },
+      "effectVariables": [],
+      "entityVariables": []
+    },
+    "19": {
+      "effectVariables": [],
+      "entityVariables": [],
+      "effect": {
+        "kind": "concrete",
+        "components": [
+          {
+            "kind": "read",
+            "entity": {
+              "kind": "concrete",
+              "stateVariables": [{ "name": "from_1", "reference": 2 }]
+            }
+          }
+        ]
+      }
+    }
+  },
+  "errors": [],
+  "main": "RangeCapture"
+}

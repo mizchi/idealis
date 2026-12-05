@@ -1,0 +1,809 @@
+{
+  "main": "Main",
+  "modules": [
+    {
+      "id": 13,
+      "name": "Cell",
+      "declarations": [
+        {
+          "kind": "var",
+          "name": "x",
+          "typeAnnotation": {
+            "id": 1,
+            "kind": "int"
+          },
+          "id": 2,
+          "depth": 0
+        },
+        {
+          "id": 10,
+          "kind": "def",
+          "name": "change",
+          "qualifier": "action",
+          "expr": {
+            "id": 9,
+            "kind": "app",
+            "opcode": "assign",
+            "args": [
+              {
+                "id": 8,
+                "kind": "name",
+                "name": "x"
+              },
+              {
+                "id": 7,
+                "kind": "int",
+                "value": 1
+              }
+            ]
+          }
+        },
+        {
+          "id": 12,
+          "kind": "def",
+          "name": "current",
+          "qualifier": "val",
+          "expr": {
+            "id": 11,
+            "kind": "name",
+            "name": "x"
+          }
+        },
+        {
+          "id": 6,
+          "kind": "def",
+          "name": "initialize",
+          "qualifier": "action",
+          "expr": {
+            "id": 5,
+            "kind": "app",
+            "opcode": "assign",
+            "args": [
+              {
+                "id": 4,
+                "kind": "name",
+                "name": "x"
+              },
+              {
+                "id": 3,
+                "kind": "int",
+                "value": 0
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": 19,
+      "name": "Left",
+      "declarations": [
+        {
+          "id": 14,
+          "kind": "import",
+          "protoName": "Cell",
+          "qualifiedName": "View"
+        },
+        {
+          "id": 16,
+          "kind": "def",
+          "name": "start",
+          "qualifier": "action",
+          "expr": {
+            "id": 15,
+            "kind": "name",
+            "name": "View::initialize"
+          }
+        },
+        {
+          "id": 18,
+          "kind": "def",
+          "name": "leftValue",
+          "qualifier": "val",
+          "expr": {
+            "id": 17,
+            "kind": "name",
+            "name": "View::current"
+          }
+        }
+      ]
+    },
+    {
+      "id": 25,
+      "name": "Right",
+      "declarations": [
+        {
+          "id": 20,
+          "kind": "import",
+          "protoName": "Cell",
+          "qualifiedName": "View"
+        },
+        {
+          "id": 22,
+          "kind": "def",
+          "name": "advance",
+          "qualifier": "action",
+          "expr": {
+            "id": 21,
+            "kind": "name",
+            "name": "View::change"
+          }
+        },
+        {
+          "id": 24,
+          "kind": "def",
+          "name": "rightValue",
+          "qualifier": "val",
+          "expr": {
+            "id": 23,
+            "kind": "name",
+            "name": "View::current"
+          }
+        }
+      ]
+    },
+    {
+      "id": 40,
+      "name": "Main",
+      "declarations": [
+        {
+          "id": 26,
+          "kind": "import",
+          "defName": "*",
+          "protoName": "Left"
+        },
+        {
+          "id": 27,
+          "kind": "import",
+          "defName": "*",
+          "protoName": "Right"
+        },
+        {
+          "id": 29,
+          "kind": "def",
+          "name": "init",
+          "qualifier": "action",
+          "expr": {
+            "id": 28,
+            "kind": "name",
+            "name": "start"
+          }
+        },
+        {
+          "id": 31,
+          "kind": "def",
+          "name": "step",
+          "qualifier": "action",
+          "expr": {
+            "id": 30,
+            "kind": "name",
+            "name": "advance"
+          }
+        },
+        {
+          "id": 35,
+          "kind": "def",
+          "name": "shared",
+          "qualifier": "val",
+          "expr": {
+            "id": 34,
+            "kind": "app",
+            "opcode": "eq",
+            "args": [
+              {
+                "id": 32,
+                "kind": "name",
+                "name": "leftValue"
+              },
+              {
+                "id": 33,
+                "kind": "name",
+                "name": "rightValue"
+              }
+            ]
+          }
+        },
+        {
+          "id": 39,
+          "kind": "def",
+          "name": "broken",
+          "qualifier": "val",
+          "expr": {
+            "id": 38,
+            "kind": "app",
+            "opcode": "eq",
+            "args": [
+              {
+                "id": 36,
+                "kind": "name",
+                "name": "leftValue"
+              },
+              {
+                "id": 37,
+                "kind": "int",
+                "value": 0
+              }
+            ]
+          }
+        },
+        {
+          "id": 44,
+          "kind": "def",
+          "name": "q::init",
+          "qualifier": "action",
+          "expr": {
+            "id": 43,
+            "kind": "name",
+            "name": "init"
+          }
+        },
+        {
+          "id": 46,
+          "kind": "def",
+          "name": "q::step",
+          "qualifier": "action",
+          "expr": {
+            "id": 45,
+            "kind": "name",
+            "name": "step"
+          }
+        },
+        {
+          "id": 50,
+          "kind": "def",
+          "name": "q::inv",
+          "qualifier": "val",
+          "expr": {
+            "id": 49,
+            "kind": "app",
+            "opcode": "and",
+            "args": [
+              {
+                "id": 47,
+                "kind": "name",
+                "name": "shared"
+              },
+              {
+                "id": 48,
+                "kind": "name",
+                "name": "broken"
+              }
+            ]
+          }
+        }
+      ]
+    }
+  ],
+  "table": {
+    "4": {
+      "kind": "var",
+      "name": "x",
+      "typeAnnotation": {
+        "id": 1,
+        "kind": "int"
+      },
+      "id": 2,
+      "depth": 0
+    },
+    "6": {
+      "id": 6,
+      "kind": "def",
+      "name": "initialize",
+      "qualifier": "action",
+      "expr": {
+        "id": 5,
+        "kind": "app",
+        "opcode": "assign",
+        "args": [
+          {
+            "id": 4,
+            "kind": "name",
+            "name": "x"
+          },
+          {
+            "id": 3,
+            "kind": "int",
+            "value": 0
+          }
+        ]
+      },
+      "depth": 0
+    },
+    "8": {
+      "kind": "var",
+      "name": "x",
+      "typeAnnotation": {
+        "id": 1,
+        "kind": "int"
+      },
+      "id": 2,
+      "depth": 0
+    },
+    "10": {
+      "id": 10,
+      "kind": "def",
+      "name": "change",
+      "qualifier": "action",
+      "expr": {
+        "id": 9,
+        "kind": "app",
+        "opcode": "assign",
+        "args": [
+          {
+            "id": 8,
+            "kind": "name",
+            "name": "x"
+          },
+          {
+            "id": 7,
+            "kind": "int",
+            "value": 1
+          }
+        ]
+      },
+      "depth": 0
+    },
+    "11": {
+      "kind": "var",
+      "name": "x",
+      "typeAnnotation": {
+        "id": 1,
+        "kind": "int"
+      },
+      "id": 2,
+      "depth": 0
+    },
+    "12": {
+      "id": 12,
+      "kind": "def",
+      "name": "current",
+      "qualifier": "val",
+      "expr": {
+        "id": 11,
+        "kind": "name",
+        "name": "x"
+      },
+      "depth": 0
+    },
+    "15": {
+      "id": 6,
+      "kind": "def",
+      "name": "initialize",
+      "qualifier": "action",
+      "expr": {
+        "id": 5,
+        "kind": "app",
+        "opcode": "assign",
+        "args": [
+          {
+            "id": 4,
+            "kind": "name",
+            "name": "x"
+          },
+          {
+            "id": 3,
+            "kind": "int",
+            "value": 0
+          }
+        ]
+      },
+      "depth": 0,
+      "importedFrom": {
+        "id": 14,
+        "kind": "import",
+        "protoName": "Cell",
+        "qualifiedName": "View"
+      },
+      "hidden": true,
+      "namespaces": ["View"]
+    },
+    "16": {
+      "id": 16,
+      "kind": "def",
+      "name": "start",
+      "qualifier": "action",
+      "expr": {
+        "id": 15,
+        "kind": "name",
+        "name": "View::initialize"
+      },
+      "depth": 0
+    },
+    "17": {
+      "id": 12,
+      "kind": "def",
+      "name": "current",
+      "qualifier": "val",
+      "expr": {
+        "id": 11,
+        "kind": "name",
+        "name": "x"
+      },
+      "depth": 0,
+      "importedFrom": {
+        "id": 14,
+        "kind": "import",
+        "protoName": "Cell",
+        "qualifiedName": "View"
+      },
+      "hidden": true,
+      "namespaces": ["View"]
+    },
+    "18": {
+      "id": 18,
+      "kind": "def",
+      "name": "leftValue",
+      "qualifier": "val",
+      "expr": {
+        "id": 17,
+        "kind": "name",
+        "name": "View::current"
+      },
+      "depth": 0
+    },
+    "21": {
+      "id": 10,
+      "kind": "def",
+      "name": "change",
+      "qualifier": "action",
+      "expr": {
+        "id": 9,
+        "kind": "app",
+        "opcode": "assign",
+        "args": [
+          {
+            "id": 8,
+            "kind": "name",
+            "name": "x"
+          },
+          {
+            "id": 7,
+            "kind": "int",
+            "value": 1
+          }
+        ]
+      },
+      "depth": 0,
+      "importedFrom": {
+        "id": 20,
+        "kind": "import",
+        "protoName": "Cell",
+        "qualifiedName": "View"
+      },
+      "hidden": true,
+      "namespaces": ["View"]
+    },
+    "22": {
+      "id": 22,
+      "kind": "def",
+      "name": "advance",
+      "qualifier": "action",
+      "expr": {
+        "id": 21,
+        "kind": "name",
+        "name": "View::change"
+      },
+      "depth": 0
+    },
+    "23": {
+      "id": 12,
+      "kind": "def",
+      "name": "current",
+      "qualifier": "val",
+      "expr": {
+        "id": 11,
+        "kind": "name",
+        "name": "x"
+      },
+      "depth": 0,
+      "importedFrom": {
+        "id": 20,
+        "kind": "import",
+        "protoName": "Cell",
+        "qualifiedName": "View"
+      },
+      "hidden": true,
+      "namespaces": ["View"]
+    },
+    "24": {
+      "id": 24,
+      "kind": "def",
+      "name": "rightValue",
+      "qualifier": "val",
+      "expr": {
+        "id": 23,
+        "kind": "name",
+        "name": "View::current"
+      },
+      "depth": 0
+    },
+    "28": {
+      "id": 16,
+      "kind": "def",
+      "name": "start",
+      "qualifier": "action",
+      "expr": {
+        "id": 15,
+        "kind": "name",
+        "name": "View::initialize"
+      },
+      "depth": 0,
+      "importedFrom": {
+        "id": 26,
+        "kind": "import",
+        "defName": "*",
+        "protoName": "Left"
+      },
+      "hidden": true
+    },
+    "29": {
+      "id": 29,
+      "kind": "def",
+      "name": "init",
+      "qualifier": "action",
+      "expr": {
+        "id": 28,
+        "kind": "name",
+        "name": "start"
+      },
+      "depth": 0
+    },
+    "30": {
+      "id": 22,
+      "kind": "def",
+      "name": "advance",
+      "qualifier": "action",
+      "expr": {
+        "id": 21,
+        "kind": "name",
+        "name": "View::change"
+      },
+      "depth": 0,
+      "importedFrom": {
+        "id": 27,
+        "kind": "import",
+        "defName": "*",
+        "protoName": "Right"
+      },
+      "hidden": true
+    },
+    "31": {
+      "id": 31,
+      "kind": "def",
+      "name": "step",
+      "qualifier": "action",
+      "expr": {
+        "id": 30,
+        "kind": "name",
+        "name": "advance"
+      },
+      "depth": 0
+    },
+    "32": {
+      "id": 18,
+      "kind": "def",
+      "name": "leftValue",
+      "qualifier": "val",
+      "expr": {
+        "id": 17,
+        "kind": "name",
+        "name": "View::current"
+      },
+      "depth": 0,
+      "importedFrom": {
+        "id": 26,
+        "kind": "import",
+        "defName": "*",
+        "protoName": "Left"
+      },
+      "hidden": true
+    },
+    "33": {
+      "id": 24,
+      "kind": "def",
+      "name": "rightValue",
+      "qualifier": "val",
+      "expr": {
+        "id": 23,
+        "kind": "name",
+        "name": "View::current"
+      },
+      "depth": 0,
+      "importedFrom": {
+        "id": 27,
+        "kind": "import",
+        "defName": "*",
+        "protoName": "Right"
+      },
+      "hidden": true
+    },
+    "35": {
+      "id": 35,
+      "kind": "def",
+      "name": "shared",
+      "qualifier": "val",
+      "expr": {
+        "id": 34,
+        "kind": "app",
+        "opcode": "eq",
+        "args": [
+          {
+            "id": 32,
+            "kind": "name",
+            "name": "leftValue"
+          },
+          {
+            "id": 33,
+            "kind": "name",
+            "name": "rightValue"
+          }
+        ]
+      },
+      "depth": 0
+    },
+    "36": {
+      "id": 18,
+      "kind": "def",
+      "name": "leftValue",
+      "qualifier": "val",
+      "expr": {
+        "id": 17,
+        "kind": "name",
+        "name": "View::current"
+      },
+      "depth": 0,
+      "importedFrom": {
+        "id": 26,
+        "kind": "import",
+        "defName": "*",
+        "protoName": "Left"
+      },
+      "hidden": true
+    },
+    "39": {
+      "id": 39,
+      "kind": "def",
+      "name": "broken",
+      "qualifier": "val",
+      "expr": {
+        "id": 38,
+        "kind": "app",
+        "opcode": "eq",
+        "args": [
+          {
+            "id": 36,
+            "kind": "name",
+            "name": "leftValue"
+          },
+          {
+            "id": 37,
+            "kind": "int",
+            "value": 0
+          }
+        ]
+      },
+      "depth": 0
+    },
+    "43": {
+      "id": 29,
+      "kind": "def",
+      "name": "init",
+      "qualifier": "action",
+      "expr": {
+        "id": 28,
+        "kind": "name",
+        "name": "start"
+      },
+      "depth": 0
+    },
+    "44": {
+      "id": 44,
+      "kind": "def",
+      "name": "q::init",
+      "qualifier": "action",
+      "expr": {
+        "id": 43,
+        "kind": "name",
+        "name": "init"
+      },
+      "depth": 0
+    },
+    "45": {
+      "id": 31,
+      "kind": "def",
+      "name": "step",
+      "qualifier": "action",
+      "expr": {
+        "id": 30,
+        "kind": "name",
+        "name": "advance"
+      },
+      "depth": 0
+    },
+    "46": {
+      "id": 46,
+      "kind": "def",
+      "name": "q::step",
+      "qualifier": "action",
+      "expr": {
+        "id": 45,
+        "kind": "name",
+        "name": "step"
+      },
+      "depth": 0
+    },
+    "47": {
+      "id": 35,
+      "kind": "def",
+      "name": "shared",
+      "qualifier": "val",
+      "expr": {
+        "id": 34,
+        "kind": "app",
+        "opcode": "eq",
+        "args": [
+          {
+            "id": 32,
+            "kind": "name",
+            "name": "leftValue"
+          },
+          {
+            "id": 33,
+            "kind": "name",
+            "name": "rightValue"
+          }
+        ]
+      },
+      "depth": 0
+    },
+    "48": {
+      "id": 39,
+      "kind": "def",
+      "name": "broken",
+      "qualifier": "val",
+      "expr": {
+        "id": 38,
+        "kind": "app",
+        "opcode": "eq",
+        "args": [
+          {
+            "id": 36,
+            "kind": "name",
+            "name": "leftValue"
+          },
+          {
+            "id": 37,
+            "kind": "int",
+            "value": 0
+          }
+        ]
+      },
+      "depth": 0
+    },
+    "50": {
+      "id": 50,
+      "kind": "def",
+      "name": "q::inv",
+      "qualifier": "val",
+      "expr": {
+        "id": 49,
+        "kind": "app",
+        "opcode": "and",
+        "args": [
+          {
+            "id": 47,
+            "kind": "name",
+            "name": "shared"
+          },
+          {
+            "id": 48,
+            "kind": "name",
+            "name": "broken"
+          }
+        ]
+      },
+      "depth": 0
+    }
+  },
+  "errors": []
+}
