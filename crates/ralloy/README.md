@@ -64,7 +64,7 @@ fn main() -> Result<(), ralloy::Error> {
 - 等価・包含、論理結合、単一atomを束縛するall/no/some/one/loneとdisj。集合の内包`{x: A, y: B | f}`（各変数は単項の範囲）。
 - none、univ、iden、Int、String。noneは単項の空集合で、二項の空関係はnone -> noneと書く。既定4-bitのInt atomはuniv/idenへ含める。0 Intも指定できる。
 - 整数リテラル、`#e`、`plus`などの算術と比較。Int型の関係は値の和として整数になり、値はbit幅の2の補数で桁あふれする（Alloy 6.2.0の既定）。
-- fieldとsigの`var`、`always`・`eventually`・`after`、過去の`once`・`historically`・`before`、prime（`e'`）、`N steps`（既定10）。traceは長さstepsのlassoで、SATへ展開して解く。loopの状態は訪れるたびに過去が長くなるので、式の過去の演算子の入れ子の深さだけloopを展開し、状態を位置と周回の組で数える。Instanceは静的なfieldを`fields`、varのfieldとvar sigの所属を状態ごとに`trace`、最後の状態の次を`back`に持つ。var sigの`signatures`は、どれかの状態で所属するatomを並べる。
+- fieldとsigの`var`、`always`・`eventually`・`after`、過去の`once`・`historically`・`before`、二項の`until`・`releases`・`since`・`triggered`、prime（`e'`）、`N steps`（既定10）。traceは長さstepsのlassoで、SATへ展開して解く。loopの状態は訪れるたびに過去が長くなるので、式の過去の演算子（`since`・`triggered`を含む）の入れ子の深さだけloopを展開し、状態を位置と周回の組で数える。Instanceは静的なfieldを`fields`、varのfieldとvar sigの所属を状態ごとに`trace`、最後の状態の次を`back`に持つ。var sigの`signatures`は、どれかの状態で所属するatomを並べる。
 - var sigのatomはscopeで決まり、各状態で所属が変わる。親の所属の中で、多重度とscopeは状態ごとに成り立つ。`univ`・`iden`はその状態にあるatomだけを含む。fieldを持つvar sig、fieldの列になるvar sig、abstractなvar sigとその子、var sigの中の静的なsig、var sigのexactなscopeは未対応として拒否する。
 
 signatureは最大16個、fieldは最大32個、predとassertは合わせて128個、signatureのscopeは最大8、Intは0-5 bit、全体は64 atomまで。2列以上のfieldは、ownerのatomごとのtuple空間が64まで。sourceは1 MiB、10万token、tokenは256 bytes、式の再帰は48段、同一式の連続演算は512 tokenまで。超える入力はresource errorにする。
@@ -73,7 +73,7 @@ signatureは最大16個、fieldは最大32個、predとassertは合わせて128�
 
 引数付きのmodule（`util/ordering[S]`など）は、引数の組ごとに1つのinstanceとして読み、宣言を`alias/Name`（aliasがなければ`path/Name`）に改名する。修飾のない名前は、`open`を何段たどってでも届くinstanceのうち、それを宣言する1つに解決する。複数のinstanceが同じ項数のfieldを宣言していれば、それらの和にする。Alloyはjoinの相手の型で1つを選ぶが、ほかのfieldの所有者は別のsigなので、joinした値は同じになる。sig・pred・項数の違うfieldの重複は、型で選ぶ代わりに未対応として拒否する。`exactly`の引数はその引数のscopeを固定し、モデル自身の`module m[A]`の引数は新しい最上位sigになる。
 
-関係を量化する式は、Alloyがskolem化する所（runの`some`、checkのassertの`all`、runするpredの関係の引数）で、そのcommandだけの関係`$label_r`として解く。それ以外の高階量化、setを束縛する量化、5項以上の関係、`until`・`releases`・`since`・`triggered`は未対応として拒否する。Alloyの型検査全体や全構文の互換性は示さない。
+関係を量化する式は、Alloyがskolem化する所（runの`some`、checkのassertの`all`、runするpredの関係の引数）で、そのcommandだけの関係`$label_r`として解く。それ以外の高階量化、setを束縛する量化、5項以上の関係、時相の`;`は未対応として拒否する。Alloyの型検査全体や全構文の互換性は示さない。
 
 ## 結果と探索
 

@@ -837,6 +837,9 @@ impl<'a> Translator<'a> {
                 }
                 Value::Formula(all)
             }
+            Expr::Binary(operator, left, right) if operator.temporal() => {
+                self.binary_temporal(*operator, left, right, locals)?
+            }
             Expr::Unary(operator, child) if operator.temporal() => {
                 self.temporal(*operator, child, locals)?
             }
@@ -1248,6 +1251,105 @@ impl<'a> Translator<'a> {
                 }))
             }
         }
+    }
+    /// `a until b`, `a releases b`, `a since b` or `a triggered b` in the
+    /// current state. Both sides are evaluated in every state of every lap;
+    /// `releases` and `triggered` are `not (not a until not b)` and
+    /// `not (not a since not b)`.
+    fn binary_temporal(
+        &mut self,
+        operator: Binary,
+        left: &Expr,
+        right: &Expr,
+        locals: &BTreeMap<String, Relation>,
+    ) -> Result<Value, ()> {
+        let (now, lap, laps) = (self.time, self.lap, self.laps);
+        let last = self.states.len() - 1;
+        let weak = matches!(operator, Binary::Releases | Binary::Triggered);
+        let flip = |gate: Gate| if weak { gate ^ 1 } else { gate };
+        let (mut holds, mut goals) = (Vec::new(), Vec::new());
+        for visit in 0..=laps {
+            let (mut hold, mut goal) = (Vec::new(), Vec::new());
+            for position in 0..=last {
+                hold.push(flip(self.at(position, visit, left, locals)?.formula()));
+                goal.push(flip(self.at(position, visit, right, locals)?.formula()));
+            }
+            holds.push(hold);
+            goals.push(goal);
+        }
+        let table = if operator.past() {
+            self.since(&holds, &goals)
+        } else {
+            self.until(&holds, &goals)
+        };
+        Ok(Value::Formula(flip(table[lap][now])))
+    }
+    /// `hold until goal` in every state, indexed by lap and position:
+    /// `goal or (hold and next)`. From lap `laps` the trace never leaves its
+    /// loop, so the value there is the least fixed point: the goal is reached
+    /// within one turn of the loop or never.
+    fn until(&mut self, holds: &[Vec<Gate>], goals: &[Vec<Gate>]) -> Vec<Vec<Gate>> {
+        let laps = holds.len() - 1;
+        let mut table = vec![Vec::new(); laps + 1];
+        let unfold = |circuit: &mut Circuit, visit: usize, tail: Gate| {
+            let mut row = vec![FALSE; holds[visit].len()];
+            let mut value = tail;
+            for position in (0..row.len()).rev() {
+                let kept = circuit.and(holds[visit][position], value);
+                value = circuit.or(goals[visit][position], kept);
+                row[position] = value;
+            }
+            row
+        };
+        for visit in (0..=laps).rev() {
+            // Within one turn: the goal is reached before the last state.
+            let ahead = if visit == laps {
+                unfold(&mut self.circuit, visit, FALSE)
+            } else {
+                table[visit + 1].clone()
+            };
+            let cases: Vec<Gate> = self
+                .loops
+                .clone()
+                .iter()
+                .enumerate()
+                .map(|(position, &chosen)| self.circuit.and(chosen, ahead[position]))
+                .collect();
+            let tail = self.circuit.any(cases);
+            table[visit] = unfold(&mut self.circuit, visit, tail);
+        }
+        table
+    }
+    /// `hold since goal` in every state, indexed by lap and position:
+    /// `goal or (hold and before)`, with `before` as for the `before`
+    /// operator.
+    fn since(&mut self, holds: &[Vec<Gate>], goals: &[Vec<Gate>]) -> Vec<Vec<Gate>> {
+        let mut table: Vec<Vec<Gate>> = Vec::new();
+        for visit in 0..holds.len() {
+            let mut row: Vec<Gate> = Vec::new();
+            for position in 0..holds[visit].len() {
+                let before = if visit == 0 {
+                    if position == 0 {
+                        FALSE
+                    } else {
+                        row[position - 1]
+                    }
+                } else {
+                    let mut cases = Vec::new();
+                    if position > 0 {
+                        let inside = self.looped(position - 1);
+                        cases.push(self.circuit.and(inside, row[position - 1]));
+                    }
+                    let previous = *table[visit - 1].last().expect("a trace has a state");
+                    cases.push(self.circuit.and(self.loops[position], previous));
+                    self.circuit.any(cases)
+                };
+                let kept = self.circuit.and(holds[visit][position], before);
+                row.push(self.circuit.or(goals[visit][position], kept));
+            }
+            table.push(row);
+        }
+        table
     }
     /// Every binding of the declared names to one atom of its domain's upper
     /// bound, with the membership guard and the body's value.
