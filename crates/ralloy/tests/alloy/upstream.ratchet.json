@@ -1,9 +1,16 @@
 {
   "agree": [
+    "book/appendixA/addressBook1",
+    "book/appendixA/closure",
     "book/appendixA/prison",
+    "book/appendixA/properties",
     "book/appendixA/ring",
+    "book/appendixA/spanning",
+    "book/appendixA/tree",
     "book/appendixA/tube",
     "book/appendixA/undirected",
+    "book/appendixE/p300-hotel",
+    "book/appendixE/p303-hotel",
     "book/chapter2/addressBook1a",
     "book/chapter2/addressBook1b",
     "book/chapter2/addressBook1c",
@@ -15,6 +22,10 @@
     "book/chapter2/addressBook2b",
     "book/chapter2/addressBook2c",
     "book/chapter2/addressBook2d",
+    "book/chapter2/addressBook2e",
+    "book/chapter2/addressBook3a",
+    "book/chapter2/addressBook3b",
+    "book/chapter2/addressBook3c",
     "book/chapter4/filesystem",
     "book/chapter4/grandpa1",
     "book/chapter4/grandpa2",
@@ -24,7 +35,9 @@
     "book/chapter5/lists",
     "book/chapter5/sets1",
     "book/chapter6/memory/abstractMemory",
+    "examples/algorithms/dijkstra",
     "examples/algorithms/stable_orient_ring",
+    "examples/systems/lists",
     "examples/systems/marksweepgc"
   ]
 }

@@ -15,6 +15,7 @@ pub(crate) enum Parent {
     /// `in`: any subset of the parent's atoms.
     In,
 }
+#[derive(Clone)]
 pub(crate) struct Signature {
     pub name: String,
     pub mult: Mult,
@@ -23,6 +24,7 @@ pub(crate) struct Signature {
 }
 /// `name: mult A` declares a binary field; `name: A m -> n B` and
 /// `name: A -> B -> C` declare fields of arity three and four (plan 0079).
+#[derive(Clone)]
 pub(crate) struct Field {
     pub name: String,
     pub owner: String,
@@ -34,6 +36,13 @@ pub(crate) struct Field {
     pub arrow: Option<(Mult, Mult)>,
     /// `var`: the field changes from state to state (plan 0090).
     pub var: bool,
+    /// The declared range and its leading multiplicity, until
+    /// `resolve_ranges` turns it into columns (and, unless it is a chain of
+    /// signatures, a signature fact).
+    pub range: Option<(Option<Mult>, Expr)>,
+    /// The command whose skolemized quantifier this relation stands for;
+    /// other commands do not see it.
+    pub skolem: Option<usize>,
 }
 #[derive(Clone, Copy)]
 pub(crate) enum Unary {
@@ -68,6 +77,10 @@ pub(crate) enum Binary {
     Difference,
     Intersection,
     Product,
+    /// `A m -> n B` with a multiplicity other than `set` on a side. Only a
+    /// field range or the right of `in` may hold one; `expand_arrows` turns
+    /// both into products and constraints before analysis.
+    Arrow(Mult, Mult),
     Join,
     Domain,
     Range,
@@ -108,6 +121,7 @@ pub(crate) enum Expr {
     Conditional(Box<Self>, Box<Self>, Box<Self>),
     Quantified(Quantifier, Vec<Declaration>, Box<Self>),
 }
+#[derive(Clone)]
 pub(crate) struct RawScope {
     pub overall: Option<usize>,
     pub entries: Vec<(String, usize, bool)>,
@@ -115,15 +129,20 @@ pub(crate) struct RawScope {
     /// `N steps`: the trace length (plan 0090).
     pub steps: Option<usize>,
 }
+#[derive(Clone)]
 pub(crate) struct RawCommand {
     pub label: String,
     pub kind: Kind,
     pub body: Expr,
     pub scope: RawScope,
     pub expect: Option<u32>,
+    /// The assertion a check names, once its body has been replaced by the
+    /// assertion with relations skolemized.
+    pub target: Option<String>,
 }
 /// A pred (formula body) or fun (relation body) with its parameters, each
 /// of the default `one` multiplicity.
+#[derive(Clone)]
 pub(crate) struct Predicate {
     pub params: Vec<Declaration>,
     pub body: Expr,
@@ -180,7 +199,7 @@ impl Predicate {
         self.params.iter().map(|param| param.names.len()).sum()
     }
 }
-#[derive(Default)]
+#[derive(Clone, Default)]
 pub(crate) struct Module {
     pub signatures: Vec<Signature>,
     pub fields: Vec<Field>,

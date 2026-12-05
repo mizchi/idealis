@@ -94,7 +94,6 @@ pub(crate) fn width(module: &Module, command: &Command) -> usize {
 /// The tuples one field can hold in one state: its owner's bound times the
 /// bounds of its columns.
 fn field_width(module: &Module, command: &Command, field: &crate::syntax::Field) -> usize {
-    let _ = module;
     let integers = if command.scope.integer_bitwidth == 0 {
         0
     } else {
@@ -103,6 +102,17 @@ fn field_width(module: &Module, command: &Command, field: &crate::syntax::Field)
     let maximum = |name: &str| match name {
         "Int" => integers,
         "String" => 0,
+        // Every atom: the integers and the top-level signatures' bounds.
+        "univ" => {
+            integers
+                + module
+                    .signatures
+                    .iter()
+                    .zip(&command.scope.signatures)
+                    .filter(|(signature, _)| signature.parent.is_none())
+                    .map(|(_, scope)| scope.maximum)
+                    .sum::<usize>()
+        }
         name => command
             .scope
             .signatures
@@ -138,6 +148,8 @@ struct Translator<'a> {
     scopes: BTreeMap<String, (usize, bool)>,
     /// Integer bitwidth; Int atoms are the first 2^bitwidth.
     bitwidth: usize,
+    /// Whether the declarations break the symmetry of atoms (plan 0144a).
+    symmetry: bool,
 }
 
 pub(crate) fn analyze(module: &Module, command: &Command, body: &Expr, max_work: u64) -> Analysis {
@@ -164,15 +176,36 @@ pub(crate) fn analyze(module: &Module, command: &Command, body: &Expr, max_work:
             },
         };
     }
-    let mut translator = Translator::new(module, command, max_work);
-    translator.budget.stats.work = candidates;
-    let result = translator.solve(command, body);
+    // A small problem is solved without breaking symmetry: building the
+    // constraint costs more than it saves there (plan 0144). Only what this
+    // slice does not decide is solved again with it, charged on top.
+    let slice = PLAIN_SLICE.min(max_work);
+    let mut result = Err(());
+    let mut stats = Stats::default();
+    if candidates < slice {
+        let mut translator = Translator::new(module, command, slice);
+        translator.budget.stats.work = candidates;
+        result = translator.solve(command, body);
+        stats = translator.budget.stats;
+    }
+    if result.is_err() && stats.work < max_work {
+        // A command whose tuples alone use up the slice skips it.
+        let start = stats.work.saturating_add(candidates);
+        if start < max_work {
+            let mut translator = Translator::new(module, command, max_work);
+            translator.symmetry = true;
+            translator.budget.stats.work = start;
+            result = translator.solve(command, body);
+            stats = translator.budget.stats;
+        } else {
+            stats.work = max_work;
+        }
+    }
     let status = match &result {
         Err(()) => Status::Unknown,
         Ok((status, _)) => *status,
     };
     let instance = result.ok().and_then(|(_, instance)| instance);
-    let mut stats = translator.budget.stats;
     stats.candidates = u64::from(instance.is_some());
     Analysis {
         command: command.clone(),
@@ -182,7 +215,25 @@ pub(crate) fn analyze(module: &Module, command: &Command, body: &Expr, max_work:
     }
 }
 
+/// Positions each lex-leader comparison looks at (plan 0144; Kodkod's
+/// default length).
+const SYMMETRY_LENGTH: usize = 20;
+
+/// Work a command gets without symmetry breaking before it is solved again
+/// with it (plan 0144a): about 30 times the most any command of the oracle
+/// corpus takes.
+const PLAIN_SLICE: u64 = 100_000;
+
 impl<'a> Translator<'a> {
+    /// The atoms a field column (or owner) may hold: its signature, or every
+    /// atom for a range of unrelated signatures (`A + B`) and a skolem
+    /// relation over `univ`.
+    fn column(&self, column: &str) -> Relation {
+        match column {
+            "univ" => self.universe.clone(),
+            _ => self.signatures[column].clone(),
+        }
+    }
     fn new(module: &'a Module, command: &Command, max_work: u64) -> Self {
         let integers = if command.scope.integer_bitwidth == 0 {
             0
@@ -248,13 +299,14 @@ impl<'a> Translator<'a> {
                 .map(|scope| (scope.name.clone(), (scope.maximum, scope.exact)))
                 .collect(),
             bitwidth: command.scope.integer_bitwidth,
+            symmetry: false,
         };
         for field in &module.fields {
-            let owner = translator.signatures[&field.owner].clone();
+            let owner = translator.column(&field.owner);
             let columns: Vec<Relation> = field
                 .columns
                 .iter()
-                .map(|column| translator.signatures[column].clone())
+                .map(|column| translator.column(column))
                 .collect();
             let copies = if field.var {
                 translator.states.len()
@@ -307,6 +359,9 @@ impl<'a> Translator<'a> {
     /// multiplicities.
     fn declarations(&mut self) -> Result<Gate, ()> {
         let mut constraints = Vec::new();
+        if self.symmetry {
+            constraints.push(self.symmetry_breaking()?);
+        }
         for signature in &self.module.signatures {
             let members: Vec<Gate> = self.signatures[&signature.name]
                 .tuples
@@ -374,11 +429,11 @@ impl<'a> Translator<'a> {
             .filter(|(state, field)| *state == 0 || field.var)
         {
             let relation = self.states[state][&field.name].clone();
-            let owner = self.signatures[&field.owner].clone();
+            let owner = self.column(&field.owner);
             let columns: Vec<Relation> = field
                 .columns
                 .iter()
-                .map(|column| self.signatures[column].clone())
+                .map(|column| self.column(column))
                 .collect();
             for (tuple, &gate) in &relation.tuples {
                 self.budget.tick()?;
@@ -461,6 +516,74 @@ impl<'a> Translator<'a> {
             Status::NoInstance
         };
         Ok((status, None))
+    }
+    /// Lex-leader symmetry breaking (plan 0144). Formulas see atoms only
+    /// through signatures and fields, so swapping two atoms of one top-level
+    /// signature maps solutions to solutions. For each adjacent pair the
+    /// variables, in one fixed order, are at most their image under the
+    /// swap; the lex-least solution of every orbit stays. Each comparison
+    /// stops after `SYMMETRY_LENGTH` positions, which only weakens it.
+    fn symmetry_breaking(&mut self) -> Result<Gate, ()> {
+        let mut relations: Vec<Relation> = self
+            .module
+            .signatures
+            .iter()
+            .map(|signature| self.signatures[&signature.name].clone())
+            .collect();
+        for (index, state) in self.states.iter().enumerate() {
+            for field in &self.module.fields {
+                if index == 0 || field.var {
+                    relations.push(state[&field.name].clone());
+                }
+            }
+        }
+        let blocks: Vec<Vec<u8>> = self
+            .module
+            .signatures
+            .iter()
+            .filter(|signature| signature.parent.is_none())
+            .map(|signature| {
+                self.signatures[&signature.name]
+                    .tuples
+                    .keys()
+                    .map(|tuple| tuple[0])
+                    .collect()
+            })
+            .collect();
+        let mut constraints = Vec::new();
+        for block in blocks {
+            for pair in block.windows(2) {
+                let (first, second) = (pair[0], pair[1]);
+                let swap = |atom: u8| match atom {
+                    atom if atom == first => second,
+                    atom if atom == second => first,
+                    atom => atom,
+                };
+                let mut positions = Vec::new();
+                'relations: for relation in &relations {
+                    for (tuple, &gate) in &relation.tuples {
+                        self.budget.tick()?;
+                        let image: Vec<u8> = tuple.iter().map(|atom| swap(*atom)).collect();
+                        let other = relation.get(&image);
+                        if image != *tuple && other != gate {
+                            positions.push((gate, other));
+                            if positions.len() == SYMMETRY_LENGTH {
+                                break 'relations;
+                            }
+                        }
+                    }
+                }
+                // Lex order: equal so far implies the next is not greater.
+                let mut equal = TRUE;
+                for (left, right) in positions {
+                    let ordered = self.circuit.implies(left, right);
+                    constraints.push(self.circuit.implies(equal, ordered));
+                    let same = self.circuit.iff(left, right);
+                    equal = self.circuit.and(equal, same);
+                }
+            }
+        }
+        Ok(self.circuit.all(constraints))
     }
     /// A model as the value of every circuit input, or `None`.
     fn satisfy(&mut self, root: Gate) -> Result<Option<Vec<bool>>, ()> {
@@ -1098,7 +1221,7 @@ mod tests {
         for path in paths {
             let model = Model::parse(&std::fs::read_to_string(&path).unwrap()).unwrap();
             for index in 0..model.commands().len() {
-                let (command, body) = model.get_command(index).unwrap();
+                let (command, body, _) = model.get_command(index).unwrap();
                 // Temporal commands have no enumerator to compare against.
                 if !supported_for(&model.syntax, body) || model.syntax.temporal_for(body) {
                     continue;

@@ -1,0 +1,52 @@
+core-cardinality-formulas
+                        time:   [6.0004 µs 6.0136 µs 6.0329 µs]
+Found 2 outliers among 20 measurements (10.00%)
+  2 (10.00%) high severe
+
+core-dag-closure        time:   [95.666 µs 95.795 µs 95.999 µs]
+Found 3 outliers among 20 measurements (15.00%)
+  2 (10.00%) high mild
+  1 (5.00%) high severe
+
+core-dense-graph        time:   [102.72 µs 102.82 µs 102.95 µs]
+Found 3 outliers among 20 measurements (15.00%)
+  2 (10.00%) low mild
+  1 (5.00%) high mild
+
+core-exact-scopes       time:   [6.1432 µs 6.1483 µs 6.1552 µs]
+Found 1 outliers among 20 measurements (5.00%)
+  1 (5.00%) high severe
+
+core-graph-cycles       time:   [9.0216 µs 9.0325 µs 9.0482 µs]
+
+core-iff-implies        time:   [21.599 µs 21.643 µs 21.689 µs]
+Found 3 outliers among 20 measurements (15.00%)
+  2 (10.00%) high mild
+  1 (5.00%) high severe
+
+core-multiplicity       time:   [55.173 µs 55.309 µs 55.472 µs]
+Found 1 outliers among 20 measurements (5.00%)
+  1 (5.00%) high mild
+
+core-pigeonhole         time:   [27.897 µs 27.946 µs 28.003 µs]
+Found 2 outliers among 20 measurements (10.00%)
+  2 (10.00%) high mild
+
+core-preds              time:   [14.002 µs 14.088 µs 14.267 µs]
+Found 1 outliers among 20 measurements (5.00%)
+  1 (5.00%) high severe
+
+core-quantifiers        time:   [12.039 µs 12.088 µs 12.162 µs]
+
+core-restrictions       time:   [14.552 µs 14.609 µs 14.663 µs]
+Found 1 outliers among 20 measurements (5.00%)
+  1 (5.00%) high mild
+
+core-set-algebra        time:   [327.20 µs 327.99 µs 328.80 µs]
+Found 1 outliers among 20 measurements (5.00%)
+  1 (5.00%) high mild
+
+core-sig-multiplicity   time:   [6.3648 µs 6.3729 µs 6.3854 µs]
+Found 1 outliers among 20 measurements (5.00%)
+  1 (5.00%) high severe
+

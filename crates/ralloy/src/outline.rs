@@ -142,7 +142,12 @@ impl<'a> Collector<'a> {
         }
         if self.module.signatures.iter().any(|s| s.name == name) {
             self.signatures.insert(name.to_owned());
-        } else if self.module.fields.iter().any(|f| f.name == name) {
+        } else if self
+            .module
+            .fields
+            .iter()
+            .any(|f| f.name == name && f.skolem.is_none())
+        {
             self.fields.insert(name.to_owned());
         } else if self.module.predicates.contains_key(name) {
             self.predicates.insert(name.to_owned());
@@ -208,7 +213,7 @@ pub(crate) fn premise(expression: &Expr) -> Option<&Expr> {
 
 /// The pred of `run P`. A pred with parameters is lowered by the parser to
 /// `some params | P[params]`.
-fn run_target(expression: &Expr) -> Option<&str> {
+pub(crate) fn run_target(expression: &Expr) -> Option<&str> {
     match expression {
         Expr::Name(name) => Some(name),
         Expr::Quantified(Quantifier::Some, declarations, body) => match body.as_ref() {
@@ -255,9 +260,11 @@ pub(crate) fn outline(module: &Module) -> Outline {
             }),
         })
         .collect();
+    // A skolem relation belongs to its command, not to the model.
     let fields = module
         .fields
         .iter()
+        .filter(|f| f.skolem.is_none())
         .map(|f| OutlineField {
             name: f.name.clone(),
             module: module.origins.get(&f.name).cloned(),
@@ -300,11 +307,11 @@ pub(crate) fn outline(module: &Module) -> Outline {
         .commands
         .iter()
         .map(|c| {
-            let target = match (c.kind, &c.body) {
+            let target = c.target.clone().or_else(|| match (c.kind, &c.body) {
                 (Kind::Check, Expr::Name(name)) => Some(name.clone()),
                 (Kind::Run, body) => run_target(body).map(str::to_owned),
                 _ => None,
-            };
+            });
             OutlineCommand {
                 label: c.label.clone(),
                 kind: c.kind,

@@ -12,11 +12,14 @@
 - [x] 整数: リテラル、`#e`、`plus`などの算術、比較。Int型の関係は値の和になり、bit幅の2の補数で桁あふれする（0082）。
 - [x] `条件 implies 値 else 値` は、同じ種類の式または同じ項数の関係から値を選ぶ。有限列挙と SAT が同じ結果を返し、反例を評価器で再検査する。[条件式のテスト](tests/semantics.rs)。
 - [x] 入れ替えられるatomの対称性を、lex-leaderで探索の途中で除く。2列以上のfieldとsubset sigも扱う（0083、0084）。
+- [x] SATでも、小さな予算で決まらないcommandには、lex-leaderの制約で対称性を断つ（0144a）。
 - [x] `div`・`rem`を含まないモデルのcommandは、列挙を5000 workまで試し、決まらなければ残りの予算で関係・階層・整数をSATへ符号化してralloy内のCDCLで解く（0085、0086、0088、0143）。
 - [x] 時相（Alloy 6）: fieldの`var`、`always`・`eventually`・`after`、prime、`N steps`（既定10）。長さstepsのlassoをSATへ展開して解き、traceを評価器で検査し直す。時相の演算子のないfactとcommandは最初の状態で、fieldの宣言は全状態で成り立つ（0090）。
 - [x] 宣言の依存（`outline`）と lint: 未使用の assert・sig・field、前提を満たす構造がない check（`vacuous-premise`）、予算内に決まらない前提（`premise-unknown`）。前提は最上位の`implies`だけを見る。[テスト](tests/outline.rs)
 - [x] `open path [as alias]`: hostが渡すmoduleと組み込みの`util/boolean`。宣言を1つの名前空間へ合わせ、`alias/Name`・`path/Name`・`this/Name`を解決する。同じmoduleは1回だけ読み、そのcommandは使わない。名前の衝突はエラー。[テスト](tests/open.rs)
 - [x] 引数付きmodule（`open util/ordering[S]`、`module m[exactly A, B]`）: 引数ごとに1つのinstanceとして読み、宣言を`alias/Name`（aliasがなければpath）に改名する。修飾のない名前は、openを何段たどってでも届くinstanceのうち宣言する1つに解決する。複数が宣言する同じ項数のfieldは和にする（joinの相手の型で選ぶAlloyと同じ値になる）。それ以外の重複は拒否する。`exactly`の引数はscopeを固定し、モデル自身の引数は新しい最上位sigになる。組み込みの`pred/totalOrder`も展開する。[テスト](tests/open.rs)
+- [x] fieldの範囲は式でよい: 同じsigの別のfield（`addr: names -> some Target`）、和（`Name + Addr`）、括弧（`(Room -> lone Key) -> Time`）、arrowの両側の多重度。sigだけの鎖は今までどおり境界と多重度で直接符号化し、それ以外は式から列のsigを推論して（関係のないsigの和は`univ`）、`f in 範囲`と多重度をsignature factにする。`in`の右辺の`A m -> n B`も同じ制約に展開する。ほかの場所の多重度付きarrowは拒否する。[テスト](tests/ranges.rs)
+- [x] 関係を量化する式は、Alloyがskolem化する所で解く: runの`some r: A -> B`、checkのassertの`all`、runするpredの関係の引数。量化した関係は、そのcommandだけが見るfield `$label_r`になり、instanceにも出る。量化の内側のものなど、skolem化できないものは拒否する。[テスト](tests/skolem.rs)
 - [x] `private`、`let a = e, b = f | body`、`set`・`lone`・`some`の引数（呼び出しのみ。`run`で量化するものは拒否）、`++`、量化のbodyのブロック。[テスト](tests/parameters.rs)
 - [x] `expect N`を構文解析して`Command::expect`に持ち、lintで結果と比べる（`expectation-mismatch`、予算切れは`expectation-unknown`）。[テスト](tests/expect.rs)
 - [x] 有限構造の全列挙、`check_instance`、matched/mismatch/invalid/unknownとstatusの区別、native JSONLとホストimport不要のWasm ABI v1。
@@ -31,7 +34,7 @@
 
 ## 非対応・対象外
 
-- [ ] 親が複数の`in`、`@field`、`run`で量化する`set`などの引数、高階量化、型で選ぶ名前の解決（fieldの和で済むもの以外）、5項以上の関係、`sum`、整数を関係として使う式、0による割り算。
+- [ ] 親が複数の`in`、`@field`、`run`で量化する`set`などの引数、skolem化できない高階量化、型で選ぶ名前の解決（fieldの和で済むもの以外）、5項以上の関係、`sum`、整数を関係として使う式、0による割り算。
 - [ ] 時相: var sig、`until`・`releases`・`;`、過去の演算子、`1..N steps`の下限、無限の検査、TSのcontractでのtraceの受け渡し。
 - [ ] Alloy全体の構文・型検査、`div`・`rem`のSAT符号化。
 - [ ] lint: 量化の内側の前提、bit幅の桁あふれに依存する結果の検出（桁あふれを禁止する解析がない）。
@@ -39,7 +42,7 @@
 
 ## 制約と根拠
 
-- [x] sig 16・field 8、sig scope各8、Int 0〜5 bit、全体64 atom、fieldのtuple空間64とwork予算を検査する。
+- [x] sig 16・field 32・pred/assert 128、sig scope各8、Int 0〜5 bit、全体64 atom、fieldのtuple空間64とwork予算を検査する。
 - [x] no-counterexampleはscope外の証明ではない。no-instance、unknown、エラーを合格に読み替えない。
 
 [README](README.md)、[parser](src/parser.rs)、[公開境界](src/lib.rs)、[固定instance](src/check.rs)を参照。
