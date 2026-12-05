@@ -23,6 +23,10 @@ pub struct OutlineParent {
     /// `extends` or `in`.
     pub relation: String,
     pub name: String,
+    /// `in A + B`: the parents after the first; left out when there are
+    /// none.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub others: Vec<String>,
 }
 #[derive(Clone, Debug, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -266,6 +270,11 @@ pub(crate) fn outline(module: &Module) -> Outline {
                 }
                 .into(),
                 name: name.clone(),
+                others: module
+                    .other_parents
+                    .get(&s.name)
+                    .cloned()
+                    .unwrap_or_default(),
             }),
             var: s.var,
         })

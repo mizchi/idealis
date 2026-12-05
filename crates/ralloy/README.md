@@ -40,6 +40,8 @@ fn main() -> Result<(), ralloy::Error> {
 
 `Model::outline()`は、構文木から宣言（sig・field・pred/fun・assert・fact・command）と、それぞれが参照するsig・field・pred/funを返す。量化した名前・引数・signature factの`this`は参照に数えない。`check A`と`run P`は`target`に対象の名前を持つ。commandを解析しないので、work予算を使わない。
 
+`Model::read_outline(source, modules)`（JSONLの`outline` request）は、解析のための検査を通さずにoutlineを返す。型検査もscopeの上限もなく、宣言は種類ごとに1024個まで、commandが無いmoduleも読める。sigが16個を超えるモデルや、`sig S in A + B`（2つ目以降の親は`parent.others`）のように解析できないモデルの依存を描くためのもの。`Model::parse`はこれまでどおり解析の上限で拒否する。
+
 `Model::lint(max_work)`は次を返す。
 
 | rule                     | severity | 内容                                                                                                            |

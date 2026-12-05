@@ -17,6 +17,8 @@ export type Outline = {
     readonly parent: {
       readonly relation: string;
       readonly name: string;
+      /** `in A + B`: the parents after the first. */
+      readonly others?: readonly string[];
     } | null;
   }[];
   readonly fields: readonly {

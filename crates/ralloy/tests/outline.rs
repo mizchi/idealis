@@ -214,3 +214,97 @@ fn outline_keeps_names_without_inventing_them() {
         ["dangling", "mirror", "succ", "value"]
     );
 }
+
+/// A concrete model: one `one sig` per item, more than analysis takes.
+fn inventory(items: usize, command: &str) -> String {
+    let mut source = String::from("abstract sig Item { next: lone Item }\n");
+    for index in 0..items {
+        source.push_str(&format!("one sig I{index} extends Item {{}}\n"));
+    }
+    source.push_str("pred linked { some next }\n");
+    source.push_str(command);
+    source
+}
+
+#[test]
+fn the_outline_reads_models_beyond_the_analysis_limits() {
+    let source = inventory(40, "run linked for 12 but 0 Int\n");
+    assert!(Model::parse(&source).is_err());
+    let outline = Model::read_outline(&source, &Default::default()).unwrap();
+    assert_eq!(outline.signatures.len(), 41);
+    assert_eq!(outline.commands.len(), 1);
+    assert_eq!(outline.commands[0].references.predicates, vec!["linked"]);
+}
+
+#[test]
+fn the_outline_reads_a_module_without_commands() {
+    let source = inventory(3, "");
+    assert!(Model::parse(&source).is_err());
+    let outline = Model::read_outline(&source, &Default::default()).unwrap();
+    assert_eq!(outline.signatures.len(), 4);
+    assert!(outline.commands.is_empty());
+    assert_eq!(outline.predicates.len(), 1);
+}
+
+#[test]
+fn the_outline_keeps_a_bound_on_declarations() {
+    let error = Model::read_outline(&inventory(5000, ""), &Default::default())
+        .err()
+        .unwrap();
+    assert_eq!(error.kind, ralloy::ErrorKind::Resource, "{}", error.message);
+}
+
+#[test]
+fn the_outline_request_reads_models_beyond_the_analysis_limits() {
+    let request = serde_json::json!({
+        "version": 1,
+        "request": {"kind": "outline", "source": inventory(40, "run linked for 12 but 0 Int\n")},
+    });
+    let mut child = std::process::Command::new(env!("CARGO_BIN_EXE_ralloy"))
+        .stdin(std::process::Stdio::piped())
+        .stdout(std::process::Stdio::piped())
+        .spawn()
+        .unwrap();
+    std::io::Write::write_all(
+        child.stdin.as_mut().unwrap(),
+        format!("{request}\n").as_bytes(),
+    )
+    .unwrap();
+    drop(child.stdin.take());
+    let output = child.wait_with_output().unwrap();
+    let response: serde_json::Value = serde_json::from_slice(&output.stdout).unwrap();
+    assert_eq!(response["kind"], "outline", "{response}");
+    assert_eq!(
+        response["result"]["signatures"].as_array().unwrap().len(),
+        41
+    );
+}
+
+/// `sig S in A + B` is outlined with every parent; analysis still refuses it.
+#[test]
+fn the_outline_lists_every_parent_of_a_subset_signature() {
+    let source = "sig A {} sig B {} sig C {} sig S, T in A + B + C {} run {} for 2";
+    let error = Model::parse(source).err().unwrap();
+    assert_eq!(
+        error.kind,
+        ralloy::ErrorKind::Unsupported,
+        "{}",
+        error.message
+    );
+    let outline = Model::read_outline(source, &Default::default()).unwrap();
+    for name in ["S", "T"] {
+        let parent = outline
+            .signatures
+            .iter()
+            .find(|s| s.name == name)
+            .unwrap()
+            .parent
+            .as_ref()
+            .unwrap();
+        assert_eq!(parent.relation, "in");
+        assert_eq!(parent.name, "A");
+        assert_eq!(parent.others, vec!["B", "C"]);
+    }
+    let single = outline.signatures.iter().find(|s| s.name == "A").unwrap();
+    assert!(single.parent.is_none());
+}

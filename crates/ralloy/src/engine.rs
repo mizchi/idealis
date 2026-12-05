@@ -75,9 +75,9 @@ impl Engine {
             } => Ok(
                 json!({"kind":"instance-check","result":Model::parse_with_modules(&source, &modules)?.check_instance(command, &instance, max_work)?}),
             ),
-            Request::Outline { source, modules } => Ok(
-                json!({"kind":"outline","result":Model::parse_with_modules(&source, &modules)?.outline()}),
-            ),
+            Request::Outline { source, modules } => {
+                Ok(json!({"kind":"outline","result":Model::read_outline(&source, &modules)?}))
+            }
             Request::Lint {
                 source,
                 modules,
