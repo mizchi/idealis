@@ -36,6 +36,9 @@ pub struct OutlineSignature {
     #[serde(rename = "abstract")]
     pub abstract_: bool,
     pub parent: Option<OutlineParent>,
+    /// `var sig`; left out when false.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub var: bool,
 }
 #[derive(Clone, Debug, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -121,6 +124,12 @@ pub struct Lint {
 
 const BUILTIN_NAMES: [&str; 5] = ["univ", "none", "iden", "Int", "String"];
 
+/// The declared name of a pred or fun: a second definition of a name with
+/// another number of parameters is kept as `name#arity`.
+fn declared(name: &str) -> &str {
+    name.split_once('#').map_or(name, |(name, _)| name)
+}
+
 struct Collector<'a> {
     module: &'a Module,
     signatures: BTreeSet<String>,
@@ -150,7 +159,7 @@ impl<'a> Collector<'a> {
         {
             self.fields.insert(name.to_owned());
         } else if self.module.predicates.contains_key(name) {
-            self.predicates.insert(name.to_owned());
+            self.predicates.insert(declared(name).to_owned());
         }
     }
     fn expr(&mut self, expression: &Expr, bound: &mut Vec<String>) {
@@ -258,6 +267,7 @@ pub(crate) fn outline(module: &Module) -> Outline {
                 .into(),
                 name: name.clone(),
             }),
+            var: s.var,
         })
         .collect();
     // A skolem relation belongs to its command, not to the model.
@@ -281,8 +291,8 @@ pub(crate) fn outline(module: &Module) -> Outline {
             let mut parts: Vec<&Expr> = p.params.iter().map(|d| &d.domain).collect();
             parts.push(&p.body);
             OutlinePredicate {
-                name: name.clone(),
-                module: module.origins.get(name).cloned(),
+                name: declared(name).to_owned(),
+                module: module.origins.get(declared(name)).cloned(),
                 function: p.function,
                 references: references(module, &parts, &params),
             }

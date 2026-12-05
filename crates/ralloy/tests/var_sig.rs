@@ -1,0 +1,218 @@
+//! `var sig`: a signature whose atoms change from state to state. The atoms
+//! are fixed by the scope; each state picks the members, within the
+//! parent's members of that state. `univ` and `iden` hold the atoms present
+//! in the state.
+use ralloy::{CheckStatus, ErrorKind, Model, Status};
+
+/// SAT gives `status` for command `index`; a trace it finds is checked
+/// again by the evaluator.
+fn solve(source: &str, index: usize, status: Status) {
+    let model = Model::parse(source).unwrap();
+    let result = model
+        .analyze_backend(index, 50_000_000, true)
+        .unwrap()
+        .unwrap_or_else(|| panic!("command {index}: no answer from SAT"));
+    assert_eq!(result.status, status, "command {index}");
+    if let Some(instance) = result.instance {
+        let expected = if status == Status::Instance {
+            CheckStatus::Matched
+        } else {
+            CheckStatus::Mismatch
+        };
+        let check = model.check_instance(index, &instance, 50_000_000).unwrap();
+        assert_eq!(
+            check.status, expected,
+            "command {index}: {:?}",
+            check.reason
+        );
+    }
+}
+
+const TRASH: &str = "
+var sig File {}
+var sig Trash in File {}
+pred delete [f: File] { f not in Trash  Trash' = Trash + f  File' = File }
+pred restore [f: File] { f in Trash  Trash' = Trash - f  File' = File }
+pred empty { some Trash  no Trash'  File' = File - Trash }
+pred do_nothing { File' = File  Trash' = Trash }
+fact { no Trash  always ((some f: File | delete[f] or restore[f]) or empty or do_nothing) }
+run { eventually empty } for 3 but 4 steps
+check { always (all f: File | restore[f] implies once delete[f]) } for 3 but 5 steps
+check { always (File' in File) } for 3 but 5 steps
+check { always (File' != File implies empty) } for 3 but 5 steps
+check { (always all f: File | not delete[f]) implies always not empty } for 3 but 5 steps
+check { always ((File in Trash and empty) implies after always no File) } for 3 but 5 steps
+check { always some File } for 3 but 5 steps
+check { always Trash in File } for 3 but 5 steps
+";
+
+#[test]
+fn members_of_a_var_sig_change_with_the_trace() {
+    solve(TRASH, 0, Status::Instance);
+    for index in 1..=5 {
+        solve(TRASH, index, Status::NoCounterexample);
+    }
+    solve(TRASH, 6, Status::Counterexample);
+    solve(TRASH, 7, Status::NoCounterexample);
+}
+
+const POINTER: &str = "
+sig B { succ: one B }
+var one sig R in B {}
+fact { always R' = R.succ }
+check { always one R } for 3 but 4 steps
+run { some disj x, y: B | R = x and after R = y } for 3 but 4 steps
+check { always R' = R } for 3 but exactly 2 B, 4 steps
+";
+
+#[test]
+fn a_var_sig_keeps_its_multiplicity_in_every_state() {
+    solve(POINTER, 0, Status::NoCounterexample);
+    solve(POINTER, 1, Status::Instance);
+    solve(POINTER, 2, Status::Counterexample);
+}
+
+const UNIVERSE: &str = "
+var sig V {}
+sig S {}
+check { always univ = V + S } for 2 but 0 Int, 3 steps
+check { always iden = (V + S) <: iden } for 2 but 0 Int, 3 steps
+run { some V and after no V } for 2 but 0 Int, 3 steps
+run { some V and no univ - S } for 2 but 0 Int, 3 steps
+";
+
+#[test]
+fn univ_and_iden_hold_the_atoms_present_in_the_state() {
+    solve(UNIVERSE, 0, Status::NoCounterexample);
+    solve(UNIVERSE, 1, Status::NoCounterexample);
+    solve(UNIVERSE, 2, Status::Instance);
+    solve(UNIVERSE, 3, Status::NoInstance);
+}
+
+#[test]
+fn the_outline_marks_var_signatures() {
+    let outline = Model::parse(TRASH).unwrap().outline();
+    let vars: Vec<(&str, bool)> = outline
+        .signatures
+        .iter()
+        .map(|signature| (signature.name.as_str(), signature.var))
+        .collect();
+    assert_eq!(vars, [("File", true), ("Trash", true)]);
+}
+
+#[test]
+fn var_sigs_outside_the_supported_shapes_are_refused() {
+    for source in [
+        "abstract var sig A {} run {} for 2",
+        "var sig A { f: set A } run {} for 2",
+        "var sig A {} sig B extends A {} run {} for 2",
+        "var sig A {} sig B { f: set A } run {} for 2",
+        "var sig A {} run {} for exactly 2 A",
+    ] {
+        let error = Model::parse(source)
+            .err()
+            .unwrap_or_else(|| panic!("{source}"));
+        assert_eq!(
+            error.kind,
+            ErrorKind::Unsupported,
+            "{source}: {}",
+            error.message
+        );
+    }
+}
+
+const BARE: &str = "
+sig A {}
+var sig B {}
+var sig C in B {}
+var sig D in A {}
+var one sig R in A {}
+check { always C in B } for 3 but 0 Int, 3 steps
+check { always D in A } for 3 but 0 Int, 3 steps
+check { always one R } for 3 but 0 Int, 3 steps
+";
+
+#[test]
+fn declarations_of_var_sigs_hold_in_every_state_without_facts() {
+    for index in 0..3 {
+        solve(BARE, index, Status::NoCounterexample);
+    }
+}
+
+/// An instance of `BARE` over atoms `a0, a1` of A and `b` of B, with the
+/// members of each var signature in two states looping back to the first.
+fn bare(states: [[&[&str]; 4]; 2]) -> ralloy::Instance {
+    let names = ["B", "C", "D", "R"];
+    ralloy::Instance {
+        signatures: std::collections::BTreeMap::from([
+            ("A".into(), vec!["a0".into(), "a1".into()]),
+            ("B".into(), vec!["b".into()]),
+            ("C".into(), vec!["b".into()]),
+            ("D".into(), vec!["a0".into(), "a1".into()]),
+            ("R".into(), vec!["a0".into(), "a1".into()]),
+        ]),
+        trace: states
+            .iter()
+            .map(|state| {
+                names
+                    .iter()
+                    .zip(state)
+                    .map(|(name, members)| {
+                        let tuples = members.iter().map(|atom| vec![atom.to_string()]).collect();
+                        (name.to_string(), tuples)
+                    })
+                    .collect()
+            })
+            .collect(),
+        back: Some(0),
+        ..ralloy::Instance::default()
+    }
+}
+
+#[test]
+fn the_evaluator_checks_var_declarations_state_by_state() {
+    let model = Model::parse(BARE).unwrap();
+    let valid = bare([
+        [&["b"], &["b"], &["a0"], &["a0"]],
+        [&[], &[], &["a1"], &["a1"]],
+    ]);
+    assert_eq!(
+        model.check_instance(0, &valid, 1_000_000).unwrap().status,
+        CheckStatus::Matched
+    );
+    // C holds b in the second state, where B does not.
+    let outside = bare([[&["b"], &["b"], &[], &["a0"]], [&[], &["b"], &[], &["a0"]]]);
+    // R, a `one` signature, holds no atom in the second state: within the
+    // scope, against the multiplicity.
+    let none = bare([[&["b"], &[], &[], &["a0"]], [&["b"], &[], &[], &[]]]);
+    for instance in [outside, none] {
+        let check = model.check_instance(0, &instance, 1_000_000).unwrap();
+        assert_eq!(check.status, CheckStatus::Invalid, "{:?}", check.reason);
+    }
+}
+
+#[test]
+fn the_evaluator_keeps_absent_atoms_out_of_iden() {
+    let model = Model::parse(UNIVERSE).unwrap();
+    let instance = ralloy::Instance {
+        signatures: std::collections::BTreeMap::from([
+            ("V".into(), vec!["v".into()]),
+            ("S".into(), vec!["s".into()]),
+        ]),
+        trace: vec![
+            std::collections::BTreeMap::from([("V".into(), vec![vec!["v".into()]])]),
+            std::collections::BTreeMap::from([("V".into(), Vec::new())]),
+        ],
+        back: Some(0),
+        ..ralloy::Instance::default()
+    };
+    for index in [0, 1] {
+        let check = model.check_instance(index, &instance, 1_000_000).unwrap();
+        assert_eq!(
+            check.status,
+            CheckStatus::Matched,
+            "command {index}: {:?}",
+            check.reason
+        );
+    }
+}

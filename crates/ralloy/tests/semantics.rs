@@ -144,7 +144,7 @@ fn budget_and_unsupported_input_never_become_success() {
     assert_eq!(result.status, Status::Unknown);
     assert!(result.instance.is_none());
     for source in [
-        "var sig A {} run {}",
+        "abstract var sig A {} run {}",
         "open util/ordering[A] sig A {} run {}",
         "sig A {} pred P { P } run {}",
         "sig A {} fact { A } run {}",
@@ -160,13 +160,11 @@ fn budget_and_unsupported_input_never_become_success() {
     }
 }
 
-/// Temporal operators outside plan 0090 are rejected, not read as names.
+/// Temporal operators ralloy does not solve (the binary ones) are rejected,
+/// not read as names. The past operators are in `tests/past.rs`.
 #[test]
 fn unsupported_temporal_operators_are_errors() {
     for body in [
-        "once { some A.v }",
-        "historically { some A.v }",
-        "before { some A.v }",
         "{ some A.v } until { no A.v }",
         "{ some A.v } releases { no A.v }",
     ] {
@@ -505,4 +503,20 @@ fn sat_stops_within_its_budget_when_the_tuples_outnumber_the_first_slice() {
         .recv_timeout(std::time::Duration::from_secs(60))
         .expect("SAT ran past its budget");
     assert!(analysis.stats.work <= 400_000, "{:?}", analysis.stats);
+}
+
+#[test]
+fn a_command_may_have_both_a_name_and_a_body() {
+    let model =
+        Model::parse("sig A {} run example { some A } for 2 check Never { no A } for 2").unwrap();
+    assert_eq!(model.commands()[0].label, "example");
+    assert_eq!(model.commands()[1].label, "Never");
+    assert_eq!(
+        model.analyze(0, 1_000_000).unwrap().status,
+        Status::Instance
+    );
+    assert_eq!(
+        model.analyze(1, 1_000_000).unwrap().status,
+        Status::Counterexample
+    );
 }

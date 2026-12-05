@@ -222,6 +222,10 @@ pub(crate) struct Evaluator<'a> {
     pub time: usize,
     /// The state that follows the last one.
     pub back: usize,
+    /// The lap of the loop `time` is in, up to `laps` (see
+    /// `sat::Translator::temporal`).
+    pub lap: usize,
+    pub laps: usize,
 }
 impl Evaluator<'_> {
     pub fn formula(&mut self, expression: &Expr) -> Result<bool, ()> {
@@ -239,9 +243,11 @@ impl Evaluator<'_> {
                     return Ok(Value::Relation(Relation::Unary(0)));
                 }
                 if name == "iden" {
+                    // Over the atoms present in the state.
+                    let present = self.world.sets.get("univ").copied().unwrap_or(u64::MAX);
                     return Ok(Value::Relation(Relation::Binary(
                         (0..self.world.names.len())
-                            .map(|index| 1 << index)
+                            .map(|index| (1 << index) & present)
                             .collect(),
                     )));
                 }
@@ -300,37 +306,72 @@ impl Evaluator<'_> {
                 }
                 Ok(Value::Formula(true))
             }
-            Expr::Unary(
-                operator @ (Unary::Always | Unary::Eventually | Unary::After | Unary::Prime),
-                child,
-            ) => {
-                let now = self.time;
+            Expr::Unary(operator, child) if operator.temporal() => {
+                let (now, lap, laps, back) = (self.time, self.lap, self.laps, self.back);
                 let last = self.trace.len() - 1;
-                let next = if now < last { now + 1 } else { self.back };
-                // From position i the lasso reaches min(i, back)..=last.
-                let positions: Vec<usize> = match operator {
+                let next = if now < last {
+                    (now + 1, lap)
+                } else {
+                    (back, (lap + 1).min(laps))
+                };
+                // The states (position, lap) the operator looks at, nearest
+                // first. A lap after the first holds only the loop,
+                // back..=last; the last lap stands for every later one.
+                let positions: Vec<(usize, usize)> = match operator {
                     Unary::After | Unary::Prime => vec![next],
-                    _ => (now.min(self.back)..=last).collect(),
+                    Unary::Before if lap == 0 => {
+                        (now > 0).then(|| (now - 1, 0)).into_iter().collect()
+                    }
+                    Unary::Before if now > back => vec![(now - 1, lap)],
+                    Unary::Before => vec![(last, lap - 1)],
+                    Unary::Once | Unary::Historically => {
+                        let start = |visit: usize| if visit == 0 { 0 } else { back };
+                        let mut positions: Vec<_> = (start(lap)..=now)
+                            .rev()
+                            .map(|position| (position, lap))
+                            .collect();
+                        for visit in (0..lap).rev() {
+                            positions.extend(
+                                (start(visit)..=last)
+                                    .rev()
+                                    .map(|position| (position, visit)),
+                            );
+                        }
+                        positions
+                    }
+                    _ => {
+                        let mut positions: Vec<_> =
+                            (now..=last).map(|position| (position, lap)).collect();
+                        for visit in lap + 1..=laps {
+                            positions.extend((back..=last).map(|position| (position, visit)));
+                        }
+                        if lap == laps {
+                            positions.extend((back..now).map(|position| (position, lap)));
+                        }
+                        positions
+                    }
                 };
                 let (world, trace) = (self.world, self.trace);
                 let mut result = None;
-                let mut found = matches!(operator, Unary::Always);
-                for position in positions {
+                let mut found = matches!(operator, Unary::Always | Unary::Historically);
+                for (position, visit) in positions {
                     self.budget.tick()?;
                     self.time = position;
+                    self.lap = visit;
                     self.world = &trace[position];
                     let value = self.expression(child, locals);
                     self.time = now;
+                    self.lap = lap;
                     self.world = world;
                     let value = value?;
                     match operator {
                         Unary::Prime => result = Some(value),
-                        Unary::After => found = value.formula(),
-                        Unary::Always if !value.formula_ref() => {
+                        Unary::After | Unary::Before => found = value.formula(),
+                        Unary::Always | Unary::Historically if !value.formula_ref() => {
                             found = false;
                             break;
                         }
-                        Unary::Eventually if value.formula_ref() => {
+                        Unary::Eventually | Unary::Once if value.formula_ref() => {
                             found = true;
                             break;
                         }
@@ -441,6 +482,28 @@ impl Evaluator<'_> {
                 self.relations(*operator, left, right)
             }
             Expr::Number(value) => Ok(Value::Integer(self.wrap(*value))),
+            Expr::Quantified(Quantifier::Comprehension, declarations, body) => {
+                let mut tuples = BTreeSet::new();
+                let domain = match declarations.first() {
+                    Some(first) => self.expression(&first.domain, locals)?.relation().set(),
+                    None => 0,
+                };
+                self.comprehend(
+                    declarations,
+                    (0, 0),
+                    (domain, 0),
+                    &mut Vec::new(),
+                    body,
+                    locals,
+                    &mut tuples,
+                )?;
+                let arity = declarations.iter().map(|d| d.names.len()).sum();
+                Ok(Value::Relation(Relation::from_tuples(
+                    arity,
+                    tuples,
+                    self.world.names.len(),
+                )))
+            }
             Expr::Quantified(quantifier, declarations, body) => {
                 let mut matched = 0;
                 self.quantify(*quantifier, declarations, 0, body, locals, &mut matched)?;
@@ -449,6 +512,7 @@ impl Evaluator<'_> {
                     Quantifier::Some => matched > 0,
                     Quantifier::One => matched == 1,
                     Quantifier::Lone => matched <= 1,
+                    Quantifier::Comprehension => unreachable!("a comprehension is a relation"),
                 }))
             }
         }
@@ -699,6 +763,7 @@ impl Evaluator<'_> {
             return Ok(match quantifier {
                 Quantifier::All | Quantifier::No | Quantifier::Some => *matched > 0,
                 Quantifier::One | Quantifier::Lone => *matched > 1,
+                Quantifier::Comprehension => unreachable!("a comprehension is a relation"),
             });
         }
         let declaration = &declarations[index];
@@ -717,6 +782,70 @@ impl Evaluator<'_> {
             locals,
             matched,
         )
+    }
+    /// The bindings of a comprehension's variables, from declaration
+    /// `at.0` and name `at.1` on, whose body holds. `domain.0` is the
+    /// current declaration's domain, `domain.1` the atoms its earlier names
+    /// took (for `disj`).
+    #[allow(clippy::too_many_arguments)]
+    fn comprehend(
+        &mut self,
+        declarations: &[Declaration],
+        at: (usize, usize),
+        domain: (u64, u64),
+        prefix: &mut Vec<u8>,
+        body: &Expr,
+        locals: &Environment,
+        out: &mut BTreeSet<Vec<u8>>,
+    ) -> Result<(), ()> {
+        self.budget.tick()?;
+        let (index, name_index) = at;
+        let Some(declaration) = declarations.get(index) else {
+            if self.expression(body, locals)?.formula() {
+                out.insert(prefix.clone());
+            }
+            return Ok(());
+        };
+        if name_index == declaration.names.len() {
+            let next = match declarations.get(index + 1) {
+                Some(next) => self.expression(&next.domain, locals)?.relation().set(),
+                None => 0,
+            };
+            return self.comprehend(
+                declarations,
+                (index + 1, 0),
+                (next, 0),
+                prefix,
+                body,
+                locals,
+                out,
+            );
+        }
+        let (set, used) = domain;
+        let mut choices = if declaration.disjoint {
+            set & !used
+        } else {
+            set
+        };
+        while choices != 0 {
+            self.budget.tick()?;
+            let atom = choices.isolate_lowest_one();
+            choices &= !atom;
+            let mut locals = locals.clone();
+            locals.insert(declaration.names[name_index].clone(), Relation::Unary(atom));
+            prefix.push(atom.trailing_zeros() as u8);
+            self.comprehend(
+                declarations,
+                (index, name_index + 1),
+                (set, used | atom),
+                prefix,
+                body,
+                &locals,
+                out,
+            )?;
+            prefix.pop();
+        }
+        Ok(())
     }
     #[allow(clippy::too_many_arguments)]
     fn bind(

@@ -82,10 +82,17 @@ fn evaluate(
         let bound = &command.scope.signatures[index];
         budget.tick()?;
         let values = &instance.signatures[&signature.name];
-        if values.len() > bound.maximum || bound.exact && values.len() != bound.maximum {
+        // A var signature lists the atoms that are members in some state;
+        // its scope and multiplicity are checked in each state below.
+        // Members of a var subset signature differ across states, so only
+        // their count in one state is bounded.
+        let var_subset = signature.var && signature.parent.is_some();
+        if !var_subset && values.len() > bound.maximum
+            || !signature.var && bound.exact && values.len() != bound.maximum
+        {
             return Err(Failure::Invalid(CheckReason::Scope));
         }
-        if !admits(signature.mult, values.len() as u32) {
+        if !signature.var && !admits(signature.mult, values.len() as u32) {
             return Err(Failure::Invalid(CheckReason::Declaration));
         }
         let mut set = 0u64;
@@ -124,6 +131,18 @@ fn evaluate(
     // Children of one parent are disjoint, and an abstract parent with
     // children has no atoms of its own.
     for (index, signature) in module.signatures.iter().enumerate() {
+        if signature.var
+            || module.signatures.iter().any(|child| {
+                child.var
+                    && child
+                        .parent
+                        .as_ref()
+                        .is_some_and(|(_, parent)| *parent == signature.name)
+            })
+        {
+            // Checked state by state.
+            continue;
+        }
         let children: Vec<u64> = module
             .signatures
             .iter()
@@ -141,14 +160,19 @@ fn evaluate(
             return Err(Failure::Invalid(CheckReason::Declaration));
         }
     }
-    world.sets.insert(
-        "univ".into(),
-        if world.names.len() == 64 {
-            u64::MAX
-        } else {
-            (1u64 << world.names.len()) - 1
-        },
-    );
+    let every = if world.names.len() == 64 {
+        u64::MAX
+    } else {
+        (1u64 << world.names.len()) - 1
+    };
+    // The atoms of top-level var signatures are present only in the states
+    // where they are members.
+    let varying = module
+        .signatures
+        .iter()
+        .filter(|signature| signature.var && signature.parent.is_none())
+        .fold(0, |mask, signature| mask | world.sets[&signature.name]);
+    world.sets.insert("univ".into(), every & !varying);
     // A temporal instance names the static fields once and the `var`
     // fields in every state of a lasso (plan 0090).
     let temporal = command.scope.steps.is_some();
@@ -160,15 +184,21 @@ fn evaluate(
                 .back
                 .is_none_or(|back| back >= instance.trace.len())
             || instance.trace.iter().any(|state| {
-                state.len() != module.fields.iter().filter(|field| field.var).count()
+                state.len()
+                    != module.fields.iter().filter(|field| field.var).count()
+                        + module.signatures.iter().filter(|s| s.var).count()
                     || module
                         .fields
                         .iter()
                         .any(|field| field.var && !state.contains_key(&field.name))
+                    || module
+                        .signatures
+                        .iter()
+                        .any(|signature| signature.var && !state.contains_key(&signature.name))
             })
         {
             return Err(Failure::Protocol(
-                "a temporal instance needs 1..=steps states of exactly the var fields and a back state",
+                "a temporal instance needs 1..=steps states of exactly the var fields and var signatures, and a back state",
             ));
         }
         instance.trace.len()
@@ -182,6 +212,15 @@ fn evaluate(
     let mut trace = Vec::with_capacity(states);
     for state in 0..states {
         let mut world = base.clone();
+        var_members(
+            module,
+            command,
+            &instance.trace,
+            state,
+            &mut world,
+            &atoms,
+            budget,
+        )?;
         for field in &module.fields {
             let tuples = if field.var {
                 &instance.trace[state][&field.name]
@@ -202,6 +241,8 @@ fn evaluate(
         trace: &trace,
         time: 0,
         back: instance.back.unwrap_or(0),
+        lap: 0,
+        laps: crate::syntax::laps(module, body),
     };
     for fact in &module.facts {
         if !evaluator.formula(fact)? {
@@ -211,6 +252,83 @@ fn evaluate(
     evaluator.budget.stats.fact_instances = 1;
     if !evaluator.formula(body)? {
         return Err(Failure::Mismatch);
+    }
+    Ok(())
+}
+
+/// The members of each var signature in one state, checked against its
+/// declaration: within the parent's members of the state, within the scope,
+/// of its multiplicity, disjoint from its `extends` siblings. The state's
+/// `univ` gains the members of the top-level ones.
+fn var_members(
+    module: &Module,
+    command: &Command,
+    trace: &[BTreeMap<String, Vec<Vec<String>>>],
+    state: usize,
+    world: &mut World,
+    atoms: &BTreeMap<String, usize>,
+    budget: &mut Budget,
+) -> Result<(), Failure> {
+    for &index in &module.hierarchy {
+        let signature = &module.signatures[index];
+        if !signature.var {
+            continue;
+        }
+        let candidates = world.sets[&signature.name];
+        let mut set = 0u64;
+        for tuple in &trace[state][&signature.name] {
+            budget.tick()?;
+            let [name] = tuple.as_slice() else {
+                return Err(Failure::Protocol("a var signature holds atoms"));
+            };
+            let atom = *atoms
+                .get(name)
+                .ok_or(Failure::Protocol("unknown var signature atom"))?;
+            if candidates & (1 << atom) == 0 {
+                return Err(Failure::Protocol(
+                    "a var signature's member must be listed in its signature",
+                ));
+            }
+            set |= 1 << atom;
+        }
+        let count = set.count_ones();
+        if count as usize > command.scope.signatures[index].maximum {
+            return Err(Failure::Invalid(CheckReason::Scope));
+        }
+        let within = match &signature.parent {
+            Some((_, parent)) => set & !world.sets[parent] == 0,
+            None => true,
+        };
+        if !within || !admits(signature.mult, count) {
+            return Err(Failure::Invalid(CheckReason::Declaration));
+        }
+        world.sets.insert(signature.name.clone(), set);
+        if signature.parent.is_none() {
+            *world.sets.get_mut("univ").expect("univ") |= set;
+        }
+    }
+    for parent in &module.signatures {
+        let children: Vec<&crate::syntax::Signature> = module
+            .signatures
+            .iter()
+            .filter(|child| {
+                child
+                    .parent
+                    .as_ref()
+                    .is_some_and(|(kind, name)| *kind == Parent::Extends && *name == parent.name)
+            })
+            .collect();
+        if !parent.var && !children.iter().any(|child| child.var) {
+            continue;
+        }
+        let sets: Vec<u64> = children
+            .iter()
+            .map(|child| world.sets[&child.name])
+            .collect();
+        let union = sets.iter().fold(0, |union, set| union | set);
+        if sets.iter().map(|set| set.count_ones()).sum::<u32>() != union.count_ones() {
+            return Err(Failure::Invalid(CheckReason::Declaration));
+        }
     }
     Ok(())
 }

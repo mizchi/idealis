@@ -26,7 +26,7 @@ fn main() -> Result<(), ralloy::Error> {
             .status,
         Status::NoInstance
     );
-    assert!(Model::parse("var sig A {} run {}").is_err());
+    assert!(Model::parse("abstract var sig A {} run {}").is_err());
     println!("standalone ralloy consumer checked");
     Ok(())
 }

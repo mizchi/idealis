@@ -1,4 +1,4 @@
-use crate::syntax::{Binary, Expr, Module, Mult, Parent, Unary};
+use crate::syntax::{Binary, Expr, Module, Mult, Parent, Quantifier, Unary};
 use crate::{Command, Error, ErrorKind, Kind, Scope, SignatureScope};
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -50,6 +50,50 @@ struct Checker<'a> {
     relational_predicates: BTreeSet<String>,
 }
 
+/// The shapes of `var sig` ralloy solves: a var signature has no fields, is
+/// no field's column, is not abstract nor inside an abstract one, and has no
+/// static signature inside it.
+fn refuse_var_signatures(module: &Module) -> Result<(), Error> {
+    let var = |name: &str| {
+        module
+            .signatures
+            .iter()
+            .any(|signature| signature.name == name && signature.var)
+    };
+    let abstract_ = |name: &str| {
+        module
+            .signatures
+            .iter()
+            .any(|signature| signature.name == name && signature.abstract_)
+    };
+    let refuse = |message: String| Err(Error::new(ErrorKind::Unsupported, message));
+    for signature in &module.signatures {
+        let parent = signature.parent.as_ref().map(|(_, parent)| parent.as_str());
+        if signature.var {
+            if signature.abstract_ || parent.is_some_and(abstract_) {
+                return refuse(format!("the abstract var signature {}", signature.name));
+            }
+        } else if parent.is_some_and(var) {
+            return refuse(format!(
+                "the static signature {} inside a var signature",
+                signature.name
+            ));
+        }
+    }
+    for field in &module.fields {
+        if var(&field.owner) {
+            return refuse(format!("the field {} of a var signature", field.name));
+        }
+        if field.columns.iter().any(|column| var(column)) {
+            return refuse(format!(
+                "the field {} ranging over a var signature",
+                field.name
+            ));
+        }
+    }
+    Ok(())
+}
+
 pub(crate) fn validate(module: &Module) -> Result<Vec<Command>, Error> {
     let mut checker = Checker {
         module,
@@ -79,6 +123,7 @@ pub(crate) fn validate(module: &Module) -> Result<Vec<Command>, Error> {
         }
     }
     let order = hierarchy(module)?;
+    refuse_var_signatures(module)?;
     let all = (1 << (module.signatures.len() + 2)) - 1;
     checker
         .globals
@@ -230,6 +275,17 @@ pub(crate) fn validate(module: &Module) -> Result<Vec<Command>, Error> {
                     })?,
             };
             let maximum = parent.map_or(maximum, |bound| maximum.min(bound));
+            if signature.var
+                && (explicit
+                    .get(&signature.name)
+                    .is_some_and(|(_, exact)| *exact)
+                    || module.exact_signatures.contains(&signature.name))
+            {
+                return Err(Error::new(
+                    ErrorKind::Unsupported,
+                    format!("an exact scope for the var signature {}", signature.name),
+                ));
+            }
             let exact = exact || module.exact_signatures.contains(&signature.name);
             bounds.insert(&signature.name, (maximum, exact));
         }
@@ -537,7 +593,12 @@ impl Checker<'_> {
                         kind.columns()?;
                         Ok(Type::Integer)
                     }
-                    Unary::Always | Unary::Eventually | Unary::After => {
+                    Unary::Always
+                    | Unary::Eventually
+                    | Unary::After
+                    | Unary::Once
+                    | Unary::Historically
+                    | Unary::Before => {
                         kind.boolean()?;
                         Ok(Type::Boolean)
                     }
@@ -655,15 +716,26 @@ impl Checker<'_> {
                         .collect(),
                 ))
             }
-            Expr::Quantified(_, declarations, body) => {
+            Expr::Quantified(quantifier, declarations, body) => {
+                let comprehension = matches!(quantifier, Quantifier::Comprehension);
                 let mut locals = locals.clone();
                 let mut seen = BTreeSet::new();
+                let mut columns = Vec::new();
                 for declaration in declarations {
                     let domain = self
                         .expression(&declaration.domain, &locals, depth + 1)?
                         .columns()?;
                     if domain.len() != 1 {
+                        if comprehension {
+                            return Err(Error::new(
+                                ErrorKind::Unsupported,
+                                "a comprehension declares unary variables",
+                            ));
+                        }
                         self.relational = true;
+                    }
+                    for _ in &declaration.names {
+                        columns.push(domain[0]);
                     }
                     for name in &declaration.names {
                         if !seen.insert(name) {
@@ -676,7 +748,11 @@ impl Checker<'_> {
                     }
                 }
                 self.expression(body, &locals, depth + 1)?.boolean()?;
-                Ok(Type::Boolean)
+                Ok(if comprehension {
+                    Type::Relation(columns)
+                } else {
+                    Type::Boolean
+                })
             }
         }
     }
