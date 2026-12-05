@@ -1,0 +1,677 @@
+{
+  "stage": "compiling",
+  "warnings": [],
+  "modules": [
+    {
+      "id": 23,
+      "name": "FoldNames",
+      "declarations": [
+        {
+          "kind": "var",
+          "name": "x",
+          "typeAnnotation": { "id": 1, "kind": "int" },
+          "id": 2,
+          "depth": 0
+        },
+        {
+          "id": 10,
+          "kind": "def",
+          "name": "step",
+          "qualifier": "action",
+          "expr": {
+            "id": 9,
+            "kind": "app",
+            "opcode": "assign",
+            "args": [
+              { "id": 8, "kind": "name", "name": "x" },
+              { "id": 7, "kind": "name", "name": "x" }
+            ]
+          }
+        },
+        {
+          "id": 22,
+          "kind": "def",
+          "name": "safe",
+          "qualifier": "val",
+          "expr": {
+            "id": 21,
+            "kind": "app",
+            "opcode": "eq",
+            "args": [
+              {
+                "id": 19,
+                "kind": "app",
+                "opcode": "fold",
+                "args": [
+                  {
+                    "id": 13,
+                    "kind": "app",
+                    "opcode": "Set",
+                    "args": [
+                      { "id": 11, "kind": "str", "value": "rquintMarker" },
+                      { "id": 12, "kind": "str", "value": "q_nativeFold_1" }
+                    ]
+                  },
+                  { "id": 14, "kind": "str", "value": "" },
+                  {
+                    "id": 18,
+                    "kind": "lambda",
+                    "params": [
+                      { "id": 15, "name": "acc" },
+                      { "id": 16, "name": "s" }
+                    ],
+                    "qualifier": "def",
+                    "expr": { "id": 17, "kind": "name", "name": "s" }
+                  }
+                ]
+              },
+              { "id": 20, "kind": "str", "value": "q_nativeFold_1" }
+            ]
+          }
+        },
+        {
+          "id": 6,
+          "kind": "def",
+          "name": "init",
+          "qualifier": "action",
+          "expr": {
+            "id": 5,
+            "kind": "app",
+            "opcode": "assign",
+            "args": [
+              { "id": 4, "kind": "name", "name": "x" },
+              { "id": 3, "kind": "int", "value": 0 }
+            ]
+          }
+        },
+        {
+          "id": 27,
+          "kind": "def",
+          "name": "q::init",
+          "qualifier": "action",
+          "expr": { "id": 26, "kind": "name", "name": "init" }
+        },
+        {
+          "id": 29,
+          "kind": "def",
+          "name": "q::step",
+          "qualifier": "action",
+          "expr": { "id": 28, "kind": "name", "name": "step" }
+        },
+        {
+          "id": 32,
+          "kind": "def",
+          "name": "q::inv",
+          "qualifier": "val",
+          "expr": {
+            "id": 31,
+            "kind": "app",
+            "opcode": "and",
+            "args": [{ "id": 30, "kind": "name", "name": "safe" }]
+          }
+        }
+      ]
+    }
+  ],
+  "table": {
+    "4": {
+      "kind": "var",
+      "name": "x",
+      "typeAnnotation": { "id": 1, "kind": "int" },
+      "id": 2,
+      "depth": 0
+    },
+    "6": {
+      "id": 6,
+      "kind": "def",
+      "name": "init",
+      "qualifier": "action",
+      "expr": {
+        "id": 5,
+        "kind": "app",
+        "opcode": "assign",
+        "args": [
+          { "id": 4, "kind": "name", "name": "x" },
+          { "id": 3, "kind": "int", "value": 0 }
+        ]
+      },
+      "depth": 0
+    },
+    "7": {
+      "kind": "var",
+      "name": "x",
+      "typeAnnotation": { "id": 1, "kind": "int" },
+      "id": 2,
+      "depth": 0
+    },
+    "8": {
+      "kind": "var",
+      "name": "x",
+      "typeAnnotation": { "id": 1, "kind": "int" },
+      "id": 2,
+      "depth": 0
+    },
+    "10": {
+      "id": 10,
+      "kind": "def",
+      "name": "step",
+      "qualifier": "action",
+      "expr": {
+        "id": 9,
+        "kind": "app",
+        "opcode": "assign",
+        "args": [
+          { "id": 8, "kind": "name", "name": "x" },
+          { "id": 7, "kind": "name", "name": "x" }
+        ]
+      },
+      "depth": 0
+    },
+    "17": { "id": 16, "name": "s", "kind": "param", "depth": 1 },
+    "22": {
+      "id": 22,
+      "kind": "def",
+      "name": "safe",
+      "qualifier": "val",
+      "expr": {
+        "id": 21,
+        "kind": "app",
+        "opcode": "eq",
+        "args": [
+          {
+            "id": 19,
+            "kind": "app",
+            "opcode": "fold",
+            "args": [
+              {
+                "id": 13,
+                "kind": "app",
+                "opcode": "Set",
+                "args": [
+                  { "id": 11, "kind": "str", "value": "rquintMarker" },
+                  { "id": 12, "kind": "str", "value": "q_nativeFold_1" }
+                ]
+              },
+              { "id": 14, "kind": "str", "value": "" },
+              {
+                "id": 18,
+                "kind": "lambda",
+                "params": [
+                  { "id": 15, "name": "acc" },
+                  { "id": 16, "name": "s" }
+                ],
+                "qualifier": "def",
+                "expr": { "id": 17, "kind": "name", "name": "s" }
+              }
+            ]
+          },
+          { "id": 20, "kind": "str", "value": "q_nativeFold_1" }
+        ]
+      },
+      "depth": 0
+    },
+    "26": {
+      "id": 6,
+      "kind": "def",
+      "name": "init",
+      "qualifier": "action",
+      "expr": {
+        "id": 5,
+        "kind": "app",
+        "opcode": "assign",
+        "args": [
+          { "id": 4, "kind": "name", "name": "x" },
+          { "id": 3, "kind": "int", "value": 0 }
+        ]
+      },
+      "depth": 0
+    },
+    "27": {
+      "id": 27,
+      "kind": "def",
+      "name": "q::init",
+      "qualifier": "action",
+      "expr": { "id": 26, "kind": "name", "name": "init" },
+      "depth": 0
+    },
+    "28": {
+      "id": 10,
+      "kind": "def",
+      "name": "step",
+      "qualifier": "action",
+      "expr": {
+        "id": 9,
+        "kind": "app",
+        "opcode": "assign",
+        "args": [
+          { "id": 8, "kind": "name", "name": "x" },
+          { "id": 7, "kind": "name", "name": "x" }
+        ]
+      },
+      "depth": 0
+    },
+    "29": {
+      "id": 29,
+      "kind": "def",
+      "name": "q::step",
+      "qualifier": "action",
+      "expr": { "id": 28, "kind": "name", "name": "step" },
+      "depth": 0
+    },
+    "30": {
+      "id": 22,
+      "kind": "def",
+      "name": "safe",
+      "qualifier": "val",
+      "expr": {
+        "id": 21,
+        "kind": "app",
+        "opcode": "eq",
+        "args": [
+          {
+            "id": 19,
+            "kind": "app",
+            "opcode": "fold",
+            "args": [
+              {
+                "id": 13,
+                "kind": "app",
+                "opcode": "Set",
+                "args": [
+                  { "id": 11, "kind": "str", "value": "rquintMarker" },
+                  { "id": 12, "kind": "str", "value": "q_nativeFold_1" }
+                ]
+              },
+              { "id": 14, "kind": "str", "value": "" },
+              {
+                "id": 18,
+                "kind": "lambda",
+                "params": [
+                  { "id": 15, "name": "acc" },
+                  { "id": 16, "name": "s" }
+                ],
+                "qualifier": "def",
+                "expr": { "id": 17, "kind": "name", "name": "s" }
+              }
+            ]
+          },
+          { "id": 20, "kind": "str", "value": "q_nativeFold_1" }
+        ]
+      },
+      "depth": 0
+    },
+    "32": {
+      "id": 32,
+      "kind": "def",
+      "name": "q::inv",
+      "qualifier": "val",
+      "expr": {
+        "id": 31,
+        "kind": "app",
+        "opcode": "and",
+        "args": [{ "id": 30, "kind": "name", "name": "safe" }]
+      },
+      "depth": 0
+    }
+  },
+  "types": {
+    "2": {
+      "typeVariables": [],
+      "rowVariables": [],
+      "type": { "id": 1, "kind": "int" }
+    },
+    "3": { "typeVariables": [], "rowVariables": [], "type": { "kind": "int" } },
+    "4": {
+      "typeVariables": [],
+      "rowVariables": [],
+      "type": { "id": 1, "kind": "int" }
+    },
+    "5": {
+      "typeVariables": [],
+      "rowVariables": [],
+      "type": { "id": 3, "kind": "bool" }
+    },
+    "6": {
+      "typeVariables": [],
+      "rowVariables": [],
+      "type": { "id": 3, "kind": "bool" }
+    },
+    "7": {
+      "typeVariables": [],
+      "rowVariables": [],
+      "type": { "id": 1, "kind": "int" }
+    },
+    "8": {
+      "typeVariables": [],
+      "rowVariables": [],
+      "type": { "id": 1, "kind": "int" }
+    },
+    "9": {
+      "typeVariables": [],
+      "rowVariables": [],
+      "type": { "id": 3, "kind": "bool" }
+    },
+    "10": {
+      "typeVariables": [],
+      "rowVariables": [],
+      "type": { "id": 3, "kind": "bool" }
+    },
+    "11": {
+      "typeVariables": [],
+      "rowVariables": [],
+      "type": { "kind": "str" }
+    },
+    "12": {
+      "typeVariables": [],
+      "rowVariables": [],
+      "type": { "kind": "str" }
+    },
+    "13": {
+      "typeVariables": [],
+      "rowVariables": [],
+      "type": { "kind": "set", "elem": { "kind": "str" }, "id": 4 }
+    },
+    "14": {
+      "typeVariables": [],
+      "rowVariables": [],
+      "type": { "kind": "str" }
+    },
+    "15": {
+      "typeVariables": [],
+      "rowVariables": [],
+      "type": { "kind": "str" }
+    },
+    "16": {
+      "typeVariables": [],
+      "rowVariables": [],
+      "type": { "kind": "str" }
+    },
+    "17": {
+      "typeVariables": [],
+      "rowVariables": [],
+      "type": { "kind": "str" }
+    },
+    "18": {
+      "typeVariables": [],
+      "rowVariables": [],
+      "type": {
+        "kind": "oper",
+        "args": [{ "kind": "str" }, { "kind": "str" }],
+        "res": { "kind": "str" }
+      }
+    },
+    "19": {
+      "typeVariables": [],
+      "rowVariables": [],
+      "type": { "kind": "str" }
+    },
+    "20": {
+      "typeVariables": [],
+      "rowVariables": [],
+      "type": { "kind": "str" }
+    },
+    "21": {
+      "typeVariables": [],
+      "rowVariables": [],
+      "type": { "id": 3, "kind": "bool" }
+    },
+    "22": {
+      "typeVariables": [],
+      "rowVariables": [],
+      "type": { "id": 3, "kind": "bool" }
+    },
+    "26": {
+      "typeVariables": [],
+      "rowVariables": [],
+      "type": { "id": 3, "kind": "bool" }
+    },
+    "27": {
+      "typeVariables": [],
+      "rowVariables": [],
+      "type": { "id": 3, "kind": "bool" }
+    },
+    "28": {
+      "typeVariables": [],
+      "rowVariables": [],
+      "type": { "id": 3, "kind": "bool" }
+    },
+    "29": {
+      "typeVariables": [],
+      "rowVariables": [],
+      "type": { "id": 3, "kind": "bool" }
+    },
+    "30": {
+      "typeVariables": [],
+      "rowVariables": [],
+      "type": { "id": 3, "kind": "bool" }
+    },
+    "31": {
+      "typeVariables": [],
+      "rowVariables": [],
+      "type": { "id": 2, "kind": "bool" }
+    },
+    "32": {
+      "typeVariables": [],
+      "rowVariables": [],
+      "type": { "id": 2, "kind": "bool" }
+    }
+  },
+  "effects": {
+    "2": {
+      "effect": {
+        "kind": "concrete",
+        "components": [
+          {
+            "kind": "read",
+            "entity": {
+              "kind": "concrete",
+              "stateVariables": [{ "name": "x", "reference": 2 }]
+            }
+          }
+        ]
+      },
+      "effectVariables": [],
+      "entityVariables": []
+    },
+    "3": {
+      "effect": { "kind": "concrete", "components": [] },
+      "effectVariables": [],
+      "entityVariables": []
+    },
+    "4": {
+      "effect": {
+        "kind": "concrete",
+        "components": [
+          {
+            "kind": "read",
+            "entity": {
+              "kind": "concrete",
+              "stateVariables": [{ "name": "x", "reference": 2 }]
+            }
+          }
+        ]
+      },
+      "effectVariables": [],
+      "entityVariables": []
+    },
+    "5": {
+      "effect": {
+        "kind": "concrete",
+        "components": [
+          {
+            "kind": "update",
+            "entity": {
+              "kind": "concrete",
+              "stateVariables": [{ "name": "x", "reference": 2 }]
+            }
+          }
+        ]
+      },
+      "effectVariables": [],
+      "entityVariables": []
+    },
+    "6": {
+      "effectVariables": [],
+      "entityVariables": [],
+      "effect": {
+        "kind": "concrete",
+        "components": [
+          {
+            "kind": "update",
+            "entity": {
+              "kind": "concrete",
+              "stateVariables": [{ "name": "x", "reference": 2 }]
+            }
+          }
+        ]
+      }
+    },
+    "7": {
+      "effect": {
+        "kind": "concrete",
+        "components": [
+          {
+            "kind": "read",
+            "entity": {
+              "kind": "concrete",
+              "stateVariables": [{ "name": "x", "reference": 2 }]
+            }
+          }
+        ]
+      },
+      "effectVariables": [],
+      "entityVariables": []
+    },
+    "8": {
+      "effect": {
+        "kind": "concrete",
+        "components": [
+          {
+            "kind": "read",
+            "entity": {
+              "kind": "concrete",
+              "stateVariables": [{ "name": "x", "reference": 2 }]
+            }
+          }
+        ]
+      },
+      "effectVariables": [],
+      "entityVariables": []
+    },
+    "9": {
+      "effect": {
+        "kind": "concrete",
+        "components": [
+          {
+            "kind": "read",
+            "entity": {
+              "kind": "concrete",
+              "stateVariables": [{ "name": "x", "reference": 2 }]
+            }
+          },
+          {
+            "kind": "update",
+            "entity": {
+              "kind": "concrete",
+              "stateVariables": [{ "name": "x", "reference": 2 }]
+            }
+          }
+        ]
+      },
+      "effectVariables": [],
+      "entityVariables": []
+    },
+    "10": {
+      "effectVariables": [],
+      "entityVariables": [],
+      "effect": {
+        "kind": "concrete",
+        "components": [
+          {
+            "kind": "read",
+            "entity": {
+              "kind": "concrete",
+              "stateVariables": [{ "name": "x", "reference": 2 }]
+            }
+          },
+          {
+            "kind": "update",
+            "entity": {
+              "kind": "concrete",
+              "stateVariables": [{ "name": "x", "reference": 2 }]
+            }
+          }
+        ]
+      }
+    },
+    "11": {
+      "effect": { "kind": "concrete", "components": [] },
+      "effectVariables": [],
+      "entityVariables": []
+    },
+    "12": {
+      "effect": { "kind": "concrete", "components": [] },
+      "effectVariables": [],
+      "entityVariables": []
+    },
+    "13": {
+      "effect": { "kind": "concrete", "components": [] },
+      "effectVariables": [],
+      "entityVariables": []
+    },
+    "14": {
+      "effect": { "kind": "concrete", "components": [] },
+      "effectVariables": [],
+      "entityVariables": []
+    },
+    "15": {
+      "effect": { "kind": "variable", "name": "e_acc_15" },
+      "effectVariables": [],
+      "entityVariables": []
+    },
+    "16": {
+      "effect": { "kind": "variable", "name": "e_s_16" },
+      "effectVariables": [],
+      "entityVariables": []
+    },
+    "17": {
+      "effect": { "kind": "variable", "name": "e_s_16" },
+      "effectVariables": [],
+      "entityVariables": []
+    },
+    "18": {
+      "effect": {
+        "kind": "arrow",
+        "params": [
+          { "kind": "concrete", "components": [] },
+          { "kind": "concrete", "components": [] }
+        ],
+        "result": { "kind": "concrete", "components": [] }
+      },
+      "effectVariables": [],
+      "entityVariables": []
+    },
+    "19": {
+      "effect": { "kind": "concrete", "components": [] },
+      "effectVariables": [],
+      "entityVariables": []
+    },
+    "20": {
+      "effect": { "kind": "concrete", "components": [] },
+      "effectVariables": [],
+      "entityVariables": []
+    },
+    "21": {
+      "effect": { "kind": "concrete", "components": [] },
+      "effectVariables": [],
+      "entityVariables": []
+    },
+    "22": {
+      "effectVariables": [],
+      "entityVariables": [],
+      "effect": { "kind": "concrete", "components": [] }
+    }
+  },
+  "errors": [],
+  "main": "FoldNames"
+}

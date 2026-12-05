@@ -1,0 +1,387 @@
+{
+  "main": "VariantCapture",
+  "errors": [],
+  "modules": [
+    {
+      "id": 76,
+      "name": "VariantCapture",
+      "declarations": [
+        {
+          "id": 11,
+          "kind": "typedef",
+          "name": "Item",
+          "type": {
+            "id": 11,
+            "kind": "sum",
+            "fields": {
+              "kind": "row",
+              "fields": [
+                {
+                  "fieldName": "count",
+                  "fieldType": { "id": 9, "kind": "int" }
+                },
+                {
+                  "fieldName": "flag",
+                  "fieldType": { "id": 10, "kind": "bool" }
+                }
+              ],
+              "other": { "kind": "empty" }
+            }
+          },
+          "depth": 0
+        },
+        {
+          "id": 18,
+          "kind": "def",
+          "name": "count",
+          "qualifier": "def",
+          "typeAnnotation": {
+            "kind": "oper",
+            "args": [{ "id": 9, "kind": "int" }],
+            "res": {
+              "id": 11,
+              "kind": "sum",
+              "fields": {
+                "kind": "row",
+                "fields": [
+                  {
+                    "fieldName": "count",
+                    "fieldType": { "id": 9, "kind": "int" }
+                  },
+                  {
+                    "fieldName": "flag",
+                    "fieldType": { "id": 10, "kind": "bool" }
+                  }
+                ],
+                "other": { "kind": "empty" }
+              }
+            }
+          },
+          "expr": {
+            "id": 17,
+            "kind": "lambda",
+            "params": [{ "id": 14, "name": "__countParam_17" }],
+            "qualifier": "def",
+            "expr": {
+              "id": 16,
+              "kind": "app",
+              "opcode": "variant",
+              "args": [
+                { "id": 13, "kind": "str", "value": "count" },
+                { "kind": "name", "name": "__countParam_17", "id": 15 }
+              ]
+            }
+          }
+        },
+        {
+          "id": 24,
+          "kind": "def",
+          "name": "flag",
+          "qualifier": "def",
+          "typeAnnotation": {
+            "kind": "oper",
+            "args": [{ "id": 10, "kind": "bool" }],
+            "res": {
+              "id": 11,
+              "kind": "sum",
+              "fields": {
+                "kind": "row",
+                "fields": [
+                  {
+                    "fieldName": "count",
+                    "fieldType": { "id": 9, "kind": "int" }
+                  },
+                  {
+                    "fieldName": "flag",
+                    "fieldType": { "id": 10, "kind": "bool" }
+                  }
+                ],
+                "other": { "kind": "empty" }
+              }
+            }
+          },
+          "expr": {
+            "id": 23,
+            "kind": "lambda",
+            "params": [{ "id": 20, "name": "__flagParam_23" }],
+            "qualifier": "def",
+            "expr": {
+              "id": 22,
+              "kind": "app",
+              "opcode": "variant",
+              "args": [
+                { "id": 19, "kind": "str", "value": "flag" },
+                { "kind": "name", "name": "__flagParam_23", "id": 21 }
+              ]
+            }
+          }
+        },
+        {
+          "kind": "var",
+          "name": "q::variant_1",
+          "typeAnnotation": { "id": 1, "kind": "int" },
+          "id": 2,
+          "depth": 0,
+          "importedFrom": {
+            "id": 8,
+            "kind": "import",
+            "protoName": "QualifiedState",
+            "qualifiedName": "q"
+          },
+          "hidden": true,
+          "namespaces": ["q"]
+        },
+        {
+          "kind": "var",
+          "name": "q::variantKey_2",
+          "typeAnnotation": { "id": 3, "kind": "int" },
+          "id": 4,
+          "depth": 0,
+          "importedFrom": {
+            "id": 8,
+            "kind": "import",
+            "protoName": "QualifiedState",
+            "qualifiedName": "q"
+          },
+          "hidden": true,
+          "namespaces": ["q"]
+        },
+        {
+          "kind": "var",
+          "name": "q::variantKey_3",
+          "typeAnnotation": { "id": 5, "kind": "int" },
+          "id": 6,
+          "depth": 0,
+          "importedFrom": {
+            "id": 8,
+            "kind": "import",
+            "protoName": "QualifiedState",
+            "qualifiedName": "q"
+          },
+          "hidden": true,
+          "namespaces": ["q"]
+        },
+        {
+          "id": 46,
+          "kind": "def",
+          "name": "aSafe",
+          "qualifier": "val",
+          "expr": {
+            "id": 45,
+            "kind": "app",
+            "opcode": "and",
+            "args": [
+              {
+                "id": 33,
+                "kind": "app",
+                "opcode": "matchVariant",
+                "args": [
+                  {
+                    "id": 26,
+                    "kind": "app",
+                    "opcode": "count",
+                    "args": [
+                      { "id": 25, "kind": "name", "name": "q::variant_1" }
+                    ]
+                  },
+                  { "id": 27, "kind": "str", "value": "_" },
+                  {
+                    "id": 32,
+                    "kind": "lambda",
+                    "params": [{ "id": 28, "name": "payload_32" }],
+                    "qualifier": "def",
+                    "expr": {
+                      "id": 31,
+                      "kind": "app",
+                      "opcode": "eq",
+                      "args": [
+                        { "id": 29, "kind": "name", "name": "payload_32" },
+                        { "id": 30, "kind": "name", "name": "q::variant_1" }
+                      ]
+                    }
+                  }
+                ]
+              },
+              {
+                "id": 41,
+                "kind": "app",
+                "opcode": "matchVariant",
+                "args": [
+                  {
+                    "id": 35,
+                    "kind": "app",
+                    "opcode": "flag",
+                    "args": [{ "id": 34, "kind": "bool", "value": true }]
+                  },
+                  { "id": 42, "kind": "str", "value": "_" },
+                  {
+                    "id": 43,
+                    "kind": "lambda",
+                    "qualifier": "def",
+                    "expr": {
+                      "id": 40,
+                      "kind": "app",
+                      "opcode": "ilte",
+                      "args": [
+                        { "id": 36, "kind": "name", "name": "q::variant_1" },
+                        {
+                          "id": 39,
+                          "kind": "app",
+                          "opcode": "iadd",
+                          "args": [
+                            {
+                              "id": 37,
+                              "kind": "name",
+                              "name": "q::variantKey_2"
+                            },
+                            {
+                              "id": 38,
+                              "kind": "name",
+                              "name": "q::variantKey_3"
+                            }
+                          ]
+                        }
+                      ]
+                    },
+                    "params": [{ "name": "__43", "id": 44 }]
+                  }
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "id": 57,
+          "kind": "def",
+          "name": "init",
+          "qualifier": "action",
+          "expr": {
+            "id": 56,
+            "kind": "app",
+            "opcode": "actionAll",
+            "args": [
+              {
+                "id": 49,
+                "kind": "app",
+                "opcode": "assign",
+                "args": [
+                  { "id": 48, "kind": "name", "name": "q::variant_1" },
+                  { "id": 47, "kind": "int", "value": 0 }
+                ]
+              },
+              {
+                "id": 52,
+                "kind": "app",
+                "opcode": "assign",
+                "args": [
+                  { "id": 51, "kind": "name", "name": "q::variantKey_2" },
+                  { "id": 50, "kind": "int", "value": 1 }
+                ]
+              },
+              {
+                "id": 55,
+                "kind": "app",
+                "opcode": "assign",
+                "args": [
+                  { "id": 54, "kind": "name", "name": "q::variantKey_3" },
+                  { "id": 53, "kind": "int", "value": 1 }
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "id": 75,
+          "kind": "def",
+          "name": "step",
+          "qualifier": "action",
+          "expr": {
+            "id": 74,
+            "kind": "app",
+            "opcode": "actionAll",
+            "args": [
+              {
+                "id": 67,
+                "kind": "app",
+                "opcode": "assign",
+                "args": [
+                  { "id": 66, "kind": "name", "name": "q::variant_1" },
+                  {
+                    "id": 65,
+                    "kind": "app",
+                    "opcode": "ite",
+                    "args": [
+                      {
+                        "id": 60,
+                        "kind": "app",
+                        "opcode": "ilt",
+                        "args": [
+                          { "id": 58, "kind": "name", "name": "q::variant_1" },
+                          { "id": 59, "kind": "int", "value": 2 }
+                        ]
+                      },
+                      {
+                        "id": 63,
+                        "kind": "app",
+                        "opcode": "iadd",
+                        "args": [
+                          { "id": 61, "kind": "name", "name": "q::variant_1" },
+                          { "id": 62, "kind": "int", "value": 1 }
+                        ]
+                      },
+                      { "id": 64, "kind": "name", "name": "q::variant_1" }
+                    ]
+                  }
+                ]
+              },
+              {
+                "id": 70,
+                "kind": "app",
+                "opcode": "assign",
+                "args": [
+                  { "id": 69, "kind": "name", "name": "q::variantKey_2" },
+                  { "id": 68, "kind": "name", "name": "q::variantKey_2" }
+                ]
+              },
+              {
+                "id": 73,
+                "kind": "app",
+                "opcode": "assign",
+                "args": [
+                  { "id": 72, "kind": "name", "name": "q::variantKey_3" },
+                  { "id": 71, "kind": "name", "name": "q::variantKey_3" }
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "id": 80,
+          "kind": "def",
+          "name": "q::init",
+          "qualifier": "action",
+          "expr": { "id": 79, "kind": "name", "name": "init" }
+        },
+        {
+          "id": 82,
+          "kind": "def",
+          "name": "q::step",
+          "qualifier": "action",
+          "expr": { "id": 81, "kind": "name", "name": "step" }
+        },
+        {
+          "id": 85,
+          "kind": "def",
+          "name": "q::inv",
+          "qualifier": "val",
+          "expr": {
+            "id": 84,
+            "kind": "app",
+            "opcode": "and",
+            "args": [{ "id": 83, "kind": "name", "name": "aSafe" }]
+          }
+        }
+      ]
+    }
+  ]
+}

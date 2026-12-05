@@ -1,0 +1,54 @@
+   Compiling rtla-compiler v0.0.1 (<after>/crates/rtla-compiler)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.20s
+     Running tests/set_as_fun.rs (../target/debug/build/rtla-compiler/3a34fce07d470705/out/set_as_fun-3a34fce07d470705)
+
+running 15 tests
+test set_as_fun_requires_extends_apalache ... ok
+test empty_set_as_fun_is_the_function_with_an_empty_domain ... ok
+test a_key_with_two_values_is_refused_instead_of_picking_one ... ok
+test the_same_pair_listed_twice_is_one_entry ... ok
+test literal_pairs_become_a_function_with_the_first_components_as_domain ... ok
+test set_as_fun_can_be_passed_as_an_operator_argument ... ok
+test set_as_fun_inside_an_operator_with_an_operator_parameter_is_accepted ... ok
+test the_work_of_a_closed_function_head_is_exact_at_the_budget ... ok
+test the_head_of_a_closed_function_is_charged_once ... FAILED
+test computed_pair_sets_and_string_keys_are_accepted ... ok
+test closed_function_controls_keep_their_responses_and_work ... ok
+test nested_set_as_fun_keeps_inner_bindings_apart ... ok
+test caller_names_that_look_like_generated_binders_are_not_captured ... ok
+test a_nullary_set_as_fun_in_function_position_is_built_once ... FAILED
+test a_nullary_set_as_fun_in_function_position_is_built_once_per_parallel_worker ... FAILED
+
+failures:
+
+---- the_head_of_a_closed_function_is_charged_once stdout ----
+
+thread 'the_head_of_a_closed_function_is_charged_once' (315188679) panicked at tests/set_as_fun.rs:291:5:
+assertion `left == right` failed
+  left: 930
+ right: 310
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+---- a_nullary_set_as_fun_in_function_position_is_built_once stdout ----
+
+thread 'a_nullary_set_as_fun_in_function_position_is_built_once' (315188668) panicked at tests/set_as_fun.rs:261:5:
+assertion `left == right` failed: Some("work") work=10000000
+  left: ("bounded", 8, 16)
+ right: ("complete", 403, 1201)
+
+---- a_nullary_set_as_fun_in_function_position_is_built_once_per_parallel_worker stdout ----
+
+thread 'a_nullary_set_as_fun_in_function_position_is_built_once_per_parallel_worker' (315188669) panicked at tests/set_as_fun.rs:461:9:
+assertion `left == right` failed: 2
+  left: ("bounded", 82, 238)
+ right: ("complete", 103, 301)
+
+
+failures:
+    a_nullary_set_as_fun_in_function_position_is_built_once
+    a_nullary_set_as_fun_in_function_position_is_built_once_per_parallel_worker
+    the_head_of_a_closed_function_is_charged_once
+
+test result: FAILED. 12 passed; 3 failed; 0 ignored; 0 measured; 0 filtered out; finished in 4.66s
+
+error: test failed, to rerun pass `--test set_as_fun`

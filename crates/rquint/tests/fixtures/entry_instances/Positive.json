@@ -1,0 +1,2501 @@
+{
+  "main": "Positive",
+  "modules": [
+    {
+      "id": 9,
+      "name": "Helper",
+      "declarations": [
+        {
+          "id": 8,
+          "kind": "def",
+          "name": "twice",
+          "qualifier": "puredef",
+          "expr": {
+            "id": 7,
+            "kind": "lambda",
+            "params": [
+              {
+                "id": 2,
+                "name": "v",
+                "typeAnnotation": {
+                  "id": 1,
+                  "kind": "int"
+                }
+              }
+            ],
+            "qualifier": "puredef",
+            "expr": {
+              "id": 6,
+              "kind": "app",
+              "opcode": "iadd",
+              "args": [
+                {
+                  "id": 4,
+                  "kind": "name",
+                  "name": "v"
+                },
+                {
+                  "id": 5,
+                  "kind": "name",
+                  "name": "v"
+                }
+              ]
+            }
+          },
+          "typeAnnotation": {
+            "kind": "oper",
+            "args": [
+              {
+                "id": 1,
+                "kind": "int"
+              }
+            ],
+            "res": {
+              "id": 3,
+              "kind": "int"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": 60,
+      "name": "Proto",
+      "declarations": [
+        {
+          "id": 12,
+          "kind": "typedef",
+          "name": "Choice",
+          "type": {
+            "id": 11,
+            "kind": "int"
+          },
+          "depth": 0
+        },
+        {
+          "kind": "const",
+          "name": "limit",
+          "typeAnnotation": {
+            "id": 13,
+            "kind": "int"
+          },
+          "id": 14,
+          "depth": 0
+        },
+        {
+          "kind": "const",
+          "name": "flag",
+          "typeAnnotation": {
+            "id": 15,
+            "kind": "bool"
+          },
+          "id": 16,
+          "depth": 0
+        },
+        {
+          "kind": "const",
+          "name": "label",
+          "typeAnnotation": {
+            "id": 17,
+            "kind": "str"
+          },
+          "id": 18,
+          "depth": 0
+        },
+        {
+          "id": 10,
+          "kind": "import",
+          "protoName": "Helper",
+          "qualifiedName": "H"
+        },
+        {
+          "kind": "var",
+          "name": "slot",
+          "typeAnnotation": {
+            "id": 19,
+            "kind": "const",
+            "name": "Choice"
+          },
+          "id": 20,
+          "depth": 0
+        },
+        {
+          "id": 26,
+          "kind": "def",
+          "name": "echo",
+          "qualifier": "puredef",
+          "expr": {
+            "id": 25,
+            "kind": "lambda",
+            "params": [
+              {
+                "id": 22,
+                "name": "limit",
+                "typeAnnotation": {
+                  "id": 21,
+                  "kind": "int"
+                }
+              }
+            ],
+            "qualifier": "puredef",
+            "expr": {
+              "id": 24,
+              "kind": "name",
+              "name": "limit"
+            }
+          },
+          "typeAnnotation": {
+            "kind": "oper",
+            "args": [
+              {
+                "id": 21,
+                "kind": "int"
+              }
+            ],
+            "res": {
+              "id": 23,
+              "kind": "int"
+            }
+          }
+        },
+        {
+          "id": 36,
+          "kind": "def",
+          "name": "amount",
+          "qualifier": "puredef",
+          "expr": {
+            "id": 35,
+            "kind": "lambda",
+            "params": [
+              {
+                "id": 28,
+                "name": "bias",
+                "typeAnnotation": {
+                  "id": 27,
+                  "kind": "int"
+                }
+              }
+            ],
+            "qualifier": "puredef",
+            "expr": {
+              "id": 34,
+              "kind": "app",
+              "opcode": "iadd",
+              "args": [
+                {
+                  "id": 31,
+                  "kind": "app",
+                  "opcode": "H::twice",
+                  "args": [
+                    {
+                      "id": 30,
+                      "kind": "name",
+                      "name": "limit"
+                    }
+                  ]
+                },
+                {
+                  "id": 33,
+                  "kind": "app",
+                  "opcode": "echo",
+                  "args": [
+                    {
+                      "id": 32,
+                      "kind": "name",
+                      "name": "bias"
+                    }
+                  ]
+                }
+              ]
+            }
+          },
+          "typeAnnotation": {
+            "kind": "oper",
+            "args": [
+              {
+                "id": 27,
+                "kind": "int"
+              }
+            ],
+            "res": {
+              "id": 29,
+              "kind": "int"
+            }
+          }
+        },
+        {
+          "id": 40,
+          "kind": "def",
+          "name": "setup",
+          "qualifier": "action",
+          "expr": {
+            "id": 39,
+            "kind": "app",
+            "opcode": "assign",
+            "args": [
+              {
+                "id": 38,
+                "kind": "name",
+                "name": "slot"
+              },
+              {
+                "id": 37,
+                "kind": "name",
+                "name": "limit"
+              }
+            ]
+          }
+        },
+        {
+          "id": 48,
+          "kind": "def",
+          "name": "update",
+          "qualifier": "action",
+          "expr": {
+            "id": 47,
+            "kind": "app",
+            "opcode": "assign",
+            "args": [
+              {
+                "id": 46,
+                "kind": "name",
+                "name": "slot"
+              },
+              {
+                "id": 45,
+                "kind": "app",
+                "opcode": "ite",
+                "args": [
+                  {
+                    "id": 41,
+                    "kind": "name",
+                    "name": "flag"
+                  },
+                  {
+                    "id": 43,
+                    "kind": "app",
+                    "opcode": "amount",
+                    "args": [
+                      {
+                        "id": 42,
+                        "kind": "int",
+                        "value": 1
+                      }
+                    ]
+                  },
+                  {
+                    "id": 44,
+                    "kind": "name",
+                    "name": "limit"
+                  }
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "id": 59,
+          "kind": "def",
+          "name": "valid",
+          "qualifier": "val",
+          "expr": {
+            "id": 58,
+            "kind": "app",
+            "opcode": "and",
+            "args": [
+              {
+                "id": 51,
+                "kind": "app",
+                "opcode": "eq",
+                "args": [
+                  {
+                    "id": 49,
+                    "kind": "name",
+                    "name": "label"
+                  },
+                  {
+                    "id": 50,
+                    "kind": "str",
+                    "value": "ready"
+                  }
+                ]
+              },
+              {
+                "id": 57,
+                "kind": "app",
+                "opcode": "in",
+                "args": [
+                  {
+                    "id": 52,
+                    "kind": "name",
+                    "name": "slot"
+                  },
+                  {
+                    "id": 56,
+                    "kind": "app",
+                    "opcode": "Set",
+                    "args": [
+                      {
+                        "id": 53,
+                        "kind": "name",
+                        "name": "limit"
+                      },
+                      {
+                        "id": 55,
+                        "kind": "app",
+                        "opcode": "amount",
+                        "args": [
+                          {
+                            "id": 54,
+                            "kind": "int",
+                            "value": 1
+                          }
+                        ]
+                      }
+                    ]
+                  }
+                ]
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": 106,
+      "name": "Positive",
+      "declarations": [
+        {
+          "id": 67,
+          "kind": "instance",
+          "protoName": "Proto",
+          "overrides": [
+            [
+              {
+                "id": 64,
+                "name": "limit"
+              },
+              {
+                "id": 61,
+                "kind": "int",
+                "value": 3
+              }
+            ],
+            [
+              {
+                "id": 65,
+                "name": "flag"
+              },
+              {
+                "id": 62,
+                "kind": "bool",
+                "value": true
+              }
+            ],
+            [
+              {
+                "id": 66,
+                "name": "label"
+              },
+              {
+                "id": 63,
+                "kind": "str",
+                "value": "ready"
+              }
+            ]
+          ],
+          "identityOverride": true
+        },
+        {
+          "id": 100,
+          "kind": "def",
+          "name": "annotated",
+          "qualifier": "val",
+          "expr": {
+            "id": 99,
+            "kind": "name",
+            "name": "limit"
+          },
+          "typeAnnotation": {
+            "id": 98,
+            "kind": "const",
+            "name": "Choice"
+          }
+        },
+        {
+          "id": 105,
+          "kind": "def",
+          "name": "direct",
+          "qualifier": "action",
+          "expr": {
+            "id": 104,
+            "kind": "app",
+            "opcode": "assign",
+            "args": [
+              {
+                "id": 103,
+                "kind": "name",
+                "name": "slot"
+              },
+              {
+                "id": 102,
+                "kind": "app",
+                "opcode": "amount",
+                "args": [
+                  {
+                    "id": 101,
+                    "kind": "int",
+                    "value": 1
+                  }
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "id": 69,
+          "kind": "def",
+          "name": "init",
+          "qualifier": "action",
+          "expr": {
+            "id": 68,
+            "kind": "name",
+            "name": "setup"
+          }
+        },
+        {
+          "id": 71,
+          "kind": "def",
+          "name": "step",
+          "qualifier": "action",
+          "expr": {
+            "id": 70,
+            "kind": "name",
+            "name": "update"
+          }
+        },
+        {
+          "id": 97,
+          "kind": "def",
+          "name": "broken",
+          "qualifier": "val",
+          "expr": {
+            "id": 96,
+            "kind": "app",
+            "opcode": "eq",
+            "args": [
+              {
+                "id": 94,
+                "kind": "name",
+                "name": "slot"
+              },
+              {
+                "id": 95,
+                "kind": "name",
+                "name": "limit"
+              }
+            ]
+          }
+        },
+        {
+          "id": 93,
+          "kind": "def",
+          "name": "safe",
+          "qualifier": "val",
+          "expr": {
+            "id": 92,
+            "kind": "app",
+            "opcode": "and",
+            "args": [
+              {
+                "id": 86,
+                "kind": "app",
+                "opcode": "and",
+                "args": [
+                  {
+                    "id": 82,
+                    "kind": "app",
+                    "opcode": "and",
+                    "args": [
+                      {
+                        "id": 80,
+                        "kind": "app",
+                        "opcode": "and",
+                        "args": [
+                          {
+                            "id": 76,
+                            "kind": "app",
+                            "opcode": "and",
+                            "args": [
+                              {
+                                "id": 72,
+                                "kind": "name",
+                                "name": "valid"
+                              },
+                              {
+                                "id": 75,
+                                "kind": "app",
+                                "opcode": "eq",
+                                "args": [
+                                  {
+                                    "id": 73,
+                                    "kind": "name",
+                                    "name": "annotated"
+                                  },
+                                  {
+                                    "id": 74,
+                                    "kind": "int",
+                                    "value": 3
+                                  }
+                                ]
+                              }
+                            ]
+                          },
+                          {
+                            "id": 79,
+                            "kind": "app",
+                            "opcode": "eq",
+                            "args": [
+                              {
+                                "id": 77,
+                                "kind": "name",
+                                "name": "limit"
+                              },
+                              {
+                                "id": 78,
+                                "kind": "int",
+                                "value": 3
+                              }
+                            ]
+                          }
+                        ]
+                      },
+                      {
+                        "id": 81,
+                        "kind": "name",
+                        "name": "flag"
+                      }
+                    ]
+                  },
+                  {
+                    "id": 85,
+                    "kind": "app",
+                    "opcode": "eq",
+                    "args": [
+                      {
+                        "id": 83,
+                        "kind": "name",
+                        "name": "label"
+                      },
+                      {
+                        "id": 84,
+                        "kind": "str",
+                        "value": "ready"
+                      }
+                    ]
+                  }
+                ]
+              },
+              {
+                "id": 91,
+                "kind": "app",
+                "opcode": "in",
+                "args": [
+                  {
+                    "id": 87,
+                    "kind": "name",
+                    "name": "slot"
+                  },
+                  {
+                    "id": 90,
+                    "kind": "app",
+                    "opcode": "Set",
+                    "args": [
+                      {
+                        "id": 88,
+                        "kind": "int",
+                        "value": 3
+                      },
+                      {
+                        "id": 89,
+                        "kind": "int",
+                        "value": 7
+                      }
+                    ]
+                  }
+                ]
+              }
+            ]
+          }
+        }
+      ]
+    }
+  ],
+  "table": {
+    "4": {
+      "id": 2,
+      "name": "v",
+      "typeAnnotation": {
+        "id": 1,
+        "kind": "int"
+      },
+      "kind": "param",
+      "depth": 1
+    },
+    "5": {
+      "id": 2,
+      "name": "v",
+      "typeAnnotation": {
+        "id": 1,
+        "kind": "int"
+      },
+      "kind": "param",
+      "depth": 1
+    },
+    "8": {
+      "id": 8,
+      "kind": "def",
+      "name": "twice",
+      "qualifier": "puredef",
+      "expr": {
+        "id": 7,
+        "kind": "lambda",
+        "params": [
+          {
+            "id": 2,
+            "name": "v",
+            "typeAnnotation": {
+              "id": 1,
+              "kind": "int"
+            }
+          }
+        ],
+        "qualifier": "puredef",
+        "expr": {
+          "id": 6,
+          "kind": "app",
+          "opcode": "iadd",
+          "args": [
+            {
+              "id": 4,
+              "kind": "name",
+              "name": "v"
+            },
+            {
+              "id": 5,
+              "kind": "name",
+              "name": "v"
+            }
+          ]
+        }
+      },
+      "typeAnnotation": {
+        "kind": "oper",
+        "args": [
+          {
+            "id": 1,
+            "kind": "int"
+          }
+        ],
+        "res": {
+          "id": 3,
+          "kind": "int"
+        }
+      },
+      "depth": 0
+    },
+    "19": {
+      "id": 12,
+      "kind": "typedef",
+      "name": "Choice",
+      "type": {
+        "id": 11,
+        "kind": "int"
+      },
+      "depth": 0
+    },
+    "24": {
+      "id": 22,
+      "name": "limit",
+      "typeAnnotation": {
+        "id": 21,
+        "kind": "int"
+      },
+      "kind": "param",
+      "depth": 1,
+      "shadowing": true
+    },
+    "26": {
+      "id": 26,
+      "kind": "def",
+      "name": "echo",
+      "qualifier": "puredef",
+      "expr": {
+        "id": 25,
+        "kind": "lambda",
+        "params": [
+          {
+            "id": 22,
+            "name": "limit",
+            "typeAnnotation": {
+              "id": 21,
+              "kind": "int"
+            }
+          }
+        ],
+        "qualifier": "puredef",
+        "expr": {
+          "id": 24,
+          "kind": "name",
+          "name": "limit"
+        }
+      },
+      "typeAnnotation": {
+        "kind": "oper",
+        "args": [
+          {
+            "id": 21,
+            "kind": "int"
+          }
+        ],
+        "res": {
+          "id": 23,
+          "kind": "int"
+        }
+      },
+      "depth": 0
+    },
+    "30": {
+      "kind": "const",
+      "name": "limit",
+      "typeAnnotation": {
+        "id": 13,
+        "kind": "int"
+      },
+      "id": 14,
+      "depth": 0
+    },
+    "31": {
+      "id": 8,
+      "kind": "def",
+      "name": "twice",
+      "qualifier": "puredef",
+      "expr": {
+        "id": 7,
+        "kind": "lambda",
+        "params": [
+          {
+            "id": 2,
+            "name": "v",
+            "typeAnnotation": {
+              "id": 1,
+              "kind": "int"
+            }
+          }
+        ],
+        "qualifier": "puredef",
+        "expr": {
+          "id": 6,
+          "kind": "app",
+          "opcode": "iadd",
+          "args": [
+            {
+              "id": 4,
+              "kind": "name",
+              "name": "v"
+            },
+            {
+              "id": 5,
+              "kind": "name",
+              "name": "v"
+            }
+          ]
+        }
+      },
+      "depth": 0,
+      "importedFrom": {
+        "id": 10,
+        "kind": "import",
+        "protoName": "Helper",
+        "qualifiedName": "H"
+      },
+      "hidden": true,
+      "namespaces": ["H"]
+    },
+    "32": {
+      "id": 28,
+      "name": "bias",
+      "typeAnnotation": {
+        "id": 27,
+        "kind": "int"
+      },
+      "kind": "param",
+      "depth": 1
+    },
+    "33": {
+      "id": 26,
+      "kind": "def",
+      "name": "echo",
+      "qualifier": "puredef",
+      "expr": {
+        "id": 25,
+        "kind": "lambda",
+        "params": [
+          {
+            "id": 22,
+            "name": "limit",
+            "typeAnnotation": {
+              "id": 21,
+              "kind": "int"
+            }
+          }
+        ],
+        "qualifier": "puredef",
+        "expr": {
+          "id": 24,
+          "kind": "name",
+          "name": "limit"
+        }
+      },
+      "depth": 0
+    },
+    "36": {
+      "id": 36,
+      "kind": "def",
+      "name": "amount",
+      "qualifier": "puredef",
+      "expr": {
+        "id": 35,
+        "kind": "lambda",
+        "params": [
+          {
+            "id": 28,
+            "name": "bias",
+            "typeAnnotation": {
+              "id": 27,
+              "kind": "int"
+            }
+          }
+        ],
+        "qualifier": "puredef",
+        "expr": {
+          "id": 34,
+          "kind": "app",
+          "opcode": "iadd",
+          "args": [
+            {
+              "id": 31,
+              "kind": "app",
+              "opcode": "H::twice",
+              "args": [
+                {
+                  "id": 30,
+                  "kind": "name",
+                  "name": "limit"
+                }
+              ]
+            },
+            {
+              "id": 33,
+              "kind": "app",
+              "opcode": "echo",
+              "args": [
+                {
+                  "id": 32,
+                  "kind": "name",
+                  "name": "bias"
+                }
+              ]
+            }
+          ]
+        }
+      },
+      "typeAnnotation": {
+        "kind": "oper",
+        "args": [
+          {
+            "id": 27,
+            "kind": "int"
+          }
+        ],
+        "res": {
+          "id": 29,
+          "kind": "int"
+        }
+      },
+      "depth": 0
+    },
+    "37": {
+      "kind": "const",
+      "name": "limit",
+      "typeAnnotation": {
+        "id": 13,
+        "kind": "int"
+      },
+      "id": 14,
+      "depth": 0
+    },
+    "38": {
+      "kind": "var",
+      "name": "slot",
+      "typeAnnotation": {
+        "id": 19,
+        "kind": "const",
+        "name": "Choice"
+      },
+      "id": 20,
+      "depth": 0
+    },
+    "40": {
+      "id": 40,
+      "kind": "def",
+      "name": "setup",
+      "qualifier": "action",
+      "expr": {
+        "id": 39,
+        "kind": "app",
+        "opcode": "assign",
+        "args": [
+          {
+            "id": 38,
+            "kind": "name",
+            "name": "slot"
+          },
+          {
+            "id": 37,
+            "kind": "name",
+            "name": "limit"
+          }
+        ]
+      },
+      "depth": 0
+    },
+    "41": {
+      "kind": "const",
+      "name": "flag",
+      "typeAnnotation": {
+        "id": 15,
+        "kind": "bool"
+      },
+      "id": 16,
+      "depth": 0
+    },
+    "43": {
+      "id": 36,
+      "kind": "def",
+      "name": "amount",
+      "qualifier": "puredef",
+      "expr": {
+        "id": 35,
+        "kind": "lambda",
+        "params": [
+          {
+            "id": 28,
+            "name": "bias",
+            "typeAnnotation": {
+              "id": 27,
+              "kind": "int"
+            }
+          }
+        ],
+        "qualifier": "puredef",
+        "expr": {
+          "id": 34,
+          "kind": "app",
+          "opcode": "iadd",
+          "args": [
+            {
+              "id": 31,
+              "kind": "app",
+              "opcode": "H::twice",
+              "args": [
+                {
+                  "id": 30,
+                  "kind": "name",
+                  "name": "limit"
+                }
+              ]
+            },
+            {
+              "id": 33,
+              "kind": "app",
+              "opcode": "echo",
+              "args": [
+                {
+                  "id": 32,
+                  "kind": "name",
+                  "name": "bias"
+                }
+              ]
+            }
+          ]
+        }
+      },
+      "depth": 0
+    },
+    "44": {
+      "kind": "const",
+      "name": "limit",
+      "typeAnnotation": {
+        "id": 13,
+        "kind": "int"
+      },
+      "id": 14,
+      "depth": 0
+    },
+    "46": {
+      "kind": "var",
+      "name": "slot",
+      "typeAnnotation": {
+        "id": 19,
+        "kind": "const",
+        "name": "Choice"
+      },
+      "id": 20,
+      "depth": 0
+    },
+    "48": {
+      "id": 48,
+      "kind": "def",
+      "name": "update",
+      "qualifier": "action",
+      "expr": {
+        "id": 47,
+        "kind": "app",
+        "opcode": "assign",
+        "args": [
+          {
+            "id": 46,
+            "kind": "name",
+            "name": "slot"
+          },
+          {
+            "id": 45,
+            "kind": "app",
+            "opcode": "ite",
+            "args": [
+              {
+                "id": 41,
+                "kind": "name",
+                "name": "flag"
+              },
+              {
+                "id": 43,
+                "kind": "app",
+                "opcode": "amount",
+                "args": [
+                  {
+                    "id": 42,
+                    "kind": "int",
+                    "value": 1
+                  }
+                ]
+              },
+              {
+                "id": 44,
+                "kind": "name",
+                "name": "limit"
+              }
+            ]
+          }
+        ]
+      },
+      "depth": 0
+    },
+    "49": {
+      "kind": "const",
+      "name": "label",
+      "typeAnnotation": {
+        "id": 17,
+        "kind": "str"
+      },
+      "id": 18,
+      "depth": 0
+    },
+    "52": {
+      "kind": "var",
+      "name": "slot",
+      "typeAnnotation": {
+        "id": 19,
+        "kind": "const",
+        "name": "Choice"
+      },
+      "id": 20,
+      "depth": 0
+    },
+    "53": {
+      "kind": "const",
+      "name": "limit",
+      "typeAnnotation": {
+        "id": 13,
+        "kind": "int"
+      },
+      "id": 14,
+      "depth": 0
+    },
+    "55": {
+      "id": 36,
+      "kind": "def",
+      "name": "amount",
+      "qualifier": "puredef",
+      "expr": {
+        "id": 35,
+        "kind": "lambda",
+        "params": [
+          {
+            "id": 28,
+            "name": "bias",
+            "typeAnnotation": {
+              "id": 27,
+              "kind": "int"
+            }
+          }
+        ],
+        "qualifier": "puredef",
+        "expr": {
+          "id": 34,
+          "kind": "app",
+          "opcode": "iadd",
+          "args": [
+            {
+              "id": 31,
+              "kind": "app",
+              "opcode": "H::twice",
+              "args": [
+                {
+                  "id": 30,
+                  "kind": "name",
+                  "name": "limit"
+                }
+              ]
+            },
+            {
+              "id": 33,
+              "kind": "app",
+              "opcode": "echo",
+              "args": [
+                {
+                  "id": 32,
+                  "kind": "name",
+                  "name": "bias"
+                }
+              ]
+            }
+          ]
+        }
+      },
+      "depth": 0
+    },
+    "59": {
+      "id": 59,
+      "kind": "def",
+      "name": "valid",
+      "qualifier": "val",
+      "expr": {
+        "id": 58,
+        "kind": "app",
+        "opcode": "and",
+        "args": [
+          {
+            "id": 51,
+            "kind": "app",
+            "opcode": "eq",
+            "args": [
+              {
+                "id": 49,
+                "kind": "name",
+                "name": "label"
+              },
+              {
+                "id": 50,
+                "kind": "str",
+                "value": "ready"
+              }
+            ]
+          },
+          {
+            "id": 57,
+            "kind": "app",
+            "opcode": "in",
+            "args": [
+              {
+                "id": 52,
+                "kind": "name",
+                "name": "slot"
+              },
+              {
+                "id": 56,
+                "kind": "app",
+                "opcode": "Set",
+                "args": [
+                  {
+                    "id": 53,
+                    "kind": "name",
+                    "name": "limit"
+                  },
+                  {
+                    "id": 55,
+                    "kind": "app",
+                    "opcode": "amount",
+                    "args": [
+                      {
+                        "id": 54,
+                        "kind": "int",
+                        "value": 1
+                      }
+                    ]
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      },
+      "depth": 0
+    },
+    "64": {
+      "kind": "const",
+      "name": "limit",
+      "typeAnnotation": {
+        "id": 13,
+        "kind": "int"
+      },
+      "id": 14,
+      "depth": 0,
+      "importedFrom": {
+        "id": 67,
+        "kind": "instance",
+        "protoName": "Proto",
+        "overrides": [
+          [
+            {
+              "id": 64,
+              "name": "limit"
+            },
+            {
+              "id": 61,
+              "kind": "int",
+              "value": 3
+            }
+          ],
+          [
+            {
+              "id": 65,
+              "name": "flag"
+            },
+            {
+              "id": 62,
+              "kind": "bool",
+              "value": true
+            }
+          ],
+          [
+            {
+              "id": 66,
+              "name": "label"
+            },
+            {
+              "id": 63,
+              "kind": "str",
+              "value": "ready"
+            }
+          ]
+        ],
+        "identityOverride": true
+      },
+      "hidden": true,
+      "namespaces": ["Proto", "Positive"]
+    },
+    "65": {
+      "kind": "const",
+      "name": "flag",
+      "typeAnnotation": {
+        "id": 15,
+        "kind": "bool"
+      },
+      "id": 16,
+      "depth": 0,
+      "importedFrom": {
+        "id": 67,
+        "kind": "instance",
+        "protoName": "Proto",
+        "overrides": [
+          [
+            {
+              "id": 64,
+              "name": "limit"
+            },
+            {
+              "id": 61,
+              "kind": "int",
+              "value": 3
+            }
+          ],
+          [
+            {
+              "id": 65,
+              "name": "flag"
+            },
+            {
+              "id": 62,
+              "kind": "bool",
+              "value": true
+            }
+          ],
+          [
+            {
+              "id": 66,
+              "name": "label"
+            },
+            {
+              "id": 63,
+              "kind": "str",
+              "value": "ready"
+            }
+          ]
+        ],
+        "identityOverride": true
+      },
+      "hidden": true,
+      "namespaces": ["Proto", "Positive"]
+    },
+    "66": {
+      "kind": "const",
+      "name": "label",
+      "typeAnnotation": {
+        "id": 17,
+        "kind": "str"
+      },
+      "id": 18,
+      "depth": 0,
+      "importedFrom": {
+        "id": 67,
+        "kind": "instance",
+        "protoName": "Proto",
+        "overrides": [
+          [
+            {
+              "id": 64,
+              "name": "limit"
+            },
+            {
+              "id": 61,
+              "kind": "int",
+              "value": 3
+            }
+          ],
+          [
+            {
+              "id": 65,
+              "name": "flag"
+            },
+            {
+              "id": 62,
+              "kind": "bool",
+              "value": true
+            }
+          ],
+          [
+            {
+              "id": 66,
+              "name": "label"
+            },
+            {
+              "id": 63,
+              "kind": "str",
+              "value": "ready"
+            }
+          ]
+        ],
+        "identityOverride": true
+      },
+      "hidden": true,
+      "namespaces": ["Proto", "Positive"]
+    },
+    "68": {
+      "id": 40,
+      "kind": "def",
+      "name": "setup",
+      "qualifier": "action",
+      "expr": {
+        "id": 39,
+        "kind": "app",
+        "opcode": "assign",
+        "args": [
+          {
+            "id": 38,
+            "kind": "name",
+            "name": "slot"
+          },
+          {
+            "id": 37,
+            "kind": "name",
+            "name": "limit"
+          }
+        ]
+      },
+      "depth": 0,
+      "importedFrom": {
+        "id": 67,
+        "kind": "instance",
+        "protoName": "Proto",
+        "overrides": [
+          [
+            {
+              "id": 64,
+              "name": "limit"
+            },
+            {
+              "id": 61,
+              "kind": "int",
+              "value": 3
+            }
+          ],
+          [
+            {
+              "id": 65,
+              "name": "flag"
+            },
+            {
+              "id": 62,
+              "kind": "bool",
+              "value": true
+            }
+          ],
+          [
+            {
+              "id": 66,
+              "name": "label"
+            },
+            {
+              "id": 63,
+              "kind": "str",
+              "value": "ready"
+            }
+          ]
+        ],
+        "identityOverride": true
+      },
+      "hidden": true,
+      "namespaces": ["Proto", "Positive"]
+    },
+    "69": {
+      "id": 69,
+      "kind": "def",
+      "name": "init",
+      "qualifier": "action",
+      "expr": {
+        "id": 68,
+        "kind": "name",
+        "name": "setup"
+      },
+      "depth": 0
+    },
+    "70": {
+      "id": 48,
+      "kind": "def",
+      "name": "update",
+      "qualifier": "action",
+      "expr": {
+        "id": 47,
+        "kind": "app",
+        "opcode": "assign",
+        "args": [
+          {
+            "id": 46,
+            "kind": "name",
+            "name": "slot"
+          },
+          {
+            "id": 45,
+            "kind": "app",
+            "opcode": "ite",
+            "args": [
+              {
+                "id": 41,
+                "kind": "name",
+                "name": "flag"
+              },
+              {
+                "id": 43,
+                "kind": "app",
+                "opcode": "amount",
+                "args": [
+                  {
+                    "id": 42,
+                    "kind": "int",
+                    "value": 1
+                  }
+                ]
+              },
+              {
+                "id": 44,
+                "kind": "name",
+                "name": "limit"
+              }
+            ]
+          }
+        ]
+      },
+      "depth": 0,
+      "importedFrom": {
+        "id": 67,
+        "kind": "instance",
+        "protoName": "Proto",
+        "overrides": [
+          [
+            {
+              "id": 64,
+              "name": "limit"
+            },
+            {
+              "id": 61,
+              "kind": "int",
+              "value": 3
+            }
+          ],
+          [
+            {
+              "id": 65,
+              "name": "flag"
+            },
+            {
+              "id": 62,
+              "kind": "bool",
+              "value": true
+            }
+          ],
+          [
+            {
+              "id": 66,
+              "name": "label"
+            },
+            {
+              "id": 63,
+              "kind": "str",
+              "value": "ready"
+            }
+          ]
+        ],
+        "identityOverride": true
+      },
+      "hidden": true,
+      "namespaces": ["Proto", "Positive"]
+    },
+    "71": {
+      "id": 71,
+      "kind": "def",
+      "name": "step",
+      "qualifier": "action",
+      "expr": {
+        "id": 70,
+        "kind": "name",
+        "name": "update"
+      },
+      "depth": 0
+    },
+    "72": {
+      "id": 59,
+      "kind": "def",
+      "name": "valid",
+      "qualifier": "val",
+      "expr": {
+        "id": 58,
+        "kind": "app",
+        "opcode": "and",
+        "args": [
+          {
+            "id": 51,
+            "kind": "app",
+            "opcode": "eq",
+            "args": [
+              {
+                "id": 49,
+                "kind": "name",
+                "name": "label"
+              },
+              {
+                "id": 50,
+                "kind": "str",
+                "value": "ready"
+              }
+            ]
+          },
+          {
+            "id": 57,
+            "kind": "app",
+            "opcode": "in",
+            "args": [
+              {
+                "id": 52,
+                "kind": "name",
+                "name": "slot"
+              },
+              {
+                "id": 56,
+                "kind": "app",
+                "opcode": "Set",
+                "args": [
+                  {
+                    "id": 53,
+                    "kind": "name",
+                    "name": "limit"
+                  },
+                  {
+                    "id": 55,
+                    "kind": "app",
+                    "opcode": "amount",
+                    "args": [
+                      {
+                        "id": 54,
+                        "kind": "int",
+                        "value": 1
+                      }
+                    ]
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      },
+      "depth": 0,
+      "importedFrom": {
+        "id": 67,
+        "kind": "instance",
+        "protoName": "Proto",
+        "overrides": [
+          [
+            {
+              "id": 64,
+              "name": "limit"
+            },
+            {
+              "id": 61,
+              "kind": "int",
+              "value": 3
+            }
+          ],
+          [
+            {
+              "id": 65,
+              "name": "flag"
+            },
+            {
+              "id": 62,
+              "kind": "bool",
+              "value": true
+            }
+          ],
+          [
+            {
+              "id": 66,
+              "name": "label"
+            },
+            {
+              "id": 63,
+              "kind": "str",
+              "value": "ready"
+            }
+          ]
+        ],
+        "identityOverride": true
+      },
+      "hidden": true,
+      "namespaces": ["Proto", "Positive"]
+    },
+    "73": {
+      "id": 100,
+      "kind": "def",
+      "name": "annotated",
+      "qualifier": "val",
+      "expr": {
+        "id": 99,
+        "kind": "name",
+        "name": "limit"
+      },
+      "depth": 0
+    },
+    "77": {
+      "kind": "const",
+      "name": "limit",
+      "typeAnnotation": {
+        "id": 13,
+        "kind": "int"
+      },
+      "id": 14,
+      "depth": 0,
+      "importedFrom": {
+        "id": 67,
+        "kind": "instance",
+        "protoName": "Proto",
+        "overrides": [
+          [
+            {
+              "id": 64,
+              "name": "limit"
+            },
+            {
+              "id": 61,
+              "kind": "int",
+              "value": 3
+            }
+          ],
+          [
+            {
+              "id": 65,
+              "name": "flag"
+            },
+            {
+              "id": 62,
+              "kind": "bool",
+              "value": true
+            }
+          ],
+          [
+            {
+              "id": 66,
+              "name": "label"
+            },
+            {
+              "id": 63,
+              "kind": "str",
+              "value": "ready"
+            }
+          ]
+        ],
+        "identityOverride": true
+      },
+      "hidden": true,
+      "namespaces": ["Proto", "Positive"]
+    },
+    "81": {
+      "kind": "const",
+      "name": "flag",
+      "typeAnnotation": {
+        "id": 15,
+        "kind": "bool"
+      },
+      "id": 16,
+      "depth": 0,
+      "importedFrom": {
+        "id": 67,
+        "kind": "instance",
+        "protoName": "Proto",
+        "overrides": [
+          [
+            {
+              "id": 64,
+              "name": "limit"
+            },
+            {
+              "id": 61,
+              "kind": "int",
+              "value": 3
+            }
+          ],
+          [
+            {
+              "id": 65,
+              "name": "flag"
+            },
+            {
+              "id": 62,
+              "kind": "bool",
+              "value": true
+            }
+          ],
+          [
+            {
+              "id": 66,
+              "name": "label"
+            },
+            {
+              "id": 63,
+              "kind": "str",
+              "value": "ready"
+            }
+          ]
+        ],
+        "identityOverride": true
+      },
+      "hidden": true,
+      "namespaces": ["Proto", "Positive"]
+    },
+    "83": {
+      "kind": "const",
+      "name": "label",
+      "typeAnnotation": {
+        "id": 17,
+        "kind": "str"
+      },
+      "id": 18,
+      "depth": 0,
+      "importedFrom": {
+        "id": 67,
+        "kind": "instance",
+        "protoName": "Proto",
+        "overrides": [
+          [
+            {
+              "id": 64,
+              "name": "limit"
+            },
+            {
+              "id": 61,
+              "kind": "int",
+              "value": 3
+            }
+          ],
+          [
+            {
+              "id": 65,
+              "name": "flag"
+            },
+            {
+              "id": 62,
+              "kind": "bool",
+              "value": true
+            }
+          ],
+          [
+            {
+              "id": 66,
+              "name": "label"
+            },
+            {
+              "id": 63,
+              "kind": "str",
+              "value": "ready"
+            }
+          ]
+        ],
+        "identityOverride": true
+      },
+      "hidden": true,
+      "namespaces": ["Proto", "Positive"]
+    },
+    "87": {
+      "kind": "var",
+      "name": "slot",
+      "typeAnnotation": {
+        "id": 19,
+        "kind": "const",
+        "name": "Choice"
+      },
+      "id": 20,
+      "depth": 0,
+      "importedFrom": {
+        "id": 67,
+        "kind": "instance",
+        "protoName": "Proto",
+        "overrides": [
+          [
+            {
+              "id": 64,
+              "name": "limit"
+            },
+            {
+              "id": 61,
+              "kind": "int",
+              "value": 3
+            }
+          ],
+          [
+            {
+              "id": 65,
+              "name": "flag"
+            },
+            {
+              "id": 62,
+              "kind": "bool",
+              "value": true
+            }
+          ],
+          [
+            {
+              "id": 66,
+              "name": "label"
+            },
+            {
+              "id": 63,
+              "kind": "str",
+              "value": "ready"
+            }
+          ]
+        ],
+        "identityOverride": true
+      },
+      "hidden": true,
+      "namespaces": ["Proto", "Positive"]
+    },
+    "93": {
+      "id": 93,
+      "kind": "def",
+      "name": "safe",
+      "qualifier": "val",
+      "expr": {
+        "id": 92,
+        "kind": "app",
+        "opcode": "and",
+        "args": [
+          {
+            "id": 86,
+            "kind": "app",
+            "opcode": "and",
+            "args": [
+              {
+                "id": 82,
+                "kind": "app",
+                "opcode": "and",
+                "args": [
+                  {
+                    "id": 80,
+                    "kind": "app",
+                    "opcode": "and",
+                    "args": [
+                      {
+                        "id": 76,
+                        "kind": "app",
+                        "opcode": "and",
+                        "args": [
+                          {
+                            "id": 72,
+                            "kind": "name",
+                            "name": "valid"
+                          },
+                          {
+                            "id": 75,
+                            "kind": "app",
+                            "opcode": "eq",
+                            "args": [
+                              {
+                                "id": 73,
+                                "kind": "name",
+                                "name": "annotated"
+                              },
+                              {
+                                "id": 74,
+                                "kind": "int",
+                                "value": 3
+                              }
+                            ]
+                          }
+                        ]
+                      },
+                      {
+                        "id": 79,
+                        "kind": "app",
+                        "opcode": "eq",
+                        "args": [
+                          {
+                            "id": 77,
+                            "kind": "name",
+                            "name": "limit"
+                          },
+                          {
+                            "id": 78,
+                            "kind": "int",
+                            "value": 3
+                          }
+                        ]
+                      }
+                    ]
+                  },
+                  {
+                    "id": 81,
+                    "kind": "name",
+                    "name": "flag"
+                  }
+                ]
+              },
+              {
+                "id": 85,
+                "kind": "app",
+                "opcode": "eq",
+                "args": [
+                  {
+                    "id": 83,
+                    "kind": "name",
+                    "name": "label"
+                  },
+                  {
+                    "id": 84,
+                    "kind": "str",
+                    "value": "ready"
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "id": 91,
+            "kind": "app",
+            "opcode": "in",
+            "args": [
+              {
+                "id": 87,
+                "kind": "name",
+                "name": "slot"
+              },
+              {
+                "id": 90,
+                "kind": "app",
+                "opcode": "Set",
+                "args": [
+                  {
+                    "id": 88,
+                    "kind": "int",
+                    "value": 3
+                  },
+                  {
+                    "id": 89,
+                    "kind": "int",
+                    "value": 7
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      },
+      "depth": 0
+    },
+    "94": {
+      "kind": "var",
+      "name": "slot",
+      "typeAnnotation": {
+        "id": 19,
+        "kind": "const",
+        "name": "Choice"
+      },
+      "id": 20,
+      "depth": 0,
+      "importedFrom": {
+        "id": 67,
+        "kind": "instance",
+        "protoName": "Proto",
+        "overrides": [
+          [
+            {
+              "id": 64,
+              "name": "limit"
+            },
+            {
+              "id": 61,
+              "kind": "int",
+              "value": 3
+            }
+          ],
+          [
+            {
+              "id": 65,
+              "name": "flag"
+            },
+            {
+              "id": 62,
+              "kind": "bool",
+              "value": true
+            }
+          ],
+          [
+            {
+              "id": 66,
+              "name": "label"
+            },
+            {
+              "id": 63,
+              "kind": "str",
+              "value": "ready"
+            }
+          ]
+        ],
+        "identityOverride": true
+      },
+      "hidden": true,
+      "namespaces": ["Proto", "Positive"]
+    },
+    "95": {
+      "kind": "const",
+      "name": "limit",
+      "typeAnnotation": {
+        "id": 13,
+        "kind": "int"
+      },
+      "id": 14,
+      "depth": 0,
+      "importedFrom": {
+        "id": 67,
+        "kind": "instance",
+        "protoName": "Proto",
+        "overrides": [
+          [
+            {
+              "id": 64,
+              "name": "limit"
+            },
+            {
+              "id": 61,
+              "kind": "int",
+              "value": 3
+            }
+          ],
+          [
+            {
+              "id": 65,
+              "name": "flag"
+            },
+            {
+              "id": 62,
+              "kind": "bool",
+              "value": true
+            }
+          ],
+          [
+            {
+              "id": 66,
+              "name": "label"
+            },
+            {
+              "id": 63,
+              "kind": "str",
+              "value": "ready"
+            }
+          ]
+        ],
+        "identityOverride": true
+      },
+      "hidden": true,
+      "namespaces": ["Proto", "Positive"]
+    },
+    "97": {
+      "id": 97,
+      "kind": "def",
+      "name": "broken",
+      "qualifier": "val",
+      "expr": {
+        "id": 96,
+        "kind": "app",
+        "opcode": "eq",
+        "args": [
+          {
+            "id": 94,
+            "kind": "name",
+            "name": "slot"
+          },
+          {
+            "id": 95,
+            "kind": "name",
+            "name": "limit"
+          }
+        ]
+      },
+      "depth": 0
+    },
+    "98": {
+      "id": 12,
+      "kind": "typedef",
+      "name": "Choice",
+      "type": {
+        "id": 11,
+        "kind": "int"
+      },
+      "depth": 0,
+      "importedFrom": {
+        "id": 67,
+        "kind": "instance",
+        "protoName": "Proto",
+        "overrides": [
+          [
+            {
+              "id": 64,
+              "name": "limit"
+            },
+            {
+              "id": 61,
+              "kind": "int",
+              "value": 3
+            }
+          ],
+          [
+            {
+              "id": 65,
+              "name": "flag"
+            },
+            {
+              "id": 62,
+              "kind": "bool",
+              "value": true
+            }
+          ],
+          [
+            {
+              "id": 66,
+              "name": "label"
+            },
+            {
+              "id": 63,
+              "kind": "str",
+              "value": "ready"
+            }
+          ]
+        ],
+        "identityOverride": true
+      },
+      "hidden": true,
+      "namespaces": ["Proto", "Positive"]
+    },
+    "99": {
+      "kind": "const",
+      "name": "limit",
+      "typeAnnotation": {
+        "id": 13,
+        "kind": "int"
+      },
+      "id": 14,
+      "depth": 0,
+      "importedFrom": {
+        "id": 67,
+        "kind": "instance",
+        "protoName": "Proto",
+        "overrides": [
+          [
+            {
+              "id": 64,
+              "name": "limit"
+            },
+            {
+              "id": 61,
+              "kind": "int",
+              "value": 3
+            }
+          ],
+          [
+            {
+              "id": 65,
+              "name": "flag"
+            },
+            {
+              "id": 62,
+              "kind": "bool",
+              "value": true
+            }
+          ],
+          [
+            {
+              "id": 66,
+              "name": "label"
+            },
+            {
+              "id": 63,
+              "kind": "str",
+              "value": "ready"
+            }
+          ]
+        ],
+        "identityOverride": true
+      },
+      "hidden": true,
+      "namespaces": ["Proto", "Positive"]
+    },
+    "100": {
+      "id": 100,
+      "kind": "def",
+      "name": "annotated",
+      "qualifier": "val",
+      "expr": {
+        "id": 99,
+        "kind": "name",
+        "name": "limit"
+      },
+      "typeAnnotation": {
+        "id": 98,
+        "kind": "const",
+        "name": "Choice"
+      },
+      "depth": 0
+    },
+    "102": {
+      "id": 36,
+      "kind": "def",
+      "name": "amount",
+      "qualifier": "puredef",
+      "expr": {
+        "id": 35,
+        "kind": "lambda",
+        "params": [
+          {
+            "id": 28,
+            "name": "bias",
+            "typeAnnotation": {
+              "id": 27,
+              "kind": "int"
+            }
+          }
+        ],
+        "qualifier": "puredef",
+        "expr": {
+          "id": 34,
+          "kind": "app",
+          "opcode": "iadd",
+          "args": [
+            {
+              "id": 31,
+              "kind": "app",
+              "opcode": "H::twice",
+              "args": [
+                {
+                  "id": 30,
+                  "kind": "name",
+                  "name": "limit"
+                }
+              ]
+            },
+            {
+              "id": 33,
+              "kind": "app",
+              "opcode": "echo",
+              "args": [
+                {
+                  "id": 32,
+                  "kind": "name",
+                  "name": "bias"
+                }
+              ]
+            }
+          ]
+        }
+      },
+      "depth": 0,
+      "importedFrom": {
+        "id": 67,
+        "kind": "instance",
+        "protoName": "Proto",
+        "overrides": [
+          [
+            {
+              "id": 64,
+              "name": "limit"
+            },
+            {
+              "id": 61,
+              "kind": "int",
+              "value": 3
+            }
+          ],
+          [
+            {
+              "id": 65,
+              "name": "flag"
+            },
+            {
+              "id": 62,
+              "kind": "bool",
+              "value": true
+            }
+          ],
+          [
+            {
+              "id": 66,
+              "name": "label"
+            },
+            {
+              "id": 63,
+              "kind": "str",
+              "value": "ready"
+            }
+          ]
+        ],
+        "identityOverride": true
+      },
+      "hidden": true,
+      "namespaces": ["Proto", "Positive"]
+    },
+    "103": {
+      "kind": "var",
+      "name": "slot",
+      "typeAnnotation": {
+        "id": 19,
+        "kind": "const",
+        "name": "Choice"
+      },
+      "id": 20,
+      "depth": 0,
+      "importedFrom": {
+        "id": 67,
+        "kind": "instance",
+        "protoName": "Proto",
+        "overrides": [
+          [
+            {
+              "id": 64,
+              "name": "limit"
+            },
+            {
+              "id": 61,
+              "kind": "int",
+              "value": 3
+            }
+          ],
+          [
+            {
+              "id": 65,
+              "name": "flag"
+            },
+            {
+              "id": 62,
+              "kind": "bool",
+              "value": true
+            }
+          ],
+          [
+            {
+              "id": 66,
+              "name": "label"
+            },
+            {
+              "id": 63,
+              "kind": "str",
+              "value": "ready"
+            }
+          ]
+        ],
+        "identityOverride": true
+      },
+      "hidden": true,
+      "namespaces": ["Proto", "Positive"]
+    },
+    "105": {
+      "id": 105,
+      "kind": "def",
+      "name": "direct",
+      "qualifier": "action",
+      "expr": {
+        "id": 104,
+        "kind": "app",
+        "opcode": "assign",
+        "args": [
+          {
+            "id": 103,
+            "kind": "name",
+            "name": "slot"
+          },
+          {
+            "id": 102,
+            "kind": "app",
+            "opcode": "amount",
+            "args": [
+              {
+                "id": 101,
+                "kind": "int",
+                "value": 1
+              }
+            ]
+          }
+        ]
+      },
+      "depth": 0
+    }
+  },
+  "errors": []
+}

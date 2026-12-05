@@ -290,13 +290,17 @@ fn parameter() -> Expression {
     Expression::Parameter { slot: 0 }
 }
 
+fn domain_size(argument: Expression) -> Expression {
+    Expression::Cardinality {
+        argument: Box::new(Expression::Domain {
+            argument: Box::new(argument),
+        }),
+    }
+}
+
 fn domain_is_not_empty(argument: Expression) -> Expression {
     Expression::Ge {
-        left: Box::new(Expression::Cardinality {
-            argument: Box::new(Expression::Domain {
-                argument: Box::new(argument),
-            }),
-        }),
+        left: Box::new(domain_size(argument)),
         right: Box::new(int(1)),
     }
 }
@@ -830,6 +834,90 @@ pub fn on_stack(bytes: usize, program: SafetyProgram) -> String {
         .expect("join")
 }
 
+pub fn closed_function_references(padding: usize, body_levels: usize) -> SafetyProgram {
+    let negated = |levels: usize, inner: Expression| {
+        (0..levels).fold(inner, |inner, _| Expression::Neg {
+            argument: Box::new(inner),
+        })
+    };
+    let chunks = body_levels.div_ceil(PER_DEFINITION).max(1);
+    let mut definitions: Vec<Definition> = (0..chunks)
+        .map(|chunk| {
+            let levels = if chunk + 1 == chunks {
+                body_levels - PER_DEFINITION * (chunks - 1)
+            } else {
+                PER_DEFINITION
+            };
+            let inner = if chunk + 1 == chunks {
+                Expression::Parameter { slot: 0 }
+            } else {
+                Expression::Call {
+                    definition: chunk + 2,
+                    arguments: vec![Expression::Parameter { slot: 0 }],
+                    captures: vec![],
+                }
+            };
+            parametrized(chunk + 1, 1, 0, negated(levels, inner))
+        })
+        .collect();
+    let body = Expression::Call {
+        definition: 1,
+        arguments: vec![Expression::Bound { slot: 0 }],
+        captures: vec![],
+    };
+    let head = definition(
+        0,
+        1,
+        Expression::Function {
+            bounds: vec![Binding {
+                tuple_size: None,
+                slot: 0,
+                domain: Domain::Set {
+                    values: vec![int(1)],
+                },
+            }],
+            body: Box::new(body),
+        },
+    );
+    let reference = || Expression::At {
+        target: Box::new(call(0)),
+        key: Box::new(int(1)),
+    };
+    let expected = if body_levels.is_multiple_of(2) { 1 } else { -1 };
+    let zero = |value: Expression| Expression::Eq {
+        left: Box::new(value),
+        right: Box::new(int(expected)),
+    };
+    let first_pad = definitions.len() + 1;
+    let pads: Vec<Definition> = (0..padding)
+        .map(|pad| {
+            let inner = if pad + 1 == padding {
+                reference()
+            } else {
+                call(first_pad + pad + 1)
+            };
+            definition(first_pad + pad, 0, inner)
+        })
+        .collect();
+    let padded = if padding == 0 {
+        reference()
+    } else {
+        call(first_pad)
+    };
+    let mut program = program("function", 1);
+    program.invariants = vec![Predicate {
+        name: "Inv".into(),
+        expression: Expression::And {
+            left: Box::new(zero(reference())),
+            right: Box::new(zero(padded)),
+        },
+    }];
+    definitions.insert(0, head);
+    definitions.extend(pads);
+    program.definitions = Some(definitions);
+    program
+}
+
 #[derive(Clone, Copy, Debug)]
 pub enum ClosedCaller {
     Nullary,
@@ -869,6 +957,109 @@ fn closed_reference(wrapping: usize) -> Expression {
     }
 }
 
+pub fn closed_head_reads(lazy: bool, warm: Option<usize>, padding: usize) -> SafetyProgram {
+    let head = if lazy {
+        Expression::Function {
+            bounds: vec![Binding {
+                tuple_size: None,
+                slot: 0,
+                domain: Domain::Set {
+                    values: vec![call(CLOSED_FIRST)],
+                },
+            }],
+            body: Box::new(Expression::Bound { slot: 0 }),
+        }
+    } else {
+        Expression::Append {
+            left: Box::new(Expression::Tuple { values: vec![] }),
+            right: Box::new(call(CLOSED_FIRST)),
+        }
+    };
+    let reference = |padding: usize| Expression::Eq {
+        left: Box::new(negated(
+            padding,
+            Expression::At {
+                target: Box::new(call(0)),
+                key: Box::new(int(1)),
+            },
+        )),
+        right: Box::new(int(if padding.is_multiple_of(2) { 1 } else { -1 })),
+    };
+    let checks = Expression::And {
+        left: Box::new(warm.map_or_else(unreferenced_truth, reference)),
+        right: Box::new(reference(padding)),
+    };
+    let mut definitions = vec![definition(0, usize::from(lazy), head)];
+    definitions.extend(closed_chain(CLOSED_BODY_DEPTH));
+    invariant_program(checks, definitions)
+}
+
+#[derive(Clone, Copy)]
+pub enum ForwardedHeadDepth {
+    Domain,
+    Body,
+}
+
+pub fn forwarded_head_reads(
+    depth: ForwardedHeadDepth,
+    same_head: bool,
+    padding: usize,
+) -> SafetyProgram {
+    let mut definitions = closed_chain(108);
+    definitions[0].recursive = true;
+    let shallow = definitions.len() + 1;
+    let (domain, body) = match depth {
+        ForwardedHeadDepth::Domain => (call(CLOSED_FIRST), int(1)),
+        ForwardedHeadDepth::Body => (call(shallow), call(CLOSED_FIRST)),
+    };
+    let function = Expression::Function {
+        bounds: vec![Binding {
+            tuple_size: None,
+            slot: 0,
+            domain: Domain::Set {
+                values: vec![domain],
+            },
+        }],
+        body: Box::new(body),
+    };
+    definitions.insert(0, definition(0, 1, function.clone()));
+    definitions.push(definition(shallow, 0, int(1)));
+    let cold_head = definitions.len();
+    definitions.push(definition(cold_head, 1, function));
+    let capture = definitions.len();
+    definitions.push(Definition {
+        capture_count: 1,
+        ..definition(capture, 0, reference(Passing::Capture))
+    });
+    let forward = definitions.len();
+    definitions.push(parametrized(
+        forward,
+        1,
+        0,
+        forwarding_call("capture", capture, parameter()),
+    ));
+
+    let check = |padding: usize, value| Expression::Eq {
+        left: Box::new(negated(padding, value)),
+        right: Box::new(int(if padding.is_multiple_of(2) { 1 } else { -1 })),
+    };
+    let target = call_with(forward, call(if same_head { 0 } else { cold_head }));
+    let probe = match depth {
+        ForwardedHeadDepth::Domain => domain_size(target),
+        ForwardedHeadDepth::Body => Expression::At {
+            target: Box::new(target),
+            key: Box::new(int(1)),
+        },
+    };
+    invariant_program(
+        Expression::And {
+            left: Box::new(check(8, domain_size(call(0)))),
+            right: Box::new(check(padding, probe)),
+        },
+        definitions,
+    )
+}
+
 fn unreferenced_truth() -> Expression {
     Expression::Eq {
         left: Box::new(int(1)),
@@ -888,6 +1079,130 @@ pub fn invariant_program(expression: Expression, definitions: Vec<Definition>) -
             right: Box::new(expression),
         },
     }];
+    program.definitions = Some(definitions);
+    program
+}
+
+pub fn recursive_head_references(warm: bool, body_levels: usize) -> SafetyProgram {
+    let chunks = body_levels.div_ceil(PER_DEFINITION).max(1);
+    let chain = (0..chunks).map(|chunk| {
+        let levels = if chunk + 1 == chunks {
+            body_levels - PER_DEFINITION * (chunks - 1)
+        } else {
+            PER_DEFINITION
+        };
+        let inner = if chunk + 1 == chunks {
+            Expression::Parameter { slot: 0 }
+        } else {
+            Expression::Call {
+                definition: chunk + 4,
+                arguments: vec![Expression::Parameter { slot: 0 }],
+                captures: vec![],
+            }
+        };
+        let body = (0..levels).fold(inner, |inner, _| Expression::Neg {
+            argument: Box::new(inner),
+        });
+        parametrized(chunk + 3, 1, 0, body)
+    });
+    let recursive = |id: usize, local_scope: usize, body: Expression| Definition {
+        recursive: true,
+        ..definition(id, local_scope, body)
+    };
+    let select = |consequent: Expression, again: usize| Expression::If {
+        condition: Box::new(truth()),
+        consequent: Box::new(consequent),
+        alternative: Box::new(call(again)),
+    };
+    let function = Expression::Function {
+        bounds: vec![Binding {
+            tuple_size: None,
+            slot: 0,
+            domain: Domain::Set {
+                values: vec![int(1)],
+            },
+        }],
+        body: Box::new(Expression::Call {
+            definition: 3,
+            arguments: vec![Expression::Bound { slot: 0 }],
+            captures: vec![],
+        }),
+    };
+    let keys = Expression::Eq {
+        left: Box::new(Expression::Domain {
+            argument: Box::new(call(0)),
+        }),
+        right: Box::new(singleton(int(1))),
+    };
+    let mut definitions = vec![
+        definition(0, 0, call(1)),
+        recursive(1, 1, select(function, 1)),
+        recursive(2, 0, select(keys, 2)),
+    ];
+    definitions.extend(chain);
+    let expected = if body_levels.is_multiple_of(2) { 1 } else { -1 };
+    let selected = Expression::Eq {
+        left: Box::new(Expression::At {
+            target: Box::new(call(0)),
+            key: Box::new(int(1)),
+        }),
+        right: Box::new(int(expected)),
+    };
+    let mut program = program("function", 1);
+    program.invariants = vec![Predicate {
+        name: "Inv".into(),
+        expression: if warm {
+            Expression::And {
+                left: Box::new(call(2)),
+                right: Box::new(selected),
+            }
+        } else {
+            selected
+        },
+    }];
+    program.definitions = Some(definitions);
+    program
+}
+
+pub fn domain_head_references(warm: bool, padding: usize) -> SafetyProgram {
+    let function = Expression::Function {
+        bounds: vec![Binding {
+            tuple_size: None,
+            slot: 0,
+            domain: Domain::Set {
+                values: vec![int(1)],
+            },
+        }],
+        body: Box::new(int(0)),
+    };
+    let reference = || Expression::Eq {
+        left: Box::new(Expression::Domain {
+            argument: Box::new(call(0)),
+        }),
+        right: Box::new(singleton(int(1))),
+    };
+    let mut definitions = vec![definition(0, 1, function)];
+    definitions.extend((0..padding).map(|pad| {
+        let inner = if pad + 1 == padding {
+            reference()
+        } else {
+            call(pad + 2)
+        };
+        definition(pad + 1, 0, inner)
+    }));
+    let padded = if padding == 0 { reference() } else { call(1) };
+    let mut program = program("function", 1);
+    program.invariants.clear();
+    if warm {
+        program.invariants.push(Predicate {
+            name: "Warm".into(),
+            expression: reference(),
+        });
+    }
+    program.invariants.push(Predicate {
+        name: "Inv".into(),
+        expression: padded,
+    });
     program.definitions = Some(definitions);
     program
 }

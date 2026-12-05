@@ -1,0 +1,463 @@
+{
+  "errors": [],
+  "main": "ReviewExportDocumented",
+  "modules": [
+    {
+      "id": 13,
+      "name": "Wheel",
+      "declarations": [
+        {
+          "kind": "var",
+          "name": "phase",
+          "typeAnnotation": {
+            "id": 1,
+            "kind": "int"
+          },
+          "id": 2,
+          "depth": 0
+        },
+        {
+          "id": 12,
+          "kind": "def",
+          "name": "advance",
+          "qualifier": "action",
+          "expr": {
+            "id": 11,
+            "kind": "app",
+            "opcode": "assign",
+            "args": [
+              {
+                "id": 10,
+                "kind": "name",
+                "name": "phase"
+              },
+              {
+                "id": 9,
+                "kind": "app",
+                "opcode": "isub",
+                "args": [
+                  {
+                    "id": 7,
+                    "kind": "int",
+                    "value": 1
+                  },
+                  {
+                    "id": 8,
+                    "kind": "name",
+                    "name": "phase"
+                  }
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "id": 6,
+          "kind": "def",
+          "name": "begin",
+          "qualifier": "action",
+          "expr": {
+            "id": 5,
+            "kind": "app",
+            "opcode": "assign",
+            "args": [
+              {
+                "id": 4,
+                "kind": "name",
+                "name": "phase"
+              },
+              {
+                "id": 3,
+                "kind": "int",
+                "value": 0
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": 30,
+      "name": "ReviewExportDocumented",
+      "declarations": [
+        {
+          "id": 14,
+          "kind": "import",
+          "defName": "*",
+          "protoName": "Wheel"
+        },
+        {
+          "doc": "Public wheel actions",
+          "id": 15,
+          "kind": "export",
+          "defName": "*",
+          "protoName": "Wheel"
+        },
+        {
+          "id": 17,
+          "kind": "def",
+          "name": "init",
+          "qualifier": "action",
+          "expr": {
+            "id": 16,
+            "kind": "name",
+            "name": "begin"
+          }
+        },
+        {
+          "id": 19,
+          "kind": "def",
+          "name": "step",
+          "qualifier": "action",
+          "expr": {
+            "id": 18,
+            "kind": "name",
+            "name": "advance"
+          }
+        },
+        {
+          "id": 25,
+          "kind": "def",
+          "name": "good",
+          "qualifier": "val",
+          "expr": {
+            "id": 24,
+            "kind": "app",
+            "opcode": "in",
+            "args": [
+              {
+                "id": 20,
+                "kind": "name",
+                "name": "phase"
+              },
+              {
+                "id": 23,
+                "kind": "app",
+                "opcode": "Set",
+                "args": [
+                  {
+                    "id": 21,
+                    "kind": "int",
+                    "value": 0
+                  },
+                  {
+                    "id": 22,
+                    "kind": "int",
+                    "value": 1
+                  }
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "id": 29,
+          "kind": "def",
+          "name": "broken",
+          "qualifier": "val",
+          "expr": {
+            "id": 28,
+            "kind": "app",
+            "opcode": "eq",
+            "args": [
+              {
+                "id": 26,
+                "kind": "name",
+                "name": "phase"
+              },
+              {
+                "id": 27,
+                "kind": "int",
+                "value": 0
+              }
+            ]
+          }
+        }
+      ]
+    }
+  ],
+  "table": {
+    "4": {
+      "kind": "var",
+      "name": "phase",
+      "typeAnnotation": {
+        "id": 1,
+        "kind": "int"
+      },
+      "id": 2,
+      "depth": 0
+    },
+    "6": {
+      "id": 6,
+      "kind": "def",
+      "name": "begin",
+      "qualifier": "action",
+      "expr": {
+        "id": 5,
+        "kind": "app",
+        "opcode": "assign",
+        "args": [
+          {
+            "id": 4,
+            "kind": "name",
+            "name": "phase"
+          },
+          {
+            "id": 3,
+            "kind": "int",
+            "value": 0
+          }
+        ]
+      },
+      "depth": 0
+    },
+    "8": {
+      "kind": "var",
+      "name": "phase",
+      "typeAnnotation": {
+        "id": 1,
+        "kind": "int"
+      },
+      "id": 2,
+      "depth": 0
+    },
+    "10": {
+      "kind": "var",
+      "name": "phase",
+      "typeAnnotation": {
+        "id": 1,
+        "kind": "int"
+      },
+      "id": 2,
+      "depth": 0
+    },
+    "12": {
+      "id": 12,
+      "kind": "def",
+      "name": "advance",
+      "qualifier": "action",
+      "expr": {
+        "id": 11,
+        "kind": "app",
+        "opcode": "assign",
+        "args": [
+          {
+            "id": 10,
+            "kind": "name",
+            "name": "phase"
+          },
+          {
+            "id": 9,
+            "kind": "app",
+            "opcode": "isub",
+            "args": [
+              {
+                "id": 7,
+                "kind": "int",
+                "value": 1
+              },
+              {
+                "id": 8,
+                "kind": "name",
+                "name": "phase"
+              }
+            ]
+          }
+        ]
+      },
+      "depth": 0
+    },
+    "16": {
+      "id": 6,
+      "kind": "def",
+      "name": "begin",
+      "qualifier": "action",
+      "expr": {
+        "id": 5,
+        "kind": "app",
+        "opcode": "assign",
+        "args": [
+          {
+            "id": 4,
+            "kind": "name",
+            "name": "phase"
+          },
+          {
+            "id": 3,
+            "kind": "int",
+            "value": 0
+          }
+        ]
+      },
+      "depth": 0,
+      "importedFrom": {
+        "doc": "Public wheel actions",
+        "id": 15,
+        "kind": "export",
+        "defName": "*",
+        "protoName": "Wheel"
+      }
+    },
+    "17": {
+      "id": 17,
+      "kind": "def",
+      "name": "init",
+      "qualifier": "action",
+      "expr": {
+        "id": 16,
+        "kind": "name",
+        "name": "begin"
+      },
+      "depth": 0
+    },
+    "18": {
+      "id": 12,
+      "kind": "def",
+      "name": "advance",
+      "qualifier": "action",
+      "expr": {
+        "id": 11,
+        "kind": "app",
+        "opcode": "assign",
+        "args": [
+          {
+            "id": 10,
+            "kind": "name",
+            "name": "phase"
+          },
+          {
+            "id": 9,
+            "kind": "app",
+            "opcode": "isub",
+            "args": [
+              {
+                "id": 7,
+                "kind": "int",
+                "value": 1
+              },
+              {
+                "id": 8,
+                "kind": "name",
+                "name": "phase"
+              }
+            ]
+          }
+        ]
+      },
+      "depth": 0,
+      "importedFrom": {
+        "doc": "Public wheel actions",
+        "id": 15,
+        "kind": "export",
+        "defName": "*",
+        "protoName": "Wheel"
+      }
+    },
+    "19": {
+      "id": 19,
+      "kind": "def",
+      "name": "step",
+      "qualifier": "action",
+      "expr": {
+        "id": 18,
+        "kind": "name",
+        "name": "advance"
+      },
+      "depth": 0
+    },
+    "20": {
+      "kind": "var",
+      "name": "phase",
+      "typeAnnotation": {
+        "id": 1,
+        "kind": "int"
+      },
+      "id": 2,
+      "depth": 0,
+      "importedFrom": {
+        "doc": "Public wheel actions",
+        "id": 15,
+        "kind": "export",
+        "defName": "*",
+        "protoName": "Wheel"
+      }
+    },
+    "25": {
+      "id": 25,
+      "kind": "def",
+      "name": "good",
+      "qualifier": "val",
+      "expr": {
+        "id": 24,
+        "kind": "app",
+        "opcode": "in",
+        "args": [
+          {
+            "id": 20,
+            "kind": "name",
+            "name": "phase"
+          },
+          {
+            "id": 23,
+            "kind": "app",
+            "opcode": "Set",
+            "args": [
+              {
+                "id": 21,
+                "kind": "int",
+                "value": 0
+              },
+              {
+                "id": 22,
+                "kind": "int",
+                "value": 1
+              }
+            ]
+          }
+        ]
+      },
+      "depth": 0
+    },
+    "26": {
+      "kind": "var",
+      "name": "phase",
+      "typeAnnotation": {
+        "id": 1,
+        "kind": "int"
+      },
+      "id": 2,
+      "depth": 0,
+      "importedFrom": {
+        "doc": "Public wheel actions",
+        "id": 15,
+        "kind": "export",
+        "defName": "*",
+        "protoName": "Wheel"
+      }
+    },
+    "29": {
+      "id": 29,
+      "kind": "def",
+      "name": "broken",
+      "qualifier": "val",
+      "expr": {
+        "id": 28,
+        "kind": "app",
+        "opcode": "eq",
+        "args": [
+          {
+            "id": 26,
+            "kind": "name",
+            "name": "phase"
+          },
+          {
+            "id": 27,
+            "kind": "int",
+            "value": 0
+          }
+        ]
+      },
+      "depth": 0
+    }
+  }
+}

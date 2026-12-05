@@ -77,7 +77,8 @@ pub(crate) struct Arena<'a> {
     base: Option<&'a Arena<'a>>,
     prepared: Option<&'a PreparedProgram>,
     constants: Vec<Option<Scalar>>,
-    pub(crate) nullary_values: HashMap<usize, crate::safety_expressions::ClosedValue>,
+    pub(crate) nullary_values: HashMap<usize, crate::safety_expressions::ClosedValue<Scalar>>,
+    pub(crate) function_heads: HashMap<usize, crate::safety_expressions::FunctionHead<'a>>,
     offset: usize,
     #[cfg(not(target_arch = "wasm32"))]
     budget: Option<(&'a WorkBudget, usize)>,
@@ -156,6 +157,7 @@ impl<'scope> Arena<'scope> {
             prepared: None,
             constants: Vec::new(),
             nullary_values: HashMap::new(),
+            function_heads: HashMap::new(),
             offset: 0,
             #[cfg(not(target_arch = "wasm32"))]
             budget: None,

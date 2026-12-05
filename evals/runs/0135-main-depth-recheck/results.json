@@ -1,0 +1,112 @@
+{
+  "main": "8355bd985d3a5b427ee2df608464a20d45b8806e",
+  "method": "IR v2; same Repro, ReproFew and ReproFixed inputs and bounds on both release binaries; one run per cell; work, not elapsed time",
+  "sha256": {
+    "planAtMeasurement": "e7cc00b7b3410da66aed85a2d489f27cce355f487288562b03f4007496524d25",
+    "mainBinary": "440db62754141a54f82b63be658e3976189c779c039ab62f58ad976f3dad1ef8",
+    "candidateBinary": "4cf756b64339b5f738a8527fa240bfed5b75ae4c7ef334da7a9b85148ffe133c",
+    "depthRequests": {
+      "shallow.jsonl": "fcc16163adb461c69aff01fa43af992ecac4f531e419f0c56b686347342d61a0",
+      "cold.jsonl": "0a1e391ed5c33b19671d04067652a5c5e935bb6e7a35f64fa1cde2cedd40fa5c",
+      "warm.jsonl": "a2d9d7b31873883d7327d4e87f031a14025320602bdad78dad79040b10a8b226"
+    }
+  },
+  "work": [
+    {
+      "case": "Repro",
+      "n": 100,
+      "status": "complete",
+      "states": 103,
+      "generated": 301,
+      "mainWork": 12624582,
+      "candidateWork": 151797
+    },
+    {
+      "case": "Repro",
+      "n": 200,
+      "status": "complete",
+      "states": 203,
+      "generated": 601,
+      "mainWork": 98479132,
+      "candidateWork": 593547
+    },
+    {
+      "case": "Repro",
+      "n": 400,
+      "status": "complete",
+      "states": 403,
+      "generated": 1201,
+      "mainWork": 777878232,
+      "candidateWork": 2347047
+    },
+    {
+      "case": "ReproFew",
+      "n": 100,
+      "status": "complete",
+      "states": 13,
+      "generated": 31,
+      "mainWork": 1261188,
+      "candidateWork": 51453
+    },
+    {
+      "case": "ReproFew",
+      "n": 200,
+      "status": "complete",
+      "states": 13,
+      "generated": 31,
+      "mainWork": 4921288,
+      "candidateWork": 182253
+    },
+    {
+      "case": "ReproFew",
+      "n": 400,
+      "status": "complete",
+      "states": 13,
+      "generated": 31,
+      "mainWork": 19441488,
+      "candidateWork": 683853
+    },
+    {
+      "case": "ReproFixed",
+      "n": 400,
+      "status": "complete",
+      "states": 403,
+      "generated": 1201,
+      "mainWork": 9629,
+      "candidateWork": 8430
+    }
+  ],
+  "depth": [
+    {
+      "case": "shallow",
+      "mainAndCandidate": {
+        "kind": "safety",
+        "result": {
+          "status": "complete",
+          "reason": null,
+          "states": 1,
+          "generated": 2,
+          "depth": 0,
+          "work": 18,
+          "violation": null
+        }
+      }
+    },
+    {
+      "case": "cold",
+      "mainAndCandidate": {
+        "kind": "error",
+        "code": "protocol",
+        "message": "Safety evaluation nesting exceeds 256"
+      }
+    },
+    {
+      "case": "warm",
+      "mainAndCandidate": {
+        "kind": "error",
+        "code": "protocol",
+        "message": "Safety evaluation nesting exceeds 256"
+      }
+    }
+  ]
+}

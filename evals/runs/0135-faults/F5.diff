@@ -1,0 +1,24 @@
+diff --git i/crates/rtlc/src/safety_lazy.rs w/crates/rtlc/src/safety_lazy.rs
+index e6e469862..2a9534709 100644
+--- i/crates/rtlc/src/safety_lazy.rs
++++ w/crates/rtlc/src/safety_lazy.rs
+@@ -284,9 +284,7 @@ impl FunctionHead {
+                     && captured.recursive == context.recursive
+                     && captured.forwarded == context.forwarded)
+                     .then(|| {
+-                        captured
+-                            .evaluation_depth
+-                            .checked_sub(context.evaluation_depth)
++                        Some(captured.evaluation_depth)
+                     })
+                     .flatten()
+                     .map(|depth_offset| Self::Lazy {
+@@ -311,7 +309,7 @@ impl FunctionHead {
+                 captured.locals.clear();
+                 captured.old = None;
+                 captured.frame = Some(CallFrame::new(&[], &[], context));
+-                captured.evaluation_depth = context.evaluation_depth.saturating_add(depth_offset);
++                captured.evaluation_depth = depth_offset;
+                 FunctionValue::Lazy(Box::new(LazyFunction {
+                     domains,
+                     body,

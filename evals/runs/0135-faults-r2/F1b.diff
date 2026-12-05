@@ -1,0 +1,15 @@
+diff --git i/crates/rtlc/src/safety_definitions.rs w/crates/rtlc/src/safety_definitions.rs
+index d8ce125ca..3b5a5e42e 100644
+--- i/crates/rtlc/src/safety_definitions.rs
++++ w/crates/rtlc/src/safety_definitions.rs
+@@ -1043,9 +1043,7 @@ impl Metadata {
+         let mut summaries = self.summaries[id].iter().flatten().peekable();
+         summaries.peek().is_some()
+             && summaries.all(|summary| {
+-                !summary.contextual
+-                    && !summary.stateful
+-                    && summary.parameters.is_empty()
++                summary.parameters.is_empty()
+                     && summary.captures.is_empty()
+             })
+     }

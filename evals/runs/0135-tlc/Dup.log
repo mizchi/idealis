@@ -1,0 +1,42 @@
+TLC2 Version 2.19 of 08 August 2024 (rev: 5a47802)
+Running breadth-first search Model-Checking with fp 46 and seed -1065861587956665378 with 1 worker on 15 cores with 14564MB heap and 64MB offheap memory [pid: 73611] (Mac OS X 27.2.1 aarch64, Eclipse Adoptium 21.0.11 x86_64, MSBDiskFPSet, DiskStateQueue).
+Parsing file <scratch>/tlcrun/Dup/Dup.tla
+Parsing file <tmp>/Integers.tla
+Parsing file <scratch>/tlcrun/Dup/Apalache.tla
+Parsing file <tmp>/Naturals.tla
+Parsing file <tmp>/Sequences.tla
+Semantic processing of module Naturals
+Semantic processing of module Integers
+Semantic processing of module Sequences
+Semantic processing of module Apalache
+Semantic processing of module Dup
+Starting... (2026-11-30 19:04:54)
+Computing initial states...
+Finished computing initial states: 1 distinct state generated at 2026-11-30 19:04:54.
+Error: TLC threw an unexpected exception.
+This was probably caused by an error in the spec or model.
+See the User Output or TLC Console for clues to what happened.
+The exception was a java.lang.RuntimeException
+: Attempted to apply function:
+<<2, 4>>
+to argument 4, which is not in the domain of the function.
+Error: The behavior up to this point is:
+State 1: <Initial predicate>
+x = 0
+
+State 2: <Next line 6, col 9 to line 6, col 38 of module Dup>
+x = 2
+
+State 3: <Next line 6, col 9 to line 6, col 38 of module Dup>
+x = 4
+
+Error: The error occurred when TLC was evaluating the nested
+expressions at the following positions:
+0. Line 6, column 9 to line 6, column 38 in Dup
+1. Line 6, column 14 to line 6, column 38 in Dup
+2. Line 6, column 35 to line 6, column 38 in Dup
+
+
+3 states generated, 3 distinct states found, 0 states left on queue.
+Finished in 00s at (2026-11-30 19:04:54)
+exit 75

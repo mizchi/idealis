@@ -1,0 +1,6 @@
+     Running tests/evaluation_stack.rs (../../target/debug/build/rtlc/51df5cddf13f304b/out/evaluation_stack-51df5cddf13f304b)
+test a_head_warmed_from_a_recursive_caller_keeps_the_recursive_limit_for_later_references ... FAILED
+thread 'a_head_warmed_from_a_recursive_caller_keeps_the_recursive_limit_for_later_references' (316329665) panicked at tests/evaluation_stack.rs:143:5:
+complete reason=- states=1 generated=2 work=38
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 19 filtered out; finished in 0.01s
+error: test failed, to rerun pass `--test evaluation_stack`

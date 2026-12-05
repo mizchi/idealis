@@ -3633,3 +3633,82 @@ fn v2_lazy_function_construction_is_paid_again_for_each_read() {
         .collect();
     assert_eq!(works, [6, 9, 12]);
 }
+
+fn range_binding(slot: usize) -> Value {
+    json!({"slot":slot,"domain":{"kind":"range","lower":integer(0),"upper":integer(2)}})
+}
+
+fn closed_candidate(expression: &Value, parameters: usize, captures: usize) -> bool {
+    let mut input = program();
+    input["definitions"] = json!([{
+        "id":0,"parameterCount":parameters,"captureCount":captures,
+        "bodyKind":"expression","localScope":2,"body":expression
+    }]);
+    input["invariants"][0]["expression"] = literal(true);
+    input["next"][0]["steps"][0]["value"] = call(
+        0,
+        vec![literal(true); parameters],
+        vec![literal(true); captures],
+    );
+    let program: SafetyProgram = serde_json::from_value(input).unwrap();
+    crate::safety_definitions::validate_program(&program)
+        .unwrap()
+        .is_closed_definition(0)
+}
+
+#[test]
+fn a_definition_with_only_its_own_bindings_is_closed() {
+    let bound = json!({"op":"bound","slot":0});
+    let bodies = [
+        json!({"op":"forall","bounds":[range_binding(0)],"body":{"op":"ge","left":bound,"right":integer(0)}}),
+        json!({"op":"exists","bounds":[range_binding(0)],"body":{"op":"ge","left":bound,"right":integer(0)}}),
+        json!({"op":"map-set","bounds":[range_binding(0)],"body":bound}),
+        json!({"op":"function","bounds":[range_binding(0)],"body":bound}),
+        json!({"op":"choose","binding":range_binding(0),"body":{"op":"ge","left":bound,"right":integer(0)}}),
+        json!({"op":"update",
+            "target":{"op":"function","bounds":[range_binding(0)],"body":bound},
+            "updates":[{"path":[integer(1)],"value":{"op":"add","left":{"op":"old"},"right":integer(1)}}]}),
+    ];
+    for body in &bodies {
+        assert!(closed_candidate(body, 0, 0), "{body}");
+    }
+}
+
+#[test]
+fn a_definition_that_reads_state_or_its_frame_is_not_closed() {
+    let read = json!({"op":"read","slot":0,"next":false});
+    let bodies = [
+        (read.clone(), 0, 0),
+        (json!({"op":"prime","argument":read}), 0, 0),
+        (json!({"op":"parameter","slot":0}), 1, 0),
+        (json!({"op":"capture","slot":0}), 0, 1),
+        (
+            json!({"op":"function","bounds":[range_binding(0)],"body":{"op":"add","left":{"op":"bound","slot":0},"right":read}}),
+            0,
+            0,
+        ),
+        (
+            json!({"op":"function","bounds":[range_binding(0)],"body":{"op":"add","left":{"op":"bound","slot":0},"right":{"op":"parameter","slot":0}}}),
+            1,
+            0,
+        ),
+    ];
+    for (body, parameters, captures) in &bodies {
+        assert!(!closed_candidate(body, *parameters, *captures), "{body}");
+    }
+}
+
+#[test]
+fn bindings_keep_an_expression_from_being_context_free() {
+    let input = program();
+    let program: SafetyProgram = serde_json::from_value(input).unwrap();
+    let metadata = crate::safety_definitions::validate_program(&program).unwrap();
+    let quantified = |expression: Value| -> crate::ir::Expression {
+        serde_json::from_value(expression).unwrap()
+    };
+    let bound = json!({"op":"bound","slot":0});
+    assert!(!metadata.is_context_free(&quantified(
+        json!({"op":"forall","bounds":[range_binding(0)],"body":{"op":"ge","left":bound,"right":integer(0)}})
+    )));
+    assert!(metadata.is_context_free(&quantified(integer(1))));
+}

@@ -1,52 +1,62 @@
 use super::{
-    CallFrame, EvalContext, LetUse, MEMO_NODE_LIMIT, Memo, Reusable, RowState, Slots, Values,
+    CallFrame, ClosedValue, EvalContext, LetUse, MEMO_NODE_LIMIT, Memo, Reusable, RowState, Slots,
+    Values,
 };
 use crate::CoreError;
 use crate::ir::{Expression, Scalar};
 use crate::safety_values::Arena;
 use std::cell::RefCell;
+use std::sync::Arc;
 
-struct Snapshot<'p> {
+struct Snapshot<F> {
+    captured: Captured,
+    frame: F,
+}
+
+#[derive(Clone)]
+struct Captured {
     current: Vec<Scalar>,
     next: Vec<Option<Scalar>>,
     locals: Vec<Scalar>,
     old: Option<Scalar>,
     prime: bool,
-    frame: Option<CallFrame<'p>>,
     evaluation_depth: u16,
     forwarded: u16,
     recursive: bool,
     reuse: bool,
 }
 
-impl<'p> Snapshot<'p> {
+impl<'p> Snapshot<Option<CallFrame<'p>>> {
     fn new(context: EvalContext<'_, 'p>) -> Self {
         Self {
-            current: context.current.to_vec(),
-            next: context.next.to_vec(),
-            locals: context.locals.to_vec(),
-            old: context.old,
-            prime: context.prime,
+            captured: Captured {
+                current: context.current.to_vec(),
+                next: context.next.to_vec(),
+                locals: context.locals.to_vec(),
+                old: context.old,
+                prime: context.prime,
+                evaluation_depth: context.evaluation_depth,
+                forwarded: context.forwarded,
+                recursive: context.recursive,
+                reuse: context.reuse,
+            },
             frame: context.frame.cloned(),
-            evaluation_depth: context.evaluation_depth,
-            forwarded: context.forwarded,
-            recursive: context.recursive,
-            reuse: context.reuse,
         }
     }
 
     fn context(&self) -> EvalContext<'_, 'p> {
+        let captured = &self.captured;
         EvalContext {
-            current: &self.current,
-            next: &self.next,
-            locals: &self.locals,
-            old: self.old,
-            prime: self.prime,
+            current: &captured.current,
+            next: &captured.next,
+            locals: &captured.locals,
+            old: captured.old,
+            prime: captured.prime,
             frame: self.frame.as_ref(),
-            evaluation_depth: self.evaluation_depth,
-            forwarded: self.forwarded,
-            recursive: self.recursive,
-            reuse: self.reuse,
+            evaluation_depth: captured.evaluation_depth,
+            forwarded: captured.forwarded,
+            recursive: captured.recursive,
+            reuse: captured.reuse,
         }
     }
 }
@@ -57,10 +67,19 @@ pub(super) enum FunctionValue<'p> {
     Composite(Vec<(Scalar, FunctionValue<'p>)>),
 }
 
-pub(super) struct LazyFunction<'p> {
-    domains: Vec<(Values, Option<usize>)>,
+#[derive(Clone)]
+pub(crate) struct FunctionHead<'p>(ClosedValue<Head<'p>>);
+
+#[derive(Clone)]
+enum Head<'p> {
+    Scalar(Scalar),
+    Lazy(Arc<LazyFunction<'p, ()>>),
+}
+
+pub(super) struct LazyFunction<'p, F = Option<CallFrame<'p>>> {
+    domains: Arc<[(Values, Option<usize>)]>,
     body: &'p Expression,
-    snapshot: Snapshot<'p>,
+    snapshot: Snapshot<F>,
 }
 
 #[derive(Clone)]
@@ -175,6 +194,14 @@ impl Expression {
                 }
                 Ok(FunctionValue::Composite(result))
             }
+            Self::Call {
+                definition,
+                arguments,
+                captures,
+            } if arguments.is_empty() && captures.is_empty() && context.reuse && !context.prime => {
+                context.descend(arena)?;
+                self.eval_closed_function_head(*definition, context, arena)
+            }
             Self::Frame { .. }
             | Self::Call { .. }
             | Self::Parameter { .. }
@@ -213,7 +240,7 @@ impl Expression {
                 let domains = bounds
                     .iter()
                     .map(|binding| Ok((binding.domain.values(context, arena)?, binding.tuple_size)))
-                    .collect::<Result<_, CoreError>>()?;
+                    .collect::<Result<Arc<[_]>, CoreError>>()?;
                 Ok(FunctionValue::Lazy(Box::new(LazyFunction {
                     domains,
                     body,
@@ -221,6 +248,105 @@ impl Expression {
                 })))
             }
             _ => Ok(FunctionValue::Scalar(self.eval(context, arena)?)),
+        }
+    }
+}
+
+impl Expression {
+    #[inline(never)]
+    fn eval_closed_function_head<'p>(
+        &'p self,
+        definition: usize,
+        context: EvalContext<'_, 'p>,
+        arena: &mut Arena<'p>,
+    ) -> Result<FunctionValue<'p>, CoreError> {
+        let closed = arena
+            .definitions
+            .get(definition)
+            .is_some_and(|definition| !definition.recursive)
+            && arena
+                .metadata
+                .as_ref()
+                .is_some_and(|metadata| metadata.is_closed_definition(definition));
+        if !closed {
+            return self.eval_reference(context, arena, Self::eval_function);
+        }
+        if let Some(head) = arena.function_heads.get(&definition).cloned()
+            && head.0.covers(context)
+        {
+            arena.tick()?;
+            return Ok(head.apply(context));
+        }
+        let outer = std::mem::replace(&mut arena.reads_next, false);
+        let result = self.eval_reference(context, arena, Self::eval_function);
+        let reads_next = arena.reads_next;
+        arena.reads_next |= outer;
+        let value = result?;
+        if !reads_next && let Some(head) = FunctionHead::of(&value, context, arena) {
+            arena.function_heads.insert(definition, head);
+        }
+        Ok(value)
+    }
+}
+
+impl<'p> FunctionHead<'p> {
+    fn of(value: &FunctionValue<'p>, context: EvalContext<'_, 'p>, arena: &Arena) -> Option<Self> {
+        let head = match value {
+            FunctionValue::Scalar(value) if arena.node_count(*value) <= MEMO_NODE_LIMIT => {
+                Head::Scalar(*value)
+            }
+            FunctionValue::Lazy(function) => {
+                let held = &function.snapshot.captured;
+                let own_frame = function
+                    .snapshot
+                    .frame
+                    .as_ref()
+                    .is_some_and(CallFrame::is_empty);
+                if !held.locals.is_empty()
+                    || held.old.is_some()
+                    || !own_frame
+                    || held.prime
+                    || !held.reuse
+                    || context.recursive
+                    || held.recursive
+                    || held.forwarded != context.forwarded
+                    || held.evaluation_depth < context.evaluation_depth
+                {
+                    return None;
+                }
+                Head::Lazy(Arc::new(LazyFunction {
+                    domains: Arc::clone(&function.domains),
+                    body: function.body,
+                    snapshot: Snapshot {
+                        frame: (),
+                        captured: held.clone(),
+                    },
+                }))
+            }
+            _ => return None,
+        };
+        Some(Self(ClosedValue::at(head, context)))
+    }
+
+    fn apply(self, context: EvalContext<'_, 'p>) -> FunctionValue<'p> {
+        match self.0.value {
+            Head::Scalar(value) => FunctionValue::Scalar(value),
+            Head::Lazy(function) => {
+                let held = &function.snapshot.captured;
+                let depth_offset = held.evaluation_depth - self.0.depth;
+                FunctionValue::Lazy(Box::new(LazyFunction {
+                    domains: Arc::clone(&function.domains),
+                    body: function.body,
+                    snapshot: Snapshot {
+                        frame: Some(CallFrame(None)),
+                        captured: Captured {
+                            evaluation_depth: context.evaluation_depth + depth_offset,
+                            forwarded: context.forwarded,
+                            ..held.clone()
+                        },
+                    },
+                }))
+            }
         }
     }
 }
@@ -266,7 +392,7 @@ impl<'p> FunctionValue<'p> {
                         }
                         Values::Items(values) => {
                             let mut found = false;
-                            for candidate in values.clone() {
+                            for &candidate in values.as_slice() {
                                 if arena.equal(candidate, key)? {
                                     found = true;
                                     break;
@@ -325,7 +451,7 @@ impl<'p> FunctionValue<'p> {
                     locals.pop();
                 }
             } else {
-                let keys = &context.locals[function.snapshot.locals.len()..];
+                let keys = &context.locals[function.snapshot.captured.locals.len()..];
                 let key = if keys.len() == 1 {
                     keys[0]
                 } else {

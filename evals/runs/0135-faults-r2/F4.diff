@@ -1,0 +1,17 @@
+diff --git i/crates/rtlc/src/safety_lazy.rs w/crates/rtlc/src/safety_lazy.rs
+index ed4d2c4ff..1647ff9ba 100644
+--- i/crates/rtlc/src/safety_lazy.rs
++++ w/crates/rtlc/src/safety_lazy.rs
+@@ -260,8 +260,10 @@ impl Expression {
+         let reads_next = arena.reads_next;
+         arena.reads_next |= outer;
+         let value = result?;
+-        if !reads_next && let Some(head) = FunctionHead::of(&value, context, arena) {
+-            arena.function_heads.insert(definition, head);
++        if !reads_next {
++            let scalar = value.materialize(arena)?;
++            arena.function_heads.insert(definition, FunctionHead::Scalar(scalar));
++            return Ok(FunctionValue::Scalar(scalar));
+         }
+         Ok(value)
+     }

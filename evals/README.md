@@ -12,6 +12,8 @@
 
 [0136: 引数のない LET の値の再利用](iterations/0136-let-values.md)は、operator や action の本体の中で parameter や局所の束縛に依る引数なしの LET の値を、capture の元の引数ごとに frame の寿命の間だけ再利用した。LET を段に重ねた再現の入力（D=4〜7）で work が 2.9 億〜246 億から 280 万〜424 万に下がり、状態・生成は変わらなかった。人工故障 10 件の検出、4 経路・並列・stack・Wasm の上端、Criterion と確保の予算で検査した。
 
+[0135: 閉じた引数なし定義の関数位置の参照](iterations/0135-nullary-function-memo.md)は、`SetAsFun` の key 集合を同じ評価位置で再利用する。深い位置からの参照は評価し直し、選ばなかった key の本体は評価しない。
+
 [0138: 集合演算子の所属判定](iterations/0138-set-operator-membership.md)は、`Arena::contains` を、model value のない arena の空でない集合に限り二分探索にし、`\cup` / `\cap` / `\` / `\subseteq` の O(n·m) を O(n log m) にした。TLC 1.7.4 と 91 入力を比べ、誤りの文言・work・応答の差は 0、人工故障 6 件の検出、再現の user CPU は `\cap` 11.58→1.55 秒・全部 22.37→4.26 秒（TLC 4.20 秒）、Criterion の 14 関数は 0.982〜1.037 を記録した。
 [0142: 値の全順序と比較可能性の同一参照](iterations/0142-compare-identity.md)は、`Arena::total` と `Arena::comparable` に `Arena::equal` と同じ同一参照の早期判定を入れ、幅の広い同じ子を共有する値の比較を、子の幅に依らない呼び出し回数にした。値・work・誤りは変えない。呼び出し回数のテスト 4 件の Red / Green、Criterion の 14 関数（0.924〜1.051。最初の版は `values/intern-*` が 1.14 倍を超え、早期判定の場所と bench で動くテスト用の計数器を直した）、`quint_generated`、#165 の再現の user CPU（4 変種で 0.960〜1.038）を記録した。user CPU が下がったとは言えない。
 

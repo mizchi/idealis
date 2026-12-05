@@ -1,0 +1,44 @@
+✖ call by need charges the head of a closed function once on TS frontend to Wasm (2.424541ms)
+✖ call by need charges the head of a closed function once on TS frontend to native (2.328042ms)
+✖ call by need charges the head of a closed function once on Rust frontend Wasm (1.505125ms)
+✖ call by need charges the head of a closed function once on Rust frontend native (1.044584ms)
+✖ call by need charges a closed function head identically on every path (0.088916ms)
+✖ call by need builds a nullary SetAsFun once per check on Rust frontend Wasm (2866.7025ms)
+✖ call by need builds a nullary SetAsFun once per check on Rust frontend native (1742.109875ms)
+ℹ tests 236
+ℹ suites 0
+ℹ pass 229
+ℹ fail 7
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 5154.144083
+✖ failing tests:
+✖ call by need charges the head of a closed function once on TS frontend to Wasm (2.424541ms)
+  AssertionError [ERR_ASSERTION]: Expected values to be strictly equal:
+    actual: 930,
+    expected: 310,
+✖ call by need charges the head of a closed function once on TS frontend to native (2.328042ms)
+  AssertionError [ERR_ASSERTION]: Expected values to be strictly equal:
+    actual: 930,
+    expected: 310,
+✖ call by need charges the head of a closed function once on Rust frontend Wasm (1.505125ms)
+  AssertionError [ERR_ASSERTION]: Expected values to be strictly equal:
+    actual: 930,
+    expected: 310,
+✖ call by need charges the head of a closed function once on Rust frontend native (1.044584ms)
+  AssertionError [ERR_ASSERTION]: Expected values to be strictly equal:
+    actual: 930,
+    expected: 310,
+✖ call by need charges a closed function head identically on every path (0.088916ms)
+  AssertionError [ERR_ASSERTION]: Expected values to be strictly equal:
+    actual: 0,
+    expected: 4,
+✖ call by need builds a nullary SetAsFun once per check on Rust frontend Wasm (2866.7025ms)
+  AssertionError [ERR_ASSERTION]: 12624582
+    actual: false,
+    expected: true,
+✖ call by need builds a nullary SetAsFun once per check on Rust frontend native (1742.109875ms)
+  AssertionError [ERR_ASSERTION]: 12624582
+    actual: false,
+    expected: true,
