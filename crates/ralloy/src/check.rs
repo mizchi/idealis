@@ -646,7 +646,8 @@ impl Checker<'_> {
                 if matches!(
                     operator,
                     Binary::And | Binary::Or | Binary::Implies | Binary::Iff
-                ) {
+                ) || operator.temporal()
+                {
                     left.boolean()?;
                     right.boolean()?;
                     return Ok(Type::Boolean);

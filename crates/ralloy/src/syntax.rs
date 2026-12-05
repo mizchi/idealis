@@ -116,6 +116,25 @@ pub(crate) enum Binary {
     LessEqual,
     Greater,
     GreaterEqual,
+    /// Binary temporal operators over a lasso: `a until b` (b at some state
+    /// ahead, a at every state before it), `a releases b` (b at every state
+    /// ahead up to and including one where a holds), and their past mirrors
+    /// `since` and `triggered`.
+    Until,
+    Releases,
+    Since,
+    Triggered,
+}
+impl Binary {
+    pub fn temporal(self) -> bool {
+        matches!(
+            self,
+            Self::Until | Self::Releases | Self::Since | Self::Triggered
+        )
+    }
+    pub fn past(self) -> bool {
+        matches!(self, Self::Since | Self::Triggered)
+    }
 }
 #[derive(Clone, Copy)]
 pub(crate) enum Quantifier {
@@ -184,7 +203,9 @@ pub(crate) fn uses_temporal(expression: &Expr) -> bool {
         Expr::Apply(_, arguments) => arguments.iter().any(uses_temporal),
         Expr::Block(expressions) => expressions.iter().any(uses_temporal),
         Expr::Unary(operator, child) => operator.temporal() || uses_temporal(child),
-        Expr::Binary(_, left, right) => uses_temporal(left) || uses_temporal(right),
+        Expr::Binary(operator, left, right) => {
+            operator.temporal() || uses_temporal(left) || uses_temporal(right)
+        }
         Expr::Conditional(test, yes, no) => {
             [test, yes, no].into_iter().any(|part| uses_temporal(part))
         }
@@ -229,8 +250,9 @@ pub(crate) fn past_depth(module: &Module, expression: &Expr) -> usize {
             Expr::Unary(operator, child) => {
                 usize::from(operator.past()) + depth(module, child, visiting)
             }
-            Expr::Binary(_, left, right) => {
-                depth(module, left, visiting).max(depth(module, right, visiting))
+            Expr::Binary(operator, left, right) => {
+                usize::from(operator.past())
+                    + depth(module, left, visiting).max(depth(module, right, visiting))
             }
             Expr::Conditional(test, yes, no) => [test, yes, no]
                 .into_iter()

@@ -232,6 +232,67 @@ impl Evaluator<'_> {
         self.expression(expression, &Environment::new())
             .map(Value::formula)
     }
+    /// The states (position, lap) a temporal operator looks at from the
+    /// current one, nearest first. A lap after the first holds only the
+    /// loop, back..=last; the last lap stands for every later one.
+    fn reach(&self, operator: Unary) -> Vec<(usize, usize)> {
+        let (now, lap, laps, back) = (self.time, self.lap, self.laps, self.back);
+        let last = self.trace.len() - 1;
+        let next = if now < last {
+            (now + 1, lap)
+        } else {
+            (back, (lap + 1).min(laps))
+        };
+        match operator {
+            Unary::After | Unary::Prime => vec![next],
+            Unary::Before if lap == 0 => (now > 0).then(|| (now - 1, 0)).into_iter().collect(),
+            Unary::Before if now > back => vec![(now - 1, lap)],
+            Unary::Before => vec![(last, lap - 1)],
+            Unary::Once | Unary::Historically => {
+                let start = |visit: usize| if visit == 0 { 0 } else { back };
+                let mut positions: Vec<_> = (start(lap)..=now)
+                    .rev()
+                    .map(|position| (position, lap))
+                    .collect();
+                for visit in (0..lap).rev() {
+                    positions.extend(
+                        (start(visit)..=last)
+                            .rev()
+                            .map(|position| (position, visit)),
+                    );
+                }
+                positions
+            }
+            _ => {
+                let mut positions: Vec<_> = (now..=last).map(|position| (position, lap)).collect();
+                for visit in lap + 1..=laps {
+                    positions.extend((back..=last).map(|position| (position, visit)));
+                }
+                if lap == laps {
+                    positions.extend((back..now).map(|position| (position, lap)));
+                }
+                positions
+            }
+        }
+    }
+    /// `expression` in state `position` of lap `lap`.
+    fn visit(
+        &mut self,
+        position: usize,
+        lap: usize,
+        expression: &Expr,
+        locals: &Environment,
+    ) -> Result<Value, ()> {
+        let (now, then, world) = (self.time, self.lap, self.world);
+        self.time = position;
+        self.lap = lap;
+        self.world = &self.trace[position];
+        let value = self.expression(expression, locals);
+        self.time = now;
+        self.lap = then;
+        self.world = world;
+        value
+    }
     fn expression(&mut self, expression: &Expr, locals: &Environment) -> Result<Value, ()> {
         self.budget.tick()?;
         match expression {
@@ -307,50 +368,8 @@ impl Evaluator<'_> {
                 Ok(Value::Formula(true))
             }
             Expr::Unary(operator, child) if operator.temporal() => {
-                let (now, lap, laps, back) = (self.time, self.lap, self.laps, self.back);
-                let last = self.trace.len() - 1;
-                let next = if now < last {
-                    (now + 1, lap)
-                } else {
-                    (back, (lap + 1).min(laps))
-                };
-                // The states (position, lap) the operator looks at, nearest
-                // first. A lap after the first holds only the loop,
-                // back..=last; the last lap stands for every later one.
-                let positions: Vec<(usize, usize)> = match operator {
-                    Unary::After | Unary::Prime => vec![next],
-                    Unary::Before if lap == 0 => {
-                        (now > 0).then(|| (now - 1, 0)).into_iter().collect()
-                    }
-                    Unary::Before if now > back => vec![(now - 1, lap)],
-                    Unary::Before => vec![(last, lap - 1)],
-                    Unary::Once | Unary::Historically => {
-                        let start = |visit: usize| if visit == 0 { 0 } else { back };
-                        let mut positions: Vec<_> = (start(lap)..=now)
-                            .rev()
-                            .map(|position| (position, lap))
-                            .collect();
-                        for visit in (0..lap).rev() {
-                            positions.extend(
-                                (start(visit)..=last)
-                                    .rev()
-                                    .map(|position| (position, visit)),
-                            );
-                        }
-                        positions
-                    }
-                    _ => {
-                        let mut positions: Vec<_> =
-                            (now..=last).map(|position| (position, lap)).collect();
-                        for visit in lap + 1..=laps {
-                            positions.extend((back..=last).map(|position| (position, visit)));
-                        }
-                        if lap == laps {
-                            positions.extend((back..now).map(|position| (position, lap)));
-                        }
-                        positions
-                    }
-                };
+                let (now, lap) = (self.time, self.lap);
+                let positions = self.reach(*operator);
                 let (world, trace) = (self.world, self.trace);
                 let mut result = None;
                 let mut found = matches!(operator, Unary::Always | Unary::Historically);
@@ -434,6 +453,30 @@ impl Evaluator<'_> {
                     no
                 };
                 self.expression(branch, locals)
+            }
+            Expr::Binary(operator, left, right) if operator.temporal() => {
+                // The states ahead (or behind) in path order, nearest first.
+                // `until` and `since` hold at the first state where the
+                // right side does if the left side held at every state
+                // before it; `releases` and `triggered` are their duals.
+                let weak = matches!(operator, Binary::Releases | Binary::Triggered);
+                let towards = if operator.past() {
+                    Unary::Once
+                } else {
+                    Unary::Eventually
+                };
+                for (position, visit) in self.reach(towards) {
+                    self.budget.tick()?;
+                    let goal = self.visit(position, visit, right, locals)?.formula();
+                    if goal != weak {
+                        return Ok(Value::Formula(goal));
+                    }
+                    let hold = self.visit(position, visit, left, locals)?.formula();
+                    if hold == weak {
+                        return Ok(Value::Formula(hold));
+                    }
+                }
+                Ok(Value::Formula(weak))
             }
             Expr::Binary(operator, left, right) => {
                 let left = self.expression(left, locals)?;

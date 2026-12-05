@@ -160,17 +160,10 @@ fn budget_and_unsupported_input_never_become_success() {
     }
 }
 
-/// Temporal operators ralloy does not solve (the binary ones) are rejected,
-/// not read as names. The past operators are in `tests/past.rs`.
+/// Temporal scopes outside 1..=32 steps are rejected. The past operators
+/// are in `tests/past.rs`, the binary ones in `tests/binary_temporal.rs`.
 #[test]
-fn unsupported_temporal_operators_are_errors() {
-    for body in [
-        "{ some A.v } until { no A.v }",
-        "{ some A.v } releases { no A.v }",
-    ] {
-        let source = format!("sig B {{}} one sig A {{ var v: set B }} run {{ {body} }} for 2");
-        assert!(Model::parse(&source).is_err(), "{body}");
-    }
+fn temporal_scopes_out_of_range_are_errors() {
     assert!(Model::parse("one sig A { var v: set A } run {} for 2 but 0 steps").is_err());
     assert!(Model::parse("one sig A { var v: set A } run {} for 2 but 33 steps").is_err());
 }

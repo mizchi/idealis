@@ -885,13 +885,17 @@ impl Parser {
             "or",
             "pred",
             "private",
+            "releases",
             "seq",
             "set",
             "sig",
+            "since",
             "some",
             "String",
             "sum",
+            "triggered",
             "univ",
+            "until",
             "var",
         ];
         if token.is_empty()
@@ -1418,7 +1422,7 @@ impl Parser {
             }
             body
         } else if self.take("not") || self.take("!") {
-            Expr::Unary(Unary::Not, Box::new(self.expression(5)?))
+            Expr::Unary(Unary::Not, Box::new(self.expression(6)?))
         } else if [
             "always",
             "eventually",
@@ -1438,7 +1442,7 @@ impl Parser {
                 _ => Unary::Before,
             };
             self.position += 1;
-            Expr::Unary(operator, Box::new(self.expression(5)?))
+            Expr::Unary(operator, Box::new(self.expression(6)?))
         } else if ["~", "^", "*"].contains(&self.peek()) {
             let operator = match self.peek() {
                 "~" => Unary::Transpose,
@@ -1532,6 +1536,12 @@ impl Parser {
                 "iff" | "<=>" => (Binary::Iff, 2, false),
                 "implies" | "=>" => (Binary::Implies, 3, true),
                 "and" | "&&" => (Binary::And, 4, false),
+                // Alloy: `&&` < `until releases since triggered` < `!` and
+                // the unary temporal operators < comparisons.
+                "until" => (Binary::Until, 5, true),
+                "releases" => (Binary::Releases, 5, true),
+                "since" => (Binary::Since, 5, true),
+                "triggered" => (Binary::Triggered, 5, true),
                 "=" => (Binary::Equal, 6, false),
                 "!=" => (Binary::NotEqual, 6, false),
                 "in" => (Binary::In, 6, false),
