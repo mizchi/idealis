@@ -6,7 +6,9 @@ pub(crate) mod cdcl;
 pub(crate) mod circuit;
 
 use crate::eval::Budget;
-use crate::syntax::{Binary, Declaration, Expr, Module, Mult, Parent, Quantifier, Unary};
+use crate::syntax::{
+    Binary, Declaration, Expr, Module, Mult, Parent, Quantifier, Signature, Unary,
+};
 use crate::{Analysis, Command, Instance, Kind, Stats, Status};
 use circuit::{Circuit, FALSE, Gate, TRUE};
 use std::collections::{BTreeMap, BTreeSet};
@@ -140,6 +142,10 @@ struct Translator<'a> {
     states: Vec<BTreeMap<String, Relation>>,
     /// The state being translated.
     time: usize,
+    /// The lap of the loop the current state is in: 0 for the first visit,
+    /// up to `laps`, which stands for every later lap (past operators).
+    lap: usize,
+    laps: usize,
     /// `loops[l]`: the last state is followed by state `l`.
     loops: Vec<Gate>,
     temporal: bool,
@@ -234,6 +240,27 @@ impl<'a> Translator<'a> {
             _ => self.signatures[column].clone(),
         }
     }
+    /// The members of a signature in a state: a var signature's of that
+    /// state, any other's of every state.
+    fn members(&self, signature: &str, state: usize) -> Relation {
+        match self.states[state].get(signature) {
+            Some(relation) => relation.clone(),
+            None => self.signatures[signature].clone(),
+        }
+    }
+    /// The atoms present in the current state: the static universe and the
+    /// members of the top-level var signatures in this state.
+    fn universe_now(&self) -> Relation {
+        let mut universe = self.universe.clone();
+        for signature in &self.module.signatures {
+            if signature.var && signature.parent.is_none() {
+                for (atom, &gate) in &self.states[self.time][&signature.name].tuples {
+                    universe.tuples.insert(atom.clone(), gate);
+                }
+            }
+        }
+        universe
+    }
     fn new(module: &'a Module, command: &Command, max_work: u64) -> Self {
         let integers = if command.scope.integer_bitwidth == 0 {
             0
@@ -264,6 +291,12 @@ impl<'a> Translator<'a> {
                     for position in 0..scope.maximum {
                         let atom = names.len() as u8;
                         names.push(format!("{}${position}", signature.name));
+                        // A var signature's atoms are members state by
+                        // state (`states`); here they are only candidates.
+                        if signature.var {
+                            relation.tuples.insert(vec![atom], TRUE);
+                            continue;
+                        }
                         let gate = if scope.exact { TRUE } else { circuit.input() };
                         relation.tuples.insert(vec![atom], gate);
                         universe.tuples.insert(vec![atom], gate);
@@ -272,7 +305,8 @@ impl<'a> Translator<'a> {
                 Some((_, parent)) => {
                     let atoms: Vec<Vec<u8>> = signatures[parent].tuples.keys().cloned().collect();
                     for atom in atoms {
-                        relation.tuples.insert(atom, circuit.input());
+                        let gate = if signature.var { TRUE } else { circuit.input() };
+                        relation.tuples.insert(atom, gate);
                     }
                 }
             }
@@ -289,6 +323,8 @@ impl<'a> Translator<'a> {
             signatures,
             states: vec![BTreeMap::new(); command.scope.steps.unwrap_or(1)],
             time: 0,
+            lap: 0,
+            laps: 0,
             loops: Vec::new(),
             temporal: command.scope.steps.is_some(),
             universe,
@@ -301,6 +337,27 @@ impl<'a> Translator<'a> {
             bitwidth: command.scope.integer_bitwidth,
             symmetry: false,
         };
+        // The members of each var signature in each state.
+        for &index in &module.hierarchy {
+            let signature = &module.signatures[index];
+            if !signature.var {
+                continue;
+            }
+            let atoms: Vec<Vec<u8>> = translator.signatures[&signature.name]
+                .tuples
+                .keys()
+                .cloned()
+                .collect();
+            for state in 0..translator.states.len() {
+                let mut relation = Relation::new(1);
+                for atom in &atoms {
+                    relation
+                        .tuples
+                        .insert(atom.clone(), translator.circuit.input());
+                }
+                translator.states[state].insert(signature.name.clone(), relation);
+            }
+        }
         for field in &module.fields {
             let owner = translator.column(&field.owner);
             let columns: Vec<Relation> = field
@@ -362,38 +419,42 @@ impl<'a> Translator<'a> {
         if self.symmetry {
             constraints.push(self.symmetry_breaking()?);
         }
+        let states = self.states.len();
         for signature in &self.module.signatures {
-            let members: Vec<Gate> = self.signatures[&signature.name]
-                .tuples
-                .values()
-                .copied()
-                .collect();
-            constraints.push(match signature.mult {
-                Mult::One => self.circuit.exactly_one(&members),
-                Mult::Lone => self.circuit.at_most_one(&members),
-                Mult::Some => self.circuit.any(members.iter().copied()),
-                Mult::Set => TRUE,
-            });
-            let Some((_, parent)) = &signature.parent else {
-                continue;
-            };
-            // Within the parent, at most the scope's bound, exactly it when
-            // exact (plan 0086).
-            let (maximum, exact) = self.scopes[&signature.name];
-            constraints.push(if exact {
-                self.circuit.exactly(&members, maximum)
-            } else {
-                self.circuit.at_most(&members, maximum)
-            });
-            for (atom, &gate) in &self.signatures[&signature.name].tuples.clone() {
-                let inside = self.signatures[parent].get(atom);
-                constraints.push(self.circuit.implies(gate, inside));
+            // A var signature's declaration holds in each state.
+            let copies = if signature.var { states } else { 1 };
+            for state in 0..copies {
+                let relation = self.members(&signature.name, state);
+                let members: Vec<Gate> = relation.tuples.values().copied().collect();
+                constraints.push(match signature.mult {
+                    Mult::One => self.circuit.exactly_one(&members),
+                    Mult::Lone => self.circuit.at_most_one(&members),
+                    Mult::Some => self.circuit.any(members.iter().copied()),
+                    Mult::Set => TRUE,
+                });
+                let Some((_, parent)) = &signature.parent else {
+                    continue;
+                };
+                // Within the parent, at most the scope's bound, exactly it
+                // when exact (plan 0086).
+                let (maximum, exact) = self.scopes[&signature.name];
+                constraints.push(if exact && !signature.var {
+                    self.circuit.exactly(&members, maximum)
+                } else {
+                    self.circuit.at_most(&members, maximum)
+                });
+                let inside = self.members(parent, state);
+                for (atom, &gate) in &relation.tuples {
+                    let within = inside.get(atom);
+                    constraints.push(self.circuit.implies(gate, within));
+                }
             }
         }
         // `extends` children of one parent are disjoint, and an abstract
-        // parent with children has no atoms of its own.
+        // parent with children has no atoms of its own; in each state when
+        // one of them is var.
         for parent in &self.module.signatures {
-            let children: Vec<&String> = self
+            let children: Vec<&Signature> = self
                 .module
                 .signatures
                 .iter()
@@ -402,20 +463,30 @@ impl<'a> Translator<'a> {
                         *kind == Parent::Extends && *name == parent.name
                     })
                 })
-                .map(|child| &child.name)
                 .collect();
             if children.is_empty() {
                 continue;
             }
-            for (atom, &member) in &self.signatures[&parent.name].tuples.clone() {
-                let gates: Vec<Gate> = children
+            let copies = if parent.var || children.iter().any(|child| child.var) {
+                states
+            } else {
+                1
+            };
+            for state in 0..copies {
+                let child_members: Vec<Relation> = children
                     .iter()
-                    .map(|child| self.signatures[*child].get(atom))
+                    .map(|child| self.members(&child.name, state))
                     .collect();
-                constraints.push(self.circuit.at_most_one(&gates));
-                if parent.abstract_ {
-                    let some = self.circuit.any(gates);
-                    constraints.push(self.circuit.implies(member, some));
+                for (atom, &member) in &self.members(&parent.name, state).tuples {
+                    let gates: Vec<Gate> = child_members
+                        .iter()
+                        .map(|relation| relation.get(atom))
+                        .collect();
+                    constraints.push(self.circuit.at_most_one(&gates));
+                    if parent.abstract_ {
+                        let some = self.circuit.any(gates);
+                        constraints.push(self.circuit.implies(member, some));
+                    }
                 }
             }
         }
@@ -489,6 +560,7 @@ impl<'a> Translator<'a> {
     }
 
     fn solve(&mut self, command: &Command, body: &Expr) -> Result<(Status, Option<Instance>), ()> {
+        self.laps = crate::syntax::laps(self.module, body);
         let declarations = self.declarations()?;
         let mut facts = declarations;
         for fact in &self.module.facts {
@@ -535,6 +607,9 @@ impl<'a> Translator<'a> {
                 if index == 0 || field.var {
                     relations.push(state[&field.name].clone());
                 }
+            }
+            for signature in self.module.signatures.iter().filter(|s| s.var) {
+                relations.push(state[&signature.name].clone());
             }
         }
         let blocks: Vec<Vec<u8>> = self
@@ -630,10 +705,20 @@ impl<'a> Translator<'a> {
             .signatures
             .iter()
             .map(|signature| {
+                // A var signature lists the atoms that are members in some
+                // state; the trace says in which.
                 let atoms = self.signatures[&signature.name]
                     .tuples
                     .iter()
-                    .filter(|(_, gate)| self.holds(**gate, model))
+                    .filter(|(tuple, gate)| {
+                        if signature.var {
+                            self.states
+                                .iter()
+                                .any(|state| self.holds(state[&signature.name].get(tuple), model))
+                        } else {
+                            self.holds(**gate, model)
+                        }
+                    })
                     .map(|(tuple, _)| name(tuple[0]))
                     .collect();
                 (signature.name.clone(), atoms)
@@ -667,7 +752,15 @@ impl<'a> Translator<'a> {
                     .fields
                     .iter()
                     .filter(|field| field.var)
-                    .map(|field| (field.name.clone(), tuples(state, &field.name)))
+                    .map(|field| &field.name)
+                    .chain(
+                        self.module
+                            .signatures
+                            .iter()
+                            .filter(|signature| signature.var)
+                            .map(|signature| &signature.name),
+                    )
+                    .map(|name| (name.clone(), tuples(state, name)))
                     .collect()
             })
             .collect();
@@ -693,16 +786,18 @@ impl<'a> Translator<'a> {
                 } else if name == "none" {
                     Value::Relation(Relation::new(1))
                 } else if name == "univ" {
-                    Value::Relation(self.universe.clone())
+                    Value::Relation(self.universe_now())
                 } else if name == "iden" {
                     let mut iden = Relation::new(2);
-                    for (tuple, gate) in &self.universe.tuples {
+                    for (tuple, gate) in &self.universe_now().tuples {
                         iden.tuples.insert(vec![tuple[0], tuple[0]], *gate);
                     }
                     Value::Relation(iden)
-                } else if let Some(relation) = self.signatures.get(name) {
-                    Value::Relation(relation.clone())
                 } else if let Some(relation) = self.states[self.time].get(name) {
+                    // Var fields and var signatures, before the candidates
+                    // of a var signature in `signatures`.
+                    Value::Relation(relation.clone())
+                } else if let Some(relation) = self.signatures.get(name) {
                     Value::Relation(relation.clone())
                 } else {
                     let body = &self.module.predicates[name].body;
@@ -742,10 +837,9 @@ impl<'a> Translator<'a> {
                 }
                 Value::Formula(all)
             }
-            Expr::Unary(
-                operator @ (Unary::Always | Unary::Eventually | Unary::After | Unary::Prime),
-                child,
-            ) => self.temporal(*operator, child, locals)?,
+            Expr::Unary(operator, child) if operator.temporal() => {
+                self.temporal(*operator, child, locals)?
+            }
             Expr::Unary(operator, child) => {
                 let value = self.expression(child, locals)?;
                 match operator {
@@ -778,7 +872,7 @@ impl<'a> Translator<'a> {
                         }
                         if matches!(operator, Unary::Reflexive) {
                             let mut iden = Relation::new(2);
-                            for (tuple, gate) in &self.universe.tuples {
+                            for (tuple, gate) in &self.universe_now().tuples {
                                 iden.tuples.insert(vec![tuple[0], tuple[0]], *gate);
                             }
                             closure = self.union(&closure, &iden)?;
@@ -959,6 +1053,29 @@ impl<'a> Translator<'a> {
                     _ => unreachable!("unsupported integer comparison"),
                 }
             }
+            Expr::Quantified(Quantifier::Comprehension, declarations, body) => {
+                let mut cases = Vec::new();
+                self.expand(
+                    declarations,
+                    0,
+                    0,
+                    TRUE,
+                    &mut Vec::new(),
+                    locals,
+                    body,
+                    &mut cases,
+                )?;
+                let arity = declarations.iter().map(|d| d.names.len()).sum();
+                let mut output = Relation::new(arity);
+                for (guard, value, tuple) in cases {
+                    let member = self.circuit.and(guard, value);
+                    if member != FALSE {
+                        let merged = self.circuit.or(output.get(&tuple), member);
+                        output.tuples.insert(tuple, merged);
+                    }
+                }
+                Value::Relation(output)
+            }
             Expr::Quantified(quantifier, declarations, body) => {
                 let mut cases = Vec::new();
                 self.expand(
@@ -974,7 +1091,7 @@ impl<'a> Translator<'a> {
                 Value::Formula(match quantifier {
                     Quantifier::All => {
                         let mut all = TRUE;
-                        for (guard, value) in cases {
+                        for (guard, value, _) in cases {
                             let gate = self.circuit.implies(guard, value);
                             all = self.circuit.and(all, gate);
                         }
@@ -983,7 +1100,7 @@ impl<'a> Translator<'a> {
                     _ => {
                         let matched: Vec<Gate> = cases
                             .into_iter()
-                            .map(|(guard, value)| self.circuit.and(guard, value))
+                            .map(|(guard, value, _)| self.circuit.and(guard, value))
                             .collect();
                         match quantifier {
                             Quantifier::Some => self.circuit.any(matched),
@@ -996,37 +1113,52 @@ impl<'a> Translator<'a> {
             }
         })
     }
-    /// `child` in state `position`.
+    /// `child` in state `position` of lap `lap`.
     fn at(
         &mut self,
         position: usize,
+        lap: usize,
         child: &Expr,
         locals: &BTreeMap<String, Relation>,
     ) -> Result<Value, ()> {
-        let now = self.time;
+        let (now, then) = (self.time, self.lap);
         self.time = position;
+        self.lap = lap;
         let value = self.expression(child, locals);
         self.time = now;
+        self.lap = then;
         value
+    }
+    /// Whether state `position` is in the loop: the loop goes back to it or
+    /// to an earlier state.
+    fn looped(&mut self, position: usize) -> Gate {
+        let earlier = self.loops[..=position].to_vec();
+        self.circuit.any(earlier)
     }
     /// A temporal operator in the current state of the lasso (plan 0090).
     /// The last state is followed by the state its loop variable selects;
     /// from state i the trace reaches i.. and, through the loop, the states
     /// from the loop target on.
+    ///
+    /// A state is a position and a lap: the first visit is lap 0, the next
+    /// visit of a state of the loop lap 1, and so on up to `laps`, which
+    /// stands for every later lap. Past operators look back across laps;
+    /// with no past operator there is only lap 0 and nothing changes.
     fn temporal(
         &mut self,
         operator: Unary,
         child: &Expr,
         locals: &BTreeMap<String, Relation>,
     ) -> Result<Value, ()> {
-        let now = self.time;
+        let (now, lap, laps) = (self.time, self.lap, self.laps);
         let last = self.states.len() - 1;
+        let following = (lap + 1).min(laps);
         match operator {
-            Unary::After | Unary::Prime if now < last => self.at(now + 1, child, locals),
+            Unary::After | Unary::Prime if now < last => self.at(now + 1, lap, child, locals),
             Unary::After => {
                 let mut cases = Vec::new();
                 for (position, &chosen) in self.loops.clone().iter().enumerate() {
-                    let value = self.at(position, child, locals)?.formula();
+                    let value = self.at(position, following, child, locals)?.formula();
                     cases.push(self.circuit.and(chosen, value));
                 }
                 Ok(Value::Formula(self.circuit.any(cases)))
@@ -1034,7 +1166,7 @@ impl<'a> Translator<'a> {
             Unary::Prime => {
                 let mut output: Option<Relation> = None;
                 for (position, &chosen) in self.loops.clone().iter().enumerate() {
-                    let value = self.at(position, child, locals)?.relation();
+                    let value = self.at(position, following, child, locals)?.relation();
                     let output = output.get_or_insert_with(|| Relation::new(value.arity));
                     for (tuple, gate) in value.tuples {
                         self.budget.tick()?;
@@ -1045,29 +1177,71 @@ impl<'a> Translator<'a> {
                 }
                 Ok(Value::Relation(output.expect("a trace has a state")))
             }
-            _ => {
-                let always = matches!(operator, Unary::Always);
-                let mut cases = Vec::new();
-                for position in 0..=last {
-                    // A state before `now` is reached when the loop goes
-                    // back to it or earlier.
-                    let reached = if position >= now {
-                        TRUE
-                    } else {
-                        let earlier = self.loops[..=position].to_vec();
-                        self.circuit.any(earlier)
-                    };
-                    if reached == FALSE {
-                        continue;
-                    }
-                    let value = self.at(position, child, locals)?.formula();
-                    cases.push(if always {
-                        self.circuit.implies(reached, value)
-                    } else {
-                        self.circuit.and(reached, value)
-                    });
+            Unary::Before if lap == 0 => {
+                if now == 0 {
+                    Ok(Value::Formula(FALSE))
+                } else {
+                    self.at(now - 1, 0, child, locals)
                 }
-                Ok(Value::Formula(if always {
+            }
+            Unary::Before => {
+                // A state of a later lap is in the loop; the loop target
+                // follows the last state of the lap before.
+                let mut cases = Vec::new();
+                if now > 0 {
+                    let inside = self.looped(now - 1);
+                    let value = self.at(now - 1, lap, child, locals)?.formula();
+                    cases.push(self.circuit.and(inside, value));
+                }
+                let target = self.loops[now];
+                let value = self.at(last, lap - 1, child, locals)?.formula();
+                cases.push(self.circuit.and(target, value));
+                Ok(Value::Formula(self.circuit.any(cases)))
+            }
+            _ => {
+                let past = matches!(operator, Unary::Once | Unary::Historically);
+                let every = matches!(operator, Unary::Always | Unary::Historically);
+                let range = if past { 0..=lap } else { lap..=laps };
+                let mut cases = Vec::new();
+                for visit in range {
+                    for position in 0..=last {
+                        // Whether (position, visit) is reached from the
+                        // current state: ahead of it for the future, behind
+                        // it for the past. A lap after the first holds only
+                        // the states of the loop.
+                        let reached = if visit == lap && past {
+                            if position > now {
+                                FALSE
+                            } else if visit == 0 {
+                                TRUE
+                            } else {
+                                self.looped(position)
+                            }
+                        } else if visit == lap {
+                            if position >= now {
+                                TRUE
+                            } else if lap == laps {
+                                self.looped(position)
+                            } else {
+                                FALSE
+                            }
+                        } else if visit == 0 {
+                            TRUE
+                        } else {
+                            self.looped(position)
+                        };
+                        if reached == FALSE {
+                            continue;
+                        }
+                        let value = self.at(position, visit, child, locals)?.formula();
+                        cases.push(if every {
+                            self.circuit.implies(reached, value)
+                        } else {
+                            self.circuit.and(reached, value)
+                        });
+                    }
+                }
+                Ok(Value::Formula(if every {
                     self.circuit.all(cases)
                 } else {
                     self.circuit.any(cases)
@@ -1087,11 +1261,17 @@ impl<'a> Translator<'a> {
         used: &mut Vec<u8>,
         locals: &BTreeMap<String, Relation>,
         body: &Expr,
-        cases: &mut Vec<(Gate, Gate)>,
+        cases: &mut Vec<(Gate, Gate, Vec<u8>)>,
     ) -> Result<(), ()> {
         let Some(current) = declarations.get(declaration) else {
             let value = self.expression(body, locals)?.formula();
-            cases.push((guard, value));
+            // The bound atoms, in declaration order (a comprehension's tuple).
+            let tuple = declarations
+                .iter()
+                .flat_map(|declaration| &declaration.names)
+                .map(|name| locals[name].tuples.keys().next().expect("a bound atom")[0])
+                .collect();
+            cases.push((guard, value, tuple));
             return Ok(());
         };
         if name == current.names.len() {

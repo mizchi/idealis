@@ -38,6 +38,8 @@
     "examples/algorithms/dijkstra",
     "examples/algorithms/stable_orient_ring",
     "examples/systems/lists",
-    "examples/systems/marksweepgc"
+    "examples/systems/marksweepgc",
+    "examples/temporal/leader",
+    "examples/temporal/leader_events"
   ]
 }

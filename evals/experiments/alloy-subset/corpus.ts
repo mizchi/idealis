@@ -514,7 +514,7 @@ export const controls = [
   "sig A { r: set A } run { r = none }",
   "sig A { r: set A } run { r = none + none }",
   "sig A {} run { no ^none }",
-  "var sig A {} run {}",
+  "abstract var sig A {} run {}",
   "open util/ordering[A] sig A {} run {}",
   "sig A {} pred P { P } run {}",
   "sig A {} pred P { unknown in A } run {}",
