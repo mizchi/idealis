@@ -2,6 +2,8 @@
 
 実験の実装・計測・再生は [experiments/](experiments/)、回帰テストは [tests/](../tests/)、固定入力・期待値は [fixtures/](../fixtures/) に置く。実行時にケースを生成するコードは実験に含める。保存済みの計画・実行結果・考察は記録時のパスを保持する。
 
+[0146: law の例の評価の費用を、モデル検査と分けて測り直す](iterations/0146-law-example-cost.md)は、0145 の費用の指標がモデル検査を含んでいたため、例の評価だけを測り直した。`evaluate_law_examples` の7件の合計は 0.17 ms（閾値 10 ms）、例を除いた spec との `law-check` の差は −48.0 ms（閾値 50 ms、揺れ 100.9 ms）。強めた `AckMatchesDelivery` の木で変異の分析を取り直すと、47件のうち期待判定だけで23件、例を加えて45件で、追加の検出は7件すべての law にあり、`adopt`。
+
 [0145: 仕様に `law` を置き、自然文と式の対応を例で検査する](iterations/0145-law-examples.md)は、rule に authority・assumes・limits と、claim が拒否・受理すべき状態や遷移の例を持たせ、例を式だけで評価した。式を見ない書き手の例で、7件の law の式の変異43件のうち、期待判定だけでは20件、例を加えると41件を検出し、追加の検出は7件すべての law にあった。元の式でも、ACK の照合の文と式の範囲の違いを例が1件示した。`law-check` の合計 1.165 秒が計画の1秒を超え（ほぼモデル検査の費用）、`hold`。
 
 [0143: 総当たりとSATのportfolioを、負荷を測りながら測り直す](iterations/0143-ralloy-portfolio-load-watch.md)は、0088でrevertしたralloyのportfolio（総当たりを5000 workまで試し、残りの予算でSAT）を入れ直し、測定中の負荷を2秒ごとに記録して測り直した。負荷の最大は4.23で上限8に当たらず、`core-set-algebra`は46.4 msから0.33 ms、`core-dense-graph`は381 µsから103 µs、ほかの11ケースは0.94〜1.06で`adopt`。

@@ -8,6 +8,11 @@
 //! and detected by A or the law's examples (B).
 //!
 //! usage: idealis-law-examples-eval <cases.json> [--out result.json]
+//!
+//! Plan 0146: `--timing <cases.json> [--scale N]` times only
+//! `evaluate_law_examples` per law, after the specification and models are
+//! loaded, with no claim model checking. `--scale N` repeats every example N
+//! times under new names (a probe of how the time grows with examples).
 use idealis_semantics::reference::{
     ExampleError, ExampleInput, ExampleStep, ExampleValues, evaluate_example, property_reads,
 };
@@ -23,6 +28,9 @@ const MAX_VALUATIONS: u128 = 1_000_000;
 
 fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
+    if args.first().map(String::as_str) == Some("--timing") {
+        return timing(&args[1..]);
+    }
     let (cases_path, out) = match args.as_slice() {
         [cases] => (cases.as_str(), None),
         [cases, flag, out] if flag == "--out" => (cases.as_str(), Some(out.as_str())),
@@ -62,6 +70,72 @@ fn main() {
         Some(path) => std::fs::write(path, text + "\n").expect("write"),
         None => println!("{text}"),
     }
+}
+
+const TIMING_WARMUP: usize = 100;
+const TIMING_RUNS: usize = 1_000;
+
+fn timing(args: &[String]) {
+    let (cases_path, scale) = match args {
+        [cases] => (cases.as_str(), 1),
+        [cases, flag, n] if flag == "--scale" => (cases.as_str(), n.parse().expect("scale")),
+        _ => {
+            eprintln!("usage: idealis-law-examples-eval --timing <cases.json> [--scale N]");
+            std::process::exit(2);
+        }
+    };
+    let cases: Value =
+        serde_json::from_str(&std::fs::read_to_string(cases_path).expect("cases")).expect("JSON");
+    let mut laws = Vec::new();
+    let mut total = 0u128;
+    for case in cases["cases"].as_array().expect("cases array") {
+        let spec =
+            idealis_spec::read_spec(Path::new(case["spec"].as_str().expect("spec"))).expect("spec");
+        for rule in spec.rules.iter().filter(|rule| rule.law.is_some()) {
+            let Some(claim) = rule.claims.first() else {
+                continue;
+            };
+            let model = idealis_check::project::load_spec_model(&claim.model)
+                .expect("model")
+                .model;
+            let mut rule = rule.clone();
+            let law = rule.law.as_mut().unwrap();
+            let original = law.examples.clone();
+            law.examples = (0..scale)
+                .flat_map(|copy| {
+                    original.iter().cloned().map(move |mut example| {
+                        if copy > 0 {
+                            example.name = format!("{} #{copy}", example.name);
+                        }
+                        example
+                    })
+                })
+                .collect();
+            let examples = law.examples.len();
+            for _ in 0..TIMING_WARMUP {
+                std::hint::black_box(evaluate_law_examples(&model, &rule));
+            }
+            let mut samples: Vec<u128> = (0..TIMING_RUNS)
+                .map(|_| {
+                    let start = std::time::Instant::now();
+                    std::hint::black_box(evaluate_law_examples(&model, &rule));
+                    start.elapsed().as_nanos()
+                })
+                .collect();
+            samples.sort_unstable();
+            let median = samples[samples.len() / 2];
+            total += median;
+            laws.push(json!({
+                "id": rule.id, "examples": examples, "medianNs": median as u64,
+                "minNs": samples[0] as u64, "maxNs": samples[samples.len() - 1] as u64,
+            }));
+        }
+    }
+    let result = json!({
+        "plan": "0146", "scale": scale, "warmup": TIMING_WARMUP, "runs": TIMING_RUNS,
+        "laws": laws, "totalMedianNs": total as u64,
+    });
+    println!("{}", serde_json::to_string_pretty(&result).expect("JSON"));
 }
 
 fn law(rule: &Rule, model: &Model, check: &str, expect: &str, budget: usize) -> Value {

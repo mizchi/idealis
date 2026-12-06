@@ -1,0 +1,1542 @@
+{
+ "plan": "0146",
+ "samples": 20,
+ "order": [
+  "B",
+  "C",
+  "C",
+  "B"
+ ],
+ "maxStates": 200000,
+ "loadLimit": 8.0,
+ "strippedBlocks": {
+  "library": 9,
+  "microblog": 27
+ },
+ "sets": [
+  {
+   "runs": [
+    {
+     "spec": "library",
+     "variant": "B",
+     "median": 0.004480250500000005,
+     "times": [
+      0.0048949589999999765,
+      0.004991207999999969,
+      0.004559750000000029,
+      0.004408707999999983,
+      0.004197707999999967,
+      0.004388500000000017,
+      0.00445462499999999,
+      0.004572290999999951,
+      0.004482833999999991,
+      0.004415290999999988,
+      0.004966791000000026,
+      0.004629375000000047,
+      0.0046821249999999814,
+      0.0044776670000000185,
+      0.004403458000000027,
+      0.004251583999999975,
+      0.0047102079999999935,
+      0.004303166999999997,
+      0.004523584000000025,
+      0.004390040999999956
+     ],
+     "exitCodes": [
+      0
+     ],
+     "statuses": {
+      "status": "matched",
+      "laws": {
+       "LIBRARY-LOAN-IS-RECORDED": {
+        "status": "matched",
+        "examples": "uncalibrated",
+        "count": 0
+       },
+       "LIBRARY-RETURN-KEEPS-RECORD": {
+        "status": "matched",
+        "examples": "uncalibrated",
+        "count": 0
+       }
+      }
+     },
+     "start": 1796591009.109788
+    },
+    {
+     "spec": "library",
+     "variant": "C",
+     "median": 0.004722957999999999,
+     "times": [
+      0.004807541000000026,
+      0.0047386660000000025,
+      0.005616416999999985,
+      0.004975457999999988,
+      0.004779417000000008,
+      0.004544458000000029,
+      0.004589375000000007,
+      0.004764584000000016,
+      0.0044792090000000395,
+      0.004341874999999995,
+      0.004428625000000019,
+      0.004707249999999996,
+      0.004894624999999986,
+      0.004543958999999986,
+      0.0044657919999999685,
+      0.004661625000000003,
+      0.004638750000000025,
+      0.004790415999999964,
+      0.00497529200000002,
+      0.004759040999999908
+     ],
+     "exitCodes": [
+      0
+     ],
+     "statuses": {
+      "status": "matched",
+      "laws": {
+       "LIBRARY-LOAN-IS-RECORDED": {
+        "status": "matched",
+        "examples": "matched",
+        "count": 5
+       },
+       "LIBRARY-RETURN-KEEPS-RECORD": {
+        "status": "matched",
+        "examples": "matched",
+        "count": 4
+       }
+      }
+     },
+     "start": 1796591009.109788
+    },
+    {
+     "spec": "library",
+     "variant": "C",
+     "median": 0.005089729500000029,
+     "times": [
+      0.0044704580000000105,
+      0.004780416999999981,
+      0.00485100000000005,
+      0.0049219579999999485,
+      0.005370707999999946,
+      0.005310542000000029,
+      0.005166165999999972,
+      0.005048582999999995,
+      0.0048664580000000734,
+      0.005197290999999993,
+      0.00462225000000005,
+      0.0050797500000000495,
+      0.005166875000000015,
+      0.005723000000000034,
+      0.005848583000000018,
+      0.005039665999999943,
+      0.005099709000000008,
+      0.00525841699999996,
+      0.004936874999999952,
+      0.005809415999999956
+     ],
+     "exitCodes": [
+      0
+     ],
+     "statuses": {
+      "status": "matched",
+      "laws": {
+       "LIBRARY-LOAN-IS-RECORDED": {
+        "status": "matched",
+        "examples": "matched",
+        "count": 5
+       },
+       "LIBRARY-RETURN-KEEPS-RECORD": {
+        "status": "matched",
+        "examples": "matched",
+        "count": 4
+       }
+      }
+     },
+     "start": 1796591009.109788
+    },
+    {
+     "spec": "library",
+     "variant": "B",
+     "median": 0.0052683960000000085,
+     "times": [
+      0.004769582999999966,
+      0.005080790999999918,
+      0.005543000000000076,
+      0.005016750000000014,
+      0.004559082999999964,
+      0.0057638330000000515,
+      0.0055496250000000025,
+      0.00521945800000001,
+      0.0057093750000000165,
+      0.005317334000000007,
+      0.005829167000000024,
+      0.004788624999999991,
+      0.006816082999999917,
+      0.005623749999999927,
+      0.0046415419999999985,
+      0.005320290999999977,
+      0.004426374999999982,
+      0.004766583999999963,
+      0.005366583000000036,
+      0.004751625000000037
+     ],
+     "exitCodes": [
+      0
+     ],
+     "statuses": {
+      "status": "matched",
+      "laws": {
+       "LIBRARY-LOAN-IS-RECORDED": {
+        "status": "matched",
+        "examples": "uncalibrated",
+        "count": 0
+       },
+       "LIBRARY-RETURN-KEEPS-RECORD": {
+        "status": "matched",
+        "examples": "uncalibrated",
+        "count": 0
+       }
+      }
+     },
+     "start": 1796591009.109788
+    },
+    {
+     "spec": "microblog",
+     "variant": "B",
+     "median": 1.3433671044999986,
+     "times": [
+      1.3846773749999999,
+      1.3083484170000004,
+      1.2823757910000007,
+      1.2826386250000006,
+      1.2775004159999996,
+      1.2494402919999992,
+      1.303167042,
+      1.3005679999999984,
+      1.3155975000000009,
+      1.3236673339999996,
+      1.3179701249999987,
+      1.3979828750000003,
+      1.4363124170000034,
+      1.3630668749999977,
+      1.5615315420000009,
+      1.956559207999998,
+      2.0246552079999987,
+      1.9252645000000008,
+      1.9032665000000009,
+      1.7503298339999986
+     ],
+     "exitCodes": [
+      0
+     ],
+     "statuses": {
+      "status": "matched",
+      "laws": {
+       "MICROBLOG-ACK-AFTER-WRITE": {
+        "status": "matched",
+        "examples": "uncalibrated",
+        "count": 0
+       },
+       "MICROBLOG-ACK-MATCHES-DELIVERY": {
+        "status": "matched",
+        "examples": "uncalibrated",
+        "count": 0
+       },
+       "MICROBLOG-REPLAY-KEEPS-ROWS": {
+        "status": "matched",
+        "examples": "uncalibrated",
+        "count": 0
+       },
+       "MICROBLOG-READ-RESPECTS-FOLLOW": {
+        "status": "matched",
+        "examples": "uncalibrated",
+        "count": 0
+       },
+       "MICROBLOG-INDEXED-POSTS-COMMITTED": {
+        "status": "matched",
+        "examples": "uncalibrated",
+        "count": 0
+       }
+      }
+     },
+     "start": 1796591040.277149
+    },
+    {
+     "spec": "microblog",
+     "variant": "C",
+     "median": 1.3876991665000027,
+     "times": [
+      1.893784832999998,
+      1.908903084000002,
+      1.933591457999995,
+      1.955998459,
+      1.3152828750000012,
+      1.4560257090000022,
+      1.4628662090000049,
+      1.3075654579999991,
+      1.356851208000002,
+      1.4869418749999994,
+      1.4185471250000035,
+      1.2952472909999955,
+      1.2970845420000003,
+      1.295804541999999,
+      1.3174173330000016,
+      1.3161260830000003,
+      1.325865125,
+      1.7216490829999955,
+      1.429593957999998,
+      1.302586415999997
+     ],
+     "exitCodes": [
+      0
+     ],
+     "statuses": {
+      "status": "matched",
+      "laws": {
+       "MICROBLOG-ACK-AFTER-WRITE": {
+        "status": "matched",
+        "examples": "matched",
+        "count": 6
+       },
+       "MICROBLOG-ACK-MATCHES-DELIVERY": {
+        "status": "matched",
+        "examples": "matched",
+        "count": 6
+       },
+       "MICROBLOG-REPLAY-KEEPS-ROWS": {
+        "status": "matched",
+        "examples": "matched",
+        "count": 6
+       },
+       "MICROBLOG-READ-RESPECTS-FOLLOW": {
+        "status": "matched",
+        "examples": "matched",
+        "count": 4
+       },
+       "MICROBLOG-INDEXED-POSTS-COMMITTED": {
+        "status": "matched",
+        "examples": "matched",
+        "count": 5
+       }
+      }
+     },
+     "start": 1796591071.512622
+    },
+    {
+     "spec": "microblog",
+     "variant": "C",
+     "median": 1.2062230000000014,
+     "times": [
+      1.2591208340000009,
+      1.2564655000000045,
+      1.2541242080000075,
+      1.2653581670000023,
+      1.3030846669999931,
+      1.209785416999992,
+      1.1998450840000032,
+      1.2353833330000015,
+      1.2823593749999986,
+      1.2000717089999995,
+      1.1849685410000035,
+      1.2148042500000003,
+      1.2023708330000034,
+      1.210112499999994,
+      1.1877504580000107,
+      1.1840862090000002,
+      1.2026605830000108,
+      1.1857667080000027,
+      1.1820117910000079,
+      1.187764166000008
+     ],
+     "exitCodes": [
+      0
+     ],
+     "statuses": {
+      "status": "matched",
+      "laws": {
+       "MICROBLOG-ACK-AFTER-WRITE": {
+        "status": "matched",
+        "examples": "matched",
+        "count": 6
+       },
+       "MICROBLOG-ACK-MATCHES-DELIVERY": {
+        "status": "matched",
+        "examples": "matched",
+        "count": 6
+       },
+       "MICROBLOG-REPLAY-KEEPS-ROWS": {
+        "status": "matched",
+        "examples": "matched",
+        "count": 6
+       },
+       "MICROBLOG-READ-RESPECTS-FOLLOW": {
+        "status": "matched",
+        "examples": "matched",
+        "count": 4
+       },
+       "MICROBLOG-INDEXED-POSTS-COMMITTED": {
+        "status": "matched",
+        "examples": "matched",
+        "count": 5
+       }
+      }
+     },
+     "start": 1796591096.60591
+    },
+    {
+     "spec": "microblog",
+     "variant": "B",
+     "median": 1.1949817915000054,
+     "times": [
+      1.2136364579999963,
+      1.1899202090000074,
+      1.204626417,
+      1.1921377920000111,
+      1.1906541660000016,
+      1.2034905419999973,
+      1.2076995830000072,
+      1.181526667,
+      1.199490209000004,
+      1.1823663329999903,
+      1.1849299589999873,
+      1.2575150830000013,
+      1.211247666999995,
+      1.184412082999998,
+      1.1871658329999946,
+      1.2012207499999903,
+      1.209233249999997,
+      1.1841165409999945,
+      1.1978257909999996,
+      1.185423125000014
+     ],
+     "exitCodes": [
+      0
+     ],
+     "statuses": {
+      "status": "matched",
+      "laws": {
+       "MICROBLOG-ACK-AFTER-WRITE": {
+        "status": "matched",
+        "examples": "uncalibrated",
+        "count": 0
+       },
+       "MICROBLOG-ACK-MATCHES-DELIVERY": {
+        "status": "matched",
+        "examples": "uncalibrated",
+        "count": 0
+       },
+       "MICROBLOG-REPLAY-KEEPS-ROWS": {
+        "status": "matched",
+        "examples": "uncalibrated",
+        "count": 0
+       },
+       "MICROBLOG-READ-RESPECTS-FOLLOW": {
+        "status": "matched",
+        "examples": "uncalibrated",
+        "count": 0
+       },
+       "MICROBLOG-INDEXED-POSTS-COMMITTED": {
+        "status": "matched",
+        "examples": "uncalibrated",
+        "count": 0
+       }
+      }
+     },
+     "start": 1796591121.607609
+    }
+   ],
+   "maxLoad": 25.57,
+   "used": false,
+   "perSpec": {
+    "library": {
+     "b": 0.004874323250000007,
+     "c": 0.004906343750000014,
+     "d": 3.2020500000007335e-05,
+     "bSpread": 0.0007881455000000037
+    },
+    "microblog": {
+     "b": 1.269174448000002,
+     "c": 1.296961083250002,
+     "d": 0.027786635250000025,
+     "bSpread": 0.14838531299999325
+    }
+   },
+   "dTotal": 0.027818655750000032
+  },
+  {
+   "runs": [
+    {
+     "spec": "library",
+     "variant": "B",
+     "median": 0.0034669999999934475,
+     "times": [
+      0.004035584000007475,
+      0.003370040999996604,
+      0.004341249999995966,
+      0.0035907909999934873,
+      0.0034944999999879656,
+      0.003274625000003084,
+      0.0031214170000026797,
+      0.003638915999999881,
+      0.0035141249999952606,
+      0.003858084000000872,
+      0.0034995830000070782,
+      0.0031643749999972215,
+      0.0033861670000021604,
+      0.003711832999997,
+      0.0038739999999961583,
+      0.003388999999998532,
+      0.0034394999999989295,
+      0.00329716699999949,
+      0.003411999999997306,
+      0.0032915410000100565
+     ],
+     "exitCodes": [
+      0
+     ],
+     "statuses": {
+      "status": "matched",
+      "laws": {
+       "LIBRARY-LOAN-IS-RECORDED": {
+        "status": "matched",
+        "examples": "uncalibrated",
+        "count": 0
+       },
+       "LIBRARY-RETURN-KEEPS-RECORD": {
+        "status": "matched",
+        "examples": "uncalibrated",
+        "count": 0
+       }
+      }
+     },
+     "start": 1796591123.407271
+    },
+    {
+     "spec": "library",
+     "variant": "C",
+     "median": 0.0034747710000004872,
+     "times": [
+      0.0033126659999993535,
+      0.00333645900001045,
+      0.003281125000000884,
+      0.0034597920000010163,
+      0.003489749999999958,
+      0.0035199999999946385,
+      0.0035580830000014885,
+      0.003545416000008572,
+      0.0033693329999948674,
+      0.0032504160000002003,
+      0.004127459000002887,
+      0.0033535830000062106,
+      0.003332916999994495,
+      0.003400458999990974,
+      0.003355083999991848,
+      0.0036618329999953403,
+      0.003593000000009283,
+      0.00890441599999292,
+      0.003913999999994644,
+      0.003619999999997958
+     ],
+     "exitCodes": [
+      0
+     ],
+     "statuses": {
+      "status": "matched",
+      "laws": {
+       "LIBRARY-LOAN-IS-RECORDED": {
+        "status": "matched",
+        "examples": "matched",
+        "count": 5
+       },
+       "LIBRARY-RETURN-KEEPS-RECORD": {
+        "status": "matched",
+        "examples": "matched",
+        "count": 4
+       }
+      }
+     },
+     "start": 1796591123.407271
+    },
+    {
+     "spec": "library",
+     "variant": "C",
+     "median": 0.003593395999999416,
+     "times": [
+      0.0035241249999984348,
+      0.003543332999996096,
+      0.003635500000001457,
+      0.004372249999988753,
+      0.0036138749999992115,
+      0.0042271659999926214,
+      0.01350370800000178,
+      0.004179332999996177,
+      0.00357291699999962,
+      0.0035665409999978692,
+      0.003377333000003091,
+      0.0034655839999970794,
+      0.0034579169999915393,
+      0.0035629590000070266,
+      0.0034635420000057593,
+      0.0034892500000012205,
+      0.0036339170000019294,
+      0.0037582079999936013,
+      0.004043665999986956,
+      0.003779749999992532
+     ],
+     "exitCodes": [
+      0
+     ],
+     "statuses": {
+      "status": "matched",
+      "laws": {
+       "LIBRARY-LOAN-IS-RECORDED": {
+        "status": "matched",
+        "examples": "matched",
+        "count": 5
+       },
+       "LIBRARY-RETURN-KEEPS-RECORD": {
+        "status": "matched",
+        "examples": "matched",
+        "count": 4
+       }
+      }
+     },
+     "start": 1796591123.407271
+    },
+    {
+     "spec": "library",
+     "variant": "B",
+     "median": 0.003479625000004205,
+     "times": [
+      0.00336662499999818,
+      0.00341350000000773,
+      0.003486792000003902,
+      0.003521999999989589,
+      0.004116332999998917,
+      0.003532249999992132,
+      0.00366750000000593,
+      0.003472458000004508,
+      0.003556332999991696,
+      0.0034225420000097984,
+      0.0032950000000084856,
+      0.0033474159999968833,
+      0.003390417000005641,
+      0.003641999999999257,
+      0.003844541999995954,
+      0.003976332999997112,
+      0.0033307500000034906,
+      0.003367083000000548,
+      0.0034443330000044625,
+      0.0035118330000045717
+     ],
+     "exitCodes": [
+      0
+     ],
+     "statuses": {
+      "status": "matched",
+      "laws": {
+       "LIBRARY-LOAN-IS-RECORDED": {
+        "status": "matched",
+        "examples": "uncalibrated",
+        "count": 0
+       },
+       "LIBRARY-RETURN-KEEPS-RECORD": {
+        "status": "matched",
+        "examples": "uncalibrated",
+        "count": 0
+       }
+      }
+     },
+     "start": 1796591123.407271
+    },
+    {
+     "spec": "microblog",
+     "variant": "B",
+     "median": 1.188523417000006,
+     "times": [
+      1.1925336670000064,
+      1.2159107079999956,
+      1.1887654579999918,
+      1.1845773750000035,
+      1.181866791999994,
+      1.193037000000004,
+      1.1887002090000038,
+      1.181155290999996,
+      1.1903845420000039,
+      1.1920334579999974,
+      1.1864191669999968,
+      1.1846130419999952,
+      1.2109867499999893,
+      1.1883466250000083,
+      1.1829031250000241,
+      1.1863982499999963,
+      1.18350537500001,
+      1.1970145840000157,
+      1.1836863329999971,
+      1.2061130419999984
+     ],
+     "exitCodes": [
+      0
+     ],
+     "statuses": {
+      "status": "matched",
+      "laws": {
+       "MICROBLOG-ACK-AFTER-WRITE": {
+        "status": "matched",
+        "examples": "uncalibrated",
+        "count": 0
+       },
+       "MICROBLOG-ACK-MATCHES-DELIVERY": {
+        "status": "matched",
+        "examples": "uncalibrated",
+        "count": 0
+       },
+       "MICROBLOG-REPLAY-KEEPS-ROWS": {
+        "status": "matched",
+        "examples": "uncalibrated",
+        "count": 0
+       },
+       "MICROBLOG-READ-RESPECTS-FOLLOW": {
+        "status": "matched",
+        "examples": "uncalibrated",
+        "count": 0
+       },
+       "MICROBLOG-INDEXED-POSTS-COMMITTED": {
+        "status": "matched",
+        "examples": "uncalibrated",
+        "count": 0
+       }
+      }
+     },
+     "start": 1796591148.517644
+    },
+    {
+     "spec": "microblog",
+     "variant": "C",
+     "median": 1.252378125000007,
+     "times": [
+      1.1936448749999897,
+      1.177121542000009,
+      1.1923428340000157,
+      1.1794765840000139,
+      1.179493334,
+      1.1799642499999834,
+      1.1769382499999779,
+      1.1932763750000106,
+      1.2297015000000044,
+      1.1807737919999965,
+      1.4315413749999948,
+      1.4278204999999957,
+      1.3109330000000057,
+      1.431648540999987,
+      1.7658014579999985,
+      1.417473875000013,
+      1.277075209000003,
+      1.317580042000003,
+      1.2750547500000096,
+      1.2760403330000258
+     ],
+     "exitCodes": [
+      0
+     ],
+     "statuses": {
+      "status": "matched",
+      "laws": {
+       "MICROBLOG-ACK-AFTER-WRITE": {
+        "status": "matched",
+        "examples": "matched",
+        "count": 6
+       },
+       "MICROBLOG-ACK-MATCHES-DELIVERY": {
+        "status": "matched",
+        "examples": "matched",
+        "count": 6
+       },
+       "MICROBLOG-REPLAY-KEEPS-ROWS": {
+        "status": "matched",
+        "examples": "matched",
+        "count": 6
+       },
+       "MICROBLOG-READ-RESPECTS-FOLLOW": {
+        "status": "matched",
+        "examples": "matched",
+        "count": 4
+       },
+       "MICROBLOG-INDEXED-POSTS-COMMITTED": {
+        "status": "matched",
+        "examples": "matched",
+        "count": 5
+       }
+      }
+     },
+     "start": 1796591175.639502
+    },
+    {
+     "spec": "microblog",
+     "variant": "C",
+     "median": 1.2639003540000004,
+     "times": [
+      1.2916720419999876,
+      1.3347457499999962,
+      1.2177188750000028,
+      1.3483065409999995,
+      1.6611526249999997,
+      1.377082833000003,
+      1.317075999999986,
+      1.2180311670000208,
+      1.1958662909999873,
+      1.2957184589999997,
+      1.2164765839999916,
+      1.1961816669999905,
+      1.2674794579999968,
+      1.2988448339999934,
+      1.2235250420000057,
+      1.244058458000012,
+      1.2771833330000106,
+      1.260321250000004,
+      1.2492394580000052,
+      1.2490678749999802
+     ],
+     "exitCodes": [
+      0
+     ],
+     "statuses": {
+      "status": "matched",
+      "laws": {
+       "MICROBLOG-ACK-AFTER-WRITE": {
+        "status": "matched",
+        "examples": "matched",
+        "count": 6
+       },
+       "MICROBLOG-ACK-MATCHES-DELIVERY": {
+        "status": "matched",
+        "examples": "matched",
+        "count": 6
+       },
+       "MICROBLOG-REPLAY-KEEPS-ROWS": {
+        "status": "matched",
+        "examples": "matched",
+        "count": 6
+       },
+       "MICROBLOG-READ-RESPECTS-FOLLOW": {
+        "status": "matched",
+        "examples": "matched",
+        "count": 4
+       },
+       "MICROBLOG-INDEXED-POSTS-COMMITTED": {
+        "status": "matched",
+        "examples": "matched",
+        "count": 5
+       }
+      }
+     },
+     "start": 1796591200.780432
+    },
+    {
+     "spec": "microblog",
+     "variant": "B",
+     "median": 1.3031898955000116,
+     "times": [
+      1.2179796249999981,
+      1.2408028330000036,
+      1.1857239159999722,
+      1.21570887499999,
+      1.2637500410000087,
+      1.307640125000006,
+      1.2130973749999896,
+      1.2002028750000022,
+      1.2018437920000054,
+      1.2336687909999853,
+      1.3208296249999876,
+      1.2987396660000172,
+      1.3106433330000016,
+      1.314422833000009,
+      1.3558765420000043,
+      1.3285604159999878,
+      1.3354858339999964,
+      1.337534667,
+      1.331666833000014,
+      1.3309306250000077
+     ],
+     "exitCodes": [
+      0
+     ],
+     "statuses": {
+      "status": "matched",
+      "laws": {
+       "MICROBLOG-ACK-AFTER-WRITE": {
+        "status": "matched",
+        "examples": "uncalibrated",
+        "count": 0
+       },
+       "MICROBLOG-ACK-MATCHES-DELIVERY": {
+        "status": "matched",
+        "examples": "uncalibrated",
+        "count": 0
+       },
+       "MICROBLOG-REPLAY-KEEPS-ROWS": {
+        "status": "matched",
+        "examples": "uncalibrated",
+        "count": 0
+       },
+       "MICROBLOG-READ-RESPECTS-FOLLOW": {
+        "status": "matched",
+        "examples": "uncalibrated",
+        "count": 0
+       },
+       "MICROBLOG-INDEXED-POSTS-COMMITTED": {
+        "status": "matched",
+        "examples": "uncalibrated",
+        "count": 0
+       }
+      }
+     },
+     "start": 1796591227.8480031
+    }
+   ],
+   "maxLoad": 11.35,
+   "used": false,
+   "perSpec": {
+    "library": {
+     "b": 0.0034733124999988263,
+     "c": 0.0035340834999999515,
+     "d": 6.077100000112523e-05,
+     "bSpread": 1.2625000010757503e-05
+    },
+    "microblog": {
+     "b": 1.2458566562500089,
+     "c": 1.2581392395000037,
+     "d": 0.012282583249994872,
+     "bSpread": 0.11466647850000555
+    }
+   },
+   "dTotal": 0.012343354249995997
+  },
+  {
+   "runs": [
+    {
+     "spec": "library",
+     "variant": "B",
+     "median": 0.0044808955000092965,
+     "times": [
+      0.004580541999985144,
+      0.0044855410000081974,
+      0.0058647080000184815,
+      0.004502542000011545,
+      0.004721791999998004,
+      0.004944416999990153,
+      0.00423737500000243,
+      0.0044762500000103955,
+      0.004467415999982904,
+      0.0044906669999988935,
+      0.004606541000015341,
+      0.004090332999993507,
+      0.004430582999987109,
+      0.004641250000020136,
+      0.0041861249999897154,
+      0.003877208000005794,
+      0.004120708000016293,
+      0.003935167000008732,
+      0.013210125000000517,
+      0.003975540999988425
+     ],
+     "exitCodes": [
+      0
+     ],
+     "statuses": {
+      "status": "matched",
+      "laws": {
+       "LIBRARY-LOAN-IS-RECORDED": {
+        "status": "matched",
+        "examples": "uncalibrated",
+        "count": 0
+       },
+       "LIBRARY-RETURN-KEEPS-RECORD": {
+        "status": "matched",
+        "examples": "uncalibrated",
+        "count": 0
+       }
+      }
+     },
+     "start": 1796591229.56974
+    },
+    {
+     "spec": "library",
+     "variant": "C",
+     "median": 0.0040334170000022596,
+     "times": [
+      0.004110208999975384,
+      0.003959541999989824,
+      0.0039813340000023345,
+      0.003939374999987422,
+      0.003945665999992798,
+      0.004206124999996064,
+      0.004270083000022851,
+      0.004085500000002185,
+      0.004110416999992594,
+      0.00374883300000306,
+      0.0035984579999990274,
+      0.011402040999996643,
+      0.0035486250000076325,
+      0.00354266700000494,
+      0.003675584000006893,
+      0.0041024999999876854,
+      0.005010084000019788,
+      0.004990291999973806,
+      0.004164915999979257,
+      0.0036479169999950045
+     ],
+     "exitCodes": [
+      0
+     ],
+     "statuses": {
+      "status": "matched",
+      "laws": {
+       "LIBRARY-LOAN-IS-RECORDED": {
+        "status": "matched",
+        "examples": "matched",
+        "count": 5
+       },
+       "LIBRARY-RETURN-KEEPS-RECORD": {
+        "status": "matched",
+        "examples": "matched",
+        "count": 4
+       }
+      }
+     },
+     "start": 1796591229.56974
+    },
+    {
+     "spec": "library",
+     "variant": "C",
+     "median": 0.003981270500005962,
+     "times": [
+      0.00395304100001681,
+      0.00395295900000292,
+      0.0039282090000085645,
+      0.004515958000013143,
+      0.0038572500000100263,
+      0.003948124999993752,
+      0.004588500000011209,
+      0.004428541999999425,
+      0.004695666999992909,
+      0.004501874999988331,
+      0.00402124999999387,
+      0.003816709000005858,
+      0.003915959000011071,
+      0.0038718750000157343,
+      0.0038371249999897827,
+      0.003571292000003723,
+      0.004009499999995114,
+      0.004171165999991899,
+      0.004272958000001381,
+      0.004112958999996863
+     ],
+     "exitCodes": [
+      0
+     ],
+     "statuses": {
+      "status": "matched",
+      "laws": {
+       "LIBRARY-LOAN-IS-RECORDED": {
+        "status": "matched",
+        "examples": "matched",
+        "count": 5
+       },
+       "LIBRARY-RETURN-KEEPS-RECORD": {
+        "status": "matched",
+        "examples": "matched",
+        "count": 4
+       }
+      }
+     },
+     "start": 1796591229.56974
+    },
+    {
+     "spec": "library",
+     "variant": "B",
+     "median": 0.003765916500000799,
+     "times": [
+      0.0039225840000085554,
+      0.003864082999996299,
+      0.003752542000000858,
+      0.003720375000000331,
+      0.0038131660000146894,
+      0.004496333999981061,
+      0.003970207999998365,
+      0.0036034580000148253,
+      0.0036179159999960575,
+      0.0037431249999997362,
+      0.0037792910000007396,
+      0.004010832999995273,
+      0.00359175000002665,
+      0.0037909159999856,
+      0.0037014170000020385,
+      0.0036921660000075462,
+      0.0035937920000037593,
+      0.0038296660000014526,
+      0.0037131670000007944,
+      0.0038533329999950183
+     ],
+     "exitCodes": [
+      0
+     ],
+     "statuses": {
+      "status": "matched",
+      "laws": {
+       "LIBRARY-LOAN-IS-RECORDED": {
+        "status": "matched",
+        "examples": "uncalibrated",
+        "count": 0
+       },
+       "LIBRARY-RETURN-KEEPS-RECORD": {
+        "status": "matched",
+        "examples": "uncalibrated",
+        "count": 0
+       }
+      }
+     },
+     "start": 1796591229.56974
+    },
+    {
+     "spec": "microblog",
+     "variant": "B",
+     "median": 1.2842570620000089,
+     "times": [
+      1.2122654579999903,
+      1.2821855830000004,
+      1.3609194590000016,
+      1.3024330419999899,
+      1.2933837920000144,
+      1.3370235419999972,
+      1.2898127920000206,
+      1.2964351659999807,
+      1.291180541999978,
+      1.3339855419999935,
+      1.2863285410000174,
+      1.2365251669999964,
+      1.2393232919999946,
+      1.3401629999999898,
+      1.2305362909999928,
+      1.2031543329999863,
+      1.2286532079999972,
+      1.2105455829999983,
+      1.278824415999992,
+      1.2132653749999918
+     ],
+     "exitCodes": [
+      0
+     ],
+     "statuses": {
+      "status": "matched",
+      "laws": {
+       "MICROBLOG-ACK-AFTER-WRITE": {
+        "status": "matched",
+        "examples": "uncalibrated",
+        "count": 0
+       },
+       "MICROBLOG-ACK-MATCHES-DELIVERY": {
+        "status": "matched",
+        "examples": "uncalibrated",
+        "count": 0
+       },
+       "MICROBLOG-REPLAY-KEEPS-ROWS": {
+        "status": "matched",
+        "examples": "uncalibrated",
+        "count": 0
+       },
+       "MICROBLOG-READ-RESPECTS-FOLLOW": {
+        "status": "matched",
+        "examples": "uncalibrated",
+        "count": 0
+       },
+       "MICROBLOG-INDEXED-POSTS-COMMITTED": {
+        "status": "matched",
+        "examples": "uncalibrated",
+        "count": 0
+       }
+      }
+     },
+     "start": 1796591254.5471098
+    },
+    {
+     "spec": "microblog",
+     "variant": "C",
+     "median": 1.1902902914999913,
+     "times": [
+      1.2014852499999904,
+      1.2009617079999941,
+      1.1764951250000024,
+      1.253235625000002,
+      1.1745967500000063,
+      1.1842625410000096,
+      1.2054538749999892,
+      1.1768983750000075,
+      1.2146312080000143,
+      1.185530166000035,
+      1.204626458000007,
+      1.1839523339999687,
+      1.187509165999984,
+      1.2035212910000155,
+      1.1836338329999876,
+      1.1867434170000024,
+      1.2067002090000187,
+      1.1846360829999867,
+      1.1930714169999987,
+      1.290737207999996
+     ],
+     "exitCodes": [
+      0
+     ],
+     "statuses": {
+      "status": "matched",
+      "laws": {
+       "MICROBLOG-ACK-AFTER-WRITE": {
+        "status": "matched",
+        "examples": "matched",
+        "count": 6
+       },
+       "MICROBLOG-ACK-MATCHES-DELIVERY": {
+        "status": "matched",
+        "examples": "matched",
+        "count": 6
+       },
+       "MICROBLOG-REPLAY-KEEPS-ROWS": {
+        "status": "matched",
+        "examples": "matched",
+        "count": 6
+       },
+       "MICROBLOG-READ-RESPECTS-FOLLOW": {
+        "status": "matched",
+        "examples": "matched",
+        "count": 4
+       },
+       "MICROBLOG-INDEXED-POSTS-COMMITTED": {
+        "status": "matched",
+        "examples": "matched",
+        "count": 5
+       }
+      }
+     },
+     "start": 1796591279.835049
+    },
+    {
+     "spec": "microblog",
+     "variant": "C",
+     "median": 1.181510645999964,
+     "times": [
+      1.1889609170000313,
+      1.1844003749999956,
+      1.1857477079999512,
+      1.1749572919999878,
+      1.1805362499999887,
+      1.1786132910000333,
+      1.1814381669999534,
+      1.1941100000000233,
+      1.1814621669999497,
+      1.1795641660000342,
+      1.1815591249999784,
+      1.1977032500000178,
+      1.1784280410000179,
+      1.2090637499999843,
+      1.1954685420000146,
+      1.179710458000045,
+      1.1750704159999827,
+      1.1744939170000066,
+      1.1939365419999604,
+      1.2115232499999706
+     ],
+     "exitCodes": [
+      0
+     ],
+     "statuses": {
+      "status": "matched",
+      "laws": {
+       "MICROBLOG-ACK-AFTER-WRITE": {
+        "status": "matched",
+        "examples": "matched",
+        "count": 6
+       },
+       "MICROBLOG-ACK-MATCHES-DELIVERY": {
+        "status": "matched",
+        "examples": "matched",
+        "count": 6
+       },
+       "MICROBLOG-REPLAY-KEEPS-ROWS": {
+        "status": "matched",
+        "examples": "matched",
+        "count": 6
+       },
+       "MICROBLOG-READ-RESPECTS-FOLLOW": {
+        "status": "matched",
+        "examples": "matched",
+        "count": 4
+       },
+       "MICROBLOG-INDEXED-POSTS-COMMITTED": {
+        "status": "matched",
+        "examples": "matched",
+        "count": 5
+       }
+      }
+     },
+     "start": 1796591304.9966688
+    },
+    {
+     "spec": "microblog",
+     "variant": "B",
+     "median": 1.1833526669999799,
+     "times": [
+      1.187826708999978,
+      1.188896624999984,
+      1.180601499999966,
+      1.179937749999965,
+      1.1777513330000033,
+      1.1819838750000145,
+      1.1755186659999595,
+      1.1796993749999842,
+      1.1753830419999645,
+      1.1838310839999622,
+      1.1795583749999992,
+      1.2097271669999827,
+      1.2100064159999988,
+      1.2360064160000093,
+      1.197062040999981,
+      1.1828742499999976,
+      1.2046555000000012,
+      1.1922534159999714,
+      1.1825495829999682,
+      1.2059179579999864
+     ],
+     "exitCodes": [
+      0
+     ],
+     "statuses": {
+      "status": "matched",
+      "laws": {
+       "MICROBLOG-ACK-AFTER-WRITE": {
+        "status": "matched",
+        "examples": "uncalibrated",
+        "count": 0
+       },
+       "MICROBLOG-ACK-MATCHES-DELIVERY": {
+        "status": "matched",
+        "examples": "uncalibrated",
+        "count": 0
+       },
+       "MICROBLOG-REPLAY-KEEPS-ROWS": {
+        "status": "matched",
+        "examples": "uncalibrated",
+        "count": 0
+       },
+       "MICROBLOG-READ-RESPECTS-FOLLOW": {
+        "status": "matched",
+        "examples": "uncalibrated",
+        "count": 0
+       },
+       "MICROBLOG-INDEXED-POSTS-COMMITTED": {
+        "status": "matched",
+        "examples": "uncalibrated",
+        "count": 0
+       }
+      }
+     },
+     "start": 1796591329.946229
+    }
+   ],
+   "maxLoad": 6.36,
+   "used": true,
+   "perSpec": {
+    "library": {
+     "b": 0.004123406000005048,
+     "c": 0.004007343750004111,
+     "d": -0.00011606225000093673,
+     "bSpread": 0.0007149790000084977
+    },
+    "microblog": {
+     "b": 1.2338048644999944,
+     "c": 1.1859004687499777,
+     "d": -0.047904395750016704,
+     "bSpread": 0.10090439500002901
+    }
+   },
+   "dTotal": -0.04802045800001764
+  }
+ ],
+ "decidedSet": 2,
+ "timing": {
+  "1": {
+   "laws": [
+    {
+     "examples": 5,
+     "id": "LIBRARY-LOAN-IS-RECORDED",
+     "maxNs": 40375,
+     "medianNs": 6834,
+     "minNs": 6542
+    },
+    {
+     "examples": 4,
+     "id": "LIBRARY-RETURN-KEEPS-RECORD",
+     "maxNs": 11500,
+     "medianNs": 7291,
+     "minNs": 7000
+    },
+    {
+     "examples": 6,
+     "id": "MICROBLOG-ACK-AFTER-WRITE",
+     "maxNs": 43875,
+     "medianNs": 26333,
+     "minNs": 25834
+    },
+    {
+     "examples": 6,
+     "id": "MICROBLOG-ACK-MATCHES-DELIVERY",
+     "maxNs": 58042,
+     "medianNs": 42834,
+     "minNs": 42333
+    },
+    {
+     "examples": 6,
+     "id": "MICROBLOG-REPLAY-KEEPS-ROWS",
+     "maxNs": 53500,
+     "medianNs": 41500,
+     "minNs": 40791
+    },
+    {
+     "examples": 4,
+     "id": "MICROBLOG-READ-RESPECTS-FOLLOW",
+     "maxNs": 33833,
+     "medianNs": 26375,
+     "minNs": 26041
+    },
+    {
+     "examples": 5,
+     "id": "MICROBLOG-INDEXED-POSTS-COMMITTED",
+     "maxNs": 27083,
+     "medianNs": 20458,
+     "minNs": 20125
+    }
+   ],
+   "plan": "0146",
+   "runs": 1000,
+   "scale": 1,
+   "totalMedianNs": 171625,
+   "warmup": 100
+  },
+  "10": {
+   "laws": [
+    {
+     "examples": 50,
+     "id": "LIBRARY-LOAN-IS-RECORDED",
+     "maxNs": 73333,
+     "medianNs": 60750,
+     "minNs": 59459
+    },
+    {
+     "examples": 40,
+     "id": "LIBRARY-RETURN-KEEPS-RECORD",
+     "maxNs": 82417,
+     "medianNs": 67208,
+     "minNs": 65584
+    },
+    {
+     "examples": 60,
+     "id": "MICROBLOG-ACK-AFTER-WRITE",
+     "maxNs": 299458,
+     "medianNs": 249208,
+     "minNs": 244250
+    },
+    {
+     "examples": 60,
+     "id": "MICROBLOG-ACK-MATCHES-DELIVERY",
+     "maxNs": 479000,
+     "medianNs": 409792,
+     "minNs": 406458
+    },
+    {
+     "examples": 60,
+     "id": "MICROBLOG-REPLAY-KEEPS-ROWS",
+     "maxNs": 538958,
+     "medianNs": 414167,
+     "minNs": 404250
+    },
+    {
+     "examples": 40,
+     "id": "MICROBLOG-READ-RESPECTS-FOLLOW",
+     "maxNs": 297458,
+     "medianNs": 257625,
+     "minNs": 256166
+    },
+    {
+     "examples": 50,
+     "id": "MICROBLOG-INDEXED-POSTS-COMMITTED",
+     "maxNs": 270041,
+     "medianNs": 203917,
+     "minNs": 190083
+    }
+   ],
+   "plan": "0146",
+   "runs": 1000,
+   "scale": 10,
+   "totalMedianNs": 1662667,
+   "warmup": 100
+  },
+  "100": {
+   "laws": [
+    {
+     "examples": 500,
+     "id": "LIBRARY-LOAN-IS-RECORDED",
+     "maxNs": 652792,
+     "medianNs": 587834,
+     "minNs": 576708
+    },
+    {
+     "examples": 400,
+     "id": "LIBRARY-RETURN-KEEPS-RECORD",
+     "maxNs": 727375,
+     "medianNs": 646917,
+     "minNs": 633917
+    },
+    {
+     "examples": 600,
+     "id": "MICROBLOG-ACK-AFTER-WRITE",
+     "maxNs": 2855584,
+     "medianNs": 2523791,
+     "minNs": 2440959
+    },
+    {
+     "examples": 600,
+     "id": "MICROBLOG-ACK-MATCHES-DELIVERY",
+     "maxNs": 5199042,
+     "medianNs": 4181333,
+     "minNs": 4032625
+    },
+    {
+     "examples": 600,
+     "id": "MICROBLOG-REPLAY-KEEPS-ROWS",
+     "maxNs": 4851458,
+     "medianNs": 4062458,
+     "minNs": 4010000
+    },
+    {
+     "examples": 400,
+     "id": "MICROBLOG-READ-RESPECTS-FOLLOW",
+     "maxNs": 2896583,
+     "medianNs": 2607042,
+     "minNs": 2565583
+    },
+    {
+     "examples": 500,
+     "id": "MICROBLOG-INDEXED-POSTS-COMMITTED",
+     "maxNs": 2174208,
+     "medianNs": 2006458,
+     "minNs": 1982333
+    }
+   ],
+   "plan": "0146",
+   "runs": 1000,
+   "scale": 100,
+   "totalMedianNs": 16615833,
+   "warmup": 100
+  }
+ }
+}
