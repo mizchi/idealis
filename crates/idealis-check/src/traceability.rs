@@ -219,8 +219,11 @@ fn report(
                     .expect("a law with a claim has an example report");
                 rule_status = rule_status.max(law_status(examples.status, laws));
                 law["examples"] = json!(examples);
-                law["derivedLimits"] =
-                    derived_limits(&model.model, &row["claims"][0]["evidence"]["verdict"]);
+                law["derivedLimits"] = derived_limits(
+                    &model.model,
+                    &rule.claims[0].check,
+                    &row["claims"][0]["evidence"]["verdict"],
+                );
             }
             row["law"] = law;
             row["status"] = json!(rule_status);
@@ -288,20 +291,29 @@ fn law_status(status: idealis_spec::LawExamplesStatus, laws: LawOptions) -> Stat
 
 /// The conditions the claim was checked under, shown beside the law's own
 /// limits so that its text is never read without them.
-fn derived_limits(model: &idealis_model::Model, verdict: &Value) -> Value {
-    let fairness: Vec<String> = model
-        .fairness
+fn derived_limits(model: &idealis_model::Model, check: &str, verdict: &Value) -> Value {
+    // A temporal claim is answered by the explicit checker under its own
+    // fairness when it overrides the model's (`conform::witness`).
+    let temporal = model
+        .temporal
+        .iter()
+        .find(|property| property.name == check);
+    let assumed = temporal
+        .and_then(|property| property.fairness.as_ref())
+        .unwrap_or(&model.fairness);
+    let fairness: Vec<String> = assumed
         .iter()
         .map(|fairness| {
             let kind = match fairness.kind {
                 idealis_model::FairnessKind::Weak => "weak",
                 idealis_model::FairnessKind::Strong => "strong",
             };
-            format!("{kind} {}", fairness.action)
+            let each = if fairness.each { "(*)" } else { "" };
+            format!("{kind} {}{each}", fairness.action)
         })
         .collect();
     json!({
-        "checker": "reference",
+        "checker": if temporal.is_some() { "explicit" } else { "reference" },
         "scope": model.scope.sizes,
         "ints": model.scope.ints.map(|(low, high)| [low, high]),
         "steps": model.scope.steps,

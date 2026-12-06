@@ -270,3 +270,62 @@ fn property_reads_separate_the_states_before_and_after_a_step() {
         None
     );
 }
+
+#[test]
+fn a_configuration_read_after_the_step_is_given_before_it() {
+    // A configuration relation does not change, so `after(staff)` reads the
+    // value given before the step and the after state does not repeat it.
+    let model = idealis_syntax::parse(&LIBRARY.replace(
+        "scope Copy = 2",
+        "rel staff: set Member\ntransition StaffReturn on giveBack { m in after(staff) }\nscope Copy = 2",
+    ))
+    .expect("model with a configuration relation");
+    assert_eq!(
+        idealis_semantics::reference::property_reads(&model, "StaffReturn"),
+        Some((["staff".to_owned()].into(), Default::default()))
+    );
+    let args = BTreeMap::from([
+        ("c".to_owned(), "Copy0".to_owned()),
+        ("m".to_owned(), "Aki".to_owned()),
+    ]);
+    let after = values(&[]);
+    for (staff, expected) in [("Aki", true), ("Ren", false)] {
+        let before = values(&[("staff", &[&[staff]])]);
+        let input = ExampleInput {
+            before: &before,
+            step: Some(ExampleStep {
+                action: "giveBack",
+                args: &args,
+                after: &after,
+            }),
+        };
+        let truth = evaluate_example(&model, "StaffReturn", &input).unwrap();
+        assert_eq!(truth.truths.get("StaffReturn"), Some(&expected), "{staff}");
+    }
+}
+
+#[test]
+fn an_atom_is_resolved_within_the_sort_it_must_belong_to() {
+    // The entity atom of A and the enum member A0 display alike.
+    let model = idealis_syntax::parse(
+        r#"
+model Clash
+entity A "an entity"
+enum E = A0 | Other
+var selected: set A
+var chosen: lone E
+init { no selected, no chosen }
+behavior pick(a: A) { update { selected = selected + a } }
+invariant NothingSelected { no selected }
+invariant NothingChosen { no chosen }
+scope A = 1
+"#,
+    )
+    .expect("model with clashing display names");
+    let entity = values(&[("selected", &[&["A0"]])]);
+    let truth = evaluate_example(&model, "NothingSelected", &state(&entity)).unwrap();
+    assert_eq!(truth.truths.get("NothingSelected"), Some(&false));
+    let member = values(&[("chosen", &[&["A0"]])]);
+    let truth = evaluate_example(&model, "NothingChosen", &state(&member)).unwrap();
+    assert_eq!(truth.truths.get("NothingChosen"), Some(&false));
+}

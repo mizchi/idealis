@@ -97,7 +97,12 @@ pub fn evaluate_example(
     let (after, bound) = match &input.step {
         None => (None, BTreeMap::new()),
         Some(step) => {
-            let after = relations(&runtime, &atoms, step.after, true).map_err(&invalid)?;
+            let mut after = relations(&runtime, &atoms, step.after, true).map_err(&invalid)?;
+            // The configuration does not change across a step.
+            for relation in &runtime.statics {
+                let name = relation.name.as_str();
+                after.insert(name, before[name].clone());
+            }
             (Some(after), bind(&runtime, &atoms, step).map_err(&invalid)?)
         }
     };
@@ -184,26 +189,34 @@ fn candidates<'m>(
     }
 }
 
-fn atom_index(runtime: &Runtime<'_>) -> BTreeMap<String, Atom> {
-    runtime
-        .universe
-        .sorts
-        .values()
-        .flatten()
-        .map(|atom| {
-            let name = match atom_data(runtime.model, &runtime.names, atom) {
-                super::Data::Atom(name) => name,
-                super::Data::Int(value) => value.to_string(),
-                other => format!("{other:?}"),
-            };
-            (name, atom.clone())
-        })
-        .collect()
+/// Atoms by display name. An entity atom and an enum member can display
+/// alike (`A0`), so a name can stand for more than one atom.
+type Atoms = BTreeMap<String, Vec<Atom>>;
+
+fn atom_index(runtime: &Runtime<'_>) -> Atoms {
+    let mut atoms = Atoms::new();
+    for atom in runtime.universe.sorts.values().flatten() {
+        let name = match atom_data(runtime.model, &runtime.names, atom) {
+            super::Data::Atom(name) => name,
+            super::Data::Int(value) => value.to_string(),
+            other => format!("{other:?}"),
+        };
+        let found = atoms.entry(name).or_default();
+        if !found.contains(atom) {
+            found.push(atom.clone());
+        }
+    }
+    atoms
 }
 
-fn atom(atoms: &BTreeMap<String, Atom>, name: &str) -> Result<Atom, String> {
-    if let Some(atom) = atoms.get(name) {
-        return Ok(atom.clone());
+/// The atom a name stands for, preferring one of the sort it must belong
+/// to; a name of no such atom is left to the sort check to reject.
+fn atom(runtime: &Runtime<'_>, atoms: &Atoms, name: &str, sort: &str) -> Result<Atom, String> {
+    if let Some(found) = atoms.get(name) {
+        let fits = found
+            .iter()
+            .find(|atom| runtime.universe.contains(sort, atom));
+        return Ok(fits.unwrap_or(&found[0]).clone());
     }
     name.parse::<i64>()
         .map(Atom::Int)
@@ -215,7 +228,7 @@ fn atom(atoms: &BTreeMap<String, Atom>, name: &str) -> Result<Atom, String> {
 /// property is left unevaluated.
 fn relations<'a>(
     runtime: &Runtime<'a>,
-    atoms: &BTreeMap<String, Atom>,
+    atoms: &Atoms,
     given: &ExampleValues,
     after: bool,
 ) -> Result<BTreeMap<&'a str, Value>, String> {
@@ -235,10 +248,11 @@ fn relations<'a>(
             values.insert(relation.name.as_str(), Value::new());
             continue;
         };
-        let arity = match relation.shape {
-            Shape::Unary { .. } => 1,
-            Shape::Binary { .. } => 2,
+        let columns: Vec<&str> = match &relation.shape {
+            Shape::Unary { sig, .. } => vec![sig],
+            Shape::Binary { from, to, .. } => vec![from, to],
         };
+        let arity = columns.len();
         let mut value = Value::new();
         for tuple in tuples {
             if tuple.len() != arity {
@@ -251,7 +265,8 @@ fn relations<'a>(
             value.insert(
                 tuple
                     .iter()
-                    .map(|name| atom(atoms, name))
+                    .zip(&columns)
+                    .map(|(name, sort)| atom(runtime, atoms, name, sort))
                     .collect::<Result<Vec<_>, _>>()
                     .map_err(|message| format!("{prefix}{}: {message}", relation.name))?,
             );
@@ -282,7 +297,7 @@ fn relations<'a>(
 
 fn bind(
     runtime: &Runtime<'_>,
-    atoms: &BTreeMap<String, Atom>,
+    atoms: &Atoms,
     step: &ExampleStep<'_>,
 ) -> Result<BTreeMap<String, Atom>, String> {
     let action = runtime
@@ -304,7 +319,7 @@ fn bind(
             .args
             .get(param)
             .ok_or_else(|| format!("{}: missing argument {param}", step.action))?;
-        let atom = atom(atoms, name)?;
+        let atom = atom(runtime, atoms, name, sort)?;
         if !runtime.universe.contains(sort, &atom) {
             return Err(format!("{}: {param} = {name} is not a {sort}", step.action));
         }
@@ -430,10 +445,12 @@ impl<'m> Walker<'m, '_> {
         if self.bound.contains(&name) {
             return;
         }
-        if self.model.relation(name).is_some() {
+        if let Some(relation) = self.model.relation(name) {
+            // A configuration relation does not change, so it is read
+            // before the step whatever the phase.
             let set = match phase {
-                Phase::Before => &mut self.reads.before,
-                Phase::After => &mut self.reads.after,
+                Phase::After if relation.var => &mut self.reads.after,
+                _ => &mut self.reads.before,
             };
             set.insert(name.to_owned());
         } else if let Some((_, body)) = self

@@ -529,8 +529,8 @@ impl Parser {
     }
 
     fn example_atom(&mut self) -> Result<String, Error> {
-        if self.peek().parse::<i64>().is_ok() {
-            return Ok(self.number()?.to_string());
+        if self.peek() == "-" || self.peek().parse::<i64>().is_ok() {
+            return Ok(self.signed()?.to_string());
         }
         self.name()
     }

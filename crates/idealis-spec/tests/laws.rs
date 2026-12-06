@@ -184,3 +184,50 @@ fn an_unformalized_law_keeps_its_reason_and_has_no_examples() {
     );
     assert!(compile_specification(&with_examples).is_err());
 }
+
+#[test]
+fn an_example_value_can_be_a_negative_integer() {
+    let source = SOURCE.replacen(
+        "state { borrower = Copy0 -> Aki, everBorrowed = none }",
+        "state { borrower = Copy0 -> Aki, everBorrowed = none, balance = -1 + 2 }",
+        1,
+    );
+    let spec = from_json(&compile_specification(&source).unwrap().to_string()).unwrap();
+    let state = spec.rules[0].law.as_ref().unwrap().examples[0]
+        .state
+        .as_ref()
+        .unwrap();
+    assert_eq!(
+        state["balance"].iter().collect::<Vec<_>>(),
+        [&vec!["-1".to_owned()], &vec!["2".to_owned()]]
+    );
+}
+
+#[test]
+fn a_law_read_from_json_needs_exactly_one_claim() {
+    // The parser refuses these; JSON written another way is checked too.
+    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let compiled = compile_specification(SOURCE).unwrap();
+    let rule = |value: &serde_json::Value| value["spec"]["rules"][0].clone();
+    let mut two = compiled.clone();
+    let claim = rule(&compiled)["claims"][0].clone();
+    let mut second = claim.clone();
+    second["check"] = serde_json::json!("RenNeverBorrows");
+    two["spec"]["rules"][0]["claims"] = serde_json::json!([claim, second]);
+    let mut in_clause = compiled.clone();
+    in_clause["spec"]["rules"][0]["claims"] = serde_json::json!([]);
+    in_clause["spec"]["rules"][0]["clauses"] = serde_json::json!([
+        {"id": "ONLY", "text": {"default": "Only clause."}, "claim": claim}
+    ]);
+    for (name, value) in [("two claims", two), ("a clause claim", in_clause)] {
+        let spec = from_json(&value.to_string()).unwrap();
+        let problems = idealis_spec::links(&spec, &root);
+        assert!(
+            problems
+                .iter()
+                .any(|problem| problem.check == "D4"
+                    && problem.message.contains("exactly one claim")),
+            "{name}: {problems:?}"
+        );
+    }
+}

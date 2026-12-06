@@ -408,6 +408,15 @@ pub fn links(spec: &Spec, root: &Path) -> Vec<Problem> {
     // D4: claims fit their checks; rules are grounded or say why not.
     let mut seen = BTreeSet::new();
     for rule in &spec.rules {
+        // A law's examples are judged by one direct claim; the parser
+        // enforces this, JSON written another way is checked here.
+        let claims = rule.all_claims().count();
+        if rule.law.is_some() && claims > 0 && (claims != 1 || rule.claims.len() != 1) {
+            problems.push(problem(
+                "D4",
+                format!("{} is a law and needs exactly one claim", rule.id),
+            ));
+        }
         if rule.all_claims().next().is_none()
             && rule.unformalized.as_deref().is_none_or(str::is_empty)
         {

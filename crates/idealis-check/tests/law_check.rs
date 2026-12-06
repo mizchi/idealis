@@ -153,3 +153,43 @@ fn calibration_is_required_only_on_request() {
     );
     assert_eq!(required["rules"][0]["status"], "unknown");
 }
+
+#[test]
+fn derived_limits_show_the_claim_s_own_fairness_and_checker() {
+    // The model has no fairness of its own; the temporal claim overrides it
+    // with one weak fairness for every argument tuple of giveBack.
+    let root = std::env::temp_dir().join(format!("law-check-temporal-{}", std::process::id()));
+    std::fs::create_dir_all(&root).unwrap();
+    let model = MODEL.replace(
+        "scope Copy = 1",
+        "leads_to LoanEventuallyReturns(c: Copy) with { weak giveBack(*) }\n  { some c.borrower }\n  { no c.borrower }\nscope Copy = 1",
+    );
+    std::fs::write(root.join("library.ideal"), model).unwrap();
+    std::fs::write(
+        root.join("spec.ideal"),
+        r#"
+specification "library" {
+  name = "Library"
+  model = "library.ideal"
+  term "copy" {
+    kind = entity
+    name = "copy"
+    description = "A copy held by the library."
+  }
+  law #LOAN-RETURNS {
+    text = "A lent copy is eventually returned."
+    authority = "docs/ideal-tutorial.md"
+    limits = "One copy."
+    terms = ["copy"]
+    claim LoanEventuallyReturns holds
+  }
+}
+"#,
+    )
+    .unwrap();
+    let report = run(&root, &["law-check", "spec.ideal"], 0);
+    let limits = &report["rules"][0]["law"]["derivedLimits"];
+    assert_eq!(limits["verdict"], "holds");
+    assert_eq!(limits["fairness"], serde_json::json!(["weak giveBack(*)"]));
+    assert_eq!(limits["checker"], "explicit");
+}
