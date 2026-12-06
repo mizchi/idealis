@@ -118,3 +118,12 @@
 - 費用の指標を、同じ仕様に対する `law-check` と `traceability` の差（例の評価だけの時間）に直した計画で測り直す。
 - `MICROBLOG-ACK-MATCHES-DELIVERY` の文と式のどちらを直すかを決める。
 - `witness`（非空虚性）、law 単位の `reviewed` と `stale`、`owns` と gap 分析は、計画の範囲外のまま。
+
+## 計測後の決定
+
+`MICROBLOG-ACK-MATCHES-DELIVERY` は式を強めた。`AckMatchesDelivery` は `(p -> delivery) in before(ackRequests) and (p -> delivery) in before(inFlight)` になった。
+
+- 変更前の式は、`queue_ack` の guard から `delivery in p.@inFlight` を外した故障版でも `holds` だった。変更後は 8手で `violated`（初回への ACK 要求の後に再配信へ進み、配信中でない Initial を ACK する）。
+- 正常版の 12項目は、参照評価器・explicit・rprob で判定が一致した。7件の law の例はすべて `matched`。
+- この故障を `tests/model-patterns/worker-microblog.test.ts` に加えた。変更前の式では失敗し、変更後は通る。
+- 上の計測（変異の分析と費用）は変更前の式で行ったもので、測り直していない。

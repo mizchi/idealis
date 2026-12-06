@@ -30,7 +30,7 @@ invariant #AckAfterWrite { acked in applied }
 invariant #IndexedPostsAreCommitted { User.entries in keys(authors) }
 
 transition #AckMatchesDelivery on #queue_ack {
-  (p -> delivery) in before(ackRequests)
+  (p -> delivery) in before(ackRequests) and (p -> delivery) in before(inFlight)
 }
 transition #ReplayKeepsRows on #timeline_apply {
   p in before(applied) implies unchanged(entries)

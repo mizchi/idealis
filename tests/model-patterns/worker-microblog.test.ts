@@ -153,6 +153,15 @@ const faults = [
     last: "queue_ack",
   },
   {
+    // Plan 0145: a law example showed the claim did not cover the in-flight match.
+    label: "AckMatchesDelivery without the in-flight match",
+    file: "queue.ideal",
+    before: "delivery in p.@inFlight, ",
+    after: "",
+    question: "AckMatchesDelivery",
+    last: "queue_ack",
+  },
+  {
     file: "timeline.ideal",
     before: "@replayed = @replayed + p",
     after:
@@ -170,7 +179,7 @@ const faults = [
 ];
 
 for (const fault of faults) {
-  test(`Workers feed detects a broken ${fault.question} across models`, async (t) => {
+  test(`Workers feed detects a broken ${fault.label ?? fault.question} across models`, async (t) => {
     const directory = await changeFragment(
       t,
       fault.file,
@@ -186,7 +195,13 @@ for (const fault of faults) {
         result.trace.commands.some(({ kind }) => kind === "queue_retry"),
       );
     }
-    if (fault.question === "AckMatchesDelivery") {
+    if (fault.label === "AckMatchesDelivery without the in-flight match") {
+      assert.deepEqual(
+        result.trace.commands.slice(-2).map(({ kind }) => kind),
+        ["queue_retry", "queue_ack"],
+      );
+      assert.equal(result.trace.commands.at(-1)?.delivery, "Initial");
+    } else if (fault.question === "AckMatchesDelivery") {
       assert.deepEqual(
         result.trace.commands
           .filter(({ kind }) => kind === "consumer_requestAck")
