@@ -40,7 +40,25 @@ await writeFile("model.json", stringifyFiniteModel(compiled.model, { encoding: "
 
 `parseFiniteModel`・`createFiniteModel`・`loadFiniteModel`・`checkFiniteHistories`、Rust/Wasm の `load-model` / `check-finite`、Go adapter の `LoadModel` / `CheckHistories`、`idealis model` / `idealis check`、`idealis drive --model` は version 1 と 2 のどちらも受け、読み込み後は同じ version 1 のモデルになる。範囲外の index、tuple の長さ違い、未知の field、重複 key は拒否する。`compileFiniteModel` が返す値と `stringifyFiniteModel` の既定は version 1 のまま。version 2 を読めない古い idealis は `Unsupported finite model` で拒否する。
 
-圧縮形式で減るのは、同じ操作・観測の繰り返しと、`JSON.stringify(model, null, 2)` の字下げ。state key は状態の同一性として残すので、key の長いモデルでは key が残りの大半を占める。gzip などの圧縮転送はローダーで扱わない。git は object を zlib で圧縮し、テキストの差分で保存するので、`.gz` にすると差分保存が効かなくなる。計測は `just artifact-format-eval evals/runs/artifact-format/measure.json` と [記録](../evals/runs/artifact-format/measure.json)。
+圧縮形式で減るのは、同じ操作・観測の繰り返しと、`JSON.stringify(model, null, 2)` の字下げ。state key は状態の同一性として残すので、key の長いモデルでは key が残りの大半を占める。追跡する artifact は compact の平文で置く。git は object を zlib で圧縮し、テキストの差分で保存するので、圧縮したファイルにすると差分保存が効かなくなる。計測は `just artifact-format-eval evals/runs/artifact-format/measure.json` と [記録](../evals/runs/artifact-format/measure.json)。
+
+## 追跡しない artifact を zstd で保存する
+
+git で追跡しない生成物 (照合の前に毎回 compile するもの) は、差分保存を気にせず小さくできる。`@mizchi/idealis/finite/node` は列指向に並べ替えてから zstd (既定 level 19) で圧縮する。
+
+```ts
+import { readFile, writeFile } from "node:fs/promises";
+import { decodeFiniteModel, encodeFiniteModel } from "@mizchi/idealis/finite/node";
+
+await writeFile("model.json.zst", encodeFiniteModel(compiled.model));
+const model = decodeFiniteModel(await readFile("model.json.zst"));
+```
+
+列指向 (`encodeColumnarFiniteModel`、`format: "modelt.finite-model-columnar"`) は、edge ごとの `[action, target, observation]` を action・target・observation の列に分け、target を遷移元からの差分で持つ。同じ種類の値が隣り合うので、汎用の圧縮器が効きやすい。finite model の新しい version ではなく容器の中身で、読み込むと version 1 のモデルになる。
+
+`decodeFiniteModel` は先頭のマジックバイトで zstd かを判定し、zstd・平文のどちらでも、中身が列指向・compact・expanded のどれでも読む。展開は `maxBytes` (既定 512 MiB) で止める。Node 専用 (`node:zlib`) で、Rust / Wasm / Go の読み手と `idealis` CLI は zstd を読まない。それらに渡すときは TS 側で展開してから渡す。
+
+level 19 は圧縮に時間がかかるが (状態数 5,000・edge 34,000 で約 0.15 秒)、展開の速さは level に依らない。
 
 ## artifact の出所を記録する
 

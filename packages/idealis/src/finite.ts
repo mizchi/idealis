@@ -23,7 +23,12 @@ import {
 import { isRecord } from "./trace.js";
 import { IDEALIS_VERSION } from "./version.js";
 
+export {
+  encodeColumnarFiniteModel,
+  parseColumnarFiniteModel,
+} from "./finite-columnar.js";
 export type {
+  ColumnarFiniteModel,
   CompactFiniteModel,
   FiniteModel,
   FiniteModelArtifact,

@@ -7,6 +7,7 @@ import { registerContract } from "./contract.js";
 import { registerEvalLoopContract } from "./eval-loop-contract.js";
 import { registerEvaluationContract } from "./evaluation-contract.js";
 import { registerFiniteArtifactContract } from "./finite-artifact-contract.js";
+import { registerFiniteColumnarContract } from "./finite-columnar-contract.js";
 import { registerFiniteProvenanceContract } from "./finite-provenance-contract.js";
 import { registerIntegrationContract } from "./integration-contract.js";
 import { registerModelMetaContract } from "./model-meta-contract.js";
@@ -58,6 +59,9 @@ registerFiniteArtifactContract((name, run) => {
   test(name, run);
 });
 registerFiniteProvenanceContract((name, run) => {
+  test(name, run);
+});
+registerFiniteColumnarContract((name, run) => {
   test(name, run);
 });
 registerModelMetaContract((name, run) => {
