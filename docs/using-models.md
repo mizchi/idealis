@@ -60,6 +60,36 @@ const model = decodeFiniteModel(await readFile("model.json.zst"));
 
 level 19 は圧縮に時間がかかるが (状態数 5,000・edge 34,000 で約 0.15 秒)、展開の速さは level に依らない。
 
+## artifact の出所を記録する
+
+artifact は追跡しない生成物にすることが多く、手元に残った artifact がどの idealis で、どのモデルから作られたかは artifact 自体からは読めない。`createFiniteProvenance` は artifact の隣に置く記録を作る。artifact の形式は変えないので、Rust / Wasm / Go の読み手には影響しない。
+
+```ts
+import { readFile, writeFile } from "node:fs/promises";
+import {
+  checkFiniteProvenance,
+  createFiniteProvenance,
+  parseFiniteProvenance,
+} from "@mizchi/idealis/finite";
+
+const bounds = { maxDepth: 4, maxStates: 10 };
+const sources = { "models/one-shot.ts": await readFile("models/one-shot.ts", "utf8") };
+const compiled = compileFiniteModel(model, bounds);
+const provenance = await createFiniteProvenance(compiled, { bounds, sources });
+await writeFile("model.provenance.json", JSON.stringify(provenance, null, 2));
+
+// 次の build で: 作り直しが要るか
+const check = await checkFiniteProvenance(
+  parseFiniteProvenance(JSON.parse(await readFile("model.provenance.json", "utf8"))),
+  { sources, artifact: JSON.parse(await readFile("model.json", "utf8")) },
+);
+if (check.status === "stale") console.log(check.reasons);
+```
+
+記録は `format: "modelt.finite-provenance", version: 1`。生成した idealis の版、artifact の SHA-256 (expanded と compact で同じ値)、状態数・edge 数・bounds、渡したソース文字列ごとの SHA-256 を持つ。`checkFiniteProvenance` は idealis の版の違い、ソースの変更・追加・削除、artifact の書き換えを**全部**列挙する (1 つ目で止めない)。`artifact` を省くとソースと版だけを比べる。
+
+記録できるのは `complete` の compile だけ。`bounded` と `empty` は artifact を返さないので拒否する。ソースとして何を渡すかは呼び出し側が決める。モデルが import する別ファイルを渡し忘れると、その変更は検出できない。
+
 ## compile せずにモデル名を読む
 
 モデルの隣に静的なメタデータを置くと、ファイル名とモデル名の対応表を別に持たずに済む。

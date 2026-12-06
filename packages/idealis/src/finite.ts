@@ -5,6 +5,9 @@ import type {
   FiniteModel,
   FiniteModelArtifact,
   FiniteModelEncoding,
+  FiniteProvenance,
+  FiniteProvenanceCheck,
+  FiniteProvenanceDrift,
   Model,
   PortableEncoding,
   PortableResult,
@@ -18,6 +21,7 @@ import {
   toPortableValue,
 } from "./portable-value.js";
 import { isRecord } from "./trace.js";
+import { IDEALIS_VERSION } from "./version.js";
 
 export {
   encodeColumnarFiniteModel,
@@ -29,6 +33,9 @@ export type {
   FiniteModel,
   FiniteModelArtifact,
   FiniteModelEncoding,
+  FiniteProvenance,
+  FiniteProvenanceCheck,
+  FiniteProvenanceDrift,
 } from "./contracts.js";
 
 export interface FiniteCompilation {
@@ -446,4 +453,193 @@ export const checkFiniteHistory = async (
     ...result,
     trace: { ...result.trace, format: "modelt.portable-trace" },
   };
+};
+
+const PRODUCER = Object.freeze({
+  name: "@mizchi/idealis",
+  version: IDEALIS_VERSION,
+});
+const SHA256 = /^[0-9a-f]{64}$/;
+
+const sha256 = async (text: string): Promise<string> =>
+  Array.from(
+    new Uint8Array(
+      await globalThis.crypto.subtle.digest(
+        "SHA-256",
+        new TextEncoder().encode(text),
+      ),
+    ),
+    (byte) => byte.toString(16).padStart(2, "0"),
+  ).join("");
+
+const digestSources = async (
+  sources: Readonly<Record<string, string>>,
+): Promise<Record<string, string>> => {
+  const out: Record<string, string> = {};
+  for (const name of Object.keys(sources).sort())
+    out[name] = await sha256(sources[name]!);
+  return out;
+};
+
+/**
+ * Record where a compiled artifact came from: this idealis version, the artifact's
+ * digest, whether exploration completed, and a digest of each source text.
+ * Only a complete compilation yields an artifact; bounded and empty ones are refused.
+ */
+export const createFiniteProvenance = async (
+  compilation: FiniteCompilation,
+  options: {
+    readonly bounds: ExplorationBounds;
+    readonly sources: Readonly<Record<string, string>>;
+    readonly producer?: { readonly name: string; readonly version: string };
+  },
+): Promise<FiniteProvenance> => {
+  if (compilation.status !== "complete" || !compilation.model)
+    throw new PortableCoreError(
+      "protocol",
+      `A ${compilation.status} compilation has no artifact to record`,
+    );
+  return parseFiniteProvenance({
+    format: "modelt.finite-provenance",
+    version: 1,
+    producer: { ...(options.producer ?? PRODUCER) },
+    artifact: {
+      name: compilation.model.name,
+      sha256: await sha256(stringifyFiniteModel(compilation.model)),
+    },
+    compilation: {
+      states: compilation.states,
+      edges: compilation.edges,
+      bounds: {
+        maxDepth: options.bounds.maxDepth,
+        maxStates: options.bounds.maxStates,
+      },
+    },
+    sources: await digestSources(options.sources),
+  });
+};
+
+const provenanceText = (value: unknown, what: string): string => {
+  if (typeof value !== "string" || value === "")
+    throw new PortableCoreError(
+      "protocol",
+      `Invalid finite provenance: ${what}`,
+    );
+  return value;
+};
+
+const provenanceCount = (value: unknown, what: string): number => {
+  if (!Number.isSafeInteger(value) || (value as number) < 0)
+    throw new PortableCoreError(
+      "protocol",
+      `Invalid finite provenance: ${what}`,
+    );
+  return value as number;
+};
+
+const provenanceDigest = (value: unknown, what: string): string => {
+  if (typeof value !== "string" || !SHA256.test(value))
+    throw new PortableCoreError(
+      "protocol",
+      `Invalid finite provenance: ${what}`,
+    );
+  return value;
+};
+
+export const parseFiniteProvenance = (value: unknown): FiniteProvenance => {
+  if (
+    !isRecord(value) ||
+    value.format !== "modelt.finite-provenance" ||
+    value.version !== 1
+  )
+    throw new PortableCoreError(
+      "protocol",
+      "Unsupported finite provenance format or version",
+    );
+  const { producer, artifact, compilation, sources } = value;
+  if (
+    !isRecord(producer) ||
+    !isRecord(artifact) ||
+    !isRecord(compilation) ||
+    !isRecord(sources)
+  )
+    throw new PortableCoreError(
+      "protocol",
+      "Invalid finite provenance: missing section",
+    );
+  const bounds = compilation.bounds;
+  if (!isRecord(bounds))
+    throw new PortableCoreError(
+      "protocol",
+      "Invalid finite provenance: bounds",
+    );
+  const digests: Record<string, string> = {};
+  for (const name of Object.keys(sources).sort())
+    digests[provenanceText(name, "source name")] = provenanceDigest(
+      sources[name],
+      `source ${name}`,
+    );
+  return {
+    format: "modelt.finite-provenance",
+    version: 1,
+    producer: {
+      name: provenanceText(producer.name, "producer name"),
+      version: provenanceText(producer.version, "producer version"),
+    },
+    artifact: {
+      name: provenanceText(artifact.name, "artifact name"),
+      sha256: provenanceDigest(artifact.sha256, "artifact digest"),
+    },
+    compilation: {
+      states: provenanceCount(compilation.states, "states"),
+      edges: provenanceCount(compilation.edges, "edges"),
+      bounds: {
+        maxDepth: provenanceCount(bounds.maxDepth, "maxDepth"),
+        maxStates: provenanceCount(bounds.maxStates, "maxStates"),
+      },
+    },
+    sources: digests,
+  };
+};
+
+/**
+ * Decide whether a recorded artifact is still what compiling would produce now.
+ * Sources are compared by digest; the artifact, when given, against its recorded
+ * digest. Every drift is listed, so one cause does not hide another.
+ */
+export const checkFiniteProvenance = async (
+  recorded: FiniteProvenance,
+  current: {
+    readonly sources: Readonly<Record<string, string>>;
+    readonly artifact?: FiniteModelArtifact;
+    readonly producer?: { readonly name: string; readonly version: string };
+  },
+): Promise<FiniteProvenanceCheck> => {
+  const provenance = parseFiniteProvenance(recorded);
+  const reasons: FiniteProvenanceDrift[] = [];
+  const producer = current.producer ?? PRODUCER;
+  if (
+    provenance.producer.name !== producer.name ||
+    provenance.producer.version !== producer.version
+  )
+    reasons.push({
+      kind: "producer",
+      recorded: provenance.producer.version,
+      current: producer.version,
+    });
+  const now = await digestSources(current.sources);
+  for (const name of Object.keys(provenance.sources))
+    if (!(name in now)) reasons.push({ kind: "source-removed", name });
+    else if (now[name] !== provenance.sources[name])
+      reasons.push({ kind: "source-changed", name });
+  for (const name of Object.keys(now))
+    if (!(name in provenance.sources))
+      reasons.push({ kind: "source-added", name });
+  if (
+    current.artifact !== undefined &&
+    (await sha256(stringifyFiniteModel(current.artifact))) !==
+      provenance.artifact.sha256
+  )
+    reasons.push({ kind: "artifact" });
+  return reasons.length ? { status: "stale", reasons } : { status: "fresh" };
 };
