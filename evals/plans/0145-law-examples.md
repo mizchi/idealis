@@ -86,14 +86,14 @@ law #MICROBLOG-ACK-AFTER-WRITE {
 
 対象7件の claim の式に、次の演算子をすべての適用位置で決定的に適用する（MuAlloy の演算子を idealis の式に合わせて選んだ）。
 
-| 演算子 | 内容 |
-| --- | --- |
-| `true` | 式全体を `true` にする |
-| `drop-antecedent` | `A implies B` を `B` にする |
-| `in-eq` | `in` を `=` に、`=` を `in` にする |
-| `negate` | 原子式 1つを `not` で包む |
-| `rel-swap` | 関係名 1つを、同じ型の別の `var` に置き換える |
-| `before-after` | transition で `before(e)` を `after(e)` に、またはその逆にする |
+| 演算子            | 内容                                                           |
+| ----------------- | -------------------------------------------------------------- |
+| `true`            | 式全体を `true` にする                                         |
+| `drop-antecedent` | `A implies B` を `B` にする                                    |
+| `in-eq`           | `in` を `=` に、`=` を `in` にする                             |
+| `negate`          | 原子式 1つを `not` で包む                                      |
+| `rel-swap`        | 関係名 1つを、同じ型の別の `var` に置き換える                  |
+| `before-after`    | transition で `before(e)` を `after(e)` に、またはその逆にする |
 
 - scope 内で同値の変異は分母から外す。判定は、式が読む変数の scope 内の全 valuation（transition は状態対と引数）で、元の式と真理値が一致するかの総当たり。総当たりが 1,000,000 valuation を超える law は `equivalence-unknown` として別に数える。
 
