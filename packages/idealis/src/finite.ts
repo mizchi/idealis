@@ -19,7 +19,12 @@ import {
 } from "./portable-value.js";
 import { isRecord } from "./trace.js";
 
+export {
+  encodeColumnarFiniteModel,
+  parseColumnarFiniteModel,
+} from "./finite-columnar.js";
 export type {
+  ColumnarFiniteModel,
   CompactFiniteModel,
   FiniteModel,
   FiniteModelArtifact,

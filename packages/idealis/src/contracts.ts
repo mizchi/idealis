@@ -995,6 +995,29 @@ export interface CompactFiniteModel {
   ])[];
 }
 
+/**
+ * A storage layout for a finite model: one array per field instead of one tuple per
+ * edge, and each edge target relative to its source state. A general-purpose
+ * compressor finds the runs this lines up. It is a container payload, not a
+ * finite-model version: it loads to the same version 1 model.
+ */
+export interface ColumnarFiniteModel {
+  readonly format: "modelt.finite-model-columnar";
+  readonly version: 1;
+  readonly name: string;
+  readonly values: readonly PortableValue[];
+  readonly labels: readonly string[];
+  readonly initial: readonly (readonly [state: number, observation: number])[];
+  readonly keys: readonly string[];
+  readonly violations: readonly (readonly number[])[];
+  /** Number of outgoing edges of each state, in state order. */
+  readonly degrees: readonly number[];
+  readonly actions: readonly number[];
+  /** Target index minus source index. */
+  readonly targets: readonly number[];
+  readonly observations: readonly number[];
+}
+
 /** Either serialized form of a finite model. */
 export type FiniteModelArtifact = FiniteModel | CompactFiniteModel;
 
