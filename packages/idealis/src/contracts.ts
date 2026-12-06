@@ -1000,6 +1000,45 @@ export type FiniteModelArtifact = FiniteModel | CompactFiniteModel;
 
 export type FiniteModelEncoding = "expanded" | "compact";
 
+/**
+ * Where a finite model artifact came from, kept beside it rather than inside it,
+ * so the artifact format read by every core stays unchanged.
+ */
+export interface FiniteProvenance {
+  readonly format: "modelt.finite-provenance";
+  readonly version: 1;
+  readonly producer: { readonly name: string; readonly version: string };
+  /** SHA-256 of the expanded artifact text: one digest for either encoding. */
+  readonly artifact: { readonly name: string; readonly sha256: string };
+  /** Only a complete exploration yields an artifact, so there is no status to record. */
+  readonly compilation: {
+    readonly states: number;
+    readonly edges: number;
+    readonly bounds: { readonly maxDepth: number; readonly maxStates: number };
+  };
+  /** SHA-256 of each model source text the caller compiled from, by name. */
+  readonly sources: Readonly<Record<string, string>>;
+}
+
+export type FiniteProvenanceDrift =
+  | {
+      readonly kind: "producer";
+      readonly recorded: string;
+      readonly current: string;
+    }
+  | {
+      readonly kind: "source-changed" | "source-added" | "source-removed";
+      readonly name: string;
+    }
+  | { readonly kind: "artifact" };
+
+export type FiniteProvenanceCheck =
+  | { readonly status: "fresh" }
+  | {
+      readonly status: "stale";
+      readonly reasons: readonly FiniteProvenanceDrift[];
+    };
+
 /** JSON literal allowed in statically readable model metadata. */
 export type ModelMetaValue =
   | string
