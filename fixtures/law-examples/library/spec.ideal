@@ -17,6 +17,25 @@ specification #library {
     limits = { ja: "蔵書1冊と会員2人のモデルでの振る舞い。" }
     terms = [#copy]
     claim LoanIsRecorded holds
+    rejects "copy lent to Aki but history is empty" {
+      state { borrower = Copy0 -> Aki, everBorrowed = none }
+    }
+
+    rejects "copy lent to Ren but history is empty" {
+      state { borrower = Copy0 -> Ren, everBorrowed = none }
+    }
+
+    admits "copy on loan and recorded" {
+      state { borrower = Copy0 -> Aki, everBorrowed = Copy0 }
+    }
+
+    admits "nothing lent, nothing recorded" {
+      state { borrower = none, everBorrowed = none }
+    }
+
+    admits "returned copy stays in history" {
+      state { borrower = none, everBorrowed = Copy0 }
+    }
   }
 
   law #LIBRARY-RETURN-KEEPS-RECORD {
@@ -28,5 +47,32 @@ specification #library {
     limits = { ja: "蔵書1冊と会員2人のモデルでの振る舞い。返却の前後だけを比べる。" }
     terms = [#copy]
     claim ReturnKeepsRecord holds
+    rejects "return erases the copy from history" {
+      step giveBack(c = Copy0, m = Aki) {
+        before { borrower = Copy0 -> Aki, everBorrowed = Copy0 }
+        after { borrower = none, everBorrowed = none }
+      }
+    }
+
+    rejects "return adds the copy to history" {
+      step giveBack(c = Copy0, m = Ren) {
+        before { borrower = Copy0 -> Ren, everBorrowed = none }
+        after { borrower = none, everBorrowed = Copy0 }
+      }
+    }
+
+    rejects "history erased even though borrower unchanged" {
+      step giveBack(c = Copy0, m = Aki) {
+        before { borrower = none, everBorrowed = Copy0 }
+        after { borrower = none, everBorrowed = none }
+      }
+    }
+
+    admits "return keeps history as is" {
+      step giveBack(c = Copy0, m = Aki) {
+        before { borrower = Copy0 -> Aki, everBorrowed = Copy0 }
+        after { borrower = none, everBorrowed = Copy0 }
+      }
+    }
   }
 }
