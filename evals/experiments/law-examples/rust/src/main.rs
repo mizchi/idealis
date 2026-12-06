@@ -67,7 +67,16 @@ fn main() {
     let result = json!({"plan": "0145", "summary": summary, "laws": laws});
     let text = serde_json::to_string_pretty(&result).expect("JSON");
     match out {
-        Some(path) => std::fs::write(path, text + "\n").expect("write"),
+        // A run is never overwritten: a retry needs a new path.
+        Some(path) => {
+            use std::io::Write;
+            let mut file = std::fs::OpenOptions::new()
+                .write(true)
+                .create_new(true)
+                .open(path)
+                .unwrap_or_else(|error| panic!("{path}: {error} (results are not overwritten)"));
+            file.write_all((text + "\n").as_bytes()).expect("write");
+        }
         None => println!("{text}"),
     }
 }

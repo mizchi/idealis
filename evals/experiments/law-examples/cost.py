@@ -2,6 +2,8 @@
 
 usage: python3 evals/experiments/law-examples/cost.py <out-dir>
 
+<out-dir> must not exist yet: a run is never overwritten.
+
 Run from the repository root after release builds of
 crates/idealis-check and evals/experiments/law-examples/rust. Both binaries
 are copied to a temporary directory first, so the measured binaries stay
@@ -151,6 +153,7 @@ def measure_set(binary, prepared):
             for variant in ORDER:
                 law_check(binary, paths[variant])  # discarded
                 times, codes = [], set()
+                start = time.time()
                 for _ in range(SAMPLES):
                     seconds, code, stdout = law_check(binary, paths[variant])
                     times.append(seconds)
@@ -163,7 +166,10 @@ def measure_set(binary, prepared):
                         "times": times,
                         "exitCodes": sorted(codes),
                         "statuses": statuses(stdout),
-                        "start": watch.samples[-1]["t"] if watch.samples else None,
+                        # Wall-clock bounds of the timed executions, to
+                        # align with the load samples in load.json.
+                        "start": start,
+                        "end": time.time(),
                     }
                 )
     max_load = max(s["load1"] for s in watch.samples)
@@ -189,7 +195,8 @@ def measure_set(binary, prepared):
 
 def main():
     out = sys.argv[1]
-    os.makedirs(out, exist_ok=True)
+    # A run is never overwritten: a retry needs a new output directory.
+    os.makedirs(out)
     frozen = tempfile.mkdtemp(prefix="law-cost-bin-")
     check = shutil.copy(CHECK, os.path.join(frozen, "idealis-check"))
     evaluator = shutil.copy(EVAL, os.path.join(frozen, "idealis-law-examples-eval"))
@@ -219,7 +226,7 @@ def main():
         )
         timing[str(scale)] = json.loads(done.stdout)
 
-    with open(os.path.join(out, "load.json"), "w") as f:
+    with open(os.path.join(out, "load.json"), "x") as f:
         json.dump([s["load"] for s in sets], f, indent=1)
         f.write("\n")
     for s in sets:
@@ -235,7 +242,7 @@ def main():
         "decidedSet": decided,
         "timing": timing,
     }
-    with open(os.path.join(out, "cost.json"), "w") as f:
+    with open(os.path.join(out, "cost.json"), "x") as f:
         json.dump(result, f, indent=1)
         f.write("\n")
 

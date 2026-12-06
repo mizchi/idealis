@@ -61,7 +61,7 @@
 
 ## 計測
 
-[結果](../runs/0145-law-examples/result.json)。`idealis-law-examples-eval fixtures/law-examples/cases.json` で再生でき、再実行の出力は保存した結果とバイト単位で一致した。
+[結果](../runs/0145-law-examples/result.json)。`idealis-law-examples-eval fixtures/law-examples/cases.json` で再生でき、再実行の出力は保存した結果とバイト単位で一致した。再生は、計測した 48dbdfdb4 を別の checkout に取り出してそこで build・実行する。後の木では `AckMatchesDelivery` の式を強めたので、同じコマンドでも変異の数と外した例が変わる（[0146](0146-law-example-cost.md)）。
 
 - 対照: 7件すべてで、分析に使う例は元の式で `matched`。期待を入れ替えると全例が一致しない。原子を scope 外にすると `invalid`。
 - 同値の変異は 0件、同値の判定ができなかった変異も 0件。

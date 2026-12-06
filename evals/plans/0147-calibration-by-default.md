@@ -20,7 +20,7 @@
 
 - Red: 次のテストを先に書き、変更前に失敗することを確かめる。
   - `admits` だけの law で、`law-check` が flag なしで終了コード 3、rule の状態が `unknown`、例の状態が `uncalibrated`（`crates/idealis-check/tests/law_check.rs` の `calibration_is_required_only_on_request` を書き換える）。
-  - 例のない law で、`spec-check` と `traceability --law` も `unknown`。
+  - 例のない law で、`spec-check` と `traceability SPEC --rule ID` も `unknown`（`--law` は `law-check` だけの引数）。
   - `reachable` の claim を持つ例0件の law が `unsupported`（`crates/idealis-spec/tests/law_examples.rs`）。
   - `--require-calibration` を渡すと、未知の引数として使い方のエラー（終了コード 2）。
 - Green: 上記が通る。`just check`、`just wasm-test`、`just idealis-check-test`、`just idealis-spec-test`、`just support-check`、cargo fmt / clippy（`-D warnings`）が通る。
