@@ -53,7 +53,7 @@
 - [x] レコードのフィールドなど、更新の値を組み立てる式の内側の `if` も集計する。直接書いた分岐へのパスは分岐マップ v4、`let` から展開したパスは v3 で表す。述語内の評価は対象外。[HTTP 304 と範囲応答の回帰試験](tests/branches.rs)
 - [x] 更新グループと代入の右辺で直接連なる `if` の `then`・`else` に `expect unreachable` を書ける。`idealis-check coverage` は到達したときに経路付きで不一致を返し、予算切れは未確定にする。理由は分岐マップにも残る。[CLI の回帰試験](tests/coverage.rs)
 - [x] `idealis-check traceability` は idealis-spec の規則・節とモデルの検査を双方向に引き、期待判定と現在の証拠を返す。Markdown の本文、リンクなし、探索の未確定、モデルの違反を区別する。[自己モデルの回帰試験](tests/traceability.rs)
-- [x] `idealis-check law-check` と `spec-check` は、law の例の判定と、claim を検査した条件（scope・fairness・判定）を law の limits と並べて返す。uncalibrated は `--require-calibration` のときだけ未確定にする（0145、採用判断前）。[回帰試験](tests/law_check.rs)
+- [x] `idealis-check law-check` と `spec-check` は、law の例の判定と、claim を検査した条件（scope・fairness・判定）を law の limits と並べて返す。uncalibrated は `--require-calibration` のときだけ未確定にする（0145、0146 で採用）。[回帰試験](tests/law_check.rs)
 - [x] `idealis-check witness-step` は操作名・引数・前後状態の条件に合う遷移を探し、その操作を末尾に持つ経路を返す。到達不能、空、予算切れ、スコープ逸脱を区別する。[回帰試験](tests/witness.rs)
 - [x] `record-itf` と `replay-itf` は有限の状態観測を ITF で保存・再照合する。一致、最初の差分、記録不足や不正な操作を区別し、符号付き64ビット整数と列の順序を保持する。[CLI の回帰試験](tests/itf_replay.rs)
 - [x] 操作が0件の ITF では初期観測1件を照合する。観測がなければ入力エラーになる。[CLI の回帰試験](tests/itf_replay.rs)

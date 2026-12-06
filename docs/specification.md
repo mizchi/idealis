@@ -33,6 +33,40 @@ import { context #delivery-confirmation, term #delivery, term #timeline } from "
 
 `grounding #id` の `implementation` と `test` は、それぞれのファイルとシンボルを指します。Studio で参照をたどり、実装の振る舞いはリンクしたテストで照合します。 [microblog の実装照合](../examples/model-patterns/worker-microblog/README.md)
 
+## 規則の範囲を例で確かめる
+
+`law` は、claim を持つ規則に「出典」「前提」「扱わない範囲」と、claim が拒否すべき例・受理すべき例を持たせます。文と式が同じ範囲を述べているかは、式を読むより、具体的な状態が規則に反するかを判定するほうが確かめやすいからです。 [microblog の law](../examples/model-patterns/worker-microblog/spec.ideal)
+
+```ideal
+law #MICROBLOG-ACK-AFTER-WRITE {
+  context = #delivery-confirmation
+  text = { ja: "タイムラインへの反映処理を済ませてから配信を ACK する。" }
+  authority = { ja: "README の「ACK の呼び出し」" }
+  limits = { ja: "Queue の可視性タイムアウト切れによる二重配送は扱わない。" }
+  terms = [#delivery, #timeline]
+  claim #AckAfterWrite holds
+  rejects "反映前の ACK" { state { acked = Earlier, applied = none } }
+  admits "反映後の ACK" { state { acked = Earlier, applied = Earlier } }
+}
+```
+
+- `text`、`authority`、`limits`、`terms` と、`claim` 1件が必須です。`assumes` は任意です。
+- 例の本体は claim の種類で決まります。invariant は `state { ... }`、`transition ... on B` は `step B(arg = Atom) { before { ... } after { ... } }` です。reachable と時相性質の例は `unsupported` になります。
+- 値は `none`、原子、`->`、`+` で書きます。指定するのは、claim の式が読む関係だけです。読まない関係を書くと警告、読む関係が欠けると `invalid` になります。
+
+例はモデルの遷移を通さず、claim の式だけで判定します。guard で到達できない状態も例に書けます。
+
+| 結果          | 意味                                                                              |
+| ------------- | --------------------------------------------------------------------------------- |
+| `matched`     | `rejects` で式が偽、`admits` で式が真                                             |
+| `mismatch`    | その逆。`rejects` を他の性質だけが拒否した場合は `wrong-law` と表示する           |
+| `invalid`     | 型・scope・多重度の違反、未知の原子、読む関係の欠落、操作や引数が `on` と合わない |
+| `unsupported` | 例を評価できない性質の種類                                                        |
+
+`rejects` が1件もない law は `uncalibrated` です。既定では警告で、`--require-calibration` を付けたときだけ未確定にします。
+
+`law-check` は、例の判定に加えて、claim を検査した条件（checker、scope、整数の範囲、steps、fairness、判定）を `derivedLimits` として law の `limits` の隣に返します。人が書いた範囲と、検査で実際に確かめた範囲を並べて読むためです。例の評価の費用は 0146 で測り、7件の law の合計が 0.2 ms 程度でした。`law-check` の時間のほとんどは claim のモデル検査です。 [設計の調査](law-research.md)
+
 ## 説明と翻訳を書く
 
 短い表記は `name = { en: "Delivery", ja: "配信" }` のように書きます。連続する `#|` 行は改行を保持した一つの文字列になります。空行は `#|` だけで表せます。モデルやコンポーネントに説明を付ける場合は、ソース断片ごとに `description` を一つ置きます。
@@ -77,6 +111,7 @@ example=examples/model-patterns/worker-microblog
 "$checker" spec-index "$example/spec.ideal" '#AckAfterWrite'
 "$checker" traceability "$example/spec.ideal" --rule '#MICROBLOG-ACK-AFTER-WRITE'
 "$checker" spec-check "$example/spec.ideal" --require-integration
+"$checker" law-check "$example/spec.ideal" --law '#MICROBLOG-ACK-AFTER-WRITE'
 "$checker" text-lint "$example/spec.ideal" "$example/public.ideal"
 ```
 
@@ -84,5 +119,6 @@ example=examples/model-patterns/worker-microblog
 - `spec-index` は定義と参照のファイル・行を返します。`outgoing` はそのシンボルが参照する先、`incoming` はそのシンボルを参照する元です。同じモデル内の名前は `MODEL::NAME` でも検索できます。
 - `traceability` は一つの規則から検査結果を引きます。検査から逆引きするには `--check MODEL CHECK` を使います。
 - `spec-check` は規則全体を検査します。`--require-integration` は結合検査がない場合にエラーを返します。
+- `law-check` は law の例の判定と claim の検査条件を返します。`--law` で1件に絞れます。
 
 `just studio` で同じ仕様を開くと、**設計**から境界、用語、モデル、検査、実装・テストへ移動できます。ソースを保存すると、**差分プレビュー**で変更箇所を確認できます。 [Studio の操作](../tools/idealis-studio/README.md)
