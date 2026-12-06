@@ -658,9 +658,7 @@ impl<'scope> Arena<'scope> {
             (Scalar::Int(left), Scalar::Int(right)) => left.cmp(&right),
             _ if left == right => Ordering::Equal,
             _ => match (self.cell(left), self.cell(right)) {
-                (Ok(Cell::String(left)), Ok(Cell::String(right))) => {
-                    left.encode_utf16().cmp(right.encode_utf16())
-                }
+                (Ok(Cell::String(left)), Ok(Cell::String(right))) => utf16_order(left, right),
                 (Ok(Cell::ModelValue(left)), Ok(Cell::ModelValue(right))) => left.cmp(right),
                 (Ok(Cell::Set(left)), Ok(Cell::Set(right))) => left
                     .len()
@@ -1929,11 +1927,67 @@ impl ValueRemap {
     }
 }
 
+fn utf16_order(left: &str, right: &str) -> Ordering {
+    let common = left
+        .bytes()
+        .zip(right.bytes())
+        .take_while(|(left, right)| left == right)
+        .count();
+    let mut start = common;
+    while !left.is_char_boundary(start) {
+        start -= 1;
+    }
+    match (left[start..].chars().next(), right[start..].chars().next()) {
+        (None, None) => Ordering::Equal,
+        (None, Some(_)) => Ordering::Less,
+        (Some(_), None) => Ordering::Greater,
+        (Some(left), Some(right)) => utf16_key(left).cmp(&utf16_key(right)),
+    }
+}
+
+fn utf16_key(character: char) -> (u32, u32) {
+    let point = u32::from(character);
+    let first = if point >= 0x10000 {
+        0xd800 + ((point - 0x10000) >> 10)
+    } else {
+        point
+    };
+    (first, point)
+}
+
 #[cfg(test)]
 mod tests {
     use super::{Arena, Cell, ValueHasher};
     use crate::ir::{Expression, FoldOrder, Scalar};
     use std::hash::{Hash, Hasher};
+
+    #[test]
+    fn total_orders_strings_by_utf16_code_units() {
+        let cases = [
+            ("", "", std::cmp::Ordering::Equal),
+            ("a", "ab", std::cmp::Ordering::Less),
+            ("ab", "a", std::cmp::Ordering::Greater),
+            ("\u{e9}x", "\u{e9}y", std::cmp::Ordering::Less),
+            ("\u{ff61}", "\u{1f600}", std::cmp::Ordering::Greater),
+            ("\u{e000}", "\u{10000}", std::cmp::Ordering::Greater),
+            ("\u{d7ff}", "\u{10000}", std::cmp::Ordering::Less),
+            ("\u{1f600}", "\u{1f601}", std::cmp::Ordering::Less),
+            ("\u{10ffff}", "\u{1f600}", std::cmp::Ordering::Greater),
+            ("x\u{ffff}", "x\u{10000}y", std::cmp::Ordering::Greater),
+            ("\u{7f}", "\u{80}", std::cmp::Ordering::Less),
+        ];
+        let mut arena = Arena::new(1000);
+        for (left, right, expected) in cases {
+            let left_value = arena.string_ref(left).unwrap();
+            let right_value = arena.string_ref(right).unwrap();
+            assert_eq!(
+                arena.total(left_value, right_value),
+                expected,
+                "{left:?} against {right:?}"
+            );
+            assert_eq!(expected, left.encode_utf16().cmp(right.encode_utf16()));
+        }
+    }
 
     #[test]
     fn fold_order_visits_shared_cells_once_per_call_and_obeys_the_work_budget() {
