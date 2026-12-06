@@ -9,7 +9,8 @@ pub use refinement::{Refinement, RefinementOperand};
 use std::fmt;
 pub use structured::{Case, Sequence, ValueDomain, ValueType, Variant};
 pub use syntax::specification::{
-    Claim as SpecificationClaim, Specification, Symbol as SpecificationSymbol, parse_specification,
+    Claim as SpecificationClaim, ExampleBody, ExampleValues as SpecificationExampleValues,
+    LawExample, LawRecord, Specification, Symbol as SpecificationSymbol, parse_specification,
     parse_specification_module,
 };
 pub use syntax::vocabulary::{

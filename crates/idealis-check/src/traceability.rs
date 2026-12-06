@@ -31,7 +31,16 @@ impl Status {
     }
 }
 
-pub(crate) fn run(spec_path: &str, mut flags: &[String], workspace: bool) {
+/// What `law-check` changes in a traceability report (plan 0145).
+#[derive(Clone, Copy, Default)]
+pub(crate) struct LawOptions {
+    /// Report only rules declared as laws.
+    pub laws_only: bool,
+    /// A law with no rejecting example is not established.
+    pub require_calibration: bool,
+}
+
+pub(crate) fn run(spec_path: &str, mut flags: &[String], workspace: bool, mut laws: LawOptions) {
     let mut query = workspace.then_some(Query::All);
     let mut require_integration = false;
     let mut root = None;
@@ -41,6 +50,14 @@ pub(crate) fn run(spec_path: &str, mut flags: &[String], workspace: bool) {
         match (flag.as_str(), args) {
             ("--require-integration", rest) if workspace && !require_integration => {
                 require_integration = true;
+                flags = rest;
+            }
+            ("--law", [id, rest @ ..]) if laws.laws_only && matches!(query, Some(Query::All)) => {
+                query = Some(Query::Rule(id.strip_prefix('#').unwrap_or(id)));
+                flags = rest;
+            }
+            ("--require-calibration", rest) if workspace && !laws.require_calibration => {
+                laws.require_calibration = true;
                 flags = rest;
             }
             ("--rule", [id, rest @ ..]) if query.is_none() => {
@@ -78,6 +95,7 @@ pub(crate) fn run(spec_path: &str, mut flags: &[String], workspace: bool) {
         document,
         budget.unwrap_or_else(|| idealis_check::Budget::default().states),
         require_integration,
+        laws,
     );
     let (status, output) = result.unwrap_or_else(|error| crate::fail(&error));
     println!("{}", serde_json::to_string_pretty(&output).expect("JSON"));
@@ -93,6 +111,7 @@ fn report(
     document: Option<&str>,
     budget: usize,
     require_integration: bool,
+    laws: LawOptions,
 ) -> Result<(Status, Value), String> {
     let read =
         |path: &str| std::fs::read_to_string(path).map_err(|error| format!("{path}: {error}"));
@@ -103,7 +122,9 @@ fn report(
     let mut integration_count = 0;
     let mut models = BTreeMap::new();
     for rule in &spec.rules {
-        if matches!(query, Query::Rule(id) if id != rule.id) {
+        if matches!(query, Query::Rule(id) if id != rule.id)
+            || (laws.laws_only && rule.law.is_none())
+        {
             continue;
         }
         let mut rule_status = Status::Matched;
@@ -184,6 +205,26 @@ fn report(
         if let Some(reason) = &rule.unformalized {
             row["unformalized"] = json!(reason);
         }
+        if let Some(record) = &rule.law {
+            let mut law = json!({
+                "authority": record.authority, "assumes": record.assumes, "limits": record.limits,
+            });
+            let model = rule
+                .claims
+                .first()
+                .and_then(|claim| models.get(claim.model.as_str()))
+                .and_then(|model| model.as_ref().ok());
+            if let Some(model) = model {
+                let examples = idealis_spec::evaluate_law_examples(&model.model, rule)
+                    .expect("a law with a claim has an example report");
+                rule_status = rule_status.max(law_status(examples.status, laws));
+                law["examples"] = json!(examples);
+                law["derivedLimits"] =
+                    derived_limits(&model.model, &row["claims"][0]["evidence"]["verdict"]);
+            }
+            row["law"] = law;
+            row["status"] = json!(rule_status);
+        }
         rules.push(row);
         status = status.max(rule_status);
     }
@@ -231,6 +272,42 @@ fn locate_rule(path: &str, rendered: &str, rule: &Rule) -> Result<Value, String>
         ));
     }
     Ok(json!({"path": path, "line": line + 1}))
+}
+
+fn law_status(status: idealis_spec::LawExamplesStatus, laws: LawOptions) -> Status {
+    use idealis_spec::LawExamplesStatus as Law;
+    match status {
+        Law::Matched => Status::Matched,
+        Law::Uncalibrated if laws.require_calibration => Status::Unknown,
+        Law::Uncalibrated => Status::Matched,
+        Law::Unsupported => Status::Unknown,
+        Law::Mismatch => Status::Mismatch,
+        Law::Invalid => Status::Invalid,
+    }
+}
+
+/// The conditions the claim was checked under, shown beside the law's own
+/// limits so that its text is never read without them.
+fn derived_limits(model: &idealis_model::Model, verdict: &Value) -> Value {
+    let fairness: Vec<String> = model
+        .fairness
+        .iter()
+        .map(|fairness| {
+            let kind = match fairness.kind {
+                idealis_model::FairnessKind::Weak => "weak",
+                idealis_model::FairnessKind::Strong => "strong",
+            };
+            format!("{kind} {}", fairness.action)
+        })
+        .collect();
+    json!({
+        "checker": "reference",
+        "scope": model.scope.sizes,
+        "ints": model.scope.ints.map(|(low, high)| [low, high]),
+        "steps": model.scope.steps,
+        "fairness": fairness,
+        "verdict": verdict,
+    })
 }
 
 fn evidence(model: &idealis_model::Model, claim: &Claim, budget: usize) -> Result<Value, String> {

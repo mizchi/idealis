@@ -16,6 +16,7 @@
 - [x] 一つのモデルについて、版・モデル入力・予算を固定し、参照評価器と rprob の確定結果から採用用の意味比較を作る（0123）。
 - [x] rprob の固定ワークロードの実測を、版付きのゴール改善の入力として利用できる。事前の測定条件と評価版を照合する（0124）。
 - [x] `Grounding`: 実装の記号と、実装の結果をモデルの評価器で検査するテストの記号を宣言し、存在を検査する。最初の照合はroracleの`Status::aggregate`（0093）。
+- [x] `law` は rule に authority・assumes・limits と、claim が拒否・受理すべき状態や遷移の例を持たせる。例は claim の性質だけで評価し、他の性質だけが拒否する例を wrong-law、拒否する例のない law を uncalibrated にする（0145、採用判断前）。[構文の試験](tests/laws.rs) · [例の判定の試験](tests/law_examples.rs)
 - [x] jev-lint docsのmanifestを仕様から生成する。用語集と各crateの文書（terminology）、ruleとモデル（semantic）。答えはledgerに追記し、助言として扱う（0092）。
 
 ## 照合

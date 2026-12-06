@@ -1,0 +1,32 @@
+specification #library {
+  name = { en: "Library", ja: "図書館" }
+  model = "fixtures/law-examples/library/library.ideal"
+
+  term #copy {
+    kind = entity
+    name = { en: "copy", ja: "蔵書" }
+    description = { en: "A single copy held by the library.", ja: "図書館が所蔵する1冊。" }
+  }
+
+  law #LIBRARY-LOAN-IS-RECORDED {
+    text = {
+      en: "In every reachable state, every copy on loan is in the loan history.",
+      ja: "到達するすべての状態で、貸出中の本が履歴に載っている。",
+    }
+    authority = "docs/ideal-tutorial.md, 貸出モデルを書く"
+    limits = { ja: "蔵書1冊と会員2人のモデルでの振る舞い。" }
+    terms = [#copy]
+    claim LoanIsRecorded holds
+  }
+
+  law #LIBRARY-RETURN-KEEPS-RECORD {
+    text = {
+      en: "Returning a copy does not change the loan history.",
+      ja: "返却しても履歴が変わらない。",
+    }
+    authority = "docs/ideal-tutorial.md, 貸出モデルを書く"
+    limits = { ja: "蔵書1冊と会員2人のモデルでの振る舞い。返却の前後だけを比べる。" }
+    terms = [#copy]
+    claim ReturnKeepsRecord holds
+  }
+}

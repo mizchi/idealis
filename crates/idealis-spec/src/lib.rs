@@ -9,6 +9,7 @@
 mod adoption;
 mod clauses;
 mod comparison;
+mod laws;
 mod specification;
 mod vocabulary;
 pub use adoption::{
@@ -20,6 +21,9 @@ pub use clauses::{
 };
 pub use comparison::{
     Checker, CheckerReceipt, ComparisonPlan, ComparisonResult, compare_receipts, run_checker,
+};
+pub use laws::{
+    ExampleReport, ExampleResult, LawExamples, LawExamplesStatus, evaluate_law_examples,
 };
 pub use specification::{
     LoadedSpecification, SpecificationIndex, compile_specification, load_specification, read_spec,
@@ -96,7 +100,54 @@ pub struct Rule {
     #[serde(default)]
     pub clauses: Vec<Clause>,
     pub unformalized: Option<String>,
+    /// Present when the rule was declared as a `law` (plan 0145).
+    #[serde(default)]
+    pub law: Option<LawRecord>,
 }
+
+/// What a `law` adds to a rule (plan 0145).
+#[derive(Clone, Debug, Deserialize)]
+pub struct LawRecord {
+    /// The contract or decision the law comes from.
+    pub authority: Text,
+    /// What the law assumes about the world outside the model.
+    #[serde(default)]
+    pub assumes: Option<Text>,
+    /// What the law does not establish.
+    pub limits: Text,
+    #[serde(default)]
+    pub examples: Vec<LawExample>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize, Serialize)]
+#[serde(rename_all = "lowercase")]
+pub enum ExampleExpect {
+    /// The claim's property must be false on the example.
+    Rejects,
+    /// The claim's property must be true on the example.
+    Admits,
+}
+
+/// A state (for an invariant) or a step (for a transition).
+#[derive(Clone, Debug, Deserialize)]
+pub struct LawExample {
+    pub name: String,
+    pub expect: ExampleExpect,
+    #[serde(default)]
+    pub state: Option<ExampleValues>,
+    #[serde(default)]
+    pub step: Option<LawStep>,
+}
+
+#[derive(Clone, Debug, Deserialize)]
+pub struct LawStep {
+    pub action: String,
+    pub args: BTreeMap<String, String>,
+    pub before: ExampleValues,
+    pub after: ExampleValues,
+}
+
+pub use idealis_semantics::reference::ExampleValues;
 
 impl Rule {
     pub fn all_claims(&self) -> impl Iterator<Item = &Claim> {

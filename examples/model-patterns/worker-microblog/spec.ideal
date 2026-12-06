@@ -96,51 +96,100 @@ specification #worker-microblog {
     }
   }
 
-  rule #MICROBLOG-ACK-AFTER-WRITE {
+  law #MICROBLOG-ACK-AFTER-WRITE {
     context = #delivery-confirmation
     text = {
       en: "A delivery can be acknowledged only after the post has been applied to the timeline.",
       ja: "タイムラインへの反映処理を済ませてから配信を ACK する。",
     }
+    authority = "examples/model-patterns/worker-microblog/README.md, ACK の呼び出し"
+    limits = {
+      en:
+      #|Each post has an initial delivery and one retry; the author and the reader are fixed.
+      #|Eventual delivery, partial batch success, DLQs, timeline order and paging are not covered.
+      ja:
+      #|各投稿の配信は初回と再配信1回、投稿者 Author と読み手 Reader は固定。
+      #|配信の最終到達、バッチの部分成功、DLQ、タイムラインの表示順とページングは扱わない。
+    }
     terms = [#delivery, #timeline]
     claim #AckAfterWrite holds
   }
 
-  rule #MICROBLOG-ACK-MATCHES-DELIVERY {
+  law #MICROBLOG-ACK-MATCHES-DELIVERY {
     context = #delivery-queue
     text = {
       en: "An acknowledgement request applies only to the same post and delivery attempt.",
       ja: "ACK 要求は、同じ投稿の同じ配信試行にだけ使える。",
     }
+    authority = "examples/model-patterns/worker-microblog/README.md, ACK の呼び出し"
+    limits = {
+      en:
+      #|Each post has an initial delivery and one retry; the author and the reader are fixed.
+      #|Eventual delivery, partial batch success, DLQs, timeline order and paging are not covered.
+      #|Copies of one message ID in the queue and concurrent consumer runs are merged.
+      ja:
+      #|各投稿の配信は初回と再配信1回、投稿者 Author と読み手 Reader は固定。
+      #|配信の最終到達、バッチの部分成功、DLQ、タイムラインの表示順とページングは扱わない。
+      #|同じ ID の Queue 内の複数コピーと同時 consumer 実行は集約する。
+    }
     terms = [#delivery]
     claim #AckMatchesDelivery holds
   }
 
-  rule #MICROBLOG-REPLAY-KEEPS-ROWS {
+  law #MICROBLOG-REPLAY-KEEPS-ROWS {
     context = #timeline
     text = {
       en: "Redelivery of an already applied post leaves timeline rows unchanged.",
       ja: "反映済みの投稿を再配信しても、タイムライン行は変わらない。",
     }
+    authority = "examples/model-patterns/worker-microblog/README.md, ACK の呼び出し（論理的な投稿 ID による索引行の重複防止）"
+    limits = {
+      en:
+      #|Each post has an initial delivery and one retry; the author and the reader are fixed.
+      #|Eventual delivery, partial batch success, DLQs, timeline order and paging are not covered.
+      ja:
+      #|各投稿の配信は初回と再配信1回、投稿者 Author と読み手 Reader は固定。
+      #|配信の最終到達、バッチの部分成功、DLQ、タイムラインの表示順とページングは扱わない。
+    }
     terms = [#delivery, #timeline]
     claim #ReplayKeepsRows holds
   }
 
-  rule #MICROBLOG-READ-RESPECTS-FOLLOW {
+  law #MICROBLOG-READ-RESPECTS-FOLLOW {
     context = #timeline
     text = {
       en: "A reader cannot view a post from an author they no longer follow, even if a timeline row remains.",
       ja: "タイムライン行が残っていても、現在フォローしていない投稿者の投稿は読めない。",
     }
+    authority = "examples/model-patterns/worker-microblog/README.md, 検査する範囲・検査結果（取得時のフォロー確認）"
+    limits = {
+      en:
+      #|Each post has an initial delivery and one retry; the author and the reader are fixed.
+      #|Eventual delivery, partial batch success, DLQs, timeline order and paging are not covered.
+      #|read is an operation that returns one post.
+      ja:
+      #|各投稿の配信は初回と再配信1回、投稿者 Author と読み手 Reader は固定。
+      #|配信の最終到達、バッチの部分成功、DLQ、タイムラインの表示順とページングは扱わない。
+      #|read は1件を返す操作として扱う。
+    }
     terms = [#timeline, #follow]
     claim #ReadRespectsFollow holds
   }
 
-  rule #MICROBLOG-INDEXED-POSTS-COMMITTED {
+  law #MICROBLOG-INDEXED-POSTS-COMMITTED {
     context = #timeline
     text = {
       en: "Every timeline entry refers to a committed post.",
       ja: "タイムラインに載る投稿はすべて保存済みである。",
+    }
+    authority = "examples/model-patterns/worker-microblog/README.md, 部品（タイムラインは確定した投稿と著者を読む）"
+    limits = {
+      en:
+      #|Each post has an initial delivery and one retry; the author and the reader are fixed.
+      #|Eventual delivery, partial batch success, DLQs, timeline order and paging are not covered.
+      ja:
+      #|各投稿の配信は初回と再配信1回、投稿者 Author と読み手 Reader は固定。
+      #|配信の最終到達、バッチの部分成功、DLQ、タイムラインの表示順とページングは扱わない。
     }
     terms = [#timeline]
     claim #IndexedPostsAreCommitted holds

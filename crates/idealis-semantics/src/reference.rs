@@ -24,11 +24,16 @@ use idealis_syntax::{
 use idealis_syntax::{ValueDomain, ValueType};
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 use std::sync::OnceLock;
+mod examples;
 mod guards;
 mod history;
 use guards::GuardPlan;
 mod input;
 mod lasso;
+pub use examples::{
+    ExampleError, ExampleInput, ExampleStep, ExampleTruth, ExampleValues, evaluate_example,
+    property_reads,
+};
 pub use history::{ObservationEvent, observation_history_pair};
 pub use input::BoundCommand;
 pub use lasso::LassoError;
