@@ -43,7 +43,7 @@ rtlaはparser、rtlcはIRとcheckerとして独立している。rtla-compiler�
 cargo run --locked --manifest-path crates/rtla-compiler/Cargo.toml --example check
 ```
 
-native JSONLでは`{"version":1,"request":{"kind":"compile-tla","source":"…","config":"…"}}`が`{"kind":"compiled","program":…}`を返す。`check-tla`は同じsource/configとboundsを受け、既存の`{"kind":"safety","result":…}`を返す。既存requestとWasm ABI v1を維持し、compilerだけが解析途中でホストへ戻ることもない。
+native JSONLでは`{"version":1,"request":{"kind":"compile-tla","source":"…","config":"…"}}`が`{"kind":"compiled","program":…}`を返す。`check-tla`は同じsource/configとboundsを受け、既存の`{"kind":"safety","result":…}`を返す。省略可能な`workers`（1〜256）を指定すると、同じcompile結果を`check-safety-parallel`と同じ並列探索で検査する。省略時は従来どおり逐次で、Wasmでは`workers`を指定するとprotocol errorになる。既存requestとWasm ABI v1を維持し、compilerだけが解析途中でホストへ戻ることもない。
 
 `compileTlaSource` / `checkTlaSource`とnative/Wasm requestは`irVersion?: 1 | 2`と`syntaxVersion?: "1.7.4" | "1.8.0"`を受ける。既定IRはv1、既定の優先順位表は1.7.4。明示v2は式定義表とcall / parameter / captureを使う。文法とUnicodeは両syntaxVersionで共通で、旧SANYの構文上の不具合や廃止文法を再現しない。
 

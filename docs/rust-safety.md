@@ -57,7 +57,9 @@ workはworker専用のcreditから消費し、256 tick分を共通予算から�
 
 maxStatesとmaxDepthは全体に適用する。maxWorkも全worker共通だが、workerが重複して生成した値と、停止までの先行評価にも課金する。canonical化後の一意な新状態だけを、元の候補順でinvariant検査する。そのためwork量と予算境界での部分結果は逐次と同一とは限らない。返却するworkは上限を超えず、未処理の候補や失敗を残したcompleteを返さない。状態batchは最初64状態/taskで、生成候補数から16〜128状態へ調整する。1 taskあたり1,024候補を目標にし、task数は指定worker上限とfrontier幅に応じて選ぶ。これは1状態から生成する候補数や複合値全体への厳密なメモリ上限ではない。
 
-このrequestはnative専用。Wasmは明示的に拒否する。ブラウザ側は既存の逐次Wasmと、独立モデルを分配するpoolを使う。[方式と制約](tlc-parallel-adoption.md)を参照。
+`check-tla`も省略可能な`workers`を受ける。省略時は従来の`check`と同じ逐次経路で応答は変わらない。指定すると、同じcompile結果を`check_parallel(bounds, workers)`で検査し、範囲外の値は`check-safety-parallel`と同じprotocol errorになる。
+
+並列探索はnative専用。Wasmは`check-safety-parallel`と、`workers`を指定した`check-tla`を明示的に拒否する。ブラウザ側は既存の逐次Wasmと、独立モデルを分配するpoolを使う。[方式と制約](tlc-parallel-adoption.md)を参照。
 
 ## アクションのcoverage
 
