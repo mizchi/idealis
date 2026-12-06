@@ -74,6 +74,24 @@ mod measurements {
                 BatchSize::PerIteration,
             )
         });
+        group.bench_function("order-strings", |bencher| {
+            let mut arena = Arena::new(u64::from(u32::MAX));
+            let strings: Vec<Scalar> = (0..4096)
+                .map(|number| {
+                    arena
+                        .string(format!("request/{}/state-{number:05}", "\u{e9}".repeat(8)))
+                        .unwrap()
+                })
+                .collect();
+            bencher.iter_batched(
+                || strings.iter().rev().copied().collect::<Vec<_>>(),
+                |mut values| {
+                    values.sort_by(|left, right| arena.total(*left, *right));
+                    black_box(values)
+                },
+                BatchSize::PerIteration,
+            )
+        });
         group.bench_function("except-function", |bencher| {
             bencher.iter_batched(
                 || {
