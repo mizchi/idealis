@@ -1,0 +1,290 @@
+use idealis_check::explain::{Explanation, Phase, explain_file};
+
+fn explain(source: &str) -> Vec<Explanation> {
+    let directory = std::env::temp_dir().join(format!(
+        "idealis-explain-{}-{}",
+        std::process::id(),
+        source.len()
+    ));
+    std::fs::create_dir_all(&directory).unwrap();
+    let path = directory.join(format!("{:x}.ideal", fxhash(source)));
+    std::fs::write(&path, source).unwrap();
+    explain_file(path.to_str().unwrap(), 100_000)
+}
+
+fn fxhash(text: &str) -> u64 {
+    text.bytes().fold(0xcbf29ce484222325, |hash, byte| {
+        (hash ^ u64::from(byte)).wrapping_mul(0x100000001b3)
+    })
+}
+
+fn only(source: &str) -> Explanation {
+    let mut explanations = explain(source);
+    assert_eq!(explanations.len(), 1, "{explanations:#?}");
+    explanations.remove(0)
+}
+
+const SLOT: &str = "model Booking
+data Hour = Nat where { value <= 3 }
+data Slot = { start: Hour, end: Hour } where { start.value <= end.value }
+var slot: lone Slot
+init { no slot }
+behavior book(s: Hour, e: Hour) {
+  guard { no slot GUARD }
+  update { slot = Slot { start: s, end: e } }
+}
+behavior shorten() {
+  guard { some slot, slot.end.value > slot.start.value }
+  update {
+    slot = Slot {
+      start: slot.start,
+      end: Hour(slot.end.value - 1)COMMA
+    }
+  }
+}
+reachable Shortened { slot = Slot { start: Hour(0), end: Hour(2) } }
+scope Int = 0..3, steps = 3
+";
+
+#[test]
+fn a_valid_model_has_nothing_to_explain() {
+    let source = SLOT
+        .replace(" GUARD", ", s.value <= e.value")
+        .replace("COMMA", "");
+    assert!(explain(&source).is_empty());
+}
+
+#[test]
+fn a_trailing_comma_points_at_the_comma_and_offers_its_removal() {
+    let source = SLOT
+        .replace(" GUARD", ", s.value <= e.value")
+        .replace("COMMA", ",");
+    let explanation = only(&source);
+    assert_eq!(explanation.phase, Phase::Syntax);
+    assert_eq!(explanation.code, "trailing-separator");
+    assert_eq!(explanation.line, 15);
+    assert_eq!(explanation.excerpt.trim(), "end: Hour(slot.end.value - 1),");
+    assert_eq!(
+        explanation.fixes[0].replacement.as_deref().map(str::trim),
+        Some("end: Hour(slot.end.value - 1)")
+    );
+}
+
+#[test]
+fn a_where_broken_by_parameters_names_the_type_the_behavior_and_the_path() {
+    let source = SLOT.replace(" GUARD", "").replace("COMMA", "");
+    let explanation = only(&source);
+    assert_eq!(explanation.phase, Phase::Runtime);
+    assert_eq!(explanation.code, "domain");
+    // The fix goes into the guard of `book`, on the line after its head.
+    assert_eq!(explanation.line, 7);
+    assert!(explanation.excerpt.contains("guard"));
+    let subject = explanation.subject.as_ref().unwrap();
+    assert_eq!(subject.var.as_deref(), Some("slot"));
+    assert_eq!(subject.declaration.as_deref(), Some("Slot"));
+    assert_eq!(subject.behavior.as_deref(), Some("book"));
+    assert_eq!(explanation.trace.len(), 1);
+    assert_eq!(explanation.trace[0].behavior, "book");
+}
+
+const COUNTER: &str = "model Counter
+enum Client = A | B
+var used: Client -> one Nat
+var total: one Nat
+init { used = Client -> 0, total = 0 }
+behavior call(c: Client) {
+  guard { c.used < 2 GUARD }
+  update {
+UPDATE
+  }
+}
+invariant Within { all c: Client | c.used <= 2 }
+scope Int = 0..2, steps = 6
+";
+
+const BOTH: &str = "    used = used ++ c -> (c.used + 1)\n    total = total + 1";
+
+#[test]
+fn a_comma_between_assignments_explains_the_update_layout() {
+    let source = COUNTER.replace(" GUARD", ", total < 2").replace(
+        "UPDATE",
+        "    used = used ++ c -> (c.used + 1), total = total + 1",
+    );
+    let explanation = only(&source);
+    assert_eq!(explanation.code, "update-separator");
+    assert_eq!(explanation.line, 9);
+    assert!(
+        explanation.fixes[0]
+            .replacement
+            .as_deref()
+            .unwrap()
+            .contains('\n')
+    );
+}
+
+#[test]
+fn a_let_after_an_assignment_is_moved_first() {
+    let source = COUNTER.replace(" GUARD", ", total < 2").replace(
+        "UPDATE",
+        "    total = total + 1\n    let next = c.used + 1\n    used = used ++ c -> next",
+    );
+    let explanation = only(&source);
+    assert_eq!(explanation.code, "let-order");
+    assert_eq!(explanation.line, 10);
+}
+
+#[test]
+fn an_arrow_without_parentheses_points_at_the_assignment() {
+    let source = COUNTER.replace(" GUARD", ", total < 2").replace(
+        "UPDATE",
+        "    used = used ++ c -> c.used + 1\n    total = total + 1",
+    );
+    let explanation = only(&source);
+    assert_eq!(explanation.phase, Phase::Type);
+    assert_eq!(explanation.code, "arrow-precedence");
+    assert_eq!(explanation.line, 9);
+    assert!(
+        explanation.fixes[0]
+            .replacement
+            .as_deref()
+            .unwrap()
+            .contains("c -> (c.used + 1)")
+    );
+}
+
+#[test]
+fn an_integer_leaving_the_scope_names_the_var_the_value_and_the_range() {
+    let source = COUNTER.replace(" GUARD", "").replace("UPDATE", BOTH);
+    let explanation = only(&source);
+    assert_eq!(explanation.code, "scope-exit");
+    let subject = explanation.subject.as_ref().unwrap();
+    assert_eq!(subject.var.as_deref(), Some("total"));
+    assert_eq!(subject.behavior.as_deref(), Some("call"));
+    assert_eq!(explanation.range.as_deref(), Some("0..2"));
+    assert_eq!(explanation.line, 7);
+    assert_eq!(explanation.trace.len(), 3);
+}
+
+#[test]
+fn a_second_binder_suggests_nested_quantifiers() {
+    let source = "model Access
+enum User = U1 | U2
+enum Group = G1 | G2
+var member: User -> set Group
+var admin: set Group
+init { no member, admin = G1 }
+behavior join(u: User, g: Group) {
+  guard { g not in u.member }
+  update { member = member + u -> g }
+}
+invariant NoAdmins { all u: User, g: Group | g in admin implies g not in u.member }
+scope steps = 3
+";
+    let explanation = only(source);
+    assert_eq!(explanation.code, "quantifier-binders");
+    assert!(
+        explanation.fixes[0]
+            .replacement
+            .as_deref()
+            .unwrap()
+            .contains("all u: User | all g: Group |")
+    );
+}
+
+#[test]
+fn fairness_items_are_separated_by_spaces() {
+    let source = "model Tick
+var n: one Nat
+init { n = 0 }
+behavior up() { guard { n < 2 } update { n = n + 1 } }
+behavior down() { guard { n > 0 } update { n = n - 1 } }
+leads_to Returns with { weak down, weak up } { n = 2 } { n = 0 }
+scope Int = 0..2, steps = 6
+";
+    let explanation = only(source);
+    assert_eq!(explanation.code, "fairness-separator");
+    assert!(
+        explanation.fixes[0]
+            .replacement
+            .as_deref()
+            .unwrap()
+            .contains("with { weak down weak up }")
+    );
+}
+
+const REVIEW: &str = "model Review
+enum Reviewer = R1 | R2
+variant Status = Draft | InReview(Reviewer) | Approved(Reviewer)
+var status: one Status
+init { status = INIT }
+behavior submit(r: Reviewer) { guard { is(status, Draft) } update { status = InReview(r) } }
+behavior approve() {
+  guard { is(status, InReview) }
+  update { status = APPROVE }
+}
+reachable ByR2 { status = Approved(R2) }
+scope steps = 3
+";
+
+#[test]
+fn a_payload_passed_to_a_constructor_offers_the_alternatives() {
+    let source = REVIEW
+        .replace("INIT", "Draft()")
+        .replace("APPROVE", "Approved(payload(status, InReview))");
+    let explanation = only(&source);
+    assert_eq!(explanation.code, "payload-single-value");
+    assert_eq!(explanation.line, 9);
+    assert!(explanation.fixes.len() >= 2);
+}
+
+#[test]
+fn a_bare_tag_asks_for_parentheses() {
+    let source = REVIEW.replace("INIT", "Draft").replace(
+        "APPROVE",
+        "if { status = InReview(R1) } then Approved(R1) else Approved(R2)",
+    );
+    let explanation = only(&source);
+    assert_eq!(explanation.code, "tag-parentheses");
+    assert_eq!(explanation.line, 5);
+    assert_eq!(
+        explanation.fixes[0].replacement.as_deref().map(str::trim),
+        Some("init { status = Draft() }")
+    );
+}
+
+#[test]
+fn a_lone_relation_given_a_second_value_names_the_multiplicity() {
+    let source = "model Lend
+enum Book = B1 | B2
+enum Member = M1 | M2
+var loans: Book -> lone Member
+init { no loans }
+behavior lend(b: Book, m: Member) {
+  guard { m not in b.loans }
+  update { loans = loans + b -> m }
+}
+reachable BothLent { some B1.loans and some B2.loans }
+scope steps = 3
+";
+    let explanation = only(source);
+    assert_eq!(explanation.code, "multiplicity");
+    let subject = explanation.subject.as_ref().unwrap();
+    assert_eq!(subject.var.as_deref(), Some("loans"));
+    assert_eq!(subject.declaration.as_deref(), Some("lone"));
+    assert_eq!(subject.behavior.as_deref(), Some("lend"));
+}
+
+#[test]
+fn json_and_text_share_one_explanation() {
+    let source = SLOT
+        .replace(" GUARD", ", s.value <= e.value")
+        .replace("COMMA", ",");
+    let explanation = only(&source);
+    let json = serde_json::to_value(&explanation).unwrap();
+    assert_eq!(json["code"], "trailing-separator");
+    assert_eq!(json["phase"], "syntax");
+    let text = idealis_check::explain::render_text(&[explanation]);
+    assert!(text.contains(":15:"));
+    assert!(text.contains("end: Hour(slot.end.value - 1),"));
+    assert!(text.contains("fix:"));
+}

@@ -55,6 +55,12 @@ fn main() {
         return;
     }
     if let [command, path, flags @ ..] = arguments.as_slice()
+        && command == "explain"
+    {
+        explain(path, flags);
+        return;
+    }
+    if let [command, path, flags @ ..] = arguments.as_slice()
         && command == "refinements"
     {
         check_refinements(path, flags);
@@ -887,6 +893,7 @@ const USAGE: &str = "Usage:
   idealis-check <model> [--checker auto|reference|explicit|sat|rprob|all] [--question NAME] [--max-states N] [--sat-steps N]
          [--expect holds|violated|reachable|unreachable]
   idealis-check capabilities <model>
+  idealis-check explain <model> [--format text|json] [--max-states N]
   idealis-check refinements <model> [--type NAME] [--max-work N]
   idealis-check generate <model> <target>
   idealis-check generate <project> rust|typescript|typescript-types|go|moonbit|schema --public
@@ -919,6 +926,36 @@ Model inputs: .ideal source (.model also accepted), .project.json project (.rmod
               or JSON IR (except for generate).
 Generation targets: rust, typescript, typescript-types, go, moonbit, ir, source-view, schema, states, glossary, glossary-localized, dictionary,
                     pbt-cases, pbt-typescript, pbt-go, pbt-data-cases, pbt-data-typescript, branch-map";
+
+fn explain(path: &str, flags: &[String]) {
+    let mut json = false;
+    let mut max_states = 100_000;
+    let mut flags = flags.iter();
+    while let Some(flag) = flags.next() {
+        match (flag.as_str(), flags.next().map(String::as_str)) {
+            ("--format", Some("json")) => json = true,
+            ("--format", Some("text")) => json = false,
+            ("--max-states", Some(value)) => {
+                max_states = value
+                    .parse()
+                    .unwrap_or_else(|_| fail("--max-states needs a number"));
+            }
+            _ => usage(),
+        }
+    }
+    let explanations = idealis_check::explain::explain_file(path, max_states);
+    if json {
+        println!(
+            "{}",
+            serde_json::to_string_pretty(&explanations).expect("JSON")
+        );
+    } else {
+        print!("{}", idealis_check::explain::render_text(&explanations));
+    }
+    if !explanations.is_empty() {
+        std::process::exit(1);
+    }
+}
 
 fn usage() -> ! {
     fail(USAGE)

@@ -2370,6 +2370,24 @@ pub enum Next {
     Outside(Snapshot),
 }
 
+/// Why a var of a stepped-to state is not a valid state of the model.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum FaultKind {
+    /// An integer, possibly inside a stored value, leaves the integer scope.
+    OutsideScope,
+    /// The var holds a number of values its multiplicity forbids.
+    Multiplicity(Mult),
+    /// A value of the named type breaks the type's `where` constraint.
+    Domain(String),
+}
+
+/// A var of a state that breaks the scope or its declaration.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Fault {
+    pub var: String,
+    pub kind: FaultKind,
+}
+
 /// One action instance from a state: its arguments in parameter order, and
 /// the next state when the guards hold.
 #[derive(Clone, Debug)]
@@ -2775,6 +2793,37 @@ impl<'a> Runtime<'a> {
             (true, false) => Next::Broken(Snapshot(next)),
             (true, true) => Next::State(Snapshot(next)),
         }
+    }
+
+    /// The vars of a state that leave the integer scope or break their
+    /// declaration, in declaration order: how a `Next::Outside` or
+    /// `Next::Broken` successor differs from a valid state.
+    pub fn faults(&self, state: &Snapshot) -> Vec<Fault> {
+        self.vars
+            .iter()
+            .zip(&state.0)
+            .filter_map(|(relation, value)| {
+                let shape = &relation.shape;
+                let kind = if !self.universe.in_scope(shape, value) {
+                    FaultKind::OutsideScope
+                } else if !self.universe.admits(shape, value) {
+                    FaultKind::Multiplicity(match shape {
+                        Shape::Unary { mult, .. } | Shape::Binary { mult, .. } => *mult,
+                    })
+                } else if self.model.has_refinements() && !self.universe.in_domain(shape, value) {
+                    FaultKind::Domain(match shape {
+                        Shape::Unary { sig, .. } => sig.clone(),
+                        Shape::Binary { to, .. } => to.clone(),
+                    })
+                } else {
+                    return None;
+                };
+                Some(Fault {
+                    var: relation.name.clone(),
+                    kind,
+                })
+            })
+            .collect()
     }
 
     /// The static relations' values, by name, as sets of tuples.
