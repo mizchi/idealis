@@ -102,7 +102,7 @@ leads_to LoanEventuallyReturns(c: Copy) with { weak giveBack(*) }
   { no c.borrower }
 ```
 
-`leads_to` は1冊ごとに、貸出中になった時点からいずれ借り手がいない状態に戻ることを求めます。`weak giveBack(*)` は、実行可能なままに留まる引数の組について、返却がいずれ実行されるという仮定です。
+`leads_to` は1冊ごとに、貸出中になった時点からいずれ借り手がいない状態に戻ることを求めます。引数のない性質は `leads_to Returned with { weak giveBack(*) } { some borrower } { no borrower }` のように、名前の後の `(c: Copy)` を省いて書きます。`weak giveBack(*)` は、実行可能なままに留まる引数の組について、返却がいずれ実行されるという仮定です。
 
 ```sh
 "$checker" library.ideal --checker rprob --question LoanEventuallyReturns --expect holds

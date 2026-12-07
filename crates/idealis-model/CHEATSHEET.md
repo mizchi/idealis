@@ -62,18 +62,18 @@ idealis-check witness-step examples/model-patterns/checkout/checkout.ideal captu
 
 ## 宣言と式
 
-| 書きたいもの                 | 書き方                                                                                                                                                                                                                                   |
-| ---------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| 名前と説明を持つドメイン用語 | `entity Worker "作業者"`。複数行は `description = """…"""`、翻訳は `description = { en: "…", ja: "…" }`。                                                                                                                                |
-| 個体の型                     | `sig Lock`、または説明のない `entity Lock`。個体数は `scope Lock = 1` で指定する。                                                                                                                                                       |
-| 名前の付いた個体             | `enum Carrier = Post \| Courier`。各メンバーが一つの個体になる。メンバーは1要素の集合として式に書ける（`B1.loans`、`loans.M1`、`B1 -> M1`、`B1 + B2`）。                                                                                 |
-| 複数の型をまとめる           | `type Actor = Worker + Robot`。所属する個体は各型の和になる。                                                                                                                                                                            |
-| 固定の設定・変化する状態     | `rel authorized: Lock -> set Actor`、`var holder: Lock -> lone Actor`                                                                                                                                                                    |
-| 整数と真偽値の状態           | `var attempts: one Int`、`var count: one Nat`、`var online: one Bool`。`Int` と `Nat` には `scope Int = 0..3` が要る。`Nat` は0以上で、範囲を外れる値（`Nat` の負の値を含む）になる更新は `scope_exit`                                   |
-| 多重度                       | `set` は任意個、`lone` は0か1個、`one` は1個、`some` は1個以上。二項関係では左辺の個体ごとに右辺の個数を制約する。                                                                                                                       |
-| 集合と関係の演算             | `A + B` 和、`A - B` 差、`A & B` 共通部分、`A -> B` 直積、`l.holder` join（下の「join の向き」）、`none` 空集合                                                                                                                           |
-| 集合についての条件           | `A in B` 包含、`A not in B` 包含しない、`A = B` 等値、`A != B` 非等値、`no A` 空、`some A` 1つ以上、`lone A` 0か1つ、`one A` ちょうど1つ、`#A` 集合の要素数、`#r` 二項関係の組数。`#A = 2` のような要素数の比較に `scope Int` は要らない |
-| 量化と論理                   | `all l: Lock \| 条件`、`some l: Lock \| 条件`、`not`、`and`、`or`、`implies`、`iff`                                                                                                                                                      |
+| 書きたいもの                 | 書き方                                                                                                                                                                                                                                                  |
+| ---------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 名前と説明を持つドメイン用語 | `entity Worker "作業者"`。複数行は `description = """…"""`、翻訳は `description = { en: "…", ja: "…" }`。                                                                                                                                               |
+| 個体の型                     | `sig Lock`、または説明のない `entity Lock`。個体数は `scope Lock = 1` で指定する。                                                                                                                                                                      |
+| 名前の付いた個体             | `enum Carrier = Post \| Courier`。各メンバーが一つの個体になる。メンバーは1要素の集合として式に書ける（`B1.loans`、`loans.M1`、`B1 -> M1`、`B1 + B2`）。                                                                                                |
+| 複数の型をまとめる           | `type Actor = Worker + Robot`。所属する個体は各型の和になる。                                                                                                                                                                                           |
+| 固定の設定・変化する状態     | `rel authorized: Lock -> set Actor`、`var holder: Lock -> lone Actor`                                                                                                                                                                                   |
+| 整数と真偽値の状態           | `var attempts: one Int`、`var count: one Nat`、`var online: one Bool`。`Int` と `Nat` には `scope Int = 0..3` が要る。`Nat` は0以上で、範囲を外れる値（`Nat` の負の値を含む）になる更新は `scope_exit`。初期値は `init { attempts = 0, online = true }` |
+| 多重度                       | `set` は任意個、`lone` は0か1個、`one` は1個、`some` は1個以上。二項関係では左辺の個体ごとに右辺の個数を制約する。                                                                                                                                      |
+| 集合と関係の演算             | `A + B` 和、`A - B` 差、`A & B` 共通部分、`A -> B` 直積、`l.holder` join（下の「join の向き」）、`none` 空集合                                                                                                                                          |
+| 集合についての条件           | `A in B` 包含、`A not in B` 包含しない、`A = B` 等値、`A != B` 非等値、`no A` 空、`some A` 1つ以上、`lone A` 0か1つ、`one A` ちょうど1つ、`#A` 集合の要素数、`#r` 二項関係の組数。`#A = 2` のような要素数の比較に `scope Int` は要らない                |
+| 量化と論理                   | `all l: Lock \| 条件`、`some l: Lock \| 条件`、`not`、`and`、`or`、`implies`、`iff`                                                                                                                                                                     |
 
 `P iff Q` は両方の条件の真偽が一致するときに成立する。`conflict iff some readout.Delivered and some readout.Missing` は、到着と欠落の両方が観測された場合に限って矛盾と判定する。`iff` は `implies` より弱く結合する。複数の `iff` を組み合わせるときは括弧で区切る。[配信競合](../../examples/model-patterns/subscriptions/delivery-race.ideal)
 
@@ -128,7 +128,7 @@ update {
 
 ### 宣言に反する更新
 
-`lone`・`one`・`some` に反する状態を作る更新があると、その状態には `invariant` も `reachable` も評価せず、その先も探索しない。その1歩には `transition` の性質も評価しない。違反は組み込みの問い `Declarations` が `violated` として報告する。
+`lone`・`one`・`some` に反する状態を作る更新があると、その状態には `invariant` も `reachable` も評価せず、その先も探索しない。その1歩には `transition` の性質も評価しない。違反は組み込みの問い `Declarations` が `violated` として報告する。宣言と同じ内容の `invariant`（`var loans: Book -> lone Member` に対する `all b: Book | lone b.loans`）は、宣言が守られていれば `holds`、宣言に反する更新があれば下のとおり `unknown` になり、`violated` にはならない。規則に名前を付けて残したいときに書く。
 
 探索が完全でなくなるので、範囲外（`scope_exit`）と同じく、ほかの問いの `holds` と `unreachable` は `unknown` になる。4つの検査器すべてで同じで、`diagnostics` に `declaration_violation` が付く（SAT には `depth` がない）。`violated` と `reachable` は違反より前の正しい状態で見つかった証拠なので、そのまま返す（参照評価器と rprob ではこれにも同じ診断が付く）。`leads_to` や `eventually` などの時相の問いも `unknown` になる。
 
@@ -182,7 +182,7 @@ leads_to Served with { weak toggle weak serve } { waiting } { not waiting }
 
 引数のない性質は `leads_to Served with { … } { 前件 } { 後件 }` と書く。`with` を省くとモデルの `fairness` を使い、それもなければ `with {}` と同じ。
 
-公平性の選び方: (1) 後件に必要な操作を挙げる。(2) その操作を有効にする条件を、ほかの操作が無効にできるなら `strong`、できないなら `weak`。(3) 引数ごとに起きてほしいなら `a(*)`。`a` だけだと、ほかの引数の組で起き続ければ足りる。(4) 有効にする条件を作る操作（下の `toggle`）にも公平性を付ける。
+公平性の選び方: (1) 後件に必要な操作を挙げる。(2) その操作を有効にする条件を、ほかの操作が無効にできるなら `strong`、できないなら `weak`。(3) 引数ごとに起きてほしいなら `a(*)`。`a` だけだと、ほかの引数の組で起き続ければ足りる。`strong a(*)` は `strong a` を含む（引数の組は有限なので、繰り返し有効になる組が必ずある）。`weak a(*)` は `weak a` を含まない。有効な引数の組が入れ替わり続けると、どの組もずっとは有効でないので `weak a(*)` は効かず、`weak a` は効く。同じ操作を `with` に2回挙げると型エラー（`duplicate fairness`）になる。どちらでも結果が同じなら、要件に近いほう（引数ごとの進行なら `a(*)`）を書く。(4) 有効にする条件を作る操作（下の `toggle`）にも公平性を付ける。
 
 `toggle` が起き続けると、`serve` は `open` のときだけ有効で、ずっと有効ではない。`weak serve` はずっと有効な操作にしか効かないので、`toggle` だけが起き続ける実行が反例になり、`violated`。`strong serve` にすると、有効になる機会が繰り返しあるので `serve` がいずれ起き、`holds`。`weak toggle` を外すと、`toggle` が起きずに `open = false` で止まり続ける実行があり、`strong serve` でも `violated`。
 
