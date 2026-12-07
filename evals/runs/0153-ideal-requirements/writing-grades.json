@@ -1,0 +1,754 @@
+{
+ "total": 42,
+ "expected": {
+  "queue": {
+   "NoDuplicates": "holds",
+   "ServedNotWaiting": "holds",
+   "Full": "reachable",
+   "H_Bounded": "holds",
+   "H_Unique": "holds",
+   "H_Disjoint": "holds",
+   "H_Full": "reachable",
+   "H_ServedAndWaiting": "reachable",
+   "H_JoinAppends": "holds",
+   "H_JoinOnlyNew": "holds",
+   "H_ServeNeedsSomeone": "holds",
+   "H_ServeHead": "holds",
+   "H_LeaveKeepsOrder": "holds",
+   "H_LeaveNeedsWaiting": "holds",
+   "Declarations": "holds"
+  },
+  "quota": {
+   "WithinLimit": "holds",
+   "Throttled": "reachable",
+   "H_Limit": "holds",
+   "H_BothThrottled": "reachable",
+   "H_Mixed": "reachable",
+   "EventuallyAllowed": "holds",
+   "NoFairness": "violated",
+   "H_Recovers": "holds",
+   "H_RequestCounts": "holds",
+   "H_RequestBelowLimit": "holds",
+   "H_RequestKeepsOthers": "holds",
+   "H_TickResets": "holds",
+   "Declarations": "holds"
+  },
+  "seats": {
+   "NoDoubleBooking": "holds",
+   "OneHoldPerCustomer": "holds",
+   "BothBookedBySame": "reachable",
+   "H_HeldOrBooked": "holds",
+   "H_OneHold": "holds",
+   "H_SameBoth": "reachable",
+   "H_HoldBesideBooking": "reachable",
+   "H_HoldAfterBooking": "reachable",
+   "H_HoldNeedsFree": "holds",
+   "H_HoldOnePerCustomer": "holds",
+   "H_ConfirmOwn": "holds",
+   "H_ConfirmMoves": "holds",
+   "H_ReleaseKeepsBooked": "holds",
+   "Declarations": "holds"
+  }
+ },
+ "readers": {
+  "A": {
+   "score": 42,
+   "tasks": {
+    "queue": {
+     "error": "",
+     "score": 15,
+     "questions": {
+      "NoDuplicates": {
+       "given": "holds",
+       "expected": "holds",
+       "correct": true
+      },
+      "ServedNotWaiting": {
+       "given": "holds",
+       "expected": "holds",
+       "correct": true
+      },
+      "Full": {
+       "given": "reachable",
+       "expected": "reachable",
+       "correct": true
+      },
+      "H_Bounded": {
+       "given": "holds",
+       "expected": "holds",
+       "correct": true
+      },
+      "H_Unique": {
+       "given": "holds",
+       "expected": "holds",
+       "correct": true
+      },
+      "H_Disjoint": {
+       "given": "holds",
+       "expected": "holds",
+       "correct": true
+      },
+      "H_Full": {
+       "given": "reachable",
+       "expected": "reachable",
+       "correct": true
+      },
+      "H_ServedAndWaiting": {
+       "given": "reachable",
+       "expected": "reachable",
+       "correct": true
+      },
+      "H_JoinAppends": {
+       "given": "holds",
+       "expected": "holds",
+       "correct": true
+      },
+      "H_JoinOnlyNew": {
+       "given": "holds",
+       "expected": "holds",
+       "correct": true
+      },
+      "H_ServeNeedsSomeone": {
+       "given": "holds",
+       "expected": "holds",
+       "correct": true
+      },
+      "H_ServeHead": {
+       "given": "holds",
+       "expected": "holds",
+       "correct": true
+      },
+      "H_LeaveKeepsOrder": {
+       "given": "holds",
+       "expected": "holds",
+       "correct": true
+      },
+      "H_LeaveNeedsWaiting": {
+       "given": "holds",
+       "expected": "holds",
+       "correct": true
+      },
+      "Declarations": {
+       "given": "holds",
+       "expected": "holds",
+       "correct": true
+      }
+     }
+    },
+    "quota": {
+     "error": "",
+     "score": 13,
+     "questions": {
+      "WithinLimit": {
+       "given": "holds",
+       "expected": "holds",
+       "correct": true
+      },
+      "Throttled": {
+       "given": "reachable",
+       "expected": "reachable",
+       "correct": true
+      },
+      "H_Limit": {
+       "given": "holds",
+       "expected": "holds",
+       "correct": true
+      },
+      "H_BothThrottled": {
+       "given": "reachable",
+       "expected": "reachable",
+       "correct": true
+      },
+      "H_Mixed": {
+       "given": "reachable",
+       "expected": "reachable",
+       "correct": true
+      },
+      "EventuallyAllowed": {
+       "given": "holds",
+       "expected": "holds",
+       "correct": true
+      },
+      "NoFairness": {
+       "given": "violated",
+       "expected": "violated",
+       "correct": true
+      },
+      "H_Recovers": {
+       "given": "holds",
+       "expected": "holds",
+       "correct": true
+      },
+      "H_RequestCounts": {
+       "given": "holds",
+       "expected": "holds",
+       "correct": true
+      },
+      "H_RequestBelowLimit": {
+       "given": "holds",
+       "expected": "holds",
+       "correct": true
+      },
+      "H_RequestKeepsOthers": {
+       "given": "holds",
+       "expected": "holds",
+       "correct": true
+      },
+      "H_TickResets": {
+       "given": "holds",
+       "expected": "holds",
+       "correct": true
+      },
+      "Declarations": {
+       "given": "holds",
+       "expected": "holds",
+       "correct": true
+      }
+     }
+    },
+    "seats": {
+     "error": "",
+     "score": 14,
+     "questions": {
+      "NoDoubleBooking": {
+       "given": "holds",
+       "expected": "holds",
+       "correct": true
+      },
+      "OneHoldPerCustomer": {
+       "given": "holds",
+       "expected": "holds",
+       "correct": true
+      },
+      "BothBookedBySame": {
+       "given": "reachable",
+       "expected": "reachable",
+       "correct": true
+      },
+      "H_HeldOrBooked": {
+       "given": "holds",
+       "expected": "holds",
+       "correct": true
+      },
+      "H_OneHold": {
+       "given": "holds",
+       "expected": "holds",
+       "correct": true
+      },
+      "H_SameBoth": {
+       "given": "reachable",
+       "expected": "reachable",
+       "correct": true
+      },
+      "H_HoldBesideBooking": {
+       "given": "reachable",
+       "expected": "reachable",
+       "correct": true
+      },
+      "H_HoldAfterBooking": {
+       "given": "reachable",
+       "expected": "reachable",
+       "correct": true
+      },
+      "H_HoldNeedsFree": {
+       "given": "holds",
+       "expected": "holds",
+       "correct": true
+      },
+      "H_HoldOnePerCustomer": {
+       "given": "holds",
+       "expected": "holds",
+       "correct": true
+      },
+      "H_ConfirmOwn": {
+       "given": "holds",
+       "expected": "holds",
+       "correct": true
+      },
+      "H_ConfirmMoves": {
+       "given": "holds",
+       "expected": "holds",
+       "correct": true
+      },
+      "H_ReleaseKeepsBooked": {
+       "given": "holds",
+       "expected": "holds",
+       "correct": true
+      },
+      "Declarations": {
+       "given": "holds",
+       "expected": "holds",
+       "correct": true
+      }
+     }
+    }
+   }
+  },
+  "B": {
+   "score": 42,
+   "tasks": {
+    "queue": {
+     "error": "",
+     "score": 15,
+     "questions": {
+      "NoDuplicates": {
+       "given": "holds",
+       "expected": "holds",
+       "correct": true
+      },
+      "ServedNotWaiting": {
+       "given": "holds",
+       "expected": "holds",
+       "correct": true
+      },
+      "Full": {
+       "given": "reachable",
+       "expected": "reachable",
+       "correct": true
+      },
+      "H_Bounded": {
+       "given": "holds",
+       "expected": "holds",
+       "correct": true
+      },
+      "H_Unique": {
+       "given": "holds",
+       "expected": "holds",
+       "correct": true
+      },
+      "H_Disjoint": {
+       "given": "holds",
+       "expected": "holds",
+       "correct": true
+      },
+      "H_Full": {
+       "given": "reachable",
+       "expected": "reachable",
+       "correct": true
+      },
+      "H_ServedAndWaiting": {
+       "given": "reachable",
+       "expected": "reachable",
+       "correct": true
+      },
+      "H_JoinAppends": {
+       "given": "holds",
+       "expected": "holds",
+       "correct": true
+      },
+      "H_JoinOnlyNew": {
+       "given": "holds",
+       "expected": "holds",
+       "correct": true
+      },
+      "H_ServeNeedsSomeone": {
+       "given": "holds",
+       "expected": "holds",
+       "correct": true
+      },
+      "H_ServeHead": {
+       "given": "holds",
+       "expected": "holds",
+       "correct": true
+      },
+      "H_LeaveKeepsOrder": {
+       "given": "holds",
+       "expected": "holds",
+       "correct": true
+      },
+      "H_LeaveNeedsWaiting": {
+       "given": "holds",
+       "expected": "holds",
+       "correct": true
+      },
+      "Declarations": {
+       "given": "holds",
+       "expected": "holds",
+       "correct": true
+      }
+     }
+    },
+    "quota": {
+     "error": "",
+     "score": 13,
+     "questions": {
+      "WithinLimit": {
+       "given": "holds",
+       "expected": "holds",
+       "correct": true
+      },
+      "Throttled": {
+       "given": "reachable",
+       "expected": "reachable",
+       "correct": true
+      },
+      "H_Limit": {
+       "given": "holds",
+       "expected": "holds",
+       "correct": true
+      },
+      "H_BothThrottled": {
+       "given": "reachable",
+       "expected": "reachable",
+       "correct": true
+      },
+      "H_Mixed": {
+       "given": "reachable",
+       "expected": "reachable",
+       "correct": true
+      },
+      "EventuallyAllowed": {
+       "given": "holds",
+       "expected": "holds",
+       "correct": true
+      },
+      "NoFairness": {
+       "given": "violated",
+       "expected": "violated",
+       "correct": true
+      },
+      "H_Recovers": {
+       "given": "holds",
+       "expected": "holds",
+       "correct": true
+      },
+      "H_RequestCounts": {
+       "given": "holds",
+       "expected": "holds",
+       "correct": true
+      },
+      "H_RequestBelowLimit": {
+       "given": "holds",
+       "expected": "holds",
+       "correct": true
+      },
+      "H_RequestKeepsOthers": {
+       "given": "holds",
+       "expected": "holds",
+       "correct": true
+      },
+      "H_TickResets": {
+       "given": "holds",
+       "expected": "holds",
+       "correct": true
+      },
+      "Declarations": {
+       "given": "holds",
+       "expected": "holds",
+       "correct": true
+      }
+     }
+    },
+    "seats": {
+     "error": "",
+     "score": 14,
+     "questions": {
+      "NoDoubleBooking": {
+       "given": "holds",
+       "expected": "holds",
+       "correct": true
+      },
+      "OneHoldPerCustomer": {
+       "given": "holds",
+       "expected": "holds",
+       "correct": true
+      },
+      "BothBookedBySame": {
+       "given": "reachable",
+       "expected": "reachable",
+       "correct": true
+      },
+      "H_HeldOrBooked": {
+       "given": "holds",
+       "expected": "holds",
+       "correct": true
+      },
+      "H_OneHold": {
+       "given": "holds",
+       "expected": "holds",
+       "correct": true
+      },
+      "H_SameBoth": {
+       "given": "reachable",
+       "expected": "reachable",
+       "correct": true
+      },
+      "H_HoldBesideBooking": {
+       "given": "reachable",
+       "expected": "reachable",
+       "correct": true
+      },
+      "H_HoldAfterBooking": {
+       "given": "reachable",
+       "expected": "reachable",
+       "correct": true
+      },
+      "H_HoldNeedsFree": {
+       "given": "holds",
+       "expected": "holds",
+       "correct": true
+      },
+      "H_HoldOnePerCustomer": {
+       "given": "holds",
+       "expected": "holds",
+       "correct": true
+      },
+      "H_ConfirmOwn": {
+       "given": "holds",
+       "expected": "holds",
+       "correct": true
+      },
+      "H_ConfirmMoves": {
+       "given": "holds",
+       "expected": "holds",
+       "correct": true
+      },
+      "H_ReleaseKeepsBooked": {
+       "given": "holds",
+       "expected": "holds",
+       "correct": true
+      },
+      "Declarations": {
+       "given": "holds",
+       "expected": "holds",
+       "correct": true
+      }
+     }
+    }
+   }
+  },
+  "C": {
+   "score": 42,
+   "tasks": {
+    "queue": {
+     "error": "",
+     "score": 15,
+     "questions": {
+      "NoDuplicates": {
+       "given": "holds",
+       "expected": "holds",
+       "correct": true
+      },
+      "ServedNotWaiting": {
+       "given": "holds",
+       "expected": "holds",
+       "correct": true
+      },
+      "Full": {
+       "given": "reachable",
+       "expected": "reachable",
+       "correct": true
+      },
+      "H_Bounded": {
+       "given": "holds",
+       "expected": "holds",
+       "correct": true
+      },
+      "H_Unique": {
+       "given": "holds",
+       "expected": "holds",
+       "correct": true
+      },
+      "H_Disjoint": {
+       "given": "holds",
+       "expected": "holds",
+       "correct": true
+      },
+      "H_Full": {
+       "given": "reachable",
+       "expected": "reachable",
+       "correct": true
+      },
+      "H_ServedAndWaiting": {
+       "given": "reachable",
+       "expected": "reachable",
+       "correct": true
+      },
+      "H_JoinAppends": {
+       "given": "holds",
+       "expected": "holds",
+       "correct": true
+      },
+      "H_JoinOnlyNew": {
+       "given": "holds",
+       "expected": "holds",
+       "correct": true
+      },
+      "H_ServeNeedsSomeone": {
+       "given": "holds",
+       "expected": "holds",
+       "correct": true
+      },
+      "H_ServeHead": {
+       "given": "holds",
+       "expected": "holds",
+       "correct": true
+      },
+      "H_LeaveKeepsOrder": {
+       "given": "holds",
+       "expected": "holds",
+       "correct": true
+      },
+      "H_LeaveNeedsWaiting": {
+       "given": "holds",
+       "expected": "holds",
+       "correct": true
+      },
+      "Declarations": {
+       "given": "holds",
+       "expected": "holds",
+       "correct": true
+      }
+     }
+    },
+    "quota": {
+     "error": "",
+     "score": 13,
+     "questions": {
+      "WithinLimit": {
+       "given": "holds",
+       "expected": "holds",
+       "correct": true
+      },
+      "Throttled": {
+       "given": "reachable",
+       "expected": "reachable",
+       "correct": true
+      },
+      "H_Limit": {
+       "given": "holds",
+       "expected": "holds",
+       "correct": true
+      },
+      "H_BothThrottled": {
+       "given": "reachable",
+       "expected": "reachable",
+       "correct": true
+      },
+      "H_Mixed": {
+       "given": "reachable",
+       "expected": "reachable",
+       "correct": true
+      },
+      "EventuallyAllowed": {
+       "given": "holds",
+       "expected": "holds",
+       "correct": true
+      },
+      "NoFairness": {
+       "given": "violated",
+       "expected": "violated",
+       "correct": true
+      },
+      "H_Recovers": {
+       "given": "holds",
+       "expected": "holds",
+       "correct": true
+      },
+      "H_RequestCounts": {
+       "given": "holds",
+       "expected": "holds",
+       "correct": true
+      },
+      "H_RequestBelowLimit": {
+       "given": "holds",
+       "expected": "holds",
+       "correct": true
+      },
+      "H_RequestKeepsOthers": {
+       "given": "holds",
+       "expected": "holds",
+       "correct": true
+      },
+      "H_TickResets": {
+       "given": "holds",
+       "expected": "holds",
+       "correct": true
+      },
+      "Declarations": {
+       "given": "holds",
+       "expected": "holds",
+       "correct": true
+      }
+     }
+    },
+    "seats": {
+     "error": "",
+     "score": 14,
+     "questions": {
+      "NoDoubleBooking": {
+       "given": "holds",
+       "expected": "holds",
+       "correct": true
+      },
+      "OneHoldPerCustomer": {
+       "given": "holds",
+       "expected": "holds",
+       "correct": true
+      },
+      "BothBookedBySame": {
+       "given": "reachable",
+       "expected": "reachable",
+       "correct": true
+      },
+      "H_HeldOrBooked": {
+       "given": "holds",
+       "expected": "holds",
+       "correct": true
+      },
+      "H_OneHold": {
+       "given": "holds",
+       "expected": "holds",
+       "correct": true
+      },
+      "H_SameBoth": {
+       "given": "reachable",
+       "expected": "reachable",
+       "correct": true
+      },
+      "H_HoldBesideBooking": {
+       "given": "reachable",
+       "expected": "reachable",
+       "correct": true
+      },
+      "H_HoldAfterBooking": {
+       "given": "reachable",
+       "expected": "reachable",
+       "correct": true
+      },
+      "H_HoldNeedsFree": {
+       "given": "holds",
+       "expected": "holds",
+       "correct": true
+      },
+      "H_HoldOnePerCustomer": {
+       "given": "holds",
+       "expected": "holds",
+       "correct": true
+      },
+      "H_ConfirmOwn": {
+       "given": "holds",
+       "expected": "holds",
+       "correct": true
+      },
+      "H_ConfirmMoves": {
+       "given": "holds",
+       "expected": "holds",
+       "correct": true
+      },
+      "H_ReleaseKeepsBooked": {
+       "given": "holds",
+       "expected": "holds",
+       "correct": true
+      },
+      "Declarations": {
+       "given": "holds",
+       "expected": "holds",
+       "correct": true
+      }
+     }
+    }
+   }
+  }
+ }
+}

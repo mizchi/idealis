@@ -1,0 +1,36 @@
+model Seats
+enum Seat = S1 | S2
+enum Customer = C1 | C2
+
+var held: Seat -> lone Customer
+var booked: Seat -> lone Customer
+
+init { no held, no booked }
+
+behavior hold(s: Seat, c: Customer) {
+  guard {
+    no s.held
+    no s.booked
+    no held.c
+  }
+  update { held = held + s -> c }
+}
+
+behavior confirm(s: Seat, c: Customer) {
+  guard { c in s.held }
+  update {
+    held = held - s -> c
+    booked = booked + s -> c
+  }
+}
+
+behavior release(s: Seat) {
+  guard { some s.held }
+  update { held = held - s -> s.held }
+}
+
+invariant NoDoubleBooking { no (keys(held) & keys(booked)) }
+invariant OneHoldPerCustomer { all c: Customer | lone held.c }
+reachable BothBookedBySame { some c: Customer | booked.c = Seat }
+
+scope steps = 6

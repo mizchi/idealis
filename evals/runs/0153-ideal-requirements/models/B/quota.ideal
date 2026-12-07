@@ -1,0 +1,21 @@
+model Quota
+enum Client = A | B
+
+var used: Client -> one Nat
+init { used = Client -> 0 }
+
+behavior request(c: Client) {
+  guard { c.used < 2 }
+  update { used = used ++ c -> (c.used + 1) }
+}
+
+behavior tick() {
+  update { used = Client -> 0 }
+}
+
+invariant WithinLimit { all c: Client | c.used <= 2 }
+reachable Throttled { some c: Client | c.used = 2 }
+leads_to EventuallyAllowed with { weak tick } { A.used = 2 } { A.used < 2 }
+leads_to NoFairness with {} { A.used = 2 } { A.used < 2 }
+
+scope Int = 0..2, steps = 6
