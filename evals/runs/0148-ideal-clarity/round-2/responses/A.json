@@ -1,0 +1,14 @@
+{
+  "Q1": { "answer": "holds", "reason": "受付済みなら if の then 腕で effects をそのまま代入するので、request.effects は前後で同じ。右辺は操作前の状態を読むというチートシートの記述に基づく。" },
+  "Q2": { "answer": "reachable", "reason": "deliver(First) の後に loseResponse(First) の2手で到達する。SAT でも steps = 6 の範囲に収まる（資料の記述に基づく）。" },
+  "Q3": { "answer": "holds", "reason": "初回の deliver で request -> Posted が入っており、再送で同じ組を和集合に加えても関係は変わらない。lone にも反しない。和集合の意味は資料に基づき、同じ組の重複が消えることは集合の意味からの推論。" },
+  "Q4": { "answer": "c", "reason": "再送で request に Posted と Duplicate の2値が入り lone に反する。チートシート「宣言に反する更新」によれば、その1歩では transition を評価せず探索も止め、ほかの判定はそのままで declaration_violation が付く。付くのは参照評価器と rprob と明記されており、SAT など他の検査器での扱いは資料に書かれていない。" },
+  "Q5": { "answer": "holds", "reason": "pending から外すのは finalize だけで、その前提の sent は send で delivered と同時にしか増えず、delivered は減らない。よって committed は常に pending か delivered に入る（モデルを読んだ推論）。" },
+  "Q6": { "answer": "violated", "reason": "commit 後に crash と restart を繰り返すと send(request) は offline の間に無効になり、有効であり続けないので weak send(*) では強制されない。crash には仮定がなく繰り返せる（チートシートの公平性の表に基づく）。" },
+  "Q7": { "answer": "unreachable", "reason": "pending から取り除く操作がなくなり、delivered = Request にするには両方を commit して pending に入れる必要があるので、no pending と両立しない。SAT なら bounded、参照評価器なら complete の unreachable と読んだ。" },
+  "Q8": { "answer": "holds", "reason": "sent は send でしか増えず delivered に含まれるので、未配信の要求は sent になく、online の間は send(request) が有効。weak restart で offline から必ず戻り、send は繰り返し有効になるので strong send(*) で起きる。crash が sent を消すかは結論に影響しないと推論した。" },
+  "Q9": { "answer": "holds", "reason": "Heavy が先頭の間は他の要求は grant できず、Owner は再び enqueue できない。weak release(*) で保持者が全員返却し、空き2つが保たれて grant(Heavy) が有効であり続けるので weak grant(*) で起きる（推論。semaphore/README の FIFO 版の記述とも一致）。" },
+  "Q10": { "answer": "violated", "reason": "grant に仮定がないので、全員が返却して grant(Heavy) が有効な状態で止まり続ける実行が反例になる。チートシートの「with に挙げていない操作には仮定がない」「with は置き換える」に基づく。" },
+  "Q11": { "answer": "violated", "reason": "Owner が Left を持つ状態で Heavy に grant すると free = {Right} を取り、続いて Light を enqueue・grant すると free が空なので else 腕の Right を得て、Right の保持者が2人になる。held は Client -> set Permit で逆向きの多重度はないので、宣言違反ではなく不変条件の違反になると読んだ。" },
+  "Q12": { "answer": "reachable", "reason": "初期状態で Owner が Left を持ち空きは Right の1つ。enqueue(Heavy)、enqueue(Light) の2手で waiting = [Heavy, Light] になる。one (…) を要素数1の判定と読んだ（`(` の前後の読み方は資料から確定しきれない）。" }
+}

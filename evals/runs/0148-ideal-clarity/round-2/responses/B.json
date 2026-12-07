@@ -1,0 +1,14 @@
+{
+  "Q1": { "answer": "holds", "reason": "受付済みなら `if` の then 側で `effects` をそのまま返すので `request.effects` は変わらない。更新の右辺は操作前の状態を読むという資料の記述に基づく。" },
+  "Q2": { "answer": "reachable", "reason": "`deliver(First)` の後に `loseResponse(First)` で、First が receipts にあり replies にない状態になる（2手）。資料の reachable の説明と guard の読みに基づく。" },
+  "Q3": { "answer": "holds", "reason": "受付済みの要求には既に `request -> Posted` があり、関係への `+` は和集合なので同じ組を加えても値は変わらず、`lone` にも反しない。和集合という記述からの推論で、同じ組を足しても変化しないことは資料に明記されていない。" },
+  "Q4": { "answer": "c", "reason": "2回目の deliver で要求に Posted と Duplicate の2つが付き `lone` に反する。チートシート「宣言に反する更新」によれば、その1歩では transition を評価せず、ほかの判定はそのまま `declaration_violation` 診断付きになるので `holds` と読んだ（資料に基づく。ただし選択肢の「状態に達した」と「その後は探索しない」の対応は推測）。" },
+  "Q5": { "answer": "holds", "reason": "pending から外すのは finalize だけで、その guard は sent にあること、sent に入るのは send と同時に delivered に入るときだけで delivered は減らない。`pending + delivered` が `in` より強く結合するのは結合の強さの表に基づく。" },
+  "Q6": { "answer": "violated", "reason": "crash と restart を繰り返すと send(request) は有効と無効を行き来し、有効であり続けないので weak では送信が強制されない。公平性の表（weak は有効であり続ける場合、strong は機会が繰り返しある場合）に基づくが、crash の無限反復が許されることは「with に挙げていない操作には仮定がない」からの推論。" },
+  "Q7": { "answer": "unreachable", "reason": "pending から取り除く更新が無くなり、delivered = Request には両方の要求を commit する必要があるので pending が空にならない。型名 `Request` が全要素の集合を表すことは例からの推測。" },
+  "Q8": { "answer": "holds", "reason": "sent に入るのは delivered と同時なので、pending にあって未配送の要求は sent に無く、オンラインの間は send が有効。crash/restart の反復でも有効になる機会が繰り返しあるので strong send(*) で送られる。資料の公平性の表からの推論。" },
+  "Q9": { "answer": "holds", "reason": "Heavy が先頭の間は Heavy しか grant できず、Owner は enqueue できないので、weak release で許可が返って空きが2になり、その後 grant(Heavy) が有効であり続けて weak grant(*) で実行される。semaphore/README の「弱公平性では FIFO の先頭がやがて取得できる」とも一致。" },
+  "Q10": { "answer": "violated", "reason": "with に grant が無いので grant には仮定がなく、空きがそろった後に何も起きずに止まり続ける実行が反例になる。公平性の表の「with に挙げていない操作には仮定がない」と「with はモデルの fairness を置き換える」に基づく。" },
+  "Q11": { "answer": "violated", "reason": "enqueue Heavy, enqueue Light, grant Heavy（空きの Right を取得）, grant Light（空きが無く else 側で Right）で Right の保持者が2人になり invariant の `lone held.p` に反する。held は `set` 宣言なので宣言違反ではなく invariant 違反として扱われると読んだ（推論）。" },
+  "Q12": { "answer": "reachable", "reason": "初期状態で Owner が Left を持ち空きは Right の1つ。enqueue Heavy, enqueue Light の2手で条件がそろう。`one (式)` が式の要素数がちょうど1であることを表すのは表7の前置演算子からの推測。" }
+}

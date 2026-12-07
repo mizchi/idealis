@@ -1,0 +1,50 @@
+{
+  "Q1": {
+    "answer": "holds",
+    "reason": "受付済みなら if の then 腕で effects をそのまま保つので request.effects は前後で等しい。資料（チートシートの値の if、右辺は操作前の状態を読む）に基づく。"
+  },
+  "Q2": {
+    "answer": "reachable",
+    "reason": "deliver(First) の後に loseResponse(First) で First in receipts かつ First not in replies になる（2手）。steps=6 は SAT 用で、参照評価器は全状態を探すと資料にある。"
+  },
+  "Q3": {
+    "answer": "holds",
+    "reason": "受付済みの要求には既に request -> Posted があり、同じ組を和集合で足しても関係は変わらないので unchanged が成立する。関係が組の集合で同じ組の追加が冪等である点は資料に明記がなく推測（チートシートは「別の値を足すと lone に反する」例だけ）。"
+  },
+  "Q4": {
+    "answer": "c",
+    "reason": "再送のたびに Posted と Duplicate の2値になり lone に反する。チートシート「宣言に反する更新」により、その1歩は transition を評価せず探索も止め、ほかの判定はそのままで declaration_violation 診断が付くので holds＋診断と読んだ（資料に基づく。ただし既定の検査器が参照評価器かは資料から確定できない）。"
+  },
+  "Q5": {
+    "answer": "holds",
+    "reason": "pending から外すのは finalize だけで sent が前提、sent に入るのは send で同時に delivered に入り、delivered は減らないので committed ⊆ pending + delivered が保たれる。モデルの読解による。"
+  },
+  "Q6": {
+    "answer": "violated",
+    "reason": "crash と restart を繰り返すと send は有効と無効を往復し、有効であり続けないので weak send(*) では送信が強制されない（crash には公平性がない）。チートシートの weak / strong の表に基づく。"
+  },
+  "Q7": {
+    "answer": "unreachable",
+    "reason": "pending から取り除く操作がなくなり、delivered = Request には両方の commit が必要なので no pending と両立しない。参照評価器は steps を読まず全状態を探すので完全な unreachable と読んだ。"
+  },
+  "Q8": {
+    "answer": "holds",
+    "reason": "sent ⊆ delivered は crash で sent を消さなくても保たれるので、未配達で pending の要求は offline でない限り send が有効になり、weak restart で無限に有効になる機会があるため strong send(*) で送られる。公平性の表に基づく推論。"
+  },
+  "Q9": {
+    "answer": "holds",
+    "reason": "Owner は再取得できず weak release(*) で許可を返し、後続は先頭でないので取得できず、空きが2つになれば grant(Heavy) が有効であり続け weak grant(*) で起きる。semaphore/README の「弱公平性では FIFO の先頭がやがて取得できる」とも一致。"
+  },
+  "Q10": {
+    "answer": "violated",
+    "reason": "grant に仮定がないので、空きがそろって grant(Heavy) だけが有効な状態で止まり続ける実行が反例になる。チートシートの公平性の表（with に挙げていない操作には仮定がない）に基づく。"
+  },
+  "Q11": {
+    "answer": "violated",
+    "reason": "Owner が Left を持つ間に Heavy を先頭で取得させると Right を得て、続けて Light を取得させると free が空で else 腕の Right が選ばれ Right の保持者が2人になる。held は set なので多重度違反ではなく不変条件の違反（Right の候補は else if の読みに依存）。"
+  },
+  "Q12": {
+    "answer": "reachable",
+    "reason": "初期状態で Owner が Left を持ち、enqueue(Heavy)、enqueue(Light) の2手で先頭 Heavy・Light 待機・空き1つになる。列の max=2 にも収まる。"
+  }
+}
