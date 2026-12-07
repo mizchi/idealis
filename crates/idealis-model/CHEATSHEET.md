@@ -62,19 +62,22 @@ idealis-check witness-step examples/model-patterns/checkout/checkout.ideal captu
 
 ## 宣言と式
 
-| 書きたいもの                 | 書き方                                                                                                                   |
-| ---------------------------- | ------------------------------------------------------------------------------------------------------------------------ |
-| 名前と説明を持つドメイン用語 | `entity Worker "作業者"`。複数行は `description = """…"""`、翻訳は `description = { en: "…", ja: "…" }`。                |
-| 個体の型                     | `sig Lock`、または説明のない `entity Lock`。個体数は `scope Lock = 1` で指定する。                                       |
-| 名前の付いた個体             | `enum Carrier = Post \| Courier`。各メンバーが一つの個体になる。                                                         |
-| 複数の型をまとめる           | `type Actor = Worker + Robot`。所属する個体は各型の和になる。                                                            |
-| 固定の設定・変化する状態     | `rel authorized: Lock -> set Actor`、`var holder: Lock -> lone Actor`                                                    |
-| 多重度                       | `set` は任意個、`lone` は0か1個、`one` は1個、`some` は1個以上。二項関係では左辺の個体ごとに右辺の個数を制約する。       |
-| 集合と関係の演算             | `A + B` 和、`A - B` 差、`A & B` 共通部分、`A -> B` 直積、`l.holder` join、`none` 空集合                                  |
-| 集合についての条件           | `A in B` 包含、`A not in B` 包含しない、`A = B` 等値、`A != B` 非等値、`no A` 空、`#A` 集合の要素数、`#r` 二項関係の組数 |
-| 量化と論理                   | `all l: Lock \| 条件`、`some l: Lock \| 条件`、`not`、`and`、`or`、`implies`、`iff`                                      |
+| 書きたいもの                 | 書き方                                                                                                                                                                                                 |
+| ---------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| 名前と説明を持つドメイン用語 | `entity Worker "作業者"`。複数行は `description = """…"""`、翻訳は `description = { en: "…", ja: "…" }`。                                                                                              |
+| 個体の型                     | `sig Lock`、または説明のない `entity Lock`。個体数は `scope Lock = 1` で指定する。                                                                                                                     |
+| 名前の付いた個体             | `enum Carrier = Post \| Courier`。各メンバーが一つの個体になる。                                                                                                                                       |
+| 複数の型をまとめる           | `type Actor = Worker + Robot`。所属する個体は各型の和になる。                                                                                                                                          |
+| 固定の設定・変化する状態     | `rel authorized: Lock -> set Actor`、`var holder: Lock -> lone Actor`                                                                                                                                  |
+| 整数と真偽値の状態           | `var attempts: one Int`、`var count: one Nat`、`var online: one Bool`。`Int` と `Nat` には `scope Int = 0..3` が要る。`Nat` は0以上で、範囲を外れる値（`Nat` の負の値を含む）になる更新は `scope_exit` |
+| 多重度                       | `set` は任意個、`lone` は0か1個、`one` は1個、`some` は1個以上。二項関係では左辺の個体ごとに右辺の個数を制約する。                                                                                     |
+| 集合と関係の演算             | `A + B` 和、`A - B` 差、`A & B` 共通部分、`A -> B` 直積、`l.holder` join（下の「join の向き」）、`none` 空集合                                                                                         |
+| 集合についての条件           | `A in B` 包含、`A not in B` 包含しない、`A = B` 等値、`A != B` 非等値、`no A` 空、`#A` 集合の要素数、`#r` 二項関係の組数                                                                               |
+| 量化と論理                   | `all l: Lock \| 条件`、`some l: Lock \| 条件`、`not`、`and`、`or`、`implies`、`iff`                                                                                                                    |
 
 `P iff Q` は両方の条件の真偽が一致するときに成立する。`conflict iff some readout.Delivered and some readout.Missing` は、到着と欠落の両方が観測された場合に限って矛盾と判定する。`iff` は `implies` より弱く結合する。複数の `iff` を組み合わせるときは括弧で区切る。[配信競合](../../examples/model-patterns/subscriptions/delivery-race.ideal)
+
+join の向き: `memberOf: User -> set Group` なら、`u.memberOf` は利用者 `u` の属するグループの集合、`memberOf.Admin` は `Admin` に属する利用者の集合。左に集合を置くと和をとる。`revoked.memberOf` は取り消された利用者のだれかが属するグループの集合で、`no revoked.memberOf` は「取り消された利用者はどのグループにも属さない」。量化子の範囲には型だけを書ける（`all u: User | u in revoked implies no u.memberOf`）。キー `u` の行をすべて消すには `memberOf - u -> Group`（`->` は `-` より強いので `memberOf - (u -> Group)` と同じ）か `memberOf - u -> u.memberOf` と書く。複数のキーなら `withoutKeys(memberOf, keys)`。
 
 ## 読み方の規則
 
@@ -104,12 +107,13 @@ idealis-check witness-step examples/model-patterns/checkout/checkout.ideal captu
 | -------------------------------------------------------------------- | --------------------------------------- | -------------------- |
 | `guard`、`init`、`fact`、`invariant`、`reachable`、`if { … }` の条件 | 空白・改行・カンマのどれでもよい        | すべての条件の `and` |
 | `update`                                                             | 空白・改行だけ（カンマと `and` は誤り） | 代入を同時に反映する |
+| `with { … }` の公平性の項目                                          | 空白・改行だけ（カンマは誤り）          | すべてを仮定する     |
 
-条件の終わりは、式の次の字句が `+ ++ - & * -> .` のどれでもないところ。`guard { not offline request in pending }` は `not offline` と `request in pending` の2つの条件になる。量化子の本体は条件1つだけで、`all x: R | x in a, r in b` の `r in b` は量化子の外。本体に含めるには `all x: R | x in a and r in b` と書く。
+条件の終わりは、式の次の字句が `+ ++ - & * -> .` のどれでもないところ。`guard { not offline request in pending }` は `not offline` と `request in pending` の2つの条件になる。量化子の本体は次のカンマまでの条件1つで、`and`・`or`・`implies` を含められる（`all k: K | k in s implies k in t`）。`all x: R | x in a, r in b` の `r in b` は量化子の外。本体に含めるには `all x: R | x in a and r in b` と書く。
 
-次の条件が `(` か `-` で始まると、前の式の続き（呼び出しや引き算）として読まれ、誤りになる。`r in a (b + c) in a` は `a(b + c)` と読まれる。カンマを挟む（`r in a, (b + c) in a`）。読みやすさのため、1行に複数の条件や代入を書くときもカンマか改行で区切るとよい。
+次の条件が `(` か `-` で始まると、前の式の続き（呼び出しや引き算）として読まれ、誤りになる。`r in a (b + c) in a` は `a(b + c)` と読まれる。カンマを挟む（`r in a, (b + c) in a`）。読みやすさのため、1行に複数の条件を書くときはカンマで区切り、`update` の代入は1行に1つ書く。
 
-`Bool` の変数は比較なしで条件に書ける（`guard { offline }` は `offline = true`）。値の `if` は `if { 条件 } then 値 else 値` で、`else` は省けない。`else if { … } then …` で続けられる。改行に意味はないので、`update` の中で値の `if` を複数行に書いてもよい。最後の `else` の値の式が終わったところ（次の字句が演算子でないところ）で代入が終わり、次の名前から次の代入になる。
+`Bool` の変数は比較なしで条件に書ける（`guard { offline }` は `offline = true`）。`not` は条件にだけ書け、値には書けない。反転は `online = if { online } then false else true`。値の `if` は `if { 条件 } then 値 else 値` で、`else` は省けない。`else if { … } then …` で続けられる。改行に意味はないので、`update` の中で値の `if` を複数行に書いてもよい。最後の `else` の値の式が終わったところ（次の字句が演算子でないところ）で代入が終わり、次の名前から次の代入になる。
 
 ```text
 update {
@@ -163,7 +167,7 @@ update {
 | `with { … }`（性質）                | モデルの `fairness` を置き換える。足すのではない。`with {}` は公平性なし                              |
 | `weak a`                            | `a` の引数のどれかが有効であり続けるなら、どれかの引数の組で `a` がいずれ起きる                       |
 | `weak a(*)`                         | 有効であり続ける引数の組のそれぞれで、`a` がいずれ起きる。引数のない操作では `weak a` と同じ          |
-| `strong a`、`strong a(*)`           | 有効になる機会が繰り返しあれば（ずっと有効でなくても）、いずれ起きる                                  |
+| `strong a`、`strong a(*)`           | 有効になる機会が繰り返しあれば（ずっと有効でなくても）、いずれ起きる。引数の組の扱いは `weak` と同じ  |
 
 `with` に挙げていない操作には仮定がない。止まり続けても、ほかの操作だけが繰り返し起きる実行も反例になり得る。状態を変えない1歩（何も変えない操作の実行を含む）は、その操作が起きたとも有効だったとも数えない。
 
@@ -175,6 +179,10 @@ behavior serve() { guard { open, waiting } update { waiting = false } }
 
 leads_to Served with { weak toggle weak serve } { waiting } { not waiting }
 ```
+
+引数のない性質は `leads_to Served with { … } { 前件 } { 後件 }` と書く。`with` を省くとモデルの `fairness` を使い、それもなければ `with {}` と同じ。
+
+公平性の選び方: (1) 後件に必要な操作を挙げる。(2) その操作を有効にする条件を、ほかの操作が無効にできるなら `strong`、できないなら `weak`。(3) 引数ごとに起きてほしいなら `a(*)`。`a` だけだと、ほかの引数の組で起き続ければ足りる。(4) 有効にする条件を作る操作（下の `toggle`）にも公平性を付ける。
 
 `toggle` が起き続けると、`serve` は `open` のときだけ有効で、ずっと有効ではない。`weak serve` はずっと有効な操作にしか効かないので、`toggle` だけが起き続ける実行が反例になり、`violated`。`strong serve` にすると、有効になる機会が繰り返しあるので `serve` がいずれ起き、`holds`。`weak toggle` を外すと、`toggle` が起きずに `open = false` で止まり続ける実行があり、`strong serve` でも `violated`。
 
