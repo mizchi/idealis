@@ -1,0 +1,11 @@
+var @done: set Job
+init { no @done }
+
+// 受付箱にあり、自分がまだ処理していない仕事を処理する。受付箱は変えない。
+behavior @process(j: Job) {
+  guard { j in @inbox, j not in @done }
+  update { @done = @done + j }
+}
+
+// 期待: violated（front_accept(J1), left_process(J1), front_withdraw(J1) の3手）
+invariant @OnlyFromInbox { @done in @inbox }

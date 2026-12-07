@@ -1,0 +1,10 @@
+var @done: set Job
+init { no @done }
+
+behavior @process(j: Job) {
+  guard { j in @inbox, j not in @done }
+  update { @done = @done + j }
+}
+
+// 期待: violated（処理した後に受付側が取り下げると受付箱から出る）
+invariant @OnlyFromInbox { @done in @inbox }
