@@ -1,0 +1,31 @@
+model Access
+enum User = U1 | U2
+enum Group = Admin | Staff
+
+var memberOf: User -> set Group
+var revoked: set User
+init { no memberOf, no revoked }
+
+behavior join(u: User, g: Group) {
+  guard { u not in revoked, g not in u.memberOf }
+  update { memberOf = memberOf + u -> g }
+}
+
+behavior leave(u: User, g: Group) {
+  guard { g in u.memberOf }
+  update { memberOf = memberOf - u -> g }
+}
+
+behavior revoke(u: User) {
+  guard { u not in revoked }
+  update {
+    revoked = revoked + u
+    memberOf = memberOf - u -> u.memberOf
+  }
+}
+
+invariant RevokedHaveNoGroups { all u: User | u in revoked implies no u.memberOf }
+// User は U1 と U2 の2人だけなので、全員が Admin に属する状態と同じ。
+reachable TwoAdmins { all u: User | Admin in u.memberOf }
+
+scope steps = 6
