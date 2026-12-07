@@ -1,0 +1,33 @@
+model Refund
+
+data Amount = Nat where { value <= 2 }
+data Claim = { paid: Amount, refund: Amount } where { refund.value <= paid.value }
+
+var claim: lone Claim
+var refunded: one Nat
+init { no claim, refunded = 0 }
+
+behavior submit(p: Amount, r: Amount) {
+  guard { no claim, r.value <= p.value }
+  update { claim = Claim { paid: p, refund: r } }
+}
+behavior pay() {
+  guard { some claim, refunded < claim.refund.value }
+  update { refunded = refunded + 1 }
+}
+behavior amend() {
+  guard { some claim, claim.refund.value > refunded }
+  update { claim = Claim { paid: claim.paid, refund: Amount(claim.refund.value - 1) } }
+}
+behavior close() {
+  guard { some claim, refunded = claim.refund.value }
+  update {
+    claim = none
+    refunded = 0
+  }
+}
+
+invariant WithinRefund { some claim implies refunded <= claim.refund.value }
+reachable FullRefund { claim.paid = Amount(2) and claim.refund = Amount(2) and refunded = 2 }
+reachable AmendedAfterPay { claim.paid = Amount(2) and claim.refund = Amount(1) and refunded = 1 }
+scope Int = 0..2, steps = 6

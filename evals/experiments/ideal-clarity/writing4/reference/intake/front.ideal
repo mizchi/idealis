@@ -1,0 +1,15 @@
+var @seen: set Job
+init { no @seen }
+
+behavior @accept(j: Job) {
+  guard { j not in @seen }
+  update {
+    @seen = @seen + j
+    @inbox = @inbox + j
+  }
+}
+
+behavior @withdraw(j: Job) {
+  guard { j in @inbox }
+  update { @inbox = @inbox - j }
+}
