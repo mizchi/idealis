@@ -111,7 +111,7 @@ idealis-check witness-step examples/model-patterns/checkout/checkout.ideal captu
 
 `Bool` の変数は比較なしで条件に書ける（`guard { offline }` は `offline = true`）。値の `if` は `if { 条件 } then 値 else 値` で、`else` は省けない。`else if { … } then …` で続けられる。改行に意味はないので、`update` の中で値の `if` を複数行に書いてもよい。最後の `else` の値の式が終わったところ（次の字句が演算子でないところ）で代入が終わり、次の名前から次の代入になる。
 
-```ideal
+```text
 update {
   at = if { at = S0 } then S1
     else if { at = S1 } then S2
@@ -126,27 +126,27 @@ update {
 
 `lone`・`one`・`some` に反する状態を作る更新があると、その状態には `invariant` も `reachable` も評価せず、その先も探索しない。その1歩には `transition` の性質も評価しない。違反は組み込みの問い `Declarations` が `violated` として報告する。
 
-ほかの問いの判定（`holds`、`unreachable` など）は、違反しなかった状態と遷移だけで決まる。参照評価器と rprob の判定には `diagnostics` に `declaration_violation` が付く。`witness` の出力にも付く。explicit と SAT の判定には付かない。`leads_to` や `eventually` などの時相の問いは `unknown` になる。
+探索が完全でなくなるので、範囲外（`scope_exit`）と同じく、ほかの問いの `holds` と `unreachable` は `unknown` になる。4つの検査器すべてで同じで、`diagnostics` に `declaration_violation` が付く（SAT には `depth` がない）。`violated` と `reachable` は違反より前の正しい状態で見つかった証拠なので、そのまま返す（参照評価器と rprob ではこれにも同じ診断が付く）。`leads_to` や `eventually` などの時相の問いも `unknown` になる。
 
-診断が付いても判定は変わらないので、`--expect holds` は終了コード 0 で通る。この `holds` は壊れた遷移を調べていない。CI では `--question Declarations --expect holds` も検査するか、`idealis-check witness model.ideal Declarations` で違反までの操作列を取り出す。
+`--expect holds` は `unknown` では通らない（終了コード 3）。`idealis-check witness model.ideal Declarations` で違反までの操作列を取り出し、`guard` を足すか宣言を直す。
 
 | 起きたこと                                       | 判定への影響                                                                                  |
 | ------------------------------------------------ | --------------------------------------------------------------------------------------------- |
-| 更新が多重度に反する                             | その後は探索しない。ほかの判定はそのまま、`declaration_violation` が付く                      |
+| 更新が多重度に反する                             | その後は探索しない。`holds`・`unreachable` は `unknown`（`declaration_violation`）            |
 | 整数が `scope Int` を外れる、列が `max` を超える | その後は探索しない。探索が完全でなくなり、`holds`・`unreachable` は `unknown`（`scope_exit`） |
 | `init` が多重度や整数の範囲に反する              | その初期状態を除く。初期状態が1つもなければ、すべての問いが `empty`                           |
 
 ### 判定の語
 
-| 判定          | 意味                                                                                           |
-| ------------- | ---------------------------------------------------------------------------------------------- |
-| `holds`       | 調べた範囲で、性質に反する状態・遷移・実行がない                                               |
-| `violated`    | 反例がある。`depth` は反例までの操作の数                                                       |
-| `reachable`   | 条件を満たす状態がある。`depth` はそこまでの操作の数                                           |
-| `unreachable` | 調べた範囲で、条件を満たす状態がない                                                           |
-| `empty`       | 初期状態が1つもない。合格ではない                                                              |
-| `unknown`     | 探索が終わっていない。理由は `diagnostics`（`budget`、`scope_exit`、`enumeration_limit` など） |
-| `error`       | 検査器が失敗した                                                                               |
+| 判定          | 意味                                                                                               |
+| ------------- | -------------------------------------------------------------------------------------------------- |
+| `holds`       | 調べた範囲で、性質に反する状態・遷移・実行がない                                                   |
+| `violated`    | 反例がある。`depth` は反例までの操作の数                                                           |
+| `reachable`   | 条件を満たす状態がある。`depth` はそこまでの操作の数                                               |
+| `unreachable` | 調べた範囲で、条件を満たす状態がない                                                               |
+| `empty`       | 初期状態が1つもない。合格ではない                                                                  |
+| `unknown`     | 探索が終わっていない。理由は `diagnostics`（`budget`、`scope_exit`、`declaration_violation` など） |
+| `error`       | 検査器が失敗した                                                                                   |
 
 `holds` と `unreachable` がどこまでを調べた結果かは `coverage` で読む。`complete` は到達できる状態をすべて、`bounded` は SAT の `steps` までを調べた結果。
 
@@ -169,7 +169,7 @@ update {
 
 有効になったり無効になったりを繰り返す操作では、`weak` と `strong` の結果が分かれる。
 
-```ideal
+```text
 behavior toggle() { update { open = if { open } then false else true } }
 behavior serve() { guard { open waiting } update { waiting = false } }
 
@@ -207,7 +207,7 @@ fact { all l: Lock | some l.authorized }
 init { no holder }
 
 behavior acquire(a: Actor, l: Lock) {
-  guard { a in l.authorized no l.holder }
+  guard { a in l.authorized, no l.holder }
   update { holder = holder + l -> a }
 }
 behavior release(a: Actor, l: Lock) {
@@ -368,7 +368,7 @@ sequence Journal = Entry, max = 2
 var log: one Journal
 init { log = Journal[] }
 behavior appendEntry(e: Entry) {
-  guard { len(log) < 2 e.units > 0 }
+  guard { len(log) < 2, e.units > 0 }
   update { log = append(log, e) }
 }
 
@@ -398,10 +398,10 @@ model Service
 entity Client
 var waiting: set Client
 var served: set Client
-init { no waiting no served }
+init { no waiting, no served }
 
 behavior request(c: Client) {
-  guard { c not in waiting c not in served }
+  guard { c not in waiting, c not in served }
   update { waiting = waiting + c }
 }
 behavior serve(c: Client) {
