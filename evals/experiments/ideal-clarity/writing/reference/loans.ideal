@@ -1,0 +1,22 @@
+model Loans
+enum Book = B1 | B2
+enum Member = M1 | M2
+var loans: Book -> lone Member
+
+init { no loans }
+
+behavior borrow(b: Book, m: Member) {
+  guard { no b.loans }
+  update { loans = loans + b -> m }
+}
+behavior giveBack(b: Book) {
+  guard { some b.loans }
+  update { loans = loans - b -> Member }
+}
+behavior transfer(b: Book, m: Member) {
+  guard { some b.loans, m not in b.loans }
+  update { loans = loans ++ b -> m }
+}
+invariant OneBorrower { all b: Book | lone b.loans }
+reachable SameMemberBoth { some m: Member | B1 -> m in loans and B2 -> m in loans }
+scope steps = 6

@@ -1,0 +1,10 @@
+
+invariant H_AtMostOne { all b: Book | lone b.loans }
+reachable H_BothLent { some B1.loans, some B2.loans }
+reachable H_OneMemberTwoBooks { some m: Member | B1 -> m in loans and B2 -> m in loans }
+transition H_BorrowNeedsFree on borrow { no b.before(loans) }
+transition H_BorrowLends on borrow { b -> m in after(loans) }
+transition H_TransferMoves on transfer { b.after(loans) = m }
+transition H_TransferNeedsLoan on transfer { some b.before(loans) }
+transition H_GiveBackClears on giveBack { no b.after(loans) }
+transition H_OthersKept on transfer { all x: Book | x != b implies x.after(loans) = x.before(loans) }

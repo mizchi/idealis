@@ -1,0 +1,90 @@
+#!/usr/bin/env python3
+"""Grade `.ideal` models written by readers against the reference models.
+
+usage: grade_writing.py CHECKER RUN_DIR
+  RUN_DIR holds models/<reader>/<task>.ideal; writes RUN_DIR/writing-grades.json
+  (new file). Each model gets writing/reference/hidden-<task>.ideal appended and
+  is checked with rprob; every question of the reference (its own properties,
+  the hidden ones and Declarations) must get the reference's verdict. A model
+  that does not parse, or lacks a question, scores 0 for those questions.
+"""
+
+import json
+import subprocess
+import sys
+import tempfile
+from pathlib import Path
+
+WRITING = Path(__file__).resolve().parent / "writing"
+TASKS = ["loans", "retry", "jobs", "access"]
+
+
+def verdicts(checker: str, source: str) -> tuple[dict, str]:
+    with tempfile.NamedTemporaryFile("w", suffix=".ideal", delete=False) as file:
+        file.write(source)
+        path = file.name
+    try:
+        result = subprocess.run(
+            [checker, path, "--checker", "rprob"],
+            capture_output=True,
+            text=True,
+            check=False,
+            timeout=300,
+        )
+    except subprocess.TimeoutExpired:
+        return {}, "timeout"
+    finally:
+        Path(path).unlink()
+    try:
+        reports = json.loads(result.stdout)
+    except json.JSONDecodeError:
+        return {}, result.stderr.strip().replace(path, "<model>")
+    return {r["question"]: r["answers"][0]["verdict"] for r in reports}, ""
+
+
+def combined(task: str, model: str) -> str:
+    return model.rstrip("\n") + "\n" + (WRITING / "reference" / f"hidden-{task}.ideal").read_text()
+
+
+def main() -> int:
+    if len(sys.argv) != 3:
+        print(__doc__, file=sys.stderr)
+        return 2
+    checker, run = sys.argv[1], Path(sys.argv[2])
+    expected = {}
+    for task in TASKS:
+        answers, error = verdicts(
+            checker, combined(task, (WRITING / "reference" / f"{task}.ideal").read_text())
+        )
+        assert not error, f"reference {task}: {error}"
+        expected[task] = answers
+    total = sum(len(answers) for answers in expected.values())
+    readers = {}
+    for directory in sorted(path for path in (run / "models").iterdir() if path.is_dir()):
+        tasks = {}
+        for task in TASKS:
+            path = directory / f"{task}.ideal"
+            source = path.read_text() if path.exists() else ""
+            given, error = verdicts(checker, combined(task, source)) if source else ({}, "missing")
+            rows = {
+                name: {"given": given.get(name), "expected": verdict, "correct": given.get(name) == verdict}
+                for name, verdict in expected[task].items()
+            }
+            tasks[task] = {
+                "error": error,
+                "score": sum(row["correct"] for row in rows.values()),
+                "questions": rows,
+            }
+        readers[directory.name] = {"score": sum(t["score"] for t in tasks.values()), "tasks": tasks}
+    output = {"total": total, "expected": expected, "readers": readers}
+    with (run / "writing-grades.json").open("x") as out:
+        json.dump(output, out, ensure_ascii=False, indent=1)
+        out.write("\n")
+    for name, reader in readers.items():
+        parts = ", ".join(f"{task} {t['score']}/{len(expected[task])}" for task, t in reader["tasks"].items())
+        print(f"{name}: {reader['score']}/{total} ({parts})")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

@@ -1,0 +1,9 @@
+
+invariant H_Bounded { attempts <= 3 }
+invariant H_FailedMeansThree { phase = Failed implies attempts = 3 }
+invariant H_TryingBelowThree { phase = Trying implies attempts < 3 }
+reachable H_GiveUp { phase = Failed }
+reachable H_DoneAfterTwo { phase = Done, attempts = 2 }
+transition H_FailCounts on fail { after(attempts) = before(attempts) + 1 }
+transition H_ResetClears on reset { after(attempts) = 0, after(phase) = Idle }
+transition H_StartKeepsCount on start { unchanged(attempts) }
