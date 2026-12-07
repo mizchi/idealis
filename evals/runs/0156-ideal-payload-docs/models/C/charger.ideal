@@ -1,0 +1,48 @@
+model Charger
+enum Car = C1 | C2 | C3
+
+var waiting: set Car
+var charging: set Car
+init { no waiting, no charging }
+
+// 待っても充電してもいない車が来て、待ちに加わる。
+behavior arrive(c: Car) {
+  guard { c not in waiting, c not in charging }
+  update { waiting = waiting + c }
+}
+// 充電器は2台。空きがあれば待っている車がつなぎ、待ちから外れる。
+behavior plugIn(c: Car) {
+  guard { c in waiting, #charging < 2 }
+  update {
+    waiting = waiting - c
+    charging = charging + c
+  }
+}
+// 充電中の車は外して去る。去った車はまた arrive できる。
+behavior unplug(c: Car) {
+  guard { c in charging }
+  update { charging = charging - c }
+}
+
+// 判定: holds。満車のあいだ plugIn(c) は無効になるので strong、空きは unplug が作るので weak unplug(*)。
+leads_to Charges(c: Car) with { strong plugIn(*) weak unplug(*) }
+  { c in waiting }
+  { c in charging }
+// 判定: violated。空いた瞬間にほかの車が戻ってつなぎ、plugIn(c) がずっと有効にはならない。
+leads_to ChargesWeak(c: Car) with { weak plugIn(*) weak unplug(*) }
+  { c in waiting }
+  { c in charging }
+// 判定: violated。plugIn はほかの車で起き続けるので、引数ごとでない strong は満たされる。
+leads_to ChargesGroup(c: Car) with { strong plugIn weak unplug(*) }
+  { c in waiting }
+  { c in charging }
+// 判定: violated。2台が充電中のまま unplug が起きず、plugIn(c) が有効にならない。
+leads_to ChargesNoUnplug(c: Car) with { strong plugIn(*) }
+  { c in waiting }
+  { c in charging }
+
+invariant AtMostTwo { #charging <= 2 }
+invariant NotBoth { no waiting & charging }
+reachable AllBusy { #charging = 2, some waiting }
+
+scope steps = 8

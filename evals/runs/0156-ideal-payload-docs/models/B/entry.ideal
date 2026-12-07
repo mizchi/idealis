@@ -1,0 +1,24 @@
+model Entry
+entity Person "入館する人"
+entity Room "入館できる部屋"
+
+rel allowed: Person -> some Room
+var inside: Person -> lone Room
+init { no inside }
+
+behavior enter(p: Person, r: Room) {
+  guard { r in p.allowed, no p.inside, no inside.r }
+  update { inside = inside + p -> r }
+}
+
+behavior leave(p: Person) {
+  guard { some p.inside }
+  update { inside = inside - p -> Room }
+}
+
+invariant OnlyAllowed { all p: Person | p.inside in p.allowed }
+invariant OnePerRoom { all r: Room | lone inside.r }
+reachable BothInside { all p: Person | some p.inside }
+reachable SomeoneLockedOut { some p: Person | no p.allowed }
+
+scope Person = 2, Room = 2, steps = 5
