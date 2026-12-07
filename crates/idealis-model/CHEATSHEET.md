@@ -345,7 +345,15 @@ transition FreshCandidateClaimsItsTicket on claim {
 }
 ```
 
-`candidate.after(claimed)` は前状態で読んだ候補を後状態の `claimed` と結合する。`candidate.before(claimed)` と書けば前状態と結合する。操作の引数でも同じで、`a.after(load)` と書ける。`let` を使わず `before(reader.observed).after(claimed)` とも書ける。束縛名の参照は `before(...)` や `after(...)` の外に置く。`some candidate` は候補が空の場合に含意の前提が成立するのを防ぐ。[リングのスロット再利用](../../examples/model-patterns/worker-deque/ring-reuse.ideal)
+`candidate.after(claimed)` は前状態で読んだ候補を後状態の `claimed` と結合する。`candidate.before(claimed)` と書けば前状態と結合する。操作の引数でも同じで、`a.after(load)` と書ける。`let` は本体の先頭に1行に1つずつ置き、その後に条件を改行かカンマで並べる。条件はすべて満たす意味になる。
+
+`````text
+transition MoveClearsSource on move {
+  let source = before(item.place)
+  item not in source.after(contents)
+  item in target.after(contents)
+}
+````let` を使わず `before(reader.observed).after(claimed)` とも書ける。束縛名の参照は `before(...)` や `after(...)` の外に置く。`some candidate` は候補が空の場合に含意の前提が成立するのを防ぐ。[リングのスロット再利用](../../examples/model-patterns/worker-deque/ring-reuse.ideal)
 
 `unchanged(#members)` は要素数の保持を表す。たとえば集合を `{A}` から `{B}` に入れ替えても要素数は1のまま。その遷移で `unchanged(members)` は破れる。
 
@@ -353,13 +361,13 @@ transition FreshCandidateClaimsItsTicket on claim {
 
 `data Amount = Nat` は `Amount(1)` で構築し、`amount.value` で中の値を読みます。同じ `Nat` を包む `Fee` とは別の型です。複数の値をまとめるときは `data Request = { amount: Amount, fee: Fee }` と書きます。[支払申請のモデル](../../examples/model-patterns/payment-data/payment.ideal)
 
-`data Amount = Nat where { value <= 1000 }` は支払額の上限を定義します。`Int` を土台にして `data Level = Int where { value >= 0, value <= 2 }` とも書けます。申請全体なら `data Request = { amount: Amount, fee: Fee } where { fee.value <= amount.value }` と書きます。試作では `Int`・`Nat` のフィールドを整数リテラルか別の数値フィールドと比較でき、複数の比較を `and` またはカンマで連ねられます。`scope Int = 0..2` は探索時に使う整数だけを指定します。[範囲付きの支払申請](../../examples/model-patterns/payment-data/payment-refined.ideal)
+`data Amount = Nat where { value <= 1000 }` は支払額の上限を定義します。`Int` を土台にして `data Level = Int where { value >= 0, value <= 2 }` とも書け、`Nat where { value <= 2 }` と同じ値をとります。`Int` で `value >= 0` を省くと、`scope Int` の範囲の負の値も含みます。申請全体なら `data Request = { amount: Amount, fee: Fee } where { fee.value <= amount.value }` と書きます。試作では `Int`・`Nat` のフィールドを整数リテラルか別の数値フィールドと比較でき、複数の比較を `and` またはカンマで連ねられます。`scope Int = 0..2` は探索時に使う整数だけを指定します。[範囲付きの支払申請](../../examples/model-patterns/payment-data/payment-refined.ideal)
 
 レコードのフィールド名は型ごとに扱う。`Amount { units: Nat }` と `Receipt { units: Nat }` のように同じ名前を使える。`receipt.units` は左辺の型からフィールドを選ぶ。
 
 レコードは `Slot { start: s, end: e }` のようにフィールド名と値で構築する。フィールドの区切りはカンマで、構築の末尾にカンマを置くと構文エラー（`expected a name`）になる。`data` の宣言では末尾のカンマを書ける。構築子には式も渡せる（`Hour(slot.end.value - 1)`）。`guard { some slot }` の後なら、`lone` の `slot` のフィールドを単一の値として読み、構築に使える（`Slot { start: slot.start, end: … }`）。`variant` の `payload` とは違う。`lone` の変数を空にするには `slot = none` と書く。
 
-`where` は値の型の定義域を決める。引数の型が `Slot` なら、探索するのは `where` を満たす値だけ。別々の引数（`book(s: Hour, e: Hour)`）から `where` に反する `Slot` を構築する更新は除かれず、`Declarations` が `violated` になる（「宣言に反する更新」と同じく、その先は探索しない）。受け付けない入力は guard に同じ比較を書いて拒否する（`guard { no slot, s.value <= e.value }`）。
+`where` は値の型の定義域を決める。引数の型が `Slot` なら、探索するのは `where` を満たす値だけ。別々の引数（`book(s: Hour, e: Hour)`）から `where` に反する `Slot` を構築する更新は除かれず、`Declarations` が `violated` になる（「宣言に反する更新」と同じく、その先は探索しない）。受け付けない入力は guard に同じ比較を書いて拒否する（`guard { no slot, s.value <= e.value }`）。構築子で `where` の外の値を作る更新も同じで、`Hour(4)` が `scope Int` の範囲内なら `Declarations` が `violated`、範囲外なら `scope_exit` で `unknown` になる。
 
 `lone` のレコードとの等値比較（`slot = Slot { … }`、`slot.start = Hour(0)`）には `some` は要らない。空なら等式が偽になる。`lone` のレコードを数値比較に使うときは、存在を先に確認する。例として `some accepted implies accepted.revision >= minimum` がある。連言では `some accepted and accepted.revision >= minimum` の順に書く。遷移の更新後を読むときは `some after(accepted)` で更新後の存在を確認する。
 
@@ -391,7 +399,7 @@ behavior appendEntry(e: Entry) {
 invariant Bounded { len(log) <= 2 }
 reachable FirstEntry { at(log, 0) = Entry { units: 1 } }
 scope Int = 0..2, steps = 3
-```
+`````
 
 `tail(log)` は先頭を取り除き、空列には空列を返す。`removeAt(log, i)` は指定位置の1件を取り除き、範囲外なら列を保つ。[FIFO の例](../../examples/model-patterns/fifo/model.project.json)
 
@@ -444,7 +452,7 @@ scope Client = 1, steps = 4
 
 manifest の `exports` に `["east_commit", "west_commit"]` のように接続後の操作名を書く。`idealis-check generate model.project.json go --public` で公開操作の型と interface を生成できる。検査と証拠経路は内部の配信操作も使う。[公開操作の接続例](../../examples/model-patterns/offline-merge/two-stores/README.md)
 
-部品の `.component.json` に型断片、ポートを宣言するモデル、本体、読み書きを指定し、`idealis-check component 部品.component.json` で型検査する。ポートを宣言するモデルには `model 名前` の行と `var` が要り（`model` がないと `expected model`）、`scope` は要らない（書いても接続後の探索には使われない）。その `var` の名前がポートの名前で、本体では `@receipt` のように `@` を付けて読み書きし、`.component.json` の `ports` に `{ "receipt": "write" }` と読み書きを書く。プロジェクトの `ports` は `{ "receipt": "eastReceipt" }` のように、左に部品のポートの名前、右にプロジェクト側の共有変数を書く。共有変数の宣言と `init` はプロジェクト側のファイルに書き、部品の自分の変数（`@head`）の `init` は本体に書く。本体に `init` がない変数は初期値が自由になり、どの値からも始まる。`write` のポートは読むこともできる。`contract` は省ける。部品の性質 `@Ready` は名前空間 `east` で `east_Ready` として検査され、プロジェクト側の性質からも `east_head` のように接続後の名前で部品の状態を読める。プロジェクトは各ポートの接続先を指定し、同じ型断片を含める。[部品の接続例](../../examples/model-patterns/offline-merge/two-stores/README.md)
+部品の `.component.json` に型断片、ポートを宣言するモデル、本体、読み書きを指定し、`idealis-check component 部品.component.json` で型検査する。ポートを宣言するモデルには `model 名前` の行と `var` が要り（`model` がないと `expected model`）、`scope` は要らない（書いても接続後の探索には使われない）。その `var` の名前がポートの名前で、本体では `@receipt` のように `@` を付けて読み書きし、`.component.json` の `ports` に `{ "receipt": "write" }` と読み書きを書く。プロジェクトの `ports` は `{ "receipt": "eastReceipt" }` のように、左に部品のポートの名前、右にプロジェクト側の共有変数を書く。共有変数の宣言と `init` はプロジェクト側のファイルに書き、部品の自分の変数（`@head`）の `init` は本体に書く。本体に `init` がない変数は初期値が自由になり、どの値からも始まる。ポートの名前と共有変数の名前は同じでもよい（`{ "inbox": "inbox" }`）。読み取りのポートは複数の部品から同じ共有変数につなげる。`scope`（`steps` を含む）はプロジェクト側のファイルに書く。ポートを宣言するファイルの `scope` は使われず、部品の本体に `scope` を書くと構文エラー（`a second scope`）になる。部品の性質は、接続後の状態で検査される。読み取りのポートの値をほかの部品が書き換えれば、その部品の `invariant` も `violated` になりうる。`write` のポートは読むこともできる。`contract` は省ける。部品の性質 `@Ready` は名前空間 `east` で `east_Ready` として検査され、プロジェクト側の性質からも `east_head` のように接続後の名前で部品の状態を読める。プロジェクトは各ポートの接続先を指定し、同じ型断片を含める。[部品の接続例](../../examples/model-patterns/offline-merge/two-stores/README.md)
 
 `contract` に仮定、保証、到達条件を部品内の性質の名前で記述できる。`idealis-check contracts model.project.json` で合成先の状態を探索し、破れた仮定や保証と、到達した操作の経路を確認する。[動作契約](../idealis-check/README.md#check-a-components-behavior-in-a-project)
 
