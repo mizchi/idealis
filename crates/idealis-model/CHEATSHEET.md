@@ -171,7 +171,7 @@ update {
 
 ```text
 behavior toggle() { update { open = if { open } then false else true } }
-behavior serve() { guard { open waiting } update { waiting = false } }
+behavior serve() { guard { open, waiting } update { waiting = false } }
 
 leads_to Served with { weak toggle weak serve } { waiting } { not waiting }
 ```
@@ -406,7 +406,10 @@ behavior request(c: Client) {
 }
 behavior serve(c: Client) {
   guard { c in waiting }
-  update { waiting = waiting - c served = served + c }
+  update {
+    waiting = waiting - c
+    served = served + c
+  }
 }
 
 fairness weak request

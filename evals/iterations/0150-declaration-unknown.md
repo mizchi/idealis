@@ -31,6 +31,14 @@
 - テストが元の文字列を `source.replace` で書き換える5ファイルは、書き換えなかった（`lease/resync-source.ideal`、`stream-terminal/multi-stream.ideal`、`worker-transfer/graph-reachability.ideal`、`worker-barrier/reuse.ideal`、`crash-recovery/refill-queue.ideal`）。
 - 生成した `idealis-generated.d.ts` はチェックイン済みのものと一致した。
 
+## 変更3: `update` の1行代入
+
+[計画への追記](../plans/0150-declaration-unknown.md)どおり、`update { saved = current seenAt = writes }` のように1行に並べた代入を1行1代入にした。`examples/model-patterns/` の `.ideal` 62件（113行）とチートシートの `Service` の `serve` 1か所。文としての `if` の分岐の中も分けた。代入が1つの `update` は変えていない。
+
+- 書き換えの前と後で、80ファイル、`project.json` 12件、`spec-check` 2件の `idealis-check` の出力369件がバイト単位で一致した。生成した `.d.ts` も一致した。
+- 書き換えなかったのは18件。テストが元の文字列を `.replace` で参照する13件と、`crates/idealis-model/review.md` が行番号でリンクする5件。
+- 変更2の走査は行頭のブロックだけを拾っていて、`subscriptions/delayed-notice.ideal` の `guard` 2か所とチートシートの断片 `guard { open waiting }` を取りこぼしていた。カンマを足し、`delayed-notice.ideal` の rprob の出力が一致することを確かめた。
+
 ## 0149 の誤り
 
 0149 でチートシートに足した `update` の断片と公平性の例の断片が ` ```ideal ` のフェンスにあり、`idealis-model` の `cheatsheet` テストが「モデルではない」と落ちていた。0149 では `just check` と `just wasm-test` だけを実行し、このテストを実行していなかった。断片のフェンスを ` ```text ` にした。
