@@ -87,7 +87,8 @@ pub enum Diagnostic {
         depth: Option<usize>,
     },
     DeclarationViolation {
-        depth: usize,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        depth: Option<usize>,
     },
     EnumerationLimit {
         relation: String,

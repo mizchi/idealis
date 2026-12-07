@@ -125,7 +125,7 @@ pub(crate) fn rprob_temporal_answer(
             if let Outcome::Violated { depth } = declarations {
                 answer
                     .diagnostics
-                    .push(crate::Diagnostic::DeclarationViolation { depth });
+                    .push(crate::Diagnostic::DeclarationViolation { depth: Some(depth) });
             }
         }
         TemporalOutcome::Violated(result) => {

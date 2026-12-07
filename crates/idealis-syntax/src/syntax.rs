@@ -395,6 +395,15 @@ impl Model {
             .any(|record| !record.refinements.is_empty())
     }
 
+    /// Whether an update can break a declaration: a state variable with a
+    /// multiplicity other than `set`, or a data refinement.
+    pub fn has_declarations(&self) -> bool {
+        self.has_refinements()
+            || self.vars().any(|relation| match &relation.shape {
+                Shape::Unary { mult, .. } | Shape::Binary { mult, .. } => *mult != Mult::Set,
+            })
+    }
+
     pub fn record(&self, name: &str) -> Option<&Record> {
         self.records.iter().find(|record| record.name == name)
     }
