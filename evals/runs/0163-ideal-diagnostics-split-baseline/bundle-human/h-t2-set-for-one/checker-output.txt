@@ -1,0 +1,2 @@
+$ idealis-check model.ideal --checker rprob
+model.ideal:15:1: Type: set operation of different sorts: Set[Member] and Set[Book]

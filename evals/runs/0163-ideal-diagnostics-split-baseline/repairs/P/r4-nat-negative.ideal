@@ -1,0 +1,7 @@
+model Stock
+var n: one Nat
+init { n = 1 }
+behavior take() { guard { n > 0 } update { n = n - 1 } }
+behavior put() { guard { n < 2 } update { n = n + 1 } }
+reachable Empty { n = 0 }
+scope Int = 0..2, steps = 4

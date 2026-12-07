@@ -1,0 +1,14 @@
+model Votes
+enum Voter = V1 | V2
+var voted: set Voter
+var total: one Nat
+init { no voted, total = 0 }
+behavior vote(v: Voter) {
+  guard { v not in voted }
+  update {
+    voted = voted + v
+    total = #voted + 1
+  }
+}
+invariant Counted { total = #voted }
+scope Int = 0..2, steps = 3

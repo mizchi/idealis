@@ -1,0 +1,2 @@
+$ idealis-check model.ideal --checker rprob
+model.ideal:10:9: Syntax: expected =, got "next"
