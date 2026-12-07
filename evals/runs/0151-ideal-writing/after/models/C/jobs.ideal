@@ -1,0 +1,32 @@
+model Jobs
+enum Job = J1 | J2
+
+var pending: set Job
+var done: set Job
+var online: one Bool
+init { no pending, no done, online = true }
+
+behavior submit(j: Job) {
+  guard { j not in pending, j not in done }
+  update { pending = pending + j }
+}
+
+behavior work(j: Job) {
+  guard { online, j in pending }
+  update {
+    pending = pending - j
+    done = done + j
+  }
+}
+
+behavior toggle() {
+  update { online = if { online } then false else true }
+}
+
+// toggle can disable work, so work needs strong fairness; toggle needs weak
+// fairness so that online keeps coming back.
+leads_to Finishes with { strong work(*) weak toggle } { J1 in pending } { J1 in done }
+leads_to FinishesWithoutFairness with {} { J1 in pending } { J1 in done }
+// Expected violated: toggle firing forever keeps work(J1) from staying enabled.
+leads_to FinishesWeakOnly with { weak work(*) weak toggle } { J1 in pending } { J1 in done }
+scope steps = 6
