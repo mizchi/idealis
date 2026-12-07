@@ -1,0 +1,12 @@
+model Gate
+enum Key = K1 | K2
+var used: one Bool
+var keys: set Key
+init { used = false no keys }
+
+behavior add(k: Key) {
+  guard { not used k not in keys }
+  update { keys = keys + k used = true }
+}
+
+reachable BothKeys { keys = Key }

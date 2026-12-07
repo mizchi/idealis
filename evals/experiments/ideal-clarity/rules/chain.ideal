@@ -1,0 +1,17 @@
+model Chain
+enum Stage = S0 | S1 | S2 | S3 | S4 | S5
+var at: one Stage
+init { at = S0 }
+
+behavior next() {
+  update {
+    at = if { at = S0 } then S1
+      else if { at = S1 } then S2
+      else if { at = S2 } then S3
+      else if { at = S3 } then S4
+      else S5
+  }
+}
+
+reachable Last { at = S5 }
+scope steps = 3
