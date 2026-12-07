@@ -1,0 +1,44 @@
+model Review
+enum Reviewer = R1 | R2
+variant Status = Draft | InReview(Reviewer) | Approved(Reviewer) | Rejected
+
+var status: one Status
+var revisions: one Nat
+init { status = Draft(), revisions = 0 }
+
+// 下書きだけを提出でき、提出時に審査する人を一人決める。
+behavior submit(r: Reviewer) {
+  guard { is(status, Draft) }
+  update { status = InReview(r) }
+}
+// 審査中だけ承認できる。審査していた人が承認した人になる。
+behavior approve() {
+  guard { is(status, InReview) }
+  update {
+    status = if { status = InReview(R1) } then Approved(R1) else Approved(R2)
+  }
+}
+// 審査中だけ差し戻せる。
+behavior reject() {
+  guard { is(status, InReview) }
+  update { status = Rejected() }
+}
+// 差し戻された文書を修正して下書きに戻す。修正は2回まで。
+behavior revise() {
+  guard { is(status, Rejected), revisions < 2 }
+  update {
+    status = Draft()
+    revisions = revisions + 1
+  }
+}
+
+invariant WithinRevisions { revisions <= 2 }
+reachable ApprovedAfterRevision { is(status, Approved), revisions = 1 }
+leads_to Decided with { weak approve weak reject }
+  { is(status, InReview) }
+  { not is(status, InReview) }
+eventually EventuallyApproved with { weak submit weak approve weak revise } {
+  is(status, Approved)
+}
+
+scope Int = 0..2, steps = 8
