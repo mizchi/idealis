@@ -1,0 +1,9 @@
+
+invariant H_Limit { all c: Client | c.used <= 2 }
+reachable H_BothThrottled { all c: Client | c.used = 2 }
+reachable H_Mixed { A.used = 2, B.used = 1 }
+transition H_RequestCounts on request { c.after(used) = c.before(used) + 1 }
+transition H_RequestBelowLimit on request { c.before(used) < 2 }
+transition H_RequestKeepsOthers on request { all d: Client | d != c implies d.after(used) = d.before(used) }
+transition H_TickResets on tick { all d: Client | d.after(used) = 0 }
+leads_to H_Recovers with { weak tick } { B.used = 2 } { B.used = 0 }

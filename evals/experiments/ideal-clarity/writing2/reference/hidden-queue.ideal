@@ -1,0 +1,12 @@
+
+invariant H_Bounded { len(line) <= 2 }
+invariant H_Unique { #elements(line) = len(line) }
+invariant H_Disjoint { no served & elements(line) }
+reachable H_Full { len(line) = 2 }
+reachable H_ServedAndWaiting { some served, some elements(line) }
+transition H_JoinAppends on join { after(line) = append(before(line), t) }
+transition H_JoinOnlyNew on join { t not in elements(before(line)), t not in before(served) }
+transition H_ServeNeedsSomeone on serve { some at(before(line), 0) }
+transition H_ServeHead on serve { at(before(line), 0) in after(served), after(line) = tail(before(line)) }
+transition H_LeaveKeepsOrder on leave { after(line) = removeAll(before(line), t) }
+transition H_LeaveNeedsWaiting on leave { t in elements(before(line)) }

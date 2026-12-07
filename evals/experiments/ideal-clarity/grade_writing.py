@@ -1,9 +1,10 @@
 #!/usr/bin/env python3
 """Grade `.ideal` models written by readers against the reference models.
 
-usage: grade_writing.py CHECKER RUN_DIR
+usage: grade_writing.py CHECKER RUN_DIR [SET]
+  SET is a task directory beside this script (default: writing).
   RUN_DIR holds models/<reader>/<task>.ideal; writes RUN_DIR/writing-grades.json
-  (new file). Each model gets writing/reference/hidden-<task>.ideal appended and
+  (new file). Each model gets SET/reference/hidden-<task>.ideal appended and
   is checked with rprob; every question of the reference (its own properties,
   the hidden ones and Declarations) must get the reference's verdict. A model
   that does not parse, or lacks a question, scores 0 for those questions.
@@ -15,7 +16,8 @@ import sys
 import tempfile
 from pathlib import Path
 
-WRITING = Path(__file__).resolve().parent / "writing"
+HERE = Path(__file__).resolve().parent
+WRITING = HERE / "writing"
 TASKS = ["loans", "retry", "jobs", "access"]
 
 
@@ -47,10 +49,14 @@ def combined(task: str, model: str) -> str:
 
 
 def main() -> int:
-    if len(sys.argv) != 3:
+    global WRITING, TASKS
+    if len(sys.argv) not in (3, 4):
         print(__doc__, file=sys.stderr)
         return 2
     checker, run = sys.argv[1], Path(sys.argv[2])
+    if len(sys.argv) == 4 and sys.argv[3] != "writing":
+        WRITING = HERE / sys.argv[3]
+        TASKS = sorted(path.stem.removeprefix("hidden-") for path in (WRITING / "reference").glob("hidden-*.ideal"))
     expected = {}
     for task in TASKS:
         answers, error = verdicts(

@@ -1,0 +1,11 @@
+
+invariant H_HeldOrBooked { all s: Seat | no s.held or no s.booked }
+invariant H_OneHold { all c: Customer | lone held.c }
+reachable H_SameBoth { booked.C1 = Seat }
+reachable H_HoldBesideBooking { S1 -> C1 in held, S2 -> C2 in booked }
+reachable H_HoldAfterBooking { S1 -> C1 in booked, S2 -> C1 in held }
+transition H_HoldNeedsFree on hold { no s.before(held), no s.before(booked) }
+transition H_HoldOnePerCustomer on hold { no before(held).c }
+transition H_ConfirmOwn on confirm { s -> c in before(held) }
+transition H_ConfirmMoves on confirm { s -> c in after(booked), no s.after(held) }
+transition H_ReleaseKeepsBooked on release { unchanged(booked), no s.after(held) }
