@@ -67,13 +67,21 @@ fn finite_answer(
         Outcome::Unreachable => (Verdict::Unreachable, None),
         Outcome::Unknown => (Verdict::Unknown, None),
     };
+    let mut diagnostics = if verdict == Verdict::Unknown {
+        crate::reference_diagnostics(report.scope, report.stop.as_ref())
+    } else {
+        Vec::new()
+    };
+    // A step that breaks a declared multiplicity is neither explored nor
+    // checked by transition properties, so every other answer says so.
+    if let Outcome::Violated { depth } = report.declarations
+        && question.name != idealis_model::DECLARATIONS
+    {
+        diagnostics.push(crate::Diagnostic::DeclarationViolation { depth });
+    }
     Answer {
         depth,
-        diagnostics: if verdict == Verdict::Unknown {
-            crate::reference_diagnostics(report.scope, report.stop.as_ref())
-        } else {
-            Vec::new()
-        },
+        diagnostics,
         ..answer(checker, question, Coverage::Complete, verdict)
     }
 }
