@@ -1,0 +1,5 @@
+{
+  "category": "declaration_violation",
+  "line": 6,
+  "intent": "待っている人がちょうど1人のときだけ交代する"
+}
