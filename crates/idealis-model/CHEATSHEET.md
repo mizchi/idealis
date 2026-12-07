@@ -66,14 +66,16 @@ idealis-check witness-step examples/model-patterns/checkout/checkout.ideal captu
 | ---------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | 名前と説明を持つドメイン用語 | `entity Worker "作業者"`。複数行は `description = """…"""`、翻訳は `description = { en: "…", ja: "…" }`。                                                                                                                                               |
 | 個体の型                     | `sig Lock`、または説明のない `entity Lock`。個体数は `scope Lock = 1` で指定する。                                                                                                                                                                      |
-| 名前の付いた個体             | `enum Carrier = Post \| Courier`。各メンバーが一つの個体になる。メンバーは1要素の集合として式に書ける（`B1.loans`、`loans.M1`、`B1 -> M1`、`B1 + B2`）。                                                                                                |
+| 名前の付いた個体             | `enum Carrier = Post \| Courier`。各メンバーが一つの個体になる。メンバーは1要素の集合として式に書ける（`B1.loans`、`loans.M1`、`B1 -> M1`、`B1 + B2`）。個体数は決まっているので `scope` は要らない。                                                   |
 | 複数の型をまとめる           | `type Actor = Worker + Robot`。所属する個体は各型の和になる。                                                                                                                                                                                           |
+| 型の全体                     | 型名はその型の全要素の集合として書ける（`taken = Seat`、`taken - Seat`、`booked.c = Seat`）。全キーを同じ値にするのは `used = Client -> 0`、キー `s` の行をすべて消すのは `held - s -> Customer`                                                        |
 | 固定の設定・変化する状態     | `rel authorized: Lock -> set Actor`、`var holder: Lock -> lone Actor`                                                                                                                                                                                   |
 | 整数と真偽値の状態           | `var attempts: one Int`、`var count: one Nat`、`var online: one Bool`。`Int` と `Nat` には `scope Int = 0..3` が要る。`Nat` は0以上で、範囲を外れる値（`Nat` の負の値を含む）になる更新は `scope_exit`。初期値は `init { attempts = 0, online = true }` |
 | 多重度                       | `set` は任意個、`lone` は0か1個、`one` は1個、`some` は1個以上。二項関係では左辺の個体ごとに右辺の個数を制約する。                                                                                                                                      |
 | 集合と関係の演算             | `A + B` 和、`A - B` 差、`A & B` 共通部分、`A -> B` 直積、`l.holder` join（下の「join の向き」）、`none` 空集合                                                                                                                                          |
 | 集合についての条件           | `A in B` 包含、`A not in B` 包含しない、`A = B` 等値、`A != B` 非等値、`no A` 空、`some A` 1つ以上、`lone A` 0か1つ、`one A` ちょうど1つ、`#A` 集合の要素数、`#r` 二項関係の組数。`#A = 2` のような要素数の比較に `scope Int` は要らない                |
 | 量化と論理                   | `all l: Lock \| 条件`、`some l: Lock \| 条件`、`not`、`and`、`or`、`implies`、`iff`                                                                                                                                                                     |
+| `guard` のない操作           | `behavior tick() { update { used = Client -> 0 } }`。`guard` は省け、省くといつでも実行できる                                                                                                                                                           |
 
 `P iff Q` は両方の条件の真偽が一致するときに成立する。`conflict iff some readout.Delivered and some readout.Missing` は、到着と欠落の両方が観測された場合に限って矛盾と判定する。`iff` は `implies` より弱く結合する。複数の `iff` を組み合わせるときは括弧で区切る。[配信競合](../../examples/model-patterns/subscriptions/delivery-race.ideal)
 
@@ -169,7 +171,7 @@ update {
 | `weak a(*)`                         | 有効であり続ける引数の組のそれぞれで、`a` がいずれ起きる。引数のない操作では `weak a` と同じ          |
 | `strong a`、`strong a(*)`           | 有効になる機会が繰り返しあれば（ずっと有効でなくても）、いずれ起きる。引数の組の扱いは `weak` と同じ  |
 
-`with` に挙げていない操作には仮定がない。止まり続けても、ほかの操作だけが繰り返し起きる実行も反例になり得る。状態を変えない1歩（何も変えない操作の実行を含む）は、その操作が起きたとも有効だったとも数えない。
+`with` に挙げていない操作には仮定がない。止まり続けても、ほかの操作だけが繰り返し起きる実行も反例になり得る。状態を変えない1歩（何も変えない操作の実行を含む）は、その操作が起きたとも有効だったとも数えない。たとえば全員の回数を0に戻す `guard` のない `tick` は、全員が0の状態では有効と数えない。`leads_to { A.used = 2 } { A.used < 2 }` では、前件が成り立つ間は `tick` が状態を変えるので有効であり続け、`with { weak tick }` で `holds`、`with {}` で `violated` になる。
 
 有効になったり無効になったりを繰り返す操作では、`weak` と `strong` の結果が分かれる。
 
@@ -361,12 +363,12 @@ transition FreshCandidateClaimsItsTicket on claim {
 
 `variant` はタグごとに必要な値が異なる場合に使う。注文では未処理を `Pending()`、確定を `Captured(Receipt { units: 2 })` と書く。`payload(order.payment, Captured)` は、注文のタグが `Captured` のとき領収書を返し、別のタグのとき空になる。[注文モデル](../../examples/model-patterns/checkout/checkout.ideal)
 
-| 書きたいもの           | 書き方                                                                                                                                                                                                 |
-| ---------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| 整数、自然数、真偽値   | `Int`、`Nat`、`Bool`。整数範囲は `scope Int = 0..2`。 `Nat` はその範囲の0以上の部分を使う。                                                                                                            |
-| フィールド付きの値     | `record Entry { units: Nat }`、`Entry { units: 1 }`、`e.units`。操作引数が `units` でも、`e.units` は `Entry` のフィールドを読む。                                                                     |
-| タグと任意のペイロード | `variant Status = Ready \| Shipped(Carrier)`、`Ready()`、`Shipped(Post)`、`is(status, Shipped)`、`payload(status, Shipped)`                                                                            |
-| 有限列                 | `sequence Journal = Entry, max = 2`、`Journal[]`、`append(log, e)`、`tail(log)`、`take(log, 2)`、`removeAt(log, 1)`、`removeAll(log, ids)`、`len(log)`、`at(log, 0)`、`elements(log)`。添字は0始まり。 |
+| 書きたいもの           | 書き方                                                                                                                                                                                                                                                                                                                                                     |
+| ---------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 整数、自然数、真偽値   | `Int`、`Nat`、`Bool`。整数範囲は `scope Int = 0..2`。 `Nat` はその範囲の0以上の部分を使う。                                                                                                                                                                                                                                                                |
+| フィールド付きの値     | `record Entry { units: Nat }`、`Entry { units: 1 }`、`e.units`。操作引数が `units` でも、`e.units` は `Entry` のフィールドを読む。                                                                                                                                                                                                                         |
+| タグと任意のペイロード | `variant Status = Ready \| Shipped(Carrier)`、`Ready()`、`Shipped(Post)`、`is(status, Shipped)`、`payload(status, Shipped)`                                                                                                                                                                                                                                |
+| 有限列                 | `sequence Journal = Entry, max = 2`、`Journal[]`、`append(log, e)`、`tail(log)`、`take(log, 2)`、`removeAt(log, 1)`、`removeAll(log, ids)`、`len(log)`、`at(log, 0)`、`elements(log)`。添字は0始まり。`elements(log)` は要素の集合で、`t in elements(log)`、`no served & elements(log)`、`#elements(log) = len(log)`（重複がない）のように集合として使う。 |
 
 ```ideal
 model SmallJournal
