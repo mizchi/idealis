@@ -24,20 +24,28 @@ behavior uploadPart(upload: Upload, part: Part) {
 
 behavior requestComplete(upload: Upload) {
   guard { upload.uploads = Open, upload.staged = Part, no pending }
-  update { pending = upload result = none }
+  update {
+    pending = upload
+    result = none
+  }
 }
 
 behavior abort(upload: Upload) {
   guard { upload.uploads = Open }
-  update { uploads = uploads ++ upload -> Aborted staged = staged - upload -> Part }
+  update {
+    uploads = uploads ++ upload -> Aborted
+    staged = staged - upload -> Part
+  }
 }
 
 behavior commit() {
   guard { some pending }
   update {
     if { pending.uploads = Open } then {
-      visible = pending uploads = uploads ++ pending -> Completed
-      staged = staged - pending -> Part result = Committed
+      visible = pending
+      uploads = uploads ++ pending -> Completed
+      staged = staged - pending -> Part
+      result = Committed
     } else { result = NoSuchUpload }
     pending = none
   }

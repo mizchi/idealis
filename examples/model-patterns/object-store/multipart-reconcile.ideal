@@ -16,20 +16,29 @@ behavior finish(committed: Bool) {
   guard { not finished }
   update {
     finished = true
-    if { committed } then { current = Mine versions = versions + Mine }
+    if { committed } then {
+      current = Mine
+      versions = versions + Mine
+    }
   }
 }
 
 behavior overwrite() {
   guard { finished, Other not in versions }
-  update { current = Other versions = versions + Other }
+  update {
+    current = Other
+    versions = versions + Other
+  }
 }
 
 behavior readCurrent() {
   guard { finished }
   update {
     observed = current
-    if { current = Mine } then { result = Confirmed proof = current }
+    if { current = Mine } then {
+      result = Confirmed
+      proof = current
+    }
   }
 }
 
@@ -37,7 +46,10 @@ behavior scanHistory() {
   guard { some observed }
   update {
     scanned = true
-    if { Mine in versions } then { result = Confirmed proof = Mine }
+    if { Mine in versions } then {
+      result = Confirmed
+      proof = Mine
+    }
   }
 }
 

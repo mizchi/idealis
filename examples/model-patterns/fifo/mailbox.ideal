@@ -9,7 +9,10 @@ behavior enqueue(message: Message) {
 }
 behavior dequeue() {
   guard { len(queue) > 0 }
-  update { delivered = at(queue, 0) queue = tail(queue) }
+  update {
+    delivered = at(queue, 0)
+    queue = tail(queue)
+  }
 }
 invariant EmptyTail { tail(Messages[]) = Messages[] }
 transition DequeueKeepsOrder {

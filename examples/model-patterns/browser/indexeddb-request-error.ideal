@@ -35,7 +35,10 @@ behavior writeBatch(policy: Policy) {
 
 behavior reopen() {
   guard { result != Idle, not reopened }
-  update { reopened = true readBack = committed }
+  update {
+    reopened = true
+    readBack = committed
+  }
 }
 
 invariant PublishesOnlyCommittedRows { published in committed }

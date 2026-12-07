@@ -30,7 +30,10 @@ behavior request(position: Position) {
 }
 behavior resend(position: Position) {
   guard { position in requested }
-  update { requested = requested - position waiting = waiting + position }
+  update {
+    requested = requested - position
+    waiting = waiting + position
+  }
 }
 behavior arrive(stream: Epoch, position: Position) {
   guard {
@@ -51,7 +54,12 @@ behavior arrive(stream: Epoch, position: Position) {
 }
 behavior recycle() {
   guard { epoch = Original, sealed, receipts = Position }
-  update { epoch = Renewed receipts = none arrivals = 0 lastAccepted = none }
+  update {
+    epoch = Renewed
+    receipts = none
+    arrivals = 0
+    lastAccepted = none
+  }
 }
 
 invariant LastAcceptedBelongsToCurrentEpoch { lastAccepted in epoch }

@@ -28,7 +28,10 @@ behavior read(position: Position) {
 }
 behavior advance() {
   guard { not gap, some cursor.next & buffered }
-  update { cursor = cursor.next buffered = buffered - cursor.next }
+  update {
+    cursor = cursor.next
+    buffered = buffered - cursor.next
+  }
 }
 behavior acknowledge() {
   guard { cursor != ack }
@@ -36,11 +39,17 @@ behavior acknowledge() {
 }
 behavior trim() {
   guard { ack in reachableFrom(floor.next, next) }
-  update { floor = ack retained = reachableFrom(ack.next, next) }
+  update {
+    floor = ack
+    retained = reachableFrom(ack.next, next)
+  }
 }
 behavior expire() {
   guard { some floor.next }
-  update { floor = floor.next retained = retained - floor.next }
+  update {
+    floor = floor.next
+    retained = retained - floor.next
+  }
 }
 behavior pull() {
   guard { not gap, some cursor.next, cursor.next not in buffered }
@@ -56,7 +65,10 @@ behavior pull() {
 behavior install() {
   guard { gap }
   update {
-    cursor = Three buffered = none received = Position - Zero gap = false
+    cursor = Three
+    buffered = none
+    received = Position - Zero
+    gap = false
   }
 }
 

@@ -16,7 +16,10 @@ init {
 
 behavior subscribe(registration: Registration) {
   guard { no active, registration not in used }
-  update { active = registration used = used + registration }
+  update {
+    active = registration
+    used = used + registration
+  }
 }
 behavior unsubscribe() {
   guard { some active }

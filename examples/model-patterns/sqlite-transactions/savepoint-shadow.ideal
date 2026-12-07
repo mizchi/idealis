@@ -33,11 +33,19 @@ behavior release() {
 }
 behavior abort() {
   guard { active }
-  update { active = false local = committed marks = Marks[] }
+  update {
+    active = false
+    local = committed
+    marks = Marks[]
+  }
 }
 behavior commit() {
   guard { active }
-  update { active = false committed = local marks = Marks[] }
+  update {
+    active = false
+    committed = local
+    marks = Marks[]
+  }
 }
 
 invariant ClosedConnectionReadsCommitted {

@@ -47,7 +47,11 @@ behavior receiveLedger(revision: Revision) {
 
 behavior beginRestore() {
   guard { ready }
-  update { ready = false fenceOffer = none ledgerOffer = none }
+  update {
+    ready = false
+    fenceOffer = none
+    ledgerOffer = none
+  }
 }
 
 behavior install() {

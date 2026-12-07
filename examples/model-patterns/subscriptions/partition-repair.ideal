@@ -73,7 +73,10 @@ behavior expire(row: Row) {
 
 behavior publish() {
   guard { decision = Ready }
-  update { replica = captured decision = Published }
+  update {
+    replica = captured
+    decision = Published
+  }
 }
 
 invariant PublishedCutIncludesDependencies {

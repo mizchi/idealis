@@ -20,7 +20,10 @@ behavior send(mode: Mode) {
 
 behavior deliver() {
   guard { some pending }
-  update { receiver = pending pending = none }
+  update {
+    receiver = pending
+    pending = none
+  }
 }
 
 behavior editSender() {

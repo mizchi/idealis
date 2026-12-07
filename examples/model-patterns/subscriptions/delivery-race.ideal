@@ -20,8 +20,10 @@ behavior finish(attempt: Attempt, evidence: Evidence) {
     open = open - attempt
     readout = readout ++ attempt -> evidence
     if { evidence != Pending } then {
-      if { outcome = Pending } then { outcome = evidence winner = attempt }
-      else {
+      if { outcome = Pending } then {
+        outcome = evidence
+        winner = attempt
+      } else {
         if { outcome != evidence } then { conflict = true }
       }
     }

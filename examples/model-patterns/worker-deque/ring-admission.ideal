@@ -21,7 +21,10 @@ behavior retire() {
 behavior tryReuse() {
   guard { current = Old }
   update {
-    if { not accepting and no pin } then { current = Next accepting = true }
+    if { not accepting and no pin } then {
+      current = Next
+      accepting = true
+    }
   }
 }
 

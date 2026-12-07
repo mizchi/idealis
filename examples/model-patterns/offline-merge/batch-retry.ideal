@@ -13,7 +13,11 @@ var responseItems: set Item
 init { no receipts, no effects, open = false, disconnected = false, no sent, no responseItems }
 behavior start() {
   guard { not open }
-  update { open = true sent = none responseItems = none }
+  update {
+    open = true
+    sent = none
+    responseItems = none
+  }
 }
 behavior apply(item: Item) {
   guard { open }
@@ -26,7 +30,10 @@ behavior apply(item: Item) {
 }
 behavior disconnect() {
   guard { open }
-  update { open = false disconnected = true }
+  update {
+    open = false
+    disconnected = true
+  }
 }
 behavior finish() {
   guard { open }

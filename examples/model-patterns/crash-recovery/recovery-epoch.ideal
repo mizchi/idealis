@@ -28,12 +28,19 @@ behavior request() {
 
 behavior crash() {
   guard { active = FirstProcess, some pending }
-  update { active = none pending = none accepted = none }
+  update {
+    active = none
+    pending = none
+    accepted = none
+  }
 }
 
 behavior restart() {
   guard { no active }
-  update { active = SecondProcess generation = SecondBoot }
+  update {
+    active = SecondProcess
+    generation = SecondBoot
+  }
 }
 
 derive outstanding = keys(broker) - consumed

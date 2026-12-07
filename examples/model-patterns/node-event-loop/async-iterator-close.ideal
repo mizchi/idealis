@@ -13,7 +13,10 @@ init { phase = Idle, no leaveReason, no cleanup, no outcome }
 
 behavior leave(reason: Leave) {
   guard { phase = Idle }
-  update { phase = Closing leaveReason = reason }
+  update {
+    phase = Closing
+    leaveReason = reason
+  }
 }
 
 behavior finishClose(result: Cleanup) {

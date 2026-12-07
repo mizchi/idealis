@@ -18,7 +18,11 @@ init {
 
 behavior prepare() {
   guard { phase in Idle + Retry }
-  update { capturedAt = generation candidate = reachableFrom(Root, outgoing) phase = Prepared }
+  update {
+    capturedAt = generation
+    candidate = reachableFrom(Root, outgoing)
+    phase = Prepared
+  }
 }
 
 behavior check() {
@@ -28,14 +32,19 @@ behavior check() {
 
 behavior replaceGraph() {
   guard { generation = Old }
-  update { generation = New outgoing = Root -> Target }
+  update {
+    generation = New
+    outgoing = Root -> Target
+  }
 }
 
 behavior publish() {
   guard { phase = Checked }
   update {
     if { capturedAt = generation } then {
-      phase = Done publishedAt = capturedAt publishedNodes = candidate
+      phase = Done
+      publishedAt = capturedAt
+      publishedNodes = candidate
     } else { phase = Retry }
   }
 }

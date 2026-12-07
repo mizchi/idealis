@@ -18,11 +18,18 @@ behavior stage() {
 }
 behavior commit() {
   guard { phase = Prepared }
-  update { phase = Committed ledger = Posted receipt = Posted }
+  update {
+    phase = Committed
+    ledger = Posted
+    receipt = Posted
+  }
 }
 behavior crash() {
   guard { phase = Prepared or phase = Committed }
-  update { phase = Offline reply = none }
+  update {
+    phase = Offline
+    reply = none
+  }
 }
 behavior restart() {
   guard { phase = Offline }
@@ -30,7 +37,10 @@ behavior restart() {
 }
 behavior respond() {
   guard { phase = Committed or { phase = Idle some receipt } }
-  update { phase = Idle reply = receipt }
+  update {
+    phase = Idle
+    reply = receipt
+  }
 }
 
 transition RestartIsAtomic on restart { after(ledger) = after(receipt) }

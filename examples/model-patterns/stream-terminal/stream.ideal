@@ -15,7 +15,10 @@ init { phase = Open, pending = Chunks[], received = Chunks[], no outcome, no ter
 
 behavior write(chunk: Chunk) {
   guard { phase = Open, no chunk.outcome }
-  update { pending = append(pending, chunk) outcome = outcome ++ chunk -> Waiting }
+  update {
+    pending = append(pending, chunk)
+    outcome = outcome ++ chunk -> Waiting
+  }
 }
 behavior close() {
   guard { phase = Open }

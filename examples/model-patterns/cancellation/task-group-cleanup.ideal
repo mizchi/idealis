@@ -20,7 +20,10 @@ init {
 }
 behavior failWork() {
   guard { Left.stages = Running }
-  update { primary = WorkFailed stages = stages ++ (stages.Running -> Cleaning) }
+  update {
+    primary = WorkFailed
+    stages = stages ++ (stages.Running -> Cleaning)
+  }
 }
 behavior finish(child: Child) {
   guard { child.stages = Running }

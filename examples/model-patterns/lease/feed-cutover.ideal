@@ -33,7 +33,10 @@ behavior stop() {
 }
 behavior restart() {
   guard { not online }
-  update { online = true wroteWhileOffline = false }
+  update {
+    online = true
+    wroteWhileOffline = false
+  }
 }
 behavior seal() {
   guard { not sealed }

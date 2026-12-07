@@ -17,7 +17,10 @@ var applied: set Row
 init { online = false, cursor = 0, scanned = 0, floor = 0, no pending, no applied }
 behavior connect() {
   guard { not online }
-  update { online = true scanned = cursor }
+  update {
+    online = true
+    scanned = cursor
+  }
 }
 behavior scan() {
   guard { online, scanned < 4, (scanned + 1 not in wanted.offsets or no pending) }
@@ -32,7 +35,11 @@ behavior progress() {
 }
 behavior commit() {
   guard { online, some pending }
-  update { cursor = pending applied = applied + offsets.pending pending = none }
+  update {
+    cursor = pending
+    applied = applied + offsets.pending
+    pending = none
+  }
 }
 behavior compact() {
   guard { floor < cursor }
@@ -40,7 +47,10 @@ behavior compact() {
 }
 behavior disconnect() {
   guard { online }
-  update { online = false pending = none }
+  update {
+    online = false
+    pending = none
+  }
 }
 
 transition ProgressAdvancesOverScannedGap on progress {

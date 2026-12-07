@@ -18,7 +18,10 @@ behavior acquire(worker: Worker) {
 }
 behavior release(worker: Worker) {
   guard { no worker.pending, worker not in finished }
-  update { owner = owner - Lock -> worker finished = finished + worker }
+  update {
+    owner = owner - Lock -> worker
+    finished = finished + worker
+  }
 }
 
 reachable Deadlocked {

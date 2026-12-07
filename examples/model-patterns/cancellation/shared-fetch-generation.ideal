@@ -10,7 +10,10 @@ var attached: lone Generation
 init { no registered, no started, no settled, no pendingCleanup, no attached }
 behavior start(generation: Generation) {
   guard { no registered, generation not in started }
-  update { registered = generation started = started + generation }
+  update {
+    registered = generation
+    started = started + generation
+  }
 }
 behavior abort(generation: Generation) {
   guard { generation = registered, generation not in settled }

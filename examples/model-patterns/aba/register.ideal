@@ -16,7 +16,10 @@ init {
 
 behavior load() {
   guard { no saved, result = Pending }
-  update { saved = current seenAt = writes }
+  update {
+    saved = current
+    seenAt = writes
+  }
 }
 
 behavior write(destination: Slot) {

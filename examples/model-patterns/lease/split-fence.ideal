@@ -15,7 +15,10 @@ init {
 
 behavior prepare() {
   guard { online, active = Old }
-  update { active = none prepared = New }
+  update {
+    active = none
+    prepared = New
+  }
 }
 behavior install() {
   guard { online, prepared = New }
@@ -27,11 +30,18 @@ behavior confirm() {
 }
 behavior activate() {
   guard { online, prepared = New, confirmed }
-  update { active = prepared prepared = none confirmed = false }
+  update {
+    active = prepared
+    prepared = none
+    confirmed = false
+  }
 }
 behavior stop() {
   guard { online, some prepared }
-  update { online = false confirmed = false }
+  update {
+    online = false
+    confirmed = false
+  }
 }
 behavior restart() {
   guard { not online }

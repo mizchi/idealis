@@ -12,11 +12,17 @@ init { reader = Idle, generation = 0, signaled = 0, not level, no baseline, no o
 
 behavior check() {
   guard { reader = Idle }
-  update { baseline = generation reader = Checked }
+  update {
+    baseline = generation
+    reader = Checked
+  }
 }
 behavior publish() {
   guard { not level, generation < 2 }
-  update { generation = generation + 1 level = true }
+  update {
+    generation = generation + 1
+    level = true
+  }
 }
 behavior clear() {
   guard { level }
@@ -37,7 +43,10 @@ behavior park() {
 }
 behavior consume() {
   guard { reader = Ready }
-  update { reader = Finished observed = generation }
+  update {
+    reader = Finished
+    observed = generation
+  }
 }
 
 transition ChangedEpochCannotBlockOnPark on park {

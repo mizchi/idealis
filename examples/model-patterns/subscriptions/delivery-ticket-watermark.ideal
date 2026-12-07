@@ -27,25 +27,42 @@ behavior allocate(work: Work) {
     work = First or First in issued
   }
   update {
-    phase = Active owner = work sender = work issued = issued + work
-    sent = 0 seen = 0 finalCount = none
+    phase = Active
+    owner = work
+    sender = work
+    issued = issued + work
+    sent = 0
+    seen = 0
+    finalCount = none
   }
 }
 behavior cancel() {
   guard { phase = Active }
-  update { phase = Retiring owner = none }
+  update {
+    phase = Retiring
+    owner = none
+  }
 }
 behavior send() {
   guard { some sender, sent < 2, len(queued) < 2 }
-  update { queued = append(queued, sender) sent = sent + 1 }
+  update {
+    queued = append(queued, sender)
+    sent = sent + 1
+  }
 }
 behavior seal() {
   guard { phase = Retiring, some sender, no control }
-  update { sender = none control = sent }
+  update {
+    sender = none
+    control = sent
+  }
 }
 behavior readControl() {
   guard { some control }
-  update { finalCount = control control = none }
+  update {
+    finalCount = control
+    control = none
+  }
 }
 behavior readData() {
   guard { some at(queued, 0) }

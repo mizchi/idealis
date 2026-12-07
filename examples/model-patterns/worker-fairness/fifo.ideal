@@ -11,7 +11,10 @@ behavior request(worker: Worker) {
 }
 behavior acquire(worker: Worker) {
   guard { no owner, worker = at(queue, 0) }
-  update { queue = tail(queue) owner = worker }
+  update {
+    queue = tail(queue)
+    owner = worker
+  }
 }
 behavior release() {
   guard { some owner }

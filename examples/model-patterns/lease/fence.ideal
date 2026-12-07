@@ -24,7 +24,10 @@ behavior acquire(generation: Generation) {
 }
 behavior expire() {
   guard { some active }
-  update { expired = expired + active active = none }
+  update {
+    expired = expired + active
+    active = none
+  }
 }
 behavior release(generation: Generation) {
   guard { generation in issued }

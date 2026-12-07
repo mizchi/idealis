@@ -9,11 +9,14 @@ var beforeResponse: one Bool
 init { not accepted, not replied, not dispatched, not checked, not beforeResponse }
 
 behavior accept() { guard { not accepted } update { accepted = true } }
-behavior reply() { guard { accepted not replied } update { replied = true } }
-behavior dispatch() { guard { accepted not dispatched } update { dispatched = true } }
+behavior reply() { guard { accepted, not replied } update { replied = true } }
+behavior dispatch() { guard { accepted, not dispatched } update { dispatched = true } }
 behavior receive() {
   guard { dispatched, not checked }
-  update { checked = true beforeResponse = (if { replied } then false else true) }
+  update {
+    checked = true
+    beforeResponse = (if { replied } then false else true)
+  }
 }
 
 invariant CheckRequiresDispatch { checked implies dispatched }

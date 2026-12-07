@@ -27,7 +27,10 @@ behavior write(value: Value) {
 }
 behavior mark(label: Label) {
   guard { active, len(names) < 3 }
-  update { names = append(names, label) snapshots = append(snapshots, local) }
+  update {
+    names = append(names, label)
+    snapshots = append(snapshots, local)
+  }
 }
 behavior rewind(label: Label) {
   guard { active, one label.latest }
@@ -49,7 +52,10 @@ behavior release(label: Label) {
 behavior abort() {
   guard { active }
   update {
-    active = false local = committed names = Names[] snapshots = Snapshots[]
+    active = false
+    local = committed
+    names = Names[]
+    snapshots = Snapshots[]
   }
 }
 

@@ -24,7 +24,10 @@ behavior reachDeadline(client: Client) {
 }
 behavior expire(client: Client) {
   guard { client in due }
-  update { protected = protected - client due = due - client }
+  update {
+    protected = protected - client
+    due = due - client
+  }
 }
 behavior compact(through: Nat) {
   guard { floor < through, through <= head }

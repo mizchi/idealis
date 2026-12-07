@@ -15,7 +15,10 @@ behavior finish(run: Run, committed: Bool) {
   guard { run not in finished }
   update {
     finished = finished + run
-    if { committed } then { stored = stored + run current = current ++ run -> Mine }
+    if { committed } then {
+      stored = stored + run
+      current = current ++ run -> Mine
+    }
   }
 }
 

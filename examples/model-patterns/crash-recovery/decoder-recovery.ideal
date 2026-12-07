@@ -41,7 +41,10 @@ behavior receive(sequence: Sequence) {
 
 behavior ack(sequence: Sequence) {
   guard { life != Offline, sequence in pendingAck }
-  update { pendingAck = pendingAck - sequence acked = acked + sequence }
+  update {
+    pendingAck = pendingAck - sequence
+    acked = acked + sequence
+  }
 }
 
 behavior retire() {
@@ -53,7 +56,10 @@ behavior retire() {
 
 behavior crash() {
   guard { life = Online }
-  update { life = Offline pendingAck = none }
+  update {
+    life = Offline
+    pendingAck = none
+  }
 }
 
 behavior restart() {

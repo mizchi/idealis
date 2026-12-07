@@ -29,12 +29,19 @@ behavior request() {
 
 behavior expire() {
   guard { stage = Recovering, checkpoint = Older, some active.requested }
-  update { expired = expired + checkpoint stage = RestartRequired }
+  update {
+    expired = expired + checkpoint
+    stage = RestartRequired
+  }
 }
 
 behavior switchCheckpoint() {
   guard { stage = RestartRequired }
-  update { active = active.successor checkpoint = Newer stage = Recovering }
+  update {
+    active = active.successor
+    checkpoint = Newer
+    stage = Recovering
+  }
 }
 
 behavior retry() {
@@ -55,7 +62,10 @@ behavior receive(attempt: Attempt) {
 
 behavior publish() {
   guard { stage = Ready }
-  update { visible = accepted.requested stage = Published }
+  update {
+    visible = accepted.requested
+    stage = Published
+  }
 }
 
 invariant AcceptedReplyBelongsToActiveAttempt {

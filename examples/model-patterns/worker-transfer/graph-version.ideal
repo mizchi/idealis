@@ -18,12 +18,19 @@ init {
 
 behavior replaceGraph() {
   guard { generation = Original, not published }
-  update { outgoing = Middle -> Target generation = Replaced }
+  update {
+    outgoing = Middle -> Target
+    generation = Replaced
+  }
 }
 
 behavior start() {
   guard { no startedAt }
-  update { startedAt = generation cursor = Root seen = Root }
+  update {
+    startedAt = generation
+    cursor = Root
+    seen = Root
+  }
 }
 
 behavior visit() {
@@ -38,7 +45,11 @@ behavior finish() {
   guard { some startedAt, no cursor, not published }
   update {
     if { startedAt = generation } then { published = true }
-    else { startedAt = generation cursor = Root seen = Root }
+    else {
+      startedAt = generation
+      cursor = Root
+      seen = Root
+    }
   }
 }
 

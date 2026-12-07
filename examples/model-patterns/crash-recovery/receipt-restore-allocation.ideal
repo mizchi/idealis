@@ -14,22 +14,37 @@ init { phase = Idle, high = 0, no ticket, no number, no issued, no consumed, no 
 
 behavior reserve(slot: Ticket) {
   guard { phase = Idle, high < 3, no slot.issued }
-  update { phase = Preparing ticket = slot number = high + 1 }
+  update {
+    phase = Preparing
+    ticket = slot
+    number = high + 1
+  }
 }
 
 behavior commit() {
   guard { phase = Preparing, some number }
-  update { high = number phase = Durable }
+  update {
+    high = number
+    phase = Durable
+  }
 }
 
 behavior send() {
   guard { phase = Durable, some ticket, some number }
-  update { issued = issued ++ ticket -> number phase = Waiting }
+  update {
+    issued = issued ++ ticket -> number
+    phase = Waiting
+  }
 }
 
 behavior crash() {
   guard { phase != Offline }
-  update { phase = Offline ticket = none number = none accepted = none }
+  update {
+    phase = Offline
+    ticket = none
+    number = none
+    accepted = none
+  }
 }
 
 behavior restart() {

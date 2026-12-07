@@ -15,12 +15,19 @@ behavior publish(visible: Bool, sent: Bool) {
     (visible implies sent),
     (policy = Strict implies visible = sent)
   }
-  update { phase = Published delivered = sent notice = visible }
+  update {
+    phase = Published
+    delivered = sent
+    notice = visible
+  }
 }
 
 behavior acknowledge() {
   guard { phase = Published }
-  update { phase = Done notice = false }
+  update {
+    phase = Done
+    notice = false
+  }
 }
 
 behavior wait() { guard { phase = Done } }

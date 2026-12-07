@@ -11,13 +11,23 @@ init { no current, no pending, no used, no running, no published }
 
 behavior arm(generation: Generation) {
   guard { generation not in used }
-  update { current = generation pending = generation used = used + generation }
+  update {
+    current = generation
+    pending = generation
+    used = used + generation
+  }
 }
 behavior cancel() {
-  update { current = none pending = none }
+  update {
+    current = none
+    pending = none
+  }
 }
 behavior elapse() {
-  update { running = running + pending pending = none }
+  update {
+    running = running + pending
+    pending = none
+  }
 }
 behavior settle(generation: Generation) {
   guard { generation in running }

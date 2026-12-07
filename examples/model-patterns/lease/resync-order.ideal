@@ -20,11 +20,17 @@ behavior append() {
 }
 behavior pull() {
   guard { cursor < head }
-  update { cursor = cursor + 1 replicaTotal = replicaTotal + 2 }
+  update {
+    cursor = cursor + 1
+    replicaTotal = replicaTotal + 2
+  }
 }
 behavior start(epoch: Epoch) {
   guard { (epoch = Old and no latest) or (epoch = New and latest = Old) }
-  update { latest = epoch outstanding = outstanding + epoch }
+  update {
+    latest = epoch
+    outstanding = outstanding + epoch
+  }
 }
 behavior capture(epoch: Epoch) {
   guard { epoch in outstanding, no epoch.captured }

@@ -14,7 +14,10 @@ behavior connect(delivery: Delivery) {
 }
 behavior interrupt() {
   guard { some connected }
-  update { interrupted = interrupted + connected connected = none }
+  update {
+    interrupted = interrupted + connected
+    connected = none
+  }
 }
 behavior finish(marker: Delivery, hasNotice: Bool) {
   guard { some connected }

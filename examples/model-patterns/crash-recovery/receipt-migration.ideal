@@ -37,12 +37,18 @@ behavior submit(request: Request) {
 
 behavior snapshot() {
   guard { phase = Legacy }
-  update { captured = old phase = Snapshot }
+  update {
+    captured = old
+    phase = Snapshot
+  }
 }
 
 behavior restore() {
   guard { phase = Snapshot }
-  update { migrated = captured phase = Following }
+  update {
+    migrated = captured
+    phase = Following
+  }
 }
 
 behavior catchUp(request: Request) {

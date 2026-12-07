@@ -21,7 +21,9 @@ behavior borrow() {
 behavior attempt(entry: Entry, amount: Amount) {
   update {
     if { pages = FirstPage and amount = One } then {
-      pages = BothPages epoch = Refreshed result = Grown
+      pages = BothPages
+      epoch = Refreshed
+      result = Grown
     } else {
       result = if { entry = Instruction } then MinusOne else RangeFailure
     }
@@ -30,7 +32,10 @@ behavior attempt(entry: Entry, amount: Amount) {
 
 behavior read() {
   guard { some view }
-  update { view = epoch byteRead = true }
+  update {
+    view = epoch
+    byteRead = true
+  }
 }
 
 transition FailedGrowthPreservesMemory on attempt {

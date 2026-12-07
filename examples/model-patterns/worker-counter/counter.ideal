@@ -11,7 +11,11 @@ behavior load(worker: Worker) {
 }
 behavior commit(worker: Worker) {
   guard { some worker.loaded }
-  update { value = value + 1 loaded = loaded - worker -> (worker.loaded) finished = finished + worker }
+  update {
+    value = value + 1
+    loaded = loaded - worker -> (worker.loaded)
+    finished = finished + worker
+  }
 }
 
 invariant EachCommitCounts { value = #finished }

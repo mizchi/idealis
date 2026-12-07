@@ -10,17 +10,28 @@ init { current = Detail, visit = 0, no pending, no shown }
 
 behavior loadDetail() {
   guard { visit = 0 }
-  update { visit = 1 pending = union(pending, 1) }
+  update {
+    visit = 1
+    pending = union(pending, 1)
+  }
 }
 
 behavior openCatalog() {
   guard { visit = 1 }
-  update { visit = 2 current = Catalog shown = none }
+  update {
+    visit = 2
+    current = Catalog
+    shown = none
+  }
 }
 
 behavior back() {
   guard { visit = 2 }
-  update { visit = 3 current = Detail pending = union(pending, 3) }
+  update {
+    visit = 3
+    current = Detail
+    pending = union(pending, 3)
+  }
 }
 
 behavior finish(visitId: Nat) {

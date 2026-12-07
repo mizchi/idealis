@@ -13,7 +13,10 @@ behavior dispatch(output: Output) {
 
 behavior retain() {
   guard { some current, no captured }
-  update { captured = current retained = current }
+  update {
+    captured = current
+    retained = current
+  }
 }
 
 invariant SavedOutputMatchesCapture { retained = captured }

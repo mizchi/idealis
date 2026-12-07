@@ -10,7 +10,10 @@ var results: Caller -> lone Result
 init { phase = Idle, no waiting, no results }
 behavior join(caller: Caller) {
   guard { phase in Idle + Running, caller not in waiting, no caller.results }
-  update { phase = Running waiting = waiting + caller }
+  update {
+    phase = Running
+    waiting = waiting + caller
+  }
 }
 behavior cancel(caller: Caller) {
   guard { caller in waiting or some caller.results }

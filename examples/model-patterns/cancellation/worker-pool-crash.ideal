@@ -37,7 +37,10 @@ behavior startWaiting() {
 }
 behavior finish() {
   guard { some live, slot = Waiting }
-  update { slot = none jobs = jobs ++ Waiting -> Done }
+  update {
+    slot = none
+    jobs = jobs ++ Waiting -> Done
+  }
 }
 
 transition CrashReportsFailure on crash {

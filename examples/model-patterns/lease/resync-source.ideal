@@ -21,7 +21,10 @@ behavior switchSource() {
 }
 behavior request(ticket: Ticket) {
   guard { (ticket = First and no latest) or (ticket = Second and latest = First) }
-  update { latest = ticket pending = pending + ticket }
+  update {
+    latest = ticket
+    pending = pending + ticket
+  }
 }
 behavior receive(ticket: Ticket, source: Origin) {
   guard { ticket in pending no ticket.inbox }

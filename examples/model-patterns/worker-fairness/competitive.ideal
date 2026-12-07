@@ -10,7 +10,10 @@ behavior request(worker: Worker) {
 }
 behavior acquire(worker: Worker) {
   guard { no owner, worker in waiting }
-  update { waiting = waiting - worker owner = worker }
+  update {
+    waiting = waiting - worker
+    owner = worker
+  }
 }
 behavior release() {
   guard { some owner }

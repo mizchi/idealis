@@ -18,7 +18,10 @@ behavior finish(job: Job) {
 }
 behavior reserve() {
   guard { phase = Open, no jobs.Running, Waiting.jobs = Queued }
-  update { jobs = jobs ++ Waiting -> Reserved scheduled = true }
+  update {
+    jobs = jobs ++ Waiting -> Reserved
+    scheduled = true
+  }
 }
 behavior dispatch() {
   guard { scheduled }

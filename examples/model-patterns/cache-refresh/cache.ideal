@@ -24,7 +24,10 @@ behavior read(reader: Reader) {
 }
 behavior invalidate() {
   guard { generation = Old }
-  update { generation = New cache = none }
+  update {
+    generation = New
+    cache = none
+  }
 }
 behavior resolve(completed: Generation) {
   guard { completed in inflight }

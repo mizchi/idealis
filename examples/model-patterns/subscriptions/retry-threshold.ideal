@@ -14,7 +14,10 @@ behavior start() { guard { phase = Ready } update { phase = Pending } }
 
 behavior retry(cause: Cause) {
   guard { phase = Pending, attempts != Exhausted }
-  update { attempts = (if { cause = Fatal or attempts = Once } then Exhausted else Once) lastCause = cause }
+  update {
+    attempts = (if { cause = Fatal or attempts = Once } then Exhausted else Once)
+    lastCause = cause
+  }
 }
 
 behavior finish() { guard { phase = Pending } update { phase = Done } }

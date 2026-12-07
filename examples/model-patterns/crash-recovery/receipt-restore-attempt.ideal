@@ -25,7 +25,10 @@ behavior begin() {
 
 behavior abort() {
   guard { phase = Fetching }
-  update { phase = Aborted staged = none }
+  update {
+    phase = Aborted
+    staged = none
+  }
 }
 
 behavior request(part: Part) {

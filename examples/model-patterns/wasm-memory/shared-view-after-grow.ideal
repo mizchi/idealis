@@ -18,7 +18,11 @@ behavior borrow() {
 
 behavior growAndWrite() {
   guard { pages = FirstPage }
-  update { pages = BothPages prefix = Updated suffix = Added }
+  update {
+    pages = BothPages
+    prefix = Updated
+    suffix = Added
+  }
 }
 
 behavior read(region: Region) {

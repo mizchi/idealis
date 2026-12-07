@@ -25,7 +25,10 @@ behavior probe() {
 }
 behavior restart() {
   guard { result = Expired }
-  update { pinned = head result = Waiting }
+  update {
+    pinned = head
+    result = Waiting
+  }
 }
 
 invariant PinDoesNotExceedHead { pinned <= head }

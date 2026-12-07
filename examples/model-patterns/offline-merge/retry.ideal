@@ -52,7 +52,11 @@ behavior loseResponse() {
 }
 behavior takeResponse() {
   guard { some inFlight }
-  update { lastReply = pending pending = none inFlight = none }
+  update {
+    lastReply = pending
+    pending = none
+    inFlight = none
+  }
 }
 transition ExactRetryKeepsHistory on submit {
   edit = before(request.edits) implies unchanged(live) and unchanged(revision)
