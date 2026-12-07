@@ -1,0 +1,16 @@
+{
+  "p1-record-trailing-comma": {"what": 0, "where": 1, "why": 0, "how": 0, "note": "閉じ括弧の位置を指すので直前行の末尾カンマには気づけるが、末尾カンマ禁止とは書かれておらずTSに慣れた人ほど混乱する。"},
+  "p2-multi-binder": {"what": 1, "where": 1, "why": 0, "how": 0, "note": "カンマが不可とは分かるが、expected | に従うと誤った形になり、量化子を入れ子にする直し方は分からない。"},
+  "p3-update-comma": {"what": 1, "where": 1, "why": 0, "how": 0, "note": "カンマが問題とは分かるが、expected a name が的外れで、update は改行区切りという規則も直し方も示されない。"},
+  "p4-let-after-assign": {"what": 0, "where": 1, "why": 0, "how": 0, "note": "let を代入の左辺として読んだ結果のエラーで、let の置き場所の規則に触れておらず原因が推測できない。"},
+  "p5-with-comma": {"what": 0, "where": 1, "why": 0, "how": 0, "note": "expected strong は意味不明で、公平性の列挙の区切り方がカンマではないことが伝わらない。"},
+  "r1-where-from-parts": {"what": 0, "where": 0, "why": 0, "how": 0, "note": "declaration_violation とトレースだけで、どの宣言(Slot の where)が破れたかも行番号もなく、book のガード不足に辿り着くには推理が要る。"},
+  "r2-lone-plus": {"what": 0, "where": 0, "why": 0, "how": 0, "note": "最終状態で B1 に2人いるのは見えるが、lone 制約違反だとは書かれず、lend のガード不足を指す情報もない。"},
+  "r3-scope-exit": {"what": 0, "where": 0, "why": 0, "how": 0, "note": "scope_exit は用語として不明で、どの変数が範囲外に出たかもトレースもなく、total に上限がないことに気づけない。"},
+  "r4-nat-negative": {"what": 0, "where": 0, "why": 0, "how": 0, "note": "scope_exit と深さだけで trace が null のため、take が n を負にすることを出力から読み取れない。"},
+  "t1-payload-constructor": {"what": 0, "where": 1, "why": 0, "how": 0, "note": "approve を指し Reviewer が要るとは分かるが、実際に何が渡されたか・なぜ one でないのかが書かれず直せない。"},
+  "t2-arrow-precedence": {"what": 0, "where": 0, "why": 0, "how": 0, "note": "behavior 先頭を指すだけで、arity という用語も演算子の優先順位の問題も伝わらず、括弧を足す発想に至らない。"},
+  "t3-tag-parentheses": {"what": 0, "where": 1, "why": 0, "how": 0, "note": "Draft は宣言済みなので unknown name は誤解を招き、Draft() と書く必要があることが分からない。"},
+  "t4-lone-compare": {"what": 1, "where": 1, "why": 1, "how": 1, "note": "位置・規則・空の可能性・some で確認する直し方まで揃っており、そのまま修正できる。"},
+  "t5-join-direction": {"what": 1, "where": 1, "why": 0, "how": 0, "note": "結合の型が合わないことと場所は分かるが、どちら側の向きが逆かや member.admin と書く直し方は示されない。"}
+}

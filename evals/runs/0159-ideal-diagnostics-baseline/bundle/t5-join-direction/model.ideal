@@ -1,0 +1,12 @@
+model Access
+enum User = U1 | U2
+enum Group = G1 | G2
+var member: User -> set Group
+var admin: set Group
+init { no member, admin = G1 }
+behavior join(u: User, g: Group) {
+  guard { g not in u.member }
+  update { member = member + u -> g }
+}
+invariant NoAdmins { no admin.member }
+scope steps = 3

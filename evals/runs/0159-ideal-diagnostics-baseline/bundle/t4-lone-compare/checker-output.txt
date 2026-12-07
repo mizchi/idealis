@@ -1,0 +1,2 @@
+$ idealis-check model.ideal --checker rprob
+model.ideal:9:22: Type: an integer comparison needs exactly one integer on each side. This value may be empty. Check presence with `some` before using it

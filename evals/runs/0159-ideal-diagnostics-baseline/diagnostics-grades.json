@@ -1,0 +1,580 @@
+{
+ "summary": {
+  "syntax": {
+   "cases": 5,
+   "category_named": 5,
+   "line_correct": 4,
+   "repair": {
+    "X": 0,
+    "Y": 4,
+    "Z": 4
+   },
+   "rubric": {
+    "B": {
+     "what": 2,
+     "where": 5,
+     "why": 0,
+     "how": 0
+    },
+    "C": {
+     "what": 1,
+     "where": 5,
+     "why": 0,
+     "how": 0
+    }
+   }
+  },
+  "type": {
+   "cases": 5,
+   "category_named": 5,
+   "line_correct": 3,
+   "repair": {
+    "X": 0,
+    "Y": 5,
+    "Z": 5
+   },
+   "rubric": {
+    "B": {
+     "what": 2,
+     "where": 4,
+     "why": 1,
+     "how": 1
+    },
+    "C": {
+     "what": 2,
+     "where": 3,
+     "why": 2,
+     "how": 1
+    }
+   }
+  },
+  "runtime": {
+   "cases": 4,
+   "category_named": 4,
+   "line_correct": 0,
+   "repair": {
+    "X": 0,
+    "Y": 4,
+    "Z": 4
+   },
+   "rubric": {
+    "B": {
+     "what": 0,
+     "where": 0,
+     "why": 0,
+     "how": 0
+    },
+    "C": {
+     "what": 2,
+     "where": 2,
+     "why": 0,
+     "how": 0
+    }
+   }
+  }
+ },
+ "cases": {
+  "p1-record-trailing-comma": {
+   "category": "syntax",
+   "category_named": true,
+   "line_correct": false,
+   "reported_lines": [
+    16
+   ],
+   "repairs": {
+    "X": {
+     "ok": false,
+     "reason": "evals/runs/0159-ideal-diagnostics-baseline/repairs/X/p1-record-trailing-comma.ideal:16:5: Syntax: expected a name, got \"}\""
+    },
+    "Y": {
+     "ok": true,
+     "reason": ""
+    },
+    "Z": {
+     "ok": true,
+     "reason": ""
+    }
+   }
+  },
+  "p2-multi-binder": {
+   "category": "syntax",
+   "category_named": true,
+   "line_correct": true,
+   "reported_lines": [
+    11
+   ],
+   "repairs": {
+    "X": {
+     "ok": false,
+     "reason": "evals/runs/0159-ideal-diagnostics-baseline/repairs/X/p2-multi-binder.ideal:11:33: Syntax: expected |, got \",\""
+    },
+    "Y": {
+     "ok": true,
+     "reason": ""
+    },
+    "Z": {
+     "ok": true,
+     "reason": ""
+    }
+   }
+  },
+  "p3-update-comma": {
+   "category": "syntax",
+   "category_named": true,
+   "line_correct": true,
+   "reported_lines": [
+    9
+   ],
+   "repairs": {
+    "X": {
+     "ok": false,
+     "reason": "evals/runs/0159-ideal-diagnostics-baseline/repairs/X/p3-update-comma.ideal:9:37: Syntax: expected a name, got \",\""
+    },
+    "Y": {
+     "ok": true,
+     "reason": ""
+    },
+    "Z": {
+     "ok": true,
+     "reason": ""
+    }
+   }
+  },
+  "p4-let-after-assign": {
+   "category": "syntax",
+   "category_named": true,
+   "line_correct": true,
+   "reported_lines": [
+    10
+   ],
+   "repairs": {
+    "X": {
+     "ok": false,
+     "reason": "evals/runs/0159-ideal-diagnostics-baseline/repairs/X/p4-let-after-assign.ideal:10:9: Syntax: expected =, got \"next\""
+    },
+    "Y": {
+     "ok": true,
+     "reason": ""
+    },
+    "Z": {
+     "ok": true,
+     "reason": ""
+    }
+   }
+  },
+  "p5-with-comma": {
+   "category": "syntax",
+   "category_named": true,
+   "line_correct": true,
+   "reported_lines": [
+    6
+   ],
+   "repairs": {
+    "X": {
+     "ok": false,
+     "reason": "evals/runs/0159-ideal-diagnostics-baseline/repairs/X/p5-with-comma.ideal:6:34: Syntax: expected strong, got \",\""
+    },
+    "Y": {
+     "ok": false,
+     "reason": "evals/runs/0159-ideal-diagnostics-baseline/repairs/Y/p5-with-comma.ideal:6:35: Syntax: expected strong, got \"up\""
+    },
+    "Z": {
+     "ok": false,
+     "reason": "evals/runs/0159-ideal-diagnostics-baseline/repairs/Z/p5-with-comma.ideal:6:35: Syntax: expected strong, got \"up\""
+    }
+   }
+  },
+  "r1-where-from-parts": {
+   "category": "declaration_violation",
+   "category_named": true,
+   "line_correct": false,
+   "reported_lines": [],
+   "repairs": {
+    "X": {
+     "ok": false,
+     "reason": "declaration_violation"
+    },
+    "Y": {
+     "ok": true,
+     "reason": ""
+    },
+    "Z": {
+     "ok": true,
+     "reason": ""
+    }
+   }
+  },
+  "r2-lone-plus": {
+   "category": "declaration_violation",
+   "category_named": true,
+   "line_correct": false,
+   "reported_lines": [],
+   "repairs": {
+    "X": {
+     "ok": false,
+     "reason": "declaration_violation"
+    },
+    "Y": {
+     "ok": true,
+     "reason": ""
+    },
+    "Z": {
+     "ok": true,
+     "reason": ""
+    }
+   }
+  },
+  "r3-scope-exit": {
+   "category": "scope_exit",
+   "category_named": true,
+   "line_correct": false,
+   "reported_lines": [],
+   "repairs": {
+    "X": {
+     "ok": false,
+     "reason": "scope_exit"
+    },
+    "Y": {
+     "ok": true,
+     "reason": ""
+    },
+    "Z": {
+     "ok": true,
+     "reason": ""
+    }
+   }
+  },
+  "r4-nat-negative": {
+   "category": "scope_exit",
+   "category_named": true,
+   "line_correct": false,
+   "reported_lines": [],
+   "repairs": {
+    "X": {
+     "ok": false,
+     "reason": "scope_exit"
+    },
+    "Y": {
+     "ok": true,
+     "reason": ""
+    },
+    "Z": {
+     "ok": true,
+     "reason": ""
+    }
+   }
+  },
+  "t1-payload-constructor": {
+   "category": "type",
+   "category_named": true,
+   "line_correct": false,
+   "reported_lines": [
+    7
+   ],
+   "repairs": {
+    "X": {
+     "ok": false,
+     "reason": "evals/runs/0159-ideal-diagnostics-baseline/repairs/X/t1-payload-constructor.ideal:7:1: Type: expected one Reviewer"
+    },
+    "Y": {
+     "ok": true,
+     "reason": ""
+    },
+    "Z": {
+     "ok": true,
+     "reason": ""
+    }
+   }
+  },
+  "t2-arrow-precedence": {
+   "category": "type",
+   "category_named": true,
+   "line_correct": false,
+   "reported_lines": [
+    6
+   ],
+   "repairs": {
+    "X": {
+     "ok": false,
+     "reason": "evals/runs/0159-ideal-diagnostics-baseline/repairs/X/t2-arrow-precedence.ideal:6:1: Type: set operation of different arities"
+    },
+    "Y": {
+     "ok": true,
+     "reason": ""
+    },
+    "Z": {
+     "ok": true,
+     "reason": ""
+    }
+   }
+  },
+  "t3-tag-parentheses": {
+   "category": "type",
+   "category_named": true,
+   "line_correct": true,
+   "reported_lines": [
+    5
+   ],
+   "repairs": {
+    "X": {
+     "ok": false,
+     "reason": "evals/runs/0159-ideal-diagnostics-baseline/repairs/X/t3-tag-parentheses.ideal:5:1: Type: unknown name Draft"
+    },
+    "Y": {
+     "ok": true,
+     "reason": ""
+    },
+    "Z": {
+     "ok": true,
+     "reason": ""
+    }
+   }
+  },
+  "t4-lone-compare": {
+   "category": "type",
+   "category_named": true,
+   "line_correct": true,
+   "reported_lines": [
+    9
+   ],
+   "repairs": {
+    "X": {
+     "ok": false,
+     "reason": "evals/runs/0159-ideal-diagnostics-baseline/repairs/X/t4-lone-compare.ideal:9:22: Type: an integer comparison needs exactly one integer on each side. This value may be empty. Check presence with `some` before using it"
+    },
+    "Y": {
+     "ok": true,
+     "reason": ""
+    },
+    "Z": {
+     "ok": true,
+     "reason": ""
+    }
+   }
+  },
+  "t5-join-direction": {
+   "category": "type",
+   "category_named": true,
+   "line_correct": true,
+   "reported_lines": [
+    11
+   ],
+   "repairs": {
+    "X": {
+     "ok": false,
+     "reason": "evals/runs/0159-ideal-diagnostics-baseline/repairs/X/t5-join-direction.ideal:11:1: Type: join of different sorts: Group and User"
+    },
+    "Y": {
+     "ok": true,
+     "reason": ""
+    },
+    "Z": {
+     "ok": true,
+     "reason": ""
+    }
+   }
+  }
+ },
+ "rubric": {
+  "B": {
+   "p1-record-trailing-comma": {
+    "what": 0,
+    "where": 1,
+    "why": 0,
+    "how": 0,
+    "note": "閉じ括弧の位置を指すので直前行の末尾カンマには気づけるが、末尾カンマ禁止とは書かれておらずTSに慣れた人ほど混乱する。"
+   },
+   "p2-multi-binder": {
+    "what": 1,
+    "where": 1,
+    "why": 0,
+    "how": 0,
+    "note": "カンマが不可とは分かるが、expected | に従うと誤った形になり、量化子を入れ子にする直し方は分からない。"
+   },
+   "p3-update-comma": {
+    "what": 1,
+    "where": 1,
+    "why": 0,
+    "how": 0,
+    "note": "カンマが問題とは分かるが、expected a name が的外れで、update は改行区切りという規則も直し方も示されない。"
+   },
+   "p4-let-after-assign": {
+    "what": 0,
+    "where": 1,
+    "why": 0,
+    "how": 0,
+    "note": "let を代入の左辺として読んだ結果のエラーで、let の置き場所の規則に触れておらず原因が推測できない。"
+   },
+   "p5-with-comma": {
+    "what": 0,
+    "where": 1,
+    "why": 0,
+    "how": 0,
+    "note": "expected strong は意味不明で、公平性の列挙の区切り方がカンマではないことが伝わらない。"
+   },
+   "r1-where-from-parts": {
+    "what": 0,
+    "where": 0,
+    "why": 0,
+    "how": 0,
+    "note": "declaration_violation とトレースだけで、どの宣言(Slot の where)が破れたかも行番号もなく、book のガード不足に辿り着くには推理が要る。"
+   },
+   "r2-lone-plus": {
+    "what": 0,
+    "where": 0,
+    "why": 0,
+    "how": 0,
+    "note": "最終状態で B1 に2人いるのは見えるが、lone 制約違反だとは書かれず、lend のガード不足を指す情報もない。"
+   },
+   "r3-scope-exit": {
+    "what": 0,
+    "where": 0,
+    "why": 0,
+    "how": 0,
+    "note": "scope_exit は用語として不明で、どの変数が範囲外に出たかもトレースもなく、total に上限がないことに気づけない。"
+   },
+   "r4-nat-negative": {
+    "what": 0,
+    "where": 0,
+    "why": 0,
+    "how": 0,
+    "note": "scope_exit と深さだけで trace が null のため、take が n を負にすることを出力から読み取れない。"
+   },
+   "t1-payload-constructor": {
+    "what": 0,
+    "where": 1,
+    "why": 0,
+    "how": 0,
+    "note": "approve を指し Reviewer が要るとは分かるが、実際に何が渡されたか・なぜ one でないのかが書かれず直せない。"
+   },
+   "t2-arrow-precedence": {
+    "what": 0,
+    "where": 0,
+    "why": 0,
+    "how": 0,
+    "note": "behavior 先頭を指すだけで、arity という用語も演算子の優先順位の問題も伝わらず、括弧を足す発想に至らない。"
+   },
+   "t3-tag-parentheses": {
+    "what": 0,
+    "where": 1,
+    "why": 0,
+    "how": 0,
+    "note": "Draft は宣言済みなので unknown name は誤解を招き、Draft() と書く必要があることが分からない。"
+   },
+   "t4-lone-compare": {
+    "what": 1,
+    "where": 1,
+    "why": 1,
+    "how": 1,
+    "note": "位置・規則・空の可能性・some で確認する直し方まで揃っており、そのまま修正できる。"
+   },
+   "t5-join-direction": {
+    "what": 1,
+    "where": 1,
+    "why": 0,
+    "how": 0,
+    "note": "結合の型が合わないことと場所は分かるが、どちら側の向きが逆かや member.admin と書く直し方は示されない。"
+   }
+  },
+  "C": {
+   "p1-record-trailing-comma": {
+    "what": 0,
+    "where": 1,
+    "why": 0,
+    "how": 0,
+    "note": "閉じ括弧を指すので直前の末尾カンマに気づける可能性はあるが、末尾カンマが禁止だとは書かれていない。"
+   },
+   "p2-multi-binder": {
+    "what": 1,
+    "where": 1,
+    "why": 0,
+    "how": 0,
+    "note": "カンマ区切りの束縛が不可だとは読めるが、「| を置け」と読むと誤った修正になり、量化子を入れ子にする方法は分からない。"
+   },
+   "p3-update-comma": {
+    "what": 0,
+    "where": 1,
+    "why": 0,
+    "how": 0,
+    "note": "位置は正しいが「名前を期待」では、update 内の代入をカンマで区切れないことが伝わらない。"
+   },
+   "p4-let-after-assign": {
+    "what": 0,
+    "where": 1,
+    "why": 0,
+    "how": 0,
+    "note": "let を変数名と解釈した結果の文言で、let を代入より前に置く規則がまったく見えない。"
+   },
+   "p5-with-comma": {
+    "what": 0,
+    "where": 1,
+    "why": 0,
+    "how": 0,
+    "note": "「strong を期待」は意図と無関係に見え、公平性の並べ方の誤りだと分からない。"
+   },
+   "r1-where-from-parts": {
+    "what": 1,
+    "where": 1,
+    "why": 0,
+    "how": 0,
+    "note": "witness の book(s=1,e=0) と start>end の最終状態から推測はできるが、どの宣言の where が破れたかは書かれていない。"
+   },
+   "r2-lone-plus": {
+    "what": 1,
+    "where": 1,
+    "why": 0,
+    "how": 0,
+    "note": "B1 に2人が入った trace から lone 違反を推測できるが、lone の規則名も guard の直し方も示されない。"
+   },
+   "r3-scope-exit": {
+    "what": 0,
+    "where": 0,
+    "why": 0,
+    "how": 0,
+    "note": "scope_exit と深さだけで trace も変数名もなく、total が Int 範囲を超えたことに辿り着けない。"
+   },
+   "r4-nat-negative": {
+    "what": 0,
+    "where": 0,
+    "why": 0,
+    "how": 0,
+    "note": "take の guard 欠如で n が負になることを示す情報がなく、Empty が reachable と出ることも混乱を招く。"
+   },
+   "t1-payload-constructor": {
+    "what": 0,
+    "where": 0,
+    "why": 0,
+    "how": 0,
+    "note": "behavior の先頭を指して「one Reviewer を期待」とだけ言い、実際に何の型が渡ったのか、どの式なのかが分からない。"
+   },
+   "t2-arrow-precedence": {
+    "what": 0,
+    "where": 0,
+    "why": 0,
+    "how": 0,
+    "note": "arity という専門用語のみで、-> と + の優先順位や括弧の必要性に結び付かない。"
+   },
+   "t3-tag-parentheses": {
+    "what": 0,
+    "where": 1,
+    "why": 0,
+    "how": 0,
+    "note": "宣言済みの Draft を unknown name と言うため誤解を招き、Draft() と書くべきことが分からない。"
+   },
+   "t4-lone-compare": {
+    "what": 1,
+    "where": 1,
+    "why": 1,
+    "how": 1,
+    "note": "列位置・規則・空の可能性・some での確認まで書かれており、そのまま直せる。"
+   },
+   "t5-join-direction": {
+    "what": 1,
+    "where": 1,
+    "why": 1,
+    "how": 0,
+    "note": "join の種類不一致と宣言は分かるが、member.admin への向きの反転は自分で考える必要がある。"
+   }
+  }
+ }
+}

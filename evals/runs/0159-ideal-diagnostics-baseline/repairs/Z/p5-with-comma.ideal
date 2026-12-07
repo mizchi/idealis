@@ -1,0 +1,7 @@
+model Tick
+var n: one Nat
+init { n = 0 }
+behavior up() { guard { n < 2 } update { n = n + 1 } }
+behavior down() { guard { n > 0 } update { n = n - 1 } }
+leads_to Returns with { weak down up } { n = 2 } { n = 0 }
+scope Int = 0..2, steps = 6

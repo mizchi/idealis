@@ -78,7 +78,7 @@ def grade(checker: str, run_dir: Path) -> None:
         expected, _, error = verdicts(checker, case / "fixed.ideal")
         assert not error, f"{case.name} fixed: {error}"
         repairs = {}
-        for directory in sorted((run_dir / "repairs").glob("*")) if (run_dir / "repairs").exists() else []:
+        for directory in sorted(p for p in (run_dir / "repairs").glob("*") if p.is_dir()) if (run_dir / "repairs").exists() else []:
             path = directory / f"{case.name}.ideal"
             if not path.exists():
                 repairs[directory.name] = {"ok": False, "reason": "missing"}
