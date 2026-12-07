@@ -1,0 +1,14 @@
+{
+  "Q1": { "answer": "holds", "reason": "受付済みなら then 枝で effects をそのまま返すので、request.effects は変わらない。effects を変えるのは deliver だけで、receipts と同時に更新される（チートシート「条件と代入の区切り」の値の if、右辺は操作前の状態を読む）。" },
+  "Q2": { "answer": "reachable", "reason": "deliver(First) で receipts と replies に入り、loseResponse(First) で replies から外れる2手で到達する。steps=6 は SAT 以外では効かない（チートシート「scope steps が効く検査器」）。" },
+  "Q3": { "answer": "holds", "reason": "2回目の deliver で足す組 request -> Posted は既にあるので関係は変わらない（チートシート「既にある組 c -> m を足しても関係は変わらない」）。受付前の1回目は前提が偽なので含意は成立する。" },
+  "Q4": { "answer": "c", "reason": "2回目の deliver で Posted と Duplicate の2値になり lone に反するので、その1歩には transition を評価せず、ほかの遷移では成立して holds。参照評価器・rprob なら declaration_violation が付く（チートシート「宣言に反する更新」）。既定の検査器が参照評価器だという点は推測で、explicit/SAT なら (b) になる。" },
+  "Q5": { "answer": "holds", "reason": "pending から外すのは finalize だけで、そのガードは request in sent。sent に入るのは send で delivered に加えたときだけで、delivered は減らない。crash は sent を空にするだけなので、外された要求は必ず delivered にある（モデルを読んだ推論）。" },
+  "Q6": { "answer": "violated", "reason": "commit 後に crash→restart→crash… を繰り返すと、send は online の間だけ有効でずっと有効ではないので weak send(*) は効かない。crash に公平性の仮定がなくても繰り返し起きる実行は許される（チートシート「公平性」の toggle/serve の例と同じ形）。" },
+  "Q7": { "answer": "unreachable", "reason": "pending から取り除く操作がなくなり、delivered = Request には両方の commit が必要なので pending は空にならない（モデルを読んだ推論）。" },
+  "Q8": { "answer": "holds", "reason": "sent に入るのは send で delivered と同時、外すのは finalize で pending からも外れるときだけなので、pending かつ未配達なら sent にない。crash を繰り返しても send が有効になる機会は繰り返し来るので strong send(*) でいずれ配達され、weak restart で停止中に留まらない。" },
+  "Q9": { "answer": "holds", "reason": "Heavy が先頭の間は grant できるのは Heavy だけで、Owner は再取得できない（enqueue のガード）。Owner と Light の release は weak で解放され、両方の許可が空いた後は grant(Heavy) がずっと有効なので weak grant(*) で起きる（モデルを読んだ推論）。" },
+  "Q10": { "answer": "violated", "reason": "with に grant がないので grant には仮定がなく、両方空いていても grant せずに止まり続ける実行が反例になる（チートシート「with に挙げていない操作には仮定がない」「with はモデルの fairness を置き換える」）。" },
+  "Q11": { "answer": "violated", "reason": "enqueue(Heavy)、enqueue(Light)、grant(Heavy) で Heavy が空いていた Right を取り、grant(Light) では free が空なので else の Right を選び、Right の保持者が2人になる。held は Client -> set Permit なので多重度違反にはならず、invariant の違反として報告される（推論）。" },
+  "Q12": { "answer": "reachable", "reason": "初期状態で Owner が Left を持ち Right が1つ空いている。enqueue(Heavy)、enqueue(Light) の2手で、Heavy が先頭・Light が列内・空き1つになる（モデルを読んだ推論）。" }
+}

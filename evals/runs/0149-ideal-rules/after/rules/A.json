@@ -1,0 +1,10 @@
+{
+  "R1": { "answer": "unreachable", "reason": "add は used = true にし、ガード not used で2回目の add が無効になるので keys は高々1要素。update 内の空白区切りは同時代入（チートシート「条件と代入の区切り」）。" },
+  "R2": { "answer": "violated", "reason": "チートシート「公平性」の toggle/serve 例と同じモデルで、weak serve は toggle が起き続ける実行に効かず violated と明記されている。" },
+  "R3": { "answer": "holds", "reason": "同じ例で strong serve にすると serve が有効になる機会が繰り返しあるので holds と明記。weak toggle があるので open = false で止まり続けられない。" },
+  "R4": { "answer": "reachable", "reason": "参照評価器は scope steps を読まず到達できる状態をすべて探す（チートシート「scope steps が効く検査器」）。next を5回で S5 に届く。" },
+  "R5": { "answer": "unreachable", "reason": "SAT は steps = 3（初期状態を含む3状態、操作2回）までなので S2 までしか届かず、bounded の unreachable（チートシート「scope steps が効く検査器」「判定の語」）。" },
+  "R6": { "answer": "holds", "reason": "tag が I1 -> Blue のとき mark は Red を足して lone に反し、その1歩の transition は評価しない。I1 -> Red のときの mark は組が既にあり tag は変わらない。relabel は ++ で常に1値に置き換える（チートシート「宣言に反する更新」と ++ の説明）。" },
+  "R7": { "answer": "holds", "reason": "lone に反する状態には invariant を評価せず、その先も探索しないので、評価される状態は常に1ラベル。参照評価器なので declaration_violation が付く（チートシート「宣言に反する更新」）。" },
+  "R8": { "answer": "b", "reason": "判定は R6 と同じ holds で期待と一致するので終了コード 0。explicit の判定には declaration_violation が付かないとチートシート「宣言に反する更新」に明記。終了コード 0 の対応は同節の「--expect holds は終了コード 0 で通る」に基づく。" }
+}

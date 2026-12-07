@@ -1,0 +1,14 @@
+{
+  "Q1": { "answer": "holds", "reason": "受付済みの要求では if の then 腕で effects をそのまま保つので request.effects は変わらない。チュートリアル「右辺はすべて操作前の状態を読む」とチートシート「値の if」に基づく。" },
+  "Q2": { "answer": "reachable", "reason": "deliver(First) の後に loseResponse(First) で First は receipts にあり replies にない。参照評価器は steps を読まない（チートシート「scope steps が効く検査器」）ので 2 手で到達。検査器の既定が参照評価器である点は推測。" },
+  "Q3": { "answer": "holds", "reason": "effects は常に Posted だけを持ち、受付済みの要求では既にある組 request -> Posted を足すだけなので関係は変わらない（チートシート「既にある組 c -> m を足しても関係は変わらない」）。" },
+  "Q4": { "answer": "c", "reason": "受付済みの要求には必ず Posted があるので Duplicate を足すと lone に反し、その1歩は transition で評価されず、残る遷移では holds。参照評価器なら declaration_violation が付く（チートシート「宣言に反する更新」）。問に検査器の指定がないので既定を参照評価器と推測した。" },
+  "Q5": { "answer": "holds", "reason": "pending から外すのは finalize だけで、その前提 request in sent は send で delivered に入った後にしか成立せず、delivered は減らない。crash は sent を空にするが delivered は保つ。" },
+  "Q6": { "answer": "violated", "reason": "commit の後に crash と restart を繰り返すと send(request) は有効と無効を繰り返し、ずっと有効ではないので weak send(*) は効かない。crash には仮定がなく起き続けてよい（チートシート「公平性」の toggle/serve 例と同型）。" },
+  "Q7": { "answer": "unreachable", "reason": "finalize が pending から外さなくなり、pending を減らす操作がない。delivered = Request には両方の commit が必要で、その時点で pending は空でない。" },
+  "Q8": { "answer": "holds", "reason": "sent ⊆ delivered は変わらず、未配信の request は sent にない。crash/restart の繰り返しでも send(request) は restart 後に繰り返し有効になり、strong send(*) でいずれ起きる。restart は weak で、offline のまま止まり続けられない。" },
+  "Q9": { "answer": "holds", "reason": "Heavy が先頭の間は grant は Heavy にしか有効でなく、Owner と Light の保持は weak release(*) で解放され、再取得はない（Owner は enqueue 不可、Light は先頭でない）。両方空いた後は grant(Heavy) が有効であり続け weak grant(*) で起きる。" },
+  "Q10": { "answer": "violated", "reason": "with に grant がないので、両方の permit が空いても grant(Heavy) が起きずに止まり続ける実行が反例になる（チートシート「with に挙げていない操作には仮定がない」）。" },
+  "Q11": { "answer": "violated", "reason": "enqueue(Heavy)→grant(Heavy) で Heavy が Right を得て、enqueue(Light)→grant(Light) で free が空のため else 腕の Right を得る。held は set なので多重度違反にならず、Right の保持者が2人で invariant に反する。" },
+  "Q12": { "answer": "reachable", "reason": "初期に Owner が Left を保持、enqueue(Heavy)・enqueue(Light) で waiting = [Heavy, Light] となり空きは Right の1つ。max = 2 も超えない。" }
+}
