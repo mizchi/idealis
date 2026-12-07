@@ -1,0 +1,7 @@
+model Account
+var balance: one Int
+init { balance = 1 }
+behavior withdraw() { guard { balance > 0 } update { balance = balance - 1 } }
+behavior deposit() { guard { balance < 2 } update { balance = balance + 1 } }
+reachable Empty { balance = 0 }
+scope Int = 0..2, steps = 4

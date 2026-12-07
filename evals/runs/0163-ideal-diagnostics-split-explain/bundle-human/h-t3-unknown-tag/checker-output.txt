@@ -1,0 +1,10 @@
+$ idealis-check explain model.ideal
+type error[unknown-tag]: `Packd` is not declared
+  --> model.ideal:6:47
+  |
+6 | behavior send(c: Carrier) { guard { is(state, Packd) } update { state = Sent(c) } }
+  |                                               ^
+  = why: `is(x, Tag)` and tag values need a tag of the variant.
+  = fix: Did you mean `Packed`?
+        behavior send(c: Carrier) { guard { is(state, Packed) } update { state = Sent(c) } }
+  = checker message: unknown variant tag Packd

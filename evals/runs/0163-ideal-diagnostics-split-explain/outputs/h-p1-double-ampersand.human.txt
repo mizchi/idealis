@@ -1,0 +1,9 @@
+$ idealis-check explain model.ideal
+syntax error[unexpected-token]: unexpected `&` where a name was expected
+  --> model.ideal:8:23
+  |
+8 |   guard { no b.loans && m not in waiting }
+  |                       ^
+  = why: Conditions are separated by newlines or commas and combined with `and`, `or`, `not`, `implies`, `iff`. Compare with `=`, `!=`, `<`, `<=`, `>`, `>=`; test sets with `in`, `no`, `some`, `one`, `lone`.
+  = fix: Rewrite this part of the `guard` following the rule above.
+  = checker message: expected a name, got "&"

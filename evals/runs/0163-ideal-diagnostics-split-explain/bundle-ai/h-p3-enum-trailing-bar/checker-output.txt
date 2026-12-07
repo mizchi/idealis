@@ -1,0 +1,22 @@
+$ idealis-check explain model.ideal --format json
+[
+  {
+    "code": "trailing-separator",
+    "phase": "syntax",
+    "summary": "`|` after the last item; nothing follows it",
+    "rule": "A list separated by `|` cannot end with `|`.",
+    "file": "model.ideal",
+    "line": 2,
+    "column": 33,
+    "excerpt": "enum Color = Red | Green | Blue |",
+    "found": "var",
+    "expected": "a name",
+    "fixes": [
+      {
+        "description": "Remove the `|` at the end of line 2.",
+        "replacement": "enum Color = Red | Green | Blue"
+      }
+    ],
+    "message": "expected a name, got \"var\""
+  }
+]

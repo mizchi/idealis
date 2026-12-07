@@ -1,0 +1,22 @@
+$ idealis-check explain model.ideal --format json
+[
+  {
+    "code": "payload-single-value",
+    "phase": "type",
+    "summary": "`payload(…)` may be empty, so it cannot fill a place that needs exactly one value",
+    "rule": "`payload(x, Tag)` gives at most one value. A constructor argument needs exactly one, and a guard or `let` does not change that.",
+    "file": "model.ideal",
+    "line": 9,
+    "column": 30,
+    "excerpt": "  update { status = Approved(payload(status, InReview)) }",
+    "fixes": [
+      {
+        "description": "Choose the value with a value `if` over the possible payloads, e.g. `if { x = Tag(A) } then Other(A) else Other(B)`."
+      },
+      {
+        "description": "Or take the payload as a parameter `p` and guard with `x = Tag(p)`, then build `Other(p)`."
+      }
+    ],
+    "message": "expected one Reviewer"
+  }
+]

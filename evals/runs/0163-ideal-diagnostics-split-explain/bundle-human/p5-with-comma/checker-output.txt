@@ -1,0 +1,10 @@
+$ idealis-check explain model.ideal
+syntax error[fairness-separator]: a comma between fairness items
+  --> model.ideal:6:34
+  |
+6 | leads_to Returns with { weak down, weak up } { n = 2 } { n = 0 }
+  |                                  ^
+  = why: `with { … }` lists fairness items such as `weak a`, `strong a` or `weak a(*)`, separated by spaces or newlines, each with its own `weak` or `strong`.
+  = fix: Separate the items with spaces; repeat `weak` or `strong` for each.
+        leads_to Returns with { weak down weak up } { n = 2 } { n = 0 }
+  = checker message: expected strong, got ","

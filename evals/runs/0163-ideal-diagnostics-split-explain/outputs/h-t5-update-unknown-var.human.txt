@@ -1,0 +1,10 @@
+$ idealis-check explain model.ideal
+type error[not-a-var]: `loan` is not declared
+  --> model.ideal:9:12
+  |
+9 |   update { loan = loans ++ b -> m }
+  |            ^
+  = why: `update` in `lend` assigns only declared `var`s.
+  = fix: Did you mean `loans`?
+          update { loans = loans ++ b -> m }
+  = checker message: lend: loan is not a var

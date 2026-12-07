@@ -1,0 +1,9 @@
+$ idealis-check explain model.ideal
+syntax error[unexpected-token]: unexpected `:` where a name was expected
+  --> model.ideal:6:14
+  |
+6 | init { loans := none, no waiting }
+  |              ^
+  = why: `init` lists conditions on the initial state, such as `x = value`, `no x` or `some x`, separated by commas or newlines.
+  = fix: Rewrite this part of the `init` following the rule above.
+  = checker message: expected a name, got ":"

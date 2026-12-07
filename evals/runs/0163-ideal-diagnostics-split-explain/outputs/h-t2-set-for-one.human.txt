@@ -1,0 +1,9 @@
+$ idealis-check explain model.ideal
+type error[set-sorts]: set operation of different sorts: Set[Member] and Set[Book]
+  --> model.ideal:15:1
+   |
+15 | reachable AllLent { Book.loans = M1 + M2 + Book }
+   | ^
+  = why: `+`, `-`, `&` and `=` on sets need both sides to hold values of the same type.
+  = fix: Make both sides refer to the same type.
+  = checker message: set operation of different sorts: Set[Member] and Set[Book]

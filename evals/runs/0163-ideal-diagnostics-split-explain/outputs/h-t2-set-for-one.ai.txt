@@ -1,0 +1,19 @@
+$ idealis-check explain model.ideal --format json
+[
+  {
+    "code": "set-sorts",
+    "phase": "type",
+    "summary": "set operation of different sorts: Set[Member] and Set[Book]",
+    "rule": "`+`, `-`, `&` and `=` on sets need both sides to hold values of the same type.",
+    "file": "model.ideal",
+    "line": 15,
+    "column": 1,
+    "excerpt": "reachable AllLent { Book.loans = M1 + M2 + Book }",
+    "fixes": [
+      {
+        "description": "Make both sides refer to the same type."
+      }
+    ],
+    "message": "set operation of different sorts: Set[Member] and Set[Book]"
+  }
+]

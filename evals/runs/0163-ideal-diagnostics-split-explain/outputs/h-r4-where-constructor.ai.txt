@@ -1,0 +1,40 @@
+$ idealis-check explain model.ideal --format json
+[
+  {
+    "code": "domain",
+    "phase": "runtime",
+    "summary": "`extend()` builds a `Hour` value that breaks its `where`: `end` = Hour(3)",
+    "rule": "Values of `Hour` must satisfy its `where`. A parameter of type `Hour` ranges only over valid values, but a value built from separate parameters or arithmetic is not filtered: building an invalid one breaks `Declarations`.",
+    "file": "model.ideal",
+    "line": 5,
+    "column": 1,
+    "excerpt": "behavior extend() { update { end = Hour(end.value + 1) } }",
+    "subject": {
+      "var": "end",
+      "declaration": "Hour",
+      "behavior": "extend"
+    },
+    "value": "Hour(3)",
+    "before": "Hour(2)",
+    "trace": [
+      {
+        "behavior": "extend",
+        "arguments": []
+      },
+      {
+        "behavior": "extend",
+        "arguments": []
+      },
+      {
+        "behavior": "extend",
+        "arguments": []
+      }
+    ],
+    "fixes": [
+      {
+        "description": "Add to `extend`'s guard the same condition as `Hour`'s `where`, stated on the parameters or values used to build it."
+      }
+    ],
+    "message": "declaration_violation"
+  }
+]

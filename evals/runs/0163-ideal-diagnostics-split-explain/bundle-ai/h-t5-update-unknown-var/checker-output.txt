@@ -1,0 +1,20 @@
+$ idealis-check explain model.ideal --format json
+[
+  {
+    "code": "not-a-var",
+    "phase": "type",
+    "summary": "`loan` is not declared",
+    "rule": "`update` in `lend` assigns only declared `var`s.",
+    "file": "model.ideal",
+    "line": 9,
+    "column": 12,
+    "excerpt": "  update { loan = loans ++ b -> m }",
+    "fixes": [
+      {
+        "description": "Did you mean `loans`?",
+        "replacement": "  update { loans = loans ++ b -> m }"
+      }
+    ],
+    "message": "lend: loan is not a var"
+  }
+]

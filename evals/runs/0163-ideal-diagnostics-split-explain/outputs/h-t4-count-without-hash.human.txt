@@ -1,0 +1,9 @@
+$ idealis-check explain model.ideal
+type error[set-sorts]: set operation of different sorts: Set[Voter] and Set[Nat]
+  --> model.ideal:6:1
+  |
+6 | behavior vote(v: Voter) {
+  | ^
+  = why: `+`, `-`, `&` and `=` on sets need both sides to hold values of the same type.
+  = fix: Make both sides refer to the same type.
+  = checker message: set operation of different sorts: Set[Voter] and Set[Nat]

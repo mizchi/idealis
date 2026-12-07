@@ -1,0 +1,22 @@
+$ idealis-check explain model.ideal --format json
+[
+  {
+    "code": "quantifier-binders",
+    "phase": "syntax",
+    "summary": "`all` binds one variable; a second one follows a comma",
+    "rule": "A quantifier binds one variable: `all x: T | body`. For two variables, nest them: `all x: T | all y: U | body`.",
+    "file": "model.ideal",
+    "line": 11,
+    "column": 33,
+    "excerpt": "invariant NoAdmins { all u: User, g: Group | g in admin implies g not in u.member }",
+    "found": ",",
+    "expected": "|",
+    "fixes": [
+      {
+        "description": "Nest a second `all`.",
+        "replacement": "invariant NoAdmins { all u: User | all g: Group | g in admin implies g not in u.member }"
+      }
+    ],
+    "message": "expected |, got \",\""
+  }
+]

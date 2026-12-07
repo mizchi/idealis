@@ -1,0 +1,51 @@
+$ idealis-check explain model.ideal --format json
+[
+  {
+    "code": "domain",
+    "phase": "runtime",
+    "summary": "`book(s = Hour(1), e = Hour(0))` builds a `Slot` value that breaks its `where`: `slot` = Slot { start: Hour(1), end: Hour(0) }",
+    "rule": "Values of `Slot` must satisfy its `where`. A parameter of type `Slot` ranges only over valid values, but a value built from separate parameters or arithmetic is not filtered: building an invalid one breaks `Declarations`.",
+    "file": "model.ideal",
+    "line": 6,
+    "column": 1,
+    "excerpt": "behavior book(s: Hour, e: Hour) {",
+    "subject": {
+      "var": "slot",
+      "declaration": "Slot",
+      "behavior": "book",
+      "arguments": [
+        [
+          "s",
+          "Hour(1)"
+        ],
+        [
+          "e",
+          "Hour(0)"
+        ]
+      ]
+    },
+    "value": "Slot { start: Hour(1), end: Hour(0) }",
+    "before": "none",
+    "trace": [
+      {
+        "behavior": "book",
+        "arguments": [
+          [
+            "s",
+            "Hour(1)"
+          ],
+          [
+            "e",
+            "Hour(0)"
+          ]
+        ]
+      }
+    ],
+    "fixes": [
+      {
+        "description": "Add to `book`'s guard the same condition as `Slot`'s `where`, stated on the parameters or values used to build it."
+      }
+    ],
+    "message": "declaration_violation"
+  }
+]

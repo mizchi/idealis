@@ -1,0 +1,9 @@
+$ idealis-check explain model.ideal
+syntax error[unexpected-token]: unexpected `}` where else was expected
+  --> model.ideal:10:3
+   |
+10 |   }
+   |   ^
+  = why: In `update`, write one assignment `name = expression` per line. `let name = expression` lines come first. Assignments are not separated by commas or `and`.
+  = fix: Rewrite this part of the `update` following the rule above.
+  = checker message: expected else, got "}"

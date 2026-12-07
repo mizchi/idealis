@@ -1,0 +1,13 @@
+model Door
+var open: one Bool
+var count: one Nat
+init { open = false, count = 0 }
+behavior toggle() {
+  guard { count < 2 }
+  update {
+    open = if { open } then false else true
+    count = if { open } then count
+  }
+}
+reachable Twice { count = 2 }
+scope Int = 0..2, steps = 4

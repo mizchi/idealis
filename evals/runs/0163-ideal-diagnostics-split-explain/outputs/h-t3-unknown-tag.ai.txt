@@ -1,0 +1,20 @@
+$ idealis-check explain model.ideal --format json
+[
+  {
+    "code": "unknown-tag",
+    "phase": "type",
+    "summary": "`Packd` is not declared",
+    "rule": "`is(x, Tag)` and tag values need a tag of the variant.",
+    "file": "model.ideal",
+    "line": 6,
+    "column": 47,
+    "excerpt": "behavior send(c: Carrier) { guard { is(state, Packd) } update { state = Sent(c) } }",
+    "fixes": [
+      {
+        "description": "Did you mean `Packed`?",
+        "replacement": "behavior send(c: Carrier) { guard { is(state, Packed) } update { state = Sent(c) } }"
+      }
+    ],
+    "message": "unknown variant tag Packd"
+  }
+]

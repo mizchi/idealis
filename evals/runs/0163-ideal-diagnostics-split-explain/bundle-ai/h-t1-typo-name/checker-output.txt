@@ -1,0 +1,20 @@
+$ idealis-check explain model.ideal --format json
+[
+  {
+    "code": "unknown-name",
+    "phase": "type",
+    "summary": "`laons` is not declared",
+    "rule": "No declaration, parameter or bound variable has this name here.",
+    "file": "model.ideal",
+    "line": 8,
+    "column": 16,
+    "excerpt": "  guard { no b.laons }",
+    "fixes": [
+      {
+        "description": "Did you mean `loans`?",
+        "replacement": "  guard { no b.loans }"
+      }
+    ],
+    "message": "unknown name laons"
+  }
+]

@@ -1,0 +1,11 @@
+$ idealis-check explain model.ideal
+runtime error[domain]: `book(s = Hour(1), e = Hour(0))` builds a `Slot` value that breaks its `where`: `slot` = Slot { start: Hour(1), end: Hour(0) }
+  --> model.ideal:6:1
+  |
+6 | behavior book(s: Hour, e: Hour) {
+  | ^
+  = why: Values of `Slot` must satisfy its `where`. A parameter of type `Slot` ranges only over valid values, but a value built from separate parameters or arithmetic is not filtered: building an invalid one breaks `Declarations`.
+  = value: `slot` was none, became Slot { start: Hour(1), end: Hour(0) }
+  = path from the initial state: book(s = Hour(1), e = Hour(0))
+  = fix: Add to `book`'s guard the same condition as `Slot`'s `where`, stated on the parameters or values used to build it.
+  = checker message: declaration_violation

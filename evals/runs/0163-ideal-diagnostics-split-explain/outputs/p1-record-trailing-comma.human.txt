@@ -1,0 +1,10 @@
+$ idealis-check explain model.ideal
+syntax error[trailing-separator]: `,` after the last item; nothing follows it
+  --> model.ideal:15:36
+   |
+15 |       end: Hour(slot.end.value - 1),
+   |                                    ^
+  = why: A record value is `Type { field: value, field: value }`: fields separated by commas, with no comma after the last field.
+  = fix: Remove the `,` at the end of line 15.
+              end: Hour(slot.end.value - 1)
+  = checker message: expected a name, got "}"

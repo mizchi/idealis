@@ -1,0 +1,9 @@
+$ idealis-check explain model.ideal
+type error[lone-integer]: a value that may be empty is compared as a number
+  --> model.ideal:9:22
+  |
+9 |   guard { refunded < claim.refund.value }
+  |                      ^
+  = why: `<`, `<=`, `>` and `>=` need exactly one integer on each side. A field read through a `lone` var may be empty.
+  = fix: Check presence first in the same condition: `some x and x.field < …`.
+  = checker message: an integer comparison needs exactly one integer on each side. This value may be empty. Check presence with `some` before using it

@@ -1,0 +1,21 @@
+$ idealis-check explain model.ideal --format json
+[
+  {
+    "code": "unexpected-token",
+    "phase": "syntax",
+    "summary": "unexpected `&` where a name was expected",
+    "rule": "Conditions are separated by newlines or commas and combined with `and`, `or`, `not`, `implies`, `iff`. Compare with `=`, `!=`, `<`, `<=`, `>`, `>=`; test sets with `in`, `no`, `some`, `one`, `lone`.",
+    "file": "model.ideal",
+    "line": 8,
+    "column": 23,
+    "excerpt": "  guard { no b.loans && m not in waiting }",
+    "found": "&",
+    "expected": "a name",
+    "fixes": [
+      {
+        "description": "Rewrite this part of the `guard` following the rule above."
+      }
+    ],
+    "message": "expected a name, got \"&\""
+  }
+]

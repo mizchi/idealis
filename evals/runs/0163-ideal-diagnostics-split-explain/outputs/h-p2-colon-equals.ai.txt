@@ -1,0 +1,21 @@
+$ idealis-check explain model.ideal --format json
+[
+  {
+    "code": "unexpected-token",
+    "phase": "syntax",
+    "summary": "unexpected `:` where a name was expected",
+    "rule": "`init` lists conditions on the initial state, such as `x = value`, `no x` or `some x`, separated by commas or newlines.",
+    "file": "model.ideal",
+    "line": 6,
+    "column": 14,
+    "excerpt": "init { loans := none, no waiting }",
+    "found": ":",
+    "expected": "a name",
+    "fixes": [
+      {
+        "description": "Rewrite this part of the `init` following the rule above."
+      }
+    ],
+    "message": "expected a name, got \":\""
+  }
+]

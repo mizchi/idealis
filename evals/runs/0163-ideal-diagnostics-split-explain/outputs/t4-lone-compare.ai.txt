@@ -1,0 +1,19 @@
+$ idealis-check explain model.ideal --format json
+[
+  {
+    "code": "lone-integer",
+    "phase": "type",
+    "summary": "a value that may be empty is compared as a number",
+    "rule": "`<`, `<=`, `>` and `>=` need exactly one integer on each side. A field read through a `lone` var may be empty.",
+    "file": "model.ideal",
+    "line": 9,
+    "column": 22,
+    "excerpt": "  guard { refunded < claim.refund.value }",
+    "fixes": [
+      {
+        "description": "Check presence first in the same condition: `some x and x.field < …`."
+      }
+    ],
+    "message": "an integer comparison needs exactly one integer on each side. This value may be empty. Check presence with `some` before using it"
+  }
+]

@@ -1,0 +1,9 @@
+$ idealis-check explain model.ideal
+syntax error[let-order]: a `let` after an assignment in `update`
+  --> model.ideal:10:9
+   |
+10 |     let next = c.used + 1
+   |         ^
+  = why: In `update`, write one assignment `name = expression` per line. `let name = expression` lines come first. Assignments are not separated by commas or `and`.
+  = fix: Move this `let` line above the first assignment of the `update`.
+  = checker message: expected =, got "next"
