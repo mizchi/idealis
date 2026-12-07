@@ -1,0 +1,2 @@
+model InboxPort
+var inbox: set Job
