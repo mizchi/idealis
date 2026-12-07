@@ -40,6 +40,7 @@ fn lower(spec: &Specification) -> Value {
             "claim": clause.claim.as_ref().map(claim), "reviewed": clause.reviewed,
         })).collect::<Vec<_>>(),
         "unformalized": rule.unformalized,
+        "law": rule.law.as_ref().map(law_json),
     })).collect::<Vec<_>>());
     result["spec"]["groundings"] = json!(spec.groundings.iter().map(|grounding| {
         let mut entry = json!({
@@ -51,6 +52,41 @@ fn lower(spec: &Specification) -> Value {
         entry
     }).collect::<Vec<_>>());
     result
+}
+
+fn law_json(law: &idealis_syntax::LawRecord) -> Value {
+    let values = |values: &idealis_syntax::SpecificationExampleValues| {
+        values
+            .iter()
+            .map(|(name, tuples)| (name.clone(), json!(tuples)))
+            .collect::<serde_json::Map<_, _>>()
+    };
+    let examples = law.examples.iter().map(|example| {
+        let mut entry = json!({"name": example.name, "expect": example.expect});
+        match &example.body {
+            idealis_syntax::ExampleBody::State(state) => entry["state"] = json!(values(state)),
+            idealis_syntax::ExampleBody::Step {
+                action,
+                args,
+                before,
+                after,
+            } => {
+                entry["step"] = json!({
+                    "action": action,
+                    "args": args.iter().cloned().collect::<BTreeMap<_, _>>(),
+                    "before": values(before),
+                    "after": values(after),
+                });
+            }
+        }
+        entry
+    });
+    json!({
+        "authority": text_json(&law.authority),
+        "assumes": law.assumes.as_ref().map(text_json),
+        "limits": text_json(&law.limits),
+        "examples": examples.collect::<Vec<_>>(),
+    })
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize)]

@@ -1,0 +1,78 @@
+specification #library {
+  name = { en: "Library", ja: "図書館" }
+  model = "fixtures/law-examples/library/library.ideal"
+
+  term #copy {
+    kind = entity
+    name = { en: "copy", ja: "蔵書" }
+    description = { en: "A single copy held by the library.", ja: "図書館が所蔵する1冊。" }
+  }
+
+  law #LIBRARY-LOAN-IS-RECORDED {
+    text = {
+      en: "In every reachable state, every copy on loan is in the loan history.",
+      ja: "到達するすべての状態で、貸出中の本が履歴に載っている。",
+    }
+    authority = "docs/ideal-tutorial.md, 貸出モデルを書く"
+    limits = { ja: "蔵書1冊と会員2人のモデルでの振る舞い。" }
+    terms = [#copy]
+    claim LoanIsRecorded holds
+    rejects "copy lent to Aki but history is empty" {
+      state { borrower = Copy0 -> Aki, everBorrowed = none }
+    }
+
+    rejects "copy lent to Ren but history is empty" {
+      state { borrower = Copy0 -> Ren, everBorrowed = none }
+    }
+
+    admits "copy on loan and recorded" {
+      state { borrower = Copy0 -> Aki, everBorrowed = Copy0 }
+    }
+
+    admits "nothing lent, nothing recorded" {
+      state { borrower = none, everBorrowed = none }
+    }
+
+    admits "returned copy stays in history" {
+      state { borrower = none, everBorrowed = Copy0 }
+    }
+  }
+
+  law #LIBRARY-RETURN-KEEPS-RECORD {
+    text = {
+      en: "Returning a copy does not change the loan history.",
+      ja: "返却しても履歴が変わらない。",
+    }
+    authority = "docs/ideal-tutorial.md, 貸出モデルを書く"
+    limits = { ja: "蔵書1冊と会員2人のモデルでの振る舞い。返却の前後だけを比べる。" }
+    terms = [#copy]
+    claim ReturnKeepsRecord holds
+    rejects "return erases the copy from history" {
+      step giveBack(c = Copy0, m = Aki) {
+        before { borrower = Copy0 -> Aki, everBorrowed = Copy0 }
+        after { borrower = none, everBorrowed = none }
+      }
+    }
+
+    rejects "return adds the copy to history" {
+      step giveBack(c = Copy0, m = Ren) {
+        before { borrower = Copy0 -> Ren, everBorrowed = none }
+        after { borrower = none, everBorrowed = Copy0 }
+      }
+    }
+
+    rejects "history erased even though borrower unchanged" {
+      step giveBack(c = Copy0, m = Aki) {
+        before { borrower = none, everBorrowed = Copy0 }
+        after { borrower = none, everBorrowed = none }
+      }
+    }
+
+    admits "return keeps history as is" {
+      step giveBack(c = Copy0, m = Aki) {
+        before { borrower = Copy0 -> Aki, everBorrowed = Copy0 }
+        after { borrower = none, everBorrowed = Copy0 }
+      }
+    }
+  }
+}

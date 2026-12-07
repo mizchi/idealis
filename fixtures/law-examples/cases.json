@@ -1,0 +1,7 @@
+{
+  "plan": "0145",
+  "cases": [
+    { "spec": "fixtures/law-examples/library/spec.ideal", "maxStates": 200000 },
+    { "spec": "examples/model-patterns/worker-microblog/spec.ideal", "maxStates": 200000 }
+  ]
+}

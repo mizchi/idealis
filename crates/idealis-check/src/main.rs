@@ -22,6 +22,7 @@
 //! idealis-check spec-imports <spec.ideal>
 //! idealis-check spec-check <spec.ideal|spec.json> [--root DIR] [--max-states N] [--require-integration]
 //! idealis-check text-lint <file.ideal>...
+//! idealis-check law-check <spec.ideal|spec.json> [--law ID] [--root DIR] [--max-states N] [--require-calibration]
 //! idealis-check traceability <spec.ideal|spec.json> (--rule ID | --check MODEL CHECK) [--root DIR] [--document PATH] [--max-states N]
 //! idealis-check impact <model> <state> [--spec SPEC.ideal|SPEC.json [--root DIR]]
 //! Answers every question of an Idealis model, or one, and prints JSON. Exits
@@ -134,9 +135,16 @@ fn main() {
         return;
     }
     if let [command, spec, flags @ ..] = arguments.as_slice()
-        && matches!(command.as_str(), "traceability" | "spec-check")
+        && matches!(
+            command.as_str(),
+            "traceability" | "spec-check" | "law-check"
+        )
     {
-        traceability::run(spec, flags, command == "spec-check");
+        let laws = traceability::LawOptions {
+            laws_only: command == "law-check",
+            ..Default::default()
+        };
+        traceability::run(spec, flags, command != "traceability", laws);
         return;
     }
     if let [command, path, state, flags @ ..] = arguments.as_slice()
@@ -901,6 +909,7 @@ const USAGE: &str = "Usage:
   idealis-check spec-index <spec.ideal> [ID] [--root DIR]
   idealis-check spec-imports <spec.ideal>
   idealis-check spec-check <spec.ideal|spec.json> [--root DIR] [--max-states N] [--require-integration]
+  idealis-check law-check <spec.ideal|spec.json> [--law ID] [--root DIR] [--max-states N] [--require-calibration]
   idealis-check text-lint <file.ideal>...
   idealis-check traceability <spec.ideal|spec.json> (--rule ID | --check MODEL CHECK)
          [--root DIR] [--document PATH] [--max-states N]

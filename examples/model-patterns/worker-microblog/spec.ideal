@@ -96,54 +96,254 @@ specification #worker-microblog {
     }
   }
 
-  rule #MICROBLOG-ACK-AFTER-WRITE {
+  law #MICROBLOG-ACK-AFTER-WRITE {
     context = #delivery-confirmation
     text = {
       en: "A delivery can be acknowledged only after the post has been applied to the timeline.",
       ja: "タイムラインへの反映処理を済ませてから配信を ACK する。",
     }
+    authority = "examples/model-patterns/worker-microblog/README.md, ACK の呼び出し"
+    limits = {
+      en:
+      #|Each post has an initial delivery and one retry; the author and the reader are fixed.
+      #|Eventual delivery, partial batch success, DLQs, timeline order and paging are not covered.
+      ja:
+      #|各投稿の配信は初回と再配信1回、投稿者 Author と読み手 Reader は固定。
+      #|配信の最終到達、バッチの部分成功、DLQ、タイムラインの表示順とページングは扱わない。
+    }
     terms = [#delivery, #timeline]
     claim #AckAfterWrite holds
+    rejects "post acknowledged but never applied" {
+      state { follows = Reader -> Author, authors = Earlier -> Author, offered = Earlier, accepted = Earlier, pending = none, inFlight = none, acked = Earlier, ackRequests = Earlier -> Initial, entries = none, applied = none, replayed = none, timeline_appliedOnInitial = none }
+    }
+
+    rejects "later post acknowledged while only earlier applied" {
+      state { follows = Reader -> Author, authors = Earlier -> Author + Later -> Author, offered = Earlier + Later, accepted = Earlier + Later, pending = none, inFlight = none, acked = Earlier + Later, ackRequests = Earlier -> Initial + Later -> Initial, entries = Reader -> Earlier, applied = Earlier, replayed = none, timeline_appliedOnInitial = Earlier }
+    }
+
+    rejects "acked post has a timeline row but its application is not finished" {
+      state { follows = Reader -> Author, authors = Earlier -> Author + Later -> Author, offered = Earlier + Later, accepted = Earlier + Later, pending = none, inFlight = none, acked = Later, ackRequests = none, entries = Reader -> Later, applied = Earlier, replayed = none, timeline_appliedOnInitial = Earlier }
+    }
+
+    admits "acknowledged after application" {
+      state { follows = Reader -> Author, authors = Earlier -> Author, offered = Earlier, accepted = Earlier, pending = none, inFlight = none, acked = Earlier, ackRequests = Earlier -> Initial, entries = Reader -> Earlier, applied = Earlier, replayed = none, timeline_appliedOnInitial = Earlier }
+    }
+
+    admits "applied but not yet acknowledged" {
+      state { follows = Reader -> Author, authors = Earlier -> Author, offered = Earlier, accepted = Earlier, pending = none, inFlight = Earlier -> Initial, acked = none, ackRequests = none, entries = Reader -> Earlier, applied = Earlier, replayed = none, timeline_appliedOnInitial = Earlier }
+    }
+
+    admits "nothing acknowledged, nothing applied" {
+      state { follows = none, authors = none, offered = none, accepted = none, pending = none, inFlight = none, acked = none, ackRequests = none, entries = none, applied = none, replayed = none, timeline_appliedOnInitial = none }
+    }
   }
 
-  rule #MICROBLOG-ACK-MATCHES-DELIVERY {
+  law #MICROBLOG-ACK-MATCHES-DELIVERY {
     context = #delivery-queue
     text = {
       en: "An acknowledgement request applies only to the same post and delivery attempt.",
       ja: "ACK 要求は、同じ投稿の同じ配信試行にだけ使える。",
     }
+    authority = "examples/model-patterns/worker-microblog/README.md, ACK の呼び出し"
+    limits = {
+      en:
+      #|Each post has an initial delivery and one retry; the author and the reader are fixed.
+      #|Eventual delivery, partial batch success, DLQs, timeline order and paging are not covered.
+      #|Copies of one message ID in the queue and concurrent consumer runs are merged.
+      ja:
+      #|各投稿の配信は初回と再配信1回、投稿者 Author と読み手 Reader は固定。
+      #|配信の最終到達、バッチの部分成功、DLQ、タイムラインの表示順とページングは扱わない。
+      #|同じ ID の Queue 内の複数コピーと同時 consumer 実行は集約する。
+    }
     terms = [#delivery]
     claim #AckMatchesDelivery holds
+    rejects "retry acknowledged with only the initial attempt's request" {
+      step queue_ack(p = Earlier, delivery = Retry) {
+        before { follows = Reader -> Author, authors = Earlier -> Author, offered = Earlier, accepted = Earlier, pending = none, inFlight = Earlier -> Retry, acked = none, ackRequests = Earlier -> Initial, entries = Reader -> Earlier, applied = Earlier, replayed = none, timeline_appliedOnInitial = Earlier }
+        after { follows = Reader -> Author, authors = Earlier -> Author, offered = Earlier, accepted = Earlier, pending = none, inFlight = none, acked = Earlier, ackRequests = Earlier -> Initial, entries = Reader -> Earlier, applied = Earlier, replayed = none, timeline_appliedOnInitial = Earlier }
+      }
+    }
+
+    rejects "post acknowledged using another post's request" {
+      step queue_ack(p = Earlier, delivery = Initial) {
+        before { follows = Reader -> Author, authors = Earlier -> Author + Later -> Author, offered = Earlier + Later, accepted = Earlier + Later, pending = none, inFlight = Earlier -> Initial + Later -> Initial, acked = none, ackRequests = Later -> Initial, entries = Reader -> Earlier + Reader -> Later, applied = Earlier + Later, replayed = none, timeline_appliedOnInitial = Earlier + Later }
+        after { follows = Reader -> Author, authors = Earlier -> Author + Later -> Author, offered = Earlier + Later, accepted = Earlier + Later, pending = none, inFlight = Later -> Initial, acked = Earlier, ackRequests = Later -> Initial, entries = Reader -> Earlier + Reader -> Later, applied = Earlier + Later, replayed = none, timeline_appliedOnInitial = Earlier + Later }
+      }
+    }
+
+    rejects "stale initial request completes the in-flight retry" {
+      step queue_ack(p = Earlier, delivery = Initial) {
+        before { follows = Reader -> Author, authors = Earlier -> Author, offered = Earlier, accepted = Earlier, pending = none, inFlight = Earlier -> Retry, acked = none, ackRequests = Earlier -> Initial, entries = Reader -> Earlier, applied = Earlier, replayed = none, timeline_appliedOnInitial = Earlier }
+        after { follows = Reader -> Author, authors = Earlier -> Author, offered = Earlier, accepted = Earlier, pending = none, inFlight = none, acked = Earlier, ackRequests = Earlier -> Initial, entries = Reader -> Earlier, applied = Earlier, replayed = none, timeline_appliedOnInitial = Earlier }
+      }
+    }
+
+    rejects "acknowledged with no request at all" {
+      step queue_ack(p = Earlier, delivery = Initial) {
+        before { follows = Reader -> Author, authors = Earlier -> Author, offered = Earlier, accepted = Earlier, pending = none, inFlight = Earlier -> Initial, acked = none, ackRequests = none, entries = Reader -> Earlier, applied = Earlier, replayed = none, timeline_appliedOnInitial = Earlier }
+        after { follows = Reader -> Author, authors = Earlier -> Author, offered = Earlier, accepted = Earlier, pending = none, inFlight = none, acked = Earlier, ackRequests = none, entries = Reader -> Earlier, applied = Earlier, replayed = none, timeline_appliedOnInitial = Earlier }
+      }
+    }
+
+    admits "initial attempt acknowledged with its own request" {
+      step queue_ack(p = Earlier, delivery = Initial) {
+        before { follows = Reader -> Author, authors = Earlier -> Author, offered = Earlier, accepted = Earlier, pending = none, inFlight = Earlier -> Initial, acked = none, ackRequests = Earlier -> Initial, entries = Reader -> Earlier, applied = Earlier, replayed = none, timeline_appliedOnInitial = Earlier }
+        after { follows = Reader -> Author, authors = Earlier -> Author, offered = Earlier, accepted = Earlier, pending = none, inFlight = none, acked = Earlier, ackRequests = Earlier -> Initial, entries = Reader -> Earlier, applied = Earlier, replayed = none, timeline_appliedOnInitial = Earlier }
+      }
+    }
+
+    admits "retry acknowledged with the retry's request" {
+      step queue_ack(p = Earlier, delivery = Retry) {
+        before { follows = Reader -> Author, authors = Earlier -> Author, offered = Earlier, accepted = Earlier, pending = none, inFlight = Earlier -> Retry, acked = none, ackRequests = Earlier -> Initial + Earlier -> Retry, entries = Reader -> Earlier, applied = Earlier, replayed = none, timeline_appliedOnInitial = Earlier }
+        after { follows = Reader -> Author, authors = Earlier -> Author, offered = Earlier, accepted = Earlier, pending = none, inFlight = none, acked = Earlier, ackRequests = Earlier -> Initial + Earlier -> Retry, entries = Reader -> Earlier, applied = Earlier, replayed = none, timeline_appliedOnInitial = Earlier }
+      }
+    }
   }
 
-  rule #MICROBLOG-REPLAY-KEEPS-ROWS {
+  law #MICROBLOG-REPLAY-KEEPS-ROWS {
     context = #timeline
     text = {
       en: "Redelivery of an already applied post leaves timeline rows unchanged.",
       ja: "反映済みの投稿を再配信しても、タイムライン行は変わらない。",
     }
+    authority = "examples/model-patterns/worker-microblog/README.md, ACK の呼び出し（論理的な投稿 ID による索引行の重複防止）"
+    limits = {
+      en:
+      #|Each post has an initial delivery and one retry; the author and the reader are fixed.
+      #|Eventual delivery, partial batch success, DLQs, timeline order and paging are not covered.
+      ja:
+      #|各投稿の配信は初回と再配信1回、投稿者 Author と読み手 Reader は固定。
+      #|配信の最終到達、バッチの部分成功、DLQ、タイムラインの表示順とページングは扱わない。
+    }
     terms = [#delivery, #timeline]
     claim #ReplayKeepsRows holds
+    rejects "redelivery of applied post removes its row" {
+      step timeline_apply(p = Earlier, author = Author) {
+        before { follows = Reader -> Author, authors = Earlier -> Author, offered = Earlier, accepted = Earlier, pending = none, inFlight = Earlier -> Retry, acked = none, ackRequests = Earlier -> Initial, entries = Reader -> Earlier, applied = Earlier, replayed = none, timeline_appliedOnInitial = Earlier }
+        after { follows = Reader -> Author, authors = Earlier -> Author, offered = Earlier, accepted = Earlier, pending = none, inFlight = Earlier -> Retry, acked = none, ackRequests = Earlier -> Initial, entries = none, applied = Earlier, replayed = Earlier, timeline_appliedOnInitial = Earlier }
+      }
+    }
+
+    rejects "redelivery of applied post adds a row" {
+      step timeline_apply(p = Earlier, author = Author) {
+        before { follows = Reader -> Author, authors = Earlier -> Author, offered = Earlier, accepted = Earlier, pending = none, inFlight = Earlier -> Retry, acked = none, ackRequests = Earlier -> Initial, entries = none, applied = Earlier, replayed = none, timeline_appliedOnInitial = Earlier }
+        after { follows = Reader -> Author, authors = Earlier -> Author, offered = Earlier, accepted = Earlier, pending = none, inFlight = Earlier -> Retry, acked = none, ackRequests = Earlier -> Initial, entries = Reader -> Earlier, applied = Earlier, replayed = Earlier, timeline_appliedOnInitial = Earlier }
+      }
+    }
+
+    rejects "redelivery of applied post drops another post's row" {
+      step timeline_apply(p = Earlier, author = Author) {
+        before { follows = Reader -> Author, authors = Earlier -> Author + Later -> Author, offered = Earlier + Later, accepted = Earlier + Later, pending = none, inFlight = Earlier -> Retry, acked = Later, ackRequests = Earlier -> Initial + Later -> Initial, entries = Reader -> Earlier + Reader -> Later, applied = Earlier + Later, replayed = none, timeline_appliedOnInitial = Earlier + Later }
+        after { follows = Reader -> Author, authors = Earlier -> Author + Later -> Author, offered = Earlier + Later, accepted = Earlier + Later, pending = none, inFlight = Earlier -> Retry, acked = Later, ackRequests = Earlier -> Initial + Later -> Initial, entries = Reader -> Earlier, applied = Earlier + Later, replayed = Earlier, timeline_appliedOnInitial = Earlier + Later }
+      }
+    }
+
+    rejects "redelivery of applied post adds a row for the author" {
+      step timeline_apply(p = Earlier, author = Author) {
+        before { follows = Reader -> Author, authors = Earlier -> Author, offered = Earlier, accepted = Earlier, pending = none, inFlight = Earlier -> Retry, acked = none, ackRequests = Earlier -> Initial, entries = Reader -> Earlier, applied = Earlier, replayed = none, timeline_appliedOnInitial = Earlier }
+        after { follows = Reader -> Author, authors = Earlier -> Author, offered = Earlier, accepted = Earlier, pending = none, inFlight = Earlier -> Retry, acked = none, ackRequests = Earlier -> Initial, entries = Reader -> Earlier + Author -> Earlier, applied = Earlier, replayed = Earlier, timeline_appliedOnInitial = Earlier }
+      }
+    }
+
+    admits "redelivery of applied post keeps rows" {
+      step timeline_apply(p = Earlier, author = Author) {
+        before { follows = Reader -> Author, authors = Earlier -> Author, offered = Earlier, accepted = Earlier, pending = none, inFlight = Earlier -> Retry, acked = none, ackRequests = Earlier -> Initial, entries = Reader -> Earlier, applied = Earlier, replayed = none, timeline_appliedOnInitial = Earlier }
+        after { follows = Reader -> Author, authors = Earlier -> Author, offered = Earlier, accepted = Earlier, pending = none, inFlight = Earlier -> Retry, acked = none, ackRequests = Earlier -> Initial, entries = Reader -> Earlier, applied = Earlier, replayed = Earlier, timeline_appliedOnInitial = Earlier }
+      }
+    }
+
+    admits "first application adds a row" {
+      step timeline_apply(p = Earlier, author = Author) {
+        before { follows = Reader -> Author, authors = Earlier -> Author, offered = Earlier, accepted = Earlier, pending = none, inFlight = Earlier -> Initial, acked = none, ackRequests = none, entries = none, applied = none, replayed = none, timeline_appliedOnInitial = none }
+        after { follows = Reader -> Author, authors = Earlier -> Author, offered = Earlier, accepted = Earlier, pending = none, inFlight = Earlier -> Initial, acked = none, ackRequests = none, entries = Reader -> Earlier, applied = Earlier, replayed = none, timeline_appliedOnInitial = Earlier }
+      }
+    }
   }
 
-  rule #MICROBLOG-READ-RESPECTS-FOLLOW {
+  law #MICROBLOG-READ-RESPECTS-FOLLOW {
     context = #timeline
     text = {
       en: "A reader cannot view a post from an author they no longer follow, even if a timeline row remains.",
       ja: "タイムライン行が残っていても、現在フォローしていない投稿者の投稿は読めない。",
     }
+    authority = "examples/model-patterns/worker-microblog/README.md, 検査する範囲・検査結果（取得時のフォロー確認）"
+    limits = {
+      en:
+      #|Each post has an initial delivery and one retry; the author and the reader are fixed.
+      #|Eventual delivery, partial batch success, DLQs, timeline order and paging are not covered.
+      #|read is an operation that returns one post.
+      ja:
+      #|各投稿の配信は初回と再配信1回、投稿者 Author と読み手 Reader は固定。
+      #|配信の最終到達、バッチの部分成功、DLQ、タイムラインの表示順とページングは扱わない。
+      #|read は1件を返す操作として扱う。
+    }
     terms = [#timeline, #follow]
     claim #ReadRespectsFollow holds
+    rejects "reader unfollowed author but reads remaining row" {
+      step timeline_read(reader = Reader, p = Earlier, author = Author) {
+        before { follows = none, authors = Earlier -> Author, offered = Earlier, accepted = Earlier, pending = none, inFlight = none, acked = Earlier, ackRequests = Earlier -> Initial, entries = Reader -> Earlier, applied = Earlier, replayed = none, timeline_appliedOnInitial = Earlier }
+        after { follows = none, authors = Earlier -> Author, offered = Earlier, accepted = Earlier, pending = none, inFlight = none, acked = Earlier, ackRequests = Earlier -> Initial, entries = Reader -> Earlier, applied = Earlier, replayed = none, timeline_appliedOnInitial = Earlier }
+      }
+    }
+
+    rejects "only the author follows the reader, not the other way" {
+      step timeline_read(reader = Reader, p = Earlier, author = Author) {
+        before { follows = Author -> Reader, authors = Earlier -> Author, offered = Earlier, accepted = Earlier, pending = none, inFlight = none, acked = Earlier, ackRequests = Earlier -> Initial, entries = Reader -> Earlier, applied = Earlier, replayed = none, timeline_appliedOnInitial = Earlier }
+        after { follows = Author -> Reader, authors = Earlier -> Author, offered = Earlier, accepted = Earlier, pending = none, inFlight = none, acked = Earlier, ackRequests = Earlier -> Initial, entries = Reader -> Earlier, applied = Earlier, replayed = none, timeline_appliedOnInitial = Earlier }
+      }
+    }
+
+    rejects "reader follows only themself and reads author's later post" {
+      step timeline_read(reader = Reader, p = Later, author = Author) {
+        before { follows = Reader -> Reader, authors = Earlier -> Author + Later -> Author, offered = Earlier + Later, accepted = Earlier + Later, pending = none, inFlight = none, acked = Earlier + Later, ackRequests = Earlier -> Initial + Later -> Initial, entries = Reader -> Earlier + Reader -> Later, applied = Earlier + Later, replayed = none, timeline_appliedOnInitial = Earlier + Later }
+        after { follows = Reader -> Reader, authors = Earlier -> Author + Later -> Author, offered = Earlier + Later, accepted = Earlier + Later, pending = none, inFlight = none, acked = Earlier + Later, ackRequests = Earlier -> Initial + Later -> Initial, entries = Reader -> Earlier + Reader -> Later, applied = Earlier + Later, replayed = none, timeline_appliedOnInitial = Earlier + Later }
+      }
+    }
+
+    admits "reader currently follows author and reads row" {
+      step timeline_read(reader = Reader, p = Earlier, author = Author) {
+        before { follows = Reader -> Author, authors = Earlier -> Author, offered = Earlier, accepted = Earlier, pending = none, inFlight = none, acked = Earlier, ackRequests = Earlier -> Initial, entries = Reader -> Earlier, applied = Earlier, replayed = none, timeline_appliedOnInitial = Earlier }
+        after { follows = Reader -> Author, authors = Earlier -> Author, offered = Earlier, accepted = Earlier, pending = none, inFlight = none, acked = Earlier, ackRequests = Earlier -> Initial, entries = Reader -> Earlier, applied = Earlier, replayed = none, timeline_appliedOnInitial = Earlier }
+      }
+    }
   }
 
-  rule #MICROBLOG-INDEXED-POSTS-COMMITTED {
+  law #MICROBLOG-INDEXED-POSTS-COMMITTED {
     context = #timeline
     text = {
       en: "Every timeline entry refers to a committed post.",
       ja: "タイムラインに載る投稿はすべて保存済みである。",
     }
+    authority = "examples/model-patterns/worker-microblog/README.md, 部品（タイムラインは確定した投稿と著者を読む）"
+    limits = {
+      en:
+      #|Each post has an initial delivery and one retry; the author and the reader are fixed.
+      #|Eventual delivery, partial batch success, DLQs, timeline order and paging are not covered.
+      ja:
+      #|各投稿の配信は初回と再配信1回、投稿者 Author と読み手 Reader は固定。
+      #|配信の最終到達、バッチの部分成功、DLQ、タイムラインの表示順とページングは扱わない。
+    }
     terms = [#timeline]
     claim #IndexedPostsAreCommitted holds
+    rejects "row for a post with no recorded author" {
+      state { follows = Reader -> Author, authors = none, offered = none, accepted = none, pending = none, inFlight = none, acked = none, ackRequests = none, entries = Reader -> Earlier, applied = none, replayed = none, timeline_appliedOnInitial = none }
+    }
+
+    rejects "row for later post while only earlier is committed" {
+      state { follows = Reader -> Author, authors = Earlier -> Author, offered = Earlier, accepted = Earlier, pending = none, inFlight = none, acked = none, ackRequests = none, entries = Reader -> Earlier + Reader -> Later, applied = Earlier, replayed = none, timeline_appliedOnInitial = Earlier }
+    }
+
+    rejects "author's own row refers to an uncommitted post" {
+      state { follows = none, authors = Earlier -> Author, offered = Earlier, accepted = none, pending = none, inFlight = none, acked = none, ackRequests = none, entries = Author -> Later, applied = none, replayed = none, timeline_appliedOnInitial = none }
+    }
+
+    admits "rows refer only to committed posts" {
+      state { follows = Reader -> Author, authors = Earlier -> Author + Later -> Author, offered = Earlier + Later, accepted = Earlier + Later, pending = none, inFlight = none, acked = Earlier + Later, ackRequests = Earlier -> Initial + Later -> Initial, entries = Reader -> Earlier + Reader -> Later, applied = Earlier + Later, replayed = none, timeline_appliedOnInitial = Earlier + Later }
+    }
+
+    admits "committed post with no rows" {
+      state { follows = none, authors = Later -> Author, offered = none, accepted = none, pending = none, inFlight = none, acked = none, ackRequests = none, entries = none, applied = none, replayed = none, timeline_appliedOnInitial = none }
+    }
   }
 
   grounding #microblog.follow-replay {

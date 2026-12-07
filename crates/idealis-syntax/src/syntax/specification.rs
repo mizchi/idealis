@@ -54,6 +54,38 @@ pub struct Rule {
     pub claims: Vec<Claim>,
     pub clauses: Vec<Clause>,
     pub unformalized: Option<String>,
+    /// Present when the rule was declared as a `law` (plan 0145).
+    pub law: Option<LawRecord>,
+}
+
+/// What a `law` adds to a rule: where it comes from, what it does not
+/// establish, and examples its claim must reject or admit (plan 0145).
+pub struct LawRecord {
+    pub authority: LocalizedText,
+    pub assumes: Option<LocalizedText>,
+    pub limits: LocalizedText,
+    pub examples: Vec<LawExample>,
+}
+
+/// Relation values by name, each a list of tuples of atom names.
+pub type ExampleValues = Vec<(String, Vec<Vec<String>>)>;
+
+pub struct LawExample {
+    pub name: String,
+    /// `rejects` or `admits`.
+    pub expect: &'static str,
+    pub body: ExampleBody,
+    pub offset: usize,
+}
+
+pub enum ExampleBody {
+    State(ExampleValues),
+    Step {
+        action: String,
+        args: Vec<(String, String)>,
+        before: ExampleValues,
+        after: ExampleValues,
+    },
 }
 
 pub struct Claim {
@@ -164,7 +196,8 @@ impl Parser {
         while !self.take("}") {
             let kind = ["domain", "context", "term", "rule", "grounding"]
                 .into_iter()
-                .find(|kind| self.take(kind));
+                .find(|kind| self.take(kind))
+                .or_else(|| self.take("law").then_some("rule"));
             let offset = self.offsets.get(self.position).copied().unwrap_or_default();
             let id = if self.peek() == "#" {
                 self.hash_id()?
@@ -208,8 +241,8 @@ impl Parser {
                 });
                 spec.vocabulary.terms.push(term);
             }
-            "rule" => {
-                let mut rule = self.spec_rule(model)?;
+            kind @ ("rule" | "law") => {
+                let mut rule = self.spec_rule(model, kind == "law")?;
                 inherit_context(&mut rule.context, owner)?;
                 spec.rules.push(rule);
             }
@@ -282,7 +315,7 @@ impl Parser {
         Ok(Domain { id, name, contexts })
     }
 
-    fn spec_rule(&mut self, model: &str) -> Result<Rule, Error> {
+    fn spec_rule(&mut self, model: &str, law: bool) -> Result<Rule, Error> {
         let owner_offset = self.offsets[self.position - 1];
         let offset = self.offsets.get(self.position).copied().unwrap_or_default();
         let marked = self.peek() == "#";
@@ -312,15 +345,31 @@ impl Parser {
         let mut fields = BTreeSet::new();
         let (mut context, mut text, mut terms, mut unformalized) = (None, None, None, None);
         let (mut claims, mut clauses) = (Vec::new(), Vec::new());
+        let (mut authority, mut assumes, mut limits) = (None, None, None);
+        let mut examples: Vec<LawExample> = Vec::new();
         while !self.take("}") {
             if self.peek() == "claim" || self.peek() == "integration" {
                 let integration = self.take("integration");
                 if !integration {
                     self.expect("claim")?;
                 }
+                if law && (integration || !claims.is_empty()) {
+                    return Err(Error::syntax(format!(
+                        "{id}: a law has exactly one claim, not an integration"
+                    )));
+                }
                 claims.push(self.spec_claim(model, integration)?);
-            } else if self.take("clause") {
+            } else if !law && self.take("clause") {
                 clauses.push(self.spec_clause(model)?);
+            } else if law && matches!(self.peek(), "rejects" | "admits") {
+                let example = self.law_example()?;
+                if examples.iter().any(|other| other.name == example.name) {
+                    return Err(Error::syntax(format!(
+                        "{id}: duplicate example {:?}",
+                        example.name
+                    )));
+                }
+                examples.push(example);
             } else {
                 match self.spec_field(&mut fields)?.as_str() {
                     "context" => context = Some(self.spec_id("context", false)?),
@@ -329,12 +378,31 @@ impl Parser {
                         terms = Some(self.spec_list(|parser| parser.spec_id("term", false))?)
                     }
                     "unformalized" => unformalized = Some(self.vocabulary_text()?),
+                    "authority" if law => authority = Some(self.localized_text()?),
+                    "assumes" if law => assumes = Some(self.localized_text()?),
+                    "limits" if law => limits = Some(self.localized_text()?),
                     field => {
-                        return Err(Error::syntax(format!("{id}: unknown rule field {field}")));
+                        let kind = if law { "law" } else { "rule" };
+                        return Err(Error::syntax(format!("{id}: unknown {kind} field {field}")));
                     }
                 }
             }
         }
+        let law = if law {
+            if !examples.is_empty() && claims.is_empty() {
+                return Err(Error::syntax(format!("{id}: examples need a claim")));
+            }
+            Some(LawRecord {
+                authority: authority
+                    .ok_or_else(|| Error::syntax(format!("{id}: a law needs an authority")))?,
+                assumes,
+                limits: limits
+                    .ok_or_else(|| Error::syntax(format!("{id}: a law needs its limits")))?,
+                examples,
+            })
+        } else {
+            None
+        };
         if claims.is_empty()
             && clauses.iter().all(|clause| clause.claim.is_none())
             && unformalized.is_none()
@@ -356,7 +424,115 @@ impl Parser {
             claims,
             clauses,
             unformalized,
+            law,
         })
+    }
+
+    /// `rejects "name" { state { ... } }` or
+    /// `admits "name" { step action(arg = atom, ...) { before { ... } after { ... } } }`.
+    fn law_example(&mut self) -> Result<LawExample, Error> {
+        let offset = self.offsets.get(self.position).copied().unwrap_or_default();
+        let expect = if self.take("rejects") {
+            "rejects"
+        } else {
+            self.expect("admits")?;
+            "admits"
+        };
+        let name = self.vocabulary_text()?;
+        self.expect("{")?;
+        let body = if self.take("state") {
+            ExampleBody::State(self.example_values()?)
+        } else if self.take("step") {
+            let action = self.symbol_name()?;
+            self.expect("(")?;
+            let mut args: Vec<(String, String)> = Vec::new();
+            while !self.take(")") {
+                let param = self.name()?;
+                self.expect("=")?;
+                let atom = self.example_atom()?;
+                if args.iter().any(|(other, _)| *other == param) {
+                    return Err(Error::syntax(format!("duplicate argument {param}")));
+                }
+                args.push((param, atom));
+                if self.take(")") {
+                    break;
+                }
+                self.expect(",")?;
+            }
+            self.expect("{")?;
+            self.expect("before")?;
+            let before = self.example_values()?;
+            self.expect("after")?;
+            let after = self.example_values()?;
+            self.expect("}")?;
+            ExampleBody::Step {
+                action,
+                args,
+                before,
+                after,
+            }
+        } else {
+            return Err(Error::syntax(format!(
+                "example {name:?}: expected state or step"
+            )));
+        };
+        self.expect("}")?;
+        Ok(LawExample {
+            name,
+            expect,
+            body,
+            offset,
+        })
+    }
+
+    /// `{ var = value, ... }`: at least one relation, each given once.
+    fn example_values(&mut self) -> Result<ExampleValues, Error> {
+        self.expect("{")?;
+        let mut values: ExampleValues = Vec::new();
+        while !self.take("}") {
+            let relation = self.symbol_name()?;
+            self.expect("=")?;
+            let tuples = self.example_value()?;
+            if values.iter().any(|(other, _)| *other == relation) {
+                return Err(Error::syntax(format!("{relation} is given twice")));
+            }
+            values.push((relation, tuples));
+            self.take(",");
+        }
+        if values.is_empty() {
+            return Err(Error::syntax(
+                "an example state gives at least one relation",
+            ));
+        }
+        Ok(values)
+    }
+
+    /// `none`, or tuples `a` / `a -> b` joined by `+`.
+    fn example_value(&mut self) -> Result<Vec<Vec<String>>, Error> {
+        if self.take("none") {
+            return Ok(Vec::new());
+        }
+        let mut tuples = Vec::new();
+        loop {
+            let mut tuple = vec![self.example_atom()?];
+            if self.take("->") {
+                tuple.push(self.example_atom()?);
+                if self.peek() == "->" {
+                    return Err(Error::syntax("an example tuple has at most two atoms"));
+                }
+            }
+            tuples.push(tuple);
+            if !self.take("+") {
+                return Ok(tuples);
+            }
+        }
+    }
+
+    fn example_atom(&mut self) -> Result<String, Error> {
+        if self.peek() == "-" || self.peek().parse::<i64>().is_ok() {
+            return Ok(self.signed()?.to_string());
+        }
+        self.name()
     }
 
     fn spec_claim(&mut self, default_model: &str, integration: bool) -> Result<Claim, Error> {

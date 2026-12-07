@@ -1,0 +1,12 @@
+[package]
+name = "idealis-law-examples-eval"
+version = "0.0.0"
+edition = "2024"
+publish = false
+
+[dependencies]
+idealis-check = { path = "../../../../crates/idealis-check" }
+idealis-semantics = { path = "../../../../crates/idealis-semantics" }
+idealis-spec = { path = "../../../../crates/idealis-spec" }
+idealis-syntax = { path = "../../../../crates/idealis-syntax" }
+serde_json = "1.0"

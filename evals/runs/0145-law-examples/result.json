@@ -1,0 +1,1425 @@
+{
+  "laws": [
+    {
+      "analysedExamples": "matched",
+      "baseline": {
+        "examples": {
+          "examples": [
+            {
+              "coRejectedBy": [],
+              "expect": "rejects",
+              "name": "copy lent to Aki but history is empty",
+              "result": "matched",
+              "unevaluated": [],
+              "unread": []
+            },
+            {
+              "coRejectedBy": [],
+              "expect": "rejects",
+              "name": "copy lent to Ren but history is empty",
+              "result": "matched",
+              "unevaluated": [],
+              "unread": []
+            },
+            {
+              "coRejectedBy": [],
+              "expect": "admits",
+              "name": "copy on loan and recorded",
+              "result": "matched",
+              "unevaluated": [],
+              "unread": []
+            },
+            {
+              "coRejectedBy": [],
+              "expect": "admits",
+              "name": "nothing lent, nothing recorded",
+              "result": "matched",
+              "unevaluated": [],
+              "unread": []
+            },
+            {
+              "coRejectedBy": [],
+              "expect": "admits",
+              "name": "returned copy stays in history",
+              "result": "matched",
+              "unevaluated": [],
+              "unread": []
+            }
+          ],
+          "status": "matched"
+        },
+        "verdict": "holds"
+      },
+      "check": "LoanIsRecorded",
+      "controls": {
+        "outsideScopeExamples": 4,
+        "outsideScopeStatus": "invalid",
+        "swappedAllFail": true
+      },
+      "examples": 5,
+      "excludedExamples": [],
+      "id": "LIBRARY-LOAN-IS-RECORDED",
+      "kind": "invariant",
+      "mutants": [
+        {
+          "a": "missed",
+          "b": "detected",
+          "equivalence": "different",
+          "examples": "detected",
+          "operator": "true",
+          "site": "root"
+        },
+        {
+          "a": "detected",
+          "b": "detected",
+          "equivalence": "different",
+          "examples": "detected",
+          "operator": "in-eq",
+          "site": "f1"
+        },
+        {
+          "a": "detected",
+          "b": "detected",
+          "equivalence": "different",
+          "examples": "detected",
+          "operator": "negate",
+          "site": "f1"
+        }
+      ],
+      "rejects": 2
+    },
+    {
+      "analysedExamples": "matched",
+      "baseline": {
+        "examples": {
+          "examples": [
+            {
+              "coRejectedBy": [],
+              "expect": "rejects",
+              "name": "return erases the copy from history",
+              "result": "matched",
+              "unevaluated": [],
+              "unread": [
+                "borrower",
+                "after borrower"
+              ]
+            },
+            {
+              "coRejectedBy": [],
+              "expect": "rejects",
+              "name": "return adds the copy to history",
+              "result": "matched",
+              "unevaluated": [],
+              "unread": [
+                "borrower",
+                "after borrower"
+              ]
+            },
+            {
+              "coRejectedBy": [],
+              "expect": "rejects",
+              "name": "history erased even though borrower unchanged",
+              "result": "matched",
+              "unevaluated": [],
+              "unread": [
+                "borrower",
+                "after borrower"
+              ]
+            },
+            {
+              "coRejectedBy": [],
+              "expect": "admits",
+              "name": "return keeps history as is",
+              "result": "matched",
+              "unevaluated": [],
+              "unread": [
+                "borrower",
+                "after borrower"
+              ]
+            }
+          ],
+          "status": "matched"
+        },
+        "verdict": "holds"
+      },
+      "check": "ReturnKeepsRecord",
+      "controls": {
+        "outsideScopeExamples": 4,
+        "outsideScopeStatus": "invalid",
+        "swappedAllFail": true
+      },
+      "examples": 4,
+      "excludedExamples": [],
+      "id": "LIBRARY-RETURN-KEEPS-RECORD",
+      "kind": "transition",
+      "mutants": [
+        {
+          "a": "missed",
+          "b": "detected",
+          "equivalence": "different",
+          "examples": "detected",
+          "operator": "true",
+          "site": "root"
+        },
+        {
+          "a": "missed",
+          "b": "detected",
+          "equivalence": "different",
+          "examples": "detected",
+          "operator": "in-eq",
+          "site": "f1"
+        },
+        {
+          "a": "detected",
+          "b": "detected",
+          "equivalence": "different",
+          "examples": "detected",
+          "operator": "negate",
+          "site": "f1"
+        },
+        {
+          "a": "missed",
+          "b": "detected",
+          "equivalence": "different",
+          "examples": "detected",
+          "operator": "before-after",
+          "site": "e1"
+        }
+      ],
+      "rejects": 3
+    },
+    {
+      "analysedExamples": "matched",
+      "baseline": {
+        "examples": {
+          "examples": [
+            {
+              "coRejectedBy": [],
+              "expect": "rejects",
+              "name": "post acknowledged but never applied",
+              "result": "matched",
+              "unevaluated": [],
+              "unread": [
+                "accepted",
+                "ackRequests",
+                "authors",
+                "entries",
+                "follows",
+                "inFlight",
+                "offered",
+                "pending",
+                "replayed",
+                "timeline_appliedOnInitial"
+              ]
+            },
+            {
+              "coRejectedBy": [],
+              "expect": "rejects",
+              "name": "later post acknowledged while only earlier applied",
+              "result": "matched",
+              "unevaluated": [],
+              "unread": [
+                "accepted",
+                "ackRequests",
+                "authors",
+                "entries",
+                "follows",
+                "inFlight",
+                "offered",
+                "pending",
+                "replayed",
+                "timeline_appliedOnInitial"
+              ]
+            },
+            {
+              "coRejectedBy": [],
+              "expect": "rejects",
+              "name": "acked post has a timeline row but its application is not finished",
+              "result": "matched",
+              "unevaluated": [],
+              "unread": [
+                "accepted",
+                "ackRequests",
+                "authors",
+                "entries",
+                "follows",
+                "inFlight",
+                "offered",
+                "pending",
+                "replayed",
+                "timeline_appliedOnInitial"
+              ]
+            },
+            {
+              "coRejectedBy": [],
+              "expect": "admits",
+              "name": "acknowledged after application",
+              "result": "matched",
+              "unevaluated": [],
+              "unread": [
+                "accepted",
+                "ackRequests",
+                "authors",
+                "entries",
+                "follows",
+                "inFlight",
+                "offered",
+                "pending",
+                "replayed",
+                "timeline_appliedOnInitial"
+              ]
+            },
+            {
+              "coRejectedBy": [],
+              "expect": "admits",
+              "name": "applied but not yet acknowledged",
+              "result": "matched",
+              "unevaluated": [],
+              "unread": [
+                "accepted",
+                "ackRequests",
+                "authors",
+                "entries",
+                "follows",
+                "inFlight",
+                "offered",
+                "pending",
+                "replayed",
+                "timeline_appliedOnInitial"
+              ]
+            },
+            {
+              "coRejectedBy": [],
+              "expect": "admits",
+              "name": "nothing acknowledged, nothing applied",
+              "result": "matched",
+              "unevaluated": [],
+              "unread": [
+                "accepted",
+                "ackRequests",
+                "authors",
+                "entries",
+                "follows",
+                "inFlight",
+                "offered",
+                "pending",
+                "replayed",
+                "timeline_appliedOnInitial"
+              ]
+            }
+          ],
+          "status": "matched"
+        },
+        "verdict": "holds"
+      },
+      "check": "AckAfterWrite",
+      "controls": {
+        "outsideScopeExamples": 5,
+        "outsideScopeStatus": "invalid",
+        "swappedAllFail": true
+      },
+      "examples": 6,
+      "excludedExamples": [],
+      "id": "MICROBLOG-ACK-AFTER-WRITE",
+      "kind": "invariant",
+      "mutants": [
+        {
+          "a": "missed",
+          "b": "detected",
+          "equivalence": "different",
+          "examples": "detected",
+          "operator": "true",
+          "site": "root"
+        },
+        {
+          "a": "detected",
+          "b": "detected",
+          "equivalence": "different",
+          "examples": "detected",
+          "operator": "in-eq",
+          "site": "f1"
+        },
+        {
+          "a": "detected",
+          "b": "detected",
+          "equivalence": "different",
+          "examples": "detected",
+          "operator": "negate",
+          "site": "f1"
+        },
+        {
+          "a": "detected",
+          "b": "detected",
+          "equivalence": "different",
+          "examples": "missed",
+          "operator": "rel-swap",
+          "site": "e0:offered"
+        },
+        {
+          "a": "detected",
+          "b": "detected",
+          "equivalence": "different",
+          "examples": "missed",
+          "operator": "rel-swap",
+          "site": "e0:accepted"
+        },
+        {
+          "a": "missed",
+          "b": "detected",
+          "equivalence": "different",
+          "examples": "detected",
+          "operator": "rel-swap",
+          "site": "e0:applied"
+        },
+        {
+          "a": "missed",
+          "b": "detected",
+          "equivalence": "different",
+          "examples": "detected",
+          "operator": "rel-swap",
+          "site": "e0:replayed"
+        },
+        {
+          "a": "missed",
+          "b": "detected",
+          "equivalence": "different",
+          "examples": "detected",
+          "operator": "rel-swap",
+          "site": "e0:timeline_appliedOnInitial"
+        },
+        {
+          "a": "missed",
+          "b": "detected",
+          "equivalence": "different",
+          "examples": "detected",
+          "operator": "rel-swap",
+          "site": "e1:offered"
+        },
+        {
+          "a": "missed",
+          "b": "detected",
+          "equivalence": "different",
+          "examples": "detected",
+          "operator": "rel-swap",
+          "site": "e1:accepted"
+        },
+        {
+          "a": "missed",
+          "b": "detected",
+          "equivalence": "different",
+          "examples": "detected",
+          "operator": "rel-swap",
+          "site": "e1:acked"
+        },
+        {
+          "a": "detected",
+          "b": "detected",
+          "equivalence": "different",
+          "examples": "detected",
+          "operator": "rel-swap",
+          "site": "e1:replayed"
+        },
+        {
+          "a": "detected",
+          "b": "detected",
+          "equivalence": "different",
+          "examples": "missed",
+          "operator": "rel-swap",
+          "site": "e1:timeline_appliedOnInitial"
+        }
+      ],
+      "rejects": 3
+    },
+    {
+      "analysedExamples": "matched",
+      "baseline": {
+        "examples": {
+          "examples": [
+            {
+              "coRejectedBy": [],
+              "expect": "rejects",
+              "name": "retry acknowledged with only the initial attempt's request",
+              "result": "matched",
+              "unevaluated": [],
+              "unread": [
+                "accepted",
+                "acked",
+                "applied",
+                "authors",
+                "entries",
+                "follows",
+                "inFlight",
+                "offered",
+                "pending",
+                "replayed",
+                "timeline_appliedOnInitial",
+                "after accepted",
+                "after ackRequests",
+                "after acked",
+                "after applied",
+                "after authors",
+                "after entries",
+                "after follows",
+                "after inFlight",
+                "after offered",
+                "after pending",
+                "after replayed",
+                "after timeline_appliedOnInitial"
+              ]
+            },
+            {
+              "coRejectedBy": [],
+              "expect": "rejects",
+              "name": "post acknowledged using another post's request",
+              "result": "matched",
+              "unevaluated": [],
+              "unread": [
+                "accepted",
+                "acked",
+                "applied",
+                "authors",
+                "entries",
+                "follows",
+                "inFlight",
+                "offered",
+                "pending",
+                "replayed",
+                "timeline_appliedOnInitial",
+                "after accepted",
+                "after ackRequests",
+                "after acked",
+                "after applied",
+                "after authors",
+                "after entries",
+                "after follows",
+                "after inFlight",
+                "after offered",
+                "after pending",
+                "after replayed",
+                "after timeline_appliedOnInitial"
+              ]
+            },
+            {
+              "coRejectedBy": [],
+              "expect": "rejects",
+              "name": "stale initial request completes the in-flight retry",
+              "result": "mismatch",
+              "unevaluated": [],
+              "unread": [
+                "accepted",
+                "acked",
+                "applied",
+                "authors",
+                "entries",
+                "follows",
+                "inFlight",
+                "offered",
+                "pending",
+                "replayed",
+                "timeline_appliedOnInitial",
+                "after accepted",
+                "after ackRequests",
+                "after acked",
+                "after applied",
+                "after authors",
+                "after entries",
+                "after follows",
+                "after inFlight",
+                "after offered",
+                "after pending",
+                "after replayed",
+                "after timeline_appliedOnInitial"
+              ]
+            },
+            {
+              "coRejectedBy": [],
+              "expect": "rejects",
+              "name": "acknowledged with no request at all",
+              "result": "matched",
+              "unevaluated": [],
+              "unread": [
+                "accepted",
+                "acked",
+                "applied",
+                "authors",
+                "entries",
+                "follows",
+                "inFlight",
+                "offered",
+                "pending",
+                "replayed",
+                "timeline_appliedOnInitial",
+                "after accepted",
+                "after ackRequests",
+                "after acked",
+                "after applied",
+                "after authors",
+                "after entries",
+                "after follows",
+                "after inFlight",
+                "after offered",
+                "after pending",
+                "after replayed",
+                "after timeline_appliedOnInitial"
+              ]
+            },
+            {
+              "coRejectedBy": [],
+              "expect": "admits",
+              "name": "initial attempt acknowledged with its own request",
+              "result": "matched",
+              "unevaluated": [],
+              "unread": [
+                "accepted",
+                "acked",
+                "applied",
+                "authors",
+                "entries",
+                "follows",
+                "inFlight",
+                "offered",
+                "pending",
+                "replayed",
+                "timeline_appliedOnInitial",
+                "after accepted",
+                "after ackRequests",
+                "after acked",
+                "after applied",
+                "after authors",
+                "after entries",
+                "after follows",
+                "after inFlight",
+                "after offered",
+                "after pending",
+                "after replayed",
+                "after timeline_appliedOnInitial"
+              ]
+            },
+            {
+              "coRejectedBy": [],
+              "expect": "admits",
+              "name": "retry acknowledged with the retry's request",
+              "result": "matched",
+              "unevaluated": [],
+              "unread": [
+                "accepted",
+                "acked",
+                "applied",
+                "authors",
+                "entries",
+                "follows",
+                "inFlight",
+                "offered",
+                "pending",
+                "replayed",
+                "timeline_appliedOnInitial",
+                "after accepted",
+                "after ackRequests",
+                "after acked",
+                "after applied",
+                "after authors",
+                "after entries",
+                "after follows",
+                "after inFlight",
+                "after offered",
+                "after pending",
+                "after replayed",
+                "after timeline_appliedOnInitial"
+              ]
+            }
+          ],
+          "status": "mismatch"
+        },
+        "verdict": "holds"
+      },
+      "check": "AckMatchesDelivery",
+      "controls": {
+        "outsideScopeExamples": 5,
+        "outsideScopeStatus": "invalid",
+        "swappedAllFail": true
+      },
+      "examples": 5,
+      "excludedExamples": [
+        "stale initial request completes the in-flight retry"
+      ],
+      "id": "MICROBLOG-ACK-MATCHES-DELIVERY",
+      "kind": "transition",
+      "mutants": [
+        {
+          "a": "missed",
+          "b": "detected",
+          "equivalence": "different",
+          "examples": "detected",
+          "operator": "true",
+          "site": "root"
+        },
+        {
+          "a": "detected",
+          "b": "detected",
+          "equivalence": "different",
+          "examples": "detected",
+          "operator": "in-eq",
+          "site": "f1"
+        },
+        {
+          "a": "detected",
+          "b": "detected",
+          "equivalence": "different",
+          "examples": "detected",
+          "operator": "negate",
+          "site": "f1"
+        },
+        {
+          "a": "detected",
+          "b": "detected",
+          "equivalence": "different",
+          "examples": "detected",
+          "operator": "rel-swap",
+          "site": "e3:pending"
+        },
+        {
+          "a": "missed",
+          "b": "detected",
+          "equivalence": "different",
+          "examples": "detected",
+          "operator": "rel-swap",
+          "site": "e3:inFlight"
+        }
+      ],
+      "rejects": 3
+    },
+    {
+      "analysedExamples": "matched",
+      "baseline": {
+        "examples": {
+          "examples": [
+            {
+              "coRejectedBy": [],
+              "expect": "rejects",
+              "name": "redelivery of applied post removes its row",
+              "result": "matched",
+              "unevaluated": [],
+              "unread": [
+                "accepted",
+                "ackRequests",
+                "acked",
+                "authors",
+                "follows",
+                "inFlight",
+                "offered",
+                "pending",
+                "replayed",
+                "timeline_appliedOnInitial",
+                "after accepted",
+                "after ackRequests",
+                "after acked",
+                "after applied",
+                "after authors",
+                "after follows",
+                "after inFlight",
+                "after offered",
+                "after pending",
+                "after replayed",
+                "after timeline_appliedOnInitial"
+              ]
+            },
+            {
+              "coRejectedBy": [],
+              "expect": "rejects",
+              "name": "redelivery of applied post adds a row",
+              "result": "matched",
+              "unevaluated": [],
+              "unread": [
+                "accepted",
+                "ackRequests",
+                "acked",
+                "authors",
+                "follows",
+                "inFlight",
+                "offered",
+                "pending",
+                "replayed",
+                "timeline_appliedOnInitial",
+                "after accepted",
+                "after ackRequests",
+                "after acked",
+                "after applied",
+                "after authors",
+                "after follows",
+                "after inFlight",
+                "after offered",
+                "after pending",
+                "after replayed",
+                "after timeline_appliedOnInitial"
+              ]
+            },
+            {
+              "coRejectedBy": [],
+              "expect": "rejects",
+              "name": "redelivery of applied post drops another post's row",
+              "result": "matched",
+              "unevaluated": [],
+              "unread": [
+                "accepted",
+                "ackRequests",
+                "acked",
+                "authors",
+                "follows",
+                "inFlight",
+                "offered",
+                "pending",
+                "replayed",
+                "timeline_appliedOnInitial",
+                "after accepted",
+                "after ackRequests",
+                "after acked",
+                "after applied",
+                "after authors",
+                "after follows",
+                "after inFlight",
+                "after offered",
+                "after pending",
+                "after replayed",
+                "after timeline_appliedOnInitial"
+              ]
+            },
+            {
+              "coRejectedBy": [],
+              "expect": "rejects",
+              "name": "redelivery of applied post adds a row for the author",
+              "result": "matched",
+              "unevaluated": [],
+              "unread": [
+                "accepted",
+                "ackRequests",
+                "acked",
+                "authors",
+                "follows",
+                "inFlight",
+                "offered",
+                "pending",
+                "replayed",
+                "timeline_appliedOnInitial",
+                "after accepted",
+                "after ackRequests",
+                "after acked",
+                "after applied",
+                "after authors",
+                "after follows",
+                "after inFlight",
+                "after offered",
+                "after pending",
+                "after replayed",
+                "after timeline_appliedOnInitial"
+              ]
+            },
+            {
+              "coRejectedBy": [],
+              "expect": "admits",
+              "name": "redelivery of applied post keeps rows",
+              "result": "matched",
+              "unevaluated": [],
+              "unread": [
+                "accepted",
+                "ackRequests",
+                "acked",
+                "authors",
+                "follows",
+                "inFlight",
+                "offered",
+                "pending",
+                "replayed",
+                "timeline_appliedOnInitial",
+                "after accepted",
+                "after ackRequests",
+                "after acked",
+                "after applied",
+                "after authors",
+                "after follows",
+                "after inFlight",
+                "after offered",
+                "after pending",
+                "after replayed",
+                "after timeline_appliedOnInitial"
+              ]
+            },
+            {
+              "coRejectedBy": [],
+              "expect": "admits",
+              "name": "first application adds a row",
+              "result": "matched",
+              "unevaluated": [],
+              "unread": [
+                "accepted",
+                "ackRequests",
+                "acked",
+                "authors",
+                "follows",
+                "inFlight",
+                "offered",
+                "pending",
+                "replayed",
+                "timeline_appliedOnInitial",
+                "after accepted",
+                "after ackRequests",
+                "after acked",
+                "after applied",
+                "after authors",
+                "after follows",
+                "after inFlight",
+                "after offered",
+                "after pending",
+                "after replayed",
+                "after timeline_appliedOnInitial"
+              ]
+            }
+          ],
+          "status": "matched"
+        },
+        "verdict": "holds"
+      },
+      "check": "ReplayKeepsRows",
+      "controls": {
+        "outsideScopeExamples": 6,
+        "outsideScopeStatus": "invalid",
+        "swappedAllFail": true
+      },
+      "examples": 6,
+      "excludedExamples": [],
+      "id": "MICROBLOG-REPLAY-KEEPS-ROWS",
+      "kind": "transition",
+      "mutants": [
+        {
+          "a": "missed",
+          "b": "detected",
+          "equivalence": "different",
+          "examples": "detected",
+          "operator": "true",
+          "site": "root"
+        },
+        {
+          "a": "detected",
+          "b": "detected",
+          "equivalence": "different",
+          "examples": "detected",
+          "operator": "drop-antecedent",
+          "site": "f1"
+        },
+        {
+          "a": "missed",
+          "b": "detected",
+          "equivalence": "different",
+          "examples": "detected",
+          "operator": "in-eq",
+          "site": "f2"
+        },
+        {
+          "a": "detected",
+          "b": "detected",
+          "equivalence": "different",
+          "examples": "detected",
+          "operator": "negate",
+          "site": "f2"
+        },
+        {
+          "a": "missed",
+          "b": "detected",
+          "equivalence": "different",
+          "examples": "detected",
+          "operator": "in-eq",
+          "site": "f3"
+        },
+        {
+          "a": "detected",
+          "b": "detected",
+          "equivalence": "different",
+          "examples": "detected",
+          "operator": "negate",
+          "site": "f3"
+        },
+        {
+          "a": "detected",
+          "b": "detected",
+          "equivalence": "different",
+          "examples": "detected",
+          "operator": "rel-swap",
+          "site": "e1:offered"
+        },
+        {
+          "a": "detected",
+          "b": "detected",
+          "equivalence": "different",
+          "examples": "detected",
+          "operator": "rel-swap",
+          "site": "e1:accepted"
+        },
+        {
+          "a": "missed",
+          "b": "detected",
+          "equivalence": "different",
+          "examples": "detected",
+          "operator": "rel-swap",
+          "site": "e1:acked"
+        },
+        {
+          "a": "missed",
+          "b": "detected",
+          "equivalence": "different",
+          "examples": "detected",
+          "operator": "rel-swap",
+          "site": "e1:replayed"
+        },
+        {
+          "a": "missed",
+          "b": "missed",
+          "equivalence": "different",
+          "examples": "missed",
+          "operator": "rel-swap",
+          "site": "e1:timeline_appliedOnInitial"
+        },
+        {
+          "a": "missed",
+          "b": "detected",
+          "equivalence": "different",
+          "examples": "detected",
+          "operator": "before-after",
+          "site": "e3"
+        }
+      ],
+      "rejects": 4
+    },
+    {
+      "analysedExamples": "matched",
+      "baseline": {
+        "examples": {
+          "examples": [
+            {
+              "coRejectedBy": [],
+              "expect": "rejects",
+              "name": "reader unfollowed author but reads remaining row",
+              "result": "matched",
+              "unevaluated": [],
+              "unread": [
+                "accepted",
+                "ackRequests",
+                "acked",
+                "applied",
+                "authors",
+                "entries",
+                "inFlight",
+                "offered",
+                "pending",
+                "replayed",
+                "timeline_appliedOnInitial",
+                "after accepted",
+                "after ackRequests",
+                "after acked",
+                "after applied",
+                "after authors",
+                "after entries",
+                "after follows",
+                "after inFlight",
+                "after offered",
+                "after pending",
+                "after replayed",
+                "after timeline_appliedOnInitial"
+              ]
+            },
+            {
+              "coRejectedBy": [],
+              "expect": "rejects",
+              "name": "only the author follows the reader, not the other way",
+              "result": "matched",
+              "unevaluated": [],
+              "unread": [
+                "accepted",
+                "ackRequests",
+                "acked",
+                "applied",
+                "authors",
+                "entries",
+                "inFlight",
+                "offered",
+                "pending",
+                "replayed",
+                "timeline_appliedOnInitial",
+                "after accepted",
+                "after ackRequests",
+                "after acked",
+                "after applied",
+                "after authors",
+                "after entries",
+                "after follows",
+                "after inFlight",
+                "after offered",
+                "after pending",
+                "after replayed",
+                "after timeline_appliedOnInitial"
+              ]
+            },
+            {
+              "coRejectedBy": [],
+              "expect": "rejects",
+              "name": "reader follows only themself and reads author's later post",
+              "result": "matched",
+              "unevaluated": [],
+              "unread": [
+                "accepted",
+                "ackRequests",
+                "acked",
+                "applied",
+                "authors",
+                "entries",
+                "inFlight",
+                "offered",
+                "pending",
+                "replayed",
+                "timeline_appliedOnInitial",
+                "after accepted",
+                "after ackRequests",
+                "after acked",
+                "after applied",
+                "after authors",
+                "after entries",
+                "after follows",
+                "after inFlight",
+                "after offered",
+                "after pending",
+                "after replayed",
+                "after timeline_appliedOnInitial"
+              ]
+            },
+            {
+              "coRejectedBy": [],
+              "expect": "admits",
+              "name": "reader currently follows author and reads row",
+              "result": "matched",
+              "unevaluated": [],
+              "unread": [
+                "accepted",
+                "ackRequests",
+                "acked",
+                "applied",
+                "authors",
+                "entries",
+                "inFlight",
+                "offered",
+                "pending",
+                "replayed",
+                "timeline_appliedOnInitial",
+                "after accepted",
+                "after ackRequests",
+                "after acked",
+                "after applied",
+                "after authors",
+                "after entries",
+                "after follows",
+                "after inFlight",
+                "after offered",
+                "after pending",
+                "after replayed",
+                "after timeline_appliedOnInitial"
+              ]
+            }
+          ],
+          "status": "matched"
+        },
+        "verdict": "holds"
+      },
+      "check": "ReadRespectsFollow",
+      "controls": {
+        "outsideScopeExamples": 4,
+        "outsideScopeStatus": "invalid",
+        "swappedAllFail": true
+      },
+      "examples": 4,
+      "excludedExamples": [],
+      "id": "MICROBLOG-READ-RESPECTS-FOLLOW",
+      "kind": "transition",
+      "mutants": [
+        {
+          "a": "missed",
+          "b": "detected",
+          "equivalence": "different",
+          "examples": "detected",
+          "operator": "true",
+          "site": "root"
+        },
+        {
+          "a": "missed",
+          "b": "missed",
+          "equivalence": "different",
+          "examples": "missed",
+          "operator": "in-eq",
+          "site": "f1"
+        },
+        {
+          "a": "detected",
+          "b": "detected",
+          "equivalence": "different",
+          "examples": "detected",
+          "operator": "negate",
+          "site": "f1"
+        }
+      ],
+      "rejects": 3
+    },
+    {
+      "analysedExamples": "matched",
+      "baseline": {
+        "examples": {
+          "examples": [
+            {
+              "coRejectedBy": [],
+              "expect": "rejects",
+              "name": "row for a post with no recorded author",
+              "result": "matched",
+              "unevaluated": [],
+              "unread": [
+                "accepted",
+                "ackRequests",
+                "acked",
+                "applied",
+                "follows",
+                "inFlight",
+                "offered",
+                "pending",
+                "replayed",
+                "timeline_appliedOnInitial"
+              ]
+            },
+            {
+              "coRejectedBy": [],
+              "expect": "rejects",
+              "name": "row for later post while only earlier is committed",
+              "result": "matched",
+              "unevaluated": [],
+              "unread": [
+                "accepted",
+                "ackRequests",
+                "acked",
+                "applied",
+                "follows",
+                "inFlight",
+                "offered",
+                "pending",
+                "replayed",
+                "timeline_appliedOnInitial"
+              ]
+            },
+            {
+              "coRejectedBy": [],
+              "expect": "rejects",
+              "name": "author's own row refers to an uncommitted post",
+              "result": "matched",
+              "unevaluated": [],
+              "unread": [
+                "accepted",
+                "ackRequests",
+                "acked",
+                "applied",
+                "follows",
+                "inFlight",
+                "offered",
+                "pending",
+                "replayed",
+                "timeline_appliedOnInitial"
+              ]
+            },
+            {
+              "coRejectedBy": [],
+              "expect": "admits",
+              "name": "rows refer only to committed posts",
+              "result": "matched",
+              "unevaluated": [],
+              "unread": [
+                "accepted",
+                "ackRequests",
+                "acked",
+                "applied",
+                "follows",
+                "inFlight",
+                "offered",
+                "pending",
+                "replayed",
+                "timeline_appliedOnInitial"
+              ]
+            },
+            {
+              "coRejectedBy": [],
+              "expect": "admits",
+              "name": "committed post with no rows",
+              "result": "matched",
+              "unevaluated": [],
+              "unread": [
+                "accepted",
+                "ackRequests",
+                "acked",
+                "applied",
+                "follows",
+                "inFlight",
+                "offered",
+                "pending",
+                "replayed",
+                "timeline_appliedOnInitial"
+              ]
+            }
+          ],
+          "status": "matched"
+        },
+        "verdict": "holds"
+      },
+      "check": "IndexedPostsAreCommitted",
+      "controls": {
+        "outsideScopeExamples": 5,
+        "outsideScopeStatus": "invalid",
+        "swappedAllFail": true
+      },
+      "examples": 5,
+      "excludedExamples": [],
+      "id": "MICROBLOG-INDEXED-POSTS-COMMITTED",
+      "kind": "invariant",
+      "mutants": [
+        {
+          "a": "missed",
+          "b": "detected",
+          "equivalence": "different",
+          "examples": "detected",
+          "operator": "true",
+          "site": "root"
+        },
+        {
+          "a": "detected",
+          "b": "detected",
+          "equivalence": "different",
+          "examples": "detected",
+          "operator": "in-eq",
+          "site": "f1"
+        },
+        {
+          "a": "detected",
+          "b": "detected",
+          "equivalence": "different",
+          "examples": "detected",
+          "operator": "negate",
+          "site": "f1"
+        }
+      ],
+      "rejects": 3
+    }
+  ],
+  "plan": "0145",
+  "summary": {
+    "controlsOk": true,
+    "laws": [
+      {
+        "aDetected": 2,
+        "aUnknown": 0,
+        "additional": 1,
+        "bDetected": 3,
+        "baselineExamples": "matched",
+        "baselineVerdict": "holds",
+        "controls": true,
+        "different": 3,
+        "equivalenceUnknown": 0,
+        "equivalent": 0,
+        "excludedExamples": [],
+        "id": "LIBRARY-LOAN-IS-RECORDED",
+        "mutants": 3
+      },
+      {
+        "aDetected": 1,
+        "aUnknown": 0,
+        "additional": 3,
+        "bDetected": 4,
+        "baselineExamples": "matched",
+        "baselineVerdict": "holds",
+        "controls": true,
+        "different": 4,
+        "equivalenceUnknown": 0,
+        "equivalent": 0,
+        "excludedExamples": [],
+        "id": "LIBRARY-RETURN-KEEPS-RECORD",
+        "mutants": 4
+      },
+      {
+        "aDetected": 6,
+        "aUnknown": 0,
+        "additional": 7,
+        "bDetected": 13,
+        "baselineExamples": "matched",
+        "baselineVerdict": "holds",
+        "controls": true,
+        "different": 13,
+        "equivalenceUnknown": 0,
+        "equivalent": 0,
+        "excludedExamples": [],
+        "id": "MICROBLOG-ACK-AFTER-WRITE",
+        "mutants": 13
+      },
+      {
+        "aDetected": 3,
+        "aUnknown": 0,
+        "additional": 2,
+        "bDetected": 5,
+        "baselineExamples": "mismatch",
+        "baselineVerdict": "holds",
+        "controls": true,
+        "different": 5,
+        "equivalenceUnknown": 0,
+        "equivalent": 0,
+        "excludedExamples": [
+          "stale initial request completes the in-flight retry"
+        ],
+        "id": "MICROBLOG-ACK-MATCHES-DELIVERY",
+        "mutants": 5
+      },
+      {
+        "aDetected": 5,
+        "aUnknown": 0,
+        "additional": 6,
+        "bDetected": 11,
+        "baselineExamples": "matched",
+        "baselineVerdict": "holds",
+        "controls": true,
+        "different": 12,
+        "equivalenceUnknown": 0,
+        "equivalent": 0,
+        "excludedExamples": [],
+        "id": "MICROBLOG-REPLAY-KEEPS-ROWS",
+        "mutants": 12
+      },
+      {
+        "aDetected": 1,
+        "aUnknown": 0,
+        "additional": 1,
+        "bDetected": 2,
+        "baselineExamples": "matched",
+        "baselineVerdict": "holds",
+        "controls": true,
+        "different": 3,
+        "equivalenceUnknown": 0,
+        "equivalent": 0,
+        "excludedExamples": [],
+        "id": "MICROBLOG-READ-RESPECTS-FOLLOW",
+        "mutants": 3
+      },
+      {
+        "aDetected": 2,
+        "aUnknown": 0,
+        "additional": 1,
+        "bDetected": 3,
+        "baselineExamples": "matched",
+        "baselineVerdict": "holds",
+        "controls": true,
+        "different": 3,
+        "equivalenceUnknown": 0,
+        "equivalent": 0,
+        "excludedExamples": [],
+        "id": "MICROBLOG-INDEXED-POSTS-COMMITTED",
+        "mutants": 3
+      }
+    ],
+    "lawsWithAdditional": 7
+  }
+}
