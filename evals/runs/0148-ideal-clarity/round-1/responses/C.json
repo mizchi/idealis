@@ -1,0 +1,14 @@
+{
+  "Q1": { "answer": "holds", "reason": "受付済みの要求では if の then 側で effects をそのまま残すので、deliver の前後で request.effects は変わらない。右辺はすべて操作前の receipts を読むと読んだ。" },
+  "Q2": { "answer": "reachable", "reason": "deliver(First) で receipts と replies に First が入り、loseResponse(First) で replies から抜ける。2手で到達し steps = 6 の範囲内。" },
+  "Q3": { "answer": "holds", "reason": "受付済みなら First -> Posted は既に入っており、集合の和なので同じ組を足しても関係は変わらない。lone にも反しない。" },
+  "Q4": { "answer": "c", "reason": "2回目の deliver で First -> {Posted, Duplicate} となり lone に反する。チートシートの「多重度は代入先で検査する」と、列の最大長超過が組み込み診断 Scope になる記述、coverage の「無効な更新」から、多重度違反の遷移は性質の評価から外れて別の診断で報告されると推測した。結果の扱いは資料に明記がなく、(a) や (b) とも迷った。" },
+  "Q5": { "answer": "holds", "reason": "pending から抜けるのは finalize だけで、その前提の sent は send で delivered と同時にしか入らず、delivered は減らない。よって committed は常に pending か delivered に含まれる。" },
+  "Q6": { "answer": "violated", "reason": "commit 後に crash と restart を繰り返すと、send(First) はオンラインの間だけ有効で、有効な状態が続かない。weak では send を強制できず、送らないまま循環する反例がある。" },
+  "Q7": { "answer": "unreachable", "reason": "pending から取り除く操作がなくなるので、一度 commit すれば pending は空に戻らない。delivered = Request には commit が必要なので両立しない。" },
+  "Q8": { "answer": "holds", "reason": "sent に入るのは delivered と同時なので sent ⊆ delivered が保たれ、未配送の pending 要求は sent にない。crash 中は send 無効だが restart は弱公平で戻り、send は繰り返し有効になるので strong send(*) で配送される。" },
+  "Q9": { "answer": "holds", "reason": "Heavy が先頭のとき後続は grant できず、Owner は再取得できない。release(*) の弱公平性で保持者が手放し、空きが2つそろうと grant(Heavy) は有効なまま続くので weak grant(*) で実行される。README の「弱公平性では FIFO の先頭がやがて取得できる」とも一致。" },
+  "Q10": { "answer": "violated", "reason": "grant に公平性がないので、空きがそろって grant(Heavy) が有効でも、実行しないまま留まる（停止または他の操作だけを続ける）実行が許される。" },
+  "Q11": { "answer": "violated", "reason": "enqueue Heavy → grant Heavy（空きは Right のみで Right を得る）→ enqueue Light → grant Light（空きなしで else 枝の Right）で Right の保持者が2人になる。4手で steps 内。" },
+  "Q12": { "answer": "reachable", "reason": "初期状態で Owner が Left を持ち空きは Right の1つ。enqueue Heavy、enqueue Light の2手で Heavy が先頭、Light が列内、空きが1つになる。" }
+}

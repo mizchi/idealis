@@ -1,0 +1,14 @@
+{
+  "Q1": { "answer": "holds", "reason": "受付済みなら `effects` を丸ごと保つので `request.effects` も前後で等しい。未受付の場合は含意の前提が偽。" },
+  "Q2": { "answer": "reachable", "reason": "`deliver(First)` の後に `loseResponse(First)` の2手で到達し、steps = 6 に収まる。" },
+  "Q3": { "answer": "holds", "reason": "受付済みの要求には初回の deliver で既に `request -> Posted` が入っており、同じ組の和は集合として変わらない。`+` が集合和（重複を持たない）だと読んだ前提での回答。" },
+  "Q4": { "answer": "b", "reason": "`lone` は宣言の制約で、後状態がそれを破る遷移は存在しない（Alloy の fact 的な扱い）と推測した。チートシートには「多重度は代入先で検査する」とだけあり、遷移を捨てるのか診断を出すのか（c）が資料からは決められず、最も迷った。" },
+  "Q5": { "answer": "holds", "reason": "`pending` から外れるのは `finalize` だけで、その前提の `sent` に入る時点で `send` が `delivered` にも加えている。`delivered` は減らないので常に `pending + delivered` に含まれる。" },
+  "Q6": { "answer": "violated", "reason": "`crash` と `restart` を繰り返すと `send(request)` はオンラインの間だけ有効で、断続的に無効になるため弱公平性では強制されない。`crash` に公平性の制約はなく、`some pending` が保たれるので無限に繰り返せる。" },
+  "Q7": { "answer": "unreachable", "reason": "`pending` から要素を取り除く操作がなくなり、`delivered = Request` には両方の commit が必要なので `pending` は空にならない。steps 内の未発見ではなく原理的に到達しないと読んだ。" },
+  "Q8": { "answer": "holds", "reason": "`send` は `sent` と `delivered` を同時に加えるので `sent` は常に `delivered` の部分集合で、未配信の要求は `sent` に入っていない。crash/restart の循環でも `send(request)` は繰り返し有効になり、強公平性で実行される。" },
+  "Q9": { "answer": "holds", "reason": "Heavy が先頭の間は後続が grant できず、保持者の release は弱公平性でいずれ起き、Owner は再 enqueue できない。全許可が空くと grant(Heavy) が継続して有効になり弱公平性で実行される。" },
+  "Q10": { "answer": "violated", "reason": "grant に公平性がないので、全許可が空いて grant(Heavy) が有効なまま何もしない（stutter）実行が反例になる。stutter を無限に許すかは資料に明記がなく、TLA+ の慣習から推測した。" },
+  "Q11": { "answer": "violated", "reason": "Owner が Left を持つ状態で Heavy に空きの Right を与えた後、Light を grant すると空きがなく `Left in free` が偽なので Right を割り当て、Right の保持者が2人になる（enqueue Heavy, grant Heavy, enqueue Light, grant Light の4手）。`held` は `set` なので多重度の問題は起きない。" },
+  "Q12": { "answer": "reachable", "reason": "初期状態で Owner が Left を持ち空きは Right の1つ。enqueue(Heavy)、enqueue(Light) の2手で条件を満たす。" }
+}
