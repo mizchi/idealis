@@ -7,7 +7,7 @@ var attempts: Candidate -> one Attempt
 var decision: one Decision
 var open: set Candidate
 
-init { attempts = Candidate -> Pending decision = Racing() no open }
+init { attempts = Candidate -> Pending, decision = Racing(), no open }
 
 behavior succeed(candidate: Candidate) {
   guard { candidate.attempts = Pending }
@@ -42,12 +42,12 @@ transition LateSuccessDisposesItsResource on succeed {
 }
 
 reachable WonWithHedgePending {
-  decision = Won(Primary) open = Primary Hedge.attempts = Pending
+  decision = Won(Primary), open = Primary, Hedge.attempts = Pending
 }
 reachable RejectedWithPrimaryPending {
-  decision = Rejected(Hedge) Primary.attempts = Pending
+  decision = Rejected(Hedge), Primary.attempts = Pending
 }
 reachable ReleasedWithHedgePending {
-  decision = Won(Primary) no open Hedge.attempts = Pending
+  decision = Won(Primary), no open, Hedge.attempts = Pending
 }
 scope steps = 5

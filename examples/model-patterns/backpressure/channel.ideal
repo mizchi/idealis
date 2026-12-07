@@ -10,10 +10,10 @@ var waiting: one Waiters
 var outcome: Write -> lone Outcome
 var delivered: set Item
 
-init { buffer = First waiting = Waiters[] no outcome no delivered }
+init { buffer = First, waiting = Waiters[], no outcome, no delivered }
 
 behavior write(item: Write) {
-  guard { no item.outcome len(waiting) < 3 }
+  guard { no item.outcome, len(waiting) < 3 }
   update {
     outcome = outcome ++ item -> (if { no buffer } then Accepted else Waiting)
     waiting = if { no buffer } then waiting else append(waiting, item)
@@ -53,6 +53,6 @@ transition CancellationKeepsOtherMembers on cancel {
 transition CancellationStays on take {
   all item: Write | before(item.outcome) = Cancelled implies unchanged(item.outcome)
 }
-reachable FullWithThreeWaiting { some buffer len(waiting) = 3 }
-reachable ACancelledAndAnotherDelivered { Second.outcome = Cancelled Third in delivered }
+reachable FullWithThreeWaiting { some buffer, len(waiting) = 3 }
+reachable ACancelledAndAnotherDelivered { Second.outcome = Cancelled, Third in delivered }
 scope Int = 0..3, steps = 9

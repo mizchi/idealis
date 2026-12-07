@@ -10,14 +10,14 @@ var results: Editor -> lone Reply
 
 init {
   live = Document { title: Original, label: Original }
-  no bases no results
+  no bases, no results
 }
 behavior checkout(editor: Editor) {
   guard { no editor.bases }
   update { bases = bases ++ editor -> live }
 }
 behavior submit(editor: Editor, edit: Document) {
-  guard { some editor.bases no editor.results }
+  guard { some editor.bases, no editor.results }
   update {
     if {
       (edit.title = editor.bases.title or live.title = editor.bases.title or edit.title = live.title) and

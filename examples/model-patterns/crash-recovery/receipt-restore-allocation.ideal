@@ -10,20 +10,20 @@ var issued: Ticket -> lone Nat
 var consumed: set Ticket
 var accepted: lone Ticket
 
-init { phase = Idle high = 0 no ticket no number no issued no consumed no accepted }
+init { phase = Idle, high = 0, no ticket, no number, no issued, no consumed, no accepted }
 
 behavior reserve(slot: Ticket) {
-  guard { phase = Idle high < 3 no slot.issued }
+  guard { phase = Idle, high < 3, no slot.issued }
   update { phase = Preparing ticket = slot number = high + 1 }
 }
 
 behavior commit() {
-  guard { phase = Preparing some number }
+  guard { phase = Preparing, some number }
   update { high = number phase = Durable }
 }
 
 behavior send() {
-  guard { phase = Durable some ticket some number }
+  guard { phase = Durable, some ticket, some number }
   update { issued = issued ++ ticket -> number phase = Waiting }
 }
 
@@ -38,7 +38,7 @@ behavior restart() {
 }
 
 behavior deliver(origin: Ticket) {
-  guard { phase != Offline some origin.issued origin not in consumed }
+  guard { phase != Offline, some origin.issued, origin not in consumed }
   update {
     consumed = consumed + origin
     if { phase = Waiting and origin.issued = number } then {

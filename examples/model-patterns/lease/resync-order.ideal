@@ -10,8 +10,8 @@ var outstanding: set Epoch
 var captured: Epoch -> lone Nat
 
 init {
-  head = 0 cursor = 0 replicaTotal = 0
-  no latest no installed no outstanding no captured
+  head = 0, cursor = 0, replicaTotal = 0
+  no latest, no installed, no outstanding, no captured
 }
 
 behavior append() {
@@ -27,11 +27,11 @@ behavior start(epoch: Epoch) {
   update { latest = epoch outstanding = outstanding + epoch }
 }
 behavior capture(epoch: Epoch) {
-  guard { epoch in outstanding no epoch.captured }
+  guard { epoch in outstanding, no epoch.captured }
   update { captured = captured ++ epoch -> head }
 }
 behavior deliver(epoch: Epoch) {
-  guard { epoch in outstanding some epoch.captured }
+  guard { epoch in outstanding, some epoch.captured }
   update {
     outstanding = outstanding - epoch
     captured = captured - (epoch -> epoch.captured)
@@ -50,9 +50,9 @@ transition AcceptedPositionCannotRecede on deliver {
   after(cursor) >= before(cursor)
 }
 reachable NewAppliedWhileOldHoldsAheadImage {
-  installed = New cursor = 1 Old.captured = 2
+  installed = New, cursor = 1, Old.captured = 2
 }
 reachable CurrentCaptureFellBehind {
-  latest = New New.captured = 1 cursor = 2
+  latest = New, New.captured = 1, cursor = 2
 }
 scope Int = 0..4, steps = 12

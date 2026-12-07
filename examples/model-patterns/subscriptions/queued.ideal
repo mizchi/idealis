@@ -11,11 +11,11 @@ var delivered: Notice -> set Registration
 var dropped: Notice -> set Registration
 
 init {
-  no active no used no announced no captured no pending no delivered no dropped
+  no active, no used, no announced, no captured, no pending, no delivered, no dropped
 }
 
 behavior subscribe(registration: Registration) {
-  guard { no active registration not in used }
+  guard { no active, registration not in used }
   update { active = registration used = used + registration }
 }
 behavior unsubscribe() {
@@ -44,7 +44,7 @@ behavior dispatch(notice: Notice, registration: Registration) {
 
 invariant EveryCapturedPairAccountedFor { captured = pending + delivered + dropped }
 invariant DispositionsDisjoint {
-  no (pending & delivered) no (pending & dropped) no (delivered & dropped)
+  no (pending & delivered), no (pending & dropped), no (delivered & dropped)
 }
 transition NoDeliveryToAReplacement on dispatch {
   registration not in before(active) implies unchanged(delivered)
@@ -52,9 +52,9 @@ transition NoDeliveryToAReplacement on dispatch {
 }
 transition SubscriptionKeepsQueue on subscribe { unchanged(pending) }
 
-reachable BothQueuedForOld { active = Old pending = Notice -> Old }
-reachable BothQueuedAcrossReregistration { active = New pending = Notice -> Old }
+reachable BothQueuedForOld { active = Old, pending = Notice -> Old }
+reachable BothQueuedAcrossReregistration { active = New, pending = Notice -> Old }
 reachable QueuedAcrossGenerations {
-  active = New pending = (First -> Old) + (Second -> New)
+  active = New, pending = (First -> Old) + (Second -> New)
 }
 scope steps = 7

@@ -14,8 +14,8 @@ var reply: one Reply
 
 init {
   owner = Original
-  no receipts no visible
-  writes = 0 reply = Silent()
+  no receipts, no visible
+  writes = 0, reply = Silent()
 }
 
 behavior submit(writer: Writer, request: Request, body: Body) {

@@ -11,16 +11,16 @@ var replyReceipt: lone Attempt
 
 init {
   current = Original
-  no completed no ready no effects no receipt no replyFrom no replyReceipt
+  no completed, no ready, no effects, no receipt, no replyFrom, no replyReceipt
 }
 
 behavior replace() {
-  guard { current = Original no replyFrom }
+  guard { current = Original, no replyFrom }
   update { current = Replacement }
 }
 
 behavior write(attempt: Attempt) {
-  guard { attempt not in completed attempt = Original or current = Replacement }
+  guard { attempt not in completed, attempt = Original or current = Replacement }
   update {
     completed = completed + attempt
     if { attempt = current } then { ready = ready + attempt }
@@ -50,7 +50,7 @@ transition RejectOldWrite on write {
 transition ReuseCommittedReceipt on write { some before(receipt) implies unchanged(receipt) and unchanged(effects) }
 transition RejectOldReply on deliver { attempt != before(current) implies unchanged(replyFrom) and unchanged(replyReceipt) }
 
-reachable ReplacementBeforeAnyCommit { current = Replacement no receipt no completed }
-reachable OldCommitAwaitingReply { current = Replacement receipt = Original no replyFrom Replacement not in completed }
+reachable ReplacementBeforeAnyCommit { current = Replacement, no receipt, no completed }
+reachable OldCommitAwaitingReply { current = Replacement, receipt = Original, no replyFrom, Replacement not in completed }
 
 scope steps = 6

@@ -12,11 +12,11 @@ var last: lone Issue
 
 init {
   held = (Left -> LeftByte) + (Right -> RightByte)
-  no pending no receiver no result no last
+  no pending, no receiver, no result, no last
 }
 
 behavior send(issue: Issue) {
-  guard { held.Byte = Buffer no pending no receiver }
+  guard { held.Byte = Buffer, no pending, no receiver }
   update {
     last = issue
     if { issue = Valid } then {
@@ -54,9 +54,9 @@ transition PollWithoutSendDoesNotDeliver on poll {
   no before(pending) implies unchanged(receiver)
 }
 
-reachable RejectedDuplicate { last = Duplicate result = Rejected }
-reachable RejectedUncloneable { last = Uncloneable result = Rejected }
-reachable RejectedBlocked { last = Blocked result = Rejected }
-reachable DeliveredAfterValidSend { result = Accepted receiver.Byte = Buffer }
+reachable RejectedDuplicate { last = Duplicate, result = Rejected }
+reachable RejectedUncloneable { last = Uncloneable, result = Rejected }
+reachable RejectedBlocked { last = Blocked, result = Rejected }
+reachable DeliveredAfterValidSend { result = Accepted, receiver.Byte = Buffer }
 
 scope steps = 5

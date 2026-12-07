@@ -14,10 +14,10 @@ var parentCancelled: one Bool
 
 init {
   stages = Child -> Running
-  no signalled no reported no cause no returned parentCancelled = false
+  no signalled, no reported, no cause, no returned, parentCancelled = false
 }
 behavior cancelParent() {
-  guard { not parentCancelled no returned }
+  guard { not parentCancelled, no returned }
   update {
     parentCancelled = true
     cause = if { no cause } then ParentCancelled else cause
@@ -34,7 +34,7 @@ behavior fail(child: Child) {
   }
 }
 behavior acceptCancel(child: Child) {
-  guard { child in signalled child.stages = Running }
+  guard { child in signalled, child.stages = Running }
   update {
     reported = reported ++ child -> ChildCancelled
     stages = stages ++ child -> Cleaning
@@ -58,9 +58,9 @@ invariant EveryChildExitedMeansParentReturned {
   stages.Exited = Child implies some returned
 }
 reachable ParentCancelledBeforeChildFailure {
-  cause = ParentCancelled no reported stages = Child -> Running
+  cause = ParentCancelled, no reported, stages = Child -> Running
 }
 reachable ChildFailedBeforeParentCancellation {
-  cause = LeftFailed not parentCancelled Left.reported = LeftFailed
+  cause = LeftFailed, not parentCancelled, Left.reported = LeftFailed
 }
 scope steps = 8

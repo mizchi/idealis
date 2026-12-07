@@ -5,7 +5,7 @@ var effects: Request -> lone Effect
 var receipts: set Request
 var replies: set Request
 
-init { no effects no receipts no replies }
+init { no effects, no receipts, no replies }
 
 behavior deliver(request: Request) {
   update {
@@ -26,6 +26,6 @@ transition DeliveryReturnsReceipt on deliver {
   request in after(receipts) and request in after(replies)
 }
 
-reachable LostAfterCommit { First in receipts First not in replies }
+reachable LostAfterCommit { First in receipts, First not in replies }
 reachable IndependentRequests { receipts = Request }
 scope steps = 6

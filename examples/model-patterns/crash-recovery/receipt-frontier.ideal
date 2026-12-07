@@ -19,16 +19,16 @@ derive expired = prefix + earlyClosed
 
 init {
   frontier = Zero
-  no sealed no earlyClosed no receipts no applied effects = 0 no reply
+  no sealed, no earlyClosed, no receipts, no applied, effects = 0, no reply
 }
 
 behavior seal(generation: Generation) {
-  guard { generation != Zero generation not in (sealed + expired) }
+  guard { generation != Zero, generation not in (sealed + expired) }
   update { sealed = sealed + generation }
 }
 
 behavior collect(generation: Generation) {
-  guard { generation in sealed generation not in expired }
+  guard { generation in sealed, generation not in expired }
   update {
     if { generation.receipts = Sequence } then {
       earlyClosed = earlyClosed + generation

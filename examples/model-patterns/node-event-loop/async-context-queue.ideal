@@ -14,7 +14,7 @@ var restored: Task -> lone Context
 var outcomes: Task -> lone Outcome
 
 init {
-  queue = Pending[] no submitted no entered no resumed no restored no outcomes
+  queue = Pending[], no submitted, no entered, no resumed, no restored, no outcomes
 }
 
 behavior enqueue(task: Task, context: Request) {
@@ -51,7 +51,7 @@ transition ProcessesQueueHead on runNext {
   after(queue) = tail(before(queue))
 }
 reachable DistinctQueuedContexts {
-  queue = Pending[First, Second] First.submitted = Alpha Second.submitted = Beta
+  queue = Pending[First, Second], First.submitted = Alpha, Second.submitted = Beta
 }
 
 scope Int = 0..2, steps = 5

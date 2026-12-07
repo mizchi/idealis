@@ -7,9 +7,9 @@ var outcome: one Outcome
 var due: one Bool
 var releaseCount: one Nat
 
-init { phase = Accepting outcome = Idle due = false releaseCount = 0 }
+init { phase = Accepting, outcome = Idle, due = false, releaseCount = 0 }
 behavior accept() {
-  guard { phase = Accepting outcome = Idle }
+  guard { phase = Accepting, outcome = Idle }
   update { outcome = Pending }
 }
 behavior beginDrain() {
@@ -17,7 +17,7 @@ behavior beginDrain() {
   update { phase = Draining }
 }
 behavior reachDeadline() {
-  guard { phase = Draining not due }
+  guard { phase = Draining, not due }
   update { due = true }
 }
 behavior expire() {
@@ -55,7 +55,7 @@ invariant SettledWorkReleasesOnce {
   (outcome = Success or outcome = Aborted) implies releaseCount = 1
 }
 invariant HaltedHasNoPendingWork { phase = Halted implies outcome != Pending }
-reachable DrainingWithPendingWork { phase = Draining outcome = Pending not due }
+reachable DrainingWithPendingWork { phase = Draining, outcome = Pending, not due }
 leads_to DeadlineEventuallyStopsDraining
   with { weak reachDeadline weak expire weak halt }
   { phase = Draining } { phase = Halted }

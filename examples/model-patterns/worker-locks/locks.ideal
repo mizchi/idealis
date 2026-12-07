@@ -6,10 +6,10 @@ var owner: Lock -> lone Worker
 var pending: Worker -> lone Lock
 var finished: set Worker
 
-init { no owner pending = first no finished }
+init { no owner, pending = first, no finished }
 
 behavior acquire(worker: Worker) {
-  guard { some worker.pending no worker.pending.owner }
+  guard { some worker.pending, no worker.pending.owner }
   update {
     owner = owner + worker.pending -> worker
     pending = (pending - worker -> worker.pending) +
@@ -17,7 +17,7 @@ behavior acquire(worker: Worker) {
   }
 }
 behavior release(worker: Worker) {
-  guard { no worker.pending worker not in finished }
+  guard { no worker.pending, worker not in finished }
   update { owner = owner - Lock -> worker finished = finished + worker }
 }
 

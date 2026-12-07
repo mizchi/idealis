@@ -18,7 +18,7 @@ var reply: lone Receipt
 
 derive authoritative = if { phase = Current } then migrated else old
 
-init { phase = Legacy no old no captured no migrated effects = 0 no reply }
+init { phase = Legacy, no old, no captured, no migrated, effects = 0, no reply }
 
 behavior submit(request: Request) {
   update {
@@ -46,7 +46,7 @@ behavior restore() {
 }
 
 behavior catchUp(request: Request) {
-  guard { phase = Following some request.old no request.migrated }
+  guard { phase = Following, some request.old, no request.migrated }
   update { migrated = migrated + (request -> request.old) }
 }
 

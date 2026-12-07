@@ -7,7 +7,7 @@ var phase: one Phase
 var notice: one Bool
 var retried: one Bool
 
-init { phase = Ready not notice not retried }
+init { phase = Ready, not notice, not retried }
 
 behavior start() {
   guard { phase = Ready }
@@ -24,6 +24,6 @@ behavior finish() {
   update { phase = Done notice = (if { policy = Exposed } then retried else false) }
 }
 
-reachable QuietDone { policy = Quiet phase = Done }
-reachable ExposedDone { policy = Exposed phase = Done }
+reachable QuietDone { policy = Quiet, phase = Done }
+reachable ExposedDone { policy = Exposed, phase = Done }
 scope steps = 6

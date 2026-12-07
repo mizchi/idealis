@@ -11,15 +11,15 @@ var due: set Client
 var replies: Client -> lone Reply
 
 init {
-  floor = 0 cursors = Client -> 0 protected = Client
-  no due no replies
+  floor = 0, cursors = Client -> 0, protected = Client
+  no due, no replies
 }
 behavior acknowledge(client: Client) {
-  guard { client in protected client.cursors < head }
+  guard { client in protected, client.cursors < head }
   update { cursors = cursors ++ client -> (client.cursors + 1) }
 }
 behavior reachDeadline(client: Client) {
-  guard { client in protected client not in due }
+  guard { client in protected, client not in due }
   update { due = due + client }
 }
 behavior expire(client: Client) {
@@ -27,7 +27,7 @@ behavior expire(client: Client) {
   update { protected = protected - client due = due - client }
 }
 behavior compact(through: Nat) {
-  guard { floor < through through <= head }
+  guard { floor < through, through <= head }
   update {
     if { all client: Client | client in protected implies client.cursors >= through } then {
       floor = through
@@ -69,6 +69,6 @@ transition SnapshotRepinsAtHead on resnapshot {
   after(client.cursors) = before(head) and client in after(protected)
 }
 reachable SlowStillProtectsTheLog {
-  floor = 0 Fast.cursors = head Slow.cursors = 0 protected = Client no due
+  floor = 0, Fast.cursors = head, Slow.cursors = 0, protected = Client, no due
 }
 scope Int = 0..2, steps = 10

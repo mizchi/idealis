@@ -13,8 +13,8 @@ var published: lone Request
 var shown: lone Request
 
 init {
-  no latest no serverLatest no inTransit no writing
-  no stored no replyPending no published no shown
+  no latest, no serverLatest, no inTransit, no writing
+  no stored, no replyPending, no published, no shown
 }
 
 behavior choose(request: Request) {
@@ -69,12 +69,12 @@ transition NeverShowAnOlderUpload on deliver {
   request != before(latest) implies unchanged(shown)
 }
 reachable NewVisibleWhileOldInTransit {
-  latest = New shown = New published = New Old in inTransit
+  latest = New, shown = New, published = New, Old in inTransit
 }
 reachable NewVisibleWhileOldWriting {
-  latest = New shown = New published = New Old in writing
+  latest = New, shown = New, published = New, Old in writing
 }
 reachable NewVisibleWhileOldReplyPending {
-  latest = New shown = New published = New Old in replyPending
+  latest = New, shown = New, published = New, Old in replyPending
 }
 scope steps = 8

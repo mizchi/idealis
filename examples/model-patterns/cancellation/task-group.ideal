@@ -8,9 +8,9 @@ var failedBy: lone Child
 var signalled: set Child
 var parent: one ParentStage
 
-init { stages = Child -> Running no failedBy no signalled parent = Open }
+init { stages = Child -> Running, no failedBy, no signalled, parent = Open }
 behavior fail(child: Child) {
-  guard { child.stages = Running no failedBy }
+  guard { child.stages = Running, no failedBy }
   update {
     failedBy = child
     signalled = stages.Running - child
@@ -42,7 +42,7 @@ invariant ParentReportsRecordedFailure {
   (parent = Succeeded implies no failedBy)
 }
 reachable LeftFailedWhileSiblingIsCleaning {
-  failedBy = Left Right.stages = Cleaning Left.stages = Cleaning
+  failedBy = Left, Right.stages = Cleaning, Left.stages = Cleaning
 }
 leads_to FailedGroupEventuallyReturns
   with { weak exitCleanup(*) }

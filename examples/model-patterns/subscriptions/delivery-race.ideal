@@ -8,10 +8,10 @@ var outcome: one Evidence
 var winner: lone Attempt
 var conflict: one Bool
 
-init { no open no readout outcome = Pending no winner not conflict }
+init { no open, no readout, outcome = Pending, no winner, not conflict }
 
 behavior connect(attempt: Attempt) {
-  guard { outcome = Pending attempt not in open no attempt.readout }
+  guard { outcome = Pending, attempt not in open, no attempt.readout }
   update { open = open + attempt }
 }
 behavior finish(attempt: Attempt, evidence: Evidence) {
@@ -42,7 +42,7 @@ transition FirstCompleteAnswerSticks on finish {
 transition UnfinishedAttemptHasNoEvidence on finish {
   evidence = Pending implies unchanged(outcome) and unchanged(winner) and unchanged(conflict)
 }
-reachable PrimaryWinsOpenRace { winner = Primary outcome = Delivered Hedge in open }
-reachable HedgeWinsOpenRace { winner = Hedge outcome = Delivered Primary in open }
-reachable MissingWinsOpenRace { winner = Hedge outcome = Missing Primary in open }
+reachable PrimaryWinsOpenRace { winner = Primary, outcome = Delivered, Hedge in open }
+reachable HedgeWinsOpenRace { winner = Hedge, outcome = Delivered, Primary in open }
+reachable MissingWinsOpenRace { winner = Hedge, outcome = Missing, Primary in open }
 scope steps = 5

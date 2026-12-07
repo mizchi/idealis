@@ -5,14 +5,14 @@ var current: lone Output
 var captured: lone Output
 var retained: lone Output
 
-init { no current no captured no retained }
+init { no current, no captured, no retained }
 
 behavior dispatch(output: Output) {
   update { current = output }
 }
 
 behavior retain() {
-  guard { some current no captured }
+  guard { some current, no captured }
   update { captured = current retained = current }
 }
 
@@ -22,6 +22,6 @@ transition RetainCapturesCurrentOutput on retain {
 }
 transition DispatchKeepsSavedOutput on dispatch { unchanged(captured) and unchanged(retained) }
 
-reachable RetainedFirstThenDispatchedSecond { captured = First current = Second }
+reachable RetainedFirstThenDispatchedSecond { captured = First, current = Second }
 
 scope steps = 5

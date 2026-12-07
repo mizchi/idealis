@@ -6,10 +6,10 @@ var ledger: lone Mark
 var receipt: lone Mark
 var reply: lone Mark
 
-init { phase = Idle no ledger no receipt no reply }
+init { phase = Idle, no ledger, no receipt, no reply }
 
 behavior begin() {
-  guard { phase = Idle no receipt }
+  guard { phase = Idle, no receipt }
   update { phase = OpenTxn }
 }
 behavior stage() {
@@ -35,9 +35,9 @@ behavior respond() {
 
 transition RestartIsAtomic on restart { after(ledger) = after(receipt) }
 transition ResponseUsesReceipt on respond { after(reply) = before(receipt) some after(reply) }
-reachable StoppedBeforeCommit { phase = Offline no receipt }
-reachable StoppedAfterCommit { phase = Offline some receipt no reply }
-reachable CanReply { phase = Idle some reply }
+reachable StoppedBeforeCommit { phase = Offline, no receipt }
+reachable StoppedAfterCommit { phase = Offline, some receipt, no reply }
+reachable CanReply { phase = Idle, some reply }
 leads_to RecoversWhenScheduled with { weak restart } { phase = Offline } { phase = Idle }
 leads_to RecoveryWithoutScheduling with {} { phase = Offline } { phase = Idle }
 scope steps = 8

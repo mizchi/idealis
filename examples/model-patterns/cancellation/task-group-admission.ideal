@@ -8,7 +8,7 @@ var decision: lone Admission
 var running: set Child
 var started: set Child
 
-init { phase = Open no decision running = Initial started = Initial }
+init { phase = Open, no decision, running = Initial, started = Initial }
 behavior offer() {
   guard { no decision }
   update {
@@ -40,8 +40,8 @@ transition OpenOfferStartsItsChild on offer {
   before(phase) = Open implies after(decision) = Accepted and Added in after(running)
 }
 invariant JoinedHasNoActiveChildren { phase = Joined implies no running }
-reachable AcceptedBeforeClosure { decision = Accepted phase = Closing }
-reachable ClosedWhileInitialRuns { phase = Closing running = Initial no decision }
+reachable AcceptedBeforeClosure { decision = Accepted, phase = Closing }
+reachable ClosedWhileInitialRuns { phase = Closing, running = Initial, no decision }
 leads_to ClosedGroupEventuallyJoins
   with { weak finish(*) }
   { phase = Closing } { phase = Joined }

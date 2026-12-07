@@ -9,8 +9,8 @@ var cursor: one Nat
 var applied: one Nat
 
 init {
-  online = false sent = 0 browserId = 0 cursor = 0 applied = 0
-  no header no inbox
+  online = false, sent = 0, browserId = 0, cursor = 0, applied = 0
+  no header, no inbox
 }
 behavior connect() {
   guard { not online }
@@ -21,15 +21,15 @@ behavior connect() {
   }
 }
 behavior deliver() {
-  guard { online no inbox sent < 3 }
+  guard { online, no inbox, sent < 3 }
   update { sent = sent + 1 browserId = sent + 1 inbox = sent + 1 }
 }
 behavior repeat() {
-  guard { online no inbox sent > 0 sent = cursor }
+  guard { online, no inbox, sent > 0, sent = cursor }
   update { browserId = sent inbox = sent }
 }
 behavior commit() {
-  guard { online some inbox }
+  guard { online, some inbox }
   update {
     if { inbox = cursor + 1 } then { cursor = inbox applied = applied + 1 }
     inbox = none
@@ -55,6 +55,6 @@ transition RepeatedEventDoesNotReapply on commit {
 }
 invariant ApplicationCommitsContiguousPrefix { applied = cursor }
 reachable BrowserAheadOfCommit {
-  online browserId = 2 cursor = 1 inbox = 2 no header
+  online, browserId = 2, cursor = 1, inbox = 2, no header
 }
 scope Int = 0..3, steps = 10

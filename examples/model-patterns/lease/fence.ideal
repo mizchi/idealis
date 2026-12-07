@@ -9,11 +9,11 @@ var active: lone Generation
 var fence: lone Generation
 var written: lone Generation
 
-init { no issued no expired no active no fence no written }
+init { no issued, no expired, no active, no fence, no written }
 
 behavior acquire(generation: Generation) {
   guard {
-    no active generation not in issued
+    no active, generation not in issued
     no (generation.newer & issued)
   }
   update {
@@ -51,5 +51,5 @@ transition StaleWriteKeepsData on write {
 transition CurrentWritePublishes on write {
   generation = before(active) implies after(written) = generation
 }
-reachable ReissuedBeforeFirstWrite { Old in expired active = New no written }
+reachable ReissuedBeforeFirstWrite { Old in expired, active = New, no written }
 scope steps = 6

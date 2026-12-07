@@ -12,7 +12,7 @@ var observed: lone Image
 init {
   active = Stamp { endpoint: Primary, instance: 0 }
   saved = Image { owner: Stamp { endpoint: Primary, instance: 0 }, offset: 0, contents: Seed }
-  no buffered no observed
+  no buffered, no observed
 }
 behavior capture() {
   guard { no buffered }
@@ -23,7 +23,7 @@ behavior capture() {
   }
 }
 behavior moveToBackup() {
-  guard { active.endpoint = Primary active.instance = 0 }
+  guard { active.endpoint = Primary, active.instance = 0 }
   update { active = Stamp { endpoint: Backup, instance: 0 } }
 }
 behavior returnToPrimary() {

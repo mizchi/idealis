@@ -13,17 +13,17 @@ var pendingAck: set Sequence
 var acked: set Sequence
 
 init {
-  life = Online decoder = Both not sealed
-  no applied no dropped effects = 0 no pendingAck no acked
+  life = Online, decoder = Both, not sealed
+  no applied, no dropped, effects = 0, no pendingAck, no acked
 }
 
 behavior seal() {
-  guard { life != Offline not sealed }
+  guard { life != Offline, not sealed }
   update { sealed = true }
 }
 
 behavior receive(sequence: Sequence) {
-  guard { life != Offline sequence not in acked }
+  guard { life != Offline, sequence not in acked }
   update {
     if { sequence in applied } then {
       pendingAck = pendingAck + sequence
@@ -40,12 +40,12 @@ behavior receive(sequence: Sequence) {
 }
 
 behavior ack(sequence: Sequence) {
-  guard { life != Offline sequence in pendingAck }
+  guard { life != Offline, sequence in pendingAck }
   update { pendingAck = pendingAck - sequence acked = acked + sequence }
 }
 
 behavior retire() {
-  guard { life != Offline decoder = Both }
+  guard { life != Offline, decoder = Both }
   update {
     if { sealed and applied = Sequence } then { decoder = CurrentOnly }
   }

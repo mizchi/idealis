@@ -6,10 +6,10 @@ var connected: lone Delivery
 var outcome: Delivery -> one Outcome
 var interrupted: set Delivery
 
-init { no connected outcome = Delivery -> Pending no interrupted }
+init { no connected, outcome = Delivery -> Pending, no interrupted }
 
 behavior connect(delivery: Delivery) {
-  guard { no connected delivery.outcome = Pending }
+  guard { no connected, delivery.outcome = Pending }
   update { connected = delivery }
 }
 behavior interrupt() {
@@ -35,7 +35,7 @@ transition OtherDeliveriesKeepOutcome on finish {
   all id: Delivery | id != before(connected) implies after(id.outcome) = before(id.outcome)
 }
 
-reachable Interrupted { no connected some interrupted }
+reachable Interrupted { no connected, some interrupted }
 reachable RecoveredAfterInterruption {
   some id: Delivery | id in interrupted and id.outcome = Delivered
 }

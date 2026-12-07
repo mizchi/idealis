@@ -15,9 +15,9 @@ var queued: one Mailbox
 var delivered: Work -> lone Work
 
 init {
-  phase = Fresh no owner no sender no issued
-  sent = 0 seen = 0 no control no finalCount
-  queued = Mailbox[] no delivered
+  phase = Fresh, no owner, no sender, no issued
+  sent = 0, seen = 0, no control, no finalCount
+  queued = Mailbox[], no delivered
 }
 
 behavior allocate(work: Work) {
@@ -36,11 +36,11 @@ behavior cancel() {
   update { phase = Retiring owner = none }
 }
 behavior send() {
-  guard { some sender sent < 2 len(queued) < 2 }
+  guard { some sender, sent < 2, len(queued) < 2 }
   update { queued = append(queued, sender) sent = sent + 1 }
 }
 behavior seal() {
-  guard { phase = Retiring some sender no control }
+  guard { phase = Retiring, some sender, no control }
   update { sender = none control = sent }
 }
 behavior readControl() {
@@ -57,7 +57,7 @@ behavior readData() {
   }
 }
 behavior recycle() {
-  guard { phase = Retiring some finalCount seen = finalCount }
+  guard { phase = Retiring, some finalCount, seen = finalCount }
   update { phase = Available }
 }
 
@@ -70,13 +70,13 @@ transition RecycleRequiresReceivedWatermark on recycle {
   some before(finalCount) and before(seen) = before(finalCount)
 }
 reachable ControlOvertakesData {
-  phase = Retiring finalCount = 2 seen = 0 queued = Mailbox[First, First] no delivered
+  phase = Retiring, finalCount = 2, seen = 0, queued = Mailbox[First, First], no delivered
 }
 reachable DataOvertakesControl {
-  phase = Retiring control = 2 no finalCount seen = 2 no delivered
+  phase = Retiring, control = 2, no finalCount, seen = 2, no delivered
 }
 reachable ZeroDataSealed {
-  phase = Retiring finalCount = 0 sent = 0 seen = 0 no delivered
+  phase = Retiring, finalCount = 0, sent = 0, seen = 0, no delivered
 }
 reachable ReusedTicketDelivers { Second.delivered = Second }
 leads_to SealedEventuallyReleases

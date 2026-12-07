@@ -10,7 +10,7 @@ var copy: Field -> lone Ticket
 
 init {
   reserved = false
-  no visible no seen no copy
+  no visible, no seen, no copy
   body = Field -> Old
 }
 
@@ -20,12 +20,12 @@ behavior reserve() {
 }
 
 behavior writePart(field: Field) {
-  guard { reserved field.body = Old }
+  guard { reserved, field.body = Old }
   update { body = body ++ field -> Next }
 }
 
 behavior publish() {
-  guard { reserved no visible body = Field -> Next }
+  guard { reserved, no visible, body = Field -> Next }
   update { visible = Next }
 }
 
@@ -44,7 +44,7 @@ invariant ReaderGetsBodyForTicket { some seen implies copy = Field -> seen }
 transition BodyIsPreservedOnPublish on publish { unchanged(body) }
 transition EmptySlotCannotBeRead on read { no before(visible) implies no after(seen) and no after(copy) }
 
-reachable HeaderStagedWithoutPublication { reserved Header.body = Next Data.body = Old no visible }
-reachable PublishedUnread { visible = Next no seen }
+reachable HeaderStagedWithoutPublication { reserved, Header.body = Next, Data.body = Old, no visible }
+reachable PublishedUnread { visible = Next, no seen }
 
 scope steps = 6

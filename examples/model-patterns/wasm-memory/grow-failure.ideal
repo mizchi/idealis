@@ -11,7 +11,7 @@ var view: lone Epoch
 var result: lone Result
 var byteRead: one Bool
 
-init { pages = FirstPage epoch = Initial no view no result byteRead = false }
+init { pages = FirstPage, epoch = Initial, no view, no result, byteRead = false }
 
 behavior borrow() {
   guard { no view }
@@ -47,7 +47,7 @@ transition SuccessfulGrowthRefreshesBuffer on attempt {
 }
 transition ReadUsesCurrentView on read { after(view) = after(epoch) and after(byteRead) }
 
-reachable InstructionFailedWithView { pages = FirstPage view = Initial result = MinusOne }
-reachable HostFailedWithView { pages = FirstPage view = Initial result = RangeFailure }
+reachable InstructionFailedWithView { pages = FirstPage, view = Initial, result = MinusOne }
+reachable HostFailedWithView { pages = FirstPage, view = Initial, result = RangeFailure }
 
 scope steps = 8

@@ -14,17 +14,17 @@ var acked: Registration -> set Sequence
 var effects: one Nat
 
 init {
-  life = Online active = Old decoder = Both
-  no seen no dropped no pendingAck no acked effects = 0
+  life = Online, active = Old, decoder = Both
+  no seen, no dropped, no pendingAck, no acked, effects = 0
 }
 
 behavior rotate() {
-  guard { life != Offline active = Old }
+  guard { life != Offline, active = Old }
   update { active = New }
 }
 
 behavior retire() {
-  guard { life != Offline active = New decoder = Both Old.seen = Sequence }
+  guard { life != Offline, active = New, decoder = Both, Old.seen = Sequence }
   update { decoder = CurrentOnly }
 }
 

@@ -13,8 +13,8 @@ var materialized: set Position
 var gap: one Bool
 
 init {
-  head = One floor = One cursor = Zero
-  no captured no buffered no materialized gap
+  head = One, floor = One, cursor = Zero
+  no captured, no buffered, no materialized, gap
 }
 
 behavior append() {
@@ -33,11 +33,11 @@ behavior read(position: Position) {
   update { buffered = buffered + position }
 }
 behavior capture() {
-  guard { gap no captured }
+  guard { gap, no captured }
   update { captured = head }
 }
 behavior install() {
-  guard { gap some captured }
+  guard { gap, some captured }
   update {
     let suffix = reachableFrom(captured.next, next)
     materialized = Position - Zero - suffix
@@ -48,7 +48,7 @@ behavior install() {
   }
 }
 behavior advance() {
-  guard { not gap some cursor.next & buffered }
+  guard { not gap, some cursor.next & buffered }
   update {
     cursor = cursor.next
     materialized = materialized + cursor.next
@@ -56,7 +56,7 @@ behavior advance() {
   }
 }
 behavior pull() {
-  guard { not gap cursor != head some cursor.next cursor.next not in buffered }
+  guard { not gap, cursor != head, some cursor.next, cursor.next not in buffered }
   update {
     if { cursor.next in reachableFrom(floor.next, next) } then {
       buffered = buffered + cursor.next
@@ -77,9 +77,9 @@ transition InstallKeepsBufferedSuffix on install {
   after(buffered) = before(buffered & reachableFrom(captured.next, next))
 }
 reachable SnapshotWithBufferedPrefixAndSuffix {
-  head = Three floor = One captured = Two buffered = Two + Three gap
+  head = Three, floor = One, captured = Two, buffered = Two + Three, gap
 }
 reachable NextBufferedRowIsNoLongerRetained {
-  head = Three floor = Three cursor = Two buffered = Three no captured not gap
+  head = Three, floor = Three, cursor = Two, buffered = Three, no captured, not gap
 }
 scope steps = 13

@@ -10,7 +10,7 @@ var revision: one Nat
 var receipts: Ticket -> lone Nat
 var reply: lone Reply
 
-init { floor = 0 revision = 0 no receipts no reply }
+init { floor = 0, revision = 0, no receipts, no reply }
 behavior submit(ticket: Ticket) {
   guard { ticket.issued < floor or some ticket.receipts or revision < 3 }
   update {
@@ -50,9 +50,9 @@ transition RetriedTicketKeepsItsRevision on submit {
     (unchanged(revision) and after(reply.atRevision) = before(ticket.receipts))
 }
 reachable OldReceiptHasBeenCollected {
-  floor = 1 revision = 1 no receipts
+  floor = 1, revision = 1, no receipts
 }
 reachable NewTicketIsAtBoundary {
-  floor = 1 revision = 1 Current.receipts = 1
+  floor = 1, revision = 1, Current.receipts = 1
 }
 scope Int = 0..3, steps = 9

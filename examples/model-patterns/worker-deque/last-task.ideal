@@ -10,7 +10,7 @@ var pending: set Actor
 var candidate: Actor -> lone Task
 var claimed: Task -> set Actor
 
-init { queued = Task no pending no candidate no claimed }
+init { queued = Task, no pending, no candidate, no claimed }
 
 behavior snapshot(actor: Actor) {
   guard { actor not in pending }
@@ -41,8 +41,8 @@ transition ClaimOfRemovedTaskLeavesResultsUnchanged on claim {
   no (before(actor.candidate) & before(queued)) implies unchanged(claimed) and unchanged(queued)
 }
 reachable BothReadLastTask {
-  one queued pending = Actor Owner.candidate = queued Thief.candidate = queued
+  one queued, pending = Actor, Owner.candidate = queued, Thief.candidate = queued
 }
-reachable ReadOppositeEnds { Owner.candidate = Back Thief.candidate = Front queued = Task }
+reachable ReadOppositeEnds { Owner.candidate = Back, Thief.candidate = Front, queued = Task }
 
 scope steps = 8

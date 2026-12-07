@@ -7,7 +7,7 @@ var used: set Generation
 var running: set Generation
 var published: lone Generation
 
-init { no current no pending no used no running no published }
+init { no current, no pending, no used, no running, no published }
 
 behavior arm(generation: Generation) {
   guard { generation not in used }
@@ -40,8 +40,8 @@ transition CurrentCompletionPublishes on settle {
 }
 
 reachable FirstPending { pending = First }
-reachable FirstRunning { First in running current = First }
+reachable FirstRunning { First in running, current = First }
 reachable NewPublishedWithOldRunning {
-  current = Second published = Second First in running
+  current = Second, published = Second, First in running
 }
 scope steps = 8

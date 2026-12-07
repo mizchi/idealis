@@ -14,8 +14,8 @@ var reopened: one Bool
 var readBack: set Row
 
 init {
-  result = Idle requests = Notices[] no committed no published
-  not visibleAtConflict not reopened no readBack
+  result = Idle, requests = Notices[], no committed, no published
+  not visibleAtConflict, not reopened, no readBack
 }
 
 behavior writeBatch(policy: Policy) {
@@ -34,7 +34,7 @@ behavior writeBatch(policy: Policy) {
 }
 
 behavior reopen() {
-  guard { result != Idle not reopened }
+  guard { result != Idle, not reopened }
   update { reopened = true readBack = committed }
 }
 
@@ -47,7 +47,7 @@ transition HandledErrorLeavesTransactionUsable on writeBatch {
   policy = Recover implies after(result) = Committed and after(committed) = Row
 }
 invariant FreshConnectionReadsCommittedRows { reopened implies readBack = committed }
-reachable ReadyToReopenAfterAbort { result = Aborted not reopened }
-reachable ReadyToReopenAfterCommit { result = Committed not reopened }
+reachable ReadyToReopenAfterAbort { result = Aborted, not reopened }
+reachable ReadyToReopenAfterCommit { result = Committed, not reopened }
 
 scope steps = 3

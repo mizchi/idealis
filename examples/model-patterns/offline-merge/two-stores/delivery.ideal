@@ -2,7 +2,7 @@ var @received: Request -> lone Nat
 init { no @received }
 
 behavior @send(request: Request) {
-  guard { some request.@receipt no request.@received }
+  guard { some request.@receipt, no request.@received }
   update { @received = @received ++ request -> request.@receipt }
 }
 

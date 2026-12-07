@@ -6,9 +6,9 @@ enum Result = Pending | Delivered | Rejected | Dropped
 var phase: one Phase
 var results: Request -> lone Result
 
-init { phase = Accepting no results }
+init { phase = Accepting, no results }
 behavior submit(request: Request) {
-  guard { phase != Halted no request.results }
+  guard { phase != Halted, no request.results }
   update {
     results = results ++ request -> (if { phase = Accepting } then Pending else Rejected)
   }
@@ -18,7 +18,7 @@ behavior beginDrain() {
   update { phase = Draining }
 }
 behavior finish(request: Request) {
-  guard { request.results = Pending phase != Halted }
+  guard { request.results = Pending, phase != Halted }
   update { results = results ++ request -> Delivered }
 }
 behavior stop() {
@@ -34,7 +34,7 @@ transition StopKeepsInFlightWork on stop {
   some before(results.Pending) implies unchanged(phase) and unchanged(results)
 }
 invariant HaltedHasNoInFlightWork { phase = Halted implies no results.Pending }
-reachable DrainingWithLongRequest { phase = Draining Long.results = Pending }
+reachable DrainingWithLongRequest { phase = Draining, Long.results = Pending }
 leads_to DrainStopsWithFairCompletion
   with { weak finish(*) weak stop }
   { phase = Draining } { phase = Halted }

@@ -9,7 +9,7 @@ var stage: one Stage
 var seen: one Failures
 var reported: one Failures
 
-init { stage = Active seen = Failures[] reported = Failures[] }
+init { stage = Active, seen = Failures[], reported = Failures[] }
 
 behavior leave(result: BodyResult) {
   guard { stage = Active }

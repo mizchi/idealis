@@ -12,12 +12,12 @@ var replayable: set Position
 var requested: set Position
 
 init {
-  epoch = Original not sealed no receipts arrivals = 0 no lastAccepted
-  waiting = Position no replayable no requested
+  epoch = Original, not sealed, no receipts, arrivals = 0, no lastAccepted
+  waiting = Position, no replayable, no requested
 }
 
 behavior seal() {
-  guard { epoch = Original not sealed }
+  guard { epoch = Original, not sealed }
   update { sealed = true }
 }
 behavior drop(position: Position) {
@@ -25,7 +25,7 @@ behavior drop(position: Position) {
   update { waiting = waiting - position }
 }
 behavior request(position: Position) {
-  guard { epoch = Original sealed position not in receipts + requested }
+  guard { epoch = Original, sealed, position not in receipts + requested }
   update { requested = requested + position }
 }
 behavior resend(position: Position) {
@@ -50,7 +50,7 @@ behavior arrive(stream: Epoch, position: Position) {
   }
 }
 behavior recycle() {
-  guard { epoch = Original sealed receipts = Position }
+  guard { epoch = Original, sealed, receipts = Position }
   update { epoch = Renewed receipts = none arrivals = 0 lastAccepted = none }
 }
 
@@ -60,10 +60,10 @@ transition StalePacketDoesNotFillGap on arrive {
   stream != before(epoch) implies unchanged(receipts) and unchanged(arrivals)
 }
 reachable DuplicateMasksGap {
-  epoch = Original sealed arrivals = 2 receipts = One Two not in waiting
+  epoch = Original, sealed, arrivals = 2, receipts = One, Two not in waiting
 }
 reachable OutOfOrderLeavesGap {
-  epoch = Original sealed arrivals = 1 receipts = Two One not in waiting
+  epoch = Original, sealed, arrivals = 1, receipts = Two, One not in waiting
 }
 leads_to SealedEventuallyRecycles
   with { weak request(*) weak resend(*) strong arrive(*) weak recycle }

@@ -5,7 +5,7 @@ var reader: one Stage
 var ready: one Bool
 var notified: one Bool
 
-init { reader = Idle ready = false notified = false }
+init { reader = Idle, ready = false, notified = false }
 
 behavior check() {
   guard { reader = Idle }
@@ -20,14 +20,14 @@ behavior publish() {
   update { ready = true }
 }
 behavior notify() {
-  guard { ready not notified }
+  guard { ready, not notified }
   update {
     notified = true
     if { reader = Parked } then { reader = Ready }
   }
 }
 behavior ping() {
-  guard { not ready reader = Parked }
+  guard { not ready, reader = Parked }
   update { reader = Idle }
 }
 behavior consume() {
@@ -38,8 +38,8 @@ behavior consume() {
 invariant NoSleepAfterNotify { notified implies reader != Parked }
 invariant OnlyReadyCanProceed { (reader = Ready or reader = Finished) implies ready }
 
-reachable ParkedBeforePublication { reader = Parked not ready }
-reachable NotifiedBeforePark { reader = Checked notified }
+reachable ParkedBeforePublication { reader = Parked, not ready }
+reachable NotifiedBeforePark { reader = Checked, notified }
 
 leads_to CompletesAfterNotify
   with { weak check weak park weak consume }

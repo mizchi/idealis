@@ -8,7 +8,7 @@ var limit: lone Limit
 var result: one Wait
 var wakeCount: lone Count
 
-init { not changed no limit result = Idle no wakeCount }
+init { not changed, no limit, result = Idle, no wakeCount }
 
 behavior publish() {
   guard { not changed }
@@ -25,7 +25,7 @@ behavior wait(timeout: Limit) {
 }
 
 behavior expire() {
-  guard { result = Waiting limit = Finite }
+  guard { result = Waiting, limit = Finite }
   update { result = AsyncTimeout }
 }
 
@@ -49,8 +49,8 @@ transition NonWaitingCannotBeNotified on notify {
 transition TerminalResultSticks {
   before(result) not in (Idle + Waiting) implies unchanged(result)
 }
-reachable AlreadyChanged { changed result = Idle }
-reachable FiniteWaitRegistered { result = Waiting limit = Finite }
-reachable InfiniteWaitRegistered { result = Waiting limit = Forever }
+reachable AlreadyChanged { changed, result = Idle }
+reachable FiniteWaitRegistered { result = Waiting, limit = Finite }
+reachable InfiniteWaitRegistered { result = Waiting, limit = Forever }
 
 scope steps = 6

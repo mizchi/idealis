@@ -10,7 +10,7 @@ var waiting: Reader -> lone Generation
 var visible: Reader -> lone Generation
 var starts: Generation -> lone StartCount
 
-init { generation = Old no cache no inflight no waiting no visible no starts }
+init { generation = Old, no cache, no inflight, no waiting, no visible, no starts }
 
 behavior read(reader: Reader) {
   guard { no reader.waiting }
@@ -44,6 +44,6 @@ transition OldCompletionKeepsCurrent on resolve {
     unchanged(visible)
   }
 }
-reachable SharedLoad { Left.waiting = Old Middle.waiting = Old Old.starts = Once }
-reachable CurrentReadyWhileOldWaits { cache = New Old in inflight }
+reachable SharedLoad { Left.waiting = Old, Middle.waiting = Old, Old.starts = Once }
+reachable CurrentReadyWhileOldWaits { cache = New, Old in inflight }
 scope steps = 9

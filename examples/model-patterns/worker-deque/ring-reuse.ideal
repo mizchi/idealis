@@ -14,16 +14,16 @@ var claimed: Ticket -> set Reader
 init {
   cells = (Left -> First) + (Right -> Second)
   published = First + Second
-  no observed no claimed
+  no observed, no claimed
 }
 
 behavior snapshot(reader: Reader, slot: Slot) {
-  guard { no reader.observed some slot.cells }
+  guard { no reader.observed, some slot.cells }
   update { observed = observed + (reader -> slot.cells) }
 }
 
 behavior publishThird() {
-  guard { Third not in published no Third.location.cells }
+  guard { Third not in published, no Third.location.cells }
   update {
     cells = cells + (Third.location -> Third)
     published = published + Third
@@ -59,7 +59,7 @@ transition ClaimLeavesOtherSlotAlone on claim {
 }
 
 reachable WrappedWithOldCandidate {
-  Delayed.observed = First Left.cells = Third Right.cells = Second First.claimed = Current no Current.observed
+  Delayed.observed = First, Left.cells = Third, Right.cells = Second, First.claimed = Current, no Current.observed
 }
 
 scope steps = 10

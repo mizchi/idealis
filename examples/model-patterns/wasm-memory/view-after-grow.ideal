@@ -10,7 +10,7 @@ var view: lone Epoch
 var used: lone Address
 var value: lone Byte
 
-init { epoch = Initial expanded = false no view no used no value }
+init { epoch = Initial, expanded = false, no view, no used, no value }
 
 behavior borrow() {
   guard { no view }
@@ -32,7 +32,7 @@ transition ReadUsesPayloadAddress on read { after(used) = Payload }
 transition ReadReturnsExpectedByte on read { after(value) = Expected }
 transition GrowthDoesNotRefreshCachedView on grow { unchanged(view) }
 
-reachable DetachedWithoutMorePages { epoch = Refreshed view = Initial not expanded }
-reachable DetachedWithMorePages { epoch = Refreshed view = Initial expanded }
+reachable DetachedWithoutMorePages { epoch = Refreshed, view = Initial, not expanded }
+reachable DetachedWithMorePages { epoch = Refreshed, view = Initial, expanded }
 
 scope steps = 5

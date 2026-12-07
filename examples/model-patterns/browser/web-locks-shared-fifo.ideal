@@ -10,7 +10,7 @@ var started: set Request
 var waiting: one Queue
 var probe: lone Availability
 
-init { held = Initial no started waiting = Queue[] no probe }
+init { held = Initial, no started, waiting = Queue[], no probe }
 
 behavior acquire(client: Request) {
   guard { client not in started }
@@ -55,6 +55,6 @@ transition LastReaderHandsOffToWriter on release {
   before(held) = client and at(before(waiting), 0) = Writer implies after(held) = Writer
 }
 
-reachable WriterWaitingForBoth { held = Initial waiting = Queue[Writer] }
+reachable WriterWaitingForBoth { held = Initial, waiting = Queue[Writer] }
 reachable SharedRequestsOverlap { held = Initial + Later }
 scope Int = 0..2, steps = 9

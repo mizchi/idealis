@@ -19,8 +19,8 @@ var conflicts: set Attempt
 derive outstanding = keys(sent) - received
 
 init {
-  storage = Legacy preferred = Legacy
-  no sent no received no accepted no decoded no conflicts
+  storage = Legacy, preferred = Legacy
+  no sent, no received, no accepted, no decoded, no conflicts
 }
 
 behavior migrate() {
@@ -29,7 +29,7 @@ behavior migrate() {
 }
 
 behavior negotiate() {
-  guard { storage = Current preferred = Legacy }
+  guard { storage = Current, preferred = Legacy }
   update { preferred = Current }
 }
 

@@ -21,7 +21,7 @@ derive missing = captured.closure(dependencies) - captured
 
 init {
   captured = ShipmentRow
-  no unavailable no expired no pending no replica
+  no unavailable, no expired, no pending, no replica
   decision = Waiting
 }
 
@@ -36,7 +36,7 @@ behavior plan() {
 }
 
 behavior fetch(row: Row) {
-  guard { decision = Fetching row in pending - unavailable - expired }
+  guard { decision = Fetching, row in pending - unavailable - expired }
   update {
     captured = captured + row
     pending = none
@@ -45,7 +45,7 @@ behavior fetch(row: Row) {
 }
 
 behavior disconnect(row: Row) {
-  guard { decision not in Expired + Published row not in captured + unavailable + expired }
+  guard { decision not in Expired + Published, row not in captured + unavailable + expired }
   update {
     unavailable = unavailable + row
     pending = none
@@ -54,7 +54,7 @@ behavior disconnect(row: Row) {
 }
 
 behavior reconnect(row: Row) {
-  guard { decision not in Expired + Published row in unavailable - expired }
+  guard { decision not in Expired + Published, row in unavailable - expired }
   update {
     unavailable = unavailable - row
     pending = none
@@ -63,7 +63,7 @@ behavior reconnect(row: Row) {
 }
 
 behavior expire(row: Row) {
-  guard { decision not in Expired + Published row not in expired }
+  guard { decision not in Expired + Published, row not in expired }
   update {
     expired = expired + row
     pending = none
@@ -100,19 +100,19 @@ transition FetchReducesOutstandingDependencies on fetch {
 }
 
 reachable ChainNeedsBoth {
-  no backedge no unavailable no expired
-  captured = ShipmentRow decision = Fetching pending = OrderRow + PaymentRow
+  no backedge, no unavailable, no expired
+  captured = ShipmentRow, decision = Fetching, pending = OrderRow + PaymentRow
 }
 reachable CycleNeedsBoth {
-  some backedge no unavailable no expired
-  captured = ShipmentRow decision = Fetching pending = OrderRow + PaymentRow
+  some backedge, no unavailable, no expired
+  captured = ShipmentRow, decision = Fetching, pending = OrderRow + PaymentRow
 }
 reachable AwaitingOrder {
-  no backedge no expired unavailable = OrderRow
-  captured = ShipmentRow + PaymentRow decision = Retry pending = OrderRow
+  no backedge, no expired, unavailable = OrderRow
+  captured = ShipmentRow + PaymentRow, decision = Retry, pending = OrderRow
 }
 reachable ExpiredBeforePlan {
-  no backedge no unavailable expired = OrderRow
-  captured = ShipmentRow decision = Waiting
+  no backedge, no unavailable, expired = OrderRow
+  captured = ShipmentRow, decision = Waiting
 }
 scope steps = 12

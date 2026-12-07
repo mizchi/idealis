@@ -18,17 +18,17 @@ var stage: one Stage
 derive outstanding = keys(requested) - delivered
 
 init {
-  active = First checkpoint = Older stage = Recovering
-  no requested no delivered no expired no accepted no visible
+  active = First, checkpoint = Older, stage = Recovering
+  no requested, no delivered, no expired, no accepted, no visible
 }
 
 behavior request() {
-  guard { stage = Recovering no active.requested }
+  guard { stage = Recovering, no active.requested }
   update { requested = requested + (active -> checkpoint) }
 }
 
 behavior expire() {
-  guard { stage = Recovering checkpoint = Older some active.requested }
+  guard { stage = Recovering, checkpoint = Older, some active.requested }
   update { expired = expired + checkpoint stage = RestartRequired }
 }
 
@@ -38,7 +38,7 @@ behavior switchCheckpoint() {
 }
 
 behavior retry() {
-  guard { stage = Recovering checkpoint = Newer active = Second active in outstanding }
+  guard { stage = Recovering, checkpoint = Newer, active = Second, active in outstanding }
   update { active = active.successor }
 }
 

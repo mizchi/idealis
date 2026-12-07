@@ -3,7 +3,7 @@ var current: one Route
 var nextRoute: lone Route
 var atNext: one Bool
 
-init { current = start no nextRoute atNext = false }
+init { current = start, no nextRoute, atNext = false }
 behavior push(destination: Route) {
   guard { not atNext }
   update { nextRoute = destination current = destination atNext = true }
@@ -13,7 +13,7 @@ behavior goBack() {
   update { current = start atNext = false }
 }
 behavior goForward() {
-  guard { not atNext some nextRoute }
+  guard { not atNext, some nextRoute }
   update { current = nextRoute atNext = true }
 }
 

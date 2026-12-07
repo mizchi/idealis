@@ -9,17 +9,17 @@ var sealed: one Bool
 var routed: one Bool
 
 init {
-  head = 0 cursor = 0 total = 0 online = true wroteWhileOffline = false sealed = false routed = false
+  head = 0, cursor = 0, total = 0, online = true, wroteWhileOffline = false, sealed = false, routed = false
 }
 behavior append() {
-  guard { not sealed head < 2 }
+  guard { not sealed, head < 2 }
   update {
     head = head + 1
     if { not online } then { wroteWhileOffline = true }
   }
 }
 behavior apply(position: Nat) {
-  guard { online position > 0 position <= head }
+  guard { online, position > 0, position <= head }
   update {
     if { position = cursor + 1 } then {
       total = total + 1
@@ -28,7 +28,7 @@ behavior apply(position: Nat) {
   }
 }
 behavior stop() {
-  guard { online not routed }
+  guard { online, not routed }
   update { online = false }
 }
 behavior restart() {
@@ -40,7 +40,7 @@ behavior seal() {
   update { sealed = true }
 }
 behavior cutover() {
-  guard { online sealed not routed }
+  guard { online, sealed, not routed }
   update {
     if { cursor = head } then { routed = true }
   }
@@ -52,6 +52,6 @@ transition DuplicateDoesNotChangeData on apply {
   position <= before(cursor) implies unchanged(total) and unchanged(cursor)
 }
 reachable SourceWritesWhileReplicaStopped {
-  head = 2 cursor = 1 not online wroteWhileOffline not sealed
+  head = 2, cursor = 1, not online, wroteWhileOffline, not sealed
 }
 scope Int = 0..3, steps = 10

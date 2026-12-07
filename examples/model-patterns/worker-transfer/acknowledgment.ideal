@@ -8,20 +8,20 @@ var delivered: one Bool
 var ack: one Bool
 var status: one Status
 
-init { open = true source = true pending = false delivered = false ack = false status = Idle }
+init { open = true, source = true, pending = false, delivered = false, ack = false, status = Idle }
 
 behavior send() {
-  guard { open status = Idle }
+  guard { open, status = Idle }
   update { source = false pending = true status = Pending }
 }
 
 behavior deliver() {
-  guard { open pending }
+  guard { open, pending }
   update { pending = false delivered = true }
 }
 
 behavior acknowledge() {
-  guard { open delivered status = Pending }
+  guard { open, delivered, status = Pending }
   update { ack = true status = Confirmed }
 }
 
@@ -43,8 +43,8 @@ transition UnacknowledgedCloseLeavesOutcomeUnknown on close {
 }
 transition ClosePreservesFinishedDelivery on close { unchanged(delivered) and unchanged(ack) }
 
-reachable ClosedBeforeDelivery { not open status = Unknown not delivered not source }
-reachable ClosedAfterDeliveryWithoutAck { not open status = Unknown delivered not ack not source }
-reachable ConfirmedThenClosed { not open status = Confirmed ack }
+reachable ClosedBeforeDelivery { not open, status = Unknown, not delivered, not source }
+reachable ClosedAfterDeliveryWithoutAck { not open, status = Unknown, delivered, not ack, not source }
+reachable ConfirmedThenClosed { not open, status = Confirmed, ack }
 
 scope steps = 5

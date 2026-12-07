@@ -9,7 +9,7 @@ var suffix: lone Byte
 var view: lone Pages
 var value: lone Byte
 
-init { pages = FirstPage prefix = Original no suffix no view no value }
+init { pages = FirstPage, prefix = Original, no suffix, no view, no value }
 
 behavior borrow() {
   guard { no view }
@@ -43,6 +43,6 @@ transition MissingPageReturnsNoByte on read {
   (region = Suffix and before(pages) = FirstPage) implies no after(value)
 }
 
-reachable OldViewAfterGrowth { pages = BothPages view = FirstPage prefix = Updated suffix = Added }
+reachable OldViewAfterGrowth { pages = BothPages, view = FirstPage, prefix = Updated, suffix = Added }
 
 scope steps = 6

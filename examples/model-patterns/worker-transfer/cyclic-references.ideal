@@ -38,6 +38,6 @@ transition EditThroughCycleKeepsSourceValues on editThroughCycle {
 }
 
 reachable MessageCopied { some target }
-reachable CopiedRootEdited { target.values = Edited SourceA.values = Original }
+reachable CopiedRootEdited { target.values = Edited, SourceA.values = Original }
 
 scope steps = 4

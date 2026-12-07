@@ -7,10 +7,10 @@ var sender: lone Byte
 var pending: lone Byte
 var receiver: lone Byte
 
-init { sender = Initial no sent no pending no receiver }
+init { sender = Initial, no sent, no pending, no receiver }
 
 behavior send(mode: Mode) {
-  guard { no sent some sender }
+  guard { no sent, some sender }
   update {
     sent = mode
     pending = sender
@@ -40,7 +40,7 @@ transition SenderEditsDoNotChangePostedBytes on editSender { unchanged(pending) 
 transition ReceiverEditsDoNotChangeSender on editReceiver { unchanged(sender) }
 transition DeliveryReceivesPostedBytes on deliver { after(receiver) = before(pending) and no after(pending) }
 
-reachable MovedBeforeDelivery { sent = Move no sender pending = Initial no receiver }
-reachable CopiedBeforeDelivery { sent = Copy sender = Initial pending = Initial no receiver }
+reachable MovedBeforeDelivery { sent = Move, no sender, pending = Initial, no receiver }
+reachable CopiedBeforeDelivery { sent = Copy, sender = Initial, pending = Initial, no receiver }
 
 scope steps = 7

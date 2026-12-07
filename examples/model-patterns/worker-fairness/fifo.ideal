@@ -3,14 +3,14 @@ enum Worker = Left | Right
 sequence Waiters = Worker, max = 2
 var queue: one Waiters
 var owner: lone Worker
-init { queue = Waiters[] no owner }
+init { queue = Waiters[], no owner }
 
 behavior request(worker: Worker) {
-  guard { len(queue) < 2 worker != owner worker != at(queue, 0) worker != at(queue, 1) }
+  guard { len(queue) < 2, worker != owner, worker != at(queue, 0), worker != at(queue, 1) }
   update { queue = append(queue, worker) }
 }
 behavior acquire(worker: Worker) {
-  guard { no owner worker = at(queue, 0) }
+  guard { no owner, worker = at(queue, 0) }
   update { queue = tail(queue) owner = worker }
 }
 behavior release() {

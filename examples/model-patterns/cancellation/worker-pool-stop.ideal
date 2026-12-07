@@ -9,15 +9,15 @@ var started: set Job
 var scheduled: one Bool
 
 init {
-  phase = Open jobs = (Active -> Running) + (Waiting -> Queued)
-  started = Active scheduled = false
+  phase = Open, jobs = (Active -> Running) + (Waiting -> Queued)
+  started = Active, scheduled = false
 }
 behavior finish(job: Job) {
   guard { job.jobs = Running }
   update { jobs = jobs ++ job -> Done }
 }
 behavior reserve() {
-  guard { phase = Open no jobs.Running Waiting.jobs = Queued }
+  guard { phase = Open, no jobs.Running, Waiting.jobs = Queued }
   update { jobs = jobs ++ Waiting -> Reserved scheduled = true }
 }
 behavior dispatch() {
@@ -51,8 +51,8 @@ transition DispatchCannotStartAfterStop on dispatch {
 invariant HaltedHasNoUnfinishedWork {
   phase = Halted implies no (jobs.Running + jobs.Queued + jobs.Reserved)
 }
-reachable SlotOccupiedWithWorkWaiting { Active.jobs = Running Waiting.jobs = Queued }
-reachable PendingDispatchHasReservedSlot { phase = Open Waiting.jobs = Reserved scheduled }
+reachable SlotOccupiedWithWorkWaiting { Active.jobs = Running, Waiting.jobs = Queued }
+reachable PendingDispatchHasReservedSlot { phase = Open, Waiting.jobs = Reserved, scheduled }
 leads_to StoppingEventuallyHalts
   with { weak finish(*) weak join }
   { phase = Stopping } { phase = Halted }

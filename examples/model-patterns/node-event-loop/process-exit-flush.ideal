@@ -9,7 +9,7 @@ var hooks: one Hooks
 var flushAt: lone Location
 var exited: lone Path
 
-init { hooks = Hooks[] no flushAt no exited }
+init { hooks = Hooks[], no flushAt, no exited }
 
 behavior run(schedule: Schedule, path: Path) {
   guard { no exited }

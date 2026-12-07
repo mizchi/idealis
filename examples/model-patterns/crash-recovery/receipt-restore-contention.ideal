@@ -7,10 +7,10 @@ var assigned: Worker -> lone Nat
 var published: Worker -> lone Nat
 var stale: set Worker
 
-init { high = 0 no proposed no assigned no published no stale }
+init { high = 0, no proposed, no assigned, no published, no stale }
 
 behavior reserve(worker: Worker) {
-  guard { high < 2 no worker.proposed no worker.assigned }
+  guard { high < 2, no worker.proposed, no worker.assigned }
   update { proposed = proposed ++ worker -> (high + 1) }
 }
 
@@ -27,7 +27,7 @@ behavior commit(worker: Worker) {
 }
 
 behavior publish(worker: Worker) {
-  guard { some worker.assigned no worker.published }
+  guard { some worker.assigned, no worker.published }
   update { published = published ++ worker -> worker.assigned }
 }
 
@@ -47,7 +47,7 @@ transition StaleCommitPreservesAllocation on commit {
 }
 
 reachable ContendersPublish {
-  Right in stale Left.published = 1 Right.published = 2
+  Right in stale, Left.published = 1, Right.published = 2
 }
 
 scope Int = 0..2, steps = 9

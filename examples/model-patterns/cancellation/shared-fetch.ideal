@@ -7,9 +7,9 @@ var phase: one Transport
 var waiting: set Caller
 var results: Caller -> lone Result
 
-init { phase = Idle no waiting no results }
+init { phase = Idle, no waiting, no results }
 behavior join(caller: Caller) {
-  guard { phase in Idle + Running caller not in waiting no caller.results }
+  guard { phase in Idle + Running, caller not in waiting, no caller.results }
   update { phase = Running waiting = waiting + caller }
 }
 behavior cancel(caller: Caller) {
@@ -47,6 +47,6 @@ transition CompletionSettlesTheWaiters on complete {
   all caller: Caller | caller in before(waiting) implies after(caller.results) = Done
 }
 invariant RunningHasWaiters { phase = Running implies some waiting }
-reachable BothCallersAreWaiting { phase = Running waiting = Caller }
+reachable BothCallersAreWaiting { phase = Running, waiting = Caller }
 
 scope steps = 6
