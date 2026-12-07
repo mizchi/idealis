@@ -1,0 +1,3 @@
+model InboxComponent
+var inbox: set Job
+scope steps = 4

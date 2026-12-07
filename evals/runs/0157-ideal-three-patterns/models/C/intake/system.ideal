@@ -1,0 +1,12 @@
+model Intake
+var inbox: set Job
+init { no inbox }
+
+invariant InboxWasAccepted { inbox in front_seen }
+
+reachable BothBusy { some left_done and some right_done }
+
+// 期待: reachable（受付 → left 処理 → right 処理 の3手）
+reachable ProcessedTwice { some left_done & right_done }
+
+scope steps = 4
