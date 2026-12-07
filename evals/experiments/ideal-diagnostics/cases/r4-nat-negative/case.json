@@ -1,0 +1,5 @@
+{
+  "category": "scope_exit",
+  "line": 4,
+  "intent": "在庫があるときだけ取り出す"
+}

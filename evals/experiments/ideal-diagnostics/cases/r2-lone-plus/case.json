@@ -1,0 +1,5 @@
+{
+  "category": "declaration_violation",
+  "line": 7,
+  "intent": "貸出中でない本だけを貸す"
+}

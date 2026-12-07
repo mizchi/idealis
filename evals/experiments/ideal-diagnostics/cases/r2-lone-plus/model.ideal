@@ -1,0 +1,11 @@
+model Lend
+enum Book = B1 | B2
+enum Member = M1 | M2
+var loans: Book -> lone Member
+init { no loans }
+behavior lend(b: Book, m: Member) {
+  guard { m not in b.loans }
+  update { loans = loans + b -> m }
+}
+reachable BothLent { some B1.loans and some B2.loans }
+scope steps = 3

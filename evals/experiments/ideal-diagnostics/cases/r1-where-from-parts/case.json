@@ -1,0 +1,5 @@
+{
+  "category": "declaration_violation",
+  "line": 7,
+  "intent": "始まりが終わりより後の予約は受け付けない"
+}
