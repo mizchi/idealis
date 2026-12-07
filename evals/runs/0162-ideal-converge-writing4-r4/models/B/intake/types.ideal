@@ -1,0 +1,1 @@
+enum Job = J1 | J2

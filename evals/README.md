@@ -2,6 +2,10 @@
 
 実験の実装・計測・再生は [experiments/](experiments/)、回帰テストは [tests/](../tests/)、固定入力・期待値は [fixtures/](../fixtures/) に置く。実行時にケースを生成するコードは実験に含める。保存済みの計画・実行結果・考察は記録時のパスを保持する。
 
+[0158〜0162: writing4 の収束ループ](iterations/0162-ideal-converge-writing4-r4.md)は、2人以上が挙げた点を資料に書いて測り直すことを4周回した（[1周目](iterations/0158-ideal-converge-writing4-r1.md)・[2周目](iterations/0160-ideal-converge-writing4-r2.md)・[3周目](iterations/0161-ideal-converge-writing4-r3.md)）。4周とも 120/120 で、2人以上の指摘は 7・6・4・4点と減ったが0にならず、上限で打ち切った。指摘は空白から資料の構成に移った。
+
+[0159: エラーメッセージの基準](iterations/0159-ideal-diagnostics-baseline.md)は、構文・型・実行時の誤り14件で検査器の出力を採点した。資料なしの AI は 13/14 を直せたが、人間向けの評価では「なぜ」と「どう直すか」がほぼ0点で、実行時のエラーは位置も原因も出さない。人間向けと AI 向けの出力を分ける案を支持する。
+
 [0157: 値の型・遷移の性質・部品の接続を別々に測る](iterations/0157-ideal-three-patterns.md)は、`data` と `where`、`transition` の `let`、部品の接続を1課題ずつ `writing4` に加えた。106/120 で、`transition` と部品の接続は3人とも満点。A の返金の課題は、レコードの構築の末尾のカンマ（宣言では通る）による構文エラーで0点だった。2人以上が挙げた9点は検査器で確かめ、資料は変えていない。
 
 [0156: `payload` などの空白を資料で埋める](iterations/0156-ideal-payload-docs.md)は、0155 の5点を資料に書き、`writing3` で測り直した。130/147 から 147/147 に上がり、`payload` で読めないモデルは 1 から 0 になった。直した点のうち `rel` と `payload` はまた挙がり、計画の基準で `hold`。
