@@ -52,6 +52,15 @@
 
 計画の基準で、変更1と変更2を取り入れる（`adopt`）。代理読み手の評価はしていない。0149 の規則クイズ R8（explicit の診断と終了コード）は、採点時に検査器を実行して正解を求めるので、この変更の後に採点すると正解が変わる。0149 の記録は変更前の検査器で採点したもの。
 
-## 残り
+## 残りの解消（`declared.model`）
 
-- `declared.model` の規則2件は、`idealis-check` では `unknown` のまま。guard を足して `evals/experiments/rmodel/oracle.sh` で Alloy と TLC の記録を取り直すか、規則の証拠を `mutex.model` だけにするかは、ユーザーの判断。
+ユーザーの判断（2026-12-07）で、`fixtures/rmodel/declared.model` の `grab` に `no l.holder` を足し、規則 MUTEX-ONE-HOLDER と WAIT-EXACTLY-ONE の答えを `holds` に戻した。
+
+`fixtures/rmodel/oracle.json` は `evals/experiments/rmodel/oracle.sh` で取り直した。
+
+- 記録にあった TLC `0068-tlc-1.8.0.jar`（SHA-256 `7e53aa63…`）は手元になかった。GitHub の v1.8.0 は更新され続ける pre-release で、今の `tla2tools.jar` の SHA-256 は `28db9aef…` と一致しなかったので使わなかった。
+- 代わりに、0138 で記録した TLC 1.7.4（SHA-256 `936a2620…`、一致を確認）と、0034 で記録した Alloy 6.2.0（SHA-256 `6b8c1cb5…`）、`.artifacts/jdk` の JRE 21.0.13.1 で取り直した。
+- 20行のうち `declared` 以外の17行は、文書のハッシュも Alloy・TLC の結果も前の記録と一致した。`declared` の3行は文書のハッシュだけが変わり、結果（`BothHeld` は found、`OneHolder`・`OneWaiting` は none）は同じ。
+- `justfile` のレシピの既定の jar（`.artifacts/0068-tlc-1.8.0.jar`）は変えていない。
+
+`tests/registry.rs` の「`Declarations` が `violated` のモデルでは `unknown` を期待する」扱いは残した。今の主張のモデルには当てはまるものがない。
