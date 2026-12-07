@@ -1,0 +1,30 @@
+model Access
+enum User = U1 | U2
+enum Group = Admin | Staff
+
+var memberOf: User -> set Group
+var revoked: set User
+init { no memberOf, no revoked }
+
+behavior join(u: User, g: Group) {
+  guard { u not in revoked, g not in u.memberOf }
+  update { memberOf = memberOf + u -> g }
+}
+
+behavior leave(u: User, g: Group) {
+  guard { g in u.memberOf }
+  update { memberOf = memberOf - u -> g }
+}
+
+behavior revoke(u: User) {
+  guard { u not in revoked }
+  update {
+    revoked = revoked + u
+    memberOf = memberOf - u -> Group
+  }
+}
+
+invariant RevokedHaveNoGroups { no revoked.memberOf }
+reachable TwoAdmins { #memberOf.Admin = 2 }
+
+scope steps = 6
