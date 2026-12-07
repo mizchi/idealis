@@ -74,7 +74,7 @@ idealis-check witness-step examples/model-patterns/checkout/checkout.ideal captu
 | 多重度                       | `set` は任意個、`lone` は0か1個、`one` は1個、`some` は1個以上。二項関係では左辺の個体ごとに右辺の個数を制約する。                                                                                                                                                                                                                                                                                                                                                                           |
 | 集合と関係の演算             | `A + B` 和、`A - B` 差、`A & B` 共通部分、`A -> B` 直積、`l.holder` join（下の「join の向き」）、`none` 空集合                                                                                                                                                                                                                                                                                                                                                                               |
 | 集合についての条件           | `A in B` 包含、`A not in B` 包含しない、`A = B` 等値、`A != B` 非等値、`no A` 空、`some A` 1つ以上、`lone A` 0か1つ、`one A` ちょうど1つ、`#A` 集合の要素数、`#r` 二項関係の組数。`#A = 2`・`#A < 2` のような要素数の比較に `scope Int` は要らない                                                                                                                                                                                                                                           |
-| 量化と論理                   | `all l: Lock \| 条件`、`some l: Lock \| 条件`、`not`、`and`、`or`、`implies`、`iff`                                                                                                                                                                                                                                                                                                                                                                                                          |
+| 量化と論理                   | `all l: Lock \| 条件`、`some l: Lock \| 条件`。1つの量化子に束縛できる変数は1つで、`all u: User, g: Group \| …` は構文エラー。`all u: User \| all g: Group \| …` と入れ子にする。`not`、`and`、`or`、`implies`、`iff`                                                                                                                                                                                                                                                                        |
 | `guard` のない操作           | `behavior tick() { update { used = Client -> 0 } }`。`guard` は省け、省くといつでも実行できる                                                                                                                                                                                                                                                                                                                                                                                                |
 
 `P iff Q` は両方の条件の真偽が一致するときに成立する。`conflict iff some readout.Delivered and some readout.Missing` は、到着と欠落の両方が観測された場合に限って矛盾と判定する。`iff` は `implies` より弱く結合する。複数の `iff` を組み合わせるときは括弧で区切る。[配信競合](../../examples/model-patterns/subscriptions/delivery-race.ideal)
@@ -105,11 +105,11 @@ join の向き: `memberOf: User -> set Group` なら、`u.memberOf` は利用者
 
 ### 条件と代入の区切り
 
-| ブロック                                                             | 区切り                                  | 意味                 |
-| -------------------------------------------------------------------- | --------------------------------------- | -------------------- |
-| `guard`、`init`、`fact`、`invariant`、`reachable`、`if { … }` の条件 | 空白・改行・カンマのどれでもよい        | すべての条件の `and` |
-| `update`                                                             | 空白・改行だけ（カンマと `and` は誤り） | 代入を同時に反映する |
-| `with { … }` の公平性の項目                                          | 空白・改行だけ（カンマは誤り）          | すべてを仮定する     |
+| ブロック                                                                                         | 区切り                                  | 意味                 |
+| ------------------------------------------------------------------------------------------------ | --------------------------------------- | -------------------- |
+| `guard`、`init`、`fact`、`invariant`、`reachable`、`transition`（`let` の後）、`if { … }` の条件 | 空白・改行・カンマのどれでもよい        | すべての条件の `and` |
+| `update`                                                                                         | 空白・改行だけ（カンマと `and` は誤り） | 代入を同時に反映する |
+| `with { … }` の公平性の項目                                                                      | 空白・改行だけ（カンマは誤り）          | すべてを仮定する     |
 
 条件の終わりは、式の次の字句が `+ ++ - & * -> .` のどれでもないところ。`guard { not offline request in pending }` は `not offline` と `request in pending` の2つの条件になる。量化子の本体は次のカンマまでの条件1つで、`and`・`or`・`implies` を含められる（`all k: K | k in s implies k in t`）。`all x: R | x in a, r in b` の `r in b` は量化子の外。本体に含めるには `all x: R | x in a and r in b` と書く。
 
@@ -345,7 +345,7 @@ transition FreshCandidateClaimsItsTicket on claim {
 }
 ```
 
-`candidate.after(claimed)` は前状態で読んだ候補を後状態の `claimed` と結合する。束縛名の参照は `before(...)` や `after(...)` の外に置く。`some candidate` は候補が空の場合に含意の前提が成立するのを防ぐ。[リングのスロット再利用](../../examples/model-patterns/worker-deque/ring-reuse.ideal)
+`candidate.after(claimed)` は前状態で読んだ候補を後状態の `claimed` と結合する。`candidate.before(claimed)` と書けば前状態と結合する。`let` を使わず `before(reader.observed).after(claimed)` とも書ける。束縛名の参照は `before(...)` や `after(...)` の外に置く。`some candidate` は候補が空の場合に含意の前提が成立するのを防ぐ。[リングのスロット再利用](../../examples/model-patterns/worker-deque/ring-reuse.ideal)
 
 `unchanged(#members)` は要素数の保持を表す。たとえば集合を `{A}` から `{B}` に入れ替えても要素数は1のまま。その遷移で `unchanged(members)` は破れる。
 
@@ -356,6 +356,10 @@ transition FreshCandidateClaimsItsTicket on claim {
 `data Amount = Nat where { value <= 1000 }` は支払額の上限を定義します。申請全体なら `data Request = { amount: Amount, fee: Fee } where { fee.value <= amount.value }` と書きます。試作では `Int`・`Nat` のフィールドを整数リテラルか別の数値フィールドと比較でき、複数の比較を `and` またはカンマで連ねられます。`scope Int = 0..2` は探索時に使う整数だけを指定します。[範囲付きの支払申請](../../examples/model-patterns/payment-data/payment-refined.ideal)
 
 レコードのフィールド名は型ごとに扱う。`Amount { units: Nat }` と `Receipt { units: Nat }` のように同じ名前を使える。`receipt.units` は左辺の型からフィールドを選ぶ。
+
+レコードは `Slot { start: s, end: e }` のようにフィールド名と値で構築する。フィールドの区切りはカンマで、構築の末尾にカンマを置くと構文エラー（`expected a name`）になる。`data` の宣言では末尾のカンマを書ける。構築子には式も渡せる（`Hour(slot.end.value - 1)`）。`guard { some slot }` の後なら、`lone` の `slot` のフィールドを単一の値として読み、構築に使える（`Slot { start: slot.start, end: … }`）。`variant` の `payload` とは違う。`lone` の変数を空にするには `slot = none` と書く。
+
+`where` は値の型の定義域を決める。引数の型が `Slot` なら、探索するのは `where` を満たす値だけ。別々の引数（`book(s: Hour, e: Hour)`）から `where` に反する `Slot` を構築する更新は除かれず、`Declarations` が `violated` になる（「宣言に反する更新」と同じく、その先は探索しない）。受け付けない入力は guard に同じ比較を書いて拒否する（`guard { no slot, s.value <= e.value }`）。
 
 `lone` のレコードを数値比較に使うときは、存在を先に確認する。例として `some accepted implies accepted.revision >= minimum` がある。連言では `some accepted and accepted.revision >= minimum` の順に書く。遷移の更新後を読むときは `some after(accepted)` で更新後の存在を確認する。
 
@@ -440,7 +444,7 @@ scope Client = 1, steps = 4
 
 manifest の `exports` に `["east_commit", "west_commit"]` のように接続後の操作名を書く。`idealis-check generate model.project.json go --public` で公開操作の型と interface を生成できる。検査と証拠経路は内部の配信操作も使う。[公開操作の接続例](../../examples/model-patterns/offline-merge/two-stores/README.md)
 
-部品の `.component.json` に型断片、ポートを宣言するモデル、本体、読み書きを指定し、`idealis-check component 部品.component.json` で型検査する。プロジェクトは各ポートの接続先を指定し、同じ型断片を含める。[部品の接続例](../../examples/model-patterns/offline-merge/two-stores/README.md)
+部品の `.component.json` に型断片、ポートを宣言するモデル、本体、読み書きを指定し、`idealis-check component 部品.component.json` で型検査する。ポートを宣言するモデルには `model 名前` の行と `var` が要り（`model` がないと `expected model`）、`scope` は要らない。共有変数の宣言と `init` はプロジェクト側のファイルに書く。`write` のポートは読むこともできる。`contract` は省ける。部品の性質 `@Ready` は名前空間 `east` で `east_Ready` として検査され、プロジェクト側の性質からも `east_head` のように接続後の名前で部品の状態を読める。プロジェクトは各ポートの接続先を指定し、同じ型断片を含める。[部品の接続例](../../examples/model-patterns/offline-merge/two-stores/README.md)
 
 `contract` に仮定、保証、到達条件を部品内の性質の名前で記述できる。`idealis-check contracts model.project.json` で合成先の状態を探索し、破れた仮定や保証と、到達した操作の経路を確認する。[動作契約](../idealis-check/README.md#check-a-components-behavior-in-a-project)
 
