@@ -13,12 +13,12 @@ var received: set Position
 var gap: one Bool
 
 init {
-  cursor = Zero floor = Zero ack = Zero
-  retained = Position - Zero no buffered no received not gap
+  cursor = Zero, floor = Zero, ack = Zero
+  retained = Position - Zero, no buffered, no received, not gap
 }
 
 behavior read(position: Position) {
-  guard { not gap position in retained }
+  guard { not gap, position in retained }
   update {
     received = received + position
     if { position in reachableFrom(cursor.next, next) } then {
@@ -27,8 +27,11 @@ behavior read(position: Position) {
   }
 }
 behavior advance() {
-  guard { not gap some cursor.next & buffered }
-  update { cursor = cursor.next buffered = buffered - cursor.next }
+  guard { not gap, some cursor.next & buffered }
+  update {
+    cursor = cursor.next
+    buffered = buffered - cursor.next
+  }
 }
 behavior acknowledge() {
   guard { cursor != ack }
@@ -36,14 +39,20 @@ behavior acknowledge() {
 }
 behavior trim() {
   guard { ack in reachableFrom(floor.next, next) }
-  update { floor = ack retained = reachableFrom(ack.next, next) }
+  update {
+    floor = ack
+    retained = reachableFrom(ack.next, next)
+  }
 }
 behavior expire() {
   guard { some floor.next }
-  update { floor = floor.next retained = retained - floor.next }
+  update {
+    floor = floor.next
+    retained = retained - floor.next
+  }
 }
 behavior pull() {
-  guard { not gap some cursor.next cursor.next not in buffered }
+  guard { not gap, some cursor.next, cursor.next not in buffered }
   update {
     if { cursor.next in retained } then {
       buffered = buffered + cursor.next
@@ -56,7 +65,10 @@ behavior pull() {
 behavior install() {
   guard { gap }
   update {
-    cursor = Three buffered = none received = Position - Zero gap = false
+    cursor = Three
+    buffered = none
+    received = Position - Zero
+    gap = false
   }
 }
 
@@ -71,9 +83,9 @@ transition AcknowledgedTrimKeepsUnappliedRecords on trim {
   before(reachableFrom(cursor.next, next) & retained) in after(retained)
 }
 reachable LaterRecordWithGap {
-  cursor = One ack = Zero floor = Zero buffered = Three received = One + Three not gap
+  cursor = One, ack = Zero, floor = Zero, buffered = Three, received = One + Three, not gap
 }
 reachable MissingPositionExpired {
-  cursor = One floor = Two buffered = Three received = One + Three gap
+  cursor = One, floor = Two, buffered = Three, received = One + Three, gap
 }
 scope steps = 13

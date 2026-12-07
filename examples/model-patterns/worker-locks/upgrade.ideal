@@ -13,10 +13,10 @@ var current: one Revision
 var basis: Worker -> lone Revision
 var outcome: Worker -> lone Result
 
-init { no readers no queued no owner current = Original no basis no outcome }
+init { no readers, no queued, no owner, current = Original, no basis, no outcome }
 
 behavior read(worker: Worker) {
-  guard { no owner no worker.basis }
+  guard { no owner, no worker.basis }
   update { readers = readers + worker basis = basis + (worker -> current) }
 }
 
@@ -28,7 +28,7 @@ behavior requestUpgrade(worker: Worker) {
 behavior tryGrant(worker: Worker) {
   guard { worker in queued }
   update {
-    if { no owner no (readers - worker) } then {
+    if { no owner, no (readers - worker) } then {
       owner = worker queued = queued - worker readers = readers - worker
     }
   }
@@ -55,7 +55,7 @@ transition WriteUsesTheWorkersProposal on finish {
   before(worker.basis) = before(current) implies after(current) = worker.proposal and after(worker.outcome) = Applied
 }
 
-reachable BothReadSameRevision { readers = Worker current = Original }
+reachable BothReadSameRevision { readers = Worker, current = Original }
 reachable EveryoneFinished { keys(outcome) = Worker }
 eventually AllUpgradesDecide with { weak read(*) weak requestUpgrade(*) weak tryGrant(*) weak finish(*) } {
   keys(outcome) = Worker

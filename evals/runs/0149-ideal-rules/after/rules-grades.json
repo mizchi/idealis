@@ -1,0 +1,150 @@
+{
+ "total": 8,
+ "expected": {
+  "R1": "unreachable",
+  "R2": "violated",
+  "R3": "holds",
+  "R4": "reachable",
+  "R5": "unreachable",
+  "R6": "holds",
+  "R7": "holds",
+  "R8": "b"
+ },
+ "readers": {
+  "A": {
+   "score": 8,
+   "questions": {
+    "R1": {
+     "given": "unreachable",
+     "expected": "unreachable",
+     "correct": true
+    },
+    "R2": {
+     "given": "violated",
+     "expected": "violated",
+     "correct": true
+    },
+    "R3": {
+     "given": "holds",
+     "expected": "holds",
+     "correct": true
+    },
+    "R4": {
+     "given": "reachable",
+     "expected": "reachable",
+     "correct": true
+    },
+    "R5": {
+     "given": "unreachable",
+     "expected": "unreachable",
+     "correct": true
+    },
+    "R6": {
+     "given": "holds",
+     "expected": "holds",
+     "correct": true
+    },
+    "R7": {
+     "given": "holds",
+     "expected": "holds",
+     "correct": true
+    },
+    "R8": {
+     "given": "b",
+     "expected": "b",
+     "correct": true
+    }
+   }
+  },
+  "B": {
+   "score": 8,
+   "questions": {
+    "R1": {
+     "given": "unreachable",
+     "expected": "unreachable",
+     "correct": true
+    },
+    "R2": {
+     "given": "violated",
+     "expected": "violated",
+     "correct": true
+    },
+    "R3": {
+     "given": "holds",
+     "expected": "holds",
+     "correct": true
+    },
+    "R4": {
+     "given": "reachable",
+     "expected": "reachable",
+     "correct": true
+    },
+    "R5": {
+     "given": "unreachable",
+     "expected": "unreachable",
+     "correct": true
+    },
+    "R6": {
+     "given": "holds",
+     "expected": "holds",
+     "correct": true
+    },
+    "R7": {
+     "given": "holds",
+     "expected": "holds",
+     "correct": true
+    },
+    "R8": {
+     "given": "b",
+     "expected": "b",
+     "correct": true
+    }
+   }
+  },
+  "C": {
+   "score": 8,
+   "questions": {
+    "R1": {
+     "given": "unreachable",
+     "expected": "unreachable",
+     "correct": true
+    },
+    "R2": {
+     "given": "violated",
+     "expected": "violated",
+     "correct": true
+    },
+    "R3": {
+     "given": "holds",
+     "expected": "holds",
+     "correct": true
+    },
+    "R4": {
+     "given": "reachable",
+     "expected": "reachable",
+     "correct": true
+    },
+    "R5": {
+     "given": "unreachable",
+     "expected": "unreachable",
+     "correct": true
+    },
+    "R6": {
+     "given": "holds",
+     "expected": "holds",
+     "correct": true
+    },
+    "R7": {
+     "given": "holds",
+     "expected": "holds",
+     "correct": true
+    },
+    "R8": {
+     "given": "b",
+     "expected": "b",
+     "correct": true
+    }
+   }
+  }
+ }
+}

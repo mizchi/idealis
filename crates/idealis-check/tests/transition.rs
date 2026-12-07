@@ -105,7 +105,8 @@ fn sat_distinguishes_an_empty_graph_and_a_multiplicity_violation() {
             .verdict
             .clone()
     };
-    assert_eq!(check(&model, "Keep"), Verdict::Holds);
+    // The broken step is not checked, so the answer is unknown (plan 0150).
+    assert_eq!(check(&model, "Keep"), Verdict::Unknown);
     assert_eq!(check(&model, "Declarations"), Verdict::Violated);
     let empty =
         idealis_model::parse(&source.replace("init { value = A }", "init { no value }")).unwrap();

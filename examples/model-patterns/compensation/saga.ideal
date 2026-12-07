@@ -6,7 +6,7 @@ var stage: one Stage
 var effect: one RefundEffect
 var replyPending: one Bool
 
-init { stage = New effect = NoRefund replyPending = false }
+init { stage = New, effect = NoRefund, replyPending = false }
 
 behavior charge() {
   guard { stage = New }
@@ -21,7 +21,7 @@ behavior rejectInventory() {
   update { stage = Refunding }
 }
 behavior refund() {
-  guard { stage = Refunding not replyPending }
+  guard { stage = Refunding, not replyPending }
   update {
     effect = if { effect = NoRefund } then Refunded else effect
     replyPending = true
@@ -44,7 +44,7 @@ transition RetryPreservesRefund on refund {
 transition LostReplyDoesNotConfirm on loseReply { unchanged(stage) }
 
 reachable OrderReserved { stage = Reserved }
-reachable RefundCommittedAndReplyLost { stage = Refunding effect = Refunded not replyPending }
+reachable RefundCommittedAndReplyLost { stage = Refunding, effect = Refunded, not replyPending }
 reachable OrderCancelled { stage = Cancelled }
 
 leads_to RefundEventuallyConfirmed

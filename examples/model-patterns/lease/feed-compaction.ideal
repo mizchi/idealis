@@ -11,9 +11,9 @@ var snapshotAt: one Nat
 var snapshotTotal: one Nat
 
 init {
-  head = 0 floor = 0 sourceTotal = 0
-  cursor = 0 replicaTotal = 0 gap = false
-  pending = false snapshotAt = 0 snapshotTotal = 0
+  head = 0, floor = 0, sourceTotal = 0
+  cursor = 0, replicaTotal = 0, gap = false
+  pending = false, snapshotAt = 0, snapshotTotal = 0
 }
 
 behavior append() {
@@ -34,7 +34,7 @@ behavior pull() {
   }
 }
 behavior capture() {
-  guard { gap not pending }
+  guard { gap, not pending }
   update { snapshotAt = head snapshotTotal = sourceTotal pending = true }
 }
 behavior install() {
@@ -50,5 +50,5 @@ transition PullAtRetentionBoundary on pull {
   (before(cursor) = before(floor) and before(cursor) < before(head)) implies
     (after(cursor) = before(cursor) + 1 and not after(gap))
 }
-reachable NeedsInitialSnapshot { head = 1 floor = 1 cursor = 0 gap }
+reachable NeedsInitialSnapshot { head = 1, floor = 1, cursor = 0, gap }
 scope Int = 0..6, steps = 12

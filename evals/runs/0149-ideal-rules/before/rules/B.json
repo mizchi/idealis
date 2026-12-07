@@ -1,0 +1,10 @@
+{
+  "R1": { "answer": "unreachable", "reason": "add は used = false を要求して used = true にするので、add は一度しか起きず keys は高々1個。update の空白区切りは同時代入（チートシートの区切りの表）。" },
+  "R2": { "answer": "violated", "reason": "serve は open の間しか有効でなく、toggle で open が切り替わるので有効であり続けない。weak serve は起きることを保証せず、toggle だけを繰り返す実行が反例になる（チートシート公平性の表）。" },
+  "R3": { "answer": "holds", "reason": "weak toggle で toggle は無限に起き、waiting の間 serve は繰り返し有効になる。strong serve は繰り返し有効なら起きることを保証する（公平性の表）。" },
+  "R4": { "answer": "reachable", "reason": "チートシート「scope steps が効く検査器」により参照評価器は steps を読まず全状態を探すので、next を5回で S5 に到達する。" },
+  "R5": { "answer": "unreachable", "reason": "steps は初期状態を含む状態数で SAT だけが使う。scope steps = 3 なら操作2回で S2 までしか調べず、未発見は unreachable（coverage は bounded）。scope steps が既定の4を置き換えるかは「従来の scope steps = N も SAT の設定として読める」からの推論で、既定4でも S3 までなので結論は同じ。" },
+  "R6": { "answer": "holds", "reason": "tag が I1 -> Blue のとき mark は Red を加えて lone に反し、その1歩の transition は評価しない（チートシート「宣言に反する更新」）。tag が I1 -> Red のときの mark は同じ組を足すだけで tag は変わらない。declaration_violation の診断が付く。" },
+  "R7": { "answer": "holds", "reason": "lone に反する状態はその後探索せず、ほかの問いは違反しなかった状態と遷移だけで決まる（チートシート）ので、2値の状態は不変条件の評価対象外と読んだ。違反した状態そのものを評価しないことは「違反しなかった状態だけで決まる」からの推論。" },
+  "R8": { "answer": "b", "reason": "宣言違反の扱いは検査器によらず holds になると読んだが、declaration_violation が付くと書かれているのは参照評価器と rprob だけなので、explicit には付かないと推測した。--expect の終了コード（0が一致）は読める資料に表がなく、選択肢の文言からの推測。" }
+}

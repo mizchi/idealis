@@ -9,7 +9,7 @@ var joined: lone Source
 var seen: Source -> lone Source
 var history: one Events
 
-init { no stopped not composed no joined no seen history = Events[] }
+init { no stopped, not composed, no joined, no seen, history = Events[] }
 
 behavior compose(first: Source) {
   guard { not composed }
@@ -34,7 +34,7 @@ behavior abort(source: Source) {
 }
 
 behavior abortWithReentry(first: Source) {
-  guard { composed no stopped }
+  guard { composed, no stopped }
   update {
     stopped = Source
     joined = first
@@ -60,8 +60,8 @@ transition ReentryKeepsOriginalReason on abortWithReentry {
   after(joined) = first and after(Source.seen) = first
 }
 
-reachable LiveComposition { composed no stopped }
+reachable LiveComposition { composed, no stopped }
 reachable BothStoppedLeftFirst {
-  not composed stopped = Source history = Events[LeftEvent, RightEvent]
+  not composed, stopped = Source, history = Events[LeftEvent, RightEvent]
 }
 scope steps = 5

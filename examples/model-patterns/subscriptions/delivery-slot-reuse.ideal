@@ -10,10 +10,10 @@ var pending: Ticket -> lone Connection
 var current: Slot -> lone Ticket
 var published: Slot -> lone Ticket
 
-init { epoch = Initial no issued no pending no current no published }
+init { epoch = Initial, no issued, no pending, no current, no published }
 
 behavior connect(slot: Slot, ticket: Ticket) {
-  guard { ticket not in issued no slot.current }
+  guard { ticket not in issued, no slot.current }
   update {
     issued = issued + ticket
     pending = pending + ticket -> Connection { slot: slot, epoch: epoch }
@@ -63,14 +63,14 @@ transition FinishKeepsOtherConnections on finish {
 }
 
 reachable SuccessiveRestarts {
-  epoch = AfterSecond no published
+  epoch = AfterSecond, no published
   First.pending = Connection { slot: Primary, epoch: Initial }
   Second.pending = Connection { slot: Primary, epoch: AfterFirst }
   Primary.current = Third
 }
 reachable SameEpochReplacement {
-  epoch = Initial no published
+  epoch = Initial, no published
   First.pending = Connection { slot: Primary, epoch: Initial }
-  Primary.current = Second Hedge.current = Third
+  Primary.current = Second, Hedge.current = Third
 }
 scope steps = 9

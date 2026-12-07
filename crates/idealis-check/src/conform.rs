@@ -587,7 +587,8 @@ fn add_declaration_diagnostic(
     declarations: idealis_model::reference::Outcome,
 ) {
     if let idealis_model::reference::Outcome::Violated { depth } = declarations {
-        let diagnostic = serde_json::json!(crate::Diagnostic::DeclarationViolation { depth });
+        let diagnostic =
+            serde_json::json!(crate::Diagnostic::DeclarationViolation { depth: Some(depth) });
         if let Some(diagnostics) = response["diagnostics"].as_array_mut() {
             diagnostics.push(diagnostic);
         } else {

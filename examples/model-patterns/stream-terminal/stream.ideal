@@ -11,18 +11,21 @@ var received: one Chunks
 var outcome: Chunk -> lone WriteResult
 var terminal: lone ReadResult
 
-init { phase = Open pending = Chunks[] received = Chunks[] no outcome no terminal }
+init { phase = Open, pending = Chunks[], received = Chunks[], no outcome, no terminal }
 
 behavior write(chunk: Chunk) {
-  guard { phase = Open no chunk.outcome }
-  update { pending = append(pending, chunk) outcome = outcome ++ chunk -> Waiting }
+  guard { phase = Open, no chunk.outcome }
+  update {
+    pending = append(pending, chunk)
+    outcome = outcome ++ chunk -> Waiting
+  }
 }
 behavior close() {
   guard { phase = Open }
   update { phase = if { len(pending) = 0 } then Closed else Closing }
 }
 behavior read(chunk: Chunk) {
-  guard { phase = Open or phase = Closing chunk = at(pending, 0) }
+  guard { phase = Open or phase = Closing, chunk = at(pending, 0) }
   update {
     received = append(received, chunk)
     pending = tail(pending)
@@ -55,6 +58,6 @@ transition ClosingPreservesPending on close { unchanged(pending) unchanged(outco
 transition FailureRejectsPending on fail {
   all chunk: Chunk | chunk in before(elements(pending)) implies after(chunk.outcome) = WriteError
 }
-reachable EndAfterTwoWrites { terminal = End received = Chunks[First, Second] }
-reachable ErrorWithWaitingWrite { terminal = ReadError some outcome.WriteError }
+reachable EndAfterTwoWrites { terminal = End, received = Chunks[First, Second] }
+reachable ErrorWithWaitingWrite { terminal = ReadError, some outcome.WriteError }
 scope Int = 0..2, steps = 7

@@ -11,7 +11,7 @@ init {
 }
 
 behavior attachSource() {
-  guard { no result no Deep.outgoing }
+  guard { no result, no Deep.outgoing }
   update { outgoing = outgoing + (Deep -> External) }
 }
 
@@ -34,7 +34,7 @@ transition AttachAddsTheExternalNode on attachSource {
     External in after(reachableFrom(Root, outgoing + (Bend -> Near)))
 }
 
-reachable FinishedWithoutSource { result = Safe no Deep.outgoing }
-reachable FinishedWithSource { result = Leaked External in reachableFrom(Root, outgoing + (Bend -> Near)) }
+reachable FinishedWithoutSource { result = Safe, no Deep.outgoing }
+reachable FinishedWithSource { result = Leaked, External in reachableFrom(Root, outgoing + (Bend -> Near)) }
 
 scope steps = 4

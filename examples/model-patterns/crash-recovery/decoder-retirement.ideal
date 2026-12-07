@@ -17,8 +17,8 @@ derive waitingFor = promised - decodedLegacy
 
 init {
   decoder = Both
-  no stopped no sentLegacy no sealed no promised
-  no decodedLegacy no droppedLegacy no sentCurrent no decodedCurrent
+  no stopped, no sentLegacy, no sealed, no promised
+  no decodedLegacy, no droppedLegacy, no sentCurrent, no decodedCurrent
 }
 
 behavior sendLegacy(producer: Producer) {

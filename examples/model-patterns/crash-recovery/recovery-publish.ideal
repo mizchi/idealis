@@ -7,10 +7,10 @@ var staged: set Writer
 var published: lone Writer
 var receipts: Writer -> lone Decision
 
-init { owner = Original no staged no published no receipts }
+init { owner = Original, no staged, no published, no receipts }
 
 behavior prepare(writer: Writer) {
-  guard { writer = owner writer not in staged no writer.receipts }
+  guard { writer = owner, writer not in staged, no writer.receipts }
   update { staged = staged + writer }
 }
 

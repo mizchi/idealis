@@ -32,8 +32,8 @@ transition CollectionRemovesOnlyExpired on collect {
 }
 
 reachable RemovedBothAndKeptBoundary {
-  floor = 2 no Earliest.receipts no Earlier.receipts
-  Boundary.receipts = 3 Future.receipts = 4 no Unseen.receipts
+  floor = 2, no Earliest.receipts, no Earlier.receipts
+  Boundary.receipts = 3, Future.receipts = 4, no Unseen.receipts
 }
 
 scope Int = 0..4, steps = 4

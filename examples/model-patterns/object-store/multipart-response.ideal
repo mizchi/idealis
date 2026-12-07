@@ -7,7 +7,7 @@ var wire: lone Wire
 var result: lone Report
 var published: one Bool
 
-init { not headers no wire no result not published }
+init { not headers, no wire, no result, not published }
 
 behavior sendHeaders() {
   guard { not headers }
@@ -16,7 +16,7 @@ behavior sendHeaders() {
 
 behavior finish(outcome: Wire, committed: Bool) {
   guard {
-    headers no wire,
+    headers, no wire,
     (outcome = LostBody or (outcome = SuccessXml and committed) or (outcome = ErrorXml and not committed))
   }
   update {
@@ -26,7 +26,7 @@ behavior finish(outcome: Wire, committed: Bool) {
 }
 
 behavior readBody() {
-  guard { some wire no result }
+  guard { some wire, no result }
   update {
     result = if { wire = SuccessXml } then Committed
              else if { wire = ErrorXml } then Rejected else Unknown
@@ -39,9 +39,9 @@ invariant LostBodyIsUnconfirmed { wire = LostBody and some result implies result
 transition HeadersDoNotSettle on sendHeaders { unchanged(result) and unchanged(published) }
 transition ServerFinishDoesNotSettleClient on finish { unchanged(result) }
 
-reachable SuccessObserved { result = Committed published }
-reachable ErrorObserved { result = Rejected not published }
-reachable CommittedButUnconfirmed { result = Unknown published }
-reachable NotCommittedAndUnconfirmed { result = Unknown not published }
+reachable SuccessObserved { result = Committed, published }
+reachable ErrorObserved { result = Rejected, not published }
+reachable CommittedButUnconfirmed { result = Unknown, published }
+reachable NotCommittedAndUnconfirmed { result = Unknown, not published }
 
 scope steps = 5

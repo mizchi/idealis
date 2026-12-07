@@ -13,8 +13,8 @@ var queued: one Mailbox
 var delivered: Work -> lone Work
 
 init {
-  phase = Fresh no owner no sender no issued no sent
-  queued = Mailbox[] no delivered
+  phase = Fresh, no owner, no sender, no issued, no sent
+  queued = Mailbox[], no delivered
 }
 
 behavior allocate(work: Work) {
@@ -30,11 +30,11 @@ behavior cancel() {
   update { phase = Retiring owner = none }
 }
 behavior send() {
-  guard { some sender sender not in sent len(queued) < 2 }
+  guard { some sender, sender not in sent, len(queued) < 2 }
   update { queued = append(queued, Notice(sender)) sent = sent + sender }
 }
 behavior seal() {
-  guard { phase = Retiring some sender len(queued) < 2 }
+  guard { phase = Retiring, some sender, len(queued) < 2 }
   update { sender = none queued = append(queued, Seal()) }
 }
 behavior receive() {
@@ -65,10 +65,10 @@ transition PostingTheSealDoesNotReleaseTheTicket on seal {
   after(phase) = Retiring
 }
 reachable SealQueuedWhileRetiring {
-  phase = Retiring no sender queued = Mailbox[Notice(First), Seal()]
+  phase = Retiring, no sender, queued = Mailbox[Notice(First), Seal()]
 }
 reachable CancelledBeforeSend {
-  phase = Retiring sender = First len(queued) = 0 no sent
+  phase = Retiring, sender = First, len(queued) = 0, no sent
 }
 reachable ReusedTicketDelivers { Second.delivered = Second }
 leads_to SealedEventuallyReleases

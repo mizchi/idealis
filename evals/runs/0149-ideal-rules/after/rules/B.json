@@ -1,0 +1,10 @@
+{
+  "R1": { "answer": "unreachable", "reason": "guard の `not used k not in keys` は `not used` と `k not in keys` の2条件（チートシート「条件と代入の区切り」の `not offline request in pending` の例）。add は used を true にするので1回しか実行できず、鍵は1本しか入らない。" },
+  "R2": { "answer": "violated", "reason": "チートシート「公平性」の toggle/serve の例と同じモデル。serve は open の間だけ有効で、toggle だけが起き続ける実行に weak serve は効かない。" },
+  "R3": { "answer": "holds", "reason": "同じ例で strong serve にすると、weak toggle により有効になる機会が繰り返し来るので serve がいずれ起きる、と書かれている。" },
+  "R4": { "answer": "reachable", "reason": "参照評価器は steps を読まず到達できる状態をすべて探す（チートシート「scope steps が効く検査器」）。next を5回で S5 に着く。" },
+  "R5": { "answer": "unreachable", "reason": "SAT は scope steps = 3 を使い、3状態＝操作2回までなので S2 までしか届かない。上限内での未発見で coverage は bounded（チュートリアル「検査して、反例を読む」、チートシート「scope steps が効く検査器」）。" },
+  "R6": { "answer": "holds", "reason": "tag が Blue のときの mark は Blue と Red の2値になり lone に反するので、その1歩は transition を評価しない。relabel で Red にした後の mark は既にある組を足すだけで tag は変わらない（チートシート「宣言に反する更新」と `+` の規則）。参照評価器なので declaration_violation が付く。" },
+  "R7": { "answer": "holds", "reason": "lone に反する状態には invariant を評価せず、その先も探索しないので、評価される状態はすべて1値（チートシート「宣言に反する更新」）。" },
+  "R8": { "answer": "b", "reason": "判定は holds のままで、explicit と SAT の判定には declaration_violation が付かないと書かれている（チートシート「宣言に反する更新」）。終了コード 0 は「--expect holds は終了コード 0 で通る」から。終了コードの一覧自体は読める資料になく、1 と 3 の意味は選択肢からの推測。" }
+}

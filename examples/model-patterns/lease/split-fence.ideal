@@ -9,29 +9,39 @@ var confirmed: one Bool
 var online: one Bool
 
 init {
-  active = Old no prepared floor = Old no written
-  confirmed = false online = true
+  active = Old, no prepared, floor = Old, no written
+  confirmed = false, online = true
 }
 
 behavior prepare() {
-  guard { online active = Old }
-  update { active = none prepared = New }
+  guard { online, active = Old }
+  update {
+    active = none
+    prepared = New
+  }
 }
 behavior install() {
-  guard { online prepared = New }
+  guard { online, prepared = New }
   update { floor = New }
 }
 behavior confirm() {
-  guard { online prepared = New floor = New }
+  guard { online, prepared = New, floor = New }
   update { confirmed = true }
 }
 behavior activate() {
-  guard { online prepared = New confirmed }
-  update { active = prepared prepared = none confirmed = false }
+  guard { online, prepared = New, confirmed }
+  update {
+    active = prepared
+    prepared = none
+    confirmed = false
+  }
 }
 behavior stop() {
-  guard { online some prepared }
-  update { online = false confirmed = false }
+  guard { online, some prepared }
+  update {
+    online = false
+    confirmed = false
+  }
 }
 behavior restart() {
   guard { not online }
@@ -51,6 +61,6 @@ transition OldWriteCannotChangeNewLease on write {
 }
 transition RetryInstallKeepsData on install { unchanged(written) }
 
-reachable StoppedBeforeInstall { not online prepared = New floor = Old no written }
-reachable StoppedAfterInstall { not online prepared = New floor = New no written }
+reachable StoppedBeforeInstall { not online, prepared = New, floor = Old, no written }
+reachable StoppedAfterInstall { not online, prepared = New, floor = New, no written }
 scope steps = 10

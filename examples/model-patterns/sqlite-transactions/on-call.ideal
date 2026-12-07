@@ -6,10 +6,10 @@ var onDuty: set Doctor
 var basis: Doctor -> set Doctor
 var outcome: Doctor -> lone Result
 
-init { onDuty = Doctor no basis no outcome }
+init { onDuty = Doctor, no basis, no outcome }
 
 behavior inspect(doctor: Doctor) {
-  guard { doctor in onDuty no doctor.basis, (no doctor.outcome or doctor.outcome = Conflict) }
+  guard { doctor in onDuty, no doctor.basis, (no doctor.outcome or doctor.outcome = Conflict) }
   update { basis = basis + (doctor -> onDuty) }
 }
 

@@ -10,7 +10,7 @@ var pending: Part -> lone Reply
 var cachedTag: lone Tag
 var stored: Part -> lone Tag
 
-init { origin = Old no pending no cachedTag no stored }
+init { origin = Old, no pending, no cachedTag, no stored }
 
 behavior replace() {
   guard { origin = Old }
@@ -49,12 +49,12 @@ transition MismatchedPartialPreservesCache on accept {
 transition FullReplacesBothParts on accept {
   before(part.pending.status) = Full implies after(stored) = Part -> before(part.pending.tag)
 }
-reachable OldHeadStored { origin = Old Head.stored = Old no Tail.stored no pending }
+reachable OldHeadStored { origin = Old, Head.stored = Old, no Tail.stored, no pending }
 reachable NewPartialWaiting {
-  Head.stored = Old no Tail.stored Tail.pending = Reply { tag: New, status: Partial }
+  Head.stored = Old, no Tail.stored, Tail.pending = Reply { tag: New, status: Partial }
 }
 reachable NewFullAndOldPartialWaiting {
-  Head.stored = Old no Tail.stored
+  Head.stored = Old, no Tail.stored
   Head.pending = Reply { tag: Old, status: Partial }
   Tail.pending = Reply { tag: New, status: Full }
 }

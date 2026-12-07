@@ -1,0 +1,14 @@
+{
+  "Q1": { "answer": "holds", "reason": "初回の deliver で effects と receipts が同時に入り、受付済みなら if の then 枝で effects をそのまま保つので request.effects は変わらない。transition は deliver の前後だけを見ると読んだ。" },
+  "Q2": { "answer": "reachable", "reason": "deliver(First) で receipts と replies に入り、loseResponse(First) で replies から消える2手で到達する。steps = 6 に収まる。" },
+  "Q3": { "answer": "holds", "reason": "受付済みの要求には既に request -> Posted があり、集合の和なので同じ組を足しても関係は変わらない。'+' が追加ではなく和集合だという点で一瞬迷った。" },
+  "Q4": { "answer": "c", "reason": "再送で request.effects が {Posted, Duplicate} になり lone に反する。チートシートの「多重度は代入先で検査する」と、範囲外の値を Scope 診断として別に報告する記述から (c) と推測したが、違反時に遷移を捨てるのか、性質を violated にするのかは資料に書かれていないので (a)(b) とも迷った。" },
+  "Q5": { "answer": "holds", "reason": "commit は committed と pending に同時に入れ、pending から外す finalize は sent（= 送信済み、delivered に入っている）の要求だけで、delivered は減らないので committed ⊆ pending + delivered が保たれる。" },
+  "Q6": { "answer": "violated", "reason": "crash と restart を繰り返すと send(request) は有効と無効を行き来し、継続して有効にならないので weak では実行が強制されない。crash に公平性の制約がなく無限に起こせる前提で読んだ。" },
+  "Q7": { "answer": "unreachable", "reason": "pending から取り除く操作がなくなり、delivered = Request には両方の commit が必要なので pending は空にならない。steps 内かどうかに関係なく到達しないと読んだ。" },
+  "Q8": { "answer": "holds", "reason": "pending で未配信の要求は sent にも入っていない（sent ⊆ delivered）ので、crash が sent を消すかどうかは無関係。weak restart で必ず復帰し、send(request) が繰り返し有効になるので strong send(*) で実行される。" },
+  "Q9": { "answer": "holds", "reason": "Heavy が先頭の間は FIFO で他は grant できず、Owner は再取得できないので、weak release で保持者が返し、空きが2つになると grant(Heavy) が継続して有効になり weak grant(*) で実行される。" },
+  "Q10": { "answer": "violated", "reason": "grant に公平性がないので、Heavy が先頭で空きが2つでも grant せずに留まり続ける（または他の操作だけ続ける）実行が許される。チュートリアルの with {} の反例と同じ形と読んだ。" },
+  "Q11": { "answer": "violated", "reason": "enqueue Heavy, grant Heavy（空きの Right だけを取る）, enqueue Light, grant Light で、空きがないので else 枝の Right が選ばれ、Right の保持者が Heavy と Light の2人になる。" },
+  "Q12": { "answer": "reachable", "reason": "初期状態で Owner が Left を持ち空きは Right の1つ。enqueue Heavy, enqueue Light の2手で Heavy が先頭、Light が列内、空き1つになり、Heavy は重み2なので grant できず状態が保たれる。" }
+}

@@ -8,7 +8,7 @@ var pinned: one Nat
 var online: one Bool
 var result: one Result
 
-init { floor = 1 pinned = 1 online result = Waiting }
+init { floor = 1, pinned = 1, online, result = Waiting }
 
 behavior outage() { guard { online } update { online = false } }
 behavior restore() { guard { not online } update { online = true } }
@@ -25,7 +25,10 @@ behavior probe() {
 }
 behavior restart() {
   guard { result = Expired }
-  update { pinned = head result = Waiting }
+  update {
+    pinned = head
+    result = Waiting
+  }
 }
 
 invariant PinDoesNotExceedHead { pinned <= head }
@@ -40,7 +43,7 @@ transition OfflineRetainedPinCanRetry on probe {
 transition RestartDiscardsTheOldRead on restart {
   before(result) = Expired after(pinned) = before(head) after(result) = Waiting
 }
-reachable TemporaryFailure { result = Retry floor = 1 not online }
-reachable PrunedWhilePinned { result = Expired pinned = 1 floor = 2 }
-reachable RestartedWithNotice { pinned = 2 result = Delivered }
+reachable TemporaryFailure { result = Retry, floor = 1, not online }
+reachable PrunedWhilePinned { result = Expired, pinned = 1, floor = 2 }
+reachable RestartedWithNotice { pinned = 2, result = Delivered }
 scope Int = 1..2, steps = 8

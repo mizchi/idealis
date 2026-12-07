@@ -8,7 +8,7 @@ var workerView: lone Byte
 var inFlight: lone Byte
 var returned: lone Byte
 
-init { stage = AtHost original = Initial no workerView no inFlight no returned }
+init { stage = AtHost, original = Initial, no workerView, no inFlight, no returned }
 
 behavior send() {
   guard { stage = AtHost }
@@ -47,7 +47,7 @@ transition ReturnTransferDetachesWorker on sendBack { no after(workerView) and a
 transition ReceiveMakesFreshHandle on acceptAtHost { after(returned) = before(inFlight) and unchanged(original) }
 transition EditingReturnedBytesDoesNotReviveOldHandles on editAtHost { unchanged(original) and unchanged(workerView) }
 
-reachable ReturnedUpdated { stage = Returned returned = Updated }
-reachable NewHandleWasEdited { stage = Returned returned = Final }
+reachable ReturnedUpdated { stage = Returned, returned = Updated }
+reachable NewHandleWasEdited { stage = Returned, returned = Final }
 
 scope steps = 7

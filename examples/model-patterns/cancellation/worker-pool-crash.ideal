@@ -9,12 +9,12 @@ var jobs: Job -> one Status
 var started: set Job
 
 init {
-  live = Original slot = Active
+  live = Original, slot = Active
   jobs = (Active -> Running) + (Waiting -> Queued)
   started = Active
 }
 behavior crash() {
-  guard { live = Original slot = Active }
+  guard { live = Original, slot = Active }
   update {
     live = none
     slot = none
@@ -36,8 +36,11 @@ behavior startWaiting() {
   }
 }
 behavior finish() {
-  guard { some live slot = Waiting }
-  update { slot = none jobs = jobs ++ Waiting -> Done }
+  guard { some live, slot = Waiting }
+  update {
+    slot = none
+    jobs = jobs ++ Waiting -> Done
+  }
 }
 
 transition CrashReportsFailure on crash {
@@ -48,7 +51,7 @@ transition CrashFreesTheSlot on crash {
 }
 invariant RunningJobOwnsTheSlot { jobs.Running = slot }
 invariant NoWorkerMeansNoAssignedJob { no live implies no slot }
-reachable CrashWasObserved { no live Active.jobs = Failed Waiting.jobs = Queued }
+reachable CrashWasObserved { no live, Active.jobs = Failed, Waiting.jobs = Queued }
 leads_to QueuedWorkSurvivesOriginalCrash
   with { weak replace weak startWaiting weak finish }
   { Active.jobs = Failed } { Waiting.jobs = Done }

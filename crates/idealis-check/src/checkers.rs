@@ -59,7 +59,7 @@ fn finite_answer(
             .expect("a question of the model")
             .outcome
     };
-    let (verdict, depth) = match outcome {
+    let (mut verdict, depth) = match outcome {
         Outcome::Empty => (Verdict::Empty, None),
         Outcome::Holds => (Verdict::Holds, None),
         Outcome::Violated { depth } => (Verdict::Violated, Some(depth)),
@@ -67,15 +67,33 @@ fn finite_answer(
         Outcome::Unreachable => (Verdict::Unreachable, None),
         Outcome::Unknown => (Verdict::Unknown, None),
     };
+    let mut diagnostics = if verdict == Verdict::Unknown {
+        crate::reference_diagnostics(report.scope, report.stop.as_ref())
+    } else {
+        Vec::new()
+    };
+    // A step that breaks a declared multiplicity is neither explored nor
+    // checked by transition properties, so every other answer says so, and
+    // a negative answer does not cover the states after it (plan 0150).
+    if let Outcome::Violated { depth } = report.declarations
+        && !is_declared_check(&question.name)
+    {
+        if matches!(verdict, Verdict::Holds | Verdict::Unreachable) {
+            verdict = Verdict::Unknown;
+        }
+        diagnostics.push(crate::Diagnostic::DeclarationViolation { depth: Some(depth) });
+    }
     Answer {
         depth,
-        diagnostics: if verdict == Verdict::Unknown {
-            crate::reference_diagnostics(report.scope, report.stop.as_ref())
-        } else {
-            Vec::new()
-        },
+        diagnostics,
         ..answer(checker, question, Coverage::Complete, verdict)
     }
+}
+
+/// The built-in questions about declarations and the scope, which a broken
+/// declaration does not make unknown.
+fn is_declared_check(name: &str) -> bool {
+    name == idealis_model::DECLARATIONS || name == idealis_model::SCOPE
 }
 
 /// The rprob finite state explorer and its temporal graph search.
@@ -255,6 +273,32 @@ impl Explicit {
                 });
             }
         }
+        // Nor does it cover the states after an update that breaks a
+        // declaration: the lowering does not explore them (plan 0150).
+        if model.has_declarations()
+            && !is_declared_check(&question.name)
+            && matches!(verdict, Verdict::Holds | Verdict::Unreachable)
+        {
+            let declared = Question {
+                name: idealis_model::DECLARATIONS.to_owned(),
+                kind: Kind::Invariant,
+            };
+            let broken = self.answer(model, &declared, budget);
+            if broken.verdict != Verdict::Holds {
+                verdict = Verdict::Unknown;
+                diagnostics = if broken.verdict == Verdict::Violated {
+                    vec![Diagnostic::DeclarationViolation {
+                        depth: broken.depth,
+                    }]
+                } else {
+                    broken.diagnostics
+                };
+                detail = Some(match broken.verdict {
+                    Verdict::Violated => "an update breaks a declaration".to_owned(),
+                    other => format!("the Declarations check is {other:?}"),
+                });
+            }
+        }
         let lasso = result
             .violation
             .filter(|trace| question.kind == Kind::Temporal && trace.loop_start.is_some())
@@ -346,19 +390,25 @@ impl Checker for Sat {
             Ok(analysis) => analysis,
             Err(error) => return failed(error),
         };
-        let verdict = match analysis.status {
+        // A check of Declarations in the same scope, charged to the
+        // original allowance.
+        let remaining = budget.sat.saturating_sub(analysis.stats.work);
+        let mut declared = None;
+        let mut verdict = match analysis.status {
             ralloy::Status::Counterexample => Verdict::Violated,
             ralloy::Status::NoCounterexample => Verdict::Holds,
             ralloy::Status::Instance => Verdict::Reachable,
             ralloy::Status::NoInstance if question.kind == Kind::Reachable => {
                 // An Alloy run can be unsatisfiable because its goal or the
                 // base model is empty. A check of Declarations distinguishes
-                // these cases in the same scope, for both legal and broken
-                // traces. Charge the extra query to the original allowance.
-                let remaining = budget.sat.saturating_sub(analysis.stats.work);
+                // these cases, for both legal and broken traces.
                 match analyze(idealis_model::DECLARATIONS, remaining).map(|base| base.status) {
                     Ok(ralloy::Status::NoInstance) => Verdict::Empty,
-                    Ok(ralloy::Status::Counterexample | ralloy::Status::NoCounterexample) => {
+                    Ok(
+                        status
+                        @ (ralloy::Status::Counterexample | ralloy::Status::NoCounterexample),
+                    ) => {
+                        declared = Some(status);
                         Verdict::Unreachable
                     }
                     Ok(ralloy::Status::Unknown) => Verdict::Unknown,
@@ -371,11 +421,39 @@ impl Checker for Sat {
             ralloy::Status::NoInstance => Verdict::Empty,
             ralloy::Status::Unknown => Verdict::Unknown,
         };
-        let diagnostics = if verdict == Verdict::Unknown {
+        let mut diagnostics = if verdict == Verdict::Unknown {
             vec![Diagnostic::budget("work")]
         } else {
             Vec::new()
         };
+        // Traces stop at an update that breaks a declaration, so a negative
+        // answer does not cover the states after it (plan 0150).
+        if model.has_declarations()
+            && !is_declared_check(&question.name)
+            && matches!(verdict, Verdict::Holds | Verdict::Unreachable)
+        {
+            let status = match declared {
+                Some(status) => status,
+                None => match analyze(idealis_model::DECLARATIONS, remaining) {
+                    Ok(base) => base.status,
+                    Err(error) => return failed(error),
+                },
+            };
+            match status {
+                ralloy::Status::NoCounterexample => {}
+                ralloy::Status::Counterexample => {
+                    verdict = Verdict::Unknown;
+                    diagnostics = vec![Diagnostic::DeclarationViolation { depth: None }];
+                }
+                ralloy::Status::Unknown => {
+                    verdict = Verdict::Unknown;
+                    diagnostics = vec![Diagnostic::budget("work")];
+                }
+                other => {
+                    return failed(format!("unexpected Alloy Declarations result {other:?}"));
+                }
+            }
+        }
         Answer {
             diagnostics,
             ..answer(self.name(), question, coverage, verdict)

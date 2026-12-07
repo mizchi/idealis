@@ -37,11 +37,25 @@ fn auto_meets_every_claim_and_all_agree() {
                     .unwrap();
                 assert_eq!(auto.answers.len(), 1);
                 assert_eq!(auto.answers[0].checker, "reference", "{path} {check}");
-                assert_eq!(
-                    word(&auto.answers[0].verdict),
-                    claim["expect"],
-                    "{path} {check}"
-                );
+                // A claim's verdict is the lowerings' (tests/engines.rs in
+                // idealis-model). When an update breaks a declaration, the
+                // checks do not cover the states after it, so a negative
+                // answer is unknown (plan 0150).
+                let broken = idealis_check::check(
+                    &model,
+                    idealis_model::DECLARATIONS,
+                    &Selection::Auto,
+                    Budget::default(),
+                )
+                .unwrap()
+                .answers[0]
+                    .verdict
+                    == Verdict::Violated;
+                let expected = match claim["expect"].as_str().unwrap() {
+                    "holds" | "unreachable" if broken => "unknown",
+                    expected => expected,
+                };
+                assert_eq!(word(&auto.answers[0].verdict), expected, "{path} {check}");
                 let all = idealis_check::check(&model, check, &Selection::All, Budget::default())
                     .unwrap();
                 assert_eq!(all.answers.len(), 4, "{path} {check}");
@@ -511,7 +525,8 @@ scope steps = 2";
         (&empty, Verdict::Empty),
         (&no_config, Verdict::Empty),
         (&reached, Verdict::Reachable),
-        (broken, Verdict::Unreachable),
+        // A broken declaration leaves the goal unknown, not empty (plan 0150).
+        (broken, Verdict::Unknown),
     ] {
         let model = idealis_model::parse(source).unwrap();
         for checker in ["reference", "explicit", "sat", "rprob"] {

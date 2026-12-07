@@ -10,26 +10,35 @@ var result: one Result
 var proof: lone Version
 var scanned: one Bool
 
-init { not finished current = Original versions = Original no observed result = Unknown no proof not scanned }
+init { not finished, current = Original, versions = Original, no observed, result = Unknown, no proof, not scanned }
 
 behavior finish(committed: Bool) {
   guard { not finished }
   update {
     finished = true
-    if { committed } then { current = Mine versions = versions + Mine }
+    if { committed } then {
+      current = Mine
+      versions = versions + Mine
+    }
   }
 }
 
 behavior overwrite() {
-  guard { finished Other not in versions }
-  update { current = Other versions = versions + Other }
+  guard { finished, Other not in versions }
+  update {
+    current = Other
+    versions = versions + Other
+  }
 }
 
 behavior readCurrent() {
   guard { finished }
   update {
     observed = current
-    if { current = Mine } then { result = Confirmed proof = current }
+    if { current = Mine } then {
+      result = Confirmed
+      proof = current
+    }
   }
 }
 
@@ -37,7 +46,10 @@ behavior scanHistory() {
   guard { some observed }
   update {
     scanned = true
-    if { Mine in versions } then { result = Confirmed proof = Mine }
+    if { Mine in versions } then {
+      result = Confirmed
+      proof = Mine
+    }
   }
 }
 
@@ -51,10 +63,10 @@ transition MissingVersionDoesNotSettle on scanHistory {
   Mine not in before(versions) implies unchanged(result) and unchanged(proof)
 }
 
-reachable OverwrittenAfterCommit { observed = Other Mine in versions result = Unknown }
-reachable OverwrittenWithoutCommit { observed = Other Mine not in versions result = Unknown }
-reachable HistoricalConfirmation { observed = Other proof = Mine result = Confirmed }
-reachable LatestObservation { observed = Other not scanned }
-reachable HistoryObservation { observed = Other scanned }
+reachable OverwrittenAfterCommit { observed = Other, Mine in versions, result = Unknown }
+reachable OverwrittenWithoutCommit { observed = Other, Mine not in versions, result = Unknown }
+reachable HistoricalConfirmation { observed = Other, proof = Mine, result = Confirmed }
+reachable LatestObservation { observed = Other, not scanned }
+reachable HistoryObservation { observed = Other, scanned }
 
 scope steps = 6

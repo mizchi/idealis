@@ -12,8 +12,8 @@ var effects: one Nat
 var reply: lone Reply
 
 init {
-  active = Old not sealed not closed
-  no receipts no applied effects = 0 no reply
+  active = Old, not sealed, not closed
+  no receipts, no applied, effects = 0, no reply
 }
 
 behavior rotate() {
@@ -27,7 +27,7 @@ behavior seal() {
 }
 
 behavior collect() {
-  guard { active = New sealed not closed }
+  guard { active = New, sealed, not closed }
   update {
     if { Old.receipts = Sequence } then {
       closed = true

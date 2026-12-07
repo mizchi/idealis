@@ -16,7 +16,7 @@ init {
 }
 
 behavior place(order: Order, amount: Amount) {
-  guard { is(order.payment, Unplaced) amount.units > 0 }
+  guard { is(order.payment, Unplaced), amount.units > 0 }
   update {
     requested = requested ++ order -> amount
     payment = payment ++ order -> Pending()

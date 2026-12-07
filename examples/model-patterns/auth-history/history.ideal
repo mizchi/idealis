@@ -11,7 +11,7 @@ derive screen = if { current = Account and not signedIn } then SignIn else curre
 
 init {
   history = History[Home]
-  cursor = 0 current = Home signedIn = false
+  cursor = 0, current = Home, signedIn = false
 }
 behavior signIn() {
   update { signedIn = true }
@@ -50,5 +50,5 @@ transition ChangedHistoryKeepsPrefix {
     after(history) = append(before(take(history, cursor + 1)), after(current))
   }
 }
-reachable SignedOutAccountInHistory { current = Account screen = SignIn len(history) = 3 }
+reachable SignedOutAccountInHistory { current = Account, screen = SignIn, len(history) = 3 }
 scope Int = 0..3, steps = 12

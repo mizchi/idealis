@@ -13,8 +13,8 @@ var snapshots: one Snapshots
 derive latest = (at(names, 0) -> 0) ++ (at(names, 1) -> 1) ++ (at(names, 2) -> 2)
 
 init {
-  not active local = Original committed = Original
-  names = Names[] snapshots = Snapshots[]
+  not active, local = Original, committed = Original
+  names = Names[], snapshots = Snapshots[]
 }
 
 behavior begin() {
@@ -26,11 +26,14 @@ behavior write(value: Value) {
   update { local = value }
 }
 behavior mark(label: Label) {
-  guard { active len(names) < 3 }
-  update { names = append(names, label) snapshots = append(snapshots, local) }
+  guard { active, len(names) < 3 }
+  update {
+    names = append(names, label)
+    snapshots = append(snapshots, local)
+  }
 }
 behavior rewind(label: Label) {
-  guard { active one label.latest }
+  guard { active, one label.latest }
   update {
     let index = label.latest
     local = at(snapshots, index)
@@ -39,7 +42,7 @@ behavior rewind(label: Label) {
   }
 }
 behavior release(label: Label) {
-  guard { active one label.latest }
+  guard { active, one label.latest }
   update {
     let index = label.latest
     names = take(names, index)
@@ -49,7 +52,10 @@ behavior release(label: Label) {
 behavior abort() {
   guard { active }
   update {
-    active = false local = committed names = Names[] snapshots = Snapshots[]
+    active = false
+    local = committed
+    names = Names[]
+    snapshots = Snapshots[]
   }
 }
 
@@ -63,8 +69,8 @@ transition ReleaseRemovesThroughTheMostRecentMatch on release {
     after(names) = Names[Outer] and unchanged(local) and unchanged(committed)
 }
 reachable ShadowedMarkUnderOtherName {
-  names = Names[Outer, Outer, Inner] snapshots = Snapshots[Original, Staged, Original]
-  local = Original committed = Original
+  names = Names[Outer, Outer, Inner], snapshots = Snapshots[Original, Staged, Original]
+  local = Original, committed = Original
 }
 
 scope Int = 0..3, steps = 9

@@ -9,20 +9,20 @@ var reader: one ReaderPhase
 var body: Field -> one Ticket
 var copy: Field -> lone Ticket
 
-init { slot = Published reader = Idle body = Field -> Old no copy }
+init { slot = Published, reader = Idle, body = Field -> Old, no copy }
 
 behavior pin() {
-  guard { slot = Published reader = Idle }
+  guard { slot = Published, reader = Idle }
   update { slot = Held reader = Copying }
 }
 
 behavior copyPart(field: Field) {
-  guard { reader = Copying no field.copy }
+  guard { reader = Copying, no field.copy }
   update { copy = copy + (field -> field.body) }
 }
 
 behavior finish() {
-  guard { reader = Copying no (Field - copy.Ticket) }
+  guard { reader = Copying, no (Field - copy.Ticket) }
   update {
     reader = Returned
     if { slot = Held } then { slot = Free }
@@ -43,7 +43,7 @@ transition ProducerDoesNotTouchHeldSlot on tryReuse {
   before(slot) = Held implies unchanged(slot) and unchanged(body)
 }
 
-reachable PausedAfterHeader { slot = Held reader = Copying Header.copy = Old no Data.copy }
-reachable ReusedAfterReturning { slot = Refilled reader = Returned copy = Field -> Old }
+reachable PausedAfterHeader { slot = Held, reader = Copying, Header.copy = Old, no Data.copy }
+reachable ReusedAfterReturning { slot = Refilled, reader = Returned, copy = Field -> Old }
 
 scope steps = 7

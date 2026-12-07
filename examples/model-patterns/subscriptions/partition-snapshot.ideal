@@ -17,7 +17,7 @@ var decision: one Decision
 init {
   head = (Orders -> One) + ((Payments + Audit) -> Zero)
   cursor = Partition -> Zero
-  no captured no buffered decision = Waiting
+  no captured, no buffered, decision = Waiting
 }
 
 behavior append(partition: Partition) {
@@ -30,7 +30,7 @@ behavior append(partition: Partition) {
 }
 
 behavior capture(partition: Partition) {
-  guard { decision != Accepted no partition.captured }
+  guard { decision != Accepted, no partition.captured }
   update { captured = captured ++ partition -> partition.head }
 }
 
@@ -88,12 +88,12 @@ transition PublishKeepsBufferedSuffix on publish {
       after(p.buffered) = before(p.buffered & reachableFrom(p.captured.next, next))
 }
 reachable InconsistentCut {
-  Orders.captured = One Payments.captured = One Audit.captured = Zero
-  Audit.head = Zero decision = Waiting no buffered
+  Orders.captured = One, Payments.captured = One, Audit.captured = Zero
+  Audit.head = Zero, decision = Waiting, no buffered
 }
 reachable DifferentOffsetsWithBufferedSuffix {
-  Orders.captured = Two Payments.captured = Zero Audit.captured = Zero
-  Orders.buffered = One Payments.buffered = One Audit.buffered = Three
+  Orders.captured = Two, Payments.captured = Zero, Audit.captured = Zero
+  Orders.buffered = One, Payments.buffered = One, Audit.buffered = Three
   decision = Waiting
 }
 scope steps = 13

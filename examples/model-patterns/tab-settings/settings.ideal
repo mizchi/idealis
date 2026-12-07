@@ -8,7 +8,7 @@ var value: one Setting
 var loaded: Tab -> lone Nat
 var responses: Tab -> lone Response
 
-init { version = 0 value = Default no loaded no responses }
+init { version = 0, value = Default, no loaded, no responses }
 
 behavior load(tab: Tab) {
   update {
@@ -44,5 +44,5 @@ transition LoadKeepsOtherTab on load {
   all other: Tab | other != tab implies unchanged(other.loaded)
 }
 reachable CanRejectStale { Conflict in Tab.responses }
-reachable CanSaveDarkAtSecondVersion { version = 2 value = Dark }
+reachable CanSaveDarkAtSecondVersion { version = 2, value = Dark }
 scope Int = 0..3, steps = 8

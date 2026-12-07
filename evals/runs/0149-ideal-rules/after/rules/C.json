@@ -1,0 +1,10 @@
+{
+  "R1": { "answer": "unreachable", "reason": "`not used k not in keys` は `not used` と `k not in keys` の2条件（チートシート「条件と代入の区切り」の `not offline request in pending` の例）。最初の add で used = true になり2本目は追加できない。" },
+  "R2": { "answer": "violated", "reason": "チートシート「公平性」の toggle/serve の例そのもの。serve は open のときだけ有効でずっと有効ではないので weak serve は効かず、toggle だけが起き続ける実行が反例。" },
+  "R3": { "answer": "holds", "reason": "同じ例で strong serve にすると、weak toggle により有効になる機会が繰り返しあるので serve がいずれ起きる、と資料に明記されている。" },
+  "R4": { "answer": "reachable", "reason": "参照評価器は steps を読まず到達できる状態をすべて探す（チートシート「scope steps が効く検査器」）。S5 は next 5回で到達する。" },
+  "R5": { "answer": "unreachable", "reason": "SAT は steps=3（初期状態を含む3状態=2手）までで S2 までしか届かない。coverage は bounded（チートシート「scope steps が効く検査器」「判定の語」）。" },
+  "R6": { "answer": "holds", "reason": "tag が I1 -> Blue のときの mark は lone に反し、その1歩は transition を評価しない。I1 -> Red のときの mark は関係を変えないので unchanged(tag) が成立する（チートシート「宣言に反する更新」と `+` の説明）。declaration_violation の診断付き。" },
+  "R7": { "answer": "holds", "reason": "lone に反する状態では invariant を評価しないので、評価される状態はすべて1ラベル（チートシート「宣言に反する更新」）。診断は付くが判定は holds。" },
+  "R8": { "answer": "b", "reason": "explicit の判定には declaration_violation が付かず、判定 holds は変わらない（チートシート「宣言に反する更新」）。--expect 一致で終了コード 0 という点は idealis-check README を読めないため選択肢からの推測。" }
+}

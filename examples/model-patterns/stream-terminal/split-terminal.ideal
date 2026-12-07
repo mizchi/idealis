@@ -16,10 +16,10 @@ var sealed: lone Boundary
 var announced: lone Boundary
 var ended: one Bool
 
-init { no sent no arrived no applied no sealed no announced not ended }
+init { no sent, no arrived, no applied, no sealed, no announced, not ended }
 
 behavior send(chunk: Chunk) {
-  guard { no sealed chunk not in sent chunk.predecessor in sent }
+  guard { no sealed, chunk not in sent, chunk.predecessor in sent }
   update { sent = sent + chunk }
 }
 
@@ -36,7 +36,7 @@ behavior receiveData(chunk: Chunk) {
 }
 
 behavior receiveClose() {
-  guard { some sealed no announced }
+  guard { some sealed, no announced }
   update { announced = sealed }
 }
 
@@ -46,14 +46,14 @@ behavior applyChunk(chunk: Chunk) {
 }
 
 behavior finish() {
-  guard { some announced not ended }
+  guard { some announced, not ended }
   update { if { announced.required in applied } then { ended = true } }
 }
 
 invariant AppliedIsAPrefix { Second in applied implies First in applied }
 invariant EndCoversEverySentChunk { ended implies sent in applied }
-reachable ControlAndSecondOvertakeFirst { announced = Two arrived = Second no applied not ended }
-reachable EmptyEnds { ended no sent }
+reachable ControlAndSecondOvertakeFirst { announced = Two, arrived = Second, no applied, not ended }
+reachable EmptyEnds { ended, no sent }
 leads_to EndEventuallyFollowsTheSeal
   with { weak receiveData(*) weak receiveClose weak applyChunk(*) weak finish }
   { some sealed } { ended }

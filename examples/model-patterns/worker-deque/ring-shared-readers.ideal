@@ -13,7 +13,7 @@ var finished: set Reader
 var payload: one Ticket
 var copies: Reader -> lone Ticket
 
-init { pins = Reader refs = Two payload = Old no stopped no finished no copies }
+init { pins = Reader, refs = Two, payload = Old, no stopped, no finished, no copies }
 
 behavior stop(reader: Reader) {
   guard { reader not in stopped + finished }
@@ -28,12 +28,12 @@ behavior reclaim(reader: Reader) {
 }
 
 behavior copy(reader: Reader) {
-  guard { reader not in stopped + finished no reader.copies }
+  guard { reader not in stopped + finished, no reader.copies }
   update { copies = copies + (reader -> payload) }
 }
 
 behavior finish(reader: Reader) {
-  guard { reader not in stopped + finished some reader.copies }
+  guard { reader not in stopped + finished, some reader.copies }
   update {
     finished = finished + reader
     if { reader in pins } then { pins = pins - reader refs = refs.lower }
@@ -56,8 +56,8 @@ transition RepeatedReclaimIsNoOp on reclaim {
 }
 transition ReuseRequiresNoPins on tryReuse { some before(pins) implies unchanged(payload) }
 
-reachable FirstStoppedWithBothPins { stopped = First pins = Reader refs = Two }
-reachable SecondReadsAfterFirstReclaimed { stopped = First pins = Second Second.copies = Old }
-reachable ReusedAfterLastReference { payload = Next no pins }
+reachable FirstStoppedWithBothPins { stopped = First, pins = Reader, refs = Two }
+reachable SecondReadsAfterFirstReclaimed { stopped = First, pins = Second, Second.copies = Old }
+reachable ReusedAfterLastReference { payload = Next, no pins }
 
 scope steps = 8

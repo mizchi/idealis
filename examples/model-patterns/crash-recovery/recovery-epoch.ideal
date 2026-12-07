@@ -13,12 +13,12 @@ var pending: lone AttemptKey
 var accepted: lone Process
 
 init {
-  active = FirstProcess generation = FirstBoot
-  no broker no consumed no pending no accepted
+  active = FirstProcess, generation = FirstBoot
+  no broker, no consumed, no pending, no accepted
 }
 
 behavior request() {
-  guard { some active no active.broker }
+  guard { some active, no active.broker }
   update {
     let key = AttemptKey { generation: generation, slot: FirstSlot }
     pending = key
@@ -27,19 +27,26 @@ behavior request() {
 }
 
 behavior crash() {
-  guard { active = FirstProcess some pending }
-  update { active = none pending = none accepted = none }
+  guard { active = FirstProcess, some pending }
+  update {
+    active = none
+    pending = none
+    accepted = none
+  }
 }
 
 behavior restart() {
   guard { no active }
-  update { active = SecondProcess generation = SecondBoot }
+  update {
+    active = SecondProcess
+    generation = SecondBoot
+  }
 }
 
 derive outstanding = keys(broker) - consumed
 
 behavior deliver(origin: Process) {
-  guard { some active origin in outstanding }
+  guard { some active, origin in outstanding }
   update {
     consumed = consumed + origin
     if { some pending and pending = origin.broker } then {

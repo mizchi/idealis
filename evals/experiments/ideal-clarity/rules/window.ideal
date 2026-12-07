@@ -1,0 +1,15 @@
+model Window
+var open: one Bool
+var waiting: one Bool
+init { open = false waiting = true }
+
+behavior toggle() {
+  update { open = if { open } then false else true }
+}
+behavior serve() {
+  guard { open waiting }
+  update { waiting = false }
+}
+
+leads_to ServedWeak with { weak toggle weak serve } { waiting } { not waiting }
+leads_to ServedStrong with { weak toggle strong serve } { waiting } { not waiting }

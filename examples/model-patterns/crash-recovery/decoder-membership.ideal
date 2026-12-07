@@ -21,8 +21,8 @@ derive unread = sent - decoded - dropped
 
 init {
   live = (Primary -> Original) + (Hedge -> Secondary)
-  phase = Idle no cohort no stopped no sent no taken no sealed no promised
-  no decoded no dropped not replacementDecoded
+  phase = Idle, no cohort, no stopped, no sent, no taken, no sealed, no promised
+  no decoded, no dropped, not replacementDecoded
 }
 
 behavior begin() {
@@ -31,7 +31,7 @@ behavior begin() {
 }
 
 behavior replace() {
-  guard { phase = Draining Primary.live = Original }
+  guard { phase = Draining, Primary.live = Original }
   update { live = live ++ (Primary -> Replacement) }
 }
 
@@ -74,7 +74,7 @@ behavior retire() {
 }
 
 behavior takeReplacement() {
-  guard { Primary.live = Replacement not replacementDecoded }
+  guard { Primary.live = Replacement, not replacementDecoded }
   update { replacementDecoded = true }
 }
 

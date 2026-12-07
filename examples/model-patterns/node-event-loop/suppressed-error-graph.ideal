@@ -11,7 +11,7 @@ var suppressed: Wrapper -> lone ErrorNode
 derive edges = primary + suppressed
 derive reachableErrors = reachableFrom(root, edges)
 
-init { no root no primary no suppressed }
+init { no root, no primary, no suppressed }
 
 behavior unwind(identity: Identity) {
   guard { no root }

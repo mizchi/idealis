@@ -12,13 +12,17 @@ var publishedAt: lone Generation
 var publishedNodes: set Node
 
 init {
-  generation = Old outgoing = Root -> Middle phase = Idle
-  no capturedAt no candidate no publishedAt no publishedNodes
+  generation = Old, outgoing = Root -> Middle, phase = Idle
+  no capturedAt, no candidate, no publishedAt, no publishedNodes
 }
 
 behavior prepare() {
   guard { phase in Idle + Retry }
-  update { capturedAt = generation candidate = reachableFrom(Root, outgoing) phase = Prepared }
+  update {
+    capturedAt = generation
+    candidate = reachableFrom(Root, outgoing)
+    phase = Prepared
+  }
 }
 
 behavior check() {
@@ -28,14 +32,19 @@ behavior check() {
 
 behavior replaceGraph() {
   guard { generation = Old }
-  update { generation = New outgoing = Root -> Target }
+  update {
+    generation = New
+    outgoing = Root -> Target
+  }
 }
 
 behavior publish() {
   guard { phase = Checked }
   update {
     if { capturedAt = generation } then {
-      phase = Done publishedAt = capturedAt publishedNodes = candidate
+      phase = Done
+      publishedAt = capturedAt
+      publishedNodes = candidate
     } else { phase = Retry }
   }
 }
@@ -54,8 +63,8 @@ transition ReplacementPreservesReceipt on replaceGraph {
   unchanged(publishedAt) and unchanged(publishedNodes)
 }
 
-reachable GraphChangedAfterCheck { phase = Checked capturedAt = Old generation = New }
-reachable GraphChangedAfterPublication { publishedAt = Old generation = New }
+reachable GraphChangedAfterCheck { phase = Checked, capturedAt = Old, generation = New }
+reachable GraphChangedAfterPublication { publishedAt = Old, generation = New }
 reachable PublicationForNewGraph { publishedAt = New and Target in publishedNodes }
 
 leads_to CheckedEventuallyResolves

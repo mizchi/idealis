@@ -1,0 +1,8 @@
+
+invariant H_Disjoint { no pending & done }
+reachable H_BothDone { done = Job }
+transition H_WorkMoves on work { j in after(done), j not in after(pending) }
+transition H_WorkNeedsOnline on work { before(online) }
+transition H_SubmitOnlyNew on submit { j not in before(done) }
+transition H_ToggleFlips on toggle { after(online) != before(online) }
+leads_to H_Finish with { strong work(*) weak toggle } { J2 in pending } { J2 in done }

@@ -8,28 +8,28 @@
 
 | やりたいこと                                 | 実行するコマンド                                                                                                                                                                                |
 | -------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| 性質を一つ検査する                           | `idealis-check model.model --question 名前`                                                                                                                                                     |
-| 性質ごとに使える検査器を事前に調べる         | `idealis-check capabilities model.model`。[対応範囲の見方](../idealis-check/README.md#see-available-checkers-before-searching)                                                                  |
-| CI で期待した判定を検査する                  | `idealis-check model.model --question 名前 --expect holds`。[終了コードと探索範囲](../idealis-check/README.md#check-an-expected-verdict-in-ci)                                                  |
-| 操作と引数が一度でも有効になるか調べる       | `idealis-check dead-code model.model --instances 操作名`                                                                                                                                        |
-| モデル全体の操作と更新分岐を点検する         | `idealis-check coverage model.model`。[判定と終了コード](../idealis-check/README.md#audit-reachability-across-a-model)                                                                          |
-| モデル全体の引数の組も点検する               | `idealis-check coverage model.model --instances`。[集計と上限](../idealis-check/README.md#audit-reachability-across-a-model)                                                                    |
-| 完了前に実行できる操作が尽きるか調べる       | `idealis-check deadlock model.model --unless 完了条件`。完了条件は `reachable` の名前。[ロックの例](../idealis-check/README.md#find-a-state-with-no-enabled-operation)                          |
-| 待機確認はできるが状態が進まないか調べる     | `idealis-check deadlock model.model --unless 完了条件 --ignore-stutter`。[再利用バリア](../../examples/model-patterns/worker-barrier/reuse.ideal)                                               |
-| 違反や到達の操作列を取り出す                 | `idealis-check witness model.model 名前`                                                                                                                                                        |
-| 前後条件を満たす操作までの経路を探す         | `idealis-check witness-step model.model 操作名 '前後条件'`。[記述例](../idealis-check/README.md#find-a-step-satisfying-a-predicate)                                                             |
-| 更新の各分岐に到達する経路を調べる           | `idealis-check branches model.model 操作名`。ソースか、分岐マップ付きの IR を使う。[応答の見方](../idealis-check/README.md#find-paths-through-conditional-updates)                              |
-| 操作を実行する前にモデル上の合法性を調べる   | `idealis-check validate model.model input.json`。[入力形式](../idealis-check/README.md#validate-before-running-a-command)                                                                       |
-| 用語、型、テストの境界ケースを得る           | `idealis-check generate model.model glossary`、`typescript`・`rust`・`go`・`moonbit`、`pbt-cases`。[注文・決済の手順](../../examples/model-patterns/checkout/README.md)                         |
+| 性質を一つ検査する                           | `idealis-check model.ideal --question 名前`                                                                                                                                                     |
+| 性質ごとに使える検査器を事前に調べる         | `idealis-check capabilities model.ideal`。[対応範囲の見方](../idealis-check/README.md#see-available-checkers-before-searching)                                                                  |
+| CI で期待した判定を検査する                  | `idealis-check model.ideal --question 名前 --expect holds`。[終了コードと探索範囲](../idealis-check/README.md#check-an-expected-verdict-in-ci)                                                  |
+| 操作と引数が一度でも有効になるか調べる       | `idealis-check dead-code model.ideal --instances 操作名`                                                                                                                                        |
+| モデル全体の操作と更新分岐を点検する         | `idealis-check coverage model.ideal`。[判定と終了コード](../idealis-check/README.md#audit-reachability-across-a-model)                                                                          |
+| モデル全体の引数の組も点検する               | `idealis-check coverage model.ideal --instances`。[集計と上限](../idealis-check/README.md#audit-reachability-across-a-model)                                                                    |
+| 完了前に実行できる操作が尽きるか調べる       | `idealis-check deadlock model.ideal --unless 完了条件`。完了条件は `reachable` の名前。[ロックの例](../idealis-check/README.md#find-a-state-with-no-enabled-operation)                          |
+| 待機確認はできるが状態が進まないか調べる     | `idealis-check deadlock model.ideal --unless 完了条件 --ignore-stutter`。[再利用バリア](../../examples/model-patterns/worker-barrier/reuse.ideal)                                               |
+| 違反や到達の操作列を取り出す                 | `idealis-check witness model.ideal 名前`                                                                                                                                                        |
+| 前後条件を満たす操作までの経路を探す         | `idealis-check witness-step model.ideal 操作名 '前後条件'`。[記述例](../idealis-check/README.md#find-a-step-satisfying-a-predicate)                                                             |
+| 更新の各分岐に到達する経路を調べる           | `idealis-check branches model.ideal 操作名`。ソースか、分岐マップ付きの IR を使う。[応答の見方](../idealis-check/README.md#find-paths-through-conditional-updates)                              |
+| 操作を実行する前にモデル上の合法性を調べる   | `idealis-check validate model.ideal input.json`。[入力形式](../idealis-check/README.md#validate-before-running-a-command)                                                                       |
+| 用語、型、テストの境界ケースを得る           | `idealis-check generate model.ideal glossary`、`typescript`・`rust`・`go`・`moonbit`、`pbt-cases`。[注文・決済の手順](../../examples/model-patterns/checkout/README.md)                         |
 | 実装で観測した途中状態を保存して再照合する   | `idealis-check record-itf` と `idealis-check replay-itf`。[ITF の保存と再生](../../examples/model-patterns/checkout/README.md#itf-ファイルから再照合する)                                       |
-| 同じ到達状態を独立した Lean の命題で検査する | `idealis-check lean-oracle model.model Oracle.lean`。[注文モデルの命題と実行例](../../examples/model-patterns/checkout/README.md#lean-で状態を検査する)                                         |
-| 同じ観測を返す二つの操作列を探す             | `idealis-check observation-pair model.model request.json`。[入力と出力](../idealis-check/README.md#finding-a-pair-of-indistinguishable-snapshots)                                               |
+| 同じ到達状態を独立した Lean の命題で検査する | `idealis-check lean-oracle model.ideal Oracle.lean`。[注文モデルの命題と実行例](../../examples/model-patterns/checkout/README.md#lean-で状態を検査する)                                         |
+| 同じ観測を返す二つの操作列を探す             | `idealis-check observation-pair model.ideal request.json`。[入力と出力](../idealis-check/README.md#finding-a-pair-of-indistinguishable-snapshots)                                               |
 | 内部操作を省いて公開イベントを照合する       | `observation-pair` の要求 JSON に `silent` や条件付きの `emit` を指定する。[通知の例](../idealis-check/README.md#finding-a-pair-of-indistinguishable-snapshots)                                 |
 | 接続する前に部品のポートと操作の型を調べる   | `idealis-check component 部品.component.json`。[部品の定義と接続](#同じ部品を二度つなぐ)                                                                                                        |
 | 接続先で部品の仮定・保証・到達条件を調べる   | `idealis-check contracts model.project.json`。[保存と配信の接続例](../../examples/model-patterns/offline-merge/two-stores/README.md)                                                            |
 | 規則から関連するモデル検査と反例を引く       | `idealis-check traceability spec.json --rule 規則ID`。検査名から引く場合は `--check モデルパス 検査名`。[規則と検査を引く](../idealis-check/README.md#follow-a-rule-to-its-checks-and-back)     |
 | 実際の画面・Node.js・ストアの観測を照合する  | `@mizchi/idealis/patterns` の環境別アダプターと `recordReplay` を使う。[パターンを接続する](../../docs/model-patterns.md)                                                                       |
-| 外部検査器の経路や時相反例を再生する         | `idealis-check checker-request model.model 名前` と `idealis-check checker-verify request.json reply.json`。[証拠の交換](../idealis-check/README.md#exchange-evidence-with-an-external-checker) |
+| 外部検査器の経路や時相反例を再生する         | `idealis-check checker-request model.ideal 名前` と `idealis-check checker-verify request.json reply.json`。[証拠の交換](../idealis-check/README.md#exchange-evidence-with-an-external-checker) |
 
 探索結果の `unknown` は未確定で、`bounded` は指定スコープ内の結果。通常のモデル検査で判定を扱う場合は JSON の `verdict` と `coverage` を確認する。`idealis-check --help` でコマンドと生成先を確認できる。[idealis-check の判定と診断](../idealis-check/README.md)
 
@@ -37,15 +37,15 @@
 
 `coverage` の結果では、全体の `status` と、操作の `coverage`、分岐の `branchCoverage`、引数の `instanceCoverage` を確認する。引数一覧の上限を超えたときは `partial`、集計対象外の条件式は `excluded` に現れる。[到達性の仕様](../idealis-check/README.md#audit-reachability-across-a-model)
 
-`idealis-check witness model.model Scope --checker rprob` で、整数の保存がスコープを外れるまでの操作列と、範囲外の値を含む終状態を取得できる。[経路の取り出し方](../idealis-check/README.md#witnesses-for-replay)
+`idealis-check witness model.ideal Scope --checker rprob` で、整数の保存がスコープを外れるまでの操作列と、範囲外の値を含む終状態を取得できる。[経路の取り出し方](../idealis-check/README.md#witnesses-for-replay)
 
-`capabilities` の `scopeWitness` で組み込み診断名 `Scope` と対応する検査器を確認できる。参照評価器を使う場合は `idealis-check witness model.model Scope`。対応可否を表示する段階では、スコープ逸脱の有無は探索しない。
+`capabilities` の `scopeWitness` で組み込み診断名 `Scope` と対応する検査器を確認できる。参照評価器を使う場合は `idealis-check witness model.ideal Scope`。対応可否を表示する段階では、スコープ逸脱の有無は探索しない。
 
 `witness` は既定で参照評価器を使う。明示的に選べるのは `--checker rprob`。`witness` が返すモデルの経路は、`reachableScenario` などを通して実装に渡せる。`record-itf` の入力は設定・初期状態・操作列と、初期時点から各ステップまでの実装観測を含む記録。TypeScript の場合は `recordReplay` でその観測を取り、`toReplayItf` で保存できる。[自動保存の規則から再生まで](../../examples/model-patterns/autosave/README.md) · [実装に接続する手順](../../docs/model-patterns.md)
 
-型検査済みのモデルを保存するには、`idealis-check generate model.model ir > model.json` とする。`witness` や `validate` はこの `.json` ファイルを読める。複数のソース断片を指定する `.project.json` はプロジェクト定義に使う。[JSON IR](../idealis-check/README.md)
+型検査済みのモデルを保存するには、`idealis-check generate model.ideal ir > model.json` とする。`witness` や `validate` はこの `.json` ファイルを読める。複数のソース断片を指定する `.project.json` はプロジェクト定義に使う。[JSON IR](../idealis-check/README.md)
 
-IR から更新の分岐を調べる場合は、同じソースから `idealis-check generate model.model branch-map > branches.json` を実行し、`coverage` や `branches` に `--branch-map branches.json` を渡す。[分岐マップの手順](../idealis-check/README.md#carry-branch-diagnostics-alongside-the-ir)
+IR から更新の分岐を調べる場合は、同じソースから `idealis-check generate model.ideal branch-map > branches.json` を実行し、`coverage` や `branches` に `--branch-map branches.json` を渡す。[分岐マップの手順](../idealis-check/README.md#carry-branch-diagnostics-alongside-the-ir)
 
 `let status = if { … } then … else …` が代入式の値として使われるときは、`branches` の `binding` に `status` が出る。実際にその値を使った操作までの経路を腕ごとに確認できる。分割ダウンロードの `request` が例。[範囲応答のモデル](../../examples/model-patterns/cache-refresh/range-assembly.ideal)
 
@@ -62,19 +62,129 @@ idealis-check witness-step examples/model-patterns/checkout/checkout.ideal captu
 
 ## 宣言と式
 
-| 書きたいもの                 | 書き方                                                                                                                   |
-| ---------------------------- | ------------------------------------------------------------------------------------------------------------------------ |
-| 名前と説明を持つドメイン用語 | `entity Worker "作業者"`。複数行は `description = """…"""`、翻訳は `description = { en: "…", ja: "…" }`。                |
-| 個体の型                     | `sig Lock`、または説明のない `entity Lock`。個体数は `scope Lock = 1` で指定する。                                       |
-| 名前の付いた個体             | `enum Carrier = Post \| Courier`。各メンバーが一つの個体になる。                                                         |
-| 複数の型をまとめる           | `type Actor = Worker + Robot`。所属する個体は各型の和になる。                                                            |
-| 固定の設定・変化する状態     | `rel authorized: Lock -> set Actor`、`var holder: Lock -> lone Actor`                                                    |
-| 多重度                       | `set` は任意個、`lone` は0か1個、`one` は1個、`some` は1個以上。二項関係では左辺の個体ごとに右辺の個数を制約する。       |
-| 集合と関係の演算             | `A + B` 和、`A - B` 差、`A & B` 共通部分、`A -> B` 直積、`l.holder` join、`none` 空集合                                  |
-| 集合についての条件           | `A in B` 包含、`A not in B` 包含しない、`A = B` 等値、`A != B` 非等値、`no A` 空、`#A` 集合の要素数、`#r` 二項関係の組数 |
-| 量化と論理                   | `all l: Lock \| 条件`、`some l: Lock \| 条件`、`not`、`and`、`or`、`implies`、`iff`                                      |
+| 書きたいもの                 | 書き方                                                                                                                                                                                                                                   |
+| ---------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 名前と説明を持つドメイン用語 | `entity Worker "作業者"`。複数行は `description = """…"""`、翻訳は `description = { en: "…", ja: "…" }`。                                                                                                                                |
+| 個体の型                     | `sig Lock`、または説明のない `entity Lock`。個体数は `scope Lock = 1` で指定する。                                                                                                                                                       |
+| 名前の付いた個体             | `enum Carrier = Post \| Courier`。各メンバーが一つの個体になる。メンバーは1要素の集合として式に書ける（`B1.loans`、`loans.M1`、`B1 -> M1`、`B1 + B2`）。                                                                                 |
+| 複数の型をまとめる           | `type Actor = Worker + Robot`。所属する個体は各型の和になる。                                                                                                                                                                            |
+| 固定の設定・変化する状態     | `rel authorized: Lock -> set Actor`、`var holder: Lock -> lone Actor`                                                                                                                                                                    |
+| 整数と真偽値の状態           | `var attempts: one Int`、`var count: one Nat`、`var online: one Bool`。`Int` と `Nat` には `scope Int = 0..3` が要る。`Nat` は0以上で、範囲を外れる値（`Nat` の負の値を含む）になる更新は `scope_exit`                                   |
+| 多重度                       | `set` は任意個、`lone` は0か1個、`one` は1個、`some` は1個以上。二項関係では左辺の個体ごとに右辺の個数を制約する。                                                                                                                       |
+| 集合と関係の演算             | `A + B` 和、`A - B` 差、`A & B` 共通部分、`A -> B` 直積、`l.holder` join（下の「join の向き」）、`none` 空集合                                                                                                                           |
+| 集合についての条件           | `A in B` 包含、`A not in B` 包含しない、`A = B` 等値、`A != B` 非等値、`no A` 空、`some A` 1つ以上、`lone A` 0か1つ、`one A` ちょうど1つ、`#A` 集合の要素数、`#r` 二項関係の組数。`#A = 2` のような要素数の比較に `scope Int` は要らない |
+| 量化と論理                   | `all l: Lock \| 条件`、`some l: Lock \| 条件`、`not`、`and`、`or`、`implies`、`iff`                                                                                                                                                      |
 
 `P iff Q` は両方の条件の真偽が一致するときに成立する。`conflict iff some readout.Delivered and some readout.Missing` は、到着と欠落の両方が観測された場合に限って矛盾と判定する。`iff` は `implies` より弱く結合する。複数の `iff` を組み合わせるときは括弧で区切る。[配信競合](../../examples/model-patterns/subscriptions/delivery-race.ideal)
+
+join の向き: `memberOf: User -> set Group` なら、`u.memberOf` は利用者 `u` の属するグループの集合、`memberOf.Admin` は `Admin` に属する利用者の集合。左に集合を置くと和をとる。`revoked.memberOf` は取り消された利用者のだれかが属するグループの集合で、`no revoked.memberOf` は「取り消された利用者はどのグループにも属さない」。量化子の範囲には型だけを書ける（`all u: User | u in revoked implies no u.memberOf`）。キー `u` の行をすべて消すには `memberOf - u -> Group`（`->` は `-` より強いので `memberOf - (u -> Group)` と同じ）か `memberOf - u -> u.memberOf` と書く。複数のキーなら `withoutKeys(memberOf, keys)`。
+
+## 読み方の規則
+
+### 演算子の結合の強さ
+
+上ほど強く結合する。二項演算子は、注記のないものは左結合。
+
+| 強さ | 演算子                                            | 例と読み方                                                       |
+| ---- | ------------------------------------------------- | ---------------------------------------------------------------- |
+| 1    | `.`（join）                                       | `a.b.c` は `(a.b).c`                                             |
+| 2    | 前置 `#`（`.` までを取る）                        | `#a.b` は `#(a.b)`、`#a + 1` は `(#a) + 1`                       |
+| 3    | `->`                                              | `effects + request -> Posted` は `effects + (request -> Posted)` |
+| 4    | `&`、`*`                                          | `a + b & c` は `a + (b & c)`                                     |
+| 5    | `+`、`++`、`-`（同じ強さ）                        | `a - b + c` は `(a - b) + c`                                     |
+| 6    | 比較 `in`、`not in`、`=`、`!=`、`<` `<=` `>` `>=` | 1つの条件に1回だけ。`a in b in c` は誤り                         |
+| 7    | `no`、`some`、`one`、`lone`、`not`                | `not` は直後の条件1つ（比較を含む）にかかる                      |
+| 8    | `and`                                             |                                                                  |
+| 9    | `or`                                              | `p or q and r` は `p or (q and r)`                               |
+| 10   | `implies`（右結合）                               | `p implies q implies r` は `p implies (q implies r)`             |
+| 11   | `iff`（並べられない）                             | `p iff q iff r` は誤り。括弧で区切る                             |
+
+関係への `+` は和集合で、同じキーの値を置き換えずに加える。`borrower + c -> m` は、`c` に別の借り手がいればもう1人を加え、`lone` に反する（下の「宣言に反する更新」）。既にある組 `c -> m` を足しても関係は変わらない。キーの値を置き換えるには `++` を使う。`r ++ k -> v` は右辺に現れるキーの行を左辺から除いてから右辺を加える。数値どうしの `+` と `-` は算術になる。式の中の `#` は要素数で、宣言や仕様の参照に付ける `#`（`var #inFlight`、`claim #Name`）とは別のもの。
+
+### 条件と代入の区切り
+
+| ブロック                                                             | 区切り                                  | 意味                 |
+| -------------------------------------------------------------------- | --------------------------------------- | -------------------- |
+| `guard`、`init`、`fact`、`invariant`、`reachable`、`if { … }` の条件 | 空白・改行・カンマのどれでもよい        | すべての条件の `and` |
+| `update`                                                             | 空白・改行だけ（カンマと `and` は誤り） | 代入を同時に反映する |
+| `with { … }` の公平性の項目                                          | 空白・改行だけ（カンマは誤り）          | すべてを仮定する     |
+
+条件の終わりは、式の次の字句が `+ ++ - & * -> .` のどれでもないところ。`guard { not offline request in pending }` は `not offline` と `request in pending` の2つの条件になる。量化子の本体は次のカンマまでの条件1つで、`and`・`or`・`implies` を含められる（`all k: K | k in s implies k in t`）。`all x: R | x in a, r in b` の `r in b` は量化子の外。本体に含めるには `all x: R | x in a and r in b` と書く。
+
+次の条件が `(` か `-` で始まると、前の式の続き（呼び出しや引き算）として読まれ、誤りになる。`r in a (b + c) in a` は `a(b + c)` と読まれる。カンマを挟む（`r in a, (b + c) in a`）。読みやすさのため、1行に複数の条件を書くときはカンマで区切り、`update` の代入は1行に1つ書く。
+
+`Bool` の変数は比較なしで条件に書ける（`guard { offline }` は `offline = true`）。`not` は条件にだけ書け、値には書けない。反転は `online = if { online } then false else true`。値の `if` は `if { 条件 } then 値 else 値` で、`else` は省けない。`else if { … } then …` で続けられる。改行に意味はないので、`update` の中で値の `if` を複数行に書いてもよい。最後の `else` の値の式が終わったところ（次の字句が演算子でないところ）で代入が終わり、次の名前から次の代入になる。
+
+```text
+update {
+  at = if { at = S0 } then S1
+    else if { at = S1 } then S2
+    else S3
+  moves = moves + at
+}
+```
+
+`transition 名前 on 操作 { … }` の本体では、操作の引数を同じ名前で読む。`before` も `after` も付けない状態の名前は操作前の値で、`s` は `before(s)` と同じ。
+
+### 宣言に反する更新
+
+`lone`・`one`・`some` に反する状態を作る更新があると、その状態には `invariant` も `reachable` も評価せず、その先も探索しない。その1歩には `transition` の性質も評価しない。違反は組み込みの問い `Declarations` が `violated` として報告する。
+
+探索が完全でなくなるので、範囲外（`scope_exit`）と同じく、ほかの問いの `holds` と `unreachable` は `unknown` になる。4つの検査器すべてで同じで、`diagnostics` に `declaration_violation` が付く（SAT には `depth` がない）。`violated` と `reachable` は違反より前の正しい状態で見つかった証拠なので、そのまま返す（参照評価器と rprob ではこれにも同じ診断が付く）。`leads_to` や `eventually` などの時相の問いも `unknown` になる。
+
+`--expect holds` は `unknown` では通らない（終了コード 3）。`idealis-check witness model.ideal Declarations` で違反までの操作列を取り出し、`guard` を足すか宣言を直す。
+
+| 起きたこと                                       | 判定への影響                                                                                  |
+| ------------------------------------------------ | --------------------------------------------------------------------------------------------- |
+| 更新が多重度に反する                             | その後は探索しない。`holds`・`unreachable` は `unknown`（`declaration_violation`）            |
+| 整数が `scope Int` を外れる、列が `max` を超える | その後は探索しない。探索が完全でなくなり、`holds`・`unreachable` は `unknown`（`scope_exit`） |
+| `init` が多重度や整数の範囲に反する              | その初期状態を除く。初期状態が1つもなければ、すべての問いが `empty`                           |
+
+### 判定の語
+
+| 判定          | 意味                                                                                               |
+| ------------- | -------------------------------------------------------------------------------------------------- |
+| `holds`       | 調べた範囲で、性質に反する状態・遷移・実行がない                                                   |
+| `violated`    | 反例がある。`depth` は反例までの操作の数                                                           |
+| `reachable`   | 条件を満たす状態がある。`depth` はそこまでの操作の数                                               |
+| `unreachable` | 調べた範囲で、条件を満たす状態がない                                                               |
+| `empty`       | 初期状態が1つもない。合格ではない                                                                  |
+| `unknown`     | 探索が終わっていない。理由は `diagnostics`（`budget`、`scope_exit`、`declaration_violation` など） |
+| `error`       | 検査器が失敗した                                                                                   |
+
+`holds` と `unreachable` がどこまでを調べた結果かは `coverage` で読む。`complete` は到達できる状態をすべて、`bounded` は SAT の `steps` までを調べた結果。
+
+### `scope steps` が効く検査器
+
+`steps` は初期状態を含む状態の数で、使うのは SAT（`--checker sat`）だけ。既定は4で、`--sat-steps N` が上書きする。`steps = 2` なら初期状態と1回の操作の後まで。参照評価器・explicit・rprob は `steps` を読まず、到達できる状態をすべて探す。打ち切るのは `--max-states` などの予算で、打ち切ると `unknown` になる。`scope Client = 1, steps = 4` のように個体数と同じ `scope` 文に書いても、`steps` は個体数と違って SAT 以外の検査の範囲を変えない。
+
+### 公平性
+
+| 書き方                              | 意味                                                                                                  |
+| ----------------------------------- | ----------------------------------------------------------------------------------------------------- |
+| なし（`fairness` も `with` もない） | どの操作もいつまでも起きずに止まり続ける実行を許す。`leads_to` や `eventually` はこの実行で反例になる |
+| `fairness weak a`（モデル）         | 各性質の既定の公平性                                                                                  |
+| `with { … }`（性質）                | モデルの `fairness` を置き換える。足すのではない。`with {}` は公平性なし                              |
+| `weak a`                            | `a` の引数のどれかが有効であり続けるなら、どれかの引数の組で `a` がいずれ起きる                       |
+| `weak a(*)`                         | 有効であり続ける引数の組のそれぞれで、`a` がいずれ起きる。引数のない操作では `weak a` と同じ          |
+| `strong a`、`strong a(*)`           | 有効になる機会が繰り返しあれば（ずっと有効でなくても）、いずれ起きる。引数の組の扱いは `weak` と同じ  |
+
+`with` に挙げていない操作には仮定がない。止まり続けても、ほかの操作だけが繰り返し起きる実行も反例になり得る。状態を変えない1歩（何も変えない操作の実行を含む）は、その操作が起きたとも有効だったとも数えない。
+
+有効になったり無効になったりを繰り返す操作では、`weak` と `strong` の結果が分かれる。
+
+```text
+behavior toggle() { update { open = if { open } then false else true } }
+behavior serve() { guard { open, waiting } update { waiting = false } }
+
+leads_to Served with { weak toggle weak serve } { waiting } { not waiting }
+```
+
+引数のない性質は `leads_to Served with { … } { 前件 } { 後件 }` と書く。`with` を省くとモデルの `fairness` を使い、それもなければ `with {}` と同じ。
+
+公平性の選び方: (1) 後件に必要な操作を挙げる。(2) その操作を有効にする条件を、ほかの操作が無効にできるなら `strong`、できないなら `weak`。(3) 引数ごとに起きてほしいなら `a(*)`。`a` だけだと、ほかの引数の組で起き続ければ足りる。(4) 有効にする条件を作る操作（下の `toggle`）にも公平性を付ける。
+
+`toggle` が起き続けると、`serve` は `open` のときだけ有効で、ずっと有効ではない。`weak serve` はずっと有効な操作にしか効かないので、`toggle` だけが起き続ける実行が反例になり、`violated`。`strong serve` にすると、有効になる機会が繰り返しあるので `serve` がいずれ起き、`holds`。`weak toggle` を外すと、`toggle` が起きずに `open = false` で止まり続ける実行があり、`strong serve` でも `violated`。
 
 `type Registration = LegacyRegistration + CurrentRegistration` とすると、停止・制御の引数に `Registration`、旧形式の送受信に `LegacyRegistration` を使える。全登録と旧登録を `&` で交差させた結果は旧登録の集合になる。[デコーダーの更新](../../examples/model-patterns/crash-recovery/decoder-membership.ideal)
 
@@ -105,7 +215,7 @@ fact { all l: Lock | some l.authorized }
 init { no holder }
 
 behavior acquire(a: Actor, l: Lock) {
-  guard { a in l.authorized no l.holder }
+  guard { a in l.authorized, no l.holder }
   update { holder = holder + l -> a }
 }
 behavior release(a: Actor, l: Lock) {
@@ -152,7 +262,7 @@ behavior apply(request: Request) {
 
 `derive matches = bool { localRevision = required, closed }` は、二つの条件がそろえば `true`、それ以外なら `false` を返す。条件を Bool 値にして、更新や導出値に使える。[受領記録の復旧](../../examples/model-patterns/crash-recovery/receipt-checkpoint.ideal)
 
-操作を一度でも実行できるかは `idealis-check dead-code model.model`、引数の組ごとに確認するには `idealis-check dead-code model.model --instances acquire` を使う。宣言された有限型に含まれ、ガードで意図して拒否する入力も一覧に現れる。[CLI と注文モデルの例](../idealis-check/README.md#dead-behavior)
+操作を一度でも実行できるかは `idealis-check dead-code model.ideal`、引数の組ごとに確認するには `idealis-check dead-code model.ideal --instances acquire` を使う。宣言された有限型に含まれ、ガードで意図して拒否する入力も一覧に現れる。[CLI と注文モデルの例](../idealis-check/README.md#dead-behavior)
 
 ## 複数の操作や性質で式を共有する
 
@@ -266,7 +376,7 @@ sequence Journal = Entry, max = 2
 var log: one Journal
 init { log = Journal[] }
 behavior appendEntry(e: Entry) {
-  guard { len(log) < 2 e.units > 0 }
+  guard { len(log) < 2, e.units > 0 }
   update { log = append(log, e) }
 }
 
@@ -296,15 +406,18 @@ model Service
 entity Client
 var waiting: set Client
 var served: set Client
-init { no waiting no served }
+init { no waiting, no served }
 
 behavior request(c: Client) {
-  guard { c not in waiting c not in served }
+  guard { c not in waiting, c not in served }
   update { waiting = waiting + c }
 }
 behavior serve(c: Client) {
   guard { c in waiting }
-  update { waiting = waiting - c served = served + c }
+  update {
+    waiting = waiting - c
+    served = served + c
+  }
 }
 
 fairness weak request
@@ -349,6 +462,18 @@ cargo run --quiet --locked --manifest-path crates/idealis-check/Cargo.toml \
 代入の右辺に直接書く `if` では、腕の値の前に置く。`else expect unreachable "閉鎖後の版のみ復旧する" false` のように書ける。[チェックポイントの復旧](../../examples/model-patterns/crash-recovery/receipt-checkpoint.ideal)
 
 `update` の先頭で `let nextRevision = revision + 1` と書くと、更新前の状態から得る同じ式を後続の束縛や複数の代入から参照できる。束縛はその `update` の中で使える。[編集の再送](../../examples/model-patterns/offline-merge/retry.ideal)
+
+`let` は代入より前に、1行に1つ書く（代入の後に書くと構文エラー）。束縛できるのは式で、条件（`some b.loans` など）は束縛できない。束縛した値は後の `let`、代入、値の `if` の条件から読める。代入の右辺はすべて操作前の値を読むので、更新後の値で分岐したいときは、その値を `let` で求めて条件に使う。
+
+```text
+update {
+  let held = b.loans
+  let next = attempts + 1
+  attempts = next
+  phase = if { next = 3 } then Failed else Trying
+  loans = if { some held } then loans else loans + b -> m
+}
+```
 
 `shown = if { request = latest } then request else shown` は、完了した要求が最新のときだけ表示を替える。条件と選ばれた値は操作前の状態から読む。同じ操作で `pending` を更新しても、条件の読み取りには影響しない。[検索のモデル](../../examples/model-patterns/latest-request/search.ideal)
 

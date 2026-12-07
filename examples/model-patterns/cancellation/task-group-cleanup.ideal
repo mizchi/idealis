@@ -15,12 +15,15 @@ var publishedPrimary: lone Failure
 var publishedErrors: set Failure
 
 init {
-  stages = Child -> Running result = Open
-  no primary no cleanupErrors no publishedPrimary no publishedErrors
+  stages = Child -> Running, result = Open
+  no primary, no cleanupErrors, no publishedPrimary, no publishedErrors
 }
 behavior failWork() {
   guard { Left.stages = Running }
-  update { primary = WorkFailed stages = stages ++ (stages.Running -> Cleaning) }
+  update {
+    primary = WorkFailed
+    stages = stages ++ (stages.Running -> Cleaning)
+  }
 }
 behavior finish(child: Child) {
   guard { child.stages = Running }
@@ -52,6 +55,6 @@ invariant CleanupFailureRejectsTheGroup {
   (stages.Exited = Child and some cleanupErrors) implies result = Rejected
 }
 reachable BothCleaningAfterWorkFailure {
-  primary = WorkFailed stages = Child -> Cleaning
+  primary = WorkFailed, stages = Child -> Cleaning
 }
 scope steps = 6

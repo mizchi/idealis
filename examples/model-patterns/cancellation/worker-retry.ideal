@@ -8,7 +8,7 @@ var effects: one Nat
 var receipt: lone Result
 var reply: lone Result
 
-init { outcome = Pending effects = 0 no receipt no reply }
+init { outcome = Pending, effects = 0, no receipt, no reply }
 
 behavior loseWorker(point: CrashPoint) {
   guard { outcome = Pending }
@@ -41,8 +41,8 @@ transition ExitLeavesOutcomeUnknown on loseWorker { after(outcome) = Unknown and
 transition RetryPreservesCommittedWork on retry {
   some before(receipt) implies unchanged(effects) and unchanged(receipt)
 }
-reachable LostBeforeCommit { outcome = Unknown effects = 0 no receipt no reply }
-reachable LostAfterCommit { outcome = Unknown effects = 1 receipt = Posted no reply }
+reachable LostBeforeCommit { outcome = Unknown, effects = 0, no receipt, no reply }
+reachable LostAfterCommit { outcome = Unknown, effects = 1, receipt = Posted, no reply }
 leads_to UnknownEventuallyReplies with { weak retry } { outcome = Unknown } { outcome = Done }
 
 scope Int = 0..2, steps = 3

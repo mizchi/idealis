@@ -31,8 +31,8 @@ derive verifiedLocal = bool {
 }
 
 init {
-  not ready not closed no localRevision no fenceOffer no ledgerOffer no reply
-  applied = OldOne receipts = OldOne effects = 1
+  not ready, not closed, no localRevision, no fenceOffer, no ledgerOffer, no reply
+  applied = OldOne, receipts = OldOne, effects = 1
 }
 
 behavior receiveFence(revision: Revision) {
@@ -47,11 +47,15 @@ behavior receiveLedger(revision: Revision) {
 
 behavior beginRestore() {
   guard { ready }
-  update { ready = false fenceOffer = none ledgerOffer = none }
+  update {
+    ready = false
+    fenceOffer = none
+    ledgerOffer = none
+  }
 }
 
 behavior install() {
-  guard { not ready some fenceOffer some ledgerOffer }
+  guard { not ready, some fenceOffer, some ledgerOffer }
   update {
     if { fenceOffer = required and ledgerOffer = required and applied in ledgerOffer.appliedAt
         and (not closed or fenceOffer in closedAt) } then {

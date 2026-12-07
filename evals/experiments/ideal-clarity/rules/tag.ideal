@@ -1,0 +1,15 @@
+model Tag
+enum Item = I1
+enum Label = Red | Blue
+var tag: Item -> lone Label
+init { tag = I1 -> Blue }
+
+behavior relabel(i: Item, l: Label) {
+  update { tag = tag ++ i -> l }
+}
+behavior mark(i: Item) {
+  update { tag = tag + i -> Red }
+}
+
+transition MarkKeepsTag on mark { unchanged(tag) }
+invariant OneLabel { all i: Item | lone i.tag }

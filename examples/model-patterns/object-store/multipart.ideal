@@ -10,7 +10,7 @@ var pending: lone Upload
 var visible: lone Upload
 var result: lone Result
 
-init { no uploads no staged no pending no visible no result }
+init { no uploads, no staged, no pending, no visible, no result }
 
 behavior begin(upload: Upload) {
   guard { no upload.uploads, (upload = First or First.uploads = Aborted or First.uploads = Completed) }
@@ -18,26 +18,34 @@ behavior begin(upload: Upload) {
 }
 
 behavior uploadPart(upload: Upload, part: Part) {
-  guard { upload.uploads = Open part not in upload.staged }
+  guard { upload.uploads = Open, part not in upload.staged }
   update { staged = staged + upload -> part }
 }
 
 behavior requestComplete(upload: Upload) {
-  guard { upload.uploads = Open upload.staged = Part no pending }
-  update { pending = upload result = none }
+  guard { upload.uploads = Open, upload.staged = Part, no pending }
+  update {
+    pending = upload
+    result = none
+  }
 }
 
 behavior abort(upload: Upload) {
   guard { upload.uploads = Open }
-  update { uploads = uploads ++ upload -> Aborted staged = staged - upload -> Part }
+  update {
+    uploads = uploads ++ upload -> Aborted
+    staged = staged - upload -> Part
+  }
 }
 
 behavior commit() {
   guard { some pending }
   update {
     if { pending.uploads = Open } then {
-      visible = pending uploads = uploads ++ pending -> Completed
-      staged = staged - pending -> Part result = Committed
+      visible = pending
+      uploads = uploads ++ pending -> Completed
+      staged = staged - pending -> Part
+      result = Committed
     } else { result = NoSuchUpload }
     pending = none
   }
@@ -54,7 +62,7 @@ transition CommitRequiresLiveUpload on commit {
   (before(pending.uploads) = Aborted) implies unchanged(visible) and after(result) = NoSuchUpload
 }
 
-reachable AbortedWithCompletionWaiting { pending = First First.uploads = Aborted }
-reachable ReplacementPartsArePrivate { visible = First Next.uploads = Open Next.staged = Part no pending }
+reachable AbortedWithCompletionWaiting { pending = First, First.uploads = Aborted }
+reachable ReplacementPartsArePrivate { visible = First, Next.uploads = Open, Next.staged = Part, no pending }
 reachable ReplacementPublished { visible = Next }
 scope steps = 12

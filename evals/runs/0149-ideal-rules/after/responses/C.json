@@ -1,0 +1,14 @@
+{
+  "Q1": { "answer": "holds", "reason": "受付済みなら then 腕で effects をそのまま保つので request.effects は変わらない。チートシート「条件と代入の区切り」の値の if と、右辺は操作前の状態を読む規則に基づく。" },
+  "Q2": { "answer": "reachable", "reason": "deliver(First) の後に loseResponse(First) で受付済みかつ応答なしになる（2手、steps=6 内）。モデルを手で追った結果。" },
+  "Q3": { "answer": "holds", "reason": "効果は常に Posted だけで、既にある組 First -> Posted を足しても関係は変わらない（チートシート「既にある組 c -> m を足しても関係は変わらない」）。lone にも反しない。" },
+  "Q4": { "answer": "c", "reason": "再送で request に Posted と Duplicate の2値が付き lone に反するので、その1歩の transition は評価されず残りで holds、参照評価器なら declaration_violation が付く（チートシート「宣言に反する更新」）。既定の検査器が参照評価器だという点は witness の記述からの推測。" },
+  "Q5": { "answer": "holds", "reason": "commit で pending に入り、pending から外れる finalize は sent にある（=配信済み）要求だけで、delivered は減らない。モデルを手で追った結果。" },
+  "Q6": { "answer": "violated", "reason": "crash に公平性の制約はないので crash と restart を繰り返す実行があり、send は offline の間無効になり続けて有効であり続けない。weak は有効であり続ける操作にしか効かない（チートシート「公平性」と toggle/serve の例）。" },
+  "Q7": { "answer": "unreachable", "reason": "pending から取り除く操作がなくなり、commit 後は pending が空にならない。delivered = Request には両方の commit が要るので no pending と両立しない。" },
+  "Q8": { "answer": "holds", "reason": "sent は delivered と同時にしか増えないので、未配信の要求は sent になく、offline でなければ send が有効になる。restart は weak で必ず起き、send は有効になる機会が繰り返しあるので strong send(*) で配信される（チートシート「公平性」の strong）。" },
+  "Q9": { "answer": "holds", "reason": "Heavy が先頭の間は他の client は grant されず、Owner は再取得できない。weak release(*) で保持者が順に解放し、その後 grant(Heavy) は有効であり続けるので weak grant(*) で起きる。手で追った推論。" },
+  "Q10": { "answer": "violated", "reason": "grant に公平性がないので、空きが2つになった後も grant が起きず止まり続ける実行が反例になる（チートシート「with に挙げていない操作には仮定がない」）。" },
+  "Q11": { "answer": "violated", "reason": "Owner が Left を持つ状態で Heavy に Right を与え、続けて Light に grant すると free が空で else 腕の Right が選ばれ、Right の保持者が2人になる。held は set なので多重度違反ではなく invariant の違反として出ると読んだ。" },
+  "Q12": { "answer": "reachable", "reason": "初期状態で Owner が Left を持ち空きは Right の1つ。enqueue(Heavy)、enqueue(Light) の2手で条件を満たす。" }
+}

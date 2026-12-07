@@ -7,25 +7,25 @@ var inbox: lone Nat
 var cursor: one Nat
 var applied: one Nat
 
-init { online = false sent = 0 cursor = 0 applied = 0 no wire no inbox }
+init { online = false, sent = 0, cursor = 0, applied = 0, no wire, no inbox }
 behavior connect() {
   guard { not online }
   update { online = true sent = cursor }
 }
 behavior send() {
-  guard { online no wire no inbox sent < 3 }
+  guard { online, no wire, no inbox, sent < 3 }
   update { sent = sent + 1 wire = sent + 1 }
 }
 behavior replayBoundary() {
-  guard { online no wire no inbox cursor > 0 }
+  guard { online, no wire, no inbox, cursor > 0 }
   update { wire = cursor }
 }
 behavior receive() {
-  guard { online some wire no inbox }
+  guard { online, some wire, no inbox }
   update { inbox = wire wire = none }
 }
 behavior commit() {
-  guard { online some inbox }
+  guard { online, some inbox }
   update {
     if { inbox = cursor + 1 } then {
       cursor = inbox
@@ -47,9 +47,9 @@ transition BoundaryReplayHasNoSecondEffect on commit {
 }
 invariant EachPositionAppliedOnce { applied = cursor }
 reachable SentButUnread {
-  online cursor = 1 sent = 2 wire = 2 no inbox
+  online, cursor = 1, sent = 2, wire = 2, no inbox
 }
 reachable ReadButUncommitted {
-  online cursor = 1 sent = 2 inbox = 2 no wire
+  online, cursor = 1, sent = 2, inbox = 2, no wire
 }
 scope Int = 0..3, steps = 14

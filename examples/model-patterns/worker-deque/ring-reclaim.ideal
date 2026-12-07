@@ -7,7 +7,7 @@ var payload: one Generation
 var status: one Status
 var readBack: lone Generation
 
-init { owner = Original payload = Original status = Copying no readBack }
+init { owner = Original, payload = Original, status = Copying, no readBack }
 
 behavior timeout() {
   guard { status = Copying }
@@ -20,7 +20,7 @@ behavior resume() {
 }
 
 behavior finishOriginal() {
-  guard { status = Copying some readBack }
+  guard { status = Copying, some readBack }
   update {
     status = Finished
     if { owner = Original } then { owner = none }
@@ -34,7 +34,7 @@ behavior confirmStop() {
 }
 
 behavior reclaim() {
-  guard { status = Stopped owner = Original }
+  guard { status = Stopped, owner = Original }
   update { owner = none }
 }
 
@@ -56,8 +56,8 @@ transition LateReleaseCannotClearReplacement on lateRelease {
   before(owner) = Replacement implies unchanged(owner) and unchanged(payload)
 }
 
-reachable TimedOutButStillOwned { status = TimedOut owner = Original }
-reachable StoppedButStillOwned { status = Stopped owner = Original }
+reachable TimedOutButStillOwned { status = TimedOut, owner = Original }
+reachable StoppedButStillOwned { status = Stopped, owner = Original }
 leads_to StoppedReaderEventuallyReclaimed with { weak reclaim }
   { status = Stopped owner = Original } { owner != Original }
 

@@ -13,7 +13,7 @@ var staged: Part -> lone Offer
 
 derive expected = Offer { attempt: active, revision: Target }
 
-init { active = First phase = Idle no sent no received no staged }
+init { active = First, phase = Idle, no sent, no received, no staged }
 
 behavior begin() {
   guard { phase = Idle or (phase = Aborted and active = First) }
@@ -25,11 +25,14 @@ behavior begin() {
 
 behavior abort() {
   guard { phase = Fetching }
-  update { phase = Aborted staged = none }
+  update {
+    phase = Aborted
+    staged = none
+  }
 }
 
 behavior request(part: Part) {
-  guard { phase = Fetching part not in active.sent }
+  guard { phase = Fetching, part not in active.sent }
   update { sent = sent + (active -> part) }
 }
 

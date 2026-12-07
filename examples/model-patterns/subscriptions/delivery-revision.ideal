@@ -10,10 +10,10 @@ var accepted: lone Snapshot
 var winner: lone Attempt
 var conflict: one Bool
 
-init { minimum = 1 no open no readout no accepted no winner not conflict }
+init { minimum = 1, no open, no readout, no accepted, no winner, not conflict }
 
 behavior connect(attempt: Attempt) {
-  guard { no accepted attempt not in open no attempt.readout }
+  guard { no accepted, attempt not in open, no attempt.readout }
   update { open = open + attempt }
 }
 behavior finish(attempt: Attempt, revision: Nat, outcome: Answer) {
@@ -45,10 +45,10 @@ transition PinnedResultSticks on finish {
 }
 reachable StaleMissingWhileHedgeOpen {
   Primary.readout = Snapshot { revision: 0, outcome: Missing }
-  Hedge in open no accepted
+  Hedge in open, no accepted
 }
 reachable DeliveredAtFloorWhilePrimaryOpen {
   accepted = Snapshot { revision: 1, outcome: Delivered }
-  winner = Hedge Primary in open
+  winner = Hedge, Primary in open
 }
 scope Int = 0..2, steps = 5

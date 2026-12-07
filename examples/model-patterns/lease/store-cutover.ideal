@@ -47,5 +47,5 @@ transition OldCannotWriteAfterCutover on write {
   before(phase) = ServingTarget and generation = Old implies unchanged(Target.body)
 }
 transition CopyUsesSealedSnapshot on copy { after(Target.body) = before(Source.body) }
-reachable TargetOpen { phase = ServingTarget Source.body = Initial }
+reachable TargetOpen { phase = ServingTarget, Source.body = Initial }
 scope steps = 8

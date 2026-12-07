@@ -1,0 +1,9 @@
+
+invariant H_Revoked { all u: User | u in revoked implies no u.memberOf }
+reachable H_TwoAdmins { memberOf.Admin = User }
+reachable H_BothGroups { some u: User | u.memberOf = Group }
+transition H_RevokeClears on revoke { no u.after(memberOf), u in after(revoked) }
+transition H_JoinAdds on join { g in u.after(memberOf) }
+transition H_JoinNotRevoked on join { u not in before(revoked) }
+transition H_LeaveKeepsOthers on leave { u.after(memberOf) = u.before(memberOf) - g }
+transition H_LeaveKeepsUsers on leave { all v: User | v != u implies v.after(memberOf) = v.before(memberOf) }
