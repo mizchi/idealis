@@ -76,6 +76,84 @@ idealis-check witness-step examples/model-patterns/checkout/checkout.ideal captu
 
 `P iff Q` は両方の条件の真偽が一致するときに成立する。`conflict iff some readout.Delivered and some readout.Missing` は、到着と欠落の両方が観測された場合に限って矛盾と判定する。`iff` は `implies` より弱く結合する。複数の `iff` を組み合わせるときは括弧で区切る。[配信競合](../../examples/model-patterns/subscriptions/delivery-race.ideal)
 
+## 読み方の規則
+
+### 演算子の結合の強さ
+
+上ほど強く結合する。二項演算子は、注記のないものは左結合。
+
+| 強さ | 演算子                                            | 例と読み方                                                       |
+| ---- | ------------------------------------------------- | ---------------------------------------------------------------- |
+| 1    | `.`（join）                                       | `#a.b` は `#(a.b)`                                               |
+| 2    | `->`                                              | `effects + request -> Posted` は `effects + (request -> Posted)` |
+| 3    | `&`、`*`                                          | `a + b & c` は `a + (b & c)`                                     |
+| 4    | `+`、`++`、`-`（同じ強さ）                        | `a - b + c` は `(a - b) + c`                                     |
+| 5    | 前置 `#`（`.` までを取る）                        | `#a + 1` は `(#a) + 1`                                           |
+| 6    | 比較 `in`、`not in`、`=`、`!=`、`<` `<=` `>` `>=` | 1つの条件に1回だけ。`a in b in c` は誤り                         |
+| 7    | `no`、`some`、`one`、`lone`、`not`                | `not` は直後の条件1つ（比較を含む）にかかる                      |
+| 8    | `and`                                             |                                                                  |
+| 9    | `or`                                              | `p or q and r` は `p or (q and r)`                               |
+| 10   | `implies`（右結合）                               | `p implies q implies r` は `p implies (q implies r)`             |
+| 11   | `iff`（並べられない）                             | `p iff q iff r` は誤り。括弧で区切る                             |
+
+関係への `+` は和集合で、同じキーの値を置き換えずに加える。`borrower + c -> m` は、`c` に借り手がいればもう1人を加え、`lone` に反する（下の「宣言に反する更新」）。キーの値を置き換えるには `++` を使う。`r ++ k -> v` は右辺に現れるキーの行を左辺から除いてから右辺を加える。数値どうしの `+` と `-` は算術になる。式の中の `#` は要素数で、宣言や仕様の参照に付ける `#`（`var #inFlight`、`claim #Name`）とは別のもの。
+
+### 条件と代入の区切り
+
+| ブロック                                                             | 区切り                                  | 意味                 |
+| -------------------------------------------------------------------- | --------------------------------------- | -------------------- |
+| `guard`、`init`、`fact`、`invariant`、`reachable`、`if { … }` の条件 | 空白・改行・カンマのどれでもよい        | すべての条件の `and` |
+| `update`                                                             | 空白・改行だけ（カンマと `and` は誤り） | 代入を同時に反映する |
+
+条件の終わりは、式の次の字句が `+ ++ - & * -> .` のどれでもないところ。`guard { not offline request in pending }` は `not offline` と `request in pending` の2つの条件になる。量化子の本体は条件1つだけで、`all x: R | x in a, r in b` の `r in b` は量化子の外。本体に含めるには `all x: R | x in a and r in b` と書く。
+
+次の条件が `(` か `-` で始まると、前の式の続き（呼び出しや引き算）として読まれ、誤りになる。`r in a (b + c) in a` は `a(b + c)` と読まれる。カンマを挟む（`r in a, (b + c) in a`）。読みやすさのため、1行に複数の条件や代入を書くときもカンマか改行で区切るとよい。
+
+`Bool` の変数は比較なしで条件に書ける（`guard { offline }` は `offline = true`）。値の `if` は `if { 条件 } then 値 else 値` で、`else` は省けない。`else if { … } then …` で続けられる。
+
+### 宣言に反する更新
+
+`lone`・`one`・`some` に反する状態を作る更新は、遷移として数えるが、その後の状態は探索しない。その1歩には `transition` の性質も評価しない。違反は組み込みの問い `Declarations` が `violated` として報告する。
+
+ほかの問いの判定（`holds`、`unreachable` など）は、違反しなかった状態と遷移だけで決まる。参照評価器と rprob の判定には `diagnostics` に `declaration_violation` が付く。`witness` の出力にも付く。この診断が付いた `holds` は、壊れた遷移を調べていない。`idealis-check witness model.ideal Declarations` で違反までの操作列を取り出せる。
+
+| 起きたこと                                       | 判定への影響                                                                                  |
+| ------------------------------------------------ | --------------------------------------------------------------------------------------------- |
+| 更新が多重度に反する                             | その後は探索しない。ほかの判定はそのまま、`declaration_violation` が付く                      |
+| 整数が `scope Int` を外れる、列が `max` を超える | その後は探索しない。探索が完全でなくなり、`holds`・`unreachable` は `unknown`（`scope_exit`） |
+| `init` が多重度や整数の範囲に反する              | その初期状態を除く。初期状態が1つもなければ、すべての問いが `empty`                           |
+
+### 判定の語
+
+| 判定          | 意味                                                                                           |
+| ------------- | ---------------------------------------------------------------------------------------------- |
+| `holds`       | 調べた範囲で、性質に反する状態・遷移・実行がない                                               |
+| `violated`    | 反例がある。`depth` は反例までの操作の数                                                       |
+| `reachable`   | 条件を満たす状態がある。`depth` はそこまでの操作の数                                           |
+| `unreachable` | 調べた範囲で、条件を満たす状態がない                                                           |
+| `empty`       | 初期状態が1つもない。合格ではない                                                              |
+| `unknown`     | 探索が終わっていない。理由は `diagnostics`（`budget`、`scope_exit`、`enumeration_limit` など） |
+| `error`       | 検査器が失敗した                                                                               |
+
+`holds` と `unreachable` がどこまでを調べた結果かは `coverage` で読む。`complete` は到達できる状態をすべて、`bounded` は SAT の `steps` までを調べた結果。
+
+### `scope steps` が効く検査器
+
+`steps` は初期状態を含む状態の数で、使うのは SAT（`--checker sat`）だけ。既定は4で、`--sat-steps N` が上書きする。`steps = 2` なら初期状態と1回の操作の後まで。参照評価器・explicit・rprob は `steps` を読まず、到達できる状態をすべて探す。打ち切るのは `--max-states` などの予算で、打ち切ると `unknown` になる。
+
+### 公平性
+
+| 書き方                              | 意味                                                                                                  |
+| ----------------------------------- | ----------------------------------------------------------------------------------------------------- |
+| なし（`fairness` も `with` もない） | どの操作もいつまでも起きずに止まり続ける実行を許す。`leads_to` や `eventually` はこの実行で反例になる |
+| `fairness weak a`（モデル）         | 各性質の既定の公平性                                                                                  |
+| `with { … }`（性質）                | モデルの `fairness` を置き換える。足すのではない。`with {}` は公平性なし                              |
+| `weak a`                            | `a` の引数のどれかが有効であり続けるなら、どれかの引数の組で `a` がいずれ起きる                       |
+| `weak a(*)`                         | 有効であり続ける引数の組のそれぞれで、`a` がいずれ起きる。引数のない操作では `weak a` と同じ          |
+| `strong a`、`strong a(*)`           | 有効になる機会が繰り返しあれば（ずっと有効でなくても）、いずれ起きる                                  |
+
+`with` に挙げていない操作には仮定がない。止まり続けても、ほかの操作だけが繰り返し起きる実行も反例になり得る。何もしない遷移は、有効の判定に数えない。
+
 `type Registration = LegacyRegistration + CurrentRegistration` とすると、停止・制御の引数に `Registration`、旧形式の送受信に `LegacyRegistration` を使える。全登録と旧登録を `&` で交差させた結果は旧登録の集合になる。[デコーダーの更新](../../examples/model-patterns/crash-recovery/decoder-membership.ideal)
 
 `keys(relation)` は、二項関係に現れる左側の値を重複なく返す。`pending: Ticket -> lone Connection` なら、`keys(pending) in issued` で接続中のチケットが発行済みであることを検査できる。型の付いた空の関係からは空集合を返す。[接続の再利用](../../examples/model-patterns/subscriptions/delivery-slot-reuse.ideal)
