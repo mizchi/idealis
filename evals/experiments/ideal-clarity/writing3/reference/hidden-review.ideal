@@ -1,0 +1,12 @@
+invariant H_RevisionCap { revisions <= 2 }
+reachable H_RejectedTwice { is(status, Rejected), revisions = 2 }
+reachable H_ApprovedByR2 { status = Approved(R2) }
+reachable H_ApprovedAfterTwo { is(status, Approved), revisions = 2 }
+transition H_SubmitFromDraft on submit { is(before(status), Draft), after(status) = InReview(r) }
+transition H_ApproveSame on approve { all x: Reviewer | before(status) = InReview(x) implies after(status) = Approved(x) }
+transition H_ApproveFromReview on approve { is(before(status), InReview), unchanged(revisions) }
+transition H_RejectFromReview on reject { is(before(status), InReview), is(after(status), Rejected), unchanged(revisions) }
+transition H_ReviseCounts on revise { after(revisions) = before(revisions) + 1, is(before(status), Rejected), is(after(status), Draft) }
+transition H_ReviseLimit on revise { before(revisions) < 2 }
+leads_to H_Decided with { weak approve } { is(status, InReview) } { not is(status, InReview) }
+leads_to H_DecidedNoFair with {} { is(status, InReview) } { not is(status, InReview) }

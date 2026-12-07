@@ -1,0 +1,9 @@
+invariant H_Allowed { all p: Person | p.inside in p.allowed }
+invariant H_Capacity { all r: Room | lone inside.r }
+reachable H_Both { all p: Person | some p.inside }
+reachable H_LockedOut { some p: Person | no p.allowed }
+reachable H_Shared { some r: Room | all p: Person | p.allowed = r }
+transition H_EnterNeedsFree on enter { no before(inside).r, no p.before(inside), r in p.allowed }
+transition H_EnterSets on enter { p.after(inside) = r }
+transition H_LeaveClears on leave { some p.before(inside), no p.after(inside) }
+transition H_LeaveOthers on leave { all q: Person | q != p implies q.after(inside) = q.before(inside) }
