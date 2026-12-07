@@ -1,0 +1,214 @@
+{
+ "total": 12,
+ "expected": {
+  "Q1": "holds",
+  "Q2": "reachable",
+  "Q3": "holds",
+  "Q4": "c",
+  "Q5": "holds",
+  "Q6": "violated",
+  "Q7": "unreachable",
+  "Q8": "holds",
+  "Q9": "holds",
+  "Q10": "violated",
+  "Q11": "violated",
+  "Q12": "reachable"
+ },
+ "readers": {
+  "A": {
+   "score": 12,
+   "questions": {
+    "Q1": {
+     "given": "holds",
+     "expected": "holds",
+     "correct": true
+    },
+    "Q2": {
+     "given": "reachable",
+     "expected": "reachable",
+     "correct": true
+    },
+    "Q3": {
+     "given": "holds",
+     "expected": "holds",
+     "correct": true
+    },
+    "Q4": {
+     "given": "c",
+     "expected": "c",
+     "correct": true
+    },
+    "Q5": {
+     "given": "holds",
+     "expected": "holds",
+     "correct": true
+    },
+    "Q6": {
+     "given": "violated",
+     "expected": "violated",
+     "correct": true
+    },
+    "Q7": {
+     "given": "unreachable",
+     "expected": "unreachable",
+     "correct": true
+    },
+    "Q8": {
+     "given": "holds",
+     "expected": "holds",
+     "correct": true
+    },
+    "Q9": {
+     "given": "holds",
+     "expected": "holds",
+     "correct": true
+    },
+    "Q10": {
+     "given": "violated",
+     "expected": "violated",
+     "correct": true
+    },
+    "Q11": {
+     "given": "violated",
+     "expected": "violated",
+     "correct": true
+    },
+    "Q12": {
+     "given": "reachable",
+     "expected": "reachable",
+     "correct": true
+    }
+   }
+  },
+  "B": {
+   "score": 12,
+   "questions": {
+    "Q1": {
+     "given": "holds",
+     "expected": "holds",
+     "correct": true
+    },
+    "Q2": {
+     "given": "reachable",
+     "expected": "reachable",
+     "correct": true
+    },
+    "Q3": {
+     "given": "holds",
+     "expected": "holds",
+     "correct": true
+    },
+    "Q4": {
+     "given": "c",
+     "expected": "c",
+     "correct": true
+    },
+    "Q5": {
+     "given": "holds",
+     "expected": "holds",
+     "correct": true
+    },
+    "Q6": {
+     "given": "violated",
+     "expected": "violated",
+     "correct": true
+    },
+    "Q7": {
+     "given": "unreachable",
+     "expected": "unreachable",
+     "correct": true
+    },
+    "Q8": {
+     "given": "holds",
+     "expected": "holds",
+     "correct": true
+    },
+    "Q9": {
+     "given": "holds",
+     "expected": "holds",
+     "correct": true
+    },
+    "Q10": {
+     "given": "violated",
+     "expected": "violated",
+     "correct": true
+    },
+    "Q11": {
+     "given": "violated",
+     "expected": "violated",
+     "correct": true
+    },
+    "Q12": {
+     "given": "reachable",
+     "expected": "reachable",
+     "correct": true
+    }
+   }
+  },
+  "C": {
+   "score": 12,
+   "questions": {
+    "Q1": {
+     "given": "holds",
+     "expected": "holds",
+     "correct": true
+    },
+    "Q2": {
+     "given": "reachable",
+     "expected": "reachable",
+     "correct": true
+    },
+    "Q3": {
+     "given": "holds",
+     "expected": "holds",
+     "correct": true
+    },
+    "Q4": {
+     "given": "c",
+     "expected": "c",
+     "correct": true
+    },
+    "Q5": {
+     "given": "holds",
+     "expected": "holds",
+     "correct": true
+    },
+    "Q6": {
+     "given": "violated",
+     "expected": "violated",
+     "correct": true
+    },
+    "Q7": {
+     "given": "unreachable",
+     "expected": "unreachable",
+     "correct": true
+    },
+    "Q8": {
+     "given": "holds",
+     "expected": "holds",
+     "correct": true
+    },
+    "Q9": {
+     "given": "holds",
+     "expected": "holds",
+     "correct": true
+    },
+    "Q10": {
+     "given": "violated",
+     "expected": "violated",
+     "correct": true
+    },
+    "Q11": {
+     "given": "violated",
+     "expected": "violated",
+     "correct": true
+    },
+    "Q12": {
+     "given": "reachable",
+     "expected": "reachable",
+     "correct": true
+    }
+   }
+  }
+ }
+}

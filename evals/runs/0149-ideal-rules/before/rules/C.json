@@ -1,0 +1,10 @@
+{
+  "R1": { "answer": "unreachable", "reason": "add は used = true にし、ガードが not used なので鍵は1つしか加えられない。reference は全到達状態を探す（チートシート「scope steps が効く検査器」）ので complete の unreachable と予測。" },
+  "R2": { "answer": "violated", "reason": "toggle を繰り返すと serve は open の状態でだけ有効になり、有効であり続けないので weak serve では強制されない。チートシート公平性の表の weak の定義に基づく。" },
+  "R3": { "answer": "holds", "reason": "weak toggle で open になる機会が繰り返し訪れ、strong serve は「機会が繰り返しあれば起きる」ので serve が起きる。公平性の表の strong の定義に基づく。" },
+  "R4": { "answer": "reachable", "reason": "参照評価器は steps を読まず到達できる状態をすべて探す（チートシート「scope steps が効く検査器」）。next を5回で S5、depth 5。" },
+  "R5": { "answer": "unreachable", "reason": "steps は初期状態を含む状態数で、scope steps = 3 は SAT の設定として読まれるので2手（S2）まで。coverage は bounded。チートシートの steps 節と「従来の scope steps = N も SAT の設定として読める」に基づく。" },
+  "R6": { "answer": "holds", "reason": "tag が Blue のときの mark は Blue と Red の2値になり lone 違反で transition を評価しない。Red のときの mark は同じ組の追加で値が変わらない。よって holds（declaration_violation 付き）。チートシート「宣言に反する更新」に基づく。" },
+  "R7": { "answer": "holds", "reason": "lone に反する状態はその後探索されず、ほかの判定は違反しなかった状態だけで決まるので、OneLabel を破る状態は評価対象にならない。チートシート「宣言に反する更新」の記述からの推論（違反状態そのものに invariant を評価しないかは明記が弱い）。" },
+  "R8": { "answer": "b", "reason": "explicit も同じく holds を返し期待どおり終了コード0と予測。declaration_violation の診断は「参照評価器と rprob」にだけ付くと書かれているので explicit では付かないと読んだ。explicit の扱いと idealis-check の終了コードは許可資料に明記がなく推測。" }
+}

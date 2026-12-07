@@ -1,0 +1,14 @@
+{
+  "Q1": { "answer": "holds", "reason": "deliver は request が受付済み（before(receipts) に含まれる）なら effects をそのまま返すので、request.effects は前後で変わらない。チートシートの「操作の右辺は遷移前の状態で評価」と値の if の説明に基づく。" },
+  "Q2": { "answer": "reachable", "reason": "deliver(First) で receipts と replies に First が入り、loseResponse(First) で replies から消えるので2手で到達する。ガードの読み方はチートシートの区切りの規則に基づく。" },
+  "Q3": { "answer": "holds", "reason": "受付済みの request には既に request -> Posted があり、同じ組を和集合で足しても関係は変わらないので request.effects は不変。lone にも反しない。関係の + が和集合であること（チートシート）から推論したが、同じ組を足すと変化しないことは資料に明記がなく推論。" },
+  "Q4": { "answer": "c", "reason": "2回目の deliver で Posted と Duplicate の2値になり lone に反する。チートシート「宣言に反する更新」によると、その1歩には transition を評価せず、ほかの判定はそのままで参照評価器・rprob の答えに declaration_violation が付く。" },
+  "Q5": { "answer": "holds", "reason": "commit は committed と pending に同時に加え、pending から取り除く finalize は sent にある要求だけで、sent に入るのは delivered に加える send だけ。delivered は減らないので committed は常に pending + delivered に含まれる。モデルのガードと更新を追った推論。" },
+  "Q6": { "answer": "violated", "reason": "commit 後に crash と restart を繰り返すと、send は offline の間無効になり有効であり続けない。weak は有効であり続ける場合にしか起きることを保証しない（チートシート公平性の表）ので、送られない無限実行が反例になる。" },
+  "Q7": { "answer": "unreachable", "reason": "pending から取り除く操作がなくなり、commit で入った要求は pending に残り続ける。delivered = Request には両方の commit が必要なので no pending と両立しない。参照評価器は steps によらず全状態を探す。" },
+  "Q8": { "answer": "holds", "reason": "sent に入るのは send で delivered に加えた要求だけなので、sent を空にしなくても未配達の要求の send を妨げない。strong send(*) と weak restart の下では crash を繰り返しても send が繰り返し有効になるので、いずれ配達される。推論。" },
+  "Q9": { "answer": "holds", "reason": "Heavy が先頭の間は他の要求者は grant できず、Owner は再取得できない。保持者の release は有効であり続けるので weak release(*) でいずれ解放され、その後 grant(Heavy) が有効であり続けるので weak grant(*) で起きる。公平性の表に基づく推論。" },
+  "Q10": { "answer": "violated", "reason": "チートシート「with に挙げていない操作には仮定がない」により、grant が有効なまま起きずに留まる実行が反例になる。with はモデルの fairness を置き換える。" },
+  "Q11": { "answer": "violated", "reason": "Owner が Left を持つ状態で Heavy を grant すると Right を取り、続けて Light を grant すると free が空なので Right を割り当て、Right の保持者が2人になる。held は Client -> set Permit なので宣言違反ではなく、不変条件の違反になる。" },
+  "Q12": { "answer": "reachable", "reason": "初期状態で Owner が Left を持ち空きは1つ。enqueue(Heavy)、enqueue(Light) の2手で Heavy が先頭、Light が待機列にあり、空きが1つの状態になる。" }
+}

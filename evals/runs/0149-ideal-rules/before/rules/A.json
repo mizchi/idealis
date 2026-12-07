@@ -1,0 +1,10 @@
+{
+  "R1": { "answer": "unreachable", "reason": "guard の `not used k not in keys` は条件の区切り規則で `not used` と `k not in keys` の2条件になり、add は used を true にするので1回しか実行できない。参照評価器は全状態を探す（チートシート『条件と代入の区切り』）。" },
+  "R2": { "answer": "violated", "reason": "weak toggle で toggle が繰り返され open が断続的に false になるので serve は有効であり続けず、weak serve は serve を強制しない。公平性の表の weak の定義に基づく。" },
+  "R3": { "answer": "holds", "reason": "weak toggle により open=true の状態が繰り返し現れ、waiting の間 serve は繰り返し有効になるので strong serve でいずれ実行される。公平性の表の strong の定義に基づく。" },
+  "R4": { "answer": "reachable", "reason": "next を5回で S5 に到達する。参照評価器は scope steps を読まない（チートシート『scope steps が効く検査器』）。" },
+  "R5": { "answer": "unreachable", "reason": "SAT は scope steps = 3 を状態数として読み、初期状態と2回の操作の後（S2）までしか調べないので bounded の unreachable。『従来の scope steps = N も SAT の設定として読める』に基づく。" },
+  "R6": { "answer": "holds", "reason": "tag が Blue のときの mark は I1 に2ラベルを持たせ lone に反するので、その1歩は transition の評価対象外。Red のときの mark は同じ組を足すだけで unchanged が成立する。判定には declaration_violation が付くはず（チートシート『宣言に反する更新』）。" },
+  "R7": { "answer": "holds", "reason": "lone に反する状態は探索されず、ほかの問いは違反しなかった状態だけで決まるので、到達状態ではつねにラベルは1つ。declaration_violation が付く。違反後の状態自体に invariant を評価しないかは『違反しなかった状態と遷移だけで決まる』からの読みで、表の『その後は探索しない』だけでは曖昧。" },
+  "R8": { "answer": "b", "reason": "資料は『参照評価器と rprob の判定には declaration_violation が付く』と検査器を限定しており、explicit には付かないと読んだ。判定自体は reference と同じ holds と推測。idealis-check の終了コードは読める資料に無く（README は禁止範囲）、0 が期待一致という点も推測。" }
+}

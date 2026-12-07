@@ -1,0 +1,14 @@
+{
+  "Q1": { "answer": "holds", "reason": "受付済みなら then 枝で effects をそのまま保つので request.effects は変わらない。初回は receipts に無い要求は effects にも無いため lone にも反しない（チートシートの値の if と『右辺は遷移前を読む』に基づく）。" },
+  "Q2": { "answer": "reachable", "reason": "deliver(First) の後 loseResponse(First) の2手で First in receipts かつ First not in replies になる。参照評価器は steps を読まず全到達状態を探す（チートシート『scope steps が効く検査器』）。" },
+  "Q3": { "answer": "holds", "reason": "再送時は既にある組 request -> Posted を和集合で足すだけなので関係は変わらず、unchanged が成立し lone にも反しない。同一の組の和が冪等であることは集合の意味からの推論で、資料に明記はない。" },
+  "Q4": { "answer": "c", "reason": "受付済みの要求への deliver は必ず Duplicate を加えて lone に反するので、その1歩は transition の評価対象外となり、残る遷移では前提が偽で holds。参照評価器の判定には declaration_violation が付く（チートシート『宣言に反する更新』）。" },
+  "Q5": { "answer": "holds", "reason": "pending から取り除く finalize は request in sent を要求し、sent に入るのは send で delivered に入るときだけなので、committed は常に pending + delivered に含まれる。結合の強さ表で in より + が強いことに基づく。" },
+  "Q6": { "answer": "violated", "reason": "commit 後に crash と restart を繰り返す実行では send は断続的にしか有効でないので weak send(*) は送信を強制せず、weak restart も満たされる。公平性の表の weak / strong の定義に基づく。" },
+  "Q7": { "answer": "unreachable", "reason": "pending を減らす操作が無くなり、delivered = Request には両方の commit が必要なので pending は空にならない。" },
+  "Q8": { "answer": "holds", "reason": "sent は delivered の部分集合のままなので未配送の request は sent に入っておらず、オンラインのたびに send が有効になる。weak restart でオンラインに戻り、strong send(*) で送信が起きる。sent を消さない変更はこの性質に影響しない（推論）。" },
+  "Q9": { "answer": "holds", "reason": "Owner は再取得できず、weak release(*) で Owner と Light はいずれ解放する。Heavy が先頭にいる間は他者が grant されないので、2枠が空くと grant(Heavy) が有効であり続け、weak grant(*) で実行される。" },
+  "Q10": { "answer": "violated", "reason": "with は model の fairness を置き換え、挙げていない grant には仮定が無いので、空きが揃っても grant しないまま止まり続ける実行が反例になる（公平性の表と『with に挙げていない操作には仮定がない』）。" },
+  "Q11": { "answer": "violated", "reason": "Owner が Left を持つ状態で Heavy に Right を与え、続いて Light を grant すると free が空で else 枝の Right が選ばれ、Right の保持者が2人になる。held は set なので宣言違反ではなく不変条件の違反になる。" },
+  "Q12": { "answer": "reachable", "reason": "初期状態で Owner が Left を持ち空きは Right の1つ。enqueue(Heavy)、enqueue(Light) の2手で条件を満たす。" }
+}
