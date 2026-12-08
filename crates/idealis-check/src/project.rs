@@ -4,6 +4,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::ops::Range;
 use std::path::{Path, PathBuf};
 mod component;
+mod composition;
 mod contracts;
 mod dictionary;
 mod localization;
@@ -54,6 +55,9 @@ enum FragmentInput {
     Plain(PathBuf),
     Instance(Instance),
     Component(ComponentInstance),
+    /// A fragment lowered from a `.ideal` composition (plan 0164).
+    #[serde(skip)]
+    Edited(composition::Edited),
 }
 
 #[derive(Deserialize)]
@@ -104,6 +108,12 @@ pub fn check_component(path: &str) -> Result<serde_json::Value, String> {
         output["contract"] = serde_json::json!(contract);
     }
     Ok(output)
+}
+
+/// A `.ideal` file written with the composition syntax (plan 0164).
+pub fn is_composition_file(path: &str) -> bool {
+    is_model_source(Path::new(path))
+        && std::fs::read_to_string(path).is_ok_and(|text| composition::is_composition(&text))
 }
 
 pub fn is_manifest(path: &str) -> bool {
@@ -569,8 +579,9 @@ impl Source {
         path: PathBuf,
         original: String,
         instance: Option<Instance>,
+        edits: Option<Vec<(Range<usize>, String)>>,
     ) -> Result<(), String> {
-        self.push(path, original, instance)?;
+        self.push(path, original, instance, edits)?;
         self.text.push('\n');
         self.characters += 1;
         Ok(())
@@ -581,10 +592,28 @@ impl Source {
         path: PathBuf,
         original: String,
         instance: Option<Instance>,
+        lowered: Option<Vec<(Range<usize>, String)>>,
     ) -> Result<(), String> {
         let start = self.text.len();
         let mut edits = Vec::new();
-        if let Some(instance) = &instance {
+        if let Some(lowered) = lowered {
+            // A composition fragment: replace each range of the original.
+            let mut cursor = 0;
+            for (span, replacement) in lowered {
+                if span.start < cursor {
+                    continue;
+                }
+                self.text.push_str(&original[cursor..span.start]);
+                let at = self.text.len() - start;
+                self.text.push_str(&replacement);
+                cursor = span.end;
+                edits.push(NameEdit {
+                    lowered: at..self.text.len() - start,
+                    original: span,
+                });
+            }
+            self.text.push_str(&original[cursor..]);
+        } else if let Some(instance) = &instance {
             let slots = idealis_model::component_slots(&original).map_err(|diagnostic| {
                 let byte = byte_offset(&original, diagnostic.offset.unwrap_or_default());
                 format!(
@@ -805,12 +834,17 @@ impl Source {
         let mut writers = BTreeMap::new();
         for (&namespace, &(instance, file)) in &instances {
             for (alias, port) in &instance.ports {
+                // A read port may also follow another instance's state
+                // (plan 0164); a write port binds a project state variable.
                 let shared = located.model.relation(&port.state).filter(|r| {
                     r.var
                         && located
                             .declarations
                             .get(&port.state)
-                            .is_some_and(|&offset| owner(offset).is_none())
+                            .is_some_and(|&offset| match owner(offset) {
+                                None => true,
+                                Some(other) => port.access == Access::Read && other != namespace,
+                            })
                 });
                 let Some(shared) = shared else {
                     return Err(format!(
@@ -1003,11 +1037,25 @@ fn read_source(path: &str) -> Result<Source, String> {
     };
     let mut source = Source::default();
     if !is_manifest(path) {
-        source.push(entry.to_owned(), read(entry)?, None)?;
+        if is_model_source(entry)
+            && let Some(project) = composition::lower(entry)?
+        {
+            return assemble(path, project);
+        }
+        source.push(entry.to_owned(), read(entry)?, None, None)?;
         return Ok(source);
     }
-    let mut project: Project =
+    let project: Project =
         serde_json::from_str(&read(entry)?).map_err(|error| format!("{path}: {error}"))?;
+    assemble(path, project)
+}
+
+fn assemble(path: &str, mut project: Project) -> Result<Source, String> {
+    let entry = Path::new(path);
+    let read = |file: &Path| {
+        std::fs::read_to_string(file).map_err(|error| format!("{}: {error}", file.display()))
+    };
+    let mut source = Source::default();
     if project.fragments.is_empty() {
         return Err(format!("{path}: expected at least one fragment"));
     }
@@ -1078,8 +1126,23 @@ fn read_source(path: &str) -> Result<Source, String> {
     let mut components = BTreeMap::<PathBuf, component::Checked>::new();
     let mut type_dependencies = Vec::new();
     for input in project.fragments {
+        let mut edits = None;
         let (file, instance, text) = match input {
             FragmentInput::Plain(file) => (directory.join(file), None, None),
+            FragmentInput::Edited(edited) => {
+                if let Some(instance) = &edited.instance {
+                    source
+                        .port_shapes
+                        .insert(instance.namespace.clone(), edited.ports);
+                    if let Some(contract) = edited.contract {
+                        source
+                            .contracts
+                            .insert(instance.namespace.clone(), contract);
+                    }
+                }
+                edits = Some(edited.edits);
+                (edited.path, edited.instance, Some(edited.original))
+            }
             FragmentInput::Instance(instance) => {
                 (directory.join(&instance.path), Some(instance), None)
             }
@@ -1148,7 +1211,7 @@ fn read_source(path: &str) -> Result<Source, String> {
             Some(text) => text,
             None => read(&canonical)?,
         };
-        source.append(file, text, instance)?;
+        source.append(file, text, instance, edits)?;
     }
     source.context_memberships = validate_domains(path, &project.domains, &namespaces)?;
     source.domains = project.domains;

@@ -25,6 +25,23 @@
 だけが1だった）。仕様の `claim` は、モデルの期待（既定を含む）と同じ判定を書く。
 食い違いは D4 で報告する。期待は IR には載せず、ソースから読む。
 
+## 部品の構成を `.ideal` で書く（0164）
+
+[worker-microblog の構文案](../../examples/model-patterns/worker-microblog/composition.md)を採り、
+`export`、`import`、`export model`、`port read`、`instance`、`connect`、名前空間つきの
+参照（`east.head`）を実装した。既存の12の構成を表すため、次を加えた（ユーザーの判断、
+2026-12-08）。名前を挙げない `import "./f.ideal"` で断片を同じモデルに加える。
+`port write` を設け、構成のモデルの共有変数に `connect` する（書き込みは共有変数ごとに1つ）。
+部品の契約を部品の中の `guarantee`・`assume`・`exercise` に書く。公開操作は部品の
+`export behavior`。仕様・辞書・翻訳の要件は構成のモデルの `specification = "…"`、
+`dictionary = "…"`、`localization { … }` に書く。
+
+構成は `.project.json` と同じ結合の手順に写すので、所有権、ポートの形、書き込みの一意性、
+契約の検査は旧形式と同じ。部品の本体は、`@` の代わりに部品の中で宣言した名前と
+ポートの名前を置き換える。レコードのフィールドと同じ名前を部品の中で宣言すると、
+置き換えが曖昧になるのでエラーにする。読み取りのポートは、ほかの部品の状態にもつなげる。
+`.project.json` と `.component.json` は旧形式として読み込みを残す。
+
 ## 業務の値を `data` で定義する
 
 Souther の `data` は基底型を包む名前付きの型と、複数フィールドの値を同じキーワードで宣言する。貸出や決済では、同じ自然数を使う金額と手数料を引数やフィールドで区別したい。[Souther の data](https://zenn.dev/kawasima/articles/souther-essentials#data-で業務データを定義する)

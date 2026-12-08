@@ -1,0 +1,25 @@
+import { Request } from "./types.ideal"
+
+// Commits a request once and publishes its revision through the write port.
+export model Storage {
+  port write receipt: Request -> lone Nat
+  var head: one Nat
+  init { head = 0 }
+
+  export behavior commit(request: Request) {
+    guard { no request.receipt, head < 2 }
+    update {
+      let next = head + 1
+      head = next
+      receipt = receipt ++ request -> next
+    }
+  }
+
+  invariant WithinHead {
+    all r: Request | some r.receipt implies r.receipt <= head
+  }
+  reachable CanCommit { some receipt }
+
+  guarantee WithinHead
+  exercise CanCommit
+}

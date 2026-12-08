@@ -452,24 +452,59 @@ scope Client = 1, steps = 4
 
 ## 同じ部品を二度つなぐ
 
-プロジェクトの `fragments` に `{ "path": "storage.ideal", "namespace": "east" }` を書くと、部品の `@head` と `@commit` は `east_head` と `east_commit` になる。共有変数は `ports` で接続し、`read` と `write` を指定する。部品が読める状態は自身の変数とポートの接続先。書き込みの割り当ては共有変数ごとに一つ。同じファイルを `west` でも使える。[保存と配信の接続](../../examples/model-patterns/offline-merge/two-stores/README.md)
+部品は `export model 名前 { … }` で書き、構成のモデルで `instance` と `connect` を使って組み合わせる。部品の中は普通のモデルと同じ書き方で、名前に `@` は要らない。[部品の接続例](../../fixtures/composition/stores/system.ideal)
 
-manifest の `exports` に `["east_commit", "west_commit"]` のように接続後の操作名を書く。`idealis-check generate model.project.json go --public` で公開操作の型と interface を生成できる。検査と証拠経路は内部の配信操作も使う。[公開操作の接続例](../../examples/model-patterns/offline-merge/two-stores/README.md)
+```ideal
+// storage.ideal
+import { Request } from "./types.ideal"
 
-部品は次のファイルで作る。`idealis-check component 部品.component.json` で部品だけを型検査できる。[部品の接続例](../../examples/model-patterns/offline-merge/two-stores/README.md)
+export model Storage {
+  port write receipt: Request -> lone Nat
+  var head: one Nat
+  init { head = 0 }
+  export behavior commit(request: Request) { … }
+  invariant WithinHead { … }
+  reachable CanCommit { some receipt }
+  guarantee WithinHead
+  exercise CanCommit
+}
+```
 
-| ファイル                                            | 書くこと                                                                                                                                                                                                                                                                                        |
-| --------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| 型断片（`request-types.ideal`）                     | `enum` などの型だけ。`model` の行は要らない。部品の `types` とプロジェクトの `fragments` の両方に挙げる（片方だけだと `unknown sig` か `requires a shared type fragment`）                                                                                                                      |
-| ポートを宣言するモデル（`receipt-interface.ideal`） | `model 名前` の行と、ポートごとの `var`。その `var` の名前がポートの名前。`model` がないと `expected model`。`scope` は省いてよい                                                                                                                                                               |
-| 本体（`storage.ideal`）                             | 部品の変数・操作・性質を `@head`・`@commit` のように `@` を付けて書き、ポートも `@receipt` で読み書きする。自分の変数の `init` はここに書く（書かないと初期値が自由になり、どの値からも始まる）。`scope` を書くと `a second scope` の構文エラー                                                 |
-| `部品.component.json`                               | `interface`（ポートを宣言するモデル）、`types`、`body`、`ports`（`{ "receipt": "write" }` のようにポートごとの `read`・`write`）。`write` のポートは読むこともできる。`contract` は省ける                                                                                                       |
-| プロジェクト側のモデル（`contract.ideal`）          | `model` の行、共有変数の宣言と `init`（部品の本体には書かなくてよい）、プロジェクトの性質、`scope`（`steps` を含む。`steps` を使うのは SAT だけで、上の「`scope steps` が効く検査器」のとおり）。部品の状態は `east_head` のように接続後の名前で読む                                            |
-| `model.project.json`                                | `fragments` に、プロジェクト側のモデル、型断片、部品ごとの `{ "component": …, "namespace": "east", "ports": { "receipt": "eastReceipt" } }`。`ports` の左は部品のポートの名前、右は共有変数。同じ名前でもよい（`{ "inbox": "inbox" }`）。読み取りのポートは複数の部品から同じ共有変数につなげる |
+```ideal
+// system.ideal
+model Stores
+import { Request } from "./types.ideal"
+import { Storage } from "./storage.ideal"
+import { Delivery } from "./delivery.ideal"
 
-部品の性質 `@Ready` は名前空間 `east` で `east_Ready` として、接続後の状態で検査される。読み取りのポートの値をほかの部品が書き換えれば、その部品の `invariant` も `violated` になりうる。
+var eastReceipt: Request -> lone Nat
+init { no eastReceipt }
 
-`contract` に仮定、保証、到達条件を部品内の性質の名前で記述できる。`idealis-check contracts model.project.json` で合成先の状態を探索し、破れた仮定や保証と、到達した操作の経路を確認する。[動作契約](../idealis-check/README.md#check-a-components-behavior-in-a-project)
+instance east = Storage
+instance eastDelivery = Delivery
+connect east.receipt <- eastReceipt
+connect eastDelivery.receipt <- eastReceipt
+
+invariant HeadBounded { east.head <= 2 }
+scope Int = 0..3, steps = 6
+```
+
+| 書くもの                                   | 意味                                                                                                                                                                                                                       |
+| ------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `export enum Request = …`                  | ほかのファイルから `import { Request } from "./types.ideal"` で読める型。`enum`・`variant`・`data`・`record`・`sequence`・`type`・`sig`・`entity` に付けられる。`export` のない名前を取り込むと `does not export` のエラー |
+| `import "./locks.ideal"`                   | 名前を挙げずに、断片のファイルを同じモデルにそのまま加える（`model` の行のない断片）                                                                                                                                       |
+| `export model Storage { … }`               | 部品。中に `var`・`init`・`behavior`・性質を書く。`scope` と `model` の行は書かない                                                                                                                                        |
+| `port read x: 形` / `port write x: 形`     | 部品が外から読む状態と、書き込む状態。形は `var` と同じ（`one Nat`、`Request -> lone Nat`）。`write` のポートは読むこともできる                                                                                            |
+| `export behavior commit(…)`                | 公開する操作。接続後は `east_commit` になり、`generate … --public` の対象になる                                                                                                                                            |
+| `guarantee A, B`・`assume C`・`exercise D` | 部品の動作契約。`idealis-check contracts system.ideal` で、接続後の状態で検査する                                                                                                                                          |
+| `instance east = Storage`                  | 部品を名前空間 `east` で使う。同じ部品を `west` でも使える。部品の `head` と `commit` は `east_head` と `east_commit`、性質 `WithinHead` は `east_WithinHead` として検査される                                             |
+| `connect east.receipt <- eastReceipt`      | ポートを構成の共有変数につなぐ。すべてのポートをつなぐ（つながないと `is missing port`）。共有変数ごとに書き込みのポートは1つ。読み取りのポートは、ほかの部品の状態にもつなげる（`connect audit.head <- east.head`）       |
+| `east.head`（構成のモデルの中）            | 部品の状態や性質を名前空間つきで読む                                                                                                                                                                                       |
+| `specification = "./public.ideal"`         | 構成のモデルに、仕様（`dictionary = "…"`）と翻訳の要件（`localization { required = [ja] fallback = [en, ja] }`）を指定する                                                                                                 |
+
+部品の性質は、接続後の状態で検査される。読み取りのポートの値をほかの部品が書き換えれば、その部品の `invariant` も `violated` になりうる。部品の中から、自分の変数とポート以外の状態は読めず、ポートが `read` なら書けない（`cannot write`）。エラーの位置は部品のファイルの行を指す。
+
+以前の `.project.json` と `.component.json`（`@` を付けた本体）も読める。[旧形式の接続例](../../examples/model-patterns/offline-merge/two-stores/README.md)
 
 ## 実行と構文の変更
 

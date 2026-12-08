@@ -66,9 +66,9 @@ pub(super) fn load(path: &Path) -> Result<Checked, String> {
         .collect::<Result<Vec<_>, String>>()?;
 
     let mut source = Source::default();
-    source.append(interface.clone(), read(&interface)?, None)?;
+    source.append(interface.clone(), read(&interface)?, None, None)?;
     for (file, text) in &types {
-        source.append(file.clone(), text.clone(), None)?;
+        source.append(file.clone(), text.clone(), None, None)?;
     }
     let interface_model = source.parse_model(&interface.to_string_lossy())?;
     let base = &interface_model.model;
@@ -143,7 +143,7 @@ pub(super) fn load(path: &Path) -> Result<Checked, String> {
             })
             .collect(),
     };
-    source.append(body.clone(), text.clone(), Some(local))?;
+    source.append(body.clone(), text.clone(), Some(local), None)?;
     // The host project supplies the dictionary after port and namespace resolution.
     let model = source
         .parse_model(&path.to_string_lossy())?
