@@ -109,8 +109,27 @@ fn layers_record(levels: usize, step: &str) -> String {
     lines.join("\n") + "\n"
 }
 
+fn layers_record_outside(levels: usize, step: &str) -> String {
+    let mut lines = vec![
+        "---- MODULE Records ----".to_string(),
+        "EXTENDS Integers".to_string(),
+        "VARIABLE x".to_string(),
+        step.to_string(),
+        "L0(r) == r".to_string(),
+    ];
+    lines.extend((1..=levels).map(|level| format!("L{level}(r) == Step(L{}(r))", level - 1)));
+    lines.push(format!(
+        "Init == x = L{levels}([a |-> 1, b |-> 1, c |-> 1])"
+    ));
+    lines.push("Next == x' = x".to_string());
+    lines.push("Inv == TRUE".to_string());
+    lines.push("====".to_string());
+    lines.join("\n") + "\n"
+}
+
 const STEP_V2: &str = "Step(r) == [a |-> r.a * r.b, b |-> r.b * r.c, c |-> r.a * r.c]";
 const STEP_V4: &str = "Step(r) == LET s == [a |-> r.a * r.b, b |-> r.b * r.c, c |-> r.a * r.c] IN [a |-> s.a * s.b, b |-> s.b * s.c, c |-> s.a * s.c]";
+const STEP_V5: &str = "Step(r) == [r EXCEPT !.a = r.a * r.b, !.b = r.b * r.c]";
 
 fn sharing_work(depth: usize) -> String {
     let mut lines = vec![
@@ -223,6 +242,45 @@ fn v4_let_record_layers_cost_thirty_two_work_per_level() {
         CONFIG,
         &[(1, 47), (2, 79), (3, 111), (4, 143), (5, 175), (6, 207)],
         &|levels| layers_record(levels, STEP_V4),
+    ));
+}
+
+#[test]
+fn v5_except_record_layers_cost_fourteen_work_per_level() {
+    assert_clean(exact_work_cells(
+        "V5",
+        CONFIG,
+        &[(1, 29), (2, 43), (4, 71), (8, 127), (12, 183)],
+        &|levels| layers_record(levels, STEP_V5),
+    ));
+}
+
+#[test]
+fn v5_except_record_layers_around_a_call_cost_ten_work_per_level() {
+    assert_clean(exact_work_cells(
+        "V5 outside",
+        CONFIG,
+        &[
+            (1, 25),
+            (2, 35),
+            (3, 45),
+            (4, 55),
+            (6, 75),
+            (8, 95),
+            (10, 115),
+            (12, 135),
+        ],
+        &|levels| layers_record_outside(levels, STEP_V5),
+    ));
+}
+
+#[test]
+fn v2_record_layers_around_a_call_cost_twelve_work_per_level() {
+    assert_clean(exact_work_cells(
+        "V2 outside",
+        CONFIG,
+        &[(1, 27), (2, 39), (4, 63), (8, 111), (12, 159)],
+        &|levels| layers_record_outside(levels, STEP_V2),
     ));
 }
 
