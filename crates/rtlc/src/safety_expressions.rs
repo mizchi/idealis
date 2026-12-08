@@ -412,7 +412,7 @@ fn evaluate_forwarded<'p, T: Reusable>(
         };
         return match T::argument_memo(slots).filter(|_| inner.reuse && !inner.prime) {
             Some(memo) => {
-                if matches!(&*memo.borrow(), Memo::Unevaluated)
+                if matches!(&*memo.borrow(), Memo::Unevaluated | Memo::NotMemoizable)
                     && let Some(value) = T::other_slot(slots)
                 {
                     return Ok(value);

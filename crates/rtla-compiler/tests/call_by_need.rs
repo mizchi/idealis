@@ -284,6 +284,52 @@ fn v2_record_layers_around_a_call_cost_twelve_work_per_level() {
     ));
 }
 
+fn lazy_function_reads(source_body: &str) -> String {
+    format!(
+        "---- MODULE M ----\nEXTENDS Integers\nVARIABLE x\nF(f) == {source_body}\nInit == x = 0 /\\ F([i \\in {{1}} |-> 1])\nNext == x' = x\nInv == TRUE\n====\n"
+    )
+}
+
+#[test]
+fn a_function_demand_after_a_value_record_reuses_it() {
+    let source = lazy_function_reads("f[1] = 1 /\\ f = [i \\in {1} |-> 1] /\\ f[1] = 1");
+    assert_clean(exact_work_cells(
+        "lazy function, value, function",
+        CONFIG,
+        &[(0, 15)],
+        &|_| source.clone(),
+    ));
+}
+
+#[test]
+fn lazy_function_layers_reuse_value_records_for_later_function_demands() {
+    assert_clean(exact_work_cells(
+        "lazy layers",
+        CONFIG,
+        &[(1, 24), (2, 45), (4, 173), (8, 3093)],
+        &layers_lazy,
+    ));
+}
+
+fn layers_lazy(levels: usize) -> String {
+    let mut lines = vec![
+        "---- MODULE Lazy ----".to_string(),
+        "EXTENDS Integers".to_string(),
+        "VARIABLE x".to_string(),
+        "G(f) == IF f[1] > 0 /\\ f # [i \\in {1} |-> 0] THEN [i \\in {1} |-> f[1] + 1] ELSE f"
+            .to_string(),
+        "L0(f) == f".to_string(),
+    ];
+    lines.extend((1..=levels).map(|level| format!("L{level}(f) == G(L{}(f))", level - 1)));
+    lines.push(format!(
+        "Init == x = 0 /\\ L{levels}([i \\in {{1}} |-> 1])[1] > 0"
+    ));
+    lines.push("Next == x' = x".to_string());
+    lines.push("Inv == TRUE".to_string());
+    lines.push("====".to_string());
+    lines.join("\n") + "\n"
+}
+
 #[test]
 fn sharing_work_chains_add_two_work_per_level() {
     let config = "INIT Init\nNEXT Next\nINVARIANT Safe\nCHECK_DEADLOCK FALSE\n";
