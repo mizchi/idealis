@@ -21,7 +21,7 @@ behavior release() {
 }
 
 reachable BothWait { waiting = Worker }
-leads_to GroupStrong(worker: Worker) with { strong acquire weak release }
+leads_to GroupStrong(worker: Worker) expect violated with { strong acquire weak release }
   { worker in waiting } { owner = worker }
 leads_to InstanceWeak(worker: Worker) with { weak acquire(*) weak release }
   { worker in waiting } { owner = worker }

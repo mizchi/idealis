@@ -27,7 +27,7 @@ action close(u: User, d: Doc) {
 invariant NoLeak { all u: User | some u.open & secret implies u in cleared }
 invariant OnlyGranted { all u: User | u.open in u.grants.reads }
 reachable SecretRead { some u: User | some u.open & secret }
-reachable UnclearedSecret { some u: User | u not in cleared and some u.open & secret }
+reachable UnclearedSecret expect unreachable { some u: User | u not in cleared and some u.open & secret }
 scope User = 2, Role = 2, Doc = 2, steps = 6"####;
 
 fn to_Int(x: &i64) -> Value {

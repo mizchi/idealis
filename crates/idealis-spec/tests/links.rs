@@ -125,6 +125,13 @@ fn broken_links_are_reported() {
             "expects reachable of a Invariant check",
             Box::new(|spec| spec["spec"]["rules"][0]["claims"][0]["expect"] = json!("reachable")),
         ),
+        // Plan 0164: the model's expectation (here the default `holds`) and
+        // the claim must agree.
+        (
+            "D4",
+            "the model expects holds",
+            Box::new(|spec| spec["spec"]["rules"][0]["claims"][0]["expect"] = json!("violated")),
+        ),
         (
             "D4",
             "has no check Ghost",

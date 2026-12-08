@@ -74,7 +74,7 @@ idealis-check witness-step examples/model-patterns/checkout/checkout.ideal captu
 | 多重度                       | `set` は任意個、`lone` は0か1個、`one` は1個、`some` は1個以上。二項関係では左辺の個体ごとに右辺の個数を制約する。                                                                                                                                                                                                                                                                                                                                                                           |
 | 集合と関係の演算             | `A + B` 和、`A - B` 差、`A & B` 共通部分、`A -> B` 直積、`l.holder` join（下の「join の向き」）、`none` 空集合                                                                                                                                                                                                                                                                                                                                                                               |
 | 集合についての条件           | `A in B` 包含、`A not in B` 包含しない、`A = B` 等値、`A != B` 非等値、`no A` 空、`some A` 1つ以上、`lone A` 0か1つ、`one A` ちょうど1つ、`#A` 集合の要素数、`#r` 二項関係の組数。`#A = 2`・`#A < 2` のような要素数の比較に `scope Int` は要らない                                                                                                                                                                                                                                           |
-| 量化と論理                   | `all l: Lock \| 条件`、`some l: Lock \| 条件`。本体には `implies`・`iff` も置ける（`all u: User \| all g: Group \| g in u.memberOf iff u in g.members`）。1つの量化子に束縛できる変数は1つで、`all u: User, g: Group \| …` は構文エラー。`all u: User \| all g: Group \| …` と入れ子にする。`not`、`and`、`or`、`implies`、`iff`                                                                                                                                                             |
+| 量化と論理                   | `all l: Lock \| 条件`、`some l: Lock \| 条件`。本体には `implies`・`iff` も置ける（`all u: User \| all g: Group \| g in u.memberOf iff u in g.members`）。1つの量化子に複数の変数を束縛できる（`all u: User, g: Group \| …`、同じ型なら `all a, b: Node \| …`）。`all u: User \| all g: Group \| …` と入れ子に書いたのと同じ意味。`select` の束縛は1つ。`not`、`and`、`or`、`implies`、`iff`                                                                                                 |
 | `guard` のない操作           | `behavior tick() { update { used = Client -> 0 } }`。`guard` は省け、省くといつでも実行できる                                                                                                                                                                                                                                                                                                                                                                                                |
 
 `P iff Q` は両方の条件の真偽が一致するときに成立する。`conflict iff some readout.Delivered and some readout.Missing` は、到着と欠落の両方が観測された場合に限って矛盾と判定する。`iff` は `implies` より弱く結合する。複数の `iff` を組み合わせるときは括弧で区切る。[配信競合](../../examples/model-patterns/subscriptions/delivery-race.ideal)
@@ -110,6 +110,8 @@ join の向き: `memberOf: User -> set Group` なら、`u.memberOf` は利用者
 | `guard`、`init`、`fact`、`invariant`、`reachable`、`transition`（`let` の後）、`if { … }` の条件 | 空白・改行・カンマのどれでもよい        | すべての条件の `and` |
 | `update`                                                                                         | 空白・改行だけ（カンマと `and` は誤り） | 代入を同時に反映する |
 | `with { … }` の公平性の項目                                                                      | 空白・改行だけ（カンマは誤り）          | すべてを仮定する     |
+
+カンマで区切るリスト（レコードの値、列 `Log[a, b]`、引数、`scope`）は末尾にカンマを置ける。`enum`・`variant` の選択肢は先頭と末尾に `|` を置ける（`enum Status =` の次の行から `| Draft`、`| Done` と並べる）。
 
 条件の終わりは、式の次の字句が `+ ++ - & * -> .` のどれでもないところ。`guard { not offline request in pending }` は `not offline` と `request in pending` の2つの条件になる。量化子の本体は次のカンマまでの条件1つで、`and`・`or`・`implies` を含められる（`all k: K | k in s implies k in t`）。`all x: R | x in a, r in b` の `r in b` は量化子の外。本体に含めるには `all x: R | x in a and r in b` と書く。
 
@@ -153,6 +155,8 @@ update {
 | `empty`       | 初期状態が1つもない。合格ではない                                                                  |
 | `unknown`     | 探索が終わっていない。理由は `diagnostics`（`budget`、`scope_exit`、`declaration_violation` など） |
 | `error`       | 検査器が失敗した                                                                                   |
+
+性質の名前の後に `expect` で期待する判定を書ける（`invariant NoDoubleCharge expect violated { … }`、`reachable Refunded expect unreachable { … }`、`transition X expect violated on act { … }`、`leads_to Y(x: T) expect violated with { … } { … } { … }`）。書かなければ、`reachable` は `reachable`、ほかの性質と `Declarations` は `holds` を期待する。`idealis-check model.ideal` は、期待に反する確定した判定（`coverage` が `complete` の `holds`・`unreachable`・`empty`、または `violated`・`reachable`）が1つでもあれば終了コード1で終わり、標準エラーに性質と検査器を書く。`unknown` と `bounded` の結果は失敗にしない。`--question X --expect V` を指定したときはその期待が優先する。仕様の `claim` の期待とモデルの期待（既定を含む）が違えば、`spec-check` は D4 として報告する。
 
 `holds` と `unreachable` がどこまでを調べた結果かは `coverage` で読む。`complete` は到達できる状態をすべて、`bounded` は SAT の `steps` までを調べた結果。
 
@@ -365,7 +369,7 @@ transition MoveClearsSource on move {
 
 レコードのフィールド名は型ごとに扱う。`Amount { units: Nat }` と `Receipt { units: Nat }` のように同じ名前を使える。`receipt.units` は左辺の型からフィールドを選ぶ。
 
-レコードは `Slot { start: s, end: e }` のようにフィールド名と値で構築する。フィールドの区切りはカンマで、構築の末尾にカンマを置くと構文エラー（`expected a name`）になる。`data` の宣言では末尾のカンマを書ける。構築子には式も渡せる（`Hour(slot.end.value - 1)`）。`guard { some slot }` の後なら、`lone` の `slot` のフィールドを単一の値として読み、構築に使える（`Slot { start: slot.start, end: … }`）。`variant` の `payload` とは違う。`lone` の変数を空にするには `slot = none` と書く。フィールドだけを書き換える構文はない（`slot.end = …` は構文エラー）。`slot = Slot { start: slot.start, end: Hour(0) }` のように全体を作り直す。
+レコードは `Slot { start: s, end: e }` のようにフィールド名と値で構築する。フィールドの区切りはカンマで、末尾にもカンマを置ける。構築子には式も渡せる（`Hour(slot.end.value - 1)`）。`guard { some slot }` の後なら、`lone` の `slot` のフィールドを単一の値として読み、構築に使える（`Slot { start: slot.start, end: … }`）。`variant` の `payload` とは違う。`lone` の変数を空にするには `slot = none` と書く。フィールドだけを書き換える構文はない（`slot.end = …` は構文エラー）。`slot = Slot { start: slot.start, end: Hour(0) }` のように全体を作り直す。
 
 `where` は値の型の定義域を決める。引数の型が `Slot` なら、探索するのは `where` を満たす値だけ。別々の引数（`book(s: Hour, e: Hour)`）から `where` に反する `Slot` を構築する更新は除かれず、`Declarations` が `violated` になる（「宣言に反する更新」と同じく、その先は探索しない）。受け付けない入力は guard に同じ比較を書いて拒否する（`guard { no slot, s.value <= e.value }`）。構築子で `where` の外の値を作る更新も同じで、`Hour(4)` が `scope Int` の範囲内なら `Declarations` が `violated`、範囲外なら `scope_exit` で `unknown` になる。
 

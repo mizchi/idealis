@@ -58,6 +58,20 @@ pub enum Verdict {
     Error,
 }
 
+impl Verdict {
+    pub fn as_str(&self) -> &'static str {
+        match self {
+            Self::Holds => "holds",
+            Self::Violated => "violated",
+            Self::Reachable => "reachable",
+            Self::Unreachable => "unreachable",
+            Self::Empty => "empty",
+            Self::Unknown => "unknown",
+            Self::Error => "error",
+        }
+    }
+}
+
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 pub struct Answer {
     pub question: String,

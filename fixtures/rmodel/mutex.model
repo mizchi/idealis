@@ -12,7 +12,7 @@ action release(p: Proc, l: Lock) {
   holder' = holder - l -> p
 }
 invariant OneHolder { all l: Lock | lone l.holder }
-invariant NeverHeld { no holder }
+invariant NeverHeld expect violated { no holder }
 reachable Handover { all l: Lock | some l.holder }
 reachable TwoLocksOneProc { some p: Proc | #(holder.p) = 2 }
 scope Proc = 2, Lock = 2, steps = 6

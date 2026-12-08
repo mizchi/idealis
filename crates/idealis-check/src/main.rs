@@ -585,6 +585,30 @@ fn main() {
     }
     if let Some((name, expected)) = expectation {
         enforce_expectation(&reports[0], name, expected);
+        return;
+    }
+    // Plan 0164: every property expects its `expect` or the default verdict
+    // for its kind; a definite answer against it fails the run.
+    let mut failed = false;
+    for report in &reports {
+        let Some(expected) = model.expected(&report.question) else {
+            continue;
+        };
+        for answer in report.answers.iter().filter(|a| a.definite()) {
+            if answer.verdict.as_str() != expected.as_str() {
+                eprintln!(
+                    "{}: expected {}, checker {} returned {}",
+                    report.question,
+                    expected.as_str(),
+                    answer.checker,
+                    answer.verdict.as_str()
+                );
+                failed = true;
+            }
+        }
+    }
+    if failed {
+        std::process::exit(1);
     }
 }
 

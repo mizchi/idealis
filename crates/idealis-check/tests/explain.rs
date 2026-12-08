@@ -55,19 +55,12 @@ fn a_valid_model_has_nothing_to_explain() {
 }
 
 #[test]
-fn a_trailing_comma_points_at_the_comma_and_offers_its_removal() {
+fn a_trailing_comma_in_a_record_value_is_accepted() {
+    // Plan 0164: every comma-separated list takes a trailing comma.
     let source = SLOT
         .replace(" GUARD", ", s.value <= e.value")
         .replace("COMMA", ",");
-    let explanation = only(&source);
-    assert_eq!(explanation.phase, Phase::Syntax);
-    assert_eq!(explanation.code, "trailing-separator");
-    assert_eq!(explanation.line, 15);
-    assert_eq!(explanation.excerpt.trim(), "end: Hour(slot.end.value - 1),");
-    assert_eq!(
-        explanation.fixes[0].replacement.as_deref().map(str::trim),
-        Some("end: Hour(slot.end.value - 1)")
-    );
+    assert!(explain(&source).is_empty());
 }
 
 #[test]
@@ -166,7 +159,7 @@ fn an_integer_leaving_the_scope_names_the_var_the_value_and_the_range() {
 }
 
 #[test]
-fn a_second_binder_suggests_nested_quantifiers() {
+fn a_second_binder_is_accepted() {
     let source = "model Access
 enum User = U1 | U2
 enum Group = G1 | G2
@@ -180,15 +173,8 @@ behavior join(u: User, g: Group) {
 invariant NoAdmins { all u: User, g: Group | g in admin implies g not in u.member }
 scope steps = 3
 ";
-    let explanation = only(source);
-    assert_eq!(explanation.code, "quantifier-binders");
-    assert!(
-        explanation.fixes[0]
-            .replacement
-            .as_deref()
-            .unwrap()
-            .contains("all u: User | all g: Group |")
-    );
+    // Plan 0164: one quantifier binds several variables.
+    assert!(explain(source).is_empty());
 }
 
 #[test]
@@ -276,15 +262,16 @@ scope steps = 3
 
 #[test]
 fn json_and_text_share_one_explanation() {
-    let source = SLOT
-        .replace(" GUARD", ", s.value <= e.value")
-        .replace("COMMA", ",");
+    let source = COUNTER.replace(" GUARD", ", total < 2").replace(
+        "UPDATE",
+        "    used = used ++ c -> (c.used + 1), total = total + 1",
+    );
     let explanation = only(&source);
     let json = serde_json::to_value(&explanation).unwrap();
-    assert_eq!(json["code"], "trailing-separator");
+    assert_eq!(json["code"], "update-separator");
     assert_eq!(json["phase"], "syntax");
     let text = idealis_check::explain::render_text(&[explanation]);
-    assert!(text.contains(":15:"));
-    assert!(text.contains("end: Hour(slot.end.value - 1),"));
+    assert!(text.contains(":9:"));
+    assert!(text.contains("used = used ++ c -> (c.used + 1), total = total + 1"));
     assert!(text.contains("fix:"));
 }
