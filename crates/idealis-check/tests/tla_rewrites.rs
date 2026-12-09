@@ -23,8 +23,11 @@ fn json(args: &[&str]) -> (Option<i32>, Value) {
     (output.status.code(), value)
 }
 
-/// Each question's reference verdict and coverage, with the trace depth.
-fn answers(path: &Path) -> (Option<i32>, Vec<(String, String, String, Value)>) {
+/// A question, its reference verdict and coverage, and the trace depth.
+type Row = (String, String, String, Value);
+
+/// Each question's reference answer, with the exit code.
+fn answers(path: &Path) -> (Option<i32>, Vec<Row>) {
     let (code, reports) = json(&[path.to_str().unwrap()]);
     let answers = reports
         .as_array()
@@ -51,7 +54,7 @@ fn states(path: &Path) -> usize {
         .len()
 }
 
-fn row(question: &str, verdict: &str, depth: Value) -> (String, String, String, Value) {
+fn row(question: &str, verdict: &str, depth: Value) -> Row {
     (question.into(), verdict.into(), "complete".into(), depth)
 }
 
