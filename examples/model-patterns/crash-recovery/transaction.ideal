@@ -49,5 +49,5 @@ reachable StoppedBeforeCommit { phase = Offline, no receipt }
 reachable StoppedAfterCommit { phase = Offline, some receipt, no reply }
 reachable CanReply { phase = Idle, some reply }
 leads_to RecoversWhenScheduled with { weak restart } { phase = Offline } { phase = Idle }
-leads_to RecoveryWithoutScheduling with {} { phase = Offline } { phase = Idle }
+leads_to RecoveryWithoutScheduling expect violated with {} { phase = Offline } { phase = Idle }
 scope steps = 8

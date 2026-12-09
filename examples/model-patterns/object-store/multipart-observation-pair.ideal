@@ -55,7 +55,7 @@ reachable HistoryDistinguishes {
   Left in stored, Right not in stored, scanned = Run, Left.proof = Mine, no Right.proof
 }
 
-reachable EqualHistoryWithDifferentCommit {
+reachable EqualHistoryWithDifferentCommit expect unreachable {
   some Left.observed, Left.observed = Right.observed
   Left in stored, Right not in stored, scanned = Run, Left.proof = Right.proof
 }
