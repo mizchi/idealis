@@ -1,0 +1,2 @@
+import "./contract.ideal"
+import "./storage.ideal"

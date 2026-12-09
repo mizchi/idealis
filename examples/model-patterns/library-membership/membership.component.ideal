@@ -1,0 +1,9 @@
+// 会員管理が資格の正本を更新する。
+export model Membership {
+  port write eligible: set Member
+
+  behavior suspend(m: Member) {
+    guard { m in eligible }
+    update { eligible = eligible - m }
+  }
+}

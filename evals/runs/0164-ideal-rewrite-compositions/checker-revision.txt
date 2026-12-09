@@ -1,0 +1,2 @@
+34bd29ee0ea8a8589422687a78038cd72f971d16
+uncommitted: composition path fix in crates/idealis-check/src/project/composition.rs

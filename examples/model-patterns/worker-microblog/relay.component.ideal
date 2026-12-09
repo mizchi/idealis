@@ -1,0 +1,23 @@
+export model Relay {
+  port read authors: Post -> lone User
+  port read accepted: set Post
+  port write offered: set Post
+
+  belongs_to #delivery #delivery-queue
+
+  description = {
+    en: "Hands saved posts to the delivery queue.",
+    ja: "保存済みの投稿を配信 Queue に渡す。",
+  }
+
+  init { no offered }
+
+  behavior #offer(p: Post) {
+    guard {
+      some p.authors,
+      p not in offered,
+      p = Earlier or Earlier in accepted
+    }
+    update { offered = offered + p }
+  }
+}

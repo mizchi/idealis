@@ -1,0 +1,14 @@
+// Two stores, each delivered by its own subscriber.
+import "./contract.ideal"
+import "./request-types.ideal"
+import { Storage } from "./storage.component.ideal"
+import { Delivery } from "./delivery.component.ideal"
+
+instance east = Storage
+instance west = Storage
+instance eastDelivery = Delivery
+instance westDelivery = Delivery
+connect east.receipt <- eastReceipt
+connect west.receipt <- westReceipt
+connect eastDelivery.receipt <- eastReceipt
+connect westDelivery.receipt <- westReceipt

@@ -1,0 +1,43 @@
+// The microblog service: each part owns the state it writes.
+import "./system.ideal"
+import "./types.ideal"
+import { Users } from "./users.component.ideal"
+import { Posts } from "./posts.component.ideal"
+import { Relay } from "./relay.component.ideal"
+import { Queue } from "./queue.component.ideal"
+import { Timeline } from "./timeline.component.ideal"
+import { Consumer } from "./consumer.component.ideal"
+
+specification = "spec.ideal"
+localization {
+  required = [en, ja]
+  fallback = [en, ja]
+}
+
+instance users = Users
+instance posts = Posts
+instance relay = Relay
+instance queue = Queue
+instance timeline = Timeline
+instance consumer = Consumer
+
+connect users.follows <- follows
+connect posts.authors <- authors
+connect relay.authors <- authors
+connect relay.accepted <- accepted
+connect relay.offered <- offered
+connect queue.offered <- offered
+connect queue.ackRequests <- ackRequests
+connect queue.accepted <- accepted
+connect queue.pending <- pending
+connect queue.inFlight <- inFlight
+connect queue.acked <- acked
+connect timeline.follows <- follows
+connect timeline.authors <- authors
+connect timeline.inFlight <- inFlight
+connect timeline.entries <- entries
+connect timeline.applied <- applied
+connect timeline.replayed <- replayed
+connect consumer.inFlight <- inFlight
+connect consumer.applied <- applied
+connect consumer.ackRequests <- ackRequests

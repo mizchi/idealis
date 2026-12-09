@@ -1,0 +1,7 @@
+// Checks the delivery component against an arbitrary receipt input.
+import "./delivery-harness.ideal"
+import "./request-types.ideal"
+import { Delivery } from "./delivery.component.ideal"
+
+instance subscriber = Delivery
+connect subscriber.receipt <- input

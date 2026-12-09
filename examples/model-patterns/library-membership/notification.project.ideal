@@ -1,0 +1,13 @@
+// 貸出部品は、通知で反映した会員の一覧を読む。
+import "./system.ideal"
+import "./types.ideal"
+import "./delivery.ideal"
+import { Membership } from "./membership.component.ideal"
+import { Library } from "./library.component.ideal"
+
+dictionary = "dictionary.ideal"
+
+instance membership = Membership
+instance library = Library
+connect membership.eligible <- activeMembers
+connect library.eligible <- knownActiveMembers

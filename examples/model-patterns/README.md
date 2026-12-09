@@ -187,6 +187,8 @@ const result = await recordReplay(checkerPath, scenario, adapter);
 
 `nextTick` の例では、`nodeNextTickPattern(nodeFileNextTickBatch(file))` に読み取れるファイルを渡す。アプリ側のバッチも同じ `IoBatch` インターフェースにつなげる。I/O から登録した `nextTick` は2件の microtask より先に、1件目の microtask から登録した `nextTick` は2件目より後に記録される。記録の再検査には `nextTickProjection` を渡す。[Node.js のキュー仕様](https://nodejs.org/download/release/latest-v24.x/docs/api/process.html#when-to-use-queuemicrotask-vs-processnexttick)
 
+各 `X.project.json` には、同じ構成を `.ideal` で書いた `X.project.ideal`（部品は `X.component.ideal`）がある。どちらも同じモデルと判定になる（計画 0164 の書き直し）。
+
 履歴・FIFO・オブジェクトストアの `model.project.json` は、対象の型宣言と操作の断片を順に読み込む。履歴では `routes.ideal` の `Route` を実際の画面名に置き換える。オブジェクトストアでは `values.ideal` の `Body` を有限のテストデータに対応付ける。FIFO では `messages.ideal` の `Message` を変更できる。有限列の値の上限を超える場合は、メッセージ種類かキュー長を絞る。型名と操作名が接続点になる。
 
 [replay](replay.ts) にはモデル、設定、初期状態、操作列と次のアダプターを渡す。一致を確認できる範囲は、ここで選んだ観測項目。
