@@ -26,7 +26,12 @@ const bounds = { maxDepth: 8, maxStates: 100, maxWork: 100_000 };
 const bounded: Limits = { milliseconds: 5_000, bytes: mebibytes(256) };
 const hangBound: Limits = { milliseconds: 30_000, bytes: mebibytes(256) };
 const baselineOperands = 12_500;
-const slowdownFactor = 24;
+// The refusal is quadratic in the operand count, so 4 times the operands
+// should take about 16 times as long. Measured: 13.6 locally (151 ms and
+// 2,060 ms), 27 and 28 on CI runners (164 ms and 4,477 ms; 156 ms and
+// 4,413 ms), where the larger input is relatively slower. 40 leaves room
+// for the runners and still fails a cubic regression (64 times).
+const slowdownFactor = 40;
 const nesting128 = {
   kind: "error",
   code: "protocol",
