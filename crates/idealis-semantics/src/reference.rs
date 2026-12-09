@@ -972,8 +972,19 @@ pub struct Report {
 pub enum StopReason {
     Budget,
     ArgumentBudget,
-    EnumerationLimit { relation: String },
-    ArgumentEnumerationLimit { action: String, sort: String },
+    EnumerationLimit {
+        relation: String,
+    },
+    ArgumentEnumerationLimit {
+        action: String,
+        sort: String,
+    },
+    /// A formula tests more conditions per evaluation than the evaluator
+    /// expands (plan 0165).
+    ConditionLimit {
+        formula: String,
+        conditions: u64,
+    },
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -1024,8 +1035,9 @@ fn formula_bindings(universe: &Universe<'_>, formula: &Formula) -> u128 {
         Formula::Or(left, right) | Formula::Implies(left, right) => {
             formula_bindings(universe, left).saturating_add(formula_bindings(universe, right))
         }
+        // Every binding is enumerated even when the body tests nothing.
         Formula::Quantified(_, _, sort, body) => {
-            (universe.size(sort) as u128).saturating_mul(formula_bindings(universe, body))
+            (universe.size(sort) as u128).saturating_mul(formula_bindings(universe, body).max(1))
         }
     }
 }
@@ -1036,9 +1048,8 @@ fn expression_bindings(universe: &Universe<'_>, expression: &Expr) -> u128 {
     let expr = |e: &Expr| expression_bindings(universe, e);
     match expression {
         Expr::Name(_) | Expr::None | Expr::Literal(_) => 0,
-        Expr::Select(_, sort, predicate) => {
-            (universe.size(sort) as u128).saturating_mul(formula_bindings(universe, predicate))
-        }
+        Expr::Select(_, sort, predicate) => (universe.size(sort) as u128)
+            .saturating_mul(formula_bindings(universe, predicate).max(1)),
         Expr::If(condition, then, otherwise) => formula_bindings(universe, condition)
             .saturating_add(expr(then))
             .saturating_add(expr(otherwise)),
@@ -2087,6 +2098,13 @@ fn explore<'model>(
         return stopped(StopReason::ArgumentEnumerationLimit {
             action: action.to_owned(),
             sort: sort.to_owned(),
+        });
+    }
+    // Callers such as dead-code explore without `enumerable` first.
+    if let Some((formula, conditions)) = large_quantifier(model, universe) {
+        return stopped(StopReason::ConditionLimit {
+            formula,
+            conditions: u64::try_from(conditions).unwrap_or(u64::MAX),
         });
     }
     let fixed = crate::initial::fixed_initial_values(model);

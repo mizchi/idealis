@@ -230,7 +230,9 @@ Incomplete checks and witnesses can carry a `diagnostics` array.
 `budget` names the exhausted resource, `scope_exit` can include the depth
 of the shallowest observed exit, and `enumeration_limit` names a relation the
 reference checker could not enumerate. `argument_enumeration_limit` names
-the operation and sort when one argument is too large to construct. `dead-code` reports the same
+the operation and sort when one argument is too large to construct.
+`condition_limit` names a formula whose quantifiers test more conditions per
+evaluation (`conditions`) than the reference evaluator expands. `dead-code` reports the same
 reference diagnostics at the top level. A question report also lists
 skipped checkers and their reasons in `unsupported`, when applicable.
 

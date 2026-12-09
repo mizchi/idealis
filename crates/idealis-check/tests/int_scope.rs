@@ -252,3 +252,53 @@ fn the_reference_evaluator_declines_quantifiers_it_cannot_expand() {
     assert_eq!(code, Some(0), "{stderr}");
     assert!(answers(&stdout, "Pairs").contains(&("reference".to_owned(), "holds".to_owned())));
 }
+
+fn triple(name: &str, body: &str) -> PathBuf {
+    let path = std::env::temp_dir().join(format!("int-scope-{name}-{}.ideal", std::process::id()));
+    std::fs::write(
+        &path,
+        format!(
+            "model Triple\n\
+             var x: one Nat\n\
+             init {{ x = 0 }}\n\
+             behavior inc() {{ guard {{ x < 3 }} update {{ x = x + 1 }} }}\n\
+             invariant Sums {{ all a, b, c: Nat | {body} }}\n\
+             scope Int = 0..999\n"
+        ),
+    )
+    .unwrap();
+    path
+}
+
+// A quantifier still enumerates its bindings when its body tests nothing.
+#[test]
+fn an_empty_quantifier_body_still_counts_its_bindings() {
+    let path = triple("empty-body", "{}");
+    let started = std::time::Instant::now();
+    let (code, _, stderr) = run(&[path.to_str().unwrap(), "--checker", "reference"]);
+    assert!(
+        started.elapsed().as_secs() < 30,
+        "took {:?}",
+        started.elapsed()
+    );
+    assert_eq!(code, Some(2), "{stderr}");
+    assert!(
+        stderr.contains("Sums: quantifiers test 1000000000 conditions"),
+        "{stderr}"
+    );
+}
+
+// dead-code explores without the enumerability check that ordinary checking
+// runs first, so the exploration itself stops at the condition limit.
+#[test]
+fn dead_code_stops_at_the_condition_limit() {
+    let path = triple("dead-code", "a + b + c >= 0");
+    let started = std::time::Instant::now();
+    let (_, stdout, stderr) = run(&["dead-code", path.to_str().unwrap()]);
+    assert!(
+        started.elapsed().as_secs() < 30,
+        "took {:?}",
+        started.elapsed()
+    );
+    assert!(stdout.contains("condition_limit"), "{stdout}{stderr}");
+}
