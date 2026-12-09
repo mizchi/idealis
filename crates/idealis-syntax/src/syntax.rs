@@ -366,6 +366,8 @@ pub struct Model {
     pub scope: Scope,
     /// Verdicts written with `expect`, by property name (plan 0164).
     pub expectations: BTreeMap<String, Expectation>,
+    /// Business rules written around their properties (plan 0164).
+    pub rules: Vec<specification::ModelRule>,
 }
 impl Model {
     /// The verdict expected of a property: its `expect`, or the default for
@@ -554,6 +556,7 @@ const MAX_SCOPE: usize = 7;
 /// them (or the end) ends an `enum` or `variant` (plan 0164).
 const DECLARATION_STARTS: &[&str] = &[
     "model",
+    "rule",
     "description",
     "belongs_to",
     "term",
@@ -1171,13 +1174,33 @@ impl Parser {
                 steps: None,
             },
             expectations: BTreeMap::new(),
+            rules: Vec::new(),
         };
         let mut scoped = false;
+        let mut open_rule: Option<specification::OpenRule> = None;
         while !self.peek().is_empty() {
+            if let Some(rule) = open_rule.as_mut() {
+                self.rule_fields(rule)?;
+                if self.take("}") {
+                    let rule = open_rule.take().expect("open rule");
+                    model.rules.push(Self::rule_close(rule)?);
+                    continue;
+                }
+                let kind = self.peek();
+                if !specification::RULE_PROPERTIES.contains(&kind) {
+                    return Err(Error::syntax(specification::rule_misplaced(
+                        rule.id(),
+                        kind,
+                    )));
+                }
+            }
             // The node bound applies to each declaration (issue #106).
             self.nodes = 0;
             let start = self.position;
             match self.peek() {
+                "rule" => {
+                    open_rule = Some(self.rule_open()?);
+                }
                 "description" => {
                     self.position += 1;
                     self.expect("=")?;
@@ -1482,17 +1505,29 @@ impl Parser {
                 "fact" => self.locations.facts.resize(model.facts.len(), offset),
                 "init" => self.locations.init.resize(model.init.len(), offset),
                 "scope" => self.locations.scope = Some(offset),
-                "fairness" | "term" | "description" | "belongs_to" => {}
-                _ => {
+                "fairness" | "term" | "description" | "belongs_to" | "rule" => {}
+                kind => {
                     let mut name = start + 1;
                     if self.tokens[name] == "#" {
                         name += 1;
                     }
-                    self.locations
-                        .named
-                        .insert(self.tokens[name].clone(), offset);
+                    let name = self.tokens[name].clone();
+                    if let Some(rule) = open_rule.as_mut()
+                        && specification::RULE_PROPERTIES.contains(&kind)
+                    {
+                        let expect = model.expected(&name).expect("declared property");
+                        rule.checks.push(specification::RuleCheck {
+                            name: name.clone(),
+                            offset,
+                            expect,
+                        });
+                    }
+                    self.locations.named.insert(name, offset);
                 }
             }
+        }
+        if let Some(rule) = open_rule {
+            return Err(Error::syntax(specification::rule_misplaced(rule.id(), "")));
         }
         Ok(model)
     }

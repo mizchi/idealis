@@ -10,8 +10,8 @@ use std::fmt;
 pub use structured::{Case, Sequence, ValueDomain, ValueType, Variant};
 pub use syntax::specification::{
     Claim as SpecificationClaim, ExampleBody, ExampleValues as SpecificationExampleValues,
-    LawExample, LawRecord, Specification, Symbol as SpecificationSymbol, parse_specification,
-    parse_specification_module,
+    LawExample, LawRecord, ModelRule, RuleCheck, Specification, Symbol as SpecificationSymbol,
+    embedded_specification, model_rules, parse_specification, parse_specification_module,
 };
 pub use syntax::vocabulary::{
     LocalizedText, Vocabulary, VocabularyRole, VocabularyTerm, parse_vocabulary,
