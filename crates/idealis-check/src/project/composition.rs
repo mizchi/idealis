@@ -92,11 +92,36 @@ fn token(kind: Kind, source: &str, span: Range<usize>) -> Token {
 pub(super) fn is_composition(source: &str) -> bool {
     let tokens = scan(source);
     let mut depth = 0usize;
+    // Older models may use these words as names (`behavior connect(…)`,
+    // `enum Kind = instance | …`), so only the statement shapes count.
+    let at = |index: usize| tokens.get(index).map_or("", |token| token.text.as_str());
+    let name = |index: usize| {
+        tokens
+            .get(index)
+            .is_some_and(|token| token.kind == Kind::Name)
+    };
     for (index, token) in tokens.iter().enumerate() {
         match token.text.as_str() {
             "{" => depth += 1,
             "}" => depth = depth.saturating_sub(1),
-            "instance" | "connect" | "export" if depth == 0 => return true,
+            "instance" if depth == 0 && name(index + 1) && at(index + 2) == "=" => return true,
+            "connect"
+                if depth == 0
+                    && name(index + 1)
+                    && at(index + 2) == "."
+                    && name(index + 3)
+                    && at(index + 4) == "<-" =>
+            {
+                return true;
+            }
+            "export"
+                if depth == 0
+                    && (at(index + 1) == "model"
+                        || TYPES.contains(&at(index + 1))
+                        || DECLARATIONS.contains(&at(index + 1))) =>
+            {
+                return true;
+            }
             "import" if depth == 0 => {
                 let rest = &tokens[index + 1..];
                 match rest.first() {

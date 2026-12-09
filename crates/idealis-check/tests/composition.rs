@@ -176,3 +176,33 @@ fn an_unexported_name_cannot_be_imported() {
         "{message}"
     );
 }
+
+/// Models that only name something `connect`, `instance` or `export` are not
+/// compositions, and load as they did before the composition syntax.
+#[test]
+fn names_that_match_composition_keywords_stay_plain_models() {
+    let directory = std::env::temp_dir().join(format!("plain-keywords-{}", std::process::id()));
+    std::fs::create_dir_all(&directory).unwrap();
+    for (name, source) in [
+        (
+            "behavior.ideal",
+            "model Conn\nvar up: one Bool\ninit { up = false }\nbehavior connect() { guard { up = false } update { up = true } }\nbehavior export() { update { up = false } }\nreachable Up { up = true }\nscope steps = 2\n",
+        ),
+        (
+            "member.ideal",
+            "model Kinds\nenum Kind = instance | template | export | connect\nvar kind: one Kind\ninit { kind = instance }\nbehavior pick(k: Kind) { update { kind = k } }\nreachable Exported { kind = export }\nscope steps = 2\n",
+        ),
+    ] {
+        let path = directory.join(name).to_string_lossy().into_owned();
+        std::fs::write(&path, source).unwrap();
+        assert!(!project::is_composition_file(&path), "{name}");
+        project::load_model_source(&path).unwrap_or_else(|error| panic!("{name}: {error}"));
+    }
+    for example in [
+        "examples/model-patterns/subscriptions/delivery-race.ideal",
+        "examples/model-patterns/stream-terminal/event-source.ideal",
+    ] {
+        let path = root().join(example).to_string_lossy().into_owned();
+        project::load_model_source(&path).unwrap_or_else(|error| panic!("{example}: {error}"));
+    }
+}
