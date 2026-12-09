@@ -177,6 +177,9 @@ trait Reusable: Sized {
     fn argument_memo(slots: &Slots) -> Option<&RefCell<Memo<Self::Stored>>>;
     fn recall(stored: Self::Stored) -> Self;
     fn remember(&self, arena: &Arena) -> Option<Self::Stored>;
+    fn other_slot(_: &Slots) -> Option<Self> {
+        None
+    }
 }
 
 const MEMO_NODE_LIMIT: usize = 256;
@@ -221,6 +224,12 @@ impl Reusable for Scalar {
     }
     fn argument_memo(slots: &Slots) -> Option<&RefCell<Memo<Scalar>>> {
         Some(&slots.value)
+    }
+    fn other_slot(slots: &Slots) -> Option<Scalar> {
+        match &*slots.function.borrow() {
+            Memo::Memoized(lazy::FlatFunction::Scalar(value)) => Some(*value),
+            _ => None,
+        }
     }
     fn recall(stored: Scalar) -> Self {
         stored
@@ -402,9 +411,16 @@ fn evaluate_forwarded<'p, T: Reusable>(
             Resolution::Origin(slots) => slots,
         };
         return match T::argument_memo(slots).filter(|_| inner.reuse && !inner.prime) {
-            Some(memo) => reuse(memo, arena, |arena| {
-                evaluate(argument.expression, inner, arena)
-            }),
+            Some(memo) => {
+                if matches!(&*memo.borrow(), Memo::Unevaluated | Memo::NotMemoizable)
+                    && let Some(value) = T::other_slot(slots)
+                {
+                    return Ok(value);
+                }
+                reuse(memo, arena, |arena| {
+                    evaluate(argument.expression, inner, arena)
+                })
+            }
             None => evaluate(argument.expression, inner, arena),
         };
     }

@@ -148,6 +148,12 @@ impl Reusable for FunctionValue<'_> {
     fn argument_memo(slots: &Slots) -> Option<&RefCell<Memo<FlatFunction>>> {
         Some(&slots.function)
     }
+    fn other_slot(slots: &Slots) -> Option<Self> {
+        match &*slots.value.borrow() {
+            Memo::Memoized(value) => Some(FunctionValue::Scalar(*value)),
+            _ => None,
+        }
+    }
     fn recall(stored: FlatFunction) -> Self {
         stored.into_function()
     }
