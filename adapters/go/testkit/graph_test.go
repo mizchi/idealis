@@ -1,6 +1,7 @@
 package testkit_test
 
 import (
+	"os"
 	"reflect"
 	"testing"
 
@@ -105,5 +106,45 @@ func TestRandomWalksAreSeededAndFollowEdges(t *testing.T) {
 func TestDescribe(t *testing.T) {
 	if got := testkit.Describe(values(t, "inc", 3, true)); got != `inc → {"type":"int","value":"3"} → {"type":"bool","value":true}` {
 		t.Fatalf("describe %s", got)
+	}
+}
+
+// The compact (v2) encoding of a model gives the same graph as its expanded
+// (v1) form, as the core's loader does (fixtures/finite-model).
+func TestParseGraphReadsTheCompactEncoding(t *testing.T) {
+	for _, name := range []string{"branching", "durable-counter"} {
+		read := func(suffix string) *testkit.Graph {
+			bytes, err := os.ReadFile("../../../fixtures/finite-model/" + name + suffix)
+			if err != nil {
+				t.Fatal(err)
+			}
+			g, err := testkit.ParseGraph(bytes)
+			if err != nil {
+				t.Fatalf("%s%s: %v", name, suffix, err)
+			}
+			return g
+		}
+		expanded, compact := read(".v1.json"), read(".compact.json")
+		if !reflect.DeepEqual(expanded, compact) {
+			t.Fatalf("%s: compact graph differs\nv1: %+v\nv2: %+v", name, expanded, compact)
+		}
+		if len(compact.EdgeCoverPaths()) == 0 {
+			t.Fatalf("%s: no paths", name)
+		}
+	}
+}
+
+func TestParseGraphRejectsBrokenCompactIndexes(t *testing.T) {
+	for _, input := range []string{
+		`{"format":"modelt.finite-model","version":2,"name":"m","values":[],"labels":[],"initial":[[0,0]],"states":[["a",[],[]]]}`,
+		`{"format":"modelt.finite-model","version":2,"name":"m","values":[{"type":"int","value":"0"}],"labels":[],"initial":[[1,0]],"states":[["a",[],[]]]}`,
+		`{"format":"modelt.finite-model","version":2,"name":"m","values":[{"type":"int","value":"0"}],"labels":[],"initial":[[0,0]],"states":[["a",[3],[]]]}`,
+		`{"format":"modelt.finite-model","version":2,"name":"m","values":[{"type":"int","value":"0"}],"labels":[],"initial":[[0,0]],"states":[["a",[],[[0,5,0]]]]}`,
+		`{"format":"modelt.finite-model","version":2,"name":"m","values":[{"type":"int","value":"0"}],"labels":[],"initial":[[0,0]],"states":[["a",[],[[0,0]]]]}`,
+		`{"format":"modelt.finite-model","version":3,"name":"m"}`,
+	} {
+		if _, err := testkit.ParseGraph([]byte(input)); err == nil {
+			t.Fatalf("accepted %s", input)
+		}
 	}
 }

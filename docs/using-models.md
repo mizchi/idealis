@@ -38,7 +38,7 @@ import { stringifyFiniteModel } from "@mizchi/idealis/finite";
 await writeFile("model.json", stringifyFiniteModel(compiled.model, { encoding: "compact" }));
 ```
 
-`parseFiniteModel`・`createFiniteModel`・`loadFiniteModel`・`checkFiniteHistories`、Rust/Wasm の `load-model` / `check-finite`、Go adapter の `LoadModel` / `CheckHistories`、`idealis model` / `idealis check`、`idealis drive --model` は version 1 と 2 のどちらも受け、読み込み後は同じ version 1 のモデルになる。範囲外の index、tuple の長さ違い、未知の field、重複 key は拒否する。`compileFiniteModel` が返す値と `stringifyFiniteModel` の既定は version 1 のまま。version 2 を読めない古い idealis は `Unsupported finite model` で拒否する。
+`parseFiniteModel`・`createFiniteModel`・`loadFiniteModel`・`checkFiniteHistories`、Rust/Wasm の `load-model` / `check-finite`、Go adapter の `LoadModel` / `CheckHistories` と testkit の `ParseGraph`、`idealis model` / `idealis check`、`idealis drive --model` は version 1 と 2 のどちらも受け、読み込み後は同じ version 1 のモデルになる。範囲外の index、tuple の長さ違い、未知の field、重複 key は拒否する。`compileFiniteModel` が返す値と `stringifyFiniteModel` の既定は version 1 のまま。version 2 を読めない古い idealis は `Unsupported finite model` で拒否する。
 
 圧縮形式で減るのは、同じ操作・観測の繰り返しと、`JSON.stringify(model, null, 2)` の字下げ。state key は状態の同一性として残すので、key の長いモデルでは key が残りの大半を占める。追跡する artifact は compact の平文で置く。git は object を zlib で圧縮し、テキストの差分で保存するので、圧縮したファイルにすると差分保存が効かなくなる。計測は `just artifact-format-eval evals/runs/artifact-format/measure.json` と [記録](../evals/runs/artifact-format/measure.json)。
 
