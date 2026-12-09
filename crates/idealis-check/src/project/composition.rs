@@ -397,7 +397,9 @@ impl Composition {
                         && text(index + 1) == "="
                         && tokens.get(index + 2).is_some_and(|t| t.kind == Kind::Text) =>
                 {
-                    let value = Some(directory.join(unquote(text(index + 2))));
+                    // Relative to the composition, as in a manifest: the
+                    // project joins it to the composition's directory.
+                    let value = Some(PathBuf::from(unquote(text(index + 2))));
                     if text(index) == "specification" {
                         self.specification = value;
                     } else {

@@ -1,0 +1,22 @@
+export model Users {
+  port write follows: User -> set User
+
+  belongs_to #social #social
+
+  description = {
+    en: "Manages whether Reader follows Author.",
+    ja: "Reader と Author のフォロー関係を管理する。",
+  }
+
+  init { no follows }
+
+  export behavior #follow(reader: User, author: User) {
+    guard { reader = Reader, author = Author, author not in reader.follows }
+    update { follows = follows + (reader -> author) }
+  }
+
+  export behavior #unfollow(reader: User, author: User) {
+    guard { author in reader.follows }
+    update { follows = follows - (reader -> author) }
+  }
+}

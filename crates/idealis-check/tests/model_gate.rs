@@ -19,7 +19,9 @@ const NOT_STANDALONE: &[&str] = &[
     "examples/model-patterns/library-membership/delivery.ideal",
     "examples/model-patterns/library-membership/dictionary.ideal",
     "examples/model-patterns/library-membership/eligibility-interface.ideal",
+    "examples/model-patterns/library-membership/library.component.ideal",
     "examples/model-patterns/library-membership/library.ideal",
+    "examples/model-patterns/library-membership/membership.component.ideal",
     "examples/model-patterns/library-membership/membership.ideal",
     "examples/model-patterns/library-membership/system.ideal",
     "examples/model-patterns/library-membership/types.ideal",
@@ -28,22 +30,30 @@ const NOT_STANDALONE: &[&str] = &[
     "examples/model-patterns/offline-merge/handoff/storage.ideal",
     "examples/model-patterns/offline-merge/two-stores/contract.ideal",
     "examples/model-patterns/offline-merge/two-stores/delivery-harness.ideal",
+    "examples/model-patterns/offline-merge/two-stores/delivery.component.ideal",
     "examples/model-patterns/offline-merge/two-stores/delivery.ideal",
     "examples/model-patterns/offline-merge/two-stores/receipt-interface.ideal",
     "examples/model-patterns/offline-merge/two-stores/request-types.ideal",
+    "examples/model-patterns/offline-merge/two-stores/storage.component.ideal",
     "examples/model-patterns/offline-merge/two-stores/storage.ideal",
     "examples/model-patterns/worker-locks/ordered.ideal",
     "examples/model-patterns/worker-locks/reversed.ideal",
+    "examples/model-patterns/worker-microblog/consumer.component.ideal",
     "examples/model-patterns/worker-microblog/consumer.ideal",
     "examples/model-patterns/worker-microblog/delivery.ideal",
+    "examples/model-patterns/worker-microblog/posts.component.ideal",
     "examples/model-patterns/worker-microblog/posts.ideal",
     "examples/model-patterns/worker-microblog/public.ideal",
+    "examples/model-patterns/worker-microblog/queue.component.ideal",
     "examples/model-patterns/worker-microblog/queue.ideal",
+    "examples/model-patterns/worker-microblog/relay.component.ideal",
     "examples/model-patterns/worker-microblog/relay.ideal",
     "examples/model-patterns/worker-microblog/spec.ideal",
     "examples/model-patterns/worker-microblog/system.ideal",
+    "examples/model-patterns/worker-microblog/timeline.component.ideal",
     "examples/model-patterns/worker-microblog/timeline.ideal",
     "examples/model-patterns/worker-microblog/types.ideal",
+    "examples/model-patterns/worker-microblog/users.component.ideal",
     "examples/model-patterns/worker-microblog/users.ideal",
     "fixtures/composition/stores/delivery.ideal",
     "fixtures/composition/stores/storage.ideal",
@@ -61,6 +71,18 @@ const OTHER_EXITS: &[(&str, i32)] = &[
     // Leaves the integer scope on purpose (scope witness fixture), so its
     // declarations have no definite answer.
     ("fixtures/rcheck/feed-scope.model", 3),
+    // The composition shares a property with its sibling, where it holds
+    // (direct) or is reachable (reversed), and is the intended
+    // counterexample here; a composition cannot restate an imported
+    // property's expected verdict (plan 0164 S5).
+    (
+        "examples/model-patterns/library-membership/notification.project.ideal",
+        1,
+    ),
+    (
+        "examples/model-patterns/worker-locks/ordered.project.ideal",
+        1,
+    ),
 ];
 
 fn root() -> PathBuf {

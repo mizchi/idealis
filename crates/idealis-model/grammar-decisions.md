@@ -42,6 +42,11 @@
 置き換えが曖昧になるのでエラーにする。読み取りのポートは、ほかの部品の状態にもつなげる。
 `.project.json` と `.component.json` は旧形式として読み込みを残す。
 
+examples の12の構成を書き直した（S5）。断片を並べるだけの7つは名前を挙げない `import` だけで書ける。
+未解決: 二つの構成が同じ断片の性質を共有し、構成ごとに期待判定が違う場合（`library-membership` の
+`BorrowRequiresActive`、`worker-locks` の `Deadlocked`）、構成の側から取り込んだ性質の `expect` を
+言い直す書き方がない。今は `model_gate.rs` に終了コード1として理由付きで記録している。
+
 ## 業務の値を `data` で定義する
 
 Souther の `data` は基底型を包む名前付きの型と、複数フィールドの値を同じキーワードで宣言する。貸出や決済では、同じ自然数を使う金額と手数料を引数やフィールドで区別したい。[Souther の data](https://zenn.dev/kawasima/articles/souther-essentials#data-で業務データを定義する)

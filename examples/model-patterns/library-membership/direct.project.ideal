@@ -1,0 +1,12 @@
+// 貸出部品を会員管理の正本へ直接つなぐ。
+import "./system.ideal"
+import "./types.ideal"
+import { Membership } from "./membership.component.ideal"
+import { Library } from "./library.component.ideal"
+
+dictionary = "dictionary.ideal"
+
+instance membership = Membership
+instance library = Library
+connect membership.eligible <- activeMembers
+connect library.eligible <- activeMembers
