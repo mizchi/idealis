@@ -1,0 +1,162 @@
+//! Every model kept in the repository (examples, fixtures, spec) runs through
+//! a plain `idealis-check MODEL` with the exit code recorded here: 0 when each
+//! property meets its expected verdict, 2 for files that are not standalone
+//! models (components, fragments, specifications, vocabularies), and the few
+//! listed exceptions. A change that stops a model from loading, or changes a
+//! verdict against its `expect`, fails here even when no other test uses that
+//! model (as `behavior connect(…)` did in #225).
+use std::collections::BTreeMap;
+use std::path::{Path, PathBuf};
+use std::process::Command;
+
+const ROOTS: &[&str] = &["examples", "fixtures", "spec"];
+
+/// Files that are parts of a composition, fragments, specifications or
+/// vocabularies: they do not load as a model on their own (exit 2).
+const NOT_STANDALONE: &[&str] = &[
+    "examples/model-patterns/browser/history.ideal",
+    "examples/model-patterns/fifo/mailbox.ideal",
+    "examples/model-patterns/library-membership/delivery.ideal",
+    "examples/model-patterns/library-membership/dictionary.ideal",
+    "examples/model-patterns/library-membership/eligibility-interface.ideal",
+    "examples/model-patterns/library-membership/library.ideal",
+    "examples/model-patterns/library-membership/membership.ideal",
+    "examples/model-patterns/library-membership/system.ideal",
+    "examples/model-patterns/library-membership/types.ideal",
+    "examples/model-patterns/object-store/single-key.ideal",
+    "examples/model-patterns/offline-merge/handoff/delivery.ideal",
+    "examples/model-patterns/offline-merge/handoff/storage.ideal",
+    "examples/model-patterns/offline-merge/two-stores/contract.ideal",
+    "examples/model-patterns/offline-merge/two-stores/delivery-harness.ideal",
+    "examples/model-patterns/offline-merge/two-stores/delivery.ideal",
+    "examples/model-patterns/offline-merge/two-stores/receipt-interface.ideal",
+    "examples/model-patterns/offline-merge/two-stores/request-types.ideal",
+    "examples/model-patterns/offline-merge/two-stores/storage.ideal",
+    "examples/model-patterns/worker-locks/ordered.ideal",
+    "examples/model-patterns/worker-locks/reversed.ideal",
+    "examples/model-patterns/worker-microblog/consumer.ideal",
+    "examples/model-patterns/worker-microblog/delivery.ideal",
+    "examples/model-patterns/worker-microblog/posts.ideal",
+    "examples/model-patterns/worker-microblog/public.ideal",
+    "examples/model-patterns/worker-microblog/queue.ideal",
+    "examples/model-patterns/worker-microblog/relay.ideal",
+    "examples/model-patterns/worker-microblog/spec.ideal",
+    "examples/model-patterns/worker-microblog/system.ideal",
+    "examples/model-patterns/worker-microblog/timeline.ideal",
+    "examples/model-patterns/worker-microblog/types.ideal",
+    "examples/model-patterns/worker-microblog/users.ideal",
+    "fixtures/composition/stores/delivery.ideal",
+    "fixtures/composition/stores/storage.ideal",
+    "fixtures/composition/stores/types.ideal",
+    "fixtures/law-examples/library/spec.ideal",
+    "fixtures/rcheck/linked/raft/domain.model",
+    "fixtures/rcheck/linked/raft/election.model",
+    "fixtures/rcheck/linked/withdrawal/domain.model",
+    "fixtures/rcheck/linked/withdrawal/withdrawal.model",
+    "spec/toolchain.ideal",
+];
+
+/// Models whose plain run is expected to exit with another code.
+const OTHER_EXITS: &[(&str, i32)] = &[
+    // Leaves the integer scope on purpose (scope witness fixture), so its
+    // declarations have no definite answer.
+    ("fixtures/rcheck/feed-scope.model", 3),
+];
+
+fn root() -> PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR")).join("../..")
+}
+
+fn models(directory: &Path, out: &mut Vec<PathBuf>) {
+    let Ok(entries) = std::fs::read_dir(directory) else {
+        return;
+    };
+    for entry in entries.flatten() {
+        let path = entry.path();
+        let name = entry.file_name();
+        if path.is_dir() {
+            if !matches!(name.to_str(), Some("target" | "node_modules")) {
+                models(&path, out);
+            }
+        } else if path
+            .extension()
+            .is_some_and(|extension| extension == "ideal" || extension == "model")
+        {
+            out.push(path);
+        }
+    }
+}
+
+#[test]
+fn every_kept_model_exits_as_recorded() {
+    let root = root().canonicalize().unwrap();
+    let mut paths = Vec::new();
+    for directory in ROOTS {
+        models(&root.join(directory), &mut paths);
+    }
+    paths.sort();
+    let mut expected: BTreeMap<String, i32> = NOT_STANDALONE
+        .iter()
+        .map(|name| ((*name).to_owned(), 2))
+        .chain(
+            OTHER_EXITS
+                .iter()
+                .map(|&(name, code)| (name.to_owned(), code)),
+        )
+        .collect();
+    let names: Vec<String> = paths
+        .iter()
+        .map(|path| {
+            path.strip_prefix(&root)
+                .unwrap()
+                .to_string_lossy()
+                .replace('\\', "/")
+        })
+        .collect();
+    assert!(names.len() > 200, "found only {} models", names.len());
+
+    let workers = std::thread::available_parallelism().map_or(4, usize::from);
+    let chunks: Vec<Vec<String>> = names
+        .chunks(names.len().div_ceil(workers))
+        .map(<[String]>::to_vec)
+        .collect();
+    let results: Vec<(String, i32, String)> = std::thread::scope(|scope| {
+        let handles: Vec<_> = chunks
+            .into_iter()
+            .map(|chunk| {
+                let root = &root;
+                scope.spawn(move || {
+                    chunk
+                        .into_iter()
+                        .map(|name| {
+                            let output = Command::new(env!("CARGO_BIN_EXE_idealis-check"))
+                                .arg(&name)
+                                .current_dir(root)
+                                .output()
+                                .unwrap();
+                            let stderr = String::from_utf8_lossy(&output.stderr);
+                            let first = stderr.lines().next().unwrap_or_default().to_owned();
+                            (name, output.status.code().unwrap_or(-1), first)
+                        })
+                        .collect::<Vec<_>>()
+                })
+            })
+            .collect();
+        handles
+            .into_iter()
+            .flat_map(|handle| handle.join().unwrap())
+            .collect()
+    });
+
+    let mut problems = Vec::new();
+    for (name, code, stderr) in results {
+        let want = expected.remove(&name).unwrap_or(0);
+        if code != want {
+            problems.push(format!("{name}: exit {code}, recorded {want}: {stderr}"));
+        }
+    }
+    for name in expected.keys() {
+        problems.push(format!("{name}: recorded but not found"));
+    }
+    assert!(problems.is_empty(), "{}", problems.join("\n"));
+}
