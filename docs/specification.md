@@ -29,6 +29,19 @@ import { context #delivery-confirmation, term #delivery, term #timeline } from "
 
 `rule #id` の `terms` に用語 ID を、`claim` に検査名と期待判定を書きます。対象モデルを変える場合は、検査名の前にモデルのパスを書きます。節ごとに対応を見直す規則では `clause #id` を使います。検査式との対応を確認した版は `reviewed` に記録できます。 [節レビュー](../crates/idealis-spec/README.md#clause-reviews)
 
+規則をモデルの性質の隣に書くこともできます。モデルの中の `rule #id { … }` に `context`・`text`・`terms` と、`invariant`・`reachable`・`transition`・時相の性質を直接書きます。中の性質は、そのモデルを対象にした `claim` として扱われ、期待判定は性質の `expect`（省略時は種類ごとの既定）です。仕様が `model`・`facade`・`claim` で参照する `.ideal`・`.model` のモデルから読み込むので、`spec-check`・`traceability`・`spec-index` は仕様に書いた `claim` と同じ判定・反例・参照を返します。同じ規則 ID を仕様とモデルの両方に書くと重複エラーです。`.project.json` の断片に書いた規則は読みません。 [検査の試験](../crates/idealis-check/tests/model_rules.rs)
+
+```ideal
+rule #microblog.ack-after-write {
+  context = #consumer
+  text = { en: "Every acknowledged post has been applied.", ja: "ACK 済みの投稿は反映済みである。" }
+  terms = [#ack, #applied]
+
+  invariant #AckAfterWrite { acked in applied }
+  reachable #AllAcked { acked = Post }
+}
+```
+
 境界をまたぐ性質は、ルートの `facade` が指す構成モデルを `integration` で検査します。公開操作は構成プロジェクトの `exports` に列挙します。結合検査には、異なる境界の読み取りポートと書き込みポートが参照する共有状態が必要です。microblog では、再配信で行が増えないことを `holds`、再配信後に ACK できることを `reachable` で確認しています。 [公開側の規則](../examples/model-patterns/worker-microblog/public.ideal) · [構成プロジェクト](../examples/model-patterns/worker-microblog/model.project.json)
 
 `grounding #id` の `implementation` と `test` は、それぞれのファイルとシンボルを指します。Studio で参照をたどり、実装の振る舞いはリンクしたテストで照合します。 [microblog の実装照合](../examples/model-patterns/worker-microblog/README.md)
