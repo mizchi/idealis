@@ -1,0 +1,7 @@
+model Light
+enum Color = Red | Green | Blue
+var color: one Color
+init { color = Red }
+behavior next() { update { color = if { color = Red } then Green else if { color = Green } then Blue else Red } }
+reachable IsBlue { color = Blue }
+scope steps = 4

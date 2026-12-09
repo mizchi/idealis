@@ -1,0 +1,10 @@
+$ idealis-check explain model.ideal
+syntax error[trailing-separator]: `|` after the last item; nothing follows it
+  --> model.ideal:2:33
+  |
+2 | enum Color = Red | Green | Blue |
+  |                                 ^
+  = why: A list separated by `|` cannot end with `|`.
+  = fix: Remove the `|` at the end of line 2.
+        enum Color = Red | Green | Blue
+  = checker message: expected a name, got "var"

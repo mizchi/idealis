@@ -1,0 +1,10 @@
+invariant H_Two { #charging <= 2 }
+invariant H_Disjoint { no waiting & charging }
+reachable H_Busy { #charging = 2, #waiting = 1 }
+transition H_ArriveNew on arrive { c not in before(waiting), c not in before(charging), c in after(waiting) }
+transition H_PlugNeedsRoom on plugIn { #before(charging) < 2, c in before(waiting) }
+transition H_PlugMoves on plugIn { c in after(charging), c not in after(waiting) }
+transition H_UnplugLeaves on unplug { c in before(charging), c not in after(charging), c not in after(waiting) }
+leads_to H_Charges(c: Car) with { strong plugIn(*) weak unplug(*) } { c in waiting } { c in charging }
+leads_to H_ChargesWeak(c: Car) with { weak plugIn(*) weak unplug(*) } { c in waiting } { c in charging }
+leads_to H_ChargesGroup with { strong plugIn weak unplug(*) } { C1 in waiting } { C1 in charging }

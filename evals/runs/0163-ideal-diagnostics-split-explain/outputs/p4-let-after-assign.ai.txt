@@ -1,0 +1,21 @@
+$ idealis-check explain model.ideal --format json
+[
+  {
+    "code": "let-order",
+    "phase": "syntax",
+    "summary": "a `let` after an assignment in `update`",
+    "rule": "In `update`, write one assignment `name = expression` per line. `let name = expression` lines come first. Assignments are not separated by commas or `and`.",
+    "file": "model.ideal",
+    "line": 10,
+    "column": 9,
+    "excerpt": "    let next = c.used + 1",
+    "found": "next",
+    "expected": "=",
+    "fixes": [
+      {
+        "description": "Move this `let` line above the first assignment of the `update`."
+      }
+    ],
+    "message": "expected =, got \"next\""
+  }
+]

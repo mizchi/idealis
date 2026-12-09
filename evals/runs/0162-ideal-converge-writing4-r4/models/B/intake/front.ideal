@@ -1,0 +1,17 @@
+var @seen: set Job
+init { no @seen }
+
+// 受け付けたことのない仕事だけを受け付け、受付箱に入れる。
+behavior @accept(j: Job) {
+  guard { j not in @seen }
+  update {
+    @seen = @seen + j
+    @inbox = @inbox + j
+  }
+}
+
+// 受付箱から出す。受け付けた記録は残す。
+behavior @withdraw(j: Job) {
+  guard { j in @inbox }
+  update { @inbox = @inbox - j }
+}

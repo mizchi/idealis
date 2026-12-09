@@ -1,0 +1,57 @@
+model Handover
+enum Ticket = T1 | T2
+enum Agent = A1 | A2
+
+var owner: Ticket -> lone Agent
+var load: Agent -> set Ticket
+init { no owner, no load }
+
+behavior take(t: Ticket, a: Agent) {
+  guard { no t.owner }
+  update {
+    owner = owner ++ t -> a
+    load = load + (a -> t)
+  }
+}
+
+behavior handover(t: Ticket, a: Agent) {
+  guard { some t.owner, a not in t.owner }
+  update {
+    owner = owner ++ t -> a
+    load = load - (t.owner -> t) + (a -> t)
+  }
+}
+
+// 実装の誤り: 前の担当者の受け持ちから外し忘れる。
+behavior sloppyHandover(t: Ticket, a: Agent) {
+  guard { some t.owner, a not in t.owner }
+  update {
+    owner = owner ++ t -> a
+    load = load + (a -> t)
+  }
+}
+
+transition HandoverMoves on handover {
+  let prev = before(t.owner)
+  t not in prev.after(load)
+  t in a.after(load)
+}
+
+// 判定: violated（take の後の sloppyHandover で前の担当者に残る）
+transition SloppyMoves on sloppyHandover {
+  let prev = before(t.owner)
+  t not in prev.after(load)
+  t in a.after(load)
+}
+
+transition HandoverKeepsOthers on handover {
+  let prev = before(t.owner)
+  prev.after(load) = prev.before(load) - t
+}
+
+// 判定: violated（sloppyHandover の後に前の担当者の受け持ちが残る）
+invariant Consistent {
+  all t: Ticket | all a: Agent | a in t.owner iff t in a.load
+}
+
+scope steps = 4

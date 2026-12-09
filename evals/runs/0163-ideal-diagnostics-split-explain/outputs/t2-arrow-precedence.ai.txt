@@ -1,0 +1,20 @@
+$ idealis-check explain model.ideal --format json
+[
+  {
+    "code": "arrow-precedence",
+    "phase": "type",
+    "summary": "`->` binds tighter than `+` and `-`, so the arithmetic applies to a pair",
+    "rule": "`k -> v + 1` reads as `(k -> v) + 1`: a set of pairs plus a number. Put the arithmetic in parentheses: `k -> (v + 1)`.",
+    "file": "model.ideal",
+    "line": 9,
+    "column": 22,
+    "excerpt": "    used = used ++ c -> c.used + 1",
+    "fixes": [
+      {
+        "description": "Parenthesize the value after `->`.",
+        "replacement": "    used = used ++ c -> (c.used + 1)"
+      }
+    ],
+    "message": "set operation of different arities"
+  }
+]

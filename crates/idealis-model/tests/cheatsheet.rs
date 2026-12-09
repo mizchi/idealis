@@ -31,6 +31,17 @@ fn cheatsheet_models_keep_their_documented_verdicts() {
         .skip(1)
         .map(|block| block.split_once("\n```").expect("closing ideal fence").0);
 
+    // Composition examples name their file on the first line and import the
+    // others, so they are not standalone models; fixtures/composition checks
+    // the same composition.
+    let (files, blocks): (Vec<_>, Vec<_>) = blocks.partition(|block| {
+        block
+            .lines()
+            .next()
+            .is_some_and(|line| line.starts_with("// ") && line.ends_with(".ideal"))
+    });
+    assert_eq!(files.len(), 2, "composition examples: {files:?}");
+
     for source in blocks {
         let model =
             idealis_model::parse(source).unwrap_or_else(|error| panic!("{error}\n{source}"));

@@ -1,0 +1,15 @@
+import { Request } from "./types.ideal"
+
+// Reads committed receipts and marks them delivered.
+export model Delivery {
+  port read receipt: Request -> lone Nat
+  var seen: set Request
+  init { no seen }
+
+  behavior see(r: Request) {
+    guard { some r.receipt, r not in seen }
+    update { seen = seen + r }
+  }
+
+  invariant SeenCommitted { all r: Request | r in seen implies some r.receipt }
+}

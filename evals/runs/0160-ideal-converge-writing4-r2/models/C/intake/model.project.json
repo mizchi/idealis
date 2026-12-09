@@ -1,0 +1,21 @@
+{
+  "fragments": [
+    "system.ideal",
+    "types.ideal",
+    {
+      "component": "front.component.json",
+      "namespace": "front",
+      "ports": { "inbox": "inbox" }
+    },
+    {
+      "component": "worker.component.json",
+      "namespace": "left",
+      "ports": { "inbox": "inbox" }
+    },
+    {
+      "component": "worker.component.json",
+      "namespace": "right",
+      "ports": { "inbox": "inbox" }
+    }
+  ]
+}

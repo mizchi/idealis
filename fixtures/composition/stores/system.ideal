@@ -1,0 +1,17 @@
+model Stores
+import { Request } from "./types.ideal"
+import { Storage } from "./storage.ideal"
+import { Delivery } from "./delivery.ideal"
+
+var eastReceipt: Request -> lone Nat
+init { no eastReceipt }
+
+instance east = Storage
+instance eastDelivery = Delivery
+connect east.receipt <- eastReceipt
+connect eastDelivery.receipt <- eastReceipt
+
+invariant HeadBounded { east.head <= 2 }
+reachable BothDelivered { eastDelivery.seen = Request }
+reachable Overflow expect unreachable { east.head > 2 }
+scope Int = 0..3, steps = 6

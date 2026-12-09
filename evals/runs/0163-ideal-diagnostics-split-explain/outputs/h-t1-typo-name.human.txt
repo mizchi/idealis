@@ -1,0 +1,10 @@
+$ idealis-check explain model.ideal
+type error[unknown-name]: `laons` is not declared
+  --> model.ideal:8:16
+  |
+8 |   guard { no b.laons }
+  |                ^
+  = why: No declaration, parameter or bound variable has this name here.
+  = fix: Did you mean `loans`?
+          guard { no b.loans }
+  = checker message: unknown name laons

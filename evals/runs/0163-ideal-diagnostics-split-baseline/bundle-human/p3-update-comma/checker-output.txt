@@ -1,0 +1,2 @@
+$ idealis-check model.ideal --checker rprob
+model.ideal:9:37: Syntax: expected a name, got ","

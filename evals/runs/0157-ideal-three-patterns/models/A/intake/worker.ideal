@@ -1,0 +1,10 @@
+var @done: set Job
+init { no @done }
+
+behavior @process(j: Job) {
+  guard { j in @inbox, j not in @done }
+  update { @done = @done + j }
+}
+
+// 判定: violated（受付 → 処理 → 取り下げの3手で、処理済みの仕事が受付箱から出る）
+invariant @OnlyFromInbox { @done in @inbox }

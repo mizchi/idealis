@@ -1,0 +1,20 @@
+$ idealis-check explain model.ideal --format json
+[
+  {
+    "code": "tag-parentheses",
+    "phase": "type",
+    "summary": "`Draft` is a tag; a tag value needs parentheses",
+    "rule": "A variant value is written with parentheses even without a payload: `Draft()`. Only `is(x, Draft)` takes the bare tag name.",
+    "file": "model.ideal",
+    "line": 5,
+    "column": 17,
+    "excerpt": "init { status = Draft }",
+    "fixes": [
+      {
+        "description": "Write `Draft()`.",
+        "replacement": "init { status = Draft() }"
+      }
+    ],
+    "message": "unknown name Draft"
+  }
+]

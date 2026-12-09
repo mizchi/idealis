@@ -1,0 +1,14 @@
+invariant H_OwnerInLoad { all t: Ticket | some t.owner implies t in t.owner.load }
+reachable H_TwoOnOne { #A1.load = 2 }
+reachable H_StaleLoad { some t: Ticket | some a: Agent | t in a.load and t.owner != a }
+transition H_TakeFree on take { no before(t.owner) and after(t.owner) = a and t in a.after(load) }
+transition H_TakeKeepsOthers on take { all u: Ticket | u != t implies unchanged(u.owner) }
+transition H_HandoverGuard on handover { some before(t.owner) and before(t.owner) != a and after(t.owner) = a }
+transition H_HandoverLoad on handover {
+  let previous = before(t.owner)
+  previous.after(load) = previous.before(load) - t and a.after(load) = a.before(load) + t
+}
+transition H_SloppyLoad on sloppyHandover {
+  let previous = before(t.owner)
+  previous.after(load) = previous.before(load) and a.after(load) = a.before(load) + t and after(t.owner) = a
+}

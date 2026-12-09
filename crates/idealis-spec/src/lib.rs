@@ -451,6 +451,21 @@ pub fn links(spec: &Spec, root: &Path) -> Vec<Problem> {
                         rule.id, claim.check, claim.expect
                     ),
                 ));
+            } else if let Some(expected) = model.expected(&claim.check)
+                && expected.as_str() != claim.expect
+            {
+                // Plan 0164: `expect` in the model, or the default, and the
+                // claim state the same verdict.
+                problems.push(problem(
+                    "D4",
+                    format!(
+                        "{}: {} is claimed {} but the model expects {}",
+                        rule.id,
+                        claim.check,
+                        claim.expect,
+                        expected.as_str()
+                    ),
+                ));
             }
         }
     }

@@ -1,0 +1,2 @@
+$ idealis-check model.ideal --checker rprob
+model.ideal:11:33: Syntax: expected |, got ","

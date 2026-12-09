@@ -1,0 +1,6 @@
+{
+  "interface": "inbox-interface.ideal",
+  "types": ["types.ideal"],
+  "body": "front.ideal",
+  "ports": { "inbox": "write" }
+}

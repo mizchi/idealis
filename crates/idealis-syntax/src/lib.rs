@@ -10,16 +10,16 @@ use std::fmt;
 pub use structured::{Case, Sequence, ValueDomain, ValueType, Variant};
 pub use syntax::specification::{
     Claim as SpecificationClaim, ExampleBody, ExampleValues as SpecificationExampleValues,
-    LawExample, LawRecord, Specification, Symbol as SpecificationSymbol, parse_specification,
-    parse_specification_module,
+    LawExample, LawRecord, ModelRule, RuleCheck, Specification, Symbol as SpecificationSymbol,
+    embedded_specification, model_rules, parse_specification, parse_specification_module,
 };
 pub use syntax::vocabulary::{
     LocalizedText, Vocabulary, VocabularyRole, VocabularyTerm, parse_vocabulary,
 };
 pub use syntax::{
-    Action, Arith, BOOL, Check, CheckKind, Compare, DataKind, Expr, Fairness, FairnessKind,
-    Formula, INT, Int, IntCompare, Model, Mult, NAT, Phase, Quantifier, Record, Relation, Scope,
-    SetOp, Shape, TemporalCheck, TransitionCheck,
+    Action, Arith, BOOL, Check, CheckKind, Compare, DataKind, Expectation, Expr, Fairness,
+    FairnessKind, Formula, INT, Int, IntCompare, Model, Mult, NAT, Phase, Quantifier, Record,
+    Relation, Scope, SetOp, Shape, TemporalCheck, TransitionCheck,
 };
 pub use syntax::{
     atoms as atom_count, text_width_warnings, transition_predicate, valid_language_tag,

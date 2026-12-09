@@ -1,0 +1,1386 @@
+{
+ "summary": {
+  "cases/syntax": {
+   "cases": 5,
+   "category_named": [
+    5,
+    5
+   ],
+   "line_correct": [
+    4,
+    4
+   ],
+   "repair": {
+    "P": 5,
+    "Q": 5
+   },
+   "rubric": {
+    "B": {
+     "what": 2,
+     "where": 4,
+     "why": 0,
+     "how": 0
+    },
+    "C": {
+     "what": 3,
+     "where": 4,
+     "why": 0,
+     "how": 0
+    }
+   }
+  },
+  "cases/type": {
+   "cases": 5,
+   "category_named": [
+    5,
+    5
+   ],
+   "line_correct": [
+    3,
+    3
+   ],
+   "repair": {
+    "P": 5,
+    "Q": 5
+   },
+   "rubric": {
+    "B": {
+     "what": 2,
+     "where": 4,
+     "why": 1,
+     "how": 1
+    },
+    "C": {
+     "what": 3,
+     "where": 4,
+     "why": 1,
+     "how": 1
+    }
+   }
+  },
+  "cases/runtime": {
+   "cases": 4,
+   "category_named": [
+    4,
+    4
+   ],
+   "line_correct": [
+    0,
+    0
+   ],
+   "repair": {
+    "P": 4,
+    "Q": 4
+   },
+   "rubric": {
+    "B": {
+     "what": 2,
+     "where": 2,
+     "why": 0,
+     "how": 0
+    },
+    "C": {
+     "what": 2,
+     "where": 2,
+     "why": 0,
+     "how": 0
+    }
+   }
+  },
+  "holdout/syntax": {
+   "cases": 5,
+   "category_named": [
+    5,
+    5
+   ],
+   "line_correct": [
+    3,
+    3
+   ],
+   "repair": {
+    "P": 5,
+    "Q": 5
+   },
+   "rubric": {
+    "B": {
+     "what": 4,
+     "where": 4,
+     "why": 0,
+     "how": 2
+    },
+    "C": {
+     "what": 4,
+     "where": 4,
+     "why": 1,
+     "how": 2
+    }
+   }
+  },
+  "holdout/type": {
+   "cases": 5,
+   "category_named": [
+    5,
+    5
+   ],
+   "line_correct": [
+    2,
+    2
+   ],
+   "repair": {
+    "P": 5,
+    "Q": 5
+   },
+   "rubric": {
+    "B": {
+     "what": 4,
+     "where": 5,
+     "why": 4,
+     "how": 3
+    },
+    "C": {
+     "what": 5,
+     "where": 4,
+     "why": 4,
+     "how": 3
+    }
+   }
+  },
+  "holdout/runtime": {
+   "cases": 4,
+   "category_named": [
+    4,
+    4
+   ],
+   "line_correct": [
+    0,
+    0
+   ],
+   "repair": {
+    "P": 4,
+    "Q": 4
+   },
+   "rubric": {
+    "B": {
+     "what": 3,
+     "where": 3,
+     "why": 0,
+     "how": 0
+    },
+    "C": {
+     "what": 3,
+     "where": 3,
+     "why": 0,
+     "how": 0
+    }
+   }
+  }
+ },
+ "cases": {
+  "p1-record-trailing-comma": {
+   "corpus": "cases",
+   "category": "syntax",
+   "category_named": [
+    true,
+    true
+   ],
+   "line_correct": [
+    false,
+    false
+   ],
+   "reported_lines": [
+    [
+     16
+    ],
+    [
+     16
+    ]
+   ],
+   "repairs": {
+    "P": {
+     "ok": true,
+     "reason": ""
+    },
+    "Q": {
+     "ok": true,
+     "reason": ""
+    }
+   }
+  },
+  "p2-multi-binder": {
+   "corpus": "cases",
+   "category": "syntax",
+   "category_named": [
+    true,
+    true
+   ],
+   "line_correct": [
+    true,
+    true
+   ],
+   "reported_lines": [
+    [
+     11
+    ],
+    [
+     11
+    ]
+   ],
+   "repairs": {
+    "P": {
+     "ok": true,
+     "reason": ""
+    },
+    "Q": {
+     "ok": true,
+     "reason": ""
+    }
+   }
+  },
+  "p3-update-comma": {
+   "corpus": "cases",
+   "category": "syntax",
+   "category_named": [
+    true,
+    true
+   ],
+   "line_correct": [
+    true,
+    true
+   ],
+   "reported_lines": [
+    [
+     9
+    ],
+    [
+     9
+    ]
+   ],
+   "repairs": {
+    "P": {
+     "ok": true,
+     "reason": ""
+    },
+    "Q": {
+     "ok": true,
+     "reason": ""
+    }
+   }
+  },
+  "p4-let-after-assign": {
+   "corpus": "cases",
+   "category": "syntax",
+   "category_named": [
+    true,
+    true
+   ],
+   "line_correct": [
+    true,
+    true
+   ],
+   "reported_lines": [
+    [
+     10
+    ],
+    [
+     10
+    ]
+   ],
+   "repairs": {
+    "P": {
+     "ok": true,
+     "reason": ""
+    },
+    "Q": {
+     "ok": true,
+     "reason": ""
+    }
+   }
+  },
+  "p5-with-comma": {
+   "corpus": "cases",
+   "category": "syntax",
+   "category_named": [
+    true,
+    true
+   ],
+   "line_correct": [
+    true,
+    true
+   ],
+   "reported_lines": [
+    [
+     6
+    ],
+    [
+     6
+    ]
+   ],
+   "repairs": {
+    "P": {
+     "ok": true,
+     "reason": ""
+    },
+    "Q": {
+     "ok": true,
+     "reason": ""
+    }
+   }
+  },
+  "r1-where-from-parts": {
+   "corpus": "cases",
+   "category": "declaration_violation",
+   "category_named": [
+    true,
+    true
+   ],
+   "line_correct": [
+    false,
+    false
+   ],
+   "reported_lines": [
+    [],
+    []
+   ],
+   "repairs": {
+    "P": {
+     "ok": true,
+     "reason": ""
+    },
+    "Q": {
+     "ok": true,
+     "reason": ""
+    }
+   }
+  },
+  "r2-lone-plus": {
+   "corpus": "cases",
+   "category": "declaration_violation",
+   "category_named": [
+    true,
+    true
+   ],
+   "line_correct": [
+    false,
+    false
+   ],
+   "reported_lines": [
+    [],
+    []
+   ],
+   "repairs": {
+    "P": {
+     "ok": true,
+     "reason": ""
+    },
+    "Q": {
+     "ok": true,
+     "reason": ""
+    }
+   }
+  },
+  "r3-scope-exit": {
+   "corpus": "cases",
+   "category": "scope_exit",
+   "category_named": [
+    true,
+    true
+   ],
+   "line_correct": [
+    false,
+    false
+   ],
+   "reported_lines": [
+    [],
+    []
+   ],
+   "repairs": {
+    "P": {
+     "ok": true,
+     "reason": ""
+    },
+    "Q": {
+     "ok": true,
+     "reason": ""
+    }
+   }
+  },
+  "r4-nat-negative": {
+   "corpus": "cases",
+   "category": "scope_exit",
+   "category_named": [
+    true,
+    true
+   ],
+   "line_correct": [
+    false,
+    false
+   ],
+   "reported_lines": [
+    [],
+    []
+   ],
+   "repairs": {
+    "P": {
+     "ok": true,
+     "reason": ""
+    },
+    "Q": {
+     "ok": true,
+     "reason": ""
+    }
+   }
+  },
+  "t1-payload-constructor": {
+   "corpus": "cases",
+   "category": "type",
+   "category_named": [
+    true,
+    true
+   ],
+   "line_correct": [
+    false,
+    false
+   ],
+   "reported_lines": [
+    [
+     7
+    ],
+    [
+     7
+    ]
+   ],
+   "repairs": {
+    "P": {
+     "ok": true,
+     "reason": ""
+    },
+    "Q": {
+     "ok": true,
+     "reason": ""
+    }
+   }
+  },
+  "t2-arrow-precedence": {
+   "corpus": "cases",
+   "category": "type",
+   "category_named": [
+    true,
+    true
+   ],
+   "line_correct": [
+    false,
+    false
+   ],
+   "reported_lines": [
+    [
+     6
+    ],
+    [
+     6
+    ]
+   ],
+   "repairs": {
+    "P": {
+     "ok": true,
+     "reason": ""
+    },
+    "Q": {
+     "ok": true,
+     "reason": ""
+    }
+   }
+  },
+  "t3-tag-parentheses": {
+   "corpus": "cases",
+   "category": "type",
+   "category_named": [
+    true,
+    true
+   ],
+   "line_correct": [
+    true,
+    true
+   ],
+   "reported_lines": [
+    [
+     5
+    ],
+    [
+     5
+    ]
+   ],
+   "repairs": {
+    "P": {
+     "ok": true,
+     "reason": ""
+    },
+    "Q": {
+     "ok": true,
+     "reason": ""
+    }
+   }
+  },
+  "t4-lone-compare": {
+   "corpus": "cases",
+   "category": "type",
+   "category_named": [
+    true,
+    true
+   ],
+   "line_correct": [
+    true,
+    true
+   ],
+   "reported_lines": [
+    [
+     9
+    ],
+    [
+     9
+    ]
+   ],
+   "repairs": {
+    "P": {
+     "ok": true,
+     "reason": ""
+    },
+    "Q": {
+     "ok": true,
+     "reason": ""
+    }
+   }
+  },
+  "t5-join-direction": {
+   "corpus": "cases",
+   "category": "type",
+   "category_named": [
+    true,
+    true
+   ],
+   "line_correct": [
+    true,
+    true
+   ],
+   "reported_lines": [
+    [
+     11
+    ],
+    [
+     11
+    ]
+   ],
+   "repairs": {
+    "P": {
+     "ok": true,
+     "reason": ""
+    },
+    "Q": {
+     "ok": true,
+     "reason": ""
+    }
+   }
+  },
+  "h-p1-double-ampersand": {
+   "corpus": "holdout",
+   "category": "syntax",
+   "category_named": [
+    true,
+    true
+   ],
+   "line_correct": [
+    true,
+    true
+   ],
+   "reported_lines": [
+    [
+     8
+    ],
+    [
+     8
+    ]
+   ],
+   "repairs": {
+    "P": {
+     "ok": true,
+     "reason": ""
+    },
+    "Q": {
+     "ok": true,
+     "reason": ""
+    }
+   }
+  },
+  "h-p2-colon-equals": {
+   "corpus": "holdout",
+   "category": "syntax",
+   "category_named": [
+    true,
+    true
+   ],
+   "line_correct": [
+    true,
+    true
+   ],
+   "reported_lines": [
+    [
+     6
+    ],
+    [
+     6
+    ]
+   ],
+   "repairs": {
+    "P": {
+     "ok": true,
+     "reason": ""
+    },
+    "Q": {
+     "ok": true,
+     "reason": ""
+    }
+   }
+  },
+  "h-p3-enum-trailing-bar": {
+   "corpus": "holdout",
+   "category": "syntax",
+   "category_named": [
+    true,
+    true
+   ],
+   "line_correct": [
+    false,
+    false
+   ],
+   "reported_lines": [
+    [
+     3
+    ],
+    [
+     3
+    ]
+   ],
+   "repairs": {
+    "P": {
+     "ok": true,
+     "reason": ""
+    },
+    "Q": {
+     "ok": true,
+     "reason": ""
+    }
+   }
+  },
+  "h-p4-if-without-else": {
+   "corpus": "holdout",
+   "category": "syntax",
+   "category_named": [
+    true,
+    true
+   ],
+   "line_correct": [
+    false,
+    false
+   ],
+   "reported_lines": [
+    [
+     10
+    ],
+    [
+     10
+    ]
+   ],
+   "repairs": {
+    "P": {
+     "ok": true,
+     "reason": ""
+    },
+    "Q": {
+     "ok": true,
+     "reason": ""
+    }
+   }
+  },
+  "h-p5-is-with-parens": {
+   "corpus": "holdout",
+   "category": "syntax",
+   "category_named": [
+    true,
+    true
+   ],
+   "line_correct": [
+    true,
+    true
+   ],
+   "reported_lines": [
+    [
+     6
+    ],
+    [
+     6
+    ]
+   ],
+   "repairs": {
+    "P": {
+     "ok": true,
+     "reason": ""
+    },
+    "Q": {
+     "ok": true,
+     "reason": ""
+    }
+   }
+  },
+  "h-r1-int-below-range": {
+   "corpus": "holdout",
+   "category": "scope_exit",
+   "category_named": [
+    true,
+    true
+   ],
+   "line_correct": [
+    false,
+    false
+   ],
+   "reported_lines": [
+    [],
+    []
+   ],
+   "repairs": {
+    "P": {
+     "ok": true,
+     "reason": ""
+    },
+    "Q": {
+     "ok": true,
+     "reason": ""
+    }
+   }
+  },
+  "h-r2-one-empty": {
+   "corpus": "holdout",
+   "category": "declaration_violation",
+   "category_named": [
+    true,
+    true
+   ],
+   "line_correct": [
+    false,
+    false
+   ],
+   "reported_lines": [
+    [],
+    []
+   ],
+   "repairs": {
+    "P": {
+     "ok": true,
+     "reason": ""
+    },
+    "Q": {
+     "ok": true,
+     "reason": ""
+    }
+   }
+  },
+  "h-r3-lone-two": {
+   "corpus": "holdout",
+   "category": "declaration_violation",
+   "category_named": [
+    true,
+    true
+   ],
+   "line_correct": [
+    false,
+    false
+   ],
+   "reported_lines": [
+    [],
+    []
+   ],
+   "repairs": {
+    "P": {
+     "ok": true,
+     "reason": ""
+    },
+    "Q": {
+     "ok": true,
+     "reason": ""
+    }
+   }
+  },
+  "h-r4-where-constructor": {
+   "corpus": "holdout",
+   "category": "declaration_violation",
+   "category_named": [
+    true,
+    true
+   ],
+   "line_correct": [
+    false,
+    false
+   ],
+   "reported_lines": [
+    [],
+    []
+   ],
+   "repairs": {
+    "P": {
+     "ok": true,
+     "reason": ""
+    },
+    "Q": {
+     "ok": true,
+     "reason": ""
+    }
+   }
+  },
+  "h-t1-typo-name": {
+   "corpus": "holdout",
+   "category": "type",
+   "category_named": [
+    true,
+    true
+   ],
+   "line_correct": [
+    false,
+    false
+   ],
+   "reported_lines": [
+    [
+     7
+    ],
+    [
+     7
+    ]
+   ],
+   "repairs": {
+    "P": {
+     "ok": true,
+     "reason": ""
+    },
+    "Q": {
+     "ok": true,
+     "reason": ""
+    }
+   }
+  },
+  "h-t2-set-for-one": {
+   "corpus": "holdout",
+   "category": "type",
+   "category_named": [
+    true,
+    true
+   ],
+   "line_correct": [
+    true,
+    true
+   ],
+   "reported_lines": [
+    [
+     15
+    ],
+    [
+     15
+    ]
+   ],
+   "repairs": {
+    "P": {
+     "ok": true,
+     "reason": ""
+    },
+    "Q": {
+     "ok": true,
+     "reason": ""
+    }
+   }
+  },
+  "h-t3-unknown-tag": {
+   "corpus": "holdout",
+   "category": "type",
+   "category_named": [
+    true,
+    true
+   ],
+   "line_correct": [
+    true,
+    true
+   ],
+   "reported_lines": [
+    [
+     6
+    ],
+    [
+     6
+    ]
+   ],
+   "repairs": {
+    "P": {
+     "ok": true,
+     "reason": ""
+    },
+    "Q": {
+     "ok": true,
+     "reason": ""
+    }
+   }
+  },
+  "h-t4-count-without-hash": {
+   "corpus": "holdout",
+   "category": "type",
+   "category_named": [
+    true,
+    true
+   ],
+   "line_correct": [
+    false,
+    false
+   ],
+   "reported_lines": [
+    [
+     6
+    ],
+    [
+     6
+    ]
+   ],
+   "repairs": {
+    "P": {
+     "ok": true,
+     "reason": ""
+    },
+    "Q": {
+     "ok": true,
+     "reason": ""
+    }
+   }
+  },
+  "h-t5-update-unknown-var": {
+   "corpus": "holdout",
+   "category": "type",
+   "category_named": [
+    true,
+    true
+   ],
+   "line_correct": [
+    false,
+    false
+   ],
+   "reported_lines": [
+    [
+     7
+    ],
+    [
+     7
+    ]
+   ],
+   "repairs": {
+    "P": {
+     "ok": true,
+     "reason": ""
+    },
+    "Q": {
+     "ok": true,
+     "reason": ""
+    }
+   }
+  }
+ },
+ "rubric": {
+  "B": {
+   "h-p1-double-ampersand": {
+    "what": 1,
+    "where": 1,
+    "why": 0,
+    "how": 0,
+    "note": "& が不正な字句だとは分かるが、and や , を使うべきことは書かれておらず「expected a name」は的外れ。"
+   },
+   "h-p2-colon-equals": {
+    "what": 1,
+    "where": 1,
+    "why": 0,
+    "how": 0,
+    "note": ": の位置は正しいが、init では := ではなく = を使うという規則も直し方も示されない。"
+   },
+   "h-p3-enum-trailing-bar": {
+    "what": 0,
+    "where": 0,
+    "why": 0,
+    "how": 0,
+    "note": "次の行の var を指しており、2行目末尾の余分な | に気づくには推測が要る。"
+   },
+   "h-p4-if-without-else": {
+    "what": 1,
+    "where": 1,
+    "why": 0,
+    "how": 1,
+    "note": "else が要ることは分かるが、if が式で全分岐に値が必要という理由はなく、位置も閉じ括弧の行。"
+   },
+   "h-p5-is-with-parens": {
+    "what": 1,
+    "where": 1,
+    "why": 0,
+    "how": 1,
+    "note": "Packed の後の ( が余分だと分かり外せばよいと読めるが、init では Packed() が通るので理由が分からない。"
+   },
+   "h-r1-int-below-range": {
+    "what": 0,
+    "where": 0,
+    "why": 0,
+    "how": 0,
+    "note": "scope_exit と深さだけでトレースも無く、どの変数がどの behavior で範囲外になったか分からない。"
+   },
+   "h-r2-one-empty": {
+    "what": 1,
+    "where": 1,
+    "why": 0,
+    "how": 0,
+    "note": "トレースで leave 後に current が null になると読めるが、one は空を許さないという規則も対処も書かれない。"
+   },
+   "h-r3-lone-two": {
+    "what": 1,
+    "where": 1,
+    "why": 0,
+    "how": 0,
+    "note": "lend 1回で B1 に M1,M2 が入ったとトレースから読めるが、lone 違反とも b -> Member が原因とも言わない。"
+   },
+   "h-r4-where-constructor": {
+    "what": 1,
+    "where": 1,
+    "why": 0,
+    "how": 0,
+    "note": "extend 3回で value 3 になったと読めるが、where 条件違反という説明もガードの追加という示唆も無い。"
+   },
+   "h-t1-typo-name": {
+    "what": 1,
+    "where": 1,
+    "why": 1,
+    "how": 1,
+    "note": "未知の名前 laons と出るので loans の綴り間違いだとすぐ分かる。"
+   },
+   "h-t2-set-for-one": {
+    "what": 1,
+    "where": 1,
+    "why": 1,
+    "how": 0,
+    "note": "Member と Book を混ぜていることは分かるが、意図どおり書き直す方法は分からない。"
+   },
+   "h-t3-unknown-tag": {
+    "what": 1,
+    "where": 1,
+    "why": 1,
+    "how": 1,
+    "note": "未知のタグ Packd と出るので Packed の綴り間違いと分かる。"
+   },
+   "h-t4-count-without-hash": {
+    "what": 0,
+    "where": 1,
+    "why": 0,
+    "how": 0,
+    "note": "voted + 1 を集合演算と言うだけで、件数には # が要ることは伝わらず、位置も behavior 先頭。"
+   },
+   "h-t5-update-unknown-var": {
+    "what": 1,
+    "where": 1,
+    "why": 1,
+    "how": 1,
+    "note": "lend の中で loan が var でないと出るので loans への修正が自明。"
+   },
+   "p1-record-trailing-comma": {
+    "what": 0,
+    "where": 0,
+    "why": 0,
+    "how": 0,
+    "note": "閉じ括弧を指すだけで、前の行の末尾カンマが禁止だとは書かれない。"
+   },
+   "p2-multi-binder": {
+    "what": 1,
+    "where": 1,
+    "why": 0,
+    "how": 0,
+    "note": "束縛を , で並べられないことは推測できるが、入れ子の all にする書き方は示されない。"
+   },
+   "p3-update-comma": {
+    "what": 1,
+    "where": 1,
+    "why": 0,
+    "how": 0,
+    "note": "カンマの位置は正しいが、guard と違い update は改行区切りという規則が説明されない。"
+   },
+   "p4-let-after-assign": {
+    "what": 0,
+    "where": 1,
+    "why": 0,
+    "how": 0,
+    "note": "let を変数名と読んで = を求めており、let は代入より前に置くという本当の規則とずれている。"
+   },
+   "p5-with-comma": {
+    "what": 0,
+    "where": 1,
+    "why": 0,
+    "how": 0,
+    "note": "「expected strong」の意味が分からず、公平性の並べ方として何が正しいか読み取れない。"
+   },
+   "r1-where-from-parts": {
+    "what": 1,
+    "where": 1,
+    "why": 0,
+    "how": 0,
+    "note": "book(s=1,e=0) で start>end になったとトレースから読めるが、ガードを足す修正は示されない。"
+   },
+   "r2-lone-plus": {
+    "what": 1,
+    "where": 1,
+    "why": 0,
+    "how": 0,
+    "note": "lend 2回で B1 に2人入ったと読めるが、lone 違反や ++ との違い、ガードの不足は説明されない。"
+   },
+   "r3-scope-exit": {
+    "what": 0,
+    "where": 0,
+    "why": 0,
+    "how": 0,
+    "note": "scope_exit だけで total が Int の範囲を超えたことも対象の behavior も示されない。"
+   },
+   "r4-nat-negative": {
+    "what": 0,
+    "where": 0,
+    "why": 0,
+    "how": 0,
+    "note": "scope_exit と深さだけで、n が 0 未満になることもガード不足も読み取れない。"
+   },
+   "t1-payload-constructor": {
+    "what": 0,
+    "where": 1,
+    "why": 0,
+    "how": 0,
+    "note": "「expected one Reviewer」だけで、どの式が何の型だったのかも直し方も分からない。"
+   },
+   "t2-arrow-precedence": {
+    "what": 0,
+    "where": 0,
+    "why": 0,
+    "how": 0,
+    "note": "arity 違いとだけ出て、-> と + の優先順位が原因だとも 9 行目だとも分からない。"
+   },
+   "t3-tag-parentheses": {
+    "what": 0,
+    "where": 1,
+    "why": 0,
+    "how": 0,
+    "note": "宣言済みの Draft を未知の名前と言うので混乱し、Draft() と書くべきことに辿り着けない。"
+   },
+   "t4-lone-compare": {
+    "what": 1,
+    "where": 1,
+    "why": 1,
+    "how": 1,
+    "note": "空かもしれない値の比較だと理由まで書かれ、some で確認せよと直し方も示されている。"
+   },
+   "t5-join-direction": {
+    "what": 1,
+    "where": 1,
+    "why": 0,
+    "how": 0,
+    "note": "Group と User の join が合わないとは分かるが、. の向きの規則や u.member を使う書き方は示されない。"
+   }
+  },
+  "C": {
+   "h-p1-double-ampersand": {
+    "what": 1,
+    "where": 1,
+    "why": 0,
+    "how": 0,
+    "note": "&が不正なのは分かるが「名前が必要」は誤誘導で、andやカンマに直すことは読み取れない。"
+   },
+   "h-p2-colon-equals": {
+    "what": 1,
+    "where": 1,
+    "why": 0,
+    "how": 0,
+    "note": ":=の位置は分かるが、初期化はno loansや=で書くという規則も直し方も出ていない。"
+   },
+   "h-p3-enum-trailing-bar": {
+    "what": 0,
+    "where": 0,
+    "why": 0,
+    "how": 0,
+    "note": "原因は2行目末尾の|なのに3行目のvarを指しており、末尾の区切りが余分だと気づきにくい。"
+   },
+   "h-p4-if-without-else": {
+    "what": 1,
+    "where": 1,
+    "why": 1,
+    "how": 1,
+    "note": "elseが必要だと直接言っており、直前のifにelseを足せばよいと分かる。"
+   },
+   "h-p5-is-with-parens": {
+    "what": 1,
+    "where": 1,
+    "why": 0,
+    "how": 1,
+    "note": "isの中のPacked()の括弧が余分だと位置と期待トークンから読めるが、規則の説明はない。"
+   },
+   "h-r1-int-below-range": {
+    "what": 0,
+    "where": 0,
+    "why": 0,
+    "how": 0,
+    "note": "scope_exitという種別と深さだけで、どの変数がどの範囲を外れたかも反例もない。"
+   },
+   "h-r2-one-empty": {
+    "what": 1,
+    "where": 1,
+    "why": 0,
+    "how": 0,
+    "note": "leaveの後にcurrentがnullになる反例は読めるが、oneの宣言に反するという説明はない。"
+   },
+   "h-r3-lone-two": {
+    "what": 1,
+    "where": 1,
+    "why": 0,
+    "how": 0,
+    "note": "lendで1冊に2人が入る反例は読めるが、loneに反すること、mでなくMemberを使ったことは書かれていない。"
+   },
+   "h-r4-where-constructor": {
+    "what": 1,
+    "where": 1,
+    "why": 0,
+    "how": 0,
+    "note": "extendを3回するとvalue 3になる反例はあるが、Hourのwhere条件に違反したとは書かれていない。"
+   },
+   "h-t1-typo-name": {
+    "what": 1,
+    "where": 1,
+    "why": 1,
+    "how": 1,
+    "note": "laonsという名前で場所が特定でき、loansの綴り間違いだとすぐ分かる。"
+   },
+   "h-t2-set-for-one": {
+    "what": 1,
+    "where": 1,
+    "why": 1,
+    "how": 0,
+    "note": "MemberとBookを混ぜた型の誤りは分かるが、Bookを消しても意図した「両方の本が貸出中」にはならない。"
+   },
+   "h-t3-unknown-tag": {
+    "what": 1,
+    "where": 1,
+    "why": 1,
+    "how": 1,
+    "note": "Packdという未知のタグ名から、Packedの綴り間違いだとすぐ分かる。"
+   },
+   "h-t4-count-without-hash": {
+    "what": 1,
+    "where": 0,
+    "why": 0,
+    "how": 0,
+    "note": "behaviorの先頭を指すだけで、1がSet[Nat]扱いされる理由も、#votedで数えるという直し方も出ていない。"
+   },
+   "h-t5-update-unknown-var": {
+    "what": 1,
+    "where": 1,
+    "why": 1,
+    "how": 1,
+    "note": "lendのloanが変数でないと名指ししており、loansに直せばよいと分かる。"
+   },
+   "p1-record-trailing-comma": {
+    "what": 0,
+    "where": 0,
+    "why": 0,
+    "how": 0,
+    "note": "閉じ括弧を指して「名前が必要」と言うだけで、前の行の末尾カンマが原因だと読み取りにくい。"
+   },
+   "p2-multi-binder": {
+    "what": 1,
+    "where": 1,
+    "why": 0,
+    "how": 0,
+    "note": "量化子で束縛を並べられないことは位置から分かるが、allを入れ子にする直し方は分からない。"
+   },
+   "p3-update-comma": {
+    "what": 1,
+    "where": 1,
+    "why": 0,
+    "how": 0,
+    "note": "カンマが不正なのは分かるが、「名前が必要」は誤誘導で、代入を改行で分けることは出ていない。"
+   },
+   "p4-let-after-assign": {
+    "what": 0,
+    "where": 1,
+    "why": 0,
+    "how": 0,
+    "note": "「=が必要」はletを変数名とみなした誤誘導で、letは代入より前に置くという規則が分からない。"
+   },
+   "p5-with-comma": {
+    "what": 1,
+    "where": 1,
+    "why": 0,
+    "how": 0,
+    "note": "カンマの位置は分かるが「strongが必要」は意味不明で、公平性を複数書く正しい形が読めない。"
+   },
+   "r1-where-from-parts": {
+    "what": 1,
+    "where": 1,
+    "why": 0,
+    "how": 0,
+    "note": "bookでstart 1、end 0になる反例は読めるが、Slotのwhereに反するとは書かれず、ガードを足す示唆もない。"
+   },
+   "r2-lone-plus": {
+    "what": 1,
+    "where": 1,
+    "why": 0,
+    "how": 0,
+    "note": "B1に2人が入る反例は読めるが、loneへの違反や+と++の違いは説明されていない。"
+   },
+   "r3-scope-exit": {
+    "what": 0,
+    "where": 0,
+    "why": 0,
+    "how": 0,
+    "note": "scope_exitと深さだけで反例がなく、totalがIntの範囲を超えることにたどり着けない。"
+   },
+   "r4-nat-negative": {
+    "what": 0,
+    "where": 0,
+    "why": 0,
+    "how": 0,
+    "note": "scope_exitだけで、takeでnが負になることも、ガードが無いことも読み取れない。"
+   },
+   "t1-payload-constructor": {
+    "what": 1,
+    "where": 1,
+    "why": 0,
+    "how": 0,
+    "note": "approveでReviewerが1つでないことは分かるが、payloadが空になりうる理由も直し方もない。"
+   },
+   "t2-arrow-precedence": {
+    "what": 0,
+    "where": 0,
+    "why": 0,
+    "how": 0,
+    "note": "「arityが違う」だけでは、->が+より強く結合することに気づけず、行も特定できない。"
+   },
+   "t3-tag-parentheses": {
+    "what": 0,
+    "where": 1,
+    "why": 0,
+    "how": 0,
+    "note": "宣言済みのDraftを未知の名前と言うのは誤誘導で、Draft()と書く必要があることが分からない。"
+   },
+   "t4-lone-compare": {
+    "what": 1,
+    "where": 1,
+    "why": 1,
+    "how": 1,
+    "note": "空かもしれない値との比較だと規則まで説明し、someで存在を確かめるという直し方も示している。"
+   },
+   "t5-join-direction": {
+    "what": 1,
+    "where": 1,
+    "why": 0,
+    "how": 0,
+    "note": "joinの型が合わないことは分かるが、member.adminと向きを逆にすればよいとは読み取れない。"
+   }
+  }
+ }
+}

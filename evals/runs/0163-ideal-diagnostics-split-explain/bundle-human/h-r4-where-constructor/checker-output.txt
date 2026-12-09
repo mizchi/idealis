@@ -1,0 +1,11 @@
+$ idealis-check explain model.ideal
+runtime error[domain]: `extend()` builds a `Hour` value that breaks its `where`: `end` = Hour(3)
+  --> model.ideal:5:1
+  |
+5 | behavior extend() { update { end = Hour(end.value + 1) } }
+  | ^
+  = why: Values of `Hour` must satisfy its `where`. A parameter of type `Hour` ranges only over valid values, but a value built from separate parameters or arithmetic is not filtered: building an invalid one breaks `Declarations`.
+  = value: `end` was Hour(2), became Hour(3)
+  = path from the initial state: extend() -> extend() -> extend()
+  = fix: Add to `extend`'s guard the same condition as `Hour`'s `where`, stated on the parameters or values used to build it.
+  = checker message: declaration_violation

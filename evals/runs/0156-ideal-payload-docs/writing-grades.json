@@ -1,0 +1,866 @@
+{
+ "total": 49,
+ "expected": {
+  "charger": {
+   "AtMostTwo": "holds",
+   "NotBoth": "holds",
+   "AllBusy": "reachable",
+   "H_Two": "holds",
+   "H_Disjoint": "holds",
+   "H_Busy": "reachable",
+   "Charges": "holds",
+   "ChargesWeak": "violated",
+   "ChargesGroup": "violated",
+   "ChargesNoUnplug": "violated",
+   "H_Charges": "holds",
+   "H_ChargesWeak": "violated",
+   "H_ChargesGroup": "violated",
+   "H_ArriveNew": "holds",
+   "H_PlugNeedsRoom": "holds",
+   "H_PlugMoves": "holds",
+   "H_UnplugLeaves": "holds",
+   "Declarations": "holds"
+  },
+  "entry": {
+   "OnlyAllowed": "holds",
+   "OnePerRoom": "holds",
+   "BothInside": "reachable",
+   "SomeoneLockedOut": "unreachable",
+   "H_Allowed": "holds",
+   "H_Capacity": "holds",
+   "H_Both": "reachable",
+   "H_LockedOut": "unreachable",
+   "H_Shared": "reachable",
+   "H_EnterNeedsFree": "holds",
+   "H_EnterSets": "holds",
+   "H_LeaveClears": "holds",
+   "H_LeaveOthers": "holds",
+   "Declarations": "holds"
+  },
+  "review": {
+   "WithinRevisions": "holds",
+   "ApprovedAfterRevision": "reachable",
+   "H_RevisionCap": "holds",
+   "H_RejectedTwice": "reachable",
+   "H_ApprovedByR2": "reachable",
+   "H_ApprovedAfterTwo": "reachable",
+   "Decided": "holds",
+   "EventuallyApproved": "violated",
+   "H_Decided": "holds",
+   "H_DecidedNoFair": "violated",
+   "H_SubmitFromDraft": "holds",
+   "H_ApproveSame": "holds",
+   "H_ApproveFromReview": "holds",
+   "H_RejectFromReview": "holds",
+   "H_ReviseCounts": "holds",
+   "H_ReviseLimit": "holds",
+   "Declarations": "holds"
+  }
+ },
+ "readers": {
+  "A": {
+   "score": 49,
+   "tasks": {
+    "charger": {
+     "error": "",
+     "score": 18,
+     "questions": {
+      "AtMostTwo": {
+       "given": "holds",
+       "expected": "holds",
+       "correct": true
+      },
+      "NotBoth": {
+       "given": "holds",
+       "expected": "holds",
+       "correct": true
+      },
+      "AllBusy": {
+       "given": "reachable",
+       "expected": "reachable",
+       "correct": true
+      },
+      "H_Two": {
+       "given": "holds",
+       "expected": "holds",
+       "correct": true
+      },
+      "H_Disjoint": {
+       "given": "holds",
+       "expected": "holds",
+       "correct": true
+      },
+      "H_Busy": {
+       "given": "reachable",
+       "expected": "reachable",
+       "correct": true
+      },
+      "Charges": {
+       "given": "holds",
+       "expected": "holds",
+       "correct": true
+      },
+      "ChargesWeak": {
+       "given": "violated",
+       "expected": "violated",
+       "correct": true
+      },
+      "ChargesGroup": {
+       "given": "violated",
+       "expected": "violated",
+       "correct": true
+      },
+      "ChargesNoUnplug": {
+       "given": "violated",
+       "expected": "violated",
+       "correct": true
+      },
+      "H_Charges": {
+       "given": "holds",
+       "expected": "holds",
+       "correct": true
+      },
+      "H_ChargesWeak": {
+       "given": "violated",
+       "expected": "violated",
+       "correct": true
+      },
+      "H_ChargesGroup": {
+       "given": "violated",
+       "expected": "violated",
+       "correct": true
+      },
+      "H_ArriveNew": {
+       "given": "holds",
+       "expected": "holds",
+       "correct": true
+      },
+      "H_PlugNeedsRoom": {
+       "given": "holds",
+       "expected": "holds",
+       "correct": true
+      },
+      "H_PlugMoves": {
+       "given": "holds",
+       "expected": "holds",
+       "correct": true
+      },
+      "H_UnplugLeaves": {
+       "given": "holds",
+       "expected": "holds",
+       "correct": true
+      },
+      "Declarations": {
+       "given": "holds",
+       "expected": "holds",
+       "correct": true
+      }
+     }
+    },
+    "entry": {
+     "error": "",
+     "score": 14,
+     "questions": {
+      "OnlyAllowed": {
+       "given": "holds",
+       "expected": "holds",
+       "correct": true
+      },
+      "OnePerRoom": {
+       "given": "holds",
+       "expected": "holds",
+       "correct": true
+      },
+      "BothInside": {
+       "given": "reachable",
+       "expected": "reachable",
+       "correct": true
+      },
+      "SomeoneLockedOut": {
+       "given": "unreachable",
+       "expected": "unreachable",
+       "correct": true
+      },
+      "H_Allowed": {
+       "given": "holds",
+       "expected": "holds",
+       "correct": true
+      },
+      "H_Capacity": {
+       "given": "holds",
+       "expected": "holds",
+       "correct": true
+      },
+      "H_Both": {
+       "given": "reachable",
+       "expected": "reachable",
+       "correct": true
+      },
+      "H_LockedOut": {
+       "given": "unreachable",
+       "expected": "unreachable",
+       "correct": true
+      },
+      "H_Shared": {
+       "given": "reachable",
+       "expected": "reachable",
+       "correct": true
+      },
+      "H_EnterNeedsFree": {
+       "given": "holds",
+       "expected": "holds",
+       "correct": true
+      },
+      "H_EnterSets": {
+       "given": "holds",
+       "expected": "holds",
+       "correct": true
+      },
+      "H_LeaveClears": {
+       "given": "holds",
+       "expected": "holds",
+       "correct": true
+      },
+      "H_LeaveOthers": {
+       "given": "holds",
+       "expected": "holds",
+       "correct": true
+      },
+      "Declarations": {
+       "given": "holds",
+       "expected": "holds",
+       "correct": true
+      }
+     }
+    },
+    "review": {
+     "error": "",
+     "score": 17,
+     "questions": {
+      "WithinRevisions": {
+       "given": "holds",
+       "expected": "holds",
+       "correct": true
+      },
+      "ApprovedAfterRevision": {
+       "given": "reachable",
+       "expected": "reachable",
+       "correct": true
+      },
+      "H_RevisionCap": {
+       "given": "holds",
+       "expected": "holds",
+       "correct": true
+      },
+      "H_RejectedTwice": {
+       "given": "reachable",
+       "expected": "reachable",
+       "correct": true
+      },
+      "H_ApprovedByR2": {
+       "given": "reachable",
+       "expected": "reachable",
+       "correct": true
+      },
+      "H_ApprovedAfterTwo": {
+       "given": "reachable",
+       "expected": "reachable",
+       "correct": true
+      },
+      "Decided": {
+       "given": "holds",
+       "expected": "holds",
+       "correct": true
+      },
+      "EventuallyApproved": {
+       "given": "violated",
+       "expected": "violated",
+       "correct": true
+      },
+      "H_Decided": {
+       "given": "holds",
+       "expected": "holds",
+       "correct": true
+      },
+      "H_DecidedNoFair": {
+       "given": "violated",
+       "expected": "violated",
+       "correct": true
+      },
+      "H_SubmitFromDraft": {
+       "given": "holds",
+       "expected": "holds",
+       "correct": true
+      },
+      "H_ApproveSame": {
+       "given": "holds",
+       "expected": "holds",
+       "correct": true
+      },
+      "H_ApproveFromReview": {
+       "given": "holds",
+       "expected": "holds",
+       "correct": true
+      },
+      "H_RejectFromReview": {
+       "given": "holds",
+       "expected": "holds",
+       "correct": true
+      },
+      "H_ReviseCounts": {
+       "given": "holds",
+       "expected": "holds",
+       "correct": true
+      },
+      "H_ReviseLimit": {
+       "given": "holds",
+       "expected": "holds",
+       "correct": true
+      },
+      "Declarations": {
+       "given": "holds",
+       "expected": "holds",
+       "correct": true
+      }
+     }
+    }
+   }
+  },
+  "B": {
+   "score": 49,
+   "tasks": {
+    "charger": {
+     "error": "",
+     "score": 18,
+     "questions": {
+      "AtMostTwo": {
+       "given": "holds",
+       "expected": "holds",
+       "correct": true
+      },
+      "NotBoth": {
+       "given": "holds",
+       "expected": "holds",
+       "correct": true
+      },
+      "AllBusy": {
+       "given": "reachable",
+       "expected": "reachable",
+       "correct": true
+      },
+      "H_Two": {
+       "given": "holds",
+       "expected": "holds",
+       "correct": true
+      },
+      "H_Disjoint": {
+       "given": "holds",
+       "expected": "holds",
+       "correct": true
+      },
+      "H_Busy": {
+       "given": "reachable",
+       "expected": "reachable",
+       "correct": true
+      },
+      "Charges": {
+       "given": "holds",
+       "expected": "holds",
+       "correct": true
+      },
+      "ChargesWeak": {
+       "given": "violated",
+       "expected": "violated",
+       "correct": true
+      },
+      "ChargesGroup": {
+       "given": "violated",
+       "expected": "violated",
+       "correct": true
+      },
+      "ChargesNoUnplug": {
+       "given": "violated",
+       "expected": "violated",
+       "correct": true
+      },
+      "H_Charges": {
+       "given": "holds",
+       "expected": "holds",
+       "correct": true
+      },
+      "H_ChargesWeak": {
+       "given": "violated",
+       "expected": "violated",
+       "correct": true
+      },
+      "H_ChargesGroup": {
+       "given": "violated",
+       "expected": "violated",
+       "correct": true
+      },
+      "H_ArriveNew": {
+       "given": "holds",
+       "expected": "holds",
+       "correct": true
+      },
+      "H_PlugNeedsRoom": {
+       "given": "holds",
+       "expected": "holds",
+       "correct": true
+      },
+      "H_PlugMoves": {
+       "given": "holds",
+       "expected": "holds",
+       "correct": true
+      },
+      "H_UnplugLeaves": {
+       "given": "holds",
+       "expected": "holds",
+       "correct": true
+      },
+      "Declarations": {
+       "given": "holds",
+       "expected": "holds",
+       "correct": true
+      }
+     }
+    },
+    "entry": {
+     "error": "",
+     "score": 14,
+     "questions": {
+      "OnlyAllowed": {
+       "given": "holds",
+       "expected": "holds",
+       "correct": true
+      },
+      "OnePerRoom": {
+       "given": "holds",
+       "expected": "holds",
+       "correct": true
+      },
+      "BothInside": {
+       "given": "reachable",
+       "expected": "reachable",
+       "correct": true
+      },
+      "SomeoneLockedOut": {
+       "given": "unreachable",
+       "expected": "unreachable",
+       "correct": true
+      },
+      "H_Allowed": {
+       "given": "holds",
+       "expected": "holds",
+       "correct": true
+      },
+      "H_Capacity": {
+       "given": "holds",
+       "expected": "holds",
+       "correct": true
+      },
+      "H_Both": {
+       "given": "reachable",
+       "expected": "reachable",
+       "correct": true
+      },
+      "H_LockedOut": {
+       "given": "unreachable",
+       "expected": "unreachable",
+       "correct": true
+      },
+      "H_Shared": {
+       "given": "reachable",
+       "expected": "reachable",
+       "correct": true
+      },
+      "H_EnterNeedsFree": {
+       "given": "holds",
+       "expected": "holds",
+       "correct": true
+      },
+      "H_EnterSets": {
+       "given": "holds",
+       "expected": "holds",
+       "correct": true
+      },
+      "H_LeaveClears": {
+       "given": "holds",
+       "expected": "holds",
+       "correct": true
+      },
+      "H_LeaveOthers": {
+       "given": "holds",
+       "expected": "holds",
+       "correct": true
+      },
+      "Declarations": {
+       "given": "holds",
+       "expected": "holds",
+       "correct": true
+      }
+     }
+    },
+    "review": {
+     "error": "",
+     "score": 17,
+     "questions": {
+      "WithinRevisions": {
+       "given": "holds",
+       "expected": "holds",
+       "correct": true
+      },
+      "ApprovedAfterRevision": {
+       "given": "reachable",
+       "expected": "reachable",
+       "correct": true
+      },
+      "H_RevisionCap": {
+       "given": "holds",
+       "expected": "holds",
+       "correct": true
+      },
+      "H_RejectedTwice": {
+       "given": "reachable",
+       "expected": "reachable",
+       "correct": true
+      },
+      "H_ApprovedByR2": {
+       "given": "reachable",
+       "expected": "reachable",
+       "correct": true
+      },
+      "H_ApprovedAfterTwo": {
+       "given": "reachable",
+       "expected": "reachable",
+       "correct": true
+      },
+      "Decided": {
+       "given": "holds",
+       "expected": "holds",
+       "correct": true
+      },
+      "EventuallyApproved": {
+       "given": "violated",
+       "expected": "violated",
+       "correct": true
+      },
+      "H_Decided": {
+       "given": "holds",
+       "expected": "holds",
+       "correct": true
+      },
+      "H_DecidedNoFair": {
+       "given": "violated",
+       "expected": "violated",
+       "correct": true
+      },
+      "H_SubmitFromDraft": {
+       "given": "holds",
+       "expected": "holds",
+       "correct": true
+      },
+      "H_ApproveSame": {
+       "given": "holds",
+       "expected": "holds",
+       "correct": true
+      },
+      "H_ApproveFromReview": {
+       "given": "holds",
+       "expected": "holds",
+       "correct": true
+      },
+      "H_RejectFromReview": {
+       "given": "holds",
+       "expected": "holds",
+       "correct": true
+      },
+      "H_ReviseCounts": {
+       "given": "holds",
+       "expected": "holds",
+       "correct": true
+      },
+      "H_ReviseLimit": {
+       "given": "holds",
+       "expected": "holds",
+       "correct": true
+      },
+      "Declarations": {
+       "given": "holds",
+       "expected": "holds",
+       "correct": true
+      }
+     }
+    }
+   }
+  },
+  "C": {
+   "score": 49,
+   "tasks": {
+    "charger": {
+     "error": "",
+     "score": 18,
+     "questions": {
+      "AtMostTwo": {
+       "given": "holds",
+       "expected": "holds",
+       "correct": true
+      },
+      "NotBoth": {
+       "given": "holds",
+       "expected": "holds",
+       "correct": true
+      },
+      "AllBusy": {
+       "given": "reachable",
+       "expected": "reachable",
+       "correct": true
+      },
+      "H_Two": {
+       "given": "holds",
+       "expected": "holds",
+       "correct": true
+      },
+      "H_Disjoint": {
+       "given": "holds",
+       "expected": "holds",
+       "correct": true
+      },
+      "H_Busy": {
+       "given": "reachable",
+       "expected": "reachable",
+       "correct": true
+      },
+      "Charges": {
+       "given": "holds",
+       "expected": "holds",
+       "correct": true
+      },
+      "ChargesWeak": {
+       "given": "violated",
+       "expected": "violated",
+       "correct": true
+      },
+      "ChargesGroup": {
+       "given": "violated",
+       "expected": "violated",
+       "correct": true
+      },
+      "ChargesNoUnplug": {
+       "given": "violated",
+       "expected": "violated",
+       "correct": true
+      },
+      "H_Charges": {
+       "given": "holds",
+       "expected": "holds",
+       "correct": true
+      },
+      "H_ChargesWeak": {
+       "given": "violated",
+       "expected": "violated",
+       "correct": true
+      },
+      "H_ChargesGroup": {
+       "given": "violated",
+       "expected": "violated",
+       "correct": true
+      },
+      "H_ArriveNew": {
+       "given": "holds",
+       "expected": "holds",
+       "correct": true
+      },
+      "H_PlugNeedsRoom": {
+       "given": "holds",
+       "expected": "holds",
+       "correct": true
+      },
+      "H_PlugMoves": {
+       "given": "holds",
+       "expected": "holds",
+       "correct": true
+      },
+      "H_UnplugLeaves": {
+       "given": "holds",
+       "expected": "holds",
+       "correct": true
+      },
+      "Declarations": {
+       "given": "holds",
+       "expected": "holds",
+       "correct": true
+      }
+     }
+    },
+    "entry": {
+     "error": "",
+     "score": 14,
+     "questions": {
+      "OnlyAllowed": {
+       "given": "holds",
+       "expected": "holds",
+       "correct": true
+      },
+      "OnePerRoom": {
+       "given": "holds",
+       "expected": "holds",
+       "correct": true
+      },
+      "BothInside": {
+       "given": "reachable",
+       "expected": "reachable",
+       "correct": true
+      },
+      "SomeoneLockedOut": {
+       "given": "unreachable",
+       "expected": "unreachable",
+       "correct": true
+      },
+      "H_Allowed": {
+       "given": "holds",
+       "expected": "holds",
+       "correct": true
+      },
+      "H_Capacity": {
+       "given": "holds",
+       "expected": "holds",
+       "correct": true
+      },
+      "H_Both": {
+       "given": "reachable",
+       "expected": "reachable",
+       "correct": true
+      },
+      "H_LockedOut": {
+       "given": "unreachable",
+       "expected": "unreachable",
+       "correct": true
+      },
+      "H_Shared": {
+       "given": "reachable",
+       "expected": "reachable",
+       "correct": true
+      },
+      "H_EnterNeedsFree": {
+       "given": "holds",
+       "expected": "holds",
+       "correct": true
+      },
+      "H_EnterSets": {
+       "given": "holds",
+       "expected": "holds",
+       "correct": true
+      },
+      "H_LeaveClears": {
+       "given": "holds",
+       "expected": "holds",
+       "correct": true
+      },
+      "H_LeaveOthers": {
+       "given": "holds",
+       "expected": "holds",
+       "correct": true
+      },
+      "Declarations": {
+       "given": "holds",
+       "expected": "holds",
+       "correct": true
+      }
+     }
+    },
+    "review": {
+     "error": "",
+     "score": 17,
+     "questions": {
+      "WithinRevisions": {
+       "given": "holds",
+       "expected": "holds",
+       "correct": true
+      },
+      "ApprovedAfterRevision": {
+       "given": "reachable",
+       "expected": "reachable",
+       "correct": true
+      },
+      "H_RevisionCap": {
+       "given": "holds",
+       "expected": "holds",
+       "correct": true
+      },
+      "H_RejectedTwice": {
+       "given": "reachable",
+       "expected": "reachable",
+       "correct": true
+      },
+      "H_ApprovedByR2": {
+       "given": "reachable",
+       "expected": "reachable",
+       "correct": true
+      },
+      "H_ApprovedAfterTwo": {
+       "given": "reachable",
+       "expected": "reachable",
+       "correct": true
+      },
+      "Decided": {
+       "given": "holds",
+       "expected": "holds",
+       "correct": true
+      },
+      "EventuallyApproved": {
+       "given": "violated",
+       "expected": "violated",
+       "correct": true
+      },
+      "H_Decided": {
+       "given": "holds",
+       "expected": "holds",
+       "correct": true
+      },
+      "H_DecidedNoFair": {
+       "given": "violated",
+       "expected": "violated",
+       "correct": true
+      },
+      "H_SubmitFromDraft": {
+       "given": "holds",
+       "expected": "holds",
+       "correct": true
+      },
+      "H_ApproveSame": {
+       "given": "holds",
+       "expected": "holds",
+       "correct": true
+      },
+      "H_ApproveFromReview": {
+       "given": "holds",
+       "expected": "holds",
+       "correct": true
+      },
+      "H_RejectFromReview": {
+       "given": "holds",
+       "expected": "holds",
+       "correct": true
+      },
+      "H_ReviseCounts": {
+       "given": "holds",
+       "expected": "holds",
+       "correct": true
+      },
+      "H_ReviseLimit": {
+       "given": "holds",
+       "expected": "holds",
+       "correct": true
+      },
+      "Declarations": {
+       "given": "holds",
+       "expected": "holds",
+       "correct": true
+      }
+     }
+    }
+   }
+  }
+ }
+}

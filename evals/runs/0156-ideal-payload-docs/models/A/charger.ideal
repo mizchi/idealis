@@ -1,0 +1,46 @@
+model Charger
+enum Car = C1 | C2 | C3
+
+var waiting: set Car
+var charging: set Car
+init { no waiting, no charging }
+
+// 待っても充電してもいない車が来て待ちに加わる。
+behavior arrive(c: Car) {
+  guard { c not in waiting, c not in charging }
+  update { waiting = waiting + c }
+}
+
+// 充電器は2台。空きがあれば待っている車がつなぐ。
+behavior plugIn(c: Car) {
+  guard { c in waiting, #charging < 2 }
+  update {
+    waiting = waiting - c
+    charging = charging + c
+  }
+}
+
+// 充電中の車は外して去る。
+behavior unplug(c: Car) {
+  guard { c in charging }
+  update { charging = charging - c }
+}
+
+leads_to Charges(c: Car) with { strong plugIn(*) weak unplug(*) }
+  { c in waiting }
+  { c in charging }
+leads_to ChargesWeak(c: Car) with { weak plugIn(*) weak unplug(*) }
+  { c in waiting }
+  { c in charging }
+leads_to ChargesGroup(c: Car) with { strong plugIn weak unplug(*) }
+  { c in waiting }
+  { c in charging }
+leads_to ChargesNoUnplug(c: Car) with { strong plugIn(*) }
+  { c in waiting }
+  { c in charging }
+
+invariant AtMostTwo { #charging <= 2 }
+invariant NotBoth { no waiting & charging }
+reachable AllBusy { #charging = 2, some waiting }
+
+scope steps = 8

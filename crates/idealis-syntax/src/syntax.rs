@@ -235,6 +235,35 @@ pub enum CheckKind {
     /// Holds in some reachable state.
     Reachable,
 }
+/// The verdict a property is expected to have: `invariant X expect violated`
+/// (plan 0164). Without `expect`, invariants, transitions and temporal
+/// properties expect `holds` and `reachable` properties expect `reachable`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub enum Expectation {
+    Holds,
+    Violated,
+    Reachable,
+    Unreachable,
+}
+impl Expectation {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Holds => "holds",
+            Self::Violated => "violated",
+            Self::Reachable => "reachable",
+            Self::Unreachable => "unreachable",
+        }
+    }
+    pub fn parse(word: &str) -> Option<Self> {
+        Some(match word {
+            "holds" => Self::Holds,
+            "violated" => Self::Violated,
+            "reachable" => Self::Reachable,
+            "unreachable" => Self::Unreachable,
+            _ => return None,
+        })
+    }
+}
 #[derive(Clone, Debug)]
 pub struct Check {
     pub name: String,
@@ -335,8 +364,29 @@ pub struct Model {
     pub transitions: Vec<TransitionCheck>,
     pub fairness: Vec<Fairness>,
     pub scope: Scope,
+    /// Verdicts written with `expect`, by property name (plan 0164).
+    pub expectations: BTreeMap<String, Expectation>,
+    /// Business rules written around their properties (plan 0164).
+    pub rules: Vec<specification::ModelRule>,
 }
 impl Model {
+    /// The verdict expected of a property: its `expect`, or the default for
+    /// its kind. `None` when the model has no such property.
+    pub fn expected(&self, name: &str) -> Option<Expectation> {
+        if let Some(expectation) = self.expectations.get(name) {
+            return Some(*expectation);
+        }
+        if let Some(check) = self.checks.iter().find(|check| check.name == name) {
+            return Some(match check.kind {
+                CheckKind::Invariant => Expectation::Holds,
+                CheckKind::Reachable => Expectation::Reachable,
+            });
+        }
+        (name == crate::DECLARATIONS
+            || self.transitions.iter().any(|check| check.name == name)
+            || self.temporal.iter().any(|check| check.name == name))
+        .then_some(Expectation::Holds)
+    }
     pub fn relation(&self, name: &str) -> Option<&Relation> {
         self.relations.iter().find(|relation| relation.name == name)
     }
@@ -502,6 +552,37 @@ const KEYWORDS: &[&str] = &[
     "none",
 ];
 const MAX_SCOPE: usize = 7;
+/// Tokens that start a top-level declaration; a trailing `|` before one of
+/// them (or the end) ends an `enum` or `variant` (plan 0164).
+const DECLARATION_STARTS: &[&str] = &[
+    "model",
+    "rule",
+    "description",
+    "belongs_to",
+    "term",
+    "derive",
+    "enum",
+    "type",
+    "sequence",
+    "variant",
+    "record",
+    "data",
+    "sig",
+    "entity",
+    "rel",
+    "var",
+    "fact",
+    "init",
+    "action",
+    "behavior",
+    "fairness",
+    "eventually",
+    "leads_to",
+    "transition",
+    "invariant",
+    "reachable",
+    "scope",
+];
 
 fn valid_int_scope(low: i64, high: i64) -> bool {
     high.checked_sub(low)
@@ -922,6 +1003,69 @@ impl Parser {
             )))
         }
     }
+    /// `x:` or `x, y, …:` follows the quantifier word (names may carry `#`).
+    fn binders_ahead(&self) -> bool {
+        let mut offset = 1;
+        loop {
+            offset += usize::from(self.peek_at(offset) == "#");
+            let name = self.peek_at(offset);
+            if name.is_empty()
+                || !(name.as_bytes()[0].is_ascii_alphabetic() || name.starts_with('_'))
+            {
+                return false;
+            }
+            match self.peek_at(offset + 1) {
+                ":" => return true,
+                "," => offset += 2,
+                _ => return false,
+            }
+        }
+    }
+    /// `expect VERDICT` after a property's name (plan 0164).
+    fn expectation(
+        &mut self,
+        name: &str,
+        reachable: bool,
+        expectations: &mut BTreeMap<String, Expectation>,
+    ) -> Result<(), Error> {
+        if !self.take("expect") {
+            return Ok(());
+        }
+        let word = self.peek().to_owned();
+        let allowed: &[Expectation] = if reachable {
+            &[Expectation::Reachable, Expectation::Unreachable]
+        } else {
+            &[Expectation::Holds, Expectation::Violated]
+        };
+        match Expectation::parse(&word).filter(|expectation| allowed.contains(expectation)) {
+            Some(expectation) => {
+                self.position += 1;
+                expectations.insert(name.to_owned(), expectation);
+                Ok(())
+            }
+            None => Err(Error::syntax(format!(
+                "{name}: expect needs {} or {}, got {word:?}",
+                allowed[0].as_str(),
+                allowed[1].as_str()
+            ))),
+        }
+    }
+    /// After a separator: the list ends here.
+    /// After a separator: whether the list ended with a trailing one. A word
+    /// that starts declarations is still a member when what follows it is
+    /// what follows a member (the end, `|`, a payload, or the next
+    /// declaration), because older models use such words as names.
+    fn declaration_ends(&self) -> bool {
+        let next = self
+            .tokens
+            .get(self.position + 1)
+            .map_or("", String::as_str);
+        self.peek().is_empty()
+            || (DECLARATION_STARTS.contains(&self.peek())
+                && !(next.is_empty()
+                    || matches!(next, "|" | "(")
+                    || DECLARATION_STARTS.contains(&next)))
+    }
     fn name(&mut self) -> Result<String, Error> {
         let token = self.peek().to_owned();
         if token.is_empty()
@@ -1041,13 +1185,34 @@ impl Parser {
                 ints: None,
                 steps: None,
             },
+            expectations: BTreeMap::new(),
+            rules: Vec::new(),
         };
         let mut scoped = false;
+        let mut open_rule: Option<specification::OpenRule> = None;
         while !self.peek().is_empty() {
+            if let Some(rule) = open_rule.as_mut() {
+                self.rule_fields(rule)?;
+                if self.take("}") {
+                    let rule = open_rule.take().expect("open rule");
+                    model.rules.push(Self::rule_close(rule)?);
+                    continue;
+                }
+                let kind = self.peek();
+                if !specification::RULE_PROPERTIES.contains(&kind) {
+                    return Err(Error::syntax(specification::rule_misplaced(
+                        rule.id(),
+                        kind,
+                    )));
+                }
+            }
             // The node bound applies to each declaration (issue #106).
             self.nodes = 0;
             let start = self.position;
             match self.peek() {
+                "rule" => {
+                    open_rule = Some(self.rule_open()?);
+                }
                 "description" => {
                     self.position += 1;
                     self.expect("=")?;
@@ -1085,8 +1250,9 @@ impl Parser {
                     self.position += 1;
                     let name = self.symbol_name()?;
                     self.expect("=")?;
+                    self.take("|");
                     let mut members = vec![self.declared_name()?];
-                    while self.take("|") {
+                    while self.take("|") && !self.declaration_ends() {
                         members.push(self.declared_name()?);
                     }
                     model.enums.push((name, members));
@@ -1116,6 +1282,7 @@ impl Parser {
                     self.position += 1;
                     let name = self.symbol_name()?;
                     self.expect("=")?;
+                    self.take("|");
                     let mut cases = Vec::new();
                     loop {
                         let tag = self.declared_name()?;
@@ -1127,7 +1294,7 @@ impl Parser {
                             None
                         };
                         cases.push(Case { tag, payload });
-                        if !self.take("|") {
+                        if !self.take("|") || self.declaration_ends() {
                             break;
                         }
                     }
@@ -1243,6 +1410,7 @@ impl Parser {
                     } else {
                         Vec::new()
                     };
+                    self.expectation(&name, false, &mut model.expectations)?;
                     let fairness = if self.take("with") {
                         self.expect("{")?;
                         let mut rules = Vec::new();
@@ -1270,6 +1438,7 @@ impl Parser {
                 "transition" => {
                     self.position += 1;
                     let name = self.symbol_name()?;
+                    self.expectation(&name, false, &mut model.expectations)?;
                     let action = if self.take("on") {
                         Some(self.symbol_name()?)
                     } else {
@@ -1293,6 +1462,8 @@ impl Parser {
                         CheckKind::Reachable
                     };
                     let name = self.symbol_name()?;
+                    let reachable = kind == CheckKind::Reachable;
+                    self.expectation(&name, reachable, &mut model.expectations)?;
                     let formula = Formula::And(self.block()?);
                     model.checks.push(Check {
                         name,
@@ -1334,7 +1505,7 @@ impl Parser {
                                 return Err(Error::syntax(format!("duplicate scope for {sig}")));
                             }
                         }
-                        if !self.take(",") {
+                        if !self.take(",") || self.declaration_ends() {
                             break;
                         }
                     }
@@ -1346,17 +1517,29 @@ impl Parser {
                 "fact" => self.locations.facts.resize(model.facts.len(), offset),
                 "init" => self.locations.init.resize(model.init.len(), offset),
                 "scope" => self.locations.scope = Some(offset),
-                "fairness" | "term" | "description" | "belongs_to" => {}
-                _ => {
+                "fairness" | "term" | "description" | "belongs_to" | "rule" => {}
+                kind => {
                     let mut name = start + 1;
                     if self.tokens[name] == "#" {
                         name += 1;
                     }
-                    self.locations
-                        .named
-                        .insert(self.tokens[name].clone(), offset);
+                    let name = self.tokens[name].clone();
+                    if let Some(rule) = open_rule.as_mut()
+                        && specification::RULE_PROPERTIES.contains(&kind)
+                    {
+                        let expect = model.expected(&name).expect("declared property");
+                        rule.checks.push(specification::RuleCheck {
+                            name: name.clone(),
+                            offset,
+                            expect,
+                        });
+                    }
+                    self.locations.named.insert(name, offset);
                 }
             }
+        }
+        if let Some(rule) = open_rule {
+            return Err(Error::syntax(specification::rule_misplaced(rule.id(), "")));
         }
         Ok(model)
     }
@@ -1591,7 +1774,7 @@ impl Parser {
                 let param = self.symbol_name()?;
                 self.expect(":")?;
                 params.push((param, self.symbol_name()?));
-                if !self.take(",") {
+                if !self.take(",") || self.peek() == ")" {
                     break;
                 }
             }
@@ -1891,24 +2074,34 @@ impl Parser {
             self.expect(")")?;
             return Ok(Formula::HasTag(value, tag));
         }
-        let bound_at = 2 + usize::from(self.peek_at(1) == "#");
-        if ["all", "some"].contains(&self.peek()) && self.peek_at(bound_at) == ":" {
+        if ["all", "some"].contains(&self.peek()) && self.binders_ahead() {
             let quantifier = if self.take("all") {
                 Quantifier::All
             } else {
                 self.position += 1;
                 Quantifier::Some
             };
-            let variable = self.symbol_name()?;
-            self.expect(":")?;
-            let sig = self.symbol_name()?;
+            // `x: A, y: B` and `x, y: T` bind in order; the body is nested
+            // inside one quantifier per variable (plan 0164).
+            let mut binders = Vec::new();
+            loop {
+                let mut names = vec![self.symbol_name()?];
+                while self.take(",") {
+                    names.push(self.symbol_name()?);
+                }
+                self.expect(":")?;
+                let sig = self.symbol_name()?;
+                binders.extend(names.into_iter().map(|name| (name, sig.clone())));
+                if !self.take(",") {
+                    break;
+                }
+            }
             self.expect("|")?;
-            return Ok(Formula::Quantified(
-                quantifier,
-                variable,
-                sig,
-                Box::new(self.formula()?),
-            ));
+            let mut body = self.formula()?;
+            for (variable, sig) in binders.into_iter().rev() {
+                body = Formula::Quantified(quantifier, variable, sig, Box::new(body));
+            }
+            return Ok(body);
         }
         for (word, make) in [
             ("no", None),
@@ -2024,6 +2217,9 @@ impl Parser {
         while !self.take("}") {
             if !given.is_empty() {
                 self.expect(",")?;
+                if self.take("}") {
+                    break;
+                }
             }
             let field = self.name()?;
             self.expect(":")?;
@@ -2244,6 +2440,9 @@ impl Parser {
                             break;
                         }
                         self.expect(",")?;
+                        if self.take("]") {
+                            break;
+                        }
                     }
                 }
                 Expr::Sequence(name, items)

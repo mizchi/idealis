@@ -1260,6 +1260,8 @@ fn from_ir_checked(ir: &Ir) -> Result<idealis_model::CheckedModel, String> {
             ints: ir.scope.ints,
             steps: ir.scope.steps,
         },
+        expectations: Default::default(),
+        rules: Vec::new(),
     };
     idealis_model::validate_checked(model).map_err(|e| e.to_string())
 }

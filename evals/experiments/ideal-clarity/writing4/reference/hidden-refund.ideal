@@ -1,0 +1,10 @@
+invariant H_RefundLePaid { some claim implies claim.refund.value <= claim.paid.value }
+invariant H_NoClaimNoRefund { no claim implies refunded = 0 }
+reachable H_ZeroRefund { claim.refund = Amount(0) }
+transition H_SubmitStarts on submit { no before(claim) and after(claim.paid) = p and after(claim.refund) = r and after(refunded) = 0 }
+transition H_SubmitWithin on submit { r.value <= p.value }
+transition H_PayOne on pay { after(refunded) = before(refunded) + 1 and unchanged(claim) }
+transition H_PayBounded on pay { some before(claim) and before(refunded) < before(claim.refund.value) }
+transition H_AmendLowers on amend { some before(claim) and some after(claim) and after(claim.refund.value) = before(claim.refund.value) - 1 and unchanged(claim.paid) and unchanged(refunded) }
+transition H_AmendKeepsPaid on amend { some after(claim) and after(claim.refund.value) >= before(refunded) }
+transition H_CloseDone on close { some before(claim) and before(refunded) = before(claim.refund.value) and no after(claim) and after(refunded) = 0 }

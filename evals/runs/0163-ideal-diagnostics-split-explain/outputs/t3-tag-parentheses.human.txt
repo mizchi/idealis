@@ -1,0 +1,10 @@
+$ idealis-check explain model.ideal
+type error[tag-parentheses]: `Draft` is a tag; a tag value needs parentheses
+  --> model.ideal:5:17
+  |
+5 | init { status = Draft }
+  |                 ^
+  = why: A variant value is written with parentheses even without a payload: `Draft()`. Only `is(x, Draft)` takes the bare tag name.
+  = fix: Write `Draft()`.
+        init { status = Draft() }
+  = checker message: unknown name Draft

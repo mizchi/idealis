@@ -1,0 +1,10 @@
+$ idealis-check explain model.ideal
+syntax error[quantifier-binders]: `all` binds one variable; a second one follows a comma
+  --> model.ideal:11:33
+   |
+11 | invariant NoAdmins { all u: User, g: Group | g in admin implies g not in u.member }
+   |                                 ^
+  = why: A quantifier binds one variable: `all x: T | body`. For two variables, nest them: `all x: T | all y: U | body`.
+  = fix: Nest a second `all`.
+        invariant NoAdmins { all u: User | all g: Group | g in admin implies g not in u.member }
+  = checker message: expected |, got ","

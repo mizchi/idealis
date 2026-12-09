@@ -1,0 +1,2 @@
+model InboxComponent
+var inbox: set Job

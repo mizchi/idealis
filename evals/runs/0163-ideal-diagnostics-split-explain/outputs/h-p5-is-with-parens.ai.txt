@@ -1,0 +1,21 @@
+$ idealis-check explain model.ideal --format json
+[
+  {
+    "code": "unexpected-token",
+    "phase": "syntax",
+    "summary": "unexpected `(` where ) was expected",
+    "rule": "Conditions are separated by newlines or commas and combined with `and`, `or`, `not`, `implies`, `iff`. Compare with `=`, `!=`, `<`, `<=`, `>`, `>=`; test sets with `in`, `no`, `some`, `one`, `lone`.",
+    "file": "model.ideal",
+    "line": 6,
+    "column": 53,
+    "excerpt": "behavior send(c: Carrier) { guard { is(state, Packed()) } update { state = Sent(c) } }",
+    "found": "(",
+    "expected": ")",
+    "fixes": [
+      {
+        "description": "Rewrite this part of the `guard` following the rule above."
+      }
+    ],
+    "message": "expected ), got \"(\""
+  }
+]

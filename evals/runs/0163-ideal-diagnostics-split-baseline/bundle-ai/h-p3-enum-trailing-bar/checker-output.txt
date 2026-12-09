@@ -1,0 +1,2 @@
+$ idealis-check model.ideal --checker rprob
+model.ideal:3:1: Syntax: expected a name, got "var"

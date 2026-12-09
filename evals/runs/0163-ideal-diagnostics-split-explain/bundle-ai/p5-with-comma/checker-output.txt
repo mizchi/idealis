@@ -1,0 +1,22 @@
+$ idealis-check explain model.ideal --format json
+[
+  {
+    "code": "fairness-separator",
+    "phase": "syntax",
+    "summary": "a comma between fairness items",
+    "rule": "`with { … }` lists fairness items such as `weak a`, `strong a` or `weak a(*)`, separated by spaces or newlines, each with its own `weak` or `strong`.",
+    "file": "model.ideal",
+    "line": 6,
+    "column": 34,
+    "excerpt": "leads_to Returns with { weak down, weak up } { n = 2 } { n = 0 }",
+    "found": ",",
+    "expected": "strong",
+    "fixes": [
+      {
+        "description": "Separate the items with spaces; repeat `weak` or `strong` for each.",
+        "replacement": "leads_to Returns with { weak down weak up } { n = 2 } { n = 0 }"
+      }
+    ],
+    "message": "expected strong, got \",\""
+  }
+]

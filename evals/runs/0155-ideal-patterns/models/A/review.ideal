@@ -1,0 +1,36 @@
+model Review
+enum Reviewer = R1 | R2
+variant Status = Draft | InReview(Reviewer) | Approved(Reviewer) | Rejected
+
+var status: one Status
+var revisions: one Nat
+init { status = Draft(), revisions = 0 }
+
+behavior submit(r: Reviewer) {
+  guard { is(status, Draft) }
+  update { status = InReview(r) }
+}
+behavior approve() {
+  guard { is(status, InReview) }
+  update { status = Approved(payload(status, InReview)) }
+}
+behavior reject() {
+  guard { is(status, InReview) }
+  update { status = Rejected() }
+}
+behavior revise() {
+  guard { is(status, Rejected), revisions < 2 }
+  update {
+    status = Draft()
+    revisions = revisions + 1
+  }
+}
+
+invariant WithinRevisions { revisions <= 2 }
+reachable ApprovedAfterRevision { is(status, Approved), revisions = 1 }
+leads_to Decided with { weak approve weak reject }
+  { is(status, InReview) } { not is(status, InReview) }
+eventually EventuallyApproved with { weak submit weak approve weak revise } {
+  is(status, Approved)
+}
+scope Int = 0..2, steps = 8

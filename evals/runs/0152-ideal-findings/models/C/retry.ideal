@@ -1,0 +1,38 @@
+model Retry
+enum Phase = Idle | Trying | Failed | Done
+
+var phase: one Phase
+var attempts: one Int
+init { phase = Idle, attempts = 0 }
+
+behavior start() {
+  guard { phase = Idle }
+  update { phase = Trying }
+}
+
+behavior fail() {
+  guard { phase = Trying }
+  update {
+    let next = attempts + 1
+    attempts = next
+    phase = if { next = 3 } then Failed else Trying
+  }
+}
+
+behavior succeed() {
+  guard { phase = Trying }
+  update { phase = Done }
+}
+
+behavior reset() {
+  guard { phase = Failed }
+  update {
+    phase = Idle
+    attempts = 0
+  }
+}
+
+invariant NeverOverThree { attempts <= 3 }
+reachable GivesUp { phase = Failed }
+
+scope Int = 0..3, steps = 8

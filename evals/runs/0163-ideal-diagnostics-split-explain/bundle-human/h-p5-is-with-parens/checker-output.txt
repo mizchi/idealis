@@ -1,0 +1,9 @@
+$ idealis-check explain model.ideal
+syntax error[unexpected-token]: unexpected `(` where ) was expected
+  --> model.ideal:6:53
+  |
+6 | behavior send(c: Carrier) { guard { is(state, Packed()) } update { state = Sent(c) } }
+  |                                                     ^
+  = why: Conditions are separated by newlines or commas and combined with `and`, `or`, `not`, `implies`, `iff`. Compare with `=`, `!=`, `<`, `<=`, `>`, `>=`; test sets with `in`, `no`, `some`, `one`, `lone`.
+  = fix: Rewrite this part of the `guard` following the rule above.
+  = checker message: expected ), got "("

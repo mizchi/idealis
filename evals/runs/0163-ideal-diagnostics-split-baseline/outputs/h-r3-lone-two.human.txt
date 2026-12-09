@@ -1,0 +1,78 @@
+$ idealis-check model.ideal --checker rprob
+[
+  {
+    "question": "AllLent",
+    "answers": [
+      {
+        "question": "AllLent",
+        "checker": "rprob",
+        "verdict": "unknown",
+        "coverage": {
+          "kind": "complete"
+        },
+        "diagnostics": [
+          {
+            "kind": "declaration_violation",
+            "depth": 1
+          }
+        ]
+      }
+    ],
+    "disagreement": false
+  },
+  {
+    "question": "Declarations",
+    "answers": [
+      {
+        "question": "Declarations",
+        "checker": "rprob",
+        "verdict": "violated",
+        "coverage": {
+          "kind": "complete"
+        },
+        "depth": 1
+      }
+    ],
+    "disagreement": false
+  }
+]
+
+$ idealis-check witness model.ideal Declarations
+{
+  "complete": true,
+  "diagnostics": [
+    {
+      "depth": 1,
+      "kind": "declaration_violation"
+    }
+  ],
+  "question": "Declarations",
+  "trace": {
+    "commands": [
+      {
+        "b": "B1",
+        "kind": "lend",
+        "m": "M1"
+      }
+    ],
+    "config": {},
+    "finalState": {
+      "loans": {
+        "B1": [
+          "M1",
+          "M2"
+        ],
+        "B2": null
+      },
+      "waiting": []
+    },
+    "initial": {
+      "loans": {
+        "B1": null,
+        "B2": null
+      },
+      "waiting": []
+    }
+  },
+  "verdict": "violated"
+}

@@ -44,7 +44,7 @@ invariant AcquiredWeightMatches {
 reachable FittingWaiterBehindHeavy {
   at(waiting, 0) = Heavy, one free, some firstFitting
 }
-leads_to HeavyEventuallyAcquires with { strong grant(*) weak release(*) }
+leads_to HeavyEventuallyAcquires expect violated with { strong grant(*) weak release(*) }
   { Heavy in elements(waiting) } { some Heavy.held }
 
 scope Int = 0..3, steps = 16

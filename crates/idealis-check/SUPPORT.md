@@ -10,6 +10,8 @@
 - [x] `--checker rprob` と `--checker all` で有限の安全性・到達性・時相を検査する。対応外の理由は `capabilities` と共有し、時相の違反では再生済みの循環を返す。[登録と CLI の試験](tests/capabilities.rs)
 
 - [x] 問い: モデルの`invariant`・`reachable`と、組み込みの`Declarations`（0101）。
+- [x] `.ideal` の構成（`import`、`export model`、`port read|write`、`instance`、`connect`、`guarantee`・`assume`・`exercise`、`specification`・`dictionary`・`localization`）を `.project.json` と同じ結合と検査に写す。エラーは部品のファイルの位置を指す（0164）。[構成の試験](tests/composition.rs)
+- [x] 通常の実行は、性質の `expect`（なければ既定の期待）に反する確定した判定で終了コード1を返す。`unknown` と `bounded` は失敗にしない（0164）。[期待の試験](tests/expectations.rs)
 - [x] 検査器の宣言（`supports`）: 参照評価器は関係の取りうるtupleが20以下ならcomplete、明示状態（rtlc）はcomplete、SAT（ralloy）はstepsまでのbounded（0101）。
 - [x] SAT の到達性検査は、到達条件を満たす経路がないとき、同じ経路長と残予算で初期状態の有無を確認する。`empty`、`unreachable`、予算切れの `unknown` を区別する。[検査器間の回帰試験](tests/registry.rs)
 - [x] SAT に渡す Alloy の宣言数を事前に確認し、上限を超える場合は種類・件数・上限を対応外の理由として返す。型検査や探索のほかの制約はそれぞれの経路で報告する。[境界の回帰試験](tests/registry.rs)

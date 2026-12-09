@@ -1,0 +1,14 @@
+model Counter
+enum Client = A | B
+var used: Client -> one Nat
+var total: one Nat
+init { used = Client -> 0, total = 0 }
+behavior call(c: Client) {
+  guard { c.used < 2, total < 2 }
+  update {
+    used = used ++ c -> (c.used + 1)
+    total = total + 1
+  }
+}
+invariant Within { all c: Client | c.used <= 2 }
+scope Int = 0..2, steps = 6

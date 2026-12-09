@@ -1,0 +1,722 @@
+{
+ "total": 40,
+ "expected": {
+  "handover": {
+   "Consistent": "violated",
+   "H_OwnerInLoad": "holds",
+   "H_TwoOnOne": "reachable",
+   "H_StaleLoad": "reachable",
+   "HandoverMoves": "holds",
+   "SloppyMoves": "violated",
+   "HandoverKeepsOthers": "holds",
+   "H_TakeFree": "holds",
+   "H_TakeKeepsOthers": "holds",
+   "H_HandoverGuard": "holds",
+   "H_HandoverLoad": "holds",
+   "H_SloppyLoad": "holds",
+   "Declarations": "holds"
+  },
+  "intake": {
+   "InboxWasAccepted": "holds",
+   "BothBusy": "reachable",
+   "ProcessedTwice": "reachable",
+   "H_DoneWasAccepted": "holds",
+   "H_AllDone": "reachable",
+   "H_WithdrawnAfterDone": "reachable",
+   "left_OnlyFromInbox": "violated",
+   "right_OnlyFromInbox": "violated",
+   "H_AcceptAdds": "holds",
+   "H_WithdrawRemoves": "holds",
+   "H_LeftProcess": "holds",
+   "H_RightProcess": "holds",
+   "Declarations": "holds"
+  },
+  "refund": {
+   "WithinRefund": "holds",
+   "FullRefund": "reachable",
+   "AmendedAfterPay": "reachable",
+   "H_RefundLePaid": "holds",
+   "H_NoClaimNoRefund": "holds",
+   "H_ZeroRefund": "reachable",
+   "H_SubmitStarts": "holds",
+   "H_SubmitWithin": "holds",
+   "H_PayOne": "holds",
+   "H_PayBounded": "holds",
+   "H_AmendLowers": "holds",
+   "H_AmendKeepsPaid": "holds",
+   "H_CloseDone": "holds",
+   "Declarations": "holds"
+  }
+ },
+ "readers": {
+  "A": {
+   "score": 26,
+   "tasks": {
+    "handover": {
+     "error": "",
+     "score": 13,
+     "questions": {
+      "Consistent": {
+       "given": "violated",
+       "expected": "violated",
+       "correct": true
+      },
+      "H_OwnerInLoad": {
+       "given": "holds",
+       "expected": "holds",
+       "correct": true
+      },
+      "H_TwoOnOne": {
+       "given": "reachable",
+       "expected": "reachable",
+       "correct": true
+      },
+      "H_StaleLoad": {
+       "given": "reachable",
+       "expected": "reachable",
+       "correct": true
+      },
+      "HandoverMoves": {
+       "given": "holds",
+       "expected": "holds",
+       "correct": true
+      },
+      "SloppyMoves": {
+       "given": "violated",
+       "expected": "violated",
+       "correct": true
+      },
+      "HandoverKeepsOthers": {
+       "given": "holds",
+       "expected": "holds",
+       "correct": true
+      },
+      "H_TakeFree": {
+       "given": "holds",
+       "expected": "holds",
+       "correct": true
+      },
+      "H_TakeKeepsOthers": {
+       "given": "holds",
+       "expected": "holds",
+       "correct": true
+      },
+      "H_HandoverGuard": {
+       "given": "holds",
+       "expected": "holds",
+       "correct": true
+      },
+      "H_HandoverLoad": {
+       "given": "holds",
+       "expected": "holds",
+       "correct": true
+      },
+      "H_SloppyLoad": {
+       "given": "holds",
+       "expected": "holds",
+       "correct": true
+      },
+      "Declarations": {
+       "given": "holds",
+       "expected": "holds",
+       "correct": true
+      }
+     }
+    },
+    "intake": {
+     "error": "",
+     "score": 13,
+     "questions": {
+      "InboxWasAccepted": {
+       "given": "holds",
+       "expected": "holds",
+       "correct": true
+      },
+      "BothBusy": {
+       "given": "reachable",
+       "expected": "reachable",
+       "correct": true
+      },
+      "ProcessedTwice": {
+       "given": "reachable",
+       "expected": "reachable",
+       "correct": true
+      },
+      "H_DoneWasAccepted": {
+       "given": "holds",
+       "expected": "holds",
+       "correct": true
+      },
+      "H_AllDone": {
+       "given": "reachable",
+       "expected": "reachable",
+       "correct": true
+      },
+      "H_WithdrawnAfterDone": {
+       "given": "reachable",
+       "expected": "reachable",
+       "correct": true
+      },
+      "left_OnlyFromInbox": {
+       "given": "violated",
+       "expected": "violated",
+       "correct": true
+      },
+      "right_OnlyFromInbox": {
+       "given": "violated",
+       "expected": "violated",
+       "correct": true
+      },
+      "H_AcceptAdds": {
+       "given": "holds",
+       "expected": "holds",
+       "correct": true
+      },
+      "H_WithdrawRemoves": {
+       "given": "holds",
+       "expected": "holds",
+       "correct": true
+      },
+      "H_LeftProcess": {
+       "given": "holds",
+       "expected": "holds",
+       "correct": true
+      },
+      "H_RightProcess": {
+       "given": "holds",
+       "expected": "holds",
+       "correct": true
+      },
+      "Declarations": {
+       "given": "holds",
+       "expected": "holds",
+       "correct": true
+      }
+     }
+    },
+    "refund": {
+     "error": "<model>:30:5: Syntax: expected a name, got \"}\"",
+     "score": 0,
+     "questions": {
+      "WithinRefund": {
+       "given": null,
+       "expected": "holds",
+       "correct": false
+      },
+      "FullRefund": {
+       "given": null,
+       "expected": "reachable",
+       "correct": false
+      },
+      "AmendedAfterPay": {
+       "given": null,
+       "expected": "reachable",
+       "correct": false
+      },
+      "H_RefundLePaid": {
+       "given": null,
+       "expected": "holds",
+       "correct": false
+      },
+      "H_NoClaimNoRefund": {
+       "given": null,
+       "expected": "holds",
+       "correct": false
+      },
+      "H_ZeroRefund": {
+       "given": null,
+       "expected": "reachable",
+       "correct": false
+      },
+      "H_SubmitStarts": {
+       "given": null,
+       "expected": "holds",
+       "correct": false
+      },
+      "H_SubmitWithin": {
+       "given": null,
+       "expected": "holds",
+       "correct": false
+      },
+      "H_PayOne": {
+       "given": null,
+       "expected": "holds",
+       "correct": false
+      },
+      "H_PayBounded": {
+       "given": null,
+       "expected": "holds",
+       "correct": false
+      },
+      "H_AmendLowers": {
+       "given": null,
+       "expected": "holds",
+       "correct": false
+      },
+      "H_AmendKeepsPaid": {
+       "given": null,
+       "expected": "holds",
+       "correct": false
+      },
+      "H_CloseDone": {
+       "given": null,
+       "expected": "holds",
+       "correct": false
+      },
+      "Declarations": {
+       "given": null,
+       "expected": "holds",
+       "correct": false
+      }
+     }
+    }
+   }
+  },
+  "B": {
+   "score": 40,
+   "tasks": {
+    "handover": {
+     "error": "",
+     "score": 13,
+     "questions": {
+      "Consistent": {
+       "given": "violated",
+       "expected": "violated",
+       "correct": true
+      },
+      "H_OwnerInLoad": {
+       "given": "holds",
+       "expected": "holds",
+       "correct": true
+      },
+      "H_TwoOnOne": {
+       "given": "reachable",
+       "expected": "reachable",
+       "correct": true
+      },
+      "H_StaleLoad": {
+       "given": "reachable",
+       "expected": "reachable",
+       "correct": true
+      },
+      "HandoverMoves": {
+       "given": "holds",
+       "expected": "holds",
+       "correct": true
+      },
+      "SloppyMoves": {
+       "given": "violated",
+       "expected": "violated",
+       "correct": true
+      },
+      "HandoverKeepsOthers": {
+       "given": "holds",
+       "expected": "holds",
+       "correct": true
+      },
+      "H_TakeFree": {
+       "given": "holds",
+       "expected": "holds",
+       "correct": true
+      },
+      "H_TakeKeepsOthers": {
+       "given": "holds",
+       "expected": "holds",
+       "correct": true
+      },
+      "H_HandoverGuard": {
+       "given": "holds",
+       "expected": "holds",
+       "correct": true
+      },
+      "H_HandoverLoad": {
+       "given": "holds",
+       "expected": "holds",
+       "correct": true
+      },
+      "H_SloppyLoad": {
+       "given": "holds",
+       "expected": "holds",
+       "correct": true
+      },
+      "Declarations": {
+       "given": "holds",
+       "expected": "holds",
+       "correct": true
+      }
+     }
+    },
+    "intake": {
+     "error": "",
+     "score": 13,
+     "questions": {
+      "InboxWasAccepted": {
+       "given": "holds",
+       "expected": "holds",
+       "correct": true
+      },
+      "BothBusy": {
+       "given": "reachable",
+       "expected": "reachable",
+       "correct": true
+      },
+      "ProcessedTwice": {
+       "given": "reachable",
+       "expected": "reachable",
+       "correct": true
+      },
+      "H_DoneWasAccepted": {
+       "given": "holds",
+       "expected": "holds",
+       "correct": true
+      },
+      "H_AllDone": {
+       "given": "reachable",
+       "expected": "reachable",
+       "correct": true
+      },
+      "H_WithdrawnAfterDone": {
+       "given": "reachable",
+       "expected": "reachable",
+       "correct": true
+      },
+      "left_OnlyFromInbox": {
+       "given": "violated",
+       "expected": "violated",
+       "correct": true
+      },
+      "right_OnlyFromInbox": {
+       "given": "violated",
+       "expected": "violated",
+       "correct": true
+      },
+      "H_AcceptAdds": {
+       "given": "holds",
+       "expected": "holds",
+       "correct": true
+      },
+      "H_WithdrawRemoves": {
+       "given": "holds",
+       "expected": "holds",
+       "correct": true
+      },
+      "H_LeftProcess": {
+       "given": "holds",
+       "expected": "holds",
+       "correct": true
+      },
+      "H_RightProcess": {
+       "given": "holds",
+       "expected": "holds",
+       "correct": true
+      },
+      "Declarations": {
+       "given": "holds",
+       "expected": "holds",
+       "correct": true
+      }
+     }
+    },
+    "refund": {
+     "error": "",
+     "score": 14,
+     "questions": {
+      "WithinRefund": {
+       "given": "holds",
+       "expected": "holds",
+       "correct": true
+      },
+      "FullRefund": {
+       "given": "reachable",
+       "expected": "reachable",
+       "correct": true
+      },
+      "AmendedAfterPay": {
+       "given": "reachable",
+       "expected": "reachable",
+       "correct": true
+      },
+      "H_RefundLePaid": {
+       "given": "holds",
+       "expected": "holds",
+       "correct": true
+      },
+      "H_NoClaimNoRefund": {
+       "given": "holds",
+       "expected": "holds",
+       "correct": true
+      },
+      "H_ZeroRefund": {
+       "given": "reachable",
+       "expected": "reachable",
+       "correct": true
+      },
+      "H_SubmitStarts": {
+       "given": "holds",
+       "expected": "holds",
+       "correct": true
+      },
+      "H_SubmitWithin": {
+       "given": "holds",
+       "expected": "holds",
+       "correct": true
+      },
+      "H_PayOne": {
+       "given": "holds",
+       "expected": "holds",
+       "correct": true
+      },
+      "H_PayBounded": {
+       "given": "holds",
+       "expected": "holds",
+       "correct": true
+      },
+      "H_AmendLowers": {
+       "given": "holds",
+       "expected": "holds",
+       "correct": true
+      },
+      "H_AmendKeepsPaid": {
+       "given": "holds",
+       "expected": "holds",
+       "correct": true
+      },
+      "H_CloseDone": {
+       "given": "holds",
+       "expected": "holds",
+       "correct": true
+      },
+      "Declarations": {
+       "given": "holds",
+       "expected": "holds",
+       "correct": true
+      }
+     }
+    }
+   }
+  },
+  "C": {
+   "score": 40,
+   "tasks": {
+    "handover": {
+     "error": "",
+     "score": 13,
+     "questions": {
+      "Consistent": {
+       "given": "violated",
+       "expected": "violated",
+       "correct": true
+      },
+      "H_OwnerInLoad": {
+       "given": "holds",
+       "expected": "holds",
+       "correct": true
+      },
+      "H_TwoOnOne": {
+       "given": "reachable",
+       "expected": "reachable",
+       "correct": true
+      },
+      "H_StaleLoad": {
+       "given": "reachable",
+       "expected": "reachable",
+       "correct": true
+      },
+      "HandoverMoves": {
+       "given": "holds",
+       "expected": "holds",
+       "correct": true
+      },
+      "SloppyMoves": {
+       "given": "violated",
+       "expected": "violated",
+       "correct": true
+      },
+      "HandoverKeepsOthers": {
+       "given": "holds",
+       "expected": "holds",
+       "correct": true
+      },
+      "H_TakeFree": {
+       "given": "holds",
+       "expected": "holds",
+       "correct": true
+      },
+      "H_TakeKeepsOthers": {
+       "given": "holds",
+       "expected": "holds",
+       "correct": true
+      },
+      "H_HandoverGuard": {
+       "given": "holds",
+       "expected": "holds",
+       "correct": true
+      },
+      "H_HandoverLoad": {
+       "given": "holds",
+       "expected": "holds",
+       "correct": true
+      },
+      "H_SloppyLoad": {
+       "given": "holds",
+       "expected": "holds",
+       "correct": true
+      },
+      "Declarations": {
+       "given": "holds",
+       "expected": "holds",
+       "correct": true
+      }
+     }
+    },
+    "intake": {
+     "error": "",
+     "score": 13,
+     "questions": {
+      "InboxWasAccepted": {
+       "given": "holds",
+       "expected": "holds",
+       "correct": true
+      },
+      "BothBusy": {
+       "given": "reachable",
+       "expected": "reachable",
+       "correct": true
+      },
+      "ProcessedTwice": {
+       "given": "reachable",
+       "expected": "reachable",
+       "correct": true
+      },
+      "H_DoneWasAccepted": {
+       "given": "holds",
+       "expected": "holds",
+       "correct": true
+      },
+      "H_AllDone": {
+       "given": "reachable",
+       "expected": "reachable",
+       "correct": true
+      },
+      "H_WithdrawnAfterDone": {
+       "given": "reachable",
+       "expected": "reachable",
+       "correct": true
+      },
+      "left_OnlyFromInbox": {
+       "given": "violated",
+       "expected": "violated",
+       "correct": true
+      },
+      "right_OnlyFromInbox": {
+       "given": "violated",
+       "expected": "violated",
+       "correct": true
+      },
+      "H_AcceptAdds": {
+       "given": "holds",
+       "expected": "holds",
+       "correct": true
+      },
+      "H_WithdrawRemoves": {
+       "given": "holds",
+       "expected": "holds",
+       "correct": true
+      },
+      "H_LeftProcess": {
+       "given": "holds",
+       "expected": "holds",
+       "correct": true
+      },
+      "H_RightProcess": {
+       "given": "holds",
+       "expected": "holds",
+       "correct": true
+      },
+      "Declarations": {
+       "given": "holds",
+       "expected": "holds",
+       "correct": true
+      }
+     }
+    },
+    "refund": {
+     "error": "",
+     "score": 14,
+     "questions": {
+      "WithinRefund": {
+       "given": "holds",
+       "expected": "holds",
+       "correct": true
+      },
+      "FullRefund": {
+       "given": "reachable",
+       "expected": "reachable",
+       "correct": true
+      },
+      "AmendedAfterPay": {
+       "given": "reachable",
+       "expected": "reachable",
+       "correct": true
+      },
+      "H_RefundLePaid": {
+       "given": "holds",
+       "expected": "holds",
+       "correct": true
+      },
+      "H_NoClaimNoRefund": {
+       "given": "holds",
+       "expected": "holds",
+       "correct": true
+      },
+      "H_ZeroRefund": {
+       "given": "reachable",
+       "expected": "reachable",
+       "correct": true
+      },
+      "H_SubmitStarts": {
+       "given": "holds",
+       "expected": "holds",
+       "correct": true
+      },
+      "H_SubmitWithin": {
+       "given": "holds",
+       "expected": "holds",
+       "correct": true
+      },
+      "H_PayOne": {
+       "given": "holds",
+       "expected": "holds",
+       "correct": true
+      },
+      "H_PayBounded": {
+       "given": "holds",
+       "expected": "holds",
+       "correct": true
+      },
+      "H_AmendLowers": {
+       "given": "holds",
+       "expected": "holds",
+       "correct": true
+      },
+      "H_AmendKeepsPaid": {
+       "given": "holds",
+       "expected": "holds",
+       "correct": true
+      },
+      "H_CloseDone": {
+       "given": "holds",
+       "expected": "holds",
+       "correct": true
+      },
+      "Declarations": {
+       "given": "holds",
+       "expected": "holds",
+       "correct": true
+      }
+     }
+    }
+   }
+  }
+ }
+}

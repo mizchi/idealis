@@ -30,9 +30,9 @@ action unlock(u: User) {
 }
 invariant Capacity { #active <= 2 }
 invariant LockedByAdmin { locked in admins }
-invariant LockedIsActive { locked in active }
+invariant LockedIsActive expect violated { locked in active }
 reachable Full { #active = 2 and some locked }
-reachable ThreeActive { #active = 3 }
+reachable ThreeActive expect unreachable { #active = 3 }
 scope User = 3, steps = 8"####;
 
 fn to_Int(x: &i64) -> Value {

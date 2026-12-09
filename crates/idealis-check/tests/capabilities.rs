@@ -77,7 +77,8 @@ fn finite_numbers_report_the_same_unsupported_reasons_as_the_execution_paths() {
     let name = "DuplicateIsIdempotent";
     let row = question(&report(&["capabilities", CHECKOUT]), name);
     assert_eq!(row["question"]["kind"], "transition");
-    let executed = report(&[
+    // One state is not enough for a definite answer, so the run exits 3.
+    let output = invoke(&[
         CHECKOUT,
         "--question",
         name,
@@ -86,6 +87,8 @@ fn finite_numbers_report_the_same_unsupported_reasons_as_the_execution_paths() {
         "--max-states",
         "1",
     ]);
+    assert_eq!(output.status.code(), Some(3), "{output:?}");
+    let executed: Value = serde_json::from_slice(&output.stdout).unwrap();
     let engines = row["checkers"].as_array().unwrap();
     for (capability, answer) in engines[..2]
         .iter()

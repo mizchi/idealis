@@ -1,0 +1,10 @@
+$ idealis-check explain model.ideal
+type error[join-sorts]: `admin.member` joins values of different types (Group and User)
+  --> model.ideal:11:25
+   |
+11 | invariant NoAdmins { no admin.member }
+   |                         ^
+  = why: `a.b` matches the last column of `a` with the first column of `b`; both must have the same type. `r.x` reads `r` backwards from `x`.
+  = fix: Join in the other order: `member.admin`.
+        invariant NoAdmins { no member.admin }
+  = checker message: join of different sorts: Group and User

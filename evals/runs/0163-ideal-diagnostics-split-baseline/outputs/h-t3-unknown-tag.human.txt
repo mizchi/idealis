@@ -1,0 +1,2 @@
+$ idealis-check model.ideal --checker rprob
+model.ideal:6:1: Type: unknown variant tag Packd

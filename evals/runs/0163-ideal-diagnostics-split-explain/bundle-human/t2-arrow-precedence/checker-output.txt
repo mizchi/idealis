@@ -1,0 +1,10 @@
+$ idealis-check explain model.ideal
+type error[arrow-precedence]: `->` binds tighter than `+` and `-`, so the arithmetic applies to a pair
+  --> model.ideal:9:22
+  |
+9 |     used = used ++ c -> c.used + 1
+  |                      ^
+  = why: `k -> v + 1` reads as `(k -> v) + 1`: a set of pairs plus a number. Put the arithmetic in parentheses: `k -> (v + 1)`.
+  = fix: Parenthesize the value after `->`.
+            used = used ++ c -> (c.used + 1)
+  = checker message: set operation of different arities

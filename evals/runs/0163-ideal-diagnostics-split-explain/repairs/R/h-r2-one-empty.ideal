@@ -1,0 +1,9 @@
+model Desk
+enum Clerk = K1 | K2
+var current: one Clerk
+var queue: set Clerk
+init { current = K1, no queue }
+behavior leave() { guard { one queue } update { current = queue } }
+behavior join(k: Clerk) { guard { k != current } update { queue = queue + k } }
+reachable Swapped { current = K2 }
+scope steps = 4

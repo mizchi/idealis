@@ -4,6 +4,7 @@
 //! complete answer.
 use serde::{Deserialize, Serialize};
 
+pub mod explain;
 pub mod project;
 pub mod refinements;
 
@@ -55,6 +56,20 @@ pub enum Verdict {
     Unknown,
     /// The checker failed; never read as any other verdict.
     Error,
+}
+
+impl Verdict {
+    pub fn as_str(&self) -> &'static str {
+        match self {
+            Self::Holds => "holds",
+            Self::Violated => "violated",
+            Self::Reachable => "reachable",
+            Self::Unreachable => "unreachable",
+            Self::Empty => "empty",
+            Self::Unknown => "unknown",
+            Self::Error => "error",
+        }
+    }
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]

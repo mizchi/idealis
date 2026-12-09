@@ -1,0 +1,79 @@
+$ idealis-check model.ideal --checker rprob
+[
+  {
+    "question": "Shortened",
+    "answers": [
+      {
+        "question": "Shortened",
+        "checker": "rprob",
+        "verdict": "reachable",
+        "coverage": {
+          "kind": "complete"
+        },
+        "depth": 1,
+        "diagnostics": [
+          {
+            "kind": "declaration_violation",
+            "depth": 1
+          }
+        ]
+      }
+    ],
+    "disagreement": false
+  },
+  {
+    "question": "Declarations",
+    "answers": [
+      {
+        "question": "Declarations",
+        "checker": "rprob",
+        "verdict": "violated",
+        "coverage": {
+          "kind": "complete"
+        },
+        "depth": 1
+      }
+    ],
+    "disagreement": false
+  }
+]
+
+$ idealis-check witness model.ideal Declarations
+{
+  "complete": true,
+  "diagnostics": [
+    {
+      "depth": 1,
+      "kind": "declaration_violation"
+    }
+  ],
+  "question": "Declarations",
+  "trace": {
+    "commands": [
+      {
+        "e": {
+          "value": 0
+        },
+        "kind": "book",
+        "s": {
+          "value": 1
+        }
+      }
+    ],
+    "config": {},
+    "finalState": {
+      "slot": {
+        "end": {
+          "value": 0
+        },
+        "start": {
+          "value": 1
+        }
+      }
+    },
+    "initial": {
+      "slot": null
+    }
+  },
+  "verdict": "violated"
+}

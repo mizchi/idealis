@@ -1,0 +1,20 @@
+$ idealis-check explain model.ideal --format json
+[
+  {
+    "code": "join-sorts",
+    "phase": "type",
+    "summary": "`admin.member` joins values of different types (Group and User)",
+    "rule": "`a.b` matches the last column of `a` with the first column of `b`; both must have the same type. `r.x` reads `r` backwards from `x`.",
+    "file": "model.ideal",
+    "line": 11,
+    "column": 25,
+    "excerpt": "invariant NoAdmins { no admin.member }",
+    "fixes": [
+      {
+        "description": "Join in the other order: `member.admin`.",
+        "replacement": "invariant NoAdmins { no member.admin }"
+      }
+    ],
+    "message": "join of different sorts: Group and User"
+  }
+]

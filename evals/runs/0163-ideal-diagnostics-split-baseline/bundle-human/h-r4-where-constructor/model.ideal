@@ -1,0 +1,7 @@
+model Shift
+data Hour = Nat where { value <= 2 }
+var end: one Hour
+init { end = Hour(0) }
+behavior extend() { update { end = Hour(end.value + 1) } }
+reachable Late { end = Hour(2) }
+scope Int = 0..3, steps = 4

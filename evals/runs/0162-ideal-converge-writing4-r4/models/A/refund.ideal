@@ -1,0 +1,49 @@
+model Refund
+
+// 金額は 0 から 2。
+data Amount = Nat where { value <= 2 }
+// 返金額は支払額以下。
+data Claim = {
+  paid: Amount,
+  refund: Amount,
+} where { refund.value <= paid.value }
+
+var claim: lone Claim
+var refunded: one Nat
+init { no claim, refunded = 0 }
+
+// 申請がないときだけ申請できる。返金額が支払額を超える申請は拒否する。
+behavior submit(p: Amount, r: Amount) {
+  guard { no claim, r.value <= p.value }
+  update { claim = Claim { paid: p, refund: r } }
+}
+
+// 1ずつ払い、返金済みの額は返金額を超えない。
+behavior pay() {
+  guard { some claim, refunded < claim.refund.value }
+  update { refunded = refunded + 1 }
+}
+
+// 返金額を1減らす。減らした後も返金済みの額以上。支払額と返金済みの額は保つ。
+behavior amend() {
+  guard { some claim, refunded < claim.refund.value }
+  update { claim = Claim { paid: claim.paid, refund: Amount(claim.refund.value - 1) } }
+}
+
+// 返金額まで払い終えた申請を閉じる。
+behavior close() {
+  guard { some claim, refunded = claim.refund.value }
+  update {
+    claim = none
+    refunded = 0
+  }
+}
+
+// holds
+invariant WithinRefund { some claim implies refunded <= claim.refund.value }
+// reachable
+reachable FullRefund { claim = Claim { paid: Amount(2), refund: Amount(2) }, refunded = 2 }
+// reachable
+reachable AmendedAfterPay { claim = Claim { paid: Amount(2), refund: Amount(1) }, refunded = 1 }
+
+scope Int = 0..2, steps = 6

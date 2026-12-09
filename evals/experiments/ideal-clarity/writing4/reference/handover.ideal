@@ -1,0 +1,45 @@
+model Handover
+
+enum Ticket = T1 | T2
+enum Agent = A1 | A2
+
+var owner: Ticket -> lone Agent
+var load: Agent -> set Ticket
+init { no owner, no load }
+
+behavior take(t: Ticket, a: Agent) {
+  guard { no t.owner }
+  update {
+    owner = owner ++ t -> a
+    load = load + a -> t
+  }
+}
+behavior handover(t: Ticket, a: Agent) {
+  guard { some t.owner, t.owner != a }
+  update {
+    owner = owner ++ t -> a
+    load = load - t.owner -> t + a -> t
+  }
+}
+behavior sloppyHandover(t: Ticket, a: Agent) {
+  guard { some t.owner, t.owner != a }
+  update {
+    owner = owner ++ t -> a
+    load = load + a -> t
+  }
+}
+
+invariant Consistent { all t: Ticket | all a: Agent | t.owner = a iff t in a.load }
+transition HandoverMoves on handover {
+  let previous = before(t.owner)
+  t not in previous.after(load) and t in a.after(load)
+}
+transition SloppyMoves on sloppyHandover {
+  let previous = before(t.owner)
+  t not in previous.after(load) and t in a.after(load)
+}
+transition HandoverKeepsOthers on handover {
+  let previous = before(t.owner)
+  previous.after(load) = previous.before(load) - t
+}
+scope steps = 4

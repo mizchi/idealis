@@ -1,0 +1,57 @@
+$ idealis-check model.ideal --checker rprob
+[
+  {
+    "question": "Within",
+    "answers": [
+      {
+        "question": "Within",
+        "checker": "rprob",
+        "verdict": "unknown",
+        "coverage": {
+          "kind": "complete"
+        },
+        "diagnostics": [
+          {
+            "kind": "scope_exit",
+            "depth": 3
+          }
+        ]
+      }
+    ],
+    "disagreement": false
+  },
+  {
+    "question": "Declarations",
+    "answers": [
+      {
+        "question": "Declarations",
+        "checker": "rprob",
+        "verdict": "unknown",
+        "coverage": {
+          "kind": "complete"
+        },
+        "diagnostics": [
+          {
+            "kind": "scope_exit",
+            "depth": 3
+          }
+        ]
+      }
+    ],
+    "disagreement": false
+  }
+]
+
+$ idealis-check witness model.ideal Declarations
+{
+  "complete": false,
+  "diagnostics": [
+    {
+      "depth": 3,
+      "kind": "scope_exit"
+    }
+  ],
+  "question": "Declarations",
+  "trace": null,
+  "verdict": "unknown"
+}

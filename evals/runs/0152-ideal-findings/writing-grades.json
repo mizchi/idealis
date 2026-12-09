@@ -1,0 +1,822 @@
+{
+ "total": 45,
+ "expected": {
+  "loans": {
+   "OneBorrower": "holds",
+   "SameMemberBoth": "reachable",
+   "H_AtMostOne": "holds",
+   "H_BothLent": "reachable",
+   "H_OneMemberTwoBooks": "reachable",
+   "H_BorrowNeedsFree": "holds",
+   "H_BorrowLends": "holds",
+   "H_TransferMoves": "holds",
+   "H_TransferNeedsLoan": "holds",
+   "H_GiveBackClears": "holds",
+   "H_OthersKept": "holds",
+   "Declarations": "holds"
+  },
+  "retry": {
+   "NeverOverThree": "holds",
+   "GivesUp": "reachable",
+   "H_Bounded": "holds",
+   "H_FailedMeansThree": "holds",
+   "H_TryingBelowThree": "holds",
+   "H_GiveUp": "reachable",
+   "H_DoneAfterTwo": "reachable",
+   "H_FailCounts": "holds",
+   "H_ResetClears": "holds",
+   "H_StartKeepsCount": "holds",
+   "Declarations": "holds"
+  },
+  "jobs": {
+   "H_Disjoint": "holds",
+   "H_BothDone": "reachable",
+   "Finishes": "holds",
+   "FinishesWithoutFairness": "violated",
+   "FinishesWeakOnly": "violated",
+   "H_Finish": "holds",
+   "H_WorkMoves": "holds",
+   "H_WorkNeedsOnline": "holds",
+   "H_SubmitOnlyNew": "holds",
+   "H_ToggleFlips": "holds",
+   "Declarations": "holds"
+  },
+  "access": {
+   "RevokedHaveNoGroups": "holds",
+   "TwoAdmins": "reachable",
+   "H_Revoked": "holds",
+   "H_TwoAdmins": "reachable",
+   "H_BothGroups": "reachable",
+   "H_RevokeClears": "holds",
+   "H_JoinAdds": "holds",
+   "H_JoinNotRevoked": "holds",
+   "H_LeaveKeepsOthers": "holds",
+   "H_LeaveKeepsUsers": "holds",
+   "Declarations": "holds"
+  }
+ },
+ "readers": {
+  "A": {
+   "score": 45,
+   "tasks": {
+    "loans": {
+     "error": "",
+     "score": 12,
+     "questions": {
+      "OneBorrower": {
+       "given": "holds",
+       "expected": "holds",
+       "correct": true
+      },
+      "SameMemberBoth": {
+       "given": "reachable",
+       "expected": "reachable",
+       "correct": true
+      },
+      "H_AtMostOne": {
+       "given": "holds",
+       "expected": "holds",
+       "correct": true
+      },
+      "H_BothLent": {
+       "given": "reachable",
+       "expected": "reachable",
+       "correct": true
+      },
+      "H_OneMemberTwoBooks": {
+       "given": "reachable",
+       "expected": "reachable",
+       "correct": true
+      },
+      "H_BorrowNeedsFree": {
+       "given": "holds",
+       "expected": "holds",
+       "correct": true
+      },
+      "H_BorrowLends": {
+       "given": "holds",
+       "expected": "holds",
+       "correct": true
+      },
+      "H_TransferMoves": {
+       "given": "holds",
+       "expected": "holds",
+       "correct": true
+      },
+      "H_TransferNeedsLoan": {
+       "given": "holds",
+       "expected": "holds",
+       "correct": true
+      },
+      "H_GiveBackClears": {
+       "given": "holds",
+       "expected": "holds",
+       "correct": true
+      },
+      "H_OthersKept": {
+       "given": "holds",
+       "expected": "holds",
+       "correct": true
+      },
+      "Declarations": {
+       "given": "holds",
+       "expected": "holds",
+       "correct": true
+      }
+     }
+    },
+    "retry": {
+     "error": "",
+     "score": 11,
+     "questions": {
+      "NeverOverThree": {
+       "given": "holds",
+       "expected": "holds",
+       "correct": true
+      },
+      "GivesUp": {
+       "given": "reachable",
+       "expected": "reachable",
+       "correct": true
+      },
+      "H_Bounded": {
+       "given": "holds",
+       "expected": "holds",
+       "correct": true
+      },
+      "H_FailedMeansThree": {
+       "given": "holds",
+       "expected": "holds",
+       "correct": true
+      },
+      "H_TryingBelowThree": {
+       "given": "holds",
+       "expected": "holds",
+       "correct": true
+      },
+      "H_GiveUp": {
+       "given": "reachable",
+       "expected": "reachable",
+       "correct": true
+      },
+      "H_DoneAfterTwo": {
+       "given": "reachable",
+       "expected": "reachable",
+       "correct": true
+      },
+      "H_FailCounts": {
+       "given": "holds",
+       "expected": "holds",
+       "correct": true
+      },
+      "H_ResetClears": {
+       "given": "holds",
+       "expected": "holds",
+       "correct": true
+      },
+      "H_StartKeepsCount": {
+       "given": "holds",
+       "expected": "holds",
+       "correct": true
+      },
+      "Declarations": {
+       "given": "holds",
+       "expected": "holds",
+       "correct": true
+      }
+     }
+    },
+    "jobs": {
+     "error": "",
+     "score": 11,
+     "questions": {
+      "H_Disjoint": {
+       "given": "holds",
+       "expected": "holds",
+       "correct": true
+      },
+      "H_BothDone": {
+       "given": "reachable",
+       "expected": "reachable",
+       "correct": true
+      },
+      "Finishes": {
+       "given": "holds",
+       "expected": "holds",
+       "correct": true
+      },
+      "FinishesWithoutFairness": {
+       "given": "violated",
+       "expected": "violated",
+       "correct": true
+      },
+      "FinishesWeakOnly": {
+       "given": "violated",
+       "expected": "violated",
+       "correct": true
+      },
+      "H_Finish": {
+       "given": "holds",
+       "expected": "holds",
+       "correct": true
+      },
+      "H_WorkMoves": {
+       "given": "holds",
+       "expected": "holds",
+       "correct": true
+      },
+      "H_WorkNeedsOnline": {
+       "given": "holds",
+       "expected": "holds",
+       "correct": true
+      },
+      "H_SubmitOnlyNew": {
+       "given": "holds",
+       "expected": "holds",
+       "correct": true
+      },
+      "H_ToggleFlips": {
+       "given": "holds",
+       "expected": "holds",
+       "correct": true
+      },
+      "Declarations": {
+       "given": "holds",
+       "expected": "holds",
+       "correct": true
+      }
+     }
+    },
+    "access": {
+     "error": "",
+     "score": 11,
+     "questions": {
+      "RevokedHaveNoGroups": {
+       "given": "holds",
+       "expected": "holds",
+       "correct": true
+      },
+      "TwoAdmins": {
+       "given": "reachable",
+       "expected": "reachable",
+       "correct": true
+      },
+      "H_Revoked": {
+       "given": "holds",
+       "expected": "holds",
+       "correct": true
+      },
+      "H_TwoAdmins": {
+       "given": "reachable",
+       "expected": "reachable",
+       "correct": true
+      },
+      "H_BothGroups": {
+       "given": "reachable",
+       "expected": "reachable",
+       "correct": true
+      },
+      "H_RevokeClears": {
+       "given": "holds",
+       "expected": "holds",
+       "correct": true
+      },
+      "H_JoinAdds": {
+       "given": "holds",
+       "expected": "holds",
+       "correct": true
+      },
+      "H_JoinNotRevoked": {
+       "given": "holds",
+       "expected": "holds",
+       "correct": true
+      },
+      "H_LeaveKeepsOthers": {
+       "given": "holds",
+       "expected": "holds",
+       "correct": true
+      },
+      "H_LeaveKeepsUsers": {
+       "given": "holds",
+       "expected": "holds",
+       "correct": true
+      },
+      "Declarations": {
+       "given": "holds",
+       "expected": "holds",
+       "correct": true
+      }
+     }
+    }
+   }
+  },
+  "B": {
+   "score": 45,
+   "tasks": {
+    "loans": {
+     "error": "",
+     "score": 12,
+     "questions": {
+      "OneBorrower": {
+       "given": "holds",
+       "expected": "holds",
+       "correct": true
+      },
+      "SameMemberBoth": {
+       "given": "reachable",
+       "expected": "reachable",
+       "correct": true
+      },
+      "H_AtMostOne": {
+       "given": "holds",
+       "expected": "holds",
+       "correct": true
+      },
+      "H_BothLent": {
+       "given": "reachable",
+       "expected": "reachable",
+       "correct": true
+      },
+      "H_OneMemberTwoBooks": {
+       "given": "reachable",
+       "expected": "reachable",
+       "correct": true
+      },
+      "H_BorrowNeedsFree": {
+       "given": "holds",
+       "expected": "holds",
+       "correct": true
+      },
+      "H_BorrowLends": {
+       "given": "holds",
+       "expected": "holds",
+       "correct": true
+      },
+      "H_TransferMoves": {
+       "given": "holds",
+       "expected": "holds",
+       "correct": true
+      },
+      "H_TransferNeedsLoan": {
+       "given": "holds",
+       "expected": "holds",
+       "correct": true
+      },
+      "H_GiveBackClears": {
+       "given": "holds",
+       "expected": "holds",
+       "correct": true
+      },
+      "H_OthersKept": {
+       "given": "holds",
+       "expected": "holds",
+       "correct": true
+      },
+      "Declarations": {
+       "given": "holds",
+       "expected": "holds",
+       "correct": true
+      }
+     }
+    },
+    "retry": {
+     "error": "",
+     "score": 11,
+     "questions": {
+      "NeverOverThree": {
+       "given": "holds",
+       "expected": "holds",
+       "correct": true
+      },
+      "GivesUp": {
+       "given": "reachable",
+       "expected": "reachable",
+       "correct": true
+      },
+      "H_Bounded": {
+       "given": "holds",
+       "expected": "holds",
+       "correct": true
+      },
+      "H_FailedMeansThree": {
+       "given": "holds",
+       "expected": "holds",
+       "correct": true
+      },
+      "H_TryingBelowThree": {
+       "given": "holds",
+       "expected": "holds",
+       "correct": true
+      },
+      "H_GiveUp": {
+       "given": "reachable",
+       "expected": "reachable",
+       "correct": true
+      },
+      "H_DoneAfterTwo": {
+       "given": "reachable",
+       "expected": "reachable",
+       "correct": true
+      },
+      "H_FailCounts": {
+       "given": "holds",
+       "expected": "holds",
+       "correct": true
+      },
+      "H_ResetClears": {
+       "given": "holds",
+       "expected": "holds",
+       "correct": true
+      },
+      "H_StartKeepsCount": {
+       "given": "holds",
+       "expected": "holds",
+       "correct": true
+      },
+      "Declarations": {
+       "given": "holds",
+       "expected": "holds",
+       "correct": true
+      }
+     }
+    },
+    "jobs": {
+     "error": "",
+     "score": 11,
+     "questions": {
+      "H_Disjoint": {
+       "given": "holds",
+       "expected": "holds",
+       "correct": true
+      },
+      "H_BothDone": {
+       "given": "reachable",
+       "expected": "reachable",
+       "correct": true
+      },
+      "Finishes": {
+       "given": "holds",
+       "expected": "holds",
+       "correct": true
+      },
+      "FinishesWithoutFairness": {
+       "given": "violated",
+       "expected": "violated",
+       "correct": true
+      },
+      "FinishesWeakOnly": {
+       "given": "violated",
+       "expected": "violated",
+       "correct": true
+      },
+      "H_Finish": {
+       "given": "holds",
+       "expected": "holds",
+       "correct": true
+      },
+      "H_WorkMoves": {
+       "given": "holds",
+       "expected": "holds",
+       "correct": true
+      },
+      "H_WorkNeedsOnline": {
+       "given": "holds",
+       "expected": "holds",
+       "correct": true
+      },
+      "H_SubmitOnlyNew": {
+       "given": "holds",
+       "expected": "holds",
+       "correct": true
+      },
+      "H_ToggleFlips": {
+       "given": "holds",
+       "expected": "holds",
+       "correct": true
+      },
+      "Declarations": {
+       "given": "holds",
+       "expected": "holds",
+       "correct": true
+      }
+     }
+    },
+    "access": {
+     "error": "",
+     "score": 11,
+     "questions": {
+      "RevokedHaveNoGroups": {
+       "given": "holds",
+       "expected": "holds",
+       "correct": true
+      },
+      "TwoAdmins": {
+       "given": "reachable",
+       "expected": "reachable",
+       "correct": true
+      },
+      "H_Revoked": {
+       "given": "holds",
+       "expected": "holds",
+       "correct": true
+      },
+      "H_TwoAdmins": {
+       "given": "reachable",
+       "expected": "reachable",
+       "correct": true
+      },
+      "H_BothGroups": {
+       "given": "reachable",
+       "expected": "reachable",
+       "correct": true
+      },
+      "H_RevokeClears": {
+       "given": "holds",
+       "expected": "holds",
+       "correct": true
+      },
+      "H_JoinAdds": {
+       "given": "holds",
+       "expected": "holds",
+       "correct": true
+      },
+      "H_JoinNotRevoked": {
+       "given": "holds",
+       "expected": "holds",
+       "correct": true
+      },
+      "H_LeaveKeepsOthers": {
+       "given": "holds",
+       "expected": "holds",
+       "correct": true
+      },
+      "H_LeaveKeepsUsers": {
+       "given": "holds",
+       "expected": "holds",
+       "correct": true
+      },
+      "Declarations": {
+       "given": "holds",
+       "expected": "holds",
+       "correct": true
+      }
+     }
+    }
+   }
+  },
+  "C": {
+   "score": 45,
+   "tasks": {
+    "loans": {
+     "error": "",
+     "score": 12,
+     "questions": {
+      "OneBorrower": {
+       "given": "holds",
+       "expected": "holds",
+       "correct": true
+      },
+      "SameMemberBoth": {
+       "given": "reachable",
+       "expected": "reachable",
+       "correct": true
+      },
+      "H_AtMostOne": {
+       "given": "holds",
+       "expected": "holds",
+       "correct": true
+      },
+      "H_BothLent": {
+       "given": "reachable",
+       "expected": "reachable",
+       "correct": true
+      },
+      "H_OneMemberTwoBooks": {
+       "given": "reachable",
+       "expected": "reachable",
+       "correct": true
+      },
+      "H_BorrowNeedsFree": {
+       "given": "holds",
+       "expected": "holds",
+       "correct": true
+      },
+      "H_BorrowLends": {
+       "given": "holds",
+       "expected": "holds",
+       "correct": true
+      },
+      "H_TransferMoves": {
+       "given": "holds",
+       "expected": "holds",
+       "correct": true
+      },
+      "H_TransferNeedsLoan": {
+       "given": "holds",
+       "expected": "holds",
+       "correct": true
+      },
+      "H_GiveBackClears": {
+       "given": "holds",
+       "expected": "holds",
+       "correct": true
+      },
+      "H_OthersKept": {
+       "given": "holds",
+       "expected": "holds",
+       "correct": true
+      },
+      "Declarations": {
+       "given": "holds",
+       "expected": "holds",
+       "correct": true
+      }
+     }
+    },
+    "retry": {
+     "error": "",
+     "score": 11,
+     "questions": {
+      "NeverOverThree": {
+       "given": "holds",
+       "expected": "holds",
+       "correct": true
+      },
+      "GivesUp": {
+       "given": "reachable",
+       "expected": "reachable",
+       "correct": true
+      },
+      "H_Bounded": {
+       "given": "holds",
+       "expected": "holds",
+       "correct": true
+      },
+      "H_FailedMeansThree": {
+       "given": "holds",
+       "expected": "holds",
+       "correct": true
+      },
+      "H_TryingBelowThree": {
+       "given": "holds",
+       "expected": "holds",
+       "correct": true
+      },
+      "H_GiveUp": {
+       "given": "reachable",
+       "expected": "reachable",
+       "correct": true
+      },
+      "H_DoneAfterTwo": {
+       "given": "reachable",
+       "expected": "reachable",
+       "correct": true
+      },
+      "H_FailCounts": {
+       "given": "holds",
+       "expected": "holds",
+       "correct": true
+      },
+      "H_ResetClears": {
+       "given": "holds",
+       "expected": "holds",
+       "correct": true
+      },
+      "H_StartKeepsCount": {
+       "given": "holds",
+       "expected": "holds",
+       "correct": true
+      },
+      "Declarations": {
+       "given": "holds",
+       "expected": "holds",
+       "correct": true
+      }
+     }
+    },
+    "jobs": {
+     "error": "",
+     "score": 11,
+     "questions": {
+      "H_Disjoint": {
+       "given": "holds",
+       "expected": "holds",
+       "correct": true
+      },
+      "H_BothDone": {
+       "given": "reachable",
+       "expected": "reachable",
+       "correct": true
+      },
+      "Finishes": {
+       "given": "holds",
+       "expected": "holds",
+       "correct": true
+      },
+      "FinishesWithoutFairness": {
+       "given": "violated",
+       "expected": "violated",
+       "correct": true
+      },
+      "FinishesWeakOnly": {
+       "given": "violated",
+       "expected": "violated",
+       "correct": true
+      },
+      "H_Finish": {
+       "given": "holds",
+       "expected": "holds",
+       "correct": true
+      },
+      "H_WorkMoves": {
+       "given": "holds",
+       "expected": "holds",
+       "correct": true
+      },
+      "H_WorkNeedsOnline": {
+       "given": "holds",
+       "expected": "holds",
+       "correct": true
+      },
+      "H_SubmitOnlyNew": {
+       "given": "holds",
+       "expected": "holds",
+       "correct": true
+      },
+      "H_ToggleFlips": {
+       "given": "holds",
+       "expected": "holds",
+       "correct": true
+      },
+      "Declarations": {
+       "given": "holds",
+       "expected": "holds",
+       "correct": true
+      }
+     }
+    },
+    "access": {
+     "error": "",
+     "score": 11,
+     "questions": {
+      "RevokedHaveNoGroups": {
+       "given": "holds",
+       "expected": "holds",
+       "correct": true
+      },
+      "TwoAdmins": {
+       "given": "reachable",
+       "expected": "reachable",
+       "correct": true
+      },
+      "H_Revoked": {
+       "given": "holds",
+       "expected": "holds",
+       "correct": true
+      },
+      "H_TwoAdmins": {
+       "given": "reachable",
+       "expected": "reachable",
+       "correct": true
+      },
+      "H_BothGroups": {
+       "given": "reachable",
+       "expected": "reachable",
+       "correct": true
+      },
+      "H_RevokeClears": {
+       "given": "holds",
+       "expected": "holds",
+       "correct": true
+      },
+      "H_JoinAdds": {
+       "given": "holds",
+       "expected": "holds",
+       "correct": true
+      },
+      "H_JoinNotRevoked": {
+       "given": "holds",
+       "expected": "holds",
+       "correct": true
+      },
+      "H_LeaveKeepsOthers": {
+       "given": "holds",
+       "expected": "holds",
+       "correct": true
+      },
+      "H_LeaveKeepsUsers": {
+       "given": "holds",
+       "expected": "holds",
+       "correct": true
+      },
+      "Declarations": {
+       "given": "holds",
+       "expected": "holds",
+       "correct": true
+      }
+     }
+    }
+   }
+  }
+ }
+}

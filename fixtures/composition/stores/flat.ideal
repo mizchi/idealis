@@ -1,0 +1,35 @@
+model Stores
+// The same model as system.ideal, linked by hand (plan 0164).
+enum Request = R1 | R2
+var eastReceipt: Request -> lone Nat
+init { no eastReceipt }
+
+var east_head: one Nat
+init { east_head = 0 }
+behavior east_commit(request: Request) {
+  guard { no request.eastReceipt, east_head < 2 }
+  update {
+    let next = east_head + 1
+    east_head = next
+    eastReceipt = eastReceipt ++ request -> next
+  }
+}
+invariant east_WithinHead {
+  all r: Request | some r.eastReceipt implies r.eastReceipt <= east_head
+}
+reachable east_CanCommit { some eastReceipt }
+
+var eastDelivery_seen: set Request
+init { no eastDelivery_seen }
+behavior eastDelivery_see(r: Request) {
+  guard { some r.eastReceipt, r not in eastDelivery_seen }
+  update { eastDelivery_seen = eastDelivery_seen + r }
+}
+invariant eastDelivery_SeenCommitted {
+  all r: Request | r in eastDelivery_seen implies some r.eastReceipt
+}
+
+invariant HeadBounded { east_head <= 2 }
+reachable BothDelivered { eastDelivery_seen = Request }
+reachable Overflow expect unreachable { east_head > 2 }
+scope Int = 0..3, steps = 6

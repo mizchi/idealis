@@ -1,0 +1,7 @@
+invariant H_DoneWasAccepted { left_done + right_done in front_seen }
+reachable H_AllDone { left_done = Job }
+reachable H_WithdrawnAfterDone { some left_done - inbox }
+transition H_AcceptAdds on front_accept { j not in before(front_seen) and j in after(inbox) and j in after(front_seen) and unchanged(left_done) and unchanged(right_done) }
+transition H_WithdrawRemoves on front_withdraw { j in before(inbox) and j not in after(inbox) and unchanged(front_seen) }
+transition H_LeftProcess on left_process { j in before(inbox) and j not in before(left_done) and j in after(left_done) and unchanged(right_done) and unchanged(inbox) }
+transition H_RightProcess on right_process { j in before(inbox) and j not in before(right_done) and j in after(right_done) and unchanged(left_done) and unchanged(inbox) }

@@ -1,0 +1,11 @@
+$ idealis-check explain model.ideal
+runtime error[multiplicity]: `lend(b = B1, m = M2)` leaves `loans` = {B1 -> M1, B1 -> M2}, breaking `var loans: Book -> lone Member`
+  --> model.ideal:6:1
+  |
+6 | behavior lend(b: Book, m: Member) {
+  | ^
+  = why: `lone` allows at most one value (per key). `+` adds a value next to the existing one; `++` replaces it.
+  = value: `loans` was B1 -> M1, became {B1 -> M1, B1 -> M2}
+  = path from the initial state: lend(b = B1, m = M1) -> lend(b = B1, m = M2)
+  = fix: Guard `lend` so that the result keeps the `lone` declaration (for example require that the key has no value yet, or that the assigned set has exactly one element), or use `++` to replace instead of add.
+  = checker message: declaration_violation

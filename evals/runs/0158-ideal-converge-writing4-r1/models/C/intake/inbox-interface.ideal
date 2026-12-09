@@ -1,0 +1,3 @@
+model InboxPort
+// 部品から見た共有の受付箱。
+var inbox: set Job

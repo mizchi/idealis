@@ -1,0 +1,9 @@
+model Parcel
+enum Carrier = Post | Courier
+variant State = Packed | Sent(Carrier) | Lost
+var state: one State
+init { state = Packed() }
+behavior send(c: Carrier) { guard { is(state, Packed()) } update { state = Sent(c) } }
+behavior lose() { guard { is(state, Sent) } update { state = Lost() } }
+reachable Gone { is(state, Lost) }
+scope steps = 3

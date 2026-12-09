@@ -1,0 +1,11 @@
+$ idealis-check explain model.ideal
+runtime error[multiplicity]: `leave()` leaves `current` = none, breaking `var current: one Clerk`
+  --> model.ideal:6:1
+  |
+6 | behavior leave() { update { current = queue } }
+  | ^
+  = why: `one` requires exactly one value (per key); an assignment that yields none or several breaks it.
+  = value: `current` was K1, became none
+  = path from the initial state: leave()
+  = fix: Guard `leave` so that the result keeps the `one` declaration (for example require that the key has no value yet, or that the assigned set has exactly one element), or use `++` to replace instead of add.
+  = checker message: declaration_violation

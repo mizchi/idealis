@@ -1,0 +1,1418 @@
+{
+ "summary": {
+  "cases/syntax": {
+   "cases": 5,
+   "category_named": [
+    5,
+    5
+   ],
+   "line_correct": [
+    5,
+    5
+   ],
+   "repair": {
+    "R": 5,
+    "S": 5
+   },
+   "rubric": {
+    "B": {
+     "what": 5,
+     "where": 5,
+     "why": 5,
+     "how": 5
+    },
+    "C": {
+     "what": 5,
+     "where": 5,
+     "why": 5,
+     "how": 5
+    }
+   }
+  },
+  "cases/type": {
+   "cases": 5,
+   "category_named": [
+    5,
+    5
+   ],
+   "line_correct": [
+    5,
+    5
+   ],
+   "repair": {
+    "R": 5,
+    "S": 5
+   },
+   "rubric": {
+    "B": {
+     "what": 5,
+     "where": 5,
+     "why": 5,
+     "how": 5
+    },
+    "C": {
+     "what": 5,
+     "where": 5,
+     "why": 5,
+     "how": 5
+    }
+   }
+  },
+  "cases/runtime": {
+   "cases": 4,
+   "category_named": [
+    4,
+    4
+   ],
+   "line_correct": [
+    1,
+    1
+   ],
+   "repair": {
+    "R": 4,
+    "S": 4
+   },
+   "rubric": {
+    "B": {
+     "what": 4,
+     "where": 4,
+     "why": 4,
+     "how": 4
+    },
+    "C": {
+     "what": 4,
+     "where": 4,
+     "why": 4,
+     "how": 4
+    }
+   }
+  },
+  "holdout/syntax": {
+   "cases": 5,
+   "category_named": [
+    5,
+    5
+   ],
+   "line_correct": [
+    4,
+    4
+   ],
+   "repair": {
+    "R": 5,
+    "S": 5
+   },
+   "rubric": {
+    "B": {
+     "what": 5,
+     "where": 4,
+     "why": 3,
+     "how": 3
+    },
+    "C": {
+     "what": 3,
+     "where": 4,
+     "why": 3,
+     "how": 3
+    }
+   }
+  },
+  "holdout/type": {
+   "cases": 5,
+   "category_named": [
+    5,
+    5
+   ],
+   "line_correct": [
+    4,
+    4
+   ],
+   "repair": {
+    "R": 5,
+    "S": 5
+   },
+   "rubric": {
+    "B": {
+     "what": 4,
+     "where": 4,
+     "why": 4,
+     "how": 3
+    },
+    "C": {
+     "what": 5,
+     "where": 4,
+     "why": 5,
+     "how": 3
+    }
+   }
+  },
+  "holdout/runtime": {
+   "cases": 4,
+   "category_named": [
+    4,
+    4
+   ],
+   "line_correct": [
+    3,
+    3
+   ],
+   "repair": {
+    "R": 4,
+    "S": 4
+   },
+   "rubric": {
+    "B": {
+     "what": 4,
+     "where": 4,
+     "why": 3,
+     "how": 3
+    },
+    "C": {
+     "what": 3,
+     "where": 4,
+     "why": 3,
+     "how": 2
+    }
+   }
+  }
+ },
+ "cases": {
+  "p1-record-trailing-comma": {
+   "corpus": "cases",
+   "category": "syntax",
+   "category_named": [
+    true,
+    true
+   ],
+   "line_correct": [
+    true,
+    true
+   ],
+   "reported_lines": [
+    [
+     15
+    ],
+    [
+     15
+    ]
+   ],
+   "repairs": {
+    "R": {
+     "ok": true,
+     "reason": ""
+    },
+    "S": {
+     "ok": true,
+     "reason": ""
+    }
+   }
+  },
+  "p2-multi-binder": {
+   "corpus": "cases",
+   "category": "syntax",
+   "category_named": [
+    true,
+    true
+   ],
+   "line_correct": [
+    true,
+    true
+   ],
+   "reported_lines": [
+    [
+     11
+    ],
+    [
+     11
+    ]
+   ],
+   "repairs": {
+    "R": {
+     "ok": true,
+     "reason": ""
+    },
+    "S": {
+     "ok": true,
+     "reason": ""
+    }
+   }
+  },
+  "p3-update-comma": {
+   "corpus": "cases",
+   "category": "syntax",
+   "category_named": [
+    true,
+    true
+   ],
+   "line_correct": [
+    true,
+    true
+   ],
+   "reported_lines": [
+    [
+     9
+    ],
+    [
+     9
+    ]
+   ],
+   "repairs": {
+    "R": {
+     "ok": true,
+     "reason": ""
+    },
+    "S": {
+     "ok": true,
+     "reason": ""
+    }
+   }
+  },
+  "p4-let-after-assign": {
+   "corpus": "cases",
+   "category": "syntax",
+   "category_named": [
+    true,
+    true
+   ],
+   "line_correct": [
+    true,
+    true
+   ],
+   "reported_lines": [
+    [
+     10
+    ],
+    [
+     10
+    ]
+   ],
+   "repairs": {
+    "R": {
+     "ok": true,
+     "reason": ""
+    },
+    "S": {
+     "ok": true,
+     "reason": ""
+    }
+   }
+  },
+  "p5-with-comma": {
+   "corpus": "cases",
+   "category": "syntax",
+   "category_named": [
+    true,
+    true
+   ],
+   "line_correct": [
+    true,
+    true
+   ],
+   "reported_lines": [
+    [
+     6
+    ],
+    [
+     6
+    ]
+   ],
+   "repairs": {
+    "R": {
+     "ok": true,
+     "reason": ""
+    },
+    "S": {
+     "ok": true,
+     "reason": ""
+    }
+   }
+  },
+  "r1-where-from-parts": {
+   "corpus": "cases",
+   "category": "declaration_violation",
+   "category_named": [
+    true,
+    true
+   ],
+   "line_correct": [
+    false,
+    false
+   ],
+   "reported_lines": [
+    [
+     6
+    ],
+    [
+     6
+    ]
+   ],
+   "repairs": {
+    "R": {
+     "ok": true,
+     "reason": ""
+    },
+    "S": {
+     "ok": true,
+     "reason": ""
+    }
+   }
+  },
+  "r2-lone-plus": {
+   "corpus": "cases",
+   "category": "declaration_violation",
+   "category_named": [
+    true,
+    true
+   ],
+   "line_correct": [
+    false,
+    false
+   ],
+   "reported_lines": [
+    [
+     6
+    ],
+    [
+     6
+    ]
+   ],
+   "repairs": {
+    "R": {
+     "ok": true,
+     "reason": ""
+    },
+    "S": {
+     "ok": true,
+     "reason": ""
+    }
+   }
+  },
+  "r3-scope-exit": {
+   "corpus": "cases",
+   "category": "scope_exit",
+   "category_named": [
+    true,
+    true
+   ],
+   "line_correct": [
+    false,
+    false
+   ],
+   "reported_lines": [
+    [
+     6
+    ],
+    [
+     6
+    ]
+   ],
+   "repairs": {
+    "R": {
+     "ok": true,
+     "reason": ""
+    },
+    "S": {
+     "ok": true,
+     "reason": ""
+    }
+   }
+  },
+  "r4-nat-negative": {
+   "corpus": "cases",
+   "category": "scope_exit",
+   "category_named": [
+    true,
+    true
+   ],
+   "line_correct": [
+    true,
+    true
+   ],
+   "reported_lines": [
+    [
+     4
+    ],
+    [
+     4
+    ]
+   ],
+   "repairs": {
+    "R": {
+     "ok": true,
+     "reason": ""
+    },
+    "S": {
+     "ok": true,
+     "reason": ""
+    }
+   }
+  },
+  "t1-payload-constructor": {
+   "corpus": "cases",
+   "category": "type",
+   "category_named": [
+    true,
+    true
+   ],
+   "line_correct": [
+    true,
+    true
+   ],
+   "reported_lines": [
+    [
+     9
+    ],
+    [
+     9
+    ]
+   ],
+   "repairs": {
+    "R": {
+     "ok": true,
+     "reason": ""
+    },
+    "S": {
+     "ok": true,
+     "reason": ""
+    }
+   }
+  },
+  "t2-arrow-precedence": {
+   "corpus": "cases",
+   "category": "type",
+   "category_named": [
+    true,
+    true
+   ],
+   "line_correct": [
+    true,
+    true
+   ],
+   "reported_lines": [
+    [
+     9
+    ],
+    [
+     9
+    ]
+   ],
+   "repairs": {
+    "R": {
+     "ok": true,
+     "reason": ""
+    },
+    "S": {
+     "ok": true,
+     "reason": ""
+    }
+   }
+  },
+  "t3-tag-parentheses": {
+   "corpus": "cases",
+   "category": "type",
+   "category_named": [
+    true,
+    true
+   ],
+   "line_correct": [
+    true,
+    true
+   ],
+   "reported_lines": [
+    [
+     5
+    ],
+    [
+     5
+    ]
+   ],
+   "repairs": {
+    "R": {
+     "ok": true,
+     "reason": ""
+    },
+    "S": {
+     "ok": true,
+     "reason": ""
+    }
+   }
+  },
+  "t4-lone-compare": {
+   "corpus": "cases",
+   "category": "type",
+   "category_named": [
+    true,
+    true
+   ],
+   "line_correct": [
+    true,
+    true
+   ],
+   "reported_lines": [
+    [
+     9
+    ],
+    [
+     9
+    ]
+   ],
+   "repairs": {
+    "R": {
+     "ok": true,
+     "reason": ""
+    },
+    "S": {
+     "ok": true,
+     "reason": ""
+    }
+   }
+  },
+  "t5-join-direction": {
+   "corpus": "cases",
+   "category": "type",
+   "category_named": [
+    true,
+    true
+   ],
+   "line_correct": [
+    true,
+    true
+   ],
+   "reported_lines": [
+    [
+     11
+    ],
+    [
+     11
+    ]
+   ],
+   "repairs": {
+    "R": {
+     "ok": true,
+     "reason": ""
+    },
+    "S": {
+     "ok": true,
+     "reason": ""
+    }
+   }
+  },
+  "h-p1-double-ampersand": {
+   "corpus": "holdout",
+   "category": "syntax",
+   "category_named": [
+    true,
+    true
+   ],
+   "line_correct": [
+    true,
+    true
+   ],
+   "reported_lines": [
+    [
+     8
+    ],
+    [
+     8
+    ]
+   ],
+   "repairs": {
+    "R": {
+     "ok": true,
+     "reason": ""
+    },
+    "S": {
+     "ok": true,
+     "reason": ""
+    }
+   }
+  },
+  "h-p2-colon-equals": {
+   "corpus": "holdout",
+   "category": "syntax",
+   "category_named": [
+    true,
+    true
+   ],
+   "line_correct": [
+    true,
+    true
+   ],
+   "reported_lines": [
+    [
+     6
+    ],
+    [
+     6
+    ]
+   ],
+   "repairs": {
+    "R": {
+     "ok": true,
+     "reason": ""
+    },
+    "S": {
+     "ok": true,
+     "reason": ""
+    }
+   }
+  },
+  "h-p3-enum-trailing-bar": {
+   "corpus": "holdout",
+   "category": "syntax",
+   "category_named": [
+    true,
+    true
+   ],
+   "line_correct": [
+    true,
+    true
+   ],
+   "reported_lines": [
+    [
+     2
+    ],
+    [
+     2
+    ]
+   ],
+   "repairs": {
+    "R": {
+     "ok": true,
+     "reason": ""
+    },
+    "S": {
+     "ok": true,
+     "reason": ""
+    }
+   }
+  },
+  "h-p4-if-without-else": {
+   "corpus": "holdout",
+   "category": "syntax",
+   "category_named": [
+    true,
+    true
+   ],
+   "line_correct": [
+    false,
+    false
+   ],
+   "reported_lines": [
+    [
+     10
+    ],
+    [
+     10
+    ]
+   ],
+   "repairs": {
+    "R": {
+     "ok": true,
+     "reason": ""
+    },
+    "S": {
+     "ok": true,
+     "reason": ""
+    }
+   }
+  },
+  "h-p5-is-with-parens": {
+   "corpus": "holdout",
+   "category": "syntax",
+   "category_named": [
+    true,
+    true
+   ],
+   "line_correct": [
+    true,
+    true
+   ],
+   "reported_lines": [
+    [
+     6
+    ],
+    [
+     6
+    ]
+   ],
+   "repairs": {
+    "R": {
+     "ok": true,
+     "reason": ""
+    },
+    "S": {
+     "ok": true,
+     "reason": ""
+    }
+   }
+  },
+  "h-r1-int-below-range": {
+   "corpus": "holdout",
+   "category": "scope_exit",
+   "category_named": [
+    true,
+    true
+   ],
+   "line_correct": [
+    true,
+    true
+   ],
+   "reported_lines": [
+    [
+     4
+    ],
+    [
+     4
+    ]
+   ],
+   "repairs": {
+    "R": {
+     "ok": true,
+     "reason": ""
+    },
+    "S": {
+     "ok": true,
+     "reason": ""
+    }
+   }
+  },
+  "h-r2-one-empty": {
+   "corpus": "holdout",
+   "category": "declaration_violation",
+   "category_named": [
+    true,
+    true
+   ],
+   "line_correct": [
+    true,
+    true
+   ],
+   "reported_lines": [
+    [
+     6
+    ],
+    [
+     6
+    ]
+   ],
+   "repairs": {
+    "R": {
+     "ok": true,
+     "reason": ""
+    },
+    "S": {
+     "ok": true,
+     "reason": ""
+    }
+   }
+  },
+  "h-r3-lone-two": {
+   "corpus": "holdout",
+   "category": "declaration_violation",
+   "category_named": [
+    true,
+    true
+   ],
+   "line_correct": [
+    false,
+    false
+   ],
+   "reported_lines": [
+    [
+     7
+    ],
+    [
+     7
+    ]
+   ],
+   "repairs": {
+    "R": {
+     "ok": true,
+     "reason": ""
+    },
+    "S": {
+     "ok": true,
+     "reason": ""
+    }
+   }
+  },
+  "h-r4-where-constructor": {
+   "corpus": "holdout",
+   "category": "declaration_violation",
+   "category_named": [
+    true,
+    true
+   ],
+   "line_correct": [
+    true,
+    true
+   ],
+   "reported_lines": [
+    [
+     5
+    ],
+    [
+     5
+    ]
+   ],
+   "repairs": {
+    "R": {
+     "ok": true,
+     "reason": ""
+    },
+    "S": {
+     "ok": true,
+     "reason": ""
+    }
+   }
+  },
+  "h-t1-typo-name": {
+   "corpus": "holdout",
+   "category": "type",
+   "category_named": [
+    true,
+    true
+   ],
+   "line_correct": [
+    true,
+    true
+   ],
+   "reported_lines": [
+    [
+     8
+    ],
+    [
+     8
+    ]
+   ],
+   "repairs": {
+    "R": {
+     "ok": true,
+     "reason": ""
+    },
+    "S": {
+     "ok": true,
+     "reason": ""
+    }
+   }
+  },
+  "h-t2-set-for-one": {
+   "corpus": "holdout",
+   "category": "type",
+   "category_named": [
+    true,
+    true
+   ],
+   "line_correct": [
+    true,
+    true
+   ],
+   "reported_lines": [
+    [
+     15
+    ],
+    [
+     15
+    ]
+   ],
+   "repairs": {
+    "R": {
+     "ok": true,
+     "reason": ""
+    },
+    "S": {
+     "ok": true,
+     "reason": ""
+    }
+   }
+  },
+  "h-t3-unknown-tag": {
+   "corpus": "holdout",
+   "category": "type",
+   "category_named": [
+    true,
+    true
+   ],
+   "line_correct": [
+    true,
+    true
+   ],
+   "reported_lines": [
+    [
+     6
+    ],
+    [
+     6
+    ]
+   ],
+   "repairs": {
+    "R": {
+     "ok": true,
+     "reason": ""
+    },
+    "S": {
+     "ok": true,
+     "reason": ""
+    }
+   }
+  },
+  "h-t4-count-without-hash": {
+   "corpus": "holdout",
+   "category": "type",
+   "category_named": [
+    true,
+    true
+   ],
+   "line_correct": [
+    false,
+    false
+   ],
+   "reported_lines": [
+    [
+     6
+    ],
+    [
+     6
+    ]
+   ],
+   "repairs": {
+    "R": {
+     "ok": true,
+     "reason": ""
+    },
+    "S": {
+     "ok": true,
+     "reason": ""
+    }
+   }
+  },
+  "h-t5-update-unknown-var": {
+   "corpus": "holdout",
+   "category": "type",
+   "category_named": [
+    true,
+    true
+   ],
+   "line_correct": [
+    true,
+    true
+   ],
+   "reported_lines": [
+    [
+     9
+    ],
+    [
+     9
+    ]
+   ],
+   "repairs": {
+    "R": {
+     "ok": true,
+     "reason": ""
+    },
+    "S": {
+     "ok": true,
+     "reason": ""
+    }
+   }
+  }
+ },
+ "rubric": {
+  "B": {
+   "h-p1-double-ampersand": {
+    "what": 1,
+    "where": 1,
+    "why": 1,
+    "how": 1,
+    "note": "`&` が不正で `and` を使うべきことが why の一覧から読み取れる。"
+   },
+   "h-p2-colon-equals": {
+    "what": 1,
+    "where": 1,
+    "why": 1,
+    "how": 1,
+    "note": "`:=` ではなく `x = value` や `no x` と書くことが why から分かる。"
+   },
+   "h-p3-enum-trailing-bar": {
+    "what": 1,
+    "where": 1,
+    "why": 1,
+    "how": 1,
+    "note": "末尾の `|` を消す修正例まであり迷わない。"
+   },
+   "h-p4-if-without-else": {
+    "what": 1,
+    "where": 0,
+    "why": 0,
+    "how": 0,
+    "note": "else が要ることは分かるが、指す位置は10行目の `}` で、why と fix は update の書き方の話にずれている。"
+   },
+   "h-p5-is-with-parens": {
+    "what": 1,
+    "where": 1,
+    "why": 0,
+    "how": 0,
+    "note": "`Packed` の後の `(` が問題と分かるが、why が一般的な条件式の規則で、is にはタグ名だけを書くことが伝わらない。"
+   },
+   "h-r1-int-below-range": {
+    "what": 1,
+    "where": 1,
+    "why": 1,
+    "how": 1,
+    "note": "残高が -1 になる経路と guard の追加案が具体的で直せる。"
+   },
+   "h-r2-one-empty": {
+    "what": 1,
+    "where": 1,
+    "why": 1,
+    "how": 1,
+    "note": "current が none になる理由と、要素がちょうど1つという guard の案が出ている。"
+   },
+   "h-r3-lone-two": {
+    "what": 1,
+    "where": 1,
+    "why": 0,
+    "how": 0,
+    "note": "2人に貸した結果は見えるが、why と fix は `+` と `++` の話で、既に `++` を使っている本当の誤り（`Member` を `m` にする）を指さない。"
+   },
+   "h-r4-where-constructor": {
+    "what": 1,
+    "where": 1,
+    "why": 1,
+    "how": 1,
+    "note": "Hour(3) が where を破る経路と、同じ条件を guard に足す案で直せる。"
+   },
+   "h-t1-typo-name": {
+    "what": 1,
+    "where": 1,
+    "why": 1,
+    "how": 1,
+    "note": "綴り違いの候補と修正後の行が示されていて迷わない。"
+   },
+   "h-t2-set-for-one": {
+    "what": 1,
+    "where": 1,
+    "why": 1,
+    "how": 0,
+    "note": "Member と Book を混ぜたことは分かるが、fix が「同じ型にする」だけで、両方の本が貸出中という意図の書き方には届かない。"
+   },
+   "h-t3-unknown-tag": {
+    "what": 1,
+    "where": 1,
+    "why": 1,
+    "how": 1,
+    "note": "未知のタグ名と候補 `Packed`、修正後の行が示されている。"
+   },
+   "h-t4-count-without-hash": {
+    "what": 0,
+    "where": 0,
+    "why": 0,
+    "how": 0,
+    "note": "Set[Nat] という説明では要素数 `#` が抜けていると分からず、位置も behavior の先頭で式の行を指さない。"
+   },
+   "h-t5-update-unknown-var": {
+    "what": 1,
+    "where": 1,
+    "why": 1,
+    "how": 1,
+    "note": "未宣言の var と綴りの候補、修正後の行が示されている。"
+   },
+   "p1-record-trailing-comma": {
+    "what": 1,
+    "where": 1,
+    "why": 1,
+    "how": 1,
+    "note": "末尾のカンマの位置と削除後の行が示されていて明快。"
+   },
+   "p2-multi-binder": {
+    "what": 1,
+    "where": 1,
+    "why": 1,
+    "how": 1,
+    "note": "量化子を入れ子にする規則と書き換え例があり、そのまま直せる。"
+   },
+   "p3-update-comma": {
+    "what": 1,
+    "where": 1,
+    "why": 1,
+    "how": 1,
+    "note": "代入を1行ずつ書く規則と分割後の例があり明快。"
+   },
+   "p4-let-after-assign": {
+    "what": 1,
+    "where": 1,
+    "why": 1,
+    "how": 1,
+    "note": "let を最初の代入より前に移すという指示が具体的。"
+   },
+   "p5-with-comma": {
+    "what": 1,
+    "where": 1,
+    "why": 1,
+    "how": 1,
+    "note": "公平性の項目は空白区切りという規則と書き換え例がある。"
+   },
+   "r1-where-from-parts": {
+    "what": 1,
+    "where": 1,
+    "why": 1,
+    "how": 1,
+    "note": "start > end の Slot ができる引数と、book の guard に where と同じ条件を足す案で直せる。"
+   },
+   "r2-lone-plus": {
+    "what": 1,
+    "where": 1,
+    "why": 1,
+    "how": 1,
+    "note": "同じ本を2人に貸す経路が示され、「キーにまだ値がない」guard の案が意図と一致する。"
+   },
+   "r3-scope-exit": {
+    "what": 1,
+    "where": 1,
+    "why": 1,
+    "how": 1,
+    "note": "total が3になる経路と、範囲内に収める guard の案が意図（合計は2まで）と一致する。"
+   },
+   "r4-nat-negative": {
+    "what": 1,
+    "where": 1,
+    "why": 1,
+    "how": 1,
+    "note": "n が -1 になる経路と guard の案で直せる。"
+   },
+   "t1-payload-constructor": {
+    "what": 1,
+    "where": 1,
+    "why": 1,
+    "how": 1,
+    "note": "payload が空になり得る理由と、パラメータで受ける具体的な代案がある。"
+   },
+   "t2-arrow-precedence": {
+    "what": 1,
+    "where": 1,
+    "why": 1,
+    "how": 1,
+    "note": "`->` の優先順位と括弧を付けた修正例が示されていて分かりやすい。"
+   },
+   "t3-tag-parentheses": {
+    "what": 1,
+    "where": 1,
+    "why": 1,
+    "how": 1,
+    "note": "タグ値には括弧が要るという規則と修正例がある。"
+   },
+   "t4-lone-compare": {
+    "what": 1,
+    "where": 1,
+    "why": 1,
+    "how": 1,
+    "note": "lone の値が空になり得るので先に some で確かめる、と具体的に書かれている。"
+   },
+   "t5-join-direction": {
+    "what": 1,
+    "where": 1,
+    "why": 1,
+    "how": 1,
+    "note": "join の向きの規則と逆順の修正例があり、意図とも合う。"
+   }
+  },
+  "C": {
+   "h-p1-double-ampersand": {
+    "what": 1,
+    "where": 1,
+    "why": 1,
+    "how": 1,
+    "note": "`&&` が使えず `and` で結ぶと why から読み取れるが、fix は一般論で「where a name was expected」も的外れ。"
+   },
+   "h-p2-colon-equals": {
+    "what": 1,
+    "where": 1,
+    "why": 1,
+    "how": 1,
+    "note": "init は代入でなく条件の列挙だと説明され、`no loans` や `loans = …` に直せると分かる。"
+   },
+   "h-p3-enum-trailing-bar": {
+    "what": 1,
+    "where": 1,
+    "why": 1,
+    "how": 1,
+    "note": "末尾の `|` を消すと具体的な修正行まで示されている。"
+   },
+   "h-p4-if-without-else": {
+    "what": 0,
+    "where": 0,
+    "why": 0,
+    "how": 0,
+    "note": "本当は9行目の if に else が無いのに、10行目の `}` を指し update の代入規則を説明していて誤誘導。"
+   },
+   "h-p5-is-with-parens": {
+    "what": 0,
+    "where": 1,
+    "why": 0,
+    "how": 0,
+    "note": "位置は合うが、`is` にはタグ名だけを書くという規則が出ず、why は無関係な条件式の一般論。"
+   },
+   "h-r1-int-below-range": {
+    "what": 1,
+    "where": 1,
+    "why": 1,
+    "how": 1,
+    "note": "0 から引いて -1 になる経路と、withdraw に guard を足す直し方が明確。"
+   },
+   "h-r2-one-empty": {
+    "what": 1,
+    "where": 1,
+    "why": 1,
+    "how": 0,
+    "note": "queue が空だと current が none になると分かるが、fix に `++` やキーの話など無関係な候補が混ざる。"
+   },
+   "h-r3-lone-two": {
+    "what": 0,
+    "where": 1,
+    "why": 0,
+    "how": 0,
+    "note": "本当の原因は `b -> Member`（m の書き間違い）なのに、既に使っている `++` への置き換えを勧めていて誤誘導。"
+   },
+   "h-r4-where-constructor": {
+    "what": 1,
+    "where": 1,
+    "why": 1,
+    "how": 1,
+    "note": "Hour(3) が where を破る経路と guard の追加方法が分かる。`Declarations` という用語だけ唐突。"
+   },
+   "h-t1-typo-name": {
+    "what": 1,
+    "where": 1,
+    "why": 1,
+    "how": 1,
+    "note": "綴り間違いと修正候補 `loans` が示され迷わない。"
+   },
+   "h-t2-set-for-one": {
+    "what": 1,
+    "where": 1,
+    "why": 1,
+    "how": 0,
+    "note": "型の混在は分かるが「同じ型にせよ」だけで、意図（両方の本が貸出中）の書き方には届かない。"
+   },
+   "h-t4-count-without-hash": {
+    "what": 1,
+    "where": 0,
+    "why": 1,
+    "how": 0,
+    "note": "集合と数の足し算だとは分かるが、10行目ではなく behavior の先頭を指し、`#voted` で数えるという直し方が出ない。"
+   },
+   "h-t3-unknown-tag": {
+    "what": 1,
+    "where": 1,
+    "why": 1,
+    "how": 1,
+    "note": "タグ名の綴り間違いと修正後の行が示されている。"
+   },
+   "h-t5-update-unknown-var": {
+    "what": 1,
+    "where": 1,
+    "why": 1,
+    "how": 1,
+    "note": "未宣言の var への代入と修正候補 `loans` が明確。"
+   },
+   "p1-record-trailing-comma": {
+    "what": 1,
+    "where": 1,
+    "why": 1,
+    "how": 1,
+    "note": "レコードの最後のカンマを消す規則と修正行が示されている。"
+   },
+   "p2-multi-binder": {
+    "what": 1,
+    "where": 1,
+    "why": 1,
+    "how": 1,
+    "note": "量化子は1変数ずつ、ネストせよという規則と書き換え例が明確。"
+   },
+   "p3-update-comma": {
+    "what": 1,
+    "where": 1,
+    "why": 1,
+    "how": 1,
+    "note": "update の代入はカンマ区切りでなく1行ずつと分かり、修正例もある。"
+   },
+   "p4-let-after-assign": {
+    "what": 1,
+    "where": 1,
+    "why": 1,
+    "how": 1,
+    "note": "let を先頭へ移すという指示が具体的。checker message の「expected =」は紛らわしい。"
+   },
+   "p5-with-comma": {
+    "what": 1,
+    "where": 1,
+    "why": 1,
+    "how": 1,
+    "note": "fairness の項目は空白区切りと分かり、修正例もある。"
+   },
+   "r1-where-from-parts": {
+    "what": 1,
+    "where": 1,
+    "why": 1,
+    "how": 1,
+    "note": "start > end の Slot を作る具体的な引数と、guard に条件を足す直し方が分かる。"
+   },
+   "r2-lone-plus": {
+    "what": 1,
+    "where": 1,
+    "why": 1,
+    "how": 1,
+    "note": "`+` が値を足して lone を破ると分かり、キーに値が無いことを guard にする案が意図に合う（`++` 案は意図に反するので注意）。"
+   },
+   "r3-scope-exit": {
+    "what": 1,
+    "where": 1,
+    "why": 1,
+    "how": 1,
+    "note": "total が 3 になる経路と、guard を足すか scope を広げるかの選択肢が明確。"
+   },
+   "r4-nat-negative": {
+    "what": 1,
+    "where": 1,
+    "why": 1,
+    "how": 1,
+    "note": "在庫 0 から取り出して -1 になると分かり、guard を足す直し方が明確。"
+   },
+   "t1-payload-constructor": {
+    "what": 1,
+    "where": 1,
+    "why": 1,
+    "how": 1,
+    "note": "payload が空になり得るのでコンストラクタに渡せないと説明され、2通りの直し方が具体的。"
+   },
+   "t2-arrow-precedence": {
+    "what": 1,
+    "where": 1,
+    "why": 1,
+    "how": 1,
+    "note": "`->` の優先順位の説明と括弧付きの修正行が分かりやすい。"
+   },
+   "t3-tag-parentheses": {
+    "what": 1,
+    "where": 1,
+    "why": 1,
+    "how": 1,
+    "note": "タグ値には `()` が要ると説明され、修正行がある。"
+   },
+   "t4-lone-compare": {
+    "what": 1,
+    "where": 1,
+    "why": 1,
+    "how": 1,
+    "note": "lone の値は空になり得るので先に some で確かめる、という規則と書き方が分かる。"
+   },
+   "t5-join-direction": {
+    "what": 1,
+    "where": 1,
+    "why": 1,
+    "how": 1,
+    "note": "結合の向きの規則と `member.admin` への書き換えが示され、意図とも合う。"
+   }
+  }
+ }
+}

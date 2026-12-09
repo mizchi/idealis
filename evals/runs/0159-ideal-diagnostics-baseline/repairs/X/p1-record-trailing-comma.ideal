@@ -1,0 +1,20 @@
+model Booking
+data Hour = Nat where { value <= 3 }
+data Slot = { start: Hour, end: Hour } where { start.value <= end.value }
+var slot: lone Slot
+init { no slot }
+behavior book(s: Hour, e: Hour) {
+  guard { no slot, s.value <= e.value }
+  update { slot = Slot { start: s, end: e } }
+}
+behavior shorten() {
+  guard { some slot, slot.end.value > slot.start.value }
+  update {
+    slot = Slot {
+      start: slot.start,
+      end: Hour(slot.end.value - 1),
+    }
+  }
+}
+reachable Shortened { slot = Slot { start: Hour(0), end: Hour(2) } }
+scope Int = 0..3, steps = 3

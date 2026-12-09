@@ -1,0 +1,2 @@
+// Shared types, imported by name (plan 0164).
+export enum Request = R1 | R2

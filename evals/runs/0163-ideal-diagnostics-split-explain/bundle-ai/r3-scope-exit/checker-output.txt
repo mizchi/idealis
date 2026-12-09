@@ -1,0 +1,64 @@
+$ idealis-check explain model.ideal --format json
+[
+  {
+    "code": "scope-exit",
+    "phase": "runtime",
+    "summary": "`call(c = B)` sets `total` to 3, outside `scope Int = 0..2`",
+    "rule": "Every integer a state holds must stay inside `scope Int = 0..2` (`Nat` also excludes negative numbers). The checker does not explore a state outside the scope, so the properties depending on it become `unknown`.",
+    "file": "model.ideal",
+    "line": 6,
+    "column": 1,
+    "excerpt": "behavior call(c: Client) {",
+    "subject": {
+      "var": "total",
+      "behavior": "call",
+      "arguments": [
+        [
+          "c",
+          "B"
+        ]
+      ]
+    },
+    "value": "3",
+    "before": "2",
+    "range": "0..2",
+    "trace": [
+      {
+        "behavior": "call",
+        "arguments": [
+          [
+            "c",
+            "A"
+          ]
+        ]
+      },
+      {
+        "behavior": "call",
+        "arguments": [
+          [
+            "c",
+            "A"
+          ]
+        ]
+      },
+      {
+        "behavior": "call",
+        "arguments": [
+          [
+            "c",
+            "B"
+          ]
+        ]
+      }
+    ],
+    "fixes": [
+      {
+        "description": "Add a guard to `call` so that it runs only while the new value of `total` stays in range (it was 2 before this step)."
+      },
+      {
+        "description": "Or widen `scope Int` if larger values are meant to be reachable."
+      }
+    ],
+    "message": "scope_exit"
+  }
+]

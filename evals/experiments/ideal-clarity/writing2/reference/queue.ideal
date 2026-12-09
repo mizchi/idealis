@@ -1,0 +1,29 @@
+model Queue
+enum Ticket = T1 | T2 | T3
+sequence Line = Ticket, max = 2
+
+var line: one Line
+var served: set Ticket
+
+init { line = Line[], no served }
+
+behavior join(t: Ticket) {
+  guard { len(line) < 2, t not in elements(line), t not in served }
+  update { line = append(line, t) }
+}
+behavior serve() {
+  guard { some at(line, 0) }
+  update {
+    served = served + at(line, 0)
+    line = tail(line)
+  }
+}
+behavior leave(t: Ticket) {
+  guard { t in elements(line) }
+  update { line = removeAll(line, t) }
+}
+
+invariant NoDuplicates { #elements(line) = len(line) }
+invariant ServedNotWaiting { no served & elements(line) }
+reachable Full { len(line) = 2 }
+scope Int = 0..3, steps = 6

@@ -1,0 +1,12 @@
+model Review
+enum Reviewer = R1 | R2
+variant Status = Draft | InReview(Reviewer) | Approved(Reviewer)
+var status: one Status
+init { status = Draft() }
+behavior submit(r: Reviewer) { guard { is(status, Draft) } update { status = InReview(r) } }
+behavior approve() {
+  guard { is(status, InReview) }
+  update { status = if { status = InReview(R1) } then Approved(R1) else Approved(R2) }
+}
+reachable ByR2 { status = Approved(R2) }
+scope steps = 3

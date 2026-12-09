@@ -27,7 +27,7 @@ reachable RestartsFullQueue {
     and restored.retries = 6
 }
 
-reachable RestartsWithoutBudget {
+reachable RestartsWithoutBudget expect unreachable {
   saved.retries = 0 and some restored
 }
 

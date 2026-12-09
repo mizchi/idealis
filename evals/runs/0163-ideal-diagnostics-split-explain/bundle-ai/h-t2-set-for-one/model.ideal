@@ -1,0 +1,16 @@
+model Library
+enum Book = B1 | B2
+enum Member = M1 | M2
+var loans: Book -> lone Member
+var waiting: set Member
+init { no loans, no waiting }
+behavior lend(b: Book, m: Member) {
+  guard { no b.loans }
+  update { loans = loans ++ b -> m }
+}
+behavior giveBack(b: Book) {
+  guard { some b.loans }
+  update { loans = loans - b -> b.loans }
+}
+reachable AllLent { Book.loans = M1 + M2 + Book }
+scope steps = 4

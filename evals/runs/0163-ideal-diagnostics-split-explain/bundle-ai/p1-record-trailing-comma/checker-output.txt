@@ -1,0 +1,22 @@
+$ idealis-check explain model.ideal --format json
+[
+  {
+    "code": "trailing-separator",
+    "phase": "syntax",
+    "summary": "`,` after the last item; nothing follows it",
+    "rule": "A record value is `Type { field: value, field: value }`: fields separated by commas, with no comma after the last field.",
+    "file": "model.ideal",
+    "line": 15,
+    "column": 36,
+    "excerpt": "      end: Hour(slot.end.value - 1),",
+    "found": "}",
+    "expected": "a name",
+    "fixes": [
+      {
+        "description": "Remove the `,` at the end of line 15.",
+        "replacement": "      end: Hour(slot.end.value - 1)"
+      }
+    ],
+    "message": "expected a name, got \"}\""
+  }
+]

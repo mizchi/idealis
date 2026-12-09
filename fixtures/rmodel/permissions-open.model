@@ -16,7 +16,7 @@ action close(u: User, d: Doc) {
   d in u.open
   open' = open - u -> d
 }
-invariant NoLeak { all u: User | some u.open & secret implies u in cleared }
+invariant NoLeak expect violated { all u: User | some u.open & secret implies u in cleared }
 invariant OnlyGranted { all u: User | u.open in u.grants.reads }
 reachable SecretRead { some u: User | some u.open & secret }
 reachable UnclearedSecret { some u: User | u not in cleared and some u.open & secret }

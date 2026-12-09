@@ -1,0 +1,11 @@
+$ idealis-check explain model.ideal
+syntax error[update-separator]: a comma between assignments in `update`
+  --> model.ideal:9:37
+  |
+9 |     used = used ++ c -> (c.used + 1), total = total + 1
+  |                                     ^
+  = why: In `update`, write one assignment `name = expression` per line. `let name = expression` lines come first. Assignments are not separated by commas or `and`.
+  = fix: Put each assignment on its own line.
+            used = used ++ c -> (c.used + 1)
+            total = total + 1
+  = checker message: expected a name, got ","

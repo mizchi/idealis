@@ -1,0 +1,9 @@
+var @done: set Job
+init { no @done }
+
+behavior @process(j: Job) {
+  guard { j in @inbox, j not in @done }
+  update { @done = @done + j }
+}
+
+invariant @OnlyFromInbox { @done in @inbox }

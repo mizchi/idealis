@@ -1,0 +1,12 @@
+model Refund
+data Amount = Nat where { value <= 2 }
+data Claim = { paid: Amount, refund: Amount }
+var claim: lone Claim
+var refunded: one Nat
+init { no claim, refunded = 0 }
+behavior submit(input: Claim) { guard { no claim } update { claim = input } }
+behavior pay() {
+  guard { some claim, refunded < claim.refund.value }
+  update { refunded = refunded + 1 }
+}
+scope Int = 0..2, steps = 4

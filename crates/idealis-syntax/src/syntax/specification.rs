@@ -1,7 +1,115 @@
 use super::vocabulary::{LocalizedText, Vocabulary, parse_document};
-use super::{Error, Parser};
+use super::{Error, Expectation, Parser};
 use crate::ParseDiagnostic;
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
+
+/// The property declarations a `rule` in a model can hold (plan 0164).
+pub(super) const RULE_PROPERTIES: &[&str] = &[
+    "invariant",
+    "reachable",
+    "transition",
+    "eventually",
+    "leads_to",
+];
+
+/// A `rule` written in a model, with the properties declared inside it.
+#[derive(Clone, Debug)]
+pub struct ModelRule {
+    pub id: String,
+    /// Character offset of the `rule` keyword.
+    pub offset: usize,
+    pub context: Option<String>,
+    pub text: LocalizedText,
+    pub terms: Vec<String>,
+    pub checks: Vec<RuleCheck>,
+}
+
+/// A property declared inside a model's `rule`, with its expected verdict.
+#[derive(Clone, Debug)]
+pub struct RuleCheck {
+    pub name: String,
+    /// Character offset of the property's keyword.
+    pub offset: usize,
+    pub expect: Expectation,
+}
+
+/// A rule while its block is open: fields may still follow.
+pub(super) struct OpenRule {
+    id: String,
+    offset: usize,
+    context: Option<String>,
+    text: Option<LocalizedText>,
+    terms: Option<Vec<String>>,
+    pub(super) checks: Vec<RuleCheck>,
+}
+
+impl OpenRule {
+    pub(super) fn id(&self) -> &str {
+        &self.id
+    }
+}
+
+/// The rules of a model or composition root as a specification module whose
+/// claims check the model at `model`, the path the specification names it by.
+pub fn embedded_specification(source: &str, model: &str) -> Result<Specification, ParseDiagnostic> {
+    let (rules, symbols) = model_rules(source)?;
+    let rules = rules
+        .into_iter()
+        .map(|rule| Rule {
+            id: rule.id,
+            offset: rule.offset,
+            context: rule.context,
+            text: rule.text,
+            terms: rule.terms,
+            claims: rule
+                .checks
+                .into_iter()
+                .map(|check| Claim {
+                    model: model.to_owned(),
+                    check: check.name,
+                    expect: check.expect.as_str().to_owned(),
+                    integration: false,
+                    offset: check.offset,
+                })
+                .collect(),
+            clauses: Vec::new(),
+            unformalized: None,
+            law: None,
+        })
+        .collect();
+    Ok(Specification {
+        vocabulary: Vocabulary {
+            id: String::new(),
+            name: LocalizedText::new(),
+            terms: Vec::new(),
+        },
+        imports: Vec::new(),
+        model: model.to_owned(),
+        facade: None,
+        symbols,
+        domains: Vec::new(),
+        rules,
+        groundings: Vec::new(),
+    })
+}
+
+/// The error for a declaration inside a rule, or a rule left open.
+pub(super) fn rule_misplaced(id: &str, kind: &str) -> String {
+    if kind.is_empty() {
+        format!("{id}: rule is not closed")
+    } else {
+        format!("{id}: a rule holds only properties, not {kind:?} (is the rule not closed?)")
+    }
+}
+
+/// Read the `rule` blocks of a model or composition root without checking
+/// the model: the rules, then the specification symbols they define and use.
+pub fn model_rules(source: &str) -> Result<(Vec<ModelRule>, Vec<Symbol>), ParseDiagnostic> {
+    parse_document(source, |parser| {
+        let rules = parser.embedded_rules()?;
+        Ok((rules, std::mem::take(&mut parser.locations.spec_symbols)))
+    })
+}
 
 pub struct Specification {
     pub vocabulary: Vocabulary,
@@ -141,6 +249,178 @@ impl Parser {
             owner_offset: None,
         });
         Ok(id)
+    }
+
+    /// A rule ID after `rule`: `#dotted.id`, a quoted legacy ID, or `#LEGACY-ID`.
+    fn rule_id(&mut self, offset: usize) -> Result<String, Error> {
+        let marked = self.peek() == "#";
+        let id = if marked {
+            self.hash_id()?
+        } else {
+            self.vocabulary_text()?
+        };
+        let legacy_id = id.as_bytes().first().is_some_and(u8::is_ascii_uppercase)
+            && id.split('-').all(|part| {
+                !part.is_empty()
+                    && part
+                        .bytes()
+                        .all(|byte| byte.is_ascii_uppercase() || byte.is_ascii_digit())
+            });
+        if !(legacy_id || (marked && crate::valid_term_id(&id))) {
+            return Err(Error::syntax(format!("invalid rule ID {id:?}")));
+        }
+        self.locations.spec_symbols.push(Symbol {
+            kind: "rule",
+            id: id.clone(),
+            offset,
+            definition: true,
+            owner_offset: None,
+        });
+        Ok(id)
+    }
+
+    /// `rule #id {` in a model, and the fields before its first property.
+    pub(super) fn rule_open(&mut self) -> Result<OpenRule, Error> {
+        let offset = self.offsets[self.position];
+        self.expect("rule")?;
+        let id_offset = self.offsets.get(self.position).copied().unwrap_or_default();
+        let id = self.rule_id(id_offset)?;
+        self.expect("{")?;
+        let mut rule = OpenRule {
+            id,
+            offset,
+            context: None,
+            text: None,
+            terms: None,
+            checks: Vec::new(),
+        };
+        self.rule_fields(&mut rule)?;
+        Ok(rule)
+    }
+
+    /// `context = …`, `text = …` and `terms = […]` inside an open rule.
+    pub(super) fn rule_fields(&mut self, rule: &mut OpenRule) -> Result<(), Error> {
+        while matches!(self.peek(), "context" | "text" | "terms")
+            && self
+                .tokens
+                .get(self.position + 1)
+                .is_some_and(|token| token == "=")
+        {
+            let field = self.peek().to_owned();
+            self.position += 2;
+            let duplicate = match field.as_str() {
+                "context" => rule
+                    .context
+                    .replace(self.spec_id("context", false)?)
+                    .is_some(),
+                "text" => rule.text.replace(self.localized_text()?).is_some(),
+                _ => rule
+                    .terms
+                    .replace(self.spec_list(|parser| parser.spec_id("term", false))?)
+                    .is_some(),
+            };
+            if duplicate {
+                return Err(Error::syntax(format!("{}: duplicate {field}", rule.id)));
+            }
+        }
+        Ok(())
+    }
+
+    /// The `}` that ends a rule: it must name what it claims.
+    pub(super) fn rule_close(rule: OpenRule) -> Result<ModelRule, Error> {
+        let id = rule.id;
+        if rule.checks.is_empty() {
+            return Err(Error::syntax(format!(
+                "{id}: a rule in a model holds at least one property"
+            )));
+        }
+        let text = rule
+            .text
+            .ok_or_else(|| Error::syntax(format!("{id}: missing text")))?;
+        let terms = rule
+            .terms
+            .filter(|terms| !terms.is_empty())
+            .ok_or_else(|| Error::syntax(format!("{id}: expected at least one term")))?;
+        Ok(ModelRule {
+            id,
+            offset: rule.offset,
+            context: rule.context,
+            text,
+            terms,
+            checks: rule.checks,
+        })
+    }
+
+    /// Top-level `rule` blocks, skipping everything else by bracket depth.
+    fn embedded_rules(&mut self) -> Result<Vec<ModelRule>, Error> {
+        let mut rules = Vec::new();
+        let mut depth = 0usize;
+        while !self.peek().is_empty() {
+            if depth > 0 || self.peek() != "rule" {
+                match self.peek() {
+                    "{" | "(" | "[" => depth += 1,
+                    "}" | ")" | "]" => depth = depth.saturating_sub(1),
+                    _ => {}
+                }
+                self.position += 1;
+                continue;
+            }
+            let mut rule = self.rule_open()?;
+            loop {
+                self.rule_fields(&mut rule)?;
+                if self.take("}") {
+                    break;
+                }
+                let offset = self.offsets.get(self.position).copied().unwrap_or_default();
+                let kind = self.peek().to_owned();
+                if !RULE_PROPERTIES.contains(&kind.as_str()) {
+                    return Err(Error::syntax(rule_misplaced(&rule.id, &kind)));
+                }
+                self.position += 1;
+                let name = self.symbol_name()?;
+                if self.peek() == "(" {
+                    self.skip_group();
+                }
+                let reachable = kind == "reachable";
+                let mut expectations = BTreeMap::new();
+                self.expectation(&name, reachable, &mut expectations)?;
+                let expect = expectations.remove(&name).unwrap_or(if reachable {
+                    Expectation::Reachable
+                } else {
+                    Expectation::Holds
+                });
+                rule.checks.push(RuleCheck {
+                    name,
+                    offset,
+                    expect,
+                });
+                while !self.peek().is_empty()
+                    && self.peek() != "}"
+                    && !RULE_PROPERTIES.contains(&self.peek())
+                {
+                    self.skip_group();
+                }
+            }
+            rules.push(Self::rule_close(rule)?);
+        }
+        Ok(rules)
+    }
+
+    /// One token, or a whole bracketed group.
+    fn skip_group(&mut self) {
+        let mut depth = 0usize;
+        loop {
+            match self.peek() {
+                "" => return,
+                "{" | "(" | "[" => depth += 1,
+                "}" | ")" | "]" => depth = depth.saturating_sub(1),
+                _ => {}
+            }
+            self.position += 1;
+            if depth == 0 {
+                return;
+            }
+        }
     }
 
     fn specification(&mut self) -> Result<Specification, Error> {
@@ -318,29 +598,7 @@ impl Parser {
     fn spec_rule(&mut self, model: &str, law: bool) -> Result<Rule, Error> {
         let owner_offset = self.offsets[self.position - 1];
         let offset = self.offsets.get(self.position).copied().unwrap_or_default();
-        let marked = self.peek() == "#";
-        let id = if marked {
-            self.hash_id()?
-        } else {
-            self.vocabulary_text()?
-        };
-        let legacy_id = id.as_bytes().first().is_some_and(u8::is_ascii_uppercase)
-            && id.split('-').all(|part| {
-                !part.is_empty()
-                    && part
-                        .bytes()
-                        .all(|byte| byte.is_ascii_uppercase() || byte.is_ascii_digit())
-            });
-        if !(legacy_id || (marked && crate::valid_term_id(&id))) {
-            return Err(Error::syntax(format!("invalid rule ID {id:?}")));
-        }
-        self.locations.spec_symbols.push(Symbol {
-            kind: "rule",
-            id: id.clone(),
-            offset,
-            definition: true,
-            owner_offset: None,
-        });
+        let id = self.rule_id(offset)?;
         self.expect("{")?;
         let mut fields = BTreeSet::new();
         let (mut context, mut text, mut terms, mut unformalized) = (None, None, None, None);

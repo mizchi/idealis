@@ -100,7 +100,8 @@ fn cli_sat_bound_overrides_the_legacy_model_setting() {
         .args(["--checker", "sat", "--sat-steps", "2", "--question", "Fits"])
         .output()
         .unwrap();
-    assert!(output.status.success(), "{output:?}");
+    // A bounded `holds` is not a definite answer, so the run exits 3.
+    assert_eq!(output.status.code(), Some(3), "{output:?}");
     let report: serde_json::Value = serde_json::from_slice(&output.stdout).unwrap();
     assert_eq!(report[0]["answers"][0]["coverage"]["steps"], 2);
     assert_eq!(report[0]["answers"][0]["verdict"], "holds");
