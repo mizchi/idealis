@@ -561,3 +561,68 @@ fn a_quantified_variable_cannot_hide_a_shared_member() {
     let message = parse_error(&path);
     assert!(message.contains("Done shadows another name"), "{message}");
 }
+
+// Review of #236.
+
+#[test]
+fn both_branches_of_a_conditional_take_the_expected_enum() {
+    let path = write(
+        "shared-conditional",
+        "model T\n\
+         enum Parent = Waiting | Done\n\
+         enum Child = Waiting | Done\n\
+         var p: one Parent\n\
+         init { p = Waiting }\n\
+         behavior flip() { update { p = if { p = Waiting } then Done else Waiting } }\n\
+         reachable Flipped { p = Done }\n",
+    );
+    assert_verdicts(&path, &[("Flipped", "reachable")]);
+}
+
+#[test]
+fn the_keys_of_without_keys_take_the_source_enum() {
+    let path = write(
+        "shared-without-keys",
+        "model K\n\
+         enum Parent = Waiting | Done\n\
+         enum Child = Waiting | Done\n\
+         var r: Parent -> set Child\n\
+         init { r = Parent -> Child }\n\
+         behavior drop() { update { r = withoutKeys(r, Done) } }\n\
+         reachable Dropped { no Done.r and some r }\n",
+    );
+    let stdout = assert_verdicts(&path, &[]);
+    assert!(stdout.contains("Dropped"), "{stdout}");
+}
+
+#[test]
+fn an_observation_predicate_resolves_shared_members_like_the_source() {
+    let path = write(
+        "shared-observation",
+        "model W\n\
+         enum Parent = Waiting | Done\n\
+         enum Child = Running | Done\n\
+         var p: one Parent\n\
+         init { p = Waiting }\n\
+         behavior finish() { update { p = Done } }\n\
+         invariant Ok { p = Waiting or p = Done }\n",
+    );
+    let model = path.to_str().unwrap();
+    let (code, stdout, stderr) = run(&["witness-step", model, "finish", "after(p) = Done"]);
+    assert_eq!(code, Some(0), "{stderr}\n{stdout}");
+    assert!(stdout.contains("\"complete\": true"), "{stdout}");
+    let (code, stdout, stderr) = run(&["witness-step", model, "finish", "after(p) = Parent_Done"]);
+    assert_ne!(code, Some(0), "{stdout}");
+    assert!(stderr.contains("unknown name Parent_Done"), "{stderr}");
+}
+
+#[test]
+fn unclosed_record_declarations_are_rejected_in_linear_time() {
+    let mut source = String::from("model M\n");
+    for _ in 0..90_000 {
+        source.push_str("record R { ");
+    }
+    let path = write("unclosed-records", &source);
+    let (code, stdout, stderr) = run_within(&[path.to_str().unwrap()], Duration::from_secs(3));
+    assert_eq!(code, Some(2), "{stdout}{stderr}");
+}

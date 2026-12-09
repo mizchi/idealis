@@ -368,6 +368,9 @@ pub struct Model {
     pub expectations: BTreeMap<String, Expectation>,
     /// Business rules written around their properties (plan 0164).
     pub rules: Vec<specification::ModelRule>,
+    /// Members that several enums declare, with each enum's internal name
+    /// (plan 0166), so predicates checked later resolve them like the source.
+    pub shared_members: BTreeMap<String, Vec<(String, String)>>,
 }
 impl Model {
     /// The verdict expected of a property: its `expect`, or the default for
@@ -1194,6 +1197,7 @@ impl Parser {
             },
             expectations: BTreeMap::new(),
             rules: Vec::new(),
+            shared_members: BTreeMap::new(),
         };
         let mut scoped = false;
         let mut open_rule: Option<specification::OpenRule> = None;
@@ -2644,7 +2648,6 @@ struct Checker<'a> {
 /// An enum member name declared by more than one enum (plan 0166), with
 /// each enum and the internal name its member gets in the checked model.
 type SharedMembers = BTreeMap<String, Vec<(String, String)>>;
-static NO_SHARED_MEMBERS: SharedMembers = BTreeMap::new();
 
 impl Checker<'_> {
     /// The enums a member name shared by several enums may mean, unless a
@@ -2696,6 +2699,15 @@ impl Checker<'_> {
                 return Ok(Type::Set(owner.clone()));
             }
             return Err(Self::ambiguous_member(name, owners, expected));
+        }
+        if !matches!(expected, Type::Any)
+            && let Expr::If(condition, yes, no) = expression
+        {
+            let mut branch = self.clone();
+            branch.guard(condition, bound, vars)?;
+            let yes = branch.expecting(yes, expected, bound, vars)?;
+            let no = self.expecting(no, expected, bound, vars)?;
+            return self.same(yes, no, "conditional branches");
         }
         self.expression(expression, bound, vars)
     }
@@ -3357,6 +3369,7 @@ impl Checker<'_> {
                     None => {
                         let expected = match (*operator, &left) {
                             (SetOp::Join, Type::Pair(_, to)) => Type::Set(to.clone()),
+                            (SetOp::WithoutKeys, Type::Pair(from, _)) => Type::Set(from.clone()),
                             (SetOp::Join | SetOp::Product, _) => Type::Any,
                             (_, left) => left.clone(),
                         };
@@ -3726,7 +3739,9 @@ fn declared_records(tokens: &[String]) -> (BTreeMap<String, Vec<String>>, BTreeS
         }
         let mut fields = Vec::new();
         cursor += 1;
-        while !matches!(token(cursor), "}" | "") {
+        // Fields are flat, so a `{` starts the next declaration: stopping
+        // there keeps unclosed declarations from rescanning the rest.
+        while !matches!(token(cursor), "}" | "{" | "") {
             if token(cursor + 1) == ":" {
                 fields.push(token(cursor).to_owned());
                 cursor += 2;
@@ -3774,6 +3789,15 @@ pub fn transition_predicate(
             .map(|record| record.name.clone())
             .collect(),
     };
+    if let Some(internal) = model
+        .shared_members
+        .values()
+        .flatten()
+        .map(|(_, internal)| internal)
+        .find(|internal| parser.tokens.contains(internal))
+    {
+        return Err(Error::kind(format!("unknown name {internal}")));
+    }
     let mut formula = parser.formula()?;
     if parser.position != parser.tokens.len() {
         return Err(Error::syntax(format!(
@@ -3820,7 +3844,7 @@ pub fn transition_predicate(
         expanded_binders: None,
         read_location: None,
         operand_error: &parser.locations.operand_error,
-        shared: &NO_SHARED_MEMBERS,
+        shared: &model.shared_members,
     };
     checker.formula(&mut formula, &action.params.iter().cloned().collect(), true)?;
     inspect_formula(&formula, &mut 0, 0, &mut BTreeSet::new()).map_err(|_| {
@@ -4048,6 +4072,9 @@ fn check(
     state_reads: Option<&StateReads>,
 ) -> Result<(), Error> {
     let shared = shared_members(model, source_calls)?;
+    if !shared.is_empty() {
+        model.shared_members = shared.clone();
+    }
     // The checker reads a snapshot and rewrites arithmetic in the model.
     let snapshot = model.clone();
     let has_derivations = !model.derivations.is_empty();
