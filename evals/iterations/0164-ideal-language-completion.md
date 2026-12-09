@@ -21,7 +21,29 @@ examples の12の `X.project.json` に、同じ構成を `.ideal` で書いた `
 - 検査器のバグ: 構成の `dictionary`・`specification` を構成のディレクトリと二重に連結していた。構成のディレクトリの外から相対パスで実行すると読み込めない（S3 の試験は絶対パスだったため見逃した）。修正し、上の回帰試験で固定した。
 - 構文の不足: `library-membership` の `BorrowRequiresActive` と `worker-locks` の `Deadlocked` は、二つの構成が共有する断片の性質で、構成ごとに期待判定が違う（notification と ordered では意図した反例）。構成の側から取り込んだ性質の `expect` を言い直す書き方がないため、`model_gate.rs` に終了コード1として理由付きで記録した。JSON の構成でも同じで、これまではゲートの対象外だった。
 
+## S5: 構成以外の書き直し（2026-12-10）
+
+### 入れ子の量化
+
+対象全体で、同じ量化子を重ねた式は4か所だった（期待判定をコメントで書いた箇所は0）。リポジトリの2か所（`crash-recovery/receipt-restore-contention.ideal`、`spec/models/checker-comparison.model`）を複数の束縛に書き換え、IR のハッシュが前後で同じことを確かめた。残る2か所は `ideal-clarity/writing4` の参照解で、過去の run の原本なので変えない。
+
+### `.model` の拡張子
+
+`spec/models` と fixtures の `.model` は `.ideal` と同じ構文で、拡張子を変えても測定（判定、記述量、検出力、読みやすさ）は動かない。参照が39ファイル・約270か所にあるため、今回は改名しない。
+
+### TLA+
+
+`die-hard`・`tcommit`・`channel` の `.ideal` 版を [`ideal-rewrite/tla/`](../experiments/ideal-rewrite/tla/README.md) に置いた。rtlc（TLC ではない）との比較で、判定・反例の長さ・到達状態数（16、6816、8）が一致した。書けなかった性質はない。
+
+### Alloy
+
+ralloy と結果が一致する upstream の41件のうち、試した3件で次が分かった。書き直しは別に行う。
+
+- Alloy の `for 4` は「4個以下」、`for exactly 4` は「ちょうど4個」。`.ideal` の個体数の意味と照らしてからでないと同値を主張できない。
+- `closure` は `all R, r: univ->univ` で関係を量化しており、`.ideal` では書けない（`unsupported` として数える）。
+- `ring`・`tree` など教科書の演習の雛形は述語が空で、書き直しても測る意味が小さい。
+
 ### 残り
 
-- S5 のうち構成以外（入れ子の量化1か所、`spec/models`、fixtures、`ideal-clarity` の新しい版、TLA+・Alloy の `.ideal` 版）。
+- S5 の Alloy の書き直し（個体数の意味の確認と41件の分類から）と、`ideal-clarity` の新しい構文の版（S6 の測定の材料として作る）。
 - S6 の測定。

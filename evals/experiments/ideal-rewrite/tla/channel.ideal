@@ -1,0 +1,24 @@
+// Channel (tlaplus/Examples, fixtures/channel/Channel.tla) in .ideal, with
+// Data = {d1, d2} (plan 0164). The record chan is three variables.
+model Channel
+enum Data = d1 | d2
+var val: one Data
+var rdy: one Nat
+var ack: one Nat
+init { rdy <= 1, ack = rdy }
+
+behavior Send(d: Data) {
+  guard { rdy = ack }
+  update {
+    val = d
+    rdy = 1 - rdy
+  }
+}
+
+behavior Rcv() {
+  guard { rdy != ack }
+  update { ack = 1 - ack }
+}
+
+invariant TypeInvariant { rdy <= 1, ack <= 1 }
+scope Int = 0..1, steps = 4

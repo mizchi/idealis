@@ -1,0 +1,36 @@
+// TCommit (tlaplus/Examples, fixtures/tcommit/TCommit.tla, TCommit.cfg) in .ideal (plan 0164).
+model TCommit
+enum RM = r0 | r1 | r2 | r3 | r4 | r5 | r6 | r7
+enum RMState = Working | Prepared | Committed | Aborted
+var rmState: RM -> one RMState
+init { rmState = RM -> Working }
+
+behavior Prepare(rm: RM) {
+  guard { rm.rmState = Working }
+  update { rmState = rmState ++ rm -> Prepared }
+}
+
+// TLA+ Decide(rm) is the disjunction of these two.
+behavior DecideCommit(rm: RM) {
+  guard {
+    rm.rmState = Prepared
+    // canCommit
+    all other: RM | other.rmState in Prepared + Committed
+  }
+  update { rmState = rmState ++ rm -> Committed }
+}
+
+behavior DecideAbort(rm: RM) {
+  guard {
+    rm.rmState in Working + Prepared
+    // notCommitted
+    all other: RM | other.rmState != Committed
+  }
+  update { rmState = rmState ++ rm -> Aborted }
+}
+
+invariant TCTypeOK { all rm: RM | one rm.rmState }
+invariant TCConsistent {
+  all rm1, rm2: RM | not (rm1.rmState = Aborted and rm2.rmState = Committed)
+}
+scope steps = 20
