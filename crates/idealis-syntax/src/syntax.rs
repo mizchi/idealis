@@ -4075,7 +4075,11 @@ fn shared_members(model: &mut Model, source_calls: bool) -> Result<SharedMembers
     let mut owners: BTreeMap<&str, Vec<&str>> = BTreeMap::new();
     for (enumeration, members) in &model.enums {
         for member in members {
-            owners.entry(member).or_default().push(enumeration);
+            let enums = owners.entry(member).or_default();
+            if enums.contains(&enumeration.as_str()) {
+                return Err(Error::kind(format!("duplicate name {member}")));
+            }
+            enums.push(enumeration);
         }
     }
     let shared: SharedMembers = owners
