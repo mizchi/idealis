@@ -119,7 +119,7 @@ fn main() {
         } else {
             std::path::Path::new(root)
         };
-        let mut loaded = idealis_spec::load_specification(std::path::Path::new(spec))
+        let mut loaded = idealis_spec::load_specification_at(std::path::Path::new(spec), root)
             .unwrap_or_else(|error| fail(&error));
         let unresolved: Vec<_> = loaded
             .models

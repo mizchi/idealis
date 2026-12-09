@@ -182,3 +182,36 @@ fn a_rule_written_in_both_places_is_a_duplicate() {
         "{stderr}"
     );
 }
+
+#[test]
+fn rules_in_models_are_found_under_the_given_root() {
+    let root = workspace("root", true);
+    let parent = root.parent().unwrap();
+    let name = root.file_name().unwrap().to_str().unwrap();
+    let spec = format!("{name}/spec.ideal");
+    let (code, trace) = run(
+        parent,
+        &[
+            "traceability",
+            &spec,
+            "--rule",
+            "#ack.after-write",
+            "--root",
+            name,
+        ],
+    );
+    assert_eq!(code, 0, "{trace:#}");
+    let (_, here) = run(
+        &root,
+        &["traceability", "spec.ideal", "--rule", "#ack.after-write"],
+    );
+    assert_eq!(trace["rules"], here["rules"]);
+
+    let (code, index) = run(
+        parent,
+        &["spec-index", &spec, "#ack.after-write", "--root", name],
+    );
+    assert_eq!(code, 0, "{index:#}");
+    let rule = symbol(&index, "rule", "ack.after-write");
+    assert_eq!(rule["definitions"][0]["file"], "ack.ideal", "{rule:#}");
+}

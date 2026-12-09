@@ -115,7 +115,7 @@ fn report(
 ) -> Result<(Status, Value), String> {
     let read =
         |path: &str| std::fs::read_to_string(path).map_err(|error| format!("{path}: {error}"));
-    let spec = idealis_spec::read_spec(Path::new(spec_path))?;
+    let spec = idealis_spec::read_spec_at(Path::new(spec_path), root)?;
     let rendered = document.map(read).transpose()?;
     let mut status = Status::Matched;
     let mut rules = Vec::new();

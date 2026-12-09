@@ -275,9 +275,9 @@ impl Loader {
 impl Loader {
     /// The `rule` blocks written inside the models the specification checks
     /// (plan 0164), each model's rules as one more module. Model paths are
-    /// relative to the working directory, as for every claim. A legacy
+    /// relative to `root`, as for every claim. A legacy
     /// project manifest holds no rules of its own.
-    fn read_model_rules(&mut self) -> Result<(), String> {
+    fn read_model_rules(&mut self, root: &Path) -> Result<(), String> {
         let mut paths = BTreeSet::new();
         for module in &self.modules {
             let spec = &module.spec;
@@ -296,7 +296,7 @@ impl Loader {
             }
         }
         for model in paths {
-            let path = Path::new(&model);
+            let path = root.join(&model);
             if !path
                 .extension()
                 .is_some_and(|extension| extension == "ideal" || extension == "model")
@@ -338,6 +338,12 @@ pub fn specification_imports(source: &str) -> Result<Vec<String>, String> {
 
 /// Load declarations transitively, retaining the original source of indexed references.
 pub fn load_specification(path: &Path) -> Result<LoadedSpecification, String> {
+    load_specification_at(path, Path::new(""))
+}
+
+/// Like [`load_specification`], resolving the model paths the specification
+/// names against `root`, as the checks of its claims do.
+pub fn load_specification_at(path: &Path, root: &Path) -> Result<LoadedSpecification, String> {
     let mut loader = Loader {
         relative_to: (!path.is_absolute())
             .then(std::env::current_dir)
@@ -348,7 +354,7 @@ pub fn load_specification(path: &Path) -> Result<LoadedSpecification, String> {
     loader.read(path)?;
     let mut index = SpecificationIndex::default();
     imports::select(&mut loader.modules, &mut index)?;
-    loader.read_model_rules()?;
+    loader.read_model_rules(root)?;
     let mut modules = loader.modules.into_iter();
     let mut root = modules.next().expect("loaded root");
     let modules: Vec<_> = modules.collect();
@@ -554,12 +560,17 @@ fn index_module(
 
 /// Read native `.ideal` source or legacy specification JSON.
 pub fn read_spec(path: &Path) -> Result<Spec, String> {
+    read_spec_at(path, Path::new(""))
+}
+
+/// Like [`read_spec`], resolving model paths against `root`.
+pub fn read_spec_at(path: &Path, root: &Path) -> Result<Spec, String> {
     let message = |error| format!("{}: {error}", path.display());
     if path
         .extension()
         .is_some_and(|extension| extension == "ideal")
     {
-        let document = load_specification(path)?.document;
+        let document = load_specification_at(path, root)?.document;
         from_json(&document.to_string()).map_err(message)
     } else {
         let source = std::fs::read_to_string(path).map_err(|error| message(error.to_string()))?;
