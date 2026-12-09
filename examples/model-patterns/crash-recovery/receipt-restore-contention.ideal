@@ -32,7 +32,7 @@ behavior publish(worker: Worker) {
 }
 
 invariant UniqueAssignments {
-  all a: Worker | all b: Worker |
+  all a, b: Worker |
     (some a.assigned and a.assigned = b.assigned) implies a = b
 }
 

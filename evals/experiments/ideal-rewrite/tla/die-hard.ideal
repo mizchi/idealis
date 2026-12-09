@@ -1,0 +1,39 @@
+// DieHard (tlaplus/Examples, fixtures/die-hard/DieHard.tla) in .ideal (plan 0164).
+model DieHard
+var big: one Nat
+var small: one Nat
+init { big = 0, small = 0 }
+
+behavior FillSmallJug() { update { small = 3 } }
+behavior FillBigJug() { update { big = 5 } }
+behavior EmptySmallJug() { update { small = 0 } }
+behavior EmptyBigJug() { update { big = 0 } }
+
+// TLA+ Min(big + small, 5) as a branch.
+behavior SmallToBig() {
+  update {
+    if { big + small < 5 } then {
+      big = big + small
+      small = 0
+    } else {
+      big = 5
+      small = small - (5 - big)
+    }
+  }
+}
+
+behavior BigToSmall() {
+  update {
+    if { big + small < 3 } then {
+      small = big + small
+      big = 0
+    } else {
+      small = 3
+      big = big - (3 - small)
+    }
+  }
+}
+
+invariant TypeOK { small <= 3, big <= 5 }
+invariant NotSolved expect violated { big != 4 }
+scope Int = 0..8, steps = 10
