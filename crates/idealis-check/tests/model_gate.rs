@@ -67,16 +67,18 @@ fn root() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("../..")
 }
 
-fn models(directory: &Path, out: &mut Vec<PathBuf>) {
-    let Ok(entries) = std::fs::read_dir(directory) else {
-        return;
+/// The model files under `directory`. A directory or entry that cannot be
+/// read is an error, so an unreadable tree cannot drop models from the gate.
+fn models(directory: &Path, out: &mut Vec<PathBuf>) -> std::io::Result<()> {
+    let with_path = |error: std::io::Error| {
+        std::io::Error::new(error.kind(), format!("{}: {error}", directory.display()))
     };
-    for entry in entries.flatten() {
+    for entry in std::fs::read_dir(directory).map_err(with_path)? {
+        let entry = entry.map_err(with_path)?;
         let path = entry.path();
-        let name = entry.file_name();
-        if path.is_dir() {
-            if !matches!(name.to_str(), Some("target" | "node_modules")) {
-                models(&path, out);
+        if entry.file_type().map_err(with_path)?.is_dir() {
+            if !matches!(entry.file_name().to_str(), Some("target" | "node_modules")) {
+                models(&path, out)?;
             }
         } else if path
             .extension()
@@ -85,6 +87,7 @@ fn models(directory: &Path, out: &mut Vec<PathBuf>) {
             out.push(path);
         }
     }
+    Ok(())
 }
 
 #[test]
@@ -92,7 +95,7 @@ fn every_kept_model_exits_as_recorded() {
     let root = root().canonicalize().unwrap();
     let mut paths = Vec::new();
     for directory in ROOTS {
-        models(&root.join(directory), &mut paths);
+        models(&root.join(directory), &mut paths).unwrap_or_else(|error| panic!("{error}"));
     }
     paths.sort();
     let mut expected: BTreeMap<String, i32> = NOT_STANDALONE
