@@ -184,6 +184,8 @@ pub enum Request {
         #[serde(default)]
         syntaxVersion: rtla_compiler::SyntaxVersion,
         bounds: SafetyBounds,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        workers: Option<usize>,
     },
     #[cfg(not(target_arch = "wasm32"))]
     CheckSafetyParallel {
@@ -609,8 +611,9 @@ impl Engine {
                 irVersion,
                 syntaxVersion,
                 bounds,
-            } => Ok(Message::Safety {
-                result: compile_tla_bundle(
+                workers,
+            } => {
+                let program = compile_tla_bundle(
                     &source,
                     &config,
                     &modules,
@@ -619,9 +622,20 @@ impl Engine {
                             .map_err(|error| CoreError::protocol(&error.to_string()))?,
                     },
                     syntaxVersion,
-                )?
-                .check(bounds)?,
-            }),
+                )?;
+                let result = match workers {
+                    None => program.check(bounds)?,
+                    #[cfg(not(target_arch = "wasm32"))]
+                    Some(workers) => program.check_parallel(bounds, workers)?,
+                    #[cfg(target_arch = "wasm32")]
+                    Some(_) => {
+                        return Err(CoreError::protocol(
+                            "check-tla workers is not supported on wasm32",
+                        ));
+                    }
+                };
+                Ok(Message::Safety { result })
+            }
             #[cfg(not(target_arch = "wasm32"))]
             Request::CheckSafetyParallel {
                 program,
