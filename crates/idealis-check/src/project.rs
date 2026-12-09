@@ -153,6 +153,25 @@ pub fn load_checked_model_source(
     Ok((model, source.text))
 }
 
+/// Load source like `load_checked_model_source`, keeping its check
+/// configurations (plan 0166) for a caller that selects one.
+pub fn load_configurable_model_source(
+    path: &str,
+) -> Result<(idealis_model::CheckedModel, String), String> {
+    let source = read_source(path)?;
+    let model = source.located_model_with_configs(path)?.model;
+    Ok((model, source.text))
+}
+
+/// The error for a command that does not take a model with configs.
+pub fn with_configs(path: &str, model: &idealis_model::Model) -> String {
+    format!(
+        "{path}: model {} has configs {}; this command checks a model without configs",
+        model.name,
+        model.config_names().collect::<Vec<_>>().join(", ")
+    )
+}
+
 pub struct SpecificationModel {
     pub model: idealis_model::Model,
     pub integration_contexts: BTreeSet<String>,
@@ -673,7 +692,20 @@ impl Source {
         Ok(self.located_model(path)?.model.into_model())
     }
 
+    /// The checked model, refusing one with configs (plan 0166): commands
+    /// that take one configuration lower it with `load_configurable_model_source`.
     fn located_model(
+        &self,
+        path: &str,
+    ) -> Result<idealis_model::LocatedModel<idealis_model::CheckedModel>, String> {
+        let located = self.located_model_with_configs(path)?;
+        if !located.model.configs.is_empty() {
+            return Err(with_configs(path, &located.model));
+        }
+        Ok(located)
+    }
+
+    fn located_model_with_configs(
         &self,
         path: &str,
     ) -> Result<idealis_model::LocatedModel<idealis_model::CheckedModel>, String> {
@@ -835,20 +867,23 @@ impl Source {
         for (&namespace, &(instance, file)) in &instances {
             for (alias, port) in &instance.ports {
                 // A read port may also follow another instance's state
-                // (plan 0164); a write port binds a project state variable.
+                // (plan 0164) or a project `rel` that a config pins (plan
+                // 0166); a write port binds a project state variable.
                 let shared = located.model.relation(&port.state).filter(|r| {
-                    r.var
+                    (r.var || port.access == Access::Read)
                         && located
                             .declarations
                             .get(&port.state)
                             .is_some_and(|&offset| match owner(offset) {
                                 None => true,
-                                Some(other) => port.access == Access::Read && other != namespace,
+                                Some(other) => {
+                                    r.var && port.access == Access::Read && other != namespace
+                                }
                             })
                 });
                 let Some(shared) = shared else {
                     return Err(format!(
-                        "{}: {namespace}.{alias} must bind a project state variable, got {}",
+                        "{}: {namespace}.{alias} must bind a project state variable (or, for a read port, a project rel), got {}",
                         file.display(),
                         port.state
                     ));

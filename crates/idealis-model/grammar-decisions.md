@@ -43,9 +43,61 @@
 `.project.json` と `.component.json` は旧形式として読み込みを残す。
 
 examples の12の構成を書き直した（S5）。断片を並べるだけの7つは名前を挙げない `import` だけで書ける。
-未解決: 二つの構成が同じ断片の性質を共有し、構成ごとに期待判定が違う場合（`library-membership` の
+二つの構成が同じ断片の性質を共有し、構成ごとに期待判定が違う場合（`library-membership` の
 `BorrowRequiresActive`、`worker-locks` の `Deadlocked`）、構成の側から取り込んだ性質の `expect` を
-言い直す書き方がない。今は `model_gate.rs` に終了コード1として理由付きで記録している。
+言い直す書き方がなかった。今は `model_gate.rs` に終了コード1として理由付きで記録している。
+0166 の `config` の `expect { east.Inv violated }` で書けるようになった（下の節）。
+
+## 一つのモデルに複数の検査構成を書く（0166）
+
+外部の TLA+ モデルは、一つのモジュールに複数の `.cfg` を持ち、定数と性質の期待を
+構成ごとに変える。Quint も一つのファイルに複数の `main` を置く。idealis では
+構成ごとにモデルを複製し、`fact` と `scope` だけを変えていたので、性質を書き直す
+たびに写しがずれた。構文は `config` ブロックに決めた（ユーザーの判断、2026-12-10）。
+
+```text
+config naive  { atomic = false, cap = 1, scope Handler = 2, Int = 0..3 } expect { NoOverDelivery violated }
+config atomic { atomic = true,  cap = 1, scope Handler = 2, Int = 0..3 }
+```
+
+実装で決めた細部は次のとおり。
+
+- 固定は `rel = 値`（`no rel` も可）か、列挙型から始まる二項の `rel` の
+  `Member.rel = 値`。メンバーごとの固定はすべてのメンバーを要求し、
+  `rel = M1 -> v1 + M2 -> v2 + …` に集める。一部だけ固定すると、残りを空にする
+  （多重度に反する）か `fact` で絞り込む（全部分集合を列挙する）かのどちらかになる
+  ので、誤りにした。これで固定はすべて `fixed_initial_values` の束縛になる。
+  `var`、`rel` でない名前、等式でない条件、同じ `rel` の二重の固定は、その固定の
+  位置で誤りにする。
+- `scope` は固定の後に書き、モデルの `scope` を丸ごと置き換える。`scope` を書かない
+  構成はモデルの `scope` を使う。構成があるとモデルの `scope` 行は省ける。宣言の型検査は、
+  各構成の個体数の最大と最初の構成の整数範囲で一度行い、その後で構成ごとに固定と範囲を
+  検査し直す。必要な個体数がない構成は、その構成の位置で `config X: no scope for S`。
+- 構成の名前は宣言とは別の名前空間（`config atomic` と `rel atomic` が並べる）。
+  同じ名前の構成は誤り。
+- `expect { 性質 判定 }` はその構成だけ期待を上書きする。性質の種類に合わない判定、
+  未知の性質、二重の期待は位置つきで誤りにする。構成のモデルでは `east.Inv` が
+  `east_Inv` に置き換わるので、部品の性質の期待も構成で書き直せる（0164 では書けなかった）。
+- IR には構成を載せない（期待も載せていない）。`generate ir --config X` は構成 X を
+  下ろした構成なしのモデルを出す。IR を検査した判定は `--config X` と一致する。
+- 構成のモデルの読み取りポートは、構成で固定する `rel` にもつなげる。書き込みポートは
+  従来どおり共有変数だけ。
+- CLI: 通常の実行はすべての構成を検査し、JSON の問いに `config` を付ける。構成のない
+  モデルの JSON と終了コードは変えない。`--config X` で一つを選ぶ。`capabilities`・
+  `witness`・`witness-step`・`dead-code`・`generate` は構成のあるモデルに `--config` を
+  要求する。`coverage`、`deadlock`、`branches`、`explain`、`contracts`、仕様の検査など
+  ほかのコマンドは構成のあるモデルを受け付けない（分岐の位置や仕様との対応を構成ごとに
+  分ける設計が要るため）。
+
+**検証。** 3構成の FrequencyCap で、`naive` は `NoOverDelivery` が深さ4で `violated`、
+`atomic` は両方の性質が `holds`、`bound`（Handler 3）は `NoOverDelivery` が `violated`、
+`BoundedOverDelivery` が `holds`。参照評価器、explicit、rprob が一致し、SAT は整数を
+扱わない既存の理由で対応外。整数のない構成のモデルでは SAT を含む4つが一致した。
+`Run -> one Nat` をメンバーごとに固定し `scope Int = 0..12` にしたモデルは、
+固定値として束縛され、状態数1,000の予算で判定が終わる。構成のモデルでは、`strict` が
+`east_WithinCap` を満たし、`loose` が `expect { east.WithinCap violated }` どおり破る。
+0164 の基準（`verdicts.json`）との不一致は0件。
+[例](../../fixtures/configs/frequency-cap.ideal) · [CLI の回帰試験](../idealis-check/tests/configs.rs) · [固定値の試験](../idealis-semantics/tests/configs.rs)
 
 ## 業務の値を `data` で定義する
 

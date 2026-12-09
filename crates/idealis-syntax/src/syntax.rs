@@ -335,6 +335,22 @@ pub struct Scope {
     /// An optional legacy override of the SAT engine's trace length.
     pub steps: Option<usize>,
 }
+/// `config NAME { pins, scope … } expect { P verdict, … }` (plan 0166): one
+/// check configuration. The model stays unconfigured; `Model::configured`
+/// lowers a config to a model with the pins among its facts, the config's
+/// scope and its expectations.
+#[derive(Clone, Debug)]
+pub struct Config {
+    pub name: String,
+    /// Checked pins, one `rel = value` per relation. A per-member pin
+    /// `R1.seq = 1` is gathered into `seq = R1 -> 1 + …`, so every pin is
+    /// a fixed value the checkers bind without enumerating subsets.
+    pub pins: Vec<Formula>,
+    /// The config's scope, or the model's when the config has none.
+    pub scope: Scope,
+    /// Verdicts that override the property's own for this config.
+    pub expectations: BTreeMap<String, Expectation>,
+}
 #[derive(Clone, Debug)]
 pub struct Model {
     pub name: String,
@@ -368,8 +384,33 @@ pub struct Model {
     pub expectations: BTreeMap<String, Expectation>,
     /// Business rules written around their properties (plan 0164).
     pub rules: Vec<specification::ModelRule>,
+    /// Check configurations (plan 0166). When there are any, the model's
+    /// own `scope` is only a default and the checkers take one config at a
+    /// time from `configured`.
+    pub configs: Vec<Config>,
 }
 impl Model {
+    /// The names of the check configurations, in source order.
+    pub fn config_names(&self) -> impl Iterator<Item = &str> {
+        self.configs.iter().map(|config| config.name.as_str())
+    }
+    /// The model checked in one configuration: its pins conjoined to the
+    /// facts, its scope, and its expectations over the model's. The result
+    /// has no configs. `None` when the model has no such config.
+    pub fn configured(&self, name: &str) -> Option<Model> {
+        let config = self.configs.iter().find(|config| config.name == name)?;
+        let mut model = self.clone();
+        model.configs = Vec::new();
+        model.facts.extend(config.pins.iter().cloned());
+        model.scope = config.scope.clone();
+        model.expectations.extend(
+            config
+                .expectations
+                .iter()
+                .map(|(name, expectation)| (name.clone(), *expectation)),
+        );
+        Some(model)
+    }
     /// The verdict expected of a property: its `expect`, or the default for
     /// its kind. `None` when the model has no such property.
     pub fn expected(&self, name: &str) -> Option<Expectation> {
@@ -582,6 +623,7 @@ const DECLARATION_STARTS: &[&str] = &[
     "invariant",
     "reachable",
     "scope",
+    "config",
 ];
 
 /// The most integers one `scope Int` may hold (plan 0165). The reference
@@ -977,6 +1019,17 @@ struct Parser {
     /// Declared records and their field names, for record literals.
     records: BTreeMap<String, Vec<String>>,
     newtypes: BTreeSet<String>,
+    /// `config` blocks as written, checked after the whole model is read.
+    configs: Vec<RawConfig>,
+}
+
+/// A `config` block before checking, with the source offsets of its parts.
+struct RawConfig {
+    name: String,
+    offset: usize,
+    pins: Vec<(Formula, usize)>,
+    scope: Option<(Scope, usize)>,
+    expectations: Vec<(String, Expectation, usize)>,
 }
 /// Nesting and operator chains are bounded, so neither the parser nor the
 /// checks after it can exhaust the stack.
@@ -1194,6 +1247,7 @@ impl Parser {
             },
             expectations: BTreeMap::new(),
             rules: Vec::new(),
+            configs: Vec::new(),
         };
         let mut scoped = false;
         let mut open_rule: Option<specification::OpenRule> = None;
@@ -1485,37 +1539,16 @@ impl Parser {
                     }
                     scoped = true;
                     loop {
-                        if self.take("steps") {
-                            self.expect("=")?;
-                            if model.scope.steps.is_some() {
-                                return Err(Error::syntax("duplicate scope for steps"));
-                            }
-                            model.scope.steps = Some(self.size(usize::MAX)?);
-                        } else if self.peek() == INT {
-                            self.position += 1;
-                            self.expect("=")?;
-                            let low = self.signed()?;
-                            self.expect(".")?;
-                            self.expect(".")?;
-                            let high = self.signed()?;
-                            if !valid_int_scope(low, high) || model.scope.ints.is_some() {
-                                return Err(Error::syntax(format!(
-                                    "Int = {low}..{high}: at most one range of at most {MAX_INT_SCOPE} integers"
-                                )));
-                            }
-                            model.scope.ints = Some((low, high));
-                        } else {
-                            let sig = self.symbol_name()?;
-                            self.expect("=")?;
-                            let size = self.size(MAX_SCOPE)?;
-                            if model.scope.sizes.insert(sig.clone(), size).is_some() {
-                                return Err(Error::syntax(format!("duplicate scope for {sig}")));
-                            }
-                        }
+                        self.scope_entry(&mut model.scope)?;
                         if !self.take(",") || self.declaration_ends() {
                             break;
                         }
                     }
+                }
+                "config" => {
+                    self.position += 1;
+                    let config = self.config(self.offsets[start])?;
+                    self.configs.push(config);
                 }
                 other => return Err(Error::syntax(format!("unexpected {other:?}"))),
             }
@@ -1524,7 +1557,9 @@ impl Parser {
                 "fact" => self.locations.facts.resize(model.facts.len(), offset),
                 "init" => self.locations.init.resize(model.init.len(), offset),
                 "scope" => self.locations.scope = Some(offset),
-                "fairness" | "term" | "description" | "belongs_to" | "rule" => {}
+                // Config names are a namespace of their own (`config atomic`
+                // may pin `rel atomic`).
+                "fairness" | "term" | "description" | "belongs_to" | "rule" | "config" => {}
                 kind => {
                     let mut name = start + 1;
                     if self.tokens[name] == "#" {
@@ -1549,6 +1584,104 @@ impl Parser {
             return Err(Error::syntax(specification::rule_misplaced(rule.id(), "")));
         }
         Ok(model)
+    }
+
+    /// One `scope` entry: `Sig = n`, `Int = lo..hi` or `steps = n`.
+    fn scope_entry(&mut self, scope: &mut Scope) -> Result<(), Error> {
+        if self.take("steps") {
+            self.expect("=")?;
+            if scope.steps.is_some() {
+                return Err(Error::syntax("duplicate scope for steps"));
+            }
+            scope.steps = Some(self.size(usize::MAX)?);
+        } else if self.peek() == INT {
+            self.position += 1;
+            self.expect("=")?;
+            let low = self.signed()?;
+            self.expect(".")?;
+            self.expect(".")?;
+            let high = self.signed()?;
+            if !valid_int_scope(low, high) || scope.ints.is_some() {
+                return Err(Error::syntax(format!(
+                    "Int = {low}..{high}: at most one range of at most {MAX_INT_SCOPE} integers"
+                )));
+            }
+            scope.ints = Some((low, high));
+        } else {
+            let sig = self.symbol_name()?;
+            self.expect("=")?;
+            let size = self.size(MAX_SCOPE)?;
+            if scope.sizes.insert(sig.clone(), size).is_some() {
+                return Err(Error::syntax(format!("duplicate scope for {sig}")));
+            }
+        }
+        Ok(())
+    }
+
+    /// `config NAME { pin, …, scope entry, … } expect { P verdict, … }`
+    /// after the keyword (plan 0166). The pins come first and the scope, if
+    /// any, last; both lists may end with a comma.
+    fn config(&mut self, offset: usize) -> Result<RawConfig, Error> {
+        let name = self.symbol_name()?;
+        self.expect("{")?;
+        let mut pins = Vec::new();
+        let mut scope = None;
+        while !self.take("}") {
+            if self.peek().is_empty() {
+                return Err(Error::syntax(format!("config {name} is not closed")));
+            }
+            if self.peek() == "scope" {
+                let at = self.offsets[self.position];
+                self.position += 1;
+                let mut entries = Scope {
+                    sizes: BTreeMap::new(),
+                    ints: None,
+                    steps: None,
+                };
+                while !self.take("}") {
+                    self.scope_entry(&mut entries)?;
+                    if !self.take(",") {
+                        self.expect("}")?;
+                        break;
+                    }
+                }
+                scope = Some((entries, at));
+                break;
+            }
+            let at = self.offsets[self.position];
+            pins.push((self.formula()?, at));
+            if !self.take(",") {
+                self.expect("}")?;
+                break;
+            }
+        }
+        let mut expectations = Vec::new();
+        if self.take("expect") {
+            self.expect("{")?;
+            while !self.take("}") {
+                let at = self.offsets.get(self.position).copied().unwrap_or(offset);
+                let property = self.symbol_name()?;
+                let word = self.peek().to_owned();
+                let verdict = Expectation::parse(&word).ok_or_else(|| {
+                    Error::syntax(format!(
+                        "config {name}: expected a verdict after {property}, got {word:?}"
+                    ))
+                })?;
+                self.position += 1;
+                expectations.push((property, verdict, at));
+                if !self.take(",") {
+                    self.expect("}")?;
+                    break;
+                }
+            }
+        }
+        Ok(RawConfig {
+            name,
+            offset,
+            pins,
+            scope,
+            expectations,
+        })
     }
 
     fn entity_description(&mut self, name: &str, model: &mut Model) -> Result<(), Error> {
@@ -3535,6 +3668,7 @@ pub(crate) fn parse(
         nodes: 0,
         records: BTreeMap::new(),
         newtypes: BTreeSet::new(),
+        configs: Vec::new(),
     };
     let mut model = parser.model().map_err(|error| ParseDiagnostic {
         error,
@@ -3551,6 +3685,21 @@ pub(crate) fn parse(
             .enums
             .push((BOOL.to_owned(), vec!["false".into(), "true".into()]));
     }
+    let configs = std::mem::take(&mut parser.configs);
+    let configs = if configs.is_empty() {
+        Vec::new()
+    } else {
+        prepare_configs(&model, configs, parser.locations.scope).map_err(|(error, offset)| {
+            ParseDiagnostic {
+                error,
+                offset: Some(offset),
+            }
+        })?
+    };
+    let model_scope = model.scope.clone();
+    if !configs.is_empty() && parser.locations.scope.is_none() {
+        model.scope = declaration_scope(&model, &configs);
+    }
     let state_reads = StateReads::default();
     check(
         &mut model,
@@ -3566,6 +3715,11 @@ pub(crate) fn parse(
             .get()
             .or(parser.locations.current.get()),
     })?;
+    model.scope = model_scope;
+    for config in configs {
+        let checked = check_config(&model, &config)?;
+        model.configs.push(checked);
+    }
     Ok(crate::LocatedModel {
         model,
         declarations: parser.locations.named,
@@ -3575,6 +3729,285 @@ pub(crate) fn parse(
         context_memberships: parser.locations.context_memberships,
         state_reads: state_reads.into_inner(),
         update_branches: parser.locations.update_branches,
+    })
+}
+
+/// A `config` block whose names, pins and expectations have been resolved
+/// against the model's declarations, before type checking.
+struct PreparedConfig {
+    name: String,
+    offset: usize,
+    /// One `rel = value` per pinned relation, at the offset of its first pin.
+    pins: Vec<(Formula, usize)>,
+    scope: Scope,
+    scope_offset: usize,
+    expectations: BTreeMap<String, Expectation>,
+}
+
+const PIN_FORM: &str = "a pin is `rel = value` or `Member.rel = value`";
+
+/// Resolve each config against the declarations (plan 0166). A pin names a
+/// `rel`, whole (`cap = 1`) or per member of the enum it starts at
+/// (`R1.seq = 1`); per-member pins must cover every member and are gathered
+/// into one value, so every pin is a fixed value. Expectations name a
+/// property with a verdict of its kind.
+fn prepare_configs(
+    model: &Model,
+    raw: Vec<RawConfig>,
+    model_scope: Option<usize>,
+) -> Result<Vec<PreparedConfig>, (Error, usize)> {
+    let mut names = BTreeSet::new();
+    let mut prepared = Vec::new();
+    for config in raw {
+        let name = config.name;
+        let fail =
+            |at: usize, message: String| (Error::kind(format!("config {name}: {message}")), at);
+        if !names.insert(name.clone()) {
+            return Err((
+                Error::kind(format!("duplicate config {name}")),
+                config.offset,
+            ));
+        }
+        let rel = |relation: &str, at: usize| match model.relation(relation) {
+            Some(found) if !found.var => Ok(found),
+            Some(_) => Err(fail(
+                at,
+                format!("{relation} is a var; a config pins rel values"),
+            )),
+            None => Err(fail(at, format!("{relation} is not a rel"))),
+        };
+        let twice = |relation: &str, at: usize| {
+            (
+                Error::kind(format!("config {name} pins {relation} twice")),
+                at,
+            )
+        };
+        let mut whole: Vec<(String, Expr, usize)> = Vec::new();
+        let mut members: BTreeMap<String, (usize, BTreeMap<String, Expr>)> = BTreeMap::new();
+        for (formula, at) in config.pins {
+            let (target, value) = match formula {
+                Formula::Compare(Compare::Equal, target, value) => (target, value),
+                Formula::Empty(target) => (target, Expr::None),
+                _ => {
+                    return Err(fail(at, PIN_FORM.into()));
+                }
+            };
+            match target {
+                Expr::Name(relation) => {
+                    rel(&relation, at)?;
+                    if members.contains_key(&relation)
+                        || whole.iter().any(|(pinned, ..)| *pinned == relation)
+                    {
+                        return Err(twice(&relation, at));
+                    }
+                    whole.push((relation, value, at));
+                }
+                Expr::Binary(SetOp::Join, member, relation) => {
+                    let (Expr::Name(member), Expr::Name(relation)) = (*member, *relation) else {
+                        return Err(fail(at, PIN_FORM.into()));
+                    };
+                    let found = rel(&relation, at)?;
+                    match &found.shape {
+                        Shape::Binary { from, .. }
+                            if model.member(&member) == Some(from.as_str()) => {}
+                        Shape::Binary { from, .. } => {
+                            return Err(fail(
+                                at,
+                                format!(
+                                    "{member}.{relation}: a per-member pin needs a member of {from}"
+                                ),
+                            ));
+                        }
+                        Shape::Unary { .. } => {
+                            return Err(fail(
+                                at,
+                                format!("{member}.{relation}: {relation} is not a binary rel"),
+                            ));
+                        }
+                    };
+                    if whole.iter().any(|(pinned, ..)| *pinned == relation) {
+                        return Err(twice(&relation, at));
+                    }
+                    let entry = members
+                        .entry(relation.clone())
+                        .or_insert((at, BTreeMap::new()));
+                    if entry.1.insert(member, value).is_some() {
+                        return Err(twice(&relation, at));
+                    }
+                }
+                _ => {
+                    return Err(fail(at, PIN_FORM.into()));
+                }
+            }
+        }
+        let mut pins: Vec<(Formula, usize)> = whole
+            .into_iter()
+            .map(|(relation, value, at)| {
+                (
+                    Formula::Compare(Compare::Equal, Expr::Name(relation), value),
+                    at,
+                )
+            })
+            .collect();
+        for (relation, (at, mut values)) in members {
+            let Some(Shape::Binary { from, .. }) = model.relation(&relation).map(|r| &r.shape)
+            else {
+                unreachable!("checked binary rel");
+            };
+            let all = model
+                .enums
+                .iter()
+                .find(|(enumeration, _)| enumeration == from)
+                .map(|(_, all)| all.as_slice())
+                .unwrap_or_default();
+            let missing: Vec<&str> = all
+                .iter()
+                .filter(|member| !values.contains_key(*member))
+                .map(String::as_str)
+                .collect();
+            if !missing.is_empty() {
+                let pinned: Vec<&str> = all
+                    .iter()
+                    .filter(|member| values.contains_key(*member))
+                    .map(String::as_str)
+                    .collect();
+                return Err(fail(
+                    at,
+                    format!(
+                        "{relation} pins {} but not {}; pin every member of {from}",
+                        pinned.join(", "),
+                        missing.join(", ")
+                    ),
+                ));
+            }
+            let value = all
+                .iter()
+                .map(|member| {
+                    let value = values.remove(member).expect("pinned member");
+                    Expr::Binary(
+                        SetOp::Product,
+                        Box::new(Expr::Name(member.clone())),
+                        Box::new(value),
+                    )
+                })
+                .reduce(|left, right| Expr::Binary(SetOp::Union, Box::new(left), Box::new(right)))
+                .expect("an enum has members");
+            pins.push((
+                Formula::Compare(Compare::Equal, Expr::Name(relation), value),
+                at,
+            ));
+        }
+        pins.sort_by_key(|(_, at)| *at);
+        let mut expectations = BTreeMap::new();
+        for (property, verdict, at) in config.expectations {
+            let reachable = match model.checks.iter().find(|check| check.name == property) {
+                Some(check) => check.kind == CheckKind::Reachable,
+                None if property == crate::DECLARATIONS
+                    || model.temporal.iter().any(|check| check.name == property)
+                    || model.transitions.iter().any(|check| check.name == property) =>
+                {
+                    false
+                }
+                None => return Err(fail(at, format!("unknown property {property}"))),
+            };
+            let allowed = if reachable {
+                [Expectation::Reachable, Expectation::Unreachable]
+            } else {
+                [Expectation::Holds, Expectation::Violated]
+            };
+            if !allowed.contains(&verdict) {
+                return Err(fail(
+                    at,
+                    format!(
+                        "{property} expects {} or {}, got {}",
+                        allowed[0].as_str(),
+                        allowed[1].as_str(),
+                        verdict.as_str()
+                    ),
+                ));
+            }
+            if expectations.insert(property.clone(), verdict).is_some() {
+                return Err(fail(at, format!("{property} is expected twice")));
+            }
+        }
+        let (scope, scope_offset) = match config.scope {
+            Some(scope) => scope,
+            None => (model.scope.clone(), model_scope.unwrap_or(config.offset)),
+        };
+        prepared.push(PreparedConfig {
+            name,
+            offset: config.offset,
+            pins,
+            scope,
+            scope_offset,
+            expectations,
+        });
+    }
+    Ok(prepared)
+}
+
+/// The scope the declarations are checked in when only the configs give
+/// one: every signature at the largest size a config gives it (1 when none
+/// does) and the first config's integers. Each config is checked again in
+/// its own scope, where a missing entry is reported at the config.
+fn declaration_scope(model: &Model, configs: &[PreparedConfig]) -> Scope {
+    let sizes = model
+        .sigs
+        .iter()
+        .map(|sig| {
+            let size = configs
+                .iter()
+                .filter_map(|config| config.scope.sizes.get(sig).copied())
+                .max()
+                .unwrap_or(1);
+            (sig.clone(), size)
+        })
+        .collect();
+    let ints = configs
+        .iter()
+        .find_map(|config| config.scope.ints)
+        .or_else(|| model.declared_sorts().any(numeric_sort).then_some((0, 0)));
+    Scope {
+        sizes,
+        ints,
+        steps: None,
+    }
+}
+
+/// Type-check one config: the checked model with the config's scope and its
+/// pins among the facts. Errors point at the pin, the scope or the config.
+fn check_config(model: &Model, config: &PreparedConfig) -> Result<Config, ParseDiagnostic> {
+    let mut lowered = model.clone();
+    lowered.scope = config.scope.clone();
+    let base = lowered.facts.len();
+    lowered
+        .facts
+        .extend(config.pins.iter().map(|(pin, _)| pin.clone()));
+    let mut locations = Locations {
+        facts: std::iter::repeat_n(config.offset, base)
+            .chain(config.pins.iter().map(|(_, at)| *at))
+            .collect(),
+        scope: Some(config.scope_offset),
+        ..Locations::default()
+    };
+    check(&mut lowered, true, &mut locations, None).map_err(|error| ParseDiagnostic {
+        error: Error {
+            kind: error.kind,
+            message: format!("config {}: {}", config.name, error.message),
+        },
+        offset: Some(
+            locations
+                .operand_error
+                .get()
+                .or(locations.current.get())
+                .unwrap_or(config.offset),
+        ),
+    })?;
+    Ok(Config {
+        name: config.name.clone(),
+        pins: lowered.facts.split_off(base),
+        scope: config.scope.clone(),
+        expectations: config.expectations.clone(),
     })
 }
 
@@ -3613,6 +4046,7 @@ pub fn transition_predicate(
             .filter(|record| record.data == Some(DataKind::Newtype))
             .map(|record| record.name.clone())
             .collect(),
+        configs: Vec::new(),
     };
     let mut formula = parser.formula()?;
     if parser.position != parser.tokens.len() {
@@ -3842,6 +4276,11 @@ pub(crate) fn may_read_names(formula: &Formula, candidates: &BTreeSet<&str>) -> 
 /// from the JSON IR (plan 0108), with the parser's limits on its size.
 /// Bool is added when the tree mentions it, as the parser does.
 pub(crate) fn validate(mut model: Model) -> Result<Model, Error> {
+    if !model.configs.is_empty() {
+        return Err(Error::kind(
+            "a model built outside the parser has no configs; lower one with Model::configured",
+        ));
+    }
     let names = inspect_tree(&model)?;
     let boolean = [BOOL, "true", "false"].iter().any(|n| names.contains(*n));
     if boolean && !model.enums.iter().any(|(name, _)| name == BOOL) {

@@ -190,6 +190,30 @@ or reachable state can satisfy its expectation within a bound. With
 error, disagreement, or different definitive answer still fails the check.
 Without `--expect`, use the JSON verdict to interpret a completed command.
 
+### Check every configuration of a model
+
+A model can declare several check configurations, like a TLA+ module with
+several `.cfg` files. Each `config` pins `rel` values, replaces the scope,
+and can override a property's expected verdict:
+
+```text
+config naive  { atomic = false, cap = 1, scope Handler = 2, Int = 0..3 } expect { NoOverDelivery violated }
+config atomic { atomic = true,  cap = 1, scope Handler = 2, Int = 0..3 }
+```
+
+```sh
+idealis-check fixtures/configs/frequency-cap.ideal
+idealis-check fixtures/configs/frequency-cap.ideal --config atomic
+```
+
+The plain run checks every property in every config. Each report carries
+a `config` field, and the run exits 1 when any config contradicts its
+expectations. Reports for a model without configs have no `config` field.
+`--config NAME` checks one config. `capabilities`, `witness`,
+`witness-step`, `dead-code` and `generate` require `--config` for a model
+with configs. `generate ir --config NAME` writes the config as a model
+without configs; the IR has no configs. Other commands refuse such a model.
+
 ## See available checkers before searching
 
 ```sh

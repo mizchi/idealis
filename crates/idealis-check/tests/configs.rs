@@ -1,0 +1,337 @@
+//! Several check configurations in one model (plan 0166): `config NAME { pins,
+//! scope … } expect { P verdict }`. A plain run checks every property in
+//! every config; `--config NAME` selects one.
+use serde_json::Value;
+use std::path::{Path, PathBuf};
+use std::process::Command;
+
+fn root() -> PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR")).join("../..")
+}
+
+fn fixture(name: &str) -> String {
+    root()
+        .join("fixtures/configs")
+        .join(name)
+        .to_string_lossy()
+        .into_owned()
+}
+
+fn run(args: &[&str]) -> (Option<i32>, String, String) {
+    let output = Command::new(env!("CARGO_BIN_EXE_idealis-check"))
+        .args(args)
+        .output()
+        .unwrap();
+    (
+        output.status.code(),
+        String::from_utf8_lossy(&output.stdout).into_owned(),
+        String::from_utf8_lossy(&output.stderr).into_owned(),
+    )
+}
+
+/// A copy of the FrequencyCap fixture with one text replaced.
+fn variant(name: &str, from: &str, to: &str) -> String {
+    let text = std::fs::read_to_string(fixture("frequency-cap.ideal")).unwrap();
+    assert!(text.contains(from), "{from}");
+    let path = std::env::temp_dir().join(format!(
+        "idealis-configs-{}-{name}.ideal",
+        std::process::id()
+    ));
+    std::fs::write(&path, text.replace(from, to)).unwrap();
+    path.to_string_lossy().into_owned()
+}
+
+/// `(config, question, checker) -> (verdict, depth)` from a JSON report.
+fn verdicts(stdout: &str) -> Vec<(String, String, String, String, Option<u64>)> {
+    let report: Value = serde_json::from_str(stdout).unwrap_or_else(|_| panic!("{stdout}"));
+    let mut out = Vec::new();
+    for entry in report.as_array().unwrap() {
+        for answer in entry["answers"].as_array().unwrap() {
+            out.push((
+                entry["config"].as_str().unwrap_or("").to_owned(),
+                entry["question"].as_str().unwrap().to_owned(),
+                answer["checker"].as_str().unwrap().to_owned(),
+                answer["verdict"].as_str().unwrap().to_owned(),
+                answer["depth"].as_u64(),
+            ));
+        }
+    }
+    out
+}
+
+fn verdict_of(
+    verdicts: &[(String, String, String, String, Option<u64>)],
+    config: &str,
+    question: &str,
+    checker: &str,
+) -> (String, Option<u64>) {
+    verdicts
+        .iter()
+        .find(|(c, q, k, _, _)| c == config && q == question && k == checker)
+        .map(|(_, _, _, verdict, depth)| (verdict.clone(), *depth))
+        .unwrap_or_else(|| panic!("no {config}/{question}/{checker} in {verdicts:?}"))
+}
+
+#[test]
+fn every_property_is_checked_in_every_config() {
+    let (code, stdout, stderr) = run(&[&fixture("frequency-cap.ideal"), "--checker", "all"]);
+    assert_eq!(code, Some(0), "{stderr}\n{stdout}");
+    let verdicts = verdicts(&stdout);
+    for checker in ["reference", "explicit"] {
+        let at = |config, question| verdict_of(&verdicts, config, question, checker);
+        assert_eq!(
+            at("naive", "NoOverDelivery"),
+            ("violated".into(), Some(4)),
+            "{checker}"
+        );
+        assert_eq!(at("naive", "BoundedOverDelivery").0, "holds", "{checker}");
+        assert_eq!(at("atomic", "NoOverDelivery").0, "holds", "{checker}");
+        assert_eq!(at("atomic", "BoundedOverDelivery").0, "holds", "{checker}");
+        assert_eq!(at("bound", "NoOverDelivery").0, "violated", "{checker}");
+        assert_eq!(at("bound", "BoundedOverDelivery").0, "holds", "{checker}");
+    }
+    let configs: std::collections::BTreeSet<_> =
+        verdicts.iter().map(|(config, ..)| config.clone()).collect();
+    assert_eq!(
+        configs.into_iter().collect::<Vec<_>>(),
+        ["atomic", "bound", "naive"]
+    );
+}
+
+#[test]
+fn config_selects_one_configuration() {
+    let (code, stdout, stderr) = run(&[&fixture("frequency-cap.ideal"), "--config", "atomic"]);
+    assert_eq!(code, Some(0), "{stderr}");
+    let verdicts = verdicts(&stdout);
+    assert!(
+        verdicts.iter().all(|(config, ..)| config == "atomic"),
+        "{verdicts:?}"
+    );
+    assert_eq!(
+        verdict_of(&verdicts, "atomic", "NoOverDelivery", "reference").0,
+        "holds"
+    );
+}
+
+#[test]
+fn an_unknown_config_is_a_usage_error() {
+    let (code, _, stderr) = run(&[&fixture("frequency-cap.ideal"), "--config", "eager"]);
+    assert_eq!(code, Some(2), "{stderr}");
+    assert!(stderr.contains("no config eager"), "{stderr}");
+    assert!(stderr.contains("naive, atomic, bound"), "{stderr}");
+}
+
+#[test]
+fn a_config_that_contradicts_its_expectation_fails_the_run() {
+    let path = variant(
+        "contradicted",
+        "config atomic { atomic = true, cap = 1, scope Handler = 2, Int = 0..3 }",
+        "config atomic { atomic = true, cap = 1, scope Handler = 2, Int = 0..3 } expect { NoOverDelivery violated }",
+    );
+    let (code, _, stderr) = run(&[&path, "--checker", "reference"]);
+    assert_eq!(code, Some(1), "{stderr}");
+    assert!(
+        stderr.contains(
+            "atomic: NoOverDelivery: expected violated, checker reference returned holds"
+        ),
+        "{stderr}"
+    );
+    // The config's expectation is its own: naive still expects violated.
+    assert!(!stderr.contains("naive:"), "{stderr}");
+}
+
+#[test]
+fn a_config_without_an_override_expects_the_default() {
+    let path = variant(
+        "default",
+        "config naive { atomic = false, cap = 1, scope Handler = 2, Int = 0..3 } expect { NoOverDelivery violated }",
+        "config naive { atomic = false, cap = 1, scope Handler = 2, Int = 0..3 }",
+    );
+    let (code, _, stderr) = run(&[&path, "--checker", "reference"]);
+    assert_eq!(code, Some(1), "{stderr}");
+    assert!(
+        stderr.contains("naive: NoOverDelivery: expected holds"),
+        "{stderr}"
+    );
+}
+
+#[test]
+fn a_model_without_configs_keeps_its_output_shape() {
+    let path = variant(
+        "plain",
+        "config naive { atomic = false, cap = 1, scope Handler = 2, Int = 0..3 } expect { NoOverDelivery violated }\nconfig atomic { atomic = true, cap = 1, scope Handler = 2, Int = 0..3 }\nconfig bound { atomic = false, cap = 1, scope Handler = 3, Int = 0..4 } expect { NoOverDelivery violated }",
+        "fact { atomic = true, cap = 1 }\nscope Handler = 2, Int = 0..3",
+    );
+    let (code, stdout, stderr) = run(&[&path]);
+    assert_eq!(code, Some(0), "{stderr}");
+    let report: Value = serde_json::from_str(&stdout).unwrap();
+    assert!(
+        report
+            .as_array()
+            .unwrap()
+            .iter()
+            .all(|entry| entry.get("config").is_none()),
+        "{stdout}"
+    );
+    let (code, _, stderr) = run(&[&path, "--config", "naive"]);
+    assert_eq!(code, Some(2), "{stderr}");
+    assert!(stderr.contains("no config naive"), "{stderr}");
+}
+
+/// Each malformed config is an error at its position.
+#[test]
+fn malformed_configs_are_errors_with_positions() {
+    let atomic = "config atomic { atomic = true, cap = 1, scope Handler = 2, Int = 0..3 }";
+    let cases = [
+        (
+            "config atomic { atomic = true, cap = 1, scope Handler = 2, Int = 0..3 }\nconfig atomic { cap = 2 }",
+            ":38:1:",
+            "duplicate config atomic",
+        ),
+        (
+            "config atomic { atomic = true, cap = 1, scope Handler = 2, Int = 0..3 } expect { NoUnderDelivery holds }",
+            ":37:82:",
+            "config atomic: unknown property NoUnderDelivery",
+        ),
+        (
+            "config atomic { atomic = true, cap = 1, scope Handler = 2, Int = 0..3 } expect { NoOverDelivery reachable }",
+            ":37:82:",
+            "config atomic: NoOverDelivery expects holds or violated, got reachable",
+        ),
+        (
+            "config atomic { atomic = true, served = 1, scope Handler = 2, Int = 0..3 }",
+            ":37:32:",
+            "config atomic: served is a var; a config pins rel values",
+        ),
+        (
+            "config atomic { atomic = true, Handler = 1, scope Handler = 2, Int = 0..3 }",
+            ":37:32:",
+            "config atomic: Handler is not a rel",
+        ),
+        (
+            "config atomic { atomic = true, cap > 0, scope Handler = 2, Int = 0..3 }",
+            ":37:32:",
+            "config atomic: a pin is `rel = value` or `Member.rel = value`",
+        ),
+        (
+            "config atomic { atomic = true, atomic = false, cap = 1, scope Handler = 2, Int = 0..3 }",
+            ":37:32:",
+            "config atomic pins atomic twice",
+        ),
+        (
+            "config atomic { atomic = true, cap = 1, scope Int = 0..3 }",
+            ":37:1:",
+            "config atomic: no scope for Handler",
+        ),
+        (
+            "config atomic { atomic = true, cap = R1, scope Handler = 2, Int = 0..3 }",
+            ":37:32:",
+            "config atomic:",
+        ),
+    ];
+    for (index, (replacement, position, message)) in cases.into_iter().enumerate() {
+        let path = variant(&format!("bad{index}"), atomic, replacement);
+        let (code, _, stderr) = run(&[&path]);
+        assert_eq!(code, Some(2), "{replacement}: {stderr}");
+        assert!(stderr.contains(position), "{replacement}: {stderr}");
+        assert!(stderr.contains(message), "{replacement}: {stderr}");
+    }
+}
+
+#[test]
+fn per_member_pins_cover_every_member() {
+    let source = "model Sequenced
+enum Run = R1 | R2 | R3
+rel seq: Run -> one Nat
+var at: one Nat
+init { at = 0 }
+behavior step() { guard { at < 2 } update { at = at + 1 } }
+invariant Ordered { R1.seq < R2.seq }
+config partial { R1.seq = 1, R2.seq = 2, scope Int = 0..3 }
+";
+    let path = std::env::temp_dir().join(format!(
+        "idealis-configs-{}-partial.ideal",
+        std::process::id()
+    ));
+    std::fs::write(&path, source).unwrap();
+    let (code, _, stderr) = run(&[path.to_str().unwrap()]);
+    assert_eq!(code, Some(2), "{stderr}");
+    assert!(stderr.contains(":8:18:"), "{stderr}");
+    assert!(
+        stderr.contains("config partial: seq pins R1, R2 but not R3; pin every member of Run"),
+        "{stderr}"
+    );
+}
+
+#[test]
+fn ir_is_generated_for_one_config_and_checks_the_same() {
+    let path = fixture("frequency-cap.ideal");
+    let (code, _, stderr) = run(&["generate", &path, "ir"]);
+    assert_eq!(code, Some(2), "{stderr}");
+    assert!(stderr.contains("--config"), "{stderr}");
+    let (code, ir, stderr) = run(&["generate", &path, "ir", "--config", "bound"]);
+    assert_eq!(code, Some(0), "{stderr}");
+    let ir_path =
+        std::env::temp_dir().join(format!("idealis-configs-{}-bound.json", std::process::id()));
+    std::fs::write(&ir_path, &ir).unwrap();
+    let (_, from_ir, stderr) = run(&[ir_path.to_str().unwrap(), "--checker", "reference"]);
+    assert!(!from_ir.is_empty(), "{stderr}");
+    let (_, from_source, _) = run(&[&path, "--config", "bound", "--checker", "reference"]);
+    let strip = |out: &str| {
+        verdicts(out)
+            .into_iter()
+            .map(|(_, question, checker, verdict, depth)| (question, checker, verdict, depth))
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(strip(&from_ir), strip(&from_source));
+}
+
+#[test]
+fn analysis_commands_take_a_config() {
+    let path = fixture("frequency-cap.ideal");
+    let (code, stdout, stderr) = run(&["witness", &path, "NoOverDelivery", "--config", "naive"]);
+    assert_eq!(code, Some(0), "{stderr}");
+    assert!(stdout.contains("\"read\""), "{stdout}");
+    let (code, stdout, stderr) = run(&["dead-code", &path, "--config", "atomic"]);
+    // The naive behaviors never run when atomic is pinned true.
+    assert_eq!(code, Some(1), "{stderr}");
+    assert!(stdout.contains("\"unreachable\""), "{stdout}");
+    let (code, _, stderr) = run(&["capabilities", &path, "--config", "bound"]);
+    assert_eq!(code, Some(0), "{stderr}");
+    let (code, _, stderr) = run(&["capabilities", &path]);
+    assert_eq!(code, Some(2), "{stderr}");
+    assert!(stderr.contains("choose one with --config NAME"), "{stderr}");
+}
+
+#[test]
+fn other_commands_refuse_a_model_with_configs() {
+    let path = fixture("frequency-cap.ideal");
+    let (code, _, stderr) = run(&["coverage", &path]);
+    assert_eq!(code, Some(2), "{stderr}");
+    assert!(
+        stderr.contains("has configs naive, atomic, bound"),
+        "{stderr}"
+    );
+    let (code, _, stderr) = run(&["deadlock", &path, "--config", "naive"]);
+    assert_eq!(code, Some(2), "{stderr}");
+    assert!(
+        stderr.contains("deadlock does not take --config"),
+        "{stderr}"
+    );
+}
+
+#[test]
+fn a_composition_pins_the_rels_behind_its_ports_and_restates_component_expectations() {
+    let path = fixture("composition/system.ideal");
+    let (code, stdout, stderr) = run(&[&path, "--checker", "reference"]);
+    assert_eq!(code, Some(0), "{stderr}\n{stdout}");
+    let verdicts = verdicts(&stdout);
+    assert_eq!(
+        verdict_of(&verdicts, "strict", "east_WithinCap", "reference").0,
+        "holds"
+    );
+    assert_eq!(
+        verdict_of(&verdicts, "loose", "east_WithinCap", "reference").0,
+        "violated"
+    );
+}

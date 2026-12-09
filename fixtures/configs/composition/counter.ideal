@@ -1,0 +1,14 @@
+// A counter that serves one past its cap unless the cap is strict.
+export model Counter {
+  port read cap: one Nat
+  port read strict: one Bool
+  var served: one Nat
+  init { served = 0 }
+
+  export behavior serve() {
+    guard { served < cap or (strict = false and served = cap) }
+    update { served = served + 1 }
+  }
+
+  invariant WithinCap { served <= cap }
+}

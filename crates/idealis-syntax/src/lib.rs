@@ -17,7 +17,7 @@ pub use syntax::vocabulary::{
     LocalizedText, Vocabulary, VocabularyRole, VocabularyTerm, parse_vocabulary,
 };
 pub use syntax::{
-    Action, Arith, BOOL, Check, CheckKind, Compare, DataKind, Expectation, Expr, Fairness,
+    Action, Arith, BOOL, Check, CheckKind, Compare, Config, DataKind, Expectation, Expr, Fairness,
     FairnessKind, Formula, INT, Int, IntCompare, Model, Mult, NAT, Phase, Quantifier, Record,
     Relation, Scope, SetOp, Shape, TemporalCheck, TransitionCheck,
 };
@@ -90,6 +90,12 @@ pub struct CheckedModel(Model);
 impl CheckedModel {
     pub fn into_model(self) -> Model {
         self.0
+    }
+
+    /// One check configuration of the model (plan 0166). The parser checked
+    /// each config's pins in its scope, so the lowered model stays checked.
+    pub fn configured(&self, name: &str) -> Option<CheckedModel> {
+        self.0.configured(name).map(CheckedModel)
     }
 }
 

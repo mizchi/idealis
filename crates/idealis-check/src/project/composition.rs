@@ -580,7 +580,7 @@ impl Composition {
                         .push((start..tokens[index + 1].span.start, String::new()));
                     index += 1;
                 }
-                "model" | "scope" | "instance" | "connect" | "import" => {
+                "model" | "scope" | "config" | "instance" | "connect" | "import" => {
                     return Err(self.error(
                         file,
                         start,
