@@ -142,6 +142,13 @@ func TestParseGraphRejectsBrokenCompactIndexes(t *testing.T) {
 		`{"format":"modelt.finite-model","version":2,"name":"m","values":[{"type":"int","value":"0"}],"labels":[],"initial":[[0,0]],"states":[["a",[],[[0,5,0]]]]}`,
 		`{"format":"modelt.finite-model","version":2,"name":"m","values":[{"type":"int","value":"0"}],"labels":[],"initial":[[0,0]],"states":[["a",[],[[0,0]]]]}`,
 		`{"format":"modelt.finite-model","version":3,"name":"m"}`,
+		// JSON null is not index 0.
+		`{"format":"modelt.finite-model","version":2,"name":"m","values":[{"type":"int","value":"0"}],"labels":[],"initial":[[0,0]],"states":[["a",[],[[null,0,0]]]]}`,
+		`{"format":"modelt.finite-model","version":2,"name":"m","values":[{"type":"int","value":"0"}],"labels":[],"initial":[[null,0]],"states":[["a",[],[]]]}`,
+		`{"format":"modelt.finite-model","version":2,"name":"m","values":[{"type":"int","value":"0"}],"labels":["x"],"initial":[[0,0]],"states":[["a",[null],[]]]}`,
+		// A repeated state key would overwrite the first row's edges.
+		`{"format":"modelt.finite-model","version":2,"name":"m","values":[{"type":"int","value":"0"}],"labels":[],"initial":[[0,0]],"states":[["a",[],[[0,1,0]]],["a",[],[]]]}`,
+		`{"format":"modelt.finite-model","version":1,"name":"m","initial":[{"key":"a"}],"states":[{"key":"a","violations":[],"transitions":[]},{"key":"a","violations":[],"transitions":[]}]}`,
 	} {
 		if _, err := testkit.ParseGraph([]byte(input)); err == nil {
 			t.Fatalf("accepted %s", input)
