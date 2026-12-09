@@ -54,6 +54,7 @@
 - [x] `scope Int = lo..hi` は最大 65,536 個の整数を指定できる（0165）。rprob の宇宙（64 原子）を超える範囲は rprob が `unsupported` を返し、参照評価器と explicit が答える。[回帰試験](../idealis-check/tests/int_scope.rs)
 - [x] `Nat` は `Int` の部分型で、`scope Int = lo..hi` の0以上の値を使う。引き算の値は整数で、負の値を Nat の変数や record フィールドに保存しようとすると `Scope` の違反になる。
 - [x] 論理式の `all` と `some` は有限 `Int` と `Nat` を束縛できる。参照評価器と TLA+ で `scope Int` の値域を使う。SAT の変換 の有界整数には写さない。[IR の回帰試験](../idealis-check/tests/ir.rs)
+- [x] `sum(x: S | e)` は、atom の sort か atom の集合の式 `S` の各要素について整数 `e` を足す。同じ値でも束縛ごとに数え、空の `S` は0。TLA+ では sort の atom ごとに `S` への所属を調べて展開する。Alloy への変換は対象外（`sum(x: S | e) has no Alloy lowering`）。[回帰試験](../idealis-check/tests/sum.rs)
 - [x] `select(atom: Sort | predicate)` は有限 atom の条件に合う集合を返す。参照評価器と TLA+ 変換で遷移前の選択を照合した。組み込みの ralloy は集合内包を対応外とする。[一括削除](../../examples/model-patterns/offline-merge/batch-retention.ideal) · [回帰試験](../idealis-check/tests/ir.rs)
 - [x] `withoutKeys(relation, keys)` は二項関係から左側のキーで行を取り除く。同じ値を持つ別のキーは残る。関係に存在しないキーには削除対象がない。[回帰試験](../idealis-check/tests/ir.rs)
 - [x] 単項の `set Int`・`set Nat`・`some Int`・`some Nat` は、有限スコープ内の整数を複数保持できる。`union`・`difference` は集合演算を明示し、`1 in pending` のようにリテラルで所属を調べられる。[再訪モデル](../../examples/model-patterns/browser/navigation-activation.ideal) · [IR の回帰試験](../idealis-check/tests/ir.rs)

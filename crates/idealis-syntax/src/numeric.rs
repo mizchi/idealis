@@ -104,6 +104,7 @@ impl Arithmetic<'_> {
             Expr::Literal(_)
             | Expr::Count(_)
             | Expr::Arith(..)
+            | Expr::Sum(..)
             | Expr::Record(..)
             | Expr::Sequence(..)
             | Expr::Append(..)
@@ -164,6 +165,17 @@ impl Arithmetic<'_> {
                     }
                 }
             }
+            // Between none and every atom of the sort is bound, and each
+            // binding adds a value in the body's range.
+            Expr::Sum(_, sort, _, body) => {
+                let (lo, hi) = self.bounds(body)?;
+                let bindings = self
+                    .model
+                    .sort_atoms(sort)
+                    .map_or_else(|| crate::syntax::atoms(self.model), |atoms| atoms.len())
+                    as i128;
+                ((bindings * lo).min(0), (bindings * hi).max(0))
+            }
             _ => {
                 let (lo, hi) = self.model.scope.ints.unwrap_or((i64::MIN, i64::MAX));
                 (i128::from(lo), i128::from(hi))
@@ -184,6 +196,11 @@ impl Arithmetic<'_> {
                 self.expression(no)?;
             }
             Expr::Select(_, _, predicate) => self.formula(predicate)?,
+            Expr::Sum(_, _, domain, body) => {
+                self.expression(domain)?;
+                self.expression(body)?;
+                self.bounds(expression)?;
+            }
             Expr::Arith(_, left, right) => {
                 self.expression(left)?;
                 self.expression(right)?;

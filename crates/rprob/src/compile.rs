@@ -2325,7 +2325,7 @@ impl<'m> Compiler<'m> {
     // universe, including constant equality used to bind initial states.
     fn computed_integers(&self, expression: &Expr) -> bool {
         match expression {
-            Expr::Count(_) | Expr::Length(_) | Expr::Arith(..) => true,
+            Expr::Count(_) | Expr::Length(_) | Expr::Arith(..) | Expr::Sum(..) => true,
             Expr::Literal(value) => self
                 .integers
                 .is_some_and(|integers| integers.bit(*value).is_none()),
@@ -2390,6 +2390,27 @@ impl<'m> Compiler<'m> {
                 Box::new(self.scalar(yes, bound, after)?),
                 Box::new(self.scalar(no, bound, after)?),
             ),
+            // Unrolled over the sort's atoms (plan 0166): an atom in the
+            // domain adds the body's value, any other atom adds 0.
+            Expr::Sum(name, sort, domain, body) => {
+                let member = Formula::Compare(
+                    Compare::In,
+                    Expr::Name(name.clone()),
+                    domain.as_ref().clone(),
+                );
+                let mut nested = bound.clone();
+                let mut total = Number::Literal(0);
+                for &atom in self.sort(sort)? {
+                    nested.insert(name.clone(), Binding::Constant(atom));
+                    let term = Number::If(
+                        Box::new(self.predicate(&member, &nested, after)?),
+                        Box::new(self.scalar(body, &nested, after)?),
+                        Box::new(Number::Literal(0)),
+                    );
+                    total = Number::Arithmetic(Arith::Add, Box::new(total), Box::new(term));
+                }
+                total
+            }
             Expr::Name(name) if let Some(integers) = self.integers => {
                 if let Some(Binding::Constant(bit)) = bound.get(name)
                     && integers.contains_bit(*bit)

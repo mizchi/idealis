@@ -66,6 +66,12 @@ pub enum Expr {
     If(Box<Formula>, Box<Expr>, Box<Expr>),
     /// The atoms of a finite sort that satisfy a predicate.
     Select(String, String, Box<Formula>),
+    /// `sum(x: S | e)`: the set of one integer, the sum of `e` over every
+    /// atom `x` of the domain `S` (plan 0166). Fields: the variable, the
+    /// sort of the domain's atoms (filled in by the type checker), the
+    /// domain, and the body. Each binding adds its value, so equal values
+    /// of different atoms all count; an empty domain sums to 0.
+    Sum(String, String, Box<Expr>, Box<Expr>),
     /// An integer literal, the set of one integer (plan 0103).
     Literal(i64),
     /// `#e`, the set of one integer.
@@ -508,6 +514,39 @@ impl Model {
     pub fn vars(&self) -> impl Iterator<Item = &Relation> {
         self.relations.iter().filter(|relation| relation.var)
     }
+    /// The atoms of an atom sort, in the order every checker numbers them:
+    /// a signature's `Sig0`, `Sig1`, ..., an enum's members, and the
+    /// children of a sum in declaration order. `None` for a value sort.
+    pub fn sort_atoms(&self, sort: &str) -> Option<Vec<AtomName>> {
+        if let Some(size) = self.scope.sizes.get(sort) {
+            return Some(
+                (0..*size)
+                    .map(|index| AtomName::Sig(sort.to_owned(), index))
+                    .collect(),
+            );
+        }
+        if let Some((_, members)) = self.enums.iter().find(|(name, _)| name == sort) {
+            return Some(
+                members
+                    .iter()
+                    .map(|member| AtomName::Member(sort.to_owned(), member.clone()))
+                    .collect(),
+            );
+        }
+        let (_, children) = self.sums.iter().find(|(name, _)| name == sort)?;
+        let mut atoms = Vec::new();
+        for child in children {
+            atoms.extend(self.sort_atoms(child)?);
+        }
+        Some(atoms)
+    }
+}
+
+/// One atom of a signature (by index) or of an enum (by member name).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum AtomName {
+    Sig(String, usize),
+    Member(String, String),
 }
 
 /// The built-in sorts (plan 0103). Bool is an enum of `true` and `false`,
@@ -2417,6 +2456,19 @@ impl Parser {
             let predicate = self.formula()?;
             self.expect(")")?;
             Expr::Select(variable, sort, Box::new(predicate))
+        } else if self.peek() == "sum"
+            && self.peek_at(1) == "("
+            && self.peek_at(3 + usize::from(self.peek_at(2) == "#")) == ":"
+        {
+            self.position += 2;
+            let variable = self.symbol_name()?;
+            self.expect(":")?;
+            let domain = self.expression(0)?;
+            self.expect("|")?;
+            let body = self.expression(0)?;
+            self.expect(")")?;
+            // The type checker fills in the sort of the domain's atoms.
+            Expr::Sum(variable, String::new(), Box::new(domain), Box::new(body))
         } else if self.take("(") {
             let inner = self.expression_located(0, locations.as_deref_mut())?;
             self.expect(")")?;
@@ -2762,7 +2814,7 @@ impl Checker<'_> {
             return true;
         }
         match expression {
-            Expr::Literal(_) | Expr::Count(_) | Expr::Arith(..) => true,
+            Expr::Literal(_) | Expr::Count(_) | Expr::Arith(..) | Expr::Sum(..) => true,
             Expr::At(phase, expr) => self.state_checker(*phase).singular(expr, bound),
             Expr::If(condition, yes, no) => {
                 let mut branch = self.clone();
@@ -2992,6 +3044,30 @@ impl Checker<'_> {
                 self.check_atom_sort(sort)?;
                 self.bound_formula(variable, sort, predicate, bound, vars)?;
                 Type::Set(sort.clone())
+            }
+            Expr::Sum(variable, sort, domain, body) => {
+                let Type::Set(carrier) = self.expression(domain, bound, vars)? else {
+                    return Err(Error::kind("sum ranges over a sort or a set of atoms"));
+                };
+                self.check_atom_sort(&carrier)?;
+                self.binding_scope(variable, &carrier, bound, |checker, inner| {
+                    let ty = checker.expression(body, inner, vars)?;
+                    if ty.numeric() && checker.singular(body, inner) {
+                        return Ok(());
+                    }
+                    let detail = if !ty.numeric() {
+                        format!("This value is {}", ty.describe())
+                    } else if checker.at_most_one(body, inner) {
+                        "This value may be empty. Check presence with `some` before using it".into()
+                    } else {
+                        "This value may be empty or contain several integers".into()
+                    };
+                    Err(Error::kind(format!(
+                        "sum needs exactly one integer for each binding. {detail}"
+                    )))
+                })?;
+                *sort = carrier;
+                int()
             }
             Expr::At(phase, inner) => {
                 if !self.transition {
@@ -3468,6 +3544,19 @@ impl Checker<'_> {
         bound: &Bound,
         vars: bool,
     ) -> Result<(), Error> {
+        self.binding_scope(variable, sort, bound, |checker, inner| {
+            checker.formula(body, inner, vars)
+        })
+    }
+    /// Check `check` with `variable` bound to one atom of `sort`, renaming
+    /// the variable when an expanded definition reuses an outer name.
+    fn binding_scope<T>(
+        &self,
+        variable: &mut String,
+        sort: &str,
+        bound: &Bound,
+        check: impl FnOnce(&Self, &Bound) -> Result<T, Error>,
+    ) -> Result<T, Error> {
         let derived_name = |name: &str| {
             self.model
                 .derivations
@@ -3495,7 +3584,7 @@ impl Checker<'_> {
         };
         let mut inner = bound.clone();
         inner.insert(variable.clone(), sort.to_owned());
-        checker.formula(body, &inner, vars)
+        check(checker, &inner)
     }
     fn fresh(&self, name: &str, bound: &Bound) -> Result<(), Error> {
         if bound.contains_key(name)
@@ -3722,6 +3811,13 @@ fn inspect_expression(
         Expr::Select(_, sort, predicate) => {
             names.insert(sort.clone());
             inspect_formula(predicate, nodes, depth + 1, names)?;
+        }
+        Expr::Sum(_, sort, domain, body) => {
+            if !sort.is_empty() {
+                names.insert(sort.clone());
+            }
+            inspect_expression(domain, nodes, depth + 1, names)?;
+            inspect_expression(body, nodes, depth + 1, names)?;
         }
         Expr::Count(inner) => inspect_expression(inner, nodes, depth + 1, names)?,
         Expr::Binary(_, l, r) | Expr::Arith(_, l, r) => {

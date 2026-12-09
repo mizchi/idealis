@@ -198,6 +198,8 @@ leads_to Served with { weak toggle weak serve } { waiting } { not waiting }
 
 `select(ticket: Ticket | ticket.issued < floor)` は、有限の `Ticket` から条件を満たすキーの集合を返す。更新の右辺で使うと、条件も更新前の状態で評価される。期限切れのキーを `expired` に束縛し、`withoutKeys(receipts, expired)` で二項関係からそのキーを持つ行をすべて除く。[一括削除のモデル](../../examples/model-patterns/offline-merge/batch-retention.ideal)
 
+`sum(m: paid | m.amount)` は、集合 `paid` の各月について `m.amount` を足した整数を返す。`sum(m: Month | m.amount)` のように sort 全体も書ける。本体は束縛ごとに整数1つでなければ型エラー。同じ値を持つ月も束縛ごとに数え、`paid` が空なら0。ガード・更新・性質・`derive` のどこでも整数として使える（`total = total + sum(m: pending | m.amount)`）。範囲の検査は、sort の個体数と本体の値域から和の上下界を見積もる。SAT（Alloy）は対応外と答える。[月ごとの支払いの例](../idealis-check/tests/sum.rs)
+
 `pending: set Nat` は未完了の世代番号を保持できる。追加は `union(pending, visitId)`、取り除くには `difference(pending, visitId)`、含まれるかは `1 in pending` と書く。整数の `+` と `-` は単一の値の算術に使う。[再訪モデル](../../examples/model-patterns/browser/navigation-activation.ideal)
 
 `#seen` は登録と連番の組の数を返す。同じ連番が2つの登録に現れれば2件。`#keys(seen)` は登録の数。`effects = #seen` なら登録を増やしても式が増えない。Alloy は個数の上界が15を超えうる式を対応外として報告する。[再配送のモデル](../../examples/model-patterns/crash-recovery/decoder-identity.ideal)

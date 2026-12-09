@@ -414,6 +414,10 @@ impl<'m> Walker<'m, '_> {
                 self.expr(otherwise, phase);
             }
             Expr::Select(var, _, body) => self.scoped(var, |w| w.formula(body, phase)),
+            Expr::Sum(var, _, domain, body) => {
+                self.expr(domain, phase);
+                self.scoped(var, |w| w.expr(body, phase));
+            }
             Expr::Record(_, items) | Expr::Sequence(_, items) => {
                 items.iter().for_each(|item| self.expr(item, phase));
             }

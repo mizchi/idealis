@@ -32,7 +32,7 @@ fn closed_value(model: &Model, expression: &Expr, bound: Option<&str>) -> bool {
         Expr::Variant(_, payload) => payload
             .as_deref()
             .is_none_or(|value| closed_value(model, value)),
-        Expr::If(..) | Expr::Select(..) | Expr::At(..) => false,
+        Expr::If(..) | Expr::Select(..) | Expr::Sum(..) | Expr::At(..) => false,
     }
 }
 

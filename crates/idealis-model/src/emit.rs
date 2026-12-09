@@ -438,6 +438,9 @@ pub fn alloy_supports(model: &Model) -> Result<(), String> {
     if features.selection {
         return Err("set selection requires Alloy comprehension, unsupported by ralloy".into());
     }
+    if features.sum {
+        return Err(SUM_UNSUPPORTED.into());
+    }
     if features
         .literals
         .iter()
@@ -462,6 +465,9 @@ pub fn alloy_transition_supports(model: &Model) -> Result<(), String> {
         return Err(
             "transition selection requires Alloy comprehension, unsupported by ralloy".into(),
         );
+    }
+    if features.sum {
+        return Err(SUM_UNSUPPORTED.into());
     }
     if features
         .literals
@@ -497,6 +503,7 @@ fn alloy_assignment(
 }
 
 const VALUES: &str = "alloy_supports rejects models with values";
+const SUM_UNSUPPORTED: &str = "sum(x: S | e) has no Alloy lowering";
 
 /// Whether an expression denotes a binary relation.
 fn is_pair(model: &Model, expression: &Expr, scope: &AlloyScope) -> bool {
@@ -529,6 +536,7 @@ fn is_pair(model: &Model, expression: &Expr, scope: &AlloyScope) -> bool {
         | Expr::RemoveAll(..)
         | Expr::ReachableFrom(..)
         | Expr::Select(..)
+        | Expr::Sum(..)
         | Expr::Keys(..)
         | Expr::Length(_)
         | Expr::Elements(_)
@@ -656,6 +664,7 @@ fn alloy_expression(model: &Model, expression: &Expr, scope: &AlloyScope) -> Str
         Expr::Count(counted) => format!("(#{})", alloy_expression(model, counted, scope)),
         Expr::Literal(_)
         | Expr::Arith(..)
+        | Expr::Sum(..)
         | Expr::Record(..)
         | Expr::Field(..)
         | Expr::Sequence(..)
@@ -1547,6 +1556,43 @@ impl Tla<'_> {
                     Arity::Set,
                 )
             }
+            // Unrolled over the sort's atoms, since TLA+ has no built-in
+            // fold: each atom in the domain adds the body's one integer.
+            Expr::Sum(variable, sort, domain, body) => {
+                let id = self.next();
+                let (domain, _) = self.expression(domain, scope);
+                let mut inner = scope.clone();
+                inner.insert(variable.clone(), format!("{{v_{variable}}}"));
+                let (body, _) = self.expression(body, &inner);
+                let terms: Vec<String> = self
+                    .model
+                    .sort_atoms(sort)
+                    .expect("an atom sort by the checker")
+                    .into_iter()
+                    .map(|atom| {
+                        let atom = match atom {
+                            idealis_syntax::AtomName::Sig(sig, index) => {
+                                format!("\"{sig}{index}\"")
+                            }
+                            idealis_syntax::AtomName::Member(name, member) => {
+                                format!("\"{name}.{member}\"")
+                            }
+                        };
+                        format!("(IF {atom} \\in sum{id}_domain THEN sum{id}_term({atom}) ELSE 0)")
+                    })
+                    .collect();
+                let total = if terms.is_empty() {
+                    "0".to_owned()
+                } else {
+                    terms.join(" + ")
+                };
+                (
+                    format!(
+                        "(LET sum{id}_domain == {domain}\n  sum{id}_term(v_{variable}) == CHOOSE n{id} \\in {body} : TRUE\n  IN {{{total}}})"
+                    ),
+                    Arity::Set,
+                )
+            }
             Expr::At(phase, expr) => {
                 let after = std::mem::replace(&mut self.after, *phase == crate::Phase::After);
                 let lowered = self.expression(expr, scope);
@@ -1919,6 +1965,7 @@ struct CollectionFeatures<'a> {
     pub counts: Vec<&'a Expr>,
     pub literals: Vec<i64>,
     pub selection: bool,
+    pub sum: bool,
 }
 
 fn collection_features(model: &Model, transitions_only: bool) -> CollectionFeatures<'_> {
@@ -1967,6 +2014,7 @@ fn collection_features(model: &Model, transitions_only: bool) -> CollectionFeatu
                 features.selection = true;
                 formula(predicate, features);
             }
+            Expr::Sum(..) => features.sum = true,
             Expr::At(_, inner) | Expr::Keys(inner) | Expr::Closure(inner) => {
                 expression(inner, features)
             }
