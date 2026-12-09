@@ -997,6 +997,109 @@ pub fn enumerable(model: &Model) -> Result<(), String> {
     check_enumerable(model, &Universe::new(model), false)
 }
 
+/// The most conditions one evaluation of a formula may test (plan 0165).
+/// Quantifiers range over their whole sort in every state, so nested
+/// quantifiers over a wide integer scope would run for hours; the evaluator
+/// declines such a model and leaves it to a checker with a search budget.
+const MAX_BINDINGS: u128 = 1 << 24;
+
+/// How many atomic conditions one evaluation of `formula` tests: one per
+/// comparison, multiplied by the size of every enclosing quantifier or
+/// selection, and summed over the parts of a connective.
+fn formula_bindings(universe: &Universe<'_>, formula: &Formula) -> u128 {
+    let expr = |e: &Expr| expression_bindings(universe, e);
+    let int = |i: &Int| match i {
+        Int::Count(e) | Int::Value(e) | Int::LocatedValue(e, _) => expr(e),
+        Int::Literal(_) => 0,
+    };
+    let leaf = |inner: u128| inner.max(1);
+    match formula {
+        Formula::Compare(_, left, right) => leaf(expr(left).saturating_add(expr(right))),
+        Formula::Ints(_, left, right) => leaf(int(left).saturating_add(int(right))),
+        Formula::Mult(_, e) | Formula::Empty(e) | Formula::HasTag(e, _) => leaf(expr(e)),
+        Formula::Not(inner) => formula_bindings(universe, inner),
+        Formula::And(parts) => parts.iter().fold(0, |sum, part| {
+            sum.saturating_add(formula_bindings(universe, part))
+        }),
+        Formula::Or(left, right) | Formula::Implies(left, right) => {
+            formula_bindings(universe, left).saturating_add(formula_bindings(universe, right))
+        }
+        Formula::Quantified(_, _, sort, body) => {
+            (universe.size(sort) as u128).saturating_mul(formula_bindings(universe, body))
+        }
+    }
+}
+
+/// The conditions an expression tests: those of its selections and
+/// conditionals, none for a plain value.
+fn expression_bindings(universe: &Universe<'_>, expression: &Expr) -> u128 {
+    let expr = |e: &Expr| expression_bindings(universe, e);
+    match expression {
+        Expr::Name(_) | Expr::None | Expr::Literal(_) => 0,
+        Expr::Select(_, sort, predicate) => {
+            (universe.size(sort) as u128).saturating_mul(formula_bindings(universe, predicate))
+        }
+        Expr::If(condition, then, otherwise) => formula_bindings(universe, condition)
+            .saturating_add(expr(then))
+            .saturating_add(expr(otherwise)),
+        Expr::Binary(_, left, right)
+        | Expr::Arith(_, left, right)
+        | Expr::Append(left, right)
+        | Expr::Take(left, right)
+        | Expr::RemoveAt(left, right)
+        | Expr::RemoveAll(left, right)
+        | Expr::ReachableFrom(left, right)
+        | Expr::Index(left, right) => expr(left).saturating_add(expr(right)),
+        Expr::Count(inner)
+        | Expr::Tail(inner)
+        | Expr::Keys(inner)
+        | Expr::Closure(inner)
+        | Expr::Length(inner)
+        | Expr::Elements(inner)
+        | Expr::Field(inner, _)
+        | Expr::Payload(inner, _)
+        | Expr::At(_, inner) => expr(inner),
+        Expr::Record(_, fields) | Expr::Sequence(_, fields) => fields
+            .iter()
+            .fold(0, |sum, field| sum.saturating_add(expr(field))),
+        Expr::Variant(_, payload) => payload.as_deref().map_or(0, expr),
+    }
+}
+
+/// The first formula whose quantifiers expand more than [`MAX_BINDINGS`].
+fn large_quantifier(model: &Model, universe: &Universe<'_>) -> Option<(String, u128)> {
+    let mut formulas: Vec<(String, &Formula)> = Vec::new();
+    formulas.extend(model.facts.iter().map(|f| ("fact".to_owned(), f)));
+    formulas.extend(model.init.iter().map(|f| ("init".to_owned(), f)));
+    formulas.extend(model.checks.iter().map(|c| (c.name.clone(), &c.formula)));
+    formulas.extend(
+        model
+            .transitions
+            .iter()
+            .map(|t| (t.name.clone(), &t.formula)),
+    );
+    for temporal in &model.temporal {
+        formulas.push((temporal.name.clone(), &temporal.formula));
+        formulas.extend(temporal.trigger.iter().map(|f| (temporal.name.clone(), f)));
+    }
+    for action in &model.actions {
+        let name = format!("action {}", action.name);
+        formulas.extend(action.guards.iter().map(|f| (name.clone(), f)));
+    }
+    let from_formulas = formulas.into_iter().find_map(|(name, formula)| {
+        let bindings = formula_bindings(universe, formula);
+        (bindings > MAX_BINDINGS).then_some((name, bindings))
+    });
+    from_formulas.or_else(|| {
+        model.actions.iter().find_map(|action| {
+            action.assignments.iter().find_map(|(_, value)| {
+                let bindings = expression_bindings(universe, value);
+                (bindings > MAX_BINDINGS).then(|| (format!("action {}", action.name), bindings))
+            })
+        })
+    })
+}
+
 fn check_enumerable(
     model: &Model,
     universe: &Universe<'_>,
@@ -1005,6 +1108,11 @@ fn check_enumerable(
     if let Some((action, sort)) = universe.large_parameter(collect_initial) {
         return Err(format!(
             "action {action}: {sort} exceeds the value materialization limit"
+        ));
+    }
+    if let Some((name, bindings)) = large_quantifier(model, universe) {
+        return Err(format!(
+            "{name}: quantifiers test {bindings} conditions per evaluation, more than {MAX_BINDINGS}"
         ));
     }
     let fixed = crate::initial::fixed_initial_values(model);
@@ -1986,7 +2094,9 @@ fn explore<'model>(
         universe
             .candidates(
                 &relation.shape,
-                fixed.get(relation.name.as_str()).copied(),
+                fixed
+                    .get(relation.name.as_str())
+                    .map(|value| value.as_ref()),
                 matches!(initial_candidates, InitialCandidates::UseFixed),
             )
             .ok_or_else(|| relation.name.clone())
@@ -2463,7 +2573,11 @@ impl<'a> Machine<'a> {
                 .map(|r| {
                     runtime
                         .universe
-                        .candidates(&r.shape, fixed.get(r.name.as_str()).copied(), true)
+                        .candidates(
+                            &r.shape,
+                            fixed.get(r.name.as_str()).map(|value| value.as_ref()),
+                            true,
+                        )
                         .expect("enumerable")
                 })
                 .collect::<Vec<_>>()

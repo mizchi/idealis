@@ -1,12 +1,15 @@
 //! Initial constraints that bind relations without traversing candidates.
-use idealis_syntax::{Compare, Expr, Formula, Model};
+use idealis_syntax::{Compare, Expr, Formula, Model, Quantifier, SetOp, Shape};
+use std::borrow::Cow;
 use std::collections::BTreeMap;
 
 /// Closed value expressions can be evaluated before any relation is bound.
-fn closed_value(model: &Model, expression: &Expr) -> bool {
+/// `bound` names a quantified variable, which is not closed.
+fn closed_value(model: &Model, expression: &Expr, bound: Option<&str>) -> bool {
+    let closed_value = |model, expression| closed_value(model, expression, bound);
     match expression {
         Expr::None | Expr::Literal(_) => true,
-        Expr::Name(name) => model.relation(name).is_none(),
+        Expr::Name(name) => model.relation(name).is_none() && bound != Some(name.as_str()),
         Expr::Binary(_, left, right)
         | Expr::Arith(_, left, right)
         | Expr::Append(left, right)
@@ -33,21 +36,29 @@ fn closed_value(model: &Model, expression: &Expr) -> bool {
     }
 }
 
-pub fn fixed_initial_values(model: &Model) -> BTreeMap<&str, &Expr> {
+/// Relations whose initial (or, for `rel`, configured) value the
+/// constraints fix: `r = e` and `no r` with a closed `e`, and, for a binary
+/// relation from `S`, `all x: S | x.r = e` with `e` closed and free of `x`,
+/// which fixes `r` to `S -> e` (plan 0165). The checkers bind these values
+/// directly instead of enumerating every subset of the relation's domain.
+pub fn fixed_initial_values(model: &Model) -> BTreeMap<&str, Cow<'_, Expr>> {
     fn collect<'a>(
-        model: &Model,
+        model: &'a Model,
         formula: &'a Formula,
         variables: bool,
-        fixed: &mut BTreeMap<&'a str, &'a Expr>,
+        fixed: &mut BTreeMap<&'a str, Cow<'a, Expr>>,
     ) {
+        let relation = |name: &str| {
+            model
+                .relation(name)
+                .filter(|relation| relation.var == variables)
+        };
         let mut bind = |target: &'a Expr, value: &'a Expr| {
             if let Expr::Name(name) = target
-                && model
-                    .relation(name)
-                    .is_some_and(|relation| relation.var == variables)
-                && closed_value(model, value)
+                && relation(name).is_some()
+                && closed_value(model, value, None)
             {
-                fixed.entry(name).or_insert(value);
+                fixed.entry(name).or_insert(Cow::Borrowed(value));
             }
         };
         match formula {
@@ -61,6 +72,34 @@ pub fn fixed_initial_values(model: &Model) -> BTreeMap<&str, &Expr> {
                 bind(right, left);
             }
             Formula::Empty(target) => bind(target, &Expr::None),
+            Formula::Quantified(Quantifier::All, variable, sort, body) => {
+                let Formula::Compare(Compare::Equal, left, right) = body.as_ref() else {
+                    return;
+                };
+                for (target, value) in [(left, right), (right, left)] {
+                    let Expr::Binary(SetOp::Join, key, name) = target else {
+                        continue;
+                    };
+                    let (Expr::Name(key), Expr::Name(name)) = (key.as_ref(), name.as_ref()) else {
+                        continue;
+                    };
+                    if key == variable
+                        && relation(name).is_some_and(|relation| {
+                            matches!(&relation.shape, Shape::Binary { from, .. } if from == sort)
+                        })
+                        && closed_value(model, value, Some(variable))
+                    {
+                        fixed.entry(name.as_str()).or_insert_with(|| {
+                            Cow::Owned(Expr::Binary(
+                                SetOp::Product,
+                                Box::new(Expr::Name(sort.clone())),
+                                Box::new(value.clone()),
+                            ))
+                        });
+                        return;
+                    }
+                }
+            }
             _ => {}
         }
     }

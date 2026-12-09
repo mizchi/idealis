@@ -30,12 +30,12 @@ One entry point for the questions of an [rmodel](../idealis-model) model: its
 multiplicity check. Each registered checker declares, per question, whether
 it answers completely, within a bound, or not at all:
 
-| checker     | answers                                                           | coverage                                                     |
-| ----------- | ----------------------------------------------------------------- | ------------------------------------------------------------ |
-| `reference` | the reference evaluator, the semantics' source of truth           | complete, when every relation has at most 20 possible tuples |
-| `explicit`  | rtlc on the TLA+ lowering                                         | complete                                                     |
-| `sat`       | ralloy's SAT on the Alloy lowering                                | bounded by the model's `steps`                               |
-| `rprob`     | bitset search for finite state, transition and temporal questions | complete within its supported model sizes and expressions    |
+| checker     | answers                                                           | coverage                                                                                                                                                 |
+| ----------- | ----------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `reference` | the reference evaluator, the semantics' source of truth           | complete, when every relation without a fixed initial value has at most 20 possible tuples and no formula tests more than 2^24 conditions per evaluation |
+| `explicit`  | rtlc on the TLA+ lowering                                         | complete                                                                                                                                                 |
+| `sat`       | ralloy's SAT on the Alloy lowering                                | bounded by the model's `steps`                                                                                                                           |
+| `rprob`     | bitset search for finite state, transition and temporal questions | complete within its supported model sizes and expressions                                                                                                |
 
 ```sh
 idealis-check --help                          # inputs, commands, and generation targets
