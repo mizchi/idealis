@@ -163,3 +163,50 @@ fn an_expectation_must_fit_the_kind_of_property() {
     let wrong = EXPECT.replace("reachable Both {", "reachable Both expect holds {");
     assert!(idealis_syntax::parse(&wrong).is_err());
 }
+
+/// Words that start declarations were valid member names before trailing
+/// bars, and still are when a member follows the bar.
+#[test]
+fn a_member_named_like_a_declaration_is_still_a_member() {
+    for word in [
+        "data",
+        "rule",
+        "term",
+        "description",
+        "entity",
+        "behavior",
+        "sequence",
+        "variant",
+        "transition",
+        "belongs_to",
+    ] {
+        for source in [
+            format!(
+                "model M\nenum Kind = code | {word}\nvar kind: one Kind\ninit {{ kind = code }}\n"
+            ),
+            format!("model M\nenum Kind = code | {word}"),
+            format!(
+                "model M\nenum P = P1\nvariant V = Code | {word}(P)\nvar v: lone V\ninit {{ no v }}\n"
+            ),
+            format!("model M\nvariant V = Code | {word}\nvar v: lone V\ninit {{ no v }}\n"),
+        ] {
+            let model = idealis_syntax::parse(&source)
+                .unwrap_or_else(|error| panic!("{word}: {error}\n{source}"));
+            let members: Vec<_> = model
+                .enums
+                .iter()
+                .flat_map(|(_, members)| members.clone())
+                .chain(
+                    model
+                        .variants
+                        .iter()
+                        .flat_map(|v| v.cases.iter().map(|c| c.tag.clone())),
+                )
+                .collect();
+            assert!(
+                members.contains(&word.to_owned()),
+                "{word}: {members:?}\n{source}"
+            );
+        }
+    }
+}

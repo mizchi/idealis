@@ -1051,8 +1051,20 @@ impl Parser {
         }
     }
     /// After a separator: the list ends here.
+    /// After a separator: whether the list ended with a trailing one. A word
+    /// that starts declarations is still a member when what follows it is
+    /// what follows a member (the end, `|`, a payload, or the next
+    /// declaration), because older models use such words as names.
     fn declaration_ends(&self) -> bool {
-        self.peek().is_empty() || DECLARATION_STARTS.contains(&self.peek())
+        let next = self
+            .tokens
+            .get(self.position + 1)
+            .map_or("", String::as_str);
+        self.peek().is_empty()
+            || (DECLARATION_STARTS.contains(&self.peek())
+                && !(next.is_empty()
+                    || matches!(next, "|" | "(")
+                    || DECLARATION_STARTS.contains(&next)))
     }
     fn name(&mut self) -> Result<String, Error> {
         let token = self.peek().to_owned();
