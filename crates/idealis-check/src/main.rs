@@ -588,12 +588,33 @@ fn main() {
         return;
     }
     // Plan 0164: every property expects its `expect` or the default verdict
-    // for its kind; a definite answer against it fails the run.
+    // for its kind; a definite answer against it fails the run (1). A checker
+    // error (2) or a property with no definite answer (3) does not pass
+    // either, as with `--expect`.
     let mut failed = false;
+    let mut errors = Vec::new();
+    let mut incomplete = Vec::new();
     for report in &reports {
         let Some(expected) = model.expected(&report.question) else {
             continue;
         };
+        for answer in report
+            .answers
+            .iter()
+            .filter(|a| a.verdict == Verdict::Error)
+        {
+            errors.push(format!(
+                "{}: checker {} failed",
+                report.question, answer.checker
+            ));
+        }
+        if !report.answers.iter().any(|a| a.definite()) {
+            incomplete.push(format!(
+                "{}: no definitive {} result",
+                report.question,
+                expected.as_str()
+            ));
+        }
         for answer in report.answers.iter().filter(|a| a.definite()) {
             if answer.verdict.as_str() != expected.as_str() {
                 eprintln!(
@@ -607,8 +628,17 @@ fn main() {
             }
         }
     }
+    for message in errors.iter().chain(&incomplete) {
+        eprintln!("{message}");
+    }
     if failed {
         std::process::exit(1);
+    }
+    if !errors.is_empty() {
+        std::process::exit(2);
+    }
+    if !incomplete.is_empty() {
+        std::process::exit(3);
     }
 }
 
@@ -967,17 +997,26 @@ fn explain(path: &str, flags: &[String]) {
             _ => usage(),
         }
     }
-    let explanations = idealis_check::explain::explain_file(path, max_states);
+    let search = idealis_check::explain::explain_search(path, max_states);
+    let explanations = search.explanations;
     if json {
         println!(
             "{}",
             serde_json::to_string_pretty(&explanations).expect("JSON")
         );
+    } else if let Some(reason) = &search.incomplete {
+        println!("Incomplete: {reason}. The model is not shown to be free of errors.");
     } else {
         print!("{}", idealis_check::explain::render_text(&explanations));
     }
     if !explanations.is_empty() {
         std::process::exit(1);
+    }
+    if let Some(reason) = search.incomplete {
+        if json {
+            eprintln!("incomplete: {reason}");
+        }
+        std::process::exit(3);
     }
 }
 

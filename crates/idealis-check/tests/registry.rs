@@ -335,8 +335,10 @@ fn cli_reports_the_state_budget_and_unsupported_engine_separately() {
         ])
         .output()
         .unwrap();
-    assert!(
-        output.status.success(),
+    // The state budget leaves no definite answer, so the run exits 3.
+    assert_eq!(
+        output.status.code(),
+        Some(3),
         "{}",
         String::from_utf8_lossy(&output.stderr)
     );

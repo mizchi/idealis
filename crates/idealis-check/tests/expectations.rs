@@ -54,3 +54,14 @@ fn the_command_line_expectation_overrides_the_model() {
     let output = check(&source, &["--question", "Few", "--expect", "violated"]);
     assert_eq!(output.status.code(), Some(0), "{output:?}");
 }
+
+#[test]
+fn a_property_without_a_complete_answer_does_not_pass() {
+    let source = MODEL.replace("EXPECT_FEW", "expect violated");
+    let output = check(&source, &["--max-states", "1"]);
+    assert_eq!(output.status.code(), Some(3), "{output:?}");
+    assert!(
+        String::from_utf8_lossy(&output.stderr).contains("no definitive"),
+        "{output:?}"
+    );
+}

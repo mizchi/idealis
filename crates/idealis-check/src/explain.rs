@@ -82,17 +82,39 @@ pub struct Explanation {
 /// Explain why the model at `path` fails to load, or the first step that
 /// leaves its scope or breaks a declaration. Empty when there is neither.
 pub fn explain_file(path: &str, max_states: usize) -> Vec<Explanation> {
+    explain_search(path, max_states).explanations
+}
+
+/// The explanations, and why the search could not show there are none.
+pub struct Search {
+    pub explanations: Vec<Explanation>,
+    /// Set when no error was found but the search did not cover the model,
+    /// so the model is not shown to be clear.
+    pub incomplete: Option<String>,
+}
+
+pub fn explain_search(path: &str, max_states: usize) -> Search {
     match crate::project::load_checked_model_source(path) {
-        Err(error) => vec![from_load_error(path, &error)],
+        Err(error) => Search {
+            explanations: vec![from_load_error(path, &error)],
+            incomplete: None,
+        },
         Ok((model, source)) => {
             let file = if path.ends_with(".json") {
                 None
             } else {
                 Some(source.as_str())
             };
-            runtime(&model, path, file, max_states)
-                .into_iter()
-                .collect()
+            match runtime(&model, path, file, max_states) {
+                Ok(found) => Search {
+                    explanations: found.into_iter().collect(),
+                    incomplete: None,
+                },
+                Err(reason) => Search {
+                    explanations: Vec::new(),
+                    incomplete: Some(reason),
+                },
+            }
         }
     }
 }
@@ -896,9 +918,11 @@ fn runtime(
     path: &str,
     source: Option<&str>,
     max_states: usize,
-) -> Option<Explanation> {
-    let machine = Machine::new(model).ok()?;
+) -> Result<Option<Explanation>, String> {
+    let machine =
+        Machine::new(model).map_err(|error| format!("the model cannot be explored: {error}"))?;
     let mut parents: Parents = BTreeMap::new();
+    let mut truncated = false;
     for configuration in machine.configurations() {
         let mut queue = VecDeque::new();
         parents.clear();
@@ -916,7 +940,10 @@ fn runtime(
                     .collect();
                 match step.next {
                     Some(Next::State(next)) => {
-                        if parents.len() < max_states && !parents.contains_key(&next) {
+                        if parents.contains_key(&next) {
+                        } else if parents.len() >= max_states {
+                            truncated = true;
+                        } else {
                             parents.insert(
                                 next.clone(),
                                 Some((state.clone(), step.action.clone(), arguments)),
@@ -938,8 +965,14 @@ fn runtime(
                             cursor = parent.clone();
                         }
                         trace.reverse();
-                        let fault = machine.faults(&escaped).into_iter().next()?;
-                        return Some(runtime_explanation(
+                        let fault =
+                            machine.faults(&escaped).into_iter().next().ok_or_else(|| {
+                                format!(
+                                    "{} leaves the model, but no fault was located",
+                                    step.action
+                                )
+                            })?;
+                        return Ok(Some(runtime_explanation(
                             &machine,
                             path,
                             source,
@@ -949,14 +982,19 @@ fn runtime(
                             step.action,
                             arguments,
                             trace,
-                        ));
+                        )));
                     }
                     None => {}
                 }
             }
         }
     }
-    None
+    if truncated {
+        return Err(format!(
+            "no error in the first {max_states} states; the search stopped there"
+        ));
+    }
+    Ok(None)
 }
 
 #[allow(clippy::too_many_arguments)]

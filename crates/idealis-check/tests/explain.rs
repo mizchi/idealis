@@ -275,3 +275,36 @@ fn json_and_text_share_one_explanation() {
     assert!(text.contains("used = used ++ c -> (c.used + 1), total = total + 1"));
     assert!(text.contains("fix:"));
 }
+
+const RUNAWAY: &str = "model Counter
+var n: one Nat
+init { n = 0 }
+behavior inc() { update { n = n + 1 } }
+scope Int = 0..3, steps = 6
+";
+
+/// A search cut short by `--max-states` has not shown the model is clear, so
+/// it neither reports "No errors" nor exits 0.
+#[test]
+fn a_search_cut_short_is_not_a_clean_model() {
+    let directory =
+        std::env::temp_dir().join(format!("idealis-explain-cut-{}", std::process::id()));
+    std::fs::create_dir_all(&directory).unwrap();
+    let path = directory.join("counter.ideal");
+    std::fs::write(&path, RUNAWAY).unwrap();
+    let run = |extra: &[&str]| {
+        std::process::Command::new(env!("CARGO_BIN_EXE_idealis-check"))
+            .arg("explain")
+            .arg(&path)
+            .args(extra)
+            .output()
+            .unwrap()
+    };
+    let full = run(&[]);
+    assert_eq!(full.status.code(), Some(1), "{full:?}");
+    let cut = run(&["--max-states", "2"]);
+    assert_eq!(cut.status.code(), Some(3), "{cut:?}");
+    let text = String::from_utf8_lossy(&cut.stdout);
+    assert!(!text.contains("No errors"), "{text}");
+    assert!(text.contains("2 states"), "{text}");
+}
