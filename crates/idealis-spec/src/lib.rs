@@ -26,8 +26,8 @@ pub use laws::{
     ExampleReport, ExampleResult, LawExamples, LawExamplesStatus, evaluate_law_examples,
 };
 pub use specification::{
-    LoadedSpecification, SpecificationIndex, compile_specification, load_specification, read_spec,
-    specification_imports, symbol_site,
+    LoadedSpecification, SpecificationIndex, compile_specification, load_specification,
+    load_specification_at, read_spec, read_spec_at, specification_imports, symbol_site,
 };
 pub use vocabulary::{compile_vocabulary, vocabulary_uses};
 

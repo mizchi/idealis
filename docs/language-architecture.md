@@ -43,11 +43,9 @@
 
 貸出部品を会員管理へ直接つなぐと `BorrowRequiresActive` が成立する。通知経由の接続では、会員を停止した直後に通知が届く前に貸し出す2手の反例が出る。同じ性質を接続ごとに調べることで、部品をまたぐ前提を確認できる。[貸出と会員管理の照合](../examples/model-patterns/library-membership/README.md#同じ業務ルールを二つの接続で検査する)
 
-## 業務ルールと検査式を並べる案
+## 業務ルールと検査式を並べる
 
-**検討中・構文未確定。** 同じモデルに属する業務ルールと検査式を、一つの `.ideal` ファイルで並べて読める形を検討する。業務文、検査式、検査結果は処理系でそれぞれ扱う。複数モデルで共有する規則は `claim`、境界をまたぐ規則は `integration` で検査対象を指定する。
-
-次は自然言語のルールにモデルの不変条件を直接添える構文案。
+同じモデルに属する業務ルールと検査式は、モデルの `.ideal` に並べて書ける（0164）。`rule` の中に `invariant` などの性質を直接書き、業務文は `text`、用語は `terms`、境界コンテキストは `context` に置く。中の性質はモデルの検査としてそのまま動き、規則の側からはそのモデルへの `claim` として扱う。複数モデルで共有する規則は仕様の `claim`、境界をまたぐ規則は `integration` で検査対象を指定する。
 
 ```ideal
 rule #microblog.ack-after-write {
@@ -55,6 +53,7 @@ rule #microblog.ack-after-write {
     en: "Every acknowledged post has been applied to the timeline.",
     ja: "ACK 済みの投稿はすべてタイムラインに反映済みである。",
   }
+  terms = [#ack, #applied]
 
   invariant #AckAfterWrite {
     acked in applied
@@ -62,7 +61,7 @@ rule #microblog.ack-after-write {
 }
 ```
 
-この案では不変条件の宣言からルールとの参照を生成する。構文を決める前に、既存の `claim` と同じ検査式・期待判定・反例を得られること、`spec-index` で定義位置と参照を双方向に引けることを実例で確認する。ファイルを分ける場合も `.ideal` を使う前提で検討する。
+確定の条件は、仕様に `claim` で書いた同じ規則と `spec-check`・`traceability` の出力（判定・期待判定・反例）と終了コードが一致すること、`spec-index` で規則から検査と用語へ、検査から規則へ引けることで、どちらも試験で固定した。 [試験](../crates/idealis-check/tests/model_rules.rs) · [仕様の書式](specification.md#自然言語の規則を検査に結ぶ)
 
 ## 再利用できる実装
 

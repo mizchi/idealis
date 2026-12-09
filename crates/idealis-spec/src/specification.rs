@@ -272,6 +272,63 @@ impl Loader {
     }
 }
 
+impl Loader {
+    /// The `rule` blocks written inside the models the specification checks
+    /// (plan 0164), each model's rules as one more module. Model paths are
+    /// relative to `root`, as for every claim. A legacy
+    /// project manifest holds no rules of its own.
+    fn read_model_rules(&mut self, root: &Path) -> Result<(), String> {
+        let mut paths = BTreeSet::new();
+        for module in &self.modules {
+            let spec = &module.spec;
+            paths.insert(spec.model.clone());
+            paths.extend(spec.facade.iter().cloned());
+            for rule in &spec.rules {
+                for claim in rule.claims.iter().chain(
+                    rule.clauses
+                        .iter()
+                        .filter_map(|clause| clause.claim.as_ref()),
+                ) {
+                    if !claim.integration {
+                        paths.insert(claim.model.clone());
+                    }
+                }
+            }
+        }
+        for model in paths {
+            let path = root.join(&model);
+            if !path
+                .extension()
+                .is_some_and(|extension| extension == "ideal" || extension == "model")
+            {
+                continue;
+            }
+            let Ok(canonical) = path.canonicalize() else {
+                // A missing model is reported where its checks run.
+                continue;
+            };
+            if self.seen.contains_key(&canonical) {
+                continue;
+            }
+            let source =
+                std::fs::read_to_string(&canonical).map_err(|error| format!("{model}: {error}"))?;
+            let spec = idealis_syntax::embedded_specification(&source, &model)
+                .map_err(|error| format!("{model}:{}", describe_syntax_error(&source, error)))?;
+            if spec.rules.is_empty() {
+                continue;
+            }
+            self.seen.insert(canonical, self.modules.len());
+            self.modules.push(Module {
+                path: PathBuf::from(&model),
+                source,
+                spec,
+                dependencies: Vec::new(),
+            });
+        }
+        Ok(())
+    }
+}
+
 /// Discover direct imports so a caller can snapshot a specification graph before loading it.
 pub fn specification_imports(source: &str) -> Result<Vec<String>, String> {
     parse_specification_module(source)
@@ -281,6 +338,12 @@ pub fn specification_imports(source: &str) -> Result<Vec<String>, String> {
 
 /// Load declarations transitively, retaining the original source of indexed references.
 pub fn load_specification(path: &Path) -> Result<LoadedSpecification, String> {
+    load_specification_at(path, Path::new(""))
+}
+
+/// Like [`load_specification`], resolving the model paths the specification
+/// names against `root`, as the checks of its claims do.
+pub fn load_specification_at(path: &Path, root: &Path) -> Result<LoadedSpecification, String> {
     let mut loader = Loader {
         relative_to: (!path.is_absolute())
             .then(std::env::current_dir)
@@ -291,6 +354,7 @@ pub fn load_specification(path: &Path) -> Result<LoadedSpecification, String> {
     loader.read(path)?;
     let mut index = SpecificationIndex::default();
     imports::select(&mut loader.modules, &mut index)?;
+    loader.read_model_rules(root)?;
     let mut modules = loader.modules.into_iter();
     let mut root = modules.next().expect("loaded root");
     let modules: Vec<_> = modules.collect();
@@ -496,12 +560,17 @@ fn index_module(
 
 /// Read native `.ideal` source or legacy specification JSON.
 pub fn read_spec(path: &Path) -> Result<Spec, String> {
+    read_spec_at(path, Path::new(""))
+}
+
+/// Like [`read_spec`], resolving model paths against `root`.
+pub fn read_spec_at(path: &Path, root: &Path) -> Result<Spec, String> {
     let message = |error| format!("{}: {error}", path.display());
     if path
         .extension()
         .is_some_and(|extension| extension == "ideal")
     {
-        let document = load_specification(path)?.document;
+        let document = load_specification_at(path, root)?.document;
         from_json(&document.to_string()).map_err(message)
     } else {
         let source = std::fs::read_to_string(path).map_err(|error| message(error.to_string()))?;
