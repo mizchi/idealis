@@ -90,6 +90,7 @@
 - [x] 指定値を型に従って読み取り、初期候補や引数候補を列挙せずに事前検査する。単項・二項関係、入れ子の構造値、操作引数、操作付き遷移条件で検査する。[処理前の検査](tests/validation.rs) · [保存キューの再生](../../tests/model-patterns/restored-queue.test.ts)。
 - [x] 有限列と値付き variant を IR、状態 JSON、生成型へ渡す。検証と PBT は列の順序を維持する。[回帰テスト](tests/structured_temporal.rs)。
 - [x] rtlc で `eventually` と `leads_to` を検査する。時相の反例は周期の開始点を持ち、空や予算切れは合格にしない。参照評価器と SAT は時相の問いに対応しない。[回帰テスト](tests/structured_temporal.rs)。
+- [x] `eventually always` と公平性のグループ（`weak (a | b)`）は明示検査器と rprob が答え、IR（`always`、`or`）で往復して同じ判定になる。反例は循環で返し、参照評価器の再生で条件と公平性を検査する。参照評価器と SAT は対応しない理由を返す。[回帰試験](tests/persistence_and_groups.rs) · [外部の反例の検査](tests/external_checker.rs)
 - [x] 参照評価器と rtlc は `transition` を検査し、処理前の validator も同じ性質を照合する。SAT は Alloy 対応範囲の前後状態を steps まで検査する。操作指定は前後状態を作る指定操作の各引数に適用する。[遷移の回帰テスト](tests/transition.rs)。
 - [x] SAT は有限 atom の条件式を含む不変条件を steps まで検査する。[参照グラフの条件式](../idealis-model/tests/engines.rs)。
 

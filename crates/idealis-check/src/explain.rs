@@ -385,7 +385,7 @@ fn block_grammar(block: &str) -> &'static str {
             "`init` lists conditions on the initial state, such as `x = value`, `no x` or `some x`, separated by commas or newlines."
         }
         "with" => {
-            "`with { … }` lists fairness items such as `weak a`, `strong a` or `weak a(*)`, separated by spaces or newlines, each with its own `weak` or `strong`."
+            "`with { … }` lists fairness items such as `weak a`, `strong a`, `weak a(*)` or `weak (a | b)`, separated by spaces or newlines, each with its own `weak` or `strong`."
         }
         "record" => {
             "A record value is `Type { field: value, field: value }`: fields separated by commas, with no comma after the last field."

@@ -153,6 +153,30 @@ fn a_read_port_can_follow_another_instance_state() {
 }
 
 #[test]
+fn an_eventually_always_property_in_a_component_takes_the_instance_name() {
+    // `variant` names its directory by the lengths of the replacement, so
+    // the comment keeps it apart from the other audit test's.
+    let path = variant(
+        "system.ideal",
+        "invariant HeadBounded",
+        "// eventually always\ninstance audit = Audit\nconnect audit.head <- east.head\nimport { Audit } from \"./audit.ideal\"\ninvariant HeadBounded",
+    );
+    let directory = Path::new(&path).parent().unwrap();
+    std::fs::write(
+        directory.join("audit.ideal"),
+        "export model Audit {\n  port read head: one Nat\n  var peak: one Nat\n  init { peak = 0 }\n  behavior note() {\n    guard { peak < head }\n    update { peak = head }\n  }\n  eventually always Settles with {} { peak = head }\n}\n",
+    )
+    .unwrap();
+    let (model, _) = project::load_model_source(&path).unwrap_or_else(|error| panic!("{error}"));
+    let temporal: Vec<_> = model
+        .temporal
+        .iter()
+        .map(|check| (check.name.as_str(), check.always))
+        .collect();
+    assert_eq!(temporal, [("audit_Settles", true)]);
+}
+
+#[test]
 fn a_write_port_must_bind_a_variable_of_the_composition() {
     let path = variant(
         "system.ideal",

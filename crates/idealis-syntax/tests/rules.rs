@@ -116,3 +116,31 @@ fn a_rule_rejects_what_it_cannot_claim() {
         assert!(error.contains(message), "{before}: {error}");
     }
 }
+
+#[test]
+fn a_rule_names_an_eventually_always_property_after_always() {
+    let source = "model Settle
+var done: one Bool
+init { not done }
+behavior finish() { update { done = true } }
+rule #settles {
+  text = { en: \"Work settles.\" }
+  terms = [#work]
+  eventually always Settles expect holds with { weak finish } { done }
+}
+scope steps = 2
+";
+    for rules in [
+        idealis_syntax::parse(source)
+            .unwrap_or_else(|error| panic!("{error}"))
+            .rules,
+        idealis_syntax::model_rules(source).unwrap().0,
+    ] {
+        let checks: Vec<_> = rules[0]
+            .checks
+            .iter()
+            .map(|check| (check.name.as_str(), check.expect))
+            .collect();
+        assert_eq!(checks, [("Settles", Expectation::Holds)]);
+    }
+}

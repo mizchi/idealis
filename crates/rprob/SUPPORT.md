@@ -25,6 +25,7 @@ ProB の集合・関係モデルに着想を得た試作。入力は rmodel の�
 - [x] 番号で表す値の一時集合では、`elements`、所属・包含・等値、和・差・積集合、多重度、要素数を扱う。`removeAll` に渡すと含まれる値をすべて除く。構造値の集合を状態スロットに直接置く宣言は rmodel の型検査の対象外。[バッチの適用記録](../../examples/model-patterns/crash-recovery/deduplicate-batch.ideal) · [差分試験](tests/reference.rs)
 - [x] 二項関係 `Key -> one/lone Value` の大きな構造値をキー順の混合基数でまとめる。全行が1ワードに収まる場合に、直積、上書き、`withoutKeys`、差・積集合、照合、単一キーの値と複数キーの一時集合を扱う。同じキーに異なる値を含みうる一般の和は対象外。[ワーカーのチェックポイント](../../examples/model-patterns/crash-recovery/worker-checkpoints.ideal) · [差分試験](tests/reference.rs)
 - [x] `temporal_witness` は `eventually` と `leads_to` の公平な循環を検査する。引数付きの性質、モデル既定と個別指定の公平性、弱・強、操作全体と引数ごとの区別を扱う。空・成立・循環による違反・未確定を区別する。idealis-check は得られた循環を参照評価器で再生し、通常の有限探索はグラフを保存しない。[有限グラフのテスト](tests/temporal.rs) · [rtlc との照合](../idealis-check/tests/capabilities.rs)
+- [x] `eventually always` は、条件が偽の状態を通る公平な循環（止まり続ける状態を含む）を探し、その状態を循環の入口にする。公平性のグループ（`weak (a | b)`）は、どのメンバーの遷移でも有効・実行と数える1つの規則として扱う。[明示検査器との照合](../idealis-check/tests/persistence_and_groups.rs)
 - [ ] 計算した整数や値の構築を含む一般の二項関係式、範囲外の要素を含む列の演算、最大長を超えうる列をさらに別の値に組み込む一般の式。
 - [x] `rprob::witness` は選んだ状態・遷移・宣言の問いの構成、初期状態、操作と引数、終状態を返す。完了前の経路と全探索での最短経路を区別する。通常の `Compiled::analyze` は親経路を保持しない。[固定・疎表現の再生試験](tests/witness.rs)
 - [x] `rprob::safety_support` と `rprob::witness_support` は探索前に有限の問いの変換を試す。`idealis-check --checker rprob` と `--checker all` に判定を返し、`capabilities` で対応範囲を調べられる。[idealis-check の回帰試験](../idealis-check/tests/capabilities.rs)

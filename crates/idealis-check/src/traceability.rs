@@ -301,17 +301,7 @@ fn derived_limits(model: &idealis_model::Model, check: &str, verdict: &Value) ->
     let assumed = temporal
         .and_then(|property| property.fairness.as_ref())
         .unwrap_or(&model.fairness);
-    let fairness: Vec<String> = assumed
-        .iter()
-        .map(|fairness| {
-            let kind = match fairness.kind {
-                idealis_model::FairnessKind::Weak => "weak",
-                idealis_model::FairnessKind::Strong => "strong",
-            };
-            let each = if fairness.each { "(*)" } else { "" };
-            format!("{kind} {}{each}", fairness.action)
-        })
-        .collect();
+    let fairness: Vec<String> = assumed.iter().map(ToString::to_string).collect();
     json!({
         "checker": if temporal.is_some() { "explicit" } else { "reference" },
         "scope": model.scope.sizes,

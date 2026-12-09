@@ -62,6 +62,7 @@
 - [x] `eventually`、量化できる `leads_to`、操作に対する弱／強公平性を TLA+ に写す。問いごとに公平性を上書きできる。[配信の評価](../../evals/iterations/0116-structured-temporal.md)。
 
 - [x] `weak serve(*)` と `strong serve(*)` は操作の各引数の組に公平性を課す。引数を書かない `weak serve` と `strong serve` は操作全体に適用する。rtlc と TLC で照合した。[ロックの公平性](../../examples/model-patterns/worker-fairness/competitive.ideal)。
+- [x] `eventually always` を TLA+ の `<>[]P` に、`weak (a | b)` と `strong (a | b)` を `WF_vars(A \/ B)`・`SF_vars(A \/ B)` に写す。グループの中の `(*)` は構文エラー。生成した TLA+ と手書きの同等の仕様を TLC 1.8.0 で照合した。[回帰試験](../idealis-check/tests/persistence_and_groups.rs) · [判断と TLC の判定](grammar-decisions.md)
 - [x] 参照評価器は再生した循環経路の閉路・進行性・公平性を調べる。外部の `eventually` と `leads_to` の反例を検査し、予算切れを区別する。[外部検査器の回帰試験](../idealis-check/tests/external_checker.rs)
 
 - [x] `transition` は実行可能な各操作の前後を比較する。式の `before` と `after`、対照のプライムを型検査し、参照評価器と TLA+ で検査する。[出荷の例](../../fixtures/rcheck/structured/shipped-transition.model)。

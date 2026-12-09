@@ -590,6 +590,14 @@ impl Composition {
                 word => {
                     if DECLARATIONS.contains(&word) {
                         let mut name_at = index + 1;
+                        // `eventually always Name`, as the parser reads it
+                        // (plan 0166).
+                        if word == "eventually"
+                            && text(name_at) == "always"
+                            && !matches!(text(name_at + 1), "" | "(" | "{" | "with" | "expect")
+                        {
+                            name_at += 1;
+                        }
                         if text(name_at) == "#" {
                             name_at += 1;
                         }

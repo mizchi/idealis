@@ -152,6 +152,72 @@ scope steps = 4
 }
 
 #[test]
+fn temporal_evidence_checks_eventually_always_and_fairness_groups() {
+    let root = std::env::temp_dir().join(format!(
+        "rcheck-external-lasso-groups-{}",
+        std::process::id()
+    ));
+    std::fs::create_dir_all(&root).unwrap();
+    let model = root.join("flags.model");
+    std::fs::write(
+        &model,
+        r#"model Flags
+var on: one Bool
+init { not on }
+behavior flip() { update { on = if { on } then false else true } }
+behavior alias() { update { on = if { on } then false else true } }
+behavior wait() {}
+eventually always StaysOn with {} { on }
+eventually Grouped with { weak (flip | alias) } { false }
+eventually StrongWait with { strong wait } { false }
+eventually StrongGroup with { strong (wait | flip) } { false }
+scope steps = 4
+"#,
+    )
+    .unwrap();
+    let request = root.join("request.json");
+    let reply = root.join("reply.json");
+    let verify = |name, trace, status| {
+        let output = invoke(&["checker-request", model.to_str().unwrap(), name], 0);
+        std::fs::write(&request, &output.stdout).unwrap();
+        let header: Value = serde_json::from_slice(&output.stdout).unwrap();
+        std::fs::write(&reply, json!({"version":1,"requestId":header["requestId"],"verdict":"violated","coverage":{"kind":"complete"},"witness":trace}).to_string()).unwrap();
+        invoke(
+            &[
+                "checker-verify",
+                request.to_str().unwrap(),
+                reply.to_str().unwrap(),
+            ],
+            status,
+        )
+    };
+    // <>[]on: a loop that passes `on = false` violates it; a loop that
+    // stays on does not, whatever the prefix.
+    let flicker = json!({"config":{},"initial":{"on":false},"commands":[{"kind":"flip"},{"kind":"flip"}],"loopStart":0,"finalState":{"on":false}});
+    verify("StaysOn", flicker, 0);
+    let settled = json!({"config":{},"initial":{"on":false},"commands":[{"kind":"flip"},null],"loopStart":1,"finalState":{"on":true}});
+    assert!(
+        String::from_utf8_lossy(&verify("StaysOn", settled, 2).stderr).contains("does not violate")
+    );
+    // A group is taken when any member is.
+    let alias = json!({"config":{},"initial":{"on":false},"commands":[{"kind":"alias"},{"kind":"alias"}],"loopStart":0,"finalState":{"on":false}});
+    verify("Grouped", alias, 0);
+    let stutter = json!({"config":{},"initial":{"on":false},"commands":[null],"loopStart":0,"finalState":{"on":false}});
+    assert!(
+        String::from_utf8_lossy(&verify("Grouped", stutter.clone(), 2).stderr)
+            .contains("fairness for (flip | alias)")
+    );
+    // A group is enabled when any member is: wait alone never changes the
+    // state, but flip in its group does.
+    verify("StrongWait", stutter.clone(), 0);
+    assert!(
+        String::from_utf8_lossy(&verify("StrongGroup", stutter, 2).stderr)
+            .contains("fairness for (wait | flip)")
+    );
+    std::fs::remove_dir_all(root).unwrap();
+}
+
+#[test]
 fn external_claims_are_bound_to_the_request_and_concrete_evidence_is_replayed() {
     let directory = std::env::temp_dir().join(format!("rcheck-external-{}", std::process::id()));
     std::fs::create_dir_all(&directory).unwrap();
