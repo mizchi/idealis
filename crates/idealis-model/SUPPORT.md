@@ -51,6 +51,7 @@
 - [x] `one e` の成立を確認した後、導出した関係から読んだ値も一値として添字や算術に使える。[回帰試験](tests/values.rs) · [名前付きセーブポイント](../../examples/model-patterns/sqlite-transactions/savepoint-named.ideal)
 - [x] ソースの数値比較で型や個数が不正なオペランドの位置を報告する。高々一値の場合は先に `some` で存在を確認するよう案内する。[CLI の回帰試験](../idealis-check/tests/numeric_diagnostics.rs)
 
+- [x] `scope Int = lo..hi` は最大 65,536 個の整数を指定できる（0165）。rprob の宇宙（64 原子）を超える範囲は rprob が `unsupported` を返し、参照評価器と explicit が答える。[回帰試験](../idealis-check/tests/int_scope.rs)
 - [x] `Nat` は `Int` の部分型で、`scope Int = lo..hi` の0以上の値を使う。引き算の値は整数で、負の値を Nat の変数や record フィールドに保存しようとすると `Scope` の違反になる。
 - [x] 論理式の `all` と `some` は有限 `Int` と `Nat` を束縛できる。参照評価器と TLA+ で `scope Int` の値域を使う。SAT の変換 の有界整数には写さない。[IR の回帰試験](../idealis-check/tests/ir.rs)
 - [x] `select(atom: Sort | predicate)` は有限 atom の条件に合う集合を返す。参照評価器と TLA+ 変換で遷移前の選択を照合した。組み込みの ralloy は集合内包を対応外とする。[一括削除](../../examples/model-patterns/offline-merge/batch-retention.ideal) · [回帰試験](../idealis-check/tests/ir.rs)

@@ -112,6 +112,10 @@ pub enum Diagnostic {
         action: String,
         sort: String,
     },
+    ConditionLimit {
+        formula: String,
+        conditions: u64,
+    },
 }
 
 impl Diagnostic {
@@ -144,6 +148,15 @@ pub fn reference_diagnostics(
             diagnostics.push(Diagnostic::ArgumentEnumerationLimit {
                 action: action.clone(),
                 sort: sort.clone(),
+            });
+        }
+        Some(StopReason::ConditionLimit {
+            formula,
+            conditions,
+        }) => {
+            diagnostics.push(Diagnostic::ConditionLimit {
+                formula: formula.clone(),
+                conditions: *conditions,
             });
         }
         None => {}

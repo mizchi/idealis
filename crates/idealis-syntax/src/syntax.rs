@@ -584,9 +584,16 @@ const DECLARATION_STARTS: &[&str] = &[
     "scope",
 ];
 
+/// The most integers one `scope Int` may hold (plan 0165). The reference
+/// evaluator and the explicit checker materialise the whole range when a
+/// quantifier or a parameter ranges over it, so the parser keeps a bound;
+/// a checker with a smaller universe (rprob packs every atom into 64 bits)
+/// reports the model as unsupported instead of the parser refusing it.
+pub const MAX_INT_SCOPE: i64 = 65_536;
+
 fn valid_int_scope(low: i64, high: i64) -> bool {
     high.checked_sub(low)
-        .is_some_and(|width| (0..20).contains(&width))
+        .is_some_and(|width| (0..MAX_INT_SCOPE).contains(&width))
 }
 const TRIPLE_QUOTE: &[char] = &['"', '"', '"'];
 // No ordinary token can begin with a newline. Keep block strings distinct
@@ -1493,7 +1500,7 @@ impl Parser {
                             let high = self.signed()?;
                             if !valid_int_scope(low, high) || model.scope.ints.is_some() {
                                 return Err(Error::syntax(format!(
-                                    "Int = {low}..{high}: at most one range of at most 20 integers"
+                                    "Int = {low}..{high}: at most one range of at most {MAX_INT_SCOPE} integers"
                                 )));
                             }
                             model.scope.ints = Some((low, high));
@@ -3856,7 +3863,7 @@ pub(crate) fn validate(mut model: Model) -> Result<Model, Error> {
         && !valid_int_scope(low, high)
     {
         return Err(Error::syntax(format!(
-            "Int = {low}..{high}: at most 20 consecutive integers"
+            "Int = {low}..{high}: at most {MAX_INT_SCOPE} consecutive integers"
         )));
     }
     check(&mut model, false, &mut Locations::default(), None)?;

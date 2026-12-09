@@ -477,7 +477,7 @@ fn malformed_ir_is_rejected() {
     cases.push(("sort scope", sort_size, "outside"));
     let mut ints = good;
     ints["scope"]["ints"] = serde_json::json!([i64::MIN, i64::MAX]);
-    cases.push(("integer scope", ints, "at most 20"));
+    cases.push(("integer scope", ints, "at most 65536 consecutive integers"));
     for (label, json, needle) in cases {
         let error = idealis_check::ir::parse(&json.to_string()).unwrap_err();
         assert!(error.contains(needle), "{label}: {error}");
