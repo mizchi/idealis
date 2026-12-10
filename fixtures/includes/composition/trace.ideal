@@ -1,0 +1,18 @@
+// Trace replay through composition (issue #247): traceRead includes the
+// instance's read, so fc.read is a step only as part of the trace.
+model TraceCap
+import { Cap, Handler } from "./cap.ideal"
+
+instance fc = Cap
+
+var ti: one Nat
+init { ti = 0 }
+
+// The trace: A, then B.
+behavior traceRead(h: Handler) includes fc.read(h) {
+  guard { ti = 0 implies h = A, ti = 1 implies h = B, ti < 2 }
+  update { ti = ti + 1 }
+}
+
+reachable TraceDone { ti = 2 }
+scope Int = 0..3

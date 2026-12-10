@@ -21,6 +21,13 @@ const EXPECTED: &[(&str, &[(&str, Outcome)])] = &[
         &[("Bounded", Holds), ("FirstEntry", Reachable { depth: 1 })],
     ),
     ("Service", &[]),
+    (
+        "TraceCounter",
+        &[
+            ("TraceDone", Reachable { depth: 2 }),
+            ("CountFollowsTrace", Holds),
+        ],
+    ),
 ];
 
 #[test]

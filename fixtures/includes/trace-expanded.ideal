@@ -1,0 +1,22 @@
+// trace.ideal with traceRead written out by hand: read's guard and update
+// first, then traceRead's own.
+model TraceCounter
+enum Handler = A | B
+var reads: set Handler
+var count: one Nat
+var ti: one Nat
+init { no reads, count = 0, ti = 0 }
+
+// The trace: A, then B.
+behavior traceRead(h: Handler) {
+  guard { h not in reads, ti = 0 implies h = A, ti = 1 implies h = B, ti < 2 }
+  update {
+    reads = reads + h
+    count = count + 1
+    ti = ti + 1
+  }
+}
+
+reachable TraceDone { ti = 2 }
+invariant CountFollowsTrace { count = ti }
+scope Int = 0..3
