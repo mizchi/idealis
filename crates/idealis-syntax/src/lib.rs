@@ -17,9 +17,9 @@ pub use syntax::vocabulary::{
     LocalizedText, Vocabulary, VocabularyRole, VocabularyTerm, parse_vocabulary,
 };
 pub use syntax::{
-    Action, Arith, BOOL, Check, CheckKind, Compare, Config, DataKind, Expectation, Expr, Fairness,
-    FairnessKind, Formula, INT, Int, IntCompare, Model, Mult, NAT, Phase, Quantifier, Record,
-    Relation, Scope, SetOp, Shape, TemporalCheck, TransitionCheck,
+    Action, Arith, AtomName, BOOL, Check, CheckKind, Compare, Config, DataKind, Expectation, Expr,
+    Fairness, FairnessKind, Formula, INT, Int, IntCompare, Model, Mult, NAT, Phase, Quantifier,
+    Record, Relation, Scope, SetOp, Shape, TemporalCheck, TransitionCheck,
 };
 pub use syntax::{
     atoms as atom_count, text_width_warnings, transition_predicate, valid_language_tag,

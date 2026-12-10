@@ -38,6 +38,7 @@
 - [x] 核のIRのJSON（version 1、`ir`、0108）: Idealis の型検査前の構文木。式・論理式は`op`で区別する木、知らないtag・欠けたfield・知らないfieldは拒む。`idealis-check generate <model> ir`で書き、`.json`の入力は`idealis_model::validate`で型検査してから検査器に渡す。adapterが写せなかった部分は`omitted`。
 - [x] IR の版をフィールドや式の型より先に検査する。初期の Pkl IR を固定して現行ソースの判定と到達経路に照合する。[固定入力](../../fixtures/rcheck/ir-compat/README.md) · [回帰試験](tests/ir.rs)
 - [x] 明示的な集合の和と差は `set_union`・`set_difference` として IR に運ぶ。算術の `add`・`sub` と区別し、負数を含む集合の所属と更新を参照検査器・明示検査器で照合する。[回帰試験](tests/ir.rs)
+- [x] `sum(x: S | e)` の変数・定義域・本体を IR（`"op": "sum"`）に運び、読み戻した型検査で sort を求め直す。元のモデルと同じ判定を返す。参照評価器・明示検査器・rprob の判定を手で展開したモデルと照合し、SAT は対応外を返す（0166）。[回帰試験](tests/sum.rs)
 - [x] `select` の変数・型・述語を IR に運び、参照検査器と明示検査器の到達判定を照合する。ralloy の集合内包は対応外として報告する。[回帰試験](tests/ir.rs)
 - [x] `without_keys` を IR に運び、キーが値を共有する場合と削除対象が存在しない場合を参照・明示・SAT の各検査器で照合する。[回帰試験](tests/ir.rs)
 - [x] `closure` を IR の式のタグとして往復し、二項関係として型検査する。[IR の往復テスト](tests/ir.rs)

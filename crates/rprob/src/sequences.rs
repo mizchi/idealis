@@ -265,6 +265,7 @@ impl LiteralDomain<'_> {
                 self.formula(condition) && self.expression(yes) && self.expression(no)
             }
             Expr::Select(_, ty, condition) => ty != self.sort && self.formula(condition),
+            Expr::Sum(_, _, domain, body) => self.expression(domain) && self.expression(body),
             Expr::Count(value)
             | Expr::Field(value, _)
             | Expr::Keys(value)

@@ -304,6 +304,13 @@ pub enum E {
         sort: String,
         predicate: Box<F>,
     },
+    /// `sum(var: domain | body)` (plan 0166). The atom sort is the
+    /// domain's, so the checker derives it again when loading.
+    Sum {
+        var: String,
+        domain: Box<E>,
+        body: Box<E>,
+    },
     Union {
         left: Box<E>,
         right: Box<E>,
@@ -555,6 +562,11 @@ fn expr(e: &Expr) -> Result<E, String> {
             sort: sort.clone(),
             predicate: Box::new(formula(predicate)?),
         },
+        Expr::Sum(var, _, domain, body) => E::Sum {
+            var: var.clone(),
+            domain: Box::new(expr(domain)?),
+            body: Box::new(expr(body)?),
+        },
         Expr::Binary(op, l, r) => {
             let (left, right) = pair(l, r)?;
             match op {
@@ -669,6 +681,12 @@ fn expr_back(e: &E) -> Expr {
             sort,
             predicate,
         } => Expr::Select(var.clone(), sort.clone(), Box::new(formula_back(predicate))),
+        E::Sum { var, domain, body } => Expr::Sum(
+            var.clone(),
+            String::new(),
+            Box::new(expr_back(domain)),
+            Box::new(expr_back(body)),
+        ),
         E::Union { left, right } => {
             let (l, r) = pair(left, right);
             Expr::Binary(SetOp::Union, l, r)
