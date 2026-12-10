@@ -2239,6 +2239,14 @@ Idealis の構造値を保持する宣言は `one` と `lone` を使う。この
 
 変更後は、このモデルの参照評価器・explicit・rprob の判定が `--checker all` で1秒未満に返る。SAT は整数を扱わない理由で `unsupported` を返す。
 
+### 固定した関係を参照する固定を値として固定する
+
+`config c { base = 2, step = 2, days = 3, scope Int = 0..13 }` で `rel base` を固定し、`init { target = base }` と書いたモデルは、同じ定数を `derive` で書いたモデルより explicit が遅かった（0.24 秒と 0.03 秒、#244）。`target = base` の右辺は関係を参照するため閉じた式ではなく、TLA+ の `Init` が `r_target \in SUBSET 0..13`（2^14 個の候補）を列挙していた。`init { target = 2 }` に書き換えると 0.02 秒になり、固定した `rel` が状態変数として残ることの費用は小さかった。
+
+`fixed_initial_values` で、固定済みの関係の名前をその値で置き換えた式が閉じていれば、固定として扱う。`fact`（と構成の固定）を不動点まで集め、その後で `init` を集める。`init` では、先に固定した `var` も置き換えの対象にする。固定は候補の選び方を変えるだけなので、`fact` と `init` の等式は従来どおり検査する。矛盾する固定は設定なし（`empty`）のまま。`rel` を TLA+ の定数（定義）として下ろす案は、状態変数の並びと反例の形を変えるため採らなかった。
+
+変更後、explicit の作業量は 899,001 から 14,166 に減った（`derive` 版は 13,036、状態数はどちらも 22）。時間は 0.24 秒から 0.01 秒で、`derive` 版と同じ。参照評価器・explicit・rprob の判定と反例は変わらない。[回帰試験](tests/pinned_constants.rs)
+
 ### 二つの enum に同じメンバー名を使う
 
 `enum Parent = Waiting | Done` と `enum Child = Running | Done` は `duplicate name Done` だった。TLA+ では文字列の値を複数の集合に入れるのが普通で、書き直すたびに片方の名前を変える必要があった。二つ以上の `enum` が宣言したメンバー名を許し、各使用箇所の期待する型で解決する。

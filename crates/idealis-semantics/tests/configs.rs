@@ -46,3 +46,35 @@ fn a_config_replaces_the_scope_and_keeps_the_model_unconfigured() {
     assert_eq!(wide.scope.ints, Some((0, 12)));
     assert!(wide.config_names().next().is_none());
 }
+
+/// A pin that names pinned relations is fixed to their values, whatever the
+/// order of the conjuncts, and a var initialised from them too (issue #244).
+/// A pin that names an unpinned relation still enumerates it.
+#[test]
+fn pins_that_name_pinned_relations_are_fixed_values() {
+    let model = idealis_syntax::parse(
+        "model Chained
+rel total: one Nat
+rel half: one Nat
+rel free: one Nat
+rel open: one Nat
+var target: one Nat
+var copy: one Nat
+var loose: one Nat
+fact { total = half + half, half = 3, open = free }
+init { copy = target, target = total + 1, loose = free }
+behavior step() { guard { target < 13 } update { target = target + 1 } }
+config c { scope Int = 0..13 }
+",
+    )
+    .unwrap()
+    .configured("c")
+    .unwrap();
+    let fixed = fixed_initial_values(&model);
+    let names: Vec<_> = fixed.keys().copied().collect();
+    assert_eq!(names, ["copy", "half", "target", "total"], "{fixed:?}");
+    // The substituted values are closed: no relation names remain.
+    for (name, value) in &fixed {
+        assert!(model.closed_value(value, None), "{name}: {value:?}");
+    }
+}
