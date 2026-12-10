@@ -95,8 +95,9 @@ pub fn state_impact(path: &str, state: &str) -> Result<StateImpact, String> {
                 .as_deref()
                 .unwrap_or(&model.fairness)
                 .iter()
-                .filter(|fair| affected.contains(fair.action.as_str()))
-                .map(|fair| fair.action.clone())
+                .flat_map(|fair| &fair.actions)
+                .filter(|action| affected.contains(action.as_str()))
+                .cloned()
                 .collect();
             check(&property.name, via_actions)
         }))
