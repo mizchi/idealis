@@ -171,6 +171,7 @@ impl QuintLike<'_> {
             | Expr::RemoveAll(..)
             | Expr::ReachableFrom(..)
             | Expr::Select(..)
+            | Expr::Sum(..)
             | Expr::Keys(..)
             | Expr::Length(_)
             | Expr::Elements(_)
@@ -193,6 +194,13 @@ impl QuintLike<'_> {
                 let body = self.formula(predicate);
                 self.atoms.remove(variable);
                 format!("{sort}.filter({variable} => {body})")
+            }
+            Expr::Sum(variable, _, domain, body) => {
+                let domain = self.set(domain);
+                self.atoms.insert(variable.clone());
+                let body = self.expression(body);
+                self.atoms.remove(variable);
+                format!("{domain}.fold(0, (total, {variable}) => total + {body})")
             }
             Expr::If(condition, yes, no) => format!(
                 "(if ({}) {} else {})",

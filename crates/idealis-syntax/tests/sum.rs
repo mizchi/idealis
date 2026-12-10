@@ -1,0 +1,83 @@
+//! `sum(x: S | e)` (plan 0166): typing and conservative integer bounds.
+
+fn model(scope: &str, property: &str) -> String {
+    format!(
+        "model Ledger
+enum Month = M1 | M2 | M3
+rel amount: Month -> one Int
+var paid: set Month
+var total: one Int
+init {{ no paid }}
+invariant P {{ {property} }}
+scope Int = {scope}
+"
+    )
+}
+
+fn error(scope: &str, property: &str) -> String {
+    match idealis_syntax::parse(&model(scope, property)) {
+        Ok(_) => panic!("accepted {property}"),
+        Err(error) => error.message,
+    }
+}
+
+#[test]
+fn the_sort_of_the_domain_is_recorded() {
+    let parsed = idealis_syntax::parse(&model("0..7", "sum(m: paid | m.amount) <= 7")).unwrap();
+    let text = format!("{:?}", parsed.checks[0].formula);
+    assert!(
+        text.contains("Sum(\"m\", \"Month\", Name(\"paid\")"),
+        "{text}"
+    );
+}
+
+#[test]
+fn the_body_must_be_one_integer_per_binding() {
+    let message = error("0..7", "sum(m: Month | paid) = 0");
+    assert!(
+        message.contains("sum needs exactly one integer for each binding"),
+        "{message}"
+    );
+    let message = error("0..7", "sum(m: Month | m) = 0");
+    assert!(message.contains("This value is Set[Month]"), "{message}");
+}
+
+#[test]
+fn the_domain_must_be_atoms() {
+    let message = error("0..7", "sum(m: amount | 1) = 0");
+    assert!(
+        message.contains("sum ranges over a sort or a set of atoms"),
+        "{message}"
+    );
+    let message = error("0..7", "sum(n: Nat | n) = 0");
+    assert!(message.contains("Nat is a sort of values"), "{message}");
+}
+
+#[test]
+fn the_variable_must_not_shadow_a_name() {
+    let message = error("0..7", "sum(paid: Month | 1) = 0");
+    assert!(message.contains("paid shadows another name"), "{message}");
+}
+
+#[test]
+fn the_bound_counts_every_atom_of_the_sort() {
+    // Each of the three months may add up to the scope's maximum, so three
+    // times a third of the 64-bit range still fits and a larger maximum
+    // does not.
+    let range = |high: i64| format!("{}..{high}", high - 10);
+    let third = i64::MAX / 3;
+    idealis_syntax::parse(&model(&range(third), "sum(m: Month | m.amount) >= total")).unwrap();
+    let message = error(&range(third + 1), "sum(m: Month | m.amount) >= total");
+    assert!(
+        message.contains("may exceed the supported integer range"),
+        "{message}"
+    );
+    // A negative body bounds the sum from below.
+    let low = |low: i64| format!("{low}..{}", low + 10);
+    idealis_syntax::parse(&model(&low(i64::MIN / 3), "sum(m: paid | total) <= total")).unwrap();
+    let message = error(&low(i64::MIN / 3 - 1), "sum(m: paid | total) <= total");
+    assert!(
+        message.contains("may exceed the supported integer range"),
+        "{message}"
+    );
+}

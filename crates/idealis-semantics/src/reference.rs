@@ -630,6 +630,21 @@ impl Universe<'_> {
                 .filter(|atom| self.test_atom(predicate, scene, name, atom))
                 .map(|atom| vec![atom.clone()])
                 .collect(),
+            Expr::Sum(name, _, domain, body) => {
+                let mut bound = scene.bound.clone();
+                let mut total = 0;
+                for tuple in self.expression(domain, scene) {
+                    bound.insert(name.clone(), tuple[0].clone());
+                    let inner = Scene {
+                        relations: scene.relations,
+                        after: scene.after,
+                        bound: &bound,
+                    };
+                    // The checked model bounds the sum (plan 0166).
+                    total += self.int(&self.expression(body, &inner));
+                }
+                singleton(Atom::Int(total))
+            }
             Expr::If(condition, yes, no) => {
                 let branch = if self.formula(condition, scene) {
                     yes
@@ -1015,7 +1030,7 @@ pub fn enumerable(model: &Model) -> Result<(), String> {
 const MAX_BINDINGS: u128 = 1 << 24;
 
 /// How many atomic conditions one evaluation of `formula` tests: one per
-/// comparison, multiplied by the size of every enclosing quantifier or
+/// comparison, multiplied by the size of every enclosing quantifier, sum or
 /// selection, and summed over the parts of a connective.
 fn formula_bindings(universe: &Universe<'_>, formula: &Formula) -> u128 {
     let expr = |e: &Expr| expression_bindings(universe, e);
@@ -1050,6 +1065,9 @@ fn expression_bindings(universe: &Universe<'_>, expression: &Expr) -> u128 {
         Expr::Name(_) | Expr::None | Expr::Literal(_) => 0,
         Expr::Select(_, sort, predicate) => (universe.size(sort) as u128)
             .saturating_mul(formula_bindings(universe, predicate).max(1)),
+        // The domain is evaluated once; the body once per atom of its sort.
+        Expr::Sum(_, sort, domain, body) => expr(domain)
+            .saturating_add((universe.size(sort) as u128).saturating_mul(expr(body).max(1))),
         Expr::If(condition, then, otherwise) => formula_bindings(universe, condition)
             .saturating_add(expr(then))
             .saturating_add(expr(otherwise)),
