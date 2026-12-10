@@ -4,6 +4,20 @@
 
 [設計と評価](design.md)に、変更ごとのゴールと意味の証拠を採用判断につなげる規則を記載する。
 
+## `scope steps` を深さの上限にする（#246）
+
+書きたいモデル: 上限のない整数のカウンタ（`var n: one Nat`、`update { n = n + 1 }`）に `scope Int = 0..2, steps = 3` を付け、3つの状態の範囲で `invariant NonNeg { n >= 0 }` を確かめる。これまで `steps` は SAT だけが読み、SAT は整数を扱わない。参照評価器・explicit・rprob は状態が範囲を外れて `unknown`（`scope_exit`）になり、どの検査器からも答えが出なかった。Quint の `--max-steps` や TLC の `-depth` は、上限までの範囲で違反がないことを答える。
+
+ユーザーの判断（2026-12-10）: `steps` を参照評価器・explicit・rprob でも深さの上限にする。上限の内側で範囲外の状態も違反もなければ `holds`（`bounded`、`steps: N`）。上限より前に終わる探索は `complete` のまま。上限の内側で範囲を外れれば `unknown` のまま。
+
+比較した案: (a) `steps` を常に固い上限にする（TLC の `-depth` と同じ）。(b) まず全状態を探し、`unknown` に終わったときだけ上限で答え直す。例・仕様・fixture の224ファイルが SAT のために `steps` を書いており、(a) では、到達できる状態の深さが `steps` を超えるモデルの `complete` の答えと、`steps` より深い反例が `bounded` に変わる。(b) は `complete` に決まる答えを変えず、ユーザーの判断の3つの条件も満たすので、(b) を採った。
+
+判断の基準: `bounded` の `holds`・`unreachable` は、初期状態を含む N 個までの状態のすべてが整数の範囲と宣言を守り、すべてを予算内に調べたときだけ出す。予算切れ・範囲外・宣言違反が上限の内側にあれば、元の `unknown` と `diagnostics` を返す。時相の問いは実行全体の性質なので、上限の内側だけでは答えない。`bounded` の答えは確定した判定ではなく、`expect` の合否にも数えない（SAT の `bounded` と同じ）。検査器の宣言（`supports`）は `complete` のままにし、答えの `coverage` がモデル自身の `steps` の `bounded` であることだけを許す。
+
+各検査器の扱い: 参照評価器と rprob は、上限の最後の段の状態を展開しない探索をもう一度行う（`analyze_actions_within`、`analyze_safety_within`）。explicit（rtlc）は探索が逐次の幅優先なので、予算切れで止まった探索の到達深さから、違反のない段数を読む。`Scope` と `Declarations` の補助検査は、上限の答えのためには rtlc の深さの上限 `steps - 1` で走らせ、全状態の再探索を避ける。
+
+確認した結果: 上のカウンタで3つの検査器が `NonNeg`・遷移の性質・`Declarations` に `holds`、到達しない条件に `unreachable`（いずれも `bounded`、`steps: 3`）を返した。`steps = 4` では範囲外の状態が上限に入り `unknown`（`scope_exit`）、上限の外の反例は `violated`（`complete`）、上限の前に終わる探索は `complete`、上限の内側の宣言違反は `unknown`、時相の問いは `unknown` のまま。[回帰試験](../idealis-check/tests/depth_bound.rs)
+
 ## 集合の上の和 `sum(x: S | e)`（0166）
 
 書きたいモデル: 月ごとの金額 `rel amount: Month -> one Nat` と支払済みの月 `var paid: set Month` から、`invariant { sum(m: paid | m.amount) <= 7 }` や `total = total + sum(m: pending | m.amount)` を書く。現行構文では、月ごとに `(if { M1 in paid } then 1 else 0) + …` と手で展開するしかなく、月を足すたびに式が伸びる。TLA+ の再帰的な和や Quint の `fold` で書いた既存のモデルを、形を変えずに移せない。

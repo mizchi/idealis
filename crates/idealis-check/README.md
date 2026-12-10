@@ -30,12 +30,12 @@ One entry point for the questions of an [rmodel](../idealis-model) model: its
 multiplicity check. Each registered checker declares, per question, whether
 it answers completely, within a bound, or not at all:
 
-| checker     | answers                                                           | coverage                                                                                                                                                 |
-| ----------- | ----------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `reference` | the reference evaluator, the semantics' source of truth           | complete, when every relation without a fixed initial value has at most 20 possible tuples and no formula tests more than 2^24 conditions per evaluation |
-| `explicit`  | rtlc on the TLA+ lowering                                         | complete                                                                                                                                                 |
-| `sat`       | ralloy's SAT on the Alloy lowering                                | bounded by the model's `steps`                                                                                                                           |
-| `rprob`     | bitset search for finite state, transition and temporal questions | complete within its supported model sizes and expressions                                                                                                |
+| checker     | answers                                                           | coverage                                                                                                                                                                                  |
+| ----------- | ----------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `reference` | the reference evaluator, the semantics' source of truth           | complete, when every relation without a fixed initial value has at most 20 possible tuples and no formula tests more than 2^24 conditions per evaluation; else bounded by `steps` (below) |
+| `explicit`  | rtlc on the TLA+ lowering                                         | complete; else bounded by `steps` (below)                                                                                                                                                 |
+| `sat`       | ralloy's SAT on the Alloy lowering                                | bounded by the model's `steps`                                                                                                                                                            |
+| `rprob`     | bitset search for finite state, transition and temporal questions | complete within its supported model sizes and expressions; else bounded by `steps` (below)                                                                                                |
 
 ```sh
 idealis-check --help                          # inputs, commands, and generation targets
@@ -52,6 +52,23 @@ a proof, `empty` is not a pass, and `unknown` is never read as either. The
 command exits 1 when two definite answers disagree.
 The SAT bound counts the initial state. A violation after eight operations
 requires `scope steps = 9` to fall within the bound.
+
+The reference, explicit and rprob checkers search every reachable state
+first, and `steps` does not change an answer that search settles: a
+witness deeper than `steps` is still `violated` or `reachable` with
+complete coverage. When the search ends `unknown` (a state leaves the
+integer scope, an update breaks a declaration, or the budget runs out),
+a model with `scope steps = N` is answered again over the traces of at
+most N states. `holds` or `unreachable` then comes with
+`{"kind":"bounded","steps":N}`, and only when every state within the
+bound stays in the integer scope and keeps its declarations, and the
+search examined all of them within the budget; otherwise the answer stays
+`unknown` with its diagnostics. This applies to invariants, reachability,
+transition properties and `Declarations`. Temporal properties are about
+whole runs, so a prefix does not answer them: they keep their complete
+answer or `unknown`. The bounded fallback is not a `definite` answer, so
+it neither fails an expectation nor passes one (exit 3 when no answer is
+definite). `--sat-steps N` replaces `steps` for this bound too.
 
 Rust hosts can call `idealis_check::check_with` with an ordered slice of
 `&dyn Checker` values. Include the built-in checkers you want or supply

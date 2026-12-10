@@ -32,7 +32,9 @@ pub enum Kind {
 pub enum Coverage {
     /// Every reachable state of every configuration.
     Complete,
-    /// Traces with at most `steps` states, including the initial state.
+    /// Traces with at most `steps` states, including the initial state:
+    /// SAT's trace bound, or the depth bound a complete checker falls back
+    /// to when its search does not finish (issue #246).
     Bounded { steps: usize },
 }
 
@@ -357,7 +359,7 @@ pub fn check_with(
         .iter()
         .map(|&(checker, coverage)| {
             let answer = checker.answer(model, &question, budget);
-            validate_answer(checker, &question, coverage, answer)
+            validate_answer(model, checker, &question, coverage, answer)
         })
         .collect();
     let disagreement = answers
@@ -377,14 +379,23 @@ pub fn check_with(
 }
 
 fn validate_answer(
+    model: &idealis_model::Model,
     checker: &dyn Checker,
     question: &Question,
     coverage: Coverage,
     answer: Answer,
 ) -> Answer {
+    // A checker that declares complete coverage may fall back to the model's
+    // depth bound when its complete search does not finish (issue #246).
+    let fallback = coverage == Coverage::Complete
+        && question.kind != Kind::Temporal
+        && model
+            .scope
+            .steps
+            .is_some_and(|steps| answer.coverage == Coverage::Bounded { steps });
     let problem = if answer.question != question.name || answer.checker != checker.name() {
         "answer identifies a different checker or question"
-    } else if answer.coverage != coverage {
+    } else if answer.coverage != coverage && !fallback {
         "answer coverage differs from declared support"
     } else if match answer.verdict {
         Verdict::Reachable | Verdict::Unreachable => question.kind != Kind::Reachable,
@@ -392,7 +403,7 @@ fn validate_answer(
         _ => false,
     } {
         "answer verdict does not fit the question"
-    } else if let Coverage::Bounded { steps } = coverage
+    } else if let Coverage::Bounded { steps } = answer.coverage
         && matches!(answer.verdict, Verdict::Reachable | Verdict::Violated)
         && answer.depth.is_some_and(|depth| depth >= steps)
     {
