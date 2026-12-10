@@ -368,6 +368,9 @@ pub struct Model {
     pub expectations: BTreeMap<String, Expectation>,
     /// Business rules written around their properties (plan 0164).
     pub rules: Vec<specification::ModelRule>,
+    /// Members that several enums declare, with each enum's internal name
+    /// (plan 0166), so predicates checked later resolve them like the source.
+    pub shared_members: BTreeMap<String, Vec<(String, String)>>,
 }
 impl Model {
     /// The verdict expected of a property: its `expect`, or the default for
@@ -1194,6 +1197,7 @@ impl Parser {
             },
             expectations: BTreeMap::new(),
             rules: Vec::new(),
+            shared_members: BTreeMap::new(),
         };
         let mut scoped = false;
         let mut open_rule: Option<specification::OpenRule> = None;
@@ -2637,8 +2641,77 @@ struct Checker<'a> {
     expanded_binders: Option<BTreeMap<String, String>>,
     read_location: Option<ReadLocation<'a>>,
     operand_error: &'a Cell<Option<usize>>,
+    /// Members declared by several enums, resolved by the expected type.
+    shared: &'a SharedMembers,
 }
+
+/// An enum member name declared by more than one enum (plan 0166), with
+/// each enum and the internal name its member gets in the checked model.
+type SharedMembers = BTreeMap<String, Vec<(String, String)>>;
+
 impl Checker<'_> {
+    /// The enums a member name shared by several enums may mean, unless a
+    /// parameter, quantifier or binding of that name hides it.
+    fn shared_member(&self, expression: &Expr, bound: &Bound) -> Option<&[(String, String)]> {
+        let Expr::Name(name) = expression else {
+            return None;
+        };
+        if bound.contains_key(name) || self.binding(name).is_some() {
+            return None;
+        }
+        self.shared.get(name).map(Vec::as_slice)
+    }
+
+    fn ambiguous_member(name: &str, owners: &[(String, String)], expected: &Type) -> Error {
+        let owners: Vec<&str> = owners.iter().map(|(owner, _)| owner.as_str()).collect();
+        let context = match expected {
+            Type::Any => "the expected type is not known here".to_owned(),
+            _ => format!("the expected type is {}", expected.describe()),
+        };
+        Error::kind(format!(
+            "{name} is a member of both {}, and {context}. Use {name} where a value of one of these enums is expected: compare it with, assign it to, or pass it as a value of that enum",
+            owners.join(" and ")
+        ))
+    }
+
+    /// Checks an expression whose type the context expects. A member name
+    /// shared by several enums means the member of the one enum that fits
+    /// (plan 0166); other expressions are checked as usual.
+    fn expecting(
+        &self,
+        expression: &mut Expr,
+        expected: &Type,
+        bound: &Bound,
+        vars: bool,
+    ) -> Result<Type, Error> {
+        if let Some(owners) = self.shared_member(expression, bound) {
+            let fitting: Vec<&(String, String)> = owners
+                .iter()
+                .filter(|(owner, _)| {
+                    matches!(expected, Type::Set(sort) if self.model.subsort(owner, sort))
+                })
+                .collect();
+            let Expr::Name(name) = expression else {
+                unreachable!("a shared member is a name")
+            };
+            if let [(owner, internal)] = fitting.as_slice() {
+                name.clone_from(internal);
+                return Ok(Type::Set(owner.clone()));
+            }
+            return Err(Self::ambiguous_member(name, owners, expected));
+        }
+        if !matches!(expected, Type::Any)
+            && let Expr::If(condition, yes, no) = expression
+        {
+            let mut branch = self.clone();
+            branch.guard(condition, bound, vars)?;
+            let yes = branch.expecting(yes, expected, bound, vars)?;
+            let no = self.expecting(no, expected, bound, vars)?;
+            return self.same(yes, no, "conditional branches");
+        }
+        self.expression(expression, bound, vars)
+    }
+
     fn binding(&self, name: &str) -> Option<(&BindingValue, &Cell<usize>, BindingSite)> {
         [
             self.local_bindings,
@@ -2951,8 +3024,9 @@ impl Checker<'_> {
         bound: &Bound,
         vars: bool,
     ) -> Result<(), Error> {
-        let ty = self.expression(expression, bound, vars)?;
-        if !self.fits_storage(&ty, &Type::Set(sort.into())) || !self.singular(expression, bound) {
+        let expected = Type::Set(sort.into());
+        let ty = self.expecting(expression, &expected, bound, vars)?;
+        if !self.fits_storage(&ty, &expected) || !self.singular(expression, bound) {
             return Err(Error::kind(format!("expected one {sort}")));
         }
         Ok(())
@@ -2984,8 +3058,14 @@ impl Checker<'_> {
             Expr::If(condition, yes, no) => {
                 let mut branch = self.clone();
                 branch.guard(condition, bound, vars)?;
-                let yes = branch.expression(yes, bound, vars)?;
-                let no = self.expression(no, bound, vars)?;
+                let (yes, no) = if self.shared_member(yes, bound).is_some() {
+                    let no = self.expression(no, bound, vars)?;
+                    (branch.expecting(yes, &no, bound, vars)?, no)
+                } else {
+                    let yes = branch.expression(yes, bound, vars)?;
+                    let no = self.expecting(no, &yes, bound, vars)?;
+                    (yes, no)
+                };
                 self.same(yes, no, "conditional branches")?
             }
             Expr::Select(variable, sort, predicate) => {
@@ -3191,7 +3271,7 @@ impl Checker<'_> {
                     )));
                 }
                 for (value, (field, sort)) in values.iter_mut().zip(&record.fields) {
-                    let found = self.expression(value, bound, vars)?;
+                    let found = self.expecting(value, &Type::Set(sort.clone()), bound, vars)?;
                     if !self.fits_storage(&found, &Type::Set(sort.clone()))
                         || !self.singular(value, bound)
                     {
@@ -3235,6 +3315,8 @@ impl Checker<'_> {
                     .expression(expression, bound, vars);
                 } else if let Some(sort) = bound.get(name) {
                     Type::Set(sort.clone())
+                } else if let Some(owners) = self.shared.get(name.as_str()) {
+                    return Err(Self::ambiguous_member(name, owners, &Type::Any));
                 } else if self.model.is_value(name) {
                     return Err(Error::kind(format!(
                         "{name} is a sort of values, not a set to use in an expression"
@@ -3258,8 +3340,23 @@ impl Checker<'_> {
                 }
             }
             Expr::Binary(operator, left_expression, right_expression) => {
-                let left = self.expression(left_expression, bound, vars)?;
-                if *operator == SetOp::Join
+                // A shared enum member takes its enum from the other operand.
+                let mut right_first = None;
+                let left = if self.shared_member(left_expression, bound).is_some() {
+                    let right = self.expression(right_expression, bound, vars)?;
+                    let expected = match (*operator, &right) {
+                        (SetOp::Join, Type::Pair(from, _)) => Type::Set(from.clone()),
+                        (SetOp::Join | SetOp::Product, _) => Type::Any,
+                        (_, right) => right.clone(),
+                    };
+                    let left = self.expecting(left_expression, &expected, bound, vars)?;
+                    right_first = Some(right);
+                    left
+                } else {
+                    self.expression(left_expression, bound, vars)?
+                };
+                if right_first.is_none()
+                    && *operator == SetOp::Join
                     && let Expr::Name(field) = right_expression.as_ref()
                     && let Some(projected) = self.field_projection(&left, field, bound)
                 {
@@ -3267,7 +3364,18 @@ impl Checker<'_> {
                     *expression = Expr::Field(Box::new(receiver), field.clone());
                     return Ok(projected);
                 }
-                let right = self.expression(right_expression, bound, vars)?;
+                let right = match right_first {
+                    Some(right) => right,
+                    None => {
+                        let expected = match (*operator, &left) {
+                            (SetOp::Join, Type::Pair(_, to)) => Type::Set(to.clone()),
+                            (SetOp::WithoutKeys, Type::Pair(from, _)) => Type::Set(from.clone()),
+                            (SetOp::Join | SetOp::Product, _) => Type::Any,
+                            (_, left) => left.clone(),
+                        };
+                        self.expecting(right_expression, &expected, bound, vars)?
+                    }
+                };
                 // `+`, `-` and `*` between integers are arithmetic (plan 0103).
                 let arith = match operator {
                     SetOp::Union => Some(Arith::Add),
@@ -3364,6 +3472,7 @@ impl Checker<'_> {
                 && self.binding(field).is_none()
                 && !self.sigs.contains(field)
                 && self.model.member(field).is_none()
+                && !self.shared.contains_key(field)
                 && self.model.relation(field).is_none()
                 && self.model.field(field).is_some())
             .then_some(Type::Any),
@@ -3375,14 +3484,21 @@ impl Checker<'_> {
             Formula::Compare(operator, left, right) => {
                 let truth = *operator == Compare::Equal
                     && matches!(right, Expr::Name(name) if name == "true");
-                let left = self.expression(left, bound, vars)?;
-                if truth && left != Type::Set(BOOL.to_owned()) {
-                    return Err(Error::kind(format!(
-                        "expected a comparison, or an expression of Bool; got {}",
-                        left.describe()
-                    )));
-                }
-                let right = self.expression(right, bound, vars)?;
+                // A shared enum member takes its enum from the other side.
+                let (left, right) = if self.shared_member(left, bound).is_some() {
+                    let right = self.expression(right, bound, vars)?;
+                    (self.expecting(left, &right, bound, vars)?, right)
+                } else {
+                    let left = self.expression(left, bound, vars)?;
+                    if truth && left != Type::Set(BOOL.to_owned()) {
+                        return Err(Error::kind(format!(
+                            "expected a comparison, or an expression of Bool; got {}",
+                            left.describe()
+                        )));
+                    }
+                    let right = self.expecting(right, &left, bound, vars)?;
+                    (left, right)
+                };
                 self.same(left, right, "comparison")?;
             }
             Formula::Ints(_, left, right) => {
@@ -3502,6 +3618,7 @@ impl Checker<'_> {
             || self.binding(name).is_some()
             || self.sigs.contains(name)
             || self.model.member(name).is_some()
+            || self.shared.contains_key(name)
             || self.model.relation(name).is_some()
         {
             return Err(Error::kind(format!("{name} shadows another name")));
@@ -3536,6 +3653,10 @@ pub(crate) fn parse(
         records: BTreeMap::new(),
         newtypes: BTreeSet::new(),
     };
+    // A record literal may name a record declared later in the text, such
+    // as one from a file that the composition places after its importer
+    // (plan 0166).
+    (parser.records, parser.newtypes) = declared_records(&parser.tokens);
     let mut model = parser.model().map_err(|error| ParseDiagnostic {
         error,
         offset: Some(
@@ -3579,6 +3700,60 @@ pub(crate) fn parse(
 }
 
 /// Parse an observation predicate in the same environment as an action-scoped transition.
+/// The records a source declares, by name with their field names, and its
+/// newtypes. The parser reads a record literal only for a known record name;
+/// collecting them before parsing lets a literal come before its declaration.
+/// Malformed declarations are skipped here and reported by the parser.
+fn declared_records(tokens: &[String]) -> (BTreeMap<String, Vec<String>>, BTreeSet<String>) {
+    let mut records = BTreeMap::new();
+    let mut newtypes = BTreeSet::new();
+    let token = |index: usize| tokens.get(index).map_or("", String::as_str);
+    for (index, keyword) in tokens.iter().enumerate() {
+        let data = match keyword.as_str() {
+            "record" => false,
+            "data" => true,
+            _ => continue,
+        };
+        let mut cursor = index + 1;
+        if token(cursor) == "#" {
+            cursor += 1;
+        }
+        let name = token(cursor);
+        if name.is_empty() || KEYWORDS.contains(&name) {
+            continue;
+        }
+        cursor += 1;
+        if data {
+            if token(cursor) != "=" {
+                continue;
+            }
+            cursor += 1;
+            if token(cursor) != "{" {
+                newtypes.insert(name.to_owned());
+                records.insert(name.to_owned(), vec!["value".to_owned()]);
+                continue;
+            }
+        }
+        if token(cursor) != "{" {
+            continue;
+        }
+        let mut fields = Vec::new();
+        cursor += 1;
+        // Fields are flat, so a `{` starts the next declaration: stopping
+        // there keeps unclosed declarations from rescanning the rest.
+        while !matches!(token(cursor), "}" | "{" | "") {
+            if token(cursor + 1) == ":" {
+                fields.push(token(cursor).to_owned());
+                cursor += 2;
+            } else {
+                cursor += 1;
+            }
+        }
+        records.entry(name.to_owned()).or_insert(fields);
+    }
+    (records, newtypes)
+}
+
 pub fn transition_predicate(
     model: &Model,
     action: &Action,
@@ -3614,6 +3789,15 @@ pub fn transition_predicate(
             .map(|record| record.name.clone())
             .collect(),
     };
+    if let Some(internal) = model
+        .shared_members
+        .values()
+        .flatten()
+        .map(|(_, internal)| internal)
+        .find(|internal| parser.tokens.contains(internal))
+    {
+        return Err(Error::kind(format!("unknown name {internal}")));
+    }
     let mut formula = parser.formula()?;
     if parser.position != parser.tokens.len() {
         return Err(Error::syntax(format!(
@@ -3660,6 +3844,7 @@ pub fn transition_predicate(
         expanded_binders: None,
         read_location: None,
         operand_error: &parser.locations.operand_error,
+        shared: &model.shared_members,
     };
     checker.formula(&mut formula, &action.params.iter().cloned().collect(), true)?;
     inspect_formula(&formula, &mut 0, 0, &mut BTreeSet::new()).map_err(|_| {
@@ -3886,10 +4071,21 @@ fn check(
     locations: &mut Locations,
     state_reads: Option<&StateReads>,
 ) -> Result<(), Error> {
+    let shared = shared_members(model, source_calls)?;
+    if !shared.is_empty() {
+        model.shared_members = shared.clone();
+    }
     // The checker reads a snapshot and rewrites arithmetic in the model.
     let snapshot = model.clone();
     let has_derivations = !model.derivations.is_empty();
-    check_in(&snapshot, model, source_calls, locations, state_reads)?;
+    check_in(
+        &snapshot,
+        model,
+        source_calls,
+        locations,
+        state_reads,
+        &shared,
+    )?;
     locations.current.set(None);
     if has_derivations {
         inspect_tree(model)
@@ -3898,12 +4094,68 @@ fn check(
     crate::numeric::validate(model, i64::MIN..=i64::MAX)
 }
 
+/// Gives each member that several enums declare an internal name per enum,
+/// `Enum_Member`, so every atom keeps one name in the checked model and in
+/// every lowering. A use of the shared name is resolved by its expected
+/// type. A source may not write an internal name itself.
+fn shared_members(model: &mut Model, source_calls: bool) -> Result<SharedMembers, Error> {
+    let mut owners: BTreeMap<&str, Vec<&str>> = BTreeMap::new();
+    for (enumeration, members) in &model.enums {
+        for member in members {
+            let enums = owners.entry(member).or_default();
+            if enums.contains(&enumeration.as_str()) {
+                return Err(Error::kind(format!("duplicate name {member}")));
+            }
+            enums.push(enumeration);
+        }
+    }
+    let shared: SharedMembers = owners
+        .into_iter()
+        .filter(|(_, enums)| enums.len() > 1)
+        .map(|(member, enums)| {
+            let internal = enums
+                .into_iter()
+                .map(|enumeration| (enumeration.to_owned(), format!("{enumeration}_{member}")))
+                .collect();
+            (member.to_owned(), internal)
+        })
+        .collect();
+    if shared.is_empty() {
+        return Ok(shared);
+    }
+    if source_calls {
+        let written = inspect_tree(model)?;
+        if let Some(name) = shared
+            .values()
+            .flatten()
+            .map(|(_, internal)| internal)
+            .find(|internal| written.contains(*internal))
+        {
+            return Err(Error::kind(format!("unknown name {name}")));
+        }
+    }
+    for (enumeration, members) in &mut model.enums {
+        for member in members {
+            if let Some(internal) = shared.get(member.as_str()) {
+                *member = internal
+                    .iter()
+                    .find(|(owner, _)| owner == enumeration)
+                    .expect("the enum declares the member")
+                    .1
+                    .clone();
+            }
+        }
+    }
+    Ok(shared)
+}
+
 fn check_in(
     model: &Model,
     target: &mut Model,
     source_calls: bool,
     locations: &mut Locations,
     state_reads: Option<&StateReads>,
+    shared: &SharedMembers,
 ) -> Result<(), Error> {
     let definitions = std::mem::take(&mut target.derivations);
     let mut names = BTreeSet::new();
@@ -3931,9 +4183,20 @@ fn check_in(
         .chain(model.temporal.iter().map(|check| &check.name))
         .chain(model.transitions.iter().map(|check| &check.name))
         .chain(definitions.iter().map(|(name, _)| name))
+        .chain(shared.keys())
     {
         locations.enter(name);
         if !names.insert(name.as_str()) {
+            if let Some((member, owners)) = shared
+                .iter()
+                .find(|(_, owners)| owners.iter().any(|(_, internal)| internal == name))
+            {
+                let owners: Vec<&str> = owners.iter().map(|(owner, _)| owner.as_str()).collect();
+                return Err(Error::kind(format!(
+                    "duplicate name {name}: {} share the member {member}, which uses {name} as an internal name; rename the declaration {name}",
+                    owners.join(" and ")
+                )));
+            }
             return Err(Error::kind(format!("duplicate name {name}")));
         }
         if numeric_sort(name) || name == crate::SCOPE {
@@ -4102,8 +4365,11 @@ fn check_in(
                 (to, *mult)
             }
         };
-        let integer_set = matches!(&relation.shape, Shape::Unary { sig, .. } if numeric_sort(sig));
-        if model.is_value(target) && !integer_set && !matches!(mult, Mult::One | Mult::Lone) {
+        // A unary relation may hold a set of values: integers, records,
+        // sequences or variants (plan 0166). A binary relation maps each
+        // atom to one or lone value.
+        let unary = matches!(&relation.shape, Shape::Unary { .. });
+        if model.is_value(target) && !unary && !matches!(mult, Mult::One | Mult::Lone) {
             return Err(Error::kind(format!(
                 "{}: a relation to {target} holds one or lone value, not a set",
                 relation.name
@@ -4126,6 +4392,7 @@ fn check_in(
             reads,
         }),
         operand_error: &locations.operand_error,
+        shared,
     };
     let none = Bound::new();
     for (name, mut expression) in definitions {
@@ -4288,8 +4555,8 @@ fn check_in(
                     action.name
                 )));
             }
-            let value = checker.expression(value, &bound, true)?;
             let expected = Checker::shape(&relation.shape);
+            let value = checker.expecting(value, &expected, &bound, true)?;
             if !checker.fits_storage(&value, &expected) {
                 let what = if value.arity() == expected.arity() {
                     format!(

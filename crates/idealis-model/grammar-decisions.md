@@ -2084,6 +2084,37 @@ Idealis の構造値を保持する宣言は `one` と `lone` を使う。この
 
 生成 IR からの rprob の経路は、ソースから得た参照の経路と JSON が一致した。SQLite の削除をキーで絞ると他方のチェックポイントは残り、削除条件を外すと3手目で差分が出た。保存した ITF からも再現した。[SQLite の実行試験](../../tests/model-patterns/worker-checkpoints.test.ts)
 
+## 既存の TLA+ / Quint モデルの形を曲げずに書く（0166 PR 1）
+
+既存の TLA+ と Quint のモデルを `.ideal` に書き直すと、idealis の制限のためにモデルの形を変える箇所が残った。構文を変えずに直せる4件を直した。どれも先に失敗する試験を書き、失敗を確認してから直した。[回帰試験](../idealis-check/tests/model_gaps.rs)
+
+### 値の集合を状態と設定に持つ
+
+`var items: set Key`（`variant Key = ImpKey | Imp(Nat)`）と `rel allowed: set Event`（`record Event { … }`）を受け付ける。以前は単項の関係でも整数以外の値には `one` か `lone` を求め、`a relation to Key holds one or lone value, not a set` を返していた。値の集合は整数の集合と同じく有限の値域の部分集合で、和・差・所属・`#` は個体の集合と同じ式で書く。
+
+参照評価器・explicit・rprob が答える。SAT は値を扱わないので、従来の理由（`integer values: Alloy integers wrap at their bit width`、`records: no Alloy lowering of value semantics`、`sequences and payload variants have no Alloy lowering`）で `unsupported` を返す。IR を往復しても判定は変わらない。個体から値の集合への二項関係（`Run -> set Key`）は、引き続き型エラーとする。値の行を複数持つ格納は rprob の符号化と explicit の値域を広げる別の課題になるため。
+
+### 取り込んだレコードをリテラルで作る
+
+`import { Event } from "./types.ideal"` や `import "./types.ideal"` の後で、`Event { op: 1, who: 0 }` が `expected a name, got "{"` になった。合成はファイルの断片を結合するとき、取り込む側を先に置く。パーサーはリテラルを読む時点で宣言済みのレコードだけを知っていた。パーサーは読み始める前に、トークン列から `record` と `data` の宣言名とフィールド名を集める。宣言より前に書いたリテラルも、同じファイルのリテラルと同じ扱いになる。`export model` の部品の中のリテラルは、部品の断片が結合の最後に来るため以前から読めた。試験では回帰の確認として残す。
+
+### 全原子を固定した関係を値として固定する
+
+`rel seq: Run -> one Nat` と `fact { R1.seq = 1, R2.seq = 2, R3.seq = 3 }`（`scope Int = 0..12`）は、60 秒以内に終わらなかった。検査器は `Run × Int` の全部分集合を列挙してから `fact` で絞っていた。`enum` から始まる二項関係で、すべてのメンバー `A` に `A.r = e`（`e` は閉じた式）があれば、`r` を `A -> e` の和に固定する。`all x: S | x.r = e` を `S -> e` として固定した 0165 と同じ扱いで、`init` の同じ形にも適用する。固定は候補の選び方を変えるだけなので、`fact` と `init` は従来どおり検査する。同じメンバーを別の値に固定する矛盾は、設定なし（`empty`）のまま。一部のメンバーだけを固定した場合は、従来どおり列挙する。シグネチャの個体は名前で書けないため、全原子を名前で固定できるのは `enum` だけ。
+
+変更後は、このモデルの参照評価器・explicit・rprob の判定が `--checker all` で1秒未満に返る。SAT は整数を扱わない理由で `unsupported` を返す。
+
+### 二つの enum に同じメンバー名を使う
+
+`enum Parent = Waiting | Done` と `enum Child = Running | Done` は `duplicate name Done` だった。TLA+ では文字列の値を複数の集合に入れるのが普通で、書き直すたびに片方の名前を変える必要があった。二つ以上の `enum` が宣言したメンバー名を許し、各使用箇所の期待する型で解決する。
+
+- 期待する型が決まる箇所: 比較と所属の他方の辺（`p = Done`、`Done in finished`、量化変数との比較）、代入先の変数、レコードのフィールド、variant のペイロード、列の要素、集合演算の他方、join の関係の定義域、`if` の他方の分岐。
+- 期待する型に合う `enum` が一つでないとき（`some Done`、和の型で両方が当てはまる場合など）は型エラーにする。エラーには両方の `enum` 名を出し、どちらかの値を期待する場所（比較・代入・引数）に書くよう案内する。`Parent.Done` のような新しい修飾の構文は作らない。
+- 検査済みモデルでは、共有したメンバーを `Parent_Done`・`Child_Done` という内部名の個体にする。原子の名前が一意のまま残るので、参照評価器・explicit・SAT・rprob、IR、各言語の生成コードを変えずに済む。反例や生成コードにはこの内部名が出る。ソースに内部名を直接書くと `unknown name` にする。内部名がほかの宣言と衝突した場合は、衝突した宣言の改名を促す `duplicate name` にする。
+- メンバー名がシグネチャや関係など `enum` のメンバー以外の名前と重なる場合は、従来どおり `duplicate name`。量化変数や引数でこの名前を隠すことはできない（`shadows another name`）。
+
+4つの検査器がこのモデルに答え、IR を往復しても判定は変わらない。
+
 ## モデルソースの説明
 
 モデルとコンポーネント本体の説明は、その `.ideal` ソースに `description = { en: """...""", ja: "..." }` と書く。言語マップと複数行文字列は既存の `entity` の説明と同じ構文を使う。合成時は宣言位置から元のファイルに戻し、同じコンポーネントを複数インスタンス化しても本文を共有できる。検査器に渡す IR は説明を持たせず、ソースを表示するツールには `source-view` で IR と説明を並べて返す。
