@@ -173,14 +173,14 @@ config naive  { atomic = false, cap = 1, scope Handler = 2, Int = 0..3 } expect 
 config atomic { atomic = true,  cap = 1, scope Handler = 2, Int = 0..3 }
 ```
 
-| 書くもの                             | 意味                                                                                                                                                                                      |
-| ------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `rel = 値`                           | `rel` の値を固定する（`fact` と同じ意味）。値は閉じた式。候補を列挙せずに束縛する。`var` や `rel` でない名前は誤り                                                                        |
-| `R1.seq = 1, R2.seq = 2, R3.seq = 3` | 列挙型から始まる二項の `rel` をメンバーごとに固定する。`seq = R1 -> 1 + R2 -> 2 + R3 -> 3` と同じ。すべてのメンバーを書く                                                                 |
-| `scope …`                            | 固定の後に書く。モデルの `scope` を丸ごと置き換える（個体数、`Int`、`steps`）。書かない構成はモデルの `scope` を使う。構成があるとモデルの `scope` 行は省ける。必要な個体数がなければ誤り |
-| `expect { 性質 判定, … }`            | その構成だけ性質の期待を上書きする。ほかの構成は性質自身の `expect`（なければ既定）。構成のモデルでは部品の性質も `east.Inv` で書ける                                                     |
+| 書くもの                             | 意味                                                                                                                                                                                               |
+| ------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `rel = 値`                           | `rel` の値を固定する（`fact` と同じ意味）。値は閉じた式（リテラル、メンバー、sort と演算子。`if`・`select`・`sum`・`rel` の名前は誤り）。候補を列挙せずに束縛する。`var` や `rel` でない名前は誤り |
+| `R1.seq = 1, R2.seq = 2, R3.seq = 3` | 列挙型から始まる二項の `rel` をメンバーごとに固定する。`seq = R1 -> 1 + R2 -> 2 + R3 -> 3` と同じ。すべてのメンバーを書く。二つの enum が共有するメンバー名は、`rel` が始まる enum のものになる    |
+| `scope …`                            | 固定の後に書く。モデルの `scope` を丸ごと置き換える（個体数、`Int`、`steps`）。書かない構成はモデルの `scope` を使う。構成があるとモデルの `scope` 行は省ける。必要な個体数がなければ誤り          |
+| `expect { 性質 判定, … }`            | その構成だけ性質の期待を上書きする。ほかの構成は性質自身の `expect`（なければ既定）。構成のモデルでは部品の性質も `east.Inv` で書ける                                                              |
 
-`idealis-check model.ideal` はすべての構成を検査し、JSON の各問いに `config` を付ける。期待に反する構成が1つでもあれば終了コード1で、標準エラーに `構成: 性質: expected …` を書く。`--config 名前` で1つを選ぶ。`capabilities`・`witness`・`witness-step`・`dead-code`・`generate` は構成のあるモデルに `--config` が必要で、`generate ir --config 名前` は固定と範囲を反映した構成なしのモデルを出す（IR には構成を載せない）。ほかのコマンド（`coverage`、`deadlock`、`branches`、`explain`、`contracts`、`spec-check` など）は構成のあるモデルを受け付けない。構成を書かないモデルの JSON と終了コードは変わらない。[3つの構成の例](../../fixtures/configs/frequency-cap.ideal) · [構成のモデルの例](../../fixtures/configs/composition/system.ideal)
+`idealis-check model.ideal` はすべての構成を検査し、JSON の各問いに `config` を付ける。期待に反する構成が1つでもあれば終了コード1で、標準エラーに `構成: 性質: expected …` を書く。`--config 名前` で1つを選ぶ。`capabilities`・`witness`・`witness-step`・`dead-code`・`generate` は構成のあるモデルに `--config` が必要で、`generate ir --config 名前` は固定と範囲を反映した構成なしのモデルを出す（IR には構成を載せない）。`generate … rust --config 名前` の `conformance()` は選んだ構成を検査する。`generate` の `--public`・`branch-map`・`source-view`・`dictionary` は `--config` を取らず、構成のあるモデルも受け付けない。ほかのコマンド（`coverage`、`deadlock`、`branches`、`explain`、`contracts`、`spec-check` など）は構成のあるモデルを受け付けない。構成を書かないモデルの JSON と終了コードは変わらない。[3つの構成の例](../../fixtures/configs/frequency-cap.ideal) · [構成のモデルの例](../../fixtures/configs/composition/system.ideal)
 
 ### `scope steps` が効く検査器
 

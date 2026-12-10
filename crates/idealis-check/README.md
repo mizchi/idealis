@@ -212,7 +212,11 @@ expectations. Reports for a model without configs have no `config` field.
 `--config NAME` checks one config. `capabilities`, `witness`,
 `witness-step`, `dead-code` and `generate` require `--config` for a model
 with configs. `generate ir --config NAME` writes the config as a model
-without configs; the IR has no configs. Other commands refuse such a model.
+without configs; the IR has no configs. `generate … rust --config NAME`
+embeds the whole source, and its `conformance()` checks the selected config.
+`generate` does not take `--config` with `--public`, `branch-map`,
+`source-view` or `dictionary`; those targets, like the other commands, refuse
+a model with configs.
 
 ## See available checkers before searching
 

@@ -335,3 +335,119 @@ fn a_composition_pins_the_rels_behind_its_ports_and_restates_component_expectati
         "violated"
     );
 }
+
+// Review of #238.
+
+fn source(name: &str, text: &str) -> String {
+    let path = std::env::temp_dir().join(format!(
+        "idealis-configs-{}-{name}.ideal",
+        std::process::id()
+    ));
+    std::fs::write(&path, text).unwrap();
+    path.to_string_lossy().into_owned()
+}
+
+const SHARED: &str = "model Shared\n\
+    enum A = Same | AOnly\n\
+    enum B = Same | BOnly\n\
+    var x: one Bool\n\
+    init { x = false }\n\
+    behavior go() { update { x = true } }\n";
+
+#[test]
+fn a_pin_resolves_a_member_shared_by_two_enums() {
+    let path = source(
+        "shared-pin",
+        &format!(
+            "{SHARED}rel b: one B\n\
+             invariant IsSame {{ b = Same }}\n\
+             config same {{ b = Same }}\n\
+             config other {{ b = BOnly }} expect {{ IsSame violated }}\n"
+        ),
+    );
+    let (code, stdout, stderr) = run(&[&path, "--checker", "reference"]);
+    assert_eq!(code, Some(0), "{stderr}\n{stdout}");
+    let verdicts = verdicts(&stdout);
+    assert_eq!(
+        verdict_of(&verdicts, "same", "IsSame", "reference").0,
+        "holds"
+    );
+    assert_eq!(
+        verdict_of(&verdicts, "other", "IsSame", "reference").0,
+        "violated"
+    );
+}
+
+#[test]
+fn a_per_member_pin_takes_the_member_of_the_relation_source() {
+    let path = source(
+        "shared-member-pin",
+        &format!(
+            "{SHARED}rel r: B -> one Bool\n\
+             invariant SameIsTrue {{ Same.r = true }}\n\
+             config c {{ Same.r = true, BOnly.r = false }}\n"
+        ),
+    );
+    let (code, stdout, stderr) = run(&[&path, "--checker", "reference"]);
+    assert_eq!(code, Some(0), "{stderr}\n{stdout}");
+    assert_eq!(
+        verdict_of(&verdicts(&stdout), "c", "SameIsTrue", "reference").0,
+        "holds"
+    );
+}
+
+#[test]
+fn a_pin_cannot_name_an_internal_member() {
+    let path = source(
+        "internal-pin",
+        &format!("{SHARED}rel b: one B\ninvariant Ok {{ x = x }}\nconfig c {{ b = B_Same }}\n"),
+    );
+    let (code, _, stderr) = run(&[&path]);
+    assert_eq!(code, Some(2), "{stderr}");
+    assert!(stderr.contains("unknown name B_Same"), "{stderr}");
+}
+
+#[test]
+fn a_pin_that_cannot_be_a_fixed_value_is_an_error() {
+    let path = source(
+        "open-pin",
+        "model Open\n\
+         sig S\n\
+         rel r: S -> set S\n\
+         var x: one Bool\n\
+         init { x = false }\n\
+         behavior go() { update { x = true } }\n\
+         invariant Ok { x = x }\n\
+         config c { r = if { true } then S -> S else none, scope S = 7 }\n",
+    );
+    let (code, _, stderr) = run(&[&path]);
+    assert_eq!(code, Some(2), "{stderr}");
+    assert!(
+        stderr.contains("config c") && stderr.contains("fixed value"),
+        "{stderr}"
+    );
+    assert!(stderr.contains(":8:"), "{stderr}");
+}
+
+#[test]
+fn generated_rust_conformance_checks_the_selected_config() {
+    let (code, stdout, stderr) = run(&[
+        "generate",
+        &fixture("frequency-cap.ideal"),
+        "rust",
+        "--config",
+        "atomic",
+    ]);
+    assert_eq!(code, Some(0), "{stderr}");
+    assert!(
+        stdout.contains(".configured(\"atomic\")"),
+        "conformance must lower the embedded model to the selected config"
+    );
+    let plain_model = source(
+        "plain-rust",
+        "model Plain\nvar x: one Bool\ninit { x = false }\nbehavior go() { update { x = true } }\ninvariant Ok { x = x }\n",
+    );
+    let (code, plain, stderr) = run(&["generate", &plain_model, "rust"]);
+    assert_eq!(code, Some(0), "{stderr}");
+    assert!(!plain.contains(".configured("), "{plain}");
+}

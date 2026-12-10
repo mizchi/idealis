@@ -436,6 +436,35 @@ pub struct Model {
     pub shared_members: BTreeMap<String, Vec<(String, String)>>,
 }
 impl Model {
+    /// Whether a value can be evaluated before any relation is bound: the
+    /// values that `fact`, `init` and `config` pins fix without enumerating
+    /// candidates. `bound` names a quantified variable, which is not closed.
+    pub fn closed_value(&self, expression: &Expr, bound: Option<&str>) -> bool {
+        let closed = |expression| self.closed_value(expression, bound);
+        match expression {
+            Expr::None | Expr::Literal(_) => true,
+            Expr::Name(name) => self.relation(name).is_none() && bound != Some(name.as_str()),
+            Expr::Binary(_, left, right)
+            | Expr::Arith(_, left, right)
+            | Expr::Append(left, right)
+            | Expr::Take(left, right)
+            | Expr::RemoveAt(left, right)
+            | Expr::RemoveAll(left, right)
+            | Expr::ReachableFrom(left, right)
+            | Expr::Index(left, right) => closed(left) && closed(right),
+            Expr::Count(inner)
+            | Expr::Tail(inner)
+            | Expr::Keys(inner)
+            | Expr::Closure(inner)
+            | Expr::Length(inner)
+            | Expr::Elements(inner)
+            | Expr::Field(inner, _)
+            | Expr::Payload(inner, _) => closed(inner),
+            Expr::Record(_, fields) | Expr::Sequence(_, fields) => fields.iter().all(closed),
+            Expr::Variant(_, payload) => payload.as_deref().is_none_or(closed),
+            Expr::If(..) | Expr::Select(..) | Expr::Sum(..) | Expr::At(..) => false,
+        }
+    }
     /// The names of the check configurations, in source order.
     pub fn config_names(&self) -> impl Iterator<Item = &str> {
         self.configs.iter().map(|config| config.name.as_str())
@@ -4054,6 +4083,20 @@ fn prepare_configs(
 ) -> Result<Vec<PreparedConfig>, (Error, usize)> {
     let mut names = BTreeSet::new();
     let mut prepared = Vec::new();
+    // The model is not checked yet, so members shared by several enums still
+    // have their source names; checking gives them these internal names.
+    let mut owners: BTreeMap<&str, Vec<&str>> = BTreeMap::new();
+    for (enumeration, members) in &model.enums {
+        for member in members {
+            owners.entry(member).or_default().push(enumeration);
+        }
+    }
+    let internal_names: BTreeSet<String> = owners
+        .iter()
+        .filter(|(_, enums)| enums.len() > 1)
+        .flat_map(|(member, enums)| enums.iter().map(move |e| format!("{e}_{member}")))
+        .collect();
+    let shared = |member: &str| owners.get(member).is_some_and(|enums| enums.len() > 1);
     for config in raw {
         let name = config.name;
         let fail =
@@ -4081,6 +4124,11 @@ fn prepare_configs(
         let mut whole: Vec<(String, Expr, usize)> = Vec::new();
         let mut members: BTreeMap<String, (usize, BTreeMap<String, Expr>)> = BTreeMap::new();
         for (formula, at) in config.pins {
+            let mut written = BTreeSet::new();
+            inspect_formula(&formula, &mut 0, 0, &mut written).map_err(|error| (error, at))?;
+            if let Some(internal) = internal_names.iter().find(|name| written.contains(*name)) {
+                return Err(fail(at, format!("unknown name {internal}")));
+            }
             let (target, value) = match formula {
                 Formula::Compare(Compare::Equal, target, value) => (target, value),
                 Formula::Empty(target) => (target, Expr::None),
@@ -4103,9 +4151,15 @@ fn prepare_configs(
                         return Err(fail(at, PIN_FORM.into()));
                     };
                     let found = rel(&relation, at)?;
+                    // A member shared by several enums is the one of `from`.
+                    let of_from = |from: &str| {
+                        model
+                            .enums
+                            .iter()
+                            .any(|(enumeration, all)| enumeration == from && all.contains(&member))
+                    };
                     match &found.shape {
-                        Shape::Binary { from, .. }
-                            if model.member(&member) == Some(from.as_str()) => {}
+                        Shape::Binary { from, .. } if of_from(from) => {}
                         Shape::Binary { from, .. } => {
                             return Err(fail(
                                 at,
@@ -4180,11 +4234,12 @@ fn prepare_configs(
                 .iter()
                 .map(|member| {
                     let value = values.remove(member).expect("pinned member");
-                    Expr::Binary(
-                        SetOp::Product,
-                        Box::new(Expr::Name(member.clone())),
-                        Box::new(value),
-                    )
+                    let name = if shared(member) {
+                        format!("{from}_{member}")
+                    } else {
+                        member.clone()
+                    };
+                    Expr::Binary(SetOp::Product, Box::new(Expr::Name(name)), Box::new(value))
                 })
                 .reduce(|left, right| Expr::Binary(SetOp::Union, Box::new(left), Box::new(right)))
                 .expect("an enum has members");
@@ -4299,9 +4354,25 @@ fn check_config(model: &Model, config: &PreparedConfig) -> Result<Config, ParseD
                 .unwrap_or(config.offset),
         ),
     })?;
+    let pins = lowered.facts.split_off(base);
+    for (pin, (_, at)) in pins.iter().zip(&config.pins) {
+        let value = match pin {
+            Formula::Compare(Compare::Equal, _, value) => value,
+            _ => continue,
+        };
+        if !lowered.closed_value(value, None) {
+            return Err(ParseDiagnostic {
+                error: Error::kind(format!(
+                    "config {}: a pin needs a fixed value: literals, members, sorts and operators on them, without if, select, sum or rel names",
+                    config.name
+                )),
+                offset: Some(*at),
+            });
+        }
+    }
     Ok(Config {
         name: config.name.clone(),
-        pins: lowered.facts.split_off(base),
+        pins,
         scope: config.scope.clone(),
         expectations: config.expectations.clone(),
     })
@@ -4692,8 +4763,12 @@ fn check(
     locations: &mut Locations,
     state_reads: Option<&StateReads>,
 ) -> Result<(), Error> {
-    let shared = shared_members(model, source_calls)?;
-    if !shared.is_empty() {
+    let mut shared = shared_members(model, source_calls)?;
+    if shared.is_empty() {
+        // A checked model already uses the internal names; checking it again
+        // (a config's pins) resolves source names through the kept map.
+        shared.clone_from(&model.shared_members);
+    } else {
         model.shared_members = shared.clone();
     }
     // The checker reads a snapshot and rewrites arithmetic in the model.

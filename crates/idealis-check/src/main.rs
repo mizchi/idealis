@@ -488,9 +488,12 @@ fn main() {
             )
         };
         let text = match target.as_str() {
-            "rust" => match source.as_deref() {
-                Some(source) => idealis_model::bindings::rust(&model, source),
-                None => idealis_model::bindings::rust_api(&model),
+            "rust" => match (source.as_deref(), config) {
+                (Some(source), Some(config)) => {
+                    idealis_model::bindings::rust_configured(&model, source, config)
+                }
+                (Some(source), None) => idealis_model::bindings::rust(&model, source),
+                (None, _) => idealis_model::bindings::rust_api(&model),
             },
             "typescript" => idealis_model::bindings::typescript(&model),
             "typescript-types" => idealis_model::bindings::typescript_types(&model),
