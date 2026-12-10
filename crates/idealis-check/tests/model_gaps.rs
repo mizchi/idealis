@@ -626,3 +626,54 @@ fn unclosed_record_declarations_are_rejected_in_linear_time() {
     let (code, stdout, stderr) = run_within(&[path.to_str().unwrap()], Duration::from_secs(3));
     assert_eq!(code, Some(2), "{stdout}{stderr}");
 }
+
+// #240: a shared member inside a pair takes its enum from the relation.
+
+#[test]
+fn a_shared_member_on_the_right_of_override_takes_the_relation_target() {
+    let path = write(
+        "shared-override-pair",
+        "model SharedMemberArrow\n\
+         enum Handler = H1 | H2\n\
+         enum Action = Read | Decide\n\
+         enum Phase = Start | Decide | Done\n\
+         var pc: Handler -> one Phase\n\
+         init { pc = Handler -> Start }\n\
+         behavior read(h: Handler) {\n\
+           guard { h.pc = Start }\n\
+           update { pc = pc ++ h -> Decide }\n\
+         }\n\
+         reachable Deciding { some h: Handler | h.pc = Decide }\n\
+         invariant NeverDone { all h: Handler | h.pc != Done }\n",
+    );
+    assert_verdicts(&path, &[("Deciding", "reachable"), ("NeverDone", "holds")]);
+}
+
+#[test]
+fn a_shared_member_in_a_pair_added_to_compared_with_or_removed_from_a_relation() {
+    let path = write(
+        "shared-union-pair",
+        "model SharedMemberPairs\n\
+         enum Handler = H1 | H2\n\
+         enum Action = Read | Decide\n\
+         enum Phase = Start | Decide | Done\n\
+         var seen: Handler -> set Phase\n\
+         init { no seen }\n\
+         behavior see(h: Handler) { update { seen = seen + (h -> Decide) } }\n\
+         behavior forget(h: Handler) {\n\
+           guard { (h -> Decide) in seen }\n\
+           update { seen = seen - (h -> Decide) }\n\
+         }\n\
+         reachable Seen { some h: Handler | Decide in h.seen }\n\
+         reachable SeenFirst { H1 -> Decide in seen }\n\
+         invariant OnlyDecide { all h: Handler | h.seen in Decide }\n",
+    );
+    assert_verdicts(
+        &path,
+        &[
+            ("Seen", "reachable"),
+            ("SeenFirst", "reachable"),
+            ("OnlyDecide", "holds"),
+        ],
+    );
+}

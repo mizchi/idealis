@@ -2962,6 +2962,17 @@ impl Checker<'_> {
         self.shared.get(name).map(Vec::as_slice)
     }
 
+    /// Whether an expression needs the expected type to resolve: a shared
+    /// member, or a pair `a -> b` with one on either side (#240).
+    fn awaits_type(&self, expression: &Expr, bound: &Bound) -> bool {
+        match expression {
+            Expr::Binary(SetOp::Product, left, right) => {
+                self.awaits_type(left, bound) || self.awaits_type(right, bound)
+            }
+            _ => self.shared_member(expression, bound).is_some(),
+        }
+    }
+
     fn ambiguous_member(name: &str, owners: &[(String, String)], expected: &Type) -> Error {
         let owners: Vec<&str> = owners.iter().map(|(owner, _)| owner.as_str()).collect();
         let context = match expected {
@@ -2999,6 +3010,21 @@ impl Checker<'_> {
                 return Ok(Type::Set(owner.clone()));
             }
             return Err(Self::ambiguous_member(name, owners, expected));
+        }
+        // A pair expected to be `A -> B` takes `A` on its left and `B` on its right.
+        if let Type::Pair(from, to) = expected
+            && self.awaits_type(expression, bound)
+            && let Expr::Binary(SetOp::Product, left, right) = expression
+        {
+            let left = self.expecting(left, &Type::Set(from.clone()), bound, vars)?;
+            let right = self.expecting(right, &Type::Set(to.clone()), bound, vars)?;
+            return match (left, right) {
+                (Type::Pair(..), _) | (_, Type::Pair(..)) => {
+                    Err(Error::kind("product above arity two"))
+                }
+                (Type::Set(a), Type::Set(b)) => Ok(Type::Pair(a, b)),
+                _ => Ok(Type::Any),
+            };
         }
         if !matches!(expected, Type::Any)
             && let Expr::If(condition, yes, no) = expression
@@ -3358,7 +3384,7 @@ impl Checker<'_> {
             Expr::If(condition, yes, no) => {
                 let mut branch = self.clone();
                 branch.guard(condition, bound, vars)?;
-                let (yes, no) = if self.shared_member(yes, bound).is_some() {
+                let (yes, no) = if self.awaits_type(yes, bound) {
                     let no = self.expression(no, bound, vars)?;
                     (branch.expecting(yes, &no, bound, vars)?, no)
                 } else {
@@ -3666,7 +3692,7 @@ impl Checker<'_> {
             Expr::Binary(operator, left_expression, right_expression) => {
                 // A shared enum member takes its enum from the other operand.
                 let mut right_first = None;
-                let left = if self.shared_member(left_expression, bound).is_some() {
+                let left = if self.awaits_type(left_expression, bound) {
                     let right = self.expression(right_expression, bound, vars)?;
                     let expected = match (*operator, &right) {
                         (SetOp::Join, Type::Pair(from, _)) => Type::Set(from.clone()),
@@ -3809,7 +3835,7 @@ impl Checker<'_> {
                 let truth = *operator == Compare::Equal
                     && matches!(right, Expr::Name(name) if name == "true");
                 // A shared enum member takes its enum from the other side.
-                let (left, right) = if self.shared_member(left, bound).is_some() {
+                let (left, right) = if self.awaits_type(left, bound) {
                     let right = self.expression(right, bound, vars)?;
                     (self.expecting(left, &right, bound, vars)?, right)
                 } else {
