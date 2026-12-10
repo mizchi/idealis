@@ -103,12 +103,26 @@ impl<'a> Runtime<'a> {
         after: &Snapshot,
         command: &BoundCommand<'_>,
     ) -> Option<&str> {
+        self.violated_command_transition_among(configuration, before, after, command, |_| true)
+    }
+
+    /// Check the transition properties `among` keeps by name that apply to
+    /// an accepted command.
+    pub fn violated_command_transition_among(
+        &self,
+        configuration: &Snapshot,
+        before: &Snapshot,
+        after: &Snapshot,
+        command: &BoundCommand<'_>,
+        among: impl Fn(&str) -> bool,
+    ) -> Option<&str> {
         self.violated_transition_for(
             configuration,
             before,
             after,
             Some(&command.action.name),
             &command.args,
+            among,
         )
     }
 

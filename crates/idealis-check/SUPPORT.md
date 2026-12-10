@@ -13,7 +13,7 @@
 - [x] `.ideal` の構成（`import`、`export model`、`port read|write`、`instance`、`connect`、`guarantee`・`assume`・`exercise`、`specification`・`dictionary`・`localization`）を `.project.json` と同じ結合と検査に写す。エラーは部品のファイルの位置を指す。`specification`・`dictionary` は構成のファイルからの相対パスで、別のディレクトリから実行しても同じ（0164）。[構成の試験](tests/composition.rs)
 - [x] examples の12の `X.project.json` に同じ構成の `X.project.ideal` を置き、検査・IR・公開 API・契約・辞書・翻訳・capabilities の出力が一致する（0164 S5）。[同値性の試験](tests/rewritten_compositions.rs)
 - [x] 通常の実行は、性質の `expect`（なければ既定の期待）に反する確定した判定で終了コード1を返す。`unknown` と `bounded` は失敗にしない（0164）。[期待の試験](tests/expectations.rs)
-- [x] `config` のあるモデルは、通常の実行ですべての構成を検査し、JSON の問いに `config` を付ける。構成ごとの期待に反すれば終了コード1。`--config NAME` で一つを選ぶ。`capabilities`・`witness`・`witness-step`・`dead-code`・`generate`（`ir` は構成を下ろしたモデル、`rust` の `conformance()` は選んだ構成を検査）は `--config` を取る。`generate` の `--public`・`branch-map`・`source-view`・`dictionary` は `--config` を取らず、構成のあるモデルを拒否する。ほかのコマンドは構成のあるモデルを拒否する。構成のモデルの読み取りポートは固定する `rel` にもつなげる（0166）。[構成の試験](tests/configs.rs)
+- [x] `config` のあるモデルは、通常の実行ですべての構成を検査し、JSON の問いに `config` を付ける。構成ごとの期待に反すれば終了コード1。`--config NAME` で一つを選ぶ。`capabilities`・`witness`・`witness-step`・`dead-code`・`generate`（`ir` は構成を下ろしたモデル、`rust` の `conformance()` は選んだ構成を検査）・`validate`・`observation-pair` は `--config` を取る。`generate` の `--public`・`branch-map`・`source-view`・`dictionary` は `--config` を取らず、構成のあるモデルを拒否する。ほかのコマンドは構成のあるモデルを拒否する。構成のモデルの読み取りポートは固定する `rel` にもつなげる（0166）。[構成の試験](tests/configs.rs)
 - [x] 検査器の宣言（`supports`）: 参照評価器は関係の取りうるtupleが20以下ならcomplete、明示状態（rtlc）はcomplete、SAT（ralloy）はstepsまでのbounded（0101）。
 - [x] SAT の到達性検査は、到達条件を満たす経路がないとき、同じ経路長と残予算で初期状態の有無を確認する。`empty`、`unreachable`、予算切れの `unknown` を区別する。[検査器間の回帰試験](tests/registry.rs)
 - [x] SAT に渡す Alloy の宣言数を事前に確認し、上限を超える場合は種類・件数・上限を対応外の理由として返す。型検査や探索のほかの制約はそれぞれの経路で報告する。[境界の回帰試験](tests/registry.rs)
@@ -87,6 +87,7 @@
 - [x] コマンド JSON の `kind` は操作名を持つ。同名の引数は `$kind` に写し、証拠経路、PBT、validator、生成する Schema と4言語のデコーダーで使う。[回帰試験](tests/witness.rs)。
 - [x] 証拠経路と状態出力は、集合を要素の JSON 表現の順に揃える。列の `$sequence` は要素順を保ち、`validate` は順不同の集合を受け付ける。[回帰試験](tests/witness.rs)。
 - [x] `Validator` と `idealis-check validate` は入力値、設定、初期状態、現在のガード、遷移の範囲と不変条件を実行前に確認する。Rust の `dispatch` は実装の応答も照合し、不一致でそのセッションを無効にする。[処理前の検査](tests/validation.rs)。
+- [x] `validate` が観測した状態と手順を制約する性質は、期待（`expect` と選んだ構成の上書き）が `holds` の不変条件と遷移の性質だけ。`violated` を期待する性質は制約にせず、`reachable` と時相の性質も制約にしない。IR は `expectations` に期待を保持し、往復しても判定と `validate` の結果は変わらない。存在しない性質や種類に合わない期待は読込時に拒否する（#245）。[構成の試験](tests/configs.rs)
 - [x] `idealis-check validate` は要求の `derive` で指定した導出式を操作の前後で評価する。導出値は状態のスキーマから独立した組の配列として返す。[表示の照合](../../tests/model-patterns/patterns.test.ts) · [CLI の回帰試験](tests/validation.rs)
 - [x] `idealis-check validate` で `command` を省略すると、指定した初期状態と操作列を検証し、最後の状態と指定された導出値を返す。[初期画面の照合](../../tests/model-patterns/bootstrap.test.ts)
 - [x] 指定値を型に従って読み取り、初期候補や引数候補を列挙せずに事前検査する。単項・二項関係、入れ子の構造値、操作引数、操作付き遷移条件で検査する。[処理前の検査](tests/validation.rs) · [保存キューの再生](../../tests/model-patterns/restored-queue.test.ts)。

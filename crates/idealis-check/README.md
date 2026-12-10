@@ -210,9 +210,10 @@ The plain run checks every property in every config. Each report carries
 a `config` field, and the run exits 1 when any config contradicts its
 expectations. Reports for a model without configs have no `config` field.
 `--config NAME` checks one config. `capabilities`, `witness`,
-`witness-step`, `dead-code` and `generate` require `--config` for a model
-with configs. `generate ir --config NAME` writes the config as a model
-without configs; the IR has no configs. `generate … rust --config NAME`
+`witness-step`, `dead-code`, `generate`, `validate` and `observation-pair`
+require `--config` for a model with configs. `generate ir --config NAME`
+writes the config as a model without configs; the IR has no configs and
+keeps the config's expected verdicts in `expectations`. `generate … rust --config NAME`
 embeds the whole source, and its `conformance()` checks the selected config.
 `generate` does not take `--config` with `--public`, `branch-map`,
 `source-view` or `dictionary`; those targets, like the other commands, refuse
@@ -915,6 +916,14 @@ Use a checked model to create a Rust `Validator`. Start a session with
 the supplied configuration and initial state. The session checks the wire
 types, finite scope, facts, initial predicates and invariants.
 
+Only properties expected to hold constrain the observed states:
+invariants and transition properties whose verdict, after the `expect` and
+the selected config, is `holds`. A property expected to be `violated`
+states that some run breaks it, so a state or step that breaks it is still
+inside the model. `reachable` and temporal properties never constrain a
+state. `Declarations` and `Scope` always do, because a state outside them
+has no wire form.
+
 The validator decodes just the supplied values according to their declared
 sorts. A configuration, initial state, or command can be validated even
 when its full domain exceeds a checker's enumeration limit. The
@@ -964,7 +973,9 @@ idealis-check validate fixtures/rcheck/nat-account.model - <<'JSON'
 JSON
 ```
 
-This returns `{"state":{"balance":{"units":0}}}`. Invalid inputs, disabled
+This returns `{"state":{"balance":{"units":0}}}`. For a model with configs,
+add `--config NAME`: the request's `config` must then satisfy that config's
+pins, and the config's expectations decide which properties constrain. Invalid inputs, disabled
 commands and model violations exit 2 with a diagnostic. The Rust API
 distinguishes these cases in `ValidationError`.
 
