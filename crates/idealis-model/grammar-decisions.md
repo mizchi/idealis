@@ -2237,6 +2237,12 @@ Idealis の構造値を保持する宣言は `one` と `lone` を使う。この
 
 4つの検査器がこのモデルに答え、IR を往復しても判定は変わらない。
 
+### `steps` と `action` を名前に使う（#241）
+
+TLA+ のモデルは状態変数 `steps` やトレースのレコード `[action |-> "Read", handler |-> h]` を使う。どちらの語も予約語の一覧にあり、`var steps` と `record Event { action: Kind }` は `expected a name` だった。部品（`export model`）の中では `var steps` が読めたので、文脈によって扱いが食い違っていた。
+
+二つの語を予約語から外した。`action` が宣言を始めるのはトップレベルの文の先頭だけで、`steps` が歩数の上限を意味するのは `scope` の中だけなので、他の位置では名前として読める。`scope` の中では `steps = n` を常に歩数の上限と読むため、`sig steps` は `scope steps = n` と区別できない。sig と entity の名前に `steps` を使うと、その理由を示す構文エラーにする。変数・フィールド・引数・enum のメンバーには使える。参照評価器・explicit・rprob・SAT の4つが `var steps` と `var action` のモデルに答える。[回帰試験](../idealis-check/tests/model_gaps.rs)
+
 ## モデルソースの説明
 
 モデルとコンポーネント本体の説明は、その `.ideal` ソースに `description = { en: """...""", ja: "..." }` と書く。言語マップと複数行文字列は既存の `entity` の説明と同じ構文を使う。合成時は宣言位置から元のファイルに戻し、同じコンポーネントを複数インスタンス化しても本文を共有できる。検査器に渡す IR は説明を持たせず、ソースを表示するツールには `source-view` で IR と説明を並べて返す。

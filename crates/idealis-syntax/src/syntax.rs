@@ -669,6 +669,9 @@ pub(crate) fn numeric_sort(sort: &str) -> bool {
 }
 
 pub const BOOL: &str = "Bool";
+/// Words that are never names. `action` and `steps` are not among them
+/// (#241): `action` starts a declaration only at the top level, and
+/// `steps` is the step bound only inside `scope`.
 const KEYWORDS: &[&str] = &[
     "model",
     "record",
@@ -681,11 +684,9 @@ const KEYWORDS: &[&str] = &[
     "var",
     "fact",
     "init",
-    "action",
     "invariant",
     "reachable",
     "scope",
-    "steps",
     "set",
     "lone",
     "one",
@@ -1531,6 +1532,11 @@ impl Parser {
                     let entity = self.peek() == "entity";
                     self.position += 1;
                     let name = self.symbol_name()?;
+                    if name == "steps" {
+                        return Err(Error::syntax(
+                            "a sig cannot be named steps: scope steps = n is the step bound",
+                        ));
+                    }
                     if entity {
                         self.entity_description(&name, &mut model)?;
                     }

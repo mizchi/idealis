@@ -184,7 +184,7 @@ config atomic { atomic = true,  cap = 1, scope Handler = 2, Int = 0..3 }
 
 ### `scope steps` が効く検査器
 
-`steps` は初期状態を含む状態の数で、使うのは SAT（`--checker sat`）だけ。既定は4で、`--sat-steps N` が上書きする。`steps = 2` なら初期状態と1回の操作の後まで。参照評価器・explicit・rprob は `steps` を読まず、到達できる状態をすべて探す。打ち切るのは `--max-states` などの予算で、打ち切ると `unknown` になる。`scope Client = 1, steps = 4` のように個体数と同じ `scope` 文に書いても、`steps` は個体数と違って SAT 以外の検査の範囲を変えない。`enum` だけのモデルでは `scope steps = 6` を単独の行に書ける。整数の範囲と同じ行にも書ける（`scope Int = 0..2, steps = 8`）。
+`steps` は初期状態を含む状態の数で、使うのは SAT（`--checker sat`）だけ。既定は4で、`--sat-steps N` が上書きする。`steps = 2` なら初期状態と1回の操作の後まで。参照評価器・explicit・rprob は `steps` を読まず、到達できる状態をすべて探す。打ち切るのは `--max-states` などの予算で、打ち切ると `unknown` になる。`scope Client = 1, steps = 4` のように個体数と同じ `scope` 文に書いても、`steps` は個体数と違って SAT 以外の検査の範囲を変えない。`enum` だけのモデルでは `scope steps = 6` を単独の行に書ける。整数の範囲と同じ行にも書ける（`scope Int = 0..2, steps = 8`）。`steps` が特別な語なのは `scope` の中だけで、`var steps: one Nat` のように変数・フィールド・引数の名前に使える。`scope steps = n` と区別できないので、sig の名前にはできない。同様に `action` も宣言の先頭以外では名前に使える（`record Event { action: Kind }`）。
 
 ### 公平性
 

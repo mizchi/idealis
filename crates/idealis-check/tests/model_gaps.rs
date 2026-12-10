@@ -677,3 +677,82 @@ fn a_shared_member_in_a_pair_added_to_compared_with_or_removed_from_a_relation()
         ],
     );
 }
+
+// #241: steps and action are keywords only where the grammar needs them.
+
+#[test]
+fn steps_names_a_top_level_variable() {
+    let path = write(
+        "steps-variable",
+        "model StepsName\n\
+         var steps: one Nat\n\
+         init { steps = 0 }\n\
+         behavior tick() { guard { steps < 2 } update { steps = steps + 1 } }\n\
+         invariant Bounded { steps <= 2 }\n\
+         invariant NeverTwo expect violated { steps < 2 }\n\
+         reachable Two { steps = 2 }\n\
+         scope Int = 0..2, steps = 3\n",
+    );
+    assert_verdicts(
+        &path,
+        &[
+            ("Bounded", "holds"),
+            ("NeverTwo", "violated"),
+            ("Two", "reachable"),
+        ],
+    );
+}
+
+#[test]
+fn every_checker_answers_variables_named_steps_and_action() {
+    let path = write(
+        "steps-action-all",
+        "model M\n\
+         enum S = A | B\n\
+         var steps: one S\n\
+         var action: one S\n\
+         init { steps = A and action = A }\n\
+         behavior go() { update { steps = B } }\n\
+         reachable Bs { steps = B }\n\
+         invariant Act { action = A }\n\
+         scope steps = 3\n",
+    );
+    let stdout = assert_verdicts(&path, &[("Bs", "reachable"), ("Act", "holds")]);
+    let answers = answers(&stdout, "Bs");
+    for checker in ["rprob", "sat"] {
+        assert!(
+            answers.contains(&(checker.into(), "reachable".into())),
+            "{answers:?}"
+        );
+    }
+}
+
+#[test]
+fn action_names_a_record_field() {
+    let path = write(
+        "action-field",
+        "model ReservedFieldAction\n\
+         enum Kind = Read | Decide\n\
+         record Event { action: Kind }\n\
+         var e: lone Event\n\
+         init { no e }\n\
+         behavior record_it(k: Kind) { update { e = Event { action: k } } }\n\
+         reachable Decided { some e and e.action = Decide }\n\
+         invariant Kinds { no e or e.action = Read or e.action = Decide }\n",
+    );
+    assert_verdicts(&path, &[("Decided", "reachable"), ("Kinds", "holds")]);
+}
+
+#[test]
+fn a_sort_named_steps_is_refused_because_scope_steps_means_the_step_bound() {
+    let path = write(
+        "steps-sig",
+        "model M\n\
+         sig steps\n\
+         var s: set steps\n\
+         init { no s }\n",
+    );
+    let message = parse_error(&path);
+    assert!(message.contains("steps"), "{message}");
+    assert!(message.contains("scope"), "{message}");
+}
