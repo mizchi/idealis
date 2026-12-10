@@ -2236,6 +2236,21 @@ Idealis の構造値を保持する宣言は `one` と `lone` を使う。この
 
 4つの検査器がこのモデルに答え、IR を往復しても判定は変わらない。
 
+### 構成のあるモデルで実装の観測を検証する（#245）
+
+`validate` と `observation-pair` は構成のあるモデルを拒否していた。`witness` と同じく `--config 名前` を取り、選んだ構成を下ろしたモデルで答える。
+
+`validate` は、モデルのすべての不変条件を観測した状態の制約として使っていた。`expect violated` の罠の性質（`NoOverDelivery` など）を持つモデルでは、その性質を破る手順の再生が `outside the model: invariant NoOverDelivery` で止まった。`violated` の期待は、ある実行がその性質を破るという主張である。破る状態はモデルの内側なので、制約にすると主張の証拠を再生できない。
+
+制約にする性質を次のように決めた。
+
+- 制約にする: 期待（性質の `expect` に、選んだ構成の `expect` を重ねたもの）が `holds` の不変条件と遷移の性質。`fact`、`init`、`Scope`、`Declarations` は従来どおり常に制約にする。これらを破る状態は生成した Schema の値で書けないか、設定や初期状態として成り立たない。
+- 制約にしない: 期待が `violated` の不変条件と遷移の性質、`reachable` の性質（期待が `reachable` でも `unreachable` でも）、時相の性質。時相の性質は有限の手順の上で判定できない。
+
+`generate ir --config 名前` の IR は期待を落としていたため、IR から読んだモデルではすべての性質が `holds` を期待した。`validate` の制約と通常の検査の両方が、ソースと異なる結果になった。IR に任意の `expectations`（性質名から `holds`・`violated`・`reachable`・`unreachable`）を加え、読込時にソースと同じ規則で検査する（存在しない性質は `unknown property`、種類に合わない期待は `expects holds or violated, got …`）。期待のないモデルの IR は変わらない。`observation-pair` の探索は従来から不変条件で状態を刈らないので、`--config` 以外の変更はない。
+
+[構成の試験](../idealis-check/tests/configs.rs) は、`frequency-cap.ideal` の構成 `naive` で、2つの処理系が同じ値を読んでから配信して `served = 2` になる手順を `validate` に渡す。ソースからも IR からも受け付ける。`holds` を期待する不変条件や遷移の性質を足すと、同じ手順を `outside the model` で拒否する。遷移の性質を構成で `violated` にすると、再び受け付ける。
+
 ## モデルソースの説明
 
 モデルとコンポーネント本体の説明は、その `.ideal` ソースに `description = { en: """...""", ja: "..." }` と書く。言語マップと複数行文字列は既存の `entity` の説明と同じ構文を使う。合成時は宣言位置から元のファイルに戻し、同じコンポーネントを複数インスタンス化しても本文を共有できる。検査器に渡す IR は説明を持たせず、ソースを表示するツールには `source-view` で IR と説明を並べて返す。

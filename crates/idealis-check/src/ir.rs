@@ -53,6 +53,11 @@ pub struct Ir {
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub fairness: Vec<FairnessIr>,
     pub scope: ScopeIr,
+    /// Verdicts written with `expect`, or restated by the config the IR
+    /// was generated for, by property name (issue #245). A property not
+    /// named here expects the default for its kind.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub expectations: BTreeMap<String, ExpectationIr>,
     /// Parts of the source the adapter could not write in the IR.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub omitted: Vec<Omitted>,
@@ -174,6 +179,39 @@ pub enum ShapeIr {
         to: String,
         mult: MultIr,
     },
+}
+
+/// The verdict a property is expected to have (`expect`, plan 0164).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum ExpectationIr {
+    Holds,
+    Violated,
+    Reachable,
+    Unreachable,
+}
+
+impl From<idealis_model::Expectation> for ExpectationIr {
+    fn from(expectation: idealis_model::Expectation) -> Self {
+        use idealis_model::Expectation;
+        match expectation {
+            Expectation::Holds => Self::Holds,
+            Expectation::Violated => Self::Violated,
+            Expectation::Reachable => Self::Reachable,
+            Expectation::Unreachable => Self::Unreachable,
+        }
+    }
+}
+
+impl From<ExpectationIr> for idealis_model::Expectation {
+    fn from(expectation: ExpectationIr) -> Self {
+        match expectation {
+            ExpectationIr::Holds => Self::Holds,
+            ExpectationIr::Violated => Self::Violated,
+            ExpectationIr::Reachable => Self::Reachable,
+            ExpectationIr::Unreachable => Self::Unreachable,
+        }
+    }
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -1112,6 +1150,11 @@ pub fn to_ir(model: &Model) -> Result<Ir, String> {
             ints: model.scope.ints,
             steps: model.scope.steps,
         },
+        expectations: model
+            .expectations
+            .iter()
+            .map(|(name, expectation)| (name.clone(), (*expectation).into()))
+            .collect(),
         omitted: Vec::new(),
     })
 }
@@ -1297,7 +1340,42 @@ fn from_ir_checked(ir: &Ir) -> Result<idealis_model::CheckedModel, String> {
         configs: Vec::new(),
         shared_members: Default::default(),
     };
+    let mut model = model;
+    model.expectations = expectations_back(&model, &ir.expectations)?;
     idealis_model::validate_checked(model).map_err(|e| e.to_string())
+}
+
+/// Read the IR's expectations against the checked properties, with the
+/// rules the source applies: each names a property, `reachable` properties
+/// expect `reachable` or `unreachable`, the others `holds` or `violated`.
+fn expectations_back(
+    model: &Model,
+    expectations: &BTreeMap<String, ExpectationIr>,
+) -> Result<BTreeMap<String, idealis_model::Expectation>, String> {
+    use idealis_model::Expectation;
+    expectations
+        .iter()
+        .map(|(name, expectation)| {
+            let expectation = Expectation::from(*expectation);
+            let default = model
+                .expected(name)
+                .ok_or_else(|| format!("expectations: unknown property {name}"))?;
+            let allowed = if default == Expectation::Reachable {
+                [Expectation::Reachable, Expectation::Unreachable]
+            } else {
+                [Expectation::Holds, Expectation::Violated]
+            };
+            if !allowed.contains(&expectation) {
+                return Err(format!(
+                    "expectations: {name} expects {} or {}, got {}",
+                    allowed[0].as_str(),
+                    allowed[1].as_str(),
+                    expectation.as_str()
+                ));
+            }
+            Ok((name.clone(), expectation))
+        })
+        .collect()
 }
 
 /// Reads IR JSON, rejecting unknown tags and fields, and checks the model.

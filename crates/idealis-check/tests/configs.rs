@@ -451,3 +451,200 @@ fn generated_rust_conformance_checks_the_selected_config() {
     assert_eq!(code, Some(0), "{stderr}");
     assert!(!plain.contains(".configured("), "{plain}");
 }
+
+// Issue #245: validate and observation-pair on a model with configs.
+
+fn run_with_input(args: &[&str], input: &Value) -> (Option<i32>, String, String) {
+    use std::io::Write;
+    use std::process::Stdio;
+    let mut child = Command::new(env!("CARGO_BIN_EXE_idealis-check"))
+        .args(args)
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .unwrap();
+    child
+        .stdin
+        .take()
+        .unwrap()
+        .write_all(input.to_string().as_bytes())
+        .unwrap();
+    let output = child.wait_with_output().unwrap();
+    (
+        output.status.code(),
+        String::from_utf8_lossy(&output.stdout).into_owned(),
+        String::from_utf8_lossy(&output.stderr).into_owned(),
+    )
+}
+
+/// The naive over-delivery: both handlers read 0, then both deliver, so the
+/// last step reaches `served = 2 > cap`, the state that config naive expects
+/// `NoOverDelivery` to be violated in.
+fn over_delivery() -> Value {
+    serde_json::json!({
+        "config": {"atomic": false, "cap": 1},
+        "initial": {"served": 0, "seen": {"Handler0": null, "Handler1": null}, "done": []},
+        "prefix": [
+            {"kind": "read", "h": "Handler0"},
+            {"kind": "read", "h": "Handler1"},
+            {"kind": "deliver", "h": "Handler0"}
+        ],
+        "command": {"kind": "deliver", "h": "Handler1"}
+    })
+}
+
+fn served(stdout: &str) -> Value {
+    let response: Value = serde_json::from_str(stdout).unwrap_or_else(|_| panic!("{stdout}"));
+    response["state"]["served"].clone()
+}
+
+#[test]
+fn validate_takes_a_config_and_does_not_constrain_by_a_violated_invariant() {
+    let path = fixture("frequency-cap.ideal");
+    let (code, _, stderr) = run_with_input(&["validate", &path, "-"], &over_delivery());
+    assert_eq!(code, Some(2), "{stderr}");
+    assert!(stderr.contains("choose one with --config NAME"), "{stderr}");
+
+    let (code, stdout, stderr) = run_with_input(
+        &["validate", &path, "-", "--config", "naive"],
+        &over_delivery(),
+    );
+    assert_eq!(code, Some(0), "{stderr}");
+    assert_eq!(served(&stdout), 2, "{stdout}");
+}
+
+#[test]
+fn validate_on_the_ir_of_a_config_keeps_its_expectations() {
+    let path = fixture("frequency-cap.ideal");
+    let (code, ir, stderr) = run(&["generate", &path, "ir", "--config", "naive"]);
+    assert_eq!(code, Some(0), "{stderr}");
+    let ir_json: Value = serde_json::from_str(&ir).unwrap();
+    assert_eq!(
+        ir_json["expectations"],
+        serde_json::json!({"NoOverDelivery": "violated"})
+    );
+    let ir_path =
+        std::env::temp_dir().join(format!("idealis-configs-{}-naive.json", std::process::id()));
+    std::fs::write(&ir_path, &ir).unwrap();
+    let ir_path = ir_path.to_str().unwrap();
+    let (code, stdout, stderr) = run_with_input(&["validate", ir_path, "-"], &over_delivery());
+    assert_eq!(code, Some(0), "{stderr}");
+    assert_eq!(served(&stdout), 2, "{stdout}");
+    // The IR keeps the verdict, so checking it passes as the source does.
+    let (code, _, stderr) = run(&[ir_path, "--checker", "reference"]);
+    assert_eq!(code, Some(0), "{stderr}");
+}
+
+#[test]
+fn an_ir_expectation_must_name_a_property_of_a_matching_kind() {
+    let (code, ir, stderr) = run(&[
+        "generate",
+        &fixture("frequency-cap.ideal"),
+        "ir",
+        "--config",
+        "naive",
+    ]);
+    assert_eq!(code, Some(0), "{stderr}");
+    let ir: Value = serde_json::from_str(&ir).unwrap();
+    for (name, expectations, error) in [
+        (
+            "unknown",
+            serde_json::json!({"Missing": "violated"}),
+            "unknown property Missing",
+        ),
+        (
+            "kind",
+            serde_json::json!({"NoOverDelivery": "reachable"}),
+            "NoOverDelivery expects holds or violated, got reachable",
+        ),
+    ] {
+        let mut ir = ir.clone();
+        ir["expectations"] = expectations;
+        let ir_path = std::env::temp_dir().join(format!(
+            "idealis-configs-{}-ir-{name}.json",
+            std::process::id()
+        ));
+        std::fs::write(&ir_path, ir.to_string()).unwrap();
+        let (code, _, stderr) = run(&[ir_path.to_str().unwrap(), "--checker", "reference"]);
+        assert_eq!(code, Some(2), "{stderr}");
+        assert!(stderr.contains(error), "{stderr}");
+    }
+}
+
+#[test]
+fn validate_still_constrains_by_invariants_and_transitions_expected_to_hold() {
+    let strict = variant(
+        "strict",
+        "invariant BoundedOverDelivery",
+        "invariant Strict { served <= cap }\ninvariant BoundedOverDelivery",
+    );
+    let (code, _, stderr) = run_with_input(
+        &["validate", &strict, "-", "--config", "naive"],
+        &over_delivery(),
+    );
+    assert_eq!(code, Some(2), "{stderr}");
+    assert!(
+        stderr.contains("outside the model: invariant Strict"),
+        "{stderr}"
+    );
+
+    // A transition property constrains where it is expected to hold and is
+    // ignored where it is expected to be violated.
+    let transition = variant(
+        "transition",
+        "invariant BoundedOverDelivery",
+        "transition WithinCap on deliver { after(served) <= cap }\ninvariant BoundedOverDelivery",
+    );
+    let (code, _, stderr) = run_with_input(
+        &["validate", &transition, "-", "--config", "naive"],
+        &over_delivery(),
+    );
+    assert_eq!(code, Some(2), "{stderr}");
+    assert!(
+        stderr.contains("outside the model: transition WithinCap"),
+        "{stderr}"
+    );
+    let text = std::fs::read_to_string(&transition).unwrap().replace(
+        "expect { NoOverDelivery violated }\nconfig atomic",
+        "expect { NoOverDelivery violated, WithinCap violated }\nconfig atomic",
+    );
+    let ignored = source("transition-violated", &text);
+    let (code, stdout, stderr) = run_with_input(
+        &["validate", &ignored, "-", "--config", "naive"],
+        &over_delivery(),
+    );
+    assert_eq!(code, Some(0), "{stderr}");
+    assert_eq!(served(&stdout), 2, "{stdout}");
+}
+
+#[test]
+fn observation_pair_takes_a_config() {
+    let path = variant(
+        "observation",
+        "invariant NoOverDelivery",
+        "reachable OverDelivered { served = 2 }\ninvariant NoOverDelivery",
+    );
+    let query =
+        serde_json::json!({"at": "OverDelivered", "observe": ["served"], "distinguish": ["seen"]});
+    let (code, _, stderr) = run_with_input(&["observation-pair", &path, "-"], &query);
+    assert_eq!(code, Some(2), "{stderr}");
+    assert!(stderr.contains("choose one with --config NAME"), "{stderr}");
+    let (code, stdout, stderr) = run_with_input(
+        &["observation-pair", &path, "-", "--config", "naive"],
+        &query,
+    );
+    assert_eq!(code, Some(0), "{stderr}");
+    let report: Value = serde_json::from_str(&stdout).unwrap();
+    assert_eq!(report["complete"], true, "{stdout}");
+    assert_ne!(report["verdict"], "unknown", "{stdout}");
+    // Atomic never delivers past the cap, so the point is unreachable.
+    let (code, stdout, stderr) = run_with_input(
+        &["observation-pair", &path, "-", "--config", "atomic"],
+        &query,
+    );
+    assert_eq!(code, Some(0), "{stderr}");
+    let report: Value = serde_json::from_str(&stdout).unwrap();
+    assert_eq!(report["verdict"], "unreachable", "{stdout}");
+    assert_eq!(report["complete"], true, "{stdout}");
+}
