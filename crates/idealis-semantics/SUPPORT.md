@@ -3,6 +3,7 @@
 - [x] 有限の設定・初期状態・有効な操作を探索し、状態と遷移の性質を判定する。空、予算切れ、スコープ逸脱、宣言違反を区別する。[参照評価器](src/reference.rs) · [単独利用の試験](tests/replay.rs)
 - [x] 二項関係に対する `all x: S | x.r = e`（`e` は閉じた式）を `r = S -> e` と同じ初期値の固定として扱い、候補を列挙しない。1 回の評価で調べる条件が 2^24 を超える量化のモデルは、探索せずに対応外と答える（0165）。[初期値](src/initial.rs) · [回帰試験](../idealis-check/tests/int_scope.rs)
 - [x] `config` の固定（`rel = 値`、メンバーごとの固定を集めた `rel = M1 -> v1 + …`）を初期値の固定として束縛し、候補を列挙しない（0166）。[構成の試験](tests/configs.rs)
+- [x] 固定済みの関係を参照する固定（`init { target = base }` で `base` を固定済み）は、参照を値で置き換えた閉じた式として固定し、候補を列挙しない（#244）。[初期値](src/initial.rs) · [回帰試験](../idealis-model/tests/pinned_constants.rs)
 - [x] `sum(x: S | e)` を評価する。束縛ごとに `e` を足し、空の `S` は0。1 回の評価で調べる条件の見積もりは、量化と同じく `e` の条件数に sort の atom 数を掛ける（0166）。[回帰試験](../idealis-check/tests/sum.rs)
 - [x] `enum` から始まる二項関係の全メンバーを `A.r = e` で固定した `fact` / `init` を、`A -> e` の和の固定として扱う。一部のメンバーだけなら候補を列挙する（0166）。[初期値](src/initial.rs) · [回帰試験](../idealis-check/tests/model_gaps.rs)
 - [x] 反例の操作列を復元し、コマンドと状態を再生する。ソースの分岐情報を使った到達性検査と観測履歴の比較も扱う。[コマンドの再生](src/reference/input.rs) · [観測履歴](src/reference/history.rs)
