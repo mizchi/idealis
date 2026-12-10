@@ -4,6 +4,63 @@
 
 [設計と評価](design.md)に、変更ごとのゴールと意味の証拠を採用判断につなげる規則を記載する。
 
+## `eventually always` と操作のグループの公平性（0166）
+
+既存の TLA+ モデルを書き直すと、`<>[]P`（ある時点から先ずっと成り立つ）と
+`WF_vars(A \/ B)`（どれかの操作が有効であり続けるなら、どれかが起きる）を表せず、
+モデルの形を変えていた。構文はユーザーが決めた（2026-12-10）。
+
+`eventually always 名前 { P }` は TLA+ の `<>[]P`。`with`・`expect`・引数の位置は
+`eventually` と同じ。公平な実行のうち、`P` が偽になる状態を無限回通るもの（循環）か、
+`P` が偽の状態で止まり続けるものが反例になる。`always` は予約語にしない。直後が
+`{`・`(`・`with`・`expect` なら、従来どおり `always` という名前の性質として読む。
+
+`weak (a | b)` と `strong (a | b)` は、モデルの `fairness` と性質の `with` に書ける。
+グループは、どれかのメンバーが（状態を変える1歩で）有効なら有効、どれかが起きれば
+起きたと数える。メンバーが1つのグループは `weak a` と同じ。`WF(A \/ B)` と
+`WF(A) /\ WF(B)` はどちらも他方を含まないので、別の仮定として書き分けられるようにした。
+
+- 重複の判定は操作の集合で行う。`weak (a | a)`、`weak (a) weak a`、
+  `weak (a | b) strong (b | a)` は `duplicate fairness` の型エラー。`weak a weak (a | b)`
+  は `WF(A) /\ WF(A \/ B)` で、どちらか一方とも意味が違うので受け付ける。
+- グループのメンバーに `(*)` は書けない（構文エラー）。`weak (a(*) | b)` は `a` の
+  引数の組ごとに `b` と組んだ規則になり、読み手が想定しそうな「引数ごとの進行」とも
+  「操作全体の進行」とも一致しない。メンバーが増えると規則の数も掛け算で増える。
+  引数ごとの公平性は従来どおり `weak a(*)` を単独で書く。
+- IR では `eventually always` を `"always": true`、グループを最初の操作の `action` と
+  残りの `or` で表す（`{"kind":"weak","action":"left","or":["right"]}`）。どちらも
+  省略時は従来の IR と同じ。
+
+明示検査器は `<>[](P)` と `FairGroup_i == 型の条件 /\ (A \/ B)` に写す。rprob は
+公平な強連結成分のうち `P` が偽の状態を含むものを探し、その状態を循環の入口にする。
+グループは1つの規則として、メンバーのどの遷移でも有効・実行と数える。参照評価器の
+循環の検査（外部検査器と rprob の反例の再生）も同じ意味で数える。参照評価器の検査と
+SAT は従来どおり時相の問いに対応しない（`unsupported`）。
+
+TLC 1.8.0 で同等の TLA+ を検査し、idealis の明示検査器・rprob と同じ判定を得た。
+idealis の明示検査器が生成した TLA+（グループと `<>[]` を含む）も TLC で同じ判定になった。
+[回帰試験](../idealis-check/tests/persistence_and_groups.rs)
+
+| モデル                          | 性質と公平性                                          | TLC      |
+| ------------------------------- | ----------------------------------------------------- | -------- |
+| 交互に有効になる2操作と切り替え | `<>done`、`WF(toggle) /\ WF(left \/ right)`           | holds    |
+|                                 | `<>done`、`WF(toggle) /\ WF(left) /\ WF(right)`       | violated |
+|                                 | `<>done`、`WF(toggle) /\ WF(left)`（1要素のグループ） | violated |
+|                                 | `<>done`、`WF(toggle) /\ SF(left \/ flip)`            | violated |
+|                                 | `<>done`、`WF(toggle) /\ SF(left) /\ SF(flip)`        | holds    |
+|                                 | `<>[]done`、`WF(toggle) /\ WF(left \/ right)`         | holds    |
+|                                 | `<>[]done`、`WF(toggle) /\ WF(left) /\ WF(right)`     | violated |
+| 点滅する明かりと固定            | `<>lit`、`WF(toggle)`                                 | holds    |
+|                                 | `<>[]lit`、`WF(toggle)`                               | violated |
+|                                 | `<>[]lit`、`WF(toggle) /\ SF(latch)`                  | holds    |
+|                                 | `<>[]lit`、`WF(toggle) /\ WF(latch)`                  | violated |
+|                                 | `<>[]lit`、公平性なし                                 | violated |
+| 明かりを消して止まる            | `<>[]lit`、`WF(stop)`                                 | violated |
+|                                 | `<>[]done`、`WF(stop)`                                | holds    |
+| 2人の利用者の確定と取り消し     | `\A c : <>[](c \in done)`、`WF(\E c : settle(c))`     | violated |
+| 同上（取り消しなし）            | 同上                                                  | holds    |
+|                                 | 同上、公平性なし                                      | violated |
+
 ## リストの末尾の区切りと複数の束縛（0164）
 
 カンマで区切るリストはすべて末尾のカンマを受け付ける。レコードの宣言では通るのに

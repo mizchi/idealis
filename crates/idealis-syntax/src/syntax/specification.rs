@@ -377,6 +377,9 @@ impl Parser {
                     return Err(Error::syntax(rule_misplaced(&rule.id, &kind)));
                 }
                 self.position += 1;
+                if kind == "eventually" {
+                    self.take_always();
+                }
                 let name = self.symbol_name()?;
                 if self.peek() == "(" {
                     self.skip_group();

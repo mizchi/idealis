@@ -286,6 +286,9 @@ pub struct TemporalCheck {
     pub trigger: Option<Formula>,
     /// An override for this property; None uses the model defaults.
     pub fairness: Option<Vec<Fairness>>,
+    /// `eventually always`: from some point on the formula holds in every
+    /// state (TLA+ `<>[]P`). Never set together with a trigger (plan 0166).
+    pub always: bool,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -297,9 +300,43 @@ pub enum FairnessKind {
 #[derive(Clone, Debug)]
 pub struct Fairness {
     pub kind: FairnessKind,
-    pub action: String,
+    /// The operations the rule is about. More than one is a group,
+    /// `weak (a | b)`: TLA+ `WF_vars(A \/ B)`, enabled when any member is
+    /// and taken when any member is (plan 0166). Never empty.
+    pub actions: Vec<String>,
     /// Require fairness for every argument tuple, rather than their union.
+    /// Only for a single operation.
     pub each: bool,
+}
+
+impl Fairness {
+    /// The rule for one operation.
+    pub fn single(kind: FairnessKind, action: impl Into<String>, each: bool) -> Self {
+        Self {
+            kind,
+            actions: vec![action.into()],
+            each,
+        }
+    }
+
+    /// The operations as written after `weak` or `strong`.
+    pub fn subject(&self) -> String {
+        match self.actions.as_slice() {
+            [action] if self.each => format!("{action}(*)"),
+            [action] => action.clone(),
+            actions => format!("({})", actions.join(" | ")),
+        }
+    }
+}
+
+impl std::fmt::Display for Fairness {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        let kind = match self.kind {
+            FairnessKind::Weak => "weak",
+            FairnessKind::Strong => "strong",
+        };
+        write!(f, "{kind} {}", self.subject())
+    }
 }
 
 /// `record Money { amount: Int, currency: Currency }`: a value compared by
@@ -593,6 +630,17 @@ const DECLARATION_STARTS: &[&str] = &[
 /// a checker with a smaller universe (rprob packs every atom into 64 bits)
 /// reports the model as unsupported instead of the parser refusing it.
 pub const MAX_INT_SCOPE: i64 = 65_536;
+
+/// Whether the token at `at`, after `eventually`, is the `always` of
+/// `eventually always Name`. `always` is not reserved: before `{`, `(`,
+/// `with` or `expect` it is still the property's name (plan 0166).
+fn always_at(tokens: &[String], at: usize) -> bool {
+    tokens.get(at).is_some_and(|token| token == "always")
+        && !matches!(
+            tokens.get(at + 1).map_or("", String::as_str),
+            "" | "(" | "{" | "with" | "expect"
+        )
+}
 
 fn valid_int_scope(low: i64, high: i64) -> bool {
     high.checked_sub(low)
@@ -1415,6 +1463,7 @@ impl Parser {
                     if !leads_to {
                         self.expect("eventually")?;
                     }
+                    let always = !leads_to && self.take_always();
                     let name = self.symbol_name()?;
                     let params = if self.peek() == "(" {
                         self.params()?
@@ -1444,6 +1493,7 @@ impl Parser {
                         params,
                         trigger,
                         fairness,
+                        always,
                     });
                 }
                 "transition" => {
@@ -1531,6 +1581,9 @@ impl Parser {
                 "fairness" | "term" | "description" | "belongs_to" | "rule" => {}
                 kind => {
                     let mut name = start + 1;
+                    if kind == "eventually" && always_at(&self.tokens, name) {
+                        name += 1;
+                    }
                     if self.tokens[name] == "#" {
                         name += 1;
                     }
@@ -1761,6 +1814,15 @@ impl Parser {
             );
         }
     }
+    /// After `eventually`, take `always` when a name follows.
+    fn take_always(&mut self) -> bool {
+        let always = always_at(&self.tokens, self.position);
+        if always {
+            self.position += 1;
+        }
+        always
+    }
+
     fn fairness(&mut self) -> Result<Fairness, Error> {
         let kind = if self.take("weak") {
             FairnessKind::Weak
@@ -1768,13 +1830,37 @@ impl Parser {
             self.expect("strong")?;
             FairnessKind::Strong
         };
+        if self.take("(") {
+            // A group, `weak (a | b)` (plan 0166). `(*)` on a member would
+            // pair each of its argument tuples with every other member, a
+            // rule nobody reads that way, so it stays a single-operation form.
+            let mut group = Fairness {
+                kind,
+                actions: Vec::new(),
+                each: false,
+            };
+            loop {
+                let action = self.symbol_name()?;
+                if self.peek() == "(" {
+                    let single = Fairness::single(kind, action, true);
+                    return Err(Error::syntax(format!(
+                        "a fairness group cannot use (*): write {single} on its own"
+                    )));
+                }
+                group.actions.push(action);
+                if self.take(")") {
+                    return Ok(group);
+                }
+                self.expect("|")?;
+            }
+        }
         let action = self.symbol_name()?;
         let each = self.take("(");
         if each {
             self.expect("*")?;
             self.expect(")")?;
         }
-        Ok(Fairness { kind, action, each })
+        Ok(Fairness::single(kind, action, each))
     }
 
     fn params(&mut self) -> Result<Vec<(String, String)>, Error> {
@@ -4491,28 +4577,49 @@ fn check_in(
         }
     }
     locations.current.set(None);
+    if let Some(check) = model
+        .temporal
+        .iter()
+        .find(|check| check.always && check.trigger.is_some())
+    {
+        return Err(Error::kind(format!(
+            "{}: eventually always takes no trigger",
+            check.name
+        )));
+    }
     for rules in std::iter::once(&model.fairness).chain(
         model
             .temporal
             .iter()
             .filter_map(|check| check.fairness.as_ref()),
     ) {
-        let mut fair_actions = BTreeSet::new();
+        // A rule is keyed by its set of operations: `weak (a | b)` repeats
+        // `strong (b | a)`, and `weak (a)` repeats `weak a`, while `weak a`
+        // and `weak (a | b)` are different assumptions (plan 0166).
+        let mut fair_groups = BTreeSet::new();
         for fair in rules {
-            if !model
-                .actions
-                .iter()
-                .any(|action| action.name == fair.action)
-            {
+            if fair.actions.is_empty() || fair.each && fair.actions.len() > 1 {
                 return Err(Error::kind(format!(
-                    "fairness refers to unknown action {}",
-                    fair.action
+                    "fairness {fair} needs one operation, or a group without (*)"
                 )));
             }
-            if !fair_actions.insert(&fair.action) {
+            let mut members = BTreeSet::new();
+            for name in &fair.actions {
+                if !model.actions.iter().any(|action| &action.name == name) {
+                    return Err(Error::kind(format!(
+                        "fairness refers to unknown action {name}"
+                    )));
+                }
+                if !members.insert(name) {
+                    return Err(Error::kind(format!("duplicate fairness for {name}")));
+                }
+            }
+            if !fair_groups.insert(members) {
+                let mut subject = fair.clone();
+                subject.each = false;
                 return Err(Error::kind(format!(
                     "duplicate fairness for {}",
-                    fair.action
+                    subject.subject()
                 )));
             }
         }

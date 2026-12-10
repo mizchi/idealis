@@ -45,35 +45,46 @@ impl Runtime<'_> {
             .find(|check| check.name == name)
             .ok_or_else(|| LassoError::Invalid(format!("no temporal property named {name}")))?;
         for fairness in check.fairness.as_ref().unwrap_or(&self.model.fairness) {
-            let action = self
-                .model
+            let actions: Vec<&Action> = fairness
                 .actions
                 .iter()
-                .find(|action| action.name == fairness.action)
-                .expect("checked fairness action");
-            self.check_groundings(&action.params)?;
-            let mut sample = |pair: &[Snapshot], bound: &Binding| {
+                .map(|name| {
+                    self.model
+                        .actions
+                        .iter()
+                        .find(|action| &action.name == name)
+                        .expect("checked fairness action")
+                })
+                .collect();
+            for action in &actions {
+                self.check_groundings(&action.params)?;
+            }
+            let mut sample = |pair: &[Snapshot], action: &Action, bound: &Binding| {
                 charge(&mut work)?;
                 Ok(self.fair_step(configuration, pair, action, bound))
             };
-            let fair = if fairness.each {
+            let fair = if let ([action], true) = (actions.as_slice(), fairness.each) {
                 let mut all_fair = true;
                 for bound in bindings(&self.universe, &action.params) {
-                    if !fair_cycle(fairness, cycle, |pair| sample(pair, &bound))? {
+                    if !fair_cycle(fairness, cycle, |pair| sample(pair, action, &bound))? {
                         all_fair = false;
                         break;
                     }
                 }
                 all_fair
             } else {
+                // A group is enabled when any member is, and taken when
+                // any member is (plan 0166).
                 fair_cycle(fairness, cycle, |pair| {
                     let mut enabled = false;
-                    for bound in bindings(&self.universe, &action.params) {
-                        let (candidate_enabled, taken) = sample(pair, &bound)?;
-                        if taken {
-                            return Ok((true, true));
+                    for action in &actions {
+                        for bound in bindings(&self.universe, &action.params) {
+                            let (candidate_enabled, taken) = sample(pair, action, &bound)?;
+                            if taken {
+                                return Ok((true, true));
+                            }
+                            enabled |= candidate_enabled;
                         }
-                        enabled |= candidate_enabled;
                     }
                     Ok((enabled, false))
                 })?
@@ -81,7 +92,7 @@ impl Runtime<'_> {
             if !fair {
                 return Err(LassoError::Invalid(format!(
                     "lasso does not satisfy fairness for {}",
-                    action.name
+                    fairness.subject()
                 )));
             }
         }
@@ -99,6 +110,15 @@ impl Runtime<'_> {
                     },
                 ))
             };
+            if check.always {
+                // `<>[]P` fails when the repeated part has a state without P.
+                for state in &states[loop_start..states.len() - 1] {
+                    if !holds(state, &check.formula)? {
+                        return Ok(());
+                    }
+                }
+                continue;
+            }
             let mut unfulfilled = check.trigger.is_none();
             for (index, state) in states[..states.len() - 1].iter().enumerate().rev() {
                 if holds(state, &check.formula)? {
