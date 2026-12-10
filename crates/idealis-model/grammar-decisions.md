@@ -16,6 +16,63 @@
 
 確認した結果: 月 M1..M3（金額1・2・4）の台帳を `sum` と手で展開した版の両方で、参照評価器・明示検査器・rprob が7問とも同じ判定を返した。同じ値の重複、空の集合、ガード・`derive`・遷移の性質、sig の atom、生成 IR の往復も照合した。[回帰試験](../idealis-check/tests/sum.rs) · [型と範囲の試験](../idealis-syntax/tests/sum.rs)
 
+## `eventually always` と操作のグループの公平性（0166）
+
+既存の TLA+ モデルを書き直すと、`<>[]P`（ある時点から先ずっと成り立つ）と
+`WF_vars(A \/ B)`（どれかの操作が有効であり続けるなら、どれかが起きる）を表せず、
+モデルの形を変えていた。構文はユーザーが決めた（2026-12-10）。
+
+`eventually always 名前 { P }` は TLA+ の `<>[]P`。`with`・`expect`・引数の位置は
+`eventually` と同じ。公平な実行のうち、`P` が偽になる状態を無限回通るもの（循環）か、
+`P` が偽の状態で止まり続けるものが反例になる。`always` は予約語にしない。直後が
+`{`・`(`・`with`・`expect` なら、従来どおり `always` という名前の性質として読む。
+
+`weak (a | b)` と `strong (a | b)` は、モデルの `fairness` と性質の `with` に書ける。
+グループは、どれかのメンバーが（状態を変える1歩で）有効なら有効、どれかが起きれば
+起きたと数える。メンバーが1つのグループは `weak a` と同じ。`WF(A \/ B)` と
+`WF(A) /\ WF(B)` はどちらも他方を含まないので、別の仮定として書き分けられるようにした。
+
+- 重複の判定は操作の集合で行う。`weak (a | a)`、`weak (a) weak a`、
+  `weak (a | b) strong (b | a)` は `duplicate fairness` の型エラー。`weak a weak (a | b)`
+  は `WF(A) /\ WF(A \/ B)` で、どちらか一方とも意味が違うので受け付ける。
+- グループのメンバーに `(*)` は書けない（構文エラー）。`weak (a(*) | b)` は `a` の
+  引数の組ごとに `b` と組んだ規則になり、読み手が想定しそうな「引数ごとの進行」とも
+  「操作全体の進行」とも一致しない。メンバーが増えると規則の数も掛け算で増える。
+  引数ごとの公平性は従来どおり `weak a(*)` を単独で書く。
+- IR では `eventually always` を `"always": true`、グループを最初の操作の `action` と
+  残りの `or` で表す（`{"kind":"weak","action":"left","or":["right"]}`）。どちらも
+  省略時は従来の IR と同じ。
+
+明示検査器は `<>[](P)` と `FairGroup_i == 型の条件 /\ (A \/ B)` に写す。rprob は
+公平な強連結成分のうち `P` が偽の状態を含むものを探し、その状態を循環の入口にする。
+グループは1つの規則として、メンバーのどの遷移でも有効・実行と数える。参照評価器の
+循環の検査（外部検査器と rprob の反例の再生）も同じ意味で数える。参照評価器の検査と
+SAT は従来どおり時相の問いに対応しない（`unsupported`）。
+
+TLC 1.8.0 で同等の TLA+ を検査し、idealis の明示検査器・rprob と同じ判定を得た。
+idealis の明示検査器が生成した TLA+（グループと `<>[]` を含む）も TLC で同じ判定になった。
+[回帰試験](../idealis-check/tests/persistence_and_groups.rs)
+
+| モデル                          | 性質と公平性                                          | TLC      |
+| ------------------------------- | ----------------------------------------------------- | -------- |
+| 交互に有効になる2操作と切り替え | `<>done`、`WF(toggle) /\ WF(left \/ right)`           | holds    |
+|                                 | `<>done`、`WF(toggle) /\ WF(left) /\ WF(right)`       | violated |
+|                                 | `<>done`、`WF(toggle) /\ WF(left)`（1要素のグループ） | violated |
+|                                 | `<>done`、`WF(toggle) /\ SF(left \/ flip)`            | violated |
+|                                 | `<>done`、`WF(toggle) /\ SF(left) /\ SF(flip)`        | holds    |
+|                                 | `<>[]done`、`WF(toggle) /\ WF(left \/ right)`         | holds    |
+|                                 | `<>[]done`、`WF(toggle) /\ WF(left) /\ WF(right)`     | violated |
+| 点滅する明かりと固定            | `<>lit`、`WF(toggle)`                                 | holds    |
+|                                 | `<>[]lit`、`WF(toggle)`                               | violated |
+|                                 | `<>[]lit`、`WF(toggle) /\ SF(latch)`                  | holds    |
+|                                 | `<>[]lit`、`WF(toggle) /\ WF(latch)`                  | violated |
+|                                 | `<>[]lit`、公平性なし                                 | violated |
+| 明かりを消して止まる            | `<>[]lit`、`WF(stop)`                                 | violated |
+|                                 | `<>[]done`、`WF(stop)`                                | holds    |
+| 2人の利用者の確定と取り消し     | `\A c : <>[](c \in done)`、`WF(\E c : settle(c))`     | violated |
+| 同上（取り消しなし）            | 同上                                                  | holds    |
+|                                 | 同上、公平性なし                                      | violated |
+
 ## リストの末尾の区切りと複数の束縛（0164）
 
 カンマで区切るリストはすべて末尾のカンマを受け付ける。レコードの宣言では通るのに
@@ -2095,6 +2152,37 @@ Idealis の構造値を保持する宣言は `one` と `lone` を使う。この
 二人分を保存する最短経路は2手。削除対象を全ワーカーに広げると3手目で他方の行を失う。参照検査器と rprob の判定・経路を照合した。競合する行を持ちうる一般の和と、全行が1ワードに収まらない場合は、格納表現を広げる際の設計課題に残した。[モデル](../../examples/model-patterns/crash-recovery/worker-checkpoints.ideal) · [差分試験](../rprob/tests/reference.rs)
 
 生成 IR からの rprob の経路は、ソースから得た参照の経路と JSON が一致した。SQLite の削除をキーで絞ると他方のチェックポイントは残り、削除条件を外すと3手目で差分が出た。保存した ITF からも再現した。[SQLite の実行試験](../../tests/model-patterns/worker-checkpoints.test.ts)
+
+## 既存の TLA+ / Quint モデルの形を曲げずに書く（0166 PR 1）
+
+既存の TLA+ と Quint のモデルを `.ideal` に書き直すと、idealis の制限のためにモデルの形を変える箇所が残った。構文を変えずに直せる4件を直した。どれも先に失敗する試験を書き、失敗を確認してから直した。[回帰試験](../idealis-check/tests/model_gaps.rs)
+
+### 値の集合を状態と設定に持つ
+
+`var items: set Key`（`variant Key = ImpKey | Imp(Nat)`）と `rel allowed: set Event`（`record Event { … }`）を受け付ける。以前は単項の関係でも整数以外の値には `one` か `lone` を求め、`a relation to Key holds one or lone value, not a set` を返していた。値の集合は整数の集合と同じく有限の値域の部分集合で、和・差・所属・`#` は個体の集合と同じ式で書く。
+
+参照評価器・explicit・rprob が答える。SAT は値を扱わないので、従来の理由（`integer values: Alloy integers wrap at their bit width`、`records: no Alloy lowering of value semantics`、`sequences and payload variants have no Alloy lowering`）で `unsupported` を返す。IR を往復しても判定は変わらない。個体から値の集合への二項関係（`Run -> set Key`）は、引き続き型エラーとする。値の行を複数持つ格納は rprob の符号化と explicit の値域を広げる別の課題になるため。
+
+### 取り込んだレコードをリテラルで作る
+
+`import { Event } from "./types.ideal"` や `import "./types.ideal"` の後で、`Event { op: 1, who: 0 }` が `expected a name, got "{"` になった。合成はファイルの断片を結合するとき、取り込む側を先に置く。パーサーはリテラルを読む時点で宣言済みのレコードだけを知っていた。パーサーは読み始める前に、トークン列から `record` と `data` の宣言名とフィールド名を集める。宣言より前に書いたリテラルも、同じファイルのリテラルと同じ扱いになる。`export model` の部品の中のリテラルは、部品の断片が結合の最後に来るため以前から読めた。試験では回帰の確認として残す。
+
+### 全原子を固定した関係を値として固定する
+
+`rel seq: Run -> one Nat` と `fact { R1.seq = 1, R2.seq = 2, R3.seq = 3 }`（`scope Int = 0..12`）は、60 秒以内に終わらなかった。検査器は `Run × Int` の全部分集合を列挙してから `fact` で絞っていた。`enum` から始まる二項関係で、すべてのメンバー `A` に `A.r = e`（`e` は閉じた式）があれば、`r` を `A -> e` の和に固定する。`all x: S | x.r = e` を `S -> e` として固定した 0165 と同じ扱いで、`init` の同じ形にも適用する。固定は候補の選び方を変えるだけなので、`fact` と `init` は従来どおり検査する。同じメンバーを別の値に固定する矛盾は、設定なし（`empty`）のまま。一部のメンバーだけを固定した場合は、従来どおり列挙する。シグネチャの個体は名前で書けないため、全原子を名前で固定できるのは `enum` だけ。
+
+変更後は、このモデルの参照評価器・explicit・rprob の判定が `--checker all` で1秒未満に返る。SAT は整数を扱わない理由で `unsupported` を返す。
+
+### 二つの enum に同じメンバー名を使う
+
+`enum Parent = Waiting | Done` と `enum Child = Running | Done` は `duplicate name Done` だった。TLA+ では文字列の値を複数の集合に入れるのが普通で、書き直すたびに片方の名前を変える必要があった。二つ以上の `enum` が宣言したメンバー名を許し、各使用箇所の期待する型で解決する。
+
+- 期待する型が決まる箇所: 比較と所属の他方の辺（`p = Done`、`Done in finished`、量化変数との比較）、代入先の変数、レコードのフィールド、variant のペイロード、列の要素、集合演算の他方、join の関係の定義域、`if` の他方の分岐。
+- 期待する型に合う `enum` が一つでないとき（`some Done`、和の型で両方が当てはまる場合など）は型エラーにする。エラーには両方の `enum` 名を出し、どちらかの値を期待する場所（比較・代入・引数）に書くよう案内する。`Parent.Done` のような新しい修飾の構文は作らない。
+- 検査済みモデルでは、共有したメンバーを `Parent_Done`・`Child_Done` という内部名の個体にする。原子の名前が一意のまま残るので、参照評価器・explicit・SAT・rprob、IR、各言語の生成コードを変えずに済む。反例や生成コードにはこの内部名が出る。ソースに内部名を直接書くと `unknown name` にする。内部名がほかの宣言と衝突した場合は、衝突した宣言の改名を促す `duplicate name` にする。
+- メンバー名がシグネチャや関係など `enum` のメンバー以外の名前と重なる場合は、従来どおり `duplicate name`。量化変数や引数でこの名前を隠すことはできない（`shadows another name`）。
+
+4つの検査器がこのモデルに答え、IR を往復しても判定は変わらない。
 
 ## モデルソースの説明
 

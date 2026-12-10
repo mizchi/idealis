@@ -1244,12 +1244,57 @@ impl Tla<'_> {
             let state = format!("<<{}>>", variables.join(", "));
             // Keep Init opaque to the compiler's SPECIFICATION splitter.
             let mut spec = format!("(Init \\/ FALSE) /\\ [][Next]_{state}");
-            for fairness in obligation.fairness.as_ref().unwrap_or(&model.fairness) {
-                let action = model
+            for (index, fairness) in obligation
+                .fairness
+                .as_ref()
+                .unwrap_or(&model.fairness)
+                .iter()
+                .enumerate()
+            {
+                let fair = match fairness.kind {
+                    FairnessKind::Weak => "WF",
+                    FairnessKind::Strong => "SF",
+                };
+                let actions: Vec<_> = fairness
                     .actions
                     .iter()
-                    .find(|a| a.name == fairness.action)
-                    .expect("checked action");
+                    .map(|name| {
+                        model
+                            .actions
+                            .iter()
+                            .find(|a| &a.name == name)
+                            .expect("checked action")
+                    })
+                    .collect();
+                let [action] = actions.as_slice() else {
+                    // A group: WF_vars(A \/ B), over every argument tuple of
+                    // each member (plan 0166).
+                    let choices: Vec<_> = actions
+                        .iter()
+                        .map(|action| {
+                            let args: Vec<_> = action
+                                .params
+                                .iter()
+                                .map(|(param, _)| format!("p_{param}"))
+                                .collect();
+                            let mut choice = if args.is_empty() {
+                                format!("a_{}", action.name)
+                            } else {
+                                format!("a_{}({})", action.name, args.join(", "))
+                            };
+                            for (param, sort) in action.params.iter().rev() {
+                                choice = format!("(\\E p_{param} \\in s_{sort} : {choice})");
+                            }
+                            choice
+                        })
+                        .collect();
+                    out.push_str(&format!(
+                        "FairGroup_{index} == {valid} /\\ ({})\n",
+                        choices.join(" \\/ ")
+                    ));
+                    spec.push_str(&format!(" /\\ {fair}_{state}(FairGroup_{index})"));
+                    continue;
+                };
                 let args = action
                     .params
                     .iter()
@@ -1259,10 +1304,6 @@ impl Tla<'_> {
                     format!("a_{}", action.name)
                 } else {
                     format!("a_{}({})", action.name, args.join(", "))
-                };
-                let fair = match fairness.kind {
-                    FairnessKind::Weak => "WF",
-                    FairnessKind::Strong => "SF",
                 };
                 if fairness.each && !args.is_empty() {
                     let name = format!("Fair_{}({})", action.name, args.join(", "));
@@ -1344,7 +1385,12 @@ impl Tla<'_> {
                     .iter()
                     .map(|(param, _)| (param.clone(), format!("{{p_{param}}}")))
                     .collect();
-                let mut body = format!("<>({})", self.formula(&check.formula, &scope));
+                let formula = self.formula(&check.formula, &scope);
+                let mut body = if check.always {
+                    format!("<>[]({formula})")
+                } else {
+                    format!("<>({formula})")
+                };
                 if let Some(trigger) = &check.trigger {
                     let condition = self.formula(trigger, &scope);
                     body = format!("[](({condition}) => {body})");

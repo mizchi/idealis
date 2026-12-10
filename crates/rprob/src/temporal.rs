@@ -1,4 +1,5 @@
-//! Find counterexamples to eventually and leads-to over the reachable graph.
+//! Find counterexamples to eventually, eventually always and leads-to over
+//! the reachable graph.
 use crate::{
     Unsupported, compile,
     compile::{Environment, Predicate},
@@ -86,6 +87,8 @@ fn lower<'a>(
 pub(crate) struct Goal {
     pub(crate) trigger: Option<Predicate>,
     pub(crate) response: Predicate,
+    /// `<>[]response` rather than `<>response` (plan 0166).
+    pub(crate) always: bool,
 }
 
 pub(crate) struct Question {
@@ -95,13 +98,16 @@ pub(crate) struct Question {
 
 pub(crate) struct Rule {
     pub(crate) kind: FairnessKind,
-    pub(crate) group: usize,
-    pub(crate) instance: Option<usize>,
+    /// The action groups and, for `a(*)`, the one argument instance. More
+    /// than one member is a fairness group, `weak (a | b)` (plan 0166).
+    pub(crate) members: Vec<(usize, Option<usize>)>,
 }
 
 impl Rule {
     fn accepts(&self, (group, instance): Call) -> bool {
-        group == self.group && self.instance.is_none_or(|own| own == instance)
+        self.members.iter().any(|&(own_group, own_instance)| {
+            group == own_group && own_instance.is_none_or(|own| own == instance)
+        })
     }
 }
 
@@ -129,6 +135,8 @@ struct Edge {
 
 struct FairComponent {
     nodes: BTreeSet<usize>,
+    /// Where the loop starts and ends.
+    entry: usize,
     stops: Vec<(usize, Option<Edge>)>,
 }
 
@@ -200,7 +208,13 @@ impl Graph {
                 arguments: &[],
             };
             allowed[id] = !goal.response.evaluate(env);
-            if allowed[id]
+            if goal.always {
+                // `<>[]P` fails on a fair cycle through any state without
+                // P, wherever the behavior has been before.
+                if node.parent.is_none() {
+                    starts.push(id);
+                }
+            } else if allowed[id]
                 && goal
                     .trigger
                     .as_ref()
@@ -212,12 +226,16 @@ impl Graph {
         if starts.is_empty() {
             return None;
         }
-        let (reachable, suffix) = self.routes(&starts, |id| allowed[id]);
+        let (reachable, suffix) = if goal.always {
+            self.routes(&starts, |_| true)
+        } else {
+            self.routes(&starts, |id| allowed[id])
+        };
         let FairComponent {
             nodes: component,
+            entry,
             stops,
-        } = self.fair_component(&reachable, rules)?;
-        let entry = *component.first().expect("non-empty SCC");
+        } = self.fair_component(&reachable, rules, goal.always.then_some(&allowed[..]))?;
         let (trigger, suffix) = route(entry, |id| suffix[id]);
         let (initial, prefix) = route(trigger, |id| self.nodes[id].1.parent);
         let mut commands: Vec<_> = prefix.into_iter().chain(suffix).map(Some).collect();
@@ -282,9 +300,24 @@ impl Graph {
         (seen, parents)
     }
 
-    fn fair_component(&self, reachable: &[bool], rules: &[Rule]) -> Option<FairComponent> {
+    /// A strongly connected set of `reachable` states that a fair cycle can
+    /// repeat. With `visit`, the cycle must also pass one of its states,
+    /// which becomes the entry; a subset of a component without one has none.
+    fn fair_component(
+        &self,
+        reachable: &[bool],
+        rules: &[Rule],
+        visit: Option<&[bool]>,
+    ) -> Option<FairComponent> {
         let mut components = self.components(|id| reachable[id]);
         'component: while let Some(component) = components.pop() {
+            let entry = match visit {
+                Some(visit) => match component.iter().find(|&&id| visit[id]) {
+                    Some(&id) => id,
+                    None => continue,
+                },
+                None => *component.first().expect("non-empty SCC"),
+            };
             let mut stops = Vec::new();
             for rule in rules {
                 let enabled = |id: usize| {
@@ -320,6 +353,7 @@ impl Graph {
             }
             return Some(FairComponent {
                 nodes: component,
+                entry,
                 stops,
             });
         }

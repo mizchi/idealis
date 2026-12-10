@@ -238,18 +238,27 @@ pub struct TemporalIr {
     pub trigger: Option<F>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub fairness: Option<Vec<FairnessIr>>,
+    /// `eventually always`: `<>[]formula` (plan 0166).
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub always: bool,
 }
 
+/// `action` is the first operation; `or` holds the rest of a group,
+/// `weak (a | b)` (plan 0166).
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "kind", rename_all = "lowercase", deny_unknown_fields)]
 pub enum FairnessIr {
     Weak {
         action: String,
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        or: Vec<String>,
         #[serde(default, skip_serializing_if = "is_false")]
         each: bool,
     },
     Strong {
         action: String,
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        or: Vec<String>,
         #[serde(default, skip_serializing_if = "is_false")]
         each: bool,
     },
@@ -886,26 +895,29 @@ fn formula_back(f: &F) -> Formula {
 
 /// The IR of a checked model. Bool, which the checker adds, is left out.
 fn fairness(rule: &idealis_model::Fairness) -> FairnessIr {
+    let (first, rest) = rule
+        .actions
+        .split_first()
+        .expect("a checked fairness rule names an operation");
+    let (action, or, each) = (first.clone(), rest.to_vec(), rule.each);
     match rule.kind {
-        idealis_model::FairnessKind::Weak => FairnessIr::Weak {
-            action: rule.action.clone(),
-            each: rule.each,
-        },
-        idealis_model::FairnessKind::Strong => FairnessIr::Strong {
-            action: rule.action.clone(),
-            each: rule.each,
-        },
+        idealis_model::FairnessKind::Weak => FairnessIr::Weak { action, or, each },
+        idealis_model::FairnessKind::Strong => FairnessIr::Strong { action, or, each },
     }
 }
 
 fn fairness_back(rule: &FairnessIr) -> idealis_model::Fairness {
-    let (kind, action, each) = match rule {
-        FairnessIr::Weak { action, each } => (idealis_model::FairnessKind::Weak, action, each),
-        FairnessIr::Strong { action, each } => (idealis_model::FairnessKind::Strong, action, each),
+    let (kind, action, or, each) = match rule {
+        FairnessIr::Weak { action, or, each } => {
+            (idealis_model::FairnessKind::Weak, action, or, each)
+        }
+        FairnessIr::Strong { action, or, each } => {
+            (idealis_model::FairnessKind::Strong, action, or, each)
+        }
     };
     idealis_model::Fairness {
         kind,
-        action: action.clone(),
+        actions: std::iter::once(action).chain(or).cloned().collect(),
         each: *each,
     }
 }
@@ -1079,6 +1091,7 @@ pub fn to_ir(model: &Model) -> Result<Ir, String> {
                         .fairness
                         .as_ref()
                         .map(|rules| rules.iter().map(fairness).collect()),
+                    always: check.always,
                 })
             })
             .collect::<Result<_, String>>()?,
@@ -1261,6 +1274,7 @@ fn from_ir_checked(ir: &Ir) -> Result<idealis_model::CheckedModel, String> {
                     .fairness
                     .as_ref()
                     .map(|rules| rules.iter().map(fairness_back).collect()),
+                always: check.always,
             })
             .collect(),
         transitions: ir
@@ -1280,6 +1294,7 @@ fn from_ir_checked(ir: &Ir) -> Result<idealis_model::CheckedModel, String> {
         },
         expectations: Default::default(),
         rules: Vec::new(),
+        shared_members: Default::default(),
     };
     idealis_model::validate_checked(model).map_err(|e| e.to_string())
 }

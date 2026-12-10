@@ -2930,7 +2930,11 @@ impl<'m> Compiler<'m> {
                 .map(|formula| self.predicate(formula, bound, false))
                 .transpose()?;
             let response = self.predicate(&question.formula, bound, false)?;
-            instances.push(temporal::Goal { trigger, response });
+            instances.push(temporal::Goal {
+                trigger,
+                response,
+                always: question.always,
+            });
         }
         Ok(())
     }
@@ -3255,12 +3259,18 @@ fn lower_impl<'a, const TRACE: bool>(
             compiler.temporal_instances(question, &question.params, &mut scope, &mut goals)?;
             let mut fairness = Vec::new();
             for rule in question.fairness.as_ref().unwrap_or(&model.fairness) {
-                let group = actions
+                let groups: Vec<_> = rule
+                    .actions
                     .iter()
-                    .position(|group| group.name == rule.action)
-                    .expect("checked fairness action");
-                if rule.each {
-                    let action = &actions[group];
+                    .map(|name| {
+                        actions
+                            .iter()
+                            .position(|group| &group.name == name)
+                            .expect("checked fairness action")
+                    })
+                    .collect();
+                if let ([group], true) = (groups.as_slice(), rule.each) {
+                    let action = &actions[*group];
                     let count = action
                         .parameterized
                         .as_ref()
@@ -3269,15 +3279,14 @@ fn lower_impl<'a, const TRACE: bool>(
                     for instance in 0..count {
                         fairness.push(temporal::Rule {
                             kind: rule.kind,
-                            group,
-                            instance: Some(instance),
+                            members: vec![(*group, Some(instance))],
                         });
                     }
                 } else {
+                    // A group is one rule over the union of its members.
                     fairness.push(temporal::Rule {
                         kind: rule.kind,
-                        group,
-                        instance: None,
+                        members: groups.into_iter().map(|group| (group, None)).collect(),
                     });
                 }
             }
