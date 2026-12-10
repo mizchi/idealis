@@ -33,17 +33,82 @@ mod impact;
 mod lean_oracle;
 mod traceability;
 
+/// Subcommands; a first argument that is none of these is a model to check.
+const COMMANDS: &[&str] = &[
+    "capabilities",
+    "explain",
+    "refinements",
+    "text-lint",
+    "spec-imports",
+    "spec-compile",
+    "spec-index",
+    "traceability",
+    "spec-check",
+    "law-check",
+    "impact",
+    "component",
+    "contracts",
+    "checker-request",
+    "checker-verify",
+    "dead-code",
+    "deadlock",
+    "coverage",
+    "branches",
+    "lean-oracle",
+    "witness",
+    "witness-step",
+    "validate",
+    "record-itf",
+    "replay-itf",
+    "observation-pair",
+    "generate",
+];
+/// Subcommands that check one configuration of a model with configs
+/// (plan 0166); the others refuse such a model.
+const CONFIG_COMMANDS: &[&str] = &[
+    "capabilities",
+    "dead-code",
+    "witness",
+    "witness-step",
+    "generate",
+];
+
+/// Remove `--config NAME` from the arguments.
+fn take_config(arguments: &mut Vec<String>) -> Option<String> {
+    let at = arguments
+        .iter()
+        .position(|argument| argument == "--config")?;
+    if at + 1 >= arguments.len() {
+        usage();
+    }
+    let name = arguments.remove(at + 1);
+    arguments.remove(at);
+    if arguments.iter().any(|argument| argument == "--config") {
+        fail("--config can be specified once");
+    }
+    Some(name)
+}
+
 fn main() {
-    let arguments: Vec<String> = std::env::args().skip(1).collect();
+    let mut arguments: Vec<String> = std::env::args().skip(1).collect();
     if matches!(arguments.as_slice(), [flag] if flag == "--help" || flag == "-h") {
         println!("{USAGE}");
         return;
     }
+    let config = take_config(&mut arguments);
+    if config.is_some()
+        && let Some(command) = arguments.first()
+        && COMMANDS.contains(&command.as_str())
+        && !CONFIG_COMMANDS.contains(&command.as_str())
+    {
+        fail(&format!("{command} does not take --config"));
+    }
+    let config = config.as_deref();
     if let Some((command, args)) = arguments.split_first()
         && command == "capabilities"
     {
         let [path] = args else { usage() };
-        let (model, omitted) = load_model(path);
+        let (model, omitted) = load_model_config(path, config);
         for part in &omitted {
             eprintln!("omitted by the adapter: {} ({})", part.name, part.reason);
         }
@@ -222,7 +287,7 @@ fn main() {
     if let Some((command, args)) = arguments.split_first()
         && command == "dead-code"
     {
-        dead_code(args);
+        dead_code(args, config);
         return;
     }
     if let Some((command, args)) = arguments.split_first()
@@ -287,7 +352,7 @@ fn main() {
         if limits.selected.is_some_and(|checker| checker != "rprob") {
             fail("witness --checker accepts rprob");
         }
-        let (model, omitted) = load_model(path);
+        let (model, omitted) = load_model_config(path, config);
         if !omitted.is_empty() {
             fail(&format!(
                 "{command} requires a complete model; the IR has adapter omissions"
@@ -380,6 +445,13 @@ fn main() {
             [flag] if flag == "--public" => true,
             _ => usage(),
         };
+        if config.is_some()
+            && (public || matches!(target.as_str(), "branch-map" | "source-view" | "dictionary"))
+        {
+            fail(
+                "generate takes --config for one model, not for --public, branch-map, source-view or dictionary",
+            );
+        }
         if target == "branch-map" && !public {
             let map = idealis_check::conform::generate_branch_map(path)
                 .unwrap_or_else(|error| fail(&error));
@@ -406,16 +478,22 @@ fn main() {
                 .retain(|action| exports.contains(&action.name));
             (model, None)
         } else if matches!(target.as_str(), "glossary" | "glossary-localized") {
-            (load_model(path).0.into_model(), None)
+            (load_model_config(path, config).0.into_model(), None)
         } else {
-            let (model, source) = idealis_check::project::load_model_source(path)
+            let (model, source) = idealis_check::project::load_configurable_model_source(path)
                 .unwrap_or_else(|error| fail(&error));
-            (model, Some(source))
+            (
+                select_config(path, model, config).into_model(),
+                Some(source),
+            )
         };
         let text = match target.as_str() {
-            "rust" => match source.as_deref() {
-                Some(source) => idealis_model::bindings::rust(&model, source),
-                None => idealis_model::bindings::rust_api(&model),
+            "rust" => match (source.as_deref(), config) {
+                (Some(source), Some(config)) => {
+                    idealis_model::bindings::rust_configured(&model, source, config)
+                }
+                (Some(source), None) => idealis_model::bindings::rust(&model, source),
+                (None, _) => idealis_model::bindings::rust_api(&model),
             },
             "typescript" => idealis_model::bindings::typescript(&model),
             "typescript-types" => idealis_model::bindings::typescript_types(&model),
@@ -554,29 +632,50 @@ fn main() {
     if expectation.is_some() && only.is_none() {
         fail("--expect requires --question");
     }
-    let (model, omitted) = load_model(&path);
+    let (model, omitted) = load_model_any(&path);
     if !omitted.is_empty() {
         for part in omitted {
             eprintln!("omitted by the adapter: {} ({})", part.name, part.reason);
         }
         fail("checking requires a complete model; the IR has adapter omissions");
     }
-    let mut model = model.into_model();
-    if let Some(steps) = sat_steps {
-        model.scope.steps = Some(steps);
-    }
-    let names: Vec<String> = match only {
-        Some(name) => vec![name],
-        None => idealis_check::questions(&model)
-            .into_iter()
-            .map(|question| question.name)
-            .collect(),
-    };
+    // Plan 0166: a model with configs is checked in each, or in the one
+    // `--config` selects; every report then names its config.
+    let models: Vec<(Option<&str>, idealis_model::Model)> =
+        if model.configs.is_empty() || config.is_some() {
+            vec![(config, select_config(&path, model, config).into_model())]
+        } else {
+            model
+                .config_names()
+                .map(|name| {
+                    let configured = model.configured(name).expect("declared config");
+                    (Some(name), configured.into_model())
+                })
+                .collect()
+        };
     let mut reports = Vec::new();
-    for name in names {
-        match idealis_check::check(&model, &name, &selection, budget) {
-            Ok(report) => reports.push(report),
-            Err(error) => fail(&error.to_string()),
+    let mut owners = Vec::new();
+    for (index, (name, model)) in models.iter().enumerate() {
+        let mut model = model.clone();
+        if let Some(steps) = sat_steps {
+            model.scope.steps = Some(steps);
+        }
+        let questions: Vec<String> = match &only {
+            Some(question) => vec![question.clone()],
+            None => idealis_check::questions(&model)
+                .into_iter()
+                .map(|question| question.name)
+                .collect(),
+        };
+        for question in questions {
+            match idealis_check::check(&model, &question, &selection, budget) {
+                Ok(mut report) => {
+                    report.config = name.map(str::to_owned);
+                    reports.push(report);
+                    owners.push(index);
+                }
+                Err(error) => fail(&error.to_string()),
+            }
         }
     }
     println!("{}", serde_json::to_string_pretty(&reports).expect("JSON"));
@@ -584,7 +683,9 @@ fn main() {
         std::process::exit(1);
     }
     if let Some((name, expected)) = expectation {
-        enforce_expectation(&reports[0], name, expected);
+        for report in &reports {
+            enforce_expectation(report, name, expected.clone());
+        }
         return;
     }
     // Plan 0164: every property expects its `expect` or the default verdict
@@ -594,24 +695,21 @@ fn main() {
     let mut failed = false;
     let mut errors = Vec::new();
     let mut incomplete = Vec::new();
-    for report in &reports {
-        let Some(expected) = model.expected(&report.question) else {
+    for (report, &owner) in reports.iter().zip(&owners) {
+        let Some(expected) = models[owner].1.expected(&report.question) else {
             continue;
         };
+        let question = label(report);
         for answer in report
             .answers
             .iter()
             .filter(|a| a.verdict == Verdict::Error)
         {
-            errors.push(format!(
-                "{}: checker {} failed",
-                report.question, answer.checker
-            ));
+            errors.push(format!("{question}: checker {} failed", answer.checker));
         }
         if !report.answers.iter().any(|a| a.definite()) {
             incomplete.push(format!(
-                "{}: no definitive {} result",
-                report.question,
+                "{question}: no definitive {} result",
                 expected.as_str()
             ));
         }
@@ -619,7 +717,7 @@ fn main() {
             if answer.verdict.as_str() != expected.as_str() {
                 eprintln!(
                     "{}: expected {}, checker {} returned {}",
-                    report.question,
+                    question,
                     expected.as_str(),
                     answer.checker,
                     answer.verdict.as_str()
@@ -642,26 +740,32 @@ fn main() {
     }
 }
 
+/// A question, prefixed with its config when the model has configs.
+fn label(report: &idealis_check::Report) -> String {
+    match &report.config {
+        Some(config) => format!("{config}: {}", report.question),
+        None => report.question.clone(),
+    }
+}
+
 fn enforce_expectation(report: &idealis_check::Report, name: &str, expected: Verdict) {
+    let question = label(report);
     if let Some(failed) = report.answers.iter().find(|a| a.verdict == Verdict::Error) {
-        fail(&format!(
-            "{}: checker {} failed",
-            report.question, failed.checker
-        ));
+        fail(&format!("{question}: checker {} failed", failed.checker));
     }
     let mut matched = false;
     for answer in report.answers.iter().filter(|a| a.definite()) {
         if answer.verdict != expected {
             eprintln!(
-                "{}: checker {} did not return {name}",
-                report.question, answer.checker
+                "{question}: checker {} did not return {name}",
+                answer.checker
             );
             std::process::exit(1);
         }
         matched = true;
     }
     if !matched {
-        eprintln!("{}: no definitive {name} result", report.question);
+        eprintln!("{question}: no definitive {name} result");
         std::process::exit(3);
     }
 }
@@ -704,14 +808,63 @@ fn warn_on_long_text(path: &str, source: &str) {
     }
 }
 
+/// Load a model for a command that does not take `--config`: a model with
+/// configs is refused (plan 0166).
 fn load_model(path: &str) -> (idealis_model::CheckedModel, Vec<idealis_check::ir::Omitted>) {
+    let (model, omitted) = load_model_any(path);
+    if !model.configs.is_empty() {
+        fail(&idealis_check::project::with_configs(path, &model));
+    }
+    (model, omitted)
+}
+
+/// Load a model, keeping its configs.
+fn load_model_any(path: &str) -> (idealis_model::CheckedModel, Vec<idealis_check::ir::Omitted>) {
     if path.ends_with(".json") && !idealis_check::project::is_manifest(path) {
         let source = idealis_check::project::load_source(path).unwrap_or_else(|error| fail(&error));
         idealis_check::ir::parse_checked(&source).unwrap_or_else(|error| fail(&error))
     } else {
-        let (model, _) = idealis_check::project::load_checked_model_source(path)
+        let (model, _) = idealis_check::project::load_configurable_model_source(path)
             .unwrap_or_else(|error| fail(&error));
         (model, Vec::new())
+    }
+}
+
+/// Load one configuration of a model: the one `--config` names, or the
+/// model itself when it has no configs.
+fn load_model_config(
+    path: &str,
+    config: Option<&str>,
+) -> (idealis_model::CheckedModel, Vec<idealis_check::ir::Omitted>) {
+    let (model, omitted) = load_model_any(path);
+    (select_config(path, model, config), omitted)
+}
+
+fn select_config(
+    path: &str,
+    model: idealis_model::CheckedModel,
+    config: Option<&str>,
+) -> idealis_model::CheckedModel {
+    let names = model.config_names().collect::<Vec<_>>().join(", ");
+    match config {
+        None if names.is_empty() => model,
+        None => fail(&format!(
+            "{path}: model {} has configs {names}; choose one with --config NAME",
+            model.name
+        )),
+        Some(name) => model.configured(name).unwrap_or_else(|| {
+            fail(&if names.is_empty() {
+                format!(
+                    "{path}: no config {name}; model {} has no configs",
+                    model.name
+                )
+            } else {
+                format!(
+                    "{path}: no config {name}; model {} has configs {names}",
+                    model.name
+                )
+            })
+        }),
     }
 }
 
@@ -869,14 +1022,14 @@ fn deadlock(args: &[String]) {
     }
 }
 
-fn dead_code(args: &[String]) {
+fn dead_code(args: &[String], config: Option<&str>) {
     use idealis_model::reference::Outcome;
     let Some((path, flags)) = args.split_first() else {
         usage();
     };
     let limits = search_limits(flags, Some("--instances"));
     let budget = limits.budget();
-    let (model, omitted) = load_model(path);
+    let (model, omitted) = load_model_config(path, config);
     if !omitted.is_empty() {
         fail("dead-code requires a complete model; the IR has adapter omissions");
     }
@@ -945,20 +1098,20 @@ fn dead_code(args: &[String]) {
 
 const USAGE: &str = "Usage:
   idealis-check <model> [--checker auto|reference|explicit|sat|rprob|all] [--question NAME] [--max-states N] [--sat-steps N]
-         [--expect holds|violated|reachable|unreachable]
-  idealis-check capabilities <model>
+         [--expect holds|violated|reachable|unreachable] [--config NAME]
+  idealis-check capabilities <model> [--config NAME]
   idealis-check explain <model> [--format text|json] [--max-states N]
   idealis-check refinements <model> [--type NAME] [--max-work N]
-  idealis-check generate <model> <target>
+  idealis-check generate <model> <target> [--config NAME]
   idealis-check generate <project> rust|typescript|typescript-types|go|moonbit|schema --public
   idealis-check component <component.json>
   idealis-check contracts <model.project.json> [--max-states N] [--max-arguments N]
-  idealis-check dead-code <model> [--instances ACTION] [--max-states N] [--max-arguments N]
+  idealis-check dead-code <model> [--instances ACTION] [--max-states N] [--max-arguments N] [--config NAME]
   idealis-check coverage <model> [--instances] [--branch-map PATH] [--max-states N] [--max-arguments N]
   idealis-check deadlock <model> [--unless REACHABLE] [--ignore-stutter] [--max-states N] [--max-arguments N]
   idealis-check branches <model> <action> [--branch-map PATH] [--max-states N] [--max-arguments N]
-  idealis-check witness <model> <question> [--checker rprob] [--max-states N] [--max-arguments N]
-  idealis-check witness-step <model> <action> <predicate> [--max-states N] [--max-arguments N]
+  idealis-check witness <model> <question> [--checker rprob] [--max-states N] [--max-arguments N] [--config NAME]
+  idealis-check witness-step <model> <action> <predicate> [--max-states N] [--max-arguments N] [--config NAME]
   idealis-check observation-pair <model> <request.json|-> [--max-states N]
   idealis-check lean-oracle <model> <file.lean> [--max-states N]
   idealis-check validate <model> <request.json|->
@@ -978,6 +1131,8 @@ const USAGE: &str = "Usage:
 
 Model inputs: .ideal source (.model also accepted), .project.json project (.rmodel.json also accepted),
               or JSON IR (except for generate).
+Configs: a model with config blocks is checked in every config; --config NAME selects one. capabilities,
+         witness, witness-step, dead-code and generate need --config for such a model; other commands refuse it.
 Generation targets: rust, typescript, typescript-types, go, moonbit, ir, source-view, schema, states, glossary, glossary-localized, dictionary,
                     pbt-cases, pbt-typescript, pbt-go, pbt-data-cases, pbt-data-typescript, branch-map";
 

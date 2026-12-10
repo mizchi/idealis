@@ -1294,6 +1294,7 @@ fn from_ir_checked(ir: &Ir) -> Result<idealis_model::CheckedModel, String> {
         },
         expectations: Default::default(),
         rules: Vec::new(),
+        configs: Vec::new(),
         shared_members: Default::default(),
     };
     idealis_model::validate_checked(model).map_err(|e| e.to_string())

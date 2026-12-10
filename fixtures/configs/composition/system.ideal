@@ -1,0 +1,14 @@
+// The composition's configs pin the rels that feed the counter's read ports
+// and restate the expected verdict of the counter's property (plan 0166).
+model Counters
+import { Counter } from "./counter.ideal"
+
+rel cap: one Nat
+rel strict: one Bool
+
+instance east = Counter
+connect east.cap <- cap
+connect east.strict <- strict
+
+config strict { cap = 1, strict = true, scope Int = 0..3 }
+config loose { cap = 1, strict = false, scope Int = 0..3 } expect { east.WithinCap violated }

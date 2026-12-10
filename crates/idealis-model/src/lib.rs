@@ -10,12 +10,12 @@ pub use emit::{
 };
 pub use idealis_semantics::reference;
 pub use idealis_syntax::{
-    Action, Arith, BOOL, Case, Check, CheckKind, CheckedModel, Compare, DECLARATIONS, DataKind,
-    Error, ErrorKind, Expectation, Expr, Fairness, FairnessKind, Formula, INT, Int, IntCompare,
-    LocalizedText, LocatedModel, Model, Mult, NAT, ParseDiagnostic, Phase, Quantifier, Record,
-    Refinement, RefinementOperand, Relation, SCOPE, Scope, Sequence, SetOp, Shape, TemporalCheck,
-    TransitionCheck, UpdateBranch, ValueType, Variant, Vocabulary, VocabularyRole, VocabularyTerm,
-    component_slots, parse, parse_diagnostic, parse_located, parse_located_checked,
+    Action, Arith, BOOL, Case, Check, CheckKind, CheckedModel, Compare, Config, DECLARATIONS,
+    DataKind, Error, ErrorKind, Expectation, Expr, Fairness, FairnessKind, Formula, INT, Int,
+    IntCompare, LocalizedText, LocatedModel, Model, Mult, NAT, ParseDiagnostic, Phase, Quantifier,
+    Record, Refinement, RefinementOperand, Relation, SCOPE, Scope, Sequence, SetOp, Shape,
+    TemporalCheck, TransitionCheck, UpdateBranch, ValueType, Variant, Vocabulary, VocabularyRole,
+    VocabularyTerm, component_slots, parse, parse_diagnostic, parse_located, parse_located_checked,
     parse_vocabulary, text_width_warnings, valid_language_tag, valid_term_id, validate,
     validate_checked,
 };

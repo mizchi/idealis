@@ -9,6 +9,7 @@
 - [x] カンマで区切るリストの末尾のカンマ、`enum`・`variant` の先頭と末尾の `|`、`all`・`some` の複数の束縛（入れ子の量化に展開）を受け付ける（0164）。[表記の試験](tests/surface.rs)
 - [x] `sum(x: S | e)` を読む。`S` は atom の sort か atom の集合の式、`e` は束縛ごとに整数1つ。`S` の atom の sort を記録し、算術の範囲検査では `S` の sort の atom 数と `e` の範囲から和の上下界を求める（0166）。[型と範囲の試験](tests/sum.rs)
 - [x] 性質の `expect holds|violated|reachable|unreachable` を読み、性質の種類と合わない期待を構文エラーにする。既定の期待を `Model::expected` で返す（0164）。[表記の試験](tests/surface.rs)
+- [x] `config NAME { 固定, scope … } expect { 性質 判定 }` を読み、固定する名前（`rel` か列挙型のメンバーの `Member.rel`）、全メンバーの固定、構成名の重複、期待の性質と判定を位置つきで検査する。固定は構成ごとの範囲で型検査し、`Model::configured` が構成を下ろしたモデルを返す（0166）。[構成の試験](../idealis-check/tests/configs.rs)
 - [x] 単項の `var` と `rel` に値（record・variant・sequence）の集合を持てる。個体から値の集合への二項関係は型エラーのまま（0166）。[回帰試験](../idealis-check/tests/model_gaps.rs)
 - [x] 宣言より前に書いたレコードのリテラルを読む。合成で後ろに結合される取り込み先のレコードも作れる（0166）。[回帰試験](../idealis-check/tests/model_gaps.rs)
 - [x] 二つ以上の `enum` が同じメンバー名を宣言できる。比較・所属・代入・フィールド・ペイロード・集合演算の期待する型で解決し、決まらない使用は両方の `enum` 名を出す型エラーにする。検査済みモデルでは `Enum_Member` の内部名の個体になる（0166）。[回帰試験](../idealis-check/tests/model_gaps.rs)

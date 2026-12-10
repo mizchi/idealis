@@ -58,6 +58,7 @@ const NOT_STANDALONE: &[&str] = &[
     "fixtures/composition/stores/delivery.ideal",
     "fixtures/composition/stores/storage.ideal",
     "fixtures/composition/stores/types.ideal",
+    "fixtures/configs/composition/counter.ideal",
     "fixtures/law-examples/library/spec.ideal",
     "fixtures/rcheck/linked/raft/domain.model",
     "fixtures/rcheck/linked/raft/election.model",

@@ -1,0 +1,38 @@
+// One model, three check configurations (plan 0166). A config pins the
+// `rel` values and the scope, and may restate a property's expected verdict.
+model FrequencyCap
+sig Handler
+rel atomic: one Bool
+rel cap: one Nat
+var served: one Nat
+var seen: Handler -> lone Nat
+var done: set Handler
+init { served = 0, no seen, no done }
+
+// The naive handler reads the count, then delivers in a later step.
+behavior read(h: Handler) {
+  guard { atomic = false, h not in done, no h.seen }
+  update { seen = seen ++ h -> served }
+}
+behavior deliver(h: Handler) {
+  guard { atomic = false, h not in done, some h.seen, h.seen < cap }
+  update {
+    served = served + 1
+    done = done + h
+  }
+}
+// The atomic handler reads and delivers in one step.
+behavior deliverAtomic(h: Handler) {
+  guard { atomic = true, h not in done, served < cap }
+  update {
+    served = served + 1
+    done = done + h
+  }
+}
+
+invariant NoOverDelivery { served <= cap }
+invariant BoundedOverDelivery { served <= cap + #Handler - 1 }
+
+config naive { atomic = false, cap = 1, scope Handler = 2, Int = 0..3 } expect { NoOverDelivery violated }
+config atomic { atomic = true, cap = 1, scope Handler = 2, Int = 0..3 }
+config bound { atomic = false, cap = 1, scope Handler = 3, Int = 0..4 } expect { NoOverDelivery violated }

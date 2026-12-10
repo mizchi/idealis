@@ -160,6 +160,28 @@ update {
 
 `holds` と `unreachable` がどこまでを調べた結果かは `coverage` で読む。`complete` は到達できる状態をすべて、`bounded` は SAT の `steps` までを調べた結果。
 
+### 一つのモデルを複数の構成で検査する
+
+TLA+ の一つのモジュールに複数の `.cfg` を用意するように、`config` で検査の構成を並べる。性質は一度だけ書き、すべての構成で検査する。
+
+```text
+rel atomic: one Bool
+rel cap: one Nat
+invariant NoOverDelivery { served <= cap }
+
+config naive  { atomic = false, cap = 1, scope Handler = 2, Int = 0..3 } expect { NoOverDelivery violated }
+config atomic { atomic = true,  cap = 1, scope Handler = 2, Int = 0..3 }
+```
+
+| 書くもの                             | 意味                                                                                                                                                                                               |
+| ------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `rel = 値`                           | `rel` の値を固定する（`fact` と同じ意味）。値は閉じた式（リテラル、メンバー、sort と演算子。`if`・`select`・`sum`・`rel` の名前は誤り）。候補を列挙せずに束縛する。`var` や `rel` でない名前は誤り |
+| `R1.seq = 1, R2.seq = 2, R3.seq = 3` | 列挙型から始まる二項の `rel` をメンバーごとに固定する。`seq = R1 -> 1 + R2 -> 2 + R3 -> 3` と同じ。すべてのメンバーを書く。二つの enum が共有するメンバー名は、`rel` が始まる enum のものになる    |
+| `scope …`                            | 固定の後に書く。モデルの `scope` を丸ごと置き換える（個体数、`Int`、`steps`）。書かない構成はモデルの `scope` を使う。構成があるとモデルの `scope` 行は省ける。必要な個体数がなければ誤り          |
+| `expect { 性質 判定, … }`            | その構成だけ性質の期待を上書きする。ほかの構成は性質自身の `expect`（なければ既定）。構成のモデルでは部品の性質も `east.Inv` で書ける                                                              |
+
+`idealis-check model.ideal` はすべての構成を検査し、JSON の各問いに `config` を付ける。期待に反する構成が1つでもあれば終了コード1で、標準エラーに `構成: 性質: expected …` を書く。`--config 名前` で1つを選ぶ。`capabilities`・`witness`・`witness-step`・`dead-code`・`generate` は構成のあるモデルに `--config` が必要で、`generate ir --config 名前` は固定と範囲を反映した構成なしのモデルを出す（IR には構成を載せない）。`generate … rust --config 名前` の `conformance()` は選んだ構成を検査する。`generate` の `--public`・`branch-map`・`source-view`・`dictionary` は `--config` を取らず、構成のあるモデルも受け付けない。ほかのコマンド（`coverage`、`deadlock`、`branches`、`explain`、`contracts`、`spec-check` など）は構成のあるモデルを受け付けない。構成を書かないモデルの JSON と終了コードは変わらない。[3つの構成の例](../../fixtures/configs/frequency-cap.ideal) · [構成のモデルの例](../../fixtures/configs/composition/system.ideal)
+
 ### `scope steps` が効く検査器
 
 `steps` は初期状態を含む状態の数で、使うのは SAT（`--checker sat`）だけ。既定は4で、`--sat-steps N` が上書きする。`steps = 2` なら初期状態と1回の操作の後まで。参照評価器・explicit・rprob は `steps` を読まず、到達できる状態をすべて探す。打ち切るのは `--max-states` などの予算で、打ち切ると `unknown` になる。`scope Client = 1, steps = 4` のように個体数と同じ `scope` 文に書いても、`steps` は個体数と違って SAT 以外の検査の範囲を変えない。`enum` だけのモデルでは `scope steps = 6` を単独の行に書ける。整数の範囲と同じ行にも書ける（`scope Int = 0..2, steps = 8`）。
@@ -494,18 +516,18 @@ invariant HeadBounded { east.head <= 2 }
 scope Int = 0..3, steps = 6
 ```
 
-| 書くもの                                   | 意味                                                                                                                                                                                                                       |
-| ------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `export enum Request = …`                  | ほかのファイルから `import { Request } from "./types.ideal"` で読める型。`enum`・`variant`・`data`・`record`・`sequence`・`type`・`sig`・`entity` に付けられる。`export` のない名前を取り込むと `does not export` のエラー |
-| `import "./locks.ideal"`                   | 名前を挙げずに、断片のファイルを同じモデルにそのまま加える（`model` の行のない断片）。取り込んだ `record` はどちらの `import` でもリテラル（`Event { op: 1 }`）で作れる                                                    |
-| `export model Storage { … }`               | 部品。中に `var`・`init`・`behavior`・性質を書く。`scope` と `model` の行は書かない                                                                                                                                        |
-| `port read x: 形` / `port write x: 形`     | 部品が外から読む状態と、書き込む状態。形は `var` と同じ（`one Nat`、`Request -> lone Nat`）。`write` のポートは読むこともできる                                                                                            |
-| `export behavior commit(…)`                | 公開する操作。接続後は `east_commit` になり、`generate … --public` の対象になる                                                                                                                                            |
-| `guarantee A, B`・`assume C`・`exercise D` | 部品の動作契約。`idealis-check contracts system.ideal` で、接続後の状態で検査する                                                                                                                                          |
-| `instance east = Storage`                  | 部品を名前空間 `east` で使う。同じ部品を `west` でも使える。部品の `head` と `commit` は `east_head` と `east_commit`、性質 `WithinHead` は `east_WithinHead` として検査される                                             |
-| `connect east.receipt <- eastReceipt`      | ポートを構成の共有変数につなぐ。すべてのポートをつなぐ（つながないと `is missing port`）。共有変数ごとに書き込みのポートは1つ。読み取りのポートは、ほかの部品の状態にもつなげる（`connect audit.head <- east.head`）       |
-| `east.head`（構成のモデルの中）            | 部品の状態や性質を名前空間つきで読む                                                                                                                                                                                       |
-| `specification = "./public.ideal"`         | 構成のモデルに、仕様（`dictionary = "…"`）と翻訳の要件（`localization { required = [ja] fallback = [en, ja] }`）を指定する                                                                                                 |
+| 書くもの                                   | 意味                                                                                                                                                                                                                                                             |
+| ------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `export enum Request = …`                  | ほかのファイルから `import { Request } from "./types.ideal"` で読める型。`enum`・`variant`・`data`・`record`・`sequence`・`type`・`sig`・`entity` に付けられる。`export` のない名前を取り込むと `does not export` のエラー                                       |
+| `import "./locks.ideal"`                   | 名前を挙げずに、断片のファイルを同じモデルにそのまま加える（`model` の行のない断片）。取り込んだ `record` はどちらの `import` でもリテラル（`Event { op: 1 }`）で作れる                                                                                          |
+| `export model Storage { … }`               | 部品。中に `var`・`init`・`behavior`・性質を書く。`scope` と `model` の行は書かない                                                                                                                                                                              |
+| `port read x: 形` / `port write x: 形`     | 部品が外から読む状態と、書き込む状態。形は `var` と同じ（`one Nat`、`Request -> lone Nat`）。`write` のポートは読むこともできる                                                                                                                                  |
+| `export behavior commit(…)`                | 公開する操作。接続後は `east_commit` になり、`generate … --public` の対象になる                                                                                                                                                                                  |
+| `guarantee A, B`・`assume C`・`exercise D` | 部品の動作契約。`idealis-check contracts system.ideal` で、接続後の状態で検査する                                                                                                                                                                                |
+| `instance east = Storage`                  | 部品を名前空間 `east` で使う。同じ部品を `west` でも使える。部品の `head` と `commit` は `east_head` と `east_commit`、性質 `WithinHead` は `east_WithinHead` として検査される                                                                                   |
+| `connect east.receipt <- eastReceipt`      | ポートを構成の共有変数につなぐ。すべてのポートをつなぐ（つながないと `is missing port`）。共有変数ごとに書き込みのポートは1つ。読み取りのポートは、ほかの部品の状態（`connect audit.head <- east.head`）や、`config` で固定する構成のモデルの `rel` にもつなげる |
+| `east.head`（構成のモデルの中）            | 部品の状態や性質を名前空間つきで読む                                                                                                                                                                                                                             |
+| `specification = "./public.ideal"`         | 構成のモデルに、仕様（`dictionary = "…"`）と翻訳の要件（`localization { required = [ja] fallback = [en, ja] }`）を指定する                                                                                                                                       |
 
 部品の性質は、接続後の状態で検査される。読み取りのポートの値をほかの部品が書き換えれば、その部品の `invariant` も `violated` になりうる。部品の中から、自分の変数とポート以外の状態は読めず、ポートが `read` なら書けない（`cannot write`）。エラーの位置は部品のファイルの行を指す。
 

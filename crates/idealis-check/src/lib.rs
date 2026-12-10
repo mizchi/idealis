@@ -278,6 +278,10 @@ impl std::fmt::Display for Error {
 #[derive(Debug, Serialize)]
 pub struct Report {
     pub question: String,
+    /// The check configuration the question was answered in (plan 0166);
+    /// absent for a model without configs.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub config: Option<String>,
     pub answers: Vec<Answer>,
     pub disagreement: bool,
     #[serde(skip_serializing_if = "Vec::is_empty")]
@@ -362,6 +366,7 @@ pub fn check_with(
         .any(|(i, a)| answers[i + 1..].iter().any(|b| answers_disagree(a, b)));
     Ok(Report {
         question: question.name,
+        config: None,
         answers,
         disagreement,
         unsupported: reasons

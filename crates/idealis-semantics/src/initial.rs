@@ -4,36 +4,8 @@ use std::borrow::Cow;
 use std::collections::BTreeMap;
 
 /// Closed value expressions can be evaluated before any relation is bound.
-/// `bound` names a quantified variable, which is not closed.
 fn closed_value(model: &Model, expression: &Expr, bound: Option<&str>) -> bool {
-    let closed_value = |model, expression| closed_value(model, expression, bound);
-    match expression {
-        Expr::None | Expr::Literal(_) => true,
-        Expr::Name(name) => model.relation(name).is_none() && bound != Some(name.as_str()),
-        Expr::Binary(_, left, right)
-        | Expr::Arith(_, left, right)
-        | Expr::Append(left, right)
-        | Expr::Take(left, right)
-        | Expr::RemoveAt(left, right)
-        | Expr::RemoveAll(left, right)
-        | Expr::ReachableFrom(left, right)
-        | Expr::Index(left, right) => closed_value(model, left) && closed_value(model, right),
-        Expr::Count(inner)
-        | Expr::Tail(inner)
-        | Expr::Keys(inner)
-        | Expr::Closure(inner)
-        | Expr::Length(inner)
-        | Expr::Elements(inner)
-        | Expr::Field(inner, _)
-        | Expr::Payload(inner, _) => closed_value(model, inner),
-        Expr::Record(_, fields) | Expr::Sequence(_, fields) => {
-            fields.iter().all(|field| closed_value(model, field))
-        }
-        Expr::Variant(_, payload) => payload
-            .as_deref()
-            .is_none_or(|value| closed_value(model, value)),
-        Expr::If(..) | Expr::Select(..) | Expr::Sum(..) | Expr::At(..) => false,
-    }
+    model.closed_value(expression, bound)
 }
 
 /// Relations whose initial (or, for `rel`, configured) value the
