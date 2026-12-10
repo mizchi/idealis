@@ -71,7 +71,7 @@ pub fn fixed_initial_values(model: &Model) -> BTreeMap<&str, Cow<'_, Expr>> {
                 }
             }
             Formula::Empty(target) => bind(target, &Expr::None),
-            Formula::Quantified(Quantifier::All, variable, sort, body) => {
+            Formula::Quantified(Quantifier::All, variable, sort, None, body) => {
                 let Formula::Compare(Compare::Equal, left, right) = body.as_ref() else {
                     return;
                 };

@@ -4,6 +4,25 @@
 
 [設計と評価](design.md)に、変更ごとのゴールと意味の証拠を採用判断につなげる規則を記載する。
 
+## 集合のリテラル `{a, b}` と集合の式で束縛する量化（#242）
+
+書きたいモデル: TLA+ の `Values = {1, 2}` を `config c { values = {1, 2} }` と書き、`\A r \in reads : r[1] = r[2]` を `all r: reads | r.a = r.b` と書く（`var reads: set Snapshot`、`record Snapshot { a: Nat, b: Nat }`）。現行構文では `{1, 2}` が `expected a name` になり、`union(1, 2)` と書き換える必要があった（`1 + 2` は算術）。量化は sort 名しか束縛できず、`all r: Snapshot | …` は `values have no fixed set`、`all r: reads | …` は `unknown sig reads` だった。回避策はフィールドごとの量化 `all a, b: Nat | Snapshot { a: a, b: b } in reads implies a = b` で、元のモデルと形が変わる。
+
+決めたこと:
+
+- `{e1, e2, …}` は集合のリテラル。要素は1つの値か atom（または対 `a -> b`）で、すべて同じ sort に合わせる。集合を要素に書くと型エラーにする。TLA+ の `{s, t}` は集合の集合だが、idealis には入れ子の集合がないので、和に平らにすると意味が黙って変わるため。型検査で `union` の連鎖に置き換えるので、検査済みモデルと IR には新しい式を足さない。`config` の固定に書いたリテラルは、既存の `union(1, 2)` と同じく閉じた値として固定になる。
+- `{}` を許し、`none` と同じ空集合にする。TLA+ の `{}` をそのまま写せるようにするため。`none` は残す。
+- 二つの enum が共有するメンバー名は、期待する型から各要素を解決する（`p = {Waiting, Done}`）。
+- 条件の先頭の `{` は従来どおり条件のまとまり。対応する `}` の直後が `= != in not in & + ++ -> . < <= > >=` のどれかのときだけリテラルとして読む。`-` は次の条件の負の数と区別できないので含めない。
+- `all`・`some`・`select` の束縛に集合の式を書ける。`sum` と同じく、式は束縛の外で評価して要素ごとに変数を束縛する。変数は自分の範囲の式では見えない（`all s: s.next | …` は `unknown name s`）。範囲に名前だけを書いた場合、sort ならこれまでどおり sort 全体、関係・束縛・量化変数・メンバーなら集合の式として読む。それ以外の未知の名前は従来の `unknown sig` のまま。
+- 集合の式なら要素の sort は atom・値（record・variant・sequence）・整数のどれでもよい。値の sort を直接束縛する `all r: Snapshot | …` は型エラーのままにし、`all r: reads | …` のように集合の式で書くよう案内する。値の sort 全体は有限でも大きくなりやすく、元のモデルが束縛しているのも状態の集合だから。
+- `none`・`{}` のように sort が決まらない範囲は型エラー（`no known sort`）。束縛する変数の型が決まらないため。
+- 検査済みモデルでは量化と `select` に範囲の式（`Option`）を持たせる。`all r: S | r in E implies p` への書き換えは、値の sort 全体を列挙することになり、IR からもとの形が消えるので採らなかった。IR では `all`・`exists`・`select` の任意フィールド `domain` に運ぶ。
+
+各検査器の扱い: 参照評価器は範囲の式の要素だけを束縛する。TLA+（explicit）は `\A v \in 式 : …`・`{v \in 式 : …}` に写す。値や整数の集合の `sum` は sort の atom を並べて展開できないので、項の値ごとに要素数を掛けて足す再帰の補助演算子 `idealis_sum` に写す。explicit は record の `CHOOSE` の順序を持たないため、補助演算子が選ぶのは整数の対だけにした。rprob は sort の要素ごとに範囲への所属を条件に加えて展開する（`all` は含意、`some`・`select` は連言）。SAT（Alloy）は atom の範囲を `all v: 式 | …` に写す。値を含むモデルと `select` は従来の理由で対応外と答える。
+
+確認した結果: 書き換え前に 13 件の試験がすべて失敗することを確認した（`expected a name, got "{"`、`unknown sig reads` など）。変更後は、issue の `NoTornRead` を集合の式で書いた版とフィールドごとの回避策の両方で、参照評価器・explicit・rprob がどちらも `violated` を返す。`select` の個数、同じ項の値を持つ要素の `sum`、atom と整数リテラルの範囲、`config` の固定、`fact`、ガード、更新、IR の往復でも3つの検査器の判定が一致した。atom だけのモデルでは SAT も答える。[回帰試験](../idealis-check/tests/set_literals.rs)
+
 ## 集合の上の和 `sum(x: S | e)`（0166）
 
 書きたいモデル: 月ごとの金額 `rel amount: Month -> one Nat` と支払済みの月 `var paid: set Month` から、`invariant { sum(m: paid | m.amount) <= 7 }` や `total = total + sum(m: pending | m.amount)` を書く。現行構文では、月ごとに `(if { M1 in paid } then 1 else 0) + …` と手で展開するしかなく、月を足すたびに式が伸びる。TLA+ の再帰的な和や Quint の `fold` で書いた既存のモデルを、形を変えずに移せない。

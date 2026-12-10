@@ -99,7 +99,11 @@ impl Arithmetic<'_> {
             Expr::Field(receiver, _) | Expr::Keys(receiver) => self.cardinality_bound(receiver),
             Expr::If(_, yes, no) => self.cardinality_bound(yes).max(self.cardinality_bound(no)),
             Expr::Elements(seq) => self.length_bound(seq),
-            Expr::ReachableFrom(..) | Expr::Select(..) => crate::syntax::atoms(self.model) as i128,
+            Expr::ReachableFrom(..) | Expr::Select(_, _, None, _) => {
+                crate::syntax::atoms(self.model) as i128
+            }
+            Expr::Select(_, _, Some(domain), _) => self.cardinality_bound(domain),
+            Expr::SetLiteral(items) => items.len() as i128,
             Expr::Closure(_) => (crate::syntax::atoms(self.model) as i128).pow(2).min(MAX),
             Expr::Literal(_)
             | Expr::Count(_)
@@ -128,6 +132,26 @@ impl Arithmetic<'_> {
                 }
             }
         }
+    }
+
+    /// How many values a value or integer sort has in the scope (#242).
+    fn value_count(&self, sort: &str) -> i128 {
+        if let (true, Some((low, high))) =
+            (crate::syntax::numeric_sort(sort), self.model.scope.ints)
+        {
+            let low = if sort == crate::NAT { low.max(0) } else { low };
+            return (i128::from(high) - i128::from(low) + 1).max(0);
+        }
+        self.model
+            .value_domains()
+            .ok()
+            .and_then(|domains| {
+                domains
+                    .iter()
+                    .find(|domain| domain.kind.name() == sort)
+                    .map(|domain| domain.size as i128)
+            })
+            .unwrap_or(crate::syntax::atoms(self.model) as i128)
     }
 
     fn length_bound(&self, expr: &Expr) -> i128 {
@@ -167,13 +191,12 @@ impl Arithmetic<'_> {
             }
             // Between none and every atom of the sort is bound, and each
             // binding adds a value in the body's range.
-            Expr::Sum(_, sort, _, body) => {
+            Expr::Sum(_, sort, domain, body) => {
                 let (lo, hi) = self.bounds(body)?;
-                let bindings = self
-                    .model
-                    .sort_atoms(sort)
-                    .map_or_else(|| crate::syntax::atoms(self.model), |atoms| atoms.len())
-                    as i128;
+                let bindings = match self.model.sort_atoms(sort) {
+                    Some(atoms) => atoms.len() as i128,
+                    None => self.value_count(sort).min(self.cardinality_bound(domain)),
+                };
                 ((bindings * lo).min(0), (bindings * hi).max(0))
             }
             _ => {
@@ -195,7 +218,17 @@ impl Arithmetic<'_> {
                 self.expression(yes)?;
                 self.expression(no)?;
             }
-            Expr::Select(_, _, predicate) => self.formula(predicate)?,
+            Expr::Select(_, _, domain, predicate) => {
+                if let Some(domain) = domain {
+                    self.expression(domain)?;
+                }
+                self.formula(predicate)?;
+            }
+            Expr::SetLiteral(items) => {
+                for item in items {
+                    self.expression(item)?;
+                }
+            }
             Expr::Sum(_, _, domain, body) => {
                 self.expression(domain)?;
                 self.expression(body)?;
@@ -269,7 +302,11 @@ impl Arithmetic<'_> {
             Formula::Mult(_, expr) | Formula::Empty(expr) | Formula::HasTag(expr, _) => {
                 self.expression(expr)
             }
-            Formula::Not(body) | Formula::Quantified(_, _, _, body) => self.formula(body),
+            Formula::Not(body) | Formula::Quantified(_, _, _, None, body) => self.formula(body),
+            Formula::Quantified(_, _, _, Some(domain), body) => {
+                self.expression(domain)?;
+                self.formula(body)
+            }
             Formula::And(parts) => {
                 for formula in parts {
                     self.formula(formula)?;

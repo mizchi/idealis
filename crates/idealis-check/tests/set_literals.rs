@@ -1,0 +1,435 @@
+// Set literals `{a, b}` and quantifiers bounded by a set expression (#242).
+use std::path::{Path, PathBuf};
+use std::process::Command;
+
+fn write(name: &str, source: &str) -> PathBuf {
+    let directory =
+        std::env::temp_dir().join(format!("set-literals-{name}-{}", std::process::id()));
+    std::fs::create_dir_all(&directory).unwrap();
+    let path = directory.join("model.ideal");
+    std::fs::write(&path, source).unwrap();
+    path
+}
+
+fn run(args: &[&str]) -> (Option<i32>, String, String) {
+    let output = Command::new(env!("CARGO_BIN_EXE_idealis-check"))
+        .args(args)
+        .output()
+        .unwrap();
+    (
+        output.status.code(),
+        String::from_utf8_lossy(&output.stdout).into_owned(),
+        String::from_utf8_lossy(&output.stderr).into_owned(),
+    )
+}
+
+/// Every checker's verdict on one question (in one config, when given);
+/// unsupported answers carry their reason.
+fn answers(stdout: &str, config: Option<&str>, question: &str) -> Vec<(String, String)> {
+    let report: serde_json::Value = serde_json::from_str(stdout).unwrap();
+    let entry = report
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|entry| {
+            entry["question"] == question && config.is_none_or(|config| entry["config"] == config)
+        })
+        .unwrap_or_else(|| panic!("no {question} in {stdout}"));
+    let mut out: Vec<(String, String)> = entry["answers"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|answer| {
+            (
+                answer["checker"].as_str().unwrap().to_owned(),
+                answer["verdict"].as_str().unwrap().to_owned(),
+            )
+        })
+        .collect();
+    out.extend(
+        entry["unsupported"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .map(|answer| {
+                (
+                    answer["checker"].as_str().unwrap().to_owned(),
+                    format!("unsupported: {}", answer["reason"].as_str().unwrap()),
+                )
+            }),
+    );
+    out.sort();
+    out
+}
+
+/// Runs every checker; each listed checker gives each question its
+/// expected verdict, and no other checker disagrees.
+fn assert_verdicts(
+    path: &Path,
+    config: Option<&str>,
+    checkers: &[&str],
+    expected: &[(&str, &str)],
+) -> String {
+    let (code, stdout, stderr) = run(&[path.to_str().unwrap(), "--checker", "all"]);
+    assert_eq!(code, Some(0), "{stderr}\n{stdout}");
+    for (question, verdict) in expected {
+        let answers = answers(&stdout, config, question);
+        for checker in checkers {
+            assert!(
+                answers.contains(&((*checker).to_owned(), (*verdict).to_owned())),
+                "{question}: {checker} should be {verdict}: {answers:?}"
+            );
+        }
+        for (checker, answer) in &answers {
+            assert!(
+                answer == verdict || answer.starts_with("unsupported: "),
+                "{question}: {checker} answered {answer}, not {verdict}"
+            );
+        }
+    }
+    stdout
+}
+
+fn parse_error(path: &Path) -> String {
+    let (code, stdout, stderr) = run(&[path.to_str().unwrap()]);
+    assert_eq!(code, Some(2), "{stdout}{stderr}");
+    stderr
+}
+
+const VALUES: &str = "model Values\n\
+     rel values: set Nat\n\
+     var picked: lone Nat\n\
+     init { no picked }\n\
+     behavior pick(n: Nat) { guard { n in values and no picked } update { picked = n } }\n\
+     invariant InValues { no picked or picked in values }\n\
+     reachable PickedTwo { picked = 2 }\n\
+     reachable PickedThree expect unreachable { picked = 3 }\n";
+
+#[test]
+fn a_config_pin_with_a_set_literal_is_a_fixed_value() {
+    let path = write(
+        "config-pin",
+        &format!("{VALUES}config small {{ values = {{1, 2}}, scope Int = 0..3 }}\n"),
+    );
+    assert_verdicts(
+        &path,
+        Some("small"),
+        &["reference", "explicit", "rprob"],
+        &[
+            ("InValues", "holds"),
+            ("PickedTwo", "reachable"),
+            ("PickedThree", "unreachable"),
+        ],
+    );
+}
+
+#[test]
+fn a_set_literal_in_a_fact_matches_union() {
+    for (name, values) in [("literal", "{1, 2,}"), ("union", "union(1, 2)")] {
+        let path = write(
+            &format!("fact-{name}"),
+            &format!(
+                "{VALUES}fact {{ values = {values} }}\nscope Int = 0..3\n\
+                 reachable Both {{ values = {{2, 1}} and {{1}} in values }}\n"
+            ),
+        );
+        assert_verdicts(
+            &path,
+            None,
+            &["reference", "explicit", "rprob"],
+            &[
+                ("InValues", "holds"),
+                ("PickedTwo", "reachable"),
+                ("PickedThree", "unreachable"),
+                ("Both", "reachable"),
+            ],
+        );
+    }
+}
+
+#[test]
+fn set_literals_of_atoms_in_init_guards_updates_and_properties() {
+    let path = write(
+        "atoms",
+        "model Lit\n\
+         enum Color = Red | Green | Blue\n\
+         var seen: set Color\n\
+         init { seen = {} }\n\
+         behavior see(c: Color) { guard { c in {Red, Green} } update { seen = seen + {c} } }\n\
+         behavior reset() { guard { seen = {Red, Green} } update { seen = {} } }\n\
+         invariant NoBlue { Blue not in seen }\n\
+         invariant Within { seen in {Red, Green} }\n\
+         reachable Both { {Green, Red} = seen }\n\
+         reachable AllThree expect unreachable { seen = {Red, Green, Blue} }\n",
+    );
+    let stdout = assert_verdicts(
+        &path,
+        None,
+        &["reference", "explicit", "rprob", "sat"],
+        &[
+            ("NoBlue", "holds"),
+            ("Within", "holds"),
+            ("Both", "reachable"),
+        ],
+    );
+    let answers = answers(&stdout, None, "AllThree");
+    for checker in ["reference", "explicit", "rprob"] {
+        assert!(
+            answers.contains(&(checker.into(), "unreachable".into())),
+            "{answers:?}"
+        );
+    }
+}
+
+#[test]
+fn set_literals_of_variants_and_records() {
+    let path = write(
+        "values",
+        "model Keys\n\
+         variant Key = Plain | Imp(Nat)\n\
+         record Pair { a: Nat, b: Nat }\n\
+         var keys: set Key\n\
+         var pairs: set Pair\n\
+         init { keys = {Plain(), Imp(1)} and pairs = {Pair { a: 0, b: 1 }} }\n\
+         behavior add(n: Nat) { update { keys = keys + {Imp(n)} } }\n\
+         invariant HasPlain { Plain() in keys }\n\
+         reachable Two { {Imp(1), Imp(2)} in keys }\n\
+         invariant OnePair { pairs = {Pair { a: 0, b: 1 }, Pair { a: 0, b: 1 }} }\n\
+         scope Int = 0..2\n",
+    );
+    assert_verdicts(
+        &path,
+        None,
+        &["reference", "explicit", "rprob"],
+        &[
+            ("HasPlain", "holds"),
+            ("Two", "reachable"),
+            ("OnePair", "holds"),
+        ],
+    );
+}
+
+#[test]
+fn shared_members_in_a_set_literal_take_the_expected_enum() {
+    let path = write(
+        "shared",
+        "model E\n\
+         enum Parent = Waiting | Done\n\
+         enum Child = Running | Done\n\
+         var p: set Parent\n\
+         init { p = {Waiting, Done} }\n\
+         invariant Both { p = {Done, Waiting} }\n",
+    );
+    assert_verdicts(
+        &path,
+        None,
+        &["reference", "explicit"],
+        &[("Both", "holds")],
+    );
+}
+
+#[test]
+fn a_set_literal_lists_single_values_of_one_sort() {
+    let path = write(
+        "set-element",
+        "model E\n\
+         sig S\n\
+         var a: set S\n\
+         var b: set S\n\
+         init { no a and no b }\n\
+         invariant Bad { {a, b} = a }\n\
+         scope S = 2\n",
+    );
+    let message = parse_error(&path);
+    assert!(message.contains("set literal"), "{message}");
+    assert!(message.contains("one value"), "{message}");
+    let path = write(
+        "mixed-sorts",
+        "model E\n\
+         enum Color = Red | Green\n\
+         var n: one Nat\n\
+         init { n = 0 }\n\
+         invariant Bad { n in {1, Red} }\n\
+         scope Int = 0..2\n",
+    );
+    let message = parse_error(&path);
+    assert!(message.contains("set literal"), "{message}");
+}
+
+#[test]
+fn a_set_literal_survives_the_ir() {
+    let path = write(
+        "ir",
+        &format!("{VALUES}fact {{ values = {{1, 2}} }}\nscope Int = 0..3\n"),
+    );
+    let (code, ir, stderr) = run(&["generate", path.to_str().unwrap(), "ir"]);
+    assert_eq!(code, Some(0), "{stderr}");
+    let json = path.with_extension("json");
+    std::fs::write(&json, ir).unwrap();
+    let (code, stdout, stderr) = run(&[json.to_str().unwrap(), "--checker", "all"]);
+    // The IR keeps no `expect`, so properties expected otherwise exit 1.
+    assert!(matches!(code, Some(0 | 1)), "{stderr}");
+    assert!(
+        answers(&stdout, None, "PickedThree").contains(&("explicit".into(), "unreachable".into()))
+    );
+    assert!(
+        answers(&stdout, None, "PickedTwo").contains(&("reference".into(), "reachable".into()))
+    );
+}
+
+// Quantifiers, select and sum bounded by a set expression.
+
+const READS: &str = "model QuantifyValueSet\n\
+     record Snapshot { a: Nat, b: Nat }\n\
+     var reads: set Snapshot\n\
+     init { no reads }\n\
+     behavior read() { update { reads = reads + Snapshot { a: 1, b: 2 } } }\n\
+     behavior even() { update { reads = reads + Snapshot { a: 2, b: 2 } } }\n\
+     invariant NoTornRead expect violated { all r: reads | r.a = r.b }\n\
+     invariant FieldWorkaround expect violated { all a, b: Nat | Snapshot { a: a, b: b } in reads implies a = b }\n\
+     reachable Even { some r: reads | r.a = 2 and r.b = 2 }\n\
+     reachable OneTorn { #select(r: reads | r.a < r.b) = 1 }\n\
+     reachable TwoTorn expect unreachable { #select(r: reads | r.a < r.b) = 2 }\n\
+     reachable Total { sum(r: reads | r.a) = 3 }\n\
+     invariant Small { sum(r: reads | r.b) <= 4 }\n\
+     reachable EqualTermsAllCount { sum(r: reads | r.b) = 4 }\n\
+     scope Int = 0..2\n";
+
+#[test]
+fn quantifiers_select_and_sum_range_over_a_set_of_records() {
+    let path = write("reads", READS);
+    let expected = [
+        ("NoTornRead", "violated"),
+        ("FieldWorkaround", "violated"),
+        ("Even", "reachable"),
+        ("OneTorn", "reachable"),
+        ("TwoTorn", "unreachable"),
+        ("Total", "reachable"),
+        ("Small", "holds"),
+        ("EqualTermsAllCount", "reachable"),
+    ];
+    let stdout = assert_verdicts(&path, None, &["reference", "explicit"], &expected);
+    for (question, verdict) in expected {
+        let answers = answers(&stdout, None, question);
+        assert!(
+            answers.contains(&("rprob".into(), verdict.into())),
+            "{question}: {answers:?}"
+        );
+    }
+}
+
+#[test]
+fn quantifiers_range_over_sets_of_atoms_and_literals() {
+    let path = write(
+        "atom-domains",
+        "model Lit\n\
+         enum Color = Red | Green | Blue\n\
+         var seen: set Color\n\
+         init { no seen }\n\
+         behavior see(c: Color) { guard { c != Blue } update { seen = seen + c } }\n\
+         invariant NoBlue { all c: seen | c != Blue }\n\
+         invariant NoBlueSelected { no select(c: seen | c = Blue) }\n\
+         reachable SomeGreen { some c: seen, d: {Red, Green} - c | c = Green and d = Red }\n\
+         reachable AllWarm expect unreachable { some seen and (all c: seen | c = Blue) }\n\
+         invariant Literals { all n: {1, 2} | n > 0 }\n\
+         scope Int = 0..2\n",
+    );
+    assert_verdicts(
+        &path,
+        None,
+        &["reference", "explicit", "rprob"],
+        &[
+            ("NoBlue", "holds"),
+            ("NoBlueSelected", "holds"),
+            ("SomeGreen", "reachable"),
+            ("AllWarm", "unreachable"),
+            ("Literals", "holds"),
+        ],
+    );
+}
+
+#[test]
+fn every_checker_answers_a_quantifier_over_a_set_of_atoms() {
+    let path = write(
+        "atom-domains-sat",
+        "model Lit\n\
+         enum Color = Red | Green | Blue\n\
+         var seen: set Color\n\
+         init { no seen }\n\
+         behavior see(c: Color) { guard { c != Blue } update { seen = seen + c } }\n\
+         invariant NoBlue { all c: seen | c != Blue }\n\
+         reachable Two { some c: seen, d: seen - c | c in {Red, Green} and d in {Red, Green} }\n",
+    );
+    let stdout = assert_verdicts(
+        &path,
+        None,
+        &["reference", "explicit", "rprob", "sat"],
+        &[("NoBlue", "holds")],
+    );
+    let answers = answers(&stdout, None, "Two");
+    for checker in ["reference", "explicit", "rprob", "sat"] {
+        assert!(
+            answers.contains(&(checker.into(), "reachable".into())),
+            "{answers:?}"
+        );
+    }
+}
+
+#[test]
+fn a_bounded_quantifier_survives_the_ir() {
+    let path = write("reads-ir", READS);
+    let (code, ir, stderr) = run(&["generate", path.to_str().unwrap(), "ir"]);
+    assert_eq!(code, Some(0), "{stderr}");
+    assert!(ir.contains("\"domain\""), "{ir}");
+    let json = path.with_extension("json");
+    std::fs::write(&json, ir).unwrap();
+    let (code, stdout, stderr) = run(&[json.to_str().unwrap(), "--checker", "all"]);
+    // The IR keeps no `expect`, so properties expected otherwise exit 1.
+    assert!(matches!(code, Some(0 | 1)), "{stderr}");
+    assert!(answers(&stdout, None, "NoTornRead").contains(&("explicit".into(), "violated".into())));
+    assert!(answers(&stdout, None, "OneTorn").contains(&("reference".into(), "reachable".into())));
+    assert!(
+        answers(&stdout, None, "TwoTorn").contains(&("reference".into(), "unreachable".into()))
+    );
+}
+
+#[test]
+fn a_quantifier_over_a_value_sort_points_to_a_set_expression() {
+    let path = write(
+        "value-sort",
+        &READS.replace("all r: reads | r.a = r.b", "all r: Snapshot | r.a = r.b"),
+    );
+    let message = parse_error(&path);
+    assert!(message.contains("only atoms are quantified"), "{message}");
+    assert!(message.contains("all r: reads"), "{message}");
+}
+
+#[test]
+fn a_bounded_variable_is_not_in_scope_in_its_own_domain() {
+    let path = write(
+        "own-domain",
+        "model Own\n\
+         sig S\n\
+         rel next: S -> set S\n\
+         var x: one Bool\n\
+         init { x = false }\n\
+         invariant Bad { all s: s.next | s = s }\n\
+         scope S = 2\n",
+    );
+    let message = parse_error(&path);
+    assert!(message.contains("unknown name s"), "{message}");
+}
+
+#[test]
+fn an_empty_domain_needs_a_sort() {
+    let path = write(
+        "empty-domain",
+        "model Empty\n\
+         enum Color = Red | Blue\n\
+         var x: one Color\n\
+         init { x = Red }\n\
+         invariant Bad { all c: {} | c = Blue }\n",
+    );
+    let message = parse_error(&path);
+    assert!(message.contains("no known sort"), "{message}");
+}

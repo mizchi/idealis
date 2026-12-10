@@ -387,7 +387,12 @@ impl<'m> Walker<'m, '_> {
                 self.formula(left, phase);
                 self.formula(right, phase);
             }
-            Formula::Quantified(_, var, _, body) => self.scoped(var, |w| w.formula(body, phase)),
+            Formula::Quantified(_, var, _, domain, body) => {
+                if let Some(domain) = domain {
+                    self.expr(domain, phase);
+                }
+                self.scoped(var, |w| w.formula(body, phase));
+            }
         }
     }
 
@@ -413,12 +418,17 @@ impl<'m> Walker<'m, '_> {
                 self.expr(then, phase);
                 self.expr(otherwise, phase);
             }
-            Expr::Select(var, _, body) => self.scoped(var, |w| w.formula(body, phase)),
+            Expr::Select(var, _, domain, body) => {
+                if let Some(domain) = domain {
+                    self.expr(domain, phase);
+                }
+                self.scoped(var, |w| w.formula(body, phase));
+            }
             Expr::Sum(var, _, domain, body) => {
                 self.expr(domain, phase);
                 self.scoped(var, |w| w.expr(body, phase));
             }
-            Expr::Record(_, items) | Expr::Sequence(_, items) => {
+            Expr::Record(_, items) | Expr::Sequence(_, items) | Expr::SetLiteral(items) => {
                 items.iter().for_each(|item| self.expr(item, phase));
             }
             Expr::None | Expr::Literal(_) | Expr::Variant(_, None) => {}

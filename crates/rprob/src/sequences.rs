@@ -264,7 +264,14 @@ impl LiteralDomain<'_> {
             Expr::If(condition, yes, no) => {
                 self.formula(condition) && self.expression(yes) && self.expression(no)
             }
-            Expr::Select(_, ty, condition) => ty != self.sort && self.formula(condition),
+            Expr::Select(_, ty, domain, condition) => {
+                ty != self.sort
+                    && domain
+                        .as_deref()
+                        .is_none_or(|domain| self.expression(domain))
+                    && self.formula(condition)
+            }
+            Expr::SetLiteral(_) => unreachable!("set literals are removed by type checking"),
             Expr::Sum(_, _, domain, body) => self.expression(domain) && self.expression(body),
             Expr::Count(value)
             | Expr::Field(value, _)
@@ -299,7 +306,13 @@ impl LiteralDomain<'_> {
             Formula::Not(inner) => self.formula(inner),
             Formula::And(parts) => parts.iter().all(|part| self.formula(part)),
             Formula::Or(a, b) | Formula::Implies(a, b) => self.formula(a) && self.formula(b),
-            Formula::Quantified(_, _, ty, body) => ty != self.sort && self.formula(body),
+            Formula::Quantified(_, _, ty, domain, body) => {
+                ty != self.sort
+                    && domain
+                        .as_deref()
+                        .is_none_or(|domain| self.expression(domain))
+                    && self.formula(body)
+            }
         }
     }
 }

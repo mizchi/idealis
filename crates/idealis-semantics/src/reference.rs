@@ -560,6 +560,7 @@ impl Universe<'_> {
 
     fn expression(&self, expression: &Expr, scene: &Scene<'_>) -> Value {
         match expression {
+            Expr::SetLiteral(_) => unreachable!("set literals are removed by type checking"),
             Expr::At(phase, expr) => {
                 let relations = match phase {
                     idealis_syntax::Phase::Before => scene.relations,
@@ -624,11 +625,11 @@ impl Universe<'_> {
                     .map(|a| vec![a.clone()])
                     .collect()
             }
-            Expr::Select(name, sort, predicate) => self
-                .atoms(sort)
-                .iter()
+            Expr::Select(name, sort, domain, predicate) => self
+                .binder_domain(sort, domain.as_deref(), scene)
+                .into_iter()
                 .filter(|atom| self.test_atom(predicate, scene, name, atom))
-                .map(|atom| vec![atom.clone()])
+                .map(|atom| vec![atom])
                 .collect(),
             Expr::Sum(name, _, domain, body) => {
                 let mut bound = scene.bound.clone();
@@ -866,14 +867,26 @@ impl Universe<'_> {
             Formula::Implies(left, right) => {
                 !self.formula(left, scene) || self.formula(right, scene)
             }
-            Formula::Quantified(quantifier, variable, sig, body) => {
+            Formula::Quantified(quantifier, variable, sig, domain, body) => {
                 let test = |atom: &Atom| self.test_atom(body, scene, variable, atom);
-                let atoms = self.atoms(sig);
+                let atoms = self.binder_domain(sig, domain.as_deref(), scene);
                 match quantifier {
                     Quantifier::All => atoms.iter().all(test),
                     Quantifier::Some => atoms.iter().any(test),
                 }
             }
+        }
+    }
+    /// What a quantifier or `select` binds: every atom of the sort, or
+    /// the elements of its bounding set expression (#242).
+    fn binder_domain(&self, sort: &str, domain: Option<&Expr>, scene: &Scene<'_>) -> Vec<Atom> {
+        match domain {
+            None => self.atoms(sort).to_vec(),
+            Some(domain) => self
+                .expression(domain, scene)
+                .into_iter()
+                .map(|mut tuple| tuple.swap_remove(0))
+                .collect(),
         }
     }
     fn test_atom(&self, predicate: &Formula, scene: &Scene<'_>, name: &str, atom: &Atom) -> bool {
@@ -1051,9 +1064,13 @@ fn formula_bindings(universe: &Universe<'_>, formula: &Formula) -> u128 {
             formula_bindings(universe, left).saturating_add(formula_bindings(universe, right))
         }
         // Every binding is enumerated even when the body tests nothing.
-        Formula::Quantified(_, _, sort, body) => {
-            (universe.size(sort) as u128).saturating_mul(formula_bindings(universe, body).max(1))
-        }
+        Formula::Quantified(_, _, sort, domain, body) => domain
+            .as_deref()
+            .map_or(0, |domain| expression_bindings(universe, domain))
+            .saturating_add(
+                (universe.size(sort) as u128)
+                    .saturating_mul(formula_bindings(universe, body).max(1)),
+            ),
     }
 }
 
@@ -1062,9 +1079,14 @@ fn formula_bindings(universe: &Universe<'_>, formula: &Formula) -> u128 {
 fn expression_bindings(universe: &Universe<'_>, expression: &Expr) -> u128 {
     let expr = |e: &Expr| expression_bindings(universe, e);
     match expression {
+        Expr::SetLiteral(_) => unreachable!("set literals are removed by type checking"),
         Expr::Name(_) | Expr::None | Expr::Literal(_) => 0,
-        Expr::Select(_, sort, predicate) => (universe.size(sort) as u128)
-            .saturating_mul(formula_bindings(universe, predicate).max(1)),
+        Expr::Select(_, sort, domain, predicate) => {
+            domain.as_deref().map_or(0, expr).saturating_add(
+                (universe.size(sort) as u128)
+                    .saturating_mul(formula_bindings(universe, predicate).max(1)),
+            )
+        }
         // The domain is evaluated once; the body once per atom of its sort.
         Expr::Sum(_, sort, domain, body) => expr(domain)
             .saturating_add((universe.size(sort) as u128).saturating_mul(expr(body).max(1))),

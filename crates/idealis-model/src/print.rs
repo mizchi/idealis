@@ -177,7 +177,8 @@ impl QuintLike<'_> {
             | Expr::Elements(_)
             | Expr::Index(..)
             | Expr::Variant(..)
-            | Expr::Payload(..) => false,
+            | Expr::Payload(..)
+            | Expr::SetLiteral(_) => false,
         }
     }
     /// A set-valued expression; a single atom is written `Set(x)`.
@@ -189,11 +190,16 @@ impl QuintLike<'_> {
     }
     fn expression(&mut self, expression: &Expr) -> String {
         match expression {
-            Expr::Select(variable, sort, predicate) => {
+            Expr::SetLiteral(_) => unreachable!("set literals are removed by type checking"),
+            Expr::Select(variable, sort, domain, predicate) => {
+                let domain = match domain {
+                    Some(domain) => self.set(domain),
+                    None => sort.clone(),
+                };
                 self.atoms.insert(variable.clone());
                 let body = self.formula(predicate);
                 self.atoms.remove(variable);
-                format!("{sort}.filter({variable} => {body})")
+                format!("{domain}.filter({variable} => {body})")
             }
             Expr::Sum(variable, _, domain, body) => {
                 let domain = self.set(domain);
@@ -394,7 +400,11 @@ impl QuintLike<'_> {
             Formula::Implies(left, right) => {
                 format!("({}).implies({})", self.formula(left), self.formula(right))
             }
-            Formula::Quantified(quantifier, variable, sig, body) => {
+            Formula::Quantified(quantifier, variable, sig, domain, body) => {
+                let sig = match domain {
+                    Some(domain) => self.set(domain),
+                    None => sig.clone(),
+                };
                 self.atoms.insert(variable.clone());
                 let body = self.formula(body);
                 self.atoms.remove(variable);

@@ -64,8 +64,10 @@ pub enum Expr {
     None,
     Binary(SetOp, Box<Expr>, Box<Expr>),
     If(Box<Formula>, Box<Expr>, Box<Expr>),
-    /// The atoms of a finite sort that satisfy a predicate.
-    Select(String, String, Box<Formula>),
+    /// The atoms of a finite sort that satisfy a predicate. Fields: the
+    /// variable, its sort, the set expression bounding it (`None`: every
+    /// atom of the sort; #242), and the predicate.
+    Select(String, String, Option<Box<Expr>>, Box<Formula>),
     /// `sum(x: S | e)`: the set of one integer, the sum of `e` over every
     /// atom `x` of the domain `S` (plan 0166). Fields: the variable, the
     /// sort of the domain's atoms (filled in by the type checker), the
@@ -102,6 +104,10 @@ pub enum Expr {
     Variant(String, Option<Box<Expr>>),
     Payload(Box<Expr>, String),
     At(Phase, Box<Expr>),
+    /// `{a, b}` as parsed (#242), removed by type checking: each element
+    /// must be one value or atom, and the literal becomes their union.
+    #[doc(hidden)]
+    SetLiteral(Vec<Expr>),
 }
 
 impl Expr {
@@ -190,7 +196,9 @@ pub enum Formula {
     And(Vec<Formula>),
     Or(Box<Formula>, Box<Formula>),
     Implies(Box<Formula>, Box<Formula>),
-    Quantified(Quantifier, String, String, Box<Formula>),
+    /// `all x: S | p`: the variable, its sort, the set expression bounding
+    /// it (`None`: every atom of the sort; #242), and the body.
+    Quantified(Quantifier, String, String, Option<Box<Expr>>, Box<Formula>),
 }
 #[derive(Clone, Debug)]
 pub struct Action {
@@ -460,7 +468,9 @@ impl Model {
             | Expr::Elements(inner)
             | Expr::Field(inner, _)
             | Expr::Payload(inner, _) => closed(inner),
-            Expr::Record(_, fields) | Expr::Sequence(_, fields) => fields.iter().all(closed),
+            Expr::Record(_, fields) | Expr::Sequence(_, fields) | Expr::SetLiteral(fields) => {
+                fields.iter().all(closed)
+            }
             Expr::Variant(_, payload) => payload.as_deref().is_none_or(closed),
             Expr::If(..) | Expr::Select(..) | Expr::Sum(..) | Expr::At(..) => false,
         }
@@ -1182,6 +1192,51 @@ impl Parser {
                 self.peek()
             )))
         }
+    }
+    /// A binder's domain after `x:` (#242): a sort name, or a set
+    /// expression. A plain name stays a sort name here; the type checker
+    /// reads a name that is not a sort as a set expression.
+    fn binder_domain(&mut self) -> Result<(String, Option<Box<Expr>>), Error> {
+        if self.peek() == "#" {
+            return Ok((self.symbol_name()?, None));
+        }
+        Ok(match self.expression(0)? {
+            Expr::Name(name) => (name, None),
+            domain => (String::new(), Some(Box::new(domain))),
+        })
+    }
+    /// Whether a condition starting with `{` is a set literal compared
+    /// with something (`{1, 2} = s`) rather than a group of conditions:
+    /// the token after the matching `}` continues an expression.
+    fn set_literal_compared(&self) -> bool {
+        let mut depth = 0usize;
+        for (offset, token) in self.tokens[self.position..].iter().enumerate() {
+            match token.as_str() {
+                "{" => depth += 1,
+                "}" => {
+                    depth -= 1;
+                    if depth == 0 {
+                        let next = self.peek_at(offset + 1);
+                        return matches!(
+                            next,
+                            "=" | "!="
+                                | "in"
+                                | "&"
+                                | "+"
+                                | "++"
+                                | "->"
+                                | "."
+                                | "<"
+                                | "<="
+                                | ">"
+                                | ">="
+                        ) || (next == "not" && self.peek_at(offset + 2) == "in");
+                    }
+                }
+                _ => {}
+            }
+        }
+        false
     }
     /// `x:` or `x, y, …:` follows the quantifier word (names may carry `#`).
     fn binders_ahead(&self) -> bool {
@@ -2367,7 +2422,7 @@ impl Parser {
         self.atom()
     }
     fn atom(&mut self) -> Result<Formula, Error> {
-        if self.peek() == "{" {
+        if self.peek() == "{" && !self.set_literal_compared() {
             return Ok(Formula::And(self.block()?));
         }
         if self.peek() == "is" && self.peek_at(1) == "(" {
@@ -2394,16 +2449,20 @@ impl Parser {
                     names.push(self.symbol_name()?);
                 }
                 self.expect(":")?;
-                let sig = self.symbol_name()?;
-                binders.extend(names.into_iter().map(|name| (name, sig.clone())));
+                let (sig, domain) = self.binder_domain()?;
+                binders.extend(
+                    names
+                        .into_iter()
+                        .map(|name| (name, sig.clone(), domain.clone())),
+                );
                 if !self.take(",") {
                     break;
                 }
             }
             self.expect("|")?;
             let mut body = self.formula()?;
-            for (variable, sig) in binders.into_iter().rev() {
-                body = Formula::Quantified(quantifier, variable, sig, Box::new(body));
+            for (variable, sig, domain) in binders.into_iter().rev() {
+                body = Formula::Quantified(quantifier, variable, sig, domain, Box::new(body));
             }
             return Ok(body);
         }
@@ -2709,11 +2768,11 @@ impl Parser {
             self.position += 2;
             let variable = self.symbol_name()?;
             self.expect(":")?;
-            let sort = self.symbol_name()?;
+            let (sort, domain) = self.binder_domain()?;
             self.expect("|")?;
             let predicate = self.formula()?;
             self.expect(")")?;
-            Expr::Select(variable, sort, Box::new(predicate))
+            Expr::Select(variable, sort, domain, Box::new(predicate))
         } else if self.peek() == "sum"
             && self.peek_at(1) == "("
             && self.peek_at(3 + usize::from(self.peek_at(2) == "#")) == ":"
@@ -2731,6 +2790,18 @@ impl Parser {
             let inner = self.expression_located(0, locations.as_deref_mut())?;
             self.expect(")")?;
             inner
+        } else if self.take("{") {
+            // A set literal (#242); `{}` is the empty set, like `none`.
+            let mut items = Vec::new();
+            while !self.take("}") {
+                Self::chain(items.len() + 1)?;
+                items.push(self.value_operand(0, items.len(), locations.as_deref_mut())?);
+                if !self.take(",") {
+                    self.expect("}")?;
+                    break;
+                }
+            }
+            Expr::SetLiteral(items)
         } else if self.take("none") {
             Expr::None
         } else if self.take("true") {
@@ -2969,12 +3040,13 @@ impl Checker<'_> {
     }
 
     /// Whether an expression needs the expected type to resolve: a shared
-    /// member, or a pair `a -> b` with one on either side (#240).
+    /// member, or a pair `a -> b` (#240) or a set literal (#242) with one.
     fn awaits_type(&self, expression: &Expr, bound: &Bound) -> bool {
         match expression {
             Expr::Binary(SetOp::Product, left, right) => {
                 self.awaits_type(left, bound) || self.awaits_type(right, bound)
             }
+            Expr::SetLiteral(items) => items.iter().any(|item| self.awaits_type(item, bound)),
             _ => self.shared_member(expression, bound).is_some(),
         }
     }
@@ -3016,6 +3088,9 @@ impl Checker<'_> {
                 return Ok(Type::Set(owner.clone()));
             }
             return Err(Self::ambiguous_member(name, owners, expected));
+        }
+        if matches!(expression, Expr::SetLiteral(_)) {
+            return self.set_literal(expression, expected, bound, vars);
         }
         // A pair expected to be `A -> B` takes `A` on its left and `B` on its right.
         if let Type::Pair(from, to) = expected
@@ -3400,16 +3475,17 @@ impl Checker<'_> {
                 };
                 self.same(yes, no, "conditional branches")?
             }
-            Expr::Select(variable, sort, predicate) => {
-                self.check_atom_sort(sort)?;
+            Expr::Select(variable, sort, domain, predicate) => {
+                self.binder_sort(variable, sort, domain, bound, vars)?;
                 self.bound_formula(variable, sort, predicate, bound, vars)?;
                 Type::Set(sort.clone())
             }
+            Expr::SetLiteral(_) => return self.set_literal(expression, &Type::Any, bound, vars),
             Expr::Sum(variable, sort, domain, body) => {
                 let Type::Set(carrier) = self.expression(domain, bound, vars)? else {
                     return Err(Error::kind("sum ranges over a sort or a set of atoms"));
                 };
-                self.check_atom_sort(&carrier)?;
+                self.check_domain_sort(&carrier)?;
                 self.binding_scope(variable, &carrier, bound, |checker, inner| {
                     let ty = checker.expression(body, inner, vars)?;
                     if ty.numeric() && checker.singular(body, inner) {
@@ -3901,25 +3977,139 @@ impl Checker<'_> {
                 branch.guard(left, bound, vars)?;
                 branch.formula(right, bound, vars)?;
             }
-            Formula::Quantified(_, variable, sig, body) => {
-                if numeric_sort(sig) {
-                    let (_, high) = self
-                        .model
-                        .scope
-                        .ints
-                        .ok_or_else(|| Error::kind("Int and Nat need a scope Int = lo..hi"))?;
-                    if sig == NAT && high < 0 {
-                        return Err(Error::kind(
-                            "the Int scope needs a nonnegative value for Nat",
-                        ));
-                    }
+            Formula::Quantified(_, variable, sig, domain, body) => {
+                if domain.is_none() && numeric_sort(sig) {
+                    self.check_numeric_sort(sig)?;
                 } else {
-                    self.check_atom_sort(sig)?;
+                    self.binder_sort(variable, sig, domain, bound, vars)?;
                 }
                 self.bound_formula(variable, sig, body, bound, vars)?;
             }
         }
         Ok(())
+    }
+    fn check_numeric_sort(&self, sort: &str) -> Result<(), Error> {
+        let (_, high) = self
+            .model
+            .scope
+            .ints
+            .ok_or_else(|| Error::kind("Int and Nat need a scope Int = lo..hi"))?;
+        if sort == NAT && high < 0 {
+            return Err(Error::kind(
+                "the Int scope needs a nonnegative value for Nat",
+            ));
+        }
+        Ok(())
+    }
+    /// The sort a set expression bounding a variable ranges over (#242):
+    /// atoms, values or integers, but one set of a known sort.
+    fn check_domain_sort(&self, sort: &str) -> Result<(), Error> {
+        if numeric_sort(sort) {
+            self.check_numeric_sort(sort)
+        } else if self.model.is_value(sort) {
+            Ok(())
+        } else {
+            self.check_atom_sort(sort)
+        }
+    }
+    /// Resolves the binder `variable: sort` or `variable: domain` of a
+    /// quantifier or `select`. A name that is not a sort but a relation,
+    /// a bound variable, a binding or an enum member is a set expression
+    /// (#242). A set expression is checked outside the binder, so the
+    /// variable is not in scope in its own domain; its sort is recorded.
+    fn binder_sort(
+        &self,
+        variable: &str,
+        sort: &mut String,
+        domain: &mut Option<Box<Expr>>,
+        bound: &Bound,
+        vars: bool,
+    ) -> Result<(), Error> {
+        if domain.is_none()
+            && !self.sigs.contains(sort.as_str())
+            && !self.model.is_value(sort)
+            && (self.model.relation(sort).is_some()
+                || bound.contains_key(sort.as_str())
+                || self.binding(sort).is_some()
+                || self.model.member(sort).is_some()
+                || self.shared.contains_key(sort.as_str()))
+        {
+            *domain = Some(Box::new(Expr::Name(std::mem::take(sort))));
+        }
+        let Some(domain) = domain else {
+            if self.model.is_value(sort) && !numeric_sort(sort) {
+                let example = self
+                    .model
+                    .relations
+                    .iter()
+                    .find(|relation| {
+                        matches!(&relation.shape, Shape::Unary { sig, .. } if sig == sort)
+                    })
+                    .map_or("a set of values", |relation| relation.name.as_str());
+                return Err(Error::kind(format!(
+                    "quantifying over {sort}: only atoms are quantified, values have no fixed set. Bound the variable by a set expression instead, such as all {variable}: {example} | …"
+                )));
+            }
+            return self.check_atom_sort(sort);
+        };
+        let carrier = match self.expression(domain, bound, vars)? {
+            Type::Set(carrier) => carrier,
+            Type::Any => {
+                return Err(Error::kind(format!(
+                    "the domain of {variable} has no known sort: none and {{}} are empty sets of any sort"
+                )));
+            }
+            Type::Pair(..) => {
+                return Err(Error::kind(format!(
+                    "the domain of {variable} is a binary relation; bind a variable to a set"
+                )));
+            }
+        };
+        self.check_domain_sort(&carrier)?;
+        *sort = carrier;
+        Ok(())
+    }
+    /// `{a, b}` (#242): each element is one value or atom (or one pair),
+    /// all of one sort; the literal becomes their union, and `{}` is
+    /// `none`. Elements that need the expected type are checked last, so
+    /// the others can supply it.
+    fn set_literal(
+        &self,
+        expression: &mut Expr,
+        expected: &Type,
+        bound: &Bound,
+        vars: bool,
+    ) -> Result<Type, Error> {
+        let Expr::SetLiteral(items) = expression else {
+            unreachable!("a set literal")
+        };
+        let mut order: Vec<usize> = (0..items.len()).collect();
+        order.sort_by_key(|&index| self.awaits_type(&items[index], bound));
+        let mut result = Type::Any;
+        for index in order {
+            let item = &mut items[index];
+            let hint = if matches!(expected, Type::Any) {
+                result.clone()
+            } else {
+                expected.clone()
+            };
+            let found = self.expecting(item, &hint, bound, vars)?;
+            let single = self.singular(item, bound)
+                || matches!(item, Expr::Binary(SetOp::Product, left, right)
+                    if self.singular(left, bound) && self.singular(right, bound));
+            if !single {
+                return Err(Error::kind(format!(
+                    "a set literal lists single values: element {} is not one value or atom. Join sets with +",
+                    index + 1
+                )));
+            }
+            result = self.same(result, found, "set literal")?;
+        }
+        *expression = std::mem::take(items)
+            .into_iter()
+            .reduce(|left, right| Expr::Binary(SetOp::SetUnion, Box::new(left), Box::new(right)))
+            .unwrap_or(Expr::None);
+        Ok(result)
     }
     fn check_atom_sort(&self, sig: &str) -> Result<(), Error> {
         if self.model.is_value(sig) {
@@ -4601,7 +4791,7 @@ fn inspect_expression(
             inspect_expression(left, nodes, depth + 1, names)?;
             inspect_expression(right, nodes, depth + 1, names)?;
         }
-        Expr::Sequence(_, items) => {
+        Expr::Sequence(_, items) | Expr::SetLiteral(items) => {
             for item in items {
                 inspect_expression(item, nodes, depth + 1, names)?;
             }
@@ -4616,8 +4806,13 @@ fn inspect_expression(
             inspect_expression(yes, nodes, depth + 1, names)?;
             inspect_expression(no, nodes, depth + 1, names)?;
         }
-        Expr::Select(_, sort, predicate) => {
-            names.insert(sort.clone());
+        Expr::Select(_, sort, domain, predicate) => {
+            if !sort.is_empty() {
+                names.insert(sort.clone());
+            }
+            if let Some(domain) = domain {
+                inspect_expression(domain, nodes, depth + 1, names)?;
+            }
             inspect_formula(predicate, nodes, depth + 1, names)?;
         }
         Expr::Sum(_, sort, domain, body) => {
@@ -4679,8 +4874,13 @@ fn inspect_formula(
             inspect_formula(l, nodes, depth + 1, names)?;
             inspect_formula(r, nodes, depth + 1, names)?;
         }
-        Formula::Quantified(_, _, sort, body) => {
-            names.insert(sort.clone());
+        Formula::Quantified(_, _, sort, domain, body) => {
+            if !sort.is_empty() {
+                names.insert(sort.clone());
+            }
+            if let Some(domain) = domain {
+                inspect_expression(domain, nodes, depth + 1, names)?;
+            }
             inspect_formula(body, nodes, depth + 1, names)?;
         }
     }

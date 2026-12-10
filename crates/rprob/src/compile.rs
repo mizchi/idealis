@@ -1643,7 +1643,7 @@ impl<'m> Compiler<'m> {
                     yes_support | no_support,
                 ))
             }
-            Expr::Select(name, sort, predicate) => {
+            Expr::Select(name, sort, domain, predicate) => {
                 let mut nested = bound.clone();
                 let mut support = 0;
                 let choices = self
@@ -1652,7 +1652,12 @@ impl<'m> Compiler<'m> {
                     .map(|&atom| {
                         nested.insert(name.clone(), Binding::Constant(atom));
                         support |= atom;
-                        Ok((atom, self.predicate(predicate, &nested, after)?))
+                        let chosen = self.predicate(predicate, &nested, after)?;
+                        let chosen = match self.member(name, domain.as_deref(), &nested, after)? {
+                            Some(member) => Predicate::all(vec![member, chosen]),
+                            None => chosen,
+                        };
+                        Ok((atom, chosen))
                     })
                     .collect::<Result<_, Unsupported>>()?;
                 Ok((Width::Unary, Term::Select(choices), support))
@@ -2637,16 +2642,29 @@ impl<'m> Compiler<'m> {
                 Box::new(self.predicate(left, bound, after)?),
                 Box::new(self.predicate(right, bound, after)?),
             ),
-            Formula::Quantified(kind, name, sort, body) => {
+            Formula::Quantified(kind, name, sort, domain, body) => {
                 let mut nested = bound.clone();
                 let parts: Vec<_> = self
                     .sort(sort)?
                     .iter()
                     .map(|&atom| {
                         nested.insert(name.clone(), Binding::Constant(atom));
-                        self.predicate(body, &nested, after)
+                        let body = self.predicate(body, &nested, after)?;
+                        // Unrolled over the sort (#242): an atom outside the
+                        // domain satisfies `all` and fails `some`.
+                        Ok(
+                            match self.member(name, domain.as_deref(), &nested, after)? {
+                                None => body,
+                                Some(member) => match kind {
+                                    Quantifier::All => {
+                                        Predicate::Implies(Box::new(member), Box::new(body))
+                                    }
+                                    Quantifier::Some => Predicate::all(vec![member, body]),
+                                },
+                            },
+                        )
                     })
-                    .collect::<Result<_, _>>()?;
+                    .collect::<Result<_, Unsupported>>()?;
                 match kind {
                     Quantifier::All => Predicate::all(parts),
                     Quantifier::Some => Predicate::Any(parts),
@@ -2663,6 +2681,24 @@ impl<'m> Compiler<'m> {
             }
         };
         Ok(pred)
+    }
+
+    /// Whether the bound variable is in the set expression bounding it
+    /// (#242); `None` when it ranges over its whole sort.
+    fn member(
+        &self,
+        name: &str,
+        domain: Option<&Expr>,
+        bound: &Bindings,
+        after: bool,
+    ) -> Result<Option<Predicate>, Unsupported> {
+        domain
+            .map(|domain| {
+                let member =
+                    Formula::Compare(Compare::In, Expr::Name(name.to_owned()), domain.clone());
+                self.predicate(&member, bound, after)
+            })
+            .transpose()
     }
 
     fn computed_row(
