@@ -277,6 +277,10 @@ impl std::fmt::Display for Error {
 /// The answers to one question, and whether two definite answers disagree.
 #[derive(Debug, Serialize)]
 pub struct Report {
+    /// The model the question belongs to, when its file has several
+    /// (issue #248); absent for a file with one model.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub model: Option<String>,
     pub question: String,
     /// The check configuration the question was answered in (plan 0166);
     /// absent for a model without configs.
@@ -365,6 +369,7 @@ pub fn check_with(
         .enumerate()
         .any(|(i, a)| answers[i + 1..].iter().any(|b| answers_disagree(a, b)));
     Ok(Report {
+        model: None,
         question: question.name,
         config: None,
         answers,

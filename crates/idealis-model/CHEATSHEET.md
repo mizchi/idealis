@@ -182,6 +182,25 @@ config atomic { atomic = true,  cap = 1, scope Handler = 2, Int = 0..3 }
 
 `idealis-check model.ideal` はすべての構成を検査し、JSON の各問いに `config` を付ける。期待に反する構成が1つでもあれば終了コード1で、標準エラーに `構成: 性質: expected …` を書く。`--config 名前` で1つを選ぶ。`capabilities`・`witness`・`witness-step`・`dead-code`・`generate` は構成のあるモデルに `--config` が必要で、`generate ir --config 名前` は固定と範囲を反映した構成なしのモデルを出す（IR には構成を載せない）。`generate … rust --config 名前` の `conformance()` は選んだ構成を検査する。`generate` の `--public`・`branch-map`・`source-view`・`dictionary` は `--config` を取らず、構成のあるモデルも受け付けない。ほかのコマンド（`coverage`、`deadlock`、`branches`、`explain`、`contracts`、`spec-check` など）は構成のあるモデルを受け付けない。構成を書かないモデルの JSON と終了コードは変わらない。[3つの構成の例](../../fixtures/configs/frequency-cap.ideal) · [構成のモデルの例](../../fixtures/configs/composition/system.ideal)
 
+### 一つのファイルに複数のモデルを書く
+
+`model 名前` の行から次の `model` の行までが一つのモデル。最初の `model` より前には型（`enum`・`type`・`sequence`・`variant`・`record`・`data`・`sig`・`entity`）だけを書け、すべてのモデルが共有する。`var`・`rel`・操作・性質・`config` などはそのモデルのもので、ほかのモデルからは見えない。`import` もそれを書いたモデルだけが読み、最初の `model` より前の `import` は共有する。`instance`・`connect` はモデルの中に書く。
+
+```text
+enum Light = Red | Green
+
+model Switch
+var lamp: one Light
+...
+
+model Steady
+rel start: one Light
+...
+config red { start = Red }
+```
+
+`idealis-check file.ideal` はすべてのモデル（構成があれば各構成）を検査し、JSON の各問いに `model` を付ける。期待に反すれば終了コード1で、標準エラーに `モデル: 構成: 性質: expected …` を書く。`--model 名前` で1つを選ぶ。モデルが複数あるファイルでは、`--config` と `--question` に `--model` が必要で、モデルを読むほかのコマンド（`capabilities`・`witness`・`coverage`・`generate` など）も `--model` を求める。`text-lint`・仕様のコマンド・`component`・`checker-verify`・`record-itf` は `--model` を取らない。モデルが一つのファイルの JSON は変わらず、`--model` はそのモデルの名前だけを受け付ける。`--model` はコマンドに渡したファイルからだけ選ぶので、モデルが複数あるファイルは `import` で取り込めず、`.project.json` の断片にもできない。[2つのモデルの例](../../fixtures/models/two-lights.ideal) · [合成と並べる例](../../fixtures/models/composed.ideal)
+
 ### `scope steps` が効く検査器
 
 `steps` は初期状態を含む状態の数で、使うのは SAT（`--checker sat`）だけ。既定は4で、`--sat-steps N` が上書きする。`steps = 2` なら初期状態と1回の操作の後まで。参照評価器・explicit・rprob は `steps` を読まず、到達できる状態をすべて探す。打ち切るのは `--max-states` などの予算で、打ち切ると `unknown` になる。`scope Client = 1, steps = 4` のように個体数と同じ `scope` 文に書いても、`steps` は個体数と違って SAT 以外の検査の範囲を変えない。`enum` だけのモデルでは `scope steps = 6` を単独の行に書ける。整数の範囲と同じ行にも書ける（`scope Int = 0..2, steps = 8`）。

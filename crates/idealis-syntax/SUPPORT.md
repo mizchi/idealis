@@ -13,5 +13,6 @@
 - [x] 単項の `var` と `rel` に値（record・variant・sequence）の集合を持てる。個体から値の集合への二項関係は型エラーのまま（0166）。[回帰試験](../idealis-check/tests/model_gaps.rs)
 - [x] 宣言より前に書いたレコードのリテラルを読む。合成で後ろに結合される取り込み先のレコードも作れる（0166）。[回帰試験](../idealis-check/tests/model_gaps.rs)
 - [x] 二つ以上の `enum` が同じメンバー名を宣言できる。比較・所属・代入・フィールド・ペイロード・集合演算の期待する型で解決し、決まらない使用は両方の `enum` 名を出す型エラーにする。検査済みモデルでは `Enum_Member` の内部名の個体になる（0166）。[回帰試験](../idealis-check/tests/model_gaps.rs)
+- [x] `model` の行より前に書いた型（`enum`・`type`・`sequence`・`variant`・`record`・`data`・`sig`・`entity`）をそのモデルの宣言として読む。ほかの宣言はその位置で構文エラーにする。複数のモデルを書いたファイルの共有の型を受け付けるため（#248）。[構文の試験](tests/shared.rs)
 
 - [ ] 検査器への変換とホスト言語の型生成。[アダプター](../idealis-model/SUPPORT.md)

@@ -726,6 +726,15 @@ impl Source {
                 .map_or_else(|| path.to_owned(), |offset| self.position(offset));
             format!("{location}: {}", diagnostic.error)
         })?;
+        if let Some(name) = selected_model()
+            && located.model.name != name
+        {
+            return Err(unknown_model(
+                path,
+                &name,
+                std::slice::from_ref(&located.model.name),
+            ));
+        }
         let mut described = BTreeSet::new();
         for &offset in located.descriptions.keys() {
             if !described.insert(self.fragment(offset).start_char) {
@@ -1065,6 +1074,101 @@ fn validate_domains(
     Ok(assigned)
 }
 
+thread_local! {
+    /// The model that loading a file reads (issue #248), set by `--model`.
+    static SELECTED_MODEL: std::cell::RefCell<Option<String>> =
+        const { std::cell::RefCell::new(None) };
+}
+
+/// Select the model that every later load on this thread reads from a file
+/// with several `model` blocks, and that a file with one must be (issue
+/// #248). `None` reads the only model and refuses a file with several.
+pub fn select_model(name: Option<&str>) {
+    SELECTED_MODEL.with(|selected| *selected.borrow_mut() = name.map(str::to_owned));
+}
+
+/// The model `select_model` chose, if any.
+pub fn selected_model() -> Option<String> {
+    SELECTED_MODEL.with(|selected| selected.borrow().clone())
+}
+
+/// The names of the root models of a model source file, in order (issue
+/// #248). A manifest or a JSON file has none here.
+pub fn model_names(path: &str) -> Result<Vec<String>, String> {
+    if is_manifest(path) || !is_model_source(Path::new(path)) {
+        return Ok(Vec::new());
+    }
+    let text = std::fs::read_to_string(path).map_err(|error| format!("{path}: {error}"))?;
+    Ok(composition::model_headers(&text)
+        .into_iter()
+        .map(|(name, _)| name)
+        .collect())
+}
+
+/// The error for a model name that the loaded file does not declare.
+pub fn unknown_model(path: &str, name: &str, models: &[String]) -> String {
+    let plural = if models.len() == 1 { "" } else { "s" };
+    format!(
+        "{path}: no model {name}; the file has model{plural} {}",
+        models.join(", ")
+    )
+}
+
+/// The text of the selected model of a file (issue #248): the declarations
+/// before the first `model` and the selected model's block. The other
+/// blocks become spaces of the same length, keeping line breaks, so every
+/// position is the position in the file.
+fn selected_text(path: &str, text: String) -> Result<String, String> {
+    let headers = composition::model_headers(&text);
+    let names: Vec<String> = headers.iter().map(|(name, _)| name.clone()).collect();
+    let index = match selected_model() {
+        Some(name) => match names.iter().position(|model| *model == name) {
+            Some(index) => index,
+            None if names.is_empty() => return Ok(text),
+            None => return Err(unknown_model(path, &name, &names)),
+        },
+        None if names.len() > 1 => {
+            return Err(format!(
+                "{path}: the file has models {}; choose one with --model NAME",
+                names.join(", ")
+            ));
+        }
+        None => return Ok(text),
+    };
+    for (at, (name, offset)) in headers.iter().enumerate() {
+        if names[..at].contains(name) {
+            return Err(format!(
+                "{}: duplicate model {name}",
+                position(Path::new(path), &text[..*offset])
+            ));
+        }
+    }
+    if headers.len() == 1 {
+        return Ok(text);
+    }
+    // What precedes the first `model` is shared by every model, and an
+    // instance brings a component's state, so it belongs inside a model.
+    if let Some((word, offset)) = composition::wiring_before(&text, headers[0].1) {
+        return Err(format!(
+            "{}: {word} before the first model: write it inside the model that uses it",
+            position(Path::new(path), &text[..offset])
+        ));
+    }
+    let mut bytes = text.into_bytes();
+    for (at, (_, start)) in headers.iter().enumerate() {
+        if at == index {
+            continue;
+        }
+        let end = headers.get(at + 1).map_or(bytes.len(), |(_, end)| *end);
+        for byte in &mut bytes[*start..end] {
+            if *byte != b'\n' {
+                *byte = b' ';
+            }
+        }
+    }
+    Ok(String::from_utf8(bytes).expect("spaces replace whole characters"))
+}
+
 fn read_source(path: &str) -> Result<Source, String> {
     let entry = Path::new(path);
     let read = |file: &Path| {
@@ -1072,12 +1176,15 @@ fn read_source(path: &str) -> Result<Source, String> {
     };
     let mut source = Source::default();
     if !is_manifest(path) {
-        if is_model_source(entry)
-            && let Some(project) = composition::lower(entry)?
-        {
+        if !is_model_source(entry) {
+            source.push(entry.to_owned(), read(entry)?, None, None)?;
+            return Ok(source);
+        }
+        let text = selected_text(path, read(entry)?)?;
+        if let Some(project) = composition::lower(entry, &text)? {
             return assemble(path, project);
         }
-        source.push(entry.to_owned(), read(entry)?, None, None)?;
+        source.push(entry.to_owned(), text, None, None)?;
         return Ok(source);
     }
     let project: Project =

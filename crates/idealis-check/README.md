@@ -218,6 +218,31 @@ embeds the whole source, and its `conformance()` checks the selected config.
 `source-view` or `dictionary`; those targets, like the other commands, refuse
 a model with configs.
 
+### Check every model of a file
+
+A file can hold several `model` blocks, as an external specification can hold
+several modules. Each model runs from its `model NAME` line to the next one.
+The declarations before the first `model` are types (`enum`, `sig`, `record`,
+…) that every model of the file shares; a model sees only its own
+declarations and the shared types.
+
+```sh
+idealis-check fixtures/models/two-lights.ideal
+idealis-check fixtures/models/two-lights.ideal --model Steady --config red
+```
+
+The plain run checks every model, and in each model every config. Each
+report carries a `model` field when the file has several models, and the run
+exits 1 when any model contradicts its expectations. A file with one model
+keeps its output unchanged, and `--model NAME` must name that model.
+`--model NAME` checks one model. In a file with several models, `--config`
+and `--question` need `--model`, and every other command that reads a model
+(`capabilities`, `witness`, `coverage`, `generate`, …) needs `--model`.
+`text-lint`, the specification commands, `component`, `checker-verify` and
+`record-itf` refuse `--model`. `--model` selects from the file named on the
+command line only, so a file with several models cannot be imported or listed
+as a project fragment.
+
 ## See available checkers before searching
 
 ```sh

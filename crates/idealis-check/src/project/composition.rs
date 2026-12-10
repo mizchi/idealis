@@ -144,6 +144,61 @@ pub(super) fn is_composition(source: &str) -> bool {
     false
 }
 
+/// The root `model NAME` headers of a file, with the byte offset of each
+/// `model` (issue #248). `export model NAME { … }` declares a component, not
+/// a root model.
+pub(super) fn model_headers(source: &str) -> Vec<(String, usize)> {
+    let tokens = scan(source);
+    let mut depth = 0usize;
+    let mut headers = Vec::new();
+    for (index, token) in tokens.iter().enumerate() {
+        match token.text.as_str() {
+            "{" => depth += 1,
+            "}" => depth = depth.saturating_sub(1),
+            "model"
+                if depth == 0
+                    && token.kind == Kind::Name
+                    && (index == 0 || tokens[index - 1].text != "export") =>
+            {
+                let mut name = index + 1;
+                if tokens.get(name).is_some_and(|token| token.text == "#") {
+                    name += 1;
+                }
+                if let Some(name) = tokens.get(name).filter(|token| token.kind == Kind::Name) {
+                    headers.push((name.text.clone(), token.span.start));
+                }
+            }
+            _ => {}
+        }
+    }
+    headers
+}
+
+/// The first `instance` or `connect` statement that starts before `end`
+/// (issue #248), with its byte offset.
+pub(super) fn wiring_before(source: &str, end: usize) -> Option<(String, usize)> {
+    let tokens = scan(source);
+    let at = |index: usize| tokens.get(index).map_or("", |token| token.text.as_str());
+    let mut depth = 0usize;
+    for (index, token) in tokens.iter().enumerate() {
+        if token.span.start >= end {
+            break;
+        }
+        match token.text.as_str() {
+            "{" => depth += 1,
+            "}" => depth = depth.saturating_sub(1),
+            "instance" if depth == 0 && at(index + 2) == "=" => {
+                return Some((token.text.clone(), token.span.start));
+            }
+            "connect" if depth == 0 && at(index + 2) == "." && at(index + 4) == "<-" => {
+                return Some((token.text.clone(), token.span.start));
+            }
+            _ => {}
+        }
+    }
+    None
+}
+
 const DECLARATIONS: &[&str] = &[
     "var",
     "rel",
@@ -212,7 +267,15 @@ impl Composition {
         format!("{}: {message}", location(&file.path, &file.text, at))
     }
 
-    fn load(&mut self, path: &Path, stack: &mut Vec<PathBuf>, root: bool) -> Result<usize, String> {
+    /// Load a file, or the root from `text` when given: the text of the
+    /// model that `--model` selects (issue #248).
+    fn load(
+        &mut self,
+        path: &Path,
+        text: Option<String>,
+        stack: &mut Vec<PathBuf>,
+        root: bool,
+    ) -> Result<usize, String> {
         let canonical = path
             .canonicalize()
             .map_err(|error| format!("{}: {error}", path.display()))?;
@@ -222,8 +285,11 @@ impl Composition {
         if let Some(&index) = self.by_path.get(&canonical) {
             return Ok(index);
         }
-        let text = std::fs::read_to_string(path)
-            .map_err(|error| format!("{}: {error}", path.display()))?;
+        let text = match text {
+            Some(text) => text,
+            None => std::fs::read_to_string(path)
+                .map_err(|error| format!("{}: {error}", path.display()))?,
+        };
         let index = self.files.len();
         self.files.push(File {
             path: path.to_owned(),
@@ -274,7 +340,7 @@ impl Composition {
                 "import" => {
                     if tokens.get(index + 1).is_some_and(|t| t.kind == Kind::Text) {
                         let target = directory.join(unquote(text(index + 1)));
-                        let loaded = self.load(&target, stack, false)?;
+                        let loaded = self.load(&target, None, stack, false)?;
                         let _ = loaded;
                         edits.push((start..end(index + 1), String::new()));
                         index += 2;
@@ -309,7 +375,7 @@ impl Composition {
                         ));
                     }
                     let target = directory.join(unquote(text(cursor + 2)));
-                    let loaded = self.load(&target, stack, false)?;
+                    let loaded = self.load(&target, None, stack, false)?;
                     for name in names {
                         if !self.files[loaded].exports.contains(&name) {
                             return Err(self.error(
@@ -783,15 +849,14 @@ fn shape(tokens: &[Token], at: usize) -> Option<(idealis_model::Shape, usize)> {
     ))
 }
 
-/// Lower a composition to a project, or `None` for an ordinary model file.
-pub(super) fn lower(path: &Path) -> Result<Option<Project>, String> {
-    let text =
-        std::fs::read_to_string(path).map_err(|error| format!("{}: {error}", path.display()))?;
-    if !is_composition(&text) {
+/// Lower a composition, given the text of its root file, to a project, or
+/// `None` for an ordinary model file.
+pub(super) fn lower(path: &Path, text: &str) -> Result<Option<Project>, String> {
+    if !is_composition(text) {
         return Ok(None);
     }
     let mut composition = Composition::default();
-    composition.load(path, &mut Vec::new(), true)?;
+    composition.load(path, Some(text.to_owned()), &mut Vec::new(), true)?;
     let mut namespaces = BTreeMap::new();
     for (namespace, model, at) in &composition.instances {
         if !composition.components.contains_key(model) {
