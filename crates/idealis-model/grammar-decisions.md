@@ -2236,6 +2236,16 @@ Idealis の構造値を保持する宣言は `one` と `lone` を使う。この
 
 4つの検査器がこのモデルに答え、IR を往復しても判定は変わらない。
 
+### 状態から計算した値を値の集合に加える（#243）
+
+`items = items + Imp(attempts + 1)` のように、状態から計算したペイロードを値の集合に加えると、rprob だけが `a value expression is outside the finite atom fragment` で `unsupported` を返した。参照評価器と explicit は答えていた。リテラルのペイロード（`Imp(1)`）と引数のペイロード（`guard { n = attempts + 1 }`）は rprob も答えた。和の式は値を保存する経路（計算した整数を範囲検査付きで符号化する経路）を通らず、ペイロードを読み取り用の集合式として変換していたため。
+
+rprob は、保存する値の和に計算したペイロードやフィールドが現れるとき、和の両辺を保存の経路で変換する。和のすべての値が保存されるので、範囲外のペイロードは単一値の代入と同じく `Scope` の違反になり、ほかの問いの `holds` と `unreachable` は `unknown` になる。参照評価器も保存した値の範囲を検査するので、同じ判定になる。
+
+差・積集合・条件式の中の計算したペイロード（`items - Imp(attempts + 1)`、`Imp(attempts + 1) in items`）は rprob では引き続き対象外とし、`a computed Imp payload is supported only in a value an assignment stores`（レコードでは `a computed Entry.n is …`）を返す。これらの値は保存されないので、参照評価器ではスコープ外の値でも合法な中間値になる。ビットの符号化にはスコープ外の値がなく、空集合として扱うと等値や `no` の判定を誤る。リテラル・引数・状態変数そのもののペイロードは従来どおり答える。
+
+再現モデルで `NoDoubleCount` が3つの検査器で `violated` になり、範囲を外れる変形（`Imp(attempts + 2)`、`scope Int = 0..2`）では3つとも範囲内の到達を `reachable`、範囲外が必要な問いを `unknown` と答える。[回帰試験](../idealis-check/tests/model_gaps.rs)
+
 ## モデルソースの説明
 
 モデルとコンポーネント本体の説明は、その `.ideal` ソースに `description = { en: """...""", ja: "..." }` と書く。言語マップと複数行文字列は既存の `entity` の説明と同じ構文を使う。合成時は宣言位置から元のファイルに戻し、同じコンポーネントを複数インスタンス化しても本文を共有できる。検査器に渡す IR は説明を持たせず、ソースを表示するツールには `source-view` で IR と説明を並べて返す。
