@@ -2131,6 +2131,12 @@ impl<'m> Compiler<'m> {
         for (index, (expr, (field, sort))) in fields.iter().zip(&spec.fields).enumerate() {
             let term = if write {
                 self.value_write(expr, matches!(sort.as_str(), "Int" | "Nat"), bound)?
+            } else if self.computed_value(expr)
+                || !matches!(expr, Expr::Literal(_)) && self.computed_integers(expr)
+            {
+                return Err(Unsupported::new(format!(
+                    "a computed {name}.{field} is supported only in a value an assignment stores"
+                )));
             } else {
                 let (_, term, support) = self.lower_term(expr, bound, after)?;
                 let domain = layout.fields[index].iter().fold(0, |mask, bit| mask | bit);
@@ -2175,6 +2181,12 @@ impl<'m> Compiler<'m> {
         };
         let term = if write {
             self.value_write(payload, case.numeric, bound)?
+        } else if self.computed_value(payload)
+            || !matches!(payload, Expr::Literal(_)) && self.computed_integers(payload)
+        {
+            return Err(Unsupported::new(format!(
+                "a computed {tag} payload is supported only in a value an assignment stores"
+            )));
         } else {
             let (_, term, support) = self.lower_term(payload, bound, after)?;
             let domain = case.payloads.iter().fold(0, |mask, &(_, bit)| mask | bit);
@@ -2220,6 +2232,18 @@ impl<'m> Compiler<'m> {
                 Box::new(self.value_write(yes, integer, bound)?),
                 Box::new(self.value_write(no, integer, bound)?),
             )),
+            // Every value of a union is stored, so a computed payload that
+            // leaves the scope exits it (issue #243). A difference or an
+            // intersection keeps the read path: its operands are not stored.
+            Expr::Binary(SetOp::Union | SetOp::SetUnion, left, right)
+                if self.computed_value(left) || self.computed_value(right) =>
+            {
+                Ok(Term::Binary(
+                    |a, b| a | b,
+                    Box::new(self.value_write(left, integer, bound)?),
+                    Box::new(self.value_write(right, integer, bound)?),
+                ))
+            }
             _ if integer
                 && self.computed_integers(expr)
                 && let Some(integers) = self.integers =>
@@ -2333,6 +2357,24 @@ impl<'m> Compiler<'m> {
             Expr::If(_, yes, no) => self.computed_integers(yes) || self.computed_integers(no),
             Expr::Binary(op, left, right) if IntegerSetOp::from_set_op(*op).is_some() => {
                 self.computed_integers(left) || self.computed_integers(right)
+            }
+            _ => false,
+        }
+    }
+
+    /// Whether a value literal holds an integer computed from state.
+    fn computed_value(&self, expression: &Expr) -> bool {
+        match expression {
+            Expr::Variant(_, Some(payload)) => {
+                self.computed_integers(payload) || self.computed_value(payload)
+            }
+            Expr::Record(_, fields) => fields
+                .iter()
+                .any(|field| self.computed_integers(field) || self.computed_value(field)),
+            Expr::At(_, inner) => self.computed_value(inner),
+            Expr::If(_, yes, no) => self.computed_value(yes) || self.computed_value(no),
+            Expr::Binary(SetOp::Union | SetOp::SetUnion, left, right) => {
+                self.computed_value(left) || self.computed_value(right)
             }
             _ => false,
         }

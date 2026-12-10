@@ -155,6 +155,140 @@ fn a_set_of_variant_values_is_a_state_variable() {
     );
 }
 
+// Issue #243: a payload computed from state, added to a stored set.
+const PAYLOAD_FROM_STATE: &str = "model RprobVariantPayloadSet\n\
+     variant Key = ImpKey | Imp(Nat)\n\
+     var items: set Key\n\
+     var attempts: one Nat\n\
+     init { no items, attempts = 0 }\n\
+     behavior send() {\n\
+       guard { attempts < 2 }\n\
+       update {\n\
+         attempts = attempts + 1\n\
+         items = items + Imp(attempts + 1)\n\
+       }\n\
+     }\n\
+     invariant NoDoubleCount expect violated { #items <= 1 }\n\
+     reachable Both { Imp(1) in items and Imp(2) in items }\n\
+     reachable Zero expect unreachable { Imp(0) in items }\n\
+     scope Int = 0..3\n";
+
+#[test]
+fn rprob_adds_a_variant_payload_computed_from_state_to_a_set() {
+    let path = write("variant-payload-state", PAYLOAD_FROM_STATE);
+    let stdout = assert_verdicts(
+        &path,
+        &[
+            ("NoDoubleCount", "violated"),
+            ("Both", "reachable"),
+            ("Zero", "unreachable"),
+        ],
+    );
+    for (question, verdict) in [
+        ("NoDoubleCount", "violated"),
+        ("Both", "reachable"),
+        ("Zero", "unreachable"),
+    ] {
+        assert!(
+            answers(&stdout, question).contains(&("rprob".into(), verdict.into())),
+            "{question}: {stdout}"
+        );
+    }
+}
+
+#[test]
+fn rprob_reports_a_computed_payload_that_leaves_the_integer_scope() {
+    // attempts = 1 adds Imp(3), outside 0..2. Every checker finds the
+    // in-scope Imp(2) and leaves the bound that needs the exit unanswered.
+    let path = write(
+        "variant-payload-exit",
+        &PAYLOAD_FROM_STATE
+            .replace("Imp(attempts + 1)", "Imp(attempts + 2)")
+            .replace("scope Int = 0..3", "scope Int = 0..2")
+            .replace(
+                "reachable Both { Imp(1) in items and Imp(2) in items }",
+                "reachable Two { Imp(2) in items }",
+            ),
+    );
+    let (_, stdout, stderr) = run(&[path.to_str().unwrap(), "--checker", "all"]);
+    let two = answers(&stdout, "Two");
+    let bound = answers(&stdout, "NoDoubleCount");
+    for checker in ["reference", "explicit", "rprob"] {
+        assert!(
+            two.contains(&(checker.into(), "reachable".into())),
+            "{checker}: {two:?}\n{stderr}"
+        );
+        assert!(
+            bound.contains(&(checker.into(), "unknown".into())),
+            "{checker}: {bound:?}"
+        );
+    }
+}
+
+const RECORD_FROM_STATE: &str = "model Tagged\n\
+     enum Color = Red | Blue\n\
+     record Entry { color: Color, n: Nat }\n\
+     var entries: set Entry\n\
+     var count: one Nat\n\
+     init { no entries, count = 0 }\n\
+     behavior add(c: Color) {\n\
+       guard { count < 2 }\n\
+       update {\n\
+         count = count + 1\n\
+         entries = entries + Entry { color: c, n: count + 1 }\n\
+       }\n\
+     }\n\
+     reachable Two { Entry { color: Red, n: 1 } in entries and Entry { color: Blue, n: 2 } in entries }\n\
+     reachable NoZero expect unreachable { Entry { color: Red, n: 0 } in entries }\n\
+     scope Int = 0..2\n";
+
+#[test]
+fn rprob_adds_a_record_field_computed_from_state_to_a_set() {
+    let path = write("record-field-state", RECORD_FROM_STATE);
+    let stdout = assert_verdicts(&path, &[("Two", "reachable"), ("NoZero", "unreachable")]);
+    for (question, verdict) in [("Two", "reachable"), ("NoZero", "unreachable")] {
+        assert!(
+            answers(&stdout, question).contains(&("rprob".into(), verdict.into())),
+            "{question}: {stdout}"
+        );
+    }
+    // A computed field that is only read is declined with its own reason.
+    let path = write(
+        "record-field-read",
+        &format!(
+            "{RECORD_FROM_STATE}reachable Ahead expect unreachable {{ Entry {{ color: Red, n: count + 1 }} in entries }}\n"
+        ),
+    );
+    let stdout = assert_verdicts(&path, &[("Ahead", "unreachable")]);
+    assert!(
+        answers(&stdout, "Ahead").contains(&(
+            "rprob".into(),
+            "unsupported: a computed Entry.n is supported only in a value an assignment stores"
+                .into()
+        )),
+        "{stdout}"
+    );
+}
+
+#[test]
+fn rprob_declines_a_computed_payload_it_only_reads_with_a_reason() {
+    let path = write(
+        "variant-payload-read",
+        &format!(
+            "{PAYLOAD_FROM_STATE}reachable Ahead expect unreachable {{ Imp(attempts + 1) in items }}\n"
+        ),
+    );
+    let stdout = assert_verdicts(&path, &[("Ahead", "unreachable")]);
+    assert!(
+        answers(&stdout, "Ahead").contains(&(
+            "rprob".into(),
+            "unsupported: a computed Imp payload is supported only in a value an assignment stores"
+                .into()
+        )),
+        "{stdout}"
+    );
+}
+
 #[test]
 fn a_set_of_records_without_integers_is_declined_by_sat_with_a_reason() {
     let path = write(
