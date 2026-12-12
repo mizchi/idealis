@@ -6,12 +6,12 @@
 
 手元のプロジェクトの Quint モデルで、`check-tla` に渡す TLA+ の出所だけを変えた。どちらの経路も同じ idealis-core。
 
-| モデル | Apalache の TLA+ | rquint の TLA+（Apalache の fold 演算子） | distinct / generated |
-| --- | --- | --- | --- |
-| A | 360 s、work 11,006,658,896（2 workers） | 27.6 s、work 576,855,950（1 worker） | 15,833 / 341,619（TLC と一致） |
-| B | 1951 s（2 workers） | 108 s（2 workers） | 1,646,589 / 20,284,438 |
-| C | 619 s（2 workers） | 262 s（2 workers） | 40,499 / 1,636,472 |
-| D | 42.2 s（2 workers） | 37.3 s（2 workers） | work 1.87e9 → 1.01e9 |
+| モデル | Apalache の TLA+                        | rquint の TLA+（Apalache の fold 演算子） | distinct / generated           |
+| ------ | --------------------------------------- | ----------------------------------------- | ------------------------------ |
+| A      | 360 s、work 11,006,658,896（2 workers） | 27.6 s、work 576,855,950（1 worker）      | 15,833 / 341,619（TLC と一致） |
+| B      | 1951 s（2 workers）                     | 108 s（2 workers）                        | 1,646,589 / 20,284,438         |
+| C      | 619 s（2 workers）                      | 262 s（2 workers）                        | 40,499 / 1,636,472             |
+| D      | 42.2 s（2 workers）                     | 37.3 s（2 workers）                       | work 1.87e9 → 1.01e9           |
 
 - 時間は、ほかの負荷と並んで走った目安。
 - A の参考：TLC（Quint 同梱、2 workers）は 186 s。
@@ -48,13 +48,13 @@ idealis-core の要求に `check-quint` を足す。
 
 人工故障（テストを変えずに実装だけを変え、検出されることを確かめた。commit しない）：
 
-| 故障 | 落ちたテスト |
-| --- | --- |
-| fold を標準の再帰にする | 応答の一致、fold の深さ |
-| `checkDeadlock` を無視する | deadlock 方針 |
-| invariants を渡さない | 応答の一致、deadlock 方針、拒否、TLC oracle |
-| workers を無視する | workers の範囲外 |
-| 拒否の文言を書き換える | 拒否 |
+| 故障                       | 落ちたテスト                                |
+| -------------------------- | ------------------------------------------- |
+| fold を標準の再帰にする    | 応答の一致、fold の深さ                     |
+| `checkDeadlock` を無視する | deadlock 方針                               |
+| invariants を渡さない      | 応答の一致、deadlock 方針、拒否、TLC oracle |
+| workers を無視する         | workers の範囲外                            |
+| 拒否の文言を書き換える     | 拒否                                        |
 
 ## 範囲外
 
