@@ -23,6 +23,7 @@ const crate = `idealis-core-${version}.crate`;
 const rtlcCrate = `rtlc-${version}.crate`;
 const rtlaCrate = `rtla-${version}.crate`;
 const compilerCrate = `rtla-compiler-${version}.crate`;
+const rquintCrate = `rquint-${version}.crate`;
 const rusmtCrate = `rusmt-${version}.crate`;
 const ralloyCrate = `ralloy-${version}.crate`;
 const cliCrate = `idealis-cli-${version}.crate`;
@@ -379,11 +380,13 @@ execFileSync("tar", ["-xzf", join(directory, crate), "-C", consumer]);
 execFileSync("tar", ["-xzf", join(directory, rtlcCrate), "-C", consumer]);
 execFileSync("tar", ["-xzf", join(directory, rtlaCrate), "-C", consumer]);
 execFileSync("tar", ["-xzf", join(directory, compilerCrate), "-C", consumer]);
+execFileSync("tar", ["-xzf", join(directory, rquintCrate), "-C", consumer]);
 for (const archive of [
   crate,
   rtlcCrate,
   rtlaCrate,
   compilerCrate,
+  rquintCrate,
   rusmtCrate,
   ralloyCrate,
   connectCrate,
@@ -400,7 +403,7 @@ for (const archive of [
 }
 await writeFile(
   join(consumer, "Cargo.toml"),
-  `[package]\nname="idealis-consumer"\nversion="0.0.0"\nedition="2024"\n[dependencies]\nidealis-core={path="idealis-core-${version}"}\nrtlc={path="rtlc-${version}"}\nserde_json="1.0"\n[patch.crates-io]\nrtlc={path="rtlc-${version}"}\nrtla={path="rtla-${version}"}\nrtla-compiler={path="rtla-compiler-${version}"}\n[[bin]]\nname="consumer"\npath="consumer.rs"\n`,
+  `[package]\nname="idealis-consumer"\nversion="0.0.0"\nedition="2024"\n[dependencies]\nidealis-core={path="idealis-core-${version}"}\nrtlc={path="rtlc-${version}"}\nserde_json="1.0"\n[patch.crates-io]\nrtlc={path="rtlc-${version}"}\nrtla={path="rtla-${version}"}\nrtla-compiler={path="rtla-compiler-${version}"}\nrquint={path="rquint-${version}"}\n[[bin]]\nname="consumer"\npath="consumer.rs"\n`,
 );
 await writeFile(
   join(consumer, "consumer.rs"),
@@ -670,6 +673,7 @@ execFileSync(
       "rtla",
       "rtlc",
       "rtla-compiler",
+      "rquint",
     ].flatMap((name) => [
       "--config",
       `patch.crates-io.${name}.path=${JSON.stringify(join(name === "idealis-connect" ? testingConsumer : consumer, `${name}-${version}`))}`,
