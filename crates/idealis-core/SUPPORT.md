@@ -18,6 +18,7 @@
 - [x] `compile_tla` と Wasm のコンパイル要求は `rtla-compiler` のソース入力を呼び、対応 fragment を native/Wasm で検査する。
 - [x] optionalなsymmetry.modelValuesを運び、Rust frontendとrtlcの限定SYMMETRYをnative/Wasmで扱う。適用形状・safety限定と宣言の前提はrtlcへ委譲し、一般の対称性証明やVIEWとは区別する。
 - [x] check-safetyのoptionalなoptionsでworkers・symmetryActions・partialOrderをRustへ渡す。既存JSONは省略でき、未知のfieldと不正なworker数を拒否する。Wasmは逐次。限定した削減の前提・fallback・計数と最短反例の制限はrtlcへ委譲する。
+- [x] native check-quintで、Quintのbundle（`quint compile --target json --flatten=false`が書くファイル）をrquintの`translate_entry_with_folds`（Apalacheのfold演算子）でTLA+と設定へ下ろし、check-tlaと同じcompileと探索（`workers`を含む）へ渡す。`checkDeadlock`は必須で設定の`CHECK_DEADLOCK`に写す。rquintの拒否はrquintの文言のprotocol errorで返す。応答は同じbundleのrquint出力に対するcheck-tlaと一致し、`fixtures/quint-generated`の6モデルでTLCの記録と状態数・生成数・判定が一致する。[試験](tests/check_quint.rs)と[計画](../../evals/plans/0167-check-quint.md)を参照。
 - [x] native check-tlaの省略可能な`workers`でcheck-safety-parallelと同じ並列探索を使う。省略時は逐次で応答は変わらず、不正なworker数はcheck-safety-parallelと同じ拒否になる。Wasmでは指定を拒否する。
 - [x] compile-tla / check-tlaのmodulesへ明示した追加source集合を渡す。modulesを省略した既存要求と、要求間で異なる同名moduleを区別する。ファイルシステムへ依存しない。
 - [x] model-value tagを含むportable値の正規化とnative/Wasmへの輸送。JSのfromPortableValueはmodel valueをtag付きobjectで返し、文字列へ変換しない。
