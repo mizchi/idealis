@@ -137,3 +137,39 @@ fn a_binder_body_ranges_over_its_explicit_domain() {
     ))
     .unwrap();
 }
+
+#[test]
+fn a_binder_over_value_literals_ranges_over_their_integers() {
+    let property = |formula: &str| {
+        idealis_syntax::parse(&format!(
+            "model Values
+record Pair {{ a: Int, b: Int }}
+var pairs: set Pair
+init {{ no pairs }}
+invariant P {{ {formula} }}
+scope Int = 0..0
+"
+        ))
+        .map_err(|error| error.message)
+    };
+    let max = i64::MAX;
+    for formula in [
+        format!("all r: {{Pair {{ a: {max}, b: 0 }}}} | r.a + 1 > r.a"),
+        format!("all r: pairs + Pair {{ a: {max}, b: 0 }} | r.a + 1 > r.a"),
+        format!("sum(r: {{Pair {{ a: {max}, b: 0 }}}} | r.a + 1) > 0"),
+    ] {
+        match property(&formula) {
+            Ok(_) => panic!("accepted {formula}"),
+            Err(message) => assert!(
+                message.contains("may exceed the supported integer range"),
+                "{formula}: {message}"
+            ),
+        }
+    }
+    let below = i64::MAX - 1;
+    property(&format!(
+        "all r: {{Pair {{ a: {below}, b: 0 }}}} | r.a + 1 > r.a"
+    ))
+    .unwrap();
+    property("all r: pairs | r.a + 1 > r.a").unwrap();
+}

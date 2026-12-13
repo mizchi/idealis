@@ -47,8 +47,9 @@ type Range = (i128, i128);
 struct Arithmetic<'a> {
     model: &'a Model,
     limits: RangeInclusive<i64>,
-    /// Integer variables bound by an explicit domain, innermost last, with
-    /// the range of that domain's elements. `None` is a variable that
+    /// Variables bound by an explicit domain, innermost last, with the
+    /// range of the integers in that domain's elements (the elements, or
+    /// the fields and payloads of values). `None` is a variable that
     /// ranges over the scope and hides an outer one of the same name.
     bound: Vec<(String, Option<Range>)>,
 }
@@ -67,7 +68,7 @@ impl<'a> Arithmetic<'a> {
     /// whose elements the reference evaluator binds as written.
     fn binder(&self, name: &str, sort: &str, domain: Option<&Expr>) -> Result<Self, Error> {
         let range = match domain {
-            Some(domain) if crate::syntax::numeric_sort(sort) => self.element_bounds(domain)?,
+            Some(domain) if self.model.sort_atoms(sort).is_none() => self.element_bounds(domain)?,
             _ => None,
         };
         let mut bound = self.bound.clone();
@@ -79,8 +80,8 @@ impl<'a> Arithmetic<'a> {
         })
     }
 
-    /// The range of the integers a set expression may hold; `None` when
-    /// it is empty.
+    /// The range of the integers a set expression may hold, as elements or
+    /// inside value elements; `None` when it holds none.
     fn element_bounds(&self, domain: &Expr) -> Result<Option<Range>, Error> {
         let hull = |a: Option<Range>, b: Option<Range>| match (a, b) {
             (Some((a, b)), Some((c, d))) => Some((a.min(c), b.max(d))),
@@ -113,9 +114,38 @@ impl<'a> Arithmetic<'a> {
                     _ => None,
                 }
             }
+            Expr::Record(_, items) | Expr::Sequence(_, items) => {
+                let mut range = None;
+                for item in items {
+                    range = hull(range, self.element_bounds(item)?);
+                }
+                range
+            }
+            Expr::Variant(_, payload) => match payload {
+                Some(payload) => self.element_bounds(payload)?,
+                None => None,
+            },
             // One integer, or a stored set whose integers are in the scope.
             _ => Some(self.bounds(domain)?),
         })
+    }
+
+    /// The range of a bound variable, or of a field, payload or item read
+    /// from one.
+    fn bound_range(&self, expression: &Expr) -> Option<Range> {
+        match expression {
+            Expr::Name(name) => self
+                .bound
+                .iter()
+                .rev()
+                .find(|(bound, _)| bound == name)
+                .and_then(|(_, range)| *range),
+            Expr::Field(receiver, _)
+            | Expr::Payload(receiver, _)
+            | Expr::Index(receiver, _)
+            | Expr::At(_, receiver) => self.bound_range(receiver),
+            _ => None,
+        }
     }
 
     /// At most how many distinct values a set expression of `sort` holds.
@@ -301,12 +331,7 @@ impl<'a> Arithmetic<'a> {
                 };
                 ((bindings * lo).min(0), (bindings * hi).max(0))
             }
-            Expr::Name(name)
-                if let Some((_, Some(range))) =
-                    self.bound.iter().rev().find(|(bound, _)| bound == name) =>
-            {
-                *range
-            }
+            expression if let Some(range) = self.bound_range(expression) => range,
             _ => {
                 let (lo, hi) = self.model.scope.ints.unwrap_or((i64::MIN, i64::MAX));
                 (i128::from(lo), i128::from(hi))
