@@ -520,7 +520,13 @@ pub fn load_public_binding_source(
     let exports = source
         .exports
         .ok_or_else(|| format!("{path}: public bindings require a manifest with exports"))?;
-    Ok((model, exports.into_iter().collect()))
+    // The model check rejected unknown exports; a missing one is a behavior
+    // that another behavior includes, which is not a step (issue #247).
+    let exports = exports
+        .into_iter()
+        .filter(|name| model.actions.iter().any(|action| action.name == *name))
+        .collect();
+    Ok((model, exports))
 }
 
 pub(crate) fn load_update_branches(
@@ -782,11 +788,12 @@ impl Source {
                 if !seen.insert(name) {
                     return Err(format!("{path}: duplicate export {name}"));
                 }
-                if !located
-                    .model
-                    .actions
-                    .iter()
-                    .any(|action| action.name == *name)
+                if !located.included.contains(name)
+                    && !located
+                        .model
+                        .actions
+                        .iter()
+                        .any(|action| action.name == *name)
                 {
                     return Err(format!("{path}: export names unknown action {name}"));
                 }
@@ -925,8 +932,14 @@ impl Source {
 
         for action in &located.model.actions {
             let offset = located.declarations[&action.name];
-            let source = owner(offset);
+            // An included update keeps the owner of the behavior that wrote
+            // it (issue #247).
+            let included = located.include_writers.get(&action.name);
             for (target, _) in &action.assignments {
+                let writer = included
+                    .and_then(|writers| writers.get(target))
+                    .unwrap_or(&action.name);
+                let source = owner(located.declarations[writer]);
                 let target_owner = owner(located.declarations[target])
                     .or_else(|| writers.get(target.as_str()).copied());
                 if source != target_owner {

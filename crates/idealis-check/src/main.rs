@@ -71,6 +71,8 @@ const CONFIG_COMMANDS: &[&str] = &[
     "witness",
     "witness-step",
     "generate",
+    "validate",
+    "observation-pair",
 ];
 
 /// Subcommands that read no model of a `.ideal` file, so they refuse
@@ -409,7 +411,7 @@ fn main() {
     if let [command, model, request] = arguments.as_slice()
         && command == "validate"
     {
-        validate_request(model, request);
+        validate_request(model, request, config);
         return;
     }
     if let Some((command, args)) = arguments.split_first()
@@ -449,7 +451,7 @@ fn main() {
             ),
             _ => usage(),
         };
-        let (model, omitted) = load_model(path);
+        let (model, omitted) = load_model_config(path, config);
         if !omitted.is_empty() {
             fail("observation-pair requires a complete model; the IR has adapter omissions");
         }
@@ -934,7 +936,7 @@ fn select_config(
     }
 }
 
-fn validate_request(model: &str, path: &str) {
+fn validate_request(model: &str, path: &str, config: Option<&str>) {
     use serde::Deserialize;
     use serde_json::Value;
 
@@ -957,7 +959,7 @@ fn validate_request(model: &str, path: &str) {
         derive: Vec<String>,
     }
 
-    let (model, omitted) = load_model(model);
+    let (model, omitted) = load_model_config(model, config);
     if !omitted.is_empty() {
         fail("validate requires a complete model; the IR has adapter omissions");
     }
@@ -1178,9 +1180,9 @@ const USAGE: &str = "Usage:
   idealis-check branches <model> <action> [--branch-map PATH] [--max-states N] [--max-arguments N]
   idealis-check witness <model> <question> [--checker rprob] [--max-states N] [--max-arguments N] [--config NAME]
   idealis-check witness-step <model> <action> <predicate> [--max-states N] [--max-arguments N] [--config NAME]
-  idealis-check observation-pair <model> <request.json|-> [--max-states N]
+  idealis-check observation-pair <model> <request.json|-> [--max-states N] [--config NAME]
   idealis-check lean-oracle <model> <file.lean> [--max-states N]
-  idealis-check validate <model> <request.json|->
+  idealis-check validate <model> <request.json|-> [--config NAME]
   idealis-check record-itf <source-label> <recording.json|->
   idealis-check replay-itf <model> <trace.itf.json|->
   idealis-check checker-request <model> <question> [--max-states N]
@@ -1198,7 +1200,7 @@ const USAGE: &str = "Usage:
 Model inputs: .ideal source (.model also accepted), .project.json project (.rmodel.json also accepted),
               or JSON IR (except for generate).
 Configs: a model with config blocks is checked in every config; --config NAME selects one. capabilities,
-         witness, witness-step, dead-code and generate need --config for such a model; other commands refuse it.
+         witness, witness-step, dead-code, generate, validate and observation-pair need --config for such a model; other commands refuse it.
 Models: a file with several model blocks is checked model by model, and each report names its model; --model NAME
         selects one. With several models, --config and --question need --model, and the other commands that read
         a model need it too. text-lint, spec-*, traceability, law-check, component, checker-verify and record-itf

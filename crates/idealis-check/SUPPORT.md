@@ -11,9 +11,10 @@
 
 - [x] 問い: モデルの`invariant`・`reachable`と、組み込みの`Declarations`（0101）。
 - [x] `.ideal` の構成（`import`、`export model`、`port read|write`、`instance`、`connect`、`guarantee`・`assume`・`exercise`、`specification`・`dictionary`・`localization`）を `.project.json` と同じ結合と検査に写す。エラーは部品のファイルの位置を指す。`specification`・`dictionary` は構成のファイルからの相対パスで、別のディレクトリから実行しても同じ（0164）。[構成の試験](tests/composition.rs)
+- [x] 構成の根の操作が `includes fc.read(h)` で部品の操作を取り込める。取り込んだ更新は部品の状態を書け、取り込む側の `update` は従来どおり部品の状態を書けない。取り込まれた `export behavior` は公開の対象から外す。トレースを再生できる場合と取り込んだガードが止める場合の判定・`deadlock` の出力が、手で書き下したモデルと一致する（#247）。[回帰試験](tests/includes.rs)
 - [x] examples の12の `X.project.json` に同じ構成の `X.project.ideal` を置き、検査・IR・公開 API・契約・辞書・翻訳・capabilities の出力が一致する（0164 S5）。[同値性の試験](tests/rewritten_compositions.rs)
 - [x] 通常の実行は、性質の `expect`（なければ既定の期待）に反する確定した判定で終了コード1を返す。`unknown` と `bounded` は失敗にしない（0164）。[期待の試験](tests/expectations.rs)
-- [x] `config` のあるモデルは、通常の実行ですべての構成を検査し、JSON の問いに `config` を付ける。構成ごとの期待に反すれば終了コード1。`--config NAME` で一つを選ぶ。`capabilities`・`witness`・`witness-step`・`dead-code`・`generate`（`ir` は構成を下ろしたモデル、`rust` の `conformance()` は選んだ構成を検査）は `--config` を取る。`generate` の `--public`・`branch-map`・`source-view`・`dictionary` は `--config` を取らず、構成のあるモデルを拒否する。ほかのコマンドは構成のあるモデルを拒否する。構成のモデルの読み取りポートは固定する `rel` にもつなげる（0166）。[構成の試験](tests/configs.rs)
+- [x] `config` のあるモデルは、通常の実行ですべての構成を検査し、JSON の問いに `config` を付ける。構成ごとの期待に反すれば終了コード1。`--config NAME` で一つを選ぶ。`capabilities`・`witness`・`witness-step`・`dead-code`・`generate`（`ir` は構成を下ろしたモデル、`rust` の `conformance()` は選んだ構成を検査）・`validate`・`observation-pair` は `--config` を取る。`generate` の `--public`・`branch-map`・`source-view`・`dictionary` は `--config` を取らず、構成のあるモデルを拒否する。ほかのコマンドは構成のあるモデルを拒否する。構成のモデルの読み取りポートは固定する `rel` にもつなげる（0166）。[構成の試験](tests/configs.rs)
 - [x] 一つのファイルに複数の `model` を書ける。最初の `model` より前の型と `import` は共有し、各モデルの宣言はそのモデルだけが読む。通常の実行はすべてのモデル（構成があれば各構成）を検査し、モデルが複数あれば JSON の問いに `model` を付ける。期待に反すれば終了コード1。`--model NAME` で一つを選ぶ。モデルが複数あるファイルでは `--config`・`--question` とモデルを読むほかのコマンドが `--model` を要求し、モデルを読まないコマンドは `--model` を拒否する。モデルが一つのファイルの出力は変えない。位置は元のファイルの行と列で報告する（#248）。[複数モデルの試験](tests/models.rs)
 - [x] 検査器の宣言（`supports`）: 参照評価器は関係の取りうるtupleが20以下ならcomplete、明示状態（rtlc）はcomplete、SAT（ralloy）はstepsまでのbounded（0101）。
 - [x] 深さの上限（#246）: 参照評価器・明示状態・rprob は、完全な探索が `unknown` に終わったとき、モデルの `scope steps = N` を上限に答え直す。N 個までの状態がすべて整数の範囲と宣言を守り、予算内に調べきれたときだけ `holds`・`unreachable` を `bounded`（`steps: N`）で返す。完全な探索で決まる答えと N より深い反例は変えない。時相の問いには有界の答えを出さない。[回帰試験](tests/depth_bound.rs)
@@ -89,6 +90,7 @@
 - [x] コマンド JSON の `kind` は操作名を持つ。同名の引数は `$kind` に写し、証拠経路、PBT、validator、生成する Schema と4言語のデコーダーで使う。[回帰試験](tests/witness.rs)。
 - [x] 証拠経路と状態出力は、集合を要素の JSON 表現の順に揃える。列の `$sequence` は要素順を保ち、`validate` は順不同の集合を受け付ける。[回帰試験](tests/witness.rs)。
 - [x] `Validator` と `idealis-check validate` は入力値、設定、初期状態、現在のガード、遷移の範囲と不変条件を実行前に確認する。Rust の `dispatch` は実装の応答も照合し、不一致でそのセッションを無効にする。[処理前の検査](tests/validation.rs)。
+- [x] `validate` が観測した状態と手順を制約する性質は、期待（`expect` と選んだ構成の上書き）が `holds` の不変条件と遷移の性質だけ。`violated` を期待する性質は制約にせず、`reachable` と時相の性質も制約にしない。IR は `expectations` に期待を保持し、往復しても判定と `validate` の結果は変わらない。存在しない性質や種類に合わない期待は読込時に拒否する（#245）。[構成の試験](tests/configs.rs)
 - [x] `idealis-check validate` は要求の `derive` で指定した導出式を操作の前後で評価する。導出値は状態のスキーマから独立した組の配列として返す。[表示の照合](../../tests/model-patterns/patterns.test.ts) · [CLI の回帰試験](tests/validation.rs)
 - [x] `idealis-check validate` で `command` を省略すると、指定した初期状態と操作列を検証し、最後の状態と指定された導出値を返す。[初期画面の照合](../../tests/model-patterns/bootstrap.test.ts)
 - [x] 指定値を型に従って読み取り、初期候補や引数候補を列挙せずに事前検査する。単項・二項関係、入れ子の構造値、操作引数、操作付き遷移条件で検査する。[処理前の検査](tests/validation.rs) · [保存キューの再生](../../tests/model-patterns/restored-queue.test.ts)。
