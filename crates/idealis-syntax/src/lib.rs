@@ -126,9 +126,17 @@ pub struct LocatedModel<M = Model> {
     pub state_reads: std::collections::BTreeMap<usize, std::collections::BTreeSet<String>>,
     /// Source-level update groups and value branches, in source order per action.
     pub update_branches: std::collections::BTreeMap<String, Vec<UpdateBranch>>,
+    /// Behaviors that another behavior includes (issue #247). They are not
+    /// steps of the checked model.
+    pub included: std::collections::BTreeSet<String>,
+    /// For each including behavior, the variables assigned by an included
+    /// update and the behavior that wrote that update.
+    pub include_writers:
+        std::collections::BTreeMap<String, std::collections::BTreeMap<String, String>>,
 }
 
 /// One source-level `if` in an update, located before lowering.
+#[derive(Clone)]
 pub struct UpdateBranch {
     pub offset: usize,
     assignee: String,
@@ -209,6 +217,8 @@ pub fn parse_located_checked(source: &str) -> Result<LocatedModel<CheckedModel>,
         context_memberships,
         state_reads,
         update_branches,
+        included,
+        include_writers,
     } = parse_located(source)?;
     Ok(LocatedModel {
         model: CheckedModel(model),
@@ -219,6 +229,8 @@ pub fn parse_located_checked(source: &str) -> Result<LocatedModel<CheckedModel>,
         context_memberships,
         state_reads,
         update_branches,
+        included,
+        include_writers,
     })
 }
 

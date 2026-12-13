@@ -15,5 +15,6 @@
 - [x] 単項の `var` と `rel` に値（record・variant・sequence）の集合を持てる。個体から値の集合への二項関係は型エラーのまま（0166）。[回帰試験](../idealis-check/tests/model_gaps.rs)
 - [x] 宣言より前に書いたレコードのリテラルを読む。合成で後ろに結合される取り込み先のレコードも作れる（0166）。[回帰試験](../idealis-check/tests/model_gaps.rs)
 - [x] 二つ以上の `enum` が同じメンバー名を宣言できる。比較・所属・代入・フィールド・ペイロード・集合演算の期待する型で解決し、決まらない使用は両方の `enum` 名を出す型エラーにする。検査済みモデルでは `Enum_Member` の内部名の個体になる（0166）。[回帰試験](../idealis-check/tests/model_gaps.rs)
+- [x] `behavior b(引数) includes a(実引数), c(…) { … }` を読み、型検査の後に、取り込んだ操作のガードと更新を書いた順に連言として展開する。実引数は取り込む側の引数か `enum` のメンバー。同じ変数への2回の代入、引数の数・型の不一致、未知の操作、循環、取り込まれた操作の名前の `fairness`・`transition` での使用をエラーにする。取り込まれた操作は単独の操作ではなくなり、検査済みモデルに `includes` は残らない（#247）。[構文の試験](tests/includes.rs) · [検査器の比較](../idealis-check/tests/includes.rs)
 
 - [ ] 検査器への変換とホスト言語の型生成。[アダプター](../idealis-model/SUPPORT.md)

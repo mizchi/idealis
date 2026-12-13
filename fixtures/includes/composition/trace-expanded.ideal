@@ -1,0 +1,22 @@
+// composition/trace.ideal written out by hand as one model: the instance's
+// state under its namespace, and read's guard and update inside traceRead.
+model TraceCap
+enum Handler = A | B
+var fc_reads: set Handler
+var fc_count: one Nat
+var ti: one Nat
+init { no fc_reads, fc_count = 0, ti = 0 }
+
+// The trace: A, then B.
+behavior traceRead(h: Handler) {
+  guard { h not in fc_reads, ti = 0 implies h = A, ti = 1 implies h = B, ti < 2 }
+  update {
+    fc_reads = fc_reads + h
+    fc_count = fc_count + 1
+    ti = ti + 1
+  }
+}
+
+invariant fc_CountsReads { #fc_reads = fc_count }
+reachable TraceDone { ti = 2 }
+scope Int = 0..3

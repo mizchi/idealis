@@ -180,7 +180,7 @@ config atomic { atomic = true,  cap = 1, scope Handler = 2, Int = 0..3 }
 | `scope …`                            | 固定の後に書く。モデルの `scope` を丸ごと置き換える（個体数、`Int`、`steps`）。書かない構成はモデルの `scope` を使う。構成があるとモデルの `scope` 行は省ける。必要な個体数がなければ誤り          |
 | `expect { 性質 判定, … }`            | その構成だけ性質の期待を上書きする。ほかの構成は性質自身の `expect`（なければ既定）。構成のモデルでは部品の性質も `east.Inv` で書ける                                                              |
 
-`idealis-check model.ideal` はすべての構成を検査し、JSON の各問いに `config` を付ける。期待に反する構成が1つでもあれば終了コード1で、標準エラーに `構成: 性質: expected …` を書く。`--config 名前` で1つを選ぶ。`capabilities`・`witness`・`witness-step`・`dead-code`・`generate` は構成のあるモデルに `--config` が必要で、`generate ir --config 名前` は固定と範囲を反映した構成なしのモデルを出す（IR には構成を載せない）。`generate … rust --config 名前` の `conformance()` は選んだ構成を検査する。`generate` の `--public`・`branch-map`・`source-view`・`dictionary` は `--config` を取らず、構成のあるモデルも受け付けない。ほかのコマンド（`coverage`、`deadlock`、`branches`、`explain`、`contracts`、`spec-check` など）は構成のあるモデルを受け付けない。構成を書かないモデルの JSON と終了コードは変わらない。[3つの構成の例](../../fixtures/configs/frequency-cap.ideal) · [構成のモデルの例](../../fixtures/configs/composition/system.ideal)
+`idealis-check model.ideal` はすべての構成を検査し、JSON の各問いに `config` を付ける。期待に反する構成が1つでもあれば終了コード1で、標準エラーに `構成: 性質: expected …` を書く。`--config 名前` で1つを選ぶ。`capabilities`・`witness`・`witness-step`・`dead-code`・`generate`・`validate`・`observation-pair` は構成のあるモデルに `--config` が必要で、`generate ir --config 名前` は固定と範囲を反映した構成なしのモデルを出す（IR には構成を載せず、構成の期待は `expectations` に載せる）。`validate` は期待が `holds` の不変条件と遷移の性質だけで観測した状態を制約する。`violated` を期待する性質（罠の性質）を破る状態や手順は、モデルの内側として受け付ける。`generate … rust --config 名前` の `conformance()` は選んだ構成を検査する。`generate` の `--public`・`branch-map`・`source-view`・`dictionary` は `--config` を取らず、構成のあるモデルも受け付けない。ほかのコマンド（`coverage`、`deadlock`、`branches`、`explain`、`contracts`、`spec-check` など）は構成のあるモデルを受け付けない。構成を書かないモデルの JSON と終了コードは変わらない。[3つの構成の例](../../fixtures/configs/frequency-cap.ideal) · [構成のモデルの例](../../fixtures/configs/composition/system.ideal)
 
 ### `scope steps` が効く検査器
 
@@ -555,6 +555,47 @@ scope Int = 0..3, steps = 6
 部品の性質は、接続後の状態で検査される。読み取りのポートの値をほかの部品が書き換えれば、その部品の `invariant` も `violated` になりうる。部品の中から、自分の変数とポート以外の状態は読めず、ポートが `read` なら書けない（`cannot write`）。エラーの位置は部品のファイルの行を指す。
 
 以前の `.project.json` と `.component.json`（`@` を付けた本体）も読める。[旧形式の接続例](../../examples/model-patterns/offline-merge/two-stores/README.md)
+
+## 既存の操作に条件と更新を足す
+
+`behavior 名前(引数) includes 操作(実引数) { guard { … } update { … } }` は、取り込んだ操作のガードと更新に、自分のガードと更新を足した操作になる（TLA+ の `TraceRead == Read(h) /\ ti' = ti + 1`）。部品の操作は `includes fc.read(h)` と、インスタンス名を付けて書く。[1つのモデルの例](../../fixtures/includes/trace.ideal) · [部品の操作を取り込む例](../../fixtures/includes/composition/trace.ideal)
+
+```ideal
+model TraceCounter
+enum Handler = A | B
+var reads: set Handler
+var count: one Nat
+var ti: one Nat
+init { no reads, count = 0, ti = 0 }
+
+behavior read(h: Handler) {
+  guard { h not in reads }
+  update {
+    reads = reads + h
+    count = count + 1
+  }
+}
+
+// トレース: A、次に B
+behavior traceRead(h: Handler) includes read(h) {
+  guard { ti = 0 implies h = A, ti = 1 implies h = B, ti < 2 }
+  update { ti = ti + 1 }
+}
+
+reachable TraceDone { ti = 2 }
+invariant CountFollowsTrace { count = ti }
+scope Int = 0..3
+```
+
+| 書くもの                                  | 意味                                                                                                                                                                                                                       |
+| ----------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `includes read(h)`                        | `read` のガードと自分のガードの両方が成り立つときに実行でき、両方の更新を同時に行う。同じ変数を両方が代入すると `assigned twice` のエラー                                                                                  |
+| `includes read(h), switch(m)`             | 複数の操作を取り込める。書いた順にガードと更新を並べる。取り込んだ操作がさらに `includes` を持ってもよい（自分自身を取り込むと `includes itself`）                                                                         |
+| 実引数                                    | 自分の引数の名前か、仮引数の型の `enum` のメンバー（`read(A)`）。式は書けないので、`behavior t(h: Handler, …) includes read(h) { guard { h = 式 } }` と引数を増やしてガードで決める                                        |
+| 取り込まれた操作                          | 単独の操作ではなくなる。`fairness`・`transition 名前 on read`・`idealis-check branches model read` で名前を使うとエラー。`read` と同じ手を単独でも残すには、別名の `behavior again(h: Handler) includes read(h) {}` を足す |
+| `includes fc.read(h)`（構成のモデルの中） | 部品の操作 `fc_read` を取り込む。取り込んだ更新は部品の状態を書いてよいが、自分の `update` からは書けない（`cannot write`）。`export behavior read` は公開の対象から外れる                                                 |
+
+`idealis-check deadlock model.ideal --unless TraceDone` は、取り込んだガードがトレースの次の手を拒んで止まる状態を返す（TLA+ のトレース検証での deadlock）。
 
 ## 実行と構文の変更
 

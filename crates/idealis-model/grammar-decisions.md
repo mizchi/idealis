@@ -23,6 +23,25 @@
 
 確認した結果: 書き換え前に 13 件の試験がすべて失敗することを確認した（`expected a name, got "{"`、`unknown sig reads` など）。変更後は、issue の `NoTornRead` を集合の式で書いた版とフィールドごとの回避策の両方で、参照評価器・explicit・rprob がどちらも `violated` を返す。`select` の個数、同じ項の値を持つ要素の `sum`、atom と整数リテラルの範囲、`config` の固定、`fact`、ガード、更新、IR の往復でも3つの検査器の判定が一致した。atom だけのモデルでは SAT も答える。[回帰試験](../idealis-check/tests/set_literals.rs)
 
+## 既存の操作を取り込む `includes`（#247）
+
+書きたいモデル: TLA+ のトレース検証は、`EXTENDS` したモジュールの操作に条件と代入を足す（`TraceRead == Trace[ti] = "Read" /\ Read(h) /\ ti' = ti + 1`）。`.ideal` では新しい操作から既存の操作を呼べず、部品の操作は `instance` を通しても `fc.read()` と書けない（`expected =, got "("`）。基のモデルの変数と操作をトレースのモデルに写すしかなく、両者がずれる。
+
+構文は `behavior traceRead(h: Handler) includes read(h) { guard { … } update { … } }` にした（ユーザーの判断、2026-12-10）。取り込んだ操作のガードと更新を自分のものと連言にし、同じ変数への2回の代入は1つの操作の中と同じく `assigned twice` のエラーにする。
+
+この判断の上で決めたこと:
+
+- 部品の操作は `includes fc.read(h)` と書く。構成の根で `fc.head` を `fc_head` に置き換える既存の規則で `fc_read` になり、結合したモデルでは1つのモデルの `includes` と同じに扱う。`fc_read` という内部名は書かせない。部品の状態を読む書き方（`fc.head`）とそろうため。
+- 取り込まれた操作は、単独の操作ではなくなる。TLA+ のトレース仕様では `Next` にトレースの操作だけを並べ、`Read` は単独の手にならない。部品の操作が単独の手に残ると、トレースに関係なく `fc_read` を実行できてしまい、トレースが止まる状態（TLA+ の deadlock）を検出できない。単独の手も残したいときは、本体の空の別名 `behavior again(h: Handler) includes read(h) {}` を足す。`fairness`・`transition … on read` で取り込まれた操作の名前を使うとエラーにする。部品で `export` した操作は公開の対象から外す（基の部品を書き換えずにトレースのモデルを作れるように、エラーにはしない）。
+- 複数の `includes` を許す（`includes read(h), switch(m)`）。TLA+ の `A /\ B` と同じく連言は順序によらず、代入の重複は `assigned twice` で止まる。ガードと更新は書いた順、自分の分は最後に並べる。取り込んだ操作がさらに `includes` を持ってもよく、循環は `includes itself` のエラー。
+- 実引数は、取り込む側の引数の名前か、仮引数の型の `enum` のメンバーに限る。引数は原子1つなので、名前の置き換えで意味が変わらない。任意の式を許すと、`one` でない式を原子として扱う意味を決める必要がある。式で決まる値は、引数を足してガードで `h = 式` と書けば同じ意味になる。引数の型は仮引数の型か、その部分型（和の型の構成要素）でなければならない。
+- 展開は型検査の後に行う。`let` の束縛と、複数の `enum` が共有するメンバーの内部名を解決した後の式に、実引数を代入する。取り込まれた操作が量化などで束縛する名前が、取り込む側の引数の名前と同じ場合はエラーにする（`read binds x, a parameter of t; rename one`）。1つの操作の中で同じ名前を二度束縛すると TLA+ の変換が不正になるため。
+- 検査済みモデルには `includes` を残さない。手で書き下した操作と同じモデルになり、参照評価器・explicit・rprob・SAT・IR・生成コードは変更なしで答える。IR は展開後の操作を持ち、往復しても判定は変わらない。
+- 構成の所有権の検査では、取り込んだ更新は取り込まれた操作のもの、自分の `update` は自分のものとして扱う。トレースの操作が自分の `update` で部品の状態を書くと、従来どおり `cannot write` になる。
+- 取り込んだ操作の値の `if` は、取り込む側の操作の分岐として `idealis-check branches` と `coverage` に出る。位置は取り込まれた操作のソースを指す。
+
+確認した結果: 1つのモデルと部品の操作のそれぞれで、`includes` のモデルと、手で書き下したモデルを `--checker all` で比べ、参照評価器・explicit・rprob の判定・網羅・深さと SAT の `unsupported` の理由（整数）が一致した。トレースを再生できる場合は `TraceDone` が深さ2で `reachable`、`deadlock --unless TraceDone` は `unreachable`。トレースが同じハンドラーを2回読む場合は、取り込んだガード `h not in reads` が2手目を拒み、`TraceDone` は `unreachable`、`deadlock` は1手で止まる状態を返し、どちらも手書きの版と JSON が一致した。1つのモデルでは `generate … ir` の出力も一致した。[回帰試験](../idealis-check/tests/includes.rs) · [構文の試験](../idealis-syntax/tests/includes.rs) · [1つのモデル](../../fixtures/includes/trace.ideal) · [部品の操作](../../fixtures/includes/composition/trace.ideal)
+
 ## `scope steps` を深さの上限にする（#246）
 
 書きたいモデル: 上限のない整数のカウンタ（`var n: one Nat`、`update { n = n + 1 }`）に `scope Int = 0..2, steps = 3` を付け、3つの状態の範囲で `invariant NonNeg { n >= 0 }` を確かめる。これまで `steps` は SAT だけが読み、SAT は整数を扱わない。参照評価器・explicit・rprob は状態が範囲を外れて `unknown`（`scope_exit`）になり、どの検査器からも答えが出なかった。Quint の `--max-steps` や TLC の `-depth` は、上限までの範囲で違反がないことを答える。
@@ -2283,6 +2302,21 @@ Idealis の構造値を保持する宣言は `one` と `lone` を使う。この
 TLA+ のモデルは状態変数 `steps` やトレースのレコード `[action |-> "Read", handler |-> h]` を使う。どちらの語も予約語の一覧にあり、`var steps` と `record Event { action: Kind }` は `expected a name` だった。部品（`export model`）の中では `var steps` が読めたので、文脈によって扱いが食い違っていた。
 
 二つの語を予約語から外した。`action` が宣言を始めるのはトップレベルの文の先頭だけで、`steps` が歩数の上限を意味するのは `scope` の中だけなので、他の位置では名前として読める。`scope` の中では `steps = n` を常に歩数の上限と読むため、`sig steps` は `scope steps = n` と区別できない。sig と entity の名前に `steps` を使うと、その理由を示す構文エラーにする。変数・フィールド・引数・enum のメンバーには使える。参照評価器・explicit・rprob・SAT の4つが `var steps` と `var action` のモデルに答える。[回帰試験](../idealis-check/tests/model_gaps.rs)
+
+### 構成のあるモデルで実装の観測を検証する（#245）
+
+`validate` と `observation-pair` は構成のあるモデルを拒否していた。`witness` と同じく `--config 名前` を取り、選んだ構成を下ろしたモデルで答える。
+
+`validate` は、モデルのすべての不変条件を観測した状態の制約として使っていた。`expect violated` の罠の性質（`NoOverDelivery` など）を持つモデルでは、その性質を破る手順の再生が `outside the model: invariant NoOverDelivery` で止まった。`violated` の期待は、ある実行がその性質を破るという主張である。破る状態はモデルの内側なので、制約にすると主張の証拠を再生できない。
+
+制約にする性質を次のように決めた。
+
+- 制約にする: 期待（性質の `expect` に、選んだ構成の `expect` を重ねたもの）が `holds` の不変条件と遷移の性質。`fact`、`init`、`Scope`、`Declarations` は従来どおり常に制約にする。これらを破る状態は生成した Schema の値で書けないか、設定や初期状態として成り立たない。
+- 制約にしない: 期待が `violated` の不変条件と遷移の性質、`reachable` の性質（期待が `reachable` でも `unreachable` でも）、時相の性質。時相の性質は有限の手順の上で判定できない。
+
+`generate ir --config 名前` の IR は期待を落としていたため、IR から読んだモデルではすべての性質が `holds` を期待した。`validate` の制約と通常の検査の両方が、ソースと異なる結果になった。IR に任意の `expectations`（性質名から `holds`・`violated`・`reachable`・`unreachable`）を加え、読込時にソースと同じ規則で検査する（存在しない性質は `unknown property`、種類に合わない期待は `expects holds or violated, got …`）。期待のないモデルの IR は変わらない。`observation-pair` の探索は従来から不変条件で状態を刈らないので、`--config` 以外の変更はない。
+
+[構成の試験](../idealis-check/tests/configs.rs) は、`frequency-cap.ideal` の構成 `naive` で、2つの処理系が同じ値を読んでから配信して `served = 2` になる手順を `validate` に渡す。ソースからも IR からも受け付ける。`holds` を期待する不変条件や遷移の性質を足すと、同じ手順を `outside the model` で拒否する。遷移の性質を構成で `violated` にすると、再び受け付ける。
 
 ### 状態から計算した値を値の集合に加える（#243）
 
