@@ -24,7 +24,10 @@ fn run(args: &[&str]) -> (Option<i32>, String, String) {
 }
 
 /// Every checker's verdict on one question (in one config, when given);
-/// unsupported answers carry their reason.
+/// unsupported answers carry their reason. A negative conclusion from an
+/// exhaustive checker carries its coverage unless that is `complete`, so
+/// a bounded `holds` or `unreachable` does not pass for a proof; SAT's
+/// bounded answers and bounded witnesses keep their bare verdict.
 fn answers(stdout: &str, config: Option<&str>, question: &str) -> Vec<(String, String)> {
     let report: serde_json::Value = serde_json::from_str(stdout).unwrap();
     let entry = report
@@ -40,10 +43,17 @@ fn answers(stdout: &str, config: Option<&str>, question: &str) -> Vec<(String, S
         .unwrap()
         .iter()
         .map(|answer| {
-            (
-                answer["checker"].as_str().unwrap().to_owned(),
-                answer["verdict"].as_str().unwrap().to_owned(),
-            )
+            let checker = answer["checker"].as_str().unwrap().to_owned();
+            let verdict = answer["verdict"].as_str().unwrap();
+            let coverage = answer["coverage"]["kind"].as_str().unwrap_or("missing");
+            let exhaustive = matches!(checker.as_str(), "reference" | "explicit" | "rprob");
+            let negative = matches!(verdict, "holds" | "unreachable");
+            let verdict = if exhaustive && negative && coverage != "complete" {
+                format!("{verdict} ({coverage})")
+            } else {
+                verdict.to_owned()
+            };
+            (checker, verdict)
         })
         .collect();
     out.extend(
@@ -88,6 +98,42 @@ fn assert_verdicts(
         }
     }
     stdout
+}
+
+#[test]
+fn a_bounded_negative_conclusion_is_not_an_exhaustive_verdict() {
+    let report = |checker: &str, verdict: &str, coverage: &str| {
+        serde_json::json!([{
+            "question": "Q",
+            "answers": [{
+                "question": "Q",
+                "checker": checker,
+                "verdict": verdict,
+                "coverage": { "kind": coverage },
+            }],
+        }])
+        .to_string()
+    };
+    for checker in ["reference", "explicit", "rprob"] {
+        for verdict in ["holds", "unreachable"] {
+            assert_eq!(
+                answers(&report(checker, verdict, "bounded"), None, "Q"),
+                [(checker.to_owned(), format!("{verdict} (bounded)"))]
+            );
+            assert_eq!(
+                answers(&report(checker, verdict, "complete"), None, "Q"),
+                [(checker.to_owned(), verdict.to_owned())]
+            );
+        }
+        assert_eq!(
+            answers(&report(checker, "reachable", "bounded"), None, "Q"),
+            [(checker.to_owned(), "reachable".to_owned())]
+        );
+    }
+    assert_eq!(
+        answers(&report("sat", "holds", "bounded"), None, "Q"),
+        [("sat".to_owned(), "holds".to_owned())]
+    );
 }
 
 fn parse_error(path: &Path) -> String {
