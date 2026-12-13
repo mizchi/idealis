@@ -1032,9 +1032,19 @@ struct Locations {
     bindings: BTreeMap<String, LocalDefinitions>,
     update_branches: BTreeMap<String, Vec<crate::UpdateBranch>>,
     binding_branches: BTreeMap<String, BTreeMap<String, Vec<BindingBranch>>>,
+    /// `includes` clauses by including behavior (issue #247), expanded after
+    /// type checking.
+    includes: BTreeMap<String, Vec<Include>>,
     // The current source declaration, if checking a model read from text.
     current: Cell<Option<usize>>,
     operand_error: Cell<Option<usize>>,
+}
+
+/// `includes a(x, y)`: the behavior, its arguments, and the source offset.
+struct Include {
+    behavior: String,
+    arguments: Vec<String>,
+    offset: usize,
 }
 
 struct LocalDefinitions {
@@ -1119,6 +1129,7 @@ impl Locations {
     }
 }
 
+mod includes;
 pub(crate) mod specification;
 pub(crate) mod vocabulary;
 
@@ -2084,6 +2095,34 @@ impl Parser {
     fn action(&mut self, explicit: bool) -> Result<Action, Error> {
         let name = self.symbol_name()?;
         let params = self.params()?;
+        if self.peek() == "includes" {
+            self.position += 1;
+            let mut includes = Vec::new();
+            loop {
+                let offset = self.offsets[self.position];
+                let behavior = self.symbol_name()?;
+                let mut arguments = Vec::new();
+                self.expect("(")?;
+                if !self.take(")") {
+                    loop {
+                        arguments.push(self.symbol_name()?);
+                        if !self.take(",") || self.peek() == ")" {
+                            break;
+                        }
+                    }
+                    self.expect(")")?;
+                }
+                includes.push(Include {
+                    behavior,
+                    arguments,
+                    offset,
+                });
+                if !self.take(",") {
+                    break;
+                }
+            }
+            self.locations.includes.insert(name.clone(), includes);
+        }
         let mut action = Action {
             name,
             params,
@@ -4041,6 +4080,14 @@ pub(crate) fn parse(
             .or(parser.locations.current.get()),
     })?;
     model.scope = model_scope;
+    let includes = std::mem::take(&mut parser.locations.includes);
+    let expansion = includes::expand(
+        &mut model,
+        &includes,
+        &mut parser.locations.update_branches,
+        &parser.locations.named,
+    )
+    .map_err(|(error, offset)| ParseDiagnostic { error, offset })?;
     for config in configs {
         let checked = check_config(&model, &config)?;
         model.configs.push(checked);
@@ -4054,6 +4101,8 @@ pub(crate) fn parse(
         context_memberships: parser.locations.context_memberships,
         state_reads: state_reads.into_inner(),
         update_branches: parser.locations.update_branches,
+        included: expansion.included,
+        include_writers: expansion.writers,
     })
 }
 

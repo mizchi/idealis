@@ -1,0 +1,18 @@
+// A component that reads each handler at most once.
+export enum Handler = A | B
+
+export model Cap {
+  var reads: set Handler
+  var count: one Nat
+  init { no reads, count = 0 }
+
+  export behavior read(h: Handler) {
+    guard { h not in reads }
+    update {
+      reads = reads + h
+      count = count + 1
+    }
+  }
+
+  invariant CountsReads { #reads = count }
+}

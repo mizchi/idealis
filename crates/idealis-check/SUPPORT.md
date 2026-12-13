@@ -11,6 +11,7 @@
 
 - [x] 問い: モデルの`invariant`・`reachable`と、組み込みの`Declarations`（0101）。
 - [x] `.ideal` の構成（`import`、`export model`、`port read|write`、`instance`、`connect`、`guarantee`・`assume`・`exercise`、`specification`・`dictionary`・`localization`）を `.project.json` と同じ結合と検査に写す。エラーは部品のファイルの位置を指す。`specification`・`dictionary` は構成のファイルからの相対パスで、別のディレクトリから実行しても同じ（0164）。[構成の試験](tests/composition.rs)
+- [x] 構成の根の操作が `includes fc.read(h)` で部品の操作を取り込める。取り込んだ更新は部品の状態を書け、取り込む側の `update` は従来どおり部品の状態を書けない。取り込まれた `export behavior` は公開の対象から外す。トレースを再生できる場合と取り込んだガードが止める場合の判定・`deadlock` の出力が、手で書き下したモデルと一致する（#247）。[回帰試験](tests/includes.rs)
 - [x] examples の12の `X.project.json` に同じ構成の `X.project.ideal` を置き、検査・IR・公開 API・契約・辞書・翻訳・capabilities の出力が一致する（0164 S5）。[同値性の試験](tests/rewritten_compositions.rs)
 - [x] 通常の実行は、性質の `expect`（なければ既定の期待）に反する確定した判定で終了コード1を返す。`unknown` と `bounded` は失敗にしない（0164）。[期待の試験](tests/expectations.rs)
 - [x] `config` のあるモデルは、通常の実行ですべての構成を検査し、JSON の問いに `config` を付ける。構成ごとの期待に反すれば終了コード1。`--config NAME` で一つを選ぶ。`capabilities`・`witness`・`witness-step`・`dead-code`・`generate`（`ir` は構成を下ろしたモデル、`rust` の `conformance()` は選んだ構成を検査）は `--config` を取る。`generate` の `--public`・`branch-map`・`source-view`・`dictionary` は `--config` を取らず、構成のあるモデルを拒否する。ほかのコマンドは構成のあるモデルを拒否する。構成のモデルの読み取りポートは固定する `rel` にもつなげる（0166）。[構成の試験](tests/configs.rs)

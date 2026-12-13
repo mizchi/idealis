@@ -554,6 +554,47 @@ scope Int = 0..3, steps = 6
 
 以前の `.project.json` と `.component.json`（`@` を付けた本体）も読める。[旧形式の接続例](../../examples/model-patterns/offline-merge/two-stores/README.md)
 
+## 既存の操作に条件と更新を足す
+
+`behavior 名前(引数) includes 操作(実引数) { guard { … } update { … } }` は、取り込んだ操作のガードと更新に、自分のガードと更新を足した操作になる（TLA+ の `TraceRead == Read(h) /\ ti' = ti + 1`）。部品の操作は `includes fc.read(h)` と、インスタンス名を付けて書く。[1つのモデルの例](../../fixtures/includes/trace.ideal) · [部品の操作を取り込む例](../../fixtures/includes/composition/trace.ideal)
+
+```ideal
+model TraceCounter
+enum Handler = A | B
+var reads: set Handler
+var count: one Nat
+var ti: one Nat
+init { no reads, count = 0, ti = 0 }
+
+behavior read(h: Handler) {
+  guard { h not in reads }
+  update {
+    reads = reads + h
+    count = count + 1
+  }
+}
+
+// トレース: A、次に B
+behavior traceRead(h: Handler) includes read(h) {
+  guard { ti = 0 implies h = A, ti = 1 implies h = B, ti < 2 }
+  update { ti = ti + 1 }
+}
+
+reachable TraceDone { ti = 2 }
+invariant CountFollowsTrace { count = ti }
+scope Int = 0..3
+```
+
+| 書くもの                                  | 意味                                                                                                                                                                                                                       |
+| ----------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `includes read(h)`                        | `read` のガードと自分のガードの両方が成り立つときに実行でき、両方の更新を同時に行う。同じ変数を両方が代入すると `assigned twice` のエラー                                                                                  |
+| `includes read(h), switch(m)`             | 複数の操作を取り込める。書いた順にガードと更新を並べる。取り込んだ操作がさらに `includes` を持ってもよい（自分自身を取り込むと `includes itself`）                                                                         |
+| 実引数                                    | 自分の引数の名前か、仮引数の型の `enum` のメンバー（`read(A)`）。式は書けないので、`behavior t(h: Handler, …) includes read(h) { guard { h = 式 } }` と引数を増やしてガードで決める                                        |
+| 取り込まれた操作                          | 単独の操作ではなくなる。`fairness`・`transition 名前 on read`・`idealis-check branches model read` で名前を使うとエラー。`read` と同じ手を単独でも残すには、別名の `behavior again(h: Handler) includes read(h) {}` を足す |
+| `includes fc.read(h)`（構成のモデルの中） | 部品の操作 `fc_read` を取り込む。取り込んだ更新は部品の状態を書いてよいが、自分の `update` からは書けない（`cannot write`）。`export behavior read` は公開の対象から外れる                                                 |
+
+`idealis-check deadlock model.ideal --unless TraceDone` は、取り込んだガードがトレースの次の手を拒んで止まる状態を返す（TLA+ のトレース検証での deadlock）。
+
 ## 実行と構文の変更
 
 上のモデルを一つずつ `.model` に保存して検査できる。リポジトリのルートで、発送例の違反を見るには次を実行する。
