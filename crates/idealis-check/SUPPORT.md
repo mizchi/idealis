@@ -15,6 +15,7 @@
 - [x] 通常の実行は、性質の `expect`（なければ既定の期待）に反する確定した判定で終了コード1を返す。`unknown` と `bounded` は失敗にしない（0164）。[期待の試験](tests/expectations.rs)
 - [x] `config` のあるモデルは、通常の実行ですべての構成を検査し、JSON の問いに `config` を付ける。構成ごとの期待に反すれば終了コード1。`--config NAME` で一つを選ぶ。`capabilities`・`witness`・`witness-step`・`dead-code`・`generate`（`ir` は構成を下ろしたモデル、`rust` の `conformance()` は選んだ構成を検査）は `--config` を取る。`generate` の `--public`・`branch-map`・`source-view`・`dictionary` は `--config` を取らず、構成のあるモデルを拒否する。ほかのコマンドは構成のあるモデルを拒否する。構成のモデルの読み取りポートは固定する `rel` にもつなげる（0166）。[構成の試験](tests/configs.rs)
 - [x] 検査器の宣言（`supports`）: 参照評価器は関係の取りうるtupleが20以下ならcomplete、明示状態（rtlc）はcomplete、SAT（ralloy）はstepsまでのbounded（0101）。
+- [x] 深さの上限（#246）: 参照評価器・明示状態・rprob は、完全な探索が `unknown` に終わったとき、モデルの `scope steps = N` を上限に答え直す。N 個までの状態がすべて整数の範囲と宣言を守り、予算内に調べきれたときだけ `holds`・`unreachable` を `bounded`（`steps: N`）で返す。完全な探索で決まる答えと N より深い反例は変えない。時相の問いには有界の答えを出さない。[回帰試験](tests/depth_bound.rs)
 - [x] SAT の到達性検査は、到達条件を満たす経路がないとき、同じ経路長と残予算で初期状態の有無を確認する。`empty`、`unreachable`、予算切れの `unknown` を区別する。[検査器間の回帰試験](tests/registry.rs)
 - [x] SAT に渡す Alloy の宣言数を事前に確認し、上限を超える場合は種類・件数・上限を対応外の理由として返す。型検査や探索のほかの制約はそれぞれの経路で報告する。[境界の回帰試験](tests/registry.rs)
 - [x] 答え: 成り立つ・破れる・到達できる・到達できない・空・未確定・エラーと範囲、破れる・到達できるときの最短の深さ。boundedの成り立つ・到達できない、予算切れ、エラーをcompleteの答えとして扱わない（0101）。
