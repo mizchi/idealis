@@ -1,0 +1,122 @@
+//! A `rel` whose value a fact or config pin fixes costs the explicit checker
+//! no more than the same constant written with `derive` (issue #244). A var
+//! initialised from such a rel (`init { target = base }`) is bound to the
+//! rel's value instead of enumerating every subset of its domain.
+
+const BODY: &str = "var target: one Nat
+var actual: one Nat
+var day: one Nat
+init { target = base, actual = 0, day = 0 }
+behavior deliver(d: Nat) {
+  guard { day < days, d >= 1, d <= step, actual + d <= target }
+  update { actual = actual + d }
+}
+behavior nextDay() {
+  guard { day < days }
+  update {
+    day = day + 1
+    target = target + step
+  }
+}
+invariant Bounded { actual <= base + step * day }
+invariant Small { target <= 4 }
+";
+
+fn derived() -> idealis_model::Model {
+    let source = format!(
+        "model Pinned\nderive base = 2\nderive step = 2\nderive days = 3\n{BODY}\
+         config c {{ scope Int = 0..13 }}\n"
+    );
+    idealis_model::parse(&source)
+        .unwrap()
+        .configured("c")
+        .unwrap()
+}
+
+fn pinned() -> idealis_model::Model {
+    let source = format!(
+        "model Pinned\nrel base: one Nat\nrel step: one Nat\nrel days: one Nat\n{BODY}\
+         config c {{ base = 2, step = 2, days = 3, scope Int = 0..13 }}\n"
+    );
+    idealis_model::parse(&source)
+        .unwrap()
+        .configured("c")
+        .unwrap()
+}
+
+struct Run {
+    status: String,
+    violated: bool,
+    states: usize,
+    depth: Option<usize>,
+    work: u64,
+}
+
+fn explicit(model: &idealis_model::Model, check: &str) -> Run {
+    let (source, config) = idealis_model::to_tla(model, check).unwrap();
+    let program = idealis_core::compile_tla_with_options(
+        &source,
+        &config,
+        idealis_core::CompileOptions {
+            irVersion: idealis_core::IrVersion::V2,
+        },
+    )
+    .unwrap_or_else(|error| panic!("{check}: {error:?}\n{source}"));
+    let result = program
+        .check(idealis_core::SafetyBounds {
+            max_depth: 1_000,
+            max_states: 1_000_000,
+            max_work: 100_000_000,
+            max_temporal_nodes: None,
+        })
+        .unwrap_or_else(|error| panic!("{check}: {error:?}"));
+    Run {
+        status: result.status,
+        violated: result.violation.is_some(),
+        states: result.states,
+        depth: result.violation.as_ref().map(|v| v.trace.len()),
+        work: result.work,
+    }
+}
+
+#[test]
+fn pinned_constants_cost_no_more_than_derived_ones() {
+    let (derived, pinned) = (derived(), pinned());
+    for (check, violated) in [("Bounded", false), ("Small", true)] {
+        let base = explicit(&derived, check);
+        let run = explicit(&pinned, check);
+        assert_eq!(base.violated, violated, "{check}");
+        assert_eq!(run.violated, violated, "{check}");
+        if !violated {
+            assert_eq!(
+                (base.status.as_str(), run.status.as_str()),
+                ("complete", "complete")
+            );
+        }
+        // The pinned rels are state variables that never change, so the
+        // reachable states and the counterexample depth are the same.
+        assert_eq!(run.states, base.states, "{check}");
+        assert_eq!(run.depth, base.depth, "{check}");
+        // Enumerating `SUBSET 0..13` for `target` cost about 70 times the
+        // derived model's work; allow twice.
+        assert!(
+            run.work <= base.work * 2,
+            "{check}: pinned {} work, derived {}",
+            run.work,
+            base.work
+        );
+    }
+}
+
+#[test]
+fn a_var_initialised_from_a_pinned_rel_is_not_enumerated() {
+    let (source, _) = idealis_model::to_tla(&pinned(), "Bounded").unwrap();
+    let init = source
+        .lines()
+        .find(|line| line.starts_with("Init =="))
+        .unwrap();
+    assert!(!init.contains("SUBSET"), "{init}");
+    assert!(init.contains("r_target = {2}"), "{init}");
+    // The pin itself is still checked.
+    assert!(init.contains("(r_target = r_base)"), "{init}");
+}

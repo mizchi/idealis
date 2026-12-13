@@ -1209,6 +1209,20 @@ pub fn analyze_actions_with_budget(model: &Model, budget: SearchBudget) -> Repor
     )
 }
 
+/// `analyze_actions_with_budget` over the traces of at most `steps` states,
+/// including the initial state (issue #246). Its verdicts claim nothing
+/// beyond the bound: a `Holds` or `Unreachable` here is a bounded answer.
+pub fn analyze_actions_within(model: &Model, budget: SearchBudget, steps: usize) -> Report {
+    explore_within(
+        &Universe::new(model),
+        budget,
+        InitialCandidates::UseFixed,
+        None,
+        None,
+        Some(steps),
+    )
+}
+
 /// Guard reachability for each concrete call to the requested action.
 /// Counts configurations and states as in `analyze_actions`; `max_instances`
 /// bounds the size of the returned call catalogue.
@@ -2069,8 +2083,28 @@ fn explore<'model>(
     universe: &Universe<'model>,
     budget: SearchBudget,
     initial_candidates: InitialCandidates,
+    search: Option<&mut WitnessSearch<'_>>,
+    instances: Option<&mut BTreeMap<usize, Vec<bool>>>,
+) -> Report {
+    explore_within(
+        universe,
+        budget,
+        initial_candidates,
+        search,
+        instances,
+        None,
+    )
+}
+
+/// `explore`, without the successors of states in the last of `steps`
+/// levels when `steps` is given (issue #246).
+fn explore_within<'model>(
+    universe: &Universe<'model>,
+    budget: SearchBudget,
+    initial_candidates: InitialCandidates,
     mut search: Option<&mut WitnessSearch<'_>>,
     mut instances: Option<&mut BTreeMap<usize, Vec<bool>>>,
+    steps: Option<usize>,
 ) -> Report {
     let model = universe.model;
     let ignore_stutter = search.as_ref().is_some_and(|search| {
@@ -2254,6 +2288,11 @@ fn explore<'model>(
                         }
                     }
                 }
+            }
+            // A trace of `steps` states ends here: its successors lie
+            // beyond the bound.
+            if steps.is_some_and(|steps| depth + 1 >= steps) {
+                continue;
             }
             let mut has_exit = false;
             for (action_index, (action, guards)) in

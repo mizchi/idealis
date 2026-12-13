@@ -60,6 +60,22 @@ pub fn analyze_safety(
     })
 }
 
+/// `analyze_safety` over the traces of at most `steps` states (issue #246).
+pub fn analyze_safety_within(
+    model: &idealis_syntax::Model,
+    max_states: usize,
+    steps: usize,
+) -> Result<SafetyAnalysis, Unsupported> {
+    Ok(SafetyAnalysis {
+        report: compile::lower_safety(model)?.analyze_within(max_states, steps),
+        omitted_temporal: model
+            .temporal
+            .iter()
+            .map(|check| check.name.clone())
+            .collect(),
+    })
+}
+
 /// Check whether the model can be lowered for finite safety exploration.
 pub fn safety_support(model: &idealis_syntax::Model) -> Result<(), Unsupported> {
     compile::lower_safety(model).map(|_| ())
@@ -234,11 +250,33 @@ impl Compiled {
         )
     }
 
+    /// `analyze` over the traces of at most `steps` states, including the
+    /// initial state (issue #246). Its verdicts claim nothing beyond the
+    /// bound: a `Holds` or `Unreachable` here is a bounded answer.
+    pub fn analyze_within(&self, max_states: usize, steps: usize) -> Report {
+        self.analyze_bounded::<false, false>(
+            SearchBudget::for_states(max_states),
+            &mut witness::Search::default(),
+            None,
+            Some(steps),
+        )
+    }
+
     fn analyze_with<const TRACE: bool, const GRAPH: bool>(
         &self,
         budget: SearchBudget,
         search: &mut witness::Search,
+        graphs: Option<&mut temporal::Graphs>,
+    ) -> Report {
+        self.analyze_bounded::<TRACE, GRAPH>(budget, search, graphs, None)
+    }
+
+    fn analyze_bounded<const TRACE: bool, const GRAPH: bool>(
+        &self,
+        budget: SearchBudget,
+        search: &mut witness::Search,
         mut graphs: Option<&mut temporal::Graphs>,
+        steps: Option<usize>,
     ) -> Report {
         let mut remaining = budget.states;
         let mut complete = true;
@@ -367,6 +405,11 @@ impl Compiled {
                         search.record(witness::Target::State(index), depth, config, state, None);
                     }
                 });
+                // A trace of `steps` states ends here: its successors lie
+                // beyond the bound.
+                if steps.is_some_and(|steps| depth + 1 >= steps) {
+                    continue;
+                }
                 let mut enqueue = |next: &[u64],
                                    scoped: &[(usize, Predicate)],
                                    call,

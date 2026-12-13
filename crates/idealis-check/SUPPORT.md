@@ -16,6 +16,7 @@
 - [x] `config` のあるモデルは、通常の実行ですべての構成を検査し、JSON の問いに `config` を付ける。構成ごとの期待に反すれば終了コード1。`--config NAME` で一つを選ぶ。`capabilities`・`witness`・`witness-step`・`dead-code`・`generate`（`ir` は構成を下ろしたモデル、`rust` の `conformance()` は選んだ構成を検査）は `--config` を取る。`generate` の `--public`・`branch-map`・`source-view`・`dictionary` は `--config` を取らず、構成のあるモデルを拒否する。ほかのコマンドは構成のあるモデルを拒否する。構成のモデルの読み取りポートは固定する `rel` にもつなげる（0166）。[構成の試験](tests/configs.rs)
 - [x] 一つのファイルに複数の `model` を書ける。最初の `model` より前の型と `import` は共有し、各モデルの宣言はそのモデルだけが読む。通常の実行はすべてのモデル（構成があれば各構成）を検査し、モデルが複数あれば JSON の問いに `model` を付ける。期待に反すれば終了コード1。`--model NAME` で一つを選ぶ。モデルが複数あるファイルでは `--config`・`--question` とモデルを読むほかのコマンドが `--model` を要求し、モデルを読まないコマンドは `--model` を拒否する。モデルが一つのファイルの出力は変えない。位置は元のファイルの行と列で報告する（#248）。[複数モデルの試験](tests/models.rs)
 - [x] 検査器の宣言（`supports`）: 参照評価器は関係の取りうるtupleが20以下ならcomplete、明示状態（rtlc）はcomplete、SAT（ralloy）はstepsまでのbounded（0101）。
+- [x] 深さの上限（#246）: 参照評価器・明示状態・rprob は、完全な探索が `unknown` に終わったとき、モデルの `scope steps = N` を上限に答え直す。N 個までの状態がすべて整数の範囲と宣言を守り、予算内に調べきれたときだけ `holds`・`unreachable` を `bounded`（`steps: N`）で返す。完全な探索で決まる答えと N より深い反例は変えない。時相の問いには有界の答えを出さない。[回帰試験](tests/depth_bound.rs)
 - [x] SAT の到達性検査は、到達条件を満たす経路がないとき、同じ経路長と残予算で初期状態の有無を確認する。`empty`、`unreachable`、予算切れの `unknown` を区別する。[検査器間の回帰試験](tests/registry.rs)
 - [x] SAT に渡す Alloy の宣言数を事前に確認し、上限を超える場合は種類・件数・上限を対応外の理由として返す。型検査や探索のほかの制約はそれぞれの経路で報告する。[境界の回帰試験](tests/registry.rs)
 - [x] 答え: 成り立つ・破れる・到達できる・到達できない・空・未確定・エラーと範囲、破れる・到達できるときの最短の深さ。boundedの成り立つ・到達できない、予算切れ、エラーをcompleteの答えとして扱わない（0101）。

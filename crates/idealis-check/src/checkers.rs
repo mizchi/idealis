@@ -38,8 +38,54 @@ impl Checker for Reference {
     }
     fn answer(&self, model: &idealis_model::Model, question: &Question, budget: Budget) -> Answer {
         use idealis_model::reference::{SearchBudget, analyze_actions_with_budget};
-        let report = analyze_actions_with_budget(model, SearchBudget::for_states(budget.states));
-        finite_answer(self.name(), question, report)
+        let budget = SearchBudget::for_states(budget.states);
+        let report = analyze_actions_with_budget(model, budget);
+        within_steps(
+            model,
+            question,
+            finite_answer(self.name(), question, report),
+            |steps| {
+                let report = idealis_model::reference::analyze_actions_within(model, budget, steps);
+                finite_answer(self.name(), question, report)
+            },
+        )
+    }
+}
+
+/// The model's depth bound for a state or transition question (issue #246).
+/// Temporal properties need whole runs, so a prefix answers nothing for them.
+fn depth_bound(model: &idealis_model::Model, question: &Question) -> Option<usize> {
+    if question.kind == Kind::Temporal {
+        None
+    } else {
+        model.scope.steps
+    }
+}
+
+/// An unknown answer from a complete search, answered again within the
+/// model's `steps` when it has them (issue #246). `bounded` searches the
+/// traces of at most `steps` states; only its definite verdicts are used,
+/// with bounded coverage, so a scope exit, a broken declaration or a budget
+/// stop within the bound keeps the original answer and its diagnostics.
+fn within_steps(
+    model: &idealis_model::Model,
+    question: &Question,
+    answer: Answer,
+    bounded: impl FnOnce(usize) -> Answer,
+) -> Answer {
+    let Some(steps) = depth_bound(model, question) else {
+        return answer;
+    };
+    if answer.verdict != Verdict::Unknown {
+        return answer;
+    }
+    let within = bounded(steps);
+    match within.verdict {
+        Verdict::Holds | Verdict::Unreachable | Verdict::Violated | Verdict::Reachable => Answer {
+            coverage: Coverage::Bounded { steps },
+            ..within
+        },
+        _ => answer,
     }
 }
 
@@ -120,7 +166,21 @@ impl Checker for Rprob {
             crate::conform::rprob_temporal_answer(model, question, budget)
         } else {
             rprob::analyze_safety(model, budget.states)
-                .map(|analysis| finite_answer(self.name(), question, analysis.report))
+                .map(|analysis| {
+                    let full = finite_answer(self.name(), question, analysis.report);
+                    within_steps(
+                        model,
+                        question,
+                        full,
+                        |steps| match rprob::analyze_safety_within(model, budget.states, steps) {
+                            Ok(analysis) => finite_answer(self.name(), question, analysis.report),
+                            Err(error) => Answer {
+                                detail: Some(error.to_string()),
+                                ..answer(self.name(), question, Coverage::Complete, Verdict::Error)
+                            },
+                        },
+                    )
+                })
                 .map_err(|error| error.to_string())
         };
         result.unwrap_or_else(|detail| Answer {
@@ -158,31 +218,85 @@ impl Explicit {
         budget: Budget,
         lower: impl FnOnce() -> Result<(String, String), idealis_model::Error>,
     ) -> Answer {
+        let (answer, clean) = self.search_lowered(model, question, budget, None, lower);
+        // An unknown answer whose search examined every state within the
+        // model's `steps` is a bounded negative answer (issue #246).
+        match depth_bound(model, question) {
+            Some(steps) if answer.verdict == Verdict::Unknown && clean >= steps => Answer {
+                verdict: if question.kind == Kind::Reachable {
+                    Verdict::Unreachable
+                } else {
+                    Verdict::Holds
+                },
+                coverage: Coverage::Bounded { steps },
+                detail: None,
+                diagnostics: Vec::new(),
+                ..answer
+            },
+            _ => answer,
+        }
+    }
+
+    /// One of the built-in checks, `Scope` or `Declarations`, over every
+    /// reachable state or within `steps`.
+    fn search_check(
+        &self,
+        model: &idealis_model::Model,
+        name: &str,
+        budget: Budget,
+        steps: Option<usize>,
+    ) -> (Answer, usize) {
+        let question = Question {
+            name: name.to_owned(),
+            kind: Kind::Invariant,
+        };
+        self.search_lowered(model, &question, budget, steps, || {
+            idealis_model::to_tla(model, name)
+        })
+    }
+
+    /// The answer of a search over every reachable state, and how many
+    /// levels of its breadth-first order, counted in states from the initial
+    /// one, it examined with no violation of the question, no scope exit and
+    /// no broken declaration (issue #246). The search is sequential, so when
+    /// it stops at a budget after reaching depth `d`, every state shallower
+    /// than `d` was checked and every edge out of a state shallower than
+    /// `d - 1` was followed. With `steps`, the search stops at the traces
+    /// of that many states; it then only serves to bound another answer.
+    fn search_lowered(
+        &self,
+        model: &idealis_model::Model,
+        question: &Question,
+        budget: Budget,
+        steps: Option<usize>,
+        lower: impl FnOnce() -> Result<(String, String), idealis_model::Error>,
+    ) -> (Answer, usize) {
         if budget.states == 0 || budget.work == 0 {
             let diagnostics = [(budget.states == 0, "states"), (budget.work == 0, "work")]
                 .into_iter()
                 .filter(|(exhausted, _)| *exhausted)
                 .map(|(_, resource)| Diagnostic::budget(resource))
                 .collect();
-            return Answer {
-                diagnostics,
-                ..answer(self.name(), question, Coverage::Complete, Verdict::Unknown)
-            };
+            return (
+                Answer {
+                    diagnostics,
+                    ..answer(self.name(), question, Coverage::Complete, Verdict::Unknown)
+                },
+                0,
+            );
         }
-        let failed = |detail: String| Answer {
-            detail: Some(detail),
-            ..answer(self.name(), question, Coverage::Complete, Verdict::Error)
+        let failed = |detail: String| {
+            (
+                Answer {
+                    detail: Some(detail),
+                    ..answer(self.name(), question, Coverage::Complete, Verdict::Error)
+                },
+                0,
+            )
         };
         if question.kind == Kind::Temporal {
             for check in [idealis_model::DECLARATIONS, idealis_model::SCOPE] {
-                let verdict = self.answer(
-                    model,
-                    &Question {
-                        name: check.into(),
-                        kind: Kind::Invariant,
-                    },
-                    budget,
-                );
+                let (verdict, _) = self.search_check(model, check, budget, None);
                 if verdict.verdict != Verdict::Holds {
                     let diagnostics =
                         if check == idealis_model::SCOPE && verdict.verdict == Verdict::Violated {
@@ -192,20 +306,23 @@ impl Explicit {
                         } else {
                             verdict.diagnostics
                         };
-                    return Answer {
-                        detail: Some(format!("{check}: {:?}", verdict.verdict)),
-                        diagnostics,
-                        ..answer(
-                            self.name(),
-                            question,
-                            Coverage::Complete,
-                            if verdict.verdict == Verdict::Empty {
-                                Verdict::Empty
-                            } else {
-                                Verdict::Unknown
-                            },
-                        )
-                    };
+                    return (
+                        Answer {
+                            detail: Some(format!("{check}: {:?}", verdict.verdict)),
+                            diagnostics,
+                            ..answer(
+                                self.name(),
+                                question,
+                                Coverage::Complete,
+                                if verdict.verdict == Verdict::Empty {
+                                    Verdict::Empty
+                                } else {
+                                    Verdict::Unknown
+                                },
+                            )
+                        },
+                        0,
+                    );
                 }
             }
         }
@@ -224,7 +341,9 @@ impl Explicit {
             Err(error) => return failed(error.message),
         };
         let result = match program.check(idealis_core::SafetyBounds {
-            max_depth: 1_000,
+            max_depth: steps.map_or(1_000, |steps| {
+                u32::try_from(steps.saturating_sub(1)).unwrap_or(u32::MAX)
+            }),
             max_states: u32::try_from(budget.states).unwrap_or(u32::MAX),
             max_work: budget.work,
             max_temporal_nodes: (question.kind == Kind::Temporal)
@@ -242,6 +361,13 @@ impl Explicit {
             ("complete", _, Kind::Reachable) => Verdict::Unreachable,
             _ => Verdict::Unknown,
         };
+        let mut clean = match (&result.violation, result.status.as_str()) {
+            (Some(violation), _) => violation.trace.len().saturating_sub(1),
+            (None, "complete" | "empty") => usize::MAX,
+            // Every state up to the depth limit was checked.
+            (None, _) if result.reason.as_deref() == Some("depth") => result.depth as usize + 1,
+            (None, _) => result.depth as usize,
+        };
         let mut detail = (verdict == Verdict::Unknown).then(|| result.status.clone());
         let mut diagnostics = Vec::new();
         if verdict == Verdict::Unknown
@@ -249,67 +375,92 @@ impl Explicit {
         {
             diagnostics.push(Diagnostic::budget(reason));
         }
+        // Whether a negative answer is still possible: over every reachable
+        // state, or over the states within the model's `steps`. An answer
+        // that is already unknown keeps its diagnostics. Only a complete
+        // negative answer needs the built-in checks over every state; a
+        // bounded one needs them within the bound, which costs less.
+        let bound = depth_bound(model, question);
+        let within = |verdict: &Verdict| {
+            if steps.is_none() && matches!(verdict, Verdict::Holds | Verdict::Unreachable) {
+                None
+            } else {
+                bound
+            }
+        };
+        let negative = |verdict: &Verdict, clean: usize| match verdict {
+            Verdict::Holds | Verdict::Unreachable => true,
+            Verdict::Unknown => !found && bound.is_some_and(|steps| clean >= steps),
+            _ => false,
+        };
         // A negative answer covers only the states within the integer scope:
         // when a state leaves it, the search is not complete (plan 0103).
-        if model.has_values()
-            && question.name != idealis_model::SCOPE
-            && matches!(verdict, Verdict::Holds | Verdict::Unreachable)
+        if model.has_values() && question.name != idealis_model::SCOPE && negative(&verdict, clean)
         {
-            let scope = Question {
-                name: idealis_model::SCOPE.to_owned(),
-                kind: Kind::Invariant,
-            };
-            let left = self.answer(model, &scope, budget);
+            let (left, reached) =
+                self.search_check(model, idealis_model::SCOPE, budget, within(&verdict));
             if left.verdict != Verdict::Holds {
-                verdict = Verdict::Unknown;
-                diagnostics = if left.verdict == Verdict::Violated {
-                    vec![Diagnostic::ScopeExit { depth: left.depth }]
-                } else {
-                    left.diagnostics
-                };
-                detail = Some(match left.verdict {
-                    Verdict::Violated => "a state leaves the Int scope".to_owned(),
-                    other => format!("the Int scope check is {other:?}"),
+                clean = clean.min(match left.verdict {
+                    Verdict::Violated | Verdict::Unknown => reached,
+                    _ => 0,
                 });
+                if verdict != Verdict::Unknown {
+                    verdict = Verdict::Unknown;
+                    diagnostics = if left.verdict == Verdict::Violated {
+                        vec![Diagnostic::ScopeExit { depth: left.depth }]
+                    } else {
+                        left.diagnostics
+                    };
+                    detail = Some(match left.verdict {
+                        Verdict::Violated => "a state leaves the Int scope".to_owned(),
+                        other => format!("the Int scope check is {other:?}"),
+                    });
+                }
             }
         }
         // Nor does it cover the states after an update that breaks a
         // declaration: the lowering does not explore them (plan 0150).
         if model.has_declarations()
             && !is_declared_check(&question.name)
-            && matches!(verdict, Verdict::Holds | Verdict::Unreachable)
+            && negative(&verdict, clean)
         {
-            let declared = Question {
-                name: idealis_model::DECLARATIONS.to_owned(),
-                kind: Kind::Invariant,
-            };
-            let broken = self.answer(model, &declared, budget);
+            let (broken, reached) =
+                self.search_check(model, idealis_model::DECLARATIONS, budget, within(&verdict));
             if broken.verdict != Verdict::Holds {
-                verdict = Verdict::Unknown;
-                diagnostics = if broken.verdict == Verdict::Violated {
-                    vec![Diagnostic::DeclarationViolation {
-                        depth: broken.depth,
-                    }]
-                } else {
-                    broken.diagnostics
-                };
-                detail = Some(match broken.verdict {
-                    Verdict::Violated => "an update breaks a declaration".to_owned(),
-                    other => format!("the Declarations check is {other:?}"),
+                clean = clean.min(match broken.verdict {
+                    Verdict::Violated | Verdict::Unknown => reached,
+                    _ => 0,
                 });
+                if verdict != Verdict::Unknown {
+                    verdict = Verdict::Unknown;
+                    diagnostics = if broken.verdict == Verdict::Violated {
+                        vec![Diagnostic::DeclarationViolation {
+                            depth: broken.depth,
+                        }]
+                    } else {
+                        broken.diagnostics
+                    };
+                    detail = Some(match broken.verdict {
+                        Verdict::Violated => "an update breaks a declaration".to_owned(),
+                        other => format!("the Declarations check is {other:?}"),
+                    });
+                }
             }
         }
         let lasso = result
             .violation
             .filter(|trace| question.kind == Kind::Temporal && trace.loop_start.is_some())
             .map(|trace| serde_json::to_value(trace).expect("serializable trace"));
-        Answer {
-            lasso,
-            depth: (found && question.kind != Kind::Temporal).then_some(result.depth as usize),
-            detail,
-            diagnostics,
-            ..answer(self.name(), question, Coverage::Complete, verdict)
-        }
+        (
+            Answer {
+                lasso,
+                depth: (found && question.kind != Kind::Temporal).then_some(result.depth as usize),
+                detail,
+                diagnostics,
+                ..answer(self.name(), question, Coverage::Complete, verdict)
+            },
+            clean,
+        )
     }
 }
 
