@@ -1644,6 +1644,7 @@ impl<'m> Compiler<'m> {
                 ))
             }
             Expr::Select(name, sort, domain, predicate) => {
+                self.enumerable_domain(name, sort, domain.as_deref())?;
                 let mut nested = bound.clone();
                 let mut support = 0;
                 let choices = self
@@ -2440,6 +2441,7 @@ impl<'m> Compiler<'m> {
             // Unrolled over the sort's atoms (plan 0166): an atom in the
             // domain adds the body's value, any other atom adds 0.
             Expr::Sum(name, sort, domain, body) => {
+                self.enumerable_domain(name, sort, Some(domain))?;
                 let member = Formula::Compare(
                     Compare::In,
                     Expr::Name(name.clone()),
@@ -2685,6 +2687,7 @@ impl<'m> Compiler<'m> {
                 Box::new(self.predicate(right, bound, after)?),
             ),
             Formula::Quantified(kind, name, sort, domain, body) => {
+                self.enumerable_domain(name, sort, domain.as_deref())?;
                 let mut nested = bound.clone();
                 let parts: Vec<_> = self
                     .sort(sort)?
@@ -2723,6 +2726,26 @@ impl<'m> Compiler<'m> {
             }
         };
         Ok(pred)
+    }
+
+    /// Binders are unrolled over the encoded sort and filtered by
+    /// membership, which drops a domain's integers outside the scope. A
+    /// domain that may compute such an integer is refused, not truncated.
+    fn enumerable_domain(
+        &self,
+        name: &str,
+        sort: &str,
+        domain: Option<&Expr>,
+    ) -> Result<(), Unsupported> {
+        if matches!(sort, "Int" | "Nat")
+            && let Some(domain) = domain
+            && self.computed_integers(domain)
+        {
+            return Err(Unsupported::new(format!(
+                "the domain of {name} may hold integers outside the integer scope"
+            )));
+        }
+        Ok(())
     }
 
     /// Whether the bound variable is in the set expression bounding it

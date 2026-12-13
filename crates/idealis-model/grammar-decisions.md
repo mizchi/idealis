@@ -19,7 +19,7 @@
 - `none`・`{}` のように sort が決まらない範囲は型エラー（`no known sort`）。束縛する変数の型が決まらないため。
 - 検査済みモデルでは量化と `select` に範囲の式（`Option`）を持たせる。`all r: S | r in E implies p` への書き換えは、値の sort 全体を列挙することになり、IR からもとの形が消えるので採らなかった。IR では `all`・`exists`・`select` の任意フィールド `domain` に運ぶ。
 
-各検査器の扱い: 参照評価器は範囲の式の要素だけを束縛する。TLA+（explicit）は `\A v \in 式 : …`・`{v \in 式 : …}` に写す。値や整数の集合の `sum` は sort の atom を並べて展開できないので、項の値ごとに要素数を掛けて足す再帰の補助演算子 `idealis_sum` に写す。explicit は record の `CHOOSE` の順序を持たないため、補助演算子が選ぶのは整数の対だけにした。rprob は sort の要素ごとに範囲への所属を条件に加えて展開する（`all` は含意、`some`・`select` は連言）。SAT（Alloy）は atom の範囲を `all v: 式 | …` に写す。値を含むモデルと `select` は従来の理由で対応外と答える。
+各検査器の扱い: 参照評価器は範囲の式の要素だけを束縛する。TLA+（explicit）は `\A v \in 式 : …`・`{v \in 式 : …}` に写す。値や整数の集合の `sum` は sort の atom を並べて展開できないので、項の値ごとに要素数を掛けて足す再帰の補助演算子 `idealis_sum` に写す。explicit は record の `CHOOSE` の順序を持たないため、補助演算子が選ぶのは整数の対だけにした。rprob は sort の要素ごとに範囲への所属を条件に加えて展開する（`all` は含意、`some`・`select` は連言）。整数の範囲がスコープ外の整数を含みうる式なら、その要素は展開に現れず判定が変わるので対応外と答える（`scope Int = 0..2` の `all n: {3} | n < 3` は参照評価器では `violated`）。SAT（Alloy）は atom の範囲を `all v: 式 | …` に写す。値を含むモデルと `select` は従来の理由で対応外と答える。
 
 確認した結果: 書き換え前に 13 件の試験がすべて失敗することを確認した（`expected a name, got "{"`、`unknown sig reads` など）。変更後は、issue の `NoTornRead` を集合の式で書いた版とフィールドごとの回避策の両方で、参照評価器・explicit・rprob がどちらも `violated` を返す。`select` の個数、同じ項の値を持つ要素の `sum`、atom と整数リテラルの範囲、`config` の固定、`fact`、ガード、更新、IR の往復でも3つの検査器の判定が一致した。atom だけのモデルでは SAT も答える。[回帰試験](../idealis-check/tests/set_literals.rs)
 
