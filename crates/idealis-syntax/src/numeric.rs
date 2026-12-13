@@ -4,23 +4,15 @@ use crate::{Arith, Error, Expr, Formula, Int, Model, SetOp};
 use std::ops::RangeInclusive;
 
 pub(crate) fn validate_predicate(model: &Model, formula: &Formula) -> Result<(), Error> {
-    Arithmetic {
-        model,
-        limits: i64::MIN..=i64::MAX,
-    }
-    .formula(formula)
+    Arithmetic::new(model, i64::MIN..=i64::MAX).formula(formula)
 }
 
 pub(crate) fn validate_binding(model: &Model, expression: &Expr) -> Result<(), Error> {
-    Arithmetic {
-        model,
-        limits: i64::MIN..=i64::MAX,
-    }
-    .expression(expression)
+    Arithmetic::new(model, i64::MIN..=i64::MAX).expression(expression)
 }
 
 pub fn validate(model: &Model, limits: RangeInclusive<i64>) -> Result<(), Error> {
-    let check = Arithmetic { model, limits };
+    let check = Arithmetic::new(model, limits);
     if let Some((lo, hi)) = model.scope.ints {
         check.require((i128::from(lo), i128::from(hi)), "integer scope")?;
     }
@@ -55,9 +47,110 @@ type Range = (i128, i128);
 struct Arithmetic<'a> {
     model: &'a Model,
     limits: RangeInclusive<i64>,
+    /// Integer variables bound by an explicit domain, innermost last, with
+    /// the range of that domain's elements. `None` is a variable that
+    /// ranges over the scope and hides an outer one of the same name.
+    bound: Vec<(String, Option<Range>)>,
 }
 
-impl Arithmetic<'_> {
+impl<'a> Arithmetic<'a> {
+    fn new(model: &'a Model, limits: RangeInclusive<i64>) -> Self {
+        Self {
+            model,
+            limits,
+            bound: Vec::new(),
+        }
+    }
+
+    /// The check of a binder's body. The fallback scope does not bound a
+    /// variable drawn from an explicit domain such as `{9223372036854775807}`,
+    /// whose elements the reference evaluator binds as written.
+    fn binder(&self, name: &str, sort: &str, domain: Option<&Expr>) -> Result<Self, Error> {
+        let range = match domain {
+            Some(domain) if crate::syntax::numeric_sort(sort) => self.element_bounds(domain)?,
+            _ => None,
+        };
+        let mut bound = self.bound.clone();
+        bound.push((name.to_owned(), range));
+        Ok(Self {
+            model: self.model,
+            limits: self.limits.clone(),
+            bound,
+        })
+    }
+
+    /// The range of the integers a set expression may hold; `None` when
+    /// it is empty.
+    fn element_bounds(&self, domain: &Expr) -> Result<Option<Range>, Error> {
+        let hull = |a: Option<Range>, b: Option<Range>| match (a, b) {
+            (Some((a, b)), Some((c, d))) => Some((a.min(c), b.max(d))),
+            (one, None) | (None, one) => one,
+        };
+        Ok(match domain {
+            Expr::None => None,
+            Expr::At(_, inner) | Expr::Select(_, _, Some(inner), _) => {
+                self.element_bounds(inner)?
+            }
+            Expr::SetLiteral(items) => {
+                let mut range = None;
+                for item in items {
+                    range = hull(range, Some(self.bounds(item)?));
+                }
+                range
+            }
+            Expr::If(_, yes, no) => hull(self.element_bounds(yes)?, self.element_bounds(no)?),
+            Expr::Binary(SetOp::Union | SetOp::SetUnion, left, right) => {
+                hull(self.element_bounds(left)?, self.element_bounds(right)?)
+            }
+            Expr::Binary(SetOp::Difference | SetOp::SetDifference, left, _) => {
+                self.element_bounds(left)?
+            }
+            Expr::Binary(SetOp::Intersection, left, right) => {
+                match (self.element_bounds(left)?, self.element_bounds(right)?) {
+                    (Some((a, b)), Some((c, d))) if a.max(c) <= b.min(d) => {
+                        Some((a.max(c), b.min(d)))
+                    }
+                    _ => None,
+                }
+            }
+            // One integer, or a stored set whose integers are in the scope.
+            _ => Some(self.bounds(domain)?),
+        })
+    }
+
+    /// At most how many distinct values a set expression of `sort` holds.
+    /// A stored set holds values in the scope; a computed element may not.
+    fn distinct_bound(&self, domain: &Expr, sort: &str) -> i128 {
+        match domain {
+            Expr::None => 0,
+            Expr::At(_, inner) | Expr::Select(_, _, Some(inner), _) => {
+                self.distinct_bound(inner, sort)
+            }
+            Expr::SetLiteral(items) => items.len() as i128,
+            Expr::If(_, yes, no) => self
+                .distinct_bound(yes, sort)
+                .max(self.distinct_bound(no, sort)),
+            Expr::Binary(SetOp::Union | SetOp::SetUnion, left, right) => {
+                self.distinct_bound(left, sort) + self.distinct_bound(right, sort)
+            }
+            Expr::Binary(SetOp::Difference | SetOp::SetDifference, left, _) => {
+                self.distinct_bound(left, sort)
+            }
+            Expr::Binary(SetOp::Intersection, left, right) => self
+                .distinct_bound(left, sort)
+                .min(self.distinct_bound(right, sort)),
+            Expr::Literal(_)
+            | Expr::Count(_)
+            | Expr::Arith(..)
+            | Expr::Sum(..)
+            | Expr::Length(_)
+            | Expr::Record(..)
+            | Expr::Variant(..)
+            | Expr::Sequence(..) => 1,
+            _ => self.value_count(sort),
+        }
+    }
+
     fn require(&self, (min, max): Range, subject: &str) -> Result<(), Error> {
         if min < i128::from(*self.limits.start()) || max > i128::from(*self.limits.end()) {
             return Err(Error::kind(format!(
@@ -71,7 +164,7 @@ impl Arithmetic<'_> {
 
     /// A projection from a record literal can read an intermediate value
     /// that is not materialized in a state and is therefore not scope-bound.
-    fn projected<'a>(&self, expression: &'a Expr) -> &'a Expr {
+    fn projected<'e>(&self, expression: &'e Expr) -> &'e Expr {
         if let Expr::At(_, inner) = expression {
             return self.projected(inner);
         }
@@ -191,13 +284,28 @@ impl Arithmetic<'_> {
             }
             // Between none and every atom of the sort is bound, and each
             // binding adds a value in the body's range.
-            Expr::Sum(_, sort, domain, body) => {
-                let (lo, hi) = self.bounds(body)?;
+            Expr::Sum(name, sort, domain, body) => {
+                let (lo, hi) = self.binder(name, sort, Some(domain))?.bounds(body)?;
                 let bindings = match self.model.sort_atoms(sort) {
                     Some(atoms) => atoms.len() as i128,
-                    None => self.value_count(sort).min(self.cardinality_bound(domain)),
+                    None => {
+                        let distinct = self.distinct_bound(domain, sort);
+                        match self.element_bounds(domain)? {
+                            Some((low, high)) if crate::syntax::numeric_sort(sort) => {
+                                distinct.min(high - low + 1)
+                            }
+                            Some(_) => distinct,
+                            None => 0,
+                        }
+                    }
                 };
                 ((bindings * lo).min(0), (bindings * hi).max(0))
+            }
+            Expr::Name(name)
+                if let Some((_, Some(range))) =
+                    self.bound.iter().rev().find(|(bound, _)| bound == name) =>
+            {
+                *range
             }
             _ => {
                 let (lo, hi) = self.model.scope.ints.unwrap_or((i64::MIN, i64::MAX));
@@ -218,20 +326,21 @@ impl Arithmetic<'_> {
                 self.expression(yes)?;
                 self.expression(no)?;
             }
-            Expr::Select(_, _, domain, predicate) => {
+            Expr::Select(name, sort, domain, predicate) => {
                 if let Some(domain) = domain {
                     self.expression(domain)?;
                 }
-                self.formula(predicate)?;
+                self.binder(name, sort, domain.as_deref())?
+                    .formula(predicate)?;
             }
             Expr::SetLiteral(items) => {
                 for item in items {
                     self.expression(item)?;
                 }
             }
-            Expr::Sum(_, _, domain, body) => {
+            Expr::Sum(name, sort, domain, body) => {
                 self.expression(domain)?;
-                self.expression(body)?;
+                self.binder(name, sort, Some(domain))?.expression(body)?;
                 self.bounds(expression)?;
             }
             Expr::Arith(_, left, right) => {
@@ -302,10 +411,12 @@ impl Arithmetic<'_> {
             Formula::Mult(_, expr) | Formula::Empty(expr) | Formula::HasTag(expr, _) => {
                 self.expression(expr)
             }
-            Formula::Not(body) | Formula::Quantified(_, _, _, None, body) => self.formula(body),
-            Formula::Quantified(_, _, _, Some(domain), body) => {
-                self.expression(domain)?;
-                self.formula(body)
+            Formula::Not(body) => self.formula(body),
+            Formula::Quantified(_, name, sort, domain, body) => {
+                if let Some(domain) = domain {
+                    self.expression(domain)?;
+                }
+                self.binder(name, sort, domain.as_deref())?.formula(body)
             }
             Formula::And(parts) => {
                 for formula in parts {
