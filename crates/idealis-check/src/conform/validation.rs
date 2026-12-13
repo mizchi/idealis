@@ -99,8 +99,20 @@ impl<'m> Validator<'m> {
             .map_err(ValidationError::InvalidInput)
     }
 
+    /// Whether a property constrains the states and steps `validate` accepts
+    /// (issue #245): only one expected to hold. A property expected to be
+    /// violated is a claim that some run breaks it, so an observed state
+    /// that breaks it is inside the model; reachable properties never
+    /// constrain.
+    fn constrains(&self, name: &str) -> bool {
+        self.model.expected(name) == Some(idealis_model::Expectation::Holds)
+    }
+
     fn check_invariants(&self, config: &Snapshot, state: &Snapshot) -> Result<(), ValidationError> {
-        match self.runtime.violated_invariant(config, state) {
+        match self
+            .runtime
+            .violated_invariant_among(config, state, |name| self.constrains(name))
+        {
             Some(name) => Err(ValidationError::OutsideModel(format!("invariant {name}"))),
             None => Ok(()),
         }
@@ -233,11 +245,12 @@ impl<'m> Session<'_, 'm> {
             Some(Next::State(state)) => {
                 self.validator
                     .check_invariants(&self.configuration, &state)?;
-                if let Some(name) = runtime.violated_command_transition(
+                if let Some(name) = runtime.violated_command_transition_among(
                     &self.configuration,
                     &self.state,
                     &state,
                     &command,
+                    |name| self.validator.constrains(name),
                 ) {
                     return Err(ValidationError::OutsideModel(format!("transition {name}")));
                 }

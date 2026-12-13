@@ -2743,7 +2743,7 @@ impl<'a> Machine<'a> {
             return self.violated_transition(configuration, before, after);
         }
         let (_, bound) = self.bind_action(action, matches)?;
-        self.violated_transition_for(configuration, before, after, Some(action), &bound)
+        self.violated_transition_for(configuration, before, after, Some(action), &bound, |_| true)
     }
 
     /// Every action instance from a state, in declaration and argument order.
@@ -2884,6 +2884,16 @@ impl<'a> Runtime<'a> {
 
     /// The first false invariant of a given valid state.
     pub fn violated_invariant(&self, configuration: &Snapshot, state: &Snapshot) -> Option<&str> {
+        self.violated_invariant_among(configuration, state, |_| true)
+    }
+
+    /// The first false invariant among those `among` keeps by name.
+    pub fn violated_invariant_among(
+        &self,
+        configuration: &Snapshot,
+        state: &Snapshot,
+        among: impl Fn(&str) -> bool,
+    ) -> Option<&str> {
         let relations = self.relations(&configuration.0, &state.0);
         let scene = Scene {
             relations: &relations,
@@ -2894,7 +2904,9 @@ impl<'a> Runtime<'a> {
             .checks
             .iter()
             .find(|check| {
-                check.kind == CheckKind::Invariant && !self.universe.formula(&check.formula, &scene)
+                check.kind == CheckKind::Invariant
+                    && among(&check.name)
+                    && !self.universe.formula(&check.formula, &scene)
             })
             .map(|check| check.name.as_str())
     }
@@ -2906,7 +2918,9 @@ impl<'a> Runtime<'a> {
         before: &Snapshot,
         after: &Snapshot,
     ) -> Option<&str> {
-        self.violated_transition_for(configuration, before, after, None, &BTreeMap::new())
+        self.violated_transition_for(configuration, before, after, None, &BTreeMap::new(), |_| {
+            true
+        })
     }
 
     fn violated_transition_for(
@@ -2916,6 +2930,7 @@ impl<'a> Runtime<'a> {
         after: &Snapshot,
         action: Option<&str>,
         bound: &BTreeMap<String, Atom>,
+        among: impl Fn(&str) -> bool,
     ) -> Option<&str> {
         if self.model.transitions.is_empty() {
             return None;
@@ -2935,6 +2950,7 @@ impl<'a> Runtime<'a> {
                     .action
                     .as_deref()
                     .is_none_or(|name| Some(name) == action)
+                    && among(&check.name)
                     && !self.universe.formula(&check.formula, &scene)
             })
             .map(|check| check.name.as_str())
