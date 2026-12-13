@@ -25,6 +25,7 @@ const crates = [
   "rtla",
   "rtlc",
   "rtla-compiler",
+  "rquint",
   "idealis-core",
   "rusmt",
   "ralloy",
@@ -112,5 +113,5 @@ await writeFile(
   `${JSON.stringify({ version: pkg.version, abi: 1, sha256: createHash("sha256").update(smt).digest("hex"), bytes: smt.length }, null, 2)}\n`,
 );
 console.log(
-  `Verified npm, rtla/rtla-compiler/rtlc/idealis-core/rusmt/ralloy/idealis-connect/idealis-cli/roracle Cargo and Wasm artifacts: ${target}`,
+  `Verified npm, rtla/rtla-compiler/rquint/rtlc/idealis-core/rusmt/ralloy/idealis-connect/idealis-cli/roracle Cargo and Wasm artifacts: ${target}`,
 );

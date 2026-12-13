@@ -108,6 +108,7 @@ name = "idealis-core"
 version = "0.0.1"
 dependencies = [
  "mimalloc",
+ "rquint",
  "rtla-compiler",
  "rtlc",
  "serde",

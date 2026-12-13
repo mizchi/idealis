@@ -142,6 +142,23 @@ pub enum Response {
     Transitions { transitions: Vec<Transition> },
     Observation { observation: Value },
 }
+fn check_compiled(
+    program: SafetyProgram,
+    bounds: SafetyBounds,
+    workers: Option<usize>,
+    #[cfg_attr(not(target_arch = "wasm32"), allow(unused_variables))] request: &str,
+) -> Result<SafetyResult, CoreError> {
+    match workers {
+        None => program.check(bounds),
+        #[cfg(not(target_arch = "wasm32"))]
+        Some(workers) => program.check_parallel(bounds, workers),
+        #[cfg(target_arch = "wasm32")]
+        Some(_) => Err(CoreError::protocol(&format!(
+            "{request} workers is not supported on wasm32"
+        ))),
+    }
+}
+
 fn default_ir_version() -> u8 {
     1
 }
@@ -183,6 +200,18 @@ pub enum Request {
         irVersion: u8,
         #[serde(default)]
         syntaxVersion: rtla_compiler::SyntaxVersion,
+        bounds: SafetyBounds,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        workers: Option<usize>,
+    },
+    CheckQuint {
+        bundle: String,
+        init: String,
+        step: String,
+        invariants: Vec<String>,
+        checkDeadlock: bool,
+        #[serde(default = "default_ir_version")]
+        irVersion: u8,
         bounds: SafetyBounds,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         workers: Option<usize>,
@@ -623,18 +652,44 @@ impl Engine {
                     },
                     syntaxVersion,
                 )?;
-                let result = match workers {
-                    None => program.check(bounds)?,
-                    #[cfg(not(target_arch = "wasm32"))]
-                    Some(workers) => program.check_parallel(bounds, workers)?,
-                    #[cfg(target_arch = "wasm32")]
-                    Some(_) => {
-                        return Err(CoreError::protocol(
-                            "check-tla workers is not supported on wasm32",
-                        ));
-                    }
-                };
-                Ok(Message::Safety { result })
+                Ok(Message::Safety {
+                    result: check_compiled(program, bounds, workers, "check-tla")?,
+                })
+            }
+            Request::CheckQuint {
+                bundle,
+                init,
+                step,
+                invariants,
+                checkDeadlock,
+                irVersion,
+                bounds,
+                workers,
+            } => {
+                let translation = rquint::translate_entry_with_folds(
+                    &bundle,
+                    &rquint::Options {
+                        init,
+                        step,
+                        invariants,
+                    },
+                    rquint::FoldOperators::Apalache,
+                )
+                .map_err(|error| CoreError::protocol(&error.0))?;
+                let policy = if checkDeadlock { "TRUE" } else { "FALSE" };
+                let program = compile_tla_bundle(
+                    &translation.source,
+                    &format!("{}CHECK_DEADLOCK {policy}\n", translation.config),
+                    &BTreeMap::new(),
+                    CompileOptions {
+                        irVersion: IrVersion::try_from(irVersion)
+                            .map_err(|error| CoreError::protocol(&error.to_string()))?,
+                    },
+                    rtla_compiler::SyntaxVersion::default(),
+                )?;
+                Ok(Message::Safety {
+                    result: check_compiled(program, bounds, workers, "check-quint")?,
+                })
             }
             #[cfg(not(target_arch = "wasm32"))]
             Request::CheckSafetyParallel {

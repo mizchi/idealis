@@ -464,12 +464,13 @@ fn run_with_input(args: &[&str], input: &Value) -> (Option<i32>, String, String)
         .stderr(Stdio::piped())
         .spawn()
         .unwrap();
-    child
+    // The command may exit before reading stdin (a refused --config), so a
+    // broken pipe here is not a test failure; the exit status is checked below.
+    let _ = child
         .stdin
         .take()
         .unwrap()
-        .write_all(input.to_string().as_bytes())
-        .unwrap();
+        .write_all(input.to_string().as_bytes());
     let output = child.wait_with_output().unwrap();
     (
         output.status.code(),

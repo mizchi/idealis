@@ -4,6 +4,20 @@
 
 [設計と評価](design.md)に、変更ごとのゴールと意味の証拠を採用判断につなげる規則を記載する。
 
+## `scope steps` を深さの上限にする（#246）
+
+書きたいモデル: 上限のない整数のカウンタ（`var n: one Nat`、`update { n = n + 1 }`）に `scope Int = 0..2, steps = 3` を付け、3つの状態の範囲で `invariant NonNeg { n >= 0 }` を確かめる。これまで `steps` は SAT だけが読み、SAT は整数を扱わない。参照評価器・explicit・rprob は状態が範囲を外れて `unknown`（`scope_exit`）になり、どの検査器からも答えが出なかった。Quint の `--max-steps` や TLC の `-depth` は、上限までの範囲で違反がないことを答える。
+
+ユーザーの判断（2026-12-10）: `steps` を参照評価器・explicit・rprob でも深さの上限にする。上限の内側で範囲外の状態も違反もなければ `holds`（`bounded`、`steps: N`）。上限より前に終わる探索は `complete` のまま。上限の内側で範囲を外れれば `unknown` のまま。
+
+比較した案: (a) `steps` を常に固い上限にする（TLC の `-depth` と同じ）。(b) まず全状態を探し、`unknown` に終わったときだけ上限で答え直す。例・仕様・fixture の224ファイルが SAT のために `steps` を書いており、(a) では、到達できる状態の深さが `steps` を超えるモデルの `complete` の答えと、`steps` より深い反例が `bounded` に変わる。(b) は `complete` に決まる答えを変えず、ユーザーの判断の3つの条件も満たすので、(b) を採った。
+
+判断の基準: `bounded` の `holds`・`unreachable` は、初期状態を含む N 個までの状態のすべてが整数の範囲と宣言を守り、すべてを予算内に調べたときだけ出す。予算切れ・範囲外・宣言違反が上限の内側にあれば、元の `unknown` と `diagnostics` を返す。時相の問いは実行全体の性質なので、上限の内側だけでは答えない。`bounded` の答えは確定した判定ではなく、`expect` の合否にも数えない（SAT の `bounded` と同じ）。検査器の宣言（`supports`）は `complete` のままにし、答えの `coverage` がモデル自身の `steps` の `bounded` であることだけを許す。
+
+各検査器の扱い: 参照評価器と rprob は、上限の最後の段の状態を展開しない探索をもう一度行う（`analyze_actions_within`、`analyze_safety_within`）。explicit（rtlc）は探索が逐次の幅優先なので、予算切れで止まった探索の到達深さから、違反のない段数を読む。`Scope` と `Declarations` の補助検査は、上限の答えのためには rtlc の深さの上限 `steps - 1` で走らせ、全状態の再探索を避ける。
+
+確認した結果: 上のカウンタで3つの検査器が `NonNeg`・遷移の性質・`Declarations` に `holds`、到達しない条件に `unreachable`（いずれも `bounded`、`steps: 3`）を返した。`steps = 4` では範囲外の状態が上限に入り `unknown`（`scope_exit`）、上限の外の反例は `violated`（`complete`）、上限の前に終わる探索は `complete`、上限の内側の宣言違反は `unknown`、時相の問いは `unknown` のまま。[回帰試験](../idealis-check/tests/depth_bound.rs)
+
 ## 集合の上の和 `sum(x: S | e)`（0166）
 
 書きたいモデル: 月ごとの金額 `rel amount: Month -> one Nat` と支払済みの月 `var paid: set Month` から、`invariant { sum(m: paid | m.amount) <= 7 }` や `total = total + sum(m: pending | m.amount)` を書く。現行構文では、月ごとに `(if { M1 in paid } then 1 else 0) + …` と手で展開するしかなく、月を足すたびに式が伸びる。TLA+ の再帰的な和や Quint の `fold` で書いた既存のモデルを、形を変えずに移せない。
@@ -2225,6 +2239,14 @@ Idealis の構造値を保持する宣言は `one` と `lone` を使う。この
 
 変更後は、このモデルの参照評価器・explicit・rprob の判定が `--checker all` で1秒未満に返る。SAT は整数を扱わない理由で `unsupported` を返す。
 
+### 固定した関係を参照する固定を値として固定する
+
+`config c { base = 2, step = 2, days = 3, scope Int = 0..13 }` で `rel base` を固定し、`init { target = base }` と書いたモデルは、同じ定数を `derive` で書いたモデルより explicit が遅かった（0.24 秒と 0.03 秒、#244）。`target = base` の右辺は関係を参照するため閉じた式ではなく、TLA+ の `Init` が `r_target \in SUBSET 0..13`（2^14 個の候補）を列挙していた。`init { target = 2 }` に書き換えると 0.02 秒になり、固定した `rel` が状態変数として残ることの費用は小さかった。
+
+`fixed_initial_values` で、固定済みの関係の名前をその値で置き換えた式が閉じていれば、固定として扱う。`fact`（と構成の固定）を不動点まで集め、その後で `init` を集める。`init` では、先に固定した `var` も置き換えの対象にする。固定は候補の選び方を変えるだけなので、`fact` と `init` の等式は従来どおり検査する。矛盾する固定は設定なし（`empty`）のまま。`rel` を TLA+ の定数（定義）として下ろす案は、状態変数の並びと反例の形を変えるため採らなかった。
+
+変更後、explicit の作業量は 899,001 から 14,166 に減った（`derive` 版は 13,036、状態数はどちらも 22）。時間は 0.24 秒から 0.01 秒で、`derive` 版と同じ。参照評価器・explicit・rprob の判定と反例は変わらない。[回帰試験](tests/pinned_constants.rs)
+
 ### 二つの enum に同じメンバー名を使う
 
 `enum Parent = Waiting | Done` と `enum Child = Running | Done` は `duplicate name Done` だった。TLA+ では文字列の値を複数の集合に入れるのが普通で、書き直すたびに片方の名前を変える必要があった。二つ以上の `enum` が宣言したメンバー名を許し、各使用箇所の期待する型で解決する。
@@ -2250,6 +2272,16 @@ Idealis の構造値を保持する宣言は `one` と `lone` を使う。この
 `generate ir --config 名前` の IR は期待を落としていたため、IR から読んだモデルではすべての性質が `holds` を期待した。`validate` の制約と通常の検査の両方が、ソースと異なる結果になった。IR に任意の `expectations`（性質名から `holds`・`violated`・`reachable`・`unreachable`）を加え、読込時にソースと同じ規則で検査する（存在しない性質は `unknown property`、種類に合わない期待は `expects holds or violated, got …`）。期待のないモデルの IR は変わらない。`observation-pair` の探索は従来から不変条件で状態を刈らないので、`--config` 以外の変更はない。
 
 [構成の試験](../idealis-check/tests/configs.rs) は、`frequency-cap.ideal` の構成 `naive` で、2つの処理系が同じ値を読んでから配信して `served = 2` になる手順を `validate` に渡す。ソースからも IR からも受け付ける。`holds` を期待する不変条件や遷移の性質を足すと、同じ手順を `outside the model` で拒否する。遷移の性質を構成で `violated` にすると、再び受け付ける。
+
+### 状態から計算した値を値の集合に加える（#243）
+
+`items = items + Imp(attempts + 1)` のように、状態から計算したペイロードを値の集合に加えると、rprob だけが `a value expression is outside the finite atom fragment` で `unsupported` を返した。参照評価器と explicit は答えていた。リテラルのペイロード（`Imp(1)`）と引数のペイロード（`guard { n = attempts + 1 }`）は rprob も答えた。和の式は値を保存する経路（計算した整数を範囲検査付きで符号化する経路）を通らず、ペイロードを読み取り用の集合式として変換していたため。
+
+rprob は、保存する値の和に計算したペイロードやフィールドが現れるとき、和の両辺を保存の経路で変換する。和のすべての値が保存されるので、範囲外のペイロードは単一値の代入と同じく `Scope` の違反になり、ほかの問いの `holds` と `unreachable` は `unknown` になる。参照評価器も保存した値の範囲を検査するので、同じ判定になる。
+
+差・積集合・条件式の中の計算したペイロード（`items - Imp(attempts + 1)`、`Imp(attempts + 1) in items`）は rprob では引き続き対象外とし、`a computed Imp payload is supported only in a value an assignment stores`（レコードでは `a computed Entry.n is …`）を返す。これらの値は保存されないので、参照評価器ではスコープ外の値でも合法な中間値になる。ビットの符号化にはスコープ外の値がなく、空集合として扱うと等値や `no` の判定を誤る。リテラル・引数・状態変数そのもののペイロードは従来どおり答える。
+
+再現モデルで `NoDoubleCount` が3つの検査器で `violated` になり、範囲を外れる変形（`Imp(attempts + 2)`、`scope Int = 0..2`）では3つとも範囲内の到達を `reachable`、範囲外が必要な問いを `unknown` と答える。[回帰試験](../idealis-check/tests/model_gaps.rs)
 
 ## モデルソースの説明
 
