@@ -1058,6 +1058,17 @@ struct BindingBranch {
     path: Vec<usize>,
 }
 
+/// The path of item `item` of an `items`-element set literal in the
+/// left-nested unions it is lowered to: item 0 is the leftmost leaf, and
+/// item i > 0 is the right operand of the union that adds it.
+fn literal_item_path(items: usize, item: usize) -> Vec<usize> {
+    let mut path = vec![0; items - 1 - item.max(1) + usize::from(item == 0)];
+    if item > 0 {
+        path.push(1);
+    }
+    path
+}
+
 fn record_binding_sites<'a>(
     mut source: &'a Expr,
     checked: &Expr,
@@ -1080,6 +1091,22 @@ fn record_binding_sites<'a>(
             }
         }
         source = value;
+    }
+    if let Expr::SetLiteral(items) = source {
+        for (index, item) in items.iter().enumerate() {
+            let steps = literal_item_path(items.len(), index);
+            let Some(lowered) = steps
+                .iter()
+                .try_fold(checked, |node, &step| node.coverage_child(step))
+            else {
+                continue;
+            };
+            let depth = path.len();
+            path.extend(&steps);
+            record_binding_sites(item, lowered, definitions, bindings, assignment, path);
+            path.truncate(depth);
+        }
+        return;
     }
     for (index, (source, checked)) in (0..)
         .map_while(|index| {
@@ -1104,6 +1131,22 @@ struct ValueBranches<'a> {
 }
 
 impl ValueBranches<'_> {
+    /// The type checker lowers `{e0, e1, e2}` to `(e0 + e1) + e2`, so a
+    /// conditional recorded under item `i` of the literal moves to that
+    /// item's position in the left-nested unions. Paths are rewritten here,
+    /// where the parser still knows the literal's items, rather than when
+    /// lowering, which no longer sees the recorded branches.
+    fn lower_literal_items(&mut self, first_branch: usize, depth: usize, items: usize) {
+        for branch in &mut self.branches[first_branch..] {
+            for (_, path) in &mut branch.sites {
+                let Some(&item) = path.get(depth) else {
+                    continue;
+                };
+                path.splice(depth..=depth, literal_item_path(items, item));
+            }
+        }
+    }
+
     fn wrap_left_operand(&mut self, first_branch: usize) -> Result<(), Error> {
         for branch in &mut self.branches[first_branch..] {
             if branch.unreachable_reasons().iter().any(Option::is_some) {
@@ -2792,6 +2835,9 @@ impl Parser {
             inner
         } else if self.take("{") {
             // A set literal (#242); `{}` is the empty set, like `none`.
+            let start = locations
+                .as_ref()
+                .map(|locations| (locations.branches.len(), locations.path.len()));
             let mut items = Vec::new();
             while !self.take("}") {
                 Self::chain(items.len() + 1)?;
@@ -2800,6 +2846,11 @@ impl Parser {
                     self.expect("}")?;
                     break;
                 }
+            }
+            if let (Some(locations), Some((first_branch, depth))) =
+                (locations.as_deref_mut(), start)
+            {
+                locations.lower_literal_items(first_branch, depth, items.len());
             }
             Expr::SetLiteral(items)
         } else if self.take("none") {

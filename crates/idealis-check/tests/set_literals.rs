@@ -562,3 +562,79 @@ fn an_integer_domain_within_the_scope_is_enumerated() {
         ],
     );
 }
+
+#[test]
+fn a_conditional_in_a_set_literal_keeps_its_branch_coverage() {
+    let cond = "if { no v } then Red else Green";
+    for literal in [
+        format!("{{{cond}}}"),
+        format!("{{Blue, {cond}}}"),
+        format!("{{{cond}, Blue}}"),
+        format!("{{{cond}, Blue, Green}}"),
+        format!("{{Blue, {cond}, Green}}"),
+        format!("{{Blue, Green, {cond}}}"),
+        format!("{{{cond}, Blue, if {{ no v }} then Green else Blue}}"),
+        format!("{{Blue, Green, Red, {cond}}}"),
+    ] {
+        let path = write(
+            "branch-coverage",
+            &format!(
+                "model C\n\
+                 enum Color = Red | Green | Blue\n\
+                 var v: set Color\n\
+                 init {{ no v }}\n\
+                 behavior step() {{ update {{ v = {literal} }} }}\n"
+            ),
+        );
+        let (code, stdout, stderr) = run(&["coverage", path.to_str().unwrap()]);
+        assert_eq!(code, Some(0), "{literal}: {stderr}{stdout}");
+        let report: serde_json::Value = serde_json::from_str(&stdout).unwrap();
+        assert_eq!(report["branchCoverage"], "complete", "{literal}: {stdout}");
+        let branches = report["actions"][0]["branches"].as_array().unwrap();
+        let expected = literal.matches("if {").count();
+        assert_eq!(branches.len(), expected, "{literal}: {stdout}");
+        for branch in branches {
+            for arm in ["then", "else"] {
+                assert_eq!(branch[arm]["verdict"], "reachable", "{literal}: {stdout}");
+            }
+        }
+    }
+}
+
+#[test]
+fn a_bound_conditional_in_a_set_literal_keeps_its_branch_coverage() {
+    let cond = "if { no v } then Red else Green";
+    for (binding, value) in [
+        (format!("c = {cond}"), "{c}"),
+        (format!("c = {cond}"), "{Blue, c}"),
+        (format!("c = {cond}"), "{c, Blue, Green}"),
+        (format!("c = {cond}"), "{Blue, c, Green}"),
+        (format!("c = {cond}"), "{Blue, Green, c}"),
+        (format!("c = {{{cond}}}"), "c"),
+        (format!("c = {{Blue, {cond}, Green}}"), "c"),
+    ] {
+        let path = write(
+            "bound-branch-coverage",
+            &format!(
+                "model C\n\
+                 enum Color = Red | Green | Blue\n\
+                 var v: set Color\n\
+                 init {{ no v }}\n\
+                 behavior step() {{\n  update {{\n    let {binding}\n    v = {value}\n  }}\n}}\n"
+            ),
+        );
+        let (code, stdout, stderr) = run(&["coverage", path.to_str().unwrap()]);
+        assert_eq!(code, Some(0), "{binding}; {value}: {stderr}{stdout}");
+        let report: serde_json::Value = serde_json::from_str(&stdout).unwrap();
+        assert_eq!(report["branchCoverage"], "complete", "{stdout}");
+        let branches = report["actions"][0]["branches"].as_array().unwrap();
+        assert_eq!(branches.len(), 1, "{binding}; {value}: {stdout}");
+        assert_eq!(branches[0]["binding"], "c", "{stdout}");
+        for arm in ["then", "else"] {
+            assert_eq!(
+                branches[0][arm]["verdict"], "reachable",
+                "{binding}; {value}: {stdout}"
+            );
+        }
+    }
+}
