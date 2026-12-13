@@ -129,6 +129,7 @@ name = "idealis-core"
 version = "0.0.1"
 dependencies = [
  "mimalloc",
+ "rquint",
  "rtla-compiler",
  "rtlc",
  "serde",
@@ -292,6 +293,13 @@ version = "0.0.1"
 dependencies = [
  "idealis-semantics",
  "idealis-syntax",
+]
+
+[[package]]
+name = "rquint"
+version = "0.0.1"
+dependencies = [
+ "serde_json",
 ]
 
 [[package]]

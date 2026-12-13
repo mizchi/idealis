@@ -14,6 +14,8 @@ The `compile-tla` and `check-tla` requests accept an optional `modules` object m
 
 `Session::new()` and `Session::replay()` return effects. The caller performs model evaluation or I/O and returns responses with the pending effect ID. `FiniteModel` loads a versioned, observation-bearing transition table without a model-language runtime. `FiniteModel::check_history()` validates saved observations against that table. No threads, clocks or host imports are required by the Wasm library.
 
+The `check-quint` request takes the bundle file written by `quint compile --target json --flatten=false`, the names of the init and step actions and of the invariants, and an explicit `checkDeadlock`. It translates the bundle with [rquint](../rquint) using the Apalache fold operators and answers as `check-tla` on that translation, without a JVM. rquint's refusals are returned as `protocol` errors carrying rquint's message.
+
 The checker implementation and its Criterion benchmarks live in [rtlc](../rtlc). `idealis-core` retains the finite-model, conformance, history, host, shrink, JSONL and Wasm adapters. `Value` and `CoreError` are shared by re-export, with the existing wire format preserved. `Value` implements `Drop` to release arbitrarily deep values with bounded stack, so its fields cannot be moved out by pattern; match by reference and take fields with `std::mem::take` or `std::mem::replace`.
 
 See the [repository](https://github.com/mizchi/idealis) for TypeScript bindings, the shared value format, examples, and evaluations. The `idealis-core` binary accepts the same versioned JSON commands over stdin/stdout, one JSON object per line.
