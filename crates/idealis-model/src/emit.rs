@@ -800,11 +800,11 @@ pub fn tla_supports(model: &Model) -> Result<(), String> {
         }
     }
     if (model.has_structures() || model.has_refinements())
-        && let Some(domain) = model
-            .value_domains()
-            .map_err(|error| error.message)?
+        && let domains = model.value_domains().map_err(|error| error.message)?
+        && let listed = tla_listed_sorts(model, &domains)
+        && let Some(domain) = domains
             .into_iter()
-            .find(|domain| !domain.enumerable())
+            .find(|domain| !domain.enumerable() && listed.contains(domain.kind.name()))
     {
         return Err(format!(
             "{} exceeds the TLA+ value materialization limit",
@@ -812,6 +812,170 @@ pub fn tla_supports(model: &Model) -> Result<(), String> {
         ));
     }
     Ok(())
+}
+
+/// The value types whose whole domain the TLA+ lowering lists, with every
+/// value type they contain (issue #262). The checker lists `s_T` where it
+/// binds a variable over it (parameters, quantifiers, `select`), where an
+/// unpinned relation chooses its first value, and where it tests a `var`
+/// against its domain in every state: membership in a sequence or variant
+/// domain, a set built by a map, enumerates it. A `rel` pinned to one value
+/// is tested once, through `m_T` when its type is large. Refined types are
+/// always listed, since `T_r` tests their relations against `s_T`.
+fn tla_listed_sorts<'a>(
+    model: &'a Model,
+    domains: &[idealis_syntax::ValueDomain<'a>],
+) -> std::collections::BTreeSet<&'a str> {
+    fn formula<'a>(model: &'a Model, value: &'a Formula, sorts: &mut Vec<&'a str>) {
+        match value {
+            Formula::Compare(_, left, right) => {
+                expression(model, left, sorts);
+                expression(model, right, sorts);
+            }
+            Formula::Ints(_, left, right) => {
+                for side in [left, right] {
+                    match side {
+                        Int::Count(value) | Int::Value(value) | Int::LocatedValue(value, _) => {
+                            expression(model, value, sorts)
+                        }
+                        Int::Literal(_) => {}
+                    }
+                }
+            }
+            Formula::Mult(_, value) | Formula::Empty(value) | Formula::HasTag(value, _) => {
+                expression(model, value, sorts)
+            }
+            Formula::Not(inner) => formula(model, inner, sorts),
+            Formula::And(parts) => parts.iter().for_each(|part| formula(model, part, sorts)),
+            Formula::Or(left, right) | Formula::Implies(left, right) => {
+                formula(model, left, sorts);
+                formula(model, right, sorts);
+            }
+            Formula::Quantified(_, _, sort, domain, body) => {
+                match domain {
+                    Some(domain) => expression(model, domain, sorts),
+                    None => sorts.push(sort),
+                }
+                formula(model, body, sorts);
+            }
+        }
+    }
+    fn expression<'a>(model: &'a Model, value: &'a Expr, sorts: &mut Vec<&'a str>) {
+        match value {
+            // A value type named as a set is its whole domain.
+            Expr::Name(name) => {
+                if model.relation(name).is_none() && model.is_value(name) {
+                    sorts.push(name);
+                }
+            }
+            Expr::None | Expr::Literal(_) => {}
+            Expr::If(condition, yes, no) => {
+                formula(model, condition, sorts);
+                expression(model, yes, sorts);
+                expression(model, no, sorts);
+            }
+            Expr::Select(_, sort, domain, predicate) => {
+                match domain {
+                    Some(domain) => expression(model, domain, sorts),
+                    None => sorts.push(sort),
+                }
+                formula(model, predicate, sorts);
+            }
+            Expr::Record(_, values) | Expr::Sequence(_, values) | Expr::SetLiteral(values) => {
+                values
+                    .iter()
+                    .for_each(|value| expression(model, value, sorts))
+            }
+            Expr::Binary(_, left, right)
+            | Expr::Sum(_, _, left, right)
+            | Expr::Arith(_, left, right)
+            | Expr::Append(left, right)
+            | Expr::Take(left, right)
+            | Expr::RemoveAt(left, right)
+            | Expr::RemoveAll(left, right)
+            | Expr::ReachableFrom(left, right)
+            | Expr::Index(left, right) => {
+                expression(model, left, sorts);
+                expression(model, right, sorts);
+            }
+            Expr::Count(inner)
+            | Expr::Field(inner, _)
+            | Expr::Tail(inner)
+            | Expr::Keys(inner)
+            | Expr::Closure(inner)
+            | Expr::Length(inner)
+            | Expr::Elements(inner)
+            | Expr::Variant(_, Some(inner))
+            | Expr::Payload(inner, _)
+            | Expr::At(_, inner) => expression(model, inner, sorts),
+            Expr::Variant(_, None) => {}
+        }
+    }
+    let mut sorts: Vec<&str> = Vec::new();
+    for action in &model.actions {
+        sorts.extend(action.params.iter().map(|(_, sort)| sort.as_str()));
+        action
+            .guards
+            .iter()
+            .for_each(|guard| formula(model, guard, &mut sorts));
+        for (_, value) in &action.assignments {
+            expression(model, value, &mut sorts);
+        }
+    }
+    for check in &model.temporal {
+        sorts.extend(check.params.iter().map(|(_, sort)| sort.as_str()));
+        formula(model, &check.formula, &mut sorts);
+        if let Some(trigger) = &check.trigger {
+            formula(model, trigger, &mut sorts);
+        }
+    }
+    for value in model
+        .facts
+        .iter()
+        .chain(&model.init)
+        .chain(model.checks.iter().map(|check| &check.formula))
+        .chain(model.transitions.iter().map(|check| &check.formula))
+    {
+        formula(model, value, &mut sorts);
+    }
+    for (_, value) in &model.derivations {
+        expression(model, value, &mut sorts);
+    }
+    let fixed = fixed_initial_values(model);
+    for relation in &model.relations {
+        let pinned = !relation.var && fixed.contains_key(relation.name.as_str());
+        match &relation.shape {
+            Shape::Unary { sig, .. } if !pinned => sorts.push(sig),
+            Shape::Unary { .. } => {}
+            // `T_r` bounds the multiplicity over every key.
+            Shape::Binary { from, to, .. } => {
+                sorts.push(from);
+                if !pinned {
+                    sorts.push(to);
+                }
+            }
+        }
+    }
+    let mut refined = std::collections::BTreeSet::new();
+    for domain in domains {
+        let ty = domain.kind;
+        let own = matches!(ty, idealis_syntax::ValueType::Record(record) if !record.refinements.is_empty());
+        if own || ty.children().iter().any(|sort| refined.contains(sort)) {
+            refined.insert(ty.name());
+        }
+    }
+    let children: BTreeMap<&str, Vec<&str>> = domains
+        .iter()
+        .map(|domain| (domain.kind.name(), domain.kind.children()))
+        .collect();
+    sorts.extend(refined);
+    let mut listed = std::collections::BTreeSet::new();
+    while let Some(sort) = sorts.pop() {
+        if listed.insert(sort) {
+            sorts.extend(children.get(sort).into_iter().flatten());
+        }
+    }
+    listed
 }
 
 /// A TLA+ module and TLC configuration checking one check of the model.
@@ -994,8 +1158,49 @@ impl Tla<'_> {
         // s_ sorts constrain enumeration and declarations; u_ sorts retain
         // just the integer scope for diagnostics on the attempted successor.
         let mut refined_sorts = std::collections::BTreeSet::new();
+        // Types beyond the materialization limit, which only pinned rels hold
+        // (`tla_supports`). `m_T` tests membership without listing `s_T`.
+        let mut large = std::collections::BTreeSet::new();
+        let member = |large: &std::collections::BTreeSet<&str>, sort: &str, value: &str| {
+            if large.contains(sort) {
+                format!("m_{sort}({value})")
+            } else {
+                format!("{value} \\in s_{sort}")
+            }
+        };
         for value in model.value_domains().expect("checked value types") {
             let ty = value.kind;
+            if !value.enumerable() {
+                let test = match ty {
+                    ValueType::Record(record) if record.fields.is_empty() => "TRUE".to_owned(),
+                    ValueType::Record(record) => record
+                        .fields
+                        .iter()
+                        .map(|(field, sort)| member(&large, sort, &format!("v.f_{field}")))
+                        .collect::<Vec<_>>()
+                        .join(" /\\ "),
+                    ValueType::Sequence(seq) => format!(
+                        "Len(v) =< {} /\\ (\\A i \\in 1..Len(v) : {})",
+                        seq.max,
+                        member(&large, &seq.element, "v[i]")
+                    ),
+                    ValueType::Variant(variant) => variant
+                        .cases
+                        .iter()
+                        .map(|case| match case.payload.as_deref() {
+                            Some(sort) => format!(
+                                "(DOMAIN v = {{\"{0}\"}} /\\ {1})",
+                                case.tag,
+                                member(&large, sort, &format!("v[\"{}\"]", case.tag))
+                            ),
+                            None => format!("v = {}", Self::tagged_value(&case.tag, "\"\"")),
+                        })
+                        .collect::<Vec<_>>()
+                        .join(" \\/ "),
+                };
+                out.push_str(&format!("m_{}(v) == {test}\n", ty.name()));
+                large.insert(ty.name());
+            }
             let children = ty.children();
             let own = match ty {
                 ValueType::Record(record) => record.refinements.as_slice(),
@@ -1118,7 +1323,17 @@ impl Tla<'_> {
                     let (value, _) = self.expression(value, &empty);
                     // Keep the domain restriction even when T_r only checks multiplicity.
                     let name = &relation.name;
-                    format!("r_{name} = {value} /\\ r_{name} \\subseteq D_{name}")
+                    let typed = match &relation.shape {
+                        Shape::Unary { sig, .. } if large.contains(sig.as_str()) => {
+                            format!("(\\A x \\in r_{name} : {})", member(&large, sig, "x"))
+                        }
+                        Shape::Binary { from, to, .. } if large.contains(to.as_str()) => format!(
+                            "(\\A t \\in r_{name} : t[1] \\in s_{from} /\\ {})",
+                            member(&large, to, "t[2]")
+                        ),
+                        _ => format!("r_{name} \\subseteq D_{name}"),
+                    };
+                    format!("r_{name} = {value} /\\ {typed}")
                 } else if let Shape::Unary {
                     sig,
                     mult: Mult::One | Mult::Lone,
