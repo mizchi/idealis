@@ -1,0 +1,26 @@
+// A component with a root model of its own, so the file is checked alone
+// (issue #261). An importer reads only what precedes the first root model.
+export enum Handler = A | B
+
+export model Cap {
+  port read cap: one Nat
+  var count: one Nat
+  init { count = 0 }
+
+  export behavior serve(h: Handler) {
+    guard { count < cap }
+    update { count = count + 1 }
+  }
+
+  invariant WithinCap { count <= cap }
+}
+
+model CapAlone
+rel cap: one Nat
+instance c = Cap
+connect c.cap <- cap
+reachable Full { c.count = cap }
+config single { cap = 1, scope Int = 0..2 }
+
+// Declared only in the root model: not exported.
+enum Local = L

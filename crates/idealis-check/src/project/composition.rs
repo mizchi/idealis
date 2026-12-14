@@ -174,6 +174,24 @@ pub(super) fn model_headers(source: &str) -> Vec<(String, usize)> {
     headers
 }
 
+/// An imported file as the importer reads it (issue #261): what precedes
+/// its first root model, the part that every model of the file shares. The
+/// root models become spaces of the same length, keeping line breaks, so
+/// positions still point at the file. They are checked when the file itself
+/// is, as TLA+ checks a module with its own cfgs, not as part of an importer.
+fn before_root_models(text: String) -> String {
+    let Some(&(_, start)) = model_headers(&text).first() else {
+        return text;
+    };
+    let mut bytes = text.into_bytes();
+    for byte in &mut bytes[start..] {
+        if *byte != b'\n' {
+            *byte = b' ';
+        }
+    }
+    String::from_utf8(bytes).expect("spaces replace whole characters")
+}
+
 /// The first `instance` or `connect` statement that starts before `end`
 /// (issue #248), with its byte offset.
 pub(super) fn wiring_before(source: &str, end: usize) -> Option<(String, usize)> {
@@ -268,13 +286,17 @@ impl Composition {
     }
 
     /// Load a file, or the root from `text` when given: the text of the
-    /// model that `--model` selects (issue #248).
+    /// model that `--model` selects (issue #248). `import { names } from`
+    /// reads only the part before the file's root models (issue #261); a
+    /// bare `import "path"` adds the whole file, which may carry the
+    /// `model` line of the composed model.
     fn load(
         &mut self,
         path: &Path,
         text: Option<String>,
         stack: &mut Vec<PathBuf>,
         root: bool,
+        exports_only: bool,
     ) -> Result<usize, String> {
         let canonical = path
             .canonicalize()
@@ -289,6 +311,11 @@ impl Composition {
             Some(text) => text,
             None => std::fs::read_to_string(path)
                 .map_err(|error| format!("{}: {error}", path.display()))?,
+        };
+        let text = if exports_only {
+            before_root_models(text)
+        } else {
+            text
         };
         let index = self.files.len();
         self.files.push(File {
@@ -340,7 +367,7 @@ impl Composition {
                 "import" => {
                     if tokens.get(index + 1).is_some_and(|t| t.kind == Kind::Text) {
                         let target = directory.join(unquote(text(index + 1)));
-                        let loaded = self.load(&target, None, stack, false)?;
+                        let loaded = self.load(&target, None, stack, false, false)?;
                         let _ = loaded;
                         edits.push((start..end(index + 1), String::new()));
                         index += 2;
@@ -375,7 +402,7 @@ impl Composition {
                         ));
                     }
                     let target = directory.join(unquote(text(cursor + 2)));
-                    let loaded = self.load(&target, None, stack, false)?;
+                    let loaded = self.load(&target, None, stack, false, true)?;
                     for name in names {
                         if !self.files[loaded].exports.contains(&name) {
                             return Err(self.error(
@@ -856,7 +883,7 @@ pub(super) fn lower(path: &Path, text: &str) -> Result<Option<Project>, String> 
         return Ok(None);
     }
     let mut composition = Composition::default();
-    composition.load(path, Some(text.to_owned()), &mut Vec::new(), true)?;
+    composition.load(path, Some(text.to_owned()), &mut Vec::new(), true, false)?;
     let mut namespaces = BTreeMap::new();
     for (namespace, model, at) in &composition.instances {
         if !composition.components.contains_key(model) {

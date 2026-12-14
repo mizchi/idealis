@@ -366,3 +366,35 @@ fn a_composition_model_keeps_its_imports_to_itself() {
         "{verdicts:?}"
     );
 }
+
+#[test]
+fn an_import_reads_the_part_before_the_root_models() {
+    let (code, stdout, stderr) = run(&[&fixture("extends/trace.ideal"), "--checker", "all"]);
+    assert_eq!(code, Some(0), "{stderr}\n{stdout}");
+    let trace = verdicts(&stdout);
+    assert_eq!(verdict(&trace, "", "wide", "TraceDone"), "reachable");
+    assert_eq!(verdict(&trace, "", "narrow", "TraceDone"), "unreachable");
+    assert_eq!(verdict(&trace, "", "narrow", "fc_WithinCap"), "holds");
+    // The imported file is still checked on its own.
+    let (code, stdout, stderr) = run(&[&fixture("extends/cap.ideal")]);
+    assert_eq!(code, Some(0), "{stderr}\n{stdout}");
+    assert_eq!(
+        verdict(&verdicts(&stdout), "", "single", "Full"),
+        "reachable"
+    );
+}
+
+#[test]
+fn a_name_declared_in_an_imported_root_model_is_not_exported() {
+    let path = root()
+        .join("fixtures/models/extends")
+        .join(format!(".local-{}.ideal", std::process::id()));
+    let text = std::fs::read_to_string(fixture("extends/trace.ideal"))
+        .unwrap()
+        .replace("import { Cap, Handler }", "import { Cap, Handler, Local }");
+    std::fs::write(&path, text).unwrap();
+    let (code, stdout, stderr) = run(&[path.to_str().unwrap()]);
+    std::fs::remove_file(&path).unwrap();
+    assert_eq!(code, Some(2), "{stderr}\n{stdout}");
+    assert!(stderr.contains("does not export Local"), "{stderr}");
+}
