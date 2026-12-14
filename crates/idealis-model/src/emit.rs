@@ -70,6 +70,15 @@ pub fn to_alloy(model: &Model) -> String {
     }
     for sig in &model.sigs {
         out.push_str(&format!("sig s_{sig}{} {{}}\n", extends(sig)));
+        // Named members are `one sig`s of their sig, as in Alloy: atoms of
+        // different signatures are never swapped by symmetry breaking (#276).
+        if let Some(members) = model.sig_members.get(sig) {
+            let members: Vec<String> = members.iter().map(|m| format!("e_{m}")).collect();
+            out.push_str(&format!(
+                "one sig {} extends s_{sig} {{}}\n",
+                members.join(", ")
+            ));
+        }
     }
     for (name, members) in &model.enums {
         let members: Vec<String> = members.iter().map(|member| format!("e_{member}")).collect();
@@ -2184,6 +2193,9 @@ impl Tla<'_> {
                     };
                     let phase = if self.after && relation.var { "'" } else { "" };
                     (format!("r_{name}{phase}"), arity)
+                } else if let Some((sig, index)) = self.model.sig_member(name) {
+                    // A named member is its sig's atom at its position (#276).
+                    (format!("{{\"{sig}{index}\"}}"), Arity::Set)
                 } else if let Some(enumeration) = self.model.member(name) {
                     (format!("{{\"{enumeration}.{name}\"}}"), Arity::Set)
                 } else {

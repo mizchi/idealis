@@ -148,6 +148,10 @@ impl<'a> Universe<'a> {
         let mut members = BTreeMap::new();
         for sig in &model.sigs {
             let size = model.scope.sizes[sig] as u16;
+            // Named members are the sig's first atoms (#276).
+            for (index, member) in model.sig_members.get(sig).into_iter().flatten().enumerate() {
+                members.insert(member.as_str(), Atom::Id(next + index as u16));
+            }
             sorts.insert(sig.as_str(), (next..next + size).map(Atom::Id).collect());
             next += size;
         }

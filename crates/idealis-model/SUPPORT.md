@@ -11,6 +11,7 @@
 - [x] `term "id" for 宣言名` は用語 ID を個体型・状態・固定関係・操作・性質に結び付ける。宣言名は型検査し、プロジェクトの辞書との照合は idealis-check が行う。[辞書の CLI テスト](../idealis-check/tests/dictionary.rs)
 - [x] `data Amount = Nat` は名前付きの値を定義し、`Amount(1)` と `.value` を使う。フィールド付きの `data` も既存のレコード表現に落とす。[支払申請のモデル](../../examples/model-patterns/payment-data/payment.ideal)
 - [x] `data ... where` は、値自身の数値フィールドと整数リテラル、または二つの数値フィールドの比較を連言で指定する。参照評価器と Rust・TypeScript・Go・MoonBit の生成デコーダーで適用する。`scope` は有限探索の設定。TLA+ では絞り込んだ値域を使い、保存時の述語違反と整数スコープ逸脱を区別する。Alloy への変換は対象外。JSON Schema は構造を記述し、フィールド間の比較はデコーダーが検査する。[回帰試験](../idealis-check/tests/data_types.rs)
+- [x] sig の名前付きの個体（`sig Handler { H1, H2 }`）は sig の先頭の個体の別名。TLA+ では `{"Handler0"}`、Alloy では `one sig e_H1, e_H2 extends s_Handler` に写す。SAT の対称性の削減は名前付きの個体を入れ替えない（#276）。[回帰試験](../idealis-check/tests/named_members.rs)
 - [x] `enum Name = A | B`: 名前の付いた、ちょうど1つずつのatom。scopeを書かず、sigと同じく量化と関係の型に使う（0093）。
 - [x] `fact`（varを参照しない設定の制約）、`init`、引数付きの`action`。actionは連言で、`v' = 式`の代入は1つのvarに1回まで、右辺と条件にprimeを書けない。代入しないvarと`rel`は変わらない（0091）。
 - [x] TLA+ 変換では、`fact` の静的関係と `init` の状態変数について、無条件の等式や空集合条件から初期値を直接束縛する。値の領域・多重度と元の条件も検査する。関係に依存する値や論理和の制約では従来の列挙を使う。

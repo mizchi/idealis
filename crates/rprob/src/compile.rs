@@ -756,6 +756,15 @@ impl<'m> Compiler<'m> {
         };
         for name in &model.sigs {
             let atoms = compiler.allocate(model.scope.sizes[name])?;
+            // Named members are the sig's first atoms (#276).
+            if let Some(members) = model.sig_members.get(name) {
+                compiler.members.extend(
+                    members
+                        .iter()
+                        .map(String::as_str)
+                        .zip(atoms.iter().copied()),
+                );
+            }
             compiler.sorts.insert(name, atoms);
         }
         for (name, members) in &model.enums {
