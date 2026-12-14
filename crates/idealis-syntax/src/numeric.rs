@@ -227,6 +227,7 @@ impl<'a> Arithmetic<'a> {
             }
             Expr::Select(_, _, Some(domain), _) => self.cardinality_bound(domain),
             Expr::SetLiteral(items) => items.len() as i128,
+            Expr::Call(..) => unreachable!("calls are removed by type checking"),
             Expr::Closure(_) => (crate::syntax::atoms(self.model) as i128).pow(2).min(MAX),
             Expr::Literal(_)
             | Expr::Count(_)
@@ -363,6 +364,7 @@ impl<'a> Arithmetic<'a> {
                     self.expression(item)?;
                 }
             }
+            Expr::Call(..) => unreachable!("calls are removed by type checking"),
             Expr::Sum(name, sort, domain, body) => {
                 self.expression(domain)?;
                 self.binder(name, sort, Some(domain))?.expression(body)?;

@@ -544,7 +544,8 @@ fn is_pair(model: &Model, expression: &Expr, scope: &AlloyScope) -> bool {
         | Expr::Index(..)
         | Expr::Variant(..)
         | Expr::Payload(..)
-        | Expr::SetLiteral(_) => false,
+        | Expr::SetLiteral(_)
+        | Expr::Call(..) => false,
     }
 }
 
@@ -604,6 +605,7 @@ fn alloy_as(model: &Model, expression: &Expr, scope: &AlloyScope, pair: bool) ->
 fn alloy_expression(model: &Model, expression: &Expr, scope: &AlloyScope) -> String {
     match expression {
         Expr::SetLiteral(_) => unreachable!("set literals are removed by type checking"),
+        Expr::Call(..) => unreachable!("calls are removed by type checking"),
         Expr::Select(variable, sort, domain, predicate) => {
             let domain = domain.as_deref().map_or_else(
                 || format!("s_{sort}"),
@@ -881,11 +883,12 @@ fn tla_listed_sorts<'a>(
                 }
                 formula(model, predicate, sorts);
             }
-            Expr::Record(_, values) | Expr::Sequence(_, values) | Expr::SetLiteral(values) => {
-                values
-                    .iter()
-                    .for_each(|value| expression(model, value, sorts))
-            }
+            Expr::Record(_, values)
+            | Expr::Sequence(_, values)
+            | Expr::SetLiteral(values)
+            | Expr::Call(_, values) => values
+                .iter()
+                .for_each(|value| expression(model, value, sorts)),
             Expr::Binary(_, left, right)
             | Expr::Sum(_, _, left, right)
             | Expr::Arith(_, left, right)
@@ -2041,6 +2044,7 @@ impl Tla<'_> {
         }
         match expression {
             Expr::SetLiteral(_) => unreachable!("set literals are removed by type checking"),
+            Expr::Call(..) => unreachable!("calls are removed by type checking"),
             Expr::Closure(edges) => {
                 let (edges, _) = self.expression(edges, scope);
                 let id = self.next();

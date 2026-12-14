@@ -1,0 +1,47 @@
+// select.ideal with every call of unpaid and mixed written out by hand.
+model Billing
+enum Month = Jan | Feb | Mar
+rel before: Month -> set Month
+fact { before = Feb -> Jan + Mar -> Jan + Mar -> Feb }
+var published: set Month
+var paid: set Month
+init { no published, no paid }
+
+behavior publish(m: Month) {
+  guard { m not in published }
+  update { published = published + m }
+}
+behavior pay(m: Month) {
+  guard {
+    m in published,
+    m not in paid,
+    no select(k: Month | k in m.before and k in published and k not in paid)
+  }
+  update { paid = paid + m }
+}
+behavior settle(m: Month) {
+  guard {
+    m in published,
+    some select(k: Month | k in m.before and k in published and k not in paid)
+  }
+  update {
+    paid = paid + select(k: Month | k in m.before and k in published and k not in paid)
+  }
+}
+
+invariant PaidInOrder expect violated {
+  all m: Month | m in paid
+    implies no select(k: Month | k in m.before and k in published and k not in paid)
+}
+reachable Mixed {
+  some m: Month | bool {
+    some select(k: Month | k in m.before and k in published and k not in paid),
+    some (m.before & paid)
+  }
+}
+invariant NeverMixed expect violated {
+  all m: Month | not bool {
+    some select(k: Month | k in m.before and k in published and k not in paid),
+    some (m.before & paid)
+  }
+}
