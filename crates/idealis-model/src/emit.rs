@@ -223,7 +223,7 @@ pub fn to_alloy(model: &Model) -> String {
         ])
         .collect();
     // A deadlock property has no Alloy command: a trace of at most `steps`
-    // states does not say whether its last state enables a behavior.
+    // transitions does not say whether its last state enables a behavior.
     for check in model
         .checks
         .iter()

@@ -176,3 +176,40 @@ fn sat_accepts_at_most_31_steps() {
         "Alloy steps must be in 1..=31"
     );
 }
+
+/// A deadlock at depth k, the bound itself, is answered only by a complete
+/// search: SAT declines deadlock properties, and no checker answers one
+/// within `steps`, since the last level's behaviors are not examined.
+#[test]
+fn a_deadlock_at_the_bound_gets_no_bounded_answer() {
+    for k in 1..=3 {
+        let source = format!(
+            "model C\n\
+             sig W\n\
+             var done: set W\n\
+             init {{ no done }}\n\
+             behavior go(w: W) {{ guard {{ w not in done }} update {{ done = done + w }} }}\n\
+             deadlock Stuck\n\
+             scope W = {k}, steps = {k}\n"
+        );
+        let model = idealis_model::parse(&source).unwrap();
+        for checker in ["reference", "explicit", "rprob"] {
+            let answer = ask(&model, "Stuck", checker);
+            assert_eq!(
+                (answer.verdict.clone(), answer.coverage, answer.depth),
+                (Verdict::Violated, Coverage::Complete, Some(k)),
+                "{checker} k = {k}: {answer:?}"
+            );
+        }
+        let declined = idealis_check::check(
+            &model,
+            "Stuck",
+            &Selection::Named("sat".into()),
+            Budget::default(),
+        );
+        assert!(
+            matches!(&declined, Err(error) if format!("{error:?}").contains("deadlock")),
+            "k = {k}: {declined:?}"
+        );
+    }
+}
