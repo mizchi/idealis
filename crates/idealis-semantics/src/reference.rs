@@ -670,6 +670,27 @@ impl Universe<'_> {
                     Arith::Mul => left * right,
                 }))
             }
+            // The checked model bounds the range's size (#267).
+            Expr::Range(low, high) => {
+                let (low, high) = (
+                    self.int(&self.expression(low, scene)),
+                    self.int(&self.expression(high, scene)),
+                );
+                (low..=high).map(|value| vec![Atom::Int(value)]).collect()
+            }
+            Expr::Extremum(extremum, set) => {
+                let values = self.expression(set, scene).into_iter().map(|tuple| {
+                    let [Atom::Int(value)] = tuple.as_slice() else {
+                        unreachable!("a set of integers by the checker")
+                    };
+                    *value
+                });
+                let value = match extremum {
+                    idealis_syntax::Extremum::Max => values.max(),
+                    idealis_syntax::Extremum::Min => values.min(),
+                };
+                value.map_or_else(Value::new, |value| singleton(Atom::Int(value)))
+            }
             Expr::Sequence(_, items) => singleton(Atom::Sequence(
                 items.iter().map(|item| self.scalar(item, scene)).collect(),
             )),
@@ -1068,7 +1089,7 @@ fn formula_bindings(universe: &Universe<'_>, formula: &Formula) -> u128 {
             .as_deref()
             .map_or(0, |domain| expression_bindings(universe, domain))
             .saturating_add(
-                (universe.size(sort) as u128)
+                binder_size(universe, sort, domain.as_deref())
                     .saturating_mul(formula_bindings(universe, body).max(1)),
             ),
     }
@@ -1083,18 +1104,20 @@ fn expression_bindings(universe: &Universe<'_>, expression: &Expr) -> u128 {
         Expr::Name(_) | Expr::None | Expr::Literal(_) => 0,
         Expr::Select(_, sort, domain, predicate) => {
             domain.as_deref().map_or(0, expr).saturating_add(
-                (universe.size(sort) as u128)
+                binder_size(universe, sort, domain.as_deref())
                     .saturating_mul(formula_bindings(universe, predicate).max(1)),
             )
         }
         // The domain is evaluated once; the body once per atom of its sort.
-        Expr::Sum(_, sort, domain, body) => expr(domain)
-            .saturating_add((universe.size(sort) as u128).saturating_mul(expr(body).max(1))),
+        Expr::Sum(_, sort, domain, body) => expr(domain).saturating_add(
+            binder_size(universe, sort, Some(domain)).saturating_mul(expr(body).max(1)),
+        ),
         Expr::If(condition, then, otherwise) => formula_bindings(universe, condition)
             .saturating_add(expr(then))
             .saturating_add(expr(otherwise)),
         Expr::Binary(_, left, right)
         | Expr::Arith(_, left, right)
+        | Expr::Range(left, right)
         | Expr::Append(left, right)
         | Expr::Take(left, right)
         | Expr::RemoveAt(left, right)
@@ -1102,6 +1125,7 @@ fn expression_bindings(universe: &Universe<'_>, expression: &Expr) -> u128 {
         | Expr::ReachableFrom(left, right)
         | Expr::Index(left, right) => expr(left).saturating_add(expr(right)),
         Expr::Count(inner)
+        | Expr::Extremum(_, inner)
         | Expr::Tail(inner)
         | Expr::Keys(inner)
         | Expr::Closure(inner)
@@ -1114,6 +1138,20 @@ fn expression_bindings(universe: &Universe<'_>, expression: &Expr) -> u128 {
             .iter()
             .fold(0, |sum, field| sum.saturating_add(expr(field))),
         Expr::Variant(_, payload) => payload.as_deref().map_or(0, expr),
+    }
+}
+
+/// How many values a binder takes: the atoms of its sort, or the integers
+/// of a range with literal ends, which may reach past the scope (#267).
+fn binder_size(universe: &Universe<'_>, sort: &str, domain: Option<&Expr>) -> u128 {
+    match domain {
+        Some(Expr::Range(low, high)) => match (low.as_ref(), high.as_ref()) {
+            (Expr::Literal(low), Expr::Literal(high)) => {
+                u128::try_from(i128::from(*high) - i128::from(*low) + 1).unwrap_or(0)
+            }
+            _ => universe.size(sort) as u128,
+        },
+        _ => universe.size(sort) as u128,
     }
 }
 

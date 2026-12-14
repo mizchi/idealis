@@ -11,6 +11,16 @@ pub(crate) fn validate_binding(model: &Model, expression: &Expr) -> Result<(), E
     Arithmetic::new(model, i64::MIN..=i64::MAX).expression(expression)
 }
 
+/// The range of one integer expression read outside any binder, where a
+/// name ranges over the integer scope; `None` past the `i64` range. A
+/// checker whose bound variables stay within the scope can use it to tell
+/// whether a value may leave the scope (#267).
+pub fn integer_bounds(model: &Model, expression: &Expr) -> Option<(i128, i128)> {
+    Arithmetic::new(model, i64::MIN..=i64::MAX)
+        .bounds(expression)
+        .ok()
+}
+
 pub fn validate(model: &Model, limits: RangeInclusive<i64>) -> Result<(), Error> {
     let check = Arithmetic::new(model, limits);
     if let Some((lo, hi)) = model.scope.ints {
@@ -89,8 +99,12 @@ impl<'a> Arithmetic<'a> {
         };
         Ok(match domain {
             Expr::None => None,
-            Expr::At(_, inner) | Expr::Select(_, _, Some(inner), _) => {
+            Expr::At(_, inner) | Expr::Select(_, _, Some(inner), _) | Expr::Extremum(_, inner) => {
                 self.element_bounds(inner)?
+            }
+            Expr::Range(low, high) => {
+                let ((low, _), (_, high)) = (self.bounds(low)?, self.bounds(high)?);
+                (low <= high).then_some((low, high))
             }
             Expr::SetLiteral(items) => {
                 let mut range = None;
@@ -157,6 +171,7 @@ impl<'a> Arithmetic<'a> {
                 self.distinct_bound(inner, sort)
             }
             Expr::SetLiteral(items) => items.len() as i128,
+            Expr::Range(low, high) => self.range_size(low, high).unwrap_or(i128::MAX),
             Expr::If(_, yes, no) => self
                 .distinct_bound(yes, sort)
                 .max(self.distinct_bound(no, sort)),
@@ -172,6 +187,7 @@ impl<'a> Arithmetic<'a> {
             Expr::Literal(_)
             | Expr::Count(_)
             | Expr::Arith(..)
+            | Expr::Extremum(..)
             | Expr::Sum(..)
             | Expr::Length(_)
             | Expr::Record(..)
@@ -227,10 +243,12 @@ impl<'a> Arithmetic<'a> {
             }
             Expr::Select(_, _, Some(domain), _) => self.cardinality_bound(domain),
             Expr::SetLiteral(items) => items.len() as i128,
+            Expr::Range(low, high) => self.range_size(low, high).map_or(MAX, |size| size.min(MAX)),
             Expr::Closure(_) => (crate::syntax::atoms(self.model) as i128).pow(2).min(MAX),
             Expr::Literal(_)
             | Expr::Count(_)
             | Expr::Arith(..)
+            | Expr::Extremum(..)
             | Expr::Sum(..)
             | Expr::Record(..)
             | Expr::Sequence(..)
@@ -275,6 +293,12 @@ impl<'a> Arithmetic<'a> {
                     .map(|domain| domain.size as i128)
             })
             .unwrap_or(crate::syntax::atoms(self.model) as i128)
+    }
+
+    /// At most how many integers `low..high` holds (#267).
+    fn range_size(&self, low: &Expr, high: &Expr) -> Result<i128, Error> {
+        let ((low, _), (_, high)) = (self.bounds(low)?, self.bounds(high)?);
+        Ok((high - low + 1).max(0))
     }
 
     fn length_bound(&self, expr: &Expr) -> i128 {
@@ -331,6 +355,8 @@ impl<'a> Arithmetic<'a> {
                 };
                 ((bindings * lo).min(0), (bindings * hi).max(0))
             }
+            // An element of the set, or none.
+            Expr::Extremum(_, set) => self.element_bounds(set)?.unwrap_or((0, 0)),
             expression if let Some(range) = self.bound_range(expression) => range,
             _ => {
                 let (lo, hi) = self.model.scope.ints.unwrap_or((i64::MIN, i64::MAX));
@@ -371,6 +397,23 @@ impl<'a> Arithmetic<'a> {
             Expr::Arith(_, left, right) => {
                 self.expression(left)?;
                 self.expression(right)?;
+                self.bounds(expression)?;
+            }
+            // Every checker that lists a range's elements (the reference
+            // evaluator binds them one by one) stays within the size of
+            // the widest integer scope.
+            Expr::Range(low, high) => {
+                self.expression(low)?;
+                self.expression(high)?;
+                if self.range_size(low, high)? > i128::from(crate::syntax::MAX_INT_SCOPE) {
+                    return Err(Error::kind(format!(
+                        "a range may hold more than {} integers",
+                        crate::syntax::MAX_INT_SCOPE
+                    )));
+                }
+            }
+            Expr::Extremum(_, set) => {
+                self.expression(set)?;
                 self.bounds(expression)?;
             }
             Expr::Binary(_, left, right)

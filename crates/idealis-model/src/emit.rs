@@ -544,7 +544,9 @@ fn is_pair(model: &Model, expression: &Expr, scope: &AlloyScope) -> bool {
         | Expr::Index(..)
         | Expr::Variant(..)
         | Expr::Payload(..)
-        | Expr::SetLiteral(_) => false,
+        | Expr::SetLiteral(_)
+        | Expr::Range(..)
+        | Expr::Extremum(..) => false,
     }
 }
 
@@ -684,7 +686,9 @@ fn alloy_expression(model: &Model, expression: &Expr, scope: &AlloyScope) -> Str
         | Expr::Elements(_)
         | Expr::Index(..)
         | Expr::Variant(..)
-        | Expr::Payload(..) => {
+        | Expr::Payload(..)
+        | Expr::Range(..)
+        | Expr::Extremum(..) => {
             unreachable!("{VALUES}")
         }
     }
@@ -889,6 +893,7 @@ fn tla_listed_sorts<'a>(
             Expr::Binary(_, left, right)
             | Expr::Sum(_, _, left, right)
             | Expr::Arith(_, left, right)
+            | Expr::Range(left, right)
             | Expr::Append(left, right)
             | Expr::Take(left, right)
             | Expr::RemoveAt(left, right)
@@ -907,6 +912,7 @@ fn tla_listed_sorts<'a>(
             | Expr::Elements(inner)
             | Expr::Variant(_, Some(inner))
             | Expr::Payload(inner, _)
+            | Expr::Extremum(_, inner)
             | Expr::At(_, inner) => expression(model, inner, sorts),
             Expr::Variant(_, None) => {}
         }
@@ -1837,7 +1843,7 @@ impl Tla<'_> {
             Expr::Select(variable, sort, domain, predicate) => {
                 let domain = match domain {
                     Some(domain) => self.expression(domain, scope).0,
-                    None => format!("s_{sort}"),
+                    None => self.sort_set(sort),
                 };
                 let mut inner = scope.clone();
                 inner.insert(variable.clone(), format!("{{v_{variable}}}"));
@@ -1937,6 +1943,34 @@ impl Tla<'_> {
                 };
                 (
                     pairwise(&format!("x{id} {symbol} y{id}"), &left, &right, id),
+                    Arity::Set,
+                )
+            }
+            // Both ends are sets of one integer (#267).
+            Expr::Range(low, high) => {
+                let id = self.next();
+                let (low, _) = self.expression(low, scope);
+                let (high, _) = self.expression(high, scope);
+                (
+                    format!(
+                        "(UNION {})",
+                        pairwise(&format!("x{id}..y{id}"), &low, &high, id)
+                    ),
+                    Arity::Set,
+                )
+            }
+            // The element no other exceeds: one, or none of an empty set.
+            Expr::Extremum(extremum, set) => {
+                let id = self.next();
+                let (set, _) = self.expression(set, scope);
+                let order = match extremum {
+                    idealis_syntax::Extremum::Max => "=<",
+                    idealis_syntax::Extremum::Min => ">=",
+                };
+                (
+                    format!(
+                        "(LET set{id} == {set} IN {{m{id} \\in set{id} : \\A w{id} \\in set{id} : w{id} {order} m{id}}})"
+                    ),
                     Arity::Set,
                 )
             }
@@ -2143,6 +2177,16 @@ impl Tla<'_> {
             }
         }
     }
+    /// The set a binder ranges over without a bounding expression: a sort,
+    /// or the scope's integers for `Int` and `Nat`.
+    fn sort_set(&self, sort: &str) -> String {
+        if sort == NAT {
+            let (low, high) = self.model.scope.ints.expect("validated Nat binder");
+            format!("({}..{high})", low.max(0))
+        } else {
+            format!("s_{sort}")
+        }
+    }
     fn formula(&mut self, formula: &Formula, scope: &BTreeMap<String, String>) -> String {
         match formula {
             Formula::Compare(operator, left, right) => {
@@ -2223,14 +2267,7 @@ impl Tla<'_> {
                     Quantifier::All => "\\A",
                     Quantifier::Some => "\\E",
                 };
-                let domain = if let Some(domain) = domain {
-                    domain
-                } else if sig == NAT {
-                    let (low, high) = self.model.scope.ints.expect("validated Nat quantifier");
-                    format!("({}..{high})", low.max(0))
-                } else {
-                    format!("s_{sig}")
-                };
+                let domain = domain.unwrap_or_else(|| self.sort_set(sig));
                 format!(
                     "({symbol} v_{variable} \\in {domain} : {})",
                     self.formula(body, &inner)

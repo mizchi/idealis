@@ -4,8 +4,8 @@ use crate::{
     indexed_sets, sequences, sparse, temporal, values,
 };
 use idealis_syntax::{
-    Arith, Compare, Expr, Formula, Int, IntCompare, Model, Mult, Phase, Quantifier, SetOp, Shape,
-    ValueType,
+    Arith, Compare, Expr, Extremum, Formula, Int, IntCompare, Model, Mult, Phase, Quantifier,
+    SetOp, Shape, ValueType,
 };
 use std::{
     cell::{Cell, RefCell},
@@ -16,6 +16,10 @@ use std::{
 const MAX_TUPLES: usize = 20;
 const MAX_ACTION_PARAMETERS: usize = 128;
 const MAX_LOWERED_NODES: usize = 1_000_000;
+/// Variables of the selections that lower ranges and `max` / `min` (#267).
+const RANGE_ELEMENT: &str = "range element";
+const EXTREMUM_ELEMENT: &str = "extremum element";
+const EXTREMUM_OTHER: &str = "extremum other";
 
 fn indexed_expression() -> Unsupported {
     Unsupported::new("indexed values require scalar slots and supported scalar expressions")
@@ -1663,6 +1667,19 @@ impl<'m> Compiler<'m> {
                     .collect::<Result<_, Unsupported>>()?;
                 Ok((Width::Unary, Term::Select(choices), support))
             }
+            Expr::Range(low, high) => {
+                let select = self.range_selection(low, high)?;
+                self.lower_term(&select, bound, after)
+            }
+            Expr::Extremum(extremum, set) => {
+                if self.computed_integers(set) {
+                    return Err(Unsupported::new(
+                        "the set of max or min may hold integers outside the integer scope",
+                    ));
+                }
+                let select = Self::extremum_selection(*extremum, set);
+                self.lower_term(&select, bound, after)
+            }
             Expr::At(phase, child) => self.lower_term(child, bound, *phase == Phase::After),
             Expr::Sequence(..)
             | Expr::Append(..)
@@ -2477,6 +2494,7 @@ impl<'m> Compiler<'m> {
             | Expr::Field(..)
             | Expr::Payload(..)
             | Expr::Index(..)
+            | Expr::Extremum(..)
                 if let Some(integers) = self.integers =>
             {
                 Number::Stored(Box::new(self.term(expr, bound, after)?.1), integers)
@@ -2746,6 +2764,78 @@ impl<'m> Compiler<'m> {
             )));
         }
         Ok(())
+    }
+
+    /// `low..high` as the selection of the scope's integers between its
+    /// ends (#267). Integers outside the scope have no bit, so a range
+    /// that may reach past the scope is refused rather than truncated.
+    /// Bound variables hold integers of the scope here, since binder
+    /// domains that may leave it are refused (`enumerable_domain`).
+    fn range_selection(&self, low: &Expr, high: &Expr) -> Result<Expr, Unsupported> {
+        let within = match (
+            self.model.scope.ints,
+            idealis_syntax::integer_bounds(self.model, low),
+            idealis_syntax::integer_bounds(self.model, high),
+        ) {
+            (Some((first, last)), Some((lowest, _)), Some((_, highest))) => {
+                lowest >= i128::from(first) && highest <= i128::from(last)
+            }
+            _ => false,
+        };
+        if !within {
+            return Err(Unsupported::new(
+                "a range may hold integers outside the integer scope",
+            ));
+        }
+        // The synthetic name cannot be written in a model, so the ends
+        // never read it.
+        let element = || Int::Value(Expr::Name(RANGE_ELEMENT.to_owned()));
+        Ok(Expr::Select(
+            RANGE_ELEMENT.to_owned(),
+            idealis_syntax::INT.to_owned(),
+            None,
+            Box::new(Formula::And(vec![
+                Formula::Ints(IntCompare::LessEqual, Int::Value(low.clone()), element()),
+                Formula::Ints(IntCompare::LessEqual, element(), Int::Value(high.clone())),
+            ])),
+        ))
+    }
+
+    /// `max(S)` as `{v in Int : v in S and all w: Int | w in S implies
+    /// w <= v}`, and `min(S)` with the order reversed (#267). The scope
+    /// holds every element of a set stored as bits.
+    fn extremum_selection(extremum: Extremum, set: &Expr) -> Expr {
+        let name = |name: &str| Expr::Name(name.to_owned());
+        let (smaller, larger) = match extremum {
+            Extremum::Max => (EXTREMUM_OTHER, EXTREMUM_ELEMENT),
+            Extremum::Min => (EXTREMUM_ELEMENT, EXTREMUM_OTHER),
+        };
+        Expr::Select(
+            EXTREMUM_ELEMENT.to_owned(),
+            idealis_syntax::INT.to_owned(),
+            None,
+            Box::new(Formula::And(vec![
+                Formula::Compare(Compare::In, name(EXTREMUM_ELEMENT), set.clone()),
+                Formula::Quantified(
+                    Quantifier::All,
+                    EXTREMUM_OTHER.to_owned(),
+                    idealis_syntax::INT.to_owned(),
+                    None,
+                    Box::new(Formula::Implies(
+                        Box::new(Formula::Compare(
+                            Compare::In,
+                            name(EXTREMUM_OTHER),
+                            set.clone(),
+                        )),
+                        Box::new(Formula::Ints(
+                            IntCompare::LessEqual,
+                            Int::Value(name(smaller)),
+                            Int::Value(name(larger)),
+                        )),
+                    )),
+                ),
+            ])),
+        )
     }
 
     /// Whether the bound variable is in the set expression bounding it
