@@ -79,10 +79,18 @@ pub fn state_impact(path: &str, state: &str) -> Result<StateImpact, String> {
     let checks = model
         .checks
         .iter()
-        .filter_map(|property| check(&property.name, BTreeSet::new()))
+        .filter_map(|property| {
+            // Whether a state is stuck depends on every guard (issue #272).
+            let via_actions = if property.kind == idealis_model::CheckKind::Deadlock {
+                affected.iter().map(|&action| action.to_owned()).collect()
+            } else {
+                BTreeSet::new()
+            };
+            check(&property.name, via_actions)
+        })
         .chain(model.transitions.iter().filter_map(|property| {
             let via_actions = property
-                .action
+                .actions
                 .iter()
                 .filter(|action| affected.contains(action.as_str()))
                 .cloned()

@@ -157,6 +157,9 @@ fn candidates<'m>(
         (_, Some(CheckKind::Reachable), _) => Err(ExampleError::Unsupported(format!(
             "{target}: a reachable property has no examples; use a witness"
         ))),
+        (_, Some(CheckKind::Deadlock), _) => Err(ExampleError::Unsupported(format!(
+            "{target}: a deadlock property has no examples; use a witness"
+        ))),
         (None, Some(CheckKind::Invariant), _) => Ok(model
             .checks
             .iter()
@@ -168,17 +171,17 @@ fn candidates<'m>(
         }
         (None, None, Some(_)) => Err(invalid("a transition is judged on a step")),
         (Some(step), None, Some(check)) => {
-            if check.action.as_deref().is_some_and(|on| on != step.action) {
+            if !check.judges(step.action) {
                 return Err(invalid(&format!(
                     "the step is {}, the transition is on {}",
                     step.action,
-                    check.action.as_deref().unwrap_or_default()
+                    check.actions.join(" | ")
                 )));
             }
             Ok(model
                 .transitions
                 .iter()
-                .filter(|check| check.action.as_deref().is_none_or(|on| on == step.action))
+                .filter(|check| check.judges(step.action))
                 .map(|check| (check.name.as_str(), &check.formula))
                 .collect())
         }

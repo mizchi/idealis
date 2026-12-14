@@ -54,8 +54,10 @@ impl Checker for Reference {
 
 /// The model's depth bound for a state or transition question (issue #246).
 /// Temporal properties need whole runs, so a prefix answers nothing for them.
+/// Nor does it for a deadlock property: the states of the last level are not
+/// searched for enabled steps.
 fn depth_bound(model: &idealis_model::Model, question: &Question) -> Option<usize> {
-    if question.kind == Kind::Temporal {
+    if matches!(question.kind, Kind::Temporal | Kind::Deadlock) {
         None
     } else {
         model.scope.steps
@@ -374,10 +376,16 @@ impl Explicit {
         };
         let found = result.violation.is_some();
         let mut verdict = match (result.status.as_str(), found, question.kind) {
-            (_, true, Kind::Invariant | Kind::Temporal | Kind::Transition) => Verdict::Violated,
+            (_, true, Kind::Invariant | Kind::Temporal | Kind::Transition | Kind::Deadlock) => {
+                Verdict::Violated
+            }
             (_, true, Kind::Reachable) => Verdict::Reachable,
             ("empty", _, _) => Verdict::Empty,
-            ("complete", _, Kind::Invariant | Kind::Temporal | Kind::Transition) => Verdict::Holds,
+            (
+                "complete",
+                _,
+                Kind::Invariant | Kind::Temporal | Kind::Transition | Kind::Deadlock,
+            ) => Verdict::Holds,
             ("complete", _, Kind::Reachable) => Verdict::Unreachable,
             _ => Verdict::Unknown,
         };
@@ -511,6 +519,9 @@ impl Checker for Sat {
         if question.kind == Kind::Temporal {
             return Support::No("the SAT lowering does not compile temporal properties".into());
         }
+        if question.kind == Kind::Deadlock {
+            return Support::No("the SAT lowering does not compile deadlock properties".into());
+        }
         let transitions = idealis_model::alloy_transition_supports(model);
         let emit_transitions = transitions.is_ok();
         let support = if question.kind == Kind::Transition {
@@ -527,6 +538,7 @@ impl Checker for Sat {
         let counts = ralloy::DeclarationCounts {
             signatures: 1
                 + model.sigs.len()
+                + model.sig_members.values().map(Vec::len).sum::<usize>()
                 + model.sums.len()
                 + model
                     .enums
@@ -536,7 +548,11 @@ impl Checker for Sat {
             fields: model.relations.len(),
             predicates_and_assertions: model.actions.len(),
             commands: 1
-                + model.checks.len()
+                + model
+                    .checks
+                    .iter()
+                    .filter(|check| check.kind != idealis_model::CheckKind::Deadlock)
+                    .count()
                 + if emit_transitions {
                     model.transitions.len()
                 } else {

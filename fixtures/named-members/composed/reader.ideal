@@ -1,0 +1,14 @@
+import { Handler } from "./types.ideal"
+
+// Reads each handler once; H1 always reads first.
+export model Reader {
+  var read: set Handler
+  init { no read }
+
+  export behavior readOne(h: Handler) {
+    guard { h not in read, h = H1 or H1 in read }
+    update { read = read + h }
+  }
+
+  invariant H1Leads { some read implies H1 in read }
+}

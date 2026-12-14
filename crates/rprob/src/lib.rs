@@ -208,6 +208,9 @@ impl ActiveAction<'_> {
 struct Check {
     name: String,
     expects_true: bool,
+    /// `deadlock Name unless { predicate }` (issue #272): violated by a
+    /// state in which no action's guard holds and the predicate is false.
+    deadlock: bool,
     predicate: Predicate,
 }
 
@@ -420,6 +423,10 @@ impl Compiled {
                 if steps.is_some_and(|steps| depth >= steps) {
                     continue;
                 }
+                // Whether some action's guard holds here, for a deadlock
+                // property: a step to an invalid or out-of-scope state
+                // counts, as in the reference evaluator.
+                let mut has_exit = false;
                 let mut enqueue = |next: &[u64],
                                    scoped: &[(usize, Predicate)],
                                    call,
@@ -467,6 +474,7 @@ impl Compiled {
                         let state = state[0];
                         let mut eligible = toggle.mask & if toggle.set { !state } else { state };
                         *action_enabled |= eligible != 0;
+                        has_exit |= eligible != 0;
                         while eligible != 0 {
                             let remaining_bits = eligible & (eligible - 1);
                             enqueue(
@@ -494,6 +502,7 @@ impl Compiled {
                                 Step::Disabled => return,
                                 Step::ScopeExit => {
                                     *action_enabled = true;
+                                    has_exit = true;
                                     remember(&mut escaped, depth + 1);
                                     if TRACE {
                                         search.record(
@@ -508,6 +517,7 @@ impl Compiled {
                                 }
                                 Step::Invalid => {
                                     *action_enabled = true;
+                                    has_exit = true;
                                     remember(&mut broken, depth + 1);
                                     if TRACE {
                                         search.record(
@@ -520,7 +530,10 @@ impl Compiled {
                                     }
                                     return;
                                 }
-                                Step::Admitted => *action_enabled = true,
+                                Step::Admitted => {
+                                    *action_enabled = true;
+                                    has_exit = true;
+                                }
                             }
                             enqueue(&next, scoped, call, env, search);
                         };
@@ -568,6 +581,19 @@ impl Compiled {
                         try_step(action, scoped, call, env);
                     }
                 }
+                if !has_exit {
+                    stuck(&self.checks, &mut witnesses, depth, env, |index| {
+                        if TRACE {
+                            search.record(
+                                witness::Target::State(index),
+                                depth,
+                                config,
+                                state,
+                                None,
+                            );
+                        }
+                    });
+                }
             }
         }
 
@@ -579,14 +605,17 @@ impl Compiled {
         let verdicts = self
             .checks
             .iter()
-            .map(|check| (&check.name, check.expects_true))
-            .chain(self.transitions.iter().map(|name| (name, false)))
+            .map(|check| (&check.name, check.expects_true, check.deadlock))
+            .chain(self.transitions.iter().map(|name| (name, false, false)))
             .zip(witnesses.into_iter().chain(transition_witnesses))
-            .map(|((name, expects_true), depth)| {
+            .map(|((name, expects_true, deadlock), depth)| {
                 let outcome = match (depth, expects_true, coverage) {
                     (Some(depth), true, _) => Outcome::Reachable { depth },
                     (Some(depth), false, _) => Outcome::Violated { depth },
                     (None, true, Outcome::Holds) => Outcome::Unreachable,
+                    // The states of the last level within `steps` are not
+                    // examined for enabled steps.
+                    (None, _, Outcome::Holds) if deadlock && steps.is_some() => Outcome::Unknown,
                     _ => coverage,
                 };
                 Verdict {
@@ -638,8 +667,29 @@ fn observe(
     mut on_hit: impl FnMut(usize),
 ) {
     for (index, (check, witness)) in checks.iter().zip(witnesses).enumerate() {
-        if witness.is_none_or(|known| depth < known)
+        if !check.deadlock
+            && witness.is_none_or(|known| depth < known)
             && check.predicate.evaluate(env) == check.expects_true
+        {
+            *witness = Some(depth);
+            on_hit(index);
+        }
+    }
+}
+
+/// The deadlock properties a state without an enabled action violates: those
+/// whose `unless` predicate is false there.
+fn stuck(
+    checks: &[Check],
+    witnesses: &mut [Option<usize>],
+    depth: usize,
+    env: Environment<'_>,
+    mut on_hit: impl FnMut(usize),
+) {
+    for (index, (check, witness)) in checks.iter().zip(witnesses).enumerate() {
+        if check.deadlock
+            && witness.is_none_or(|known| depth < known)
+            && !check.predicate.evaluate(env)
         {
             *witness = Some(depth);
             on_hit(index);

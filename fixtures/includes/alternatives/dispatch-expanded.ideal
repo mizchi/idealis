@@ -1,0 +1,40 @@
+// dispatch.ideal split by hand: one behavior per mode, and fairness of
+// their disjunction.
+model Dispatch
+enum Writer = P | Q
+enum Mode = Blind | Cas | Add
+rel mode: one Mode
+var owner: lone Writer
+var count: one Nat
+init { no owner, count = 0 }
+
+behavior write_writeBlind(w: Writer) {
+  guard { mode = Blind }
+  update {
+    owner = w
+    count = 1
+  }
+}
+
+behavior write_writeCas(w: Writer) {
+  guard { mode = Cas, no owner }
+  update {
+    owner = w
+    count = count + 1
+  }
+}
+
+behavior write_writeAdd(w: Writer) {
+  guard { mode = Add, count < 2 }
+  update {
+    owner = w
+    count = count + 1
+  }
+}
+
+fairness weak (write_writeBlind | write_writeCas | write_writeAdd)
+
+invariant AtMostOne expect violated { count <= 1 }
+reachable Two { count = 2 }
+eventually Owned { some owner }
+scope Int = 0..3

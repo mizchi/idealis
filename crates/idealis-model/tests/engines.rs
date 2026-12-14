@@ -169,8 +169,12 @@ fn explicit(model: &idealis_model::Model, check: &idealis_model::Check) -> Expli
         other => panic!("{}: {other} {:?}", check.name, result.reason),
     };
     let verdict = match (check.kind, found) {
-        (idealis_model::CheckKind::Invariant, false) => "holds",
-        (idealis_model::CheckKind::Invariant, true) => "violated",
+        (idealis_model::CheckKind::Invariant | idealis_model::CheckKind::Deadlock, false) => {
+            "holds"
+        }
+        (idealis_model::CheckKind::Invariant | idealis_model::CheckKind::Deadlock, true) => {
+            "violated"
+        }
         (idealis_model::CheckKind::Reachable, false) => "unreachable",
         (idealis_model::CheckKind::Reachable, true) => "reachable",
     };
