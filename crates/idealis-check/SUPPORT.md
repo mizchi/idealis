@@ -9,6 +9,7 @@
 
 - [x] `--checker rprob` と `--checker all` で有限の安全性・到達性・時相を検査する。対応外の理由は `capabilities` と共有し、時相の違反では再生済みの循環を返す。[登録と CLI の試験](tests/capabilities.rs)
 
+- [x] IR の `sig_members`（sig ごとの名前付きの個体の並び）を読み書きし、往復しても IR と判定は変わらない。名前付きの個体を持つ sig を取り込んだ部品と根のモデルの構成を4つの検査器で検査する。witness と `validate` は個体を名前で出し入れする。`export model` の中の型は `export sig` を案内するエラー（#276）。[回帰試験](tests/named_members.rs)
 - [x] 問い: モデルの`invariant`・`reachable`と、組み込みの`Declarations`（0101）。
 - [x] `.ideal` の構成（`import`、`export model`、`port read|write`、`instance`、`connect`、`guarantee`・`assume`・`exercise`、`specification`・`dictionary`・`localization`）を `.project.json` と同じ結合と検査に写す。エラーは部品のファイルの位置を指す。`specification`・`dictionary` は構成のファイルからの相対パスで、別のディレクトリから実行しても同じ（0164）。[構成の試験](tests/composition.rs)
 - [x] 構成の根の操作が `includes fc.read(h)` で部品の操作を取り込める。取り込んだ更新は部品の状態を書け、取り込む側の `update` は従来どおり部品の状態を書けない。取り込まれた `export behavior` は公開の対象から外す。トレースを再生できる場合と取り込んだガードが止める場合の判定・`deadlock` の出力が、手で書き下したモデルと一致する（#247）。[回帰試験](tests/includes.rs)
@@ -60,6 +61,7 @@
 - [x] `idealis-check dead-code` は参照評価器で、到達する状態で成立するガードを操作ごとに調べる。`--instances ACTION` は選んだ操作の引数の組を最大4,096件まで個別に調べる。未確定、空、IR の欠落をデッド扱いしない。[到達性の CLI テスト](tests/dead_code.rs)。
 - [x] `idealis-check deadlock` は操作の全引数のガードを調べ、有効な操作がない到達状態の経路を返す。`--unless` で完了条件を指定し、初期状態なし・未確定・宣言違反を区別する。[回帰試験](tests/deadlock.rs)
 - [x] `deadlock --ignore-stutter` は有効な操作が同じ状態を返す場合も停止候補にする。状態が変わる操作、範囲外への遷移、宣言違反を生む遷移が残っていれば、その状態を停止と判定しない。[再利用バリアの対照](tests/deadlock.rs)
+- [x] モデルの `deadlock` の性質を、すべての構成で参照評価器・explicit・rprob が検査する。SAT は `the SAT lowering does not compile deadlock properties` で対応外。`steps` の上限では答え直さない。`deadlock` コマンドは同じ探索で答え、`--config` を受け付ける。IR の検査の `kind` は `deadlock`。外部の検査器の反例は最後の状態に有効な操作がないことを再生して確かめる。`impact` は状態を読み書きする操作を、その性質に影響する操作として返す。部品の `deadlock` はインスタンスの名前空間に移り、合成したモデル全体で検査する（#272）。[回帰試験](tests/deadlock.rs) · [外部の反例](tests/external_checker.rs) · [影響の試験](tests/impact.rs)
 - [x] `idealis-check witness MODEL QUESTION --checker rprob` は有限 atom・整数・関係の探索が得た状態・遷移・宣言の経路を共通の JSON 形式で返す。[rprob の再生試験](../rprob/tests/witness.rs)
 - [x] `idealis-check branches` はソースの条件付き更新群と入れ子の前提を追い、成立・不成立の各枝への経路または到達不能・空・未確定を返す。[CLI の回帰試験](tests/branches.rs)
 - [x] `idealis-check impact` は接続後の状態名から、操作・導出式・検査の静的な参照をソース位置付きで逆引きする。仕様を渡すと規則とモデル単位の実装・テストへのリンクも返す。[回帰試験](tests/impact.rs)

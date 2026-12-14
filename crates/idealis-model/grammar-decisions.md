@@ -31,6 +31,26 @@ issue で決まっていること（利用者の判断、2026-12-14）: `sig Mon
 
 確認した結果: 変更前の `idealis-check` は `sig Month = 1..maxMonth` を `Syntax: unexpected "="` で拒否した。変更後、`maxMonth` を `config` で 2 と 3 に固定したモデルと、2 個と 3 個のメンバーの `enum` と `index` で書いたモデルで、`PaidAfterPublish`・`LateDebt`・`NoTwoLate`・`Size`・`AllPaid`・`LatestPublished`・`Declarations` の参照評価器・explicit・rprob の判定・網羅度・深さが一致した（SAT はどちらも整数の理由で対応外）。`NoTwoLate` は `maxMonth = 2` で `holds`、3 で `violated` になり、端の固定で定義域が変わる。ガードのない `now = now + 1` は、両方の符号化で `Declarations` が同じ深さで `violated` になった。rprob で範囲の外の整数を `scope Int` の外に書いたときは、反例の最終状態に更新前の値が残る（ビットで表せないため）。参照評価器の反例は範囲の外の整数を示す。PR #277 のレビューで、`Month -> lone Nat` に範囲の外のキー 0 を保存すると、参照評価器は `violated`、explicit と rprob は `unknown`（`scope_exit`）と食い違った。修正後、キー・値・集合の要素のそれぞれで範囲の外の整数を保存するモデルが、`scope Int = 0..3`（rprob の密な配置）と `0..8`（疎な配置）で、3つの検査器とも `Declarations` を深さ1の `violated` と答える。`idealis-check explain` は範囲の外の値を `where` ではなく `Month = 1..maxMonth` の範囲の外として説明する。[回帰試験](../idealis-check/tests/range_sorts.rs)
 
+## 停止を性質として宣言する `deadlock`（#272）
+
+書きたいモデル: トレースのモデルを構成ごとに検査し、トレースを再生しきれずに止まる構成を TLC と同じく停止として報告する。TLC は既定で停止を検査し（`CHECK_DEADLOCK`）、トレース仕様ではトレースを再生できない構成の期待が停止になる。`idealis-check deadlock MODEL --unless 完了条件` は構成のあるモデルを受け付けず（`deadlock does not take --config`）、`reachable` の性質で近似するしかなかった。この近似は、どの手も何かのカウンタを進める場合にしか成り立たない。
+
+構文はユーザーの判断（2026-12-14）で `deadlock 名前 unless { 条件 }` にした。`unless` を省くと、有効な操作がない状態はすべて停止になる。`invariant` と同じく、すべての構成で、答えられるすべての検査器が検査し、構成ごとに `expect holds | violated` を書ける。`violated` には、有効な操作がなく `unless` の条件が偽の状態への経路が付く。既存の CLI の `deadlock` は同じ問いとして残す。
+
+この判断の上で決めたこと:
+
+- 検査済みモデルでは `invariant`・`reachable` と同じ性質の並びに、種類 `deadlock` として置く。式は `unless` の条件で、省いたときは偽。性質の名前の重複検査、`expect` の判定の種類、構成の `expect`、`--question`、`witness` がそのまま使える。性質を別の並びに置く案は、各検査器の「対応しない」の扱いと名前の検査を新しく書く必要があるので採らなかった。
+- 操作が有効とは、ある引数でその操作のガードがすべて成り立つこと。更新が範囲を外れる、宣言を破る、同じ状態を返す場合も有効に数える。既存の `deadlock` の既定（`--ignore-stutter` なし）と同じで、TLC が後続状態の有無で数えるのと合う。範囲外や宣言違反の手が残る探索は従来どおり完全ではないので、停止がなければ `unknown` になる。
+- 既存の CLI は、`--unless` で指す `reachable` の式を `unless` とする性質を一時的な名前で足し、同じ探索で答える。性質の `violated` は CLI の `reachable`、`holds` は `unreachable`。`--ignore-stutter` は CLI だけの選択肢として残す。CLI も `--config` を受け付ける。
+- `scope steps` による深さの上限（#246）では答えない。上限の最後の段の状態は手を調べないので、その段の停止を見落とす。全探索が `unknown` に終わった場合もそのまま `unknown` を返す。
+- IR では検査の `kind` に `deadlock` を足し、`formula` に `unless` の条件を載せる。
+
+各検査器の扱い: 参照評価器と rprob は、状態の手をすべて調べた後、有効な手がなければ `unless` を評価する。explicit（rtlc）は `valid => (unless \/ \E 引数 : ガード \/ …)` を不変条件として調べる。TLA+ の変換は `Next` に足踏みの手を含むので、TLC の停止検査では答えられない。SAT は `the SAT lowering does not compile deadlock properties` と対応外を答える。長さ `steps` までのトレースでは、最後の状態で操作が有効かを表せないため。外部の検査器の反例は、最後の状態で有効な操作がなく、その性質の `unless` が偽であることを再生して確かめる。
+
+確認した結果: 2つのハンドラーを読むトレースのモデルに3つの構成（A→B、A→A、B→A）を置いた。参照評価器・explicit・rprob は、A→A で `TraceStuck` を深さ1の `violated`、ほかの2つで `holds` と答えた。`unless` のない `Halts` は、トレースを読み終えた状態も停止なので、すべての構成で `violated`。同じ3つの構成を手で書いた TLA+（`Next` に `ti = 2 /\ UNCHANGED vars` を足したトレース仕様）を TLC 1.8.0 で検査すると、A→A だけが `read("A")` の1手後に `Deadlock reached`、ほかは `No error` だった。`deadlock --config 構成 --unless TraceDone` と `witness 構成 TraceStuck` は同じ経路を返し、rprob の `witness` も一致した。既存の `deadlock` の回帰試験の8つのモデルを性質として書くと、3つの検査器が CLI と同じ判定と深さを返した（範囲外と宣言違反の `unknown`、`empty` を含む）。IR の往復と、構成の IR の判定も一致した。[回帰試験](../idealis-check/tests/deadlock.rs) · [トレースのモデル](../../fixtures/deadlock/trace-replay.ideal)
+
+部品の中の `deadlock`（ユーザーの判断、2026-12-14）: 部品（`export model`）の `invariant` と同じく、名前をインスタンスの名前空間に移す（`fc_Stuck`、構成の `expect` では `fc.Stuck`）。検査するのは合成したモデル全体で、どのインスタンスの操作も有効でなく `unless` が偽の状態を違反にする。部品の操作だけを見る案は、ほかのインスタンスが進める状態を停止と呼ぶことになるので採らなかった。同じ部品の2つのインスタンスでは、片方が終わっても他方が進めるので、`unless` のない `Stuck` は深さ2で `violated` になり、1つのインスタンスでは深さ1。3つの検査器が一致した。合成したモデルの根の `deadlock` も検査できる（部品の状態を読む `unless { east.served = cap }` で3つの検査器が一致した）。`rule` の中にも `invariant` と同じく書ける。
+
 ## 整数の範囲 `lo..hi`、単項の `-`、`max` と `min`（#267）
 
 書きたいモデル: TLA+ の `Delta == -DUmax .. DUmax`、`\E d \in Delta : …`、`TypeOK == depth \in 0..Cap`、`MaxVal == IF S = {} THEN 0 ELSE CHOOSE v \in S : \A w \in S : w <= v` をそのまま写す。現行構文では `u in 0..3` が `expected a name, got "."`、`d >= -k` が `expected a signed integer, got -k`、`select(n: Int | …)` が `only atoms are quantified`、`max(s)` が `unknown variant tag max` になった。回避策は範囲を2つの比較に、`-k` を `0 - k` に書き換えることで、最大値は余分な操作引数への量化したガードに書くしかなく、決定的な選択が非決定的な選択に変わる。
@@ -41,7 +61,7 @@ issue が決めていなかったことの判断:
 
 - `..` は `scope Int = lo..hi` と同じく2つの `.` の字句で読む。`scope` は整数リテラルだけを取る構成の書式のまま残し、式の `..` は別に読む。式の `.` は join なので、`.` の直後が `.` なら join として読まない。
 - `..` は `+`・`-` を含むすべての集合演算子と算術より弱く結合し、並べられない。TLA+ でも `..` は `+` より弱く、`0..N-1` をそのまま写せるため。範囲どうしの和は `(0..1) + (3..4)` と括弧で書く。条件の先頭に書いた範囲（`0..2 = s`）は整数の比較ではなく集合の比較として読む。
-- `+` と `-` は、どちらかの辺が字面上の範囲なら和集合と差集合にする。`+` は整数どうしでは算術になるので、範囲は整数1つでないのに算術として型エラーになる。範囲は字面で分かる唯一の手がかりで、`(0..2) + 5` を算術と読む意味はない。範囲以外の整数の集合の和は従来どおり `union(s, 4)`。
+- `+` と `-` は、どちらかの辺が字面上の範囲なら和集合と差集合にする。条件が数字・`-`・`#` で始まっても、左辺が範囲か、範囲を辺に持つ `+`・`-` なら、続く `=`・`!=` は集合の比較として読む（`3 - (0..1) = {3}`）。`+` は整数どうしでは算術になるので、範囲は整数1つでないのに算術として型エラーになる。範囲は字面で分かる唯一の手がかりで、`(0..2) + 5` を算術と読む意味はない。範囲以外の整数の集合の和は従来どおり `union(s, 4)`。
 - 範囲の型は、`lo` が `Nat` 型なら `Set[Nat]`、それ以外は `Set[Int]`。`Nat` の値以上の整数はすべて0以上なので、`var s: set Nat` に `0..k` を書いても型を変えずにすむ。
 - 検査済みモデルと IR に範囲の式を残す（IR の `range`、フィールドは `low` と `high`）。`select(n: Int | lo <= n and n <= hi)` への書き換えは、範囲が `scope Int` を超えたときに超えた整数を落とし、参照評価器の結果を変えるので採らなかった。1つの範囲の要素は算術の範囲検査で 65,536 個（`scope Int` の上限）までに制限する。参照評価器は範囲の要素を並べるため、`0..1000000000` のような範囲を検査に通すとメモリを使い果たすから。
 - 単項の `-e` は構文解析で `0 - e` にする。算術と同じ型検査と範囲の検査に乗り、IR にも新しい式は要らない（IR では `sub`）。`-3` のような符号付きリテラルはリテラルのまま。`-` は前置 `#` と同じく `.` だけをとり、`-a.b` は `-(a.b)`、`-a + b` は `(-a) + b`。
@@ -54,11 +74,14 @@ issue が決めていなかったことの判断:
 - TLA+（explicit）は範囲を `UNION {{x..y : y \in hi} : x \in lo}`、`max(S)` を `LET s == S IN {m \in s : \A w \in s : w =< m}` に写す。整数1つは整数1つの集合で表しているため。`in`・`not in` の右辺の範囲は作らず、`\A v \in e : lo =< v /\ v =< hi` に写す。範囲を作る形では、評価のたびに範囲の整数をすべて並べるため。`-1..33` の `scope Int` で操作の引数 `d: Int` を `d in -k..k`（`k = 6`）で絞るモデルでは、rtlc の work が 3,709,758 から 2,509,255 に減り、比較で書いた形（2,595,005）を下回った。判定は変わらない。
 - rprob は範囲を `scope Int` の整数の選択として展開し、`max(S)` は `{v \in Int : v \in S /\ \A w \in Int : w \in S => w <= v}` の選択として展開する。範囲の端の値域を算術の範囲検査（新しい `integer_bounds`）で求め、`scope Int` の外に出うる範囲は `a range may hold integers outside the integer scope` で対応外と答える。rprob の整数は `scope Int` の中にしかビットを持たず、外の整数を黙って落とすと判定が変わるため。計算した整数の集合の `max`・`min` も同じ理由で `the set of max or min may hold integers outside the integer scope` と答える。
 - rprob は `e in lo..hi` と `e not in lo..hi` を両端との比較にする。比較は `scope Int` の外の整数でも成り立つので、範囲の要素を並べずにすむ。`e` が整数1つの計算（リテラル、`#`、算術、`sum`）ならそのまま比べ、状態の集合なら要素ごとに比べる。状態の集合の要素は `scope Int` の中にあるため。計算した整数の集合は従来どおり範囲の選択に回す。`max`・`min` も、要素がどれも整数1つのリテラル（`min({x + 1, k})`、`max({lo, min({x, hi})})`）なら `if` を入れ子にした比較に展開し、手で書いた `if` の形と同じ場合に答える。束縛に書いた範囲は、束縛が `scope Int` の整数だけを回るので、外の整数を落として判定を変えうる（`some d: -k..k | d < -1` は外の `-2` だけで成り立つ）。そのため束縛の範囲は、集合として使う範囲と同じく両端が `scope Int` に収まる場合だけ受け付ける。両端の見積もりは、事実（構成の固定を含む）が固定する `rel` の値を代入してから算術の範囲検査で求める。`k = 2` と固定すれば `all d: 0..k | …` は `scope Int = 0..3` で答えられる。
-- SAT（Alloy）は範囲に `scope Int` が要るので、従来の `integer values: Alloy integers wrap at their bit width` で対応外と答える。
+- SAT（Alloy）は範囲を `integer ranges have no Alloy lowering`、`max`・`min` を `max and min have no Alloy lowering` で対応外と答える。`max({#on, #off}) = #User` のように数の `max` は `scope Int` なしで書けるので、整数スコープの有無より先に調べる。調べる前は、Alloy への変換が到達しないはずの枝に入って異常終了し、`--checker all` がどの検査器の答えも出さなかった。
+- rprob は `scope Int` がなければ整数を数としてしか持たない。そこで整数1つどうしの比較の片側が整数1つを並べた `max`・`min` なら、数どうしの比較として答える。それ以外の `max`・`min` は `without scope Int, max and min choose only among single integers` で対応外と答える。
 
 `all i: Nat` と `select(x: Nat | …)` の不一致: `all i: Nat | …` は、重み付きセマフォの例（下の「最初に収まる要求を選んでも空きがそろわない」）で、`scope Int` の範囲に限って数値の量化を許したときに入った。そのとき `select` の束縛領域は従来のままにしたので、`select(x: Nat | …)` だけが値の sort として拒否されていた。束縛に書いた `Int` と `Nat` は `scope Int` の整数を表し、判定は `scope Int` に依存する（`all i: Nat | i < 4` は `scope Int = 0..3` で3つの検査器とも `holds`、`0..4` で `violated`）。無限の `Nat` の意味では、`all` が誤って成立し、`some` を使う性質が誤って破れうる。一方 TLC は無限集合 `Nat` 上の量化を列挙できず、`\A i \in Nat : i < 4` を不変条件にすると `TLC encountered a non-enumerable quantifier bound Nat.` で止まる（TLC 2.19 で実行して確認した）。explicit に渡す TLA+ は `Nat` を `0..hi` に置き換えるので、explicit と TLC は同じ有限のモジュールで一致し、idealis が無限の `Nat` の判定を再現すると主張する場面はない。そこで `Int` と `Nat` を `scope Int` の整数として読む意味を保ち、`select` も `all`・`some` と同じく受け付けるようにした。既存の例と回帰試験がこの意味に依存し、`scope` が `Int` の範囲を決める規則（状態の整数も同じ範囲で検査する）とも合うため。TLA+ の有限の範囲を写すときは、`scope` に依存しない `all i: 0..k | …` を使うよう CHEATSHEET に書いた。
 
-確認した結果: 変更前に新しい9件の試験がすべて失敗することを確認した（`expected a name, got "."`、`expected a signed integer, got -k`、`quantifying over Nat: only atoms are quantified` など）。変更後は、範囲・単項の `-`・`max`・範囲の `select` と `sum` で書いたモデルと、比較・`0 - k`・量化したガード・`select(n: Nat | …)` で書いたモデルで、参照評価器・explicit・rprob の判定・網羅度・深さが一致した。`scope Int` を超える範囲では参照評価器と explicit が超えた整数も束縛し、rprob は束縛と集合としての使い方では対応外と答え、`in`・`not in` の右辺なら比較で書いたモデルと同じ判定を返した。範囲を状態に書くと `scope_exit` になった。IR の往復でも判定は変わらない。[回帰試験](../idealis-check/tests/int_ranges.rs)
+`sum(n: Nat | …)` は引き続き型エラー（`Nat is a sort of values, not a set to use in an expression`）。`all`・`some`・`select` の束縛の `Nat` と違い、`sum` の束縛は集合の式で、`Nat` は無限集合になる。束縛の規則に合わせて `scope Int` の整数と読むと、`sum(n: Nat | 1)` が `scope Int` の大きさになり、スコープを変えるだけで値が変わる。範囲は `sum(n: 0..k | …)` と明示する。
+
+確認した結果: 最初の変更の前に、そのとき加えた9件の試験がすべて失敗することを確認した（`expected a name, got "."`、`expected a signed integer, got -k`、`quantifying over Nat: only atoms are quantified` など）。変更後は、範囲・単項の `-`・`max`・範囲の `select` と `sum` で書いたモデルと、比較・`0 - k`・量化したガード・`select(n: Nat | …)` で書いたモデルで、参照評価器・explicit・rprob の判定・網羅度・深さが一致した。`scope Int` を超える範囲では参照評価器と explicit が超えた整数も束縛し、rprob は束縛と集合としての使い方では対応外と答え、`in`・`not in` の右辺なら比較で書いたモデルと同じ判定を返した。範囲を状態に書くと `scope_exit` になった。IR の往復でも判定は変わらない。その後の修正で加えた試験は、範囲・リテラルの `max`・`min` への rprob の対応、和集合が空でない規則、TLA+ の所属の形、数の `max`・`min` の SAT と rprob、条件の先頭の範囲の和について、それぞれ修正前に失敗した。引数を取る `derive` との組み合わせと、集合として使う範囲を TLA+ で作る試験は、回帰を防ぐためのもので最初から通る。試験は [int_ranges.rs](../idealis-check/tests/int_ranges.rs) の16件と [range_membership.rs](tests/range_membership.rs) の2件。
 
 ## 引数を取る `derive`（#266）
 
@@ -2563,6 +2586,30 @@ explicit が値域全体を並べる型だけに上限を課す。並べるの�
 固定した `rel` の値域の検査（`r_trace \subseteq D_trace`）も同じ理由で値域を並べる。上限を超える型には構造で所属を調べる演算子 `m_T` を作り、固定した値をこれで検査する。レコードはフィールドごと、列は長さと各要素、variant はタグとペイロードを、それぞれの型で調べる。上限内の型は従来どおり値域との包含で調べるので、既存のモデルの TLA+ は変わらない。値域を並べない包含を rtlc に加える案は、検査器の意味論を変える範囲が広いため採らなかった。
 
 再現モデルの2構成・3問で、explicit が参照評価器と同じ判定を `complete` で返す（0.03 秒）。要素を36値に広げた `Trace`（1,727,605値）も 0.03 秒で答える。`m_T` の代わりに包含で調べると同じモデルで 14.8 秒かかった。固定した値に範囲外の整数を入れた変形では、参照評価器と explicit がともに `empty` を返す。`m_T` を常に真にすると、この変形と variant の列の変形で試験が失敗する。引数・固定していない `rel`・`var` に同じ型を使うと、explicit は従来の理由で `unsupported` を返す。[回帰試験](../idealis-check/tests/pinned_values.rs)
+
+### 個体数の変わる sig に名前付きの個体を置く（#276）
+
+TLA+ では `CONSTANTS Handlers` の大きさを cfg ごとに変え、トレースではその一部を `h1` のように名指しする。`enum` は名前を持つが個体数が決まっており、`sig` は個体数を変えられるが個体に名前がない。そのため `enum Handler = H1 | H2 | H3` を最大の大きさで書き、使う個体を `rel handlers: set Handler` で構成ごとに固定していた。各操作に `h in handlers` のガードが要り、使わない個体の関数値も状態に残る。
+
+`sig Handler { H1, H2 }` で sig に名前付きの個体を置く。
+
+- 名前付きの個体は sig の先頭の個体で、宣言の順に並ぶ。`scope Handler = 3` は名前付きの2個と名前のない1個。`scope` が名前の数より小さいと型エラー（`scope Handler = 1 is below its 2 named members H1, H2`）。`scope` を書かなければ、モデルでも構成でも名前付きの個体だけになる。名前が8個以上なら、明示した `scope` の上限と同じ `size 8 outside 1..=7` の構文エラー（どの `scope` も名前の数より小さくできないため）。
+- 個体の名前: 名前付きの個体はその名前、名前のない個体は `{sig}{n}`。`n` は0から数え、どれかの sig の名前付きの個体が使う名前を飛ばす（`sig H { H1 }` の `scope H = 3` は `H1`・`H0`・`H2`）。この名前を反例・witness・`validate` の要求と応答・生成コードの JSON（Schema の `enum`、TypeScript・Rust・Go・MoonBit の符号化）・explicit 向けの TLA+ の文字列に使う。
+- 名前は `enum` のメンバーと同じ規則で解決する（`Model::member` が sig を返す）。式・`includes` の実引数・構成の固定・レコードのフィールドに書ける。ほかの宣言や `enum` のメンバーと同じ名前は `duplicate name`。`enum` 同士の共有メンバーの仕組みは sig には広げない。
+- 構成のメンバーごとの固定（`H1.r = v`）は `enum` から始まる関係に限り、sig から始まる関係では `a per-member pin needs a member of Handler` のエラーになる。名前のない個体を固定する書き方がないため。関係全体の固定（`r = H1 -> v + …`）は書ける。
+- `export model` の中には型（`sig`・`enum` など）を書けない。`sig is not allowed inside export model; declare it at the top level with export sig` のエラーにする。部品の中の型は名前空間に入らず、インスタンスごとに同じ名前で宣言し直されるため、以前から `J1 must be declared in its own namespace` や `duplicate name` で失敗していた。インスタンスごとに型を改名すると、ポートでつなぐインスタンス間で別の型になる。型は最上位で `export` して共有する。
+
+表現を選ぶため、各検査器の個体の表し方を確かめた。参照評価器と rprob は sig の個体を連番の id で、`enum` のメンバーを名前から id への表で持つ。explicit 向けの TLA+ は sig の個体を文字列 `"Handler0"`、`enum` のメンバーを `"Enum.Member"` にする。SAT 向けの Alloy は sig を `sig s_Handler`、`enum` を `abstract sig` と `one sig e_M extends` にする。IR・生成コード（JSON の `"Handler0"`）・反例は位置の名前を使う。
+
+名前付きの個体は sig の先頭の個体にした。参照評価器と rprob は名前の表に `H1 → Handler の先頭の id` を足し、TLA+ は `H1` を `{"H1"}` に写す。Alloy は `one sig e_H1, e_H2 extends s_Handler {}` を加える（Alloy の `one sig H1 extends Handler` と同じ）。
+
+最初の版（#279）は名前付きの個体の名前を位置の名前（`H1` は `Handler0`）にしていた。`sig H { H1 }` の `scope H = 2` では、モデルの `H1` は個体 `H0` で、名前のない個体の名前が `H1` になる。`some cur - H1` の witness は `"cur":"H1"` を出し、`validate` は `"h":"H1"` を名前のない個体として受け付けた。TLA+ 風の `sig Handler { Handler1, Handler2 }` で自然に起きる。そのため、個体の名前を一つの関数（`Model::sig_atom_names`）で決め、すべての出力と読み取りがそれを使うようにした。名前付きの個体のない sig の名前は従来どおり `{sig}{n}` で、生成コードも変わらない。
+
+和の型 `type Handler = HandlerNamed + HandlerRest`（`enum` と名前のない sig）に下ろす案は採らなかった。名前のない個体が0個の構成で空の sig が要り（scope は1以上）、sig が別の和に属せなくなり（和の入れ子はない）、内部の型名が反例と生成コードに出る。
+
+対称性の削減を使う検査器は SAT だけで、explicit 向けの TLA+ は `SYMMETRY` を出さない。ralloy の列挙は `extends` の子 sig を個体を区別する集合として扱い、SAT の lex-leader は子 sig の所属も変数として比べるので、`e_H1` の個体を名前のない個体と入れ替えない。
+
+試験では、名前付きの sig のモデルと、`enum` を最大の大きさにして構成で使う個体を固定するモデルが、`scope` 2 と 3 の2構成・8問で参照評価器・explicit・rprob の判定・網羅・深さが一致する。レコードを除いた版では SAT も参照評価器と同じ判定を返し、`scope` 3 で `H1`・`H2`・名前のない個体のそれぞれが最初に読まれる状態に到達する。部品（`export model`）と根のモデルが、取り込んだ `export sig Handler { H1, H2 }` の個体を使う構成も答える。IR は `sig_members` を往復する。[回帰試験](../idealis-check/tests/named_members.rs)
 
 ## モデルソースの説明
 

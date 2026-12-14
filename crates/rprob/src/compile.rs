@@ -769,6 +769,15 @@ impl<'m> Compiler<'m> {
         };
         for name in &model.sigs {
             let atoms = compiler.allocate(model.scope.sizes[name])?;
+            // Named members are the sig's first atoms (#276).
+            if let Some(members) = model.sig_members.get(name) {
+                compiler.members.extend(
+                    members
+                        .iter()
+                        .map(String::as_str)
+                        .zip(atoms.iter().copied()),
+                );
+            }
             compiler.sorts.insert(name, atoms);
         }
         for (name, members) in &model.enums {
@@ -1756,6 +1765,11 @@ impl<'m> Compiler<'m> {
                 self.lower_term(&select, bound, after)
             }
             Expr::Extremum(extremum, set) => {
+                if self.integers.is_none() {
+                    return Err(Unsupported::new(
+                        "without scope Int, max and min choose only among single integers",
+                    ));
+                }
                 if self.computed_integers(set) {
                     return Err(Unsupported::new(
                         "the set of max or min may hold integers outside the integer scope",
@@ -2697,6 +2711,26 @@ impl<'m> Compiler<'m> {
                             Predicate::SingletonIn(left, right, *op == Compare::NotIn)
                         }
                     });
+                }
+                // Without scope Int the only integers are counts, and `max`
+                // or `min` among single integers is one of them (#267).
+                if self.integers.is_none()
+                    && [left, right].into_iter().any(|side| {
+                        matches!(side, Expr::Extremum(..))
+                            || matches!(side, Expr::At(_, inner) if matches!(inner.as_ref(), Expr::Extremum(..)))
+                    })
+                    && self.one_integer(left)
+                    && self.one_integer(right)
+                {
+                    let comparison = match op {
+                        Compare::Equal | Compare::In => IntCompare::Equal,
+                        Compare::NotEqual | Compare::NotIn => IntCompare::NotEqual,
+                    };
+                    return Ok(Predicate::Ints(
+                        comparison,
+                        self.scalar(left, bound, after)?,
+                        self.scalar(right, bound, after)?,
+                    ));
                 }
                 if let (Some((left, left_after)), Some((right, right_after))) =
                     (counted_set(left, after), counted_set(right, after))
@@ -3646,6 +3680,7 @@ fn lower_impl<'a, const TRACE: bool>(
         checks.push(Check {
             name: check.name.clone(),
             expects_true: check.kind == idealis_syntax::CheckKind::Reachable,
+            deadlock: check.kind == idealis_syntax::CheckKind::Deadlock,
             predicate: compiler.predicate(&check.formula, &scope, false)?,
         });
     }

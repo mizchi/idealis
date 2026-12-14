@@ -3,12 +3,12 @@
 ProB の集合・関係モデルに着想を得た試作。入力は rmodel の構文。
 
 - [x] 型検査済みの rmodel の有限 atom、列挙、和 sort、集合、二項関係をビット列に落とす。和・差・積集合、直積、関係の join と `++`（行の置き換え）、等値・包含、多重度、要素数の比較、有限量化を扱う。単項集合・二項関係の `unchanged(#式)` と位相を指定した要素数同士の比較も検査する。
+- [x] sig の名前付きの個体（`sig Handler { H1, H2 }`）を、その sig の先頭の atom のビットに落とす。`enum` を最大の大きさにして構成で個体を固定するモデルと、判定・網羅・深さが一致する（#276）。[回帰試験](../idealis-check/tests/named_members.rs)
 - [x] `reachableFrom` は根のビット集合から新しい到達先だけを繰り返し展開する。固定行列と疎な関係の両方で参照評価器と照合した。[差分テスト](tests/reference.rs)。
 - [x] `sum(x: S | e)` は sort の atom ごとに「`S` に含まれれば `e`、そうでなければ0」の和へ展開する。整数スコープが64原子の宇宙に収まるモデルで参照評価器と照合した（0166）。[回帰試験](../idealis-check/tests/sum.rs)
 - [x] 集合の式で束縛した `all`・`some`・`select` は、sort の要素ごとに式への所属を条件に加えて展開する（`all` は含意、`some` と `select` は連言）。値の集合は値域が rprob の上限（関係の候補 20 組）に収まるモデルで参照評価器と照合した。整数の範囲が整数スコープの外の値を含みうる式（`{3}`、算術、`sum` など）なら、展開すると範囲外の要素が落ちるので `the domain of n may hold integers outside the integer scope` で対応外と答える（#242）。[回帰試験](../idealis-check/tests/set_literals.rs)
-- [x] 範囲 `lo..hi` は `scope Int` の整数の選択、`max(S)`・`min(S)` は他の要素に越えられない要素の選択として展開する。`e in lo..hi`・`e not in lo..hi` は両端との比較にするので、範囲が `scope Int` の外に出てもよい。集合として使う範囲と束縛に書く範囲は、事実が固定する `rel` の値を代入して求めた両端の値域が `scope Int` に収まらなければ `a range may hold integers outside the integer scope`、計算した整数の集合の `max`・`min` は `the set of max or min may hold integers outside the integer scope` で対応外と答える（#267）。[回帰試験](../idealis-check/tests/int_ranges.rs)
+- [x] 範囲 `lo..hi` は `scope Int` の整数の選択、`max(S)`・`min(S)` は他の要素に越えられない要素の選択として展開する。`e in lo..hi`・`e not in lo..hi` は両端との比較にするので、範囲が `scope Int` の外に出てもよい。集合として使う範囲と束縛に書く範囲は、事実が固定する `rel` の値を代入して求めた両端の値域が `scope Int` に収まらなければ `a range may hold integers outside the integer scope`、計算した整数の集合の `max`・`min` は `the set of max or min may hold integers outside the integer scope` で対応外と答える。ただし `min({x + 1, k})` のように要素がどれも整数1つのリテラルは、`if` を入れ子にした比較に展開するので、要素が `scope Int` の外に出ても答える。`scope Int` のないモデルでは、`max({#on, #off}) = #User` のような整数1つどうしの比較を数の比較として答え、それ以外の `max`・`min` は `without scope Int, max and min choose only among single integers` で対応外と答える（#267）。[回帰試験](../idealis-check/tests/int_ranges.rs)
 - [x] 範囲の sort `sig Month = lo..hi` の atom を `scope Int` の整数のビットの部分集合にし、許すビットを refinement として登録する。範囲の外の整数の保存は `Declarations` の違反になる。始点が範囲の sort の関係に範囲の外のキーを保存したときも同じく違反になる。範囲の sort を保存する関係への書き込みが `scope Int` の外に出たときも、範囲の外なので `Declarations` の違反として扱う（反例の最終状態には更新前の値が残る）。範囲が `scope Int` に収まらなければ `sig Month = lo..hi leaves the scope Int: rprob stores integers as bits of the scope` と答える（#271）。[回帰試験](../idealis-check/tests/range_sorts.rs)
-- [x] 範囲 `lo..hi` は `scope Int` の整数の選択、`max(S)`・`min(S)` は他の要素に越えられない要素の選択として展開する。`e in lo..hi`・`e not in lo..hi` は両端との比較にするので、範囲が `scope Int` の外に出てもよい。集合として使う範囲と束縛に書く範囲は、事実が固定する `rel` の値を代入して求めた両端の値域が `scope Int` に収まらなければ `a range may hold integers outside the integer scope`、計算した整数の集合の `max`・`min` は `the set of max or min may hold integers outside the integer scope` で対応外と答える。ただし `min({x + 1, k})` のように要素がどれも整数1つのリテラルは、`if` を入れ子にした比較に展開するので、要素が `scope Int` の外に出ても答える（#267）。[回帰試験](../idealis-check/tests/int_ranges.rs)
 - [x] `select` は有限 atom ごとの述語を評価して集合を作る。状態に依存する選択を参照評価器と照合した。[差分テスト](tests/reference.rs)
 - [x] `withoutKeys` は固定・疎の両表現で既存の行のビットを落とす。可変のキー集合を使うモデルを参照評価器と照合した。[差分テスト](tests/reference.rs)
 - [x] `closure` は有限 atom の二項関係を正の長さの経路で閉じる。固定行列と疎な関係を参照評価器と照合した。疎な関係では閉包で生じうる順序対も64組の上限に含める。[差分テスト](tests/reference.rs)
@@ -17,6 +17,7 @@ ProB の集合・関係モデルに着想を得た試作。入力は rmodel の�
 - [x] 複数の操作を持つ `transition`（選択肢を持つ操作への `on`、#275）を、一覧のそれぞれの操作の手で検査する。[回帰試験](../idealis-check/tests/includes.rs)
 - [x] 空、予算切れ、完了、最短の違反・到達深さを区別する。予算は参照評価器と同じく構成、初期候補、到達状態を数える。予算切れは共通の探索レポートの `stop` にも記録する。対応外の入力にはエラーを返す。
 - [x] `analyze_safety_within` は初期状態を含む `steps` 個までの状態の経路だけを探す。上限の外の状態は展開しない。idealis-check が完全な探索の `unknown` を有界の答えに置き換えるときに使う（#246）。[回帰試験](../idealis-check/tests/depth_bound.rs)
+- [x] `deadlock` の性質を、状態の操作（トグルの組、事前に絞り込んだ実体、引数を探す操作）がどれも `Disabled` で、`unless` の述語が偽の状態として検査する。経路も `witness` で返す。`steps` の上限の探索で違反がなければ `unknown`（#272）。[回帰試験](../idealis-check/tests/deadlock.rs)
 - [x] 通常の CLI 検査・安全性検査・経路探索では、候補列挙に先立って `fact` が固定する設定値と `init` が固定する状態値を束縛する。認識する制約は無条件の等式と空集合。残る条件と多重度を検査し、候補が空の場合と予算切れを区別する。[参照評価器との差分試験](tests/reference.rs)
 - [x] ビットで符号化する型の合計は64 atomまで。8 atom 以下では固定 8×8 行列を使う。それより大きいモデルでは、宣言と二項式が使いうる順序対をモデル全体で共有し、その合計が64組までなら検査できる。set / some の候補ドメインは20 tupleまで。one / lone は単項で atom、二項で各行の合法な選択を列挙する。操作の引数は最大128個で、引数・量化の展開にも別の上限がある。
 - [x] `--safety` は時相の問いを含むモデルの状態・遷移と到達性を検査する。対象外の時相の問いは名前付きで報告する。公平性で探索を絞らない。[回復のモデル](../../examples/model-patterns/crash-recovery/transaction.ideal)。

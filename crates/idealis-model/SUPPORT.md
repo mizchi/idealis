@@ -11,6 +11,7 @@
 - [x] `term "id" for 宣言名` は用語 ID を個体型・状態・固定関係・操作・性質に結び付ける。宣言名は型検査し、プロジェクトの辞書との照合は idealis-check が行う。[辞書の CLI テスト](../idealis-check/tests/dictionary.rs)
 - [x] `data Amount = Nat` は名前付きの値を定義し、`Amount(1)` と `.value` を使う。フィールド付きの `data` も既存のレコード表現に落とす。[支払申請のモデル](../../examples/model-patterns/payment-data/payment.ideal)
 - [x] `data ... where` は、値自身の数値フィールドと整数リテラル、または二つの数値フィールドの比較を連言で指定する。参照評価器と Rust・TypeScript・Go・MoonBit の生成デコーダーで適用する。`scope` は有限探索の設定。TLA+ では絞り込んだ値域を使い、保存時の述語違反と整数スコープ逸脱を区別する。Alloy への変換は対象外。JSON Schema は構造を記述し、フィールド間の比較はデコーダーが検査する。[回帰試験](../idealis-check/tests/data_types.rs)
+- [x] sig の名前付きの個体（`sig Handler { H1, H2 }`）は sig の先頭の個体で、個体の名前はその名前。TLA+ では `{"H1"}`、Alloy では `one sig e_H1, e_H2 extends s_Handler` に写す。SAT の対称性の削減は名前付きの個体を入れ替えない。生成コード（Schema・TypeScript・Rust・Go・MoonBit）は名前付きの個体を持つ sig の個体を名前の表で符号化し、名前のない個体は使われていない `{sig}{n}` にする（#276）。[回帰試験](../idealis-check/tests/named_members.rs)
 - [x] `enum Name = A | B`: 名前の付いた、ちょうど1つずつのatom。scopeを書かず、sigと同じく量化と関係の型に使う（0093）。
 - [x] `fact`（varを参照しない設定の制約）、`init`、引数付きの`action`。actionは連言で、`v' = 式`の代入は1つのvarに1回まで、右辺と条件にprimeを書けない。代入しないvarと`rel`は変わらない（0091）。
 - [x] TLA+ 変換では、`fact` の静的関係と `init` の状態変数について、無条件の等式や空集合条件から初期値を直接束縛する。値の領域・多重度と元の条件も検査する。関係に依存する値や論理和の制約では従来の列挙を使う。
@@ -40,6 +41,7 @@
 
 - [x] 参照評価器（`reference::evaluate`）: scopeの中を全列挙して、意味論の正本として判定を返す。空・成り立つ・破れる・到達できる・到達できない・未確定を区別し、破れる・到達できるには最短の深さを付ける（0097）。
 - [x] 停止状態の探索では、ガードの有効性と、合法な状態変化の有無を選んで検査できる。状態変化を調べるモードでも、スコープ外や宣言違反があれば診断を残す。[バリアの回帰試験](../idealis-check/tests/deadlock.rs)
+- [x] `deadlock 名前 unless { 条件 }` の性質。TLA+ 変換は `valid => (unless \/ \E 引数 : ガード \/ …)` の不変条件にする（`Next` の足踏みの手があるので TLC の停止検査は使わない）。Alloy 変換はこの性質の命令を出さない（#272）。[回帰試験](../idealis-check/tests/deadlock.rs)
 - [x] 参照評価器と操作の再生は、初期の候補列挙上限を超える関係でも、`fact` または `init` が閉じた式で値を固定していれば値を直接束縛する。値の領域・多重度と元の条件を検査する。操作の再生では上限に達する前でも固定値を優先する。[原本の切り替え](../../examples/model-patterns/lease/resync-source.ideal)・[回帰試験](../idealis-check/tests/witness.rs)。
 
 - [x] sortの静的な型検査（集合と二項関係のsort、join・比較・代入のsortの一致）。多重度を破る遷移は組み込みのcheck `Declarations`で違反として報告し、違反した状態からは遷移しない（0099）。
@@ -57,9 +59,8 @@
 - [x] 論理式の `all` と `some` は有限 `Int` と `Nat` を束縛できる。参照評価器と TLA+ で `scope Int` の値域を使う。SAT の変換 の有界整数には写さない。[IR の回帰試験](../idealis-check/tests/ir.rs)
 - [x] `sum(x: S | e)` は、atom の sort か atom の集合の式 `S` の各要素について整数 `e` を足す。同じ値でも束縛ごとに数え、空の `S` は0。TLA+ では sort の atom ごとに `S` への所属を調べて展開する。Alloy への変換は対象外（`sum(x: S | e) has no Alloy lowering`）。[回帰試験](../idealis-check/tests/sum.rs)
 - [x] 集合の式で束縛した量化と `select` は、TLA+ では `\A v \in 式 : …`・`{v \in 式 : …}`、Alloy では `all v: 式 | …` に写す。値や整数の集合の `sum` は、項の値ごとの要素数を掛けて足す再帰の補助演算子 `idealis_sum` に写す。明示検査器は record の `CHOOSE` の順序を持たないため、補助演算子は整数の対だけから選ぶ（#242）。[回帰試験](../idealis-check/tests/set_literals.rs)
-- [x] 範囲 `lo..hi` は TLA+ の `UNION {{x..y : y \in hi} : x \in lo}`、`max(S)`・`min(S)` は `S` の要素のうち他のどの要素にも越えられないものの集合に写す。`select(x: Nat | …)` の `Nat` は量化と同じく `scope Int` の非負部分に写す。SAT（Alloy）は範囲が `scope Int` を要するので整数の理由で対応外（#267）。[回帰試験](../idealis-check/tests/int_ranges.rs)
+- [x] 範囲 `lo..hi` は TLA+ の `UNION {{x..y : y \in hi} : x \in lo}`、`max(S)`・`min(S)` は `S` の要素のうち他のどの要素にも越えられないものの集合に写す。`e in lo..hi`・`e not in lo..hi` は範囲を作らず、`e` の各要素を両端と比べる式に写す（[TLA+ の形](tests/range_membership.rs)）。`select(x: Nat | …)` の `Nat` は量化と同じく `scope Int` の非負部分に写す。SAT（Alloy）は範囲を `integer ranges have no Alloy lowering`、`max`・`min` を `max and min have no Alloy lowering` で対応外と答える。`scope Int` のないモデルで数の `max`・`min` を書いた場合も同じ（#267）。[回帰試験](../idealis-check/tests/int_ranges.rs)
 - [x] 範囲の sort `sig Month = lo..hi` は TLA+ の `s_Month == lo..hi` に写し、関係は sig と同じく `T_r` で定義域に照らすので、範囲の外の整数の保存は `Declarations` の違反になる。整数の値を終点に持つ関係の始点が範囲の sort なら、キーは `T_r` で、値だけを `InScope` で検査する。端は構成ごとに `Model::range_bounds` で求める。SAT（Alloy）は範囲の sort が `scope Int` を要するので整数の理由で対応外（#271）。[回帰試験](../idealis-check/tests/range_sorts.rs)
-- [x] 範囲 `lo..hi` は TLA+ の `UNION {{x..y : y \in hi} : x \in lo}`、`max(S)`・`min(S)` は `S` の要素のうち他のどの要素にも越えられないものの集合に写す。`e in lo..hi`・`e not in lo..hi` は範囲を作らず、`e` の各要素を両端と比べる式に写す（[TLA+ の形](tests/range_membership.rs)）。`select(x: Nat | …)` の `Nat` は量化と同じく `scope Int` の非負部分に写す。SAT（Alloy）は範囲が `scope Int` を要するので整数の理由で対応外（#267）。[回帰試験](../idealis-check/tests/int_ranges.rs)
 - [x] `select(atom: Sort | predicate)` は有限 atom の条件に合う集合を返す。参照評価器と TLA+ 変換で遷移前の選択を照合した。組み込みの ralloy は集合内包を対応外とする。[一括削除](../../examples/model-patterns/offline-merge/batch-retention.ideal) · [回帰試験](../idealis-check/tests/ir.rs)
 - [x] `withoutKeys(relation, keys)` は二項関係から左側のキーで行を取り除く。同じ値を持つ別のキーは残る。関係に存在しないキーには削除対象がない。[回帰試験](../idealis-check/tests/ir.rs)
 - [x] 単項の `set Int`・`set Nat`・`some Int`・`some Nat` は、有限スコープ内の整数を複数保持できる。`union`・`difference` は集合演算を明示し、`1 in pending` のようにリテラルで所属を調べられる。[再訪モデル](../../examples/model-patterns/browser/navigation-activation.ideal) · [IR の回帰試験](../idealis-check/tests/ir.rs)

@@ -66,6 +66,8 @@ const NOT_STANDALONE: &[&str] = &[
     "fixtures/includes/composition/cap.ideal",
     "fixtures/includes/steps/log.ideal",
     "fixtures/law-examples/library/spec.ideal",
+    "fixtures/named-members/composed/reader.ideal",
+    "fixtures/named-members/composed/types.ideal",
     "fixtures/rcheck/linked/raft/domain.model",
     "fixtures/rcheck/linked/raft/election.model",
     "fixtures/rcheck/linked/withdrawal/domain.model",

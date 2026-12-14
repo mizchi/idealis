@@ -312,10 +312,10 @@ fn other_commands_refuse_a_model_with_configs() {
         stderr.contains("has configs naive, atomic, bound"),
         "{stderr}"
     );
-    let (code, _, stderr) = run(&["deadlock", &path, "--config", "naive"]);
+    let (code, _, stderr) = run(&["coverage", &path, "--config", "naive"]);
     assert_eq!(code, Some(2), "{stderr}");
     assert!(
-        stderr.contains("deadlock does not take --config"),
+        stderr.contains("coverage does not take --config"),
         "{stderr}"
     );
 }

@@ -298,7 +298,8 @@ impl<'a> Source<'a> {
                         .split_whitespace()
                         .next();
                     return match word.as_str() {
-                        "guard" | "update" | "init" | "with" | "where" | "if" | "fact" => word,
+                        "guard" | "update" | "init" | "with" | "where" | "if" | "fact"
+                        | "unless" => word,
                         _ => first.unwrap_or_default().to_string(),
                     };
                 }
@@ -352,6 +353,7 @@ const TOP: &[&str] = &[
     "fact",
     "invariant",
     "reachable",
+    "deadlock",
     "transition",
     "leads_to",
     "eventually",
@@ -378,7 +380,7 @@ fn block_grammar(block: &str) -> &'static str {
         "update" => {
             "In `update`, write one assignment `name = expression` per line. `let name = expression` lines come first. Assignments are not separated by commas or `and`."
         }
-        "guard" | "where" | "if" | "fact" | "invariant" | "reachable" | "transition" => {
+        "guard" | "where" | "if" | "fact" | "invariant" | "reachable" | "transition" | "unless" => {
             "Conditions are separated by newlines or commas and combined with `and`, `or`, `not`, `implies`, `iff`. Compare with `=`, `!=`, `<`, `<=`, `>`, `>=`; test sets with `in`, `no`, `some`, `one`, `lone`."
         }
         "init" => {
@@ -392,7 +394,7 @@ fn block_grammar(block: &str) -> &'static str {
         }
         "behavior" => "A behavior body holds `guard { … }` and `update { … }`.",
         _ => {
-            "At the top level, write declarations: `model`, `enum`, `variant`, `data`, `var`, `init`, `behavior`, `invariant`, `reachable`, `transition`, `leads_to`, `eventually`, `fairness`, `scope`."
+            "At the top level, write declarations: `model`, `enum`, `variant`, `data`, `var`, `init`, `behavior`, `invariant`, `reachable`, `deadlock`, `transition`, `leads_to`, `eventually`, `fairness`, `scope`."
         }
     }
 }

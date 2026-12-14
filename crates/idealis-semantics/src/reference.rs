@@ -148,6 +148,10 @@ impl<'a> Universe<'a> {
         let mut members = BTreeMap::new();
         for sig in &model.sigs {
             let size = model.scope.sizes[sig] as u16;
+            // Named members are the sig's first atoms (#276).
+            for (index, member) in model.sig_members.get(sig).into_iter().flatten().enumerate() {
+                members.insert(member.as_str(), Atom::Id(next + index as u16));
+            }
             sorts.insert(sig.as_str(), (next..next + size).map(Atom::Id).collect());
             next += size;
         }
@@ -1423,11 +1427,9 @@ struct WitnessSearch<'a> {
 
 enum WitnessTarget<'a> {
     Question(&'a str),
-    Deadlock {
-        mode: DeadlockMode,
-        unless: Option<&'a Formula>,
-        depth: Option<usize>,
-    },
+    /// A deadlock question whose in-scope, well-formed self-loops are not
+    /// exits (`deadlock --ignore-stutter`).
+    IgnoringStutter(&'a str),
     UpdateBranches(Vec<Vec<BranchSearch<'a>>>),
 }
 
@@ -1523,7 +1525,11 @@ fn record_path(
 
 impl WitnessSearch<'_> {
     fn targets_question(&self, name: &str) -> bool {
-        matches!(self.target, WitnessTarget::Question(question) if question == name)
+        matches!(
+            self.target,
+            WitnessTarget::Question(question) | WitnessTarget::IgnoringStutter(question)
+                if question == name
+        )
     }
 
     fn record(&mut self, config: &[Value], state: &[Value], final_step: Option<(&[Value], Call)>) {
@@ -1929,6 +1935,15 @@ pub fn witness_with_budget(
     question: &str,
     budget: SearchBudget,
 ) -> Result<WitnessResult, String> {
+    question_witness(model, question, budget, WitnessTarget::Question(question))
+}
+
+fn question_witness(
+    model: &Model,
+    question: &str,
+    budget: SearchBudget,
+    target: WitnessTarget<'_>,
+) -> Result<WitnessResult, String> {
     if !matches!(
         question,
         idealis_syntax::DECLARATIONS | idealis_syntax::SCOPE
@@ -1940,7 +1955,7 @@ pub fn witness_with_budget(
         ));
     }
     let mut search = WitnessSearch {
-        target: WitnessTarget::Question(question),
+        target,
         parents: BTreeMap::new(),
         found: None,
         pair: None,
@@ -1984,7 +1999,10 @@ pub enum DeadlockMode {
     IgnoreStutter,
 }
 
-/// Find a reachable state without an exit under the selected definition.
+/// Find a reachable state without an exit under the selected definition:
+/// the question of a `deadlock` property whose `unless` condition is the
+/// formula of the reachable property `unless` names (issue #272), answered
+/// with `reachable` for a stuck state and `unreachable` for none.
 pub fn deadlock_witness_with_mode(
     model: &Model,
     unless: Option<&str>,
@@ -1994,37 +2012,38 @@ pub fn deadlock_witness_with_mode(
     let unless = unless
         .map(|name| {
             observation_point(model, name)
-                .map(|check| &check.formula)
+                .map(|check| check.formula.clone())
                 .map_err(|_| format!("no reachable completion condition named {name}"))
         })
         .transpose()?;
-    let mut search = WitnessSearch {
-        target: WitnessTarget::Deadlock {
-            mode,
-            unless,
-            depth: None,
-        },
-        parents: BTreeMap::new(),
-        found: None,
-        pair: None,
+    let used: BTreeSet<_> = model
+        .checks
+        .iter()
+        .map(|check| check.name.as_str())
+        .chain(model.transitions.iter().map(|check| check.name.as_str()))
+        .collect();
+    let name = (0..)
+        .map(|index| format!("Deadlock{index}"))
+        .find(|candidate| !used.contains(candidate.as_str()))
+        .expect("a fresh name for the query");
+    let mut queried = model.clone();
+    queried.checks.push(Check {
+        name: name.clone(),
+        kind: CheckKind::Deadlock,
+        formula: unless.unwrap_or_else(Formula::falsum),
+    });
+    let target = match mode {
+        DeadlockMode::Guards => WitnessTarget::Question(&name),
+        DeadlockMode::IgnoreStutter => WitnessTarget::IgnoringStutter(&name),
     };
-    let report = explore(
-        &Universe::new(model),
-        budget,
-        InitialCandidates::UseFixed,
-        Some(&mut search),
-        None,
-    );
-    let WitnessTarget::Deadlock { depth, .. } = search.target else {
-        unreachable!("deadlock query")
+    let mut result = question_witness(&queried, &name, budget, target)?;
+    result.outcome = match result.outcome {
+        Outcome::Violated { depth } => Outcome::Reachable { depth },
+        // States after an update that breaks a declaration are not explored.
+        Outcome::Holds if result.declarations == Outcome::Holds => Outcome::Unreachable,
+        Outcome::Holds => Outcome::Unknown,
+        other => other,
     };
-    let outcome = match (depth, report.scope, report.declarations) {
-        (Some(depth), _, _) => Outcome::Reachable { depth },
-        (None, Outcome::Holds, Outcome::Holds) => Outcome::Unreachable,
-        (None, Outcome::Empty, _) => Outcome::Empty,
-        _ => Outcome::Unknown,
-    };
-    let mut result = encode_witness_result(model, outcome, report, search.found)?;
     result.complete &= !matches!(result.declarations, Outcome::Violated { .. });
     Ok(result)
 }
@@ -2179,15 +2198,9 @@ fn explore_within<'model>(
     steps: Option<usize>,
 ) -> Report {
     let model = universe.model;
-    let ignore_stutter = search.as_ref().is_some_and(|search| {
-        matches!(
-            search.target,
-            WitnessTarget::Deadlock {
-                mode: DeadlockMode::IgnoreStutter,
-                ..
-            }
-        )
-    });
+    let ignore_stutter = search
+        .as_ref()
+        .is_some_and(|search| matches!(search.target, WitnessTarget::IgnoringStutter(_)));
     let statics: Vec<_> = model.relations.iter().filter(|r| !r.var).collect();
     let vars: Vec<_> = model.relations.iter().filter(|r| r.var).collect();
     let mut found: Vec<Option<usize>> = vec![None; model.checks.len()];
@@ -2333,10 +2346,11 @@ fn explore_within<'model>(
                 bound: &none,
             };
             for (index, check) in model.checks.iter().enumerate() {
-                let holds = universe.formula(&check.formula, &scene);
                 let witness = match check.kind {
-                    CheckKind::Invariant => !holds,
-                    CheckKind::Reachable => holds,
+                    CheckKind::Invariant => !universe.formula(&check.formula, &scene),
+                    CheckKind::Reachable => universe.formula(&check.formula, &scene),
+                    // Judged after the state's steps, below.
+                    CheckKind::Deadlock => false,
                 };
                 if witness {
                     let shorter = found[index].is_none_or(|known| depth < known);
@@ -2519,18 +2533,22 @@ fn explore_within<'model>(
                     }
                 }
             }
-            if !has_exit
-                && let Some(search) = search.as_deref_mut()
-                && let WitnessTarget::Deadlock {
-                    unless,
-                    depth: found,
-                    ..
-                } = &mut search.target
-                && found.is_none_or(|known| depth < known)
-                && !unless.is_some_and(|condition| universe.formula(condition, &scene))
-            {
-                *found = Some(depth);
-                search.record(&configuration, &state, None);
+            if !has_exit {
+                // No behavior's guards hold for any arguments: a deadlock
+                // unless the check's `unless` condition holds.
+                for (index, check) in model.checks.iter().enumerate() {
+                    if check.kind == CheckKind::Deadlock
+                        && found[index].is_none_or(|known| depth < known)
+                        && !universe.formula(&check.formula, &scene)
+                    {
+                        found[index] = Some(depth);
+                        if let Some(search) = search.as_deref_mut()
+                            && search.targets_question(&check.name)
+                        {
+                            search.record(&configuration, &state, None);
+                        }
+                    }
+                }
             }
         }
     }
@@ -2550,10 +2568,15 @@ fn explore_within<'model>(
             check: check.name.clone(),
             outcome: match (check.kind, found, complete) {
                 (_, None, true) if !initial => Outcome::Empty,
-                (CheckKind::Invariant, Some(depth), _) => Outcome::Violated { depth },
+                (CheckKind::Invariant | CheckKind::Deadlock, Some(depth), _) => {
+                    Outcome::Violated { depth }
+                }
                 (CheckKind::Reachable, Some(depth), _) => Outcome::Reachable { depth },
                 (_, None, false) => Outcome::Unknown,
-                (CheckKind::Invariant, None, true) => Outcome::Holds,
+                // The states of the last level within `steps` are not
+                // examined for enabled steps.
+                (CheckKind::Deadlock, None, true) if steps.is_some() => Outcome::Unknown,
+                (CheckKind::Invariant | CheckKind::Deadlock, None, true) => Outcome::Holds,
                 (CheckKind::Reachable, None, true) => Outcome::Unreachable,
             },
         })
@@ -2980,6 +3003,52 @@ impl<'a> Runtime<'a> {
             .map(|check| check.name.as_str())
     }
 
+    /// The first deadlock property a state violates: none when some
+    /// action's guards hold for some arguments, else the first whose
+    /// `unless` condition is false (issue #272). Each argument binding
+    /// tried costs one unit of `work`; running out is an error, because
+    /// the untried bindings may enable an action.
+    pub fn violated_deadlock(
+        &self,
+        configuration: &Snapshot,
+        state: &Snapshot,
+        mut work: u64,
+    ) -> Result<Option<&str>, String> {
+        let relations = self.relations(&configuration.0, &state.0);
+        let none = BTreeMap::new();
+        let scene = Scene {
+            relations: &relations,
+            after: None,
+            bound: &none,
+        };
+        for action in &self.model.actions {
+            let plan = GuardPlan::new(action);
+            if !plan.before_binding(&self.universe, &scene) {
+                continue;
+            }
+            for bound in bindings(&self.universe, &action.params) {
+                work = work
+                    .checked_sub(1)
+                    .ok_or("deadlock verification work budget exhausted")?;
+                let scene = Scene {
+                    bound: &bound,
+                    ..scene
+                };
+                if plan.after_binding(&self.universe, &scene) {
+                    return Ok(None);
+                }
+            }
+        }
+        Ok(self
+            .model
+            .checks
+            .iter()
+            .find(|check| {
+                check.kind == CheckKind::Deadlock && !self.universe.formula(&check.formula, &scene)
+            })
+            .map(|check| check.name.as_str()))
+    }
+
     /// The first false unscoped property of an accepted, well-formed step.
     pub fn violated_transition(
         &self,
@@ -3251,8 +3320,8 @@ fn atom_names(model: &Model) -> BTreeMap<u16, String> {
     let mut names = BTreeMap::new();
     let mut next = 0u16;
     for sig in &model.sigs {
-        for index in 0..model.scope.sizes[sig] {
-            names.insert(next, format!("{sig}{index}"));
+        for name in model.sig_atom_names(sig) {
+            names.insert(next, name);
             next += 1;
         }
     }
