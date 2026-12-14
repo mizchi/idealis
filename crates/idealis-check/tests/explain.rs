@@ -1,11 +1,13 @@
 use idealis_check::explain::{Explanation, Phase, explain_file};
 
 fn explain(source: &str) -> Vec<Explanation> {
-    let directory = std::env::temp_dir().join(format!(
-        "idealis-explain-{}-{}",
-        std::process::id(),
-        source.len()
-    ));
+    // Tests run on parallel threads and several write the same source. A path
+    // keyed by the content let one test truncate the file while another read
+    // it, so each call gets its own file.
+    static CALLS: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+    let call = CALLS.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+    let directory =
+        std::env::temp_dir().join(format!("idealis-explain-{}-{call}", std::process::id(),));
     std::fs::create_dir_all(&directory).unwrap();
     let path = directory.join(format!("{:x}.ideal", fxhash(source)));
     std::fs::write(&path, source).unwrap();
