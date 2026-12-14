@@ -18,6 +18,8 @@ const MAX_ACTION_PARAMETERS: usize = 128;
 const MAX_LOWERED_NODES: usize = 1_000_000;
 /// Variables of the selections that lower ranges and `max` / `min` (#267).
 const RANGE_ELEMENT: &str = "range element";
+const RANGE_MEMBER: &str = "range member";
+const RANGE_OUTSIDE: &str = "a range may hold integers outside the integer scope";
 const EXTREMUM_ELEMENT: &str = "extremum element";
 const EXTREMUM_OTHER: &str = "extremum other";
 
@@ -734,6 +736,9 @@ struct Compiler<'m> {
     indexed_rows: BTreeMap<&'m str, Arc<indexed_rows::Layout>>,
     value_slots: BTreeSet<&'m str>,
     value_rows: BTreeMap<&'m str, u64>,
+    // Values that facts (config pins among them) fix for `rel`s; they
+    // narrow the estimate of a range's ends.
+    pinned: BTreeMap<&'m str, std::borrow::Cow<'m, Expr>>,
 }
 
 impl<'m> Compiler<'m> {
@@ -757,6 +762,10 @@ impl<'m> Compiler<'m> {
             indexed_rows: BTreeMap::new(),
             value_slots: BTreeSet::new(),
             value_rows: BTreeMap::new(),
+            pinned: idealis_semantics::fixed_initial_values(model)
+                .into_iter()
+                .filter(|(name, _)| model.relation(name).is_some_and(|r| !r.var))
+                .collect(),
         };
         for name in &model.sigs {
             let atoms = compiler.allocate(model.scope.sizes[name])?;
@@ -2547,6 +2556,16 @@ impl<'m> Compiler<'m> {
     ) -> Result<Predicate, Unsupported> {
         self.spend()?;
         let pred = match formula {
+            Formula::Compare(op @ (Compare::In | Compare::NotIn), element, range)
+                if let Some(member) = self.range_membership(element, range) =>
+            {
+                let member = self.predicate(&member, bound, after)?;
+                if *op == Compare::NotIn {
+                    Predicate::Not(Box::new(member))
+                } else {
+                    member
+                }
+            }
             Formula::Compare(op, left, right) => {
                 if let Some(relation) = self
                     .indexed_relation(left)
@@ -2757,13 +2776,75 @@ impl<'m> Compiler<'m> {
     ) -> Result<(), Unsupported> {
         if matches!(sort, "Int" | "Nat")
             && let Some(domain) = domain
-            && self.computed_integers(domain)
         {
-            return Err(Unsupported::new(format!(
-                "the domain of {name} may hold integers outside the integer scope"
-            )));
+            if self.computed_integers(domain) {
+                return Err(Unsupported::new(format!(
+                    "the domain of {name} may hold integers outside the integer scope"
+                )));
+            }
+            // Membership in a range lowers to comparisons, which would keep
+            // only the range's integers inside the scope.
+            if let Some((_, low, high)) = range_operand(domain)
+                && !self.range_within(low, high)
+            {
+                return Err(Unsupported::new(RANGE_OUTSIDE));
+            }
         }
         Ok(())
+    }
+
+    /// `element in low..high` as comparisons with the ends (#267), which
+    /// hold for integers outside the scope as well. One integer is
+    /// compared directly; a stored set holds integers of the scope only, so
+    /// each of its elements is compared. `None` for a set computed from
+    /// state, whose integers may leave the scope.
+    fn range_membership(&self, element: &Expr, range: &Expr) -> Option<Formula> {
+        let (phase, low, high) = range_operand(range)?;
+        self.integers?;
+        let end = |end: &Expr| match phase {
+            Some(phase) => Int::Value(Expr::At(phase, Box::new(end.clone()))),
+            None => Int::Value(end.clone()),
+        };
+        let between = |value: Int| {
+            Formula::And(vec![
+                Formula::Ints(IntCompare::LessEqual, end(low), value.clone()),
+                Formula::Ints(IntCompare::LessEqual, value, end(high)),
+            ])
+        };
+        if one_computed_integer(element) {
+            Some(between(Int::Value(element.clone())))
+        } else if self.computed_integers(element) {
+            None
+        } else {
+            // The synthetic name cannot be written in a model, so neither
+            // the element nor the ends read it.
+            let member = || Expr::Name(RANGE_MEMBER.to_owned());
+            Some(Formula::Quantified(
+                Quantifier::All,
+                RANGE_MEMBER.to_owned(),
+                idealis_syntax::INT.to_owned(),
+                None,
+                Box::new(Formula::Implies(
+                    Box::new(Formula::Compare(Compare::In, member(), element.clone())),
+                    Box::new(between(Int::Value(member()))),
+                )),
+            ))
+        }
+    }
+
+    /// Whether every integer of `low..high` lies in the scope, estimated
+    /// with the values that facts fix for `rel`s.
+    fn range_within(&self, low: &Expr, high: &Expr) -> bool {
+        let bounds = |end: &Expr| {
+            let end = idealis_semantics::with_fixed_values(end, &self.pinned);
+            idealis_syntax::integer_bounds(self.model, &end)
+        };
+        match (self.model.scope.ints, bounds(low), bounds(high)) {
+            (Some((first, last)), Some((lowest, _)), Some((_, highest))) => {
+                lowest >= i128::from(first) && highest <= i128::from(last)
+            }
+            _ => false,
+        }
     }
 
     /// `low..high` as the selection of the scope's integers between its
@@ -2772,20 +2853,8 @@ impl<'m> Compiler<'m> {
     /// Bound variables hold integers of the scope here, since binder
     /// domains that may leave it are refused (`enumerable_domain`).
     fn range_selection(&self, low: &Expr, high: &Expr) -> Result<Expr, Unsupported> {
-        let within = match (
-            self.model.scope.ints,
-            idealis_syntax::integer_bounds(self.model, low),
-            idealis_syntax::integer_bounds(self.model, high),
-        ) {
-            (Some((first, last)), Some((lowest, _)), Some((_, highest))) => {
-                lowest >= i128::from(first) && highest <= i128::from(last)
-            }
-            _ => false,
-        };
-        if !within {
-            return Err(Unsupported::new(
-                "a range may hold integers outside the integer scope",
-            ));
+        if !self.range_within(low, high) {
+            return Err(Unsupported::new(RANGE_OUTSIDE));
         }
         // The synthetic name cannot be written in a model, so the ends
         // never read it.
@@ -3529,4 +3598,29 @@ fn lower_impl<'a, const TRACE: bool>(
         indexed_rows: compiler.indexed_rows,
     });
     Ok((compiled, layout))
+}
+
+/// The phase and ends of `low..high`, possibly read in one phase.
+fn range_operand(expression: &Expr) -> Option<(Option<Phase>, &Expr, &Expr)> {
+    match expression {
+        Expr::Range(low, high) => Some((None, low, high)),
+        Expr::At(phase, inner) => match inner.as_ref() {
+            Expr::Range(low, high) => Some((Some(*phase), low, high)),
+            _ => None,
+        },
+        _ => None,
+    }
+}
+
+/// Whether the expression computes exactly one integer, which may lie
+/// outside the scope.
+fn one_computed_integer(expression: &Expr) -> bool {
+    match expression {
+        Expr::Literal(_) | Expr::Count(_) | Expr::Length(_) | Expr::Arith(..) | Expr::Sum(..) => {
+            true
+        }
+        Expr::At(_, inner) => one_computed_integer(inner),
+        Expr::If(_, yes, no) => one_computed_integer(yes) && one_computed_integer(no),
+        _ => false,
+    }
 }

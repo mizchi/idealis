@@ -19,18 +19,19 @@ issue が決めていなかったことの判断:
 - 検査済みモデルと IR に範囲の式を残す（IR の `range`、フィールドは `low` と `high`）。`select(n: Int | lo <= n and n <= hi)` への書き換えは、範囲が `scope Int` を超えたときに超えた整数を落とし、参照評価器の結果を変えるので採らなかった。1つの範囲の要素は算術の範囲検査で 65,536 個（`scope Int` の上限）までに制限する。参照評価器は範囲の要素を並べるため、`0..1000000000` のような範囲を検査に通すとメモリを使い果たすから。
 - 単項の `-e` は構文解析で `0 - e` にする。算術と同じ型検査と範囲の検査に乗り、IR にも新しい式は要らない（IR では `sub`）。`-3` のような符号付きリテラルはリテラルのまま。`-` は前置 `#` と同じく `.` だけをとり、`-a.b` は `-(a.b)`、`-a + b` は `(-a) + b`。
 - `max` と `min` は呼び出しとして読み、型検査で `max` や `min` という variant のタグがないときだけ `max(S)` と解決する（`keys`・`closure` と同じ）。そのタグを使う既存のモデルを壊さないため。IR は `max` と `min`（フィールドは `of`）。
-- `max(S)` は高々1つの整数（`lone` と同じ扱い）で、型検査器が `S` を空でないと分かる位置でだけ整数1つとして使える。分かるのは、`some S`・`one S`・`some max(S)` のガードや `if` の条件の後と、`if { no S } then … else max(S)` の else 側。issue の `if { no S } then 0 else max(S)` を書けるように、`if` の else 側で条件 `no S` の否定を仮定するようにした。
+- `max(S)` は高々1つの整数（`lone` と同じ扱い）で、型検査器が `S` を空でないと分かる位置でだけ整数1つとして使える。分かるのは、`some S`・`one S`・`some max(S)` のガードや `if` の条件の後と、`if { no S } then … else max(S)` の else 側。どちらかの辺が整数1つかそのように空でないと分かる和集合も空でないとする。集合のリテラル `{a, b}` は和集合に置き換わるので、この規則がないと `min({a, b})` が型エラーになる。issue の `if { no S } then 0 else max(S)` を書けるように、`if` の else 側で条件 `no S` の否定を仮定するようにした。
 
 各検査器の扱い:
 
 - 参照評価器は範囲の整数を並べ、`max` と `min` は集合の要素から選ぶ。量化の束縛の数の見積もりでは、リテラルを両端に持つ範囲はその要素数で数える。
 - TLA+（explicit）は範囲を `UNION {{x..y : y \in hi} : x \in lo}`、`max(S)` を `LET s == S IN {m \in s : \A w \in s : w =< m}` に写す。整数1つは整数1つの集合で表しているため。
 - rprob は範囲を `scope Int` の整数の選択として展開し、`max(S)` は `{v \in Int : v \in S /\ \A w \in Int : w \in S => w <= v}` の選択として展開する。範囲の端の値域を算術の範囲検査（新しい `integer_bounds`）で求め、`scope Int` の外に出うる範囲は `a range may hold integers outside the integer scope` で対応外と答える。rprob の整数は `scope Int` の中にしかビットを持たず、外の整数を黙って落とすと判定が変わるため。計算した整数の集合の `max`・`min` も同じ理由で `the set of max or min may hold integers outside the integer scope` と答える。
+- rprob は `e in lo..hi` と `e not in lo..hi` を両端との比較にする。比較は `scope Int` の外の整数でも成り立つので、範囲の要素を並べずにすむ。`e` が整数1つの計算（リテラル、`#`、算術、`sum`）ならそのまま比べ、状態の集合なら要素ごとに比べる。状態の集合の要素は `scope Int` の中にあるため。計算した整数の集合は従来どおり範囲の選択に回す。束縛に書いた範囲は、束縛が `scope Int` の整数だけを回るので、外の整数を落として判定を変えうる（`some d: -k..k | d < -1` は外の `-2` だけで成り立つ）。そのため束縛の範囲は、集合として使う範囲と同じく両端が `scope Int` に収まる場合だけ受け付ける。両端の見積もりは、事実（構成の固定を含む）が固定する `rel` の値を代入してから算術の範囲検査で求める。`k = 2` と固定すれば `all d: 0..k | …` は `scope Int = 0..3` で答えられる。
 - SAT（Alloy）は範囲に `scope Int` が要るので、従来の `integer values: Alloy integers wrap at their bit width` で対応外と答える。
 
 `all i: Nat` と `select(x: Nat | …)` の不一致: `all i: Nat | …` は、重み付きセマフォの例（下の「最初に収まる要求を選んでも空きがそろわない」）で、`scope Int` の範囲に限って数値の量化を許したときに入った。そのとき `select` の束縛領域は従来のままにしたので、`select(x: Nat | …)` だけが値の sort として拒否されていた。束縛に書いた `Int` と `Nat` は `scope Int` の整数を表し、判定は `scope Int` に依存する（`all i: Nat | i < 4` は `scope Int = 0..3` で3つの検査器とも `holds`、`0..4` で `violated`）。無限の `Nat` の意味では、`all` が誤って成立し、`some` を使う性質が誤って破れうる。一方 TLC は無限集合 `Nat` 上の量化を列挙できず、`\A i \in Nat : i < 4` を不変条件にすると `TLC encountered a non-enumerable quantifier bound Nat.` で止まる（TLC 2.19 で実行して確認した）。explicit に渡す TLA+ は `Nat` を `0..hi` に置き換えるので、explicit と TLC は同じ有限のモジュールで一致し、idealis が無限の `Nat` の判定を再現すると主張する場面はない。そこで `Int` と `Nat` を `scope Int` の整数として読む意味を保ち、`select` も `all`・`some` と同じく受け付けるようにした。既存の例と回帰試験がこの意味に依存し、`scope` が `Int` の範囲を決める規則（状態の整数も同じ範囲で検査する）とも合うため。TLA+ の有限の範囲を写すときは、`scope` に依存しない `all i: 0..k | …` を使うよう CHEATSHEET に書いた。
 
-確認した結果: 変更前に新しい9件の試験がすべて失敗することを確認した（`expected a name, got "."`、`expected a signed integer, got -k`、`quantifying over Nat: only atoms are quantified` など）。変更後は、範囲・単項の `-`・`max`・範囲の `select` と `sum` で書いたモデルと、比較・`0 - k`・量化したガード・`select(n: Nat | …)` で書いたモデルで、参照評価器・explicit・rprob の判定・網羅度・深さが一致した。`scope Int` を超える範囲では参照評価器と explicit が超えた整数も束縛し、rprob は対応外と答えた。範囲を状態に書くと `scope_exit` になった。IR の往復でも判定は変わらない。[回帰試験](../idealis-check/tests/int_ranges.rs)
+確認した結果: 変更前に新しい9件の試験がすべて失敗することを確認した（`expected a name, got "."`、`expected a signed integer, got -k`、`quantifying over Nat: only atoms are quantified` など）。変更後は、範囲・単項の `-`・`max`・範囲の `select` と `sum` で書いたモデルと、比較・`0 - k`・量化したガード・`select(n: Nat | …)` で書いたモデルで、参照評価器・explicit・rprob の判定・網羅度・深さが一致した。`scope Int` を超える範囲では参照評価器と explicit が超えた整数も束縛し、rprob は束縛と集合としての使い方では対応外と答え、`in`・`not in` の右辺なら比較で書いたモデルと同じ判定を返した。範囲を状態に書くと `scope_exit` になった。IR の往復でも判定は変わらない。[回帰試験](../idealis-check/tests/int_ranges.rs)
 
 ## 集合のリテラル `{a, b}` と集合の式で束縛する量化（#242）
 
