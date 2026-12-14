@@ -259,6 +259,7 @@ impl LiteralDomain<'_> {
             }
             Expr::Binary(_, a, b)
             | Expr::Arith(_, a, b)
+            | Expr::Range(a, b)
             | Expr::ReachableFrom(a, b)
             | Expr::Index(a, b) => self.expression(a) && self.expression(b),
             Expr::If(condition, yes, no) => {
@@ -275,6 +276,7 @@ impl LiteralDomain<'_> {
             Expr::Call(..) => unreachable!("calls are removed by type checking"),
             Expr::Sum(_, _, domain, body) => self.expression(domain) && self.expression(body),
             Expr::Count(value)
+            | Expr::Extremum(_, value)
             | Expr::Field(value, _)
             | Expr::Keys(value)
             | Expr::Closure(value)

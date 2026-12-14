@@ -352,6 +352,7 @@ impl Rename<'_> {
             Expr::None | Expr::Literal(_) => Ok(()),
             Expr::Binary(_, left, right)
             | Expr::Arith(_, left, right)
+            | Expr::Range(left, right)
             | Expr::Append(left, right)
             | Expr::Take(left, right)
             | Expr::RemoveAt(left, right)
@@ -387,6 +388,7 @@ impl Rename<'_> {
                 items.iter_mut().try_for_each(|item| self.expr(item))
             }
             Expr::Count(inner)
+            | Expr::Extremum(_, inner)
             | Expr::Tail(inner)
             | Expr::Keys(inner)
             | Expr::Closure(inner)
