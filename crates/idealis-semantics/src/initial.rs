@@ -62,6 +62,12 @@ fn substitute(expression: &Expr, bound: Option<&str>, known: &Fixed<'_>) -> Expr
     }
 }
 
+/// `expression` with the names of fixed relations replaced by their
+/// values, as `fixed_initial_values` found them.
+pub fn with_fixed_values(expression: &Expr, known: &Fixed<'_>) -> Expr {
+    substitute(expression, None, known)
+}
+
 /// Relations whose initial (or, for `rel`, configured) value the
 /// constraints fix: `r = e` and `no r` with a closed `e`, and, for a binary
 /// relation from `S`, `all x: S | x.r = e` with `e` closed and free of `x`,

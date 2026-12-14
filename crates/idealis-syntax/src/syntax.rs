@@ -3524,9 +3524,7 @@ impl Checker<'_> {
         }
         match expression {
             Expr::Literal(_) | Expr::Count(_) | Expr::Arith(..) | Expr::Sum(..) => true,
-            // The largest element of one integer is that integer; a larger
-            // set is known nonempty only under a guard (`assume`).
-            Expr::Extremum(_, set) => self.singular(set, bound),
+            Expr::Extremum(_, set) => self.known_nonempty(set, bound),
             Expr::At(phase, expr) => self.state_checker(*phase).singular(expr, bound),
             Expr::If(condition, yes, no) => {
                 let mut branch = self.clone();
@@ -3573,6 +3571,22 @@ impl Checker<'_> {
             }
             _ => false,
         }
+    }
+    /// Whether `expression` holds at least one value: one value, a set a
+    /// guard showed nonempty (`assume`), or a union with such a side, as
+    /// the set literal `{a, b}` is (#267).
+    fn known_nonempty(&self, expression: &Expr, bound: &Bound) -> bool {
+        self.singular(expression, bound)
+            || self
+                .singletons
+                .contains(&Expr::Extremum(Extremum::Max, Box::new(expression.clone())))
+            || match expression {
+                Expr::At(phase, inner) => self.state_checker(*phase).known_nonempty(inner, bound),
+                Expr::Binary(SetOp::Union | SetOp::SetUnion, left, right) => {
+                    self.known_nonempty(left, bound) || self.known_nonempty(right, bound)
+                }
+                _ => false,
+            }
     }
     fn state_checker(&self, phase: Phase) -> Self {
         let singletons = self

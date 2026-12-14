@@ -3,4 +3,4 @@
 mod initial;
 pub mod reference;
 
-pub use initial::fixed_initial_values;
+pub use initial::{fixed_initial_values, with_fixed_values};

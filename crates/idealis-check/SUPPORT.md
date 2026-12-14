@@ -44,7 +44,7 @@
 - [x] 明示的な集合の和と差は `set_union`・`set_difference` として IR に運ぶ。算術の `add`・`sub` と区別し、負数を含む集合の所属と更新を参照検査器・明示検査器で照合する。[回帰試験](tests/ir.rs)
 - [x] `sum(x: S | e)` の変数・定義域・本体を IR（`"op": "sum"`）に運び、読み戻した型検査で sort を求め直す。元のモデルと同じ判定を返す。参照評価器・明示検査器・rprob の判定を手で展開したモデルと照合し、SAT は対応外を返す（0166）。[回帰試験](tests/sum.rs)
 - [x] 集合のリテラル `{a, b}` は型検査で `set_union` の連鎖になって IR に運ばれる。量化と `select` の束縛の集合の式は任意フィールド `domain` に運び、読み戻した型検査で sort を求め直す。`config` の固定に書いたリテラルは値の固定になる。参照評価器・明示検査器・rprob が同じ判定を返す（#242）。[回帰試験](tests/set_literals.rs)
-- [x] 範囲 `lo..hi` は IR の `range`（`low`・`high`）、`max`・`min` は `max`・`min`（`of`）に運び、単項の `-e` は `sub` になる。範囲・単項の `-`・`max` で書いたモデルと、比較・`0 - k`・量化したガードで書いたモデルで、参照評価器・明示検査器・rprob の判定・網羅度・深さが一致する（#267）。[回帰試験](tests/int_ranges.rs)
+- [x] 範囲 `lo..hi` は IR の `range`（`low`・`high`）、`max`・`min` は `max`・`min`（`of`）に運び、単項の `-e` は `sub` になる。範囲・単項の `-`・`max` で書いたモデルと、比較・`0 - k`・量化したガードで書いたモデルで、参照評価器・明示検査器・rprob の判定・網羅度・深さが一致する。`scope Int` を超えうる範囲も、`in`・`not in` の右辺なら3つの検査器が比較の形と同じ判定を返す（#267）。[回帰試験](tests/int_ranges.rs)
 - [x] 範囲の sort `sig Month = 1..maxMonth` は IR の任意フィールド `ranges`（`name`・`low`・`high`）に運び、読み戻した型検査で端の固定を求め直す。端を `config` で 2 と 3 に固定したモデルと `enum` と `rel index` で書いたモデルで、参照評価器・明示検査器・rprob の判定・網羅度・深さが一致し、SAT は整数の理由で対応外を返す。反例と JSON Schema は範囲の atom を整数で書き、二項関係のキーは整数の10進表記。Rust・TypeScript・Go・MoonBit のバインディング生成は `range sort Month: … bindings have no type for integer atoms yet` で拒否する（#271）。[回帰試験](tests/range_sorts.rs)
 - [x] `select` の変数・型・述語を IR に運び、参照検査器と明示検査器の到達判定を照合する。ralloy の集合内包は対応外として報告する。[回帰試験](tests/ir.rs)
 - [x] `without_keys` を IR に運び、キーが値を共有する場合と削除対象が存在しない場合を参照・明示・SAT の各検査器で照合する。[回帰試験](tests/ir.rs)

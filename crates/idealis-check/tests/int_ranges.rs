@@ -248,38 +248,58 @@ scope Int = -1..3, steps = 4
 }
 
 #[test]
-fn a_range_beyond_the_scope_is_not_truncated() {
-    let path = write(
-        "beyond",
-        "model Beyond
+fn a_range_beyond_the_scope_is_not_truncated_where_it_is_a_set() {
+    let source = |questions: &str| {
+        format!(
+            "model Beyond
 rel k: one Nat
 var x: one Nat
-fact { k = 2 }
-init { x = 0 }
-invariant AllBelow expect violated { all d: -k..k | d >= 0 }
-reachable Wide { #(0..k + 2) = 5 }
-reachable Leaves expect reachable { x in 0..k and x + 3 in 0..k + 3 }
+fact {{ k = 2 }}
+init {{ x = 0 }}
+{questions}
 scope Int = 0..3
-",
-    );
-    let report = report(&path);
-    for (question, expected) in [
-        ("AllBelow", "violated"),
-        ("Wide", "reachable"),
-        ("Leaves", "reachable"),
+"
+        )
+    };
+    // rprob refuses a whole model when one question needs a refused range.
+    for (question, line, expected, rprob) in [
+        (
+            "AllBelow",
+            "invariant AllBelow expect violated { all d: -k..k | d >= 0 }",
+            "violated",
+            None,
+        ),
+        (
+            "Wide",
+            "reachable Wide { #(0..k + 2) = 5 }",
+            "reachable",
+            None,
+        ),
+        // Membership of one integer is two comparisons, whatever the
+        // range's ends.
+        (
+            "Leaves",
+            "reachable Leaves expect reachable { x in 0..k and x + 3 in 0..k + 3 }",
+            "reachable",
+            Some("rprob reachable "),
+        ),
     ] {
+        let answers = report(&write(&format!("beyond-{question}"), &source(line)));
         for checker in ["reference", "explicit"] {
-            let line = verdict(&report, question, checker);
+            let line = verdict(&answers, question, checker);
             assert!(
                 line.starts_with(&format!("{checker} {expected} ")),
                 "{question}: {line}"
             );
         }
-        assert_eq!(
-            verdict(&report, question, "rprob"),
-            "rprob unsupported: a range may hold integers outside the integer scope",
-            "{question}"
-        );
+        let line = verdict(&answers, question, "rprob");
+        match rprob {
+            Some(prefix) => assert!(line.starts_with(prefix), "{question}: {line}"),
+            None => assert_eq!(
+                line, "rprob unsupported: a range may hold integers outside the integer scope",
+                "{question}"
+            ),
+        }
     }
 }
 
@@ -325,7 +345,7 @@ scope Int = 0..3, steps = 2
 "
         )
     };
-    for unguarded in ["max(s) + 0", "1 + min(s)"] {
+    for unguarded in ["max(s) + 0", "1 + min(s)", "max(union(s, s)) + 0"] {
         let message = parse_error("max-unguarded", &model(unguarded));
         assert!(
             message.contains("Check presence with `some`"),
@@ -336,6 +356,8 @@ scope Int = 0..3, steps = 2
         "if { no s } then 0 else max(s)",
         "if { some s } then max(s) + 0 else 0",
         "if { some max(s) } then max(s) - min(s) + min(s) else 0",
+        "max({0, top}) + 3 - top",
+        "if { some s } then max(union(s, s)) else 0",
     ] {
         let report = report(&write("max-guarded", &model(guarded)));
         for checker in ["reference", "explicit", "rprob"] {
@@ -444,6 +466,170 @@ scope Int = {scope}
                     "{scope} {question}: {line}"
                 );
             }
+        }
+    }
+}
+
+/// Each repro model's condition written as `x in lo..hi` and as two
+/// comparisons; every exhaustive checker answers both alike.
+#[test]
+fn rprob_answers_membership_in_a_range_beyond_the_scope_like_comparisons() {
+    for (name, range, comparisons, question, expected) in [
+        (
+            "sum-of-pins",
+            "model R
+rel k: one Nat
+var x: one Nat
+init { x = 0 }
+behavior bump() { guard { x < 2 } update { x = x + 1 } }
+invariant Bound { COND }
+config c { k = 1, scope Int = 0..3 }
+",
+            ("x in 0..k + k", "x >= 0 and x <= k + k"),
+            "Bound",
+            "holds",
+        ),
+        (
+            "delta",
+            "model R
+rel k: one Nat
+var x: one Int
+init { x = 0 }
+behavior step(d: Int) { guard { COND, x + d >= -1, x + d <= 2 } update { x = x + d } }
+invariant Bound { x <= 2 }
+reachable Low { x = -1 }
+config c { k = 1, scope Int = -1..2 }
+",
+            ("d in -k..k", "d >= -k and d <= k"),
+            "Low",
+            "reachable",
+        ),
+        (
+            "count",
+            "model R
+enum Run = R1 | R2 | R3
+var at: Run -> one Nat
+init { all r: Run | r.at >= 1 and r.at <= 3 }
+behavior noop() { update { at = at } }
+invariant TypeOK { all r: Run | COND }
+config c { scope Int = 0..3 }
+",
+            ("r.at in 1..#Run", "r.at >= 1 and r.at <= #Run"),
+            "TypeOK",
+            "holds",
+        ),
+        (
+            "not-in",
+            "model R
+rel k: one Nat
+var x: one Int
+init { x = 0 }
+behavior step(d: Int) { update { x = d } }
+reachable Outside { COND }
+config c { k = 2, scope Int = -1..2 }
+",
+            ("x not in 0..k - 1", "x < 0 or x > k - 1"),
+            "Outside",
+            "reachable",
+        ),
+    ] {
+        let (range_model, hand_model) = (
+            report(&write(
+                &format!("{name}-in"),
+                &model_with(range, comparisons.0),
+            )),
+            report(&write(
+                &format!("{name}-cmp"),
+                &model_with(range, comparisons.1),
+            )),
+        );
+        assert_eq!(
+            outcomes(&range_model, question),
+            outcomes(&hand_model, question),
+            "{name}"
+        );
+        for checker in ["reference", "explicit", "rprob"] {
+            let line = verdict(&range_model, question, checker);
+            assert!(
+                line.starts_with(&format!("{checker} {expected} ")),
+                "{name}: {line}"
+            );
+        }
+    }
+}
+
+fn model_with(source: &str, condition: &str) -> String {
+    source.replace("COND", condition)
+}
+
+#[test]
+fn rprob_bounds_a_range_by_pinned_constants() {
+    // With k pinned to 2, 0..k stays in the scope and rprob answers; -k..k
+    // reaches -2, outside the scope, so a quantifier over it is refused.
+    let path = write(
+        "pinned-domain",
+        "model P
+rel k: one Nat
+var x: one Nat
+init { x = 0 }
+invariant Inside { all d: 0..k | d <= k }
+reachable Count { #(1..k) = 2 }
+config c { k = 2, scope Int = 0..3 }
+",
+    );
+    let answers = report(&path);
+    for (question, expected) in [("Inside", "holds"), ("Count", "reachable")] {
+        for checker in ["reference", "explicit", "rprob"] {
+            let line = verdict(&answers, question, checker);
+            assert!(
+                line.starts_with(&format!("{checker} {expected} ")),
+                "{question}: {line}"
+            );
+        }
+    }
+    let outside = report(&write(
+        "pinned-outside",
+        "model P
+rel k: one Nat
+invariant Outside expect violated { all d: -k..k | d >= 0 }
+config c { k = 2, scope Int = 0..3 }
+",
+    ));
+    assert_eq!(
+        verdict(&outside, "Outside", "rprob"),
+        "rprob unsupported: a range may hold integers outside the integer scope"
+    );
+}
+
+#[test]
+fn max_and_min_of_a_union_with_one_value_are_one_integer() {
+    let path = write(
+        "min-literal",
+        "model T
+rel a: one Nat
+rel b: one Nat
+var x: one Nat
+var s: set Nat
+var t: set Nat
+init { x = 0 and no s and no t }
+behavior step(d: Nat) { guard { d in 0..min({a, b}) } update { x = d } }
+behavior top() { update { x = max({a, b}) } }
+behavior add(n: Nat) { guard { n <= 1 } update { s = union(s, n) } }
+behavior low() { guard { some s } update { x = min(union(t, s)) } }
+invariant I { x <= 3 }
+reachable Two { x = 2 }
+reachable Three { x = 3 }
+config c { a = 2, b = 3, scope Int = 0..4 }
+",
+    );
+    let report = report(&path);
+    for (question, expected) in [("I", "holds"), ("Two", "reachable"), ("Three", "reachable")] {
+        for checker in ["reference", "explicit", "rprob"] {
+            let line = verdict(&report, question, checker);
+            assert!(
+                line.starts_with(&format!("{checker} {expected} ")),
+                "{question}: {line}"
+            );
         }
     }
 }
