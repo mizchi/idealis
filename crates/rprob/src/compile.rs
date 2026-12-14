@@ -4,8 +4,8 @@ use crate::{
     indexed_sets, sequences, sparse, temporal, values,
 };
 use idealis_syntax::{
-    Arith, Compare, Expr, Formula, Int, IntCompare, Model, Mult, Phase, Quantifier, SetOp, Shape,
-    ValueType,
+    Arith, Compare, Expr, Extremum, Formula, Int, IntCompare, Model, Mult, Phase, Quantifier,
+    SetOp, Shape, ValueType,
 };
 use std::{
     cell::{Cell, RefCell},
@@ -16,6 +16,12 @@ use std::{
 const MAX_TUPLES: usize = 20;
 const MAX_ACTION_PARAMETERS: usize = 128;
 const MAX_LOWERED_NODES: usize = 1_000_000;
+/// Variables of the selections that lower ranges and `max` / `min` (#267).
+const RANGE_ELEMENT: &str = "range element";
+const RANGE_MEMBER: &str = "range member";
+const RANGE_OUTSIDE: &str = "a range may hold integers outside the integer scope";
+const EXTREMUM_ELEMENT: &str = "extremum element";
+const EXTREMUM_OTHER: &str = "extremum other";
 
 fn indexed_expression() -> Unsupported {
     Unsupported::new("indexed values require scalar slots and supported scalar expressions")
@@ -730,6 +736,9 @@ struct Compiler<'m> {
     indexed_rows: BTreeMap<&'m str, Arc<indexed_rows::Layout>>,
     value_slots: BTreeSet<&'m str>,
     value_rows: BTreeMap<&'m str, u64>,
+    // Values that facts (config pins among them) fix for `rel`s; they
+    // narrow the estimate of a range's ends.
+    pinned: BTreeMap<&'m str, std::borrow::Cow<'m, Expr>>,
 }
 
 impl<'m> Compiler<'m> {
@@ -753,6 +762,10 @@ impl<'m> Compiler<'m> {
             indexed_rows: BTreeMap::new(),
             value_slots: BTreeSet::new(),
             value_rows: BTreeMap::new(),
+            pinned: idealis_semantics::fixed_initial_values(model)
+                .into_iter()
+                .filter(|(name, _)| model.relation(name).is_some_and(|r| !r.var))
+                .collect(),
         };
         for name in &model.sigs {
             let atoms = compiler.allocate(model.scope.sizes[name])?;
@@ -1672,6 +1685,19 @@ impl<'m> Compiler<'m> {
                     .collect::<Result<_, Unsupported>>()?;
                 Ok((Width::Unary, Term::Select(choices), support))
             }
+            Expr::Range(low, high) => {
+                let select = self.range_selection(low, high)?;
+                self.lower_term(&select, bound, after)
+            }
+            Expr::Extremum(extremum, set) => {
+                if self.computed_integers(set) {
+                    return Err(Unsupported::new(
+                        "the set of max or min may hold integers outside the integer scope",
+                    ));
+                }
+                let select = Self::extremum_selection(*extremum, set);
+                self.lower_term(&select, bound, after)
+            }
             Expr::At(phase, child) => self.lower_term(child, bound, *phase == Phase::After),
             Expr::Sequence(..)
             | Expr::Append(..)
@@ -2365,6 +2391,9 @@ impl<'m> Compiler<'m> {
     fn computed_integers(&self, expression: &Expr) -> bool {
         match expression {
             Expr::Count(_) | Expr::Length(_) | Expr::Arith(..) | Expr::Sum(..) => true,
+            Expr::Extremum(_, set) => self
+                .one_integers(set)
+                .is_some_and(|items| items.iter().any(|item| self.computed_integers(item))),
             Expr::Literal(value) => self
                 .integers
                 .is_some_and(|integers| integers.bit(*value).is_none()),
@@ -2482,10 +2511,14 @@ impl<'m> Compiler<'m> {
                     return Err(Unsupported::new("expected a scalar integer expression"));
                 }
             }
+            Expr::Extremum(extremum, set) if let Some(items) = self.one_integers(set) => {
+                return self.scalar(&Self::extremum_choice(*extremum, items), bound, after);
+            }
             Expr::Binary(SetOp::Join, ..)
             | Expr::Field(..)
             | Expr::Payload(..)
             | Expr::Index(..)
+            | Expr::Extremum(..)
                 if let Some(integers) = self.integers =>
             {
                 Number::Stored(Box::new(self.term(expr, bound, after)?.1), integers)
@@ -2538,6 +2571,16 @@ impl<'m> Compiler<'m> {
     ) -> Result<Predicate, Unsupported> {
         self.spend()?;
         let pred = match formula {
+            Formula::Compare(op @ (Compare::In | Compare::NotIn), element, range)
+                if let Some(member) = self.range_membership(element, range) =>
+            {
+                let member = self.predicate(&member, bound, after)?;
+                if *op == Compare::NotIn {
+                    Predicate::Not(Box::new(member))
+                } else {
+                    member
+                }
+            }
             Formula::Compare(op, left, right) => {
                 if let Some(relation) = self
                     .indexed_relation(left)
@@ -2748,13 +2791,200 @@ impl<'m> Compiler<'m> {
     ) -> Result<(), Unsupported> {
         if matches!(sort, "Int" | "Nat")
             && let Some(domain) = domain
-            && self.computed_integers(domain)
         {
-            return Err(Unsupported::new(format!(
-                "the domain of {name} may hold integers outside the integer scope"
-            )));
+            if self.computed_integers(domain) {
+                return Err(Unsupported::new(format!(
+                    "the domain of {name} may hold integers outside the integer scope"
+                )));
+            }
+            // Membership in a range lowers to comparisons, which would keep
+            // only the range's integers inside the scope.
+            if let Some((_, low, high)) = range_operand(domain)
+                && !self.range_within(low, high)
+            {
+                return Err(Unsupported::new(RANGE_OUTSIDE));
+            }
         }
         Ok(())
+    }
+
+    /// `element in low..high` as comparisons with the ends (#267), which
+    /// hold for integers outside the scope as well. One integer is
+    /// compared directly; a stored set holds integers of the scope only, so
+    /// each of its elements is compared. `None` for a set computed from
+    /// state, whose integers may leave the scope.
+    fn range_membership(&self, element: &Expr, range: &Expr) -> Option<Formula> {
+        let (phase, low, high) = range_operand(range)?;
+        self.integers?;
+        let end = |end: &Expr| match phase {
+            Some(phase) => Int::Value(Expr::At(phase, Box::new(end.clone()))),
+            None => Int::Value(end.clone()),
+        };
+        let between = |value: Int| {
+            Formula::And(vec![
+                Formula::Ints(IntCompare::LessEqual, end(low), value.clone()),
+                Formula::Ints(IntCompare::LessEqual, value, end(high)),
+            ])
+        };
+        if one_computed_integer(element) {
+            Some(between(Int::Value(element.clone())))
+        } else if self.computed_integers(element) {
+            None
+        } else {
+            // The synthetic name cannot be written in a model, so neither
+            // the element nor the ends read it.
+            let member = || Expr::Name(RANGE_MEMBER.to_owned());
+            Some(Formula::Quantified(
+                Quantifier::All,
+                RANGE_MEMBER.to_owned(),
+                idealis_syntax::INT.to_owned(),
+                None,
+                Box::new(Formula::Implies(
+                    Box::new(Formula::Compare(Compare::In, member(), element.clone())),
+                    Box::new(between(Int::Value(member()))),
+                )),
+            ))
+        }
+    }
+
+    /// Whether every integer of `low..high` lies in the scope, estimated
+    /// with the values that facts fix for `rel`s.
+    fn range_within(&self, low: &Expr, high: &Expr) -> bool {
+        let bounds = |end: &Expr| {
+            let end = idealis_semantics::with_fixed_values(end, &self.pinned);
+            idealis_syntax::integer_bounds(self.model, &end)
+        };
+        match (self.model.scope.ints, bounds(low), bounds(high)) {
+            (Some((first, last)), Some((lowest, _)), Some((_, highest))) => {
+                lowest >= i128::from(first) && highest <= i128::from(last)
+            }
+            _ => false,
+        }
+    }
+
+    /// `low..high` as the selection of the scope's integers between its
+    /// ends (#267). Integers outside the scope have no bit, so a range
+    /// that may reach past the scope is refused rather than truncated.
+    /// Bound variables hold integers of the scope here, since binder
+    /// domains that may leave it are refused (`enumerable_domain`).
+    fn range_selection(&self, low: &Expr, high: &Expr) -> Result<Expr, Unsupported> {
+        if !self.range_within(low, high) {
+            return Err(Unsupported::new(RANGE_OUTSIDE));
+        }
+        // The synthetic name cannot be written in a model, so the ends
+        // never read it.
+        let element = || Int::Value(Expr::Name(RANGE_ELEMENT.to_owned()));
+        Ok(Expr::Select(
+            RANGE_ELEMENT.to_owned(),
+            idealis_syntax::INT.to_owned(),
+            None,
+            Box::new(Formula::And(vec![
+                Formula::Ints(IntCompare::LessEqual, Int::Value(low.clone()), element()),
+                Formula::Ints(IntCompare::LessEqual, element(), Int::Value(high.clone())),
+            ])),
+        ))
+    }
+
+    /// The elements of a set literal (a chain of unions) when each is one
+    /// integer: a computed integer, a `one` integer relation, a bound
+    /// variable, or the `max`/`min` of such a literal.
+    fn one_integers<'e>(&self, set: &'e Expr) -> Option<Vec<&'e Expr>> {
+        match set {
+            Expr::Binary(SetOp::Union | SetOp::SetUnion, left, right) => {
+                let mut items = self.one_integers(left)?;
+                items.extend(self.one_integers(right)?);
+                Some(items)
+            }
+            Expr::SetLiteral(items) => items
+                .iter()
+                .map(|item| self.one_integers(item))
+                .collect::<Option<Vec<_>>>()
+                .map(|items| items.concat()),
+            item if self.one_integer(item) => Some(vec![item]),
+            _ => None,
+        }
+    }
+
+    fn one_integer(&self, expression: &Expr) -> bool {
+        match expression {
+            Expr::Extremum(_, set) => self.one_integers(set).is_some(),
+            Expr::At(_, inner) => self.one_integer(inner),
+            Expr::If(_, yes, no) => self.one_integer(yes) && self.one_integer(no),
+            // A name that is no relation is a bound variable or parameter,
+            // which holds one integer here.
+            Expr::Name(name) => self.model.relation(name).is_none_or(|relation| {
+                self.numeric_slots.contains(name.as_str())
+                    && matches!(
+                        relation.shape,
+                        Shape::Unary {
+                            mult: Mult::One,
+                            ..
+                        }
+                    )
+            }),
+            expression => one_computed_integer(expression),
+        }
+    }
+
+    /// `max` or `min` of single integers as nested choices, so that
+    /// integers outside the scope are compared rather than stored (#267).
+    fn extremum_choice(extremum: Extremum, items: Vec<&Expr>) -> Expr {
+        let wins = match extremum {
+            Extremum::Max => IntCompare::Greater,
+            Extremum::Min => IntCompare::Less,
+        };
+        items
+            .into_iter()
+            .cloned()
+            .reduce(|best, item| {
+                Expr::If(
+                    Box::new(Formula::Ints(
+                        wins,
+                        Int::Value(item.clone()),
+                        Int::Value(best.clone()),
+                    )),
+                    Box::new(item),
+                    Box::new(best),
+                )
+            })
+            .expect("a set literal has an element")
+    }
+
+    /// `max(S)` as `{v in Int : v in S and all w: Int | w in S implies
+    /// w <= v}`, and `min(S)` with the order reversed (#267). The scope
+    /// holds every element of a set stored as bits.
+    fn extremum_selection(extremum: Extremum, set: &Expr) -> Expr {
+        let name = |name: &str| Expr::Name(name.to_owned());
+        let (smaller, larger) = match extremum {
+            Extremum::Max => (EXTREMUM_OTHER, EXTREMUM_ELEMENT),
+            Extremum::Min => (EXTREMUM_ELEMENT, EXTREMUM_OTHER),
+        };
+        Expr::Select(
+            EXTREMUM_ELEMENT.to_owned(),
+            idealis_syntax::INT.to_owned(),
+            None,
+            Box::new(Formula::And(vec![
+                Formula::Compare(Compare::In, name(EXTREMUM_ELEMENT), set.clone()),
+                Formula::Quantified(
+                    Quantifier::All,
+                    EXTREMUM_OTHER.to_owned(),
+                    idealis_syntax::INT.to_owned(),
+                    None,
+                    Box::new(Formula::Implies(
+                        Box::new(Formula::Compare(
+                            Compare::In,
+                            name(EXTREMUM_OTHER),
+                            set.clone(),
+                        )),
+                        Box::new(Formula::Ints(
+                            IntCompare::LessEqual,
+                            Int::Value(name(smaller)),
+                            Int::Value(name(larger)),
+                        )),
+                    )),
+                ),
+            ])),
+        )
     }
 
     /// Whether the bound variable is in the set expression bounding it
@@ -3448,4 +3678,29 @@ fn lower_impl<'a, const TRACE: bool>(
         indexed_rows: compiler.indexed_rows,
     });
     Ok((compiled, layout))
+}
+
+/// The phase and ends of `low..high`, possibly read in one phase.
+fn range_operand(expression: &Expr) -> Option<(Option<Phase>, &Expr, &Expr)> {
+    match expression {
+        Expr::Range(low, high) => Some((None, low, high)),
+        Expr::At(phase, inner) => match inner.as_ref() {
+            Expr::Range(low, high) => Some((Some(*phase), low, high)),
+            _ => None,
+        },
+        _ => None,
+    }
+}
+
+/// Whether the expression computes exactly one integer, which may lie
+/// outside the scope.
+fn one_computed_integer(expression: &Expr) -> bool {
+    match expression {
+        Expr::Literal(_) | Expr::Count(_) | Expr::Length(_) | Expr::Arith(..) | Expr::Sum(..) => {
+            true
+        }
+        Expr::At(_, inner) => one_computed_integer(inner),
+        Expr::If(_, yes, no) => one_computed_integer(yes) && one_computed_integer(no),
+        _ => false,
+    }
 }

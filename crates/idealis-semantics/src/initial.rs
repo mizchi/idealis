@@ -34,6 +34,8 @@ fn substitute(expression: &Expr, bound: Option<&str>, known: &Fixed<'_>) -> Expr
             .map_or_else(|| expression.clone(), |value| value.as_ref().clone()),
         Expr::Binary(op, left, right) => Expr::Binary(*op, go(left), go(right)),
         Expr::Arith(op, left, right) => Expr::Arith(*op, go(left), go(right)),
+        Expr::Range(low, high) => Expr::Range(go(low), go(high)),
+        Expr::Extremum(extremum, set) => Expr::Extremum(*extremum, go(set)),
         Expr::Append(left, right) => Expr::Append(go(left), go(right)),
         Expr::Take(left, right) => Expr::Take(go(left), go(right)),
         Expr::RemoveAt(left, right) => Expr::RemoveAt(go(left), go(right)),
@@ -58,6 +60,12 @@ fn substitute(expression: &Expr, bound: Option<&str>, known: &Fixed<'_>) -> Expr
         Expr::Variant(tag, payload) => Expr::Variant(tag.clone(), payload.as_deref().map(go)),
         _ => expression.clone(),
     }
+}
+
+/// `expression` with the names of fixed relations replaced by their
+/// values, as `fixed_initial_values` found them.
+pub fn with_fixed_values(expression: &Expr, known: &Fixed<'_>) -> Expr {
+    substitute(expression, None, known)
 }
 
 /// Relations whose initial (or, for `rel`, configured) value the

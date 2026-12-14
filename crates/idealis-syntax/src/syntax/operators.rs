@@ -97,7 +97,8 @@ impl Names {
             | Expr::RemoveAt(left, right)
             | Expr::RemoveAll(left, right)
             | Expr::ReachableFrom(left, right)
-            | Expr::Index(left, right) => {
+            | Expr::Index(left, right)
+            | Expr::Range(left, right) => {
                 self.expr(left, scope);
                 self.expr(right, scope);
             }
@@ -137,7 +138,8 @@ impl Names {
             | Expr::Elements(inner)
             | Expr::Field(inner, _)
             | Expr::Payload(inner, _)
-            | Expr::At(_, inner) => self.expr(inner, scope),
+            | Expr::At(_, inner)
+            | Expr::Extremum(_, inner) => self.expr(inner, scope),
             Expr::Variant(_, payload) => {
                 if let Some(payload) = payload {
                     self.expr(payload, scope);

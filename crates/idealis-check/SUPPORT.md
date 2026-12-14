@@ -13,6 +13,7 @@
 - [x] 問い: モデルの`invariant`・`reachable`と、組み込みの`Declarations`（0101）。
 - [x] `.ideal` の構成（`import`、`export model`、`port read|write`、`instance`、`connect`、`guarantee`・`assume`・`exercise`、`specification`・`dictionary`・`localization`）を `.project.json` と同じ結合と検査に写す。エラーは部品のファイルの位置を指す。`specification`・`dictionary` は構成のファイルからの相対パスで、別のディレクトリから実行しても同じ（0164）。[構成の試験](tests/composition.rs)
 - [x] 構成の根の操作が `includes fc.read(h)` で部品の操作を取り込める。取り込んだ更新は部品の状態を書け、取り込む側の `update` は従来どおり部品の状態を書けない。取り込まれた `export behavior` は公開の対象から外す。トレースを再生できる場合と取り込んだガードが止める場合の判定・`deadlock` の出力が、手で書き下したモデルと一致する（#247）。[回帰試験](tests/includes.rs)
+- [x] `instance fc = Model steps none` と `steps a, b` で、部品の操作のうち単独の手に残すものを選べる。外した操作は `includes` を通してだけ実行され、`fairness`・`transition … on`・`branches` で使うとエラー、公開の対象からも外れる。部品にない名前、重複、`none` と名前の併記はエラー。参照評価器・explicit・rprob の判定、`deadlock --unless TraceDone` の初期状態の deadlock、IR が、その操作を持たない手書きのモデルと一致する（#270）。[回帰試験](tests/instance_steps.rs)
 - [x] examples の12の `X.project.json` に同じ構成の `X.project.ideal` を置き、検査・IR・公開 API・契約・辞書・翻訳・capabilities の出力が一致する（0164 S5）。[同値性の試験](tests/rewritten_compositions.rs)
 - [x] 通常の実行は、性質の `expect`（なければ既定の期待）に反する確定した判定で終了コード1を返す。`unknown` と `bounded` は失敗にしない（0164）。[期待の試験](tests/expectations.rs)
 - [x] `config` のあるモデルは、通常の実行ですべての構成を検査し、JSON の問いに `config` を付ける。構成ごとの期待に反すれば終了コード1。`--config NAME` で一つを選ぶ。`capabilities`・`witness`・`witness-step`・`dead-code`・`generate`（`ir` は構成を下ろしたモデル、`rust` の `conformance()` は選んだ構成を検査）・`validate`・`observation-pair` は `--config` を取る。`generate` の `--public`・`branch-map`・`source-view`・`dictionary` は `--config` を取らず、構成のあるモデルを拒否する。ほかのコマンドは構成のあるモデルを拒否する。構成のモデルの読み取りポートは固定する `rel` にもつなげる（0166）。[構成の試験](tests/configs.rs)
@@ -46,6 +47,7 @@
 - [x] 明示的な集合の和と差は `set_union`・`set_difference` として IR に運ぶ。算術の `add`・`sub` と区別し、負数を含む集合の所属と更新を参照検査器・明示検査器で照合する。[回帰試験](tests/ir.rs)
 - [x] `sum(x: S | e)` の変数・定義域・本体を IR（`"op": "sum"`）に運び、読み戻した型検査で sort を求め直す。元のモデルと同じ判定を返す。参照評価器・明示検査器・rprob の判定を手で展開したモデルと照合し、SAT は対応外を返す（0166）。[回帰試験](tests/sum.rs)
 - [x] 集合のリテラル `{a, b}` は型検査で `set_union` の連鎖になって IR に運ばれる。量化と `select` の束縛の集合の式は任意フィールド `domain` に運び、読み戻した型検査で sort を求め直す。`config` の固定に書いたリテラルは値の固定になる。参照評価器・明示検査器・rprob が同じ判定を返す（#242）。[回帰試験](tests/set_literals.rs)
+- [x] 範囲 `lo..hi` は IR の `range`（`low`・`high`）、`max`・`min` は `max`・`min`（`of`）に運び、単項の `-e` は `sub` になる。範囲・単項の `-`・`max` で書いたモデルと、比較・`0 - k`・量化したガードで書いたモデルで、参照評価器・明示検査器・rprob の判定・網羅度・深さが一致する。`scope Int` を超えうる範囲も、`in`・`not in` の右辺なら3つの検査器が比較の形と同じ判定を返す。引数を取る `derive` の引数が範囲や `max` の中に入っても、呼び出しを書き下したモデルと判定が一致する（#267）。[回帰試験](tests/int_ranges.rs)
 - [x] `select` の変数・型・述語を IR に運び、参照検査器と明示検査器の到達判定を照合する。ralloy の集合内包は対応外として報告する。[回帰試験](tests/ir.rs)
 - [x] `without_keys` を IR に運び、キーが値を共有する場合と削除対象が存在しない場合を参照・明示・SAT の各検査器で照合する。[回帰試験](tests/ir.rs)
 - [x] `closure` を IR の式のタグとして往復し、二項関係として型検査する。[IR の往復テスト](tests/ir.rs)
