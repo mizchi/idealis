@@ -2903,7 +2903,7 @@ impl<'m> Compiler<'m> {
             Expr::If(_, yes, no) => self.one_integer(yes) && self.one_integer(no),
             // A name that is no relation is a bound variable or parameter,
             // which holds one integer here.
-            Expr::Name(name) => self.model.relation(name).map_or(true, |relation| {
+            Expr::Name(name) => self.model.relation(name).is_none_or(|relation| {
                 self.numeric_slots.contains(name.as_str())
                     && matches!(
                         relation.shape,

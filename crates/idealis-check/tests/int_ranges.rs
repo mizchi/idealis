@@ -691,3 +691,56 @@ config c {{ k = 2, scope Int = 0..3 }}
         }
     }
 }
+
+/// A derive with parameters whose arguments land in a range or a `max`
+/// (#266 with #267) answers like the model that writes each call out.
+#[test]
+fn derives_with_parameters_reach_into_ranges_and_extremes() {
+    let source = |derives: &str, within: &dyn Fn(&str, &str) -> String, top: &str| {
+        format!(
+            "model D
+rel k: one Nat
+var x: one Int
+var s: set Nat
+{derives}
+init {{ x = 0 and no s }}
+behavior step(d: Int) {{ guard {{ {}, {} }} update {{ x = x + d }} }}
+behavior add(n: Nat) {{ guard {{ n <= 2 }} update {{ s = union(s, n) }} }}
+invariant Small {{ {} }}
+invariant Top {{ {top} <= 2 }}
+reachable High {{ {top} = 2 and x = -2 }}
+config c {{ k = 1, scope Int = -2..3 }}
+",
+            within("d", "k"),
+            within("x + d", "2"),
+            within("x", "2"),
+        )
+    };
+    let called = source(
+        "derive within(v: Int, b: Int) = bool { v in -b..b }
+derive top(t: set Nat) = if { no t } then 0 else max(t)",
+        &|v, b| format!("within({v}, {b})"),
+        "top(s)",
+    );
+    let expanded = source(
+        "",
+        &|v, b| format!("{v} in -{b}..{b}"),
+        "(if { no s } then 0 else max(s))",
+    );
+    let called = report(&write("derive-called", &called));
+    let expanded = report(&write("derive-expanded", &expanded));
+    for (question, expected) in [("Small", "holds"), ("Top", "holds"), ("High", "reachable")] {
+        assert_eq!(
+            outcomes(&called, question),
+            outcomes(&expanded, question),
+            "{question}"
+        );
+        for checker in ["reference", "explicit", "rprob"] {
+            let line = verdict(&called, question, checker);
+            assert!(
+                line.starts_with(&format!("{checker} {expected} ")),
+                "{question}: {line}"
+            );
+        }
+    }
+}

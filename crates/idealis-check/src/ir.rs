@@ -626,6 +626,7 @@ fn expr(e: &Expr) -> Result<E, String> {
             predicate: Box::new(formula(predicate)?),
         },
         Expr::SetLiteral(_) => unreachable!("set literals are removed by type checking"),
+        Expr::Call(..) => unreachable!("calls are removed by type checking"),
         Expr::Sum(var, _, domain, body) => E::Sum {
             var: var.clone(),
             domain: Box::new(expr(domain)?),

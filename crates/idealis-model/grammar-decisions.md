@@ -33,6 +33,29 @@ issue が決めていなかったことの判断:
 
 確認した結果: 変更前に新しい9件の試験がすべて失敗することを確認した（`expected a name, got "."`、`expected a signed integer, got -k`、`quantifying over Nat: only atoms are quantified` など）。変更後は、範囲・単項の `-`・`max`・範囲の `select` と `sum` で書いたモデルと、比較・`0 - k`・量化したガード・`select(n: Nat | …)` で書いたモデルで、参照評価器・explicit・rprob の判定・網羅度・深さが一致した。`scope Int` を超える範囲では参照評価器と explicit が超えた整数も束縛し、rprob は束縛と集合としての使い方では対応外と答え、`in`・`not in` の右辺なら比較で書いたモデルと同じ判定を返した。範囲を状態に書くと `scope_exit` になった。IR の往復でも判定は変わらない。[回帰試験](../idealis-check/tests/int_ranges.rs)
 
+## 引数を取る `derive`（#266）
+
+書きたいモデル: TLA+ の仕様は `Clamp(x, lo, hi) == Max(lo, Min(x, hi))`、`Sat(n) == IF n < Cap THEN n + 1 ELSE n`、`Unpaid(m) == {k \in Months : k < m /\ pub[k] /\ pm[k] = 0}` のような引数つきの演算子を定義し、複数の操作と不変条件で使う。`.ideal` の `derive` は引数を取れず（`derive clamp(x: Int, …) = …` は `expected =, got "("`）、ガードでは `let` も使えない。そのため本体を使う場所ごとに書き写すことになり、あるモデルでは同じ `select` が7回、入れ子の `if` で書いた clamp が2回現れた。
+
+設計は issue で決まっている。`derive name(p: T, …) = 式` の引数の型は操作の引数と同じ（sort・enum・`Int`・`Nat`）で、集合を渡す `set T` も許す。呼び出し `name(e1, …)` はガード・更新・導出・性質・ほかの引数つき導出で使える式。型検査で実引数を代入し、`let` や `includes` と同じく検査済みモデルと IR に呼び出しを残さない。再帰と、本体が束縛する名前を実引数が自由に読む場合（`rename one`）はエラー。実引数は仮引数の型と多重度で検査する。本体が `bool { … }` の導出は条件として使える。
+
+この設計の上で決めたこと:
+
+- 呼び出しは型検査の前だけにある構文木の節（`Expr::Call`）で表し、型検査で本体に置き換える。集合のリテラルと同じ扱い。実引数を呼び出し側で検査してから仮引数に束縛し、本体を呼び出しの位置でもう一度検査する。算術や比較が値1つを要るかどうかは実引数で決まるので、宣言の時点だけの検査では足りないため。束縛には `let` と引数なしの `derive` の展開の仕組みを使い、本体の束縛変数が呼び出し側の量化変数と同じ名前なら、引数なしの `derive` と同じく `_rmodel_bound_N` に付け替える。
+- 宣言の位置でも本体を1回検査する。引数をそれぞれ値1つとして束縛し、モデルの名前だけを見せる。呼び出し側の引数・量化変数・`let` を本体が読めると、呼び出す場所で意味が変わる（動的なスコープ）ので `unknown name` にする。一度も呼ばない導出の誤りも見つかる。
+- 本体から呼べるのは先に宣言した導出だけにした。引数なしの導出の「先に宣言する」規則とそろえると、相互再帰も書けなくなる。自分自身の呼び出しは `cannot be recursive`、後の宣言の呼び出しは `declared after it` のエラー。操作と性質は導出をすべて検査した後に検査するので、宣言の位置によらず呼べる。
+- 字句を先に走査して `derive 名前(` の名前を集め、その名前の後の `(` を呼び出しとして読む。名前が引数つきの導出でなければ、`Tag(x)` は従来どおり variant の値。導出の名前と variant のタグが重なると既存の `duplicate name` になる。
+- `derive f()` は構文エラーにし、`derive f = …` を案内する。`f()` は引数のない variant の値と同じ字面になるため。
+- `Nat` の引数には `Nat` の部分型の実引数だけを渡せる。呼び出しは値の範囲を実行時に確かめないので、`n - 1` のような `Int` の式は `Int` の引数で受ける。`Int` と `Nat` の引数には、操作の引数と同じく `scope Int` を要る。
+- 整数の比較で仮引数の位置に整数リテラルの実引数が来たら、手で書いた比較と同じく `Int` のリテラルにする。そうしないと検査済みモデルと IR がリテラルを値の式として持ち、手で書き下した版と IR が一致しない。判定は変わらない。`#s` の実引数は値の式のまま残す（判定は同じ）。`#s` を `Int::Count` に移すには、実引数を束縛の仕組みを通さずに本体へ置く必要があり、仮引数と同じ名前を実引数が読む場合に取り違えるため。
+- 本体と実引数の `if` は `branches` と `coverage` の更新の分岐として記録しない。引数なしの導出の本体と同じ扱い。実引数は本体の中で位置が変わるので、構文解析で記録した分岐の位置が展開後の式と合わなくなるため。
+- `config` の固定と、`witness-step`・`observation-pair` の述語からは呼べない。検査済みモデルには引数つきの導出が残らないので、固定の検査（`cannot be called here`）と後から読む述語（`unknown variant tag`）では本体が見えないため。
+- 展開の大きさは、引数なしの導出と同じモデル全体の上限（`expanded derivations exceed the model size limit`）で数える。入れ子の呼び出しが式を指数的に大きくしても検査が止まるようにするため。
+
+各検査器の扱い: 検査済みモデルに呼び出しがないので、参照評価器・explicit・rprob・SAT・IR・生成コードは変更なしで答える。SAT は書き下した式と同じ理由で対応外と答える（整数は `Alloy integers wrap at their bit width`、`select` は `set selection requires Alloy comprehension`）。
+
+確認した結果: 変更前は構文の試験 10 件と検査器の比較 2 件がすべて `expected =, got "("` で失敗した。変更後は clamp・飽和する加算・引数つきの `select` とその上の述語の3つのモデルで、手で書き下したモデルと `--checker all` の判定・網羅・深さ、SAT の `unsupported` の理由が一致し、`generate … ir` の出力も一致した。構成の部品の中で宣言した引数つきの導出も、インスタンスの名前空間で呼べることを手元で確かめた。[検査器の比較](../idealis-check/tests/derive_params.rs) · [構文の試験](../idealis-syntax/tests/derive_params.rs) · [clamp](../../fixtures/derive-params/clamp.ideal) · [飽和する加算](../../fixtures/derive-params/saturate.ideal) · [引数つきの select](../../fixtures/derive-params/select.ideal)
+
 ## 集合のリテラル `{a, b}` と集合の式で束縛する量化（#242）
 
 書きたいモデル: TLA+ の `Values = {1, 2}` を `config c { values = {1, 2} }` と書き、`\A r \in reads : r[1] = r[2]` を `all r: reads | r.a = r.b` と書く（`var reads: set Snapshot`、`record Snapshot { a: Nat, b: Nat }`）。現行構文では `{1, 2}` が `expected a name` になり、`union(1, 2)` と書き換える必要があった（`1 + 2` は算術）。量化は sort 名しか束縛できず、`all r: Snapshot | …` は `values have no fixed set`、`all r: reads | …` は `unknown sig reads` だった。回避策はフィールドごとの量化 `all a, b: Nat | Snapshot { a: a, b: b } in reads implies a = b` で、元のモデルと形が変わる。
