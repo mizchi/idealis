@@ -166,15 +166,24 @@ impl ActiveAction<'_> {
                 }
                 let mut invalid = false;
                 for (index, expr) in *assignments {
+                    let domain = &domain[*index];
                     let value = if checked_storage {
                         let Some(value) = expr.evaluate_write(env) else {
+                            if domain.range {
+                                if !TRACE {
+                                    return Step::Invalid;
+                                }
+                                // No bit holds the integer; the trace keeps
+                                // the value before the update.
+                                invalid = true;
+                                continue;
+                            }
                             return Step::ScopeExit;
                         };
                         value
                     } else {
                         expr.evaluate(env)
                     };
-                    let domain = &domain[*index];
                     if domain.integer_mask.is_some_and(|mask| value & !mask != 0) {
                         return Step::ScopeExit;
                     }

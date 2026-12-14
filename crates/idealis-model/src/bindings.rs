@@ -27,6 +27,8 @@ enum Kind<'a> {
     Bool,
     Int,
     Nat,
+    /// A range sort (#271): the integers from the first to the last.
+    Range(i64, i64),
     Sum(&'a [String]),
     Record(&'a Record),
     Sequence(&'a crate::Sequence),
@@ -58,6 +60,9 @@ fn kind<'a>(model: &'a Model, sort: &str) -> Kind<'a> {
     if let Some((_, children)) = model.sums.iter().find(|(name, _)| name == sort) {
         return Kind::Sum(children);
     }
+    if let Some((low, high)) = model.range_bounds(sort) {
+        return Kind::Range(low, high);
+    }
     Kind::Sig
 }
 
@@ -66,6 +71,8 @@ pub fn keys(model: &Model, sort: &str) -> Vec<String> {
     match kind(model, sort) {
         Kind::Sig => model.sig_atom_names(sort),
         Kind::Enum(members) => members.to_vec(),
+        // An integer atom is its decimal text, as JSON object keys are.
+        Kind::Range(low, high) => (low..=high).map(|value| value.to_string()).collect(),
         Kind::Bool => vec!["false".into(), "true".into()],
         Kind::Sum(children) => children
             .iter()
@@ -189,6 +196,7 @@ pub fn json_schema(model: &Model) -> String {
     let mut sorts: Vec<&str> = model.sigs.iter().map(String::as_str).collect();
     sorts.extend(model.enums.iter().map(|(name, _)| name.as_str()));
     sorts.extend(model.sums.iter().map(|(name, _)| name.as_str()));
+    sorts.extend(model.ranges.iter().map(|range| range.name.as_str()));
     sorts.extend(model.records.iter().map(|record| record.name.as_str()));
     sorts.extend(model.sequences.iter().map(|seq| seq.name.as_str()));
     sorts.extend(model.variants.iter().map(|v| v.name.as_str()));
@@ -201,6 +209,9 @@ pub fn json_schema(model: &Model) -> String {
     for sort in sorts {
         let schema = match kind(model, sort) {
             Kind::Int => "{\"type\":\"integer\"}".to_owned(),
+            Kind::Range(low, high) => {
+                format!("{{\"type\":\"integer\",\"minimum\":{low},\"maximum\":{high}}}")
+            }
             Kind::Nat => {
                 r#"{"type":"integer","minimum":0,"maximum":9223372036854775807}"#.to_owned()
             }

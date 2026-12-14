@@ -512,3 +512,68 @@ config member { H1.grp = Ga, scope H = 1 }
         "{stderr}"
     );
 }
+
+#[test]
+fn a_range_sort_and_a_sig_with_named_members_live_side_by_side() {
+    let text = "model Both
+sig Month = 1..3
+sig H { H1 }
+var seen: H -> lone Month
+init { no seen }
+behavior see(h: H, m: Month) {
+  guard { no h.seen }
+  update { seen = seen ++ h -> m }
+}
+reachable NamedInLastMonth { H1.seen = 3 }
+reachable UnnamedSeen { some (H - H1).seen }
+invariant MonthsInRange { all h: H | h.seen in Month }
+scope H = 2, Int = 0..3
+";
+    let model = idealis_model::parse(text).unwrap();
+    assert_eq!(model.sig_atom_names("H"), ["H1", "H0"]);
+    assert!(!model.sigs.iter().any(|sig| sig == "Month"));
+    let (answers, _) = answers(&source("both", text));
+    for checker in CHECKERS {
+        assert_eq!(
+            verdict(&answers, ["", "NamedInLastMonth", checker]),
+            "reachable",
+            "{checker}"
+        );
+        assert_eq!(
+            verdict(&answers, ["", "UnnamedSeen", checker]),
+            "reachable",
+            "{checker}"
+        );
+        assert_eq!(
+            verdict(&answers, ["", "MonthsInRange", checker]),
+            "holds",
+            "{checker}"
+        );
+    }
+}
+
+#[test]
+fn a_sig_is_a_range_or_has_named_members_not_both() {
+    for (label, declaration, message) in [
+        (
+            "range-then-members",
+            "sig M = 1..3 { M1 }",
+            "sig M = lo..hi: a range sort has no named members",
+        ),
+        (
+            "members-then-range",
+            "sig M { M1 } = 1..3",
+            "sig M: a sig with named members is not a range sort",
+        ),
+    ] {
+        let path = source(
+            label,
+            &format!(
+                "model Mixed\n{declaration}\nvar cur: lone M\ninit {{ no cur }}\ninvariant I {{ lone cur }}\n"
+            ),
+        );
+        let (code, _, stderr) = run(&[&path]);
+        assert_eq!(code, Some(2), "{label}: {stderr}");
+        assert!(stderr.contains(message), "{label}: {stderr}");
+    }
+}

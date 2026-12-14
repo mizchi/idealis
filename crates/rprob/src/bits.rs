@@ -66,6 +66,10 @@ pub(crate) struct Domain {
     pub(crate) integer_mask: Option<u64>,
     pub(crate) ordinal_count: Option<usize>,
     pub(crate) refinement: Option<Refinement>,
+    /// The relation stores atoms of a range sort (#271), which lie in the
+    /// integer scope: a stored integer outside the scope is outside the
+    /// range, which breaks the declaration instead of leaving the scope.
+    pub(crate) range: bool,
 }
 
 pub(crate) enum Refinement {
@@ -337,6 +341,7 @@ mod tests {
                 integer_mask: None,
                 ordinal_count: None,
                 refinement: None,
+                range: false,
             };
             let choices = domain.candidates();
             let expected = (0..1 << tuples.len()).filter_map(|ordinal| {

@@ -973,6 +973,7 @@ fn runtime(
                                 )
                             })?;
                         return Ok(Some(runtime_explanation(
+                            model,
                             &machine,
                             path,
                             source,
@@ -999,6 +1000,7 @@ fn runtime(
 
 #[allow(clippy::too_many_arguments)]
 fn runtime_explanation(
+    model: &idealis_model::Model,
     machine: &Machine<'_>,
     path: &str,
     source: Option<&str>,
@@ -1091,6 +1093,40 @@ fn runtime_explanation(
                 vec![Fix {
                     description: format!(
                         "Guard `{behavior}` so that the result keeps the `{word}` declaration (for example require that the key has no value yet, or that the assigned set has exactly one element), or use `++` to replace instead of add."
+                    ),
+                    replacement: None,
+                }],
+            )
+        }
+        FaultKind::Domain(sig) if model.range(sig).is_some() => {
+            // The declaration as written, so that a derived or pinned end
+            // keeps its name; the model holds only the parsed ends.
+            let range = text
+                .lines
+                .iter()
+                .find_map(|line| {
+                    let line = line.split("//").next()?.trim();
+                    let rest = line.strip_prefix("sig ")?.trim_start();
+                    let ends = rest
+                        .strip_prefix(sig.as_str())?
+                        .trim_start()
+                        .strip_prefix('=')?;
+                    Some(ends.trim().to_owned())
+                })
+                .unwrap_or_else(|| "lo..hi".to_owned());
+            (
+                "domain",
+                Some(sig.clone()),
+                format!(
+                    "`{call}` builds a `{sig}` value outside `{sig} = {range}`: `{}` = {value}",
+                    fault.var
+                ),
+                format!(
+                    "Values of `{sig}` are the integers {range}. A parameter of type `{sig}` ranges only over them, but an integer built by arithmetic is not filtered: storing one outside the range breaks `Declarations`."
+                ),
+                vec![Fix {
+                    description: format!(
+                        "Add to `{behavior}`'s guard a condition that keeps the stored integer within {range}."
                     ),
                     replacement: None,
                 }],
