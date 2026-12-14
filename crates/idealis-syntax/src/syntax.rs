@@ -736,6 +736,7 @@ const DECLARATION_STARTS: &[&str] = &[
     "action",
     "behavior",
     "fairness",
+    "not",
     "eventually",
     "leads_to",
     "transition",
@@ -1046,6 +1047,9 @@ struct Locations {
     /// `includes` clauses by including behavior (issue #247), expanded after
     /// type checking.
     includes: BTreeMap<String, Vec<Include>>,
+    /// `not step a, b`: behaviors that run only through `includes`, the
+    /// lowered form of `instance … steps` (issue #270).
+    not_steps: Vec<(String, usize)>,
     // The current source declaration, if checking a model read from text.
     current: Cell<Option<usize>>,
     operand_error: Cell<Option<usize>>,
@@ -1706,6 +1710,26 @@ impl Parser {
                     self.position += 1;
                     model.fairness.push(self.fairness()?);
                 }
+                "not"
+                    if self
+                        .tokens
+                        .get(self.position + 1)
+                        .is_some_and(|t| t == "step") =>
+                {
+                    self.position += 2;
+                    loop {
+                        let offset = self.offsets.get(self.position).copied();
+                        let name = self.symbol_name()?;
+                        let offset = offset.expect("a name has an offset");
+                        if self.locations.not_steps.iter().any(|(n, _)| *n == name) {
+                            return Err(Error::kind(format!("not step names {name} twice")));
+                        }
+                        self.locations.not_steps.push((name, offset));
+                        if !self.take(",") {
+                            break;
+                        }
+                    }
+                }
                 "eventually" | "leads_to" => {
                     let leads_to = self.take("leads_to");
                     if !leads_to {
@@ -1807,7 +1831,7 @@ impl Parser {
                 "scope" => self.locations.scope = Some(offset),
                 // Config names are a namespace of their own (`config atomic`
                 // may pin `rel atomic`).
-                "fairness" | "term" | "description" | "belongs_to" | "rule" | "config" => {}
+                "fairness" | "term" | "description" | "belongs_to" | "rule" | "config" | "not" => {}
                 kind => {
                     let mut name = start + 1;
                     if kind == "eventually" && always_at(&self.tokens, name) {
@@ -4401,9 +4425,11 @@ pub(crate) fn parse(
     })?;
     model.scope = model_scope;
     let includes = std::mem::take(&mut parser.locations.includes);
+    let not_steps = std::mem::take(&mut parser.locations.not_steps);
     let expansion = includes::expand(
         &mut model,
         &includes,
+        &not_steps,
         &mut parser.locations.update_branches,
         &parser.locations.named,
     )

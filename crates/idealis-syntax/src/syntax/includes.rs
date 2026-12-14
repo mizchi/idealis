@@ -5,6 +5,10 @@
 //! a step of its own any more, as in a TLA+ trace specification whose `Next`
 //! lists only the trace actions. The checked model has no includes left, so
 //! every checker and the JSON IR see an ordinary behavior.
+//!
+//! `not step a, b`, the lowered form of `instance fc = C steps …` (issue
+//! #270), removes behaviors from the steps the same way without an including
+//! behavior: they run only through `includes`.
 use super::{Action, Error, Expr, Formula, Include, Int, Model};
 use crate::UpdateBranch;
 use std::collections::{BTreeMap, BTreeSet};
@@ -12,7 +16,8 @@ use std::collections::{BTreeMap, BTreeSet};
 /// What the expansion removed and where each included update came from.
 #[derive(Default)]
 pub(super) struct Expansion {
-    /// Behaviors that another behavior includes; they are no longer steps.
+    /// Behaviors that another behavior includes or that `not step` names;
+    /// they are no longer steps.
     pub included: BTreeSet<String>,
     /// For each including behavior, the variables an included update
     /// assigns and the behavior whose update it is.
@@ -39,11 +44,20 @@ struct Expander<'a> {
 pub(super) fn expand(
     model: &mut Model,
     includes: &BTreeMap<String, Vec<Include>>,
+    not_steps: &[(String, usize)],
     update_branches: &mut BTreeMap<String, Vec<UpdateBranch>>,
     declared: &BTreeMap<String, usize>,
 ) -> Result<Expansion, Failure> {
-    if includes.is_empty() {
+    if includes.is_empty() && not_steps.is_empty() {
         return Ok(Expansion::default());
+    }
+    for (name, offset) in not_steps {
+        if !model.actions.iter().any(|action| action.name == *name) {
+            return Err((
+                Error::kind(format!("not step names unknown behavior {name}")),
+                Some(*offset),
+            ));
+        }
     }
     let snapshot = model.clone();
     let mut expander = Expander {
@@ -66,6 +80,7 @@ pub(super) fn expand(
             .values()
             .flatten()
             .map(|include| include.behavior.clone())
+            .chain(not_steps.iter().map(|(name, _)| name.clone()))
             .collect(),
         writers: BTreeMap::new(),
     };
@@ -101,16 +116,17 @@ pub(super) fn expand(
             .iter()
             .find(|(_, list)| list.iter().any(|include| include.behavior == name))
             .map(|(includer, _)| includer.clone())
-            .unwrap_or_default()
     };
     let not_a_step = |what: &str, name: &str| {
-        (
-            Error::kind(format!(
-                "{what} refers to {name}, which {} includes; an included behavior is not a step",
-                includer(name)
-            )),
-            declared.get(name).copied(),
-        )
+        let message = match includer(name) {
+            Some(includer) => format!(
+                "{what} refers to {name}, which {includer} includes; an included behavior is not a step"
+            ),
+            None => format!(
+                "{what} refers to {name}, which is not a step; it runs only through includes"
+            ),
+        };
+        (Error::kind(message), declared.get(name).copied())
     };
     for rule in model.fairness.iter().chain(
         model

@@ -17,5 +17,6 @@
 - [x] 二つ以上の `enum` が同じメンバー名を宣言できる。比較・所属・代入・フィールド・ペイロード・集合演算の期待する型で解決し、決まらない使用は両方の `enum` 名を出す型エラーにする。検査済みモデルでは `Enum_Member` の内部名の個体になる（0166）。[回帰試験](../idealis-check/tests/model_gaps.rs)
 - [x] `model` の行より前に書いた型（`enum`・`type`・`sequence`・`variant`・`record`・`data`・`sig`・`entity`）をそのモデルの宣言として読む。ほかの宣言はその位置で構文エラーにする。複数のモデルを書いたファイルの共有の型を受け付けるため（#248）。[構文の試験](tests/shared.rs)
 - [x] `behavior b(引数) includes a(実引数), c(…) { … }` を読み、型検査の後に、取り込んだ操作のガードと更新を書いた順に連言として展開する。実引数は取り込む側の引数か `enum` のメンバー。同じ変数への2回の代入、引数の数・型の不一致、未知の操作、循環、取り込まれた操作の名前の `fairness`・`transition` での使用をエラーにする。取り込まれた操作は単独の操作ではなくなり、検査済みモデルに `includes` は残らない（#247）。[構文の試験](tests/includes.rs) · [検査器の比較](../idealis-check/tests/includes.rs)
+- [x] `not step a, b`（`instance … steps` を結合したモデルでの書き方）を読み、`includes` の展開と同じ仕組みで、名前を挙げた操作を単独の操作から外す。取り込むことはできる。未知の操作、同じ名前の重複、`fairness`・`transition` での使用をエラーにする（#270）。[構文の試験](tests/includes.rs) · [検査器の比較](../idealis-check/tests/instance_steps.rs)
 
 - [ ] 検査器への変換とホスト言語の型生成。[アダプター](../idealis-model/SUPPORT.md)

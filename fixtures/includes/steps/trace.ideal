@@ -1,0 +1,19 @@
+// A trace that reads A (issue #270). With `steps none`, fc.atomicStep is not
+// a step of its own, so nothing opens A and the trace stops in the initial
+// state, as TLC reports for a trace spec whose Next lists only TraceRead.
+model TraceLog
+import { Log, Handler } from "./log.ideal"
+
+instance fc = Log steps none
+
+var ti: one Nat
+init { ti = 0 }
+
+behavior traceRead(h: Handler) includes fc.read(h) {
+  guard { ti = 0 implies h = A, ti < 1 }
+  update { ti = ti + 1 }
+}
+
+reachable TraceDone expect unreachable { ti = 1 }
+reachable Opened expect unreachable { some fc.opened }
+scope Int = 0..2
