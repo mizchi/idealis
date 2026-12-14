@@ -199,7 +199,7 @@ rel start: one Light
 config red { start = Red }
 ```
 
-`idealis-check file.ideal` はすべてのモデル（構成があれば各構成）を検査し、JSON の各問いに `model` を付ける。期待に反すれば終了コード1で、標準エラーに `モデル: 構成: 性質: expected …` を書く。`--model 名前` で1つを選ぶ。モデルが複数あるファイルでは、`--config` と `--question` に `--model` が必要で、モデルを読むほかのコマンド（`capabilities`・`witness`・`coverage`・`generate` など）も `--model` を求める。`text-lint`・仕様のコマンド・`component`・`checker-verify`・`record-itf` は `--model` を取らない。モデルが一つのファイルの JSON は変わらず、`--model` はそのモデルの名前だけを受け付ける。`--model` はコマンドに渡したファイルからだけ選ぶので、モデルが複数あるファイルは `import` で取り込めず、`.project.json` の断片にもできない。[2つのモデルの例](../../fixtures/models/two-lights.ideal) · [合成と並べる例](../../fixtures/models/composed.ideal)
+`idealis-check file.ideal` はすべてのモデル（構成があれば各構成）を検査し、JSON の各問いに `model` を付ける。期待に反すれば終了コード1で、標準エラーに `モデル: 構成: 性質: expected …` を書く。`--model 名前` で1つを選ぶ。モデルが複数あるファイルでは、`--config` と `--question` に `--model` が必要で、モデルを読むほかのコマンド（`capabilities`・`witness`・`coverage`・`generate` など）も `--model` を求める。`text-lint`・仕様のコマンド・`component`・`checker-verify`・`record-itf` は `--model` を取らない。モデルが一つのファイルの JSON は変わらず、`--model` はそのモデルの名前だけを受け付ける。`--model` はコマンドに渡したファイルからだけ選ぶので、モデルが複数あるファイルは名前を挙げない `import "path"` で取り込めず、`.project.json` の断片にもできない。`import { 名前 } from` なら、根のモデルがいくつあっても、最初の根の `model` より前の型と部品だけを読む。[2つのモデルの例](../../fixtures/models/two-lights.ideal) · [合成と並べる例](../../fixtures/models/composed.ideal)
 
 ### `scope steps` が効く検査器
 
@@ -563,6 +563,7 @@ scope Int = 0..3, steps = 6
 | `export enum Request = …`                  | ほかのファイルから `import { Request } from "./types.ideal"` で読める型。`enum`・`variant`・`data`・`record`・`sequence`・`type`・`sig`・`entity` に付けられる。`export` のない名前を取り込むと `does not export` のエラー                                       |
 | `import "./locks.ideal"`                   | 名前を挙げずに、断片のファイルを同じモデルにそのまま加える（`model` の行のない断片）。取り込んだ `record` はどちらの `import` でもリテラル（`Event { op: 1 }`）で作れる                                                                                          |
 | `export model Storage { … }`               | 部品。中に `var`・`init`・`behavior`・性質を書く。`scope` と `model` の行は書かない                                                                                                                                                                              |
+| 部品と根のモデルを一つのファイルに         | `export model Cap { … }` のあとに `model CapAlone` と書けば、そのファイルは単独でも検査でき、ほかのファイルからは `import { Cap }` で部品だけを取り込める。取り込む側が読むのは最初の根の `model` より前だけ。[例](../../fixtures/models/extends/trace.ideal)    |
 | `port read x: 形` / `port write x: 形`     | 部品が外から読む状態と、書き込む状態。形は `var` と同じ（`one Nat`、`Request -> lone Nat`）。`write` のポートは読むこともできる                                                                                                                                  |
 | `export behavior commit(…)`                | 公開する操作。接続後は `east_commit` になり、`generate … --public` の対象になる                                                                                                                                                                                  |
 | `guarantee A, B`・`assume C`・`exercise D` | 部品の動作契約。`idealis-check contracts system.ideal` で、接続後の状態で検査する                                                                                                                                                                                |

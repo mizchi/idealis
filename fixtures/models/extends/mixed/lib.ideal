@@ -1,0 +1,9 @@
+// A fragment that carries the composed model's `model` line, and exports a
+// type (issue #261 review): a bare import adds the whole file, a named import
+// reads only what precedes the model.
+export enum Kind = A
+
+model Main
+var x: one Kind
+init { x = A }
+invariant Safe { x = A }

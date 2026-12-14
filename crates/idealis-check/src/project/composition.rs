@@ -174,6 +174,22 @@ pub(super) fn model_headers(source: &str) -> Vec<(String, usize)> {
     headers
 }
 
+/// An imported file as a named import reads it (issue #261): what precedes
+/// its first root model at `start`, the part that every model of the file
+/// shares. The root models become spaces of the same length, keeping line
+/// breaks, so positions still point at the file. They are checked when the
+/// file itself is, as TLA+ checks a module with its own cfgs, not as part of
+/// an importer.
+fn blank_from(text: String, start: usize) -> String {
+    let mut bytes = text.into_bytes();
+    for byte in &mut bytes[start..] {
+        if *byte != b'\n' {
+            *byte = b' ';
+        }
+    }
+    String::from_utf8(bytes).expect("spaces replace whole characters")
+}
+
 /// The first `instance` or `connect` statement that starts before `end`
 /// (issue #248), with its byte offset.
 pub(super) fn wiring_before(source: &str, end: usize) -> Option<(String, usize)> {
@@ -234,6 +250,9 @@ struct File {
     edits: Vec<(Range<usize>, String)>,
     exports: BTreeSet<String>,
     plain: bool,
+    /// Where the root models start when only a named import has read the
+    /// file: they are spaces in `text` until a bare import asks for them.
+    masked_from: Option<usize>,
 }
 
 struct Connect {
@@ -268,13 +287,17 @@ impl Composition {
     }
 
     /// Load a file, or the root from `text` when given: the text of the
-    /// model that `--model` selects (issue #248).
+    /// model that `--model` selects (issue #248). `import { names } from`
+    /// reads only the part before the file's root models (issue #261); a
+    /// bare `import "path"` adds the whole file, which may carry the
+    /// `model` line of the composed model.
     fn load(
         &mut self,
         path: &Path,
         text: Option<String>,
         stack: &mut Vec<PathBuf>,
         root: bool,
+        exports_only: bool,
     ) -> Result<usize, String> {
         let canonical = path
             .canonicalize()
@@ -283,12 +306,31 @@ impl Composition {
             return Err(format!("{}: import cycle", path.display()));
         }
         if let Some(&index) = self.by_path.get(&canonical) {
+            // A bare import after a named one adds the root models the
+            // named import left out. Only that part is read now, so the
+            // components of the shared part are not registered twice.
+            if !exports_only && let Some(start) = self.files[index].masked_from.take() {
+                let full = std::fs::read_to_string(path)
+                    .map_err(|error| format!("{}: {error}", path.display()))?;
+                self.files[index].tokens = scan(&full);
+                self.files[index].text = full;
+                stack.push(canonical);
+                self.top_level(index, stack, false, start)?;
+                stack.pop();
+            }
             return Ok(index);
         }
         let text = match text {
             Some(text) => text,
             None => std::fs::read_to_string(path)
                 .map_err(|error| format!("{}: {error}", path.display()))?,
+        };
+        let masked_from = exports_only
+            .then(|| model_headers(&text).first().map(|&(_, start)| start))
+            .flatten();
+        let text = match masked_from {
+            Some(start) => blank_from(text, start),
+            None => text,
         };
         let index = self.files.len();
         self.files.push(File {
@@ -298,19 +340,22 @@ impl Composition {
             edits: Vec::new(),
             exports: BTreeSet::new(),
             plain: false,
+            masked_from,
         });
         self.by_path.insert(canonical.clone(), index);
         stack.push(canonical);
-        self.top_level(index, stack, root)?;
+        self.top_level(index, stack, root, 0)?;
         stack.pop();
         Ok(index)
     }
 
+    /// Read the top-level statements of a file from byte `from` on.
     fn top_level(
         &mut self,
         file: usize,
         stack: &mut Vec<PathBuf>,
         root: bool,
+        from: usize,
     ) -> Result<(), String> {
         let tokens = self.files[file].tokens.clone();
         let directory = self.files[file]
@@ -320,7 +365,10 @@ impl Composition {
             .to_owned();
         let mut edits = Vec::new();
         let mut kept = 0usize;
-        let mut index = 0;
+        let mut index = tokens
+            .iter()
+            .position(|token| token.span.start >= from)
+            .unwrap_or(tokens.len());
         let mut depth = 0usize;
         let text = |i: usize| tokens.get(i).map_or("", |token| token.text.as_str());
         let end = |i: usize| tokens.get(i).map_or(0, |token| token.span.end);
@@ -340,7 +388,7 @@ impl Composition {
                 "import" => {
                     if tokens.get(index + 1).is_some_and(|t| t.kind == Kind::Text) {
                         let target = directory.join(unquote(text(index + 1)));
-                        let loaded = self.load(&target, None, stack, false)?;
+                        let loaded = self.load(&target, None, stack, false, false)?;
                         let _ = loaded;
                         edits.push((start..end(index + 1), String::new()));
                         index += 2;
@@ -375,7 +423,7 @@ impl Composition {
                         ));
                     }
                     let target = directory.join(unquote(text(cursor + 2)));
-                    let loaded = self.load(&target, None, stack, false)?;
+                    let loaded = self.load(&target, None, stack, false, true)?;
                     for name in names {
                         if !self.files[loaded].exports.contains(&name) {
                             return Err(self.error(
@@ -516,8 +564,8 @@ impl Composition {
             }
         }
         let file_entry = &mut self.files[file];
-        file_entry.edits = edits;
-        file_entry.plain = kept > 0;
+        file_entry.edits.extend(edits);
+        file_entry.plain |= kept > 0;
         Ok(())
     }
 
@@ -856,7 +904,7 @@ pub(super) fn lower(path: &Path, text: &str) -> Result<Option<Project>, String> 
         return Ok(None);
     }
     let mut composition = Composition::default();
-    composition.load(path, Some(text.to_owned()), &mut Vec::new(), true)?;
+    composition.load(path, Some(text.to_owned()), &mut Vec::new(), true, false)?;
     let mut namespaces = BTreeMap::new();
     for (namespace, model, at) in &composition.instances {
         if !composition.components.contains_key(model) {
