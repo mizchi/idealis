@@ -2382,6 +2382,9 @@ impl<'m> Compiler<'m> {
     fn computed_integers(&self, expression: &Expr) -> bool {
         match expression {
             Expr::Count(_) | Expr::Length(_) | Expr::Arith(..) | Expr::Sum(..) => true,
+            Expr::Extremum(_, set) => self
+                .one_integers(set)
+                .is_some_and(|items| items.iter().any(|item| self.computed_integers(item))),
             Expr::Literal(value) => self
                 .integers
                 .is_some_and(|integers| integers.bit(*value).is_none()),
@@ -2498,6 +2501,9 @@ impl<'m> Compiler<'m> {
                 } else {
                     return Err(Unsupported::new("expected a scalar integer expression"));
                 }
+            }
+            Expr::Extremum(extremum, set) if let Some(items) = self.one_integers(set) => {
+                return self.scalar(&Self::extremum_choice(*extremum, items), bound, after);
             }
             Expr::Binary(SetOp::Join, ..)
             | Expr::Field(..)
@@ -2868,6 +2874,71 @@ impl<'m> Compiler<'m> {
                 Formula::Ints(IntCompare::LessEqual, element(), Int::Value(high.clone())),
             ])),
         ))
+    }
+
+    /// The elements of a set literal (a chain of unions) when each is one
+    /// integer: a computed integer, a `one` integer relation, a bound
+    /// variable, or the `max`/`min` of such a literal.
+    fn one_integers<'e>(&self, set: &'e Expr) -> Option<Vec<&'e Expr>> {
+        match set {
+            Expr::Binary(SetOp::Union | SetOp::SetUnion, left, right) => {
+                let mut items = self.one_integers(left)?;
+                items.extend(self.one_integers(right)?);
+                Some(items)
+            }
+            Expr::SetLiteral(items) => items
+                .iter()
+                .map(|item| self.one_integers(item))
+                .collect::<Option<Vec<_>>>()
+                .map(|items| items.concat()),
+            item if self.one_integer(item) => Some(vec![item]),
+            _ => None,
+        }
+    }
+
+    fn one_integer(&self, expression: &Expr) -> bool {
+        match expression {
+            Expr::Extremum(_, set) => self.one_integers(set).is_some(),
+            Expr::At(_, inner) => self.one_integer(inner),
+            Expr::If(_, yes, no) => self.one_integer(yes) && self.one_integer(no),
+            // A name that is no relation is a bound variable or parameter,
+            // which holds one integer here.
+            Expr::Name(name) => self.model.relation(name).map_or(true, |relation| {
+                self.numeric_slots.contains(name.as_str())
+                    && matches!(
+                        relation.shape,
+                        Shape::Unary {
+                            mult: Mult::One,
+                            ..
+                        }
+                    )
+            }),
+            expression => one_computed_integer(expression),
+        }
+    }
+
+    /// `max` or `min` of single integers as nested choices, so that
+    /// integers outside the scope are compared rather than stored (#267).
+    fn extremum_choice(extremum: Extremum, items: Vec<&Expr>) -> Expr {
+        let wins = match extremum {
+            Extremum::Max => IntCompare::Greater,
+            Extremum::Min => IntCompare::Less,
+        };
+        items
+            .into_iter()
+            .cloned()
+            .reduce(|best, item| {
+                Expr::If(
+                    Box::new(Formula::Ints(
+                        wins,
+                        Int::Value(item.clone()),
+                        Int::Value(best.clone()),
+                    )),
+                    Box::new(item),
+                    Box::new(best),
+                )
+            })
+            .expect("a set literal has an element")
     }
 
     /// `max(S)` as `{v in Int : v in S and all w: Int | w in S implies

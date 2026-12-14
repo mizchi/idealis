@@ -2189,6 +2189,28 @@ impl Tla<'_> {
     }
     fn formula(&mut self, formula: &Formula, scope: &BTreeMap<String, String>) -> String {
         match formula {
+            // Every element between the ends (#267): building the range on
+            // each evaluation costs as many integers as it holds.
+            Formula::Compare(operator @ (Compare::In | Compare::NotIn), left, right)
+                if let Some((phase, low, high)) = range_operand(right) =>
+            {
+                let id = self.next();
+                let end = |end: &Expr| match phase {
+                    Some(phase) => Expr::At(phase, Box::new(end.clone())),
+                    None => end.clone(),
+                };
+                let (set, _) = self.expression(left, scope);
+                let (low, _) = self.expression(&end(low), scope);
+                let (high, _) = self.expression(&end(high), scope);
+                let member = format!(
+                    "(LET lo{id} == (CHOOSE x \\in {low} : TRUE) hi{id} == (CHOOSE x \\in {high} : TRUE) IN \\A v{id} \\in {set} : lo{id} =< v{id} /\\ v{id} =< hi{id})"
+                );
+                if *operator == Compare::NotIn {
+                    format!("(~{member})")
+                } else {
+                    member
+                }
+            }
             Formula::Compare(operator, left, right) => {
                 let (left, _) = self.expression(left, scope);
                 let (right, _) = self.expression(right, scope);
@@ -2400,4 +2422,16 @@ fn collection_features(model: &Model, transitions_only: bool) -> CollectionFeatu
         }
     }
     features
+}
+
+/// The phase and ends of `low..high`, possibly read in one phase.
+fn range_operand(expression: &Expr) -> Option<(Option<Phase>, &Expr, &Expr)> {
+    match expression {
+        Expr::Range(low, high) => Some((None, low, high)),
+        Expr::At(phase, inner) => match inner.as_ref() {
+            Expr::Range(low, high) => Some((Some(*phase), low, high)),
+            _ => None,
+        },
+        _ => None,
+    }
 }

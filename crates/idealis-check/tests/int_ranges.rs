@@ -633,3 +633,61 @@ config c { a = 2, b = 3, scope Int = 0..4 }
         }
     }
 }
+
+/// `max` and `min` of a literal of single integers that may leave the
+/// scope, against the same choice written with `if`.
+#[test]
+fn max_and_min_of_a_literal_of_integers_match_nested_ifs() {
+    let source = |value: &str, bound: &str| {
+        format!(
+            "model R
+rel k: one Nat
+var x: one Nat
+var y: one Nat
+init {{ x = 0 and y = 0 }}
+behavior step() {{ guard {{ x < 2 }} update {{ x = {value} }} }}
+behavior pick(d: Nat) {{ guard {{ d in 0..{bound} }} update {{ y = d }} }}
+invariant Bound {{ x <= 2 and y <= 2 }}
+reachable Top {{ x = 2 and y = 2 }}
+config c {{ k = 2, scope Int = 0..3 }}
+"
+        )
+    };
+    for (name, literal, nested) in [
+        (
+            "min",
+            source("min({x + 1, k})", "min({x + 2, k, 3})"),
+            source(
+                "if { x + 1 < k } then x + 1 else k",
+                "if { x + 2 < k } then (if { x + 2 < 3 } then x + 2 else 3) else (if { k < 3 } then k else 3)",
+            ),
+        ),
+        (
+            "clamp",
+            source("max({0, min({x + 1, k})})", "max({x - 1, min({x + 2, k})})"),
+            source(
+                "if { x + 1 < k } then x + 1 else k",
+                "if { x - 1 > (if { x + 2 < k } then x + 2 else k) } then x - 1 else (if { x + 2 < k } then x + 2 else k)",
+            ),
+        ),
+    ] {
+        let literal = report(&write(&format!("literal-{name}"), &literal));
+        let nested = report(&write(&format!("nested-{name}"), &nested));
+        for question in ["Bound", "Top"] {
+            assert_eq!(
+                outcomes(&literal, question),
+                outcomes(&nested, question),
+                "{name} {question}"
+            );
+            assert!(
+                verdict(&literal, question, "rprob").starts_with("rprob "),
+                "{name}"
+            );
+            assert!(
+                !verdict(&literal, question, "rprob").contains("unsupported"),
+                "{name} {question}: {}",
+                verdict(&literal, question, "rprob")
+            );
+        }
+    }
+}
