@@ -220,6 +220,64 @@ config atomic { atomic = true,  cap = 1, scope Handler = 2, Int = 0..3 }
 0164 の基準（`verdicts.json`）との不一致は0件。
 [例](../../fixtures/configs/frequency-cap.ideal) · [CLI の回帰試験](../idealis-check/tests/configs.rs) · [固定値の試験](../idealis-semantics/tests/configs.rs)
 
+## 一つのファイルに複数のモデルを書く（#248）
+
+外部の仕様は一つのファイルに複数のモジュールを持ち、それぞれに実行の構成を持てる。
+`config`（0166）は一つのモデルの複数の構成を書けるが、複数のモデルは書けなかった。
+2つ目の `model` は `unexpected "model"` になり、書き直すとファイルを分ける必要があった。
+複数の `model` を許し、それぞれを別に検査し、`--model NAME` で一つを選ぶ方針に決めた
+（ユーザーの判断、2026-12-10）。共有の範囲は未定だったので、次のように決めた。
+
+- **区切り。** `model 名前` の行から次の `model` の行（または終端）までが一つのモデル。
+  `{ }` で囲む新しい構文は作らない。従来の一つのモデルのファイルがそのまま一つ目の
+  モデルになり、構文の変更が要らないため。`export model 名前 { … }` は部品で、区切りに
+  数えない。
+- **共有するもの。** 最初の `model` より前の宣言だけを、すべてのモデルが共有する。
+  書けるのは型（`enum`・`type`・`sequence`・`variant`・`record`・`data`・`sig`・`entity`）
+  だけ。`var`・`rel`・`fact`・`init`・操作・性質・`scope`・`config`・`rule`・
+  `description` などは、その宣言の位置で `var before the first model: …` の構文エラーにする。
+  状態や定数を共有させると、各モデルの `config` の固定や `scope` との関係、
+  モデルごとの説明（断片ごとに1つ）の検査をモデルの間で決め直す必要がある。型だけなら
+  各モデルに同じ宣言を置くのと同じ意味になる。モデルの間（あるモデルの後）に書いた宣言は
+  前のモデルのもので、ほかのモデルからは見えない（`unknown name`）。
+- **import / export。** `import` は書いた位置のモデルのもの。最初の `model` より前に書いた
+  `import`・`export model 名前 { … }`・`export` 付きの型、`dictionary`・`specification`・
+  `localization` は共有する。`instance`・`connect` は部品の状態を持ち込むので、モデルが
+  複数あるファイルでは最初の `model` より前に書くと誤り（モデルが一つのファイルでは従来どおり
+  許す）。合成のモデルと普通のモデルを同じファイルに並べられる。`--model` はコマンドに渡した
+  ファイルだけを選ぶので、モデルが複数あるファイルを `import` で取り込んだり
+  `.project.json` の断片にしたりはできない（`unexpected "model"`）。ほかのファイルのモデルを
+  名前で取り込む構文は作らない。
+- **実装。** 読み込みの入口で、選んだモデルのソースを作る。共有の宣言と選んだモデルの
+  区間を残し、ほかのモデルの区間を同じバイト数の空白（改行は残す）に置き換える。位置は
+  元のファイルの行と列のまま。パーサーは `model` の行より前に型があるとき、行のトークンを
+  先頭に移して読む（トークンの位置は元のまま）。これで合成、辞書、生成、分岐の位置など、
+  一つのモデルを読む既存の経路を変えずに使う。チェッカー、IR、生成コードは一つのモデルを
+  受け取るので変更はない。IR はモデルごとに出す（`generate ir --model NAME`）。
+- **CLI。** 通常の実行はすべてのモデルを、構成があれば各構成で検査し、モデルが複数ある
+  ファイルでは JSON の各問いに `model` を付ける。`--model NAME` で一つを選んだときも付ける。
+  期待に反すれば終了コード1で、標準エラーは `モデル: 構成: 性質: …`。モデルが一つの
+  ファイルの出力は変えず、`--model` はその名前のときだけ受け付ける（ほかは
+  `no model X; the file has model Y`）。モデルが複数あるファイルでは:
+  - `--config` と `--question` に `--model` が必要（構成名と性質名はモデルごとの名前空間）。
+  - モデルを読むほかのコマンド（`capabilities`・`witness`・`witness-step`・`dead-code`・
+    `coverage`・`deadlock`・`branches`・`explain`・`generate`・`refinements` など）は
+    `--model` を要求する（`the file has models A, B; choose one with --model NAME`）。
+    これらは一つのモデルを答えるため、モデルごとの報告の形を新しく決めずに済む。
+  - モデルを読まないコマンド（`text-lint`・`spec-*`・`traceability`・`law-check`・
+    `component`・`checker-verify`・`record-itf`）は `--model` を拒否する。仕様から参照する
+    モデルのファイルは一つのモデルのまま（複数のモデルを参照する書き方は未定）。
+  - `--model` と `--config` は組み合わせられる。構成の要否は選んだモデルで決まる。
+
+**検証。** [2つのモデルの例](../../fixtures/models/two-lights.ideal) で、`Switch` の
+`StaysRed`（`expect violated`）が深さ1で `violated`、`TurnsGreen` が `reachable`、`Steady` の
+`red`・`green` の `Unchanged` が `holds`。参照評価器、explicit、SAT、rprob の4つが一致した。
+合成と並べた例では、`Counters` の `strict` が `east_WithinCap` を満たし、`loose` が破り、
+`Plain` の `Done` が `reachable`（SAT は整数の既存の理由で合成のモデルに対応外）。
+ほかのモデルの名前を参照すると、元のファイルの行で `unknown name` になる。0164 の基準
+（`verdicts.json`）との不一致は0件。
+[CLI の回帰試験](../idealis-check/tests/models.rs) · [構文の試験](../idealis-syntax/tests/shared.rs)
+
 ## 業務の値を `data` で定義する
 
 Souther の `data` は基底型を包む名前付きの型と、複数フィールドの値を同じキーワードで宣言する。貸出や決済では、同じ自然数を使う金額と手数料を引数やフィールドで区別したい。[Souther の data](https://zenn.dev/kawasima/articles/souther-essentials#data-で業務データを定義する)

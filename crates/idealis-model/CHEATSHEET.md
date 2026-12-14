@@ -182,6 +182,25 @@ config atomic { atomic = true,  cap = 1, scope Handler = 2, Int = 0..3 }
 
 `idealis-check model.ideal` はすべての構成を検査し、JSON の各問いに `config` を付ける。期待に反する構成が1つでもあれば終了コード1で、標準エラーに `構成: 性質: expected …` を書く。`--config 名前` で1つを選ぶ。`capabilities`・`witness`・`witness-step`・`dead-code`・`generate`・`validate`・`observation-pair` は構成のあるモデルに `--config` が必要で、`generate ir --config 名前` は固定と範囲を反映した構成なしのモデルを出す（IR には構成を載せず、構成の期待は `expectations` に載せる）。`validate` は期待が `holds` の不変条件と遷移の性質だけで観測した状態を制約する。`violated` を期待する性質（罠の性質）を破る状態や手順は、モデルの内側として受け付ける。`generate … rust --config 名前` の `conformance()` は選んだ構成を検査する。`generate` の `--public`・`branch-map`・`source-view`・`dictionary` は `--config` を取らず、構成のあるモデルも受け付けない。ほかのコマンド（`coverage`、`deadlock`、`branches`、`explain`、`contracts`、`spec-check` など）は構成のあるモデルを受け付けない。構成を書かないモデルの JSON と終了コードは変わらない。[3つの構成の例](../../fixtures/configs/frequency-cap.ideal) · [構成のモデルの例](../../fixtures/configs/composition/system.ideal)
 
+### 一つのファイルに複数のモデルを書く
+
+`model 名前` の行から次の `model` の行までが一つのモデル。最初の `model` より前には型（`enum`・`type`・`sequence`・`variant`・`record`・`data`・`sig`・`entity`）だけを書け、すべてのモデルが共有する。`var`・`rel`・操作・性質・`config` などはそのモデルのもので、ほかのモデルからは見えない。`import` もそれを書いたモデルだけが読み、最初の `model` より前の `import` は共有する。`instance`・`connect` はモデルの中に書く。
+
+```text
+enum Light = Red | Green
+
+model Switch
+var lamp: one Light
+...
+
+model Steady
+rel start: one Light
+...
+config red { start = Red }
+```
+
+`idealis-check file.ideal` はすべてのモデル（構成があれば各構成）を検査し、JSON の各問いに `model` を付ける。期待に反すれば終了コード1で、標準エラーに `モデル: 構成: 性質: expected …` を書く。`--model 名前` で1つを選ぶ。モデルが複数あるファイルでは、`--config` と `--question` に `--model` が必要で、モデルを読むほかのコマンド（`capabilities`・`witness`・`coverage`・`generate` など）も `--model` を求める。`text-lint`・仕様のコマンド・`component`・`checker-verify`・`record-itf` は `--model` を取らない。モデルが一つのファイルの JSON は変わらず、`--model` はそのモデルの名前だけを受け付ける。`--model` はコマンドに渡したファイルからだけ選ぶので、モデルが複数あるファイルは `import` で取り込めず、`.project.json` の断片にもできない。[2つのモデルの例](../../fixtures/models/two-lights.ideal) · [合成と並べる例](../../fixtures/models/composed.ideal)
+
 ### `scope steps` が効く検査器
 
 `steps` は初期状態を含む状態の数。`steps = 2` なら初期状態と1回の操作の後まで。SAT（`--checker sat`）は常にこの経路長で探し、既定は4。`--sat-steps N` はこの実行の `steps` を上書きし、下の深さの上限にも効く。

@@ -1,0 +1,20 @@
+// A composition and a plain model in one file (issue #248). The import is
+// written inside the composition's model, so only that model reads it.
+model Counters
+import { Counter } from "../configs/composition/counter.ideal"
+
+rel cap: one Nat
+rel strict: one Bool
+
+instance east = Counter
+connect east.cap <- cap
+connect east.strict <- strict
+
+config strict { cap = 1, strict = true, scope Int = 0..3 }
+config loose { cap = 1, strict = false, scope Int = 0..3 } expect { east.WithinCap violated }
+
+model Plain
+var done: one Bool
+init { done = false }
+behavior finish() { update { done = true } }
+reachable Done { done = true }

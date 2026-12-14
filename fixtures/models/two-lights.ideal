@@ -1,0 +1,26 @@
+// Two models in one file (issue #248). Each is checked on its own; the
+// declarations before the first `model` are types that both models share.
+enum Light = Red | Green
+
+model Switch
+var lamp: one Light
+init { lamp = Red }
+behavior flip() {
+  guard { lamp = Red }
+  update { lamp = Green }
+}
+invariant StaysRed expect violated { lamp = Red }
+reachable TurnsGreen { lamp = Green }
+
+// A model's declarations are its own: `lamp` is not visible here.
+model Steady
+rel start: one Light
+var light: one Light
+init { light = start }
+behavior hold() {
+  update { light = light }
+}
+invariant Unchanged { light = start }
+
+config red { start = Red }
+config green { start = Green }

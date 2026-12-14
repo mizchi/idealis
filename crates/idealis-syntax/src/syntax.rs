@@ -1501,6 +1501,16 @@ impl Parser {
             // The node bound applies to each declaration (issue #106).
             self.nodes = 0;
             let start = self.position;
+            // Shared declarations precede the header (issue #248).
+            if self.offsets[start] < self.locations.model_offset
+                && !SHARED_DECLARATIONS.contains(&self.peek())
+            {
+                return Err(Error::syntax(format!(
+                    "{} before the first model: only types ({}) precede `model`, and every model in the file shares them",
+                    self.peek(),
+                    SHARED_DECLARATIONS.join(", ")
+                )));
+            }
             match self.peek() {
                 "rule" => {
                     open_rule = Some(self.rule_open()?);
@@ -4277,6 +4287,41 @@ impl Checker<'_> {
     }
 }
 
+/// Declarations that may precede the `model` header (issue #248): types,
+/// which a file with several models shares between them.
+const SHARED_DECLARATIONS: &[&str] = &[
+    "enum", "type", "sequence", "variant", "record", "data", "sig", "entity",
+];
+
+/// Move a `model NAME` header that follows shared declarations to the front,
+/// keeping every token's source offset (issue #248). The parser then reads
+/// the shared declarations as part of the model and refuses any that is not
+/// a type, at its own position.
+fn header_first(tokens: &mut [String], offsets: &mut [usize]) {
+    if tokens.first().is_none_or(|token| token == "model") {
+        return;
+    }
+    let mut depth = 0usize;
+    let Some(at) = tokens.iter().position(|token| {
+        match token.as_str() {
+            "{" | "(" | "[" => depth += 1,
+            "}" | ")" | "]" => depth = depth.saturating_sub(1),
+            _ => {}
+        }
+        depth == 0 && token == "model"
+    }) else {
+        return;
+    };
+    let width = if tokens.get(at + 1).is_some_and(|token| token == "#") {
+        3
+    } else {
+        2
+    }
+    .min(tokens.len() - at);
+    tokens[..at + width].rotate_right(width);
+    offsets[..at + width].rotate_right(width);
+}
+
 pub(crate) fn parse(
     source: &str,
     track_locations: bool,
@@ -4287,7 +4332,8 @@ pub(crate) fn parse(
             offset: None,
         });
     }
-    let (tokens, offsets) = tokens(source)?;
+    let (mut tokens, mut offsets) = tokens(source)?;
+    header_first(&mut tokens, &mut offsets);
     let boolean = tokens
         .iter()
         .any(|token| [BOOL, "true", "false"].contains(&token.as_str()));
