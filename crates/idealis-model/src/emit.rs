@@ -1402,6 +1402,15 @@ impl Tla<'_> {
                 out.push_str(&format!("s_{NAT} == {}..{high}\n", low.max(0)));
             }
         }
+        // A range sort is the TLA+ interval itself (#271). It is a sort like
+        // a signature's, so T_r tests a relation over it against its domain
+        // and a stored integer outside it breaks the declaration.
+        for range in &model.ranges {
+            let (low, high) = model
+                .range_bounds(&range.name)
+                .expect("a checked model fixes its range ends");
+            out.push_str(&format!("s_{} == {low}..{high}\n", range.name));
+        }
         use idealis_syntax::ValueType;
         // s_ sorts constrain enumeration and declarations; u_ sorts retain
         // just the integer scope for diagnostics on the attempted successor.
@@ -1550,6 +1559,14 @@ impl Tla<'_> {
                     out.push_str(&format!("U_{name} == {domain}\n"));
                     out.push_str(&format!(
                         "T_{name}(V) == V \\subseteq D_{name} /\\ {shape}\n"
+                    ));
+                } else if let Shape::Binary { from, .. } = &relation.shape
+                    && model.range(from).is_some()
+                {
+                    // A key outside a range sort breaks the declaration;
+                    // only the value's range is InScope's (#271).
+                    out.push_str(&format!(
+                        "T_{name}(V) == (\\A t \\in V : t[1] \\in s_{from}) /\\ {shape}\n"
                     ));
                 } else {
                     out.push_str(&format!("T_{name}(V) == {shape}\n"));
@@ -1703,6 +1720,17 @@ impl Tla<'_> {
                     } else {
                         "D"
                     };
+                    // A key of a range sort is checked by TypeOK, so the
+                    // scope tests only the values (#271).
+                    if let Shape::Binary { from, .. } = &relation.shape
+                        && model.range(from).is_some()
+                    {
+                        let values = if prefix == "U" { "u" } else { "s" };
+                        return format!(
+                            "{{t[2] : t \\in r_{}}} \\subseteq {values}_{sort}",
+                            relation.name
+                        );
+                    }
                     format!("r_{0} \\subseteq {prefix}_{0}", relation.name)
                 })
                 .collect();
