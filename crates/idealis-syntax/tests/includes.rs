@@ -565,3 +565,36 @@ fn not_step_names_each_known_behavior_once() {
         "transition Flips refers to switch, which is not a step; it runs only through includes"
     );
 }
+
+#[test]
+fn a_source_that_ends_inside_an_include_list_is_a_diagnostic() {
+    for tail in [
+        "behavior t() includes",
+        "behavior t() includes read(A),",
+        "behavior t() { when { mode = On } includes",
+        "behavior t() { when { mode = On } includes read(A),",
+    ] {
+        let source = BASE.replace(
+            "INCLUDING\ninvariant Bounded { count <= 2 }\nscope Int = 0..3\n",
+            tail,
+        );
+        let message = match idealis_syntax::parse_diagnostic(&source) {
+            Ok(_) => panic!("accepted:\n{source}"),
+            Err(diagnostic) => diagnostic.error.message,
+        };
+        assert!(message.contains("expected"), "{tail}: {message}");
+    }
+}
+
+#[test]
+fn arguments_that_double_at_each_include_level_hit_the_size_limit() {
+    let mut chain = String::from("behavior f0(x: Int) { guard { x < 3 } }\n");
+    for level in 1..40 {
+        chain.push_str(&format!(
+            "behavior f{level}(x: Int) includes f{}(x + x) {{}}\n",
+            level - 1
+        ));
+    }
+    let message = error(&chain);
+    assert!(message.contains("size limit"), "{message}");
+}

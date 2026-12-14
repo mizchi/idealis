@@ -2507,11 +2507,19 @@ impl Parser {
         Ok(action)
     }
 
+    /// The source offset of the next token, or `missing` at the end.
+    fn offset(&self, missing: &str) -> Result<usize, Error> {
+        self.offsets
+            .get(self.position)
+            .copied()
+            .ok_or_else(|| Error::syntax(missing))
+    }
+
     /// `a(e, …), b(…)` after `includes`.
     fn include_list(&mut self) -> Result<Vec<Include>, Error> {
         let mut includes = Vec::new();
         loop {
-            let offset = self.offsets[self.position];
+            let offset = self.offset("expected a behavior after includes")?;
             let behavior = self.symbol_name()?;
             let mut arguments = Vec::new();
             self.expect("(")?;
@@ -2539,7 +2547,7 @@ impl Parser {
     fn alternatives(&mut self) -> Result<Vec<Alternative>, Error> {
         let mut alternatives = Vec::new();
         loop {
-            let offset = self.offsets[self.position];
+            let offset = self.offset("expected when")?;
             self.expect("when")?;
             let condition = self.block()?;
             self.expect("includes")?;

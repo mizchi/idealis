@@ -454,14 +454,25 @@ impl Expander<'_> {
                 "{name}: {target} binds {binder}, {reason}; rename one"
             ))
         };
+        // An argument that reads its parameter twice doubles at each level
+        // of includes, so the source size does not bound the result.
+        let mut nodes = 0;
+        let mut names = BTreeSet::new();
+        let limit = |_| {
+            at(format!(
+                "{name}: including {target} exceeds the declaration size limit"
+            ))
+        };
         for guard in &included.action.guards {
             let mut guard = guard.clone();
             rename.formula(&mut guard).map_err(bound)?;
+            super::inspect_formula(&guard, &mut nodes, 0, &mut names).map_err(limit)?;
             into.action.guards.push(guard);
         }
         for (var, value) in &included.action.assignments {
             let mut value = value.clone();
             rename.expr(&mut value).map_err(bound)?;
+            super::inspect_expression(&value, &mut nodes, 0, &mut names).map_err(limit)?;
             if into
                 .action
                 .assignments
