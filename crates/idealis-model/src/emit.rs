@@ -70,6 +70,15 @@ pub fn to_alloy(model: &Model) -> String {
     }
     for sig in &model.sigs {
         out.push_str(&format!("sig s_{sig}{} {{}}\n", extends(sig)));
+        // Named members are `one sig`s of their sig, as in Alloy: atoms of
+        // different signatures are never swapped by symmetry breaking (#276).
+        if let Some(members) = model.sig_members.get(sig) {
+            let members: Vec<String> = members.iter().map(|m| format!("e_{m}")).collect();
+            out.push_str(&format!(
+                "one sig {} extends s_{sig} {{}}\n",
+                members.join(", ")
+            ));
+        }
     }
     for (name, members) in &model.enums {
         let members: Vec<String> = members.iter().map(|member| format!("e_{member}")).collect();
@@ -1246,6 +1255,7 @@ fn repeated_expressions(action: &Action) -> Vec<&Expr> {
             }
         }
         match value {
+            Expr::Call(..) => unreachable!("calls are removed by type checking"),
             Expr::Name(name) => {
                 if !bound.contains(name) {
                     out.insert(name.clone());
@@ -1253,7 +1263,6 @@ fn repeated_expressions(action: &Action) -> Vec<&Expr> {
                 false
             }
             Expr::None | Expr::Literal(_) | Expr::Variant(_, None) => false,
-            Expr::Call(..) => unreachable!("calls are removed by type checking"),
             Expr::At(..) => true,
             Expr::SetLiteral(values) | Expr::Record(_, values) | Expr::Sequence(_, values) => {
                 values
@@ -1375,8 +1384,10 @@ impl Tla<'_> {
         }
         out.push_str(&format!("VARIABLES {}\n", variables.join(", ")));
         for sig in &model.sigs {
-            let atoms: Vec<String> = (0..model.scope.sizes[sig])
-                .map(|index| format!("\"{sig}{index}\""))
+            let atoms: Vec<String> = model
+                .sig_atom_names(sig)
+                .iter()
+                .map(|name| format!("\"{name}\""))
                 .collect();
             out.push_str(&format!("s_{sig} == {{{}}}\n", atoms.join(", ")));
         }
@@ -2220,7 +2231,7 @@ impl Tla<'_> {
                     .map(|atom| {
                         let atom = match atom {
                             idealis_syntax::AtomName::Sig(sig, index) => {
-                                format!("\"{sig}{index}\"")
+                                format!("\"{}\"", self.model.sig_atom_names(&sig)[index])
                             }
                             idealis_syntax::AtomName::Member(name, member) => {
                                 format!("\"{name}.{member}\"")
@@ -2258,6 +2269,9 @@ impl Tla<'_> {
                     };
                     let phase = if self.after && relation.var { "'" } else { "" };
                     (format!("r_{name}{phase}"), arity)
+                } else if self.model.sig_member(name).is_some() {
+                    // A named member's atom has its name (#276).
+                    (format!("{{\"{name}\"}}"), Arity::Set)
                 } else if let Some(enumeration) = self.model.member(name) {
                     (format!("{{\"{enumeration}.{name}\"}}"), Arity::Set)
                 } else {

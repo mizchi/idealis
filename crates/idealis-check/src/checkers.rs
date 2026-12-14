@@ -539,6 +539,7 @@ impl Checker for Sat {
         let counts = ralloy::DeclarationCounts {
             signatures: 1
                 + model.sigs.len()
+                + model.sig_members.values().map(Vec::len).sum::<usize>()
                 + model.sums.len()
                 + model
                     .enums

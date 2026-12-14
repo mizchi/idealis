@@ -744,6 +744,19 @@ impl Composition {
                         format!("{} is not allowed inside export model", text(index)),
                     ));
                 }
+                // A type declared inside a component would be declared again
+                // by every instance, and its name and members are not put in
+                // the instance's namespace (#276). Types are shared through
+                // `export` at the top level instead.
+                word if TYPES.contains(&word) && self.starts_line(file, start) => {
+                    return Err(self.error(
+                        file,
+                        start,
+                        format!(
+                            "{word} is not allowed inside export model; declare it at the top level with export {word}"
+                        ),
+                    ));
+                }
                 word => {
                     if DECLARATIONS.contains(&word) {
                         let mut name_at = index + 1;
@@ -780,6 +793,14 @@ impl Composition {
             }
         }
         Ok(component)
+    }
+
+    /// Whether only spaces precede `at` on its line.
+    fn starts_line(&self, file: usize, at: usize) -> bool {
+        let text = &self.files[file].text[..at];
+        text[text.rfind('\n').map_or(0, |end| end + 1)..]
+            .chars()
+            .all(|c| c == ' ' || c == '\t')
     }
 
     /// The list after `steps`, from token `at`: `none`, or behavior names

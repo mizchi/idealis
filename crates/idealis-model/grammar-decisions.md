@@ -2516,6 +2516,30 @@ explicit が値域全体を並べる型だけに上限を課す。並べるの�
 
 再現モデルの2構成・3問で、explicit が参照評価器と同じ判定を `complete` で返す（0.03 秒）。要素を36値に広げた `Trace`（1,727,605値）も 0.03 秒で答える。`m_T` の代わりに包含で調べると同じモデルで 14.8 秒かかった。固定した値に範囲外の整数を入れた変形では、参照評価器と explicit がともに `empty` を返す。`m_T` を常に真にすると、この変形と variant の列の変形で試験が失敗する。引数・固定していない `rel`・`var` に同じ型を使うと、explicit は従来の理由で `unsupported` を返す。[回帰試験](../idealis-check/tests/pinned_values.rs)
 
+### 個体数の変わる sig に名前付きの個体を置く（#276）
+
+TLA+ では `CONSTANTS Handlers` の大きさを cfg ごとに変え、トレースではその一部を `h1` のように名指しする。`enum` は名前を持つが個体数が決まっており、`sig` は個体数を変えられるが個体に名前がない。そのため `enum Handler = H1 | H2 | H3` を最大の大きさで書き、使う個体を `rel handlers: set Handler` で構成ごとに固定していた。各操作に `h in handlers` のガードが要り、使わない個体の関数値も状態に残る。
+
+`sig Handler { H1, H2 }` で sig に名前付きの個体を置く。
+
+- 名前付きの個体は sig の先頭の個体で、宣言の順に並ぶ。`scope Handler = 3` は名前付きの2個と名前のない1個。`scope` が名前の数より小さいと型エラー（`scope Handler = 1 is below its 2 named members H1, H2`）。`scope` を書かなければ、モデルでも構成でも名前付きの個体だけになる。名前が8個以上なら、明示した `scope` の上限と同じ `size 8 outside 1..=7` の構文エラー（どの `scope` も名前の数より小さくできないため）。
+- 個体の名前: 名前付きの個体はその名前、名前のない個体は `{sig}{n}`。`n` は0から数え、どれかの sig の名前付きの個体が使う名前を飛ばす（`sig H { H1 }` の `scope H = 3` は `H1`・`H0`・`H2`）。この名前を反例・witness・`validate` の要求と応答・生成コードの JSON（Schema の `enum`、TypeScript・Rust・Go・MoonBit の符号化）・explicit 向けの TLA+ の文字列に使う。
+- 名前は `enum` のメンバーと同じ規則で解決する（`Model::member` が sig を返す）。式・`includes` の実引数・構成の固定・レコードのフィールドに書ける。ほかの宣言や `enum` のメンバーと同じ名前は `duplicate name`。`enum` 同士の共有メンバーの仕組みは sig には広げない。
+- 構成のメンバーごとの固定（`H1.r = v`）は `enum` から始まる関係に限り、sig から始まる関係では `a per-member pin needs a member of Handler` のエラーになる。名前のない個体を固定する書き方がないため。関係全体の固定（`r = H1 -> v + …`）は書ける。
+- `export model` の中には型（`sig`・`enum` など）を書けない。`sig is not allowed inside export model; declare it at the top level with export sig` のエラーにする。部品の中の型は名前空間に入らず、インスタンスごとに同じ名前で宣言し直されるため、以前から `J1 must be declared in its own namespace` や `duplicate name` で失敗していた。インスタンスごとに型を改名すると、ポートでつなぐインスタンス間で別の型になる。型は最上位で `export` して共有する。
+
+表現を選ぶため、各検査器の個体の表し方を確かめた。参照評価器と rprob は sig の個体を連番の id で、`enum` のメンバーを名前から id への表で持つ。explicit 向けの TLA+ は sig の個体を文字列 `"Handler0"`、`enum` のメンバーを `"Enum.Member"` にする。SAT 向けの Alloy は sig を `sig s_Handler`、`enum` を `abstract sig` と `one sig e_M extends` にする。IR・生成コード（JSON の `"Handler0"`）・反例は位置の名前を使う。
+
+名前付きの個体は sig の先頭の個体にした。参照評価器と rprob は名前の表に `H1 → Handler の先頭の id` を足し、TLA+ は `H1` を `{"H1"}` に写す。Alloy は `one sig e_H1, e_H2 extends s_Handler {}` を加える（Alloy の `one sig H1 extends Handler` と同じ）。
+
+最初の版（#279）は名前付きの個体の名前を位置の名前（`H1` は `Handler0`）にしていた。`sig H { H1 }` の `scope H = 2` では、モデルの `H1` は個体 `H0` で、名前のない個体の名前が `H1` になる。`some cur - H1` の witness は `"cur":"H1"` を出し、`validate` は `"h":"H1"` を名前のない個体として受け付けた。TLA+ 風の `sig Handler { Handler1, Handler2 }` で自然に起きる。そのため、個体の名前を一つの関数（`Model::sig_atom_names`）で決め、すべての出力と読み取りがそれを使うようにした。名前付きの個体のない sig の名前は従来どおり `{sig}{n}` で、生成コードも変わらない。
+
+和の型 `type Handler = HandlerNamed + HandlerRest`（`enum` と名前のない sig）に下ろす案は採らなかった。名前のない個体が0個の構成で空の sig が要り（scope は1以上）、sig が別の和に属せなくなり（和の入れ子はない）、内部の型名が反例と生成コードに出る。
+
+対称性の削減を使う検査器は SAT だけで、explicit 向けの TLA+ は `SYMMETRY` を出さない。ralloy の列挙は `extends` の子 sig を個体を区別する集合として扱い、SAT の lex-leader は子 sig の所属も変数として比べるので、`e_H1` の個体を名前のない個体と入れ替えない。
+
+試験では、名前付きの sig のモデルと、`enum` を最大の大きさにして構成で使う個体を固定するモデルが、`scope` 2 と 3 の2構成・8問で参照評価器・explicit・rprob の判定・網羅・深さが一致する。レコードを除いた版では SAT も参照評価器と同じ判定を返し、`scope` 3 で `H1`・`H2`・名前のない個体のそれぞれが最初に読まれる状態に到達する。部品（`export model`）と根のモデルが、取り込んだ `export sig Handler { H1, H2 }` の個体を使う構成も答える。IR は `sig_members` を往復する。[回帰試験](../idealis-check/tests/named_members.rs)
+
 ## モデルソースの説明
 
 モデルとコンポーネント本体の説明は、その `.ideal` ソースに `description = { en: """...""", ja: "..." }` と書く。言語マップと複数行文字列は既存の `entity` の説明と同じ構文を使う。合成時は宣言位置から元のファイルに戻し、同じコンポーネントを複数インスタンス化しても本文を共有できる。検査器に渡す IR は説明を持たせず、ソースを表示するツールには `source-view` で IR と説明を並べて返す。

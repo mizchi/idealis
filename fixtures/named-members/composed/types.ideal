@@ -1,0 +1,2 @@
+// Shared types, imported by name (#276).
+export sig Handler { H1, H2 }

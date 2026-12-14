@@ -18,6 +18,9 @@ pub struct Ir {
     pub name: String,
     #[serde(default)]
     pub sigs: Vec<String>,
+    /// Named members of a sig (#276), its first atoms in order.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub sig_members: Vec<Named>,
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub entity_definitions: BTreeMap<String, String>,
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
@@ -1062,6 +1065,14 @@ pub fn to_ir(model: &Model) -> Result<Ir, String> {
         version: VERSION,
         name: model.name.clone(),
         sigs: model.sigs.clone(),
+        sig_members: model
+            .sig_members
+            .iter()
+            .map(|(name, members)| Named {
+                name: name.clone(),
+                members: members.clone(),
+            })
+            .collect(),
         entity_definitions: model.entity_definitions.clone(),
         entity_translations: model.entity_translations.clone(),
         term_bindings: model.term_bindings.clone(),
@@ -1275,6 +1286,11 @@ fn from_ir_checked(ir: &Ir) -> Result<idealis_model::CheckedModel, String> {
     let model = Model {
         name: ir.name.clone(),
         sigs: ir.sigs.clone(),
+        sig_members: ir
+            .sig_members
+            .iter()
+            .map(|n| (n.name.clone(), n.members.clone()))
+            .collect(),
         entity_definitions: ir.entity_definitions.clone(),
         entity_translations: ir.entity_translations.clone(),
         term_bindings: ir.term_bindings.clone(),

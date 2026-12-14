@@ -445,6 +445,10 @@ pub struct Config {
 pub struct Model {
     pub name: String,
     pub sigs: Vec<String>,
+    /// `sig Handler { H1, H2 }` (#276): the named members of a sig, by sig.
+    /// They are its first atoms, in order, named by `sig_atom_names`; the scope
+    /// counts them, and a sig with no scope has exactly these atoms.
+    pub sig_members: BTreeMap<String, Vec<String>>,
     /// Glossary text keyed by the entity's checked sort name.
     pub entity_definitions: BTreeMap<String, String>,
     /// Translated glossary text keyed by sort name and normalized language tag.
@@ -580,12 +584,48 @@ impl Model {
             None
         }
     }
-    /// The enum a member name belongs to.
+    /// The enum, or the sig with named members, a member name belongs to.
     pub fn member(&self, name: &str) -> Option<&str> {
         self.enums
             .iter()
             .find(|(_, members)| members.iter().any(|member| member == name))
             .map(|(enumeration, _)| enumeration.as_str())
+            .or_else(|| self.sig_member(name).map(|(sig, _)| sig))
+    }
+    /// The sig a named member belongs to and its atom's index (#276).
+    pub fn sig_member(&self, name: &str) -> Option<(&str, usize)> {
+        self.sig_members.iter().find_map(|(sig, members)| {
+            members
+                .iter()
+                .position(|member| member == name)
+                .map(|index| (sig.as_str(), index))
+        })
+    }
+    /// The names of a sig's atoms, in the order every checker numbers them
+    /// (#276): its named members, then `{sig}{n}` for each unnamed atom with
+    /// the smallest `n` from 0 whose name no sig's named member takes
+    /// (`sig H { H1 }` in scope 3 has `H1`, `H0`, `H2`).
+    pub fn sig_atom_names(&self, sig: &str) -> Vec<String> {
+        let named = self.sig_members.get(sig).map_or(&[][..], Vec::as_slice);
+        let taken = |name: &str| self.sig_members.values().flatten().any(|m| m == name);
+        let mut names = named.to_vec();
+        let mut next = 0;
+        while names.len() < self.scope.sizes[sig] {
+            let name = format!("{sig}{next}");
+            next += 1;
+            if !taken(&name) {
+                names.push(name);
+            }
+        }
+        names.truncate(self.scope.sizes[sig]);
+        names
+    }
+    /// A sig with named members and no size in `scope` gets exactly its
+    /// named members (#276).
+    pub fn scope_named_members(&self, scope: &mut Scope) {
+        for (sig, members) in &self.sig_members {
+            scope.sizes.entry(sig.clone()).or_insert(members.len());
+        }
     }
     /// The sum sort a signature or enum belongs to.
     pub fn parent(&self, sort: &str) -> Option<&str> {
@@ -1647,6 +1687,7 @@ impl Parser {
             rules: Vec::new(),
             configs: Vec::new(),
             shared_members: BTreeMap::new(),
+            sig_members: BTreeMap::new(),
         };
         let mut scoped = false;
         let mut open_rule: Option<specification::OpenRule> = None;
@@ -1838,12 +1879,47 @@ impl Parser {
                                 "sig {name} = lo..hi: a sort of integers is a range"
                             )));
                         };
+                        if self.peek() == "{" {
+                            return Err(Error::syntax(format!(
+                                "sig {name} = lo..hi: a range sort has no named members"
+                            )));
+                        }
                         model.ranges.push(RangeSort {
                             name,
                             low: *low,
                             high: *high,
                         });
                     } else {
+                        if self.take("{") {
+                            let mut members = Vec::new();
+                            while !self.take("}") {
+                                members.push(self.declared_name()?);
+                                if !self.take(",") {
+                                    self.expect("}")?;
+                                    break;
+                                }
+                            }
+                            if members.is_empty() {
+                                return Err(Error::syntax(format!(
+                                    "sig {name} {{}} names no members; write sig {name}"
+                                )));
+                            }
+                            // The scope counts the named members, so it can be
+                            // no smaller than they are; no valid scope remains
+                            // above the cap.
+                            if members.len() > MAX_SCOPE {
+                                return Err(Error::syntax(format!(
+                                    "size {} outside 1..={MAX_SCOPE}",
+                                    members.len()
+                                )));
+                            }
+                            if self.peek() == "=" {
+                                return Err(Error::syntax(format!(
+                                    "sig {name}: a sig with named members is not a range sort"
+                                )));
+                            }
+                            model.sig_members.insert(name.clone(), members);
+                        }
                         model.sigs.push(name);
                     }
                 }
@@ -4910,6 +4986,9 @@ pub(crate) fn parse(
             .enums
             .push((BOOL.to_owned(), vec!["false".into(), "true".into()]));
     }
+    let mut scope = model.scope.clone();
+    model.scope_named_members(&mut scope);
+    model.scope = scope;
     let configs = std::mem::take(&mut parser.configs);
     let configs = if configs.is_empty() {
         Vec::new()
@@ -5200,7 +5279,10 @@ fn prepare_configs(
             }
         }
         let (scope, scope_offset) = match config.scope {
-            Some(scope) => scope,
+            Some((mut scope, at)) => {
+                model.scope_named_members(&mut scope);
+                (scope, at)
+            }
             None => (model.scope.clone(), model_scope.unwrap_or(config.offset)),
         };
         prepared.push(PreparedConfig {
@@ -5676,6 +5758,9 @@ pub(crate) fn validate(mut model: Model) -> Result<Model, Error> {
         ));
     }
     let names = inspect_tree(&model)?;
+    let mut scope = model.scope.clone();
+    model.scope_named_members(&mut scope);
+    model.scope = scope;
     let boolean = [BOOL, "true", "false"].iter().any(|n| names.contains(*n));
     if boolean && !model.enums.iter().any(|(name, _)| name == BOOL) {
         model
@@ -5843,6 +5928,7 @@ fn check_in(
                 .iter()
                 .flat_map(|(name, members)| std::iter::once(name).chain(members)),
         )
+        .chain(model.sig_members.values().flatten())
         .chain(model.sums.iter().map(|(name, _)| name))
         .chain(model.records.iter().map(|record| &record.name))
         .chain(model.sequences.iter().map(|seq| &seq.name))
@@ -5966,9 +6052,26 @@ fn check_in(
     }
     for sig in &model.sigs {
         locations.enter(sig);
-        if !model.scope.sizes.contains_key(sig) {
+        let Some(&size) = model.scope.sizes.get(sig) else {
             return Err(Error::kind(format!("no scope for {sig}")));
+        };
+        if let Some(members) = model.sig_members.get(sig)
+            && size < members.len()
+        {
+            locations.current.set(locations.scope);
+            return Err(Error::kind(format!(
+                "scope {sig} = {size} is below its {} named members {}",
+                members.len(),
+                members.join(", ")
+            )));
         }
+    }
+    if let Some(sig) = model
+        .sig_members
+        .keys()
+        .find(|sig| !sigs.contains(sig.as_str()))
+    {
+        return Err(Error::kind(format!("named members of unknown sig {sig}")));
     }
     for sig in model.scope.sizes.keys() {
         locations.current.set(locations.scope);
