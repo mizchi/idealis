@@ -91,16 +91,17 @@ join の向き: `memberOf: User -> set Group` なら、`u.memberOf` は利用者
 | 強さ | 演算子                                            | 例と読み方                                                       |
 | ---- | ------------------------------------------------- | ---------------------------------------------------------------- |
 | 1    | `.`（join）                                       | `a.b.c` は `(a.b).c`                                             |
-| 2    | 前置 `#`（`.` までを取る）                        | `#a.b` は `#(a.b)`、`#a + 1` は `(#a) + 1`                       |
+| 2    | 前置 `#`、前置 `-`（`.` までを取る）              | `#a.b` は `#(a.b)`、`#a + 1` は `(#a) + 1`、`-a.b` は `-(a.b)`   |
 | 3    | `->`                                              | `effects + request -> Posted` は `effects + (request -> Posted)` |
 | 4    | `&`、`*`                                          | `a + b & c` は `a + (b & c)`                                     |
 | 5    | `+`、`++`、`-`（同じ強さ）                        | `a - b + c` は `(a - b) + c`                                     |
-| 6    | 比較 `in`、`not in`、`=`、`!=`、`<` `<=` `>` `>=` | 1つの条件に1回だけ。`a in b in c` は誤り                         |
-| 7    | `no`、`some`、`one`、`lone`、`not`                | `not` は直後の条件1つ（比較を含む）にかかる                      |
-| 8    | `and`                                             |                                                                  |
-| 9    | `or`                                              | `p or q and r` は `p or (q and r)`                               |
-| 10   | `implies`（右結合）                               | `p implies q implies r` は `p implies (q implies r)`             |
-| 11   | `iff`（並べられない）                             | `p iff q iff r` は誤り。括弧で区切る                             |
+| 6    | `..`（範囲。並べられない）                        | `0..n + 1` は `0..(n + 1)`。範囲の和は `(0..1) + (3..4)`         |
+| 7    | 比較 `in`、`not in`、`=`、`!=`、`<` `<=` `>` `>=` | 1つの条件に1回だけ。`a in b in c` は誤り                         |
+| 8    | `no`、`some`、`one`、`lone`、`not`                | `not` は直後の条件1つ（比較を含む）にかかる                      |
+| 9    | `and`                                             |                                                                  |
+| 10   | `or`                                              | `p or q and r` は `p or (q and r)`                               |
+| 11   | `implies`（右結合）                               | `p implies q implies r` は `p implies (q implies r)`             |
+| 12   | `iff`（並べられない）                             | `p iff q iff r` は誤り。括弧で区切る                             |
 
 関係への `+` は和集合で、同じキーの値を置き換えずに加える。`borrower + c -> m` は、`c` に別の借り手がいればもう1人を加え、`lone` に反する（下の「宣言に反する更新」）。既にある組 `c -> m` を足しても関係は変わらない。キーの値を置き換えるには `++` を使う。`r ++ k -> v` は右辺に現れるキーの行を左辺から除いてから右辺を加える。数値どうしの `+` と `-` は算術になる。式の中の `#` は要素数で、宣言や仕様の参照に付ける `#`（`var #inFlight`、`claim #Name`）とは別のもの。
 
@@ -267,6 +268,10 @@ leads_to Served with { weak toggle weak serve } { waiting } { not waiting }
 `sum(m: paid | m.amount)` は、集合 `paid` の各月について `m.amount` を足した整数を返す。`sum(m: Month | m.amount)` のように sort 全体も書ける。本体は束縛ごとに整数1つでなければ型エラー。同じ値を持つ月も束縛ごとに数え、`paid` が空なら0。ガード・更新・性質・`derive` のどこでも整数として使える（`total = total + sum(m: pending | m.amount)`）。範囲の検査は、sort の個体数と本体の値域から和の上下界を見積もる。SAT（Alloy）は対応外と答える。値の集合も足せる（`sum(r: reads | r.a)`）。[月ごとの支払いの例](../idealis-check/tests/sum.rs)
 
 `{1, 2}`、`{Red, Green}`、`{Imp(1), Plain()}` は集合のリテラル。要素は1つの値か atom で、同じ sort にそろえる（集合を並べると型エラー。集合を合わせるときは `+`）。`union(1, 2)` と同じ意味で、`{}` は `none`。`config` の固定（`values = {1, 2}`）、`fact`、ガード、更新、性質のどこにも書ける。条件の先頭に書くと `{` が条件のまとまりと読まれるので、`{1, 2} = values` のように直後に比較か集合演算を置く（`-` で始まる式は `values = …` の向きに書く）。`all r: reads | r.a = r.b` のように集合の式で量化すれば、値の集合の各要素について調べられる。`all r: Snapshot | …` のように値の sort を直接束縛すると型エラー。[集合のリテラルの例](../idealis-check/tests/set_literals.rs)
+
+`lo..hi` は `lo` から `hi` までの整数の集合で、`lo > hi` なら空になる。両端は整数1つの式で、`-k..k` や `0..len(log) - 1` と書ける。`x in 0..cap`、`#(1..n)`、`0..2 = {0, 1, 2}` のように整数の集合を書く場所で使え、`all d: -k..k | …`・`select(n: 1..3 | …)`・`sum(n: 1..3 | …)` の束縛にも書ける。`..` は `+` や `-` より弱く結合するので、`0..n + 1` は `0..(n + 1)`。範囲を含む `+` と `-` は和集合と差集合になり、`(0..1) + (3..4)` は `{0, 1, 3, 4}`。範囲は `scope Int` の外に出てもよく、参照評価器と explicit は外の整数も束縛し、状態に書けば `scope_exit` になる。rprob は `x in 0..k + k` や `d in -k..k` のように範囲を `in`・`not in` の右辺だけに書けば両端との比較として扱う。集合として使う範囲（`#`、`=`、和集合、状態への代入）と束縛に書く範囲は、構成で固定した値で両端を見積もっても `scope Int` の外に出うるなら `unsupported` と答える。1つの範囲の要素は 65,536 個まで。`-k`・`-(a + b)` は整数1つの符号を反転し、`0 - k` と同じ意味になる。[範囲の例](../idealis-check/tests/int_ranges.rs)
+
+`max(s)` と `min(s)` は整数の集合 `s` の最大値と最小値を返し、`s` が空なら空集合を返す。算術や `one` の変数への代入で整数1つとして使うには、`s` が空でないことを型検査器が分かる位置に書く。`if { no s } then 0 else max(s)`、`if { some s } then max(s) + 1 else 0`、ガードに `some s` を置いた更新の `top = max(s)` がそれに当たる。和集合はどちらかの辺が整数1つか空でないと分かれば空でないので、`min({a, b})` や `max(union(s, n))` はそのまま使える。ガードのない `max(s) + 1` は `Check presence with some` の型エラー。[範囲の例](../idealis-check/tests/int_ranges.rs)
 
 `pending: set Nat` は未完了の世代番号を保持できる。追加は `union(pending, visitId)`、取り除くには `difference(pending, visitId)`、含まれるかは `1 in pending` と書く。整数の `+` と `-` は単一の値の算術に使う。[再訪モデル](../../examples/model-patterns/browser/navigation-activation.ideal)
 
@@ -532,7 +537,7 @@ scope Int = 0..2, steps = 3
 
 `tail(log)` は先頭を取り除き、空列には空列を返す。`removeAt(log, i)` は指定位置の1件を取り除き、範囲外なら列を保つ。[FIFO の例](../../examples/model-patterns/fifo/model.project.json)
 
-`some i: Nat | at(log, i) = entry` は、`scope Int` の非負部分に含まれる添字を検索する。整数全体の指定範囲を使うなら `i: Int` と書く。添字が範囲外なら `at` は空になる。[最初に収まる要求の選択](../../examples/model-patterns/semaphore/weighted-first-fit.ideal)
+`some i: Nat | at(log, i) = entry` は、`scope Int` の非負部分に含まれる添字を検索する。整数全体の指定範囲を使うなら `i: Int` と書く。添字が範囲外なら `at` は空になる。`all`・`some`・`select` の束縛に書いた `Int` と `Nat` は `scope Int` の整数を表すので、判定は `scope Int` によって変わる（`all i: Nat | i < 4` は `scope Int = 0..3` で成立し、`0..4` で違反）。TLA+ の `Nat` は無限集合で、TLC はこの量化を列挙できずに止まる。範囲を明示するなら `some i: 0..len(log) - 1 | …` と書く。[最初に収まる要求の選択](../../examples/model-patterns/semaphore/weighted-first-fit.ideal)
 
 `guard { some at(log, 0) }` を置くと、`update` の `let first = at(log, 0)` を単一の値として扱える。タグ付きの要素なら `is(first, Tag)` で分岐できる。集合に加えるだけなら `let` は要らず、`served = served + at(line, 0)` と書ける（列が空なら何も加えない）。[終了マーカーの例](../../examples/model-patterns/subscriptions/delivery-ticket-drain.ideal)
 
@@ -672,6 +677,14 @@ scope Int = 0..3
 | `includes fc.read(h)`（構成のモデルの中） | 部品の操作 `fc_read` を取り込む。取り込んだ更新は部品の状態を書いてよいが、自分の `update` からは書けない（`cannot write`）。`export behavior read` は公開の対象から外れる                                                 |
 
 `idealis-check deadlock model.ideal --unless TraceDone` は、取り込んだガードがトレースの次の手を拒んで止まる状態を返す（TLA+ のトレース検証での deadlock）。モデルに `deadlock TraceStuck unless { ti = 2 }` と書けば、構成ごとに同じ問いを検査する（下の「停止の性質」）。
+
+`instance` に `steps` を付けると、部品の操作のうち単独の手として残すものを選べる。TLA+ のトレース仕様の `Next` にトレースの操作だけを並べるときは `steps none` にする。[部品の操作を単独の手にしない例](../../fixtures/includes/steps/trace.ideal)
+
+| 書くもの                                   | 意味                                                                                                                                                                                               |
+| ------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `instance fc = Log`                        | 部品の操作はすべて単独の手になる（`includes` で取り込んだものを除く）                                                                                                                              |
+| `instance fc = Log steps none`             | 部品の操作はどれも単独の手にならず、`includes fc.read(h)` を通してだけ実行される。取り込まれた操作と同じく、`fairness`・`transition … on`・`branches` で名前を使うとエラーで、公開の対象から外れる |
+| `instance fc = Log steps atomicStep, read` | 並べた操作だけを単独の手に残す。未知の名前、同じ名前の重複、`none` と名前の併記はエラー                                                                                                            |
 
 ## 実行と構文の変更
 

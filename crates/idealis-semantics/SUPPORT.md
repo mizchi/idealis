@@ -8,6 +8,7 @@
 - [x] 固定済みの関係を参照する固定（`init { target = base }` で `base` を固定済み）は、参照を値で置き換えた閉じた式として固定し、候補を列挙しない（#244）。[初期値](src/initial.rs) · [回帰試験](../idealis-model/tests/pinned_constants.rs)
 - [x] `sum(x: S | e)` を評価する。束縛ごとに `e` を足し、空の `S` は0。1 回の評価で調べる条件の見積もりは、量化と同じく `e` の条件数に sort の atom 数を掛ける（0166）。[回帰試験](../idealis-check/tests/sum.rs)
 - [x] 集合の式で束縛した `all`・`some`・`select`・`sum` は、その式の要素だけを束縛して評価する。値（record・variant）や整数の集合も扱う（#242）。[回帰試験](../idealis-check/tests/set_literals.rs)
+- [x] 範囲 `lo..hi` は `scope Int` の外も含めて両端の間の整数を並べ、`max`・`min` は集合の要素から選ぶ（空なら空集合）。リテラルを両端に持つ範囲で束縛した量化は、束縛の数の見積もりに範囲の要素数を使う（#267）。[回帰試験](../idealis-check/tests/int_ranges.rs)
 - [x] `enum` から始まる二項関係の全メンバーを `A.r = e` で固定した `fact` / `init` を、`A -> e` の和の固定として扱う。一部のメンバーだけなら候補を列挙する（0166）。[初期値](src/initial.rs) · [回帰試験](../idealis-check/tests/model_gaps.rs)
 - [x] 反例の操作列を復元し、コマンドと状態を再生する。ソースの分岐情報を使った到達性検査と観測履歴の比較も扱う。[コマンドの再生](src/reference/input.rs) · [観測履歴](src/reference/history.rs)
 - [x] 手書きの状態・遷移に、モデルの遷移を通さず invariant と transition の式だけを当てる。式が読む関係の欠落、型・scope・多重度の違反、遷移の操作と引数の不一致を invalid にし、読む関係を与えていない他の性質は判定しない（0145）。[例の評価](src/reference/examples.rs) · [試験](tests/examples.rs)
