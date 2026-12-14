@@ -1199,6 +1199,8 @@ struct Locations {
     /// Conditionals in guard bindings (#282), branches of the update that
     /// reads them.
     guard_binding_branches: BTreeMap<String, BTreeMap<String, Vec<BindingBranch>>>,
+    /// The source offset of each condition of a behavior's guard (#282).
+    guard_offsets: BTreeMap<String, Vec<usize>>,
     /// `includes` clauses by including behavior (issue #247), expanded after
     /// type checking.
     includes: BTreeMap<String, Vec<Include>>,
@@ -1242,8 +1244,13 @@ struct Alternative {
     offset: usize,
 }
 
+/// `let` bindings as parsed, with the source offset of each.
+type Definitions = (Vec<(String, Expr)>, Vec<usize>);
+
 struct LocalDefinitions {
     definitions: Vec<(String, Expr)>,
+    /// The source offset of each `let`, where an error in its value points.
+    offsets: Vec<usize>,
     remaining: usize,
 }
 
@@ -2308,9 +2315,11 @@ impl Parser {
     fn local_definitions(
         &mut self,
         mut binding_branches: Option<&mut BTreeMap<String, Vec<BindingBranch>>>,
-    ) -> Result<Vec<(String, Expr)>, Error> {
+    ) -> Result<Definitions, Error> {
         let mut definitions = Vec::new();
+        let mut offsets = Vec::new();
         while self.peek() == "let" && self.peek_at(1) != "=" {
+            offsets.push(self.offsets[self.position]);
             self.expect("let")?;
             let name = self.symbol_name()?;
             self.expect("=")?;
@@ -2352,15 +2361,20 @@ impl Parser {
             };
             definitions.push((name, value));
         }
-        Ok(definitions)
+        Ok((definitions, offsets))
     }
 
-    fn save_bindings(&mut self, declaration: &str, definitions: Vec<(String, Expr)>) {
+    fn save_bindings(
+        &mut self,
+        declaration: &str,
+        (definitions, offsets): (Vec<(String, Expr)>, Vec<usize>),
+    ) {
         if !definitions.is_empty() {
             self.locations.bindings.insert(
                 declaration.to_owned(),
                 LocalDefinitions {
                     definitions,
+                    offsets,
                     remaining: MAX_NODES - self.nodes,
                 },
             );
@@ -2476,24 +2490,20 @@ impl Parser {
             if self.take("guard") {
                 self.expect("{")?;
                 let mut binding_branches = BTreeMap::new();
-                let definitions = self.local_definitions(Some(&mut binding_branches))?;
+                let (definitions, offsets) = self.local_definitions(Some(&mut binding_branches))?;
                 if !binding_branches.is_empty() {
                     self.locations
                         .guard_binding_branches
                         .insert(action.name.clone(), binding_branches);
                 }
-                while !self.take("}") {
-                    if self.peek().is_empty() {
-                        return Err(Error::syntax("unterminated block"));
-                    }
-                    if self.peek() == "let" && self.peek_at(1) != "=" {
-                        return Err(Error::syntax(
-                            "let bindings come at the start of guard, before its conditions",
-                        ));
-                    }
-                    action.guards.push(self.formula()?);
-                    self.take(",");
-                }
+                let mut conditions = Vec::new();
+                action.guards = self.conditions(
+                    "let bindings come at the start of guard, before its conditions",
+                    &mut conditions,
+                )?;
+                self.locations
+                    .guard_offsets
+                    .insert(action.name.clone(), conditions);
                 if !definitions.is_empty() {
                     self.locations.guard_names.insert(
                         action.name.clone(),
@@ -2503,6 +2513,7 @@ impl Parser {
                         action.name.clone(),
                         LocalDefinitions {
                             definitions,
+                            offsets,
                             remaining: MAX_NODES - self.nodes,
                         },
                     );
@@ -2584,13 +2595,39 @@ impl Parser {
         }
     }
 
+    /// The conditions of a block after its `{` and any `let` (#282), with
+    /// the offset of each; a `let` among them is the error `misplaced`.
+    fn conditions(
+        &mut self,
+        misplaced: &str,
+        offsets: &mut Vec<usize>,
+    ) -> Result<Vec<Formula>, Error> {
+        let mut formulas = Vec::new();
+        while !self.take("}") {
+            if self.peek().is_empty() {
+                return Err(Error::syntax("unterminated block"));
+            }
+            if self.peek() == "let" && self.peek_at(1) != "=" {
+                return Err(Error::syntax(misplaced));
+            }
+            offsets.push(self.offsets[self.position]);
+            formulas.push(self.formula()?);
+            self.take(",");
+        }
+        Ok(formulas)
+    }
+
     /// `when { c } includes a(…) or when { d } includes b(…) …` (#275).
     fn alternatives(&mut self) -> Result<Vec<Alternative>, Error> {
         let mut alternatives = Vec::new();
         loop {
             let offset = self.offset("expected when")?;
             self.expect("when")?;
-            let condition = self.block()?;
+            self.expect("{")?;
+            let condition = self.conditions(
+                "a when condition cannot bind names; put let bindings at the start of guard",
+                &mut Vec::new(),
+            )?;
             self.expect("includes")?;
             alternatives.push(Alternative {
                 condition,
@@ -3764,15 +3801,21 @@ impl Checker<'_> {
         bound: &Bound,
         remaining: &Cell<usize>,
         site: BindingSite,
+        current: &Cell<Option<usize>>,
     ) -> Result<BTreeMap<String, BindingValue>, Error> {
         let mut locals = BTreeMap::new();
         if let Some(LocalDefinitions {
             definitions,
+            offsets,
             remaining: budget,
         }) = definitions
         {
             remaining.set(budget);
-            for (name, mut expression) in definitions {
+            // An error in a value points at its `let`; the declaration's
+            // location is restored after the last one.
+            let declaration = current.get();
+            for ((name, mut expression), offset) in definitions.into_iter().zip(offsets) {
+                current.set(Some(offset));
                 let scoped = Checker {
                     local_bindings: Some(((&locals, remaining), site)),
                     ..self.clone()
@@ -3788,6 +3831,7 @@ impl Checker<'_> {
                 crate::numeric::validate_binding(self.model, &expression)?;
                 locals.insert(name, BindingValue { expression, nodes });
             }
+            current.set(declaration);
         }
         Ok(locals)
     }
@@ -4952,6 +4996,9 @@ impl Checker<'_> {
     fn fresh(&self, name: &str, bound: &Bound) -> Result<(), Error> {
         if bound.contains_key(name)
             || self.binding(name).is_some()
+            || self
+                .operators
+                .is_some_and(|(operators, _)| operators.contains_key(name))
             || self.sigs.contains(name)
             || self.model.member(name).is_some()
             || self.shared.contains_key(name)
@@ -6411,6 +6458,7 @@ fn check_in(
             &bound,
             &remaining,
             BindingSite::Transition,
+            &locations.current,
         )?;
         let scoped = Checker {
             local_bindings: Some(((&locals, &remaining), BindingSite::Transition)),
@@ -6520,12 +6568,27 @@ fn check_in(
             &bound,
             &guard_remaining,
             BindingSite::Guard,
+            &locations.current,
         )?;
         if !guard_locals.is_empty() {
             checker.guard_bindings = Some((&guard_locals, &guard_remaining));
         }
-        for guard in &mut written.guards {
+        // With bindings, an error from an expansion points at the condition
+        // that reads it, not at the behavior.
+        let guard_offsets = locations
+            .guard_offsets
+            .remove(&action.name)
+            .unwrap_or_default();
+        for (index, guard) in written.guards.iter_mut().enumerate() {
+            if !guard_locals.is_empty()
+                && let Some(&offset) = guard_offsets.get(index)
+            {
+                locations.current.set(Some(offset));
+            }
             checker.guard(guard, &bound, true)?;
+            if !guard_locals.is_empty() {
+                guard_nodes(guard)?;
+            }
         }
         for alternative in locations
             .alternatives
@@ -6537,31 +6600,30 @@ fn check_in(
             let mut checker = checker.clone();
             for condition in &mut alternative.condition {
                 checker.guard(condition, &bound, true)?;
+                if !guard_locals.is_empty() {
+                    guard_nodes(condition)?;
+                }
             }
             for include in &mut alternative.includes {
                 locations.current.set(Some(include.offset));
                 checker.include_arguments(&action.name, include, &bound, false)?;
             }
-            if !guard_locals.is_empty() {
-                for condition in &alternative.condition {
-                    guard_nodes(condition)?;
-                }
-            }
-        }
-        if !guard_locals.is_empty() {
-            for guard in &written.guards {
-                guard_nodes(guard)?;
-            }
         }
         locations.enter(&action.name);
         let remaining = Cell::new(0);
         let definitions = locations.bindings.remove(&action.name);
-        if let Some(name) = definitions
+        if let Some((name, offset)) = definitions
             .iter()
-            .flat_map(|definitions| &definitions.definitions)
-            .map(|(name, _)| name)
-            .find(|name| guard_locals.contains_key(name.as_str()))
+            .flat_map(|definitions| {
+                definitions
+                    .definitions
+                    .iter()
+                    .map(|(name, _)| name)
+                    .zip(&definitions.offsets)
+            })
+            .find(|(name, _)| guard_locals.contains_key(name.as_str()))
         {
+            locations.current.set(Some(*offset));
             let behavior = &action.name;
             return Err(Error::kind(format!(
                 "{behavior}: update binding {name} shadows a binding of {behavior}'s guard; rename one"
@@ -6589,7 +6651,13 @@ fn check_in(
                 )
                 .collect()
         };
-        let locals = checker.local_values(definitions, &bound, &remaining, BindingSite::Update)?;
+        let locals = checker.local_values(
+            definitions,
+            &bound,
+            &remaining,
+            BindingSite::Update,
+            &locations.current,
+        )?;
         if !locals.is_empty() {
             checker.local_bindings = Some(((&locals, &remaining), BindingSite::Update));
         }

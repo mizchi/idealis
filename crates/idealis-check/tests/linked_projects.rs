@@ -487,8 +487,10 @@ fn component_reads_only_local_state_or_declared_ports() {
             .unwrap();
         assert!(!output.status.success(), "{body} read {state}");
         let error = String::from_utf8_lossy(&output.stderr);
+        // A read in a `let` value is located at the `let` (#282).
+        let at = if body.contains("let ") { "3:31" } else { "3:1" };
         assert!(
-            error.contains(&format!("part.model:3:1: observer cannot read {state}")),
+            error.contains(&format!("part.model:{at}: observer cannot read {state}")),
             "{body}: {error}"
         );
     }

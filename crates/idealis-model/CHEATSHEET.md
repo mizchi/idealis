@@ -695,14 +695,16 @@ behavior traceStep() {
 }
 ```
 
-| 書くもの                                    | 意味                                                                                                                                                                   |
-| ------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `let e = at(trace, ti - 1)` の後の `some e` | 空でありうる束縛は、`some e` の後で値1つになる。`some e` がなければ `e.handler` を実引数にすると `needs one value` のエラー。`when { some e }` の条件に置いてもよい    |
-| `includes read(e.handler)`（引数の後）      | エラー。引数の後の `includes` は自分の `guard` より前に検査するので、ガードの束縛を読めない（`reads e, a binding of t's guard`）。`when { … } includes read(…)` に移す |
-| 状態・引数と同じ名前、先の束縛と同じ名前    | `shadows another name` のエラー。量化 `all e: …` で束縛を隠す場合も同じ                                                                                                |
-| `update` の `let` と同じ名前                | `update binding e shadows a binding of t's guard` のエラー。`update` の `let` はガードの束縛を読める                                                                   |
-| 取り込んだ操作が同じ名前を量化で束縛する    | `read binds e, a binding of t's guard` のエラー                                                                                                                        |
-| 条件の後の `let`                            | 構文エラー。`let` は条件より前に、1行に1つ書く                                                                                                                         |
+| 書くもの                                            | 意味                                                                                                                                                                                                                  |
+| --------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `let e = at(trace, ti - 1)` の後の `some e`         | 空でありうる束縛は、`some e` の後で値1つになる。`some e` がなければ `e.handler` を実引数にすると `needs one value` のエラー。`when { some e }` の条件に置いてもよい                                                   |
+| `includes read(e.handler)`（引数の後）              | エラー。引数の後の `includes` は自分の `guard` より前に検査するので、ガードの束縛を読めない（`reads e, a binding of t's guard`）。`when { … } includes read(…)` に移す                                                |
+| 状態・引数・`derive` と同じ名前、先の束縛と同じ名前 | `shadows another name` のエラー。ガード、`when` の条件、選択肢の実引数、`update` の中の量化 `all e: …` で束縛を隠す場合も同じ。引数の後の `includes` の実引数は束縛を読めないので、その中の量化は同じ名前を束縛できる |
+| `update` の `let` と同じ名前                        | `update binding e shadows a binding of t's guard` のエラー。`update` の `let` はガードの束縛を読める                                                                                                                  |
+| 取り込んだ操作が同じ名前を量化で束縛する            | `read binds e, a binding of t's guard` のエラー                                                                                                                                                                       |
+| 条件の後の `let`                                    | 構文エラー。`let` は条件より前に、1行に1つ書く                                                                                                                                                                        |
+| `when { let … }`                                    | 構文エラー（`a when condition cannot bind names; put let bindings at the start of guard`）。`when` の条件で名前は付けられない                                                                                         |
+| エラーの位置                                        | 束縛の式のエラーはその `let` の行を指す（`update` の `let` も同じ）。束縛を展開したガードの条件が大きすぎるエラーはその条件、`when` の条件ならその `when` の行を指す                                                  |
 
 ## 実行と構文の変更
 
