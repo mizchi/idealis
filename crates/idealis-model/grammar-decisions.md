@@ -97,6 +97,22 @@ issue が決めていなかったことの判断:
 
 確認した結果: 1つのモデルと部品の操作のそれぞれで、`includes` のモデルと、手で書き下したモデルを `--checker all` で比べ、参照評価器・explicit・rprob の判定・網羅・深さと SAT の `unsupported` の理由（整数）が一致した。トレースを再生できる場合は `TraceDone` が深さ2で `reachable`、`deadlock --unless TraceDone` は `unreachable`。トレースが同じハンドラーを2回読む場合は、取り込んだガード `h not in reads` が2手目を拒み、`TraceDone` は `unreachable`、`deadlock` は1手で止まる状態を返し、どちらも手書きの版と JSON が一致した。1つのモデルでは `generate … ir` の出力も一致した。[回帰試験](../idealis-check/tests/includes.rs) · [構文の試験](../idealis-syntax/tests/includes.rs) · [1つのモデル](../../fixtures/includes/trace.ideal) · [部品の操作](../../fixtures/includes/composition/trace.ideal)
 
+## 部品の操作のうち単独の手を選ぶ `instance … steps`（#270）
+
+書きたいモデル: 部品を拡張する TLA+ のトレース仕様では、`Next` にトレースの操作だけを並べる（`TraceSpec == TraceInit /\ [][TraceStep \/ TraceDone]_vars`）。部品の操作は、トレースの操作から呼ばれたときだけ手になる。`.ideal` の `instance fc = Component` は部品の操作をすべて根のモデルの手にし、`includes fc.read(h)` が外すのは取り込んだ操作だけだった。取り込まない `fc.atomicStep` は単独で実行でき、初期状態から1手の `reachable` が参照評価器・explicit・rprob で深さ1の `reachable` になり、TLC なら初期状態で報告する deadlock が見つからなかった。回避策はガードが偽の操作で取り込むことだけだった。
+
+構文は `instance fc = Component steps none` と `instance fc = Component steps read, decide` にした（ユーザーの判断、2026-12-14）。`steps` がなければ従来どおりすべての操作が手になる。`steps none` ならどれも単独の手にならず、`includes` を通してだけ実行される。名前を並べれば、その操作だけが単独の手に残る。
+
+この判断の上で決めたこと:
+
+- 単独の手でない操作は、取り込まれた操作と同じ仕組みで外す。構成を結合したモデルでは、インスタンスの断片の先頭に `not step fc_atomicStep, fc_read` を置き、構文の層の `includes` の展開が、取り込まれた操作と合わせて操作の一覧から外す。`fairness`・`transition … on`・`branches` でのエラー、公開の対象からの除外、IR に操作が残らないことは `includes` と共有する。結合したモデルの文字列に残すのは、生成した Rust の束縛がその文字列を埋め込み、適合検査で読み直すため。構文の層に別の入力で渡すと、読み直したモデルに操作が戻る。
+- `not step` は結合したモデルのための書き方で、利用者向けの書き方は `instance … steps` だけとして案内する。1つのモデルに直接書いても同じ意味で読む（TLA+ で `Next` に入れない操作を定義するのと同じ）。
+- `steps` の名前の検査は構成の層で行う。部品にない名前は `Log has no behavior nope`、重複は `steps names atomicStep twice`、`none` と名前の併記は `steps none cannot be combined with behavior names`、`steps` の後に名前がなければ `expected steps none or behavior names`。位置は `instance` の行を指す。
+- `steps` に並べた操作を根で `includes` すると、その操作は取り込まれた操作として手から外れる。`includes` の規則を優先し、エラーにはしない。単独の手にも残すには、`includes` の場合と同じく本体の空の別名を足す。
+- 単独の手でない操作の名前を `fairness` などで使ったときのエラーは `fairness refers to fc_atomicStep, which is not a step; it runs only through includes`。結合後の名前を示す。
+
+確認した結果: 変更前は `steps` を含む構成がすべて `Syntax: unexpected "steps"` で失敗した。変更後は、`steps none` の構成と、`atomicStep` を持たない手書きのモデルを `--checker all` で比べ、参照評価器・explicit・rprob の判定・網羅・深さと SAT の `unsupported` の理由が一致した。`TraceDone` と `Opened` はどちらも `unreachable`、`deadlock --unless TraceDone` は命令なしの初期状態を返し、手書きの版と JSON が一致した。`steps atomicStep` では `Opened` が深さ1、`TraceDone` が深さ2で `reachable` になり、手書きの版と一致した。`steps` のない構成では、従来どおり `Opened` が深さ1で `reachable`、deadlock は `unreachable` だった。`generate … ir` の出力は、どちらの構成も手書きの版と一致した。[回帰試験](../idealis-check/tests/instance_steps.rs) · [構文の試験](../idealis-syntax/tests/includes.rs) · [構成の例](../../fixtures/includes/steps/trace.ideal)
+
 ## `scope steps` を深さの上限にする（#246）
 
 書きたいモデル: 上限のない整数のカウンタ（`var n: one Nat`、`update { n = n + 1 }`）に `scope Int = 0..2, steps = 3` を付け、3つの状態の範囲で `invariant NonNeg { n >= 0 }` を確かめる。これまで `steps` は SAT だけが読み、SAT は整数を扱わない。参照評価器・explicit・rprob は状態が範囲を外れて `unknown`（`scope_exit`）になり、どの検査器からも答えが出なかった。Quint の `--max-steps` や TLC の `-depth` は、上限までの範囲で違反がないことを答える。
