@@ -521,3 +521,127 @@ fn the_ir_keeps_a_deadlock_property_and_its_condition() {
     }
     std::fs::remove_dir_all(directory).unwrap();
 }
+
+/// A depth bound (issue #246) answers an invariant whose complete search
+/// leaves the integer scope, but never a deadlock property: the last level's
+/// steps are not examined, so a stuck state there would go unseen.
+#[test]
+fn a_steps_bound_never_answers_a_deadlock_property() {
+    let directory =
+        std::env::temp_dir().join(format!("idealis-deadlock-steps-{}", std::process::id()));
+    std::fs::create_dir_all(&directory).unwrap();
+    let model = directory.join("counter.ideal");
+    std::fs::write(
+        &model,
+        "model Counter\nvar n: one Nat\ninit { n = 0 }\n\
+         behavior tick() { update { n = n + 1 } }\n\
+         invariant NonNeg { n >= 0 }\ndeadlock Stuck\nscope Int = 0..2, steps = 3\n",
+    )
+    .unwrap();
+    let (_, stdout, stderr) = run(&[model.to_str().unwrap(), "--checker", "all"]);
+    let (found, _) = answers(&stdout);
+    let answer = |question: &str, checker: &str| {
+        found
+            .iter()
+            .find(|row| row.1 == question && row.2 == checker)
+            .map(|row| row.3.clone())
+            .unwrap_or_else(|| panic!("{question} {checker}: {stderr}\n{stdout}"))
+    };
+    let report: Value = serde_json::from_str(&stdout).unwrap();
+    for checker in ["reference", "explicit", "rprob"] {
+        assert_eq!(answer("NonNeg", checker), "holds", "{checker}");
+        assert_eq!(answer("Stuck", checker), "unknown", "{checker}");
+        for entry in report.as_array().unwrap() {
+            for row in entry["answers"].as_array().unwrap() {
+                let expected = if entry["question"] == "Stuck" {
+                    serde_json::json!({"kind": "complete"})
+                } else {
+                    serde_json::json!({"kind": "bounded", "steps": 3})
+                };
+                if entry["question"] != "Declarations" && row["checker"] == checker {
+                    assert_eq!(row["coverage"], expected, "{checker}: {entry}");
+                }
+            }
+        }
+    }
+    std::fs::remove_dir_all(directory).unwrap();
+}
+
+const WORKER: &str = "export model Worker {
+  var done: one Bool
+  init { not done }
+
+  export behavior finish() {
+    guard { not done }
+    update { done = true }
+  }
+
+  deadlock Stuck expect violated
+  deadlock Finished unless { done }
+}
+";
+
+/// A part's deadlock property is renamed into each instance's namespace,
+/// like a part's invariant, and asks whether the whole composed model has a
+/// state with no enabled step where `unless` is false.
+#[test]
+fn a_part_deadlock_is_checked_on_the_whole_composed_model() {
+    let directory =
+        std::env::temp_dir().join(format!("idealis-deadlock-part-{}", std::process::id()));
+    std::fs::create_dir_all(&directory).unwrap();
+    std::fs::write(directory.join("worker.ideal"), WORKER).unwrap();
+    for (name, instances, depth) in [("one", &["solo"][..], 1), ("two", &["left", "right"], 2)] {
+        let mut source = String::from("model System\nimport { Worker } from \"./worker.ideal\"\n");
+        for instance in instances {
+            source.push_str(&format!("instance {instance} = Worker\n"));
+        }
+        source.push_str(&format!(
+            "config base {{ scope Int = 0..1 }} expect {{ {}.Finished holds }}\n",
+            instances[0]
+        ));
+        let path = directory.join(format!("{name}.ideal"));
+        std::fs::write(&path, &source).unwrap();
+        let (code, stdout, stderr) = run(&[path.to_str().unwrap(), "--checker", "all"]);
+        assert_eq!(code, Some(0), "{name}: {stderr}\n{stdout}");
+        let (found, _) = answers(&stdout);
+        for instance in instances {
+            for checker in ["reference", "explicit", "rprob"] {
+                let verdict = |question: String| {
+                    found
+                        .iter()
+                        .find(|row| row.1 == question && row.2 == checker)
+                        .map(|row| (row.3.clone(), row.4))
+                        .unwrap_or_else(|| panic!("{name} {question} {checker}: {stdout}"))
+                };
+                // With two workers, one finished worker is not a deadlock:
+                // the other can still step.
+                assert_eq!(
+                    verdict(format!("{instance}_Stuck")),
+                    ("violated".to_owned(), Some(depth)),
+                    "{name} {checker}"
+                );
+                assert_eq!(
+                    verdict(format!("{instance}_Finished")),
+                    ("holds".to_owned(), None),
+                    "{name} {checker}"
+                );
+            }
+        }
+        // `instance.Name` in a config's expect names the renamed property.
+        std::fs::write(
+            &path,
+            source.replace(".Finished holds", ".Finished violated"),
+        )
+        .unwrap();
+        let (code, _, stderr) = run(&[path.to_str().unwrap()]);
+        assert_eq!(code, Some(1), "{name}: {stderr}");
+        assert!(
+            stderr.contains(&format!(
+                "base: {}_Finished: expected violated",
+                instances[0]
+            )),
+            "{name}: {stderr}"
+        );
+    }
+    std::fs::remove_dir_all(directory).unwrap();
+}

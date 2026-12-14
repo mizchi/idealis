@@ -22,7 +22,7 @@
 
 確認した結果: 2つのハンドラーを読むトレースのモデルに3つの構成（A→B、A→A、B→A）を置いた。参照評価器・explicit・rprob は、A→A で `TraceStuck` を深さ1の `violated`、ほかの2つで `holds` と答えた。`unless` のない `Halts` は、トレースを読み終えた状態も停止なので、すべての構成で `violated`。同じ3つの構成を手で書いた TLA+（`Next` に `ti = 2 /\ UNCHANGED vars` を足したトレース仕様）を TLC 1.8.0 で検査すると、A→A だけが `read("A")` の1手後に `Deadlock reached`、ほかは `No error` だった。`deadlock --config 構成 --unless TraceDone` と `witness 構成 TraceStuck` は同じ経路を返し、rprob の `witness` も一致した。既存の `deadlock` の回帰試験の8つのモデルを性質として書くと、3つの検査器が CLI と同じ判定と深さを返した（範囲外と宣言違反の `unknown`、`empty` を含む）。IR の往復と、構成の IR の判定も一致した。[回帰試験](../idealis-check/tests/deadlock.rs) · [トレースのモデル](../../fixtures/deadlock/trace-replay.ideal)
 
-残した課題: 合成したモデルの根の `deadlock` は検査できる（部品の状態を読む `unless { east.served = cap }` で3つの検査器が一致した）。部品（`export model`）の中に書くと、合成が名前を部品の名前空間に移さず `must be declared in its own namespace` のエラーになる。部品の中で宣言した停止が、部品の操作だけを見るのか、合成したモデルのすべての操作を見るのかを決めていないので、このままにした。
+部品の中の `deadlock`（ユーザーの判断、2026-12-14）: 部品（`export model`）の `invariant` と同じく、名前をインスタンスの名前空間に移す（`fc_Stuck`、構成の `expect` では `fc.Stuck`）。検査するのは合成したモデル全体で、どのインスタンスの操作も有効でなく `unless` が偽の状態を違反にする。部品の操作だけを見る案は、ほかのインスタンスが進める状態を停止と呼ぶことになるので採らなかった。同じ部品の2つのインスタンスでは、片方が終わっても他方が進めるので、`unless` のない `Stuck` は深さ2で `violated` になり、1つのインスタンスでは深さ1。3つの検査器が一致した。合成したモデルの根の `deadlock` も検査できる（部品の状態を読む `unless { east.served = cap }` で3つの検査器が一致した）。`rule` の中にも `invariant` と同じく書ける。
 
 ## 引数を取る `derive`（#266）
 

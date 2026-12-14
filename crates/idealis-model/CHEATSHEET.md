@@ -484,7 +484,7 @@ scope Int = 0..3
 
 `deadlock 名前 unless { 条件 }` は、到達できるどの状態でも、ある操作が有効か `unless` の条件が成り立つことを検査する。操作が有効とは、ある引数でその操作のガードがすべて成り立つこと。同じ状態を返す操作や、範囲外・宣言違反になる操作も有効に数える。`unless` を省くと、有効な操作がない状態はすべて違反になる。`unless { … }` の条件の区切りは `invariant` と同じ。判定は `invariant` と同じく `holds`・`violated`・`empty`・`unknown` で、`expect` と構成の `expect` には `holds` か `violated` を書く。`violated` の経路は `idealis-check witness model.ideal 名前`（構成のあるモデルは `--config`）で取り出す。
 
-参照評価器・explicit・rprob が答え、SAT は `the SAT lowering does not compile deadlock properties` で対応外。`scope steps` の深さの上限では答えないので、全探索が予算切れなら `unknown` のまま。`idealis-check deadlock --unless 完了条件` は同じ問いで、性質の `violated` が CLI の `reachable`、`holds` が `unreachable` に当たる。同じ状態を返す操作を有効に数えない `--ignore-stutter` は CLI だけにある。合成したモデルの根には書けるが、部品（`export model`）の中に書くと `must be declared in its own namespace` のエラーになる。[トレースのモデル](../../fixtures/deadlock/trace-replay.ideal)
+参照評価器・explicit・rprob が答え、SAT は `the SAT lowering does not compile deadlock properties` で対応外。`scope steps` の深さの上限では答えないので、全探索が予算切れ・範囲外（`scope_exit`）・宣言違反（`declaration_violation`）で終われば `unknown` のまま。`idealis-check deadlock --unless 完了条件` は同じ問いで、性質の `violated` が CLI の `reachable`、`holds` が `unreachable` に当たる。同じ状態を返す操作を有効に数えない `--ignore-stutter` は CLI だけにある。部品（`export model`）の中の `deadlock Stuck` は、部品の `invariant` と同じくインスタンスの名前空間に移って `fc_Stuck` になり、構成の `expect` では `fc.Stuck` と書く。部品の中に書いても、合成したモデル全体で有効な操作がなく `unless` が偽の状態を探す。[トレースのモデル](../../fixtures/deadlock/trace-replay.ideal)
 
 ## 値を扱う
 

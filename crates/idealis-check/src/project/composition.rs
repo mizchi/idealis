@@ -222,6 +222,7 @@ const DECLARATIONS: &[&str] = &[
     "action",
     "invariant",
     "reachable",
+    "deadlock",
     "transition",
     "eventually",
     "leads_to",
