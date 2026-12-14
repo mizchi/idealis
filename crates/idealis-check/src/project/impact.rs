@@ -82,7 +82,7 @@ pub fn state_impact(path: &str, state: &str) -> Result<StateImpact, String> {
         .filter_map(|property| check(&property.name, BTreeSet::new()))
         .chain(model.transitions.iter().filter_map(|property| {
             let via_actions = property
-                .action
+                .actions
                 .iter()
                 .filter(|action| affected.contains(action.as_str()))
                 .cloned()

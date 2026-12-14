@@ -227,3 +227,170 @@ fn an_included_branch_is_covered_under_the_including_behavior() {
     let (code, _, stderr) = run(&["branches", path, "read"]);
     assert_ne!(code, Some(0), "read is not a step: {stderr}");
 }
+
+// #275: `when { … } includes …` alternatives and expression arguments. Each
+// model is compared with the same behaviors split by hand.
+const ALTERNATIVES: [(&str, &str); 2] = [
+    (
+        "alternatives/trace.ideal",
+        "alternatives/trace-expanded.ideal",
+    ),
+    (
+        "alternatives/dispatch.ideal",
+        "alternatives/dispatch-expanded.ideal",
+    ),
+];
+
+/// The answers to every question but the transitions, which the split
+/// models ask once per alternative.
+fn state_verdicts(path: &Path) -> Verdicts {
+    let (mut answers, mut unsupported) = verdicts(path);
+    answers.retain(|(question, ..)| !question.starts_with("Advances"));
+    unsupported.retain(|line| !line.starts_with("Advances"));
+    (answers, unsupported)
+}
+
+/// `(verdict, depth)` of one question under one checker.
+fn answer(verdicts: &Verdicts, question: &str, checker: &str) -> (String, Option<u64>) {
+    verdict(verdicts, question, checker);
+    let (_, _, verdict, _, depth) = verdicts
+        .0
+        .iter()
+        .find(|(q, c, ..)| q == question && c == checker)
+        .unwrap();
+    (verdict.clone(), *depth)
+}
+
+#[test]
+fn alternatives_match_the_hand_split_behaviors() {
+    for (alternatives, split) in ALTERNATIVES {
+        let found = state_verdicts(&fixtures().join(alternatives));
+        assert_eq!(
+            found,
+            state_verdicts(&fixtures().join(split)),
+            "{alternatives}"
+        );
+    }
+    let trace = verdicts(&fixtures().join("alternatives/trace.ideal"));
+    let dispatch = verdicts(&fixtures().join("alternatives/dispatch.ideal"));
+    for checker in ["reference", "explicit", "rprob"] {
+        assert_eq!(
+            answer(&trace, "TraceDone", checker),
+            ("reachable".into(), Some(3))
+        );
+        assert_eq!(verdict(&trace, "DecidedWereRead", checker), "holds");
+        assert_eq!(
+            answer(&dispatch, "AtMostOne", checker),
+            ("violated".into(), Some(2))
+        );
+    }
+    for checker in ["explicit", "rprob"] {
+        assert_eq!(verdict(&dispatch, "Owned", checker), "holds");
+    }
+}
+
+#[test]
+fn fairness_of_the_behavior_is_fairness_of_its_alternatives() {
+    // Without fairness, write may never run and Owned fails in both.
+    let paths = [
+        variant(
+            "unfair",
+            &["alternatives/dispatch.ideal"],
+            "fairness weak write\n",
+            "",
+        ),
+        variant(
+            "unfair-split",
+            &["alternatives/dispatch-expanded.ideal"],
+            "fairness weak (write_writeBlind | write_writeCas | write_writeAdd)\n",
+            "",
+        ),
+    ];
+    let found = verdicts(&paths[0][0]);
+    assert_eq!(found, verdicts(&paths[1][0]));
+    for checker in ["explicit", "rprob"] {
+        assert_eq!(verdict(&found, "Owned", checker), "violated");
+    }
+}
+
+#[test]
+fn a_transition_on_the_behavior_judges_every_alternative() {
+    let holds = verdicts(&fixtures().join("alternatives/trace.ideal"));
+    let split = verdicts(&fixtures().join("alternatives/trace-expanded.ideal"));
+    // Only decide changes decided, so the transition fails in that
+    // alternative, as the split model's AdvancesDecide does.
+    let paths = variant(
+        "transition",
+        &[
+            "alternatives/trace.ideal",
+            "alternatives/trace-expanded.ideal",
+        ],
+        "after(ti) = before(ti) + 1",
+        "after(decided) = before(decided)",
+    );
+    let violated = verdicts(&paths[0]);
+    let violated_split = verdicts(&paths[1]);
+    for checker in ["reference", "explicit", "rprob"] {
+        assert_eq!(verdict(&holds, "Advances", checker), "holds");
+        assert_eq!(verdict(&split, "AdvancesRead", checker), "holds");
+        assert_eq!(verdict(&split, "AdvancesDecide", checker), "holds");
+        assert_eq!(
+            answer(&violated, "Advances", checker),
+            ("violated".into(), Some(2))
+        );
+        assert_eq!(
+            answer(&violated, "Advances", checker),
+            answer(&violated_split, "AdvancesDecide", checker)
+        );
+        assert_eq!(verdict(&violated_split, "AdvancesRead", checker), "holds");
+    }
+}
+
+#[test]
+fn a_witness_names_the_behavior_with_its_alternative() {
+    let (included, expanded) = ALTERNATIVES[0];
+    let stuck = deadlock(&fixtures().join(included));
+    assert_eq!(stuck["verdict"], "unreachable", "{stuck}");
+    assert_eq!(stuck, deadlock(&fixtures().join(expanded)));
+    // The trace decides B before reading it; decide's guard blocks it.
+    let paths = variant(
+        "alternatives-blocked",
+        &[included, expanded],
+        "Event { kind: Read, handler: B }",
+        "Event { kind: Decide, handler: B }",
+    );
+    let found = state_verdicts(&paths[0]);
+    assert_eq!(found, state_verdicts(&paths[1]));
+    for checker in ["reference", "explicit", "rprob"] {
+        assert_eq!(verdict(&found, "TraceDone", checker), "unreachable");
+    }
+    let stuck = deadlock(&paths[0]);
+    assert_eq!(stuck["verdict"], "reachable", "{stuck}");
+    let kinds: Vec<&str> = stuck["trace"]["commands"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|command| command["kind"].as_str().unwrap())
+        .collect();
+    assert_eq!(kinds, ["traceStep_read", "traceStep_decide"], "{stuck}");
+    assert_eq!(stuck, deadlock(&paths[1]));
+}
+
+#[test]
+fn the_ir_keeps_the_alternatives_of_a_transition_and_round_trips() {
+    let source = fixtures().join("alternatives/trace.ideal");
+    let (code, stdout, stderr) = run(&["generate", source.to_str().unwrap(), "ir"]);
+    assert_eq!(code, Some(0), "{stderr}");
+    let ir: Value = serde_json::from_str(&stdout).unwrap();
+    assert_eq!(
+        ir["transitions"][0]["actions"],
+        serde_json::json!(["traceStep_read", "traceStep_decide"])
+    );
+    assert!(ir["transitions"][0].get("action").is_none(), "{ir}");
+    let directory =
+        std::env::temp_dir().join(format!("idealis-includes-{}-ir", std::process::id()));
+    std::fs::create_dir_all(&directory).unwrap();
+    let path = directory.join("trace.json");
+    std::fs::write(&path, &stdout).unwrap();
+    assert_eq!(verdicts(&path), verdicts(&source));
+}

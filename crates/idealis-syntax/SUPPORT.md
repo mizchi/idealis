@@ -17,6 +17,7 @@
 - [x] 二つ以上の `enum` が同じメンバー名を宣言できる。比較・所属・代入・フィールド・ペイロード・集合演算の期待する型で解決し、決まらない使用は両方の `enum` 名を出す型エラーにする。検査済みモデルでは `Enum_Member` の内部名の個体になる（0166）。[回帰試験](../idealis-check/tests/model_gaps.rs)
 - [x] `model` の行より前に書いた型（`enum`・`type`・`sequence`・`variant`・`record`・`data`・`sig`・`entity`）をそのモデルの宣言として読む。ほかの宣言はその位置で構文エラーにする。複数のモデルを書いたファイルの共有の型を受け付けるため（#248）。[構文の試験](tests/shared.rs)
 - [x] `behavior b(引数) includes a(実引数), c(…) { … }` を読み、型検査の後に、取り込んだ操作のガードと更新を書いた順に連言として展開する。実引数は取り込む側の引数か `enum` のメンバー。同じ変数への2回の代入、引数の数・型の不一致、未知の操作、循環、取り込まれた操作の名前の `fairness`・`transition` での使用をエラーにする。取り込まれた操作は単独の操作ではなくなり、検査済みモデルに `includes` は残らない（#247）。[構文の試験](tests/includes.rs) · [検査器の比較](../idealis-check/tests/includes.rs)
+- [x] `includes` の実引数に、仮引数の型の値1つになる式（`read(at(trace, ti).handler)`）を書ける。取り込む側の操作のガードの後で型と値1つを検査し、手の前の状態の式として代入する。束縛する名前が実引数の自由な名前と重なればエラー。`guard` と `update` の間の `when { 条件 } includes …` を `or` でつないだ選択肢を、選択肢ごとの操作（`traceStep_read`）に展開し、`fairness` の名前を選択肢の和に、`transition … on` を選択肢の一覧に書き換える。選択肢が1つ、選択肢を持つ操作の `includes`、名前の重複、`weak t(*)` はエラー（#275）。[構文の試験](tests/includes.rs) · [検査器の比較](../idealis-check/tests/includes.rs)
 - [x] `derive name(p: T, s: set T) = 式` を読み、呼び出し `name(e1, …)` を型検査で本体に置き換える。実引数は呼び出し側で仮引数の型と多重度に照らして検査し、本体は引数とモデルの名前だけを読む。再帰、後に宣言した導出の呼び出し、本体の束縛変数を読む実引数（`rename one`）、引数の数の不一致をエラーにする。検査済みモデルと IR に呼び出しは残らない（#266）。[構文の試験](tests/derive_params.rs) · [検査器の比較](../idealis-check/tests/derive_params.rs)
 
 - [ ] 検査器への変換とホスト言語の型生成。[アダプター](../idealis-model/SUPPORT.md)

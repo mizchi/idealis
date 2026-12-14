@@ -9,7 +9,8 @@ var reads: set Handler
 var count: one Nat
 var ti: one Nat
 var mode: one Mode
-init { no reads, count = 0, ti = 0, mode = Off }
+var cursor: one Handler
+init { no reads, count = 0, ti = 0, mode = Off, cursor = A }
 behavior read(h: Handler) {
   guard { h not in reads }
   update {
@@ -159,11 +160,19 @@ fn arguments_are_checked_against_the_parameters() {
         ),
         (
             "behavior t(m: Mode) includes read(m) {}",
-            "t: argument m of read is a Mode, not a Handler",
+            "t: argument 1 of read is Set[Mode], but h is Set[Handler]",
         ),
         (
             "behavior t() includes read(On) {}",
-            "t: argument On of read is not a parameter of t or a member of Handler",
+            "t: argument 1 of read is Set[Mode], but h is Set[Handler]",
+        ),
+        (
+            "behavior t() includes read(missing) {}",
+            "unknown name missing",
+        ),
+        (
+            "behavior t() includes read(reads) {}",
+            "t: argument 1 of read needs one value of Handler",
         ),
         (
             "behavior t(h: Handler) includes t(h) {}",
@@ -253,4 +262,190 @@ behavior trace(k: Handler) includes probe(k) {{
         format!("{:?}", parse(&including)),
         format!("{:?}", parse(&expanded))
     );
+}
+
+// #275: an argument is any expression of one value of the parameter's type,
+// evaluated in the state before the step.
+#[test]
+fn an_argument_may_be_an_expression_of_one_value() {
+    same(
+        "behavior t() includes read(cursor) {
+  update { ti = ti + 1 }
+}",
+        "behavior t() {
+  guard { cursor not in reads }
+  update {
+    reads = reads + cursor
+    count = count + 1
+    ti = ti + 1
+  }
+}",
+        &["read"],
+    );
+}
+
+#[test]
+fn a_guard_that_checks_presence_makes_an_argument_one_value() {
+    let source = BASE.replace("var cursor: one Handler", "var cursor: lone Handler");
+    let including = source.replace(
+        "INCLUDING",
+        "behavior t() includes read(cursor) { guard { some cursor } }",
+    );
+    let expanded = source
+        .replace(
+            "behavior read(h: Handler) {
+  guard { h not in reads }
+  update {
+    let next = count + 1
+    reads = reads + h
+    count = next
+  }
+}
+",
+            "",
+        )
+        .replace(
+            "INCLUDING",
+            "behavior t() {
+  guard { cursor not in reads, some cursor }
+  update {
+    reads = reads + cursor
+    count = count + 1
+  }
+}",
+        );
+    assert_eq!(
+        format!("{:?}", parse(&including)),
+        format!("{:?}", parse(&expanded))
+    );
+    let unchecked = source.replace("INCLUDING", "behavior t() includes read(cursor) {}");
+    let message = match idealis_syntax::parse_diagnostic(&unchecked) {
+        Ok(_) => panic!("accepted"),
+        Err(diagnostic) => diagnostic.error.message,
+    };
+    assert!(
+        message.contains("t: argument 1 of read needs one value of Handler"),
+        "{message}"
+    );
+}
+
+const ALTERNATIVES: &str = "behavior t() {
+  guard { ti < 2 }
+  when { mode = On } includes read(cursor)
+  or when { mode = Off } includes switch(On)
+  update { ti = ti + 1 }
+}";
+
+const SPLIT: &str = "behavior t_read() {
+  guard { ti < 2, mode = On, cursor not in reads }
+  update {
+    reads = reads + cursor
+    count = count + 1
+    ti = ti + 1
+  }
+}
+behavior t_switch() {
+  guard { ti < 2, mode = Off, On != mode }
+  update {
+    mode = On
+    ti = ti + 1
+  }
+}";
+
+// #275: each alternative is one action of the checked model, with the
+// shared guard, its condition, its includes and the shared update.
+#[test]
+fn each_alternative_is_one_action() {
+    same(ALTERNATIVES, SPLIT, &["read", "switch"]);
+}
+
+#[test]
+fn fairness_of_a_behavior_with_alternatives_is_fairness_of_their_disjunction() {
+    same(
+        &format!("{ALTERNATIVES}\nfairness weak t"),
+        &format!("{SPLIT}\nfairness weak (t_read | t_switch)"),
+        &["read", "switch"],
+    );
+    same(
+        &format!("{ALTERNATIVES}\nleads_to Done with {{ strong t }} {{ ti = 0 }} {{ ti = 2 }}"),
+        &format!(
+            "{SPLIT}\nleads_to Done with {{ strong (t_read | t_switch) }} {{ ti = 0 }} {{ ti = 2 }}"
+        ),
+        &["read", "switch"],
+    );
+}
+
+#[test]
+fn a_transition_on_a_behavior_with_alternatives_is_on_every_alternative() {
+    let model = parse(&model(&format!(
+        "{ALTERNATIVES}\ntransition Advances on t {{ after(ti) = before(ti) + 1 }}"
+    )));
+    assert_eq!(model.transitions[0].actions, ["t_read", "t_switch"]);
+}
+
+#[test]
+fn alternatives_that_include_the_same_behavior_are_numbered() {
+    let model = parse(&model(
+        "behavior t() {
+  when { mode = On } includes read(A)
+  or when { mode = Off } includes read(B)
+  or when { ti = 1 } includes read(A), switch(On)
+}",
+    ));
+    let names: Vec<&str> = model.actions.iter().map(|a| a.name.as_str()).collect();
+    assert_eq!(names, ["t_read_1", "t_read_2", "t_read_switch"]);
+}
+
+#[test]
+fn alternatives_are_checked() {
+    for (including, expected) in [
+        (
+            "behavior t() {
+  when { mode = On } includes read(A)
+}",
+            "t has one alternative; write its condition in guard and its includes after the parameters",
+        ),
+        (
+            "behavior t() {
+  when { mode = missing } includes read(A)
+  or when { mode = Off } includes switch(On)
+}",
+            "unknown name missing",
+        ),
+        (
+            "behavior t() {
+  when { mode = On } includes read(A)
+  or when { mode = Off } includes switch(On)
+}
+behavior u() includes t() {}",
+            "u includes t, which has alternatives; include the behavior of one alternative",
+        ),
+        (
+            "behavior t() {
+  when { mode = On } includes read(A)
+  or when { mode = Off } includes switch(On)
+}
+behavior t_read() {}",
+            "t: alternative t_read is already declared; rename one",
+        ),
+        (
+            "behavior t(h: Handler) {
+  when { mode = On } includes read(h)
+  or when { mode = Off } includes switch(On)
+}
+fairness weak t(*)",
+            "fairness weak t(*): t has alternatives; per-argument fairness of several actions is not supported",
+        ),
+        (
+            "behavior t() {
+  when { mode = On } includes read(A)
+  or when { mode = Off } includes switch(On)
+  update { count = 0 }
+}",
+            "t: count assigned twice",
+        ),
+    ] {
+        let message = error(including);
+        assert!(message.contains(expected), "{expected}: {message}");
+    }
 }

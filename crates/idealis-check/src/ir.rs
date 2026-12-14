@@ -260,8 +260,12 @@ pub struct CheckIr {
 #[serde(deny_unknown_fields)]
 pub struct TransitionIr {
     pub name: String,
+    /// The one action the check is on.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub action: Option<String>,
+    /// The actions of a check on a behavior with alternatives (#275).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub actions: Vec<String>,
     pub formula: F,
 }
 
@@ -1181,9 +1185,14 @@ pub fn to_ir(model: &Model) -> Result<Ir, String> {
             .transitions
             .iter()
             .map(|check| {
+                let (action, actions) = match check.actions.as_slice() {
+                    [action] => (Some(action.clone()), Vec::new()),
+                    actions => (None, actions.to_vec()),
+                };
                 Ok(TransitionIr {
                     name: check.name.clone(),
-                    action: check.action.clone(),
+                    action,
+                    actions,
                     formula: formula(&check.formula)?,
                 })
             })
@@ -1367,12 +1376,20 @@ fn from_ir_checked(ir: &Ir) -> Result<idealis_model::CheckedModel, String> {
         transitions: ir
             .transitions
             .iter()
-            .map(|check| idealis_model::TransitionCheck {
-                name: check.name.clone(),
-                action: check.action.clone(),
-                formula: formula_back(&check.formula),
+            .map(|check| {
+                if check.action.is_some() && !check.actions.is_empty() {
+                    return Err(format!(
+                        "transition {}: give action or actions, not both",
+                        check.name
+                    ));
+                }
+                Ok(idealis_model::TransitionCheck {
+                    name: check.name.clone(),
+                    actions: check.action.iter().chain(&check.actions).cloned().collect(),
+                    formula: formula_back(&check.formula),
+                })
             })
-            .collect(),
+            .collect::<Result<_, String>>()?,
         fairness: ir.fairness.iter().map(fairness_back).collect(),
         scope: idealis_model::Scope {
             sizes: ir.scope.sizes.clone(),

@@ -516,14 +516,23 @@ pub fn load_public_binding_source(
     path: &str,
 ) -> Result<(idealis_model::Model, BTreeSet<String>), String> {
     let source = read_source(path)?;
-    let model = source.model(path)?;
+    let located = source.located_model(path)?;
+    let model = located.model.into_model();
     let exports = source
         .exports
         .ok_or_else(|| format!("{path}: public bindings require a manifest with exports"))?;
     // The model check rejected unknown exports; a missing one is a behavior
-    // that another behavior includes, which is not a step (issue #247).
+    // that another behavior includes, which is not a step (issue #247). A
+    // behavior with alternatives (#275) exports each of its actions.
     let exports = exports
         .into_iter()
+        .flat_map(|name| {
+            located
+                .alternatives
+                .get(&name)
+                .cloned()
+                .unwrap_or_else(|| vec![name])
+        })
         .filter(|name| model.actions.iter().any(|action| action.name == *name))
         .collect();
     Ok((model, exports))
@@ -789,6 +798,7 @@ impl Source {
                     return Err(format!("{path}: duplicate export {name}"));
                 }
                 if !located.included.contains(name)
+                    && !located.alternatives.contains_key(name)
                     && !located
                         .model
                         .actions

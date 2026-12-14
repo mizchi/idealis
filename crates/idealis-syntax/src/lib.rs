@@ -133,6 +133,9 @@ pub struct LocatedModel<M = Model> {
     /// update and the behavior that wrote that update.
     pub include_writers:
         std::collections::BTreeMap<String, std::collections::BTreeMap<String, String>>,
+    /// The actions of each behavior with `when … includes` alternatives
+    /// (#275), which is not a step of the checked model itself.
+    pub alternatives: std::collections::BTreeMap<String, Vec<String>>,
 }
 
 /// One source-level `if` in an update, located before lowering.
@@ -219,6 +222,7 @@ pub fn parse_located_checked(source: &str) -> Result<LocatedModel<CheckedModel>,
         update_branches,
         included,
         include_writers,
+        alternatives,
     } = parse_located(source)?;
     Ok(LocatedModel {
         model: CheckedModel(model),
@@ -231,6 +235,7 @@ pub fn parse_located_checked(source: &str) -> Result<LocatedModel<CheckedModel>,
         update_branches,
         included,
         include_writers,
+        alternatives,
     })
 }
 
