@@ -1368,8 +1368,10 @@ impl Tla<'_> {
         }
         out.push_str(&format!("VARIABLES {}\n", variables.join(", ")));
         for sig in &model.sigs {
-            let atoms: Vec<String> = (0..model.scope.sizes[sig])
-                .map(|index| format!("\"{sig}{index}\""))
+            let atoms: Vec<String> = model
+                .sig_atom_names(sig)
+                .iter()
+                .map(|name| format!("\"{name}\""))
                 .collect();
             out.push_str(&format!("s_{sig} == {{{}}}\n", atoms.join(", ")));
         }
@@ -2155,7 +2157,7 @@ impl Tla<'_> {
                     .map(|atom| {
                         let atom = match atom {
                             idealis_syntax::AtomName::Sig(sig, index) => {
-                                format!("\"{sig}{index}\"")
+                                format!("\"{}\"", self.model.sig_atom_names(&sig)[index])
                             }
                             idealis_syntax::AtomName::Member(name, member) => {
                                 format!("\"{name}.{member}\"")
@@ -2193,9 +2195,9 @@ impl Tla<'_> {
                     };
                     let phase = if self.after && relation.var { "'" } else { "" };
                     (format!("r_{name}{phase}"), arity)
-                } else if let Some((sig, index)) = self.model.sig_member(name) {
-                    // A named member is its sig's atom at its position (#276).
-                    (format!("{{\"{sig}{index}\"}}"), Arity::Set)
+                } else if self.model.sig_member(name).is_some() {
+                    // A named member's atom has its name (#276).
+                    (format!("{{\"{name}\"}}"), Arity::Set)
                 } else if let Some(enumeration) = self.model.member(name) {
                     (format!("{{\"{enumeration}.{name}\"}}"), Arity::Set)
                 } else {

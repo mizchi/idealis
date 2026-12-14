@@ -3211,8 +3211,8 @@ fn atom_names(model: &Model) -> BTreeMap<u16, String> {
     let mut names = BTreeMap::new();
     let mut next = 0u16;
     for sig in &model.sigs {
-        for index in 0..model.scope.sizes[sig] {
-            names.insert(next, format!("{sig}{index}"));
+        for name in model.sig_atom_names(sig) {
+            names.insert(next, name);
             next += 1;
         }
     }

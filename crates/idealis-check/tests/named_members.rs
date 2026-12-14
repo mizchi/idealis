@@ -313,3 +313,202 @@ fn a_component_and_its_root_use_the_named_members_of_an_imported_sig() {
         );
     }
 }
+
+/// `sig H { H1 }` in scope 3: the positional names of the unnamed atoms
+/// would include `H1`, which the model's `H1` does not mean (review of #279).
+const CLASH: &str = "model Clash
+sig H { H1 }
+var cur: lone H
+init { no cur }
+behavior pick(h: H) {
+  guard { no cur, h != H1 }
+  update { cur = h }
+}
+behavior pickNamed() {
+  guard { no cur }
+  update { cur = H1 }
+}
+reachable Unnamed { some cur - H1 }
+reachable Named { cur = H1 }
+scope H = 3
+";
+
+fn run_with_input(args: &[&str], input: &str) -> (Option<i32>, String, String) {
+    use std::io::Write;
+    let mut child = Command::new(env!("CARGO_BIN_EXE_idealis-check"))
+        .args(args)
+        .stdin(std::process::Stdio::piped())
+        .stdout(std::process::Stdio::piped())
+        .stderr(std::process::Stdio::piped())
+        .spawn()
+        .unwrap();
+    child
+        .stdin
+        .take()
+        .unwrap()
+        .write_all(input.as_bytes())
+        .unwrap();
+    let output = child.wait_with_output().unwrap();
+    (
+        output.status.code(),
+        String::from_utf8_lossy(&output.stdout).into_owned(),
+        String::from_utf8_lossy(&output.stderr).into_owned(),
+    )
+}
+
+#[test]
+fn a_named_member_is_its_atom_name_and_unnamed_atoms_skip_it() {
+    let path = source("clash", CLASH);
+    let model = idealis_model::parse(CLASH).unwrap();
+    assert_eq!(model.sig_atom_names("H"), ["H1", "H0", "H2"]);
+    for checker in [None, Some("rprob")] {
+        let current = |question: &str| {
+            let mut args = vec!["witness", path.as_str(), question];
+            args.extend(
+                checker
+                    .map(|checker| ["--checker", checker])
+                    .into_iter()
+                    .flatten(),
+            );
+            let (code, stdout, stderr) = run(&args);
+            assert_eq!(code, Some(0), "{stderr}");
+            let witness: Value = serde_json::from_str(&stdout).unwrap();
+            witness["trace"]["finalState"]["cur"].clone()
+        };
+        assert_eq!(current("Named"), "H1", "{checker:?}");
+        let unnamed = current("Unnamed");
+        assert!(unnamed == "H0" || unnamed == "H2", "{checker:?}: {unnamed}");
+    }
+    // validate reads `H1` as the named member, which the guard refuses.
+    let request = |h: &str| {
+        format!(
+            r#"{{"config":{{}},"initial":{{"cur":null}},"prefix":[],"command":{{"kind":"pick","h":"{h}"}}}}"#
+        )
+    };
+    let (code, _, stderr) = run_with_input(&["validate", &path, "-"], &request("H1"));
+    assert_eq!(code, Some(2), "{stderr}");
+    assert!(stderr.contains("guard is false: pick"), "{stderr}");
+    let (code, stdout, stderr) = run_with_input(&["validate", &path, "-"], &request("H2"));
+    assert_eq!(code, Some(0), "{stderr}");
+    assert_eq!(stdout.trim(), r#"{"state":{"cur":"H2"}}"#);
+}
+
+#[test]
+fn generated_code_and_lowerings_use_the_atom_names() {
+    let path = source("clash-generate", CLASH);
+    let generate = |target: &str| {
+        let (code, stdout, stderr) = run(&["generate", &path, target]);
+        assert_eq!(code, Some(0), "{target}: {stderr}");
+        stdout
+    };
+    let schema: Value = serde_json::from_str(&generate("schema")).unwrap();
+    assert_eq!(
+        schema["$defs"]["H"],
+        serde_json::json!({ "enum": ["H1", "H0", "H2"] })
+    );
+    assert!(
+        generate("typescript").contains(r#"["H1", "H0", "H2"]"#),
+        "typescript"
+    );
+    for target in ["rust", "go", "moonbit"] {
+        let text = generate(target);
+        assert!(
+            text.contains(r#""H1", "H0", "H2""#),
+            "{target}: no atom name table\n{text}"
+        );
+    }
+    let model = idealis_model::parse(CLASH).unwrap();
+    let (tla, _) = idealis_model::to_tla(&model, "Named").unwrap();
+    assert!(tla.contains(r#"s_H == {"H1", "H0", "H2"}"#), "{tla}");
+    assert!(tla.contains(r#"{"H1"}"#), "{tla}");
+    // SAT's instance names the named atom by its own signature.
+    let alloy = ralloy::Model::parse(&idealis_model::to_alloy(&model)).unwrap();
+    let label = idealis_model::alloy_label("Named");
+    let index = alloy
+        .commands()
+        .iter()
+        .position(|command| command.label == label)
+        .unwrap();
+    let analysis = alloy.analyze(index, 1_000_000).unwrap();
+    let instance = analysis.instance.expect("an instance");
+    let last = instance.trace.last().expect("a trace");
+    assert!(
+        last["r_cur"]
+            .iter()
+            .any(|tuple| tuple[1].starts_with("e_H1")),
+        "{last:?}"
+    );
+}
+
+#[test]
+fn named_members_beyond_the_scope_cap_are_an_error() {
+    let members: Vec<String> = (1..=8).map(|n| format!("A{n}")).collect();
+    let path = source(
+        "cap",
+        &format!(
+            "model Cap\nsig A {{ {} }}\nvar cur: lone A\ninit {{ no cur }}\ninvariant I {{ lone cur }}\n",
+            members.join(", ")
+        ),
+    );
+    let (code, _, stderr) = run(&[&path]);
+    assert_eq!(code, Some(2), "{stderr}");
+    assert!(stderr.contains("size 8 outside 1..=7"), "{stderr}");
+}
+
+#[test]
+fn a_type_inside_a_component_is_an_error_that_points_at_export_sig() {
+    let directory = std::env::temp_dir().join(format!(
+        "idealis-named-members-{}-component",
+        std::process::id()
+    ));
+    std::fs::create_dir_all(&directory).unwrap();
+    std::fs::write(
+        directory.join("worker.ideal"),
+        "export model Worker {
+  sig Job { J1 }
+  var done: set Job
+  init { no done }
+  export behavior run(j: Job) {
+    guard { j not in done }
+    update { done = done + j }
+  }
+}
+",
+    )
+    .unwrap();
+    let system = directory.join("system.ideal");
+    std::fs::write(
+        &system,
+        "model System\nimport { Worker } from \"./worker.ideal\"\ninstance a = Worker\nreachable Any { some a.done }\n",
+    )
+    .unwrap();
+    let (code, _, stderr) = run(&[system.to_str().unwrap()]);
+    assert_eq!(code, Some(2), "{stderr}");
+    assert!(
+        stderr.contains("worker.ideal:2:3: sig is not allowed inside export model; declare it at the top level with export sig"),
+        "{stderr}"
+    );
+}
+
+#[test]
+fn a_per_member_pin_takes_an_enum_member_only() {
+    let path = source(
+        "pin",
+        "model Pin
+sig H { H1 }
+enum G = Ga | Gb
+rel grp: H -> one G
+var cur: lone H
+init { no cur }
+invariant I { lone cur }
+config whole { grp = H1 -> Ga, scope H = 1 }
+config member { H1.grp = Ga, scope H = 1 }
+",
+    );
+    let (code, _, stderr) = run(&[&path]);
+    assert_eq!(code, Some(2), "{stderr}");
+    assert!(
+        stderr.contains("config member: H1.grp: a per-member pin needs a member of H"),
+        "{stderr}"
+    );
+}

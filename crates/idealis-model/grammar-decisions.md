@@ -2430,13 +2430,17 @@ TLA+ では `CONSTANTS Handlers` の大きさを cfg ごとに変え、トレー
 
 `sig Handler { H1, H2 }` で sig に名前付きの個体を置く。
 
-- 名前付きの個体は sig の先頭の個体で、宣言の順に並ぶ（`H1` は `Handler0`、`H2` は `Handler1`）。`scope Handler = 3` は名前付きの2個と名前のない1個（`Handler2`）。`scope` が名前の数より小さいと型エラー（`scope Handler = 1 is below its 2 named members H1, H2`）。`scope` を書かなければ、モデルでも構成でも名前付きの個体だけになる。
+- 名前付きの個体は sig の先頭の個体で、宣言の順に並ぶ。`scope Handler = 3` は名前付きの2個と名前のない1個。`scope` が名前の数より小さいと型エラー（`scope Handler = 1 is below its 2 named members H1, H2`）。`scope` を書かなければ、モデルでも構成でも名前付きの個体だけになる。名前が8個以上なら、明示した `scope` の上限と同じ `size 8 outside 1..=7` の構文エラー（どの `scope` も名前の数より小さくできないため）。
+- 個体の名前: 名前付きの個体はその名前、名前のない個体は `{sig}{n}`。`n` は0から数え、どれかの sig の名前付きの個体が使う名前を飛ばす（`sig H { H1 }` の `scope H = 3` は `H1`・`H0`・`H2`）。この名前を反例・witness・`validate` の要求と応答・生成コードの JSON（Schema の `enum`、TypeScript・Rust・Go・MoonBit の符号化）・explicit 向けの TLA+ の文字列に使う。
 - 名前は `enum` のメンバーと同じ規則で解決する（`Model::member` が sig を返す）。式・`includes` の実引数・構成の固定・レコードのフィールドに書ける。ほかの宣言や `enum` のメンバーと同じ名前は `duplicate name`。`enum` 同士の共有メンバーの仕組みは sig には広げない。
-- 構成のメンバーごとの固定（`H1.r = v`）は `enum` から始まる関係に限る。名前のない個体を固定する書き方がないため。関係全体の固定（`r = H1 -> v + …`）は書ける。
+- 構成のメンバーごとの固定（`H1.r = v`）は `enum` から始まる関係に限り、sig から始まる関係では `a per-member pin needs a member of Handler` のエラーになる。名前のない個体を固定する書き方がないため。関係全体の固定（`r = H1 -> v + …`）は書ける。
+- `export model` の中には型（`sig`・`enum` など）を書けない。`sig is not allowed inside export model; declare it at the top level with export sig` のエラーにする。部品の中の型は名前空間に入らず、インスタンスごとに同じ名前で宣言し直されるため、以前から `J1 must be declared in its own namespace` や `duplicate name` で失敗していた。インスタンスごとに型を改名すると、ポートでつなぐインスタンス間で別の型になる。型は最上位で `export` して共有する。
 
 表現を選ぶため、各検査器の個体の表し方を確かめた。参照評価器と rprob は sig の個体を連番の id で、`enum` のメンバーを名前から id への表で持つ。explicit 向けの TLA+ は sig の個体を文字列 `"Handler0"`、`enum` のメンバーを `"Enum.Member"` にする。SAT 向けの Alloy は sig を `sig s_Handler`、`enum` を `abstract sig` と `one sig e_M extends` にする。IR・生成コード（JSON の `"Handler0"`）・反例は位置の名前を使う。
 
-名前付きの個体を sig の位置の個体の別名とした。参照評価器と rprob は名前の表に `H1 → Handler の先頭の id` を足し、TLA+ は `H1` を `{"Handler0"}` に写す。Alloy は `one sig e_H1, e_H2 extends s_Handler {}` を加える（Alloy の `one sig H1 extends Handler` と同じ）。個体の名前・数え方・生成コードの JSON は変わらないので、反例・`bindings`・照合の経路はそのまま使える。反例に `H1` でなく `Handler0` が出る点は読みにくいが、名前を出すには参照評価器・rprob・生成コードの名前と JSON の契約を同時に変える必要があり、この変更の範囲を超える。
+名前付きの個体は sig の先頭の個体にした。参照評価器と rprob は名前の表に `H1 → Handler の先頭の id` を足し、TLA+ は `H1` を `{"H1"}` に写す。Alloy は `one sig e_H1, e_H2 extends s_Handler {}` を加える（Alloy の `one sig H1 extends Handler` と同じ）。
+
+最初の版（#279）は名前付きの個体の名前を位置の名前（`H1` は `Handler0`）にしていた。`sig H { H1 }` の `scope H = 2` では、モデルの `H1` は個体 `H0` で、名前のない個体の名前が `H1` になる。`some cur - H1` の witness は `"cur":"H1"` を出し、`validate` は `"h":"H1"` を名前のない個体として受け付けた。TLA+ 風の `sig Handler { Handler1, Handler2 }` で自然に起きる。そのため、個体の名前を一つの関数（`Model::sig_atom_names`）で決め、すべての出力と読み取りがそれを使うようにした。名前付きの個体のない sig の名前は従来どおり `{sig}{n}` で、生成コードも変わらない。
 
 和の型 `type Handler = HandlerNamed + HandlerRest`（`enum` と名前のない sig）に下ろす案は採らなかった。名前のない個体が0個の構成で空の sig が要り（scope は1以上）、sig が別の和に属せなくなり（和の入れ子はない）、内部の型名が反例と生成コードに出る。
 

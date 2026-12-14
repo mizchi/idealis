@@ -411,7 +411,7 @@ pub struct Model {
     pub name: String,
     pub sigs: Vec<String>,
     /// `sig Handler { H1, H2 }` (#276): the named members of a sig, by sig.
-    /// They are its first atoms, in order (`H1` is `Handler0`); the scope
+    /// They are its first atoms, in order, named by `sig_atom_names`; the scope
     /// counts them, and a sig with no scope has exactly these atoms.
     pub sig_members: BTreeMap<String, Vec<String>>,
     /// Glossary text keyed by the entity's checked sort name.
@@ -561,6 +561,25 @@ impl Model {
                 .position(|member| member == name)
                 .map(|index| (sig.as_str(), index))
         })
+    }
+    /// The names of a sig's atoms, in the order every checker numbers them
+    /// (#276): its named members, then `{sig}{n}` for each unnamed atom with
+    /// the smallest `n` from 0 whose name no sig's named member takes
+    /// (`sig H { H1 }` in scope 3 has `H1`, `H0`, `H2`).
+    pub fn sig_atom_names(&self, sig: &str) -> Vec<String> {
+        let named = self.sig_members.get(sig).map_or(&[][..], Vec::as_slice);
+        let taken = |name: &str| self.sig_members.values().flatten().any(|m| m == name);
+        let mut names = named.to_vec();
+        let mut next = 0;
+        while names.len() < self.scope.sizes[sig] {
+            let name = format!("{sig}{next}");
+            next += 1;
+            if !taken(&name) {
+                names.push(name);
+            }
+        }
+        names.truncate(self.scope.sizes[sig]);
+        names
     }
     /// A sig with named members and no size in `scope` gets exactly its
     /// named members (#276).
@@ -1720,6 +1739,15 @@ impl Parser {
                         if members.is_empty() {
                             return Err(Error::syntax(format!(
                                 "sig {name} {{}} names no members; write sig {name}"
+                            )));
+                        }
+                        // The scope counts the named members, so it can be
+                        // no smaller than they are; no valid scope remains
+                        // above the cap.
+                        if members.len() > MAX_SCOPE {
+                            return Err(Error::syntax(format!(
+                                "size {} outside 1..={MAX_SCOPE}",
+                                members.len()
                             )));
                         }
                         model.sig_members.insert(name.clone(), members);

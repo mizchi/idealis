@@ -9,7 +9,7 @@
 
 - [x] `--checker rprob` と `--checker all` で有限の安全性・到達性・時相を検査する。対応外の理由は `capabilities` と共有し、時相の違反では再生済みの循環を返す。[登録と CLI の試験](tests/capabilities.rs)
 
-- [x] IR の `sig_members`（sig ごとの名前付きの個体の並び）を読み書きし、往復しても IR と判定は変わらない。名前付きの個体を持つ sig を取り込んだ部品と根のモデルの構成を4つの検査器で検査する（#276）。[回帰試験](tests/named_members.rs)
+- [x] IR の `sig_members`（sig ごとの名前付きの個体の並び）を読み書きし、往復しても IR と判定は変わらない。名前付きの個体を持つ sig を取り込んだ部品と根のモデルの構成を4つの検査器で検査する。witness と `validate` は個体を名前で出し入れする。`export model` の中の型は `export sig` を案内するエラー（#276）。[回帰試験](tests/named_members.rs)
 - [x] 問い: モデルの`invariant`・`reachable`と、組み込みの`Declarations`（0101）。
 - [x] `.ideal` の構成（`import`、`export model`、`port read|write`、`instance`、`connect`、`guarantee`・`assume`・`exercise`、`specification`・`dictionary`・`localization`）を `.project.json` と同じ結合と検査に写す。エラーは部品のファイルの位置を指す。`specification`・`dictionary` は構成のファイルからの相対パスで、別のディレクトリから実行しても同じ（0164）。[構成の試験](tests/composition.rs)
 - [x] 構成の根の操作が `includes fc.read(h)` で部品の操作を取り込める。取り込んだ更新は部品の状態を書け、取り込む側の `update` は従来どおり部品の状態を書けない。取り込まれた `export behavior` は公開の対象から外す。トレースを再生できる場合と取り込んだガードが止める場合の判定・`deadlock` の出力が、手で書き下したモデルと一致する（#247）。[回帰試験](tests/includes.rs)

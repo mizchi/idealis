@@ -22,7 +22,7 @@ use idealis_syntax::{BOOL, INT, Model, Mult, NAT, Record, Shape};
 
 /// What a sort is, for the bindings.
 enum Kind<'a> {
-    Sig(usize),
+    Sig,
     Enum(&'a [String]),
     Bool,
     Int,
@@ -58,13 +58,13 @@ fn kind<'a>(model: &'a Model, sort: &str) -> Kind<'a> {
     if let Some((_, children)) = model.sums.iter().find(|(name, _)| name == sort) {
         return Kind::Sum(children);
     }
-    Kind::Sig(model.scope.sizes[sort])
+    Kind::Sig
 }
 
 /// The names of a sort's atoms, as JSON keys.
 pub fn keys(model: &Model, sort: &str) -> Vec<String> {
     match kind(model, sort) {
-        Kind::Sig(size) => (0..size).map(|index| format!("{sort}{index}")).collect(),
+        Kind::Sig => model.sig_atom_names(sort),
         Kind::Enum(members) => members.to_vec(),
         Kind::Bool => vec!["false".into(), "true".into()],
         Kind::Sum(children) => children
@@ -205,7 +205,7 @@ pub fn json_schema(model: &Model) -> String {
                 r#"{"type":"integer","minimum":0,"maximum":9223372036854775807}"#.to_owned()
             }
             Kind::Bool => "{\"type\":\"boolean\"}".to_owned(),
-            Kind::Sig(_) | Kind::Enum(_) => {
+            Kind::Sig | Kind::Enum(_) => {
                 let names: Vec<String> = keys(model, sort).iter().map(|key| quote(key)).collect();
                 format!("{{\"enum\":[{}]}}", names.join(","))
             }
@@ -410,6 +410,21 @@ fn rust_module(model: &Model, source: Option<&str>, config: Option<&str>) -> Str
         let size = model.scope.sizes[sig];
         let ident = rust_ident(sig);
         let all: Vec<String> = (0..size).map(|index| format!("{ident}({index})")).collect();
+        // A sig with named members names its atoms from a table (#276);
+        // the others keep the positional codec.
+        if model.sig_members.contains_key(sig) {
+            let names: Vec<String> = model.sig_atom_names(sig).iter().map(|n| quote(n)).collect();
+            out.push_str(&format!(
+                "{derive}\npub struct {ident}(pub u8);\n\
+                 impl {ident} {{\n    pub const ALL: [{ident}; {size}] = [{}];\n    pub const NAMES: [&str; {size}] = [{}];\n}}\n\
+                 fn to_{sig}(x: &{ident}) -> Value {{\n    Value::String({ident}::NAMES[x.0 as usize].to_owned())\n}}\n\
+                 fn from_{sig}(v: &Value) -> Result<{ident}, String> {{\n    let s = v.as_str().ok_or_else(|| format!(\"{sig}: not a string: {{v}}\"))?;\n    key_{sig}(s)\n}}\n\
+                 fn key_{sig}(s: &str) -> Result<{ident}, String> {{\n    {ident}::NAMES\n        .iter()\n        .position(|name| *name == s)\n        .map(|n| {ident}(n as u8))\n        .ok_or_else(|| format!(\"not a {sig}: {{s}}\"))\n}}\n\n",
+                all.join(", "),
+                names.join(", ")
+            ));
+            continue;
+        }
         out.push_str(&format!(
             "{derive}\npub struct {ident}(pub u8);\n\
              impl {ident} {{\n    pub const ALL: [{ident}; {size}] = [{}];\n}}\n\
@@ -1333,6 +1348,20 @@ fn go_text(model: &Model, package: &str) -> String {
     for sig in &model.sigs {
         let size = model.scope.sizes[sig];
         let all: Vec<String> = (0..size).map(|index| index.to_string()).collect();
+        if model.sig_members.contains_key(sig) {
+            let names: Vec<String> = model.sig_atom_names(sig).iter().map(|n| quote(n)).collect();
+            out.push_str(&format!(
+                "// {sig} is an atom of the signature {sig}.\ntype {sig} uint8\n\n\
+                 var names{sig} = []string{{{}}}\n\n\
+                 func key{sig}(x {sig}) string {{ return names{sig}[x] }}\n\n\
+                 func decode{sig}Key(s string) ({sig}, error) {{\n\tfor n, name := range names{sig} {{\n\t\tif name == s {{\n\t\t\treturn {sig}(n), nil\n\t\t}}\n\t}}\n\treturn 0, fmt.Errorf(\"not a {sig}: %q\", s)\n}}\n\n\
+                 func all{sig}() []{sig} {{ return []{sig}{{{}}} }}\n\n{}",
+                names.join(", "),
+                all.join(", "),
+                atom_codec(sig)
+            ));
+            continue;
+        }
         out.push_str(&format!(
             "// {sig} is an atom of the signature {sig}.\ntype {sig} uint8\n\n\
              func key{sig}(x {sig}) string {{ return \"{sig}\" + strconv.Itoa(int(x)) }}\n\n\
@@ -1739,9 +1768,17 @@ pub fn moonbit(model: &Model) -> String {
         out.push_str(&block(format!(
             "/// An atom of the signature {sig}.\n{derive}\npub(all) struct {sig}(Int32)"
         )));
-        out.push_str(&block(format!(
-            "fn key_{c}(x : {sig}) -> String {{\n  \"{sig}\\{{x.0}}\"\n}}"
-        )));
+        if model.sig_members.contains_key(sig) {
+            let names: Vec<String> = model.sig_atom_names(sig).iter().map(|n| quote(n)).collect();
+            out.push_str(&block(format!(
+                "fn key_{c}(x : {sig}) -> String {{\n  [{}][x.0]\n}}",
+                names.join(", ")
+            )));
+        } else {
+            out.push_str(&block(format!(
+                "fn key_{c}(x : {sig}) -> String {{\n  \"{sig}\\{{x.0}}\"\n}}"
+            )));
+        }
         out.push_str(&block(format!(
             "fn decode_{c}_key(s : String) -> {sig} raise DecodeError {{\n  for x in all_{c}() {{\n    if key_{c}(x) == s {{\n      return x\n    }}\n  }}\n  raise DecodeError(\"not a {sig}: \\{{s}}\")\n}}"
         )));
