@@ -20,6 +20,7 @@
 - [x] 条件付き更新群と、代入の右辺で直接連なる条件式のソース位置・入れ子を保持する。参照探索は型付きモデルの更新と同じ条件で各枝への経路を取得する。[CLI の回帰試験](../idealis-check/tests/branches.rs)
 - [x] 診断で追える分岐の腕には `expect unreachable "理由"` を置ける。理由は位置情報として保持し、評価する式には含めない。[構文の回帰試験](tests/behavior.rs) · [到達性の回帰試験](../idealis-check/tests/coverage.rs)
 - [x] `update` の先頭の `let name = 式` は更新前の式を束縛し、後続の束縛と複数の代入から参照できる。型検査で式を展開する。[編集の再送](../../examples/model-patterns/offline-merge/retry.ideal)
+- [x] `guard` の先頭の `let name = 式` は手の前の状態の式を束縛し、後続の束縛、ガードの残り、すべての `when` の条件とその `includes` の実引数、`update` から参照できる。`update` の `let` と同じく型検査で式を展開し、検査済みモデルと IR は手で置き換えたモデルと同じになる（#282）。[回帰試験](../idealis-check/tests/guard_let.rs) · [トレースの例](../../fixtures/guard-let/trace.ideal)
 - [x] モデル直下の `derive 名 = 式` は、先に宣言した導出式とモデルの設定・状態を参照できる。型検査中に展開し、独立した構成候補や状態変数を作らない。遷移の `before` と `after` では参照箇所の位相で評価する。[スナップショットの復旧](../../examples/model-patterns/subscriptions/partition-repair.ideal) · [型検査の試験](tests/behavior.rs)
 - [x] `derive` と `let` の展開では、選択式と量化式の束縛を参照先の名前と区別する。[IR の回帰試験](../idealis-check/tests/ir.rs)
 - [x] 参照評価器は設定と状態のスナップショットから名前を指定して導出値を評価できる。[認証付き履歴](../../examples/model-patterns/auth-history/history.ideal) · [idealis-check の回帰試験](../idealis-check/tests/validation.rs)

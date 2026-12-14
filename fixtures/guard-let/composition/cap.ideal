@@ -1,0 +1,26 @@
+// A component whose behaviors name a set in their guards (issue #282).
+export enum Handler = A | B
+
+export model Cap {
+  var reads: set Handler
+  var decided: set Handler
+  init { no reads, no decided }
+
+  export behavior read(h: Handler) {
+    guard {
+      let done = reads
+      h not in done
+    }
+    update { reads = reads + h }
+  }
+
+  export behavior decide(h: Handler) {
+    guard {
+      let ready = reads - decided
+      h in ready
+    }
+    update { decided = decided + h }
+  }
+
+  invariant DecidedRead { decided in reads }
+}

@@ -1,0 +1,24 @@
+// cap.ideal with each guard binding substituted by hand.
+export enum Handler = A | B
+
+export model Cap {
+  var reads: set Handler
+  var decided: set Handler
+  init { no reads, no decided }
+
+  export behavior read(h: Handler) {
+    guard {
+      h not in reads
+    }
+    update { reads = reads + h }
+  }
+
+  export behavior decide(h: Handler) {
+    guard {
+      h in reads - decided
+    }
+    update { decided = decided + h }
+  }
+
+  invariant DecidedRead { decided in reads }
+}

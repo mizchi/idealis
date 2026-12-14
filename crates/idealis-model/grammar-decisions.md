@@ -175,6 +175,34 @@ behavior traceStep() {
 
 確認した結果: 型検査と展開の試験 9 件（式の実引数、`some` による値1つ、選択肢、`fairness`、`transition`、同じ操作の番号、エラー）は変更前に失敗した。変更前のバイナリは選択肢のモデルを `expected }, got "when"` で拒んだ。変更後は、issue のトレースの手と `Write(w)` の振り分けを、手で分けたモデルと `--checker all` で比べ、参照評価器・explicit・rprob の判定・網羅・深さと SAT の `unsupported` の理由（整数）が一致した。トレースを再生できる場合は `TraceDone` が深さ3で `reachable`、`deadlock --unless TraceDone` は `unreachable`。B を読む前に B を決める事象に変えると `TraceDone` は `unreachable`、`deadlock` は `traceStep_read`、`traceStep_decide` の2手で止まる状態を返し、手で分けた版と JSON が一致した。`fairness weak write` と `weak (write_writeBlind | write_writeCas | write_writeAdd)` は `eventually Owned` がともに `holds`、公平性を外すとともに `violated`。`transition Advances on traceStep` は3つの検査器で `holds`、片方の選択肢だけで破れる式に変えると深さ2で `violated` になり、手で分けた版の `AdvancesDecide` と判定と深さが一致した。IR は `actions` を持ち、IR から読み直したモデルの判定は元と同じ。部品の中の選択肢（インスタンスの `flip`）と根のトレースの手を、手で分けた1つのモデルと比べ、判定が一致した。`steps none` のインスタンスの `read`・`decide` を選択肢で取り込むトレースも、手で分けたモデルと判定・`deadlock` の出力が一致した。`strong fc.flip` は `strong (fc_flip_fc_flipX | fc_flip_fc_flipY)` と同じく `eventually` が `holds`、公平性を外すとともに `violated`。レビュー後に足した試験（自分の `guard` を根拠にした実引数の拒否、入れ子の取り込み、引数の違う `actions` の IR、コマンドのエラー文、`fc.read` の表記）は、修正前に失敗した。入力の終わりで切れた `includes` の並びと、段ごとに2倍になる実引数の試験も、修正前はそれぞれ添字の範囲外の異常終了と停止で失敗した。[回帰試験](../idealis-check/tests/includes.rs) · [構文の試験](../idealis-syntax/tests/includes.rs) · [トレース](../../fixtures/includes/alternatives/trace.ideal) · [振り分け](../../fixtures/includes/alternatives/dispatch.ideal)
 
+## `guard` の先頭の `let`（#282）
+
+書きたいモデル: TLA+ のトレース検証は、位置の事象に一度だけ名前を付け（`LET e == Trace[ti] IN (e.action = "Read" /\ Read(e.handler)) \/ …`）、条件と取り込む操作の引数でその名前を読む。`.ideal` の `let` は `update` の先頭にしか書けず、#275 の選択肢でも `at(trace, ti - 1)` を共通の `guard`、各 `when` の条件、各実引数で書き直すことになっていた。
+
+構文は issue の案のとおり、`guard` の先頭に `update` と同じ `let 名前 = 式` を置く形にした。
+
+```text
+behavior traceStep() {
+  guard {
+    let e = at(trace, ti - 1)
+    some e
+  }
+  when { e.action = Read } includes fc.read(e.handler)
+  or when { e.action = Decide } includes fc.decide(e.handler)
+  update { ti = ti + 1 }
+}
+```
+
+- 束縛は手の前の状態で読む式で、名前はガードの残り、すべての `when` の条件とその `includes` の実引数、`update`（`update` の `let` を含む）から読める。`update` の `let` と同じく型検査で式に置き換え、検査済みモデルと IR に局所変数を持たせない。どの検査器も、手で置き換えたモデルと同じ問題を解く。
+- 値1つの根拠は従来の規則のままにした。束縛の式は使う位置に置き換えてから検査するので、`let e = at(trace, ti - 1)` の後の `some e` は `some at(trace, ti - 1)` として後続の条件と実引数の根拠になる。`some e` がなければ `includes read(e.handler)` は `needs one value of Handler` のエラー。束縛を定義する位置では値1つを要求しない（`let h = e.handler` は `some e` より前に書ける）。値1つが要る演算（整数の比較や算術）は、`update` の `let` と同じく定義の位置で検査する。
+- 引数の後の `includes` の実引数は、#275 の順序で自分の `guard` より前に検査する。そこで束縛を読めるようにすると、取り込んだガードが自分の `some e` より先に評価され、#275 のレビューで見つけた空の実引数の問題が戻る。束縛を読む実引数は `t: argument 1 of read reads e, a binding of t's guard; includes after the parameters are checked before the guard, so include read in when { … } includes read(…)` のエラーにした。未知の名前のエラーでは、`when` に移せば書けることが分からないため。
+- 状態・引数・先の束縛と同じ名前、束縛と同じ名前の量化は、`update` の `let` と同じ `shadows another name`。同じ名前の `update` の `let` は、`update` から両方が見えて読む側が決まらないので `t: update binding e shadows a binding of t's guard; rename one` にした。取り込んだ操作が量化などで束縛する名前が束縛と同じ場合は、引数と同じく `t: read binds e, a binding of t's guard; rename one`。展開後は束縛の名前は残らず捕捉は起きないが、ソースを読む人には同じ名前が1つの操作の中で2つの意味を持つため、引数と同じ扱いにした。
+- `let` は条件より前に書く。条件の後の `let` は `let bindings come at the start of guard, before its conditions` の構文エラー。`update` と同じく、束縛の範囲を「その後のすべて」と読めるようにするため。
+- 束縛の値の `if` は、それを読む代入の分岐として `branches` と `coverage` に出る。`binding` に束縛の名前が付き、位置は束縛の式を指す。`update` の `let` と同じ記録の仕組みに、ガードの束縛の定義と分岐を加えた。ガードの中で読む `if` は、従来どおりガードの分岐として数えない。
+- 引数を取る `derive` の本体の中では、ガードの束縛は見えない。`update` の `let` と同じく、本体は引数とモデルの名前だけを読む。
+
+確認した結果: 変更前のバイナリは束縛を持つモデルをすべて `Type: unknown name let` で拒み、構文の試験 7 件と検査器の試験 3 件が失敗した。束縛の値の `if` の分岐の試験は、ガードの束縛を受け付けた後も分岐が0件で失敗した。変更後は、トレースの手（束縛をガード・条件・実引数・`update` で読み、束縛が先の束縛を読み、取り込まれる `read` も自分のガードで束縛する）と、`steps none` のインスタンスの部品の操作がガードで束縛するトレースを、手で置き換えたモデルと `--checker all` で比べ、参照評価器・explicit・rprob の判定・網羅・深さと SAT の `unsupported` の理由が一致した。`TraceDone` は深さ3で `reachable`、`deadlock --unless TraceDone` は `unreachable`。B を読む前に B を決める事象に変えると `TraceDone` は `unreachable`、`deadlock` は1手で止まる状態を返し、手で置き換えた版と JSON が一致した。`generate … ir` の出力は、どちらのモデルも手で置き換えた版と一致した。[回帰試験](../idealis-check/tests/guard_let.rs) · [構文の試験](../idealis-syntax/tests/guard_let.rs) · [トレース](../../fixtures/guard-let/trace.ideal) · [部品の操作](../../fixtures/guard-let/composition/trace.ideal)
+
 ## `scope steps` を深さの上限にする（#246）
 
 書きたいモデル: 上限のない整数のカウンタ（`var n: one Nat`、`update { n = n + 1 }`）に `scope Int = 0..2, steps = 3` を付け、3つの状態の範囲で `invariant NonNeg { n >= 0 }` を確かめる。これまで `steps` は SAT だけが読み、SAT は整数を扱わない。参照評価器・explicit・rprob は状態が範囲を外れて `unknown`（`scope_exit`）になり、どの検査器からも答えが出なかった。Quint の `--max-steps` や TLC の `-depth` は、上限までの範囲で違反がないことを答える。
