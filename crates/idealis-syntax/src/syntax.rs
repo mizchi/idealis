@@ -1072,10 +1072,11 @@ struct BindingBranch {
 /// left-nested unions it is lowered to: item 0 is the leftmost leaf, and
 /// item i > 0 is the right operand of the union that adds it.
 fn literal_item_path(items: usize, item: usize) -> Vec<usize> {
-    let mut path = vec![0; items - 1 - item.max(1) + usize::from(item == 0)];
-    if item > 0 {
-        path.push(1);
+    if item == 0 {
+        return vec![0; items - 1];
     }
+    let mut path = vec![0; items - 1 - item];
+    path.push(1);
     path
 }
 
