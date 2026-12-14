@@ -1282,7 +1282,6 @@ fn repeated_expressions(action: &Action) -> Vec<&Expr> {
                 | Expr::Payload(inner, _)
                 | Expr::Extremum(_, inner)
                 | Expr::At(_, inner) => self.expression(inner),
-                Expr::Call(..) => unreachable!("calls are removed by type checking"),
             }
         }
     }
@@ -1386,7 +1385,6 @@ fn repeated_expressions(action: &Action) -> Vec<&Expr> {
             | Expr::Variant(_, Some(inner))
             | Expr::Payload(inner, _)
             | Expr::Extremum(_, inner) => free(inner, bound, out),
-            Expr::Call(..) => unreachable!("calls are removed by type checking"),
         }
     }
     let mut walk = Walk::default();
