@@ -346,6 +346,7 @@ fn main() {
         let [path, action, flags @ ..] = args else {
             usage()
         };
+        refuse_alternatives(path, action);
         let limits = search_limits(flags, Some("--branch-map"));
         let report = idealis_check::conform::update_branch_report_with_map(
             path,
@@ -373,6 +374,9 @@ fn main() {
             }
             _ => usage(),
         };
+        if predicate.is_some() {
+            refuse_alternatives(path, target);
+        }
         let limits = search_limits(flags, predicate.is_none().then_some("--checker"));
         if limits.selected.is_some_and(|checker| checker != "rprob") {
             fail("witness --checker accepts rprob");
@@ -1102,12 +1106,23 @@ fn deadlock(args: &[String], config: Option<&str>) {
     }
 }
 
+/// A behavior with alternatives (#275) is not a step; a command that takes
+/// a step's name says which alternatives to name instead.
+fn refuse_alternatives(path: &str, action: &str) {
+    if let Some(message) = idealis_check::project::alternatives_message(path, action) {
+        fail(&message);
+    }
+}
+
 fn dead_code(args: &[String], config: Option<&str>) {
     use idealis_model::reference::Outcome;
     let Some((path, flags)) = args.split_first() else {
         usage();
     };
     let limits = search_limits(flags, Some("--instances"));
+    if let Some(action) = limits.selected {
+        refuse_alternatives(path, action);
+    }
     let budget = limits.budget();
     let (model, omitted) = load_model_config(path, config);
     if !omitted.is_empty() {

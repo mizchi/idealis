@@ -2113,7 +2113,7 @@ pub fn transition_witness_with_budget(
     let mut queried = model.clone();
     queried.transitions.push(idealis_syntax::TransitionCheck {
         name: name.clone(),
-        action: Some(action.to_owned()),
+        actions: vec![action.to_owned()],
         formula: Formula::Not(Box::new(formula)),
     });
     let mut result = witness_with_budget(&queried, &name, budget)?;
@@ -2502,10 +2502,7 @@ fn explore_within<'model>(
                             bound: &bound,
                         };
                         for (check, found) in model.transitions.iter().zip(&mut transition_found) {
-                            if check
-                                .action
-                                .as_ref()
-                                .is_none_or(|name| name == &action.name)
+                            if check.judges(&action.name)
                                 && found.is_none_or(|known| depth + 1 < known)
                                 && !universe.formula(&check.formula, &step)
                             {
@@ -2833,7 +2830,7 @@ impl<'a> Machine<'a> {
             .model
             .transitions
             .iter()
-            .all(|check| check.action.is_none())
+            .all(|check| check.actions.is_empty())
         {
             return self.violated_transition(configuration, before, after);
         }
@@ -3087,10 +3084,7 @@ impl<'a> Runtime<'a> {
             .transitions
             .iter()
             .find(|check| {
-                check
-                    .action
-                    .as_deref()
-                    .is_none_or(|name| Some(name) == action)
+                (check.actions.is_empty() || action.is_some_and(|action| check.judges(action)))
                     && among(&check.name)
                     && !self.universe.formula(&check.formula, &scene)
             })

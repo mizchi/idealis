@@ -76,6 +76,7 @@
 
 - [x] `transition` は実行可能な各操作の前後を比較する。式の `before` と `after`、対照のプライムを型検査し、参照評価器と TLA+ で検査する。[出荷の例](../../fixtures/rcheck/structured/shipped-transition.model)。
 - [x] `transition 名前 on 操作 { ... }` は指定した操作の合法な呼び出しに適用する。操作の引数を前後で同じ値として参照できる。参照評価器、TLA+、rprob、idealis-check の操作前検査で扱う。Alloy の対象範囲では各引数の遷移を steps まで検査する。[再送の例](../../examples/model-patterns/retry/delivery.ideal)。
+- [x] `transition 名前 on 操作` が選択肢を持つ操作を指すとき（#275）、検査済みモデルの `transition` は選択肢の操作の一覧を持つ。TLA+ はその和 `a_t_a(p) \/ a_t_b(p)`、Alloy は呼び出しの `or` を前提にする。[回帰試験](../idealis-check/tests/includes.rs)
 - [x] `transition` の先頭で `let` に式を束縛できる。明示した前後状態は型検査時の展開で保持する。束縛名は位相指定の外から参照し、`ticket.after(claimed)` のように前後の値を結合できる。[リングのスロット再利用](../../examples/model-patterns/worker-deque/ring-reuse.ideal)。
 - [x] `transition` 内の `unchanged(式)` を前後の等値比較へ展開する。引数は位相指定を含まない状態式。[構文の照合テスト](tests/behavior.rs)。
 

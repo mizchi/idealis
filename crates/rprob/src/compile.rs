@@ -3617,7 +3617,7 @@ fn lower_impl<'a, const TRACE: bool>(
             .transitions
             .iter()
             .enumerate()
-            .filter(|(_, check)| check.action.as_ref() == Some(&action.name))
+            .filter(|(_, check)| check.actions.contains(&action.name))
             .map(|(index, check)| (index, &check.formula))
             .collect();
         if search_arguments {
@@ -3668,7 +3668,7 @@ fn lower_impl<'a, const TRACE: bool>(
         .transitions
         .iter()
         .enumerate()
-        .filter(|(_, check)| check.action.is_none())
+        .filter(|(_, check)| check.actions.is_empty())
         .map(|(index, check)| Ok((index, compiler.predicate(&check.formula, &scope, false)?)))
         .collect::<Result<_, Unsupported>>()?;
     let init = compiler.conjunction(&model.init, &scope, false)?;

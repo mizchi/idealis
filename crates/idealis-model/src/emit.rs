@@ -300,14 +300,28 @@ fn alloy_transition(
         let property = alloy_formula(model, &check.formula, scope);
         format!("({valid_step} implies {property})")
     };
-    if let Some(name) = &check.action {
-        // A pair may be produced by several calls. Each matching call must satisfy the property.
-        let action = model
-            .actions
-            .iter()
-            .find(|action| &action.name == name)
-            .expect("checked action");
-        let body = implication(alloy_call(action), &alloy_action_scope(action));
+    let actions: Vec<&Action> = check
+        .actions
+        .iter()
+        .map(|name| {
+            model
+                .actions
+                .iter()
+                .find(|action| &action.name == name)
+                .expect("checked action")
+        })
+        .collect();
+    if let Some(action) = actions.first() {
+        // A pair may be produced by several calls. Each matching call must
+        // satisfy the property. The alternatives of one behavior (#275)
+        // share its parameters.
+        let calls: Vec<String> = actions.iter().map(|action| alloy_call(action)).collect();
+        let call = if let [call] = calls.as_slice() {
+            call.clone()
+        } else {
+            format!("({})", calls.join(" or "))
+        };
+        let body = implication(call, &alloy_action_scope(action));
         let parameters = alloy_parameters(action);
         if parameters.is_empty() {
             body
@@ -1861,27 +1875,39 @@ impl Tla<'_> {
             Target::Transition(check) => {
                 let state = variables.join(", ");
                 let mut condition = format!("({valid}) /\\ ({valid})'");
-                let action = check.action.as_ref().map(|name| {
-                    model
-                        .actions
-                        .iter()
-                        .find(|action| &action.name == name)
-                        .expect("checked action")
-                });
+                let actions: Vec<&Action> = check
+                    .actions
+                    .iter()
+                    .map(|name| {
+                        model
+                            .actions
+                            .iter()
+                            .find(|action| &action.name == name)
+                            .expect("checked action")
+                    })
+                    .collect();
+                // The alternatives of one behavior (#275) share its parameters.
+                let action = actions.first().copied();
                 let scope = if let Some(action) = action {
                     let params: Vec<_> = action
                         .params
                         .iter()
                         .map(|(param, _)| format!("p_{param}"))
                         .collect();
-                    if params.is_empty() {
-                        condition.push_str(&format!(" /\\ a_{}", action.name));
+                    let steps: Vec<String> = actions
+                        .iter()
+                        .map(|action| {
+                            if params.is_empty() {
+                                format!("a_{}", action.name)
+                            } else {
+                                format!("a_{}({})", action.name, params.join(", "))
+                            }
+                        })
+                        .collect();
+                    if let [step] = steps.as_slice() {
+                        condition.push_str(&format!(" /\\ {step}"));
                     } else {
-                        condition.push_str(&format!(
-                            " /\\ a_{}({})",
-                            action.name,
-                            params.join(", ")
-                        ));
+                        condition.push_str(&format!(" /\\ ({})", steps.join(" \\/ ")));
                     }
                     action
                         .params

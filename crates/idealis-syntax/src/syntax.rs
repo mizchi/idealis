@@ -326,8 +326,17 @@ pub struct Check {
 #[derive(Clone, Debug)]
 pub struct TransitionCheck {
     pub name: String,
-    pub action: Option<String>,
+    /// The actions whose steps the formula judges; every step when empty.
+    /// `on b` for a behavior with alternatives (#275) names each of them.
+    pub actions: Vec<String>,
     pub formula: Formula,
+}
+
+impl TransitionCheck {
+    /// Whether a step of `action` is judged.
+    pub fn judges(&self, action: &str) -> bool {
+        self.actions.is_empty() || self.actions.iter().any(|name| name == action)
+    }
 }
 
 /// A temporal obligation over fair executions of the initial transition system.
@@ -1235,6 +1244,9 @@ struct Locations {
     /// `includes` clauses by including behavior (issue #247), expanded after
     /// type checking.
     includes: BTreeMap<String, Vec<Include>>,
+    /// `when { … } includes …` alternatives by behavior (#275), expanded
+    /// with the includes.
+    alternatives: BTreeMap<String, Vec<Alternative>>,
     /// The parameters of each `derive` with parameters (#266); the body is
     /// among the model's derivations until type checking expands its calls.
     operators: BTreeMap<String, Vec<OperatorParam>>,
@@ -1255,10 +1267,20 @@ struct OperatorParam {
     set: bool,
 }
 
-/// `includes a(x, y)`: the behavior, its arguments, and the source offset.
+/// `includes a(x, e)`: the behavior, its arguments, and the source offset.
+/// An argument is an expression of one value (#275), type checked in the
+/// including behavior before the expansion substitutes it.
 struct Include {
     behavior: String,
-    arguments: Vec<String>,
+    arguments: Vec<Expr>,
+    offset: usize,
+}
+
+/// `when { condition } includes a(…), …` in a behavior's body (#275): one
+/// alternative step, which shares the behavior's guard and update.
+struct Alternative {
+    condition: Vec<Formula>,
+    includes: Vec<Include>,
     offset: usize,
 }
 
@@ -2029,10 +2051,10 @@ impl Parser {
                     self.position += 1;
                     let name = self.symbol_name()?;
                     self.expectation(&name, false, &mut model.expectations)?;
-                    let action = if self.take("on") {
-                        Some(self.symbol_name()?)
+                    let actions = if self.take("on") {
+                        vec![self.symbol_name()?]
                     } else {
-                        None
+                        Vec::new()
                     };
                     self.expect("{")?;
                     let definitions = self.local_definitions(None)?;
@@ -2040,7 +2062,7 @@ impl Parser {
                     self.save_bindings(&name, definitions);
                     model.transitions.push(TransitionCheck {
                         name,
-                        action,
+                        actions,
                         formula,
                     });
                 }
@@ -2532,32 +2554,8 @@ impl Parser {
     fn action(&mut self, explicit: bool) -> Result<Action, Error> {
         let name = self.symbol_name()?;
         let params = self.params()?;
-        if self.peek() == "includes" {
-            self.position += 1;
-            let mut includes = Vec::new();
-            loop {
-                let offset = self.offsets[self.position];
-                let behavior = self.symbol_name()?;
-                let mut arguments = Vec::new();
-                self.expect("(")?;
-                if !self.take(")") {
-                    loop {
-                        arguments.push(self.symbol_name()?);
-                        if !self.take(",") || self.peek() == ")" {
-                            break;
-                        }
-                    }
-                    self.expect(")")?;
-                }
-                includes.push(Include {
-                    behavior,
-                    arguments,
-                    offset,
-                });
-                if !self.take(",") {
-                    break;
-                }
-            }
+        if self.take("includes") {
+            let includes = self.include_list()?;
             self.locations.includes.insert(name.clone(), includes);
         }
         let mut action = Action {
@@ -2570,6 +2568,12 @@ impl Parser {
         if explicit {
             if self.take("guard") {
                 action.guards = self.block()?;
+            }
+            if self.peek() == "when" {
+                let alternatives = self.alternatives()?;
+                self.locations
+                    .alternatives
+                    .insert(action.name.clone(), alternatives);
             }
             if self.take("update") {
                 self.expect("{")?;
@@ -2603,6 +2607,63 @@ impl Parser {
         }
         self.save_branches(&action.name, branches);
         Ok(action)
+    }
+
+    /// The source offset of the next token, or `missing` at the end.
+    fn offset(&self, missing: &str) -> Result<usize, Error> {
+        self.offsets
+            .get(self.position)
+            .copied()
+            .ok_or_else(|| Error::syntax(missing))
+    }
+
+    /// `a(e, …), b(…)` after `includes`.
+    fn include_list(&mut self) -> Result<Vec<Include>, Error> {
+        let mut includes = Vec::new();
+        loop {
+            let offset = self.offset("expected a behavior after includes")?;
+            let behavior = self.symbol_name()?;
+            let mut arguments = Vec::new();
+            self.expect("(")?;
+            if !self.take(")") {
+                loop {
+                    arguments.push(self.expression(0)?);
+                    if !self.take(",") || self.peek() == ")" {
+                        break;
+                    }
+                }
+                self.expect(")")?;
+            }
+            includes.push(Include {
+                behavior,
+                arguments,
+                offset,
+            });
+            if !self.take(",") {
+                return Ok(includes);
+            }
+        }
+    }
+
+    /// `when { c } includes a(…) or when { d } includes b(…) …` (#275).
+    fn alternatives(&mut self) -> Result<Vec<Alternative>, Error> {
+        let mut alternatives = Vec::new();
+        loop {
+            let offset = self.offset("expected when")?;
+            self.expect("when")?;
+            let condition = self.block()?;
+            self.expect("includes")?;
+            alternatives.push(Alternative {
+                condition,
+                includes: self.include_list()?,
+                offset,
+            });
+            if !(self.peek() == "or" && self.peek_at(1) == "when") {
+                break;
+            }
+            self.position += 1;
+        }
+        Ok(alternatives)
     }
 
     fn save_branches(&mut self, action: &str, mut branches: Vec<crate::UpdateBranch>) {
@@ -3685,6 +3746,58 @@ impl Checker<'_> {
         .expecting(&mut body, expected, bound, vars)?;
         *expression = body;
         Ok(found)
+    }
+
+    /// Checks each argument of `includes target(…)` in `behavior` against
+    /// the parameter it replaces: one value of its type (#275). `header` is
+    /// an include after the parameters, checked before the own guard. An
+    /// unknown target or a wrong count is reported by the expansion.
+    fn include_arguments(
+        &self,
+        behavior: &str,
+        include: &mut Include,
+        bound: &Bound,
+        header: bool,
+    ) -> Result<(), Error> {
+        let target = &include.behavior;
+        let Some(params) = self
+            .model
+            .actions
+            .iter()
+            .find(|action| action.name == *target)
+            .map(|action| &action.params)
+            .filter(|params| params.len() == include.arguments.len())
+        else {
+            return Ok(());
+        };
+        for (index, (argument, (param, sort))) in
+            include.arguments.iter_mut().zip(params).enumerate()
+        {
+            let position = index + 1;
+            let wanted = Type::Set(sort.clone());
+            let found = self.expecting(argument, &wanted, bound, true)?;
+            if !self.fits(&found, &wanted) {
+                return Err(Error::kind(format!(
+                    "{behavior}: argument {position} of {target} is {}, but {param} is {}",
+                    found.describe(),
+                    wanted.describe()
+                )));
+            }
+            if !self.singular(argument, bound) {
+                let advice = if header {
+                    format!(
+                        "{behavior}'s own guard is checked after its includes, so check it with `some` in `when {{ … }} includes {target}(…)`"
+                    )
+                } else {
+                    "check it with `some` in the guard or the `when` condition".to_owned()
+                };
+                return Err(Error::kind(format!(
+                    "{behavior}: argument {position} of {target} needs one value of {sort}; {advice}"
+                )));
+            }
+            crate::numeric::validate_binding(self.model, argument)?;
+        }
+        Ok(())
     }
 
     fn binding(&self, name: &str) -> Option<(&BindingValue, &Cell<usize>, BindingSite)> {
@@ -5027,13 +5140,15 @@ pub(crate) fn parse(
         })?;
     }
     let includes = std::mem::take(&mut parser.locations.includes);
+    let alternatives = std::mem::take(&mut parser.locations.alternatives);
     let not_steps = std::mem::take(&mut parser.locations.not_steps);
     let expansion = includes::expand(
         &mut model,
         &includes,
+        &alternatives,
         &not_steps,
         &mut parser.locations.update_branches,
-        &parser.locations.named,
+        &mut parser.locations.named,
     )
     .map_err(|(error, offset)| ParseDiagnostic { error, offset })?;
     for config in configs {
@@ -5051,6 +5166,7 @@ pub(crate) fn parse(
         update_branches: parser.locations.update_branches,
         included: expansion.included,
         include_writers: expansion.writers,
+        alternatives: expansion.alternatives,
     })
 }
 
@@ -6344,8 +6460,10 @@ fn check_in(
     };
     for check in &mut target.transitions {
         locations.enter(&check.name);
-        let bound = match &check.action {
-            Some(name) => model
+        // The alternatives of one behavior (#275) share its parameters.
+        let mut bound = Bound::new();
+        for name in &check.actions {
+            bound = model
                 .actions
                 .iter()
                 .find(|action| &action.name == name)
@@ -6353,9 +6471,8 @@ fn check_in(
                 .params
                 .iter()
                 .cloned()
-                .collect(),
-            None => Bound::new(),
-        };
+                .collect();
+        }
         let remaining = Cell::new(0);
         let locals = transition_checker.local_values(
             locations.bindings.remove(&check.name),
@@ -6433,9 +6550,40 @@ fn check_in(
             checker.fresh(param, &bound)?;
             bound.insert(param.clone(), sig.clone());
         }
+        // The included guards come before the behavior's own (#247), so the
+        // own guard cannot show that a header argument is one value; an
+        // alternative's arguments follow the shared guard and its condition
+        // (#275).
+        for include in locations
+            .includes
+            .get_mut(&action.name)
+            .into_iter()
+            .flatten()
+        {
+            locations.current.set(Some(include.offset));
+            checker.include_arguments(&action.name, include, &bound, true)?;
+        }
+        locations.enter(&action.name);
         for guard in &mut written.guards {
             checker.guard(guard, &bound, true)?;
         }
+        for alternative in locations
+            .alternatives
+            .get_mut(&action.name)
+            .into_iter()
+            .flatten()
+        {
+            locations.current.set(Some(alternative.offset));
+            let mut checker = checker.clone();
+            for condition in &mut alternative.condition {
+                checker.guard(condition, &bound, true)?;
+            }
+            for include in &mut alternative.includes {
+                locations.current.set(Some(include.offset));
+                checker.include_arguments(&action.name, include, &bound, false)?;
+            }
+        }
+        locations.enter(&action.name);
         let remaining = Cell::new(0);
         let definitions = locations.bindings.remove(&action.name);
         let binding_branches = locations.binding_branches.remove(&action.name);
