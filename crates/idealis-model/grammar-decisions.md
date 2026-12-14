@@ -4,6 +4,26 @@
 
 [設計と評価](design.md)に、変更ごとのゴールと意味の証拠を採用判断につなげる規則を記載する。
 
+## 停止を性質として宣言する `deadlock`（#272）
+
+書きたいモデル: トレースのモデルを構成ごとに検査し、トレースを再生しきれずに止まる構成を TLC と同じく停止として報告する。TLC は既定で停止を検査し（`CHECK_DEADLOCK`）、トレース仕様ではトレースを再生できない構成の期待が停止になる。`idealis-check deadlock MODEL --unless 完了条件` は構成のあるモデルを受け付けず（`deadlock does not take --config`）、`reachable` の性質で近似するしかなかった。この近似は、どの手も何かのカウンタを進める場合にしか成り立たない。
+
+構文はユーザーの判断（2026-12-14）で `deadlock 名前 unless { 条件 }` にした。`unless` を省くと、有効な操作がない状態はすべて停止になる。`invariant` と同じく、すべての構成で、答えられるすべての検査器が検査し、構成ごとに `expect holds | violated` を書ける。`violated` には、有効な操作がなく `unless` の条件が偽の状態への経路が付く。既存の CLI の `deadlock` は同じ問いとして残す。
+
+この判断の上で決めたこと:
+
+- 検査済みモデルでは `invariant`・`reachable` と同じ性質の並びに、種類 `deadlock` として置く。式は `unless` の条件で、省いたときは偽。性質の名前の重複検査、`expect` の判定の種類、構成の `expect`、`--question`、`witness` がそのまま使える。性質を別の並びに置く案は、各検査器の「対応しない」の扱いと名前の検査を新しく書く必要があるので採らなかった。
+- 操作が有効とは、ある引数でその操作のガードがすべて成り立つこと。更新が範囲を外れる、宣言を破る、同じ状態を返す場合も有効に数える。既存の `deadlock` の既定（`--ignore-stutter` なし）と同じで、TLC が後続状態の有無で数えるのと合う。範囲外や宣言違反の手が残る探索は従来どおり完全ではないので、停止がなければ `unknown` になる。
+- 既存の CLI は、`--unless` で指す `reachable` の式を `unless` とする性質を一時的な名前で足し、同じ探索で答える。性質の `violated` は CLI の `reachable`、`holds` は `unreachable`。`--ignore-stutter` は CLI だけの選択肢として残す。CLI も `--config` を受け付ける。
+- `scope steps` による深さの上限（#246）では答えない。上限の最後の段の状態は手を調べないので、その段の停止を見落とす。全探索が `unknown` に終わった場合もそのまま `unknown` を返す。
+- IR では検査の `kind` に `deadlock` を足し、`formula` に `unless` の条件を載せる。
+
+各検査器の扱い: 参照評価器と rprob は、状態の手をすべて調べた後、有効な手がなければ `unless` を評価する。explicit（rtlc）は `valid => (unless \/ \E 引数 : ガード \/ …)` を不変条件として調べる。TLA+ の変換は `Next` に足踏みの手を含むので、TLC の停止検査では答えられない。SAT は `the SAT lowering does not compile deadlock properties` と対応外を答える。長さ `steps` までのトレースでは、最後の状態で操作が有効かを表せないため。外部の検査器の反例は、最後の状態で有効な操作がなく、その性質の `unless` が偽であることを再生して確かめる。
+
+確認した結果: 2つのハンドラーを読むトレースのモデルに3つの構成（A→B、A→A、B→A）を置いた。参照評価器・explicit・rprob は、A→A で `TraceStuck` を深さ1の `violated`、ほかの2つで `holds` と答えた。`unless` のない `Halts` は、トレースを読み終えた状態も停止なので、すべての構成で `violated`。同じ3つの構成を手で書いた TLA+（`Next` に `ti = 2 /\ UNCHANGED vars` を足したトレース仕様）を TLC 1.8.0 で検査すると、A→A だけが `read("A")` の1手後に `Deadlock reached`、ほかは `No error` だった。`deadlock --config 構成 --unless TraceDone` と `witness 構成 TraceStuck` は同じ経路を返し、rprob の `witness` も一致した。既存の `deadlock` の回帰試験の8つのモデルを性質として書くと、3つの検査器が CLI と同じ判定と深さを返した（範囲外と宣言違反の `unknown`、`empty` を含む）。IR の往復と、構成の IR の判定も一致した。[回帰試験](../idealis-check/tests/deadlock.rs) · [トレースのモデル](../../fixtures/deadlock/trace-replay.ideal)
+
+残した課題: 合成したモデルの根の `deadlock` は検査できる（部品の状態を読む `unless { east.served = cap }` で3つの検査器が一致した）。部品（`export model`）の中に書くと、合成が名前を部品の名前空間に移さず `must be declared in its own namespace` のエラーになる。部品の中で宣言した停止が、部品の操作だけを見るのか、合成したモデルのすべての操作を見るのかを決めていないので、このままにした。
+
 ## 集合のリテラル `{a, b}` と集合の式で束縛する量化（#242）
 
 書きたいモデル: TLA+ の `Values = {1, 2}` を `config c { values = {1, 2} }` と書き、`\A r \in reads : r[1] = r[2]` を `all r: reads | r.a = r.b` と書く（`var reads: set Snapshot`、`record Snapshot { a: Nat, b: Nat }`）。現行構文では `{1, 2}` が `expected a name` になり、`union(1, 2)` と書き換える必要があった（`1 + 2` は算術）。量化は sort 名しか束縛できず、`all r: Snapshot | …` は `values have no fixed set`、`all r: reads | …` は `unknown sig reads` だった。回避策はフィールドごとの量化 `all a, b: Nat | Snapshot { a: a, b: b } in reads implies a = b` で、元のモデルと形が変わる。

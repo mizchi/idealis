@@ -3334,6 +3334,7 @@ fn lower_impl<'a, const TRACE: bool>(
         checks.push(Check {
             name: check.name.clone(),
             expects_true: check.kind == idealis_syntax::CheckKind::Reachable,
+            deadlock: check.kind == idealis_syntax::CheckKind::Deadlock,
             predicate: compiler.predicate(&check.formula, &scope, false)?,
         });
     }

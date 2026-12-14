@@ -394,6 +394,12 @@ pub(super) fn verify_witness(
             .violated_invariant(&session.configuration, &session.state)
             == Some(question.name.as_str());
     }
+    if question.kind == Kind::Deadlock {
+        verified_step = validator
+            .runtime
+            .violated_deadlock(&session.configuration, &session.state)
+            == Some(question.name.as_str());
+    }
     if !verified_step {
         return Err(format!("witness does not establish {}", question.name));
     }

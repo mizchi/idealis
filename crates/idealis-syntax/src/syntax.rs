@@ -200,6 +200,12 @@ pub enum Formula {
     /// it (`None`: every atom of the sort; #242), and the body.
     Quantified(Quantifier, String, String, Option<Box<Expr>>, Box<Formula>),
 }
+impl Formula {
+    /// `false`: the negated empty conjunction.
+    pub fn falsum() -> Self {
+        Self::Not(Box::new(Self::And(Vec::new())))
+    }
+}
 #[derive(Clone, Debug)]
 pub struct Action {
     pub name: String,
@@ -248,6 +254,10 @@ pub enum CheckKind {
     Invariant,
     /// Holds in some reachable state.
     Reachable,
+    /// `deadlock Name unless { … }` (issue #272): every reachable state
+    /// either enables some behavior, under the guards alone, or satisfies
+    /// the check's formula, the `unless` condition (`false` without one).
+    Deadlock,
 }
 /// The verdict a property is expected to have: `invariant X expect violated`
 /// (plan 0164). Without `expect`, invariants, transitions and temporal
@@ -504,7 +514,7 @@ impl Model {
         }
         if let Some(check) = self.checks.iter().find(|check| check.name == name) {
             return Some(match check.kind {
-                CheckKind::Invariant => Expectation::Holds,
+                CheckKind::Invariant | CheckKind::Deadlock => Expectation::Holds,
                 CheckKind::Reachable => Expectation::Reachable,
             });
         }
@@ -741,6 +751,7 @@ const DECLARATION_STARTS: &[&str] = &[
     "transition",
     "invariant",
     "reachable",
+    "deadlock",
     "scope",
     "config",
 ];
@@ -1777,6 +1788,21 @@ impl Parser {
                     model.checks.push(Check {
                         name,
                         kind,
+                        formula,
+                    });
+                }
+                "deadlock" => {
+                    self.position += 1;
+                    let name = self.symbol_name()?;
+                    self.expectation(&name, false, &mut model.expectations)?;
+                    let formula = if self.take("unless") {
+                        Formula::And(self.block()?)
+                    } else {
+                        Formula::falsum()
+                    };
+                    model.checks.push(Check {
+                        name,
+                        kind: CheckKind::Deadlock,
                         formula,
                     });
                 }

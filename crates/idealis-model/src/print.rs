@@ -115,6 +115,9 @@ impl QuintLike<'_> {
             let keyword = match check.kind {
                 CheckKind::Invariant => "invariant",
                 CheckKind::Reachable => "reachable",
+                // `deadlock D = c`: every reachable state enables an
+                // action or satisfies `c`.
+                CheckKind::Deadlock => "deadlock",
             };
             out.push_str(&format!(
                 "  {keyword} {} = {}\n",

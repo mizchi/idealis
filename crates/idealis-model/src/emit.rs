@@ -204,16 +204,22 @@ pub fn to_alloy(model: &Model) -> String {
             format!("{} steps", alloy_steps(model)),
         ])
         .collect();
-    for check in &model.checks {
+    // A deadlock property has no Alloy command: a trace of at most `steps`
+    // states does not say whether its last state enables a behavior.
+    for check in model
+        .checks
+        .iter()
+        .filter(|check| check.kind != CheckKind::Deadlock)
+    {
         let formula = alloy_formula(model, &check.formula, &empty);
-        let formula = match (&declared, check.kind) {
-            (None, _) => formula,
-            (Some(declared), CheckKind::Invariant) => format!("({declared} implies {formula})"),
-            (Some(declared), CheckKind::Reachable) => format!("({declared} and {formula})"),
-        };
         let (kind, temporal) = match check.kind {
-            CheckKind::Invariant => ("check", "always"),
             CheckKind::Reachable => ("run", "eventually"),
+            _ => ("check", "always"),
+        };
+        let formula = match &declared {
+            None => formula,
+            Some(declared) if kind == "run" => format!("({declared} and {formula})"),
+            Some(declared) => format!("({declared} implies {formula})"),
         };
         out.push_str(&format!(
             "{}: {kind} {{ {temporal} {{ {formula} }} }} for {}\n",
@@ -1640,6 +1646,36 @@ impl Tla<'_> {
                 let body = match check.kind {
                     CheckKind::Invariant => format!("({valid} => {formula})"),
                     CheckKind::Reachable => format!("~({valid} /\\ {formula})"),
+                    // The reference evaluator's deadlock (issue #272): a
+                    // behavior is enabled when its guards hold for some
+                    // arguments, whatever its update does. `Next`'s own
+                    // stuttering step keeps TLC's deadlock check from
+                    // answering this, so it is an invariant.
+                    CheckKind::Deadlock => {
+                        let mut enabled = vec![formula];
+                        for action in &self.model.actions {
+                            let scope: BTreeMap<String, String> = action
+                                .params
+                                .iter()
+                                .map(|(param, _)| (param.clone(), format!("{{p_{param}}}")))
+                                .collect();
+                            let guards: Vec<String> = action
+                                .guards
+                                .iter()
+                                .map(|guard| self.formula(guard, &scope))
+                                .collect();
+                            let mut guard = if guards.is_empty() {
+                                "TRUE".to_owned()
+                            } else {
+                                format!("({})", guards.join(" /\\ "))
+                            };
+                            for (param, sort) in action.params.iter().rev() {
+                                guard = format!("(\\E p_{param} \\in s_{sort} : {guard})");
+                            }
+                            enabled.push(guard);
+                        }
+                        format!("({valid} => ({}))", enabled.join(" \\/ "))
+                    }
                 };
                 (check.name.as_str(), body)
             }

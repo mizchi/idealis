@@ -160,3 +160,34 @@ scope steps = 4
     assert_eq!(names(&report, "checks"), ["Delivered"]);
     assert_eq!(report["checks"][0]["viaActions"], json!(["emit"]));
 }
+
+#[test]
+fn a_deadlock_property_depends_on_every_action_that_uses_the_state() {
+    let directory =
+        std::env::temp_dir().join(format!("idealis-impact-deadlock-{}", std::process::id()));
+    std::fs::create_dir_all(&directory).unwrap();
+    let model = directory.join("model.ideal");
+    std::fs::write(
+        &model,
+        "model Root\nvar served: one Nat\nvar open: one Bool\ninit { served = 0, open }\n\
+         behavior serve() { guard { open, served < 1 } update { served = served + 1 } }\n\
+         behavior close() { guard { open } update { open = false } }\n\
+         deadlock Stops unless { served = 1 }\nscope Int = 0..2\n",
+    )
+    .unwrap();
+    let output = impact(&[model.to_str().unwrap(), "open"]);
+    assert!(output.status.success(), "{output:?}");
+    let report: Value = serde_json::from_slice(&output.stdout).unwrap();
+    // `open` is not in `unless`, but the guards that read it decide whether
+    // a state is stuck.
+    assert_eq!(
+        report["checks"],
+        json!([{
+            "name": "Stops",
+            "location": format!("{}:7:1", model.display()),
+            "reads": false,
+            "viaActions": ["close", "serve"],
+        }])
+    );
+    std::fs::remove_dir_all(directory).unwrap();
+}
