@@ -17,6 +17,17 @@ pub(super) fn report(model: &idealis_model::Model) -> Value {
     let questions = idealis_check::questions(model)
         .into_iter()
         .map(|question| {
+            // #283: a question the config skips is not checked by any checker.
+            if let Some(reason) = model.skipped(&question.name) {
+                let checkers = checkers
+                    .iter()
+                    .map(|checker| {
+                        json!({"checker": checker.name(), "status": "skipped", "reason": reason})
+                    })
+                    .collect::<Vec<_>>();
+                let witness = json!({"status": "skipped", "reason": reason});
+                return json!({"question": question, "checkers": checkers, "rprobWitness": witness});
+            }
             let mut witness = Value::Null;
             let checkers = checkers
                 .iter()

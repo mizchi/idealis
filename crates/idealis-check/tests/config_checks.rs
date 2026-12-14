@@ -1,0 +1,509 @@
+//! A config chooses which checks run (#283): `config NAME { …, checks { A, B } }`.
+//! The other checks report `skipped` with the reason `not selected by config
+//! NAME`, which is never a pass, a failure or a definite answer.
+use serde_json::{Value, json};
+use std::path::{Path, PathBuf};
+use std::process::Command;
+
+fn root() -> PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR")).join("../..")
+}
+
+fn fixture(name: &str) -> String {
+    root()
+        .join("fixtures/configs")
+        .join(name)
+        .to_string_lossy()
+        .into_owned()
+}
+
+fn run(args: &[&str]) -> (Option<i32>, String, String) {
+    let output = Command::new(env!("CARGO_BIN_EXE_idealis-check"))
+        .args(args)
+        .output()
+        .unwrap();
+    (
+        output.status.code(),
+        String::from_utf8_lossy(&output.stdout).into_owned(),
+        String::from_utf8_lossy(&output.stderr).into_owned(),
+    )
+}
+
+fn temp(name: &str, text: &str) -> String {
+    let path = std::env::temp_dir().join(format!(
+        "idealis-config-checks-{}-{name}",
+        std::process::id()
+    ));
+    std::fs::write(&path, text).unwrap();
+    path.to_string_lossy().into_owned()
+}
+
+fn selected() -> String {
+    fixture("selected-checks.ideal")
+}
+
+/// The fixture with one text replaced.
+fn variant(name: &str, from: &str, to: &str) -> String {
+    let text = std::fs::read_to_string(selected()).unwrap();
+    assert!(text.contains(from), "{from}");
+    temp(&format!("{name}.ideal"), &text.replace(from, to))
+}
+
+/// `(config, question, checker) -> answer` from a JSON report.
+fn answers(stdout: &str) -> Vec<(String, String, String, Value)> {
+    let report: Value = serde_json::from_str(stdout).unwrap_or_else(|_| panic!("{stdout}"));
+    let mut out = Vec::new();
+    for entry in report.as_array().unwrap() {
+        for answer in entry["answers"].as_array().unwrap() {
+            out.push((
+                entry["config"].as_str().unwrap_or("").to_owned(),
+                entry["question"].as_str().unwrap().to_owned(),
+                answer["checker"].as_str().unwrap().to_owned(),
+                answer.clone(),
+            ));
+        }
+    }
+    out
+}
+
+fn of<'a>(
+    answers: &'a [(String, String, String, Value)],
+    config: &str,
+    question: &str,
+) -> Vec<&'a Value> {
+    answers
+        .iter()
+        .filter(|(c, q, ..)| c == config && q == question)
+        .map(|(.., answer)| answer)
+        .collect()
+}
+
+fn assert_skipped(answers: &[&Value], config: &str) {
+    assert!(!answers.is_empty(), "no answers");
+    for answer in answers {
+        assert_eq!(answer["verdict"], "skipped", "{answer}");
+        assert_eq!(
+            answer["detail"],
+            format!("not selected by config {config}"),
+            "{answer}"
+        );
+        assert_eq!(answer["coverage"], json!({"kind": "none"}), "{answer}");
+        assert!(answer.get("depth").is_none(), "{answer}");
+    }
+}
+
+#[test]
+fn a_config_runs_only_the_checks_it_selects() {
+    let (code, stdout, stderr) = run(&[&selected(), "--checker", "all"]);
+    // naive no longer expects NoOverDelivery to fail: it does not check it.
+    assert_eq!(code, Some(0), "{stderr}\n{stdout}");
+    let answers = answers(&stdout);
+    let checkers = |config, question| {
+        of(&answers, config, question)
+            .iter()
+            .map(|answer| answer["checker"].as_str().unwrap().to_owned())
+            .collect::<Vec<_>>()
+    };
+    for question in ["NoOverDelivery", "AllServed"] {
+        assert_skipped(&of(&answers, "naive", question), "naive");
+        // Every checker that answers the question elsewhere reports it skipped.
+        assert_eq!(
+            checkers("naive", question),
+            checkers("atomic", question),
+            "{question}"
+        );
+    }
+    for question in ["BoundedOverDelivery", "Delivered", "CountsOne"] {
+        assert_skipped(&of(&answers, "bound", question), "bound");
+    }
+    for (config, question, verdict) in [
+        ("naive", "BoundedOverDelivery", "holds"),
+        ("naive", "Delivered", "reachable"),
+        ("naive", "CountsOne", "holds"),
+        ("naive", "Declarations", "holds"),
+        ("atomic", "NoOverDelivery", "holds"),
+        ("atomic", "AllServed", "holds"),
+        ("bound", "NoOverDelivery", "violated"),
+        ("bound", "AllServed", "violated"),
+        ("bound", "Declarations", "holds"),
+    ] {
+        let found = of(&answers, config, question);
+        assert!(!found.is_empty(), "{config}/{question}");
+        for answer in found {
+            assert_eq!(answer["verdict"], verdict, "{config}/{question}: {answer}");
+        }
+    }
+}
+
+#[test]
+fn auto_reports_one_skipped_answer() {
+    let (code, stdout, stderr) = run(&[&selected()]);
+    assert_eq!(code, Some(0), "{stderr}");
+    let answers = answers(&stdout);
+    let skipped = of(&answers, "naive", "NoOverDelivery");
+    assert_eq!(skipped.len(), 1, "{skipped:?}");
+    assert_skipped(&skipped, "naive");
+}
+
+#[test]
+fn selected_checks_answer_as_the_model_without_checks() {
+    let text = std::fs::read_to_string(selected()).unwrap();
+    let plain: String = text
+        .lines()
+        .filter(|line| !line.trim_start().starts_with("checks {"))
+        .map(|line| format!("{line}\n"))
+        .collect();
+    let plain = temp("plain.ideal", &plain);
+    let (_, with_checks, stderr) = run(&[&selected(), "--checker", "all"]);
+    assert!(!with_checks.is_empty(), "{stderr}");
+    let (_, without, stderr) = run(&[&plain, "--checker", "all"]);
+    assert!(!without.is_empty(), "{stderr}");
+    let without = answers(&without);
+    let mut compared = 0;
+    for (config, question, checker, answer) in answers(&with_checks) {
+        if answer["verdict"] == "skipped" {
+            continue;
+        }
+        let same = without
+            .iter()
+            .find(|(c, q, k, _)| *c == config && *q == question && *k == checker)
+            .unwrap_or_else(|| panic!("{config}/{question}/{checker}"));
+        assert_eq!(answer, same.3, "{config}/{question}/{checker}");
+        compared += 1;
+    }
+    assert!(compared >= 30, "{compared}");
+}
+
+#[test]
+fn a_selected_check_still_fails_against_its_expectation() {
+    let path = variant(
+        "selected-violated",
+        "checks { BoundedOverDelivery, Delivered, CountsOne }",
+        "checks { NoOverDelivery }",
+    );
+    let (code, _, stderr) = run(&[&path, "--checker", "explicit"]);
+    assert_eq!(code, Some(1), "{stderr}");
+    assert!(
+        stderr
+            .contains("naive: NoOverDelivery: expected holds, checker explicit returned violated"),
+        "{stderr}"
+    );
+}
+
+#[test]
+fn an_explicit_question_that_a_config_skips_reports_skipped() {
+    // Only naive answers, and it does not check the question: nothing was
+    // checked, which is not a pass.
+    let (code, stdout, stderr) = run(&[
+        &selected(),
+        "--config",
+        "naive",
+        "--question",
+        "NoOverDelivery",
+    ]);
+    assert_eq!(code, Some(3), "{stderr}\n{stdout}");
+    assert_skipped(&of(&answers(&stdout), "naive", "NoOverDelivery"), "naive");
+    assert!(
+        stderr.contains("naive: NoOverDelivery: not checked: not selected by config naive"),
+        "{stderr}"
+    );
+    assert!(stderr.contains("nothing was checked"), "{stderr}");
+
+    // The other configs still answer it.
+    let (code, stdout, stderr) = run(&[&selected(), "--question", "NoOverDelivery"]);
+    assert_eq!(code, Some(0), "{stderr}\n{stdout}");
+    let answers = answers(&stdout);
+    assert_skipped(&of(&answers, "naive", "NoOverDelivery"), "naive");
+    assert_eq!(
+        of(&answers, "atomic", "NoOverDelivery")[0]["verdict"],
+        "holds"
+    );
+    assert_eq!(
+        of(&answers, "bound", "NoOverDelivery")[0]["verdict"],
+        "violated"
+    );
+}
+
+#[test]
+fn an_expected_verdict_for_a_skipped_question_is_not_met() {
+    for verdict in ["holds", "violated"] {
+        let (code, _, stderr) = run(&[
+            &selected(),
+            "--config",
+            "naive",
+            "--question",
+            "NoOverDelivery",
+            "--expect",
+            verdict,
+        ]);
+        assert_eq!(code, Some(3), "{verdict}: {stderr}");
+        assert!(
+            stderr.contains("not selected by config naive"),
+            "{verdict}: {stderr}"
+        );
+    }
+}
+
+/// Each malformed selection is an error at its position.
+#[test]
+fn malformed_selections_are_errors_with_positions() {
+    let naive = "checks { BoundedOverDelivery, Delivered, CountsOne }\n}";
+    let cases = [
+        (
+            "checks { BoundedOverDelivery, Delivered, CountsOne }\n} expect { NoOverDelivery violated }",
+            ":43:12:",
+            "config naive: expect names NoOverDelivery, which checks does not select",
+        ),
+        (
+            "checks { BoundedOverDelivery, Missing }\n}",
+            ":42:33:",
+            "config naive: checks names unknown property Missing",
+        ),
+        (
+            "checks { Delivered, Delivered }\n}",
+            ":42:23:",
+            "config naive: checks names Delivered twice",
+        ),
+        (
+            "checks { }\n}",
+            ":42:3:",
+            "config naive: checks names no property",
+        ),
+        (
+            "checks { Declarations }\n}",
+            ":42:12:",
+            "config naive: Declarations is always checked; checks names properties",
+        ),
+        (
+            "checks { Delivered }\n  checks { CountsOne }\n}",
+            ":43:3:",
+            "config naive has two checks lists",
+        ),
+    ];
+    for (index, (replacement, position, message)) in cases.into_iter().enumerate() {
+        let path = variant(&format!("bad{index}"), naive, replacement);
+        let (code, _, stderr) = run(&[&path]);
+        assert_eq!(code, Some(2), "{replacement}: {stderr}");
+        assert!(stderr.contains(position), "{replacement}: {stderr}");
+        assert!(stderr.contains(message), "{replacement}: {stderr}");
+    }
+}
+
+#[test]
+fn checks_may_come_before_the_pins_or_after_the_scope() {
+    // `bound` lists its checks first and `naive` after its scope; a model
+    // with one check written either way parses to the same selection.
+    let (code, stdout, stderr) = run(&[&selected(), "--config", "bound"]);
+    assert_eq!(code, Some(0), "{stderr}\n{stdout}");
+    let answers = answers(&stdout);
+    assert_skipped(&of(&answers, "bound", "Delivered"), "bound");
+    let pinned_after = variant(
+        "after-pins",
+        "config atomic { atomic = true, cap = 1, scope Handler = 2, Int = 0..3 }",
+        "config atomic { atomic = true, cap = 1, checks { Delivered }, scope Handler = 2, Int = 0..3 }",
+    );
+    let (code, stdout, stderr) = run(&[&pinned_after, "--config", "atomic"]);
+    assert_eq!(code, Some(0), "{stderr}\n{stdout}");
+    let answers = self::answers(&stdout);
+    assert_eq!(
+        of(&answers, "atomic", "Delivered")[0]["verdict"],
+        "reachable"
+    );
+    assert_skipped(&of(&answers, "atomic", "NoOverDelivery"), "atomic");
+}
+
+#[test]
+fn a_component_check_is_selected_through_its_instance() {
+    let dir = std::env::temp_dir().join(format!(
+        "idealis-config-checks-{}-composition",
+        std::process::id()
+    ));
+    std::fs::create_dir_all(&dir).unwrap();
+    let source = root().join("fixtures/configs/composition");
+    std::fs::copy(source.join("counter.ideal"), dir.join("counter.ideal")).unwrap();
+    let system = std::fs::read_to_string(source.join("system.ideal")).unwrap();
+    let write = |name: &str, loose: &str| {
+        let text = system
+            .replace(
+                "connect east.strict <- strict\n",
+                "connect east.strict <- strict\n\ninvariant CapIsOne { cap = 1 }\n",
+            )
+            .replace(
+                "config strict { cap = 1, strict = true, scope Int = 0..3 }",
+                "config strict { cap = 1, strict = true, scope Int = 0..3 checks { east.WithinCap } }",
+            )
+            .replace(
+                "config loose { cap = 1, strict = false, scope Int = 0..3 } expect { east.WithinCap violated }",
+                loose,
+            );
+        let path = dir.join(name);
+        std::fs::write(&path, text).unwrap();
+        path.to_string_lossy().into_owned()
+    };
+    let path = write(
+        "system.ideal",
+        "config loose { cap = 1, strict = false, scope Int = 0..3 checks { CapIsOne } }",
+    );
+    let (code, stdout, stderr) = run(&[&path, "--checker", "reference"]);
+    assert_eq!(code, Some(0), "{stderr}\n{stdout}");
+    let answers = answers(&stdout);
+    assert_eq!(
+        of(&answers, "strict", "east_WithinCap")[0]["verdict"],
+        "holds"
+    );
+    assert_skipped(&of(&answers, "strict", "CapIsOne"), "strict");
+    assert_skipped(&of(&answers, "loose", "east_WithinCap"), "loose");
+    assert_eq!(of(&answers, "loose", "CapIsOne")[0]["verdict"], "holds");
+
+    let path = write(
+        "expect.ideal",
+        "config loose { cap = 1, strict = false, scope Int = 0..3 checks { CapIsOne } } expect { east.WithinCap violated }",
+    );
+    let (code, _, stderr) = run(&[&path]);
+    assert_eq!(code, Some(2), "{stderr}");
+    assert!(
+        stderr.contains("expect names east_WithinCap, which checks does not select"),
+        "{stderr}"
+    );
+}
+
+#[test]
+fn the_ir_of_a_config_keeps_its_selection() {
+    let (code, ir, stderr) = run(&["generate", &selected(), "ir", "--config", "naive"]);
+    assert_eq!(code, Some(0), "{stderr}");
+    let ir_json: Value = serde_json::from_str(&ir).unwrap();
+    assert_eq!(
+        ir_json["selection"],
+        json!({"config": "naive", "checks": ["BoundedOverDelivery", "CountsOne", "Delivered"]})
+    );
+    let ir_path = temp("naive.json", &ir);
+    let (code, from_ir, stderr) = run(&[&ir_path, "--checker", "all"]);
+    assert_eq!(code, Some(0), "{stderr}");
+    let (_, from_source, _) = run(&[&selected(), "--config", "naive", "--checker", "all"]);
+    let strip = |out: &str| {
+        answers(out)
+            .into_iter()
+            .map(|(_, question, checker, answer)| (question, checker, answer))
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(strip(&from_ir), strip(&from_source));
+    assert_skipped(&of(&answers(&from_ir), "", "NoOverDelivery"), "naive");
+
+    for (name, change, error) in [
+        (
+            "expect-skipped",
+            json!({"expectations": {"NoOverDelivery": "violated"}}),
+            "expectations: NoOverDelivery is not selected by config naive",
+        ),
+        (
+            "unknown",
+            json!({"selection": {"config": "naive", "checks": ["Missing"]}}),
+            "selection: unknown property Missing",
+        ),
+    ] {
+        let mut ir = ir_json.clone();
+        for (key, value) in change.as_object().unwrap() {
+            ir[key] = value.clone();
+        }
+        let path = temp(&format!("ir-{name}.json"), &ir.to_string());
+        let (code, _, stderr) = run(&[&path, "--checker", "reference"]);
+        assert_eq!(code, Some(2), "{name}: {stderr}");
+        assert!(stderr.contains(error), "{name}: {stderr}");
+    }
+}
+
+#[test]
+fn capabilities_show_skipped_questions() {
+    let (code, stdout, stderr) = run(&["capabilities", &selected(), "--config", "naive"]);
+    assert_eq!(code, Some(0), "{stderr}");
+    let report: Value = serde_json::from_str(&stdout).unwrap();
+    let question = |name: &str| {
+        report["questions"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|row| row["question"]["name"] == name)
+            .unwrap_or_else(|| panic!("{name}: {stdout}"))
+            .clone()
+    };
+    let skipped = question("NoOverDelivery");
+    for checker in skipped["checkers"].as_array().unwrap() {
+        assert_eq!(checker["status"], "skipped", "{checker}");
+        assert_eq!(
+            checker["reason"], "not selected by config naive",
+            "{checker}"
+        );
+    }
+    assert_eq!(skipped["rprobWitness"]["status"], "skipped", "{skipped}");
+    let checked = question("Delivered");
+    assert!(
+        checked["checkers"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|checker| checker["status"] == "supported"),
+        "{checked}"
+    );
+}
+
+#[test]
+fn a_witness_for_a_skipped_question_reports_skipped() {
+    let (code, stdout, stderr) = run(&[
+        "witness",
+        &selected(),
+        "NoOverDelivery",
+        "--config",
+        "naive",
+    ]);
+    assert_eq!(code, Some(0), "{stderr}");
+    let report: Value = serde_json::from_str(&stdout).unwrap();
+    assert_eq!(report["verdict"], "skipped", "{stdout}");
+    assert_eq!(report["reason"], "not selected by config naive", "{stdout}");
+}
+
+#[test]
+fn checker_request_refuses_a_skipped_question() {
+    let (_, ir, _) = run(&["generate", &selected(), "ir", "--config", "naive"]);
+    let ir_path = temp("request.json", &ir);
+    let (code, _, stderr) = run(&["checker-request", &ir_path, "NoOverDelivery"]);
+    assert_eq!(code, Some(2), "{stderr}");
+    assert!(
+        stderr.contains("NoOverDelivery is not checked: not selected by config naive"),
+        "{stderr}"
+    );
+}
+
+/// The naive over-delivery: the last step reaches `served = 2 > cap`.
+fn over_delivery() -> Value {
+    json!({
+        "config": {"atomic": false, "cap": 1},
+        "initial": {"served": 0, "seen": {"Handler0": null, "Handler1": null}, "done": []},
+        "prefix": [
+            {"kind": "read", "h": "Handler0"},
+            {"kind": "read", "h": "Handler1"},
+            {"kind": "deliver", "h": "Handler0"}
+        ],
+        "command": {"kind": "deliver", "h": "Handler1"}
+    })
+}
+
+#[test]
+fn validate_does_not_constrain_by_a_skipped_invariant() {
+    let request = temp("over-delivery.json", &over_delivery().to_string());
+    let (code, stdout, stderr) = run(&["validate", &selected(), &request, "--config", "naive"]);
+    assert_eq!(code, Some(0), "{stderr}");
+    let response: Value = serde_json::from_str(&stdout).unwrap();
+    assert_eq!(response["state"]["served"], 2, "{stdout}");
+    // Selected, NoOverDelivery expects holds and rejects the observation.
+    let path = variant(
+        "validate-selected",
+        "checks { BoundedOverDelivery, Delivered, CountsOne }",
+        "checks { NoOverDelivery }",
+    );
+    let (code, _, stderr) = run(&["validate", &path, &request, "--config", "naive"]);
+    assert_eq!(code, Some(2), "{stderr}");
+    assert!(
+        stderr.contains("outside the model: invariant NoOverDelivery"),
+        "{stderr}"
+    );
+}

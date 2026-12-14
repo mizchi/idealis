@@ -2499,6 +2499,27 @@ explicit が値域全体を並べる型だけに上限を課す。並べるの�
 
 再現モデルの2構成・3問で、explicit が参照評価器と同じ判定を `complete` で返す（0.03 秒）。要素を36値に広げた `Trace`（1,727,605値）も 0.03 秒で答える。`m_T` の代わりに包含で調べると同じモデルで 14.8 秒かかった。固定した値に範囲外の整数を入れた変形では、参照評価器と explicit がともに `empty` を返す。`m_T` を常に真にすると、この変形と variant の列の変形で試験が失敗する。引数・固定していない `rel`・`var` に同じ型を使うと、explicit は従来の理由で `unsupported` を返す。[回帰試験](../idealis-check/tests/pinned_values.rs)
 
+### 構成ごとに検査する性質を選ぶ（#283）
+
+構成は範囲と固定を変えられたが、性質はすべての構成で検査した。一つの構成の仮定の下でだけ成り立つ性質は、ほかの構成で `expect violated` と書くしかなかった。この書き方では「この構成の仮定の外なので検査しない」と「失敗するはず」が同じ `violated` になり、その構成で本当に破れても期待どおりとして通る。TLC の `.cfg` は実行ごとに検査する不変条件を挙げるので、複数の `.cfg` から訳したモデルはこの区別を保てなかった。
+
+構成に `checks { 性質, … }` を書けるようにした。
+
+- 既定: `checks` のない構成は、これまでどおりすべての性質を検査する。
+- 選択: `checks` のある構成は、挙げた性質だけを検査する。ほかの性質は、選択に応じた各検査器（`auto` なら1つ、`all` なら答えられるすべて、名前を指定すればその検査器）が `verdict: "skipped"`、`detail: "not selected by config 名前"`、`coverage: {"kind": "none"}` を返す。検査器は何も実行しない。答えられる検査器がない問いも、選ばない構成では誤りにせず、候補のすべての検査器が `skipped` を返す。
+- `skipped` は判定ではない。確定した判定・合格・失敗のどれにも数えず、二つの答えの食い違いにもならない。選ばない性質には期待がなく（`Model::expected` が `None`）、終了コードの判定と `validate` の制約から外れる。モデル全体の `expect`（性質に書いたもの）は、選ばない構成では取り除く。
+- 書ける名前: `invariant`・`reachable`・`transition`・時相の性質。部品の性質はインスタンスを通して `east.Inv` と書く（構成のモデルが `east_Inv` に書き換える）。存在しない名前、同じ名前の重複、空の `checks {}` は誤り。`Declarations` はすべての構成で検査するので、書くと誤りにする。デッドロックの性質（#274）はまだ性質の一覧にないので、取り込まれたときに同じ名前の解決で選べるようにする。
+- `expect` との関係: 構成の `expect` が選ばない性質を挙げると誤り（`expect names X, which checks does not select`）。
+- 明示した問い: `--question X` で X を選ばない構成は `skipped` を返し、誤りにしない。ほかの構成が X を検査すれば、その答えで終了コードが決まる。
+
+すべての問いが `skipped` の実行（`--config` で選んだ構成が X を選ばない `--question X` など）は、何も検査していない。合格の終了コード0で黙って終えないように、標準エラーに `構成: 性質: not checked: not selected by config 名前` と `nothing was checked` を書き、確定した判定がないときの終了コード3で終える。`--expect` を付けた実行も同じ。`--question` のない実行は `Declarations` を必ず検査するので、すべてが `skipped` にはならない。
+
+`Model::configured` は選択を `Model::selection`（構成名と性質の集合）に移す。`generate ir --config 名前` は任意の `selection`（`config` と `checks`）を書き、読込時に存在しない性質と重複を拒否する。IR の `expectations` が選ばない性質を挙げると、ソースと同じく誤りにする。選択のないモデルの IR は変わらない。生成コードのうち性質を扱うのは IR だけで、`generate rust --config 名前` の `conformance()` は `configured` を通して選択を持つ。`capabilities` は選ばない問いの各検査器を `"status": "skipped"`、`rprobWitness` も `skipped` にする。`witness` は探索せずに `"verdict": "skipped"` を返し、`checker-request` と `checker-verify` は選ばない問いを拒否する。`coverage` は操作の到達を報告して性質を扱わず、構成のあるモデルも従来どおり受け付けないので変えない。`traceability` は構成のあるモデルを読まないが、`skipped` の証拠を受け取った場合は `matched` にせず `unknown` にする。
+
+`skipped` を新しい判定の値にした。`unknown` にする案は採らなかった。`unknown` は探索が終わらなかったことを表し、検査を試みていない問いと区別できない。答えを省く案も採らなかった。省くと「この構成では検査しない」ことが出力に残らず、検査器ごとの行を構成の間で比べられない。`coverage` には `none` を加えた。検査器の宣言した `complete` を付けると、検査していない答えが完全な探索の結果に見える。
+
+`fixtures/configs/selected-checks.ideal` の構成 `naive` は `NoOverDelivery` を `expect violated` にする代わりに選ばず、`BoundedOverDelivery`・`Delivered`・`CountsOne` だけを検査する。`checks` を消したモデルと比べ、選んだ性質の答え（判定・深さ・網羅度）は検査器ごとに一致する。[回帰試験](../idealis-check/tests/config_checks.rs)
+
 ## モデルソースの説明
 
 モデルとコンポーネント本体の説明は、その `.ideal` ソースに `description = { en: """...""", ja: "..." }` と書く。言語マップと複数行文字列は既存の `entity` の説明と同じ構文を使う。合成時は宣言位置から元のファイルに戻し、同じコンポーネントを複数インスタンス化しても本文を共有できる。検査器に渡す IR は説明を持たせず、ソースを表示するツールには `source-view` で IR と説明を並べて返す。

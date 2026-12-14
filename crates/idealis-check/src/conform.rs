@@ -222,6 +222,9 @@ pub fn witness(
     question: &str,
     budget: usize,
 ) -> Result<Value, String> {
+    if let Some(skipped) = skipped_witness(model, question) {
+        return Ok(skipped);
+    }
     if model.temporal.iter().any(|check| check.name == question) {
         return temporal::witness(model, question, budget);
     }
@@ -238,6 +241,9 @@ pub fn witness_with_budget(
     question: &str,
     budget: idealis_model::reference::SearchBudget,
 ) -> Result<Value, String> {
+    if let Some(skipped) = skipped_witness(model, question) {
+        return Ok(skipped);
+    }
     let result = idealis_model::reference::witness_with_budget(model, question, budget)?;
     Ok(question_witness(model, question, result))
 }
@@ -247,6 +253,9 @@ pub fn rprob_witness(
     question: &str,
     budget: usize,
 ) -> Result<Value, String> {
+    if let Some(skipped) = skipped_witness(model, question) {
+        return Ok(skipped);
+    }
     if model.temporal.iter().any(|check| check.name == question) {
         return temporal::rprob_witness(model, question, budget);
     }
@@ -259,9 +268,21 @@ pub fn rprob_witness_with_budget(
     question: &str,
     budget: idealis_model::reference::SearchBudget,
 ) -> Result<Value, String> {
+    if let Some(skipped) = skipped_witness(model, question) {
+        return Ok(skipped);
+    }
     let result =
         rprob::witness_with_budget(model, question, budget).map_err(|error| error.to_string())?;
     Ok(question_witness(model, question, result))
+}
+
+/// The report for a question the model skips (#283): no search runs, and
+/// the verdict is `skipped`, never one a search returns.
+fn skipped_witness(model: &idealis_model::Model, question: &str) -> Option<Value> {
+    model
+        .skipped(question)
+        .filter(|_| model.is_property(question))
+        .map(|reason| serde_json::json!({"question": question, "verdict": "skipped", "reason": reason}))
 }
 
 fn question_witness(

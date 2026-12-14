@@ -61,9 +61,20 @@ pub struct Ir {
     /// named here expects the default for its kind.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub expectations: BTreeMap<String, ExpectationIr>,
+    /// The checks of the config the IR was generated for, when that config
+    /// lists them (#283). The other properties are skipped.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub selection: Option<SelectionIr>,
     /// Parts of the source the adapter could not write in the IR.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub omitted: Vec<Omitted>,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct SelectionIr {
+    pub config: String,
+    pub checks: Vec<String>,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -1251,6 +1262,10 @@ pub fn to_ir(model: &Model) -> Result<Ir, String> {
             .iter()
             .map(|(name, expectation)| (name.clone(), (*expectation).into()))
             .collect(),
+        selection: model.selection.as_ref().map(|selection| SelectionIr {
+            config: selection.config.clone(),
+            checks: selection.checks.iter().cloned().collect(),
+        }),
         omitted: Vec::new(),
     })
 }
@@ -1443,11 +1458,41 @@ fn from_ir_checked(ir: &Ir) -> Result<idealis_model::CheckedModel, String> {
         expectations: Default::default(),
         rules: Vec::new(),
         configs: Vec::new(),
+        selection: None,
         shared_members: Default::default(),
     };
     let mut model = model;
+    model.selection = ir
+        .selection
+        .as_ref()
+        .map(|selection| selection_back(&model, selection))
+        .transpose()?;
     model.expectations = expectations_back(&model, &ir.expectations)?;
     idealis_model::validate_checked(model).map_err(|e| e.to_string())
+}
+
+/// Read the IR's selection with the rules a config's `checks` follows: each
+/// name is a property, once.
+fn selection_back(
+    model: &Model,
+    selection: &SelectionIr,
+) -> Result<idealis_model::CheckSelection, String> {
+    let mut checks = std::collections::BTreeSet::new();
+    for name in &selection.checks {
+        if !model.is_property(name) {
+            return Err(format!("selection: unknown property {name}"));
+        }
+        if !checks.insert(name.clone()) {
+            return Err(format!("selection: {name} is selected twice"));
+        }
+    }
+    if checks.is_empty() {
+        return Err("selection: checks names no property".into());
+    }
+    Ok(idealis_model::CheckSelection {
+        config: selection.config.clone(),
+        checks,
+    })
 }
 
 /// Read the IR's expectations against the checked properties, with the
@@ -1462,6 +1507,11 @@ fn expectations_back(
         .iter()
         .map(|(name, expectation)| {
             let expectation = Expectation::from(*expectation);
+            if let Some(reason) = model.skipped(name)
+                && model.is_property(name)
+            {
+                return Err(format!("expectations: {name} is {reason}"));
+            }
             let default = model
                 .expected(name)
                 .ok_or_else(|| format!("expectations: unknown property {name}"))?;
