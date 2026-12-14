@@ -322,8 +322,11 @@ impl Rename<'_> {
                 self.formula(left)?;
                 self.formula(right)
             }
-            Formula::Quantified(_, variable, _, body) => {
+            Formula::Quantified(_, variable, _, domain, body) => {
                 self.binder(variable)?;
+                if let Some(domain) = domain {
+                    self.expr(domain)?;
+                }
                 self.formula(body)
             }
         }
@@ -363,8 +366,11 @@ impl Rename<'_> {
                 self.expr(yes)?;
                 self.expr(no)
             }
-            Expr::Select(variable, _, predicate) => {
+            Expr::Select(variable, _, domain, predicate) => {
                 self.binder(variable)?;
+                if let Some(domain) = domain {
+                    self.expr(domain)?;
+                }
                 self.formula(predicate)
             }
             Expr::Sum(variable, _, domain, body) => {
@@ -375,6 +381,9 @@ impl Rename<'_> {
             Expr::Record(_, values) | Expr::Sequence(_, values) => {
                 values.iter_mut().try_for_each(|value| self.expr(value))
             }
+            // Type checking lowers set literals to unions before includes are
+            // expanded; substituting here keeps the walk total all the same.
+            Expr::SetLiteral(items) => items.iter_mut().try_for_each(|item| self.expr(item)),
             Expr::Count(inner)
             | Expr::Tail(inner)
             | Expr::Keys(inner)

@@ -4,6 +4,25 @@
 
 [設計と評価](design.md)に、変更ごとのゴールと意味の証拠を採用判断につなげる規則を記載する。
 
+## 集合のリテラル `{a, b}` と集合の式で束縛する量化（#242）
+
+書きたいモデル: TLA+ の `Values = {1, 2}` を `config c { values = {1, 2} }` と書き、`\A r \in reads : r[1] = r[2]` を `all r: reads | r.a = r.b` と書く（`var reads: set Snapshot`、`record Snapshot { a: Nat, b: Nat }`）。現行構文では `{1, 2}` が `expected a name` になり、`union(1, 2)` と書き換える必要があった（`1 + 2` は算術）。量化は sort 名しか束縛できず、`all r: Snapshot | …` は `values have no fixed set`、`all r: reads | …` は `unknown sig reads` だった。回避策はフィールドごとの量化 `all a, b: Nat | Snapshot { a: a, b: b } in reads implies a = b` で、元のモデルと形が変わる。
+
+決めたこと:
+
+- `{e1, e2, …}` は集合のリテラル。要素は1つの値か atom（または対 `a -> b`）で、すべて同じ sort に合わせる。集合を要素に書くと型エラーにする。TLA+ の `{s, t}` は集合の集合だが、idealis には入れ子の集合がないので、和に平らにすると意味が黙って変わるため。型検査で `union` の連鎖に置き換えるので、検査済みモデルと IR には新しい式を足さない。要素の中の条件式（束縛した条件式を含む）が記録する分岐の位置は、置き換えた後の和の木の位置に直す。直さないと要素が1つか3つ以上のリテラルで `coverage` が `branch metadata does not match step` で止まり、束縛した条件式の分岐は報告から消えていた。`config` の固定に書いたリテラルは、既存の `union(1, 2)` と同じく閉じた値として固定になる。
+- `{}` を許し、`none` と同じ空集合にする。TLA+ の `{}` をそのまま写せるようにするため。`none` は残す。
+- 二つの enum が共有するメンバー名は、期待する型から各要素を解決する（`p = {Waiting, Done}`）。
+- 条件の先頭の `{` は従来どおり条件のまとまり。対応する `}` の直後が `= != in not in & + ++ -> . < <= > >=` のどれかのときだけリテラルとして読む。`-` は次の条件の負の数と区別できないので含めない。
+- `all`・`some`・`select` の束縛に集合の式を書ける。`sum` と同じく、式は束縛の外で評価して要素ごとに変数を束縛する。変数は自分の範囲の式では見えない（`all s: s.next | …` は `unknown name s`）。範囲に名前だけを書いた場合、sort ならこれまでどおり sort 全体、関係・束縛・量化変数・メンバーなら集合の式として読む。それ以外の未知の名前は従来の `unknown sig` のまま。
+- 集合の式なら要素の sort は atom・値（record・variant・sequence）・整数のどれでもよい。値の sort を直接束縛する `all r: Snapshot | …` は型エラーのままにし、`all r: reads | …` のように集合の式で書くよう案内する。値の sort 全体は有限でも大きくなりやすく、元のモデルが束縛しているのも状態の集合だから。
+- `none`・`{}` のように sort が決まらない範囲は型エラー（`no known sort`）。束縛する変数の型が決まらないため。
+- 検査済みモデルでは量化と `select` に範囲の式（`Option`）を持たせる。`all r: S | r in E implies p` への書き換えは、値の sort 全体を列挙することになり、IR からもとの形が消えるので採らなかった。IR では `all`・`exists`・`select` の任意フィールド `domain` に運ぶ。
+
+各検査器の扱い: 参照評価器は範囲の式の要素だけを束縛する。TLA+（explicit）は `\A v \in 式 : …`・`{v \in 式 : …}` に写す。値や整数の集合の `sum` は sort の atom を並べて展開できないので、項の値ごとに要素数を掛けて足す再帰の補助演算子 `idealis_sum` に写す。explicit は record の `CHOOSE` の順序を持たないため、補助演算子が選ぶのは整数の対だけにした。rprob は sort の要素ごとに範囲への所属を条件に加えて展開する（`all` は含意、`some`・`select` は連言）。整数の範囲がスコープ外の整数を含みうる式なら、その要素は展開に現れず判定が変わるので対応外と答える（`scope Int = 0..2` の `all n: {3} | n < 3` は参照評価器では `violated`）。SAT（Alloy）は atom の範囲を `all v: 式 | …` に写す。値を含むモデルと `select` は従来の理由で対応外と答える。
+
+確認した結果: 書き換え前に 13 件の試験がすべて失敗することを確認した（`expected a name, got "{"`、`unknown sig reads` など）。変更後は、issue の `NoTornRead` を集合の式で書いた版とフィールドごとの回避策の両方で、参照評価器・explicit・rprob がどちらも `violated` を返す。`select` の個数、同じ項の値を持つ要素の `sum`、atom と整数リテラルの範囲、`config` の固定、`fact`、ガード、更新、IR の往復でも3つの検査器の判定が一致した。atom だけのモデルでは SAT も答える。[回帰試験](../idealis-check/tests/set_literals.rs)
+
 ## 既存の操作を取り込む `includes`（#247）
 
 書きたいモデル: TLA+ のトレース検証は、`EXTENDS` したモジュールの操作に条件と代入を足す（`TraceRead == Trace[ti] = "Read" /\ Read(h) /\ ti' = ti + 1`）。`.ideal` では新しい操作から既存の操作を呼べず、部品の操作は `instance` を通しても `fc.read()` と書けない（`expected =, got "("`）。基のモデルの変数と操作をトレースのモデルに写すしかなく、両者がずれる。
@@ -2271,11 +2290,18 @@ Idealis の構造値を保持する宣言は `one` と `lone` を使う。この
 `enum Parent = Waiting | Done` と `enum Child = Running | Done` は `duplicate name Done` だった。TLA+ では文字列の値を複数の集合に入れるのが普通で、書き直すたびに片方の名前を変える必要があった。二つ以上の `enum` が宣言したメンバー名を許し、各使用箇所の期待する型で解決する。
 
 - 期待する型が決まる箇所: 比較と所属の他方の辺（`p = Done`、`Done in finished`、量化変数との比較）、代入先の変数、レコードのフィールド、variant のペイロード、列の要素、集合演算の他方、join の関係の定義域、`if` の他方の分岐。
+- 関係の対 `a -> b`（#240）: 期待する型が `A -> B` なら、左の辺は `A`、右の辺は `B` で解決する。`pc = pc ++ h -> Decide`、`seen + (h -> Decide)`、`seen - (h -> Decide)`、`H1 -> Decide in seen` が書ける。以前は対の中の名前に期待する型が渡らず、`h -> (Decide & Phase)` と書き換える必要があった。
 - 期待する型に合う `enum` が一つでないとき（`some Done`、和の型で両方が当てはまる場合など）は型エラーにする。エラーには両方の `enum` 名を出し、どちらかの値を期待する場所（比較・代入・引数）に書くよう案内する。`Parent.Done` のような新しい修飾の構文は作らない。
 - 検査済みモデルでは、共有したメンバーを `Parent_Done`・`Child_Done` という内部名の個体にする。原子の名前が一意のまま残るので、参照評価器・explicit・SAT・rprob、IR、各言語の生成コードを変えずに済む。反例や生成コードにはこの内部名が出る。ソースに内部名を直接書くと `unknown name` にする。内部名がほかの宣言と衝突した場合は、衝突した宣言の改名を促す `duplicate name` にする。
 - メンバー名がシグネチャや関係など `enum` のメンバー以外の名前と重なる場合は、従来どおり `duplicate name`。量化変数や引数でこの名前を隠すことはできない（`shadows another name`）。
 
 4つの検査器がこのモデルに答え、IR を往復しても判定は変わらない。
+
+### `steps` と `action` を名前に使う（#241）
+
+TLA+ のモデルは状態変数 `steps` やトレースのレコード `[action |-> "Read", handler |-> h]` を使う。どちらの語も予約語の一覧にあり、`var steps` と `record Event { action: Kind }` は `expected a name` だった。部品（`export model`）の中では `var steps` が読めたので、文脈によって扱いが食い違っていた。
+
+二つの語を予約語から外した。`action` が宣言を始めるのはトップレベルの文の先頭だけで、`steps` が歩数の上限を意味するのは `scope` の中だけなので、他の位置では名前として読める。`scope` の中では `steps = n` を常に歩数の上限と読むため、`sig steps` は `scope steps = n` と区別できない。sig と entity の名前に `steps` を使うと、その理由を示す構文エラーにする。変数・フィールド・引数・enum のメンバーには使える。参照評価器・explicit・rprob・SAT の4つが `var steps` と `var action` のモデルに答える。[回帰試験](../idealis-check/tests/model_gaps.rs)
 
 ### 構成のあるモデルで実装の観測を検証する（#245）
 

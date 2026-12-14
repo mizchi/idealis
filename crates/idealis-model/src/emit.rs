@@ -388,7 +388,8 @@ fn alloy_collection_bound(model: &Model, value: &Expr) -> usize {
         }
         Expr::At(_, inner) => size(inner),
         Expr::If(_, yes, no) => size(yes).max(size(no)),
-        Expr::Select(_, sort, _) => alloy_sort_size(model, sort),
+        Expr::Select(_, sort, None, _) => alloy_sort_size(model, sort),
+        Expr::Select(_, _, Some(domain), _) => size(domain),
         Expr::Binary(SetOp::Union | SetOp::SetUnion | SetOp::Override, left, right) => {
             size(left).saturating_add(size(right)).min(bound)
         }
@@ -542,7 +543,8 @@ fn is_pair(model: &Model, expression: &Expr, scope: &AlloyScope) -> bool {
         | Expr::Elements(_)
         | Expr::Index(..)
         | Expr::Variant(..)
-        | Expr::Payload(..) => false,
+        | Expr::Payload(..)
+        | Expr::SetLiteral(_) => false,
     }
 }
 
@@ -601,13 +603,18 @@ fn alloy_as(model: &Model, expression: &Expr, scope: &AlloyScope, pair: bool) ->
 
 fn alloy_expression(model: &Model, expression: &Expr, scope: &AlloyScope) -> String {
     match expression {
-        Expr::Select(variable, sort, predicate) => {
+        Expr::SetLiteral(_) => unreachable!("set literals are removed by type checking"),
+        Expr::Select(variable, sort, domain, predicate) => {
+            let domain = domain.as_deref().map_or_else(
+                || format!("s_{sort}"),
+                |domain| alloy_as(model, domain, scope, false),
+            );
             let mut inner = scope.clone();
             inner
                 .names
                 .insert(variable.clone(), format!("v_{variable}"));
             format!(
-                "{{v_{variable}: s_{sort} | {}}}",
+                "{{v_{variable}: {domain} | {}}}",
                 alloy_formula(model, predicate, &inner)
             )
         }
@@ -738,7 +745,11 @@ fn alloy_formula(model: &Model, formula: &Formula, scope: &AlloyScope) -> String
             alloy_formula(model, left, scope),
             alloy_formula(model, right, scope)
         ),
-        Formula::Quantified(quantifier, variable, sig, body) => {
+        Formula::Quantified(quantifier, variable, sig, domain, body) => {
+            let domain = domain.as_deref().map_or_else(
+                || format!("s_{sig}"),
+                |domain| alloy_as(model, domain, scope, false),
+            );
             let mut inner = scope.clone();
             inner
                 .names
@@ -748,7 +759,7 @@ fn alloy_formula(model: &Model, formula: &Formula, scope: &AlloyScope) -> String
                 Quantifier::Some => "some",
             };
             format!(
-                "({word} v_{variable}: s_{sig} | {})",
+                "({word} v_{variable}: {domain} | {})",
                 alloy_formula(model, body, &inner)
             )
         }
@@ -891,6 +902,7 @@ fn lower_tla(
         model,
         fresh: 0,
         after: false,
+        folds: false,
     };
     Ok((emitter.module(target, grounded), config))
 }
@@ -907,7 +919,15 @@ struct Tla<'a> {
     model: &'a Model,
     fresh: usize,
     after: bool,
+    /// Whether a sum over values uses the recursive fold (#242).
+    folds: bool,
 }
+
+/// Adds `value * count` over a set of integer pairs `<<value, count>>`: a
+/// sum over a set of values, whose elements cannot be listed like atoms
+/// (#242). The count keeps equal terms of different elements apart.
+const SUM_FOLD: &str = "RECURSIVE idealis_sum(_)\n\
+idealis_sum(pairs) == IF pairs = {} THEN 0 ELSE LET first == CHOOSE pair \\in pairs : TRUE IN first[1] * first[2] + idealis_sum(pairs \\ {first})\n";
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Arity {
     Any,
@@ -1410,6 +1430,13 @@ impl Tla<'_> {
             }
         };
         out.push_str(&format!("{} == {body}\n====\n", alloy_label(name)));
+        if self.folds {
+            let header = out
+                .match_indices('\n')
+                .nth(1)
+                .map_or(out.len(), |(at, _)| at + 1);
+            out.insert_str(header, SUM_FOLD);
+        }
         out
     }
     fn next(&mut self) -> usize {
@@ -1534,6 +1561,7 @@ impl Tla<'_> {
         scope: &BTreeMap<String, String>,
     ) -> (String, Arity) {
         match expression {
+            Expr::SetLiteral(_) => unreachable!("set literals are removed by type checking"),
             Expr::Closure(edges) => {
                 let (edges, _) = self.expression(edges, scope);
                 let id = self.next();
@@ -1591,12 +1619,16 @@ impl Tla<'_> {
                     pick(left, right),
                 )
             }
-            Expr::Select(variable, sort, predicate) => {
+            Expr::Select(variable, sort, domain, predicate) => {
+                let domain = match domain {
+                    Some(domain) => self.expression(domain, scope).0,
+                    None => format!("s_{sort}"),
+                };
                 let mut inner = scope.clone();
                 inner.insert(variable.clone(), format!("{{v_{variable}}}"));
                 (
                     format!(
-                        "{{v_{variable} \\in s_{sort} : {}}}",
+                        "{{v_{variable} \\in {domain} : {}}}",
                         self.formula(predicate, &inner)
                     ),
                     Arity::Set,
@@ -1610,10 +1642,21 @@ impl Tla<'_> {
                 let mut inner = scope.clone();
                 inner.insert(variable.clone(), format!("{{v_{variable}}}"));
                 let (body, _) = self.expression(body, &inner);
-                let terms: Vec<String> = self
-                    .model
-                    .sort_atoms(sort)
-                    .expect("an atom sort by the checker")
+                let Some(atoms) = self.model.sort_atoms(sort) else {
+                    // Values and integers: each term value times the number
+                    // of elements with it, folded by the recursive helper.
+                    // The fold chooses among integer pairs only, since the
+                    // explicit checker has no CHOOSE order for records.
+                    self.folds = true;
+                    let term = format!("sum{id}_term(v_{variable})");
+                    return (
+                        format!(
+                            "(LET sum{id}_domain == {domain}\n  sum{id}_term(v_{variable}) == CHOOSE n{id} \\in {body} : TRUE\n  IN {{idealis_sum({{<<n{id}, Cardinality({{v_{variable} \\in sum{id}_domain : {term} = n{id}}})>> : n{id} \\in {{{term} : v_{variable} \\in sum{id}_domain}}}})}})"
+                        ),
+                        Arity::Set,
+                    );
+                };
+                let terms: Vec<String> = atoms
                     .into_iter()
                     .map(|atom| {
                         let atom = match atom {
@@ -1955,14 +1998,19 @@ impl Tla<'_> {
                     self.formula(right, scope)
                 )
             }
-            Formula::Quantified(quantifier, variable, sig, body) => {
+            Formula::Quantified(quantifier, variable, sig, domain, body) => {
+                let domain = domain
+                    .as_deref()
+                    .map(|domain| self.expression(domain, scope).0);
                 let mut inner = scope.clone();
                 inner.insert(variable.clone(), format!("{{v_{variable}}}"));
                 let symbol = match quantifier {
                     Quantifier::All => "\\A",
                     Quantifier::Some => "\\E",
                 };
-                let domain = if sig == NAT {
+                let domain = if let Some(domain) = domain {
+                    domain
+                } else if sig == NAT {
                     let (low, high) = self.model.scope.ints.expect("validated Nat quantifier");
                     format!("({}..{high})", low.max(0))
                 } else {
@@ -2040,7 +2088,13 @@ fn collection_features(model: &Model, transitions_only: bool) -> CollectionFeatu
                 formula(right, features);
             }
             Formula::Mult(_, value) | Formula::Empty(value) => expression(value, features),
-            Formula::Not(inner) | Formula::Quantified(_, _, _, inner) => formula(inner, features),
+            Formula::Not(inner) | Formula::Quantified(_, _, _, None, inner) => {
+                formula(inner, features)
+            }
+            Formula::Quantified(_, _, _, Some(domain), inner) => {
+                expression(domain, features);
+                formula(inner, features);
+            }
             Formula::And(parts) => parts.iter().for_each(|part| formula(part, features)),
             Formula::HasTag(..) => {}
         }
@@ -2056,8 +2110,11 @@ fn collection_features(model: &Model, transitions_only: bool) -> CollectionFeatu
                 expression(yes, features);
                 expression(no, features);
             }
-            Expr::Select(_, _, predicate) => {
+            Expr::Select(_, _, domain, predicate) => {
                 features.selection = true;
+                if let Some(domain) = domain {
+                    expression(domain, features);
+                }
                 formula(predicate, features);
             }
             Expr::Sum(..) => features.sum = true,

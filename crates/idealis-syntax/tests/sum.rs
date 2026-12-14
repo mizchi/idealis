@@ -81,3 +81,95 @@ fn the_bound_counts_every_atom_of_the_sort() {
         "{message}"
     );
 }
+
+fn integers(property: &str) -> Result<idealis_syntax::Model, String> {
+    idealis_syntax::parse(&format!(
+        "model Integers
+var x: one Nat
+init {{ x = 0 }}
+invariant P {{ {property} }}
+scope Int = 0..0
+"
+    ))
+    .map_err(|error| error.message)
+}
+
+fn assert_out_of_range(property: &str) {
+    match integers(property) {
+        Ok(_) => panic!("accepted {property}"),
+        Err(message) => assert!(
+            message.contains("may exceed the supported integer range"),
+            "{property}: {message}"
+        ),
+    }
+}
+
+#[test]
+fn an_explicit_sum_domain_counts_its_own_elements() {
+    // The scope has one integer, the domain two: both are added.
+    assert_out_of_range("sum(n: {1, 2} | 9223372036854775807) > 0");
+    integers("sum(n: {1} | 9223372036854775807) > 0").unwrap();
+    integers("sum(n: {1, 2} | 4611686018427387903) > 0").unwrap();
+    // A duplicate element is one binding.
+    integers("sum(n: {1, 1} | 9223372036854775807) > 0").unwrap();
+}
+
+#[test]
+fn a_binder_body_ranges_over_its_explicit_domain() {
+    let max = i64::MAX;
+    for property in [
+        format!("all n: {{{max}}} | n + 1 > n"),
+        format!("some n: {{{max}}} | n + 1 > n"),
+        format!("#select(n: {{{max}}} | n + 1 > n) = 1"),
+        format!("sum(n: {{{max}}} | n + 1) > 0"),
+        format!("all n: {{1, {max}}} | n + 1 > n"),
+        format!("all n: {{{max}}} + {{1}} | n + 1 > n"),
+        format!("all m: {{1}} | all n: {{{max}}} | n + m > n"),
+    ] {
+        assert_out_of_range(&property);
+    }
+    let below = i64::MAX - 1;
+    integers(&format!("all n: {{{below}}} | n + 1 > n")).unwrap();
+    integers(&format!("sum(n: {{{below}}} | n + 1) > 0")).unwrap();
+    // A sibling binder of the same name ranges over the scope again.
+    integers(&format!(
+        "(all n: {{{max}}} | n > 0) and (all n: Nat | n + 1 > n)"
+    ))
+    .unwrap();
+}
+
+#[test]
+fn a_binder_over_value_literals_ranges_over_their_integers() {
+    let property = |formula: &str| {
+        idealis_syntax::parse(&format!(
+            "model Values
+record Pair {{ a: Int, b: Int }}
+var pairs: set Pair
+init {{ no pairs }}
+invariant P {{ {formula} }}
+scope Int = 0..0
+"
+        ))
+        .map_err(|error| error.message)
+    };
+    let max = i64::MAX;
+    for formula in [
+        format!("all r: {{Pair {{ a: {max}, b: 0 }}}} | r.a + 1 > r.a"),
+        format!("all r: pairs + Pair {{ a: {max}, b: 0 }} | r.a + 1 > r.a"),
+        format!("sum(r: {{Pair {{ a: {max}, b: 0 }}}} | r.a + 1) > 0"),
+    ] {
+        match property(&formula) {
+            Ok(_) => panic!("accepted {formula}"),
+            Err(message) => assert!(
+                message.contains("may exceed the supported integer range"),
+                "{formula}: {message}"
+            ),
+        }
+    }
+    let below = i64::MAX - 1;
+    property(&format!(
+        "all r: {{Pair {{ a: {below}, b: 0 }}}} | r.a + 1 > r.a"
+    ))
+    .unwrap();
+    property("all r: pairs | r.a + 1 > r.a").unwrap();
+}

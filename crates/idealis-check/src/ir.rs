@@ -340,6 +340,10 @@ pub enum E {
     Select {
         var: String,
         sort: String,
+        /// The set expression bounding `var` (#242); absent: every atom of
+        /// `sort`. With a domain, the checker derives `sort` again.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        domain: Option<Box<E>>,
         predicate: Box<F>,
     },
     /// `sum(var: domain | body)` (plan 0166). The atom sort is the
@@ -551,11 +555,19 @@ pub enum F {
     All {
         var: String,
         sort: String,
+        /// The set expression bounding `var` (#242); absent: every atom of
+        /// `sort`. With a domain, the checker derives `sort` again.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        domain: Option<Box<E>>,
         body: Box<F>,
     },
     Exists {
         var: String,
         sort: String,
+        /// The set expression bounding `var` (#242); absent: every atom of
+        /// `sort`. With a domain, the checker derives `sort` again.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        domain: Option<Box<E>>,
         body: Box<F>,
     },
 }
@@ -595,11 +607,13 @@ fn expr(e: &Expr) -> Result<E, String> {
             then: Box::new(expr(yes)?),
             otherwise: Box::new(expr(no)?),
         },
-        Expr::Select(var, sort, predicate) => E::Select {
+        Expr::Select(var, sort, domain, predicate) => E::Select {
             var: var.clone(),
             sort: sort.clone(),
+            domain: domain.as_deref().map(expr).transpose()?.map(Box::new),
             predicate: Box::new(formula(predicate)?),
         },
+        Expr::SetLiteral(_) => unreachable!("set literals are removed by type checking"),
         Expr::Sum(var, _, domain, body) => E::Sum {
             var: var.clone(),
             domain: Box::new(expr(domain)?),
@@ -717,8 +731,14 @@ fn expr_back(e: &E) -> Expr {
         E::Select {
             var,
             sort,
+            domain,
             predicate,
-        } => Expr::Select(var.clone(), sort.clone(), Box::new(formula_back(predicate))),
+        } => Expr::Select(
+            var.clone(),
+            sort.clone(),
+            domain.as_deref().map(|domain| Box::new(expr_back(domain))),
+            Box::new(formula_back(predicate)),
+        ),
         E::Sum { var, domain, body } => Expr::Sum(
             var.clone(),
             String::new(),
@@ -879,11 +899,22 @@ fn formula(f: &Formula) -> Result<F, String> {
             left: Box::new(formula(l)?),
             right: Box::new(formula(r)?),
         },
-        Formula::Quantified(q, var, sort, body) => {
+        Formula::Quantified(q, var, sort, domain, body) => {
             let (var, sort, body) = (var.clone(), sort.clone(), Box::new(formula(body)?));
+            let domain = domain.as_deref().map(expr).transpose()?.map(Box::new);
             match q {
-                Quantifier::All => F::All { var, sort, body },
-                Quantifier::Some => F::Exists { var, sort, body },
+                Quantifier::All => F::All {
+                    var,
+                    sort,
+                    domain,
+                    body,
+                },
+                Quantifier::Some => F::Exists {
+                    var,
+                    sort,
+                    domain,
+                    body,
+                },
             }
         }
     })
@@ -916,16 +947,28 @@ fn formula_back(f: &F) -> Formula {
         F::Implies { left, right } => {
             Formula::Implies(Box::new(formula_back(left)), Box::new(formula_back(right)))
         }
-        F::All { var, sort, body } => Formula::Quantified(
+        F::All {
+            var,
+            sort,
+            domain,
+            body,
+        } => Formula::Quantified(
             Quantifier::All,
             var.clone(),
             sort.clone(),
+            domain.as_deref().map(|domain| Box::new(expr_back(domain))),
             Box::new(formula_back(body)),
         ),
-        F::Exists { var, sort, body } => Formula::Quantified(
+        F::Exists {
+            var,
+            sort,
+            domain,
+            body,
+        } => Formula::Quantified(
             Quantifier::Some,
             var.clone(),
             sort.clone(),
+            domain.as_deref().map(|domain| Box::new(expr_back(domain))),
             Box::new(formula_back(body)),
         ),
     }

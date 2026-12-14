@@ -217,3 +217,40 @@ fn a_name_bound_in_the_included_behavior_cannot_be_a_parameter() {
         "{message}"
     );
 }
+
+// A bounded quantifier (#242) in an included behavior: its domain names the
+// included parameter, so the argument must be substituted there too.
+#[test]
+fn an_include_substitutes_its_argument_into_a_binder_domain() {
+    let head = "model Domains
+enum Handler = A | B
+var reads: set Handler
+var picked: set Handler
+init { no reads, no picked }
+";
+    let tail = "scope Int = 0..2\n";
+    let including = format!(
+        "{head}behavior probe(h: Handler) {{
+  guard {{ all x: {{h}} | x not in reads }}
+  update {{ picked = select(y: {{h}} + reads | y not in picked) }}
+}}
+behavior trace(k: Handler) includes probe(k) {{
+  update {{ reads = reads + k }}
+}}
+{tail}"
+    );
+    let expanded = format!(
+        "{head}behavior trace(k: Handler) {{
+  guard {{ all x: {{k}} | x not in reads }}
+  update {{
+    picked = select(y: {{k}} + reads | y not in picked)
+    reads = reads + k
+  }}
+}}
+{tail}"
+    );
+    assert_eq!(
+        format!("{:?}", parse(&including)),
+        format!("{:?}", parse(&expanded))
+    );
+}

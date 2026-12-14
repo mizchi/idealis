@@ -760,3 +760,133 @@ fn unclosed_record_declarations_are_rejected_in_linear_time() {
     let (code, stdout, stderr) = run_within(&[path.to_str().unwrap()], Duration::from_secs(3));
     assert_eq!(code, Some(2), "{stdout}{stderr}");
 }
+
+// #240: a shared member inside a pair takes its enum from the relation.
+
+#[test]
+fn a_shared_member_on_the_right_of_override_takes_the_relation_target() {
+    let path = write(
+        "shared-override-pair",
+        "model SharedMemberArrow\n\
+         enum Handler = H1 | H2\n\
+         enum Action = Read | Decide\n\
+         enum Phase = Start | Decide | Done\n\
+         var pc: Handler -> one Phase\n\
+         init { pc = Handler -> Start }\n\
+         behavior read(h: Handler) {\n\
+           guard { h.pc = Start }\n\
+           update { pc = pc ++ h -> Decide }\n\
+         }\n\
+         reachable Deciding { some h: Handler | h.pc = Decide }\n\
+         invariant NeverDone { all h: Handler | h.pc != Done }\n",
+    );
+    assert_verdicts(&path, &[("Deciding", "reachable"), ("NeverDone", "holds")]);
+}
+
+#[test]
+fn a_shared_member_in_a_pair_added_to_compared_with_or_removed_from_a_relation() {
+    let path = write(
+        "shared-union-pair",
+        "model SharedMemberPairs\n\
+         enum Handler = H1 | H2\n\
+         enum Action = Read | Decide\n\
+         enum Phase = Start | Decide | Done\n\
+         var seen: Handler -> set Phase\n\
+         init { no seen }\n\
+         behavior see(h: Handler) { update { seen = seen + (h -> Decide) } }\n\
+         behavior forget(h: Handler) {\n\
+           guard { (h -> Decide) in seen }\n\
+           update { seen = seen - (h -> Decide) }\n\
+         }\n\
+         reachable Seen { some h: Handler | Decide in h.seen }\n\
+         reachable SeenFirst { H1 -> Decide in seen }\n\
+         invariant OnlyDecide { all h: Handler | h.seen in Decide }\n",
+    );
+    assert_verdicts(
+        &path,
+        &[
+            ("Seen", "reachable"),
+            ("SeenFirst", "reachable"),
+            ("OnlyDecide", "holds"),
+        ],
+    );
+}
+
+// #241: steps and action are keywords only where the grammar needs them.
+
+#[test]
+fn steps_names_a_top_level_variable() {
+    let path = write(
+        "steps-variable",
+        "model StepsName\n\
+         var steps: one Nat\n\
+         init { steps = 0 }\n\
+         behavior tick() { guard { steps < 2 } update { steps = steps + 1 } }\n\
+         invariant Bounded { steps <= 2 }\n\
+         invariant NeverTwo expect violated { steps < 2 }\n\
+         reachable Two { steps = 2 }\n\
+         scope Int = 0..2, steps = 3\n",
+    );
+    assert_verdicts(
+        &path,
+        &[
+            ("Bounded", "holds"),
+            ("NeverTwo", "violated"),
+            ("Two", "reachable"),
+        ],
+    );
+}
+
+#[test]
+fn every_checker_answers_variables_named_steps_and_action() {
+    let path = write(
+        "steps-action-all",
+        "model M\n\
+         enum S = A | B\n\
+         var steps: one S\n\
+         var action: one S\n\
+         init { steps = A and action = A }\n\
+         behavior go() { update { steps = B } }\n\
+         reachable Bs { steps = B }\n\
+         invariant Act { action = A }\n\
+         scope steps = 3\n",
+    );
+    let stdout = assert_verdicts(&path, &[("Bs", "reachable"), ("Act", "holds")]);
+    let answers = answers(&stdout, "Bs");
+    for checker in ["rprob", "sat"] {
+        assert!(
+            answers.contains(&(checker.into(), "reachable".into())),
+            "{answers:?}"
+        );
+    }
+}
+
+#[test]
+fn action_names_a_record_field() {
+    let path = write(
+        "action-field",
+        "model ReservedFieldAction\n\
+         enum Kind = Read | Decide\n\
+         record Event { action: Kind }\n\
+         var e: lone Event\n\
+         init { no e }\n\
+         behavior record_it(k: Kind) { update { e = Event { action: k } } }\n\
+         reachable Decided { some e and e.action = Decide }\n\
+         invariant Kinds { no e or e.action = Read or e.action = Decide }\n",
+    );
+    assert_verdicts(&path, &[("Decided", "reachable"), ("Kinds", "holds")]);
+}
+
+#[test]
+fn a_sort_named_steps_is_refused_because_scope_steps_means_the_step_bound() {
+    let path = write(
+        "steps-sig",
+        "model M\n\
+         sig steps\n\
+         var s: set steps\n\
+         init { no s }\n",
+    );
+    let message = parse_error(&path);
+    assert!(message.contains("steps"), "{message}");
+    assert!(message.contains("scope"), "{message}");
+}
