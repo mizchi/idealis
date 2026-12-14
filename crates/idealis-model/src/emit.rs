@@ -455,6 +455,10 @@ pub fn alloy_supports(model: &Model) -> Result<(), String> {
     if !(1..=ALLOY_MAX_STEPS).contains(&alloy_steps(model)) {
         return Err(format!("Alloy steps must be in 1..={ALLOY_MAX_STEPS}"));
     }
+    // Before the integer scope: `max` and `min` of counts need none.
+    if let Some(reason) = alloy_unlowered_integers(model) {
+        return Err(reason.into());
+    }
     if model.scope.ints.is_some() {
         return Err("integer values: Alloy integers wrap at their bit width".into());
     }
@@ -485,6 +489,95 @@ pub fn alloy_supports(model: &Model) -> Result<(), String> {
         ));
     }
     Ok(())
+}
+
+/// Why the Alloy lowering cannot write one of the model's integer
+/// expressions (#267), if it cannot.
+fn alloy_unlowered_integers(model: &Model) -> Option<&'static str> {
+    fn formula(value: &Formula) -> Option<&'static str> {
+        match value {
+            Formula::Compare(_, left, right) => expression(left).or_else(|| expression(right)),
+            Formula::Ints(_, left, right) => {
+                [left, right].into_iter().find_map(|side| match side {
+                    Int::Count(value) | Int::Value(value) | Int::LocatedValue(value, _) => {
+                        expression(value)
+                    }
+                    Int::Literal(_) => None,
+                })
+            }
+            Formula::Mult(_, value) | Formula::Empty(value) | Formula::HasTag(value, _) => {
+                expression(value)
+            }
+            Formula::Not(inner) => formula(inner),
+            Formula::And(parts) => parts.iter().find_map(formula),
+            Formula::Or(left, right) | Formula::Implies(left, right) => {
+                formula(left).or_else(|| formula(right))
+            }
+            Formula::Quantified(_, _, _, domain, body) => domain
+                .as_deref()
+                .and_then(expression)
+                .or_else(|| formula(body)),
+        }
+    }
+    fn expression(value: &Expr) -> Option<&'static str> {
+        match value {
+            Expr::Extremum(..) => Some("max and min have no Alloy lowering"),
+            Expr::Range(..) => Some("integer ranges have no Alloy lowering"),
+            Expr::Name(_) | Expr::None | Expr::Literal(_) | Expr::Variant(_, None) => None,
+            Expr::SetLiteral(values)
+            | Expr::Record(_, values)
+            | Expr::Sequence(_, values)
+            | Expr::Call(_, values) => values.iter().find_map(expression),
+            Expr::If(condition, yes, no) => formula(condition)
+                .or_else(|| expression(yes))
+                .or_else(|| expression(no)),
+            Expr::Select(_, _, domain, predicate) => domain
+                .as_deref()
+                .and_then(expression)
+                .or_else(|| formula(predicate)),
+            Expr::Sum(_, _, domain, body) => expression(domain).or_else(|| expression(body)),
+            Expr::Binary(_, left, right)
+            | Expr::Arith(_, left, right)
+            | Expr::Append(left, right)
+            | Expr::Take(left, right)
+            | Expr::RemoveAt(left, right)
+            | Expr::RemoveAll(left, right)
+            | Expr::ReachableFrom(left, right)
+            | Expr::Index(left, right) => expression(left).or_else(|| expression(right)),
+            Expr::Count(inner)
+            | Expr::Field(inner, _)
+            | Expr::Tail(inner)
+            | Expr::Keys(inner)
+            | Expr::Closure(inner)
+            | Expr::Length(inner)
+            | Expr::Elements(inner)
+            | Expr::Variant(_, Some(inner))
+            | Expr::Payload(inner, _)
+            | Expr::At(_, inner) => expression(inner),
+        }
+    }
+    model
+        .facts
+        .iter()
+        .chain(&model.init)
+        .chain(model.checks.iter().map(|check| &check.formula))
+        .chain(model.transitions.iter().map(|check| &check.formula))
+        .chain(
+            model
+                .temporal
+                .iter()
+                .flat_map(|check| std::iter::once(&check.formula).chain(&check.trigger)),
+        )
+        .chain(model.actions.iter().flat_map(|action| &action.guards))
+        .find_map(formula)
+        .or_else(|| {
+            model
+                .actions
+                .iter()
+                .flat_map(|action| &action.assignments)
+                .chain(&model.derivations)
+                .find_map(|(_, value)| expression(value))
+        })
 }
 
 /// Whether the Alloy lowering can also emit the model's transition checks.

@@ -154,6 +154,19 @@ const QUESTIONS: &[&str] = &[
     "Declarations",
 ];
 
+/// SAT refuses both models, but for the first construct it meets: a range
+/// sort's `max` and the enum's integer index give different reasons, so only
+/// whether it refuses is compared.
+fn compared(lines: Vec<String>) -> Vec<String> {
+    lines
+        .into_iter()
+        .map(|line| match line.strip_prefix("sat unsupported: ") {
+            Some(_) => "sat unsupported".to_owned(),
+            None => line,
+        })
+        .collect()
+}
+
 /// Every question of each config answers like the enum model of the same
 /// size, and reference, explicit and rprob answer each of them, definitely
 /// when `definite` (a broken declaration leaves the other checks unknown).
@@ -162,10 +175,10 @@ fn assert_matches_enum(name: &str, range: &str, enums: [&str; 2], definite: bool
     for (config, hand) in ["two", "three"].into_iter().zip(enums) {
         let hand = report(&write(&format!("{name}-{config}"), hand));
         for question in QUESTIONS {
-            let observed = outcomes(&range, config, question);
+            let observed = compared(outcomes(&range, config, question));
             assert_eq!(
                 observed,
-                outcomes(&hand, "", question),
+                compared(outcomes(&hand, "", question)),
                 "{config} {question}"
             );
             for checker in ["reference", "explicit", "rprob"] {
