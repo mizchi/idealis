@@ -358,6 +358,31 @@ transition FetchReducesOutstandingDependencies on fetch {
 
 `idealis-check witness-step examples/model-patterns/subscriptions/partition-repair.ideal plan 'some after(missing)'` で、復旧計画を作った直後に不足行がある経路を探せる。`observation-pair` の観測・区別・通知条件でも導出名を使える。[通知を照合する例](../idealis-check/README.md#finding-a-pair-of-indistinguishable-snapshots)
 
+引数を取る `derive 名前(引数: 型, …) = 式` は、呼び出しごとに実引数を引数の位置に置いた式になる（TLA+ の `Clamp(x, lo, hi) == …`）。ガード・更新・性質と、後に宣言した `derive` の本体から `clamp(target + n, 0, 4)` のように呼べる。本体が `bool { … }` の導出は条件として書ける（`guard { no unpaid(m) }` と同じく `guard { mixed(m) }`）。検査済みモデルと JSON IR には呼び出しが残らないので、どの検査器も手で書き下したモデルと同じ判定を返す。[3つの例と書き下した版](../../fixtures/derive-params/select.ideal)
+
+```text
+derive clamp(x: Int, lo: Int, hi: Int) =
+  if { x < lo } then lo else (if { x > hi } then hi else x)
+derive unpaid(m: Month) =
+  select(k: Month | k in m.before and k in published and k not in paid)
+derive mixed(m: Month) = bool { some unpaid(m), some (m.before & paid) }
+
+behavior raise(n: Int) {
+  guard { n > 0, n < 3 }
+  update { target = clamp(target + n, 0, 4) }
+}
+reachable Mixed { some m: Month | mixed(m) }
+```
+
+| 書くもの             | 意味                                                                                                                                                                                  |
+| -------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `x: Int`・`m: Month` | 引数の型は操作の引数と同じく sort・enum・`Int`・`Nat`。実引数は値1つで、型が合わなければ型エラー。`Int` と `Nat` の引数には `scope Int` が要る                                        |
+| `s: set Slot`        | 集合を渡す引数。実引数はその sort の集合                                                                                                                                              |
+| 本体で読める名前     | 引数とモデルの名前だけ。呼び出し側の操作の引数・量化変数・`let` は読めない（`unknown name`）                                                                                          |
+| 呼び出しの順序       | 本体から呼べるのは先に宣言した `derive` だけ。自分自身を呼ぶと `cannot be recursive`、後の宣言を呼ぶと `declared after it` のエラー。操作と性質からはどこで宣言した `derive` も呼べる |
+| 束縛の衝突           | 本体が量化や `select` で束縛する名前を実引数が読むと `rename one` のエラー。呼び出し側の量化変数と名前が重なるだけなら、本体の変数の名前を付け替える                                  |
+| 使えない場所         | `config` の固定と、`witness-step`・`observation-pair` の述語。本体の `if` と実引数の `if` は `branches` の分岐に出ない                                                                |
+
 ## 性質の選び方
 
 | 知りたいこと                                       | 宣言                                                                                                  |

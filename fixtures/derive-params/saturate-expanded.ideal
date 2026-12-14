@@ -1,0 +1,22 @@
+// saturate.ideal with every call of sat written out by hand.
+model Retries
+var tries: one Int
+var errors: one Int
+init { tries = 0, errors = 0 }
+
+behavior retry() {
+  guard { (if { tries < 3 } then tries + 1 else tries) != tries }
+  update { tries = if { tries < 3 } then tries + 1 else tries }
+}
+behavior fail() {
+  guard { tries > 0 }
+  update { errors = if { errors < tries } then errors + 1 else errors }
+}
+
+invariant Bounded { tries <= 3, errors <= 3 }
+invariant ErrorsWithinTries { errors <= tries }
+reachable Saturated { tries = 3, errors = 3 }
+invariant NeverSaturated expect violated {
+  (if { errors < 3 } then errors + 1 else errors) != errors
+}
+scope Int = 0..4

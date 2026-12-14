@@ -178,7 +178,8 @@ impl QuintLike<'_> {
             | Expr::Index(..)
             | Expr::Variant(..)
             | Expr::Payload(..)
-            | Expr::SetLiteral(_) => false,
+            | Expr::SetLiteral(_)
+            | Expr::Call(..) => false,
         }
     }
     /// A set-valued expression; a single atom is written `Set(x)`.
@@ -191,6 +192,7 @@ impl QuintLike<'_> {
     fn expression(&mut self, expression: &Expr) -> String {
         match expression {
             Expr::SetLiteral(_) => unreachable!("set literals are removed by type checking"),
+            Expr::Call(..) => unreachable!("calls are removed by type checking"),
             Expr::Select(variable, sort, domain, predicate) => {
                 let domain = match domain {
                     Some(domain) => self.set(domain),
