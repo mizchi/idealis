@@ -27,7 +27,7 @@
 - [x] 答え: 成り立つ・破れる・到達できる・到達できない・空・未確定・エラーと範囲、破れる・到達できるときの最短の深さ。boundedの成り立つ・到達できない、予算切れ、エラーをcompleteの答えとして扱わない（0101）。
 - [x] 選び方: `auto`はcompleteで答える最初の検査器、名前の指定、`all`は全検査器と食い違いの報告。boundedの否定の答えは、bound以上の深さの反例とは食い違わない（0101）。
 - [x] `check_with` は Rust ホストが渡した検査器を使い、宣言した探索範囲と問いの種類を照合する。有界探索の答えは各検査器の範囲で比較する。[回帰試験](tests/checker_registry.rs)
-- [x] 検査器間の一致（#286）: `examples/` と `fixtures/` のすべての `.ideal` と、固定 seed の乱数モデル300件で、各検査器を問いごとに別々に実行し、complete の答えどうしの判定と深さ、`bounded`（`steps: k`）の否定と深さ k 以下の反例、bounded の反例と complete の否定を照合する。panic は失敗、`unknown`・対応外・エラーは一致に数えない。reference と rprob の経路、explicit と rprob の時相の循環は `checker-verify` と同じ検証で再生する。未解決の issue の既知の違反は issue 番号付きの一覧に載せ、消えたら一覧から外すまで失敗する。#287 のモデルは除外を明記する。[一致の試験](tests/agreement/main.rs)
+- [x] 検査器間の一致（#286）: `examples/` と `fixtures/` のすべての `.ideal` と、固定 seed の乱数モデル300件で、各検査器を問いごとに別々に実行し、complete の答えどうしの判定と深さ、`bounded`（`steps: k`）の否定と深さ k 以下の反例、bounded の反例と complete の否定を照合する。`deadlock` の問いは complete の答えどうしが一致し、`steps` の範囲で答えない（#274）。panic は失敗、`unknown`・対応外・エラーと時間切れで残った問いは一致に数えない。reference と rprob の経路、explicit と rprob の時相の循環は `checker-verify` と同じ検証で再生する。未解決の issue の既知の違反は issue 番号付きの一覧に載せ、消えたら一覧から外すまで失敗する。#287 のモデルは除外を明記する。[一致の試験](tests/agreement/main.rs)
 - [x] `idealis-check capabilities MODEL` は検査器の対応範囲と rprob の経路・循環の探索可否を問いごとに出す。組み込み診断の `witness MODEL Scope` と rprob の対応可否は `scopeWitness` に出す。判定には実行時と同じ対応検査を使い、到達状態は探索しない。[CLI の回帰試験](tests/capabilities.rs)
 - [x] `checker-request` と `checker-verify` は外部検査器と IR・判定・経路を交換する。有限の到達・違反に加え、時相の循環反例を再生し、閉路・公平性・進行性を照合する。[回帰試験](tests/external_checker.rs)
 - [x] `--question NAME --expect VERDICT` は通常の JSON に加えて CI 用の終了コードを返す。有界の不成立証拠と完全探索が必要な判定を区別し、未確定を成功にしない。[回帰試験](tests/expectations.rs)

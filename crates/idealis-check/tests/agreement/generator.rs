@@ -286,6 +286,20 @@ impl Generated {
                 ),
             });
         }
+        // Drawn last so the properties above stay what each seed gave
+        // before deadlock properties existed (#274).
+        if random.chance(25) {
+            let unless = if random.chance(60) {
+                format!(" unless {{ {} }}", context.condition(&mut random))
+            } else {
+                String::new()
+            };
+            properties.push(Property {
+                action: None,
+                name: "Stuck0".into(),
+                text: format!("deadlock Stuck0{unless}"),
+            });
+        }
         model.properties = properties;
         model
     }

@@ -84,6 +84,7 @@ fn kind_name(kind: Kind) -> &'static str {
         Kind::Transition => "transition",
         Kind::Invariant => "invariant",
         Kind::Reachable => "reachable",
+        Kind::Deadlock => "deadlock",
     }
 }
 
@@ -249,7 +250,7 @@ pub fn question(
     let started = Instant::now();
     let temporal = question.kind == Kind::Temporal;
     let replies = answers(model, &question.name);
-    let mut violations = rules::violations(&replies);
+    let mut violations = rules::violations(&replies, question.kind == Kind::Deadlock);
     let mut replays = Vec::new();
     for answer in replies
         .iter()

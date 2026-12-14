@@ -65,6 +65,9 @@ pub enum Rule {
     BoundedNegative,
     /// A bounded witness beside a complete holds/unreachable/empty.
     BoundedWitness,
+    /// A deadlock question answered within a `steps` bound: the states of
+    /// the last level are not expanded, so a bound cannot answer it (#274).
+    BoundedDeadlock,
     /// A checker panicked.
     Panic,
     /// A counterexample does not replay in the reference checker.
@@ -81,10 +84,22 @@ pub struct Violation {
     pub detail: String,
 }
 
-/// Every rule the answers to one question break.
-pub fn violations(replies: &[Reply]) -> Vec<Violation> {
+/// Every rule the answers to one question break; `deadlock` marks a
+/// `deadlock` property.
+pub fn violations(replies: &[Reply], deadlock: bool) -> Vec<Violation> {
     let mut found = Vec::new();
     for reply in replies {
+        if deadlock
+            && reply.verdict.decided()
+            && let Cover::Bounded(steps) = reply.coverage
+        {
+            found.push(Violation {
+                rule: Rule::BoundedDeadlock,
+                checker: reply.checker.clone(),
+                other: None,
+                detail: format!("{:?} bounded steps {steps}", reply.verdict),
+            });
+        }
         if reply.verdict == Verdict::Panic {
             found.push(Violation {
                 rule: Rule::Panic,
@@ -178,7 +193,10 @@ mod tests {
     }
 
     fn rules(replies: &[Reply]) -> Vec<Rule> {
-        violations(replies).into_iter().map(|v| v.rule).collect()
+        violations(replies, false)
+            .into_iter()
+            .map(|v| v.rule)
+            .collect()
     }
 
     use Cover::{Bounded, Complete};
@@ -210,7 +228,7 @@ mod tests {
             reply("sat", Holds, Bounded(3), None),
             reply("reference", Violated, Complete, Some(3)),
         ];
-        let found = violations(&at_bound);
+        let found = violations(&at_bound, false);
         assert_eq!(found.len(), 1);
         assert_eq!(found[0].rule, Rule::BoundedNegative);
         assert_eq!(found[0].checker, "sat");
@@ -249,5 +267,28 @@ mod tests {
         assert_eq!(decided(&replies), 1);
         let panicked = [reply("rprob", Panic, Cover::None, None)];
         assert_eq!(rules(&panicked), [Rule::Panic]);
+    }
+
+    #[test]
+    fn a_deadlock_question_is_never_answered_within_a_bound_and_complete_answers_agree() {
+        let bounded = [
+            reply("reference", Holds, Bounded(3), None),
+            reply("rprob", Holds, Complete, None),
+        ];
+        assert!(violations(&bounded, false).is_empty());
+        let found: Vec<Rule> = violations(&bounded, true)
+            .into_iter()
+            .map(|v| v.rule)
+            .collect();
+        assert_eq!(found, [Rule::BoundedDeadlock]);
+        let complete = [
+            reply("reference", Violated, Complete, Some(2)),
+            reply("rprob", Holds, Complete, None),
+        ];
+        let found: Vec<Rule> = violations(&complete, true)
+            .into_iter()
+            .map(|v| v.rule)
+            .collect();
+        assert_eq!(found, [Rule::CompleteVerdict]);
     }
 }
