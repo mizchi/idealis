@@ -794,6 +794,32 @@ impl<'m> Compiler<'m> {
             compiler.sorts.insert("Int", atoms);
             compiler.sorts.insert("Nat", naturals);
         }
+        // A range sort's atoms are the scope's integer bits from its first
+        // to its last integer, refined like a data type so that storing
+        // another integer breaks the declaration (#271). Its integers need
+        // bits, so the range lies in the scope.
+        for range in &model.ranges {
+            let (low, high) = model
+                .range_bounds(&range.name)
+                .expect("a checked model fixes its range ends");
+            let integers = compiler
+                .integers
+                .filter(|integers| {
+                    low > high
+                        || integers.bit(low).is_some() && integers.bit(high).is_some()
+                })
+                .ok_or_else(|| {
+                    Unsupported::new(format!(
+                        "sig {} = {low}..{high} leaves the scope Int: rprob stores integers as bits of the scope",
+                        range.name
+                    ))
+                })?;
+            let atoms: Vec<u64> = (low..=high)
+                .filter_map(|value| integers.bit(value))
+                .collect();
+            compiler.sorts.insert(&range.name, atoms.clone());
+            compiler.refined.insert(&range.name, atoms.into());
+        }
         for ty in model
             .value_types_in_dependency_order()
             .map_err(|error| Unsupported::new(error.message))?
@@ -1470,11 +1496,23 @@ impl<'m> Compiler<'m> {
                             .get(sig.as_str())
                             .cloned()
                             .map(bits::Refinement::Ordinals),
+                        range: false,
                     });
                 }
                 let tuples = self.sort(sig)?.to_vec();
-                let integer_mask = matches!(sig.as_str(), "Int" | "Nat")
-                    .then(|| tuples.iter().fold(0, |mask, bit| mask | bit));
+                let range = self.model.range(sig).is_some();
+                // A range sort's integers lie in the scope: an integer of the
+                // scope outside the range breaks the refinement (#271).
+                let integer_mask = if range {
+                    Some(
+                        self.sort(idealis_syntax::INT)?
+                            .iter()
+                            .fold(0, |mask, bit| mask | bit),
+                    )
+                } else {
+                    matches!(sig.as_str(), "Int" | "Nat")
+                        .then(|| tuples.iter().fold(0, |mask, bit| mask | bit))
+                };
                 let valid_bits = self
                     .refined
                     .contains_key(sig.as_str())
@@ -1487,6 +1525,7 @@ impl<'m> Compiler<'m> {
                     tuples,
                     integer_mask,
                     ordinal_count: None,
+                    range,
                 }
             }
             Shape::Binary { from, to, mult } => {
@@ -1511,9 +1550,18 @@ impl<'m> Compiler<'m> {
                         tuples: Vec::new(),
                         integer_mask: None,
                         ordinal_count: None,
+                        range: false,
                     });
                 }
                 let numeric = matches!(to.as_str(), "Int" | "Nat");
+                let range = self.model.range(to).is_some();
+                // Every integer of the scope has a column, so that a stored
+                // integer outside the range reaches the refinement (#271).
+                let columns = if range {
+                    self.sort(idealis_syntax::INT)?.to_vec()
+                } else {
+                    Vec::new()
+                };
                 let from = self.sort(from)?;
                 let refined = self.refined.contains_key(to.as_str());
                 let to = self.sort(to)?;
@@ -1527,6 +1575,9 @@ impl<'m> Compiler<'m> {
                             let bit = layout.insert(row, column)?;
                             tuples.push(bit);
                             mask |= bit;
+                        }
+                        for &column in &columns {
+                            layout.insert(row, column)?;
                         }
                         rows.push(mask);
                     }
@@ -1552,8 +1603,23 @@ impl<'m> Compiler<'m> {
                         "a function's candidate count exceeds the index range",
                     ));
                 }
-                let integer_mask =
-                    numeric.then(|| tuples.iter().fold(0, |mask, tuple| mask | tuple));
+                let integer_mask = if let Some(layout) = self.sparse.as_ref().filter(|_| range) {
+                    let mut layout = layout.borrow_mut();
+                    let mut mask = 0;
+                    for &row in from {
+                        for &column in &columns {
+                            mask |= layout.insert(row, column)?;
+                        }
+                    }
+                    Some(mask)
+                } else if range {
+                    let integers = columns.iter().fold(0, |mask, bit| mask | bit);
+                    Some(from.iter().fold(0, |mask, row| {
+                        mask | integers << (bits::ROW * row.trailing_zeros() as usize)
+                    }))
+                } else {
+                    numeric.then(|| tuples.iter().fold(0, |mask, tuple| mask | tuple))
+                };
                 let valid_bits = refined.then(|| tuples.iter().fold(0, |mask, tuple| mask | tuple));
                 bits::Domain {
                     mult: *mult,
@@ -1563,6 +1629,7 @@ impl<'m> Compiler<'m> {
                     tuples,
                     integer_mask,
                     ordinal_count: None,
+                    range,
                 }
             }
         };
@@ -2483,7 +2550,7 @@ impl<'m> Compiler<'m> {
                 {
                     Number::Literal(integers.decode(*bit))
                 } else if self.numeric_slots.contains(name.as_str())
-                    || matches!(bound.get(name), Some(Binding::Parameter { sort, .. }) if matches!(sort.as_str(), "Int" | "Nat"))
+                    || matches!(bound.get(name), Some(Binding::Parameter { sort, .. }) if self.model.is_integer_sort(sort))
                 {
                     Number::Stored(Box::new(self.term(expr, bound, after)?.1), integers)
                 } else {
@@ -2755,7 +2822,7 @@ impl<'m> Compiler<'m> {
         sort: &str,
         domain: Option<&Expr>,
     ) -> Result<(), Unsupported> {
-        if matches!(sort, "Int" | "Nat")
+        if self.model.is_integer_sort(sort)
             && let Some(domain) = domain
             && self.computed_integers(domain)
         {
@@ -3341,6 +3408,13 @@ fn lower_impl<'a, const TRACE: bool>(
         }
         if domain.integer_mask.is_some() {
             if let Shape::Binary { to, .. } = &relation.shape {
+                // The scope's integers, so that a computed row outside a
+                // range sort reaches the refinement as a broken declaration.
+                let to = if model.range(to).is_some() {
+                    idealis_syntax::INT
+                } else {
+                    to.as_str()
+                };
                 let columns = compiler.sort(to)?.iter().fold(0, |mask, bit| mask | bit);
                 compiler.numeric_rows.insert(&relation.name, columns);
             } else {

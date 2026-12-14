@@ -49,6 +49,10 @@ impl QuintLike<'_> {
         for (name, members) in &model.enums {
             out.push_str(&format!("  type {name} = {}\n", members.join(" | ")));
         }
+        for range in &model.ranges {
+            let (low, high) = (self.expression(&range.low), self.expression(&range.high));
+            out.push_str(&format!("  type {} = {low}.to({high})\n", range.name));
+        }
         // A union of sorts, not a tagged sum: `+` as for sets (plan 0100).
         for (name, children) in &model.sums {
             out.push_str(&format!("  type {name} = {}\n", children.join(" + ")));

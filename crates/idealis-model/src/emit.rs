@@ -1160,6 +1160,15 @@ impl Tla<'_> {
                 out.push_str(&format!("s_{NAT} == {}..{high}\n", low.max(0)));
             }
         }
+        // A range sort is the TLA+ interval itself (#271). It is a sort like
+        // a signature's, so T_r tests a relation over it against its domain
+        // and a stored integer outside it breaks the declaration.
+        for range in &model.ranges {
+            let (low, high) = model
+                .range_bounds(&range.name)
+                .expect("a checked model fixes its range ends");
+            out.push_str(&format!("s_{} == {low}..{high}\n", range.name));
+        }
         use idealis_syntax::ValueType;
         // s_ sorts constrain enumeration and declarations; u_ sorts retain
         // just the integer scope for diagnostics on the attempted successor.
