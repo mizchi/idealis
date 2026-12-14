@@ -250,7 +250,7 @@ impl Encoding<'_> {
         } else if let Some((_, members)) = self.model.enums.iter().find(|(name, _)| name == sort) {
             json!(members[0])
         } else if self.model.sigs.iter().any(|name| name == sort) {
-            json!(format!("{sort}0"))
+            json!(self.model.sig_atom_names(sort)[0])
         } else {
             return Err(format!("unknown SMT value sort {sort}"));
         };

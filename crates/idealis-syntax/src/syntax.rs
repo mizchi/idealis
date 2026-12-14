@@ -229,6 +229,12 @@ pub enum Formula {
     /// it (`None`: every atom of the sort; #242), and the body.
     Quantified(Quantifier, String, String, Option<Box<Expr>>, Box<Formula>),
 }
+impl Formula {
+    /// `false`: the negated empty conjunction.
+    pub fn falsum() -> Self {
+        Self::Not(Box::new(Self::And(Vec::new())))
+    }
+}
 #[derive(Clone, Debug)]
 pub struct Action {
     pub name: String,
@@ -277,6 +283,10 @@ pub enum CheckKind {
     Invariant,
     /// Holds in some reachable state.
     Reachable,
+    /// `deadlock Name unless { … }` (issue #272): every reachable state
+    /// either enables some behavior, under the guards alone, or satisfies
+    /// the check's formula, the `unless` condition (`false` without one).
+    Deadlock,
 }
 /// The verdict a property is expected to have: `invariant X expect violated`
 /// (plan 0164). Without `expect`, invariants, transitions and temporal
@@ -316,8 +326,17 @@ pub struct Check {
 #[derive(Clone, Debug)]
 pub struct TransitionCheck {
     pub name: String,
-    pub action: Option<String>,
+    /// The actions whose steps the formula judges; every step when empty.
+    /// `on b` for a behavior with alternatives (#275) names each of them.
+    pub actions: Vec<String>,
     pub formula: Formula,
+}
+
+impl TransitionCheck {
+    /// Whether a step of `action` is judged.
+    pub fn judges(&self, action: &str) -> bool {
+        self.actions.is_empty() || self.actions.iter().any(|name| name == action)
+    }
 }
 
 /// A temporal obligation over fair executions of the initial transition system.
@@ -435,6 +454,10 @@ pub struct Config {
 pub struct Model {
     pub name: String,
     pub sigs: Vec<String>,
+    /// `sig Handler { H1, H2 }` (#276): the named members of a sig, by sig.
+    /// They are its first atoms, in order, named by `sig_atom_names`; the scope
+    /// counts them, and a sig with no scope has exactly these atoms.
+    pub sig_members: BTreeMap<String, Vec<String>>,
     /// Glossary text keyed by the entity's checked sort name.
     pub entity_definitions: BTreeMap<String, String>,
     /// Translated glossary text keyed by sort name and normalized language tag.
@@ -540,7 +563,7 @@ impl Model {
         }
         if let Some(check) = self.checks.iter().find(|check| check.name == name) {
             return Some(match check.kind {
-                CheckKind::Invariant => Expectation::Holds,
+                CheckKind::Invariant | CheckKind::Deadlock => Expectation::Holds,
                 CheckKind::Reachable => Expectation::Reachable,
             });
         }
@@ -570,12 +593,48 @@ impl Model {
             None
         }
     }
-    /// The enum a member name belongs to.
+    /// The enum, or the sig with named members, a member name belongs to.
     pub fn member(&self, name: &str) -> Option<&str> {
         self.enums
             .iter()
             .find(|(_, members)| members.iter().any(|member| member == name))
             .map(|(enumeration, _)| enumeration.as_str())
+            .or_else(|| self.sig_member(name).map(|(sig, _)| sig))
+    }
+    /// The sig a named member belongs to and its atom's index (#276).
+    pub fn sig_member(&self, name: &str) -> Option<(&str, usize)> {
+        self.sig_members.iter().find_map(|(sig, members)| {
+            members
+                .iter()
+                .position(|member| member == name)
+                .map(|index| (sig.as_str(), index))
+        })
+    }
+    /// The names of a sig's atoms, in the order every checker numbers them
+    /// (#276): its named members, then `{sig}{n}` for each unnamed atom with
+    /// the smallest `n` from 0 whose name no sig's named member takes
+    /// (`sig H { H1 }` in scope 3 has `H1`, `H0`, `H2`).
+    pub fn sig_atom_names(&self, sig: &str) -> Vec<String> {
+        let named = self.sig_members.get(sig).map_or(&[][..], Vec::as_slice);
+        let taken = |name: &str| self.sig_members.values().flatten().any(|m| m == name);
+        let mut names = named.to_vec();
+        let mut next = 0;
+        while names.len() < self.scope.sizes[sig] {
+            let name = format!("{sig}{next}");
+            next += 1;
+            if !taken(&name) {
+                names.push(name);
+            }
+        }
+        names.truncate(self.scope.sizes[sig]);
+        names
+    }
+    /// A sig with named members and no size in `scope` gets exactly its
+    /// named members (#276).
+    pub fn scope_named_members(&self, scope: &mut Scope) {
+        for (sig, members) in &self.sig_members {
+            scope.sizes.entry(sig.clone()).or_insert(members.len());
+        }
     }
     /// The sum sort a signature or enum belongs to.
     pub fn parent(&self, sort: &str) -> Option<&str> {
@@ -879,6 +938,7 @@ const DECLARATION_STARTS: &[&str] = &[
     "transition",
     "invariant",
     "reachable",
+    "deadlock",
     "scope",
     "config",
 ];
@@ -1184,6 +1244,9 @@ struct Locations {
     /// `includes` clauses by including behavior (issue #247), expanded after
     /// type checking.
     includes: BTreeMap<String, Vec<Include>>,
+    /// `when { … } includes …` alternatives by behavior (#275), expanded
+    /// with the includes.
+    alternatives: BTreeMap<String, Vec<Alternative>>,
     /// The parameters of each `derive` with parameters (#266); the body is
     /// among the model's derivations until type checking expands its calls.
     operators: BTreeMap<String, Vec<OperatorParam>>,
@@ -1204,10 +1267,20 @@ struct OperatorParam {
     set: bool,
 }
 
-/// `includes a(x, y)`: the behavior, its arguments, and the source offset.
+/// `includes a(x, e)`: the behavior, its arguments, and the source offset.
+/// An argument is an expression of one value (#275), type checked in the
+/// including behavior before the expansion substitutes it.
 struct Include {
     behavior: String,
-    arguments: Vec<String>,
+    arguments: Vec<Expr>,
+    offset: usize,
+}
+
+/// `when { condition } includes a(…), …` in a behavior's body (#275): one
+/// alternative step, which shares the behavior's guard and update.
+struct Alternative {
+    condition: Vec<Formula>,
+    includes: Vec<Include>,
     offset: usize,
 }
 
@@ -1636,6 +1709,7 @@ impl Parser {
             rules: Vec::new(),
             configs: Vec::new(),
             shared_members: BTreeMap::new(),
+            sig_members: BTreeMap::new(),
         };
         let mut scoped = false;
         let mut open_rule: Option<specification::OpenRule> = None;
@@ -1827,12 +1901,47 @@ impl Parser {
                                 "sig {name} = lo..hi: a sort of integers is a range"
                             )));
                         };
+                        if self.peek() == "{" {
+                            return Err(Error::syntax(format!(
+                                "sig {name} = lo..hi: a range sort has no named members"
+                            )));
+                        }
                         model.ranges.push(RangeSort {
                             name,
                             low: *low,
                             high: *high,
                         });
                     } else {
+                        if self.take("{") {
+                            let mut members = Vec::new();
+                            while !self.take("}") {
+                                members.push(self.declared_name()?);
+                                if !self.take(",") {
+                                    self.expect("}")?;
+                                    break;
+                                }
+                            }
+                            if members.is_empty() {
+                                return Err(Error::syntax(format!(
+                                    "sig {name} {{}} names no members; write sig {name}"
+                                )));
+                            }
+                            // The scope counts the named members, so it can be
+                            // no smaller than they are; no valid scope remains
+                            // above the cap.
+                            if members.len() > MAX_SCOPE {
+                                return Err(Error::syntax(format!(
+                                    "size {} outside 1..={MAX_SCOPE}",
+                                    members.len()
+                                )));
+                            }
+                            if self.peek() == "=" {
+                                return Err(Error::syntax(format!(
+                                    "sig {name}: a sig with named members is not a range sort"
+                                )));
+                            }
+                            model.sig_members.insert(name.clone(), members);
+                        }
                         model.sigs.push(name);
                     }
                 }
@@ -1942,10 +2051,10 @@ impl Parser {
                     self.position += 1;
                     let name = self.symbol_name()?;
                     self.expectation(&name, false, &mut model.expectations)?;
-                    let action = if self.take("on") {
-                        Some(self.symbol_name()?)
+                    let actions = if self.take("on") {
+                        vec![self.symbol_name()?]
                     } else {
-                        None
+                        Vec::new()
                     };
                     self.expect("{")?;
                     let definitions = self.local_definitions(None)?;
@@ -1953,7 +2062,7 @@ impl Parser {
                     self.save_bindings(&name, definitions);
                     model.transitions.push(TransitionCheck {
                         name,
-                        action,
+                        actions,
                         formula,
                     });
                 }
@@ -1971,6 +2080,21 @@ impl Parser {
                     model.checks.push(Check {
                         name,
                         kind,
+                        formula,
+                    });
+                }
+                "deadlock" => {
+                    self.position += 1;
+                    let name = self.symbol_name()?;
+                    self.expectation(&name, false, &mut model.expectations)?;
+                    let formula = if self.take("unless") {
+                        Formula::And(self.block()?)
+                    } else {
+                        Formula::falsum()
+                    };
+                    model.checks.push(Check {
+                        name,
+                        kind: CheckKind::Deadlock,
                         formula,
                     });
                 }
@@ -2430,32 +2554,8 @@ impl Parser {
     fn action(&mut self, explicit: bool) -> Result<Action, Error> {
         let name = self.symbol_name()?;
         let params = self.params()?;
-        if self.peek() == "includes" {
-            self.position += 1;
-            let mut includes = Vec::new();
-            loop {
-                let offset = self.offsets[self.position];
-                let behavior = self.symbol_name()?;
-                let mut arguments = Vec::new();
-                self.expect("(")?;
-                if !self.take(")") {
-                    loop {
-                        arguments.push(self.symbol_name()?);
-                        if !self.take(",") || self.peek() == ")" {
-                            break;
-                        }
-                    }
-                    self.expect(")")?;
-                }
-                includes.push(Include {
-                    behavior,
-                    arguments,
-                    offset,
-                });
-                if !self.take(",") {
-                    break;
-                }
-            }
+        if self.take("includes") {
+            let includes = self.include_list()?;
             self.locations.includes.insert(name.clone(), includes);
         }
         let mut action = Action {
@@ -2468,6 +2568,12 @@ impl Parser {
         if explicit {
             if self.take("guard") {
                 action.guards = self.block()?;
+            }
+            if self.peek() == "when" {
+                let alternatives = self.alternatives()?;
+                self.locations
+                    .alternatives
+                    .insert(action.name.clone(), alternatives);
             }
             if self.take("update") {
                 self.expect("{")?;
@@ -2501,6 +2607,63 @@ impl Parser {
         }
         self.save_branches(&action.name, branches);
         Ok(action)
+    }
+
+    /// The source offset of the next token, or `missing` at the end.
+    fn offset(&self, missing: &str) -> Result<usize, Error> {
+        self.offsets
+            .get(self.position)
+            .copied()
+            .ok_or_else(|| Error::syntax(missing))
+    }
+
+    /// `a(e, …), b(…)` after `includes`.
+    fn include_list(&mut self) -> Result<Vec<Include>, Error> {
+        let mut includes = Vec::new();
+        loop {
+            let offset = self.offset("expected a behavior after includes")?;
+            let behavior = self.symbol_name()?;
+            let mut arguments = Vec::new();
+            self.expect("(")?;
+            if !self.take(")") {
+                loop {
+                    arguments.push(self.expression(0)?);
+                    if !self.take(",") || self.peek() == ")" {
+                        break;
+                    }
+                }
+                self.expect(")")?;
+            }
+            includes.push(Include {
+                behavior,
+                arguments,
+                offset,
+            });
+            if !self.take(",") {
+                return Ok(includes);
+            }
+        }
+    }
+
+    /// `when { c } includes a(…) or when { d } includes b(…) …` (#275).
+    fn alternatives(&mut self) -> Result<Vec<Alternative>, Error> {
+        let mut alternatives = Vec::new();
+        loop {
+            let offset = self.offset("expected when")?;
+            self.expect("when")?;
+            let condition = self.block()?;
+            self.expect("includes")?;
+            alternatives.push(Alternative {
+                condition,
+                includes: self.include_list()?,
+                offset,
+            });
+            if !(self.peek() == "or" && self.peek_at(1) == "when") {
+                break;
+            }
+            self.position += 1;
+        }
+        Ok(alternatives)
     }
 
     fn save_branches(&mut self, action: &str, mut branches: Vec<crate::UpdateBranch>) {
@@ -3590,6 +3753,58 @@ impl Checker<'_> {
         .expecting(&mut body, expected, bound, vars)?;
         *expression = body;
         Ok(found)
+    }
+
+    /// Checks each argument of `includes target(…)` in `behavior` against
+    /// the parameter it replaces: one value of its type (#275). `header` is
+    /// an include after the parameters, checked before the own guard. An
+    /// unknown target or a wrong count is reported by the expansion.
+    fn include_arguments(
+        &self,
+        behavior: &str,
+        include: &mut Include,
+        bound: &Bound,
+        header: bool,
+    ) -> Result<(), Error> {
+        let target = &include.behavior;
+        let Some(params) = self
+            .model
+            .actions
+            .iter()
+            .find(|action| action.name == *target)
+            .map(|action| &action.params)
+            .filter(|params| params.len() == include.arguments.len())
+        else {
+            return Ok(());
+        };
+        for (index, (argument, (param, sort))) in
+            include.arguments.iter_mut().zip(params).enumerate()
+        {
+            let position = index + 1;
+            let wanted = Type::Set(sort.clone());
+            let found = self.expecting(argument, &wanted, bound, true)?;
+            if !self.fits(&found, &wanted) {
+                return Err(Error::kind(format!(
+                    "{behavior}: argument {position} of {target} is {}, but {param} is {}",
+                    found.describe(),
+                    wanted.describe()
+                )));
+            }
+            if !self.singular(argument, bound) {
+                let advice = if header {
+                    format!(
+                        "{behavior}'s own guard is checked after its includes, so check it with `some` in `when {{ … }} includes {target}(…)`"
+                    )
+                } else {
+                    "check it with `some` in the guard or the `when` condition".to_owned()
+                };
+                return Err(Error::kind(format!(
+                    "{behavior}: argument {position} of {target} needs one value of {sort}; {advice}"
+                )));
+            }
+            crate::numeric::validate_binding(self.model, argument)?;
+        }
+        Ok(())
     }
 
     fn binding(&self, name: &str) -> Option<(&BindingValue, &Cell<usize>, BindingSite)> {
@@ -4891,6 +5106,9 @@ pub(crate) fn parse(
             .enums
             .push((BOOL.to_owned(), vec!["false".into(), "true".into()]));
     }
+    let mut scope = model.scope.clone();
+    model.scope_named_members(&mut scope);
+    model.scope = scope;
     let configs = std::mem::take(&mut parser.configs);
     let configs = if configs.is_empty() {
         Vec::new()
@@ -4929,13 +5147,15 @@ pub(crate) fn parse(
         })?;
     }
     let includes = std::mem::take(&mut parser.locations.includes);
+    let alternatives = std::mem::take(&mut parser.locations.alternatives);
     let not_steps = std::mem::take(&mut parser.locations.not_steps);
     let expansion = includes::expand(
         &mut model,
         &includes,
+        &alternatives,
         &not_steps,
         &mut parser.locations.update_branches,
-        &parser.locations.named,
+        &mut parser.locations.named,
     )
     .map_err(|(error, offset)| ParseDiagnostic { error, offset })?;
     for config in configs {
@@ -4953,6 +5173,7 @@ pub(crate) fn parse(
         update_branches: parser.locations.update_branches,
         included: expansion.included,
         include_writers: expansion.writers,
+        alternatives: expansion.alternatives,
     })
 }
 
@@ -5181,7 +5402,10 @@ fn prepare_configs(
             }
         }
         let (scope, scope_offset) = match config.scope {
-            Some(scope) => scope,
+            Some((mut scope, at)) => {
+                model.scope_named_members(&mut scope);
+                (scope, at)
+            }
             None => (model.scope.clone(), model_scope.unwrap_or(config.offset)),
         };
         prepared.push(PreparedConfig {
@@ -5657,6 +5881,9 @@ pub(crate) fn validate(mut model: Model) -> Result<Model, Error> {
         ));
     }
     let names = inspect_tree(&model)?;
+    let mut scope = model.scope.clone();
+    model.scope_named_members(&mut scope);
+    model.scope = scope;
     let boolean = [BOOL, "true", "false"].iter().any(|n| names.contains(*n));
     if boolean && !model.enums.iter().any(|(name, _)| name == BOOL) {
         model
@@ -5824,6 +6051,7 @@ fn check_in(
                 .iter()
                 .flat_map(|(name, members)| std::iter::once(name).chain(members)),
         )
+        .chain(model.sig_members.values().flatten())
         .chain(model.sums.iter().map(|(name, _)| name))
         .chain(model.records.iter().map(|record| &record.name))
         .chain(model.sequences.iter().map(|seq| &seq.name))
@@ -5947,9 +6175,26 @@ fn check_in(
     }
     for sig in &model.sigs {
         locations.enter(sig);
-        if !model.scope.sizes.contains_key(sig) {
+        let Some(&size) = model.scope.sizes.get(sig) else {
             return Err(Error::kind(format!("no scope for {sig}")));
+        };
+        if let Some(members) = model.sig_members.get(sig)
+            && size < members.len()
+        {
+            locations.current.set(locations.scope);
+            return Err(Error::kind(format!(
+                "scope {sig} = {size} is below its {} named members {}",
+                members.len(),
+                members.join(", ")
+            )));
         }
+    }
+    if let Some(sig) = model
+        .sig_members
+        .keys()
+        .find(|sig| !sigs.contains(sig.as_str()))
+    {
+        return Err(Error::kind(format!("named members of unknown sig {sig}")));
     }
     for sig in model.scope.sizes.keys() {
         locations.current.set(locations.scope);
@@ -6222,8 +6467,10 @@ fn check_in(
     };
     for check in &mut target.transitions {
         locations.enter(&check.name);
-        let bound = match &check.action {
-            Some(name) => model
+        // The alternatives of one behavior (#275) share its parameters.
+        let mut bound = Bound::new();
+        for name in &check.actions {
+            bound = model
                 .actions
                 .iter()
                 .find(|action| &action.name == name)
@@ -6231,9 +6478,8 @@ fn check_in(
                 .params
                 .iter()
                 .cloned()
-                .collect(),
-            None => Bound::new(),
-        };
+                .collect();
+        }
         let remaining = Cell::new(0);
         let locals = transition_checker.local_values(
             locations.bindings.remove(&check.name),
@@ -6311,9 +6557,40 @@ fn check_in(
             checker.fresh(param, &bound)?;
             bound.insert(param.clone(), sig.clone());
         }
+        // The included guards come before the behavior's own (#247), so the
+        // own guard cannot show that a header argument is one value; an
+        // alternative's arguments follow the shared guard and its condition
+        // (#275).
+        for include in locations
+            .includes
+            .get_mut(&action.name)
+            .into_iter()
+            .flatten()
+        {
+            locations.current.set(Some(include.offset));
+            checker.include_arguments(&action.name, include, &bound, true)?;
+        }
+        locations.enter(&action.name);
         for guard in &mut written.guards {
             checker.guard(guard, &bound, true)?;
         }
+        for alternative in locations
+            .alternatives
+            .get_mut(&action.name)
+            .into_iter()
+            .flatten()
+        {
+            locations.current.set(Some(alternative.offset));
+            let mut checker = checker.clone();
+            for condition in &mut alternative.condition {
+                checker.guard(condition, &bound, true)?;
+            }
+            for include in &mut alternative.includes {
+                locations.current.set(Some(include.offset));
+                checker.include_arguments(&action.name, include, &bound, false)?;
+            }
+        }
+        locations.enter(&action.name);
         let remaining = Cell::new(0);
         let definitions = locations.bindings.remove(&action.name);
         let binding_branches = locations.binding_branches.remove(&action.name);

@@ -1029,3 +1029,30 @@ scope steps = 3";
             .contains("shadows another name")
     );
 }
+
+#[test]
+fn a_deadlock_property_and_its_condition_round_trip() {
+    let source =
+        std::fs::read_to_string(root().join("fixtures/deadlock/trace-replay.ideal")).unwrap();
+    let model = idealis_model::parse(&source).unwrap();
+    for config in ["replays", "repeats"] {
+        let configured = model.configured(config).unwrap();
+        let ir = idealis_check::ir::to_ir(&configured).unwrap();
+        let checks = serde_json::to_value(&ir).unwrap()["checks"].clone();
+        let kinds: Vec<_> = checks
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|check| (check["name"].clone(), check["kind"].clone()))
+            .collect();
+        assert_eq!(
+            kinds,
+            [
+                ("TraceDone".into(), "reachable".into()),
+                ("TraceStuck".into(), "deadlock".into()),
+                ("Halts".into(), "deadlock".into()),
+            ]
+        );
+        round_trip(config, &configured);
+    }
+}

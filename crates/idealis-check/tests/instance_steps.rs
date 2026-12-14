@@ -193,7 +193,7 @@ fn a_behavior_that_is_not_a_step_cannot_be_named_as_one() {
     );
     let stderr = rejected(&fairness);
     assert!(
-        stderr.contains("fairness refers to fc_atomicStep, which is not a step"),
+        stderr.contains("fairness refers to fc.atomicStep, which is not a step"),
         "{stderr}"
     );
     let transition = variant(
@@ -204,7 +204,7 @@ fn a_behavior_that_is_not_a_step_cannot_be_named_as_one() {
     );
     let stderr = rejected(&transition);
     assert!(
-        stderr.contains("transition Opens refers to fc_atomicStep, which is not a step"),
+        stderr.contains("transition Opens refers to fc.atomicStep, which is not a step"),
         "{stderr}"
     );
     let path = fixtures().join("trace.ideal");

@@ -11,6 +11,7 @@
 - [x] `term "id" for 宣言名` は用語 ID を個体型・状態・固定関係・操作・性質に結び付ける。宣言名は型検査し、プロジェクトの辞書との照合は idealis-check が行う。[辞書の CLI テスト](../idealis-check/tests/dictionary.rs)
 - [x] `data Amount = Nat` は名前付きの値を定義し、`Amount(1)` と `.value` を使う。フィールド付きの `data` も既存のレコード表現に落とす。[支払申請のモデル](../../examples/model-patterns/payment-data/payment.ideal)
 - [x] `data ... where` は、値自身の数値フィールドと整数リテラル、または二つの数値フィールドの比較を連言で指定する。参照評価器と Rust・TypeScript・Go・MoonBit の生成デコーダーで適用する。`scope` は有限探索の設定。TLA+ では絞り込んだ値域を使い、保存時の述語違反と整数スコープ逸脱を区別する。Alloy への変換は対象外。JSON Schema は構造を記述し、フィールド間の比較はデコーダーが検査する。[回帰試験](../idealis-check/tests/data_types.rs)
+- [x] sig の名前付きの個体（`sig Handler { H1, H2 }`）は sig の先頭の個体で、個体の名前はその名前。TLA+ では `{"H1"}`、Alloy では `one sig e_H1, e_H2 extends s_Handler` に写す。SAT の対称性の削減は名前付きの個体を入れ替えない。生成コード（Schema・TypeScript・Rust・Go・MoonBit）は名前付きの個体を持つ sig の個体を名前の表で符号化し、名前のない個体は使われていない `{sig}{n}` にする（#276）。[回帰試験](../idealis-check/tests/named_members.rs)
 - [x] `enum Name = A | B`: 名前の付いた、ちょうど1つずつのatom。scopeを書かず、sigと同じく量化と関係の型に使う（0093）。
 - [x] `fact`（varを参照しない設定の制約）、`init`、引数付きの`action`。actionは連言で、`v' = 式`の代入は1つのvarに1回まで、右辺と条件にprimeを書けない。代入しないvarと`rel`は変わらない（0091）。
 - [x] TLA+ 変換では、`fact` の静的関係と `init` の状態変数について、無条件の等式や空集合条件から初期値を直接束縛する。値の領域・多重度と元の条件も検査する。関係に依存する値や論理和の制約では従来の列挙を使う。
@@ -39,6 +40,7 @@
 
 - [x] 参照評価器（`reference::evaluate`）: scopeの中を全列挙して、意味論の正本として判定を返す。空・成り立つ・破れる・到達できる・到達できない・未確定を区別し、破れる・到達できるには最短の深さを付ける（0097）。
 - [x] 停止状態の探索では、ガードの有効性と、合法な状態変化の有無を選んで検査できる。状態変化を調べるモードでも、スコープ外や宣言違反があれば診断を残す。[バリアの回帰試験](../idealis-check/tests/deadlock.rs)
+- [x] `deadlock 名前 unless { 条件 }` の性質。TLA+ 変換は `valid => (unless \/ \E 引数 : ガード \/ …)` の不変条件にする（`Next` の足踏みの手があるので TLC の停止検査は使わない）。Alloy 変換はこの性質の命令を出さない（#272）。[回帰試験](../idealis-check/tests/deadlock.rs)
 - [x] 参照評価器と操作の再生は、初期の候補列挙上限を超える関係でも、`fact` または `init` が閉じた式で値を固定していれば値を直接束縛する。値の領域・多重度と元の条件を検査する。操作の再生では上限に達する前でも固定値を優先する。[原本の切り替え](../../examples/model-patterns/lease/resync-source.ideal)・[回帰試験](../idealis-check/tests/witness.rs)。
 
 - [x] sortの静的な型検査（集合と二項関係のsort、join・比較・代入のsortの一致）。多重度を破る遷移は組み込みのcheck `Declarations`で違反として報告し、違反した状態からは遷移しない（0099）。
@@ -73,6 +75,7 @@
 
 - [x] `transition` は実行可能な各操作の前後を比較する。式の `before` と `after`、対照のプライムを型検査し、参照評価器と TLA+ で検査する。[出荷の例](../../fixtures/rcheck/structured/shipped-transition.model)。
 - [x] `transition 名前 on 操作 { ... }` は指定した操作の合法な呼び出しに適用する。操作の引数を前後で同じ値として参照できる。参照評価器、TLA+、rprob、idealis-check の操作前検査で扱う。Alloy の対象範囲では各引数の遷移を steps まで検査する。[再送の例](../../examples/model-patterns/retry/delivery.ideal)。
+- [x] `transition 名前 on 操作` が選択肢を持つ操作を指すとき（#275）、検査済みモデルの `transition` は選択肢の操作の一覧を持つ。TLA+ はその和 `a_t_a(p) \/ a_t_b(p)`、Alloy は呼び出しの `or` を前提にする。[回帰試験](../idealis-check/tests/includes.rs)
 - [x] `transition` の先頭で `let` に式を束縛できる。明示した前後状態は型検査時の展開で保持する。束縛名は位相指定の外から参照し、`ticket.after(claimed)` のように前後の値を結合できる。[リングのスロット再利用](../../examples/model-patterns/worker-deque/ring-reuse.ideal)。
 - [x] `transition` 内の `unchanged(式)` を前後の等値比較へ展開する。引数は位相指定を含まない状態式。[構文の照合テスト](tests/behavior.rs)。
 

@@ -215,3 +215,46 @@ fn rules_in_models_are_found_under_the_given_root() {
     let rule = symbol(&index, "rule", "ack.after-write");
     assert_eq!(rule["definitions"][0]["file"], "ack.ideal", "{rule:#}");
 }
+
+/// `workspace`, with one more property in the rule: a deadlock property
+/// written in the model's rule, or claimed by the specification's rule.
+fn deadlock_workspace(name: &str, embedded: bool) -> PathBuf {
+    let root = workspace(name, embedded);
+    let edit = |file: &str, from: &str, to: &str| {
+        let path = root.join(file);
+        let text = std::fs::read_to_string(&path).unwrap();
+        assert!(text.contains(from), "{file}: {from}");
+        std::fs::write(&path, text.replacen(from, to, 1)).unwrap();
+    };
+    edit(
+        "ack.ideal",
+        "invariant NothingAcked",
+        "deadlock NeverStuck unless { acked = Post }\ninvariant NothingAcked",
+    );
+    if !embedded {
+        edit(
+            "spec.ideal",
+            "claim #NothingAcked violated",
+            "claim #NeverStuck holds\n    claim #NothingAcked violated",
+        );
+    }
+    root
+}
+
+#[test]
+fn a_deadlock_property_in_a_rule_checks_like_a_claim() {
+    let claimed = deadlock_workspace("deadlock-claimed", false);
+    let embedded = deadlock_workspace("deadlock-embedded", true);
+    let args = ["traceability", "spec.ideal", "--rule", "#ack.after-write"];
+    let (claimed_code, claimed_json) = run(&claimed, &args);
+    let (embedded_code, embedded_json) = run(&embedded, &args);
+    assert_eq!(embedded_json, claimed_json);
+    assert_eq!(embedded_code, claimed_code);
+    let claims = embedded_json["rules"][0]["claims"].as_array().unwrap();
+    assert_eq!(claims.len(), 3, "{embedded_json:#}");
+    let stuck = claims
+        .iter()
+        .find(|claim| claim["check"] == "NeverStuck")
+        .unwrap_or_else(|| panic!("{embedded_json:#}"));
+    assert_eq!(stuck["status"], "matched", "{embedded_json:#}");
+}

@@ -31,6 +31,26 @@ issue で決まっていること（利用者の判断、2026-12-14）: `sig Mon
 
 確認した結果: 変更前の `idealis-check` は `sig Month = 1..maxMonth` を `Syntax: unexpected "="` で拒否した。変更後、`maxMonth` を `config` で 2 と 3 に固定したモデルと、2 個と 3 個のメンバーの `enum` と `index` で書いたモデルで、`PaidAfterPublish`・`LateDebt`・`NoTwoLate`・`Size`・`AllPaid`・`LatestPublished`・`Declarations` の参照評価器・explicit・rprob の判定・網羅度・深さが一致した（SAT はどちらも整数の理由で対応外）。`NoTwoLate` は `maxMonth = 2` で `holds`、3 で `violated` になり、端の固定で定義域が変わる。ガードのない `now = now + 1` は、両方の符号化で `Declarations` が同じ深さで `violated` になった。rprob で範囲の外の整数を `scope Int` の外に書いたときは、反例の最終状態に更新前の値が残る（ビットで表せないため）。参照評価器の反例は範囲の外の整数を示す。PR #277 のレビューで、`Month -> lone Nat` に範囲の外のキー 0 を保存すると、参照評価器は `violated`、explicit と rprob は `unknown`（`scope_exit`）と食い違った。修正後、キー・値・集合の要素のそれぞれで範囲の外の整数を保存するモデルが、`scope Int = 0..3`（rprob の密な配置）と `0..8`（疎な配置）で、3つの検査器とも `Declarations` を深さ1の `violated` と答える。`idealis-check explain` は範囲の外の値を `where` ではなく `Month = 1..maxMonth` の範囲の外として説明する。[回帰試験](../idealis-check/tests/range_sorts.rs)
 
+## 停止を性質として宣言する `deadlock`（#272）
+
+書きたいモデル: トレースのモデルを構成ごとに検査し、トレースを再生しきれずに止まる構成を TLC と同じく停止として報告する。TLC は既定で停止を検査し（`CHECK_DEADLOCK`）、トレース仕様ではトレースを再生できない構成の期待が停止になる。`idealis-check deadlock MODEL --unless 完了条件` は構成のあるモデルを受け付けず（`deadlock does not take --config`）、`reachable` の性質で近似するしかなかった。この近似は、どの手も何かのカウンタを進める場合にしか成り立たない。
+
+構文はユーザーの判断（2026-12-14）で `deadlock 名前 unless { 条件 }` にした。`unless` を省くと、有効な操作がない状態はすべて停止になる。`invariant` と同じく、すべての構成で、答えられるすべての検査器が検査し、構成ごとに `expect holds | violated` を書ける。`violated` には、有効な操作がなく `unless` の条件が偽の状態への経路が付く。既存の CLI の `deadlock` は同じ問いとして残す。
+
+この判断の上で決めたこと:
+
+- 検査済みモデルでは `invariant`・`reachable` と同じ性質の並びに、種類 `deadlock` として置く。式は `unless` の条件で、省いたときは偽。性質の名前の重複検査、`expect` の判定の種類、構成の `expect`、`--question`、`witness` がそのまま使える。性質を別の並びに置く案は、各検査器の「対応しない」の扱いと名前の検査を新しく書く必要があるので採らなかった。
+- 操作が有効とは、ある引数でその操作のガードがすべて成り立つこと。更新が範囲を外れる、宣言を破る、同じ状態を返す場合も有効に数える。既存の `deadlock` の既定（`--ignore-stutter` なし）と同じで、TLC が後続状態の有無で数えるのと合う。範囲外や宣言違反の手が残る探索は従来どおり完全ではないので、停止がなければ `unknown` になる。
+- 既存の CLI は、`--unless` で指す `reachable` の式を `unless` とする性質を一時的な名前で足し、同じ探索で答える。性質の `violated` は CLI の `reachable`、`holds` は `unreachable`。`--ignore-stutter` は CLI だけの選択肢として残す。CLI も `--config` を受け付ける。
+- `scope steps` による深さの上限（#246）では答えない。上限の最後の段の状態は手を調べないので、その段の停止を見落とす。全探索が `unknown` に終わった場合もそのまま `unknown` を返す。
+- IR では検査の `kind` に `deadlock` を足し、`formula` に `unless` の条件を載せる。
+
+各検査器の扱い: 参照評価器と rprob は、状態の手をすべて調べた後、有効な手がなければ `unless` を評価する。explicit（rtlc）は `valid => (unless \/ \E 引数 : ガード \/ …)` を不変条件として調べる。TLA+ の変換は `Next` に足踏みの手を含むので、TLC の停止検査では答えられない。SAT は `the SAT lowering does not compile deadlock properties` と対応外を答える。長さ `steps` までのトレースでは、最後の状態で操作が有効かを表せないため。外部の検査器の反例は、最後の状態で有効な操作がなく、その性質の `unless` が偽であることを再生して確かめる。
+
+確認した結果: 2つのハンドラーを読むトレースのモデルに3つの構成（A→B、A→A、B→A）を置いた。参照評価器・explicit・rprob は、A→A で `TraceStuck` を深さ1の `violated`、ほかの2つで `holds` と答えた。`unless` のない `Halts` は、トレースを読み終えた状態も停止なので、すべての構成で `violated`。同じ3つの構成を手で書いた TLA+（`Next` に `ti = 2 /\ UNCHANGED vars` を足したトレース仕様）を TLC 1.8.0 で検査すると、A→A だけが `read("A")` の1手後に `Deadlock reached`、ほかは `No error` だった。`deadlock --config 構成 --unless TraceDone` と `witness 構成 TraceStuck` は同じ経路を返し、rprob の `witness` も一致した。既存の `deadlock` の回帰試験の8つのモデルを性質として書くと、3つの検査器が CLI と同じ判定と深さを返した（範囲外と宣言違反の `unknown`、`empty` を含む）。IR の往復と、構成の IR の判定も一致した。[回帰試験](../idealis-check/tests/deadlock.rs) · [トレースのモデル](../../fixtures/deadlock/trace-replay.ideal)
+
+部品の中の `deadlock`（ユーザーの判断、2026-12-14）: 部品（`export model`）の `invariant` と同じく、名前をインスタンスの名前空間に移す（`fc_Stuck`、構成の `expect` では `fc.Stuck`）。検査するのは合成したモデル全体で、どのインスタンスの操作も有効でなく `unless` が偽の状態を違反にする。部品の操作だけを見る案は、ほかのインスタンスが進める状態を停止と呼ぶことになるので採らなかった。同じ部品の2つのインスタンスでは、片方が終わっても他方が進めるので、`unless` のない `Stuck` は深さ2で `violated` になり、1つのインスタンスでは深さ1。3つの検査器が一致した。合成したモデルの根の `deadlock` も検査できる（部品の状態を読む `unless { east.served = cap }` で3つの検査器が一致した）。`rule` の中にも `invariant` と同じく書ける。
+
 ## 整数の範囲 `lo..hi`、単項の `-`、`max` と `min`（#267）
 
 書きたいモデル: TLA+ の `Delta == -DUmax .. DUmax`、`\E d \in Delta : …`、`TypeOK == depth \in 0..Cap`、`MaxVal == IF S = {} THEN 0 ELSE CHOOSE v \in S : \A w \in S : w <= v` をそのまま写す。現行構文では `u in 0..3` が `expected a name, got "."`、`d >= -k` が `expected a signed integer, got -k`、`select(n: Int | …)` が `only atoms are quantified`、`max(s)` が `unknown variant tag max` になった。回避策は範囲を2つの比較に、`-k` を `0 - k` に書き換えることで、最大値は余分な操作引数への量化したガードに書くしかなく、決定的な選択が非決定的な選択に変わる。
@@ -116,7 +136,7 @@ issue が決めていなかったことの判断:
 - 部品の操作は `includes fc.read(h)` と書く。構成の根で `fc.head` を `fc_head` に置き換える既存の規則で `fc_read` になり、結合したモデルでは1つのモデルの `includes` と同じに扱う。`fc_read` という内部名は書かせない。部品の状態を読む書き方（`fc.head`）とそろうため。
 - 取り込まれた操作は、単独の操作ではなくなる。TLA+ のトレース仕様では `Next` にトレースの操作だけを並べ、`Read` は単独の手にならない。部品の操作が単独の手に残ると、トレースに関係なく `fc_read` を実行できてしまい、トレースが止まる状態（TLA+ の deadlock）を検出できない。単独の手も残したいときは、本体の空の別名 `behavior again(h: Handler) includes read(h) {}` を足す。`fairness`・`transition … on read` で取り込まれた操作の名前を使うとエラーにする。部品で `export` した操作は公開の対象から外す（基の部品を書き換えずにトレースのモデルを作れるように、エラーにはしない）。
 - 複数の `includes` を許す（`includes read(h), switch(m)`）。TLA+ の `A /\ B` と同じく連言は順序によらず、代入の重複は `assigned twice` で止まる。ガードと更新は書いた順、自分の分は最後に並べる。取り込んだ操作がさらに `includes` を持ってもよく、循環は `includes itself` のエラー。
-- 実引数は、取り込む側の引数の名前か、仮引数の型の `enum` のメンバーに限る。引数は原子1つなので、名前の置き換えで意味が変わらない。任意の式を許すと、`one` でない式を原子として扱う意味を決める必要がある。式で決まる値は、引数を足してガードで `h = 式` と書けば同じ意味になる。引数の型は仮引数の型か、その部分型（和の型の構成要素）でなければならない。
+- 実引数は、取り込む側の引数の名前か、仮引数の型の `enum` のメンバーに限る。引数は原子1つなので、名前の置き換えで意味が変わらない。任意の式を許すと、`one` でない式を原子として扱う意味を決める必要がある。式で決まる値は、引数を足してガードで `h = 式` と書けば同じ意味になる。引数の型は仮引数の型か、その部分型（和の型の構成要素）でなければならない。この制限は #275 で外し、値1つの式を許した（次の節）。
 - 展開は型検査の後に行う。`let` の束縛と、複数の `enum` が共有するメンバーの内部名を解決した後の式に、実引数を代入する。取り込まれた操作が量化などで束縛する名前が、取り込む側の引数の名前と同じ場合はエラーにする（`read binds x, a parameter of t; rename one`）。1つの操作の中で同じ名前を二度束縛すると TLA+ の変換が不正になるため。
 - 検査済みモデルには `includes` を残さない。手で書き下した操作と同じモデルになり、参照評価器・explicit・rprob・SAT・IR・生成コードは変更なしで答える。IR は展開後の操作を持ち、往復しても判定は変わらない。
 - 構成の所有権の検査では、取り込んだ更新は取り込まれた操作のもの、自分の `update` は自分のものとして扱う。トレースの操作が自分の `update` で部品の状態を書くと、従来どおり `cannot write` になる。
@@ -136,9 +156,47 @@ issue が決めていなかったことの判断:
 - `not step` は結合したモデルのための書き方で、利用者向けの書き方は `instance … steps` だけとして案内する。1つのモデルに直接書いても同じ意味で読む（TLA+ で `Next` に入れない操作を定義するのと同じ）。
 - `steps` の名前の検査は構成の層で行う。部品にない名前は `Log has no behavior nope`、重複は `steps names atomicStep twice`、`none` と名前の併記は `steps none cannot be combined with behavior names`、`steps` の後に名前がなければ `expected steps none or behavior names`。位置は `instance` の行を指す。
 - `steps` に並べた操作を根で `includes` すると、その操作は取り込まれた操作として手から外れる。`includes` の規則を優先し、エラーにはしない。単独の手にも残すには、`includes` の場合と同じく本体の空の別名を足す。
-- 単独の手でない操作の名前を `fairness` などで使ったときのエラーは `fairness refers to fc_atomicStep, which is not a step; it runs only through includes`。結合後の名前を示す。
+- 単独の手でない操作の名前を `fairness` などで使ったときのエラーは `fairness refers to fc.atomicStep, which is not a step; it runs only through includes`。結合後の名前を示す。
 
 確認した結果: 変更前は `steps` を含む構成がすべて `Syntax: unexpected "steps"` で失敗した。変更後は、`steps none` の構成と、`atomicStep` を持たない手書きのモデルを `--checker all` で比べ、参照評価器・explicit・rprob の判定・網羅・深さと SAT の `unsupported` の理由が一致した。`TraceDone` と `Opened` はどちらも `unreachable`、`deadlock --unless TraceDone` は命令なしの初期状態を返し、手書きの版と JSON が一致した。`steps atomicStep` では `Opened` が深さ1、`TraceDone` が深さ2で `reachable` になり、手書きの版と一致した。`steps` のない構成では、従来どおり `Opened` が深さ1で `reachable`、deadlock は `unreachable` だった。`generate … ir` の出力は、どちらの構成も手書きの版と一致した。[回帰試験](../idealis-check/tests/instance_steps.rs) · [構文の試験](../idealis-syntax/tests/includes.rs) · [構成の例](../../fixtures/includes/steps/trace.ideal)
+
+## `includes` の式の実引数と、1つの操作の中の選択肢（#275）
+
+書きたいモデル: TLA+ のトレース検証は、トレースの位置の事象で取り込む操作を選び（`LET e == Trace[ti] IN (e.action = "Read" /\ Read(e.handler)) \/ (e.action = "Decide" /\ Decide(e.handler))`）、`CASE` でモードごとに操作を分ける（`Write(w) == CASE Mode = "blind" -> WriteBlind(w) [] …`）。`.ideal` では `includes` の実引数が引数の名前か `enum` のメンバーに限られ、`includes fc.read(at(trace, ti).handler)` は構文エラーだった。選択肢も書けず、トレースの1手は `traceRead(h)` と `traceDecide(h)` に分かれ、それぞれが位置のガードと `ti = ti + 1` を繰り返す。`Write(w)` は名前を失い、`fairness` にすべての選択肢を並べる必要があった。
+
+設計はユーザーの判断（2026-12-14）。実引数は仮引数の型の値1つになる任意の式で、手の前の状態で評価する（TLA+ の演算子の実引数の置き換えと同じ）。取り込まれた操作が束縛する名前を実引数が自由に読む場合は `rename one` のエラー（#266 と同じ）。選択肢は条件と1つ以上の `includes` の組で、操作の `guard` と `update` はすべての選択肢に共通。操作は、ガードと、少なくとも1つの選択肢の条件と取り込んだガードが成り立つときに実行できる。検査済みモデルでは選択肢ごとに1つの操作にし、操作の名前は `fairness`（選択肢の和の公平性）・`transition … on`・反例の出力で使える。最終的な構文は実装側で決める。
+
+構文は issue の案のとおり、`guard` と `update` の間に `when { 条件 } includes a(…), b(…)` を `or` でつないで並べる形にした。
+
+```text
+behavior traceStep() {
+  guard { some at(trace, ti) }
+  when { at(trace, ti).kind = Read } includes read(at(trace, ti).handler)
+  or when { at(trace, ti).kind = Decide } includes decide(at(trace, ti).handler)
+  update { ti = ti + 1 }
+}
+```
+
+- `or when` にしたのは、TLA+ の `\/` と `.ideal` の論理式の `or` と同じ語で、選択肢が論理和であることが読めるため。`alternatives { … }` のような囲みのブロックは、選択肢が1種類しかない現状では入れ子を1段増やすだけになる。`when` はこの位置でだけ意味を持ち、キーワードには加えない（`guard` と `update` と同じ扱い）。
+- 選択肢が1つの操作も許し、`behavior` の名前のまま1つの操作にする。引数の後の `includes` では取り込んだガードが自分の `guard` より前に来るので、実引数が値1つであることを示す条件を先に置くにはこの形が要る（下の実引数の検査を参照）。レビュー前は「ガードと引数の後の `includes` で同じ意味になる」としてエラーにしていたが、実引数の検査の順序を直した結果、同じ意味にならなくなった。
+- 本体の `includes` と組み合わせてよい。`behavior t(…) includes a(…) { guard { … } when … }` は、`a` をすべての選択肢に取り込む。
+
+この判断の上で決めたこと:
+
+- 実引数の検査は、取り込む側の操作の型検査の中で、展開後のガードと同じ順に行う。#247 の順序（取り込んだガードが先、自分の分は最後）を保つため、引数の後の `includes` の実引数は自分の `guard` より前に検査し、自分の `guard` は値1つの根拠にならない。選択肢の `includes` の実引数は、共通の `guard` と選択肢の条件の後に検査する。型が合わなければ `t: argument 1 of read is Set[Mode], but h is Set[Handler]`、値が1つと示せなければ `t: argument 1 of read needs one value of Handler` のエラーで、引数の後の `includes` では `when { … } includes read(…)` に `some` を置くよう案内する。`let` の値や #266 の実引数と同じく、先に検査したガードや条件の `some at(trace, ti)` が値1つの根拠になる。レビューで、自分の `guard` の `some owner` を根拠に受け付けた `includes add(owner)` が、展開後は空の `owner` で取り込んだガードを評価し、参照評価器が異常終了、explicit が `error`、rprob だけが答える食い違いが見つかり、この順序に直した。取り込みが入れ子になっても、各段の実引数はその段の展開後の順で検査する。範囲外の `at` は空になり、空の実引数を受けた操作は意味が決まらないため、空でありうる式は受け付けない。以前のエラー文（`argument m of read is a Mode, not a Handler`、`is not a parameter of t or a member of Handler`）はこの形に置き換えた。
+- 展開は従来どおり型検査の後で、検査済みの実引数の式を仮引数の名前の位置に代入する。取り込まれた操作の束縛する名前が、取り込む側の引数か実引数の自由な名前と同じ場合はエラー（`… binds x, a parameter of t; rename one`、`… binds x, which argument 1 reads; rename one`）。
+- 実引数が仮引数を2回読むと（`includes f(x + x)`）、代入した式は取り込みの段ごとに2倍になり、ソースの大きさでは展開後の大きさを抑えられない。1つの `includes` の代入で作った式の節点の数と深さを、IR の読み込みと同じ上限で検査し、超えれば `t: including f exceeds the declaration size limit` のエラーにする。
+- 選択肢の操作のガードは、本体の `includes` のガード、自分の `guard`、選択肢の条件、選択肢の `includes` のガードの順に、更新は本体の `includes`、選択肢の `includes`、自分の `update` の順に並べる。書いた順と同じで、TLA+ の `G /\ (c /\ Read(e.handler)) /\ ti' = ti + 1` とも同じ。同じ変数を2回代入すると選択肢ごとに `assigned twice`。
+- 選択肢の操作の名前は、`behavior` の名前と取り込んだ操作の名前を `_` でつないだもの（`traceStep_read`、構成では `traceStep_fc_read`）。同じ操作の並びを取り込む選択肢が複数あれば、書いた順に `_1`、`_2` を付ける。部品の中の選択肢は、構成で操作の名前に部品の名前が付いた後に名前を作るので、単独では `flip_flipX` の操作がインスタンス `fc` の中では `fc_flip_fc_flipX` になる。`fc_flip_flipX` に縮めるには、構文の検査が知らないインスタンスの接頭辞を取り除く必要があり、利用者が `_` を含む名前（`trace_step` が `trace_read` を取り込む）を書いたときと区別できないため、縮めなかった。名前がほかの宣言と重なれば `t: alternative t_read is already declared; rename one`。TLA+ の識別子と JSON IR の名前にそのまま使え、反例の手（`deadlock` の `kind` など）に `behavior` の名前と選択肢が出る。条件に名前を付ける構文は加えなかった。
+- `fairness weak t` は `weak (t_a | t_b)` に書き換える。引数ごとの `weak t(*)` は、複数の操作の引数ごとの公平性を表す規則がないのでエラー（`fairness weak t(*): t has alternatives; per-argument fairness of several actions is not supported`）。
+- `transition … on t` は、どの選択肢の手でも成り立つことを検査する。検査済みモデルの `TransitionCheck` の `action: Option<String>` を `actions: Vec<String>`（空ならすべての手）に変え、参照評価器・explicit（TLA+ の `a_t_a(p) \/ a_t_b(p)` と Alloy の `or`）・rprob・例の検査を合わせた。選択肢は引数を共有するので、`transition` の式は引数を読める。JSON IR は1つなら従来どおり `action`、複数なら `actions` に持ち、両方を書いた IR、同じ操作を2回挙げた IR（`transition T names a twice`）、引数の名前か sort が違う操作を並べた IR（`transition T: a and b take different parameters`）は読み込みでエラーにする。`transition` の式は引数を読めるので、引数の違う操作を並べると評価できない。
+- 選択肢を持つ操作を `includes` するとエラー（`u includes t, which has alternatives; include the behavior of one alternative`）。取り込む側を選択肢の組み合わせに分ける意味は決めていない。
+- 部品で `export` した選択肢を持つ操作は、公開の対象として選択肢の操作に置き換える。
+- `instance fc = C steps none`（#270）で単独の手から外した部品の操作も、取り込まれた操作と同じく式の実引数と選択肢で取り込める。`steps` で外した操作が選択肢を持つ場合は、選択肢の操作もまとめて手から外れる。
+- 操作の名前を受け取るコマンド（`witness-step`・`branches`・`dead-code --instances`）に選択肢を持つ操作の名前を渡すと、`t has alternatives t_a, t_b; name one` のエラーで選択肢の操作の名前を示す。
+- 構成のモデルのエラー文では、部品の宣言の内部名 `fc_read` を、ソースの書き方 `fc.read` で示す。根のソースが同じ名前を自分で書いている場合はそのまま。
+
+確認した結果: 型検査と展開の試験 9 件（式の実引数、`some` による値1つ、選択肢、`fairness`、`transition`、同じ操作の番号、エラー）は変更前に失敗した。変更前のバイナリは選択肢のモデルを `expected }, got "when"` で拒んだ。変更後は、issue のトレースの手と `Write(w)` の振り分けを、手で分けたモデルと `--checker all` で比べ、参照評価器・explicit・rprob の判定・網羅・深さと SAT の `unsupported` の理由（整数）が一致した。トレースを再生できる場合は `TraceDone` が深さ3で `reachable`、`deadlock --unless TraceDone` は `unreachable`。B を読む前に B を決める事象に変えると `TraceDone` は `unreachable`、`deadlock` は `traceStep_read`、`traceStep_decide` の2手で止まる状態を返し、手で分けた版と JSON が一致した。`fairness weak write` と `weak (write_writeBlind | write_writeCas | write_writeAdd)` は `eventually Owned` がともに `holds`、公平性を外すとともに `violated`。`transition Advances on traceStep` は3つの検査器で `holds`、片方の選択肢だけで破れる式に変えると深さ2で `violated` になり、手で分けた版の `AdvancesDecide` と判定と深さが一致した。IR は `actions` を持ち、IR から読み直したモデルの判定は元と同じ。部品の中の選択肢（インスタンスの `flip`）と根のトレースの手を、手で分けた1つのモデルと比べ、判定が一致した。`steps none` のインスタンスの `read`・`decide` を選択肢で取り込むトレースも、手で分けたモデルと判定・`deadlock` の出力が一致した。`strong fc.flip` は `strong (fc_flip_fc_flipX | fc_flip_fc_flipY)` と同じく `eventually` が `holds`、公平性を外すとともに `violated`。レビュー後に足した試験（自分の `guard` を根拠にした実引数の拒否、入れ子の取り込み、引数の違う `actions` の IR、コマンドのエラー文、`fc.read` の表記）は、修正前に失敗した。入力の終わりで切れた `includes` の並びと、段ごとに2倍になる実引数の試験も、修正前はそれぞれ添字の範囲外の異常終了と停止で失敗した。[回帰試験](../idealis-check/tests/includes.rs) · [構文の試験](../idealis-syntax/tests/includes.rs) · [トレース](../../fixtures/includes/alternatives/trace.ideal) · [振り分け](../../fixtures/includes/alternatives/dispatch.ideal)
 
 ## `scope steps` を深さの上限にする（#246）
 
@@ -2498,6 +2556,30 @@ explicit が値域全体を並べる型だけに上限を課す。並べるの�
 固定した `rel` の値域の検査（`r_trace \subseteq D_trace`）も同じ理由で値域を並べる。上限を超える型には構造で所属を調べる演算子 `m_T` を作り、固定した値をこれで検査する。レコードはフィールドごと、列は長さと各要素、variant はタグとペイロードを、それぞれの型で調べる。上限内の型は従来どおり値域との包含で調べるので、既存のモデルの TLA+ は変わらない。値域を並べない包含を rtlc に加える案は、検査器の意味論を変える範囲が広いため採らなかった。
 
 再現モデルの2構成・3問で、explicit が参照評価器と同じ判定を `complete` で返す（0.03 秒）。要素を36値に広げた `Trace`（1,727,605値）も 0.03 秒で答える。`m_T` の代わりに包含で調べると同じモデルで 14.8 秒かかった。固定した値に範囲外の整数を入れた変形では、参照評価器と explicit がともに `empty` を返す。`m_T` を常に真にすると、この変形と variant の列の変形で試験が失敗する。引数・固定していない `rel`・`var` に同じ型を使うと、explicit は従来の理由で `unsupported` を返す。[回帰試験](../idealis-check/tests/pinned_values.rs)
+
+### 個体数の変わる sig に名前付きの個体を置く（#276）
+
+TLA+ では `CONSTANTS Handlers` の大きさを cfg ごとに変え、トレースではその一部を `h1` のように名指しする。`enum` は名前を持つが個体数が決まっており、`sig` は個体数を変えられるが個体に名前がない。そのため `enum Handler = H1 | H2 | H3` を最大の大きさで書き、使う個体を `rel handlers: set Handler` で構成ごとに固定していた。各操作に `h in handlers` のガードが要り、使わない個体の関数値も状態に残る。
+
+`sig Handler { H1, H2 }` で sig に名前付きの個体を置く。
+
+- 名前付きの個体は sig の先頭の個体で、宣言の順に並ぶ。`scope Handler = 3` は名前付きの2個と名前のない1個。`scope` が名前の数より小さいと型エラー（`scope Handler = 1 is below its 2 named members H1, H2`）。`scope` を書かなければ、モデルでも構成でも名前付きの個体だけになる。名前が8個以上なら、明示した `scope` の上限と同じ `size 8 outside 1..=7` の構文エラー（どの `scope` も名前の数より小さくできないため）。
+- 個体の名前: 名前付きの個体はその名前、名前のない個体は `{sig}{n}`。`n` は0から数え、どれかの sig の名前付きの個体が使う名前を飛ばす（`sig H { H1 }` の `scope H = 3` は `H1`・`H0`・`H2`）。この名前を反例・witness・`validate` の要求と応答・生成コードの JSON（Schema の `enum`、TypeScript・Rust・Go・MoonBit の符号化）・explicit 向けの TLA+ の文字列に使う。
+- 名前は `enum` のメンバーと同じ規則で解決する（`Model::member` が sig を返す）。式・`includes` の実引数・構成の固定・レコードのフィールドに書ける。ほかの宣言や `enum` のメンバーと同じ名前は `duplicate name`。`enum` 同士の共有メンバーの仕組みは sig には広げない。
+- 構成のメンバーごとの固定（`H1.r = v`）は `enum` から始まる関係に限り、sig から始まる関係では `a per-member pin needs a member of Handler` のエラーになる。名前のない個体を固定する書き方がないため。関係全体の固定（`r = H1 -> v + …`）は書ける。
+- `export model` の中には型（`sig`・`enum` など）を書けない。`sig is not allowed inside export model; declare it at the top level with export sig` のエラーにする。部品の中の型は名前空間に入らず、インスタンスごとに同じ名前で宣言し直されるため、以前から `J1 must be declared in its own namespace` や `duplicate name` で失敗していた。インスタンスごとに型を改名すると、ポートでつなぐインスタンス間で別の型になる。型は最上位で `export` して共有する。
+
+表現を選ぶため、各検査器の個体の表し方を確かめた。参照評価器と rprob は sig の個体を連番の id で、`enum` のメンバーを名前から id への表で持つ。explicit 向けの TLA+ は sig の個体を文字列 `"Handler0"`、`enum` のメンバーを `"Enum.Member"` にする。SAT 向けの Alloy は sig を `sig s_Handler`、`enum` を `abstract sig` と `one sig e_M extends` にする。IR・生成コード（JSON の `"Handler0"`）・反例は位置の名前を使う。
+
+名前付きの個体は sig の先頭の個体にした。参照評価器と rprob は名前の表に `H1 → Handler の先頭の id` を足し、TLA+ は `H1` を `{"H1"}` に写す。Alloy は `one sig e_H1, e_H2 extends s_Handler {}` を加える（Alloy の `one sig H1 extends Handler` と同じ）。
+
+最初の版（#279）は名前付きの個体の名前を位置の名前（`H1` は `Handler0`）にしていた。`sig H { H1 }` の `scope H = 2` では、モデルの `H1` は個体 `H0` で、名前のない個体の名前が `H1` になる。`some cur - H1` の witness は `"cur":"H1"` を出し、`validate` は `"h":"H1"` を名前のない個体として受け付けた。TLA+ 風の `sig Handler { Handler1, Handler2 }` で自然に起きる。そのため、個体の名前を一つの関数（`Model::sig_atom_names`）で決め、すべての出力と読み取りがそれを使うようにした。名前付きの個体のない sig の名前は従来どおり `{sig}{n}` で、生成コードも変わらない。
+
+和の型 `type Handler = HandlerNamed + HandlerRest`（`enum` と名前のない sig）に下ろす案は採らなかった。名前のない個体が0個の構成で空の sig が要り（scope は1以上）、sig が別の和に属せなくなり（和の入れ子はない）、内部の型名が反例と生成コードに出る。
+
+対称性の削減を使う検査器は SAT だけで、explicit 向けの TLA+ は `SYMMETRY` を出さない。ralloy の列挙は `extends` の子 sig を個体を区別する集合として扱い、SAT の lex-leader は子 sig の所属も変数として比べるので、`e_H1` の個体を名前のない個体と入れ替えない。
+
+試験では、名前付きの sig のモデルと、`enum` を最大の大きさにして構成で使う個体を固定するモデルが、`scope` 2 と 3 の2構成・8問で参照評価器・explicit・rprob の判定・網羅・深さが一致する。レコードを除いた版では SAT も参照評価器と同じ判定を返し、`scope` 3 で `H1`・`H2`・名前のない個体のそれぞれが最初に読まれる状態に到達する。部品（`export model`）と根のモデルが、取り込んだ `export sig Handler { H1, H2 }` の個体を使う構成も答える。IR は `sig_members` を往復する。[回帰試験](../idealis-check/tests/named_members.rs)
 
 ## モデルソースの説明
 

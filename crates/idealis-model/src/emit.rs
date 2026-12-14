@@ -70,6 +70,15 @@ pub fn to_alloy(model: &Model) -> String {
     }
     for sig in &model.sigs {
         out.push_str(&format!("sig s_{sig}{} {{}}\n", extends(sig)));
+        // Named members are `one sig`s of their sig, as in Alloy: atoms of
+        // different signatures are never swapped by symmetry breaking (#276).
+        if let Some(members) = model.sig_members.get(sig) {
+            let members: Vec<String> = members.iter().map(|m| format!("e_{m}")).collect();
+            out.push_str(&format!(
+                "one sig {} extends s_{sig} {{}}\n",
+                members.join(", ")
+            ));
+        }
     }
     for (name, members) in &model.enums {
         let members: Vec<String> = members.iter().map(|member| format!("e_{member}")).collect();
@@ -204,16 +213,22 @@ pub fn to_alloy(model: &Model) -> String {
             format!("{} steps", alloy_steps(model)),
         ])
         .collect();
-    for check in &model.checks {
+    // A deadlock property has no Alloy command: a trace of at most `steps`
+    // states does not say whether its last state enables a behavior.
+    for check in model
+        .checks
+        .iter()
+        .filter(|check| check.kind != CheckKind::Deadlock)
+    {
         let formula = alloy_formula(model, &check.formula, &empty);
-        let formula = match (&declared, check.kind) {
-            (None, _) => formula,
-            (Some(declared), CheckKind::Invariant) => format!("({declared} implies {formula})"),
-            (Some(declared), CheckKind::Reachable) => format!("({declared} and {formula})"),
-        };
         let (kind, temporal) = match check.kind {
-            CheckKind::Invariant => ("check", "always"),
             CheckKind::Reachable => ("run", "eventually"),
+            _ => ("check", "always"),
+        };
+        let formula = match &declared {
+            None => formula,
+            Some(declared) if kind == "run" => format!("({declared} and {formula})"),
+            Some(declared) => format!("({declared} implies {formula})"),
         };
         out.push_str(&format!(
             "{}: {kind} {{ {temporal} {{ {formula} }} }} for {}\n",
@@ -285,14 +300,28 @@ fn alloy_transition(
         let property = alloy_formula(model, &check.formula, scope);
         format!("({valid_step} implies {property})")
     };
-    if let Some(name) = &check.action {
-        // A pair may be produced by several calls. Each matching call must satisfy the property.
-        let action = model
-            .actions
-            .iter()
-            .find(|action| &action.name == name)
-            .expect("checked action");
-        let body = implication(alloy_call(action), &alloy_action_scope(action));
+    let actions: Vec<&Action> = check
+        .actions
+        .iter()
+        .map(|name| {
+            model
+                .actions
+                .iter()
+                .find(|action| &action.name == name)
+                .expect("checked action")
+        })
+        .collect();
+    if let Some(action) = actions.first() {
+        // A pair may be produced by several calls. Each matching call must
+        // satisfy the property. The alternatives of one behavior (#275)
+        // share its parameters.
+        let calls: Vec<String> = actions.iter().map(|action| alloy_call(action)).collect();
+        let call = if let [call] = calls.as_slice() {
+            call.clone()
+        } else {
+            format!("({})", calls.join(" or "))
+        };
+        let body = implication(call, &alloy_action_scope(action));
         let parameters = alloy_parameters(action);
         if parameters.is_empty() {
             body
@@ -1333,6 +1362,7 @@ fn repeated_expressions(action: &Action) -> Vec<&Expr> {
             }
         }
         match value {
+            Expr::Call(..) => unreachable!("calls are removed by type checking"),
             Expr::Name(name) => {
                 if !bound.contains(name) {
                     out.insert(name.clone());
@@ -1340,7 +1370,6 @@ fn repeated_expressions(action: &Action) -> Vec<&Expr> {
                 false
             }
             Expr::None | Expr::Literal(_) | Expr::Variant(_, None) => false,
-            Expr::Call(..) => unreachable!("calls are removed by type checking"),
             Expr::At(..) => true,
             Expr::SetLiteral(values) | Expr::Record(_, values) | Expr::Sequence(_, values) => {
                 values
@@ -1462,8 +1491,10 @@ impl Tla<'_> {
         }
         out.push_str(&format!("VARIABLES {}\n", variables.join(", ")));
         for sig in &model.sigs {
-            let atoms: Vec<String> = (0..model.scope.sizes[sig])
-                .map(|index| format!("\"{sig}{index}\""))
+            let atoms: Vec<String> = model
+                .sig_atom_names(sig)
+                .iter()
+                .map(|name| format!("\"{name}\""))
                 .collect();
             out.push_str(&format!("s_{sig} == {{{}}}\n", atoms.join(", ")));
         }
@@ -1937,27 +1968,39 @@ impl Tla<'_> {
             Target::Transition(check) => {
                 let state = variables.join(", ");
                 let mut condition = format!("({valid}) /\\ ({valid})'");
-                let action = check.action.as_ref().map(|name| {
-                    model
-                        .actions
-                        .iter()
-                        .find(|action| &action.name == name)
-                        .expect("checked action")
-                });
+                let actions: Vec<&Action> = check
+                    .actions
+                    .iter()
+                    .map(|name| {
+                        model
+                            .actions
+                            .iter()
+                            .find(|action| &action.name == name)
+                            .expect("checked action")
+                    })
+                    .collect();
+                // The alternatives of one behavior (#275) share its parameters.
+                let action = actions.first().copied();
                 let scope = if let Some(action) = action {
                     let params: Vec<_> = action
                         .params
                         .iter()
                         .map(|(param, _)| format!("p_{param}"))
                         .collect();
-                    if params.is_empty() {
-                        condition.push_str(&format!(" /\\ a_{}", action.name));
+                    let steps: Vec<String> = actions
+                        .iter()
+                        .map(|action| {
+                            if params.is_empty() {
+                                format!("a_{}", action.name)
+                            } else {
+                                format!("a_{}({})", action.name, params.join(", "))
+                            }
+                        })
+                        .collect();
+                    if let [step] = steps.as_slice() {
+                        condition.push_str(&format!(" /\\ {step}"));
                     } else {
-                        condition.push_str(&format!(
-                            " /\\ a_{}({})",
-                            action.name,
-                            params.join(", ")
-                        ));
+                        condition.push_str(&format!(" /\\ ({})", steps.join(" \\/ ")));
                     }
                     action
                         .params
@@ -2003,6 +2046,36 @@ impl Tla<'_> {
                 let body = match check.kind {
                     CheckKind::Invariant => format!("({valid} => {formula})"),
                     CheckKind::Reachable => format!("~({valid} /\\ {formula})"),
+                    // The reference evaluator's deadlock (issue #272): a
+                    // behavior is enabled when its guards hold for some
+                    // arguments, whatever its update does. `Next`'s own
+                    // stuttering step keeps TLC's deadlock check from
+                    // answering this, so it is an invariant.
+                    CheckKind::Deadlock => {
+                        let mut enabled = vec![formula];
+                        for action in &self.model.actions {
+                            let scope: BTreeMap<String, String> = action
+                                .params
+                                .iter()
+                                .map(|(param, _)| (param.clone(), format!("{{p_{param}}}")))
+                                .collect();
+                            let guards: Vec<String> = action
+                                .guards
+                                .iter()
+                                .map(|guard| self.formula(guard, &scope))
+                                .collect();
+                            let mut guard = if guards.is_empty() {
+                                "TRUE".to_owned()
+                            } else {
+                                format!("({})", guards.join(" /\\ "))
+                            };
+                            for (param, sort) in action.params.iter().rev() {
+                                guard = format!("(\\E p_{param} \\in s_{sort} : {guard})");
+                            }
+                            enabled.push(guard);
+                        }
+                        format!("({valid} => ({}))", enabled.join(" \\/ "))
+                    }
                 };
                 (check.name.as_str(), body)
             }
@@ -2277,7 +2350,7 @@ impl Tla<'_> {
                     .map(|atom| {
                         let atom = match atom {
                             idealis_syntax::AtomName::Sig(sig, index) => {
-                                format!("\"{sig}{index}\"")
+                                format!("\"{}\"", self.model.sig_atom_names(&sig)[index])
                             }
                             idealis_syntax::AtomName::Member(name, member) => {
                                 format!("\"{name}.{member}\"")
@@ -2315,6 +2388,9 @@ impl Tla<'_> {
                     };
                     let phase = if self.after && relation.var { "'" } else { "" };
                     (format!("r_{name}{phase}"), arity)
+                } else if self.model.sig_member(name).is_some() {
+                    // A named member's atom has its name (#276).
+                    (format!("{{\"{name}\"}}"), Arity::Set)
                 } else if let Some(enumeration) = self.model.member(name) {
                     (format!("{{\"{enumeration}.{name}\"}}"), Arity::Set)
                 } else {
