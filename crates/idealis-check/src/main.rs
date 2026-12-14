@@ -515,6 +515,17 @@ fn main() {
                 Some(source),
             )
         };
+        if let Some(range) = model.ranges.first()
+            && matches!(
+                target.as_str(),
+                "rust" | "typescript" | "typescript-types" | "go" | "moonbit"
+            )
+        {
+            fail(&format!(
+                "range sort {}: {target} bindings have no type for integer atoms yet; generate schema or ir instead",
+                range.name
+            ));
+        }
         let text = match target.as_str() {
             "rust" => match (source.as_deref(), config) {
                 (Some(source), Some(config)) => {

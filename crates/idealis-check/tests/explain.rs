@@ -310,3 +310,35 @@ fn a_search_cut_short_is_not_a_clean_model() {
     assert!(!text.contains("No errors"), "{text}");
     assert!(text.contains("2 states"), "{text}");
 }
+
+#[test]
+fn a_value_outside_a_range_sort_names_the_range() {
+    // #271 review: a range sort has no `where`; the explanation names its
+    // range instead.
+    let explanation = only(
+        "model Calendar
+derive maxMonth = 2
+sig Month = 1..maxMonth
+var now: one Month
+var past: set Month
+init { now = 1, no past }
+behavior skip() { update { past = union(past, now + 2) } }
+reachable Skipped { some past }
+scope Int = 0..3, steps = 4
+",
+    );
+    assert_eq!(explanation.code, "domain");
+    for text in [&explanation.summary, &explanation.rule] {
+        assert!(!text.contains("where"), "{text}");
+    }
+    assert!(
+        explanation.summary.contains("`Month = 1..maxMonth`"),
+        "{}",
+        explanation.summary
+    );
+    assert!(
+        explanation.fixes[0].description.contains("1..maxMonth"),
+        "{:?}",
+        explanation.fixes
+    );
+}
