@@ -275,8 +275,16 @@ fn external_claims_are_bound_to_the_request_and_concrete_evidence_is_replayed() 
     );
     std::fs::write(&request_path, &request_bytes).unwrap();
 
+    // `steps` counts transitions (issue #284): one command fits a bound of
+    // one, and a second command lies outside it.
     let mut alternative = reply.clone();
     alternative["coverage"]["steps"] = json!(1);
+    let report: Value = serde_json::from_slice(&verify(&alternative, 0).stdout).unwrap();
+    assert_eq!(report["status"], "verified");
+    alternative["witness"]["commands"] = json!([
+        {"kind":"deposit","a":"Account0","n":1},
+        {"kind":"deposit","a":"Account0","n":2}
+    ]);
     assert!(
         String::from_utf8_lossy(&verify(&alternative, 2).stderr)
             .contains("outside declared coverage")

@@ -64,8 +64,8 @@ fn depth_bound(model: &idealis_model::Model, question: &Question) -> Option<usiz
 
 /// An unknown answer from a complete search, answered again within the
 /// model's `steps` when it has them (issue #246). `bounded` searches the
-/// traces of at most `steps` states; only its definite verdicts are used,
-/// with bounded coverage, so a scope exit, a broken declaration or a budget
+/// traces of at most `steps` transitions (issue #284); only its definite
+/// verdicts are used, with bounded coverage, so a scope exit, a broken declaration or a budget
 /// stop within the bound keeps the original answer and its diagnostics.
 fn within_steps(
     model: &idealis_model::Model,
@@ -222,7 +222,7 @@ impl Explicit {
         // An unknown answer whose search examined every state within the
         // model's `steps` is a bounded negative answer (issue #246).
         match depth_bound(model, question) {
-            Some(steps) if answer.verdict == Verdict::Unknown && clean >= steps => Answer {
+            Some(steps) if answer.verdict == Verdict::Unknown && clean > steps => Answer {
                 verdict: if question.kind == Kind::Reachable {
                     Verdict::Unreachable
                 } else {
@@ -282,7 +282,7 @@ impl Explicit {
     /// it stops at a budget after reaching depth `d`, every state shallower
     /// than `d` was checked and every edge out of a state shallower than
     /// `d - 1` was followed. With `steps`, the search stops at the traces
-    /// of that many states; it then only serves to bound another answer.
+    /// of that many transitions; it then only serves to bound another answer.
     fn search_lowered(
         &self,
         model: &idealis_model::Model,
@@ -363,9 +363,7 @@ impl Explicit {
         #[cfg(test)]
         SEARCHES.with(|searches| searches.set(searches.get() + 1));
         let result = match program.check(idealis_core::SafetyBounds {
-            max_depth: steps.map_or(1_000, |steps| {
-                u32::try_from(steps.saturating_sub(1)).unwrap_or(u32::MAX)
-            }),
+            max_depth: steps.map_or(1_000, |steps| u32::try_from(steps).unwrap_or(u32::MAX)),
             max_states: u32::try_from(budget.states).unwrap_or(u32::MAX),
             max_work: budget.work,
             max_temporal_nodes: (question.kind == Kind::Temporal)
@@ -412,7 +410,8 @@ impl Explicit {
         };
         let negative = |verdict: &Verdict, clean: usize| match verdict {
             Verdict::Holds | Verdict::Unreachable => true,
-            Verdict::Unknown => !found && bound.is_some_and(|steps| clean >= steps),
+            // `clean` counts levels: depths 0..=steps are steps + 1 of them.
+            Verdict::Unknown => !found && bound.is_some_and(|steps| clean > steps),
             _ => false,
         };
         // A negative answer covers only the states within the integer scope:

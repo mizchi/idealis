@@ -60,7 +60,8 @@ pub fn analyze_safety(
     })
 }
 
-/// `analyze_safety` over the traces of at most `steps` states (issue #246).
+/// `analyze_safety` over the traces of at most `steps` transitions
+/// (issues #246, #284).
 pub fn analyze_safety_within(
     model: &idealis_syntax::Model,
     max_states: usize,
@@ -259,8 +260,8 @@ impl Compiled {
         )
     }
 
-    /// `analyze` over the traces of at most `steps` states, including the
-    /// initial state (issue #246). Its verdicts claim nothing beyond the
+    /// `analyze` over the traces of at most `steps` transitions from the
+    /// initial state (issues #246, #284). Its verdicts claim nothing beyond the
     /// bound: a `Holds` or `Unreachable` here is a bounded answer.
     pub fn analyze_within(&self, max_states: usize, steps: usize) -> Report {
         self.analyze_bounded::<false, false>(
@@ -414,9 +415,9 @@ impl Compiled {
                         search.record(witness::Target::State(index), depth, config, state, None);
                     }
                 });
-                // A trace of `steps` states ends here: its successors lie
-                // beyond the bound.
-                if steps.is_some_and(|steps| depth + 1 >= steps) {
+                // A trace of `steps` transitions ends here: its successors
+                // lie beyond the bound.
+                if steps.is_some_and(|steps| depth >= steps) {
                     continue;
                 }
                 let mut enqueue = |next: &[u64],

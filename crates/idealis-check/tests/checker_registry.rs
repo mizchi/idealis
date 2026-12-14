@@ -52,7 +52,8 @@ fn bank() -> idealis_model::Model {
 #[test]
 fn a_registered_adapter_uses_its_own_bound_and_can_decline_a_question() {
     let model = bank();
-    let shallow = Coverage::Bounded { steps: 1 };
+    // `Rich` is reached at depth 1, outside a bound of 0 transitions.
+    let shallow = Coverage::Bounded { steps: 0 };
     let reference = idealis_check::checkers::Reference;
     let short = Adapter {
         name: "short",
@@ -79,7 +80,7 @@ fn a_registered_adapter_uses_its_own_bound_and_can_decline_a_question() {
     let auto = check_with(&model, "Rich", &Selection::Auto, budget, &registered).unwrap();
     assert_eq!(auto.answers[0].checker, "reference");
 
-    let includes_witness = Coverage::Bounded { steps: 2 };
+    let includes_witness = Coverage::Bounded { steps: 1 };
     let contradicts = Adapter {
         name: "contradicts",
         support: Support::Yes(includes_witness),

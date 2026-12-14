@@ -198,9 +198,9 @@ fn both_engines_give_the_expected_verdicts() {
             let want = checks[&check.name].as_str();
             let explicit = explicit(&model, check);
             assert_eq!(explicit.verdict, want, "{file} {} explicit", check.name);
-            // The SAT bound covers the explicit search's depth.
+            // The SAT bound, in transitions, covers the explicit search's depth.
             assert!(
-                (explicit.depth as usize) < idealis_model::alloy_steps(&model),
+                (explicit.depth as usize) <= idealis_model::alloy_steps(&model),
                 "{file} {}: depth {} needs more than {} steps",
                 check.name,
                 explicit.depth,

@@ -50,8 +50,8 @@ Answers are `holds`, `violated`, `reachable`, `unreachable`, `empty`,
 violation or a reachable state, the shortest depth. A bounded `holds` is not
 a proof, `empty` is not a pass, and `unknown` is never read as either. The
 command exits 1 when two definite answers disagree.
-The SAT bound counts the initial state. A violation after eight operations
-requires `scope steps = 9` to fall within the bound.
+`steps` counts transitions from the initial state in every checker. A
+violation after eight operations falls within `scope steps = 8`.
 
 The reference, explicit and rprob checkers search every reachable state
 first, and `steps` does not change an answer that search settles: a
@@ -59,7 +59,7 @@ witness deeper than `steps` is still `violated` or `reachable` with
 complete coverage. When the search ends `unknown` (a state leaves the
 integer scope, an update breaks a declaration, or the budget runs out),
 a model with `scope steps = N` is answered again over the traces of at
-most N states. `holds` or `unreachable` then comes with
+most N transitions. `holds` or `unreachable` then comes with
 `{"kind":"bounded","steps":N}`, and only when every state within the
 bound stays in the integer scope and keeps its declarations, and the
 search examined all of them within the budget; otherwise the answer stays
@@ -99,8 +99,8 @@ with its name and kind, and the search `budget`. Each reply provides
 `version: 1`, the request's `requestId`, and a `verdict`. The identifier
 binds the IR, question, and budget. An adapter can return `unsupported`
 or `error` with a reason. Other verdicts declare `coverage` as
-`{"kind":"complete"}` or `{"kind":"bounded","steps":N}`, including the
-initial state in the bound.
+`{"kind":"complete"}` or `{"kind":"bounded","steps":N}`, where N counts
+transitions: a witness of at most N commands lies within the bound.
 
 A `reachable` or `violated` reply supplies a `witness` with `config`,
 `initial`, `commands`, and `finalState`. The verifier replays the commands
@@ -110,9 +110,9 @@ result for a finite question.
 A temporal `violated` reply additionally supplies `witness.loopStart`, the
 zero-based index of the state where the cycle begins. The last command closes
 the loop, and `finalState` repeats the state at `loopStart`. Use JSON `null`
-for a stuttering edge. A bound of `steps: N` counts the prefix and one copy of
-the cycle in state slots, including the initial state and excluding the
-repeated closing state. The verifier checks the replay, the fairness of the
+for a stuttering edge. A bound of `steps: N` counts the commands of the prefix
+and one copy of the cycle, the closing one included; this equals the state
+slots, including the initial state and excluding the repeated closing state. The verifier checks the replay, the fairness of the
 repeated cycle, and the violation of the requested `eventually` or `leads_to`
 property. The `trace` from `idealis-check witness` has the same witness shape.
 
@@ -182,10 +182,12 @@ idealis-check fixtures/rcheck/autosave.model --question FinishDoesNotEdit --expe
 ```
 
 For SAT, use `--sat-steps N` to set the trace bound for this run. The
-bound counts states, including the initial state. Without the flag, the
-SAT backend uses a model's legacy `scope steps = N` when present, or
-four states by default. SAT reports the effective bound in its coverage
-and supports bounds from 1 through 32. For reachability, SAT distinguishes
+bound counts transitions, as in the other checkers; the Alloy lowering
+asks for N + 1 states, since Alloy's `N steps` counts the states of a
+trace, the initial one included. Without the flag, the SAT backend uses a
+model's legacy `scope steps = N` when present, or four transitions by
+default. SAT reports the effective bound in its coverage and supports
+bounds from 1 through 31 (ralloy and Alloy take at most 32 states). For reachability, SAT distinguishes
 an empty initial state space from an unreachable goal. It checks for an
 initial state with the remaining work budget when the goal has no witness.
 If the budget runs out during this check, the result is `unknown`.
