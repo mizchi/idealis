@@ -118,6 +118,8 @@ fn element(data: &Data) -> Value {
 fn key(data: &Data) -> String {
     match data {
         Data::Atom(name) => name.clone(),
+        // An atom of a range sort (#271), as `bindings::keys` writes it.
+        Data::Int(value) => value.to_string(),
         other => unreachable!("values are not keys: {other:?}"),
     }
 }

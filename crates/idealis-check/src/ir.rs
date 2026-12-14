@@ -26,6 +26,9 @@ pub struct Ir {
     pub term_bindings: BTreeMap<String, String>,
     #[serde(default)]
     pub enums: Vec<Named>,
+    /// `sig Month = 1..maxMonth` (#271).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub ranges: Vec<RangeIr>,
     #[serde(default)]
     pub sums: Vec<Named>,
     #[serde(default)]
@@ -68,6 +71,15 @@ pub struct Ir {
 pub struct Named {
     pub name: String,
     pub members: Vec<String>,
+}
+
+/// A sort of the integers from `low` to `high` (#271).
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct RangeIr {
+    pub name: String,
+    pub low: E,
+    pub high: E,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -1052,6 +1064,17 @@ pub fn to_ir(model: &Model) -> Result<Ir, String> {
         entity_translations: model.entity_translations.clone(),
         term_bindings: model.term_bindings.clone(),
         enums: named(&model.enums),
+        ranges: model
+            .ranges
+            .iter()
+            .map(|range| {
+                Ok(RangeIr {
+                    name: range.name.clone(),
+                    low: expr(&range.low)?,
+                    high: expr(&range.high)?,
+                })
+            })
+            .collect::<Result<_, String>>()?,
         sums: named(&model.sums),
         records: model
             .records
@@ -1256,6 +1279,15 @@ fn from_ir_checked(ir: &Ir) -> Result<idealis_model::CheckedModel, String> {
             .enums
             .iter()
             .map(|n| (n.name.clone(), n.members.clone()))
+            .collect(),
+        ranges: ir
+            .ranges
+            .iter()
+            .map(|range| idealis_model::RangeSort {
+                name: range.name.clone(),
+                low: expr_back(&range.low),
+                high: expr_back(&range.high),
+            })
             .collect(),
         sums: ir
             .sums

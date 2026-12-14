@@ -1,6 +1,6 @@
 //! Bind one supplied input using its declared types.
 use super::{Atom, Data, Next, Runtime, Scene, Snapshot, Value};
-use idealis_syntax::{Action, INT, NAT, Relation, Shape};
+use idealis_syntax::{Action, Relation, Shape};
 use std::collections::BTreeMap;
 
 /// One operation with arguments that have been admitted to their value domains.
@@ -135,7 +135,7 @@ impl<'a> Runtime<'a> {
                 .iter()
                 .find(|atom| matches!(atom, Atom::Id(id) if &self.names[id] == name))
                 .cloned(),
-            Data::Int(value) if matches!(sort, INT | NAT) => {
+            Data::Int(value) if self.model.is_integer_sort(sort) => {
                 let atom = Atom::Int(*value);
                 self.universe.contains(sort, &atom).then_some(atom)
             }

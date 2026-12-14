@@ -24,6 +24,16 @@ pub enum Shape {
         mult: Mult,
     },
 }
+/// `sig Month = 1..maxMonth` (#271): a sort whose atoms are the integers
+/// from `low` to `high`. The ends are single integers that no state
+/// changes: literals, derives, and rels that a fact or a config pins. A
+/// model with configs knows the atoms only per config (`Model::configured`).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct RangeSort {
+    pub name: String,
+    pub low: Expr,
+    pub high: Expr,
+}
 #[derive(Clone, Debug)]
 pub struct Relation {
     pub name: String,
@@ -433,6 +443,8 @@ pub struct Model {
     pub term_bindings: BTreeMap<String, String>,
     /// `enum Name = A | B`: named atoms, one each, with no scope (0093).
     pub enums: Vec<(String, Vec<String>)>,
+    /// `sig Month = 1..maxMonth`: sorts of integer atoms (#271).
+    pub ranges: Vec<RangeSort>,
     /// `type Party = Person + Org`: a union of signatures and enums with no
     /// atoms of its own (plan 0100).
     pub sums: Vec<(String, Vec<String>)>,
@@ -574,7 +586,10 @@ impl Model {
     }
     /// Whether values of sort `a` are values of sort `b`.
     pub fn subsort(&self, a: &str, b: &str) -> bool {
-        a == b || (a == NAT && b == INT) || self.parent(a) == Some(b)
+        a == b
+            || (a == NAT && b == INT)
+            || (b == INT && self.range(a).is_some())
+            || self.parent(a) == Some(b)
     }
     /// The smallest sort containing both, if any.
     pub fn join_sorts(&self, a: &str, b: &str) -> Option<String> {
@@ -582,6 +597,9 @@ impl Model {
             Some(b.to_owned())
         } else if self.subsort(b, a) {
             Some(a.to_owned())
+        } else if self.is_integer_sort(a) && self.is_integer_sort(b) {
+            // Two range sorts, or one and Nat, meet in the integers (#271).
+            Some(INT.to_owned())
         } else {
             match (self.parent(a), self.parent(b)) {
                 (Some(x), Some(y)) if x == y => Some(x.to_owned()),
@@ -602,6 +620,20 @@ impl Model {
             || self.vars().any(|relation| match &relation.shape {
                 Shape::Unary { mult, .. } | Shape::Binary { mult, .. } => *mult != Mult::Set,
             })
+            || self
+                .vars()
+                .any(|relation| self.reaches_range(&relation.shape))
+    }
+
+    /// Whether a relation holds atoms of a range sort, so that an update
+    /// can store an integer outside the range (#271).
+    pub fn reaches_range(&self, shape: &Shape) -> bool {
+        match shape {
+            Shape::Unary { sig, .. } => self.range(sig).is_some(),
+            Shape::Binary { from, to, .. } => {
+                self.range(from).is_some() || self.range(to).is_some()
+            }
+        }
     }
 
     pub fn record(&self, name: &str) -> Option<&Record> {
@@ -646,6 +678,87 @@ impl Model {
                     .iter()
                     .flat_map(|action| action.params.iter().map(|(_, sort)| sort.as_str())),
             )
+    }
+    /// The range sort with this name (#271).
+    pub fn range(&self, name: &str) -> Option<&RangeSort> {
+        self.ranges.iter().find(|range| range.name == name)
+    }
+    /// Whether the atoms of a sort are integers: `Int`, `Nat` or a range
+    /// sort (#271).
+    pub fn is_integer_sort(&self, sort: &str) -> bool {
+        numeric_sort(sort) || self.range(sort).is_some()
+    }
+    /// The first and last integer of a range sort, once its ends are fixed
+    /// (#271): literals, derives, and rels pinned by `rel = value` in a
+    /// fact, which is where `Model::configured` puts a config's pins.
+    /// `None` when an end is not fixed, as in a model whose configs pin it.
+    pub fn range_bounds(&self, name: &str) -> Option<(i64, i64)> {
+        let range = self.range(name)?;
+        Some((
+            self.fixed_integer(&range.low, 0)?,
+            self.fixed_integer(&range.high, 0)?,
+        ))
+    }
+    fn fixed_integer(&self, expression: &Expr, depth: usize) -> Option<i64> {
+        // Pins that refer to each other in a cycle fix nothing.
+        if depth > 32 {
+            return None;
+        }
+        match expression {
+            Expr::Literal(value) => Some(*value),
+            Expr::Arith(op, left, right) => {
+                let left = self.fixed_integer(left, depth + 1)?;
+                let right = self.fixed_integer(right, depth + 1)?;
+                match op {
+                    Arith::Add => left.checked_add(right),
+                    Arith::Sub => left.checked_sub(right),
+                    Arith::Mul => left.checked_mul(right),
+                }
+            }
+            Expr::Name(name) => {
+                if let Some((_, value)) = self.derivations.iter().find(|(n, _)| n == name) {
+                    return self.fixed_integer(value, depth + 1);
+                }
+                self.relation(name).filter(|relation| !relation.var)?;
+                self.facts
+                    .iter()
+                    .find_map(|fact| self.pinned_integer(fact, name, depth + 1))
+            }
+            _ => None,
+        }
+    }
+    fn pinned_integer(&self, formula: &Formula, name: &str, depth: usize) -> Option<i64> {
+        let named = |expression: &Expr| matches!(expression, Expr::Name(n) if n == name);
+        match formula {
+            Formula::And(parts) => parts
+                .iter()
+                .find_map(|part| self.pinned_integer(part, name, depth)),
+            Formula::Compare(Compare::Equal, left, right) if named(left) => {
+                self.fixed_integer(right, depth)
+            }
+            Formula::Compare(Compare::Equal, left, right) if named(right) => {
+                self.fixed_integer(left, depth)
+            }
+            Formula::Ints(IntCompare::Equal, left, right) => {
+                let value = |int: &Int| match int {
+                    Int::Literal(value) => Some(*value),
+                    Int::Value(expression) | Int::LocatedValue(expression, _) => {
+                        self.fixed_integer(expression, depth)
+                    }
+                    Int::Count(_) => None,
+                };
+                let is_name =
+                    |int: &Int| matches!(int, Int::Value(e) | Int::LocatedValue(e, _) if named(e));
+                if is_name(left) {
+                    value(right)
+                } else if is_name(right) {
+                    value(left)
+                } else {
+                    None
+                }
+            }
+            _ => None,
+        }
     }
     pub fn is_sum(&self, name: &str) -> bool {
         self.sums.iter().any(|(sum, _)| sum == name)
@@ -1500,6 +1613,7 @@ impl Parser {
             entity_translations: BTreeMap::new(),
             term_bindings: BTreeMap::new(),
             enums: Vec::new(),
+            ranges: Vec::new(),
             sums: Vec::new(),
             records: Vec::new(),
             sequences: Vec::new(),
@@ -1707,7 +1821,20 @@ impl Parser {
                     if entity {
                         self.entity_description(&name, &mut model)?;
                     }
-                    model.sigs.push(name);
+                    if !entity && self.take("=") {
+                        let Expr::Range(low, high) = self.expression(0)? else {
+                            return Err(Error::syntax(format!(
+                                "sig {name} = lo..hi: a sort of integers is a range"
+                            )));
+                        };
+                        model.ranges.push(RangeSort {
+                            name,
+                            low: *low,
+                            high: *high,
+                        });
+                    } else {
+                        model.sigs.push(name);
+                    }
                 }
                 "rel" | "var" => {
                     let var = self.take("var") || {
@@ -3184,8 +3311,9 @@ impl Type {
             Type::Pair(..) => Some(2),
         }
     }
-    fn numeric(&self) -> bool {
-        matches!(self, Self::Set(sort) if numeric_sort(sort))
+    /// A set of integers: of `Int`, `Nat` or a range sort (#271).
+    fn numeric(&self, model: &Model) -> bool {
+        matches!(self, Self::Set(sort) if model.is_integer_sort(sort))
     }
     fn describe(&self) -> String {
         match self {
@@ -3402,8 +3530,22 @@ impl Checker<'_> {
             let wanted = Type::Set(param.sort.clone());
             let found = self.expecting(argument, &wanted, bound, vars)?;
             if !self.fits(&found, &wanted) {
+                // An expanded derive has no state to check the argument
+                // against, unlike storing the integer, so the type decides.
+                let hint = match &found {
+                    Type::Set(sort)
+                        if self.model.is_integer_sort(sort)
+                            && self.model.is_integer_sort(&param.sort) =>
+                    {
+                        format!(
+                            "; only storage checks an integer against {}, so declare {}: Int to pass any integer",
+                            param.sort, param.name
+                        )
+                    }
+                    _ => String::new(),
+                };
                 return Err(Error::kind(format!(
-                    "{name}: argument {position} is {}, but {} is {}",
+                    "{name}: argument {position} is {}, but {} is {}{hint}",
                     found.describe(),
                     param.name,
                     wanted.describe()
@@ -3497,7 +3639,15 @@ impl Checker<'_> {
 
     /// Sorts a join may connect: one is a subsort of the other.
     fn compatible(&self, a: &str, b: &str) -> bool {
-        self.model.subsort(a, b) || self.model.subsort(b, a)
+        self.model.subsort(a, b) || self.model.subsort(b, a) || self.integers(a, b)
+    }
+    /// Both sorts are integers and one is a range sort (#271): an integer
+    /// fits where a range sort is expected, and an update that stores one
+    /// outside the range breaks the declaration.
+    fn integers(&self, a: &str, b: &str) -> bool {
+        self.model.is_integer_sort(a)
+            && self.model.is_integer_sort(b)
+            && (self.model.range(a).is_some() || self.model.range(b).is_some())
     }
     /// Whether a value of type `value` fits a variable of type `expected`.
     fn fits(&self, value: &Type, expected: &Type) -> bool {
@@ -3513,9 +3663,10 @@ impl Checker<'_> {
     fn fits_storage(&self, value: &Type, expected: &Type) -> bool {
         self.fits(value, expected)
             || match (value, expected) {
-                (Type::Set(a), Type::Set(b)) => a == INT && b == NAT,
+                (Type::Set(a), Type::Set(b)) => a == INT && b == NAT || self.integers(a, b),
                 (Type::Pair(a, b), Type::Pair(c, d)) => {
-                    self.model.subsort(a, c) && b == INT && d == NAT
+                    (self.model.subsort(a, c) || self.integers(a, c))
+                        && (self.model.subsort(b, d) || b == INT && d == NAT || self.integers(b, d))
                 }
                 _ => false,
             }
@@ -3764,7 +3915,10 @@ impl Checker<'_> {
         bound: &Bound,
         vars: bool,
     ) -> Result<(), Error> {
-        if !self.expression(expression, bound, vars)?.numeric() {
+        if !self
+            .expression(expression, bound, vars)?
+            .numeric(self.model)
+        {
             return Err(Error::kind("an integer comparison needs integers"));
         }
         self.integer(expression, bound, "an integer comparison")
@@ -3836,7 +3990,7 @@ impl Checker<'_> {
             }
             Expr::Arith(_, left, right) => {
                 for side in [left, right] {
-                    if !self.expression(side, bound, vars)?.numeric() {
+                    if !self.expression(side, bound, vars)?.numeric(self.model) {
                         return Err(Error::kind("arithmetic needs integers"));
                     }
                     self.integer(side, bound, "arithmetic")?;
@@ -3851,7 +4005,7 @@ impl Checker<'_> {
                 let mut sort = NAT;
                 for (index, side) in [low, high].into_iter().enumerate() {
                     let ty = self.expression(side, bound, vars)?;
-                    if !ty.numeric() {
+                    if !ty.numeric(self.model) {
                         return Err(Error::kind(format!(
                             "a range needs integers, got {}",
                             ty.describe()
@@ -3870,7 +4024,7 @@ impl Checker<'_> {
                     Extremum::Min => "min",
                 };
                 match self.expression(set, bound, vars)? {
-                    ty @ Type::Set(_) if ty.numeric() => ty,
+                    ty @ Type::Set(_) if ty.numeric(self.model) => ty,
                     ty => {
                         return Err(Error::kind(format!(
                             "{name} needs a set of integers, got {}",
@@ -3907,10 +4061,10 @@ impl Checker<'_> {
                 self.check_domain_sort(&carrier)?;
                 self.binding_scope(variable, &carrier, bound, |checker, inner| {
                     let ty = checker.expression(body, inner, vars)?;
-                    if ty.numeric() && checker.singular(body, inner) {
+                    if ty.numeric(checker.model) && checker.singular(body, inner) {
                         return Ok(());
                     }
-                    let detail = if !ty.numeric() {
+                    let detail = if !ty.numeric(checker.model) {
                         format!("This value is {}", ty.describe())
                     } else if checker.at_most_one(body, inner) {
                         "This value may be empty. Check presence with `some` before using it".into()
@@ -3961,14 +4115,18 @@ impl Checker<'_> {
             Expr::Tail(seq) => Type::Set(self.sequence_type(seq, bound, vars)?.name.clone()),
             Expr::Take(seq, count) => {
                 let seq = self.sequence_type(seq, bound, vars)?;
-                if !self.expression(count, bound, vars)?.numeric() || !self.singular(count, bound) {
+                if !self.expression(count, bound, vars)?.numeric(self.model)
+                    || !self.singular(count, bound)
+                {
                     return Err(Error::kind("take needs one integer count"));
                 }
                 Type::Set(seq.name.clone())
             }
             Expr::RemoveAt(seq, index) => {
                 let seq = self.sequence_type(seq, bound, vars)?;
-                if !self.expression(index, bound, vars)?.numeric() || !self.singular(index, bound) {
+                if !self.expression(index, bound, vars)?.numeric(self.model)
+                    || !self.singular(index, bound)
+                {
                     return Err(Error::kind("removeAt needs one integer index"));
                 }
                 Type::Set(seq.name.clone())
@@ -4043,7 +4201,9 @@ impl Checker<'_> {
             }
             Expr::Index(seq, index) => {
                 let seq = self.sequence_type(seq, bound, vars)?;
-                if !self.expression(index, bound, vars)?.numeric() || !self.singular(index, bound) {
+                if !self.expression(index, bound, vars)?.numeric(self.model)
+                    || !self.singular(index, bound)
+                {
                     return Err(Error::kind("at needs one integer index"));
                 }
                 Type::Set(seq.element.clone())
@@ -4263,8 +4423,8 @@ impl Checker<'_> {
                     .iter()
                     .any(|side| matches!(side.as_ref(), Expr::Range(..)));
                 if let Some(arith) = arith
-                    && left.numeric()
-                    && right.numeric()
+                    && left.numeric(self.model)
+                    && right.numeric(self.model)
                     && !ranged
                 {
                     self.integer(left_expression, bound, "arithmetic")?;
@@ -4762,6 +4922,12 @@ pub(crate) fn parse(
             .or(parser.locations.current.get()),
     })?;
     model.scope = model_scope;
+    if configs.is_empty() {
+        check_range_ends(&model).map_err(|(name, error)| ParseDiagnostic {
+            offset: parser.locations.named.get(name).copied(),
+            error,
+        })?;
+    }
     let includes = std::mem::take(&mut parser.locations.includes);
     let not_steps = std::mem::take(&mut parser.locations.not_steps);
     let expansion = includes::expand(
@@ -5086,6 +5252,13 @@ fn check_config(model: &Model, config: &PreparedConfig) -> Result<Config, ParseD
                 .or(locations.current.get())
                 .unwrap_or(config.offset),
         ),
+    })?;
+    check_range_ends(&lowered).map_err(|(_, error)| ParseDiagnostic {
+        error: Error {
+            kind: error.kind,
+            message: format!("config {}: {}", config.name, error.message),
+        },
+        offset: Some(config.offset),
     })?;
     let pins = lowered.facts.split_off(base);
     for (pin, (_, at)) in pins.iter().zip(&config.pins) {
@@ -5508,7 +5681,29 @@ pub(crate) fn validate(mut model: Model) -> Result<Model, Error> {
         )));
     }
     check(&mut model, false, &mut Locations::default(), None)?;
+    check_range_ends(&model).map_err(|(_, error)| error)?;
     Ok(model)
+}
+
+/// Every range sort of a model that is checked as it is, without configs,
+/// has fixed ends and at most as many integers as `scope Int` (#271).
+fn check_range_ends(model: &Model) -> Result<(), (&str, Error)> {
+    for range in &model.ranges {
+        let fail = |message| Err((range.name.as_str(), Error::kind(message)));
+        let Some((low, high)) = model.range_bounds(&range.name) else {
+            return fail(format!(
+                "sig {} = lo..hi: each end is fixed before any state: an integer literal, a rel that a fact or every config pins with rel = value, or +, - and * of these, directly or through a derive",
+                range.name
+            ));
+        };
+        if i128::from(high) - i128::from(low) >= i128::from(MAX_INT_SCOPE) {
+            return fail(format!(
+                "sig {} = {low}..{high}: at most {MAX_INT_SCOPE} consecutive integers",
+                range.name
+            ));
+        }
+    }
+    Ok(())
 }
 
 fn binding_value_nodes(expression: &Expr, context: &str) -> Result<usize, Error> {
@@ -5622,6 +5817,7 @@ fn check_in(
     for name in model
         .sigs
         .iter()
+        .chain(model.ranges.iter().map(|range| &range.name))
         .chain(
             model
                 .enums
@@ -5788,6 +5984,38 @@ fn check_in(
         .into_iter()
         .chain(model.sums.iter().map(|(name, _)| name.as_str()))
         .collect();
+    // A range sort types like a signature whose atoms are integers (#271).
+    // Values are compared by their fields, and a record or payload of one
+    // would have to carry its range into every value domain.
+    for range in &model.ranges {
+        locations.enter(&range.name);
+        if model.scope.ints.is_none() {
+            return Err(Error::kind(format!(
+                "sig {} = lo..hi needs a scope Int = lo..hi",
+                range.name
+            )));
+        }
+        let inside = model
+            .records
+            .iter()
+            .flat_map(|record| record.fields.iter().map(|(_, sort)| (&record.name, sort)))
+            .chain(model.sequences.iter().map(|seq| (&seq.name, &seq.element)))
+            .chain(model.variants.iter().flat_map(|variant| {
+                variant
+                    .cases
+                    .iter()
+                    .filter_map(|case| case.payload.as_ref())
+                    .map(|payload| (&variant.name, payload))
+            }))
+            .find(|(_, sort)| **sort == range.name);
+        if let Some((value, _)) = inside {
+            return Err(Error::kind(format!(
+                "{value}: the range sort {} is not a field, element or payload type; use Int or Nat with a where clause",
+                range.name
+            )));
+        }
+        sigs.insert(range.name.as_str());
+    }
     locations.current.set(locations.scope);
     if model.declared_sorts().any(numeric_sort) && model.scope.ints.is_none() {
         return Err(Error::kind("Int and Nat need a scope Int = lo..hi"));
@@ -5920,6 +6148,29 @@ fn check_in(
     }
     if !callable.is_empty() {
         checker.operators = Some((&callable, &remaining));
+    }
+    // The ends of a range sort are single integers read before any state.
+    for range in &mut target.ranges {
+        locations.enter(&range.name);
+        for end in [&mut range.low, &mut range.high] {
+            let ty = checker.expression(end, &none, false).map_err(|error| {
+                match error.message.strip_prefix("fact refers to the var ") {
+                    Some(var) => Error::kind(format!(
+                        "sig {} = lo..hi: the ends are fixed before any state, so they cannot read the var {var}",
+                        range.name
+                    )),
+                    None => error,
+                }
+            })?;
+            if !ty.numeric(model) {
+                return Err(Error::kind(format!(
+                    "sig {} = lo..hi needs integer ends, got {}",
+                    range.name,
+                    ty.describe()
+                )));
+            }
+            checker.integer(end, &none, "a range sort")?;
+        }
     }
     for (index, fact) in target.facts.iter_mut().enumerate() {
         locations.current.set(locations.facts.get(index).copied());
