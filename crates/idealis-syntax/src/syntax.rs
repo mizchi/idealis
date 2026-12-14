@@ -2255,7 +2255,12 @@ impl Parser {
                     return Err(Error::kind(format!("config {name} has two checks lists")));
                 }
                 checks = Some(self.config_checks(at)?);
-                self.take(",");
+                if self.take(",") {
+                    continue;
+                }
+                if self.peek() != "}" {
+                    return Err(self.config_comma(&name));
+                }
                 continue;
             }
             if scope.is_some() {
@@ -2270,21 +2275,30 @@ impl Parser {
                     ints: None,
                     steps: None,
                 };
+                let mut separated = true;
                 while self.peek() != "}" && !self.checks_next() {
                     self.scope_entry(&mut entries)?;
                     if !self.take(",") {
+                        separated = false;
                         break;
                     }
                 }
                 scope = Some((entries, at));
-                continue;
+                if separated {
+                    continue;
+                }
+            } else {
+                let at = self.offsets[self.position];
+                pins.push((self.formula()?, at));
+                if self.take(",") {
+                    continue;
+                }
             }
-            let at = self.offsets[self.position];
-            pins.push((self.formula()?, at));
-            if !self.take(",") && !self.checks_next() {
-                self.expect("}")?;
-                break;
+            if self.checks_next() {
+                return Err(self.config_comma(&name));
             }
+            self.expect("}")?;
+            break;
         }
         let mut expectations = Vec::new();
         if self.take("expect") {
@@ -2314,6 +2328,14 @@ impl Parser {
             checks,
             expectations,
         })
+    }
+
+    /// The error for a config item followed by another without a comma,
+    /// where `checks { … }` is one of them (#283).
+    fn config_comma(&self, name: &str) -> Error {
+        Error::syntax(format!(
+            "config {name}: separate checks {{ … }} from the other items with a comma"
+        ))
     }
 
     /// Whether `checks {` starts here. `checks` is not reserved: a pin of a

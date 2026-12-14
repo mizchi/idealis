@@ -275,7 +275,7 @@ fn malformed_selections_are_errors_with_positions() {
             "config naive: Declarations is always checked; checks names properties",
         ),
         (
-            "checks { Delivered }\n  checks { CountsOne }\n}",
+            "checks { Delivered },\n  checks { CountsOne }\n}",
             ":43:3:",
             "config naive has two checks lists",
         ),
@@ -330,7 +330,7 @@ fn a_component_check_is_selected_through_its_instance() {
             )
             .replace(
                 "config strict { cap = 1, strict = true, scope Int = 0..3 }",
-                "config strict { cap = 1, strict = true, scope Int = 0..3 checks { east.WithinCap } }",
+                "config strict { cap = 1, strict = true, scope Int = 0..3, checks { east.WithinCap } }",
             )
             .replace(
                 "config loose { cap = 1, strict = false, scope Int = 0..3 } expect { east.WithinCap violated }",
@@ -342,7 +342,7 @@ fn a_component_check_is_selected_through_its_instance() {
     };
     let path = write(
         "system.ideal",
-        "config loose { cap = 1, strict = false, scope Int = 0..3 checks { CapIsOne } }",
+        "config loose { cap = 1, strict = false, scope Int = 0..3, checks { CapIsOne } }",
     );
     let (code, stdout, stderr) = run(&[&path, "--checker", "reference"]);
     assert_eq!(code, Some(0), "{stderr}\n{stdout}");
@@ -357,7 +357,7 @@ fn a_component_check_is_selected_through_its_instance() {
 
     let path = write(
         "expect.ideal",
-        "config loose { cap = 1, strict = false, scope Int = 0..3 checks { CapIsOne } } expect { east.WithinCap violated }",
+        "config loose { cap = 1, strict = false, scope Int = 0..3, checks { CapIsOne } } expect { east.WithinCap violated }",
     );
     let (code, _, stderr) = run(&[&path]);
     assert_eq!(code, Some(2), "{stderr}");
@@ -534,8 +534,8 @@ fn a_config_selects_and_skips_deadlock_properties() {
     let path = temp(
         "deadlock.ideal",
         &format!(
-            "{STEPPER}config deadlocks {{ scope Int = 0..3 checks {{ Stuck, Done }} }}\n\
-             config safety {{ scope Int = 0..3 checks {{ Small, Moves }} }}\n"
+            "{STEPPER}config deadlocks {{ scope Int = 0..3, checks {{ Stuck, Done }} }}\n\
+             config safety {{ scope Int = 0..3, checks {{ Small, Moves }} }}\n"
         ),
     );
     let (code, stdout, stderr) = run(&[&path, "--checker", "all"]);
@@ -576,7 +576,7 @@ fn an_alternative_behavior_is_not_a_property() {
     for name in ["step_up", "step"] {
         let path = temp(
             &format!("alternative-{name}.ideal"),
-            &format!("{STEPPER}config c {{ scope Int = 0..3 checks {{ Small, {name} }} }}\n"),
+            &format!("{STEPPER}config c {{ scope Int = 0..3, checks {{ Small, {name} }} }}\n"),
         );
         let (code, _, stderr) = run(&[&path]);
         assert_eq!(code, Some(2), "{name}: {stderr}");
@@ -614,8 +614,8 @@ fn a_component_deadlock_is_selected_through_its_instance() {
         "model System
 import { Worker } from \"./worker.ideal\"
 instance solo = Worker
-config ends { scope Int = 0..1 checks { solo.Finished } }
-config sane { scope Int = 0..1 checks { solo.Sane } }
+config ends { scope Int = 0..1, checks { solo.Finished } }
+config sane { scope Int = 0..1, checks { solo.Sane } }
 ",
     )
     .unwrap();
@@ -628,4 +628,150 @@ config sane { scope Int = 0..1 checks { solo.Sane } }
     assert_eq!(of(&answers, "sane", "solo_Sane")[0]["verdict"], "holds");
     assert_skipped(&of(&answers, "sane", "solo_Finished"), "sane");
     std::fs::remove_dir_all(dir).unwrap();
+}
+
+// Review of #288.
+
+#[test]
+fn a_checker_that_cannot_answer_a_skipped_question_is_unsupported() {
+    // The reference checker answers no temporal property, with or without
+    // checks: naming it is the same error, noting that naive skips it too.
+    let (code, _, stderr) = run(&[
+        &selected(),
+        "--config",
+        "naive",
+        "--question",
+        "AllServed",
+        "--checker",
+        "reference",
+    ]);
+    assert_eq!(code, Some(2), "{stderr}");
+    assert!(stderr.contains("no checker answers AllServed"), "{stderr}");
+    assert!(
+        stderr.contains("AllServed is also not selected by config naive"),
+        "{stderr}"
+    );
+    // With all checkers, those that answer report skipped and the others stay
+    // in the unsupported list, as in a config that checks it.
+    let (code, stdout, stderr) = run(&[
+        &selected(),
+        "--config",
+        "naive",
+        "--question",
+        "AllServed",
+        "--checker",
+        "all",
+    ]);
+    assert_eq!(code, Some(3), "{stderr}");
+    let (_, checked, _) = run(&[
+        &selected(),
+        "--config",
+        "atomic",
+        "--question",
+        "AllServed",
+        "--checker",
+        "all",
+    ]);
+    let unsupported = |out: &str| {
+        let report: Value = serde_json::from_str(out).unwrap();
+        report[0]["unsupported"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|row| row["checker"].as_str().unwrap().to_owned())
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(unsupported(&stdout), unsupported(&checked));
+    assert!(unsupported(&stdout).contains(&"reference".to_owned()));
+    let skipped = answers(&stdout);
+    assert_skipped(&of(&skipped, "naive", "AllServed"), "naive");
+    let names = |answers: &[(String, String, String, Value)]| {
+        answers
+            .iter()
+            .map(|(.., k, _)| k.clone())
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(names(&skipped), names(&answers(&checked)));
+}
+
+#[test]
+fn checks_is_separated_from_the_other_items_by_a_comma() {
+    for (index, (from, to, position)) in [
+        (
+            "Int = 0..3,\n  checks { BoundedOverDelivery",
+            "Int = 0..3\n  checks { BoundedOverDelivery",
+            ":42:3:",
+        ),
+        (
+            "checks { NoOverDelivery, AllServed },",
+            "checks { NoOverDelivery, AllServed }",
+            ":47:3:",
+        ),
+        (
+            "atomic = true, cap = 1, scope",
+            "atomic = true, cap = 1 checks { Delivered }, scope",
+            ":44:40:",
+        ),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        let path = variant(&format!("comma{index}"), from, to);
+        let (code, _, stderr) = run(&[&path]);
+        assert_eq!(code, Some(2), "{to}: {stderr}");
+        assert!(stderr.contains(position), "{to}: {stderr}");
+        assert!(
+            stderr.contains("separate checks { … } from the other items with a comma"),
+            "{to}: {stderr}"
+        );
+    }
+}
+
+#[test]
+fn an_ir_selection_cannot_name_declarations() {
+    let (_, ir, _) = run(&["generate", &selected(), "ir", "--config", "naive"]);
+    let mut ir: Value = serde_json::from_str(&ir).unwrap();
+    ir["selection"]["checks"] = json!(["Delivered", "Declarations"]);
+    let path = temp("ir-declarations.json", &ir.to_string());
+    let (code, _, stderr) = run(&[&path]);
+    assert_eq!(code, Some(2), "{stderr}");
+    assert!(
+        stderr.contains("selection: Declarations is always checked; checks names properties"),
+        "{stderr}"
+    );
+}
+
+#[test]
+fn lowerings_of_a_model_with_a_selection_leave_out_skipped_properties() {
+    let path = temp(
+        "flip.ideal",
+        "model Flip\nvar on: one Bool\ninit { on = false }\nbehavior flip() { update { on = true } }\n\
+         invariant Off { on = false }\ninvariant Any { on = on }\nreachable On { on }\n\
+         eventually Lit with { weak flip } { on }\nconfig quiet { checks { Any, On } }\n",
+    );
+    let (code, ir, stderr) = run(&["generate", &path, "ir", "--config", "quiet"]);
+    assert_eq!(code, Some(0), "{stderr}");
+    let (model, _) = idealis_check::ir::parse(&ir).unwrap();
+    idealis_model::alloy_supports(&model).unwrap();
+    let alloy = idealis_model::to_alloy(&model);
+    let label = |name: &str| format!("{}:", idealis_model::alloy_label(name));
+    assert!(!alloy.contains(&label("Off")), "{alloy}");
+    for name in ["Any", "On", "Declarations"] {
+        assert!(alloy.contains(&label(name)), "{name}: {alloy}");
+    }
+    for name in ["Off", "Lit"] {
+        let error = idealis_model::to_tla(&model, name).unwrap_err().to_string();
+        assert!(
+            error.contains(&format!(
+                "{name} is not checked: not selected by config quiet"
+            )),
+            "{error}"
+        );
+    }
+    assert!(idealis_model::to_tla(&model, "Any").is_ok());
+    let error = idealis_model::to_tla_temporal_witness(&model, "Lit")
+        .err()
+        .unwrap()
+        .to_string();
+    assert!(error.contains("not selected by config quiet"), "{error}");
 }

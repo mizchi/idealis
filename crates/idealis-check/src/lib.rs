@@ -266,6 +266,8 @@ pub enum Error {
     DuplicateChecker(&'static str),
     /// No checker answers the question; each one's reason.
     Unsupported(String, Vec<(&'static str, String)>),
+    /// No checker answers the question, which the config also skips (#283).
+    UnsupportedSkipped(String, Vec<(&'static str, String)>, String),
 }
 
 impl std::fmt::Display for Error {
@@ -280,6 +282,10 @@ impl std::fmt::Display for Error {
                     write!(f, " {checker}: {reason};")?;
                 }
                 Ok(())
+            }
+            Error::UnsupportedSkipped(name, reasons, skipped) => {
+                write!(f, "{}", Error::Unsupported(name.clone(), reasons.clone()))?;
+                write!(f, " {name} is also {skipped}")
             }
         }
     }
@@ -350,24 +356,22 @@ pub fn check_with(
     };
     let mut reasons = Vec::new();
     let mut supported = Vec::new();
-    for &checker in &candidates {
+    for checker in candidates {
         match checker.supports(model, &question) {
             Support::Yes(coverage) => supported.push((checker, coverage)),
             Support::No(reason) => reasons.push((checker.name(), reason)),
         }
     }
-    if let Some(reason) = model.skipped(&question.name) {
-        return Ok(skipped(
-            question,
-            selection,
-            &candidates,
-            supported,
-            reasons,
-            reason,
-        ));
-    }
+    let skip = model.skipped(&question.name);
     if supported.is_empty() {
-        return Err(Error::Unsupported(question.name, reasons));
+        // #283: skipping a question does not hide that no checker answers it.
+        return Err(match skip {
+            Some(reason) => Error::UnsupportedSkipped(question.name, reasons, reason),
+            None => Error::Unsupported(question.name, reasons),
+        });
+    }
+    if let Some(reason) = skip {
+        return Ok(skipped(question, selection, supported, reasons, reason));
     }
     let chosen = match selection {
         Selection::Auto => {
@@ -404,19 +408,16 @@ pub fn check_with(
 
 /// The report for a question the model skips (#283): one `skipped` answer
 /// from each checker the selection would have asked, without running any.
-/// A question no checker supports is still skipped, not an error, by every
-/// candidate.
+/// The checkers that cannot answer it stay unsupported, as in a config that
+/// checks it.
 fn skipped(
     question: Question,
     selection: &Selection,
-    candidates: &[&dyn Checker],
     supported: Vec<(&dyn Checker, Coverage)>,
     reasons: Vec<(&'static str, String)>,
     reason: String,
 ) -> Report {
-    let asked: Vec<&'static str> = if supported.is_empty() {
-        candidates.iter().map(|checker| checker.name()).collect()
-    } else if *selection == Selection::Auto {
+    let asked: Vec<&'static str> = if *selection == Selection::Auto {
         let complete = supported
             .iter()
             .find(|(_, coverage)| *coverage == Coverage::Complete);
@@ -425,14 +426,6 @@ fn skipped(
         supported
             .iter()
             .map(|(checker, _)| checker.name())
-            .collect()
-    };
-    let unsupported = if supported.is_empty() {
-        Vec::new()
-    } else {
-        reasons
-            .into_iter()
-            .map(|(checker, reason)| UnsupportedChecker { checker, reason })
             .collect()
     };
     Report {
@@ -453,7 +446,10 @@ fn skipped(
         question: question.name,
         config: None,
         disagreement: false,
-        unsupported,
+        unsupported: reasons
+            .into_iter()
+            .map(|(checker, reason)| UnsupportedChecker { checker, reason })
+            .collect(),
     }
 }
 

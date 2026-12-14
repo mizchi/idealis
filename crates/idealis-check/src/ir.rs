@@ -1548,6 +1548,11 @@ fn selection_back(
 ) -> Result<idealis_model::CheckSelection, String> {
     let mut checks = std::collections::BTreeSet::new();
     for name in &selection.checks {
+        if name == idealis_model::DECLARATIONS {
+            return Err(format!(
+                "selection: {name} is always checked; checks names properties"
+            ));
+        }
         if !model.is_property(name) {
             return Err(format!("selection: unknown property {name}"));
         }

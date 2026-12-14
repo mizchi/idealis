@@ -38,11 +38,11 @@ eventually AllServed with { weak deliverAtomic } { served = cap }
 
 config naive {
   atomic = false, cap = 1,
-  scope Handler = 2, Int = 0..3
+  scope Handler = 2, Int = 0..3,
   checks { BoundedOverDelivery, Delivered, CountsOne }
 }
 config atomic { atomic = true, cap = 1, scope Handler = 2, Int = 0..3 }
 config bound {
-  checks { NoOverDelivery, AllServed }
+  checks { NoOverDelivery, AllServed },
   atomic = false, cap = 1, scope Handler = 3, Int = 0..4
 } expect { NoOverDelivery violated, AllServed violated }
