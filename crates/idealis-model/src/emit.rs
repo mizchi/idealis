@@ -1554,6 +1554,14 @@ impl Tla<'_> {
                     out.push_str(&format!(
                         "T_{name}(V) == V \\subseteq D_{name} /\\ {shape}\n"
                     ));
+                } else if let Shape::Binary { from, .. } = &relation.shape
+                    && model.range(from).is_some()
+                {
+                    // A key outside a range sort breaks the declaration;
+                    // only the value's range is InScope's (#271).
+                    out.push_str(&format!(
+                        "T_{name}(V) == (\\A t \\in V : t[1] \\in s_{from}) /\\ {shape}\n"
+                    ));
                 } else {
                     out.push_str(&format!("T_{name}(V) == {shape}\n"));
                 }
@@ -1706,6 +1714,17 @@ impl Tla<'_> {
                     } else {
                         "D"
                     };
+                    // A key of a range sort is checked by TypeOK, so the
+                    // scope tests only the values (#271).
+                    if let Shape::Binary { from, .. } = &relation.shape
+                        && model.range(from).is_some()
+                    {
+                        let values = if prefix == "U" { "u" } else { "s" };
+                        return format!(
+                            "{{t[2] : t \\in r_{}}} \\subseteq {values}_{sort}",
+                            relation.name
+                        );
+                    }
                     format!("r_{0} \\subseteq {prefix}_{0}", relation.name)
                 })
                 .collect();

@@ -3499,8 +3499,22 @@ impl Checker<'_> {
             let wanted = Type::Set(param.sort.clone());
             let found = self.expecting(argument, &wanted, bound, vars)?;
             if !self.fits(&found, &wanted) {
+                // An expanded derive has no state to check the argument
+                // against, unlike storing the integer, so the type decides.
+                let hint = match &found {
+                    Type::Set(sort)
+                        if self.model.is_integer_sort(sort)
+                            && self.model.is_integer_sort(&param.sort) =>
+                    {
+                        format!(
+                            "; only storage checks an integer against {}, so declare {}: Int to pass any integer",
+                            param.sort, param.name
+                        )
+                    }
+                    _ => String::new(),
+                };
                 return Err(Error::kind(format!(
-                    "{name}: argument {position} is {}, but {} is {}",
+                    "{name}: argument {position} is {}, but {} is {}{hint}",
                     found.describe(),
                     param.name,
                     wanted.describe()
@@ -5645,7 +5659,7 @@ fn check_range_ends(model: &Model) -> Result<(), (&str, Error)> {
         let fail = |message| Err((range.name.as_str(), Error::kind(message)));
         let Some((low, high)) = model.range_bounds(&range.name) else {
             return fail(format!(
-                "sig {} = lo..hi: each end is an integer literal, a derive, or a rel that a fact or every config pins with rel = value",
+                "sig {} = lo..hi: each end is fixed before any state: an integer literal, a rel that a fact or every config pins with rel = value, or +, - and * of these, directly or through a derive",
                 range.name
             ));
         };

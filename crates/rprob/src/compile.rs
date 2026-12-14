@@ -1563,16 +1563,24 @@ impl<'m> Compiler<'m> {
                     });
                 }
                 let numeric = matches!(to.as_str(), "Int" | "Nat");
-                let range = self.model.range(to).is_some();
-                // Every integer of the scope has a column, so that a stored
-                // integer outside the range reaches the refinement (#271).
-                let columns = if range {
+                let keys = self.model.range(from).is_some();
+                let range = keys || self.model.range(to).is_some();
+                // Every integer of the scope has a row and a column, so that
+                // a stored integer outside the range, as a key or a value,
+                // reaches the refinement (#271).
+                let integers = if range {
                     self.sort(idealis_syntax::INT)?.to_vec()
                 } else {
                     Vec::new()
                 };
+                let extra_rows = if keys { integers.clone() } else { Vec::new() };
+                let columns = if self.model.range(to).is_some() {
+                    integers
+                } else {
+                    Vec::new()
+                };
+                let refined = keys || self.refined.contains_key(to.as_str());
                 let from = self.sort(from)?;
-                let refined = self.refined.contains_key(to.as_str());
                 let to = self.sort(to)?;
                 let (tuples, rows) = if let Some(layout) = &self.sparse {
                     let mut layout = layout.borrow_mut();
@@ -1612,19 +1620,19 @@ impl<'m> Compiler<'m> {
                         "a function's candidate count exceeds the index range",
                     ));
                 }
-                let integer_mask = if let Some(layout) = self.sparse.as_ref().filter(|_| range) {
-                    let mut layout = layout.borrow_mut();
-                    let mut mask = 0;
-                    for &row in from {
-                        for &column in &columns {
-                            mask |= layout.insert(row, column)?;
-                        }
-                    }
-                    Some(mask)
+                let integer_mask = if self.sparse.is_some() && range {
+                    // A sparse bit is a pair of atoms of the scope; an integer
+                    // outside the scope has no bit and the write is invalid.
+                    // Allocating every pair of integers instead would exceed
+                    // the 64 pairs for a key of a range sort.
+                    Some(u64::MAX)
                 } else if range {
-                    let integers = columns.iter().fold(0, |mask, bit| mask | bit);
-                    Some(from.iter().fold(0, |mask, row| {
-                        mask | integers << (bits::ROW * row.trailing_zeros() as usize)
+                    // Rows and columns a stored range atom may take: each of
+                    // the scope's integers when the side is a range sort.
+                    let all_rows: Vec<u64> = from.iter().chain(&extra_rows).copied().collect();
+                    let all_columns = to.iter().chain(&columns).fold(0, |mask, bit| mask | bit);
+                    Some(all_rows.iter().fold(0, |mask, row| {
+                        mask | all_columns << (bits::ROW * row.trailing_zeros() as usize)
                     }))
                 } else {
                     numeric.then(|| tuples.iter().fold(0, |mask, tuple| mask | tuple))

@@ -347,7 +347,20 @@ fn range_sorts_report_their_errors() {
         (
             "unpinned",
             "model M\nrel k: one Nat\nsig S = 1..k\nvar x: one S\ninit { x = 1 }\nscope Int = 0..3\n",
-            "3:1: Type: sig S = lo..hi: each end is an integer literal, a derive, or a rel that a fact or every config pins",
+            "3:1: Type: sig S = lo..hi: each end is fixed before any state: an integer literal, a rel that a fact or every config pins with rel = value, or +, - and * of these, directly or through a derive",
+        ),
+        (
+            // `max` and `min` are not resolved for an end (#271 review).
+            "max",
+            "model M\nderive top = max({2, 3})\nsig S = 1..top\nvar x: one S\ninit { x = 1 }\nscope Int = 0..3\n",
+            "3:1: Type: sig S = lo..hi: each end is fixed before any state",
+        ),
+        (
+            // A derive parameter is checked by type, as `Int` is for a `Nat`
+            // parameter; only storage is checked against the range.
+            "argument",
+            "model M\nsig S = 1..3\nderive gap(m: S, n: S) = n - m\nvar x: one S\ninit { x = 1 }\ninvariant G { gap(x, x + 1) = 1 }\nscope Int = 0..4\n",
+            "gap: argument 2 is Set[Int], but n is Set[S]; only storage checks an integer against S, so declare n: Int to pass any integer",
         ),
         (
             "config",
@@ -464,6 +477,81 @@ scope Int = 0..8
                     "{range} {question}"
                 );
             }
+        }
+    }
+}
+
+#[test]
+fn an_integer_outside_the_range_breaks_the_declaration_in_every_column() {
+    // An integer of the scope outside `Month = 1..2` (#271 review): as the
+    // key or the value of a binary relation, and as an element of a set,
+    // in rprob's dense layout (0..3) and its sparse layout (0..8).
+    for (name, var, update) in [
+        ("key", "var pm: Month -> lone Nat", "pm = pm ++ k -> 0"),
+        (
+            "key-range",
+            "var pm: Month -> lone Month",
+            "pm = pm ++ k -> 1",
+        ),
+        ("value", "var pm: Month -> lone Month", "pm = pm ++ 1 -> k"),
+        ("set", "var pm: set Month", "pm = union(pm, k)"),
+    ] {
+        for scope in ["0..3", "0..8"] {
+            let path = write(
+                &format!("column-{name}-{}", &scope[3..]),
+                &format!(
+                    "model Column
+sig Month = 1..2
+{var}
+init {{ no pm }}
+behavior put(k: Nat) {{ guard {{ no pm }} update {{ {update} }} }}
+reachable Stored {{ some pm }}
+scope Int = {scope}, steps = 4
+"
+                ),
+            );
+            for (question, expected) in [
+                (
+                    "Declarations",
+                    "violated coverage={\"kind\":\"complete\"} depth=1",
+                ),
+                (
+                    "Stored",
+                    "reachable coverage={\"kind\":\"complete\"} depth=1",
+                ),
+            ] {
+                let lines = answers(&path, question);
+                for checker in ["reference", "explicit", "rprob"] {
+                    assert_eq!(
+                        verdict(&lines, checker),
+                        format!("{checker} {expected}"),
+                        "{name} {scope} {question}: {lines:?}"
+                    );
+                }
+            }
+        }
+    }
+}
+
+#[test]
+fn an_initial_value_outside_the_range_leaves_no_initial_state() {
+    let path = write(
+        "initial",
+        "model Initial
+sig Month = 1..2
+var now: one Month
+init { now = 3 }
+reachable Start { now = 3 }
+scope Int = 0..3, steps = 2
+",
+    );
+    for question in ["Start", "Declarations"] {
+        let lines = answers(&path, question);
+        for checker in ["reference", "explicit", "rprob"] {
+            assert!(
+                verdict(&lines, checker).starts_with(&format!("{checker} empty ")),
+                "{question}: {lines:?}"
+            );
         }
     }
 }
