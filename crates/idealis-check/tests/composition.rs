@@ -37,25 +37,48 @@ fn verdicts(path: &str) -> Vec<(String, String)> {
 
 /// A copy of the fixture directory with one file replaced.
 fn variant(file: &str, from: &str, to: &str) -> String {
-    let directory = std::env::temp_dir().join(format!(
-        "idealis-composition-{}-{}",
-        std::process::id(),
-        from.len() * 31 + to.len()
-    ));
+    variants(&[(file, from, to)])
+}
+
+/// A copy of the fixture directory with each `(file, from, to)` applied, in
+/// its own directory. A file that is not in the fixture is created with `to`.
+fn variants(changes: &[(&str, &str, &str)]) -> String {
+    static CALLS: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+    let call = CALLS.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+    let directory =
+        std::env::temp_dir().join(format!("idealis-composition-{}-{call}", std::process::id()));
     std::fs::create_dir_all(&directory).unwrap();
     for entry in std::fs::read_dir(root().join("fixtures/composition/stores")).unwrap() {
         let entry = entry.unwrap();
-        let mut text = std::fs::read_to_string(entry.path()).unwrap();
-        if entry.file_name() == file {
-            assert!(text.contains(from), "{from}");
-            text = text.replace(from, to);
-        }
-        std::fs::write(directory.join(entry.file_name()), text).unwrap();
+        std::fs::copy(entry.path(), directory.join(entry.file_name())).unwrap();
+    }
+    for (file, from, to) in changes {
+        let path = directory.join(file);
+        let text = match std::fs::read_to_string(&path) {
+            Ok(text) => {
+                assert!(text.contains(from), "{file}: {from}");
+                text.replace(from, to)
+            }
+            Err(_) => (*to).to_owned(),
+        };
+        std::fs::write(path, text).unwrap();
     }
     directory
         .join("system.ideal")
         .to_string_lossy()
         .into_owned()
+}
+
+fn run(args: &[&str]) -> (Option<i32>, String, String) {
+    let output = std::process::Command::new(env!("CARGO_BIN_EXE_idealis-check"))
+        .args(args)
+        .output()
+        .unwrap();
+    (
+        output.status.code(),
+        String::from_utf8_lossy(&output.stdout).into_owned(),
+        String::from_utf8_lossy(&output.stderr).into_owned(),
+    )
 }
 
 fn error(path: &str) -> String {
@@ -229,4 +252,153 @@ fn names_that_match_composition_keywords_stay_plain_models() {
         let path = root().join(example).to_string_lossy().into_owned();
         project::load_model_source(&path).unwrap_or_else(|error| panic!("{example}: {error}"));
     }
+}
+
+/// `explain` points at the component's file and line and writes its names
+/// as the composition does (issue #227).
+#[test]
+fn explain_on_a_composition_points_at_the_component_line() {
+    let path = variant(
+        "storage.ideal",
+        "guard { no request.receipt, head < 2 }",
+        "guard { head < 9 }",
+    );
+    let storage = Path::new(&path).with_file_name("storage.ideal");
+    let (code, stdout, stderr) = run(&["explain", &path]);
+    assert_eq!(code, Some(1), "{stdout}{stderr}");
+    assert!(
+        stdout.contains(&format!("--> {}:10:", storage.display())),
+        "{stdout}"
+    );
+    assert!(stdout.contains("10 |     guard { head < 9 }"), "{stdout}");
+    assert!(
+        stdout.contains("`east.commit(request = R1)` sets `eastReceipt`"),
+        "{stdout}"
+    );
+    assert!(!stdout.contains("east_"), "{stdout}");
+}
+
+#[test]
+fn explain_names_a_component_state_and_its_declaration_as_written() {
+    let path = variant(
+        "storage.ideal",
+        "      head = next",
+        "      head = {head, next}",
+    );
+    let (code, stdout, stderr) = run(&["explain", &path]);
+    assert_eq!(code, Some(1), "{stdout}{stderr}");
+    assert!(
+        stdout.contains(
+            "`east.commit(request = R1)` leaves `east.head` = {0, 1}, breaking `var head: one Nat`"
+        ),
+        "{stdout}"
+    );
+    assert!(stdout.contains("storage.ideal:10:"), "{stdout}");
+    assert!(!stdout.contains("east_"), "{stdout}");
+}
+
+/// A newtype has no braces of its own; the braces of a later declaration do
+/// not give it fields (issue #227).
+#[test]
+fn a_newtype_does_not_take_the_fields_of_a_later_block() {
+    let path = variant(
+        "types.ideal",
+        "export enum Request = R1 | R2\n",
+        "export enum Request = R1 | R2\nexport data Level = Nat\nfact { all seen: Request | seen = seen }\n",
+    );
+    assert_eq!(verdicts(&path), verdicts(&fixture("system.ideal")));
+    let path = variant(
+        "types.ideal",
+        "export enum Request = R1 | R2\n",
+        "export enum Request = R1 | R2\nexport record Pair { seen: Request }\n",
+    );
+    let message = error(&path);
+    assert!(
+        message.contains("delivery.ideal:6:7: seen is both a record field and a name of Delivery"),
+        "{message}"
+    );
+}
+
+/// A component's quantifier variables and parameters are its own: a state of
+/// the composition with the same name neither clashes with them nor is
+/// captured by them (issue #227).
+#[test]
+fn a_bound_name_of_a_component_may_be_a_name_of_the_composition() {
+    let system = std::fs::read_to_string(fixture("system.ideal")).unwrap();
+    let path = variants(&[(
+        "system.ideal",
+        &system,
+        &system.replace("eastReceipt", "r").replace(
+            "var r:",
+            "var request: Request -> lone Nat\ninit { no request }\nvar r:",
+        ),
+    )]);
+    assert_eq!(verdicts(&path), verdicts(&fixture("flat.ideal")));
+}
+
+#[test]
+fn connecting_an_unknown_state_points_at_the_connect_line() {
+    let path = variant(
+        "system.ideal",
+        "connect eastDelivery.receipt <- eastReceipt",
+        "connect eastDelivery.receipt <- nosuch",
+    );
+    let message = error(&path);
+    assert!(
+        message.contains("system.ideal:12:1: unknown state nosuch"),
+        "{message}"
+    );
+}
+
+/// An instance names a model that its file declares or imports (issue
+/// #227), and models of the same name in other files do not clash.
+#[test]
+fn an_instance_names_a_model_its_file_imports() {
+    let path = variants(&[
+        (
+            "system.ideal",
+            "import { Delivery } from \"./delivery.ideal\"\n",
+            "",
+        ),
+        (
+            "storage.ideal",
+            "import { Request }",
+            "import { Delivery } from \"./delivery.ideal\"\nimport { Request }",
+        ),
+    ]);
+    let message = error(&path);
+    assert!(
+        message.contains("system.ideal:9:1: unknown model Delivery"),
+        "{message}"
+    );
+    let path = variants(&[
+        (
+            "other.ideal",
+            "",
+            "export model Storage {\n  var count: one Nat\n  init { count = 0 }\n}\n",
+        ),
+        (
+            "delivery.ideal",
+            "import { Request }",
+            "import { Storage } from \"./other.ideal\"\nimport { Request }",
+        ),
+    ]);
+    assert_eq!(verdicts(&path), verdicts(&fixture("system.ideal")));
+    let path = variants(&[
+        (
+            "other.ideal",
+            "",
+            "export model Storage {\n  var count: one Nat\n  init { count = 0 }\n}\n",
+        ),
+        (
+            "system.ideal",
+            "import { Delivery }",
+            "import { Storage } from \"./other.ideal\"\nimport { Delivery }",
+        ),
+    ]);
+    let message = error(&path);
+    assert!(
+        message.contains("system.ideal:4:1: duplicate model Storage"),
+        "{message}"
+    );
 }

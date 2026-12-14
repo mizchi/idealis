@@ -11,6 +11,7 @@
 
 - [x] 問い: モデルの`invariant`・`reachable`と、組み込みの`Declarations`（0101）。
 - [x] `.ideal` の構成（`import`、`export model`、`port read|write`、`instance`、`connect`、`guarantee`・`assume`・`exercise`、`specification`・`dictionary`・`localization`）を `.project.json` と同じ結合と検査に写す。エラーは部品のファイルの位置を指す。`specification`・`dictionary` は構成のファイルからの相対パスで、別のディレクトリから実行しても同じ（0164）。[構成の試験](tests/composition.rs)
+- [x] 構成の `explain` は部品のファイルの元の行と、構成での名前（`east.commit`、`east.head`）を示す。部品の束縛が構成の名前と同じなら接頭辞を付けて衝突を避け、`connect` の未知の状態はその行を指す。`instance` は構成のファイルが宣言または `import` したモデルだけを指し、別のファイルの同じ名前のモデルは衝突しない。`data N = Sort` は後ろの括弧からフィールドを読まない（#227）。[構成の試験](tests/composition.rs)
 - [x] 構成の根の操作が `includes fc.read(h)` で部品の操作を取り込める。取り込んだ更新は部品の状態を書け、取り込む側の `update` は従来どおり部品の状態を書けない。取り込まれた `export behavior` は公開の対象から外す。トレースを再生できる場合と取り込んだガードが止める場合の判定・`deadlock` の出力が、手で書き下したモデルと一致する（#247）。[回帰試験](tests/includes.rs)
 - [x] `instance fc = Model steps none` と `steps a, b` で、部品の操作のうち単独の手に残すものを選べる。外した操作は `includes` を通してだけ実行され、`fairness`・`transition … on`・`branches` で使うとエラー、公開の対象からも外れる。部品にない名前、重複、`none` と名前の併記はエラー。参照評価器・explicit・rprob の判定、`deadlock --unless TraceDone` の初期状態の deadlock、IR が、その操作を持たない手書きのモデルと一致する（#270）。[回帰試験](tests/instance_steps.rs)
 - [x] examples の12の `X.project.json` に同じ構成の `X.project.ideal` を置き、検査・IR・公開 API・契約・辞書・翻訳・capabilities の出力が一致する（0164 S5）。[同値性の試験](tests/rewritten_compositions.rs)

@@ -298,7 +298,12 @@ struct Connect {
 struct Composition {
     files: Vec<File>,
     by_path: BTreeMap<PathBuf, usize>,
-    components: BTreeMap<String, Component>,
+    /// Components by file and name: files may export models of the same
+    /// name (issue #227).
+    components: BTreeMap<(usize, String), Component>,
+    /// The models the root file declares or imports, which its instances
+    /// may name.
+    visible: BTreeMap<String, (usize, String)>,
     instances: Vec<InstanceDeclaration>,
     connects: Vec<Connect>,
     exports: Vec<String>,
@@ -306,6 +311,11 @@ struct Composition {
     dictionary: Option<PathBuf>,
     localization: Option<serde_json::Value>,
     fields: BTreeSet<String>,
+    /// Names declared outside components: relations, types and their
+    /// members, and derived names.
+    globals: BTreeSet<String>,
+    /// The relations and derived names among them, which a port may bind.
+    states: BTreeSet<String>,
 }
 
 fn location(path: &Path, text: &str, at: usize) -> String {
@@ -421,7 +431,9 @@ impl Composition {
                     if tokens.get(index + 1).is_some_and(|t| t.kind == Kind::Text) {
                         let target = directory.join(unquote(text(index + 1)));
                         let loaded = self.load(&target, None, stack, false, false)?;
-                        let _ = loaded;
+                        if root {
+                            self.show(file, start, loaded, None)?;
+                        }
                         edits.push((start..end(index + 1), String::new()));
                         index += 2;
                         continue;
@@ -467,6 +479,9 @@ impl Composition {
                                 ),
                             ));
                         }
+                        if root {
+                            self.show(file, start, loaded, Some(&name))?;
+                        }
                     }
                     edits.push((start..end(cursor + 2), String::new()));
                     index = cursor + 3;
@@ -480,7 +495,11 @@ impl Composition {
                         self.error(file, start, format!("model {name} is not closed"))
                     })?;
                     let component = self.component(file, &tokens, index + 3, close)?;
-                    if self.components.insert(name.clone(), component).is_some() {
+                    let key = (file, name.clone());
+                    if self.components.insert(key.clone(), component).is_some() {
+                        return Err(self.error(file, start, format!("duplicate model {name}")));
+                    }
+                    if root && self.visible.insert(name.clone(), key).is_some() {
                         return Err(self.error(file, start, format!("duplicate model {name}")));
                     }
                     self.files[file].exports.insert(name);
@@ -596,6 +615,7 @@ impl Composition {
                     if matches!(word, "data" | "record") {
                         self.record_fields(&tokens, index);
                     }
+                    self.declared(&tokens, index);
                     if word == "{" {
                         depth += 1;
                     }
@@ -610,24 +630,89 @@ impl Composition {
         Ok(())
     }
 
-    fn record_fields(&mut self, tokens: &[Token], keyword: usize) {
-        let Some(open) = tokens[keyword..].iter().position(|t| t.text == "{") else {
-            return;
-        };
-        let open = keyword + open;
-        let Some(close) = matching(tokens, open) else {
-            return;
-        };
-        let mut depth = 0;
-        for index in open + 1..close {
-            match tokens[index].text.as_str() {
-                "{" | "(" => depth += 1,
-                "}" | ")" => depth -= 1,
-                ":" if depth == 0 && index > 0 => {
-                    self.fields.insert(tokens[index - 1].text.clone());
-                }
-                _ => {}
+    /// Make the root file's instances able to name the models of `loaded`:
+    /// `name` alone, or every model when `None` (a bare import).
+    fn show(
+        &mut self,
+        file: usize,
+        at: usize,
+        loaded: usize,
+        name: Option<&str>,
+    ) -> Result<(), String> {
+        let keys: Vec<(usize, String)> = self
+            .components
+            .keys()
+            .filter(|(owner, model)| *owner == loaded && name.is_none_or(|name| name == model))
+            .cloned()
+            .collect();
+        for key in keys {
+            if let Some(other) = self.visible.insert(key.1.clone(), key.clone())
+                && other != key
+            {
+                return Err(self.error(file, at, format!("duplicate model {}", key.1)));
             }
+        }
+        Ok(())
+    }
+
+    /// Record the names that a top-level declaration at `keyword` declares.
+    fn declared(&mut self, tokens: &[Token], keyword: usize) {
+        let text = |i: usize| tokens.get(i).map_or("", |token| token.text.as_str());
+        let word = text(keyword);
+        let at = keyword + 1 + usize::from(text(keyword + 1) == "#");
+        if tokens.get(at).is_none_or(|token| token.kind != Kind::Name) {
+            return;
+        }
+        if matches!(word, "var" | "rel" | "derive") {
+            self.states.insert(text(at).to_owned());
+        } else if !TYPES.contains(&word) {
+            return;
+        }
+        self.globals.insert(text(at).to_owned());
+        if !matches!(word, "enum" | "variant") || text(at + 1) != "=" {
+            return;
+        }
+        let mut member = at + 2 + usize::from(text(at + 2) == "|");
+        while tokens
+            .get(member)
+            .is_some_and(|token| token.kind == Kind::Name)
+        {
+            self.globals.insert(text(member).to_owned());
+            if text(member + 1) == "(" {
+                member += 3;
+            }
+            if text(member + 1) != "|" {
+                break;
+            }
+            member += 2;
+        }
+    }
+
+    /// The fields of `record NAME { … }`, `data NAME = { … }`, and the
+    /// `value` of a newtype `data NAME = Sort`, read as the parser reads them
+    /// (issue #227): only the braces right after the header hold fields.
+    fn record_fields(&mut self, tokens: &[Token], keyword: usize) {
+        let text = |i: usize| tokens.get(i).map_or("", |token| token.text.as_str());
+        let mut open = keyword + 2 + usize::from(text(keyword + 1) == "#");
+        if text(keyword) == "data" {
+            if text(open) != "=" {
+                return;
+            }
+            open += 1;
+            if text(open) != "{" {
+                self.fields.insert("value".to_owned());
+                return;
+            }
+        }
+        if text(open) != "{" {
+            return;
+        }
+        let mut index = open + 1;
+        while !matches!(text(index), "}" | "{" | "") {
+            if text(index + 1) == ":" {
+                self.fields.insert(text(index).to_owned());
+            }
+            index += 1;
         }
     }
 
@@ -781,6 +866,82 @@ impl Composition {
         Ok(component)
     }
 
+    /// The tokens of a component's binders whose name is also declared
+    /// outside components, with their uses in the same declaration (issue
+    /// #227): parameters, `all`/`some` variables, `select`/`sum` variables
+    /// and `let` names. The flattened model puts the composition's
+    /// declarations next to the component's, and the parser refuses a
+    /// binder that shadows one, so these take the instance's prefix. Other
+    /// binders keep their names, which traces and public bindings show.
+    fn clashing_binders(&self, component: &Component) -> BTreeSet<usize> {
+        let tokens = &self.files[component.file].tokens;
+        let text = |i: usize| tokens.get(i).map_or("", |token| token.text.as_str());
+        let name = |i: usize| tokens.get(i).is_some_and(|token| token.kind == Kind::Name);
+        let first = tokens.partition_point(|token| token.span.start < component.body.start);
+        let end = tokens.partition_point(|token| token.span.end <= component.body.end);
+        let mut brackets: Vec<&str> = Vec::new();
+        // The bracket depth of an open `all x: T |` head, and the binders.
+        let mut head: Option<usize> = None;
+        let mut binders = BTreeSet::new();
+        // Where each statement of the component starts.
+        let mut statements = vec![first];
+        for index in first..end {
+            let word = text(index);
+            if brackets.is_empty()
+                && index > first
+                && [DECLARATIONS, TYPES, STATEMENTS]
+                    .iter()
+                    .any(|words| words.contains(&word))
+            {
+                statements.push(index);
+            }
+            match word {
+                "{" | "(" | "[" => brackets.push(word),
+                "}" | ")" | "]" => {
+                    brackets.pop();
+                }
+                "|" if head == Some(brackets.len()) => head = None,
+                "all" | "some" if name(index + 1) => {
+                    let mut after = index + 2;
+                    while text(after) == "," && name(after + 1) {
+                        after += 2;
+                    }
+                    if text(after) == ":" {
+                        head = Some(brackets.len());
+                    }
+                }
+                _ => {}
+            }
+            if !name(index) {
+                continue;
+            }
+            let in_head = head == Some(brackets.len())
+                && matches!(text(index - 1), "all" | "some" | ",")
+                && matches!(text(index + 1), ":" | ",");
+            let parameter = brackets.last() == Some(&"(") && text(index + 1) == ":";
+            let binding = text(index - 1) == "let" && text(index + 1) == "=";
+            if (in_head || parameter || binding)
+                && self.globals.contains(word)
+                && !component.locals.contains(word)
+                && !component.ports.contains_key(word)
+            {
+                binders.insert(index);
+            }
+        }
+        statements.push(end);
+        let mut renamed = BTreeSet::new();
+        for &binder in &binders {
+            let at = statements.partition_point(|&start| start <= binder);
+            renamed.extend((statements[at - 1]..statements[at]).filter(|&index| {
+                binders.contains(&index)
+                    || (tokens[index].text == tokens[binder].text
+                        && text(index - 1) != "."
+                        && text(index + 1) != ":")
+            }));
+        }
+        renamed
+    }
+
     /// The list after `steps`, from token `at`: `none`, or behavior names
     /// separated by commas. Returns the names that stay steps and the index
     /// of the list's last token.
@@ -835,7 +996,7 @@ impl Composition {
     fn instance(
         &self,
         namespace: &str,
-        model: &str,
+        model: &(usize, String),
         bindings: &BTreeMap<String, String>,
         not_steps: &[&String],
     ) -> Result<FragmentInput, String> {
@@ -858,6 +1019,7 @@ impl Composition {
             .map(|(range, _)| range.clone())
             .collect();
         let tokens = &file.tokens;
+        let bound = self.clashing_binders(component);
         for (index, token) in tokens.iter().enumerate() {
             if token.kind != Kind::Name
                 || token.span.start < component.body.start
@@ -866,6 +1028,10 @@ impl Composition {
                     .iter()
                     .any(|range| range.contains(&token.span.start))
             {
+                continue;
+            }
+            if bound.contains(&index) {
+                edits.push((token.span.clone(), format!("{namespace}_{}", token.text)));
                 continue;
             }
             let after_dot = index > 0 && tokens[index - 1].text == ".";
@@ -883,8 +1049,8 @@ impl Composition {
                     component.file,
                     token.span.start,
                     format!(
-                        "{} is both a record field and a name of {model}; rename one",
-                        token.text
+                        "{} is both a record field and a name of {}; rename one",
+                        token.text, model.1
                     ),
                 ));
             }
@@ -1012,13 +1178,11 @@ pub(super) fn lower(path: &Path, text: &str) -> Result<Option<Project>, String> 
     let mut namespaces = BTreeMap::new();
     for instance in &composition.instances {
         let (namespace, model, at) = (&instance.namespace, &instance.model, instance.at);
-        let Some(component) = composition.components.get(model) else {
+        let Some(key) = composition.visible.get(model) else {
             return Err(composition.error(0, at, format!("unknown model {model}")));
         };
-        if namespaces
-            .insert(namespace.clone(), model.clone())
-            .is_some()
-        {
+        let component = &composition.components[key];
+        if namespaces.insert(namespace.clone(), key.clone()).is_some() {
             return Err(composition.error(0, at, format!("duplicate instance {namespace}")));
         }
         for (name, at) in instance.steps.iter().flatten() {
@@ -1070,10 +1234,17 @@ pub(super) fn lower(path: &Path, text: &str) -> Result<Option<Project>, String> 
                     return Err(composition.error(
                         0,
                         connect.at,
-                        format!("{other} has no state {name}"),
+                        format!("{} has no state {name}", other.1),
                     ));
                 }
                 format!("{instance}_{name}")
+            }
+            None if !composition.states.contains(&connect.target) => {
+                return Err(composition.error(
+                    0,
+                    connect.at,
+                    format!("unknown state {}", connect.target),
+                ));
             }
             None => connect.target.clone(),
         };
@@ -1148,7 +1319,8 @@ pub(super) fn lower(path: &Path, text: &str) -> Result<Option<Project>, String> 
         }));
     }
     for instance in &composition.instances {
-        let (namespace, model, at) = (&instance.namespace, &instance.model, instance.at);
+        let (namespace, at) = (&instance.namespace, instance.at);
+        let model = &namespaces[namespace];
         let mut ports = bindings.remove(namespace).unwrap_or_default();
         for port in composition.components[model].ports.keys() {
             if !ports.contains_key(port) {

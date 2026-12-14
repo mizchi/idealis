@@ -163,6 +163,67 @@ pub fn load_configurable_model_source(
     Ok((model, source.text))
 }
 
+/// Load source like `load_checked_model_source`, with where its text was
+/// written (issue #227): a composition's text is assembled from its files
+/// with names put in instance namespaces.
+pub fn load_checked_model_written(
+    path: &str,
+) -> Result<(idealis_model::CheckedModel, String, Written), String> {
+    let source = read_source(path)?;
+    let model = source.located_model(path)?.model;
+    let text = source.text.clone();
+    Ok((model, text, Written { source }))
+}
+
+/// Maps the loaded text of a model back to the files the user wrote.
+pub struct Written {
+    source: Source,
+}
+
+impl Written {
+    /// The file, the 1-based line and that line as written, for a byte
+    /// offset of the loaded text.
+    pub fn line(&self, byte: usize) -> (PathBuf, usize, String) {
+        let index = self
+            .source
+            .fragments
+            .partition_point(|fragment| fragment.start <= byte);
+        let fragment = &self.source.fragments[index.max(1) - 1];
+        let original = fragment.original_byte(byte - fragment.start.min(byte));
+        let before = &fragment.original[..original];
+        let start = before.rfind('\n').map_or(0, |end| end + 1);
+        let line = fragment.original[start..]
+            .lines()
+            .next()
+            .unwrap_or_default();
+        (
+            fragment.path.clone(),
+            before.matches('\n').count() + 1,
+            line.to_owned(),
+        )
+    }
+
+    /// A name of the loaded model as the composition writes it: an
+    /// instance's `east_head` is `east.head`. A name that a file outside
+    /// the instances writes itself is kept.
+    pub fn name(&self, name: &str) -> String {
+        let fragments = &self.source.fragments;
+        fragments
+            .iter()
+            .filter_map(|fragment| fragment.instance.as_ref())
+            .find_map(|instance| {
+                let rest = name
+                    .strip_prefix(instance.namespace.as_str())?
+                    .strip_prefix('_')?;
+                let written = fragments.iter().any(|fragment| {
+                    fragment.instance.is_none() && fragment.original.contains(name)
+                });
+                (!rest.is_empty() && !written).then(|| format!("{}.{rest}", instance.namespace))
+            })
+            .unwrap_or_else(|| name.to_owned())
+    }
+}
+
 /// The error for a command that does not take a model with configs.
 pub fn with_configs(path: &str, model: &idealis_model::Model) -> String {
     format!(
