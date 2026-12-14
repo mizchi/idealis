@@ -251,6 +251,10 @@ const STATEMENTS: &[&str] = &[
     "specification",
     "dictionary",
     "localization",
+    "port",
+    "guarantee",
+    "assume",
+    "exercise",
 ];
 
 struct Component {
@@ -670,6 +674,18 @@ impl Composition {
             return;
         }
         self.globals.insert(text(at).to_owned());
+        // Named members of a sig, `sig Handler { H1, H2 }` (#276).
+        if matches!(word, "sig" | "entity") && text(at + 1) == "{" {
+            let mut member = at + 2;
+            while tokens
+                .get(member)
+                .is_some_and(|token| token.kind == Kind::Name)
+            {
+                self.globals.insert(text(member).to_owned());
+                member += 1 + usize::from(text(member + 1) == ",");
+            }
+            return;
+        }
         if !matches!(word, "enum" | "variant") || text(at + 1) != "=" {
             return;
         }
@@ -882,12 +898,18 @@ impl Composition {
 
     /// The tokens of a component's binders whose name is also declared
     /// outside components, with their uses in the same declaration (issue
-    /// #227): parameters, `all`/`some` variables, `select`/`sum` variables
-    /// and `let` names. The flattened model puts the composition's
-    /// declarations next to the component's, and the parser refuses a
-    /// binder that shadows one, so these take the instance's prefix. Other
-    /// binders keep their names, which traces and public bindings show.
-    fn clashing_binders(&self, component: &Component) -> BTreeSet<usize> {
+    /// #227): `all`/`some` variables, `select`/`sum` variables and `let`
+    /// names. The flattened model puts the composition's declarations next
+    /// to the component's, and the parser refuses a binder that shadows one,
+    /// so these take the instance's prefix. A parameter that clashes is an
+    /// error instead: traces, `explain`, witnesses, IR and generated
+    /// bindings show parameters, and the IR's reader refuses a parameter
+    /// that shadows a declaration, so it cannot be renamed back there.
+    fn clashing_binders(
+        &self,
+        model: &str,
+        component: &Component,
+    ) -> Result<BTreeSet<usize>, String> {
         let tokens = &self.files[component.file].tokens;
         let text = |i: usize| tokens.get(i).map_or("", |token| token.text.as_str());
         let name = |i: usize| tokens.get(i).is_some_and(|token| token.kind == Kind::Name);
@@ -899,7 +921,7 @@ impl Composition {
         let mut binders = BTreeSet::new();
         // Where each statement of the component starts.
         let mut statements = vec![first];
-        for index in first..end {
+        for (index, token) in tokens.iter().enumerate().take(end).skip(first) {
             let word = text(index);
             if brackets.is_empty()
                 && index > first
@@ -932,28 +954,40 @@ impl Composition {
             let in_head = head == Some(brackets.len())
                 && matches!(text(index - 1), "all" | "some" | ",")
                 && matches!(text(index + 1), ":" | ",");
-            let parameter = brackets.last() == Some(&"(") && text(index + 1) == ":";
+            let in_parentheses = brackets.last() == Some(&"(") && text(index + 1) == ":";
             let binding = text(index - 1) == "let" && text(index + 1) == "=";
-            if (in_head || parameter || binding)
-                && self.globals.contains(word)
-                && !component.locals.contains(word)
-                && !component.ports.contains_key(word)
+            if !(in_head || in_parentheses || binding)
+                || !self.globals.contains(word)
+                || component.locals.contains(word)
+                || component.ports.contains_key(word)
             {
-                binders.insert(index);
+                continue;
             }
+            // A declaration's own parentheses: `behavior b(x: T)`, not
+            // `select(x: T | …)` inside a block.
+            if in_parentheses && brackets.len() == 1 {
+                return Err(self.error(
+                    component.file,
+                    token.span.start,
+                    format!(
+                        "parameter {word} of {model} has the name of a declaration of the composition; rename one"
+                    ),
+                ));
+            }
+            binders.insert(index);
         }
         statements.push(end);
         let mut renamed = BTreeSet::new();
         for &binder in &binders {
             let at = statements.partition_point(|&start| start <= binder);
             renamed.extend((statements[at - 1]..statements[at]).filter(|&index| {
+                // A use right of `.` is the binder too (`owner.p`); a
+                // record constructor's `p:` is a field.
                 binders.contains(&index)
-                    || (tokens[index].text == tokens[binder].text
-                        && text(index - 1) != "."
-                        && text(index + 1) != ":")
+                    || (tokens[index].text == tokens[binder].text && text(index + 1) != ":")
             }));
         }
-        renamed
+        Ok(renamed)
     }
 
     /// Whether only spaces precede `at` on its line.
@@ -1041,7 +1075,7 @@ impl Composition {
             .map(|(range, _)| range.clone())
             .collect();
         let tokens = &file.tokens;
-        let bound = self.clashing_binders(component);
+        let bound = self.clashing_binders(&model.1, component)?;
         for (index, token) in tokens.iter().enumerate() {
             if token.kind != Kind::Name
                 || token.span.start < component.body.start
@@ -1052,21 +1086,21 @@ impl Composition {
             {
                 continue;
             }
-            if bound.contains(&index) {
-                edits.push((token.span.clone(), format!("{namespace}_{}", token.text)));
-                continue;
-            }
             let after_dot = index > 0 && tokens[index - 1].text == ".";
-            let replacement = if let Some(target) = bindings.get(&token.text) {
+            let replacement = if bound.contains(&index) {
+                format!("{namespace}_{}", token.text)
+            } else if let Some(target) = bindings.get(&token.text) {
                 target.clone()
             } else if component.locals.contains(&token.text) {
                 format!("{namespace}_{}", token.text)
             } else {
                 continue;
             };
-            if self.fields.contains(&token.text)
-                && (after_dot || tokens.get(index + 1).is_some_and(|t| t.text == ":"))
-            {
+            // A binder's own `p:` declares it; only its uses right of `.`
+            // read like a field.
+            let declares =
+                !bound.contains(&index) && tokens.get(index + 1).is_some_and(|t| t.text == ":");
+            if self.fields.contains(&token.text) && (after_dot || declares) {
                 return Err(self.error(
                     component.file,
                     token.span.start,

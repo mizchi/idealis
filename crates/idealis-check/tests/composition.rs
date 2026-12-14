@@ -319,21 +319,185 @@ fn a_newtype_does_not_take_the_fields_of_a_later_block() {
     );
 }
 
-/// A component's quantifier variables and parameters are its own: a state of
-/// the composition with the same name neither clashes with them nor is
-/// captured by them (issue #227).
+/// The files of a composition in their own directory; returns its path.
+fn files(name: &str, files: &[(&str, &str)]) -> PathBuf {
+    let directory =
+        std::env::temp_dir().join(format!("idealis-composition-{}-{name}", std::process::id()));
+    std::fs::create_dir_all(&directory).unwrap();
+    for (file, text) in files {
+        std::fs::write(directory.join(file), text).unwrap();
+    }
+    directory
+}
+
+/// `(question, checker, verdict, coverage, depth)` of `--checker all`.
+fn all_checkers(path: &Path) -> Vec<(String, String, String, String, String)> {
+    let (code, stdout, stderr) = run(&[path.to_str().unwrap(), "--checker", "all"]);
+    let reports: serde_json::Value =
+        serde_json::from_str(&stdout).unwrap_or_else(|_| panic!("exit {code:?}: {stdout}{stderr}"));
+    let mut rows: Vec<_> = reports
+        .as_array()
+        .unwrap()
+        .iter()
+        .flat_map(|report| report["answers"].as_array().unwrap().clone())
+        .map(|answer| {
+            (
+                answer["question"].to_string(),
+                answer["checker"].to_string(),
+                answer["verdict"].to_string(),
+                answer["coverage"]["kind"].to_string(),
+                answer["depth"].to_string(),
+            )
+        })
+        .collect();
+    rows.sort();
+    rows
+}
+
+const OWNERS: &str = "export enum Person = P1 | P2
+export enum Item = I1 | I2
+
+export model Owners {
+  var owner: Item -> lone Person
+  init { no owner }
+
+  export behavior give(i: Item, who: Person) {
+    guard { no i.owner, all p: Person | p = who implies no owner.p }
+    update { owner = owner ++ i -> who }
+  }
+
+  reachable TwoGiven { #owner = 2 }
+  reachable EveryoneOwns { all p: Person | some owner.p }
+  invariant NotEveryone { not (all p: Person | some owner.p) }
+}
+";
+
+const OWNERS_FLAT: &str = "model Sys
+enum Person = P1 | P2
+enum Item = I1 | I2
+DECLARATION
+var a_owner: Item -> lone Person
+init { no a_owner }
+behavior a_give(i: Item, who: Person) {
+  guard { no i.a_owner, all a_p: Person | a_p = who implies no a_owner.a_p }
+  update { a_owner = a_owner ++ i -> who }
+}
+reachable a_TwoGiven { #a_owner = 2 }
+reachable a_EveryoneOwns { all a_p: Person | some a_owner.a_p }
+invariant a_NotEveryone { not (all a_p: Person | some a_owner.a_p) }
+scope steps = 3
+";
+
+/// A component's quantifier variables are its own: a declaration of the
+/// composition with the same name neither clashes with them nor is read in
+/// their place, also right of `.` (issue #227, review of #291).
 #[test]
-fn a_bound_name_of_a_component_may_be_a_name_of_the_composition() {
-    let system = std::fs::read_to_string(fixture("system.ideal")).unwrap();
-    let path = variants(&[(
-        "system.ideal",
-        &system,
-        &system.replace("eastReceipt", "r").replace(
-            "var r:",
-            "var request: Request -> lone Nat\ninit { no request }\nvar r:",
+fn a_quantifier_of_a_component_may_have_a_name_of_the_composition() {
+    for (name, declaration, import) in [
+        ("state", "var p: one Person\ninit { p = P1 }", ""),
+        (
+            "type",
+            "type p = Person\nvar seen: set p\ninit { no seen }",
+            "",
         ),
-    )]);
-    assert_eq!(verdicts(&path), verdicts(&fixture("flat.ideal")));
+        (
+            "member",
+            "var l: one Letter\ninit { l = p }",
+            "import { Letter } from \"./letters.ideal\"\n",
+        ),
+    ] {
+        let directory = files(
+            &format!("quantifier-{name}"),
+            &[
+                ("comp.ideal", OWNERS),
+                ("letters.ideal", "export enum Letter = p | q\n"),
+                (
+                    "system.ideal",
+                    &format!(
+                        "model Sys\nimport {{ Person, Item, Owners }} from \"./comp.ideal\"\n{import}{declaration}\ninstance a = Owners\nscope steps = 3\n"
+                    ),
+                ),
+                (
+                    "flat.ideal",
+                    &OWNERS_FLAT.replace(
+                        "DECLARATION",
+                        &if import.is_empty() {
+                            declaration.to_owned()
+                        } else {
+                            format!("enum Letter = p | q\n{declaration}")
+                        },
+                    ),
+                ),
+            ],
+        );
+        assert_eq!(
+            all_checkers(&directory.join("system.ideal")),
+            all_checkers(&directory.join("flat.ideal")),
+            "{name}"
+        );
+    }
+}
+
+/// A quantifier of a component may share its name with a named member of a
+/// sig that the composition declares (#276).
+#[test]
+fn a_quantifier_of_a_component_may_have_the_name_of_a_named_member() {
+    let path = variants(&[
+        (
+            "types.ideal",
+            "export enum Request = R1 | R2\n",
+            "export enum Request = R1 | R2\nexport sig Handler { H1, H2 }\n",
+        ),
+        (
+            "storage.ideal",
+            "all r: Request | some r.receipt implies r.receipt <= head",
+            "all H1: Request | some H1.receipt implies H1.receipt <= head",
+        ),
+    ]);
+    assert_eq!(verdicts(&path), verdicts(&fixture("system.ideal")));
+}
+
+/// A parameter is part of what a composition's users read and bind to (traces,
+/// `explain`, witnesses, IR, generated bindings), so it keeps the name it is
+/// written with. One that clashes with a declaration of the composition is
+/// an error at the parameter, not a renamed parameter (review of #291).
+#[test]
+fn a_parameter_that_clashes_with_the_composition_is_an_error_at_the_parameter() {
+    let system = std::fs::read_to_string(fixture("system.ideal")).unwrap();
+    let path = variants(&[("system.ideal", &system, &system.replace("eastReceipt", "r"))]);
+    let message = error(&path);
+    assert!(
+        message.contains(
+            "delivery.ideal:9:16: parameter r of Delivery has the name of a declaration of the composition; rename one"
+        ),
+        "{message}"
+    );
+}
+
+/// Declarations of the composition that do not clash leave a component's
+/// public names as written.
+#[test]
+fn an_unrelated_declaration_does_not_change_public_names() {
+    let public = |path: &str| {
+        let (code, stdout, stderr) = run(&["generate", path, "typescript", "--public"]);
+        assert_eq!(code, Some(0), "{stderr}");
+        stdout
+    };
+    let path = variant(
+        "system.ideal",
+        "invariant HeadBounded",
+        "var unrelated: one Nat\ninit { unrelated = 0 }\ninvariant HeadBounded",
+    );
+    let before = public(&fixture("system.ideal"));
+    let after = public(&path);
+    assert!(before.contains("readonly request: Request"), "{before}");
+    let actions = |text: &str| {
+        text.lines()
+            .filter(|line| line.contains("kind:"))
+            .map(str::to_owned)
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(actions(&before), actions(&after));
 }
 
 #[test]
