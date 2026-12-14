@@ -177,6 +177,14 @@ impl<'a> Universe<'a> {
                 (low.max(0)..=high).map(Atom::Int).collect(),
             );
         }
+        // A range sort's atoms are its integers, which need not lie in the
+        // scope (#271). The parser fixed both ends of every checked model.
+        for range in &model.ranges {
+            let (low, high) = model
+                .range_bounds(&range.name)
+                .expect("a checked model fixes its range ends");
+            sorts.insert(range.name.as_str(), (low..=high).map(Atom::Int).collect());
+        }
         let mut universe = Self {
             sorts,
             structured: BTreeMap::new(),
@@ -442,7 +450,9 @@ impl<'a> Universe<'a> {
         }
     }
     fn admits_update(&self, shape: &Shape, value: &Value) -> bool {
-        self.admits(shape, value) && (!self.model.has_refinements() || self.in_domain(shape, value))
+        self.admits(shape, value)
+            && (!(self.model.has_refinements() || self.model.reaches_range(shape))
+                || self.in_domain(shape, value))
     }
 
     /// Whether every stored value lies in its scope, including nested fields.
@@ -3077,7 +3087,9 @@ impl<'a> Runtime<'a> {
                     FaultKind::Multiplicity(match shape {
                         Shape::Unary { mult, .. } | Shape::Binary { mult, .. } => *mult,
                     })
-                } else if self.model.has_refinements() && !self.universe.in_domain(shape, value) {
+                } else if (self.model.has_refinements() || self.model.reaches_range(shape))
+                    && !self.universe.in_domain(shape, value)
+                {
                     FaultKind::Domain(match shape {
                         Shape::Unary { sig, .. } => sig.clone(),
                         Shape::Binary { to, .. } => to.clone(),
