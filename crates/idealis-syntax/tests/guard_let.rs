@@ -482,3 +482,64 @@ fn a_local_name_cannot_take_the_name_of_a_derive_with_parameters() {
         }
     }
 }
+
+/// A model without `scope Int`, where only cardinalities are integers.
+const COUNTS: &str = "model Counts
+sig S
+var seen: set S
+init { no seen }
+BEHAVIOR
+invariant Safe { seen in S }
+scope S = 2
+";
+
+#[test]
+fn a_binding_of_a_count_compares_as_the_count_written_out() {
+    for (bound, substituted) in [
+        (
+            "behavior t() {
+  guard {
+    let n = #seen
+    n <= #S
+  }
+  update { seen = S }
+}",
+            "behavior t() {
+  guard { #seen <= #S }
+  update { seen = S }
+}",
+        ),
+        (
+            "behavior t() {
+  guard {
+    let n = #seen
+    n > 0
+  }
+  update { seen = S }
+}",
+            "behavior t() {
+  guard { #seen > 0 }
+  update { seen = S }
+}",
+        ),
+    ] {
+        let parsed = parse(&COUNTS.replace("BEHAVIOR", bound));
+        let expected = parse(&COUNTS.replace("BEHAVIOR", substituted));
+        assert_eq!(format!("{parsed:?}"), format!("{expected:?}"), "{bound}");
+    }
+}
+
+#[test]
+fn a_binding_of_a_literal_compares_as_the_literal_written_out() {
+    same(
+        "behavior t() {
+  guard {
+    let k = 1
+    ti < k
+  }
+}",
+        "behavior t() {
+  guard { ti < 1 }
+}",
+    );
+}

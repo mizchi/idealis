@@ -4851,20 +4851,42 @@ impl Checker<'_> {
                 self.same(left, right, "comparison")?;
             }
             Formula::Ints(_, left, right) => {
-                // A literal argument compared in place of its parameter reads
-                // as the literal written there, so the checked model is the
-                // one written out by hand (#266).
-                for int in [&mut *left, &mut *right] {
+                // A literal argument (#266) or a local binding of a literal or
+                // a count (#282) compared in place of its name reads as the
+                // literal or count written there, so the checked model is the
+                // one written out by hand. A `derive` keeps its value form.
+                let mut bound_counts = [false; 2];
+                for (int, count) in [&mut *left, &mut *right].into_iter().zip(&mut bound_counts) {
                     if let Int::Value(Expr::Name(name)) | Int::LocatedValue(Expr::Name(name), _) =
                         int
-                        && let Some((value, _, BindingSite::Argument)) = self.binding(name)
-                        && let Expr::Literal(literal) = value.expression
+                        && let Some((value, _, site)) = self.binding(name)
+                        && !matches!(site, BindingSite::Derivation)
                     {
-                        *int = Int::Literal(literal);
+                        match value.expression {
+                            Expr::Literal(literal) => *int = Int::Literal(literal),
+                            Expr::Count(_) => *count = true,
+                            _ => {}
+                        }
                     }
                 }
-                let counts = matches!(left, Int::Count(_)) || matches!(right, Int::Count(_));
-                for int in [left, right] {
+                let counts = matches!(left, Int::Count(_))
+                    || matches!(right, Int::Count(_))
+                    || bound_counts.contains(&true);
+                for (int, count) in [&mut *left, &mut *right].into_iter().zip(bound_counts) {
+                    match int {
+                        Int::Value(expression) | Int::LocatedValue(expression, _) if count => {
+                            // The binding expands, charged to its budget,
+                            // to the checked `#e`.
+                            self.comparison_operand(expression, bound, vars)?;
+                            let Expr::Count(counted) = std::mem::replace(expression, Expr::None)
+                            else {
+                                unreachable!("a count binding expands to a count");
+                            };
+                            *int = Int::Count(*counted);
+                            continue;
+                        }
+                        _ => {}
+                    }
                     match int {
                         Int::Count(expression) => {
                             self.expression(expression, bound, vars)?;

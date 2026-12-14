@@ -226,3 +226,14 @@ fn a_conditional_in_a_guard_binding_is_a_branch_of_the_update_that_reads_it() {
         assert_eq!(found, expected);
     }
 }
+
+#[test]
+fn a_bound_count_is_checked_by_sat_as_the_count_written_out() {
+    let bound = fixtures().join("counts/bound.ideal");
+    let found = verdicts(&bound);
+    assert_eq!(
+        found,
+        verdicts(&fixtures().join("counts/substituted.ideal"))
+    );
+    assert_eq!(answer(&found, "Safe", "sat").0, "holds");
+}
