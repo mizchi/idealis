@@ -2670,8 +2670,15 @@ impl Parser {
         let start_nodes = self.nodes;
         let left_start = self.offsets.get(self.position).copied();
         let left = self.expression(0)?;
-        // `0..2 = s` compares sets, not integers (#267).
-        let integer = integer && !matches!(left, Expr::Range(..));
+        // `0..2 = s` and `3 - (0..1) = {3}` compare sets, not integers: a
+        // `+` or `-` with a range operand is a set operation (#267).
+        let ranged = |side: &Expr| matches!(side, Expr::Range(..));
+        let integer = integer
+            && !match &left {
+                Expr::Range(..) => true,
+                Expr::Binary(SetOp::Union | SetOp::Difference, a, b) => ranged(a) || ranged(b),
+                _ => false,
+            };
         let ordering = match self.peek() {
             "<" => Some(IntCompare::Less),
             "<=" => Some(IntCompare::LessEqual),

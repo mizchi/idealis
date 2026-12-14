@@ -41,6 +41,22 @@ fn entry<'a>(report: &'a serde_json::Value, question: &str) -> &'a serde_json::V
 
 /// Each checker's verdict, coverage and depth for one question, and the
 /// reason of each unsupported checker, sorted by checker.
+/// `outcomes` for two models that say the same thing in different words.
+/// SAT refuses both, naming the integer feature it meets first, so only its
+/// refusal is compared.
+fn compared(report: &serde_json::Value, question: &str) -> Vec<String> {
+    outcomes(report, question)
+        .into_iter()
+        .map(|line| {
+            if line.starts_with("sat unsupported: ") {
+                "sat unsupported".to_owned()
+            } else {
+                line
+            }
+        })
+        .collect()
+}
+
 fn outcomes(report: &serde_json::Value, question: &str) -> Vec<String> {
     let entry = entry(report, question);
     let mut out: Vec<String> = entry["answers"]
@@ -89,8 +105,8 @@ fn assert_same(name: &str, range: &str, hand: &str, questions: &[(&str, &str)]) 
         report(&write(&format!("{name}-hand"), hand)),
     );
     for (question, expected) in questions {
-        let observed = outcomes(&range, question);
-        assert_eq!(observed, outcomes(&hand, question), "{question}");
+        let observed = compared(&range, question);
+        assert_eq!(observed, compared(&hand, question), "{question}");
         for checker in ["reference", "explicit", "rprob"] {
             let line = verdict(&range, question, checker);
             assert!(
@@ -544,8 +560,8 @@ config c { k = 2, scope Int = -1..2 }
             )),
         );
         assert_eq!(
-            outcomes(&range_model, question),
-            outcomes(&hand_model, question),
+            compared(&range_model, question),
+            compared(&hand_model, question),
             "{name}"
         );
         for checker in ["reference", "explicit", "rprob"] {
@@ -675,8 +691,8 @@ config c {{ k = 2, scope Int = 0..3 }}
         let nested = report(&write(&format!("nested-{name}"), &nested));
         for question in ["Bound", "Top"] {
             assert_eq!(
-                outcomes(&literal, question),
-                outcomes(&nested, question),
+                compared(&literal, question),
+                compared(&nested, question),
                 "{name} {question}"
             );
             assert!(
@@ -731,14 +747,78 @@ derive top(t: set Nat) = if { no t } then 0 else max(t)",
     let expanded = report(&write("derive-expanded", &expanded));
     for (question, expected) in [("Small", "holds"), ("Top", "holds"), ("High", "reachable")] {
         assert_eq!(
-            outcomes(&called, question),
-            outcomes(&expanded, question),
+            compared(&called, question),
+            compared(&expanded, question),
             "{question}"
         );
         for checker in ["reference", "explicit", "rprob"] {
             let line = verdict(&called, question, checker);
             assert!(
                 line.starts_with(&format!("{checker} {expected} ")),
+                "{question}: {line}"
+            );
+        }
+    }
+}
+
+/// Without `scope Int`, `max` and `min` choose among counts. SAT has no
+/// lowering for them and says so instead of failing the whole report.
+#[test]
+fn max_and_min_of_counts_need_no_integer_scope() {
+    let path = write(
+        "counts",
+        "model S
+sig User
+var on: set User
+var off: set User
+init { no on and no off }
+behavior add(u: User) { update { on = on + u } }
+behavior drop(u: User) { update { off = off + u } }
+reachable M { max({#on, #off}) = #User }
+invariant N { min({#on, #off}) <= #User }
+reachable Two { max({#on, #off}) > min({#on, #off}) }
+scope User = 2
+",
+    );
+    let report = report(&path);
+    for (question, expected) in [("M", "reachable"), ("N", "holds"), ("Two", "reachable")] {
+        for checker in ["reference", "explicit", "rprob"] {
+            let line = verdict(&report, question, checker);
+            assert!(
+                line.starts_with(&format!("{checker} {expected} ")),
+                "{question}: {line}"
+            );
+        }
+        assert_eq!(
+            verdict(&report, question, "sat"),
+            "sat unsupported: max and min have no Alloy lowering",
+            "{question}"
+        );
+    }
+}
+
+/// A `+` or `-` with a range operand is a set operation wherever the
+/// condition starts.
+#[test]
+fn a_condition_may_start_with_an_integer_added_to_a_range() {
+    let path = write(
+        "leading",
+        "model L
+var s: set Nat
+init { no s }
+invariant Minus { 3 - (0..1) = {3} }
+invariant Plus { -1 + (0..1) = -1..1 }
+invariant Count { #s + (0..1) = 0..1 }
+invariant Flipped { {3} = 3 - (0..1) }
+scope Int = -1..3
+",
+    );
+    let report = report(&path);
+    for question in ["Minus", "Plus", "Count", "Flipped"] {
+        for checker in ["reference", "explicit", "rprob"] {
+            let line = verdict(&report, question, checker);
+            assert!(
+                line.starts_with(&format!("{checker} holds ")),
                 "{question}: {line}"
             );
         }
