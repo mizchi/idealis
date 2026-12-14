@@ -1,0 +1,23 @@
+// A saturating increment written once as a derive with parameters (#266).
+// saturate-expanded.ideal writes each call out by hand.
+model Retries
+var tries: one Int
+var errors: one Int
+init { tries = 0, errors = 0 }
+
+derive sat(n: Int, cap: Int) = if { n < cap } then n + 1 else n
+
+behavior retry() {
+  guard { sat(tries, 3) != tries }
+  update { tries = sat(tries, 3) }
+}
+behavior fail() {
+  guard { tries > 0 }
+  update { errors = sat(errors, tries) }
+}
+
+invariant Bounded { tries <= 3, errors <= 3 }
+invariant ErrorsWithinTries { errors <= tries }
+reachable Saturated { tries = 3, errors = 3 }
+invariant NeverSaturated expect violated { sat(errors, 3) != errors }
+scope Int = 0..4

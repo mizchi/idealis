@@ -51,14 +51,37 @@ issue が決めていなかったことの判断:
 各検査器の扱い:
 
 - 参照評価器は範囲の整数を並べ、`max` と `min` は集合の要素から選ぶ。量化の束縛の数の見積もりでは、リテラルを両端に持つ範囲はその要素数で数える。
-- TLA+（explicit）は範囲を `UNION {{x..y : y \in hi} : x \in lo}`、`max(S)` を `LET s == S IN {m \in s : \A w \in s : w =< m}` に写す。整数1つは整数1つの集合で表しているため。
+- TLA+（explicit）は範囲を `UNION {{x..y : y \in hi} : x \in lo}`、`max(S)` を `LET s == S IN {m \in s : \A w \in s : w =< m}` に写す。整数1つは整数1つの集合で表しているため。`in`・`not in` の右辺の範囲は作らず、`\A v \in e : lo =< v /\ v =< hi` に写す。範囲を作る形では、評価のたびに範囲の整数をすべて並べるため。`-1..33` の `scope Int` で操作の引数 `d: Int` を `d in -k..k`（`k = 6`）で絞るモデルでは、rtlc の work が 3,709,758 から 2,509,255 に減り、比較で書いた形（2,595,005）を下回った。判定は変わらない。
 - rprob は範囲を `scope Int` の整数の選択として展開し、`max(S)` は `{v \in Int : v \in S /\ \A w \in Int : w \in S => w <= v}` の選択として展開する。範囲の端の値域を算術の範囲検査（新しい `integer_bounds`）で求め、`scope Int` の外に出うる範囲は `a range may hold integers outside the integer scope` で対応外と答える。rprob の整数は `scope Int` の中にしかビットを持たず、外の整数を黙って落とすと判定が変わるため。計算した整数の集合の `max`・`min` も同じ理由で `the set of max or min may hold integers outside the integer scope` と答える。
-- rprob は `e in lo..hi` と `e not in lo..hi` を両端との比較にする。比較は `scope Int` の外の整数でも成り立つので、範囲の要素を並べずにすむ。`e` が整数1つの計算（リテラル、`#`、算術、`sum`）ならそのまま比べ、状態の集合なら要素ごとに比べる。状態の集合の要素は `scope Int` の中にあるため。計算した整数の集合は従来どおり範囲の選択に回す。束縛に書いた範囲は、束縛が `scope Int` の整数だけを回るので、外の整数を落として判定を変えうる（`some d: -k..k | d < -1` は外の `-2` だけで成り立つ）。そのため束縛の範囲は、集合として使う範囲と同じく両端が `scope Int` に収まる場合だけ受け付ける。両端の見積もりは、事実（構成の固定を含む）が固定する `rel` の値を代入してから算術の範囲検査で求める。`k = 2` と固定すれば `all d: 0..k | …` は `scope Int = 0..3` で答えられる。
+- rprob は `e in lo..hi` と `e not in lo..hi` を両端との比較にする。比較は `scope Int` の外の整数でも成り立つので、範囲の要素を並べずにすむ。`e` が整数1つの計算（リテラル、`#`、算術、`sum`）ならそのまま比べ、状態の集合なら要素ごとに比べる。状態の集合の要素は `scope Int` の中にあるため。計算した整数の集合は従来どおり範囲の選択に回す。`max`・`min` も、要素がどれも整数1つのリテラル（`min({x + 1, k})`、`max({lo, min({x, hi})})`）なら `if` を入れ子にした比較に展開し、手で書いた `if` の形と同じ場合に答える。束縛に書いた範囲は、束縛が `scope Int` の整数だけを回るので、外の整数を落として判定を変えうる（`some d: -k..k | d < -1` は外の `-2` だけで成り立つ）。そのため束縛の範囲は、集合として使う範囲と同じく両端が `scope Int` に収まる場合だけ受け付ける。両端の見積もりは、事実（構成の固定を含む）が固定する `rel` の値を代入してから算術の範囲検査で求める。`k = 2` と固定すれば `all d: 0..k | …` は `scope Int = 0..3` で答えられる。
 - SAT（Alloy）は範囲に `scope Int` が要るので、従来の `integer values: Alloy integers wrap at their bit width` で対応外と答える。
 
 `all i: Nat` と `select(x: Nat | …)` の不一致: `all i: Nat | …` は、重み付きセマフォの例（下の「最初に収まる要求を選んでも空きがそろわない」）で、`scope Int` の範囲に限って数値の量化を許したときに入った。そのとき `select` の束縛領域は従来のままにしたので、`select(x: Nat | …)` だけが値の sort として拒否されていた。束縛に書いた `Int` と `Nat` は `scope Int` の整数を表し、判定は `scope Int` に依存する（`all i: Nat | i < 4` は `scope Int = 0..3` で3つの検査器とも `holds`、`0..4` で `violated`）。無限の `Nat` の意味では、`all` が誤って成立し、`some` を使う性質が誤って破れうる。一方 TLC は無限集合 `Nat` 上の量化を列挙できず、`\A i \in Nat : i < 4` を不変条件にすると `TLC encountered a non-enumerable quantifier bound Nat.` で止まる（TLC 2.19 で実行して確認した）。explicit に渡す TLA+ は `Nat` を `0..hi` に置き換えるので、explicit と TLC は同じ有限のモジュールで一致し、idealis が無限の `Nat` の判定を再現すると主張する場面はない。そこで `Int` と `Nat` を `scope Int` の整数として読む意味を保ち、`select` も `all`・`some` と同じく受け付けるようにした。既存の例と回帰試験がこの意味に依存し、`scope` が `Int` の範囲を決める規則（状態の整数も同じ範囲で検査する）とも合うため。TLA+ の有限の範囲を写すときは、`scope` に依存しない `all i: 0..k | …` を使うよう CHEATSHEET に書いた。
 
 確認した結果: 変更前に新しい9件の試験がすべて失敗することを確認した（`expected a name, got "."`、`expected a signed integer, got -k`、`quantifying over Nat: only atoms are quantified` など）。変更後は、範囲・単項の `-`・`max`・範囲の `select` と `sum` で書いたモデルと、比較・`0 - k`・量化したガード・`select(n: Nat | …)` で書いたモデルで、参照評価器・explicit・rprob の判定・網羅度・深さが一致した。`scope Int` を超える範囲では参照評価器と explicit が超えた整数も束縛し、rprob は束縛と集合としての使い方では対応外と答え、`in`・`not in` の右辺なら比較で書いたモデルと同じ判定を返した。範囲を状態に書くと `scope_exit` になった。IR の往復でも判定は変わらない。[回帰試験](../idealis-check/tests/int_ranges.rs)
+
+## 引数を取る `derive`（#266）
+
+書きたいモデル: TLA+ の仕様は `Clamp(x, lo, hi) == Max(lo, Min(x, hi))`、`Sat(n) == IF n < Cap THEN n + 1 ELSE n`、`Unpaid(m) == {k \in Months : k < m /\ pub[k] /\ pm[k] = 0}` のような引数つきの演算子を定義し、複数の操作と不変条件で使う。`.ideal` の `derive` は引数を取れず（`derive clamp(x: Int, …) = …` は `expected =, got "("`）、ガードでは `let` も使えない。そのため本体を使う場所ごとに書き写すことになり、あるモデルでは同じ `select` が7回、入れ子の `if` で書いた clamp が2回現れた。
+
+設計は issue で決まっている。`derive name(p: T, …) = 式` の引数の型は操作の引数と同じ（sort・enum・`Int`・`Nat`）で、集合を渡す `set T` も許す。呼び出し `name(e1, …)` はガード・更新・導出・性質・ほかの引数つき導出で使える式。型検査で実引数を代入し、`let` や `includes` と同じく検査済みモデルと IR に呼び出しを残さない。再帰と、本体が束縛する名前を実引数が自由に読む場合（`rename one`）はエラー。実引数は仮引数の型と多重度で検査する。本体が `bool { … }` の導出は条件として使える。
+
+この設計の上で決めたこと:
+
+- 呼び出しは型検査の前だけにある構文木の節（`Expr::Call`）で表し、型検査で本体に置き換える。集合のリテラルと同じ扱い。実引数を呼び出し側で検査してから仮引数に束縛し、本体を呼び出しの位置でもう一度検査する。算術や比較が値1つを要るかどうかは実引数で決まるので、宣言の時点だけの検査では足りないため。束縛には `let` と引数なしの `derive` の展開の仕組みを使い、本体の束縛変数が呼び出し側の量化変数と同じ名前なら、引数なしの `derive` と同じく `_rmodel_bound_N` に付け替える。
+- 宣言の位置でも本体を1回検査する。引数をそれぞれ値1つとして束縛し、モデルの名前だけを見せる。呼び出し側の引数・量化変数・`let` を本体が読めると、呼び出す場所で意味が変わる（動的なスコープ）ので `unknown name` にする。一度も呼ばない導出の誤りも見つかる。
+- 本体から呼べるのは先に宣言した導出だけにした。引数なしの導出の「先に宣言する」規則とそろえると、相互再帰も書けなくなる。自分自身の呼び出しは `cannot be recursive`、後の宣言の呼び出しは `declared after it` のエラー。操作と性質は導出をすべて検査した後に検査するので、宣言の位置によらず呼べる。
+- 字句を先に走査して `derive 名前(` の名前を集め、その名前の後の `(` を呼び出しとして読む。名前が引数つきの導出でなければ、`Tag(x)` は従来どおり variant の値。導出の名前と variant のタグが重なると既存の `duplicate name` になる。
+- `derive f()` は構文エラーにし、`derive f = …` を案内する。`f()` は引数のない variant の値と同じ字面になるため。
+- `Nat` の引数には `Nat` の部分型の実引数だけを渡せる。呼び出しは値の範囲を実行時に確かめないので、`n - 1` のような `Int` の式は `Int` の引数で受ける。`Int` と `Nat` の引数には、操作の引数と同じく `scope Int` を要る。
+- 整数の比較で仮引数の位置に整数リテラルの実引数が来たら、手で書いた比較と同じく `Int` のリテラルにする。そうしないと検査済みモデルと IR がリテラルを値の式として持ち、手で書き下した版と IR が一致しない。判定は変わらない。`#s` の実引数は値の式のまま残す（判定は同じ）。`#s` を `Int::Count` に移すには、実引数を束縛の仕組みを通さずに本体へ置く必要があり、仮引数と同じ名前を実引数が読む場合に取り違えるため。
+- 本体と実引数の `if` は `branches` と `coverage` の更新の分岐として記録しない。引数なしの導出の本体と同じ扱い。実引数は本体の中で位置が変わるので、構文解析で記録した分岐の位置が展開後の式と合わなくなるため。
+- `config` の固定と、`witness-step`・`observation-pair` の述語からは呼べない。検査済みモデルには引数つきの導出が残らないので、固定の検査（`cannot be called here`）と後から読む述語（`unknown variant tag`）では本体が見えないため。
+- 展開の大きさは、引数なしの導出と同じモデル全体の上限（`expanded derivations exceed the model size limit`）で数える。入れ子の呼び出しが式を指数的に大きくしても検査が止まるようにするため。
+
+各検査器の扱い: 検査済みモデルに呼び出しがないので、参照評価器・explicit・rprob・SAT・IR・生成コードは変更なしで答える。SAT は書き下した式と同じ理由で対応外と答える（整数は `Alloy integers wrap at their bit width`、`select` は `set selection requires Alloy comprehension`）。
+
+確認した結果: 変更前は構文の試験 10 件と検査器の比較 2 件がすべて `expected =, got "("` で失敗した。変更後は clamp・飽和する加算・引数つきの `select` とその上の述語の3つのモデルで、手で書き下したモデルと `--checker all` の判定・網羅・深さ、SAT の `unsupported` の理由が一致し、`generate … ir` の出力も一致した。構成の部品の中で宣言した引数つきの導出も、インスタンスの名前空間で呼べることを手元で確かめた。[検査器の比較](../idealis-check/tests/derive_params.rs) · [構文の試験](../idealis-syntax/tests/derive_params.rs) · [clamp](../../fixtures/derive-params/clamp.ideal) · [飽和する加算](../../fixtures/derive-params/saturate.ideal) · [引数つきの select](../../fixtures/derive-params/select.ideal)
 
 ## 集合のリテラル `{a, b}` と集合の式で束縛する量化（#242）
 

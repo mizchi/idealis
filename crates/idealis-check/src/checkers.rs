@@ -238,7 +238,10 @@ impl Explicit {
     }
 
     /// One of the built-in checks, `Scope` or `Declarations`, over every
-    /// reachable state or within `steps`.
+    /// reachable state or within `steps`. Its answer depends on the model,
+    /// not on the question that needs it, so it is kept for the next
+    /// question of the same model: a run asks every property of every
+    /// config, and each negative answer needs both checks.
     fn search_check(
         &self,
         model: &idealis_model::Model,
@@ -250,9 +253,26 @@ impl Explicit {
             name: name.to_owned(),
             kind: Kind::Invariant,
         };
-        self.search_lowered(model, &question, budget, steps, || {
-            idealis_model::to_tla(model, name)
-        })
+        let lowered = match idealis_model::to_tla(model, name) {
+            Ok(lowered) => lowered,
+            Err(error) => {
+                return self.search_lowered(model, &question, budget, steps, || Err(error));
+            }
+        };
+        let key = (lowered.clone(), steps, budget.states, budget.work);
+        if let Some(found) = BUILT_IN_CHECKS.with(|cache| cache.borrow().get(&key).cloned()) {
+            return found;
+        }
+        let found = self.search_lowered(model, &question, budget, steps, || Ok(lowered));
+        BUILT_IN_CHECKS.with(|cache| {
+            let mut cache = cache.borrow_mut();
+            // The key holds the whole lowered module: keep a few models only.
+            if cache.len() >= BUILT_IN_CHECKS_KEPT {
+                cache.clear();
+            }
+            cache.insert(key, found.clone());
+        });
+        found
     }
 
     /// The answer of a search over every reachable state, and how many
@@ -340,6 +360,8 @@ impl Explicit {
             Ok(program) => program,
             Err(error) => return failed(error.message),
         };
+        #[cfg(test)]
+        SEARCHES.with(|searches| searches.set(searches.get() + 1));
         let result = match program.check(idealis_core::SafetyBounds {
             max_depth: steps.map_or(1_000, |steps| {
                 u32::try_from(steps.saturating_sub(1)).unwrap_or(u32::MAX)
@@ -462,6 +484,21 @@ impl Explicit {
             clean,
         )
     }
+}
+
+/// A lowered built-in check, its depth bound and its budget.
+type BuiltInKey = ((String, String), Option<usize>, usize, u64);
+
+const BUILT_IN_CHECKS_KEPT: usize = 16;
+
+thread_local! {
+    /// Answers of the built-in checks by their lowering (see `search_check`).
+    /// Per thread: a run answers its questions in turn on one thread.
+    static BUILT_IN_CHECKS: std::cell::RefCell<std::collections::HashMap<BuiltInKey, (Answer, usize)>> =
+        std::cell::RefCell::new(std::collections::HashMap::new());
+    /// How many state-space searches this thread has run, for tests.
+    #[cfg(test)]
+    static SEARCHES: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
 }
 
 /// ralloy's SAT over the Alloy lowering: traces up to the model's steps.
@@ -615,6 +652,7 @@ impl Checker for Sat {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::cell::Cell;
 
     const MODEL: &str = "model Toggle
 enum Tab = Left | Right
@@ -636,6 +674,33 @@ scope steps = 2";
         Explicit.answer_lowered(&model, &question, budget, || {
             Ok((SOURCE.to_owned(), config.to_owned()))
         })
+    }
+
+    /// The Scope and Declarations searches depend on the model, not on the
+    /// question, so a second question of the same model reuses them.
+    #[test]
+    fn questions_of_one_model_share_the_built_in_searches() {
+        let model = idealis_model::parse(
+            "model Counter
+var n: one Nat
+init { n = 0 }
+behavior inc() { guard { n < 2 } update { n = n + 1 } }
+invariant Below { n <= 2 }
+invariant Natural { n >= 0 }
+scope Int = 0..3",
+        )
+        .unwrap();
+        let before = SEARCHES.with(Cell::get);
+        for name in ["Below", "Natural"] {
+            let question = Question {
+                name: name.into(),
+                kind: Kind::Invariant,
+            };
+            let answer = Explicit.answer(&model, &question, Budget::default());
+            assert_eq!(answer.verdict, Verdict::Holds, "{answer:?}");
+        }
+        // One search per question, and Scope and Declarations once each.
+        assert_eq!(SEARCHES.with(Cell::get) - before, 4);
     }
 
     #[test]

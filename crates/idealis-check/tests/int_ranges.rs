@@ -633,3 +633,114 @@ config c { a = 2, b = 3, scope Int = 0..4 }
         }
     }
 }
+
+/// `max` and `min` of a literal of single integers that may leave the
+/// scope, against the same choice written with `if`.
+#[test]
+fn max_and_min_of_a_literal_of_integers_match_nested_ifs() {
+    let source = |value: &str, bound: &str| {
+        format!(
+            "model R
+rel k: one Nat
+var x: one Nat
+var y: one Nat
+init {{ x = 0 and y = 0 }}
+behavior step() {{ guard {{ x < 2 }} update {{ x = {value} }} }}
+behavior pick(d: Nat) {{ guard {{ d in 0..{bound} }} update {{ y = d }} }}
+invariant Bound {{ x <= 2 and y <= 2 }}
+reachable Top {{ x = 2 and y = 2 }}
+config c {{ k = 2, scope Int = 0..3 }}
+"
+        )
+    };
+    for (name, literal, nested) in [
+        (
+            "min",
+            source("min({x + 1, k})", "min({x + 2, k, 3})"),
+            source(
+                "if { x + 1 < k } then x + 1 else k",
+                "if { x + 2 < k } then (if { x + 2 < 3 } then x + 2 else 3) else (if { k < 3 } then k else 3)",
+            ),
+        ),
+        (
+            "clamp",
+            source("max({0, min({x + 1, k})})", "max({x - 1, min({x + 2, k})})"),
+            source(
+                "if { x + 1 < k } then x + 1 else k",
+                "if { x - 1 > (if { x + 2 < k } then x + 2 else k) } then x - 1 else (if { x + 2 < k } then x + 2 else k)",
+            ),
+        ),
+    ] {
+        let literal = report(&write(&format!("literal-{name}"), &literal));
+        let nested = report(&write(&format!("nested-{name}"), &nested));
+        for question in ["Bound", "Top"] {
+            assert_eq!(
+                outcomes(&literal, question),
+                outcomes(&nested, question),
+                "{name} {question}"
+            );
+            assert!(
+                verdict(&literal, question, "rprob").starts_with("rprob "),
+                "{name}"
+            );
+            assert!(
+                !verdict(&literal, question, "rprob").contains("unsupported"),
+                "{name} {question}: {}",
+                verdict(&literal, question, "rprob")
+            );
+        }
+    }
+}
+
+/// A derive with parameters whose arguments land in a range or a `max`
+/// (#266 with #267) answers like the model that writes each call out.
+#[test]
+fn derives_with_parameters_reach_into_ranges_and_extremes() {
+    let source = |derives: &str, within: &dyn Fn(&str, &str) -> String, top: &str| {
+        format!(
+            "model D
+rel k: one Nat
+var x: one Int
+var s: set Nat
+{derives}
+init {{ x = 0 and no s }}
+behavior step(d: Int) {{ guard {{ {}, {} }} update {{ x = x + d }} }}
+behavior add(n: Nat) {{ guard {{ n <= 2 }} update {{ s = union(s, n) }} }}
+invariant Small {{ {} }}
+invariant Top {{ {top} <= 2 }}
+reachable High {{ {top} = 2 and x = -2 }}
+config c {{ k = 1, scope Int = -2..3 }}
+",
+            within("d", "k"),
+            within("x + d", "2"),
+            within("x", "2"),
+        )
+    };
+    let called = source(
+        "derive within(v: Int, b: Int) = bool { v in -b..b }
+derive top(t: set Nat) = if { no t } then 0 else max(t)",
+        &|v, b| format!("within({v}, {b})"),
+        "top(s)",
+    );
+    let expanded = source(
+        "",
+        &|v, b| format!("{v} in -{b}..{b}"),
+        "(if { no s } then 0 else max(s))",
+    );
+    let called = report(&write("derive-called", &called));
+    let expanded = report(&write("derive-expanded", &expanded));
+    for (question, expected) in [("Small", "holds"), ("Top", "holds"), ("High", "reachable")] {
+        assert_eq!(
+            outcomes(&called, question),
+            outcomes(&expanded, question),
+            "{question}"
+        );
+        for checker in ["reference", "explicit", "rprob"] {
+            let line = verdict(&called, question, checker);
+            assert!(
+                line.starts_with(&format!("{checker} {expected} ")),
+                "{question}: {line}"
+            );
+        }
+    }
+}

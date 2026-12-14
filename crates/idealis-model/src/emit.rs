@@ -545,6 +545,7 @@ fn is_pair(model: &Model, expression: &Expr, scope: &AlloyScope) -> bool {
         | Expr::Variant(..)
         | Expr::Payload(..)
         | Expr::SetLiteral(_)
+        | Expr::Call(..)
         | Expr::Range(..)
         | Expr::Extremum(..) => false,
     }
@@ -606,6 +607,7 @@ fn alloy_as(model: &Model, expression: &Expr, scope: &AlloyScope, pair: bool) ->
 fn alloy_expression(model: &Model, expression: &Expr, scope: &AlloyScope) -> String {
     match expression {
         Expr::SetLiteral(_) => unreachable!("set literals are removed by type checking"),
+        Expr::Call(..) => unreachable!("calls are removed by type checking"),
         Expr::Select(variable, sort, domain, predicate) => {
             let domain = domain.as_deref().map_or_else(
                 || format!("s_{sort}"),
@@ -885,11 +887,12 @@ fn tla_listed_sorts<'a>(
                 }
                 formula(model, predicate, sorts);
             }
-            Expr::Record(_, values) | Expr::Sequence(_, values) | Expr::SetLiteral(values) => {
-                values
-                    .iter()
-                    .for_each(|value| expression(model, value, sorts))
-            }
+            Expr::Record(_, values)
+            | Expr::Sequence(_, values)
+            | Expr::SetLiteral(values)
+            | Expr::Call(_, values) => values
+                .iter()
+                .for_each(|value| expression(model, value, sorts)),
             Expr::Binary(_, left, right)
             | Expr::Sum(_, _, left, right)
             | Expr::Arith(_, left, right)
@@ -1073,6 +1076,7 @@ fn lower_tla(
         fresh: 0,
         after: false,
         folds: false,
+        shared: std::collections::HashMap::new(),
     };
     Ok((emitter.module(target, grounded), config))
 }
@@ -1085,12 +1089,244 @@ enum Target<'a> {
     Transition(&'a TransitionCheck),
 }
 
+/// The non-leaf subexpressions that occur more than once in an action's
+/// guards and updates and read no variable bound inside the action, smallest
+/// first, so a definition can name the ones it contains.
+fn repeated_expressions(action: &Action) -> Vec<&Expr> {
+    #[derive(Default)]
+    struct Walk<'a> {
+        binders: std::collections::BTreeSet<&'a str>,
+        seen: std::collections::HashMap<String, (&'a Expr, usize)>,
+    }
+    impl<'a> Walk<'a> {
+        fn formula(&mut self, value: &'a Formula) {
+            match value {
+                Formula::Compare(_, left, right) => {
+                    self.expression(left);
+                    self.expression(right);
+                }
+                Formula::Ints(_, left, right) => {
+                    for side in [left, right] {
+                        match side {
+                            Int::Count(value) | Int::Value(value) | Int::LocatedValue(value, _) => {
+                                self.expression(value)
+                            }
+                            Int::Literal(_) => {}
+                        }
+                    }
+                }
+                Formula::Mult(_, value) | Formula::Empty(value) | Formula::HasTag(value, _) => {
+                    self.expression(value)
+                }
+                Formula::Not(inner) => self.formula(inner),
+                Formula::And(parts) => parts.iter().for_each(|part| self.formula(part)),
+                Formula::Or(left, right) | Formula::Implies(left, right) => {
+                    self.formula(left);
+                    self.formula(right);
+                }
+                Formula::Quantified(_, variable, _, domain, body) => {
+                    self.binders.insert(variable);
+                    if let Some(domain) = domain {
+                        self.expression(domain);
+                    }
+                    self.formula(body);
+                }
+            }
+        }
+        fn expression(&mut self, value: &'a Expr) {
+            if !matches!(
+                value,
+                Expr::Name(_) | Expr::None | Expr::Literal(_) | Expr::Variant(_, None)
+            ) {
+                self.seen
+                    .entry(format!("{value:?}"))
+                    .or_insert((value, 0))
+                    .1 += 1;
+            }
+            match value {
+                Expr::Name(_) | Expr::None | Expr::Literal(_) | Expr::Variant(_, None) => {}
+                Expr::SetLiteral(values) | Expr::Record(_, values) | Expr::Sequence(_, values) => {
+                    values.iter().for_each(|value| self.expression(value))
+                }
+                Expr::If(condition, yes, no) => {
+                    self.formula(condition);
+                    self.expression(yes);
+                    self.expression(no);
+                }
+                Expr::Select(variable, _, domain, predicate) => {
+                    self.binders.insert(variable);
+                    if let Some(domain) = domain {
+                        self.expression(domain);
+                    }
+                    self.formula(predicate);
+                }
+                Expr::Sum(variable, _, domain, body) => {
+                    self.binders.insert(variable);
+                    self.expression(domain);
+                    self.expression(body);
+                }
+                Expr::Binary(_, left, right)
+                | Expr::Arith(_, left, right)
+                | Expr::Append(left, right)
+                | Expr::Take(left, right)
+                | Expr::RemoveAt(left, right)
+                | Expr::RemoveAll(left, right)
+                | Expr::ReachableFrom(left, right)
+                | Expr::Index(left, right)
+                | Expr::Range(left, right) => {
+                    self.expression(left);
+                    self.expression(right);
+                }
+                Expr::Count(inner)
+                | Expr::Field(inner, _)
+                | Expr::Tail(inner)
+                | Expr::Keys(inner)
+                | Expr::Closure(inner)
+                | Expr::Length(inner)
+                | Expr::Elements(inner)
+                | Expr::Variant(_, Some(inner))
+                | Expr::Payload(inner, _)
+                | Expr::Extremum(_, inner)
+                | Expr::At(_, inner) => self.expression(inner),
+                Expr::Call(..) => unreachable!("calls are removed by type checking"),
+            }
+        }
+    }
+    /// The names an expression reads that it does not bind, and whether it
+    /// reads the state before or after the step.
+    fn free(
+        value: &Expr,
+        bound: &mut Vec<String>,
+        out: &mut std::collections::BTreeSet<String>,
+    ) -> bool {
+        fn formula(
+            value: &Formula,
+            bound: &mut Vec<String>,
+            out: &mut std::collections::BTreeSet<String>,
+        ) -> bool {
+            match value {
+                Formula::Compare(_, left, right) => {
+                    free(left, bound, out) | free(right, bound, out)
+                }
+                Formula::Ints(_, left, right) => {
+                    [left, right].into_iter().fold(false, |at, side| {
+                        at | match side {
+                            Int::Count(value) | Int::Value(value) | Int::LocatedValue(value, _) => {
+                                free(value, bound, out)
+                            }
+                            Int::Literal(_) => false,
+                        }
+                    })
+                }
+                Formula::Mult(_, value) | Formula::Empty(value) | Formula::HasTag(value, _) => {
+                    free(value, bound, out)
+                }
+                Formula::Not(inner) => formula(inner, bound, out),
+                Formula::And(parts) => parts
+                    .iter()
+                    .fold(false, |at, part| at | formula(part, bound, out)),
+                Formula::Or(left, right) | Formula::Implies(left, right) => {
+                    formula(left, bound, out) | formula(right, bound, out)
+                }
+                Formula::Quantified(_, variable, _, domain, body) => {
+                    let at = domain
+                        .as_ref()
+                        .is_some_and(|domain| free(domain, bound, out));
+                    bound.push(variable.clone());
+                    let inside = formula(body, bound, out);
+                    bound.pop();
+                    at | inside
+                }
+            }
+        }
+        match value {
+            Expr::Name(name) => {
+                if !bound.contains(name) {
+                    out.insert(name.clone());
+                }
+                false
+            }
+            Expr::None | Expr::Literal(_) | Expr::Variant(_, None) => false,
+            Expr::At(..) => true,
+            Expr::SetLiteral(values) | Expr::Record(_, values) | Expr::Sequence(_, values) => {
+                values
+                    .iter()
+                    .fold(false, |at, value| at | free(value, bound, out))
+            }
+            Expr::If(condition, yes, no) => {
+                formula(condition, bound, out) | free(yes, bound, out) | free(no, bound, out)
+            }
+            Expr::Select(variable, _, domain, predicate) => {
+                let at = domain
+                    .as_ref()
+                    .is_some_and(|domain| free(domain, bound, out));
+                bound.push(variable.clone());
+                let inside = formula(predicate, bound, out);
+                bound.pop();
+                at | inside
+            }
+            Expr::Sum(variable, _, domain, body) => {
+                let at = free(domain, bound, out);
+                bound.push(variable.clone());
+                let inside = free(body, bound, out);
+                bound.pop();
+                at | inside
+            }
+            Expr::Binary(_, left, right)
+            | Expr::Arith(_, left, right)
+            | Expr::Append(left, right)
+            | Expr::Take(left, right)
+            | Expr::RemoveAt(left, right)
+            | Expr::RemoveAll(left, right)
+            | Expr::ReachableFrom(left, right)
+            | Expr::Index(left, right)
+            | Expr::Range(left, right) => free(left, bound, out) | free(right, bound, out),
+            Expr::Count(inner)
+            | Expr::Field(inner, _)
+            | Expr::Tail(inner)
+            | Expr::Keys(inner)
+            | Expr::Closure(inner)
+            | Expr::Length(inner)
+            | Expr::Elements(inner)
+            | Expr::Variant(_, Some(inner))
+            | Expr::Payload(inner, _)
+            | Expr::Extremum(_, inner) => free(inner, bound, out),
+            Expr::Call(..) => unreachable!("calls are removed by type checking"),
+        }
+    }
+    let mut walk = Walk::default();
+    action.guards.iter().for_each(|guard| walk.formula(guard));
+    action
+        .assignments
+        .iter()
+        .for_each(|(_, value)| walk.expression(value));
+    let mut repeated: Vec<(usize, &Expr)> = walk
+        .seen
+        .into_iter()
+        .filter(|(_, (_, count))| *count > 1)
+        .filter_map(|(text, (value, _))| {
+            let mut names = std::collections::BTreeSet::new();
+            let after = free(value, &mut Vec::new(), &mut names);
+            (!after
+                && names
+                    .iter()
+                    .all(|name| !walk.binders.contains(name.as_str())))
+            .then_some((text.len(), value))
+        })
+        .collect();
+    repeated.sort_by_key(|(size, _)| *size);
+    repeated.into_iter().map(|(_, value)| value).collect()
+}
+
 struct Tla<'a> {
     model: &'a Model,
     fresh: usize,
     after: bool,
     /// Whether a sum over values uses the recursive fold (#242).
     folds: bool,
+    /// Subexpressions of the action being lowered that its `LET` defines,
+    /// by their `Debug` text: the name and arity of each definition.
+    shared: std::collections::HashMap<String, (String, Arity)>,
 }
 
 /// Adds `value * count` over a set of integer pairs `<<value, count>>`: a
@@ -1695,6 +1931,38 @@ impl Tla<'_> {
         unit_state: bool,
         observes_step: bool,
     ) -> Vec<String> {
+        // `let` bindings are substituted before lowering, so an update that
+        // names a binding twice repeats its expression. Define each repeated
+        // expression once: rtlc evaluates a LET definition when it is first
+        // read and keeps its value, so the order of evaluation, and what a
+        // guard protects, do not change.
+        let repeated = repeated_expressions(action);
+        if repeated.is_empty() {
+            return self.action_conjuncts(action, scope, unit_state, observes_step);
+        }
+        let mut definitions = Vec::new();
+        for expression in repeated {
+            let (text, arity) = self.expression(expression, scope);
+            let name = format!("h{}", self.next());
+            definitions.push(format!("{name} == {text}"));
+            self.shared.insert(format!("{expression:?}"), (name, arity));
+        }
+        let body = self.action_conjuncts(action, scope, unit_state, observes_step);
+        self.shared.clear();
+        vec![format!(
+            "LET {}\n  IN {}",
+            definitions.join("\n  "),
+            body.join(" /\\ ")
+        )]
+    }
+
+    fn action_conjuncts(
+        &mut self,
+        action: &Action,
+        scope: &BTreeMap<String, String>,
+        unit_state: bool,
+        observes_step: bool,
+    ) -> Vec<String> {
         let mut body = Vec::new();
         // A guard may establish that a value read by a later expression exists.
         let guards_first = action.guards.iter().any(tests_presence);
@@ -1790,8 +2058,14 @@ impl Tla<'_> {
         expression: &Expr,
         scope: &BTreeMap<String, String>,
     ) -> (String, Arity) {
+        if !self.shared.is_empty()
+            && let Some((name, arity)) = self.shared.get(&format!("{expression:?}"))
+        {
+            return (name.clone(), *arity);
+        }
         match expression {
             Expr::SetLiteral(_) => unreachable!("set literals are removed by type checking"),
+            Expr::Call(..) => unreachable!("calls are removed by type checking"),
             Expr::Closure(edges) => {
                 let (edges, _) = self.expression(edges, scope);
                 let id = self.next();
@@ -2198,6 +2472,28 @@ impl Tla<'_> {
     }
     fn formula(&mut self, formula: &Formula, scope: &BTreeMap<String, String>) -> String {
         match formula {
+            // Every element between the ends (#267): building the range on
+            // each evaluation costs as many integers as it holds.
+            Formula::Compare(operator @ (Compare::In | Compare::NotIn), left, right)
+                if let Some((phase, low, high)) = range_operand(right) =>
+            {
+                let id = self.next();
+                let end = |end: &Expr| match phase {
+                    Some(phase) => Expr::At(phase, Box::new(end.clone())),
+                    None => end.clone(),
+                };
+                let (set, _) = self.expression(left, scope);
+                let (low, _) = self.expression(&end(low), scope);
+                let (high, _) = self.expression(&end(high), scope);
+                let member = format!(
+                    "(LET lo{id} == (CHOOSE x \\in {low} : TRUE) hi{id} == (CHOOSE x \\in {high} : TRUE) IN \\A v{id} \\in {set} : lo{id} =< v{id} /\\ v{id} =< hi{id})"
+                );
+                if *operator == Compare::NotIn {
+                    format!("(~{member})")
+                } else {
+                    member
+                }
+            }
             Formula::Compare(operator, left, right) => {
                 let (left, _) = self.expression(left, scope);
                 let (right, _) = self.expression(right, scope);
@@ -2409,4 +2705,16 @@ fn collection_features(model: &Model, transitions_only: bool) -> CollectionFeatu
         }
     }
     features
+}
+
+/// The phase and ends of `low..high`, possibly read in one phase.
+fn range_operand(expression: &Expr) -> Option<(Option<Phase>, &Expr, &Expr)> {
+    match expression {
+        Expr::Range(low, high) => Some((None, low, high)),
+        Expr::At(phase, inner) => match inner.as_ref() {
+            Expr::Range(low, high) => Some((Some(*phase), low, high)),
+            _ => None,
+        },
+        _ => None,
+    }
 }
