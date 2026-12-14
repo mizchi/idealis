@@ -199,7 +199,7 @@ rel start: one Light
 config red { start = Red }
 ```
 
-`idealis-check file.ideal` はすべてのモデル（構成があれば各構成）を検査し、JSON の各問いに `model` を付ける。期待に反すれば終了コード1で、標準エラーに `モデル: 構成: 性質: expected …` を書く。`--model 名前` で1つを選ぶ。モデルが複数あるファイルでは、`--config` と `--question` に `--model` が必要で、モデルを読むほかのコマンド（`capabilities`・`witness`・`coverage`・`generate` など）も `--model` を求める。`text-lint`・仕様のコマンド・`component`・`checker-verify`・`record-itf` は `--model` を取らない。モデルが一つのファイルの JSON は変わらず、`--model` はそのモデルの名前だけを受け付ける。`--model` はコマンドに渡したファイルからだけ選ぶので、モデルが複数あるファイルは `import` で取り込めず、`.project.json` の断片にもできない。[2つのモデルの例](../../fixtures/models/two-lights.ideal) · [合成と並べる例](../../fixtures/models/composed.ideal)
+`idealis-check file.ideal` はすべてのモデル（構成があれば各構成）を検査し、JSON の各問いに `model` を付ける。期待に反すれば終了コード1で、標準エラーに `モデル: 構成: 性質: expected …` を書く。`--model 名前` で1つを選ぶ。モデルが複数あるファイルでは、`--config` と `--question` に `--model` が必要で、モデルを読むほかのコマンド（`capabilities`・`witness`・`coverage`・`generate` など）も `--model` を求める。`text-lint`・仕様のコマンド・`component`・`checker-verify`・`record-itf` は `--model` を取らない。モデルが一つのファイルの JSON は変わらず、`--model` はそのモデルの名前だけを受け付ける。`--model` はコマンドに渡したファイルからだけ選ぶので、モデルが複数あるファイルは名前を挙げない `import "path"` で取り込めず、`.project.json` の断片にもできない。`import { 名前 } from` なら、根のモデルがいくつあっても、最初の根の `model` より前の型と部品だけを読む。[2つのモデルの例](../../fixtures/models/two-lights.ideal) · [合成と並べる例](../../fixtures/models/composed.ideal)
 
 ### `scope steps` が効く検査器
 

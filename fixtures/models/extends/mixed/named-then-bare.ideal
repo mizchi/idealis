@@ -1,0 +1,3 @@
+// Named import, then a bare import of the same file.
+import { Kind } from "./lib.ideal"
+import "./lib.ideal"

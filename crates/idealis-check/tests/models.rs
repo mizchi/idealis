@@ -398,3 +398,16 @@ fn a_name_declared_in_an_imported_root_model_is_not_exported() {
     assert_eq!(code, Some(2), "{stderr}\n{stdout}");
     assert!(stderr.contains("does not export Local"), "{stderr}");
 }
+
+#[test]
+fn a_bare_import_adds_the_whole_file_whatever_the_import_order() {
+    for entry in ["named-then-bare", "bare-then-named"] {
+        let (code, stdout, stderr) = run(&[&fixture(&format!("extends/mixed/{entry}.ideal"))]);
+        assert_eq!(code, Some(0), "{entry}: {stderr}\n{stdout}");
+        assert_eq!(
+            verdict(&verdicts(&stdout), "", "", "Safe"),
+            "holds",
+            "{entry}"
+        );
+    }
+}
