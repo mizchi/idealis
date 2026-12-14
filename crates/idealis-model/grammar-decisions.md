@@ -31,6 +31,26 @@ issue で決まっていること（利用者の判断、2026-12-14）: `sig Mon
 
 確認した結果: 変更前の `idealis-check` は `sig Month = 1..maxMonth` を `Syntax: unexpected "="` で拒否した。変更後、`maxMonth` を `config` で 2 と 3 に固定したモデルと、2 個と 3 個のメンバーの `enum` と `index` で書いたモデルで、`PaidAfterPublish`・`LateDebt`・`NoTwoLate`・`Size`・`AllPaid`・`LatestPublished`・`Declarations` の参照評価器・explicit・rprob の判定・網羅度・深さが一致した（SAT はどちらも整数の理由で対応外）。`NoTwoLate` は `maxMonth = 2` で `holds`、3 で `violated` になり、端の固定で定義域が変わる。ガードのない `now = now + 1` は、両方の符号化で `Declarations` が同じ深さで `violated` になった。rprob で範囲の外の整数を `scope Int` の外に書いたときは、反例の最終状態に更新前の値が残る（ビットで表せないため）。参照評価器の反例は範囲の外の整数を示す。PR #277 のレビューで、`Month -> lone Nat` に範囲の外のキー 0 を保存すると、参照評価器は `violated`、explicit と rprob は `unknown`（`scope_exit`）と食い違った。修正後、キー・値・集合の要素のそれぞれで範囲の外の整数を保存するモデルが、`scope Int = 0..3`（rprob の密な配置）と `0..8`（疎な配置）で、3つの検査器とも `Declarations` を深さ1の `violated` と答える。`idealis-check explain` は範囲の外の値を `where` ではなく `Month = 1..maxMonth` の範囲の外として説明する。[回帰試験](../idealis-check/tests/range_sorts.rs)
 
+## 停止を性質として宣言する `deadlock`（#272）
+
+書きたいモデル: トレースのモデルを構成ごとに検査し、トレースを再生しきれずに止まる構成を TLC と同じく停止として報告する。TLC は既定で停止を検査し（`CHECK_DEADLOCK`）、トレース仕様ではトレースを再生できない構成の期待が停止になる。`idealis-check deadlock MODEL --unless 完了条件` は構成のあるモデルを受け付けず（`deadlock does not take --config`）、`reachable` の性質で近似するしかなかった。この近似は、どの手も何かのカウンタを進める場合にしか成り立たない。
+
+構文はユーザーの判断（2026-12-14）で `deadlock 名前 unless { 条件 }` にした。`unless` を省くと、有効な操作がない状態はすべて停止になる。`invariant` と同じく、すべての構成で、答えられるすべての検査器が検査し、構成ごとに `expect holds | violated` を書ける。`violated` には、有効な操作がなく `unless` の条件が偽の状態への経路が付く。既存の CLI の `deadlock` は同じ問いとして残す。
+
+この判断の上で決めたこと:
+
+- 検査済みモデルでは `invariant`・`reachable` と同じ性質の並びに、種類 `deadlock` として置く。式は `unless` の条件で、省いたときは偽。性質の名前の重複検査、`expect` の判定の種類、構成の `expect`、`--question`、`witness` がそのまま使える。性質を別の並びに置く案は、各検査器の「対応しない」の扱いと名前の検査を新しく書く必要があるので採らなかった。
+- 操作が有効とは、ある引数でその操作のガードがすべて成り立つこと。更新が範囲を外れる、宣言を破る、同じ状態を返す場合も有効に数える。既存の `deadlock` の既定（`--ignore-stutter` なし）と同じで、TLC が後続状態の有無で数えるのと合う。範囲外や宣言違反の手が残る探索は従来どおり完全ではないので、停止がなければ `unknown` になる。
+- 既存の CLI は、`--unless` で指す `reachable` の式を `unless` とする性質を一時的な名前で足し、同じ探索で答える。性質の `violated` は CLI の `reachable`、`holds` は `unreachable`。`--ignore-stutter` は CLI だけの選択肢として残す。CLI も `--config` を受け付ける。
+- `scope steps` による深さの上限（#246）では答えない。上限の最後の段の状態は手を調べないので、その段の停止を見落とす。全探索が `unknown` に終わった場合もそのまま `unknown` を返す。
+- IR では検査の `kind` に `deadlock` を足し、`formula` に `unless` の条件を載せる。
+
+各検査器の扱い: 参照評価器と rprob は、状態の手をすべて調べた後、有効な手がなければ `unless` を評価する。explicit（rtlc）は `valid => (unless \/ \E 引数 : ガード \/ …)` を不変条件として調べる。TLA+ の変換は `Next` に足踏みの手を含むので、TLC の停止検査では答えられない。SAT は `the SAT lowering does not compile deadlock properties` と対応外を答える。長さ `steps` までのトレースでは、最後の状態で操作が有効かを表せないため。外部の検査器の反例は、最後の状態で有効な操作がなく、その性質の `unless` が偽であることを再生して確かめる。
+
+確認した結果: 2つのハンドラーを読むトレースのモデルに3つの構成（A→B、A→A、B→A）を置いた。参照評価器・explicit・rprob は、A→A で `TraceStuck` を深さ1の `violated`、ほかの2つで `holds` と答えた。`unless` のない `Halts` は、トレースを読み終えた状態も停止なので、すべての構成で `violated`。同じ3つの構成を手で書いた TLA+（`Next` に `ti = 2 /\ UNCHANGED vars` を足したトレース仕様）を TLC 1.8.0 で検査すると、A→A だけが `read("A")` の1手後に `Deadlock reached`、ほかは `No error` だった。`deadlock --config 構成 --unless TraceDone` と `witness 構成 TraceStuck` は同じ経路を返し、rprob の `witness` も一致した。既存の `deadlock` の回帰試験の8つのモデルを性質として書くと、3つの検査器が CLI と同じ判定と深さを返した（範囲外と宣言違反の `unknown`、`empty` を含む）。IR の往復と、構成の IR の判定も一致した。[回帰試験](../idealis-check/tests/deadlock.rs) · [トレースのモデル](../../fixtures/deadlock/trace-replay.ideal)
+
+部品の中の `deadlock`（ユーザーの判断、2026-12-14）: 部品（`export model`）の `invariant` と同じく、名前をインスタンスの名前空間に移す（`fc_Stuck`、構成の `expect` では `fc.Stuck`）。検査するのは合成したモデル全体で、どのインスタンスの操作も有効でなく `unless` が偽の状態を違反にする。部品の操作だけを見る案は、ほかのインスタンスが進める状態を停止と呼ぶことになるので採らなかった。同じ部品の2つのインスタンスでは、片方が終わっても他方が進めるので、`unless` のない `Stuck` は深さ2で `violated` になり、1つのインスタンスでは深さ1。3つの検査器が一致した。合成したモデルの根の `deadlock` も検査できる（部品の状態を読む `unless { east.served = cap }` で3つの検査器が一致した）。`rule` の中にも `invariant` と同じく書ける。
+
 ## 整数の範囲 `lo..hi`、単項の `-`、`max` と `min`（#267）
 
 書きたいモデル: TLA+ の `Delta == -DUmax .. DUmax`、`\E d \in Delta : …`、`TypeOK == depth \in 0..Cap`、`MaxVal == IF S = {} THEN 0 ELSE CHOOSE v \in S : \A w \in S : w <= v` をそのまま写す。現行構文では `u in 0..3` が `expected a name, got "."`、`d >= -k` が `expected a signed integer, got -k`、`select(n: Int | …)` が `only atoms are quantified`、`max(s)` が `unknown variant tag max` になった。回避策は範囲を2つの比較に、`-k` を `0 - k` に書き換えることで、最大値は余分な操作引数への量化したガードに書くしかなく、決定的な選択が非決定的な選択に変わる。

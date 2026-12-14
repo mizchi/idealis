@@ -398,3 +398,90 @@ scope steps = 4
     );
     std::fs::remove_dir_all(directory).unwrap();
 }
+
+#[test]
+fn an_external_deadlock_witness_is_replayed_to_a_state_without_enabled_behaviors() {
+    let root =
+        std::env::temp_dir().join(format!("idealis-external-deadlock-{}", std::process::id()));
+    std::fs::create_dir_all(&root).unwrap();
+    let model = root.join("trace.ideal");
+    std::fs::write(
+        &model,
+        r#"model Trace
+enum Handler = A | B
+var reads: set Handler
+var ti: one Nat
+init { no reads, ti = 0 }
+behavior read(h: Handler) {
+  guard { h not in reads, ti < 2, ti = 0 implies h = A, ti = 1 implies h = A }
+  update {
+    reads = reads + h
+    ti = ti + 1
+  }
+}
+deadlock TraceStuck unless { ti = 2 }
+scope Int = 0..3
+"#,
+    )
+    .unwrap();
+    let model = model.to_str().unwrap();
+    let request = root.join("request.json");
+    let reply = root.join("reply.json");
+    let output = invoke(&["checker-request", model, "TraceStuck"], 0);
+    std::fs::write(&request, &output.stdout).unwrap();
+    let header: Value = serde_json::from_slice(&output.stdout).unwrap();
+    assert_eq!(header["question"]["kind"], "deadlock");
+    let verify = |trace: &Value, status| {
+        std::fs::write(&reply, json!({"version":1,"requestId":header["requestId"],"verdict":"violated","coverage":{"kind":"complete"},"witness":trace}).to_string()).unwrap();
+        invoke(
+            &[
+                "checker-verify",
+                request.to_str().unwrap(),
+                reply.to_str().unwrap(),
+            ],
+            status,
+        )
+    };
+    let witness: Value =
+        serde_json::from_slice(&invoke(&["witness", model, "TraceStuck"], 0).stdout).unwrap();
+    assert_eq!(witness["verdict"], "violated");
+    verify(&witness["trace"], 0);
+    // The initial state still enables read(A).
+    let initial = json!({"config":{},"initial":{"reads":[],"ti":0},"commands":[],"finalState":{"reads":[],"ti":0}});
+    assert!(
+        String::from_utf8_lossy(&verify(&initial, 2).stderr)
+            .contains("witness does not establish TraceStuck")
+    );
+    // Showing that no behavior is enabled tries argument bindings, so a request
+    // without work reports the witness instead of verifying it.
+    let parsed = idealis_model::parse(&std::fs::read_to_string(model).unwrap()).unwrap();
+    let tiny = idealis_check::conform::external::request(
+        &parsed,
+        "TraceStuck",
+        idealis_check::Budget {
+            work: 0,
+            ..idealis_check::Budget::default()
+        },
+    )
+    .unwrap();
+    let tiny = serde_json::to_value(tiny).unwrap();
+    std::fs::write(&request, tiny.to_string()).unwrap();
+    std::fs::write(&reply, json!({"version":1,"requestId":tiny["requestId"],"verdict":"violated","coverage":{"kind":"complete"},"witness":witness["trace"]}).to_string()).unwrap();
+    let output = invoke(
+        &[
+            "checker-verify",
+            request.to_str().unwrap(),
+            reply.to_str().unwrap(),
+        ],
+        3,
+    );
+    let report: Value = serde_json::from_slice(&output.stdout).unwrap();
+    assert_eq!(report["status"], "reported");
+    assert!(
+        report["verificationReason"]
+            .as_str()
+            .unwrap()
+            .contains("work budget")
+    );
+    std::fs::remove_dir_all(root).unwrap();
+}

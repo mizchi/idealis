@@ -258,6 +258,8 @@ pub struct Assignment {
 pub enum CheckKind {
     Invariant,
     Reachable,
+    /// `formula` is the `unless` condition, `false` without one (issue #272).
+    Deadlock,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -1200,6 +1202,7 @@ pub fn to_ir(model: &Model) -> Result<Ir, String> {
                     kind: match c.kind {
                         idealis_model::CheckKind::Invariant => CheckKind::Invariant,
                         idealis_model::CheckKind::Reachable => CheckKind::Reachable,
+                        idealis_model::CheckKind::Deadlock => CheckKind::Deadlock,
                     },
                     formula: formula(&c.formula)?,
                 })
@@ -1402,6 +1405,7 @@ fn from_ir_checked(ir: &Ir) -> Result<idealis_model::CheckedModel, String> {
                 kind: match c.kind {
                     CheckKind::Invariant => idealis_model::CheckKind::Invariant,
                     CheckKind::Reachable => idealis_model::CheckKind::Reachable,
+                    CheckKind::Deadlock => idealis_model::CheckKind::Deadlock,
                 },
                 formula: formula_back(&c.formula),
             })

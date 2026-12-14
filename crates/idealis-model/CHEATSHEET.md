@@ -15,6 +15,7 @@
 | モデル全体の操作と更新分岐を点検する         | `idealis-check coverage model.ideal`。[判定と終了コード](../idealis-check/README.md#audit-reachability-across-a-model)                                                                          |
 | モデル全体の引数の組も点検する               | `idealis-check coverage model.ideal --instances`。[集計と上限](../idealis-check/README.md#audit-reachability-across-a-model)                                                                    |
 | 完了前に実行できる操作が尽きるか調べる       | `idealis-check deadlock model.ideal --unless 完了条件`。完了条件は `reachable` の名前。[ロックの例](../idealis-check/README.md#find-a-state-with-no-enabled-operation)                          |
+| 完了前の停止を構成ごとに検査する             | モデルに `deadlock 名前 unless { 完了条件 }` を書く。[停止の性質](#停止の性質)                                                                                                                  |
 | 待機確認はできるが状態が進まないか調べる     | `idealis-check deadlock model.ideal --unless 完了条件 --ignore-stutter`。[再利用バリア](../../examples/model-patterns/worker-barrier/reuse.ideal)                                               |
 | 違反や到達の操作列を取り出す                 | `idealis-check witness model.ideal 名前`                                                                                                                                                        |
 | 前後条件を満たす操作までの経路を探す         | `idealis-check witness-step model.ideal 操作名 '前後条件'`。[記述例](../idealis-check/README.md#find-a-step-satisfying-a-predicate)                                                             |
@@ -182,7 +183,7 @@ config atomic { atomic = true,  cap = 1, scope Handler = 2, Int = 0..3 }
 | `scope …`                            | 固定の後に書く。モデルの `scope` を丸ごと置き換える（個体数、`Int`、`steps`）。書かない構成はモデルの `scope` を使う。構成があるとモデルの `scope` 行は省ける。必要な個体数がなければ誤り          |
 | `expect { 性質 判定, … }`            | その構成だけ性質の期待を上書きする。ほかの構成は性質自身の `expect`（なければ既定）。構成のモデルでは部品の性質も `east.Inv` で書ける                                                              |
 
-`idealis-check model.ideal` はすべての構成を検査し、JSON の各問いに `config` を付ける。期待に反する構成が1つでもあれば終了コード1で、標準エラーに `構成: 性質: expected …` を書く。`--config 名前` で1つを選ぶ。`capabilities`・`witness`・`witness-step`・`dead-code`・`generate`・`validate`・`observation-pair` は構成のあるモデルに `--config` が必要で、`generate ir --config 名前` は固定と範囲を反映した構成なしのモデルを出す（IR には構成を載せず、構成の期待は `expectations` に載せる）。`validate` は期待が `holds` の不変条件と遷移の性質だけで観測した状態を制約する。`violated` を期待する性質（罠の性質）を破る状態や手順は、モデルの内側として受け付ける。`generate … rust --config 名前` の `conformance()` は選んだ構成を検査する。`generate` の `--public`・`branch-map`・`source-view`・`dictionary` は `--config` を取らず、構成のあるモデルも受け付けない。ほかのコマンド（`coverage`、`deadlock`、`branches`、`explain`、`contracts`、`spec-check` など）は構成のあるモデルを受け付けない。構成を書かないモデルの JSON と終了コードは変わらない。[3つの構成の例](../../fixtures/configs/frequency-cap.ideal) · [構成のモデルの例](../../fixtures/configs/composition/system.ideal)
+`idealis-check model.ideal` はすべての構成を検査し、JSON の各問いに `config` を付ける。期待に反する構成が1つでもあれば終了コード1で、標準エラーに `構成: 性質: expected …` を書く。`--config 名前` で1つを選ぶ。`capabilities`・`witness`・`witness-step`・`dead-code`・`generate`・`validate`・`observation-pair` は構成のあるモデルに `--config` が必要で、`generate ir --config 名前` は固定と範囲を反映した構成なしのモデルを出す（IR には構成を載せず、構成の期待は `expectations` に載せる）。`validate` は期待が `holds` の不変条件と遷移の性質だけで観測した状態を制約する。`violated` を期待する性質（罠の性質）を破る状態や手順は、モデルの内側として受け付ける。`generate … rust --config 名前` の `conformance()` は選んだ構成を検査する。`generate` の `--public`・`branch-map`・`source-view`・`dictionary` は `--config` を取らず、構成のあるモデルも受け付けない。`deadlock` も `--config` を受け付ける。ほかのコマンド（`coverage`、`branches`、`explain`、`contracts`、`spec-check` など）は構成のあるモデルを受け付けない。構成を書かないモデルの JSON と終了コードは変わらない。[3つの構成の例](../../fixtures/configs/frequency-cap.ideal) · [構成のモデルの例](../../fixtures/configs/composition/system.ideal)
 
 ### 一つのファイルに複数のモデルを書く
 
@@ -397,6 +398,7 @@ reachable Mixed { some m: Month | mixed(m) }
 | -------------------------------------------------- | ----------------------------------------------------------------------------------------------------- |
 | 初期状態を含む、到達可能なすべての状態で成立するか | `invariant 名前 { 条件 }`                                                                             |
 | 条件を満たす状態にたどり着けるか                   | `reachable 名前 { 条件 }`                                                                             |
+| 完了前に実行できる操作が尽きないか                 | `deadlock 名前 unless { 完了条件 }`。[停止の性質](#停止の性質)                                        |
 | 有効な各操作の直前と直後を比較したい               | `transition 名前 { 条件 }`。式は `before(e)`・`after(e)` で時点を指定する。                           |
 | 同じ式の値が操作をまたいで保たれるか               | `unchanged(e)` は `before(e) = after(e)` に展開する試作構文。引数には位相指定を含まない状態式を書く。 |
 
@@ -453,15 +455,46 @@ transition FreshCandidateClaimsItsTicket on claim {
 
 `candidate.after(claimed)` は前状態で読んだ候補を後状態の `claimed` と結合する。`candidate.before(claimed)` と書けば前状態と結合する。操作の引数でも同じで、`a.after(load)` と書ける。`let` は本体の先頭に1行に1つずつ置き、その後に条件を改行かカンマで並べる。条件はすべて満たす意味になる。
 
-`````text
+```text
 transition MoveClearsSource on move {
   let source = before(item.place)
   item not in source.after(contents)
   item in target.after(contents)
 }
-````let` を使わず `before(reader.observed).after(claimed)` とも書ける。束縛名の参照は `before(...)` や `after(...)` の外に置く。`some candidate` は候補が空の場合に含意の前提が成立するのを防ぐ。[リングのスロット再利用](../../examples/model-patterns/worker-deque/ring-reuse.ideal)
+```
+
+`let` を使わず `before(reader.observed).after(claimed)` とも書ける。束縛名の参照は `before(...)` や `after(...)` の外に置く。`some candidate` は候補が空の場合に含意の前提が成立するのを防ぐ。[リングのスロット再利用](../../examples/model-patterns/worker-deque/ring-reuse.ideal)
 
 `unchanged(#members)` は要素数の保持を表す。たとえば集合を `{A}` から `{B}` に入れ替えても要素数は1のまま。その遷移で `unchanged(members)` は破れる。
+
+### 停止の性質
+
+```ideal
+model RepeatedRead
+enum Handler = A | B
+var reads: set Handler
+var ti: one Nat
+init { no reads, ti = 0 }
+
+// The trace reads A twice; read refuses a handler it has already read.
+behavior read(h: Handler) {
+  guard { h not in reads, ti < 2, h = A }
+  update {
+    reads = reads + h
+    ti = ti + 1
+  }
+}
+
+deadlock TraceStuck expect violated unless { ti = 2 }
+deadlock Halts expect violated
+scope Int = 0..3
+```
+
+`TraceStuck` は `read(A)` の1手で止まる状態を返す。構成ごとに期待を変えるときは `config repeats { … } expect { TraceStuck violated }` と書く。
+
+`deadlock 名前 unless { 条件 }` は、到達できるどの状態でも、ある操作が有効か `unless` の条件が成り立つことを検査する。操作が有効とは、ある引数でその操作のガードがすべて成り立つこと。同じ状態を返す操作や、範囲外・宣言違反になる操作も有効に数える。`unless` を省くと、有効な操作がない状態はすべて違反になる。`unless { … }` の条件の区切りは `invariant` と同じ。判定は `invariant` と同じく `holds`・`violated`・`empty`・`unknown` で、`expect` と構成の `expect` には `holds` か `violated` を書く。`violated` の経路は `idealis-check witness model.ideal 名前`（構成のあるモデルは `--config`）で取り出す。
+
+参照評価器・explicit・rprob が答え、SAT は `the SAT lowering does not compile deadlock properties` で対応外。`scope steps` の深さの上限では答えないので、全探索が予算切れ・範囲外（`scope_exit`）・宣言違反（`declaration_violation`）で終われば `unknown` のまま。`idealis-check deadlock --unless 完了条件` は同じ問いで、性質の `violated` が CLI の `reachable`、`holds` が `unreachable` に当たる。同じ状態を返す操作を有効に数えない `--ignore-stutter` は CLI だけにある。部品（`export model`）の中の `deadlock Stuck` は、部品の `invariant` と同じくインスタンスの名前空間に移って `fc_Stuck` になり、構成の `expect` では `fc.Stuck` と書く。部品の中に書いても、合成したモデル全体で有効な操作がなく `unless` が偽の状態を探す。[トレースのモデル](../../fixtures/deadlock/trace-replay.ideal)
 
 ## 値を扱う
 
@@ -483,12 +516,12 @@ transition MoveClearsSource on move {
 
 `payload` の結果は高々1つの値なので、guard に `is(status, Shipped)` や `some payload(status, Shipped)` を置いても、`let` に束縛しても、構築子には渡せない。`Delivered(payload(status, Shipped))` は型エラー（`expected one Carrier`）。タグを替えて中の値を引き継ぐには、値を引数で受けて guard で照合する（`behavior deliver(c: Carrier) { guard { status = Shipped(c) } update { status = Delivered(c) } }`）か、引数を増やせないときは値の `if` で分ける（`status = if { status = Shipped(Post) } then Delivered(Post) else Delivered(Courier)`）。条件や比較には `payload` をそのまま書ける。[注文モデル](../../examples/model-patterns/checkout/checkout.ideal)
 
-| 書きたいもの           | 書き方                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         |
-| ---------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| 整数、自然数、真偽値   | `Int`、`Nat`、`Bool`。整数範囲は `scope Int = 0..2`。 `Nat` はその範囲の0以上の部分を使う。                                                                                                                                                                                                                                                                                                                                                                                                                                    |
-| フィールド付きの値     | `record Entry { units: Nat }`、`Entry { units: 1 }`、`e.units`。操作引数が `units` でも、`e.units` は `Entry` のフィールドを読む。値の集合は `var seen: set Entry`・`rel allowed: set Entry` と書き、`seen + e`・`seen - e`・`e in seen`・`#seen` を使う（SAT は値を扱わず `unsupported`）。状態から計算した値を加える `seen + Entry { units: count + 1 }` は rprob も答えるが、条件や差の中の計算した値（`Entry { units: count + 1 } in seen`）は rprob では `unsupported`。個体から値の集合への関係（`Run -> set Entry`）は書けない。                                                                                                                                                                                                                                                                                                                                                                                             |
-| タグと任意のペイロード | `variant Status = Ready \| Shipped(Carrier)`、`Ready()`、`Shipped(Post)`、`is(status, Shipped)`、`payload(status, Shipped)`。引数のないタグも値は `Ready()` と括弧を付ける（`Ready` だけでは `unknown name`）。`is` の第2引数はタグ名だけ。`payload` は高々1つの値で、構築子には渡せない（下の段落）                                                                                                                                                                                                                           |
-| 有限列                 | `sequence Journal = Entry, max = 2`、`Journal[]`、`append(log, e)`、`tail(log)`、`take(log, 2)`、`removeAt(log, 1)`、`removeAll(log, ids)`、`len(log)`、`at(log, 0)`、`elements(log)`。添字は0始まり。`elements(log)` は要素の集合で、`t in elements(log)`、`no served & elements(log)`、`#elements(log) = len(log)`（重複がない）のように集合として使う。`removeAt(log, i)` は `i` 番目を除き、残りの順を保つ（範囲外の `i` なら列は変わらない）。`removeAll(log, ids)` は `ids` に含まれる要素をすべて除き、残りの順を保つ。 |
+| 書きたいもの           | 書き方                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
+| ---------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 整数、自然数、真偽値   | `Int`、`Nat`、`Bool`。整数範囲は `scope Int = 0..2`。 `Nat` はその範囲の0以上の部分を使う。                                                                                                                                                                                                                                                                                                                                                                                                                                             |
+| フィールド付きの値     | `record Entry { units: Nat }`、`Entry { units: 1 }`、`e.units`。操作引数が `units` でも、`e.units` は `Entry` のフィールドを読む。値の集合は `var seen: set Entry`・`rel allowed: set Entry` と書き、`seen + e`・`seen - e`・`e in seen`・`#seen` を使う（SAT は値を扱わず `unsupported`）。状態から計算した値を加える `seen + Entry { units: count + 1 }` は rprob も答えるが、条件や差の中の計算した値（`Entry { units: count + 1 } in seen`）は rprob では `unsupported`。個体から値の集合への関係（`Run -> set Entry`）は書けない。 |
+| タグと任意のペイロード | `variant Status = Ready \| Shipped(Carrier)`、`Ready()`、`Shipped(Post)`、`is(status, Shipped)`、`payload(status, Shipped)`。引数のないタグも値は `Ready()` と括弧を付ける（`Ready` だけでは `unknown name`）。`is` の第2引数はタグ名だけ。`payload` は高々1つの値で、構築子には渡せない（下の段落）                                                                                                                                                                                                                                    |
+| 有限列                 | `sequence Journal = Entry, max = 2`、`Journal[]`、`append(log, e)`、`tail(log)`、`take(log, 2)`、`removeAt(log, 1)`、`removeAll(log, ids)`、`len(log)`、`at(log, 0)`、`elements(log)`。添字は0始まり。`elements(log)` は要素の集合で、`t in elements(log)`、`no served & elements(log)`、`#elements(log) = len(log)`（重複がない）のように集合として使う。`removeAt(log, i)` は `i` 番目を除き、残りの順を保つ（範囲外の `i` なら列は変わらない）。`removeAll(log, ids)` は `ids` に含まれる要素をすべて除き、残りの順を保つ。          |
 
 ```ideal
 model SmallJournal
@@ -505,7 +538,7 @@ behavior appendEntry(e: Entry) {
 invariant Bounded { len(log) <= 2 }
 reachable FirstEntry { at(log, 0) = Entry { units: 1 } }
 scope Int = 0..2, steps = 3
-`````
+```
 
 `tail(log)` は先頭を取り除き、空列には空列を返す。`removeAt(log, i)` は指定位置の1件を取り除き、範囲外なら列を保つ。[FIFO の例](../../examples/model-patterns/fifo/model.project.json)
 
@@ -648,7 +681,7 @@ scope Int = 0..3
 | 取り込まれた操作                          | 単独の操作ではなくなる。`fairness`・`transition 名前 on read`・`idealis-check branches model read` で名前を使うとエラー。`read` と同じ手を単独でも残すには、別名の `behavior again(h: Handler) includes read(h) {}` を足す |
 | `includes fc.read(h)`（構成のモデルの中） | 部品の操作 `fc_read` を取り込む。取り込んだ更新は部品の状態を書いてよいが、自分の `update` からは書けない（`cannot write`）。`export behavior read` は公開の対象から外れる                                                 |
 
-`idealis-check deadlock model.ideal --unless TraceDone` は、取り込んだガードがトレースの次の手を拒んで止まる状態を返す（TLA+ のトレース検証での deadlock）。
+`idealis-check deadlock model.ideal --unless TraceDone` は、取り込んだガードがトレースの次の手を拒んで止まる状態を返す（TLA+ のトレース検証での deadlock）。モデルに `deadlock TraceStuck unless { ti = 2 }` と書けば、構成ごとに同じ問いを検査する（下の「停止の性質」）。
 
 `instance` に `steps` を付けると、部品の操作のうち単独の手として残すものを選べる。TLA+ のトレース仕様の `Next` にトレースの操作だけを並べるときは `steps none` にする。[部品の操作を単独の手にしない例](../../fixtures/includes/steps/trace.ideal)
 
