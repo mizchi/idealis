@@ -354,6 +354,9 @@ pub fn check_with(
         ],
         _ => registered.to_vec(),
     };
+    // #283: properties the config skips take no part in support or search.
+    let asked = model.asking(&question.name);
+    let model = &asked;
     let mut reasons = Vec::new();
     let mut supported = Vec::new();
     for checker in candidates {

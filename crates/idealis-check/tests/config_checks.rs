@@ -775,3 +775,108 @@ fn lowerings_of_a_model_with_a_selection_leave_out_skipped_properties() {
         .to_string();
     assert!(error.contains("not selected by config quiet"), "{error}");
 }
+
+// CodeRabbit review of #288: a property the config skips must not decide
+// whether a checker answers a selected one.
+
+const PAYLOAD: &str = "model M
+variant Key = Imp(Nat)
+var items: set Key
+var n: one Nat
+init { no items, n = 0 }
+behavior bump() { guard { n < 2 } update { n = n + 1 } }
+invariant A { no items }
+invariant B { Imp(n + 1) in items }
+scope Int = 0..2
+config c { checks { A } }
+";
+
+#[test]
+fn a_skipped_property_does_not_make_a_selected_one_unsupported() {
+    // rprob cannot lower B; in config c only A is checked, so rprob answers A.
+    let path = temp("payload.ideal", PAYLOAD);
+    let (code, stdout, stderr) = run(&[
+        &path,
+        "--config",
+        "c",
+        "--question",
+        "A",
+        "--checker",
+        "rprob",
+    ]);
+    assert_eq!(code, Some(0), "{stderr}\n{stdout}");
+    assert_eq!(of(&answers(&stdout), "c", "A")[0]["verdict"], "holds");
+    let (code, stdout, stderr) = run(&[&path, "--config", "c", "--checker", "all"]);
+    assert_eq!(code, Some(0), "{stderr}\n{stdout}");
+    let answers = answers(&stdout);
+    let a = of(&answers, "c", "A");
+    assert!(
+        a.iter().any(|answer| answer["checker"] == "rprob"),
+        "{stdout}"
+    );
+    assert!(
+        a.iter().all(|answer| answer["verdict"] == "holds"),
+        "{stdout}"
+    );
+    // rprob cannot answer B, so only the checkers that could report it skipped.
+    let b = of(&answers, "c", "B");
+    assert_skipped(&b, "c");
+    assert!(
+        b.iter().all(|answer| answer["checker"] != "rprob"),
+        "{stdout}"
+    );
+
+    let (code, stdout, stderr) = run(&["capabilities", &path, "--config", "c"]);
+    assert_eq!(code, Some(0), "{stderr}");
+    let report: Value = serde_json::from_str(&stdout).unwrap();
+    let a = report["questions"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|row| row["question"]["name"] == "A")
+        .unwrap();
+    assert!(
+        a["checkers"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|row| row["checker"] == "rprob" && row["status"] == "supported"),
+        "{a}"
+    );
+    assert_eq!(a["rprobWitness"]["status"], "supported", "{a}");
+
+    let (code, stdout, stderr) =
+        run(&["witness", &path, "A", "--checker", "rprob", "--config", "c"]);
+    assert_eq!(code, Some(0), "{stderr}\n{stdout}");
+}
+
+#[test]
+fn a_selection_is_validated_at_the_model_boundary() {
+    let source = "model M\nvar on: one Bool\ninit { on = false }\nbehavior flip() { update { on = true } }\ninvariant Off { on = false }\n";
+    for (checks, error) in [
+        (vec!["Missing"], "selection: unknown property Missing"),
+        (vec![], "selection: checks names no property"),
+        (
+            vec!["Declarations"],
+            "selection: Declarations is always checked; checks names properties",
+        ),
+    ] {
+        let mut model = idealis_model::parse(source).unwrap();
+        model.selection = Some(idealis_model::CheckSelection {
+            config: "c".into(),
+            checks: checks.iter().map(|name| name.to_string()).collect(),
+        });
+        let message = idealis_model::validate_checked(model)
+            .err()
+            .unwrap()
+            .to_string();
+        assert!(message.contains(error), "{checks:?}: {message}");
+    }
+    let mut model = idealis_model::parse(source).unwrap();
+    model.selection = Some(idealis_model::CheckSelection {
+        config: "c".into(),
+        checks: ["Off".to_owned()].into(),
+    });
+    let checked = idealis_model::validate_checked(model).unwrap().into_model();
+    assert!(checked.skipped("Off").is_none());
+}

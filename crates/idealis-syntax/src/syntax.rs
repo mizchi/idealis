@@ -590,6 +590,39 @@ impl Model {
             || self.temporal.iter().any(|check| check.name == name)
             || self.transitions.iter().any(|check| check.name == name)
     }
+    /// Whether a selection names properties of this model (#283): at least
+    /// one, each declared, and not `Declarations`, which is always checked.
+    /// The source and the IR select checks by the same rules.
+    pub fn check_selection(&self, selection: &CheckSelection) -> Result<(), String> {
+        if selection.checks.is_empty() {
+            return Err("selection: checks names no property".into());
+        }
+        for name in &selection.checks {
+            if name == crate::DECLARATIONS {
+                return Err(format!(
+                    "selection: {name} is always checked; checks names properties"
+                ));
+            }
+            if !self.is_property(name) {
+                return Err(format!("selection: unknown property {name}"));
+            }
+        }
+        Ok(())
+    }
+    /// The model a checker answers `question` on (#283): the properties the
+    /// config selects and the question itself. A skipped property cannot
+    /// decide whether a checker answers, or add to what a whole-model search
+    /// evaluates. A model without a selection is returned as it is.
+    pub fn asking(&self, question: &str) -> Model {
+        let mut model = self.clone();
+        if model.selection.is_some() {
+            let kept = |name: &str| name == question || self.skipped(name).is_none();
+            model.checks.retain(|check| kept(&check.name));
+            model.temporal.retain(|check| kept(&check.name));
+            model.transitions.retain(|check| kept(&check.name));
+        }
+        model
+    }
     /// Why the model does not check a question: the config it was lowered
     /// from selects other checks (#283). `Declarations` is always checked.
     pub fn skipped(&self, name: &str) -> Option<String> {
@@ -6035,6 +6068,9 @@ pub(crate) fn validate(mut model: Model) -> Result<Model, Error> {
         return Err(Error::kind(
             "a model built outside the parser has no configs; lower one with Model::configured",
         ));
+    }
+    if let Some(selection) = &model.selection {
+        model.check_selection(selection).map_err(Error::kind)?;
     }
     let names = inspect_tree(&model)?;
     let mut scope = model.scope.clone();

@@ -1548,25 +1548,16 @@ fn selection_back(
 ) -> Result<idealis_model::CheckSelection, String> {
     let mut checks = std::collections::BTreeSet::new();
     for name in &selection.checks {
-        if name == idealis_model::DECLARATIONS {
-            return Err(format!(
-                "selection: {name} is always checked; checks names properties"
-            ));
-        }
-        if !model.is_property(name) {
-            return Err(format!("selection: unknown property {name}"));
-        }
         if !checks.insert(name.clone()) {
             return Err(format!("selection: {name} is selected twice"));
         }
     }
-    if checks.is_empty() {
-        return Err("selection: checks names no property".into());
-    }
-    Ok(idealis_model::CheckSelection {
+    let selection = idealis_model::CheckSelection {
         config: selection.config.clone(),
         checks,
-    })
+    };
+    model.check_selection(&selection)?;
+    Ok(selection)
 }
 
 /// Read the IR's expectations against the checked properties, with the
