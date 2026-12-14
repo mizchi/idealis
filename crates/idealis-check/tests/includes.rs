@@ -549,3 +549,53 @@ fn errors_name_instance_behaviors_as_written() {
         "{stderr}"
     );
 }
+
+#[test]
+fn alternatives_include_behaviors_of_an_instance_without_steps() {
+    // #270 with #275: `steps none` leaves fc's behaviors to traceStep, which
+    // includes them with expression arguments in two alternatives.
+    let pair = [
+        "alternatives/composition/steps.ideal",
+        "alternatives/composition/steps-expanded.ideal",
+    ];
+    let found = verdicts(&fixtures().join(pair[0]));
+    assert_eq!(found, verdicts(&fixtures().join(pair[1])));
+    for checker in ["reference", "explicit", "rprob"] {
+        assert_eq!(
+            answer(&found, "TraceDone", checker),
+            ("reachable".into(), Some(3))
+        );
+        assert_eq!(verdict(&found, "fc_DecidedRead", checker), "holds");
+    }
+    let stuck = deadlock(&fixtures().join(pair[0]));
+    assert_eq!(stuck["verdict"], "unreachable", "{stuck}");
+    assert_eq!(stuck, deadlock(&fixtures().join(pair[1])));
+    // Deciding B before reading it stops the trace after two steps.
+    let paths = variant(
+        "steps-blocked",
+        &pair,
+        "Event { kind: Read, handler: B }",
+        "Event { kind: Decide, handler: B }",
+    );
+    std::fs::copy(
+        fixtures().join("alternatives/composition/log.ideal"),
+        paths[0].parent().unwrap().join("log.ideal"),
+    )
+    .unwrap();
+    let found = verdicts(&paths[0]);
+    assert_eq!(found, verdicts(&paths[1]));
+    let stuck = deadlock(&paths[0]);
+    assert_eq!(stuck["verdict"], "reachable", "{stuck}");
+    let kinds: Vec<&str> = stuck["trace"]["commands"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|command| command["kind"].as_str().unwrap())
+        .collect();
+    assert_eq!(
+        kinds,
+        ["traceStep_fc_read", "traceStep_fc_decide"],
+        "{stuck}"
+    );
+    assert_eq!(stuck, deadlock(&paths[1]));
+}

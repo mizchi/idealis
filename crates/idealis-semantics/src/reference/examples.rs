@@ -437,6 +437,7 @@ impl<'m> Walker<'m, '_> {
             Expr::None | Expr::Literal(_) | Expr::Variant(_, None) => {}
             Expr::Variant(_, Some(inner))
             | Expr::Count(inner)
+            | Expr::Extremum(_, inner)
             | Expr::Field(inner, _)
             | Expr::Tail(inner)
             | Expr::Keys(inner)
@@ -446,6 +447,7 @@ impl<'m> Walker<'m, '_> {
             | Expr::Payload(inner, _) => self.expr(inner, phase),
             Expr::Binary(_, left, right)
             | Expr::Arith(_, left, right)
+            | Expr::Range(left, right)
             | Expr::Append(left, right)
             | Expr::Take(left, right)
             | Expr::RemoveAt(left, right)

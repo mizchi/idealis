@@ -230,6 +230,27 @@ const DECLARATIONS: &[&str] = &[
 const TYPES: &[&str] = &[
     "enum", "variant", "data", "record", "sequence", "type", "sig", "entity",
 ];
+/// Words other than declarations and types that start a statement; any of
+/// them ends a `steps` list.
+const STATEMENTS: &[&str] = &[
+    "init",
+    "fact",
+    "fairness",
+    "scope",
+    "config",
+    "model",
+    "instance",
+    "connect",
+    "import",
+    "export",
+    "description",
+    "belongs_to",
+    "rule",
+    "term",
+    "specification",
+    "dictionary",
+    "localization",
+];
 
 struct Component {
     file: usize,
@@ -238,8 +259,19 @@ struct Component {
     contract: BehaviorContract,
     has_contract: bool,
     exports: Vec<String>,
+    behaviors: BTreeSet<String>,
     locals: BTreeSet<String>,
     edits: Vec<(Range<usize>, String)>,
+}
+
+/// `instance NAME = MODEL [steps none | steps a, b]` (issue #270).
+struct InstanceDeclaration {
+    namespace: String,
+    model: String,
+    at: usize,
+    /// The behaviors that stay steps with their offsets; `None` keeps every
+    /// behavior of the component.
+    steps: Option<Vec<(String, usize)>>,
 }
 
 struct File {
@@ -267,7 +299,7 @@ struct Composition {
     files: Vec<File>,
     by_path: BTreeMap<PathBuf, usize>,
     components: BTreeMap<String, Component>,
-    instances: Vec<(String, String, usize)>,
+    instances: Vec<InstanceDeclaration>,
     connects: Vec<Connect>,
     exports: Vec<String>,
     specification: Option<PathBuf>,
@@ -475,13 +507,22 @@ impl Composition {
                     if text(index + 2) != "=" {
                         return Err(self.error(file, start, "expected instance NAME = MODEL"));
                     }
-                    self.instances.push((
-                        text(index + 1).to_owned(),
-                        text(index + 3).to_owned(),
-                        start,
-                    ));
-                    edits.push((start..end(index + 3), String::new()));
-                    index += 4;
+                    let mut last = index + 3;
+                    let steps = if text(last + 1) == "steps" {
+                        let (steps, at) = self.steps(file, last + 2)?;
+                        last = at;
+                        Some(steps)
+                    } else {
+                        None
+                    };
+                    self.instances.push(InstanceDeclaration {
+                        namespace: text(index + 1).to_owned(),
+                        model: text(index + 3).to_owned(),
+                        at: start,
+                        steps,
+                    });
+                    edits.push((start..end(last), String::new()));
+                    index = last + 1;
                 }
                 "connect" if root => {
                     if text(index + 2) != "." || text(index + 4) != "<-" {
@@ -609,6 +650,7 @@ impl Composition {
             },
             has_contract: false,
             exports: Vec::new(),
+            behaviors: BTreeSet::new(),
             locals: BTreeSet::new(),
             edits: Vec::new(),
         };
@@ -716,6 +758,9 @@ impl Composition {
                             name_at += 1;
                         }
                         component.locals.insert(text(name_at).to_owned());
+                        if matches!(word, "behavior" | "action") {
+                            component.behaviors.insert(text(name_at).to_owned());
+                        }
                     }
                     if word == "{" {
                         depth += 1;
@@ -736,17 +781,76 @@ impl Composition {
         Ok(component)
     }
 
+    /// The list after `steps`, from token `at`: `none`, or behavior names
+    /// separated by commas. Returns the names that stay steps and the index
+    /// of the list's last token.
+    fn steps(&self, file: usize, at: usize) -> Result<(Vec<(String, usize)>, usize), String> {
+        let tokens = &self.files[file].tokens;
+        let mut steps: Vec<(String, usize)> = Vec::new();
+        let mut none = false;
+        let mut index = at;
+        loop {
+            let Some(token) = tokens.get(index).filter(|token| {
+                token.kind == Kind::Name
+                    && ![DECLARATIONS, TYPES, STATEMENTS]
+                        .iter()
+                        .any(|words| words.contains(&token.text.as_str()))
+            }) else {
+                return Err(self.error(
+                    file,
+                    tokens[at - 1].span.start,
+                    "expected steps none or behavior names",
+                ));
+            };
+            let name = token.text.as_str();
+            if (name == "none" && index > at) || (none && name != "none") {
+                return Err(self.error(
+                    file,
+                    token.span.start,
+                    "steps none cannot be combined with behavior names",
+                ));
+            }
+            if name == "none" {
+                none = true;
+            } else if steps.iter().any(|(step, _)| step == name) {
+                return Err(self.error(
+                    file,
+                    token.span.start,
+                    format!("steps names {name} twice"),
+                ));
+            } else {
+                steps.push((name.to_owned(), token.span.start));
+            }
+            if tokens.get(index + 1).is_none_or(|token| token.text != ",") {
+                return Ok((steps, index));
+            }
+            index += 2;
+        }
+    }
+
     /// The fragment of one instance: the component body with its names in
-    /// the namespace and its ports replaced by the connected state.
+    /// the namespace and its ports replaced by the connected state. The
+    /// behaviors in `not_steps` run only through `includes` (issue #270):
+    /// the fragment starts with `not step` naming them.
     fn instance(
         &self,
         namespace: &str,
         model: &str,
         bindings: &BTreeMap<String, String>,
+        not_steps: &[&String],
     ) -> Result<FragmentInput, String> {
         let component = &self.components[model];
         let file = &self.files[component.file];
-        let mut edits = vec![(0..component.body.start, String::new())];
+        let header = if not_steps.is_empty() {
+            String::new()
+        } else {
+            let names: Vec<String> = not_steps
+                .iter()
+                .map(|name| format!("{namespace}_{name}"))
+                .collect();
+            format!("not step {}\n", names.join(", "))
+        };
+        let mut edits = vec![(0..component.body.start, header)];
         edits.extend(component.edits.iter().cloned());
         let removed: Vec<Range<usize>> = component
             .edits
@@ -906,15 +1010,21 @@ pub(super) fn lower(path: &Path, text: &str) -> Result<Option<Project>, String> 
     let mut composition = Composition::default();
     composition.load(path, Some(text.to_owned()), &mut Vec::new(), true, false)?;
     let mut namespaces = BTreeMap::new();
-    for (namespace, model, at) in &composition.instances {
-        if !composition.components.contains_key(model) {
-            return Err(composition.error(0, *at, format!("unknown model {model}")));
-        }
+    for instance in &composition.instances {
+        let (namespace, model, at) = (&instance.namespace, &instance.model, instance.at);
+        let Some(component) = composition.components.get(model) else {
+            return Err(composition.error(0, at, format!("unknown model {model}")));
+        };
         if namespaces
             .insert(namespace.clone(), model.clone())
             .is_some()
         {
-            return Err(composition.error(0, *at, format!("duplicate instance {namespace}")));
+            return Err(composition.error(0, at, format!("duplicate instance {namespace}")));
+        }
+        for (name, at) in instance.steps.iter().flatten() {
+            if !component.behaviors.contains(name) {
+                return Err(composition.error(0, *at, format!("{model} has no behavior {name}")));
+            }
         }
     }
     let mut bindings: BTreeMap<String, BTreeMap<String, String>> = BTreeMap::new();
@@ -1037,13 +1147,14 @@ pub(super) fn lower(path: &Path, text: &str) -> Result<Option<Project>, String> 
             contract: None,
         }));
     }
-    for (namespace, model, at) in &composition.instances {
+    for instance in &composition.instances {
+        let (namespace, model, at) = (&instance.namespace, &instance.model, instance.at);
         let mut ports = bindings.remove(namespace).unwrap_or_default();
         for port in composition.components[model].ports.keys() {
             if !ports.contains_key(port) {
                 return Err(composition.error(
                     0,
-                    *at,
+                    at,
                     format!("{namespace} is missing port {port}"),
                 ));
             }
@@ -1054,7 +1165,15 @@ pub(super) fn lower(path: &Path, text: &str) -> Result<Option<Project>, String> 
                 .iter()
                 .map(|name| format!("{namespace}_{name}")),
         );
-        let mut fragment = composition.instance(namespace, model, &ports)?;
+        let not_steps: Vec<&String> = match &instance.steps {
+            None => Vec::new(),
+            Some(steps) => composition.components[model]
+                .behaviors
+                .iter()
+                .filter(|behavior| steps.iter().all(|(step, _)| step != *behavior))
+                .collect(),
+        };
+        let mut fragment = composition.instance(namespace, model, &ports, &not_steps)?;
         if let FragmentInput::Edited(edited) = &mut fragment {
             edited.edits.sort_by_key(|(range, _)| range.start);
         }

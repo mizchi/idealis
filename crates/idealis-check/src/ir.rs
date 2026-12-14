@@ -4,7 +4,7 @@
 //! never decides typing. Expressions and formulas are trees tagged by
 //! `op`; unknown tags and fields are rejected.
 use idealis_model::{
-    Arith, Compare, Expr, Formula, Int, IntCompare, Model, Mult, Quantifier, SetOp, Shape,
+    Arith, Compare, Expr, Extremum, Formula, Int, IntCompare, Model, Mult, Quantifier, SetOp, Shape,
 };
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
@@ -411,6 +411,18 @@ pub enum E {
         left: Box<E>,
         right: Box<E>,
     },
+    /// `low..high` (#267); unary minus is `sub` from 0.
+    Range {
+        low: Box<E>,
+        high: Box<E>,
+    },
+    /// `max(of)` and `min(of)` of a set of integers (#267).
+    Max {
+        of: Box<E>,
+    },
+    Min {
+        of: Box<E>,
+    },
     Sequence {
         name: String,
         items: Vec<E>,
@@ -654,6 +666,17 @@ fn expr(e: &Expr) -> Result<E, String> {
                 Arith::Mul => E::Mul { left, right },
             }
         }
+        Expr::Range(low, high) => {
+            let (low, high) = pair(low, high)?;
+            E::Range { low, high }
+        }
+        Expr::Extremum(extremum, of) => {
+            let of = Box::new(expr(of)?);
+            match extremum {
+                Extremum::Max => E::Max { of },
+                Extremum::Min => E::Min { of },
+            }
+        }
         Expr::Sequence(name, items) => E::Sequence {
             name: name.clone(),
             items: items.iter().map(expr).collect::<Result<_, _>>()?,
@@ -801,6 +824,12 @@ fn expr_back(e: &E) -> Expr {
             let (l, r) = pair(left, right);
             Expr::Arith(Arith::Mul, l, r)
         }
+        E::Range { low, high } => {
+            let (low, high) = pair(low, high);
+            Expr::Range(low, high)
+        }
+        E::Max { of } => Expr::Extremum(Extremum::Max, Box::new(expr_back(of))),
+        E::Min { of } => Expr::Extremum(Extremum::Min, Box::new(expr_back(of))),
         E::Sequence { name, items } => {
             Expr::Sequence(name.clone(), items.iter().map(expr_back).collect())
         }

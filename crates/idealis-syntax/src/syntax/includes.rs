@@ -13,6 +13,10 @@
 //! on` name the behavior and are rewritten to all of its alternatives. The
 //! checked model has no includes left, so every checker and the JSON IR see
 //! ordinary behaviors.
+//!
+//! `not step a, b`, the lowered form of `instance fc = C steps …` (issue
+//! #270), removes behaviors from the steps the same way without an including
+//! behavior: they run only through `includes`.
 use super::{Action, Alternative, Error, Expr, FairnessKind, Formula, Include, Int, Model};
 use crate::UpdateBranch;
 use std::collections::{BTreeMap, BTreeSet};
@@ -20,7 +24,8 @@ use std::collections::{BTreeMap, BTreeSet};
 /// What the expansion removed and where each included update came from.
 #[derive(Default)]
 pub(super) struct Expansion {
-    /// Behaviors that another behavior includes; they are no longer steps.
+    /// Behaviors that another behavior includes or that `not step` names;
+    /// they are no longer steps.
     pub included: BTreeSet<String>,
     /// For each including behavior, the variables an included update
     /// assigns and the behavior whose update it is.
@@ -52,11 +57,20 @@ pub(super) fn expand(
     model: &mut Model,
     includes: &BTreeMap<String, Vec<Include>>,
     alternatives: &BTreeMap<String, Vec<Alternative>>,
+    not_steps: &[(String, usize)],
     update_branches: &mut BTreeMap<String, Vec<UpdateBranch>>,
     declared: &mut BTreeMap<String, usize>,
 ) -> Result<Expansion, Failure> {
-    if includes.is_empty() && alternatives.is_empty() {
+    if includes.is_empty() && alternatives.is_empty() && not_steps.is_empty() {
         return Ok(Expansion::default());
+    }
+    for (name, offset) in not_steps {
+        if !model.actions.iter().any(|action| action.name == *name) {
+            return Err((
+                Error::kind(format!("not step names unknown behavior {name}")),
+                Some(*offset),
+            ));
+        }
     }
     let snapshot = model.clone();
     let mut expander = Expander {
@@ -86,6 +100,7 @@ pub(super) fn expand(
                     .flat_map(|alternative| &alternative.includes),
             )
             .map(|include| include.behavior.clone())
+            .chain(not_steps.iter().map(|(name, _)| name.clone()))
             .collect(),
         ..Expansion::default()
     };
@@ -170,16 +185,17 @@ pub(super) fn expand(
                     .map(|(includer, _)| includer)
             })
             .cloned()
-            .unwrap_or_default()
     };
     let not_a_step = |what: &str, name: &str| {
-        (
-            Error::kind(format!(
-                "{what} refers to {name}, which {} includes; an included behavior is not a step",
-                includer(name)
-            )),
-            declared.get(name).copied(),
-        )
+        let message = match includer(name) {
+            Some(includer) => format!(
+                "{what} refers to {name}, which {includer} includes; an included behavior is not a step"
+            ),
+            None => format!(
+                "{what} refers to {name}, which is not a step; it runs only through includes"
+            ),
+        };
+        (Error::kind(message), declared.get(name).copied())
     };
     for rule in model.fairness.iter().chain(
         model
@@ -536,6 +552,7 @@ impl Rename<'_> {
             Expr::None | Expr::Literal(_) => Ok(()),
             Expr::Binary(_, left, right)
             | Expr::Arith(_, left, right)
+            | Expr::Range(left, right)
             | Expr::Append(left, right)
             | Expr::Take(left, right)
             | Expr::RemoveAt(left, right)
@@ -571,6 +588,7 @@ impl Rename<'_> {
                 items.iter_mut().try_for_each(|item| self.expr(item))
             }
             Expr::Count(inner)
+            | Expr::Extremum(_, inner)
             | Expr::Tail(inner)
             | Expr::Keys(inner)
             | Expr::Closure(inner)

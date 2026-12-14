@@ -4,6 +4,35 @@
 
 [設計と評価](design.md)に、変更ごとのゴールと意味の証拠を採用判断につなげる規則を記載する。
 
+## 整数の範囲 `lo..hi`、単項の `-`、`max` と `min`（#267）
+
+書きたいモデル: TLA+ の `Delta == -DUmax .. DUmax`、`\E d \in Delta : …`、`TypeOK == depth \in 0..Cap`、`MaxVal == IF S = {} THEN 0 ELSE CHOOSE v \in S : \A w \in S : w <= v` をそのまま写す。現行構文では `u in 0..3` が `expected a name, got "."`、`d >= -k` が `expected a signed integer, got -k`、`select(n: Int | …)` が `only atoms are quantified`、`max(s)` が `unknown variant tag max` になった。回避策は範囲を2つの比較に、`-k` を `0 - k` に書き換えることで、最大値は余分な操作引数への量化したガードに書くしかなく、決定的な選択が非決定的な選択に変わる。
+
+issue で決まっていること: `lo..hi` は整数1つの式2つで作る整数の集合（`lo > hi` なら空）で、整数の集合を書く場所と `all`・`some`・`select`・`sum` の束縛に書ける。単項の `-` は任意の整数の式に付く。`max(S)` と `min(S)` は整数の集合から整数1つを返し、空集合には空集合を返す。
+
+issue が決めていなかったことの判断:
+
+- `..` は `scope Int = lo..hi` と同じく2つの `.` の字句で読む。`scope` は整数リテラルだけを取る構成の書式のまま残し、式の `..` は別に読む。式の `.` は join なので、`.` の直後が `.` なら join として読まない。
+- `..` は `+`・`-` を含むすべての集合演算子と算術より弱く結合し、並べられない。TLA+ でも `..` は `+` より弱く、`0..N-1` をそのまま写せるため。範囲どうしの和は `(0..1) + (3..4)` と括弧で書く。条件の先頭に書いた範囲（`0..2 = s`）は整数の比較ではなく集合の比較として読む。
+- `+` と `-` は、どちらかの辺が字面上の範囲なら和集合と差集合にする。`+` は整数どうしでは算術になるので、範囲は整数1つでないのに算術として型エラーになる。範囲は字面で分かる唯一の手がかりで、`(0..2) + 5` を算術と読む意味はない。範囲以外の整数の集合の和は従来どおり `union(s, 4)`。
+- 範囲の型は、`lo` が `Nat` 型なら `Set[Nat]`、それ以外は `Set[Int]`。`Nat` の値以上の整数はすべて0以上なので、`var s: set Nat` に `0..k` を書いても型を変えずにすむ。
+- 検査済みモデルと IR に範囲の式を残す（IR の `range`、フィールドは `low` と `high`）。`select(n: Int | lo <= n and n <= hi)` への書き換えは、範囲が `scope Int` を超えたときに超えた整数を落とし、参照評価器の結果を変えるので採らなかった。1つの範囲の要素は算術の範囲検査で 65,536 個（`scope Int` の上限）までに制限する。参照評価器は範囲の要素を並べるため、`0..1000000000` のような範囲を検査に通すとメモリを使い果たすから。
+- 単項の `-e` は構文解析で `0 - e` にする。算術と同じ型検査と範囲の検査に乗り、IR にも新しい式は要らない（IR では `sub`）。`-3` のような符号付きリテラルはリテラルのまま。`-` は前置 `#` と同じく `.` だけをとり、`-a.b` は `-(a.b)`、`-a + b` は `(-a) + b`。
+- `max` と `min` は呼び出しとして読み、型検査で `max` や `min` という variant のタグがないときだけ `max(S)` と解決する（`keys`・`closure` と同じ）。そのタグを使う既存のモデルを壊さないため。IR は `max` と `min`（フィールドは `of`）。
+- `max(S)` は高々1つの整数（`lone` と同じ扱い）で、型検査器が `S` を空でないと分かる位置でだけ整数1つとして使える。分かるのは、`some S`・`one S`・`some max(S)` のガードや `if` の条件の後と、`if { no S } then … else max(S)` の else 側。どちらかの辺が整数1つかそのように空でないと分かる和集合も空でないとする。集合のリテラル `{a, b}` は和集合に置き換わるので、この規則がないと `min({a, b})` が型エラーになる。issue の `if { no S } then 0 else max(S)` を書けるように、`if` の else 側で条件 `no S` の否定を仮定するようにした。
+
+各検査器の扱い:
+
+- 参照評価器は範囲の整数を並べ、`max` と `min` は集合の要素から選ぶ。量化の束縛の数の見積もりでは、リテラルを両端に持つ範囲はその要素数で数える。
+- TLA+（explicit）は範囲を `UNION {{x..y : y \in hi} : x \in lo}`、`max(S)` を `LET s == S IN {m \in s : \A w \in s : w =< m}` に写す。整数1つは整数1つの集合で表しているため。`in`・`not in` の右辺の範囲は作らず、`\A v \in e : lo =< v /\ v =< hi` に写す。範囲を作る形では、評価のたびに範囲の整数をすべて並べるため。`-1..33` の `scope Int` で操作の引数 `d: Int` を `d in -k..k`（`k = 6`）で絞るモデルでは、rtlc の work が 3,709,758 から 2,509,255 に減り、比較で書いた形（2,595,005）を下回った。判定は変わらない。
+- rprob は範囲を `scope Int` の整数の選択として展開し、`max(S)` は `{v \in Int : v \in S /\ \A w \in Int : w \in S => w <= v}` の選択として展開する。範囲の端の値域を算術の範囲検査（新しい `integer_bounds`）で求め、`scope Int` の外に出うる範囲は `a range may hold integers outside the integer scope` で対応外と答える。rprob の整数は `scope Int` の中にしかビットを持たず、外の整数を黙って落とすと判定が変わるため。計算した整数の集合の `max`・`min` も同じ理由で `the set of max or min may hold integers outside the integer scope` と答える。
+- rprob は `e in lo..hi` と `e not in lo..hi` を両端との比較にする。比較は `scope Int` の外の整数でも成り立つので、範囲の要素を並べずにすむ。`e` が整数1つの計算（リテラル、`#`、算術、`sum`）ならそのまま比べ、状態の集合なら要素ごとに比べる。状態の集合の要素は `scope Int` の中にあるため。計算した整数の集合は従来どおり範囲の選択に回す。`max`・`min` も、要素がどれも整数1つのリテラル（`min({x + 1, k})`、`max({lo, min({x, hi})})`）なら `if` を入れ子にした比較に展開し、手で書いた `if` の形と同じ場合に答える。束縛に書いた範囲は、束縛が `scope Int` の整数だけを回るので、外の整数を落として判定を変えうる（`some d: -k..k | d < -1` は外の `-2` だけで成り立つ）。そのため束縛の範囲は、集合として使う範囲と同じく両端が `scope Int` に収まる場合だけ受け付ける。両端の見積もりは、事実（構成の固定を含む）が固定する `rel` の値を代入してから算術の範囲検査で求める。`k = 2` と固定すれば `all d: 0..k | …` は `scope Int = 0..3` で答えられる。
+- SAT（Alloy）は範囲に `scope Int` が要るので、従来の `integer values: Alloy integers wrap at their bit width` で対応外と答える。
+
+`all i: Nat` と `select(x: Nat | …)` の不一致: `all i: Nat | …` は、重み付きセマフォの例（下の「最初に収まる要求を選んでも空きがそろわない」）で、`scope Int` の範囲に限って数値の量化を許したときに入った。そのとき `select` の束縛領域は従来のままにしたので、`select(x: Nat | …)` だけが値の sort として拒否されていた。束縛に書いた `Int` と `Nat` は `scope Int` の整数を表し、判定は `scope Int` に依存する（`all i: Nat | i < 4` は `scope Int = 0..3` で3つの検査器とも `holds`、`0..4` で `violated`）。無限の `Nat` の意味では、`all` が誤って成立し、`some` を使う性質が誤って破れうる。一方 TLC は無限集合 `Nat` 上の量化を列挙できず、`\A i \in Nat : i < 4` を不変条件にすると `TLC encountered a non-enumerable quantifier bound Nat.` で止まる（TLC 2.19 で実行して確認した）。explicit に渡す TLA+ は `Nat` を `0..hi` に置き換えるので、explicit と TLC は同じ有限のモジュールで一致し、idealis が無限の `Nat` の判定を再現すると主張する場面はない。そこで `Int` と `Nat` を `scope Int` の整数として読む意味を保ち、`select` も `all`・`some` と同じく受け付けるようにした。既存の例と回帰試験がこの意味に依存し、`scope` が `Int` の範囲を決める規則（状態の整数も同じ範囲で検査する）とも合うため。TLA+ の有限の範囲を写すときは、`scope` に依存しない `all i: 0..k | …` を使うよう CHEATSHEET に書いた。
+
+確認した結果: 変更前に新しい9件の試験がすべて失敗することを確認した（`expected a name, got "."`、`expected a signed integer, got -k`、`quantifying over Nat: only atoms are quantified` など）。変更後は、範囲・単項の `-`・`max`・範囲の `select` と `sum` で書いたモデルと、比較・`0 - k`・量化したガード・`select(n: Nat | …)` で書いたモデルで、参照評価器・explicit・rprob の判定・網羅度・深さが一致した。`scope Int` を超える範囲では参照評価器と explicit が超えた整数も束縛し、rprob は束縛と集合としての使い方では対応外と答え、`in`・`not in` の右辺なら比較で書いたモデルと同じ判定を返した。範囲を状態に書くと `scope_exit` になった。IR の往復でも判定は変わらない。[回帰試験](../idealis-check/tests/int_ranges.rs)
+
 ## 引数を取る `derive`（#266）
 
 書きたいモデル: TLA+ の仕様は `Clamp(x, lo, hi) == Max(lo, Min(x, hi))`、`Sat(n) == IF n < Cap THEN n + 1 ELSE n`、`Unpaid(m) == {k \in Months : k < m /\ pub[k] /\ pm[k] = 0}` のような引数つきの演算子を定義し、複数の操作と不変条件で使う。`.ideal` の `derive` は引数を取れず（`derive clamp(x: Int, …) = …` は `expected =, got "("`）、ガードでは `let` も使えない。そのため本体を使う場所ごとに書き写すことになり、あるモデルでは同じ `select` が7回、入れ子の `if` で書いた clamp が2回現れた。
@@ -65,6 +94,22 @@
 
 確認した結果: 1つのモデルと部品の操作のそれぞれで、`includes` のモデルと、手で書き下したモデルを `--checker all` で比べ、参照評価器・explicit・rprob の判定・網羅・深さと SAT の `unsupported` の理由（整数）が一致した。トレースを再生できる場合は `TraceDone` が深さ2で `reachable`、`deadlock --unless TraceDone` は `unreachable`。トレースが同じハンドラーを2回読む場合は、取り込んだガード `h not in reads` が2手目を拒み、`TraceDone` は `unreachable`、`deadlock` は1手で止まる状態を返し、どちらも手書きの版と JSON が一致した。1つのモデルでは `generate … ir` の出力も一致した。[回帰試験](../idealis-check/tests/includes.rs) · [構文の試験](../idealis-syntax/tests/includes.rs) · [1つのモデル](../../fixtures/includes/trace.ideal) · [部品の操作](../../fixtures/includes/composition/trace.ideal)
 
+## 部品の操作のうち単独の手を選ぶ `instance … steps`（#270）
+
+書きたいモデル: 部品を拡張する TLA+ のトレース仕様では、`Next` にトレースの操作だけを並べる（`TraceSpec == TraceInit /\ [][TraceStep \/ TraceDone]_vars`）。部品の操作は、トレースの操作から呼ばれたときだけ手になる。`.ideal` の `instance fc = Component` は部品の操作をすべて根のモデルの手にし、`includes fc.read(h)` が外すのは取り込んだ操作だけだった。取り込まない `fc.atomicStep` は単独で実行でき、初期状態から1手の `reachable` が参照評価器・explicit・rprob で深さ1の `reachable` になり、TLC なら初期状態で報告する deadlock が見つからなかった。回避策はガードが偽の操作で取り込むことだけだった。
+
+構文は `instance fc = Component steps none` と `instance fc = Component steps read, decide` にした（ユーザーの判断、2026-12-14）。`steps` がなければ従来どおりすべての操作が手になる。`steps none` ならどれも単独の手にならず、`includes` を通してだけ実行される。名前を並べれば、その操作だけが単独の手に残る。
+
+この判断の上で決めたこと:
+
+- 単独の手でない操作は、取り込まれた操作と同じ仕組みで外す。構成を結合したモデルでは、インスタンスの断片の先頭に `not step fc_atomicStep, fc_read` を置き、構文の層の `includes` の展開が、取り込まれた操作と合わせて操作の一覧から外す。`fairness`・`transition … on`・`branches` でのエラー、公開の対象からの除外、IR に操作が残らないことは `includes` と共有する。結合したモデルの文字列に残すのは、生成した Rust の束縛がその文字列を埋め込み、適合検査で読み直すため。構文の層に別の入力で渡すと、読み直したモデルに操作が戻る。
+- `not step` は結合したモデルのための書き方で、利用者向けの書き方は `instance … steps` だけとして案内する。1つのモデルに直接書いても同じ意味で読む（TLA+ で `Next` に入れない操作を定義するのと同じ）。
+- `steps` の名前の検査は構成の層で行う。部品にない名前は `Log has no behavior nope`、重複は `steps names atomicStep twice`、`none` と名前の併記は `steps none cannot be combined with behavior names`、`steps` の後に名前がなければ `expected steps none or behavior names`。位置は `instance` の行を指す。
+- `steps` に並べた操作を根で `includes` すると、その操作は取り込まれた操作として手から外れる。`includes` の規則を優先し、エラーにはしない。単独の手にも残すには、`includes` の場合と同じく本体の空の別名を足す。
+- 単独の手でない操作の名前を `fairness` などで使ったときのエラーは `fairness refers to fc.atomicStep, which is not a step; it runs only through includes`。結合後の名前を示す。
+
+確認した結果: 変更前は `steps` を含む構成がすべて `Syntax: unexpected "steps"` で失敗した。変更後は、`steps none` の構成と、`atomicStep` を持たない手書きのモデルを `--checker all` で比べ、参照評価器・explicit・rprob の判定・網羅・深さと SAT の `unsupported` の理由が一致した。`TraceDone` と `Opened` はどちらも `unreachable`、`deadlock --unless TraceDone` は命令なしの初期状態を返し、手書きの版と JSON が一致した。`steps atomicStep` では `Opened` が深さ1、`TraceDone` が深さ2で `reachable` になり、手書きの版と一致した。`steps` のない構成では、従来どおり `Opened` が深さ1で `reachable`、deadlock は `unreachable` だった。`generate … ir` の出力は、どちらの構成も手書きの版と一致した。[回帰試験](../idealis-check/tests/instance_steps.rs) · [構文の試験](../idealis-syntax/tests/includes.rs) · [構成の例](../../fixtures/includes/steps/trace.ideal)
+
 ## `includes` の式の実引数と、1つの操作の中の選択肢（#275）
 
 書きたいモデル: TLA+ のトレース検証は、トレースの位置の事象で取り込む操作を選び（`LET e == Trace[ti] IN (e.action = "Read" /\ Read(e.handler)) \/ (e.action = "Decide" /\ Decide(e.handler))`）、`CASE` でモードごとに操作を分ける（`Write(w) == CASE Mode = "blind" -> WriteBlind(w) [] …`）。`.ideal` では `includes` の実引数が引数の名前か `enum` のメンバーに限られ、`includes fc.read(at(trace, ti).handler)` は構文エラーだった。選択肢も書けず、トレースの1手は `traceRead(h)` と `traceDecide(h)` に分かれ、それぞれが位置のガードと `ti = ti + 1` を繰り返す。`Write(w)` は名前を失い、`fairness` にすべての選択肢を並べる必要があった。
@@ -96,10 +141,11 @@ behavior traceStep() {
 - `transition … on t` は、どの選択肢の手でも成り立つことを検査する。検査済みモデルの `TransitionCheck` の `action: Option<String>` を `actions: Vec<String>`（空ならすべての手）に変え、参照評価器・explicit（TLA+ の `a_t_a(p) \/ a_t_b(p)` と Alloy の `or`）・rprob・例の検査を合わせた。選択肢は引数を共有するので、`transition` の式は引数を読める。JSON IR は1つなら従来どおり `action`、複数なら `actions` に持ち、両方を書いた IR、同じ操作を2回挙げた IR（`transition T names a twice`）、引数の名前か sort が違う操作を並べた IR（`transition T: a and b take different parameters`）は読み込みでエラーにする。`transition` の式は引数を読めるので、引数の違う操作を並べると評価できない。
 - 選択肢を持つ操作を `includes` するとエラー（`u includes t, which has alternatives; include the behavior of one alternative`）。取り込む側を選択肢の組み合わせに分ける意味は決めていない。
 - 部品で `export` した選択肢を持つ操作は、公開の対象として選択肢の操作に置き換える。
+- `instance fc = C steps none`（#270）で単独の手から外した部品の操作も、取り込まれた操作と同じく式の実引数と選択肢で取り込める。`steps` で外した操作が選択肢を持つ場合は、選択肢の操作もまとめて手から外れる。
 - 操作の名前を受け取るコマンド（`witness-step`・`branches`・`dead-code --instances`）に選択肢を持つ操作の名前を渡すと、`t has alternatives t_a, t_b; name one` のエラーで選択肢の操作の名前を示す。
 - 構成のモデルのエラー文では、部品の宣言の内部名 `fc_read` を、ソースの書き方 `fc.read` で示す。根のソースが同じ名前を自分で書いている場合はそのまま。
 
-確認した結果: 型検査と展開の試験 9 件（式の実引数、`some` による値1つ、選択肢、`fairness`、`transition`、同じ操作の番号、エラー）は変更前に失敗した。変更前のバイナリは選択肢のモデルを `expected }, got "when"` で拒んだ。変更後は、issue のトレースの手と `Write(w)` の振り分けを、手で分けたモデルと `--checker all` で比べ、参照評価器・explicit・rprob の判定・網羅・深さと SAT の `unsupported` の理由（整数）が一致した。トレースを再生できる場合は `TraceDone` が深さ3で `reachable`、`deadlock --unless TraceDone` は `unreachable`。B を読む前に B を決める事象に変えると `TraceDone` は `unreachable`、`deadlock` は `traceStep_read`、`traceStep_decide` の2手で止まる状態を返し、手で分けた版と JSON が一致した。`fairness weak write` と `weak (write_writeBlind | write_writeCas | write_writeAdd)` は `eventually Owned` がともに `holds`、公平性を外すとともに `violated`。`transition Advances on traceStep` は3つの検査器で `holds`、片方の選択肢だけで破れる式に変えると深さ2で `violated` になり、手で分けた版の `AdvancesDecide` と判定と深さが一致した。IR は `actions` を持ち、IR から読み直したモデルの判定は元と同じ。部品の中の選択肢（インスタンスの `flip`）と根のトレースの手を、手で分けた1つのモデルと比べ、判定が一致した。`strong fc.flip` は `strong (fc_flip_fc_flipX | fc_flip_fc_flipY)` と同じく `eventually` が `holds`、公平性を外すとともに `violated`。レビュー後に足した試験（自分の `guard` を根拠にした実引数の拒否、入れ子の取り込み、引数の違う `actions` の IR、コマンドのエラー文、`fc.read` の表記）は、修正前に失敗した。[回帰試験](../idealis-check/tests/includes.rs) · [構文の試験](../idealis-syntax/tests/includes.rs) · [トレース](../../fixtures/includes/alternatives/trace.ideal) · [振り分け](../../fixtures/includes/alternatives/dispatch.ideal)
+確認した結果: 型検査と展開の試験 9 件（式の実引数、`some` による値1つ、選択肢、`fairness`、`transition`、同じ操作の番号、エラー）は変更前に失敗した。変更前のバイナリは選択肢のモデルを `expected }, got "when"` で拒んだ。変更後は、issue のトレースの手と `Write(w)` の振り分けを、手で分けたモデルと `--checker all` で比べ、参照評価器・explicit・rprob の判定・網羅・深さと SAT の `unsupported` の理由（整数）が一致した。トレースを再生できる場合は `TraceDone` が深さ3で `reachable`、`deadlock --unless TraceDone` は `unreachable`。B を読む前に B を決める事象に変えると `TraceDone` は `unreachable`、`deadlock` は `traceStep_read`、`traceStep_decide` の2手で止まる状態を返し、手で分けた版と JSON が一致した。`fairness weak write` と `weak (write_writeBlind | write_writeCas | write_writeAdd)` は `eventually Owned` がともに `holds`、公平性を外すとともに `violated`。`transition Advances on traceStep` は3つの検査器で `holds`、片方の選択肢だけで破れる式に変えると深さ2で `violated` になり、手で分けた版の `AdvancesDecide` と判定と深さが一致した。IR は `actions` を持ち、IR から読み直したモデルの判定は元と同じ。部品の中の選択肢（インスタンスの `flip`）と根のトレースの手を、手で分けた1つのモデルと比べ、判定が一致した。`steps none` のインスタンスの `read`・`decide` を選択肢で取り込むトレースも、手で分けたモデルと判定・`deadlock` の出力が一致した。`strong fc.flip` は `strong (fc_flip_fc_flipX | fc_flip_fc_flipY)` と同じく `eventually` が `holds`、公平性を外すとともに `violated`。レビュー後に足した試験（自分の `guard` を根拠にした実引数の拒否、入れ子の取り込み、引数の違う `actions` の IR、コマンドのエラー文、`fc.read` の表記）は、修正前に失敗した。[回帰試験](../idealis-check/tests/includes.rs) · [構文の試験](../idealis-syntax/tests/includes.rs) · [トレース](../../fixtures/includes/alternatives/trace.ideal) · [振り分け](../../fixtures/includes/alternatives/dispatch.ideal)
 
 ## `scope steps` を深さの上限にする（#246）
 

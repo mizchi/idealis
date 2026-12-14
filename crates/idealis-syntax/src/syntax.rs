@@ -51,6 +51,12 @@ pub enum Arith {
     Sub,
     Mul,
 }
+/// `max(S)` or `min(S)` of a set of integers (#267).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Extremum {
+    Max,
+    Min,
+}
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Phase {
     Before,
@@ -80,8 +86,14 @@ pub enum Expr {
     Count(Box<Expr>),
     /// Arithmetic on two expressions of one integer each. The parser reads
     /// `+` and `-` as set operations; the checker rewrites them when both
-    /// sides are integers.
+    /// sides are integers. Unary minus `-e` is `0 - e` (#267).
     Arith(Arith, Box<Expr>, Box<Expr>),
+    /// `lo..hi` (#267): the integers from one integer `lo` to one integer
+    /// `hi`, empty when `lo > hi`.
+    Range(Box<Expr>, Box<Expr>),
+    /// `max(S)` / `min(S)` (#267): the set of the largest or smallest
+    /// integer of `S`, empty when `S` is empty.
+    Extremum(Extremum, Box<Expr>),
     /// `Money { amount: e, currency: c }`, the set of one record, fields in
     /// declaration order.
     Record(String, Vec<Expr>),
@@ -123,6 +135,8 @@ impl Expr {
             (
                 Self::Binary(_, left, _)
                 | Self::Arith(_, left, _)
+                | Self::Range(left, _)
+                | Self::Extremum(_, left)
                 | Self::If(_, left, _)
                 | Self::Append(left, _)
                 | Self::Take(left, _)
@@ -144,6 +158,7 @@ impl Expr {
             (
                 Self::Binary(_, _, right)
                 | Self::Arith(_, _, right)
+                | Self::Range(_, right)
                 | Self::If(_, _, right)
                 | Self::Append(_, right)
                 | Self::Take(_, right)
@@ -467,6 +482,7 @@ impl Model {
             Expr::Name(name) => self.relation(name).is_none() && bound != Some(name.as_str()),
             Expr::Binary(_, left, right)
             | Expr::Arith(_, left, right)
+            | Expr::Range(left, right)
             | Expr::Append(left, right)
             | Expr::Take(left, right)
             | Expr::RemoveAt(left, right)
@@ -474,6 +490,7 @@ impl Model {
             | Expr::ReachableFrom(left, right)
             | Expr::Index(left, right) => closed(left) && closed(right),
             Expr::Count(inner)
+            | Expr::Extremum(_, inner)
             | Expr::Tail(inner)
             | Expr::Keys(inner)
             | Expr::Closure(inner)
@@ -752,6 +769,7 @@ const DECLARATION_STARTS: &[&str] = &[
     "action",
     "behavior",
     "fairness",
+    "not",
     "eventually",
     "leads_to",
     "transition",
@@ -1068,6 +1086,9 @@ struct Locations {
     /// The parameters of each `derive` with parameters (#266); the body is
     /// among the model's derivations until type checking expands its calls.
     operators: BTreeMap<String, Vec<OperatorParam>>,
+    /// `not step a, b`: behaviors that run only through `includes`, the
+    /// lowered form of `instance … steps` (issue #270).
+    not_steps: Vec<(String, usize)>,
     // The current source declaration, if checking a model read from text.
     current: Cell<Option<usize>>,
     operand_error: Cell<Option<usize>>,
@@ -1754,6 +1775,26 @@ impl Parser {
                     self.position += 1;
                     model.fairness.push(self.fairness()?);
                 }
+                "not"
+                    if self
+                        .tokens
+                        .get(self.position + 1)
+                        .is_some_and(|t| t == "step") =>
+                {
+                    self.position += 2;
+                    loop {
+                        let offset = self.offsets.get(self.position).copied();
+                        let name = self.symbol_name()?;
+                        let offset = offset.expect("a name has an offset");
+                        if self.locations.not_steps.iter().any(|(n, _)| *n == name) {
+                            return Err(Error::kind(format!("not step names {name} twice")));
+                        }
+                        self.locations.not_steps.push((name, offset));
+                        if !self.take(",") {
+                            break;
+                        }
+                    }
+                }
                 "eventually" | "leads_to" => {
                     let leads_to = self.take("leads_to");
                     if !leads_to {
@@ -1855,7 +1896,7 @@ impl Parser {
                 "scope" => self.locations.scope = Some(offset),
                 // Config names are a namespace of their own (`config atomic`
                 // may pin `rel atomic`).
-                "fairness" | "term" | "description" | "belongs_to" | "rule" | "config" => {}
+                "fairness" | "term" | "description" | "belongs_to" | "rule" | "config" | "not" => {}
                 kind => {
                     let mut name = start + 1;
                     if kind == "eventually" && always_at(&self.tokens, name) {
@@ -2706,6 +2747,8 @@ impl Parser {
         let start_nodes = self.nodes;
         let left_start = self.offsets.get(self.position).copied();
         let left = self.expression(0)?;
+        // `0..2 = s` compares sets, not integers (#267).
+        let integer = integer && !matches!(left, Expr::Range(..));
         let ordering = match self.peek() {
             "<" => Some(IntCompare::Less),
             "<=" => Some(IntCompare::LessEqual),
@@ -3020,6 +3063,12 @@ impl Parser {
                 0,
                 locations.as_deref_mut(),
             )?))
+        } else if self.peek() == "-" && !self.peek_at(1).bytes().all(|byte| byte.is_ascii_digit()) {
+            // Unary minus on any integer expression is `0 - e` (#267); a
+            // signed literal stays a literal.
+            self.position += 1;
+            let operand = self.value_operand(4, 1, locations.as_deref_mut())?;
+            Expr::Arith(Arith::Sub, Box::new(Expr::Literal(0)), Box::new(operand))
         } else if self.peek() == "-" || self.peek().bytes().all(|byte| byte.is_ascii_digit()) {
             Expr::Literal(self.signed()?)
         } else {
@@ -3132,7 +3181,7 @@ impl Parser {
             left = Expr::At(Phase::After, Box::new(left));
         }
         while let Some((operator, precedence)) = Self::infix(self.peek()) {
-            if precedence < minimum {
+            if precedence < minimum || self.range_ahead() {
                 break;
             }
             self.position += 1;
@@ -3145,7 +3194,23 @@ impl Parser {
             let right = self.value_operand(precedence + 1, 1, locations.as_deref_mut())?;
             left = Expr::Binary(operator, Box::new(left), Box::new(right));
         }
+        // `lo..hi` binds looser than every set and arithmetic operator, as
+        // in TLA+, so `0..n + 1` is `0..(n + 1)`; it does not chain (#267).
+        if minimum == 0 && self.range_ahead() {
+            self.position += 2;
+            Self::chain(length + 1)?;
+            if let (Some(locations), Some(first_branch)) = (locations.as_deref_mut(), first_branch)
+            {
+                locations.wrap_left_operand(first_branch)?;
+            }
+            let high = self.value_operand(1, 1, locations)?;
+            left = Expr::Range(Box::new(left), Box::new(high));
+        }
         Ok(left)
+    }
+    /// `..`, lexed as two `.` tokens, as in `scope Int = lo..hi`.
+    fn range_ahead(&self) -> bool {
+        self.peek() == "." && self.peek_at(1) == "."
     }
 }
 
@@ -3336,7 +3401,9 @@ impl Checker<'_> {
             let mut branch = self.clone();
             branch.guard(condition, bound, vars)?;
             let yes = branch.expecting(yes, expected, bound, vars)?;
-            let no = self.expecting(no, expected, bound, vars)?;
+            let no = self
+                .otherwise(condition, bound)
+                .expecting(no, expected, bound, vars)?;
             return self.same(yes, no, "conditional branches");
         }
         if matches!(expression, Expr::Call(..)) {
@@ -3605,11 +3672,12 @@ impl Checker<'_> {
         }
         match expression {
             Expr::Literal(_) | Expr::Count(_) | Expr::Arith(..) | Expr::Sum(..) => true,
+            Expr::Extremum(_, set) => self.known_nonempty(set, bound),
             Expr::At(phase, expr) => self.state_checker(*phase).singular(expr, bound),
             Expr::If(condition, yes, no) => {
                 let mut branch = self.clone();
                 branch.assume(condition, bound);
-                branch.singular(yes, bound) && self.singular(no, bound)
+                branch.singular(yes, bound) && self.otherwise(condition, bound).singular(no, bound)
             }
             Expr::Sequence(_, items) => items.iter().all(|item| self.singular(item, bound)),
             Expr::Append(left, right) | Expr::Take(left, right) | Expr::RemoveAt(left, right) => {
@@ -3652,6 +3720,22 @@ impl Checker<'_> {
             _ => false,
         }
     }
+    /// Whether `expression` holds at least one value: one value, a set a
+    /// guard showed nonempty (`assume`), or a union with such a side, as
+    /// the set literal `{a, b}` is (#267).
+    fn known_nonempty(&self, expression: &Expr, bound: &Bound) -> bool {
+        self.singular(expression, bound)
+            || self
+                .singletons
+                .contains(&Expr::Extremum(Extremum::Max, Box::new(expression.clone())))
+            || match expression {
+                Expr::At(phase, inner) => self.state_checker(*phase).known_nonempty(inner, bound),
+                Expr::Binary(SetOp::Union | SetOp::SetUnion, left, right) => {
+                    self.known_nonempty(left, bound) || self.known_nonempty(right, bound)
+                }
+                _ => false,
+            }
+    }
     fn state_checker(&self, phase: Phase) -> Self {
         let singletons = self
             .singletons
@@ -3692,7 +3776,7 @@ impl Checker<'_> {
                         matches!(relation.shape, Shape::Binary { mult: Mult::Lone, .. })
                     }))
             }
-            Expr::Index(..) => true,
+            Expr::Index(..) | Expr::Extremum(..) => true,
             _ => false,
         }
     }
@@ -3704,13 +3788,46 @@ impl Checker<'_> {
                     self.assume(part, bound);
                 }
             }
-            Formula::Mult(Mult::Some, expression) if self.at_most_one(expression, bound) => {
-                self.singletons.push(expression.clone());
-            }
+            Formula::Mult(Mult::Some, expression) => self.nonempty(expression, bound),
             Formula::Mult(Mult::One, expression) => {
                 self.singletons.push(expression.clone());
             }
             _ => {}
+        }
+    }
+    /// What holds where `condition` is false: the else branch of
+    /// `if { no S } then … else max(S)` has a nonempty `S` (#267).
+    fn otherwise(&self, condition: &Formula, bound: &Bound) -> Self {
+        let mut branch = self.clone();
+        let condition = match condition {
+            Formula::And(parts) if parts.len() == 1 => &parts[0],
+            condition => condition,
+        };
+        if let Formula::Empty(expression) = condition {
+            branch.nonempty(expression, bound);
+        }
+        branch
+    }
+    /// `expression` is known nonempty: one value when it holds at most
+    /// one, and its `max` and `min` are one integer each (#267). A
+    /// nonempty `max(S)` or `min(S)` has a nonempty `S`.
+    fn nonempty(&mut self, expression: &Expr, bound: &Bound) {
+        if self.at_most_one(expression, bound) {
+            self.singletons.push(expression.clone());
+        }
+        if let Expr::Extremum(_, set) = expression {
+            self.nonempty(set, bound);
+        }
+        for extremum in [Extremum::Max, Extremum::Min] {
+            // `max(x')` and `after(max(x))` name the same value.
+            if let Expr::At(Phase::After, inner) = expression {
+                self.singletons.push(Expr::At(
+                    Phase::After,
+                    Box::new(Expr::Extremum(extremum, inner.clone())),
+                ));
+            }
+            self.singletons
+                .push(Expr::Extremum(extremum, Box::new(expression.clone())));
         }
     }
 
@@ -3824,15 +3941,52 @@ impl Checker<'_> {
                 }
                 int()
             }
+            Expr::Range(low, high) => {
+                if self.model.scope.ints.is_none() {
+                    return Err(Error::kind("a range needs a scope Int = lo..hi"));
+                }
+                // From a natural number up, every element is natural.
+                let mut sort = NAT;
+                for (index, side) in [low, high].into_iter().enumerate() {
+                    let ty = self.expression(side, bound, vars)?;
+                    if !ty.numeric() {
+                        return Err(Error::kind(format!(
+                            "a range needs integers, got {}",
+                            ty.describe()
+                        )));
+                    }
+                    self.integer(side, bound, "a range")?;
+                    if index == 0 && ty != Type::Set(NAT.to_owned()) {
+                        sort = INT;
+                    }
+                }
+                Type::Set(sort.to_owned())
+            }
+            Expr::Extremum(extremum, set) => {
+                let name = match extremum {
+                    Extremum::Max => "max",
+                    Extremum::Min => "min",
+                };
+                match self.expression(set, bound, vars)? {
+                    ty @ Type::Set(_) if ty.numeric() => ty,
+                    ty => {
+                        return Err(Error::kind(format!(
+                            "{name} needs a set of integers, got {}",
+                            ty.describe()
+                        )));
+                    }
+                }
+            }
             Expr::If(condition, yes, no) => {
                 let mut branch = self.clone();
                 branch.guard(condition, bound, vars)?;
+                let otherwise = self.otherwise(condition, bound);
                 let (yes, no) = if self.awaits_type(yes, bound) {
-                    let no = self.expression(no, bound, vars)?;
+                    let no = otherwise.expression(no, bound, vars)?;
                     (branch.expecting(yes, &no, bound, vars)?, no)
                 } else {
                     let yes = branch.expression(yes, bound, vars)?;
-                    let no = self.expecting(no, &yes, bound, vars)?;
+                    let no = otherwise.expecting(no, &yes, bound, vars)?;
                     (yes, no)
                 };
                 self.same(yes, no, "conditional branches")?
@@ -4012,6 +4166,22 @@ impl Checker<'_> {
                 Type::Set(sort.clone())
             }
             Expr::Variant(tag, payload)
+                if self.source_calls
+                    && matches!(tag.as_str(), "max" | "min")
+                    && self.model.case(tag).is_none() =>
+            {
+                let set = payload
+                    .take()
+                    .ok_or_else(|| Error::kind(format!("{tag} needs one set of integers")))?;
+                let extremum = if tag == "max" {
+                    Extremum::Max
+                } else {
+                    Extremum::Min
+                };
+                *expression = Expr::Extremum(extremum, set);
+                return self.expression(expression, bound, vars);
+            }
+            Expr::Variant(tag, payload)
                 if self.source_calls && tag == "keys" && self.model.case(tag).is_none() =>
             {
                 let relation = payload
@@ -4185,9 +4355,15 @@ impl Checker<'_> {
                     SetOp::Multiply => Some(Arith::Mul),
                     _ => None,
                 };
+                // A range on either side is a set: `(0..2) + 5` is a union
+                // and `(0..5) - 3` a difference (#267).
+                let ranged = [&left_expression, &right_expression]
+                    .iter()
+                    .any(|side| matches!(side.as_ref(), Expr::Range(..)));
                 if let Some(arith) = arith
                     && left.numeric()
                     && right.numeric()
+                    && !ranged
                 {
                     self.integer(left_expression, bound, "arithmetic")?;
                     self.integer(right_expression, bound, "arithmetic")?;
@@ -4360,11 +4536,7 @@ impl Checker<'_> {
                 branch.formula(right, bound, vars)?;
             }
             Formula::Quantified(_, variable, sig, domain, body) => {
-                if domain.is_none() && numeric_sort(sig) {
-                    self.check_numeric_sort(sig)?;
-                } else {
-                    self.binder_sort(variable, sig, domain, bound, vars)?;
-                }
+                self.binder_sort(variable, sig, domain, bound, vars)?;
                 self.bound_formula(variable, sig, body, bound, vars)?;
             }
         }
@@ -4419,7 +4591,12 @@ impl Checker<'_> {
             *domain = Some(Box::new(Expr::Name(std::mem::take(sort))));
         }
         let Some(domain) = domain else {
-            if self.model.is_value(sort) && !numeric_sort(sort) {
+            // `Int` and `Nat` are the scope's integers, in `select` as in
+            // `all` and `some` (#267).
+            if numeric_sort(sort) {
+                return self.check_numeric_sort(sort);
+            }
+            if self.model.is_value(sort) {
                 let example = self
                     .model
                     .relations
@@ -4685,10 +4862,12 @@ pub(crate) fn parse(
     model.scope = model_scope;
     let includes = std::mem::take(&mut parser.locations.includes);
     let alternatives = std::mem::take(&mut parser.locations.alternatives);
+    let not_steps = std::mem::take(&mut parser.locations.not_steps);
     let expansion = includes::expand(
         &mut model,
         &includes,
         &alternatives,
+        &not_steps,
         &mut parser.locations.update_branches,
         &mut parser.locations.named,
     )
@@ -5228,13 +5407,15 @@ fn inspect_expression(
         }
         Expr::None | Expr::Literal(_) => {}
         Expr::Tail(inner)
+        | Expr::Extremum(_, inner)
         | Expr::Keys(inner)
         | Expr::Closure(inner)
         | Expr::Length(inner)
         | Expr::Elements(inner)
         | Expr::Payload(inner, _)
         | Expr::At(_, inner) => inspect_expression(inner, nodes, depth + 1, names)?,
-        Expr::Append(left, right)
+        Expr::Range(left, right)
+        | Expr::Append(left, right)
         | Expr::Take(left, right)
         | Expr::RemoveAt(left, right)
         | Expr::RemoveAll(left, right)

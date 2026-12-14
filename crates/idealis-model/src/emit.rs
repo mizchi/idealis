@@ -559,7 +559,9 @@ fn is_pair(model: &Model, expression: &Expr, scope: &AlloyScope) -> bool {
         | Expr::Variant(..)
         | Expr::Payload(..)
         | Expr::SetLiteral(_)
-        | Expr::Call(..) => false,
+        | Expr::Call(..)
+        | Expr::Range(..)
+        | Expr::Extremum(..) => false,
     }
 }
 
@@ -700,7 +702,9 @@ fn alloy_expression(model: &Model, expression: &Expr, scope: &AlloyScope) -> Str
         | Expr::Elements(_)
         | Expr::Index(..)
         | Expr::Variant(..)
-        | Expr::Payload(..) => {
+        | Expr::Payload(..)
+        | Expr::Range(..)
+        | Expr::Extremum(..) => {
             unreachable!("{VALUES}")
         }
     }
@@ -906,6 +910,7 @@ fn tla_listed_sorts<'a>(
             Expr::Binary(_, left, right)
             | Expr::Sum(_, _, left, right)
             | Expr::Arith(_, left, right)
+            | Expr::Range(left, right)
             | Expr::Append(left, right)
             | Expr::Take(left, right)
             | Expr::RemoveAt(left, right)
@@ -924,6 +929,7 @@ fn tla_listed_sorts<'a>(
             | Expr::Elements(inner)
             | Expr::Variant(_, Some(inner))
             | Expr::Payload(inner, _)
+            | Expr::Extremum(_, inner)
             | Expr::At(_, inner) => expression(model, inner, sorts),
             Expr::Variant(_, None) => {}
         }
@@ -1181,7 +1187,8 @@ fn repeated_expressions(action: &Action) -> Vec<&Expr> {
                 | Expr::RemoveAt(left, right)
                 | Expr::RemoveAll(left, right)
                 | Expr::ReachableFrom(left, right)
-                | Expr::Index(left, right) => {
+                | Expr::Index(left, right)
+                | Expr::Range(left, right) => {
                     self.expression(left);
                     self.expression(right);
                 }
@@ -1194,6 +1201,7 @@ fn repeated_expressions(action: &Action) -> Vec<&Expr> {
                 | Expr::Elements(inner)
                 | Expr::Variant(_, Some(inner))
                 | Expr::Payload(inner, _)
+                | Expr::Extremum(_, inner)
                 | Expr::At(_, inner) => self.expression(inner),
             }
         }
@@ -1286,7 +1294,8 @@ fn repeated_expressions(action: &Action) -> Vec<&Expr> {
             | Expr::RemoveAt(left, right)
             | Expr::RemoveAll(left, right)
             | Expr::ReachableFrom(left, right)
-            | Expr::Index(left, right) => free(left, bound, out) | free(right, bound, out),
+            | Expr::Index(left, right)
+            | Expr::Range(left, right) => free(left, bound, out) | free(right, bound, out),
             Expr::Count(inner)
             | Expr::Field(inner, _)
             | Expr::Tail(inner)
@@ -1295,7 +1304,8 @@ fn repeated_expressions(action: &Action) -> Vec<&Expr> {
             | Expr::Length(inner)
             | Expr::Elements(inner)
             | Expr::Variant(_, Some(inner))
-            | Expr::Payload(inner, _) => free(inner, bound, out),
+            | Expr::Payload(inner, _)
+            | Expr::Extremum(_, inner) => free(inner, bound, out),
         }
     }
     let mut walk = Walk::default();
@@ -2133,7 +2143,7 @@ impl Tla<'_> {
             Expr::Select(variable, sort, domain, predicate) => {
                 let domain = match domain {
                     Some(domain) => self.expression(domain, scope).0,
-                    None => format!("s_{sort}"),
+                    None => self.sort_set(sort),
                 };
                 let mut inner = scope.clone();
                 inner.insert(variable.clone(), format!("{{v_{variable}}}"));
@@ -2233,6 +2243,34 @@ impl Tla<'_> {
                 };
                 (
                     pairwise(&format!("x{id} {symbol} y{id}"), &left, &right, id),
+                    Arity::Set,
+                )
+            }
+            // Both ends are sets of one integer (#267).
+            Expr::Range(low, high) => {
+                let id = self.next();
+                let (low, _) = self.expression(low, scope);
+                let (high, _) = self.expression(high, scope);
+                (
+                    format!(
+                        "(UNION {})",
+                        pairwise(&format!("x{id}..y{id}"), &low, &high, id)
+                    ),
+                    Arity::Set,
+                )
+            }
+            // The element no other exceeds: one, or none of an empty set.
+            Expr::Extremum(extremum, set) => {
+                let id = self.next();
+                let (set, _) = self.expression(set, scope);
+                let order = match extremum {
+                    idealis_syntax::Extremum::Max => "=<",
+                    idealis_syntax::Extremum::Min => ">=",
+                };
+                (
+                    format!(
+                        "(LET set{id} == {set} IN {{m{id} \\in set{id} : \\A w{id} \\in set{id} : w{id} {order} m{id}}})"
+                    ),
                     Arity::Set,
                 )
             }
@@ -2439,8 +2477,40 @@ impl Tla<'_> {
             }
         }
     }
+    /// The set a binder ranges over without a bounding expression: a sort,
+    /// or the scope's integers for `Int` and `Nat`.
+    fn sort_set(&self, sort: &str) -> String {
+        if sort == NAT {
+            let (low, high) = self.model.scope.ints.expect("validated Nat binder");
+            format!("({}..{high})", low.max(0))
+        } else {
+            format!("s_{sort}")
+        }
+    }
     fn formula(&mut self, formula: &Formula, scope: &BTreeMap<String, String>) -> String {
         match formula {
+            // Every element between the ends (#267): building the range on
+            // each evaluation costs as many integers as it holds.
+            Formula::Compare(operator @ (Compare::In | Compare::NotIn), left, right)
+                if let Some((phase, low, high)) = range_operand(right) =>
+            {
+                let id = self.next();
+                let end = |end: &Expr| match phase {
+                    Some(phase) => Expr::At(phase, Box::new(end.clone())),
+                    None => end.clone(),
+                };
+                let (set, _) = self.expression(left, scope);
+                let (low, _) = self.expression(&end(low), scope);
+                let (high, _) = self.expression(&end(high), scope);
+                let member = format!(
+                    "(LET lo{id} == (CHOOSE x \\in {low} : TRUE) hi{id} == (CHOOSE x \\in {high} : TRUE) IN \\A v{id} \\in {set} : lo{id} =< v{id} /\\ v{id} =< hi{id})"
+                );
+                if *operator == Compare::NotIn {
+                    format!("(~{member})")
+                } else {
+                    member
+                }
+            }
             Formula::Compare(operator, left, right) => {
                 let (left, _) = self.expression(left, scope);
                 let (right, _) = self.expression(right, scope);
@@ -2519,14 +2589,7 @@ impl Tla<'_> {
                     Quantifier::All => "\\A",
                     Quantifier::Some => "\\E",
                 };
-                let domain = if let Some(domain) = domain {
-                    domain
-                } else if sig == NAT {
-                    let (low, high) = self.model.scope.ints.expect("validated Nat quantifier");
-                    format!("({}..{high})", low.max(0))
-                } else {
-                    format!("s_{sig}")
-                };
+                let domain = domain.unwrap_or_else(|| self.sort_set(sig));
                 format!(
                     "({symbol} v_{variable} \\in {domain} : {})",
                     self.formula(body, &inner)
@@ -2659,4 +2722,16 @@ fn collection_features(model: &Model, transitions_only: bool) -> CollectionFeatu
         }
     }
     features
+}
+
+/// The phase and ends of `low..high`, possibly read in one phase.
+fn range_operand(expression: &Expr) -> Option<(Option<Phase>, &Expr, &Expr)> {
+    match expression {
+        Expr::Range(low, high) => Some((None, low, high)),
+        Expr::At(phase, inner) => match inner.as_ref() {
+            Expr::Range(low, high) => Some((Some(*phase), low, high)),
+            _ => None,
+        },
+        _ => None,
+    }
 }

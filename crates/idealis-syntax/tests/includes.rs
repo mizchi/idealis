@@ -510,3 +510,58 @@ fairness weak t(*)",
         assert!(message.contains(expected), "{expected}: {message}");
     }
 }
+
+// `not step a, b` (issue #270), the lowered form of `instance fc = C steps …`:
+// the named behaviors run only through `includes`.
+
+#[test]
+fn a_behavior_that_is_not_a_step_is_left_out_and_can_still_be_included() {
+    same("not step switch", "", &["switch"]);
+    same(
+        "not step switch
+behavior traceSwitch(m: Mode) includes switch(m) {
+  update { ti = ti + 1 }
+}",
+        "behavior traceSwitch(m: Mode) {
+  guard { m != mode }
+  update {
+    mode = m
+    ti = ti + 1
+  }
+}",
+        &["switch"],
+    );
+    // A behavior both included and named by `not step` is removed once.
+    same(
+        "not step read, switch
+behavior traceRead(x: Handler) includes read(x) {}",
+        "behavior traceRead(x: Handler) {
+  guard { x not in reads }
+  update {
+    reads = reads + x
+    count = count + 1
+  }
+}",
+        &["read", "switch"],
+    );
+}
+
+#[test]
+fn not_step_names_each_known_behavior_once() {
+    assert_eq!(
+        error("not step nope"),
+        "not step names unknown behavior nope"
+    );
+    assert_eq!(
+        error("not step switch, switch"),
+        "not step names switch twice"
+    );
+    assert_eq!(
+        error("not step switch\nfairness weak switch"),
+        "fairness refers to switch, which is not a step; it runs only through includes"
+    );
+    assert_eq!(
+        error("not step switch\ntransition Flips on switch { mode' != mode }"),
+        "transition Flips refers to switch, which is not a step; it runs only through includes"
+    );
+}

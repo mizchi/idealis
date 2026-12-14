@@ -4,6 +4,7 @@ mod refinement;
 mod structured;
 mod syntax;
 
+pub use numeric::integer_bounds;
 pub use numeric::validate as validate_integer_bounds;
 pub use refinement::{Refinement, RefinementOperand};
 use std::fmt;
@@ -18,8 +19,8 @@ pub use syntax::vocabulary::{
 };
 pub use syntax::{
     Action, Arith, AtomName, BOOL, Check, CheckKind, Compare, Config, DataKind, Expectation, Expr,
-    Fairness, FairnessKind, Formula, INT, Int, IntCompare, Model, Mult, NAT, Phase, Quantifier,
-    Record, Relation, Scope, SetOp, Shape, TemporalCheck, TransitionCheck,
+    Extremum, Fairness, FairnessKind, Formula, INT, Int, IntCompare, Model, Mult, NAT, Phase,
+    Quantifier, Record, Relation, Scope, SetOp, Shape, TemporalCheck, TransitionCheck,
 };
 pub use syntax::{
     atoms as atom_count, text_width_warnings, transition_predicate, valid_language_tag,
