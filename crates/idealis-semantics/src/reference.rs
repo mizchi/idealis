@@ -3004,38 +3004,48 @@ impl<'a> Runtime<'a> {
 
     /// The first deadlock property a state violates: none when some
     /// action's guards hold for some arguments, else the first whose
-    /// `unless` condition is false (issue #272).
-    pub fn violated_deadlock(&self, configuration: &Snapshot, state: &Snapshot) -> Option<&str> {
+    /// `unless` condition is false (issue #272). Each argument binding
+    /// tried costs one unit of `work`; running out is an error, because
+    /// the untried bindings may enable an action.
+    pub fn violated_deadlock(
+        &self,
+        configuration: &Snapshot,
+        state: &Snapshot,
+        mut work: u64,
+    ) -> Result<Option<&str>, String> {
         let relations = self.relations(&configuration.0, &state.0);
-        let plans: Vec<_> = self.model.actions.iter().map(GuardPlan::new).collect();
         let none = BTreeMap::new();
         let scene = Scene {
             relations: &relations,
             after: None,
             bound: &none,
         };
-        let enabled = self.model.actions.iter().zip(&plans).any(|(action, plan)| {
-            plan.before_binding(&self.universe, &scene)
-                && bindings(&self.universe, &action.params).any(|bound| {
-                    plan.after_binding(
-                        &self.universe,
-                        &Scene {
-                            bound: &bound,
-                            ..scene
-                        },
-                    )
-                })
-        });
-        if enabled {
-            return None;
+        for action in &self.model.actions {
+            let plan = GuardPlan::new(action);
+            if !plan.before_binding(&self.universe, &scene) {
+                continue;
+            }
+            for bound in bindings(&self.universe, &action.params) {
+                work = work
+                    .checked_sub(1)
+                    .ok_or("deadlock verification work budget exhausted")?;
+                let scene = Scene {
+                    bound: &bound,
+                    ..scene
+                };
+                if plan.after_binding(&self.universe, &scene) {
+                    return Ok(None);
+                }
+            }
         }
-        self.model
+        Ok(self
+            .model
             .checks
             .iter()
             .find(|check| {
                 check.kind == CheckKind::Deadlock && !self.universe.formula(&check.formula, &scene)
             })
-            .map(|check| check.name.as_str())
+            .map(|check| check.name.as_str()))
     }
 
     /// The first false unscoped property of an accepted, well-formed step.

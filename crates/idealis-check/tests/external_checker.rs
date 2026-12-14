@@ -452,5 +452,36 @@ scope Int = 0..3
         String::from_utf8_lossy(&verify(&initial, 2).stderr)
             .contains("witness does not establish TraceStuck")
     );
+    // Showing that no behavior is enabled tries argument bindings, so a request
+    // without work reports the witness instead of verifying it.
+    let parsed = idealis_model::parse(&std::fs::read_to_string(model).unwrap()).unwrap();
+    let tiny = idealis_check::conform::external::request(
+        &parsed,
+        "TraceStuck",
+        idealis_check::Budget {
+            work: 0,
+            ..idealis_check::Budget::default()
+        },
+    )
+    .unwrap();
+    let tiny = serde_json::to_value(tiny).unwrap();
+    std::fs::write(&request, tiny.to_string()).unwrap();
+    std::fs::write(&reply, json!({"version":1,"requestId":tiny["requestId"],"verdict":"violated","coverage":{"kind":"complete"},"witness":witness["trace"]}).to_string()).unwrap();
+    let output = invoke(
+        &[
+            "checker-verify",
+            request.to_str().unwrap(),
+            reply.to_str().unwrap(),
+        ],
+        3,
+    );
+    let report: Value = serde_json::from_slice(&output.stdout).unwrap();
+    assert_eq!(report["status"], "reported");
+    assert!(
+        report["verificationReason"]
+            .as_str()
+            .unwrap()
+            .contains("work budget")
+    );
     std::fs::remove_dir_all(root).unwrap();
 }

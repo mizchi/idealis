@@ -455,13 +455,15 @@ transition FreshCandidateClaimsItsTicket on claim {
 
 `candidate.after(claimed)` は前状態で読んだ候補を後状態の `claimed` と結合する。`candidate.before(claimed)` と書けば前状態と結合する。操作の引数でも同じで、`a.after(load)` と書ける。`let` は本体の先頭に1行に1つずつ置き、その後に条件を改行かカンマで並べる。条件はすべて満たす意味になる。
 
-`````text
+```text
 transition MoveClearsSource on move {
   let source = before(item.place)
   item not in source.after(contents)
   item in target.after(contents)
 }
-````let` を使わず `before(reader.observed).after(claimed)` とも書ける。束縛名の参照は `before(...)` や `after(...)` の外に置く。`some candidate` は候補が空の場合に含意の前提が成立するのを防ぐ。[リングのスロット再利用](../../examples/model-patterns/worker-deque/ring-reuse.ideal)
+```
+
+`let` を使わず `before(reader.observed).after(claimed)` とも書ける。束縛名の参照は `before(...)` や `after(...)` の外に置く。`some candidate` は候補が空の場合に含意の前提が成立するのを防ぐ。[リングのスロット再利用](../../examples/model-patterns/worker-deque/ring-reuse.ideal)
 
 `unchanged(#members)` は要素数の保持を表す。たとえば集合を `{A}` から `{B}` に入れ替えても要素数は1のまま。その遷移で `unchanged(members)` は破れる。
 
@@ -514,12 +516,12 @@ scope Int = 0..3
 
 `payload` の結果は高々1つの値なので、guard に `is(status, Shipped)` や `some payload(status, Shipped)` を置いても、`let` に束縛しても、構築子には渡せない。`Delivered(payload(status, Shipped))` は型エラー（`expected one Carrier`）。タグを替えて中の値を引き継ぐには、値を引数で受けて guard で照合する（`behavior deliver(c: Carrier) { guard { status = Shipped(c) } update { status = Delivered(c) } }`）か、引数を増やせないときは値の `if` で分ける（`status = if { status = Shipped(Post) } then Delivered(Post) else Delivered(Courier)`）。条件や比較には `payload` をそのまま書ける。[注文モデル](../../examples/model-patterns/checkout/checkout.ideal)
 
-| 書きたいもの           | 書き方                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         |
-| ---------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| 整数、自然数、真偽値   | `Int`、`Nat`、`Bool`。整数範囲は `scope Int = 0..2`。 `Nat` はその範囲の0以上の部分を使う。                                                                                                                                                                                                                                                                                                                                                                                                                                    |
-| フィールド付きの値     | `record Entry { units: Nat }`、`Entry { units: 1 }`、`e.units`。操作引数が `units` でも、`e.units` は `Entry` のフィールドを読む。値の集合は `var seen: set Entry`・`rel allowed: set Entry` と書き、`seen + e`・`seen - e`・`e in seen`・`#seen` を使う（SAT は値を扱わず `unsupported`）。状態から計算した値を加える `seen + Entry { units: count + 1 }` は rprob も答えるが、条件や差の中の計算した値（`Entry { units: count + 1 } in seen`）は rprob では `unsupported`。個体から値の集合への関係（`Run -> set Entry`）は書けない。                                                                                                                                                                                                                                                                                                                                                                                             |
-| タグと任意のペイロード | `variant Status = Ready \| Shipped(Carrier)`、`Ready()`、`Shipped(Post)`、`is(status, Shipped)`、`payload(status, Shipped)`。引数のないタグも値は `Ready()` と括弧を付ける（`Ready` だけでは `unknown name`）。`is` の第2引数はタグ名だけ。`payload` は高々1つの値で、構築子には渡せない（下の段落）                                                                                                                                                                                                                           |
-| 有限列                 | `sequence Journal = Entry, max = 2`、`Journal[]`、`append(log, e)`、`tail(log)`、`take(log, 2)`、`removeAt(log, 1)`、`removeAll(log, ids)`、`len(log)`、`at(log, 0)`、`elements(log)`。添字は0始まり。`elements(log)` は要素の集合で、`t in elements(log)`、`no served & elements(log)`、`#elements(log) = len(log)`（重複がない）のように集合として使う。`removeAt(log, i)` は `i` 番目を除き、残りの順を保つ（範囲外の `i` なら列は変わらない）。`removeAll(log, ids)` は `ids` に含まれる要素をすべて除き、残りの順を保つ。 |
+| 書きたいもの           | 書き方                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
+| ---------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 整数、自然数、真偽値   | `Int`、`Nat`、`Bool`。整数範囲は `scope Int = 0..2`。 `Nat` はその範囲の0以上の部分を使う。                                                                                                                                                                                                                                                                                                                                                                                                                                             |
+| フィールド付きの値     | `record Entry { units: Nat }`、`Entry { units: 1 }`、`e.units`。操作引数が `units` でも、`e.units` は `Entry` のフィールドを読む。値の集合は `var seen: set Entry`・`rel allowed: set Entry` と書き、`seen + e`・`seen - e`・`e in seen`・`#seen` を使う（SAT は値を扱わず `unsupported`）。状態から計算した値を加える `seen + Entry { units: count + 1 }` は rprob も答えるが、条件や差の中の計算した値（`Entry { units: count + 1 } in seen`）は rprob では `unsupported`。個体から値の集合への関係（`Run -> set Entry`）は書けない。 |
+| タグと任意のペイロード | `variant Status = Ready \| Shipped(Carrier)`、`Ready()`、`Shipped(Post)`、`is(status, Shipped)`、`payload(status, Shipped)`。引数のないタグも値は `Ready()` と括弧を付ける（`Ready` だけでは `unknown name`）。`is` の第2引数はタグ名だけ。`payload` は高々1つの値で、構築子には渡せない（下の段落）                                                                                                                                                                                                                                    |
+| 有限列                 | `sequence Journal = Entry, max = 2`、`Journal[]`、`append(log, e)`、`tail(log)`、`take(log, 2)`、`removeAt(log, 1)`、`removeAll(log, ids)`、`len(log)`、`at(log, 0)`、`elements(log)`。添字は0始まり。`elements(log)` は要素の集合で、`t in elements(log)`、`no served & elements(log)`、`#elements(log) = len(log)`（重複がない）のように集合として使う。`removeAt(log, i)` は `i` 番目を除き、残りの順を保つ（範囲外の `i` なら列は変わらない）。`removeAll(log, ids)` は `ids` に含まれる要素をすべて除き、残りの順を保つ。          |
 
 ```ideal
 model SmallJournal
@@ -536,7 +538,7 @@ behavior appendEntry(e: Entry) {
 invariant Bounded { len(log) <= 2 }
 reachable FirstEntry { at(log, 0) = Entry { units: 1 } }
 scope Int = 0..2, steps = 3
-`````
+```
 
 `tail(log)` は先頭を取り除き、空列には空列を返す。`removeAt(log, i)` は指定位置の1件を取り除き、範囲外なら列を保つ。[FIFO の例](../../examples/model-patterns/fifo/model.project.json)
 

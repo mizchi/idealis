@@ -338,8 +338,10 @@ pub(super) fn verify_witness(
     mut model: Model,
     question: &crate::Question,
     witness: &super::external::Witness,
-) -> Result<(), String> {
+    work: u64,
+) -> Result<(), LassoError> {
     use crate::Kind;
+    let invalid = LassoError::Invalid;
     model.checks.retain(|check| check.name == question.name);
     model
         .transitions
@@ -349,28 +351,32 @@ pub(super) fn verify_witness(
         check.kind = idealis_model::CheckKind::Invariant;
         check.formula = idealis_model::Formula::Not(Box::new(check.formula.clone()));
     }
-    let validator = Validator::new(&model)?;
+    let validator = Validator::new(&model).map_err(invalid)?;
     let mut session = validator
         .start_path(&witness.config, &witness.initial)
-        .map_err(|error| format!("step 0: {error}"))?;
+        .map_err(|error| invalid(format!("step 0: {error}")))?;
     let declares = question.name == idealis_model::DECLARATIONS;
     let mut verified_step = false;
     for (index, input) in witness.commands.iter().enumerate() {
         let step = index + 1;
         let (action, command) = session
             .bind_command(input)
-            .map_err(|error| format!("step {step}: {error}"))?;
+            .map_err(|error| invalid(format!("step {step}: {error}")))?;
         let runtime = &validator.runtime;
         let last = step == witness.commands.len();
         match runtime.execute(&session.configuration, &session.state, &command) {
-            None => return Err(format!("step {step}: guard is false: {action}")),
-            Some(Next::Outside(_)) => return Err(format!("step {step}: {action} leaves Scope")),
+            None => return Err(invalid(format!("step {step}: guard is false: {action}"))),
+            Some(Next::Outside(_)) => {
+                return Err(invalid(format!("step {step}: {action} leaves Scope")));
+            }
             Some(Next::Broken(state)) if last && declares => {
                 session.state = state;
                 verified_step = true;
             }
             Some(Next::Broken(_)) => {
-                return Err(format!("step {step}: {action} violates Declarations"));
+                return Err(invalid(format!(
+                    "step {step}: {action} violates Declarations"
+                )));
             }
             Some(Next::State(state)) => {
                 if last && question.kind == Kind::Transition {
@@ -386,7 +392,9 @@ pub(super) fn verify_witness(
         }
     }
     if session.snapshot() != canonical(&witness.final_state) {
-        return Err("witness final state does not match the replayed state".into());
+        return Err(invalid(
+            "witness final state does not match the replayed state".into(),
+        ));
     }
     if !declares && matches!(question.kind, Kind::Invariant | Kind::Reachable) {
         verified_step = validator
@@ -397,11 +405,15 @@ pub(super) fn verify_witness(
     if question.kind == Kind::Deadlock {
         verified_step = validator
             .runtime
-            .violated_deadlock(&session.configuration, &session.state)
+            .violated_deadlock(&session.configuration, &session.state, work)
+            .map_err(LassoError::Unverified)?
             == Some(question.name.as_str());
     }
     if !verified_step {
-        return Err(format!("witness does not establish {}", question.name));
+        return Err(invalid(format!(
+            "witness does not establish {}",
+            question.name
+        )));
     }
     Ok(())
 }

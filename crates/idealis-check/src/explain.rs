@@ -298,7 +298,8 @@ impl<'a> Source<'a> {
                         .split_whitespace()
                         .next();
                     return match word.as_str() {
-                        "guard" | "update" | "init" | "with" | "where" | "if" | "fact" => word,
+                        "guard" | "update" | "init" | "with" | "where" | "if" | "fact"
+                        | "unless" => word,
                         _ => first.unwrap_or_default().to_string(),
                     };
                 }
