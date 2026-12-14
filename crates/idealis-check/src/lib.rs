@@ -24,6 +24,8 @@ pub enum Kind {
     Transition,
     Invariant,
     Reachable,
+    /// `deadlock Name unless { … }` (issue #272): `holds` or `violated`.
+    Deadlock,
 }
 
 /// How far a checker's answer reaches.
@@ -221,6 +223,7 @@ pub fn questions(model: &idealis_model::Model) -> Vec<Question> {
             kind: match check.kind {
                 idealis_model::CheckKind::Invariant => Kind::Invariant,
                 idealis_model::CheckKind::Reachable => Kind::Reachable,
+                idealis_model::CheckKind::Deadlock => Kind::Deadlock,
             },
         })
         .chain(model.temporal.iter().map(|check| Question {
@@ -474,7 +477,7 @@ fn validate_answer(
     // A checker that declares complete coverage may fall back to the model's
     // depth bound when its complete search does not finish (issue #246).
     let fallback = coverage == Coverage::Complete
-        && question.kind != Kind::Temporal
+        && !matches!(question.kind, Kind::Temporal | Kind::Deadlock)
         && model
             .scope
             .steps

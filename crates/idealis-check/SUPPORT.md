@@ -9,10 +9,12 @@
 
 - [x] `--checker rprob` と `--checker all` で有限の安全性・到達性・時相を検査する。対応外の理由は `capabilities` と共有し、時相の違反では再生済みの循環を返す。[登録と CLI の試験](tests/capabilities.rs)
 
+- [x] IR の `sig_members`（sig ごとの名前付きの個体の並び）を読み書きし、往復しても IR と判定は変わらない。名前付きの個体を持つ sig を取り込んだ部品と根のモデルの構成を4つの検査器で検査する。witness と `validate` は個体を名前で出し入れする。`export model` の中の型は `export sig` を案内するエラー（#276）。[回帰試験](tests/named_members.rs)
 - [x] 問い: モデルの`invariant`・`reachable`と、組み込みの`Declarations`（0101）。
 - [x] `.ideal` の構成（`import`、`export model`、`port read|write`、`instance`、`connect`、`guarantee`・`assume`・`exercise`、`specification`・`dictionary`・`localization`）を `.project.json` と同じ結合と検査に写す。エラーは部品のファイルの位置を指す。`specification`・`dictionary` は構成のファイルからの相対パスで、別のディレクトリから実行しても同じ（0164）。[構成の試験](tests/composition.rs)
 - [x] 構成の根の操作が `includes fc.read(h)` で部品の操作を取り込める。取り込んだ更新は部品の状態を書け、取り込む側の `update` は従来どおり部品の状態を書けない。取り込まれた `export behavior` は公開の対象から外す。トレースを再生できる場合と取り込んだガードが止める場合の判定・`deadlock` の出力が、手で書き下したモデルと一致する（#247）。[回帰試験](tests/includes.rs)
 - [x] `instance fc = Model steps none` と `steps a, b` で、部品の操作のうち単独の手に残すものを選べる。外した操作は `includes` を通してだけ実行され、`fairness`・`transition … on`・`branches` で使うとエラー、公開の対象からも外れる。部品にない名前、重複、`none` と名前の併記はエラー。参照評価器・explicit・rprob の判定、`deadlock --unless TraceDone` の初期状態の deadlock、IR が、その操作を持たない手書きのモデルと一致する（#270）。[回帰試験](tests/instance_steps.rs)
+- [x] `includes` の式の実引数と `when … includes` の選択肢を持つモデルが、手で分けたモデルと参照評価器・explicit・rprob で同じ判定・網羅・深さを返す。`fairness` の名前は選択肢の和の公平性、`transition … on` は各選択肢の手を検査し、`deadlock` の手に選択肢の操作の名前が出る。JSON IR は複数の操作の `transition` を `actions` に持ち、往復しても判定は変わらない。`export` した選択肢を持つ操作は選択肢の操作として公開する。部品の中の選択肢も手で分けたモデルと同じ判定を返す。`steps none` のインスタンスの操作を選択肢で取り込むトレースも同じ。複数の操作の `transition` の IR は、操作の重複と引数の違いを読み込みで拒む。`witness-step`・`branches`・`dead-code --instances` に選択肢を持つ操作の名前を渡すと選択肢の操作の名前を示し、構成のエラー文は部品の操作を `fc.read` と書く（#275）。[回帰試験](tests/includes.rs)
 - [x] examples の12の `X.project.json` に同じ構成の `X.project.ideal` を置き、検査・IR・公開 API・契約・辞書・翻訳・capabilities の出力が一致する（0164 S5）。[同値性の試験](tests/rewritten_compositions.rs)
 - [x] 通常の実行は、性質の `expect`（なければ既定の期待）に反する確定した判定で終了コード1を返す。`unknown` と `bounded` は失敗にしない（0164）。[期待の試験](tests/expectations.rs)
 - [x] `config` のあるモデルは、通常の実行ですべての構成を検査し、JSON の問いに `config` を付ける。構成ごとの期待に反すれば終了コード1。`--config NAME` で一つを選ぶ。`capabilities`・`witness`・`witness-step`・`dead-code`・`generate`（`ir` は構成を下ろしたモデル、`rust` の `conformance()` は選んだ構成を検査）・`validate`・`observation-pair` は `--config` を取る。`generate` の `--public`・`branch-map`・`source-view`・`dictionary` は `--config` を取らず、構成のあるモデルを拒否する。ほかのコマンドは構成のあるモデルを拒否する。構成のモデルの読み取りポートは固定する `rel` にもつなげる（0166）。[構成の試験](tests/configs.rs)
@@ -59,6 +61,7 @@
 - [x] `idealis-check dead-code` は参照評価器で、到達する状態で成立するガードを操作ごとに調べる。`--instances ACTION` は選んだ操作の引数の組を最大4,096件まで個別に調べる。未確定、空、IR の欠落をデッド扱いしない。[到達性の CLI テスト](tests/dead_code.rs)。
 - [x] `idealis-check deadlock` は操作の全引数のガードを調べ、有効な操作がない到達状態の経路を返す。`--unless` で完了条件を指定し、初期状態なし・未確定・宣言違反を区別する。[回帰試験](tests/deadlock.rs)
 - [x] `deadlock --ignore-stutter` は有効な操作が同じ状態を返す場合も停止候補にする。状態が変わる操作、範囲外への遷移、宣言違反を生む遷移が残っていれば、その状態を停止と判定しない。[再利用バリアの対照](tests/deadlock.rs)
+- [x] モデルの `deadlock` の性質を、すべての構成で参照評価器・explicit・rprob が検査する。SAT は `the SAT lowering does not compile deadlock properties` で対応外。`steps` の上限では答え直さない。`deadlock` コマンドは同じ探索で答え、`--config` を受け付ける。IR の検査の `kind` は `deadlock`。外部の検査器の反例は最後の状態に有効な操作がないことを再生して確かめる。`impact` は状態を読み書きする操作を、その性質に影響する操作として返す。部品の `deadlock` はインスタンスの名前空間に移り、合成したモデル全体で検査する（#272）。[回帰試験](tests/deadlock.rs) · [外部の反例](tests/external_checker.rs) · [影響の試験](tests/impact.rs)
 - [x] `idealis-check witness MODEL QUESTION --checker rprob` は有限 atom・整数・関係の探索が得た状態・遷移・宣言の経路を共通の JSON 形式で返す。[rprob の再生試験](../rprob/tests/witness.rs)
 - [x] `idealis-check branches` はソースの条件付き更新群と入れ子の前提を追い、成立・不成立の各枝への経路または到達不能・空・未確定を返す。[CLI の回帰試験](tests/branches.rs)
 - [x] `idealis-check impact` は接続後の状態名から、操作・導出式・検査の静的な参照をソース位置付きで逆引きする。仕様を渡すと規則とモデル単位の実装・テストへのリンクも返す。[回帰試験](tests/impact.rs)

@@ -342,3 +342,22 @@ scope Int = 0..3, steps = 4
         explanation.fixes
     );
 }
+
+#[test]
+fn a_syntax_error_in_an_unless_condition_explains_the_condition_layout() {
+    // `unless` on the declaration's line and on its own line read the same.
+    for layout in [
+        "deadlock Stuck unless { done = }",
+        "deadlock Stuck\n  unless { done = }",
+    ] {
+        let source = format!(
+            "model Flag\nvar done: one Bool\ninit {{ not done }}\n\
+             behavior finish() {{ guard {{ not done }} update {{ done = true }} }}\n{layout}\n"
+        );
+        let explanation = only(&source);
+        assert!(
+            explanation.rule.starts_with("Conditions are separated"),
+            "{layout}: {explanation:#?}"
+        );
+    }
+}

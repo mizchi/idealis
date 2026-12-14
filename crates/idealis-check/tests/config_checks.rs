@@ -362,7 +362,7 @@ fn a_component_check_is_selected_through_its_instance() {
     let (code, _, stderr) = run(&[&path]);
     assert_eq!(code, Some(2), "{stderr}");
     assert!(
-        stderr.contains("expect names east_WithinCap, which checks does not select"),
+        stderr.contains("expect names east.WithinCap, which checks does not select"),
         "{stderr}"
     );
 }
@@ -506,4 +506,126 @@ fn validate_does_not_constrain_by_a_skipped_invariant() {
         stderr.contains("outside the model: invariant NoOverDelivery"),
         "{stderr}"
     );
+}
+
+// Merged with #272 (deadlock properties) and #275 (includes alternatives).
+
+const STEPPER: &str = "model Stepper
+enum Kind = Up | Down
+var n: one Nat
+var last: lone Kind
+init { n = 0, no last }
+behavior up() { update { n = n + 1 } }
+behavior down() { update { n = n - 1 } }
+behavior step(k: Kind) {
+  guard { n < 2 }
+  when { k = Up } includes up()
+  or when { k = Down, n > 0 } includes down()
+  update { last = k }
+}
+invariant Small { n <= 2 }
+deadlock Stuck expect violated
+deadlock Done unless { n = 2 }
+transition Moves on step { after(n) != n }
+";
+
+#[test]
+fn a_config_selects_and_skips_deadlock_properties() {
+    let path = temp(
+        "deadlock.ideal",
+        &format!(
+            "{STEPPER}config deadlocks {{ scope Int = 0..3 checks {{ Stuck, Done }} }}\n\
+             config safety {{ scope Int = 0..3 checks {{ Small, Moves }} }}\n"
+        ),
+    );
+    let (code, stdout, stderr) = run(&[&path, "--checker", "all"]);
+    assert_eq!(code, Some(0), "{stderr}\n{stdout}");
+    let answers = answers(&stdout);
+    for (config, question, verdict) in [
+        ("deadlocks", "Stuck", "violated"),
+        ("deadlocks", "Done", "holds"),
+        ("safety", "Small", "holds"),
+        ("safety", "Moves", "holds"),
+    ] {
+        let found = of(&answers, config, question);
+        assert!(!found.is_empty(), "{config}/{question}");
+        for answer in found {
+            assert_eq!(answer["verdict"], verdict, "{config}/{question}: {answer}");
+        }
+    }
+    for question in ["Small", "Moves"] {
+        assert_skipped(&of(&answers, "deadlocks", question), "deadlocks");
+    }
+    for question in ["Stuck", "Done"] {
+        assert_skipped(&of(&answers, "safety", question), "safety");
+    }
+    // A skipped deadlock property expects nothing, so its `expect violated`
+    // does not fail the safety config; the deadlock command reports it.
+    let (code, stdout, stderr) = run(&[&path, "--config", "safety", "--question", "Stuck"]);
+    assert_eq!(code, Some(3), "{stderr}\n{stdout}");
+    assert!(
+        stderr.contains("safety: Stuck: not checked: not selected by config safety"),
+        "{stderr}"
+    );
+}
+
+#[test]
+fn an_alternative_behavior_is_not_a_property() {
+    // `step` with alternatives declares the actions step_up and step_down;
+    // checks names properties only.
+    for name in ["step_up", "step"] {
+        let path = temp(
+            &format!("alternative-{name}.ideal"),
+            &format!("{STEPPER}config c {{ scope Int = 0..3 checks {{ Small, {name} }} }}\n"),
+        );
+        let (code, _, stderr) = run(&[&path]);
+        assert_eq!(code, Some(2), "{name}: {stderr}");
+        assert!(
+            stderr.contains(&format!("config c: checks names unknown property {name}")),
+            "{name}: {stderr}"
+        );
+    }
+}
+
+#[test]
+fn a_component_deadlock_is_selected_through_its_instance() {
+    let dir = std::env::temp_dir().join(format!(
+        "idealis-config-checks-{}-deadlock-part",
+        std::process::id()
+    ));
+    std::fs::create_dir_all(&dir).unwrap();
+    std::fs::write(
+        dir.join("worker.ideal"),
+        "export model Worker {
+  var done: one Bool
+  init { not done }
+  export behavior finish() {
+    guard { not done }
+    update { done = true }
+  }
+  invariant Sane { done = done }
+  deadlock Finished unless { done }
+}
+",
+    )
+    .unwrap();
+    std::fs::write(
+        dir.join("system.ideal"),
+        "model System
+import { Worker } from \"./worker.ideal\"
+instance solo = Worker
+config ends { scope Int = 0..1 checks { solo.Finished } }
+config sane { scope Int = 0..1 checks { solo.Sane } }
+",
+    )
+    .unwrap();
+    let path = dir.join("system.ideal").to_string_lossy().into_owned();
+    let (code, stdout, stderr) = run(&[&path, "--checker", "reference"]);
+    assert_eq!(code, Some(0), "{stderr}\n{stdout}");
+    let answers = answers(&stdout);
+    assert_eq!(of(&answers, "ends", "solo_Finished")[0]["verdict"], "holds");
+    assert_skipped(&of(&answers, "ends", "solo_Sane"), "ends");
+    assert_eq!(of(&answers, "sane", "solo_Sane")[0]["verdict"], "holds");
+    assert_skipped(&of(&answers, "sane", "solo_Finished"), "sane");
+    std::fs::remove_dir_all(dir).unwrap();
 }

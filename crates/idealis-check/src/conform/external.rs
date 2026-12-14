@@ -165,7 +165,20 @@ pub fn verify(request: Request, reply: Reply) -> Result<Value, String> {
                 if witness.loop_start.is_some() {
                     return Err("finite witnesses do not have loopStart".into());
                 }
-                super::validation::verify_witness(model, &question, &witness)?;
+                use idealis_model::reference::LassoError;
+                match super::validation::verify_witness(
+                    model,
+                    &question,
+                    &witness,
+                    request.budget.work,
+                ) {
+                    Ok(()) => {}
+                    Err(LassoError::Invalid(reason)) => return Err(reason),
+                    Err(LassoError::Unverified(reason)) => {
+                        report["verificationReason"] = json!(reason);
+                        return Ok(report);
+                    }
+                }
             }
             report["status"] = json!("verified");
             report["depth"] = json!(depth);

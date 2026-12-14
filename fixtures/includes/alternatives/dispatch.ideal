@@ -1,0 +1,46 @@
+// A dispatcher (issue #275): write(w) is a blind write, a compare-and-set
+// or an add, chosen by the fixed mode. Fairness names write, which is
+// fairness of the disjunction of its three alternatives.
+model Dispatch
+enum Writer = P | Q
+enum Mode = Blind | Cas | Add
+rel mode: one Mode
+var owner: lone Writer
+var count: one Nat
+init { no owner, count = 0 }
+
+behavior writeBlind(w: Writer) {
+  update {
+    owner = w
+    count = 1
+  }
+}
+
+behavior writeCas(w: Writer) {
+  guard { no owner }
+  update {
+    owner = w
+    count = count + 1
+  }
+}
+
+behavior writeAdd(w: Writer) {
+  guard { count < 2 }
+  update {
+    owner = w
+    count = count + 1
+  }
+}
+
+behavior write(w: Writer) {
+  when { mode = Blind } includes writeBlind(w)
+  or when { mode = Cas } includes writeCas(w)
+  or when { mode = Add } includes writeAdd(w)
+}
+
+fairness weak write
+
+invariant AtMostOne expect violated { count <= 1 }
+reachable Two { count = 2 }
+eventually Owned { some owner }
+scope Int = 0..3

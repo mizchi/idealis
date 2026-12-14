@@ -7,6 +7,7 @@ use std::collections::{BTreeMap, BTreeSet};
 pub(super) const RULE_PROPERTIES: &[&str] = &[
     "invariant",
     "reachable",
+    "deadlock",
     "transition",
     "eventually",
     "leads_to",

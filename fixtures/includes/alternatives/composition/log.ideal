@@ -1,0 +1,21 @@
+// A component whose behaviors run only through includes when its instance
+// has `steps none` (issues #270, #275).
+export enum Handler = A | B
+
+export model Log {
+  var reads: set Handler
+  var decided: set Handler
+  init { no reads, no decided }
+
+  export behavior read(h: Handler) {
+    guard { h not in reads }
+    update { reads = reads + h }
+  }
+
+  export behavior decide(h: Handler) {
+    guard { h in reads, h not in decided }
+    update { decided = decided + h }
+  }
+
+  invariant DecidedRead { decided in reads }
+}
