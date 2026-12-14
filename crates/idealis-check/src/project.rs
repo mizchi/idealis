@@ -538,6 +538,21 @@ pub fn load_public_binding_source(
     Ok((model, exports))
 }
 
+/// For a behavior with `when … includes` alternatives (#275), which is not
+/// a step itself, the message that names its alternatives' actions.
+pub fn alternatives_message(path: &str, action: &str) -> Option<String> {
+    if path.ends_with(".json") && !is_manifest(path) {
+        return None;
+    }
+    let source = read_source(path).ok()?;
+    let located = source.located_model_with_configs(path).ok()?;
+    let alternatives = located.alternatives.get(action)?;
+    Some(format!(
+        "{action} has alternatives {}; name one",
+        alternatives.join(", ")
+    ))
+}
+
 pub(crate) fn load_update_branches(
     path: &str,
 ) -> Result<
@@ -608,6 +623,49 @@ impl Fragment {
 }
 
 impl Source {
+    /// Writes an instance declaration's internal name `fc_read` in a
+    /// message as the source names it, `fc.read`. A name that a source
+    /// outside the instances writes itself is kept.
+    fn source_names(&self, message: &str) -> String {
+        let namespaces: BTreeSet<&str> = self
+            .fragments
+            .iter()
+            .filter_map(|fragment| fragment.instance.as_ref())
+            .map(|instance| instance.namespace.as_str())
+            .collect();
+        if namespaces.is_empty() {
+            return message.to_owned();
+        }
+        let written = |name: &str| {
+            self.fragments
+                .iter()
+                .filter(|fragment| fragment.instance.is_none())
+                .any(|fragment| fragment.original.contains(name))
+        };
+        let rename = |word: &str| {
+            namespaces
+                .iter()
+                .find_map(|namespace| {
+                    let rest = word.strip_prefix(namespace)?.strip_prefix('_')?;
+                    (!rest.is_empty() && !written(word)).then(|| format!("{namespace}.{rest}"))
+                })
+                .unwrap_or_else(|| word.to_owned())
+        };
+        let mut out = String::with_capacity(message.len());
+        let mut word = String::new();
+        for character in message.chars() {
+            if character.is_alphanumeric() || character == '_' {
+                word.push(character);
+            } else {
+                out.push_str(&rename(&word));
+                word.clear();
+                out.push(character);
+            }
+        }
+        out.push_str(&rename(&word));
+        out
+    }
+
     fn append(
         &mut self,
         path: PathBuf,
@@ -739,7 +797,10 @@ impl Source {
             let location = diagnostic
                 .offset
                 .map_or_else(|| path.to_owned(), |offset| self.position(offset));
-            format!("{location}: {}", diagnostic.error)
+            format!(
+                "{location}: {}",
+                self.source_names(&diagnostic.error.to_string())
+            )
         })?;
         if let Some(name) = selected_model()
             && located.model.name != name

@@ -177,7 +177,7 @@ fn the_including_behavior_cannot_write_the_instance_state_itself() {
     let (code, _, stderr) = run(&[paths[0].to_str().unwrap()]);
     assert_eq!(code, Some(2), "{stderr}");
     assert!(
-        stderr.contains("fc_count assigned twice"),
+        stderr.contains("fc.count assigned twice"),
         "an own update of a variable the include assigns: {stderr}"
     );
     let paths = variant(
@@ -393,4 +393,159 @@ fn the_ir_keeps_the_alternatives_of_a_transition_and_round_trips() {
     let path = directory.join("trace.json");
     std::fs::write(&path, &stdout).unwrap();
     assert_eq!(verdicts(&path), verdicts(&source));
+}
+
+/// Loads `trace.ideal`'s IR after `change`, returning the exit code and stderr.
+fn load_changed_ir(name: &str, change: impl FnOnce(&mut Value)) -> (Option<i32>, String) {
+    let source = fixtures().join("alternatives/trace.ideal");
+    let (code, stdout, stderr) = run(&["generate", source.to_str().unwrap(), "ir"]);
+    assert_eq!(code, Some(0), "{stderr}");
+    let mut ir: Value = serde_json::from_str(&stdout).unwrap();
+    change(&mut ir);
+    let directory =
+        std::env::temp_dir().join(format!("idealis-includes-{}-ir-{name}", std::process::id()));
+    std::fs::create_dir_all(&directory).unwrap();
+    let path = directory.join("trace.json");
+    std::fs::write(&path, ir.to_string()).unwrap();
+    let (code, _, stderr) = run(&[path.to_str().unwrap(), "--checker", "all"]);
+    (code, stderr)
+}
+
+#[test]
+fn the_ir_refuses_transition_actions_with_different_parameters() {
+    let (code, stderr) = load_changed_ir("params", |ir| {
+        let decide = ir["actions"]
+            .as_array_mut()
+            .unwrap()
+            .iter_mut()
+            .find(|action| action["name"] == "traceStep_decide")
+            .unwrap();
+        decide["params"] = serde_json::json!([{ "name": "w", "sort": "Handler" }]);
+    });
+    assert_eq!(code, Some(2), "{stderr}");
+    assert!(
+        stderr.contains(
+            "transition Advances: traceStep_read and traceStep_decide take different parameters"
+        ),
+        "{stderr}"
+    );
+    let (code, stderr) = load_changed_ir("twice", |ir| {
+        ir["transitions"][0]["actions"] = serde_json::json!(["traceStep_read", "traceStep_read"]);
+    });
+    assert_eq!(code, Some(2), "{stderr}");
+    assert!(
+        stderr.contains("transition Advances names traceStep_read twice"),
+        "{stderr}"
+    );
+}
+
+#[test]
+fn a_command_given_a_behavior_with_alternatives_names_them() {
+    let path = fixtures().join("alternatives/trace.ideal");
+    let path = path.to_str().unwrap();
+    for args in [
+        vec!["witness-step", path, "traceStep", "ti = 1"],
+        vec!["branches", path, "traceStep"],
+        vec!["dead-code", path, "--instances", "traceStep"],
+    ] {
+        let (code, _, stderr) = run(&args);
+        assert_eq!(code, Some(2), "{args:?}: {stderr}");
+        assert!(
+            stderr
+                .contains("traceStep has alternatives traceStep_read, traceStep_decide; name one"),
+            "{args:?}: {stderr}"
+        );
+    }
+    let (code, stdout, stderr) = run(&["witness-step", path, "traceStep_read", "after(ti) = 1"]);
+    assert_eq!(code, Some(0), "{stderr}");
+    let report: Value = serde_json::from_str(&stdout).unwrap();
+    assert_eq!(report["verdict"], "reachable", "{report}");
+}
+
+#[test]
+fn alternatives_inside_an_instance_match_the_hand_split_model() {
+    let composed = fixtures().join("alternatives/composition/trace.ideal");
+    let split = fixtures().join("alternatives/composition/trace-expanded.ideal");
+    let without_transitions = |path: &Path| {
+        let (mut answers, mut unsupported) = verdicts(path);
+        answers.retain(|(question, ..)| !question.contains("FlipChanges"));
+        unsupported.retain(|line| !line.contains("FlipChanges"));
+        (answers, unsupported)
+    };
+    let found = without_transitions(&composed);
+    assert_eq!(found, without_transitions(&split));
+    let all = verdicts(&composed);
+    for checker in ["reference", "explicit", "rprob"] {
+        assert_eq!(
+            answer(&found, "TraceDone", checker),
+            ("reachable".into(), Some(3))
+        );
+        assert_eq!(verdict(&all, "fc_FlipChanges", checker), "holds");
+    }
+    // `strong fc.flip` is strong fairness of flip's two alternatives;
+    // without it the instance may never flip.
+    for checker in ["explicit", "rprob"] {
+        assert_eq!(verdict(&found, "Flipped", checker), "holds");
+    }
+    let unfair = [
+        variant(
+            "strong",
+            &["alternatives/composition/trace.ideal"],
+            "with { strong fc.flip } ",
+            "",
+        ),
+        variant(
+            "strong-split",
+            &["alternatives/composition/trace-expanded.ideal"],
+            "with { strong (fc_flip_fc_flipX | fc_flip_fc_flipY) } ",
+            "",
+        ),
+    ];
+    // The instance's component sits next to the copied root.
+    for paths in &unfair {
+        let directory = paths[0].parent().unwrap();
+        std::fs::copy(
+            fixtures().join("alternatives/composition/cap.ideal"),
+            directory.join("cap.ideal"),
+        )
+        .unwrap();
+    }
+    let found = without_transitions(&unfair[0][0]);
+    assert_eq!(found, without_transitions(&unfair[1][0]));
+    for checker in ["explicit", "rprob"] {
+        assert_eq!(verdict(&found, "Flipped", checker), "violated");
+    }
+}
+
+#[test]
+fn an_exported_behavior_with_alternatives_publishes_each_alternative() {
+    let manifest = fixtures().join("alternatives/dispatch.project.json");
+    let (code, stdout, stderr) = run(&[
+        "generate",
+        manifest.to_str().unwrap(),
+        "typescript-types",
+        "--public",
+    ]);
+    assert_eq!(code, Some(0), "{stderr}");
+    for kind in ["write_writeBlind", "write_writeCas", "write_writeAdd"] {
+        assert!(stdout.contains(&format!("kind: \"{kind}\"")), "{stdout}");
+    }
+    assert!(!stdout.contains("kind: \"write\""), "{stdout}");
+    assert!(!stdout.contains("kind: \"writeBlind\""), "{stdout}");
+}
+
+#[test]
+fn errors_name_instance_behaviors_as_written() {
+    let paths = variant(
+        "instance-names",
+        &["composition/trace.ideal"],
+        "includes fc.read(h) {",
+        "includes fc.read(ti) {",
+    );
+    let (code, _, stderr) = run(&[paths[0].to_str().unwrap()]);
+    assert_eq!(code, Some(2), "{stderr}");
+    assert!(
+        stderr.contains("traceRead: argument 1 of fc.read is Set[Nat], but h is Set[Handler]"),
+        "{stderr}"
+    );
 }

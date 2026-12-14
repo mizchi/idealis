@@ -2300,7 +2300,7 @@ impl Parser {
                 action.guards = self.block()?;
             }
             if self.peek() == "when" {
-                let alternatives = self.alternatives(&action.name)?;
+                let alternatives = self.alternatives()?;
                 self.locations
                     .alternatives
                     .insert(action.name.clone(), alternatives);
@@ -2368,7 +2368,7 @@ impl Parser {
     }
 
     /// `when { c } includes a(…) or when { d } includes b(…) …` (#275).
-    fn alternatives(&mut self, behavior: &str) -> Result<Vec<Alternative>, Error> {
+    fn alternatives(&mut self) -> Result<Vec<Alternative>, Error> {
         let mut alternatives = Vec::new();
         loop {
             let offset = self.offsets[self.position];
@@ -2384,11 +2384,6 @@ impl Parser {
                 break;
             }
             self.position += 1;
-        }
-        if alternatives.len() == 1 {
-            return Err(Error::kind(format!(
-                "{behavior} has one alternative; write its condition in guard and its includes after the parameters"
-            )));
         }
         Ok(alternatives)
     }
@@ -3435,13 +3430,15 @@ impl Checker<'_> {
     }
 
     /// Checks each argument of `includes target(…)` in `behavior` against
-    /// the parameter it replaces: one value of its type (#275). An unknown
-    /// target or a wrong count is reported by the expansion.
+    /// the parameter it replaces: one value of its type (#275). `header` is
+    /// an include after the parameters, checked before the own guard. An
+    /// unknown target or a wrong count is reported by the expansion.
     fn include_arguments(
         &self,
         behavior: &str,
         include: &mut Include,
         bound: &Bound,
+        header: bool,
     ) -> Result<(), Error> {
         let target = &include.behavior;
         let Some(params) = self
@@ -3468,8 +3465,15 @@ impl Checker<'_> {
                 )));
             }
             if !self.singular(argument, bound) {
+                let advice = if header {
+                    format!(
+                        "{behavior}'s own guard is checked after its includes, so check it with `some` in `when {{ … }} includes {target}(…)`"
+                    )
+                } else {
+                    "check it with `some` in the guard or the `when` condition".to_owned()
+                };
                 return Err(Error::kind(format!(
-                    "{behavior}: argument {position} of {target} needs one value of {sort}; check it with `some` in the guard or the condition"
+                    "{behavior}: argument {position} of {target} needs one value of {sort}; {advice}"
                 )));
             }
             crate::numeric::validate_binding(self.model, argument)?;
@@ -5977,11 +5981,10 @@ fn check_in(
             checker.fresh(param, &bound)?;
             bound.insert(param.clone(), sig.clone());
         }
-        for guard in &mut written.guards {
-            checker.guard(guard, &bound, true)?;
-        }
-        // Arguments and conditions read the state before the step, after
-        // the behavior's guard (#275).
+        // The included guards come before the behavior's own (#247), so the
+        // own guard cannot show that a header argument is one value; an
+        // alternative's arguments follow the shared guard and its condition
+        // (#275).
         for include in locations
             .includes
             .get_mut(&action.name)
@@ -5989,7 +5992,11 @@ fn check_in(
             .flatten()
         {
             locations.current.set(Some(include.offset));
-            checker.include_arguments(&action.name, include, &bound)?;
+            checker.include_arguments(&action.name, include, &bound, true)?;
+        }
+        locations.enter(&action.name);
+        for guard in &mut written.guards {
+            checker.guard(guard, &bound, true)?;
         }
         for alternative in locations
             .alternatives
@@ -6004,7 +6011,7 @@ fn check_in(
             }
             for include in &mut alternative.includes {
                 locations.current.set(Some(include.offset));
-                checker.include_arguments(&action.name, include, &bound)?;
+                checker.include_arguments(&action.name, include, &bound, false)?;
             }
         }
         locations.enter(&action.name);

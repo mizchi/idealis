@@ -1,0 +1,36 @@
+// A component whose flip behavior has alternatives (issue #275).
+export enum Handler = A | B
+export enum Mode = X | Y
+
+export model Cap {
+  var reads: set Handler
+  var decided: set Handler
+  var mode: one Mode
+  init { no reads, no decided, mode = X }
+
+  export behavior read(h: Handler) {
+    guard { h not in reads }
+    update { reads = reads + h }
+  }
+
+  export behavior decide(h: Handler) {
+    guard { h in reads, h not in decided }
+    update { decided = decided + h }
+  }
+
+  behavior flipX() {
+    update { mode = Y }
+  }
+
+  behavior flipY() {
+    update { mode = X }
+  }
+
+  export behavior flip() {
+    when { mode = X } includes flipX()
+    or when { mode = Y } includes flipY()
+  }
+
+  transition FlipChanges on flip { after(mode) != before(mode) }
+  invariant DecidedRead { decided in reads }
+}

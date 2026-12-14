@@ -284,15 +284,13 @@ fn an_argument_may_be_an_expression_of_one_value() {
     );
 }
 
-#[test]
-fn a_guard_that_checks_presence_makes_an_argument_one_value() {
-    let source = BASE.replace("var cursor: one Handler", "var cursor: lone Handler");
-    let including = source.replace(
-        "INCLUDING",
-        "behavior t() includes read(cursor) { guard { some cursor } }",
-    );
-    let expanded = source
-        .replace(
+/// BASE with `cursor` possibly empty, `read` removed when `expanded`.
+fn lone_cursor(including: &str, expanded: bool) -> String {
+    let mut source = BASE
+        .replace("var cursor: one Handler", "var cursor: lone Handler")
+        .replace("INCLUDING", including);
+    if expanded {
+        source = source.replace(
             "behavior read(h: Handler) {
   guard { h not in reads }
   update {
@@ -303,29 +301,98 @@ fn a_guard_that_checks_presence_makes_an_argument_one_value() {
 }
 ",
             "",
-        )
-        .replace(
-            "INCLUDING",
-            "behavior t() {
-  guard { cursor not in reads, some cursor }
+        );
+    }
+    source
+}
+
+fn rejected(source: &str) -> String {
+    match idealis_syntax::parse_diagnostic(source) {
+        Ok(_) => panic!("accepted:\n{source}"),
+        Err(diagnostic) => diagnostic.error.message,
+    }
+}
+
+// The included guards come before the behavior's own (#247), so only a
+// `when` condition, which comes before its includes, can show that an
+// argument is one value (#275 review).
+#[test]
+fn a_when_condition_that_checks_presence_makes_an_argument_one_value() {
+    let including = lone_cursor(
+        "behavior t() {
+  guard { ti < 2 }
+  when { some cursor } includes read(cursor)
+}",
+        false,
+    );
+    let expanded = lone_cursor(
+        "behavior t() {
+  guard { ti < 2, some cursor, cursor not in reads }
   update {
     reads = reads + cursor
     count = count + 1
   }
 }",
-        );
+        true,
+    );
     assert_eq!(
         format!("{:?}", parse(&including)),
         format!("{:?}", parse(&expanded))
     );
-    let unchecked = source.replace("INCLUDING", "behavior t() includes read(cursor) {}");
-    let message = match idealis_syntax::parse_diagnostic(&unchecked) {
-        Ok(_) => panic!("accepted"),
-        Err(diagnostic) => diagnostic.error.message,
-    };
+}
+
+#[test]
+fn the_own_guard_cannot_show_that_a_header_argument_is_one_value() {
+    for including in [
+        "behavior t() includes read(cursor) { guard { some cursor } }",
+        "behavior t() includes read(cursor) {}",
+    ] {
+        let message = rejected(&lone_cursor(including, false));
+        assert!(
+            message.contains(
+                "t: argument 1 of read needs one value of Handler; t's own guard is checked after its includes, so check it with `some` in `when { … } includes read(…)`"
+            ),
+            "{message}"
+        );
+    }
+}
+
+#[test]
+fn nested_includes_follow_the_same_order() {
+    // m passes its parameter on; t's own guard still comes after m's.
+    let message = rejected(&lone_cursor(
+        "behavior m(h: Handler) includes read(h) {}
+behavior t() includes m(cursor) { guard { some cursor } }",
+        false,
+    ));
     assert!(
-        message.contains("t: argument 1 of read needs one value of Handler"),
+        message.contains("t: argument 1 of m needs one value of Handler"),
         "{message}"
+    );
+    // A behavior whose one alternative checks presence can be included.
+    let including = lone_cursor(
+        "behavior m() {
+  when { some cursor } includes read(cursor)
+}
+behavior t() includes m() {
+  update { ti = ti + 1 }
+}",
+        false,
+    );
+    let expanded = lone_cursor(
+        "behavior t() {
+  guard { some cursor, cursor not in reads }
+  update {
+    reads = reads + cursor
+    count = count + 1
+    ti = ti + 1
+  }
+}",
+        true,
+    );
+    assert_eq!(
+        format!("{:?}", parse(&including)),
+        format!("{:?}", parse(&expanded))
     );
 }
 
@@ -399,12 +466,6 @@ fn alternatives_that_include_the_same_behavior_are_numbered() {
 #[test]
 fn alternatives_are_checked() {
     for (including, expected) in [
-        (
-            "behavior t() {
-  when { mode = On } includes read(A)
-}",
-            "t has one alternative; write its condition in guard and its includes after the parameters",
-        ),
         (
             "behavior t() {
   when { mode = missing } includes read(A)

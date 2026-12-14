@@ -291,6 +291,22 @@ impl Expander<'_> {
             self.done.insert(name.to_owned(), expanded);
             return Ok(());
         };
+        if let [alternative] = alternatives.as_slice() {
+            // One alternative is one step under the behavior's own name:
+            // its condition is a guard that comes before its includes.
+            let mut expanded = shared;
+            expanded
+                .action
+                .guards
+                .extend(alternative.condition.iter().cloned());
+            for include in &alternative.includes {
+                self.include(name, include, &mut expanded)?;
+            }
+            let expanded = self.finish(name, own, expanded, Some(alternative.offset))?;
+            self.visiting.pop();
+            self.done.insert(name.to_owned(), expanded);
+            return Ok(());
+        }
         let bases: Vec<String> = alternatives
             .iter()
             .map(|alternative| {
@@ -377,7 +393,11 @@ impl Expander<'_> {
         if self.visiting.iter().any(|open| open == target) {
             return Err(at(format!("{target} includes itself")));
         }
-        if self.alternatives.contains_key(target) {
+        if self
+            .alternatives
+            .get(target)
+            .is_some_and(|list| list.len() > 1)
+        {
             return Err(at(format!(
                 "{name} includes {target}, which has alternatives; include the behavior of one alternative"
             )));

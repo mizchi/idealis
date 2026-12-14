@@ -1255,7 +1255,6 @@ fn repeated_expressions(action: &Action) -> Vec<&Expr> {
             Expr::None | Expr::Literal(_) | Expr::Variant(_, None) => false,
             Expr::Call(..) => unreachable!("calls are removed by type checking"),
             Expr::At(..) => true,
-            Expr::Call(..) => unreachable!("calls are removed by type checking"),
             Expr::SetLiteral(values) | Expr::Record(_, values) | Expr::Sequence(_, values) => {
                 values
                     .iter()

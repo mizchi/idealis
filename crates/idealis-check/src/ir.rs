@@ -1220,6 +1220,37 @@ fn check_version(version: u32) -> Result<(), String> {
 }
 
 /// A checked model from the IR, through the Idealis type checker.
+/// The actions of one transition are the alternatives of one behavior
+/// (#275): each named once, all with the same parameters, which the
+/// transition's formula may read.
+fn transition_actions(ir: &Ir, check: &TransitionIr) -> Result<(), String> {
+    let params = |name: &str| {
+        ir.actions
+            .iter()
+            .find(|action| action.name == name)
+            .map(|action| &action.params)
+    };
+    let mut seen = std::collections::BTreeSet::new();
+    for name in &check.actions {
+        if !seen.insert(name) {
+            return Err(format!("transition {} names {name} twice", check.name));
+        }
+    }
+    if let [first, rest @ ..] = check.actions.as_slice() {
+        for other in rest {
+            if let (Some(a), Some(b)) = (params(first), params(other))
+                && a != b
+            {
+                return Err(format!(
+                    "transition {}: {first} and {other} take different parameters",
+                    check.name
+                ));
+            }
+        }
+    }
+    Ok(())
+}
+
 pub fn from_ir(ir: &Ir) -> Result<Model, String> {
     from_ir_checked(ir).map(idealis_model::CheckedModel::into_model)
 }
@@ -1383,6 +1414,7 @@ fn from_ir_checked(ir: &Ir) -> Result<idealis_model::CheckedModel, String> {
                         check.name
                     ));
                 }
+                transition_actions(ir, check)?;
                 Ok(idealis_model::TransitionCheck {
                     name: check.name.clone(),
                     actions: check.action.iter().chain(&check.actions).cloned().collect(),
