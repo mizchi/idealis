@@ -272,6 +272,7 @@ impl LiteralDomain<'_> {
                     && self.formula(condition)
             }
             Expr::SetLiteral(_) => unreachable!("set literals are removed by type checking"),
+            Expr::Call(..) => unreachable!("calls are removed by type checking"),
             Expr::Sum(_, _, domain, body) => self.expression(domain) && self.expression(body),
             Expr::Count(value)
             | Expr::Field(value, _)

@@ -120,3 +120,83 @@ fn a_var_initialised_from_a_pinned_rel_is_not_enumerated() {
     // The pin itself is still checked.
     assert!(init.contains("(r_target = r_base)"), "{init}");
 }
+
+/// A model whose `total` update reads one `select` through a `let` binding,
+/// `uses` times. The bindings are substituted before lowering.
+fn repeated(uses: usize) -> idealis_model::Model {
+    let total = vec!["#s"; uses].join(" + ");
+    let correction = (uses > 1).then(|| format!(" - {}", vec!["#s"; uses - 1].join(" - ")));
+    let source = format!(
+        "model Repeated
+enum Item = A | B | C | D
+rel weight: Item -> one Nat
+fact {{ A.weight = 1, B.weight = 2, C.weight = 3, D.weight = 4 }}
+var pub: set Item
+var total: one Nat
+init {{ no pub, total = 0 }}
+behavior publish(m: Item) {{
+  guard {{ m not in pub }}
+  update {{
+    let s = select(k: Item | k.weight < m.weight and k in pub)
+    pub = pub + m
+    total = {total}{correction}
+  }}
+}}
+invariant Bounded {{ total <= 3 }}
+scope Int = 0..8
+",
+        correction = correction.unwrap_or_default()
+    );
+    idealis_model::parse(&source).unwrap()
+}
+
+#[test]
+fn an_expression_an_update_repeats_is_evaluated_once() {
+    let once = explicit(&repeated(1), "Bounded");
+    let thrice = explicit(&repeated(3), "Bounded");
+    assert_eq!((once.status.as_str(), once.violated), ("complete", false));
+    assert_eq!(
+        (thrice.status.as_str(), thrice.violated),
+        ("complete", false)
+    );
+    assert_eq!(thrice.states, once.states);
+    // Substituted three times, the select cost about three times the work.
+    assert!(
+        thrice.work * 10 <= once.work * 13,
+        "three uses {} work, one use {}",
+        thrice.work,
+        once.work
+    );
+}
+
+#[test]
+fn an_expression_that_reads_a_bound_variable_is_not_shared() {
+    // `k.weight` repeats inside the select, but `k` is bound there.
+    let (source, _) = idealis_model::to_tla(&repeated(3), "Bounded").unwrap();
+    let action = source
+        .lines()
+        .skip_while(|line| !line.starts_with("a_publish"))
+        .take_while(|line| !line.starts_with("TypeOK"))
+        .collect::<Vec<_>>()
+        .join("\n");
+    assert!(action.contains("LET "), "{action}");
+    let definitions = action.split(" IN ").next().unwrap();
+    // `m.weight` is shared; `k.weight` stays inside the select.
+    assert!(
+        definitions
+            .lines()
+            .any(|line| line.contains(" == {t") && line.contains("{p_m}")),
+        "{definitions}"
+    );
+    assert!(
+        !definitions
+            .lines()
+            .any(|line| line.contains(" == {t") && line.contains("{v_k}")),
+        "{definitions}"
+    );
+    assert_eq!(
+        definitions.matches("{v_k \\in s_Item").count(),
+        1,
+        "{definitions}"
+    );
+}

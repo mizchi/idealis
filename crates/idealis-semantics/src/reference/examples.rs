@@ -431,7 +431,10 @@ impl<'m> Walker<'m, '_> {
                 self.expr(domain, phase);
                 self.scoped(var, |w| w.expr(body, phase));
             }
-            Expr::Record(_, items) | Expr::Sequence(_, items) | Expr::SetLiteral(items) => {
+            Expr::Record(_, items)
+            | Expr::Sequence(_, items)
+            | Expr::SetLiteral(items)
+            | Expr::Call(_, items) => {
                 items.iter().for_each(|item| self.expr(item, phase));
             }
             Expr::None | Expr::Literal(_) | Expr::Variant(_, None) => {}

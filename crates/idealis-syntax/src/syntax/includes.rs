@@ -381,9 +381,11 @@ impl Rename<'_> {
             Expr::Record(_, values) | Expr::Sequence(_, values) => {
                 values.iter_mut().try_for_each(|value| self.expr(value))
             }
-            // Type checking lowers set literals to unions before includes are
+            // Type checking lowers set literals and calls before includes are
             // expanded; substituting here keeps the walk total all the same.
-            Expr::SetLiteral(items) => items.iter_mut().try_for_each(|item| self.expr(item)),
+            Expr::SetLiteral(items) | Expr::Call(_, items) => {
+                items.iter_mut().try_for_each(|item| self.expr(item))
+            }
             Expr::Count(inner)
             | Expr::Tail(inner)
             | Expr::Keys(inner)

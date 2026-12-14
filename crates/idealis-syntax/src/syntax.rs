@@ -108,6 +108,10 @@ pub enum Expr {
     /// must be one value or atom, and the literal becomes their union.
     #[doc(hidden)]
     SetLiteral(Vec<Expr>),
+    /// `clamp(x, 0, 3)` as parsed (#266), removed by type checking: the
+    /// body of a `derive` with parameters, with the arguments in their place.
+    #[doc(hidden)]
+    Call(String, Vec<Expr>),
 }
 
 impl Expr {
@@ -482,7 +486,10 @@ impl Model {
                 fields.iter().all(closed)
             }
             Expr::Variant(_, payload) => payload.as_deref().is_none_or(closed),
-            Expr::If(..) | Expr::Select(..) | Expr::Sum(..) | Expr::At(..) => false,
+            // A call's body may read state.
+            Expr::If(..) | Expr::Select(..) | Expr::Sum(..) | Expr::At(..) | Expr::Call(..) => {
+                false
+            }
         }
     }
     /// The names of the check configurations, in source order.
@@ -1057,9 +1064,21 @@ struct Locations {
     /// `includes` clauses by including behavior (issue #247), expanded after
     /// type checking.
     includes: BTreeMap<String, Vec<Include>>,
+    /// The parameters of each `derive` with parameters (#266); the body is
+    /// among the model's derivations until type checking expands its calls.
+    operators: BTreeMap<String, Vec<OperatorParam>>,
     // The current source declaration, if checking a model read from text.
     current: Cell<Option<usize>>,
     operand_error: Cell<Option<usize>>,
+}
+
+/// A parameter of a `derive` with parameters (#266): one value of `sort`,
+/// or with `set`, any set of them.
+#[derive(Clone, Debug)]
+struct OperatorParam {
+    name: String,
+    sort: String,
+    set: bool,
 }
 
 /// `includes a(x, y)`: the behavior, its arguments, and the source offset.
@@ -1196,6 +1215,7 @@ impl Locations {
 }
 
 mod includes;
+mod operators;
 pub(crate) mod specification;
 pub(crate) mod vocabulary;
 
@@ -1215,6 +1235,8 @@ struct Parser {
     /// Declared records and their field names, for record literals.
     records: BTreeMap<String, Vec<String>>,
     newtypes: BTreeSet<String>,
+    /// Names of the `derive`s with parameters (#266): `name(` calls them.
+    operators: BTreeSet<String>,
     /// `config` blocks as written, checked after the whole model is read.
     configs: Vec<RawConfig>,
 }
@@ -1555,6 +1577,10 @@ impl Parser {
                 "derive" => {
                     self.position += 1;
                     let name = self.symbol_name()?;
+                    if self.peek() == "(" {
+                        let params = self.operator_params(&name)?;
+                        self.locations.operators.insert(name.clone(), params);
+                    }
                     self.expect("=")?;
                     let value = self.expression(0)?;
                     model.derivations.push((name, value));
@@ -2230,6 +2256,32 @@ impl Parser {
             }
             self.expect(")")?;
         }
+        Ok(params)
+    }
+
+    /// `(x: Int, s: set Slot)` after a derive's name (#266).
+    fn operator_params(&mut self, name: &str) -> Result<Vec<OperatorParam>, Error> {
+        self.expect("(")?;
+        if self.peek() == ")" {
+            return Err(Error::syntax(format!(
+                "derive {name}() has no parameters; write derive {name} = …"
+            )));
+        }
+        let mut params = Vec::new();
+        loop {
+            let param = self.symbol_name()?;
+            self.expect(":")?;
+            let set = self.take("set");
+            params.push(OperatorParam {
+                name: param,
+                sort: self.symbol_name()?,
+                set,
+            });
+            if !self.take(",") || self.peek() == ")" {
+                break;
+            }
+        }
+        self.expect(")")?;
         Ok(params)
     }
 
@@ -2945,7 +2997,19 @@ impl Parser {
             Expr::Literal(self.signed()?)
         } else {
             let name = self.name()?;
-            if self.take("[") {
+            if self.operators.contains(&name) && self.take("(") {
+                // Arguments are not update-branch sites: the body moves them.
+                let mut arguments = Vec::new();
+                while !self.take(")") {
+                    Self::chain(arguments.len() + 1)?;
+                    arguments.push(self.expression(0)?);
+                    if !self.take(",") {
+                        self.expect(")")?;
+                        break;
+                    }
+                }
+                Expr::Call(name, arguments)
+            } else if self.take("[") {
                 let mut items = Vec::new();
                 if !self.take("]") {
                     loop {
@@ -3095,6 +3159,8 @@ enum BindingSite {
     Update,
     Transition,
     Derivation,
+    /// The arguments of a call, bound to the parameters of its derive (#266).
+    Argument,
 }
 
 impl BindingSite {
@@ -3102,7 +3168,7 @@ impl BindingSite {
         match self {
             Self::Update => "expanded update bindings exceed the declaration size limit",
             Self::Transition => "expanded transition bindings exceed the declaration size limit",
-            Self::Derivation => "expanded derivations exceed the model size limit",
+            Self::Derivation | Self::Argument => "expanded derivations exceed the model size limit",
         }
     }
 }
@@ -3141,6 +3207,9 @@ struct Checker<'a> {
     singletons: Vec<Expr>,
     local_bindings: Option<(BindingScope<'a>, BindingSite)>,
     derived_bindings: Option<BindingScope<'a>>,
+    /// The `derive`s with parameters checked so far (#266), and the budget
+    /// their expansions share with the other derivations.
+    operators: Option<(&'a BTreeMap<String, operators::Operator>, &'a Cell<usize>)>,
     // Set only while checking an already resolved expression expanded at a use site.
     expanded_binders: Option<BTreeMap<String, String>>,
     read_location: Option<ReadLocation<'a>>,
@@ -3243,7 +3312,94 @@ impl Checker<'_> {
             let no = self.expecting(no, expected, bound, vars)?;
             return self.same(yes, no, "conditional branches");
         }
+        if matches!(expression, Expr::Call(..)) {
+            return self.call(expression, expected, bound, vars);
+        }
         self.expression(expression, bound, vars)
+    }
+
+    /// Replaces `name(arguments)` with the body of the derive `name`, each
+    /// parameter bound to its checked argument (#266). The body sees only
+    /// its parameters and the model's names, never the caller's.
+    fn call(
+        &self,
+        expression: &mut Expr,
+        expected: &Type,
+        bound: &Bound,
+        vars: bool,
+    ) -> Result<Type, Error> {
+        let Expr::Call(name, arguments) = expression else {
+            unreachable!("only a call is expanded")
+        };
+        let Some((operator, remaining)) = self
+            .operators
+            .and_then(|(operators, remaining)| Some((operators.get(name.as_str())?, remaining)))
+        else {
+            return Err(Error::kind(format!(
+                "{name}: a derive with parameters cannot be called here"
+            )));
+        };
+        if arguments.len() != operator.params.len() {
+            let count = operator.params.len();
+            return Err(Error::kind(format!(
+                "{name} takes {count} argument{}, got {}",
+                if count == 1 { "" } else { "s" },
+                arguments.len()
+            )));
+        }
+        let binders = operators::Names::of(&operator.body).binders;
+        let mut values = BTreeMap::new();
+        for (index, (argument, param)) in arguments.iter_mut().zip(&operator.params).enumerate() {
+            let position = index + 1;
+            let wanted = Type::Set(param.sort.clone());
+            let found = self.expecting(argument, &wanted, bound, vars)?;
+            if !self.fits(&found, &wanted) {
+                return Err(Error::kind(format!(
+                    "{name}: argument {position} is {}, but {} is {}",
+                    found.describe(),
+                    param.name,
+                    wanted.describe()
+                )));
+            }
+            if !param.set && !self.singular(argument, bound) {
+                return Err(Error::kind(format!(
+                    "{name}: argument {position} needs one value of {}; declare {}: set {} to pass a set",
+                    param.sort, param.name, param.sort
+                )));
+            }
+            if let Some(binder) = operators::Names::of(argument)
+                .free
+                .intersection(&binders)
+                .next()
+            {
+                return Err(Error::kind(format!(
+                    "{name} binds {binder}, which argument {position} reads; rename one"
+                )));
+            }
+            let nodes = binding_value_nodes(argument, "derivation")?;
+            values.insert(
+                param.name.clone(),
+                BindingValue {
+                    expression: argument.clone(),
+                    nodes,
+                },
+            );
+        }
+        remaining.set(
+            remaining
+                .get()
+                .checked_sub(operator.nodes)
+                .ok_or_else(|| Error::syntax(BindingSite::Derivation.expansion_limit()))?,
+        );
+        let mut body = operator.body.clone();
+        let found = Checker {
+            local_bindings: Some(((&values, remaining), BindingSite::Argument)),
+            expanded_binders: Some(BTreeMap::new()),
+            ..self.clone()
+        }
+        .expecting(&mut body, expected, bound, vars)?;
+        *expression = body;
+        Ok(found)
     }
 
     fn binding(&self, name: &str) -> Option<(&BindingValue, &Cell<usize>, BindingSite)> {
@@ -3608,6 +3764,7 @@ impl Checker<'_> {
                 Type::Set(sort.clone())
             }
             Expr::SetLiteral(_) => return self.set_literal(expression, &Type::Any, bound, vars),
+            Expr::Call(..) => return self.call(expression, &Type::Any, bound, vars),
             Expr::Sum(variable, sort, domain, body) => {
                 let Type::Set(carrier) = self.expression(domain, bound, vars)? else {
                     return Err(Error::kind("sum ranges over a sort or a set of atoms"));
@@ -3894,6 +4051,13 @@ impl Checker<'_> {
                         location.record(name);
                     }
                     Self::shape(&relation.shape)
+                } else if self
+                    .operators
+                    .is_some_and(|(operators, _)| operators.contains_key(name.as_str()))
+                {
+                    return Err(Error::kind(format!(
+                        "{name} is a derive with parameters; call it as {name}(…)"
+                    )));
                 } else {
                     return Err(Error::kind(format!("unknown name {name}")));
                 }
@@ -4061,6 +4225,18 @@ impl Checker<'_> {
                 self.same(left, right, "comparison")?;
             }
             Formula::Ints(_, left, right) => {
+                // A literal argument compared in place of its parameter reads
+                // as the literal written there, so the checked model is the
+                // one written out by hand (#266).
+                for int in [&mut *left, &mut *right] {
+                    if let Int::Value(Expr::Name(name)) | Int::LocatedValue(Expr::Name(name), _) =
+                        int
+                        && let Some((value, _, BindingSite::Argument)) = self.binding(name)
+                        && let Expr::Literal(literal) = value.expression
+                    {
+                        *int = Int::Literal(literal);
+                    }
+                }
                 let counts = matches!(left, Int::Count(_)) || matches!(right, Int::Count(_));
                 for int in [left, right] {
                     match int {
@@ -4374,12 +4550,14 @@ pub(crate) fn parse(
         nodes: 0,
         records: BTreeMap::new(),
         newtypes: BTreeSet::new(),
+        operators: BTreeSet::new(),
         configs: Vec::new(),
     };
     // A record literal may name a record declared later in the text, such
     // as one from a file that the composition places after its importer
     // (plan 0166).
     (parser.records, parser.newtypes) = declared_records(&parser.tokens);
+    parser.operators = declared_operators(&parser.tokens);
     let mut model = parser.model().map_err(|error| ParseDiagnostic {
         error,
         offset: Some(
@@ -4778,6 +4956,23 @@ fn check_config(model: &Model, config: &PreparedConfig) -> Result<Config, ParseD
 /// newtypes. The parser reads a record literal only for a known record name;
 /// collecting them before parsing lets a literal come before its declaration.
 /// Malformed declarations are skipped here and reported by the parser.
+/// The names of the `derive`s with parameters (#266), wherever they are
+/// declared, so that a call before the declaration still reads as one.
+fn declared_operators(tokens: &[String]) -> BTreeSet<String> {
+    let token = |index: usize| tokens.get(index).map_or("", String::as_str);
+    let mut operators = BTreeSet::new();
+    for (index, keyword) in tokens.iter().enumerate() {
+        if keyword != "derive" {
+            continue;
+        }
+        let name = index + 1 + usize::from(token(index + 1) == "#");
+        if token(name + 1) == "(" && !KEYWORDS.contains(&token(name)) {
+            operators.insert(token(name).to_owned());
+        }
+    }
+    operators
+}
+
 fn declared_records(tokens: &[String]) -> (BTreeMap<String, Vec<String>>, BTreeSet<String>) {
     let mut records = BTreeMap::new();
     let mut newtypes = BTreeSet::new();
@@ -4862,6 +5057,7 @@ pub fn transition_predicate(
             .filter(|record| record.data == Some(DataKind::Newtype))
             .map(|record| record.name.clone())
             .collect(),
+        operators: BTreeSet::new(),
         configs: Vec::new(),
     };
     if let Some(internal) = model
@@ -4916,6 +5112,7 @@ pub fn transition_predicate(
         singletons: Vec::new(),
         local_bindings: None,
         derived_bindings: Some((&derived, &remaining)),
+        operators: None,
         expanded_binders: None,
         read_location: None,
         operand_error: &parser.locations.operand_error,
@@ -4964,7 +5161,7 @@ fn inspect_expression(
             inspect_expression(left, nodes, depth + 1, names)?;
             inspect_expression(right, nodes, depth + 1, names)?;
         }
-        Expr::Sequence(_, items) | Expr::SetLiteral(items) => {
+        Expr::Sequence(_, items) | Expr::SetLiteral(items) | Expr::Call(_, items) => {
             for item in items {
                 inspect_expression(item, nodes, depth + 1, names)?;
             }
@@ -5487,6 +5684,7 @@ fn check_in(
         singletons: Vec::new(),
         local_bindings: None,
         derived_bindings: None,
+        operators: None,
         expanded_binders: None,
         read_location: state_reads.map(|reads| ReadLocation {
             offset: &locations.current,
@@ -5496,12 +5694,59 @@ fn check_in(
         shared,
     };
     let none = Bound::new();
+    let mut callable = BTreeMap::new();
     for (name, mut expression) in definitions {
         locations.enter(&name);
+        // Calls reach only derives declared earlier, so none is recursive.
+        for callee in operators::Names::of(&expression).calls {
+            if callee == name {
+                return Err(Error::kind(format!(
+                    "derive {name} calls itself; a derive cannot be recursive"
+                )));
+            }
+            if !callable.contains_key(&callee) {
+                return Err(Error::kind(format!(
+                    "derive {name} calls {callee}, which is declared after it; declare {callee} first"
+                )));
+            }
+        }
         let scoped = Checker {
             derived_bindings: Some((&derived, &remaining)),
+            operators: Some((&callable, &remaining)),
             ..checker.clone()
         };
+        if let Some(params) = locations.operators.remove(&name) {
+            let mut bound = Bound::new();
+            for param in &params {
+                if !scoped.sigs.contains(param.sort.as_str()) {
+                    return Err(Error::kind(format!(
+                        "{name}: unknown sort {} for {}",
+                        param.sort, param.name
+                    )));
+                }
+                if numeric_sort(&param.sort) && model.scope.ints.is_none() {
+                    return Err(Error::kind(format!(
+                        "{name}: {}: {} needs a scope Int = lo..hi",
+                        param.name, param.sort
+                    )));
+                }
+                scoped.fresh(&param.name, &bound)?;
+                bound.insert(param.name.clone(), param.sort.clone());
+            }
+            // Checked once here so that a body reads no name of a caller;
+            // each call checks it again with the arguments.
+            scoped.expression(&mut expression.clone(), &bound, true)?;
+            let nodes = binding_value_nodes(&expression, "derivation")?;
+            callable.insert(
+                name,
+                operators::Operator {
+                    params,
+                    body: expression,
+                    nodes,
+                },
+            );
+            continue;
+        }
         scoped.expression(&mut expression, &none, true)?;
         let nodes = binding_value_nodes(&expression, "derivation")?;
         crate::numeric::validate_binding(model, &expression)?;
@@ -5510,6 +5755,9 @@ fn check_in(
     }
     if !derived.is_empty() {
         checker.derived_bindings = Some((&derived, &remaining));
+    }
+    if !callable.is_empty() {
+        checker.operators = Some((&callable, &remaining));
     }
     for (index, fact) in target.facts.iter_mut().enumerate() {
         locations.current.set(locations.facts.get(index).copied());
