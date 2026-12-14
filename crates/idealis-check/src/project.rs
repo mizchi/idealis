@@ -207,20 +207,7 @@ impl Written {
     /// instance's `east_head` is `east.head`. A name that a file outside
     /// the instances writes itself is kept.
     pub fn name(&self, name: &str) -> String {
-        let fragments = &self.source.fragments;
-        fragments
-            .iter()
-            .filter_map(|fragment| fragment.instance.as_ref())
-            .find_map(|instance| {
-                let rest = name
-                    .strip_prefix(instance.namespace.as_str())?
-                    .strip_prefix('_')?;
-                let written = fragments.iter().any(|fragment| {
-                    fragment.instance.is_none() && fragment.original.contains(name)
-                });
-                (!rest.is_empty() && !written).then(|| format!("{}.{rest}", instance.namespace))
-            })
-            .unwrap_or_else(|| name.to_owned())
+        self.source.source_names(name)
     }
 }
 
@@ -577,17 +564,41 @@ pub fn load_public_binding_source(
     path: &str,
 ) -> Result<(idealis_model::Model, BTreeSet<String>), String> {
     let source = read_source(path)?;
-    let model = source.model(path)?;
+    let located = source.located_model(path)?;
+    let model = located.model.into_model();
     let exports = source
         .exports
         .ok_or_else(|| format!("{path}: public bindings require a manifest with exports"))?;
     // The model check rejected unknown exports; a missing one is a behavior
-    // that another behavior includes, which is not a step (issue #247).
+    // that another behavior includes, which is not a step (issue #247). A
+    // behavior with alternatives (#275) exports each of its actions.
     let exports = exports
         .into_iter()
+        .flat_map(|name| {
+            located
+                .alternatives
+                .get(&name)
+                .cloned()
+                .unwrap_or_else(|| vec![name])
+        })
         .filter(|name| model.actions.iter().any(|action| action.name == *name))
         .collect();
     Ok((model, exports))
+}
+
+/// For a behavior with `when … includes` alternatives (#275), which is not
+/// a step itself, the message that names its alternatives' actions.
+pub fn alternatives_message(path: &str, action: &str) -> Option<String> {
+    if path.ends_with(".json") && !is_manifest(path) {
+        return None;
+    }
+    let source = read_source(path).ok()?;
+    let located = source.located_model_with_configs(path).ok()?;
+    let alternatives = located.alternatives.get(action)?;
+    Some(format!(
+        "{action} has alternatives {}; name one",
+        alternatives.join(", ")
+    ))
 }
 
 pub(crate) fn load_update_branches(
@@ -660,6 +671,49 @@ impl Fragment {
 }
 
 impl Source {
+    /// Writes an instance declaration's internal name `fc_read` in a
+    /// message as the source names it, `fc.read`. A name that a source
+    /// outside the instances writes itself is kept.
+    fn source_names(&self, message: &str) -> String {
+        let namespaces: BTreeSet<&str> = self
+            .fragments
+            .iter()
+            .filter_map(|fragment| fragment.instance.as_ref())
+            .map(|instance| instance.namespace.as_str())
+            .collect();
+        if namespaces.is_empty() {
+            return message.to_owned();
+        }
+        let written = |name: &str| {
+            self.fragments
+                .iter()
+                .filter(|fragment| fragment.instance.is_none())
+                .any(|fragment| fragment.original.contains(name))
+        };
+        let rename = |word: &str| {
+            namespaces
+                .iter()
+                .find_map(|namespace| {
+                    let rest = word.strip_prefix(namespace)?.strip_prefix('_')?;
+                    (!rest.is_empty() && !written(word)).then(|| format!("{namespace}.{rest}"))
+                })
+                .unwrap_or_else(|| word.to_owned())
+        };
+        let mut out = String::with_capacity(message.len());
+        let mut word = String::new();
+        for character in message.chars() {
+            if character.is_alphanumeric() || character == '_' {
+                word.push(character);
+            } else {
+                out.push_str(&rename(&word));
+                word.clear();
+                out.push(character);
+            }
+        }
+        out.push_str(&rename(&word));
+        out
+    }
+
     fn append(
         &mut self,
         path: PathBuf,
@@ -791,7 +845,10 @@ impl Source {
             let location = diagnostic
                 .offset
                 .map_or_else(|| path.to_owned(), |offset| self.position(offset));
-            format!("{location}: {}", diagnostic.error)
+            format!(
+                "{location}: {}",
+                self.source_names(&diagnostic.error.to_string())
+            )
         })?;
         if let Some(name) = selected_model()
             && located.model.name != name
@@ -850,6 +907,7 @@ impl Source {
                     return Err(format!("{path}: duplicate export {name}"));
                 }
                 if !located.included.contains(name)
+                    && !located.alternatives.contains_key(name)
                     && !located
                         .model
                         .actions

@@ -67,6 +67,18 @@ fn main() {
                             "violated"
                         },
                     ),
+                    idealis_model::CheckKind::Deadlock => (
+                        format!(
+                            "Does every reachable state enable an action or satisfy {}, for every allowed value of the constants?",
+                            check.name
+                        ),
+                        "holds | violated | empty (no initial state exists)",
+                        if matches!(verdict.outcome, Outcome::Holds) {
+                            "holds"
+                        } else {
+                            "violated"
+                        },
+                    ),
                     idealis_model::CheckKind::Reachable => (
                         format!(
                             "Is a state satisfying {} reachable, for some allowed value of the constants?",

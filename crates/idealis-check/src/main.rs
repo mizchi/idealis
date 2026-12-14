@@ -68,6 +68,7 @@ const COMMANDS: &[&str] = &[
 const CONFIG_COMMANDS: &[&str] = &[
     "capabilities",
     "dead-code",
+    "deadlock",
     "witness",
     "witness-step",
     "generate",
@@ -317,7 +318,7 @@ fn main() {
     if let Some((command, args)) = arguments.split_first()
         && command == "deadlock"
     {
-        deadlock(args);
+        deadlock(args, config);
         return;
     }
     if let Some((command, args)) = arguments.split_first()
@@ -345,6 +346,7 @@ fn main() {
         let [path, action, flags @ ..] = args else {
             usage()
         };
+        refuse_alternatives(path, action);
         let limits = search_limits(flags, Some("--branch-map"));
         let report = idealis_check::conform::update_branch_report_with_map(
             path,
@@ -372,6 +374,9 @@ fn main() {
             }
             _ => usage(),
         };
+        if predicate.is_some() {
+            refuse_alternatives(path, target);
+        }
         let limits = search_limits(flags, predicate.is_none().then_some("--checker"));
         if limits.selected.is_some_and(|checker| checker != "rprob") {
             fail("witness --checker accepts rprob");
@@ -1071,13 +1076,13 @@ fn parse_search_limits<'a>(
     limits
 }
 
-fn deadlock(args: &[String]) {
+fn deadlock(args: &[String], config: Option<&str>) {
     let Some((path, flags)) = args.split_first() else {
         usage();
     };
     use idealis_model::reference::DeadlockMode;
     let limits = parse_search_limits(flags, Some("--unless"), Some("--ignore-stutter"));
-    let (model, omitted) = load_model(path);
+    let (model, omitted) = load_model_config(path, config);
     if !omitted.is_empty() {
         fail("deadlock requires a complete model; the IR has adapter omissions");
     }
@@ -1101,12 +1106,23 @@ fn deadlock(args: &[String]) {
     }
 }
 
+/// A behavior with alternatives (#275) is not a step; a command that takes
+/// a step's name says which alternatives to name instead.
+fn refuse_alternatives(path: &str, action: &str) {
+    if let Some(message) = idealis_check::project::alternatives_message(path, action) {
+        fail(&message);
+    }
+}
+
 fn dead_code(args: &[String], config: Option<&str>) {
     use idealis_model::reference::Outcome;
     let Some((path, flags)) = args.split_first() else {
         usage();
     };
     let limits = search_limits(flags, Some("--instances"));
+    if let Some(action) = limits.selected {
+        refuse_alternatives(path, action);
+    }
     let budget = limits.budget();
     let (model, omitted) = load_model_config(path, config);
     if !omitted.is_empty() {
@@ -1187,7 +1203,7 @@ const USAGE: &str = "Usage:
   idealis-check contracts <model.project.json> [--max-states N] [--max-arguments N]
   idealis-check dead-code <model> [--instances ACTION] [--max-states N] [--max-arguments N] [--config NAME]
   idealis-check coverage <model> [--instances] [--branch-map PATH] [--max-states N] [--max-arguments N]
-  idealis-check deadlock <model> [--unless REACHABLE] [--ignore-stutter] [--max-states N] [--max-arguments N]
+  idealis-check deadlock <model> [--unless REACHABLE] [--ignore-stutter] [--max-states N] [--max-arguments N] [--config NAME]
   idealis-check branches <model> <action> [--branch-map PATH] [--max-states N] [--max-arguments N]
   idealis-check witness <model> <question> [--checker rprob] [--max-states N] [--max-arguments N] [--config NAME]
   idealis-check witness-step <model> <action> <predicate> [--max-states N] [--max-arguments N] [--config NAME]
@@ -1211,7 +1227,7 @@ const USAGE: &str = "Usage:
 Model inputs: .ideal source (.model also accepted), .project.json project (.rmodel.json also accepted),
               or JSON IR (except for generate).
 Configs: a model with config blocks is checked in every config; --config NAME selects one. capabilities,
-         witness, witness-step, dead-code, generate, validate and observation-pair need --config for such a model; other commands refuse it.
+         witness, witness-step, dead-code, deadlock, generate, validate and observation-pair need --config for such a model; other commands refuse it.
 Models: a file with several model blocks is checked model by model, and each report names its model; --model NAME
         selects one. With several models, --config and --question need --model, and the other commands that read
         a model need it too. text-lint, spec-*, traceability, law-check, component, checker-verify and record-itf

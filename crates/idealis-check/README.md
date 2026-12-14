@@ -677,6 +677,19 @@ elsewhere, it still returns that witness with `complete: false`.
 This also applies with `--ignore-stutter`: a scope exit or malformed
 successor prevents a stall verdict at its source state.
 
+A model can declare the same question as a property, which every config
+checks like an invariant:
+
+```ideal
+deadlock TraceStuck unless { ti = 2 }
+```
+
+Its `violated` is the command's `reachable`, and its `holds` is
+`unreachable`. The reference, explicit and rprob checkers answer it; SAT
+reports it unsupported. `witness MODEL TraceStuck` returns the path. For a
+model with configs, pass `--config NAME` to `deadlock` or `witness`.
+`--ignore-stutter` exists only on the command.
+
 ## Check whether a data type has values
 
 ```sh

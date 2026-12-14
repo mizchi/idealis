@@ -769,6 +769,15 @@ impl<'m> Compiler<'m> {
         };
         for name in &model.sigs {
             let atoms = compiler.allocate(model.scope.sizes[name])?;
+            // Named members are the sig's first atoms (#276).
+            if let Some(members) = model.sig_members.get(name) {
+                compiler.members.extend(
+                    members
+                        .iter()
+                        .map(String::as_str)
+                        .zip(atoms.iter().copied()),
+                );
+            }
             compiler.sorts.insert(name, atoms);
         }
         for (name, members) in &model.enums {
@@ -3633,7 +3642,7 @@ fn lower_impl<'a, const TRACE: bool>(
             .transitions
             .iter()
             .enumerate()
-            .filter(|(_, check)| check.action.as_ref() == Some(&action.name))
+            .filter(|(_, check)| check.actions.contains(&action.name))
             .map(|(index, check)| (index, &check.formula))
             .collect();
         if search_arguments {
@@ -3671,6 +3680,7 @@ fn lower_impl<'a, const TRACE: bool>(
         checks.push(Check {
             name: check.name.clone(),
             expects_true: check.kind == idealis_syntax::CheckKind::Reachable,
+            deadlock: check.kind == idealis_syntax::CheckKind::Deadlock,
             predicate: compiler.predicate(&check.formula, &scope, false)?,
         });
     }
@@ -3683,7 +3693,7 @@ fn lower_impl<'a, const TRACE: bool>(
         .transitions
         .iter()
         .enumerate()
-        .filter(|(_, check)| check.action.is_none())
+        .filter(|(_, check)| check.actions.is_empty())
         .map(|(index, check)| Ok((index, compiler.predicate(&check.formula, &scope, false)?)))
         .collect::<Result<_, Unsupported>>()?;
     let init = compiler.conjunction(&model.init, &scope, false)?;

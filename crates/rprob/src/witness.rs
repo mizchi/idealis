@@ -128,7 +128,7 @@ impl Layout<'_> {
         let mut atoms: Vec<_> = model
             .sigs
             .iter()
-            .flat_map(|sig| (0..model.scope.sizes[sig]).map(move |index| format!("{sig}{index}")))
+            .flat_map(|sig| model.sig_atom_names(sig))
             .chain(
                 model
                     .enums

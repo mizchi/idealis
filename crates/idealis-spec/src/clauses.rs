@@ -83,6 +83,8 @@ pub(crate) enum ClaimKind {
     Invariant,
     Reachable,
     Transition,
+    /// A `deadlock` property; its formula is the `unless` condition.
+    Deadlock,
 }
 
 impl ClaimKind {
@@ -91,13 +93,16 @@ impl ClaimKind {
             Self::Invariant => "Invariant",
             Self::Reachable => "Reachable",
             Self::Transition => "Transition",
+            Self::Deadlock => "Deadlock",
         }
     }
 
     pub(crate) fn accepts(self, expectation: &str) -> bool {
         match self {
             Self::Reachable => matches!(expectation, "reachable" | "unreachable"),
-            Self::Invariant | Self::Transition => matches!(expectation, "holds" | "violated"),
+            Self::Invariant | Self::Transition | Self::Deadlock => {
+                matches!(expectation, "holds" | "violated")
+            }
         }
     }
 }
@@ -110,6 +115,7 @@ pub(crate) fn lookup_check<'m>(
         let kind = match check.kind {
             idealis_syntax::CheckKind::Invariant => ClaimKind::Invariant,
             idealis_syntax::CheckKind::Reachable => ClaimKind::Reachable,
+            idealis_syntax::CheckKind::Deadlock => ClaimKind::Deadlock,
         };
         return Some((kind, &check.formula));
     }

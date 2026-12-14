@@ -1,0 +1,47 @@
+// trace.ideal split by hand: one behavior per alternative, each with the
+// shared guard, its condition, the included guard and update with the
+// handler written out, and the shared update.
+model TraceSteps
+enum Handler = A | B
+enum Kind = Read | Decide
+record Event { kind: Kind, handler: Handler }
+sequence Trace = Event, max = 3
+var trace: one Trace
+var reads: set Handler
+var decided: set Handler
+var ti: one Nat
+init {
+  trace = Trace[Event { kind: Read, handler: A }, Event { kind: Decide, handler: A }, Event { kind: Read, handler: B }]
+  no reads, no decided, ti = 0
+}
+
+behavior traceStep_read() {
+  guard {
+    some at(trace, ti)
+    at(trace, ti).kind = Read
+    at(trace, ti).handler not in reads
+  }
+  update {
+    reads = reads + at(trace, ti).handler
+    ti = ti + 1
+  }
+}
+
+behavior traceStep_decide() {
+  guard {
+    some at(trace, ti)
+    at(trace, ti).kind = Decide
+    at(trace, ti).handler in reads
+    at(trace, ti).handler not in decided
+  }
+  update {
+    decided = decided + at(trace, ti).handler
+    ti = ti + 1
+  }
+}
+
+transition AdvancesRead on traceStep_read { after(ti) = before(ti) + 1 }
+transition AdvancesDecide on traceStep_decide { after(ti) = before(ti) + 1 }
+reachable TraceDone { ti = 3 }
+invariant DecidedWereRead { decided in reads }
+scope Int = 0..3
