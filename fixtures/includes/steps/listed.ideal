@@ -1,0 +1,18 @@
+// `steps atomicStep`: atomicStep stays a step of its own, and read runs only
+// through traceRead (issue #270).
+model TraceLog
+import { Log, Handler } from "./log.ideal"
+
+instance fc = Log steps atomicStep
+
+var ti: one Nat
+init { ti = 0 }
+
+behavior traceRead(h: Handler) includes fc.read(h) {
+  guard { ti = 0 implies h = A, ti < 1 }
+  update { ti = ti + 1 }
+}
+
+reachable TraceDone { ti = 1 }
+reachable Opened { some fc.opened }
+scope Int = 0..2

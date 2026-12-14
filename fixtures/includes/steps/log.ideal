@@ -1,0 +1,18 @@
+// A component whose read takes a handler that an earlier step opened.
+export enum Handler = A | B
+
+export model Log {
+  var opened: set Handler
+  var reads: set Handler
+  init { no opened, no reads }
+
+  export behavior atomicStep(h: Handler) {
+    guard { h not in opened }
+    update { opened = opened + h }
+  }
+
+  export behavior read(h: Handler) {
+    guard { h in opened, h not in reads }
+    update { reads = reads + h }
+  }
+}
