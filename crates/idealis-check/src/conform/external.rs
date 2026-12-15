@@ -42,10 +42,15 @@ pub fn request(
 }
 
 fn select_question(model: &idealis_model::Model, name: &str) -> Result<Question, String> {
-    questions(model)
+    let question = questions(model)
         .into_iter()
         .find(|question| question.name == name)
-        .ok_or_else(|| format!("no question named {name}"))
+        .ok_or_else(|| format!("no question named {name}"))?;
+    // #283: a skipped question has no answer for an external checker to give.
+    match model.skipped(name) {
+        Some(reason) => Err(format!("{name} is not checked: {reason}")),
+        None => Ok(question),
+    }
 }
 
 #[derive(Deserialize)]

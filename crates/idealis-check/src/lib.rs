@@ -38,6 +38,8 @@ pub enum Coverage {
     /// (issue #284): SAT's trace bound, or the depth bound a complete
     /// checker falls back to when its search does not finish (issue #246).
     Bounded { steps: usize },
+    /// Nothing: the question was skipped, not checked (#283).
+    None,
 }
 
 /// Whether a checker answers a question, and how far.
@@ -60,6 +62,9 @@ pub enum Verdict {
     Unknown,
     /// The checker failed; never read as any other verdict.
     Error,
+    /// The config the model was lowered from does not select the question
+    /// (#283). Not an answer: never a pass, a failure or a definite result.
+    Skipped,
 }
 
 impl Verdict {
@@ -72,6 +77,7 @@ impl Verdict {
             Self::Empty => "empty",
             Self::Unknown => "unknown",
             Self::Error => "error",
+            Self::Skipped => "skipped",
         }
     }
 }
@@ -176,7 +182,7 @@ impl Answer {
             Verdict::Holds | Verdict::Unreachable | Verdict::Empty => {
                 self.coverage == Coverage::Complete
             }
-            Verdict::Unknown | Verdict::Error => false,
+            Verdict::Unknown | Verdict::Error | Verdict::Skipped => false,
         }
     }
 }
@@ -260,6 +266,8 @@ pub enum Error {
     DuplicateChecker(&'static str),
     /// No checker answers the question; each one's reason.
     Unsupported(String, Vec<(&'static str, String)>),
+    /// No checker answers the question, which the config also skips (#283).
+    UnsupportedSkipped(String, Vec<(&'static str, String)>, String),
 }
 
 impl std::fmt::Display for Error {
@@ -274,6 +282,10 @@ impl std::fmt::Display for Error {
                     write!(f, " {checker}: {reason};")?;
                 }
                 Ok(())
+            }
+            Error::UnsupportedSkipped(name, reasons, skipped) => {
+                write!(f, "{}", Error::Unsupported(name.clone(), reasons.clone()))?;
+                write!(f, " {name} is also {skipped}")
             }
         }
     }
@@ -342,6 +354,9 @@ pub fn check_with(
         ],
         _ => registered.to_vec(),
     };
+    // #283: properties the config skips take no part in support or search.
+    let asked = model.asking(&question.name);
+    let model = &asked;
     let mut reasons = Vec::new();
     let mut supported = Vec::new();
     for checker in candidates {
@@ -350,8 +365,16 @@ pub fn check_with(
             Support::No(reason) => reasons.push((checker.name(), reason)),
         }
     }
+    let skip = model.skipped(&question.name);
     if supported.is_empty() {
-        return Err(Error::Unsupported(question.name, reasons));
+        // #283: skipping a question does not hide that no checker answers it.
+        return Err(match skip {
+            Some(reason) => Error::UnsupportedSkipped(question.name, reasons, reason),
+            None => Error::Unsupported(question.name, reasons),
+        });
+    }
+    if let Some(reason) = skip {
+        return Ok(skipped(question, selection, supported, reasons, reason));
     }
     let chosen = match selection {
         Selection::Auto => {
@@ -384,6 +407,63 @@ pub fn check_with(
             .map(|(checker, reason)| UnsupportedChecker { checker, reason })
             .collect(),
     })
+}
+
+/// The report for a question the model skips (#283): one `skipped` answer
+/// from each checker the selection would have asked, without running any.
+/// The checkers that cannot answer it stay unsupported, as in a config that
+/// checks it.
+fn skipped(
+    question: Question,
+    selection: &Selection,
+    supported: Vec<(&dyn Checker, Coverage)>,
+    reasons: Vec<(&'static str, String)>,
+    reason: String,
+) -> Report {
+    let asked: Vec<&'static str> = if *selection == Selection::Auto {
+        let complete = supported
+            .iter()
+            .find(|(_, coverage)| *coverage == Coverage::Complete);
+        vec![complete.unwrap_or(&supported[0]).0.name()]
+    } else {
+        supported
+            .iter()
+            .map(|(checker, _)| checker.name())
+            .collect()
+    };
+    Report {
+        model: None,
+        answers: asked
+            .into_iter()
+            .map(|checker| Answer {
+                question: question.name.clone(),
+                checker,
+                verdict: Verdict::Skipped,
+                coverage: Coverage::None,
+                depth: None,
+                detail: Some(reason.clone()),
+                diagnostics: Vec::new(),
+                lasso: None,
+            })
+            .collect(),
+        question: question.name,
+        config: None,
+        disagreement: false,
+        unsupported: reasons
+            .into_iter()
+            .map(|(checker, reason)| UnsupportedChecker { checker, reason })
+            .collect(),
+    }
+}
+
+impl Report {
+    /// Whether no checker answered: the model skips the question (#283).
+    pub fn skipped(&self) -> bool {
+        self.answers
+            .iter()
+            .all(|answer| answer.verdict == Verdict::Skipped)
+            && !self.answers.is_empty()
+    }
 }
 
 fn validate_answer(
@@ -439,7 +519,12 @@ pub fn disagree(a: &Answer, b: &Answer, _model_steps: usize) -> bool {
 }
 
 fn answers_disagree(a: &Answer, b: &Answer) -> bool {
-    let decided = |answer: &Answer| !matches!(answer.verdict, Verdict::Unknown | Verdict::Error);
+    let decided = |answer: &Answer| {
+        !matches!(
+            answer.verdict,
+            Verdict::Unknown | Verdict::Error | Verdict::Skipped
+        )
+    };
     if !decided(a) || !decided(b) || a.verdict == b.verdict {
         return false;
     }

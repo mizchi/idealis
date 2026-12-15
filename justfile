@@ -366,6 +366,7 @@ idealis-check-test:
   cargo fmt --manifest-path crates/idealis-check/Cargo.toml -- --check
   cargo clippy --all-targets --locked --manifest-path crates/idealis-check/Cargo.toml -- -D warnings
   cargo test --all-targets --locked --manifest-path crates/idealis-check/Cargo.toml
+  python3 -B -m unittest discover -s evals/experiments/ideal-rewrite -p test_verdicts.py
 
 # Every checker on the corpus and on seeded random models, with the summary,
 # the known failures and the shrunk disagreements printed (issue #286).
@@ -702,7 +703,10 @@ portable-replay run: build
 
 safety-build: portable-build build
 
-safety-test: safety-build
+safety-test: safety-build safety-run
+
+# The safety suites without building, for CI's prebuilt binaries.
+safety-run:
   node --test dist/tests/rust-safety/contract-test.js dist/tests/collections-temporal/contract-test.js dist/tests/tlc-differential/compare-test.js dist/tests/tlc-differential/regression-test.js dist/tests/nesting-chains/contract-test.js dist/tests/nesting-chains/abba-report-test.js dist/tests/nesting-chains/stack-cell-test.js dist/tests/nesting-chains/reproduction-response-test.js dist/tests/call-depth/contract-test.js dist/tests/call-by-need/contract-test.js dist/tests/call-by-need/expectations-test.js dist/tests/call-by-need/sweep-test.js dist/tests/work-width/contract-test.js dist/tests/set-operators/contract-test.js
 
 work-width-release:

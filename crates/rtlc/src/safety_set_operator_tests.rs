@@ -54,7 +54,7 @@ fn evaluate<'p>(
     (result, arena.work - before)
 }
 
-fn examined_by_contains(arena: &Arena, value: Scalar, set: Scalar) -> (bool, u64) {
+fn examined_by_contains(arena: &mut Arena, value: Scalar, set: Scalar) -> (bool, u64) {
     candidates::take();
     let found = arena.contains(value, set).unwrap();
     (found, candidates::take())
@@ -68,7 +68,10 @@ fn a_failed_lookup_in_a_perfect_search_tree_examines_one_candidate_per_level() {
     let above = pair(&mut arena, 5000, 5001);
     let between = pair(&mut arena, 500, 999);
     for value in [below, above, between] {
-        assert_eq!(examined_by_contains(&arena, value, set), (false, PROBES));
+        assert_eq!(
+            examined_by_contains(&mut arena, value, set),
+            (false, PROBES)
+        );
     }
 }
 
@@ -79,7 +82,7 @@ fn a_successful_lookup_examines_at_most_one_candidate_per_level() {
     let mut worst = 0;
     for index in 100..100 + RIGHT as i32 {
         let value = pair(&mut arena, index, index + 1);
-        let (found, examined) = examined_by_contains(&arena, value, set);
+        let (found, examined) = examined_by_contains(&mut arena, value, set);
         assert!(found);
         worst = worst.max(examined);
     }
@@ -95,7 +98,7 @@ fn strings_and_integers_use_the_same_search() {
     let strings = arena.set(strings).unwrap();
     let missing = arena.string("key-99999".into()).unwrap();
     assert_eq!(
-        examined_by_contains(&arena, missing, strings),
+        examined_by_contains(&mut arena, missing, strings),
         (false, PROBES)
     );
     let integers = arena
@@ -106,7 +109,7 @@ fn strings_and_integers_use_the_same_search() {
         )
         .unwrap();
     assert_eq!(
-        examined_by_contains(&arena, Scalar::Int(7), integers),
+        examined_by_contains(&mut arena, Scalar::Int(7), integers),
         (false, PROBES)
     );
 }
@@ -129,7 +132,7 @@ fn set_operators_examine_one_candidate_per_level_for_each_left_member() {
 }
 
 #[test]
-fn set_operators_charge_the_same_work_as_before() {
+fn set_operators_charge_their_own_work_and_the_width_of_each_differing_comparison() {
     let operators = operators();
     let mut arena = Arena::new(WIDE);
     let right = rows(&mut arena, 100, RIGHT);
@@ -152,12 +155,14 @@ fn set_operators_charge_the_same_work_as_before() {
     }
 }
 
-const WORK_CAP_DISJOINT: u64 = 65;
-const WORK_DIFFERENCE_DISJOINT: u64 = 64;
-const WORK_CUP_DISJOINT: u64 = 65;
-const WORK_SUBSET_DISJOINT: u64 = 1;
-const WORK_CAP_OVERLAPPING: u64 = 64;
-const WORK_SUBSET_OVERLAPPING: u64 = 64;
+// Each probe that meets a different pair spends the pair's width, 2, on top of
+// the operator's own work (65, 64, 65, 1, 64, 64 before comparisons were counted).
+const WORK_CAP_DISJOINT: u64 = 65 + 2 * LEFT as u64 * PROBES;
+const WORK_DIFFERENCE_DISJOINT: u64 = 64 + 2 * LEFT as u64 * PROBES;
+const WORK_CUP_DISJOINT: u64 = 65 + 2 * LEFT as u64 * PROBES;
+const WORK_SUBSET_DISJOINT: u64 = 1 + 2 * PROBES;
+const WORK_CAP_OVERLAPPING: u64 = 1090;
+const WORK_SUBSET_OVERLAPPING: u64 = 1090;
 
 #[test]
 fn a_model_value_in_the_value_store_keeps_the_linear_scan() {
@@ -166,7 +171,7 @@ fn a_model_value_in_the_value_store_keeps_the_linear_scan() {
     let set = rows(&mut arena, 100, RIGHT);
     let missing = pair(&mut arena, 5, 6);
     assert_eq!(
-        examined_by_contains(&arena, missing, set),
+        examined_by_contains(&mut arena, missing, set),
         (false, RIGHT as u64)
     );
 }
@@ -181,7 +186,7 @@ fn a_model_value_in_the_base_store_keeps_the_linear_scan_in_a_fork() {
     let set = rows(&mut fork, 100, RIGHT);
     let missing = pair(&mut fork, 5, 6);
     assert_eq!(
-        examined_by_contains(&fork, missing, set),
+        examined_by_contains(&mut fork, missing, set),
         (false, RIGHT as u64)
     );
 }
@@ -210,7 +215,7 @@ fn a_typed_model_value_is_refused_at_the_first_candidate() {
     assert_eq!(candidates::take(), 1);
 }
 
-fn reference(arena: &Arena, value: Scalar, set: Scalar) -> Result<bool, String> {
+fn reference(arena: &mut Arena, value: Scalar, set: Scalar) -> Result<bool, String> {
     let members = arena.members(set).map_err(|error| error.message)?;
     for member in members {
         if arena.equal(value, member).map_err(|error| error.message)? {

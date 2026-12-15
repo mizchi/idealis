@@ -172,7 +172,8 @@ fn report(
                         });
                     let status = match evidence["verdict"].as_str() {
                         _ if broken => Status::Invalid,
-                        Some("empty" | "unknown") => Status::Unknown,
+                        // #283: a check the model skips gives no evidence either way.
+                        Some("empty" | "unknown" | "skipped") => Status::Unknown,
                         Some(verdict) if verdict == claim.expect => Status::Matched,
                         _ => Status::Mismatch,
                     };

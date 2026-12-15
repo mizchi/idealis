@@ -447,8 +447,18 @@ pub struct Config {
     pub pins: Vec<Formula>,
     /// The config's scope, or the model's when the config has none.
     pub scope: Scope,
+    /// `checks { … }` (#283): the properties this config checks. `None`
+    /// checks every property.
+    pub checks: Option<BTreeSet<String>>,
     /// Verdicts that override the property's own for this config.
     pub expectations: BTreeMap<String, Expectation>,
+}
+/// The properties that the config a model was lowered from checks (#283).
+/// The model's other properties are skipped, never answered.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct CheckSelection {
+    pub config: String,
+    pub checks: BTreeSet<String>,
 }
 #[derive(Clone, Debug)]
 pub struct Model {
@@ -493,6 +503,9 @@ pub struct Model {
     /// own `scope` is only a default and the checkers take one config at a
     /// time from `configured`.
     pub configs: Vec<Config>,
+    /// The checks of the config this model was lowered from, when that
+    /// config lists them (#283).
+    pub selection: Option<CheckSelection>,
     /// Members that several enums declare, with each enum's internal name
     /// (plan 0166), so predicates checked later resolve them like the source.
     pub shared_members: BTreeMap<String, Vec<(String, String)>>,
@@ -566,11 +579,77 @@ impl Model {
                 .iter()
                 .map(|(name, expectation)| (name.clone(), *expectation)),
         );
+        model.selection = config.checks.as_ref().map(|checks| CheckSelection {
+            config: config.name.clone(),
+            checks: checks.clone(),
+        });
+        // A model-level `expect` of a property the config skips has nothing
+        // to apply to in this config.
+        let skipped: Vec<String> = model
+            .expectations
+            .keys()
+            .filter(|name| model.skipped(name).is_some())
+            .cloned()
+            .collect();
+        for name in skipped {
+            model.expectations.remove(&name);
+        }
         Some(model)
     }
+    /// Whether a check, `reachable`, temporal or transition property of
+    /// this name is declared.
+    pub fn is_property(&self, name: &str) -> bool {
+        self.checks.iter().any(|check| check.name == name)
+            || self.temporal.iter().any(|check| check.name == name)
+            || self.transitions.iter().any(|check| check.name == name)
+    }
+    /// Whether a selection names properties of this model (#283): at least
+    /// one, each declared, and not `Declarations`, which is always checked.
+    /// The source and the IR select checks by the same rules.
+    pub fn check_selection(&self, selection: &CheckSelection) -> Result<(), String> {
+        if selection.checks.is_empty() {
+            return Err("selection: checks names no property".into());
+        }
+        for name in &selection.checks {
+            if name == crate::DECLARATIONS {
+                return Err(format!(
+                    "selection: {name} is always checked; checks names properties"
+                ));
+            }
+            if !self.is_property(name) {
+                return Err(format!("selection: unknown property {name}"));
+            }
+        }
+        Ok(())
+    }
+    /// The model a checker answers `question` on (#283): the properties the
+    /// config selects and the question itself. A skipped property cannot
+    /// decide whether a checker answers, or add to what a whole-model search
+    /// evaluates. A model without a selection is returned as it is.
+    pub fn asking(&self, question: &str) -> Model {
+        let mut model = self.clone();
+        if model.selection.is_some() {
+            let kept = |name: &str| name == question || self.skipped(name).is_none();
+            model.checks.retain(|check| kept(&check.name));
+            model.temporal.retain(|check| kept(&check.name));
+            model.transitions.retain(|check| kept(&check.name));
+        }
+        model
+    }
+    /// Why the model does not check a question: the config it was lowered
+    /// from selects other checks (#283). `Declarations` is always checked.
+    pub fn skipped(&self, name: &str) -> Option<String> {
+        let selection = self.selection.as_ref()?;
+        (name != crate::DECLARATIONS && !selection.checks.contains(name))
+            .then(|| format!("not selected by config {}", selection.config))
+    }
     /// The verdict expected of a property: its `expect`, or the default for
-    /// its kind. `None` when the model has no such property.
+    /// its kind. `None` when the model has no such property or skips it
+    /// (#283): a skipped property expects no verdict.
     pub fn expected(&self, name: &str) -> Option<Expectation> {
+        if self.skipped(name).is_some() {
+            return None;
+        }
         if let Some(expectation) = self.expectations.get(name) {
             return Some(*expectation);
         }
@@ -1472,6 +1551,8 @@ struct RawConfig {
     offset: usize,
     pins: Vec<(Formula, usize)>,
     scope: Option<(Scope, usize)>,
+    /// `checks { … }`: the selected names and the offset of the list.
+    checks: Option<(Vec<(String, usize)>, usize)>,
     expectations: Vec<(String, Expectation, usize)>,
 }
 /// Nesting and operator chains are bounded, so neither the parser nor the
@@ -1737,6 +1818,7 @@ impl Parser {
             expectations: BTreeMap::new(),
             rules: Vec::new(),
             configs: Vec::new(),
+            selection: None,
             shared_members: BTreeMap::new(),
             sig_members: BTreeMap::new(),
             written_parameters: BTreeMap::new(),
@@ -2225,9 +2307,28 @@ impl Parser {
         self.expect("{")?;
         let mut pins = Vec::new();
         let mut scope = None;
+        let mut checks = None;
         while !self.take("}") {
             if self.peek().is_empty() {
                 return Err(Error::syntax(format!("config {name} is not closed")));
+            }
+            if self.checks_next() {
+                let at = self.offsets[self.position];
+                if checks.is_some() {
+                    return Err(Error::kind(format!("config {name} has two checks lists")));
+                }
+                checks = Some(self.config_checks(at)?);
+                if self.take(",") {
+                    continue;
+                }
+                if self.peek() != "}" {
+                    return Err(self.config_comma(&name));
+                }
+                continue;
+            }
+            if scope.is_some() {
+                self.expect("}")?;
+                break;
             }
             if self.peek() == "scope" {
                 let at = self.offsets[self.position];
@@ -2237,22 +2338,30 @@ impl Parser {
                     ints: None,
                     steps: None,
                 };
-                while !self.take("}") {
+                let mut separated = true;
+                while self.peek() != "}" && !self.checks_next() {
                     self.scope_entry(&mut entries)?;
                     if !self.take(",") {
-                        self.expect("}")?;
+                        separated = false;
                         break;
                     }
                 }
                 scope = Some((entries, at));
-                break;
+                if separated {
+                    continue;
+                }
+            } else {
+                let at = self.offsets[self.position];
+                pins.push((self.formula()?, at));
+                if self.take(",") {
+                    continue;
+                }
             }
-            let at = self.offsets[self.position];
-            pins.push((self.formula()?, at));
-            if !self.take(",") {
-                self.expect("}")?;
-                break;
+            if self.checks_next() {
+                return Err(self.config_comma(&name));
             }
+            self.expect("}")?;
+            break;
         }
         let mut expectations = Vec::new();
         if self.take("expect") {
@@ -2279,8 +2388,40 @@ impl Parser {
             offset,
             pins,
             scope,
+            checks,
             expectations,
         })
+    }
+
+    /// The error for a config item followed by another without a comma,
+    /// where `checks { … }` is one of them (#283).
+    fn config_comma(&self, name: &str) -> Error {
+        Error::syntax(format!(
+            "config {name}: separate checks {{ … }} from the other items with a comma"
+        ))
+    }
+
+    /// Whether `checks {` starts here. `checks` is not reserved: a pin of a
+    /// relation named `checks` is followed by `=`.
+    fn checks_next(&self) -> bool {
+        self.peek() == "checks" && self.peek_at(1) == "{"
+    }
+
+    /// `checks { P, … }` in a config (#283), at `offset`: the properties
+    /// the config checks, each with its offset.
+    fn config_checks(&mut self, offset: usize) -> Result<(Vec<(String, usize)>, usize), Error> {
+        self.position += 1;
+        self.expect("{")?;
+        let mut names = Vec::new();
+        while !self.take("}") {
+            let at = self.offsets.get(self.position).copied().unwrap_or(offset);
+            names.push((self.symbol_name()?, at));
+            if !self.take(",") {
+                self.expect("}")?;
+                break;
+            }
+        }
+        Ok((names, offset))
     }
 
     fn entity_description(&mut self, name: &str, model: &mut Model) -> Result<(), Error> {
@@ -5342,6 +5483,7 @@ struct PreparedConfig {
     pins: Vec<(Formula, usize)>,
     scope: Scope,
     scope_offset: usize,
+    checks: Option<BTreeSet<String>>,
     expectations: BTreeMap<String, Expectation>,
 }
 
@@ -5525,6 +5667,12 @@ fn prepare_configs(
             ));
         }
         pins.sort_by_key(|(_, at)| *at);
+        let checks = match config.checks {
+            None => None,
+            Some((names, at)) => {
+                Some(selected_checks(model, names, at).map_err(|(message, at)| fail(at, message))?)
+            }
+        };
         let mut expectations = BTreeMap::new();
         for (property, verdict, at) in config.expectations {
             let reachable = match model.checks.iter().find(|check| check.name == property) {
@@ -5553,6 +5701,16 @@ fn prepare_configs(
                     ),
                 ));
             }
+            if checks
+                .as_ref()
+                .is_some_and(|checks: &BTreeSet<String>| !checks.contains(&property))
+                && property != crate::DECLARATIONS
+            {
+                return Err(fail(
+                    at,
+                    format!("expect names {property}, which checks does not select"),
+                ));
+            }
             if expectations.insert(property.clone(), verdict).is_some() {
                 return Err(fail(at, format!("{property} is expected twice")));
             }
@@ -5570,10 +5728,40 @@ fn prepare_configs(
             pins,
             scope,
             scope_offset,
+            checks,
             expectations,
         });
     }
     Ok(prepared)
+}
+
+/// The properties a config's `checks { … }` selects (#283): each names a
+/// property once, and `Declarations`, which every config checks, is not
+/// one. An error carries its message and offset.
+fn selected_checks(
+    model: &Model,
+    names: Vec<(String, usize)>,
+    at: usize,
+) -> Result<BTreeSet<String>, (String, usize)> {
+    if names.is_empty() {
+        return Err(("checks names no property".into(), at));
+    }
+    let mut selected = BTreeSet::new();
+    for (name, at) in names {
+        if name == crate::DECLARATIONS {
+            return Err((
+                format!("{name} is always checked; checks names properties"),
+                at,
+            ));
+        }
+        if !model.is_property(&name) {
+            return Err((format!("checks names unknown property {name}"), at));
+        }
+        if !selected.insert(name.clone()) {
+            return Err((format!("checks names {name} twice"), at));
+        }
+    }
+    Ok(selected)
 }
 
 /// The scope the declarations are checked in when only the configs give
@@ -5660,6 +5848,7 @@ fn check_config(model: &Model, config: &PreparedConfig) -> Result<Config, ParseD
         name: config.name.clone(),
         pins,
         scope: config.scope.clone(),
+        checks: config.checks.clone(),
         expectations: config.expectations.clone(),
     })
 }
@@ -6036,6 +6225,9 @@ pub(crate) fn validate(mut model: Model) -> Result<Model, Error> {
         return Err(Error::kind(
             "a model built outside the parser has no configs; lower one with Model::configured",
         ));
+    }
+    if let Some(selection) = &model.selection {
+        model.check_selection(selection).map_err(Error::kind)?;
     }
     let names = inspect_tree(&model)?;
     let mut scope = model.scope.clone();

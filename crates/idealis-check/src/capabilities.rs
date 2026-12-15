@@ -10,13 +10,26 @@ fn witness_support(support: &Support) -> Value {
 
 pub(super) fn report(model: &idealis_model::Model) -> Value {
     let checkers = idealis_check::checkers();
-    let finite_rprob = match rprob::safety_support(model) {
+    // #283: properties the config skips take no part in support.
+    let selected = model.asking(idealis_model::DECLARATIONS);
+    let finite_rprob = match rprob::safety_support(&selected) {
         Ok(()) => Support::Yes(idealis_check::Coverage::Complete),
         Err(error) => Support::No(error.to_string()),
     };
     let questions = idealis_check::questions(model)
         .into_iter()
         .map(|question| {
+            // #283: a question the config skips is not checked by any checker.
+            if let Some(reason) = model.skipped(&question.name) {
+                let checkers = checkers
+                    .iter()
+                    .map(|checker| {
+                        json!({"checker": checker.name(), "status": "skipped", "reason": reason})
+                    })
+                    .collect::<Vec<_>>();
+                let witness = json!({"status": "skipped", "reason": reason});
+                return json!({"question": question, "checkers": checkers, "rprobWitness": witness});
+            }
             let mut witness = Value::Null;
             let checkers = checkers
                 .iter()
@@ -25,7 +38,7 @@ pub(super) fn report(model: &idealis_model::Model) -> Value {
                     let support = if name == "rprob" && question.kind != Kind::Temporal {
                         finite_rprob.clone()
                     } else {
-                        checker.supports(model, &question)
+                        checker.supports(&model.asking(&question.name), &question)
                     };
                     if name == "rprob" {
                         witness = witness_support(&support);

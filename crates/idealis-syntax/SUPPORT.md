@@ -15,6 +15,7 @@
 - [x] 性質の `expect holds|violated|reachable|unreachable` を読み、性質の種類と合わない期待を構文エラーにする。既定の期待を `Model::expected` で返す（0164）。[表記の試験](tests/surface.rs)
 - [x] `deadlock 名前 [expect holds|violated] [unless { 条件 }]` を読み、種類 `Deadlock` の性質として `invariant`・`reachable` と同じ並びに置く。式は `unless` の条件で、省くと偽。`expect` と構成の `expect` は `holds`・`violated` だけを受け付ける。モデルの `rule` の中にも書ける（#272）。[回帰試験](../idealis-check/tests/deadlock.rs)
 - [x] `config NAME { 固定, scope … } expect { 性質 判定 }` を読み、固定する名前（`rel` か列挙型のメンバーの `Member.rel`）、全メンバーの固定、構成名の重複、期待の性質と判定を位置つきで検査する。固定は構成ごとの範囲で型検査し、`Model::configured` が構成を下ろしたモデルを返す（0166）。[構成の試験](../idealis-check/tests/configs.rs)
+- [x] `config` の `checks { 性質, … }` を読み、構成で検査する性質を選ぶ。固定の前にも `scope` の後にも書け、ほかの項目とはコンマで区切る。`deadlock` の性質も選べる。存在しない名前・重複・空の `checks {}`・`Declarations`・二つ目の `checks`・選ばない性質への構成の `expect` を位置つきの誤りにする。`Model::configured` は選択を `Model::selection` に移し、`Model::skipped` が理由を返し、選ばない性質の `Model::expected` は `None`（#283）。[回帰試験](../idealis-check/tests/config_checks.rs)
 - [x] 単項の `var` と `rel` に値（record・variant・sequence）の集合を持てる。個体から値の集合への二項関係は型エラーのまま（0166）。[回帰試験](../idealis-check/tests/model_gaps.rs)
 - [x] 宣言より前に書いたレコードのリテラルを読む。合成で後ろに結合される取り込み先のレコードも作れる（0166）。[回帰試験](../idealis-check/tests/model_gaps.rs)
 - [x] 二つ以上の `enum` が同じメンバー名を宣言できる。比較・所属・代入・フィールド・ペイロード・集合演算の期待する型で解決し、決まらない使用は両方の `enum` 名を出す型エラーにする。検査済みモデルでは `Enum_Member` の内部名の個体になる（0166）。[回帰試験](../idealis-check/tests/model_gaps.rs)

@@ -224,10 +224,11 @@ pub fn to_alloy(model: &Model) -> String {
         .collect();
     // A deadlock property has no Alloy command: a trace of at most `steps`
     // transitions does not say whether its last state enables a behavior.
+    // A property the config skips (#283) gets no command either.
     for check in model
         .checks
         .iter()
-        .filter(|check| check.kind != CheckKind::Deadlock)
+        .filter(|check| check.kind != CheckKind::Deadlock && model.skipped(&check.name).is_none())
     {
         let formula = alloy_formula(model, &check.formula, &empty);
         let (kind, temporal) = match check.kind {
@@ -246,7 +247,11 @@ pub fn to_alloy(model: &Model) -> String {
         ));
     }
     let action_steps = &steps[..model.actions.len()];
-    for check in model.transitions.iter().filter(|_| emit_transitions) {
+    for check in model
+        .transitions
+        .iter()
+        .filter(|check| emit_transitions && model.skipped(&check.name).is_none())
+    {
         let formula = alloy_transition(model, check, declared.as_deref(), action_steps);
         out.push_str(&format!(
             "{}: check {{ always {{ {formula} }} }} for {}\n",
@@ -1120,7 +1125,19 @@ fn tla_listed_sorts<'a>(
 
 /// A TLA+ module and TLC configuration checking one check of the model.
 pub fn to_tla(model: &Model, check: &str) -> Result<(String, String), Error> {
+    not_skipped(model, check)?;
     lower_tla(model, check, None)
+}
+
+/// A property the config the model was lowered from does not select (#283)
+/// is not lowered: there is no question to check.
+fn not_skipped(model: &Model, check: &str) -> Result<(), Error> {
+    match model.skipped(check) {
+        Some(reason) if model.is_property(check) => {
+            Err(Error::kind(format!("{check} is not checked: {reason}")))
+        }
+        _ => Ok(()),
+    }
 }
 
 /// One transition label and the exact source command it represents.
@@ -1138,6 +1155,7 @@ pub struct TemporalWitnessTla {
 }
 
 pub fn to_tla_temporal_witness(model: &Model, check: &str) -> Result<TemporalWitnessTla, Error> {
+    not_skipped(model, check)?;
     tla_supports(model).map_err(Error::kind)?;
     if !model.temporal.iter().any(|property| property.name == check) {
         return Err(Error::kind(format!("no temporal property {check}")));
