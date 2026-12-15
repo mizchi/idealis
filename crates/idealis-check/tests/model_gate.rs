@@ -55,6 +55,7 @@ const NOT_STANDALONE: &[&str] = &[
     "examples/model-patterns/worker-microblog/types.ideal",
     "examples/model-patterns/worker-microblog/users.component.ideal",
     "examples/model-patterns/worker-microblog/users.ideal",
+    "fixtures/composition/binder-names/owners.ideal",
     "fixtures/composition/counters/counter.ideal",
     "fixtures/composition/counters/types.ideal",
     "fixtures/composition/stores/delivery.ideal",

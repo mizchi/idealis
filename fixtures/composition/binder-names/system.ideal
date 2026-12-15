@@ -1,0 +1,5 @@
+model Sys
+import { Person, Owners } from "./owners.ideal"
+
+instance a = Owners
+scope Int = 0..1, steps = 2

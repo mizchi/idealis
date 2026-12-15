@@ -131,6 +131,33 @@ fn replace(text: &str, spans: &[(usize, String)], fresh: impl Fn(&str) -> String
     out
 }
 
+/// The model of a flattened `text` with the `i`th binder the parser reports
+/// and its uses named `zqb{i}`.
+fn binders_by_position(text: &str) -> idealis_model::Model {
+    let bytes: Vec<usize> = text.char_indices().map(|(byte, _)| byte).collect();
+    let mut spans: Vec<(usize, usize, String)> = idealis_model::binders(text)
+        .unwrap()
+        .into_iter()
+        .enumerate()
+        .flat_map(|(index, binder)| {
+            let length = binder.name.len();
+            std::iter::once(binder.offset)
+                .chain(binder.uses)
+                .map(move |offset| (offset, length, format!("zqb{index}")))
+        })
+        .map(|(offset, length, name)| (bytes[offset], length, name))
+        .collect();
+    spans.sort();
+    spans.dedup();
+    let mut out = text.to_owned();
+    for (byte, length, name) in spans.into_iter().rev() {
+        out.replace_range(byte..byte + length, &name);
+    }
+    idealis_model::parse_located(&out)
+        .unwrap_or_else(|error| panic!("{error:?}\n{out}"))
+        .model
+}
+
 #[test]
 fn renaming_every_binder_the_parser_reports_keeps_the_model() {
     let mut checked = 0;
@@ -189,7 +216,7 @@ fn a_composition_renames_every_component_binder_a_root_name_clashes_with() {
             continue;
         }
         let entry = path.to_string_lossy().into_owned();
-        let Ok((original, flat, _)) = project::load_checked_model_written(&entry) else {
+        let Ok((_, flat, _)) = project::load_checked_model_written(&entry) else {
             skipped.push(relative(&path));
             continue;
         };
@@ -245,27 +272,20 @@ fn a_composition_renames_every_component_binder_a_root_name_clashes_with() {
             std::process::id()
         ));
         std::fs::write(&target, &variant).unwrap();
-        let (clashing, _, _) = project::load_checked_model_written(&target.to_string_lossy())
+        let (_, clashing, _) = project::load_checked_model_written(&target.to_string_lossy())
             .unwrap_or_else(|error| panic!("{}: {error}\n{variant}", path.display()));
-        let mut clashing = clashing.into_model();
-        clashing
+        // Compare the two models with each binder named by its position, so
+        // that whatever name the lowering chose for it does not matter.
+        let mut shown = binders_by_position(&clashing);
+        shown
             .relations
             .retain(|relation| !names.contains(&relation.name));
-        clashing.written_parameters.clear();
-        // Read each renamed binder by its written name.
-        let mut shown = format!("{clashing:?}");
-        let mut original = original.into_model();
-        original.written_parameters.clear();
-        let mut expected = format!("{original:?}");
-        for name in &names {
-            for namespace in &namespaces {
-                let lowered = format!("\"{namespace}_{name}\"");
-                let plain = format!("\"{name}\"");
-                shown = shown.replace(&lowered, &plain);
-                expected = expected.replace(&lowered, &plain);
-            }
-        }
-        assert_eq!(shown, expected, "{}", path.display());
+        assert_eq!(
+            format!("{shown:?}"),
+            format!("{:?}", binders_by_position(&flat)),
+            "{}",
+            path.display()
+        );
         checked += 1;
     }
     assert_excluded(&skipped, SELECTS_A_MODEL);
