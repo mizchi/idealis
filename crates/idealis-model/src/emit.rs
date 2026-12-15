@@ -257,16 +257,26 @@ pub fn to_alloy(model: &Model) -> String {
         // Not `always`: an Alloy trace is a lasso, and `always` also judges
         // the step from its last state back into the loop, which is not one
         // of the `steps` transitions (review of #302). Each of the first
-        // `steps` positions judges its own step; the pred keeps the command
-        // under ralloy's 512-token limit for an expression.
+        // `steps` positions judges its own step, one pred per position:
+        // nesting `step and after { … }` once per step goes past ralloy's
+        // expression nesting limit at 17 steps, and a single conjunction of
+        // `after^k step` past its 512-token limit for an expression. The
+        // command's block is a flat conjunction of the preds.
         let step = alloy_transition_pred(&check.name);
         out.push_str(&format!("pred {step} {{ {formula} }}\n"));
-        let within = (1..alloy_steps(model)).fold(step.clone(), |later, _| {
-            format!("{step} and after {{ {later} }}")
-        });
+        let mut within = vec![step.clone()];
+        for position in 1..alloy_steps(model) {
+            let later = alloy_transition_position_pred(&check.name, position);
+            out.push_str(&format!(
+                "pred {later} {{ {}{step} }}\n",
+                "after ".repeat(position)
+            ));
+            within.push(later);
+        }
         out.push_str(&format!(
-            "{}: check {{ {within} }} for {}\n",
+            "{}: check {{ {} }} for {}\n",
             alloy_label(&check.name),
+            within.join(" "),
             scope.join(", ")
         ));
     }
@@ -282,6 +292,12 @@ pub fn to_alloy(model: &Model) -> String {
 /// The Alloy pred of a transition property's step.
 fn alloy_transition_pred(check: &str) -> String {
     format!("t_{check}")
+}
+
+/// The Alloy pred of a transition property's step at `position`, which
+/// starts with `after_` so that it differs from every `t_` pred.
+fn alloy_transition_position_pred(check: &str, position: usize) -> String {
+    format!("after_{position}_t_{check}")
 }
 
 fn alloy_action_scope(action: &Action) -> AlloyScope {

@@ -287,3 +287,36 @@ fn an_undecodable_step_is_reported_in_the_answer() {
     assert!(error.contains("step 1"), "{error}");
     assert!(error.contains("no behavior"), "{error}");
 }
+
+/// A transition property is checked on every step within the bound up to
+/// the largest `steps` SAT accepts, and the counterexample replays within
+/// that bound (review of #302).
+#[test]
+fn a_transition_violation_replays_up_to_the_largest_bound() {
+    for steps in [16, 17, 31] {
+        let source = format!(
+            "model Wrap2\n\
+             enum K = A | B | C | D\n\
+             var cur: one K\n\
+             init {{ cur = A }}\n\
+             behavior step(k: K) {{ guard {{ k != cur }} update {{ cur = k }} }}\n\
+             transition NeverBackToA on step {{ k != A }}\n\
+             scope steps = {steps}\n"
+        );
+        let model = idealis_model::parse(&source).unwrap();
+        let sat = ask(&model, "NeverBackToA", "sat");
+        assert_eq!(
+            (sat.verdict.clone(), sat.coverage),
+            (Verdict::Violated, Coverage::Bounded { steps }),
+            "steps = {steps}: {sat:?}"
+        );
+        let depth = sat
+            .depth
+            .unwrap_or_else(|| panic!("steps = {steps}: {sat:?}"));
+        assert!((2..=steps).contains(&depth), "steps = {steps}: {sat:?}");
+        let report = replay(&model, "NeverBackToA", &sat)
+            .unwrap_or_else(|error| panic!("steps = {steps}: {error}"));
+        assert_eq!(report["status"], "verified", "steps = {steps}: {report}");
+        assert_eq!(report["depth"], json!(depth), "steps = {steps}: {report}");
+    }
+}
