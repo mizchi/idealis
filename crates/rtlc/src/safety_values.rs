@@ -13,6 +13,8 @@ use std::collections::{HashMap, HashSet};
 use std::hash::{BuildHasherDefault, Hash, Hasher};
 use std::sync::Arc;
 
+type Pair = (Scalar, Scalar);
+
 #[derive(Debug, PartialEq, Eq)]
 enum Cell {
     String(String),
@@ -407,25 +409,32 @@ impl<'scope> Arena<'scope> {
             entries.push((prepared, result));
         }
     }
-    pub fn has_domain(&self, function: Scalar, domain: Scalar) -> Result<bool, CoreError> {
+    pub fn has_domain(&mut self, function: Scalar, domain: Scalar) -> Result<bool, CoreError> {
         let Cell::Function(entries) = self.cell(function)? else {
             return Err(CoreError::protocol("Expected a function"));
         };
+        let actual = Arc::clone(&entries.domain);
         let Ok(Cell::Set(keys)) = self.cell(domain) else {
             return Err(CoreError::protocol("Incomparable TLA values"));
         };
-        if entries.len() != keys.len() {
+        if actual.keys.len() != keys.len() {
             return Ok(false);
         }
-        if &*entries.domain.keys == keys.as_slice() {
+        if &*actual.keys == keys.as_slice() {
             return Ok(true);
         }
-        for (actual, expected) in entries.domain.keys.iter().zip(keys) {
-            if !self.equal(*actual, *expected)? {
+        for (index, actual) in actual.keys.iter().copied().enumerate() {
+            if !self.equal(actual, self.member_at(domain, index)?)? {
                 return Ok(false);
             }
         }
         Ok(true)
+    }
+    fn member_at(&self, set: Scalar, index: usize) -> Result<Scalar, CoreError> {
+        match self.cell(set)? {
+            Cell::Set(values) => Ok(values[index]),
+            _ => Err(CoreError::protocol("Expected a set")),
+        }
     }
     pub fn text(&self, value: Scalar) -> Option<&str> {
         if let Scalar::Ref(index) = value
@@ -783,7 +792,7 @@ impl<'scope> Arena<'scope> {
         }
         Ok(())
     }
-    pub fn equal(&self, left: Scalar, right: Scalar) -> Result<bool, CoreError> {
+    pub fn equal(&mut self, left: Scalar, right: Scalar) -> Result<bool, CoreError> {
         if left == right {
             return Ok(true);
         }
@@ -802,33 +811,47 @@ impl<'scope> Arena<'scope> {
         if matches!(left, Scalar::Int(_) | Scalar::Bool(_)) {
             return Ok(false);
         }
-        match (self.cell(left), self.cell(right)) {
-            (Ok(Cell::Function(left)), Ok(Cell::Function(right))) => {
-                if left.len() != right.len() {
-                    return Ok(false);
-                }
-                for (left, right) in left.iter().zip(right.iter()) {
-                    if !self.equal(left.0, right.0)? {
-                        return Ok(false);
-                    }
-                    if !self.equal(left.1, right.1)? {
-                        return Ok(false);
-                    }
-                }
+        let width = match (self.cell(left), self.cell(right)) {
+            (Ok(Cell::Function(first)), Ok(Cell::Function(second)))
+                if first.len() == second.len() =>
+            {
+                first.len()
             }
-            (Ok(Cell::Set(left)), Ok(Cell::Set(right))) => {
-                if left.len() != right.len() {
-                    return Ok(false);
-                }
-                for (left, right) in left.iter().zip(right.iter()) {
-                    if !self.equal(*left, *right)? {
-                        return Ok(false);
-                    }
-                }
+            (Ok(Cell::Set(first)), Ok(Cell::Set(second))) if first.len() == second.len() => {
+                first.len()
             }
             _ => return Ok(false),
+        };
+        self.consume(width)?;
+        for index in 0..width {
+            let (keys, values) = self.children_at(left, right, index)?;
+            if let Some((left, right)) = keys
+                && !self.equal(left, right)?
+            {
+                return Ok(false);
+            }
+            if !self.equal(values.0, values.1)? {
+                return Ok(false);
+            }
         }
         Ok(true)
+    }
+    // Re-reads the cells for every index instead of holding them, because the
+    // recursive comparison needs `&mut self` to spend work.
+    fn children_at(
+        &self,
+        left: Scalar,
+        right: Scalar,
+        index: usize,
+    ) -> Result<(Option<Pair>, Pair), CoreError> {
+        match (self.cell(left)?, self.cell(right)?) {
+            (Cell::Function(left), Cell::Function(right)) => Ok((
+                Some((left.domain.keys[index], right.domain.keys[index])),
+                (left.value(index), right.value(index)),
+            )),
+            (Cell::Set(left), Cell::Set(right)) => Ok((None, (left[index], right[index]))),
+            _ => Err(CoreError::protocol("Expected a collection")),
+        }
     }
     pub fn set(&mut self, mut values: Vec<Scalar>) -> Result<Scalar, CoreError> {
         values = self.ordered(values)?;
@@ -1532,16 +1555,18 @@ impl<'scope> Arena<'scope> {
             Err(text.map_or(error, CoreError::protocol))
         }
     }
-    pub fn contains(&self, value: Scalar, set: Scalar) -> Result<bool, CoreError> {
+    pub fn contains(&mut self, value: Scalar, set: Scalar) -> Result<bool, CoreError> {
         let Cell::Set(values) = self.cell(set)? else {
             return Err(CoreError::protocol("Membership requires a finite set"));
         };
+        let length = values.len();
         if self.orders_totally(values) {
-            return self.search(value, values);
+            return self.search(value, set, length);
         }
-        for candidate in values {
+        for index in 0..length {
+            let candidate = self.member_at(set, index)?;
             candidates::count();
-            if self.equal(value, *candidate)? {
+            if self.equal(value, candidate)? {
                 return Ok(true);
             }
         }
@@ -1553,11 +1578,11 @@ impl<'scope> Arena<'scope> {
     fn orders_totally(&self, values: &[Scalar]) -> bool {
         !values.is_empty() && !self.holds_model_value()
     }
-    fn search(&self, value: Scalar, values: &[Scalar]) -> Result<bool, CoreError> {
-        let (mut low, mut high) = (0, values.len());
+    fn search(&mut self, value: Scalar, set: Scalar, length: usize) -> Result<bool, CoreError> {
+        let (mut low, mut high) = (0, length);
         while low < high {
             let middle = low + (high - low) / 2;
-            let candidate = values[middle];
+            let candidate = self.member_at(set, middle)?;
             candidates::count();
             if self.equal(value, candidate)? {
                 return Ok(true);
@@ -2014,6 +2039,69 @@ mod tests {
         assert_eq!(error.code, "budget");
         assert_eq!(error.message, "Safety work budget exhausted");
         assert_eq!(arena.work, 150);
+    }
+
+    fn wide_tuples_differing_only_at_the_end(arena: &mut Arena, width: i32) -> (Scalar, Scalar) {
+        let mut members: Vec<Scalar> = (0..width).map(Scalar::Int).collect();
+        let left = arena.tuple(members.clone()).unwrap();
+        *members.last_mut().unwrap() = Scalar::Int(-1);
+        let right = arena.tuple(members).unwrap();
+        (left, right)
+    }
+
+    #[test]
+    fn comparing_wide_values_that_differ_only_at_the_end_spends_their_width_and_obeys_the_work_budget()
+     {
+        let mut arena = Arena::new(u64::from(u32::MAX));
+        let (left, right) = wide_tuples_differing_only_at_the_end(&mut arena, 600);
+        arena.maximum = arena.work + 1_000;
+        let before = arena.work;
+        assert!(!arena.equal(left, right).unwrap());
+        assert_eq!(arena.work - before, 600);
+        let error = arena.equal(left, right).unwrap_err();
+        assert_eq!(error.code, "budget");
+        assert_eq!(error.message, "Safety work budget exhausted");
+        assert_eq!(arena.work, arena.maximum);
+    }
+
+    #[test]
+    fn comparing_equal_values_that_share_references_spends_no_work() {
+        let mut arena = Arena::new(u64::from(u32::MAX));
+        let members: Vec<Scalar> = (0..600).map(Scalar::Int).collect();
+        let left = arena.tuple(members.clone()).unwrap();
+        let right = arena.tuple(members).unwrap();
+        let wide = arena.tuple(vec![left, Scalar::Int(-1)]).unwrap();
+        let same = arena.tuple(vec![right, Scalar::Int(-1)]).unwrap();
+        arena.maximum = arena.work;
+        assert!(arena.equal(left, right).unwrap());
+        assert!(arena.equal(wide, same).unwrap());
+        assert_eq!(arena.work, arena.maximum);
+    }
+
+    #[cfg(not(target_arch = "wasm32"))]
+    #[test]
+    fn worker_arenas_spend_the_same_comparison_work_as_the_root_arena() {
+        use crate::safety_work::WorkBudget;
+        let mut root = Arena::new(u64::from(u32::MAX));
+        let (left, right) = wide_tuples_differing_only_at_the_end(&mut root, 600);
+        let before = root.work;
+        assert!(!root.equal(left, right).unwrap());
+        let spent = root.work - before;
+        let budget = WorkBudget::new(10_000, 2);
+        for worker in [0, 1] {
+            let mut arena = root.fork(&budget, worker);
+            let mut local = wide_tuples_differing_only_at_the_end(&mut arena, 300);
+            local = (
+                arena.set(vec![local.0]).unwrap(),
+                arena.set(vec![local.1]).unwrap(),
+            );
+            let before = arena.work;
+            assert!(!arena.equal(left, right).unwrap());
+            assert_eq!(arena.work - before, spent);
+            let before = arena.work;
+            assert!(!arena.equal(local.0, local.1).unwrap());
+            assert_eq!(arena.work - before, 1 + 300);
+        }
     }
 
     #[cfg(not(target_arch = "wasm32"))]

@@ -21,6 +21,7 @@ fn assert_atom_transition_answers(
                 ),
                 None => assert_eq!(answer.depth, None, "{answer:?}"),
             },
+            idealis_check::Coverage::None => assert_eq!(answer.depth, None, "{answer:?}"),
         }
     }
 }

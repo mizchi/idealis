@@ -17,6 +17,7 @@ fn word(verdict: &Verdict) -> &'static str {
         Verdict::Empty => "empty",
         Verdict::Unknown => "unknown",
         Verdict::Error => "error",
+        Verdict::Skipped => "skipped",
     }
 }
 
@@ -577,4 +578,31 @@ scope steps = 2",
     let diagnostic = serde_json::to_value(&report.answers[0].diagnostics[0]).unwrap();
     assert_eq!(diagnostic["kind"], "budget");
     assert_eq!(diagnostic["resource"], "work");
+}
+
+/// #283: a skipped answer is never definite and never disagrees with an
+/// answer from a config that checks the question.
+#[test]
+fn a_skipped_answer_is_not_definite_and_agrees_with_nothing() {
+    let model = idealis_model::parse(
+        "model Flip\nvar on: one Bool\ninit { on = false }\nbehavior flip() { update { on = true } }\ninvariant Off { on = false }\ninvariant Any { on = on }\nconfig quiet { checks { Any } }\n",
+    )
+    .unwrap();
+    let quiet = model.configured("quiet").unwrap();
+    let skipped = idealis_check::check(&quiet, "Off", &Selection::All, Budget::default()).unwrap();
+    assert!(skipped.skipped(), "{skipped:?}");
+    assert!(!skipped.disagreement);
+    let plain = model.clone();
+    let mut plain = plain;
+    plain.configs.clear();
+    let checked = idealis_check::check(&plain, "Off", &Selection::All, Budget::default()).unwrap();
+    for answer in &skipped.answers {
+        assert_eq!(answer.verdict, Verdict::Skipped);
+        assert_eq!(answer.coverage, Coverage::None);
+        assert!(!answer.definite());
+        for other in &checked.answers {
+            assert_eq!(other.verdict, Verdict::Violated);
+            assert!(!idealis_check::disagree(answer, other, 0));
+        }
+    }
 }

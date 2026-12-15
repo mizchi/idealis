@@ -28,6 +28,9 @@ pub enum Verdict {
     Error,
     Unsupported,
     Panic,
+    /// The config does not select the question (#283): not run, not a
+    /// verdict, never compared.
+    Skipped,
 }
 
 impl Verdict {
@@ -377,5 +380,20 @@ mod tests {
             .map(|v| v.rule)
             .collect();
         assert_eq!(found, [Rule::CompleteVerdict]);
+    }
+
+    /// #283: a question a config does not select is skipped, not answered.
+    /// A skipped reply is never compared and is not a verdict.
+    #[test]
+    fn a_skipped_reply_is_not_compared() {
+        let skipped = [
+            reply("reference", Skipped, Cover::None, None),
+            reply("explicit", Violated, Complete, Some(2)),
+            reply("sat", Holds, Bounded(3), None),
+        ];
+        let found = rules(&skipped);
+        assert_eq!(found, [Rule::BoundedNegative]);
+        assert_eq!(decided(&skipped), 2);
+        assert!(!Skipped.decided());
     }
 }

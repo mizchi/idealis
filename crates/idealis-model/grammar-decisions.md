@@ -2638,6 +2638,30 @@ TLA+ では `CONSTANTS Handlers` の大きさを cfg ごとに変え、トレー
 
 試験では、名前付きの sig のモデルと、`enum` を最大の大きさにして構成で使う個体を固定するモデルが、`scope` 2 と 3 の2構成・8問で参照評価器・explicit・rprob の判定・網羅・深さが一致する。レコードを除いた版では SAT も参照評価器と同じ判定を返し、`scope` 3 で `H1`・`H2`・名前のない個体のそれぞれが最初に読まれる状態に到達する。部品（`export model`）と根のモデルが、取り込んだ `export sig Handler { H1, H2 }` の個体を使う構成も答える。IR は `sig_members` を往復する。[回帰試験](../idealis-check/tests/named_members.rs)
 
+### 構成ごとに検査する性質を選ぶ（#283）
+
+構成は範囲と固定を変えられたが、性質はすべての構成で検査した。一つの構成の仮定の下でだけ成り立つ性質は、ほかの構成で `expect violated` と書くしかなかった。この書き方では「この構成の仮定の外なので検査しない」と「失敗するはず」が同じ `violated` になり、その構成で本当に破れても期待どおりとして通る。TLC の `.cfg` は実行ごとに検査する不変条件を挙げるので、複数の `.cfg` から訳したモデルはこの区別を保てなかった。
+
+構成に `checks { 性質, … }` を書けるようにした。
+
+- 既定: `checks` のない構成は、これまでどおりすべての性質を検査する。
+- 選択: `checks` のある構成は、挙げた性質だけを検査する。ほかの性質は、選択に応じた各検査器（`auto` なら1つ、`all` なら答えられるすべて、名前を指定すればその検査器）が `verdict: "skipped"`、`detail: "not selected by config 名前"`、`coverage: {"kind": "none"}` を返す。検査器は何も実行しない。答えられない検査器は、選ぶ構成と同じく `unsupported` に残る。答えられる検査器が一つもない問い（`--checker sat` の時相の性質など）は、`checks` のないモデルと同じく `no checker answers X` の誤り（終了コード2）で、`X is also not selected by config 名前` を書き添える。最初の版は答えられない検査器も `skipped` にしていたため、同じ指定が選ぶ構成では終了コード2、選ばない構成では3になり、`unsupported` の一覧も消えていた。
+- `skipped` は判定ではない。確定した判定・合格・失敗のどれにも数えず、二つの答えの食い違いにもならない。選ばない性質には期待がなく（`Model::expected` が `None`）、終了コードの判定と `validate` の制約から外れる。モデル全体の `expect`（性質に書いたもの）は、選ばない構成では取り除く。
+- 区切り: `checks { … }` はほかの項目（固定・`scope`）とコンマで区切る（`separate checks { … } from the other items with a comma`）。固定の前にも `scope` の後にも書ける。
+- 書ける名前: `invariant`・`reachable`・`transition`・`deadlock`・時相の性質。部品の性質はインスタンスを通して `east.Inv` と書く（構成のモデルが `east_Inv` に書き換える）。存在しない名前、同じ名前の重複、空の `checks {}` は誤り。`Declarations` はすべての構成で検査するので、書くと誤りにする。`when … includes` の選択肢（#275）が作る操作の名前（`step_up` など）は性質ではないので、書くと `unknown property`。`deadlock` コマンドの `--unless` で与える問いは性質ではないので、`checks` の影響を受けない。
+- `expect` との関係: 構成の `expect` が選ばない性質を挙げると誤り（`expect names X, which checks does not select`）。
+- 明示した問い: `--question X` で X を選ばない構成は `skipped` を返し、誤りにしない。ほかの構成が X を検査すれば、その答えで終了コードが決まる。
+
+すべての問いが `skipped` の実行（`--config` で選んだ構成が X を選ばない `--question X` など）は、何も検査していない。合格の終了コード0で黙って終えないように、標準エラーに `構成: 性質: not checked: not selected by config 名前` と `nothing was checked` を書き、確定した判定がないときの終了コード3で終える。`--expect` を付けた実行も同じ。`--question` のない実行は `Declarations` を必ず検査するので、すべてが `skipped` にはならない。
+
+`Model::configured` は選択を `Model::selection`（構成名と性質の集合）に移す。`generate ir --config 名前` は任意の `selection`（`config` と `checks`）を書き、読込時に存在しない性質・重複・`Declarations` をソースと同じ文で拒否する。選択を持つモデルの Alloy の下ろし（`to_alloy`）は選ばない性質のコマンドを出さず、TLA+ の下ろし（`to_tla`・`to_tla_temporal_witness`）は選ばない性質を `X is not checked: not selected by config 名前` で拒否する。IR の `expectations` が選ばない性質を挙げると、ソースと同じく誤りにする。選択のないモデルの IR は変わらない。生成コードのうち性質を扱うのは IR だけで、`generate rust --config 名前` の `conformance()` は `configured` を通して選択を持つ。`capabilities` は選ばない問いの各検査器を `"status": "skipped"`、`rprobWitness` も `skipped` にする。`witness` は探索せずに `"verdict": "skipped"` を返し、`checker-request` と `checker-verify` は選ばない問いを拒否する。`coverage` は操作の到達を報告して性質を扱わず、構成のあるモデルも従来どおり受け付けないので変えない。`traceability` は構成のあるモデルを読まないが、`skipped` の証拠を受け取った場合は `matched` にせず `unknown` にする。`spec-check` はモデルを `.ideal` のソースとして構成を下ろさずに読み、選択を持つモデルに出会わない（IR の JSON は読込の誤り D2）ので、主張とモデルの期待の照合（D4）は選択で省かれない。
+
+検査器は、選ぶ性質と問いそのものだけを残したモデル（`Model::asking`）で対応を判定して答える。`capabilities` と `witness` も同じ。最初の版はモデル全体で判定したため、rprob が下ろせない性質（状態から計算したペイロードを集合の所属に書く `invariant B` など）を選ばない構成でも、選んだ `A` が rprob では `unsupported` になった。rprob はモデルの性質をまとめて評価するので、選ばない性質の評価も省く。選択は `validate_checked` でも検査し、API から組み立てたモデルの空の選択・存在しない性質・`Declarations` をソースと IR と同じ文で拒否する。
+
+`skipped` を新しい判定の値にした。`unknown` にする案は採らなかった。`unknown` は探索が終わらなかったことを表し、検査を試みていない問いと区別できない。答えを省く案も採らなかった。省くと「この構成では検査しない」ことが出力に残らず、検査器ごとの行を構成の間で比べられない。`coverage` には `none` を加えた。検査器の宣言した `complete` を付けると、検査していない答えが完全な探索の結果に見える。
+
+`fixtures/configs/selected-checks.ideal` の構成 `naive` は `NoOverDelivery` を `expect violated` にする代わりに選ばず、`BoundedOverDelivery`・`Delivered`・`CountsOne` だけを検査する。`checks` を消したモデルと比べ、選んだ性質の答え（判定・深さ・網羅度）は検査器ごとに一致する。[回帰試験](../idealis-check/tests/config_checks.rs)
+
 ## モデルソースの説明
 
 モデルとコンポーネント本体の説明は、その `.ideal` ソースに `description = { en: """...""", ja: "..." }` と書く。言語マップと複数行文字列は既存の `entity` の説明と同じ構文を使う。合成時は宣言位置から元のファイルに戻し、同じコンポーネントを複数インスタンス化しても本文を共有できる。検査器に渡す IR は説明を持たせず、ソースを表示するツールには `source-view` で IR と説明を並べて返す。

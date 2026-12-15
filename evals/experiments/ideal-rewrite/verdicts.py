@@ -12,7 +12,9 @@ kinds, and the sha256 of `CHECKER generate MODEL ir`. A model that does not
 load stores its error. OUT.json is created, never overwritten.
 
 compare matches models by relative path (or --map) and lists every question
-whose verdicts differ; exit 1 if any differ or a model is missing.
+whose verdicts differ. A model only in AFTER is listed as not in BEFORE: it was
+never compared, so record a new BEFORE that includes it. Exit 1 if any
+verdict differs, a model is missing, or a model is not in BEFORE.
 """
 
 import hashlib
@@ -110,8 +112,12 @@ def compare(before: Path, after: Path, mapping: dict[str, str]) -> int:
             if a.get(question) != b.get(question):
                 print(f"differs: {name} {question}: {a.get(question)} -> {b.get(question)}")
                 differences += 1
-    print(f"{len(old)} models compared, {differences} differences")
-    return 1 if differences else 0
+    targets = {mapping.get(name, name) for name in old}
+    unmatched = sorted(name for name in new if name not in targets)
+    for name in unmatched:
+        print(f"not in BEFORE: {name}")
+    print(f"{len(old)} models compared, {differences} differences, {len(unmatched)} not in BEFORE")
+    return 1 if differences or unmatched else 0
 
 
 def main() -> int:
