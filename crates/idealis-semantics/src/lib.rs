@@ -8,12 +8,27 @@ pub use initial::{fixed_initial_values, with_fixed_values};
 use idealis_syntax::Model;
 
 /// Why a behavior parameter's domain (#321) may hold an integer outside
-/// `scope Int`, if it may. The checkers range an integer parameter over
-/// the scope's integers; a domain member outside it would be dropped and
-/// the answer would claim less than the model says, so every checker
+/// `scope Int`, if it may: an integer member, or a field or payload of a
+/// structured member. rprob stores integers as bits of the scope, so it
 /// refuses such a model. The ends are estimated with the values the facts
 /// and the config pin, as for a range bound by a quantifier (#267).
 pub fn parameter_domain_outside_scope(model: &Model) -> Option<String> {
+    domain_outside_scope(model, |_| true)
+}
+
+/// `parameter_domain_outside_scope` for the parameters of a structured
+/// sort. The reference and explicit checkers bind an `Int` or `Nat` member
+/// outside the scope and report a step that stores it, but range a
+/// structured parameter over the values of its sort, which leave out a
+/// field outside the scope; they refuse such a domain rather than drop
+/// the member.
+pub fn structured_domain_outside_scope(model: &Model) -> Option<String> {
+    domain_outside_scope(model, |sort| {
+        !matches!(sort, idealis_syntax::INT | idealis_syntax::NAT)
+    })
+}
+
+fn domain_outside_scope(model: &Model, sorts: impl Fn(&str) -> bool) -> Option<String> {
     let (low, high) = model.scope.ints?;
     let pinned: std::collections::BTreeMap<_, _> = fixed_initial_values(model)
         .into_iter()
@@ -22,7 +37,7 @@ pub fn parameter_domain_outside_scope(model: &Model) -> Option<String> {
     model.actions.iter().find_map(|action| {
         action.params.iter().find_map(|(param, sort)| {
             let domain = action.domains.get(param)?;
-            if !matches!(sort.as_str(), idealis_syntax::INT | idealis_syntax::NAT) {
+            if !sorts(sort) {
                 return None;
             }
             let domain = with_fixed_values(domain, &pinned);
