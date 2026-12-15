@@ -12,89 +12,10 @@ pub struct Known {
     pub checker: &'static str,
 }
 
-/// Issue #284: SAT runs `steps` states, one transition fewer than the
-/// bound it reports, so a violation or goal at exactly that depth is
-/// answered holds/unreachable (bounded). Fix branch: fix/sat-steps.
-pub const KNOWN: &[Known] = &[
-    Known {
-        issue: 284,
-        key: "random:27|-|-|Reach0",
-        rule: Rule::BoundedNegative,
-        checker: "sat",
-    },
-    Known {
-        issue: 284,
-        key: "random:45|-|-|Inv1",
-        rule: Rule::BoundedNegative,
-        checker: "sat",
-    },
-    Known {
-        issue: 284,
-        key: "random:73|-|-|Inv1",
-        rule: Rule::BoundedNegative,
-        checker: "sat",
-    },
-    Known {
-        issue: 284,
-        key: "random:89|-|-|Reach0",
-        rule: Rule::BoundedNegative,
-        checker: "sat",
-    },
-    Known {
-        issue: 284,
-        key: "random:111|-|-|Inv1",
-        rule: Rule::BoundedNegative,
-        checker: "sat",
-    },
-    Known {
-        issue: 284,
-        key: "random:116|-|-|Reach1",
-        rule: Rule::BoundedNegative,
-        checker: "sat",
-    },
-    Known {
-        issue: 284,
-        key: "random:117|-|-|Step0",
-        rule: Rule::BoundedNegative,
-        checker: "sat",
-    },
-    Known {
-        issue: 284,
-        key: "random:134|-|-|Reach0",
-        rule: Rule::BoundedNegative,
-        checker: "sat",
-    },
-    Known {
-        issue: 284,
-        key: "random:195|-|-|Reach1",
-        rule: Rule::BoundedNegative,
-        checker: "sat",
-    },
-    Known {
-        issue: 284,
-        key: "random:250|-|-|Inv1",
-        rule: Rule::BoundedNegative,
-        checker: "sat",
-    },
-    Known {
-        issue: 284,
-        key: "random:253|-|-|Reach0",
-        rule: Rule::BoundedNegative,
-        checker: "sat",
-    },
-    Known {
-        issue: 284,
-        key: "random:264|-|-|Inv1",
-        rule: Rule::BoundedNegative,
-        checker: "sat",
-    },
-    Known {
-        issue: 284,
-        key: "random:297|-|-|Reach0",
-        rule: Rule::BoundedNegative,
-        checker: "sat",
-    },
-];
+/// Empty: the #284 entries (SAT covered one transition fewer than
+/// `steps`) stopped occurring once `steps` counted transitions in every
+/// checker.
+pub const KNOWN: &[Known] = &[];
 
 pub fn find(key: &str, violation: &Violation) -> Option<usize> {
     KNOWN.iter().position(|known| {
