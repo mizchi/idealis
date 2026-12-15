@@ -1328,13 +1328,20 @@ fn check_version(version: u32) -> Result<(), String> {
 /// A checked model from the IR, through the Idealis type checker.
 /// The actions of one transition are the alternatives of one behavior
 /// (#275): each named once, all with the same parameters, which the
-/// transition's formula may read.
+/// transition's formula may read. A domain (#321) narrows the steps, not
+/// the parameters, so it takes no part in the comparison.
 fn transition_actions(ir: &Ir, check: &TransitionIr) -> Result<(), String> {
     let params = |name: &str| {
         ir.actions
             .iter()
             .find(|action| action.name == name)
-            .map(|action| &action.params)
+            .map(|action| {
+                action
+                    .params
+                    .iter()
+                    .map(|param| (&param.name, &param.sort))
+                    .collect::<Vec<_>>()
+            })
     };
     let mut seen = std::collections::BTreeSet::new();
     for name in &check.actions {
