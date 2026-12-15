@@ -260,3 +260,85 @@ fn consts_of_every_shape_answer_as_pinned_rels() {
         );
     }
 }
+
+/// Answers of a model under every checker, for each of its configs.
+fn all_answers(name: &str, source: &str) -> Vec<Value> {
+    let path = write(name, source);
+    let (code, stdout, stderr) = run(&[&path, "--checker", "all"]);
+    assert_eq!(code, Some(0), "{name}: {stderr}\n{stdout}");
+    answers(&stdout)
+}
+
+const COUNTER: &str = "model Counter
+const limit: one Nat
+const k: one Nat
+var n: one Nat
+init { n = 0 }
+behavior step() {
+  guard { n < limit }
+  update { n = n + 1 }
+}
+reachable ReachesLimit { n = limit, n > 0 }
+invariant WithinLimit { n <= limit }
+";
+
+/// A pin that reads pinned consts answers as the pin of its value.
+#[test]
+fn a_pin_reading_pinned_consts_answers_as_its_value() {
+    for (read, literal) in [
+        ("fact { k = 1, limit = k }", "fact { k = 1, limit = 1 }"),
+        ("fact { limit = k + 1, k = 1 }", "fact { limit = 2, k = 1 }"),
+        (
+            "config a { k = 2, limit = k, scope Int = 0..3 }\nconfig b { limit = k + 1, k = 1, scope Int = 0..3 }",
+            "config a { k = 2, limit = 2, scope Int = 0..3 }\nconfig b { limit = 2, k = 1, scope Int = 0..3 }",
+        ),
+    ] {
+        let scope = if read.starts_with("fact") {
+            "\nscope Int = 0..3"
+        } else {
+            ""
+        };
+        let with_reads = all_answers("reads.ideal", &format!("{COUNTER}{read}{scope}\n"));
+        let with_values = all_answers("values.ideal", &format!("{COUNTER}{literal}{scope}\n"));
+        assert_eq!(with_reads, with_values, "{read}");
+    }
+}
+
+/// Per-member pins in a fact answer as the whole value.
+#[test]
+fn per_member_fact_pins_answer_as_the_whole_value() {
+    let source = |pins: &str| {
+        format!(
+            "model Owned
+enum Lock = L1 | L2
+enum Actor = A1 | A2
+const owner: Lock -> one Actor
+var held: set Lock
+init {{ no held }}
+behavior take(l: Lock) {{ guard {{ l.owner = A1, l not in held }} update {{ held = held + l }} }}
+reachable Both expect unreachable {{ held = Lock }}
+reachable First {{ held = L1 }}
+invariant OnlyOwned {{ held.owner in A1 }}
+{pins}
+"
+        )
+    };
+    let members = all_answers(
+        "members.ideal",
+        &source("fact { L1.owner = A1, L2.owner = A2 }"),
+    );
+    let whole = all_answers(
+        "whole.ideal",
+        &source("fact { owner = L1 -> A1 + L2 -> A2 }"),
+    );
+    assert_eq!(members, whole);
+    assert!(
+        members.iter().any(|entry| entry["question"] == "Both"
+            && entry["answers"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .any(|a| a["checker"] == "sat")),
+        "{members:?}"
+    );
+}

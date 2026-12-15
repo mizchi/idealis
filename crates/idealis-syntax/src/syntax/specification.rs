@@ -358,8 +358,11 @@ impl Parser {
     /// Whether a property declaration starts here, with or without the
     /// `unchecked` marker (#304).
     pub(super) fn property_starts(&self) -> bool {
-        let keyword = match self.peek() {
-            UNCHECKED => self.peek_at(1),
+        self.property_starts_at(0)
+    }
+    fn property_starts_at(&self, ahead: usize) -> bool {
+        let keyword = match self.peek_at(ahead) {
+            UNCHECKED => self.peek_at(ahead + 1),
             keyword => keyword,
         };
         RULE_PROPERTIES.contains(&keyword)
@@ -369,12 +372,16 @@ impl Parser {
     /// same line (#304). After a list's trailing `|`, that makes it the
     /// marker; a member named `unchecked` ends its line.
     pub(super) fn marker_on_line(&self) -> bool {
-        if self.peek() != UNCHECKED || !self.property_starts() {
+        self.marker_on_line_at(0)
+    }
+    /// `marker_on_line` for the token `ahead` tokens after this one.
+    pub(super) fn marker_on_line_at(&self, ahead: usize) -> bool {
+        if self.peek_at(ahead) != UNCHECKED || !self.property_starts_at(ahead) {
             return false;
         }
         let (Some(&at), Some(&next)) = (
-            self.offsets.get(self.position),
-            self.offsets.get(self.position + 1),
+            self.offsets.get(self.position + ahead),
+            self.offsets.get(self.position + ahead + 1),
         ) else {
             return false;
         };

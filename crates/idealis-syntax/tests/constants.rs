@@ -203,3 +203,242 @@ fn a_const_pinned_to_a_rel_name_is_a_pin_without_a_fixed_value() {
         diagnostic.error.message
     );
 }
+
+fn unpinned(source: &str, name: &str) {
+    let message = error(source).error.message;
+    assert!(
+        message.contains(&format!("const {name} is not pinned")),
+        "{message}\n{source}"
+    );
+}
+
+fn accepted(source: &str) -> idealis_syntax::Model {
+    idealis_syntax::parse(source).unwrap_or_else(|error| panic!("{error}\n{source}"))
+}
+
+/// Only a conjunct of a fact pins; a fact under `or`, `implies`, `not` or a
+/// quantifier constrains the value without fixing it.
+#[test]
+fn a_fact_under_a_connective_or_a_quantifier_does_not_pin() {
+    for fact in [
+        "fact { limit = 2 or limit = 1 }",
+        "fact { limit > 0 implies limit = 2 }",
+        "fact { not (limit = 1) }",
+        "fact { all x: Bool | limit = 1 }",
+    ] {
+        unpinned(
+            &model(
+                "const limit: one Nat",
+                &format!("{fact}\nscope Int = 0..3\n"),
+            ),
+            "limit",
+        );
+    }
+}
+
+#[test]
+fn no_c_in_a_fact_pins_a_const_without_configs() {
+    accepted(&model(
+        "const spare: lone Bool\nconst limit: one Nat",
+        "fact { no spare, limit = 2 }\nscope Int = 0..3\n",
+    ));
+}
+
+#[test]
+fn a_pin_through_a_derive_of_a_free_rel_does_not_pin() {
+    unpinned(
+        &model(
+            "const limit: one Nat\nrel free: one Nat\nderive f = free",
+            "fact { limit = f }\nscope Int = 0..3\n",
+        ),
+        "limit",
+    );
+}
+
+/// Pins do not depend on which properties a config checks (#304).
+#[test]
+fn a_config_must_pin_a_const_whatever_it_checks() {
+    let checks = model(
+        "const limit: one Nat",
+        "invariant Small { n <= 3 }\nconfig a { scope Int = 0..3, checks { Small } }\n",
+    );
+    let diagnostic = error(&checks);
+    assert!(
+        diagnostic
+            .error
+            .message
+            .starts_with("config a: const limit is not pinned"),
+        "{}",
+        diagnostic.error.message
+    );
+    // `limit` is read only by an unchecked property.
+    let unchecked = "model U
+const limit: one Nat
+var n: one Nat
+init { n = 0 }
+behavior step() { guard { n < 2 } update { n = n + 1 } }
+invariant A { n <= 2 }
+unchecked invariant B { n <= limit }
+config a { scope Int = 0..3 }
+config b { limit = 1, scope Int = 0..3, checks { B } }
+";
+    let diagnostic = error(unchecked);
+    assert!(
+        diagnostic
+            .error
+            .message
+            .starts_with("config a: const limit is not pinned"),
+        "{}",
+        diagnostic.error.message
+    );
+    assert_eq!(diagnostic.offset, Some(offset_of(unchecked, "config a")));
+}
+
+const OWNED: &str = "model Owned
+enum Lock = L1 | L2
+enum Actor = A1 | A2
+const owner: Lock -> one Actor
+var held: set Lock
+init { no held }
+behavior take(l: Lock) { guard { l.owner = A1 } update { held = held + l } }
+reachable Both { held = Lock }
+";
+
+/// `L1.owner = A1, L2.owner = A2` in a fact pins `owner` as the same pins
+/// in a config do.
+#[test]
+fn per_member_pins_in_a_fact_pin_a_const() {
+    accepted(&format!("{OWNED}fact {{ L1.owner = A1, L2.owner = A2 }}\n"));
+    accepted(&format!(
+        "{OWNED}fact {{ L1.owner = A1 }}\nfact {{ L2.owner = A2 }}\n"
+    ));
+    let partial = format!("{OWNED}fact {{ L1.owner = A1 }}\n");
+    let diagnostic = error(&partial);
+    assert_eq!(
+        diagnostic.error.message,
+        "owner pins L1 but not L2; pin every member of Lock"
+    );
+    assert_eq!(diagnostic.offset, Some(offset_of(&partial, "const owner")));
+    // With configs, a partial fact pin is completed by nothing: the config
+    // that pins no member reports it.
+    let configured = format!("{OWNED}fact {{ L1.owner = A1 }}\nconfig c {{ }}\n");
+    assert_eq!(
+        error(&configured).error.message,
+        "config c: owner pins L1 but not L2; pin every member of Lock"
+    );
+}
+
+/// A pin may read consts that are pinned already, in any order.
+#[test]
+fn a_pin_may_read_pinned_consts() {
+    for pins in [
+        "fact { k = 1, limit = k, j = 0 }",
+        "fact { limit = k, k = 1, j = 0 }",
+        "fact { limit = k + 1, k = 1, j = 0 }",
+        "fact { limit = j, j = k, k = 2 }",
+    ] {
+        accepted(&model(
+            "const limit: one Nat\nconst k: one Nat\nconst j: one Nat",
+            &format!("{pins}\nscope Int = 0..3\n"),
+        ));
+    }
+    let configured = model(
+        "const limit: one Nat\nconst k: one Nat",
+        "config a { k = 2, limit = k, scope Int = 0..3 }\nconfig b { limit = k + 1, k = 1, scope Int = 0..3 }\n",
+    );
+    let parsed = accepted(&configured);
+    // The config's pins are fixed values once the consts they read are.
+    let pins = &parsed.configs[0].pins;
+    assert!(
+        format!("{pins:?}").contains("Literal(2)")
+            && !format!("{:?}", pins[1]).contains("Name(\"k\")"),
+        "{pins:?}"
+    );
+}
+
+#[test]
+fn pins_that_read_each_other_in_a_cycle_are_an_error() {
+    let cycle = model(
+        "const limit: one Nat\nconst k: one Nat",
+        "fact { limit = k, k = limit }\nscope Int = 0..3\n",
+    );
+    assert_eq!(
+        error(&cycle).error.message,
+        "the pins of k, limit read each other in a cycle; pin one of them to a fixed value"
+    );
+    let own = model(
+        "const limit: one Nat",
+        "fact { limit = limit }\nscope Int = 0..3\n",
+    );
+    assert_eq!(
+        error(&own).error.message,
+        "the pins of limit read each other in a cycle; pin one of them to a fixed value"
+    );
+    let configured = model(
+        "const limit: one Nat\nconst k: one Nat",
+        "config a { limit = k, k = limit, scope Int = 0..3 }\n",
+    );
+    assert_eq!(
+        error(&configured).error.message,
+        "config a: the pins of k, limit read each other in a cycle; pin one of them to a fixed value"
+    );
+}
+
+#[test]
+fn a_pin_that_reads_a_free_rel_or_a_var_stays_unpinned() {
+    unpinned(
+        &model(
+            "const limit: one Nat\nrel free: one Nat",
+            "fact { limit = free }\nscope Int = 0..3\n",
+        ),
+        "limit",
+    );
+    unpinned(
+        &model(
+            "const limit: one Nat\nconst k: one Nat",
+            "fact { limit = k }\nscope Int = 0..3\n",
+        ),
+        "k",
+    );
+    let read_var = model(
+        "const limit: one Nat",
+        "fact { limit = n }\nscope Int = 0..3\n",
+    );
+    assert!(idealis_syntax::parse(&read_var).is_err());
+}
+
+fn listed(list: &str) -> String {
+    format!(
+        "model Listed\nvar n: one Nat\ninit {{ n = 0 }}\n{list}\nunchecked invariant J {{ n = 0 }}\nscope Int = 0..1\n"
+    )
+}
+
+/// After a list's `|`, a word that may name a member is a member when the
+/// next line starts with `unchecked <property>`, as when it starts with a
+/// declaration (#304).
+#[test]
+fn a_member_before_an_unchecked_property_on_the_next_line_ends_its_list() {
+    for member in ["const", "unchecked"] {
+        for list in [
+            format!("enum E = A | {member}"),
+            format!("variant E = A | {member}"),
+        ] {
+            let parsed = accepted(&listed(&list));
+            assert!(parsed.unchecked.contains("J"), "{list}");
+        }
+    }
+    // `rel` and `var` never name a member; the error is the one a following
+    // declaration gives, not a declaration read from the keyword.
+    for member in ["rel", "var"] {
+        let source = listed(&format!("enum E = A | {member}"));
+        assert_eq!(
+            error(&source).error.message,
+            format!("expected a name, got {member:?}"),
+        );
+        let declared = source.replace("unchecked invariant J", "invariant J");
+        assert_eq!(
+            error(&declared).error.message,
+            format!("expected a name, got {member:?}"),
+        );
+    }
+}
