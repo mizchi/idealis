@@ -512,6 +512,9 @@ pub struct Model {
     /// The checks of the config this model was lowered from, when that
     /// config lists them (#283).
     pub selection: Option<CheckSelection>,
+    /// Properties marked `unchecked` (#304): checked only in a config whose
+    /// `checks { … }` names them, and skipped everywhere else.
+    pub unchecked: BTreeSet<String>,
     /// Members that several enums declare, with each enum's internal name
     /// (plan 0166), so predicates checked later resolve them like the source.
     pub shared_members: BTreeMap<String, Vec<(String, String)>>,
@@ -616,25 +619,32 @@ impl Model {
         Ok(())
     }
     /// The model a checker answers `question` on (#283): the properties the
-    /// config selects and the question itself. A skipped property cannot
+    /// model checks and the question itself. A skipped property cannot
     /// decide whether a checker answers, or add to what a whole-model search
-    /// evaluates. A model without a selection is returned as it is.
+    /// evaluates. A model that skips nothing is returned as it is.
     pub fn asking(&self, question: &str) -> Model {
         let mut model = self.clone();
-        if model.selection.is_some() {
-            let kept = |name: &str| name == question || self.skipped(name).is_none();
-            model.checks.retain(|check| kept(&check.name));
-            model.temporal.retain(|check| kept(&check.name));
-            model.transitions.retain(|check| kept(&check.name));
-        }
+        let kept = |name: &str| name == question || self.skipped(name).is_none();
+        model.checks.retain(|check| kept(&check.name));
+        model.temporal.retain(|check| kept(&check.name));
+        model.transitions.retain(|check| kept(&check.name));
         model
     }
     /// Why the model does not check a question: the config it was lowered
-    /// from selects other checks (#283). `Declarations` is always checked.
+    /// from selects other checks (#283), or the property is `unchecked` and
+    /// no selection names it (#304). `Declarations` is always checked.
     pub fn skipped(&self, name: &str) -> Option<String> {
-        let selection = self.selection.as_ref()?;
-        (name != crate::DECLARATIONS && !selection.checks.contains(name))
-            .then(|| format!("not selected by config {}", selection.config))
+        if name == crate::DECLARATIONS {
+            return None;
+        }
+        match &self.selection {
+            Some(selection) => (!selection.checks.contains(name))
+                .then(|| format!("not selected by config {}", selection.config)),
+            None => self
+                .unchecked
+                .contains(name)
+                .then(|| "unchecked, and no config's checks names it".to_owned()),
+        }
     }
     /// The verdict expected of a property: its `expect`, or the default for
     /// its kind. `None` when the model has no such property or skips it
@@ -1536,6 +1546,9 @@ struct Parser {
     operators: BTreeSet<String>,
     /// `config` blocks as written, checked after the whole model is read.
     configs: Vec<RawConfig>,
+    /// Character offsets of the line breaks in the source, for the rules
+    /// that read layout (#304).
+    newlines: Vec<usize>,
 }
 
 /// A `config` block before checking, with the source offsets of its parts.
@@ -1683,6 +1696,7 @@ impl Parser {
             .get(self.position + 1)
             .map_or("", String::as_str);
         self.peek().is_empty()
+            || self.marker_on_line()
             || (DECLARATION_STARTS.contains(&self.peek())
                 && !(next.is_empty()
                     || matches!(next, "|" | "(")
@@ -1812,6 +1826,7 @@ impl Parser {
             rules: Vec::new(),
             configs: Vec::new(),
             selection: None,
+            unchecked: BTreeSet::new(),
             shared_members: BTreeMap::new(),
             sig_members: BTreeMap::new(),
         };
@@ -1825,16 +1840,18 @@ impl Parser {
                     model.rules.push(Self::rule_close(rule)?);
                     continue;
                 }
-                let kind = self.peek();
-                if !specification::RULE_PROPERTIES.contains(&kind) {
+                if !self.property_starts() {
                     return Err(Error::syntax(specification::rule_misplaced(
                         rule.id(),
-                        kind,
+                        self.peek(),
                     )));
                 }
             }
             // The node bound applies to each declaration (issue #106).
             self.nodes = 0;
+            // `unchecked` before a property (#304); the declaration starts
+            // after it.
+            let unchecked = self.unchecked_marker()?;
             let start = self.position;
             // Shared declarations precede the header (issue #248).
             if self.offsets[start] < self.locations.model_offset
@@ -2210,7 +2227,8 @@ impl Parser {
                     scoped = true;
                     loop {
                         self.scope_entry(&mut model.scope)?;
-                        if !self.take(",") || self.declaration_ends() {
+                        // A trailing comma may precede `unchecked invariant …` (#304).
+                        if !self.take(",") || self.declaration_ends() || self.property_starts() {
                             break;
                         }
                     }
@@ -2248,6 +2266,9 @@ impl Parser {
                             offset,
                             expect,
                         });
+                    }
+                    if unchecked {
+                        model.unchecked.insert(name.clone());
                     }
                     self.locations.named.insert(name, offset);
                 }
@@ -5464,6 +5485,12 @@ pub(crate) fn parse(
         newtypes: BTreeSet::new(),
         operators: BTreeSet::new(),
         configs: Vec::new(),
+        newlines: source
+            .chars()
+            .enumerate()
+            .filter(|(_, c)| *c == '\n')
+            .map(|(at, _)| at)
+            .collect(),
     };
     // A record literal may name a record declared later in the text, such
     // as one from a file that the composition places after its importer
@@ -5794,6 +5821,15 @@ fn prepare_configs(
                     format!("expect names {property}, which checks does not select"),
                 ));
             }
+            // #304: a config without checks does not select an unchecked property.
+            if checks.is_none() && model.unchecked.contains(&property) {
+                return Err(fail(
+                    at,
+                    format!(
+                        "expect names {property}, which is unchecked; only a config whose checks names it checks it"
+                    ),
+                ));
+            }
             if expectations.insert(property.clone(), verdict).is_some() {
                 return Err(fail(at, format!("{property} is expected twice")));
             }
@@ -6044,6 +6080,7 @@ pub fn transition_predicate(
             .collect(),
         operators: BTreeSet::new(),
         configs: Vec::new(),
+        newlines: Vec::new(),
     };
     if let Some(internal) = model
         .shared_members
@@ -6314,6 +6351,9 @@ pub(crate) fn validate(mut model: Model) -> Result<Model, Error> {
     }
     if let Some(selection) = &model.selection {
         model.check_selection(selection).map_err(Error::kind)?;
+    }
+    if let Some(name) = model.unchecked.iter().find(|name| !model.is_property(name)) {
+        return Err(Error::kind(format!("unchecked: unknown property {name}")));
     }
     let names = inspect_tree(&model)?;
     let mut scope = model.scope.clone();

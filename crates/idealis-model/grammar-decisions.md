@@ -2661,7 +2661,7 @@ TLA+ では `CONSTANTS Handlers` の大きさを cfg ごとに変え、トレー
 構成に `checks { 性質, … }` を書けるようにした。
 
 - 既定: `checks` のない構成は、これまでどおりすべての性質を検査する。
-- 選択: `checks` のある構成は、挙げた性質だけを検査する。ほかの性質は、選択に応じた各検査器（`auto` なら1つ、`all` なら答えられるすべて、名前を指定すればその検査器）が `verdict: "skipped"`、`detail: "not selected by config 名前"`、`coverage: {"kind": "none"}` を返す。検査器は何も実行しない。答えられない検査器は、選ぶ構成と同じく `unsupported` に残る。答えられる検査器が一つもない問い（`--checker sat` の時相の性質など）は、`checks` のないモデルと同じく `no checker answers X` の誤り（終了コード2）で、`X is also not selected by config 名前` を書き添える。最初の版は答えられない検査器も `skipped` にしていたため、同じ指定が選ぶ構成では終了コード2、選ばない構成では3になり、`unsupported` の一覧も消えていた。
+- 選択: `checks` のある構成は、挙げた性質だけを検査する。ほかの性質は、選択に応じた各検査器（`auto` なら1つ、`all` なら答えられるすべて、名前を指定すればその検査器）が `verdict: "skipped"`、`detail: "not selected by config 名前"`、`coverage: {"kind": "none"}` を返す。検査器は何も実行しない。答えられない検査器は、選ぶ構成と同じく `unsupported` に残る。答えられる検査器が一つもない問い（`--checker sat` の時相の性質など）を `--question X` で明示すると、`checks` のないモデルと同じく `no checker answers X` の誤り（終了コード2）で、`X is also not selected by config 名前` を書き添える。`--question` のない実行では、そのような選ばない問いは実行を失敗させない（#304 の見直し）。答えのない報告（`answers` が空、`unsupported` に答えられない検査器）を出し、標準エラーに `構成: X: not checked: not selected by config 名前` を書き、終了コードは検査する性質だけで決まる。検査しない性質のために、検査する性質の答えまで失われていたため。最初の版は答えられない検査器も `skipped` にしていたため、同じ指定が選ぶ構成では終了コード2、選ばない構成では3になり、`unsupported` の一覧も消えていた。
 - `skipped` は判定ではない。確定した判定・合格・失敗のどれにも数えず、二つの答えの食い違いにもならない。選ばない性質には期待がなく（`Model::expected` が `None`）、終了コードの判定と `validate` の制約から外れる。モデル全体の `expect`（性質に書いたもの）は、選ばない構成では取り除く。
 - 区切り: `checks { … }` はほかの項目（固定・`scope`）とコンマで区切る（`separate checks { … } from the other items with a comma`）。固定の前にも `scope` の後にも書ける。
 - 書ける名前: `invariant`・`reachable`・`transition`・`deadlock`・時相の性質。部品の性質はインスタンスを通して `east.Inv` と書く（構成のモデルが `east_Inv` に書き換える）。存在しない名前、同じ名前の重複、空の `checks {}` は誤り。`Declarations` はすべての構成で検査するので、書くと誤りにする。`when … includes` の選択肢（#275）が作る操作の名前（`step_up` など）は性質ではないので、書くと `unknown property`。`deadlock` コマンドの `--unless` で与える問いは性質ではないので、`checks` の影響を受けない。
@@ -2677,6 +2677,32 @@ TLA+ では `CONSTANTS Handlers` の大きさを cfg ごとに変え、トレー
 `skipped` を新しい判定の値にした。`unknown` にする案は採らなかった。`unknown` は探索が終わらなかったことを表し、検査を試みていない問いと区別できない。答えを省く案も採らなかった。省くと「この構成では検査しない」ことが出力に残らず、検査器ごとの行を構成の間で比べられない。`coverage` には `none` を加えた。検査器の宣言した `complete` を付けると、検査していない答えが完全な探索の結果に見える。
 
 `fixtures/configs/selected-checks.ideal` の構成 `naive` は `NoOverDelivery` を `expect violated` にする代わりに選ばず、`BoundedOverDelivery`・`Delivered`・`CountsOne` だけを検査する。`checks` を消したモデルと比べ、選んだ性質の答え（判定・深さ・網羅度）は検査器ごとに一致する。[回帰試験](../idealis-check/tests/config_checks.rs)
+
+### 既定では検査しない性質（#304）
+
+#283 の `checks` は検査する性質を挙げる。一つの構成でだけ検査したい性質があると、ほかのすべての構成に残りの性質を並べることになる。性質を一つ足すたびにすべての一覧を直し、実際のモデルでは同じ一覧を4つの構成に書いていた。
+
+性質に `unchecked` を付けられるようにした（`unchecked invariant Note { x = 0 }`）。
+
+- 検査する場所: `unchecked` の性質は、`checks { … }` がその性質を挙げる構成だけが検査する。
+- それ以外: 構成のない実行、`checks` のない構成、挙げない `checks` の構成では、#283 の選ばない性質と同じく `skipped` を返し、性質の `expect` を使わない。理由（`detail`）は `checks` のある構成では #283 と同じ `not selected by config 名前`、ほかでは `unchecked, and no config's checks names it`。
+- 印のない性質: これまでどおり。
+- 付けられる性質: `checks` が挙げられるすべての種類（`invariant`・`reachable`・`transition`・`eventually`（`eventually always` を含む）・`leads_to`・`deadlock`）。`rule` の中の性質にも付けられ、部品の中の性質はインスタンスを通して `checks { east.Note }` で選ぶ。
+- 誤り: 性質でない宣言や単独の `unchecked` は、印の位置で `unchecked marks a property (…), not "var"` の構文エラーにする。`checks` のない構成の `expect` が `unchecked` の性質を挙げると、#283 の選ばない性質への `expect` と同じく誤り。
+- 明示した問い: 選ぶ構成なしの `--question Note` は、#283 の選ばない問いと同じく `skipped` を返す。すべての答えが `skipped` なら `nothing was checked` と終了コード3。
+
+`unchecked` は予約語にしない。文の先頭でだけ印として読み、性質の宣言が続かなければ誤りにする（関係や操作の名前には使える）。`Model::unchecked` が印の付いた性質の集合を持ち、`Model::skipped` は選択（`Model::selection`）があればそれだけで、なければ印で決める。そのため選択や期待、`Model::asking` による対応の判定、`capabilities`・`witness`・`checker-request`、Alloy と TLA+ の下ろしは #283 の経路をそのまま使う。`Model::asking` は選択のないモデルでも検査しない性質を外すので、rprob が下ろせない `unchecked` の性質があっても、検査する性質を rprob が答える。IR は任意の `unchecked`（性質名の一覧）を持ち、読込時に存在しない性質と重複を拒否する。`unchecked` のない古い IR はすべての性質を検査する。構成のないモデルの IR は、使わない `expect` を `expectations` に書かない（読込時に検査しない性質への期待は誤りになるため）。
+
+PR #308 の見直しで次を直した。
+
+- `rule` の中: 仕様の検査（`spec-check`・`traceability`）がモデルの `rule` を読む経路は印を知らず、最初の性質に印があると `a rule holds only properties, not "unchecked"` で止まった。印を読む処理（`unchecked_marker`）と性質の始まりの判定（`property_starts`）を本体のパーサーと共有する。印の付いた性質の主張は、ほかの `skipped` と同じく `unknown`（証拠なし）になる。
+- 列挙の最後のメンバー: `enum Post = P1 | unchecked` の次の行に `invariant A` があると、メンバーが消えて `A` に印が付いた。最初の修正では、宣言を始める語でも次の宣言が続けばメンバーとして読む既存の規則に `unchecked` を従わせたが、これでは `enum Post = P1 | P2 |`（末尾の `|`）の直後の `unchecked invariant A` で `unchecked` がメンバーになり、印が黙って消えた。どちらもトークン列は同じなので、行で決める。`|` の後の `unchecked` は、同じ行に性質の宣言（`invariant`・`reachable`・`transition`・`eventually`・`leads_to`・`deadlock`）が続けば印で、列挙はそこで終わる。行がそこで終われば、次の宣言が続いてもメンバーとして読む（既存の規則）。パーサーはソースの改行の位置を持ち、トークンの位置と比べる。`scope …,`（末尾のコンマ）の後の `unchecked invariant` は性質として読む。
+- モデル全体のコマンド: `coverage`・`branches`・`dead-code`・`deadlock`・`explain` は、参照評価器でモデル全体を探索するとき検査しない性質まで評価していた。評価できない量化を持つ `unchecked` の性質があると `unknown`（終了コード3）になった。これらのコマンドは検査しない性質（#283 の選ばない性質を含む）を外したモデル（`Model::asking`）を使い、その性質を消したモデルと同じ出力になる。`deadlock --unless` が名前を挙げるデッドロックの性質は残す。
+- 答えられない検査器: `--checker reference` のように、選んだ検査器が検査しない性質に答えられないと、実行全体が `no checker answers` の誤りになり、検査する性質の答えも出なかった。`--question` のない実行では、その性質を答えのない報告にして、終了コードを検査する性質だけで決める（#283 の選択にも同じく適用した）。
+
+ほかに三つの案を比べた。モデル全体の既定の `checks` を書く案は、既定を上書きする構成と既定に従う構成の区別が要り、性質を足すときに既定の一覧を直す手間は残る。構成ごとに外す性質（`skips { … }`）を書く案は、外す性質が一つでも、それを検査しないすべての構成に書く。構成が別の構成を継承する案は、#283 の選択を継承の規則で合成する仕組みが要り、性質の宣言を見ても検査される構成が分からない。印は性質の宣言の横に書けて、ほかの構成を直さずに済むので、印を採った。
+
+`fixtures/configs/unchecked.ideal` は #304 のモデルから構成の `checks` を消し、`Note` に印を付けて、構成 `note` だけが `Note` を検査する。構成 `a`・`b`・`c` の答えは `Note` を消したモデルと、`note` の答えは印を消したモデルと、`--checker all` で検査器ごとに一致する。[回帰試験](../idealis-check/tests/unchecked.rs) · [構文の試験](../idealis-syntax/tests/unchecked.rs)
 
 ## モデルソースの説明
 
