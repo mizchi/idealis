@@ -912,6 +912,61 @@ scope steps = 2
     );
 }
 
+/// A transition of the composition `on` an instance's behavior reads the
+/// behavior's renamed parameter as one of the component does (review of
+/// #291); a transition on no behavior still reads the composition's `p`.
+#[test]
+fn a_root_transition_on_an_instance_behavior_reads_its_renamed_parameter() {
+    let directory = agrees_with_flat(
+        "root-parameter-transition",
+        &[
+            (
+                "comp.ideal",
+                "export enum Person = P1 | P2
+export model Owners {
+  var last: lone Person
+  init { no last }
+  export behavior b(p: Person) { update { last = p } }
+}
+",
+            ),
+            (
+                "system.ideal",
+                "model Sys
+import { Person, Owners } from \"./comp.ideal\"
+rel p: one Person
+fact { p = P1 }
+instance a = Owners
+transition OnlyP1 on a.b { p = P1 }
+transition Pinned { p = P1 }
+scope steps = 2
+",
+            ),
+            (
+                "flat.ideal",
+                "model Sys
+enum Person = P1 | P2
+rel p: one Person
+fact { p = P1 }
+var a_last: lone Person
+init { no a_last }
+behavior a_b(a_p: Person) { update { a_last = a_p } }
+transition OnlyP1 on a_b { a_p = P1 }
+transition Pinned { p = P1 }
+scope steps = 2
+",
+            ),
+        ],
+    );
+    let rows = all_checkers(&directory.join("system.ideal"));
+    assert!(
+        rows.iter()
+            .any(|(question, _, verdict, ..)| question == "\"OnlyP1\""
+                && verdict == "\"violated\""),
+        "{rows:?}"
+    );
+}
+
 /// Renaming a binder leaves the type it is declared with and the domain it
 /// ranges over (review of #291): in `b(p: p)` and `all p: p | …` the second
 /// `p` is the type.

@@ -1111,25 +1111,38 @@ impl Composition {
                     fresh
                 })
                 .clone();
-            let entry = renames.entry(index).or_default();
-            entry.insert(at, (name.len(), fresh.clone()));
+            renames
+                .entry(index)
+                .or_default()
+                .insert(at, (name.len(), fresh.clone()));
+            // A parameter is also read by a `transition … on` its behavior,
+            // which the composition may write (`on a.b`); every other binder
+            // is read only inside its own declaration.
+            let reads_here = |used: usize| used == index || binder.parameter_of.is_some();
             // Only the type of its left side tells whether `x.p` reads the
             // binder or the record field `p`.
-            if let Some((_, at)) = binder
+            if let Some((used, at)) = binder
                 .ambiguous
                 .iter()
                 .filter_map(|&offset| original(offset))
-                .find(|&(used, _)| used == index)
+                .find(|&(used, _)| reads_here(used))
             {
-                return Err(self.error(
-                    component.file,
-                    at,
-                    format!("{name} is both a record field and a name of {namespace}; rename one"),
-                ));
+                let message =
+                    format!("{name} is both a record field and a name of {namespace}; rename one");
+                return Err(match &fragments[used] {
+                    FragmentInput::Edited(edited) => format!(
+                        "{}: {message}",
+                        location(&edited.path, &edited.original, at)
+                    ),
+                    _ => self.error(component.file, at, message),
+                });
             }
             for (used, at) in binder.uses.iter().filter_map(|&offset| original(offset)) {
-                if used == index {
-                    entry.insert(at, (name.len(), fresh.clone()));
+                if reads_here(used) {
+                    renames
+                        .entry(used)
+                        .or_default()
+                        .insert(at, (name.len(), fresh.clone()));
                 }
             }
             if let Some(declaration) = binder.parameter_of {
