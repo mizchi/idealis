@@ -5274,26 +5274,39 @@ impl Checker<'_> {
                 if domain.is_some() || named_set {
                     locations.enter(&action.name);
                     let behavior = &action.name;
-                    let read = operators::Names::of(
-                        domain.as_deref().unwrap_or(&Expr::Name(sort.clone())),
-                    )
-                    .free;
-                    if read.contains(param) {
-                        return Err(Error::kind(format!(
-                            "{behavior}: the domain of {param} reads {param} itself; a domain reads the state and the parameters before it"
-                        )));
-                    }
-                    if let Some((later, _)) = action.params[position + 1..]
-                        .iter()
-                        .find(|(later, _)| read.contains(later))
-                    {
-                        return Err(Error::kind(format!(
-                            "{behavior}: the domain of {param} reads {later}, a later parameter of {behavior}; a domain reads the state and the parameters before it"
-                        )));
-                    }
+                    // The names a domain reads: as checked, where a field
+                    // label is no longer a name, else as written, where
+                    // the parameter or a later one is what fails to check.
+                    let reads = |domain: &Expr| operators::Names::of(domain).free;
+                    let dependency = |read: &BTreeSet<String>| {
+                        if read.contains(param) {
+                            return Some(Error::kind(format!(
+                                "{behavior}: the domain of {param} reads {param} itself; a domain reads the state and the parameters before it"
+                            )));
+                        }
+                        action.params[position + 1..]
+                            .iter()
+                            .find(|(later, _)| read.contains(later))
+                            .map(|(later, _)| Error::kind(format!(
+                                "{behavior}: the domain of {param} reads {later}, a later parameter of {behavior}; a domain reads the state and the parameters before it"
+                            )))
+                    };
                     let written = domain.clone();
-                    self.binder_sort(param, &mut sort, &mut domain, &bound, true)
-                        .map_err(|error| Error::kind(format!("{behavior}: {}", error.message)))?;
+                    let as_written = written
+                        .as_deref()
+                        .cloned()
+                        .unwrap_or_else(|| Expr::Name(sort.clone()));
+                    if let Err(error) =
+                        self.binder_sort(param, &mut sort, &mut domain, &bound, true)
+                    {
+                        return Err(dependency(&reads(&as_written)).unwrap_or_else(|| {
+                            Error::kind(format!("{behavior}: {}", error.message))
+                        }));
+                    }
+                    if let Some(error) = domain.as_deref().map(reads).as_ref().and_then(dependency)
+                    {
+                        return Err(error);
+                    }
                     // The set as written: the checked guard rewrites it.
                     let domain = *written
                         .unwrap_or_else(|| Box::new(Expr::Name(action.params[position].1.clone())));

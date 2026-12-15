@@ -173,3 +173,37 @@ eventually Done(j: Open + Closed) { no queue }",
     );
     assert!(message.contains("expected )"), "{message}");
 }
+
+#[test]
+fn a_field_label_in_a_domain_is_no_parameter_read() {
+    let source = |behavior: &str| {
+        format!(
+            "model Field
+enum Status = Draft | Open
+record Slot {{ value: Status }}
+var r: one Slot
+var status: one Status
+init {{ r = Slot {{ value: Open }}, status = Draft }}
+{behavior}
+"
+        )
+    };
+    for (with_domain, guarded) in [
+        (
+            "behavior f(v: r.value) { update { status = v } }",
+            "behavior f(v: Status) { guard { v in r.value } update { status = v } }",
+        ),
+        (
+            "behavior f(value: r.value) { update { status = value } }",
+            "behavior f(value: Status) { guard { value in r.value } update { status = value } }",
+        ),
+    ] {
+        let mut parsed = parse(&source(with_domain));
+        parsed.actions[0].domains.clear();
+        assert_eq!(
+            format!("{parsed:?}"),
+            format!("{:?}", parse(&source(guarded))),
+            "{with_domain}"
+        );
+    }
+}
