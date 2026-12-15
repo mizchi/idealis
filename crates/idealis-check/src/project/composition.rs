@@ -795,17 +795,19 @@ impl Composition {
                     index = cursor + 1;
                 }
                 "export" => {
-                    let mut name_at = index + 2;
+                    // `export unchecked invariant …` (#304) exports the property.
+                    let keyword = index + 1 + usize::from(text(index + 1) == "unchecked");
+                    let mut name_at = keyword + 1;
                     if text(name_at) == "#" {
                         name_at += 1;
                     }
-                    if matches!(text(index + 1), "behavior" | "action") {
+                    if matches!(text(keyword), "behavior" | "action") {
                         component.exports.push(text(name_at).to_owned());
-                    } else if !DECLARATIONS.contains(&text(index + 1)) {
+                    } else if !DECLARATIONS.contains(&text(keyword)) {
                         return Err(self.error(
                             file,
                             start,
-                            format!("cannot export {:?}", text(index + 1)),
+                            format!("cannot export {:?}", text(keyword)),
                         ));
                     }
                     component

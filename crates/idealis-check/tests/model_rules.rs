@@ -258,3 +258,46 @@ fn a_deadlock_property_in_a_rule_checks_like_a_claim() {
         .unwrap_or_else(|| panic!("{embedded_json:#}"));
     assert_eq!(stuck["status"], "matched", "{embedded_json:#}");
 }
+
+/// `workspace`, with `unchecked` (#304) on one property of the rule.
+fn unchecked_workspace(name: &str, embedded: bool, property: &str) -> PathBuf {
+    let root = workspace(name, embedded);
+    let path = root.join("ack.ideal");
+    let text = std::fs::read_to_string(&path).unwrap();
+    let from = format!("invariant {property} ");
+    assert!(text.contains(&from), "{from}");
+    std::fs::write(&path, text.replacen(&from, &format!("unchecked {from}"), 1)).unwrap();
+    root
+}
+
+#[test]
+fn an_unchecked_property_in_a_rule_checks_like_a_claim() {
+    for (index, property) in ["AckAfterWrite", "NothingAcked"].into_iter().enumerate() {
+        let claimed = unchecked_workspace(&format!("unchecked-claimed-{index}"), false, property);
+        let embedded = unchecked_workspace(&format!("unchecked-embedded-{index}"), true, property);
+        for args in [
+            &["traceability", "spec.ideal", "--rule", "#ack.after-write"][..],
+            &["spec-check", "spec.ideal"][..],
+        ] {
+            let (claimed_code, claimed_json) = run(&claimed, args);
+            let (embedded_code, embedded_json) = run(&embedded, args);
+            assert_eq!(embedded_json, claimed_json, "{property}: {args:?}");
+            assert_eq!(embedded_code, claimed_code, "{property}: {args:?}");
+        }
+        let (_, trace) = run(
+            &embedded,
+            &["traceability", "spec.ideal", "--rule", "#ack.after-write"],
+        );
+        let claims = trace["rules"][0]["claims"].as_array().unwrap();
+        assert_eq!(claims.len(), 2, "{property}: {trace:#}");
+        for claim in claims {
+            // An unchecked property gives no evidence either way.
+            let status = if claim["check"] == property {
+                "unknown"
+            } else {
+                "matched"
+            };
+            assert_eq!(claim["status"], status, "{property}: {trace:#}");
+        }
+    }
+}
