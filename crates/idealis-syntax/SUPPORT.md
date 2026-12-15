@@ -15,6 +15,7 @@
 - [x] Bool 値を書く位置（`update` の右辺と `let`、`guard` の `let`、`derive` の本体、値の `if` の腕、フィールド、実引数、括弧の中）の条件を `bool { 条件 }` と同じ式として読む。条件の `=`・`!=` の右辺は比較1つか否定などの条件1つを取る。値の位置の条件で括弧の外の `=` は構文エラー（#323）。[構文の試験](tests/bool_values.rs) · [検査器の比較](../idealis-check/tests/bool_values.rs)
 - [x] `update` の `let`・代入・`if` ブロックと `guard` の `let` を、改行のほかカンマでも区切れる。末尾のカンマも受け付ける（#323）。[構文の試験](tests/update_commas.rs) · [検査器の比較](../idealis-check/tests/update_commas.rs)
 - [x] `update` の文の `if` の後の `else if { 条件 } then { … }` を `else { if … }` として読む。分岐の記録も入れ子と同じで、検査済みモデルと IR は入れ子で書いたものと同じ（#313）。[構文の試験](tests/else_if.rs) · [検査器の比較](../idealis-check/tests/else_if.rs)
+- [x] 同じ向きの順序の比較の連鎖（`0 <= n < 3`）を隣り合う比較の `and` として、`where` の連鎖を比較ごとの節として読む。向きの混ざった連鎖と `=`・`!=`・`in` を含む連鎖は構文エラー（#323）。[構文の試験](tests/chains.rs) · [検査器の比較](../idealis-check/tests/chains.rs)
 - [x] 条件の中で、両辺が Bool 値の `=`・`!=` を括弧なしで `and`・`or` の隣に書くと、2つの読み方を示す型エラーにする。Bool でない比較は変わらない（#323）。[構文の試験](tests/bool_values.rs) · [検査器の比較](../idealis-check/tests/bool_values.rs)
 - [x] 性質の `expect holds|violated|reachable|unreachable` を読み、性質の種類と合わない期待を構文エラーにする。既定の期待を `Model::expected` で返す（0164）。[表記の試験](tests/surface.rs)
 - [x] `deadlock 名前 [expect holds|violated] [unless { 条件 }]` を読み、種類 `Deadlock` の性質として `invariant`・`reachable` と同じ並びに置く。式は `unless` の条件で、省くと偽。`expect` と構成の `expect` は `holds`・`violated` だけを受け付ける。モデルの `rule` の中にも書ける（#272）。[回帰試験](../idealis-check/tests/deadlock.rs)

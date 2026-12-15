@@ -2525,11 +2525,34 @@ impl Parser {
         let mut clauses = Vec::new();
         loop {
             self.charge_nodes(1)?;
-            let left = self.refinement_operand()?;
-            let op = crate::Refinement::operator(self.peek())
+            let mut left = self.refinement_operand()?;
+            let mut op = crate::Refinement::operator(self.peek())
                 .ok_or_else(|| Error::syntax("expected a numeric comparison in where"))?;
             self.position += 1;
-            let right = self.refinement_operand()?;
+            let mut right = self.refinement_operand()?;
+            // `0 <= value <= 2` is one clause per comparison (#323).
+            while let Some(next) = crate::Refinement::operator(self.peek()) {
+                let upward =
+                    |op: IntCompare| matches!(op, IntCompare::Less | IntCompare::LessEqual);
+                let downward =
+                    |op: IntCompare| matches!(op, IntCompare::Greater | IntCompare::GreaterEqual);
+                if !(upward(op) && upward(next) || downward(op) && downward(next)) {
+                    return Err(Error::syntax(
+                        "a chain of comparisons goes in one direction, with < and <= or with > and >=; \
+                         separate other comparisons with commas",
+                    ));
+                }
+                self.charge_nodes(1)?;
+                clauses.push(crate::Refinement {
+                    left,
+                    op,
+                    right: right.clone(),
+                });
+                left = right;
+                op = next;
+                self.position += 1;
+                right = self.refinement_operand()?;
+            }
             clauses.push(crate::Refinement { left, op, right });
             if self.take("}") {
                 return Ok(clauses);
@@ -3265,12 +3288,20 @@ impl Parser {
         if let Some(operator) = ordering {
             self.position += 1;
             let right_start = self.offsets.get(self.position).copied();
+            let right_nodes = self.nodes;
             let right = self.expression(0)?;
-            return Ok(Formula::Ints(
+            if matches!(operator, IntCompare::Equal | IntCompare::NotEqual) {
+                return Ok(Formula::Ints(
+                    operator,
+                    Self::int(left, left_start),
+                    Self::int(right, right_start),
+                ));
+            }
+            return self.order_chain(
                 operator,
                 Self::int(left, left_start),
-                Self::int(right, right_start),
-            ));
+                (right, right_start, self.nodes - right_nodes),
+            );
         }
         if integer && self.peek() != "in" && !(self.peek() == "not" && self.peek_at(1) == "in") {
             return Err(Error::syntax(format!(
@@ -3338,6 +3369,65 @@ impl Parser {
             ));
         }
         Ok(Formula::Compare(operator, left, right))
+    }
+
+    /// `a < b <= c` (#323): the comparisons of a chain in one direction,
+    /// joined by `and`, each inner operand read by the comparisons on both
+    /// sides of it.
+    fn order_chain(
+        &mut self,
+        first: IntCompare,
+        left: Int,
+        (mut middle, mut middle_start, mut middle_nodes): (Expr, Option<usize>, usize),
+    ) -> Result<Formula, Error> {
+        let upward =
+            |operator: IntCompare| matches!(operator, IntCompare::Less | IntCompare::LessEqual);
+        let mut parts = Vec::new();
+        let mut operator = first;
+        let mut left = left;
+        loop {
+            let next = match self.peek() {
+                "<" => Some(IntCompare::Less),
+                "<=" => Some(IntCompare::LessEqual),
+                ">" => Some(IntCompare::Greater),
+                ">=" => Some(IntCompare::GreaterEqual),
+                "=" | "!=" | "in" => None,
+                "not" if self.peek_at(1) == "in" => None,
+                _ => {
+                    parts.push(Formula::Ints(
+                        operator,
+                        left,
+                        Self::int(middle, middle_start),
+                    ));
+                    break;
+                }
+            };
+            let Some(next) = next.filter(|&next| upward(next) == upward(first)) else {
+                return Err(Error::syntax(
+                    "a chain of comparisons goes in one direction, with < and <= or with > and >=; \
+                     join other comparisons with and",
+                ));
+            };
+            self.charge_nodes(middle_nodes)?;
+            parts.push(Formula::Ints(
+                operator,
+                left,
+                Self::int(middle.clone(), middle_start),
+            ));
+            Self::chain(parts.len() + 1)?;
+            left = Self::int(middle, middle_start);
+            operator = next;
+            self.position += 1;
+            middle_start = self.offsets.get(self.position).copied();
+            let start = self.nodes;
+            middle = self.expression(0)?;
+            middle_nodes = self.nodes - start;
+        }
+        Ok(if parts.len() == 1 {
+            parts.pop().unwrap()
+        } else {
+            Formula::And(parts)
+        })
     }
     /// A record literal: every declared field once, in any order.
     fn record(
