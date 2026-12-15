@@ -3970,7 +3970,7 @@ impl Parser {
                     "append" | "at" => {
                         let first = required(argument)?;
                         self.expect(",")?;
-                        let second = Box::new(self.value_operand(0, 1, locations.as_deref_mut())?);
+                        let second = Box::new(self.value_item(1, locations.as_deref_mut())?);
                         if name == "append" {
                             Expr::Append(first, second)
                         } else {
@@ -3979,7 +3979,7 @@ impl Parser {
                     }
                     operation @ ("take" | "removeAt" | "removeAll") if self.take(",") => {
                         let seq = required(argument)?;
-                        let value = Box::new(self.value_operand(0, 1, locations.as_deref_mut())?);
+                        let value = Box::new(self.value_item(1, locations.as_deref_mut())?);
                         match operation {
                             "take" => Expr::Take(seq, value),
                             "removeAt" => Expr::RemoveAt(seq, value),
@@ -3988,7 +3988,7 @@ impl Parser {
                     }
                     "reachableFrom" if self.take(",") => Expr::ReachableFrom(
                         required(argument)?,
-                        Box::new(self.value_operand(0, 1, locations.as_deref_mut())?),
+                        Box::new(self.value_item(1, locations.as_deref_mut())?),
                     ),
                     "union" | "difference" | "withoutKeys" if self.take(",") => {
                         let operator = match name.as_str() {
@@ -3999,7 +3999,7 @@ impl Parser {
                         Expr::Binary(
                             operator,
                             required(argument)?,
-                            Box::new(self.value_operand(0, 1, locations.as_deref_mut())?),
+                            Box::new(self.value_item(1, locations.as_deref_mut())?),
                         )
                     }
                     "payload" => {

@@ -5,6 +5,7 @@ const BASE: &str = "model Values
 enum Stage = Run | Finished | Stopped
 variant Outcome = Flag(Bool) | Empty
 record Mark { ok: Bool, n: Nat }
+sequence Bits = Bool, max = 2
 var stage: one Stage
 var n: one Nat
 var flag: one Bool
@@ -12,7 +13,8 @@ var other: one Bool
 var mark: one Mark
 var outcome: one Outcome
 var bools: set Bool
-init { stage = Run, n = 0, flag = false, other = false, mark = Mark { ok: false, n: 0 }, outcome = Empty(), no bools }
+var bits: one Bits
+init { stage = Run, n = 0, flag = false, other = false, mark = Mark { ok: false, n: 0 }, outcome = Empty(), no bools, bits = Bits[] }
 DECLARATIONS
 scope Int = 0..2
 ";
@@ -258,4 +260,42 @@ fn set_elements_take_conditions() {
         "behavior t() { update { bools = {n < 1, flag or other} } }",
         "behavior t() { update { bools = {bool { n < 1 }, bool { flag or other }} } }",
     );
+}
+
+#[test]
+fn later_arguments_of_sequence_and_set_operations_take_conditions() {
+    for (written, block) in [
+        (
+            "bits = append(bits, not flag)",
+            "bits = append(bits, bool { not flag })",
+        ),
+        (
+            "bits = removeAll(bits, n < 1)",
+            "bits = removeAll(bits, bool { n < 1 })",
+        ),
+        (
+            "bools = union(bools, flag or other)",
+            "bools = union(bools, bool { flag or other })",
+        ),
+        (
+            "bools = difference(bools, n > 0)",
+            "bools = difference(bools, bool { n > 0 })",
+        ),
+    ] {
+        same(
+            &format!("behavior t() {{ update {{ {written} }} }}"),
+            &format!("behavior t() {{ update {{ {block} }} }}"),
+        );
+    }
+}
+
+#[test]
+fn integer_and_relation_arguments_still_reject_conditions() {
+    for update in [
+        "bits = take(bits, n < 1)",
+        "bits = removeAt(bits, flag or other)",
+        "flag = at(bits, not flag)",
+    ] {
+        error(&format!("behavior t() {{ update {{ {update} }} }}"));
+    }
 }
