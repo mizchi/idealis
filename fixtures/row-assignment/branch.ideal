@@ -1,0 +1,18 @@
+// A conditional on the right of a row assignment is an update branch.
+model Branch
+sig Worker
+var current: set Worker
+var snap: Worker -> set Worker
+init { no current, no snap }
+behavior publish(w: Worker) { update { current = current + w } }
+behavior read(w: Worker) {
+  update { snap[w] = if { some current } then current else w }
+}
+// Inside a conditional update, the arms of both conditionals are branches.
+behavior reset(w: Worker) {
+  update {
+    if { w in current } then { snap[w] = if { some w.snap } then none else w }
+  }
+}
+reachable Read { some snap }
+scope Worker = 2

@@ -29,7 +29,7 @@ behavior tryPass(worker: Worker) {
   guard { worker in waiting }
   update {
     if { generation != worker.rounds } then {
-      rounds = rounds ++ (worker -> worker.rounds.nextRound)
+      rounds[worker] = worker.rounds.nextRound
       waiting = waiting - worker
     }
   }

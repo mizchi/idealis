@@ -606,6 +606,10 @@ impl Rename<'_> {
             Expr::SetLiteral(items) | Expr::Call(_, items) => {
                 items.iter_mut().try_for_each(|item| self.expr(item))
             }
+            Expr::Row(_, key, value) => {
+                self.expr(key)?;
+                self.expr(value)
+            }
             Expr::Count(inner)
             | Expr::Extremum(_, inner)
             | Expr::Choose(_, _, inner)

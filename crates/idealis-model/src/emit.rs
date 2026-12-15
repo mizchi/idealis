@@ -625,6 +625,7 @@ fn alloy_unlowered_integers(model: &Model) -> Option<&'static str> {
             | Expr::Record(_, values)
             | Expr::Sequence(_, values)
             | Expr::Call(_, values) => values.iter().find_map(expression),
+            Expr::Row(..) => unreachable!("row assignments are removed by type checking"),
             Expr::If(condition, yes, no) => formula(condition)
                 .or_else(|| expression(yes))
                 .or_else(|| expression(no)),
@@ -766,6 +767,7 @@ fn is_pair(model: &Model, expression: &Expr, scope: &AlloyScope) -> bool {
         | Expr::Payload(..)
         | Expr::SetLiteral(_)
         | Expr::Call(..)
+        | Expr::Row(..)
         | Expr::Range(..)
         | Expr::Extremum(..)
         | Expr::Choose(..) => false,
@@ -829,6 +831,7 @@ fn alloy_expression(model: &Model, expression: &Expr, scope: &AlloyScope) -> Str
     match expression {
         Expr::SetLiteral(_) => unreachable!("set literals are removed by type checking"),
         Expr::Call(..) => unreachable!("calls are removed by type checking"),
+        Expr::Row(..) => unreachable!("row assignments are removed by type checking"),
         Expr::Select(variable, sort, domain, predicate) => {
             let domain = domain.as_deref().map_or_else(
                 || format!("s_{sort}"),
@@ -1120,6 +1123,7 @@ fn tla_listed_sorts<'a>(
             | Expr::Call(_, values) => values
                 .iter()
                 .for_each(|value| expression(model, value, sorts)),
+            Expr::Row(..) => unreachable!("row assignments are removed by type checking"),
             Expr::Binary(_, left, right)
             | Expr::Sum(_, _, left, right)
             | Expr::Arith(_, left, right)
@@ -1387,6 +1391,7 @@ fn repeated_expressions(action: &Action) -> Vec<&Expr> {
             match value {
                 Expr::Name(_) | Expr::None | Expr::Literal(_) | Expr::Variant(_, None) => {}
                 Expr::Call(..) => unreachable!("calls are removed by type checking"),
+                Expr::Row(..) => unreachable!("row assignments are removed by type checking"),
                 Expr::SetLiteral(values) | Expr::Record(_, values) | Expr::Sequence(_, values) => {
                     values.iter().for_each(|value| self.expression(value))
                 }
@@ -1483,6 +1488,7 @@ fn repeated_expressions(action: &Action) -> Vec<&Expr> {
         }
         match value {
             Expr::Call(..) => unreachable!("calls are removed by type checking"),
+            Expr::Row(..) => unreachable!("row assignments are removed by type checking"),
             Expr::Name(name) => {
                 if !bound.contains(name) {
                     out.insert(name.clone());
@@ -2397,6 +2403,7 @@ impl Tla<'_> {
         match expression {
             Expr::SetLiteral(_) => unreachable!("set literals are removed by type checking"),
             Expr::Call(..) => unreachable!("calls are removed by type checking"),
+            Expr::Row(..) => unreachable!("row assignments are removed by type checking"),
             Expr::Closure(edges) => {
                 let (edges, _) = self.expression(edges, scope);
                 let id = self.next();
@@ -3060,6 +3067,7 @@ fn expression_choices<'a>(value: &'a Expr, out: &mut Vec<&'a str>) {
         | Expr::Call(_, values) => values
             .iter()
             .for_each(|value| expression_choices(value, out)),
+        Expr::Row(..) => unreachable!("row assignments are removed by type checking"),
         Expr::If(condition, yes, no) => {
             formula_choices(condition, out);
             expression_choices(yes, out);

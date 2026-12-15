@@ -1,0 +1,29 @@
+// `r[k] = e` and `withoutKeys(r, k) + k -> e` give the same state on every
+// step, with an empty and a nonempty right side and in a conditional update.
+model SameState
+sig Worker
+enum Mode = Idle | Busy
+var current: set Worker
+var snap: Worker -> set Worker
+var spelled: Worker -> set Worker
+var mode: Worker -> lone Mode
+var modeSpelled: Worker -> lone Mode
+init { no current, no snap, no spelled, no mode, no modeSpelled }
+behavior publish(w: Worker) { update { current = current + w } }
+behavior clear() { update { current = none } }
+behavior read(w: Worker) {
+  update {
+    snap[w] = current
+    spelled = (spelled - w -> Worker) + w -> current
+  }
+}
+behavior mark(w: Worker) {
+  update {
+    if { some current } then { mode[w] = Busy } else { mode[w] = none }
+    modeSpelled = withoutKeys(modeSpelled, w) + (if { some current } then w -> Busy else none)
+  }
+}
+invariant Same { snap = spelled and mode = modeSpelled }
+reachable TwoRows { #snap = 2 }
+reachable BusyMarked { some mode }
+scope Worker = 2

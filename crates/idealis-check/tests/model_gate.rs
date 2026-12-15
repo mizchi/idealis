@@ -103,6 +103,9 @@ const OTHER_EXITS: &[(&str, i32)] = &[
     ("fixtures/choose/order-update.ideal", 2),
     ("fixtures/choose/verify-eventually.ideal", 2),
     ("fixtures/choose/verify-invariant.ideal", 2),
+    // `snap ++ w -> current` with a possibly empty `current` is rejected on
+    // purpose, pointing to the row assignment `snap[w] = current` (#318).
+    ("fixtures/row-assignment/trap.ideal", 2),
 ];
 
 fn root() -> PathBuf {

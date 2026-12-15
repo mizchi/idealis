@@ -600,6 +600,7 @@ impl Universe<'_> {
         match expression {
             Expr::SetLiteral(_) => unreachable!("set literals are removed by type checking"),
             Expr::Call(..) => unreachable!("calls are removed by type checking"),
+            Expr::Row(..) => unreachable!("row assignments are removed by type checking"),
             Expr::At(phase, expr) => {
                 let relations = match phase {
                     idealis_syntax::Phase::Before => scene.relations,
@@ -1166,6 +1167,7 @@ fn expression_bindings(universe: &Universe<'_>, expression: &Expr) -> u128 {
     match expression {
         Expr::SetLiteral(_) => unreachable!("set literals are removed by type checking"),
         Expr::Call(..) => unreachable!("calls are removed by type checking"),
+        Expr::Row(..) => unreachable!("row assignments are removed by type checking"),
         Expr::Name(_) | Expr::None | Expr::Literal(_) => 0,
         Expr::Select(_, sort, domain, predicate) => {
             domain.as_deref().map_or(0, expr).saturating_add(
