@@ -204,7 +204,7 @@ fn a_config_cannot_expect_an_unchecked_property_it_does_not_select() {
 #[test]
 fn an_unchecked_property_may_sit_in_a_rule_and_after_an_enum() {
     let source = "model R
-enum Mode = Up | Down |
+enum Mode = Up | Down
 unchecked invariant AfterEnum { 1 = 1 }
 var n: one Nat
 init { n = 0 }
@@ -254,4 +254,52 @@ scope Int = 0..1
     );
     assert!(model.relation("unchecked").is_some());
     assert_eq!(model.unchecked, names(&["Low"]));
+}
+
+/// `unchecked` stays a member name: as for any declaration keyword, a last
+/// member followed by a declaration is a member (#304).
+#[test]
+fn unchecked_is_a_member_at_the_end_of_an_enum_or_variant() {
+    for (list, members) in [
+        ("enum Post = P1 | unchecked", vec!["P1", "unchecked"]),
+        ("enum Post = | P1 | unchecked", vec!["P1", "unchecked"]),
+        ("variant Post = P1 | unchecked", vec!["P1", "unchecked"]),
+        (
+            "variant Post = P1(Nat) | unchecked",
+            vec!["P1", "unchecked"],
+        ),
+    ] {
+        let source = format!(
+            "model M\n{list}\ninvariant A {{ 1 = 1 }}\nvar x: one Nat\ninit {{ x = 0 }}\nscope Int = 0..2\n"
+        );
+        let model = parse(&source);
+        assert!(model.unchecked.is_empty(), "{list}: {:?}", model.unchecked);
+        let found: Vec<String> = if list.starts_with("enum") {
+            model
+                .enums
+                .iter()
+                .find(|(name, _)| name == "Post")
+                .unwrap()
+                .1
+                .clone()
+        } else {
+            let variant = model.variants.iter().find(|v| v.name == "Post").unwrap();
+            variant.cases.iter().map(|case| case.tag.clone()).collect()
+        };
+        assert_eq!(found, members, "{list}");
+        // Without the member, the marker after the list marks the property.
+        let marked = source
+            .replace(" | unchecked\n", "\n")
+            .replace("invariant A", "unchecked invariant A");
+        let model = parse(&marked);
+        assert_eq!(model.unchecked, names(&["A"]), "{marked}");
+    }
+}
+
+#[test]
+fn a_scope_with_a_trailing_comma_ends_before_an_unchecked_property() {
+    let model = parse(
+        "model M\nvar x: one Nat\ninit { x = 0 }\nscope Int = 0..2,\nunchecked invariant A { x = 0 }\n",
+    );
+    assert_eq!(model.unchecked, names(&["A"]));
 }

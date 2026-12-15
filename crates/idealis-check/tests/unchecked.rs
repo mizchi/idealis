@@ -605,3 +605,153 @@ fn unchecked_on_a_non_property_is_an_error_at_the_marker() {
         "{stderr}"
     );
 }
+
+/// A model whose unchecked property no explorer can evaluate: 41^5
+/// assignments of one quantifier.
+const BIG: &str = "model M
+var x: one Nat
+init { x = 0 }
+behavior inc() {
+  guard { x < 2 }
+  update { x = x + 1 }
+}
+invariant Small { x <= 2 }
+HUGE
+scope Int = 0..40
+";
+
+const HUGE: &str = "invariant Huge { all a: Int, b: Int, c: Int, d: Int, e: Int | a + b + c + d + e >= 0 or x >= 0 }";
+
+#[test]
+fn whole_model_commands_ignore_a_property_that_is_not_checked() {
+    let big: &str = temp(
+        "big.ideal",
+        &BIG.replace("HUGE", &format!("unchecked {HUGE}")),
+    )
+    .leak();
+    let deleted: &str = temp("big-deleted.ideal", &BIG.replace("HUGE\n", "")).leak();
+    // #283: a config that does not select the property skips it too.
+    let configured = |name: &str, text: String| {
+        temp(
+            name,
+            &format!("{text}config only {{ scope Int = 0..40, checks {{ Small }} }}\n"),
+        )
+    };
+    let big283 = configured("big283.ideal", BIG.replace("HUGE", HUGE));
+    let deleted283 = configured("big283-deleted.ideal", BIG.replace("HUGE\n", ""));
+    for command in [
+        &["coverage"][..],
+        &["dead-code"],
+        &["deadlock"],
+        &["explain"],
+        &["branches", "inc"],
+    ] {
+        let with = |path: &'static str| {
+            let mut args = vec![command[0], path];
+            args.extend_from_slice(&command[1..]);
+            args
+        };
+        let (code, stdout, stderr) = run(&with(big));
+        let expected = run(&with(deleted));
+        assert_eq!(
+            (code, stdout.clone()),
+            (expected.0, expected.1),
+            "{command:?}: {stderr}"
+        );
+        assert!(!stdout.contains("Huge"), "{command:?}: {stdout}");
+    }
+    for command in ["dead-code", "deadlock"] {
+        let (code, stdout, stderr) = run(&[command, &big283, "--config", "only"]);
+        let expected = run(&[command, &deleted283, "--config", "only"]);
+        assert_eq!(
+            (code, stdout.clone()),
+            (expected.0, expected.1),
+            "{command}: {stderr}"
+        );
+        assert!(!stdout.contains("Huge"), "{command}: {stdout}");
+    }
+}
+
+#[test]
+fn a_checker_that_cannot_answer_a_skipped_property_does_not_fail_the_run() {
+    let big = temp(
+        "big-checker.ideal",
+        &BIG.replace("HUGE", &format!("unchecked {HUGE}")),
+    );
+    let big283 = temp(
+        "big283-checker.ideal",
+        &format!(
+            "{}config only {{ scope Int = 0..40, checks {{ Small }} }}\n",
+            BIG.replace("HUGE", HUGE)
+        ),
+    );
+    for (args, config, reason) in [
+        (vec![big.as_str()], "", UNSELECTED),
+        (
+            vec![big283.as_str(), "--config", "only"],
+            "only",
+            "not selected by config only",
+        ),
+    ] {
+        let mut args = args;
+        args.extend(["--checker", "reference"]);
+        let (code, stdout, stderr) = run(&args);
+        // The checked properties decide the run.
+        assert_eq!(code, Some(0), "{args:?}: {stderr}\n{stdout}");
+        let report: Value = serde_json::from_str(&stdout).unwrap();
+        let entry = |name: &str| {
+            report
+                .as_array()
+                .unwrap()
+                .iter()
+                .find(|entry| entry["question"] == name)
+                .unwrap_or_else(|| panic!("{name}: {stdout}"))
+                .clone()
+        };
+        assert_eq!(entry("Small")["answers"][0]["verdict"], "holds", "{stdout}");
+        // Huge is not answered, and the checker that cannot answer it is listed.
+        let huge = entry("Huge");
+        assert_eq!(huge["answers"], json!([]), "{huge}");
+        assert_eq!(huge["unsupported"][0]["checker"], "reference", "{huge}");
+        let label = if config.is_empty() {
+            "Huge".to_owned()
+        } else {
+            format!("{config}: Huge")
+        };
+        assert!(
+            stderr.contains(&format!("{label}: not checked: {reason}")),
+            "{stderr}"
+        );
+    }
+    // An explicit question still says that no checker answers it.
+    let (code, _, stderr) = run(&[&big, "--checker", "reference", "--question", "Huge"]);
+    assert_eq!(code, Some(2), "{stderr}");
+    assert!(stderr.contains("no checker answers Huge"), "{stderr}");
+    let (code, _, stderr) = run(&[&big, "--question", "Huge"]);
+    assert_eq!(code, Some(3), "{stderr}");
+}
+
+#[test]
+fn every_checker_answers_a_selected_unchecked_property_alike() {
+    let path = root()
+        .join("fixtures/configs/unchecked-sat.ideal")
+        .to_string_lossy()
+        .into_owned();
+    let (code, stdout, stderr) = run(&[&path, "--checker", "all"]);
+    assert_eq!(code, Some(0), "{stderr}\n{stdout}");
+    let found = answers(&stdout);
+    for (question, verdict) in [("AllClosed", "violated"), ("BothOpen", "reachable")] {
+        assert_skipped(&of(&found, "plain", question), UNSELECTED);
+        let selected = of(&found, "doors", question);
+        let checkers: Vec<&str> = selected
+            .iter()
+            .map(|answer| answer["checker"].as_str().unwrap())
+            .collect();
+        assert_eq!(
+            checkers,
+            ["reference", "explicit", "sat", "rprob"],
+            "{question}"
+        );
+        assert_verdict(&selected, verdict);
+    }
+}

@@ -13,6 +13,9 @@ pub(super) const RULE_PROPERTIES: &[&str] = &[
     "leads_to",
 ];
 
+/// The marker of a property checked only where a config selects it (#304).
+pub(super) const UNCHECKED: &str = "unchecked";
+
 /// A `rule` written in a model, with the properties declared inside it.
 #[derive(Clone, Debug)]
 pub struct ModelRule {
@@ -352,6 +355,32 @@ impl Parser {
         })
     }
 
+    /// Whether a property declaration starts here, with or without the
+    /// `unchecked` marker (#304).
+    pub(super) fn property_starts(&self) -> bool {
+        let keyword = match self.peek() {
+            UNCHECKED => self.peek_at(1),
+            keyword => keyword,
+        };
+        RULE_PROPERTIES.contains(&keyword)
+    }
+
+    /// Reads the `unchecked` marker (#304) when it is here: whether it was.
+    /// A marker before anything but a property is an error at the marker.
+    pub(super) fn unchecked_marker(&mut self) -> Result<bool, Error> {
+        if self.peek() != UNCHECKED {
+            return Ok(false);
+        }
+        let marked = self.peek_at(1);
+        if !RULE_PROPERTIES.contains(&marked) {
+            return Err(Error::syntax(format!(
+                "unchecked marks a property (invariant, reachable, transition, eventually, leads_to or deadlock), not {marked:?}"
+            )));
+        }
+        self.position += 1;
+        Ok(true)
+    }
+
     /// Top-level `rule` blocks, skipping everything else by bracket depth.
     fn embedded_rules(&mut self) -> Result<Vec<ModelRule>, Error> {
         let mut rules = Vec::new();
@@ -372,11 +401,12 @@ impl Parser {
                 if self.take("}") {
                     break;
                 }
+                if !self.property_starts() {
+                    return Err(Error::syntax(rule_misplaced(&rule.id, self.peek())));
+                }
+                self.unchecked_marker()?;
                 let offset = self.offsets.get(self.position).copied().unwrap_or_default();
                 let kind = self.peek().to_owned();
-                if !RULE_PROPERTIES.contains(&kind.as_str()) {
-                    return Err(Error::syntax(rule_misplaced(&rule.id, &kind)));
-                }
                 self.position += 1;
                 if kind == "eventually" {
                     self.take_always();
@@ -398,10 +428,7 @@ impl Parser {
                     offset,
                     expect,
                 });
-                while !self.peek().is_empty()
-                    && self.peek() != "}"
-                    && !RULE_PROPERTIES.contains(&self.peek())
-                {
+                while !self.peek().is_empty() && self.peek() != "}" && !self.property_starts() {
                     self.skip_group();
                 }
             }

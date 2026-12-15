@@ -1030,7 +1030,6 @@ const DECLARATION_STARTS: &[&str] = &[
     "deadlock",
     "scope",
     "config",
-    "unchecked",
 ];
 
 /// The most integers one `scope Int` may hold (plan 0165). The reference
@@ -1688,8 +1687,6 @@ impl Parser {
             .get(self.position + 1)
             .map_or("", String::as_str);
         self.peek().is_empty()
-            // `unchecked invariant …` (#304): the marker starts the declaration.
-            || (self.peek() == "unchecked" && specification::RULE_PROPERTIES.contains(&next))
             || (DECLARATION_STARTS.contains(&self.peek())
                 && !(next.is_empty()
                     || matches!(next, "|" | "(")
@@ -1833,14 +1830,10 @@ impl Parser {
                     model.rules.push(Self::rule_close(rule)?);
                     continue;
                 }
-                let kind = match self.peek() {
-                    "unchecked" => self.peek_at(1),
-                    kind => kind,
-                };
-                if !specification::RULE_PROPERTIES.contains(&kind) {
+                if !self.property_starts() {
                     return Err(Error::syntax(specification::rule_misplaced(
                         rule.id(),
-                        kind,
+                        self.peek(),
                     )));
                 }
             }
@@ -1848,16 +1841,7 @@ impl Parser {
             self.nodes = 0;
             // `unchecked` before a property (#304); the declaration starts
             // after it.
-            let unchecked = self.peek() == "unchecked";
-            if unchecked {
-                let marked = self.peek_at(1);
-                if !specification::RULE_PROPERTIES.contains(&marked) {
-                    return Err(Error::syntax(format!(
-                        "unchecked marks a property (invariant, reachable, transition, eventually, leads_to or deadlock), not {marked:?}"
-                    )));
-                }
-                self.position += 1;
-            }
+            let unchecked = self.unchecked_marker()?;
             let start = self.position;
             // Shared declarations precede the header (issue #248).
             if self.offsets[start] < self.locations.model_offset
@@ -2233,7 +2217,8 @@ impl Parser {
                     scoped = true;
                     loop {
                         self.scope_entry(&mut model.scope)?;
-                        if !self.take(",") || self.declaration_ends() {
+                        // A trailing comma may precede `unchecked invariant …` (#304).
+                        if !self.take(",") || self.declaration_ends() || self.property_starts() {
                             break;
                         }
                     }
