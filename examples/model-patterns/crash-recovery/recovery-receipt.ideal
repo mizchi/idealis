@@ -25,15 +25,13 @@ behavior submit(writer: Writer, request: Request, body: Body) {
     let fresh = Receipt { body: body, author: writer }
     if { some known } then {
       reply = if { body = known.body } then Stored(known) else Conflict()
+    } else if { writer = owner } then {
+      receipts = receipts + (request -> fresh)
+      visible = body
+      writes = writes + 1
+      reply = Stored(fresh)
     } else {
-      if { writer = owner } then {
-        receipts = receipts + (request -> fresh)
-        visible = body
-        writes = writes + 1
-        reply = Stored(fresh)
-      } else {
-        reply = Fenced()
-      }
+      reply = Fenced()
     }
   }
 }

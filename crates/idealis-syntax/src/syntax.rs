@@ -2954,7 +2954,17 @@ impl Parser {
         let yes = self.update_assignments(ancestors, branches)?;
         ancestors.pop();
         let (no, else_unreachable) =
-            if self.peek() == "else" && matches!(self.peek_at(1), "{" | "expect") {
+            if self.peek() == "else" && self.peek_at(1) == "if" && self.peek_at(2) == "{" {
+                // `else if` is `else { if … }` (#313): the nested group is the
+                // else arm, so every lowering and the IR see the nested form.
+                self.position += 1;
+                ancestors.push(false);
+                self.enter()?;
+                let no = self.conditional_updates(ancestors, branches);
+                self.depth -= 1;
+                ancestors.pop();
+                (no?, None)
+            } else if self.peek() == "else" && matches!(self.peek_at(1), "{" | "expect") {
                 self.position += 1;
                 let expectation = self.arm_expectation()?;
                 self.expect("{")?;

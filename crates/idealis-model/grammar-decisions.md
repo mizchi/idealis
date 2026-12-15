@@ -4,6 +4,16 @@
 
 [設計と評価](design.md)に、変更ごとのゴールと意味の証拠を採用判断につなげる規則を記載する。
 
+## `update` の文の `else if`（#313）
+
+書きたいモデル: 状態機械の1歩で条件を順に試す。#313 の例は `if { n = 0 } then { n = 1 } else if { n = 1 } then { n = 2 } else { n = 0 }`。値の `if` は `else if` を受け付けるが、`update` の文の `if` は受け付けず、`Syntax: expected =, got "if"` になった。入れ子（`else { if … }`）で書けるが、あるモデルでは8段になり、段ごとに字下げと閉じ括弧が増えた。
+
+判断: 文の `if` の後の `else if {` を、構文解析の段階で `else { if … }` に置き換える。入れ子の `if` を else の腕として読み、腕の位置（`ancestors`）と分岐の記録（`UpdateBranch`）も入れ子で書いたときと同じものを作る。検査済みモデルは入れ子で書いたモデルと同じなので、参照評価器・explicit（TLA+）・rprob・SAT（Alloy）の変換、コード生成、`explain`・`branches`・`coverage`、IR に変更は要らず、IR も変わらない。続く腕には `then expect unreachable "…"` と `else expect unreachable "…"` をそのまま書ける。`else expect unreachable "…" if { … }` は受け付けない（期待は腕の `{` の前に置く規則のまま）。
+
+比較した案: IR に `else if` の連鎖（条件と腕の列）を加える案は採らなかった。各検査器の変換と生成器に同じ展開を加えることになり、展開した結果は入れ子と区別できない。分岐の記録は入れ子と同じ位置と腕を持つので、`branches` の答えも変わらない（違うのはソースの位置だけ）。
+
+確認した結果: [構文の試験](../idealis-syntax/tests/else_if.rs) で、#313 の例、最後の `else` のない連鎖、`let` とカンマを含む連鎖、腕の `expect unreachable` が、入れ子で書いたモデルと同じ検査済みモデルになり、`then` のない `else if` は `then` を求める構文エラーになる。変更前はどれも `expected =, got "if"` で拒否していた。[検査器の比較](../idealis-check/tests/else_if.rs) で、`fixtures/regular-syntax` の `else-if.ideal`（#313 の例）と `light.ideal`（整数を使わず SAT も答える3段の連鎖）が、入れ子の版と `--checker all` の答え・対応外の理由・生成物（`ir`・`rust`・`typescript`・`go`・`moonbit`・`schema`）で一致し、`branches` と `coverage`（期待した到達不能の腕を含む）と、最後の腕が `scope Int` を出る版の `explain` が、ソースの位置を除いて一致した。例の `crash-recovery/decoder-recovery.ideal`・`recovery-receipt.ideal` を `else if` で書き直し、IR と `coverage` の答えが変わらないことを確かめた。
+
 ## `update` の文をカンマで区切る（#323）
 
 困っていた点: `guard` と `init` は条件をカンマで区切れるのに、`update` の代入はカンマを受け付けず、`update { n = n + 1, m = 0 }` が `Syntax: expected a name, got ","` になった。1行に複数の代入を書くと `update { offline = true sent = none }` のように区切りが見えなかった。
