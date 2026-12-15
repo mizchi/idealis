@@ -107,6 +107,10 @@ fn reply(answer: &Answer) -> Reply {
         },
         depth: answer.depth,
         detail: answer.detail.clone(),
+        trace: answer
+            .trace
+            .as_ref()
+            .map(|trace| serde_json::to_value(trace).expect("serializable trace")),
     }
 }
 
@@ -117,6 +121,7 @@ fn non_answer(checker: &str, verdict: Verdict, detail: String) -> Reply {
         coverage: Cover::None,
         depth: None,
         detail: Some(detail),
+        trace: None,
     }
 }
 
@@ -152,15 +157,21 @@ pub fn answers(model: &idealis_model::Model, question: &str) -> Vec<Reply> {
 
 /// The trace a checker can give for its witness, from the existing
 /// `witness` paths: the reference search and rprob for state questions,
-/// explicit's lasso and rprob for temporal ones.
+/// explicit's lasso and rprob for temporal ones. SAT's answer carries its
+/// own path (issue #300); one it could not decode fails the replay.
 fn trace(
     model: &idealis_model::Model,
     question: &str,
     temporal: bool,
-    checker: &str,
+    answer: &Reply,
 ) -> Option<Result<Value, String>> {
     use idealis_check::conform;
     let budget = idealis_model::reference::SearchBudget::for_states(BUDGET.states);
+    let checker = answer.checker.as_str();
+    if checker == "sat" {
+        let verdict = serde_json::to_value(answer.verdict).unwrap();
+        return Some(Ok(json!({ "verdict": verdict, "trace": answer.trace })));
+    }
     match (temporal, checker) {
         (false, "reference") => Some(conform::witness_with_budget(model, question, budget)),
         (false, "rprob") => Some(conform::rprob_witness_with_budget(model, question, budget)),
@@ -177,7 +188,7 @@ fn replay(
     answer: &Reply,
 ) -> Result<ReplayOutcome, String> {
     use ReplayOutcome::*;
-    let Some(found) = guarded(|| trace(model, question, temporal, &answer.checker))? else {
+    let Some(found) = guarded(|| trace(model, question, temporal, answer))? else {
         return Ok(Unavailable("the answer carries no trace".into()));
     };
     let payload = match found {
@@ -196,6 +207,14 @@ fn replay(
         });
     }
     let trace = &payload["trace"];
+    if answer.checker == "sat" {
+        if let Some(reason) = trace.get("undecoded") {
+            return Ok(Failed(format!("the SAT path is not decoded: {reason}")));
+        }
+        if trace.is_null() {
+            return Ok(Failed("the SAT witness carries no path".into()));
+        }
+    }
     if trace.is_null() {
         return Ok(Unavailable("the witness has no trace".into()));
     }

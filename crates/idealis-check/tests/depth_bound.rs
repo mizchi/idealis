@@ -268,6 +268,7 @@ impl idealis_check::Checker for Fallback {
             detail: None,
             diagnostics: Vec::new(),
             lasso: None,
+            trace: None,
         }
     }
 }

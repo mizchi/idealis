@@ -10,6 +10,8 @@ mod boundaries;
 mod branch_map;
 pub mod external;
 pub mod itf;
+mod sat;
+pub use sat::sat_trace;
 mod temporal;
 pub(crate) use temporal::rprob_temporal_answer;
 mod validation;

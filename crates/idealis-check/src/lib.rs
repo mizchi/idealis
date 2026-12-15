@@ -82,7 +82,9 @@ pub struct Answer {
     pub checker: &'static str,
     pub verdict: Verdict,
     pub coverage: Coverage,
-    /// The shortest depth of a violation or a reachable state, when known.
+    /// The depth of a violation or a reachable state, in transitions, when
+    /// known: the shortest for a complete search, the depth of its own
+    /// witness for SAT, which need not be the shortest (issue #300).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub depth: Option<usize>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -92,6 +94,21 @@ pub struct Answer {
     /// The checker's temporal counterexample, if it found a cycle.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub lasso: Option<serde_json::Value>,
+    /// The path to a SAT witness (issue #300).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub trace: Option<Trace>,
+}
+
+/// A witness's path from an initial state, or why it could not be read
+/// back from the checker's own representation.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[serde(untagged)]
+pub enum Trace {
+    /// `config`, `initial`, `commands` and `finalState`, as the `witness`
+    /// command and the external checker protocol write them.
+    Path(serde_json::Value),
+    /// Why no path was decoded; the verdict stands, the path is missing.
+    Undecoded { undecoded: String },
 }
 
 /// Why a search could not cover the question's declared range.
@@ -428,6 +445,7 @@ fn validate_answer(
         detail: Some(problem.into()),
         diagnostics: Vec::new(),
         lasso: None,
+        trace: None,
     }
 }
 

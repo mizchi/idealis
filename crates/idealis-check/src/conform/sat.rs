@@ -1,0 +1,265 @@
+//! Read a SAT witness back from its Alloy instance (issue #300). The Alloy
+//! lowering does not record which behavior makes a step, so each step of
+//! the instance is matched against the reference semantics' steps from the
+//! state reached so far.
+use super::{command, relations};
+use crate::{Kind, Question};
+use idealis_model::reference::{Data, Next, Runtime, Snapshot};
+use serde_json::Value;
+use std::collections::{BTreeMap, BTreeSet};
+
+/// The relations' values of one state, comparable whatever the order.
+type State = BTreeMap<String, BTreeSet<Vec<Data>>>;
+
+/// The depth of the instance's first state that breaks or meets the
+/// question, in transitions, and the path to it in the form the `witness`
+/// command writes. Steps that change no var are left out: the reference
+/// semantics has no stutter, and no behavior is needed to stay in a state.
+/// An error names the step that no behavior of the model makes.
+pub fn sat_trace(
+    model: &idealis_model::Model,
+    question: &Question,
+    instance: &ralloy::Instance,
+) -> Result<(usize, Value), String> {
+    let atoms = atom_data(model, instance)?;
+    let decode = |fields: &BTreeMap<String, Vec<Vec<String>>>, relation: &str| {
+        fields
+            .get(&format!("r_{relation}"))
+            .into_iter()
+            .flatten()
+            .map(|row| {
+                // The first atom is World's, the owner of every field.
+                row.iter()
+                    .skip(1)
+                    .map(|atom| {
+                        atoms
+                            .get(atom)
+                            .cloned()
+                            .ok_or_else(|| format!("unknown Alloy atom {atom}"))
+                    })
+                    .collect::<Result<Vec<_>, _>>()
+            })
+            .collect::<Result<BTreeSet<_>, _>>()
+    };
+    let states = instance
+        .trace
+        .iter()
+        .map(|fields| {
+            model
+                .vars()
+                .map(|var| Ok((var.name.clone(), decode(fields, &var.name)?)))
+                .collect::<Result<State, String>>()
+        })
+        .collect::<Result<Vec<_>, _>>()?;
+    let Some(first) = states.first() else {
+        return Err("the instance has no state".into());
+    };
+    let statics = model
+        .relations
+        .iter()
+        .filter(|relation| !relation.var)
+        .map(|relation| {
+            Ok((
+                relation.name.clone(),
+                decode(&instance.fields, &relation.name)?,
+            ))
+        })
+        .collect::<Result<State, String>>()?;
+
+    // Only the question is checked, and a goal is checked as the invariant
+    // its negation is, as the witness verifier does.
+    let mut target = model.clone();
+    target.checks.retain(|check| check.name == question.name);
+    target
+        .transitions
+        .retain(|check| check.name == question.name);
+    if question.kind == Kind::Reachable
+        && let Some(check) = target.checks.first_mut()
+    {
+        check.kind = idealis_model::CheckKind::Invariant;
+        check.formula = idealis_model::Formula::Not(Box::new(check.formula.clone()));
+    }
+    let runtime = Runtime::new(&target);
+    let listed = |state: &State, relation: &idealis_model::Relation| {
+        state
+            .get(&relation.name)
+            .map(|tuples| tuples.iter().cloned().collect())
+    };
+    let config = runtime
+        .read_configuration(|relation| listed(&statics, relation))
+        .ok_or("the instance's static relations do not satisfy the model's facts")?;
+    let initial = runtime
+        .read_initial(&config, |relation| listed(first, relation))
+        .ok_or("the instance's first state does not satisfy init")?;
+    let declares = question.name == idealis_model::DECLARATIONS;
+    let met = |state: &Snapshot| {
+        !declares
+            && matches!(question.kind, Kind::Invariant | Kind::Reachable)
+            && runtime.violated_invariant(&config, state) == Some(question.name.as_str())
+    };
+    let values = |state: &Snapshot| -> State {
+        runtime
+            .state_data(state)
+            .into_iter()
+            .map(|(name, tuples)| (name, tuples.into_iter().collect()))
+            .collect()
+    };
+    let candidates = candidates(model);
+
+    let mut state = initial.clone();
+    let mut commands = Vec::new();
+    let mut found = met(&state);
+    // Each position once; the last one is followed by the loop's start.
+    for position in 0..states.len() {
+        if found {
+            break;
+        }
+        let next = if position + 1 < states.len() {
+            position + 1
+        } else if let Some(back) = instance.back {
+            back
+        } else {
+            break;
+        };
+        let wanted = &states[next];
+        let mut matched: Option<(Value, Snapshot, bool)> = None;
+        for (action, args) in &candidates {
+            let Some(bound) = runtime.read_command(action, |param, _| {
+                args.iter()
+                    .find(|(name, _)| name == param)
+                    .map(|(_, value)| value.clone())
+            }) else {
+                continue;
+            };
+            let (after, broken) = match runtime.execute(&config, &state, &bound) {
+                Some(Next::State(after)) => (after, false),
+                // Only Declarations' witness ends at a broken declaration;
+                // the lowering stutters after one.
+                Some(Next::Broken(after)) if declares => (after, true),
+                _ => continue,
+            };
+            if values(&after) != *wanted {
+                continue;
+            }
+            let ends = broken
+                || (question.kind == Kind::Transition
+                    && runtime.violated_command_transition(&config, &state, &after, &bound)
+                        == Some(question.name.as_str()))
+                || met(&after);
+            if ends || matched.is_none() {
+                matched = Some((command(action, args), after, ends));
+            }
+            if ends {
+                break;
+            }
+        }
+        let unchanged = values(&state) == *wanted;
+        match matched {
+            Some((step, after, ends)) if ends || !unchanged => {
+                commands.push(step);
+                state = after;
+                found = ends;
+            }
+            _ if unchanged => {}
+            _ => {
+                return Err(format!(
+                    "step {}: no behavior of the model leads from the instance's state {position} to its state {next}",
+                    position + 1
+                ));
+            }
+        }
+    }
+    if !found {
+        return Err(format!(
+            "no state of the instance {} {}",
+            match question.kind {
+                Kind::Reachable => "meets",
+                _ => "breaks",
+            },
+            question.name
+        ));
+    }
+    let depth = commands.len();
+    Ok((
+        depth,
+        serde_json::json!({
+            "config": relations(model, runtime.configuration_data(&config)),
+            "initial": relations(model, runtime.state_data(&initial)),
+            "commands": commands,
+            "finalState": relations(model, runtime.state_data(&state)),
+        }),
+    ))
+}
+
+/// Every behavior with every binding of its parameters, in declaration and
+/// argument order, with the arguments named as the reference names them.
+fn candidates(model: &idealis_model::Model) -> Vec<(String, Vec<(String, Data)>)> {
+    let mut all = Vec::new();
+    for action in &model.actions {
+        let mut bindings: Vec<Vec<(String, Data)>> = vec![Vec::new()];
+        for (param, sort) in &action.params {
+            let keys = idealis_model::bindings::keys(model, sort);
+            bindings = bindings
+                .into_iter()
+                .flat_map(|bound| {
+                    keys.iter().map(move |key| {
+                        let mut bound = bound.clone();
+                        bound.push((param.clone(), Data::Atom(key.clone())));
+                        bound
+                    })
+                })
+                .collect();
+        }
+        all.extend(bindings.into_iter().map(|args| (action.name.clone(), args)));
+    }
+    all
+}
+
+/// The model's atom for each atom of the instance. A named member or enum
+/// member is the `one sig e_Name`, whose atom is `e_Name$0`; the other
+/// atoms of a sig are `s_Sig$i` and take the sig's remaining atom names in
+/// order, which symmetry allows.
+fn atom_data(
+    model: &idealis_model::Model,
+    instance: &ralloy::Instance,
+) -> Result<BTreeMap<String, Data>, String> {
+    let mut atoms = BTreeMap::new();
+    for listed in instance.signatures.values() {
+        for atom in listed {
+            if let Some(name) = atom
+                .strip_prefix("e_")
+                .and_then(|rest| rest.strip_suffix("$0"))
+            {
+                atoms.insert(atom.clone(), Data::Atom(name.to_owned()));
+            }
+        }
+    }
+    for sig in &model.sigs {
+        let Some(listed) = instance.signatures.get(&format!("s_{sig}")) else {
+            continue;
+        };
+        let prefix = format!("s_{sig}$");
+        let mut unnamed: Vec<(usize, &String)> = listed
+            .iter()
+            .filter_map(|atom| Some((atom.strip_prefix(&prefix)?.parse().ok()?, atom)))
+            .collect();
+        unnamed.sort();
+        let members = model.sig_members.get(sig);
+        let names: Vec<String> = model
+            .sig_atom_names(sig)
+            .into_iter()
+            .filter(|name| !members.is_some_and(|members| members.contains(name)))
+            .collect();
+        if unnamed.len() > names.len() {
+            return Err(format!(
+                "the instance has {} unnamed atoms of {sig}, the model {}",
+                unnamed.len(),
+                names.len()
+            ));
+        }
+        for ((_, atom), name) in unnamed.into_iter().zip(names) {
+            atoms.insert(atom.clone(), Data::Atom(name));
+        }
+    }
+    Ok(atoms)
+}

@@ -10,6 +10,10 @@ pub struct Reply {
     pub coverage: Cover,
     pub depth: Option<usize>,
     pub detail: Option<String>,
+    /// The path the answer carries itself (SAT, issue #300), as the
+    /// answer's JSON writes it.
+    #[serde(default)]
+    pub trace: Option<serde_json::Value>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -68,6 +72,10 @@ pub enum Rule {
     /// A deadlock question answered within a `steps` bound: the states of
     /// the last level are not expanded, so a bound cannot answer it (#274).
     BoundedDeadlock,
+    /// A bounded witness deeper than its bound, or shallower than a
+    /// complete search's shortest witness (issue #300). A SAT instance need
+    /// not be the shortest, so a deeper one is no contradiction.
+    BoundedDepth,
     /// A checker panicked.
     Panic,
     /// A counterexample does not replay in the reference checker.
@@ -89,6 +97,20 @@ pub struct Violation {
 pub fn violations(replies: &[Reply], deadlock: bool) -> Vec<Violation> {
     let mut found = Vec::new();
     for reply in replies {
+        if reply.verdict.witness()
+            && let (Cover::Bounded(steps), Some(depth)) = (reply.coverage, reply.depth)
+            && depth > steps
+        {
+            found.push(Violation {
+                rule: Rule::BoundedDepth,
+                checker: reply.checker.clone(),
+                other: None,
+                detail: format!(
+                    "{:?} at depth {depth}, bounded steps {steps}",
+                    reply.verdict
+                ),
+            });
+        }
         if deadlock
             && reply.verdict.decided()
             && let Cover::Bounded(steps) = reply.coverage
@@ -154,6 +176,20 @@ pub fn violations(replies: &[Reply], deadlock: bool) -> Vec<Violation> {
                         ),
                     ));
                 }
+                if a.verdict == b.verdict
+                    && a.verdict.witness()
+                    && b.coverage == Cover::Complete
+                    && let (Some(depth), Some(shortest)) = (a.depth, b.depth)
+                    && depth < shortest
+                {
+                    found.push(blame(
+                        Rule::BoundedDepth,
+                        format!(
+                            "{} {:?} at depth {depth}, {} shortest at depth {shortest}",
+                            a.checker, a.verdict, b.checker
+                        ),
+                    ));
+                }
                 if a.verdict.witness()
                     && b.coverage == Cover::Complete
                     && (b.verdict.negative() || b.verdict == Verdict::Empty)
@@ -189,6 +225,7 @@ mod tests {
             coverage,
             depth,
             detail: None,
+            trace: None,
         }
     }
 
@@ -253,6 +290,28 @@ mod tests {
             ];
             assert_eq!(rules(&replies), [Rule::BoundedWitness]);
         }
+    }
+
+    #[test]
+    fn a_bounded_witness_lies_within_its_bound_and_not_below_the_shortest() {
+        // Issue #300: SAT's witness need not be the shortest.
+        let deeper = [
+            reply("sat", Violated, Bounded(3), Some(3)),
+            reply("reference", Violated, Complete, Some(2)),
+        ];
+        assert!(rules(&deeper).is_empty());
+        let shallower = [
+            reply("sat", Violated, Bounded(3), Some(1)),
+            reply("reference", Violated, Complete, Some(2)),
+        ];
+        let found = violations(&shallower, false);
+        assert_eq!(found.len(), 1);
+        assert_eq!(
+            (found[0].rule, found[0].checker.as_str()),
+            (Rule::BoundedDepth, "sat")
+        );
+        let beyond = [reply("sat", Reachable, Bounded(2), Some(3))];
+        assert_eq!(rules(&beyond), [Rule::BoundedDepth]);
     }
 
     #[test]

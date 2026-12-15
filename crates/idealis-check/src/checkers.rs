@@ -1,5 +1,7 @@
 //! The registered checkers: reference, TLA+ explicit, Alloy SAT, and rprob.
-use crate::{Answer, Budget, Checker, Coverage, Diagnostic, Kind, Question, Support, Verdict};
+use crate::{
+    Answer, Budget, Checker, Coverage, Diagnostic, Kind, Question, Support, Trace, Verdict,
+};
 
 pub(crate) fn answer(
     checker: &'static str,
@@ -16,6 +18,7 @@ pub(crate) fn answer(
         detail: None,
         diagnostics: Vec::new(),
         lasso: None,
+        trace: None,
     }
 }
 
@@ -657,7 +660,26 @@ impl Checker for Sat {
                 }
             }
         }
+        // The witness's depth and path, read back from the instance
+        // (issue #300); a path that cannot be read is reported, not left out.
+        let (depth, trace) = match (&verdict, &analysis.instance) {
+            (Verdict::Violated | Verdict::Reachable, Some(instance)) => {
+                match crate::conform::sat_trace(model, question, instance) {
+                    Ok((depth, path)) => (Some(depth), Some(Trace::Path(path))),
+                    Err(undecoded) => (None, Some(Trace::Undecoded { undecoded })),
+                }
+            }
+            (Verdict::Violated | Verdict::Reachable, None) => (
+                None,
+                Some(Trace::Undecoded {
+                    undecoded: "the SAT result has no instance".into(),
+                }),
+            ),
+            _ => (None, None),
+        };
         Answer {
+            depth,
+            trace,
             diagnostics,
             ..answer(self.name(), question, coverage, verdict)
         }
