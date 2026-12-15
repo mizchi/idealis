@@ -441,6 +441,7 @@ impl<'m> Walker<'m, '_> {
             Expr::Variant(_, Some(inner))
             | Expr::Count(inner)
             | Expr::Extremum(_, inner)
+            | Expr::Choose(_, _, inner)
             | Expr::Field(inner, _)
             | Expr::Tail(inner)
             | Expr::Keys(inner)

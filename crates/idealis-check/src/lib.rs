@@ -126,6 +126,11 @@ pub enum Diagnostic {
         formula: String,
         conditions: u64,
     },
+    /// A fact, `init`, guard or update failed to evaluate, such as a
+    /// `choose` from an empty set (#320): the search stopped there.
+    EvaluationError {
+        message: String,
+    },
 }
 
 impl Diagnostic {
@@ -167,6 +172,11 @@ pub fn reference_diagnostics(
             diagnostics.push(Diagnostic::ConditionLimit {
                 formula: formula.clone(),
                 conditions: *conditions,
+            });
+        }
+        Some(StopReason::Evaluation { message }) => {
+            diagnostics.push(Diagnostic::EvaluationError {
+                message: message.clone(),
             });
         }
         None => {}

@@ -109,10 +109,13 @@ impl<'m> Validator<'m> {
     }
 
     fn check_invariants(&self, config: &Snapshot, state: &Snapshot) -> Result<(), ValidationError> {
-        match self
+        let violated = self
             .runtime
-            .violated_invariant_among(config, state, |name| self.constrains(name))
-        {
+            .violated_invariant_among(config, state, |name| self.constrains(name));
+        if let Some(message) = self.runtime.evaluation_error() {
+            return Err(ValidationError::Domain(message));
+        }
+        match violated {
             Some(name) => Err(ValidationError::OutsideModel(format!("invariant {name}"))),
             None => Ok(()),
         }
@@ -234,6 +237,9 @@ impl<'m> Session<'_, 'm> {
         let (action, command) = self.bind_command(input)?;
         let runtime = &self.validator.runtime;
         let next = runtime.execute(&self.configuration, &self.state, &command);
+        if let Some(message) = runtime.evaluation_error() {
+            return Err(ValidationError::Domain(format!("{action}: {message}")));
+        }
         match next {
             None => Err(ValidationError::Disabled(action.to_owned())),
             Some(Next::Outside(_)) => Err(ValidationError::OutsideModel(format!(
@@ -364,7 +370,11 @@ pub(super) fn verify_witness(
             .map_err(|error| invalid(format!("step {step}: {error}")))?;
         let runtime = &validator.runtime;
         let last = step == witness.commands.len();
-        match runtime.execute(&session.configuration, &session.state, &command) {
+        let next = runtime.execute(&session.configuration, &session.state, &command);
+        if let Some(message) = runtime.evaluation_error() {
+            return Err(invalid(format!("step {step}: {action}: {message}")));
+        }
+        match next {
             None => return Err(invalid(format!("step {step}: guard is false: {action}"))),
             Some(Next::Outside(_)) => {
                 return Err(invalid(format!("step {step}: {action} leaves Scope")));

@@ -107,6 +107,23 @@ fn finite_answer(
             .expect("a question of the model")
             .outcome
     };
+    // An evaluation error of the question's formula, or of a step the
+    // search took, leaves no verdict but a witness found before it (#320).
+    let failure = report.errors.get(&question.name).or(match &report.stop {
+        Some(idealis_model::reference::StopReason::Evaluation { message }) => Some(message),
+        _ => None,
+    });
+    if let Some(message) = failure
+        && !matches!(
+            outcome,
+            Outcome::Violated { .. } | Outcome::Reachable { .. }
+        )
+    {
+        return Answer {
+            detail: Some(message.clone()),
+            ..answer(checker, question, Coverage::Complete, Verdict::Error)
+        };
+    }
     let (mut verdict, depth) = match outcome {
         Outcome::Empty => (Verdict::Empty, None),
         Outcome::Holds => (Verdict::Holds, None),

@@ -94,6 +94,11 @@ fn record(
 /// models rather than presenting partial discovery as full coverage.
 pub fn boundary_cases(model: &idealis_model::Model, max_states: usize) -> Result<Value, String> {
     let report = analyze(model, max_states);
+    if let Some(idealis_model::reference::StopReason::Evaluation { message }) = &report.stop {
+        return Err(format!(
+            "boundary cases require a model that evaluates: {message}"
+        ));
+    }
     if report.scope != Outcome::Holds || report.declarations != Outcome::Holds {
         return Err(format!(
             "boundary cases require a complete, nonempty model: scope {:?}, declarations {:?}",

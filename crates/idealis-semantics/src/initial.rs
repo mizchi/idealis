@@ -36,6 +36,7 @@ fn substitute(expression: &Expr, bound: Option<&str>, known: &Fixed<'_>) -> Expr
         Expr::Arith(op, left, right) => Expr::Arith(*op, go(left), go(right)),
         Expr::Range(low, high) => Expr::Range(go(low), go(high)),
         Expr::Extremum(extremum, set) => Expr::Extremum(*extremum, go(set)),
+        Expr::Choose(sort, nonempty, set) => Expr::Choose(sort.clone(), *nonempty, go(set)),
         Expr::Append(left, right) => Expr::Append(go(left), go(right)),
         Expr::Take(left, right) => Expr::Take(go(left), go(right)),
         Expr::RemoveAt(left, right) => Expr::RemoveAt(go(left), go(right)),

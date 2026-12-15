@@ -928,13 +928,21 @@ fn runtime(
     for configuration in machine.configurations() {
         let mut queue = VecDeque::new();
         parents.clear();
-        for state in machine.initial(&configuration) {
+        let initial = machine.initial(&configuration);
+        if let Some(message) = machine.evaluation_error() {
+            return Err(format!("{message}; the search stopped there"));
+        }
+        for state in initial {
             if parents.insert(state.clone(), None).is_none() {
                 queue.push_back(state);
             }
         }
         while let Some(state) = queue.pop_front() {
-            for step in machine.steps(&configuration, &state) {
+            let steps = machine.steps(&configuration, &state);
+            if let Some(message) = machine.evaluation_error() {
+                return Err(format!("{message}; the search stopped there"));
+            }
+            for step in steps {
                 let arguments: Vec<(String, String)> = step
                     .args
                     .iter()

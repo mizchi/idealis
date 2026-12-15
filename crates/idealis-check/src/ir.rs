@@ -451,6 +451,12 @@ pub enum E {
     Min {
         of: Box<E>,
     },
+    /// `choose(var: of)` (#320): the least element of `of`. A `choose`
+    /// with a predicate is written over its `select`. The element sort and
+    /// whether the set is known nonempty are derived again when loading.
+    Choose {
+        of: Box<E>,
+    },
     Sequence {
         name: String,
         items: Vec<E>,
@@ -705,6 +711,9 @@ fn expr(e: &Expr) -> Result<E, String> {
                 Extremum::Min => E::Min { of },
             }
         }
+        Expr::Choose(_, _, of) => E::Choose {
+            of: Box::new(expr(of)?),
+        },
         Expr::Sequence(name, items) => E::Sequence {
             name: name.clone(),
             items: items.iter().map(expr).collect::<Result<_, _>>()?,
@@ -858,6 +867,7 @@ fn expr_back(e: &E) -> Expr {
         }
         E::Max { of } => Expr::Extremum(Extremum::Max, Box::new(expr_back(of))),
         E::Min { of } => Expr::Extremum(Extremum::Min, Box::new(expr_back(of))),
+        E::Choose { of } => Expr::Choose(String::new(), false, Box::new(expr_back(of))),
         E::Sequence { name, items } => {
             Expr::Sequence(name.clone(), items.iter().map(expr_back).collect())
         }
