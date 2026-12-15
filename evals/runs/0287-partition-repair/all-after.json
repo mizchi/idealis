@@ -1,0 +1,482 @@
+[
+  {
+    "question": "PublishedCutIncludesDependencies",
+    "answers": [
+      {
+        "question": "PublishedCutIncludesDependencies",
+        "checker": "reference",
+        "verdict": "holds",
+        "coverage": {
+          "kind": "complete"
+        }
+      },
+      {
+        "question": "PublishedCutIncludesDependencies",
+        "checker": "explicit",
+        "verdict": "holds",
+        "coverage": {
+          "kind": "complete"
+        }
+      },
+      {
+        "question": "PublishedCutIncludesDependencies",
+        "checker": "sat",
+        "verdict": "holds",
+        "coverage": {
+          "kind": "bounded",
+          "steps": 12
+        }
+      },
+      {
+        "question": "PublishedCutIncludesDependencies",
+        "checker": "rprob",
+        "verdict": "holds",
+        "coverage": {
+          "kind": "complete"
+        }
+      }
+    ],
+    "disagreement": false
+  },
+  {
+    "question": "PlanContainsOnlyMissingPrerequisites",
+    "answers": [
+      {
+        "question": "PlanContainsOnlyMissingPrerequisites",
+        "checker": "reference",
+        "verdict": "holds",
+        "coverage": {
+          "kind": "complete"
+        }
+      },
+      {
+        "question": "PlanContainsOnlyMissingPrerequisites",
+        "checker": "explicit",
+        "verdict": "holds",
+        "coverage": {
+          "kind": "complete"
+        }
+      },
+      {
+        "question": "PlanContainsOnlyMissingPrerequisites",
+        "checker": "sat",
+        "verdict": "holds",
+        "coverage": {
+          "kind": "bounded",
+          "steps": 12
+        }
+      },
+      {
+        "question": "PlanContainsOnlyMissingPrerequisites",
+        "checker": "rprob",
+        "verdict": "holds",
+        "coverage": {
+          "kind": "complete"
+        }
+      }
+    ],
+    "disagreement": false
+  },
+  {
+    "question": "RetryCanWaitForReconnection",
+    "answers": [
+      {
+        "question": "RetryCanWaitForReconnection",
+        "checker": "reference",
+        "verdict": "holds",
+        "coverage": {
+          "kind": "complete"
+        }
+      },
+      {
+        "question": "RetryCanWaitForReconnection",
+        "checker": "explicit",
+        "verdict": "holds",
+        "coverage": {
+          "kind": "complete"
+        }
+      },
+      {
+        "question": "RetryCanWaitForReconnection",
+        "checker": "sat",
+        "verdict": "holds",
+        "coverage": {
+          "kind": "bounded",
+          "steps": 12
+        }
+      },
+      {
+        "question": "RetryCanWaitForReconnection",
+        "checker": "rprob",
+        "verdict": "holds",
+        "coverage": {
+          "kind": "complete"
+        }
+      }
+    ],
+    "disagreement": false
+  },
+  {
+    "question": "ExpiryHasAMissingPrerequisite",
+    "answers": [
+      {
+        "question": "ExpiryHasAMissingPrerequisite",
+        "checker": "reference",
+        "verdict": "holds",
+        "coverage": {
+          "kind": "complete"
+        }
+      },
+      {
+        "question": "ExpiryHasAMissingPrerequisite",
+        "checker": "explicit",
+        "verdict": "holds",
+        "coverage": {
+          "kind": "complete"
+        }
+      },
+      {
+        "question": "ExpiryHasAMissingPrerequisite",
+        "checker": "sat",
+        "verdict": "holds",
+        "coverage": {
+          "kind": "bounded",
+          "steps": 12
+        }
+      },
+      {
+        "question": "ExpiryHasAMissingPrerequisite",
+        "checker": "rprob",
+        "verdict": "holds",
+        "coverage": {
+          "kind": "complete"
+        }
+      }
+    ],
+    "disagreement": false
+  },
+  {
+    "question": "ChainNeedsBoth",
+    "answers": [
+      {
+        "question": "ChainNeedsBoth",
+        "checker": "reference",
+        "verdict": "reachable",
+        "coverage": {
+          "kind": "complete"
+        },
+        "depth": 1
+      },
+      {
+        "question": "ChainNeedsBoth",
+        "checker": "explicit",
+        "verdict": "reachable",
+        "coverage": {
+          "kind": "complete"
+        },
+        "depth": 1
+      },
+      {
+        "question": "ChainNeedsBoth",
+        "checker": "sat",
+        "verdict": "reachable",
+        "coverage": {
+          "kind": "bounded",
+          "steps": 12
+        }
+      },
+      {
+        "question": "ChainNeedsBoth",
+        "checker": "rprob",
+        "verdict": "reachable",
+        "coverage": {
+          "kind": "complete"
+        },
+        "depth": 1
+      }
+    ],
+    "disagreement": false
+  },
+  {
+    "question": "CycleNeedsBoth",
+    "answers": [
+      {
+        "question": "CycleNeedsBoth",
+        "checker": "reference",
+        "verdict": "reachable",
+        "coverage": {
+          "kind": "complete"
+        },
+        "depth": 1
+      },
+      {
+        "question": "CycleNeedsBoth",
+        "checker": "explicit",
+        "verdict": "reachable",
+        "coverage": {
+          "kind": "complete"
+        },
+        "depth": 1
+      },
+      {
+        "question": "CycleNeedsBoth",
+        "checker": "sat",
+        "verdict": "reachable",
+        "coverage": {
+          "kind": "bounded",
+          "steps": 12
+        }
+      },
+      {
+        "question": "CycleNeedsBoth",
+        "checker": "rprob",
+        "verdict": "reachable",
+        "coverage": {
+          "kind": "complete"
+        },
+        "depth": 1
+      }
+    ],
+    "disagreement": false
+  },
+  {
+    "question": "AwaitingOrder",
+    "answers": [
+      {
+        "question": "AwaitingOrder",
+        "checker": "reference",
+        "verdict": "reachable",
+        "coverage": {
+          "kind": "complete"
+        },
+        "depth": 4
+      },
+      {
+        "question": "AwaitingOrder",
+        "checker": "explicit",
+        "verdict": "reachable",
+        "coverage": {
+          "kind": "complete"
+        },
+        "depth": 4
+      },
+      {
+        "question": "AwaitingOrder",
+        "checker": "sat",
+        "verdict": "reachable",
+        "coverage": {
+          "kind": "bounded",
+          "steps": 12
+        }
+      },
+      {
+        "question": "AwaitingOrder",
+        "checker": "rprob",
+        "verdict": "reachable",
+        "coverage": {
+          "kind": "complete"
+        },
+        "depth": 4
+      }
+    ],
+    "disagreement": false
+  },
+  {
+    "question": "ExpiredBeforePlan",
+    "answers": [
+      {
+        "question": "ExpiredBeforePlan",
+        "checker": "reference",
+        "verdict": "reachable",
+        "coverage": {
+          "kind": "complete"
+        },
+        "depth": 1
+      },
+      {
+        "question": "ExpiredBeforePlan",
+        "checker": "explicit",
+        "verdict": "reachable",
+        "coverage": {
+          "kind": "complete"
+        },
+        "depth": 1
+      },
+      {
+        "question": "ExpiredBeforePlan",
+        "checker": "sat",
+        "verdict": "reachable",
+        "coverage": {
+          "kind": "bounded",
+          "steps": 12
+        }
+      },
+      {
+        "question": "ExpiredBeforePlan",
+        "checker": "rprob",
+        "verdict": "reachable",
+        "coverage": {
+          "kind": "complete"
+        },
+        "depth": 1
+      }
+    ],
+    "disagreement": false
+  },
+  {
+    "question": "PlanFindsEveryMissingPrerequisite",
+    "answers": [
+      {
+        "question": "PlanFindsEveryMissingPrerequisite",
+        "checker": "reference",
+        "verdict": "holds",
+        "coverage": {
+          "kind": "complete"
+        }
+      },
+      {
+        "question": "PlanFindsEveryMissingPrerequisite",
+        "checker": "explicit",
+        "verdict": "holds",
+        "coverage": {
+          "kind": "complete"
+        }
+      },
+      {
+        "question": "PlanFindsEveryMissingPrerequisite",
+        "checker": "sat",
+        "verdict": "holds",
+        "coverage": {
+          "kind": "bounded",
+          "steps": 12
+        }
+      },
+      {
+        "question": "PlanFindsEveryMissingPrerequisite",
+        "checker": "rprob",
+        "verdict": "holds",
+        "coverage": {
+          "kind": "complete"
+        }
+      }
+    ],
+    "disagreement": false
+  },
+  {
+    "question": "FetchAddsOnlyTheChosenRow",
+    "answers": [
+      {
+        "question": "FetchAddsOnlyTheChosenRow",
+        "checker": "reference",
+        "verdict": "holds",
+        "coverage": {
+          "kind": "complete"
+        }
+      },
+      {
+        "question": "FetchAddsOnlyTheChosenRow",
+        "checker": "explicit",
+        "verdict": "holds",
+        "coverage": {
+          "kind": "complete"
+        }
+      },
+      {
+        "question": "FetchAddsOnlyTheChosenRow",
+        "checker": "sat",
+        "verdict": "holds",
+        "coverage": {
+          "kind": "bounded",
+          "steps": 12
+        }
+      },
+      {
+        "question": "FetchAddsOnlyTheChosenRow",
+        "checker": "rprob",
+        "verdict": "holds",
+        "coverage": {
+          "kind": "complete"
+        }
+      }
+    ],
+    "disagreement": false
+  },
+  {
+    "question": "FetchReducesOutstandingDependencies",
+    "answers": [
+      {
+        "question": "FetchReducesOutstandingDependencies",
+        "checker": "reference",
+        "verdict": "holds",
+        "coverage": {
+          "kind": "complete"
+        }
+      },
+      {
+        "question": "FetchReducesOutstandingDependencies",
+        "checker": "explicit",
+        "verdict": "holds",
+        "coverage": {
+          "kind": "complete"
+        }
+      },
+      {
+        "question": "FetchReducesOutstandingDependencies",
+        "checker": "sat",
+        "verdict": "holds",
+        "coverage": {
+          "kind": "bounded",
+          "steps": 12
+        }
+      },
+      {
+        "question": "FetchReducesOutstandingDependencies",
+        "checker": "rprob",
+        "verdict": "holds",
+        "coverage": {
+          "kind": "complete"
+        }
+      }
+    ],
+    "disagreement": false
+  },
+  {
+    "question": "Declarations",
+    "answers": [
+      {
+        "question": "Declarations",
+        "checker": "reference",
+        "verdict": "holds",
+        "coverage": {
+          "kind": "complete"
+        }
+      },
+      {
+        "question": "Declarations",
+        "checker": "explicit",
+        "verdict": "holds",
+        "coverage": {
+          "kind": "complete"
+        }
+      },
+      {
+        "question": "Declarations",
+        "checker": "sat",
+        "verdict": "holds",
+        "coverage": {
+          "kind": "bounded",
+          "steps": 12
+        }
+      },
+      {
+        "question": "Declarations",
+        "checker": "rprob",
+        "verdict": "holds",
+        "coverage": {
+          "kind": "complete"
+        }
+      }
+    ],
+    "disagreement": false
+  }
+]

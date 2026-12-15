@@ -99,9 +99,10 @@ impl<'a> Arithmetic<'a> {
         };
         Ok(match domain {
             Expr::None => None,
-            Expr::At(_, inner) | Expr::Select(_, _, Some(inner), _) | Expr::Extremum(_, inner) => {
-                self.element_bounds(inner)?
-            }
+            Expr::At(_, inner)
+            | Expr::Select(_, _, Some(inner), _)
+            | Expr::Extremum(_, inner)
+            | Expr::Choose(_, _, inner) => self.element_bounds(inner)?,
             Expr::Range(low, high) => {
                 let ((low, _), (_, high)) = (self.bounds(low)?, self.bounds(high)?);
                 (low <= high).then_some((low, high))
@@ -188,6 +189,7 @@ impl<'a> Arithmetic<'a> {
             | Expr::Count(_)
             | Expr::Arith(..)
             | Expr::Extremum(..)
+            | Expr::Choose(..)
             | Expr::Sum(..)
             | Expr::Length(_)
             | Expr::Record(..)
@@ -250,6 +252,7 @@ impl<'a> Arithmetic<'a> {
             | Expr::Count(_)
             | Expr::Arith(..)
             | Expr::Extremum(..)
+            | Expr::Choose(..)
             | Expr::Sum(..)
             | Expr::Record(..)
             | Expr::Sequence(..)
@@ -357,7 +360,9 @@ impl<'a> Arithmetic<'a> {
                 ((bindings * lo).min(0), (bindings * hi).max(0))
             }
             // An element of the set, or none.
-            Expr::Extremum(_, set) => self.element_bounds(set)?.unwrap_or((0, 0)),
+            Expr::Extremum(_, set) | Expr::Choose(_, _, set) => {
+                self.element_bounds(set)?.unwrap_or((0, 0))
+            }
             expression if let Some(range) = self.bound_range(expression) => range,
             _ => {
                 let (lo, hi) = self.model.scope.ints.unwrap_or((i64::MIN, i64::MAX));
@@ -417,6 +422,12 @@ impl<'a> Arithmetic<'a> {
             Expr::Extremum(_, set) => {
                 self.expression(set)?;
                 self.bounds(expression)?;
+            }
+            Expr::Choose(sort, _, set) => {
+                self.expression(set)?;
+                if crate::syntax::numeric_sort(sort) {
+                    self.bounds(expression)?;
+                }
             }
             Expr::Binary(_, left, right)
             | Expr::Append(left, right)

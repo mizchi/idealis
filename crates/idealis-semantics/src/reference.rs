@@ -22,6 +22,7 @@ use idealis_syntax::{
     SetOp, Shape,
 };
 use idealis_syntax::{ValueDomain, ValueType};
+use std::cell::RefCell;
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 use std::sync::OnceLock;
 mod examples;
@@ -131,6 +132,10 @@ struct Universe<'a> {
     /// The atom of each enum member.
     members: BTreeMap<&'a str, Atom>,
     model: &'a Model,
+    /// The first evaluation error not yet taken: a `choose` from an empty
+    /// set (#320). Evaluation goes on with an empty value, which the
+    /// caller must not read as a result once it takes the error.
+    fault: RefCell<Option<String>>,
 }
 
 impl<'a> Universe<'a> {
@@ -194,6 +199,7 @@ impl<'a> Universe<'a> {
             structured: BTreeMap::new(),
             members,
             model,
+            fault: RefCell::new(None),
         };
         for mut domain in model.value_domains().expect("checked value types") {
             let kind = domain.kind;
@@ -310,6 +316,16 @@ impl<'a> Universe<'a> {
         debug_assert!(s.domain.enumerable());
         s.atoms
             .get_or_init(|| (0..s.domain.size).map(|i| self.atom_at(sort, i)).collect())
+    }
+
+    /// Records an evaluation error, keeping the first.
+    fn fail(&self, message: String) {
+        self.fault.borrow_mut().get_or_insert(message);
+    }
+
+    /// The evaluation error since the last call, if any.
+    fn take_fault(&self) -> Option<String> {
+        self.fault.borrow_mut().take()
     }
 
     fn record_index(&self, name: &str) -> u16 {
@@ -474,6 +490,8 @@ impl<'a> Universe<'a> {
     fn int(&self, value: &Value) -> i64 {
         match value.iter().next().map(|tuple| &tuple[0]) {
             Some(Atom::Int(value)) => *value,
+            // See `one`.
+            None if self.fault.borrow().is_some() => 0,
             other => unreachable!("one integer by the checker, got {other:?}"),
         }
     }
@@ -563,13 +581,19 @@ fn singleton(atom: Atom) -> Value {
 
 impl Universe<'_> {
     fn scalar(&self, expr: &Expr, scene: &Scene<'_>) -> Atom {
-        self.expression(expr, scene)
-            .into_iter()
-            .next()
-            .expect("one value by the checker")
-            .into_iter()
-            .next()
-            .expect("a unary value")
+        let value = self.expression(expr, scene);
+        self.one(value)
+    }
+
+    /// The single element of a value the checker typed as one. After an
+    /// evaluation error the value may be empty; the placeholder it gives
+    /// then is never read as a result.
+    fn one(&self, value: Value) -> Atom {
+        match value.into_iter().next() {
+            Some(tuple) => tuple.into_iter().next().expect("a unary value"),
+            None if self.fault.borrow().is_some() => Atom::Int(0),
+            None => unreachable!("one value by the checker"),
+        }
     }
 
     fn expression(&self, expression: &Expr, scene: &Scene<'_>) -> Value {
@@ -706,6 +730,26 @@ impl Universe<'_> {
                 };
                 value.map_or_else(Value::new, |value| singleton(Atom::Int(value)))
             }
+            // The least integer, or the first atom in the order the sort
+            // lists them (#320). TLC fails on an empty set; so does this.
+            Expr::Choose(sort, _, set) => {
+                let values = self.expression(set, scene);
+                let chosen = if self.model.is_integer_sort(sort) {
+                    values.into_iter().next()
+                } else {
+                    self.atoms(sort)
+                        .iter()
+                        .find(|atom| values.contains(std::slice::from_ref(*atom)))
+                        .map(|atom| vec![atom.clone()])
+                };
+                match chosen {
+                    Some(tuple) => [tuple].into(),
+                    None => {
+                        self.fail(format!("choose from an empty set of {sort}"));
+                        Value::new()
+                    }
+                }
+            }
             Expr::Sequence(_, items) => singleton(Atom::Sequence(
                 items.iter().map(|item| self.scalar(item, scene)).collect(),
             )),
@@ -793,10 +837,7 @@ impl Universe<'_> {
             Expr::Record(name, values) => {
                 let fields: Vec<Atom> = values
                     .iter()
-                    .map(|value| {
-                        let value = self.expression(value, scene);
-                        value.into_iter().next().expect("one value by the checker")[0].clone()
-                    })
+                    .map(|value| self.scalar(value, scene))
                     .collect();
                 singleton(Atom::Record(self.record_index(name), fields.into()))
             }
@@ -1033,6 +1074,9 @@ pub struct Report {
     /// Why the search stopped, independently of any scope exit it observed.
     pub stop: Option<StopReason>,
     pub enabled: Vec<(String, Option<bool>)>,
+    /// The checks whose own formula failed to evaluate (#320), with the
+    /// error. Their outcome is `Unknown`: an error is never a verdict.
+    pub errors: BTreeMap<String, String>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -1051,6 +1095,11 @@ pub enum StopReason {
     ConditionLimit {
         formula: String,
         conditions: u64,
+    },
+    /// A fact, `init`, guard or update failed to evaluate (#320), as TLC
+    /// stops on an evaluation error. Witnesses found before stay definite.
+    Evaluation {
+        message: String,
     },
 }
 
@@ -1148,6 +1197,7 @@ fn expression_bindings(universe: &Universe<'_>, expression: &Expr) -> u128 {
         | Expr::Index(left, right) => expr(left).saturating_add(expr(right)),
         Expr::Count(inner)
         | Expr::Extremum(_, inner)
+        | Expr::Choose(_, _, inner)
         | Expr::Tail(inner)
         | Expr::Keys(inner)
         | Expr::Closure(inner)
@@ -1826,6 +1876,9 @@ pub struct ObservationPairResult {
     pub outcome: Outcome,
     pub complete: bool,
     pub pair: Option<[Witness; 2]>,
+    /// A formula or observed derive failed to evaluate (#320): the outcome
+    /// is `Unknown`, and the comparison has no pair.
+    pub error: Option<String>,
 }
 
 fn observation_point<'a>(model: &'a Model, at: &str) -> Result<&'a Check, String> {
@@ -1897,13 +1950,31 @@ pub fn observation_pair(
             best: None,
         }),
     };
+    let universe = Universe::new(model);
     let report = explore(
-        &Universe::new(model),
+        &universe,
         SearchBudget::for_states(max_states),
         InitialCandidates::UseFixed,
         Some(&mut search),
         None,
     );
+    // An observed derive fails inside the pair search, after the search's
+    // own checks; the point's formula fails in its own check.
+    let error = universe
+        .take_fault()
+        .or_else(|| match report.stop {
+            Some(StopReason::Evaluation { ref message }) => Some(message.clone()),
+            _ => None,
+        })
+        .or_else(|| report.errors.get(at).cloned());
+    if let Some(error) = error {
+        return Ok(ObservationPairResult {
+            outcome: Outcome::Unknown,
+            complete: false,
+            pair: None,
+            error: Some(error),
+        });
+    }
     let complete = matches!(report.scope, Outcome::Holds | Outcome::Empty);
     let pair = search.pair.expect("pair search").best;
     let outcome = if let Some(pair) = &pair {
@@ -1928,6 +1999,7 @@ pub fn observation_pair(
         outcome,
         complete,
         pair,
+        error: None,
     })
 }
 
@@ -1966,13 +2038,19 @@ fn question_witness(
         found: None,
         pair: None,
     };
-    let report = explore(
+    let mut report = explore(
         &Universe::new(model),
         budget,
         InitialCandidates::UseFixed,
         Some(&mut search),
         None,
     );
+    // The question's own formula failed to evaluate (#320).
+    if let Some(message) = report.errors.remove(question) {
+        report
+            .stop
+            .get_or_insert(StopReason::Evaluation { message });
+    }
     let outcome = match question {
         idealis_syntax::DECLARATIONS => report.declarations,
         idealis_syntax::SCOPE => report.scope,
@@ -2211,6 +2289,10 @@ fn explore_within<'model>(
     let vars: Vec<_> = model.relations.iter().filter(|r| r.var).collect();
     let mut found: Vec<Option<usize>> = vec![None; model.checks.len()];
     let mut transition_found = vec![None; model.transitions.len()];
+    // The depth and message of the first evaluation error of each check's
+    // own formula (#320): checks, then transition checks.
+    let mut failed: Vec<Option<(usize, String)>> =
+        vec![None; model.checks.len() + model.transitions.len()];
     let mut enabled = vec![false; model.actions.len()];
     let mut broken: Option<usize> = None;
     let mut escaped: Option<usize> = None;
@@ -2236,6 +2318,7 @@ fn explore_within<'model>(
             .iter()
             .map(|a| (a.name.clone(), None))
             .collect(),
+        errors: BTreeMap::new(),
     };
     if let Some((action, sort)) = universe.large_parameter(false) {
         return stopped(StopReason::ArgumentEnumerationLimit {
@@ -2296,7 +2379,7 @@ fn explore_within<'model>(
             .zip(&configuration)
             .map(|(r, value)| (r.name.as_str(), value.clone()))
             .collect();
-        if !model.facts.iter().all(|fact| {
+        let holds = model.facts.iter().all(|fact| {
             universe.formula(
                 fact,
                 &Scene {
@@ -2305,11 +2388,21 @@ fn explore_within<'model>(
                     bound: &none,
                 },
             )
-        }) {
+        });
+        if let Some(message) = universe.take_fault() {
+            stop = Some(StopReason::Evaluation { message });
+            break 'configurations;
+        }
+        if !holds {
             continue;
         }
         let mut seen: BTreeSet<Vec<Value>> = BTreeSet::new();
         let mut queue: VecDeque<(Vec<Value>, usize)> = VecDeque::new();
+        // After an evaluation error, the states generated before it are
+        // still checked, and none is expanded (#320). TLC checks a state
+        // when it generates it, so it has checked exactly these when the
+        // error stops it.
+        let mut draining = false;
         if let Some(search) = search.as_deref_mut() {
             search.parents.clear();
             if let Some(pair) = &mut search.pair {
@@ -2331,18 +2424,25 @@ fn explore_within<'model>(
                 after: None,
                 bound: &none,
             };
-            if model.init.iter().all(|f| universe.formula(f, &scene)) && seen.insert(state.clone())
-            {
+            let holds = model.init.iter().all(|f| universe.formula(f, &scene));
+            if let Some(message) = universe.take_fault() {
+                stop = Some(StopReason::Evaluation { message });
+                draining = true;
+                break;
+            }
+            if holds && seen.insert(state.clone()) {
                 initial = true;
                 queue.push_back((state, 0));
             }
         }
         while let Some((state, depth)) = queue.pop_front() {
-            if explored == budget.states {
-                stop = Some(StopReason::Budget);
-                break 'configurations;
+            if !draining {
+                if explored == budget.states {
+                    stop = Some(StopReason::Budget);
+                    break 'configurations;
+                }
+                explored += 1;
             }
-            explored += 1;
             for (r, value) in vars.iter().zip(&state) {
                 relations.insert(r.name.as_str(), value.clone());
             }
@@ -2352,12 +2452,19 @@ fn explore_within<'model>(
                 bound: &none,
             };
             for (index, check) in model.checks.iter().enumerate() {
+                if failed[index].is_some() {
+                    continue;
+                }
                 let witness = match check.kind {
                     CheckKind::Invariant => !universe.formula(&check.formula, &scene),
                     CheckKind::Reachable => universe.formula(&check.formula, &scene),
                     // Judged after the state's steps, below.
                     CheckKind::Deadlock => false,
                 };
+                if let Some(message) = universe.take_fault() {
+                    failed[index] = Some((depth, message));
+                    continue;
+                }
                 if witness {
                     let shorter = found[index].is_none_or(|known| depth < known);
                     if shorter {
@@ -2383,14 +2490,20 @@ fn explore_within<'model>(
             }
             // A trace of `steps` transitions ends here: its successors lie
             // beyond the bound.
-            if steps.is_some_and(|steps| depth >= steps) {
+            if draining || steps.is_some_and(|steps| depth >= steps) {
                 continue;
             }
             let mut has_exit = false;
-            for (action_index, (action, guards)) in
+            'actions: for (action_index, (action, guards)) in
                 model.actions.iter().zip(&guard_plans).enumerate()
             {
-                if !guards.before_binding(universe, &scene) {
+                let enabled_before = guards.before_binding(universe, &scene);
+                if let Some(message) = universe.take_fault() {
+                    stop = Some(StopReason::Evaluation { message });
+                    draining = true;
+                    break 'actions;
+                }
+                if !enabled_before {
                     continue;
                 }
                 let mut reached = instances
@@ -2408,7 +2521,13 @@ fn explore_within<'model>(
                         after: None,
                         bound: &bound,
                     };
-                    if !guards.after_binding(universe, &scene) {
+                    let enabled_after = guards.after_binding(universe, &scene);
+                    if let Some(message) = universe.take_fault() {
+                        stop = Some(StopReason::Evaluation { message });
+                        draining = true;
+                        break 'actions;
+                    }
+                    if !enabled_after {
                         continue;
                     }
                     // Sorted expressions stay in their domains; a broken
@@ -2431,6 +2550,11 @@ fn explore_within<'model>(
                             valid = false;
                         }
                         next[position] = value;
+                    }
+                    if let Some(message) = universe.take_fault() {
+                        stop = Some(StopReason::Evaluation { message });
+                        draining = true;
+                        break 'actions;
                     }
                     // A malformed successor is diagnostic evidence, not a proven stall.
                     has_exit = has_exit || !ignore_stutter || !inside || !valid || next != state;
@@ -2496,6 +2620,12 @@ fn explore_within<'model>(
                                 }
                             }
                         }
+                        // The branch conditions are the update's own.
+                        if let Some(message) = universe.take_fault() {
+                            stop = Some(StopReason::Evaluation { message });
+                            draining = true;
+                            break 'actions;
+                        }
                     }
                     if !model.transitions.is_empty() {
                         let mut after = relations.clone();
@@ -2507,11 +2637,24 @@ fn explore_within<'model>(
                             after: Some(&after),
                             bound: &bound,
                         };
-                        for (check, found) in model.transitions.iter().zip(&mut transition_found) {
-                            if check.judges(&action.name)
-                                && found.is_none_or(|known| depth + 1 < known)
-                                && !universe.formula(&check.formula, &step)
+                        for ((check, found), failed) in model
+                            .transitions
+                            .iter()
+                            .zip(&mut transition_found)
+                            .zip(&mut failed[model.checks.len()..])
+                        {
+                            if failed.is_some()
+                                || !check.judges(&action.name)
+                                || !found.is_none_or(|known| depth + 1 < known)
                             {
+                                continue;
+                            }
+                            let holds = universe.formula(&check.formula, &step);
+                            if let Some(message) = universe.take_fault() {
+                                *failed = Some((depth + 1, message));
+                                continue;
+                            }
+                            if !holds {
                                 *found = Some(depth + 1);
                                 if let Some(search) = search.as_deref_mut()
                                     && search.targets_question(&check.name)
@@ -2539,14 +2682,26 @@ fn explore_within<'model>(
                     }
                 }
             }
+            // The state's steps were not all taken.
+            if draining {
+                continue;
+            }
             if !has_exit {
                 // No behavior's guards hold for any arguments: a deadlock
                 // unless the check's `unless` condition holds.
                 for (index, check) in model.checks.iter().enumerate() {
-                    if check.kind == CheckKind::Deadlock
-                        && found[index].is_none_or(|known| depth < known)
-                        && !universe.formula(&check.formula, &scene)
+                    if check.kind != CheckKind::Deadlock
+                        || failed[index].is_some()
+                        || !found[index].is_none_or(|known| depth < known)
                     {
+                        continue;
+                    }
+                    let unless = universe.formula(&check.formula, &scene);
+                    if let Some(message) = universe.take_fault() {
+                        failed[index] = Some((depth, message));
+                        continue;
+                    }
+                    if !unless {
                         found[index] = Some(depth);
                         if let Some(search) = search.as_deref_mut()
                             && search.targets_question(&check.name)
@@ -2557,6 +2712,14 @@ fn explore_within<'model>(
                 }
             }
         }
+        if draining {
+            break 'configurations;
+        }
+    }
+    // A failure the checks above did not take, such as one in a witness
+    // search's own evaluation, still stops the answer (#320).
+    if let Some(message) = universe.take_fault() {
+        stop.get_or_insert(StopReason::Evaluation { message });
     }
     let complete = stop.is_none();
     let scope = match (escaped, complete) {
@@ -2566,6 +2729,20 @@ fn explore_within<'model>(
         (None, false) => Outcome::Unknown,
     };
     let complete = complete && escaped.is_none();
+    // A check whose formula failed before it found a witness has no
+    // verdict (#320): it reports the error instead.
+    let errors: BTreeMap<String, String> = model
+        .checks
+        .iter()
+        .map(|check| &check.name)
+        .chain(model.transitions.iter().map(|check| &check.name))
+        .zip(found.iter().chain(&transition_found))
+        .zip(&failed)
+        .filter_map(|((name, found), failed)| match (found, failed) {
+            (None, Some((_, message))) => Some((name.clone(), message.clone())),
+            _ => None,
+        })
+        .collect();
     let verdicts = model
         .checks
         .iter()
@@ -2573,6 +2750,7 @@ fn explore_within<'model>(
         .map(|(check, found): (&Check, Option<usize>)| Verdict {
             check: check.name.clone(),
             outcome: match (check.kind, found, complete) {
+                (_, None, _) if errors.contains_key(&check.name) => Outcome::Unknown,
                 (_, None, true) if !initial => Outcome::Empty,
                 (CheckKind::Invariant | CheckKind::Deadlock, Some(depth), _) => {
                     Outcome::Violated { depth }
@@ -2595,6 +2773,7 @@ fn explore_within<'model>(
                     check: check.name.clone(),
                     outcome: match (found, complete) {
                         (Some(depth), _) => Outcome::Violated { depth },
+                        (None, _) if errors.contains_key(&check.name) => Outcome::Unknown,
                         (None, false) => Outcome::Unknown,
                         (None, true) if !initial => Outcome::Empty,
                         (None, true) => Outcome::Holds,
@@ -2623,6 +2802,7 @@ fn explore_within<'model>(
                 )
             })
             .collect(),
+        errors,
     }
 }
 
@@ -2716,6 +2896,13 @@ impl<'a> Machine<'a> {
 
     pub fn state_data(&self, state: &Snapshot) -> RelationData {
         self.runtime.state_data(state)
+    }
+
+    /// The evaluation error of the configurations, initial states, steps or
+    /// checks computed since the last call (#320), such as a `choose` from
+    /// an empty set. Their results are not the model's once it is `Some`.
+    pub fn evaluation_error(&self) -> Option<String> {
+        self.runtime.evaluation_error()
     }
 
     pub fn violated_invariant(&self, configuration: &Snapshot, state: &Snapshot) -> Option<&str> {
@@ -3144,6 +3331,11 @@ impl<'a> Runtime<'a> {
     /// The vars of a state that leave the integer scope or break their
     /// declaration, in declaration order: how a `Next::Outside` or
     /// `Next::Broken` successor differs from a valid state.
+    /// See [`Machine::evaluation_error`].
+    pub fn evaluation_error(&self) -> Option<String> {
+        self.universe.take_fault()
+    }
+
     pub fn faults(&self, state: &Snapshot) -> Vec<Fault> {
         self.vars
             .iter()

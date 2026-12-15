@@ -277,6 +277,7 @@ impl LiteralDomain<'_> {
             Expr::Sum(_, _, domain, body) => self.expression(domain) && self.expression(body),
             Expr::Count(value)
             | Expr::Extremum(_, value)
+            | Expr::Choose(_, _, value)
             | Expr::Field(value, _)
             | Expr::Keys(value)
             | Expr::Closure(value)

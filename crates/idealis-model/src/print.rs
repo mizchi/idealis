@@ -188,7 +188,8 @@ impl QuintLike<'_> {
             | Expr::SetLiteral(_)
             | Expr::Call(..)
             | Expr::Range(..)
-            | Expr::Extremum(..) => false,
+            | Expr::Extremum(..)
+            | Expr::Choose(..) => false,
         }
     }
     /// A set-valued expression; a single atom is written `Set(x)`.
@@ -247,6 +248,7 @@ impl QuintLike<'_> {
                 };
                 format!("{}.{method}()", self.set(set))
             }
+            Expr::Choose(_, _, set) => format!("{}.chooseLeast()", self.set(set)),
             Expr::Count(counted) => format!("{}.size()", self.set(counted)),
             Expr::Arith(operator, left, right) => {
                 let symbol = match operator {
