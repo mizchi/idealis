@@ -92,6 +92,10 @@ const OTHER_EXITS: &[(&str, i32)] = &[
         "examples/model-patterns/worker-locks/ordered.project.ideal",
         1,
     ),
+    // Choose from an empty set on purpose: an evaluation error, as in TLC,
+    // which a run reports as a failed checker, never as a verdict.
+    ("fixtures/choose/empty-property.ideal", 2),
+    ("fixtures/choose/empty-update.ideal", 2),
 ];
 
 fn root() -> PathBuf {

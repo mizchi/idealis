@@ -31,7 +31,7 @@ fn run(args: &[&str]) -> (Option<i32>, String, String) {
 }
 
 /// `(question, checker, verdict or "unsupported: reason", detail)`, sorted.
-fn verdicts(stdout: &str) -> Vec<(String, String, String, String)> {
+fn verdicts(stdout: &str) -> Vec<Row> {
     let report: Value =
         serde_json::from_str(stdout).unwrap_or_else(|error| panic!("{error}: {stdout}"));
     let mut out = Vec::new();
@@ -58,7 +58,10 @@ fn verdicts(stdout: &str) -> Vec<(String, String, String, String)> {
     out
 }
 
-fn check_all(path: &Path) -> (Option<i32>, Vec<(String, String, String, String)>) {
+/// One row per (checker, question): checker, question, verdict, detail.
+type Row = (String, String, String, String);
+
+fn check_all(path: &Path) -> (Option<i32>, Vec<Row>) {
     let (code, stdout, stderr) = run(&[path.to_str().unwrap(), "--checker", "all"]);
     assert!(
         stdout.trim_start().starts_with('['),

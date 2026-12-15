@@ -293,6 +293,8 @@ leads_to Served with { weak toggle weak serve } { waiting } { not waiting }
 
 `max(s)` と `min(s)` は整数の集合 `s` の最大値と最小値を返し、`s` が空なら空集合を返す。算術や `one` の変数への代入で整数1つとして使うには、`s` が空でないことを型検査器が分かる位置に書く。`if { no s } then 0 else max(s)`、`if { some s } then max(s) + 1 else 0`、ガードに `some s` を置いた更新の `top = max(s)` がそれに当たる。和集合はどちらかの辺が整数1つか空でないと分かれば空でないので、`min({a, b})` や `max(union(s, n))` はそのまま使える。ガードのない `max(s) + 1` は `Check presence with some` の型エラー。[範囲の例](../idealis-check/tests/int_ranges.rs)
 
+`choose(b: best)` は集合 `best` の要素を1つ返し、`choose(b: Bidder | b.bids > 0)` は条件を満たす要素を1つ返す。TLA+ の `CHOOSE` にあたり、同じ集合からは常に同じ要素を選ぶ。どの検査器も sig の宣言順（名前付きの個体が先）、enum のメンバーの順で最初の atom を、整数なら最小の数を選ぶ。ただし TLA+ は選ぶ要素を決めないので、性質はどの要素が選ばれるかに依存させない。結果は値1つで、`winner = choose(b: best)` や `choose(n: free) + 1` と書ける。空集合から選ぶと TLC と同じ評価エラーになり、判定は `error` になる。rprob と SAT は、ガードの `some best` などで空でないと分かる集合だけに答え、それ以外は対応外と答える。[同点の勝者を選ぶ例](../../fixtures/choose/tie-break.ideal)
+
 `pending: set Nat` は未完了の世代番号を保持できる。追加は `union(pending, visitId)`、取り除くには `difference(pending, visitId)`、含まれるかは `1 in pending` と書く。整数の `+` と `-` は単一の値の算術に使う。[再訪モデル](../../examples/model-patterns/browser/navigation-activation.ideal)
 
 `#seen` は登録と連番の組の数を返す。同じ連番が2つの登録に現れれば2件。`#keys(seen)` は登録の数。`effects = #seen` なら登録を増やしても式が増えない。Alloy は個数の上界が15を超えうる式を対応外として報告する。[再配送のモデル](../../examples/model-patterns/crash-recovery/decoder-identity.ideal)
