@@ -1,0 +1,3 @@
+differs: PlanContainsOnlyMissingPrerequisites explicit: ('unknown', 'complete', ('budget',)) -> ('holds', 'complete', ())
+differs: PlanFindsEveryMissingPrerequisite explicit: ('unknown', 'complete', ('budget',)) -> ('holds', 'complete', ())
+48 answers, 2 differ

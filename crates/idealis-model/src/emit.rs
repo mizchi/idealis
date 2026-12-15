@@ -2321,11 +2321,14 @@ impl Tla<'_> {
                     .next_power_of_two()
                     .trailing_zeros();
                 for step in 1..=doublings {
-                    let previous = format!("rows{id}_{}", step - 1);
-                    let joined = compose(&previous, &previous, self.next());
-                    definitions.push_str(&format!(
-                        "\n  rows{id}_{step} == {previous} \\cup ({joined})"
-                    ));
+                    let level = format!("level{id}_{step}");
+                    let joined = compose(&level, &level, self.next());
+                    let next = once(
+                        &format!("rows{id}_{}", step - 1),
+                        &level,
+                        &format!("{level} \\cup ({joined})"),
+                    );
+                    definitions.push_str(&format!("\n  rows{id}_{step} == {next}"));
                 }
                 (
                     format!("{definitions}\n  IN rows{id}_{doublings})"),
@@ -2348,10 +2351,15 @@ impl Tla<'_> {
                     format!("(LET roots{id}_0 == {roots}\n  edges{id} == {edges}");
                 let bound = atom_count(self.model);
                 for step in 1..=bound {
-                    let prev = step - 1;
-                    definitions.push_str(&format!(
-                        "\n  roots{id}_{step} == roots{id}_{prev} \\cup {{edge{id}[2] : edge{id} \\in {{pair{id} \\in edges{id} : pair{id}[1] \\in roots{id}_{prev}}}}}"
-                    ));
+                    let level = format!("level{id}_{step}");
+                    let next = once(
+                        &format!("roots{id}_{}", step - 1),
+                        &level,
+                        &format!(
+                            "{level} \\cup {{edge{id}[2] : edge{id} \\in {{pair{id} \\in edges{id} : pair{id}[1] \\in {level}}}}}"
+                        ),
+                    );
+                    definitions.push_str(&format!("\n  roots{id}_{step} == {next}"));
                 }
                 (
                     format!("{definitions}\n  IN roots{id}_{bound})"),
@@ -2837,6 +2845,16 @@ fn compose(left: &str, right: &str, id: usize) -> String {
     format!(
         "UNION {{{{<<t{id}[1], u{id}[2]>> : u{id} \\in {{w{id} \\in {right} : w{id}[1] = t{id}[2]}}}} : t{id} \\in {left}}}"
     )
+}
+
+/// `body` with `name` bound to the value of the set `previous`, which is
+/// evaluated once. A LET definition that reads the previous level by name
+/// would be evaluated at every reference: rtlc keeps no value of a LET
+/// without arguments or captures that reads the state (plan 0136, candidate
+/// 9), so a fixpoint level reading it once per element costs work
+/// exponential in the number of levels (issue #287).
+fn once(previous: &str, name: &str, body: &str) -> String {
+    format!("UNION {{{body} : {name} \\in {{{previous}}}}}")
 }
 
 /// Cartesian product expressed as nested one-binder maps and flattened with UNION.
