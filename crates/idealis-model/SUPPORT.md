@@ -32,7 +32,7 @@
 - [x] 二項関係の `#` は異なる順序対の個数を数える。宣言された整数の保存範囲は従来どおり検査する。Alloy 変換は個数の上界に応じて整数幅を選び、上限15を超えうる場合を対応外とする。[照合テスト](tests/engines.rs)
 - [x] `reachableFrom(roots, edges)` は、両端の atom sort が同じか一方が他方に含まれる関係で、根を含む到達集合を求める。結果の型は根と辺の終点の両方を含む。参照評価器・TLA+・Alloy に変換する。[式を使ったグラフの例](../../examples/model-patterns/worker-transfer/reachability-expression.ideal)。
 - [x] `closure(edges)` は、両端の atom sort が同じか一方が他方に含まれる関係で、1辺以上の経路がある順序対を返す。辺の始点・終点の sort を保持する。空の辺では空関係を返し、自分自身への順序対は循環がある場合に含む。参照評価器・TLA+・Alloy で照合した。[検査器の照合](tests/engines.rs)
-- [x] TLA+ への変換では、`closure` と `reachableFrom` の不動点の各段が前の段の値を 1 回だけ読む。rtlc は引数も capture もない LET の値を覚えないので、前の段を要素ごとに読むと work が段の数の指数で増える（#287）。[段の数に線形な work](tests/closure_cost.rs)
+- [x] TLA+ への変換では、`closure` と `reachableFrom` の不動点の各段が前の段の値を 1 回だけ読む。rtlc は引数も capture もない LET の値を覚えないので、前の段を要素ごとに読むと work が段の数の指数で増える（#287）。段の数は関係の始点・終点の sort と式に現れる atom の数で決め、model 全体の atom の数は使わない。`reachableFrom` の段が 32 を超えるときは、rtlc の評価の入れ子の上限 256 に届かないよう `closure` の倍々の段から根の行き先を取る。[段を倍にしても work は 3 倍以内](tests/closure_cost.rs)、[大きい enum 上の関係も explicit で答える](../idealis-check/tests/closure_lowering.rs)
 - [x] `keys(relation)` は二項関係に現れる左側の値を重複なく求める。参照評価器と TLA+ でレコードへの関係を扱い、有限 atom の関係は Alloy にも写す。[検査器の照合](tests/engines.rs)。
 - [x] 二項関係の `left ++ right` は、右辺に現れるキーの行をすべて右辺の値で置き換える。右辺が空なら左辺を保つ。参照評価器・TLA+・Alloy で照合した。[関係の置き換え](../../fixtures/rmodel/relations/override.model)。
 - [x] `&` の両辺で対応する sort に包含関係があるとき、結果は狭い sort を採る。二項関係では左右の列ごとに判定する。[IR の回帰試験](../idealis-check/tests/ir.rs)

@@ -34,11 +34,7 @@ const TIMEOUT: Duration = Duration::from_secs(300);
 const SEEDS: u64 = 300;
 
 /// Models left out of the corpus, each with the issue that tracks it.
-const EXCLUDED: &[(&str, u32, &str)] = &[(
-    "examples/model-patterns/subscriptions/partition-repair.ideal",
-    287,
-    "takes minutes under every checker",
-)];
+const EXCLUDED: &[(&str, u32, &str)] = &[];
 
 #[derive(Debug, Default, Serialize, Deserialize)]
 struct End {
