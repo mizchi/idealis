@@ -1223,28 +1223,28 @@
      "status": "complete",
      "states": 1,
      "generated": 2,
-     "work": 28
+     "work": 26
     },
     "ts-v2": {
      "stage": "result",
      "status": "complete",
      "states": 1,
      "generated": 2,
-     "work": 21
+     "work": 20
     },
     "rust-v1": {
      "stage": "result",
      "status": "complete",
      "states": 1,
      "generated": 2,
-     "work": 28
+     "work": 26
     },
     "rust-v2": {
      "stage": "result",
      "status": "complete",
      "states": 1,
      "generated": 2,
-     "work": 21
+     "work": 20
     }
    }
   },
@@ -1260,28 +1260,28 @@
      "status": "complete",
      "states": 1,
      "generated": 2,
-     "work": 161
+     "work": 155
     },
     "ts-v2": {
      "stage": "result",
      "status": "complete",
      "states": 1,
      "generated": 2,
-     "work": 163
+     "work": 157
     },
     "rust-v1": {
      "stage": "result",
      "status": "complete",
      "states": 1,
      "generated": 2,
-     "work": 161
+     "work": 155
     },
     "rust-v2": {
      "stage": "result",
      "status": "complete",
      "states": 1,
      "generated": 2,
-     "work": 163
+     "work": 157
     }
    }
   },
@@ -1471,28 +1471,28 @@
      "status": "complete",
      "states": 1,
      "generated": 2,
-     "work": 157
+     "work": 153
     },
     "ts-v2": {
      "stage": "result",
      "status": "complete",
      "states": 1,
      "generated": 2,
-     "work": 159
+     "work": 155
     },
     "rust-v1": {
      "stage": "result",
      "status": "complete",
      "states": 1,
      "generated": 2,
-     "work": 157
+     "work": 153
     },
     "rust-v2": {
      "stage": "result",
      "status": "complete",
      "states": 1,
      "generated": 2,
-     "work": 159
+     "work": 155
     }
    }
   },
@@ -1533,28 +1533,28 @@
      "status": "complete",
      "states": 1,
      "generated": 2,
-     "work": 167
+     "work": 159
     },
     "ts-v2": {
      "stage": "result",
      "status": "complete",
      "states": 1,
      "generated": 2,
-     "work": 169
+     "work": 161
     },
     "rust-v1": {
      "stage": "result",
      "status": "complete",
      "states": 1,
      "generated": 2,
-     "work": 167
+     "work": 159
     },
     "rust-v2": {
      "stage": "result",
      "status": "complete",
      "states": 1,
      "generated": 2,
-     "work": 169
+     "work": 161
     }
    }
   },
@@ -1749,28 +1749,28 @@
      "status": "complete",
      "states": 1,
      "generated": 2,
-     "work": 633
+     "work": 475
     },
     "ts-v2": {
      "stage": "result",
      "status": "complete",
      "states": 1,
      "generated": 2,
-     "work": 635
+     "work": 477
     },
     "rust-v1": {
      "stage": "result",
      "status": "complete",
      "states": 1,
      "generated": 2,
-     "work": 633
+     "work": 475
     },
     "rust-v2": {
      "stage": "result",
      "status": "complete",
      "states": 1,
      "generated": 2,
-     "work": 635
+     "work": 477
     }
    }
   },
@@ -1786,28 +1786,28 @@
      "status": "complete",
      "states": 1,
      "generated": 2,
-     "work": 727
+     "work": 527
     },
     "ts-v2": {
      "stage": "result",
      "status": "complete",
      "states": 1,
      "generated": 2,
-     "work": 729
+     "work": 529
     },
     "rust-v1": {
      "stage": "result",
      "status": "complete",
      "states": 1,
      "generated": 2,
-     "work": 727
+     "work": 527
     },
     "rust-v2": {
      "stage": "result",
      "status": "complete",
      "states": 1,
      "generated": 2,
-     "work": 729
+     "work": 529
     }
    }
   },
@@ -1823,28 +1823,28 @@
      "status": "complete",
      "states": 1,
      "generated": 2,
-     "work": 633
+     "work": 475
     },
     "ts-v2": {
      "stage": "result",
      "status": "complete",
      "states": 1,
      "generated": 2,
-     "work": 635
+     "work": 477
     },
     "rust-v1": {
      "stage": "result",
      "status": "complete",
      "states": 1,
      "generated": 2,
-     "work": 633
+     "work": 475
     },
     "rust-v2": {
      "stage": "result",
      "status": "complete",
      "states": 1,
      "generated": 2,
-     "work": 635
+     "work": 477
     }
    }
   },
@@ -1860,28 +1860,28 @@
      "status": "complete",
      "states": 1,
      "generated": 2,
-     "work": 238
+     "work": 212
     },
     "ts-v2": {
      "stage": "result",
      "status": "complete",
      "states": 1,
      "generated": 2,
-     "work": 240
+     "work": 214
     },
     "rust-v1": {
      "stage": "result",
      "status": "complete",
      "states": 1,
      "generated": 2,
-     "work": 238
+     "work": 212
     },
     "rust-v2": {
      "stage": "result",
      "status": "complete",
      "states": 1,
      "generated": 2,
-     "work": 240
+     "work": 214
     }
    }
   },
@@ -1922,28 +1922,28 @@
      "status": "complete",
      "states": 1,
      "generated": 2,
-     "work": 633
+     "work": 475
     },
     "ts-v2": {
      "stage": "result",
      "status": "complete",
      "states": 1,
      "generated": 2,
-     "work": 635
+     "work": 477
     },
     "rust-v1": {
      "stage": "result",
      "status": "complete",
      "states": 1,
      "generated": 2,
-     "work": 633
+     "work": 475
     },
     "rust-v2": {
      "stage": "result",
      "status": "complete",
      "states": 1,
      "generated": 2,
-     "work": 635
+     "work": 477
     }
    }
   },
@@ -1985,28 +1985,28 @@
      "status": "complete",
      "states": 1,
      "generated": 2,
-     "work": 275
+     "work": 235
     },
     "ts-v2": {
      "stage": "result",
      "status": "complete",
      "states": 1,
      "generated": 2,
-     "work": 277
+     "work": 237
     },
     "rust-v1": {
      "stage": "result",
      "status": "complete",
      "states": 1,
      "generated": 2,
-     "work": 275
+     "work": 235
     },
     "rust-v2": {
      "stage": "result",
      "status": "complete",
      "states": 1,
      "generated": 2,
-     "work": 277
+     "work": 237
     }
    }
   },
@@ -2548,28 +2548,28 @@
      "status": "complete",
      "states": 36,
      "generated": 61,
-     "work": 37252
+     "work": 22996
     },
     "ts-v2": {
      "stage": "result",
      "status": "complete",
      "states": 36,
      "generated": 61,
-     "work": 43120
+     "work": 28864
     },
     "rust-v1": {
      "stage": "result",
      "status": "complete",
      "states": 36,
      "generated": 61,
-     "work": 37252
+     "work": 22996
     },
     "rust-v2": {
      "stage": "result",
      "status": "complete",
      "states": 36,
      "generated": 61,
-     "work": 43120
+     "work": 28864
     }
    }
   },
@@ -2581,28 +2581,28 @@
      "status": "complete",
      "states": 36,
      "generated": 61,
-     "work": 35625
+     "work": 22059
     },
     "ts-v2": {
      "stage": "result",
      "status": "complete",
      "states": 36,
      "generated": 61,
-     "work": 41493
+     "work": 27927
     },
     "rust-v1": {
      "stage": "result",
      "status": "complete",
      "states": 36,
      "generated": 61,
-     "work": 35625
+     "work": 22059
     },
     "rust-v2": {
      "stage": "result",
      "status": "complete",
      "states": 36,
      "generated": 61,
-     "work": 41493
+     "work": 27927
     }
    }
   },
@@ -2614,28 +2614,28 @@
      "status": "complete",
      "states": 36,
      "generated": 61,
-     "work": 13610
+     "work": 12170
     },
     "ts-v2": {
      "stage": "result",
      "status": "complete",
      "states": 36,
      "generated": 61,
-     "work": 19478
+     "work": 18038
     },
     "rust-v1": {
      "stage": "result",
      "status": "complete",
      "states": 36,
      "generated": 61,
-     "work": 13610
+     "work": 12170
     },
     "rust-v2": {
      "stage": "result",
      "status": "complete",
      "states": 36,
      "generated": 61,
-     "work": 19478
+     "work": 18038
     }
    }
   },
@@ -2647,28 +2647,28 @@
      "status": "complete",
      "states": 36,
      "generated": 61,
-     "work": 85485
+     "work": 56223
     },
     "ts-v2": {
      "stage": "result",
      "status": "complete",
      "states": 36,
      "generated": 61,
-     "work": 103017
+     "work": 73755
     },
     "rust-v1": {
      "stage": "result",
      "status": "complete",
      "states": 36,
      "generated": 61,
-     "work": 85485
+     "work": 56223
     },
     "rust-v2": {
      "stage": "result",
      "status": "complete",
      "states": 36,
      "generated": 61,
-     "work": 103017
+     "work": 73755
     }
    }
   }

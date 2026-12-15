@@ -822,9 +822,19 @@ impl<'scope> Arena<'scope> {
             }
             _ => return Ok(false),
         };
-        self.consume(width)?;
-        for index in 0..width {
-            let (keys, values) = self.children_at(left, right, index)?;
+        // Charge the positions up to and including the next pair whose
+        // references differ, not the whole width: the comparison stops at the
+        // first difference, and an equal pair is one interned reference. The
+        // differing pair is still walked, because TLC refuses to compare
+        // values of different kinds anywhere inside them.
+        let mut start = 0;
+        while start < width {
+            let differing = self.next_differing_child(left, right, start)?;
+            let end = differing.map_or(width, |(index, _, _)| index + 1);
+            self.consume(end - start)?;
+            let Some((_, keys, values)) = differing else {
+                break;
+            };
             if let Some((left, right)) = keys
                 && !self.equal(left, right)?
             {
@@ -833,23 +843,34 @@ impl<'scope> Arena<'scope> {
             if !self.equal(values.0, values.1)? {
                 return Ok(false);
             }
+            start = end;
         }
         Ok(true)
     }
-    // Re-reads the cells for every index instead of holding them, because the
-    // recursive comparison needs `&mut self` to spend work.
-    fn children_at(
+    // Re-reads the cells for every differing pair instead of holding them,
+    // because the recursive comparison needs `&mut self` to spend work.
+    fn next_differing_child(
         &self,
         left: Scalar,
         right: Scalar,
-        index: usize,
-    ) -> Result<(Option<Pair>, Pair), CoreError> {
+        from: usize,
+    ) -> Result<Option<(usize, Option<Pair>, Pair)>, CoreError> {
         match (self.cell(left)?, self.cell(right)?) {
-            (Cell::Function(left), Cell::Function(right)) => Ok((
-                Some((left.domain.keys[index], right.domain.keys[index])),
-                (left.value(index), right.value(index)),
-            )),
-            (Cell::Set(left), Cell::Set(right)) => Ok((None, (left[index], right[index]))),
+            (Cell::Function(left), Cell::Function(right)) => Ok((from..left.len())
+                .find(|&index| {
+                    left.domain.keys[index] != right.domain.keys[index]
+                        || left.value(index) != right.value(index)
+                })
+                .map(|index| {
+                    (
+                        index,
+                        Some((left.domain.keys[index], right.domain.keys[index])),
+                        (left.value(index), right.value(index)),
+                    )
+                })),
+            (Cell::Set(left), Cell::Set(right)) => Ok((from..left.len())
+                .find(|&index| left[index] != right[index])
+                .map(|index| (index, None, (left[index], right[index])))),
             _ => Err(CoreError::protocol("Expected a collection")),
         }
     }
@@ -2062,6 +2083,22 @@ mod tests {
         assert_eq!(error.code, "budget");
         assert_eq!(error.message, "Safety work budget exhausted");
         assert_eq!(arena.work, arena.maximum);
+    }
+
+    #[test]
+    fn comparing_wide_values_that_differ_at_the_first_element_spends_one_step() {
+        let mut arena = Arena::new(u64::from(u32::MAX));
+        let mut members: Vec<Scalar> = (0..600).map(Scalar::Int).collect();
+        let tuple = arena.tuple(members.clone()).unwrap();
+        let set = arena.set(members.clone()).unwrap();
+        members[0] = Scalar::Int(-1);
+        let other_tuple = arena.tuple(members.clone()).unwrap();
+        let other_set = arena.set(members).unwrap();
+        for (left, right) in [(tuple, other_tuple), (set, other_set)] {
+            let before = arena.work;
+            assert!(!arena.equal(left, right).unwrap());
+            assert_eq!(arena.work - before, 1);
+        }
     }
 
     #[test]
