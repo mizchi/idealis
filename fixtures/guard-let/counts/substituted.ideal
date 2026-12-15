@@ -1,0 +1,13 @@
+// bound.ideal with the binding substituted by hand.
+model M
+sig S
+var seen: set S
+init { no seen }
+behavior t() {
+  guard {
+    #seen <= #S
+  }
+  update { seen = S }
+}
+invariant Safe { seen in S }
+scope S = 1
