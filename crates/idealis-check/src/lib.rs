@@ -88,7 +88,9 @@ pub struct Answer {
     pub checker: &'static str,
     pub verdict: Verdict,
     pub coverage: Coverage,
-    /// The shortest depth of a violation or a reachable state, when known.
+    /// The depth of a violation or a reachable state, in transitions, when
+    /// known: the shortest for a complete search, the depth of its own
+    /// witness for SAT, which need not be the shortest (issue #300).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub depth: Option<usize>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -98,6 +100,21 @@ pub struct Answer {
     /// The checker's temporal counterexample, if it found a cycle.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub lasso: Option<serde_json::Value>,
+    /// The path to a SAT witness (issue #300).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub trace: Option<Trace>,
+}
+
+/// A witness's path from an initial state, or why it could not be read
+/// back from the checker's own representation.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[serde(untagged)]
+pub enum Trace {
+    /// `config`, `initial`, `commands` and `finalState`, as the `witness`
+    /// command and the external checker protocol write them.
+    Path(serde_json::Value),
+    /// Why no path was decoded; the verdict stands, the path is missing.
+    Undecoded { undecoded: String },
 }
 
 /// Why a search could not cover the question's declared range.
@@ -409,6 +426,16 @@ pub fn check_with(
     })
 }
 
+/// The details of an `error` that `check_with` puts in place of an answer
+/// that contradicts the checker's declaration or the question: a checker
+/// bug, unlike an error the checker reports itself.
+pub const INVALID_ANSWERS: [&str; 4] = [
+    "answer identifies a different checker or question",
+    "answer coverage differs from declared support",
+    "answer verdict does not fit the question",
+    "witness depth lies outside the declared coverage",
+];
+
 /// The report for a question the model skips (#283): one `skipped` answer
 /// from each checker the selection would have asked, without running any.
 /// The checkers that cannot answer it stay unsupported, as in a config that
@@ -444,6 +471,7 @@ fn skipped(
                 detail: Some(reason.clone()),
                 diagnostics: Vec::new(),
                 lasso: None,
+                trace: None,
             })
             .collect(),
         question: question.name,
@@ -482,20 +510,20 @@ fn validate_answer(
             .steps
             .is_some_and(|steps| answer.coverage == Coverage::Bounded { steps });
     let problem = if answer.question != question.name || answer.checker != checker.name() {
-        "answer identifies a different checker or question"
+        INVALID_ANSWERS[0]
     } else if answer.coverage != coverage && !fallback {
-        "answer coverage differs from declared support"
+        INVALID_ANSWERS[1]
     } else if match answer.verdict {
         Verdict::Reachable | Verdict::Unreachable => question.kind != Kind::Reachable,
         Verdict::Holds | Verdict::Violated => question.kind == Kind::Reachable,
         _ => false,
     } {
-        "answer verdict does not fit the question"
+        INVALID_ANSWERS[2]
     } else if let Coverage::Bounded { steps } = answer.coverage
         && matches!(answer.verdict, Verdict::Reachable | Verdict::Violated)
         && answer.depth.is_some_and(|depth| depth > steps)
     {
-        "witness depth lies outside the declared coverage"
+        INVALID_ANSWERS[3]
     } else {
         return answer;
     };
@@ -508,6 +536,7 @@ fn validate_answer(
         detail: Some(problem.into()),
         diagnostics: Vec::new(),
         lasso: None,
+        trace: None,
     }
 }
 

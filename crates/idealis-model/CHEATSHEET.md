@@ -34,7 +34,7 @@
 
 探索結果の `unknown` は未確定で、`bounded` は指定スコープ内の結果。通常のモデル検査で判定を扱う場合は JSON の `verdict` と `coverage` を確認する。`idealis-check --help` でコマンドと生成先を確認できる。[idealis-check の判定と診断](../idealis-check/README.md)
 
-`--checker all` を使ったときは、問いごとに `answers` と `unsupported` を確認する。たとえば注文の進行性は `idealis-check checkout.ideal --question OrderDecides --checker rprob` で検査できる。到達経路は `witness --checker rprob`、時相の反例は通常の判定でも `answers[].lasso` に出る。[経路の取り出し方](../idealis-check/README.md#witnesses-for-replay)
+`--checker all` を使ったときは、問いごとに `answers` と `unsupported` を確認する。たとえば注文の進行性は `idealis-check checkout.ideal --question OrderDecides --checker rprob` で検査できる。到達経路は `witness --checker rprob`、時相の反例は通常の判定でも `answers[].lasso` に、SAT の反例の操作列は `answers[].trace` に出る。[経路の取り出し方](../idealis-check/README.md#witnesses-for-replay)
 
 `coverage` の結果では、全体の `status` と、操作の `coverage`、分岐の `branchCoverage`、引数の `instanceCoverage` を確認する。引数一覧の上限を超えたときは `partial`、集計対象外の条件式は `excluded` に現れる。[到達性の仕様](../idealis-check/README.md#audit-reachability-across-a-model)
 
@@ -227,6 +227,8 @@ config red { start = Red }
 ### `scope steps` が効く検査器
 
 `steps` は初期状態からの遷移の数で、どの検査器でも同じ。`steps = 2` なら初期状態と、1回目・2回目の操作の後まで（深さ2までの違反を含む）。SAT（`--checker sat`）は常にこの経路長で探し（Alloy には状態の数 `steps + 1` を渡す）、既定は4、上限は31。`--sat-steps N` はこの実行の `steps` を上書きし、下の深さの上限にも効く。
+
+SAT の `violated`・`reachable` は、反例の中で性質が初めて破れる（満たされる）状態までの操作の数を `depth` に、そこまでの操作列を `answers[].trace`（`witness` と同じ `config`・`initial`・`commands`・`finalState`）に付ける。SAT の反例は最短とは限らないので、`depth` は参照評価器の最短の深さより大きいことがある。操作を読み戻せない手があれば、`trace.undecoded` にその理由が入る。
 
 参照評価器・explicit・rprob は、まず到達できる状態をすべて探す。その答えが `complete` に決まれば、`steps` は答えを変えない。`steps` を超える深さの反例も `violated`（`complete`）のまま返す。すべてを探しきれずに `unknown` になるとき（`scope_exit`、`declaration_violation`、予算切れ）だけ、`steps` を深さの上限として答え直す。
 

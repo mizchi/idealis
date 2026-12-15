@@ -26,6 +26,20 @@
 
 確認した結果: 変更前の `idealis-check` は `const` を `Syntax: unexpected "const"` で拒否し、issue のモデルの `forgot` は `ReachesLimit` を深さ1の `reachable`、終了コード0で返した。変更後、`rel limit` を `const limit` にした issue のモデルは `config forgot` の行で終了コード2になり、`--config intended` を選んでも同じ。`forgot` を除いたモデルの `intended` は、`const` と `rel` で `--checker all` の JSON（時間を除く）が一致した。整数のない `lone`・`set`・二項の `const`（メンバーごとの固定を含む）は、SAT を含む4つの検査器で `rel` と同じ答えを返した。`fixtures/configs/frequency-cap.ideal` と `fixtures/configs/composition/system.ideal` の `rel` を `const` に書き換えた。[回帰試験](../idealis-check/tests/constants.rs) · [構文の試験](../idealis-syntax/tests/constants.rs) · [変換の試験](tests/pinned_constants.rs) · [固定漏れの例](../../fixtures/constants/unpinned.ideal)
 
+## SAT の反例の深さと経路（#300）
+
+構文は変えない。答えの意味の判断なので、#284 の項目の続きとしてここに記録する。
+
+困っていた点: SAT の `violated`・`reachable` には深さも経路もなかった。照合の試験（#286）は SAT の反例の深さを `steps` や他の検査器の深さと比べられず、`checker-verify` と同じ検証で再生もできなかった。Alloy の lowering は各手を「どれかの操作か足踏み」の選言で書くので、インスタンスはどの操作が手を作ったかを持たない。
+
+判断: インスタンスの各手を、参照評価器の手（操作と引数の組）のうち次の状態が一致するものと照合して読み戻す。変数が変わらない手は経路から除く（参照評価器に足踏みはなく、状態にとどまるのに操作は要らない）。性質が初めて破れる（満たされる）状態で経路を切り、その操作の数を `depth` にする。`transition` は性質を破る操作を、`Declarations` は宣言を破る操作を最後の手に選ぶ。読み戻せない手は `trace.undecoded` に手の番号と理由を書き、空の経路を返さない。Alloy の反例は最短とは限らないので、`depth` は SAT 自身の反例の深さとし、照合の試験では「`steps` 以下で、complete の最短の深さ以上」を規則にした。complete の深さとの一致を求める案は、正しい反例でも違反になるので採らなかった。最短の深さを `steps` を減らした再探索で求める案は、SAT の呼び出しが深さの数だけ増えるので採らなかった。
+
+確認した結果: [回帰試験](../idealis-check/tests/sat_trace.rs) で、k = 1..3 の深さ k の不変条件・到達・遷移について SAT の深さが参照評価器の深さ k と一致し、経路が検証で再生できる。名前付きの個体と無名の個体を引数に取る操作、2引数の操作と `Declarations`、合成のモデルでも再生できる。照合の試験では SAT の反例がコーパスで148件、乱数モデル300件で216件あり、すべて再生でき、深さの規則の違反はなかった。合成で部品の名前を書いたとおりに戻す #291 はまだ取り込まれていないので、合成の操作名は他の検査器と同じ平坦化した名前のまま。
+
+レビュー（#302）で見つかった問題: 経路を読み戻すと、`transition` の性質で SAT の反例の深さが `steps + 1` になる場合があった。Alloy の trace は lasso で、`check { always { … } }` は最後の状態から循環の先頭へ戻る手でも遷移の性質を判定する。その手は `steps` 回の遷移に含まれないので、`steps` 以内に違反がないモデルで SAT が `violated`（`bounded`）と答えていた。`cur` が A→B→C→A と巡り C→A を禁じるモデル（違反は深さ3）では、変更前の main で `steps = 2` の SAT の答えが `violated`（`bounded`、`steps: 2`）だった。引数つきの `transition … on` でも、`steps = 1` で同じく `violated` だった。この分岐で深さを付けると、これらの答えは `witness depth lies outside the declared coverage` の `error` になった。
+
+判断: 遷移の性質の各手を pred `t_名前` にして、`always` の代わりに `t and after { t and after { … } }` と `steps` 回だけ入れ子にする。位置0から `steps - 1` の手だけを判定するので、循環へ戻る手は判定しない。不変条件・到達・`Declarations` は状態を判定するので、lasso の状態はすべて `steps` 以内にあり、変えない。`steps` 回で終わる経路は最後の状態の足踏みで lasso に延ばせるので、`steps` 以内の違反は従来どおり見つかる。過去の演算子（`before` を `steps` 回重ねて位置を数える）案は、ralloy が過去の演算子の入れ子の深さだけ周回を展開するので採らなかった。式を `steps` 回書き写す案は、ralloy の1式512トークンの上限に掛かるので pred にした。Alloy 6 の `after` は最後の状態でだけ循環の先頭へ進むので、位置 `steps - 1` までの `after` は lasso の閉じ方に依らない。ralloy の `after` は `crates/ralloy/tests/alloy/temporal.json`（Alloy 6.2.0 の記録）で照合済み。`fixtures/rmodel` の corpus に `transition` はないので、`.als` と `oracle.json` は変わらない。
+
 ## `scope steps` は遷移の数（#284）
 
 困っていた点: `scope W = 3, steps = 2` のモデルで、2回目の操作の後に破れる不変条件に、SAT が `holds`（`bounded`、`steps: 2`）を返した。参照評価器・explicit・rprob は同じ違反を深さ2で返す。SAT は `steps` をそのまま Alloy の `N steps` に渡していたが、Alloy 6 の `N steps` は初期状態を含む状態の数なので、SAT が調べていたのは1回の遷移までだった。`bounded` の答えが主張する範囲の内側の違反を見落としていた。
