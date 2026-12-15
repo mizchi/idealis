@@ -1684,7 +1684,11 @@ impl Parser {
     /// reads a name that is not a sort as a set expression.
     fn binder_domain(&mut self) -> Result<(String, Option<Box<Expr>>), Error> {
         if self.peek() == "#" {
-            return Ok((self.symbol_name()?, None));
+            let name = self.symbol_name()?;
+            // Read before the binder's scope opens, so `x: #x` reads the
+            // outer `x`.
+            self.locations.reads.push(self.position - 1);
+            return Ok((name, None));
         }
         Ok(match self.expression(0)? {
             Expr::Name(name) => (name, None),

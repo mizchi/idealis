@@ -1237,6 +1237,64 @@ scope steps = 2
     );
 }
 
+/// A `#` name in a quantifier or `select` domain reads the renamed binder
+/// as the plain name does (review of #291), and a binder's own domain still
+/// reads the outer name.
+#[test]
+fn a_hash_name_in_a_binder_domain_reads_the_renamed_binder() {
+    let directory = agrees_with_flat(
+        "domain-hash",
+        &[
+            (
+                "comp.ideal",
+                "export enum Person = P1 | P2
+export model Owners {
+  var last: lone Person
+  init { no last }
+  export behavior b(p: Person) { update { last = p } }
+  transition All on b { all q: #p | q = P1 }
+  transition Select on b { some (select(q: #p | q = q) & P2) implies p = P1 }
+  invariant Outer { all p: #last | p in last }
+}
+",
+            ),
+            (
+                "system.ideal",
+                "model Sys
+import { Person, Owners } from \"./comp.ideal\"
+rel p: one Person
+fact { p = P1 }
+instance a = Owners
+scope steps = 2
+",
+            ),
+            (
+                "flat.ideal",
+                "model Sys
+enum Person = P1 | P2
+rel p: one Person
+fact { p = P1 }
+var a_last: lone Person
+init { no a_last }
+behavior a_b(a_p: Person) { update { a_last = a_p } }
+transition a_All on a_b { all q: #a_p | q = P1 }
+transition a_Select on a_b { some (select(q: #a_p | q = q) & P2) implies a_p = P1 }
+invariant a_Outer { all a_p: #a_last | a_p in a_last }
+scope steps = 2
+",
+            ),
+        ],
+    );
+    let rows = all_checkers(&directory.join("system.ideal"));
+    for question in ["\"a_All\"", "\"a_Select\""] {
+        assert!(
+            rows.iter()
+                .any(|(name, _, verdict, ..)| name == question && verdict == "\"violated\""),
+            "{question}: {rows:?}"
+        );
+    }
+}
+
 /// The named members of an entity after its description are names of the
 /// composition too.
 #[test]
