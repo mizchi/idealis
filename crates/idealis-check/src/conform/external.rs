@@ -137,8 +137,10 @@ pub fn verify(request: Request, reply: Reply) -> Result<Value, String> {
         (Claim::Reachable | Claim::Violated, Some(witness)) => {
             let depth = witness.commands.len();
             let temporal = question.kind == Kind::Temporal;
+            // `steps` counts transitions (issue #284): a witness of that
+            // many commands lies within the bound.
             if let Some(Coverage::Bounded { steps }) = coverage
-                && (depth > steps || !temporal && depth == steps)
+                && depth > steps
             {
                 return Err("witness lies outside declared coverage".into());
             }

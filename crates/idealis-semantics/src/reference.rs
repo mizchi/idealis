@@ -1285,8 +1285,8 @@ pub fn analyze_actions_with_budget(model: &Model, budget: SearchBudget) -> Repor
     )
 }
 
-/// `analyze_actions_with_budget` over the traces of at most `steps` states,
-/// including the initial state (issue #246). Its verdicts claim nothing
+/// `analyze_actions_with_budget` over the traces of at most `steps`
+/// transitions from the initial state (issues #246, #284). Its verdicts claim nothing
 /// beyond the bound: a `Holds` or `Unreachable` here is a bounded answer.
 pub fn analyze_actions_within(model: &Model, budget: SearchBudget, steps: usize) -> Report {
     explore_within(
@@ -2187,8 +2187,8 @@ fn explore<'model>(
     )
 }
 
-/// `explore`, without the successors of states in the last of `steps`
-/// levels when `steps` is given (issue #246).
+/// `explore`, without the successors of states at depth `steps` when
+/// `steps` is given (issues #246, #284).
 fn explore_within<'model>(
     universe: &Universe<'model>,
     budget: SearchBudget,
@@ -2375,9 +2375,9 @@ fn explore_within<'model>(
                     }
                 }
             }
-            // A trace of `steps` states ends here: its successors lie
+            // A trace of `steps` transitions ends here: its successors lie
             // beyond the bound.
-            if steps.is_some_and(|steps| depth + 1 >= steps) {
+            if steps.is_some_and(|steps| depth >= steps) {
                 continue;
             }
             let mut has_exit = false;

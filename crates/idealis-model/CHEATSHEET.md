@@ -162,7 +162,7 @@ update {
 
 性質の名前の後に `expect` で期待する判定を書ける（`invariant NoDoubleCharge expect violated { … }`、`reachable Refunded expect unreachable { … }`、`transition X expect violated on act { … }`、`leads_to Y(x: T) expect violated with { … } { … } { … }`）。書かなければ、`reachable` は `reachable`、ほかの性質と `Declarations` は `holds` を期待する。`idealis-check model.ideal` は、期待に反する確定した判定（`coverage` が `complete` の `holds`・`unreachable`・`empty`、または `violated`・`reachable`）が1つでもあれば終了コード1で終わり、標準エラーに性質と検査器を書く。`unknown` と `bounded` の結果は失敗にしない。`--question X --expect V` を指定したときはその期待が優先する。仕様の `claim` の期待とモデルの期待（既定を含む）が違えば、`spec-check` は D4 として報告する。
 
-`holds` と `unreachable` がどこまでを調べた結果かは `coverage` で読む。`complete` は到達できる状態をすべて、`bounded` は `steps` 個までの状態の経路を調べた結果（SAT の経路長、または下の深さの上限）。`bounded` の `holds` は証明ではない。
+`holds` と `unreachable` がどこまでを調べた結果かは `coverage` で読む。`complete` は到達できる状態をすべて、`bounded` は初期状態から `steps` 回までの遷移の経路を調べた結果（SAT の経路長、または下の深さの上限）。`bounded` の `holds` は証明ではない。
 
 ### 一つのモデルを複数の構成で検査する
 
@@ -210,11 +210,11 @@ config red { start = Red }
 
 ### `scope steps` が効く検査器
 
-`steps` は初期状態を含む状態の数。`steps = 2` なら初期状態と1回の操作の後まで。SAT（`--checker sat`）は常にこの経路長で探し、既定は4。`--sat-steps N` はこの実行の `steps` を上書きし、下の深さの上限にも効く。
+`steps` は初期状態からの遷移の数で、どの検査器でも同じ。`steps = 2` なら初期状態と、1回目・2回目の操作の後まで（深さ2までの違反を含む）。SAT（`--checker sat`）は常にこの経路長で探し（Alloy には状態の数 `steps + 1` を渡す）、既定は4、上限は31。`--sat-steps N` はこの実行の `steps` を上書きし、下の深さの上限にも効く。
 
 参照評価器・explicit・rprob は、まず到達できる状態をすべて探す。その答えが `complete` に決まれば、`steps` は答えを変えない。`steps` を超える深さの反例も `violated`（`complete`）のまま返す。すべてを探しきれずに `unknown` になるとき（`scope_exit`、`declaration_violation`、予算切れ）だけ、`steps` を深さの上限として答え直す。
 
-| `steps` 個までの状態で起きたこと                                   | 答え                                          |
+| `steps` 回までの遷移で起きたこと                                   | 答え                                          |
 | ------------------------------------------------------------------ | --------------------------------------------- |
 | 違反も到達もなく、どの状態も整数の範囲と宣言を守る                 | `holds`・`unreachable`（`bounded`、`steps`）  |
 | 違反・到達がある                                                   | `violated`・`reachable`（`bounded`、`depth`） |
@@ -226,10 +226,10 @@ var n: one Nat
 init { n = 0 }
 behavior inc() { update { n = n + 1 } }
 invariant NonNeg { n >= 0 }
-scope Int = 0..2, steps = 3
+scope Int = 0..2, steps = 2
 ```
 
-`n` が範囲を外れるのは4つ目の状態（`n = 3`）なので、`NonNeg` は3つの検査器で `holds`（`bounded`、`steps: 3`）。`steps = 4` なら範囲外の状態が上限の内側に入り、`unknown`（`scope_exit`）。対象は `invariant`・`reachable`・`transition`・`Declarations`。`eventually`・`leads_to` などの時相の問いは実行全体を見るので、上限の内側だけでは答えない。これまでどおり `complete` の答えか、`unknown` になる。`bounded` の `holds`・`unreachable` は確定した判定ではないので、`expect` に反しても終了コード1にはならず、確定した判定が1つもなければ終了コード3。`steps` を書かないモデルの答えは変わらない。
+`n` が範囲を外れるのは3回目の遷移の後（`n = 3`）なので、`NonNeg` は3つの検査器で `holds`（`bounded`、`steps: 2`）。`steps = 3` なら範囲外の状態が上限の内側に入り、`unknown`（`scope_exit`）。対象は `invariant`・`reachable`・`transition`・`Declarations`。`eventually`・`leads_to` などの時相の問いは実行全体を見るので、上限の内側だけでは答えない。これまでどおり `complete` の答えか、`unknown` になる。`bounded` の `holds`・`unreachable` は確定した判定ではないので、`expect` に反しても終了コード1にはならず、確定した判定が1つもなければ終了コード3。`steps` を書かないモデルの答えは変わらない。
 
 `steps` は `scope Client = 1, steps = 4` のように個体数と同じ `scope` 文に書ける。`enum` だけのモデルでは `scope steps = 6` を単独の行に書ける。整数の範囲と同じ行にも書ける（`scope Int = 0..2, steps = 8`）。`steps` が特別な語なのは `scope` の中だけで、`var steps: one Nat` のように変数・フィールド・引数の名前に使える。`scope steps = n` と区別できないので、sig の名前にはできない。同様に `action` も宣言の先頭以外では名前に使える（`record Event { action: Kind }`）。
 
@@ -550,7 +550,7 @@ scope Int = 0..2, steps = 3
 
 `guard { some at(log, 0) }` を置くと、`update` の `let first = at(log, 0)` を単一の値として扱える。タグ付きの要素なら `is(first, Tag)` で分岐できる。集合に加えるだけなら `let` は要らず、`served = served + at(line, 0)` と書ける（列が空なら何も加えない）。[終了マーカーの例](../../examples/model-patterns/subscriptions/delivery-ticket-drain.ideal)
 
-`Bounded` は成立し、`FirstEntry` は追加1回で到達する。 `scope` は有限モデルの範囲を決める。SAT の経路長は `idealis-check <model> --checker sat --sat-steps N` で指定する。省略時は既定の4状態を使う。`scope steps = N` は SAT の経路長で、ほかの検査器が探しきれないときの深さの上限にもなる（[`scope steps` が効く検査器](#scope-steps-が効く検査器)）。エンジンごとの対応範囲と探索予算は個別に確認する。[対応範囲](SUPPORT.md)
+`Bounded` は成立し、`FirstEntry` は追加1回で到達する。 `scope` は有限モデルの範囲を決める。SAT の経路長は `idealis-check <model> --checker sat --sat-steps N` で指定する。省略時は既定の4遷移を使う。`scope steps = N` は SAT の経路長で、ほかの検査器が探しきれないときの深さの上限にもなる（[`scope steps` が効く検査器](#scope-steps-が効く検査器)）。エンジンごとの対応範囲と探索予算は個別に確認する。[対応範囲](SUPPORT.md)
 
 初期値を `init { calls = Invocations[] }` のような閉じた式で固定すると、参照評価器は値域全体を展開せずにその値から進める。4種類・長さ4の列では341通りのうち空列から始め、1手で4件のバッチに到達した。自由な初期値は探索予算を使う。値域の実体化上限に達したものは、探索の完了と区別して報告される。`config` や `fact` で固定した `rel` の型は上限を超えても explicit が答える（記録したトレースの再生など）。同じ型を操作の引数・固定しない `rel`・`var` に使うと、explicit は `… exceeds the TLA+ value materialization limit` を返す。[I/O バッチ](../../examples/model-patterns/node-event-loop/nested-io-batch.ideal)
 
