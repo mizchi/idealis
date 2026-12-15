@@ -9,8 +9,8 @@ configuration space, `var` relations are the state, and actions change the
 state with an implicit frame: a var an action does not assign keeps its
 value. The same checked model is lowered independently to
 
-- Alloy 6 text, solved by ralloy's SAT as a lasso of `steps` states
-  (bounded), and
+- Alloy 6 text, solved by ralloy's SAT as a lasso of `steps + 1` states,
+  that is `steps` transitions (bounded), and
 - TLA+ with a TLC configuration, searched by rtlc (complete). Static
   relations are chosen in `Init` from `SUBSET`, so the explicit search
   enumerates the configurations.

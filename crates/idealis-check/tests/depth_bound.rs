@@ -1,7 +1,8 @@
 // `scope steps = N` as a depth bound for the reference, explicit and rprob
 // checkers (issue #246). A bounded negative answer needs every state within
 // the bound to stay in the integer scope; a search that finishes stays
-// complete, and a witness beyond the bound is still reported.
+// complete, and a witness beyond the bound is still reported. The bound
+// counts transitions (issue #284).
 use idealis_check::{Answer, Budget, Coverage, Diagnostic, Selection, Verdict};
 
 const FINITE: [&str; 3] = ["reference", "explicit", "rprob"];
@@ -40,9 +41,9 @@ fn verdict(answer: &Answer) -> (Verdict, Coverage) {
 
 #[test]
 fn an_invariant_holds_within_the_bound_when_the_scope_covers_it() {
-    // The issue's model: n reaches 3 only in the fourth state.
-    let model = counter("0..2", Some(3), "");
-    let bounded = Coverage::Bounded { steps: 3 };
+    // The issue's model: n reaches 3 only at depth 3, beyond `steps = 2`.
+    let model = counter("0..2", Some(2), "");
+    let bounded = Coverage::Bounded { steps: 2 };
     for checker in FINITE {
         for (question, expected) in [
             ("NonNeg", Verdict::Holds),
@@ -68,7 +69,7 @@ fn an_invariant_holds_within_the_bound_when_the_scope_covers_it() {
 
 #[test]
 fn leaving_the_scope_within_the_bound_stays_unknown() {
-    let model = counter("0..2", Some(4), "");
+    let model = counter("0..2", Some(3), "");
     for checker in FINITE {
         for question in ["NonNeg", "Grows", "Negative"] {
             let answer = ask(&model, question, checker, Budget::default());
@@ -104,9 +105,9 @@ fn without_steps_the_answer_stays_unknown() {
 
 #[test]
 fn a_witness_beyond_the_bound_is_still_reported() {
-    // BelowThree breaks in the fourth state, outside `steps = 3`, but inside
-    // the scope: the unbounded search finds it first.
-    let model = counter("0..5", Some(3), "");
+    // BelowThree breaks at depth 3, outside `steps = 2`, but inside the
+    // scope: the unbounded search finds it first.
+    let model = counter("0..5", Some(2), "");
     for checker in FINITE {
         let answer = ask(&model, "BelowThree", checker, Budget::default());
         assert_eq!(
@@ -198,7 +199,7 @@ fn a_temporal_property_gets_no_bounded_answer() {
 }
 
 fn marking(steps: usize) -> idealis_model::Model {
-    // `mark` breaks `lone` in the fourth state, once n reaches 2.
+    // `mark` breaks `lone` at depth 3, once n reaches 2.
     let source = format!(
         "model marking\n\
          enum Item = I1\n\
@@ -217,13 +218,13 @@ fn marking(steps: usize) -> idealis_model::Model {
 #[test]
 fn a_broken_declaration_counts_only_within_the_bound() {
     for checker in FINITE {
-        let beyond = ask(&marking(3), "NonNeg", checker, Budget::default());
+        let beyond = ask(&marking(2), "NonNeg", checker, Budget::default());
         assert_eq!(
             verdict(&beyond),
-            (Verdict::Holds, Coverage::Bounded { steps: 3 }),
+            (Verdict::Holds, Coverage::Bounded { steps: 2 }),
             "{checker}: {beyond:?}"
         );
-        let within = ask(&marking(4), "NonNeg", checker, Budget::default());
+        let within = ask(&marking(3), "NonNeg", checker, Budget::default());
         assert_eq!(
             verdict(&within),
             (Verdict::Unknown, Coverage::Complete),

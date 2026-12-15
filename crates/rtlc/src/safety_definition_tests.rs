@@ -1569,9 +1569,7 @@ fn bind_run_planning_does_not_recurse_before_the_nesting_limit_is_checked() {
     assert_eq!(outcome.1, "Safety expression nesting exceeds 48");
 }
 
-#[test]
-fn bind_run_planning_stops_at_the_first_enabled_before_the_branch_limit_is_checked() {
-    use crate::ir::{Branch, Domain, Expression, Step};
+fn program_with_next(steps: Vec<crate::ir::Step>) -> SafetyProgram {
     let mut input: SafetyProgram = serde_json::from_value(json!({
         "format":"modelt.safety-program",
         "version":1,
@@ -1584,28 +1582,18 @@ fn bind_run_planning_stops_at_the_first_enabled_before_the_branch_limit_is_check
         "checkDeadlock":false
     }))
     .unwrap();
-    let steps = (0..20_000)
-        .flat_map(|_| {
-            [
-                Step::Bind {
-                    slot: 0,
-                    domain: Domain::Set { values: vec![] },
-                    tuple_size: None,
-                },
-                Step::Guard {
-                    expression: Expression::Enabled {
-                        branches: vec![],
-                        subscript: None,
-                    },
-                },
-            ]
-        })
-        .collect();
-    input.next = vec![Branch {
+    input.next = vec![crate::ir::Branch {
         name: "Next".into(),
         steps,
     }];
-    let started = std::time::Instant::now();
+    input
+}
+
+/// Refuses `input` at the branch limit and returns the work items bind-run
+/// planning pushed before the refusal.
+fn planned_before_refusal(input: &SafetyProgram) -> u64 {
+    use crate::safety_expressions::read_work;
+    read_work::take();
     let error = input
         .check(SafetyBounds {
             max_depth: 64,
@@ -1615,29 +1603,45 @@ fn bind_run_planning_stops_at_the_first_enabled_before_the_branch_limit_is_check
         })
         .unwrap_err();
     assert_eq!(error.message, "Safety branch exceeds 256 steps");
-    assert!(
-        started.elapsed() < std::time::Duration::from_secs(3),
-        "{:?}",
-        started.elapsed()
-    );
+    let planned = read_work::take();
+    assert!(planned > 0, "bind-run planning did not run on this thread");
+    planned
 }
 
-fn pairs_before_the_branch_limit(
-    tail: crate::ir::Step,
-) -> (crate::SafetyProgram, std::time::Instant) {
-    use crate::ir::{Branch, Domain, Expression, Scalar, Step};
-    let mut input: SafetyProgram = serde_json::from_value(json!({
-        "format":"modelt.safety-program",
-        "version":1,
-        "name":"Pairs",
-        "variables":["x"],
-        "initial":[{"name":"Init","steps":[{"kind":"assign","slot":0,"value":{"op":"literal","value":{"type":"int","value":"0"}}}]}],
-        "next":[],
-        "invariants":[],
-        "assumptions":[],
-        "checkDeadlock":false
-    }))
-    .unwrap();
+fn enabled_pairs(pairs: usize) -> SafetyProgram {
+    use crate::ir::{Domain, Expression, Step};
+    program_with_next(
+        (0..pairs)
+            .flat_map(|_| {
+                [
+                    Step::Bind {
+                        slot: 0,
+                        domain: Domain::Set { values: vec![] },
+                        tuple_size: None,
+                    },
+                    Step::Guard {
+                        expression: Expression::Enabled {
+                            branches: vec![],
+                            subscript: None,
+                        },
+                    },
+                ]
+            })
+            .collect(),
+    )
+}
+
+#[test]
+fn bind_run_planning_stops_at_the_first_enabled_before_the_branch_limit_is_checked() {
+    let short = planned_before_refusal(&enabled_pairs(10_000));
+    let long = planned_before_refusal(&enabled_pairs(20_000));
+    // Each bind's plan stops at the ENABLED right after it, so planning grows
+    // with the number of pairs, not with the steps after each bind.
+    assert_eq!(long, 2 * short, "{short} then {long}");
+}
+
+fn pairs_before_the_branch_limit(tail: crate::ir::Step) -> SafetyProgram {
+    use crate::ir::{Domain, Expression, Scalar, Step};
     let mut steps: Vec<Step> = (0..512)
         .flat_map(|_| {
             [
@@ -1655,52 +1659,38 @@ fn pairs_before_the_branch_limit(
         })
         .collect();
     steps.push(tail);
-    input.next = vec![Branch {
-        name: "Next".into(),
-        steps,
-    }];
-    (input, std::time::Instant::now())
+    program_with_next(steps)
 }
 
-fn refused_within(
-    input: &crate::SafetyProgram,
-    started: std::time::Instant,
-    limit: std::time::Duration,
-) {
-    let error = input
-        .check(SafetyBounds {
-            max_depth: 64,
-            max_states: 10000,
-            max_work: 1000000,
-            max_temporal_nodes: None,
-        })
-        .unwrap_err();
-    assert_eq!(error.message, "Safety branch exceeds 256 steps");
-    assert!(started.elapsed() < limit, "{:?}", started.elapsed());
+/// Planning the pairs in front of `tail(length)` pushes the same work items
+/// for a short and a long list, so it never walks the list past its ENABLED.
+fn planning_ignores_the_list_length(tail: impl Fn(usize) -> crate::ir::Step) {
+    let short = planned_before_refusal(&pairs_before_the_branch_limit(tail(10)));
+    let long = planned_before_refusal(&pairs_before_the_branch_limit(tail(LONG_LIST)));
+    assert_eq!(long, short);
 }
 
-fn refused_quickly(input: &crate::SafetyProgram, started: std::time::Instant) {
-    refused_within(input, started, std::time::Duration::from_millis(600));
-}
+const LONG_LIST: usize = 100_000;
 
 #[test]
 fn bind_run_planning_checks_an_expression_in_source_order_before_its_later_siblings() {
     use crate::ir::{Expression, Scalar, Step};
-    let truth = || Expression::Literal {
-        value: Scalar::Bool(true),
-    };
-    let (input, _) = pairs_before_the_branch_limit(Step::Guard {
+    planning_ignores_the_list_length(|length| Step::Guard {
         expression: Expression::And {
             left: Box::new(Expression::Enabled {
                 branches: vec![],
                 subscript: None,
             }),
             right: Box::new(Expression::Set {
-                values: vec![truth(); 100_000],
+                values: vec![
+                    Expression::Literal {
+                        value: Scalar::Bool(true),
+                    };
+                    length
+                ],
             }),
         },
     });
-    refused_quickly(&input, std::time::Instant::now());
 }
 
 #[test]
@@ -1714,7 +1704,7 @@ fn bind_run_planning_checks_frame_arguments_before_any_frame_branch() {
         name: "Empty".into(),
         steps: vec![],
     };
-    let frame = |arguments: Vec<Expression>, first: Vec<Step>| Step::Frame {
+    let frame = |arguments: Vec<Expression>, first: Vec<Step>, length: usize| Step::Frame {
         arguments,
         captures: vec![],
         parameter_count: 0,
@@ -1724,21 +1714,19 @@ fn bind_run_planning_checks_frame_arguments_before_any_frame_branch() {
             name: "First".into(),
             steps: first,
         })
-        .chain(std::iter::repeat_with(empty).take(500_000))
+        .chain(std::iter::repeat_with(empty).take(length))
         .collect(),
     };
-    for tail in [
-        frame(vec![enabled()], vec![]),
+    planning_ignores_the_list_length(|length| frame(vec![enabled()], vec![], length));
+    planning_ignores_the_list_length(|length| {
         frame(
             vec![],
             vec![Step::Guard {
                 expression: enabled(),
             }],
-        ),
-    ] {
-        let (input, started) = pairs_before_the_branch_limit(tail);
-        refused_quickly(&input, started);
-    }
+            length,
+        )
+    });
 }
 
 #[test]
@@ -1751,9 +1739,9 @@ fn bind_run_planning_checks_argument_and_capture_lists_one_element_at_a_time() {
     let truth = || Expression::Literal {
         value: Scalar::Bool(true),
     };
-    let long = || {
+    let long = |length: usize| {
         std::iter::once(enabled())
-            .chain(std::iter::repeat_with(truth).take(125_000))
+            .chain(std::iter::repeat_with(truth).take(length))
             .collect::<Vec<_>>()
     };
     let frame = |arguments: Vec<Expression>, captures: Vec<Expression>| Step::Frame {
@@ -1769,21 +1757,16 @@ fn bind_run_planning_checks_argument_and_capture_lists_one_element_at_a_time() {
         arguments,
         captures,
     };
-    for tail in [
-        call(long(), vec![]),
-        call(vec![truth()], long()),
-        frame(long(), vec![]),
-        frame(vec![truth()], long()),
-    ] {
-        let (input, started) = pairs_before_the_branch_limit(tail);
-        refused_within(&input, started, std::time::Duration::from_millis(300));
-    }
+    planning_ignores_the_list_length(|length| call(long(length), vec![]));
+    planning_ignores_the_list_length(|length| call(vec![truth()], long(length)));
+    planning_ignores_the_list_length(|length| frame(long(length), vec![]));
+    planning_ignores_the_list_length(|length| frame(vec![truth()], long(length)));
 }
 
 #[test]
 fn bind_run_planning_checks_a_long_child_list_one_element_at_a_time() {
     use crate::ir::{Domain, Expression, Scalar, Step};
-    let values = || {
+    let values = |length: usize| {
         std::iter::once(Expression::Enabled {
             branches: vec![],
             subscript: None,
@@ -1792,22 +1775,21 @@ fn bind_run_planning_checks_a_long_child_list_one_element_at_a_time() {
             std::iter::repeat_with(|| Expression::Literal {
                 value: Scalar::Bool(true),
             })
-            .take(200_000),
+            .take(length),
         )
         .collect::<Vec<_>>()
     };
-    for tail in [
-        Step::Guard {
-            expression: Expression::Set { values: values() },
+    planning_ignores_the_list_length(|length| Step::Guard {
+        expression: Expression::Set {
+            values: values(length),
         },
-        Step::Choose {
-            slot: 0,
-            domain: Domain::Set { values: values() },
+    });
+    planning_ignores_the_list_length(|length| Step::Choose {
+        slot: 0,
+        domain: Domain::Set {
+            values: values(length),
         },
-    ] {
-        let (input, started) = pairs_before_the_branch_limit(tail);
-        refused_within(&input, started, std::time::Duration::from_millis(850));
-    }
+    });
 }
 
 fn applied_function_program(passes: usize, body_calls: usize) -> SafetyProgram {

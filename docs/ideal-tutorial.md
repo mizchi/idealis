@@ -85,10 +85,10 @@ checker=crates/idealis-check/target/debug/idealis-check
 確認したら更新を戻します。ここで確かめたのは、蔵書1冊と会員2人のモデルでの振る舞いです。SAT のトレース長はコマンドで指定します。
 
 ```sh
-"$checker" library.ideal --checker sat --question RenCanBorrow --sat-steps 2 --expect reachable
+"$checker" library.ideal --checker sat --question RenCanBorrow --sat-steps 1 --expect reachable
 ```
 
-2状態は初期状態と貸出後の状態です。1状態にすると初期状態しか調べられず、`unreachable` はその上限内での未発見を表します。[検査の合格条件](language-architecture.md#一つのモデルから検査を組み合わせる)
+`--sat-steps` は初期状態からの遷移（操作）の数で、どの検査器の `steps` とも同じ数え方です。1なら初期状態と貸出1回の後の状態を調べます。上限内で見つからなければ `unreachable`（`bounded`）が返り、上限内での未発見を表します。[検査の合格条件](language-architecture.md#一つのモデルから検査を組み合わせる)
 
 `--max-states` などで制限する探索予算は別にあり、予算切れなどで結果が未確定なら `unknown` が返ります。使える検査器は `"$checker" capabilities library.ideal` で確認できます。
 
