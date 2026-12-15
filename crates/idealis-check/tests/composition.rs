@@ -775,12 +775,32 @@ fn a_renamed_parameter_keeps_its_written_name_in_every_output() {
         ("rust", "r: Request"),
         ("go", "r Request"),
         ("moonbit", "r~ : Request"),
-        ("schema", "\"r\": {"),
     ] {
         let (code, generated, stderr) = run(&["generate", system, target, "--public"]);
         assert_eq!(code, Some(0), "{target}: {stderr}");
         assert!(generated.contains(written), "{target}: {generated}");
         assert!(!generated.contains("a_r"), "{target}: {generated}");
+    }
+    // The state of the composition is also named `r`, so the commands are
+    // read from the schema's `Command` cases, not from its text.
+    let schema: serde_json::Value =
+        serde_json::from_str(&output(&["generate", system, "schema", "--public"])).unwrap();
+    let commands = schema["$defs"]["Command"]["oneOf"].as_array().unwrap();
+    for kind in ["a_bump", "b_bump"] {
+        let command = commands
+            .iter()
+            .find(|command| command["properties"]["kind"]["const"] == kind)
+            .unwrap_or_else(|| panic!("{kind}: {schema}"));
+        assert_eq!(
+            command["properties"]["r"],
+            serde_json::json!({"$ref": "#/$defs/Request"}),
+            "{kind}: {command}"
+        );
+        assert_eq!(
+            command["required"],
+            serde_json::json!(["kind", "r"]),
+            "{kind}: {command}"
+        );
     }
     let ir: serde_json::Value = serde_json::from_str(&output(&["generate", system, "ir"])).unwrap();
     let bump = ir["actions"]
