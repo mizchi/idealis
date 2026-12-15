@@ -41,6 +41,8 @@
 - [x] 値（0103）: SATは整数とrecordのモデルに対応しないと宣言する。明示状態は、否定の答えの前に組み込みの`Scope`を検査し、状態が整数の範囲の外へ出たら未確定と答える。
 - [x] 明示状態の組み込みの `Scope` と `Declarations` の答えは問いによらないので、同じ変換結果・歩数・予算の答えを次の問いに使い回す。構成ごとにすべての性質を問う実行で、否定の答えのたびに状態空間を探索し直さない。[単体試験](src/checkers.rs)
 
+- [x] 明示状態の破れる・到達できるの深さは、rtlc が返す反例の遷移の数。`transition` を破る手が以前に訪れた状態へ戻る場合も、その手までの遷移の数を返し、参照評価器・rprob の深さと再生した経路の長さに一致する（#292）。[回帰試験](tests/transition.rs) · [固定入力](../../fixtures/transition-depth/back-to-initial.ideal)
+
 - [x] 実装の照合（`conform`、0102）: 参照評価器を正本に、設定ごとに実装の初期状態がモデルの初期状態であること、到達する各状態で各action instanceの受け付けと次の状態が一致することを、幅優先で確かめる。答えは一致・bounded（設定の上限）・不一致（最短のcommandの列、期待と実測）・invalid（JSON Schemaに合わない答え）・空・未確定（呼び出しの予算）・エラー。driverは同じプロセス（生成したRustのtrait）か、JSON Linesの外部プロセス（生成したTypeScriptの`serve`）。
 - [x] `generate`: モデルからRustのtrait、TypeScriptの型とdriver、Goのinterfaceとdecoder（0104）、MoonBitのtraitとdecoder・`Server::handle`（0105）、JSON Schema、到達できる状態を生成する（0102）。JSON Schemaの検査は、生成するキーワードだけを扱う`schema::validate`で、知らないキーワードはエラーにする。
 - [x] `generate <model> typescript-types` は値・設定・状態・操作の型宣言を生成する。`--public` で操作をプロジェクトの公開リストに絞れる。[CLI の回帰試験](tests/public_bindings.rs) · [Workers での利用例](../../examples/model-patterns/worker-microblog/README.md#idealis-から接続面の型を生成する)
