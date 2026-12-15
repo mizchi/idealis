@@ -40,6 +40,7 @@ impl Checker for Adapter {
             detail: None,
             diagnostics,
             lasso: None,
+            trace: None,
         }
     }
 }
