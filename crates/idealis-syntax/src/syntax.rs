@@ -104,6 +104,13 @@ pub enum Expr {
     /// `max(S)` / `min(S)` (#267): the set of the largest or smallest
     /// integer of `S`, empty when `S` is empty.
     Extremum(Extremum, Box<Expr>),
+    /// `choose(x: S)` or `choose(x: S | P)` (#320): the set of one element
+    /// of `S`, or of `select(x: S | P)`: the least atom in sig order, or
+    /// the least integer. Fields: the sort of the elements and whether the
+    /// set is known nonempty where it is evaluated, both filled in by the
+    /// type checker, and the set. Choosing from an empty set is an
+    /// evaluation error, as `CHOOSE` is in TLC.
+    Choose(String, bool, Box<Expr>),
     /// `Money { amount: e, currency: c }`, the set of one record, fields in
     /// declaration order.
     Record(String, Vec<Expr>),
@@ -147,6 +154,7 @@ impl Expr {
                 | Self::Arith(_, left, _)
                 | Self::Range(left, _)
                 | Self::Extremum(_, left)
+                | Self::Choose(_, _, left)
                 | Self::If(_, left, _)
                 | Self::Append(left, _)
                 | Self::Take(left, _)
@@ -544,10 +552,14 @@ impl Model {
                 fields.iter().all(closed)
             }
             Expr::Variant(_, payload) => payload.as_deref().is_none_or(closed),
-            // A call's body may read state.
-            Expr::If(..) | Expr::Select(..) | Expr::Sum(..) | Expr::At(..) | Expr::Call(..) => {
-                false
-            }
+            // A call's body may read state. A `choose` from an empty set
+            // fails where it is evaluated, which a fixed value would skip.
+            Expr::If(..)
+            | Expr::Select(..)
+            | Expr::Sum(..)
+            | Expr::Choose(..)
+            | Expr::At(..)
+            | Expr::Call(..) => false,
         }
     }
     /// The names of the check configurations, in source order.
@@ -3498,6 +3510,26 @@ impl Parser {
             let predicate = self.formula()?;
             self.expect(")")?;
             Expr::Select(variable, sort, domain, Box::new(predicate))
+        } else if self.peek() == "choose"
+            && self.peek_at(1) == "("
+            && self.peek_at(3 + usize::from(self.peek_at(2) == "#")) == ":"
+        {
+            // `choose(x: S)` or `choose(x: S | P)` (#320). Only this form
+            // reads `choose` as the operator, so it stays a name elsewhere.
+            self.position += 2;
+            let variable = self.symbol_name()?;
+            self.expect(":")?;
+            let (sort, domain) = self.binder_domain()?;
+            let set = if self.take("|") {
+                let predicate = self.formula()?;
+                Expr::Select(variable, sort, domain, Box::new(predicate))
+            } else {
+                domain.map_or(Expr::Name(sort), |domain| *domain)
+            };
+            self.expect(")")?;
+            // The type checker fills in the sort and whether the set is
+            // known nonempty.
+            Expr::Choose(String::new(), false, Box::new(set))
         } else if self.peek() == "sum"
             && self.peek_at(1) == "("
             && self.peek_at(3 + usize::from(self.peek_at(2) == "#")) == ":"
@@ -4194,7 +4226,11 @@ impl Checker<'_> {
             return true;
         }
         match expression {
-            Expr::Literal(_) | Expr::Count(_) | Expr::Arith(..) | Expr::Sum(..) => true,
+            Expr::Literal(_)
+            | Expr::Count(_)
+            | Expr::Arith(..)
+            | Expr::Sum(..)
+            | Expr::Choose(..) => true,
             Expr::Extremum(_, set) => self.known_nonempty(set, bound),
             Expr::At(phase, expr) => self.state_checker(*phase).singular(expr, bound),
             Expr::If(condition, yes, no) => {
@@ -4299,7 +4335,7 @@ impl Checker<'_> {
                         matches!(relation.shape, Shape::Binary { mult: Mult::Lone, .. })
                     }))
             }
-            Expr::Index(..) | Expr::Extremum(..) => true,
+            Expr::Index(..) | Expr::Extremum(..) | Expr::Choose(..) => true,
             _ => false,
         }
     }
@@ -4503,6 +4539,24 @@ impl Checker<'_> {
                     }
                 }
             }
+            // The order is the one `sort_atoms` lists, which the reference
+            // evaluator and every lowering share, or the integers' (#320).
+            Expr::Choose(sort, nonempty, set) => match self.expression(set, bound, vars)? {
+                Type::Set(element)
+                    if self.model.is_integer_sort(&element)
+                        || self.model.sort_atoms(&element).is_some() =>
+                {
+                    *nonempty = self.known_nonempty(set, bound);
+                    sort.clone_from(&element);
+                    Type::Set(element)
+                }
+                ty => {
+                    return Err(Error::kind(format!(
+                        "choose needs a set of atoms or integers, got {}",
+                        ty.describe()
+                    )));
+                }
+            },
             Expr::If(condition, yes, no) => {
                 let mut branch = self.clone();
                 branch.guard(condition, bound, vars)?;
@@ -6073,6 +6127,7 @@ fn inspect_expression(
         Expr::None | Expr::Literal(_) => {}
         Expr::Tail(inner)
         | Expr::Extremum(_, inner)
+        | Expr::Choose(_, _, inner)
         | Expr::Keys(inner)
         | Expr::Closure(inner)
         | Expr::Length(inner)

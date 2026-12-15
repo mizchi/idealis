@@ -94,6 +94,11 @@ fn record(
 /// models rather than presenting partial discovery as full coverage.
 pub fn boundary_cases(model: &idealis_model::Model, max_states: usize) -> Result<Value, String> {
     let report = analyze(model, max_states);
+    if let Some(idealis_model::reference::StopReason::Evaluation { message }) = &report.stop {
+        return Err(format!(
+            "boundary cases require a model that evaluates: {message}"
+        ));
+    }
     if report.scope != Outcome::Holds || report.declarations != Outcome::Holds {
         return Err(format!(
             "boundary cases require a complete, nonempty model: scope {:?}, declarations {:?}",
@@ -198,6 +203,14 @@ pub fn boundary_cases(model: &idealis_model::Model, max_states: usize) -> Result
             pair["config"] = config.clone();
             pair
         }));
+    }
+    // `analyze` met no failure in these states, so none is expected here;
+    // a case built on a failed evaluation would expect a value that does
+    // not exist (#320).
+    if let Some(message) = machine.evaluation_error() {
+        return Err(format!(
+            "boundary cases require a model that evaluates: {message}"
+        ));
     }
     if corpus.is_empty() {
         return Err("no guard boundary pairs found".into());

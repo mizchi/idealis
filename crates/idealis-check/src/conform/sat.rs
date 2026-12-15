@@ -171,6 +171,11 @@ pub fn sat_trace(
             }
         }
     }
+    // SAT lowers only a `choose` from a set shown nonempty, so the replay
+    // should evaluate; a failure means the path is not the model's (#320).
+    if let Some(message) = runtime.evaluation_error() {
+        return Err(format!("the instance's path fails to evaluate: {message}"));
+    }
     if !found {
         return Err(format!(
             "no state of the instance {} {}",
