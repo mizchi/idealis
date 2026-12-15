@@ -4,6 +4,28 @@
 
 [設計と評価](design.md)に、変更ごとのゴールと意味の証拠を採用判断につなげる規則を記載する。
 
+## すべての構成が固定する定数 `const`（#319）
+
+困っていた点: 構成が `rel` の固定を書き忘れると、その `rel` は自由なまま残り、検査器は多重度を満たすすべての値を探す。`reachable` はどれかの値で到達すれば成り立つので、構成が意図しない値で合格する。issue のモデルでは、`limit = 2` のつもりの構成 `forgot` が `limit` を書かず、`ReachesLimit` が `limit = 1` の1手の経路で `reachable` になり、終了コードは0だった。TLC は CONSTANT に値を与えない cfg を拒否する。
+
+決まっていること（利用者の判断）: `const limit: one Nat` は定数の宣言で、すべての構成が固定する。固定しない構成はエラーにする。`rel` の意味は変えず、どの構成も固定しない `rel` は自由なまま残る。構成が自由にする `rel` を `free { limit }` のように明示させる案は採らなかった。
+
+この判断の上で決めたこと:
+
+- 表現: 検査済みモデルの `Relation` に `constant` を加えた。`const` は固定を必須にするだけの `rel` で、検査器・生成・反例は `rel` と同じに扱う。固定した `const` は、同じ値を固定した `rel` と同じ答えを返す。
+- 固定と数えるもの: 構成の固定（`limit = 2`、`no spare`、列挙型から始まる関係のすべてのメンバーの固定）と、モデルの `fact` の `limit = 値`・`値 = limit`・`no limit`（`fact` の中の連言の一項でもよい）。値は構成の固定と同じく閉じた式（リテラル、メンバー、sort と演算子、`derive`）。`fact { limit > 1, limit < 3 }` のように値を一つに決める制約でも、固定とは数えない。制約が値を一つに決めるかを調べるには解を数える必要があり、構文で判定できる規則のほうが、利用者が書く前に結果を予想できるため。
+- 構成のないモデル: `fact` が固定しない `const` は、その宣言の位置のエラー（`const limit is not pinned; a model without configs pins it with fact { limit = value }`）。
+- 構成のあるモデル: モデルの `fact` が固定する `const` は、どの構成でも固定済み。そうでない `const` を固定しない構成は、その構成の位置のエラー（`config forgot: const limit is not pinned; every config pins a const with limit = value`）。`fact` と構成の両方が固定してもエラーにしない（値が違えば初期状態がなく `empty`、`rel` と同じ）。
+- `--config`: 構成はモデルを読むときにすべて検査するので、`--config intended` を選んでも、別の構成 `forgot` の固定漏れでエラーになる。TLC が不正な cfg を拒否するのと同じく、検査を始める前に誤りを返す。従来も構成の誤り（未知の性質、型エラー）は読むときにすべて検査していた。
+- 多重度と形: `one` に限らず、`lone`・`set`・`some` と二項の `A -> one B` などすべての形に書ける。TLC の CONSTANT も集合や関数の値を取れる。固定の書き方は `rel` と同じ。
+- 合成: 部品の `const cap` は `rel` と同じくインスタンスの名前空間に移り（`east_cap`）、構成のモデルの構成が `east.cap = 1` で固定する。固定しなければエラー文は `east.cap` と書く。部品の `fact` で固定してもよい。インスタンスに実引数を渡す構文はないので、根の値を渡すときは従来どおり `port read` を根の `const` につなぐ。
+- IR: 関係に任意フィールド `"const": true` を加えた。IR は構成を持たないので、読み込みで `fact` の固定を求める。`generate ir --config 名前` は固定を `fact` に載せるので、そのまま読み戻せる。`const` のない以前の IR は `rel` として読む。
+- `checks`: 構成が選ぶ性質とは独立に、すべての構成が `const` を固定する。性質を選ばない構成でも固定は要る。issue が挙げた `unchecked` は main に入っていない（#304）ので、相互作用はない。
+- 生成: `const` は `rel` と同じ設定（Rust・TypeScript・Go・MoonBit の `Config`）に入る。固定した値は `witness` の `trace.config`、`pbt-cases` の設定、TLA+ の `Init`（`r_limit = {2}`）、Alloy の `fact` に出て、同じ値を固定した `rel` と同じ TLA+ と Alloy を出す。
+- 名前としての `const`: `action` と同じく、最上位の宣言の先頭でだけ宣言として読み、キーワードにはしない。`var const: one Nat` やフィールド名 `const` は従来どおり書ける。リポジトリの `.ideal` と `.model` には `const` という名前は一つもなかった。
+
+確認した結果: 変更前の `idealis-check` は `const` を `Syntax: unexpected "const"` で拒否し、issue のモデルの `forgot` は `ReachesLimit` を深さ1の `reachable`、終了コード0で返した。変更後、`rel limit` を `const limit` にした issue のモデルは `config forgot` の行で終了コード2になり、`--config intended` を選んでも同じ。`forgot` を除いたモデルの `intended` は、`const` と `rel` で `--checker all` の JSON（時間を除く）が一致した。整数のない `lone`・`set`・二項の `const`（メンバーごとの固定を含む）は、SAT を含む4つの検査器で `rel` と同じ答えを返した。`fixtures/configs/frequency-cap.ideal` と `fixtures/configs/composition/system.ideal` の `rel` を `const` に書き換えた。[回帰試験](../idealis-check/tests/constants.rs) · [構文の試験](../idealis-syntax/tests/constants.rs) · [変換の試験](tests/pinned_constants.rs) · [固定漏れの例](../../fixtures/constants/unpinned.ideal)
+
 ## `scope steps` は遷移の数（#284）
 
 困っていた点: `scope W = 3, steps = 2` のモデルで、2回目の操作の後に破れる不変条件に、SAT が `holds`（`bounded`、`steps: 2`）を返した。参照評価器・explicit・rprob は同じ違反を深さ2で返す。SAT は `steps` をそのまま Alloy の `N steps` に渡していたが、Alloy 6 の `N steps` は初期状態を含む状態の数なので、SAT が調べていたのは1回の遷移までだった。`bounded` の答えが主張する範囲の内側の違反を見落としていた。

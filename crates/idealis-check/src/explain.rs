@@ -347,6 +347,7 @@ const TOP: &[&str] = &[
     "sig",
     "entity",
     "rel",
+    "const",
     "var",
     "init",
     "behavior",

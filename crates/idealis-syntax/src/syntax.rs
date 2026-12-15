@@ -39,6 +39,9 @@ pub struct Relation {
     pub name: String,
     /// `var`: part of the state; otherwise part of the configuration.
     pub var: bool,
+    /// `const` (#319): a rel that every config, or a fact of a model
+    /// without configs, pins to one value. A plain `rel` may stay free.
+    pub constant: bool,
     pub shape: Shape,
 }
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -898,6 +901,38 @@ impl Model {
             _ => None,
         }
     }
+    /// The first `const` that no fact pins to one value (#319). A pin is
+    /// `c = value`, `value = c` or `no c` with a closed value, as a fact of
+    /// its own or a conjunct of one; a config's pins are facts of the model
+    /// it lowers to. A fact that only bounds the value does not pin it.
+    pub fn unpinned_constant(&self) -> Option<&str> {
+        self.relations
+            .iter()
+            .filter(|relation| relation.constant)
+            .map(|relation| relation.name.as_str())
+            .find(|name| !self.facts.iter().any(|fact| self.pins(fact, name)))
+    }
+    fn pins(&self, formula: &Formula, name: &str) -> bool {
+        let named = |expression: &Expr| matches!(expression, Expr::Name(n) if n == name);
+        let closed = |expression: &Expr| self.closed_value(expression, None);
+        let named_int =
+            |int: &Int| matches!(int, Int::Value(e) | Int::LocatedValue(e, _) if named(e));
+        let closed_int = |int: &Int| match int {
+            Int::Literal(_) => true,
+            Int::Value(e) | Int::LocatedValue(e, _) | Int::Count(e) => closed(e),
+        };
+        match formula {
+            Formula::And(parts) => parts.iter().any(|part| self.pins(part, name)),
+            Formula::Compare(Compare::Equal, left, right) => {
+                (named(left) && closed(right)) || (named(right) && closed(left))
+            }
+            Formula::Ints(IntCompare::Equal, left, right) => {
+                (named_int(left) && closed_int(right)) || (named_int(right) && closed_int(left))
+            }
+            Formula::Empty(expression) => named(expression),
+            _ => false,
+        }
+    }
     pub fn is_sum(&self, name: &str) -> bool {
         self.sums.iter().any(|(sum, _)| sum == name)
     }
@@ -1005,6 +1040,7 @@ const DECLARATION_STARTS: &[&str] = &[
     "sig",
     "entity",
     "rel",
+    "const",
     "var",
     "fact",
     "init",
@@ -2043,7 +2079,8 @@ impl Parser {
                         model.sigs.push(name);
                     }
                 }
-                "rel" | "var" => {
+                "rel" | "var" | "const" => {
+                    let constant = self.peek() == "const";
                     let var = self.take("var") || {
                         self.position += 1;
                         false
@@ -2066,7 +2103,12 @@ impl Parser {
                             mult,
                         }
                     };
-                    model.relations.push(Relation { name, var, shape });
+                    model.relations.push(Relation {
+                        name,
+                        var,
+                        constant,
+                        shape,
+                    });
                 }
                 "fact" | "init" => {
                     let initial = self.peek() == "init";
@@ -5427,6 +5469,12 @@ pub(crate) fn parse(
             offset: parser.locations.named.get(name).copied(),
             error,
         })?;
+        if let Some(name) = model.unpinned_constant() {
+            return Err(ParseDiagnostic {
+                offset: parser.locations.named.get(name).copied(),
+                error: unpinned_without_configs(name),
+            });
+        }
     }
     let includes = std::mem::take(&mut parser.locations.includes);
     let alternatives = std::mem::take(&mut parser.locations.alternatives);
@@ -5778,6 +5826,13 @@ fn declaration_scope(model: &Model, configs: &[PreparedConfig]) -> Scope {
     }
 }
 
+/// A const that a model without configs leaves unpinned (#319).
+fn unpinned_without_configs(name: &str) -> Error {
+    Error::kind(format!(
+        "const {name} is not pinned; a model without configs pins it with fact {{ {name} = value }}"
+    ))
+}
+
 /// Type-check one config: the checked model with the config's scope and its
 /// pins among the facts. Errors point at the pin, the scope or the config.
 fn check_config(model: &Model, config: &PreparedConfig) -> Result<Config, ParseDiagnostic> {
@@ -5814,6 +5869,9 @@ fn check_config(model: &Model, config: &PreparedConfig) -> Result<Config, ParseD
         },
         offset: Some(config.offset),
     })?;
+    // Reported after the pins themselves, so a pin that is not a fixed value
+    // is named as such rather than as a missing pin.
+    let unpinned = lowered.unpinned_constant().map(str::to_owned);
     let pins = lowered.facts.split_off(base);
     for (pin, (_, at)) in pins.iter().zip(&config.pins) {
         let value = match pin {
@@ -5829,6 +5887,15 @@ fn check_config(model: &Model, config: &PreparedConfig) -> Result<Config, ParseD
                 offset: Some(*at),
             });
         }
+    }
+    if let Some(constant) = unpinned {
+        return Err(ParseDiagnostic {
+            error: Error::kind(format!(
+                "config {}: const {constant} is not pinned; every config pins a const with {constant} = value",
+                config.name
+            )),
+            offset: Some(config.offset),
+        });
     }
     Ok(Config {
         name: config.name.clone(),
@@ -6244,6 +6311,9 @@ pub(crate) fn validate(mut model: Model) -> Result<Model, Error> {
     }
     check(&mut model, false, &mut Locations::default(), None)?;
     check_range_ends(&model).map_err(|(_, error)| error)?;
+    if let Some(name) = model.unpinned_constant() {
+        return Err(unpinned_without_configs(name));
+    }
     Ok(model)
 }
 
