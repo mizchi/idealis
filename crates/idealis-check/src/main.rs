@@ -743,6 +743,32 @@ fn main() {
                     reports.push(report);
                     owners.push(index);
                 }
+                // A property the model does not check, which the chosen
+                // checkers cannot answer either, does not decide the run
+                // (#283, #304): it is reported without answers, with the
+                // checkers that cannot answer it. Asked with `--question`,
+                // it stays an error.
+                Err(idealis_check::Error::UnsupportedSkipped(question, reasons, reason))
+                    if only.is_none() =>
+                {
+                    let report = idealis_check::Report {
+                        model: model_name.clone(),
+                        question,
+                        config: name.clone(),
+                        answers: Vec::new(),
+                        disagreement: false,
+                        unsupported: reasons
+                            .into_iter()
+                            .map(|(checker, reason)| idealis_check::UnsupportedChecker {
+                                checker,
+                                reason,
+                            })
+                            .collect(),
+                    };
+                    eprintln!("{}: not checked: {reason}", label(&report));
+                    reports.push(report);
+                    owners.push(index);
+                }
                 Err(error) => fail(&error.to_string()),
             }
         }
@@ -1097,6 +1123,9 @@ fn deadlock(args: &[String], config: Option<&str>) {
     if !omitted.is_empty() {
         fail("deadlock requires a complete model; the IR has adapter omissions");
     }
+    // A property the model does not check takes no part in the search
+    // (#283, #304); the deadlock property `--unless` names is kept.
+    let model = model.asking(limits.selected.unwrap_or(idealis_model::DECLARATIONS));
     let mode = if limits.flag_set {
         DeadlockMode::IgnoreStutter
     } else {
@@ -1139,6 +1168,8 @@ fn dead_code(args: &[String], config: Option<&str>) {
     if !omitted.is_empty() {
         fail("dead-code requires a complete model; the IR has adapter omissions");
     }
+    // A property the model does not check takes no part in the search (#283, #304).
+    let model = model.asking(idealis_model::DECLARATIONS);
     let (report, instances) = match limits.selected {
         Some(action) => {
             const MAX_INSTANCES: usize = 4096;

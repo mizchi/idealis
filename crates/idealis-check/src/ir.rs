@@ -68,6 +68,10 @@ pub struct Ir {
     /// lists them (#283). The other properties are skipped.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub selection: Option<SelectionIr>,
+    /// Properties marked `unchecked` (#304): checked only when `selection`
+    /// names them. An IR without the field checks every property.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub unchecked: Vec<String>,
     /// Parts of the source the adapter could not write in the IR.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub omitted: Vec<Omitted>,
@@ -1285,15 +1289,20 @@ pub fn to_ir(model: &Model) -> Result<Ir, String> {
             ints: model.scope.ints,
             steps: model.scope.steps,
         },
+        // #304: a model without configs keeps the `expect` of an unchecked
+        // property it never uses; the IR leaves it out, as reading it back
+        // refuses an expectation for a skipped property.
         expectations: model
             .expectations
             .iter()
+            .filter(|(name, _)| model.skipped(name).is_none())
             .map(|(name, expectation)| (name.clone(), (*expectation).into()))
             .collect(),
         selection: model.selection.as_ref().map(|selection| SelectionIr {
             config: selection.config.clone(),
             checks: selection.checks.iter().cloned().collect(),
         }),
+        unchecked: model.unchecked.iter().cloned().collect(),
         omitted: Vec::new(),
     })
 }
@@ -1534,6 +1543,7 @@ fn from_ir_checked(ir: &Ir) -> Result<idealis_model::CheckedModel, String> {
         rules: Vec::new(),
         configs: Vec::new(),
         selection: None,
+        unchecked: unchecked_back(ir)?,
         shared_members: Default::default(),
     };
     let mut model = model;
@@ -1544,6 +1554,18 @@ fn from_ir_checked(ir: &Ir) -> Result<idealis_model::CheckedModel, String> {
         .transpose()?;
     model.expectations = expectations_back(&model, &ir.expectations)?;
     idealis_model::validate_checked(model).map_err(|e| e.to_string())
+}
+
+/// Read the IR's unchecked properties: each once. `validate` checks that
+/// each is a property.
+fn unchecked_back(ir: &Ir) -> Result<std::collections::BTreeSet<String>, String> {
+    let mut unchecked = std::collections::BTreeSet::new();
+    for name in &ir.unchecked {
+        if !unchecked.insert(name.clone()) {
+            return Err(format!("unchecked: {name} is marked twice"));
+        }
+    }
+    Ok(unchecked)
 }
 
 /// Read the IR's selection with the rules a config's `checks` follows: each

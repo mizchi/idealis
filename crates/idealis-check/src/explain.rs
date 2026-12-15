@@ -105,6 +105,9 @@ pub fn explain_search(path: &str, max_states: usize) -> Search {
             } else {
                 Some(source.as_str())
             };
+            // A property the model does not check takes no part in the
+            // search (#304).
+            let model = model.asking(idealis_model::DECLARATIONS);
             match runtime(&model, path, file, max_states) {
                 Ok(found) => Search {
                     explanations: found.into_iter().collect(),

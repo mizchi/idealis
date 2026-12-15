@@ -377,6 +377,8 @@ pub fn update_branch_report_with_map(
 ) -> Result<Value, String> {
     use idealis_model::reference::Outcome;
     let (model, locations) = branch_map::load(path, map)?;
+    // A property the model does not check takes no part in the search (#283, #304).
+    let model = model.asking(idealis_model::DECLARATIONS);
     let locations = locations
         .ok_or("branches requires model source, a project manifest, or an IR with --branch-map")?;
     let branches = locations.groups.get(action).map_or(&[][..], Vec::as_slice);
@@ -486,6 +488,8 @@ pub fn coverage_report_with_instances(
     };
     const MAX_INSTANCES: usize = 4096;
     let (model, locations) = branch_map::load(path, map)?;
+    // A property the model does not check takes no part in the search (#283, #304).
+    let model = model.asking(idealis_model::DECLARATIONS);
     let (report, paths, mut instances) = if include_instances {
         let empty = std::collections::BTreeMap::new();
         let groups = locations
