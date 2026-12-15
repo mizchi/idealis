@@ -5645,6 +5645,20 @@ fn prepare_configs(
                 }
                 Formula::Compare(Compare::Equal, target, value) => (target, value),
                 Formula::Empty(target) => (target, Expr::None),
+                // `1 = k`, `-1 = k` and `#s = k` parse as integer comparisons
+                // because they start like an integer; undo `Parser::int`.
+                Formula::Ints(
+                    IntCompare::Equal,
+                    value,
+                    Int::Value(target) | Int::LocatedValue(target, _),
+                ) if names_relation(model, &target) => (
+                    target,
+                    match value {
+                        Int::Count(counted) => Expr::Count(Box::new(counted)),
+                        Int::Literal(literal) => Expr::Literal(literal),
+                        Int::Value(value) | Int::LocatedValue(value, _) => value,
+                    },
+                ),
                 _ => {
                     return Err(fail(at, PIN_FORM.into()));
                 }

@@ -597,3 +597,54 @@ fn substituting_config_pins_is_bounded() {
         "{message}"
     );
 }
+
+/// Every value a config can pin with `c = value` may also be written on the
+/// left, including integers, which parse as an integer comparison: `1 = k`,
+/// `-1 = k`, `1 + 2 = k` and `#s = k` mean the same as `k = 1`, `k = -1`,
+/// `k = 1 + 2` and `k = #s`. A comparison that names no rel on either side
+/// is still not a pin.
+#[test]
+fn a_reversed_config_pin_reads_like_the_forward_one() {
+    let source = |pins: &str| {
+        format!(
+            "model Reversed
+enum C = X | Y
+record P {{ x: Nat }}
+variant O = Packed | Sent(C)
+const k: one Int
+const s: set Bool
+const p: one P
+const o: one O
+var n: one Bool
+init {{ n = true }}
+reachable R {{ n }}
+config c {{ {pins}, scope Int = -1..3 }}
+"
+        )
+    };
+    let shared = "s = true + false, p = P { x: 1 }, o = Sent(X)";
+    for (reversed, forward) in [
+        ("1 = k", "k = 1"),
+        ("-1 = k", "k = -1"),
+        ("1 + 2 = k", "k = 1 + 2"),
+        ("#s = k", "k = #s"),
+    ] {
+        let read = accepted(&source(&format!("{reversed}, {shared}")));
+        let written = accepted(&source(&format!("{forward}, {shared}")));
+        assert_eq!(read.configs[0].pins, written.configs[0].pins, "{reversed}");
+    }
+    let read = accepted(&source(
+        "1 = k, true + false = s, P { x: 1 } = p, Sent(X) = o",
+    ));
+    let written = accepted(&source(&format!("k = 1, {shared}")));
+    assert_eq!(read.configs[0].pins, written.configs[0].pins);
+    for not_a_pin in ["1 = 2", "k < 2"] {
+        assert_eq!(
+            error(&source(&format!("{not_a_pin}, k = 1, {shared}")))
+                .error
+                .message,
+            "config c: a pin is `rel = value` or `Member.rel = value`",
+            "{not_a_pin}"
+        );
+    }
+}
