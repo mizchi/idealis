@@ -21,11 +21,11 @@
 - [x] 一つのファイルに複数の `model` を書ける。最初の `model` より前の型と `import` は共有し、各モデルの宣言はそのモデルだけが読む。通常の実行はすべてのモデル（構成があれば各構成）を検査し、モデルが複数あれば JSON の問いに `model` を付ける。期待に反すれば終了コード1。`--model NAME` で一つを選ぶ。モデルが複数あるファイルでは `--config`・`--question` とモデルを読むほかのコマンドが `--model` を要求し、モデルを読まないコマンドは `--model` を拒否する。モデルが一つのファイルの出力は変えない。位置は元のファイルの行と列で報告する（#248）。[複数モデルの試験](tests/models.rs)
 - [x] `import { 名前 } from` は取り込むファイルの最初の根の `model` より前（型と `export model` の部品）だけを読む。名前を挙げない `import "path"` は従来どおりファイル全体を断片として加える。根のモデルを持つファイルも、単独で検査できるまま部品を取り込める（TLA+ の cfg を持つモジュールを `EXTENDS` するのと同じ）。根のモデルの中だけで宣言した名前は公開されず、取り込むと `does not export`（#261）。[複数モデルの試験](tests/models.rs)
 - [x] 検査器の宣言（`supports`）: 参照評価器は関係の取りうるtupleが20以下ならcomplete、明示状態（rtlc）はcomplete、SAT（ralloy）はstepsまでのbounded（0101）。
-- [x] 深さの上限（#246）: 参照評価器・明示状態・rprob は、完全な探索が `unknown` に終わったとき、モデルの `scope steps = N` を上限に答え直す。N 個までの状態がすべて整数の範囲と宣言を守り、予算内に調べきれたときだけ `holds`・`unreachable` を `bounded`（`steps: N`）で返す。完全な探索で決まる答えと N より深い反例は変えない。時相の問いには有界の答えを出さない。[回帰試験](tests/depth_bound.rs)
+- [x] 深さの上限（#246）: 参照評価器・明示状態・rprob は、完全な探索が `unknown` に終わったとき、モデルの `scope steps = N` を上限に答え直す。初期状態から N 回までの遷移で至る状態がすべて整数の範囲と宣言を守り、予算内に調べきれたときだけ `holds`・`unreachable` を `bounded`（`steps: N`）で返す。完全な探索で決まる答えと N より深い反例は変えない。時相の問いには有界の答えを出さない。[回帰試験](tests/depth_bound.rs)
 - [x] SAT の到達性検査は、到達条件を満たす経路がないとき、同じ経路長と残予算で初期状態の有無を確認する。`empty`、`unreachable`、予算切れの `unknown` を区別する。[検査器間の回帰試験](tests/registry.rs)
 - [x] SAT に渡す Alloy の宣言数を事前に確認し、上限を超える場合は種類・件数・上限を対応外の理由として返す。型検査や探索のほかの制約はそれぞれの経路で報告する。[境界の回帰試験](tests/registry.rs)
 - [x] 答え: 成り立つ・破れる・到達できる・到達できない・空・未確定・エラーと範囲、破れる・到達できるときの最短の深さ。boundedの成り立つ・到達できない、予算切れ、エラーをcompleteの答えとして扱わない（0101）。
-- [x] 選び方: `auto`はcompleteで答える最初の検査器、名前の指定、`all`は全検査器と食い違いの報告。boundedの否定の答えは、bound以上の深さの反例とは食い違わない（0101）。
+- [x] 選び方: `auto`はcompleteで答える最初の検査器、名前の指定、`all`は全検査器と食い違いの報告。boundedの否定の答えは、boundより深い反例とは食い違わない（0101、boundは遷移の数: #284）。
 - [x] `check_with` は Rust ホストが渡した検査器を使い、宣言した探索範囲と問いの種類を照合する。有界探索の答えは各検査器の範囲で比較する。[回帰試験](tests/checker_registry.rs)
 - [x] 検査器間の一致（#286）: `examples/` と `fixtures/` のすべての `.ideal` と、固定 seed の乱数モデル300件で、各検査器を問いごとに別々に実行し、complete の答えどうしの判定と深さ、`bounded`（`steps: k`）の否定と深さ k 以下の反例、bounded の反例と complete の否定を照合する。`deadlock` の問いは complete の答えどうしが一致し、`steps` の範囲で答えない（#274）。panic は失敗、`unknown`・対応外・エラーと時間切れで残った問いは一致に数えない。reference と rprob の経路、explicit と rprob の時相の循環は `checker-verify` と同じ検証で再生する。未解決の issue の既知の違反は issue 番号付きの一覧に載せ、消えたら一覧から外すまで失敗する。#287 のモデルは除外を明記する。[一致の試験](tests/agreement/main.rs)
 - [x] `idealis-check capabilities MODEL` は検査器の対応範囲と rprob の経路・循環の探索可否を問いごとに出す。組み込み診断の `witness MODEL Scope` と rprob の対応可否は `scopeWitness` に出す。判定には実行時と同じ対応検査を使い、到達状態は探索しない。[CLI の回帰試験](tests/capabilities.rs)

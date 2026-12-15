@@ -535,7 +535,7 @@ fn a_steps_bound_never_answers_a_deadlock_property() {
         &model,
         "model Counter\nvar n: one Nat\ninit { n = 0 }\n\
          behavior tick() { update { n = n + 1 } }\n\
-         invariant NonNeg { n >= 0 }\ndeadlock Stuck\nscope Int = 0..2, steps = 3\n",
+         invariant NonNeg { n >= 0 }\ndeadlock Stuck\nscope Int = 0..2, steps = 2\n",
     )
     .unwrap();
     let (_, stdout, stderr) = run(&[model.to_str().unwrap(), "--checker", "all"]);
@@ -556,7 +556,7 @@ fn a_steps_bound_never_answers_a_deadlock_property() {
                 let expected = if entry["question"] == "Stuck" {
                     serde_json::json!({"kind": "complete"})
                 } else {
-                    serde_json::json!({"kind": "bounded", "steps": 3})
+                    serde_json::json!({"kind": "bounded", "steps": 2})
                 };
                 if entry["question"] != "Declarations" && row["checker"] == checker {
                     assert_eq!(row["coverage"], expected, "{checker}: {entry}");

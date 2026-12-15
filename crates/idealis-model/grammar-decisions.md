@@ -4,6 +4,18 @@
 
 [設計と評価](design.md)に、変更ごとのゴールと意味の証拠を採用判断につなげる規則を記載する。
 
+## `scope steps` は遷移の数（#284）
+
+困っていた点: `scope W = 3, steps = 2` のモデルで、2回目の操作の後に破れる不変条件に、SAT が `holds`（`bounded`、`steps: 2`）を返した。参照評価器・explicit・rprob は同じ違反を深さ2で返す。SAT は `steps` をそのまま Alloy の `N steps` に渡していたが、Alloy 6 の `N steps` は初期状態を含む状態の数なので、SAT が調べていたのは1回の遷移までだった。`bounded` の答えが主張する範囲の内側の違反を見落としていた。
+
+Alloy の意味の確認: ralloy の SAT は `var` の関係を `steps` 個の位置ごとに持つ（`crates/ralloy/src/sat/mod.rs` の `copies`、plan 0090 の「位置0..k-1の状態」）。Alloy 6.2.0 で記録した `crates/ralloy/tests/alloy/temporal.json` の `counter` では、3ビットの整数を0から1ずつ増やすと、`-1` に達する（7回の遷移）`Wraps` が `8 steps` で成立し、8つの値を一巡する lasso を求める `NoLasso` は `7 steps` で成立しない。同じ jar（sha256 `6b8c1cb5…`）で issue のモデル（k = 1..3）の lowering を実行し、`k steps` では反例なし、`k + 1 steps` では反例ありを確かめた。
+
+以前の判断との関係: #246 の判断の基準は、参照評価器・explicit・rprob の深さの上限も「初期状態を含む N 個までの状態」とし、CHEATSHEET も `steps` を状態の数と説明していた。一方で、反例の `depth` は遷移の数で数える。上限と深さの単位が違うため、`steps: k` の `bounded` の答えと深さ k の反例が並んでも食い違いとして報告されなかった（`depth >= steps` を上限の外とみなしていた）。
+
+判断（#284 の期待）: `steps = k` はどの検査器でも初期状態からの k 回の遷移を指す。SAT は Alloy に `k + 1 steps` を渡す。参照評価器と rprob は深さ k の状態まで展開し、explicit は rtlc の深さの上限を k にする。`bounded` の答えとの食い違いの判定、検査器の答えの検証、外部検査器の証拠の検査は、深さが `steps` を超えるときだけ上限の外とする。`--sat-steps N` と既定の4も遷移の数として読む。Alloy と ralloy は32状態までなので、利用者が書ける上限は31にした。報告していた範囲を実際の探索に合わせる案（SAT の `coverage` を `steps - 1` にする）は、利用者が書いた `steps` と答えの `steps` が食い違い、他の検査器との単位の違いも残るので採らなかった。
+
+確認した結果: [遷移の数の回帰試験](../idealis-check/tests/sat_steps.rs) で、k = 1..3 について、深さ k の違反・到達・遷移の性質を SAT が `violated`・`reachable`（`bounded`、`steps: k`）で返し、深さ k + 1 のものには `holds`・`unreachable` を返す。SAT の反例は k + 1 状態の trace で、`done` は遷移ごとに1つずつ増え、参照評価器の深さ k と一致する。参照評価器・explicit・rprob は、深さ k + 1 で整数の範囲を外れるカウンタに `steps = k` で `holds`（`bounded`）、`steps = k + 1` で `unknown` を返す。deadlock の性質は SAT が対応外で、上限の内側では答えないので、深さ k の deadlock は完全な探索の `violated`（深さ k）だけが返す。Alloy の lowering が変わったので `fixtures/rmodel/oracle.json` を `evals/experiments/rmodel/oracle.sh`（Alloy 6.2.0、TLC 1.7.4）で記録し直した。20問の Alloy と TLC の判定は変わらず、`.als` の sha256 だけが変わった。例・仕様・fixture の358モデルの判定（`evals/experiments/ideal-rewrite/verdicts.py`）を変更前の main と比べると、変わったのは1問だけだった。`partition-snapshot.ideal` の `BufferContainsOnlyFutureRows` で、SAT が `holds`（`bounded`、`steps: 13`）から `unknown`（予算切れ）になった。14状態の探索が SAT の作業予算を超えたためで、参照評価器と rprob は `holds`（`complete`）のまま。0164 の基準と比べるとこの1問が不一致になるので、新しい基準を `evals/runs/0284-sat-steps-baseline/` に記録した。全体の記録では `partition-repair.ideal` が変更前の main でも変更後でも600秒の上限を超えたので、このモデルだけを単独で記録し直して合わせた（408秒、判定は 0164 の基準と同じ）。SAT の `bounded` の否定の答えが他の検査器の確定した答えと違うのは `ideal-clarity/rules/chain.ideal` の `Last` だけで、到達の深さ5が `steps = 3` より深いので食い違いではない（変更前も同じ）。
+
 ## 整数の範囲の sort `sig Month = 1..maxMonth`（#271）
 
 書きたいモデル: TLA+ の `CONSTANTS MaxMonth`、`Months == 1..MaxMonth`、`pm \in [Months -> 0..MaxMonth]`、`Unpaid(m) == {k \in Months : k < m /\ pub[k] /\ pm[k] = 0}` をそのまま写す。現行構文では `pm: Month -> lone Month` の `Month` を整数にできず、`rel pm: Nat -> lone Nat` は `a relation starts at atoms, not at the values of Nat` になる。回避策は `enum Month = M1 | M2 | M3` と `rel index: Month -> one Nat`、`fact { M1.index = 1, … }` で、比較はすべて `k.index < m.index`、次の月は `select(x: Month | x.index = now.index + 1)` になり、`config` で月の数を変えられない。
