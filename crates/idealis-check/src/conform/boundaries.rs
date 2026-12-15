@@ -204,6 +204,14 @@ pub fn boundary_cases(model: &idealis_model::Model, max_states: usize) -> Result
             pair
         }));
     }
+    // `analyze` met no failure in these states, so none is expected here;
+    // a case built on a failed evaluation would expect a value that does
+    // not exist (#320).
+    if let Some(message) = machine.evaluation_error() {
+        return Err(format!(
+            "boundary cases require a model that evaluates: {message}"
+        ));
+    }
     if corpus.is_empty() {
         return Err("no guard boundary pairs found".into());
     }

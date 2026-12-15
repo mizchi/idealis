@@ -558,6 +558,25 @@ pub fn disagree(a: &Answer, b: &Answer, _model_steps: usize) -> bool {
 }
 
 fn answers_disagree(a: &Answer, b: &Answer) -> bool {
+    // A failed evaluation is a fact about the model (#320): a complete
+    // search that answers without meeting it took another path.
+    let evaluation_error = |answer: &Answer| {
+        answer.verdict == Verdict::Error
+            && answer
+                .diagnostics
+                .iter()
+                .any(|diagnostic| matches!(diagnostic, Diagnostic::EvaluationError { .. }))
+    };
+    let complete = |answer: &Answer| {
+        answer.coverage == Coverage::Complete
+            && !matches!(
+                answer.verdict,
+                Verdict::Unknown | Verdict::Error | Verdict::Skipped
+            )
+    };
+    if (evaluation_error(a) && complete(b)) || (evaluation_error(b) && complete(a)) {
+        return true;
+    }
     let decided = |answer: &Answer| {
         !matches!(
             answer.verdict,

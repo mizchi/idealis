@@ -1916,8 +1916,25 @@ impl Tla<'_> {
                 continue;
             }
             let mut step = head;
+            // TLC tries the elements of a set in its own order, which for
+            // strings is the order of the names. A step that fails to
+            // evaluate stops the search, so for an action that chooses,
+            // the arguments go in sig order, as the reference evaluator
+            // tries them: both then generate the same states before the
+            // failure (#320).
+            let ordered = reads_choose(action);
             for (param, sig) in action.params.iter().rev() {
-                step = format!("(\\E p_{param} \\in s_{sig} : {step})");
+                step = match self.model.sort_atoms(sig) {
+                    Some(_) if ordered => {
+                        let order = self.atom_order(sig);
+                        format!(
+                            "(\\E i_{param} \\in 1..{} : LET p_{param} == <<{}>>[i_{param}] IN {step})",
+                            order.len(),
+                            order.join(", ")
+                        )
+                    }
+                    _ => format!("(\\E p_{param} \\in s_{sig} : {step})"),
+                };
             }
             steps.push(step);
         }
@@ -2172,8 +2189,14 @@ impl Tla<'_> {
                     // arguments, whatever its update does. `Next`'s own
                     // stuttering step keeps TLC's deadlock check from
                     // answering this, so it is an invariant.
+                    // The `unless` condition comes last: TLC reads a
+                    // disjunction from the left, so it evaluates the
+                    // condition only in a state where no behavior is
+                    // enabled, as the reference evaluator does. Read in
+                    // every state, a `choose` in it could fail where the
+                    // reference never looks (#320).
                     CheckKind::Deadlock => {
-                        let mut enabled = vec![formula];
+                        let mut enabled = Vec::new();
                         for action in &self.model.actions {
                             let scope: BTreeMap<String, String> = action
                                 .params
@@ -2195,6 +2218,7 @@ impl Tla<'_> {
                             }
                             enabled.push(guard);
                         }
+                        enabled.push(formula);
                         format!("({valid} => ({}))", enabled.join(" \\/ "))
                     }
                 };
@@ -2799,8 +2823,6 @@ impl Tla<'_> {
             }
         }
     }
-    /// The set a binder ranges over without a bounding expression: a sort,
-    /// or the scope's integers for `Int` and `Nat`.
     /// The TLA+ values of a sort's atoms in `sort_atoms` order, which
     /// `choose` follows (#320).
     fn atom_order(&self, sort: &str) -> Vec<String> {
@@ -2817,6 +2839,8 @@ impl Tla<'_> {
             .collect()
     }
 
+    /// The set a binder ranges over without a bounding expression: a sort,
+    /// or the scope's integers for `Int` and `Nat`.
     fn sort_set(&self, sort: &str) -> String {
         if sort == NAT {
             let (low, high) = self.model.scope.ints.expect("validated Nat binder");

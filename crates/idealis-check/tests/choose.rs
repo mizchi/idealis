@@ -471,3 +471,211 @@ fn a_chosen_integer_is_one_value_in_arithmetic() {
     }
     assert_agreement(&all);
 }
+
+#[test]
+fn bool_puts_false_before_true() {
+    expect(
+        &fixture("bool.ideal"),
+        &["reference", "explicit", "sat", "rprob"],
+        &[("GotTrue", "reachable"), ("FalseWhileTrue", "reachable")],
+    );
+}
+
+#[test]
+fn a_sum_takes_its_children_in_declaration_order() {
+    expect(
+        &fixture("sum.ideal"),
+        &["reference", "explicit", "rprob"],
+        &[
+            ("RexChosen", "reachable"),
+            ("TomChosen", "reachable"),
+            ("TomWhileRex", "unreachable"),
+        ],
+    );
+}
+
+/// `checker-verify` with a reply built from `witness` fields.
+fn verify(model: &Path, question: &str, witness: Value) -> (Option<i32>, String, String) {
+    let (code, request, stderr) = run(&["checker-request", model.to_str().unwrap(), question]);
+    assert_eq!(code, Some(0), "{stderr}");
+    let id = serde_json::from_str::<Value>(&request).unwrap()["requestId"].clone();
+    let reply = serde_json::json!({
+        "version": 1, "requestId": id, "verdict": "violated",
+        "coverage": {"kind": "complete"}, "witness": witness,
+    });
+    let stem = format!("choose-verify-{question}-{}", std::process::id());
+    let request_path = std::env::temp_dir().join(format!("{stem}-request.json"));
+    let reply_path = std::env::temp_dir().join(format!("{stem}-reply.json"));
+    std::fs::write(&request_path, request).unwrap();
+    std::fs::write(&reply_path, reply.to_string()).unwrap();
+    run(&[
+        "checker-verify",
+        request_path.to_str().unwrap(),
+        reply_path.to_str().unwrap(),
+    ])
+}
+
+#[test]
+fn checker_verify_rejects_a_trace_where_the_property_fails_to_evaluate() {
+    let take = |w: &str| serde_json::json!({"kind": "take", "w": w});
+    let (code, stdout, stderr) = verify(
+        &fixture("verify-invariant.ideal"),
+        "I",
+        serde_json::json!({
+            "config": {}, "initial": {"idle": ["Wz", "Wa"]},
+            "commands": [take("Wz"), take("Wa")], "finalState": {"idle": []},
+        }),
+    );
+    assert_eq!(code, Some(2), "{stdout}{stderr}");
+    assert!(stderr.contains("choose from an empty set"), "{stderr}");
+    // A lasso whose loop state makes the property fail is no witness either.
+    let (code, stdout, stderr) = verify(
+        &fixture("verify-eventually.ideal"),
+        "E",
+        serde_json::json!({
+            "config": {}, "initial": {"idle": ["Wz", "Wa"]},
+            "commands": [take("Wa"), take("Wz"), null], "loopStart": 2,
+            "finalState": {"idle": []},
+        }),
+    );
+    assert_eq!(code, Some(2), "{stdout}{stderr}");
+    assert!(stderr.contains("choose from an empty set"), "{stderr}");
+}
+
+#[test]
+fn observation_pairs_report_a_derive_that_fails_to_evaluate() {
+    let model = fixture("observation.ideal");
+    for comparison in ["history", "snapshot"] {
+        let query = serde_json::json!({
+            "at": "Any", "observe": ["k"], "distinguish": ["first"], "comparison": comparison,
+        });
+        let path = std::env::temp_dir().join(format!(
+            "choose-observation-{comparison}-{}.json",
+            std::process::id()
+        ));
+        std::fs::write(&path, query.to_string()).unwrap();
+        let (code, stdout, stderr) = run(&[
+            "observation-pair",
+            model.to_str().unwrap(),
+            path.to_str().unwrap(),
+        ]);
+        assert_eq!(code, Some(0), "{comparison}: {stdout}{stderr}");
+        let report: Value = serde_json::from_str(&stdout).unwrap();
+        assert_eq!(report["verdict"], "error", "{comparison}: {report}");
+        assert_eq!(report["complete"], false, "{comparison}: {report}");
+        assert_eq!(
+            report["diagnostics"][0]["kind"], "evaluation_error",
+            "{comparison}: {report}"
+        );
+    }
+}
+
+#[test]
+fn deadlock_unless_is_read_only_where_no_behavior_is_enabled() {
+    expect(
+        &fixture("deadlock-unless.ideal"),
+        &["reference", "explicit"],
+        &[("D", "holds")],
+    );
+}
+
+/// An `error` that reports a failed evaluation contradicts a complete
+/// answer: one search met the error and the other did not.
+#[test]
+fn an_evaluation_error_disagrees_with_a_complete_answer() {
+    use idealis_check::{Answer, Coverage, Diagnostic, Verdict, disagree};
+    let answer = |verdict, diagnostics| Answer {
+        question: "Q".into(),
+        checker: "reference",
+        verdict,
+        coverage: Coverage::Complete,
+        depth: None,
+        detail: None,
+        diagnostics,
+        lasso: None,
+        trace: None,
+    };
+    let evaluation = || {
+        vec![Diagnostic::EvaluationError {
+            message: "choose from an empty set of W".into(),
+        }]
+    };
+    for decided in [Verdict::Holds, Verdict::Violated, Verdict::Unreachable] {
+        assert!(disagree(
+            &answer(Verdict::Error, evaluation()),
+            &answer(decided, Vec::new()),
+            0
+        ));
+    }
+    // Another failure, such as a solver's, says nothing about the model.
+    assert!(!disagree(
+        &answer(Verdict::Error, Vec::new()),
+        &answer(Verdict::Holds, Vec::new()),
+        0
+    ));
+    assert!(!disagree(
+        &answer(Verdict::Error, evaluation()),
+        &answer(Verdict::Unknown, Vec::new()),
+        0
+    ));
+}
+
+#[test]
+fn every_checker_names_an_evaluation_error_in_its_diagnostics() {
+    let (code, stdout, stderr) = run(&[
+        fixture("empty-update.ideal").to_str().unwrap(),
+        "--checker",
+        "all",
+    ]);
+    assert_ne!(code, Some(0), "{stdout}{stderr}");
+    let report: Value = serde_json::from_str(&stdout).unwrap();
+    for entry in report.as_array().unwrap() {
+        for answer in entry["answers"].as_array().unwrap() {
+            assert_eq!(answer["verdict"], "error", "{answer}");
+            assert_eq!(
+                answer["diagnostics"][0]["kind"], "evaluation_error",
+                "{answer}"
+            );
+        }
+    }
+}
+
+/// Every checker checks a state when the search generates it, so a witness
+/// generated before a step fails to evaluate counts, and a question with no
+/// such witness is an error.
+#[test]
+fn a_witness_generated_before_an_evaluation_error_counts() {
+    let cases: [(&str, &[(&str, &str)]); 4] = [
+        (
+            "order-update.ideal",
+            &[("GotW1", "reachable"), ("NoW2", "error")],
+        ),
+        (
+            "order-update-let.ideal",
+            &[("GotA", "reachable"), ("Never", "error")],
+        ),
+        (
+            "order-guard-let.ideal",
+            &[("GotA", "reachable"), ("Never", "violated")],
+        ),
+        ("order-derive.ideal", &[("Picked", "reachable")]),
+    ];
+    for (name, expected) in cases {
+        let (_, all) = check_all(&fixture(name));
+        for checker in ["reference", "explicit"] {
+            for (question, want) in expected {
+                assert_eq!(
+                    verdict(&all, question, checker),
+                    *want,
+                    "{name} {checker} {question}: {all:?}"
+                );
+            }
+        }
+    }
+}
+
+#[test]
+fn arguments_are_tried_in_sig_order_not_name_order() {
+    let (_, all) = check_all(&fixture("order-arguments.ideal"));
+    assert_error(&all, "GotWa");
+}

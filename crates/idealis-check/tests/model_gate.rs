@@ -96,6 +96,13 @@ const OTHER_EXITS: &[(&str, i32)] = &[
     // which a run reports as a failed checker, never as a verdict.
     ("fixtures/choose/empty-property.ideal", 2),
     ("fixtures/choose/empty-update.ideal", 2),
+    ("fixtures/choose/order-arguments.ideal", 2),
+    ("fixtures/choose/order-derive.ideal", 2),
+    ("fixtures/choose/order-guard-let.ideal", 2),
+    ("fixtures/choose/order-update-let.ideal", 2),
+    ("fixtures/choose/order-update.ideal", 2),
+    ("fixtures/choose/verify-eventually.ideal", 2),
+    ("fixtures/choose/verify-invariant.ideal", 2),
 ];
 
 fn root() -> PathBuf {

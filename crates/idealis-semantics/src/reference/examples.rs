@@ -125,13 +125,19 @@ pub fn evaluate_example(
                     .as_ref()
                     .is_some_and(|step| step.after.contains_key(r))
             });
-        if fixed {
-            truth.truths.insert(
-                (*name).to_owned(),
-                runtime.universe.formula(formula, &scene),
-            );
-        } else {
+        if !fixed {
             truth.unevaluated.push((*name).to_owned());
+            continue;
+        }
+        let holds = runtime.universe.formula(formula, &scene);
+        // A formula that fails to evaluate, such as a `choose` from an
+        // empty set, has no truth in the example (#320).
+        match runtime.universe.take_fault() {
+            Some(message) if *name == target => return Err(invalid(message)),
+            Some(_) => truth.unevaluated.push((*name).to_owned()),
+            None => {
+                truth.truths.insert((*name).to_owned(), holds);
+            }
         }
     }
     Ok(truth)

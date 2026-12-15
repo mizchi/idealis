@@ -72,19 +72,18 @@ impl<'m> Validator<'m> {
     ) -> Result<Session<'v, 'm>, ValidationError> {
         self.check_input("Config", config)?;
         self.check_input("State", initial)?;
-        let configuration = self
-            .runtime
-            .read_configuration(|relation| {
-                relation_input(self.model, &relation.shape, &config[&relation.name])
-            })
-            .ok_or_else(|| {
-                ValidationError::InvalidInput("configuration does not satisfy the facts".into())
-            })?;
-        let state = self
-            .runtime
-            .read_initial(&configuration, |relation| {
-                relation_input(self.model, &relation.shape, &initial[&relation.name])
-            })
+        let configuration = self.runtime.read_configuration(|relation| {
+            relation_input(self.model, &relation.shape, &config[&relation.name])
+        });
+        self.evaluated("facts")?;
+        let configuration = configuration.ok_or_else(|| {
+            ValidationError::InvalidInput("configuration does not satisfy the facts".into())
+        })?;
+        let state = self.runtime.read_initial(&configuration, |relation| {
+            relation_input(self.model, &relation.shape, &initial[&relation.name])
+        });
+        self.evaluated("init")?;
+        let state = state
             .ok_or_else(|| ValidationError::InvalidInput("state does not satisfy init".into()))?;
         Ok(Session {
             validator: self,
@@ -106,6 +105,15 @@ impl<'m> Validator<'m> {
     /// constrain.
     fn constrains(&self, name: &str) -> bool {
         self.model.expected(name) == Some(idealis_model::Expectation::Holds)
+    }
+
+    /// Whether everything evaluated since the last check succeeded (#320):
+    /// a `choose` from an empty set leaves no value to compare.
+    fn evaluated(&self, what: &str) -> Result<(), ValidationError> {
+        match self.runtime.evaluation_error() {
+            Some(message) => Err(ValidationError::Domain(format!("{what}: {message}"))),
+            None => Ok(()),
+        }
     }
 
     fn check_invariants(&self, config: &Snapshot, state: &Snapshot) -> Result<(), ValidationError> {
@@ -221,11 +229,13 @@ impl<'m> Session<'_, 'm> {
         state: &Snapshot,
         names: &[String],
     ) -> Result<Value, ValidationError> {
-        self.validator
+        let fields = self
+            .validator
             .runtime
             .derived_data(&self.configuration, state, names)
-            .map(|fields| super::observation_json(self.validator.model, fields))
-            .map_err(ValidationError::InvalidInput)
+            .map_err(ValidationError::InvalidInput)?;
+        self.validator.evaluated("derivations")?;
+        Ok(super::observation_json(self.validator.model, fields))
     }
 
     fn next(&self, input: &Value) -> Result<Snapshot, ValidationError> {
@@ -251,13 +261,15 @@ impl<'m> Session<'_, 'm> {
             Some(Next::State(state)) => {
                 self.validator
                     .check_invariants(&self.configuration, &state)?;
-                if let Some(name) = runtime.violated_command_transition_among(
+                let violated = runtime.violated_command_transition_among(
                     &self.configuration,
                     &self.state,
                     &state,
                     &command,
                     |name| self.validator.constrains(name),
-                ) {
+                );
+                self.validator.evaluated(action)?;
+                if let Some(name) = violated {
                     return Err(ValidationError::OutsideModel(format!("transition {name}")));
                 }
                 Ok(state)
@@ -419,6 +431,11 @@ pub(super) fn verify_witness(
             .map_err(LassoError::Unverified)?
             == Some(question.name.as_str());
     }
+    // The question's own formula failed on the trace (#320): an error is
+    // not a violation.
+    if let Some(message) = validator.runtime.evaluation_error() {
+        return Err(invalid(format!("{}: {message}", question.name)));
+    }
     if !verified_step {
         return Err(invalid(format!(
             "witness does not establish {}",
@@ -454,20 +471,22 @@ pub(super) fn verify_lasso(
             let (action, command) = session
                 .bind_command(input)
                 .map_err(|error| invalid(&error))?;
-            session.state =
-                match validator
-                    .runtime
-                    .execute(&session.configuration, &session.state, &command)
-                {
-                    None => return Err(invalid(&format_args!("guard is false: {action}"))),
-                    Some(Next::Outside(_)) => {
-                        return Err(invalid(&format_args!("{action} leaves Scope")));
-                    }
-                    Some(Next::Broken(_)) => {
-                        return Err(invalid(&format_args!("{action} violates Declarations")));
-                    }
-                    Some(Next::State(state)) => state,
-                };
+            let next = validator
+                .runtime
+                .execute(&session.configuration, &session.state, &command);
+            if let Some(message) = validator.runtime.evaluation_error() {
+                return Err(invalid(&format_args!("{action}: {message}")));
+            }
+            session.state = match next {
+                None => return Err(invalid(&format_args!("guard is false: {action}"))),
+                Some(Next::Outside(_)) => {
+                    return Err(invalid(&format_args!("{action} leaves Scope")));
+                }
+                Some(Next::Broken(_)) => {
+                    return Err(invalid(&format_args!("{action} violates Declarations")));
+                }
+                Some(Next::State(state)) => state,
+            };
         }
         states.push(session.state.clone());
     }

@@ -1870,6 +1870,9 @@ pub struct ObservationPairResult {
     pub outcome: Outcome,
     pub complete: bool,
     pub pair: Option<[Witness; 2]>,
+    /// A formula or observed derive failed to evaluate (#320): the outcome
+    /// is `Unknown`, and the comparison has no pair.
+    pub error: Option<String>,
 }
 
 fn observation_point<'a>(model: &'a Model, at: &str) -> Result<&'a Check, String> {
@@ -1941,13 +1944,31 @@ pub fn observation_pair(
             best: None,
         }),
     };
+    let universe = Universe::new(model);
     let report = explore(
-        &Universe::new(model),
+        &universe,
         SearchBudget::for_states(max_states),
         InitialCandidates::UseFixed,
         Some(&mut search),
         None,
     );
+    // An observed derive fails inside the pair search, after the search's
+    // own checks; the point's formula fails in its own check.
+    let error = universe
+        .take_fault()
+        .or_else(|| match report.stop {
+            Some(StopReason::Evaluation { ref message }) => Some(message.clone()),
+            _ => None,
+        })
+        .or_else(|| report.errors.get(at).cloned());
+    if let Some(error) = error {
+        return Ok(ObservationPairResult {
+            outcome: Outcome::Unknown,
+            complete: false,
+            pair: None,
+            error: Some(error),
+        });
+    }
     let complete = matches!(report.scope, Outcome::Holds | Outcome::Empty);
     let pair = search.pair.expect("pair search").best;
     let outcome = if let Some(pair) = &pair {
@@ -1972,6 +1993,7 @@ pub fn observation_pair(
         outcome,
         complete,
         pair,
+        error: None,
     })
 }
 
@@ -2370,6 +2392,11 @@ fn explore_within<'model>(
         }
         let mut seen: BTreeSet<Vec<Value>> = BTreeSet::new();
         let mut queue: VecDeque<(Vec<Value>, usize)> = VecDeque::new();
+        // After an evaluation error, the states generated before it are
+        // still checked, and none is expanded (#320). TLC checks a state
+        // when it generates it, so it has checked exactly these when the
+        // error stops it.
+        let mut draining = false;
         if let Some(search) = search.as_deref_mut() {
             search.parents.clear();
             if let Some(pair) = &mut search.pair {
@@ -2394,7 +2421,8 @@ fn explore_within<'model>(
             let holds = model.init.iter().all(|f| universe.formula(f, &scene));
             if let Some(message) = universe.take_fault() {
                 stop = Some(StopReason::Evaluation { message });
-                break 'configurations;
+                draining = true;
+                break;
             }
             if holds && seen.insert(state.clone()) {
                 initial = true;
@@ -2402,11 +2430,13 @@ fn explore_within<'model>(
             }
         }
         while let Some((state, depth)) = queue.pop_front() {
-            if explored == budget.states {
-                stop = Some(StopReason::Budget);
-                break 'configurations;
+            if !draining {
+                if explored == budget.states {
+                    stop = Some(StopReason::Budget);
+                    break 'configurations;
+                }
+                explored += 1;
             }
-            explored += 1;
             for (r, value) in vars.iter().zip(&state) {
                 relations.insert(r.name.as_str(), value.clone());
             }
@@ -2454,17 +2484,18 @@ fn explore_within<'model>(
             }
             // A trace of `steps` transitions ends here: its successors lie
             // beyond the bound.
-            if steps.is_some_and(|steps| depth >= steps) {
+            if draining || steps.is_some_and(|steps| depth >= steps) {
                 continue;
             }
             let mut has_exit = false;
-            for (action_index, (action, guards)) in
+            'actions: for (action_index, (action, guards)) in
                 model.actions.iter().zip(&guard_plans).enumerate()
             {
                 let enabled_before = guards.before_binding(universe, &scene);
                 if let Some(message) = universe.take_fault() {
                     stop = Some(StopReason::Evaluation { message });
-                    break 'configurations;
+                    draining = true;
+                    break 'actions;
                 }
                 if !enabled_before {
                     continue;
@@ -2487,7 +2518,8 @@ fn explore_within<'model>(
                     let enabled_after = guards.after_binding(universe, &scene);
                     if let Some(message) = universe.take_fault() {
                         stop = Some(StopReason::Evaluation { message });
-                        break 'configurations;
+                        draining = true;
+                        break 'actions;
                     }
                     if !enabled_after {
                         continue;
@@ -2515,7 +2547,8 @@ fn explore_within<'model>(
                     }
                     if let Some(message) = universe.take_fault() {
                         stop = Some(StopReason::Evaluation { message });
-                        break 'configurations;
+                        draining = true;
+                        break 'actions;
                     }
                     // A malformed successor is diagnostic evidence, not a proven stall.
                     has_exit = has_exit || !ignore_stutter || !inside || !valid || next != state;
@@ -2584,7 +2617,8 @@ fn explore_within<'model>(
                         // The branch conditions are the update's own.
                         if let Some(message) = universe.take_fault() {
                             stop = Some(StopReason::Evaluation { message });
-                            break 'configurations;
+                            draining = true;
+                            break 'actions;
                         }
                     }
                     if !model.transitions.is_empty() {
@@ -2642,6 +2676,10 @@ fn explore_within<'model>(
                     }
                 }
             }
+            // The state's steps were not all taken.
+            if draining {
+                continue;
+            }
             if !has_exit {
                 // No behavior's guards hold for any arguments: a deadlock
                 // unless the check's `unless` condition holds.
@@ -2668,6 +2706,14 @@ fn explore_within<'model>(
                 }
             }
         }
+        if draining {
+            break 'configurations;
+        }
+    }
+    // A failure the checks above did not take, such as one in a witness
+    // search's own evaluation, still stops the answer (#320).
+    if let Some(message) = universe.take_fault() {
+        stop.get_or_insert(StopReason::Evaluation { message });
     }
     let complete = stop.is_none();
     let scope = match (escaped, complete) {

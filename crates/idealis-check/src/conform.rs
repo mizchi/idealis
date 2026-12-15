@@ -772,6 +772,13 @@ pub fn observation_pair(
             budget,
         ),
     }?;
+    if let Some(message) = result.error {
+        let diagnostics = [crate::Diagnostic::EvaluationError { message }];
+        return Ok(serde_json::json!({
+            "verdict": crate::Verdict::Error, "complete": false, "pair": null,
+            "diagnostics": diagnostics,
+        }));
+    }
     let verdict = match result.outcome {
         Outcome::Reachable { .. } => crate::Verdict::Reachable,
         Outcome::Unreachable => crate::Verdict::Unreachable,
@@ -979,6 +986,11 @@ pub fn conform(model: &idealis_model::Model, driver: &mut dyn Driver, budget: Bu
                 }
             }
         }
+        // Each search step checks its own evaluation; this one catches a
+        // failure in a later comparison (#320).
+        if let Some(message) = machine.evaluation_error() {
+            return Err(Stop::Evaluation(message));
+        }
         Ok(())
     })();
     report.calls = run.calls;
@@ -1117,6 +1129,10 @@ fn visit_reachable(
                 }
             }
         }
+    }
+    // `visit` may evaluate, such as an observed derive (#320).
+    if let Some(message) = machine.evaluation_error() {
+        return Err(message);
     }
     Ok(())
 }
