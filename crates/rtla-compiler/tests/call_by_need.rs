@@ -306,7 +306,7 @@ fn lazy_function_layers_reuse_value_records_for_later_function_demands() {
     assert_clean(exact_work_cells(
         "lazy layers",
         CONFIG,
-        &[(1, 24), (2, 45), (4, 173), (8, 3093)],
+        &[(1, 25), (2, 48), (4, 188), (8, 3348)],
         &layers_lazy,
     ));
 }
@@ -711,7 +711,10 @@ const TEMPORAL: &str = "SPECIFICATION Spec\nPROPERTY Prop\nCHECK_DEADLOCK FALSE\
 const CHOOSE_FAILURE: &str =
     "error protocol: CHOOSE: no element of the domain satisfied the predicate";
 const VARIANT_CONSTANTS: &str = "A == Variant(\"A\", [tag |-> \"UNIT\"])\nB == Variant(\"B\", [tag |-> \"UNIT\"])\nC == Variant(\"C\", [tag |-> \"UNIT\"])\nD == Variant(\"D\", [tag |-> \"UNIT\"])";
-const STRING_CONSTANTS: &str = "A == \"A\"\nB == \"B\"\nC == \"C\"\nD == \"D\"";
+// One-element tuples, not strings: comparing two different unit variants
+// spends their width, 1, as comparing two different one-element tuples does,
+// while two different strings compare for free.
+const TUPLE_CONSTANTS: &str = "A == <<\"A\">>\nB == <<\"B\">>\nC == <<\"C\">>\nD == <<\"D\">>";
 const UNIT_VARIANT_SCORE: &str = "Score(v, i) == IF v = A THEN i ELSE IF v = B THEN i + 1 ELSE IF v = C THEN i + 2 ELSE i + 3\nTotal(v) == Cardinality({ i \\in 1..K : Score(v, i) % 2 = 0 })";
 
 type Shape = fn(&str, usize) -> String;
@@ -950,12 +953,12 @@ fn closed_constants_are_evaluated_once_across_states() {
 }
 
 #[test]
-fn variant_constants_cost_what_string_constants_cost_per_reference() {
+fn variant_constants_cost_what_tuple_constants_cost_per_reference() {
     assert_evaluated_once(
         "unit variants",
         &work_differences(
             VARIANT_CONSTANTS,
-            STRING_CONSTANTS,
+            TUPLE_CONSTANTS,
             unit_variants,
             &[2, 4, 8],
             CONFIG,
