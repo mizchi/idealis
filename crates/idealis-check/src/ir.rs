@@ -103,6 +103,19 @@ pub struct Field {
     pub sort: String,
 }
 
+/// A behavior parameter. `domain` (#321) is the set expression it ranges
+/// over; its `sort` is the set's element sort, and the behavior's guards
+/// hold `name in domain`, so a reader without domains ranges over the sort
+/// and keeps the same steps. Reading an IR whose guards lack it adds it.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ParamIr {
+    pub name: String,
+    pub sort: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub domain: Option<E>,
+}
+
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct DerivationIr {
@@ -253,7 +266,7 @@ pub struct RelationIr {
 pub struct ActionIr {
     pub name: String,
     #[serde(default)]
-    pub params: Vec<Field>,
+    pub params: Vec<ParamIr>,
     #[serde(default)]
     pub guards: Vec<F>,
     #[serde(default)]
@@ -1196,11 +1209,14 @@ pub fn to_ir(model: &Model) -> Result<Ir, String> {
                     params: a
                         .params
                         .iter()
-                        .map(|(name, sort)| Field {
-                            name: name.clone(),
-                            sort: sort.clone(),
+                        .map(|(name, sort)| {
+                            Ok(ParamIr {
+                                name: name.clone(),
+                                sort: sort.clone(),
+                                domain: a.domains.get(name).map(expr).transpose()?,
+                            })
                         })
-                        .collect(),
+                        .collect::<Result<_, String>>()?,
                     guards: a
                         .guards
                         .iter()
@@ -1459,6 +1475,11 @@ fn from_ir_checked(ir: &Ir) -> Result<idealis_model::CheckedModel, String> {
                     .params
                     .iter()
                     .map(|f| (f.name.clone(), f.sort.clone()))
+                    .collect(),
+                domains: a
+                    .params
+                    .iter()
+                    .filter_map(|f| Some((f.name.clone(), expr_back(f.domain.as_ref()?))))
                     .collect(),
                 guards: a.guards.iter().map(formula_back).collect(),
                 assignments: a

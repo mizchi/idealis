@@ -42,6 +42,7 @@ ProB の集合・関係モデルに着想を得た試作。入力は rmodel の�
 - [x] 導出した関係への join を、型検査が一値と確認した整数添字や算術に使える。[名前付きセーブポイントの照合](tests/reference.rs)
 - [x] 単項の `set`・`some`・`lone` の Int と Nat を扱う。整数の和・差・積集合、条件式、比較と要素数では、途中で範囲を出た整数も区別する。保存する前にその整数を取り除けば探索を続けられる。[再訪・自動保存・途中の集合の照合](tests/reference.rs)
 - [x] `rprob::witness` の `Scope` は、rprob が見つけた操作列と逸脱時の終状態を返す。終状態は選択済みの経路だけを参照ランタイムで実行して復元する。[idealis-check の回帰試験](../idealis-check/tests/witness.rs)
+- [x] 引数の集合（#321）は型全体の引数とガードとして答える。`scope Int` の外の整数を含みうる集合は対応外。[検査器の比較](../idealis-check/tests/set_domain.rs)
 - [ ] ProB の入力形式と制約ソルバー、Event-B の refinement 証明。
 
 [カーネル](src/lib.rs) · [lowering](src/compile.rs) · [差分テスト](tests/reference.rs)

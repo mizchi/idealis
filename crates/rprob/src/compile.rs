@@ -743,6 +743,11 @@ struct Compiler<'m> {
 
 impl<'m> Compiler<'m> {
     fn new(model: &'m Model, budget: InitialBudget) -> Result<Self, Unsupported> {
+        // A parameter ranges over the scope's integers here, with its domain
+        // as a guard (#321); a member outside the scope would be dropped.
+        if let Some(reason) = idealis_semantics::parameter_domain_outside_scope(model) {
+            return Err(Unsupported::new(reason));
+        }
         let mut compiler = Self {
             model,
             sorts: BTreeMap::new(),

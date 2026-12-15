@@ -21,6 +21,16 @@ pub fn integer_bounds(model: &Model, expression: &Expr) -> Option<(i128, i128)> 
         .ok()
 }
 
+/// The range of the integers a set expression may hold, read like
+/// `integer_bounds`: `Some(None)` when it holds no integer, `None` past the
+/// `i64` range. A checker can tell whether a parameter's domain stays in
+/// the integer scope with it (#321).
+pub fn integer_element_bounds(model: &Model, set: &Expr) -> Option<Option<(i128, i128)>> {
+    Arithmetic::new(model, i64::MIN..=i64::MAX)
+        .element_bounds(set)
+        .ok()
+}
+
 pub fn validate(model: &Model, limits: RangeInclusive<i64>) -> Result<(), Error> {
     let check = Arithmetic::new(model, limits);
     if let Some((lo, hi)) = model.scope.ints {

@@ -221,6 +221,19 @@ impl<'a> Universe<'a> {
         universe
     }
 
+    /// The position of a binding in `binding_indices`' order, the last
+    /// parameter varying fastest.
+    fn instance_index(&self, params: &[(String, String)], bound: &BTreeMap<String, Atom>) -> usize {
+        params.iter().fold(0, |index, (param, sort)| {
+            let atom = &bound[param];
+            let position = match self.sorts.get(sort.as_str()) {
+                Some(atoms) => atoms.iter().position(|candidate| candidate == atom),
+                None => (0..self.size(sort)).position(|at| self.atom_at(sort, at) == *atom),
+            };
+            index * self.size(sort) + position.expect("a binding within its sort")
+        })
+    }
+
     fn size(&self, sort: &str) -> usize {
         self.structured
             .get(sort)
@@ -1000,6 +1013,52 @@ fn bind_values(
         .collect()
 }
 
+/// The argument bindings of `action` in a state (#321): a parameter with a
+/// domain ranges over the members of its set, read with the parameters
+/// before it and kept within its sort as its guard keeps them, and any
+/// other over its sort. `None` for a behavior without domains, whose
+/// bindings are the same in every state.
+fn domain_bindings(
+    universe: &Universe<'_>,
+    action: &idealis_syntax::Action,
+    relations: &BTreeMap<&str, Value>,
+) -> Option<Vec<BTreeMap<String, Atom>>> {
+    if action.domains.is_empty() {
+        return None;
+    }
+    let mut partial = vec![BTreeMap::new()];
+    for (param, sort) in &action.params {
+        let mut next = Vec::new();
+        for bound in &partial {
+            let members: Vec<Atom> = match action.domains.get(param) {
+                Some(domain) => {
+                    let scene = Scene {
+                        relations,
+                        after: None,
+                        bound,
+                    };
+                    universe
+                        .expression(domain, &scene)
+                        .into_iter()
+                        .filter_map(|tuple| tuple.into_iter().next())
+                        .filter(|atom| universe.contains(sort, atom))
+                        .collect()
+                }
+                None => (0..universe.size(sort))
+                    .map(|index| universe.atom_at(sort, index))
+                    .collect(),
+            };
+            for atom in members {
+                let mut bound = bound.clone();
+                bound.insert(param.clone(), atom);
+                next.push(bound);
+            }
+        }
+        partial = next;
+    }
+    Some(partial)
+}
+
 /// Every concrete binding, in declaration and domain order.
 fn bindings<'a>(
     universe: &'a Universe<'_>,
@@ -1068,8 +1127,14 @@ impl SearchBudget {
 }
 
 /// Whether every relation has enumerable initial choices or a fixed value.
+/// A parameter whose domain may leave the integer scope is refused (#321),
+/// as by every checker.
 pub fn enumerable(model: &Model) -> Result<(), String> {
-    check_enumerable(model, &Universe::new(model), false)
+    check_enumerable(model, &Universe::new(model), false)?;
+    match crate::parameter_domain_outside_scope(model) {
+        Some(reason) => Err(reason),
+        None => Ok(()),
+    }
 }
 
 /// The most conditions one evaluation of a formula may test (plan 0165).
@@ -1329,7 +1394,7 @@ pub fn analyze_instances_with_budget(
         .ok_or_else(|| format!("no action {action}"))?;
     let universe = Universe::new(model);
     let count = instance_count(&universe, &model.actions[index], max_instances)?;
-    let mut reached = BTreeMap::from([(index, vec![false; count])]);
+    let mut reached = BTreeMap::from([(index, catalogue(&model.actions[index], count))]);
     let report = explore(
         &universe,
         budget,
@@ -1366,10 +1431,20 @@ fn instance_count(
     Ok(count)
 }
 
+/// Whether each argument tuple of `action` was reached, in binding order:
+/// `None` while it was never in the parameters' domains (#321). Without
+/// domains every tuple of the sorts is an instance.
+fn catalogue(action: &idealis_syntax::Action, count: usize) -> Vec<Option<bool>> {
+    let instance = action.domains.is_empty().then_some(false);
+    vec![instance; count]
+}
+
+/// The instances of `action`. A behavior with parameter domains (#321)
+/// lists the tuples that were in its domains in some state searched.
 fn describe_instances(
     universe: &Universe<'_>,
     action: &idealis_syntax::Action,
-    reached: &[bool],
+    reached: &[Option<bool>],
     names: &BTreeMap<u16, String>,
     scope: Outcome,
 ) -> Vec<InstanceReachability> {
@@ -1378,6 +1453,7 @@ fn describe_instances(
     }
     bindings(universe, &action.params)
         .zip(reached.iter().copied())
+        .filter_map(|(bound, reached)| Some((bound, reached?)))
         .map(|(bound, reached)| InstanceReachability {
             call: TraceCommand {
                 action: action.name.clone(),
@@ -1698,7 +1774,7 @@ pub fn update_coverage_with_instances(
             remaining = remaining.checked_sub(count).ok_or_else(|| {
                 format!("the model exceeds the {max_instances} total instance limit")
             })?;
-            reached.insert(index, vec![false; count]);
+            reached.insert(index, catalogue(action, count));
             Ok(index)
         })
         .collect::<Vec<_>>();
@@ -1729,7 +1805,7 @@ fn all_update_coverage<'a>(
     universe: &Universe<'a>,
     branches: &'a BTreeMap<String, Vec<idealis_syntax::UpdateBranch>>,
     budget: SearchBudget,
-    instances: Option<&mut BTreeMap<usize, Vec<bool>>>,
+    instances: Option<&mut BTreeMap<usize, Vec<Option<bool>>>>,
 ) -> Result<(Report, UpdatePaths), String> {
     let model = universe.model;
     let selected = model
@@ -1748,7 +1824,7 @@ fn explore_update_branches<'a>(
     universe: &Universe<'a>,
     selected: impl IntoIterator<Item = (usize, &'a [idealis_syntax::UpdateBranch])>,
     budget: SearchBudget,
-    instances: Option<&mut BTreeMap<usize, Vec<bool>>>,
+    instances: Option<&mut BTreeMap<usize, Vec<Option<bool>>>>,
 ) -> Result<(Report, UpdatePaths), String> {
     let model = universe.model;
     let mut by_action = (0..model.actions.len())
@@ -2175,7 +2251,7 @@ fn explore<'model>(
     budget: SearchBudget,
     initial_candidates: InitialCandidates,
     search: Option<&mut WitnessSearch<'_>>,
-    instances: Option<&mut BTreeMap<usize, Vec<bool>>>,
+    instances: Option<&mut BTreeMap<usize, Vec<Option<bool>>>>,
 ) -> Report {
     explore_within(
         universe,
@@ -2194,7 +2270,7 @@ fn explore_within<'model>(
     budget: SearchBudget,
     initial_candidates: InitialCandidates,
     mut search: Option<&mut WitnessSearch<'_>>,
-    mut instances: Option<&mut BTreeMap<usize, Vec<bool>>>,
+    mut instances: Option<&mut BTreeMap<usize, Vec<Option<bool>>>>,
     steps: Option<usize>,
 ) -> Report {
     let model = universe.model;
@@ -2384,19 +2460,52 @@ fn explore_within<'model>(
             for (action_index, (action, guards)) in
                 model.actions.iter().zip(&guard_plans).enumerate()
             {
-                if !guards.before_binding(universe, &scene) {
-                    continue;
-                }
                 let mut reached = instances
                     .as_deref_mut()
                     .and_then(|calls| calls.get_mut(&action_index));
-                for (instance, indices) in binding_indices(universe, &action.params).enumerate() {
+                if !guards.before_binding(universe, &scene) {
+                    // The tuples of the domains are instances whatever the
+                    // guard says (#321).
+                    if let Some(reached) = &mut reached
+                        && let Some(bound) = domain_bindings(universe, action, &relations)
+                    {
+                        for bound in bound {
+                            reached[universe.instance_index(&action.params, &bound)]
+                                .get_or_insert(false);
+                        }
+                    }
+                    continue;
+                }
+                let track = reached.is_some();
+                let calls: Box<dyn Iterator<Item = (usize, BTreeMap<String, Atom>)>> =
+                    match domain_bindings(universe, action, &relations) {
+                        Some(bound) => Box::new(bound.into_iter().map(|bound| {
+                            let instance = if track {
+                                universe.instance_index(&action.params, &bound)
+                            } else {
+                                0
+                            };
+                            (instance, bound)
+                        })),
+                        None => Box::new(
+                            binding_indices(universe, &action.params)
+                                .enumerate()
+                                .map(|(instance, indices)| {
+                                    (instance, bind_values(universe, &action.params, indices))
+                                }),
+                        ),
+                    };
+                for (instance, bound) in calls {
                     if arguments_left == 0 {
                         stop = Some(StopReason::ArgumentBudget);
                         break 'configurations;
                     }
                     arguments_left -= 1;
-                    let bound = bind_values(universe, &action.params, indices);
+                    // An argument tuple of the domain is an instance even
+                    // when the rest of the guard rejects it (#321).
+                    if let Some(reached) = &mut reached {
+                        reached[instance].get_or_insert(false);
+                    }
                     let scene = Scene {
                         relations: &relations,
                         after: None,
@@ -2431,7 +2540,7 @@ fn explore_within<'model>(
                     enabled[action_index] = true;
                     if let Some(reached) = &mut reached {
                         // The catalogue uses the same binding order.
-                        reached[instance] = true;
+                        reached[instance] = Some(true);
                     }
                     // A state with an integer outside the scope is not
                     // explored: the search is no longer complete (plan 0103).
@@ -2838,12 +2947,16 @@ impl<'a> Machine<'a> {
         self.violated_transition_for(configuration, before, after, Some(action), &bound, |_| true)
     }
 
-    /// Every action instance from a state, in declaration and argument order.
+    /// Every action instance from a state, in declaration and argument
+    /// order. A parameter with a domain ranges over its members in this
+    /// state (#321).
     pub fn steps(&self, configuration: &Snapshot, state: &Snapshot) -> Vec<Step> {
         let relations = self.relations(&configuration.0, &state.0);
         let mut steps = Vec::new();
         for action in &self.model.actions {
-            for bound in bindings(&self.universe, &action.params) {
+            let calls = domain_bindings(&self.universe, action, &relations)
+                .unwrap_or_else(|| bindings(&self.universe, &action.params).collect());
+            for bound in calls {
                 let scene = Scene {
                     relations: &relations,
                     after: None,

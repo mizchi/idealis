@@ -15,5 +15,6 @@
 - [x] 反例の操作列を復元し、コマンドと状態を再生する。ソースの分岐情報を使った到達性検査と観測履歴の比較も扱う。[コマンドの再生](src/reference/input.rs) · [観測履歴](src/reference/history.rs)
 - [x] 手書きの状態・遷移に、モデルの遷移を通さず invariant と transition の式だけを当てる。式が読む関係の欠落、型・scope・多重度の違反、遷移の操作と引数の不一致を invalid にし、読む関係を与えていない他の性質は判定しない（0145）。[例の評価](src/reference/examples.rs) · [試験](tests/examples.rs)
 - [x] 複数の操作を持つ `transition`（選択肢を持つ操作への `on`、#275）は、そのどれかの手だけを判定する。手書きの遷移の操作が一覧にない場合は invalid。[回帰試験](../idealis-check/tests/includes.rs)
+- [x] 引数の集合（#321）は状態ごとに評価し、前の引数を束縛してから次の集合を評価する。引数の型に含まれる要素だけを束縛する。`steps` と `dead-code --instances` はどこかの状態で集合に含まれた組だけを並べる。`parameter_domain_outside_scope` は `scope Int` の外の整数を含みうる集合を報告し、`enumerable` はそのモデルを対応外にする。[検査器の比較](../idealis-check/tests/set_domain.rs)
 
 - [ ] SAT や TLA+ への変換、検査器の選択。[検査と照合](../idealis-check/SUPPORT.md)
