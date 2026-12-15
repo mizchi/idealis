@@ -44,6 +44,8 @@
 ## 制約と根拠
 
 - [x] sig 16・field 32・pred/assert 128、sig scope各8、Int 0〜5 bit、全体64 atom、fieldのtuple空間64とwork予算を検査する。
+- [x] 同じ`and`・`or`・`+`・`&`の連なりは、16項までは今までどおり左結合の木にし、それより長いものは左から右の順を保って半分ずつに分けた木にする。値は結合の仕方に依らないので答えは変わらず、各passの再帰は項の数の対数で済む。短い連なりも組み直すとSATの回路の形が変わり、コーパスの1モデルでCPU時間が1.5倍になったので、短いものは変えない。2000項の連なりを列挙とSATの両方が1 MiBのstackで答える。以前の「1つの式は512 tokenまで」は、11の振る舞いと12の変数を持つモデルの遷移を拒否していた（#303）。それ以外の演算子の連なり（`a - b - c …`）は高さ128を超えると`expression height exceeds 128`で拒否し、64を超えると従来どおり型検査が拒否する。[テスト](tests/wide_expressions.rs)
+- [x] 高さの上限は、構文解析の後に木を高くする変換にも掛ける。`name[a, b, …]`は引数1つごとにbox joinが1段増えるので、引数をその段に数える。`let`の束縛は前の束縛を置換で含むので、置換ごとに高さを測り、同じ束縛を2回使って木が倍々に増える置換は1 sourceで1048576ノードを超えると`let substitution exceeds 1048576 nodes`で拒否する。呼び出し解決の後、fact・pred・fun・assert・commandの木の高さを、呼ぶpred・funの本体を呼び出し位置に足して128までに抑える。型検査も検査済みのpredの深さを呼び出し位置に足すので、名前順に検査されたpredの連なりも高さ64を超えれば拒否する（以前は1 MiBのstackで列挙とSATが溢れた）。[テスト](tests/wide_expressions.rs)
 - [x] no-counterexampleはscope外の証明ではない。no-instance、unknown、エラーを合格に読み替えない。
 
 [README](README.md)、[parser](src/parser.rs)、[公開境界](src/lib.rs)、[固定instance](src/check.rs)を参照。

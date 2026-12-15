@@ -36,12 +36,26 @@ impl Type {
 /// Relations of higher arity are rejected as unsupported.
 const MAX_ARITY: usize = 4;
 
+/// The deepest level type checking walks, the body of each pred or fun
+/// counted at each of its calls, as the backends expand it. Evaluation and
+/// the SAT encoding recurse once per level.
+const MAX_DEPTH: usize = 64;
+
+fn too_deep() -> Error {
+    Error::new(ErrorKind::Resource, "type checking limit")
+}
+
 struct Checker<'a> {
     module: &'a Module,
     globals: BTreeMap<String, Type>,
     visiting: BTreeSet<String>,
     /// Result types of the preds and funs checked so far.
     validated: BTreeMap<String, Type>,
+    /// How many levels below its call each of them reaches, the bodies of
+    /// the preds it calls included.
+    heights: BTreeMap<String, usize>,
+    /// The deepest level the checking reached so far.
+    deepest: usize,
     work: usize,
     /// Set by a quantifier over several columns, which only skolemization
     /// can solve (`skolem`): facts and commands may not keep one.
@@ -106,6 +120,8 @@ pub(crate) fn validate(module: &Module) -> Result<Vec<Command>, Error> {
         globals: BTreeMap::new(),
         visiting: BTreeSet::new(),
         validated: BTreeMap::new(),
+        heights: BTreeMap::new(),
+        deepest: 0,
         work: 0,
         relational: false,
         relational_predicates: BTreeSet::new(),
@@ -452,10 +468,18 @@ impl Checker<'_> {
     }
     fn predicate(&mut self, name: &str, depth: usize) -> Result<Type, Error> {
         if let Some(kind) = self.validated.get(name) {
+            // Both backends expand the body again at this call: it counts
+            // as deep as when it was first checked.
+            let reached = depth + self.heights[name];
+            if reached > MAX_DEPTH {
+                return Err(too_deep());
+            }
+            self.deepest = self.deepest.max(reached);
             self.relational |= self.relational_predicates.contains(name);
             return Ok(kind.clone());
         }
         let outer = std::mem::replace(&mut self.relational, false);
+        let outer_deepest = std::mem::replace(&mut self.deepest, depth);
         let predicate = self
             .module
             .predicates
@@ -476,6 +500,8 @@ impl Checker<'_> {
         }
         self.visiting.remove(name);
         self.validated.insert(name.to_owned(), kind.clone());
+        self.heights.insert(name.to_owned(), self.deepest - depth);
+        self.deepest = self.deepest.max(outer_deepest);
         if self.relational {
             self.relational_predicates.insert(name.to_owned());
         }
@@ -502,9 +528,10 @@ impl Checker<'_> {
         depth: usize,
     ) -> Result<Type, Error> {
         self.work += 1;
-        if depth > 64 || self.work > 100_000 {
-            return Err(Error::new(ErrorKind::Resource, "type checking limit"));
+        if depth > MAX_DEPTH || self.work > 100_000 {
+            return Err(too_deep());
         }
+        self.deepest = self.deepest.max(depth);
         match expression {
             Expr::Name(name) => {
                 if let Some(kind) = locals.get(name).or(self.globals.get(name)) {
