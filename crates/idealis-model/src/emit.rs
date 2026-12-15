@@ -114,8 +114,14 @@ pub fn to_alloy(model: &Model) -> String {
             let var = if relation.var { "var " } else { "" };
             format!("  {var}r_{}: {shape}", relation.name)
         })
+        .chain(
+            chosen_sorts(model)
+                .into_iter()
+                .map(|sort| format!("  o_{sort}: s_{sort} -> s_{sort}")),
+        )
         .collect();
     out.push_str(&format!("one sig World {{\n{}\n}}\n", fields.join(",\n")));
+    out.push_str(&alloy_orders(model));
     let empty = AlloyScope::default();
     let declared = alloy_declarations(model);
     if let Some(declared) = &declared {
@@ -286,6 +292,41 @@ pub fn to_alloy(model: &Model) -> String {
         declared.as_deref().unwrap_or("(no none)"),
         scope.join(", ")
     ));
+    out
+}
+
+/// A strict total order `World.o_T` on the atoms of each sort a `choose`
+/// reads, with the named atoms first in declaration order (#320). The
+/// other atoms of a sig are interchangeable, as they are to every other
+/// checker, so any order of them gives the same verdicts.
+fn alloy_orders(model: &Model) -> String {
+    let mut out = String::new();
+    for sort in chosen_sorts(model) {
+        let order = format!("(World.o_{sort})");
+        out.push_str(&format!(
+            "fact {{ all a, b: s_{sort} | a != b implies (a -> b in {order} or b -> a in {order}) }}\n\
+             fact {{ no ({order} & iden) }}\n\
+             fact {{ {order}.{order} in {order} }}\n"
+        ));
+        let named = model
+            .sig_members
+            .get(sort)
+            .or_else(|| {
+                model
+                    .enums
+                    .iter()
+                    .find(|(name, _)| name == sort)
+                    .map(|(_, members)| members)
+            })
+            .map_or(&[][..], Vec::as_slice);
+        for (index, member) in named.iter().enumerate() {
+            let through: Vec<String> = named[..=index].iter().map(|m| format!("e_{m}")).collect();
+            out.push_str(&format!(
+                "fact {{ e_{member} -> (s_{sort} - ({})) in {order} }}\n",
+                through.join(" + ")
+            ));
+        }
+    }
     out
 }
 
@@ -514,6 +555,12 @@ pub fn alloy_supports(model: &Model) -> Result<(), String> {
     if !model.records.is_empty() {
         return Err("records: no Alloy lowering of value semantics".into());
     }
+    // The emitted orders cover sigs and enums (#320).
+    if let Some(sort) = chosen_sorts(model).into_iter().find(|sort| {
+        model.sort_atoms(sort).is_none() || model.sums.iter().any(|(sum, _)| sum == sort)
+    }) {
+        return Err(format!("choose over {sort} has no Alloy lowering"));
+    }
     let features = collection_features(model, false);
     if features.selection {
         return Err("set selection requires Alloy comprehension, unsupported by ralloy".into());
@@ -568,6 +615,10 @@ fn alloy_unlowered_integers(model: &Model) -> Option<&'static str> {
     fn expression(value: &Expr) -> Option<&'static str> {
         match value {
             Expr::Extremum(..) => Some("max and min have no Alloy lowering"),
+            // Alloy has no evaluation error to report an empty `choose`
+            // (#320), so it lowers only a set a guard shows nonempty.
+            Expr::Choose(_, false, _) => Some(CHOOSE_MAY_BE_EMPTY),
+            Expr::Choose(_, true, inner) => expression(inner),
             Expr::Range(..) => Some("integer ranges have no Alloy lowering"),
             Expr::Name(_) | Expr::None | Expr::Literal(_) | Expr::Variant(_, None) => None,
             Expr::SetLiteral(values)
@@ -672,6 +723,7 @@ fn alloy_assignment(
 }
 
 const VALUES: &str = "alloy_supports rejects models with values";
+const CHOOSE_MAY_BE_EMPTY: &str = "choose from a set not shown nonempty: an empty set is an evaluation error, which Alloy cannot report";
 const SUM_UNSUPPORTED: &str = "sum(x: S | e) has no Alloy lowering";
 
 /// Whether an expression denotes a binary relation.
@@ -715,7 +767,8 @@ fn is_pair(model: &Model, expression: &Expr, scope: &AlloyScope) -> bool {
         | Expr::SetLiteral(_)
         | Expr::Call(..)
         | Expr::Range(..)
-        | Expr::Extremum(..) => false,
+        | Expr::Extremum(..)
+        | Expr::Choose(..) => false,
     }
 }
 
@@ -789,6 +842,12 @@ fn alloy_expression(model: &Model, expression: &Expr, scope: &AlloyScope) -> Str
                 "{{v_{variable}: {domain} | {}}}",
                 alloy_formula(model, predicate, &inner)
             )
+        }
+        // The element no other element of the set precedes in the emitted
+        // order of its sort (#320).
+        Expr::Choose(sort, _, set) => {
+            let set = alloy_as(model, set, scope, false);
+            format!("({set} - ({set}).(World.o_{sort}))")
         }
         Expr::Closure(edges) => format!("^({})", alloy_as(model, edges, scope, true)),
         Expr::Keys(relation) => format!("({}.univ)", alloy_as(model, relation, scope, true)),
@@ -1089,6 +1148,7 @@ fn tla_listed_sorts<'a>(
             | Expr::Variant(_, Some(inner))
             | Expr::Payload(inner, _)
             | Expr::Extremum(_, inner)
+            | Expr::Choose(_, _, inner)
             | Expr::At(_, inner) => expression(model, inner, sorts),
             Expr::Variant(_, None) => {}
         }
@@ -1374,6 +1434,7 @@ fn repeated_expressions(action: &Action) -> Vec<&Expr> {
                 | Expr::Variant(_, Some(inner))
                 | Expr::Payload(inner, _)
                 | Expr::Extremum(_, inner)
+                | Expr::Choose(_, _, inner)
                 | Expr::At(_, inner) => self.expression(inner),
             }
         }
@@ -1477,7 +1538,8 @@ fn repeated_expressions(action: &Action) -> Vec<&Expr> {
             | Expr::Elements(inner)
             | Expr::Variant(_, Some(inner))
             | Expr::Payload(inner, _)
-            | Expr::Extremum(_, inner) => free(inner, bound, out),
+            | Expr::Extremum(_, inner)
+            | Expr::Choose(_, _, inner) => free(inner, bound, out),
         }
     }
     let mut walk = Walk::default();
@@ -1858,7 +1920,14 @@ impl Tla<'_> {
                 }
                 continue;
             }
-            steps.push(self.some_arguments(action, head));
+            // TLC tries the elements of a set in its own order, which for
+            // strings is the order of the names. A step that fails to
+            // evaluate stops the search, so for an action that chooses,
+            // the arguments go in sig order, as the reference evaluator
+            // tries them: both then generate the same states before the
+            // failure (#320).
+            let ordered = reads_choose(action);
+            steps.push(self.some_arguments(action, head, ordered));
         }
         steps.push(format!("UNCHANGED <<{}>>", variables.join(", ")));
         // Only a state within the var multiplicities steps; checks look at
@@ -1971,7 +2040,7 @@ impl Tla<'_> {
                             } else {
                                 format!("a_{}({})", action.name, args.join(", "))
                             };
-                            self.some_arguments(action, choice)
+                            self.some_arguments(action, choice, false)
                         })
                         .collect();
                     out.push_str(&format!(
@@ -2000,7 +2069,7 @@ impl Tla<'_> {
                     }
                     spec.push_str(&format!(" /\\ {rule}"));
                 } else {
-                    choice = self.some_arguments(action, choice);
+                    choice = self.some_arguments(action, choice, false);
                     out.push_str(&format!("Fair_{} == {valid} /\\ {choice}\n", action.name));
                     spec.push_str(&format!(" /\\ {fair}_{state}(Fair_{})", action.name));
                 }
@@ -2106,8 +2175,14 @@ impl Tla<'_> {
                     // arguments, whatever its update does. `Next`'s own
                     // stuttering step keeps TLC's deadlock check from
                     // answering this, so it is an invariant.
+                    // The `unless` condition comes last: TLC reads a
+                    // disjunction from the left, so it evaluates the
+                    // condition only in a state where no behavior is
+                    // enabled, as the reference evaluator does. Read in
+                    // every state, a `choose` in it could fail where the
+                    // reference never looks (#320).
                     CheckKind::Deadlock => {
-                        let mut enabled = vec![formula];
+                        let mut enabled = Vec::new();
                         for action in &self.model.actions {
                             let scope: BTreeMap<String, String> = action
                                 .params
@@ -2124,8 +2199,9 @@ impl Tla<'_> {
                             } else {
                                 format!("({})", guards.join(" /\\ "))
                             };
-                            enabled.push(self.some_arguments(action, guard));
+                            enabled.push(self.some_arguments(action, guard, false));
                         }
+                        enabled.push(formula);
                         format!("({valid} => ({}))", enabled.join(" \\/ "))
                     }
                 };
@@ -2201,8 +2277,9 @@ impl Tla<'_> {
         observes_step: bool,
     ) -> Vec<String> {
         let mut body = Vec::new();
-        // A guard may establish that a value read by a later expression exists.
-        let guards_first = action.guards.iter().any(tests_presence);
+        // A guard may establish that a value read by a later expression
+        // exists, or protect a `choose` from an empty set (#320).
+        let guards_first = action.guards.iter().any(tests_presence) || reads_choose(action);
         if guards_first {
             body.extend(action.guards.iter().map(|guard| self.formula(guard, scope)));
         }
@@ -2314,11 +2391,14 @@ impl Tla<'_> {
                     .next_power_of_two()
                     .trailing_zeros();
                 for step in 1..=doublings {
-                    let previous = format!("rows{id}_{}", step - 1);
-                    let joined = compose(&previous, &previous, self.next());
-                    definitions.push_str(&format!(
-                        "\n  rows{id}_{step} == {previous} \\cup ({joined})"
-                    ));
+                    let level = format!("level{id}_{step}");
+                    let joined = compose(&level, &level, self.next());
+                    let next = once(
+                        &format!("rows{id}_{}", step - 1),
+                        &level,
+                        &format!("{level} \\cup ({joined})"),
+                    );
+                    definitions.push_str(&format!("\n  rows{id}_{step} == {next}"));
                 }
                 (
                     format!("{definitions}\n  IN rows{id}_{doublings})"),
@@ -2341,10 +2421,15 @@ impl Tla<'_> {
                     format!("(LET roots{id}_0 == {roots}\n  edges{id} == {edges}");
                 let bound = atom_count(self.model);
                 for step in 1..=bound {
-                    let prev = step - 1;
-                    definitions.push_str(&format!(
-                        "\n  roots{id}_{step} == roots{id}_{prev} \\cup {{edge{id}[2] : edge{id} \\in {{pair{id} \\in edges{id} : pair{id}[1] \\in roots{id}_{prev}}}}}"
-                    ));
+                    let level = format!("level{id}_{step}");
+                    let next = once(
+                        &format!("roots{id}_{}", step - 1),
+                        &level,
+                        &format!(
+                            "{level} \\cup {{edge{id}[2] : edge{id} \\in {{pair{id} \\in edges{id} : pair{id}[1] \\in {level}}}}}"
+                        ),
+                    );
+                    definitions.push_str(&format!("\n  roots{id}_{step} == {next}"));
                 }
                 (
                     format!("{definitions}\n  IN roots{id}_{bound})"),
@@ -2494,6 +2579,35 @@ impl Tla<'_> {
                     format!(
                         "(LET set{id} == {set} IN {{m{id} \\in set{id} : \\A w{id} \\in set{id} : w{id} {order} m{id}}})"
                     ),
+                    Arity::Set,
+                )
+            }
+            // TLC's CHOOSE picks a fixed element, not the least, so the
+            // predicate leaves only the least (#320): the least integer, or
+            // the atom at the least position of the sort's order. An empty
+            // set leaves nothing to choose, which TLC reports as an error.
+            Expr::Choose(sort, _, set) => {
+                let id = self.next();
+                let (set, _) = self.expression(set, scope);
+                let (definitions, chosen) = if self.model.is_integer_sort(sort) {
+                    (
+                        String::new(),
+                        format!(
+                            "CHOOSE c{id} \\in set{id} : \\A w{id} \\in set{id} : c{id} <= w{id}"
+                        ),
+                    )
+                } else {
+                    let order = self.atom_order(sort);
+                    let last = order.len();
+                    (
+                        format!("\n  order{id} == <<{}>>", order.join(", ")),
+                        format!(
+                            "order{id}[CHOOSE i{id} \\in 1..{last} : order{id}[i{id}] \\in set{id} /\\ \\A j{id} \\in 1..{last} : j{id} < i{id} => order{id}[j{id}] \\notin set{id}]"
+                        ),
+                    )
+                };
+                (
+                    format!("(LET set{id} == {set}{definitions}\n  IN {{{chosen}}})"),
                     Arity::Set,
                 )
             }
@@ -2700,6 +2814,22 @@ impl Tla<'_> {
             }
         }
     }
+    /// The TLA+ values of a sort's atoms in `sort_atoms` order, which
+    /// `choose` follows (#320).
+    fn atom_order(&self, sort: &str) -> Vec<String> {
+        self.model
+            .sort_atoms(sort)
+            .expect("the checker admits choose over atoms or integers")
+            .into_iter()
+            .map(|atom| match atom {
+                idealis_syntax::AtomName::Sig(sig, index) => {
+                    format!("\"{}\"", self.model.sig_atom_names(&sig)[index])
+                }
+                idealis_syntax::AtomName::Member(name, member) => format!("\"{name}.{member}\""),
+            })
+            .collect()
+    }
+
     /// The set a binder ranges over without a bounding expression: a sort,
     /// or the scope's integers for `Int` and `Nat`.
     /// `\\E p_x \\in S : body` over each parameter, the first outermost. `S`
@@ -2707,24 +2837,42 @@ impl Tla<'_> {
     /// parameters before it (#321), or else its sort. A parameter that
     /// `(*)` fairness ranges over keeps its sort: that formula is temporal,
     /// and the guard already disables the other values.
-    fn some_arguments(&mut self, action: &Action, body: String) -> String {
+    /// `\\E` over each parameter's domain (#321). With `ordered`, a
+    /// parameter of an atom sort goes through the atoms in sig order (#320);
+    /// a domain then filters them.
+    fn some_arguments(&mut self, action: &Action, body: String, ordered: bool) -> String {
         let mut scope = BTreeMap::new();
         let mut sets = Vec::new();
         for (param, sort) in &action.params {
-            sets.push(match action.domains.get(param) {
-                Some(domain) => format!("({})", self.expression(domain, &scope).0),
-                None => format!("s_{sort}"),
-            });
+            let domain = action
+                .domains
+                .get(param)
+                .map(|domain| format!("({})", self.expression(domain, &scope).0));
+            let order =
+                (ordered && self.model.sort_atoms(sort).is_some()).then(|| self.atom_order(sort));
+            sets.push((domain, order, sort.clone()));
             scope.insert(param.clone(), format!("{{p_{param}}}"));
         }
-        action
-            .params
-            .iter()
-            .zip(sets)
-            .rev()
-            .fold(body, |body, ((param, _), set)| {
-                format!("(\\E p_{param} \\in {set} : {body})")
-            })
+        action.params.iter().zip(sets).rev().fold(
+            body,
+            |body, ((param, _), (domain, order, sort))| match order {
+                Some(order) => {
+                    let body = match domain {
+                        Some(domain) => format!("(p_{param} \\in {domain} /\\ {body})"),
+                        None => body,
+                    };
+                    format!(
+                        "(\\E i_{param} \\in 1..{} : LET p_{param} == <<{}>>[i_{param}] IN {body})",
+                        order.len(),
+                        order.join(", ")
+                    )
+                }
+                None => {
+                    let set = domain.unwrap_or_else(|| format!("s_{sort}"));
+                    format!("(\\E p_{param} \\in {set} : {body})")
+                }
+            },
+        )
     }
     fn sort_set(&self, sort: &str) -> String {
         if sort == NAT {
@@ -2856,6 +3004,16 @@ fn compose(left: &str, right: &str, id: usize) -> String {
     )
 }
 
+/// `body` with `name` bound to the value of the set `previous`, which is
+/// evaluated once. A LET definition that reads the previous level by name
+/// would be evaluated at every reference: rtlc keeps no value of a LET
+/// without arguments or captures that reads the state (plan 0136, candidate
+/// 9), so a fixpoint level reading it once per element costs work
+/// exponential in the number of levels (issue #287).
+fn once(previous: &str, name: &str, body: &str) -> String {
+    format!("UNION {{{body} : {name} \\in {{{previous}}}}}")
+}
+
 /// Cartesian product expressed as nested one-binder maps and flattened with UNION.
 fn product(left: &str, right: &str, id: usize) -> String {
     pairwise(&format!("<<x{id}, y{id}>>"), left, right, id)
@@ -2864,6 +3022,135 @@ fn product(left: &str, right: &str, id: usize) -> String {
 /// `{f(x, y) : x \in left, y \in right}` with one binder per map.
 fn pairwise(element: &str, left: &str, right: &str, id: usize) -> String {
     format!("UNION {{{{{element} : y{id} \\in {right}}} : x{id} \\in {left}}}")
+}
+
+/// Whether an action's updates or guards contain a `choose` (#320).
+fn reads_choose(action: &Action) -> bool {
+    let mut sorts = Vec::new();
+    for guard in &action.guards {
+        formula_choices(guard, &mut sorts);
+    }
+    for (_, value) in &action.assignments {
+        expression_choices(value, &mut sorts);
+    }
+    !sorts.is_empty()
+}
+
+/// The sort of every `choose` in a formula (#320).
+fn formula_choices<'a>(value: &'a Formula, out: &mut Vec<&'a str>) {
+    match value {
+        Formula::Compare(_, left, right) => {
+            expression_choices(left, out);
+            expression_choices(right, out);
+        }
+        Formula::Ints(_, left, right) => {
+            for side in [left, right] {
+                match side {
+                    Int::Count(value) | Int::Value(value) | Int::LocatedValue(value, _) => {
+                        expression_choices(value, out)
+                    }
+                    Int::Literal(_) => {}
+                }
+            }
+        }
+        Formula::Mult(_, value) | Formula::Empty(value) | Formula::HasTag(value, _) => {
+            expression_choices(value, out)
+        }
+        Formula::Not(inner) => formula_choices(inner, out),
+        Formula::And(parts) => parts.iter().for_each(|part| formula_choices(part, out)),
+        Formula::Or(left, right) | Formula::Implies(left, right) => {
+            formula_choices(left, out);
+            formula_choices(right, out);
+        }
+        Formula::Quantified(_, _, _, domain, body) => {
+            if let Some(domain) = domain {
+                expression_choices(domain, out);
+            }
+            formula_choices(body, out);
+        }
+    }
+}
+
+/// The sort of every `choose` in an expression (#320).
+fn expression_choices<'a>(value: &'a Expr, out: &mut Vec<&'a str>) {
+    match value {
+        Expr::Choose(sort, _, inner) => {
+            out.push(sort);
+            expression_choices(inner, out);
+        }
+        Expr::Name(_) | Expr::None | Expr::Literal(_) | Expr::Variant(_, None) => {}
+        Expr::SetLiteral(values)
+        | Expr::Record(_, values)
+        | Expr::Sequence(_, values)
+        | Expr::Call(_, values) => values
+            .iter()
+            .for_each(|value| expression_choices(value, out)),
+        Expr::If(condition, yes, no) => {
+            formula_choices(condition, out);
+            expression_choices(yes, out);
+            expression_choices(no, out);
+        }
+        Expr::Select(_, _, domain, predicate) => {
+            if let Some(domain) = domain {
+                expression_choices(domain, out);
+            }
+            formula_choices(predicate, out);
+        }
+        Expr::Sum(_, _, left, right)
+        | Expr::Binary(_, left, right)
+        | Expr::Arith(_, left, right)
+        | Expr::Range(left, right)
+        | Expr::Append(left, right)
+        | Expr::Take(left, right)
+        | Expr::RemoveAt(left, right)
+        | Expr::RemoveAll(left, right)
+        | Expr::ReachableFrom(left, right)
+        | Expr::Index(left, right) => {
+            expression_choices(left, out);
+            expression_choices(right, out);
+        }
+        Expr::Count(inner)
+        | Expr::Extremum(_, inner)
+        | Expr::Field(inner, _)
+        | Expr::Tail(inner)
+        | Expr::Keys(inner)
+        | Expr::Closure(inner)
+        | Expr::Length(inner)
+        | Expr::Elements(inner)
+        | Expr::Variant(_, Some(inner))
+        | Expr::Payload(inner, _)
+        | Expr::At(_, inner) => expression_choices(inner, out),
+    }
+}
+
+/// The sorts the model's `choose` expressions order, each once (#320).
+fn chosen_sorts(model: &Model) -> std::collections::BTreeSet<&str> {
+    let mut sorts = Vec::new();
+    for value in model
+        .facts
+        .iter()
+        .chain(&model.init)
+        .chain(model.checks.iter().map(|check| &check.formula))
+        .chain(model.transitions.iter().map(|check| &check.formula))
+        .chain(
+            model
+                .temporal
+                .iter()
+                .flat_map(|check| std::iter::once(&check.formula).chain(&check.trigger)),
+        )
+        .chain(model.actions.iter().flat_map(|action| &action.guards))
+    {
+        formula_choices(value, &mut sorts);
+    }
+    for (_, value) in model
+        .actions
+        .iter()
+        .flat_map(|action| &action.assignments)
+        .chain(&model.derivations)
+    {
+        expression_choices(value, &mut sorts);
+    }
+    sorts.into_iter().collect()
 }
 
 fn tests_presence(formula: &Formula) -> bool {

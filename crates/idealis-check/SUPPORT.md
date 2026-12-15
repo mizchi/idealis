@@ -29,6 +29,7 @@
 - [x] SAT の到達性検査は、到達条件を満たす経路がないとき、同じ経路長と残予算で初期状態の有無を確認する。`empty`、`unreachable`、予算切れの `unknown` を区別する。[検査器間の回帰試験](tests/registry.rs)
 - [x] SAT の `violated`・`reachable` は、Alloy の反例で性質が初めて破れる（満たされる）状態までの遷移の数を `depth` に、そこまでの操作と引数を `trace`（`witness` と同じ `config`・`initial`・`commands`・`finalState`）に付ける。各手の操作と引数は、参照評価器の手のうち次の状態が一致するものから選び、変化のない手は除く。読み戻せない手があれば `trace.undecoded` にその手を書き、空の経路にしない。反例は最短とは限らないので、深さは `steps` 以下で、完全な探索の最短の深さ以上。合成のモデルの操作名は他の検査器と同じ平坦化した名前（#300）。[回帰試験](tests/sat_trace.rs)
 - [x] SAT に渡す Alloy の宣言数を事前に確認し、上限を超える場合は種類・件数・上限を対応外の理由として返す。型検査や探索のほかの制約はそれぞれの経路で報告する。[境界の回帰試験](tests/registry.rs)
+- [x] SAT は振る舞いと変数の数に比例して長くなる遷移の式も検査する。60 の振る舞いを持つモデルで参照評価器と同じ判定を返す（#303）。[回帰試験](tests/sat_wide_models.rs)
 - [x] 答え: 成り立つ・破れる・到達できる・到達できない・空・未確定・エラーと範囲、破れる・到達できるときの深さ（SAT は自分の反例の深さ、ほかは最短の深さ）。boundedの成り立つ・到達できない、予算切れ、エラーをcompleteの答えとして扱わない（0101）。
 - [x] 選び方: `auto`はcompleteで答える最初の検査器、名前の指定、`all`は全検査器と食い違いの報告。boundedの否定の答えは、boundより深い反例とは食い違わない（0101、boundは遷移の数: #284）。
 - [x] `check_with` は Rust ホストが渡した検査器を使い、宣言した探索範囲と問いの種類を照合する。有界探索の答えは各検査器の範囲で比較する。[回帰試験](tests/checker_registry.rs)
@@ -59,6 +60,8 @@
 - [x] 範囲 `lo..hi` は IR の `range`（`low`・`high`）、`max`・`min` は `max`・`min`（`of`）に運び、単項の `-e` は `sub` になる。範囲・単項の `-`・`max` で書いたモデルと、比較・`0 - k`・量化したガードで書いたモデルで、参照評価器・明示検査器・rprob の判定・網羅度・深さが一致する。`scope Int` を超えうる範囲も、`in`・`not in` の右辺なら3つの検査器が比較の形と同じ判定を返す（#267）。[回帰試験](tests/int_ranges.rs)
 - [x] 範囲の sort `sig Month = 1..maxMonth` は IR の任意フィールド `ranges`（`name`・`low`・`high`）に運び、読み戻した型検査で端の固定を求め直す。端を `config` で 2 と 3 に固定したモデルと `enum` と `rel index` で書いたモデルで、参照評価器・明示検査器・rprob の判定・網羅度・深さが一致し、SAT は整数の理由で対応外を返す。反例と JSON Schema は範囲の atom を整数で書き、二項関係のキーは整数の10進表記。Rust・TypeScript・Go・MoonBit のバインディング生成は `range sort Month: … bindings have no type for integer atoms yet` で拒否する。`explain` は範囲の外の値を `Month = 1..maxMonth` の範囲の外として説明する（#271）。[回帰試験](tests/range_sorts.rs)
 - [x] 範囲 `lo..hi` は IR の `range`（`low`・`high`）、`max`・`min` は `max`・`min`（`of`）に運び、単項の `-e` は `sub` になる。範囲・単項の `-`・`max` で書いたモデルと、比較・`0 - k`・量化したガードで書いたモデルで、参照評価器・明示検査器・rprob の判定・網羅度・深さが一致する。`scope Int` を超えうる範囲も、`in`・`not in` の右辺なら3つの検査器が比較の形と同じ判定を返す。引数を取る `derive` の引数が範囲や `max` の中に入っても、呼び出しを書き下したモデルと判定が一致する（#267）。[回帰試験](tests/int_ranges.rs)
+- [x] `choose` を IR の `choose`（`of`）に運び、読み戻した型検査で要素の sort と空でないかを求め直す。空集合の `choose` は `--checker all` で `error`、`witness` で `error`、`dead-code`・`coverage` で `evaluation_error` の診断になり、`explain` と `pbt-cases` は中断を報告する。再現モデルで参照評価器と explicit が同じ要素を選び、ガードで空でない集合では4つの検査器が一致する（#320）。[回帰試験](tests/choose.rs)
+- [x] 評価エラーの `error` には `evaluation_error` の診断を付け、完全な探索の確定した判定と並んだら不一致とする。`checker-verify` は評価できない反例や lasso を拒み、`observation-pair` は `error` を返す（#320）。[回帰試験](tests/choose.rs)
 - [x] `select` の変数・型・述語を IR に運び、参照検査器と明示検査器の到達判定を照合する。ralloy の集合内包は対応外として報告する。[回帰試験](tests/ir.rs)
 - [x] `without_keys` を IR に運び、キーが値を共有する場合と削除対象が存在しない場合を参照・明示・SAT の各検査器で照合する。[回帰試験](tests/ir.rs)
 - [x] `closure` を IR の式のタグとして往復し、二項関係として型検査する。[IR の往復テスト](tests/ir.rs)

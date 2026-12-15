@@ -1,0 +1,12 @@
+FetchAddsOnlyTheChosenRow	status=complete states=2432 work=7891348	search=744.709792ms
+  Init	attempts=1 enabled=1 work=2125
+  Init	attempts=1 enabled=0 work=1
+  a_plan	attempts=2432 enabled=1152 work=3254146
+  a_fetch	attempts=2432 enabled=224 work=356864
+  a_disconnect	attempts=2432 enabled=848 work=724723
+  a_reconnect	attempts=2432 enabled=848 work=701152
+  a_expire	attempts=2432 enabled=1584 work=1693232
+  a_publish	attempts=2432 enabled=128 work=148417
+  Next	attempts=2432 enabled=2432 work=943424
+  Next	attempts=2432 enabled=0 work=67264
+  unattributed=0

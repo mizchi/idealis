@@ -339,6 +339,13 @@ fn recover_scope_exit(model: &Model, witness: &mut Witness) -> Result<(), Unsupp
             last.action
         )));
     };
+    // rprob lowers only a `choose` from a set shown nonempty, so the
+    // replay should evaluate; a failure is not the model's path (#320).
+    if let Some(message) = runtime.evaluation_error() {
+        return Err(Unsupported::new(format!(
+            "rprob scope witness failed to evaluate in replay: {message}"
+        )));
+    }
     witness.final_state = runtime.state_data(&outside);
     Ok(())
 }
