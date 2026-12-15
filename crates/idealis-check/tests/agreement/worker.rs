@@ -260,6 +260,25 @@ fn replay(
     )
 }
 
+/// A replay that breaks the `Replay` rule: one that fails, and for SAT,
+/// whose answer carries its own path, any that is not verified (issue
+/// #300). The other checkers' witnesses come from separate searches, which
+/// may stop at their own budget.
+fn replay_violation(checker: &str, outcome: &ReplayOutcome) -> Option<Violation> {
+    let detail = match outcome {
+        ReplayOutcome::Failed(reason) => reason.clone(),
+        ReplayOutcome::Unverified(reason) if checker == "sat" => format!("unverified: {reason}"),
+        ReplayOutcome::Unavailable(reason) if checker == "sat" => format!("unavailable: {reason}"),
+        _ => return None,
+    };
+    Some(Violation {
+        rule: Rule::Replay,
+        checker: checker.to_owned(),
+        other: None,
+        detail,
+    })
+}
+
 /// Every answer, replay and broken rule for one question.
 pub fn question(
     model: &idealis_model::Model,
@@ -288,14 +307,7 @@ pub fn question(
                 ReplayOutcome::Failed(format!("panic: {message}"))
             }
         };
-        if let ReplayOutcome::Failed(reason) = &outcome {
-            violations.push(Violation {
-                rule: Rule::Replay,
-                checker: answer.checker.clone(),
-                other: None,
-                detail: reason.clone(),
-            });
-        }
+        violations.extend(replay_violation(&answer.checker, &outcome));
         replays.push(Replay {
             checker: answer.checker.clone(),
             outcome,
@@ -335,4 +347,28 @@ pub fn corpus_models(path: &str) -> Result<Vec<(String, idealis_model::Model)>, 
         }
     }
     Ok(models)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_sat_witness_that_is_not_verified_is_a_replay_violation() {
+        // SUPPORT.md: SAT's own path must replay (issue #300).
+        for outcome in [
+            ReplayOutcome::Unverified("work".into()),
+            ReplayOutcome::Unavailable("request: no question".into()),
+            ReplayOutcome::Failed("guard is false".into()),
+        ] {
+            let found = replay_violation("sat", &outcome);
+            assert_eq!(found.map(|v| v.rule), Some(Rule::Replay), "{outcome:?}");
+        }
+        assert!(replay_violation("sat", &ReplayOutcome::Verified).is_none());
+        // The other checkers' witness searches may stop at their budget.
+        assert!(replay_violation("rprob", &ReplayOutcome::Unverified("work".into())).is_none());
+        assert!(
+            replay_violation("explicit", &ReplayOutcome::Unavailable("no trace".into())).is_none()
+        );
+    }
 }

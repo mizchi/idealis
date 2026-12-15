@@ -76,6 +76,9 @@ pub enum Rule {
     /// complete search's shortest witness (issue #300). A SAT instance need
     /// not be the shortest, so a deeper one is no contradiction.
     BoundedDepth,
+    /// An answer `check_with` replaced with an error because it contradicts
+    /// the checker's declaration or the question (review of #302).
+    InvalidAnswer,
     /// A checker panicked.
     Panic,
     /// A counterexample does not replay in the reference checker.
@@ -120,6 +123,19 @@ pub fn violations(replies: &[Reply], deadlock: bool) -> Vec<Violation> {
                 checker: reply.checker.clone(),
                 other: None,
                 detail: format!("{:?} bounded steps {steps}", reply.verdict),
+            });
+        }
+        if reply.verdict == Verdict::Error
+            && reply
+                .detail
+                .as_deref()
+                .is_some_and(|detail| idealis_check::INVALID_ANSWERS.contains(&detail))
+        {
+            found.push(Violation {
+                rule: Rule::InvalidAnswer,
+                checker: reply.checker.clone(),
+                other: None,
+                detail: reply.detail.clone().unwrap_or_default(),
             });
         }
         if reply.verdict == Verdict::Panic {
@@ -312,6 +328,18 @@ mod tests {
         );
         let beyond = [reply("sat", Reachable, Bounded(2), Some(3))];
         assert_eq!(rules(&beyond), [Rule::BoundedDepth]);
+    }
+
+    #[test]
+    fn an_answer_that_fails_validation_is_a_violation() {
+        // Review of #302: SAT's witness beyond its bound became an error
+        // that no rule counted.
+        let mut invalid = reply("sat", Error, Bounded(2), None);
+        invalid.detail = Some("witness depth lies outside the declared coverage".into());
+        assert_eq!(rules(&[invalid]), [Rule::InvalidAnswer]);
+        let mut failed = reply("sat", Error, Bounded(2), None);
+        failed.detail = Some("Resource: expression exceeds 512 tokens".into());
+        assert!(rules(&[failed]).is_empty());
     }
 
     #[test]

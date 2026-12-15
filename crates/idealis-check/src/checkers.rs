@@ -549,7 +549,13 @@ impl Checker for Sat {
                     .map(|(_, members)| 1 + members.len())
                     .sum::<usize>(),
             fields: model.relations.len(),
-            predicates_and_assertions: model.actions.len(),
+            // A pred per behavior, and one per transition property's step.
+            predicates_and_assertions: model.actions.len()
+                + if emit_transitions {
+                    model.transitions.len()
+                } else {
+                    0
+                },
             commands: 1
                 + model
                     .checks

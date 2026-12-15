@@ -403,6 +403,16 @@ pub fn check_with(
     })
 }
 
+/// The details of an `error` that `check_with` puts in place of an answer
+/// that contradicts the checker's declaration or the question: a checker
+/// bug, unlike an error the checker reports itself.
+pub const INVALID_ANSWERS: [&str; 4] = [
+    "answer identifies a different checker or question",
+    "answer coverage differs from declared support",
+    "answer verdict does not fit the question",
+    "witness depth lies outside the declared coverage",
+];
+
 fn validate_answer(
     model: &idealis_model::Model,
     checker: &dyn Checker,
@@ -419,20 +429,20 @@ fn validate_answer(
             .steps
             .is_some_and(|steps| answer.coverage == Coverage::Bounded { steps });
     let problem = if answer.question != question.name || answer.checker != checker.name() {
-        "answer identifies a different checker or question"
+        INVALID_ANSWERS[0]
     } else if answer.coverage != coverage && !fallback {
-        "answer coverage differs from declared support"
+        INVALID_ANSWERS[1]
     } else if match answer.verdict {
         Verdict::Reachable | Verdict::Unreachable => question.kind != Kind::Reachable,
         Verdict::Holds | Verdict::Violated => question.kind == Kind::Reachable,
         _ => false,
     } {
-        "answer verdict does not fit the question"
+        INVALID_ANSWERS[2]
     } else if let Coverage::Bounded { steps } = answer.coverage
         && matches!(answer.verdict, Verdict::Reachable | Verdict::Violated)
         && answer.depth.is_some_and(|depth| depth > steps)
     {
-        "witness depth lies outside the declared coverage"
+        INVALID_ANSWERS[3]
     } else {
         return answer;
     };

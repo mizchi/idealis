@@ -4,7 +4,8 @@
 //! Alloy: every relation is a field of `one sig World`; `init` and facts
 //! hold in the first state; each action is a pred whose unassigned vars are
 //! unchanged; every step is an action or a stutter. Invariants are
-//! `check { always f }`, reachability is `run { eventually f }`.
+//! `check { always f }`, reachability is `run { eventually f }`, and a
+//! transition property is checked on each of the first `steps` steps.
 //!
 //! TLA+: atoms are strings, sets are sets and binary relations are sets of
 //! pairs. Static relations are variables initialized from a fixed fact or
@@ -248,8 +249,18 @@ pub fn to_alloy(model: &Model) -> String {
     let action_steps = &steps[..model.actions.len()];
     for check in model.transitions.iter().filter(|_| emit_transitions) {
         let formula = alloy_transition(model, check, declared.as_deref(), action_steps);
+        // Not `always`: an Alloy trace is a lasso, and `always` also judges
+        // the step from its last state back into the loop, which is not one
+        // of the `steps` transitions (review of #302). Each of the first
+        // `steps` positions judges its own step; the pred keeps the command
+        // under ralloy's 512-token limit for an expression.
+        let step = alloy_transition_pred(&check.name);
+        out.push_str(&format!("pred {step} {{ {formula} }}\n"));
+        let within = (1..alloy_steps(model)).fold(step.clone(), |later, _| {
+            format!("{step} and after {{ {later} }}")
+        });
         out.push_str(&format!(
-            "{}: check {{ always {{ {formula} }} }} for {}\n",
+            "{}: check {{ {within} }} for {}\n",
             alloy_label(&check.name),
             scope.join(", ")
         ));
@@ -261,6 +272,11 @@ pub fn to_alloy(model: &Model) -> String {
         scope.join(", ")
     ));
     out
+}
+
+/// The Alloy pred of a transition property's step.
+fn alloy_transition_pred(check: &str) -> String {
+    format!("t_{check}")
 }
 
 fn alloy_action_scope(action: &Action) -> AlloyScope {

@@ -109,19 +109,22 @@ pub fn sat_trace(
     let mut state = initial.clone();
     let mut commands = Vec::new();
     let mut found = met(&state);
-    // Each position once; the last one is followed by the loop's start.
-    for position in 0..states.len() {
+    // Only a transition property needs the behavior that makes a step; the
+    // other questions judge the state, which every matching behavior
+    // reaches alike.
+    let judges_steps = question.kind == Kind::Transition;
+    // The steps between the instance's states. The step from the last state
+    // back into the lasso's loop is not one of the `steps` transitions.
+    for position in 0..states.len().saturating_sub(1) {
         if found {
             break;
         }
-        let next = if position + 1 < states.len() {
-            position + 1
-        } else if let Some(back) = instance.back {
-            back
-        } else {
-            break;
-        };
+        let next = position + 1;
         let wanted = &states[next];
+        let unchanged = values(&state) == *wanted;
+        if unchanged && !judges_steps {
+            continue;
+        }
         let mut matched: Option<(Value, Snapshot, bool)> = None;
         for (action, args) in &candidates {
             let Some(bound) = runtime.read_command(action, |param, _| {
@@ -149,11 +152,10 @@ pub fn sat_trace(
             if ends || matched.is_none() {
                 matched = Some((command(action, args), after, ends));
             }
-            if ends {
+            if ends || !judges_steps {
                 break;
             }
         }
-        let unchanged = values(&state) == *wanted;
         match matched {
             Some((step, after, ends)) if ends || !unchanged => {
                 commands.push(step);
