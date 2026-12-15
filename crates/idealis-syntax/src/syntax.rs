@@ -1382,6 +1382,9 @@ struct Locations {
     binders: Vec<BinderSite>,
     /// Token positions of the names read as expressions.
     reads: Vec<usize>,
+    /// Token positions right of a `.` join, where a name may also be a
+    /// record field. The second `.` of a range `lo..hi` is not one.
+    joined: Vec<usize>,
     /// `transition … on b` (#227): the token range that reads b's
     /// parameters.
     on_scopes: Vec<(String, std::ops::Range<usize>)>,
@@ -3327,7 +3330,11 @@ impl Parser {
         // found by the generated models).
         if self.peek() == "(" {
             let start = (self.position, self.depth, self.nodes);
-            let recorded = (self.locations.binders.len(), self.locations.reads.len());
+            let recorded = (
+                self.locations.binders.len(),
+                self.locations.reads.len(),
+                self.locations.joined.len(),
+            );
             self.position += 1;
             let formula = self.formula().and_then(|formula| {
                 self.expect(")")?;
@@ -3346,6 +3353,7 @@ impl Parser {
                     (self.position, self.depth, self.nodes) = start;
                     self.locations.binders.truncate(recorded.0);
                     self.locations.reads.truncate(recorded.1);
+                    self.locations.joined.truncate(recorded.2);
                 }
             }
         }
@@ -3835,6 +3843,9 @@ impl Parser {
                 break;
             }
             self.position += 1;
+            if matches!(operator, SetOp::Join) {
+                self.locations.joined.push(self.position);
+            }
             length += 1;
             Self::chain(length)?;
             if let (Some(locations), Some(first_branch)) = (locations.as_deref_mut(), first_branch)
@@ -5635,6 +5646,7 @@ pub(crate) fn binders(source: &str) -> Result<Vec<Binder>, ParseDiagnostic> {
         .flat_map(|record| record.fields.iter().map(|(field, _)| field.as_str()))
         .collect();
     let reads: BTreeSet<usize> = locations.reads.iter().copied().collect();
+    let joined: BTreeSet<usize> = locations.joined.iter().copied().collect();
     Ok(locations
         .binders
         .iter()
@@ -5653,12 +5665,9 @@ pub(crate) fn binders(source: &str) -> Result<Vec<Binder>, ParseDiagnostic> {
                 .collect();
             reads.sort_unstable();
             reads.dedup();
-            let (ambiguous, uses): (Vec<usize>, Vec<usize>) =
-                reads.into_iter().partition(|&read| {
-                    read > 0
-                        && parser.tokens[read - 1] == "."
-                        && fields.contains(binder.name.as_str())
-                });
+            let (ambiguous, uses): (Vec<usize>, Vec<usize>) = reads
+                .into_iter()
+                .partition(|read| joined.contains(read) && fields.contains(binder.name.as_str()));
             let offsets =
                 |reads: Vec<usize>| reads.into_iter().map(|read| parser.offsets[read]).collect();
             Binder {

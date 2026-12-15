@@ -1362,6 +1362,58 @@ scope steps = 2
     );
 }
 
+/// The end of a range `lo..hi` is not right of a `.` join (review of #291):
+/// a parameter named like a record field is renamed there, while `x.value`
+/// stays ambiguous.
+#[test]
+fn a_range_end_is_not_a_field_access() {
+    agrees_with_flat(
+        "parameter-range",
+        &[
+            (
+                "comp.ideal",
+                "export record Amount { value: Nat }
+export model Counter {
+  var n: one Nat
+  init { n = 0 }
+  export behavior set(value: Nat) {
+    guard { n in 0..value }
+    update { n = value }
+  }
+  reachable Two { n = 2 }
+}
+",
+            ),
+            (
+                "system.ideal",
+                "model Sys
+import { Amount, Counter } from \"./comp.ideal\"
+var value: one Nat
+init { value = 0 }
+instance a = Counter
+scope Int = 0..2, steps = 2
+",
+            ),
+            (
+                "flat.ideal",
+                "model Sys
+record Amount { value: Nat }
+var value: one Nat
+init { value = 0 }
+var a_n: one Nat
+init { a_n = 0 }
+behavior a_set(a_value: Nat) {
+  guard { a_n in 0..a_value }
+  update { a_n = a_value }
+}
+reachable a_Two { a_n = 2 }
+scope Int = 0..2, steps = 2
+",
+            ),
+        ],
+    );
+}
+
 /// A renamed parameter named like a built-in function stays the function
 /// where it is called (review of #291): `len(log)` is the length of `log`,
 /// and only the bare `len` reads the parameter.
