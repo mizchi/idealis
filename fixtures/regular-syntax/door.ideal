@@ -25,5 +25,5 @@ behavior emergency() {
 invariant LockedIsClosed { mode = Locked implies not open }
 invariant AlarmAfterRestriction { alarm implies mode = Emergency }
 invariant ClosedInEmergency expect violated { mode = Emergency implies not open }
-reachable Alarmed { alarm = (mode = Emergency) and alarm }
+reachable Alarmed { (alarm = (mode = Emergency)) and alarm }
 scope steps = 4

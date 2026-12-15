@@ -136,16 +136,18 @@ update {
 
 Bool 値を書く位置には条件をそのまま書ける。`bool { 条件 }` と同じ意味で、検査済みモデルと IR も同じになる。
 
-| 位置                                                             | 例                                                                                                                                                                                                  |
-| ---------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `update` の右辺と `let`                                          | `flag = flag or n > 1`、`online = not online`、`let late = n >= 3`                                                                                                                                  |
-| `derive` の本体                                                  | `derive terminated = stage in Finished + Stopped`                                                                                                                                                   |
-| 値の `if` の腕                                                   | `x = if { c } then a or b else not a`。`else` の腕は値の終わりまで続くので、`or d` も腕に入る                                                                                                       |
-| レコードのフィールド、variant と `derive` と `includes` の実引数 | `Mark { ok: n < 1 }`、`Flag(n < 1)`、`limitHit(n > 0)`                                                                                                                                              |
-| 括弧の中                                                         | `(n < 1) = flag`、`flag = (stage = Run)`                                                                                                                                                            |
-| 条件の `=`・`!=` の右辺（`init`・`guard`・性質・構成の固定）     | `init { flag = n < 1 }`。右辺は比較1つか `not`・`no`・`some` などの条件1つ。`and`・`or`・`implies` は `=` より弱いので、`flag = a or b` は `(flag = a) or b` と読む。`flag = (a or b)` と括弧で囲む |
+| 位置                                                             | 例                                                                                                                                                          |
+| ---------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `update` の右辺と `let`                                          | `flag = flag or n > 1`、`online = not online`、`let late = n >= 3`                                                                                          |
+| `derive` の本体                                                  | `derive terminated = stage in Finished + Stopped`                                                                                                           |
+| 値の `if` の腕                                                   | `x = if { c } then a or b else not a`。`else` の腕は値の終わりまで続くので、`or d` も腕に入る                                                               |
+| レコードのフィールド、variant と `derive` と `includes` の実引数 | `Mark { ok: n < 1 }`、`Flag(n < 1)`、`limitHit(n > 0)`                                                                                                      |
+| 括弧の中                                                         | `(n < 1) = flag`、`flag = (stage = Run)`                                                                                                                    |
+| 条件の `=`・`!=` の右辺（`init`・`guard`・性質・構成の固定）     | `init { flag = n < 1 }`。右辺は比較1つか `not`・`no`・`some` などの条件1つ。Bool 値どうしの `=`・`!=` を括弧なしで `and`・`or` の隣に書くと誤り（下の段落） |
 
 値の位置の条件では、括弧の外に `=` を書けない（`flag = stage = Run` も `flag = a and y = b` も誤り）。代入の `=` と区別できないので、`flag = (stage = Run)` か `flag = bool { stage = Run }` と書く。`!=`・`<`・`in` などは括弧なしで書ける。量化子の本体の `=` も括弧の外なら誤りで、`flag = (all k: K | k.v = 1)` と書く。
+
+条件の中では、両辺が Bool 値の `=`・`!=` を括弧なしで `and`・`or` の隣に置くと型エラーになる（`flag = a or b`、`a or b = flag`）。`update` の `flag = a or b` は `a or b` の代入だが、条件では `and`・`or` が `=` より弱いので `(flag = a) or b` と読め、同じ字面が場所で意味を変えるため。`(flag = a) or b` か `flag = (a or b)` と括弧で書く。Bool でない値の比較（`stage = Run or stage = Done`）と、`and`・`or` の隣でない比較（`flag = other, other`、`flag implies other = flag`）はそのまま書ける。
 
 `transition 名前 on 操作 { … }` の本体では、操作の引数を同じ名前で読む。`before` も `after` も付けない状態の名前は操作前の値で、`s` は `before(s)` と同じ。
 

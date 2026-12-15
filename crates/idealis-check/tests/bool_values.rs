@@ -50,3 +50,27 @@ scope steps = 1
     assert!(stderr.contains(":6:38:"), "{stderr}");
     assert!(stderr.contains("(a = b) or bool { a = b }"), "{stderr}");
 }
+
+#[test]
+fn an_equality_of_bools_beside_or_is_an_error_at_the_equality() {
+    let directory =
+        std::env::temp_dir().join(format!("idealis-bool-beside-{}", std::process::id()));
+    std::fs::create_dir_all(&directory).unwrap();
+    let path = directory.join("beside.ideal");
+    std::fs::write(
+        &path,
+        "model Beside
+var flag: one Bool
+var other: one Bool
+init { flag = false, other = false }
+behavior t() { update { flag = not flag } }
+invariant I { flag = other or flag }
+scope steps = 1
+",
+    )
+    .unwrap();
+    let (code, stdout, stderr) = run(&[path.to_str().unwrap()]);
+    assert_eq!(code, Some(2), "{stdout}{stderr}");
+    assert!(stderr.contains(":6:20:"), "{stderr}");
+    assert!(stderr.contains("(a = b) or c and a = (b or c)"), "{stderr}");
+}

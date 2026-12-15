@@ -4,6 +4,16 @@
 
 [設計と評価](design.md)に、変更ごとのゴールと意味の証拠を採用判断につなげる規則を記載する。
 
+## Bool 値の比較を `and`・`or` の隣に括弧なしで書かない（#323）
+
+困っていた点: 前の項目で `update` の `flag = a or b` は `a or b` の代入になった。条件の中の同じ字面は、`and`・`or` が `=` より弱い既存の規則で `(flag = a) or b` と読まれ、検査は黙って別の意味で進む。注記だけでは書き手が気づけない（#308 の enum の注意と同じ判断）。
+
+判断: 条件の中で、両辺が Bool 値の `=`・`!=` が括弧なしで `and`・`or` の直後か直前にあるとき（`flag = a or b`、`a or b = flag`、`flag != other and n > 0`）、2つの読み方 `(a = b) or c` と `a = (b or c)` を示して括弧を求める型エラーにする。Bool かどうかは型検査でしか分からないので、構文解析はこの位置の比較を `=` の位置を両方の被演算子に付けた整数の比較として渡し、型検査が元の比較に戻して型を調べる（書いた比較の2つの被演算子が同じ位置を持つことはない）。Bool でない値の比較（`stage = Run or stage = Done`）はそのまま受け付け、検査済みモデルも変わらない。`implies`・`iff` と、括弧なしの Bool 値そのもの（`flag or other`）は対象外にした。`implies` は `update` の値でも条件でも同じ優先順位で読まれ、字面と意味の食い違いが起きないため。
+
+比較した案: 条件の中でも `flag = a or b` を `flag = (a or b)` と読む案は採らなかった。`init { flag = false or n > 0 }` のように既存の読みに頼るモデルの意味が黙って変わる。型を見ずに構文だけで誤りにする案も採らなかった。`stage = Run or stage = Done` のような普通の比較まで拒否することになる。
+
+確認した結果: [構文の試験](../idealis-syntax/tests/bool_values.rs) で、性質・`reachable`・ガード・`bool { … }` の中・量化子の本体の該当する比較が型エラーになり、括弧を付けた形・Bool でない比較・`and`・`or` の隣でない比較は受け付ける。変更前はどれも受け付けていた。コーパス（examples・fixtures・spec・evals/experiments・crates の `.ideal`・`.model` 433本）を検査すると、該当したのは `fixtures/configs/composition/counter.ideal` の `strict = false and served = cap`（`fixtures/configs/composition/system.ideal` と `fixtures/models/composed.ideal` が読み込む）と、この変更の fixture `fixtures/regular-syntax/door.ideal`・`door-block.ideal` の `reachable Alarmed` だった。どちらも今の意味を保つ括弧（`(strict = false) and served = cap`）で書き直した。括弧は検査済みモデルに節点を加えないので IR は変わらず、0284 の基準との比較でも判定は同じだった。既存の試験では `derive_params.rs` の書き下した式 `(if …) = true or #marked < 2` が該当し、`((if …) = true) or …` に直した。
+
 ## `update` の文の `else if`（#313）
 
 書きたいモデル: 状態機械の1歩で条件を順に試す。#313 の例は `if { n = 0 } then { n = 1 } else if { n = 1 } then { n = 2 } else { n = 0 }`。値の `if` は `else if` を受け付けるが、`update` の文の `if` は受け付けず、`Syntax: expected =, got "if"` になった。入れ子（`else { if … }`）で書けるが、あるモデルでは8段になり、段ごとに字下げと閉じ括弧が増えた。
@@ -28,7 +38,7 @@
 
 判断: Bool 値を書く位置（`update` の右辺と `let`、`guard` の `let`、`derive` の本体、値の `if` の腕、レコードのフィールド、variant・`derive`・`includes` の実引数、括弧の中）では、式を読んだ直後に比較か論理演算子（`and`・`or`・`implies`・`iff`・`in`・`not in`・`=`・`!=`・`<`・`<=`・`>`・`>=`）が続くとき、または `not`・`no`・`some`・`one`・`lone`・束縛つきの `all`・`is(` で始まるとき、条件として読み直して `bool { 条件 }` と同じ `if { 条件 } then true else false` にする。構文解析の段階で同じ式になるので、型検査・各検査器への変換・生成・IR は `bool { … }` と同じものを受け取る。読み直しが起きるのは、従来なら次の字句で構文エラーになった入力だけなので、受け付けていたモデルの意味は変わらない（`action` のプライム付きの代入は条件と並ぶので対象外にした）。
 
-条件の文脈（`init`・`guard`・性質・構成の固定）では、`and`・`or`・`implies` が `=` より弱く結合する既存の規則を保つ。`=`・`!=` の右辺に比較が続くとき（`flag = n < 1`）と、右辺が `not` などで始まるときだけ、右辺を条件1つとして読む。`init { flag = a or b }` は従来どおり `(flag = a) or b` で、`flag = (a or b)` と括弧で書く。
+条件の文脈（`init`・`guard`・性質・構成の固定）では、`and`・`or`・`implies` が `=` より弱く結合する既存の規則を保つ。`=`・`!=` の右辺に比較が続くとき（`flag = n < 1`）と、右辺が `not` などで始まるときだけ、右辺を条件1つとして読む。`init { flag = a or b }` は従来どおり `(flag = a) or b` と読んでいたが、同じ字面が `update` と意味を変えるので、後の項目（Bool 値の比較を `and`・`or` の隣に括弧なしで書かない）で型エラーにした。
 
 曖昧さの規則: 値の位置の条件では括弧の外の `=` を誤りにした。`x = a = b` は比較とも連鎖した代入とも読め、`flag = a and y = b` は `and` を区切りと誤解した `flag = a` と `y = b` の2つの代入にも見える。どちらも括弧（`flag = (stage = Run)`）か `bool { … }` を求める。条件の文脈の `flag = stage = Run` も同じ誤り。`!=`・`<`・`in` は代入と見誤らないので括弧なしで書ける。量化子の本体の `=` も括弧の外なら誤りにした（本体が値の終わりまで続くので、区切りの誤解が同じく起きる）。値の `if` の `else` の腕は値の終わりまで続く（`then a else b or d` の `or d` は腕に入る）。
 

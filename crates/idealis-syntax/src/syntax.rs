@@ -3241,6 +3241,7 @@ impl Parser {
             || self.peek() == "-"
             || self.peek().bytes().all(|byte| byte.is_ascii_digit());
         let start_nodes = self.nodes;
+        let left_index = self.position;
         let left_start = self.offsets.get(self.position).copied();
         let left = self.expression(0)?;
         // `0..2 = s` and `3 - (0..1) = {3}` compare sets, not integers: a
@@ -3309,11 +3310,33 @@ impl Parser {
                 ));
             }
         };
+        let equality_at = self.offsets[self.position];
         self.position += 1;
         let right = match operator {
             Compare::Equal | Compare::NotEqual => self.compared_value()?,
             _ => self.expression(0)?,
         };
+        let beside = |token: &str| matches!(token, "and" | "or");
+        if matches!(operator, Compare::Equal | Compare::NotEqual)
+            && (beside(self.peek())
+                || left_index > 0 && beside(self.tokens[left_index - 1].as_str()))
+        {
+            // `flag = a or b` assigns `a or b` in `update` but reads
+            // `(flag = a) or b` here. Only the type checker knows whether
+            // both sides are Bool, so the comparison travels to it as an
+            // integer comparison whose operands share the offset of `=`,
+            // which no written comparison has; it reads it back (#323).
+            let operator = if operator == Compare::Equal {
+                IntCompare::Equal
+            } else {
+                IntCompare::NotEqual
+            };
+            return Ok(Formula::Ints(
+                operator,
+                Int::LocatedValue(left, equality_at),
+                Int::LocatedValue(right, equality_at),
+            ));
+        }
         Ok(Formula::Compare(operator, left, right))
     }
     /// A record literal: every declared field once, in any order.
@@ -5119,6 +5142,43 @@ impl Checker<'_> {
 
     fn formula(&self, formula: &mut Formula, bound: &Bound, vars: bool) -> Result<(), Error> {
         match formula {
+            // An `=` or `!=` beside `and` or `or`, marked by the parser with
+            // the offset of `=` on both operands: a comparison like any other
+            // unless both sides are Bool, where it reads two ways (#323).
+            Formula::Ints(
+                IntCompare::Equal | IntCompare::NotEqual,
+                Int::LocatedValue(_, left_at),
+                Int::LocatedValue(_, right_at),
+            ) if left_at == right_at => {
+                let at = *left_at;
+                let Formula::Ints(
+                    operator,
+                    Int::LocatedValue(left, _),
+                    Int::LocatedValue(right, _),
+                ) = std::mem::replace(formula, Formula::And(Vec::new()))
+                else {
+                    unreachable!("matched a marked comparison");
+                };
+                let operator = if operator == IntCompare::Equal {
+                    Compare::Equal
+                } else {
+                    Compare::NotEqual
+                };
+                *formula = Formula::Compare(operator, left, right);
+                self.formula(formula, bound, vars)?;
+                if let Formula::Compare(_, left, _) = formula
+                    && self.expression(&mut left.clone(), bound, vars)?
+                        == Type::Set(BOOL.to_owned())
+                {
+                    if self.operand_error.get().is_none() {
+                        self.operand_error.set(Some(at));
+                    }
+                    return Err(Error::kind(
+                        "an = or != between Bool values beside and or or reads two ways, \
+                         (a = b) or c and a = (b or c); add parentheses",
+                    ));
+                }
+            }
             // The parser reads `#e = 2` as an integer comparison from its
             // first token; a binding or derive of a count or a literal on
             // the left of `=` or `!=` reads the same (#282).

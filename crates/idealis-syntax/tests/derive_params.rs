@@ -171,7 +171,7 @@ fn a_literal_argument_compared_is_the_literal_written_there() {
     same(
         "derive atLeast(s: set Slot, n: Int) = bool { #s >= n }
 invariant Two { atLeast(marked, 2) or #marked < 2 }",
-        "invariant Two { (if { #marked >= 2 } then true else false) = true or #marked < 2 }",
+        "invariant Two { ((if { #marked >= 2 } then true else false) = true) or #marked < 2 }",
     );
 }
 

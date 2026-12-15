@@ -136,8 +136,8 @@ fn a_pin_compares_with_one_condition() {
         "behavior t() { guard { flag = bool { n < 1 }, other = bool { not flag } } update { n = n + 1 } }",
     );
     same(
-        "invariant I { flag = stage in Finished and n < 2 }",
-        "invariant I { flag = bool { stage in Finished } and n < 2 }",
+        "invariant I { (flag = stage in Finished) and n < 2 }",
+        "invariant I { (flag = bool { stage in Finished }) and n < 2 }",
     );
     same(
         "invariant I { (n < 1) = flag }",
@@ -163,4 +163,49 @@ fn a_bare_equality_in_a_value_needs_parentheses() {
     assert!(message.contains("parentheses"), "{message}");
     let message = error("invariant I { flag = stage = Run }");
     assert!(message.contains("parentheses"), "{message}");
+}
+
+#[test]
+fn an_equality_of_bools_beside_and_or_or_needs_parentheses() {
+    // `flag = a or b` assigns `a or b` in `update`, but in a condition it
+    // reads `(flag = a) or b`: the same text would mean two things.
+    for declarations in [
+        "invariant I { flag = other or flag }",
+        "invariant I { flag != other and n > 0 }",
+        "invariant I { other or flag = other }",
+        "invariant I { n > 0 and flag != other }",
+        "invariant I { flag = n < 1 and other }",
+        "reachable R { stage = Run, flag = other or other }",
+        "behavior t() { guard { flag = other or flag } update { n = n + 1 } }",
+        "behavior t() { update { flag = bool { other = flag or flag } } }",
+        "invariant I { all s: Stage | flag = other or s in stage }",
+    ] {
+        let message = error(declarations);
+        assert!(
+            message.contains("(a = b) or c") && message.contains("a = (b or c)"),
+            "{declarations}: {message}"
+        );
+    }
+}
+
+#[test]
+fn parentheses_or_non_bool_operands_keep_an_equality_beside_or() {
+    for declarations in [
+        "invariant I { (flag = other) or flag }",
+        "invariant I { flag = (other or flag) }",
+        "invariant I { other or (flag = other) }",
+        "invariant I { stage = Run or stage = Finished }",
+        "invariant I { n = 0 or stage != Run and n = 1 }",
+        "invariant I { flag = other, other }",
+        "invariant I { flag implies other = flag }",
+    ] {
+        let source = model(declarations);
+        idealis_syntax::parse(&source).unwrap_or_else(|error| panic!("{error}\n{source}"));
+    }
+    let parse =
+        |declarations: &str| format!("{:?}", idealis_syntax::parse(&model(declarations)).unwrap());
+    assert_ne!(
+        parse("invariant I { (flag = other) or flag }"),
+        parse("invariant I { flag = (other or flag) }")
+    );
 }
