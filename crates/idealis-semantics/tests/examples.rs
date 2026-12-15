@@ -329,3 +329,33 @@ scope A = 1
     let truth = evaluate_example(&model, "NothingChosen", &state(&member)).unwrap();
     assert_eq!(truth.truths.get("NothingChosen"), Some(&false));
 }
+
+/// A property that chooses from a set the example leaves empty has no truth
+/// there (#320): the target is an error, and a property judged alongside it
+/// is not evaluated.
+#[test]
+fn a_choose_from_an_empty_set_gives_no_truth() {
+    let model = idealis_syntax::parse(
+        "model Pick\n\
+         sig W { Wz, Wa }\n\
+         var idle: set W\n\
+         init { idle = W }\n\
+         behavior take(w: W) {\n  guard { w in idle }\n  update { idle = idle - w }\n}\n\
+         invariant FirstIsWz { choose(x: idle) = Wz }\n\
+         invariant Small { lone idle }\n",
+    )
+    .expect("model");
+    let empty = values(&[("idle", &[])]);
+    let result = evaluate_example(&model, "FirstIsWz", &state(&empty));
+    assert!(
+        matches!(&result, Err(ExampleError::Invalid(message)) if message.contains("choose")),
+        "{result:?}"
+    );
+    let truth = evaluate_example(&model, "Small", &state(&empty)).expect("Small evaluates");
+    assert_eq!(truth.truths.get("Small"), Some(&true), "{truth:?}");
+    assert!(!truth.truths.contains_key("FirstIsWz"), "{truth:?}");
+    assert!(
+        truth.unevaluated.contains(&"FirstIsWz".to_owned()),
+        "{truth:?}"
+    );
+}

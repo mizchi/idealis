@@ -139,7 +139,8 @@ impl Names {
             | Expr::Field(inner, _)
             | Expr::Payload(inner, _)
             | Expr::At(_, inner)
-            | Expr::Extremum(_, inner) => self.expr(inner, scope),
+            | Expr::Extremum(_, inner)
+            | Expr::Choose(_, _, inner) => self.expr(inner, scope),
             Expr::Variant(_, payload) => {
                 if let Some(payload) = payload {
                     self.expr(payload, scope);

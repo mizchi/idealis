@@ -110,6 +110,26 @@ fn finite_answer(
             .expect("a question of the model")
             .outcome
     };
+    // An evaluation error of the question's formula, or of a step the
+    // search took, leaves no verdict but a witness found before it (#320).
+    let failure = report.errors.get(&question.name).or(match &report.stop {
+        Some(idealis_model::reference::StopReason::Evaluation { message }) => Some(message),
+        _ => None,
+    });
+    if let Some(message) = failure
+        && !matches!(
+            outcome,
+            Outcome::Violated { .. } | Outcome::Reachable { .. }
+        )
+    {
+        return Answer {
+            detail: Some(message.clone()),
+            diagnostics: vec![Diagnostic::EvaluationError {
+                message: message.clone(),
+            }],
+            ..answer(checker, question, Coverage::Complete, Verdict::Error)
+        };
+    }
     let (mut verdict, depth) = match outcome {
         Outcome::Empty => (Verdict::Empty, None),
         Outcome::Holds => (Verdict::Holds, None),
@@ -194,6 +214,10 @@ impl Checker for Rprob {
         })
     }
 }
+
+/// rtlc's error for a `CHOOSE` whose domain has no element that satisfies
+/// its predicate, the same as tla-ts `createNoChoiceError`.
+const TLC_EMPTY_CHOOSE: &str = "CHOOSE: no element of the domain satisfied the predicate";
 
 /// rtlc's explicit-state search over the TLA+ lowering.
 pub struct Explicit;
@@ -311,9 +335,19 @@ impl Explicit {
             );
         }
         let failed = |detail: String| {
+            // rtlc reports every failure as a message; this one is TLC's
+            // for a CHOOSE with nothing to pick (#320).
+            let diagnostics = if detail.contains(TLC_EMPTY_CHOOSE) {
+                vec![Diagnostic::EvaluationError {
+                    message: detail.clone(),
+                }]
+            } else {
+                Vec::new()
+            };
             (
                 Answer {
                     detail: Some(detail),
+                    diagnostics,
                     ..answer(self.name(), question, Coverage::Complete, Verdict::Error)
                 },
                 0,

@@ -629,6 +629,7 @@ impl Compiled {
             declarations: broken.map_or(coverage, |depth| Outcome::Violated { depth }),
             scope: escaped.map_or(coverage, |depth| Outcome::Violated { depth }),
             stop: (!complete).then_some(stop),
+            errors: std::collections::BTreeMap::new(),
             enabled: self
                 .actions
                 .iter()
