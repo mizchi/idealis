@@ -61,7 +61,9 @@ impl Runtime<'_> {
             }
             let mut sample = |pair: &[Snapshot], action: &Action, bound: &Binding| {
                 charge(&mut work)?;
-                Ok(self.fair_step(configuration, pair, action, bound))
+                let step = self.fair_step(configuration, pair, action, bound);
+                self.evaluated()?;
+                Ok(step)
             };
             let fair = if let ([action], true) = (actions.as_slice(), fairness.each) {
                 let mut all_fair = true;
@@ -101,14 +103,16 @@ impl Runtime<'_> {
             let mut holds = |state: &Snapshot, formula: &Formula| {
                 charge(&mut work)?;
                 let relations = self.relations(&configuration.0, &state.0);
-                Ok(self.universe.formula(
+                let holds = self.universe.formula(
                     formula,
                     &Scene {
                         relations: &relations,
                         after: None,
                         bound: &bound,
                     },
-                ))
+                );
+                self.evaluated()?;
+                Ok(holds)
             };
             if check.always {
                 // `<>[]P` fails when the repeated part has a state without P.
@@ -141,6 +145,15 @@ impl Runtime<'_> {
         Err(LassoError::Invalid(format!(
             "lasso does not violate {name}"
         )))
+    }
+
+    /// A formula on the lasso failed to evaluate (#320): the lasso shows
+    /// an error, not a violation.
+    fn evaluated(&self) -> Result<(), LassoError> {
+        match self.universe.take_fault() {
+            Some(message) => Err(LassoError::Invalid(message)),
+            None => Ok(()),
+        }
     }
 
     fn check_groundings(&self, params: &[(String, String)]) -> Result<(), LassoError> {

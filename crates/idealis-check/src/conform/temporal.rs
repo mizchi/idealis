@@ -275,13 +275,15 @@ fn replay_trace(
             let call = actions
                 .get(label)
                 .ok_or_else(|| format!("unknown lasso action {label}"))?;
-            let Some(Some(Next::State(next))) =
-                machine.match_step(&config, &state, &call.action, |name, value| {
-                    call.args
-                        .iter()
-                        .any(|(param, arg)| param == name && *arg == value)
-                })
-            else {
+            let step = machine.match_step(&config, &state, &call.action, |name, value| {
+                call.args
+                    .iter()
+                    .any(|(param, arg)| param == name && *arg == value)
+            });
+            if let Some(message) = machine.evaluation_error() {
+                return Err(format!("lasso edge {}: {message}", index + 1));
+            }
+            let Some(Some(Next::State(next))) = step else {
                 return Err(format!(
                     "no reference step for {label} at lasso edge {}",
                     index + 1

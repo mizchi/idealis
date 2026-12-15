@@ -655,6 +655,15 @@ fn witness_payload(
         Outcome::Violated { .. } => crate::Verdict::Violated,
         Outcome::Reachable { .. } => crate::Verdict::Reachable,
         Outcome::Unreachable => crate::Verdict::Unreachable,
+        // An evaluation error leaves no verdict (#320).
+        Outcome::Unknown
+            if matches!(
+                result.stop,
+                Some(idealis_model::reference::StopReason::Evaluation { .. })
+            ) =>
+        {
+            crate::Verdict::Error
+        }
         Outcome::Unknown => crate::Verdict::Unknown,
     };
     let trace = result.witness.map(|trace| encode_witness(model, trace));
@@ -773,6 +782,13 @@ pub fn observation_pair(
             budget,
         ),
     }?;
+    if let Some(message) = result.error {
+        let diagnostics = [crate::Diagnostic::EvaluationError { message }];
+        return Ok(serde_json::json!({
+            "verdict": crate::Verdict::Error, "complete": false, "pair": null,
+            "diagnostics": diagnostics,
+        }));
+    }
     let verdict = match result.outcome {
         Outcome::Reachable { .. } => crate::Verdict::Reachable,
         Outcome::Unreachable => crate::Verdict::Unreachable,
@@ -797,6 +813,9 @@ enum Stop {
     Failure(Status, Box<Failure>),
     Budget,
     Driver(String),
+    /// The model failed to evaluate a step (#320): it has no expected
+    /// behavior to compare with.
+    Evaluation(String),
 }
 
 fn stop(status: Status, failure: Failure) -> Stop {
@@ -880,6 +899,9 @@ pub fn conform(model: &idealis_model::Model, driver: &mut dyn Driver, budget: Bu
     let outcome = (|| -> Result<(), Stop> {
         for configuration in machine.configurations() {
             let initial = machine.initial(&configuration);
+            if let Some(message) = machine.evaluation_error() {
+                return Err(Stop::Evaluation(message));
+            }
             if initial.is_empty() {
                 continue;
             }
@@ -913,7 +935,11 @@ pub fn conform(model: &idealis_model::Model, driver: &mut dyn Driver, budget: Bu
             let mut queue = VecDeque::from([(start, Vec::<Value>::new())]);
             while let Some((state, path)) = queue.pop_front() {
                 report.states += 1;
-                for step in machine.steps(&configuration, &state) {
+                let steps = machine.steps(&configuration, &state);
+                if let Some(message) = machine.evaluation_error() {
+                    return Err(Stop::Evaluation(message));
+                }
+                for step in steps {
                     let cmd = command(model, &step.action, &step.args);
                     run.replay(&config, &path)?;
                     run.spend()?;
@@ -970,6 +996,11 @@ pub fn conform(model: &idealis_model::Model, driver: &mut dyn Driver, budget: Bu
                 }
             }
         }
+        // Each search step checks its own evaluation; this one catches a
+        // failure in a later comparison (#320).
+        if let Some(message) = machine.evaluation_error() {
+            return Err(Stop::Evaluation(message));
+        }
         Ok(())
     })();
     report.calls = run.calls;
@@ -982,7 +1013,7 @@ pub fn conform(model: &idealis_model::Model, driver: &mut dyn Driver, budget: Bu
             report.failure = Some(*failure);
         }
         Err(Stop::Budget) => report.status = Status::Unknown,
-        Err(Stop::Driver(reason)) => {
+        Err(Stop::Driver(reason) | Stop::Evaluation(reason)) => {
             report.status = Status::Error;
             report.detail = Some(reason);
         }
@@ -1090,10 +1121,17 @@ fn visit_reachable(
     let machine = Machine::new(model)?;
     for configuration in machine.configurations() {
         let mut seen: BTreeSet<Snapshot> = machine.initial(&configuration).into_iter().collect();
+        if let Some(message) = machine.evaluation_error() {
+            return Err(message);
+        }
         let mut queue: VecDeque<Snapshot> = seen.iter().cloned().collect();
         while let Some(state) = queue.pop_front() {
             visit(&machine, &configuration, &state);
-            for step in machine.steps(&configuration, &state) {
+            let steps = machine.steps(&configuration, &state);
+            if let Some(message) = machine.evaluation_error() {
+                return Err(message);
+            }
+            for step in steps {
                 if let Some(Next::State(next)) = step.next
                     && seen.insert(next.clone())
                 {
@@ -1101,6 +1139,10 @@ fn visit_reachable(
                 }
             }
         }
+    }
+    // `visit` may evaluate, such as an observed derive (#320).
+    if let Some(message) = machine.evaluation_error() {
+        return Err(message);
     }
     Ok(())
 }

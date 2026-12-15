@@ -136,6 +136,7 @@ pub fn observation_history_pair(
             outcome: Outcome::Unknown,
             complete: false,
             pair: None,
+            error: None,
         });
     };
     let mut search = Search {
@@ -151,7 +152,18 @@ pub fn observation_history_pair(
         has_initial: false,
         best: None,
     };
-    let complete = search.walk().is_ok() && !search.escaped;
+    let walked = search.walk();
+    // Every comparison and step evaluates on the way; a failure leaves the
+    // compared values undefined, so no outcome follows from them (#320).
+    if let Some(error) = machine.universe.take_fault() {
+        return Ok(ObservationPairResult {
+            outcome: Outcome::Unknown,
+            complete: false,
+            pair: None,
+            error: Some(error),
+        });
+    }
+    let complete = walked.is_ok() && !search.escaped;
     let outcome = match &search.best {
         Some(pair) => Outcome::Reachable {
             depth: pair.iter().map(|trace| trace.commands.len()).sum(),
@@ -167,6 +179,7 @@ pub fn observation_history_pair(
         outcome,
         complete,
         pair,
+        error: None,
     })
 }
 

@@ -1,0 +1,11 @@
+[package]
+name = "partition-repair-probe"
+version = "0.0.0"
+edition = "2024"
+publish = false
+
+[dependencies]
+idealis-model = { path = "../../../../crates/idealis-model" }
+idealis-core = { path = "../../../../crates/idealis-core" }
+
+[workspace]

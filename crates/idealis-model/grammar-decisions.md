@@ -2702,6 +2702,25 @@ PR #308 の見直しで次を直した。
 
 `fixtures/configs/unchecked.ideal` は #304 のモデルから構成の `checks` を消し、`Note` に印を付けて、構成 `note` だけが `Note` を検査する。構成 `a`・`b`・`c` の答えは `Note` を消したモデルと、`note` の答えは印を消したモデルと、`--checker all` で検査器ごとに一致する。[回帰試験](../idealis-check/tests/unchecked.rs) · [構文の試験](../idealis-syntax/tests/unchecked.rs)
 
+### TLA+ の CHOOSE を `choose` で書く（#320）
+
+TLA+ の `CHOOSE x \in S : P(x)` は決まった要素を1つ選ぶ。.ideal には対応する式がなかった。候補を操作の引数にして `guard` で絞る回避策は、1つの状態から全候補に到達するので過大に近似する。入札が同点のとき勝者を選ぶ再現モデルでは、`TieToP1` と `TieToP2` の両方に到達していた。
+
+`choose(x: S)` と `choose(x: S | P)` を加えた。値は `S`（述語つきなら `select(x: S | P)`）の要素1つで、状態の決定的な関数になる。
+
+- 選ぶ要素: atom は `Model::sort_atoms` の順で最初のもの。sig は名前付きの個体を宣言順に先に置き、続いて名前のない個体。enum はメンバーの宣言順で、`Bool` は `false | true` なので `false` が先。和の sort は子の宣言順。整数は最小の数。TLA+ は選ぶ要素を決めないので、性質はどの要素が選ばれるかに依存させない。
+- 空集合: 評価エラーで、TLC と同じ（tla-ts の `createNoChoiceError`）。エラーを `holds`・`unreachable` に読み替えない。
+  - 判定の規則: 検査器は状態を生成した時点で性質を調べる。rtlc はそうしており、参照評価器はエラーで止まる時点で、生成済みでまだ調べていない状態を調べてから止まる。`fact`・`init`・ガード・更新でエラーが起きると探索はそこで止まり、それまでに生成した状態の反例と到達だけを確定の判定とする。ほかの問いは `error`（`detail` にエラー）になる。性質の式で起きたエラーは、その性質だけを `error` にする。`deadlock` の `unless` は、どの操作も有効でない状態でだけ評価する。
+  - 生成の順: 状態は幅優先で、1つの状態からは操作の宣言順、引数は sig の順に生成する。TLC は集合を名前の順にたどるので、`choose` を含む操作の引数は TLA+ でも宣言順の列でたどる（`\E i \in 1..n : LET p == <<…>>[i] IN …`）。参照評価器は構成（静的な関係の値）を1つずつ探索し、TLC はすべての構成の初期状態を1つの探索で扱う。そのため構成や初期状態の生成中に起きたエラーでは、2つの検査器が調べ終えた状態が異なることがある。評価エラーの `error` と完全な探索の確定した判定が並んだら、`--checker all` はこれを不一致（`disagreement`）として報告する。
+  - 報告: `witness` と `observation-pair` は `error`、`dead-code` と `coverage` は `evaluation_error` の診断、`explain` は探索の中断として報告する。`checker-verify` は、性質の式や途中の操作が評価できない反例や lasso を検証済みにしない。法則の例（`law-check`）では、評価できない性質は真偽を持たない。
+- explicit: TLC の `CHOOSE` は固定だが最小とは限らない要素を選ぶ（tla-ts の `getChoiceElements` は正規化した順に最初に述語を満たす要素を返す）。atom は宣言順の列 `order` で最小の位置を `CHOOSE i \in 1..n : order[i] \in S /\ \A j \in 1..n : j < i => order[j] \notin S` で選ぶ。整数は `CHOOSE c \in S : \A w \in S : c <= w` で選ぶ。述語を満たす要素は1つなので、rtlc の CHOOSE の走査順に依存しない。空集合では rtlc も `CHOOSE: no element of the domain satisfied the predicate` で止まる。`choose` を含む操作はガードを更新より先に書き、ガードが偽のときに評価しない。
+- rprob と SAT: 評価エラーを報告できないので、型検査器がガードの `some S` などから空でないと分かる集合だけを変換する。それ以外は `choose from a set not shown nonempty` で対応外と答える。rprob は atom を sort の順に調べて、先の atom が `S` にない atom を選び、整数は `min` と同じ変換を使う。SAT は sort ごとに狭義の全順序 `World.o_T` を置き、名前付きの個体を宣言順で先頭に固定して、`S - S.o_T` を選ぶ。名前のない個体はほかの検査器でも区別されないので、どの順序を選んでも判定は変わらない。和の sort と整数の `choose` は SAT の対応外。
+- 型: `S` は atom か整数の集合で、レコード・列・variant は型エラー。結果は値1つなので、算術や `one` の変数への代入にそのまま使える。
+- 名前: `choose(名前:` の形だけを演算子として読む。コーパスの `behavior choose(request: Request)` のような名前はそのまま使える。
+- IR: `{"op": "choose", "of": …}` を運び、述語つきの形は `of` に `select` を持つ。版は1のまま。要素の sort と空でないかは、読み戻した型検査で求め直す。
+
+再現モデルで `TieToP1` は到達し、`TieToP2` は到達しない（参照評価器と explicit）。宣言順と名前の順が逆のモデル（`sig Person { Zed, Amy }`、`enum Level = Zero | Alpha`）、`Bool`、ガードで空でない集合のモデルでは、4つの検査器が同じ判定を返す。和の sort の順は、対応する3つの検査器で一致する。エラーより前に反例を生成するモデル（`order-*.ideal`）と、名前の順では先に反例を生成するモデル（`order-arguments.ideal`）では、参照評価器と explicit の判定が一致する。TLA+ の述語を最大の位置に変えると、最初の19件のうち6件の試験が失敗する。[回帰試験](../idealis-check/tests/choose.rs) · [固定入力](../../fixtures/choose)
+
 ## モデルソースの説明
 
 モデルとコンポーネント本体の説明は、その `.ideal` ソースに `description = { en: """...""", ja: "..." }` と書く。言語マップと複数行文字列は既存の `entity` の説明と同じ構文を使う。合成時は宣言位置から元のファイルに戻し、同じコンポーネントを複数インスタンス化しても本文を共有できる。検査器に渡す IR は説明を持たせず、ソースを表示するツールには `source-view` で IR と説明を並べて返す。
