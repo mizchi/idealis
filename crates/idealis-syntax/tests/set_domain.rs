@@ -106,6 +106,21 @@ fn a_domain_reads_the_parameters_before_it() {
         error("behavior f(d: 0..d) { update { u = d } }")
             .contains("the domain of d reads d itself"),
     );
+    // A bare name is a later parameter before it is a sort.
+    assert!(
+        error("behavior take(j: k2, k2: queue) { update { queue = queue - j } }")
+            .contains("the domain of j reads k2, a later parameter of take"),
+    );
+}
+
+#[test]
+fn a_nullary_derivation_is_a_domain() {
+    same_as_guard(
+        "derive pending = queue
+behavior take(j: pending) { update { queue = queue - j } }",
+        "derive pending = queue
+behavior take(j: Job) { guard { j in pending } update { queue = queue - j } }",
+    );
 }
 
 #[test]

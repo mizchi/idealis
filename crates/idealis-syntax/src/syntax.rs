@@ -5243,8 +5243,9 @@ impl Checker<'_> {
     /// (#321), with each such parameter's sort set to the element sort of
     /// its set and the set recorded as its domain, in `target` and in a
     /// copy of the checked model; `None` when no parameter has a domain. A
-    /// plain name that is not a sort but a relation, an earlier parameter
-    /// or an enum member is a set, as in a quantifier's binder (#242). A
+    /// plain name that is not a sort but a relation, an earlier parameter,
+    /// a derivation or an enum member is a set, as in a quantifier's binder
+    /// (#242). A
     /// domain reads the state and the parameters before it.
     fn domain_sorts(
         &self,
@@ -5257,10 +5258,17 @@ impl Checker<'_> {
             for (position, (param, sort)) in action.params.iter().enumerate() {
                 let mut sort = sort.clone();
                 let mut domain = action.domains.get(param).cloned().map(Box::new);
+                // A later parameter is named here so that its error says
+                // so; a derivation is a set as in `all x: pending`.
                 let named_set = domain.is_none()
                     && !self.sigs.contains(sort.as_str())
+                    && !self.model.is_value(&sort)
                     && (self.model.relation(&sort).is_some()
                         || bound.contains_key(&sort)
+                        || action.params[position + 1..]
+                            .iter()
+                            .any(|(later, _)| *later == sort)
+                        || self.binding(&sort).is_some()
                         || self.model.member(&sort).is_some()
                         || self.shared.contains_key(&sort));
                 if domain.is_some() || named_set {
