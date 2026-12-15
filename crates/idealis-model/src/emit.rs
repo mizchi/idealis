@@ -542,6 +542,9 @@ pub fn alloy_supports(model: &Model) -> Result<(), String> {
 fn alloy_unlowered_integers(model: &Model) -> Option<&'static str> {
     fn formula(value: &Formula) -> Option<&'static str> {
         match value {
+            Formula::BesideConnective(..) => {
+                unreachable!("comparisons beside a connective are removed by type checking")
+            }
             Formula::Compare(_, left, right) => expression(left).or_else(|| expression(right)),
             Formula::Ints(_, left, right) => {
                 [left, right].into_iter().find_map(|side| match side {
@@ -867,6 +870,9 @@ fn alloy_expression(model: &Model, expression: &Expr, scope: &AlloyScope) -> Str
 fn alloy_formula(model: &Model, formula: &Formula, scope: &AlloyScope) -> String {
     let expression = |expression: &Expr| alloy_expression(model, expression, scope);
     match formula {
+        Formula::BesideConnective(..) => {
+            unreachable!("comparisons beside a connective are removed by type checking")
+        }
         Formula::Compare(operator, left, right) => {
             let pair = is_pair(model, left, scope) || is_pair(model, right, scope);
             let (left, right) = (
@@ -1002,6 +1008,9 @@ fn tla_listed_sorts<'a>(
 ) -> std::collections::BTreeSet<&'a str> {
     fn formula<'a>(model: &'a Model, value: &'a Formula, sorts: &mut Vec<&'a str>) {
         match value {
+            Formula::BesideConnective(..) => {
+                unreachable!("comparisons beside a connective are removed by type checking")
+            }
             Formula::Compare(_, left, right) => {
                 expression(model, left, sorts);
                 expression(model, right, sorts);
@@ -1282,6 +1291,9 @@ fn repeated_expressions(action: &Action) -> Vec<&Expr> {
     impl<'a> Walk<'a> {
         fn formula(&mut self, value: &'a Formula) {
             match value {
+                Formula::BesideConnective(..) => {
+                    unreachable!("comparisons beside a connective are removed by type checking")
+                }
                 Formula::Compare(_, left, right) => {
                     self.expression(left);
                     self.expression(right);
@@ -1386,6 +1398,9 @@ fn repeated_expressions(action: &Action) -> Vec<&Expr> {
             out: &mut std::collections::BTreeSet<String>,
         ) -> bool {
             match value {
+                Formula::BesideConnective(..) => {
+                    unreachable!("comparisons beside a connective are removed by type checking")
+                }
                 Formula::Compare(_, left, right) => {
                     free(left, bound, out) | free(right, bound, out)
                 }
@@ -2719,6 +2734,9 @@ impl Tla<'_> {
     }
     fn formula(&mut self, formula: &Formula, scope: &BTreeMap<String, String>) -> String {
         match formula {
+            Formula::BesideConnective(..) => {
+                unreachable!("comparisons beside a connective are removed by type checking")
+            }
             // Every element between the ends (#267): building the range on
             // each evaluation costs as many integers as it holds.
             Formula::Compare(operator @ (Compare::In | Compare::NotIn), left, right)
@@ -2869,6 +2887,9 @@ struct CollectionFeatures<'a> {
 fn collection_features(model: &Model, transitions_only: bool) -> CollectionFeatures<'_> {
     fn formula<'a>(value: &'a Formula, features: &mut CollectionFeatures<'a>) {
         match value {
+            Formula::BesideConnective(..) => {
+                unreachable!("comparisons beside a connective are removed by type checking")
+            }
             Formula::Ints(_, left, right) => {
                 for side in [left, right] {
                     match side {

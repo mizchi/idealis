@@ -87,3 +87,12 @@ fn an_empty_statement_is_an_error() {
         error(behavior);
     }
 }
+
+#[test]
+fn a_comma_cannot_come_before_else() {
+    let message = error("behavior t() { update { if { n = 0 } then { n = 1 }, else { m = 1 } } }");
+    assert!(
+        message.contains("comma") && message.contains("else"),
+        "{message}"
+    );
+}

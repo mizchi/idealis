@@ -375,6 +375,9 @@ struct Walker<'m, 'r> {
 impl<'m> Walker<'m, '_> {
     fn formula(&mut self, formula: &'m Formula, phase: Phase) {
         match formula {
+            Formula::BesideConnective(..) => {
+                unreachable!("comparisons beside a connective are removed by type checking")
+            }
             Formula::Compare(_, left, right) => {
                 self.expr(left, phase);
                 self.expr(right, phase);

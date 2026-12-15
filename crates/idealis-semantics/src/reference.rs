@@ -855,6 +855,9 @@ impl Universe<'_> {
     }
     fn formula(&self, formula: &Formula, scene: &Scene<'_>) -> bool {
         match formula {
+            Formula::BesideConnective(..) => {
+                unreachable!("comparisons beside a connective are removed by type checking")
+            }
             Formula::Compare(operator, left, right) => {
                 let (left, right) = (self.expression(left, scene), self.expression(right, scene));
                 match operator {
@@ -1089,6 +1092,9 @@ fn formula_bindings(universe: &Universe<'_>, formula: &Formula) -> u128 {
     };
     let leaf = |inner: u128| inner.max(1);
     match formula {
+        Formula::BesideConnective(..) => {
+            unreachable!("comparisons beside a connective are removed by type checking")
+        }
         Formula::Compare(_, left, right) => leaf(expr(left).saturating_add(expr(right))),
         Formula::Ints(_, left, right) => leaf(int(left).saturating_add(int(right))),
         Formula::Mult(_, e) | Formula::Empty(e) | Formula::HasTag(e, _) => leaf(expr(e)),

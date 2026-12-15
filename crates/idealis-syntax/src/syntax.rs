@@ -228,6 +228,12 @@ pub enum Formula {
     /// `all x: S | p`: the variable, its sort, the set expression bounding
     /// it (`None`: every atom of the sort; #242), and the body.
     Quantified(Quantifier, String, String, Option<Box<Expr>>, Box<Formula>),
+    /// `a = b` or `a != b` written beside `and`, `or` or `implies` without
+    /// parentheses, as parsed (#323), with the offset of the operator.
+    /// Removed by type checking: an ordinary comparison unless both sides
+    /// are Bool, where it reads two ways and is an error.
+    #[doc(hidden)]
+    BesideConnective(Compare, Expr, Expr, usize),
 }
 impl Formula {
     /// `false`: the negated empty conjunction.
@@ -2536,6 +2542,14 @@ impl Parser {
                     |op: IntCompare| matches!(op, IntCompare::Less | IntCompare::LessEqual);
                 let downward =
                     |op: IntCompare| matches!(op, IntCompare::Greater | IntCompare::GreaterEqual);
+                if [op, next]
+                    .iter()
+                    .any(|op| matches!(op, IntCompare::Equal | IntCompare::NotEqual))
+                {
+                    return Err(Error::syntax(
+                        "= and != stand alone in where; separate other comparisons with commas",
+                    ));
+                }
                 if !(upward(op) && upward(next) || downward(op) && downward(next)) {
                     return Err(Error::syntax(
                         "a chain of comparisons goes in one direction, with < and <= or with > and >=; \
@@ -2976,6 +2990,11 @@ impl Parser {
         ancestors.push(true);
         let yes = self.update_assignments(ancestors, branches)?;
         ancestors.pop();
+        if self.peek() == "," && self.peek_at(1) == "else" {
+            return Err(Error::syntax(
+                "a comma cannot come before else; the else arm continues the if statement",
+            ));
+        }
         let (no, else_unreachable) =
             if self.peek() == "else" && self.peek_at(1) == "if" && self.peek_at(2) == "{" {
                 // `else if` is `else { if … }` (#313): the nested group is the
@@ -3347,25 +3366,20 @@ impl Parser {
             Compare::Equal | Compare::NotEqual => self.compared_value()?,
             _ => self.expression(0)?,
         };
-        let beside = |token: &str| matches!(token, "and" | "or");
+        let beside = |token: &str| matches!(token, "and" | "or" | "implies");
         if matches!(operator, Compare::Equal | Compare::NotEqual)
             && (beside(self.peek())
                 || left_index > 0 && beside(self.tokens[left_index - 1].as_str()))
         {
             // `flag = a or b` assigns `a or b` in `update` but reads
             // `(flag = a) or b` here. Only the type checker knows whether
-            // both sides are Bool, so the comparison travels to it as an
-            // integer comparison whose operands share the offset of `=`,
-            // which no written comparison has; it reads it back (#323).
-            let operator = if operator == Compare::Equal {
-                IntCompare::Equal
-            } else {
-                IntCompare::NotEqual
-            };
-            return Ok(Formula::Ints(
+            // both sides are Bool, so it decides (#323). `iff` is left out:
+            // for Bool values `=` is `iff`, so both groupings agree.
+            return Ok(Formula::BesideConnective(
                 operator,
-                Int::LocatedValue(left, equality_at),
-                Int::LocatedValue(right, equality_at),
+                left,
+                right,
+                equality_at,
             ));
         }
         Ok(Formula::Compare(operator, left, right))
@@ -3387,12 +3401,21 @@ impl Parser {
         let mut left = left;
         loop {
             let next = match self.peek() {
-                "<" => Some(IntCompare::Less),
-                "<=" => Some(IntCompare::LessEqual),
-                ">" => Some(IntCompare::Greater),
-                ">=" => Some(IntCompare::GreaterEqual),
-                "=" | "!=" | "in" => None,
-                "not" if self.peek_at(1) == "in" => None,
+                "<" => IntCompare::Less,
+                "<=" => IntCompare::LessEqual,
+                ">" => IntCompare::Greater,
+                ">=" => IntCompare::GreaterEqual,
+                "=" | "!=" | "in" | "not" if self.peek() != "not" || self.peek_at(1) == "in" => {
+                    let written = if self.peek() == "not" {
+                        "not in"
+                    } else {
+                        self.peek()
+                    };
+                    return Err(Error::syntax(format!(
+                        "{written} cannot follow a comparison without parentheses: \
+                         write (a < b) {written} c, or join the comparisons with and"
+                    )));
+                }
                 _ => {
                     parts.push(Formula::Ints(
                         operator,
@@ -3402,12 +3425,12 @@ impl Parser {
                     break;
                 }
             };
-            let Some(next) = next.filter(|&next| upward(next) == upward(first)) else {
+            if upward(next) != upward(first) {
                 return Err(Error::syntax(
                     "a chain of comparisons goes in one direction, with < and <= or with > and >=; \
                      join other comparisons with and",
                 ));
-            };
+            }
             self.charge_nodes(middle_nodes)?;
             parts.push(Formula::Ints(
                 operator,
@@ -3525,12 +3548,67 @@ impl Parser {
             None
         };
         let Some(locations) = locations else {
-            return Ok((self.value(false, None)?, expectation));
+            let value = if taken {
+                self.value(false, None)
+            } else {
+                self.else_arm(None)
+            };
+            return Ok((value?, expectation));
         };
         locations.path.push(usize::from(!taken));
-        let value = self.value(false, Some(locations));
+        let value = if taken {
+            self.value(false, Some(locations))
+        } else {
+            self.else_arm(Some(locations))
+        };
         locations.path.pop();
         value.map(|value| (value, expectation))
+    }
+
+    /// The `else` arm of a value `if`: a value, or one condition standing
+    /// for its Bool (#323). A connective or comparison after it is an
+    /// error: `if { a } then b else c or d` reads `(if … else c) or d`
+    /// where a condition goes and `if … else (c or d)` where a value goes,
+    /// and either reading alone would change the other place's meaning.
+    fn else_arm(&mut self, locations: Option<&mut ValueBranches<'_>>) -> Result<Expr, Error> {
+        let value = if self.condition_starts() {
+            let first = self.position;
+            let condition = self.negation()?;
+            self.reject_bare_equality(first)?;
+            self.bool_value(vec![condition])?
+        } else {
+            self.expression_located(0, locations)?
+        };
+        if self.condition_follows() {
+            let operator = if self.peek() == "not" {
+                "not in"
+            } else {
+                self.peek()
+            };
+            return Err(Error::syntax(format!(
+                "{operator} after the else arm of an if value reads two ways, \
+                 (if ... else a) {operator} b and if ... else (a {operator} b); add parentheses"
+            )));
+        }
+        Ok(value)
+    }
+
+    /// An `=` outside brackets between `first` and the current token, where
+    /// a condition written as a value cannot compare with `=`.
+    fn reject_bare_equality(&mut self, first: usize) -> Result<(), Error> {
+        let mut depth = 0usize;
+        for at in first..self.position {
+            match self.tokens[at].as_str() {
+                "(" | "[" | "{" => depth += 1,
+                ")" | "]" | "}" => depth = depth.saturating_sub(1),
+                "=" if depth == 0 => {
+                    self.position = at;
+                    return Err(Self::bare_equality());
+                }
+                _ => {}
+            }
+        }
+        Ok(())
     }
 
     fn value_operand(
@@ -3618,18 +3696,7 @@ impl Parser {
         let first = self.position;
         let condition = self.formula()?;
         if !parenthesized {
-            let mut depth = 0usize;
-            for at in first..self.position {
-                match self.tokens[at].as_str() {
-                    "(" | "[" | "{" => depth += 1,
-                    ")" | "]" | "}" => depth = depth.saturating_sub(1),
-                    "=" if depth == 0 => {
-                        self.position = at;
-                        return Err(Self::bare_equality());
-                    }
-                    _ => {}
-                }
-            }
+            self.reject_bare_equality(first)?;
         }
         self.bool_value(vec![condition])
     }
@@ -3767,7 +3834,7 @@ impl Parser {
             let mut items = Vec::new();
             while !self.take("}") {
                 Self::chain(items.len() + 1)?;
-                items.push(self.value_operand(0, items.len(), locations.as_deref_mut())?);
+                items.push(self.value_item(items.len(), locations.as_deref_mut())?);
                 if !self.take(",") {
                     self.expect("}")?;
                     break;
@@ -3818,7 +3885,7 @@ impl Parser {
                 if !self.take("]") {
                     loop {
                         Self::chain(items.len() + 1)?;
-                        items.push(self.value_operand(0, items.len(), locations.as_deref_mut())?);
+                        items.push(self.value_item(items.len(), locations.as_deref_mut())?);
                         if self.take("]") {
                             break;
                         }
@@ -5232,27 +5299,11 @@ impl Checker<'_> {
 
     fn formula(&self, formula: &mut Formula, bound: &Bound, vars: bool) -> Result<(), Error> {
         match formula {
-            // An `=` or `!=` beside `and` or `or`, marked by the parser with
-            // the offset of `=` on both operands: a comparison like any other
-            // unless both sides are Bool, where it reads two ways (#323).
-            Formula::Ints(
-                IntCompare::Equal | IntCompare::NotEqual,
-                Int::LocatedValue(_, left_at),
-                Int::LocatedValue(_, right_at),
-            ) if left_at == right_at => {
-                let at = *left_at;
-                let Formula::Ints(
-                    operator,
-                    Int::LocatedValue(left, _),
-                    Int::LocatedValue(right, _),
-                ) = std::mem::replace(formula, Formula::And(Vec::new()))
+            Formula::BesideConnective(..) => {
+                let Formula::BesideConnective(operator, left, right, at) =
+                    std::mem::replace(formula, Formula::And(Vec::new()))
                 else {
-                    unreachable!("matched a marked comparison");
-                };
-                let operator = if operator == IntCompare::Equal {
-                    Compare::Equal
-                } else {
-                    Compare::NotEqual
+                    unreachable!("matched a comparison beside a connective");
                 };
                 *formula = Formula::Compare(operator, left, right);
                 self.formula(formula, bound, vars)?;
@@ -5264,7 +5315,7 @@ impl Checker<'_> {
                         self.operand_error.set(Some(at));
                     }
                     return Err(Error::kind(
-                        "an = or != between Bool values beside and or or reads two ways, \
+                        "an = or != between Bool values beside and, or or implies reads two ways, \
                          (a = b) or c and a = (b or c); add parentheses",
                     ));
                 }
@@ -6428,7 +6479,7 @@ fn inspect_formula(
         Int::Literal(_) => Ok(()),
     };
     match f {
-        Formula::Compare(_, l, r) => {
+        Formula::Compare(_, l, r) | Formula::BesideConnective(_, l, r, _) => {
             inspect_expression(l, nodes, depth + 1, names)?;
             inspect_expression(r, nodes, depth + 1, names)?;
         }

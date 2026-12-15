@@ -367,6 +367,9 @@ impl QuintLike<'_> {
     }
     fn formula(&mut self, formula: &Formula) -> String {
         match formula {
+            Formula::BesideConnective(..) => {
+                unreachable!("comparisons beside a connective are removed by type checking")
+            }
             Formula::Compare(operator, left, right) => {
                 let element = self.is_atom(left);
                 let (l, r) = (self.set(left), self.set(right));

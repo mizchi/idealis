@@ -296,6 +296,9 @@ impl LiteralDomain<'_> {
 
     fn formula(&mut self, formula: &Formula) -> bool {
         match formula {
+            Formula::BesideConnective(..) => {
+                unreachable!("comparisons beside a connective are removed by type checking")
+            }
             Formula::Compare(_, a, b) => self.expression(a) && self.expression(b),
             Formula::Ints(_, a, b) => [a, b].into_iter().all(|operand| match operand {
                 Int::Literal(_) => true,

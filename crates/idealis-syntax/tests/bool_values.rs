@@ -11,7 +11,8 @@ var flag: one Bool
 var other: one Bool
 var mark: one Mark
 var outcome: one Outcome
-init { stage = Run, n = 0, flag = false, other = false, mark = Mark { ok: false, n: 0 }, outcome = Empty() }
+var bools: set Bool
+init { stage = Run, n = 0, flag = false, other = false, mark = Mark { ok: false, n: 0 }, outcome = Empty(), no bools }
 DECLARATIONS
 scope Int = 0..2
 ";
@@ -179,6 +180,8 @@ fn an_equality_of_bools_beside_and_or_or_needs_parentheses() {
         "behavior t() { guard { flag = other or flag } update { n = n + 1 } }",
         "behavior t() { update { flag = bool { other = flag or flag } } }",
         "invariant I { all s: Stage | flag = other or s in stage }",
+        "invariant I { flag = other implies flag }",
+        "invariant I { flag implies other = flag }",
     ] {
         let message = error(declarations);
         assert!(
@@ -197,7 +200,8 @@ fn parentheses_or_non_bool_operands_keep_an_equality_beside_or() {
         "invariant I { stage = Run or stage = Finished }",
         "invariant I { n = 0 or stage != Run and n = 1 }",
         "invariant I { flag = other, other }",
-        "invariant I { flag implies other = flag }",
+        "invariant I { flag = other iff flag }",
+        "invariant I { flag implies (other = flag) }",
     ] {
         let source = model(declarations);
         idealis_syntax::parse(&source).unwrap_or_else(|error| panic!("{error}\n{source}"));
@@ -207,5 +211,51 @@ fn parentheses_or_non_bool_operands_keep_an_equality_beside_or() {
     assert_ne!(
         parse("invariant I { (flag = other) or flag }"),
         parse("invariant I { flag = (other or flag) }")
+    );
+}
+
+#[test]
+fn a_condition_after_the_else_arm_of_a_value_if_needs_parentheses() {
+    // `if { a } then b else c or a` reads `(if … else c) or a` or
+    // `if … else (c or a)`; neither reading is right in every place.
+    for declarations in [
+        "invariant I { if { flag } then other else flag or other }",
+        "invariant I { if { flag } then other else flag != other }",
+        "invariant I { other = if { flag } then other else other or flag }",
+        "invariant I { if { flag } then 1 else 2 = n or n >= 0 }",
+        "invariant I { if { flag } then n else 1 < 2 }",
+        "behavior t() { update { flag = if { n = 0 } then other else other or flag } }",
+        "behavior t() { update { flag = if { n = 0 } then other else not other and flag } }",
+        "invariant I { if { flag } then other else other implies flag }",
+    ] {
+        let message = error(declarations);
+        assert!(
+            message.contains("else") && message.contains("parentheses"),
+            "{declarations}: {message}"
+        );
+    }
+    for (declarations, written_out) in [
+        (
+            "invariant I { (if { flag } then other else flag) or other }",
+            "invariant I { ((if { flag } then other else flag) = true) or other }",
+        ),
+        (
+            "behavior t() { update { flag = if { n = 0 } then other or flag else (other or flag) } }",
+            "behavior t() { update { flag = if { n = 0 } then bool { other or flag } else bool { other or flag } } }",
+        ),
+        (
+            "behavior t() { update { flag = if { n = 0 } then other else not other } }",
+            "behavior t() { update { flag = if { n = 0 } then other else bool { not other } } }",
+        ),
+    ] {
+        same(declarations, written_out);
+    }
+}
+
+#[test]
+fn set_elements_take_conditions() {
+    same(
+        "behavior t() { update { bools = {n < 1, flag or other} } }",
+        "behavior t() { update { bools = {bool { n < 1 }, bool { flag or other }} } }",
     );
 }

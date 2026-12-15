@@ -43,7 +43,7 @@ impl Names {
 
     fn formula(&mut self, formula: &Formula, scope: &mut Vec<String>) {
         match formula {
-            Formula::Compare(_, left, right) => {
+            Formula::Compare(_, left, right) | Formula::BesideConnective(_, left, right, _) => {
                 self.expr(left, scope);
                 self.expr(right, scope);
             }

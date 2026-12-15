@@ -71,18 +71,23 @@ fn a_chain_in_where_is_one_clause_per_comparison() {
 
 #[test]
 fn mixed_directions_and_equality_or_membership_chains_are_errors() {
-    for chain in [
-        "0 < n > m",
-        "0 <= n >= 1",
-        "n < m = 1",
-        "n < m != 1",
-        "0 < n in 0..2",
-    ] {
+    for chain in ["0 < n > m", "0 <= n >= 1"] {
         let message = error(WHERE, &format!("invariant I {{ {chain} }}"));
         assert!(message.contains("one direction"), "{chain}: {message}");
     }
-    for chain in ["0 <= value >= 1", "0 <= value = 1", "0 < value != 1"] {
+    for chain in ["n < m = 1", "n < m != 1", "0 < n in 0..2"] {
+        let message = error(WHERE, &format!("invariant I {{ {chain} }}"));
+        assert!(
+            !message.contains("direction") && message.contains("parentheses"),
+            "{chain}: {message}"
+        );
+    }
+    assert!(error("0 <= value >= 1", "").contains("one direction"));
+    for chain in ["0 <= value = 1", "0 < value != 1"] {
         let message = error(chain, "");
-        assert!(message.contains("one direction"), "{chain}: {message}");
+        assert!(
+            !message.contains("direction") && message.contains("commas"),
+            "{chain}: {message}"
+        );
     }
 }

@@ -74,3 +74,27 @@ scope steps = 1
     assert!(stderr.contains(":6:20:"), "{stderr}");
     assert!(stderr.contains("(a = b) or c and a = (b or c)"), "{stderr}");
 }
+
+#[test]
+fn a_connective_after_the_else_arm_of_a_value_if_is_an_error_at_the_connective() {
+    let directory =
+        std::env::temp_dir().join(format!("idealis-bool-else-arm-{}", std::process::id()));
+    std::fs::create_dir_all(&directory).unwrap();
+    let path = directory.join("arm.ideal");
+    std::fs::write(
+        &path,
+        "model Arm
+var flag: one Bool
+var other: one Bool
+init { flag = false, other = false }
+behavior t() { update { flag = not flag } }
+invariant I { if { flag } then other else flag or other }
+scope steps = 1
+",
+    )
+    .unwrap();
+    let (code, stdout, stderr) = run(&[path.to_str().unwrap()]);
+    assert_eq!(code, Some(2), "{stdout}{stderr}");
+    assert!(stderr.contains(":6:48:"), "{stderr}");
+    assert!(stderr.contains("(if ... else a) or b"), "{stderr}");
+}
