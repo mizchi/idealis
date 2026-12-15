@@ -189,6 +189,19 @@ config atomic { atomic = true,  cap = 1, scope Handler = 2, Int = 0..3 }
 
 `skipped` は判定ではない。合格にも失敗にも確定した判定にも数えず、性質の `expect` は選ばない構成では使わない（`validate` の制約にもしない）。`--question X` で X を選ばない構成は `skipped` を返し、ほかの構成の答えで終了コードが決まる。すべての答えが `skipped` なら何も検査していないので、標準エラーに `構成: 性質: not checked: not selected by config 名前` と `nothing was checked` を書いて終了コード3で終わる（`--expect` を付けても同じ）。`generate ir --config 名前` は選んだ性質を `selection`（`config` と `checks`）に載せ、IR からも同じ答えを返す。`capabilities` は選ばない問いの各検査器を `"status": "skipped"` にし、`witness` は `"verdict": "skipped"` を返す。`checker-request` は選ばない問いを拒否する。[性質を選ぶ構成の例](../../fixtures/configs/selected-checks.ideal) · [3つの構成の例](../../fixtures/configs/frequency-cap.ideal) · [構成のモデルの例](../../fixtures/configs/composition/system.ideal)
 
+一つの構成でだけ検査する性質には `unchecked` を付ける（#304）。`checks` だけで書くと、その性質を検査しないすべての構成にほかの性質を並べることになり、性質を足すたびにすべての一覧を直す。
+
+```text
+invariant Small { x <= 2 }
+invariant Typed { x in 0..2 }
+unchecked invariant Note { x = 0 }
+config a    { mode = true,  scope Int = 0..2 }
+config b    { mode = false, scope Int = 0..2 }
+config note { mode = true,  scope Int = 0..2, checks { Note } } expect { Note violated }
+```
+
+`unchecked` の性質は、`checks { … }` がその性質を挙げる構成だけが検査する。構成のない実行、`checks` のない構成（上の `a`・`b`）、挙げない `checks` の構成では `skipped`（`detail` は `unchecked, and no config's checks names it`、`checks` のある構成では `not selected by config 名前`）になり、性質の `expect` を使わない。`invariant`・`reachable`・`transition`・`eventually`・`leads_to`・`deadlock` のどれにも付けられ、部品の中の性質は `checks { east.Note }` で選ぶ。印のない性質はこれまでどおり検査する。性質でない宣言に付けると印の位置で誤りになり、`checks` のない構成の `expect` が `unchecked` の性質を挙げても誤り。`--question Note` を選ぶ構成なしで実行すると、選ばない構成の問いと同じく `skipped` を返し、すべてが `skipped` なら終了コード3。IR は印を `unchecked`（性質名の一覧）に載せ、印のない古い IR はすべての性質を検査する。[`unchecked` の例](../../fixtures/configs/unchecked.ideal)
+
 ### 一つのファイルに複数のモデルを書く
 
 `model 名前` の行から次の `model` の行までが一つのモデル。最初の `model` より前には型（`enum`・`type`・`sequence`・`variant`・`record`・`data`・`sig`・`entity`）だけを書け、すべてのモデルが共有する。`var`・`rel`・操作・性質・`config` などはそのモデルのもので、ほかのモデルからは見えない。`import` もそれを書いたモデルだけが読み、最初の `model` より前の `import` は共有する。`instance`・`connect` はモデルの中に書く。

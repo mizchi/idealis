@@ -2648,6 +2648,25 @@ TLA+ では `CONSTANTS Handlers` の大きさを cfg ごとに変え、トレー
 
 `fixtures/configs/selected-checks.ideal` の構成 `naive` は `NoOverDelivery` を `expect violated` にする代わりに選ばず、`BoundedOverDelivery`・`Delivered`・`CountsOne` だけを検査する。`checks` を消したモデルと比べ、選んだ性質の答え（判定・深さ・網羅度）は検査器ごとに一致する。[回帰試験](../idealis-check/tests/config_checks.rs)
 
+### 既定では検査しない性質（#304）
+
+#283 の `checks` は検査する性質を挙げる。一つの構成でだけ検査したい性質があると、ほかのすべての構成に残りの性質を並べることになる。性質を一つ足すたびにすべての一覧を直し、実際のモデルでは同じ一覧を4つの構成に書いていた。
+
+性質に `unchecked` を付けられるようにした（`unchecked invariant Note { x = 0 }`）。
+
+- 検査する場所: `unchecked` の性質は、`checks { … }` がその性質を挙げる構成だけが検査する。
+- それ以外: 構成のない実行、`checks` のない構成、挙げない `checks` の構成では、#283 の選ばない性質と同じく `skipped` を返し、性質の `expect` を使わない。理由（`detail`）は `checks` のある構成では #283 と同じ `not selected by config 名前`、ほかでは `unchecked, and no config's checks names it`。
+- 印のない性質: これまでどおり。
+- 付けられる性質: `checks` が挙げられるすべての種類（`invariant`・`reachable`・`transition`・`eventually`（`eventually always` を含む）・`leads_to`・`deadlock`）。`rule` の中の性質にも付けられ、部品の中の性質はインスタンスを通して `checks { east.Note }` で選ぶ。
+- 誤り: 性質でない宣言や単独の `unchecked` は、印の位置で `unchecked marks a property (…), not "var"` の構文エラーにする。`checks` のない構成の `expect` が `unchecked` の性質を挙げると、#283 の選ばない性質への `expect` と同じく誤り。
+- 明示した問い: 選ぶ構成なしの `--question Note` は、#283 の選ばない問いと同じく `skipped` を返す。すべての答えが `skipped` なら `nothing was checked` と終了コード3。
+
+`unchecked` は予約語にしない。文の先頭でだけ印として読み、性質の宣言が続かなければ誤りにする（関係や操作の名前には使える）。`Model::unchecked` が印の付いた性質の集合を持ち、`Model::skipped` は選択（`Model::selection`）があればそれだけで、なければ印で決める。そのため選択や期待、`Model::asking` による対応の判定、`capabilities`・`witness`・`checker-request`、Alloy と TLA+ の下ろしは #283 の経路をそのまま使う。`Model::asking` は選択のないモデルでも検査しない性質を外すので、rprob が下ろせない `unchecked` の性質があっても、検査する性質を rprob が答える。IR は任意の `unchecked`（性質名の一覧）を持ち、読込時に存在しない性質と重複を拒否する。`unchecked` のない古い IR はすべての性質を検査する。構成のないモデルの IR は、使わない `expect` を `expectations` に書かない（読込時に検査しない性質への期待は誤りになるため）。
+
+ほかに三つの案を比べた。モデル全体の既定の `checks` を書く案は、既定を上書きする構成と既定に従う構成の区別が要り、性質を足すときに既定の一覧を直す手間は残る。構成ごとに外す性質（`skips { … }`）を書く案は、外す性質が一つでも、それを検査しないすべての構成に書く。構成が別の構成を継承する案は、#283 の選択を継承の規則で合成する仕組みが要り、性質の宣言を見ても検査される構成が分からない。印は性質の宣言の横に書けて、ほかの構成を直さずに済むので、印を採った。
+
+`fixtures/configs/unchecked.ideal` は #304 のモデルから構成の `checks` を消し、`Note` に印を付けて、構成 `note` だけが `Note` を検査する。構成 `a`・`b`・`c` の答えは `Note` を消したモデルと、`note` の答えは印を消したモデルと、`--checker all` で検査器ごとに一致する。[回帰試験](../idealis-check/tests/unchecked.rs) · [構文の試験](../idealis-syntax/tests/unchecked.rs)
+
 ## モデルソースの説明
 
 モデルとコンポーネント本体の説明は、その `.ideal` ソースに `description = { en: """...""", ja: "..." }` と書く。言語マップと複数行文字列は既存の `entity` の説明と同じ構文を使う。合成時は宣言位置から元のファイルに戻し、同じコンポーネントを複数インスタンス化しても本文を共有できる。検査器に渡す IR は説明を持たせず、ソースを表示するツールには `source-view` で IR と説明を並べて返す。
