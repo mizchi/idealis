@@ -213,3 +213,56 @@ fn a_deadlock_at_the_bound_gets_no_bounded_answer() {
         );
     }
 }
+
+/// An Alloy trace is a lasso: its last state is followed by the state the
+/// loop goes back to. That step is not one of the `steps` transitions, so a
+/// transition broken only there lies beyond the bound (review of #302).
+#[test]
+fn sat_does_not_check_the_step_that_closes_the_lasso() {
+    let wrap = |steps: usize| {
+        let source = format!(
+            "model Wrap\n\
+             enum K = A | B | C\n\
+             var cur: one K\n\
+             init {{ cur = A }}\n\
+             behavior next() {{ update {{ cur = if {{ cur = A }} then B else if {{ cur = B }} then C else A }} }}\n\
+             transition NoWrap {{ not (before(cur) = C and after(cur) = A) }}\n\
+             scope steps = {steps}\n"
+        );
+        idealis_model::parse(&source).unwrap()
+    };
+    let back = |steps: usize| {
+        let source = format!(
+            "model Wrap2\n\
+             enum K = A | B | C | D\n\
+             var cur: one K\n\
+             init {{ cur = A }}\n\
+             behavior step(k: K) {{ guard {{ k != cur }} update {{ cur = k }} }}\n\
+             transition NeverBackToA on step {{ k != A }}\n\
+             scope steps = {steps}\n"
+        );
+        idealis_model::parse(&source).unwrap()
+    };
+    // The first wrap is the third transition; the first return to A the
+    // second.
+    type Build<'a> = &'a dyn Fn(usize) -> idealis_model::Model;
+    let models: [(Build, &str, usize); 2] = [(&wrap, "NoWrap", 3), (&back, "NeverBackToA", 2)];
+    for (model, question, depth) in models {
+        let within = ask(&model(depth - 1), question, "sat");
+        assert_eq!(
+            (within.verdict.clone(), within.coverage),
+            (Verdict::Holds, Coverage::Bounded { steps: depth - 1 }),
+            "{question}: {within:?}"
+        );
+        let at = ask(&model(depth), question, "sat");
+        assert_eq!(
+            (at.verdict.clone(), at.coverage, at.depth),
+            (
+                Verdict::Violated,
+                Coverage::Bounded { steps: depth },
+                Some(depth)
+            ),
+            "{question}: {at:?}"
+        );
+    }
+}
