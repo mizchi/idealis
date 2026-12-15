@@ -1533,6 +1533,32 @@ fn a_comment_does_not_change_the_names_explain_writes() {
     assert!(!stdout.contains("east_"), "{stdout}");
 }
 
+/// A model of the root file that no instance uses is not part of the checked
+/// model, so its names do not stop `explain` from writing instance names as
+/// the composition does (review of #291).
+#[test]
+fn an_unused_model_does_not_change_the_names_explain_writes() {
+    let path = variants(&[
+        (
+            "storage.ideal",
+            "guard { no request.receipt, head < 2 }",
+            "guard { head < 9 }",
+        ),
+        (
+            "system.ideal",
+            "invariant HeadBounded",
+            "export model Other {\n  var east_head: one Nat\n  init { east_head = 0 }\n  behavior east_commit() { update { east_head = 0 } }\n}\ninvariant HeadBounded",
+        ),
+    ]);
+    let (code, stdout, stderr) = run(&["explain", &path]);
+    assert_eq!(code, Some(1), "{stdout}{stderr}");
+    assert!(
+        stdout.contains("`east.commit(request = R1)` sets `eastReceipt`"),
+        "{stdout}{stderr}"
+    );
+    assert!(!stdout.contains("east_"), "{stdout}");
+}
+
 /// A declaration of the composition leaves a component's public bindings as
 /// they were, also when it renames a parameter internally. A new state is
 /// part of `State`, so its own three lines are the only difference.

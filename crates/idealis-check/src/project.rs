@@ -704,6 +704,16 @@ struct NameEdit {
 }
 
 impl Fragment {
+    /// The stretches of the original text that the lowered text keeps.
+    fn kept(&self) -> impl Iterator<Item = &str> {
+        let starts = std::iter::once(0).chain(self.edits.iter().map(|edit| edit.original.end));
+        let ends = (self.edits.iter().map(|edit| edit.original.start))
+            .chain(std::iter::once(self.original.len()));
+        starts
+            .zip(ends)
+            .map(|(start, end)| &self.original[start..end])
+    }
+
     fn original_byte(&self, lowered: usize) -> usize {
         let i = self
             .edits
@@ -734,12 +744,14 @@ impl Source {
             return message.to_owned();
         }
         // The names the files outside the instances write, as names: not in
-        // comments, strings or longer names.
+        // comments, strings or longer names, and not in what the lowering
+        // replaced, such as a model no instance uses.
         let outside: BTreeSet<String> = self
             .fragments
             .iter()
             .filter(|fragment| fragment.instance.is_none())
-            .flat_map(|fragment| composition::names(&fragment.original))
+            .flat_map(Fragment::kept)
+            .flat_map(composition::names)
             .collect();
         let written = |name: &str| outside.contains(name);
         let rename = |word: &str| {
