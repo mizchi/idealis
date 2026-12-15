@@ -17,7 +17,7 @@
 - [x] TLA+ 変換では、`fact` の静的関係と `init` の状態変数について、無条件の等式や空集合条件から初期値を直接束縛する。値の領域・多重度と元の条件も検査する。関係に依存する値や論理和の制約では従来の列挙を使う。
 - [x] `behavior 名前(引数) { guard { 条件 } update { v = 式 } }`。各ブロックは省略でき、両方を書く場合はguardが先。従来のactionと同じ型検査と同時更新を使う。[構文の照合テスト](tests/behavior.rs)。
 - [x] `init`、`guard`、`invariant` などの条件ブロックでは、条件をカンマで区切れる。括弧で始まる次の条件を、直前の名前への呼び出しと区別する。[構文の照合テスト](tests/behavior.rs)。
-- [x] `update` 内で `if { 条件 } then { 更新群 } else { 更新群 }` を使える。選ばれた枝にない代入は遷移前の値を保持する。入れ子と `else` の省略、`else if` の連鎖（#313）に対応する。[構文の照合テスト](tests/behavior.rs)。
+- [x] `update` 内で `if { 条件 } then { 更新群 } else { 更新群 }` を使える。選ばれた枝にない代入は遷移前の値を保持する。入れ子と `else` の省略、`else if` の連鎖（#313）に対応する。[構文の照合テスト](tests/behavior.rs)。`else if` の連鎖は同じ試験で入れ子と同じ判定・TLA+・Alloy になり、[構文の試験](../idealis-syntax/tests/else_if.rs) で入れ子と同じ検査済みモデルになる。
 - [x] 条件付き更新群と、代入の右辺で直接連なる条件式のソース位置・入れ子を保持する。参照探索は型付きモデルの更新と同じ条件で各枝への経路を取得する。[CLI の回帰試験](../idealis-check/tests/branches.rs)
 - [x] 診断で追える分岐の腕には `expect unreachable "理由"` を置ける。理由は位置情報として保持し、評価する式には含めない。[構文の回帰試験](tests/behavior.rs) · [到達性の回帰試験](../idealis-check/tests/coverage.rs)
 - [x] `update` の先頭の `let name = 式` は更新前の式を束縛し、後続の束縛と複数の代入から参照できる。型検査で式を展開する。[編集の再送](../../examples/model-patterns/offline-merge/retry.ideal)

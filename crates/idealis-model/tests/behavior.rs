@@ -665,3 +665,55 @@ fn value_arm_expectations_are_limited_to_direct_conditional_assignments() {
         idealis_model::parse(&model(&annotated.replace("This arm is disabled", ""))).unwrap_err();
     assert!(omitted.message.contains("nonempty quoted reason"));
 }
+
+#[test]
+fn an_else_if_chain_takes_the_first_branch_whose_condition_holds() {
+    let source = r#"
+        model Chain
+        enum Level = Low | Mid | High
+        enum Phase = P0 | P1 | P2 | P3
+        var level: one Level
+        var phase: one Phase
+        init { level = Low phase = P0 }
+        behavior step() {
+          guard { phase != P3 }
+          update {
+            if { phase = P0 } then { level = Mid phase = P1 } else if { phase = P1 } then { level = High phase = P2 } else { level = Low phase = P3 }
+          }
+        }
+        reachable MidFirst { level = Mid phase = P1 }
+        reachable HighSecond { level = High phase = P2 }
+        reachable LowThird { level = Low phase = P3 }
+        invariant Order { phase = P1 implies level = Mid }
+        scope steps = 4
+    "#;
+    let chained = idealis_model::parse(source).unwrap();
+    let nested = idealis_model::parse(&source.replace(
+        "else if { phase = P1 } then { level = High phase = P2 } else { level = Low phase = P3 }",
+        "else { if { phase = P1 } then { level = High phase = P2 } else { level = Low phase = P3 } }",
+    ))
+    .unwrap();
+
+    let verdicts = evaluate(&chained, 500);
+    assert_eq!(verdicts, evaluate(&nested, 500));
+    for (name, expected) in [
+        ("MidFirst", Outcome::Reachable { depth: 1 }),
+        ("HighSecond", Outcome::Reachable { depth: 2 }),
+        ("LowThird", Outcome::Reachable { depth: 3 }),
+        ("Order", Outcome::Holds),
+    ] {
+        assert_eq!(
+            verdicts.iter().find(|v| v.check == name).unwrap().outcome,
+            expected,
+            "{name}"
+        );
+        assert_eq!(
+            idealis_model::to_tla(&chained, name).unwrap(),
+            idealis_model::to_tla(&nested, name).unwrap()
+        );
+    }
+    assert_eq!(
+        idealis_model::to_alloy(&chained),
+        idealis_model::to_alloy(&nested)
+    );
+}
