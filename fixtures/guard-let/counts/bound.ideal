@@ -1,0 +1,15 @@
+// A guard binding of a count in a model without scope Int (#282): the
+// comparison is the cardinality comparison written out, which SAT checks.
+model M
+sig S
+var seen: set S
+init { no seen }
+behavior t() {
+  guard {
+    let n = #seen
+    n <= #S
+  }
+  update { seen = S }
+}
+invariant Safe { seen in S }
+scope S = 1

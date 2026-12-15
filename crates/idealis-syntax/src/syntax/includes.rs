@@ -47,6 +47,9 @@ struct Expander<'a> {
     originals: BTreeMap<String, &'a Action>,
     includes: &'a BTreeMap<String, Vec<Include>>,
     alternatives: &'a BTreeMap<String, Vec<Alternative>>,
+    /// The guard bindings of each behavior (#282), which an included
+    /// behavior may not bind.
+    guard_names: &'a BTreeMap<String, Vec<String>>,
     branches: &'a BTreeMap<String, Vec<UpdateBranch>>,
     done: BTreeMap<String, Expanded>,
     split: BTreeMap<String, Vec<Expanded>>,
@@ -57,6 +60,7 @@ pub(super) fn expand(
     model: &mut Model,
     includes: &BTreeMap<String, Vec<Include>>,
     alternatives: &BTreeMap<String, Vec<Alternative>>,
+    guard_names: &BTreeMap<String, Vec<String>>,
     not_steps: &[(String, usize)],
     update_branches: &mut BTreeMap<String, Vec<UpdateBranch>>,
     declared: &mut BTreeMap<String, usize>,
@@ -81,6 +85,7 @@ pub(super) fn expand(
             .collect(),
         includes,
         alternatives,
+        guard_names,
         branches: update_branches,
         done: BTreeMap::new(),
         split: BTreeMap::new(),
@@ -441,6 +446,9 @@ impl Expander<'_> {
             for free in super::operators::Names::of(argument).free {
                 reserved.insert(free, format!("which argument {} reads", index + 1));
             }
+        }
+        for binding in self.guard_names.get(name).into_iter().flatten() {
+            reserved.insert(binding.clone(), format!("a binding of {name}'s guard"));
         }
         for (param, _) in &self.originals[name].params {
             reserved.insert(param.clone(), format!("a parameter of {name}"));
