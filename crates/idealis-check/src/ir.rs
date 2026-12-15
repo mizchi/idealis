@@ -249,6 +249,10 @@ impl From<ExpectationIr> for idealis_model::Expectation {
 pub struct RelationIr {
     pub name: String,
     pub var: bool,
+    /// `const` (#319): a fact must pin the rel. IR written before `const`
+    /// has no field and reads as a plain rel.
+    #[serde(default, rename = "const", skip_serializing_if = "is_false")]
+    pub constant: bool,
     pub shape: ShapeIr,
 }
 
@@ -1176,6 +1180,7 @@ pub fn to_ir(model: &Model) -> Result<Ir, String> {
             .map(|r| RelationIr {
                 name: r.name.clone(),
                 var: r.var,
+                constant: r.constant,
                 shape: match &r.shape {
                     Shape::Unary { sig, mult: m } => ShapeIr::Unary {
                         sort: sig.clone(),
@@ -1449,6 +1454,7 @@ fn from_ir_checked(ir: &Ir) -> Result<idealis_model::CheckedModel, String> {
             .map(|r| idealis_model::Relation {
                 name: r.name.clone(),
                 var: r.var,
+                constant: r.constant,
                 shape: match &r.shape {
                     ShapeIr::Unary { sort, mult: m } => Shape::Unary {
                         sig: sort.clone(),
