@@ -18,7 +18,9 @@
 //!   `kind` uses the key `"$kind"` to preserve the action tag.
 mod structured;
 
-use idealis_syntax::{Action, Arith, BOOL, Expr, INT, Model, Mult, NAT, Phase, Record, SetOp, Shape};
+use idealis_syntax::{
+    Action, Arith, BOOL, Expr, INT, Model, Mult, NAT, Phase, Record, SetOp, Shape,
+};
 
 /// `d ranges over -k..k` for each parameter of `action` bounded by a set
 /// expression (#321). An implementation receives only those arguments from

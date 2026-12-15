@@ -83,7 +83,9 @@ behavior e(s: Draft) { update { status = s } }",
     // A plain sort name stays a sort; a relation or a member is a set.
     let plain = parse(&model("behavior f(s: Status) { update { status = s } }"));
     assert!(plain.actions[0].domains.is_empty());
-    let named = parse(&model("behavior f(j: queue) { update { queue = queue - j } }"));
+    let named = parse(&model(
+        "behavior f(j: queue) { update { queue = queue - j } }",
+    ));
     assert_eq!(
         named.actions[0].domains.get("j"),
         Some(&idealis_syntax::Expr::Name("queue".into()))
@@ -117,7 +119,8 @@ fn a_hand_written_guard_equal_to_the_domain_is_kept_once() {
 #[test]
 fn a_domain_of_no_known_sort_or_of_pairs_is_an_error() {
     assert!(
-        error("behavior f(s: none) { update { status = s } }").contains("the domain of s has no known sort"),
+        error("behavior f(s: none) { update { status = s } }")
+            .contains("the domain of s has no known sort"),
     );
     assert!(
         error("behavior f(s: link) { update { status = Draft } }")
@@ -132,11 +135,13 @@ var u: one Int
 init { u = 0 }
 behavior step(d: 0..2) { update { u = d } }
 ";
-    let message = idealis_syntax::parse_diagnostic(source)
-        .err()
-        .expect("rejected")
-        .error
-        .message;
+    let Err(diagnostic) = idealis_syntax::parse_diagnostic(source) else {
+        panic!(
+            "accepted:
+{source}"
+        )
+    };
+    let message = diagnostic.error.message;
     assert!(message.contains("scope Int"), "{message}");
 }
 

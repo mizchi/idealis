@@ -2702,7 +2702,7 @@ impl Parser {
     /// A behavior's parameters (#321): each after `name:` is a sort name or
     /// a set expression. A plain name stays a sort name here; the type
     /// checker reads one that is not a sort as a set expression.
-    fn behavior_params(&mut self) -> Result<(Vec<(String, String)>, BTreeMap<String, Expr>), Error> {
+    fn behavior_params(&mut self) -> Result<(Params, BTreeMap<String, Expr>), Error> {
         let mut params = Vec::new();
         let mut domains = BTreeMap::new();
         self.expect("(")?;
@@ -3760,6 +3760,8 @@ impl Type {
 }
 /// Names bound by parameters and quantifiers, with their sorts.
 type Bound = BTreeMap<String, String>;
+/// Parameters and their sorts, in order.
+type Params = Vec<(String, String)>;
 
 type BindingScope<'a> = (&'a BTreeMap<String, BindingValue>, &'a Cell<usize>);
 
@@ -5285,9 +5287,8 @@ impl Checker<'_> {
                     self.binder_sort(param, &mut sort, &mut domain, &bound, true)
                         .map_err(|error| Error::kind(format!("{behavior}: {}", error.message)))?;
                     // The set as written: the checked guard rewrites it.
-                    let domain = *written.unwrap_or_else(|| Box::new(Expr::Name(
-                        action.params[position].1.clone(),
-                    )));
+                    let domain = *written
+                        .unwrap_or_else(|| Box::new(Expr::Name(action.params[position].1.clone())));
                     for model in [
                         &mut *target,
                         resolved.get_or_insert_with(|| self.model.clone()),
@@ -7093,7 +7094,8 @@ fn check_in(
         let mut domain_guards = Vec::new();
         for (param, _) in &action.params {
             if let Some(domain) = action.domains.get(param) {
-                let guard = Formula::Compare(Compare::In, Expr::Name(param.clone()), domain.clone());
+                let guard =
+                    Formula::Compare(Compare::In, Expr::Name(param.clone()), domain.clone());
                 let index = match written.guards.iter().position(|written| *written == guard) {
                     Some(index) => index,
                     None => {

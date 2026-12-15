@@ -2487,13 +2487,13 @@ fn explore_within<'model>(
                             };
                             (instance, bound)
                         })),
-                        None => Box::new(
-                            binding_indices(universe, &action.params)
-                                .enumerate()
-                                .map(|(instance, indices)| {
+                        None => {
+                            Box::new(binding_indices(universe, &action.params).enumerate().map(
+                                |(instance, indices)| {
                                     (instance, bind_values(universe, &action.params, indices))
-                                }),
-                        ),
+                                },
+                            ))
+                        }
                     };
                 for (instance, bound) in calls {
                     if arguments_left == 0 {

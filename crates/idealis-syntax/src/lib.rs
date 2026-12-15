@@ -4,8 +4,8 @@ mod refinement;
 mod structured;
 mod syntax;
 
-pub use numeric::{integer_bounds, integer_element_bounds};
 pub use numeric::validate as validate_integer_bounds;
+pub use numeric::{integer_bounds, integer_element_bounds};
 pub use refinement::{Refinement, RefinementOperand};
 use std::fmt;
 pub use structured::{Case, Sequence, ValueDomain, ValueType, Variant};

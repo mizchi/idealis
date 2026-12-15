@@ -237,8 +237,7 @@ fn configured(name: &str) -> idealis_model::Model {
 #[test]
 fn the_ir_carries_the_domain_and_the_guard() {
     let ir = |name: &str| {
-        let (code, stdout, stderr) =
-            run(&["generate", &fixture(name), "ir", "--config", "small"]);
+        let (code, stdout, stderr) = run(&["generate", &fixture(name), "ir", "--config", "small"]);
         assert_eq!(code, Some(0), "{stderr}");
         serde_json::from_str::<Value>(&stdout).unwrap()
     };
@@ -276,7 +275,10 @@ fn an_ir_without_the_guard_gets_it_back() {
     let mut ir = serde_json::to_value(idealis_check::ir::to_ir(&model).unwrap()).unwrap();
     ir["actions"][0]["guards"] = Value::Array(Vec::new());
     let (back, _) = idealis_check::ir::parse(&ir.to_string()).unwrap();
-    assert_eq!(format!("{:?}", back.actions), format!("{:?}", model.actions));
+    assert_eq!(
+        format!("{:?}", back.actions),
+        format!("{:?}", model.actions)
+    );
 }
 
 #[test]
@@ -294,7 +296,8 @@ fn the_tla_lowering_quantifies_over_the_domain() {
 
 /// Every command in the generated property-based cases.
 fn commands(name: &str) -> Vec<String> {
-    let (code, stdout, stderr) = run(&["generate", &fixture(name), "pbt-cases", "--config", "small"]);
+    let (code, stdout, stderr) =
+        run(&["generate", &fixture(name), "pbt-cases", "--config", "small"]);
     assert_eq!(code, Some(0), "{stderr}");
     fn walk(value: &Value, found: &mut Vec<String>) {
         match value {
@@ -321,12 +324,17 @@ fn commands(name: &str) -> Vec<String> {
 #[test]
 fn generated_cases_use_only_arguments_of_the_domain() {
     let guarded = commands("nondet-assign-guard");
-    assert!(guarded.iter().any(|command| command.contains("\"d\":2")), "{guarded:?}");
+    assert!(
+        guarded.iter().any(|command| command.contains("\"d\":2")),
+        "{guarded:?}"
+    );
     let with_domain = commands("nondet-assign");
     assert!(!with_domain.is_empty());
     for command in &with_domain {
         assert!(
-            !command.contains("\"d\":2") && !command.contains("\"d\":3") && !command.contains("\"d\":4"),
+            !command.contains("\"d\":2")
+                && !command.contains("\"d\":3")
+                && !command.contains("\"d\":4"),
             "{command}"
         );
         assert!(!command.contains("Draft"), "{command}");
@@ -341,10 +349,18 @@ fn generated_bindings_document_the_domain() {
         ("go", "d ranges over -k..k"),
         ("moonbit", "d ranges over -k..k"),
     ] {
-        let (code, stdout, stderr) =
-            run(&["generate", &fixture("nondet-assign"), target, "--config", "small"]);
+        let (code, stdout, stderr) = run(&[
+            "generate",
+            &fixture("nondet-assign"),
+            target,
+            "--config",
+            "small",
+        ]);
         assert_eq!(code, Some(0), "{target}: {stderr}");
         assert!(stdout.contains(needle), "{target}:\n{stdout}");
-        assert!(stdout.contains("s ranges over Open + Closed"), "{target}:\n{stdout}");
+        assert!(
+            stdout.contains("s ranges over Open + Closed"),
+            "{target}:\n{stdout}"
+        );
     }
 }
