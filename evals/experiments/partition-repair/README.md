@@ -144,3 +144,29 @@ to 58.3 s; replay-window-snapshot from 93.4 s to 13.1 s and replay-window from 1
 The after profile of partition-repair is 61% explicit and 32% SAT; in
 explicit, `Arena::rank` / `Arena::total` (ordering of intermediate values,
 #212) lead the self time. Not changed here.
+
+## Follow-up after the review of #329
+
+### Plan (fixed before measuring, committed before the results)
+
+Before: `origin/main` at 4435c486f (#329 merged). After: the same commit plus
+the level bound by the relation's atoms (`graph_atoms`) and the doubling form
+of `reachableFrom` above 32 levels. Both built with
+`cargo build --release --locked`. The machine is shared with other agents
+(load average about 38 when this plan was written), so wall times are paired
+per model and only indicative; rtlc work is deterministic.
+
+1. `tla-digest` (this directory) on every model under `examples/`,
+   `fixtures/`, `spec/` and `evals/experiments/ideal-clarity/`, built on
+   6bf5ef95b (before #329), on 4435c486f and on the change. The models whose
+   lowering differs are the only ones whose explicit answers or work can
+   change. A question whose lowering differs and that does not use
+   `closure` or `reachableFrom` is reported.
+2. `timings.py corpus` on the models from step 1 whose lowering differs
+   between 4435c486f and the change, both binaries in turn. A model more than
+   5% and more than 0.2 s slower is reported.
+3. `probe` work for the partition-repair questions against the table above.
+4. `verdicts.py record` with the after binary, `compare` against the 0284
+   baseline and against `verdicts-after.json` of the first part. Acceptance:
+   0 differences against `verdicts-after.json` except for models that it does
+   not have; every difference is listed.
