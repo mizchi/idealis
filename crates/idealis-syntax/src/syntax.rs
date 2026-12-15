@@ -1252,8 +1252,19 @@ struct Locations {
     init: Vec<usize>,
     scope: Option<usize>,
     bindings: BTreeMap<String, LocalDefinitions>,
+    /// `let` at the start of a behavior's `guard` (#282), by behavior: read by the
+    /// rest of the guard, the `when` conditions and arguments, and the update.
+    guard_bindings: BTreeMap<String, LocalDefinitions>,
+    /// The names of each behavior's guard bindings, which the binders of an
+    /// included behavior may not take (#282).
+    guard_names: BTreeMap<String, Vec<String>>,
     update_branches: BTreeMap<String, Vec<crate::UpdateBranch>>,
     binding_branches: BTreeMap<String, BTreeMap<String, Vec<BindingBranch>>>,
+    /// Conditionals in guard bindings (#282), branches of the update that
+    /// reads them.
+    guard_binding_branches: BTreeMap<String, BTreeMap<String, Vec<BindingBranch>>>,
+    /// The source offset of each condition of a behavior's guard (#282).
+    guard_offsets: BTreeMap<String, Vec<usize>>,
     /// `includes` clauses by including behavior (issue #247), expanded after
     /// type checking.
     includes: BTreeMap<String, Vec<Include>>,
@@ -1297,8 +1308,13 @@ struct Alternative {
     offset: usize,
 }
 
+/// `let` bindings as parsed, with the source offset of each.
+type Definitions = (Vec<(String, Expr)>, Vec<usize>);
+
 struct LocalDefinitions {
     definitions: Vec<(String, Expr)>,
+    /// The source offset of each `let`, where an error in its value points.
+    offsets: Vec<usize>,
     remaining: usize,
 }
 
@@ -2415,9 +2431,11 @@ impl Parser {
     fn local_definitions(
         &mut self,
         mut binding_branches: Option<&mut BTreeMap<String, Vec<BindingBranch>>>,
-    ) -> Result<Vec<(String, Expr)>, Error> {
+    ) -> Result<Definitions, Error> {
         let mut definitions = Vec::new();
+        let mut offsets = Vec::new();
         while self.peek() == "let" && self.peek_at(1) != "=" {
+            offsets.push(self.offsets[self.position]);
             self.expect("let")?;
             let name = self.symbol_name()?;
             self.expect("=")?;
@@ -2459,15 +2477,20 @@ impl Parser {
             };
             definitions.push((name, value));
         }
-        Ok(definitions)
+        Ok((definitions, offsets))
     }
 
-    fn save_bindings(&mut self, declaration: &str, definitions: Vec<(String, Expr)>) {
+    fn save_bindings(
+        &mut self,
+        declaration: &str,
+        (definitions, offsets): (Vec<(String, Expr)>, Vec<usize>),
+    ) {
         if !definitions.is_empty() {
             self.locations.bindings.insert(
                 declaration.to_owned(),
                 LocalDefinitions {
                     definitions,
+                    offsets,
                     remaining: MAX_NODES - self.nodes,
                 },
             );
@@ -2581,7 +2604,36 @@ impl Parser {
         self.expect("{")?;
         if explicit {
             if self.take("guard") {
-                action.guards = self.block()?;
+                self.expect("{")?;
+                let mut binding_branches = BTreeMap::new();
+                let (definitions, offsets) = self.local_definitions(Some(&mut binding_branches))?;
+                if !binding_branches.is_empty() {
+                    self.locations
+                        .guard_binding_branches
+                        .insert(action.name.clone(), binding_branches);
+                }
+                let mut conditions = Vec::new();
+                action.guards = self.conditions(
+                    "let bindings come at the start of guard, before its conditions",
+                    &mut conditions,
+                )?;
+                self.locations
+                    .guard_offsets
+                    .insert(action.name.clone(), conditions);
+                if !definitions.is_empty() {
+                    self.locations.guard_names.insert(
+                        action.name.clone(),
+                        definitions.iter().map(|(name, _)| name.clone()).collect(),
+                    );
+                    self.locations.guard_bindings.insert(
+                        action.name.clone(),
+                        LocalDefinitions {
+                            definitions,
+                            offsets,
+                            remaining: MAX_NODES - self.nodes,
+                        },
+                    );
+                }
             }
             if self.peek() == "when" {
                 let alternatives = self.alternatives()?;
@@ -2659,13 +2711,39 @@ impl Parser {
         }
     }
 
+    /// The conditions of a block after its `{` and any `let` (#282), with
+    /// the offset of each; a `let` among them is the error `misplaced`.
+    fn conditions(
+        &mut self,
+        misplaced: &str,
+        offsets: &mut Vec<usize>,
+    ) -> Result<Vec<Formula>, Error> {
+        let mut formulas = Vec::new();
+        while !self.take("}") {
+            if self.peek().is_empty() {
+                return Err(Error::syntax("unterminated block"));
+            }
+            if self.peek() == "let" && self.peek_at(1) != "=" {
+                return Err(Error::syntax(misplaced));
+            }
+            offsets.push(self.offsets[self.position]);
+            formulas.push(self.formula()?);
+            self.take(",");
+        }
+        Ok(formulas)
+    }
+
     /// `when { c } includes a(…) or when { d } includes b(…) …` (#275).
     fn alternatives(&mut self) -> Result<Vec<Alternative>, Error> {
         let mut alternatives = Vec::new();
         loop {
             let offset = self.offset("expected when")?;
             self.expect("when")?;
-            let condition = self.block()?;
+            self.expect("{")?;
+            let condition = self.conditions(
+                "a when condition cannot bind names; put let bindings at the start of guard",
+                &mut Vec::new(),
+            )?;
             self.expect("includes")?;
             alternatives.push(Alternative {
                 condition,
@@ -3508,6 +3586,8 @@ type BindingScope<'a> = (&'a BTreeMap<String, BindingValue>, &'a Cell<usize>);
 #[derive(Clone, Copy)]
 enum BindingSite {
     Update,
+    /// `let` in a behavior's guard (#282).
+    Guard,
     Transition,
     Derivation,
     /// The arguments of a call, bound to the parameters of its derive (#266).
@@ -3518,6 +3598,7 @@ impl BindingSite {
     fn expansion_limit(self) -> &'static str {
         match self {
             Self::Update => "expanded update bindings exceed the declaration size limit",
+            Self::Guard => "expanded guard bindings exceed the declaration size limit",
             Self::Transition => "expanded transition bindings exceed the declaration size limit",
             Self::Derivation | Self::Argument => "expanded derivations exceed the model size limit",
         }
@@ -3557,6 +3638,9 @@ struct Checker<'a> {
     sigs: &'a BTreeSet<&'a str>,
     singletons: Vec<Expr>,
     local_bindings: Option<(BindingScope<'a>, BindingSite)>,
+    /// A behavior's guard bindings (#282), read after the guard by its update,
+    /// which has bindings of its own.
+    guard_bindings: Option<BindingScope<'a>>,
     derived_bindings: Option<BindingScope<'a>>,
     /// The `derive`s with parameters checked so far (#266), and the budget
     /// their expansions share with the other derivations.
@@ -3761,6 +3845,7 @@ impl Checker<'_> {
         let mut body = operator.body.clone();
         let found = Checker {
             local_bindings: Some(((&values, remaining), BindingSite::Argument)),
+            guard_bindings: None,
             expanded_binders: Some(BTreeMap::new()),
             ..self.clone()
         }
@@ -3824,6 +3909,7 @@ impl Checker<'_> {
     fn binding(&self, name: &str) -> Option<(&BindingValue, &Cell<usize>, BindingSite)> {
         [
             self.local_bindings,
+            self.guard_bindings.map(|scope| (scope, BindingSite::Guard)),
             self.derived_bindings
                 .map(|scope| (scope, BindingSite::Derivation)),
         ]
@@ -3838,30 +3924,37 @@ impl Checker<'_> {
         bound: &Bound,
         remaining: &Cell<usize>,
         site: BindingSite,
+        current: &Cell<Option<usize>>,
     ) -> Result<BTreeMap<String, BindingValue>, Error> {
         let mut locals = BTreeMap::new();
         if let Some(LocalDefinitions {
             definitions,
+            offsets,
             remaining: budget,
         }) = definitions
         {
             remaining.set(budget);
-            for (name, mut expression) in definitions {
+            // An error in a value points at its `let`; the declaration's
+            // location is restored after the last one.
+            let declaration = current.get();
+            for ((name, mut expression), offset) in definitions.into_iter().zip(offsets) {
+                current.set(Some(offset));
                 let scoped = Checker {
                     local_bindings: Some(((&locals, remaining), site)),
                     ..self.clone()
                 };
                 scoped.fresh(&name, bound)?;
                 scoped.expression(&mut expression, bound, true)?;
-                let context = if matches!(site, BindingSite::Transition) {
-                    "transition expression"
-                } else {
-                    "update expression"
+                let context = match site {
+                    BindingSite::Transition => "transition expression",
+                    BindingSite::Guard => "guard expression",
+                    _ => "update expression",
                 };
                 let nodes = binding_value_nodes(&expression, context)?;
                 crate::numeric::validate_binding(self.model, &expression)?;
                 locals.insert(name, BindingValue { expression, nodes });
             }
+            current.set(declaration);
         }
         Ok(locals)
     }
@@ -4564,6 +4657,7 @@ impl Checker<'_> {
                     // Resolve the expanded expression in the same scope as the wire IR.
                     return Checker {
                         local_bindings: None,
+                        guard_bindings: None,
                         derived_bindings: None,
                         expanded_binders: Some(BTreeMap::new()),
                         ..self.clone()
@@ -4750,6 +4844,29 @@ impl Checker<'_> {
 
     fn formula(&self, formula: &mut Formula, bound: &Bound, vars: bool) -> Result<(), Error> {
         match formula {
+            // The parser reads `#e = 2` as an integer comparison from its
+            // first token; a binding or derive of a count or a literal on
+            // the left of `=` or `!=` reads the same (#282).
+            Formula::Compare(
+                operator @ (Compare::Equal | Compare::NotEqual),
+                Expr::Name(name),
+                _,
+            ) if self.binding(name).is_some_and(|(value, ..)| {
+                matches!(value.expression, Expr::Count(_) | Expr::Literal(_))
+            }) =>
+            {
+                let operator = match operator {
+                    Compare::Equal => IntCompare::Equal,
+                    _ => IntCompare::NotEqual,
+                };
+                let Formula::Compare(_, left, right) =
+                    std::mem::replace(formula, Formula::And(Vec::new()))
+                else {
+                    unreachable!("matched a comparison");
+                };
+                *formula = Formula::Ints(operator, Int::Value(left), Parser::int(right, None));
+                return self.formula(formula, bound, vars);
+            }
             Formula::Compare(operator, left, right) => {
                 let truth = *operator == Compare::Equal
                     && matches!(right, Expr::Name(name) if name == "true");
@@ -4771,20 +4888,41 @@ impl Checker<'_> {
                 self.same(left, right, "comparison")?;
             }
             Formula::Ints(_, left, right) => {
-                // A literal argument compared in place of its parameter reads
-                // as the literal written there, so the checked model is the
-                // one written out by hand (#266).
-                for int in [&mut *left, &mut *right] {
+                // A literal argument (#266), or a binding or parameterless
+                // derive of a literal or a count (#282), compared in place of
+                // its name reads as the literal or count written there, so the
+                // checked model is the one written out by hand.
+                let mut bound_counts = [false; 2];
+                for (int, count) in [&mut *left, &mut *right].into_iter().zip(&mut bound_counts) {
                     if let Int::Value(Expr::Name(name)) | Int::LocatedValue(Expr::Name(name), _) =
                         int
-                        && let Some((value, _, BindingSite::Argument)) = self.binding(name)
-                        && let Expr::Literal(literal) = value.expression
+                        && let Some((value, _, _)) = self.binding(name)
                     {
-                        *int = Int::Literal(literal);
+                        match value.expression {
+                            Expr::Literal(literal) => *int = Int::Literal(literal),
+                            Expr::Count(_) => *count = true,
+                            _ => {}
+                        }
                     }
                 }
-                let counts = matches!(left, Int::Count(_)) || matches!(right, Int::Count(_));
-                for int in [left, right] {
+                let counts = matches!(left, Int::Count(_))
+                    || matches!(right, Int::Count(_))
+                    || bound_counts.contains(&true);
+                for (int, count) in [&mut *left, &mut *right].into_iter().zip(bound_counts) {
+                    match int {
+                        Int::Value(expression) | Int::LocatedValue(expression, _) if count => {
+                            // The binding expands, charged to its budget,
+                            // to the checked `#e`.
+                            self.comparison_operand(expression, bound, vars)?;
+                            let Expr::Count(counted) = std::mem::replace(expression, Expr::None)
+                            else {
+                                unreachable!("a count binding expands to a count");
+                            };
+                            *int = Int::Count(*counted);
+                            continue;
+                        }
+                        _ => {}
+                    }
                     match int {
                         Int::Count(expression) => {
                             self.expression(expression, bound, vars)?;
@@ -5025,6 +5163,9 @@ impl Checker<'_> {
     fn fresh(&self, name: &str, bound: &Bound) -> Result<(), Error> {
         if bound.contains_key(name)
             || self.binding(name).is_some()
+            || self
+                .operators
+                .is_some_and(|(operators, _)| operators.contains_key(name))
             || self.sigs.contains(name)
             || self.model.member(name).is_some()
             || self.shared.contains_key(name)
@@ -5167,6 +5308,7 @@ pub(crate) fn parse(
         &mut model,
         &includes,
         &alternatives,
+        &parser.locations.guard_names,
         &not_steps,
         &mut parser.locations.update_branches,
         &mut parser.locations.named,
@@ -5682,6 +5824,7 @@ pub fn transition_predicate(
         source_calls: true,
         singletons: Vec::new(),
         local_bindings: None,
+        guard_bindings: None,
         derived_bindings: Some((&derived, &remaining)),
         operators: None,
         expanded_binders: None,
@@ -5945,6 +6088,14 @@ fn check_range_ends(model: &Model) -> Result<(), (&str, Error)> {
         }
     }
     Ok(())
+}
+
+/// Checks a guard or `when` condition after its guard bindings were
+/// substituted (#282) against the parser's size limits.
+fn guard_nodes(formula: &Formula) -> Result<(), Error> {
+    inspect_formula(formula, &mut 0, 0, &mut BTreeSet::new())
+        .map(|_| ())
+        .map_err(|_| Error::syntax("expanded guard expression exceeds the parser's size limits"))
 }
 
 fn binding_value_nodes(expression: &Expr, context: &str) -> Result<usize, Error> {
@@ -6332,6 +6483,7 @@ fn check_in(
         source_calls,
         singletons: Vec::new(),
         local_bindings: None,
+        guard_bindings: None,
         derived_bindings: None,
         operators: None,
         expanded_binders: None,
@@ -6500,6 +6652,7 @@ fn check_in(
             &bound,
             &remaining,
             BindingSite::Transition,
+            &locations.current,
         )?;
         let scoped = Checker {
             local_bindings: Some(((&locals, &remaining), BindingSite::Transition)),
@@ -6572,9 +6725,17 @@ fn check_in(
             bound.insert(param.clone(), sig.clone());
         }
         // The included guards come before the behavior's own (#247), so the
-        // own guard cannot show that a header argument is one value; an
-        // alternative's arguments follow the shared guard and its condition
-        // (#275).
+        // own guard cannot show that a header argument is one value, nor
+        // bind a name it reads (#282); an alternative's arguments follow the
+        // shared guard and its condition (#275).
+        let guard_definitions = locations.guard_bindings.remove(&action.name);
+        let guard_sources: Vec<(String, Expr)> = guard_definitions
+            .iter()
+            .flat_map(|definitions| definitions.definitions.iter().cloned())
+            .collect();
+        let guard_names: BTreeSet<String> =
+            guard_sources.iter().map(|(name, _)| name.clone()).collect();
+        let guard_branches = locations.guard_binding_branches.remove(&action.name);
         for include in locations
             .includes
             .get_mut(&action.name)
@@ -6582,11 +6743,46 @@ fn check_in(
             .flatten()
         {
             locations.current.set(Some(include.offset));
+            for (index, argument) in include.arguments.iter().enumerate() {
+                let free = operators::Names::of(argument).free;
+                if let Some(name) = free.intersection(&guard_names).next() {
+                    let (behavior, target) = (&action.name, &include.behavior);
+                    return Err(Error::kind(format!(
+                        "{behavior}: argument {} of {target} reads {name}, a binding of {behavior}'s guard; includes after the parameters are checked before the guard, so include {target} in `when {{ … }} includes {target}(…)`",
+                        index + 1
+                    )));
+                }
+            }
             checker.include_arguments(&action.name, include, &bound, true)?;
         }
         locations.enter(&action.name);
-        for guard in &mut written.guards {
+        let guard_remaining = Cell::new(0);
+        let guard_locals = checker.local_values(
+            guard_definitions,
+            &bound,
+            &guard_remaining,
+            BindingSite::Guard,
+            &locations.current,
+        )?;
+        if !guard_locals.is_empty() {
+            checker.guard_bindings = Some((&guard_locals, &guard_remaining));
+        }
+        // With bindings, an error from an expansion points at the condition
+        // that reads it, not at the behavior.
+        let guard_offsets = locations
+            .guard_offsets
+            .remove(&action.name)
+            .unwrap_or_default();
+        for (index, guard) in written.guards.iter_mut().enumerate() {
+            if !guard_locals.is_empty()
+                && let Some(&offset) = guard_offsets.get(index)
+            {
+                locations.current.set(Some(offset));
+            }
             checker.guard(guard, &bound, true)?;
+            if !guard_locals.is_empty() {
+                guard_nodes(guard)?;
+            }
         }
         for alternative in locations
             .alternatives
@@ -6598,6 +6794,9 @@ fn check_in(
             let mut checker = checker.clone();
             for condition in &mut alternative.condition {
                 checker.guard(condition, &bound, true)?;
+                if !guard_locals.is_empty() {
+                    guard_nodes(condition)?;
+                }
             }
             for include in &mut alternative.includes {
                 locations.current.set(Some(include.offset));
@@ -6607,12 +6806,52 @@ fn check_in(
         locations.enter(&action.name);
         let remaining = Cell::new(0);
         let definitions = locations.bindings.remove(&action.name);
-        let binding_branches = locations.binding_branches.remove(&action.name);
-        let source_definitions = binding_branches
-            .as_ref()
-            .and(definitions.as_ref())
-            .map(|definitions| definitions.definitions.clone());
-        let locals = checker.local_values(definitions, &bound, &remaining, BindingSite::Update)?;
+        if let Some((name, offset)) = definitions
+            .iter()
+            .flat_map(|definitions| {
+                definitions
+                    .definitions
+                    .iter()
+                    .map(|(name, _)| name)
+                    .zip(&definitions.offsets)
+            })
+            .find(|(name, _)| guard_locals.contains_key(name.as_str()))
+        {
+            locations.current.set(Some(*offset));
+            let behavior = &action.name;
+            return Err(Error::kind(format!(
+                "{behavior}: update binding {name} shadows a binding of {behavior}'s guard; rename one"
+            )));
+        }
+        // A conditional in a guard binding is a branch of the update that
+        // reads it, as one in an update binding is; aliases may cross from
+        // the update bindings to the guard's.
+        let mut bindings = guard_branches.unwrap_or_default();
+        bindings.extend(
+            locations
+                .binding_branches
+                .remove(&action.name)
+                .unwrap_or_default(),
+        );
+        let source_definitions: Vec<(String, Expr)> = if bindings.is_empty() {
+            Vec::new()
+        } else {
+            guard_sources
+                .into_iter()
+                .chain(
+                    definitions
+                        .iter()
+                        .flat_map(|definitions| definitions.definitions.iter().cloned()),
+                )
+                .collect()
+        };
+        let locals = checker.local_values(
+            definitions,
+            &bound,
+            &remaining,
+            BindingSite::Update,
+            &locations.current,
+        )?;
         if !locals.is_empty() {
             checker.local_bindings = Some(((&locals, &remaining), BindingSite::Update));
         }
@@ -6647,13 +6886,13 @@ fn check_in(
                 )));
             }
         }
-        if !locals.is_empty() {
+        if !locals.is_empty() || !guard_locals.is_empty() {
             for (_, value) in &written.assignments {
                 binding_value_nodes(value, "update expression")?;
             }
         }
-        if let (Some(definitions), Some(mut bindings)) = (source_definitions, binding_branches) {
-            let definitions = definitions
+        if !bindings.is_empty() {
+            let definitions = source_definitions
                 .iter()
                 .map(|(name, expression)| (name.as_str(), expression))
                 .collect();
