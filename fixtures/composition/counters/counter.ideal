@@ -1,0 +1,17 @@
+// A counter whose parameter `r` is also a state of the composition, so
+// the composition renames it internally and shows it as `r` (#227).
+import { Request } from "./types.ideal"
+
+export model Counter {
+  port write out: Request -> lone Nat
+  var n: one Nat
+  init { n = 0 }
+
+  export behavior bump(r: Request) {
+    guard { no r.out }
+    update {
+      n = n + 1
+      out = out ++ r -> n
+    }
+  }
+}

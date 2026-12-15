@@ -1317,8 +1317,15 @@ fn transition_actions(ir: &Ir, check: &TransitionIr) -> Result<(), String> {
     }
     if let [first, rest @ ..] = check.actions.as_slice() {
         for other in rest {
+            // A written name is presentation (#227), not part of the type.
+            let typed = |params: &[Field]| -> Vec<(String, String)> {
+                params
+                    .iter()
+                    .map(|p| (p.name.clone(), p.sort.clone()))
+                    .collect()
+            };
             if let (Some(a), Some(b)) = (params(first), params(other))
-                && a != b
+                && typed(a) != typed(b)
             {
                 return Err(format!(
                     "transition {}: {first} and {other} take different parameters",
@@ -1334,8 +1341,33 @@ pub fn from_ir(ir: &Ir) -> Result<Model, String> {
     from_ir_checked(ir).map(idealis_model::CheckedModel::into_model)
 }
 
+/// Each parameter of a declaration shows under its written name, or its
+/// name without one; two that show alike would be one command key. The
+/// source never writes such an IR, so it is refused.
+fn distinct_written_names(ir: &Ir) -> Result<(), String> {
+    let declarations = ir
+        .actions
+        .iter()
+        .map(|action| (&action.name, &action.params))
+        .chain(ir.temporal.iter().map(|check| (&check.name, &check.params)));
+    for (declaration, params) in declarations {
+        let mut shown: BTreeMap<&str, &str> = BTreeMap::new();
+        for param in params {
+            let key = param.written.as_deref().unwrap_or(&param.name);
+            if let Some(other) = shown.insert(key, &param.name) {
+                return Err(format!(
+                    "{declaration}: parameters {other} and {} are both written {key}",
+                    param.name
+                ));
+            }
+        }
+    }
+    Ok(())
+}
+
 fn from_ir_checked(ir: &Ir) -> Result<idealis_model::CheckedModel, String> {
     check_version(ir.version)?;
+    distinct_written_names(ir)?;
     let model = Model {
         name: ir.name.clone(),
         sigs: ir.sigs.clone(),

@@ -91,6 +91,14 @@ fn token(kind: Kind, source: &str, span: Range<usize>) -> Token {
     }
 }
 
+/// The names a source writes, outside comments and strings.
+pub(super) fn names(source: &str) -> impl Iterator<Item = String> {
+    scan(source)
+        .into_iter()
+        .filter(|token| token.kind == Kind::Name)
+        .map(|token| token.text)
+}
+
 /// Whether a model source uses the composition syntax.
 pub(super) fn is_composition(source: &str) -> bool {
     let tokens = scan(source);
@@ -677,26 +685,46 @@ impl Composition {
             return;
         }
         self.globals.insert(text(at).to_owned());
-        // Named members of a sig, `sig Handler { H1, H2 }` (#276).
-        if matches!(word, "sig" | "entity") && text(at + 1) == "{" {
-            let mut member = at + 2;
-            while tokens
-                .get(member)
-                .is_some_and(|token| token.kind == Kind::Name)
-            {
+        // A member may be written `#H1`, as the parser reads it.
+        let hash = |i: usize| i + usize::from(text(i) == "#");
+        let is_name = |i: usize| tokens.get(i).is_some_and(|token| token.kind == Kind::Name);
+        // Named members of a sig, `sig Handler { H1, H2 }` (#276), after an
+        // entity's description.
+        if matches!(word, "sig" | "entity") {
+            let mut open = at + 1;
+            if word == "entity" {
+                if tokens
+                    .get(open)
+                    .is_some_and(|token| token.kind == Kind::Text)
+                {
+                    open += 1;
+                } else if text(open) == "description" && text(open + 1) == "=" {
+                    open += 2;
+                    open = if text(open) == "{" {
+                        matching(tokens, open).map_or(open, |close| close + 1)
+                    } else {
+                        open + 1
+                    };
+                }
+            }
+            if text(open) != "{" {
+                return;
+            }
+            let mut member = hash(open + 1);
+            while is_name(member) {
                 self.globals.insert(text(member).to_owned());
-                member += 1 + usize::from(text(member + 1) == ",");
+                if text(member + 1) != "," {
+                    break;
+                }
+                member = hash(member + 2);
             }
             return;
         }
         if !matches!(word, "enum" | "variant") || text(at + 1) != "=" {
             return;
         }
-        let mut member = at + 2 + usize::from(text(at + 2) == "|");
-        while tokens
-            .get(member)
-            .is_some_and(|token| token.kind == Kind::Name)
-        {
+        let mut member = hash(at + 2 + usize::from(text(at + 2) == "|"));
+        while is_name(member) {
             self.globals.insert(text(member).to_owned());
             if text(member + 1) == "(" {
                 member += 3;
@@ -704,7 +732,7 @@ impl Composition {
             if text(member + 1) != "|" {
                 break;
             }
-            member += 2;
+            member = hash(member + 2);
         }
     }
 
@@ -900,11 +928,15 @@ impl Composition {
     }
 
     /// The tokens of a component's binders whose name is also declared
-    /// outside components, with their uses in the same declaration (issue
-    /// #227): `all`/`some` variables, `select`/`sum` variables and `let`
-    /// names. The flattened model puts the composition's declarations next
-    /// to the component's, and the parser refuses a binder that shadows one,
-    /// so these take the instance's prefix, parameters included. Also
+    /// outside components, with their uses in scope (issue #227): parameters,
+    /// `all`/`some` variables, `select`/`sum` variables and `let` names. The
+    /// flattened model puts the composition's declarations next to the
+    /// component's, and the parser refuses a binder that shadows one, so
+    /// these take a fresh internal name. A binder's scope is what the parser
+    /// binds it in: the rest of its declaration for a parameter, with the
+    /// `transition … on` properties of that behavior; the body after `|` for
+    /// a quantifier, `select` or `sum`; the rest of the block for `let`. A
+    /// parameter's type and a quantifier's own domain are outside it. Also
     /// returns each renamed parameter as `(declaration, parameter)` as the
     /// component writes them: every output shows the written name of a
     /// parameter (review of #291).
@@ -912,18 +944,17 @@ impl Composition {
         let tokens = &self.files[component.file].tokens;
         let text = |i: usize| tokens.get(i).map_or("", |token| token.text.as_str());
         let name = |i: usize| tokens.get(i).is_some_and(|token| token.kind == Kind::Name);
+        let hash = |i: usize| i + usize::from(text(i) == "#");
         let first = tokens.partition_point(|token| token.span.start < component.body.start);
         let end = tokens.partition_point(|token| token.span.end <= component.body.end);
-        let mut brackets: Vec<&str> = Vec::new();
-        // The bracket depth of an open `all x: T |` head, and the binders.
-        let mut head: Option<usize> = None;
-        let mut binders = BTreeSet::new();
-        // Where each statement of the component starts.
+        // Where each statement of the component starts, and the close of
+        // each bracket.
         let mut statements = vec![first];
-        let mut parameters = Vec::new();
+        let mut closes = BTreeMap::new();
+        let mut opens = Vec::new();
         for index in first..end {
             let word = text(index);
-            if brackets.is_empty()
+            if opens.is_empty()
                 && index > first
                 && [DECLARATIONS, TYPES, STATEMENTS]
                     .iter()
@@ -932,63 +963,165 @@ impl Composition {
                 statements.push(index);
             }
             match word {
-                "{" | "(" | "[" => brackets.push(word),
+                "{" | "(" | "[" => opens.push(index),
                 "}" | ")" | "]" => {
-                    brackets.pop();
-                }
-                "|" if head == Some(brackets.len()) => head = None,
-                "all" | "some" if name(index + 1) => {
-                    let mut after = index + 2;
-                    while text(after) == "," && name(after + 1) {
-                        after += 2;
-                    }
-                    if text(after) == ":" {
-                        head = Some(brackets.len());
+                    if let Some(open) = opens.pop() {
+                        closes.insert(open, index);
                     }
                 }
                 _ => {}
             }
-            if !name(index) {
-                continue;
-            }
-            let in_head = head == Some(brackets.len())
-                && matches!(text(index - 1), "all" | "some" | ",")
-                && matches!(text(index + 1), ":" | ",");
-            let in_parentheses = brackets.last() == Some(&"(") && text(index + 1) == ":";
-            let binding = text(index - 1) == "let" && text(index + 1) == "=";
-            if !(in_head || in_parentheses || binding)
-                || !self.globals.contains(word)
-                || component.locals.contains(word)
-                || component.ports.contains_key(word)
-            {
-                continue;
-            }
-            // A declaration's own parentheses: `behavior b(x: T)`, not
-            // `select(x: T | …)` inside a block.
-            if in_parentheses && brackets.len() == 1 {
-                let start = *statements.last().expect("the body's first statement");
-                let mut declaration = start + 1;
-                if text(start) == "eventually" && text(declaration) == "always" {
-                    declaration += 1;
-                }
-                if text(declaration) == "#" {
-                    declaration += 1;
-                }
-                parameters.push((text(declaration).to_owned(), word.to_owned()));
-            }
-            binders.insert(index);
         }
         statements.push(end);
+        let statement_end = |i: usize| statements[statements.partition_point(|&s| s <= i)];
+        let clashes = |i: usize| {
+            name(i)
+                && self.globals.contains(text(i))
+                && !component.locals.contains(text(i))
+                && !component.ports.contains_key(text(i))
+        };
+        // The `|` that ends the head starting at `from`, at its depth.
+        let bar = |from: usize| {
+            let mut depth = 0usize;
+            (from..end).find(|&i| {
+                match text(i) {
+                    "{" | "(" | "[" => depth += 1,
+                    "}" | ")" | "]" => depth = depth.saturating_sub(1),
+                    _ => {}
+                }
+                depth == 0 && text(i) == "|"
+            })
+        };
+        let mut scopes: Vec<(usize, Range<usize>)> = Vec::new();
+        // `(declaration, binder)` of each clashing parameter.
+        let mut parameters: Vec<(String, usize)> = Vec::new();
+        let mut opens: Vec<usize> = Vec::new();
+        for index in first..end {
+            let word = text(index);
+            let enclosing = opens
+                .last()
+                .and_then(|open| closes.get(open).copied())
+                .unwrap_or_else(|| statement_end(index));
+            match word {
+                "all" | "some" => {
+                    let mut binders = Vec::new();
+                    let mut at = hash(index + 1);
+                    while name(at) {
+                        binders.push(at);
+                        if text(at + 1) != "," {
+                            break;
+                        }
+                        at = hash(at + 2);
+                    }
+                    if !binders.is_empty()
+                        && text(binders[binders.len() - 1] + 1) == ":"
+                        && let Some(bar) = bar(binders[binders.len() - 1] + 2)
+                    {
+                        scopes.extend(
+                            binders
+                                .into_iter()
+                                .filter(|&b| clashes(b))
+                                .map(|b| (b, bar + 1..enclosing)),
+                        );
+                    }
+                }
+                "let" if name(index + 1) && text(index + 2) == "=" && clashes(index + 1) => {
+                    scopes.push((index + 1, index + 2..enclosing));
+                }
+                "(" if opens.is_empty() => {
+                    // A declaration's own parameters: `behavior b(x: T, …)`.
+                    let start = statements[statements.partition_point(|&s| s <= index) - 1];
+                    let mut declaration = start + 1;
+                    if text(start) == "eventually"
+                        && text(declaration) == "always"
+                        && !matches!(text(declaration + 1), "" | "(" | "{" | "with" | "expect")
+                    {
+                        declaration += 1;
+                    }
+                    let declaration = text(hash(declaration)).to_owned();
+                    let close = closes.get(&index).copied().unwrap_or(end);
+                    let mut at = index + 1;
+                    while at < close {
+                        let binder = hash(at);
+                        if text(binder + 1) != ":" {
+                            break;
+                        }
+                        if clashes(binder) {
+                            scopes.push((binder, close + 1..statement_end(index)));
+                            parameters.push((declaration.clone(), binder));
+                        }
+                        // The type, up to the next parameter.
+                        let mut depth = 0usize;
+                        at = binder + 2;
+                        while at < close && !(depth == 0 && text(at) == ",") {
+                            match text(at) {
+                                "{" | "(" | "[" => depth += 1,
+                                "}" | ")" | "]" => depth = depth.saturating_sub(1),
+                                _ => {}
+                            }
+                            at += 1;
+                        }
+                        at += 1;
+                    }
+                }
+                "(" => {
+                    // `select(x: D | e)` and `sum(x: D | e)`.
+                    let binder = hash(index + 1);
+                    if clashes(binder)
+                        && text(binder + 1) == ":"
+                        && let Some(bar) = bar(binder + 2)
+                    {
+                        let close = closes.get(&index).copied().unwrap_or(end);
+                        scopes.push((binder, bar + 1..close));
+                    }
+                }
+                _ => {}
+            }
+            match word {
+                "{" | "(" | "[" => opens.push(index),
+                "}" | ")" | "]" => {
+                    opens.pop();
+                }
+                _ => {}
+            }
+        }
+        // `transition Name on b, c { … }` reads the parameters of b and c.
+        for &start in &statements[..statements.len() - 1] {
+            if text(start) != "transition" {
+                continue;
+            }
+            let mut at = hash(start + 1) + 1;
+            if text(at) != "on" {
+                continue;
+            }
+            let mut actions = BTreeSet::new();
+            at += 1;
+            while name(at) {
+                actions.insert(text(at));
+                if text(at + 1) != "," {
+                    break;
+                }
+                at += 2;
+            }
+            for (declaration, binder) in &parameters {
+                if actions.contains(declaration.as_str()) {
+                    scopes.push((*binder, at..statement_end(start)));
+                }
+            }
+        }
         let mut renamed = BTreeSet::new();
-        for &binder in &binders {
-            let at = statements.partition_point(|&start| start <= binder);
-            renamed.extend((statements[at - 1]..statements[at]).filter(|&index| {
+        for (binder, scope) in scopes {
+            renamed.insert(binder);
+            renamed.extend(scope.filter(|&index| {
                 // A use right of `.` is the binder too (`owner.p`); a
                 // record constructor's `p:` is a field.
-                binders.contains(&index)
-                    || (tokens[index].text == tokens[binder].text && text(index + 1) != ":")
+                tokens[index].text == tokens[binder].text && name(index) && text(index + 1) != ":"
             }));
         }
+        let parameters = parameters
+            .into_iter()
+            .map(|(declaration, binder)| (declaration, text(binder).to_owned()))
+            .collect();
         (renamed, parameters)
     }
 
@@ -1078,6 +1211,24 @@ impl Composition {
             .collect();
         let tokens = &file.tokens;
         let (bound, parameters) = self.clashing_binders(component);
+        // A renamed binder takes `ns_name` unless the component writes that
+        // name or the composition declares it (`b(p: T, a_p: T)`).
+        let taken: BTreeSet<&str> = tokens
+            .iter()
+            .filter(|token| token.kind == Kind::Name)
+            .map(|token| token.text.as_str())
+            .chain(self.globals.iter().map(String::as_str))
+            .collect();
+        let fresh = |name: &str| {
+            let lowered = format!("{namespace}_{name}");
+            if !taken.contains(lowered.as_str()) {
+                return lowered;
+            }
+            (1..)
+                .map(|n| format!("{lowered}_{n}"))
+                .find(|candidate| !taken.contains(candidate.as_str()))
+                .expect("a free name")
+        };
         for (index, token) in tokens.iter().enumerate() {
             if token.kind != Kind::Name
                 || token.span.start < component.body.start
@@ -1090,7 +1241,7 @@ impl Composition {
             }
             let after_dot = index > 0 && tokens[index - 1].text == ".";
             let replacement = if bound.contains(&index) {
-                format!("{namespace}_{}", token.text)
+                fresh(&token.text)
             } else if let Some(target) = bindings.get(&token.text) {
                 target.clone()
             } else if component.locals.contains(&token.text) {
@@ -1156,7 +1307,7 @@ impl Composition {
                 .map(|(declaration, parameter)| {
                     (
                         format!("{namespace}_{declaration}"),
-                        format!("{namespace}_{parameter}"),
+                        fresh(&parameter),
                         parameter,
                     )
                 })

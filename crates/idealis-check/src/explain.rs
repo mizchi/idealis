@@ -1031,14 +1031,7 @@ fn runtime_explanation(
     trace: Vec<TraceStep>,
 ) -> Explanation {
     let text = Source::new(source.unwrap_or_default());
-    let behavior_line = text
-        .lines
-        .iter()
-        .position(|line| {
-            line.trim_start()
-                .starts_with(&format!("behavior {behavior}("))
-        })
-        .map_or(0, |index| index + 1);
+    let behavior_line = written.declaration_line(&behavior).unwrap_or(0);
     let var_line = text
         .lines
         .iter()

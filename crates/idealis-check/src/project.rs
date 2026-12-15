@@ -170,17 +170,49 @@ pub fn load_checked_model_written(
     path: &str,
 ) -> Result<(idealis_model::CheckedModel, String, Written), String> {
     let source = read_source(path)?;
-    let model = source.located_model(path)?.model;
+    let located = source.located_model(path)?;
     let text = source.text.clone();
-    Ok((model, text, Written { source }))
+    // An alternative's action is declared by its behavior (#275).
+    let mut declarations = located.declarations;
+    for (behavior, actions) in &located.alternatives {
+        if let Some(&offset) = declarations.get(behavior) {
+            for action in actions {
+                declarations.insert(action.clone(), offset);
+            }
+        }
+    }
+    Ok((
+        located.model,
+        text,
+        Written {
+            source,
+            declarations,
+        },
+    ))
 }
 
 /// Maps the loaded text of a model back to the files the user wrote.
 pub struct Written {
     source: Source,
+    /// The character offset of each declaration in the loaded text.
+    declarations: BTreeMap<String, usize>,
 }
 
 impl Written {
+    /// The 1-based line of the loaded text that declares `name`.
+    pub fn declaration_line(&self, name: &str) -> Option<usize> {
+        let offset = *self.declarations.get(name)?;
+        Some(
+            self.source
+                .text
+                .chars()
+                .take(offset)
+                .filter(|&c| c == '\n')
+                .count()
+                + 1,
+        )
+    }
+
     /// The file, the 1-based line and that line as written, for a byte
     /// offset of the loaded text.
     pub fn line(&self, byte: usize) -> (PathBuf, usize, String) {
@@ -686,12 +718,15 @@ impl Source {
         if namespaces.is_empty() {
             return message.to_owned();
         }
-        let written = |name: &str| {
-            self.fragments
-                .iter()
-                .filter(|fragment| fragment.instance.is_none())
-                .any(|fragment| fragment.original.contains(name))
-        };
+        // The names the files outside the instances write, as names: not in
+        // comments, strings or longer names.
+        let outside: BTreeSet<String> = self
+            .fragments
+            .iter()
+            .filter(|fragment| fragment.instance.is_none())
+            .flat_map(|fragment| composition::names(&fragment.original))
+            .collect();
+        let written = |name: &str| outside.contains(name);
         let rename = |word: &str| {
             namespaces
                 .iter()
@@ -862,9 +897,17 @@ impl Source {
                 std::slice::from_ref(&located.model.name),
             ));
         }
-        located.model = located
-            .model
-            .with_written_parameters(self.written_parameters.clone());
+        // The actions of a behavior's `when … includes` alternatives (#275)
+        // take the behavior's parameters, and with them their written names.
+        let mut written = self.written_parameters.clone();
+        for (behavior, actions) in &located.alternatives {
+            if let Some(parameters) = written.get(behavior).cloned() {
+                for action in actions {
+                    written.insert(action.clone(), parameters.clone());
+                }
+            }
+        }
+        located.model = located.model.with_written_parameters(written);
         let mut described = BTreeSet::new();
         for &offset in located.descriptions.keys() {
             if !described.insert(self.fragment(offset).start_char) {

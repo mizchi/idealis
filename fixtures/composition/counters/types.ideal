@@ -1,0 +1,1 @@
+export enum Request = R1 | R2

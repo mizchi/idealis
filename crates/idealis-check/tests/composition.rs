@@ -330,9 +330,15 @@ fn files(name: &str, files: &[(&str, &str)]) -> PathBuf {
     directory
 }
 
-/// `(question, checker, verdict, coverage, depth)` of `--checker all`.
+/// `(question, checker, verdict, coverage, depth)` of `--checker all`. A
+/// model that does not load, has no answers or gets a checker error fails
+/// the test: agreement of two failed runs checks nothing.
 fn all_checkers(path: &Path) -> Vec<(String, String, String, String, String)> {
     let (code, stdout, stderr) = run(&[path.to_str().unwrap(), "--checker", "all"]);
+    assert!(
+        matches!(code, Some(0 | 1 | 3)),
+        "exit {code:?}: {stdout}{stderr}"
+    );
     let reports: serde_json::Value =
         serde_json::from_str(&stdout).unwrap_or_else(|_| panic!("exit {code:?}: {stdout}{stderr}"));
     let mut rows: Vec<_> = reports
@@ -341,15 +347,17 @@ fn all_checkers(path: &Path) -> Vec<(String, String, String, String, String)> {
         .iter()
         .flat_map(|report| report["answers"].as_array().unwrap().clone())
         .map(|answer| {
+            assert_ne!(answer["verdict"], "error", "{}: {answer}", path.display());
             (
                 answer["question"].to_string(),
                 answer["checker"].to_string(),
                 answer["verdict"].to_string(),
-                answer["coverage"]["kind"].to_string(),
+                answer["coverage"].to_string(),
                 answer["depth"].to_string(),
             )
         })
         .collect();
+    assert!(!rows.is_empty(), "{}: no answers", path.display());
     rows.sort();
     rows
 }
@@ -713,8 +721,15 @@ fn a_renamed_parameter_keeps_its_written_name_in_every_output() {
         typescript.contains("{ readonly kind: \"a_bump\"; readonly r: Request }"),
         "{typescript}"
     );
-    for target in ["rust", "go", "moonbit", "schema"] {
-        let generated = output(&["generate", system, target, "--public"]);
+    for (target, written) in [
+        ("rust", "r: Request"),
+        ("go", "r Request"),
+        ("moonbit", "r~ : Request"),
+        ("schema", "\"r\": {"),
+    ] {
+        let (code, generated, stderr) = run(&["generate", system, target, "--public"]);
+        assert_eq!(code, Some(0), "{target}: {stderr}");
+        assert!(generated.contains(written), "{target}: {generated}");
         assert!(!generated.contains("a_r"), "{target}: {generated}");
     }
     let ir: serde_json::Value = serde_json::from_str(&output(&["generate", system, "ir"])).unwrap();
@@ -771,6 +786,432 @@ fn the_ir_of_a_composition_round_trips_written_parameters() {
     };
     assert_eq!(validate(&path).0, Some(0), "{}", validate(&path).2);
     assert_eq!(validate(&path), validate(&system));
+}
+
+/// The files of a composition from `(file, text)`, with `flat.ideal` as the
+/// same model linked by hand; asserts both check alike and returns the
+/// directory.
+fn agrees_with_flat(name: &str, files_: &[(&str, &str)]) -> PathBuf {
+    let directory = files(name, files_);
+    assert_eq!(
+        all_checkers(&directory.join("system.ideal")),
+        all_checkers(&directory.join("flat.ideal")),
+        "{name}"
+    );
+    directory
+}
+
+/// The alternatives of a behavior (`when … includes`, #275) keep its
+/// parameter's written name.
+#[test]
+fn alternatives_of_a_behavior_keep_the_written_parameter_name() {
+    let directory = files(
+        "parameter-alternatives",
+        &[
+            (
+                "comp.ideal",
+                "export enum Request = R1 | R2
+export enum Mode = X | Y
+export model Batch {
+  var seen: set Request
+  var mode: one Mode
+  init { no seen, mode = X }
+  behavior addX(q: Request) {
+    update {
+      seen = seen + q
+      mode = Y
+    }
+  }
+  behavior addY(q: Request) {
+    update {
+      seen = seen + q
+      mode = X
+    }
+  }
+  export behavior batch(r: Request) {
+    guard { r not in seen }
+    when { mode = X } includes addX(r)
+    or when { mode = Y } includes addY(r)
+  }
+  reachable Both { seen = Request }
+}
+",
+            ),
+            (
+                "system.ideal",
+                "model Sys
+import { Request, Mode, Batch } from \"./comp.ideal\"
+var r: one Nat
+init { r = 0 }
+instance a = Batch
+scope Int = 0..3, steps = 3
+",
+            ),
+        ],
+    );
+    let system = directory.join("system.ideal");
+    let system = system.to_str().unwrap();
+    let (code, typescript, stderr) = run(&["generate", system, "typescript", "--public"]);
+    assert_eq!(code, Some(0), "{stderr}");
+    assert!(
+        typescript.contains("{ readonly kind: \"a_batch_a_addX\"; readonly r: Request }"),
+        "{typescript}"
+    );
+    let (_, witness, stderr) = run(&["witness", system, "a_Both"]);
+    let witness: serde_json::Value =
+        serde_json::from_str(&witness).unwrap_or_else(|_| panic!("{stderr}"));
+    assert_eq!(
+        witness["trace"]["commands"][0],
+        serde_json::json!({"kind": "a_batch_a_addX", "r": "R1"})
+    );
+}
+
+/// A transition property `on` a behavior reads the behavior's parameter,
+/// also when the parameter is renamed (review of #291): `p` is the step's
+/// argument, not the composition's `rel p`.
+#[test]
+fn a_transition_reads_the_renamed_parameter_of_its_behavior() {
+    agrees_with_flat(
+        "parameter-transition",
+        &[
+            (
+                "comp.ideal",
+                "export enum Person = P1 | P2
+export model Owners {
+  var last: lone Person
+  init { no last }
+  export behavior b(p: Person) { update { last = p } }
+  transition OnlyP1 on b { p = P1 }
+}
+",
+            ),
+            (
+                "system.ideal",
+                "model Sys
+import { Person, Owners } from \"./comp.ideal\"
+rel p: one Person
+fact { p = P1 }
+instance a = Owners
+scope steps = 2
+",
+            ),
+            (
+                "flat.ideal",
+                "model Sys
+enum Person = P1 | P2
+rel p: one Person
+fact { p = P1 }
+var a_last: lone Person
+init { no a_last }
+behavior a_b(a_p: Person) { update { a_last = a_p } }
+transition a_OnlyP1 on a_b { a_p = P1 }
+scope steps = 2
+",
+            ),
+        ],
+    );
+}
+
+/// Renaming a binder leaves the type it is declared with and the domain it
+/// ranges over (review of #291): in `b(p: p)` and `all p: p | …` the second
+/// `p` is the type.
+#[test]
+fn renaming_a_binder_keeps_its_type_and_domain() {
+    agrees_with_flat(
+        "binder-type",
+        &[
+            (
+                "comp.ideal",
+                "export enum Person = P1 | P2
+export type p = Person
+export model Owners {
+  var last: lone p
+  init { no last }
+  export behavior b(p: p) { update { last = p } }
+  reachable Some { some last }
+  invariant Each { all p: p | p = p }
+}
+",
+            ),
+            (
+                "system.ideal",
+                "model Sys
+import { Person, p, Owners } from \"./comp.ideal\"
+instance a = Owners
+scope steps = 2
+",
+            ),
+            (
+                "flat.ideal",
+                "model Sys
+enum Person = P1 | P2
+type p = Person
+var a_last: lone p
+init { no a_last }
+behavior a_b(a_p: p) { update { a_last = a_p } }
+reachable a_Some { some a_last }
+invariant a_Each { all a_p: p | a_p = a_p }
+scope steps = 2
+",
+            ),
+        ],
+    );
+}
+
+/// The internal name of a renamed binder is fresh: a component that also
+/// writes `a_p` keeps both parameters apart, under their written names.
+#[test]
+fn a_renamed_binder_takes_a_name_no_one_wrote() {
+    let directory = agrees_with_flat(
+        "parameter-fresh",
+        &[
+            (
+                "comp.ideal",
+                "export enum Person = P1 | P2
+export model Owners {
+  var last: lone Person
+  init { no last }
+  export behavior b(p: Person, a_p: Person) {
+    guard { p != a_p }
+    update { last = p }
+  }
+  reachable Some { some last }
+}
+",
+            ),
+            (
+                "system.ideal",
+                "model Sys
+import { Person, Owners } from \"./comp.ideal\"
+var p: lone Person
+init { no p }
+instance a = Owners
+scope steps = 2
+",
+            ),
+            (
+                "flat.ideal",
+                "model Sys
+enum Person = P1 | P2
+var p: lone Person
+init { no p }
+var a_last: lone Person
+init { no a_last }
+behavior a_b(fresh: Person, a_p: Person) {
+  guard { fresh != a_p }
+  update { a_last = fresh }
+}
+reachable a_Some { some a_last }
+scope steps = 2
+",
+            ),
+        ],
+    );
+    let (_, witness, stderr) = run(&[
+        "witness",
+        directory.join("system.ideal").to_str().unwrap(),
+        "a_Some",
+    ]);
+    let witness: serde_json::Value =
+        serde_json::from_str(&witness).unwrap_or_else(|_| panic!("{stderr}"));
+    assert_eq!(
+        witness["trace"]["commands"][0],
+        serde_json::json!({"kind": "a_b", "p": "P1", "a_p": "P2"})
+    );
+}
+
+/// The IR's written names cannot make two parameters of one action one
+/// command key; the source never writes such an IR.
+#[test]
+fn the_ir_refuses_written_names_that_merge_parameters() {
+    let directory = counters("parameter-ir-alias");
+    let (code, ir, stderr) = run(&[
+        "generate",
+        directory.join("system.ideal").to_str().unwrap(),
+        "ir",
+    ]);
+    assert_eq!(code, Some(0), "{stderr}");
+    let mut ir: serde_json::Value = serde_json::from_str(&ir).unwrap();
+    let bump = ir["actions"]
+        .as_array_mut()
+        .unwrap()
+        .iter_mut()
+        .find(|action| action["name"] == "a_bump")
+        .unwrap();
+    bump["params"]
+        .as_array_mut()
+        .unwrap()
+        .push(serde_json::json!({"name": "other", "sort": "Request", "written": "r"}));
+    let path = directory.join("alias.json");
+    std::fs::write(&path, ir.to_string()).unwrap();
+    let (code, _, stderr) = run(&[path.to_str().unwrap(), "--checker", "all"]);
+    assert_eq!(code, Some(2), "{stderr}");
+    assert!(
+        stderr.contains("a_bump: parameters a_r and other are both written r"),
+        "{stderr}"
+    );
+}
+
+/// `#` before a binder or a named member is the same name to the parser,
+/// so it is the same name when a component's binders are renamed.
+#[test]
+fn a_hash_binder_or_member_is_renamed_like_its_name() {
+    agrees_with_flat(
+        "parameter-hash",
+        &[
+            (
+                "comp.ideal",
+                "export enum Person = P1 | P2
+export model Owners {
+  var last: lone Person
+  init { no last }
+  export behavior b(H2: Person) { update { last = H2 } }
+  reachable Some { some last }
+  invariant Each { all #p: Person | p = p }
+}
+",
+            ),
+            (
+                "system.ideal",
+                "model Sys
+import { Person, Owners } from \"./comp.ideal\"
+sig Handler { #H1, H2 }
+var p: lone Person
+init { no p }
+instance a = Owners
+scope steps = 2
+",
+            ),
+            (
+                "flat.ideal",
+                "model Sys
+enum Person = P1 | P2
+sig Handler { #H1, H2 }
+var p: lone Person
+init { no p }
+var a_last: lone Person
+init { no a_last }
+behavior a_b(a_H2: Person) { update { a_last = a_H2 } }
+reachable a_Some { some a_last }
+invariant a_Each { all #a_p: Person | a_p = a_p }
+scope steps = 2
+",
+            ),
+        ],
+    );
+}
+
+/// The named members of an entity after its description are names of the
+/// composition too.
+#[test]
+fn a_parameter_may_have_the_name_of_an_entity_member() {
+    agrees_with_flat(
+        "parameter-entity",
+        &[
+            (
+                "comp.ideal",
+                "export enum Person = P1 | P2
+export model Owners {
+  var last: lone Person
+  init { no last }
+  export behavior b(K2: Person) { update { last = K2 } }
+  reachable Some { some last }
+}
+",
+            ),
+            (
+                "system.ideal",
+                "model Sys
+import { Person, Owners } from \"./comp.ideal\"
+entity Key \"A key.\" { K1, #K2 }
+instance a = Owners
+scope steps = 2
+",
+            ),
+            (
+                "flat.ideal",
+                "model Sys
+enum Person = P1 | P2
+entity Key \"A key.\" { K1, #K2 }
+var a_last: lone Person
+init { no a_last }
+behavior a_b(a_K2: Person) { update { a_last = a_K2 } }
+reachable a_Some { some a_last }
+scope steps = 2
+",
+            ),
+        ],
+    );
+}
+
+/// `eventually always(r: …)` names its property `always`, as the parser
+/// reads it, so the IR keeps `r` as the written name of its parameter.
+#[test]
+fn a_property_named_always_keeps_its_written_parameter() {
+    let directory = files(
+        "parameter-always",
+        &[
+            (
+                "comp.ideal",
+                "export enum Request = R1 | R2
+export model C {
+  var seen: set Request
+  init { no seen }
+  export behavior add(q: Request) { update { seen = seen + q } }
+  eventually always(r: Request) { r in seen }
+}
+",
+            ),
+            (
+                "system.ideal",
+                "model Sys
+import { Request, C } from \"./comp.ideal\"
+var r: one Nat
+init { r = 0 }
+instance a = C
+scope Int = 0..1, steps = 3
+",
+            ),
+        ],
+    );
+    let (code, ir, stderr) = run(&[
+        "generate",
+        directory.join("system.ideal").to_str().unwrap(),
+        "ir",
+    ]);
+    assert_eq!(code, Some(0), "{stderr}");
+    let ir: serde_json::Value = serde_json::from_str(&ir).unwrap();
+    let always = ir["temporal"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|check| check["name"] == "a_always")
+        .unwrap_or_else(|| panic!("{ir}"));
+    assert_eq!(always["params"][0]["written"], "r", "{always}");
+}
+
+/// A comment in the composition's file that spells a flattened name does
+/// not keep `explain` from naming the instance as written.
+#[test]
+fn a_comment_does_not_change_the_names_explain_writes() {
+    let path = variants(&[
+        (
+            "storage.ideal",
+            "guard { no request.receipt, head < 2 }",
+            "guard { head < 9 }",
+        ),
+        (
+            "system.ideal",
+            "invariant HeadBounded",
+            "// east_commit east_head\ninvariant HeadBounded",
+        ),
+    ]);
+    let (_, stdout, stderr) = run(&["explain", &path]);
+    assert!(
+        stdout.contains("`east.commit(request = R1)` sets `eastReceipt`"),
+        "{stdout}{stderr}"
+    );
+    assert!(!stdout.contains("east_"), "{stdout}");
 }
 
 /// A declaration of the composition leaves a component's public bindings as
@@ -876,5 +1317,83 @@ fn an_instance_names_a_model_its_file_imports() {
     assert!(
         message.contains("system.ideal:4:1: duplicate model Storage"),
         "{message}"
+    );
+}
+
+#[rustfmt::skip]
+#[path = "generated/counters.rs"]
+mod counters_bindings;
+
+/// An implementation of `fixtures/composition/counters`: each bump records
+/// the counter before it, as the model does; `SKIP` makes `a.bump` forget
+/// to count.
+struct Counters<const SKIP: bool>(counters_bindings::State);
+
+impl<const SKIP: bool> counters_bindings::Sys for Counters<SKIP> {
+    fn new(_: &counters_bindings::Config) -> Self {
+        Self(counters_bindings::State {
+            r: 0,
+            o: Default::default(),
+            p: Default::default(),
+            a_n: 0,
+            b_n: 0,
+        })
+    }
+
+    fn state(&self) -> counters_bindings::State {
+        self.0.clone()
+    }
+
+    fn a_bump(&mut self, r: counters_bindings::Request) -> bool {
+        if self.0.o.contains_key(&r) {
+            return false;
+        }
+        self.0.o.insert(r, self.0.a_n);
+        self.0.a_n += u64::from(!SKIP);
+        true
+    }
+
+    fn b_bump(&mut self, r: counters_bindings::Request) -> bool {
+        if self.0.p.contains_key(&r) {
+            return false;
+        }
+        self.0.p.insert(r, self.0.b_n);
+        self.0.b_n += 1;
+        true
+    }
+}
+
+/// The generated Rust conformance check of a composition takes commands
+/// under the parameter's written name, and the generated file is the
+/// current output of `generate … rust`.
+#[test]
+fn generated_rust_conformance_uses_written_parameter_names() {
+    let system = root().join("fixtures/composition/counters/system.ideal");
+    let (code, generated, stderr) = run(&["generate", system.to_str().unwrap(), "rust"]);
+    assert_eq!(code, Some(0), "{stderr}");
+    assert_eq!(
+        generated,
+        include_str!("generated/counters.rs"),
+        "regenerate tests/generated/counters.rs"
+    );
+    let budget = idealis_check::conform::Budget::default();
+    let report = counters_bindings::conformance::<Counters<false>>(budget);
+    assert_eq!(
+        report.status,
+        idealis_check::conform::Status::Matched,
+        "{report:?}"
+    );
+    assert!(report.transitions > 0, "{report:?}");
+    let report = counters_bindings::conformance::<Counters<true>>(budget);
+    assert_eq!(
+        report.status,
+        idealis_check::conform::Status::Mismatch,
+        "{report:?}"
+    );
+    let failure = report.failure.unwrap();
+    assert_eq!(
+        failure.path.last(),
+        Some(&serde_json::json!({"kind": "a_bump", "r": "R1"})),
+        "{failure:?}"
     );
 }

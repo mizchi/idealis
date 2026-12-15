@@ -411,6 +411,24 @@ fn load_changed_ir(name: &str, change: impl FnOnce(&mut Value)) -> (Option<i32>,
     (code, stderr)
 }
 
+/// A parameter's written name is presentation (#227): alternatives that
+/// differ only in it still take the same parameters.
+#[test]
+fn the_ir_compares_transition_parameters_without_written_names() {
+    let (code, stderr) = load_changed_ir("written", |ir| {
+        for action in ir["actions"].as_array_mut().unwrap() {
+            if action["name"] == "traceStep_read" {
+                action["params"] = serde_json::json!([{ "name": "w", "sort": "Handler" }]);
+            } else if action["name"] == "traceStep_decide" {
+                action["params"] =
+                    serde_json::json!([{ "name": "w", "sort": "Handler", "written": "w" }]);
+            }
+        }
+    });
+    assert_ne!(code, Some(2), "{stderr}");
+    assert!(!stderr.contains("take different parameters"), "{stderr}");
+}
+
 #[test]
 fn the_ir_refuses_transition_actions_with_different_parameters() {
     let (code, stderr) = load_changed_ir("params", |ir| {
