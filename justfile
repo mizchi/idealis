@@ -615,7 +615,19 @@ lint:
 fmt:
   pnpm exec vp fmt --write
 
-check: style-check typecheck test
+check: style-check typecheck test experiments-check
+
+# Experiment crates depend on the shared crates by path, but CI builds only
+# some of them, so an API change broke the rest unnoticed. One target
+# directory for all of them builds the shared dependencies once instead of
+# once per crate.
+experiments-check:
+  #!/usr/bin/env bash
+  set -euo pipefail
+  export CARGO_TARGET_DIR="${CARGO_TARGET_DIR:-target/experiments-check}"
+  git ls-files 'evals/experiments/**/Cargo.toml' | while read -r manifest; do
+    cargo check --all-targets --locked --manifest-path "$manifest"
+  done
 
 style-check:
   pnpm exec vp check
