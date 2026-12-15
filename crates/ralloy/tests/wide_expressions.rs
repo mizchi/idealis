@@ -47,10 +47,17 @@ fn check(body: &str) -> [Status; 2] {
 
 /// The resource error from parsing or analysing, if any.
 fn refusal(body: &str) -> Option<String> {
-    let source = source(body);
+    refusal_of(source(body))
+}
+
+/// The resource error from parsing a whole model or analysing its first
+/// command with either backend, if any.
+fn refusal_of(source: String) -> Option<String> {
     small_stack(move || {
         let error = match Model::parse(&source) {
-            Ok(model) => model.analyze(0, 2_000_000).err()?,
+            Ok(model) => [false, true]
+                .into_iter()
+                .find_map(|use_sat| model.analyze_backend(0, 2_000_000, use_sat).err())?,
             Err(error) => error,
         };
         assert_eq!(error.kind, ErrorKind::Resource, "{}", error.message);
@@ -109,13 +116,14 @@ fn a_chain_of_a_non_associative_operator_is_bounded_by_its_height() {
     let difference = |operands: usize| format!("{} = none", chain("-", &vec!["A"; operands]));
     assert_eq!(check(&difference(40)), [Status::NoCounterexample; 2]);
     // Type checking refuses a tree higher than 64, as before #303. Up to the
-    // parser's bound, the passes that run first stay within the stack.
+    // parser's bound, the passes that run first stay within the stack. The
+    // block of the command is a level of the tree too.
     assert_eq!(
-        refusal(&difference(127)).as_deref(),
+        refusal(&difference(126)).as_deref(),
         Some("type checking limit")
     );
     assert_eq!(
-        refusal(&difference(128)).as_deref(),
+        refusal(&difference(127)).as_deref(),
         Some("expression height exceeds 128")
     );
     // Near the 100000-token bound of a source, the parser stops the chain
@@ -123,6 +131,116 @@ fn a_chain_of_a_non_associative_operator_is_bounded_by_its_height() {
     for operands in [WIDE, 49_000] {
         assert_eq!(
             refusal(&difference(operands)).as_deref(),
+            Some("expression height exceeds 128")
+        );
+    }
+}
+
+/// `name[a, b, …]` of a relation is the box join `b.(a.name)`, one level per
+/// argument, so the parser bounds the arguments of a call by the same height.
+#[test]
+fn a_box_join_of_many_arguments_is_bounded_by_its_height() {
+    let arguments = |count: usize| vec!["A"; count].join(", ");
+    assert_eq!(check("some iden[A]"), [Status::NoCounterexample; 2]);
+    for body in [
+        format!("some iden[{}]", arguments(WIDE)),
+        format!("some A.iden[{}]", arguments(WIDE)),
+        format!("let r = iden | some r[{}]", arguments(WIDE)),
+    ] {
+        assert_eq!(
+            refusal(&body).as_deref(),
+            Some("expression height exceeds 128"),
+            "{}",
+            &body[..24]
+        );
+    }
+    // The arguments past a fun's parameters box-join its value.
+    let fun = format!(
+        "sig A {{}} fun f[a: A]: set A {{ a }} check {{ some f[{}] }} for exactly 1 A, 0 Int",
+        arguments(WIDE)
+    );
+    assert_eq!(
+        refusal_of(fun).as_deref(),
+        Some("expression height exceeds 128")
+    );
+}
+
+/// Each binding of a `let` sees the earlier ones, so substitution can build
+/// a tree higher than any expression written in it.
+#[test]
+fn a_chain_of_let_bindings_is_bounded_by_its_height() {
+    let bindings = |count: usize| {
+        let mut bindings = vec!["a0 = A".to_owned()];
+        bindings.extend((1..count).map(|index| format!("a{index} = a{} - A", index - 1)));
+        format!("let {} | no a{}", bindings.join(", "), count - 1)
+    };
+    assert_eq!(check(&bindings(20)), [Status::NoCounterexample; 2]);
+    for count in [200, WIDE] {
+        assert_eq!(
+            refusal(&bindings(count)).as_deref(),
+            Some("expression height exceeds 128")
+        );
+    }
+}
+
+/// A binding used twice doubles the tree each time it is bound again: 60
+/// bindings would substitute 2^60 nodes.
+#[test]
+fn a_let_that_doubles_its_tree_is_bounded_by_its_size() {
+    let doubling = |count: usize| {
+        let mut bindings = vec!["a0 = A".to_owned()];
+        bindings.extend((1..count).map(|index| format!("a{index} = a{0} & a{0}", index - 1)));
+        format!("let {} | some a{}", bindings.join(", "), count - 1)
+    };
+    assert_eq!(check(&doubling(8)), [Status::NoCounterexample; 2]);
+    assert_eq!(
+        refusal(&doubling(60)).as_deref(),
+        Some("let substitution exceeds 1048576 nodes")
+    );
+}
+
+/// Both backends expand a pred at each call, so a chain of calls is as deep
+/// as the bodies along it together. Type checking meets the preds in name
+/// order and checks each body once; a body checked before still counts as
+/// deep at its call.
+#[test]
+fn a_chain_of_pred_calls_is_bounded_by_its_expanded_height() {
+    let chain = |preds: usize| {
+        let mut source = String::from("sig A {} pred p000 { some A }\n");
+        for index in 1..preds {
+            // `iff` nests to the left: the call sits 41 levels down.
+            let body = format!("p{:03}{}", index - 1, " iff some A".repeat(39));
+            source.push_str(&format!("pred p{index:03} {{ {body} }}\n"));
+        }
+        source.push_str(&format!(
+            "check {{ p{:03} }} for exactly 1 A, 0 Int",
+            preds - 1
+        ));
+        source
+    };
+    let source = chain(2);
+    let answered = small_stack(move || {
+        let model = Model::parse(&source).unwrap();
+        [false, true].map(|use_sat| {
+            model
+                .analyze_backend(0, 2_000_000, use_sat)
+                .unwrap()
+                .unwrap()
+                .status
+        })
+    });
+    assert_eq!(answered, [Status::NoCounterexample; 2]);
+    // 87 and 128 levels: the passes before type checking stay within the
+    // stack, and the backends do not run.
+    for preds in [3, 4] {
+        assert_eq!(
+            refusal_of(chain(preds)).as_deref(),
+            Some("type checking limit")
+        );
+    }
+    for preds in [5, 100] {
+        assert_eq!(
+            refusal_of(chain(preds)).as_deref(),
             Some("expression height exceeds 128")
         );
     }

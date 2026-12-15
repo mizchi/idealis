@@ -69,7 +69,7 @@ fn main() -> Result<(), ralloy::Error> {
 - fieldとsigの`var`、`always`・`eventually`・`after`、過去の`once`・`historically`・`before`、二項の`until`・`releases`・`since`・`triggered`、prime（`e'`）、`N steps`（既定10）。traceは長さstepsのlassoで、SATへ展開して解く。loopの状態は訪れるたびに過去が長くなるので、式の過去の演算子（`since`・`triggered`を含む）の入れ子の深さだけloopを展開し、状態を位置と周回の組で数える。Instanceは静的なfieldを`fields`、varのfieldとvar sigの所属を状態ごとに`trace`、最後の状態の次を`back`に持つ。var sigの`signatures`は、どれかの状態で所属するatomを並べる。
 - var sigのatomはscopeで決まり、各状態で所属が変わる。親の所属の中で、多重度とscopeは状態ごとに成り立つ。`univ`・`iden`はその状態にあるatomだけを含む。fieldを持つvar sig、fieldの列になるvar sig、abstractなvar sigとその子、var sigの中の静的なsig、var sigのexactなscopeは未対応として拒否する。
 
-signatureは最大16個、fieldは最大32個、predとassertは合わせて128個、signatureのscopeは最大8、Intは0-5 bit、全体は64 atomまで。2列以上のfieldは、ownerのatomごとのtuple空間が64まで。sourceは1 MiB、10万token、tokenは256 bytes、式の再帰は48段、構文木の高さは128段まで。`and`・`or`・`+`・`&`の連なりは、16項を超えると高さが対数になるよう組み直すので、項の数に上限はない。型検査は高さ64までを扱う。超える入力はresource errorにする。
+signatureは最大16個、fieldは最大32個、predとassertは合わせて128個、signatureのscopeは最大8、Intは0-5 bit、全体は64 atomまで。2列以上のfieldは、ownerのatomごとのtuple空間が64まで。sourceは1 MiB、10万token、tokenは256 bytes、式の再帰は48段、構文木の高さは128段まで。高さは呼び出し解決（`r[a, b]`のbox join）と`let`の置換の後に、呼ぶpred・funの本体を呼び出し位置に足して測る。`let`の置換は1 sourceで1048576ノードまで。`and`・`or`・`+`・`&`の連なりは、16項を超えると高さが対数になるよう組み直すので、項の数に上限はない。型検査は、検査済みのpredも呼び出し位置に本体の深さを足して、高さ64までを扱う。超える入力はresource errorにする。
 
 `open path [as alias]`は、hostが渡したmodule（pathからsourceへの対応。`Model::parse_with_modules`、JSONLの`modules`）か、組み込みの`util/boolean`を読み込む。読み込んだmoduleの宣言は1つの名前空間へ合わせ、`alias/Name`・`path/Name`・`this/Name`は`Name`を指す。同じmoduleを何度`open`しても1回だけ読み、そのmoduleのcommandは使わない。引数のない2つのmoduleが同じ名前を宣言するとエラーにする。
 

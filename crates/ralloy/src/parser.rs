@@ -14,6 +14,8 @@ struct Parser {
     /// parameter.
     higher_order: bool,
     limits: Limits,
+    /// Nodes `let` substitution has walked and copied so far.
+    substituted: usize,
 }
 
 /// Parses a model whose `open`s name modules supplied by the host (by path)
@@ -53,6 +55,7 @@ pub(crate) fn parse_within(
         module.facts.push(fact);
     }
     resolve_calls(&mut module)?;
+    check_expanded_heights(&module)?;
     crate::ranges::expand_arrows(&mut module)?;
     crate::skolem::skolemize(&mut module);
     Ok(module)
@@ -113,6 +116,7 @@ impl Loader<'_> {
             depth: 0,
             higher_order: false,
             limits: self.limits,
+            substituted: 0,
         };
         let here = path.unwrap_or("the model").to_owned();
         // A qualifier names a module: `None` for one merged into the shared
@@ -247,6 +251,7 @@ impl Loader<'_> {
                 depth: 0,
                 higher_order: false,
                 limits: self.limits,
+                substituted: 0,
             }
             .module()?,
         );
@@ -1421,7 +1426,7 @@ impl Parser {
                 self.expect("=")?;
                 let mut value = self.expression(1)?;
                 for (bound, earlier) in &bindings {
-                    value = substitute(value, bound, earlier);
+                    value = self.substitute(value, bound, earlier)?;
                 }
                 bindings.push((name, value));
                 if !self.take(",") {
@@ -1435,7 +1440,7 @@ impl Parser {
                 self.expression(0)?
             };
             for (name, value) in bindings.iter().rev() {
-                body = substitute(body, name, value);
+                body = self.substitute(body, name, value)?;
             }
             body
         } else if self.take("not") || self.take("!") {
@@ -1593,6 +1598,31 @@ impl Parser {
         check_height(&left)?;
         Ok(left)
     }
+    /// `substitute` for a `let` binding. Substitution makes the tree higher
+    /// than the expressions written (a binding sees the earlier ones), and a
+    /// binding used twice doubles its size each time it is bound again, so
+    /// both are bounded before the tree is built.
+    fn substitute(&mut self, expression: Expr, name: &str, value: &Expr) -> Result<Expr, Error> {
+        let (size, uses) = size_and_uses(&expression, name);
+        let copied = if uses == 0 {
+            0
+        } else {
+            uses.saturating_mul(size_and_uses(value, name).0)
+        };
+        self.substituted = self.substituted.saturating_add(size).saturating_add(copied);
+        if self.substituted > MAX_SUBSTITUTED {
+            return Err(Error::new(
+                ErrorKind::Resource,
+                format!("let substitution exceeds {MAX_SUBSTITUTED} nodes"),
+            ));
+        }
+        if uses == 0 {
+            return Ok(expression);
+        }
+        let substituted = substitute(expression, name, value);
+        check_height(&substituted)?;
+        Ok(substituted)
+    }
     /// The binary operator at the cursor, its precedence and whether it
     /// associates to the right.
     fn binary_operator(&self) -> Option<(Binary, u8, bool)> {
@@ -1673,13 +1703,19 @@ fn balanced(operator: Binary, mut operands: Vec<Expr>) -> Expr {
     )
 }
 
-/// The height a parsed expression may reach. The passes over the tree
-/// recurse once per level, and a chain of an operator that is not regrouped
-/// (`a - b - c …`) is as high as it is long. Type checking refuses a tree
-/// higher than 64, so a higher bound here refuses no model that was
-/// answered; 128 keeps the passes before type checking within a 1 MiB
+/// The height a parsed expression may reach, counting the body of each pred
+/// or fun it calls at the call. The passes over the tree recurse once per
+/// level, and both backends expand a pred at each call. A chain of an
+/// operator that is not regrouped (`a - b - c …`) is as high as it is long.
+/// Type checking refuses a tree higher than 64, so a higher bound here
+/// refuses no model that was answered; 128 keeps the passes within a 1 MiB
 /// stack in a debug build, which a tree of 200 levels overflows.
 const MAX_HEIGHT: usize = 128;
+
+/// The nodes `let` substitution may walk and copy in one source. A binding
+/// used twice doubles its tree each time it is bound again, so 60 bindings
+/// would need 2^60 nodes; type checking visits at most 100000.
+const MAX_SUBSTITUTED: usize = 1 << 20;
 
 fn too_high() -> Error {
     Error::new(
@@ -1688,23 +1724,53 @@ fn too_high() -> Error {
     )
 }
 
-/// Refuses an expression higher than `MAX_HEIGHT`. Walks with an explicit
-/// stack, so that measuring the height is not itself the deep recursion.
+/// Refuses an expression higher than `MAX_HEIGHT`, calls not counted.
 fn check_height(expression: &Expr) -> Result<(), Error> {
+    height(expression, &mut |_| Ok(0)).map(|_| ())
+}
+
+/// The height of an expression, when it is at most `MAX_HEIGHT`. A name or
+/// call adds `called(name)` levels below itself. Each argument of a call
+/// counts at the level it reaches once `name[a, b]` is the box join
+/// `b.(a.name)`, and in `x.name[a, b]` so does `x`. Walks with an explicit
+/// stack, so that measuring the height is not itself the deep recursion.
+fn height(
+    expression: &Expr,
+    called: &mut dyn FnMut(&str) -> Result<usize, Error>,
+) -> Result<usize, Error> {
+    let mut highest = 0;
     let mut pending = vec![(expression, 1)];
     while let Some((expression, height)) = pending.pop() {
-        if height > MAX_HEIGHT {
+        let reached = match expression {
+            Expr::Name(name) | Expr::Apply(name, _) => height + called(name)?,
+            _ => height,
+        };
+        if reached > MAX_HEIGHT {
             return Err(too_high());
         }
+        highest = highest.max(reached);
         let below = height + 1;
         match expression {
             Expr::Name(_) | Expr::Number(_) => {}
-            Expr::Apply(_, children) | Expr::Block(children) => {
+            Expr::Apply(_, arguments) => {
+                let count = arguments.len();
+                pending.extend(
+                    arguments
+                        .iter()
+                        .enumerate()
+                        .map(|(index, argument)| (argument, below + count - 1 - index)),
+                );
+            }
+            Expr::Block(children) => {
                 pending.extend(children.iter().map(|child| (child, below)));
             }
             Expr::Unary(_, child) => pending.push((child, below)),
-            Expr::Binary(_, left, right) => {
-                pending.push((left, below));
+            Expr::Binary(operator, left, right) => {
+                let under = match (operator, &**right) {
+                    (Binary::Join, Expr::Apply(_, arguments)) => arguments.len(),
+                    _ => 0,
+                };
+                pending.push((left, below + under));
                 pending.push((right, below));
             }
             Expr::Conditional(test, yes, no) => {
@@ -1720,5 +1786,93 @@ fn check_height(expression: &Expr) -> Result<(), Error> {
             }
         }
     }
+    Ok(highest)
+}
+
+/// The number of nodes of an expression and of the occurrences of `name`
+/// in it, shadowed ones included.
+fn size_and_uses(expression: &Expr, name: &str) -> (usize, usize) {
+    let (mut size, mut uses) = (0, 0);
+    let mut pending = vec![expression];
+    while let Some(expression) = pending.pop() {
+        size += 1;
+        match expression {
+            Expr::Name(found) | Expr::Apply(found, _) if found == name => uses += 1,
+            _ => {}
+        }
+        match expression {
+            Expr::Name(_) | Expr::Number(_) => {}
+            Expr::Apply(_, children) | Expr::Block(children) => pending.extend(children),
+            Expr::Unary(_, child) => pending.push(child),
+            Expr::Binary(_, left, right) => pending.extend([&**left, &**right]),
+            Expr::Conditional(test, yes, no) => pending.extend([&**test, &**yes, &**no]),
+            Expr::Quantified(_, declarations, body) => {
+                pending.extend(declarations.iter().map(|declaration| &declaration.domain));
+                pending.push(body);
+            }
+        }
+    }
+    (size, uses)
+}
+
+/// Refuses a fact, pred, fun, assertion or command higher than `MAX_HEIGHT`
+/// once calls are resolved, the body of each pred or fun counted at its
+/// calls. Resolution turns `name[a, b]` into box joins and signature facts
+/// add `this.`, so the trees parsing bounded can have grown.
+fn check_expanded_heights(module: &Module) -> Result<(), Error> {
+    let mut heights = BTreeMap::new();
+    let mut visiting = BTreeSet::new();
+    for name in module.predicates.keys() {
+        expanded_height(module, name, &mut heights, &mut visiting)?;
+    }
+    let mut called = |name: &str| match heights.get(name) {
+        Some(height) => Ok(*height),
+        None => Ok(0),
+    };
+    let roots = module
+        .facts
+        .iter()
+        .chain(module.assertions.values())
+        .chain(module.commands.iter().map(|command| &command.body));
+    for root in roots {
+        height(root, &mut called)?;
+    }
     Ok(())
+}
+
+/// The height of a pred or fun with the bodies of the ones it calls counted
+/// at their calls. A recursive call counts nothing: type checking refuses
+/// it. Each call along the chain adds a level, so a chain longer than
+/// `MAX_HEIGHT` is refused before this recursion grows with it.
+fn expanded_height(
+    module: &Module,
+    name: &str,
+    heights: &mut BTreeMap<String, usize>,
+    visiting: &mut BTreeSet<String>,
+) -> Result<usize, Error> {
+    let Some(predicate) = module.predicates.get(name) else {
+        return Ok(0);
+    };
+    if let Some(height) = heights.get(name) {
+        return Ok(*height);
+    }
+    if visiting.len() >= MAX_HEIGHT {
+        return Err(too_high());
+    }
+    if !visiting.insert(name.to_owned()) {
+        return Ok(0);
+    }
+    let mut called = |callee: &str| expanded_height(module, callee, heights, visiting);
+    let mut highest = 0;
+    for root in predicate
+        .params
+        .iter()
+        .map(|param| &param.domain)
+        .chain([&predicate.body])
+    {
+        highest = highest.max(height(root, &mut called)?);
+    }
+    visiting.remove(name);
+    heights.insert(name.to_owned(), highest);
+    Ok(highest)
 }
