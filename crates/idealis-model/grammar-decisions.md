@@ -20,7 +20,7 @@
 - 多重度と形: `one` に限らず、`lone`・`set`・`some` と二項の `A -> one B` などすべての形に書ける。TLC の CONSTANT も集合や関数の値を取れる。固定の書き方は `rel` と同じ。
 - 合成: 部品の `const cap` は `rel` と同じくインスタンスの名前空間に移り（`east_cap`）、構成のモデルの構成が `east.cap = 1` で固定する。固定しなければエラー文は `east.cap` と書く。部品の `fact` で固定してもよい。インスタンスに実引数を渡す構文はないので、根の値を渡すときは従来どおり `port read` を根の `const` につなぐ。
 - IR: 関係に任意フィールド `"const": true` を加えた。IR は構成を持たないので、読み込みで `fact` の固定を求める。`generate ir --config 名前` は固定を `fact` に載せるので、そのまま読み戻せる。`const` のない以前の IR は `rel` として読む。
-- `checks`: 構成が選ぶ性質とは独立に、すべての構成が `const` を固定する。性質を選ばない構成でも固定は要る。issue が挙げた `unchecked` は main に入っていない（#304）ので、相互作用はない。
+- `checks` と `unchecked`: 検査する性質の選択とは独立に、すべての構成が `const` を固定する。`checks` が選ばない性質や `unchecked`（#304）の性質だけが読む `const` も固定が要る。固定は検査する性質ではなく構成の値を決めるので、選択に合わせて固定の要否を変えない。`unchecked` の性質だけが読む `const` を固定しない構成もエラーになることを確かめた。
 - 生成: `const` は `rel` と同じ設定（Rust・TypeScript・Go・MoonBit の `Config`）に入る。固定した値は `witness` の `trace.config`、`pbt-cases` の設定、TLA+ の `Init`（`r_limit = {2}`）、Alloy の `fact` に出て、同じ値を固定した `rel` と同じ TLA+ と Alloy を出す。
 - 名前としての `const`: `action` と同じく、最上位の宣言の先頭でだけ宣言として読み、キーワードにはしない。`var const: one Nat` やフィールド名 `const` は従来どおり書ける。リポジトリの `.ideal` と `.model` には `const` という名前は一つもなかった。
 
