@@ -1036,7 +1036,7 @@ fn matching_record_fields_by_name_charges_the_budget_in_proportion_to_the_fields
         run(&program).unwrap().work
     };
     let (narrow, wide) = (work(100), work(200));
-    assert_eq!((narrow, wide), (5003, 9903));
+    assert_eq!((narrow, wide), (4607, 9107));
 }
 
 #[test]
@@ -2180,8 +2180,8 @@ fn wide_pair(width: i32) -> SafetyProgram {
 #[test]
 fn the_selected_shape_check_charges_every_entry_of_a_wide_value() {
     let work = |width: i32| run(&wide_pair(width)).unwrap().work;
-    assert_eq!(work(110) - work(10), 1100);
-    assert_eq!(work(1110) - work(110), 11000);
+    assert_eq!(work(110) - work(10), 1000);
+    assert_eq!(work(1110) - work(110), 10000);
 }
 
 fn rooted(root: Value, definitions: Vec<Value>, expected: &Value) -> SafetyProgram {
