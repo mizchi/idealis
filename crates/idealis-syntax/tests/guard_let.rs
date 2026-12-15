@@ -522,6 +522,19 @@ fn a_binding_of_a_count_compares_as_the_count_written_out() {
   update { seen = S }
 }",
         ),
+        (
+            "behavior t() {
+  guard {
+    let n = #seen
+    n = 1
+  }
+  update { seen = S }
+}",
+            "behavior t() {
+  guard { #seen = 1 }
+  update { seen = S }
+}",
+        ),
     ] {
         let parsed = parse(&COUNTS.replace("BEHAVIOR", bound));
         let expected = parse(&COUNTS.replace("BEHAVIOR", substituted));
@@ -542,4 +555,43 @@ fn a_binding_of_a_literal_compares_as_the_literal_written_out() {
   guard { ti < 1 }
 }",
     );
+}
+
+#[test]
+fn a_derive_of_a_count_compares_as_the_count_written_out() {
+    for (derived, substituted) in [
+        (
+            "derive n = #seen\nbehavior t() {\n  guard { n <= #S }\n  update { seen = S }\n}",
+            "behavior t() {\n  guard { #seen <= #S }\n  update { seen = S }\n}",
+        ),
+        (
+            "derive n = #seen\nbehavior t() {\n  guard { n < 2 }\n  update { seen = S }\n}",
+            "behavior t() {\n  guard { #seen < 2 }\n  update { seen = S }\n}",
+        ),
+        (
+            "derive n = #seen\nbehavior t() {\n  guard { n = 1, n != 2 }\n  update { seen = S }\n}",
+            "behavior t() {\n  guard { #seen = 1, #seen != 2 }\n  update { seen = S }\n}",
+        ),
+    ] {
+        let parsed = parse(&COUNTS.replace("BEHAVIOR", derived));
+        let mut expected = parse(&COUNTS.replace("BEHAVIOR", substituted));
+        // The derive itself stays a declaration of the checked model.
+        expected.derivations = parsed.derivations.clone();
+        assert_eq!(format!("{parsed:?}"), format!("{expected:?}"), "{derived}");
+    }
+    // `#seen + 1` is an integer value either way.
+    for behavior in [
+        "derive n = #seen + 1\nbehavior t() {\n  guard { n <= 2 }\n}",
+        "behavior t() {\n  guard { #seen + 1 <= 2 }\n}",
+    ] {
+        let source = COUNTS.replace("BEHAVIOR", behavior);
+        let message = match idealis_syntax::parse_diagnostic(&source) {
+            Ok(_) => panic!("accepted:\n{source}"),
+            Err(diagnostic) => diagnostic.error.message,
+        };
+        assert!(
+            message.contains("an integer value needs a scope Int = lo..hi"),
+            "{message}"
+        );
+    }
 }

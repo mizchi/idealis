@@ -4830,6 +4830,29 @@ impl Checker<'_> {
 
     fn formula(&self, formula: &mut Formula, bound: &Bound, vars: bool) -> Result<(), Error> {
         match formula {
+            // The parser reads `#e = 2` as an integer comparison from its
+            // first token; a binding or derive of a count or a literal on
+            // the left of `=` or `!=` reads the same (#282).
+            Formula::Compare(
+                operator @ (Compare::Equal | Compare::NotEqual),
+                Expr::Name(name),
+                _,
+            ) if self.binding(name).is_some_and(|(value, ..)| {
+                matches!(value.expression, Expr::Count(_) | Expr::Literal(_))
+            }) =>
+            {
+                let operator = match operator {
+                    Compare::Equal => IntCompare::Equal,
+                    _ => IntCompare::NotEqual,
+                };
+                let Formula::Compare(_, left, right) =
+                    std::mem::replace(formula, Formula::And(Vec::new()))
+                else {
+                    unreachable!("matched a comparison");
+                };
+                *formula = Formula::Ints(operator, Int::Value(left), Parser::int(right, None));
+                return self.formula(formula, bound, vars);
+            }
             Formula::Compare(operator, left, right) => {
                 let truth = *operator == Compare::Equal
                     && matches!(right, Expr::Name(name) if name == "true");
@@ -4851,16 +4874,15 @@ impl Checker<'_> {
                 self.same(left, right, "comparison")?;
             }
             Formula::Ints(_, left, right) => {
-                // A literal argument (#266) or a local binding of a literal or
-                // a count (#282) compared in place of its name reads as the
-                // literal or count written there, so the checked model is the
-                // one written out by hand. A `derive` keeps its value form.
+                // A literal argument (#266), or a binding or parameterless
+                // derive of a literal or a count (#282), compared in place of
+                // its name reads as the literal or count written there, so the
+                // checked model is the one written out by hand.
                 let mut bound_counts = [false; 2];
                 for (int, count) in [&mut *left, &mut *right].into_iter().zip(&mut bound_counts) {
                     if let Int::Value(Expr::Name(name)) | Int::LocatedValue(Expr::Name(name), _) =
                         int
-                        && let Some((value, _, site)) = self.binding(name)
-                        && !matches!(site, BindingSite::Derivation)
+                        && let Some((value, _, _)) = self.binding(name)
                     {
                         match value.expression {
                             Expr::Literal(literal) => *int = Int::Literal(literal),

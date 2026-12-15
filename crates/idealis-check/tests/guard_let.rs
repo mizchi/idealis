@@ -237,3 +237,19 @@ fn a_bound_count_is_checked_by_sat_as_the_count_written_out() {
     );
     assert_eq!(answer(&found, "Safe", "sat").0, "holds");
 }
+
+#[test]
+fn a_derive_of_a_count_is_checked_as_the_count_written_out() {
+    // A parameterless derive is not a guard binding, but its count reached
+    // the Alloy lowering as a value and the comparison with a literal was
+    // refused for lacking an Int scope (#282 review).
+    let found = verdicts(&fixtures().join("counts/derive.ideal"));
+    assert_eq!(
+        found,
+        verdicts(&fixtures().join("counts/derive-substituted.ideal"))
+    );
+    assert_eq!(answer(&found, "Bound", "sat").0, "holds");
+    for checker in ["reference", "explicit", "rprob"] {
+        assert_eq!(answer(&found, "Full", checker).0, "reachable");
+    }
+}
