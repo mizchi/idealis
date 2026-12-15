@@ -202,8 +202,8 @@ test("weak fairness uses the component labels within the work budget", async () 
   );
   const wasm = await createCiWasm();
   for (const [irVersion, maxWork] of [
-    [1, 2_970_000],
-    [2, 3_390_000],
+    [1, 2_230_000],
+    [2, 2_700_000],
   ] as const) {
     const result = checkTlaSource(
       wasm,

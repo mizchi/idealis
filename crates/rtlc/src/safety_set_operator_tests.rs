@@ -132,7 +132,7 @@ fn set_operators_examine_one_candidate_per_level_for_each_left_member() {
 }
 
 #[test]
-fn set_operators_charge_their_own_work_and_the_width_of_each_differing_comparison() {
+fn set_operators_charge_their_own_work_and_each_differing_comparison() {
     let operators = operators();
     let mut arena = Arena::new(WIDE);
     let right = rows(&mut arena, 100, RIGHT);
@@ -155,14 +155,15 @@ fn set_operators_charge_their_own_work_and_the_width_of_each_differing_compariso
     }
 }
 
-// Each probe that meets a different pair spends the pair's width, 2, on top of
-// the operator's own work (65, 64, 65, 1, 64, 64 before comparisons were counted).
-const WORK_CAP_DISJOINT: u64 = 65 + 2 * LEFT as u64 * PROBES;
-const WORK_DIFFERENCE_DISJOINT: u64 = 64 + 2 * LEFT as u64 * PROBES;
-const WORK_CUP_DISJOINT: u64 = 65 + 2 * LEFT as u64 * PROBES;
-const WORK_SUBSET_DISJOINT: u64 = 1 + 2 * PROBES;
-const WORK_CAP_OVERLAPPING: u64 = 1090;
-const WORK_SUBSET_OVERLAPPING: u64 = 1090;
+// Each probe that meets a different pair spends one step for the first
+// position, where the pairs differ, on top of the operator's own work (65, 64,
+// 65, 1, 64, 64 before comparisons were counted).
+const WORK_CAP_DISJOINT: u64 = 65 + LEFT as u64 * PROBES;
+const WORK_DIFFERENCE_DISJOINT: u64 = 64 + LEFT as u64 * PROBES;
+const WORK_CUP_DISJOINT: u64 = 65 + LEFT as u64 * PROBES;
+const WORK_SUBSET_DISJOINT: u64 = 1 + PROBES;
+const WORK_CAP_OVERLAPPING: u64 = 577;
+const WORK_SUBSET_OVERLAPPING: u64 = 577;
 
 #[test]
 fn a_model_value_in_the_value_store_keeps_the_linear_scan() {
