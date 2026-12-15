@@ -334,7 +334,19 @@ fn files(name: &str, files: &[(&str, &str)]) -> PathBuf {
 /// model that does not load, has no answers or gets a checker error fails
 /// the test: agreement of two failed runs checks nothing.
 fn all_checkers(path: &Path) -> Vec<(String, String, String, String, String)> {
-    let (code, stdout, stderr) = run(&[path.to_str().unwrap(), "--checker", "all"]);
+    all_checkers_with(path, &[])
+}
+
+/// `all_checkers` with more arguments. A question that no checker answers
+/// definitively also fails the test: two runs that both give `unknown`
+/// agree without checking the question.
+fn all_checkers_with(
+    path: &Path,
+    arguments: &[&str],
+) -> Vec<(String, String, String, String, String)> {
+    let mut command = vec![path.to_str().unwrap(), "--checker", "all"];
+    command.extend(arguments);
+    let (code, stdout, stderr) = run(&command);
     assert!(
         matches!(code, Some(0 | 1 | 3)),
         "exit {code:?}: {stdout}{stderr}"
@@ -358,8 +370,41 @@ fn all_checkers(path: &Path) -> Vec<(String, String, String, String, String)> {
         })
         .collect();
     assert!(!rows.is_empty(), "{}: no answers", path.display());
+    let questions: std::collections::BTreeSet<&String> =
+        rows.iter().map(|(question, ..)| question).collect();
+    for question in questions {
+        assert!(
+            rows.iter()
+                .any(|(answered, _, verdict, ..)| answered == question
+                    && !["\"unknown\"", "\"skipped\""].contains(&verdict.as_str())),
+            "{}: no definitive answer to {question}",
+            path.display()
+        );
+    }
     rows.sort();
     rows
+}
+
+#[test]
+#[should_panic(expected = "no definitive answer")]
+fn agreement_needs_a_definitive_answer() {
+    let directory = files(
+        "unknown-only",
+        &[(
+            "flat.ideal",
+            "model U
+var n: one Nat
+init { n = 0 }
+behavior inc() { guard { n < 3 } update { n = n + 1 } }
+invariant Small { n < 3 }
+scope Int = 0..3, steps = 5
+",
+        )],
+    );
+    all_checkers_with(
+        &directory.join("flat.ideal"),
+        &["--max-states", "1", "--sat-steps", "1"],
+    );
 }
 
 const OWNERS: &str = "export enum Person = P1 | P2
@@ -498,21 +543,25 @@ connect b.out <- p
 
 reachable Bumped { some o }
 invariant Small { a.n <= 3 }
-scope Int = 0..3, steps = 4
+scope Int = 0..4, steps = 4
 ";
 
 /// Two instances of `Counter` whose parameter `r` is also a state of the
-/// composition, and the same model linked by hand.
-fn counters(name: &str) -> PathBuf {
+/// composition, and the same model linked by hand. With `Int = 0..4` every
+/// question has a definitive answer; with `0..3` a bump leaves the integer
+/// scope.
+fn counters(name: &str, int: &str) -> PathBuf {
+    let scoped = |text: &str| text.replace("Int = 0..4", &format!("Int = {int}"));
     files(
         name,
         &[
             ("types.ideal", "export enum Request = R1 | R2\n"),
             ("counter.ideal", COUNTER),
-            ("system.ideal", COUNTERS),
+            ("system.ideal", &scoped(COUNTERS)),
             (
                 "flat.ideal",
-                "model Sys
+                &scoped(
+                    "model Sys
 enum Request = R1 | R2
 var r: one Nat
 var o: Request -> lone Nat
@@ -538,8 +587,9 @@ behavior b_bump(b_r: Request) {
 }
 reachable Bumped { some o }
 invariant Small { a_n <= 3 }
-scope Int = 0..3, steps = 4
+scope Int = 0..4, steps = 4
 ",
+                ),
             ),
         ],
     )
@@ -550,7 +600,7 @@ scope Int = 0..3, steps = 4
 /// (issue #227, review of #291).
 #[test]
 fn a_parameter_of_a_component_may_have_a_name_of_the_composition() {
-    let directory = counters("parameter-verdicts");
+    let directory = counters("parameter-verdicts", "0..4");
     assert_eq!(
         all_checkers(&directory.join("system.ideal")),
         all_checkers(&directory.join("flat.ideal"))
@@ -687,7 +737,7 @@ scope steps = 3
 /// validation requests (review of #291).
 #[test]
 fn a_renamed_parameter_keeps_its_written_name_in_every_output() {
-    let directory = counters("parameter-outputs");
+    let directory = counters("parameter-outputs", "0..3");
     let system = directory.join("system.ideal");
     let system = system.to_str().unwrap();
     let output = |args: &[&str]| {
@@ -757,7 +807,7 @@ fn a_renamed_parameter_keeps_its_written_name_in_every_output() {
 /// and checking it gives what checking the composition gives.
 #[test]
 fn the_ir_of_a_composition_round_trips_written_parameters() {
-    let directory = counters("parameter-ir");
+    let directory = counters("parameter-ir", "0..4");
     let system = directory.join("system.ideal");
     let (code, ir, stderr) = run(&["generate", system.to_str().unwrap(), "ir"]);
     assert_eq!(code, Some(0), "{stderr}");
@@ -1215,7 +1265,7 @@ scope steps = 2
 /// command key; the source never writes such an IR.
 #[test]
 fn the_ir_refuses_written_names_that_merge_parameters() {
-    let directory = counters("parameter-ir-alias");
+    let directory = counters("parameter-ir-alias", "0..4");
     let (code, ir, stderr) = run(&[
         "generate",
         directory.join("system.ideal").to_str().unwrap(),
