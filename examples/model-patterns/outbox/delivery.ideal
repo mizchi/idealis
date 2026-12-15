@@ -11,19 +11,19 @@ init { no committed, no pending, no sent, no delivered, no duplicated, offline =
 
 behavior commit(request: Request) {
   guard { not offline, request not in committed }
-  update { committed = committed + request pending = pending + request }
+  update { committed = committed + request, pending = pending + request }
 }
 behavior send(request: Request) {
   guard { not offline, request in pending, request not in sent }
-  update { delivered = delivered + request sent = sent + request }
+  update { delivered = delivered + request, sent = sent + request }
 }
 behavior finalize(request: Request) {
   guard { not offline, request in sent }
-  update { pending = pending - request sent = sent - request }
+  update { pending = pending - request, sent = sent - request }
 }
 behavior crash() {
   guard { not offline, some pending }
-  update { offline = true sent = none }
+  update { offline = true, sent = none }
 }
 behavior restart() {
   guard { offline }

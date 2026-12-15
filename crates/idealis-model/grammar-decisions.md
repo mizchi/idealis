@@ -4,6 +4,14 @@
 
 [設計と評価](design.md)に、変更ごとのゴールと意味の証拠を採用判断につなげる規則を記載する。
 
+## `update` の文をカンマで区切る（#323）
+
+困っていた点: `guard` と `init` は条件をカンマで区切れるのに、`update` の代入はカンマを受け付けず、`update { n = n + 1, m = 0 }` が `Syntax: expected a name, got ","` になった。1行に複数の代入を書くと `update { offline = true sent = none }` のように区切りが見えなかった。
+
+判断: `update` の `let`・代入・`if` ブロックの後に、カンマを1つ置ける。改行と混ぜてよく、末尾のカンマも受け付ける。`guard` の `let` の後も同じで、`guard { let next = n + 1, next < 3 }` と書ける。区切りは従来どおり省けるので、既存のモデルは変わらない。カンマを2つ続けることと、文の前のカンマは誤り。`and` を区切りにする案は採らなかった。前の項目で `and` は値の条件の論理積になったので、`flag = a and y = b` が区切りとも論理積とも読める。`with { … }` の公平性の項目は対象外のまま。
+
+確認した結果: [構文の試験](../idealis-syntax/tests/update_commas.rs) で、カンマ・改行・混在・末尾のカンマ、`let` と `if` ブロックの後のカンマが改行で書いたモデルと同じ検査済みモデルになる。変更前は `expected a name, got ","` で拒否していた。[検査器の比較](../idealis-check/tests/update_commas.rs) で、`fixtures/regular-syntax/update-commas.ideal` が1行に1文の版と `--checker all` の答え・対応外の理由・生成物で一致した。例の `outbox/delivery.ideal`・`wasm-memory/view-after-grow.ideal`・`worker-transfer/acknowledgment.ideal` の1行の更新にカンマを入れ、IR の sha256 が変わらないことを確かめた。
+
 ## 条件を Bool 値として書く（#323）
 
 書きたいモデル: TLA+ の `Terminated == cur \in {"done", "stopped"}` と `flag' = (flag \/ x > y)` をそのまま写す。現行構文では `derive terminated = stage in Finished + Stopped` が `Syntax: unexpected "in"`、`flag = flag or n + 1 > 1` が `Syntax: expected a name, got "or"` になり、`bool { … }` で囲む必要があった。`not` は条件にだけ書けたので、反転は `open = if { open } then false else true` と書いていた。

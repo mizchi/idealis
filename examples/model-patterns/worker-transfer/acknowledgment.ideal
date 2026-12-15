@@ -12,17 +12,17 @@ init { open = true, source = true, pending = false, delivered = false, ack = fal
 
 behavior send() {
   guard { open, status = Idle }
-  update { source = false pending = true status = Pending }
+  update { source = false, pending = true, status = Pending }
 }
 
 behavior deliver() {
   guard { open, pending }
-  update { pending = false delivered = true }
+  update { pending = false, delivered = true }
 }
 
 behavior acknowledge() {
   guard { open, delivered, status = Pending }
-  update { ack = true status = Confirmed }
+  update { ack = true, status = Confirmed }
 }
 
 behavior close() {

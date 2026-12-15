@@ -2624,6 +2624,7 @@ impl Parser {
                 self.value(false, None)?
             };
             definitions.push((name, value));
+            self.take(",");
         }
         Ok((definitions, offsets))
     }
@@ -2930,6 +2931,8 @@ impl Parser {
             } else {
                 assignments.push(self.assignment(false, ancestors, branches)?);
             }
+            // Commas separate statements as they separate conditions (#323).
+            self.take(",");
         }
         Ok(assignments)
     }

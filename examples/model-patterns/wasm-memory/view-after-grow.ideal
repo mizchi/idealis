@@ -19,12 +19,12 @@ behavior borrow() {
 
 behavior grow(delta: Delta) {
   guard { epoch = Initial }
-  update { epoch = Refreshed expanded = (delta = One) }
+  update { epoch = Refreshed, expanded = (delta = One) }
 }
 
 behavior read() {
   guard { some view }
-  update { view = epoch used = Payload value = Expected }
+  update { view = epoch, used = Payload, value = Expected }
 }
 
 transition ReadUsesLiveBuffer on read { after(view) = after(epoch) }
