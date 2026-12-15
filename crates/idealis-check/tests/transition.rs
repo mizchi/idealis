@@ -781,3 +781,111 @@ fn direct_initial_bindings_preserve_alternatives_and_reject_impossible_initial_s
         }
     }
 }
+
+/// The depth `conform::external::verify` measures on the reference
+/// checker's trace for `question`.
+fn replayed_reference_depth(model: &idealis_model::Model, question: &str) -> u64 {
+    use idealis_check::conform;
+    let budget = Budget::default();
+    let found = conform::witness_with_budget(
+        model,
+        question,
+        idealis_model::reference::SearchBudget::for_states(budget.states),
+    )
+    .unwrap();
+    assert_eq!(found["verdict"], "violated", "{found}");
+    let mut witness = serde_json::json!({});
+    for field in ["config", "initial", "commands", "finalState"] {
+        if let Some(value) = found["trace"].get(field) {
+            witness[field] = value.clone();
+        }
+    }
+    let request = conform::external::request(model, question, budget).unwrap();
+    let id = serde_json::to_value(&request).unwrap()["requestId"].clone();
+    let reply = serde_json::from_value(serde_json::json!({
+        "version": 1, "requestId": id, "verdict": "violated",
+        "coverage": {"kind": "complete"}, "witness": witness,
+    }))
+    .unwrap();
+    let report = conform::external::verify(request, reply).unwrap();
+    assert_eq!(report["status"], "verified", "{report}");
+    report["depth"].as_u64().unwrap()
+}
+
+/// Every checker's complete answer to a violated transition question has
+/// the depth of the replayed reference trace (#292).
+fn assert_transition_depth(source: &str, question: &str, depth: usize) {
+    let model = idealis_model::parse(source).unwrap();
+    assert_eq!(
+        replayed_reference_depth(&model, question),
+        depth as u64,
+        "{source}"
+    );
+    let report =
+        idealis_check::check(&model, question, &Selection::All, Budget::default()).unwrap();
+    for checker in ["reference", "explicit", "rprob"] {
+        let answer = report
+            .answers
+            .iter()
+            .find(|answer| answer.checker == checker)
+            .unwrap();
+        assert_eq!(answer.verdict, Verdict::Violated, "{answer:?}\n{source}");
+        assert_eq!(
+            answer.coverage,
+            idealis_check::Coverage::Complete,
+            "{answer:?}"
+        );
+        assert_eq!(answer.depth, Some(depth), "{answer:?}\n{source}");
+    }
+}
+
+#[test]
+fn a_transition_into_a_visited_state_counts_the_steps_that_reach_it() {
+    // Both break the transition on their second step, which ends in the
+    // initial state; no trace of `steps = 1` transitions breaks it.
+    for (source, question) in [
+        (
+            include_str!("../../../fixtures/transition-depth/back-to-initial.ideal"),
+            "Step0",
+        ),
+        (
+            include_str!("../../../fixtures/transition-depth/wrap-to-initial.ideal"),
+            "NeverBackToA",
+        ),
+    ] {
+        assert_transition_depth(source, question, 2);
+    }
+}
+
+#[test]
+fn a_transition_broken_by_the_kth_step_has_depth_k() {
+    // `back` from the last state of a chain of k states to an earlier state
+    // S{j}: a state the search has seen when the step's toggled
+    // `idealis_tick` matches, a new one otherwise.
+    for k in 1..=3usize {
+        for target in 0..k {
+            let states: Vec<String> = (0..k).map(|i| format!("S{i}")).collect();
+            let forward: String = (1..k)
+                .map(|i| {
+                    format!(
+                        "behavior fwd{i}() {{ guard {{ cur = S{} }} update {{ cur = S{i} }} }}\n",
+                        i - 1
+                    )
+                })
+                .collect();
+            let source = format!(
+                "model Chain\n\
+                 enum K = {}\n\
+                 var cur: one K\n\
+                 init {{ cur = S0 }}\n\
+                 {forward}\
+                 behavior back() {{ guard {{ cur = S{} }} update {{ cur = S{target} }} }}\n\
+                 transition NoBack on back {{ after(cur) != S{target} }}\n\
+                 scope steps = {k}\n",
+                states.join(" | "),
+                k - 1,
+            );
+            assert_transition_depth(&source, "NoBack", k);
+        }
+    }
+}
