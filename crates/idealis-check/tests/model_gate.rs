@@ -59,6 +59,8 @@ const NOT_STANDALONE: &[&str] = &[
     "fixtures/composition/stores/storage.ideal",
     "fixtures/composition/stores/types.ideal",
     "fixtures/configs/composition/counter.ideal",
+    "fixtures/guard-let/composition/cap-expanded.ideal",
+    "fixtures/guard-let/composition/cap.ideal",
     "fixtures/includes/alternatives/composition/cap.ideal",
     "fixtures/includes/alternatives/composition/log.ideal",
     "fixtures/includes/composition/cap.ideal",
