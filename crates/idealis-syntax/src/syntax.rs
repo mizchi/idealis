@@ -1895,7 +1895,7 @@ impl Parser {
                         self.locations.operators.insert(name.clone(), params);
                     }
                     self.expect("=")?;
-                    let value = self.expression(0)?;
+                    let value = self.value(false, None)?;
                     model.derivations.push((name, value));
                 }
                 "enum" => {
@@ -2598,7 +2598,7 @@ impl Parser {
                     branches: &mut branches,
                     allow_expectations: false,
                 };
-                let value = self.expression_located(0, Some(&mut locations))?;
+                let value = self.value(false, Some(&mut locations))?;
                 if !branches.is_empty() {
                     let branches = branches
                         .into_iter()
@@ -2621,7 +2621,7 @@ impl Parser {
                 }
                 value
             } else {
-                self.expression(0)?
+                self.value(false, None)?
             };
             definitions.push((name, value));
         }
@@ -2841,7 +2841,7 @@ impl Parser {
             self.expect("(")?;
             if !self.take(")") {
                 loop {
-                    arguments.push(self.expression(0)?);
+                    arguments.push(self.value(false, None)?);
                     if !self.take(",") || self.peek() == ")" {
                         break;
                     }
@@ -3039,7 +3039,13 @@ impl Parser {
             branches,
             allow_expectations: true,
         };
-        let value = self.expression_located(0, Some(&mut locations))?;
+        // The primed assignments of `action` sit among its conditions, so
+        // only `update` reads a condition as a value (#323).
+        let value = if primed {
+            self.expression_located(0, Some(&mut locations))?
+        } else {
+            self.value(false, Some(&mut locations))?
+        };
         Ok((var, value))
     }
 
@@ -3291,7 +3297,11 @@ impl Parser {
             }
         };
         self.position += 1;
-        Ok(Formula::Compare(operator, left, self.expression(0)?))
+        let right = match operator {
+            Compare::Equal | Compare::NotEqual => self.compared_value()?,
+            _ => self.expression(0)?,
+        };
+        Ok(Formula::Compare(operator, left, right))
     }
     /// A record literal: every declared field once, in any order.
     fn record(
@@ -3313,8 +3323,8 @@ impl Parser {
             self.expect(":")?;
             let index = declared.iter().position(|candidate| candidate == &field);
             let value = match index {
-                Some(index) => self.value_operand(0, index, locations.as_deref_mut())?,
-                None => self.expression(0)?,
+                Some(index) => self.value_item(index, locations.as_deref_mut())?,
+                None => self.value(false, None)?,
             };
             if index.is_none() || given.insert(field.clone(), value).is_some() {
                 return Err(Error::syntax(format!("{name}: unexpected field {field}")));
@@ -3389,10 +3399,10 @@ impl Parser {
             None
         };
         let Some(locations) = locations else {
-            return Ok((self.expression(0)?, expectation));
+            return Ok((self.value(false, None)?, expectation));
         };
         locations.path.push(usize::from(!taken));
-        let value = self.expression_located(0, Some(locations));
+        let value = self.value(false, Some(locations));
         locations.path.pop();
         value.map(|value| (value, expectation))
     }
@@ -3431,6 +3441,120 @@ impl Parser {
             }
         }
         false
+    }
+
+    /// A word that starts a condition and never an expression.
+    fn condition_starts(&self) -> bool {
+        matches!(self.peek(), "not" | "no" | "lone" | "one")
+            || self.peek() == "some"
+            || self.peek() == "all" && self.binders_ahead()
+            || self.peek() == "is" && self.peek_at(1) == "("
+    }
+
+    /// A comparison or connective after an expression: what follows is a
+    /// condition, not the end of the value.
+    fn condition_follows(&self) -> bool {
+        matches!(
+            self.peek(),
+            "and" | "or" | "implies" | "iff" | "in" | "=" | "!=" | "<" | "<=" | ">" | ">="
+        ) || self.peek() == "not" && self.peek_at(1) == "in"
+    }
+
+    fn bare_equality() -> Error {
+        Error::syntax(
+            "a condition written as a value compares with = only inside parentheses: \
+             write (a = b) or bool { a = b }",
+        )
+    }
+
+    /// A value where a condition may stand for its Bool (#323): the
+    /// condition is the value of `bool { … }`. The expression is read
+    /// first, and read again as a condition when a comparison or connective
+    /// follows it. Outside `parenthesized`, an `=` in the condition is an
+    /// error, since `x = a = b` and `x = a and y = b` read as assignments.
+    fn value(
+        &mut self,
+        parenthesized: bool,
+        mut locations: Option<&mut ValueBranches<'_>>,
+    ) -> Result<Expr, Error> {
+        if !self.condition_starts() {
+            let start = (self.position, self.depth, self.nodes);
+            let first_branch = locations.as_ref().map(|locations| locations.branches.len());
+            let expression = self.expression_located(0, locations.as_deref_mut())?;
+            if !self.condition_follows() {
+                return Ok(expression);
+            }
+            (self.position, self.depth, self.nodes) = start;
+            if let (Some(locations), Some(first_branch)) = (locations, first_branch) {
+                locations.branches.truncate(first_branch);
+            }
+        }
+        let first = self.position;
+        let condition = self.formula()?;
+        if !parenthesized {
+            let mut depth = 0usize;
+            for at in first..self.position {
+                match self.tokens[at].as_str() {
+                    "(" | "[" | "{" => depth += 1,
+                    ")" | "]" | "}" => depth = depth.saturating_sub(1),
+                    "=" if depth == 0 => {
+                        self.position = at;
+                        return Err(Self::bare_equality());
+                    }
+                    _ => {}
+                }
+            }
+        }
+        self.bool_value(vec![condition])
+    }
+
+    /// `bool { conditions }`: `true` when every condition holds.
+    fn bool_value(&mut self, conditions: Vec<Formula>) -> Result<Expr, Error> {
+        self.uses_bool = true;
+        self.charge_nodes(2)?;
+        Ok(Expr::If(
+            Box::new(Formula::And(conditions)),
+            Box::new(Expr::Name("true".into())),
+            Box::new(Expr::Name("false".into())),
+        ))
+    }
+
+    /// An item of a record, a variant or a set as a [`Self::value`].
+    fn value_item(
+        &mut self,
+        index: usize,
+        locations: Option<&mut ValueBranches<'_>>,
+    ) -> Result<Expr, Error> {
+        let Some(locations) = locations else {
+            return self.value(false, None);
+        };
+        let embedded = std::mem::replace(&mut locations.embedded, true);
+        locations.path.push(index);
+        let value = self.value(false, Some(locations));
+        locations.path.pop();
+        locations.embedded = embedded;
+        value
+    }
+
+    /// The right side of `=` or `!=` in a condition. `and`, `or` and
+    /// `implies` bind looser than `=`, so a condition there is one
+    /// comparison or one negated condition (#323): `flag = n < 1`.
+    fn compared_value(&mut self) -> Result<Expr, Error> {
+        if !self.condition_starts() {
+            let start = (self.position, self.depth, self.nodes);
+            let right = self.expression(0)?;
+            if self.peek() == "=" {
+                return Err(Self::bare_equality());
+            }
+            if !(matches!(self.peek(), "!=" | "<" | "<=" | ">" | ">=" | "in")
+                || self.peek() == "not" && self.peek_at(1) == "in")
+            {
+                return Ok(right);
+            }
+            (self.position, self.depth, self.nodes) = start;
+        }
+        let condition = self.negation()?;
+        self.bool_value(vec![condition])
     }
 
     fn operand_chain(
@@ -3478,14 +3602,8 @@ impl Parser {
             && !self.records.contains_key("bool")
         {
             self.position += 1;
-            self.uses_bool = true;
-            let condition = Formula::And(self.block()?);
-            self.charge_nodes(2)?;
-            Expr::If(
-                Box::new(condition),
-                Box::new(Expr::Name("true".into())),
-                Box::new(Expr::Name("false".into())),
-            )
+            let conditions = self.block()?;
+            self.bool_value(conditions)?
         } else if self.peek() == "select"
             && self.peek_at(1) == "("
             && self.peek_at(3 + usize::from(self.peek_at(2) == "#")) == ":"
@@ -3512,7 +3630,7 @@ impl Parser {
             // The type checker fills in the sort of the domain's atoms.
             Expr::Sum(variable, String::new(), Box::new(domain), Box::new(body))
         } else if self.take("(") {
-            let inner = self.expression_located(0, locations.as_deref_mut())?;
+            let inner = self.value(true, locations.as_deref_mut())?;
             self.expect(")")?;
             inner
         } else if self.take("{") {
@@ -3562,7 +3680,7 @@ impl Parser {
                 let mut arguments = Vec::new();
                 while !self.take(")") {
                     Self::chain(arguments.len() + 1)?;
-                    arguments.push(self.expression(0)?);
+                    arguments.push(self.value(false, None)?);
                     if !self.take(",") {
                         self.expect(")")?;
                         break;
@@ -3589,11 +3707,7 @@ impl Parser {
                 let argument = if self.peek() == ")" {
                     None
                 } else {
-                    Some(Box::new(self.value_operand(
-                        0,
-                        0,
-                        locations.as_deref_mut(),
-                    )?))
+                    Some(Box::new(self.value_item(0, locations.as_deref_mut())?))
                 };
                 let required = |arg: Option<Box<Expr>>| {
                     arg.ok_or_else(|| Error::syntax("expected an argument"))

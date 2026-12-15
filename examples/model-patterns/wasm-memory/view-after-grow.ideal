@@ -19,7 +19,7 @@ behavior borrow() {
 
 behavior grow(delta: Delta) {
   guard { epoch = Initial }
-  update { epoch = Refreshed expanded = if { delta = One } then true else false }
+  update { epoch = Refreshed expanded = (delta = One) }
 }
 
 behavior read() {

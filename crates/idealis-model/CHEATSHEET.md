@@ -98,7 +98,7 @@ join の向き: `memberOf: User -> set Group` なら、`u.memberOf` は利用者
 | 4    | `&`、`*`                                          | `a + b & c` は `a + (b & c)`                                     |
 | 5    | `+`、`++`、`-`（同じ強さ）                        | `a - b + c` は `(a - b) + c`                                     |
 | 6    | `..`（範囲。並べられない）                        | `0..n + 1` は `0..(n + 1)`。範囲の和は `(0..1) + (3..4)`         |
-| 7    | 比較 `in`、`not in`、`=`、`!=`、`<` `<=` `>` `>=` | 1つの条件に1回だけ。`a in b in c` は誤り                         |
+| 7    | 比較 `in`、`not in`、`=`、`!=`、`<` `<=` `>` `>=` | 1つの条件に1回だけ。`a in b in c` は誤り。`=`・`!=` の右辺だけは比較1つを Bool 値として取る（`flag = n < 1`） |
 | 8    | `no`、`some`、`one`、`lone`、`not`                | `not` は直後の条件1つ（比較を含む）にかかる                      |
 | 9    | `and`                                             |                                                                  |
 | 10   | `or`                                              | `p or q and r` は `p or (q and r)`                               |
@@ -121,7 +121,7 @@ join の向き: `memberOf: User -> set Group` なら、`u.memberOf` は利用者
 
 次の条件が `(` か `-` で始まると、前の式の続き（呼び出しや引き算）として読まれ、誤りになる。`r in a (b + c) in a` は `a(b + c)` と読まれる。カンマを挟む（`r in a, (b + c) in a`）。読みやすさのため、1行に複数の条件を書くときはカンマで区切り、`update` の代入は1行に1つ書く。
 
-`Bool` の変数は比較なしで条件に書ける（`guard { offline }` は `offline = true`）。`not` は条件にだけ書け、値には書けない。反転は `online = if { online } then false else true`。値の `if` は `if { 条件 } then 値 else 値` で、`else` は省けない。`else if { … } then …` で続けられる。改行に意味はないので、`update` の中で値の `if` を複数行に書いてもよい。最後の `else` の値の式が終わったところ（次の字句が演算子でないところ）で代入が終わり、次の名前から次の代入になる。
+`Bool` の変数は比較なしで条件に書ける（`guard { offline }` は `offline = true`）。値の `if` は `if { 条件 } then 値 else 値` で、`else` は省けない。`else if { … } then …` で続けられる。改行に意味はないので、`update` の中で値の `if` を複数行に書いてもよい。最後の `else` の値の式が終わったところ（次の字句が演算子でないところ）で代入が終わり、次の名前から次の代入になる。
 
 ```text
 update {
@@ -131,6 +131,21 @@ update {
   moves = moves + at
 }
 ```
+
+#### 条件を Bool 値として書く
+
+Bool 値を書く位置には条件をそのまま書ける。`bool { 条件 }` と同じ意味で、検査済みモデルと IR も同じになる。
+
+| 位置 | 例 |
+| ---- | -- |
+| `update` の右辺と `let` | `flag = flag or n > 1`、`online = not online`、`let late = n >= 3` |
+| `derive` の本体 | `derive terminated = stage in Finished + Stopped` |
+| 値の `if` の腕 | `x = if { c } then a or b else not a`。`else` の腕は値の終わりまで続くので、`or d` も腕に入る |
+| レコードのフィールド、variant と `derive` と `includes` の実引数 | `Mark { ok: n < 1 }`、`Flag(n < 1)`、`limitHit(n > 0)` |
+| 括弧の中 | `(n < 1) = flag`、`flag = (stage = Run)` |
+| 条件の `=`・`!=` の右辺（`init`・`guard`・性質・構成の固定） | `init { flag = n < 1 }`。右辺は比較1つか `not`・`no`・`some` などの条件1つ。`and`・`or`・`implies` は `=` より弱いので、`flag = a or b` は `(flag = a) or b` と読む。`flag = (a or b)` と括弧で囲む |
+
+値の位置の条件では、括弧の外に `=` を書けない（`flag = stage = Run` も `flag = a and y = b` も誤り）。代入の `=` と区別できないので、`flag = (stage = Run)` か `flag = bool { stage = Run }` と書く。`!=`・`<`・`in` などは括弧なしで書ける。量化子の本体の `=` も括弧の外なら誤りで、`flag = (all k: K | k.v = 1)` と書く。
 
 `transition 名前 on 操作 { … }` の本体では、操作の引数を同じ名前で読む。`before` も `after` も付けない状態の名前は操作前の値で、`s` は `before(s)` と同じ。
 
@@ -265,7 +280,7 @@ scope Int = 0..2, steps = 2
 有効になったり無効になったりを繰り返す操作では、`weak` と `strong` の結果が分かれる。
 
 ```text
-behavior toggle() { update { open = if { open } then false else true } }
+behavior toggle() { update { open = not open } }
 behavior serve() { guard { open, waiting } update { waiting = false } }
 
 leads_to Served with { weak toggle weak serve } { waiting } { not waiting }
@@ -363,7 +378,7 @@ behavior apply(request: Request) {
 
 値を選ぶ `if { 条件 } then 式 else 式` は、更新の右辺や不変条件の等式内に書ける。`label = (if { generation = Second } then B else A)` は、世代に対応するラベルを選んで比較する。有限 atom のこの例は SAT でも検査できる。[版ラベルのモデル](../../examples/model-patterns/worker-transfer/graph-version-reuse.ideal)
 
-`derive matches = bool { localRevision = required, closed }` は、二つの条件がそろえば `true`、それ以外なら `false` を返す。条件を Bool 値にして、更新や導出値に使える。[受領記録の復旧](../../examples/model-patterns/crash-recovery/receipt-checkpoint.ideal)
+`derive matches = bool { localRevision = required, closed }` は、二つの条件がそろえば `true`、それ以外なら `false` を返す。条件を Bool 値にして、更新や導出値に使える。`=` を含まない条件は `bool { … }` なしで書ける（`derive closedNow = closed and required in applied`）。[受領記録の復旧](../../examples/model-patterns/crash-recovery/receipt-checkpoint.ideal)
 
 操作を一度でも実行できるかは `idealis-check dead-code model.ideal`、引数の組ごとに確認するには `idealis-check dead-code model.ideal --instances acquire` を使う。宣言された有限型に含まれ、ガードで意図して拒否する入力も一覧に現れる。[CLI と注文モデルの例](../idealis-check/README.md#dead-behavior)
 
@@ -386,7 +401,7 @@ transition FetchReducesOutstandingDependencies on fetch {
 
 `idealis-check witness-step examples/model-patterns/subscriptions/partition-repair.ideal plan 'some after(missing)'` で、復旧計画を作った直後に不足行がある経路を探せる。`observation-pair` の観測・区別・通知条件でも導出名を使える。[通知を照合する例](../idealis-check/README.md#finding-a-pair-of-indistinguishable-snapshots)
 
-引数を取る `derive 名前(引数: 型, …) = 式` は、呼び出しごとに実引数を引数の位置に置いた式になる（TLA+ の `Clamp(x, lo, hi) == …`）。ガード・更新・性質と、後に宣言した `derive` の本体から `clamp(target + n, 0, 4)` のように呼べる。本体が `bool { … }` の導出は条件として書ける（`guard { no unpaid(m) }` と同じく `guard { mixed(m) }`）。検査済みモデルと JSON IR には呼び出しが残らないので、どの検査器も手で書き下したモデルと同じ判定を返す。[3つの例と書き下した版](../../fixtures/derive-params/select.ideal)
+引数を取る `derive 名前(引数: 型, …) = 式` は、呼び出しごとに実引数を引数の位置に置いた式になる（TLA+ の `Clamp(x, lo, hi) == …`）。ガード・更新・性質と、後に宣言した `derive` の本体から `clamp(target + n, 0, 4)` のように呼べる。本体が `bool { … }` か条件の導出は条件として書ける（`guard { no unpaid(m) }` と同じく `guard { mixed(m) }`）。検査済みモデルと JSON IR には呼び出しが残らないので、どの検査器も手で書き下したモデルと同じ判定を返す。[3つの例と書き下した版](../../fixtures/derive-params/select.ideal)
 
 ```text
 derive clamp(x: Int, lo: Int, hi: Int) =
@@ -781,7 +796,7 @@ cargo run --quiet --locked --manifest-path crates/idealis-check/Cargo.toml \
 
 `update` の先頭で `let nextRevision = revision + 1` と書くと、更新前の状態から得る同じ式を後続の束縛や複数の代入から参照できる。束縛はその `update` の中で使える。[編集の再送](../../examples/model-patterns/offline-merge/retry.ideal)
 
-`let` は代入より前に、1行に1つ書く（代入の後に書くと構文エラー）。束縛できるのは式で、条件（`some b.loans` など）は束縛できない。束縛した値は後の `let`、代入、値の `if` の条件から読める。代入の右辺はすべて操作前の値を読むので、更新後の値で分岐したいときは、その値を `let` で求めて条件に使う。
+`let` は代入より前に、1行に1つ書く（代入の後に書くと構文エラー）。条件（`some b.loans` など）を束縛すると Bool 値になる（`bool { some b.loans }` と同じ）。束縛した値は後の `let`、代入、値の `if` の条件から読める。代入の右辺はすべて操作前の値を読むので、更新後の値で分岐したいときは、その値を `let` で求めて条件に使う。
 
 ```text
 update {

@@ -4,6 +4,24 @@
 
 [設計と評価](design.md)に、変更ごとのゴールと意味の証拠を採用判断につなげる規則を記載する。
 
+## 条件を Bool 値として書く（#323）
+
+書きたいモデル: TLA+ の `Terminated == cur \in {"done", "stopped"}` と `flag' = (flag \/ x > y)` をそのまま写す。現行構文では `derive terminated = stage in Finished + Stopped` が `Syntax: unexpected "in"`、`flag = flag or n + 1 > 1` が `Syntax: expected a name, got "or"` になり、`bool { … }` で囲む必要があった。`not` は条件にだけ書けたので、反転は `open = if { open } then false else true` と書いていた。
+
+判断: Bool 値を書く位置（`update` の右辺と `let`、`guard` の `let`、`derive` の本体、値の `if` の腕、レコードのフィールド、variant・`derive`・`includes` の実引数、括弧の中）では、式を読んだ直後に比較か論理演算子（`and`・`or`・`implies`・`iff`・`in`・`not in`・`=`・`!=`・`<`・`<=`・`>`・`>=`）が続くとき、または `not`・`no`・`some`・`one`・`lone`・束縛つきの `all`・`is(` で始まるとき、条件として読み直して `bool { 条件 }` と同じ `if { 条件 } then true else false` にする。構文解析の段階で同じ式になるので、型検査・各検査器への変換・生成・IR は `bool { … }` と同じものを受け取る。読み直しが起きるのは、従来なら次の字句で構文エラーになった入力だけなので、受け付けていたモデルの意味は変わらない（`action` のプライム付きの代入は条件と並ぶので対象外にした）。
+
+条件の文脈（`init`・`guard`・性質・構成の固定）では、`and`・`or`・`implies` が `=` より弱く結合する既存の規則を保つ。`=`・`!=` の右辺に比較が続くとき（`flag = n < 1`）と、右辺が `not` などで始まるときだけ、右辺を条件1つとして読む。`init { flag = a or b }` は従来どおり `(flag = a) or b` で、`flag = (a or b)` と括弧で書く。
+
+曖昧さの規則: 値の位置の条件では括弧の外の `=` を誤りにした。`x = a = b` は比較とも連鎖した代入とも読め、`flag = a and y = b` は `and` を区切りと誤解した `flag = a` と `y = b` の2つの代入にも見える。どちらも括弧（`flag = (stage = Run)`）か `bool { … }` を求める。条件の文脈の `flag = stage = Run` も同じ誤り。`!=`・`<`・`in` は代入と見誤らないので括弧なしで書ける。量化子の本体の `=` も括弧の外なら誤りにした（本体が値の終わりまで続くので、区切りの誤解が同じく起きる）。値の `if` の `else` の腕は値の終わりまで続く（`then a else b or d` の `or d` は腕に入る）。
+
+比較した案:
+
+- 型に従って Bool を期待する位置だけで条件を読む案は採らなかった。構文解析は型を知らず、`derive` の本体のように型が後から決まる位置もある。条件を値にした結果は Bool なので、Bool でない位置に書けば型検査が `Bool` と期待した型の不一致として拒否する。
+- 条件の文脈でも `flag = a or b` を `flag = (a or b)` と読む案は採らなかった。`guard { mode = Normal or open }` のような既存のモデルの意味が変わる。
+- `x = a = b` を `x = (a = b)` と読む案は採らなかった。上の区切りの誤解を防げず、TLA+ も `=` を連鎖させない。
+
+確認した結果: [構文の試験](../idealis-syntax/tests/bool_values.rs) で、更新・`let`・`derive`・値の `if` の腕・フィールド・実引数・条件の右辺に書いた条件が `bool { … }` と同じ検査済みモデルになり、括弧の外の `=` が括弧と `bool {` を案内する構文エラーになる。変更前はそれぞれ `expected a name, got "or"`・`unexpected "in"`・`expected else, got "or"` で拒否していた。[検査器の比較](../idealis-check/tests/bool_values.rs) で、`fixtures/regular-syntax` の `bool-values.ideal`（#323 の再現モデル）と `door.ideal`（整数を使わず SAT も答える）が、`bool { … }` で書いた版と `--checker all` の判定・網羅度・深さ・対応外の理由、`generate` の `ir`・`rust`・`typescript`・`go`・`moonbit`・`schema`（埋め込んだソースを除く）で一致した。`not open` を `if { open } then false else true` と比べると SAT の反例の深さが1と2に分かれた。式が違うので Alloy への変換も違い、SAT の反例は最短とは限らないため。比較の相手は同じ式になる `bool { not open }` にした。
+
 ## SAT の反例の深さと経路（#300）
 
 構文は変えない。答えの意味の判断なので、#284 の項目の続きとしてここに記録する。

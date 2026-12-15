@@ -1,0 +1,29 @@
+// Bool values without integers, so the SAT checker answers too (#323).
+// door-block.ideal writes each condition inside bool { … }.
+model Door
+enum Mode = Normal | Locked | Emergency
+var mode: one Mode
+var open: one Bool
+var alarm: one Bool
+init { mode = Normal, open = false, alarm = false }
+derive restricted = mode in Locked + Emergency
+behavior toggle() {
+  guard { mode != Locked }
+  update { open = not open }
+}
+behavior lock() {
+  guard { mode = Normal, not open }
+  update { mode = Locked }
+}
+behavior emergency() {
+  update {
+    mode = Emergency
+    open = true
+    alarm = alarm or restricted
+  }
+}
+invariant LockedIsClosed { mode = Locked implies not open }
+invariant AlarmAfterRestriction { alarm implies mode = Emergency }
+invariant ClosedInEmergency { mode = Emergency implies not open }
+reachable Alarmed { alarm = (mode = Emergency) and alarm }
+scope steps = 4
