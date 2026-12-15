@@ -393,12 +393,15 @@ fn a_pin_that_reads_a_free_rel_or_a_var_stays_unpinned() {
         ),
         "limit",
     );
-    unpinned(
-        &model(
+    // `limit = k` pins either one by the other, so neither has a value.
+    assert_eq!(
+        error(&model(
             "const limit: one Nat\nconst k: one Nat",
             "fact { limit = k }\nscope Int = 0..3\n",
-        ),
-        "k",
+        ))
+        .error
+        .message,
+        "the pins of k, limit read each other in a cycle; pin one of them to a fixed value"
     );
     let read_var = model(
         "const limit: one Nat",
@@ -441,4 +444,156 @@ fn a_member_before_an_unchecked_property_on_the_next_line_ends_its_list() {
             format!("expected a name, got {member:?}"),
         );
     }
+}
+
+/// `#members = n` reads the const `members` inside a count (CodeRabbit on
+/// #327), as `n = #members` does.
+#[test]
+fn a_pin_may_read_a_const_inside_a_count() {
+    for pins in [
+        "fact { members = true, #members = n }",
+        "fact { members = true, n = #members }",
+    ] {
+        accepted(&format!(
+            "model Counted\nconst members: set Bool\nconst n: one Nat\nvar m: one Nat\ninit {{ m = 0 }}\nreachable R {{ m = n }}\n{pins}\nscope Int = 0..2\n"
+        ));
+    }
+}
+
+/// When both sides of a pin are consts, either one fixes the other.
+#[test]
+fn a_pin_between_two_consts_fixes_either_one() {
+    for pins in [
+        "fact { a = 1, a = b }",
+        "fact { a = 1, b = a }",
+        "fact { a = b, b = 1 }",
+    ] {
+        accepted(&model(
+            "const limit: one Nat\nconst a: one Nat\nconst b: one Nat",
+            &format!("{pins}\nfact {{ limit = 2 }}\nscope Int = 0..2\n"),
+        ));
+    }
+}
+
+/// Members whose pins read each other are a cycle, not a partial pin.
+#[test]
+fn per_member_pins_that_read_each_other_are_a_cycle() {
+    let source = "model Members
+enum Lock = L1 | L2
+const a: Lock -> one Nat
+const b: Lock -> one Nat
+var n: one Nat
+init { n = 0 }
+reachable R { n = L1.a }
+fact { L1.a = L1.b, L2.a = L2.b, L1.b = L1.a, L2.b = L2.a }
+scope Int = 0..2
+";
+    assert_eq!(
+        error(source).error.message,
+        "the pins of a, b read each other in a cycle; pin one of them to a fixed value"
+    );
+}
+
+/// Substituting pinned consts is bounded: a chain that doubles its value
+/// at every step is an error, not an exponential allocation.
+#[test]
+fn substituting_pins_is_bounded() {
+    let steps = 14;
+    let mut declarations = String::new();
+    let mut facts = String::from("fact { c0 = true }\n");
+    for step in 0..=steps {
+        declarations.push_str(&format!("const c{step}: set Bool\n"));
+        if step > 0 {
+            let previous = step - 1;
+            facts.push_str(&format!(
+                "fact {{ c{step} = union(c{previous}, c{previous}) }}\n"
+            ));
+        }
+    }
+    let source = format!(
+        "model Doubling\n{declarations}var n: one Bool\ninit {{ n = true }}\nreachable R {{ n in c{steps} }}\n{facts}"
+    );
+    let message = error(&source).error.message;
+    assert!(
+        message.starts_with("the pin of c")
+            && message.ends_with(
+                "exceeds the parser's size limits once the consts it reads are substituted"
+            ),
+        "{message}"
+    );
+    let mut ints = String::from(
+        "model Sums\nconst k0: one Nat\nvar n: one Nat\ninit { n = 0 }\nreachable R { n = k0 }\nfact { k0 = 1 }\n",
+    );
+    for step in 1..=steps {
+        let previous = step - 1;
+        ints.push_str(&format!(
+            "const k{step}: one Nat\nfact {{ k{step} = k{previous} + k{previous} }}\n"
+        ));
+    }
+    ints.push_str("scope Int = 0..2\n");
+    let message = error(&ints).error.message;
+    assert!(
+        message.contains("exceeds the parser's size limits"),
+        "{message}"
+    );
+}
+
+/// A config may write a pin with the const on the right, as a fact may.
+#[test]
+fn a_config_pin_may_put_the_const_on_the_right() {
+    let source = "model Flag
+const enabled: one Bool
+var on: one Bool
+init { on = false }
+behavior flip() { guard { enabled } update { on = true } }
+reachable On { on }
+config c { false = enabled }
+config d { enabled = true }
+";
+    let parsed = accepted(source);
+    let reversed = format!("{:?}", parsed.configs[0].pins);
+    let written = format!(
+        "{:?}",
+        accepted(&source.replace("false = enabled", "enabled = false")).configs[0].pins
+    );
+    assert_eq!(reversed, written);
+}
+
+/// A config pin `limit = k` that reads a const a fact pins is the same pin
+/// as `limit = 2`, though `k = limit` now pins `k` as well.
+#[test]
+fn a_config_pin_between_two_consts_keeps_its_const() {
+    let source = |pin: &str| {
+        model(
+            "const limit: one Nat\nconst k: one Nat",
+            &format!("fact {{ k = 2 }}\nconfig c {{ {pin}, scope Int = 0..2 }}\n"),
+        )
+    };
+    let read = accepted(&source("limit = k"));
+    let written = accepted(&source("limit = 2"));
+    assert_eq!(read.configs[0].pins, written.configs[0].pins);
+}
+
+/// The bound on substitution holds inside a config too.
+#[test]
+fn substituting_config_pins_is_bounded() {
+    let mut source = String::from(
+        "model Sums\nconst k0: one Nat\nvar n: one Nat\ninit { n = 0 }\nreachable R { n = k0 }\nfact { k0 = 1 }\n",
+    );
+    let mut pins = Vec::new();
+    for step in 1..=14 {
+        let previous = step - 1;
+        source.push_str(&format!("const k{step}: one Nat\n"));
+        pins.push(format!("k{step} = k{previous} + k{previous}"));
+    }
+    source.push_str(&format!(
+        "config c {{ {}, scope Int = 0..2 }}\n",
+        pins.join(", ")
+    ));
+    let message = error(&source).error.message;
+    assert!(
+        message.starts_with("config c: the pin of k")
+            && message.contains("exceeds the parser's size limits"),
+        "{message}"
+    );
 }

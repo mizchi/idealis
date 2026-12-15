@@ -69,6 +69,30 @@ fn answers(stdout: &str) -> Vec<Value> {
     answers
 }
 
+/// SAT answers every question with the verdict of the explicit checker, at
+/// complete or bounded coverage: a `"checker": "sat"` entry alone would
+/// also pass for an error or an unknown.
+fn assert_sat_answers(entries: &[Value]) {
+    assert!(!entries.is_empty());
+    for entry in entries {
+        let answers = entry["answers"].as_array().unwrap();
+        let of = |checker: &str| {
+            answers
+                .iter()
+                .find(|answer| answer["checker"] == checker)
+                .unwrap_or_else(|| panic!("no {checker} answer: {entry}"))
+        };
+        let (sat, explicit) = (of("sat"), of("explicit"));
+        assert_eq!(sat["verdict"], explicit["verdict"], "{entry}");
+        assert!(
+            matches!(
+                sat["coverage"]["kind"].as_str(),
+                Some("complete" | "bounded")
+            ),
+            "{entry}"
+        );
+    }
+}
 #[test]
 fn a_config_that_forgets_a_const_is_rejected_at_the_config() {
     let path = fixture("unpinned.ideal");
@@ -254,10 +278,7 @@ fn consts_of_every_shape_answer_as_pinned_rels() {
         let (_, with_rels, _) = run(&[&rels, "--checker", "all", "--config", config]);
         let consts = answers(&with_consts);
         assert_eq!(consts, answers(&with_rels), "{config}");
-        assert!(
-            with_consts.contains("\"checker\": \"sat\""),
-            "{with_consts}"
-        );
+        assert_sat_answers(&consts);
     }
 }
 
@@ -332,13 +353,5 @@ invariant OnlyOwned {{ held.owner in A1 }}
         &source("fact { owner = L1 -> A1 + L2 -> A2 }"),
     );
     assert_eq!(members, whole);
-    assert!(
-        members.iter().any(|entry| entry["question"] == "Both"
-            && entry["answers"]
-                .as_array()
-                .unwrap()
-                .iter()
-                .any(|a| a["checker"] == "sat")),
-        "{members:?}"
-    );
+    assert_sat_answers(&members);
 }

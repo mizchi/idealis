@@ -5637,6 +5637,12 @@ fn prepare_configs(
                 return Err(fail(at, format!("unknown name {internal}")));
             }
             let (target, value) = match formula {
+                // `value = c` pins `c`, as it does in a fact.
+                Formula::Compare(Compare::Equal, value, target)
+                    if !names_relation(model, &value) && names_relation(model, &target) =>
+                {
+                    (target, value)
+                }
                 Formula::Compare(Compare::Equal, target, value) => (target, value),
                 Formula::Empty(target) => (target, Expr::None),
                 _ => {
@@ -5890,6 +5896,17 @@ fn declaration_scope(model: &Model, configs: &[PreparedConfig]) -> Scope {
     }
 }
 
+/// Whether a pin target names a rel: `r` or `M.r`.
+fn names_relation(model: &Model, expression: &Expr) -> bool {
+    match expression {
+        Expr::Name(name) => model.relation(name).is_some(),
+        Expr::Binary(SetOp::Join, member, relation) => {
+            matches!((&**member, &**relation), (Expr::Name(_), Expr::Name(name)) if model.relation(name).is_some())
+        }
+        _ => false,
+    }
+}
+
 /// A const that a model without configs leaves unpinned (#319).
 fn unpinned_without_configs(unpinned: &constants::Unpinned) -> Error {
     Error::kind(unpinned.message(|name| {
@@ -5948,8 +5965,11 @@ fn check_config(model: &Model, config: &PreparedConfig) -> Result<Config, ParseD
         )),
         offset: Some(config.offset),
     };
-    if let Some(cycle @ constants::Unpinned::Cycle(_)) = &unpinned {
-        return Err(in_config(cycle));
+    // Both leave the pins partly substituted.
+    if let Some(unpinned @ (constants::Unpinned::Cycle(_) | constants::Unpinned::TooLarge(_))) =
+        &unpinned
+    {
+        return Err(in_config(unpinned));
     }
     let pins = lowered.facts.split_off(base);
     for (pin, (_, at)) in pins.iter().zip(&config.pins) {

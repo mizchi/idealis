@@ -1,7 +1,7 @@
 //! Pins of `const` declarations (#319): which facts fix a const to one
 //! value, and the substitution that lets a pin read consts pinned before it.
 
-use super::{Compare, Expr, Formula, Int, IntCompare, Model, SetOp, Shape};
+use super::{Compare, Expr, Formula, Int, IntCompare, MAX_NODES, Model, SetOp, Shape};
 use std::collections::{BTreeMap, BTreeSet};
 
 /// Why a const is not pinned to one value.
@@ -18,13 +18,16 @@ pub(crate) enum Unpinned {
     },
     /// The pins of these consts read each other, so none has a value.
     Cycle(Vec<String>),
+    /// Substituting the consts the pin of this const reads would build a
+    /// value larger than the parser allows for a declaration.
+    TooLarge(String),
 }
 
 impl Unpinned {
     /// The const whose declaration the error points at.
     pub(crate) fn name(&self) -> &str {
         match self {
-            Self::Missing(name) | Self::Partial { name, .. } => name,
+            Self::Missing(name) | Self::Partial { name, .. } | Self::TooLarge(name) => name,
             Self::Cycle(names) => &names[0],
         }
     }
@@ -46,9 +49,15 @@ impl Unpinned {
                 "the pins of {} read each other in a cycle; pin one of them to a fixed value",
                 names.join(", ")
             ),
+            Self::TooLarge(name) => format!(
+                "the pin of {name} exceeds the parser's size limits once the consts it reads are substituted"
+            ),
         }
     }
 }
+
+/// A substitution would exceed the parser's node limit.
+struct TooLarge;
 
 /// The value side of a pin: an expression or an integer.
 enum Value<'a> {
@@ -83,54 +92,75 @@ impl Model {
             return Ok(());
         }
         let mut facts = std::mem::take(&mut self.facts);
-        loop {
+        let result = self.substitute_all(&mut facts, &constants).and_then(|()| {
             let values = self.pinned_values(&mut facts, &constants);
+            self.unpinned(&mut facts, &constants, &values)
+                .map_or(Ok(()), Err)
+        });
+        self.facts = facts;
+        result
+    }
+
+    /// Substitute pinned values into pins until no pin changes.
+    fn substitute_all(
+        &self,
+        facts: &mut [Formula],
+        constants: &BTreeSet<String>,
+    ) -> Result<(), Unpinned> {
+        loop {
+            let values = self.pinned_values(facts, constants);
             let mut changed = false;
-            for formula in &mut facts {
-                for site in sites(formula, &constants) {
+            for formula in facts.iter_mut() {
+                for site in sites(formula, constants) {
                     let Some(value) = site.value else { continue };
-                    changed |= self.substitute(value, &values);
+                    changed |= self
+                        .substitute(value, &values)
+                        .map_err(|TooLarge| Unpinned::TooLarge(site.name))?;
                 }
             }
             if !changed {
-                break;
+                return Ok(());
             }
         }
-        let values = self.pinned_values(&mut facts, &constants);
-        let result = self.unpinned(&mut facts, &constants, &values);
-        self.facts = facts;
-        result.map_or(Ok(()), Err)
     }
 
     /// Replace the pinned consts a value reads with their values, when it
-    /// reads at least one and reads no other rel. Whether it did.
-    fn substitute(&self, value: Value, values: &BTreeMap<String, Expr>) -> bool {
+    /// reads at least one and reads no other rel. Whether it did. The size
+    /// of the result is counted before anything is cloned: a chain of pins
+    /// that each read the previous one twice doubles at every step.
+    fn substitute(&self, value: Value, values: &BTreeMap<String, Expr>) -> Result<bool, TooLarge> {
         let expression = match &value {
             Value::Expr(expression) => &**expression,
-            Value::Int(Int::Value(expression) | Int::LocatedValue(expression, _)) => expression,
-            Value::Int(_) => return false,
+            Value::Int(
+                Int::Value(expression) | Int::LocatedValue(expression, _) | Int::Count(expression),
+            ) => expression,
+            Value::Int(Int::Literal(_)) => return Ok(false),
         };
         if self.closed_value(expression, None) {
-            return false;
+            return Ok(false);
         }
         let mut read = BTreeSet::new();
         if !self.reads(expression, &mut read)
             || read.is_empty()
             || !read.iter().all(|name| values.contains_key(name))
         {
-            return false;
+            return Ok(false);
+        }
+        if size(expression, values) > MAX_NODES {
+            return Err(TooLarge);
         }
         let substituted = replace(expression, values);
         match value {
             Value::Expr(expression) => *expression = substituted,
             Value::Int(int) => {
-                *int = match substituted {
-                    Expr::Literal(literal) => Int::Literal(literal),
-                    other => Int::Value(other),
+                *int = match (&*int, substituted) {
+                    (Int::Count(_), counted) => Int::Count(counted),
+                    (_, Expr::Literal(literal)) => Int::Literal(literal),
+                    (_, other) => Int::Value(other),
                 }
             }
         }
-        true
+        Ok(true)
     }
 
     /// The rels a value reads, when it has the shape of a closed value but
@@ -231,23 +261,33 @@ impl Model {
         values: &BTreeMap<String, Expr>,
     ) -> Option<Unpinned> {
         let mut whole: BTreeMap<String, Vec<BTreeSet<String>>> = BTreeMap::new();
-        let mut members: BTreeMap<String, BTreeSet<String>> = BTreeMap::new();
+        // The pins of each member, by the rels each one reads.
+        let mut members: BTreeMap<String, BTreeMap<String, Vec<BTreeSet<String>>>> =
+            BTreeMap::new();
         for formula in facts.iter_mut() {
             for site in sites(formula, constants) {
                 let mut read = BTreeSet::new();
                 let shaped = match &site.value {
-                    None => true,
+                    None | Some(Value::Int(Int::Literal(_))) => true,
                     Some(Value::Expr(expression)) => self.reads(expression, &mut read),
-                    Some(Value::Int(Int::Value(expression) | Int::LocatedValue(expression, _))) => {
-                        self.reads(expression, &mut read)
-                    }
-                    Some(Value::Int(_)) => true,
+                    Some(Value::Int(
+                        Int::Value(expression)
+                        | Int::LocatedValue(expression, _)
+                        | Int::Count(expression),
+                    )) => self.reads(expression, &mut read),
                 };
                 match site.member {
                     None if shaped => whole.entry(site.name).or_default().push(read),
                     None => {}
                     Some(member) => {
-                        members.entry(site.name).or_default().insert(member);
+                        let pins = members
+                            .entry(site.name)
+                            .or_default()
+                            .entry(member)
+                            .or_default();
+                        if shaped {
+                            pins.push(read);
+                        }
                     }
                 }
             }
@@ -269,22 +309,36 @@ impl Model {
         for relation in declared {
             let name = &relation.name;
             let reads_pinned_consts = |read: &BTreeSet<String>| {
-                read.iter()
-                    .all(|other| constants.contains(other) && whole.contains_key(other))
+                read.iter().all(|other| {
+                    constants.contains(other)
+                        && (whole.contains_key(other) || members.contains_key(other))
+                })
             };
-            if whole
-                .get(name)
-                .is_some_and(|pins| pins.iter().any(reads_pinned_consts))
+            let all = self.start_members(name);
+            let pinned = members.get(name);
+            // Every member has a pin that waits for other consts.
+            let members_wait = pinned.zip(all.as_ref()).is_some_and(|(pinned, all)| {
+                all.iter().all(|member| {
+                    pinned
+                        .get(*member)
+                        .is_some_and(|pins| pins.iter().any(reads_pinned_consts))
+                })
+            });
+            if members_wait
+                || whole
+                    .get(name)
+                    .is_some_and(|pins| pins.iter().any(reads_pinned_consts))
             {
                 waiting.push(name.clone());
                 continue;
             }
             if let (Some(pinned), Some(all), Shape::Binary { from, .. }) =
-                (members.get(name), self.start_members(name), &relation.shape)
+                (pinned, all, &relation.shape)
+                && all.iter().any(|member| !pinned.contains_key(*member))
             {
                 let listed = |wanted: bool| {
                     all.iter()
-                        .filter(|member| pinned.contains(**member) == wanted)
+                        .filter(|member| pinned.contains_key(**member) == wanted)
                         .map(|member| self.source_member(member))
                         .collect()
                 };
@@ -346,14 +400,17 @@ fn collect<'a>(formula: &'a mut Formula, constants: &BTreeSet<String>, out: &mut
                 collect(part, constants, out);
             }
         }
+        // An equality between two consts is a pin of either one.
         Formula::Compare(Compare::Equal, left, right) => {
-            if let Some((name, member)) = target(left) {
+            let (of_left, of_right) = (target(left), target(right));
+            if let Some((name, member)) = of_left {
                 out.push(Site {
                     name,
                     member,
                     value: Some(Value::Expr(right)),
                 });
-            } else if let Some((name, member)) = target(right) {
+            }
+            if let Some((name, member)) = of_right {
                 out.push(Site {
                     name,
                     member,
@@ -362,13 +419,15 @@ fn collect<'a>(formula: &'a mut Formula, constants: &BTreeSet<String>, out: &mut
             }
         }
         Formula::Ints(IntCompare::Equal, left, right) => {
-            if let Some((name, member)) = int_target(left) {
+            let (of_left, of_right) = (int_target(left), int_target(right));
+            if let Some((name, member)) = of_left {
                 out.push(Site {
                     name,
                     member,
                     value: Some(Value::Int(right)),
                 });
-            } else if let Some((name, member)) = int_target(right) {
+            }
+            if let Some((name, member)) = of_right {
                 out.push(Site {
                     name,
                     member,
@@ -416,10 +475,29 @@ fn children(expression: &Expr) -> Option<Vec<&Expr>> {
             fields.iter().collect()
         }
         Expr::Variant(_, payload) => payload.iter().map(|p| &**p).collect(),
-        Expr::If(..) | Expr::Select(..) | Expr::Sum(..) | Expr::At(..) | Expr::Call(..) => {
+        Expr::If(..)
+        | Expr::Select(..)
+        | Expr::Sum(..)
+        | Expr::Choose(..)
+        | Expr::At(..)
+        | Expr::Call(..) => {
             return None;
         }
     })
+}
+
+/// The number of nodes `replace` would build, counted without building it.
+fn size(expression: &Expr, values: &BTreeMap<String, Expr>) -> usize {
+    match expression {
+        Expr::Name(name) => values
+            .get(name)
+            .map_or(1, |value| size(value, &BTreeMap::new())),
+        _ => children(expression).map_or(1, |children| {
+            children.into_iter().fold(1, |total: usize, child| {
+                total.saturating_add(size(child, values))
+            })
+        }),
+    }
 }
 
 /// The expression with each name in `values` replaced by its value.
