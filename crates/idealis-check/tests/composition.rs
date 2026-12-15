@@ -1362,6 +1362,62 @@ scope steps = 2
     );
 }
 
+/// A renamed parameter named like a built-in function stays the function
+/// where it is called (review of #291): `len(log)` is the length of `log`,
+/// and only the bare `len` reads the parameter.
+#[test]
+fn a_call_of_a_built_in_is_not_a_read_of_a_renamed_parameter() {
+    agrees_with_flat(
+        "parameter-built-in",
+        &[
+            (
+                "comp.ideal",
+                "export enum Entry = A | B
+export sequence Journal = Entry, max = 2
+export model Log {
+  var log: one Journal
+  init { log = Journal[] }
+  export behavior add(len: Entry) {
+    guard { len(log) < 2 }
+    update { log = append(log, len) }
+  }
+  invariant Bounded { len(log) <= 2 }
+  reachable Full { len(log) = 2 }
+}
+",
+            ),
+            (
+                "system.ideal",
+                "model Sys
+import { Entry, Journal, Log } from \"./comp.ideal\"
+var len: one Nat
+init { len = 0 }
+instance a = Log
+scope Int = 0..2, steps = 3
+",
+            ),
+            (
+                "flat.ideal",
+                "model Sys
+enum Entry = A | B
+sequence Journal = Entry, max = 2
+var len: one Nat
+init { len = 0 }
+var a_log: one Journal
+init { a_log = Journal[] }
+behavior a_add(a_len: Entry) {
+  guard { len(a_log) < 2 }
+  update { a_log = append(a_log, a_len) }
+}
+invariant a_Bounded { len(a_log) <= 2 }
+reachable a_Full { len(a_log) = 2 }
+scope Int = 0..2, steps = 3
+",
+            ),
+        ],
+    );
+}
+
 /// A `#` name in a quantifier or `select` domain reads the renamed binder
 /// as the plain name does (review of #291), and a binder's own domain still
 /// reads the outer name.

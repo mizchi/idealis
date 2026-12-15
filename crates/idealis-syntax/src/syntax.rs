@@ -3716,7 +3716,7 @@ impl Parser {
             Expr::Literal(self.signed()?)
         } else {
             let name = self.name()?;
-            self.locations.reads.push(self.position - 1);
+            let at = self.position - 1;
             if self.operators.contains(&name) && self.take("(") {
                 // Arguments are not update-branch sites: the body moves them.
                 let mut arguments = Vec::new();
@@ -3817,7 +3817,13 @@ impl Parser {
                     Some(declared) if self.peek() == "{" => {
                         self.record(name, &declared, locations.as_deref_mut())?
                     }
-                    _ => Expr::Name(name),
+                    _ => {
+                        // Only a bare name reads a value: `len(xs)`,
+                        // `Tag(x)`, `Seq[…]` and `f(x)` name a function,
+                        // constructor or operator.
+                        self.locations.reads.push(at);
+                        Expr::Name(name)
+                    }
                 }
             }
         };
