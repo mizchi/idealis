@@ -703,7 +703,10 @@ portable-replay run: build
 
 safety-build: portable-build build
 
-safety-test: safety-build
+safety-test: safety-build safety-run
+
+# The safety suites without building, for CI's prebuilt binaries.
+safety-run:
   node --test dist/tests/rust-safety/contract-test.js dist/tests/collections-temporal/contract-test.js dist/tests/tlc-differential/compare-test.js dist/tests/tlc-differential/regression-test.js dist/tests/nesting-chains/contract-test.js dist/tests/nesting-chains/abba-report-test.js dist/tests/nesting-chains/stack-cell-test.js dist/tests/nesting-chains/reproduction-response-test.js dist/tests/call-depth/contract-test.js dist/tests/call-by-need/contract-test.js dist/tests/call-by-need/expectations-test.js dist/tests/call-by-need/sweep-test.js dist/tests/work-width/contract-test.js dist/tests/set-operators/contract-test.js
 
 work-width-release:
