@@ -1356,9 +1356,48 @@ struct Locations {
     /// `not step a, b`: behaviors that run only through `includes`, the
     /// lowered form of `instance … steps` (issue #270).
     not_steps: Vec<(String, usize)>,
+    /// The binders read so far (#227), with the token ranges they bind in.
+    binders: Vec<BinderSite>,
+    /// Token positions of the names read as expressions.
+    reads: Vec<usize>,
+    /// `transition … on b` (#227): the token range that reads b's
+    /// parameters.
+    on_scopes: Vec<(String, std::ops::Range<usize>)>,
+    /// The offset of each behavior's `guard`.
+    guards: BTreeMap<String, usize>,
     // The current source declaration, if checking a model read from text.
     current: Cell<Option<usize>>,
     operand_error: Cell<Option<usize>>,
+}
+
+/// A scope still open: it ends where its declaration ends.
+const OPEN: usize = usize::MAX;
+
+/// A binder as the parser reads it (#227), by token position.
+struct BinderSite {
+    name: String,
+    at: usize,
+    scope: std::ops::Range<usize>,
+    parameter_of: Option<String>,
+}
+
+/// A name that a parameter, quantifier, `select`, `sum` or `let` binds
+/// (#227), with the names it binds in its scope as the parser reads them.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Binder {
+    pub name: String,
+    /// The character offset of the binder.
+    pub offset: usize,
+    /// The character offsets of the names it binds.
+    pub uses: Vec<usize>,
+    /// The character offsets of names right of `.` that are also a record
+    /// field: the type of the left side decides which one they read.
+    pub ambiguous: Vec<usize>,
+    /// The declaration whose parameter it is.
+    pub parameter_of: Option<String>,
+    /// Whether a declaration of the model has the same name, which the
+    /// type checker refuses as shadowing.
+    pub shadows: bool,
 }
 
 /// A parameter of a `derive` with parameters (#266): one value of `sort`,
@@ -1561,6 +1600,34 @@ const MAX_DEPTH: usize = 64;
 const MAX_CHAIN: usize = 256;
 const MAX_NODES: usize = 4096;
 impl Parser {
+    /// Record the name just read as a binder (#227); its scope opens with
+    /// `open_scopes`.
+    fn binder(&mut self, name: &str, parameter_of: Option<&str>) {
+        self.locations.binders.push(BinderSite {
+            name: name.to_owned(),
+            at: self.position - 1,
+            scope: OPEN..OPEN,
+            parameter_of: parameter_of.map(str::to_owned),
+        });
+    }
+    /// Open at the cursor the scopes of the binders from `first` on.
+    fn open_scopes(&mut self, first: usize) {
+        let start = self.position;
+        for binder in &mut self.locations.binders[first..] {
+            if binder.scope.start == OPEN {
+                binder.scope.start = start;
+            }
+        }
+    }
+    /// End at the cursor the open scopes of the binders from `first` on.
+    fn close_scopes(&mut self, first: usize) {
+        let end = self.position;
+        for binder in &mut self.locations.binders[first..] {
+            if binder.scope.end == OPEN {
+                binder.scope.end = end;
+            }
+        }
+    }
     fn peek(&self) -> &str {
         self.tokens.get(self.position).map_or("", String::as_str)
     }
@@ -1843,6 +1910,7 @@ impl Parser {
             }
             // The node bound applies to each declaration (issue #106).
             self.nodes = 0;
+            self.close_scopes(0);
             let start = self.position;
             // Shared declarations precede the header (issue #248).
             if self.offsets[start] < self.locations.model_offset
@@ -2129,7 +2197,7 @@ impl Parser {
                     let always = !leads_to && self.take_always();
                     let name = self.symbol_name()?;
                     let params = if self.peek() == "(" {
-                        self.params()?
+                        self.params(&name)?
                     } else {
                         Vec::new()
                     };
@@ -2168,9 +2236,15 @@ impl Parser {
                     } else {
                         Vec::new()
                     };
+                    let body = self.position;
                     self.expect("{")?;
                     let definitions = self.local_definitions(None)?;
                     let formula = Formula::And(self.block_body()?);
+                    for action in &actions {
+                        self.locations
+                            .on_scopes
+                            .push((action.clone(), body..self.position));
+                    }
                     self.save_bindings(&name, definitions);
                     model.transitions.push(TransitionCheck {
                         name,
@@ -2579,6 +2653,8 @@ impl Parser {
             offsets.push(self.offsets[self.position]);
             self.expect("let")?;
             let name = self.symbol_name()?;
+            let first = self.locations.binders.len();
+            self.binder(&name, None);
             self.expect("=")?;
             let value = if let Some(bindings) = &mut binding_branches
                 && self.track_locations
@@ -2616,6 +2692,8 @@ impl Parser {
             } else {
                 self.expression(0)?
             };
+            // The rest of the declaration reads it.
+            self.open_scopes(first);
             definitions.push((name, value));
         }
         Ok((definitions, offsets))
@@ -2686,12 +2764,14 @@ impl Parser {
         Ok(Fairness::single(kind, action, each))
     }
 
-    fn params(&mut self) -> Result<Vec<(String, String)>, Error> {
+    fn params(&mut self, declaration: &str) -> Result<Vec<(String, String)>, Error> {
         let mut params = Vec::new();
+        let first = self.locations.binders.len();
         self.expect("(")?;
         if !self.take(")") {
             loop {
                 let param = self.symbol_name()?;
+                self.binder(&param, Some(declaration));
                 self.expect(":")?;
                 params.push((param, self.symbol_name()?));
                 if !self.take(",") || self.peek() == ")" {
@@ -2700,6 +2780,7 @@ impl Parser {
             }
             self.expect(")")?;
         }
+        self.open_scopes(first);
         Ok(params)
     }
 
@@ -2712,8 +2793,10 @@ impl Parser {
             )));
         }
         let mut params = Vec::new();
+        let first = self.locations.binders.len();
         loop {
             let param = self.symbol_name()?;
+            self.binder(&param, None);
             self.expect(":")?;
             let set = self.take("set");
             params.push(OperatorParam {
@@ -2726,12 +2809,13 @@ impl Parser {
             }
         }
         self.expect(")")?;
+        self.open_scopes(first);
         Ok(params)
     }
 
     fn action(&mut self, explicit: bool) -> Result<Action, Error> {
         let name = self.symbol_name()?;
-        let params = self.params()?;
+        let params = self.params(&name)?;
         if self.take("includes") {
             let includes = self.include_list()?;
             self.locations.includes.insert(name.clone(), includes);
@@ -2744,6 +2828,11 @@ impl Parser {
         };
         self.expect("{")?;
         if explicit {
+            if self.peek() == "guard" {
+                self.locations
+                    .guards
+                    .insert(action.name.clone(), self.offsets[self.position]);
+            }
             if self.take("guard") {
                 self.expect("{")?;
                 let mut binding_branches = BTreeMap::new();
@@ -3152,13 +3241,19 @@ impl Parser {
             // `x: A, y: B` and `x, y: T` bind in order; the body is nested
             // inside one quantifier per variable (plan 0164).
             let mut binders = Vec::new();
+            let first = self.locations.binders.len();
             loop {
                 let mut names = vec![self.symbol_name()?];
+                self.binder(&names[0], None);
                 while self.take(",") {
-                    names.push(self.symbol_name()?);
+                    let name = self.symbol_name()?;
+                    self.binder(&name, None);
+                    names.push(name);
                 }
                 self.expect(":")?;
                 let (sig, domain) = self.binder_domain()?;
+                // A later group's domain reads the earlier names.
+                self.open_scopes(first);
                 binders.extend(
                     names
                         .into_iter()
@@ -3170,6 +3265,7 @@ impl Parser {
             }
             self.expect("|")?;
             let mut body = self.formula()?;
+            self.close_scopes(first);
             for (variable, sig, domain) in binders.into_iter().rev() {
                 body = Formula::Quantified(quantifier, variable, sig, domain, Box::new(body));
             }
@@ -3194,6 +3290,7 @@ impl Parser {
         // found by the generated models).
         if self.peek() == "(" {
             let start = (self.position, self.depth, self.nodes);
+            let recorded = (self.locations.binders.len(), self.locations.reads.len());
             self.position += 1;
             let formula = self.formula().and_then(|formula| {
                 self.expect(")")?;
@@ -3208,7 +3305,11 @@ impl Parser {
                 || self.peek() == "not" && self.peek_at(1) == "in";
             match formula {
                 Ok(formula) if !comparison_follows => return Ok(formula),
-                _ => (self.position, self.depth, self.nodes) = start,
+                _ => {
+                    (self.position, self.depth, self.nodes) = start;
+                    self.locations.binders.truncate(recorded.0);
+                    self.locations.reads.truncate(recorded.1);
+                }
             }
         }
         let integer = self.peek() == "#"
@@ -3484,24 +3585,32 @@ impl Parser {
             && self.peek_at(3 + usize::from(self.peek_at(2) == "#")) == ":"
         {
             self.position += 2;
+            let first = self.locations.binders.len();
             let variable = self.symbol_name()?;
+            self.binder(&variable, None);
             self.expect(":")?;
             let (sort, domain) = self.binder_domain()?;
+            self.open_scopes(first);
             self.expect("|")?;
             let predicate = self.formula()?;
             self.expect(")")?;
+            self.close_scopes(first);
             Expr::Select(variable, sort, domain, Box::new(predicate))
         } else if self.peek() == "sum"
             && self.peek_at(1) == "("
             && self.peek_at(3 + usize::from(self.peek_at(2) == "#")) == ":"
         {
             self.position += 2;
+            let first = self.locations.binders.len();
             let variable = self.symbol_name()?;
+            self.binder(&variable, None);
             self.expect(":")?;
             let domain = self.expression(0)?;
+            self.open_scopes(first);
             self.expect("|")?;
             let body = self.expression(0)?;
             self.expect(")")?;
+            self.close_scopes(first);
             // The type checker fills in the sort of the domain's atoms.
             Expr::Sum(variable, String::new(), Box::new(domain), Box::new(body))
         } else if self.take("(") {
@@ -3550,6 +3659,7 @@ impl Parser {
             Expr::Literal(self.signed()?)
         } else {
             let name = self.name()?;
+            self.locations.reads.push(self.position - 1);
             if self.operators.contains(&name) && self.take("(") {
                 // Arguments are not update-branch sites: the body moves them.
                 let mut arguments = Vec::new();
@@ -5353,10 +5463,8 @@ fn header_first(tokens: &mut [String], offsets: &mut [usize]) {
     offsets[..at + width].rotate_right(width);
 }
 
-pub(crate) fn parse(
-    source: &str,
-    track_locations: bool,
-) -> Result<crate::LocatedModel, ParseDiagnostic> {
+/// Read the model of `source` without checking it.
+fn read_model(source: &str, track_locations: bool) -> Result<(Parser, Model), ParseDiagnostic> {
     if source.len() > 1 << 20 {
         return Err(ParseDiagnostic {
             error: Error::syntax("source exceeds 1 MiB"),
@@ -5387,7 +5495,7 @@ pub(crate) fn parse(
     // (plan 0166).
     (parser.records, parser.newtypes) = declared_records(&parser.tokens);
     parser.operators = declared_operators(&parser.tokens);
-    let mut model = parser.model().map_err(|error| ParseDiagnostic {
+    let model = parser.model().map_err(|error| ParseDiagnostic {
         error,
         offset: Some(
             parser
@@ -5397,6 +5505,88 @@ pub(crate) fn parse(
                 .unwrap_or_else(|| source.chars().count()),
         ),
     })?;
+    parser.close_scopes(0);
+    Ok((parser, model))
+}
+
+/// The binders of `source` as the parser reads them (#227), before type
+/// checking: a binder that shadows a declaration is reported, not refused.
+pub(crate) fn binders(source: &str) -> Result<Vec<Binder>, ParseDiagnostic> {
+    let (parser, model) = read_model(source, false)?;
+    let locations = &parser.locations;
+    let mut declared: BTreeSet<&str> = [INT, NAT, BOOL].into_iter().collect();
+    declared.extend(
+        model
+            .relations
+            .iter()
+            .map(|relation| relation.name.as_str()),
+    );
+    declared.extend(model.derivations.iter().map(|(name, _)| name.as_str()));
+    declared.extend(model.sigs.iter().map(String::as_str));
+    declared.extend(model.sig_members.values().flatten().map(String::as_str));
+    for (name, members) in model.enums.iter().chain(&model.sums) {
+        declared.insert(name);
+        declared.extend(members.iter().map(String::as_str));
+    }
+    declared.extend(model.ranges.iter().map(|range| range.name.as_str()));
+    declared.extend(model.records.iter().map(|record| record.name.as_str()));
+    declared.extend(
+        model
+            .sequences
+            .iter()
+            .map(|sequence| sequence.name.as_str()),
+    );
+    declared.extend(model.variants.iter().map(|variant| variant.name.as_str()));
+    declared.extend(locations.operators.keys().map(String::as_str));
+    let fields: BTreeSet<&str> = model
+        .records
+        .iter()
+        .flat_map(|record| record.fields.iter().map(|(field, _)| field.as_str()))
+        .collect();
+    let reads: BTreeSet<usize> = locations.reads.iter().copied().collect();
+    Ok(locations
+        .binders
+        .iter()
+        .map(|binder| {
+            let extra = locations
+                .on_scopes
+                .iter()
+                .filter(|(action, _)| binder.parameter_of.as_ref() == Some(action))
+                .map(|(_, scope)| scope.clone());
+            let mut reads: Vec<usize> = std::iter::once(binder.scope.clone())
+                .chain(extra)
+                .filter(|scope| scope.start <= scope.end)
+                .flat_map(|scope| reads.range(scope))
+                .filter(|&&read| parser.tokens[read] == binder.name)
+                .copied()
+                .collect();
+            reads.sort_unstable();
+            reads.dedup();
+            let (ambiguous, uses): (Vec<usize>, Vec<usize>) =
+                reads.into_iter().partition(|&read| {
+                    read > 0
+                        && parser.tokens[read - 1] == "."
+                        && fields.contains(binder.name.as_str())
+                });
+            let offsets =
+                |reads: Vec<usize>| reads.into_iter().map(|read| parser.offsets[read]).collect();
+            Binder {
+                name: binder.name.clone(),
+                offset: parser.offsets[binder.at],
+                uses: offsets(uses),
+                ambiguous: offsets(ambiguous),
+                parameter_of: binder.parameter_of.clone(),
+                shadows: declared.contains(binder.name.as_str()),
+            }
+        })
+        .collect())
+}
+
+pub(crate) fn parse(
+    source: &str,
+    track_locations: bool,
+) -> Result<crate::LocatedModel, ParseDiagnostic> {
+    let (mut parser, mut model) = read_model(source, track_locations)?;
     if parser.uses_bool {
         model
             .enums
@@ -5471,6 +5661,7 @@ pub(crate) fn parse(
         included: expansion.included,
         include_writers: expansion.writers,
         alternatives: expansion.alternatives,
+        guards: parser.locations.guards,
     })
 }
 

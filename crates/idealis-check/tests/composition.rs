@@ -1397,3 +1397,53 @@ fn generated_rust_conformance_uses_written_parameter_names() {
         "{failure:?}"
     );
 }
+
+/// Every typed group of a quantifier binds its names: `q` in
+/// `all p: Person, q: Person` is renamed like `p, q: Person` (review of
+/// #291).
+#[test]
+fn every_typed_group_of_a_quantifier_is_renamed() {
+    agrees_with_flat(
+        "quantifier-groups",
+        &[
+            (
+                "comp.ideal",
+                "export enum Person = P1 | P2
+export model Owners {
+  var last: lone Person
+  init { no last }
+  export behavior b(x: Person) { update { last = x } }
+  reachable Some { some last }
+  invariant Typed { all p: Person, q: Person | q = q }
+  invariant Shared { all p, q: Person | p = p or q = q }
+}
+",
+            ),
+            (
+                "system.ideal",
+                "model Sys
+import { Person, Owners } from \"./comp.ideal\"
+var q: lone Person
+init { no q }
+instance a = Owners
+scope steps = 2
+",
+            ),
+            (
+                "flat.ideal",
+                "model Sys
+enum Person = P1 | P2
+var q: lone Person
+init { no q }
+var a_last: lone Person
+init { no a_last }
+behavior a_b(x: Person) { update { a_last = x } }
+reachable a_Some { some a_last }
+invariant a_Typed { all p: Person, a_q: Person | a_q = a_q }
+invariant a_Shared { all p, a_q: Person | p = p or a_q = a_q }
+scope steps = 2
+",
+            ),
+        ],
+    );
+}

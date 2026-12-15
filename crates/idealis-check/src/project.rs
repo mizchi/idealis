@@ -172,12 +172,16 @@ pub fn load_checked_model_written(
     let source = read_source(path)?;
     let located = source.located_model(path)?;
     let text = source.text.clone();
-    // An alternative's action is declared by its behavior (#275).
+    // An alternative's action is declared by its behavior (#275), with
+    // its guard.
     let mut declarations = located.declarations;
+    let mut guards = located.guards;
     for (behavior, actions) in &located.alternatives {
-        if let Some(&offset) = declarations.get(behavior) {
-            for action in actions {
-                declarations.insert(action.clone(), offset);
+        for offsets in [&mut declarations, &mut guards] {
+            if let Some(&offset) = offsets.get(behavior) {
+                for action in actions {
+                    offsets.insert(action.clone(), offset);
+                }
             }
         }
     }
@@ -187,6 +191,7 @@ pub fn load_checked_model_written(
         Written {
             source,
             declarations,
+            guards,
         },
     ))
 }
@@ -196,12 +201,22 @@ pub struct Written {
     source: Source,
     /// The character offset of each declaration in the loaded text.
     declarations: BTreeMap<String, usize>,
+    /// The character offset of each behavior's `guard` in the loaded text.
+    guards: BTreeMap<String, usize>,
 }
 
 impl Written {
     /// The 1-based line of the loaded text that declares `name`.
     pub fn declaration_line(&self, name: &str) -> Option<usize> {
-        let offset = *self.declarations.get(name)?;
+        self.line_number(*self.declarations.get(name)?)
+    }
+
+    /// The 1-based line of the loaded text with the `guard` of `behavior`.
+    pub fn guard_line(&self, behavior: &str) -> Option<usize> {
+        self.line_number(*self.guards.get(behavior)?)
+    }
+
+    fn line_number(&self, offset: usize) -> Option<usize> {
         Some(
             self.source
                 .text

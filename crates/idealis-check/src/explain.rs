@@ -1032,6 +1032,8 @@ fn runtime_explanation(
 ) -> Explanation {
     let text = Source::new(source.unwrap_or_default());
     let behavior_line = written.declaration_line(&behavior).unwrap_or(0);
+    // The fixes add to the guard, so point at it; without one, at the head.
+    let guard_line = written.guard_line(&behavior).unwrap_or(behavior_line);
     let var_line = text
         .lines
         .iter()
@@ -1175,18 +1177,6 @@ fn runtime_explanation(
             }],
         ),
     };
-    // The fixes add to the guard, so point at it; without one, at the head.
-    let guard_line = (behavior_line > 0)
-        .then(|| text.declaration(behavior_line))
-        .and_then(|lines| {
-            lines
-                .into_iter()
-                .find(|(_, line)| {
-                    find_word(line.split("//").next().unwrap_or_default(), "guard").is_some()
-                })
-                .map(|(number, _)| number)
-        })
-        .unwrap_or(behavior_line);
     let (file, line, excerpt) = match text.offset(guard_line) {
         Some(byte) if guard_line > 0 => {
             let (file, line, excerpt) = written.line(byte);

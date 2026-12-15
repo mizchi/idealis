@@ -18,10 +18,10 @@ pub use syntax::vocabulary::{
     LocalizedText, Vocabulary, VocabularyRole, VocabularyTerm, parse_vocabulary,
 };
 pub use syntax::{
-    Action, Arith, AtomName, BOOL, Check, CheckKind, CheckSelection, Compare, Config, DataKind,
-    Expectation, Expr, Extremum, Fairness, FairnessKind, Formula, INT, Int, IntCompare, Model,
-    Mult, NAT, Phase, Quantifier, RangeSort, Record, Relation, Scope, SetOp, Shape, TemporalCheck,
-    TransitionCheck,
+    Action, Arith, AtomName, BOOL, Binder, Check, CheckKind, CheckSelection, Compare, Config,
+    DataKind, Expectation, Expr, Extremum, Fairness, FairnessKind, Formula, INT, Int, IntCompare,
+    Model, Mult, NAT, Phase, Quantifier, RangeSort, Record, Relation, Scope, SetOp, Shape,
+    TemporalCheck, TransitionCheck,
 };
 pub use syntax::{
     atoms as atom_count, text_width_warnings, transition_predicate, valid_language_tag,
@@ -148,6 +148,8 @@ pub struct LocatedModel<M = Model> {
     /// The actions of each behavior with `when … includes` alternatives
     /// (#275), which is not a step of the checked model itself.
     pub alternatives: std::collections::BTreeMap<String, Vec<String>>,
+    /// The character offset of each behavior's `guard`.
+    pub guards: std::collections::BTreeMap<String, usize>,
 }
 
 /// One source-level `if` in an update, located before lowering.
@@ -235,6 +237,7 @@ pub fn parse_located_checked(source: &str) -> Result<LocatedModel<CheckedModel>,
         included,
         include_writers,
         alternatives,
+        guards,
     } = parse_located(source)?;
     Ok(LocatedModel {
         model: CheckedModel(model),
@@ -248,7 +251,14 @@ pub fn parse_located_checked(source: &str) -> Result<LocatedModel<CheckedModel>,
         included,
         include_writers,
         alternatives,
+        guards,
     })
+}
+
+/// The binders of a model as the parser reads them, before type checking
+/// (#227): each with its uses and whether it shadows a declaration.
+pub fn binders(source: &str) -> Result<Vec<Binder>, ParseDiagnostic> {
+    syntax::binders(source)
 }
 
 /// The byte spans of unquoted `@name` references in component source.

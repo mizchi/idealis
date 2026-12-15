@@ -27,5 +27,6 @@
 - [x] `derive name(p: T, s: set T) = 式` を読み、呼び出し `name(e1, …)` を型検査で本体に置き換える。実引数は呼び出し側で仮引数の型と多重度に照らして検査し、本体は引数とモデルの名前だけを読む。再帰、後に宣言した導出の呼び出し、本体の束縛変数を読む実引数（`rename one`）、引数の数の不一致をエラーにする。検査済みモデルと IR に呼び出しは残らない（#266）。[構文の試験](tests/derive_params.rs) · [検査器の比較](../idealis-check/tests/derive_params.rs)
 - [x] `not step a, b`（`instance … steps` を結合したモデルでの書き方）を読み、`includes` の展開と同じ仕組みで、名前を挙げた操作を単独の操作から外す。取り込むことはできる。未知の操作、同じ名前の重複、`fairness`・`transition` での使用をエラーにする（#270）。[構文の試験](tests/includes.rs) · [検査器の比較](../idealis-check/tests/instance_steps.rs)
 - [x] 構成が内部の名前に置き換えた引数の書いた名前を `Model::written_parameters` に持ち、`Model::written_parameter` で引く。型検査と評価は内部の名前を使い、出力だけが書いた名前を読む（#227）。[構成の試験](../idealis-check/tests/composition.rs)
+- [x] `binders` は型検査の前に、引数・量化・`select`・`sum`・`let` の束縛を、文字の位置、有効範囲で束縛を読む名前の位置、宣言と同じ名前かどうかとともに返す。`.` の右でレコードのフィールドと同じ名前の使用は、左辺の型で決まるので別に返す。`LocatedModel::guards` は操作ごとの `guard` の位置を持つ（#227）。[束縛の全数の試験](../idealis-check/tests/binder_corpus.rs)
 
 - [ ] 検査器への変換とホスト言語の型生成。[アダプター](../idealis-model/SUPPORT.md)

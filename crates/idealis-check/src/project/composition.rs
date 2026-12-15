@@ -327,9 +327,6 @@ struct Composition {
     dictionary: Option<PathBuf>,
     localization: Option<serde_json::Value>,
     fields: BTreeSet<String>,
-    /// Names declared outside components: relations, types and their
-    /// members, and derived names.
-    globals: BTreeSet<String>,
     /// The relations and derived names among them, which a port may bind.
     states: BTreeSet<String>,
 }
@@ -671,68 +668,15 @@ impl Composition {
         Ok(())
     }
 
-    /// Record the names that a top-level declaration at `keyword` declares.
+    /// Record the state that a top-level `var`, `rel` or `derive` at
+    /// `keyword` declares, which a port may bind.
     fn declared(&mut self, tokens: &[Token], keyword: usize) {
         let text = |i: usize| tokens.get(i).map_or("", |token| token.text.as_str());
-        let word = text(keyword);
         let at = keyword + 1 + usize::from(text(keyword + 1) == "#");
-        if tokens.get(at).is_none_or(|token| token.kind != Kind::Name) {
-            return;
-        }
-        if matches!(word, "var" | "rel" | "derive") {
+        if matches!(text(keyword), "var" | "rel" | "derive")
+            && tokens.get(at).is_some_and(|token| token.kind == Kind::Name)
+        {
             self.states.insert(text(at).to_owned());
-        } else if !TYPES.contains(&word) {
-            return;
-        }
-        self.globals.insert(text(at).to_owned());
-        // A member may be written `#H1`, as the parser reads it.
-        let hash = |i: usize| i + usize::from(text(i) == "#");
-        let is_name = |i: usize| tokens.get(i).is_some_and(|token| token.kind == Kind::Name);
-        // Named members of a sig, `sig Handler { H1, H2 }` (#276), after an
-        // entity's description.
-        if matches!(word, "sig" | "entity") {
-            let mut open = at + 1;
-            if word == "entity" {
-                if tokens
-                    .get(open)
-                    .is_some_and(|token| token.kind == Kind::Text)
-                {
-                    open += 1;
-                } else if text(open) == "description" && text(open + 1) == "=" {
-                    open += 2;
-                    open = if text(open) == "{" {
-                        matching(tokens, open).map_or(open, |close| close + 1)
-                    } else {
-                        open + 1
-                    };
-                }
-            }
-            if text(open) != "{" {
-                return;
-            }
-            let mut member = hash(open + 1);
-            while is_name(member) {
-                self.globals.insert(text(member).to_owned());
-                if text(member + 1) != "," {
-                    break;
-                }
-                member = hash(member + 2);
-            }
-            return;
-        }
-        if !matches!(word, "enum" | "variant") || text(at + 1) != "=" {
-            return;
-        }
-        let mut member = hash(at + 2 + usize::from(text(at + 2) == "|"));
-        while is_name(member) {
-            self.globals.insert(text(member).to_owned());
-            if text(member + 1) == "(" {
-                member += 3;
-            }
-            if text(member + 1) != "|" {
-                break;
-            }
-            member = hash(member + 2);
         }
     }
 
@@ -927,204 +871,6 @@ impl Composition {
         Ok(component)
     }
 
-    /// The tokens of a component's binders whose name is also declared
-    /// outside components, with their uses in scope (issue #227): parameters,
-    /// `all`/`some` variables, `select`/`sum` variables and `let` names. The
-    /// flattened model puts the composition's declarations next to the
-    /// component's, and the parser refuses a binder that shadows one, so
-    /// these take a fresh internal name. A binder's scope is what the parser
-    /// binds it in: the rest of its declaration for a parameter, with the
-    /// `transition … on` properties of that behavior; the body after `|` for
-    /// a quantifier, `select` or `sum`; the rest of the block for `let`. A
-    /// parameter's type and a quantifier's own domain are outside it. Also
-    /// returns each renamed parameter as `(declaration, parameter)` as the
-    /// component writes them: every output shows the written name of a
-    /// parameter (review of #291).
-    fn clashing_binders(&self, component: &Component) -> (BTreeSet<usize>, Vec<(String, String)>) {
-        let tokens = &self.files[component.file].tokens;
-        let text = |i: usize| tokens.get(i).map_or("", |token| token.text.as_str());
-        let name = |i: usize| tokens.get(i).is_some_and(|token| token.kind == Kind::Name);
-        let hash = |i: usize| i + usize::from(text(i) == "#");
-        let first = tokens.partition_point(|token| token.span.start < component.body.start);
-        let end = tokens.partition_point(|token| token.span.end <= component.body.end);
-        // Where each statement of the component starts, and the close of
-        // each bracket.
-        let mut statements = vec![first];
-        let mut closes = BTreeMap::new();
-        let mut opens = Vec::new();
-        for index in first..end {
-            let word = text(index);
-            if opens.is_empty()
-                && index > first
-                && [DECLARATIONS, TYPES, STATEMENTS]
-                    .iter()
-                    .any(|words| words.contains(&word))
-            {
-                statements.push(index);
-            }
-            match word {
-                "{" | "(" | "[" => opens.push(index),
-                "}" | ")" | "]" => {
-                    if let Some(open) = opens.pop() {
-                        closes.insert(open, index);
-                    }
-                }
-                _ => {}
-            }
-        }
-        statements.push(end);
-        let statement_end = |i: usize| statements[statements.partition_point(|&s| s <= i)];
-        let clashes = |i: usize| {
-            name(i)
-                && self.globals.contains(text(i))
-                && !component.locals.contains(text(i))
-                && !component.ports.contains_key(text(i))
-        };
-        // The `|` that ends the head starting at `from`, at its depth.
-        let bar = |from: usize| {
-            let mut depth = 0usize;
-            (from..end).find(|&i| {
-                match text(i) {
-                    "{" | "(" | "[" => depth += 1,
-                    "}" | ")" | "]" => depth = depth.saturating_sub(1),
-                    _ => {}
-                }
-                depth == 0 && text(i) == "|"
-            })
-        };
-        let mut scopes: Vec<(usize, Range<usize>)> = Vec::new();
-        // `(declaration, binder)` of each clashing parameter.
-        let mut parameters: Vec<(String, usize)> = Vec::new();
-        let mut opens: Vec<usize> = Vec::new();
-        for index in first..end {
-            let word = text(index);
-            let enclosing = opens
-                .last()
-                .and_then(|open| closes.get(open).copied())
-                .unwrap_or_else(|| statement_end(index));
-            match word {
-                "all" | "some" => {
-                    let mut binders = Vec::new();
-                    let mut at = hash(index + 1);
-                    while name(at) {
-                        binders.push(at);
-                        if text(at + 1) != "," {
-                            break;
-                        }
-                        at = hash(at + 2);
-                    }
-                    if !binders.is_empty()
-                        && text(binders[binders.len() - 1] + 1) == ":"
-                        && let Some(bar) = bar(binders[binders.len() - 1] + 2)
-                    {
-                        scopes.extend(
-                            binders
-                                .into_iter()
-                                .filter(|&b| clashes(b))
-                                .map(|b| (b, bar + 1..enclosing)),
-                        );
-                    }
-                }
-                "let" if name(index + 1) && text(index + 2) == "=" && clashes(index + 1) => {
-                    scopes.push((index + 1, index + 2..enclosing));
-                }
-                "(" if opens.is_empty() => {
-                    // A declaration's own parameters: `behavior b(x: T, …)`.
-                    let start = statements[statements.partition_point(|&s| s <= index) - 1];
-                    let mut declaration = start + 1;
-                    if text(start) == "eventually"
-                        && text(declaration) == "always"
-                        && !matches!(text(declaration + 1), "" | "(" | "{" | "with" | "expect")
-                    {
-                        declaration += 1;
-                    }
-                    let declaration = text(hash(declaration)).to_owned();
-                    let close = closes.get(&index).copied().unwrap_or(end);
-                    let mut at = index + 1;
-                    while at < close {
-                        let binder = hash(at);
-                        if text(binder + 1) != ":" {
-                            break;
-                        }
-                        if clashes(binder) {
-                            scopes.push((binder, close + 1..statement_end(index)));
-                            parameters.push((declaration.clone(), binder));
-                        }
-                        // The type, up to the next parameter.
-                        let mut depth = 0usize;
-                        at = binder + 2;
-                        while at < close && !(depth == 0 && text(at) == ",") {
-                            match text(at) {
-                                "{" | "(" | "[" => depth += 1,
-                                "}" | ")" | "]" => depth = depth.saturating_sub(1),
-                                _ => {}
-                            }
-                            at += 1;
-                        }
-                        at += 1;
-                    }
-                }
-                "(" => {
-                    // `select(x: D | e)` and `sum(x: D | e)`.
-                    let binder = hash(index + 1);
-                    if clashes(binder)
-                        && text(binder + 1) == ":"
-                        && let Some(bar) = bar(binder + 2)
-                    {
-                        let close = closes.get(&index).copied().unwrap_or(end);
-                        scopes.push((binder, bar + 1..close));
-                    }
-                }
-                _ => {}
-            }
-            match word {
-                "{" | "(" | "[" => opens.push(index),
-                "}" | ")" | "]" => {
-                    opens.pop();
-                }
-                _ => {}
-            }
-        }
-        // `transition Name on b, c { … }` reads the parameters of b and c.
-        for &start in &statements[..statements.len() - 1] {
-            if text(start) != "transition" {
-                continue;
-            }
-            let mut at = hash(start + 1) + 1;
-            if text(at) != "on" {
-                continue;
-            }
-            let mut actions = BTreeSet::new();
-            at += 1;
-            while name(at) {
-                actions.insert(text(at));
-                if text(at + 1) != "," {
-                    break;
-                }
-                at += 2;
-            }
-            for (declaration, binder) in &parameters {
-                if actions.contains(declaration.as_str()) {
-                    scopes.push((*binder, at..statement_end(start)));
-                }
-            }
-        }
-        let mut renamed = BTreeSet::new();
-        for (binder, scope) in scopes {
-            renamed.insert(binder);
-            renamed.extend(scope.filter(|&index| {
-                // A use right of `.` is the binder too (`owner.p`); a
-                // record constructor's `p:` is a field.
-                tokens[index].text == tokens[binder].text && name(index) && text(index + 1) != ":"
-            }));
-        }
-        let parameters = parameters
-            .into_iter()
-            .map(|(declaration, binder)| (declaration, text(binder).to_owned()))
-            .collect();
-        (renamed, parameters)
-    }
-
     /// Whether only spaces precede `at` on its line.
     fn starts_line(&self, file: usize, at: usize) -> bool {
         let text = &self.files[file].text[..at];
@@ -1210,25 +956,6 @@ impl Composition {
             .map(|(range, _)| range.clone())
             .collect();
         let tokens = &file.tokens;
-        let (bound, parameters) = self.clashing_binders(component);
-        // A renamed binder takes `ns_name` unless the component writes that
-        // name or the composition declares it (`b(p: T, a_p: T)`).
-        let taken: BTreeSet<&str> = tokens
-            .iter()
-            .filter(|token| token.kind == Kind::Name)
-            .map(|token| token.text.as_str())
-            .chain(self.globals.iter().map(String::as_str))
-            .collect();
-        let fresh = |name: &str| {
-            let lowered = format!("{namespace}_{name}");
-            if !taken.contains(lowered.as_str()) {
-                return lowered;
-            }
-            (1..)
-                .map(|n| format!("{lowered}_{n}"))
-                .find(|candidate| !taken.contains(candidate.as_str()))
-                .expect("a free name")
-        };
         for (index, token) in tokens.iter().enumerate() {
             if token.kind != Kind::Name
                 || token.span.start < component.body.start
@@ -1240,19 +967,14 @@ impl Composition {
                 continue;
             }
             let after_dot = index > 0 && tokens[index - 1].text == ".";
-            let replacement = if bound.contains(&index) {
-                fresh(&token.text)
-            } else if let Some(target) = bindings.get(&token.text) {
+            let replacement = if let Some(target) = bindings.get(&token.text) {
                 target.clone()
             } else if component.locals.contains(&token.text) {
                 format!("{namespace}_{}", token.text)
             } else {
                 continue;
             };
-            // A binder's own `p:` declares it; only its uses right of `.`
-            // read like a field.
-            let declares =
-                !bound.contains(&index) && tokens.get(index + 1).is_some_and(|t| t.text == ":");
+            let declares = tokens.get(index + 1).is_some_and(|t| t.text == ":");
             if self.fields.contains(&token.text) && (after_dot || declares) {
                 return Err(self.error(
                     component.file,
@@ -1302,17 +1024,158 @@ impl Composition {
             instance: Some(instance),
             ports,
             contract: component.has_contract.then(|| component.contract.clone()),
-            written_parameters: parameters
-                .into_iter()
-                .map(|(declaration, parameter)| {
-                    (
-                        format!("{namespace}_{declaration}"),
-                        fresh(&parameter),
-                        parameter,
-                    )
-                })
-                .collect(),
+            written_parameters: Vec::new(),
         }))
+    }
+
+    /// Rename the binders of the instances whose name a declaration of the
+    /// flattened model also has (issue #227): parameters, quantifier,
+    /// `select` and `sum` variables and `let` names. The parser refuses a
+    /// binder that shadows a declaration, and the composition puts its
+    /// declarations next to the component's, so such a binder and the names
+    /// it binds take a fresh internal name; a parameter keeps its written
+    /// name for every output. The binders, their scopes and their uses are
+    /// the parser's, read from the flattened model before type checking.
+    fn rename_binders(
+        &self,
+        fragments: &mut [FragmentInput],
+        instances: &BTreeMap<usize, (&str, &Component)>,
+    ) -> Result<(), String> {
+        let lowered: Vec<Option<Lowered>> = fragments
+            .iter()
+            .map(|fragment| match fragment {
+                FragmentInput::Edited(edited) => Some(Lowered::new(edited)),
+                _ => None,
+            })
+            .collect();
+        let mut flat = String::new();
+        // The start of each lowered fragment in `flat`, with its index.
+        let mut starts = Vec::new();
+        for (index, text) in lowered.iter().enumerate() {
+            if let Some(text) = text {
+                starts.push((flat.len(), index));
+                flat.push_str(&text.text);
+                flat.push('\n');
+            }
+        }
+        // A model the parser cannot read keeps its error for the checker.
+        let Ok(binders) = idealis_model::binders(&flat) else {
+            return Ok(());
+        };
+        let bytes: Vec<usize> = flat.char_indices().map(|(byte, _)| byte).collect();
+        // The fragment and original byte of a character of `flat`, unless
+        // an edit wrote it.
+        let original = |offset: usize| {
+            let byte = *bytes.get(offset)?;
+            let slot = starts.partition_point(|&(start, _)| start <= byte);
+            let (start, index) = starts[slot.checked_sub(1)?];
+            lowered[index]
+                .as_ref()?
+                .original(byte - start)
+                .map(|at| (index, at))
+        };
+        let taken: BTreeSet<String> = names(&flat).collect();
+        let mut renames: BTreeMap<usize, BTreeMap<usize, (usize, String)>> = BTreeMap::new();
+        let mut written: BTreeMap<usize, Vec<(String, String, String)>> = BTreeMap::new();
+        for binder in binders {
+            let Some((index, at)) = original(binder.offset) else {
+                continue;
+            };
+            let Some(&(namespace, component)) = instances.get(&index) else {
+                continue;
+            };
+            let name = &binder.name;
+            if !binder.shadows
+                || component.locals.contains(name)
+                || component.ports.contains_key(name)
+            {
+                continue;
+            }
+            // `ns_name`, unless a source writes that name (`b(p: T, a_p: T)`).
+            let lowered_name = format!("{namespace}_{name}");
+            let fresh = std::iter::once(lowered_name.clone())
+                .chain((1..).map(|n| format!("{lowered_name}_{n}")))
+                .find(|candidate| !taken.contains(candidate))
+                .expect("a free name");
+            let entry = renames.entry(index).or_default();
+            entry.insert(at, (name.len(), fresh.clone()));
+            // Only the type of its left side tells whether `x.p` reads the
+            // binder or the record field `p`.
+            if let Some((_, at)) = binder
+                .ambiguous
+                .iter()
+                .filter_map(|&offset| original(offset))
+                .find(|&(used, _)| used == index)
+            {
+                return Err(self.error(
+                    component.file,
+                    at,
+                    format!("{name} is both a record field and a name of {namespace}; rename one"),
+                ));
+            }
+            for (used, at) in binder.uses.iter().filter_map(|&offset| original(offset)) {
+                if used == index {
+                    entry.insert(at, (name.len(), fresh.clone()));
+                }
+            }
+            if let Some(declaration) = binder.parameter_of {
+                written
+                    .entry(index)
+                    .or_default()
+                    .push((declaration, fresh, name.clone()));
+            }
+        }
+        for (index, renames) in renames {
+            let FragmentInput::Edited(edited) = &mut fragments[index] else {
+                continue;
+            };
+            edited.edits.extend(
+                renames
+                    .into_iter()
+                    .map(|(at, (length, fresh))| (at..at + length, fresh)),
+            );
+            edited.edits.sort_by_key(|(range, _)| range.start);
+            edited.written_parameters = written.remove(&index).unwrap_or_default();
+        }
+        Ok(())
+    }
+}
+
+/// A fragment's text after its edits, with the stretches of the original
+/// text it keeps.
+struct Lowered {
+    text: String,
+    /// `(lowered start, original range)` of each kept stretch.
+    kept: Vec<(usize, Range<usize>)>,
+}
+
+impl Lowered {
+    /// Apply the edits as `Source::push` does: an edit that starts inside
+    /// an earlier one is skipped.
+    fn new(edited: &Edited) -> Self {
+        let mut text = String::new();
+        let mut kept = Vec::new();
+        let mut cursor = 0;
+        for (span, replacement) in &edited.edits {
+            if span.start < cursor {
+                continue;
+            }
+            kept.push((text.len(), cursor..span.start));
+            text.push_str(&edited.original[cursor..span.start]);
+            text.push_str(replacement);
+            cursor = span.end;
+        }
+        kept.push((text.len(), cursor..edited.original.len()));
+        text.push_str(&edited.original[cursor..]);
+        Self { text, kept }
+    }
+
+    /// The original byte of a lowered byte that no edit wrote.
+    fn original(&self, lowered: usize) -> Option<usize> {
+        let slot = self.kept.partition_point(|(start, _)| *start <= lowered);
+        let (start, range) = self.kept.get(slot.checked_sub(1)?)?;
+        let at = range.start + (lowered - start);
+        (at < range.end).then_some(at)
     }
 }
 
@@ -1521,6 +1384,7 @@ pub(super) fn lower(path: &Path, text: &str) -> Result<Option<Project>, String> 
         }
     }
     let mut fragments = Vec::new();
+    let mut instances = BTreeMap::new();
     let mut exports = composition.exports.clone();
     for file in &composition.files {
         if !file.plain {
@@ -1570,8 +1434,13 @@ pub(super) fn lower(path: &Path, text: &str) -> Result<Option<Project>, String> 
             edited.edits.sort_by_key(|(range, _)| range.start);
         }
         ports.clear();
+        instances.insert(
+            fragments.len(),
+            (namespace.as_str(), &composition.components[model]),
+        );
         fragments.push(fragment);
     }
+    composition.rename_binders(&mut fragments, &instances)?;
     let localization = match composition.localization.take() {
         Some(value) => serde_json::from_value(value)
             .map_err(|error| format!("{}: localization: {error}", path.display()))?,

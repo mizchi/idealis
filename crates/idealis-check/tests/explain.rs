@@ -402,4 +402,23 @@ scope Int = 0..3, steps = 3
     );
     assert_eq!(alternative.code, "scope-exit");
     assert_eq!(alternative.line, 12, "{alternative:#?}");
+    // A behavior without a guard keeps its own line, even when an indented
+    // declaration with a guard follows it (review of #291).
+    let unguarded = only(
+        "model M
+var n: one Nat
+init { n = 0 }
+
+behavior  bump () {
+  update { n = n + 2 }
+}
+  behavior idle() {
+    guard { n = 9 }
+    update { n = n }
+  }
+scope Int = 0..3, steps = 3
+",
+    );
+    assert_eq!(unguarded.code, "scope-exit");
+    assert_eq!(unguarded.line, 5, "{unguarded:#?}");
 }
