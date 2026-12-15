@@ -297,7 +297,7 @@ fn replay_trace(
                     index + 1
                 ));
             }
-            commands.push(command(&call.action, &call.args));
+            commands.push(command(model, &call.action, &call.args));
             state = next;
         }
         previous = target;

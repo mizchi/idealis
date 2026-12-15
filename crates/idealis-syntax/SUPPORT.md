@@ -24,5 +24,6 @@
 - [x] `includes` の実引数に、仮引数の型の値1つになる式（`read(at(trace, ti).handler)`）を書ける。展開後のガードと同じ順に型と値1つを検査し（引数の後の `includes` は自分の `guard` より前、選択肢の `includes` は共通の `guard` と条件の後）、手の前の状態の式として代入する。束縛する名前が実引数の自由な名前と重なればエラー。`guard` と `update` の間の `when { 条件 } includes …` を `or` でつないだ選択肢を、選択肢ごとの操作（`traceStep_read`）に展開し、`fairness` の名前を選択肢の和に、`transition … on` を選択肢の一覧に書き換える。選択肢が1つなら `behavior` の名前のまま1つの操作にする。選択肢が2つ以上の操作の `includes`、名前の重複、`weak t(*)` はエラー（#275）。[構文の試験](tests/includes.rs) · [検査器の比較](../idealis-check/tests/includes.rs)
 - [x] `derive name(p: T, s: set T) = 式` を読み、呼び出し `name(e1, …)` を型検査で本体に置き換える。実引数は呼び出し側で仮引数の型と多重度に照らして検査し、本体は引数とモデルの名前だけを読む。再帰、後に宣言した導出の呼び出し、本体の束縛変数を読む実引数（`rename one`）、引数の数の不一致をエラーにする。検査済みモデルと IR に呼び出しは残らない（#266）。[構文の試験](tests/derive_params.rs) · [検査器の比較](../idealis-check/tests/derive_params.rs)
 - [x] `not step a, b`（`instance … steps` を結合したモデルでの書き方）を読み、`includes` の展開と同じ仕組みで、名前を挙げた操作を単独の操作から外す。取り込むことはできる。未知の操作、同じ名前の重複、`fairness`・`transition` での使用をエラーにする（#270）。[構文の試験](tests/includes.rs) · [検査器の比較](../idealis-check/tests/instance_steps.rs)
+- [x] 構成が内部の名前に置き換えた引数の書いた名前を `Model::written_parameters` に持ち、`Model::written_parameter` で引く。型検査と評価は内部の名前を使い、出力だけが書いた名前を読む（#227）。[構成の試験](../idealis-check/tests/composition.rs)
 
 - [ ] 検査器への変換とホスト言語の型生成。[アダプター](../idealis-model/SUPPORT.md)

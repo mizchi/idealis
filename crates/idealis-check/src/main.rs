@@ -1174,7 +1174,7 @@ fn dead_code(args: &[String], config: Option<&str>) {
         output["instances"] = serde_json::json!(instances.into_iter().map(|instance| {
             serde_json::json!({
                 "action": instance.call.action,
-                "args": idealis_check::conform::arguments(&instance.call.args).collect::<serde_json::Map<_, _>>(),
+                "args": idealis_check::conform::arguments(&model, &instance.call.action, &instance.call.args).collect::<serde_json::Map<_, _>>(),
                 "status": status(instance.enabled),
             })
         }).collect::<Vec<_>>());

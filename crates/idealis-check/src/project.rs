@@ -638,6 +638,8 @@ struct Source {
     localization: Localization,
     port_shapes: BTreeMap<String, BTreeMap<String, component::Contract>>,
     contracts: BTreeMap<String, component::BehaviorContract>,
+    /// Parameters a composition renamed, with their written names (#227).
+    written_parameters: BTreeMap<String, BTreeMap<String, String>>,
 }
 
 struct Fragment {
@@ -841,15 +843,16 @@ impl Source {
         &self,
         path: &str,
     ) -> Result<idealis_model::LocatedModel<idealis_model::CheckedModel>, String> {
-        let located = idealis_model::parse_located_checked(&self.text).map_err(|diagnostic| {
-            let location = diagnostic
-                .offset
-                .map_or_else(|| path.to_owned(), |offset| self.position(offset));
-            format!(
-                "{location}: {}",
-                self.source_names(&diagnostic.error.to_string())
-            )
-        })?;
+        let mut located =
+            idealis_model::parse_located_checked(&self.text).map_err(|diagnostic| {
+                let location = diagnostic
+                    .offset
+                    .map_or_else(|| path.to_owned(), |offset| self.position(offset));
+                format!(
+                    "{location}: {}",
+                    self.source_names(&diagnostic.error.to_string())
+                )
+            })?;
         if let Some(name) = selected_model()
             && located.model.name != name
         {
@@ -859,6 +862,9 @@ impl Source {
                 std::slice::from_ref(&located.model.name),
             ));
         }
+        located.model = located
+            .model
+            .with_written_parameters(self.written_parameters.clone());
         let mut described = BTreeSet::new();
         for &offset in located.descriptions.keys() {
             if !described.insert(self.fragment(offset).start_char) {
@@ -1415,6 +1421,13 @@ fn assemble(path: &str, mut project: Project) -> Result<Source, String> {
                     }
                 }
                 edits = Some(edited.edits);
+                for (declaration, lowered, written) in edited.written_parameters {
+                    source
+                        .written_parameters
+                        .entry(declaration)
+                        .or_default()
+                        .insert(lowered, written);
+                }
                 (edited.path, edited.instance, Some(edited.original))
             }
             FragmentInput::Instance(instance) => {

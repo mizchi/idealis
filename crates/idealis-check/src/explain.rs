@@ -948,7 +948,12 @@ fn runtime(
                 let arguments: Vec<(String, String)> = step
                     .args
                     .iter()
-                    .map(|(name, value)| (name.clone(), render(value)))
+                    .map(|(name, value)| {
+                        (
+                            model.written_parameter(&step.action, name).to_owned(),
+                            render(value),
+                        )
+                    })
                     .collect();
                 match step.next {
                     Some(Next::State(next)) => {

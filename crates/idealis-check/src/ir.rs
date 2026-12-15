@@ -90,6 +90,10 @@ pub struct RangeIr {
 pub struct Field {
     pub name: String,
     pub sort: String,
+    /// The name the source writes for a parameter that a composition
+    /// renamed (#227). Typing uses `name`; outputs show this one.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub written: Option<String>,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -1054,6 +1058,12 @@ fn fairness_back(rule: &FairnessIr) -> idealis_model::Fairness {
     }
 }
 
+/// The written name of a renamed parameter, when it differs.
+fn written(model: &Model, declaration: &str, parameter: &str) -> Option<String> {
+    let written = model.written_parameter(declaration, parameter);
+    (written != parameter).then(|| written.to_owned())
+}
+
 pub fn to_ir(model: &Model) -> Result<Ir, String> {
     let named = |items: &[(String, Vec<String>)]| -> Vec<Named> {
         items
@@ -1117,6 +1127,7 @@ pub fn to_ir(model: &Model) -> Result<Ir, String> {
                     .map(|(name, sort)| Field {
                         name: name.clone(),
                         sort: sort.clone(),
+                        written: None,
                     })
                     .collect(),
             })
@@ -1188,6 +1199,7 @@ pub fn to_ir(model: &Model) -> Result<Ir, String> {
                         .map(|(name, sort)| Field {
                             name: name.clone(),
                             sort: sort.clone(),
+                            written: written(model, &a.name, name),
                         })
                         .collect(),
                     guards: a
@@ -1236,6 +1248,7 @@ pub fn to_ir(model: &Model) -> Result<Ir, String> {
                         .map(|(name, sort)| Field {
                             name: name.clone(),
                             sort: sort.clone(),
+                            written: written(model, &check.name, name),
                         })
                         .collect(),
                     trigger: check.trigger.as_ref().map(formula).transpose()?,
@@ -1513,6 +1526,19 @@ fn from_ir_checked(ir: &Ir) -> Result<idealis_model::CheckedModel, String> {
         rules: Vec::new(),
         configs: Vec::new(),
         shared_members: Default::default(),
+        written_parameters: ir
+            .actions
+            .iter()
+            .map(|action| (&action.name, &action.params))
+            .chain(ir.temporal.iter().map(|check| (&check.name, &check.params)))
+            .filter_map(|(declaration, params)| {
+                let written: BTreeMap<String, String> = params
+                    .iter()
+                    .filter_map(|p| Some((p.name.clone(), p.written.clone()?)))
+                    .collect();
+                (!written.is_empty()).then(|| (declaration.clone(), written))
+            })
+            .collect(),
     };
     let mut model = model;
     model.expectations = expectations_back(&model, &ir.expectations)?;

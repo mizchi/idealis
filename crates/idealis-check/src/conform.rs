@@ -198,18 +198,28 @@ fn canonical(value: &Value) -> Value {
     }
 }
 
-/// Encode named arguments in the JSON form of the bindings.
-pub fn arguments(args: &[(String, Data)]) -> impl Iterator<Item = (String, Value)> + '_ {
-    args.iter()
-        .map(|(param, value)| (param.clone(), element(value)))
+/// Encode named arguments of `action` in the JSON form of the bindings,
+/// under the names the source writes.
+pub fn arguments<'a>(
+    model: &'a idealis_model::Model,
+    action: &'a str,
+    args: &'a [(String, Data)],
+) -> impl Iterator<Item = (String, Value)> + 'a {
+    args.iter().map(move |(param, value)| {
+        (
+            model.written_parameter(action, param).to_owned(),
+            element(value),
+        )
+    })
 }
 
-fn command(action: &str, args: &[(String, Data)]) -> Value {
+fn command(model: &idealis_model::Model, action: &str, args: &[(String, Data)]) -> Value {
     let mut object = Map::new();
     object.insert("kind".into(), Value::String(action.to_owned()));
     object.extend(args.iter().map(|(param, value)| {
         (
-            idealis_model::bindings::command_argument_key(param).to_owned(),
+            idealis_model::bindings::command_argument_key(model.written_parameter(action, param))
+                .to_owned(),
             element(value),
         )
     }));
@@ -533,7 +543,7 @@ pub fn coverage_report_with_instances(
                             dead |= *status == crate::Verdict::Unreachable;
                             serde_json::json!({
                                 "action": instance.call.action,
-                                "args": arguments(&instance.call.args).collect::<serde_json::Map<_, _>>(),
+                                "args": arguments(&model, &instance.call.action, &instance.call.args).collect::<serde_json::Map<_, _>>(),
                                 "status": status,
                             })
                         }).collect::<Vec<_>>());
@@ -627,7 +637,7 @@ fn encode_witness(model: &idealis_model::Model, trace: idealis_model::reference:
     let mut encoded = serde_json::json!({
         "config": relations(model, trace.config),
         "initial": relations(model, trace.initial),
-        "commands": trace.commands.iter().map(|step| command(&step.action, &step.args)).collect::<Vec<_>>(),
+        "commands": trace.commands.iter().map(|step| command(model, &step.action, &step.args)).collect::<Vec<_>>(),
         "finalState": relations(model, trace.final_state),
     });
     if let Some(events) = trace.events {
@@ -869,7 +879,7 @@ pub fn conform(model: &idealis_model::Model, driver: &mut dyn Driver, budget: Bu
             while let Some((state, path)) = queue.pop_front() {
                 report.states += 1;
                 for step in machine.steps(&configuration, &state) {
-                    let cmd = command(&step.action, &step.args);
+                    let cmd = command(model, &step.action, &step.args);
                     run.replay(&config, &path)?;
                     run.spend()?;
                     let (accepted, actual) = run.driver.apply(&cmd).map_err(Stop::Driver)?;

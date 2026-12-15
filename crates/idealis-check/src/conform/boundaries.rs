@@ -7,12 +7,17 @@ use std::collections::{BTreeMap, BTreeSet, VecDeque};
 type Actions = BTreeMap<String, (Value, Step)>;
 type Witnesses = BTreeMap<(String, &'static str), Value>;
 
-fn actions(machine: &Machine<'_>, config: &Snapshot, state: &Snapshot) -> Actions {
+fn actions(
+    model: &idealis_model::Model,
+    machine: &Machine<'_>,
+    config: &Snapshot,
+    state: &Snapshot,
+) -> Actions {
     machine
         .steps(config, state)
         .into_iter()
         .map(|step| {
-            let input = command(&step.action, &step.args);
+            let input = command(model, &step.action, &step.args);
             (input.to_string(), (input, step))
         })
         .collect()
@@ -115,7 +120,7 @@ pub fn boundary_cases(model: &idealis_model::Model, max_states: usize) -> Result
             .collect();
         let mut witnesses = Witnesses::new();
         while let Some((state, prefix)) = queue.pop_front() {
-            let current = actions(&machine, &config, &state);
+            let current = actions(model, &machine, &config, &state);
             for pair @ (input, step) in current.values() {
                 let at = At {
                     state: &state,
@@ -138,8 +143,8 @@ pub fn boundary_cases(model: &idealis_model::Model, max_states: usize) -> Result
                     left_prefix.push(input.clone());
                     let mut right_prefix = prefix.clone();
                     right_prefix.push(other.0.clone());
-                    let right_actions = actions(&machine, &config, right);
-                    for (key, later) in actions(&machine, &config, left) {
+                    let right_actions = actions(model, &machine, &config, right);
+                    for (key, later) in actions(model, &machine, &config, left) {
                         if let Some(alternative) = right_actions.get(&key) {
                             record(
                                 &mut witnesses,
@@ -166,7 +171,7 @@ pub fn boundary_cases(model: &idealis_model::Model, max_states: usize) -> Result
                 };
                 let mut path = prefix.clone();
                 path.push(input.clone());
-                let following = actions(&machine, &config, next);
+                let following = actions(model, &machine, &config, next);
                 for (key, other) in &following {
                     if !witnesses.contains_key(&(other.1.action.clone(), "transition"))
                         && let Some(pair) = current.get(key)

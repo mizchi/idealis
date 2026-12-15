@@ -81,6 +81,7 @@
 
 - [x] Rust の生成器は予約語の識別子をエスケープし、JSON の名前をモデルと一致させる。[回帰試験](../idealis-check/tests/portable_syntax.rs)
 - [x] 実装のためのbindings（`bindings`、0102）: JSONの形（atomは名前、Boolはboolean、recordはobject、二項関係は定義域のatomを鍵にしたobject）、JSON Schema（draft 2020-12）、Rustのtraitと型、TypeScriptの型とJSON Linesのdriver、Goのinterfaceと厳密なdecoder・`Serve`（0104、出力はgofmtの書式）、MoonBitのtraitと厳密なdecoder・`Server::handle`（0105、targetに依存しない）。参照評価器を1歩ずつ進める`reference::Machine`。 コマンド JSON では `kind` 引数を `$kind` に写し、操作タグの `kind` と区別する。[契約](src/bindings.rs)。
+- [x] 構成が内部の名前に置き換えた引数（#227）は、Schema・Rust・TypeScript・Go・MoonBit の束縛で書いた名前のフィールドと引数になる。生成した Rust の `conformance` は結合したソースを読んだモデルに書いた名前を戻し、同じ鍵のコマンドで照合する。[構成の試験](../idealis-check/tests/composition.rs)
 
 - [x] `validate`（0108）: parserを通らない構文木（核のIRのJSONなど）を、parserと同じ型検査と大きさの上限で検査する。Boolは名前が現れたときに足す。
 

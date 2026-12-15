@@ -93,6 +93,16 @@ impl CheckedModel {
         self.0
     }
 
+    /// The model with the written names of renamed parameters (#227), which
+    /// only outputs read.
+    pub fn with_written_parameters(
+        mut self,
+        written: std::collections::BTreeMap<String, std::collections::BTreeMap<String, String>>,
+    ) -> CheckedModel {
+        self.0.written_parameters = written;
+        self
+    }
+
     /// One check configuration of the model (plan 0166). The parser checked
     /// each config's pins in its scope, so the lowered model stays checked.
     pub fn configured(&self, name: &str) -> Option<CheckedModel> {

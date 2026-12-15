@@ -457,25 +457,325 @@ fn a_quantifier_of_a_component_may_have_the_name_of_a_named_member() {
     assert_eq!(verdicts(&path), verdicts(&fixture("system.ideal")));
 }
 
-/// A parameter is part of what a composition's users read and bind to (traces,
-/// `explain`, witnesses, IR, generated bindings), so it keeps the name it is
-/// written with. One that clashes with a declaration of the composition is
-/// an error at the parameter, not a renamed parameter (review of #291).
+const COUNTER: &str = "import { Request } from \"./types.ideal\"
+
+export model Counter {
+  port write out: Request -> lone Nat
+  var n: one Nat
+  init { n = 0 }
+
+  export behavior bump(r: Request) {
+    guard { no r.out }
+    update {
+      n = n + 2
+      out = out ++ r -> n
+    }
+  }
+}
+";
+
+const COUNTERS: &str = "model Sys
+import { Request } from \"./types.ideal\"
+import { Counter } from \"./counter.ideal\"
+
+var r: one Nat
+var o: Request -> lone Nat
+var p: Request -> lone Nat
+init { r = 0, no o, no p }
+
+instance a = Counter
+instance b = Counter
+connect a.out <- o
+connect b.out <- p
+
+reachable Bumped { some o }
+invariant Small { a.n <= 3 }
+scope Int = 0..3, steps = 4
+";
+
+/// Two instances of `Counter` whose parameter `r` is also a state of the
+/// composition, and the same model linked by hand.
+fn counters(name: &str) -> PathBuf {
+    files(
+        name,
+        &[
+            ("types.ideal", "export enum Request = R1 | R2\n"),
+            ("counter.ideal", COUNTER),
+            ("system.ideal", COUNTERS),
+            (
+                "flat.ideal",
+                "model Sys
+enum Request = R1 | R2
+var r: one Nat
+var o: Request -> lone Nat
+var p: Request -> lone Nat
+init { r = 0, no o, no p }
+var a_n: one Nat
+init { a_n = 0 }
+behavior a_bump(a_r: Request) {
+  guard { no a_r.o }
+  update {
+    a_n = a_n + 2
+    o = o ++ a_r -> a_n
+  }
+}
+var b_n: one Nat
+init { b_n = 0 }
+behavior b_bump(b_r: Request) {
+  guard { no b_r.p }
+  update {
+    b_n = b_n + 2
+    p = p ++ b_r -> b_n
+  }
+}
+reachable Bumped { some o }
+invariant Small { a_n <= 3 }
+scope Int = 0..3, steps = 4
+",
+            ),
+        ],
+    )
+}
+
+/// A component's parameter may have the name of a declaration of the
+/// composition: the composition checks like the model linked by hand
+/// (issue #227, review of #291).
 #[test]
-fn a_parameter_that_clashes_with_the_composition_is_an_error_at_the_parameter() {
+fn a_parameter_of_a_component_may_have_a_name_of_the_composition() {
+    let directory = counters("parameter-verdicts");
+    assert_eq!(
+        all_checkers(&directory.join("system.ideal")),
+        all_checkers(&directory.join("flat.ideal"))
+    );
     let system = std::fs::read_to_string(fixture("system.ideal")).unwrap();
-    let path = variants(&[("system.ideal", &system, &system.replace("eastReceipt", "r"))]);
-    let message = error(&path);
-    assert!(
-        message.contains(
-            "delivery.ideal:9:16: parameter r of Delivery has the name of a declaration of the composition; rename one"
+    let flat = std::fs::read_to_string(fixture("flat.ideal")).unwrap();
+    let path = variants(&[
+        ("system.ideal", &system, &system.replace("eastReceipt", "r")),
+        (
+            "flat.ideal",
+            &flat,
+            &flat
+                .replace(
+                    "eastDelivery_see(r: Request)",
+                    "eastDelivery_see(eastDelivery_r: Request)",
+                )
+                .replace(
+                    "guard { some r.eastReceipt, r not in eastDelivery_seen }",
+                    "guard { some eastDelivery_r.r, eastDelivery_r not in eastDelivery_seen }",
+                )
+                .replace(
+                    "eastDelivery_seen = eastDelivery_seen + r }",
+                    "eastDelivery_seen = eastDelivery_seen + eastDelivery_r }",
+                )
+                .replace("all r: Request", "all east_r: Request")
+                .replace(
+                    "some r.eastReceipt implies r.eastReceipt",
+                    "some east_r.r implies east_r.r",
+                )
+                .replace(
+                    "r in eastDelivery_seen implies some r.eastReceipt",
+                    "east_r in eastDelivery_seen implies some east_r.r",
+                )
+                .replace("eastReceipt", "r"),
         ),
-        "{message}"
+    ]);
+    let directory = Path::new(&path).parent().unwrap();
+    assert_eq!(
+        all_checkers(&directory.join("system.ideal")),
+        all_checkers(&directory.join("flat.ideal"))
     );
 }
 
-/// Declarations of the composition that do not clash leave a component's
-/// public names as written.
+/// A parameter may also have the name of a type or of an enum member that
+/// the composition declares (review of #291).
+#[test]
+fn a_parameter_of_a_component_may_have_the_name_of_a_type_or_member() {
+    let owners = "export enum Person = P1 | P2
+export enum Item = I1 | I2
+
+export model Owners {
+  var owner: Item -> lone Person
+  init { no owner }
+
+  export behavior give(i: Item, p: Person) {
+    guard { no i.owner, no owner.p }
+    update { owner = owner ++ i -> p }
+  }
+
+  reachable TwoGiven { #owner = 2 }
+  reachable EveryoneOwns { all p: Person | some owner.p }
+}
+";
+    let flat = "model Sys
+enum Person = P1 | P2
+enum Item = I1 | I2
+DECLARATION
+var a_owner: Item -> lone Person
+init { no a_owner }
+behavior a_give(i: Item, a_p: Person) {
+  guard { no i.a_owner, no a_owner.a_p }
+  update { a_owner = a_owner ++ i -> a_p }
+}
+reachable a_TwoGiven { #a_owner = 2 }
+reachable a_EveryoneOwns { all a_p: Person | some a_owner.a_p }
+scope steps = 3
+";
+    for (name, declaration, import) in [
+        ("state", "var p: one Person\ninit { p = P1 }", ""),
+        (
+            "type",
+            "type p = Person\nvar seen: set p\ninit { no seen }",
+            "",
+        ),
+        (
+            "member",
+            "var l: one Letter\ninit { l = p }",
+            "import { Letter } from \"./letters.ideal\"\n",
+        ),
+    ] {
+        let directory = files(
+            &format!("parameter-{name}"),
+            &[
+                ("comp.ideal", owners),
+                ("letters.ideal", "export enum Letter = p | q\n"),
+                (
+                    "system.ideal",
+                    &format!(
+                        "model Sys\nimport {{ Person, Item, Owners }} from \"./comp.ideal\"\n{import}{declaration}\ninstance a = Owners\nscope steps = 3\n"
+                    ),
+                ),
+                (
+                    "flat.ideal",
+                    &flat.replace(
+                        "DECLARATION",
+                        &if import.is_empty() {
+                            declaration.to_owned()
+                        } else {
+                            format!("enum Letter = p | q\n{declaration}")
+                        },
+                    ),
+                ),
+            ],
+        );
+        let system = directory.join("system.ideal");
+        assert_eq!(
+            all_checkers(&system),
+            all_checkers(&directory.join("flat.ideal")),
+            "{name}"
+        );
+        let (_, witness, stderr) = run(&["witness", system.to_str().unwrap(), "a_TwoGiven"]);
+        let witness: serde_json::Value =
+            serde_json::from_str(&witness).unwrap_or_else(|_| panic!("{name}: {stderr}"));
+        assert_eq!(
+            witness["trace"]["commands"][0],
+            serde_json::json!({"kind": "a_give", "i": "I1", "p": "P1"}),
+            "{name}"
+        );
+    }
+}
+
+/// What users read and bind to shows a renamed parameter under the name its
+/// component writes: `explain`, witnesses, generated bindings, the IR and
+/// validation requests (review of #291).
+#[test]
+fn a_renamed_parameter_keeps_its_written_name_in_every_output() {
+    let directory = counters("parameter-outputs");
+    let system = directory.join("system.ideal");
+    let system = system.to_str().unwrap();
+    let output = |args: &[&str]| {
+        let (code, stdout, stderr) = run(args);
+        assert!(code.is_some(), "{stderr}");
+        stdout + &stderr
+    };
+    let explained = output(&["explain", system]);
+    assert!(
+        explained.contains("path from the initial state: a.bump(r = R1) -> a.bump(r = R2)"),
+        "{explained}"
+    );
+    let json: serde_json::Value =
+        serde_json::from_str(&output(&["explain", system, "--format", "json"])).unwrap();
+    assert_eq!(
+        json[0]["subject"]["arguments"],
+        serde_json::json!([["r", "R2"]])
+    );
+    assert_eq!(
+        json[0]["trace"][0]["arguments"],
+        serde_json::json!([["r", "R1"]])
+    );
+    let witness: serde_json::Value =
+        serde_json::from_str(&output(&["witness", system, "Bumped"])).unwrap();
+    assert_eq!(
+        witness["trace"]["commands"][0],
+        serde_json::json!({"kind": "a_bump", "r": "R1"})
+    );
+    let typescript = output(&["generate", system, "typescript", "--public"]);
+    assert!(
+        typescript.contains("{ readonly kind: \"a_bump\"; readonly r: Request }"),
+        "{typescript}"
+    );
+    for target in ["rust", "go", "moonbit", "schema"] {
+        let generated = output(&["generate", system, target, "--public"]);
+        assert!(!generated.contains("a_r"), "{target}: {generated}");
+    }
+    let ir: serde_json::Value = serde_json::from_str(&output(&["generate", system, "ir"])).unwrap();
+    let bump = ir["actions"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|action| action["name"] == "a_bump")
+        .unwrap();
+    assert_eq!(
+        bump["params"],
+        serde_json::json!([{"name": "a_r", "sort": "Request", "written": "r"}])
+    );
+    let request = directory.join("request.json");
+    std::fs::write(
+        &request,
+        r#"{"config": {}, "initial": {"r": 0, "o": {"R1": null, "R2": null}, "p": {"R1": null, "R2": null}, "a_n": 0, "b_n": 0}, "command": {"kind": "a_bump", "r": "R1"}}"#,
+    )
+    .unwrap();
+    let validated = output(&["validate", system, request.to_str().unwrap()]);
+    assert!(validated.contains("\"a_n\":2"), "{validated}");
+}
+
+/// The IR of a composition keeps the written names of renamed parameters,
+/// and checking it gives what checking the composition gives.
+#[test]
+fn the_ir_of_a_composition_round_trips_written_parameters() {
+    let directory = counters("parameter-ir");
+    let system = directory.join("system.ideal");
+    let (code, ir, stderr) = run(&["generate", system.to_str().unwrap(), "ir"]);
+    assert_eq!(code, Some(0), "{stderr}");
+    let path = directory.join("system.ir.json");
+    std::fs::write(&path, &ir).unwrap();
+    assert_eq!(all_checkers(&path), all_checkers(&system));
+    let witness = |path: &Path| run(&["witness", path.to_str().unwrap(), "Bumped"]).1;
+    assert!(
+        witness(&path).contains("\"r\": \"R1\""),
+        "{}",
+        witness(&path)
+    );
+    assert_eq!(witness(&path), witness(&system));
+    let request = directory.join("request.json");
+    std::fs::write(
+        &request,
+        r#"{"config": {}, "initial": {"r": 0, "o": {"R1": null, "R2": null}, "p": {"R1": null, "R2": null}, "a_n": 0, "b_n": 0}, "command": {"kind": "a_bump", "r": "R1"}}"#,
+    )
+    .unwrap();
+    let validate = |path: &Path| {
+        run(&[
+            "validate",
+            path.to_str().unwrap(),
+            request.to_str().unwrap(),
+        ])
+    };
+    assert_eq!(validate(&path).0, Some(0), "{}", validate(&path).2);
+    assert_eq!(validate(&path), validate(&system));
+}
+
+/// A declaration of the composition leaves a component's public bindings as
+/// they were, also when it renames a parameter internally. A new state is
+/// part of `State`, so its own three lines are the only difference.
 #[test]
 fn an_unrelated_declaration_does_not_change_public_names() {
     let public = |path: &str| {
@@ -483,21 +783,33 @@ fn an_unrelated_declaration_does_not_change_public_names() {
         assert_eq!(code, Some(0), "{stderr}");
         stdout
     };
-    let path = variant(
-        "system.ideal",
-        "invariant HeadBounded",
-        "var unrelated: one Nat\ninit { unrelated = 0 }\ninvariant HeadBounded",
-    );
     let before = public(&fixture("system.ideal"));
-    let after = public(&path);
     assert!(before.contains("readonly request: Request"), "{before}");
-    let actions = |text: &str| {
-        text.lines()
-            .filter(|line| line.contains("kind:"))
-            .map(str::to_owned)
-            .collect::<Vec<_>>()
-    };
-    assert_eq!(actions(&before), actions(&after));
+    for declaration in ["unrelated", "request"] {
+        let path = variant(
+            "system.ideal",
+            "invariant HeadBounded",
+            &format!(
+                "var {declaration}: one Nat\ninit {{ {declaration} = 0 }}\ninvariant HeadBounded"
+            ),
+        );
+        let own = [
+            format!("  readonly {declaration}: Nat;"),
+            format!("    {declaration}: from_Nat(o.{declaration}),"),
+            format!("    {declaration}: to_Nat(x.{declaration}),"),
+        ];
+        let after = public(&path);
+        let rest: String = after
+            .split_inclusive('\n')
+            .filter(|line| !own.iter().any(|own| line.trim_end() == own))
+            .collect();
+        assert_eq!(
+            after.lines().count(),
+            before.lines().count() + 3,
+            "{declaration}"
+        );
+        assert_eq!(rest, before, "{declaration}");
+    }
 }
 
 #[test]

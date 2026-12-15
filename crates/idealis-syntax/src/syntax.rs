@@ -496,8 +496,21 @@ pub struct Model {
     /// Members that several enums declare, with each enum's internal name
     /// (plan 0166), so predicates checked later resolve them like the source.
     pub shared_members: BTreeMap<String, Vec<(String, String)>>,
+    /// Parameters that a composition renamed to keep them apart from its
+    /// own declarations (#227): by action or property, the lowered name and
+    /// the name the component writes. Only outputs read it; checking and
+    /// evaluation use the lowered name.
+    pub written_parameters: BTreeMap<String, BTreeMap<String, String>>,
 }
 impl Model {
+    /// The name the source writes for `parameter` of the action or
+    /// property `declaration`.
+    pub fn written_parameter<'a>(&'a self, declaration: &str, parameter: &'a str) -> &'a str {
+        self.written_parameters
+            .get(declaration)
+            .and_then(|parameters| parameters.get(parameter))
+            .map_or(parameter, String::as_str)
+    }
     /// Whether a value can be evaluated before any relation is bound: the
     /// values that `fact`, `init` and `config` pins fix without enumerating
     /// candidates. `bound` names a quantified variable, which is not closed.
@@ -1710,6 +1723,7 @@ impl Parser {
             configs: Vec::new(),
             shared_members: BTreeMap::new(),
             sig_members: BTreeMap::new(),
+            written_parameters: BTreeMap::new(),
         };
         let mut scoped = false;
         let mut open_rule: Option<specification::OpenRule> = None;

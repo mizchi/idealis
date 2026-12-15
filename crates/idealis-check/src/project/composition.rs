@@ -19,6 +19,9 @@ pub(super) struct Edited {
     pub instance: Option<Instance>,
     pub ports: BTreeMap<String, Contract>,
     pub contract: Option<BehaviorContract>,
+    /// Parameters renamed into the instance's namespace, as `(declaration,
+    /// parameter)` lowered names with the parameter's written name.
+    pub written_parameters: Vec<(String, String, String)>,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -901,15 +904,11 @@ impl Composition {
     /// #227): `all`/`some` variables, `select`/`sum` variables and `let`
     /// names. The flattened model puts the composition's declarations next
     /// to the component's, and the parser refuses a binder that shadows one,
-    /// so these take the instance's prefix. A parameter that clashes is an
-    /// error instead: traces, `explain`, witnesses, IR and generated
-    /// bindings show parameters, and the IR's reader refuses a parameter
-    /// that shadows a declaration, so it cannot be renamed back there.
-    fn clashing_binders(
-        &self,
-        model: &str,
-        component: &Component,
-    ) -> Result<BTreeSet<usize>, String> {
+    /// so these take the instance's prefix, parameters included. Also
+    /// returns each renamed parameter as `(declaration, parameter)` as the
+    /// component writes them: every output shows the written name of a
+    /// parameter (review of #291).
+    fn clashing_binders(&self, component: &Component) -> (BTreeSet<usize>, Vec<(String, String)>) {
         let tokens = &self.files[component.file].tokens;
         let text = |i: usize| tokens.get(i).map_or("", |token| token.text.as_str());
         let name = |i: usize| tokens.get(i).is_some_and(|token| token.kind == Kind::Name);
@@ -921,7 +920,8 @@ impl Composition {
         let mut binders = BTreeSet::new();
         // Where each statement of the component starts.
         let mut statements = vec![first];
-        for (index, token) in tokens.iter().enumerate().take(end).skip(first) {
+        let mut parameters = Vec::new();
+        for index in first..end {
             let word = text(index);
             if brackets.is_empty()
                 && index > first
@@ -966,13 +966,15 @@ impl Composition {
             // A declaration's own parentheses: `behavior b(x: T)`, not
             // `select(x: T | …)` inside a block.
             if in_parentheses && brackets.len() == 1 {
-                return Err(self.error(
-                    component.file,
-                    token.span.start,
-                    format!(
-                        "parameter {word} of {model} has the name of a declaration of the composition; rename one"
-                    ),
-                ));
+                let start = *statements.last().expect("the body's first statement");
+                let mut declaration = start + 1;
+                if text(start) == "eventually" && text(declaration) == "always" {
+                    declaration += 1;
+                }
+                if text(declaration) == "#" {
+                    declaration += 1;
+                }
+                parameters.push((text(declaration).to_owned(), word.to_owned()));
             }
             binders.insert(index);
         }
@@ -987,7 +989,7 @@ impl Composition {
                     || (tokens[index].text == tokens[binder].text && text(index + 1) != ":")
             }));
         }
-        Ok(renamed)
+        (renamed, parameters)
     }
 
     /// Whether only spaces precede `at` on its line.
@@ -1075,7 +1077,7 @@ impl Composition {
             .map(|(range, _)| range.clone())
             .collect();
         let tokens = &file.tokens;
-        let bound = self.clashing_binders(&model.1, component)?;
+        let (bound, parameters) = self.clashing_binders(component);
         for (index, token) in tokens.iter().enumerate() {
             if token.kind != Kind::Name
                 || token.span.start < component.body.start
@@ -1149,6 +1151,16 @@ impl Composition {
             instance: Some(instance),
             ports,
             contract: component.has_contract.then(|| component.contract.clone()),
+            written_parameters: parameters
+                .into_iter()
+                .map(|(declaration, parameter)| {
+                    (
+                        format!("{namespace}_{declaration}"),
+                        format!("{namespace}_{parameter}"),
+                        parameter,
+                    )
+                })
+                .collect(),
         }))
     }
 }
@@ -1372,6 +1384,7 @@ pub(super) fn lower(path: &Path, text: &str) -> Result<Option<Project>, String> 
             instance: None,
             ports: BTreeMap::new(),
             contract: None,
+            written_parameters: Vec::new(),
         }));
     }
     for instance in &composition.instances {
