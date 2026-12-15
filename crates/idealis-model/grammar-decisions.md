@@ -4,6 +4,20 @@
 
 [設計と評価](design.md)に、変更ごとのゴールと意味の証拠を採用判断につなげる規則を記載する。
 
+## SAT の反例の深さと経路（#300）
+
+構文は変えない。答えの意味の判断なので、#284 の項目の続きとしてここに記録する。
+
+困っていた点: SAT の `violated`・`reachable` には深さも経路もなかった。照合の試験（#286）は SAT の反例の深さを `steps` や他の検査器の深さと比べられず、`checker-verify` と同じ検証で再生もできなかった。Alloy の lowering は各手を「どれかの操作か足踏み」の選言で書くので、インスタンスはどの操作が手を作ったかを持たない。
+
+判断: インスタンスの各手を、参照評価器の手（操作と引数の組）のうち次の状態が一致するものと照合して読み戻す。変数が変わらない手は経路から除く（参照評価器に足踏みはなく、状態にとどまるのに操作は要らない）。性質が初めて破れる（満たされる）状態で経路を切り、その操作の数を `depth` にする。`transition` は性質を破る操作を、`Declarations` は宣言を破る操作を最後の手に選ぶ。読み戻せない手は `trace.undecoded` に手の番号と理由を書き、空の経路を返さない。Alloy の反例は最短とは限らないので、`depth` は SAT 自身の反例の深さとし、照合の試験では「`steps` 以下で、complete の最短の深さ以上」を規則にした。complete の深さとの一致を求める案は、正しい反例でも違反になるので採らなかった。最短の深さを `steps` を減らした再探索で求める案は、SAT の呼び出しが深さの数だけ増えるので採らなかった。
+
+確認した結果: [回帰試験](../idealis-check/tests/sat_trace.rs) で、k = 1..3 の深さ k の不変条件・到達・遷移について SAT の深さが参照評価器の深さ k と一致し、経路が検証で再生できる。名前付きの個体と無名の個体を引数に取る操作、2引数の操作と `Declarations`、合成のモデルでも再生できる。照合の試験では SAT の反例がコーパスで148件、乱数モデル300件で216件あり、すべて再生でき、深さの規則の違反はなかった。合成で部品の名前を書いたとおりに戻す #291 はまだ取り込まれていないので、合成の操作名は他の検査器と同じ平坦化した名前のまま。
+
+レビュー（#302）で見つかった問題: 経路を読み戻すと、`transition` の性質で SAT の反例の深さが `steps + 1` になる場合があった。Alloy の trace は lasso で、`check { always { … } }` は最後の状態から循環の先頭へ戻る手でも遷移の性質を判定する。その手は `steps` 回の遷移に含まれないので、`steps` 以内に違反がないモデルで SAT が `violated`（`bounded`）と答えていた。`cur` が A→B→C→A と巡り C→A を禁じるモデル（違反は深さ3）では、変更前の main で `steps = 2` の SAT の答えが `violated`（`bounded`、`steps: 2`）だった。引数つきの `transition … on` でも、`steps = 1` で同じく `violated` だった。この分岐で深さを付けると、これらの答えは `witness depth lies outside the declared coverage` の `error` になった。
+
+判断: 遷移の性質の各手を pred `t_名前` にして、`always` の代わりに `t and after { t and after { … } }` と `steps` 回だけ入れ子にする。位置0から `steps - 1` の手だけを判定するので、循環へ戻る手は判定しない。不変条件・到達・`Declarations` は状態を判定するので、lasso の状態はすべて `steps` 以内にあり、変えない。`steps` 回で終わる経路は最後の状態の足踏みで lasso に延ばせるので、`steps` 以内の違反は従来どおり見つかる。過去の演算子（`before` を `steps` 回重ねて位置を数える）案は、ralloy が過去の演算子の入れ子の深さだけ周回を展開するので採らなかった。式を `steps` 回書き写す案は、ralloy の1式512トークンの上限に掛かるので pred にした。Alloy 6 の `after` は最後の状態でだけ循環の先頭へ進むので、位置 `steps - 1` までの `after` は lasso の閉じ方に依らない。ralloy の `after` は `crates/ralloy/tests/alloy/temporal.json`（Alloy 6.2.0 の記録）で照合済み。`fixtures/rmodel` の corpus に `transition` はないので、`.als` と `oracle.json` は変わらない。
+
 ## `scope steps` は遷移の数（#284）
 
 困っていた点: `scope W = 3, steps = 2` のモデルで、2回目の操作の後に破れる不変条件に、SAT が `holds`（`bounded`、`steps: 2`）を返した。参照評価器・explicit・rprob は同じ違反を深さ2で返す。SAT は `steps` をそのまま Alloy の `N steps` に渡していたが、Alloy 6 の `N steps` は初期状態を含む状態の数なので、SAT が調べていたのは1回の遷移までだった。`bounded` の答えが主張する範囲の内側の違反を見落としていた。
@@ -2631,7 +2645,7 @@ TLA+ では `CONSTANTS Handlers` の大きさを cfg ごとに変え、トレー
 構成に `checks { 性質, … }` を書けるようにした。
 
 - 既定: `checks` のない構成は、これまでどおりすべての性質を検査する。
-- 選択: `checks` のある構成は、挙げた性質だけを検査する。ほかの性質は、選択に応じた各検査器（`auto` なら1つ、`all` なら答えられるすべて、名前を指定すればその検査器）が `verdict: "skipped"`、`detail: "not selected by config 名前"`、`coverage: {"kind": "none"}` を返す。検査器は何も実行しない。答えられない検査器は、選ぶ構成と同じく `unsupported` に残る。答えられる検査器が一つもない問い（`--checker sat` の時相の性質など）は、`checks` のないモデルと同じく `no checker answers X` の誤り（終了コード2）で、`X is also not selected by config 名前` を書き添える。最初の版は答えられない検査器も `skipped` にしていたため、同じ指定が選ぶ構成では終了コード2、選ばない構成では3になり、`unsupported` の一覧も消えていた。
+- 選択: `checks` のある構成は、挙げた性質だけを検査する。ほかの性質は、選択に応じた各検査器（`auto` なら1つ、`all` なら答えられるすべて、名前を指定すればその検査器）が `verdict: "skipped"`、`detail: "not selected by config 名前"`、`coverage: {"kind": "none"}` を返す。検査器は何も実行しない。答えられない検査器は、選ぶ構成と同じく `unsupported` に残る。答えられる検査器が一つもない問い（`--checker sat` の時相の性質など）を `--question X` で明示すると、`checks` のないモデルと同じく `no checker answers X` の誤り（終了コード2）で、`X is also not selected by config 名前` を書き添える。`--question` のない実行では、そのような選ばない問いは実行を失敗させない（#304 の見直し）。答えのない報告（`answers` が空、`unsupported` に答えられない検査器）を出し、標準エラーに `構成: X: not checked: not selected by config 名前` を書き、終了コードは検査する性質だけで決まる。検査しない性質のために、検査する性質の答えまで失われていたため。最初の版は答えられない検査器も `skipped` にしていたため、同じ指定が選ぶ構成では終了コード2、選ばない構成では3になり、`unsupported` の一覧も消えていた。
 - `skipped` は判定ではない。確定した判定・合格・失敗のどれにも数えず、二つの答えの食い違いにもならない。選ばない性質には期待がなく（`Model::expected` が `None`）、終了コードの判定と `validate` の制約から外れる。モデル全体の `expect`（性質に書いたもの）は、選ばない構成では取り除く。
 - 区切り: `checks { … }` はほかの項目（固定・`scope`）とコンマで区切る（`separate checks { … } from the other items with a comma`）。固定の前にも `scope` の後にも書ける。
 - 書ける名前: `invariant`・`reachable`・`transition`・`deadlock`・時相の性質。部品の性質はインスタンスを通して `east.Inv` と書く（構成のモデルが `east_Inv` に書き換える）。存在しない名前、同じ名前の重複、空の `checks {}` は誤り。`Declarations` はすべての構成で検査するので、書くと誤りにする。`when … includes` の選択肢（#275）が作る操作の名前（`step_up` など）は性質ではないので、書くと `unknown property`。`deadlock` コマンドの `--unless` で与える問いは性質ではないので、`checks` の影響を受けない。
@@ -2647,6 +2661,32 @@ TLA+ では `CONSTANTS Handlers` の大きさを cfg ごとに変え、トレー
 `skipped` を新しい判定の値にした。`unknown` にする案は採らなかった。`unknown` は探索が終わらなかったことを表し、検査を試みていない問いと区別できない。答えを省く案も採らなかった。省くと「この構成では検査しない」ことが出力に残らず、検査器ごとの行を構成の間で比べられない。`coverage` には `none` を加えた。検査器の宣言した `complete` を付けると、検査していない答えが完全な探索の結果に見える。
 
 `fixtures/configs/selected-checks.ideal` の構成 `naive` は `NoOverDelivery` を `expect violated` にする代わりに選ばず、`BoundedOverDelivery`・`Delivered`・`CountsOne` だけを検査する。`checks` を消したモデルと比べ、選んだ性質の答え（判定・深さ・網羅度）は検査器ごとに一致する。[回帰試験](../idealis-check/tests/config_checks.rs)
+
+### 既定では検査しない性質（#304）
+
+#283 の `checks` は検査する性質を挙げる。一つの構成でだけ検査したい性質があると、ほかのすべての構成に残りの性質を並べることになる。性質を一つ足すたびにすべての一覧を直し、実際のモデルでは同じ一覧を4つの構成に書いていた。
+
+性質に `unchecked` を付けられるようにした（`unchecked invariant Note { x = 0 }`）。
+
+- 検査する場所: `unchecked` の性質は、`checks { … }` がその性質を挙げる構成だけが検査する。
+- それ以外: 構成のない実行、`checks` のない構成、挙げない `checks` の構成では、#283 の選ばない性質と同じく `skipped` を返し、性質の `expect` を使わない。理由（`detail`）は `checks` のある構成では #283 と同じ `not selected by config 名前`、ほかでは `unchecked, and no config's checks names it`。
+- 印のない性質: これまでどおり。
+- 付けられる性質: `checks` が挙げられるすべての種類（`invariant`・`reachable`・`transition`・`eventually`（`eventually always` を含む）・`leads_to`・`deadlock`）。`rule` の中の性質にも付けられ、部品の中の性質はインスタンスを通して `checks { east.Note }` で選ぶ。
+- 誤り: 性質でない宣言や単独の `unchecked` は、印の位置で `unchecked marks a property (…), not "var"` の構文エラーにする。`checks` のない構成の `expect` が `unchecked` の性質を挙げると、#283 の選ばない性質への `expect` と同じく誤り。
+- 明示した問い: 選ぶ構成なしの `--question Note` は、#283 の選ばない問いと同じく `skipped` を返す。すべての答えが `skipped` なら `nothing was checked` と終了コード3。
+
+`unchecked` は予約語にしない。文の先頭でだけ印として読み、性質の宣言が続かなければ誤りにする（関係や操作の名前には使える）。`Model::unchecked` が印の付いた性質の集合を持ち、`Model::skipped` は選択（`Model::selection`）があればそれだけで、なければ印で決める。そのため選択や期待、`Model::asking` による対応の判定、`capabilities`・`witness`・`checker-request`、Alloy と TLA+ の下ろしは #283 の経路をそのまま使う。`Model::asking` は選択のないモデルでも検査しない性質を外すので、rprob が下ろせない `unchecked` の性質があっても、検査する性質を rprob が答える。IR は任意の `unchecked`（性質名の一覧）を持ち、読込時に存在しない性質と重複を拒否する。`unchecked` のない古い IR はすべての性質を検査する。構成のないモデルの IR は、使わない `expect` を `expectations` に書かない（読込時に検査しない性質への期待は誤りになるため）。
+
+PR #308 の見直しで次を直した。
+
+- `rule` の中: 仕様の検査（`spec-check`・`traceability`）がモデルの `rule` を読む経路は印を知らず、最初の性質に印があると `a rule holds only properties, not "unchecked"` で止まった。印を読む処理（`unchecked_marker`）と性質の始まりの判定（`property_starts`）を本体のパーサーと共有する。印の付いた性質の主張は、ほかの `skipped` と同じく `unknown`（証拠なし）になる。
+- 列挙の最後のメンバー: `enum Post = P1 | unchecked` の次の行に `invariant A` があると、メンバーが消えて `A` に印が付いた。最初の修正では、宣言を始める語でも次の宣言が続けばメンバーとして読む既存の規則に `unchecked` を従わせたが、これでは `enum Post = P1 | P2 |`（末尾の `|`）の直後の `unchecked invariant A` で `unchecked` がメンバーになり、印が黙って消えた。どちらもトークン列は同じなので、行で決める。`|` の後の `unchecked` は、同じ行に性質の宣言（`invariant`・`reachable`・`transition`・`eventually`・`leads_to`・`deadlock`）が続けば印で、列挙はそこで終わる。行がそこで終われば、次の宣言が続いてもメンバーとして読む（既存の規則）。パーサーはソースの改行の位置を持ち、トークンの位置と比べる。`scope …,`（末尾のコンマ）の後の `unchecked invariant` は性質として読む。
+- モデル全体のコマンド: `coverage`・`branches`・`dead-code`・`deadlock`・`explain` は、参照評価器でモデル全体を探索するとき検査しない性質まで評価していた。評価できない量化を持つ `unchecked` の性質があると `unknown`（終了コード3）になった。これらのコマンドは検査しない性質（#283 の選ばない性質を含む）を外したモデル（`Model::asking`）を使い、その性質を消したモデルと同じ出力になる。`deadlock --unless` が名前を挙げるデッドロックの性質は残す。
+- 答えられない検査器: `--checker reference` のように、選んだ検査器が検査しない性質に答えられないと、実行全体が `no checker answers` の誤りになり、検査する性質の答えも出なかった。`--question` のない実行では、その性質を答えのない報告にして、終了コードを検査する性質だけで決める（#283 の選択にも同じく適用した）。
+
+ほかに三つの案を比べた。モデル全体の既定の `checks` を書く案は、既定を上書きする構成と既定に従う構成の区別が要り、性質を足すときに既定の一覧を直す手間は残る。構成ごとに外す性質（`skips { … }`）を書く案は、外す性質が一つでも、それを検査しないすべての構成に書く。構成が別の構成を継承する案は、#283 の選択を継承の規則で合成する仕組みが要り、性質の宣言を見ても検査される構成が分からない。印は性質の宣言の横に書けて、ほかの構成を直さずに済むので、印を採った。
+
+`fixtures/configs/unchecked.ideal` は #304 のモデルから構成の `checks` を消し、`Note` に印を付けて、構成 `note` だけが `Note` を検査する。構成 `a`・`b`・`c` の答えは `Note` を消したモデルと、`note` の答えは印を消したモデルと、`--checker all` で検査器ごとに一致する。[回帰試験](../idealis-check/tests/unchecked.rs) · [構文の試験](../idealis-syntax/tests/unchecked.rs)
 
 ## モデルソースの説明
 

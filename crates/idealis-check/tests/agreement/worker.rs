@@ -109,6 +109,10 @@ fn reply(answer: &Answer) -> Reply {
         },
         depth: answer.depth,
         detail: answer.detail.clone(),
+        trace: answer
+            .trace
+            .as_ref()
+            .map(|trace| serde_json::to_value(trace).expect("serializable trace")),
     }
 }
 
@@ -119,6 +123,7 @@ fn non_answer(checker: &str, verdict: Verdict, detail: String) -> Reply {
         coverage: Cover::None,
         depth: None,
         detail: Some(detail),
+        trace: None,
     }
 }
 
@@ -154,15 +159,21 @@ pub fn answers(model: &idealis_model::Model, question: &str) -> Vec<Reply> {
 
 /// The trace a checker can give for its witness, from the existing
 /// `witness` paths: the reference search and rprob for state questions,
-/// explicit's lasso and rprob for temporal ones.
+/// explicit's lasso and rprob for temporal ones. SAT's answer carries its
+/// own path (issue #300); one it could not decode fails the replay.
 fn trace(
     model: &idealis_model::Model,
     question: &str,
     temporal: bool,
-    checker: &str,
+    answer: &Reply,
 ) -> Option<Result<Value, String>> {
     use idealis_check::conform;
     let budget = idealis_model::reference::SearchBudget::for_states(BUDGET.states);
+    let checker = answer.checker.as_str();
+    if checker == "sat" {
+        let verdict = serde_json::to_value(answer.verdict).unwrap();
+        return Some(Ok(json!({ "verdict": verdict, "trace": answer.trace })));
+    }
     match (temporal, checker) {
         (false, "reference") => Some(conform::witness_with_budget(model, question, budget)),
         (false, "rprob") => Some(conform::rprob_witness_with_budget(model, question, budget)),
@@ -179,7 +190,7 @@ fn replay(
     answer: &Reply,
 ) -> Result<ReplayOutcome, String> {
     use ReplayOutcome::*;
-    let Some(found) = guarded(|| trace(model, question, temporal, &answer.checker))? else {
+    let Some(found) = guarded(|| trace(model, question, temporal, answer))? else {
         return Ok(Unavailable("the answer carries no trace".into()));
     };
     let payload = match found {
@@ -198,6 +209,14 @@ fn replay(
         });
     }
     let trace = &payload["trace"];
+    if answer.checker == "sat" {
+        if let Some(reason) = trace.get("undecoded") {
+            return Ok(Failed(format!("the SAT path is not decoded: {reason}")));
+        }
+        if trace.is_null() {
+            return Ok(Failed("the SAT witness carries no path".into()));
+        }
+    }
     if trace.is_null() {
         return Ok(Unavailable("the witness has no trace".into()));
     }
@@ -243,6 +262,25 @@ fn replay(
     )
 }
 
+/// A replay that breaks the `Replay` rule: one that fails, and for SAT,
+/// whose answer carries its own path, any that is not verified (issue
+/// #300). The other checkers' witnesses come from separate searches, which
+/// may stop at their own budget.
+fn replay_violation(checker: &str, outcome: &ReplayOutcome) -> Option<Violation> {
+    let detail = match outcome {
+        ReplayOutcome::Failed(reason) => reason.clone(),
+        ReplayOutcome::Unverified(reason) if checker == "sat" => format!("unverified: {reason}"),
+        ReplayOutcome::Unavailable(reason) if checker == "sat" => format!("unavailable: {reason}"),
+        _ => return None,
+    };
+    Some(Violation {
+        rule: Rule::Replay,
+        checker: checker.to_owned(),
+        other: None,
+        detail,
+    })
+}
+
 /// Every answer, replay and broken rule for one question.
 pub fn question(
     model: &idealis_model::Model,
@@ -271,14 +309,7 @@ pub fn question(
                 ReplayOutcome::Failed(format!("panic: {message}"))
             }
         };
-        if let ReplayOutcome::Failed(reason) = &outcome {
-            violations.push(Violation {
-                rule: Rule::Replay,
-                checker: answer.checker.clone(),
-                other: None,
-                detail: reason.clone(),
-            });
-        }
+        violations.extend(replay_violation(&answer.checker, &outcome));
         replays.push(Replay {
             checker: answer.checker.clone(),
             outcome,
@@ -318,4 +349,28 @@ pub fn corpus_models(path: &str) -> Result<Vec<(String, idealis_model::Model)>, 
         }
     }
     Ok(models)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_sat_witness_that_is_not_verified_is_a_replay_violation() {
+        // SUPPORT.md: SAT's own path must replay (issue #300).
+        for outcome in [
+            ReplayOutcome::Unverified("work".into()),
+            ReplayOutcome::Unavailable("request: no question".into()),
+            ReplayOutcome::Failed("guard is false".into()),
+        ] {
+            let found = replay_violation("sat", &outcome);
+            assert_eq!(found.map(|v| v.rule), Some(Rule::Replay), "{outcome:?}");
+        }
+        assert!(replay_violation("sat", &ReplayOutcome::Verified).is_none());
+        // The other checkers' witness searches may stop at their budget.
+        assert!(replay_violation("rprob", &ReplayOutcome::Unverified("work".into())).is_none());
+        assert!(
+            replay_violation("explicit", &ReplayOutcome::Unavailable("no trace".into())).is_none()
+        );
+    }
 }

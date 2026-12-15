@@ -34,7 +34,7 @@
 
 探索結果の `unknown` は未確定で、`bounded` は指定スコープ内の結果。通常のモデル検査で判定を扱う場合は JSON の `verdict` と `coverage` を確認する。`idealis-check --help` でコマンドと生成先を確認できる。[idealis-check の判定と診断](../idealis-check/README.md)
 
-`--checker all` を使ったときは、問いごとに `answers` と `unsupported` を確認する。たとえば注文の進行性は `idealis-check checkout.ideal --question OrderDecides --checker rprob` で検査できる。到達経路は `witness --checker rprob`、時相の反例は通常の判定でも `answers[].lasso` に出る。[経路の取り出し方](../idealis-check/README.md#witnesses-for-replay)
+`--checker all` を使ったときは、問いごとに `answers` と `unsupported` を確認する。たとえば注文の進行性は `idealis-check checkout.ideal --question OrderDecides --checker rprob` で検査できる。到達経路は `witness --checker rprob`、時相の反例は通常の判定でも `answers[].lasso` に、SAT の反例の操作列は `answers[].trace` に出る。[経路の取り出し方](../idealis-check/README.md#witnesses-for-replay)
 
 `coverage` の結果では、全体の `status` と、操作の `coverage`、分岐の `branchCoverage`、引数の `instanceCoverage` を確認する。引数一覧の上限を超えたときは `partial`、集計対象外の条件式は `excluded` に現れる。[到達性の仕様](../idealis-check/README.md#audit-reachability-across-a-model)
 
@@ -187,7 +187,20 @@ config atomic { atomic = true,  cap = 1, scope Handler = 2, Int = 0..3 }
 
 `idealis-check model.ideal` はすべての構成を検査し、JSON の各問いに `config` を付ける。期待に反する構成が1つでもあれば終了コード1で、標準エラーに `構成: 性質: expected …` を書く。`--config 名前` で1つを選ぶ。`capabilities`・`witness`・`witness-step`・`dead-code`・`generate`・`validate`・`observation-pair` は構成のあるモデルに `--config` が必要で、`generate ir --config 名前` は固定と範囲を反映した構成なしのモデルを出す（IR には構成を載せず、構成の期待は `expectations` に、`checks` は `selection` に載せる）。`validate` は期待が `holds` の不変条件と遷移の性質だけで観測した状態を制約する。`violated` を期待する性質（罠の性質）を破る状態や手順は、モデルの内側として受け付ける。`generate … rust --config 名前` の `conformance()` は選んだ構成を検査する。`generate` の `--public`・`branch-map`・`source-view`・`dictionary` は `--config` を取らず、構成のあるモデルも受け付けない。`deadlock` も `--config` を受け付ける。ほかのコマンド（`coverage`、`branches`、`explain`、`contracts`、`spec-check` など）は構成のあるモデルを受け付けない。構成を書かないモデルの JSON と終了コードは変わらない。
 
-`skipped` は判定ではない。合格にも失敗にも確定した判定にも数えず、性質の `expect` は選ばない構成では使わない（`validate` の制約にもしない）。`--question X` で X を選ばない構成は `skipped` を返し、ほかの構成の答えで終了コードが決まる。すべての答えが `skipped` なら何も検査していないので、標準エラーに `構成: 性質: not checked: not selected by config 名前` と `nothing was checked` を書いて終了コード3で終わる（`--expect` を付けても同じ）。`generate ir --config 名前` は選んだ性質を `selection`（`config` と `checks`）に載せ、IR からも同じ答えを返す。`capabilities` は選ばない問いの各検査器を `"status": "skipped"` にし、`witness` は `"verdict": "skipped"` を返す。`checker-request` は選ばない問いを拒否する。[性質を選ぶ構成の例](../../fixtures/configs/selected-checks.ideal) · [3つの構成の例](../../fixtures/configs/frequency-cap.ideal) · [構成のモデルの例](../../fixtures/configs/composition/system.ideal)
+`skipped` は判定ではない。合格にも失敗にも確定した判定にも数えず、性質の `expect` は選ばない構成では使わない（`validate` の制約にもしない）。`--question X` で X を選ばない構成は `skipped` を返し、ほかの構成の答えで終了コードが決まる。すべての答えが `skipped` なら何も検査していないので、標準エラーに `構成: 性質: not checked: not selected by config 名前` と `nothing was checked` を書いて終了コード3で終わる（`--expect` を付けても同じ）。`generate ir --config 名前` は選んだ性質を `selection`（`config` と `checks`）に載せ、IR からも同じ答えを返す。`capabilities` は選ばない問いの各検査器を `"status": "skipped"` にし、`witness` は `"verdict": "skipped"` を返す。`checker-request` は選ばない問いを拒否する。`--question` のない実行で、選んだ検査器のどれも答えられない選ばない問いは、`answers` が空で `unsupported` に検査器と理由を載せた報告になり、標準エラーに `構成: 性質: not checked: not selected by config 名前` を書いて、終了コードを決めない（`--question` で明示すると `no checker answers` の誤りで終了コード2）。[性質を選ぶ構成の例](../../fixtures/configs/selected-checks.ideal) · [3つの構成の例](../../fixtures/configs/frequency-cap.ideal) · [構成のモデルの例](../../fixtures/configs/composition/system.ideal)
+
+一つの構成でだけ検査する性質には `unchecked` を付ける（#304）。`checks` だけで書くと、その性質を検査しないすべての構成にほかの性質を並べることになり、性質を足すたびにすべての一覧を直す。
+
+```text
+invariant Small { x <= 2 }
+invariant Typed { x in 0..2 }
+unchecked invariant Note { x = 0 }
+config a    { mode = true,  scope Int = 0..2 }
+config b    { mode = false, scope Int = 0..2 }
+config note { mode = true,  scope Int = 0..2, checks { Note } } expect { Note violated }
+```
+
+`unchecked` の性質は、`checks { … }` がその性質を挙げる構成だけが検査する。構成のない実行、`checks` のない構成（上の `a`・`b`）、挙げない `checks` の構成では `skipped`（`detail` は `unchecked, and no config's checks names it`、`checks` のある構成では `not selected by config 名前`）になり、性質の `expect` を使わない。`invariant`・`reachable`・`transition`・`eventually`・`leads_to`・`deadlock` のどれにも付けられ、部品の中の性質は `checks { east.Note }` で選ぶ。印のない性質はこれまでどおり検査する。性質でない宣言に付けると印の位置で誤りになり、`checks` のない構成の `expect` が `unchecked` の性質を挙げても誤り。`--question Note` を選ぶ構成なしで実行すると、選ばない構成の問いと同じく `skipped` を返し、すべてが `skipped` なら終了コード3。IR は印を `unchecked`（性質名の一覧）に載せ、印のない古い IR はすべての性質を検査する。`rule` の中の性質にも付けられる。`coverage`・`branches`・`dead-code`・`deadlock`・`explain` は検査しない性質（選ばない構成の性質も）を評価せず、その性質を消したモデルと同じ結果を返す。列挙の `|` の後の `unchecked` は、同じ行に性質の宣言が続けば印、行がそこで終わればメンバー（`enum E = A | B |` の次の行の `unchecked invariant X` は印、`enum E = A | unchecked` の次の行の `invariant X` は印のない性質）。[`unchecked` の例](../../fixtures/configs/unchecked.ideal)
 
 ### 一つのファイルに複数のモデルを書く
 
@@ -211,6 +224,8 @@ config red { start = Red }
 ### `scope steps` が効く検査器
 
 `steps` は初期状態からの遷移の数で、どの検査器でも同じ。`steps = 2` なら初期状態と、1回目・2回目の操作の後まで（深さ2までの違反を含む）。SAT（`--checker sat`）は常にこの経路長で探し（Alloy には状態の数 `steps + 1` を渡す）、既定は4、上限は31。`--sat-steps N` はこの実行の `steps` を上書きし、下の深さの上限にも効く。
+
+SAT の `violated`・`reachable` は、反例の中で性質が初めて破れる（満たされる）状態までの操作の数を `depth` に、そこまでの操作列を `answers[].trace`（`witness` と同じ `config`・`initial`・`commands`・`finalState`）に付ける。SAT の反例は最短とは限らないので、`depth` は参照評価器の最短の深さより大きいことがある。操作を読み戻せない手があれば、`trace.undecoded` にその理由が入る。
 
 参照評価器・explicit・rprob は、まず到達できる状態をすべて探す。その答えが `complete` に決まれば、`steps` は答えを変えない。`steps` を超える深さの反例も `violated`（`complete`）のまま返す。すべてを探しきれずに `unknown` になるとき（`scope_exit`、`declaration_violation`、予算切れ）だけ、`steps` を深さの上限として答え直す。
 

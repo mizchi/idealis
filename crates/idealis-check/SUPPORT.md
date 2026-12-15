@@ -20,17 +20,19 @@
 - [x] 通常の実行は、性質の `expect`（なければ既定の期待）に反する確定した判定で終了コード1を返す。`unknown` と `bounded` は失敗にしない（0164）。[期待の試験](tests/expectations.rs)
 - [x] `config` のあるモデルは、通常の実行ですべての構成を検査し、JSON の問いに `config` を付ける。構成ごとの期待に反すれば終了コード1。`--config NAME` で一つを選ぶ。`capabilities`・`witness`・`witness-step`・`dead-code`・`generate`（`ir` は構成を下ろしたモデル、`rust` の `conformance()` は選んだ構成を検査）・`validate`・`observation-pair` は `--config` を取る。`generate` の `--public`・`branch-map`・`source-view`・`dictionary` は `--config` を取らず、構成のあるモデルを拒否する。ほかのコマンドは構成のあるモデルを拒否する。構成のモデルの読み取りポートは固定する `rel` にもつなげる（0166）。[構成の試験](tests/configs.rs)
 - [x] `config` の `checks` が選ばない性質は、検査せずに各検査器の答えを `skipped`（`detail` は `not selected by config NAME`、`coverage` は `none`）にする。`skipped` は確定した判定・合格・失敗・食い違いのどれにも数えない。`--question X` で X を選ばない構成は `skipped` を返し、すべての答えが `skipped` の実行は終了コード3（`nothing was checked`）。答えられない検査器は `unsupported` に残り、一つも答えられなければ `checks` のないモデルと同じ終了コード2。IR は `selection` に選択を保持し、往復しても答えは変わらない。`capabilities` と `witness` は `skipped` を示し、`checker-request` と `checker-verify` は選ばない問いを拒否する。`validate` は選ばない不変条件で制約しない。検査器の対応と探索は選ぶ性質と問いだけのモデルで決め、選ばない性質が選んだ性質を `unsupported` にしない。選んだ性質の答えは `checks` のないモデルと一致する（#283）。[回帰試験](tests/config_checks.rs)
+- [x] `unchecked` の性質は `checks` が挙げる構成だけで検査し、構成のない実行・`checks` のない構成・挙げない構成では `skipped`（`detail` は `unchecked, and no config's checks names it` か `not selected by config NAME`）にして `expect` を使わない。選ぶ構成なしの `--question` は `skipped` で、すべてが `skipped` なら終了コード3。IR は任意の `unchecked` を持ち、存在しない性質と重複を拒否し、`unchecked` のない IR はすべての性質を検査する。Alloy・TLA+ の下ろし、`capabilities`・`witness` は検査しない性質を外し、rprob が下ろせない `unchecked` の性質があっても検査する性質を rprob が答える。部品の性質は `checks { inst.Name }` で選び、部品の中で `export unchecked` と書ける。`coverage`・`branches`・`dead-code`・`deadlock`・`explain` は検査しない性質（#283 の選ばない性質を含む）を評価しない。`--question` のない実行では、選んだ検査器が答えられない検査しない性質は答えのない報告になり、終了コードを決めない（#304）。[回帰試験](tests/unchecked.rs)
 - [x] 一つのファイルに複数の `model` を書ける。最初の `model` より前の型と `import` は共有し、各モデルの宣言はそのモデルだけが読む。通常の実行はすべてのモデル（構成があれば各構成）を検査し、モデルが複数あれば JSON の問いに `model` を付ける。期待に反すれば終了コード1。`--model NAME` で一つを選ぶ。モデルが複数あるファイルでは `--config`・`--question` とモデルを読むほかのコマンドが `--model` を要求し、モデルを読まないコマンドは `--model` を拒否する。モデルが一つのファイルの出力は変えない。位置は元のファイルの行と列で報告する（#248）。[複数モデルの試験](tests/models.rs)
 - [x] `import { 名前 } from` は取り込むファイルの最初の根の `model` より前（型と `export model` の部品）だけを読む。名前を挙げない `import "path"` は従来どおりファイル全体を断片として加える。根のモデルを持つファイルも、単独で検査できるまま部品を取り込める（TLA+ の cfg を持つモジュールを `EXTENDS` するのと同じ）。根のモデルの中だけで宣言した名前は公開されず、取り込むと `does not export`（#261）。[複数モデルの試験](tests/models.rs)
 - [x] 検査器の宣言（`supports`）: 参照評価器は関係の取りうるtupleが20以下ならcomplete、明示状態（rtlc）はcomplete、SAT（ralloy）はstepsまでのbounded（0101）。
 - [x] 深さの上限（#246）: 参照評価器・明示状態・rprob は、完全な探索が `unknown` に終わったとき、モデルの `scope steps = N` を上限に答え直す。初期状態から N 回までの遷移で至る状態がすべて整数の範囲と宣言を守り、予算内に調べきれたときだけ `holds`・`unreachable` を `bounded`（`steps: N`）で返す。完全な探索で決まる答えと N より深い反例は変えない。時相の問いには有界の答えを出さない。[回帰試験](tests/depth_bound.rs)
 - [x] SAT の到達性検査は、到達条件を満たす経路がないとき、同じ経路長と残予算で初期状態の有無を確認する。`empty`、`unreachable`、予算切れの `unknown` を区別する。[検査器間の回帰試験](tests/registry.rs)
+- [x] SAT の `violated`・`reachable` は、Alloy の反例で性質が初めて破れる（満たされる）状態までの遷移の数を `depth` に、そこまでの操作と引数を `trace`（`witness` と同じ `config`・`initial`・`commands`・`finalState`）に付ける。各手の操作と引数は、参照評価器の手のうち次の状態が一致するものから選び、変化のない手は除く。読み戻せない手があれば `trace.undecoded` にその手を書き、空の経路にしない。反例は最短とは限らないので、深さは `steps` 以下で、完全な探索の最短の深さ以上。合成のモデルの操作名は他の検査器と同じ平坦化した名前（#300）。[回帰試験](tests/sat_trace.rs)
 - [x] SAT に渡す Alloy の宣言数を事前に確認し、上限を超える場合は種類・件数・上限を対応外の理由として返す。型検査や探索のほかの制約はそれぞれの経路で報告する。[境界の回帰試験](tests/registry.rs)
 - [x] SAT は振る舞いと変数の数に比例して長くなる遷移の式も検査する。60 の振る舞いを持つモデルで参照評価器と同じ判定を返す（#303）。[回帰試験](tests/sat_wide_models.rs)
-- [x] 答え: 成り立つ・破れる・到達できる・到達できない・空・未確定・エラーと範囲、破れる・到達できるときの最短の深さ。boundedの成り立つ・到達できない、予算切れ、エラーをcompleteの答えとして扱わない（0101）。
+- [x] 答え: 成り立つ・破れる・到達できる・到達できない・空・未確定・エラーと範囲、破れる・到達できるときの深さ（SAT は自分の反例の深さ、ほかは最短の深さ）。boundedの成り立つ・到達できない、予算切れ、エラーをcompleteの答えとして扱わない（0101）。
 - [x] 選び方: `auto`はcompleteで答える最初の検査器、名前の指定、`all`は全検査器と食い違いの報告。boundedの否定の答えは、boundより深い反例とは食い違わない（0101、boundは遷移の数: #284）。
 - [x] `check_with` は Rust ホストが渡した検査器を使い、宣言した探索範囲と問いの種類を照合する。有界探索の答えは各検査器の範囲で比較する。[回帰試験](tests/checker_registry.rs)
-- [x] 検査器間の一致（#286）: `examples/` と `fixtures/` のすべての `.ideal` と、固定 seed の乱数モデル300件で、各検査器を問いごとに別々に実行し、complete の答えどうしの判定と深さ、`bounded`（`steps: k`）の否定と深さ k 以下の反例、bounded の反例と complete の否定を照合する。`deadlock` の問いは complete の答えどうしが一致し、`steps` の範囲で答えない（#274）。panic は失敗、`unknown`・対応外・エラーと時間切れで残った問いは一致に数えない。reference と rprob の経路、explicit と rprob の時相の循環は `checker-verify` と同じ検証で再生する。未解決の issue の既知の違反は issue 番号付きの一覧に載せ、消えたら一覧から外すまで失敗する。#287 のモデルは除外を明記する。[一致の試験](tests/agreement/main.rs)
+- [x] 検査器間の一致（#286）: `examples/` と `fixtures/` のすべての `.ideal` と、固定 seed の乱数モデル300件で、各検査器を問いごとに別々に実行し、complete の答えどうしの判定と深さ、`bounded`（`steps: k`）の否定と深さ k 以下の反例、bounded の反例と complete の否定、bounded の反例の深さが `steps` 以下で complete の最短の深さ以上であることを照合する（#300）。`deadlock` の問いは complete の答えどうしが一致し、`steps` の範囲で答えない（#274）。panic は失敗、`unknown`・対応外・エラーと時間切れで残った問いは一致に数えない。reference と rprob の経路、SAT の答えが持つ経路、explicit と rprob の時相の循環は `checker-verify` と同じ検証で再生する。SAT の経路がない・読み戻せない・検証できない（予算切れを含む）・再生できない・深さが経路の長さと違うときは失敗にする。`check_with` が宣言や問いと合わない答えを置き換えた `error`（範囲の外の反例など）も失敗にする。未解決の issue の既知の違反は issue 番号付きの一覧に載せ、消えたら一覧から外すまで失敗する。#287 のモデルは除外を明記する。[一致の試験](tests/agreement/main.rs)
 - [x] `idealis-check capabilities MODEL` は検査器の対応範囲と rprob の経路・循環の探索可否を問いごとに出す。組み込み診断の `witness MODEL Scope` と rprob の対応可否は `scopeWitness` に出す。判定には実行時と同じ対応検査を使い、到達状態は探索しない。[CLI の回帰試験](tests/capabilities.rs)
 - [x] `checker-request` と `checker-verify` は外部検査器と IR・判定・経路を交換する。有限の到達・違反に加え、時相の循環反例を再生し、閉路・公平性・進行性を照合する。[回帰試験](tests/external_checker.rs)
 - [x] `--question NAME --expect VERDICT` は通常の JSON に加えて CI 用の終了コードを返す。有界の不成立証拠と完全探索が必要な判定を区別し、未確定を成功にしない。[回帰試験](tests/expectations.rs)
@@ -113,7 +115,7 @@
 - [x] 有限列と値付き variant を IR、状態 JSON、生成型へ渡す。検証と PBT は列の順序を維持する。[回帰テスト](tests/structured_temporal.rs)。
 - [x] rtlc で `eventually` と `leads_to` を検査する。時相の反例は周期の開始点を持ち、空や予算切れは合格にしない。参照評価器と SAT は時相の問いに対応しない。[回帰テスト](tests/structured_temporal.rs)。
 - [x] `eventually always` と公平性のグループ（`weak (a | b)`）は明示検査器と rprob が答え、IR（`always`、`or`）で往復して同じ判定になる。反例は循環で返し、参照評価器の再生で条件と公平性を検査する。参照評価器と SAT は対応しない理由を返す。[回帰試験](tests/persistence_and_groups.rs) · [外部の反例の検査](tests/external_checker.rs)
-- [x] 参照評価器と rtlc は `transition` を検査し、処理前の validator も同じ性質を照合する。SAT は Alloy 対応範囲の前後状態を steps まで検査する。操作指定は前後状態を作る指定操作の各引数に適用する。[遷移の回帰テスト](tests/transition.rs)。
+- [x] 参照評価器と rtlc は `transition` を検査し、処理前の validator も同じ性質を照合する。SAT は Alloy 対応範囲の前後状態を steps まで検査する。Alloy の trace は lasso なので、最後の状態から循環の先頭へ戻る手は steps 回の遷移に含めず、最初の steps 回の手だけを検査する（#302 のレビュー）。[lasso の回帰試験](tests/sat_steps.rs)操作指定は前後状態を作る指定操作の各引数に適用する。[遷移の回帰テスト](tests/transition.rs)。
 - [x] SAT は有限 atom の条件式を含む不変条件を steps まで検査する。[参照グラフの条件式](../idealis-model/tests/engines.rs)。
 
 ## 照合
@@ -123,7 +125,7 @@
 ## 非対応・対象外
 
 - [x] 明示検査器の時相反例を、循環位置と停止ステップを保った参照コマンドに変換する。有限の引数の組ごとに付けた遷移名から、実際に選ばれた引数を復元し、全辺を照合する。明示検査器の展開上限がある。[回帰試験](tests/witness.rs)。
-- [ ] 明示状態の有限違反と SAT の反例を核の値へ戻し、参照評価器で検査し直すこと。
+- [ ] 明示状態の有限違反を核の値へ戻し、参照評価器で検査し直すこと。SAT の反例は経路に戻し、一致の試験で再生する（#300）が、通常の実行では再生しない。
 - [ ] `auto`で、選んだ検査器が未確定のときに次の検査器へ移ること。
 - [ ] SMTによる帰納法などの新しい形式化の検査器。
 - [ ] 値の集合、実装の状態の一部だけを観測すること。

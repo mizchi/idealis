@@ -10,11 +10,19 @@ fn assert_atom_transition_answers(
     assert_eq!(report.answers.len(), 4, "{report:?}");
     for answer in &report.answers {
         assert_eq!(answer.verdict, verdict, "{answer:?}");
-        let expected_depth = match answer.coverage {
-            idealis_check::Coverage::Complete => depth,
-            idealis_check::Coverage::Bounded { .. } | idealis_check::Coverage::None => None,
-        };
-        assert_eq!(answer.depth, expected_depth, "{answer:?}");
+        match answer.coverage {
+            idealis_check::Coverage::Complete => assert_eq!(answer.depth, depth, "{answer:?}"),
+            // SAT's witness lies within its bound and need not be the
+            // shortest (issue #300).
+            idealis_check::Coverage::Bounded { steps } => match depth {
+                Some(shortest) => assert!(
+                    answer.depth.is_some_and(|d| shortest <= d && d <= steps),
+                    "{answer:?}"
+                ),
+                None => assert_eq!(answer.depth, None, "{answer:?}"),
+            },
+            idealis_check::Coverage::None => assert_eq!(answer.depth, None, "{answer:?}"),
+        }
     }
 }
 

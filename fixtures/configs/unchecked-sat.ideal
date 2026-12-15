@@ -1,0 +1,20 @@
+// Unchecked properties that every checker, SAT included, answers (#304).
+// Config plain checks only Bounded; config doors also checks the two
+// unchecked properties, so the checkers' answers to them are compared.
+model Doors
+enum Door = D1 | D2
+var open: set Door
+init { no open }
+behavior openDoor(d: Door) {
+  guard { d not in open }
+  update { open = open + d }
+}
+behavior closeDoor(d: Door) {
+  guard { d in open }
+  update { open = open - d }
+}
+invariant Bounded { open in Door }
+unchecked invariant AllClosed { no open }
+unchecked reachable BothOpen { open = Door }
+config plain { scope steps = 3 }
+config doors { scope steps = 3, checks { Bounded, AllClosed, BothOpen } } expect { AllClosed violated }
