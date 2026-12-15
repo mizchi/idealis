@@ -20,21 +20,32 @@ pub fn supported(model: &Model) -> Result<(), String> {
     {
         return Err("Bool".into());
     }
-    if rmodel_uses_counts(model) {
+    if model_has_formula(model, &|f| matches!(f, Formula::Ints(..))) {
         return Err("# counts are not first-order".into());
+    }
+    if model_has_formula(model, &|f| {
+        matches!(f, Formula::Quantified(_, _, _, Some(_), _))
+    }) {
+        return Err("quantifiers bounded by a set expression".into());
     }
     Ok(())
 }
 
-fn rmodel_uses_counts(model: &Model) -> bool {
-    fn formula(f: &Formula) -> bool {
-        match f {
-            Formula::Ints(..) => true,
-            Formula::Not(inner) | Formula::Quantified(_, _, _, inner) => formula(inner),
-            Formula::And(parts) => parts.iter().any(formula),
-            Formula::Or(l, r) | Formula::Implies(l, r) => formula(l) || formula(r),
-            _ => false,
-        }
+/// Whether a formula of the model, or one nested in its connectives and
+/// quantifiers, satisfies `found`.
+fn model_has_formula(model: &Model, found: &dyn Fn(&Formula) -> bool) -> bool {
+    fn formula(f: &Formula, found: &dyn Fn(&Formula) -> bool) -> bool {
+        found(f)
+            || match f {
+                Formula::Not(inner) | Formula::Quantified(_, _, _, _, inner) => {
+                    formula(inner, found)
+                }
+                Formula::And(parts) => parts.iter().any(|p| formula(p, found)),
+                Formula::Or(l, r) | Formula::Implies(l, r) => {
+                    formula(l, found) || formula(r, found)
+                }
+                _ => false,
+            }
     }
     model
         .facts
@@ -42,7 +53,7 @@ fn rmodel_uses_counts(model: &Model) -> bool {
         .chain(&model.init)
         .chain(model.checks.iter().map(|c| &c.formula))
         .chain(model.actions.iter().flat_map(|a| &a.guards))
-        .any(formula)
+        .any(|f| formula(f, found))
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -256,6 +267,9 @@ impl<'a> Encoder<'a> {
     }
     pub fn formula(&mut self, formula: &Formula, scope: &Scope, copy: Copy_) -> String {
         match formula {
+            Formula::BesideConnective(..) => {
+                unreachable!("comparisons beside a connective are removed by type checking")
+            }
             Formula::Compare(op, l, r) => {
                 let ty = match self.ty(l, scope) {
                     Ty::Any => self.ty(r, scope),
@@ -316,7 +330,10 @@ impl<'a> Encoder<'a> {
                 self.formula(l, scope, copy),
                 self.formula(r, scope, copy)
             ),
-            Formula::Quantified(q, variable, sort, body) => {
+            Formula::Quantified(_, _, _, Some(_), _) => {
+                unreachable!("bounded quantifiers are outside the fragment")
+            }
+            Formula::Quantified(q, variable, sort, None, body) => {
                 let smt = self.var();
                 let mut inner = scope.clone();
                 inner.insert(variable.clone(), (smt.clone(), sort.clone()));

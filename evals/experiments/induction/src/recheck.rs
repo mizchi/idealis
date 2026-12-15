@@ -33,6 +33,9 @@ fn expr(e: &Expr) -> String {
 
 fn formula(f: &Formula) -> String {
     match f {
+        Formula::BesideConnective(..) => {
+            unreachable!("comparisons beside a connective are removed by type checking")
+        }
         Formula::Compare(op, l, r) => {
             let symbol = match op {
                 Compare::In => "in",
@@ -60,7 +63,10 @@ fn formula(f: &Formula) -> String {
         ),
         Formula::Or(l, r) => format!("({} or {})", formula(l), formula(r)),
         Formula::Implies(l, r) => format!("({} implies {})", formula(l), formula(r)),
-        Formula::Quantified(q, v, sort, body) => {
+        Formula::Quantified(_, _, _, Some(_), _) => {
+            unreachable!("bounded quantifiers are outside the fragment")
+        }
+        Formula::Quantified(q, v, sort, None, body) => {
             let word = match q {
                 Quantifier::All => "all",
                 Quantifier::Some => "some",

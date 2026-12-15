@@ -1,0 +1,15 @@
+// A counter whose cap is a constant of the component (#319): the
+// composition pins it as east.cap in each config.
+export model Counter {
+  const cap: one Nat
+  var served: one Nat
+  init { served = 0 }
+
+  export behavior serve() {
+    guard { served < cap }
+    update { served = served + 1 }
+  }
+
+  invariant WithinCap { served <= cap }
+  reachable Full { served = cap }
+}

@@ -312,6 +312,9 @@ fn collect(formula: &Formula) -> Sites {
 fn collect_formula(formula: &Formula, sites: &mut Sites, bound: &mut Vec<String>) {
     sites.formulas.push(formula.clone());
     match formula {
+        Formula::BesideConnective(..) => {
+            unreachable!("comparisons beside a connective are removed by type checking")
+        }
         Formula::Compare(_, l, r) => {
             collect_expr(l, sites, bound);
             collect_expr(r, sites, bound);
@@ -329,7 +332,7 @@ fn collect_formula(formula: &Formula, sites: &mut Sites, bound: &mut Vec<String>
             collect_formula(l, sites, bound);
             collect_formula(r, sites, bound);
         }
-        Formula::Quantified(_, var, _, body) => {
+        Formula::Quantified(_, var, _, _, body) => {
             bound.push(var.clone());
             collect_formula(body, sites, bound);
             bound.pop();
@@ -353,7 +356,7 @@ fn collect_expr(expr: &Expr, sites: &mut Sites, bound: &mut Vec<String>) {
             collect_expr(t, sites, bound);
             collect_expr(e, sites, bound);
         }
-        Expr::Select(var, _, body) => {
+        Expr::Select(var, _, _, body) => {
             bound.push(var.clone());
             collect_formula(body, sites, bound);
             bound.pop();
@@ -421,6 +424,9 @@ impl Rewrite<'_> {
             return (self.formula_with)(formula);
         }
         match formula {
+            Formula::BesideConnective(..) => {
+                unreachable!("comparisons beside a connective are removed by type checking")
+            }
             Formula::Compare(op, l, r) => Formula::Compare(*op, self.expr(l), self.expr(r)),
             Formula::Ints(op, l, r) => Formula::Ints(*op, self.int(l), self.int(r)),
             Formula::Mult(m, e) => Formula::Mult(*m, self.expr(e)),
@@ -432,9 +438,13 @@ impl Rewrite<'_> {
             Formula::Implies(l, r) => {
                 Formula::Implies(Box::new(self.formula(l)), Box::new(self.formula(r)))
             }
-            Formula::Quantified(q, var, sort, body) => {
-                Formula::Quantified(*q, var.clone(), sort.clone(), Box::new(self.formula(body)))
-            }
+            Formula::Quantified(q, var, sort, domain, body) => Formula::Quantified(
+                *q,
+                var.clone(),
+                sort.clone(),
+                domain.clone(),
+                Box::new(self.formula(body)),
+            ),
         }
     }
 
@@ -456,9 +466,12 @@ impl Rewrite<'_> {
         let b = |rewrite: &mut Self, e: &Expr| Box::new(rewrite.expr(e));
         match expr {
             Expr::If(c, t, e) => Expr::If(Box::new(self.formula(c)), b(self, t), b(self, e)),
-            Expr::Select(var, sort, body) => {
-                Expr::Select(var.clone(), sort.clone(), Box::new(self.formula(body)))
-            }
+            Expr::Select(var, sort, domain, body) => Expr::Select(
+                var.clone(),
+                sort.clone(),
+                domain.clone(),
+                Box::new(self.formula(body)),
+            ),
             Expr::At(phase, inner) => Expr::At(*phase, b(self, inner)),
             Expr::Record(name, items) => {
                 Expr::Record(name.clone(), items.iter().map(|e| self.expr(e)).collect())
@@ -686,11 +699,16 @@ fn equivalence(original: &Model, changed: &Model, check: &str, transition: bool)
             dims.push((format!("{phase} {name}"), subsets));
         }
     }
+    // A transition over several alternatives has no single step to
+    // evaluate, so it stays unknown like one that judges every step.
     let action = original
         .transitions
         .iter()
         .find(|t| t.name == check)
-        .and_then(|t| t.action.clone());
+        .and_then(|t| match t.actions.as_slice() {
+            [name] => Some(name.clone()),
+            _ => None,
+        });
     let params = action
         .as_ref()
         .and_then(|name| original.actions.iter().find(|a| &a.name == name))

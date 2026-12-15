@@ -1,0 +1,33 @@
+model SumClosure
+enum Person = P1 | P2
+enum Org = O1 | O2
+type Party = Person + Org
+var owns: Party -> set Party
+var marked: set Party
+init { no owns, no marked }
+behavior link(a: Party, b: Party) {
+  guard { (a -> b) not in owns, #owns < 3 }
+  update { owns = owns + (a -> b) }
+}
+derive reach = closure(owns)
+derive from(p: Party) = reachableFrom(p, owns)
+behavior mark(p: Party) {
+  guard { p in p.reach, p not in marked }
+  update { marked = marked + p.closure(owns) }
+}
+behavior unmark() {
+  guard { some marked }
+  update { marked = marked - reachableFrom(marked, owns + (O1 -> P1)) }
+}
+invariant MarkedOnCycles { all p: marked | some q: Party | q in q.reach and p in from(q) }
+invariant DeriveEq { all p: Party | from(p) = p + p.reach }
+invariant JoinOfClosure { all p: Party | p.reach.reach in p.reach }
+invariant ClosureOfJoin { closure(owns.owns) in reach }
+transition MarkUsesBefore on mark { after(marked) = before(marked) + before(p.closure(owns)) }
+leads_to Unmarked with { weak unmark } { some marked } { no marked }
+eventually always Stable with { weak unmark } { no marked or some reach }
+scope steps = 4
+invariant WrongTwoStep expect violated { closure(owns) = owns + owns.owns }
+invariant WrongReach expect violated { all p: Party | from(p) = p + p.owns }
+leads_to UnmarkedNoFair expect violated with {} { some marked } { no marked }
+reachable SelfCycle { some p: Party | p in p.reach and p not in p.owns }
