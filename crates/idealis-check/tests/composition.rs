@@ -912,6 +912,61 @@ scope steps = 2
     );
 }
 
+/// A renamed binder binds only where the parser binds it (review of #291):
+/// a quantifier ends at the comma before the next formula, and a `let`
+/// name is not bound in its own initializer, so both read the
+/// composition's `p` there.
+#[test]
+fn a_renamed_binder_ends_where_its_scope_ends() {
+    agrees_with_flat(
+        "binder-scope-end",
+        &[
+            (
+                "comp.ideal",
+                "export enum Person = P1 | P2
+export model Owners {
+  var last: lone Person
+  init { no last }
+  export behavior b(q: Person) { update { last = q } }
+  invariant Comma { all p: Person | p in Person, p = P1 }
+  transition Let {
+    let p = p
+    p = P1
+  }
+}
+",
+            ),
+            (
+                "system.ideal",
+                "model Sys
+import { Person, Owners } from \"./comp.ideal\"
+rel p: one Person
+fact { p = P1 }
+instance a = Owners
+scope steps = 2
+",
+            ),
+            (
+                "flat.ideal",
+                "model Sys
+enum Person = P1 | P2
+rel p: one Person
+fact { p = P1 }
+var a_last: lone Person
+init { no a_last }
+behavior a_b(q: Person) { update { a_last = q } }
+invariant a_Comma { all a_p: Person | a_p in Person, p = P1 }
+transition a_Let {
+  let a_p = p
+  a_p = P1
+}
+scope steps = 2
+",
+            ),
+        ],
+    );
+}
+
 /// A transition of the composition `on` an instance's behavior reads the
 /// behavior's renamed parameter as one of the component does (review of
 /// #291); a transition on no behavior still reads the composition's `p`.
