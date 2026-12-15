@@ -3032,6 +3032,9 @@ fn reads_choose(action: &Action) -> bool {
 /// The sort of every `choose` in a formula (#320).
 fn formula_choices<'a>(value: &'a Formula, out: &mut Vec<&'a str>) {
     match value {
+        Formula::BesideConnective(..) => {
+            unreachable!("comparisons beside a connective are removed by type checking")
+        }
         Formula::Compare(_, left, right) => {
             expression_choices(left, out);
             expression_choices(right, out);
