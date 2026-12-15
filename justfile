@@ -367,6 +367,12 @@ idealis-check-test:
   cargo clippy --all-targets --locked --manifest-path crates/idealis-check/Cargo.toml -- -D warnings
   cargo test --all-targets --locked --manifest-path crates/idealis-check/Cargo.toml
 
+# Every checker on the corpus and on seeded random models, with the summary,
+# the known failures and the shrunk disagreements printed (issue #286).
+# idealis-check-test runs the same test without the printout.
+idealis-check-agreement seeds="300":
+  IDEALIS_AGREEMENT_SEEDS={{quote(seeds)}} cargo test --release --locked --manifest-path crates/idealis-check/Cargo.toml --test agreement -- --nocapture
+
 idealis-check-lean-oracle:
   cargo test --locked --manifest-path crates/idealis-check/Cargo.toml --test lean_oracle -- --include-ignored
 

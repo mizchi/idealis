@@ -30,12 +30,21 @@ struct AlloyScope {
     after: bool,
 }
 
-const ALLOY_MAX_STEPS: usize = 32;
+/// Transitions; ralloy, like Alloy, takes at most 32 states.
+const ALLOY_MAX_STEPS: usize = 31;
 const ALLOY_DEFAULT_STEPS: usize = 4;
 
-/// The trace bound used by the Alloy backend.
+/// The trace bound used by the Alloy backend, in transitions as in every
+/// other checker (issue #284).
 pub fn alloy_steps(model: &Model) -> usize {
     model.scope.steps.unwrap_or(ALLOY_DEFAULT_STEPS)
+}
+
+/// The Alloy `N steps` scope covering `alloy_steps` transitions. Alloy
+/// counts the states of a trace, the initial one included, so k
+/// transitions need k + 1 of them (issue #284).
+fn alloy_trace_states(model: &Model) -> usize {
+    alloy_steps(model) + 1
 }
 
 fn alloy_bitwidth(model: &Model, features: CollectionFeatures<'_>) -> usize {
@@ -210,11 +219,11 @@ pub fn to_alloy(model: &Model) -> String {
         }))
         .chain([
             format!("{bitwidth} Int"),
-            format!("{} steps", alloy_steps(model)),
+            format!("{} steps", alloy_trace_states(model)),
         ])
         .collect();
     // A deadlock property has no Alloy command: a trace of at most `steps`
-    // states does not say whether its last state enables a behavior.
+    // transitions does not say whether its last state enables a behavior.
     for check in model
         .checks
         .iter()

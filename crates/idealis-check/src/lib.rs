@@ -34,9 +34,9 @@ pub enum Kind {
 pub enum Coverage {
     /// Every reachable state of every configuration.
     Complete,
-    /// Traces with at most `steps` states, including the initial state:
-    /// SAT's trace bound, or the depth bound a complete checker falls back
-    /// to when its search does not finish (issue #246).
+    /// Traces of at most `steps` transitions from the initial state
+    /// (issue #284): SAT's trace bound, or the depth bound a complete
+    /// checker falls back to when its search does not finish (issue #246).
     Bounded { steps: usize },
 }
 
@@ -413,7 +413,7 @@ fn validate_answer(
         "answer verdict does not fit the question"
     } else if let Coverage::Bounded { steps } = answer.coverage
         && matches!(answer.verdict, Verdict::Reachable | Verdict::Violated)
-        && answer.depth.is_some_and(|depth| depth >= steps)
+        && answer.depth.is_some_and(|depth| depth > steps)
     {
         "witness depth lies outside the declared coverage"
     } else {
@@ -432,8 +432,8 @@ fn validate_answer(
 }
 
 /// Two answers contradict each other. A bounded negative answer only claims
-/// there is no witness shallower than the bound, so a deeper witness from a
-/// complete search does not contradict it.
+/// there is no witness within its `steps` transitions, so a deeper witness
+/// from a complete search does not contradict it.
 pub fn disagree(a: &Answer, b: &Answer, _model_steps: usize) -> bool {
     answers_disagree(a, b)
 }
@@ -447,7 +447,7 @@ fn answers_disagree(a: &Answer, b: &Answer) -> bool {
         if let Coverage::Bounded { steps } = bounded.coverage
             && matches!(bounded.verdict, Verdict::Holds | Verdict::Unreachable)
         {
-            if other.depth.is_some_and(|depth| depth >= steps) {
+            if other.depth.is_some_and(|depth| depth > steps) {
                 return false;
             }
             // A run with no instance cannot tell empty from unreachable.
