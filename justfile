@@ -366,6 +366,7 @@ idealis-check-test:
   cargo fmt --manifest-path crates/idealis-check/Cargo.toml -- --check
   cargo clippy --all-targets --locked --manifest-path crates/idealis-check/Cargo.toml -- -D warnings
   cargo test --all-targets --locked --manifest-path crates/idealis-check/Cargo.toml
+  python3 -B -m unittest discover -s evals/experiments/ideal-rewrite -p test_verdicts.py
 
 # Every checker on the corpus and on seeded random models, with the summary,
 # the known failures and the shrunk disagreements printed (issue #286).
