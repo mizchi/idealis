@@ -34,6 +34,78 @@ fn corpus() -> Vec<PathBuf> {
     files
 }
 
+/// The corpus files that are not one model on their own: component and
+/// type files a composition imports, specifications, and files with more
+/// than one model. Every other file must parse, so that a parser
+/// regression cannot drop a model from the check.
+const NOT_STANDALONE: &[&str] = &[
+    "examples/model-patterns/browser/history.ideal",
+    "examples/model-patterns/fifo/mailbox.ideal",
+    "examples/model-patterns/library-membership/delivery.ideal",
+    "examples/model-patterns/library-membership/dictionary.ideal",
+    "examples/model-patterns/library-membership/eligibility-interface.ideal",
+    "examples/model-patterns/library-membership/library.ideal",
+    "examples/model-patterns/library-membership/membership.ideal",
+    "examples/model-patterns/library-membership/system.ideal",
+    "examples/model-patterns/library-membership/types.ideal",
+    "examples/model-patterns/object-store/single-key.ideal",
+    "examples/model-patterns/offline-merge/handoff/delivery.ideal",
+    "examples/model-patterns/offline-merge/handoff/storage.ideal",
+    "examples/model-patterns/offline-merge/two-stores/contract.ideal",
+    "examples/model-patterns/offline-merge/two-stores/delivery-harness.ideal",
+    "examples/model-patterns/offline-merge/two-stores/delivery.ideal",
+    "examples/model-patterns/offline-merge/two-stores/receipt-interface.ideal",
+    "examples/model-patterns/offline-merge/two-stores/request-types.ideal",
+    "examples/model-patterns/offline-merge/two-stores/storage.ideal",
+    "examples/model-patterns/worker-locks/ordered.ideal",
+    "examples/model-patterns/worker-locks/reversed.ideal",
+    "examples/model-patterns/worker-microblog/consumer.ideal",
+    "examples/model-patterns/worker-microblog/delivery.ideal",
+    "examples/model-patterns/worker-microblog/posts.ideal",
+    "examples/model-patterns/worker-microblog/queue.ideal",
+    "examples/model-patterns/worker-microblog/relay.ideal",
+    "examples/model-patterns/worker-microblog/system.ideal",
+    "examples/model-patterns/worker-microblog/timeline.ideal",
+    "examples/model-patterns/worker-microblog/types.ideal",
+    "examples/model-patterns/worker-microblog/users.ideal",
+    "fixtures/law-examples/library/spec.ideal",
+    "fixtures/models/two-lights.ideal",
+];
+
+/// The compositions that select one of several models or configs, which
+/// the loader without `--model` or `--config` refuses.
+const SELECTS_A_MODEL: &[&str] = &[
+    "fixtures/configs/composition/system.ideal",
+    "fixtures/models/composed.ideal",
+    "fixtures/models/extends/cap.ideal",
+    "fixtures/models/extends/trace.ideal",
+    "fixtures/named-members/composed/system.ideal",
+];
+
+/// The corpus path of `path`, as the exclusion lists write it.
+fn relative(path: &Path) -> String {
+    path.strip_prefix(root())
+        .unwrap()
+        .to_string_lossy()
+        .replace('\\', "/")
+}
+
+/// Fails unless the files that did not load are exactly `excluded`.
+fn assert_excluded(skipped: &[String], excluded: &[&str]) {
+    let skipped: BTreeSet<&str> = skipped.iter().map(String::as_str).collect();
+    let excluded: BTreeSet<&str> = excluded.iter().copied().collect();
+    assert!(
+        skipped.is_subset(&excluded),
+        "corpus files that no longer load: {:?}",
+        skipped.difference(&excluded).collect::<Vec<_>>()
+    );
+    assert!(
+        excluded.is_subset(&skipped),
+        "excluded corpus files that load now; remove them from the list: {:?}",
+        excluded.difference(&skipped).collect::<Vec<_>>()
+    );
+}
+
 fn is_composition(text: &str) -> bool {
     text.lines().any(|line| {
         ["instance ", "import ", "export "]
@@ -63,12 +135,14 @@ fn replace(text: &str, spans: &[(usize, String)], fresh: impl Fn(&str) -> String
 fn renaming_every_binder_the_parser_reports_keeps_the_model() {
     let mut checked = 0;
     let mut renamed = 0;
+    let mut skipped = Vec::new();
     for path in corpus() {
         let text = std::fs::read_to_string(&path).unwrap();
         if is_composition(&text) || text.contains("_zq") {
             continue;
         }
         let Ok(original) = idealis_model::parse_located(&text) else {
+            skipped.push(relative(&path));
             continue;
         };
         let binders = idealis_model::binders(&text)
@@ -94,6 +168,7 @@ fn renaming_every_binder_the_parser_reports_keeps_the_model() {
         checked += 1;
         renamed += binders.len();
     }
+    assert_excluded(&skipped, NOT_STANDALONE);
     assert!(checked > 150, "{checked} models");
     assert!(renamed > 400, "{renamed} binders");
 }
@@ -104,6 +179,7 @@ fn renaming_every_binder_the_parser_reports_keeps_the_model() {
 #[test]
 fn a_composition_renames_every_component_binder_a_root_name_clashes_with() {
     let mut checked = 0;
+    let mut skipped = Vec::new();
     for path in corpus() {
         let text = std::fs::read_to_string(&path).unwrap();
         // A root var needs the root to start a model of its own.
@@ -114,6 +190,7 @@ fn a_composition_renames_every_component_binder_a_root_name_clashes_with() {
         }
         let entry = path.to_string_lossy().into_owned();
         let Ok((original, flat, _)) = project::load_checked_model_written(&entry) else {
+            skipped.push(relative(&path));
             continue;
         };
         let namespaces: Vec<&str> = text
@@ -191,5 +268,6 @@ fn a_composition_renames_every_component_binder_a_root_name_clashes_with() {
         assert_eq!(shown, expected, "{}", path.display());
         checked += 1;
     }
+    assert_excluded(&skipped, SELECTS_A_MODEL);
     assert!(checked >= 5, "{checked} compositions");
 }
