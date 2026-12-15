@@ -1,0 +1,5 @@
+differs: fixtures/closure-lowering/long-chain.ideal ChainReachesItsEnd: {'explicit': ('error', 'complete', ()), 'reference': ('holds', 'complete', ())} -> {'explicit': ('holds', 'complete', ()), 'reference': ('holds', 'complete', ())}
+differs: fixtures/closure-lowering/long-chain.ideal ExtensionIsReached: {'explicit': ('error', 'complete', ()), 'reference': ('holds', 'complete', ())} -> {'explicit': ('holds', 'complete', ()), 'reference': ('holds', 'complete', ())}
+differs: fixtures/closure-lowering/long-chain.ideal NothingPastTheChain: {'explicit': ('error', 'complete', ()), 'reference': ('holds', 'complete', ())} -> {'explicit': ('holds', 'complete', ()), 'reference': ('holds', 'complete', ())}
+differs: fixtures/closure-lowering/sparse-domain.ideal ReachSmall: {'explicit': ('error', 'complete', ()), 'reference': ('holds', 'complete', ())} -> {'explicit': ('holds', 'complete', ()), 'reference': ('holds', 'complete', ())}
+397 models compared, 4 differences, 0 not in BEFORE
