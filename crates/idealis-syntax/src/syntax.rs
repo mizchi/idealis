@@ -1551,11 +1551,15 @@ struct Parser {
     /// Formulas and expressions parsed in the current declaration (issue
     /// #106): bounds the tree the checker and Drop recurse over.
     nodes: usize,
-    /// Nodes of the current declaration parsed and then thrown away by a
-    /// speculative reading (#323). Restoring `nodes` on backtracking would
-    /// let nested parentheses take exponential time unseen, so this count
-    /// is never restored.
-    retried: usize,
+    /// The deepest `depth` reached, for replaying a remembered reading.
+    peak: usize,
+    /// Conditions and values already read in the current declaration, by
+    /// start position (#323). A parenthesis is read as a condition and
+    /// read again as a value when a comparison follows it, and the value
+    /// is read again as a condition; without these, nested parenthesized
+    /// comparisons take time exponential in their depth.
+    formulas: BTreeMap<usize, Reading<Formula>>,
+    expressions: BTreeMap<usize, Reading<Expr>>,
     /// Declared records and their field names, for record literals.
     records: BTreeMap<String, Vec<String>>,
     newtypes: BTreeSet<String>,
@@ -1566,6 +1570,18 @@ struct Parser {
     /// Character offsets of the line breaks in the source, for the rules
     /// that read layout (#304).
     newlines: Vec<usize>,
+}
+
+/// A finished reading kept by its start position: the result, where it
+/// ended, and the nodes, nesting and `bool` use it charged, so a second
+/// reading costs what the first did without parsing again.
+#[derive(Clone)]
+struct Reading<T> {
+    result: Result<T, Error>,
+    end: usize,
+    nodes: usize,
+    peak: usize,
+    uses_bool: bool,
 }
 
 /// A `config` block before checking, with the source offsets of its parts.
@@ -1583,7 +1599,6 @@ struct RawConfig {
 const MAX_DEPTH: usize = 64;
 const MAX_CHAIN: usize = 256;
 const MAX_NODES: usize = 4096;
-const MAX_RETRIED: usize = MAX_NODES * 16;
 impl Parser {
     fn peek(&self) -> &str {
         self.tokens.get(self.position).map_or("", String::as_str)
@@ -1867,7 +1882,8 @@ impl Parser {
             }
             // The node bound applies to each declaration (issue #106).
             self.nodes = 0;
-            self.retried = 0;
+            self.formulas.clear();
+            self.expressions.clear();
             // `unchecked` before a property (#304); the declaration starts
             // after it.
             let unchecked = self.unchecked_marker()?;
@@ -3133,23 +3149,54 @@ impl Parser {
         Ok(())
     }
 
-    /// Returns to `start` after a speculative reading and charges the
-    /// nodes it read to [`MAX_RETRIED`].
-    fn backtrack(&mut self, start: (usize, usize, usize)) -> Result<(), Error> {
-        self.retried += self.nodes.saturating_sub(start.2).max(1);
+    /// Returns to `start` after a speculative reading.
+    fn backtrack(&mut self, start: (usize, usize, usize)) {
         (self.position, self.depth, self.nodes) = start;
-        if self.retried > MAX_RETRIED {
-            return Err(Error::syntax(format!(
-                "a declaration whose parentheses are read again for more than {MAX_RETRIED} nodes; \
-                 nest fewer parenthesized comparisons"
-            )));
+    }
+
+    /// Reads with `parse` once per start position and replays the reading
+    /// afterwards. The replay charges the same nodes and nesting from the
+    /// current counts, so the limits see every reading. A failed reading
+    /// is not kept: its error may come from those limits.
+    fn remembered<T: Clone>(
+        &mut self,
+        table: fn(&mut Self) -> &mut BTreeMap<usize, Reading<T>>,
+        parse: impl FnOnce(&mut Self) -> Result<T, Error>,
+    ) -> Result<T, Error> {
+        let start = self.position;
+        if let Some(reading) = table(self).get(&start).cloned() {
+            if self.depth + reading.peak > MAX_DEPTH {
+                return Err(Error::syntax(format!("nesting deeper than {MAX_DEPTH}")));
+            }
+            self.charge_nodes(reading.nodes)?;
+            self.peak = self.peak.max(self.depth + reading.peak);
+            self.uses_bool |= reading.uses_bool;
+            self.position = reading.end;
+            return reading.result;
         }
-        Ok(())
+        let (depth, nodes, peak, uses_bool) = (self.depth, self.nodes, self.peak, self.uses_bool);
+        self.peak = depth;
+        self.uses_bool = false;
+        let result = parse(self);
+        let reading = Reading {
+            result: result.clone(),
+            end: self.position,
+            nodes: self.nodes - nodes,
+            peak: self.peak - depth,
+            uses_bool: self.uses_bool,
+        };
+        self.peak = self.peak.max(peak);
+        self.uses_bool |= uses_bool;
+        if result.is_ok() {
+            table(self).insert(start, reading);
+        }
+        result
     }
 
     fn enter(&mut self) -> Result<(), Error> {
         self.charge_nodes(1)?;
         self.depth += 1;
+        self.peak = self.peak.max(self.depth);
         if self.depth > MAX_DEPTH {
             return Err(Error::syntax(format!("nesting deeper than {MAX_DEPTH}")));
         }
@@ -3165,10 +3212,15 @@ impl Parser {
     }
     /// iff (non-associative) < implies (right) < or < and < not < atoms.
     fn formula(&mut self) -> Result<Formula, Error> {
-        self.enter()?;
-        let formula = self.equivalence();
-        self.depth -= 1;
-        formula
+        self.remembered(
+            |parser| &mut parser.formulas,
+            |parser| {
+                parser.enter()?;
+                let formula = parser.equivalence();
+                parser.depth -= 1;
+                formula
+            },
+        )
     }
     fn equivalence(&mut self) -> Result<Formula, Error> {
         let start = self.nodes;
@@ -3309,7 +3361,7 @@ impl Parser {
                 || self.peek() == "not" && self.peek_at(1) == "in";
             match formula {
                 Ok(formula) if !comparison_follows => return Ok(formula),
-                _ => self.backtrack(start)?,
+                _ => self.backtrack(start),
             }
         }
         let integer = self.peek() == "#"
@@ -3556,6 +3608,19 @@ impl Parser {
         minimum: u8,
         locations: Option<&mut ValueBranches<'_>>,
     ) -> Result<Expr, Error> {
+        // Only a whole value read without branch records is kept: the
+        // records of a value `if` belong to the reading that made them.
+        if minimum == 0 && locations.is_none() {
+            return self.remembered(
+                |parser| &mut parser.expressions,
+                |parser| {
+                    parser.enter()?;
+                    let expression = parser.operand_chain(0, None);
+                    parser.depth -= 1;
+                    expression
+                },
+            );
+        }
         self.enter()?;
         let expression = self.operand_chain(minimum, locations);
         self.depth -= 1;
@@ -3721,7 +3786,7 @@ impl Parser {
             if !self.condition_follows() {
                 return Ok(expression);
             }
-            self.backtrack(start)?;
+            self.backtrack(start);
             if let (Some(locations), Some(first_branch)) = (locations, first_branch) {
                 locations.branches.truncate(first_branch);
             }
@@ -3777,7 +3842,7 @@ impl Parser {
             {
                 return Ok(right);
             }
-            self.backtrack(start)?;
+            self.backtrack(start);
         }
         let condition = self.negation()?;
         self.bool_value(vec![condition])
@@ -5786,7 +5851,9 @@ pub(crate) fn parse(
         position: 0,
         depth: 0,
         nodes: 0,
-        retried: 0,
+        peak: 0,
+        formulas: BTreeMap::new(),
+        expressions: BTreeMap::new(),
         records: BTreeMap::new(),
         newtypes: BTreeSet::new(),
         operators: BTreeSet::new(),
@@ -6368,7 +6435,9 @@ pub fn transition_predicate(
         position: 0,
         depth: 0,
         nodes: 0,
-        retried: 0,
+        peak: 0,
+        formulas: BTreeMap::new(),
+        expressions: BTreeMap::new(),
         records: model
             .records
             .iter()
