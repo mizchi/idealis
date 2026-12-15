@@ -1018,6 +1018,87 @@ scope steps = 2
         witness["trace"]["commands"][0],
         serde_json::json!({"kind": "a_b", "p": "P1", "a_p": "P2"})
     );
+
+    // A root that also holds `p_1` makes two binders want `a_p_1`; each
+    // takes its own name.
+    let directory = agrees_with_flat(
+        "parameter-fresh-twice",
+        &[
+            (
+                "comp.ideal",
+                "export enum Person = P1 | P2
+export model Owners {
+  var last: lone Person
+  init { no last }
+  export behavior b(p: Person, p_1: Person, a_p: Person) {
+    guard { p != a_p, p_1 = a_p }
+    update { last = p }
+  }
+  reachable Some { some last }
+}
+",
+            ),
+            (
+                "system.ideal",
+                "model Sys
+import { Person, Owners } from \"./comp.ideal\"
+var p: lone Person
+var p_1: lone Person
+init { no p, no p_1 }
+instance a = Owners
+scope steps = 2
+",
+            ),
+            (
+                "flat.ideal",
+                "model Sys
+enum Person = P1 | P2
+var p: lone Person
+var spare: lone Person
+init { no p, no spare }
+var a_last: lone Person
+init { no a_last }
+behavior a_b(fresh: Person, p_1: Person, a_p: Person) {
+  guard { fresh != a_p, p_1 = a_p }
+  update { a_last = fresh }
+}
+reachable a_Some { some a_last }
+scope steps = 2
+",
+            ),
+        ],
+    );
+    // Every checker reaches `a_Some`; those that report a depth reach it in
+    // one step (sat reports none).
+    let rows = all_checkers(&directory.join("system.ideal"));
+    let some: Vec<_> = rows
+        .iter()
+        .filter(|(question, ..)| question == "\"a_Some\"")
+        .collect();
+    assert_eq!(some.len(), 4, "{rows:?}");
+    assert!(
+        some.iter()
+            .all(|(_, checker, verdict, _, depth)| verdict == "\"reachable\""
+                && (depth == "1" || checker == "\"sat\"" && depth == "null")),
+        "{rows:?}"
+    );
+    // A witness and a step witness name the three parameters as written.
+    let system = directory.join("system.ideal");
+    let system = system.to_str().unwrap();
+    for arguments in [
+        &["witness", system, "a_Some"][..],
+        &["witness-step", system, "a_b", "some a_last"][..],
+    ] {
+        let (_, output, stderr) = run(arguments);
+        let output: serde_json::Value =
+            serde_json::from_str(&output).unwrap_or_else(|_| panic!("{arguments:?}: {stderr}"));
+        let commands = output["trace"]["commands"].as_array().unwrap();
+        assert_eq!(
+            commands.last().unwrap(),
+            &serde_json::json!({"kind": "a_b", "p": "P1", "p_1": "P2", "a_p": "P2"}),
+            "{arguments:?}"
+        );
+    }
 }
 
 /// The IR's written names cannot make two parameters of one action one

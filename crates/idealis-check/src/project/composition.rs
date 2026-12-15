@@ -1074,7 +1074,11 @@ impl Composition {
                 .original(byte - start)
                 .map(|at| (index, at))
         };
-        let taken: BTreeSet<String> = names(&flat).collect();
+        let mut taken: BTreeSet<String> = names(&flat).collect();
+        // The name each written binder of an instance takes. Binders of one
+        // written name in separate scopes share it, so a lowered name does
+        // not depend on how many scopes write that name.
+        let mut chosen: BTreeMap<(&str, String), String> = BTreeMap::new();
         let mut renames: BTreeMap<usize, BTreeMap<usize, (usize, String)>> = BTreeMap::new();
         let mut written: BTreeMap<usize, Vec<(String, String, String)>> = BTreeMap::new();
         for binder in binders {
@@ -1091,12 +1095,20 @@ impl Composition {
             {
                 continue;
             }
-            // `ns_name`, unless a source writes that name (`b(p: T, a_p: T)`).
-            let lowered_name = format!("{namespace}_{name}");
-            let fresh = std::iter::once(lowered_name.clone())
-                .chain((1..).map(|n| format!("{lowered_name}_{n}")))
-                .find(|candidate| !taken.contains(candidate))
-                .expect("a free name");
+            // `ns_name`, unless a source writes that name (`b(p: T, a_p: T)`)
+            // or another binder took it (`p` and `p_1` beside `a_p`).
+            let fresh = chosen
+                .entry((namespace, name.clone()))
+                .or_insert_with(|| {
+                    let lowered_name = format!("{namespace}_{name}");
+                    let fresh = std::iter::once(lowered_name.clone())
+                        .chain((1..).map(|n| format!("{lowered_name}_{n}")))
+                        .find(|candidate| !taken.contains(candidate))
+                        .expect("a free name");
+                    taken.insert(fresh.clone());
+                    fresh
+                })
+                .clone();
             let entry = renames.entry(index).or_default();
             entry.insert(at, (name.len(), fresh.clone()));
             // Only the type of its left side tells whether `x.p` reads the
