@@ -375,6 +375,13 @@ impl Explicit {
             Err(error) => return failed(error.message),
         };
         let found = result.violation.is_some();
+        // Not `result.depth`: that is the deepest state the search has
+        // created, and a step that breaks a transition property may end in
+        // a state seen earlier, so it can be shallower than the trace (#292).
+        let depth = result
+            .violation
+            .as_ref()
+            .map(|violation| violation.trace.len().saturating_sub(1));
         let mut verdict = match (result.status.as_str(), found, question.kind) {
             (_, true, Kind::Invariant | Kind::Temporal | Kind::Transition | Kind::Deadlock) => {
                 Verdict::Violated
@@ -390,7 +397,7 @@ impl Explicit {
             _ => Verdict::Unknown,
         };
         let mut clean = match (&result.violation, result.status.as_str()) {
-            (Some(violation), _) => violation.trace.len().saturating_sub(1),
+            (Some(_), _) => depth.unwrap_or_default(),
             (None, "complete" | "empty") => usize::MAX,
             // Every state up to the depth limit was checked.
             (None, _) if result.reason.as_deref() == Some("depth") => result.depth as usize + 1,
@@ -483,7 +490,7 @@ impl Explicit {
         (
             Answer {
                 lasso,
-                depth: (found && question.kind != Kind::Temporal).then_some(result.depth as usize),
+                depth: depth.filter(|_| question.kind != Kind::Temporal),
                 detail,
                 diagnostics,
                 ..answer(self.name(), question, Coverage::Complete, verdict)
