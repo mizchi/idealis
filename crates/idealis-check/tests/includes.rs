@@ -425,7 +425,9 @@ fn the_ir_compares_transition_parameters_without_written_names() {
             }
         }
     });
-    assert_ne!(code, Some(2), "{stderr}");
+    // The fixture's questions all have definitive verdicts: an unknown
+    // (3) or a run cut short does not show the parameters are compatible.
+    assert_eq!(code, Some(0), "{stderr}");
     assert!(!stderr.contains("take different parameters"), "{stderr}");
 }
 
