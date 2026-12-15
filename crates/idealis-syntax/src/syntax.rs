@@ -1551,6 +1551,11 @@ struct Parser {
     /// Formulas and expressions parsed in the current declaration (issue
     /// #106): bounds the tree the checker and Drop recurse over.
     nodes: usize,
+    /// Nodes of the current declaration parsed and then thrown away by a
+    /// speculative reading (#323). Restoring `nodes` on backtracking would
+    /// let nested parentheses take exponential time unseen, so this count
+    /// is never restored.
+    retried: usize,
     /// Declared records and their field names, for record literals.
     records: BTreeMap<String, Vec<String>>,
     newtypes: BTreeSet<String>,
@@ -1578,6 +1583,7 @@ struct RawConfig {
 const MAX_DEPTH: usize = 64;
 const MAX_CHAIN: usize = 256;
 const MAX_NODES: usize = 4096;
+const MAX_RETRIED: usize = MAX_NODES * 16;
 impl Parser {
     fn peek(&self) -> &str {
         self.tokens.get(self.position).map_or("", String::as_str)
@@ -1861,6 +1867,7 @@ impl Parser {
             }
             // The node bound applies to each declaration (issue #106).
             self.nodes = 0;
+            self.retried = 0;
             // `unchecked` before a property (#304); the declaration starts
             // after it.
             let unchecked = self.unchecked_marker()?;
@@ -3126,6 +3133,20 @@ impl Parser {
         Ok(())
     }
 
+    /// Returns to `start` after a speculative reading and charges the
+    /// nodes it read to [`MAX_RETRIED`].
+    fn backtrack(&mut self, start: (usize, usize, usize)) -> Result<(), Error> {
+        self.retried += self.nodes.saturating_sub(start.2).max(1);
+        (self.position, self.depth, self.nodes) = start;
+        if self.retried > MAX_RETRIED {
+            return Err(Error::syntax(format!(
+                "a declaration whose parentheses are read again for more than {MAX_RETRIED} nodes; \
+                 nest fewer parenthesized comparisons"
+            )));
+        }
+        Ok(())
+    }
+
     fn enter(&mut self) -> Result<(), Error> {
         self.charge_nodes(1)?;
         self.depth += 1;
@@ -3288,7 +3309,7 @@ impl Parser {
                 || self.peek() == "not" && self.peek_at(1) == "in";
             match formula {
                 Ok(formula) if !comparison_follows => return Ok(formula),
-                _ => (self.position, self.depth, self.nodes) = start,
+                _ => self.backtrack(start)?,
             }
         }
         let integer = self.peek() == "#"
@@ -3700,7 +3721,7 @@ impl Parser {
             if !self.condition_follows() {
                 return Ok(expression);
             }
-            (self.position, self.depth, self.nodes) = start;
+            self.backtrack(start)?;
             if let (Some(locations), Some(first_branch)) = (locations, first_branch) {
                 locations.branches.truncate(first_branch);
             }
@@ -3756,7 +3777,7 @@ impl Parser {
             {
                 return Ok(right);
             }
-            (self.position, self.depth, self.nodes) = start;
+            self.backtrack(start)?;
         }
         let condition = self.negation()?;
         self.bool_value(vec![condition])
@@ -3949,8 +3970,7 @@ impl Parser {
                     "append" | "at" => {
                         let first = required(argument)?;
                         self.expect(",")?;
-                        let second =
-                            Box::new(self.value_operand(0, 1, locations.as_deref_mut())?);
+                        let second = Box::new(self.value_operand(0, 1, locations.as_deref_mut())?);
                         if name == "append" {
                             Expr::Append(first, second)
                         } else {
@@ -5766,6 +5786,7 @@ pub(crate) fn parse(
         position: 0,
         depth: 0,
         nodes: 0,
+        retried: 0,
         records: BTreeMap::new(),
         newtypes: BTreeSet::new(),
         operators: BTreeSet::new(),
@@ -6347,6 +6368,7 @@ pub fn transition_predicate(
         position: 0,
         depth: 0,
         nodes: 0,
+        retried: 0,
         records: model
             .records
             .iter()
