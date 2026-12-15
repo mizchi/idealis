@@ -2666,7 +2666,7 @@ TLA+ では `CONSTANTS Handlers` の大きさを cfg ごとに変え、トレー
 PR #308 の見直しで次を直した。
 
 - `rule` の中: 仕様の検査（`spec-check`・`traceability`）がモデルの `rule` を読む経路は印を知らず、最初の性質に印があると `a rule holds only properties, not "unchecked"` で止まった。印を読む処理（`unchecked_marker`）と性質の始まりの判定（`property_starts`）を本体のパーサーと共有する。印の付いた性質の主張は、ほかの `skipped` と同じく `unknown`（証拠なし）になる。
-- 列挙の最後のメンバー: `enum Post = P1 | unchecked` の次の行に `invariant A` があると、メンバーが消えて `A` に印が付いた。宣言を始める語が最後のメンバーでも、次の宣言が続けばメンバーとして読む既存の規則に、`unchecked` も従う。そのため `enum Post = P1 | P2 |`（末尾の `|`）の直後に `unchecked invariant A` を書くと、`unchecked` はメンバーになる。印を付ける性質の前の列挙には末尾の `|` を書かない。`scope …,`（末尾のコンマ）の後の `unchecked invariant` は性質として読む。
+- 列挙の最後のメンバー: `enum Post = P1 | unchecked` の次の行に `invariant A` があると、メンバーが消えて `A` に印が付いた。最初の修正では、宣言を始める語でも次の宣言が続けばメンバーとして読む既存の規則に `unchecked` を従わせたが、これでは `enum Post = P1 | P2 |`（末尾の `|`）の直後の `unchecked invariant A` で `unchecked` がメンバーになり、印が黙って消えた。どちらもトークン列は同じなので、行で決める。`|` の後の `unchecked` は、同じ行に性質の宣言（`invariant`・`reachable`・`transition`・`eventually`・`leads_to`・`deadlock`）が続けば印で、列挙はそこで終わる。行がそこで終われば、次の宣言が続いてもメンバーとして読む（既存の規則）。パーサーはソースの改行の位置を持ち、トークンの位置と比べる。`scope …,`（末尾のコンマ）の後の `unchecked invariant` は性質として読む。
 - モデル全体のコマンド: `coverage`・`branches`・`dead-code`・`deadlock`・`explain` は、参照評価器でモデル全体を探索するとき検査しない性質まで評価していた。評価できない量化を持つ `unchecked` の性質があると `unknown`（終了コード3）になった。これらのコマンドは検査しない性質（#283 の選ばない性質を含む）を外したモデル（`Model::asking`）を使い、その性質を消したモデルと同じ出力になる。`deadlock --unless` が名前を挙げるデッドロックの性質は残す。
 - 答えられない検査器: `--checker reference` のように、選んだ検査器が検査しない性質に答えられないと、実行全体が `no checker answers` の誤りになり、検査する性質の答えも出なかった。`--question` のない実行では、その性質を答えのない報告にして、終了コードを検査する性質だけで決める（#283 の選択にも同じく適用した）。
 

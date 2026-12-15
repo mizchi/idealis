@@ -365,6 +365,27 @@ impl Parser {
         RULE_PROPERTIES.contains(&keyword)
     }
 
+    /// Whether `unchecked` here marks the property that follows it on the
+    /// same line (#304). After a list's trailing `|`, that makes it the
+    /// marker; a member named `unchecked` ends its line.
+    pub(super) fn marker_on_line(&self) -> bool {
+        if self.peek() != UNCHECKED || !self.property_starts() {
+            return false;
+        }
+        let (Some(&at), Some(&next)) = (
+            self.offsets.get(self.position),
+            self.offsets.get(self.position + 1),
+        ) else {
+            return false;
+        };
+        let first_break = self.newlines.partition_point(|&line| line < at);
+        at < next
+            && self
+                .newlines
+                .get(first_break)
+                .is_none_or(|&line| line > next)
+    }
+
     /// Reads the `unchecked` marker (#304) when it is here: whether it was.
     /// A marker before anything but a property is an error at the marker.
     pub(super) fn unchecked_marker(&mut self) -> Result<bool, Error> {

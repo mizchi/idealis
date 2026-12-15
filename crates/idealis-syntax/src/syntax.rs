@@ -1540,6 +1540,9 @@ struct Parser {
     operators: BTreeSet<String>,
     /// `config` blocks as written, checked after the whole model is read.
     configs: Vec<RawConfig>,
+    /// Character offsets of the line breaks in the source, for the rules
+    /// that read layout (#304).
+    newlines: Vec<usize>,
 }
 
 /// A `config` block before checking, with the source offsets of its parts.
@@ -1687,6 +1690,7 @@ impl Parser {
             .get(self.position + 1)
             .map_or("", String::as_str);
         self.peek().is_empty()
+            || self.marker_on_line()
             || (DECLARATION_STARTS.contains(&self.peek())
                 && !(next.is_empty()
                     || matches!(next, "|" | "(")
@@ -5384,6 +5388,12 @@ pub(crate) fn parse(
         newtypes: BTreeSet::new(),
         operators: BTreeSet::new(),
         configs: Vec::new(),
+        newlines: source
+            .chars()
+            .enumerate()
+            .filter(|(_, c)| *c == '\n')
+            .map(|(at, _)| at)
+            .collect(),
     };
     // A record literal may name a record declared later in the text, such
     // as one from a file that the composition places after its importer
@@ -5973,6 +5983,7 @@ pub fn transition_predicate(
             .collect(),
         operators: BTreeSet::new(),
         configs: Vec::new(),
+        newlines: Vec::new(),
     };
     if let Some(internal) = model
         .shared_members

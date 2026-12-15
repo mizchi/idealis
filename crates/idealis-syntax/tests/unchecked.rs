@@ -303,3 +303,54 @@ fn a_scope_with_a_trailing_comma_ends_before_an_unchecked_property() {
     );
     assert_eq!(model.unchecked, names(&["A"]));
 }
+
+/// After a list's trailing `|`, `unchecked` with a property on the same line
+/// is the marker; a member named `unchecked` ends its line (#304).
+#[test]
+fn the_line_decides_between_a_member_and_the_marker() {
+    let members = |model: &idealis_syntax::Model, list: &str| -> Vec<String> {
+        if list.starts_with("enum") {
+            let (_, members) = model.enums.iter().find(|(name, _)| name == "E").unwrap();
+            members.clone()
+        } else {
+            let variant = model.variants.iter().find(|v| v.name == "E").unwrap();
+            variant.cases.iter().map(|case| case.tag.clone()).collect()
+        }
+    };
+    for kind in ["enum", "variant"] {
+        for (written, expected, unchecked) in [
+            (
+                "= A | B |\nunchecked invariant X { 1 = 1 }",
+                vec!["A", "B"],
+                vec!["X"],
+            ),
+            (
+                "= | A | B |\nunchecked reachable X { 1 = 1 }",
+                vec!["A", "B"],
+                vec!["X"],
+            ),
+            (
+                "= A | unchecked\ninvariant X { 1 = 1 }",
+                vec!["A", "unchecked"],
+                vec![],
+            ),
+            (
+                "= A | unchecked\nunchecked invariant X { 1 = 1 }",
+                vec!["A", "unchecked"],
+                vec!["X"],
+            ),
+            (
+                "= A | unchecked |\nunchecked deadlock X",
+                vec!["A", "unchecked"],
+                vec!["X"],
+            ),
+        ] {
+            let list = format!("{kind} E {written}");
+            let source =
+                format!("model M\n{list}\nvar x: one Nat\ninit {{ x = 0 }}\nscope Int = 0..2\n");
+            let model = parse(&source);
+            assert_eq!(members(&model, &list), expected, "{list}");
+            assert_eq!(model.unchecked, names(&unchecked), "{list}");
+        }
+    }
+}
