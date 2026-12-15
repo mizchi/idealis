@@ -87,7 +87,7 @@ impl Unary {
         matches!(self, Self::Once | Self::Historically | Self::Before)
     }
 }
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Binary {
     And,
     Or,
