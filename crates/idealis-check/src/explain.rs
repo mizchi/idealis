@@ -381,7 +381,7 @@ fn found_and_expected(message: &str) -> (Option<String>, Option<String>) {
 fn block_grammar(block: &str) -> &'static str {
     match block {
         "update" => {
-            "In `update`, write one assignment `name = expression` per line. `let name = expression` lines come first. Assignments are not separated by commas or `and`."
+            "In `update`, write assignments `name = expression` separated by newlines or commas. `let name = expression` lines come first. Assignments are not separated by `and`."
         }
         "guard" | "where" | "if" | "fact" | "invariant" | "reachable" | "transition" | "unless" => {
             "Conditions are separated by newlines or commas and combined with `and`, `or`, `not`, `implies`, `iff`. Compare with `=`, `!=`, `<`, `<=`, `>`, `>=`; test sets with `in`, `no`, `some`, `one`, `lone`."
@@ -434,22 +434,6 @@ fn syntax(text: &Source<'_>, at: &Located<'_>, out: &mut Explanation) {
         return;
     }
     let excerpt = text.line(at.line);
-    if found == "," && block == "update" {
-        let indent: String = excerpt.chars().take_while(|c| c.is_whitespace()).collect();
-        let replacement = excerpt
-            .split(", ")
-            .map(str::trim)
-            .collect::<Vec<_>>()
-            .join(&format!("\n{indent}"));
-        out.code = "update-separator";
-        out.summary = "a comma between assignments in `update`".into();
-        out.rule = block_grammar("update").into();
-        out.fixes.push(Fix {
-            description: "Put each assignment on its own line.".into(),
-            replacement: Some(format!("{indent}{replacement}")),
-        });
-        return;
-    }
     if found == "," && block == "with" {
         out.code = "fairness-separator";
         out.summary = "a comma between fairness items".into();

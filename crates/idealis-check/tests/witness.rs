@@ -104,8 +104,8 @@ fn temporal_witness_preserves_a_stuttering_cycle() {
 #[test]
 fn a_transition_violation_keeps_the_final_resend_in_the_trace() {
     let source = std::fs::read_to_string(MODEL).unwrap().replace(
-        "delivered = delivered + request sent = sent + request",
-        "delivered = delivered + request sent = sent + request
+        "delivered = delivered + request, sent = sent + request",
+        "delivered = delivered + request, sent = sent + request
          duplicated = if { request in delivered } then duplicated + request else duplicated",
     );
     let model = idealis_model::parse(&source).unwrap();

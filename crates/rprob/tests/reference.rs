@@ -1415,8 +1415,8 @@ fn outbox_faults_distinguish_lost_and_repeated_effects() {
         ),
         (
             source.replace(
-                "delivered = delivered + request sent = sent + request",
-                "delivered = delivered + request sent = sent + request
+                "delivered = delivered + request, sent = sent + request",
+                "delivered = delivered + request, sent = sent + request
                  duplicated = if { request in delivered } then duplicated + request else duplicated",
             ),
             Holds,

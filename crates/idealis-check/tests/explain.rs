@@ -100,21 +100,13 @@ scope Int = 0..2, steps = 6
 const BOTH: &str = "    used = used ++ c -> (c.used + 1)\n    total = total + 1";
 
 #[test]
-fn a_comma_between_assignments_explains_the_update_layout() {
+fn a_comma_between_assignments_has_nothing_to_explain() {
+    // Commas separate the statements of `update` (#323).
     let source = COUNTER.replace(" GUARD", ", total < 2").replace(
         "UPDATE",
         "    used = used ++ c -> (c.used + 1), total = total + 1",
     );
-    let explanation = only(&source);
-    assert_eq!(explanation.code, "update-separator");
-    assert_eq!(explanation.line, 9);
-    assert!(
-        explanation.fixes[0]
-            .replacement
-            .as_deref()
-            .unwrap()
-            .contains('\n')
-    );
+    assert!(explain(&source).is_empty(), "{:#?}", explain(&source));
 }
 
 #[test]
@@ -266,15 +258,15 @@ scope steps = 3
 fn json_and_text_share_one_explanation() {
     let source = COUNTER.replace(" GUARD", ", total < 2").replace(
         "UPDATE",
-        "    used = used ++ c -> (c.used + 1), total = total + 1",
+        "    total = total + 1\n    let next = c.used + 1\n    used = used ++ c -> next",
     );
     let explanation = only(&source);
     let json = serde_json::to_value(&explanation).unwrap();
-    assert_eq!(json["code"], "update-separator");
+    assert_eq!(json["code"], "let-order");
     assert_eq!(json["phase"], "syntax");
     let text = idealis_check::explain::render_text(&[explanation]);
-    assert!(text.contains(":9:"));
-    assert!(text.contains("used = used ++ c -> (c.used + 1), total = total + 1"));
+    assert!(text.contains(":10:"));
+    assert!(text.contains("let next = c.used + 1"));
     assert!(text.contains("fix:"));
 }
 

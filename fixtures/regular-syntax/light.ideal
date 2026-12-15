@@ -26,7 +26,7 @@ behavior halt() {
   guard { color = Red }
   update { stopped = true }
 }
-invariant NeverStopped { not stopped }
+invariant NeverStopped expect violated { not stopped }
 invariant YellowAfterGreen { Yellow in cycles implies Green in cycles }
 reachable FullCycle { color = Red, Yellow in cycles }
 scope steps = 4

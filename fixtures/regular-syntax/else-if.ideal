@@ -10,5 +10,5 @@ behavior step() {
 }
 reachable Two { n = 2 }
 invariant BelowThree { n < 3 }
-invariant NeverTwo { n != 2 }
+invariant NeverTwo expect violated { n != 2 }
 scope Int = 0..3
