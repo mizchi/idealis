@@ -3698,45 +3698,77 @@ enum ReadWork<'a> {
     Branches(std::slice::Iter<'a, Branch>),
 }
 
+fn push<'a>(work: &mut Vec<ReadWork<'a>>, item: ReadWork<'a>) {
+    read_work::count();
+    work.push(item);
+}
+
+#[cfg(test)]
+pub(crate) mod read_work {
+    use std::cell::Cell;
+
+    thread_local! {
+        static PUSHED: Cell<u64> = const { Cell::new(0) };
+    }
+
+    pub(crate) fn count() {
+        PUSHED.with(|pushed| pushed.set(pushed.get() + 1));
+    }
+
+    pub(crate) fn take() -> u64 {
+        PUSHED.with(|pushed| pushed.replace(0))
+    }
+}
+
+#[cfg(not(test))]
+mod read_work {
+    #[inline(always)]
+    pub(super) fn count() {}
+}
+
 fn step_reads(steps: &[Step], reads: &mut Vec<usize>) -> bool {
-    let mut work = vec![ReadWork::Steps(steps.iter())];
+    let mut work = vec![];
+    push(&mut work, ReadWork::Steps(steps.iter()));
     while let Some(item) = work.pop() {
         match item {
             ReadWork::Expression(expression) => match expression {
                 Expression::Bound { slot } => reads.push(*slot),
                 Expression::Enabled { .. } => return false,
-                _ => work.push(ReadWork::Children(expression.children().into_iter())),
+                _ => push(
+                    &mut work,
+                    ReadWork::Children(expression.children().into_iter()),
+                ),
             },
             ReadWork::Expressions(mut remaining) => {
                 if let Some(expression) = remaining.next() {
-                    work.push(ReadWork::Expressions(remaining));
-                    work.push(ReadWork::Expression(expression));
+                    push(&mut work, ReadWork::Expressions(remaining));
+                    push(&mut work, ReadWork::Expression(expression));
                 }
             }
             ReadWork::Children(mut remaining) => {
                 if let Some(expression) = remaining.next() {
-                    work.push(ReadWork::Children(remaining));
-                    work.push(ReadWork::Expression(expression));
+                    push(&mut work, ReadWork::Children(remaining));
+                    push(&mut work, ReadWork::Expression(expression));
                 }
             }
             ReadWork::Steps(mut remaining) => {
                 let Some(step) = remaining.next() else {
                     continue;
                 };
-                work.push(ReadWork::Steps(remaining));
+                push(&mut work, ReadWork::Steps(remaining));
                 match step {
-                    Step::Guard { expression } => work.push(ReadWork::Expression(expression)),
-                    Step::Assign { value, .. } => work.push(ReadWork::Expression(value)),
+                    Step::Guard { expression } => push(&mut work, ReadWork::Expression(expression)),
+                    Step::Assign { value, .. } => push(&mut work, ReadWork::Expression(value)),
                     Step::Choose { domain, .. } | Step::Bind { domain, .. } => {
-                        work.push(ReadWork::Children(domain.children().into_iter()));
+                        push(&mut work, ReadWork::Children(domain.children().into_iter()));
                     }
                     Step::Call {
                         arguments,
                         captures,
                         ..
                     } => {
-                        work.push(ReadWork::Expressions(captures.iter()));
-                        work.push(ReadWork::Expressions(arguments.iter()));
+                        push(&mut work, ReadWork::Expressions(captures.iter()));
+                        push(&mut work, ReadWork::Expressions(arguments.iter()));
                     }
                     Step::Frame {
                         arguments,
@@ -3744,16 +3776,16 @@ fn step_reads(steps: &[Step], reads: &mut Vec<usize>) -> bool {
                         branches,
                         ..
                     } => {
-                        work.push(ReadWork::Branches(branches.iter()));
-                        work.push(ReadWork::Expressions(captures.iter()));
-                        work.push(ReadWork::Expressions(arguments.iter()));
+                        push(&mut work, ReadWork::Branches(branches.iter()));
+                        push(&mut work, ReadWork::Expressions(captures.iter()));
+                        push(&mut work, ReadWork::Expressions(arguments.iter()));
                     }
                 }
             }
             ReadWork::Branches(mut remaining) => {
                 if let Some(branch) = remaining.next() {
-                    work.push(ReadWork::Branches(remaining));
-                    work.push(ReadWork::Steps(branch.steps.iter()));
+                    push(&mut work, ReadWork::Branches(remaining));
+                    push(&mut work, ReadWork::Steps(branch.steps.iter()));
                 }
             }
         }
