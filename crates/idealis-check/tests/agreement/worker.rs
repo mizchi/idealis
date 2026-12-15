@@ -100,10 +100,12 @@ fn reply(answer: &Answer) -> Reply {
             V::Empty => Verdict::Empty,
             V::Unknown => Verdict::Unknown,
             V::Error => Verdict::Error,
+            V::Skipped => Verdict::Skipped,
         },
         coverage: match answer.coverage {
             Coverage::Complete => Cover::Complete,
             Coverage::Bounded { steps } => Cover::Bounded(steps),
+            Coverage::None => Cover::None,
         },
         depth: answer.depth,
         detail: answer.detail.clone(),

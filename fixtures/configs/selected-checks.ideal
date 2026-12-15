@@ -1,0 +1,48 @@
+// The FrequencyCap model with configs that choose which checks run (#283).
+// Under the naive assumptions the count may pass the cap, so config naive
+// checks the looser bound and leaves NoOverDelivery and AllServed unchecked,
+// instead of expecting them to fail.
+model FrequencyCap
+sig Handler
+rel atomic: one Bool
+rel cap: one Nat
+var served: one Nat
+var seen: Handler -> lone Nat
+var done: set Handler
+init { served = 0, no seen, no done }
+
+behavior read(h: Handler) {
+  guard { atomic = false, h not in done, no h.seen }
+  update { seen = seen ++ h -> served }
+}
+behavior deliver(h: Handler) {
+  guard { atomic = false, h not in done, some h.seen, h.seen < cap }
+  update {
+    served = served + 1
+    done = done + h
+  }
+}
+behavior deliverAtomic(h: Handler) {
+  guard { atomic = true, h not in done, served < cap }
+  update {
+    served = served + 1
+    done = done + h
+  }
+}
+
+invariant NoOverDelivery { served <= cap }
+invariant BoundedOverDelivery { served <= cap + #Handler - 1 }
+reachable Delivered { served = cap }
+transition CountsOne on deliver { after(served) = served + 1 }
+eventually AllServed with { weak deliverAtomic } { served = cap }
+
+config naive {
+  atomic = false, cap = 1,
+  scope Handler = 2, Int = 0..3,
+  checks { BoundedOverDelivery, Delivered, CountsOne }
+}
+config atomic { atomic = true, cap = 1, scope Handler = 2, Int = 0..3 }
+config bound {
+  checks { NoOverDelivery, AllServed },
+  atomic = false, cap = 1, scope Handler = 3, Int = 0..4
+} expect { NoOverDelivery violated, AllServed violated }

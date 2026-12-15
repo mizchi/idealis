@@ -751,8 +751,19 @@ fn main() {
     if reports.iter().any(|report| report.disagreement) {
         std::process::exit(1);
     }
-    if let Some((name, expected)) = expectation {
+    // #283: a question a config skips is not answered, like one that was not
+    // asked. A run where every question was skipped answered nothing, which
+    // is not a pass: it ends as a run without a definite result.
+    if !reports.is_empty() && reports.iter().all(idealis_check::Report::skipped) {
         for report in &reports {
+            let reason = report.answers[0].detail.as_deref().unwrap_or_default();
+            eprintln!("{}: not checked: {reason}", label(report));
+        }
+        eprintln!("nothing was checked");
+        std::process::exit(3);
+    }
+    if let Some((name, expected)) = expectation {
+        for report in reports.iter().filter(|report| !report.skipped()) {
             enforce_expectation(report, name, expected.clone());
         }
         return;
@@ -1228,6 +1239,7 @@ Model inputs: .ideal source (.model also accepted), .project.json project (.rmod
               or JSON IR (except for generate).
 Configs: a model with config blocks is checked in every config; --config NAME selects one. capabilities,
          witness, witness-step, dead-code, deadlock, generate, validate and observation-pair need --config for such a model; other commands refuse it.
+         A config with checks { … } checks only those properties; the others report skipped, which is never a pass.
 Models: a file with several model blocks is checked model by model, and each report names its model; --model NAME
         selects one. With several models, --config and --question need --model, and the other commands that read
         a model need it too. text-lint, spec-*, traceability, law-check, component, checker-verify and record-itf

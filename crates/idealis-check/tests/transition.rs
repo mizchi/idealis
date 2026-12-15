@@ -12,7 +12,7 @@ fn assert_atom_transition_answers(
         assert_eq!(answer.verdict, verdict, "{answer:?}");
         let expected_depth = match answer.coverage {
             idealis_check::Coverage::Complete => depth,
-            idealis_check::Coverage::Bounded { .. } => None,
+            idealis_check::Coverage::Bounded { .. } | idealis_check::Coverage::None => None,
         };
         assert_eq!(answer.depth, expected_depth, "{answer:?}");
     }
