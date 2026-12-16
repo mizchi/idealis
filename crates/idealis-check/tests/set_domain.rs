@@ -332,6 +332,57 @@ scope Int = 0..1
     std::fs::remove_file(path).unwrap();
 }
 
+#[test]
+fn domain_members_are_tried_in_the_order_of_their_sort() {
+    // Pet puts Rex before Tom. pick(Tom) chooses from an empty set and
+    // stops the search, so only pick(Rex) tried first reaches GotRex.
+    let source = "model Order
+sig Cat { Tom }
+sig Dog { Rex }
+type Pet = Dog + Cat
+var idle: set Cat
+var got: lone Pet
+init { no idle, no got }
+behavior pick(p: Cat + Dog) {
+  guard { no got }
+  update { got = if { p = Rex } then Rex else choose(x: Cat | x in idle) }
+}
+reachable GotRex { got = Rex }
+";
+    let guarded = source
+        .replace("pick(p: Cat + Dog)", "pick(p: Pet)")
+        .replace("guard { no got }", "guard { no got, p in Cat + Dog }");
+    let at = |name: &str, source: &str| {
+        let path =
+            std::env::temp_dir().join(format!("set-domain-{name}-{}.ideal", std::process::id()));
+        std::fs::write(&path, source).unwrap();
+        let (_, stdout, stderr) = run(&[path.to_str().unwrap(), "--checker", "all"]);
+        std::fs::remove_file(&path).unwrap();
+        let report: Value = serde_json::from_str(&stdout).unwrap_or_else(|_| panic!("{stderr}"));
+        // The declarations fail on Tom's choose in both forms.
+        report
+            .as_array()
+            .unwrap()
+            .iter()
+            .flat_map(|entry| entry["answers"].as_array().unwrap().clone())
+            .map(|answer| {
+                format!(
+                    "{} {} {}",
+                    answer["question"].as_str().unwrap(),
+                    answer["checker"].as_str().unwrap(),
+                    answer["verdict"].as_str().unwrap()
+                )
+            })
+            .collect::<Vec<_>>()
+    };
+    let with_domain = at("order", source);
+    assert!(
+        with_domain.contains(&"GotRex reference reachable".to_owned()),
+        "{with_domain:?}"
+    );
+    assert_eq!(with_domain, at("order-guard", &guarded));
+}
+
 fn configured(name: &str) -> idealis_model::Model {
     let source = std::fs::read_to_string(fixture(name)).unwrap();
     idealis_model::parse(&source)

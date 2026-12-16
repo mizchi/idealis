@@ -1124,7 +1124,7 @@ impl DomainBindings<'_> {
                     after: None,
                     bound: &self.bound,
                 };
-                universe
+                let mut members: Vec<Atom> = universe
                     .expression(domain, &scene)
                     .into_iter()
                     .filter_map(|tuple| tuple.into_iter().next())
@@ -1140,7 +1140,15 @@ impl DomainBindings<'_> {
                         }
                         kept
                     })
-                    .collect()
+                    .collect();
+                // A set holds atoms by their index, but the whole sort goes
+                // in its carrier's order, which a sum takes from its
+                // declaration (#320). An error stops the search, so the
+                // order decides which steps come before it.
+                if let Some(carrier) = universe.sorts.get(sort.as_str()) {
+                    members.sort_by_key(|atom| carrier.iter().position(|known| known == atom));
+                }
+                members
             }
             None => (0..universe.size(sort))
                 .map(|index| universe.atom_at(sort, index))
