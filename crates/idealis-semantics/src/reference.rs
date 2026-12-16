@@ -2597,24 +2597,22 @@ fn explore_within<'model>(
                     draining = true;
                     break 'actions;
                 }
-                let calls: Box<dyn Iterator<Item = (usize, BTreeMap<String, Atom>)>> =
-                    match domains {
-                        Some(bound) => Box::new(bound.into_iter().map(|bound| {
-                            let instance = if track {
-                                universe.instance_index(&action.params, &bound)
-                            } else {
-                                0
-                            };
-                            (instance, bound)
-                        })),
-                        None => {
-                            Box::new(binding_indices(universe, &action.params).enumerate().map(
-                                |(instance, indices)| {
-                                    (instance, bind_values(universe, &action.params, indices))
-                                },
-                            ))
-                        }
-                    };
+                let calls: Box<dyn Iterator<Item = (usize, BTreeMap<String, Atom>)>> = match domains
+                {
+                    Some(bound) => Box::new(bound.into_iter().map(|bound| {
+                        let instance = if track {
+                            universe.instance_index(&action.params, &bound)
+                        } else {
+                            0
+                        };
+                        (instance, bound)
+                    })),
+                    None => Box::new(binding_indices(universe, &action.params).enumerate().map(
+                        |(instance, indices)| {
+                            (instance, bind_values(universe, &action.params, indices))
+                        },
+                    )),
+                };
                 for (instance, bound) in calls {
                     if arguments_left == 0 {
                         stop = Some(StopReason::ArgumentBudget);

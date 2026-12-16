@@ -35,23 +35,39 @@ fn domain_outside_scope(model: &Model, sorts: impl Fn(&str) -> bool) -> Option<S
         .filter(|(name, _)| model.relation(name).is_some_and(|r| !r.var))
         .collect();
     model.actions.iter().find_map(|action| {
-        action.params.iter().find_map(|(param, sort)| {
-            let domain = action.domains.get(param)?;
-            if !sorts(sort) {
-                return None;
-            }
-            let domain = with_fixed_values(domain, &pinned);
-            let inside = match idealis_syntax::integer_element_bounds(model, &domain) {
-                Some(Some((first, last))) => first >= i128::from(low) && last <= i128::from(high),
-                Some(None) => true,
-                None => false,
-            };
-            (!inside).then(|| {
-                format!(
-                    "{}: the domain of {param} may hold integers outside the scope Int",
-                    action.name
-                )
+        let domains: std::collections::BTreeMap<_, _> = action
+            .domains
+            .iter()
+            .map(|(param, domain)| (param.as_str(), with_fixed_values(domain, &pinned)))
+            .collect();
+        action
+            .params
+            .iter()
+            .enumerate()
+            .find_map(|(index, (param, sort))| {
+                let domain = domains.get(param.as_str())?;
+                if !sorts(sort) {
+                    return None;
+                }
+                // `b: a..a` reads the values of `a`, which may leave the scope.
+                let earlier: Vec<_> = action.params[..index]
+                    .iter()
+                    .map(|(name, sort)| (name.as_str(), sort.as_str(), domains.get(name.as_str())))
+                    .collect();
+                let inside = match idealis_syntax::parameter_element_bounds(model, &earlier, domain)
+                {
+                    Some(Some((first, last))) => {
+                        first >= i128::from(low) && last <= i128::from(high)
+                    }
+                    Some(None) => true,
+                    None => false,
+                };
+                (!inside).then(|| {
+                    format!(
+                        "{}: the domain of {param} may hold integers outside the scope Int",
+                        action.name
+                    )
+                })
             })
-        })
     })
 }

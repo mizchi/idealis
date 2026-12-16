@@ -226,6 +226,71 @@ fn a_domain_outside_the_integer_scope_is_unsupported() {
     }
 }
 
+/// The exit code and the standard error of `--checker all` for a model
+/// written to a temporary file.
+fn run_source(name: &str, source: &str) -> (Option<i32>, String, String) {
+    let path = std::env::temp_dir().join(format!("set-domain-{name}-{}.ideal", std::process::id()));
+    std::fs::write(&path, source).unwrap();
+    let result = run(&[path.to_str().unwrap(), "--checker", "all"]);
+    std::fs::remove_file(&path).unwrap();
+    result
+}
+
+#[test]
+fn a_domain_read_from_an_earlier_parameter_or_a_computed_value_is_estimated() {
+    // `a` ranges over R, so `a..a` holds -1; `Nums[3]` holds 3.
+    for (name, param, source) in [
+        (
+            "earlier",
+            "f: the domain of b",
+            "model Earlier
+sig R = -1..1
+var u: one Int
+init { u = 0 }
+behavior f(a: R, b: a..a) { guard { a = -1 } update { u = 1 } }
+reachable One { u = 1 }
+scope Int = 0..2
+",
+        ),
+        (
+            "selector",
+            "pick: the domain of d",
+            "model Selector
+sequence Nums = Int, max = 1
+var u: one Int
+init { u = 0 }
+behavior pick(d: elements(Nums[3])) { guard { d = 3 } update { u = 1 } }
+reachable One { u = 1 }
+scope Int = 0..2
+",
+        ),
+    ] {
+        let (code, stdout, stderr) = run_source(name, source);
+        assert_eq!(code, Some(2), "{name}: {stdout}");
+        for checker in ["reference", "explicit"] {
+            assert!(
+                stderr.contains(&format!(
+                    "{checker}: {param} may hold integers outside the scope Int"
+                )),
+                "{name}: {checker}: {stderr}"
+            );
+        }
+    }
+    // The same domains within the scope are answered.
+    let (code, stdout, _) = run_source(
+        "selector-inside",
+        "model Selector
+sequence Nums = Int, max = 1
+var u: one Int
+init { u = 0 }
+behavior pick(d: elements(Nums[2])) { guard { d = 2 } update { u = 1 } }
+reachable One { u = 1 }
+scope Int = 0..2
+",
+    );
+    assert_eq!(code, Some(0), "{stdout}");
+}
+
 fn configured(name: &str) -> idealis_model::Model {
     let source = std::fs::read_to_string(fixture(name)).unwrap();
     idealis_model::parse(&source)
