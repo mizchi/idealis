@@ -163,6 +163,101 @@ pub fn load_configurable_model_source(
     Ok((model, source.text))
 }
 
+/// Load source like `load_checked_model_source`, with where its text was
+/// written (issue #227): a composition's text is assembled from its files
+/// with names put in instance namespaces.
+pub fn load_checked_model_written(
+    path: &str,
+) -> Result<(idealis_model::CheckedModel, String, Written), String> {
+    let source = read_source(path)?;
+    let located = source.located_model(path)?;
+    let text = source.text.clone();
+    // An alternative's action is declared by its behavior (#275), with
+    // its guard.
+    let mut declarations = located.declarations;
+    let mut guards = located.guards;
+    for (behavior, actions) in &located.alternatives {
+        for offsets in [&mut declarations, &mut guards] {
+            if let Some(&offset) = offsets.get(behavior) {
+                for action in actions {
+                    offsets.insert(action.clone(), offset);
+                }
+            }
+        }
+    }
+    Ok((
+        located.model,
+        text,
+        Written {
+            source,
+            declarations,
+            guards,
+        },
+    ))
+}
+
+/// Maps the loaded text of a model back to the files the user wrote.
+pub struct Written {
+    source: Source,
+    /// The character offset of each declaration in the loaded text.
+    declarations: BTreeMap<String, usize>,
+    /// The character offset of each behavior's `guard` in the loaded text.
+    guards: BTreeMap<String, usize>,
+}
+
+impl Written {
+    /// The 1-based line of the loaded text that declares `name`.
+    pub fn declaration_line(&self, name: &str) -> Option<usize> {
+        self.line_number(*self.declarations.get(name)?)
+    }
+
+    /// The 1-based line of the loaded text with the `guard` of `behavior`.
+    pub fn guard_line(&self, behavior: &str) -> Option<usize> {
+        self.line_number(*self.guards.get(behavior)?)
+    }
+
+    fn line_number(&self, offset: usize) -> Option<usize> {
+        Some(
+            self.source
+                .text
+                .chars()
+                .take(offset)
+                .filter(|&c| c == '\n')
+                .count()
+                + 1,
+        )
+    }
+
+    /// The file, the 1-based line and that line as written, for a byte
+    /// offset of the loaded text.
+    pub fn line(&self, byte: usize) -> (PathBuf, usize, String) {
+        let index = self
+            .source
+            .fragments
+            .partition_point(|fragment| fragment.start <= byte);
+        let fragment = &self.source.fragments[index.max(1) - 1];
+        let original = fragment.original_byte(byte - fragment.start.min(byte));
+        let before = &fragment.original[..original];
+        let start = before.rfind('\n').map_or(0, |end| end + 1);
+        let line = fragment.original[start..]
+            .lines()
+            .next()
+            .unwrap_or_default();
+        (
+            fragment.path.clone(),
+            before.matches('\n').count() + 1,
+            line.to_owned(),
+        )
+    }
+
+    /// A name of the loaded model as the composition writes it: an
+    /// instance's `east_head` is `east.head`. A name that a file outside
+    /// the instances writes itself is kept.
+    pub fn name(&self, name: &str) -> String {
+        self.source.source_names(name)
+    }
+}
+
 /// The error for a command that does not take a model with configs.
 pub fn with_configs(path: &str, model: &idealis_model::Model) -> String {
     format!(
@@ -590,6 +685,8 @@ struct Source {
     localization: Localization,
     port_shapes: BTreeMap<String, BTreeMap<String, component::Contract>>,
     contracts: BTreeMap<String, component::BehaviorContract>,
+    /// Parameters a composition renamed, with their written names (#227).
+    written_parameters: BTreeMap<String, BTreeMap<String, String>>,
 }
 
 struct Fragment {
@@ -607,6 +704,16 @@ struct NameEdit {
 }
 
 impl Fragment {
+    /// The stretches of the original text that the lowered text keeps.
+    fn kept(&self) -> impl Iterator<Item = &str> {
+        let starts = std::iter::once(0).chain(self.edits.iter().map(|edit| edit.original.end));
+        let ends = (self.edits.iter().map(|edit| edit.original.start))
+            .chain(std::iter::once(self.original.len()));
+        starts
+            .zip(ends)
+            .map(|(start, end)| &self.original[start..end])
+    }
+
     fn original_byte(&self, lowered: usize) -> usize {
         let i = self
             .edits
@@ -636,12 +743,17 @@ impl Source {
         if namespaces.is_empty() {
             return message.to_owned();
         }
-        let written = |name: &str| {
-            self.fragments
-                .iter()
-                .filter(|fragment| fragment.instance.is_none())
-                .any(|fragment| fragment.original.contains(name))
-        };
+        // The names the files outside the instances write, as names: not in
+        // comments, strings or longer names, and not in what the lowering
+        // replaced, such as a model no instance uses.
+        let outside: BTreeSet<String> = self
+            .fragments
+            .iter()
+            .filter(|fragment| fragment.instance.is_none())
+            .flat_map(Fragment::kept)
+            .flat_map(composition::names)
+            .collect();
+        let written = |name: &str| outside.contains(name);
         let rename = |word: &str| {
             namespaces
                 .iter()
@@ -793,15 +905,16 @@ impl Source {
         &self,
         path: &str,
     ) -> Result<idealis_model::LocatedModel<idealis_model::CheckedModel>, String> {
-        let located = idealis_model::parse_located_checked(&self.text).map_err(|diagnostic| {
-            let location = diagnostic
-                .offset
-                .map_or_else(|| path.to_owned(), |offset| self.position(offset));
-            format!(
-                "{location}: {}",
-                self.source_names(&diagnostic.error.to_string())
-            )
-        })?;
+        let mut located =
+            idealis_model::parse_located_checked(&self.text).map_err(|diagnostic| {
+                let location = diagnostic
+                    .offset
+                    .map_or_else(|| path.to_owned(), |offset| self.position(offset));
+                format!(
+                    "{location}: {}",
+                    self.source_names(&diagnostic.error.to_string())
+                )
+            })?;
         if let Some(name) = selected_model()
             && located.model.name != name
         {
@@ -811,6 +924,17 @@ impl Source {
                 std::slice::from_ref(&located.model.name),
             ));
         }
+        // The actions of a behavior's `when … includes` alternatives (#275)
+        // take the behavior's parameters, and with them their written names.
+        let mut written = self.written_parameters.clone();
+        for (behavior, actions) in &located.alternatives {
+            if let Some(parameters) = written.get(behavior).cloned() {
+                for action in actions {
+                    written.insert(action.clone(), parameters.clone());
+                }
+            }
+        }
+        located.model = located.model.with_written_parameters(written);
         let mut described = BTreeSet::new();
         for &offset in located.descriptions.keys() {
             if !described.insert(self.fragment(offset).start_char) {
@@ -1367,6 +1491,13 @@ fn assemble(path: &str, mut project: Project) -> Result<Source, String> {
                     }
                 }
                 edits = Some(edited.edits);
+                for (declaration, lowered, written) in edited.written_parameters {
+                    source
+                        .written_parameters
+                        .entry(declaration)
+                        .or_default()
+                        .insert(lowered, written);
+                }
                 (edited.path, edited.instance, Some(edited.original))
             }
             FragmentInput::Instance(instance) => {

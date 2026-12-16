@@ -361,3 +361,64 @@ fn a_syntax_error_in_an_unless_condition_explains_the_condition_layout() {
         );
     }
 }
+
+/// The behavior of a scope exit is found by its declaration, also when it
+/// is spaced unusually or is one alternative of a `when … includes`
+/// behavior (#275), whose action name is not written anywhere.
+#[test]
+fn a_scope_exit_points_at_the_declaration_of_its_behavior() {
+    let spaced = only(
+        "model M
+var n: one Nat
+init { n = 0 }
+
+behavior  bump () {
+  update { n = n + 2 }
+}
+scope Int = 0..3, steps = 3
+",
+    );
+    assert_eq!(spaced.code, "scope-exit");
+    assert_eq!(spaced.line, 5, "{spaced:#?}");
+    let alternative = only(
+        "model M
+enum Mode = X | Y
+var n: one Nat
+var mode: one Mode
+init { n = 0, mode = X }
+behavior up() {
+  update { n = n + 2 }
+}
+behavior down() {
+  update { n = n + 2 }
+}
+behavior go() {
+  when { mode = X } includes up()
+  or when { mode = Y } includes down()
+}
+not step up, down
+scope Int = 0..3, steps = 3
+",
+    );
+    assert_eq!(alternative.code, "scope-exit");
+    assert_eq!(alternative.line, 12, "{alternative:#?}");
+    // A behavior without a guard keeps its own line, even when an indented
+    // declaration with a guard follows it (review of #291).
+    let unguarded = only(
+        "model M
+var n: one Nat
+init { n = 0 }
+
+behavior  bump () {
+  update { n = n + 2 }
+}
+  behavior idle() {
+    guard { n = 9 }
+    update { n = n }
+  }
+scope Int = 0..3, steps = 3
+",
+    );
+    assert_eq!(unguarded.code, "scope-exit");
+    assert_eq!(unguarded.line, 5, "{unguarded:#?}");
+}

@@ -150,7 +150,7 @@ pub fn sat_trace(
                         == Some(question.name.as_str()))
                 || met(&after);
             if ends || matched.is_none() {
-                matched = Some((command(action, args), after, ends));
+                matched = Some((command(model, action, args), after, ends));
             }
             if ends || !judges_steps {
                 break;

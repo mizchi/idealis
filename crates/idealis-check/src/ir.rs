@@ -105,6 +105,10 @@ pub struct RangeIr {
 pub struct Field {
     pub name: String,
     pub sort: String,
+    /// The name the source writes for a parameter that a composition
+    /// renamed (#227). Typing uses `name`; outputs show this one.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub written: Option<String>,
 }
 
 /// A behavior parameter. `domain` (#321) is the set expression it ranges
@@ -116,6 +120,10 @@ pub struct Field {
 pub struct ParamIr {
     pub name: String,
     pub sort: String,
+    /// The name the source writes for a parameter that a composition
+    /// renamed (#227), as for `Field`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub written: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub domain: Option<E>,
 }
@@ -1097,6 +1105,12 @@ fn fairness_back(rule: &FairnessIr) -> idealis_model::Fairness {
     }
 }
 
+/// The written name of a renamed parameter, when it differs.
+fn written(model: &Model, declaration: &str, parameter: &str) -> Option<String> {
+    let written = model.written_parameter(declaration, parameter);
+    (written != parameter).then(|| written.to_owned())
+}
+
 pub fn to_ir(model: &Model) -> Result<Ir, String> {
     let named = |items: &[(String, Vec<String>)]| -> Vec<Named> {
         items
@@ -1160,6 +1174,7 @@ pub fn to_ir(model: &Model) -> Result<Ir, String> {
                     .map(|(name, sort)| Field {
                         name: name.clone(),
                         sort: sort.clone(),
+                        written: None,
                     })
                     .collect(),
             })
@@ -1233,6 +1248,7 @@ pub fn to_ir(model: &Model) -> Result<Ir, String> {
                             Ok(ParamIr {
                                 name: name.clone(),
                                 sort: sort.clone(),
+                                written: written(model, &a.name, name),
                                 domain: a.domains.get(name).map(expr).transpose()?,
                             })
                         })
@@ -1283,6 +1299,7 @@ pub fn to_ir(model: &Model) -> Result<Ir, String> {
                         .map(|(name, sort)| Field {
                             name: name.clone(),
                             sort: sort.clone(),
+                            written: written(model, &check.name, name),
                         })
                         .collect(),
                     trigger: check.trigger.as_ref().map(formula).transpose()?,
@@ -1367,6 +1384,8 @@ fn transition_actions(ir: &Ir, check: &TransitionIr) -> Result<(), String> {
     }
     if let [first, rest @ ..] = check.actions.as_slice() {
         for other in rest {
+            // `params` compares names and sorts: a written name is
+            // presentation (#227), not part of the type.
             if let (Some(a), Some(b)) = (params(first), params(other))
                 && a != b
             {
@@ -1384,8 +1403,47 @@ pub fn from_ir(ir: &Ir) -> Result<Model, String> {
     from_ir_checked(ir).map(idealis_model::CheckedModel::into_model)
 }
 
+/// A parameter's name and the name its source writes, if renamed.
+type WrittenParameter<'a> = (&'a str, Option<&'a str>);
+
+/// Each action and temporal check with its parameters as `(name, written)`.
+fn written_parameters(ir: &Ir) -> Vec<(&str, Vec<WrittenParameter<'_>>)> {
+    let actions = ir.actions.iter().map(|action| {
+        let params = action.params.iter();
+        let params = params.map(|p| (p.name.as_str(), p.written.as_deref()));
+        (action.name.as_str(), params.collect())
+    });
+    let temporal = ir.temporal.iter().map(|check| {
+        let params = check.params.iter();
+        let params = params.map(|p| (p.name.as_str(), p.written.as_deref()));
+        (check.name.as_str(), params.collect())
+    });
+    actions.chain(temporal).collect()
+}
+
+/// Each parameter of a declaration shows under its written name, or its
+/// name without one; two whose command keys are alike (`kind` is `$kind`)
+/// would be one argument. The source never writes such an IR, so it is
+/// refused.
+fn distinct_written_names(ir: &Ir) -> Result<(), String> {
+    use idealis_model::bindings::command_argument_key;
+    for (declaration, params) in written_parameters(ir) {
+        let mut shown: BTreeMap<&str, &str> = BTreeMap::new();
+        for (name, written) in params {
+            let key = command_argument_key(written.unwrap_or(name));
+            if let Some(other) = shown.insert(key, name) {
+                return Err(format!(
+                    "{declaration}: parameters {other} and {name} are both written {key}"
+                ));
+            }
+        }
+    }
+    Ok(())
+}
+
 fn from_ir_checked(ir: &Ir) -> Result<idealis_model::CheckedModel, String> {
     check_version(ir.version)?;
+    distinct_written_names(ir)?;
     let model = Model {
         name: ir.name.clone(),
         sigs: ir.sigs.clone(),
@@ -1584,6 +1642,16 @@ fn from_ir_checked(ir: &Ir) -> Result<idealis_model::CheckedModel, String> {
         selection: None,
         unchecked: unchecked_back(ir)?,
         shared_members: Default::default(),
+        written_parameters: written_parameters(ir)
+            .into_iter()
+            .filter_map(|(declaration, params)| {
+                let written: BTreeMap<String, String> = params
+                    .into_iter()
+                    .filter_map(|(name, written)| Some((name.to_owned(), written?.to_owned())))
+                    .collect();
+                (!written.is_empty()).then(|| (declaration.to_owned(), written))
+            })
+            .collect(),
     };
     let mut model = model;
     model.selection = ir

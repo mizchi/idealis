@@ -1,0 +1,16 @@
+export enum Person = P1 | P2
+
+// A parameter written `a_p` beside `p`: a root name `p` renames the first
+// to a name no source writes, and leaves the second as written.
+export model Owners {
+  var last: lone Person
+  init { no last }
+
+  export behavior b(p: Person, a_p: Person) {
+    guard { p != a_p }
+    update { last = p }
+  }
+
+  reachable Some { some last }
+  invariant Each { all q: Person | q = q }
+}
