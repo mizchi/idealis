@@ -62,6 +62,7 @@ const NOT_STANDALONE: &[&str] = &[
     "fixtures/composition/stores/storage.ideal",
     "fixtures/composition/stores/types.ideal",
     "fixtures/configs/composition/counter.ideal",
+    "fixtures/constants/composition/counter.ideal",
     "fixtures/guard-let/composition/cap-expanded.ideal",
     "fixtures/guard-let/composition/cap.ideal",
     "fixtures/includes/alternatives/composition/cap.ideal",
@@ -83,6 +84,8 @@ const OTHER_EXITS: &[(&str, i32)] = &[
     // Leaves the integer scope on purpose (scope witness fixture), so its
     // declarations have no definite answer.
     ("fixtures/rcheck/feed-scope.model", 3),
+    // A config forgets to pin a const on purpose (#319): loading fails.
+    ("fixtures/constants/unpinned.ideal", 2),
     // The composition shares a property with its sibling, where it holds
     // (direct) or is reachable (reversed), and is the intended
     // counterexample here; a composition cannot restate an imported

@@ -229,6 +229,7 @@ pub(super) fn wiring_before(source: &str, end: usize) -> Option<(String, usize)>
 const DECLARATIONS: &[&str] = &[
     "var",
     "rel",
+    "const",
     "behavior",
     "action",
     "invariant",

@@ -3,7 +3,7 @@
 
 usage:
   timings.py questions CHECKER MODEL OUT.tsv   one run per checker x question
-  timings.py corpus BEFORE AFTER OUT.tsv [ROOT ...]  `--checker all` per model, both in turn
+  timings.py corpus BEFORE AFTER OUT.tsv [ROOT ...]  `--checker all` per model (directory or file), both in turn
   timings.py diff OUT.tsv                       corpus models >5% and >0.2 s slower
   timings.py answers BEFORE.json AFTER.json     `--checker all` answers that differ
 
@@ -66,6 +66,9 @@ def run_questions(checker: str, model: Path, out: Path) -> None:
 def corpus_models(roots: list[str]) -> list[Path]:
     found = []
     for root in roots:
+        if (ROOT / root).is_file():
+            found.append(ROOT / root)
+            continue
         for file in sorted((ROOT / root).rglob("*")):
             if file.is_file() and file.name.endswith(SUFFIXES) and "/target/" not in str(file) and "node_modules" not in str(file):
                 found.append(file)

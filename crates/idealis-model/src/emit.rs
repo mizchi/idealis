@@ -14,8 +14,8 @@
 use crate::reference::{Data, Machine};
 use idealis_semantics::fixed_initial_values;
 use idealis_syntax::{
-    Action, Arith, Check, CheckKind, Compare, Expr, FairnessKind, Formula, INT, Int, IntCompare,
-    Model, Mult, NAT, Phase, Quantifier, SetOp, Shape, TemporalCheck, TransitionCheck,
+    Action, Arith, AtomName, Check, CheckKind, Compare, Expr, FairnessKind, Formula, INT, Int,
+    IntCompare, Model, Mult, NAT, Phase, Quantifier, SetOp, Shape, TemporalCheck, TransitionCheck,
 };
 use idealis_syntax::{DECLARATIONS, Error, SCOPE, atom_count, validate_integer_bounds};
 use std::collections::BTreeMap;
@@ -2384,6 +2384,28 @@ impl Tla<'_> {
         }
     }
 
+    /// The pairs connected by a path of positive length in `edges`, a
+    /// relation on at most `atoms` atoms: a shortest such path has at most
+    /// one edge per atom, including a path from an atom back to itself
+    /// along a cycle, so each level doubles the length of the paths it
+    /// covers.
+    fn closure(&mut self, edges: &str, atoms: usize) -> String {
+        let id = self.next();
+        let mut definitions = format!("(LET rows{id}_0 == {edges}");
+        let doublings = atoms.max(1).next_power_of_two().trailing_zeros();
+        for step in 1..=doublings {
+            let level = format!("level{id}_{step}");
+            let joined = compose(&level, &level, self.next());
+            let next = once(
+                &format!("rows{id}_{}", step - 1),
+                &level,
+                &format!("{level} \\cup ({joined})"),
+            );
+            definitions.push_str(&format!("\n  rows{id}_{step} == {next}"));
+        }
+        format!("{definitions}\n  IN rows{id}_{doublings})")
+    }
+
     fn expression(
         &mut self,
         expression: &Expr,
@@ -2398,29 +2420,9 @@ impl Tla<'_> {
             Expr::SetLiteral(_) => unreachable!("set literals are removed by type checking"),
             Expr::Call(..) => unreachable!("calls are removed by type checking"),
             Expr::Closure(edges) => {
+                let atoms = graph_atoms(self.model, edges, scope);
                 let (edges, _) = self.expression(edges, scope);
-                let id = self.next();
-                let mut definitions = format!("(LET rows{id}_0 == {edges}");
-                // A shortest positive path uses at most one edge per atom,
-                // including paths from an atom back to itself along a cycle.
-                let doublings = atom_count(self.model)
-                    .max(1)
-                    .next_power_of_two()
-                    .trailing_zeros();
-                for step in 1..=doublings {
-                    let level = format!("level{id}_{step}");
-                    let joined = compose(&level, &level, self.next());
-                    let next = once(
-                        &format!("rows{id}_{}", step - 1),
-                        &level,
-                        &format!("{level} \\cup ({joined})"),
-                    );
-                    definitions.push_str(&format!("\n  rows{id}_{step} == {next}"));
-                }
-                (
-                    format!("{definitions}\n  IN rows{id}_{doublings})"),
-                    Arity::Pair,
-                )
+                (self.closure(&edges, atoms), Arity::Pair)
             }
             Expr::Keys(relation) => {
                 let (relation, _) = self.expression(relation, scope);
@@ -2431,12 +2433,32 @@ impl Tla<'_> {
                 )
             }
             Expr::ReachableFrom(roots, edges) => {
+                let atoms = graph_atoms(self.model, edges, scope);
                 let (roots, _) = self.expression(roots, scope);
                 let (edges, _) = self.expression(edges, scope);
                 let id = self.next();
+                if atoms > LINEAR_LEVELS {
+                    // Each level nests the evaluation of the one before it;
+                    // rtlc refuses more than 256 nested evaluations, which
+                    // about 80 levels reach. The closure needs one level
+                    // per doubling of the path length instead.
+                    let paths = self.closure(&edges, atoms);
+                    let reached = once(
+                        &roots,
+                        &format!("roots{id}"),
+                        &format!(
+                            "roots{id} \\cup {{pair{id}[2] : pair{id} \\in {{path{id} \\in {paths} : path{id}[1] \\in roots{id}}}}}"
+                        ),
+                    );
+                    // `UNION` is a prefix operator that SANY refuses next
+                    // to an infix set operator without parentheses.
+                    return (format!("({reached})"), Arity::Set);
+                }
                 let mut definitions =
                     format!("(LET roots{id}_0 == {roots}\n  edges{id} == {edges}");
-                let bound = atom_count(self.model);
+                // Each level adds at least one atom of the graph, until none
+                // is left to add.
+                let bound = atoms;
                 for step in 1..=bound {
                     let level = format!("level{id}_{step}");
                     let next = once(
@@ -2971,6 +2993,71 @@ impl Tla<'_> {
 
 fn pick(left: Arity, right: Arity) -> Arity {
     if left == Arity::Any { right } else { left }
+}
+
+/// The most levels `reachableFrom` builds one after another. Beyond it, the
+/// lowering goes through the closure, whose levels double the path length.
+const LINEAR_LEVELS: usize = 32;
+
+/// How many atoms the pairs of `edges` can hold: the atoms of the sorts of
+/// the relations, sorts and members it is built from. A fixpoint over the
+/// relation needs at most one level per such atom, which can be far fewer
+/// than the model's atoms. An expression this does not follow, such as a
+/// bound variable, falls back to every atom of the model.
+fn graph_atoms(model: &Model, edges: &Expr, scope: &BTreeMap<String, String>) -> usize {
+    fn sort(model: &Model, sort: &str, atoms: &mut Vec<AtomName>) -> bool {
+        let Some(members) = model.sort_atoms(sort) else {
+            return false;
+        };
+        for atom in members {
+            if !atoms.contains(&atom) {
+                atoms.push(atom);
+            }
+        }
+        true
+    }
+    fn collect(
+        model: &Model,
+        expression: &Expr,
+        scope: &BTreeMap<String, String>,
+        atoms: &mut Vec<AtomName>,
+    ) -> bool {
+        match expression {
+            Expr::None => true,
+            Expr::Name(name) if scope.contains_key(name) => false,
+            Expr::Name(name) => {
+                if let Some(relation) = model.relation(name) {
+                    match &relation.shape {
+                        Shape::Unary { sig, .. } => sort(model, sig, atoms),
+                        Shape::Binary { from, to, .. } => {
+                            sort(model, from, atoms) && sort(model, to, atoms)
+                        }
+                    }
+                } else if let Some(enumeration) = model.member(name) {
+                    sort(model, enumeration, atoms)
+                } else {
+                    sort(model, name, atoms)
+                }
+            }
+            Expr::Binary(_, left, right) | Expr::If(_, left, right) => {
+                collect(model, left, scope, atoms) && collect(model, right, scope, atoms)
+            }
+            Expr::ReachableFrom(roots, edges) => {
+                collect(model, roots, scope, atoms) && collect(model, edges, scope, atoms)
+            }
+            Expr::Select(_, of, _, _) => sort(model, of, atoms),
+            Expr::Closure(inner) | Expr::Keys(inner) | Expr::At(_, inner) => {
+                collect(model, inner, scope, atoms)
+            }
+            _ => false,
+        }
+    }
+    let mut atoms = Vec::new();
+    if collect(model, edges, scope, &mut atoms) {
+        atoms.len()
+    } else {
+        atom_count(model)
+    }
 }
 
 fn compose(left: &str, right: &str, id: usize) -> String {

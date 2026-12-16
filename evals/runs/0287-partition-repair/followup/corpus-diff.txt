@@ -1,0 +1,10 @@
+slower: examples/model-patterns/offline-merge/merge.ideal 3.86s -> 4.68s
+slower: examples/model-patterns/sqlite-transactions/savepoint-named.ideal 1.88s -> 2.09s
+slower: examples/model-patterns/subscriptions/partition-repair.ideal 10.80s -> 13.27s
+slower: examples/model-patterns/subscriptions/replay-window.ideal 8.72s -> 16.40s
+slower: examples/model-patterns/worker-transfer/graph-version-reuse.ideal 2.57s -> 3.36s
+slower: fixtures/closure-lowering/long-chain.ideal 1.58s -> 3.22s
+slower: fixtures/closure-lowering/sparse-domain.ideal 12.20s -> 16.45s
+exit differs: fixtures/closure-lowering/long-chain.ideal
+exit differs: fixtures/closure-lowering/sparse-domain.ideal
+15 models, 7 slower; total 850.4s -> 388.5s

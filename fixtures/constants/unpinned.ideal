@@ -1,0 +1,16 @@
+// A config that leaves a const unpinned is an error at the config (#319).
+// Config forgot meant limit = 2 but leaves it out; as a rel, the checkers
+// would search every limit and ReachesLimit would pass with limit = 1.
+model UnpinnedConstant
+const limit: one Nat
+const fast: one Bool
+var n: one Nat
+init { n = 0 }
+behavior step() {
+  guard { n < limit }
+  update { n = if { fast and n + 2 <= limit } then n + 2 else n + 1 }
+}
+reachable ReachesLimit { n = limit, n > 0 }
+reachable Started { n = limit }
+config intended { limit = 2, fast = false, scope Int = 0..2 }
+config forgot { fast = false, scope Int = 0..2 }
