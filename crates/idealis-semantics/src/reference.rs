@@ -2618,6 +2618,13 @@ fn explore_within<'model>(
                                 .get_or_insert(false);
                         }
                     }
+                    // Left for later, the failure would go to the next
+                    // check or action that reads a fault.
+                    if let Some(message) = universe.take_fault() {
+                        stop = Some(StopReason::Evaluation { message });
+                        draining = true;
+                        break 'actions;
+                    }
                     continue;
                 }
                 let track = reached.is_some();
