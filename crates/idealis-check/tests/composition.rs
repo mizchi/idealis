@@ -1900,3 +1900,63 @@ scope steps = 2
         ],
     );
 }
+
+/// A renamed binder binds wherever the parser binds it (review of #291): a
+/// later quantifier domain reads an earlier binder of the same quantifier,
+/// and a guard's `let` stays bound in the behavior's update.
+#[test]
+fn a_renamed_binder_reaches_later_domains_and_the_update() {
+    agrees_with_flat(
+        "binder-scope-reach",
+        &[
+            (
+                "comp.ideal",
+                "export enum Person = P1 | P2
+export model Owners {
+  var last: lone Person
+  init { no last }
+  export behavior b(q: Person) {
+    guard {
+      let p = P2
+      p = q
+    }
+    update { last = p }
+  }
+  reachable Later { some p: Person, q: p | q = P2 }
+  invariant Last { no last or last = P2 }
+}
+",
+            ),
+            (
+                "system.ideal",
+                "model Sys
+import { Person, Owners } from \"./comp.ideal\"
+rel p: one Person
+fact { p = P1 }
+instance a = Owners
+scope steps = 2
+",
+            ),
+            (
+                "flat.ideal",
+                "model Sys
+enum Person = P1 | P2
+rel p: one Person
+fact { p = P1 }
+var a_last: lone Person
+init { no a_last }
+behavior a_b(q: Person) {
+  guard {
+    let a_p = P2
+    a_p = q
+  }
+  update { a_last = a_p }
+}
+reachable a_Later { some a_p: Person, q: a_p | q = P2 }
+invariant a_Last { no a_last or a_last = P2 }
+scope steps = 2
+",
+            ),
+        ],
+    );
+}
