@@ -107,6 +107,19 @@ pub struct Field {
     pub sort: String,
 }
 
+/// A behavior parameter. `domain` (#321) is the set expression it ranges
+/// over; its `sort` is the set's element sort, and the behavior's guards
+/// hold `name in domain`, so a reader without domains ranges over the sort
+/// and keeps the same steps. Reading an IR whose guards lack it adds it.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ParamIr {
+    pub name: String,
+    pub sort: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub domain: Option<E>,
+}
+
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct DerivationIr {
@@ -261,7 +274,7 @@ pub struct RelationIr {
 pub struct ActionIr {
     pub name: String,
     #[serde(default)]
-    pub params: Vec<Field>,
+    pub params: Vec<ParamIr>,
     #[serde(default)]
     pub guards: Vec<F>,
     #[serde(default)]
@@ -673,6 +686,7 @@ fn expr(e: &Expr) -> Result<E, String> {
         },
         Expr::SetLiteral(_) => unreachable!("set literals are removed by type checking"),
         Expr::Call(..) => unreachable!("calls are removed by type checking"),
+        Expr::Row(..) => unreachable!("row assignments are removed by type checking"),
         Expr::Sum(var, _, domain, body) => E::Sum {
             var: var.clone(),
             domain: Box::new(expr(domain)?),
@@ -1218,11 +1232,14 @@ pub fn to_ir(model: &Model) -> Result<Ir, String> {
                     params: a
                         .params
                         .iter()
-                        .map(|(name, sort)| Field {
-                            name: name.clone(),
-                            sort: sort.clone(),
+                        .map(|(name, sort)| {
+                            Ok(ParamIr {
+                                name: name.clone(),
+                                sort: sort.clone(),
+                                domain: a.domains.get(name).map(expr).transpose()?,
+                            })
                         })
-                        .collect(),
+                        .collect::<Result<_, String>>()?,
                     guards: a
                         .guards
                         .iter()
@@ -1330,13 +1347,20 @@ fn check_version(version: u32) -> Result<(), String> {
 /// A checked model from the IR, through the Idealis type checker.
 /// The actions of one transition are the alternatives of one behavior
 /// (#275): each named once, all with the same parameters, which the
-/// transition's formula may read.
+/// transition's formula may read. A domain (#321) narrows the steps, not
+/// the parameters, so it takes no part in the comparison.
 fn transition_actions(ir: &Ir, check: &TransitionIr) -> Result<(), String> {
     let params = |name: &str| {
         ir.actions
             .iter()
             .find(|action| action.name == name)
-            .map(|action| &action.params)
+            .map(|action| {
+                action
+                    .params
+                    .iter()
+                    .map(|param| (&param.name, &param.sort))
+                    .collect::<Vec<_>>()
+            })
     };
     let mut seen = std::collections::BTreeSet::new();
     for name in &check.actions {
@@ -1487,6 +1511,11 @@ fn from_ir_checked(ir: &Ir) -> Result<idealis_model::CheckedModel, String> {
                     .params
                     .iter()
                     .map(|f| (f.name.clone(), f.sort.clone()))
+                    .collect(),
+                domains: a
+                    .params
+                    .iter()
+                    .filter_map(|f| Some((f.name.clone(), expr_back(f.domain.as_ref()?))))
                     .collect(),
                 guards: a.guards.iter().map(formula_back).collect(),
                 assignments: a

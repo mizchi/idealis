@@ -291,6 +291,7 @@ impl Expander<'_> {
             action: Action {
                 name: own.name.clone(),
                 params: own.params.clone(),
+                domains: own.domains.clone(),
                 guards: Vec::new(),
                 assignments: Vec::new(),
             },
@@ -605,6 +606,10 @@ impl Rename<'_> {
             // expanded; substituting here keeps the walk total all the same.
             Expr::SetLiteral(items) | Expr::Call(_, items) => {
                 items.iter_mut().try_for_each(|item| self.expr(item))
+            }
+            Expr::Row(_, key, value) => {
+                self.expr(key)?;
+                self.expr(value)
             }
             Expr::Count(inner)
             | Expr::Extremum(_, inner)

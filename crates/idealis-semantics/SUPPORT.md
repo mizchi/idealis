@@ -11,11 +11,13 @@
 - [x] 範囲 `lo..hi` は `scope Int` の外も含めて両端の間の整数を並べ、`max`・`min` は集合の要素から選ぶ（空なら空集合）。リテラルを両端に持つ範囲で束縛した量化は、束縛の数の見積もりに範囲の要素数を使う（#267）。[回帰試験](../idealis-check/tests/int_ranges.rs)
 - [x] `choose` は sort の順（sig の名前付きの個体が先、enum はメンバー順）で最初の atom、整数は最小の数を選ぶ（#320）。空集合は評価エラーで、`fact`・`init`・ガード・更新なら探索を止めて `StopReason::Evaluation`、性質の式ならその性質を `Report::errors` に記録する。どちらも判定には読み替えない。[回帰試験](../idealis-check/tests/choose.rs)
 - [x] 評価エラーで止まる探索は、生成済みでまだ調べていない状態の性質を調べてから止まる（#320）。TLC と同じく、状態を生成した時点で調べた結果になる。observation-pair（snapshot と history）、lasso の検証、法則の例は、評価できない式を判定や真偽に使わずエラーとして返す。[回帰試験](../idealis-check/tests/choose.rs)
+- [x] 行の置き換え `r[k] = e` は型検査で `withoutKeys(r, k) + k -> e` になってから届き、`e` が空ならキー `k` の行を消す（#318）。再現モデルで explicit・rprob・SAT と同じ判定を返す。[回帰試験](../idealis-check/tests/row_assignment.rs)
 - [x] sig の名前付きの個体（`sig Handler { H1, H2 }`）を、その sig の先頭の個体として評価する（#276）。[回帰試験](../idealis-check/tests/named_members.rs)
 - [x] 範囲の sort `sig Month = lo..hi` の atom を `lo` から `hi` までの整数（`scope Int` の外も含む）にし、関係・量化・引数をその列から作る。範囲の sort を始点か終点に持つ `var` に範囲の外の整数を保存する遷移は、`data` の refinement と同じく `Declarations` の違反で、その状態は探索しない（#271）。[回帰試験](../idealis-check/tests/range_sorts.rs)
 - [x] `enum` から始まる二項関係の全メンバーを `A.r = e` で固定した `fact` / `init` を、`A -> e` の和の固定として扱う。一部のメンバーだけなら候補を列挙する（0166）。[初期値](src/initial.rs) · [回帰試験](../idealis-check/tests/model_gaps.rs)
 - [x] 反例の操作列を復元し、コマンドと状態を再生する。ソースの分岐情報を使った到達性検査と観測履歴の比較も扱う。[コマンドの再生](src/reference/input.rs) · [観測履歴](src/reference/history.rs)
 - [x] 手書きの状態・遷移に、モデルの遷移を通さず invariant と transition の式だけを当てる。式が読む関係の欠落、型・scope・多重度の違反、遷移の操作と引数の不一致を invalid にし、読む関係を与えていない他の性質は判定しない（0145）。[例の評価](src/reference/examples.rs) · [試験](tests/examples.rs)
 - [x] 複数の操作を持つ `transition`（選択肢を持つ操作への `on`、#275）は、そのどれかの手だけを判定する。手書きの遷移の操作が一覧にない場合は invalid。[回帰試験](../idealis-check/tests/includes.rs)
+- [x] 引数の集合（#321）は状態ごとに評価し、前の引数を束縛してから次の集合を評価する。引数の型に含まれる要素だけを束縛する。`steps` と `dead-code --instances` はどこかの状態で集合に含まれた組だけを並べる。`parameter_domain_outside_scope` は `scope Int` の外の整数を含みうる集合を報告し、`enumerable` はそのモデルを対応外にする。[検査器の比較](../idealis-check/tests/set_domain.rs)
 
 - [ ] SAT や TLA+ への変換、検査器の選択。[検査と照合](../idealis-check/SUPPORT.md)

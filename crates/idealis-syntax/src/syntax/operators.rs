@@ -119,6 +119,13 @@ impl Names {
                 self.expr(domain, scope);
                 self.bind(variable, scope, |names, scope| names.expr(body, scope));
             }
+            Expr::Row(relation, key, value) => {
+                if !scope.contains(relation) {
+                    self.free.insert(relation.clone());
+                }
+                self.expr(key, scope);
+                self.expr(value, scope);
+            }
             Expr::Call(name, arguments) => {
                 self.calls.insert(name.clone());
                 for argument in arguments {

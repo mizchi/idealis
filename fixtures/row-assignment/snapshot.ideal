@@ -1,0 +1,41 @@
+// Replace one key's row of a set-valued relation (#318, TLA+ [f EXCEPT ![k] = S]).
+// Row writes `snap[w] = current`; Workaround spells the same update out.
+// KeepWhenEmpty is what `snap ++ w -> current` means: when current is empty,
+// the right side has no row with key w, so the old row stays. That form is
+// now rejected (trap.ideal), so the model writes the condition out.
+sig Worker
+
+model Row
+var current: set Worker
+var snap: Worker -> set Worker
+init { no current, no snap }
+behavior publish(w: Worker) { update { current = current + w } }
+behavior clear() { update { current = none } }
+behavior read(w: Worker) { update { snap[w] = current } }
+transition ReadCopiesCurrent on read { after(w.snap) = before(current) }
+transition ReadKeepsOtherRows on read { all v: Worker | v != w implies after(v.snap) = before(v.snap) }
+scope Worker = 2
+
+model Workaround
+var current: set Worker
+var snap: Worker -> set Worker
+init { no current, no snap }
+behavior publish(w: Worker) { update { current = current + w } }
+behavior clear() { update { current = none } }
+behavior read(w: Worker) { update { snap = (snap - w -> Worker) + w -> current } }
+transition ReadCopiesCurrent on read { after(w.snap) = before(current) }
+transition ReadKeepsOtherRows on read { all v: Worker | v != w implies after(v.snap) = before(v.snap) }
+scope Worker = 2
+
+model KeepWhenEmpty
+var current: set Worker
+var snap: Worker -> set Worker
+init { no current, no snap }
+behavior publish(w: Worker) { update { current = current + w } }
+behavior clear() { update { current = none } }
+behavior read(w: Worker) {
+  update { snap = if { some current } then snap ++ w -> current else snap }
+}
+transition ReadCopiesCurrent expect violated on read { after(w.snap) = before(current) }
+transition ReadKeepsOtherRows on read { all v: Worker | v != w implies after(v.snap) = before(v.snap) }
+scope Worker = 2

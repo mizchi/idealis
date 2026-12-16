@@ -144,6 +144,11 @@ pub enum Expr {
     /// body of a `derive` with parameters, with the arguments in their place.
     #[doc(hidden)]
     Call(String, Vec<Expr>),
+    /// `r[k] = e` in an update as parsed (#318), removed by type checking:
+    /// the relation, the key and the new row, which become
+    /// `withoutKeys(r, k) + k -> e`.
+    #[doc(hidden)]
+    Row(String, Box<Expr>, Box<Expr>),
 }
 
 impl Expr {
@@ -257,6 +262,12 @@ pub struct Action {
     pub name: String,
     /// Parameters and their sigs.
     pub params: Vec<(String, String)>,
+    /// `step(d: -k..k)` (#321): the set expression a parameter ranges over,
+    /// read in the state before the step, with the parameters before it.
+    /// Its sort in `params` is the set's element sort, and `guards` holds
+    /// `d in -k..k`, so a reader that ranges over the whole sort answers
+    /// the same; the domain lets a reader enumerate only its members.
+    pub domains: BTreeMap<String, Expr>,
     pub guards: Vec<Formula>,
     /// Simultaneous updates, at most one per var.
     pub assignments: Vec<(String, Expr)>,
@@ -568,7 +579,8 @@ impl Model {
             | Expr::Sum(..)
             | Expr::Choose(..)
             | Expr::At(..)
-            | Expr::Call(..) => false,
+            | Expr::Call(..)
+            | Expr::Row(..) => false,
         }
     }
     /// The names of the check configurations, in source order.
@@ -965,6 +977,22 @@ impl Model {
             atoms.extend(self.sort_atoms(child)?);
         }
         Some(atoms)
+    }
+}
+
+impl Model {
+    /// Whether the sort has an atom in the model's scope and in every
+    /// config's: an enum has its members, a sum its parts' atoms.
+    fn sort_nonempty(&self, sort: &str) -> bool {
+        if let Some((_, members)) = self.enums.iter().find(|(name, _)| name == sort) {
+            return !members.is_empty();
+        }
+        if let Some((_, children)) = self.sums.iter().find(|(name, _)| name == sort) {
+            return children.iter().any(|child| self.sort_nonempty(child));
+        }
+        std::iter::once(&self.scope)
+            .chain(self.configs.iter().map(|config| &config.scope))
+            .all(|scope| scope.sizes.get(sort).is_some_and(|&size| size > 0))
     }
 }
 
@@ -1468,6 +1496,24 @@ fn record_binding_sites<'a>(
             let depth = path.len();
             path.extend(&steps);
             record_binding_sites(item, lowered, definitions, bindings, assignment, path);
+            path.truncate(depth);
+        }
+        return;
+    }
+    // `r[k] = e` is checked as `withoutKeys(r, k) + k -> e`: `k` is at
+    // [1, 0] and `e` at [1, 1]. The copy of `k` inside `withoutKeys` holds
+    // the same bindings, so it adds no sites.
+    if let Expr::Row(_, key, value) = source {
+        for (step, source) in [(0, key), (1, value)] {
+            let Some(lowered) = checked
+                .coverage_child(1)
+                .and_then(|product| product.coverage_child(step))
+            else {
+                continue;
+            };
+            let depth = path.len();
+            path.extend([1, step]);
+            record_binding_sites(source, lowered, definitions, bindings, assignment, path);
             path.truncate(depth);
         }
         return;
@@ -2778,6 +2824,31 @@ impl Parser {
         Ok(Fairness::single(kind, action, each))
     }
 
+    /// A behavior's parameters (#321): each after `name:` is a sort name or
+    /// a set expression. A plain name stays a sort name here; the type
+    /// checker reads one that is not a sort as a set expression.
+    fn behavior_params(&mut self) -> Result<(Params, BTreeMap<String, Expr>), Error> {
+        let mut params = Vec::new();
+        let mut domains = BTreeMap::new();
+        self.expect("(")?;
+        if !self.take(")") {
+            loop {
+                let param = self.symbol_name()?;
+                self.expect(":")?;
+                let (sort, domain) = self.binder_domain()?;
+                if let Some(domain) = domain {
+                    domains.insert(param.clone(), *domain);
+                }
+                params.push((param, sort));
+                if !self.take(",") || self.peek() == ")" {
+                    break;
+                }
+            }
+            self.expect(")")?;
+        }
+        Ok((params, domains))
+    }
+
     fn params(&mut self) -> Result<Vec<(String, String)>, Error> {
         let mut params = Vec::new();
         self.expect("(")?;
@@ -2823,7 +2894,7 @@ impl Parser {
 
     fn action(&mut self, explicit: bool) -> Result<Action, Error> {
         let name = self.symbol_name()?;
-        let params = self.params()?;
+        let (params, domains) = self.behavior_params()?;
         if self.take("includes") {
             let includes = self.include_list()?;
             self.locations.includes.insert(name.clone(), includes);
@@ -2831,6 +2902,7 @@ impl Parser {
         let mut action = Action {
             name,
             params,
+            domains,
             guards: Vec::new(),
             assignments: Vec::new(),
         };
@@ -3133,11 +3205,34 @@ impl Parser {
         if primed {
             self.expect("'")?;
         }
+        let key = if !primed && self.take("[") {
+            // The key is not an update-branch site: the lowering repeats it.
+            let start = self.nodes;
+            let key = self.expression(0)?;
+            if self.peek() == "," {
+                return Err(Error::syntax(format!(
+                    "{var}[a, b] = …: relations have at most two columns, so a row assignment takes one key"
+                )));
+            }
+            self.expect("]")?;
+            // `withoutKeys(r, k) + k -> e` repeats the key and adds three nodes.
+            self.charge_nodes(self.nodes - start + 3)?;
+            Some(key)
+        } else {
+            None
+        };
         self.expect("=")?;
+        let mut path: Vec<usize> = ancestors.iter().map(|&yes| usize::from(!yes)).collect();
+        if key.is_some() {
+            // The new row is the right operand of the product on the right
+            // of the union that the row assignment becomes, so a conditional
+            // in it sits inside an operand, as in `k -> if … else …`.
+            path.extend([1, 1]);
+        }
         let mut locations = ValueBranches {
             assignee: &var,
-            path: ancestors.iter().map(|&yes| usize::from(!yes)).collect(),
-            embedded: false,
+            path,
+            embedded: key.is_some(),
             branches,
             allow_expectations: true,
         };
@@ -3147,6 +3242,10 @@ impl Parser {
             self.expression_located(0, Some(&mut locations))?
         } else {
             self.value(false, Some(&mut locations))?
+        };
+        let value = match key {
+            Some(key) => Expr::Row(var.clone(), Box::new(key), Box::new(value)),
+            None => value,
         };
         Ok((var, value))
     }
@@ -4164,6 +4263,8 @@ impl Type {
 }
 /// Names bound by parameters and quantifiers, with their sorts.
 type Bound = BTreeMap<String, String>;
+/// Parameters and their sorts, in order.
+type Params = Vec<(String, String)>;
 
 type BindingScope<'a> = (&'a BTreeMap<String, BindingValue>, &'a Cell<usize>);
 
@@ -4337,6 +4438,82 @@ impl Checker<'_> {
             return self.call(expression, expected, bound, vars);
         }
         self.expression(expression, bound, vars)
+    }
+
+    /// `r ++ k -> e` replaces `k`'s row only where `e` has a value: an empty
+    /// `e` leaves no row of `k` on the right, so the old row stays. Readers
+    /// take it for the row assignment `r[k] = e` (#318), so it is rejected
+    /// unless `e` is known nonempty. Other right sides, such as a relation,
+    /// say which keys they replace by their rows and are left alone.
+    fn override_keeps_rows(&self, left: &Expr, right: &Expr, bound: &Bound) -> Result<(), Error> {
+        match right {
+            Expr::Binary(SetOp::Product, _, value) if !self.known_nonempty(value, bound) => {
+                let mut relation = left;
+                while let Expr::Binary(SetOp::Override, inner, _) | Expr::At(_, inner) = relation {
+                    relation = inner;
+                }
+                let relation = match relation {
+                    Expr::Name(name) => name.as_str(),
+                    _ => "r",
+                };
+                Err(Error::kind(format!(
+                    "{relation} ++ k -> e keeps k's old row when e is empty; \
+                     write {relation}[k] = e in an update to replace the whole row, \
+                     or show e nonempty with a guard or `if {{ some e }}`"
+                )))
+            }
+            Expr::Binary(SetOp::Union | SetOp::SetUnion, first, second) => {
+                self.override_keeps_rows(left, first, bound)?;
+                self.override_keeps_rows(left, second, bound)
+            }
+            _ => Ok(()),
+        }
+    }
+
+    /// Replaces `r[k] = e` with `withoutKeys(r, k) + k -> e` (#318): every
+    /// row of `k` goes, also when `e` is empty, unlike `r ++ k -> e`.
+    fn row(&self, expression: &mut Expr, bound: &Bound, vars: bool) -> Result<Type, Error> {
+        let Expr::Row(relation, key, value) = expression else {
+            unreachable!("only a row assignment is lowered")
+        };
+        let Some(Shape::Binary { from, to, .. }) = self
+            .model
+            .relation(relation)
+            .map(|declared| &declared.shape)
+        else {
+            return Err(Error::kind(format!(
+                "{relation}[…] = … replaces one key's row of a binary relation; {relation} is not one"
+            )));
+        };
+        let expected = Type::Pair(from.clone(), to.clone());
+        let relation = relation.clone();
+        let (key, value) = (
+            std::mem::replace(key.as_mut(), Expr::None),
+            std::mem::replace(value.as_mut(), Expr::None),
+        );
+        *expression = Expr::Binary(
+            SetOp::Union,
+            Box::new(Expr::Binary(
+                SetOp::WithoutKeys,
+                Box::new(Expr::Name(relation.clone())),
+                Box::new(key.clone()),
+            )),
+            Box::new(Expr::Binary(SetOp::Product, Box::new(key), Box::new(value))),
+        );
+        let ty = self.expecting(expression, &expected, bound, vars)?;
+        let Expr::Binary(_, _, product) = expression else {
+            unreachable!("a lowered row assignment is a union")
+        };
+        let Expr::Binary(_, key, _) = product.as_ref() else {
+            unreachable!("its right side is a product")
+        };
+        if !self.singular(key, bound) {
+            return Err(Error::kind(format!(
+                "the key of {relation}[…] = … must be exactly one value; \
+                 to replace the rows of a set of keys, write withoutKeys({relation}, keys) + keys -> e"
+            )));
+        }
+        Ok(ty)
     }
 
     /// Replaces `name(arguments)` with the body of the derive `name`, each
@@ -4687,14 +4864,33 @@ impl Checker<'_> {
     /// guard showed nonempty (`assume`), or a union with such a side, as
     /// the set literal `{a, b}` is (#267).
     fn known_nonempty(&self, expression: &Expr, bound: &Bound) -> bool {
+        let assumed = || {
+            self.singletons.contains(expression)
+                || self
+                    .singletons
+                    .contains(&Expr::Extremum(Extremum::Max, Box::new(expression.clone())))
+        };
+        // Not through `singular`, which would prove the arms once more: a
+        // singular arm is nonempty, so the arms alone decide, and nested
+        // conditionals would otherwise double the work at each level.
+        if let Expr::If(condition, yes, no) = expression {
+            let mut branch = self.clone();
+            branch.assume(condition, bound);
+            return assumed()
+                || (branch.known_nonempty(yes, bound)
+                    && self.otherwise(condition, bound).known_nonempty(no, bound));
+        }
         self.singular(expression, bound)
-            || self
-                .singletons
-                .contains(&Expr::Extremum(Extremum::Max, Box::new(expression.clone())))
+            || assumed()
             || match expression {
                 Expr::At(phase, inner) => self.state_checker(*phase).known_nonempty(inner, bound),
                 Expr::Binary(SetOp::Union | SetOp::SetUnion, left, right) => {
                     self.known_nonempty(left, bound) || self.known_nonempty(right, bound)
+                }
+                Expr::Name(name) => {
+                    !bound.contains_key(name)
+                        && self.sigs.contains(name.as_str())
+                        && self.model.sort_nonempty(name)
                 }
                 _ => false,
             }
@@ -4982,6 +5178,7 @@ impl Checker<'_> {
             }
             Expr::SetLiteral(_) => return self.set_literal(expression, &Type::Any, bound, vars),
             Expr::Call(..) => return self.call(expression, &Type::Any, bound, vars),
+            Expr::Row(..) => return self.row(expression, bound, vars),
             Expr::Sum(variable, sort, domain, body) => {
                 let Type::Set(carrier) = self.expression(domain, bound, vars)? else {
                     return Err(Error::kind("sum ranges over a sort or a set of atoms"));
@@ -5387,6 +5584,7 @@ impl Checker<'_> {
                         if !matches!(relation, Type::Pair(..)) {
                             return Err(Error::kind("override needs a binary relation"));
                         }
+                        self.override_keeps_rows(left_expression, right_expression, bound)?;
                         relation
                     }
                     SetOp::Product => match (left, right) {
@@ -5683,6 +5881,91 @@ impl Checker<'_> {
         self.check_domain_sort(&carrier)?;
         *sort = carrier;
         Ok(())
+    }
+    /// The behaviors whose parameters are bounded by a set expression
+    /// (#321), with each such parameter's sort set to the element sort of
+    /// its set and the set recorded as its domain, in `target` and in a
+    /// copy of the checked model; `None` when no parameter has a domain. A
+    /// plain name that is not a sort but a relation, an earlier parameter,
+    /// a derivation or an enum member is a set, as in a quantifier's binder
+    /// (#242). A
+    /// domain reads the state and the parameters before it.
+    fn domain_sorts(
+        &self,
+        target: &mut Model,
+        locations: &Locations,
+    ) -> Result<Option<Model>, Error> {
+        let mut resolved: Option<Model> = None;
+        for (index, action) in self.model.actions.iter().enumerate() {
+            let mut bound = Bound::new();
+            for (position, (param, sort)) in action.params.iter().enumerate() {
+                let mut sort = sort.clone();
+                let mut domain = action.domains.get(param).cloned().map(Box::new);
+                // A later parameter is named here so that its error says
+                // so; a derivation is a set as in `all x: pending`.
+                let named_set = domain.is_none()
+                    && !self.sigs.contains(sort.as_str())
+                    && !self.model.is_value(&sort)
+                    && (self.model.relation(&sort).is_some()
+                        || bound.contains_key(&sort)
+                        || action.params[position + 1..]
+                            .iter()
+                            .any(|(later, _)| *later == sort)
+                        || self.binding(&sort).is_some()
+                        || self.model.member(&sort).is_some()
+                        || self.shared.contains_key(&sort));
+                if domain.is_some() || named_set {
+                    locations.enter(&action.name);
+                    let behavior = &action.name;
+                    // The names a domain reads: as checked, where a field
+                    // label is no longer a name, else as written, where
+                    // the parameter or a later one is what fails to check.
+                    let reads = |domain: &Expr| operators::Names::of(domain).free;
+                    let dependency = |read: &BTreeSet<String>| {
+                        if read.contains(param) {
+                            return Some(Error::kind(format!(
+                                "{behavior}: the domain of {param} reads {param} itself; a domain reads the state and the parameters before it"
+                            )));
+                        }
+                        action.params[position + 1..]
+                            .iter()
+                            .find(|(later, _)| read.contains(later))
+                            .map(|(later, _)| Error::kind(format!(
+                                "{behavior}: the domain of {param} reads {later}, a later parameter of {behavior}; a domain reads the state and the parameters before it"
+                            )))
+                    };
+                    let written = domain.clone();
+                    let as_written = written
+                        .as_deref()
+                        .cloned()
+                        .unwrap_or_else(|| Expr::Name(sort.clone()));
+                    if let Err(error) =
+                        self.binder_sort(param, &mut sort, &mut domain, &bound, true)
+                    {
+                        return Err(dependency(&reads(&as_written)).unwrap_or_else(|| {
+                            Error::kind(format!("{behavior}: {}", error.message))
+                        }));
+                    }
+                    if let Some(error) = domain.as_deref().map(reads).as_ref().and_then(dependency)
+                    {
+                        return Err(error);
+                    }
+                    // The set as written: the checked guard rewrites it.
+                    let domain = *written
+                        .unwrap_or_else(|| Box::new(Expr::Name(action.params[position].1.clone())));
+                    for model in [
+                        &mut *target,
+                        resolved.get_or_insert_with(|| self.model.clone()),
+                    ] {
+                        let action = &mut model.actions[index];
+                        action.params[position].1 = sort.clone();
+                        action.domains.insert(param.clone(), domain.clone());
+                    }
+                }
+                bound.insert(param.clone(), sort);
+            }
+        }
+        Ok(resolved)
     }
     /// `{a, b}` (#242): each element is one value or atom (or one pair),
     /// all of one sort; the literal becomes their union, and `{}` is
@@ -6652,6 +6935,11 @@ fn inspect_expression(
                 inspect_expression(item, nodes, depth + 1, names)?;
             }
         }
+        Expr::Row(relation, key, value) => {
+            names.insert(relation.clone());
+            inspect_expression(key, nodes, depth + 1, names)?;
+            inspect_expression(value, nodes, depth + 1, names)?;
+        }
         Expr::Variant(_, payload) => {
             if let Some(value) = payload {
                 inspect_expression(value, nodes, depth + 1, names)?;
@@ -6782,6 +7070,9 @@ fn inspect_tree(model: &Model) -> Result<BTreeSet<String>, Error> {
     }
     for action in &model.actions {
         names.extend(action.params.iter().map(|(_, sort)| sort.clone()));
+        for domain in action.domains.values() {
+            inspect_expression(domain, &mut nodes, 0, &mut names)?;
+        }
         for g in &action.guards {
             inspect_formula(g, &mut nodes, 0, &mut names)?;
         }
@@ -7253,6 +7544,9 @@ fn check_in(
             )));
         }
     }
+    // The model with the sorts of the parameter domains resolved (#321),
+    // declared before the checker that reads it.
+    let resolved: Model;
     let remaining = Cell::new(MAX_NODES * 16);
     let mut derived = BTreeMap::new();
     let mut checker = Checker {
@@ -7339,6 +7633,17 @@ fn check_in(
     if !callable.is_empty() {
         checker.operators = Some((&callable, &remaining));
     }
+    // A parameter bounded by a set expression takes the set's element sort
+    // (#321). The sorts are resolved after the derives a domain may call and
+    // before the includes, transitions and behaviors that read them.
+    let model: &Model = match checker.domain_sorts(target, locations)? {
+        Some(model) => {
+            resolved = model;
+            &resolved
+        }
+        None => model,
+    };
+    checker.model = model;
     // The ends of a range sort are single integers read before any state.
     for range in &mut target.ranges {
         locations.enter(&range.name);
@@ -7534,6 +7839,24 @@ fn check_in(
             }
             checker.include_arguments(&action.name, include, &bound, true)?;
         }
+        // The domain `d: S` is the guard `d in S` after the behavior's own
+        // conditions (#321), unless the guard already has it (a model read
+        // back from the IR, or one that writes it by hand).
+        let mut domain_guards = Vec::new();
+        for (param, _) in &action.params {
+            if let Some(domain) = action.domains.get(param) {
+                let guard =
+                    Formula::Compare(Compare::In, Expr::Name(param.clone()), domain.clone());
+                let index = match written.guards.iter().position(|written| *written == guard) {
+                    Some(index) => index,
+                    None => {
+                        written.guards.push(guard);
+                        written.guards.len() - 1
+                    }
+                };
+                domain_guards.push((param, index));
+            }
+        }
         locations.enter(&action.name);
         let guard_remaining = Cell::new(0);
         let guard_locals = checker.local_values(
@@ -7562,6 +7885,14 @@ fn check_in(
             if !guard_locals.is_empty() {
                 guard_nodes(guard)?;
             }
+        }
+        // The checked domain is the checked guard's set.
+        written.domains.clear();
+        for (param, index) in domain_guards {
+            let Formula::Compare(Compare::In, _, domain) = &written.guards[index] else {
+                unreachable!("a membership stays a membership")
+            };
+            written.domains.insert(param.clone(), domain.clone());
         }
         for alternative in locations
             .alternatives

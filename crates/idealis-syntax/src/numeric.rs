@@ -21,6 +21,43 @@ pub fn integer_bounds(model: &Model, expression: &Expr) -> Option<(i128, i128)> 
         .ok()
 }
 
+/// The range of the integers a set expression may hold, read like
+/// `integer_bounds`: `Some(None)` when it holds no integer, `None` past the
+/// `i64` range. A checker can tell whether a parameter's domain stays in
+/// the integer scope with it (#321).
+pub fn integer_element_bounds(model: &Model, set: &Expr) -> Option<Option<(i128, i128)>> {
+    Arithmetic::new(model, i64::MIN..=i64::MAX)
+        .element_bounds(set)
+        .ok()
+}
+
+/// `integer_element_bounds` for a parameter's domain, where each parameter
+/// before it, `(name, sort, domain)`, ranges over its own domain, or else
+/// over its sort: a range sort between its ends and any other within the
+/// scope (#321).
+pub fn parameter_element_bounds(
+    model: &Model,
+    earlier: &[(&str, &str, Option<&Expr>)],
+    domain: &Expr,
+) -> Option<Option<(i128, i128)>> {
+    let mut arithmetic = Arithmetic::new(model, i64::MIN..=i64::MAX);
+    for (name, sort, domain) in earlier {
+        let range = match (domain, model.range(sort)) {
+            (Some(domain), _) if model.sort_atoms(sort).is_none() => {
+                arithmetic.element_bounds(domain).ok()?
+            }
+            (_, Some(range)) => {
+                let (low, _) = arithmetic.bounds(&range.low).ok()?;
+                let (_, high) = arithmetic.bounds(&range.high).ok()?;
+                Some((low, high))
+            }
+            _ => None,
+        };
+        arithmetic.bound.push(((*name).to_owned(), range));
+    }
+    arithmetic.element_bounds(domain).ok()
+}
+
 pub fn validate(model: &Model, limits: RangeInclusive<i64>) -> Result<(), Error> {
     let check = Arithmetic::new(model, limits);
     if let Some((lo, hi)) = model.scope.ints {
@@ -140,6 +177,8 @@ impl<'a> Arithmetic<'a> {
                 Some(payload) => self.element_bounds(payload)?,
                 None => None,
             },
+            // The items of a computed sequence are not bound by the scope.
+            Expr::Elements(seq) => self.element_bounds(seq)?,
             // One integer, or a stored set whose integers are in the scope.
             _ => Some(self.bounds(domain)?),
         })
@@ -246,6 +285,7 @@ impl<'a> Arithmetic<'a> {
             Expr::Select(_, _, Some(domain), _) => self.cardinality_bound(domain),
             Expr::SetLiteral(items) => items.len() as i128,
             Expr::Call(..) => unreachable!("calls are removed by type checking"),
+            Expr::Row(..) => unreachable!("row assignments are removed by type checking"),
             Expr::Range(low, high) => self.range_size(low, high).map_or(MAX, |size| size.min(MAX)),
             Expr::Closure(_) => (crate::syntax::atoms(self.model) as i128).pow(2).min(MAX),
             Expr::Literal(_)
@@ -364,6 +404,13 @@ impl<'a> Arithmetic<'a> {
                 self.element_bounds(set)?.unwrap_or((0, 0))
             }
             expression if let Some(range) = self.bound_range(expression) => range,
+            // A selector reads an integer inside its receiver, which may be
+            // computed and outside the scope; a stored one is within it.
+            Expr::Index(receiver, _) | Expr::Payload(receiver, _) | Expr::Field(receiver, _)
+                if let Some(range) = self.element_bounds(receiver)? =>
+            {
+                range
+            }
             _ => {
                 let (lo, hi) = self.model.scope.ints.unwrap_or((i64::MIN, i64::MAX));
                 (i128::from(lo), i128::from(hi))
@@ -396,6 +443,7 @@ impl<'a> Arithmetic<'a> {
                 }
             }
             Expr::Call(..) => unreachable!("calls are removed by type checking"),
+            Expr::Row(..) => unreachable!("row assignments are removed by type checking"),
             Expr::Sum(name, sort, domain, body) => {
                 self.expression(domain)?;
                 self.binder(name, sort, Some(domain))?.expression(body)?;
