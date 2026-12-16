@@ -4433,20 +4433,28 @@ impl Checker<'_> {
     /// guard showed nonempty (`assume`), or a union with such a side, as
     /// the set literal `{a, b}` is (#267).
     fn known_nonempty(&self, expression: &Expr, bound: &Bound) -> bool {
+        let assumed = || {
+            self.singletons.contains(expression)
+                || self
+                    .singletons
+                    .contains(&Expr::Extremum(Extremum::Max, Box::new(expression.clone())))
+        };
+        // Not through `singular`, which would prove the arms once more: a
+        // singular arm is nonempty, so the arms alone decide, and nested
+        // conditionals would otherwise double the work at each level.
+        if let Expr::If(condition, yes, no) = expression {
+            let mut branch = self.clone();
+            branch.assume(condition, bound);
+            return assumed()
+                || (branch.known_nonempty(yes, bound)
+                    && self.otherwise(condition, bound).known_nonempty(no, bound));
+        }
         self.singular(expression, bound)
-            || self
-                .singletons
-                .contains(&Expr::Extremum(Extremum::Max, Box::new(expression.clone())))
+            || assumed()
             || match expression {
                 Expr::At(phase, inner) => self.state_checker(*phase).known_nonempty(inner, bound),
                 Expr::Binary(SetOp::Union | SetOp::SetUnion, left, right) => {
                     self.known_nonempty(left, bound) || self.known_nonempty(right, bound)
-                }
-                Expr::If(condition, yes, no) => {
-                    let mut branch = self.clone();
-                    branch.assume(condition, bound);
-                    branch.known_nonempty(yes, bound)
-                        && self.otherwise(condition, bound).known_nonempty(no, bound)
                 }
                 Expr::Name(name) => {
                     !bound.contains_key(name)

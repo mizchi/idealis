@@ -201,3 +201,27 @@ fn override_with_a_whole_sig_or_enum_is_accepted() {
          } }",
     );
 }
+
+#[test]
+fn nested_conditionals_are_proved_nonempty_once_per_level() {
+    // Each arm is `max` of the next level, whose `else` is a set: proving
+    // a level twice would double the work at every level.
+    let mut value = "{0, 1}".to_owned();
+    for _ in 0..24 {
+        value = format!("if {{ some current }} then max({value}) else {{0, 1}}");
+    }
+    let behaviors =
+        format!("behavior read(w: Worker) {{ update {{ count = count ++ w -> ({value}) }} }}");
+    let (sender, receiver) = std::sync::mpsc::channel();
+    std::thread::Builder::new()
+        .stack_size(64 << 20)
+        .spawn(move || {
+            let _ = sender.send(idealis_syntax::parse(&model(&behaviors)).is_ok());
+        })
+        .unwrap();
+    let parsed = receiver.recv_timeout(std::time::Duration::from_secs(5));
+    assert!(
+        parsed.is_ok(),
+        "type checking 24 nested conditionals took over 5s"
+    );
+}
