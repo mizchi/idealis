@@ -480,7 +480,8 @@ fn children(expression: &Expr) -> Option<Vec<&Expr>> {
         | Expr::Sum(..)
         | Expr::Choose(..)
         | Expr::At(..)
-        | Expr::Call(..) => {
+        | Expr::Call(..)
+        | Expr::Row(..) => {
             return None;
         }
     })
