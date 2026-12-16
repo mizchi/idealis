@@ -167,6 +167,28 @@ fn override_with_a_value_that_is_never_empty_is_accepted() {
            snap = if { some current } then snap ++ w -> current else snap
          } }",
     );
+    // A conditional whose arms are both nonempty, under the arm's condition.
+    parse(
+        "behavior read(w: Worker) { update {
+           snap = snap ++ w -> (if { some current } then current else Worker)
+         } }",
+    );
+}
+
+#[test]
+fn override_with_a_conditional_that_can_be_empty_is_an_error() {
+    let message = error(
+        "behavior read(w: Worker) { update {
+           snap = snap ++ w -> (if { some spare } then current else Worker)
+         } }",
+    );
+    assert!(message.contains("snap ++ k -> e"), "{message}");
+    let message = error(
+        "behavior read(w: Worker) { update {
+           snap = snap ++ w -> (if { some current } then Worker else current)
+         } }",
+    );
+    assert!(message.contains("snap ++ k -> e"), "{message}");
 }
 
 #[test]

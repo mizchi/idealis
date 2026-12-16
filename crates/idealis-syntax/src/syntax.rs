@@ -4430,6 +4430,12 @@ impl Checker<'_> {
                 Expr::Binary(SetOp::Union | SetOp::SetUnion, left, right) => {
                     self.known_nonempty(left, bound) || self.known_nonempty(right, bound)
                 }
+                Expr::If(condition, yes, no) => {
+                    let mut branch = self.clone();
+                    branch.assume(condition, bound);
+                    branch.known_nonempty(yes, bound)
+                        && self.otherwise(condition, bound).known_nonempty(no, bound)
+                }
                 Expr::Name(name) => {
                     !bound.contains_key(name)
                         && self.sigs.contains(name.as_str())
