@@ -1080,56 +1080,98 @@ fn bind_values(
 /// before it and kept within its sort as its guard keeps them, and any
 /// other over its sort. `None` for a behavior without domains, whose
 /// bindings are the same in every state.
-fn domain_bindings(
-    universe: &Universe<'_>,
-    action: &idealis_syntax::Action,
-    relations: &BTreeMap<&str, Value>,
-) -> Option<Vec<BTreeMap<String, Atom>>> {
+fn domain_bindings<'u>(
+    universe: &'u Universe<'u>,
+    action: &'u idealis_syntax::Action,
+    relations: &'u BTreeMap<&str, Value>,
+) -> Option<DomainBindings<'u>> {
     if action.domains.is_empty() {
         return None;
     }
-    let mut partial = vec![BTreeMap::new()];
-    for (param, sort) in &action.params {
-        let mut next = Vec::new();
-        for bound in &partial {
-            let members: Vec<Atom> = match action.domains.get(param) {
-                Some(domain) => {
-                    let scene = Scene {
-                        relations,
-                        after: None,
-                        bound,
-                    };
-                    universe
-                        .expression(domain, &scene)
-                        .into_iter()
-                        .filter_map(|tuple| tuple.into_iter().next())
-                        .filter(|atom| {
-                            let kept = universe.contains(sort, atom);
-                            // Dropping the member would answer for less than
-                            // the model says, wherever the search starts.
-                            if !kept && universe.leaves_int_scope(sort, atom) {
-                                universe.fail(format!(
-                                    "{}: the domain of {param} holds an integer outside the scope Int",
-                                    action.name
-                                ));
-                            }
-                            kept
-                        })
-                        .collect()
+    let mut bindings = DomainBindings {
+        universe,
+        action,
+        relations,
+        levels: Vec::new(),
+        bound: BTreeMap::new(),
+    };
+    let first = bindings.members(0);
+    bindings.levels.push(first.into_iter());
+    Some(bindings)
+}
+
+/// The bindings of `domain_bindings`, depth first. The search spends its
+/// argument budget on each binding it takes, so the product of the domains
+/// is never built: three domains of 256 members would be 2^24 bindings.
+struct DomainBindings<'u> {
+    universe: &'u Universe<'u>,
+    action: &'u idealis_syntax::Action,
+    relations: &'u BTreeMap<&'u str, Value>,
+    /// The members left at each parameter bound so far.
+    levels: Vec<std::vec::IntoIter<Atom>>,
+    bound: BTreeMap<String, Atom>,
+}
+
+impl DomainBindings<'_> {
+    /// The values of the parameter at `depth` with the ones before it bound.
+    fn members(&self, depth: usize) -> Vec<Atom> {
+        let universe = self.universe;
+        let (param, sort) = &self.action.params[depth];
+        match self.action.domains.get(param) {
+            Some(domain) => {
+                let scene = Scene {
+                    relations: self.relations,
+                    after: None,
+                    bound: &self.bound,
+                };
+                universe
+                    .expression(domain, &scene)
+                    .into_iter()
+                    .filter_map(|tuple| tuple.into_iter().next())
+                    .filter(|atom| {
+                        let kept = universe.contains(sort, atom);
+                        // Dropping the member would answer for less than
+                        // the model says, wherever the search starts.
+                        if !kept && universe.leaves_int_scope(sort, atom) {
+                            universe.fail(format!(
+                                "{}: the domain of {param} holds an integer outside the scope Int",
+                                self.action.name
+                            ));
+                        }
+                        kept
+                    })
+                    .collect()
+            }
+            None => (0..universe.size(sort))
+                .map(|index| universe.atom_at(sort, index))
+                .collect(),
+        }
+    }
+}
+
+impl Iterator for DomainBindings<'_> {
+    type Item = BTreeMap<String, Atom>;
+
+    fn next(&mut self) -> Option<Self::Item> {
+        loop {
+            let depth = self.levels.len().checked_sub(1)?;
+            let param = &self.action.params[depth].0;
+            match self.levels[depth].next() {
+                Some(atom) => {
+                    self.bound.insert(param.clone(), atom);
+                    if depth + 1 == self.action.params.len() {
+                        return Some(self.bound.clone());
+                    }
+                    let members = self.members(depth + 1);
+                    self.levels.push(members.into_iter());
                 }
-                None => (0..universe.size(sort))
-                    .map(|index| universe.atom_at(sort, index))
-                    .collect(),
-            };
-            for atom in members {
-                let mut bound = bound.clone();
-                bound.insert(param.clone(), atom);
-                next.push(bound);
+                None => {
+                    self.levels.pop();
+                    self.bound.remove(param);
+                }
             }
         }
-        partial = next;
     }
-    Some(partial)
 }
 
 /// Every concrete binding, in declaration and domain order.
@@ -2827,6 +2869,12 @@ fn explore_within<'model>(
                         queue.push_back((next, depth + 1));
                     }
                 }
+                // A domain read after the last binding it gave failed.
+                if let Some(message) = universe.take_fault() {
+                    stop = Some(StopReason::Evaluation { message });
+                    draining = true;
+                    break 'actions;
+                }
             }
             // The state's steps were not all taken.
             if draining {
@@ -3184,8 +3232,10 @@ impl<'a> Machine<'a> {
         let relations = self.relations(&configuration.0, &state.0);
         let mut steps = Vec::new();
         for action in &self.model.actions {
-            let calls = domain_bindings(&self.universe, action, &relations)
-                .unwrap_or_else(|| bindings(&self.universe, &action.params).collect());
+            let calls: Vec<_> = match domain_bindings(&self.universe, action, &relations) {
+                Some(bound) => bound.collect(),
+                None => bindings(&self.universe, &action.params).collect(),
+            };
             for bound in calls {
                 let scene = Scene {
                     relations: &relations,
