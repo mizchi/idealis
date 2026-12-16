@@ -1,0 +1,16 @@
+model	before	after	exit_before	exit_after
+examples/model-patterns/cancellation/abort-composition.ideal	0.169	0.133	0	0
+examples/model-patterns/crash-recovery/receipt-frontier.ideal	172.592	59.391	0	0
+examples/model-patterns/node-event-loop/suppressed-error-graph.ideal	0.248	0.257	0	0
+examples/model-patterns/offline-merge/merge.ideal	3.859	4.682	0	0
+examples/model-patterns/sqlite-transactions/savepoint-named.ideal	1.878	2.087	0	0
+examples/model-patterns/subscriptions/partition-repair.ideal	10.805	13.270	0	0
+examples/model-patterns/subscriptions/partition-snapshot.ideal	619.216	253.836	0	0
+examples/model-patterns/subscriptions/replay-window-snapshot.ideal	12.187	11.596	0	0
+examples/model-patterns/subscriptions/replay-window.ideal	8.724	16.398	0	0
+examples/model-patterns/worker-transfer/graph-publication.ideal	2.317	1.707	0	0
+examples/model-patterns/worker-transfer/graph-version-reuse.ideal	2.566	3.364	0	0
+examples/model-patterns/worker-transfer/graph-version.ideal	0.657	0.649	0	0
+examples/model-patterns/worker-transfer/reachability-expression.ideal	1.414	1.429	0	0
+fixtures/closure-lowering/long-chain.ideal	1.582	3.222	2	0
+fixtures/closure-lowering/sparse-domain.ideal	12.197	16.448	2	0

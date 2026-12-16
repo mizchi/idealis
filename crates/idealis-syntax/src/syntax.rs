@@ -39,6 +39,9 @@ pub struct Relation {
     pub name: String,
     /// `var`: part of the state; otherwise part of the configuration.
     pub var: bool,
+    /// `const` (#319): a rel that every config, or a fact of a model
+    /// without configs, pins to one value. A plain `rel` may stay free.
+    pub constant: bool,
     pub shape: Shape,
 }
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -1049,6 +1052,7 @@ const DECLARATION_STARTS: &[&str] = &[
     "sig",
     "entity",
     "rel",
+    "const",
     "var",
     "fact",
     "init",
@@ -1562,6 +1566,7 @@ impl Locations {
     }
 }
 
+mod constants;
 mod includes;
 mod operators;
 pub(crate) mod specification;
@@ -1741,7 +1746,8 @@ impl Parser {
             || (DECLARATION_STARTS.contains(&self.peek())
                 && !(next.is_empty()
                     || matches!(next, "|" | "(")
-                    || DECLARATION_STARTS.contains(&next)))
+                    || DECLARATION_STARTS.contains(&next)
+                    || self.marker_on_line_at(1)))
     }
     fn name(&mut self) -> Result<String, Error> {
         let token = self.peek().to_owned();
@@ -2107,7 +2113,8 @@ impl Parser {
                         model.sigs.push(name);
                     }
                 }
-                "rel" | "var" => {
+                "rel" | "var" | "const" => {
+                    let constant = self.peek() == "const";
                     let var = self.take("var") || {
                         self.position += 1;
                         false
@@ -2130,7 +2137,12 @@ impl Parser {
                             mult,
                         }
                     };
-                    model.relations.push(Relation { name, var, shape });
+                    model.relations.push(Relation {
+                        name,
+                        var,
+                        constant,
+                        shape,
+                    });
                 }
                 "fact" | "init" => {
                     let initial = self.peek() == "init";
@@ -5659,6 +5671,16 @@ pub(crate) fn parse(
             offset: parser.locations.named.get(name).copied(),
             error,
         })?;
+        if let Err(unpinned) = model.pin_constants() {
+            return Err(ParseDiagnostic {
+                offset: parser.locations.named.get(unpinned.name()).copied(),
+                error: unpinned_without_configs(&unpinned),
+            });
+        }
+    } else {
+        // Each config checks its pins; the model's own pins are resolved so
+        // that a pin reading a const the model pins is a fixed value.
+        let _ = model.pin_constants();
     }
     let includes = std::mem::take(&mut parser.locations.includes);
     let alternatives = std::mem::take(&mut parser.locations.alternatives);
@@ -5766,8 +5788,28 @@ fn prepare_configs(
                 return Err(fail(at, format!("unknown name {internal}")));
             }
             let (target, value) = match formula {
+                // `value = c` pins `c`, as it does in a fact.
+                Formula::Compare(Compare::Equal, value, target)
+                    if !names_relation(model, &value) && names_relation(model, &target) =>
+                {
+                    (target, value)
+                }
                 Formula::Compare(Compare::Equal, target, value) => (target, value),
                 Formula::Empty(target) => (target, Expr::None),
+                // `1 = k`, `-1 = k` and `#s = k` parse as integer comparisons
+                // because they start like an integer; undo `Parser::int`.
+                Formula::Ints(
+                    IntCompare::Equal,
+                    value,
+                    Int::Value(target) | Int::LocatedValue(target, _),
+                ) if names_relation(model, &target) => (
+                    target,
+                    match value {
+                        Int::Count(counted) => Expr::Count(Box::new(counted)),
+                        Int::Literal(literal) => Expr::Literal(literal),
+                        Int::Value(value) | Int::LocatedValue(value, _) => value,
+                    },
+                ),
                 _ => {
                     return Err(fail(at, PIN_FORM.into()));
                 }
@@ -6019,6 +6061,26 @@ fn declaration_scope(model: &Model, configs: &[PreparedConfig]) -> Scope {
     }
 }
 
+/// Whether a pin target names a rel: `r` or `M.r`.
+fn names_relation(model: &Model, expression: &Expr) -> bool {
+    match expression {
+        Expr::Name(name) => model.relation(name).is_some(),
+        Expr::Binary(SetOp::Join, member, relation) => {
+            matches!((&**member, &**relation), (Expr::Name(_), Expr::Name(name)) if model.relation(name).is_some())
+        }
+        _ => false,
+    }
+}
+
+/// A const that a model without configs leaves unpinned (#319).
+fn unpinned_without_configs(unpinned: &constants::Unpinned) -> Error {
+    Error::kind(unpinned.message(|name| {
+        format!(
+            "const {name} is not pinned; a model without configs pins it with fact {{ {name} = value }}"
+        )
+    }))
+}
+
 /// Type-check one config: the checked model with the config's scope and its
 /// pins among the facts. Errors point at the pin, the scope or the config.
 fn check_config(model: &Model, config: &PreparedConfig) -> Result<Config, ParseDiagnostic> {
@@ -6055,6 +6117,25 @@ fn check_config(model: &Model, config: &PreparedConfig) -> Result<Config, ParseD
         },
         offset: Some(config.offset),
     })?;
+    // A missing pin is reported after the pins themselves, so a pin that is
+    // not a fixed value is named as such rather than as a missing pin.
+    let unpinned = lowered.pin_constants().err();
+    let in_config = |unpinned: &constants::Unpinned| ParseDiagnostic {
+        error: Error::kind(format!(
+            "config {}: {}",
+            config.name,
+            unpinned.message(|name| format!(
+                "const {name} is not pinned; every config pins a const with {name} = value"
+            ))
+        )),
+        offset: Some(config.offset),
+    };
+    // Both leave the pins partly substituted.
+    if let Some(unpinned @ (constants::Unpinned::Cycle(_) | constants::Unpinned::TooLarge(_))) =
+        &unpinned
+    {
+        return Err(in_config(unpinned));
+    }
     let pins = lowered.facts.split_off(base);
     for (pin, (_, at)) in pins.iter().zip(&config.pins) {
         let value = match pin {
@@ -6070,6 +6151,9 @@ fn check_config(model: &Model, config: &PreparedConfig) -> Result<Config, ParseD
                 offset: Some(*at),
             });
         }
+    }
+    if let Some(unpinned) = &unpinned {
+        return Err(in_config(unpinned));
     }
     Ok(Config {
         name: config.name.clone(),
@@ -6495,6 +6579,9 @@ pub(crate) fn validate(mut model: Model) -> Result<Model, Error> {
     }
     check(&mut model, false, &mut Locations::default(), None)?;
     check_range_ends(&model).map_err(|(_, error)| error)?;
+    model
+        .pin_constants()
+        .map_err(|unpinned| unpinned_without_configs(&unpinned))?;
     Ok(model)
 }
 

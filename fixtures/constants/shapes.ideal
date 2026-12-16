@@ -1,0 +1,19 @@
+// Consts of every multiplicity and arity (#319), pinned whole or per member.
+// Without integers, the SAT checker answers too.
+model ConstantShapes
+enum Lock = L1 | L2
+enum Actor = A1 | A2
+const owner: Lock -> one Actor
+const allowed: set Actor
+const spare: lone Actor
+var held: set Lock
+init { no held }
+behavior take(l: Lock) {
+  guard { l not in held, l.owner in allowed + spare }
+  update { held = held + l }
+}
+reachable Both { held = Lock }
+invariant OwnedByAllowed { all l: held | l.owner in allowed + spare }
+config wide { L1.owner = A1, L2.owner = A2, allowed = Actor, no spare }
+config narrow { owner = L1 -> A1 + L2 -> A2, allowed = {A1}, spare = A2 }
+config closed { owner = L1 -> A1 + L2 -> A2, allowed = {A1}, no spare } expect { Both unreachable }
