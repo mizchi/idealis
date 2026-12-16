@@ -1484,6 +1484,19 @@ fn record_binding_sites<'a>(
         }
         return;
     }
+    // `r[k] = e` is checked as `withoutKeys(r, k) + k -> e`: `e` is at [1, 1].
+    if let Expr::Row(_, _, value) = source {
+        if let Some(lowered) = checked
+            .coverage_child(1)
+            .and_then(|product| product.coverage_child(1))
+        {
+            let depth = path.len();
+            path.extend([1, 1]);
+            record_binding_sites(value, lowered, definitions, bindings, assignment, path);
+            path.truncate(depth);
+        }
+        return;
+    }
     for (index, (source, checked)) in (0..)
         .map_while(|index| {
             source

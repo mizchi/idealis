@@ -14,5 +14,20 @@ behavior reset(w: Worker) {
     if { w in current } then { snap[w] = if { some w.snap } then none else w }
   }
 }
+// A conditional bound by `let`, in the update or the guard, is a branch at
+// the row assignment that uses it.
+behavior bind(w: Worker) {
+  update {
+    let v = if { some current } then current else w
+    snap[w] = v
+  }
+}
+behavior guarded(w: Worker) {
+  guard {
+    let v = if { w in current } then current else w
+    some v
+  }
+  update { snap[w] = v }
+}
 reachable Read { some snap }
 scope Worker = 2
