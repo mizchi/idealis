@@ -1,0 +1,17 @@
+// `choose` over integers where the guard shows the set nonempty (#320):
+// rprob answers as well, with the same least number.
+model Counter
+var free: set Nat
+var last: lone Nat
+init { free = {1, 2, 3}, no last }
+behavior take() {
+  guard { some free }
+  update {
+    last = choose(n: free)
+    free = difference(free, choose(n: free))
+  }
+}
+transition TakesTheLeast on take { after(last) = min(before(free)) }
+reachable LastThree { last = 3 }
+reachable TookTwoFirst expect unreachable { last = 2, 1 in free }
+scope Int = 0..3

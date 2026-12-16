@@ -21,6 +21,11 @@ const RANGE_ELEMENT: &str = "range element";
 const RANGE_MEMBER: &str = "range member";
 const RANGE_OUTSIDE: &str = "a range may hold integers outside the integer scope";
 const EXTREMUM_ELEMENT: &str = "extremum element";
+/// The atom a `choose` tests for membership (#320); no model can name it.
+const CHOSEN_ELEMENT: &str = "chosen element";
+/// rprob has no evaluation error, so it lowers `choose` only where an
+/// empty set cannot occur (#320).
+const CHOOSE_MAY_BE_EMPTY: &str = "choose from a set not shown nonempty: an empty set is an evaluation error, which rprob cannot report";
 const EXTREMUM_OTHER: &str = "extremum other";
 
 fn indexed_expression() -> Unsupported {
@@ -1768,6 +1773,42 @@ impl<'m> Compiler<'m> {
             Expr::Range(low, high) => {
                 let select = self.range_selection(low, high)?;
                 self.lower_term(&select, bound, after)
+            }
+            // The least integer is `min`; the least atom is the first of
+            // the sort in the set, with no earlier atom in it (#320).
+            Expr::Choose(_, false, _) => Err(Unsupported::new(CHOOSE_MAY_BE_EMPTY)),
+            Expr::Choose(sort, true, set) if self.model.is_integer_sort(sort) => {
+                self.lower_term(&Expr::Extremum(Extremum::Min, set.clone()), bound, after)
+            }
+            Expr::Choose(sort, true, set) => {
+                let member = Formula::Compare(
+                    Compare::In,
+                    Expr::Name(CHOSEN_ELEMENT.to_owned()),
+                    set.as_ref().clone(),
+                );
+                let atoms = self.sort(sort)?;
+                let inside = |atom: u64| {
+                    let mut nested = bound.clone();
+                    nested.insert(CHOSEN_ELEMENT.to_owned(), Binding::Constant(atom));
+                    self.predicate(&member, &nested, after)
+                };
+                let choices = atoms
+                    .iter()
+                    .enumerate()
+                    .map(|(index, &atom)| {
+                        let earlier = atoms[..index]
+                            .iter()
+                            .map(|&other| inside(other))
+                            .collect::<Result<_, Unsupported>>()?;
+                        let chosen = Predicate::all(vec![
+                            inside(atom)?,
+                            Predicate::Not(Box::new(Predicate::Any(earlier))),
+                        ]);
+                        Ok((atom, chosen))
+                    })
+                    .collect::<Result<_, Unsupported>>()?;
+                let support = atoms.iter().fold(0, |mask, atom| mask | atom);
+                Ok((Width::Unary, Term::Select(choices), support))
             }
             Expr::Extremum(extremum, set) => {
                 if self.integers.is_none() {

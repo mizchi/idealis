@@ -609,6 +609,7 @@ impl Rename<'_> {
             }
             Expr::Count(inner)
             | Expr::Extremum(_, inner)
+            | Expr::Choose(_, _, inner)
             | Expr::Tail(inner)
             | Expr::Keys(inner)
             | Expr::Closure(inner)

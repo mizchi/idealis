@@ -1,0 +1,9 @@
+slower: examples/model-patterns/backpressure/channel.ideal 2.76s -> 3.03s
+slower: examples/model-patterns/cache-refresh/cache.ideal 2.16s -> 2.50s
+slower: examples/model-patterns/cancellation/shared-fetch.ideal 1.14s -> 1.60s
+slower: examples/model-patterns/compensation/saga.ideal 0.29s -> 0.62s
+slower: examples/model-patterns/crash-recovery/receipt-collection.ideal 0.74s -> 1.71s
+slower: examples/model-patterns/stream-terminal/retention.ideal 2.25s -> 3.50s
+slower: examples/model-patterns/subscriptions/delivery-slot-reuse.ideal 23.54s -> 26.82s
+slower: examples/model-patterns/subscriptions/partition-restart.ideal 6.33s -> 8.60s
+320 models, 8 slower; total 2958.6s -> 952.5s
