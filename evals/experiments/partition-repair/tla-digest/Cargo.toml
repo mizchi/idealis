@@ -1,0 +1,10 @@
+[package]
+name = "tla-digest"
+version = "0.0.0"
+edition = "2024"
+publish = false
+
+[dependencies]
+idealis-model = { path = "../../../../crates/idealis-model" }
+
+[workspace]

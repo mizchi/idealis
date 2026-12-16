@@ -200,3 +200,52 @@ fn an_expression_that_reads_a_bound_variable_is_not_shared() {
         "{definitions}"
     );
 }
+
+/// A `const` (#319) is a rel that every config pins: TLA+ binds the pinned
+/// value in `Init` and Alloy states it as a fact, as for a pinned rel.
+#[test]
+fn a_const_lowers_with_its_pinned_value() {
+    let source = "model Limited
+const limit: one Nat
+var n: one Nat
+init { n = 0 }
+behavior step() { guard { n < limit } update { n = n + 1 } }
+invariant Within { n <= limit }
+config two { limit = 2, scope Int = 0..2 }
+";
+    let constant = idealis_model::parse(source)
+        .unwrap()
+        .configured("two")
+        .unwrap();
+    let rel = idealis_model::parse(&source.replace("const limit", "rel limit"))
+        .unwrap()
+        .configured("two")
+        .unwrap();
+    let (tla, _) = idealis_model::to_tla(&constant, "Within").unwrap();
+    assert!(tla.contains("r_limit = {2}"), "{tla}");
+    assert_eq!(tla, idealis_model::to_tla(&rel, "Within").unwrap().0);
+    // Alloy has no integers here; a const of atoms is a pinned fact.
+    let atoms = "model Owned
+enum Actor = A1 | A2
+const owner: one Actor
+var held: set Actor
+init { no held }
+behavior take(a: Actor) { guard { a = owner } update { held = held + a } }
+invariant OnlyOwner { held in owner }
+config first { owner = A1 }
+";
+    let constant = idealis_model::parse(atoms)
+        .unwrap()
+        .configured("first")
+        .unwrap();
+    let rel = idealis_model::parse(&atoms.replace("const owner", "rel owner"))
+        .unwrap()
+        .configured("first")
+        .unwrap();
+    let alloy = idealis_model::to_alloy(&constant);
+    assert!(
+        alloy.contains("fact { ((World.r_owner) = e_A1) }"),
+        "{alloy}"
+    );
+    assert_eq!(alloy, idealis_model::to_alloy(&rel));
+}

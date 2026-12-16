@@ -34,6 +34,28 @@ issue で決まっていること: `behavior step(d: -k..k)` と `behavior creat
 
 残った疑問: 状態から計算した端の範囲は、実際には範囲の外に出ない場合も対応外になる。到達する状態だけで判定するには、範囲の外の値を `scope_exit` として報告する仕組みを explicit と rprob に加える必要がある。
 
+## すべての構成が固定する定数 `const`（#319）
+
+困っていた点: 構成が `rel` の固定を書き忘れると、その `rel` は自由なまま残り、検査器は多重度を満たすすべての値を探す。`reachable` はどれかの値で到達すれば成り立つので、構成が意図しない値で合格する。issue のモデルでは、`limit = 2` のつもりの構成 `forgot` が `limit` を書かず、`ReachesLimit` が `limit = 1` の1手の経路で `reachable` になり、終了コードは0だった。TLC は CONSTANT に値を与えない cfg を拒否する。
+
+決まっていること（利用者の判断）: `const limit: one Nat` は定数の宣言で、すべての構成が固定する。固定しない構成はエラーにする。`rel` の意味は変えず、どの構成も固定しない `rel` は自由なまま残る。構成が自由にする `rel` を `free { limit }` のように明示させる案は採らなかった。
+
+この判断の上で決めたこと:
+
+- 表現: 検査済みモデルの `Relation` に `constant` を加えた。`const` は固定を必須にするだけの `rel` で、検査器・生成・反例は `rel` と同じに扱う。固定した `const` は、同じ値を固定した `rel` と同じ答えを返す。
+- 固定と数えるもの: 構成の固定と `fact` の連言の一項で、`limit = 値`・`値 = limit`・`no limit` と、列挙型から始まる二項の `const` のすべてのメンバーの固定（`L1.owner = A1, L2.owner = A2`）。`fact` でも構成と同じ書き方を受け付け、一部のメンバーだけなら同じ `owner pins L1 but not L2; pin every member of Lock` のエラー。値は閉じた式（リテラル、メンバー、sort と演算子、`derive`）か、固定済みの `const` を読む閉じた式（`fact { k = 1, limit = k }`、構成の `{ k = 2, limit = k + 1 }`）。読む `const` の値を依存の順に代入して閉じた式にするので、書く順は問わない。`#members = n` のように個数の中で読む `const` も代入する。両辺が `const` の `a = b` はどちらの固定でもあり、一方が固定済みならもう一方を固定する。構成の `false = enabled` は `fact` と同じく `enabled = false` と読む。`1 = k`・`-1 = k`・`1 + 2 = k`・`#s = k` は数字・`-`・`#` で始まるので整数の比較として構文解析されるが、構成ではこれも `k = …` と同じ固定に戻す。両辺が `rel` を名指す構成の固定（`k = j`）は左辺を固定の対象とし、どちらの辺も `rel` を名指さない比較（`1 = 2`）や等号以外の比較は固定の形のエラーのまま。代入は値を複製するので、`k1 = k0 + k0, k2 = k1 + k1, …` のように一段ごとに倍になる連鎖は、複製の前に節点数を数え、パーサの宣言の上限（4096）を超えれば `the pin of k12 exceeds the parser's size limits once the consts it reads are substituted` のエラーにする。互いを読み合う固定（`limit = k, k = limit`、`limit = limit`、どの固定もほかの `const` を待つメンバーごとの固定 `L1.a = L1.b, L1.b = L1.a, …`）は `the pins of k, limit read each other in a cycle` のエラー。自由な `rel`・`var`・自由な `rel` を読む `derive` を読む値は固定と数えない。`or`・`implies`・`not`・量化の中の等式と、`fact { limit > 1, limit < 3 }` のように値を一つに決める制約も固定と数えない。制約が値を一つに決めるかを調べるには解を数える必要があり、構文で判定できる規則のほうが、利用者が書く前に結果を予想できるため。Apalache の `ConstInit` は `N \in 1..3` のような範囲の制約も受け付けるが、この設計は一つの値に決める固定だけを受け付ける。
+- 構成のないモデル: `fact` が固定しない `const` は、その宣言の位置のエラー（`const limit is not pinned; a model without configs pins it with fact { limit = value }`）。
+- 構成のあるモデル: モデルの `fact` が固定する `const` は、どの構成でも固定済み。そうでない `const` を固定しない構成は、その構成の位置のエラー（`config forgot: const limit is not pinned; every config pins a const with limit = value`）。`fact` と構成の両方が固定してもエラーにしない（値が違えば初期状態がなく `empty`、`rel` と同じ）。
+- TLC との対応と idealis 独自の規則: 固定しない `const` をエラーにするのは TLC と同じ（cfg はすべての CONSTANT に値を与える）。一方、TLC は実行ごとに一つの cfg を読むが、idealis はモデルを読むときにすべての構成を検査するので、`--config intended` を選んでも、別の構成 `forgot` の固定漏れでエラーになる。これは idealis 独自の、TLC より厳しい規則で、従来も構成の誤り（未知の性質、型エラー）は読むときにすべて検査していた。`--model` で選ばないモデル（同じファイルのほかの `model`）は読まないので検査しない。これは意図した範囲で、モデルごとに独立に検査できる。
+- 多重度と形: `one` に限らず、`lone`・`set`・`some` と二項の `A -> one B` などすべての形に書ける。TLC の CONSTANT も集合や関数の値を取れる。固定の書き方は `rel` と同じ。
+- 合成: 部品の `const cap` は `rel` と同じくインスタンスの名前空間に移り（`east_cap`）、構成のモデルの構成が `east.cap = 1` で固定する。固定しなければエラー文は `east.cap` と書く。部品の `fact` で固定してもよい。インスタンスに実引数を渡す構文はないので、根の値を渡すときは従来どおり `port read` を根の `const` につなぐ。
+- IR: 関係に任意フィールド `"const": true` を加えた。IR は構成を持たないので、読み込みで `fact` の固定を求める。`generate ir --config 名前` は固定を `fact` に載せるので、そのまま読み戻せる。`const` のない以前の IR は `rel` として読む。
+- `checks` と `unchecked`: 検査する性質の選択とは独立に、すべての構成が `const` を固定する。`checks` が選ばない性質や `unchecked`（#304）の性質だけが読む `const` も固定が要る。固定は検査する性質ではなく構成の値を決めるので、選択に合わせて固定の要否を変えない。`unchecked` の性質だけが読む `const` を固定しない構成もエラーになることを確かめた。
+- 生成: `const` は `rel` と同じ設定（Rust・TypeScript・Go・MoonBit の `Config`）に入る。固定した値は `witness` の `trace.config`、`pbt-cases` の設定、TLA+ の `Init`（`r_limit = {2}`）、Alloy の `fact` に出て、同じ値を固定した `rel` と同じ TLA+ と Alloy を出す。
+- 名前としての `const`: `action` と同じく、最上位の宣言の先頭でだけ宣言として読み、キーワードにはしない。`var const: one Nat` やフィールド名 `const` は従来どおり書ける。リポジトリの `.ideal` と `.model` には `const` という名前は一つもなかった。列挙・variant の `|` の後の `const` は、次の字句が宣言の先頭ならメンバーとして読む。#304 から、次の行が `unchecked invariant …` のときは `unchecked` を宣言と見なさず、`const` を宣言の先頭と読んで `expected :, got "invariant"` になっていた（`rel`・`var` も同じ）。同じ行の `unchecked <性質>` を印とみなす #304 の規則で、次の字句が印なら宣言の先頭として扱うようにした。`rel`・`var` はメンバーの名前にできないので、後ろの宣言の種類によらず `expected a name, got "rel"` になる。
+
+確認した結果: 変更前の `idealis-check` は `const` を `Syntax: unexpected "const"` で拒否し、issue のモデルの `forgot` は `ReachesLimit` を深さ1の `reachable`、終了コード0で返した。変更後、`rel limit` を `const limit` にした issue のモデルは `config forgot` の行で終了コード2になり、`--config intended` を選んでも同じ。`forgot` を除いたモデルの `intended` は、`const` と `rel` で `--checker all` の JSON（時間を除く）が一致した。整数のない `lone`・`set`・二項の `const`（メンバーごとの固定を含む）は、SAT を含む4つの検査器で `rel` と同じ答えを返した。`fixtures/configs/frequency-cap.ideal` と `fixtures/configs/composition/system.ideal` の `rel` を `const` に書き換えた。PR #327 のレビューで、`fact` のメンバーごとの固定と、固定済みの `const` を読む固定が拒否されることが分かった（変更前は `const owner is not pinned`）。修正後は、メンバーごとの `fact` の固定が同じ値の全体の固定と、`limit = k`・`limit = k + 1` の固定がリテラルの固定と、`--checker all` で同じ答えを返す。同じ PR の2回目のレビューで、個数の中で読む `const`（`#members = n`）、`a = 1, a = b` の `b`、構成の `false = enabled` が固定と数えられず、メンバーごとの循環が `a pins L1, L2 but not ;` の誤った文になり、倍になる連鎖（14段）がエラーにならずに受理されることを、修正前の試験の失敗で確かめてから直した。[回帰試験](../idealis-check/tests/constants.rs) · [構文の試験](../idealis-syntax/tests/constants.rs) · [変換の試験](tests/pinned_constants.rs) · [固定漏れの例](../../fixtures/constants/unpinned.ideal)
+
 ## SAT の反例の深さと経路（#300）
 
 構文は変えない。答えの意味の判断なので、#284 の項目の続きとしてここに記録する。
