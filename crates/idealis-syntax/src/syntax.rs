@@ -1751,8 +1751,11 @@ impl Parser {
         let start = self.position;
         Ok(match self.expression(0)? {
             Expr::Name(name) => {
-                if self.position == start + 1 {
-                    self.locations.domain_names.push(start);
+                // `(p)` is the same domain as `p`: the name is the first
+                // token after any parentheses.
+                let at = (start..self.position).find(|&at| self.tokens[at] != "(");
+                if let Some(at) = at {
+                    self.locations.domain_names.push(at);
                 }
                 (name, None)
             }
@@ -3786,7 +3789,15 @@ impl Parser {
             let variable = self.symbol_name()?;
             let at = self.position - 1;
             self.expect(":")?;
+            let domain_names = self.locations.domain_names.len();
             let (sort, domain) = self.binder_domain()?;
+            let predicate = self.peek() == "|";
+            if !predicate {
+                // Without a predicate the domain is the set itself, an
+                // ordinary expression: a name in it is a read even where it
+                // also names a sort.
+                self.locations.domain_names.truncate(domain_names);
+            }
             let set = if self.take("|") {
                 // Only the predicate reads the binder: without one there
                 // is nothing to bind, so `choose(x: S)` records none.
@@ -5954,13 +5965,18 @@ fn read_model(source: &str, track_locations: bool) -> Result<(Parser, Model), Pa
 /// several enums of `source` (#227).
 pub(crate) fn internal_names(source: &str) -> Result<BTreeSet<String>, ParseDiagnostic> {
     let (_, model) = read_model(source, false)?;
+    Ok(shared_member_names(&model))
+}
+
+/// The internal names of the members of `model` shared by several enums.
+fn shared_member_names(model: &Model) -> BTreeSet<String> {
     let mut owners: BTreeMap<&str, Vec<&str>> = BTreeMap::new();
     for (enumeration, members) in &model.enums {
         for member in members {
             owners.entry(member).or_default().push(enumeration);
         }
     }
-    Ok(owners
+    owners
         .into_iter()
         .filter(|(_, enums)| enums.len() > 1)
         .flat_map(|(member, enums)| {
@@ -5968,7 +5984,7 @@ pub(crate) fn internal_names(source: &str) -> Result<BTreeSet<String>, ParseDiag
                 .into_iter()
                 .map(move |enumeration| shared_member_name(enumeration, member))
         })
-        .collect())
+        .collect()
 }
 
 /// The internal name of `member` of `enumeration` when several enums
@@ -6006,6 +6022,10 @@ pub(crate) fn binders(source: &str) -> Result<Vec<Binder>, ParseDiagnostic> {
     );
     declared.extend(model.variants.iter().map(|variant| variant.name.as_str()));
     declared.extend(locations.operators.keys().map(String::as_str));
+    // The internal name of a shared enum member is taken too, though no
+    // source writes it as a declaration: the checker refuses it as a name.
+    let internal = shared_member_names(&model);
+    declared.extend(internal.iter().map(String::as_str));
     let fields: BTreeSet<&str> = model
         .records
         .iter()
@@ -6031,13 +6051,13 @@ pub(crate) fn binders(source: &str) -> Result<Vec<Binder>, ParseDiagnostic> {
             .map(|sequence| sequence.name.as_str()),
     );
     sorts.extend(model.variants.iter().map(|variant| variant.name.as_str()));
+    let domain_names: BTreeSet<usize> = locations.domain_names.iter().copied().collect();
     let reads: BTreeSet<usize> = locations
         .reads
         .iter()
         .copied()
         .filter(|read| {
-            !(locations.domain_names.contains(read)
-                && sorts.contains(parser.tokens[*read].as_str()))
+            !(domain_names.contains(read) && sorts.contains(parser.tokens[*read].as_str()))
         })
         .collect();
     // `transition … on b` scopes by behavior, so a parameter finds those of

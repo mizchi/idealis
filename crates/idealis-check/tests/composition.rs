@@ -743,7 +743,10 @@ fn a_renamed_parameter_keeps_its_written_name_in_every_output() {
     let system = system.to_str().unwrap();
     let output = |args: &[&str]| {
         let (code, stdout, stderr) = run(args);
-        assert!(code.is_some(), "{stderr}");
+        // `explain` exits 1 for the violated property it explains; every
+        // other command must succeed, or its output proves nothing.
+        let expected = if args[0] == "explain" { 1 } else { 0 };
+        assert_eq!(code, Some(expected), "{args:?}: {stderr}");
         stdout + &stderr
     };
     let explained = output(&["explain", system]);
@@ -2094,6 +2097,8 @@ type p = Person
 instance a = Owners
 transition Everyone on a.b { all q: p | q = p }
 transition Listed on a.b { some q: {p} | q = p }
+transition Wrapped on a.b { all q: (p) | q = p }
+transition Picked on a.b { choose(q: p) = p }
 scope steps = 2
 ",
             ),
@@ -2107,13 +2112,20 @@ init { no a_last }
 behavior a_b(a_p: Person) { update { a_last = a_p } }
 transition Everyone on a_b { all q: p | q = a_p }
 transition Listed on a_b { some q: {a_p} | q = a_p }
+transition Wrapped on a_b { all q: (p) | q = a_p }
+transition Picked on a_b { choose(q: a_p) = a_p }
 scope steps = 2
 ",
             ),
         ],
     );
     let rows = all_checkers(&directory.join("system.ideal"));
-    for (question, verdict) in [("Everyone", "violated"), ("Listed", "holds")] {
+    for (question, verdict) in [
+        ("Everyone", "violated"),
+        ("Listed", "holds"),
+        ("Wrapped", "violated"),
+        ("Picked", "holds"),
+    ] {
         assert!(
             rows.iter()
                 .any(|(asked, _, answer, ..)| asked == &format!("\"{question}\"")
@@ -2165,6 +2177,56 @@ init { mode = p }
 var a_last: lone Person
 init { no a_last }
 behavior a_b(a_p_1: Person) { update { a_last = a_p_1 } }
+reachable a_Set { some a_last }
+scope steps = 2
+",
+            ),
+        ],
+    );
+}
+
+/// A binder written like the internal name of a shared enum member is
+/// renamed (review of #291): with `Busy` in enums `State` and `Other`,
+/// `State_Busy` names the member of `State`, which no source may write.
+#[test]
+fn a_binder_named_like_a_shared_member_internal_name_is_renamed() {
+    agrees_with_flat(
+        "shared-member-binder",
+        &[
+            (
+                "comp.ideal",
+                "export enum Person = P1 | P2
+export model Owners {
+  var last: lone Person
+  init { no last }
+  export behavior b(State_Busy: Person) { update { last = State_Busy } }
+  reachable Set { some last }
+}
+",
+            ),
+            (
+                "system.ideal",
+                "model Sys
+import { Person, Owners } from \"./comp.ideal\"
+enum State = Busy | Idle
+enum Other = Busy | Off
+var mode: one State
+init { mode = Busy }
+instance a = Owners
+scope steps = 2
+",
+            ),
+            (
+                "flat.ideal",
+                "model Sys
+enum Person = P1 | P2
+enum State = Busy | Idle
+enum Other = Busy | Off
+var mode: one State
+init { mode = Busy }
+var a_last: lone Person
+init { no a_last }
+behavior a_b(a_State_Busy: Person) { update { a_last = a_State_Busy } }
 reachable a_Set { some a_last }
 scope steps = 2
 ",
