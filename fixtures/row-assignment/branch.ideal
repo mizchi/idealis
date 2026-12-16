@@ -29,5 +29,19 @@ behavior guarded(w: Worker) {
   }
   update { snap[w] = v }
 }
+// A conditional bound by `let` and used only as the key is a branch too.
+behavior keyed(w: Worker, x: Worker) {
+  update {
+    let k = if { w in current } then w else x
+    snap[k] = current
+  }
+}
+behavior keyedGuard(w: Worker, x: Worker) {
+  guard {
+    let k = if { w in current } then w else x
+    some k
+  }
+  update { snap[k] = current }
+}
 reachable Read { some snap }
 scope Worker = 2

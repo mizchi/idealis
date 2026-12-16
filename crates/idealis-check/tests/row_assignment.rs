@@ -146,7 +146,7 @@ fn a_conditional_on_the_right_of_a_row_assignment_is_a_branch() {
         branch_verdicts(&["coverage", source], "reset"),
         vec![reachable(), reachable()]
     );
-    for action in ["bind", "guarded"] {
+    for action in ["bind", "guarded", "keyed", "keyedGuard"] {
         assert_eq!(
             branch_verdicts(&["coverage", source], action),
             vec![reachable()],
@@ -175,7 +175,7 @@ fn a_conditional_on_the_right_of_a_row_assignment_is_a_branch() {
         branch_verdicts(&args, "reset"),
         vec![reachable(), reachable()]
     );
-    for action in ["bind", "guarded"] {
+    for action in ["bind", "guarded", "keyed", "keyedGuard"] {
         assert_eq!(
             branch_verdicts(&args, action),
             vec![reachable()],

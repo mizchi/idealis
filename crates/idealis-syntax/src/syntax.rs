@@ -1488,15 +1488,20 @@ fn record_binding_sites<'a>(
         }
         return;
     }
-    // `r[k] = e` is checked as `withoutKeys(r, k) + k -> e`: `e` is at [1, 1].
-    if let Expr::Row(_, _, value) = source {
-        if let Some(lowered) = checked
-            .coverage_child(1)
-            .and_then(|product| product.coverage_child(1))
-        {
+    // `r[k] = e` is checked as `withoutKeys(r, k) + k -> e`: `k` is at
+    // [1, 0] and `e` at [1, 1]. The copy of `k` inside `withoutKeys` holds
+    // the same bindings, so it adds no sites.
+    if let Expr::Row(_, key, value) = source {
+        for (step, source) in [(0, key), (1, value)] {
+            let Some(lowered) = checked
+                .coverage_child(1)
+                .and_then(|product| product.coverage_child(step))
+            else {
+                continue;
+            };
             let depth = path.len();
-            path.extend([1, 1]);
-            record_binding_sites(value, lowered, definitions, bindings, assignment, path);
+            path.extend([1, step]);
+            record_binding_sites(source, lowered, definitions, bindings, assignment, path);
             path.truncate(depth);
         }
         return;

@@ -220,8 +220,9 @@ fn nested_conditionals_are_proved_nonempty_once_per_level() {
         })
         .unwrap();
     let parsed = receiver.recv_timeout(std::time::Duration::from_secs(5));
-    assert!(
-        parsed.is_ok(),
-        "type checking 24 nested conditionals took over 5s"
+    assert_eq!(
+        parsed,
+        Ok(true),
+        "24 nested conditionals must type check within 5s"
     );
 }
