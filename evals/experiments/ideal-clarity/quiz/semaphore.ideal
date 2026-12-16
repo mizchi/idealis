@@ -26,7 +26,7 @@ behavior grant(client: Client) {
     let free = Permit - Client.held
     let permits = if { client.weight = 2 } then free
       else if { Left in free } then Left else Right
-    held = held ++ client -> permits
+    held[client] = permits
     waiting = removeAll(waiting, client)
   }
 }

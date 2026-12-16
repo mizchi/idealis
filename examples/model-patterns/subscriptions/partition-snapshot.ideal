@@ -26,7 +26,7 @@ behavior append(partition: Partition) {
     (partition = Payments and Payments.head = Zero and Orders.head = Two) or
     (partition = Audit and some Audit.head.next)
   }
-  update { head = head ++ partition -> partition.head.next }
+  update { head[partition] = partition.head.next }
 }
 
 behavior capture(partition: Partition) {
@@ -61,7 +61,7 @@ behavior advance(partition: Partition) {
   }
   update {
     let position = partition.cursor.next
-    cursor = cursor ++ partition -> position
+    cursor[partition] = position
     buffered = buffered - partition -> position
   }
 }

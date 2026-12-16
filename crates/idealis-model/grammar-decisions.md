@@ -2759,6 +2759,31 @@ TLA+ の `CHOOSE x \in S : P(x)` は決まった要素を1つ選ぶ。.ideal に
 
 再現モデルで `TieToP1` は到達し、`TieToP2` は到達しない（参照評価器と explicit）。宣言順と名前の順が逆のモデル（`sig Person { Zed, Amy }`、`enum Level = Zero | Alpha`）、`Bool`、ガードで空でない集合のモデルでは、4つの検査器が同じ判定を返す。和の sort の順は、対応する3つの検査器で一致する。エラーより前に反例を生成するモデル（`order-*.ideal`）と、名前の順では先に反例を生成するモデル（`order-arguments.ideal`）では、参照評価器と explicit の判定が一致する。TLA+ の述語を最大の位置に変えると、最初の19件のうち6件の試験が失敗する。[回帰試験](../idealis-check/tests/choose.rs) · [固定入力](../../fixtures/choose)
 
+### キー1つの行を置き換える（#318）
+
+TLA+ の `[f EXCEPT ![k] = S]` は、集合値の関数のキー1つの行を置き換える。.ideal には対応する書き方がなく、モデルは `snap = (snap - w -> Worker) + w -> current` と書いていた。短い `snap ++ w -> current` は同じに見えるが、`current` が空だと右辺にキー `w` の行がないので古い行が残る。再現モデルでは、`++` の版で `ReadCopiesCurrent` が破れ、書き下した版では成り立つ。
+
+更新の文に `r[k] = e` を加えた。`k` の行をすべて除き、`k -> e` を加える。`e` が空なら `k` の行は消える。
+
+- 綴り: 式の中の `名前[…]` は列のリテラル（`Log[a, b]`）だが、更新の文の左辺で変数名の次に `[` を置く構文はなかった（`=` を期待する構文エラーだった）。左辺は変数名で列の sort ではないので、列のリテラルと読み違えない。プライム付きの旧形式 `x' = …` には加えない。式の中で行を読む `r[k]` は加えない。列のリテラルと衝突し、`k.r` で読める。
+- 意味: 型検査で `withoutKeys(r, k) + k -> e` に置き換える。参照評価器・explicit・rprob・SAT は置き換えた式を受け取るので、新しい変換を持たない。TLA+ では関係を対の集合で表し、関数ではないので、`EXCEPT` ではなく `withoutKeys` の集合の形（`{row \in r : row[1] \notin k} \cup …`）に写す。IR も置き換えた式を運び、版は変えない。
+- キー: 値1つ（引数、名前付きの個体、ガードの `one`・`some` で1つと分かる値など）でなければ型エラー。空のキーは何も置き換えず、複数のキーはどの行かが読み取れないため。キーの集合の行を置き換えるときは `withoutKeys(r, keys) + keys -> e` と書く。関係は2列までなので、キーを2つ並べる `r[a, b] = e` は構文エラー。
+- 型: `r` は二項関係で、`e` は `r` の値の sort の集合。集合の変数への `s[k] = …` は型エラー。
+- 書き込み: `r[k] = …` は `r` への代入1つと数える。同じ更新で `r[k] = …` を2回書くか、`r[k] = …` と `r = …` を両方書くと、従来どおり `assigned twice`（条件付き更新の同じ腕なら `duplicate update`）の誤り。
+- 更新の分岐: 右辺の `if … then … else …` は更新の分岐として `branches`・`coverage` に出る。置き換えた式では積の右辺に入るので、式の中の条件と同じ扱いになり、`expect unreachable` は付けられない。
+
+#### `r ++ k -> e` を拒否する
+
+`++` は右辺に現れるキーの行だけを置き換える（「二つのタブが同じ設定を保存する」）。`e` が空なら右辺にキー `k` の行がなく、`k` の古い行が残る。行の置き換えと読み違えても検査は何も言わない。
+
+`r ++ k -> e`（右辺が和なら各項）で、`e` が空でないと型検査器が示せなければ型エラーにし、`r[k] = e` を案内する。空でないと示せるのは、値1つの式（引数、名前付きの個体、`c.used + 1` など）、すべての構成で個体のある sort 全体と enum、ガードや `if { some e }` で空でないと分かる値。右辺が関係の式（`r ++ s`）なら、どのキーを置き換えるかが右辺の行で決まるので拒否しない。
+
+- 誤りか警告か: idealis には型検査の警告を出す経路がない（`text-lint` の行幅の警告は字句の検査）。そのため誤りにした。
+- 多重度: `set` に限らず、`lone`・`one` の関係でも拒否する。`e` が空なら、`++` は古い行を残し、行の置き換えは行を消す（`one` なら `Declarations` の違反になる）。どの多重度でも意味が異なる。
+- コーパス: 追跡している `.ideal`・`.model` のうち11ファイルが拒否された。`examples/model-patterns` の8ファイルと、`evals/experiments/ideal-clarity/quiz` の semaphore の3ファイル。すべて `r[k] = e` に書き換えた。`async-context-queue.ideal` は、キー `at(queue, 0)` が値1つと分かるように、ガード `len(queue) > 0` を同じ意味の `some at(queue, 0)` に変えた。書き換えた11ファイルの判定を `evals/runs/0284-sat-steps-baseline` と比べると、確定した判定は変わらない。`partition-snapshot.ideal` の `BufferContainsOnlyFutureRows` だけ、SAT が作業量の予算切れの `unknown` から `holds` になった。書き換える前のモデルを main の SAT で検査しても `unknown` なので、`++` の変換より `withoutKeys` と和の変換のほうが SAT の作業が少ないためと考えられる。
+
+再現モデル（`snapshot.ideal`）では、`r[k] = e` の版と書き下した版で `ReadCopiesCurrent` が成り立ち、`if { some current } then snap ++ w -> current else snap` と書いた `++` の版で破れる。4つの検査器が同じ判定を返す。`r[k] = e` と書き下した更新を並べたモデル（`same-state.ideal`）では、2つの状態が常に等しい。[構文の試験](../idealis-syntax/tests/row_assignment.rs) · [回帰試験](../idealis-check/tests/row_assignment.rs) · [固定入力](../../fixtures/row-assignment)
+
 ## モデルソースの説明
 
 モデルとコンポーネント本体の説明は、その `.ideal` ソースに `description = { en: """...""", ja: "..." }` と書く。言語マップと複数行文字列は既存の `entity` の説明と同じ構文を使う。合成時は宣言位置から元のファイルに戻し、同じコンポーネントを複数インスタンス化しても本文を共有できる。検査器に渡す IR は説明を持たせず、ソースを表示するツールには `source-view` で IR と説明を並べて返す。

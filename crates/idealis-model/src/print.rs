@@ -187,6 +187,7 @@ impl QuintLike<'_> {
             | Expr::Payload(..)
             | Expr::SetLiteral(_)
             | Expr::Call(..)
+            | Expr::Row(..)
             | Expr::Range(..)
             | Expr::Extremum(..)
             | Expr::Choose(..) => false,
@@ -203,6 +204,7 @@ impl QuintLike<'_> {
         match expression {
             Expr::SetLiteral(_) => unreachable!("set literals are removed by type checking"),
             Expr::Call(..) => unreachable!("calls are removed by type checking"),
+            Expr::Row(..) => unreachable!("row assignments are removed by type checking"),
             Expr::Select(variable, sort, domain, predicate) => {
                 let domain = match domain {
                     Some(domain) => self.set(domain),

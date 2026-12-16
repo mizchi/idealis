@@ -144,6 +144,11 @@ pub enum Expr {
     /// body of a `derive` with parameters, with the arguments in their place.
     #[doc(hidden)]
     Call(String, Vec<Expr>),
+    /// `r[k] = e` in an update as parsed (#318), removed by type checking:
+    /// the relation, the key and the new row, which become
+    /// `withoutKeys(r, k) + k -> e`.
+    #[doc(hidden)]
+    Row(String, Box<Expr>, Box<Expr>),
 }
 
 impl Expr {
@@ -568,7 +573,8 @@ impl Model {
             | Expr::Sum(..)
             | Expr::Choose(..)
             | Expr::At(..)
-            | Expr::Call(..) => false,
+            | Expr::Call(..)
+            | Expr::Row(..) => false,
         }
     }
     /// The names of the check configurations, in source order.
@@ -965,6 +971,22 @@ impl Model {
             atoms.extend(self.sort_atoms(child)?);
         }
         Some(atoms)
+    }
+}
+
+impl Model {
+    /// Whether the sort has an atom in the model's scope and in every
+    /// config's: an enum has its members, a sum its parts' atoms.
+    fn sort_nonempty(&self, sort: &str) -> bool {
+        if let Some((_, members)) = self.enums.iter().find(|(name, _)| name == sort) {
+            return !members.is_empty();
+        }
+        if let Some((_, children)) = self.sums.iter().find(|(name, _)| name == sort) {
+            return children.iter().any(|child| self.sort_nonempty(child));
+        }
+        std::iter::once(&self.scope)
+            .chain(self.configs.iter().map(|config| &config.scope))
+            .all(|scope| scope.sizes.get(sort).is_some_and(|&size| size > 0))
     }
 }
 
@@ -1468,6 +1490,24 @@ fn record_binding_sites<'a>(
             let depth = path.len();
             path.extend(&steps);
             record_binding_sites(item, lowered, definitions, bindings, assignment, path);
+            path.truncate(depth);
+        }
+        return;
+    }
+    // `r[k] = e` is checked as `withoutKeys(r, k) + k -> e`: `k` is at
+    // [1, 0] and `e` at [1, 1]. The copy of `k` inside `withoutKeys` holds
+    // the same bindings, so it adds no sites.
+    if let Expr::Row(_, key, value) = source {
+        for (step, source) in [(0, key), (1, value)] {
+            let Some(lowered) = checked
+                .coverage_child(1)
+                .and_then(|product| product.coverage_child(step))
+            else {
+                continue;
+            };
+            let depth = path.len();
+            path.extend([1, step]);
+            record_binding_sites(source, lowered, definitions, bindings, assignment, path);
             path.truncate(depth);
         }
         return;
@@ -3087,15 +3127,42 @@ impl Parser {
         if primed {
             self.expect("'")?;
         }
+        let key = if !primed && self.take("[") {
+            // The key is not an update-branch site: the lowering repeats it.
+            let start = self.nodes;
+            let key = self.expression(0)?;
+            if self.peek() == "," {
+                return Err(Error::syntax(format!(
+                    "{var}[a, b] = …: relations have at most two columns, so a row assignment takes one key"
+                )));
+            }
+            self.expect("]")?;
+            // `withoutKeys(r, k) + k -> e` repeats the key and adds three nodes.
+            self.charge_nodes(self.nodes - start + 3)?;
+            Some(key)
+        } else {
+            None
+        };
         self.expect("=")?;
+        let mut path: Vec<usize> = ancestors.iter().map(|&yes| usize::from(!yes)).collect();
+        if key.is_some() {
+            // The new row is the right operand of the product on the right
+            // of the union that the row assignment becomes, so a conditional
+            // in it sits inside an operand, as in `k -> if … else …`.
+            path.extend([1, 1]);
+        }
         let mut locations = ValueBranches {
             assignee: &var,
-            path: ancestors.iter().map(|&yes| usize::from(!yes)).collect(),
-            embedded: false,
+            path,
+            embedded: key.is_some(),
             branches,
             allow_expectations: true,
         };
         let value = self.expression_located(0, Some(&mut locations))?;
+        let value = match key {
+            Some(key) => Expr::Row(var.clone(), Box::new(key), Box::new(value)),
+            None => value,
+        };
         Ok((var, value))
     }
 
@@ -3981,6 +4048,82 @@ impl Checker<'_> {
         self.expression(expression, bound, vars)
     }
 
+    /// `r ++ k -> e` replaces `k`'s row only where `e` has a value: an empty
+    /// `e` leaves no row of `k` on the right, so the old row stays. Readers
+    /// take it for the row assignment `r[k] = e` (#318), so it is rejected
+    /// unless `e` is known nonempty. Other right sides, such as a relation,
+    /// say which keys they replace by their rows and are left alone.
+    fn override_keeps_rows(&self, left: &Expr, right: &Expr, bound: &Bound) -> Result<(), Error> {
+        match right {
+            Expr::Binary(SetOp::Product, _, value) if !self.known_nonempty(value, bound) => {
+                let mut relation = left;
+                while let Expr::Binary(SetOp::Override, inner, _) | Expr::At(_, inner) = relation {
+                    relation = inner;
+                }
+                let relation = match relation {
+                    Expr::Name(name) => name.as_str(),
+                    _ => "r",
+                };
+                Err(Error::kind(format!(
+                    "{relation} ++ k -> e keeps k's old row when e is empty; \
+                     write {relation}[k] = e in an update to replace the whole row, \
+                     or show e nonempty with a guard or `if {{ some e }}`"
+                )))
+            }
+            Expr::Binary(SetOp::Union | SetOp::SetUnion, first, second) => {
+                self.override_keeps_rows(left, first, bound)?;
+                self.override_keeps_rows(left, second, bound)
+            }
+            _ => Ok(()),
+        }
+    }
+
+    /// Replaces `r[k] = e` with `withoutKeys(r, k) + k -> e` (#318): every
+    /// row of `k` goes, also when `e` is empty, unlike `r ++ k -> e`.
+    fn row(&self, expression: &mut Expr, bound: &Bound, vars: bool) -> Result<Type, Error> {
+        let Expr::Row(relation, key, value) = expression else {
+            unreachable!("only a row assignment is lowered")
+        };
+        let Some(Shape::Binary { from, to, .. }) = self
+            .model
+            .relation(relation)
+            .map(|declared| &declared.shape)
+        else {
+            return Err(Error::kind(format!(
+                "{relation}[…] = … replaces one key's row of a binary relation; {relation} is not one"
+            )));
+        };
+        let expected = Type::Pair(from.clone(), to.clone());
+        let relation = relation.clone();
+        let (key, value) = (
+            std::mem::replace(key.as_mut(), Expr::None),
+            std::mem::replace(value.as_mut(), Expr::None),
+        );
+        *expression = Expr::Binary(
+            SetOp::Union,
+            Box::new(Expr::Binary(
+                SetOp::WithoutKeys,
+                Box::new(Expr::Name(relation.clone())),
+                Box::new(key.clone()),
+            )),
+            Box::new(Expr::Binary(SetOp::Product, Box::new(key), Box::new(value))),
+        );
+        let ty = self.expecting(expression, &expected, bound, vars)?;
+        let Expr::Binary(_, _, product) = expression else {
+            unreachable!("a lowered row assignment is a union")
+        };
+        let Expr::Binary(_, key, _) = product.as_ref() else {
+            unreachable!("its right side is a product")
+        };
+        if !self.singular(key, bound) {
+            return Err(Error::kind(format!(
+                "the key of {relation}[…] = … must be exactly one value; \
+                 to replace the rows of a set of keys, write withoutKeys({relation}, keys) + keys -> e"
+            )));
+        }
+        Ok(ty)
+    }
+
     /// Replaces `name(arguments)` with the body of the derive `name`, each
     /// parameter bound to its checked argument (#266). The body sees only
     /// its parameters and the model's names, never the caller's.
@@ -4329,14 +4472,33 @@ impl Checker<'_> {
     /// guard showed nonempty (`assume`), or a union with such a side, as
     /// the set literal `{a, b}` is (#267).
     fn known_nonempty(&self, expression: &Expr, bound: &Bound) -> bool {
+        let assumed = || {
+            self.singletons.contains(expression)
+                || self
+                    .singletons
+                    .contains(&Expr::Extremum(Extremum::Max, Box::new(expression.clone())))
+        };
+        // Not through `singular`, which would prove the arms once more: a
+        // singular arm is nonempty, so the arms alone decide, and nested
+        // conditionals would otherwise double the work at each level.
+        if let Expr::If(condition, yes, no) = expression {
+            let mut branch = self.clone();
+            branch.assume(condition, bound);
+            return assumed()
+                || (branch.known_nonempty(yes, bound)
+                    && self.otherwise(condition, bound).known_nonempty(no, bound));
+        }
         self.singular(expression, bound)
-            || self
-                .singletons
-                .contains(&Expr::Extremum(Extremum::Max, Box::new(expression.clone())))
+            || assumed()
             || match expression {
                 Expr::At(phase, inner) => self.state_checker(*phase).known_nonempty(inner, bound),
                 Expr::Binary(SetOp::Union | SetOp::SetUnion, left, right) => {
                     self.known_nonempty(left, bound) || self.known_nonempty(right, bound)
+                }
+                Expr::Name(name) => {
+                    !bound.contains_key(name)
+                        && self.sigs.contains(name.as_str())
+                        && self.model.sort_nonempty(name)
                 }
                 _ => false,
             }
@@ -4624,6 +4786,7 @@ impl Checker<'_> {
             }
             Expr::SetLiteral(_) => return self.set_literal(expression, &Type::Any, bound, vars),
             Expr::Call(..) => return self.call(expression, &Type::Any, bound, vars),
+            Expr::Row(..) => return self.row(expression, bound, vars),
             Expr::Sum(variable, sort, domain, body) => {
                 let Type::Set(carrier) = self.expression(domain, bound, vars)? else {
                     return Err(Error::kind("sum ranges over a sort or a set of atoms"));
@@ -5029,6 +5192,7 @@ impl Checker<'_> {
                         if !matches!(relation, Type::Pair(..)) {
                             return Err(Error::kind("override needs a binary relation"));
                         }
+                        self.override_keeps_rows(left_expression, right_expression, bound)?;
                         relation
                     }
                     SetOp::Product => match (left, right) {
@@ -6351,6 +6515,11 @@ fn inspect_expression(
             for item in items {
                 inspect_expression(item, nodes, depth + 1, names)?;
             }
+        }
+        Expr::Row(relation, key, value) => {
+            names.insert(relation.clone());
+            inspect_expression(key, nodes, depth + 1, names)?;
+            inspect_expression(value, nodes, depth + 1, names)?;
         }
         Expr::Variant(_, payload) => {
             if let Some(value) = payload {
