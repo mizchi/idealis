@@ -18,7 +18,88 @@
 //!   `kind` uses the key `"$kind"` to preserve the action tag.
 mod structured;
 
-use idealis_syntax::{BOOL, INT, Model, Mult, NAT, Record, Shape};
+use idealis_syntax::{
+    Action, Arith, BOOL, Expr, INT, Model, Mult, NAT, Phase, Record, SetOp, Shape,
+};
+
+/// `d ranges over -k..k` for each parameter of `action` bounded by a set
+/// expression (#321). An implementation receives only those arguments from
+/// the model's runs; the types keep the parameter's sort.
+fn domain_notes(action: &Action) -> Vec<String> {
+    action
+        .params
+        .iter()
+        .filter_map(|(param, _)| {
+            let domain = action.domains.get(param)?;
+            Some(format!(
+                "{param} ranges over {}, read in the state before the step.",
+                source_text(domain)
+            ))
+        })
+        .collect()
+}
+
+/// A checked set expression in the `.ideal` syntax, for documentation.
+fn source_text(expression: &Expr) -> String {
+    let operand = |inner: &Expr| match inner {
+        Expr::Binary(..) | Expr::Arith(..) | Expr::Range(..) | Expr::If(..) => {
+            format!("({})", source_text(inner))
+        }
+        _ => source_text(inner),
+    };
+    match expression {
+        Expr::Name(name) => name.clone(),
+        Expr::None => "none".to_owned(),
+        Expr::Literal(value) => value.to_string(),
+        Expr::Count(inner) => format!("#{}", operand(inner)),
+        Expr::Arith(Arith::Sub, zero, inner) if **zero == Expr::Literal(0) => {
+            format!("-{}", operand(inner))
+        }
+        Expr::Arith(op, left, right) => {
+            let op = match op {
+                Arith::Add => "+",
+                Arith::Sub => "-",
+                Arith::Mul => "*",
+            };
+            format!("{} {op} {}", operand(left), operand(right))
+        }
+        // `..` binds more weakly than every operator in its ends.
+        Expr::Range(low, high) => format!("{}..{}", source_text(low), source_text(high)),
+        Expr::Binary(SetOp::SetUnion, left, right) => {
+            format!("union({}, {})", source_text(left), source_text(right))
+        }
+        Expr::Binary(SetOp::SetDifference, left, right) => {
+            format!("difference({}, {})", source_text(left), source_text(right))
+        }
+        Expr::Binary(SetOp::WithoutKeys, left, right) => {
+            format!("withoutKeys({}, {})", source_text(left), source_text(right))
+        }
+        Expr::Binary(SetOp::Join, left, right) => {
+            format!("{}.{}", operand(left), operand(right))
+        }
+        Expr::Binary(op, left, right) => {
+            let op = match op {
+                SetOp::Union => "+",
+                SetOp::Override => "++",
+                SetOp::Difference => "-",
+                SetOp::Intersection => "&",
+                SetOp::Product => "->",
+                _ => "*",
+            };
+            format!("{} {op} {}", operand(left), operand(right))
+        }
+        Expr::At(phase, inner) => {
+            let phase = match phase {
+                Phase::Before => "before",
+                Phase::After => "after",
+            };
+            format!("{phase}({})", source_text(inner))
+        }
+        Expr::Keys(inner) => format!("keys({})", source_text(inner)),
+        Expr::Elements(inner) => format!("elements({})", source_text(inner)),
+        _ => "a set expression".to_owned(),
+    }
+}
 
 /// What a sort is, for the bindings.
 enum Kind<'a> {
@@ -752,8 +833,12 @@ fn rust_module(model: &Model, source: Option<&str>, config: Option<&str>) -> Str
                 .iter()
                 .map(|(param, sort)| format!(", {}: {}", rust_ident(param), rust_type(sort)))
                 .collect();
+            let notes: String = domain_notes(action)
+                .iter()
+                .map(|note| format!("\n    /// {note}"))
+                .collect();
             format!(
-                "    /// Applies `{}` when its guards hold, and says whether it did.\n    fn {}(&mut self{}) -> bool;",
+                "    /// Applies `{}` when its guards hold, and says whether it did.{notes}\n    fn {}(&mut self{}) -> bool;",
                 action.name, rust_ident(&action.name),
                 params.concat()
             )
@@ -1130,7 +1215,11 @@ fn typescript_module(model: &Model, runtime: bool) -> String {
                 .collect();
             let mut parts = vec![format!("readonly kind: \"{}\"", action.name)];
             parts.extend(params);
-            format!("  | {{ {} }}", parts.join("; "))
+            let notes: String = domain_notes(action)
+                .iter()
+                .map(|note| format!("  /** {note} */\n"))
+                .collect();
+            format!("{notes}  | {{ {} }}", parts.join("; "))
         })
         .collect();
     if variants.is_empty() {
@@ -1676,8 +1765,12 @@ fn go_text(model: &Model, package: &str) -> String {
             .iter()
             .map(|(param, sort)| format!("{param} {}", go_type(sort)))
             .collect();
+        let notes: String = domain_notes(action)
+            .iter()
+            .map(|note| format!("\n\t// {note}"))
+            .collect();
         methods.push(format!(
-            "\t// {} applies the action when its guards hold, and says whether it did.\n\t{}({}) bool",
+            "\t// {} applies the action when its guards hold, and says whether it did.{notes}\n\t{}({}) bool",
             capital(&action.name),
             capital(&action.name),
             params.join(", ")
@@ -2123,8 +2216,12 @@ pub fn moonbit(model: &Model) -> String {
         .map(|action| {
             let mut params = vec!["Self".to_owned()];
             params.extend(action.params.iter().map(|(_, sort)| mbt_type(sort)));
+            let notes: String = domain_notes(action)
+                .iter()
+                .map(|note| format!("\n  /// {note}"))
+                .collect();
             format!(
-                "  /// Applies `{0}` when its guards hold, and says whether it did.\n  fn {0}({1}) -> Bool",
+                "  /// Applies `{0}` when its guards hold, and says whether it did.{notes}\n  fn {0}({1}) -> Bool",
                 action.name,
                 params.join(", ")
             )

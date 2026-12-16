@@ -1,0 +1,26 @@
+// Domains read in the current state (#321): a job from the queue, and a
+// hop along a link from the current node, whose second parameter reads
+// the first. state-set-guard.ideal writes the same model with guards.
+model StateDomain
+sig Job
+enum Node = A | B | C
+rel link: Node -> set Node
+var queue: set Job
+var done: set Job
+var at: one Node
+init { queue = Job, no done, at = A }
+behavior take(j: queue) {
+  update {
+    queue = queue - j
+    done = done + j
+  }
+}
+behavior hop(from: at, to: from.link) {
+  update { at = to }
+}
+invariant Partition { no queue & done }
+reachable AllDone { no queue }
+reachable AtC { at = C }
+reachable Stuck { no at.link }
+invariant NeverAtA expect violated { at != A }
+config small { link = A -> B + B -> C, scope Job = 2 }

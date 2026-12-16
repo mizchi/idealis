@@ -1,0 +1,27 @@
+// empty-set.ideal with each parameter over its whole sort and the domain
+// written as a guard (#321).
+model EmptyDomain
+enum Status = Draft | Open | Closed
+rel blocked: set Status
+var status: one Status
+init { status = Draft }
+behavior open() {
+  guard { status = Draft }
+  update { status = Open }
+}
+behavior unblock(s: Status) {
+  guard { s in blocked }
+  update { status = s }
+}
+behavior close(s: Status) {
+  guard { s in Open & Closed }
+  update { status = s }
+}
+behavior reopen(s: Status) {
+  guard { status = Closed, s in Open + Closed }
+  update { status = s }
+}
+reachable Opened { status = Open }
+reachable Closing expect unreachable { status = Closed }
+invariant NeverClosed { status != Closed }
+config small { no blocked }

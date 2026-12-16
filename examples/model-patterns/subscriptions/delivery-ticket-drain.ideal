@@ -45,7 +45,7 @@ behavior receive() {
     if { is(frame, Seal) } then { phase = Available }
     else {
       if { some owner } then {
-        delivered = delivered ++ owner -> payload(frame, Notice)
+        delivered[owner] = payload(frame, Notice)
       }
     }
   }

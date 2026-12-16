@@ -111,6 +111,23 @@ pub struct Field {
     pub written: Option<String>,
 }
 
+/// A behavior parameter. `domain` (#321) is the set expression it ranges
+/// over; its `sort` is the set's element sort, and the behavior's guards
+/// hold `name in domain`, so a reader without domains ranges over the sort
+/// and keeps the same steps. Reading an IR whose guards lack it adds it.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ParamIr {
+    pub name: String,
+    pub sort: String,
+    /// The name the source writes for a parameter that a composition
+    /// renamed (#227), as for `Field`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub written: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub domain: Option<E>,
+}
+
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct DerivationIr {
@@ -265,7 +282,7 @@ pub struct RelationIr {
 pub struct ActionIr {
     pub name: String,
     #[serde(default)]
-    pub params: Vec<Field>,
+    pub params: Vec<ParamIr>,
     #[serde(default)]
     pub guards: Vec<F>,
     #[serde(default)]
@@ -677,6 +694,7 @@ fn expr(e: &Expr) -> Result<E, String> {
         },
         Expr::SetLiteral(_) => unreachable!("set literals are removed by type checking"),
         Expr::Call(..) => unreachable!("calls are removed by type checking"),
+        Expr::Row(..) => unreachable!("row assignments are removed by type checking"),
         Expr::Sum(var, _, domain, body) => E::Sum {
             var: var.clone(),
             domain: Box::new(expr(domain)?),
@@ -1226,12 +1244,15 @@ pub fn to_ir(model: &Model) -> Result<Ir, String> {
                     params: a
                         .params
                         .iter()
-                        .map(|(name, sort)| Field {
-                            name: name.clone(),
-                            sort: sort.clone(),
-                            written: written(model, &a.name, name),
+                        .map(|(name, sort)| {
+                            Ok(ParamIr {
+                                name: name.clone(),
+                                sort: sort.clone(),
+                                written: written(model, &a.name, name),
+                                domain: a.domains.get(name).map(expr).transpose()?,
+                            })
                         })
-                        .collect(),
+                        .collect::<Result<_, String>>()?,
                     guards: a
                         .guards
                         .iter()
@@ -1340,13 +1361,20 @@ fn check_version(version: u32) -> Result<(), String> {
 /// A checked model from the IR, through the Idealis type checker.
 /// The actions of one transition are the alternatives of one behavior
 /// (#275): each named once, all with the same parameters, which the
-/// transition's formula may read.
+/// transition's formula may read. A domain (#321) narrows the steps, not
+/// the parameters, so it takes no part in the comparison.
 fn transition_actions(ir: &Ir, check: &TransitionIr) -> Result<(), String> {
     let params = |name: &str| {
         ir.actions
             .iter()
             .find(|action| action.name == name)
-            .map(|action| &action.params)
+            .map(|action| {
+                action
+                    .params
+                    .iter()
+                    .map(|param| (&param.name, &param.sort))
+                    .collect::<Vec<_>>()
+            })
     };
     let mut seen = std::collections::BTreeSet::new();
     for name in &check.actions {
@@ -1356,15 +1384,10 @@ fn transition_actions(ir: &Ir, check: &TransitionIr) -> Result<(), String> {
     }
     if let [first, rest @ ..] = check.actions.as_slice() {
         for other in rest {
-            // A written name is presentation (#227), not part of the type.
-            let typed = |params: &[Field]| -> Vec<(String, String)> {
-                params
-                    .iter()
-                    .map(|p| (p.name.clone(), p.sort.clone()))
-                    .collect()
-            };
+            // `params` compares names and sorts: a written name is
+            // presentation (#227), not part of the type.
             if let (Some(a), Some(b)) = (params(first), params(other))
-                && typed(a) != typed(b)
+                && a != b
             {
                 return Err(format!(
                     "transition {}: {first} and {other} take different parameters",
@@ -1380,25 +1403,37 @@ pub fn from_ir(ir: &Ir) -> Result<Model, String> {
     from_ir_checked(ir).map(idealis_model::CheckedModel::into_model)
 }
 
+/// A parameter's name and the name its source writes, if renamed.
+type WrittenParameter<'a> = (&'a str, Option<&'a str>);
+
+/// Each action and temporal check with its parameters as `(name, written)`.
+fn written_parameters(ir: &Ir) -> Vec<(&str, Vec<WrittenParameter<'_>>)> {
+    let actions = ir.actions.iter().map(|action| {
+        let params = action.params.iter();
+        let params = params.map(|p| (p.name.as_str(), p.written.as_deref()));
+        (action.name.as_str(), params.collect())
+    });
+    let temporal = ir.temporal.iter().map(|check| {
+        let params = check.params.iter();
+        let params = params.map(|p| (p.name.as_str(), p.written.as_deref()));
+        (check.name.as_str(), params.collect())
+    });
+    actions.chain(temporal).collect()
+}
+
 /// Each parameter of a declaration shows under its written name, or its
 /// name without one; two whose command keys are alike (`kind` is `$kind`)
 /// would be one argument. The source never writes such an IR, so it is
 /// refused.
 fn distinct_written_names(ir: &Ir) -> Result<(), String> {
     use idealis_model::bindings::command_argument_key;
-    let declarations = ir
-        .actions
-        .iter()
-        .map(|action| (&action.name, &action.params))
-        .chain(ir.temporal.iter().map(|check| (&check.name, &check.params)));
-    for (declaration, params) in declarations {
+    for (declaration, params) in written_parameters(ir) {
         let mut shown: BTreeMap<&str, &str> = BTreeMap::new();
-        for param in params {
-            let key = command_argument_key(param.written.as_deref().unwrap_or(&param.name));
-            if let Some(other) = shown.insert(key, &param.name) {
+        for (name, written) in params {
+            let key = command_argument_key(written.unwrap_or(name));
+            if let Some(other) = shown.insert(key, name) {
                 return Err(format!(
-                    "{declaration}: parameters {other} and {} are both written {key}",
-                    param.name
+                    "{declaration}: parameters {other} and {name} are both written {key}"
                 ));
             }
         }
@@ -1532,6 +1567,11 @@ fn from_ir_checked(ir: &Ir) -> Result<idealis_model::CheckedModel, String> {
                     .iter()
                     .map(|f| (f.name.clone(), f.sort.clone()))
                     .collect(),
+                domains: a
+                    .params
+                    .iter()
+                    .filter_map(|f| Some((f.name.clone(), expr_back(f.domain.as_ref()?))))
+                    .collect(),
                 guards: a.guards.iter().map(formula_back).collect(),
                 assignments: a
                     .assignments
@@ -1602,17 +1642,14 @@ fn from_ir_checked(ir: &Ir) -> Result<idealis_model::CheckedModel, String> {
         selection: None,
         unchecked: unchecked_back(ir)?,
         shared_members: Default::default(),
-        written_parameters: ir
-            .actions
-            .iter()
-            .map(|action| (&action.name, &action.params))
-            .chain(ir.temporal.iter().map(|check| (&check.name, &check.params)))
+        written_parameters: written_parameters(ir)
+            .into_iter()
             .filter_map(|(declaration, params)| {
                 let written: BTreeMap<String, String> = params
-                    .iter()
-                    .filter_map(|p| Some((p.name.clone(), p.written.clone()?)))
+                    .into_iter()
+                    .filter_map(|(name, written)| Some((name.to_owned(), written?.to_owned())))
                     .collect();
-                (!written.is_empty()).then(|| (declaration.clone(), written))
+                (!written.is_empty()).then(|| (declaration.to_owned(), written))
             })
             .collect(),
     };

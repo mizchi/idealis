@@ -449,6 +449,23 @@ fn the_ir_refuses_transition_actions_with_different_parameters() {
         ),
         "{stderr}"
     );
+    // A domain narrows the steps, not the parameters the formula reads
+    // (#321).
+    let (code, stderr) = load_changed_ir("domain", |ir| {
+        for action in ir["actions"].as_array_mut().unwrap() {
+            if action["name"] == "traceStep_read" {
+                action["params"] = serde_json::json!([{ "name": "w", "sort": "Handler" }]);
+            }
+            if action["name"] == "traceStep_decide" {
+                action["params"] = serde_json::json!([{
+                    "name": "w",
+                    "sort": "Handler",
+                    "domain": { "op": "name", "name": "Handler" }
+                }]);
+            }
+        }
+    });
+    assert!(matches!(code, Some(0 | 1)), "{stderr}");
     let (code, stderr) = load_changed_ir("twice", |ir| {
         ir["transitions"][0]["actions"] = serde_json::json!(["traceStep_read", "traceStep_read"]);
     });

@@ -63,6 +63,7 @@
 - [x] 範囲 `lo..hi` は TLA+ の `UNION {{x..y : y \in hi} : x \in lo}`、`max(S)`・`min(S)` は `S` の要素のうち他のどの要素にも越えられないものの集合に写す。`e in lo..hi`・`e not in lo..hi` は範囲を作らず、`e` の各要素を両端と比べる式に写す（[TLA+ の形](tests/range_membership.rs)）。`select(x: Nat | …)` の `Nat` は量化と同じく `scope Int` の非負部分に写す。SAT（Alloy）は範囲を `integer ranges have no Alloy lowering`、`max`・`min` を `max and min have no Alloy lowering` で対応外と答える。`scope Int` のないモデルで数の `max`・`min` を書いた場合も同じ（#267）。[回帰試験](../idealis-check/tests/int_ranges.rs)
 - [x] `choose` は TLA+ で、atom なら宣言順の列で最小の位置、整数なら最小の数だけが満たす述語の `CHOOSE` に写す。TLC の選ぶ要素に依存せず、空集合では rtlc が評価エラーで止まる。`choose` を含む操作はガードを先に書く。Alloy では sort ごとの狭義の全順序 `World.o_T`（名前付きの個体が先頭）で `S - S.o_T` に写し、空でないと分からない集合、和の sort、整数は対応外（#320）。[回帰試験](../idealis-check/tests/choose.rs)
 - [x] `deadlock … unless` の条件は TLA+ でガードの選言の後ろに置き、どの操作も有効でない状態でだけ評価する。`choose` を含む操作の引数は宣言順の列でたどり、評価エラーの前に生成する状態を参照評価器とそろえる（#320）。[回帰試験](../idealis-check/tests/choose.rs)
+- [x] 行の置き換え `r[k] = e` は型検査で `withoutKeys(r, k) + k -> e` になってから届く（#318）。関係は対の集合なので、TLA+ では `EXCEPT` ではなく `withoutKeys` の集合の内包と `\cup` に、Alloy では `r - (k -> univ)` と和に写す。[回帰試験](../idealis-check/tests/row_assignment.rs)
 - [x] 範囲の sort `sig Month = lo..hi` は TLA+ の `s_Month == lo..hi` に写し、関係は sig と同じく `T_r` で定義域に照らすので、範囲の外の整数の保存は `Declarations` の違反になる。整数の値を終点に持つ関係の始点が範囲の sort なら、キーは `T_r` で、値だけを `InScope` で検査する。端は構成ごとに `Model::range_bounds` で求める。SAT（Alloy）は範囲の sort が `scope Int` を要するので整数の理由で対応外（#271）。[回帰試験](../idealis-check/tests/range_sorts.rs)
 - [x] `select(atom: Sort | predicate)` は有限 atom の条件に合う集合を返す。参照評価器と TLA+ 変換で遷移前の選択を照合した。組み込みの ralloy は集合内包を対応外とする。[一括削除](../../examples/model-patterns/offline-merge/batch-retention.ideal) · [回帰試験](../idealis-check/tests/ir.rs)
 - [x] `withoutKeys(relation, keys)` は二項関係から左側のキーで行を取り除く。同じ値を持つ別のキーは残る。関係に存在しないキーには削除対象がない。[回帰試験](../idealis-check/tests/ir.rs)
@@ -97,6 +98,8 @@
 [評価0091](../../evals/iterations/0091-rmodel-language.md)を参照。
 
 ## 非対応・対象外
+
+- [x] 引数の集合（#321）を TLA+ では `\E p_d \in (集合)` で量化する（`a(*)` の公平性は型全体）。`scope Int` の外に出うる集合は explicit の対応外。Rust・TypeScript・Go・MoonBit のバインディングは操作のコメントに範囲を書く。[検査器の比較](../idealis-check/tests/set_domain.rs)
 
 - [ ] 3項以上の関係、任意の時相論理式、三状態以上を直接参照する性質、module、sig の階層。
 - [ ] Pklの仕様との結びつけ（0092）、Quint IRからの写し方。

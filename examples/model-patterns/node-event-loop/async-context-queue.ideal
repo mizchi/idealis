@@ -26,13 +26,13 @@ behavior enqueue(task: Task, context: Request) {
 }
 
 behavior runNext(outcome: Outcome) {
-  guard { len(queue) > 0 }
+  guard { some at(queue, 0) }
   update {
     let task = at(queue, 0)
     let context = task.submitted
     queue = tail(queue)
-    entered = entered ++ task -> context
-    resumed = resumed ++ task -> context
+    entered[task] = context
+    resumed[task] = context
     restored = restored ++ task -> Dispatcher
     outcomes = outcomes ++ task -> outcome
   }

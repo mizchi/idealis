@@ -76,6 +76,8 @@ const NOT_STANDALONE: &[&str] = &[
     "fixtures/constants/unpinned.ideal",
     "fixtures/law-examples/library/spec.ideal",
     "fixtures/models/two-lights.ideal",
+    "fixtures/row-assignment/snapshot.ideal",
+    "fixtures/row-assignment/trap.ideal",
 ];
 
 /// The compositions that select one of several models or configs, which

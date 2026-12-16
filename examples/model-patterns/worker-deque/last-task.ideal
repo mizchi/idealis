@@ -16,7 +16,7 @@ behavior snapshot(actor: Actor) {
   guard { actor not in pending }
   update {
     pending = pending + actor
-    candidate = candidate ++ actor -> (if { actor.preferred in queued } then actor.preferred else queued)
+    candidate[actor] = if { actor.preferred in queued } then actor.preferred else queued
   }
 }
 
