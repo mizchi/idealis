@@ -291,6 +291,47 @@ scope Int = 0..2
     assert_eq!(code, Some(0), "{stdout}");
 }
 
+#[test]
+fn no_command_answers_completely_past_a_member_outside_the_scope() {
+    // step(-1) is the only step that reaches One; -1 is outside the scope.
+    let path =
+        std::env::temp_dir().join(format!("set-domain-commands-{}.ideal", std::process::id()));
+    std::fs::write(
+        &path,
+        "model Dead
+var u: one Int
+init { u = 0 }
+behavior step(n: -1..0) { guard { n = -1 } update { u = 1 } }
+reachable One { u = 1 }
+scope Int = 0..1
+",
+    )
+    .unwrap();
+    let path = path.to_str().unwrap();
+    let report = |args: &[&str]| -> Value {
+        let (_, stdout, stderr) = run(args);
+        serde_json::from_str(&stdout).unwrap_or_else(|_| panic!("{args:?}: {stderr}\n{stdout}"))
+    };
+    let dead = report(&["dead-code", path]);
+    assert_ne!(dead["coverage"], "complete", "{dead}");
+    let listed = report(&["dead-code", path, "--instances", "step"]);
+    assert_ne!(listed["coverage"], "complete", "{listed}");
+    let coverage = report(&["coverage", path]);
+    assert_ne!(coverage["coverage"], "complete", "{coverage}");
+    for args in [
+        &["witness", path, "One"][..],
+        &["witness-step", path, "step", "after(u) = 1"][..],
+        &["deadlock", path][..],
+    ] {
+        let found = report(args);
+        assert!(
+            found["verdict"] == "reachable" || found["complete"] == false,
+            "{args:?}: {found}"
+        );
+    }
+    std::fs::remove_file(path).unwrap();
+}
+
 fn configured(name: &str) -> idealis_model::Model {
     let source = std::fs::read_to_string(fixture(name)).unwrap();
     idealis_model::parse(&source)

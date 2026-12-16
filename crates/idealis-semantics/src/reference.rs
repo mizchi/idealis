@@ -392,6 +392,27 @@ impl<'a> Universe<'a> {
         }
     }
 
+    /// Whether `atom`, a value of `sort` but for the scope, holds an integer
+    /// outside `scope Int`. A negative `Nat` or a broken refinement is not
+    /// of the sort at all.
+    fn leaves_int_scope(&self, sort: &str, atom: &Atom) -> bool {
+        fn outside(atom: &Atom, low: i64, high: i64) -> bool {
+            match atom {
+                Atom::Int(n) => *n < low || *n > high,
+                Atom::Record(_, fields) => fields.iter().any(|f| outside(f, low, high)),
+                Atom::Sequence(items) => items.iter().any(|i| outside(i, low, high)),
+                Atom::Variant(_, Some(payload)) => outside(payload, low, high),
+                Atom::Id(_) | Atom::Variant(_, None) => false,
+            }
+        }
+        let Some((low, high)) = self.model.scope.ints else {
+            return false;
+        };
+        !matches!((sort, atom), (idealis_syntax::NAT, Atom::Int(n)) if *n < 0)
+            && self.valid_data(atom)
+            && outside(atom, low, high)
+    }
+
     fn contains(&self, sort: &str, atom: &Atom) -> bool {
         self.contains_value(sort, atom, true)
     }
@@ -1082,7 +1103,18 @@ fn domain_bindings(
                         .expression(domain, &scene)
                         .into_iter()
                         .filter_map(|tuple| tuple.into_iter().next())
-                        .filter(|atom| universe.contains(sort, atom))
+                        .filter(|atom| {
+                            let kept = universe.contains(sort, atom);
+                            // Dropping the member would answer for less than
+                            // the model says, wherever the search starts.
+                            if !kept && universe.leaves_int_scope(sort, atom) {
+                                universe.fail(format!(
+                                    "{}: the domain of {param} holds an integer outside the scope Int",
+                                    action.name
+                                ));
+                            }
+                            kept
+                        })
                         .collect()
                 }
                 None => (0..universe.size(sort))
@@ -1176,14 +1208,8 @@ impl SearchBudget {
 }
 
 /// Whether every relation has enumerable initial choices or a fixed value.
-/// A parameter whose domain may leave the integer scope is refused (#321),
-/// as by every checker.
 pub fn enumerable(model: &Model) -> Result<(), String> {
-    check_enumerable(model, &Universe::new(model), false)?;
-    match crate::parameter_domain_outside_scope(model) {
-        Some(reason) => Err(reason),
-        None => Ok(()),
-    }
+    check_enumerable(model, &Universe::new(model), false)
 }
 
 /// The most conditions one evaluation of a formula may test (plan 0165).
@@ -1368,7 +1394,12 @@ fn check_enumerable(
             ));
         }
     }
-    Ok(())
+    // A parameter whose domain may leave the integer scope is refused
+    // (#321), as by every checker.
+    match crate::parameter_domain_outside_scope(model) {
+        Some(reason) => Err(reason),
+        None => Ok(()),
+    }
 }
 
 pub fn analyze(model: &Model, max_states: usize) -> Report {
