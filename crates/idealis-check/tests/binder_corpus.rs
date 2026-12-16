@@ -35,9 +35,9 @@ fn corpus() -> Vec<PathBuf> {
 }
 
 /// The corpus files that are not one model on their own: component and
-/// type files a composition imports, specifications, and files with more
-/// than one model. Every other file must parse, so that a parser
-/// regression cannot drop a model from the check.
+/// type files a composition imports, specifications, files with more than
+/// one model, and models the parser must reject. Every other file must
+/// parse, so that a parser regression cannot drop a model from the check.
 const NOT_STANDALONE: &[&str] = &[
     "examples/model-patterns/browser/history.ideal",
     "examples/model-patterns/fifo/mailbox.ideal",
@@ -68,6 +68,7 @@ const NOT_STANDALONE: &[&str] = &[
     "examples/model-patterns/worker-microblog/timeline.ideal",
     "examples/model-patterns/worker-microblog/types.ideal",
     "examples/model-patterns/worker-microblog/users.ideal",
+    "fixtures/constants/unpinned.ideal",
     "fixtures/law-examples/library/spec.ideal",
     "fixtures/models/two-lights.ideal",
 ];
@@ -76,6 +77,7 @@ const NOT_STANDALONE: &[&str] = &[
 /// the loader without `--model` or `--config` refuses.
 const SELECTS_A_MODEL: &[&str] = &[
     "fixtures/configs/composition/system.ideal",
+    "fixtures/constants/composition/system.ideal",
     "fixtures/models/composed.ideal",
     "fixtures/models/extends/cap.ideal",
     "fixtures/models/extends/trace.ideal",

@@ -669,12 +669,12 @@ impl Composition {
         Ok(())
     }
 
-    /// Record the state that a top-level `var`, `rel` or `derive` at
-    /// `keyword` declares, which a port may bind.
+    /// Record the state that a top-level `var`, `rel`, `const` or `derive`
+    /// at `keyword` declares, which a port may bind.
     fn declared(&mut self, tokens: &[Token], keyword: usize) {
         let text = |i: usize| tokens.get(i).map_or("", |token| token.text.as_str());
         let at = keyword + 1 + usize::from(text(keyword + 1) == "#");
-        if matches!(text(keyword), "var" | "rel" | "derive")
+        if matches!(text(keyword), "var" | "rel" | "const" | "derive")
             && tokens.get(at).is_some_and(|token| token.kind == Kind::Name)
         {
             self.states.insert(text(at).to_owned());
