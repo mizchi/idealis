@@ -540,8 +540,21 @@ pub struct Model {
     /// Members that several enums declare, with each enum's internal name
     /// (plan 0166), so predicates checked later resolve them like the source.
     pub shared_members: BTreeMap<String, Vec<(String, String)>>,
+    /// Parameters that a composition renamed to keep them apart from its
+    /// own declarations (#227): by action or property, the lowered name and
+    /// the name the component writes. Only outputs read it; checking and
+    /// evaluation use the lowered name.
+    pub written_parameters: BTreeMap<String, BTreeMap<String, String>>,
 }
 impl Model {
+    /// The name the source writes for `parameter` of the action or
+    /// property `declaration`.
+    pub fn written_parameter<'a>(&'a self, declaration: &str, parameter: &'a str) -> &'a str {
+        self.written_parameters
+            .get(declaration)
+            .and_then(|parameters| parameters.get(parameter))
+            .map_or(parameter, String::as_str)
+    }
     /// Whether a value can be evaluated before any relation is bound: the
     /// values that `fact`, `init` and `config` pins fix without enumerating
     /// candidates. `bound` names a quantified variable, which is not closed.
@@ -1403,9 +1416,55 @@ struct Locations {
     /// `not step a, b`: behaviors that run only through `includes`, the
     /// lowered form of `instance … steps` (issue #270).
     not_steps: Vec<(String, usize)>,
+    /// The binders read so far (#227), with the token ranges they bind in.
+    binders: Vec<BinderSite>,
+    /// Token positions of the names read as expressions.
+    reads: Vec<usize>,
+    /// Token positions right of a `.` join, where a name may also be a
+    /// record field. The second `.` of a range `lo..hi` is not one.
+    joined: Vec<usize>,
+    /// Token positions of a binder domain written as one bare name, which
+    /// the type checker reads as the sort of that name if there is one.
+    domain_names: Vec<usize>,
+    /// `transition … on b` (#227): the token range that reads b's
+    /// parameters.
+    on_scopes: Vec<(String, std::ops::Range<usize>)>,
+    /// The offset of each behavior's `guard`.
+    guards: BTreeMap<String, usize>,
     // The current source declaration, if checking a model read from text.
     current: Cell<Option<usize>>,
     operand_error: Cell<Option<usize>>,
+}
+
+/// A scope still open: it ends where its declaration ends.
+const OPEN: usize = usize::MAX;
+
+/// A binder as the parser reads it (#227), by token position.
+#[derive(Clone)]
+struct BinderSite {
+    name: String,
+    at: usize,
+    scope: std::ops::Range<usize>,
+    parameter_of: Option<String>,
+}
+
+/// A name that a parameter, quantifier, `select`, `sum` or `let` binds
+/// (#227), with the names it binds in its scope as the parser reads them.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Binder {
+    pub name: String,
+    /// The character offset of the binder.
+    pub offset: usize,
+    /// The character offsets of the names it binds.
+    pub uses: Vec<usize>,
+    /// The character offsets of names right of `.` that are also a record
+    /// field: the type of the left side decides which one they read.
+    pub ambiguous: Vec<usize>,
+    /// The declaration whose parameter it is.
+    pub parameter_of: Option<String>,
+    /// Whether a declaration of the model has the same name, which the
+    /// type checker refuses as shadowing.
+    pub shadows: bool,
 }
 
 /// A parameter of a `derive` with parameters (#266): one value of `sort`,
@@ -1581,6 +1640,42 @@ impl Locations {
     fn enter(&self, name: &str) {
         self.current.set(self.named.get(name).copied());
     }
+
+    /// How many binders and reads are recorded so far.
+    fn recorded(&self) -> LocationCounts {
+        LocationCounts {
+            binders: self.binders.len(),
+            reads: self.reads.len(),
+            joined: self.joined.len(),
+            domain_names: self.domain_names.len(),
+        }
+    }
+
+    /// The binders and reads recorded since `counts`.
+    fn since(&self, counts: LocationCounts) -> RecordedLocations {
+        RecordedLocations {
+            binders: self.binders[counts.binders..].to_vec(),
+            reads: self.reads[counts.reads..].to_vec(),
+            joined: self.joined[counts.joined..].to_vec(),
+            domain_names: self.domain_names[counts.domain_names..].to_vec(),
+        }
+    }
+
+    /// Drops the binders and reads recorded since `counts`.
+    fn forget_since(&mut self, counts: LocationCounts) {
+        self.binders.truncate(counts.binders);
+        self.reads.truncate(counts.reads);
+        self.joined.truncate(counts.joined);
+        self.domain_names.truncate(counts.domain_names);
+    }
+
+    /// Records again what a remembered reading recorded.
+    fn replay(&mut self, recorded: RecordedLocations) {
+        self.binders.extend(recorded.binders);
+        self.reads.extend(recorded.reads);
+        self.joined.extend(recorded.joined);
+        self.domain_names.extend(recorded.domain_names);
+    }
 }
 
 mod constants;
@@ -1633,6 +1728,35 @@ struct Reading<T> {
     nodes: usize,
     peak: usize,
     uses_bool: bool,
+    /// The binders and reads the reading recorded (#227).
+    locations: RecordedLocations,
+}
+
+/// The parser state that a speculative reading returns to.
+#[derive(Clone, Copy)]
+struct Checkpoint {
+    position: usize,
+    depth: usize,
+    nodes: usize,
+    recorded: LocationCounts,
+}
+
+/// How many binders and reads `Locations` held at one point.
+#[derive(Clone, Copy)]
+struct LocationCounts {
+    binders: usize,
+    reads: usize,
+    joined: usize,
+    domain_names: usize,
+}
+
+/// The binders and reads recorded since a `LocationCounts`.
+#[derive(Clone, Default)]
+struct RecordedLocations {
+    binders: Vec<BinderSite>,
+    reads: Vec<usize>,
+    joined: Vec<usize>,
+    domain_names: Vec<usize>,
 }
 
 /// A `config` block before checking, with the source offsets of its parts.
@@ -1651,6 +1775,34 @@ const MAX_DEPTH: usize = 64;
 const MAX_CHAIN: usize = 256;
 const MAX_NODES: usize = 4096;
 impl Parser {
+    /// Record the name just read as a binder (#227); its scope opens with
+    /// `open_scopes`.
+    fn binder(&mut self, name: &str, parameter_of: Option<&str>) {
+        self.locations.binders.push(BinderSite {
+            name: name.to_owned(),
+            at: self.position - 1,
+            scope: OPEN..OPEN,
+            parameter_of: parameter_of.map(str::to_owned),
+        });
+    }
+    /// Open at the cursor the scopes of the binders from `first` on.
+    fn open_scopes(&mut self, first: usize) {
+        let start = self.position;
+        for binder in &mut self.locations.binders[first..] {
+            if binder.scope.start == OPEN {
+                binder.scope.start = start;
+            }
+        }
+    }
+    /// End at the cursor the open scopes of the binders from `first` on.
+    fn close_scopes(&mut self, first: usize) {
+        let end = self.position;
+        for binder in &mut self.locations.binders[first..] {
+            if binder.scope.end == OPEN {
+                binder.scope.end = end;
+            }
+        }
+    }
     fn peek(&self) -> &str {
         self.tokens.get(self.position).map_or("", String::as_str)
     }
@@ -1682,10 +1834,24 @@ impl Parser {
     /// reads a name that is not a sort as a set expression.
     fn binder_domain(&mut self) -> Result<(String, Option<Box<Expr>>), Error> {
         if self.peek() == "#" {
-            return Ok((self.symbol_name()?, None));
+            let name = self.symbol_name()?;
+            // Read before the binder's scope opens, so `x: #x` reads the
+            // outer `x`.
+            self.locations.reads.push(self.position - 1);
+            self.locations.domain_names.push(self.position - 1);
+            return Ok((name, None));
         }
+        let start = self.position;
         Ok(match self.expression(0)? {
-            Expr::Name(name) => (name, None),
+            Expr::Name(name) => {
+                // `(p)` is the same domain as `p`: the name is the first
+                // token after any parentheses.
+                let at = (start..self.position).find(|&at| self.tokens[at] != "(");
+                if let Some(at) = at {
+                    self.locations.domain_names.push(at);
+                }
+                (name, None)
+            }
             domain => (String::new(), Some(Box::new(domain))),
         })
     }
@@ -1914,9 +2080,13 @@ impl Parser {
             unchecked: BTreeSet::new(),
             shared_members: BTreeMap::new(),
             sig_members: BTreeMap::new(),
+            written_parameters: BTreeMap::new(),
         };
         let mut scoped = false;
         let mut open_rule: Option<specification::OpenRule> = None;
+        // The first binder of the current declaration: earlier ones were
+        // closed at an earlier boundary, so each boundary checks only its own.
+        let mut first_binder = 0;
         while !self.peek().is_empty() {
             if let Some(rule) = open_rule.as_mut() {
                 self.rule_fields(rule)?;
@@ -1936,6 +2106,8 @@ impl Parser {
             self.nodes = 0;
             self.formulas.clear();
             self.expressions.clear();
+            self.close_scopes(first_binder);
+            first_binder = self.locations.binders.len();
             // `unchecked` before a property (#304); the declaration starts
             // after it.
             let unchecked = self.unchecked_marker()?;
@@ -2231,7 +2403,7 @@ impl Parser {
                     let always = !leads_to && self.take_always();
                     let name = self.symbol_name()?;
                     let params = if self.peek() == "(" {
-                        self.params()?
+                        self.params(&name)?
                     } else {
                         Vec::new()
                     };
@@ -2270,9 +2442,15 @@ impl Parser {
                     } else {
                         Vec::new()
                     };
+                    let body = self.position;
                     self.expect("{")?;
                     let definitions = self.local_definitions(None)?;
                     let formula = Formula::And(self.block_body()?);
+                    for action in &actions {
+                        self.locations
+                            .on_scopes
+                            .push((action.clone(), body..self.position));
+                    }
                     self.save_bindings(&name, definitions);
                     model.transitions.push(TransitionCheck {
                         name,
@@ -2716,6 +2894,8 @@ impl Parser {
             offsets.push(self.offsets[self.position]);
             self.expect("let")?;
             let name = self.symbol_name()?;
+            let first = self.locations.binders.len();
+            self.binder(&name, None);
             self.expect("=")?;
             let value = if let Some(bindings) = &mut binding_branches
                 && self.track_locations
@@ -2753,6 +2933,8 @@ impl Parser {
             } else {
                 self.value(false, None)?
             };
+            // The rest of the declaration reads it.
+            self.open_scopes(first);
             definitions.push((name, value));
             self.take(",");
         }
@@ -2826,16 +3008,24 @@ impl Parser {
 
     /// A behavior's parameters (#321): each after `name:` is a sort name or
     /// a set expression. A plain name stays a sort name here; the type
-    /// checker reads one that is not a sort as a set expression.
-    fn behavior_params(&mut self) -> Result<(Params, BTreeMap<String, Expr>), Error> {
+    /// checker reads one that is not a sort as a set expression. Each
+    /// parameter's scope opens after its own domain (#227), so a domain
+    /// reads the earlier parameters but not its own.
+    fn behavior_params(
+        &mut self,
+        declaration: &str,
+    ) -> Result<(Params, BTreeMap<String, Expr>), Error> {
         let mut params = Vec::new();
         let mut domains = BTreeMap::new();
+        let first = self.locations.binders.len();
         self.expect("(")?;
         if !self.take(")") {
             loop {
                 let param = self.symbol_name()?;
+                self.binder(&param, Some(declaration));
                 self.expect(":")?;
                 let (sort, domain) = self.binder_domain()?;
+                self.open_scopes(first);
                 if let Some(domain) = domain {
                     domains.insert(param.clone(), *domain);
                 }
@@ -2849,12 +3039,14 @@ impl Parser {
         Ok((params, domains))
     }
 
-    fn params(&mut self) -> Result<Vec<(String, String)>, Error> {
+    fn params(&mut self, declaration: &str) -> Result<Vec<(String, String)>, Error> {
         let mut params = Vec::new();
+        let first = self.locations.binders.len();
         self.expect("(")?;
         if !self.take(")") {
             loop {
                 let param = self.symbol_name()?;
+                self.binder(&param, Some(declaration));
                 self.expect(":")?;
                 params.push((param, self.symbol_name()?));
                 if !self.take(",") || self.peek() == ")" {
@@ -2863,6 +3055,7 @@ impl Parser {
             }
             self.expect(")")?;
         }
+        self.open_scopes(first);
         Ok(params)
     }
 
@@ -2875,8 +3068,10 @@ impl Parser {
             )));
         }
         let mut params = Vec::new();
+        let first = self.locations.binders.len();
         loop {
             let param = self.symbol_name()?;
+            self.binder(&param, None);
             self.expect(":")?;
             let set = self.take("set");
             params.push(OperatorParam {
@@ -2889,12 +3084,13 @@ impl Parser {
             }
         }
         self.expect(")")?;
+        self.open_scopes(first);
         Ok(params)
     }
 
     fn action(&mut self, explicit: bool) -> Result<Action, Error> {
         let name = self.symbol_name()?;
-        let (params, domains) = self.behavior_params()?;
+        let (params, domains) = self.behavior_params(&name)?;
         if self.take("includes") {
             let includes = self.include_list()?;
             self.locations.includes.insert(name.clone(), includes);
@@ -2908,6 +3104,11 @@ impl Parser {
         };
         self.expect("{")?;
         if explicit {
+            if self.peek() == "guard" {
+                self.locations
+                    .guards
+                    .insert(action.name.clone(), self.offsets[self.position]);
+            }
             if self.take("guard") {
                 self.expect("{")?;
                 let mut binding_branches = BTreeMap::new();
@@ -3260,9 +3461,21 @@ impl Parser {
         Ok(())
     }
 
-    /// Returns to `start` after a speculative reading.
-    fn backtrack(&mut self, start: (usize, usize, usize)) {
-        (self.position, self.depth, self.nodes) = start;
+    /// The state a speculative reading returns to.
+    fn checkpoint(&self) -> Checkpoint {
+        Checkpoint {
+            position: self.position,
+            depth: self.depth,
+            nodes: self.nodes,
+            recorded: self.locations.recorded(),
+        }
+    }
+
+    /// Returns to `start` after a speculative reading, dropping the
+    /// binders and reads it recorded (#227).
+    fn backtrack(&mut self, start: Checkpoint) {
+        (self.position, self.depth, self.nodes) = (start.position, start.depth, start.nodes);
+        self.locations.forget_since(start.recorded);
     }
 
     /// Reads with `parse` once per start position and replays the reading
@@ -3283,9 +3496,12 @@ impl Parser {
             self.peak = self.peak.max(self.depth + reading.peak);
             self.uses_bool |= reading.uses_bool;
             self.position = reading.end;
+            // A backtrack may have dropped what the first reading recorded.
+            self.locations.replay(reading.locations);
             return reading.result;
         }
         let (depth, nodes, peak, uses_bool) = (self.depth, self.nodes, self.peak, self.uses_bool);
+        let recorded = self.locations.recorded();
         self.peak = depth;
         self.uses_bool = false;
         let result = parse(self);
@@ -3295,6 +3511,7 @@ impl Parser {
             nodes: self.nodes - nodes,
             peak: self.peak - depth,
             uses_bool: self.uses_bool,
+            locations: self.locations.since(recorded),
         };
         self.peak = self.peak.max(peak);
         self.uses_bool |= uses_bool;
@@ -3416,13 +3633,19 @@ impl Parser {
             // `x: A, y: B` and `x, y: T` bind in order; the body is nested
             // inside one quantifier per variable (plan 0164).
             let mut binders = Vec::new();
+            let first = self.locations.binders.len();
             loop {
                 let mut names = vec![self.symbol_name()?];
+                self.binder(&names[0], None);
                 while self.take(",") {
-                    names.push(self.symbol_name()?);
+                    let name = self.symbol_name()?;
+                    self.binder(&name, None);
+                    names.push(name);
                 }
                 self.expect(":")?;
                 let (sig, domain) = self.binder_domain()?;
+                // A later group's domain reads the earlier names.
+                self.open_scopes(first);
                 binders.extend(
                     names
                         .into_iter()
@@ -3434,6 +3657,7 @@ impl Parser {
             }
             self.expect("|")?;
             let mut body = self.formula()?;
+            self.close_scopes(first);
             for (variable, sig, domain) in binders.into_iter().rev() {
                 body = Formula::Quantified(quantifier, variable, sig, domain, Box::new(body));
             }
@@ -3457,7 +3681,7 @@ impl Parser {
         // it, as in `(A + B) in C`: try the formula and fall back (plan 0097,
         // found by the generated models).
         if self.peek() == "(" {
-            let start = (self.position, self.depth, self.nodes);
+            let start = self.checkpoint();
             self.position += 1;
             let formula = self.formula().and_then(|formula| {
                 self.expect(")")?;
@@ -3891,7 +4115,7 @@ impl Parser {
         mut locations: Option<&mut ValueBranches<'_>>,
     ) -> Result<Expr, Error> {
         if !self.condition_starts() {
-            let start = (self.position, self.depth, self.nodes);
+            let start = self.checkpoint();
             let first_branch = locations.as_ref().map(|locations| locations.branches.len());
             let expression = self.expression_located(0, locations.as_deref_mut())?;
             if !self.condition_follows() {
@@ -3943,7 +4167,7 @@ impl Parser {
     /// comparison or one negated condition (#323): `flag = n < 1`.
     fn compared_value(&mut self) -> Result<Expr, Error> {
         if !self.condition_starts() {
-            let start = (self.position, self.depth, self.nodes);
+            let start = self.checkpoint();
             let right = self.expression(0)?;
             if self.peek() == "=" {
                 return Err(Self::bare_equality());
@@ -4011,12 +4235,16 @@ impl Parser {
             && self.peek_at(3 + usize::from(self.peek_at(2) == "#")) == ":"
         {
             self.position += 2;
+            let first = self.locations.binders.len();
             let variable = self.symbol_name()?;
+            self.binder(&variable, None);
             self.expect(":")?;
             let (sort, domain) = self.binder_domain()?;
+            self.open_scopes(first);
             self.expect("|")?;
             let predicate = self.formula()?;
             self.expect(")")?;
+            self.close_scopes(first);
             Expr::Select(variable, sort, domain, Box::new(predicate))
         } else if self.peek() == "choose"
             && self.peek_at(1) == "("
@@ -4026,10 +4254,29 @@ impl Parser {
             // reads `choose` as the operator, so it stays a name elsewhere.
             self.position += 2;
             let variable = self.symbol_name()?;
+            let at = self.position - 1;
             self.expect(":")?;
+            let domain_names = self.locations.domain_names.len();
             let (sort, domain) = self.binder_domain()?;
+            let predicate = self.peek() == "|";
+            if !predicate {
+                // Without a predicate the domain is the set itself, an
+                // ordinary expression: a name in it is a read even where it
+                // also names a sort.
+                self.locations.domain_names.truncate(domain_names);
+            }
             let set = if self.take("|") {
+                // Only the predicate reads the binder: without one there
+                // is nothing to bind, so `choose(x: S)` records none.
+                let first = self.locations.binders.len();
+                self.locations.binders.push(BinderSite {
+                    name: variable.clone(),
+                    at,
+                    scope: self.position..OPEN,
+                    parameter_of: None,
+                });
                 let predicate = self.formula()?;
+                self.close_scopes(first);
                 Expr::Select(variable, sort, domain, Box::new(predicate))
             } else {
                 domain.map_or(Expr::Name(sort), |domain| *domain)
@@ -4043,12 +4290,16 @@ impl Parser {
             && self.peek_at(3 + usize::from(self.peek_at(2) == "#")) == ":"
         {
             self.position += 2;
+            let first = self.locations.binders.len();
             let variable = self.symbol_name()?;
+            self.binder(&variable, None);
             self.expect(":")?;
             let domain = self.expression(0)?;
+            self.open_scopes(first);
             self.expect("|")?;
             let body = self.expression(0)?;
             self.expect(")")?;
+            self.close_scopes(first);
             // The type checker fills in the sort of the domain's atoms.
             Expr::Sum(variable, String::new(), Box::new(domain), Box::new(body))
         } else if self.take("(") {
@@ -4097,6 +4348,7 @@ impl Parser {
             Expr::Literal(self.signed()?)
         } else {
             let name = self.name()?;
+            let at = self.position - 1;
             if self.operators.contains(&name) && self.take("(") {
                 // Arguments are not update-branch sites: the body moves them.
                 let mut arguments = Vec::new();
@@ -4192,7 +4444,13 @@ impl Parser {
                     Some(declared) if self.peek() == "{" => {
                         self.record(name, &declared, locations.as_deref_mut())?
                     }
-                    _ => Expr::Name(name),
+                    _ => {
+                        // Only a bare name reads a value: `len(xs)`,
+                        // `Tag(x)`, `Seq[…]` and `f(x)` name a function,
+                        // constructor or operator.
+                        self.locations.reads.push(at);
+                        Expr::Name(name)
+                    }
                 }
             }
         };
@@ -4204,6 +4462,10 @@ impl Parser {
                 break;
             }
             self.position += 1;
+            let operand = self.position;
+            if matches!(operator, SetOp::Join) {
+                self.locations.joined.push(operand);
+            }
             length += 1;
             Self::chain(length)?;
             if let (Some(locations), Some(first_branch)) = (locations.as_deref_mut(), first_branch)
@@ -4211,6 +4473,14 @@ impl Parser {
                 locations.wrap_left_operand(first_branch)?;
             }
             let right = self.value_operand(precedence + 1, 1, locations.as_deref_mut())?;
+            // `x.(p)` parses to the bare name `p`, which field resolution
+            // reads as `x.p`: its name is right of the join as well.
+            if matches!(operator, SetOp::Join) && matches!(right, Expr::Name(_)) {
+                let name = (operand..self.position).find(|&at| self.tokens[at] != "(");
+                if let Some(name) = name.filter(|&at| at != operand) {
+                    self.locations.joined.push(name);
+                }
+            }
             left = Expr::Binary(operator, Box::new(left), Box::new(right));
         }
         // `lo..hi` binds looser than every set and arithmetic operator, as
@@ -6122,10 +6392,8 @@ fn header_first(tokens: &mut [String], offsets: &mut [usize]) {
     offsets[..at + width].rotate_right(width);
 }
 
-pub(crate) fn parse(
-    source: &str,
-    track_locations: bool,
-) -> Result<crate::LocatedModel, ParseDiagnostic> {
+/// Read the model of `source` without checking it.
+fn read_model(source: &str, track_locations: bool) -> Result<(Parser, Model), ParseDiagnostic> {
     if source.len() > 1 << 20 {
         return Err(ParseDiagnostic {
             error: Error::syntax("source exceeds 1 MiB"),
@@ -6165,7 +6433,7 @@ pub(crate) fn parse(
     // (plan 0166).
     (parser.records, parser.newtypes) = declared_records(&parser.tokens);
     parser.operators = declared_operators(&parser.tokens);
-    let mut model = parser.model().map_err(|error| ParseDiagnostic {
+    let model = parser.model().map_err(|error| ParseDiagnostic {
         error,
         offset: Some(
             parser
@@ -6175,6 +6443,158 @@ pub(crate) fn parse(
                 .unwrap_or_else(|| source.chars().count()),
         ),
     })?;
+    parser.close_scopes(0);
+    Ok((parser, model))
+}
+
+/// The internal names `shared_members` gives the members shared by
+/// several enums of `source` (#227).
+pub(crate) fn internal_names(source: &str) -> Result<BTreeSet<String>, ParseDiagnostic> {
+    let (_, model) = read_model(source, false)?;
+    Ok(shared_member_names(&model))
+}
+
+/// The internal names of the members of `model` shared by several enums.
+fn shared_member_names(model: &Model) -> BTreeSet<String> {
+    let mut owners: BTreeMap<&str, Vec<&str>> = BTreeMap::new();
+    for (enumeration, members) in &model.enums {
+        for member in members {
+            owners.entry(member).or_default().push(enumeration);
+        }
+    }
+    owners
+        .into_iter()
+        .filter(|(_, enums)| enums.len() > 1)
+        .flat_map(|(member, enums)| {
+            enums
+                .into_iter()
+                .map(move |enumeration| shared_member_name(enumeration, member))
+        })
+        .collect()
+}
+
+/// The internal name of `member` of `enumeration` when several enums
+/// declare `member`.
+fn shared_member_name(enumeration: &str, member: &str) -> String {
+    format!("{enumeration}_{member}")
+}
+
+/// The binders of `source` as the parser reads them (#227), before type
+/// checking: a binder that shadows a declaration is reported, not refused.
+pub(crate) fn binders(source: &str) -> Result<Vec<Binder>, ParseDiagnostic> {
+    let (parser, model) = read_model(source, false)?;
+    let locations = &parser.locations;
+    let mut declared: BTreeSet<&str> = [INT, NAT, BOOL].into_iter().collect();
+    declared.extend(
+        model
+            .relations
+            .iter()
+            .map(|relation| relation.name.as_str()),
+    );
+    declared.extend(model.derivations.iter().map(|(name, _)| name.as_str()));
+    declared.extend(model.sigs.iter().map(String::as_str));
+    declared.extend(model.sig_members.values().flatten().map(String::as_str));
+    for (name, members) in model.enums.iter().chain(&model.sums) {
+        declared.insert(name);
+        declared.extend(members.iter().map(String::as_str));
+    }
+    declared.extend(model.ranges.iter().map(|range| range.name.as_str()));
+    declared.extend(model.records.iter().map(|record| record.name.as_str()));
+    declared.extend(
+        model
+            .sequences
+            .iter()
+            .map(|sequence| sequence.name.as_str()),
+    );
+    declared.extend(model.variants.iter().map(|variant| variant.name.as_str()));
+    declared.extend(locations.operators.keys().map(String::as_str));
+    // The internal name of a shared enum member is taken too, though no
+    // source writes it as a declaration: the checker refuses it as a name.
+    let internal = shared_member_names(&model);
+    declared.extend(internal.iter().map(String::as_str));
+    let fields: BTreeSet<&str> = model
+        .records
+        .iter()
+        .flat_map(|record| record.fields.iter().map(|(field, _)| field.as_str()))
+        .collect();
+    // The type checker reads a bare domain name as a sort before it looks
+    // for a binder of that name (`binder_sort`), so such a name is no read.
+    let mut sorts: BTreeSet<&str> = [INT, NAT, BOOL].into_iter().collect();
+    sorts.extend(model.sigs.iter().map(String::as_str));
+    sorts.extend(
+        model
+            .enums
+            .iter()
+            .chain(&model.sums)
+            .map(|(name, _)| name.as_str()),
+    );
+    sorts.extend(model.ranges.iter().map(|range| range.name.as_str()));
+    sorts.extend(model.records.iter().map(|record| record.name.as_str()));
+    sorts.extend(
+        model
+            .sequences
+            .iter()
+            .map(|sequence| sequence.name.as_str()),
+    );
+    sorts.extend(model.variants.iter().map(|variant| variant.name.as_str()));
+    let domain_names: BTreeSet<usize> = locations.domain_names.iter().copied().collect();
+    let reads: BTreeSet<usize> = locations
+        .reads
+        .iter()
+        .copied()
+        .filter(|read| {
+            !(domain_names.contains(read) && sorts.contains(parser.tokens[*read].as_str()))
+        })
+        .collect();
+    // `transition … on b` scopes by behavior, so a parameter finds those of
+    // its behavior without a pass over every transition.
+    let mut on_scopes: BTreeMap<&str, Vec<std::ops::Range<usize>>> = BTreeMap::new();
+    for (action, scope) in &locations.on_scopes {
+        on_scopes.entry(action).or_default().push(scope.clone());
+    }
+    let joined: BTreeSet<usize> = locations.joined.iter().copied().collect();
+    Ok(locations
+        .binders
+        .iter()
+        .map(|binder| {
+            let extra = binder
+                .parameter_of
+                .as_deref()
+                .and_then(|action| on_scopes.get(action))
+                .into_iter()
+                .flatten()
+                .cloned();
+            let mut reads: Vec<usize> = std::iter::once(binder.scope.clone())
+                .chain(extra)
+                .filter(|scope| scope.start <= scope.end)
+                .flat_map(|scope| reads.range(scope))
+                .filter(|&&read| parser.tokens[read] == binder.name)
+                .copied()
+                .collect();
+            reads.sort_unstable();
+            reads.dedup();
+            let (ambiguous, uses): (Vec<usize>, Vec<usize>) = reads
+                .into_iter()
+                .partition(|read| joined.contains(read) && fields.contains(binder.name.as_str()));
+            let offsets =
+                |reads: Vec<usize>| reads.into_iter().map(|read| parser.offsets[read]).collect();
+            Binder {
+                name: binder.name.clone(),
+                offset: parser.offsets[binder.at],
+                uses: offsets(uses),
+                ambiguous: offsets(ambiguous),
+                parameter_of: binder.parameter_of.clone(),
+                shadows: declared.contains(binder.name.as_str()),
+            }
+        })
+        .collect())
+}
+
+pub(crate) fn parse(
+    source: &str,
+    track_locations: bool,
+) -> Result<crate::LocatedModel, ParseDiagnostic> {
+    let (mut parser, mut model) = read_model(source, track_locations)?;
     if parser.uses_bool {
         model
             .enums
@@ -6259,6 +6679,7 @@ pub(crate) fn parse(
         included: expansion.included,
         include_writers: expansion.writers,
         alternatives: expansion.alternatives,
+        guards: parser.locations.guards,
     })
 }
 
@@ -7232,7 +7653,12 @@ fn shared_members(model: &mut Model, source_calls: bool) -> Result<SharedMembers
         .map(|(member, enums)| {
             let internal = enums
                 .into_iter()
-                .map(|enumeration| (enumeration.to_owned(), format!("{enumeration}_{member}")))
+                .map(|enumeration| {
+                    (
+                        enumeration.to_owned(),
+                        shared_member_name(enumeration, member),
+                    )
+                })
                 .collect();
             (member.to_owned(), internal)
         })

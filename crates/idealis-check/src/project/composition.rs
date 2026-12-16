@@ -19,6 +19,9 @@ pub(super) struct Edited {
     pub instance: Option<Instance>,
     pub ports: BTreeMap<String, Contract>,
     pub contract: Option<BehaviorContract>,
+    /// Parameters renamed into the instance's namespace, as `(declaration,
+    /// parameter)` lowered names with the parameter's written name.
+    pub written_parameters: Vec<(String, String, String)>,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -86,6 +89,14 @@ fn token(kind: Kind, source: &str, span: Range<usize>) -> Token {
         text: source[span.clone()].to_owned(),
         span,
     }
+}
+
+/// The names a source writes, outside comments and strings.
+pub(super) fn names(source: &str) -> impl Iterator<Item = String> {
+    scan(source)
+        .into_iter()
+        .filter(|token| token.kind == Kind::Name)
+        .map(|token| token.text)
 }
 
 /// Whether a model source uses the composition syntax.
@@ -252,6 +263,10 @@ const STATEMENTS: &[&str] = &[
     "specification",
     "dictionary",
     "localization",
+    "port",
+    "guarantee",
+    "assume",
+    "exercise",
 ];
 
 struct Component {
@@ -300,7 +315,12 @@ struct Connect {
 struct Composition {
     files: Vec<File>,
     by_path: BTreeMap<PathBuf, usize>,
-    components: BTreeMap<String, Component>,
+    /// Components by file and name: files may export models of the same
+    /// name (issue #227).
+    components: BTreeMap<(usize, String), Component>,
+    /// The models the root file declares or imports, which its instances
+    /// may name.
+    visible: BTreeMap<String, (usize, String)>,
     instances: Vec<InstanceDeclaration>,
     connects: Vec<Connect>,
     exports: Vec<String>,
@@ -308,6 +328,8 @@ struct Composition {
     dictionary: Option<PathBuf>,
     localization: Option<serde_json::Value>,
     fields: BTreeSet<String>,
+    /// The relations and derived names among them, which a port may bind.
+    states: BTreeSet<String>,
 }
 
 fn location(path: &Path, text: &str, at: usize) -> String {
@@ -423,7 +445,9 @@ impl Composition {
                     if tokens.get(index + 1).is_some_and(|t| t.kind == Kind::Text) {
                         let target = directory.join(unquote(text(index + 1)));
                         let loaded = self.load(&target, None, stack, false, false)?;
-                        let _ = loaded;
+                        if root {
+                            self.show(file, start, loaded, None)?;
+                        }
                         edits.push((start..end(index + 1), String::new()));
                         index += 2;
                         continue;
@@ -469,6 +493,9 @@ impl Composition {
                                 ),
                             ));
                         }
+                        if root {
+                            self.show(file, start, loaded, Some(&name))?;
+                        }
                     }
                     edits.push((start..end(cursor + 2), String::new()));
                     index = cursor + 3;
@@ -482,7 +509,11 @@ impl Composition {
                         self.error(file, start, format!("model {name} is not closed"))
                     })?;
                     let component = self.component(file, &tokens, index + 3, close)?;
-                    if self.components.insert(name.clone(), component).is_some() {
+                    let key = (file, name.clone());
+                    if self.components.insert(key.clone(), component).is_some() {
+                        return Err(self.error(file, start, format!("duplicate model {name}")));
+                    }
+                    if root && self.visible.insert(name.clone(), key).is_some() {
                         return Err(self.error(file, start, format!("duplicate model {name}")));
                     }
                     self.files[file].exports.insert(name);
@@ -598,6 +629,7 @@ impl Composition {
                     if matches!(word, "data" | "record") {
                         self.record_fields(&tokens, index);
                     }
+                    self.declared(&tokens, index);
                     if word == "{" {
                         depth += 1;
                     }
@@ -612,24 +644,68 @@ impl Composition {
         Ok(())
     }
 
-    fn record_fields(&mut self, tokens: &[Token], keyword: usize) {
-        let Some(open) = tokens[keyword..].iter().position(|t| t.text == "{") else {
-            return;
-        };
-        let open = keyword + open;
-        let Some(close) = matching(tokens, open) else {
-            return;
-        };
-        let mut depth = 0;
-        for index in open + 1..close {
-            match tokens[index].text.as_str() {
-                "{" | "(" => depth += 1,
-                "}" | ")" => depth -= 1,
-                ":" if depth == 0 && index > 0 => {
-                    self.fields.insert(tokens[index - 1].text.clone());
-                }
-                _ => {}
+    /// Make the root file's instances able to name the models of `loaded`:
+    /// `name` alone, or every model when `None` (a bare import).
+    fn show(
+        &mut self,
+        file: usize,
+        at: usize,
+        loaded: usize,
+        name: Option<&str>,
+    ) -> Result<(), String> {
+        let keys: Vec<(usize, String)> = self
+            .components
+            .keys()
+            .filter(|(owner, model)| *owner == loaded && name.is_none_or(|name| name == model))
+            .cloned()
+            .collect();
+        for key in keys {
+            if let Some(other) = self.visible.insert(key.1.clone(), key.clone())
+                && other != key
+            {
+                return Err(self.error(file, at, format!("duplicate model {}", key.1)));
             }
+        }
+        Ok(())
+    }
+
+    /// Record the state that a top-level `var`, `rel`, `const` or `derive`
+    /// at `keyword` declares, which a port may bind.
+    fn declared(&mut self, tokens: &[Token], keyword: usize) {
+        let text = |i: usize| tokens.get(i).map_or("", |token| token.text.as_str());
+        let at = keyword + 1 + usize::from(text(keyword + 1) == "#");
+        if matches!(text(keyword), "var" | "rel" | "const" | "derive")
+            && tokens.get(at).is_some_and(|token| token.kind == Kind::Name)
+        {
+            self.states.insert(text(at).to_owned());
+        }
+    }
+
+    /// The fields of `record NAME { … }`, `data NAME = { … }`, and the
+    /// `value` of a newtype `data NAME = Sort`, read as the parser reads them
+    /// (issue #227): only the braces right after the header hold fields.
+    fn record_fields(&mut self, tokens: &[Token], keyword: usize) {
+        let text = |i: usize| tokens.get(i).map_or("", |token| token.text.as_str());
+        let mut open = keyword + 2 + usize::from(text(keyword + 1) == "#");
+        if text(keyword) == "data" {
+            if text(open) != "=" {
+                return;
+            }
+            open += 1;
+            if text(open) != "{" {
+                self.fields.insert("value".to_owned());
+                return;
+            }
+        }
+        if text(open) != "{" {
+            return;
+        }
+        let mut index = open + 1;
+        while !matches!(text(index), "}" | "{" | "") {
+            if text(index + 1) == ":" {
+                self.fields.insert(text(index).to_owned());
+            }
+            index += 1;
         }
     }
 
@@ -860,7 +936,7 @@ impl Composition {
     fn instance(
         &self,
         namespace: &str,
-        model: &str,
+        model: &(usize, String),
         bindings: &BTreeMap<String, String>,
         not_steps: &[&String],
     ) -> Result<FragmentInput, String> {
@@ -901,15 +977,14 @@ impl Composition {
             } else {
                 continue;
             };
-            if self.fields.contains(&token.text)
-                && (after_dot || tokens.get(index + 1).is_some_and(|t| t.text == ":"))
-            {
+            let declares = tokens.get(index + 1).is_some_and(|t| t.text == ":");
+            if self.fields.contains(&token.text) && (after_dot || declares) {
                 return Err(self.error(
                     component.file,
                     token.span.start,
                     format!(
-                        "{} is both a record field and a name of {model}; rename one",
-                        token.text
+                        "{} is both a record field and a name of {}; rename one",
+                        token.text, model.1
                     ),
                 ));
             }
@@ -952,7 +1027,186 @@ impl Composition {
             instance: Some(instance),
             ports,
             contract: component.has_contract.then(|| component.contract.clone()),
+            written_parameters: Vec::new(),
         }))
+    }
+
+    /// Rename the binders of the instances whose name a declaration of the
+    /// flattened model also has (issue #227): parameters, quantifier,
+    /// `select` and `sum` variables and `let` names. The parser refuses a
+    /// binder that shadows a declaration, and the composition puts its
+    /// declarations next to the component's, so such a binder and the names
+    /// it binds take a fresh internal name; a parameter keeps its written
+    /// name for every output. The binders, their scopes and their uses are
+    /// the parser's, read from the flattened model before type checking.
+    fn rename_binders(
+        &self,
+        fragments: &mut [FragmentInput],
+        instances: &BTreeMap<usize, (&str, &Component)>,
+    ) -> Result<(), String> {
+        let lowered: Vec<Option<Lowered>> = fragments
+            .iter()
+            .map(|fragment| match fragment {
+                FragmentInput::Edited(edited) => Some(Lowered::new(edited)),
+                _ => None,
+            })
+            .collect();
+        let mut flat = String::new();
+        // The start of each lowered fragment in `flat`, with its index.
+        let mut starts = Vec::new();
+        for (index, text) in lowered.iter().enumerate() {
+            if let Some(text) = text {
+                starts.push((flat.len(), index));
+                flat.push_str(&text.text);
+                flat.push('\n');
+            }
+        }
+        // A model the parser cannot read keeps its error for the checker.
+        let Ok(binders) = idealis_model::binders(&flat) else {
+            return Ok(());
+        };
+        let bytes: Vec<usize> = flat.char_indices().map(|(byte, _)| byte).collect();
+        // The fragment and original byte of a character of `flat`, unless
+        // an edit wrote it.
+        let original = |offset: usize| {
+            let byte = *bytes.get(offset)?;
+            let slot = starts.partition_point(|&(start, _)| start <= byte);
+            let (start, index) = starts[slot.checked_sub(1)?];
+            lowered[index]
+                .as_ref()?
+                .original(byte - start)
+                .map(|at| (index, at))
+        };
+        // A fresh name also avoids the names the checker gives shared enum
+        // members, which no source writes.
+        let mut taken: BTreeSet<String> = names(&flat).collect();
+        taken.extend(idealis_model::internal_names(&flat).unwrap_or_default());
+        // The name each written binder of an instance takes. Binders of one
+        // written name in separate scopes share it, so a lowered name does
+        // not depend on how many scopes write that name.
+        let mut chosen: BTreeMap<(&str, String), String> = BTreeMap::new();
+        let mut renames: BTreeMap<usize, BTreeMap<usize, (usize, String)>> = BTreeMap::new();
+        let mut written: BTreeMap<usize, Vec<(String, String, String)>> = BTreeMap::new();
+        for binder in binders {
+            let Some((index, at)) = original(binder.offset) else {
+                continue;
+            };
+            let Some(&(namespace, component)) = instances.get(&index) else {
+                continue;
+            };
+            let name = &binder.name;
+            if !binder.shadows
+                || component.locals.contains(name)
+                || component.ports.contains_key(name)
+            {
+                continue;
+            }
+            // `ns_name`, unless a source writes that name (`b(p: T, a_p: T)`)
+            // or another binder took it (`p` and `p_1` beside `a_p`).
+            let fresh = chosen
+                .entry((namespace, name.clone()))
+                .or_insert_with(|| {
+                    let lowered_name = format!("{namespace}_{name}");
+                    let fresh = std::iter::once(lowered_name.clone())
+                        .chain((1..).map(|n| format!("{lowered_name}_{n}")))
+                        .find(|candidate| !taken.contains(candidate))
+                        .expect("a free name");
+                    taken.insert(fresh.clone());
+                    fresh
+                })
+                .clone();
+            renames
+                .entry(index)
+                .or_default()
+                .insert(at, (name.len(), fresh.clone()));
+            // A parameter is also read by a `transition … on` its behavior,
+            // which the composition may write (`on a.b`); every other binder
+            // is read only inside its own declaration.
+            let reads_here = |used: usize| used == index || binder.parameter_of.is_some();
+            // Only the type of its left side tells whether `x.p` reads the
+            // binder or the record field `p`.
+            if let Some((used, at)) = binder
+                .ambiguous
+                .iter()
+                .filter_map(|&offset| original(offset))
+                .find(|&(used, _)| reads_here(used))
+            {
+                let message =
+                    format!("{name} is both a record field and a name of {namespace}; rename one");
+                return Err(match &fragments[used] {
+                    FragmentInput::Edited(edited) => format!(
+                        "{}: {message}",
+                        location(&edited.path, &edited.original, at)
+                    ),
+                    _ => self.error(component.file, at, message),
+                });
+            }
+            for (used, at) in binder.uses.iter().filter_map(|&offset| original(offset)) {
+                if reads_here(used) {
+                    renames
+                        .entry(used)
+                        .or_default()
+                        .insert(at, (name.len(), fresh.clone()));
+                }
+            }
+            if let Some(declaration) = binder.parameter_of {
+                written
+                    .entry(index)
+                    .or_default()
+                    .push((declaration, fresh, name.clone()));
+            }
+        }
+        for (index, renames) in renames {
+            let FragmentInput::Edited(edited) = &mut fragments[index] else {
+                continue;
+            };
+            edited.edits.extend(
+                renames
+                    .into_iter()
+                    .map(|(at, (length, fresh))| (at..at + length, fresh)),
+            );
+            edited.edits.sort_by_key(|(range, _)| range.start);
+            edited.written_parameters = written.remove(&index).unwrap_or_default();
+        }
+        Ok(())
+    }
+}
+
+/// A fragment's text after its edits, with the stretches of the original
+/// text it keeps.
+struct Lowered {
+    text: String,
+    /// `(lowered start, original range)` of each kept stretch.
+    kept: Vec<(usize, Range<usize>)>,
+}
+
+impl Lowered {
+    /// Apply the edits as `Source::push` does: an edit that starts inside
+    /// an earlier one is skipped.
+    fn new(edited: &Edited) -> Self {
+        let mut text = String::new();
+        let mut kept = Vec::new();
+        let mut cursor = 0;
+        for (span, replacement) in &edited.edits {
+            if span.start < cursor {
+                continue;
+            }
+            kept.push((text.len(), cursor..span.start));
+            text.push_str(&edited.original[cursor..span.start]);
+            text.push_str(replacement);
+            cursor = span.end;
+        }
+        kept.push((text.len(), cursor..edited.original.len()));
+        text.push_str(&edited.original[cursor..]);
+        Self { text, kept }
+    }
+
+    /// The original byte of a lowered byte that no edit wrote.
+    fn original(&self, lowered: usize) -> Option<usize> {
+        let slot = self.kept.partition_point(|(start, _)| *start <= lowered);
+        let (start, range) = self.kept.get(slot.checked_sub(1)?)?;
+        let at = range.start + (lowered - start);
+        (at < range.end).then_some(at)
     }
 }
 
@@ -1037,13 +1291,11 @@ pub(super) fn lower(path: &Path, text: &str) -> Result<Option<Project>, String> 
     let mut namespaces = BTreeMap::new();
     for instance in &composition.instances {
         let (namespace, model, at) = (&instance.namespace, &instance.model, instance.at);
-        let Some(component) = composition.components.get(model) else {
+        let Some(key) = composition.visible.get(model) else {
             return Err(composition.error(0, at, format!("unknown model {model}")));
         };
-        if namespaces
-            .insert(namespace.clone(), model.clone())
-            .is_some()
-        {
+        let component = &composition.components[key];
+        if namespaces.insert(namespace.clone(), key.clone()).is_some() {
             return Err(composition.error(0, at, format!("duplicate instance {namespace}")));
         }
         for (name, at) in instance.steps.iter().flatten() {
@@ -1095,10 +1347,17 @@ pub(super) fn lower(path: &Path, text: &str) -> Result<Option<Project>, String> 
                     return Err(composition.error(
                         0,
                         connect.at,
-                        format!("{other} has no state {name}"),
+                        format!("{} has no state {name}", other.1),
                     ));
                 }
                 format!("{instance}_{name}")
+            }
+            None if !composition.states.contains(&connect.target) => {
+                return Err(composition.error(
+                    0,
+                    connect.at,
+                    format!("unknown state {}", connect.target),
+                ));
             }
             None => connect.target.clone(),
         };
@@ -1156,6 +1415,7 @@ pub(super) fn lower(path: &Path, text: &str) -> Result<Option<Project>, String> 
         }
     }
     let mut fragments = Vec::new();
+    let mut instances = BTreeMap::new();
     let mut exports = composition.exports.clone();
     for file in &composition.files {
         if !file.plain {
@@ -1170,10 +1430,12 @@ pub(super) fn lower(path: &Path, text: &str) -> Result<Option<Project>, String> 
             instance: None,
             ports: BTreeMap::new(),
             contract: None,
+            written_parameters: Vec::new(),
         }));
     }
     for instance in &composition.instances {
-        let (namespace, model, at) = (&instance.namespace, &instance.model, instance.at);
+        let (namespace, at) = (&instance.namespace, instance.at);
+        let model = &namespaces[namespace];
         let mut ports = bindings.remove(namespace).unwrap_or_default();
         for port in composition.components[model].ports.keys() {
             if !ports.contains_key(port) {
@@ -1203,8 +1465,13 @@ pub(super) fn lower(path: &Path, text: &str) -> Result<Option<Project>, String> 
             edited.edits.sort_by_key(|(range, _)| range.start);
         }
         ports.clear();
+        instances.insert(
+            fragments.len(),
+            (namespace.as_str(), &composition.components[model]),
+        );
         fragments.push(fragment);
     }
+    composition.rename_binders(&mut fragments, &instances)?;
     let localization = match composition.localization.take() {
         Some(value) => serde_json::from_value(value)
             .map_err(|error| format!("{}: localization: {error}", path.display()))?,

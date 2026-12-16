@@ -292,7 +292,9 @@ impl<'m> Session<'_, 'm> {
                 typed_value(
                     self.validator.model,
                     sort,
-                    &input[command_argument_key(param)],
+                    &input[command_argument_key(
+                        self.validator.model.written_parameter(action, param),
+                    )],
                 )
             })
             .ok_or_else(|| {

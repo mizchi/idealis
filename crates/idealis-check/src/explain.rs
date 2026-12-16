@@ -94,12 +94,12 @@ pub struct Search {
 }
 
 pub fn explain_search(path: &str, max_states: usize) -> Search {
-    match crate::project::load_checked_model_source(path) {
+    match crate::project::load_checked_model_written(path) {
         Err(error) => Search {
             explanations: vec![from_load_error(path, &error)],
             incomplete: None,
         },
-        Ok((model, source)) => {
+        Ok((model, source, written)) => {
             let file = if path.ends_with(".json") {
                 None
             } else {
@@ -108,7 +108,7 @@ pub fn explain_search(path: &str, max_states: usize) -> Search {
             // A property the model does not check takes no part in the
             // search (#304).
             let model = model.asking(idealis_model::DECLARATIONS);
-            match runtime(&model, path, file, max_states) {
+            match runtime(&model, path, file, &written, max_states) {
                 Ok(found) => Search {
                     explanations: found.into_iter().collect(),
                     incomplete: None,
@@ -233,6 +233,15 @@ impl<'a> Source<'a> {
             .and_then(|index| self.lines.get(index))
             .copied()
             .unwrap_or_default()
+    }
+    /// The byte offset of the first non-blank character of a 1-based line.
+    fn offset(&self, line: usize) -> Option<usize> {
+        let current = self.lines.get(line.checked_sub(1)?)?;
+        let start: usize = self.lines[..line - 1]
+            .iter()
+            .map(|line| line.len() + 1)
+            .sum();
+        Some(start + current.len() - current.trim_start().len())
     }
     /// The characters before a 1-based position, across lines.
     fn before(&self, line: usize, column: usize) -> String {
@@ -907,6 +916,7 @@ fn runtime(
     model: &idealis_model::Model,
     path: &str,
     source: Option<&str>,
+    written: &crate::project::Written,
     max_states: usize,
 ) -> Result<Option<Explanation>, String> {
     let machine =
@@ -934,7 +944,12 @@ fn runtime(
                 let arguments: Vec<(String, String)> = step
                     .args
                     .iter()
-                    .map(|(name, value)| (name.clone(), render(value)))
+                    .map(|(name, value)| {
+                        (
+                            model.written_parameter(&step.action, name).to_owned(),
+                            render(value),
+                        )
+                    })
                     .collect();
                 match step.next {
                     Some(Next::State(next)) => {
@@ -975,6 +990,7 @@ fn runtime(
                             &machine,
                             path,
                             source,
+                            written,
                             &state,
                             &escaped,
                             &fault,
@@ -1002,6 +1018,7 @@ fn runtime_explanation(
     machine: &Machine<'_>,
     path: &str,
     source: Option<&str>,
+    written: &crate::project::Written,
     state: &Snapshot,
     escaped: &Snapshot,
     fault: &Fault,
@@ -1010,14 +1027,9 @@ fn runtime_explanation(
     trace: Vec<TraceStep>,
 ) -> Explanation {
     let text = Source::new(source.unwrap_or_default());
-    let behavior_line = text
-        .lines
-        .iter()
-        .position(|line| {
-            line.trim_start()
-                .starts_with(&format!("behavior {behavior}("))
-        })
-        .map_or(0, |index| index + 1);
+    let behavior_line = written.declaration_line(&behavior).unwrap_or(0);
+    // The fixes add to the guard, so point at it; without one, at the head.
+    let guard_line = written.guard_line(&behavior).unwrap_or(behavior_line);
     let var_line = text
         .lines
         .iter()
@@ -1035,6 +1047,16 @@ fn runtime_explanation(
     });
     let value = value_of(machine, escaped, &fault.var);
     let before = value_of(machine, state, &fault.var);
+    // A composition's names as its files write them (issue #227).
+    let behavior = written.name(&behavior);
+    let var = written.name(&fault.var);
+    let trace = trace
+        .into_iter()
+        .map(|step| TraceStep {
+            behavior: written.name(&step.behavior),
+            ..step
+        })
+        .collect();
     let call = format!(
         "{behavior}({})",
         arguments
@@ -1043,14 +1065,17 @@ fn runtime_explanation(
             .collect::<Vec<_>>()
             .join(", ")
     );
-    let declaration_text = text.line(var_line).trim().to_string();
+    let declaration_text = match text.offset(var_line) {
+        Some(byte) if var_line > 0 => written.line(byte).2.trim().to_string(),
+        _ => text.line(var_line).trim().to_string(),
+    };
     let (code, declaration, summary, rule, fixes) = match &fault.kind {
         FaultKind::OutsideScope => (
             "scope-exit",
             None,
             format!(
                 "`{call}` sets `{}` to {value}, outside `scope Int = {}`",
-                fault.var,
+                var,
                 range.clone().unwrap_or_default()
             ),
             format!(
@@ -1061,7 +1086,7 @@ fn runtime_explanation(
                 Fix {
                     description: format!(
                         "Add a guard to `{behavior}` so that it runs only while the new value of `{}` stays in range (it was {before} before this step).",
-                        fault.var
+                        var
                     ),
                     replacement: None,
                 },
@@ -1082,7 +1107,7 @@ fn runtime_explanation(
             (
                 "multiplicity",
                 Some(word.to_string()),
-                format!("`{call}` leaves `{}` = {value}, breaking `{declaration_text}`", fault.var),
+                format!("`{call}` leaves `{var}` = {value}, breaking `{declaration_text}`"),
                 match word {
                     "lone" => "`lone` allows at most one value (per key). `+` adds a value next to the existing one; `++` replaces it.".to_string(),
                     "one" => "`one` requires exactly one value (per key); an assignment that yields none or several breaks it.".to_string(),
@@ -1117,7 +1142,7 @@ fn runtime_explanation(
                 Some(sig.clone()),
                 format!(
                     "`{call}` builds a `{sig}` value outside `{sig} = {range}`: `{}` = {value}",
-                    fault.var
+                    var
                 ),
                 format!(
                     "Values of `{sig}` are the integers {range}. A parameter of type `{sig}` ranges only over them, but an integer built by arithmetic is not filtered: storing one outside the range breaks `Declarations`."
@@ -1135,7 +1160,7 @@ fn runtime_explanation(
             Some(sig.clone()),
             format!(
                 "`{call}` builds a `{sig}` value that breaks its `where`: `{}` = {value}",
-                fault.var
+                var
             ),
             format!(
                 "Values of `{sig}` must satisfy its `where`. A parameter of type `{sig}` ranges only over valid values, but a value built from separate parameters or arithmetic is not filtered: building an invalid one breaks `Declarations`."
@@ -1148,36 +1173,26 @@ fn runtime_explanation(
             }],
         ),
     };
-    // The fixes add to the guard, so point at it; without one, at the head.
-    let guard_line = (behavior_line > 0)
-        .then(|| text.declaration(behavior_line))
-        .and_then(|lines| {
-            lines
-                .into_iter()
-                .find(|(_, line)| {
-                    find_word(line.split("//").next().unwrap_or_default(), "guard").is_some()
-                })
-                .map(|(number, _)| number)
-        })
-        .unwrap_or(behavior_line);
-    let (line, excerpt) = if guard_line > 0 {
-        (guard_line, text.line(guard_line).to_string())
-    } else {
-        (0, String::new())
+    let (file, line, excerpt) = match text.offset(guard_line) {
+        Some(byte) if guard_line > 0 => {
+            let (file, line, excerpt) = written.line(byte);
+            (file.display().to_string(), line, excerpt)
+        }
+        _ => (path.to_string(), 0, String::new()),
     };
     Explanation {
         code,
         phase: Phase::Runtime,
         summary,
         rule,
-        file: path.to_string(),
+        file,
         line,
         column: if line > 0 { 1 } else { 0 },
         excerpt,
         found: None,
         expected: None,
         subject: Some(Subject {
-            var: Some(fault.var.clone()),
+            var: Some(var),
             declaration,
             behavior: Some(behavior),
             arguments,
