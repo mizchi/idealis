@@ -383,6 +383,62 @@ reachable GotRex { got = Rex }
     assert_eq!(with_domain, at("order-guard", &guarded));
 }
 
+/// The verdicts of every checker for a model written to a temporary file.
+fn verdicts_of(name: &str, source: &str) -> Verdicts {
+    let path = std::env::temp_dir().join(format!("set-domain-{name}-{}.ideal", std::process::id()));
+    std::fs::write(&path, source).unwrap();
+    let found = verdicts(path.to_str().unwrap());
+    std::fs::remove_file(&path).unwrap();
+    found
+}
+
+#[test]
+fn the_tla_lowering_binds_only_members_of_the_refined_sort() {
+    // Amount(2) breaks the refinement, so no submit step exists.
+    let found = verdicts_of(
+        "refined",
+        "model Refine
+data Amount = Nat where { 0 <= value and value <= 1 }
+var hit: one Bool
+init { hit = false }
+behavior submit(input: {Amount(2)}) { update { hit = true } }
+invariant Never { hit = false }
+scope Int = 0..2
+",
+    );
+    for checker in ["reference", "explicit"] {
+        assert_eq!(verdict(&found, "Never", checker), "holds", "{found:?}");
+    }
+}
+
+#[test]
+fn the_tla_lowering_reads_a_domain_only_where_the_guard_before_it_holds() {
+    // choose over an empty queue has no value, and the guard disables pick
+    // in the initial state, as the reference checker reads it.
+    let found = verdicts_of(
+        "guarded-choose",
+        "model ChooseDomain
+sig Job { J1, J2 }
+var queue: set Job
+init { no queue }
+behavior add(j: Job) {
+  guard { j not in queue }
+  update { queue = queue + j }
+}
+behavior pick(x: {choose(y: Job | y in queue)}) {
+  guard { some queue }
+  update { queue = queue - x }
+}
+reachable Full { queue = Job }
+deadlock Stuck
+",
+    );
+    for checker in ["reference", "explicit"] {
+        assert_eq!(verdict(&found, "Full", checker), "reachable", "{found:?}");
+        assert_eq!(verdict(&found, "Stuck", checker), "holds", "{found:?}");
+    }
+}
+
 fn configured(name: &str) -> idealis_model::Model {
     let source = std::fs::read_to_string(fixture(name)).unwrap();
     idealis_model::parse(&source)

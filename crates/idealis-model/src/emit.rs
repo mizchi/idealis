@@ -2844,16 +2844,25 @@ impl Tla<'_> {
         let mut scope = BTreeMap::new();
         let mut sets = Vec::new();
         for (param, sort) in &action.params {
-            let domain = action
-                .domains
-                .get(param)
-                .map(|domain| format!("({})", self.expression(domain, &scope).0));
+            // A member outside the sort, such as `Amount(2)` past its
+            // refinement, is no argument, as the reference checker drops
+            // it. An `Int` keeps a member outside the scope, which the
+            // estimate refuses and the reference checker stops on;
+            // intersecting with the scope would drop it silently.
+            let domain = action.domains.get(param).map(|domain| {
+                let set = self.expression(domain, &scope).0;
+                match sort.as_str() {
+                    INT => format!("({set})"),
+                    NAT => format!("{{n_{param} \\in {set} : n_{param} >= 0}}"),
+                    _ => format!("(({set}) \\cap s_{sort})"),
+                }
+            });
             let order =
                 (ordered && self.model.sort_atoms(sort).is_some()).then(|| self.atom_order(sort));
             sets.push((domain, order, sort.clone()));
             scope.insert(param.clone(), format!("{{p_{param}}}"));
         }
-        action.params.iter().zip(sets).rev().fold(
+        let some = action.params.iter().zip(sets).rev().fold(
             body,
             |body, ((param, _), (domain, order, sort))| match order {
                 Some(order) => {
@@ -2872,7 +2881,21 @@ impl Tla<'_> {
                     format!("(\\E p_{param} \\in {set} : {body})")
                 }
             },
-        )
+        );
+        // The reference checker reads a domain only where the guard clauses
+        // before the arguments hold, and TLC evaluates a conjunction from
+        // the left: a `choose` in a domain then fails in no state the
+        // reference checker skips. The clauses stay in the body as well.
+        let (before, _) = action.guard_parts();
+        if action.domains.is_empty() || before.is_empty() {
+            return some;
+        }
+        let mut clauses: Vec<String> = before
+            .into_iter()
+            .map(|guard| self.formula(guard, &BTreeMap::new()))
+            .collect();
+        clauses.push(some);
+        format!("({})", clauses.join(" /\\ "))
     }
     fn sort_set(&self, sort: &str) -> String {
         if sort == NAT {
