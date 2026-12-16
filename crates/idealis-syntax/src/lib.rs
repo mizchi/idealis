@@ -261,6 +261,13 @@ pub fn binders(source: &str) -> Result<Vec<Binder>, ParseDiagnostic> {
     syntax::binders(source)
 }
 
+/// The names the checker gives a model's own declarations that the source
+/// does not write (#227): `Enum_member` for a member shared by several
+/// enums. A name chosen for a renamed binder must avoid them.
+pub fn internal_names(source: &str) -> Result<std::collections::BTreeSet<String>, ParseDiagnostic> {
+    syntax::internal_names(source)
+}
+
 /// The byte spans of unquoted `@name` references in component source.
 pub fn component_slots(
     source: &str,

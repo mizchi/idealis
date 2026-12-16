@@ -338,8 +338,9 @@ fn all_checkers(path: &Path) -> Vec<(String, String, String, String, String)> {
 }
 
 /// `all_checkers` with more arguments. A question that no checker answers
-/// definitively also fails the test: two runs that both give `unknown`
-/// agree without checking the question.
+/// definitively also fails the test: two runs that both give `unknown`, or
+/// `empty` for a model with no initial state, agree without checking the
+/// question.
 fn all_checkers_with(
     path: &Path,
     arguments: &[&str],
@@ -376,7 +377,7 @@ fn all_checkers_with(
         assert!(
             rows.iter()
                 .any(|(answered, _, verdict, ..)| answered == question
-                    && !["\"unknown\"", "\"skipped\""].contains(&verdict.as_str())),
+                    && !["\"unknown\"", "\"skipped\"", "\"empty\""].contains(&verdict.as_str())),
             "{}: no definitive answer to {question}",
             path.display()
         );
@@ -1311,6 +1312,26 @@ fn the_ir_refuses_written_names_that_merge_parameters() {
         stderr.contains("a_bump: parameters a_r and other are both written r"),
         "{stderr}"
     );
+
+    // `kind` is the command key `$kind`, so it merges with `$kind` too.
+    let params = ir["actions"]
+        .as_array_mut()
+        .unwrap()
+        .iter_mut()
+        .find(|action| action["name"] == "a_bump")
+        .unwrap()["params"]
+        .as_array_mut()
+        .unwrap();
+    params.pop();
+    params[0]["written"] = serde_json::json!("kind");
+    params.push(serde_json::json!({"name": "other", "sort": "Request", "written": "$kind"}));
+    std::fs::write(&path, ir.to_string()).unwrap();
+    let (code, _, stderr) = run(&[path.to_str().unwrap(), "--checker", "all"]);
+    assert_eq!(code, Some(2), "{stderr}");
+    assert!(
+        stderr.contains("a_bump: parameters a_r and other are both written $kind"),
+        "{stderr}"
+    );
 }
 
 /// `#` before a binder or a named member is the same name to the parser,
@@ -1954,6 +1975,197 @@ behavior a_b(q: Person) {
 }
 reachable a_Later { some a_p: Person, q: a_p | q = P2 }
 invariant a_Last { no a_last or a_last = P2 }
+scope steps = 2
+",
+            ),
+        ],
+    );
+}
+
+/// The binder of `choose(x: S | P)` is renamed like the one of `select`
+/// when a root name clashes with it (review of #291).
+#[test]
+fn a_choose_predicate_binder_is_renamed() {
+    agrees_with_flat(
+        "choose-binder",
+        &[
+            (
+                "comp.ideal",
+                "export enum Person = P1 | P2
+export model Owners {
+  var last: lone Person
+  init { no last }
+  export behavior b() { update { last = choose(p: Person | p = P2) } }
+  reachable Chosen { last = P2 }
+}
+",
+            ),
+            (
+                "system.ideal",
+                "model Sys
+import { Person, Owners } from \"./comp.ideal\"
+rel p: one Person
+fact { p = P1 }
+instance a = Owners
+scope steps = 2
+",
+            ),
+            (
+                "flat.ideal",
+                "model Sys
+enum Person = P1 | P2
+rel p: one Person
+fact { p = P1 }
+var a_last: lone Person
+init { no a_last }
+behavior a_b() { update { a_last = choose(a_p: Person | a_p = P2) } }
+reachable a_Chosen { a_last = P2 }
+scope steps = 2
+",
+            ),
+        ],
+    );
+}
+
+/// `x.(p)` is a field access like `x.p` (review of #291): only the type of
+/// `x` tells whether `p` is the field or the renamed parameter.
+#[test]
+fn a_parenthesized_join_operand_is_a_field_access() {
+    let directory = files(
+        "parenthesized-join",
+        &[
+            (
+                "comp.ideal",
+                "export record Amount { value: Nat }
+export model Counter {
+  var n: one Nat
+  init { n = 0 }
+  export behavior b(row: Amount, value: Nat) {
+    guard { row.(value) = value }
+    update { n = value }
+  }
+  reachable Two { n = 2 }
+}
+",
+            ),
+            (
+                "system.ideal",
+                "model Sys
+import { Amount, Counter } from \"./comp.ideal\"
+var value: one Nat
+init { value = 0 }
+instance a = Counter
+scope Int = 0..2, steps = 2
+",
+            ),
+        ],
+    );
+    let message = error(directory.join("system.ideal").to_str().unwrap());
+    assert!(
+        message
+            .contains("comp.ideal:6:18: value is both a record field and a name of a; rename one"),
+        "{message}"
+    );
+}
+
+/// A bare name in a quantifier domain that names a sort is the sort, even
+/// where a renamed parameter of the same name is in scope (review of #291):
+/// only the second `p` of `all q: p | q = p` reads the parameter.
+#[test]
+fn a_sort_in_a_domain_is_not_a_read_of_a_renamed_parameter() {
+    let directory = agrees_with_flat(
+        "domain-sort",
+        &[
+            (
+                "comp.ideal",
+                "export enum Person = P1 | P2
+export model Owners {
+  var last: lone Person
+  init { no last }
+  export behavior b(p: Person) { update { last = p } }
+}
+",
+            ),
+            (
+                "system.ideal",
+                "model Sys
+import { Person, Owners } from \"./comp.ideal\"
+type p = Person
+instance a = Owners
+transition Everyone on a.b { all q: p | q = p }
+transition Listed on a.b { some q: {p} | q = p }
+scope steps = 2
+",
+            ),
+            (
+                "flat.ideal",
+                "model Sys
+enum Person = P1 | P2
+type p = Person
+var a_last: lone Person
+init { no a_last }
+behavior a_b(a_p: Person) { update { a_last = a_p } }
+transition Everyone on a_b { all q: p | q = a_p }
+transition Listed on a_b { some q: {a_p} | q = a_p }
+scope steps = 2
+",
+            ),
+        ],
+    );
+    let rows = all_checkers(&directory.join("system.ideal"));
+    for (question, verdict) in [("Everyone", "violated"), ("Listed", "holds")] {
+        assert!(
+            rows.iter()
+                .any(|(asked, _, answer, ..)| asked == &format!("\"{question}\"")
+                    && answer == &format!("\"{verdict}\"")),
+            "{question}: {rows:?}"
+        );
+    }
+}
+
+/// A renamed binder does not take the internal name of a member shared by
+/// several enums (review of #291): with `p` in enums `a` and `Other`, the
+/// member of `a` is `a_p`, so the parameter `p` of instance `a` is `a_p_1`.
+#[test]
+fn a_renamed_binder_avoids_the_internal_name_of_a_shared_member() {
+    agrees_with_flat(
+        "shared-member",
+        &[
+            (
+                "comp.ideal",
+                "export enum Person = P1 | P2
+export model Owners {
+  var last: lone Person
+  init { no last }
+  export behavior b(p: Person) { update { last = p } }
+  reachable Set { some last }
+}
+",
+            ),
+            (
+                "system.ideal",
+                "model Sys
+import { Person, Owners } from \"./comp.ideal\"
+enum a = p | Q1
+enum Other = p | Q2
+var mode: one a
+init { mode = p }
+instance a = Owners
+scope steps = 2
+",
+            ),
+            (
+                "flat.ideal",
+                "model Sys
+enum Person = P1 | P2
+enum a = p | Q1
+enum Other = p | Q2
+var mode: one a
+init { mode = p }
+var a_last: lone Person
+init { no a_last }
+behavior a_b(a_p_1: Person) { update { a_last = a_p_1 } }
+reachable a_Set { some a_last }
 scope steps = 2
 ",
             ),

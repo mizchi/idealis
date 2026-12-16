@@ -1077,7 +1077,10 @@ impl Composition {
                 .original(byte - start)
                 .map(|at| (index, at))
         };
+        // A fresh name also avoids the names the checker gives shared enum
+        // members, which no source writes.
         let mut taken: BTreeSet<String> = names(&flat).collect();
+        taken.extend(idealis_model::internal_names(&flat).unwrap_or_default());
         // The name each written binder of an instance takes. Binders of one
         // written name in separate scopes share it, so a lowered name does
         // not depend on how many scopes write that name.

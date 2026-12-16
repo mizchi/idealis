@@ -1381,9 +1381,11 @@ pub fn from_ir(ir: &Ir) -> Result<Model, String> {
 }
 
 /// Each parameter of a declaration shows under its written name, or its
-/// name without one; two that show alike would be one command key. The
-/// source never writes such an IR, so it is refused.
+/// name without one; two whose command keys are alike (`kind` is `$kind`)
+/// would be one argument. The source never writes such an IR, so it is
+/// refused.
 fn distinct_written_names(ir: &Ir) -> Result<(), String> {
+    use idealis_model::bindings::command_argument_key;
     let declarations = ir
         .actions
         .iter()
@@ -1392,7 +1394,7 @@ fn distinct_written_names(ir: &Ir) -> Result<(), String> {
     for (declaration, params) in declarations {
         let mut shown: BTreeMap<&str, &str> = BTreeMap::new();
         for param in params {
-            let key = param.written.as_deref().unwrap_or(&param.name);
+            let key = command_argument_key(param.written.as_deref().unwrap_or(&param.name));
             if let Some(other) = shown.insert(key, &param.name) {
                 return Err(format!(
                     "{declaration}: parameters {other} and {} are both written {key}",
