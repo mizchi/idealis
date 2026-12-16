@@ -1044,7 +1044,12 @@ pub fn tla_supports(model: &Model) -> Result<(), String> {
             domain.kind.name()
         ));
     }
-    Ok(())
+    // `\E p \in S` would bind a member outside the scope that the other
+    // checkers drop (#321).
+    match idealis_semantics::parameter_domain_outside_scope(model) {
+        Some(reason) => Err(reason),
+        None => Ok(()),
+    }
 }
 
 /// The value types whose whole domain the TLA+ lowering lists, with every
@@ -1915,7 +1920,6 @@ impl Tla<'_> {
                 }
                 continue;
             }
-            let mut step = head;
             // TLC tries the elements of a set in its own order, which for
             // strings is the order of the names. A step that fails to
             // evaluate stops the search, so for an action that chooses,
@@ -1923,20 +1927,7 @@ impl Tla<'_> {
             // tries them: both then generate the same states before the
             // failure (#320).
             let ordered = reads_choose(action);
-            for (param, sig) in action.params.iter().rev() {
-                step = match self.model.sort_atoms(sig) {
-                    Some(_) if ordered => {
-                        let order = self.atom_order(sig);
-                        format!(
-                            "(\\E i_{param} \\in 1..{} : LET p_{param} == <<{}>>[i_{param}] IN {step})",
-                            order.len(),
-                            order.join(", ")
-                        )
-                    }
-                    _ => format!("(\\E p_{param} \\in s_{sig} : {step})"),
-                };
-            }
-            steps.push(step);
+            steps.push(self.some_arguments(action, head, ordered));
         }
         steps.push(format!("UNCHANGED <<{}>>", variables.join(", ")));
         // Only a state within the var multiplicities steps; checks look at
@@ -2044,15 +2035,12 @@ impl Tla<'_> {
                                 .iter()
                                 .map(|(param, _)| format!("p_{param}"))
                                 .collect();
-                            let mut choice = if args.is_empty() {
+                            let choice = if args.is_empty() {
                                 format!("a_{}", action.name)
                             } else {
                                 format!("a_{}({})", action.name, args.join(", "))
                             };
-                            for (param, sort) in action.params.iter().rev() {
-                                choice = format!("(\\E p_{param} \\in s_{sort} : {choice})");
-                            }
-                            choice
+                            self.some_arguments(action, choice, false)
                         })
                         .collect();
                     out.push_str(&format!(
@@ -2081,9 +2069,7 @@ impl Tla<'_> {
                     }
                     spec.push_str(&format!(" /\\ {rule}"));
                 } else {
-                    for (param, sort) in action.params.iter().rev() {
-                        choice = format!("(\\E p_{param} \\in s_{sort} : {choice})");
-                    }
+                    choice = self.some_arguments(action, choice, false);
                     out.push_str(&format!("Fair_{} == {valid} /\\ {choice}\n", action.name));
                     spec.push_str(&format!(" /\\ {fair}_{state}(Fair_{})", action.name));
                 }
@@ -2208,15 +2194,12 @@ impl Tla<'_> {
                                 .iter()
                                 .map(|guard| self.formula(guard, &scope))
                                 .collect();
-                            let mut guard = if guards.is_empty() {
+                            let guard = if guards.is_empty() {
                                 "TRUE".to_owned()
                             } else {
                                 format!("({})", guards.join(" /\\ "))
                             };
-                            for (param, sort) in action.params.iter().rev() {
-                                guard = format!("(\\E p_{param} \\in s_{sort} : {guard})");
-                            }
-                            enabled.push(guard);
+                            enabled.push(self.some_arguments(action, guard, false));
                         }
                         enabled.push(formula);
                         format!("({valid} => ({}))", enabled.join(" \\/ "))
@@ -2871,6 +2854,71 @@ impl Tla<'_> {
 
     /// The set a binder ranges over without a bounding expression: a sort,
     /// or the scope's integers for `Int` and `Nat`.
+    /// `\\E p_x \\in S : body` over each parameter, the first outermost. `S`
+    /// is the parameter's domain read in the current state with the
+    /// parameters before it (#321), or else its sort. A parameter that
+    /// `(*)` fairness ranges over keeps its sort: that formula is temporal,
+    /// and the guard already disables the other values.
+    /// `\\E` over each parameter's domain (#321). With `ordered`, a
+    /// parameter of an atom sort goes through the atoms in sig order (#320);
+    /// a domain then filters them.
+    fn some_arguments(&mut self, action: &Action, body: String, ordered: bool) -> String {
+        let mut scope = BTreeMap::new();
+        let mut sets = Vec::new();
+        for (param, sort) in &action.params {
+            // A member outside the sort, such as `Amount(2)` past its
+            // refinement, is no argument, as the reference checker drops
+            // it. An `Int` keeps a member outside the scope, which the
+            // estimate refuses and the reference checker stops on;
+            // intersecting with the scope would drop it silently.
+            let domain = action.domains.get(param).map(|domain| {
+                let set = self.expression(domain, &scope).0;
+                match sort.as_str() {
+                    INT => format!("({set})"),
+                    NAT => format!("{{n_{param} \\in {set} : n_{param} >= 0}}"),
+                    _ => format!("(({set}) \\cap s_{sort})"),
+                }
+            });
+            let order =
+                (ordered && self.model.sort_atoms(sort).is_some()).then(|| self.atom_order(sort));
+            sets.push((domain, order, sort.clone()));
+            scope.insert(param.clone(), format!("{{p_{param}}}"));
+        }
+        let some = action.params.iter().zip(sets).rev().fold(
+            body,
+            |body, ((param, _), (domain, order, sort))| match order {
+                Some(order) => {
+                    let body = match domain {
+                        Some(domain) => format!("(p_{param} \\in {domain} /\\ {body})"),
+                        None => body,
+                    };
+                    format!(
+                        "(\\E i_{param} \\in 1..{} : LET p_{param} == <<{}>>[i_{param}] IN {body})",
+                        order.len(),
+                        order.join(", ")
+                    )
+                }
+                None => {
+                    let set = domain.unwrap_or_else(|| format!("s_{sort}"));
+                    format!("(\\E p_{param} \\in {set} : {body})")
+                }
+            },
+        );
+        // The reference checker reads a domain only where the guard clauses
+        // before the arguments hold, and TLC evaluates a conjunction from
+        // the left: a `choose` in a domain then fails in no state the
+        // reference checker skips. The clauses stay in the body as well.
+        let (before, _) = action.guard_parts();
+        if action.domains.is_empty() || before.is_empty() {
+            return some;
+        }
+        let mut clauses: Vec<String> = before
+            .into_iter()
+            .map(|guard| self.formula(guard, &BTreeMap::new()))
+            .collect();
+        clauses.push(some);
+        format!("({})", clauses.join(" /\\ "))
+    }
     fn sort_set(&self, sort: &str) -> String {
         if sort == NAT {
             let (low, high) = self.model.scope.ints.expect("validated Nat binder");

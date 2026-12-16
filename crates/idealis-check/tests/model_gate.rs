@@ -81,6 +81,9 @@ const OTHER_EXITS: &[(&str, i32)] = &[
     // Leaves the integer scope on purpose (scope witness fixture), so its
     // declarations have no definite answer.
     ("fixtures/rcheck/feed-scope.model", 3),
+    // A parameter domain that may leave the integer scope (#321): every
+    // checker refuses it, so no checker answers.
+    ("fixtures/set-domain/outside-scope.ideal", 2),
     // A config forgets to pin a const on purpose (#319): loading fails.
     ("fixtures/constants/unpinned.ideal", 2),
     // The composition shares a property with its sibling, where it holds

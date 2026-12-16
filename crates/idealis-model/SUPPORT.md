@@ -97,6 +97,8 @@
 
 ## 非対応・対象外
 
+- [x] 引数の集合（#321）を TLA+ では `\E p_d \in (集合)` で量化する（`a(*)` の公平性は型全体）。`scope Int` の外に出うる集合は explicit の対応外。Rust・TypeScript・Go・MoonBit のバインディングは操作のコメントに範囲を書く。[検査器の比較](../idealis-check/tests/set_domain.rs)
+
 - [ ] 3項以上の関係、任意の時相論理式、三状態以上を直接参照する性質、module、sig の階層。
 - [ ] Pklの仕様との結びつけ（0092）、Quint IRからの写し方。
 - [ ] SATの有界な結果（stepsの外）を完全な検査として扱うこと。

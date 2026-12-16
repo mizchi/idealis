@@ -291,6 +291,7 @@ impl Expander<'_> {
             action: Action {
                 name: own.name.clone(),
                 params: own.params.clone(),
+                domains: own.domains.clone(),
                 guards: Vec::new(),
                 assignments: Vec::new(),
             },

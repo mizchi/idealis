@@ -251,6 +251,12 @@ pub struct Action {
     pub name: String,
     /// Parameters and their sigs.
     pub params: Vec<(String, String)>,
+    /// `step(d: -k..k)` (#321): the set expression a parameter ranges over,
+    /// read in the state before the step, with the parameters before it.
+    /// Its sort in `params` is the set's element sort, and `guards` holds
+    /// `d in -k..k`, so a reader that ranges over the whole sort answers
+    /// the same; the domain lets a reader enumerate only its members.
+    pub domains: BTreeMap<String, Expr>,
     pub guards: Vec<Formula>,
     /// Simultaneous updates, at most one per var.
     pub assignments: Vec<(String, Expr)>,
@@ -2717,6 +2723,31 @@ impl Parser {
         Ok(Fairness::single(kind, action, each))
     }
 
+    /// A behavior's parameters (#321): each after `name:` is a sort name or
+    /// a set expression. A plain name stays a sort name here; the type
+    /// checker reads one that is not a sort as a set expression.
+    fn behavior_params(&mut self) -> Result<(Params, BTreeMap<String, Expr>), Error> {
+        let mut params = Vec::new();
+        let mut domains = BTreeMap::new();
+        self.expect("(")?;
+        if !self.take(")") {
+            loop {
+                let param = self.symbol_name()?;
+                self.expect(":")?;
+                let (sort, domain) = self.binder_domain()?;
+                if let Some(domain) = domain {
+                    domains.insert(param.clone(), *domain);
+                }
+                params.push((param, sort));
+                if !self.take(",") || self.peek() == ")" {
+                    break;
+                }
+            }
+            self.expect(")")?;
+        }
+        Ok((params, domains))
+    }
+
     fn params(&mut self) -> Result<Vec<(String, String)>, Error> {
         let mut params = Vec::new();
         self.expect("(")?;
@@ -2762,7 +2793,7 @@ impl Parser {
 
     fn action(&mut self, explicit: bool) -> Result<Action, Error> {
         let name = self.symbol_name()?;
-        let params = self.params()?;
+        let (params, domains) = self.behavior_params()?;
         if self.take("includes") {
             let includes = self.include_list()?;
             self.locations.includes.insert(name.clone(), includes);
@@ -2770,6 +2801,7 @@ impl Parser {
         let mut action = Action {
             name,
             params,
+            domains,
             guards: Vec::new(),
             assignments: Vec::new(),
         };
@@ -3772,6 +3804,8 @@ impl Type {
 }
 /// Names bound by parameters and quantifiers, with their sorts.
 type Bound = BTreeMap<String, String>;
+/// Parameters and their sorts, in order.
+type Params = Vec<(String, String)>;
 
 type BindingScope<'a> = (&'a BTreeMap<String, BindingValue>, &'a Cell<usize>);
 
@@ -5271,6 +5305,91 @@ impl Checker<'_> {
         *sort = carrier;
         Ok(())
     }
+    /// The behaviors whose parameters are bounded by a set expression
+    /// (#321), with each such parameter's sort set to the element sort of
+    /// its set and the set recorded as its domain, in `target` and in a
+    /// copy of the checked model; `None` when no parameter has a domain. A
+    /// plain name that is not a sort but a relation, an earlier parameter,
+    /// a derivation or an enum member is a set, as in a quantifier's binder
+    /// (#242). A
+    /// domain reads the state and the parameters before it.
+    fn domain_sorts(
+        &self,
+        target: &mut Model,
+        locations: &Locations,
+    ) -> Result<Option<Model>, Error> {
+        let mut resolved: Option<Model> = None;
+        for (index, action) in self.model.actions.iter().enumerate() {
+            let mut bound = Bound::new();
+            for (position, (param, sort)) in action.params.iter().enumerate() {
+                let mut sort = sort.clone();
+                let mut domain = action.domains.get(param).cloned().map(Box::new);
+                // A later parameter is named here so that its error says
+                // so; a derivation is a set as in `all x: pending`.
+                let named_set = domain.is_none()
+                    && !self.sigs.contains(sort.as_str())
+                    && !self.model.is_value(&sort)
+                    && (self.model.relation(&sort).is_some()
+                        || bound.contains_key(&sort)
+                        || action.params[position + 1..]
+                            .iter()
+                            .any(|(later, _)| *later == sort)
+                        || self.binding(&sort).is_some()
+                        || self.model.member(&sort).is_some()
+                        || self.shared.contains_key(&sort));
+                if domain.is_some() || named_set {
+                    locations.enter(&action.name);
+                    let behavior = &action.name;
+                    // The names a domain reads: as checked, where a field
+                    // label is no longer a name, else as written, where
+                    // the parameter or a later one is what fails to check.
+                    let reads = |domain: &Expr| operators::Names::of(domain).free;
+                    let dependency = |read: &BTreeSet<String>| {
+                        if read.contains(param) {
+                            return Some(Error::kind(format!(
+                                "{behavior}: the domain of {param} reads {param} itself; a domain reads the state and the parameters before it"
+                            )));
+                        }
+                        action.params[position + 1..]
+                            .iter()
+                            .find(|(later, _)| read.contains(later))
+                            .map(|(later, _)| Error::kind(format!(
+                                "{behavior}: the domain of {param} reads {later}, a later parameter of {behavior}; a domain reads the state and the parameters before it"
+                            )))
+                    };
+                    let written = domain.clone();
+                    let as_written = written
+                        .as_deref()
+                        .cloned()
+                        .unwrap_or_else(|| Expr::Name(sort.clone()));
+                    if let Err(error) =
+                        self.binder_sort(param, &mut sort, &mut domain, &bound, true)
+                    {
+                        return Err(dependency(&reads(&as_written)).unwrap_or_else(|| {
+                            Error::kind(format!("{behavior}: {}", error.message))
+                        }));
+                    }
+                    if let Some(error) = domain.as_deref().map(reads).as_ref().and_then(dependency)
+                    {
+                        return Err(error);
+                    }
+                    // The set as written: the checked guard rewrites it.
+                    let domain = *written
+                        .unwrap_or_else(|| Box::new(Expr::Name(action.params[position].1.clone())));
+                    for model in [
+                        &mut *target,
+                        resolved.get_or_insert_with(|| self.model.clone()),
+                    ] {
+                        let action = &mut model.actions[index];
+                        action.params[position].1 = sort.clone();
+                        action.domains.insert(param.clone(), domain.clone());
+                    }
+                }
+                bound.insert(param.clone(), sort);
+            }
+        }
+        Ok(resolved)
+    }
     /// `{a, b}` (#242): each element is one value or atom (or one pair),
     /// all of one sort; the literal becomes their union, and `{}` is
     /// `none`. Elements that need the expected type are checked last, so
@@ -6363,6 +6482,9 @@ fn inspect_tree(model: &Model) -> Result<BTreeSet<String>, Error> {
     }
     for action in &model.actions {
         names.extend(action.params.iter().map(|(_, sort)| sort.clone()));
+        for domain in action.domains.values() {
+            inspect_expression(domain, &mut nodes, 0, &mut names)?;
+        }
         for g in &action.guards {
             inspect_formula(g, &mut nodes, 0, &mut names)?;
         }
@@ -6834,6 +6956,9 @@ fn check_in(
             )));
         }
     }
+    // The model with the sorts of the parameter domains resolved (#321),
+    // declared before the checker that reads it.
+    let resolved: Model;
     let remaining = Cell::new(MAX_NODES * 16);
     let mut derived = BTreeMap::new();
     let mut checker = Checker {
@@ -6920,6 +7045,17 @@ fn check_in(
     if !callable.is_empty() {
         checker.operators = Some((&callable, &remaining));
     }
+    // A parameter bounded by a set expression takes the set's element sort
+    // (#321). The sorts are resolved after the derives a domain may call and
+    // before the includes, transitions and behaviors that read them.
+    let model: &Model = match checker.domain_sorts(target, locations)? {
+        Some(model) => {
+            resolved = model;
+            &resolved
+        }
+        None => model,
+    };
+    checker.model = model;
     // The ends of a range sort are single integers read before any state.
     for range in &mut target.ranges {
         locations.enter(&range.name);
@@ -7115,6 +7251,24 @@ fn check_in(
             }
             checker.include_arguments(&action.name, include, &bound, true)?;
         }
+        // The domain `d: S` is the guard `d in S` after the behavior's own
+        // conditions (#321), unless the guard already has it (a model read
+        // back from the IR, or one that writes it by hand).
+        let mut domain_guards = Vec::new();
+        for (param, _) in &action.params {
+            if let Some(domain) = action.domains.get(param) {
+                let guard =
+                    Formula::Compare(Compare::In, Expr::Name(param.clone()), domain.clone());
+                let index = match written.guards.iter().position(|written| *written == guard) {
+                    Some(index) => index,
+                    None => {
+                        written.guards.push(guard);
+                        written.guards.len() - 1
+                    }
+                };
+                domain_guards.push((param, index));
+            }
+        }
         locations.enter(&action.name);
         let guard_remaining = Cell::new(0);
         let guard_locals = checker.local_values(
@@ -7143,6 +7297,14 @@ fn check_in(
             if !guard_locals.is_empty() {
                 guard_nodes(guard)?;
             }
+        }
+        // The checked domain is the checked guard's set.
+        written.domains.clear();
+        for (param, index) in domain_guards {
+            let Formula::Compare(Compare::In, _, domain) = &written.guards[index] else {
+                unreachable!("a membership stays a membership")
+            };
+            written.domains.insert(param.clone(), domain.clone());
         }
         for alternative in locations
             .alternatives
