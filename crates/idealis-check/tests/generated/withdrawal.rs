@@ -6,7 +6,7 @@ use std::collections::{BTreeMap, BTreeSet};
 pub const MODEL: &str = r####"model Withdrawal
 // Amount is an amount of money in integer units. Balance equal to the requested
 // amount is sufficient. InsufficientFunds is a completed business rejection.
-record Amount { units: Int }
+data Amount = { units: Int }
 enum WithdrawalResult = Idle | Pending | Withdrawn | InsufficientFunds
 
 var balance: one Amount
