@@ -1,0 +1,20 @@
+// component.ideal with its transition properties written on the root step.
+export model Counter {
+  var n: one Nat
+  init { n = 0 }
+  export behavior add(k: Nat) {
+    guard { k > 0, n + k <= 3 }
+    update { n = n + k }
+  }
+}
+
+model Root
+var ticks: one Nat
+init { ticks = 0 }
+instance c = Counter steps none
+behavior tick(k: Nat) includes c.add(k) {
+  update { ticks = ticks + 1 }
+}
+transition Adds on tick { after(c.n) = before(c.n) + k }
+transition Doubles expect violated on tick { after(c.n) = before(c.n) + k + k }
+scope Int = 0..3
