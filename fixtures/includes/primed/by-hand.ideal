@@ -1,0 +1,27 @@
+// root.ideal with the component's condition repeated in the root.
+export model Machine {
+  var phase: one Nat
+  init { phase = 0 }
+  export behavior step(ok: Bool) {
+    guard { phase < 2 }
+    update {
+      if { phase = 0 } then {
+        phase = 1
+      } else {
+        if { phase = 1 and (ok = true) } then { phase = 2 }
+      }
+    }
+  }
+}
+
+model Root
+instance m = Machine steps none
+var reached: one Bool
+init { reached = false }
+behavior step(ok: Bool) includes m.step(ok) {
+  update { reached = if { m.phase = 1 and (ok = true) } then true else reached }
+}
+reachable Reached { reached = true }
+reachable PhaseTwo { m.phase = 2 }
+invariant RecordsPhaseTwo { reached = true iff m.phase = 2 }
+scope Int = 0..3

@@ -17,7 +17,7 @@
 //! `not step a, b`, the lowered form of `instance fc = C steps …` (issue
 //! #270), removes behaviors from the steps the same way without an including
 //! behavior: they run only through `includes`.
-use super::{Action, Alternative, Error, Expr, FairnessKind, Formula, Include, Int, Model};
+use super::{Action, Alternative, Error, Expr, FairnessKind, Formula, Include, Int, Model, Phase};
 use crate::UpdateBranch;
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -378,7 +378,18 @@ impl Expander<'_> {
         mut expanded: Expanded,
         offset: Option<usize>,
     ) -> Result<Expanded, Failure> {
+        let after: BTreeMap<String, Expr> = expanded.action.assignments.iter().cloned().collect();
+        let primes = Rename {
+            substitution: &BTreeMap::new(),
+            reserved: &BTreeMap::new(),
+            after: Some(&after),
+        };
         for (var, value) in &own.assignments {
+            let mut value = value.clone();
+            primes.expr(&mut value).map_err(|capture| match capture {
+                Capture::Unassigned(read) => (Error::kind(unassigned(name, &read)), offset),
+                Capture::Binder(..) => unreachable!("no name is reserved"),
+            })?;
             if expanded
                 .action
                 .assignments
@@ -387,10 +398,7 @@ impl Expander<'_> {
             {
                 return Err((Error::kind(format!("{name}: {var} assigned twice")), offset));
             }
-            expanded
-                .action
-                .assignments
-                .push((var.clone(), value.clone()));
+            expanded.action.assignments.push((var.clone(), value));
         }
         expanded
             .branches
@@ -457,11 +465,13 @@ impl Expander<'_> {
         let rename = Rename {
             substitution: &substitution,
             reserved: &reserved,
+            after: None,
         };
-        let bound = |(binder, reason): (String, String)| {
-            at(format!(
+        let bound = |capture: Capture| match capture {
+            Capture::Binder(binder, reason) => at(format!(
                 "{name}: {target} binds {binder}, {reason}; rename one"
-            ))
+            )),
+            Capture::Unassigned(var) => at(unassigned(name, &var)),
         };
         // An argument that reads its parameter twice doubles at each level
         // of includes, so the source size does not bound the result.
@@ -510,15 +520,22 @@ struct Rename<'a> {
     substitution: &'a BTreeMap<String, Expr>,
     /// Names a binder may not take, with the reason.
     reserved: &'a BTreeMap<String, String>,
+    /// The values the included updates assign (#312), for `x'` in the
+    /// including behavior's own update; `None` where no `x'` may appear.
+    after: Option<&'a BTreeMap<String, Expr>>,
 }
 
-/// A binder and why it may not have its name.
-type Capture = (String, String);
+/// Why a rename failed: a binder and why it may not have its name, or an
+/// `x'` that no included update assigns.
+enum Capture {
+    Binder(String, String),
+    Unassigned(String),
+}
 
 impl Rename<'_> {
     fn binder(&self, name: &str) -> Result<(), Capture> {
         match self.reserved.get(name) {
-            Some(reason) => Err((name.to_owned(), reason.clone())),
+            Some(reason) => Err(Capture::Binder(name.to_owned(), reason.clone())),
             None => Ok(()),
         }
     }
@@ -621,10 +638,46 @@ impl Rename<'_> {
             | Expr::Elements(inner)
             | Expr::Field(inner, _)
             | Expr::Payload(inner, _)
-            | Expr::At(_, inner) => self.expr(inner),
+            | Expr::At(Phase::Before, inner) => self.expr(inner),
+            Expr::At(Phase::After, inner) => match (self.after, inner.as_ref()) {
+                (Some(after), Expr::Name(var)) => {
+                    let value = after
+                        .get(var)
+                        .ok_or_else(|| Capture::Unassigned(var.clone()))?;
+                    *expression = value.clone();
+                    Ok(())
+                }
+                _ => self.expr(inner),
+            },
             Expr::Variant(_, payload) => payload
                 .as_deref_mut()
                 .map_or(Ok(()), |payload| self.expr(payload)),
         }
     }
+}
+
+fn unassigned(behavior: &str, var: &str) -> String {
+    format!("{behavior}: {var}' reads {var} after the step, but no included behavior assigns it")
+}
+
+/// `x'` left in a behavior that includes nothing (#312): only `finish`
+/// replaces it, with the value an included update assigns.
+/// The error names the behavior, to locate it.
+pub(super) fn reject_primes(model: &Model) -> Result<(), (Error, String)> {
+    let rename = Rename {
+        substitution: &BTreeMap::new(),
+        reserved: &BTreeMap::new(),
+        after: Some(&BTreeMap::new()),
+    };
+    for action in &model.actions {
+        for (_, value) in &action.assignments {
+            if let Err(Capture::Unassigned(var)) = rename.expr(&mut value.clone()) {
+                return Err((
+                    Error::kind(unassigned(&action.name, &var)),
+                    action.name.clone(),
+                ));
+            }
+        }
+    }
+    Ok(())
 }

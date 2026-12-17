@@ -598,3 +598,61 @@ fn arguments_that_double_at_each_include_level_hit_the_size_limit() {
     let message = error(&chain);
     assert!(message.contains("size limit"), "{message}");
 }
+
+/// `x'` in the including behavior's update reads the value that an included
+/// update gives `x` (#312): the checked model is the one with that value
+/// written in its place.
+#[test]
+fn a_primed_name_reads_the_value_an_included_update_assigns() {
+    same(
+        "behavior traceRead(h: Handler) includes read(h) {
+  update { ti = count' }
+}",
+        "behavior traceRead(h: Handler) {
+  guard { h not in reads }
+  update {
+    reads = reads + h
+    count = count + 1
+    ti = count + 1
+  }
+}",
+        &["read"],
+    );
+}
+
+#[test]
+fn a_primed_name_needs_an_included_update_that_assigns_it() {
+    let message = error(
+        "behavior traceRead(h: Handler) includes read(h) {
+  update { ti = ti' }
+}",
+    );
+    assert!(
+        message.contains(
+            "traceRead: ti' reads ti after the step, but no included behavior assigns it"
+        ),
+        "{message}"
+    );
+    let message = error(
+        "behavior again(h: Handler) {
+  guard { h not in reads }
+  update { ti = count' }
+}",
+    );
+    assert!(
+        message.contains(
+            "again: count' reads count after the step, but no included behavior assigns it"
+        ),
+        "{message}"
+    );
+}
+
+#[test]
+fn an_update_reads_the_state_after_the_step_only_through_a_prime() {
+    let message = error(
+        "behavior traceRead(h: Handler) includes read(h) {
+  update { ti = after(count) }
+}",
+    );
+    assert!(message.contains("write count'"), "{message}");
+}
