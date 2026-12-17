@@ -29,6 +29,12 @@ impl Names {
         names
     }
 
+    pub fn of_formula(formula: &Formula) -> Self {
+        let mut names = Self::default();
+        names.formula(formula, &mut Vec::new());
+        names
+    }
+
     fn bind(
         &mut self,
         variable: &str,

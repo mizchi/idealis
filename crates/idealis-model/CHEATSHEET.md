@@ -151,7 +151,7 @@ Bool 値を書く位置には条件をそのまま書ける。`bool { 条件 }` 
 
 条件の中では、両辺が Bool 値の `=`・`!=` を括弧なしで `and`・`or`・`implies` の隣に置くと型エラーになる（`flag = a or b`、`a or b = flag`、`flag = a implies b`）。`update` の `flag = a or b` は `a or b` の代入だが、条件では `and`・`or`・`implies` が `=` より弱いので `(flag = a) or b` と読め、同じ字面が場所で意味を変えるため。`(flag = a) or b` か `flag = (a or b)` と括弧で書く。Bool でない値の比較（`stage = Run or stage = Done`）と、`iff` の隣の比較（`flag = other iff flag`。Bool の `=` は `iff` と同じで、どちらに区切っても真偽が同じ）、これらの隣でない比較（`flag = other, other`）はそのまま書ける。
 
-`transition 名前 on 操作 { … }` の本体では、操作の引数を同じ名前で読む。`before` も `after` も付けない状態の名前は操作前の値で、`s` は `before(s)` と同じ。
+`transition 名前 on 操作 { … }` の本体では、操作の引数を同じ名前で読む。`before` も `after` も付けない状態の名前は操作前の値で、`s` は `before(s)` と同じ。操作がほかの操作に取り込まれている（`includes`）なら、取り込む手のすべてで判定する。部品の `transition Grows on inc` は、根の `behavior tick() includes c.inc()` の手で検査される。本体が操作の引数を読むなら、取り込む手は同じ名前の自分の引数をそのまま渡す（`tick(k: Nat) includes c.add(k)`）。[部品の性質の例](../../fixtures/includes/transition/component.ideal)
 
 ### 宣言に反する更新
 
