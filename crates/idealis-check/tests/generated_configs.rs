@@ -219,3 +219,29 @@ fn sigs_named_like_the_config_items_are_renamed() {
     let report = reserved_names::conformance_in::<Picks<2>>("small", budget);
     assert_eq!(report.status, Status::Mismatch, "{report:?}");
 }
+
+/// Without `CONFIGS` and `conformance_in` in the bindings, nothing collides
+/// and the sorts keep the names they had before the config API.
+#[test]
+fn without_the_config_api_the_sorts_keep_their_names() {
+    let source = std::fs::read_to_string(fixture("reserved-names.ideal")).unwrap();
+    let plain: String = source
+        .lines()
+        .filter(|line| !line.starts_with("config "))
+        .map(|line| format!("{line}\n"))
+        .collect();
+    let model = idealis_model::parse(&plain).unwrap();
+    for generated in [
+        idealis_model::bindings::rust(&model, &plain),
+        idealis_model::bindings::rust_api(&model),
+    ] {
+        assert!(
+            generated.contains("pub struct CONFIGS(pub u8);")
+                && generated.contains("pub struct conformance_in(pub u8);")
+                && generated.contains("fn pick(&mut self, c: CONFIGS) -> bool;"),
+            "{generated}"
+        );
+        assert!(!generated.contains("__idealis_"), "{generated}");
+        assert!(!generated.contains("pub const CONFIGS"), "{generated}");
+    }
+}
