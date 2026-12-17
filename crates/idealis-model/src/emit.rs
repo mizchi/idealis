@@ -1554,7 +1554,7 @@ fn repeated_expressions(action: &Action) -> Vec<&Expr> {
         .assignments
         .iter()
         .for_each(|(_, value)| walk.expression(value));
-    let mut repeated: Vec<(usize, &Expr)> = walk
+    let mut repeated: Vec<(usize, String, &Expr)> = walk
         .seen
         .into_iter()
         .filter(|(_, (_, count))| *count > 1)
@@ -1565,11 +1565,17 @@ fn repeated_expressions(action: &Action) -> Vec<&Expr> {
                 && names
                     .iter()
                     .all(|name| !walk.binders.contains(name.as_str())))
-            .then_some((text.len(), value))
+            .then_some((text.len(), text, value))
         })
         .collect();
-    repeated.sort_by_key(|(size, _)| *size);
-    repeated.into_iter().map(|(_, value)| value).collect()
+    // A subexpression's text is shorter than the text that contains it, so
+    // each definition only reads those before it. Equal sizes are ordered by
+    // their text, not by the map's order, so that the names and the order
+    // of the definitions are the same on every run (#331).
+    repeated.sort_by(|(size, text, _), (other_size, other_text, _)| {
+        (size, text).cmp(&(other_size, other_text))
+    });
+    repeated.into_iter().map(|(_, _, value)| value).collect()
 }
 
 struct Tla<'a> {
