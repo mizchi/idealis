@@ -11,7 +11,7 @@
 | 組                                    | 使用数（現行 / runs）                 | 実装での違い                                                                                                                                                                                | 判定                                                       |
 | ------------------------------------- | ------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------- |
 | `sig X` と `entity X`                 | sig 71 / 692、entity 8 / 4            | `entity` だけが説明（`"…"`・`description = …`）を取り、`sig` だけが範囲の型（`= lo..hi`）になれた。それ以外は同じ sort（参照評価器・Alloy・TLA+ で同じ意味、[構文テスト](tests/entity.rs)） | 同じ意味にし、`entity` を残す（下記）                      |
-| `record X { … }` と `data X = { … }`  | record 37 / 57、`data … = {` 9 / 51   | 検査の意味は同じレコード。`data` だけが `where` を取り、TypeScript の生成型に `$data` の brand が付く。IR の `data` が `"record"` になる                                                    | 未決。どちらも他方の上位互換ではない                       |
+| `record X { … }` と `data X = { … }`  | record 37 / 57、`data … = {` 9 / 51   | 検査の意味は同じレコード。`data` だけが `where` を取り、TypeScript の生成型に `$data` の brand が付く。IR の `data` が `"record"` になる                                                    | `data` を残す（下記）                                      |
 | `enum E = A \| B` と `sig S { A, B }` | enum 544 / 573、名前付きの sig 22 / 0 | 名前付きの sig は個体数（`scope S = 3`）を持ち、名前のない個体を足せる。enum は個体数を持たない                                                                                             | 両方残す。違う意味                                         |
 | `type X = A + B` と `data X = Base`   | type 14 / 69、`data … = 型` 15 / 59   | `type` は別名ではなく sort の和（所属する個体が各型の和）。`data X = Nat` は `value` フィールドを1つ持つ新しい名前の型                                                                      | 両方残す。違う意味。Issue の表の「別名か」という前提は誤り |
 
@@ -29,7 +29,7 @@
 
 変更で読み方が変わりうる箇所が一つあった。モデルの説明 `description = { … }` も宣言の先頭に書けるので、`sig Account` の次の行の `description = …` は、変更前はモデルの説明、`sig` が説明を取るとそのまま sort の説明として読まれる。sort の `description` は名前と同じ行から始まるときだけ sort の説明とし、次の行以降ならモデルの説明として読む。`entity` も同じ規則にした。`entity` の説明を次の行に書いた例は、runs を含めて 0 件だった。
 
-`record` と `data` の判断を保留した理由: `data X = { … }` へ寄せると、`record` の 37 件の TypeScript 型に brand が付き、生成した decoder を通さない値を渡せなくなる。`record` へ寄せて `where` を許すと、brand を付けるかどうかを `where` の有無で決める規則が新たに要り、`where` のない `data … = {` の 9 件は brand を失う。どちらも生成コードの利用者に見える変更なので、選ぶ前に brand の要否を決める。
+`record` と `data` の判断: `data X = { … }` へ寄せると、`record` の 37 件の TypeScript 型に brand が付き、生成した decoder を通さない値を渡せなくなる。`record` へ寄せて `where` を許すと、brand を付けるかどうかを `where` の有無で決める規則が新たに要り、`where` のない `data … = {` の 9 件は brand を失う。どちらも生成コードの利用者に見える変更なので、選ぶ前に brand の要否を決める。 そのうえで `data` を残すと決めた（ユーザーの判断、2026-12-17）。`record X { … }` は `data X = { … }` の旧い綴りとし、`where` も取る。どちらで書いても IR の `data` は `"record"` になり、TypeScript の生成型に brand が付く。`examples/`・`fixtures/`・`spec/models` の `record` の宣言 37 行（34 ファイル）を書き換え、`verdicts.py compare` で判定・網羅・診断・IR のハッシュの差分が 0 件だった。生成済みの TypeScript のうち `withdrawal.ts` に brand が付いた。
 
 残した作業:
 

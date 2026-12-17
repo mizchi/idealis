@@ -5,7 +5,7 @@
 model GuardLetTrace
 enum Handler = A | B
 enum Kind = Read | Decide
-record Event { kind: Kind, handler: Handler }
+data Event = { kind: Kind, handler: Handler }
 sequence Trace = Event, max = 3
 var trace: one Trace
 var reads: set Handler

@@ -7,8 +7,8 @@ pub const MODEL: &str = r####"// Sigs named like the items the Rust bindings of 
 // (#315): the sigs' types are renamed, so `CONFIGS` and `conformance_in`
 // keep their meaning and the bindings compile. The atoms keep their names.
 model Reserved
-sig CONFIGS
-sig conformance_in
+entity CONFIGS
+entity conformance_in
 rel cap: one Nat
 var picked: set CONFIGS
 var marked: set conformance_in

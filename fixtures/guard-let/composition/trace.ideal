@@ -6,7 +6,7 @@ import { Cap, Handler } from "./cap.ideal"
 instance fc = Cap steps none
 
 enum Kind = Read | Decide
-record Event { kind: Kind, handler: Handler }
+data Event = { kind: Kind, handler: Handler }
 sequence Trace = Event, max = 3
 var trace: one Trace
 var ti: one Nat

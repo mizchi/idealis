@@ -2,7 +2,7 @@
 // a config's scope adds unnamed atoms to them.
 model Readers
 entity Handler { H1, H2 }
-record Event { handler: Handler, late: Bool }
+data Event = { handler: Handler, late: Bool }
 var read: set Handler
 var first: lone Handler
 var last: lone Event

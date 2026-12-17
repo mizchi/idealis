@@ -267,7 +267,7 @@ scope Int = 0..2, steps = 2
 
 `n` が範囲を外れるのは3回目の遷移の後（`n = 3`）なので、`NonNeg` は3つの検査器で `holds`（`bounded`、`steps: 2`）。`steps = 3` なら範囲外の状態が上限の内側に入り、`unknown`（`scope_exit`）。対象は `invariant`・`reachable`・`transition`・`Declarations`。`eventually`・`leads_to` などの時相の問いは実行全体を見るので、上限の内側だけでは答えない。これまでどおり `complete` の答えか、`unknown` になる。`bounded` の `holds`・`unreachable` は確定した判定ではないので、`expect` に反しても終了コード1にはならず、確定した判定が1つもなければ終了コード3。`steps` を書かないモデルの答えは変わらない。
 
-`steps` は `scope Client = 1, steps = 4` のように個体数と同じ `scope` 文に書ける。`enum` だけのモデルでは `scope steps = 6` を単独の行に書ける。整数の範囲と同じ行にも書ける（`scope Int = 0..2, steps = 8`）。`steps` が特別な語なのは `scope` の中だけで、`var steps: one Nat` のように変数・フィールド・引数の名前に使える。`scope steps = n` と区別できないので、entity の名前にはできない。同様に `action` も宣言の先頭以外では名前に使える（`record Event { action: Kind }`）。
+`steps` は `scope Client = 1, steps = 4` のように個体数と同じ `scope` 文に書ける。`enum` だけのモデルでは `scope steps = 6` を単独の行に書ける。整数の範囲と同じ行にも書ける（`scope Int = 0..2, steps = 8`）。`steps` が特別な語なのは `scope` の中だけで、`var steps: one Nat` のように変数・フィールド・引数の名前に使える。`scope steps = n` と区別できないので、entity の名前にはできない。同様に `action` も宣言の先頭以外では名前に使える（`data Event = { action: Kind }`）。
 
 ### 公平性
 
@@ -554,7 +554,7 @@ scope Int = 0..3
 
 ## 値を扱う
 
-`data Amount = Nat` は `Amount(1)` で構築し、`amount.value` で中の値を読みます。同じ `Nat` を包む `Fee` とは別の型です。複数の値をまとめるときは `data Request = { amount: Amount, fee: Fee }` と書きます。[支払申請のモデル](../../examples/model-patterns/payment-data/payment.ideal)
+`data Amount = Nat` は `Amount(1)` で構築し、`amount.value` で中の値を読みます。同じ `Nat` を包む `Fee` とは別の型です。複数の値をまとめるときは `data Request = { amount: Amount, fee: Fee }` と書きます。旧い綴りの `record Request { amount: Amount, fee: Fee }` も同じ意味で読みます。[支払申請のモデル](../../examples/model-patterns/payment-data/payment.ideal)
 
 `data Amount = Nat where { value <= 1000 }` は支払額の上限を定義します。`Int` を土台にして `data Level = Int where { value >= 0, value <= 2 }` とも書け、`Nat where { value <= 2 }` と同じ値をとります。`Int` で `value >= 0` を省くと、`scope Int` の範囲の負の値も含みます。どちらで書いても検査の結果は同じなので、0以上の値なら短い `Nat` で書けば足ります。申請全体なら `data Request = { amount: Amount, fee: Fee } where { fee.value <= amount.value }` と書きます。試作では `Int`・`Nat` のフィールドを整数リテラルか別の数値フィールドと比較でき、複数の比較を `and` またはカンマで連ねられます。同じ向きの比較は `0 <= value <= 2` と並べられ、`0 <= value, value <= 2` と同じです。`scope Int = 0..2` は探索時に使う整数だけを指定します。[範囲付きの支払申請](../../examples/model-patterns/payment-data/payment-refined.ideal)
 
@@ -575,13 +575,13 @@ scope Int = 0..3
 | 書きたいもの           | 書き方                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
 | ---------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | 整数、自然数、真偽値   | `Int`、`Nat`、`Bool`。整数範囲は `scope Int = 0..2`。 `Nat` はその範囲の0以上の部分を使う。                                                                                                                                                                                                                                                                                                                                                                                                                                             |
-| フィールド付きの値     | `record Entry { units: Nat }`、`Entry { units: 1 }`、`e.units`。操作引数が `units` でも、`e.units` は `Entry` のフィールドを読む。値の集合は `var seen: set Entry`・`rel allowed: set Entry` と書き、`seen + e`・`seen - e`・`e in seen`・`#seen` を使う（SAT は値を扱わず `unsupported`）。状態から計算した値を加える `seen + Entry { units: count + 1 }` は rprob も答えるが、条件や差の中の計算した値（`Entry { units: count + 1 } in seen`）は rprob では `unsupported`。個体から値の集合への関係（`Run -> set Entry`）は書けない。 |
+| フィールド付きの値     | `data Entry = { units: Nat }`、`Entry { units: 1 }`、`e.units`。操作引数が `units` でも、`e.units` は `Entry` のフィールドを読む。値の集合は `var seen: set Entry`・`rel allowed: set Entry` と書き、`seen + e`・`seen - e`・`e in seen`・`#seen` を使う（SAT は値を扱わず `unsupported`）。状態から計算した値を加える `seen + Entry { units: count + 1 }` は rprob も答えるが、条件や差の中の計算した値（`Entry { units: count + 1 } in seen`）は rprob では `unsupported`。個体から値の集合への関係（`Run -> set Entry`）は書けない。 |
 | タグと任意のペイロード | `variant Status = Ready \| Shipped(Carrier)`、`Ready()`、`Shipped(Post)`、`is(status, Shipped)`、`payload(status, Shipped)`。引数のないタグも値は `Ready()` と括弧を付ける（`Ready` だけでは `unknown name`）。`is` の第2引数はタグ名だけ。`payload` は高々1つの値で、構築子には渡せない（下の段落）                                                                                                                                                                                                                                    |
 | 有限列                 | `sequence Journal = Entry, max = 2`、`Journal[]`、`append(log, e)`、`tail(log)`、`take(log, 2)`、`removeAt(log, 1)`、`removeAll(log, ids)`、`len(log)`、`at(log, 0)`、`elements(log)`。添字は0始まり。`elements(log)` は要素の集合で、`t in elements(log)`、`no served & elements(log)`、`#elements(log) = len(log)`（重複がない）のように集合として使う。`removeAt(log, i)` は `i` 番目を除き、残りの順を保つ（範囲外の `i` なら列は変わらない）。`removeAll(log, ids)` は `ids` に含まれる要素をすべて除き、残りの順を保つ。          |
 
 ```ideal
 model SmallJournal
-record Entry { units: Nat }
+data Entry = { units: Nat }
 sequence Journal = Entry, max = 2
 
 var log: one Journal
@@ -683,7 +683,7 @@ scope Int = 0..3, steps = 6
 | 書くもの                                   | 意味                                                                                                                                                                                                                                                             |
 | ------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `export enum Request = …`                  | ほかのファイルから `import { Request } from "./types.ideal"` で読める型。`enum`・`variant`・`data`・`record`・`sequence`・`type`・`sig`・`entity` に付けられる。`export` のない名前を取り込むと `does not export` のエラー                                       |
-| `import "./locks.ideal"`                   | 名前を挙げずに、断片のファイルを同じモデルにそのまま加える（`model` の行のない断片）。取り込んだ `record` はどちらの `import` でもリテラル（`Event { op: 1 }`）で作れる                                                                                          |
+| `import "./locks.ideal"`                   | 名前を挙げずに、断片のファイルを同じモデルにそのまま加える（`model` の行のない断片）。取り込んだ `data` の値の型はどちらの `import` でもリテラル（`Event { op: 1 }`）で作れる                                                                                    |
 | `const cap: one Nat`（部品の中）           | インスタンスごとの定数。構成のモデルの各構成が `east.cap = 1` で固定し、固定しなければ `const east.cap is not pinned` のエラー。[例](../../fixtures/constants/composition/system.ideal)                                                                          |
 | `export model Storage { … }`               | 部品。中に `var`・`init`・`behavior`・性質を書く。`scope` と `model` の行は書かない                                                                                                                                                                              |
 | 部品と根のモデルを一つのファイルに         | `export model Cap { … }` のあとに `model CapAlone` と書けば、そのファイルは単独でも検査でき、ほかのファイルからは `import { Cap }` で部品だけを取り込める。取り込む側が読むのは最初の根の `model` より前だけ。[例](../../fixtures/models/extends/trace.ideal)    |

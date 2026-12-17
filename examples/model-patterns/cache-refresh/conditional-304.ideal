@@ -2,7 +2,7 @@ model ConditionalCache
 enum Validator = Old | New
 enum Body = BodyA | BodyB
 enum Policy = Initial | Refreshed | Replacement
-record Entry { tag: Validator, body: Body, policy: Policy }
+data Entry = { tag: Validator, body: Body, policy: Policy }
 
 var cached: lone Entry
 var requested: lone Validator

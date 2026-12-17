@@ -2,8 +2,8 @@ model OfflineEditRetry
 enum Request = First | Second
 enum Value = Original | Remote | Local
 enum Outcome = Saved | Conflict | ReusedKey
-record Edit { baseValue: Value, desired: Value }
-record Reply { outcome: Outcome, atRevision: Nat }
+data Edit = { baseValue: Value, desired: Value }
+data Reply = { outcome: Outcome, atRevision: Nat }
 
 var live: one Value
 var revision: one Nat

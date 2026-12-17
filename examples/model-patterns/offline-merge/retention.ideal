@@ -1,7 +1,7 @@
 model RetryRetention
 enum Ticket = Older | Current
 enum Outcome = Accepted | Expired
-record Reply { outcome: Outcome, atRevision: Nat }
+data Reply = { outcome: Outcome, atRevision: Nat }
 
 rel issued: Ticket -> one Nat
 fact { issued = (Older -> 0) + (Current -> 1) }

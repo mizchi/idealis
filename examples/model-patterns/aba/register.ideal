@@ -1,7 +1,7 @@
 model TaggedRegister
 enum Slot = A | B | C
 enum Result = Pending | Applied | Rejected
-record Word { slot: Slot, tag: Nat }
+data Word = { slot: Slot, tag: Nat }
 
 var current: one Word
 var saved: lone Word

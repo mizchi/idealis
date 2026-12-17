@@ -2217,6 +2217,8 @@ impl Parser {
                     }
                     model.variants.push(Variant { name, cases });
                 }
+                // `record X { … }` is the older spelling of `data X = { … }`
+                // (#326).
                 "record" | "data" => {
                     let data = self.peek() == "data";
                     self.position += 1;
@@ -2242,7 +2244,7 @@ impl Parser {
                             self.expect(":")?;
                             fields.push((field, self.symbol_name()?));
                         }
-                        data.then_some(DataKind::Record)
+                        Some(DataKind::Record)
                     };
                     if fields.is_empty() {
                         return Err(Error::syntax(format!("record {name} has no fields")));
@@ -2251,7 +2253,7 @@ impl Parser {
                         name.clone(),
                         fields.iter().map(|(field, _)| field.clone()).collect(),
                     );
-                    let refinements = if data && self.take("where") {
+                    let refinements = if self.take("where") {
                         self.refinements()?
                     } else {
                         Vec::new()
