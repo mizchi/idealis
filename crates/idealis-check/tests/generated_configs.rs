@@ -10,6 +10,10 @@ use std::process::Command;
 #[path = "generated/limit.rs"]
 mod limit;
 
+#[rustfmt::skip]
+#[path = "generated/reserved_names.rs"]
+mod reserved_names;
+
 fn root() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("../..")
 }
@@ -153,4 +157,65 @@ fn without_config_every_config_must_have_the_same_types() {
             && stderr.contains("choose one with --config NAME"),
         "{stderr}"
     );
+}
+
+/// The picks of `reserved-names`, up to the config's cap, or, with
+/// `FIXED > 0`, up to `FIXED`.
+struct Picks<const FIXED: u64> {
+    cap: u64,
+    picked: std::collections::BTreeSet<reserved_names::__idealis_CONFIGS>,
+    marked: std::collections::BTreeSet<reserved_names::__idealis_conformance_in>,
+}
+
+impl<const FIXED: u64> reserved_names::Reserved for Picks<FIXED> {
+    fn new(config: &reserved_names::Config) -> Self {
+        Self {
+            cap: if FIXED == 0 { config.cap } else { FIXED },
+            picked: Default::default(),
+            marked: Default::default(),
+        }
+    }
+
+    fn state(&self) -> reserved_names::State {
+        reserved_names::State {
+            picked: self.picked.clone(),
+            marked: self.marked.clone(),
+        }
+    }
+
+    fn pick(&mut self, c: reserved_names::__idealis_CONFIGS) -> bool {
+        if self.picked.len() as u64 >= self.cap || self.picked.contains(&c) {
+            return false;
+        }
+        self.picked.insert(c);
+        true
+    }
+
+    fn mark(&mut self, m: reserved_names::__idealis_conformance_in) -> bool {
+        self.marked.insert(m);
+        true
+    }
+}
+
+/// A sig may be named like an item the bindings define for configs: its
+/// type is renamed and its atoms keep their names.
+#[test]
+fn sigs_named_like_the_config_items_are_renamed() {
+    let (code, generated, stderr) = generate(&fixture("reserved-names.ideal"), Some("small"));
+    assert_eq!(code, Some(0), "{stderr}");
+    assert_eq!(
+        generated,
+        include_str!("generated/reserved_names.rs"),
+        "regenerate tests/generated/reserved_names.rs"
+    );
+    assert_eq!(reserved_names::CONFIGS, ["small", "large"]);
+    assert_eq!(reserved_names::__idealis_CONFIGS::ALL.len(), 2);
+    let budget = Budget::default();
+    for config in reserved_names::CONFIGS {
+        let report = reserved_names::conformance_in::<Picks<0>>(config, budget);
+        assert_eq!(report.status, Status::Matched, "{config}: {report:?}");
+        assert!(report.transitions > 0, "{config}: {report:?}");
+    }
+    let report = reserved_names::conformance_in::<Picks<2>>("small", budget);
+    assert_eq!(report.status, Status::Mismatch, "{report:?}");
 }

@@ -243,7 +243,9 @@ from one file. A config outside `CONFIGS` gives a report with status `error`,
 not a match. `generate … rust` without `--config` works when every config has
 the same types, and then has `conformance_in` but no `conformance()`; when
 the atoms differ, as for `scope Handler = 2` and `= 3`, it fails and asks for
-`--config` (#315).
+`--config` (#315). A sort named `CONFIGS` or `conformance_in` gets the Rust
+type `__idealis_CONFIGS` or `__idealis_conformance_in`, so those items keep
+their meaning; its atoms keep their names in JSON.
 `generate` does not take `--config` with `--public`, `branch-map`,
 `source-view` or `dictionary`; those targets, like the other commands, refuse
 a model with configs.

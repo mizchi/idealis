@@ -427,12 +427,23 @@ fn rust_ident(name: &str) -> std::borrow::Cow<'_, str> {
     }
 }
 
+/// The Rust type of a sort the model declares: `rust_ident`, but a sort
+/// named like an item the bindings of a model with configs add (#315) is
+/// renamed. A sig's type is a tuple struct, a value too, which would
+/// collide with `CONFIGS` and `conformance_in`. The atoms keep their names.
+fn rust_sort(name: &str) -> std::borrow::Cow<'_, str> {
+    if matches!(name, "CONFIGS" | "conformance_in") {
+        return format!("__idealis_{name}").into();
+    }
+    rust_ident(name)
+}
+
 fn rust_type(sort: &str) -> String {
     match sort {
         INT => "i64".into(),
         NAT => "u64".into(),
         BOOL => "bool".into(),
-        other => rust_ident(other).into_owned(),
+        other => rust_sort(other).into_owned(),
     }
 }
 
@@ -581,7 +592,7 @@ fn rust_module(
             }
         }
         let size = model.scope.sizes[sig];
-        let ident = rust_ident(sig);
+        let ident = rust_sort(sig);
         let all: Vec<String> = (0..size).map(|index| format!("{ident}({index})")).collect();
         // A sig with named members names its atoms from a table (#276);
         // the others keep the positional codec.
@@ -611,7 +622,7 @@ fn rust_module(
         if name == BOOL {
             continue;
         }
-        let ident = rust_ident(name);
+        let ident = rust_sort(name);
         let variants: Vec<String> = members
             .iter()
             .map(|m| format!("{ident}::{}", rust_ident(m)))
@@ -638,31 +649,31 @@ fn rust_module(
         ));
     }
     for (name, children) in &model.sums {
-        let ident = rust_ident(name);
+        let ident = rust_sort(name);
         let variants: Vec<String> = children
             .iter()
             .map(|c| {
-                let child = rust_ident(c);
+                let child = rust_sort(c);
                 format!("{child}({child})")
             })
             .collect();
         let to: Vec<String> = children
             .iter()
-            .map(|c| format!("        {ident}::{}(x) => to_{c}(x),", rust_ident(c)))
+            .map(|c| format!("        {ident}::{}(x) => to_{c}(x),", rust_sort(c)))
             .collect();
         let from: Vec<String> = children
             .iter()
             .map(|c| {
                 format!(
                     "    if let Ok(x) = key_{c}(s) {{\n        return Ok({ident}::{}(x));\n    }}",
-                    rust_ident(c)
+                    rust_sort(c)
                 )
             })
             .collect();
         let all: Vec<String> = children
             .iter()
             .map(|c| {
-                let child = rust_ident(c);
+                let child = rust_sort(c);
                 format!("{child}::ALL.iter().map(|x| {ident}::{child}(*x))")
             })
             .collect();
@@ -680,7 +691,7 @@ fn rust_module(
     }
     structured::rust(model, &mut out);
     for record in &model.records {
-        let ident = rust_ident(&record.name);
+        let ident = rust_sort(&record.name);
         let derive = if model.has_structures() {
             "#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]"
         } else {
@@ -747,8 +758,8 @@ fn rust_module(
     let all = |sort: &str| -> String {
         match kind(model, sort) {
             Kind::Bool => "[false, true].to_vec()".into(),
-            Kind::Sum(_) => format!("{}::all()", rust_ident(sort)),
-            _ => format!("{}::ALL.to_vec()", rust_ident(sort)),
+            Kind::Sum(_) => format!("{}::all()", rust_sort(sort)),
+            _ => format!("{}::ALL.to_vec()", rust_sort(sort)),
         }
     };
     let key_fn = |sort: &str| format!("key_{sort}");

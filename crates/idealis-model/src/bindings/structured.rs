@@ -5,7 +5,7 @@ use crate::Model;
 pub(super) fn rust(model: &Model, out: &mut String) {
     for seq in &model.sequences {
         let name = &seq.name;
-        let ident = super::rust_ident(name);
+        let ident = super::rust_sort(name);
         let item = &seq.element;
         let ty = rust_type(item);
         let max = seq.max;
@@ -26,7 +26,7 @@ fn from_{name}(v: &Value) -> Result<{ident}, String> {{
     }
     for v in &model.variants {
         let name = &v.name;
-        let ident = super::rust_ident(name);
+        let ident = super::rust_sort(name);
         let mut cases = String::new();
         let mut encoders = String::new();
         let mut decoders = String::new();
