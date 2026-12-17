@@ -2697,6 +2697,9 @@ impl<'m> Compiler<'m> {
     ) -> Result<Predicate, Unsupported> {
         self.spend()?;
         let pred = match formula {
+            Formula::BesideConnective(..) => {
+                unreachable!("comparisons beside a connective are removed by type checking")
+            }
             Formula::Compare(op @ (Compare::In | Compare::NotIn), element, range)
                 if let Some(member) = self.range_membership(element, range) =>
             {

@@ -533,6 +533,9 @@ impl<'a> Arithmetic<'a> {
                 self.expression(left)?;
                 self.expression(right)
             }
+            Formula::BesideConnective(..) => {
+                unreachable!("a comparison beside a connective is removed by type checking")
+            }
             Formula::Ints(_, left, right) => {
                 self.integer(left)?;
                 self.integer(right)

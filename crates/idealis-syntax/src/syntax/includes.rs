@@ -525,7 +525,7 @@ impl Rename<'_> {
 
     fn formula(&self, formula: &mut Formula) -> Result<(), Capture> {
         match formula {
-            Formula::Compare(_, left, right) => {
+            Formula::Compare(_, left, right) | Formula::BesideConnective(_, left, right, _) => {
                 self.expr(left)?;
                 self.expr(right)
             }

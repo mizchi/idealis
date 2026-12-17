@@ -267,6 +267,9 @@ impl<'a> Encoder<'a> {
     }
     pub fn formula(&mut self, formula: &Formula, scope: &Scope, copy: Copy_) -> String {
         match formula {
+            Formula::BesideConnective(..) => {
+                unreachable!("comparisons beside a connective are removed by type checking")
+            }
             Formula::Compare(op, l, r) => {
                 let ty = match self.ty(l, scope) {
                     Ty::Any => self.ty(r, scope),

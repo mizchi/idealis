@@ -27,14 +27,12 @@ behavior receive(sequence: Sequence) {
   update {
     if { sequence in applied } then {
       pendingAck = pendingAck + sequence
-    } else {
-      if { decoder = Both } then {
-        applied = applied + sequence
-        effects = effects + 1
-        pendingAck = pendingAck + sequence
-      } else expect unreachable "Retirement requires a durable effect for every sequence" {
-        dropped = dropped + sequence
-      }
+    } else if { decoder = Both } then {
+      applied = applied + sequence
+      effects = effects + 1
+      pendingAck = pendingAck + sequence
+    } else expect unreachable "Retirement requires a durable effect for every sequence" {
+      dropped = dropped + sequence
     }
   }
 }

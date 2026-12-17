@@ -6,7 +6,7 @@ export model Counter {
   init { served = 0 }
 
   export behavior serve() {
-    guard { served < cap or (strict = false and served = cap) }
+    guard { served < cap or ((strict = false) and served = cap) }
     update { served = served + 1 }
   }
 

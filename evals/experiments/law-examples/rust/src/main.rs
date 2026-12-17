@@ -312,6 +312,9 @@ fn collect(formula: &Formula) -> Sites {
 fn collect_formula(formula: &Formula, sites: &mut Sites, bound: &mut Vec<String>) {
     sites.formulas.push(formula.clone());
     match formula {
+        Formula::BesideConnective(..) => {
+            unreachable!("comparisons beside a connective are removed by type checking")
+        }
         Formula::Compare(_, l, r) => {
             collect_expr(l, sites, bound);
             collect_expr(r, sites, bound);
@@ -421,6 +424,9 @@ impl Rewrite<'_> {
             return (self.formula_with)(formula);
         }
         match formula {
+            Formula::BesideConnective(..) => {
+                unreachable!("comparisons beside a connective are removed by type checking")
+            }
             Formula::Compare(op, l, r) => Formula::Compare(*op, self.expr(l), self.expr(r)),
             Formula::Ints(op, l, r) => Formula::Ints(*op, self.int(l), self.int(r)),
             Formula::Mult(m, e) => Formula::Mult(*m, self.expr(e)),

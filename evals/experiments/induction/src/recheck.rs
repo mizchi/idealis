@@ -33,6 +33,9 @@ fn expr(e: &Expr) -> String {
 
 fn formula(f: &Formula) -> String {
     match f {
+        Formula::BesideConnective(..) => {
+            unreachable!("comparisons beside a connective are removed by type checking")
+        }
         Formula::Compare(op, l, r) => {
             let symbol = match op {
                 Compare::In => "in",

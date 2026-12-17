@@ -104,8 +104,8 @@ fn temporal_witness_preserves_a_stuttering_cycle() {
 #[test]
 fn a_transition_violation_keeps_the_final_resend_in_the_trace() {
     let source = std::fs::read_to_string(MODEL).unwrap().replace(
-        "delivered = delivered + request sent = sent + request",
-        "delivered = delivered + request sent = sent + request
+        "delivered = delivered + request, sent = sent + request",
+        "delivered = delivered + request, sent = sent + request
          duplicated = if { request in delivered } then duplicated + request else duplicated",
     );
     let model = idealis_model::parse(&source).unwrap();
@@ -2985,7 +2985,7 @@ fn ring_registration_checks_both_admission_and_generation() {
 fn wasm_view_refresh_and_payload_address_are_independent() {
     use idealis_check::{Budget, Selection, Verdict};
     let source = include_str!("../../../examples/model-patterns/wasm-memory/view-after-grow.ideal");
-    let update = "update { view = epoch used = Payload value = Expected }";
+    let update = "update { view = epoch, used = Payload, value = Expected }";
     let detached = source.replace(
         update,
         "update { used = Payload value = if { view = epoch } then Expected else none }",
@@ -3415,8 +3415,8 @@ fn transferring_a_buffer_does_not_confirm_remote_processing() {
     let source =
         include_str!("../../../examples/model-patterns/worker-transfer/acknowledgment.ideal");
     let premature = source.replace(
-        "pending = true status = Pending",
-        "pending = true status = Confirmed",
+        "pending = true, status = Pending",
+        "pending = true, status = Confirmed",
     );
     let failure = source.replace("then { status = Unknown }", "then { status = Failed }");
     assert!([&premature, &failure].iter().all(|text| *text != source));

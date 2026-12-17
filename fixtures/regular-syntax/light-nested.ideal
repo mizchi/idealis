@@ -1,0 +1,36 @@
+// An else if chain over atoms, so the SAT checker answers too (#313).
+// light-nested.ideal nests each later if inside the else block before it.
+model Light
+enum Color = Red | Green | Yellow
+var color: one Color
+var cycles: set Color
+var stopped: one Bool
+init { color = Red, no cycles, stopped = false }
+behavior tick() {
+  guard { not stopped }
+  update {
+    if { color = Red } then {
+      color = Green
+    } else {
+      if { color = Green } then {
+        color = Yellow
+        cycles = cycles + Green
+      } else {
+        if { color = Yellow } then {
+          color = Red
+          cycles = cycles + Yellow
+        } else expect unreachable "every color has an arm" {
+          stopped = true
+        }
+      }
+    }
+  }
+}
+behavior halt() {
+  guard { color = Red }
+  update { stopped = true }
+}
+invariant NeverStopped expect violated { not stopped }
+invariant YellowAfterGreen { Yellow in cycles implies Green in cycles }
+reachable FullCycle { color = Red, Yellow in cycles }
+scope steps = 4

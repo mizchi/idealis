@@ -244,6 +244,12 @@ pub enum Formula {
     /// `all x: S | p`: the variable, its sort, the set expression bounding
     /// it (`None`: every atom of the sort; #242), and the body.
     Quantified(Quantifier, String, String, Option<Box<Expr>>, Box<Formula>),
+    /// `a = b` or `a != b` written beside `and`, `or` or `implies` without
+    /// parentheses, as parsed (#323), with the offset of the operator.
+    /// Removed by type checking: an ordinary comparison unless both sides
+    /// are Bool, where it reads two ways and is an error.
+    #[doc(hidden)]
+    BesideConnective(Compare, Expr, Expr, usize),
 }
 impl Formula {
     /// `false`: the negated empty conjunction.
@@ -1434,6 +1440,7 @@ struct Locations {
 const OPEN: usize = usize::MAX;
 
 /// A binder as the parser reads it (#227), by token position.
+#[derive(Clone)]
 struct BinderSite {
     name: String,
     at: usize,
@@ -1633,6 +1640,42 @@ impl Locations {
     fn enter(&self, name: &str) {
         self.current.set(self.named.get(name).copied());
     }
+
+    /// How many binders and reads are recorded so far.
+    fn recorded(&self) -> LocationCounts {
+        LocationCounts {
+            binders: self.binders.len(),
+            reads: self.reads.len(),
+            joined: self.joined.len(),
+            domain_names: self.domain_names.len(),
+        }
+    }
+
+    /// The binders and reads recorded since `counts`.
+    fn since(&self, counts: LocationCounts) -> RecordedLocations {
+        RecordedLocations {
+            binders: self.binders[counts.binders..].to_vec(),
+            reads: self.reads[counts.reads..].to_vec(),
+            joined: self.joined[counts.joined..].to_vec(),
+            domain_names: self.domain_names[counts.domain_names..].to_vec(),
+        }
+    }
+
+    /// Drops the binders and reads recorded since `counts`.
+    fn forget_since(&mut self, counts: LocationCounts) {
+        self.binders.truncate(counts.binders);
+        self.reads.truncate(counts.reads);
+        self.joined.truncate(counts.joined);
+        self.domain_names.truncate(counts.domain_names);
+    }
+
+    /// Records again what a remembered reading recorded.
+    fn replay(&mut self, recorded: RecordedLocations) {
+        self.binders.extend(recorded.binders);
+        self.reads.extend(recorded.reads);
+        self.joined.extend(recorded.joined);
+        self.domain_names.extend(recorded.domain_names);
+    }
 }
 
 mod constants;
@@ -1654,6 +1697,15 @@ struct Parser {
     /// Formulas and expressions parsed in the current declaration (issue
     /// #106): bounds the tree the checker and Drop recurse over.
     nodes: usize,
+    /// The deepest `depth` reached, for replaying a remembered reading.
+    peak: usize,
+    /// Conditions and values already read in the current declaration, by
+    /// start position (#323). A parenthesis is read as a condition and
+    /// read again as a value when a comparison follows it, and the value
+    /// is read again as a condition; without these, nested parenthesized
+    /// comparisons take time exponential in their depth.
+    formulas: BTreeMap<usize, Reading<Formula>>,
+    expressions: BTreeMap<usize, Reading<Expr>>,
     /// Declared records and their field names, for record literals.
     records: BTreeMap<String, Vec<String>>,
     newtypes: BTreeSet<String>,
@@ -1664,6 +1716,47 @@ struct Parser {
     /// Character offsets of the line breaks in the source, for the rules
     /// that read layout (#304).
     newlines: Vec<usize>,
+}
+
+/// A finished reading kept by its start position: the result, where it
+/// ended, and the nodes, nesting and `bool` use it charged, so a second
+/// reading costs what the first did without parsing again.
+#[derive(Clone)]
+struct Reading<T> {
+    result: Result<T, Error>,
+    end: usize,
+    nodes: usize,
+    peak: usize,
+    uses_bool: bool,
+    /// The binders and reads the reading recorded (#227).
+    locations: RecordedLocations,
+}
+
+/// The parser state that a speculative reading returns to.
+#[derive(Clone, Copy)]
+struct Checkpoint {
+    position: usize,
+    depth: usize,
+    nodes: usize,
+    recorded: LocationCounts,
+}
+
+/// How many binders and reads `Locations` held at one point.
+#[derive(Clone, Copy)]
+struct LocationCounts {
+    binders: usize,
+    reads: usize,
+    joined: usize,
+    domain_names: usize,
+}
+
+/// The binders and reads recorded since a `LocationCounts`.
+#[derive(Clone, Default)]
+struct RecordedLocations {
+    binders: Vec<BinderSite>,
+    reads: Vec<usize>,
+    joined: Vec<usize>,
+    domain_names: Vec<usize>,
 }
 
 /// A `config` block before checking, with the source offsets of its parts.
@@ -2011,6 +2104,8 @@ impl Parser {
             }
             // The node bound applies to each declaration (issue #106).
             self.nodes = 0;
+            self.formulas.clear();
+            self.expressions.clear();
             self.close_scopes(first_binder);
             first_binder = self.locations.binders.len();
             // `unchecked` before a property (#304); the declaration starts
@@ -2065,7 +2160,7 @@ impl Parser {
                         self.locations.operators.insert(name.clone(), params);
                     }
                     self.expect("=")?;
-                    let value = self.expression(0)?;
+                    let value = self.value(false, None)?;
                     model.derivations.push((name, value));
                 }
                 "enum" => {
@@ -2707,11 +2802,42 @@ impl Parser {
         let mut clauses = Vec::new();
         loop {
             self.charge_nodes(1)?;
-            let left = self.refinement_operand()?;
-            let op = crate::Refinement::operator(self.peek())
+            let mut left = self.refinement_operand()?;
+            let mut op = crate::Refinement::operator(self.peek())
                 .ok_or_else(|| Error::syntax("expected a numeric comparison in where"))?;
             self.position += 1;
-            let right = self.refinement_operand()?;
+            let mut right = self.refinement_operand()?;
+            // `0 <= value <= 2` is one clause per comparison (#323).
+            while let Some(next) = crate::Refinement::operator(self.peek()) {
+                let upward =
+                    |op: IntCompare| matches!(op, IntCompare::Less | IntCompare::LessEqual);
+                let downward =
+                    |op: IntCompare| matches!(op, IntCompare::Greater | IntCompare::GreaterEqual);
+                if [op, next]
+                    .iter()
+                    .any(|op| matches!(op, IntCompare::Equal | IntCompare::NotEqual))
+                {
+                    return Err(Error::syntax(
+                        "= and != stand alone in where; separate other comparisons with commas",
+                    ));
+                }
+                if !(upward(op) && upward(next) || downward(op) && downward(next)) {
+                    return Err(Error::syntax(
+                        "a chain of comparisons goes in one direction, with < and <= or with > and >=; \
+                         separate other comparisons with commas",
+                    ));
+                }
+                self.charge_nodes(1)?;
+                clauses.push(crate::Refinement {
+                    left,
+                    op,
+                    right: right.clone(),
+                });
+                left = right;
+                op = next;
+                self.position += 1;
+                right = self.refinement_operand()?;
+            }
             clauses.push(crate::Refinement { left, op, right });
             if self.take("}") {
                 return Ok(clauses);
@@ -2782,7 +2908,7 @@ impl Parser {
                     branches: &mut branches,
                     allow_expectations: false,
                 };
-                let value = self.expression_located(0, Some(&mut locations))?;
+                let value = self.value(false, Some(&mut locations))?;
                 if !branches.is_empty() {
                     let branches = branches
                         .into_iter()
@@ -2805,11 +2931,12 @@ impl Parser {
                 }
                 value
             } else {
-                self.expression(0)?
+                self.value(false, None)?
             };
             // The rest of the declaration reads it.
             self.open_scopes(first);
             definitions.push((name, value));
+            self.take(",");
         }
         Ok((definitions, offsets))
     }
@@ -3072,7 +3199,7 @@ impl Parser {
             self.expect("(")?;
             if !self.take(")") {
                 loop {
-                    arguments.push(self.expression(0)?);
+                    arguments.push(self.value(false, None)?);
                     if !self.take(",") || self.peek() == ")" {
                         break;
                     }
@@ -3161,6 +3288,8 @@ impl Parser {
             } else {
                 assignments.push(self.assignment(false, ancestors, branches)?);
             }
+            // Commas separate statements as they separate conditions (#323).
+            self.take(",");
         }
         Ok(assignments)
     }
@@ -3181,8 +3310,23 @@ impl Parser {
         ancestors.push(true);
         let yes = self.update_assignments(ancestors, branches)?;
         ancestors.pop();
+        if self.peek() == "," && self.peek_at(1) == "else" {
+            return Err(Error::syntax(
+                "a comma cannot come before else; the else arm continues the if statement",
+            ));
+        }
         let (no, else_unreachable) =
-            if self.peek() == "else" && matches!(self.peek_at(1), "{" | "expect") {
+            if self.peek() == "else" && self.peek_at(1) == "if" && self.peek_at(2) == "{" {
+                // `else if` is `else { if … }` (#313): the nested group is the
+                // else arm, so every lowering and the IR see the nested form.
+                self.position += 1;
+                ancestors.push(false);
+                self.enter()?;
+                let no = self.conditional_updates(ancestors, branches);
+                self.depth -= 1;
+                ancestors.pop();
+                (no?, None)
+            } else if self.peek() == "else" && matches!(self.peek_at(1), "{" | "expect") {
                 self.position += 1;
                 let expectation = self.arm_expectation()?;
                 self.expect("{")?;
@@ -3293,7 +3437,13 @@ impl Parser {
             branches,
             allow_expectations: true,
         };
-        let value = self.expression_located(0, Some(&mut locations))?;
+        // The primed assignments of `action` sit among its conditions, so
+        // only `update` reads a condition as a value (#323).
+        let value = if primed {
+            self.expression_located(0, Some(&mut locations))?
+        } else {
+            self.value(false, Some(&mut locations))?
+        };
         let value = match key {
             Some(key) => Expr::Row(var.clone(), Box::new(key), Box::new(value)),
             None => value,
@@ -3311,9 +3461,70 @@ impl Parser {
         Ok(())
     }
 
+    /// The state a speculative reading returns to.
+    fn checkpoint(&self) -> Checkpoint {
+        Checkpoint {
+            position: self.position,
+            depth: self.depth,
+            nodes: self.nodes,
+            recorded: self.locations.recorded(),
+        }
+    }
+
+    /// Returns to `start` after a speculative reading, dropping the
+    /// binders and reads it recorded (#227).
+    fn backtrack(&mut self, start: Checkpoint) {
+        (self.position, self.depth, self.nodes) = (start.position, start.depth, start.nodes);
+        self.locations.forget_since(start.recorded);
+    }
+
+    /// Reads with `parse` once per start position and replays the reading
+    /// afterwards. The replay charges the same nodes and nesting from the
+    /// current counts, so the limits see every reading. A failed reading
+    /// is not kept: its error may come from those limits.
+    fn remembered<T: Clone>(
+        &mut self,
+        table: fn(&mut Self) -> &mut BTreeMap<usize, Reading<T>>,
+        parse: impl FnOnce(&mut Self) -> Result<T, Error>,
+    ) -> Result<T, Error> {
+        let start = self.position;
+        if let Some(reading) = table(self).get(&start).cloned() {
+            if self.depth + reading.peak > MAX_DEPTH {
+                return Err(Error::syntax(format!("nesting deeper than {MAX_DEPTH}")));
+            }
+            self.charge_nodes(reading.nodes)?;
+            self.peak = self.peak.max(self.depth + reading.peak);
+            self.uses_bool |= reading.uses_bool;
+            self.position = reading.end;
+            // A backtrack may have dropped what the first reading recorded.
+            self.locations.replay(reading.locations);
+            return reading.result;
+        }
+        let (depth, nodes, peak, uses_bool) = (self.depth, self.nodes, self.peak, self.uses_bool);
+        let recorded = self.locations.recorded();
+        self.peak = depth;
+        self.uses_bool = false;
+        let result = parse(self);
+        let reading = Reading {
+            result: result.clone(),
+            end: self.position,
+            nodes: self.nodes - nodes,
+            peak: self.peak - depth,
+            uses_bool: self.uses_bool,
+            locations: self.locations.since(recorded),
+        };
+        self.peak = self.peak.max(peak);
+        self.uses_bool |= uses_bool;
+        if result.is_ok() {
+            table(self).insert(start, reading);
+        }
+        result
+    }
+
     fn enter(&mut self) -> Result<(), Error> {
         self.charge_nodes(1)?;
         self.depth += 1;
+        self.peak = self.peak.max(self.depth);
         if self.depth > MAX_DEPTH {
             return Err(Error::syntax(format!("nesting deeper than {MAX_DEPTH}")));
         }
@@ -3329,10 +3540,15 @@ impl Parser {
     }
     /// iff (non-associative) < implies (right) < or < and < not < atoms.
     fn formula(&mut self) -> Result<Formula, Error> {
-        self.enter()?;
-        let formula = self.equivalence();
-        self.depth -= 1;
-        formula
+        self.remembered(
+            |parser| &mut parser.formulas,
+            |parser| {
+                parser.enter()?;
+                let formula = parser.equivalence();
+                parser.depth -= 1;
+                formula
+            },
+        )
     }
     fn equivalence(&mut self) -> Result<Formula, Error> {
         let start = self.nodes;
@@ -3465,13 +3681,7 @@ impl Parser {
         // it, as in `(A + B) in C`: try the formula and fall back (plan 0097,
         // found by the generated models).
         if self.peek() == "(" {
-            let start = (self.position, self.depth, self.nodes);
-            let recorded = (
-                self.locations.binders.len(),
-                self.locations.reads.len(),
-                self.locations.joined.len(),
-                self.locations.domain_names.len(),
-            );
+            let start = self.checkpoint();
             self.position += 1;
             let formula = self.formula().and_then(|formula| {
                 self.expect(")")?;
@@ -3486,19 +3696,14 @@ impl Parser {
                 || self.peek() == "not" && self.peek_at(1) == "in";
             match formula {
                 Ok(formula) if !comparison_follows => return Ok(formula),
-                _ => {
-                    (self.position, self.depth, self.nodes) = start;
-                    self.locations.binders.truncate(recorded.0);
-                    self.locations.reads.truncate(recorded.1);
-                    self.locations.joined.truncate(recorded.2);
-                    self.locations.domain_names.truncate(recorded.3);
-                }
+                _ => self.backtrack(start),
             }
         }
         let integer = self.peek() == "#"
             || self.peek() == "-"
             || self.peek().bytes().all(|byte| byte.is_ascii_digit());
         let start_nodes = self.nodes;
+        let left_index = self.position;
         let left_start = self.offsets.get(self.position).copied();
         let left = self.expression(0)?;
         // `0..2 = s` and `3 - (0..1) = {3}` compare sets, not integers: a
@@ -3522,12 +3727,20 @@ impl Parser {
         if let Some(operator) = ordering {
             self.position += 1;
             let right_start = self.offsets.get(self.position).copied();
+            let right_nodes = self.nodes;
             let right = self.expression(0)?;
-            return Ok(Formula::Ints(
+            if matches!(operator, IntCompare::Equal | IntCompare::NotEqual) {
+                return Ok(Formula::Ints(
+                    operator,
+                    Self::int(left, left_start),
+                    Self::int(right, right_start),
+                ));
+            }
+            return self.order_chain(
                 operator,
                 Self::int(left, left_start),
-                Self::int(right, right_start),
-            ));
+                (right, right_start, self.nodes - right_nodes),
+            );
         }
         if integer && self.peek() != "in" && !(self.peek() == "not" && self.peek_at(1) == "in") {
             return Err(Error::syntax(format!(
@@ -3567,8 +3780,97 @@ impl Parser {
                 ));
             }
         };
+        let equality_at = self.offsets[self.position];
         self.position += 1;
-        Ok(Formula::Compare(operator, left, self.expression(0)?))
+        let right = match operator {
+            Compare::Equal | Compare::NotEqual => self.compared_value()?,
+            _ => self.expression(0)?,
+        };
+        let beside = |token: &str| matches!(token, "and" | "or" | "implies");
+        if matches!(operator, Compare::Equal | Compare::NotEqual)
+            && (beside(self.peek())
+                || left_index > 0 && beside(self.tokens[left_index - 1].as_str()))
+        {
+            // `flag = a or b` assigns `a or b` in `update` but reads
+            // `(flag = a) or b` here. Only the type checker knows whether
+            // both sides are Bool, so it decides (#323). `iff` is left out:
+            // for Bool values `=` is `iff`, so both groupings agree.
+            return Ok(Formula::BesideConnective(
+                operator,
+                left,
+                right,
+                equality_at,
+            ));
+        }
+        Ok(Formula::Compare(operator, left, right))
+    }
+
+    /// `a < b <= c` (#323): the comparisons of a chain in one direction,
+    /// joined by `and`, each inner operand read by the comparisons on both
+    /// sides of it.
+    fn order_chain(
+        &mut self,
+        first: IntCompare,
+        left: Int,
+        (mut middle, mut middle_start, mut middle_nodes): (Expr, Option<usize>, usize),
+    ) -> Result<Formula, Error> {
+        let upward =
+            |operator: IntCompare| matches!(operator, IntCompare::Less | IntCompare::LessEqual);
+        let mut parts = Vec::new();
+        let mut operator = first;
+        let mut left = left;
+        loop {
+            let next = match self.peek() {
+                "<" => IntCompare::Less,
+                "<=" => IntCompare::LessEqual,
+                ">" => IntCompare::Greater,
+                ">=" => IntCompare::GreaterEqual,
+                "=" | "!=" | "in" | "not" if self.peek() != "not" || self.peek_at(1) == "in" => {
+                    let written = if self.peek() == "not" {
+                        "not in"
+                    } else {
+                        self.peek()
+                    };
+                    return Err(Error::syntax(format!(
+                        "{written} cannot follow a comparison without parentheses: \
+                         write (a < b) {written} c, or join the comparisons with and"
+                    )));
+                }
+                _ => {
+                    parts.push(Formula::Ints(
+                        operator,
+                        left,
+                        Self::int(middle, middle_start),
+                    ));
+                    break;
+                }
+            };
+            if upward(next) != upward(first) {
+                return Err(Error::syntax(
+                    "a chain of comparisons goes in one direction, with < and <= or with > and >=; \
+                     join other comparisons with and",
+                ));
+            }
+            self.charge_nodes(middle_nodes)?;
+            parts.push(Formula::Ints(
+                operator,
+                left,
+                Self::int(middle.clone(), middle_start),
+            ));
+            Self::chain(parts.len() + 1)?;
+            left = Self::int(middle, middle_start);
+            operator = next;
+            self.position += 1;
+            middle_start = self.offsets.get(self.position).copied();
+            let start = self.nodes;
+            middle = self.expression(0)?;
+            middle_nodes = self.nodes - start;
+        }
+        Ok(if parts.len() == 1 {
+            parts.pop().unwrap()
+        } else {
+            Formula::And(parts)
+        })
     }
     /// A record literal: every declared field once, in any order.
     fn record(
@@ -3590,8 +3892,8 @@ impl Parser {
             self.expect(":")?;
             let index = declared.iter().position(|candidate| candidate == &field);
             let value = match index {
-                Some(index) => self.value_operand(0, index, locations.as_deref_mut())?,
-                None => self.expression(0)?,
+                Some(index) => self.value_item(index, locations.as_deref_mut())?,
+                None => self.value(false, None)?,
             };
             if index.is_none() || given.insert(field.clone(), value).is_some() {
                 return Err(Error::syntax(format!("{name}: unexpected field {field}")));
@@ -3641,6 +3943,19 @@ impl Parser {
         minimum: u8,
         locations: Option<&mut ValueBranches<'_>>,
     ) -> Result<Expr, Error> {
+        // Only a whole value read without branch records is kept: the
+        // records of a value `if` belong to the reading that made them.
+        if minimum == 0 && locations.is_none() {
+            return self.remembered(
+                |parser| &mut parser.expressions,
+                |parser| {
+                    parser.enter()?;
+                    let expression = parser.operand_chain(0, None);
+                    parser.depth -= 1;
+                    expression
+                },
+            );
+        }
         self.enter()?;
         let expression = self.operand_chain(minimum, locations);
         self.depth -= 1;
@@ -3666,12 +3981,67 @@ impl Parser {
             None
         };
         let Some(locations) = locations else {
-            return Ok((self.expression(0)?, expectation));
+            let value = if taken {
+                self.value(false, None)
+            } else {
+                self.else_arm(None)
+            };
+            return Ok((value?, expectation));
         };
         locations.path.push(usize::from(!taken));
-        let value = self.expression_located(0, Some(locations));
+        let value = if taken {
+            self.value(false, Some(locations))
+        } else {
+            self.else_arm(Some(locations))
+        };
         locations.path.pop();
         value.map(|value| (value, expectation))
+    }
+
+    /// The `else` arm of a value `if`: a value, or one condition standing
+    /// for its Bool (#323). A connective or comparison after it is an
+    /// error: `if { a } then b else c or d` reads `(if … else c) or d`
+    /// where a condition goes and `if … else (c or d)` where a value goes,
+    /// and either reading alone would change the other place's meaning.
+    fn else_arm(&mut self, locations: Option<&mut ValueBranches<'_>>) -> Result<Expr, Error> {
+        let value = if self.condition_starts() {
+            let first = self.position;
+            let condition = self.negation()?;
+            self.reject_bare_equality(first)?;
+            self.bool_value(vec![condition])?
+        } else {
+            self.expression_located(0, locations)?
+        };
+        if self.condition_follows() {
+            let operator = if self.peek() == "not" {
+                "not in"
+            } else {
+                self.peek()
+            };
+            return Err(Error::syntax(format!(
+                "{operator} after the else arm of an if value reads two ways, \
+                 (if ... else a) {operator} b and if ... else (a {operator} b); add parentheses"
+            )));
+        }
+        Ok(value)
+    }
+
+    /// An `=` outside brackets between `first` and the current token, where
+    /// a condition written as a value cannot compare with `=`.
+    fn reject_bare_equality(&mut self, first: usize) -> Result<(), Error> {
+        let mut depth = 0usize;
+        for at in first..self.position {
+            match self.tokens[at].as_str() {
+                "(" | "[" | "{" => depth += 1,
+                ")" | "]" | "}" => depth = depth.saturating_sub(1),
+                "=" if depth == 0 => {
+                    self.position = at;
+                    return Err(Self::bare_equality());
+                }
+                _ => {}
+            }
+        }
+        Ok(())
     }
 
     fn value_operand(
@@ -3708,6 +4078,109 @@ impl Parser {
             }
         }
         false
+    }
+
+    /// A word that starts a condition and never an expression.
+    fn condition_starts(&self) -> bool {
+        matches!(self.peek(), "not" | "no" | "lone" | "one")
+            || self.peek() == "some"
+            || self.peek() == "all" && self.binders_ahead()
+            || self.peek() == "is" && self.peek_at(1) == "("
+    }
+
+    /// A comparison or connective after an expression: what follows is a
+    /// condition, not the end of the value.
+    fn condition_follows(&self) -> bool {
+        matches!(
+            self.peek(),
+            "and" | "or" | "implies" | "iff" | "in" | "=" | "!=" | "<" | "<=" | ">" | ">="
+        ) || self.peek() == "not" && self.peek_at(1) == "in"
+    }
+
+    fn bare_equality() -> Error {
+        Error::syntax(
+            "a condition written as a value compares with = only inside parentheses: \
+             write (a = b) or bool { a = b }",
+        )
+    }
+
+    /// A value where a condition may stand for its Bool (#323): the
+    /// condition is the value of `bool { … }`. The expression is read
+    /// first, and read again as a condition when a comparison or connective
+    /// follows it. Outside `parenthesized`, an `=` in the condition is an
+    /// error, since `x = a = b` and `x = a and y = b` read as assignments.
+    fn value(
+        &mut self,
+        parenthesized: bool,
+        mut locations: Option<&mut ValueBranches<'_>>,
+    ) -> Result<Expr, Error> {
+        if !self.condition_starts() {
+            let start = self.checkpoint();
+            let first_branch = locations.as_ref().map(|locations| locations.branches.len());
+            let expression = self.expression_located(0, locations.as_deref_mut())?;
+            if !self.condition_follows() {
+                return Ok(expression);
+            }
+            self.backtrack(start);
+            if let (Some(locations), Some(first_branch)) = (locations, first_branch) {
+                locations.branches.truncate(first_branch);
+            }
+        }
+        let first = self.position;
+        let condition = self.formula()?;
+        if !parenthesized {
+            self.reject_bare_equality(first)?;
+        }
+        self.bool_value(vec![condition])
+    }
+
+    /// `bool { conditions }`: `true` when every condition holds.
+    fn bool_value(&mut self, conditions: Vec<Formula>) -> Result<Expr, Error> {
+        self.uses_bool = true;
+        self.charge_nodes(2)?;
+        Ok(Expr::If(
+            Box::new(Formula::And(conditions)),
+            Box::new(Expr::Name("true".into())),
+            Box::new(Expr::Name("false".into())),
+        ))
+    }
+
+    /// An item of a record, a variant or a set as a [`Self::value`].
+    fn value_item(
+        &mut self,
+        index: usize,
+        locations: Option<&mut ValueBranches<'_>>,
+    ) -> Result<Expr, Error> {
+        let Some(locations) = locations else {
+            return self.value(false, None);
+        };
+        let embedded = std::mem::replace(&mut locations.embedded, true);
+        locations.path.push(index);
+        let value = self.value(false, Some(locations));
+        locations.path.pop();
+        locations.embedded = embedded;
+        value
+    }
+
+    /// The right side of `=` or `!=` in a condition. `and`, `or` and
+    /// `implies` bind looser than `=`, so a condition there is one
+    /// comparison or one negated condition (#323): `flag = n < 1`.
+    fn compared_value(&mut self) -> Result<Expr, Error> {
+        if !self.condition_starts() {
+            let start = self.checkpoint();
+            let right = self.expression(0)?;
+            if self.peek() == "=" {
+                return Err(Self::bare_equality());
+            }
+            if !(matches!(self.peek(), "!=" | "<" | "<=" | ">" | ">=" | "in")
+                || self.peek() == "not" && self.peek_at(1) == "in")
+            {
+                return Ok(right);
+            }
+            self.backtrack(start);
+        }
+        let condition = self.negation()?;
+        self.bool_value(vec![condition])
     }
 
     fn operand_chain(
@@ -3755,14 +4228,8 @@ impl Parser {
             && !self.records.contains_key("bool")
         {
             self.position += 1;
-            self.uses_bool = true;
-            let condition = Formula::And(self.block()?);
-            self.charge_nodes(2)?;
-            Expr::If(
-                Box::new(condition),
-                Box::new(Expr::Name("true".into())),
-                Box::new(Expr::Name("false".into())),
-            )
+            let conditions = self.block()?;
+            self.bool_value(conditions)?
         } else if self.peek() == "select"
             && self.peek_at(1) == "("
             && self.peek_at(3 + usize::from(self.peek_at(2) == "#")) == ":"
@@ -3836,7 +4303,7 @@ impl Parser {
             // The type checker fills in the sort of the domain's atoms.
             Expr::Sum(variable, String::new(), Box::new(domain), Box::new(body))
         } else if self.take("(") {
-            let inner = self.expression_located(0, locations.as_deref_mut())?;
+            let inner = self.value(true, locations.as_deref_mut())?;
             self.expect(")")?;
             inner
         } else if self.take("{") {
@@ -3847,7 +4314,7 @@ impl Parser {
             let mut items = Vec::new();
             while !self.take("}") {
                 Self::chain(items.len() + 1)?;
-                items.push(self.value_operand(0, items.len(), locations.as_deref_mut())?);
+                items.push(self.value_item(items.len(), locations.as_deref_mut())?);
                 if !self.take(",") {
                     self.expect("}")?;
                     break;
@@ -3887,7 +4354,7 @@ impl Parser {
                 let mut arguments = Vec::new();
                 while !self.take(")") {
                     Self::chain(arguments.len() + 1)?;
-                    arguments.push(self.expression(0)?);
+                    arguments.push(self.value(false, None)?);
                     if !self.take(",") {
                         self.expect(")")?;
                         break;
@@ -3899,7 +4366,7 @@ impl Parser {
                 if !self.take("]") {
                     loop {
                         Self::chain(items.len() + 1)?;
-                        items.push(self.value_operand(0, items.len(), locations.as_deref_mut())?);
+                        items.push(self.value_item(items.len(), locations.as_deref_mut())?);
                         if self.take("]") {
                             break;
                         }
@@ -3914,11 +4381,7 @@ impl Parser {
                 let argument = if self.peek() == ")" {
                     None
                 } else {
-                    Some(Box::new(self.value_operand(
-                        0,
-                        0,
-                        locations.as_deref_mut(),
-                    )?))
+                    Some(Box::new(self.value_item(0, locations.as_deref_mut())?))
                 };
                 let required = |arg: Option<Box<Expr>>| {
                     arg.ok_or_else(|| Error::syntax("expected an argument"))
@@ -3935,8 +4398,7 @@ impl Parser {
                     "append" | "at" => {
                         let first = required(argument)?;
                         self.expect(",")?;
-                        let second =
-                            Box::new(self.value_operand(0, 1, locations.as_deref_mut())?);
+                        let second = Box::new(self.value_item(1, locations.as_deref_mut())?);
                         if name == "append" {
                             Expr::Append(first, second)
                         } else {
@@ -3945,7 +4407,7 @@ impl Parser {
                     }
                     operation @ ("take" | "removeAt" | "removeAll") if self.take(",") => {
                         let seq = required(argument)?;
-                        let value = Box::new(self.value_operand(0, 1, locations.as_deref_mut())?);
+                        let value = Box::new(self.value_item(1, locations.as_deref_mut())?);
                         match operation {
                             "take" => Expr::Take(seq, value),
                             "removeAt" => Expr::RemoveAt(seq, value),
@@ -3954,7 +4416,7 @@ impl Parser {
                     }
                     "reachableFrom" if self.take(",") => Expr::ReachableFrom(
                         required(argument)?,
-                        Box::new(self.value_operand(0, 1, locations.as_deref_mut())?),
+                        Box::new(self.value_item(1, locations.as_deref_mut())?),
                     ),
                     "union" | "difference" | "withoutKeys" if self.take(",") => {
                         let operator = match name.as_str() {
@@ -3965,7 +4427,7 @@ impl Parser {
                         Expr::Binary(
                             operator,
                             required(argument)?,
-                            Box::new(self.value_operand(0, 1, locations.as_deref_mut())?),
+                            Box::new(self.value_item(1, locations.as_deref_mut())?),
                         )
                     }
                     "payload" => {
@@ -5456,6 +5918,27 @@ impl Checker<'_> {
 
     fn formula(&self, formula: &mut Formula, bound: &Bound, vars: bool) -> Result<(), Error> {
         match formula {
+            Formula::BesideConnective(..) => {
+                let Formula::BesideConnective(operator, left, right, at) =
+                    std::mem::replace(formula, Formula::And(Vec::new()))
+                else {
+                    unreachable!("matched a comparison beside a connective");
+                };
+                *formula = Formula::Compare(operator, left, right);
+                self.formula(formula, bound, vars)?;
+                if let Formula::Compare(_, left, _) = formula
+                    && self.expression(&mut left.clone(), bound, vars)?
+                        == Type::Set(BOOL.to_owned())
+                {
+                    if self.operand_error.get().is_none() {
+                        self.operand_error.set(Some(at));
+                    }
+                    return Err(Error::kind(
+                        "an = or != between Bool values beside and, or or implies reads two ways, \
+                         (a = b) or c and a = (b or c); add parentheses",
+                    ));
+                }
+            }
             // The parser reads `#e = 2` as an integer comparison from its
             // first token; a binding or derive of a count or a literal on
             // the left of `=` or `!=` reads the same (#282).
@@ -5931,6 +6414,9 @@ fn read_model(source: &str, track_locations: bool) -> Result<(Parser, Model), Pa
         position: 0,
         depth: 0,
         nodes: 0,
+        peak: 0,
+        formulas: BTreeMap::new(),
+        expressions: BTreeMap::new(),
         records: BTreeMap::new(),
         newtypes: BTreeSet::new(),
         operators: BTreeSet::new(),
@@ -6737,6 +7223,9 @@ pub fn transition_predicate(
         position: 0,
         depth: 0,
         nodes: 0,
+        peak: 0,
+        formulas: BTreeMap::new(),
+        expressions: BTreeMap::new(),
         records: model
             .records
             .iter()
@@ -6929,7 +7418,7 @@ fn inspect_formula(
         Int::Literal(_) => Ok(()),
     };
     match f {
-        Formula::Compare(_, l, r) => {
+        Formula::Compare(_, l, r) | Formula::BesideConnective(_, l, r, _) => {
             inspect_expression(l, nodes, depth + 1, names)?;
             inspect_expression(r, nodes, depth + 1, names)?;
         }

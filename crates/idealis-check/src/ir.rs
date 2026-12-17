@@ -953,6 +953,9 @@ fn int_back(i: &I) -> Int {
 
 fn formula(f: &Formula) -> Result<F, String> {
     Ok(match f {
+        Formula::BesideConnective(..) => {
+            unreachable!("comparisons beside a connective are removed by type checking")
+        }
         Formula::Compare(op, l, r) => {
             let (left, right) = (expr(l)?, expr(r)?);
             match op {

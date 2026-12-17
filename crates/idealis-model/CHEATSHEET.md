@@ -92,38 +92,38 @@ join の向き: `memberOf: User -> set Group` なら、`u.memberOf` は利用者
 
 上ほど強く結合する。二項演算子は、注記のないものは左結合。
 
-| 強さ | 演算子                                            | 例と読み方                                                       |
-| ---- | ------------------------------------------------- | ---------------------------------------------------------------- |
-| 1    | `.`（join）                                       | `a.b.c` は `(a.b).c`                                             |
-| 2    | 前置 `#`、前置 `-`（`.` までを取る）              | `#a.b` は `#(a.b)`、`#a + 1` は `(#a) + 1`、`-a.b` は `-(a.b)`   |
-| 3    | `->`                                              | `effects + request -> Posted` は `effects + (request -> Posted)` |
-| 4    | `&`、`*`                                          | `a + b & c` は `a + (b & c)`                                     |
-| 5    | `+`、`++`、`-`（同じ強さ）                        | `a - b + c` は `(a - b) + c`                                     |
-| 6    | `..`（範囲。並べられない）                        | `0..n + 1` は `0..(n + 1)`。範囲の和は `(0..1) + (3..4)`         |
-| 7    | 比較 `in`、`not in`、`=`、`!=`、`<` `<=` `>` `>=` | 1つの条件に1回だけ。`a in b in c` は誤り                         |
-| 8    | `no`、`some`、`one`、`lone`、`not`                | `not` は直後の条件1つ（比較を含む）にかかる                      |
-| 9    | `and`                                             |                                                                  |
-| 10   | `or`                                              | `p or q and r` は `p or (q and r)`                               |
-| 11   | `implies`（右結合）                               | `p implies q implies r` は `p implies (q implies r)`             |
-| 12   | `iff`（並べられない）                             | `p iff q iff r` は誤り。括弧で区切る                             |
+| 強さ | 演算子                                            | 例と読み方                                                                                                                                                                                                                               |
+| ---- | ------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 1    | `.`（join）                                       | `a.b.c` は `(a.b).c`                                                                                                                                                                                                                     |
+| 2    | 前置 `#`、前置 `-`（`.` までを取る）              | `#a.b` は `#(a.b)`、`#a + 1` は `(#a) + 1`、`-a.b` は `-(a.b)`                                                                                                                                                                           |
+| 3    | `->`                                              | `effects + request -> Posted` は `effects + (request -> Posted)`                                                                                                                                                                         |
+| 4    | `&`、`*`                                          | `a + b & c` は `a + (b & c)`                                                                                                                                                                                                             |
+| 5    | `+`、`++`、`-`（同じ強さ）                        | `a - b + c` は `(a - b) + c`                                                                                                                                                                                                             |
+| 6    | `..`（範囲。並べられない）                        | `0..n + 1` は `0..(n + 1)`。範囲の和は `(0..1) + (3..4)`                                                                                                                                                                                 |
+| 7    | 比較 `in`、`not in`、`=`、`!=`、`<` `<=` `>` `>=` | 1つの条件に1回だけ。`a in b in c` は誤り。同じ向きの順序の比較は並べられ、`0 <= n < 3` は `0 <= n and n < 3`。向きの混ざった連鎖と `=`・`!=`・`in` を含む連鎖は誤り。`=`・`!=` の右辺だけは比較1つを Bool 値として取る（`flag = n < 1`） |
+| 8    | `no`、`some`、`one`、`lone`、`not`                | `not` は直後の条件1つ（比較を含む）にかかる                                                                                                                                                                                              |
+| 9    | `and`                                             |                                                                                                                                                                                                                                          |
+| 10   | `or`                                              | `p or q and r` は `p or (q and r)`                                                                                                                                                                                                       |
+| 11   | `implies`（右結合）                               | `p implies q implies r` は `p implies (q implies r)`                                                                                                                                                                                     |
+| 12   | `iff`（並べられない）                             | `p iff q iff r` は誤り。括弧で区切る                                                                                                                                                                                                     |
 
 関係への `+` は和集合で、同じキーの値を置き換えずに加える。`borrower + c -> m` は、`c` に別の借り手がいればもう1人を加え、`lone` に反する（下の「宣言に反する更新」）。既にある組 `c -> m` を足しても関係は変わらない。キーの行を置き換えるには、更新で `r[k] = e` と書く（#318）。`k` の行をすべて除いてから `k -> e` を加えるので、`e` が空ならその行は消える。意味は `withoutKeys(r, k) + k -> e` と同じ。`k` は値1つ（引数や、ガードの `one`・`some` で1つと分かる値）で、関係は2列までなので `r[a, b]` は誤り。同じ更新に `r[k] = …` と `r = …` を書くか、`r[k] = …` を2回書くと、同じ変数への2回の代入として誤り。`r ++ s` は右辺に現れるキーの行を左辺から除いてから右辺を加え、右辺に現れないキーの行は残す。そのため `r ++ k -> e` は `e` が空のとき `k` の古い行を残す。`e` が空でありうる `r ++ k -> e` は型エラーで、`r[k] = e` を案内する。引数・名前付きの個体・sort 全体・`c.used + 1` のように空にならない値と、ガードや `if { some e }` で空でないと分かる値はそのまま書ける。[行の置き換えの例](../../fixtures/row-assignment/snapshot.ideal)数値どうしの `+` と `-` は算術になる。式の中の `#` は要素数で、宣言や仕様の参照に付ける `#`（`var #inFlight`、`claim #Name`）とは別のもの。
 
 ### 条件と代入の区切り
 
-| ブロック                                                                                         | 区切り                                  | 意味                 |
-| ------------------------------------------------------------------------------------------------ | --------------------------------------- | -------------------- |
-| `guard`、`init`、`fact`、`invariant`、`reachable`、`transition`（`let` の後）、`if { … }` の条件 | 空白・改行・カンマのどれでもよい        | すべての条件の `and` |
-| `update`                                                                                         | 空白・改行だけ（カンマと `and` は誤り） | 代入を同時に反映する |
-| `with { … }` の公平性の項目                                                                      | 空白・改行だけ（カンマは誤り）          | すべてを仮定する     |
+| ブロック                                                                                         | 区切り                                           | 意味                 |
+| ------------------------------------------------------------------------------------------------ | ------------------------------------------------ | -------------------- |
+| `guard`、`init`、`fact`、`invariant`、`reachable`、`transition`（`let` の後）、`if { … }` の条件 | 空白・改行・カンマのどれでもよい                 | すべての条件の `and` |
+| `update`（`let`・代入・`if` ブロック）                                                           | 空白・改行・カンマのどれでもよい（`and` は誤り） | 代入を同時に反映する |
+| `with { … }` の公平性の項目                                                                      | 空白・改行だけ（カンマは誤り）                   | すべてを仮定する     |
 
 カンマで区切るリスト（レコードの値、列 `Log[a, b]`、引数、`scope`）は末尾にカンマを置ける。`enum`・`variant` の選択肢は先頭と末尾に `|` を置ける（`enum Status =` の次の行から `| Draft`、`| Done` と並べる）。
 
 条件の終わりは、式の次の字句が `+ ++ - & * -> .` のどれでもないところ。`guard { not offline request in pending }` は `not offline` と `request in pending` の2つの条件になる。量化子の本体は次のカンマまでの条件1つで、`and`・`or`・`implies` を含められる（`all k: K | k in s implies k in t`）。`all x: R | x in a, r in b` の `r in b` は量化子の外。本体に含めるには `all x: R | x in a and r in b` と書く。
 
-次の条件が `(` か `-` で始まると、前の式の続き（呼び出しや引き算）として読まれ、誤りになる。`r in a (b + c) in a` は `a(b + c)` と読まれる。カンマを挟む（`r in a, (b + c) in a`）。読みやすさのため、1行に複数の条件を書くときはカンマで区切り、`update` の代入は1行に1つ書く。
+次の条件が `(` か `-` で始まると、前の式の続き（呼び出しや引き算）として読まれ、誤りになる。`r in a (b + c) in a` は `a(b + c)` と読まれる。カンマを挟む（`r in a, (b + c) in a`）。読みやすさのため、1行に複数の条件や代入を書くときはカンマで区切る（`update { n = n + 1, m = 0 }`）。
 
-`Bool` の変数は比較なしで条件に書ける（`guard { offline }` は `offline = true`）。`not` は条件にだけ書け、値には書けない。反転は `online = if { online } then false else true`。値の `if` は `if { 条件 } then 値 else 値` で、`else` は省けない。`else if { … } then …` で続けられる。改行に意味はないので、`update` の中で値の `if` を複数行に書いてもよい。最後の `else` の値の式が終わったところ（次の字句が演算子でないところ）で代入が終わり、次の名前から次の代入になる。
+`Bool` の変数は比較なしで条件に書ける（`guard { offline }` は `offline = true`）。値の `if` は `if { 条件 } then 値 else 値` で、`else` は省けない。`else if { … } then …` で続けられる。改行に意味はないので、`update` の中で値の `if` を複数行に書いてもよい。最後の `else` の値の式が終わったところ（次の字句が演算子でないところ）で代入が終わり、次の名前から次の代入になる。
 
 ```text
 update {
@@ -133,6 +133,23 @@ update {
   moves = moves + at
 }
 ```
+
+#### 条件を Bool 値として書く
+
+Bool 値を書く位置には条件をそのまま書ける。`bool { 条件 }` と同じ意味で、検査済みモデルと IR も同じになる。
+
+| 位置                                                                         | 例                                                                                                                                                          |
+| ---------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `update` の右辺と `let`                                                      | `flag = flag or n > 1`、`online = not online`、`let late = n >= 3`                                                                                          |
+| `derive` の本体                                                              | `derive terminated = stage in Finished + Stopped`                                                                                                           |
+| 値の `if` の腕                                                               | `x = if { c } then a or b else not a`。`else` の腕の後に `or d` などを続けると構文エラー。`(if … else a) or d` か `if … else (a or d)` と括弧で書く         |
+| レコードのフィールド、集合の要素、variant と `derive` と `includes` の実引数 | `Mark { ok: n < 1 }`、`{n < 1, flag}`、`Flag(n < 1)`、`limitHit(n > 0)`                                                                                     |
+| 括弧の中                                                                     | `(n < 1) = flag`、`flag = (stage = Run)`                                                                                                                    |
+| 条件の `=`・`!=` の右辺（`init`・`guard`・性質・構成の固定）                 | `init { flag = n < 1 }`。右辺は比較1つか `not`・`no`・`some` などの条件1つ。Bool 値どうしの `=`・`!=` を括弧なしで `and`・`or` の隣に書くと誤り（下の段落） |
+
+値の位置の条件では、括弧の外に `=` を書けない（`flag = stage = Run` も `flag = a and y = b` も誤り）。代入の `=` と区別できないので、`flag = (stage = Run)` か `flag = bool { stage = Run }` と書く。`!=`・`<`・`in` などは括弧なしで書ける。量化子の本体の `=` も括弧の外なら誤りで、`flag = (all k: K | k.v = 1)` と書く。
+
+条件の中では、両辺が Bool 値の `=`・`!=` を括弧なしで `and`・`or`・`implies` の隣に置くと型エラーになる（`flag = a or b`、`a or b = flag`、`flag = a implies b`）。`update` の `flag = a or b` は `a or b` の代入だが、条件では `and`・`or`・`implies` が `=` より弱いので `(flag = a) or b` と読め、同じ字面が場所で意味を変えるため。`(flag = a) or b` か `flag = (a or b)` と括弧で書く。Bool でない値の比較（`stage = Run or stage = Done`）と、`iff` の隣の比較（`flag = other iff flag`。Bool の `=` は `iff` と同じで、どちらに区切っても真偽が同じ）、これらの隣でない比較（`flag = other, other`）はそのまま書ける。
 
 `transition 名前 on 操作 { … }` の本体では、操作の引数を同じ名前で読む。`before` も `after` も付けない状態の名前は操作前の値で、`s` は `before(s)` と同じ。
 
@@ -269,7 +286,7 @@ scope Int = 0..2, steps = 2
 有効になったり無効になったりを繰り返す操作では、`weak` と `strong` の結果が分かれる。
 
 ```text
-behavior toggle() { update { open = if { open } then false else true } }
+behavior toggle() { update { open = not open } }
 behavior serve() { guard { open, waiting } update { waiting = false } }
 
 leads_to Served with { weak toggle weak serve } { waiting } { not waiting }
@@ -352,7 +369,21 @@ update {
 }
 ```
 
-`else` は省略できる。選んだ枝で代入しない変数は値を保ち、条件と各右辺は遷移前の状態を読む。[CAS モデル](../../examples/model-patterns/aba/register.ideal)
+`else` は省略できる。選んだ枝で代入しない変数は値を保ち、条件と各右辺は遷移前の状態を読む。条件を順に試すときは `else if { 条件 } then { … }` を続ける。`else { if { 条件 } then { … } … }` と同じ意味で、検査済みモデルと IR も同じになる。各腕に `expect unreachable` を置ける。
+
+```text
+update {
+  if { color = Red } then {
+    color = Green
+  } else if { color = Green } then {
+    color = Yellow
+  } else {
+    color = Red
+  }
+}
+```
+
+[CAS モデル](../../examples/model-patterns/aba/register.ideal)
 
 高々一つの値を読むときは、`some` を先に書く。次の例では `request.captured` は `lone Nat` で、値がない要求には `apply` が有効にならない。
 
@@ -369,7 +400,7 @@ behavior apply(request: Request) {
 
 値を選ぶ `if { 条件 } then 式 else 式` は、更新の右辺や不変条件の等式内に書ける。`label = (if { generation = Second } then B else A)` は、世代に対応するラベルを選んで比較する。有限 atom のこの例は SAT でも検査できる。[版ラベルのモデル](../../examples/model-patterns/worker-transfer/graph-version-reuse.ideal)
 
-`derive matches = bool { localRevision = required, closed }` は、二つの条件がそろえば `true`、それ以外なら `false` を返す。条件を Bool 値にして、更新や導出値に使える。[受領記録の復旧](../../examples/model-patterns/crash-recovery/receipt-checkpoint.ideal)
+`derive matches = bool { localRevision = required, closed }` は、二つの条件がそろえば `true`、それ以外なら `false` を返す。条件を Bool 値にして、更新や導出値に使える。`=` を含まない条件は `bool { … }` なしで書ける（`derive closedNow = closed and required in applied`）。[受領記録の復旧](../../examples/model-patterns/crash-recovery/receipt-checkpoint.ideal)
 
 操作を一度でも実行できるかは `idealis-check dead-code model.ideal`、引数の組ごとに確認するには `idealis-check dead-code model.ideal --instances acquire` を使う。宣言された有限型に含まれ、ガードで意図して拒否する入力も一覧に現れる。集合の式を型に書いた引数（`step(d: -k..k)`）は、探索したいずれかの状態で集合に含まれた値だけが現れる。[CLI と注文モデルの例](../idealis-check/README.md#dead-behavior)
 
@@ -392,7 +423,7 @@ transition FetchReducesOutstandingDependencies on fetch {
 
 `idealis-check witness-step examples/model-patterns/subscriptions/partition-repair.ideal plan 'some after(missing)'` で、復旧計画を作った直後に不足行がある経路を探せる。`observation-pair` の観測・区別・通知条件でも導出名を使える。[通知を照合する例](../idealis-check/README.md#finding-a-pair-of-indistinguishable-snapshots)
 
-引数を取る `derive 名前(引数: 型, …) = 式` は、呼び出しごとに実引数を引数の位置に置いた式になる（TLA+ の `Clamp(x, lo, hi) == …`）。ガード・更新・性質と、後に宣言した `derive` の本体から `clamp(target + n, 0, 4)` のように呼べる。本体が `bool { … }` の導出は条件として書ける（`guard { no unpaid(m) }` と同じく `guard { mixed(m) }`）。検査済みモデルと JSON IR には呼び出しが残らないので、どの検査器も手で書き下したモデルと同じ判定を返す。[3つの例と書き下した版](../../fixtures/derive-params/select.ideal)
+引数を取る `derive 名前(引数: 型, …) = 式` は、呼び出しごとに実引数を引数の位置に置いた式になる（TLA+ の `Clamp(x, lo, hi) == …`）。ガード・更新・性質と、後に宣言した `derive` の本体から `clamp(target + n, 0, 4)` のように呼べる。本体が `bool { … }` か条件の導出は条件として書ける（`guard { no unpaid(m) }` と同じく `guard { mixed(m) }`）。検査済みモデルと JSON IR には呼び出しが残らないので、どの検査器も手で書き下したモデルと同じ判定を返す。[3つの例と書き下した版](../../fixtures/derive-params/select.ideal)
 
 ```text
 derive clamp(x: Int, lo: Int, hi: Int) =
@@ -525,7 +556,7 @@ scope Int = 0..3
 
 `data Amount = Nat` は `Amount(1)` で構築し、`amount.value` で中の値を読みます。同じ `Nat` を包む `Fee` とは別の型です。複数の値をまとめるときは `data Request = { amount: Amount, fee: Fee }` と書きます。[支払申請のモデル](../../examples/model-patterns/payment-data/payment.ideal)
 
-`data Amount = Nat where { value <= 1000 }` は支払額の上限を定義します。`Int` を土台にして `data Level = Int where { value >= 0, value <= 2 }` とも書け、`Nat where { value <= 2 }` と同じ値をとります。`Int` で `value >= 0` を省くと、`scope Int` の範囲の負の値も含みます。どちらで書いても検査の結果は同じなので、0以上の値なら短い `Nat` で書けば足ります。申請全体なら `data Request = { amount: Amount, fee: Fee } where { fee.value <= amount.value }` と書きます。試作では `Int`・`Nat` のフィールドを整数リテラルか別の数値フィールドと比較でき、複数の比較を `and` またはカンマで連ねられます。`scope Int = 0..2` は探索時に使う整数だけを指定します。[範囲付きの支払申請](../../examples/model-patterns/payment-data/payment-refined.ideal)
+`data Amount = Nat where { value <= 1000 }` は支払額の上限を定義します。`Int` を土台にして `data Level = Int where { value >= 0, value <= 2 }` とも書け、`Nat where { value <= 2 }` と同じ値をとります。`Int` で `value >= 0` を省くと、`scope Int` の範囲の負の値も含みます。どちらで書いても検査の結果は同じなので、0以上の値なら短い `Nat` で書けば足ります。申請全体なら `data Request = { amount: Amount, fee: Fee } where { fee.value <= amount.value }` と書きます。試作では `Int`・`Nat` のフィールドを整数リテラルか別の数値フィールドと比較でき、複数の比較を `and` またはカンマで連ねられます。同じ向きの比較は `0 <= value <= 2` と並べられ、`0 <= value, value <= 2` と同じです。`scope Int = 0..2` は探索時に使う整数だけを指定します。[範囲付きの支払申請](../../examples/model-patterns/payment-data/payment-refined.ideal)
 
 レコードのフィールド名は型ごとに扱う。`Amount { units: Nat }` と `Receipt { units: Nat }` のように同じ名前を使える。`receipt.units` は左辺の型からフィールドを選ぶ。
 
@@ -788,7 +819,7 @@ cargo run --quiet --locked --manifest-path crates/idealis-check/Cargo.toml \
 
 `update` の先頭で `let nextRevision = revision + 1` と書くと、更新前の状態から得る同じ式を後続の束縛や複数の代入から参照できる。束縛はその `update` の中で使える。[編集の再送](../../examples/model-patterns/offline-merge/retry.ideal)
 
-`let` は代入より前に、1行に1つ書く（代入の後に書くと構文エラー）。束縛できるのは式で、条件（`some b.loans` など）は束縛できない。束縛した値は後の `let`、代入、値の `if` の条件から読める。代入の右辺はすべて操作前の値を読むので、更新後の値で分岐したいときは、その値を `let` で求めて条件に使う。
+`let` は代入より前に、1行に1つ書く（代入の後に書くと構文エラー）。条件（`some b.loans` など）を束縛すると Bool 値になる（`bool { some b.loans }` と同じ）。束縛した値は後の `let`、代入、値の `if` の条件から読める。代入の右辺はすべて操作前の値を読むので、更新後の値で分岐したいときは、その値を `let` で求めて条件に使う。
 
 ```text
 update {

@@ -4,6 +4,62 @@
 
 [設計と評価](design.md)に、変更ごとのゴールと意味の証拠を採用判断につなげる規則を記載する。
 
+## 順序の比較の連鎖（#323）
+
+書きたいモデル: TLA+ の `x \in 0..N` を範囲で書く代わりに、`guard { 0 <= n < 3 }` や `data Level = Int where { 0 <= value <= 2 }` と書く。現行構文では、条件の比較は1つの条件に1回だけで `expected a name, got "<"`、`where` は `expected ,, got "<="` になり、`0 <= n and n < 3`・`0 <= value, value <= 2` と書く必要があった（#323 の「1つの条件に比較は1回」）。
+
+判断: `<`・`<=` だけ、または `>`・`>=` だけの連鎖を、隣り合う2項ずつの比較の `and` に読み替える。`a < b <= c` は `(a < b and b <= c)`、`where` の `0 <= value <= 2` は `0 <= value, value <= 2` の2つの節になる。条件では1つの条件の中の論理積（`Formula::And`）になり、手で `0 <= n and n < 3` と書いたものと同じ検査済みモデルと IR になる。間の項は両側の比較に複製し、構文の節点の数もその分だけ数える。向きの混ざった連鎖（`0 < n > m`）は、向きと `and` での書き方を示す構文エラーにした。順序の比較の後の `=`・`!=`・`in`・`not in`（`n < m = 1`）は、比較の結果の Bool を比べる括弧（`(n < m) = f`）か `and` を求める構文エラーにし、`where` の `=`・`!=` を含む連鎖（`0 <= value = 1`）はカンマでの区切りを求める構文エラーにした。`a < b > c` は意味が定まらず、`=` の連鎖は前の項目の Bool 値の比較と区別がつかないため。変更前はどの連鎖も構文エラーだったので、受け付けていたモデルの意味は変わらない。
+
+確認した結果: [構文の試験](../idealis-syntax/tests/chains.rs) で、上りと下りの連鎖、3つ以上の比較、算術を含む項、`where` の連鎖が書き下したモデルと同じ検査済みモデルになり、向きの混ざった連鎖が「one direction」を述べる構文エラーになり、`=`・`!=`・`in` を含む連鎖が向きに触れずに括弧かカンマを求める構文エラーになる。変更前は `expected a name, got "<"`・`expected ,, got "<="` で拒否していた。[検査器の比較](../idealis-check/tests/chains.rs) で、`fixtures/regular-syntax/chains.ideal` が書き下した版と `--checker all` の答え・対応外の理由・IR と生成物で一致した。
+
+## Bool 値の比較を `and`・`or`・`implies` の隣に括弧なしで書かない（#323）
+
+困っていた点: 前の項目で `update` の `flag = a or b` は `a or b` の代入になった。条件の中の同じ字面は、`and`・`or` が `=` より弱い既存の規則で `(flag = a) or b` と読まれ、検査は黙って別の意味で進む。注記だけでは書き手が気づけない（#308 の enum の注意と同じ判断）。
+
+判断: 条件の中で、両辺が Bool 値の `=`・`!=` が括弧なしで `and`・`or`・`implies` の直後か直前にあるとき（`flag = a or b`、`a or b = flag`、`flag != other and n > 0`、`c = a implies b`）、2つの読み方 `(a = b) or c` と `a = (b or c)` を示して括弧を求める型エラーにする。`update` の `c = a implies b` は `c = (a implies b)` の代入で、条件の同じ字面は `(c = a) implies b` と読まれるので、`implies` も `and`・`or` と同じく食い違う。`iff` は対象外にした。Bool 値の `=` は `iff` と同じ演算で結合的なので、`(a = b) iff c` と `a = (b iff c)` は同じ真偽になる。括弧なしの Bool 値そのもの（`flag or other`）も対象外。Bool かどうかは型検査でしか分からないので、構文解析はこの位置の比較を構文解析だけが作る `Formula::BesideConnective` として渡し、型検査が元の比較に戻して型を調べる。型検査より前に走る名前と大きさの走査はこの形を比較と同じく辿り、型検査より後の段（数値の検査・変換・生成）は `unreachable!` にした。型検査の前にこの形を扱わない段があればコンパイル時に分かる。Bool でない値の比較（`stage = Run or stage = Done`）はそのまま受け付け、検査済みモデルも変わらない。
+
+比較した案: 条件の中でも `flag = a or b` を `flag = (a or b)` と読む案は採らなかった。`init { flag = false or n > 0 }` のように既存の読みに頼るモデルの意味が黙って変わる。型を見ずに構文だけで誤りにする案も採らなかった。`stage = Run or stage = Done` のような普通の比較まで拒否することになる。
+
+確認した結果: [構文の試験](../idealis-syntax/tests/bool_values.rs) で、性質・`reachable`・ガード・`bool { … }` の中・量化子の本体・`implies` の前後の該当する比較が型エラーになり、括弧を付けた形・Bool でない比較・`iff` の隣の比較・`and`・`or`・`implies` の隣でない比較は受け付ける。変更前はどれも受け付けていた。コーパス（examples・fixtures・spec・evals/experiments・crates の `.ideal`・`.model` 433本）を検査すると、該当したのは `fixtures/configs/composition/counter.ideal` の `strict = false and served = cap`（`fixtures/configs/composition/system.ideal` と `fixtures/models/composed.ideal` が読み込む）と、この変更の fixture `fixtures/regular-syntax/door.ideal`・`door-block.ideal` の `reachable Alarmed` だった。`implies` を加えた後に `git ls-files` の `.ideal`・`.model` 1350本を検査し直すと、`examples/model-patterns/subscriptions/notice-history.ideal` のガード `policy = Strict implies visible = sent` が加わった。どれも今の意味を保つ括弧（`(strict = false) and served = cap`、`policy = Strict implies (visible = sent)`）で書き直した。括弧は検査済みモデルに節点を加えないので IR は変わらず、0284 の基準との比較でも判定は同じだった。既存の試験では `derive_params.rs` の書き下した式 `(if …) = true or #marked < 2` が該当し、`((if …) = true) or …` に直した。
+
+## `update` の文の `else if`（#313）
+
+書きたいモデル: 状態機械の1歩で条件を順に試す。#313 の例は `if { n = 0 } then { n = 1 } else if { n = 1 } then { n = 2 } else { n = 0 }`。値の `if` は `else if` を受け付けるが、`update` の文の `if` は受け付けず、`Syntax: expected =, got "if"` になった。入れ子（`else { if … }`）で書けるが、あるモデルでは8段になり、段ごとに字下げと閉じ括弧が増えた。
+
+判断: 文の `if` の後の `else if {` を、構文解析の段階で `else { if … }` に置き換える。入れ子の `if` を else の腕として読み、腕の位置（`ancestors`）と分岐の記録（`UpdateBranch`）も入れ子で書いたときと同じものを作る。検査済みモデルは入れ子で書いたモデルと同じなので、参照評価器・explicit（TLA+）・rprob・SAT（Alloy）の変換、コード生成、`explain`・`branches`・`coverage`、IR に変更は要らず、IR も変わらない。続く腕には `then expect unreachable "…"` と `else expect unreachable "…"` をそのまま書ける。`else expect unreachable "…" if { … }` は受け付けない（期待は腕の `{` の前に置く規則のまま）。
+
+比較した案: IR に `else if` の連鎖（条件と腕の列）を加える案は採らなかった。各検査器の変換と生成器に同じ展開を加えることになり、展開した結果は入れ子と区別できない。分岐の記録は入れ子と同じ位置と腕を持つので、`branches` の答えも変わらない（違うのはソースの位置だけ）。
+
+確認した結果: [構文の試験](../idealis-syntax/tests/else_if.rs) で、#313 の例、最後の `else` のない連鎖、`let` とカンマを含む連鎖、腕の `expect unreachable` が、入れ子で書いたモデルと同じ検査済みモデルになり、`then` のない `else if` は `then` を求める構文エラーになる。変更前はどれも `expected =, got "if"` で拒否していた。[検査器の比較](../idealis-check/tests/else_if.rs) で、`fixtures/regular-syntax` の `else-if.ideal`（#313 の例）と `light.ideal`（整数を使わず SAT も答える3段の連鎖）が、入れ子の版と `--checker all` の答え・対応外の理由・生成物（`ir`・`rust`・`typescript`・`go`・`moonbit`・`schema`）で一致し、`branches` と `coverage`（期待した到達不能の腕を含む）と、最後の腕が `scope Int` を出る版の `explain` が、ソースの位置を除いて一致した。例の `crash-recovery/decoder-recovery.ideal`・`recovery-receipt.ideal` を `else if` で書き直し、IR と `coverage` の答えが変わらないことを確かめた。
+
+## `update` の文をカンマで区切る（#323）
+
+困っていた点: `guard` と `init` は条件をカンマで区切れるのに、`update` の代入はカンマを受け付けず、`update { n = n + 1, m = 0 }` が `Syntax: expected a name, got ","` になった。1行に複数の代入を書くと `update { offline = true sent = none }` のように区切りが見えなかった。
+
+判断: `update` の `let`・代入・`if` ブロックの後に、カンマを1つ置ける。改行と混ぜてよく、末尾のカンマも受け付ける。`guard` の `let` の後も同じで、`guard { let next = n + 1, next < 3 }` と書ける。区切りは従来どおり省けるので、既存のモデルは変わらない。カンマを2つ続けることと、文の前のカンマは誤り。`and` を区切りにする案は採らなかった。前の項目で `and` は値の条件の論理積になったので、`flag = a and y = b` が区切りとも論理積とも読める。`with { … }` の公平性の項目は対象外のまま。
+
+確認した結果: [構文の試験](../idealis-syntax/tests/update_commas.rs) で、カンマ・改行・混在・末尾のカンマ、`let` と `if` ブロックの後のカンマが改行で書いたモデルと同じ検査済みモデルになる。変更前は `expected a name, got ","` で拒否していた。[検査器の比較](../idealis-check/tests/update_commas.rs) で、`fixtures/regular-syntax/update-commas.ideal` が1行に1文の版と `--checker all` の答え・対応外の理由・生成物で一致した。例の `outbox/delivery.ideal`・`wasm-memory/view-after-grow.ideal`・`worker-transfer/acknowledgment.ideal` の1行の更新にカンマを入れ、IR の sha256 が変わらないことを確かめた。
+
+## 条件を Bool 値として書く（#323）
+
+書きたいモデル: TLA+ の `Terminated == cur \in {"done", "stopped"}` と `flag' = (flag \/ x > y)` をそのまま写す。現行構文では `derive terminated = stage in Finished + Stopped` が `Syntax: unexpected "in"`、`flag = flag or n + 1 > 1` が `Syntax: expected a name, got "or"` になり、`bool { … }` で囲む必要があった。`not` は条件にだけ書けたので、反転は `open = if { open } then false else true` と書いていた。
+
+判断: Bool 値を書く位置（`update` の右辺と `let`、`guard` の `let`、`derive` の本体、値の `if` の腕、レコードのフィールド、集合の要素、variant・`derive`・`includes` の実引数、括弧の中）では、式を読んだ直後に比較か論理演算子（`and`・`or`・`implies`・`iff`・`in`・`not in`・`=`・`!=`・`<`・`<=`・`>`・`>=`）が続くとき、または `not`・`no`・`some`・`one`・`lone`・束縛つきの `all`・`is(` で始まるとき、条件として読み直して `bool { 条件 }` と同じ `if { 条件 } then true else false` にする。構文解析の段階で同じ式になるので、型検査・各検査器への変換・生成・IR は `bool { … }` と同じものを受け取る。読み直しは、従来なら次の字句で構文エラーになった入力で起きる（`action` のプライム付きの代入は条件と並ぶので対象外にした）。例外は値の `if` の `else` の腕で、条件の中の `if { a } then b else c or a` は従来 `(if … else c) or a` と読まれていた。腕を条件として読み直すと `if … else (c or a)` に変わるので、下の曖昧さの規則でこの字面を構文エラーにした。
+
+条件の文脈（`init`・`guard`・性質・構成の固定）では、`and`・`or`・`implies` が `=` より弱く結合する既存の規則を保つ。`=`・`!=` の右辺に比較が続くとき（`flag = n < 1`）と、右辺が `not` などで始まるときだけ、右辺を条件1つとして読む。`init { flag = a or b }` は従来どおり `(flag = a) or b` と読んでいたが、同じ字面が `update` と意味を変えるので、後の項目（Bool 値の比較を `and`・`or` の隣に括弧なしで書かない）で型エラーにした。
+
+曖昧さの規則: 値の位置の条件では括弧の外の `=` を誤りにした。`x = a = b` は比較とも連鎖した代入とも読め、`flag = a and y = b` は `and` を区切りと誤解した `flag = a` と `y = b` の2つの代入にも見える。どちらも括弧（`flag = (stage = Run)`）か `bool { … }` を求める。条件の文脈の `flag = stage = Run` も同じ誤り。`!=`・`<`・`in` は代入と見誤らないので括弧なしで書ける。量化子の本体の `=` も括弧の外なら誤りにした（本体が値の終わりまで続くので、区切りの誤解が同じく起きる）。値の `if` の `else` の腕は値1つか条件1つで、直後に `and`・`or`・`implies`・`iff`・`=`・`!=`・順序の比較・`in`・`not in` が続くと、2つの読み方 `(if … else a) or b` と `if … else (a or b)` を示して括弧を求める構文エラーにした。条件の中では前者、`update` の値では後者の読みになり、どちらに決めてももう一方の文脈の意味が変わる。条件の中で前者の読みに頼るモデルは、コーパスの `.ideal`・`.model` 1350本にはなかった（どれも括弧で囲んでいた）。`then` の腕は `else` で終わるので曖昧さはない。
+
+読み直しの費用: 値の位置の括弧と条件の括弧はどちらも先に一方で読み、合わなければ戻って読み直す。`((flag) = true) = true` のように入れ子にすると読み直しが段ごとに重なり、18段で6秒かかった（release ビルド）。条件と値の読み取りの結果を宣言の中で開始位置ごとに覚え、2度目は覚えた結果と終わりの位置を使うようにした。読み直しで節点・入れ子の深さ・`bool` の使用を数え直すので、宣言ごとの節点と深さの上限は実際の木を数えたままになる。失敗した読み取りは覚えない（失敗の原因がその上限のこともあるため）。この入れ子は既存の深さの上限（64）まで線形の時間で読め、20段でも1ミリ秒前後だった。読み直しの回数に上限を設ける案は採らなかった。入れ子の段数という、モデルの書き方に関係のない制限が言語に加わるため。
+
+比較した案:
+
+- 型に従って Bool を期待する位置だけで条件を読む案は採らなかった。構文解析は型を知らず、`derive` の本体のように型が後から決まる位置もある。条件を値にした結果は Bool なので、Bool でない位置に書けば型検査が `Bool` と期待した型の不一致として拒否する。
+- 条件の文脈でも `flag = a or b` を `flag = (a or b)` と読む案は採らなかった。`guard { mode = Normal or open }` のような既存のモデルの意味が変わる。
+- `x = a = b` を `x = (a = b)` と読む案は採らなかった。上の区切りの誤解を防げず、TLA+ も `=` を連鎖させない。
+
+確認した結果: [構文の試験](../idealis-syntax/tests/bool_values.rs) で、更新・`let`・`derive`・値の `if` の腕・フィールド・実引数・条件の右辺に書いた条件が `bool { … }` と同じ検査済みモデルになり、括弧の外の `=` が括弧と `bool {` を案内する構文エラーになる。変更前はそれぞれ `expected a name, got "or"`・`unexpected "in"`・`expected else, got "or"` で拒否していた。[検査器の比較](../idealis-check/tests/bool_values.rs) で、`fixtures/regular-syntax` の `bool-values.ideal`（#323 の再現モデル）と `door.ideal`（整数を使わず SAT も答える）が、`bool { … }` で書いた版と `--checker all` の判定・網羅度・深さ・対応外の理由、`generate` の `ir`・`rust`・`typescript`・`go`・`moonbit`・`schema`（埋め込んだソースを除く）で一致した。`not open` を `if { open } then false else true` と比べると SAT の反例の深さが1と2に分かれた。式が違うので Alloy への変換も違い、SAT の反例は最短とは限らないため。比較の相手は同じ式になる `bool { not open }` にした。
+
 ## 操作の引数の範囲を集合の式で書く `behavior step(d: -k..k)`（#321）
 
 書きたいモデル: TLA+ の `Step == \E d \in -K..K : u' = Clamp(u + d, 0, Hi)` と `Create == status' \in {"a", "b"}`、Quint の `oneOf(S)` は、操作の中で集合から値を1つ選ぶ。現行構文では `behavior step(d: -k..k)` が `expected a name, got "-"` になる。回避策は型全体の引数 `d: Int` とガード `d in -k..k` で、`dead-code --instances` が範囲の外の整数を到達しない引数として並べる。
