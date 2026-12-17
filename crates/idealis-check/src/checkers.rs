@@ -127,7 +127,7 @@ fn finite_answer(
             diagnostics: vec![Diagnostic::EvaluationError {
                 message: message.clone(),
             }],
-            ..answer(checker, question, Coverage::Complete, Verdict::Error)
+            ..answer(checker, question, Coverage::None, Verdict::Error)
         };
     }
     let (mut verdict, depth) = match outcome {
@@ -201,7 +201,7 @@ impl Checker for Rprob {
                             Ok(analysis) => finite_answer(self.name(), question, analysis.report),
                             Err(error) => Answer {
                                 detail: Some(error.to_string()),
-                                ..answer(self.name(), question, Coverage::Complete, Verdict::Error)
+                                ..answer(self.name(), question, Coverage::None, Verdict::Error)
                             },
                         },
                     )
@@ -210,7 +210,7 @@ impl Checker for Rprob {
         };
         result.unwrap_or_else(|detail| Answer {
             detail: Some(detail),
-            ..answer(self.name(), question, Coverage::Complete, Verdict::Error)
+            ..answer(self.name(), question, Coverage::None, Verdict::Error)
         })
     }
 }
@@ -348,7 +348,7 @@ impl Explicit {
                 Answer {
                     detail: Some(detail),
                     diagnostics,
-                    ..answer(self.name(), question, Coverage::Complete, Verdict::Error)
+                    ..answer(self.name(), question, Coverage::None, Verdict::Error)
                 },
                 0,
             )
@@ -622,7 +622,7 @@ impl Checker for Sat {
         };
         let failed = |detail: String| Answer {
             detail: Some(detail),
-            ..answer(self.name(), question, coverage, Verdict::Error)
+            ..answer(self.name(), question, Coverage::None, Verdict::Error)
         };
         let alloy = match ralloy::Model::parse(&idealis_model::to_alloy(model)) {
             Ok(alloy) => alloy,

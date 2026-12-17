@@ -47,7 +47,9 @@ idealis-check model.model --checker rprob --question Safe --expect holds
 
 Answers are `holds`, `violated`, `reachable`, `unreachable`, `empty`,
 `unknown` (incomplete coverage) or `error`, with the coverage and, for a
-violation or a reachable state, the shortest depth. A bounded `holds` is not
+violation or a reachable state, the shortest depth. An `error` answer
+covers nothing: its coverage is `{"kind":"none"}`, whatever the checker
+declares, as for a `skipped` question. A bounded `holds` is not
 a proof, `empty` is not a pass, and `unknown` is never read as either. The
 command exits 1 when two definite answers disagree.
 `steps` counts transitions from the initial state in every checker. A
