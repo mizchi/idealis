@@ -4,7 +4,7 @@ use serde_json::{Map, Value};
 use std::collections::{BTreeMap, BTreeSet};
 
 pub const MODEL: &str = r####"model Sessions
-sig User
+entity User
 rel admins: set User
 fact { some admins }
 var active: set User

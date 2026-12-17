@@ -1,7 +1,7 @@
 // state-set.ideal with each parameter over its whole sort and the domains
 // written as the last guard conditions, in parameter order (#321).
 model StateDomain
-sig Job
+entity Job
 enum Node = A | B | C
 rel link: Node -> set Node
 var queue: set Job

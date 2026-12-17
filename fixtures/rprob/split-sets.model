@@ -1,5 +1,5 @@
 model SplitSets
-sig Item
+entity Item
 var left: set Item
 var right: set Item
 init { no left no right }

@@ -2263,7 +2263,7 @@ impl Parser {
                         data: kind,
                     });
                 }
-                // `entity` is the older spelling of `sig` (#326).
+                // `sig` is the older spelling of `entity` (#326).
                 "sig" | "entity" => {
                     self.position += 1;
                     let name = self.symbol_name()?;

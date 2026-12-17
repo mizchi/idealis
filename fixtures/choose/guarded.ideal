@@ -1,7 +1,7 @@
 // `choose` where every set is nonempty by the guard (#320): reference,
 // explicit, rprob and SAT all answer, in the same order.
 model Queue
-sig Job { J1, J2 }
+entity Job { J1, J2 }
 var waiting: set Job
 var running: lone Job
 init { waiting = Job, no running }

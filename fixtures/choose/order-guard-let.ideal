@@ -1,6 +1,6 @@
 // As order-update.ideal, with the choose in a guard through a let.
 model OrderGuardLet
-sig N { A, B }
+entity N { A, B }
 var idle: set N
 var got: lone N
 init { idle = A, no got }
