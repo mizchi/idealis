@@ -712,11 +712,14 @@ pub fn add_states(model: &idealis_model::Model, report: &mut Value) -> Result<()
 
 fn add_trace_states(model: &idealis_model::Model, trace: &mut Value) -> Result<(), String> {
     let states = validation::trace_states(model, trace)?;
-    if let Some(last) = states.last()
-        && canonical(last) != canonical(&trace["finalState"])
-    {
+    // Without commands the trace ends in its initial state.
+    let (end, what) = match states.last() {
+        Some(last) => (last, "the replayed state after the last command"),
+        None => (&trace["initial"], "with no commands, the initial state"),
+    };
+    if canonical(end) != canonical(&trace["finalState"]) {
         return Err(format!(
-            "the replayed state after the last command, {last}, is not the trace's finalState {}",
+            "{what}, {end}, is not the trace's finalState {}",
             trace["finalState"]
         ));
     }

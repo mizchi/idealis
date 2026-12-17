@@ -568,3 +568,74 @@ scope Int = 0..3, steps = 2
         }
     }
 }
+
+/// `validate` reads a range sort's values, arguments and relation keys as
+/// integers, as the reference evaluator holds them (#335 review): `0` for
+/// `d`, `-1` for `x`, and the keys `"1"` and `"2"` of `amount`.
+#[test]
+fn validate_reads_range_sorted_values_and_keys() {
+    fn validate(path: &Path, request: &str, flags: &[&str]) -> (Option<i32>, String, String) {
+        let mut child = Command::new(env!("CARGO_BIN_EXE_idealis-check"))
+            .args(["validate", path.to_str().unwrap(), "-"])
+            .args(flags)
+            .stdin(std::process::Stdio::piped())
+            .stdout(std::process::Stdio::piped())
+            .stderr(std::process::Stdio::piped())
+            .spawn()
+            .unwrap();
+        use std::io::Write;
+        child
+            .stdin
+            .take()
+            .unwrap()
+            .write_all(request.as_bytes())
+            .unwrap();
+        let output = child.wait_with_output().unwrap();
+        (
+            output.status.code(),
+            String::from_utf8_lossy(&output.stdout).into_owned(),
+            String::from_utf8_lossy(&output.stderr).into_owned(),
+        )
+    }
+    let delta = write(
+        "validate-delta",
+        "model Steps
+sig Delta = -1..1
+var d: one Delta
+var seen: set Delta
+init { d = 0 and no seen }
+behavior mark(x: Delta) { guard { x < d } update { seen = union(seen, x) } }
+scope Int = -2..2
+",
+    );
+    let (code, stdout, stderr) = validate(
+        &delta,
+        r#"{"config":{},"initial":{"d":0,"seen":[]},"command":{"kind":"mark","x":-1}}"#,
+        &[],
+    );
+    assert_eq!(code, Some(0), "{stderr}");
+    assert_eq!(stdout.trim(), r#"{"state":{"d":0,"seen":[-1]}}"#);
+    // `-2` is in the integer scope, not in `Delta`.
+    let (code, _, stderr) = validate(
+        &delta,
+        r#"{"config":{},"initial":{"d":0,"seen":[]},"command":{"kind":"mark","x":-2}}"#,
+        &[],
+    );
+    assert_eq!(code, Some(2), "{stderr}");
+    assert!(stderr.contains("invalid input"), "{stderr}");
+
+    let billing = write(
+        "validate-billing",
+        &range_model("now < maxMonth", "now + 1"),
+    );
+    let (code, stdout, stderr) = validate(
+        &billing,
+        r#"{"config":{"maxMonth":2,"amount":{"1":1,"2":2}},"initial":{"now":1,"pub":[],"pm":{"1":null,"2":null}},"command":{"kind":"publish","m":1}}"#,
+        &["--config", "two"],
+    );
+    assert_eq!(code, Some(0), "{stderr}");
+    assert_eq!(
+        stdout.trim(),
+        r#"{"state":{"now":1,"pm":{"1":null,"2":null},"pub":[1]}}"#
+    );
+}

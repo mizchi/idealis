@@ -2,7 +2,7 @@
 use super::{canonical, element, relations};
 use idealis_model::bindings::command_argument_key;
 use idealis_model::reference::{BoundCommand, Data, LassoError, Next, Runtime, Snapshot};
-use idealis_model::{INT, Model, Mult, NAT, Shape};
+use idealis_model::{Model, Mult, Shape};
 use serde_json::Value;
 use std::fmt;
 
@@ -135,7 +135,9 @@ impl<'m> Validator<'m> {
 }
 
 fn typed_value(model: &Model, sort: &str, wire: &Value) -> Option<Data> {
-    if matches!(sort, INT | NAT) {
+    // A range sort's atoms are integers too (#271); the runtime keeps them
+    // in their range.
+    if model.is_integer_sort(sort) {
         return wire.as_i64().map(Data::Int);
     }
     if let Some(record) = model.record(sort) {
@@ -192,18 +194,31 @@ fn relation_input(model: &Model, shape: &Shape, wire: &Value) -> Option<Vec<Vec<
                 .map(|atom| vec![atom])
                 .collect(),
         ),
-        Shape::Binary { to, mult, .. } => {
+        Shape::Binary { from, to, mult } => {
             let mut tuples = Vec::new();
             for (key, row) in wire.as_object()? {
+                let key = relation_key(model, from, key)?;
                 tuples.extend(
                     values(model, to, *mult, row)?
                         .into_iter()
-                        .map(|atom| vec![Data::Atom(key.clone()), atom]),
+                        .map(|atom| vec![key.clone(), atom]),
                 );
             }
             Some(tuples)
         }
     }
+}
+
+/// The atom a key of a binary relation names: an integer of an integer or
+/// range sort, written as `key` in `conform` writes it, or an atom.
+fn relation_key(model: &Model, sort: &str, key: &str) -> Option<Data> {
+    if !model.is_integer_sort(sort) {
+        return Some(Data::Atom(key.to_owned()));
+    }
+    key.parse::<i64>()
+        .ok()
+        .filter(|value| value.to_string() == key)
+        .map(Data::Int)
 }
 
 pub struct Session<'v, 'm> {

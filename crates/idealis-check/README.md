@@ -358,8 +358,10 @@ A trace can be empty for an initial-state witness.
 `commands[i]` changed, an empty object for a stuttering `null` edge. The
 commands are replayed from `initial` with the reference evaluator, without
 checking properties, so the last state is `finalState` even when it leaves the
-integer scope or breaks a declaration. A replay that does not end in
-`finalState` is an error. `witness --checker rprob`, `witness-step` and
+integer scope or breaks a declaration. A range sort's values, arguments and
+relation keys are integers, held to the range. A replay that does not end in
+`finalState`, or a trace without commands whose `initial` is not its
+`finalState`, is an error. `witness --checker rprob`, `witness-step` and
 `observation-pair` (each trace of the pair) take the same option.
 
 ```sh

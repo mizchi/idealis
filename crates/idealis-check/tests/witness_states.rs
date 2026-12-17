@@ -234,3 +234,151 @@ fn witness_step_and_observation_pairs_take_the_option() {
         assert_consistent(trace);
     }
 }
+
+/// A range sort's atoms are integers (#271): in a variable, in a command's
+/// argument, and as the keys of a relation the config fills.
+#[test]
+fn range_sorted_values_and_keys_replay() {
+    let path = temp(
+        "delta",
+        "model Steps
+derive top = 1
+sig Delta = -top..top
+var d: one Delta
+var seen: set Delta
+init { d = 0 and no seen }
+behavior up() { update { d = d + 1 } }
+behavior down() { guard { d > -top } update { d = d - 1 } }
+behavior mark(x: Delta) { guard { x < d } update { seen = union(seen, x) } }
+reachable Low { d = -1 }
+reachable Marked { some x: seen | x = -1 }
+scope Int = -2..2
+",
+    );
+    let result = run(&["witness", &path, "Low", "--states"]);
+    assert_eq!(result["trace"]["commands"], json!([{"kind": "down"}]));
+    assert_eq!(result["trace"]["states"], json!([{"d": -1, "seen": []}]));
+    assert_consistent(&result["trace"]);
+    let result = run(&["witness", &path, "Marked", "--states"]);
+    assert_eq!(
+        result["trace"]["commands"],
+        json!([{"kind": "mark", "x": -1}])
+    );
+    assert_eq!(result["trace"]["states"], json!([{"d": 0, "seen": [-1]}]));
+    assert_consistent(&result["trace"]);
+
+    let path = temp(
+        "billing",
+        "model Billing
+rel maxMonth: one Nat
+sig Month = 1..maxMonth
+rel amount: Month -> one Nat
+fact { all m: Month | m.amount = m }
+var now: one Month
+var pub: set Month
+var pm: Month -> lone Month
+init { now = 1, no pub, no pm }
+behavior publish(m: Month) { guard { m = now, m not in pub } update { pub = union(pub, m) } }
+behavior pay(k: Month) { guard { k in pub, no k.pm } update { pm = pm ++ k -> now } }
+behavior advance() { guard { now < maxMonth } update { now = now + 1 } }
+reachable AllPaid { all k: Month | some k.pm }
+config two { maxMonth = 2 }
+scope Int = 0..3, steps = 8
+",
+    );
+    let result = run(&["witness", &path, "AllPaid", "--config", "two", "--states"]);
+    assert_eq!(result["trace"]["config"]["amount"], json!({"1": 1, "2": 2}));
+    assert_eq!(
+        result["trace"]["finalState"]["pm"],
+        json!({"1": 1, "2": 2}),
+        "{result}"
+    );
+    assert_consistent(&result["trace"]);
+}
+
+/// The replay still holds a range sort's atoms to its range: `-2` is in the
+/// integer scope but not in `Delta`, and `3` is not a month of `two`.
+#[test]
+fn an_argument_outside_its_range_sort_is_not_replayed() {
+    let model = idealis_model::parse(
+        "model Steps
+sig Delta = -1..1
+var d: one Delta
+var seen: set Delta
+init { d = 0 and no seen }
+behavior mark(x: Delta) { guard { x < d } update { seen = union(seen, x) } }
+scope Int = -2..2
+",
+    )
+    .unwrap();
+    let mut report = json!({"trace": {
+        "config": {},
+        "initial": {"d": 0, "seen": []},
+        "commands": [{"kind": "mark", "x": -2}],
+        "finalState": {"d": 0, "seen": [-2]},
+    }});
+    let error = idealis_check::conform::add_states(&model, &mut report).unwrap_err();
+    assert!(
+        error.contains("step 1") && error.contains("invalid input"),
+        "{error}"
+    );
+
+    // A key outside the range a config pins.
+    let model = idealis_model::parse(
+        "model Billing
+rel maxMonth: one Nat
+sig Month = 1..maxMonth
+rel amount: Month -> one Nat
+var now: one Month
+init { now = 1 }
+behavior advance() { guard { now < maxMonth } update { now = now + 1 } }
+config two { maxMonth = 2 }
+scope Int = 0..3
+",
+    )
+    .unwrap()
+    .configured("two")
+    .unwrap();
+    let trace = |amount: Value| {
+        json!({"trace": {
+            "config": {"maxMonth": 2, "amount": amount},
+            "initial": {"now": 1},
+            "commands": [{"kind": "advance"}],
+            "finalState": {"now": 2},
+        }})
+    };
+    let mut report = trace(json!({"1": 0, "2": 0}));
+    idealis_check::conform::add_states(&model, &mut report).unwrap();
+    assert_eq!(report["trace"]["states"], json!([{"now": 2}]));
+    for amount in [json!({"1": 0, "2": 0, "3": 0}), json!({"1": 0, "02": 0})] {
+        let mut report = trace(amount.clone());
+        let error = idealis_check::conform::add_states(&model, &mut report).unwrap_err();
+        assert!(error.contains("step 0"), "{amount}: {error}");
+    }
+}
+
+/// With no commands the trace ends where it starts, so its `finalState`
+/// must be its initial state.
+#[test]
+fn a_trace_without_commands_ends_in_its_initial_state() {
+    let model = idealis_model::parse(STEPS).unwrap();
+    let initial = json!({"phase": "Idle", "n": 0, "log": []});
+    let mut report = json!({"trace": {
+        "config": {},
+        "initial": initial,
+        "commands": [],
+        "finalState": {"phase": "Busy", "n": 0, "log": []},
+    }});
+    let error = idealis_check::conform::add_states(&model, &mut report).unwrap_err();
+    assert!(error.contains("finalState"), "{error}");
+
+    let mut report = json!({"trace": {
+        "config": {},
+        "initial": initial,
+        "commands": [],
+        "finalState": {"log": [], "n": 0, "phase": "Idle"},
+    }});
+    idealis_check::conform::add_states(&model, &mut report).unwrap();
+    assert_eq!(report["trace"]["states"], json!([]));
+    assert_eq!(report["trace"]["changes"], json!([]));
+}
