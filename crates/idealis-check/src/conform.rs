@@ -93,6 +93,21 @@ pub struct Report {
     pub detail: Option<String>,
 }
 
+impl Report {
+    /// A check that could not start: nothing was compared (#315).
+    pub fn error(detail: impl Into<String>) -> Self {
+        Self {
+            status: Status::Error,
+            configurations: 0,
+            states: 0,
+            transitions: 0,
+            calls: 0,
+            failure: None,
+            detail: Some(detail.into()),
+        }
+    }
+}
+
 /// A value of the model in the JSON form.
 fn element(data: &Data) -> Value {
     match data {

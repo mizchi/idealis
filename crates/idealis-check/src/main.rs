@@ -499,6 +499,9 @@ fn main() {
             println!("{}", serde_json::to_string_pretty(&report).expect("JSON"));
             return;
         }
+        // The model before its config, for Rust bindings that serve every
+        // config with the same types (#315).
+        let mut configurable = None;
         let (model, source) = if public {
             let (mut model, exports) = idealis_check::project::load_public_binding_source(path)
                 .unwrap_or_else(|error| fail(&error));
@@ -511,10 +514,17 @@ fn main() {
         } else {
             let (model, source) = idealis_check::project::load_configurable_model_source(path)
                 .unwrap_or_else(|error| fail(&error));
-            (
-                select_config(path, model, config).into_model(),
-                Some(source),
-            )
+            if target == "rust" {
+                configurable = Some(model.clone().into_model());
+            }
+            let model = if target == "rust" && config.is_none() {
+                // `rust_configs` decides whether every config has the same
+                // types; the declarations checked below are in all of them.
+                model.into_model()
+            } else {
+                select_config(path, model, config).into_model()
+            };
+            (model, Some(source))
         };
         if let Some(range) = model.ranges.first()
             && matches!(
@@ -528,9 +538,10 @@ fn main() {
             ));
         }
         let text = match target.as_str() {
-            "rust" => match (source.as_deref(), config) {
-                (Some(source), Some(config)) => {
-                    idealis_model::bindings::rust_configured(&model, source, config)
+            "rust" => match (source.as_deref(), configurable.as_ref()) {
+                (Some(source), Some(configurable)) => {
+                    idealis_model::bindings::rust_configs(configurable, source, config)
+                        .unwrap_or_else(|error| fail(&format!("{path}: {error}")))
                 }
                 (Some(source), None) => idealis_model::bindings::rust(&model, source),
                 (None, _) => idealis_model::bindings::rust_api(&model),

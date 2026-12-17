@@ -236,6 +236,14 @@ require `--config` for a model with configs. `generate ir --config NAME`
 writes the config as a model without configs; the IR has no configs and
 keeps the config's expected verdicts in `expectations`. `generate … rust --config NAME`
 embeds the whole source, and its `conformance()` checks the selected config.
+The generated types also serve every other config whose scope gives the sigs
+the same atoms: `CONFIGS` lists them, and `conformance_in(config, budget)`
+checks any of them, so a test can run a normal config and a broken variant
+from one file. A config outside `CONFIGS` gives a report with status `error`,
+not a match. `generate … rust` without `--config` works when every config has
+the same types, and then has `conformance_in` but no `conformance()`; when
+the atoms differ, as for `scope Handler = 2` and `= 3`, it fails and asks for
+`--config` (#315).
 `generate` does not take `--config` with `--public`, `branch-map`,
 `source-view` or `dictionary`; those targets, like the other commands, refuse
 a model with configs.
