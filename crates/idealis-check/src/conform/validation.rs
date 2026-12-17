@@ -353,6 +353,49 @@ impl<'m> Session<'_, 'm> {
     }
 }
 
+/// The state after each command of a witness's trace (#314), replayed from
+/// its `initial` state in its `config`. A `null` command is a stuttering
+/// edge of a lasso and changes nothing. Unlike `validate`, the replay checks
+/// no property, since a witness ends where one fails; only its last command
+/// may leave the integer scope or break a declaration.
+pub(super) fn trace_states(model: &Model, trace: &Value) -> Result<Vec<Value>, String> {
+    let validator = Validator::new(model)?;
+    let mut session = validator
+        .start_path(&trace["config"], &trace["initial"])
+        .map_err(|error| format!("step 0: {error}"))?;
+    let commands = trace["commands"]
+        .as_array()
+        .ok_or("the trace has no commands")?;
+    let mut states = Vec::with_capacity(commands.len());
+    for (index, input) in commands.iter().enumerate() {
+        let step = index + 1;
+        if !input.is_null() {
+            let (action, command) = session
+                .bind_command(input)
+                .map_err(|error| format!("step {step}: {error}"))?;
+            let runtime = &validator.runtime;
+            let next = runtime.execute(&session.configuration, &session.state, &command);
+            if let Some(message) = runtime.evaluation_error() {
+                return Err(format!("step {step}: {action}: {message}"));
+            }
+            let last = step == commands.len();
+            session.state = match next {
+                None => return Err(format!("step {step}: guard is false: {action}")),
+                Some(Next::State(state)) => state,
+                Some(Next::Outside(state) | Next::Broken(state)) if last => state,
+                Some(Next::Outside(_)) => {
+                    return Err(format!("step {step}: {action} leaves Scope"));
+                }
+                Some(Next::Broken(_)) => {
+                    return Err(format!("step {step}: {action} violates Declarations"));
+                }
+            };
+        }
+        states.push(session.snapshot());
+    }
+    Ok(states)
+}
+
 /// Replay a finite path as evidence about one property.
 pub(super) fn verify_witness(
     mut model: Model,

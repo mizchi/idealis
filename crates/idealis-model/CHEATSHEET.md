@@ -17,7 +17,7 @@
 | 完了前に実行できる操作が尽きるか調べる       | `idealis-check deadlock model.ideal --unless 完了条件`。完了条件は `reachable` の名前。[ロックの例](../idealis-check/README.md#find-a-state-with-no-enabled-operation)                          |
 | 完了前の停止を構成ごとに検査する             | モデルに `deadlock 名前 unless { 完了条件 }` を書く。[停止の性質](#停止の性質)                                                                                                                  |
 | 待機確認はできるが状態が進まないか調べる     | `idealis-check deadlock model.ideal --unless 完了条件 --ignore-stutter`。[再利用バリア](../../examples/model-patterns/worker-barrier/reuse.ideal)                                               |
-| 違反や到達の操作列を取り出す                 | `idealis-check witness model.ideal 名前`                                                                                                                                                        |
+| 違反や到達の操作列を取り出す                 | `idealis-check witness model.ideal 名前`。`--states` で各手の後の状態と変わった変数を加える                                                                                                     |
 | 前後条件を満たす操作までの経路を探す         | `idealis-check witness-step model.ideal 操作名 '前後条件'`。[記述例](../idealis-check/README.md#find-a-step-satisfying-a-predicate)                                                             |
 | 更新の各分岐に到達する経路を調べる           | `idealis-check branches model.ideal 操作名`。ソースか、分岐マップ付きの IR を使う。[応答の見方](../idealis-check/README.md#find-paths-through-conditional-updates)                              |
 | 操作を実行する前にモデル上の合法性を調べる   | `idealis-check validate model.ideal input.json`。[入力形式](../idealis-check/README.md#validate-before-running-a-command)                                                                       |

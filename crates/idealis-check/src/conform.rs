@@ -692,6 +692,55 @@ fn witness_payload(
     response
 }
 
+/// Adds the state after each command to every trace of a witness report
+/// (#314): `states[i]` after `commands[i]`, and `changes[i]`, the variables
+/// whose value `commands[i]` changed. The commands are replayed, and a
+/// trace whose replay does not end in its `finalState` is an error rather
+/// than a list of states it does not have. A report without a trace is
+/// left as it is.
+pub fn add_states(model: &idealis_model::Model, report: &mut Value) -> Result<(), String> {
+    if let Some(trace) = report.get_mut("trace").filter(|trace| trace.is_object()) {
+        add_trace_states(model, trace)?;
+    }
+    if let Some(Value::Array(pair)) = report.get_mut("pair") {
+        for trace in pair {
+            add_trace_states(model, trace)?;
+        }
+    }
+    Ok(())
+}
+
+fn add_trace_states(model: &idealis_model::Model, trace: &mut Value) -> Result<(), String> {
+    let states = validation::trace_states(model, trace)?;
+    if let Some(last) = states.last()
+        && canonical(last) != canonical(&trace["finalState"])
+    {
+        return Err(format!(
+            "the replayed state after the last command, {last}, is not the trace's finalState {}",
+            trace["finalState"]
+        ));
+    }
+    let mut before = canonical(&trace["initial"]);
+    let changes = states
+        .iter()
+        .map(|state| {
+            let after = canonical(state);
+            let changed = state
+                .as_object()
+                .into_iter()
+                .flatten()
+                .filter(|(name, _)| before.get(name.as_str()) != after.get(name.as_str()))
+                .map(|(name, value)| (name.clone(), value.clone()))
+                .collect();
+            before = after;
+            Value::Object(changed)
+        })
+        .collect();
+    trace["states"] = Value::Array(states);
+    trace["changes"] = Value::Array(changes);
+    Ok(())
+}
+
 fn encode_witness(model: &idealis_model::Model, trace: idealis_model::reference::Witness) -> Value {
     let mut encoded = serde_json::json!({
         "config": relations(model, trace.config),

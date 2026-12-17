@@ -353,6 +353,19 @@ A violated transition includes the offending operation. The validator will
 reject an operation that violates the model when replaying that final step.
 A trace can be empty for an initial-state witness.
 
+`--states` adds two lists to the trace (#314). `states[i]` is the state after
+`commands[i]`, and `changes[i]` holds only the variables whose value
+`commands[i]` changed, an empty object for a stuttering `null` edge. The
+commands are replayed from `initial` with the reference evaluator, without
+checking properties, so the last state is `finalState` even when it leaves the
+integer scope or breaks a declaration. A replay that does not end in
+`finalState` is an error. `witness --checker rprob`, `witness-step` and
+`observation-pair` (each trace of the pair) take the same option.
+
+```sh
+idealis-check witness examples/model-patterns/outbox/delivery.ideal StoppedAfterSend --states
+```
+
 The reference evaluator stores paths only for this subcommand. It returns a
 shortest witness when `complete` is true. The finite witness search narrows
 configuration and initial-state candidates using unconditional equalities
