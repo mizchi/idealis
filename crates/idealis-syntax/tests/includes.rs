@@ -199,12 +199,58 @@ fairness weak read",
         message.contains("fairness refers to read, which traceRead includes"),
         "{message}"
     );
-    let message = error(
-        "behavior traceRead(h: Handler) includes read(h) {}
+}
+
+/// `transition … on a` judges every step that includes `a` (#311): the
+/// included behavior is not a step, but its effect is part of those steps.
+#[test]
+fn a_transition_on_an_included_behavior_judges_the_steps_that_include_it() {
+    let model = parse(&model(
+        "behavior traceRead(h: Handler) includes read(h) { update { ti = ti + 1 } }
+behavior other(m: Mode) includes switch(m) {}
+transition Grows on read { after(count) > count and h in after(reads) }",
+    ));
+    assert_eq!(model.transitions[0].actions, ["traceRead"]);
+}
+
+#[test]
+fn a_transition_follows_nested_includes_and_alternatives() {
+    let nested = parse(&model(
+        "behavior inner(h: Handler) includes read(h) {}
+behavior outer(h: Handler) includes inner(h) {}
+transition Grows on read { h in after(reads) }",
+    ));
+    assert_eq!(nested.transitions[0].actions, ["outer"]);
+    let split = parse(&model(&format!(
+        "{ALTERNATIVES}\ntransition Grows on read {{ after(count) > count }}"
+    )));
+    assert_eq!(split.transitions[0].actions, ["t_read"]);
+}
+
+#[test]
+fn a_transition_reads_a_parameter_only_where_the_step_passes_it_under_its_name() {
+    // The transition does not read h, so the argument's name does not matter.
+    let model = parse(&model(
+        "behavior traceRead(g: Handler) includes read(g) {}
 transition Grows on read { after(count) > count }",
+    ));
+    assert_eq!(model.transitions[0].actions, ["traceRead"]);
+    let message = error(
+        "behavior traceRead(g: Handler) includes read(g) {}
+transition Grows on read { h in after(reads) }",
     );
     assert!(
-        message.contains("transition Grows refers to read, which traceRead includes"),
+        message.contains(
+            "transition Grows reads h, a parameter of read, which traceRead does not pass as its own parameter h"
+        ),
+        "{message}"
+    );
+    let message = error(
+        "behavior traceRead(h: Handler) includes read(A) {}
+transition Grows on read { h in after(reads) }",
+    );
+    assert!(
+        message.contains("which traceRead does not pass"),
         "{message}"
     );
 }

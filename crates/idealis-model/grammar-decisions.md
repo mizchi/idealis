@@ -19,6 +19,23 @@
 
 確認した結果: 変更前は [回帰試験](../idealis-check/tests/primed_includes.rs) が `before, after and prime are only allowed in a transition property` の型エラーで失敗した。変更後は、`m.phase'` で書いた版と部品の条件を根に書き写した版が、参照評価器・explicit・rprob の判定・網羅・深さと SAT の `unsupported` の理由で一致した。`Reached` は `PhaseTwo` と同じ深さ2で `reachable`、`reached = true iff m.phase = 2` は3つの検査器で `holds`。`coverage` は根の `if` と部品の2つの `if` を1回ずつ報告した。[構文の試験](../idealis-syntax/tests/includes.rs) で、手で書き下したモデルとの一致、代入しない変数と取り込みのない操作の `x'` の誤り、`update` の `after(…)` の誤りを確かめた。[`x'` の版](../../fixtures/includes/primed/root.ideal) · [書き写した版](../../fixtures/includes/primed/by-hand.ideal)
 
+## 部品の `transition` を、その操作を取り込む根の手で検査する（#311）
+
+書きたいモデル: 部品 `Counter` が自分の操作の性質 `transition Grows on inc { after(n) = before(n) + 1 }` を持ち、根のモデルが `instance c = Counter steps none` と `behavior tick() includes c.inc() { update { ticks = ticks + 1 } }` で環境の記録を足す。現行では `transition c.Grows refers to c.inc, which tick includes; an included behavior is not a step` の型エラーになり、部品の性質は部品だけの根のモデルでしか検査できなかった。
+
+この誤りは #247 の「取り込まれた操作は単独の手ではない」から決めた規則で、`transition … on` が判定する手がなくなるためだった。取り込む手には取り込まれた操作の更新がそのまま含まれるので、その手で判定すれば性質の意味は保たれる。
+
+判断: `transition P on a` の `a` が取り込まれた操作なら、`a` を直接または別の操作を通して取り込む最終的な手のすべてで判定する。選択肢に分かれた操作は、`a` を取り込む選択肢の手だけが対象になる（`on read` は `t_read` だけ）。
+
+- 性質の本体は操作の引数を同じ名前で読む。取り込む手がその引数を自分の同じ名前の引数としてそのまま渡すときだけ受け付け、それ以外は `transition Grows reads h, a parameter of read, which traceRead does not pass as its own parameter h` の型エラーにした。実引数の式に置き換えると、式が状態を読む場合に `after(…)` の中で後の状態を読んでしまい、取り込みの実引数が前の状態を読む規則と食い違うため。性質が引数を読まなければ、実引数は何でもよい。入れ子の取り込みでは各段の実引数を合成して判定する。
+- 引数の名前がほかの名前を隠すことは言語全体で禁じている（`shadows another name`）ので、性質が読む状態の名前を取り込む手の引数が隠すことはない。
+- どの手からも取り込まれない操作（`steps none` で取り込まれないもの）への `transition … on` は、従来どおり `which is not a step; it runs only through includes` の誤り。判定する手がなく、性質が検査されないまま `holds` になるため。
+- `fairness` は対象外で、取り込まれた操作の名前は従来どおり誤り。取り込む手の公平性は取り込まれた操作の公平性と意味が違うため。
+
+検査済みモデルには `transition` の対象の手の名前だけが残り、検査器と IR は変更なしで答える。
+
+確認した結果: 変更前は [回帰試験](../idealis-check/tests/component_transitions.rs) が Issue と同じ型エラーで失敗した。変更後は、部品の中の `on c.add` の性質と、同じ性質を根で `on tick` に書いた版が、参照評価器・explicit・rprob の判定・網羅・深さと SAT の `unsupported` の理由（整数）で一致した。成立する `Adds` は3つの検査器で `holds`（complete）、`+ k + k` の `Doubles` は深さ1で `violated`。[構文の試験](../idealis-syntax/tests/includes.rs) で、入れ子と選択肢での対象の手、引数を別名で渡す手とメンバーを渡す手の誤り、引数を読まない性質での受け付けを確かめた。[部品の版](../../fixtures/includes/transition/component.ideal) · [手で書いた版](../../fixtures/includes/transition/by-hand.ideal)
+
 ## 順序の比較の連鎖（#323）
 
 書きたいモデル: TLA+ の `x \in 0..N` を範囲で書く代わりに、`guard { 0 <= n < 3 }` や `data Level = Int where { 0 <= value <= 2 }` と書く。現行構文では、条件の比較は1つの条件に1回だけで `expected a name, got "<"`、`where` は `expected ,, got "<="` になり、`0 <= n and n < 3`・`0 <= value, value <= 2` と書く必要があった（#323 の「1つの条件に比較は1回」）。
@@ -283,7 +300,7 @@ issue が決めていなかったことの判断:
 この判断の上で決めたこと:
 
 - 部品の操作は `includes fc.read(h)` と書く。構成の根で `fc.head` を `fc_head` に置き換える既存の規則で `fc_read` になり、結合したモデルでは1つのモデルの `includes` と同じに扱う。`fc_read` という内部名は書かせない。部品の状態を読む書き方（`fc.head`）とそろうため。
-- 取り込まれた操作は、単独の操作ではなくなる。TLA+ のトレース仕様では `Next` にトレースの操作だけを並べ、`Read` は単独の手にならない。部品の操作が単独の手に残ると、トレースに関係なく `fc_read` を実行できてしまい、トレースが止まる状態（TLA+ の deadlock）を検出できない。単独の手も残したいときは、本体の空の別名 `behavior again(h: Handler) includes read(h) {}` を足す。`fairness`・`transition … on read` で取り込まれた操作の名前を使うとエラーにする。部品で `export` した操作は公開の対象から外す（基の部品を書き換えずにトレースのモデルを作れるように、エラーにはしない）。
+- 取り込まれた操作は、単独の操作ではなくなる。TLA+ のトレース仕様では `Next` にトレースの操作だけを並べ、`Read` は単独の手にならない。部品の操作が単独の手に残ると、トレースに関係なく `fc_read` を実行できてしまい、トレースが止まる状態（TLA+ の deadlock）を検出できない。単独の手も残したいときは、本体の空の別名 `behavior again(h: Handler) includes read(h) {}` を足す。`fairness`・`transition … on read` で取り込まれた操作の名前を使うとエラーにする（`transition` は #311 で、取り込む手で判定するよう変えた）。部品で `export` した操作は公開の対象から外す（基の部品を書き換えずにトレースのモデルを作れるように、エラーにはしない）。
 - 複数の `includes` を許す（`includes read(h), switch(m)`）。TLA+ の `A /\ B` と同じく連言は順序によらず、代入の重複は `assigned twice` で止まる。ガードと更新は書いた順、自分の分は最後に並べる。取り込んだ操作がさらに `includes` を持ってもよく、循環は `includes itself` のエラー。
 - 実引数は、取り込む側の引数の名前か、仮引数の型の `enum` のメンバーに限る。引数は原子1つなので、名前の置き換えで意味が変わらない。任意の式を許すと、`one` でない式を原子として扱う意味を決める必要がある。式で決まる値は、引数を足してガードで `h = 式` と書けば同じ意味になる。引数の型は仮引数の型か、その部分型（和の型の構成要素）でなければならない。この制限は #275 で外し、値1つの式を許した（次の節）。
 - 展開は型検査の後に行う。`let` の束縛と、複数の `enum` が共有するメンバーの内部名を解決した後の式に、実引数を代入する。取り込まれた操作が量化などで束縛する名前が、取り込む側の引数の名前と同じ場合はエラーにする（`read binds x, a parameter of t; rename one`）。1つの操作の中で同じ名前を二度束縛すると TLA+ の変換が不正になるため。

@@ -14,6 +14,10 @@
 //! checked model has no includes left, so every checker and the JSON IR see
 //! ordinary behaviors.
 //!
+//! `transition … on a` for an included `a` judges the steps that include
+//! it (#311), provided each passes the parameters the property reads under
+//! their own names.
+//!
 //! `not step a, b`, the lowered form of `instance fc = C steps …` (issue
 //! #270), removes behaviors from the steps the same way without an including
 //! behavior: they run only through `includes`.
@@ -36,11 +40,19 @@ pub(super) struct Expansion {
 
 type Failure = (Error, Option<usize>);
 
+/// An included behavior and the arguments it receives, in terms of the
+/// parameters of the behavior that includes it.
+type Inclusion = (String, BTreeMap<String, Expr>);
+
 #[derive(Clone)]
 struct Expanded {
     action: Action,
     writers: BTreeMap<String, String>,
     branches: Vec<UpdateBranch>,
+    /// Every behavior this one includes, directly or through another, with
+    /// the arguments it receives in terms of this behavior's parameters
+    /// (#311): one entry per include.
+    contains: Vec<Inclusion>,
 }
 
 struct Expander<'a> {
@@ -112,11 +124,19 @@ pub(super) fn expand(
     let mut done = expander.done;
     let mut split = expander.split;
     let mut actions = Vec::new();
-    let keep = |expanded: Expanded,
-                actions: &mut Vec<Action>,
-                expansion: &mut Expansion,
-                update_branches: &mut BTreeMap<String, Vec<UpdateBranch>>| {
+    // The steps that include each behavior, with the arguments it gets.
+    let mut includers: BTreeMap<String, Vec<Inclusion>> = BTreeMap::new();
+    let mut keep = |expanded: Expanded,
+                    actions: &mut Vec<Action>,
+                    expansion: &mut Expansion,
+                    update_branches: &mut BTreeMap<String, Vec<UpdateBranch>>| {
         let name = expanded.action.name.clone();
+        for (behavior, arguments) in expanded.contains {
+            includers
+                .entry(behavior)
+                .or_default()
+                .push((name.clone(), arguments));
+        }
         if expanded.branches.is_empty() {
             update_branches.remove(&name);
         } else {
@@ -217,14 +237,56 @@ pub(super) fn expand(
             return Err(not_a_step("fairness", name));
         }
     }
-    for check in &model.transitions {
-        if let Some(name) = check
+    // `transition … on a` for an included `a` judges the steps that include
+    // it (#311). A step that includes nothing named stays an error: the
+    // property would judge no step and hold without being checked.
+    for check in &mut model.transitions {
+        if !check
             .actions
             .iter()
-            .find(|name| expansion.included.contains(*name))
+            .any(|name| expansion.included.contains(name))
         {
-            return Err(not_a_step(&format!("transition {}", check.name), name));
+            continue;
         }
+        let read = super::operators::Names::of_formula(&check.formula).free;
+        let mut actions = Vec::new();
+        for name in &check.actions {
+            if !expansion.included.contains(name) {
+                actions.push(name.clone());
+                continue;
+            }
+            let Some(steps) = includers.get(name) else {
+                return Err(not_a_step(&format!("transition {}", check.name), name));
+            };
+            let params = &snapshot
+                .actions
+                .iter()
+                .find(|action| action.name == *name)
+                .expect("an included behavior is declared")
+                .params;
+            for (step, arguments) in steps {
+                let own = &actions_by_name(&model.actions, step).params;
+                // The formula reads a parameter by its name, so the step
+                // must hold the same value under that name.
+                for (param, _) in params.iter().filter(|(param, _)| read.contains(param)) {
+                    let passed = matches!(arguments.get(param), Some(Expr::Name(argument)) if argument == param)
+                        && own.iter().any(|(other, _)| other == param);
+                    if !passed {
+                        return Err((
+                            Error::kind(format!(
+                                "transition {} reads {param}, a parameter of {name}, which {step} does not pass as its own parameter {param}",
+                                check.name
+                            )),
+                            declared.get(step).copied(),
+                        ));
+                    }
+                }
+                actions.push(step.clone());
+            }
+        }
+        let mut seen = BTreeSet::new();
+        actions.retain(|name| seen.insert(name.clone()));
+        check.actions = actions;
     }
     // The behavior's name stands for the disjunction of its alternatives:
     // `weak t` is `weak (t_a | t_b)`, and `transition … on t` is on each.
@@ -297,6 +359,7 @@ impl Expander<'_> {
             },
             writers: BTreeMap::new(),
             branches: Vec::new(),
+            contains: Vec::new(),
         };
         for include in self.includes.get(name).into_iter().flatten() {
             self.include(name, include, &mut shared)?;
@@ -509,6 +572,20 @@ impl Expander<'_> {
             into.writers.insert(var.clone(), writer);
         }
         into.branches.extend(included.branches.iter().cloned());
+        let compose = Rename {
+            substitution: &substitution,
+            reserved: &BTreeMap::new(),
+            after: None,
+        };
+        let mut contains = vec![(target.to_owned(), substitution.clone())];
+        for (behavior, arguments) in &included.contains {
+            let mut arguments = arguments.clone();
+            for argument in arguments.values_mut() {
+                compose.expr(argument).map_err(bound)?;
+            }
+            contains.push((behavior.clone(), arguments));
+        }
+        into.contains.extend(contains);
         Ok(())
     }
 }
@@ -680,4 +757,11 @@ pub(super) fn reject_primes(model: &Model) -> Result<(), (Error, String)> {
         }
     }
     Ok(())
+}
+
+fn actions_by_name<'a>(actions: &'a [Action], name: &str) -> &'a Action {
+    actions
+        .iter()
+        .find(|action| action.name == name)
+        .expect("a step that includes a behavior is kept")
 }
