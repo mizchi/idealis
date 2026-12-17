@@ -1,0 +1,15 @@
+// One model, two configs that differ only in a `rel` value (#315). The
+// generated Rust bindings serve both configs: `CONFIGS` lists them and
+// `conformance_in` checks an implementation against either one.
+model Limit
+rel limit: one Nat
+var n: one Nat
+init { n = 0 }
+behavior inc() {
+  guard { n < limit }
+  update { n = n + 1 }
+}
+invariant WithinLimit { n <= limit }
+config small { limit = 1 }
+config large { limit = 2 }
+scope Int = 0..3

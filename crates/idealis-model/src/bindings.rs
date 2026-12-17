@@ -427,17 +427,29 @@ fn rust_ident(name: &str) -> std::borrow::Cow<'_, str> {
     }
 }
 
-fn rust_type(sort: &str) -> String {
+/// The Rust type of a sort the model declares: `rust_ident`, but when the
+/// bindings have the config API (#315), a sort named like one of its items
+/// is renamed. A sig's type is a tuple struct, a value too, which would
+/// collide with `CONFIGS` and `conformance_in`. Bindings without the API
+/// keep the name, and the atoms keep their names in JSON.
+fn rust_sort(name: &str, config_api: bool) -> std::borrow::Cow<'_, str> {
+    if config_api && matches!(name, "CONFIGS" | "conformance_in") {
+        return format!("__idealis_{name}").into();
+    }
+    rust_ident(name)
+}
+
+fn rust_type(sort: &str, config_api: bool) -> String {
     match sort {
         INT => "i64".into(),
         NAT => "u64".into(),
         BOOL => "bool".into(),
-        other => rust_ident(other).into_owned(),
+        other => rust_sort(other, config_api).into_owned(),
     }
 }
 
-fn rust_held(sort: &str, mult: Mult) -> String {
-    let element = rust_type(sort);
+fn rust_held(sort: &str, mult: Mult, config_api: bool) -> String {
+    let element = rust_type(sort, config_api);
     match mult {
         Mult::Set | Mult::Some => format!("BTreeSet<{element}>"),
         Mult::Lone => format!("Option<{element}>"),
@@ -445,16 +457,16 @@ fn rust_held(sort: &str, mult: Mult) -> String {
     }
 }
 
-fn rust_relation(shape: &Shape) -> String {
+fn rust_relation(shape: &Shape, config_api: bool) -> String {
     match shape {
-        Shape::Unary { sig, mult } => rust_held(sig, *mult),
+        Shape::Unary { sig, mult } => rust_held(sig, *mult, config_api),
         // `lone`: a missing key holds no value.
         Shape::Binary { from, to, mult } => {
             let value = match mult {
-                Mult::Lone | Mult::One => rust_type(to),
-                Mult::Set | Mult::Some => format!("BTreeSet<{}>", rust_type(to)),
+                Mult::Lone | Mult::One => rust_type(to, config_api),
+                Mult::Set | Mult::Some => format!("BTreeSet<{}>", rust_type(to, config_api)),
             };
-            format!("BTreeMap<{}, {value}>", rust_type(from))
+            format!("BTreeMap<{}, {value}>", rust_type(from, config_api))
         }
     }
 }
@@ -464,23 +476,88 @@ fn rust_relation(shape: &Shape) -> String {
 /// conformance check against the reference semantics through idealis-check.
 /// `source` is the model's text, embedded for the conformance check.
 pub fn rust(model: &Model, source: &str) -> String {
-    rust_module(model, Some(source), None)
+    rust_module(model, Some(source), None, &[])
 }
 
 /// Rust bindings for one check configuration of a model (plan 0166). The
 /// embedded source keeps every config; the generated `conformance()` lowers
-/// it to `config`, as `model` was lowered.
+/// it to `config`, as `model` was lowered, and `conformance_in` checks
+/// `config` alone. [`rust_configs`] also lists the other configs that the
+/// same types serve.
 pub fn rust_configured(model: &Model, source: &str, config: &str) -> String {
-    rust_module(model, Some(source), Some(config))
+    rust_module(model, Some(source), Some(config), &[config])
+}
+
+/// Rust bindings for a model with configs (#315), from the model before
+/// any config is applied. A config's scope decides the atoms of its sigs,
+/// so the types differ between configs that size a sig differently. The
+/// bindings serve every config whose types are those of `default`, and
+/// `CONFIGS` lists them for `conformance_in`; `conformance()` checks
+/// `default`. Without `default`, every config must have the same types, and
+/// there is no `conformance()`. A model without configs gives [`rust`].
+pub fn rust_configs(model: &Model, source: &str, default: Option<&str>) -> Result<String, String> {
+    let names: Vec<&str> = model.config_names().collect();
+    if names.is_empty() {
+        return match default {
+            None => Ok(rust(model, source)),
+            Some(name) => Err(format!(
+                "no config {name}; model {} has no configs",
+                model.name
+            )),
+        };
+    }
+    let configured: Vec<(&str, Model)> = names
+        .iter()
+        .map(|name| (*name, model.configured(name).expect("a declared config")))
+        .collect();
+    let types = |model: &Model| rust_module(model, None, None, &[]);
+    let base = match default {
+        Some(name) => configured
+            .iter()
+            .find(|(config, _)| *config == name)
+            .ok_or_else(|| {
+                format!(
+                    "no config {name}; model {} has configs {}",
+                    model.name,
+                    names.join(", ")
+                )
+            })?,
+        None => &configured[0],
+    };
+    let shape = types(&base.1);
+    let (serving, other): (Vec<_>, Vec<_>) = configured
+        .iter()
+        .partition(|(_, configured)| types(configured) == shape);
+    if default.is_none() && !other.is_empty() {
+        let other: Vec<&str> = other.iter().map(|(config, _)| *config).collect();
+        return Err(format!(
+            "model {} has configs {}; the types of {} differ from those of {}; choose one with --config NAME",
+            model.name,
+            names.join(", "),
+            other.join(", "),
+            base.0
+        ));
+    }
+    let serving: Vec<&str> = serving.iter().map(|(config, _)| *config).collect();
+    Ok(rust_module(&base.1, Some(source), default, &serving))
 }
 
 /// Rust API bindings for the supplied action surface, without a full-model driver.
 pub fn rust_api(model: &Model) -> String {
-    rust_module(model, None, None)
+    rust_module(model, None, None, &[])
 }
 
-fn rust_module(model: &Model, source: Option<&str>, config: Option<&str>) -> String {
+/// `configs` names the configs the bindings serve, `config` the one
+/// `conformance()` checks; a model without configs has neither.
+fn rust_module(
+    model: &Model,
+    source: Option<&str>,
+    config: Option<&str>,
+    configs: &[&str],
+) -> String {
     let model = &*presented(model);
+    // `rust_driver` adds `CONFIGS` and `conformance_in` (#315).
+    let config_api = source.is_some() && !configs.is_empty();
     let mut out = format!(
         "//! Generated by idealis-model from the model {} (plan 0102). Do not edit.\n\
          #![allow(dead_code, unused_imports, unused_mut, unused_variables, non_snake_case, non_camel_case_types, clippy::all)]\n\
@@ -518,7 +595,7 @@ fn rust_module(model: &Model, source: Option<&str>, config: Option<&str>) -> Str
             }
         }
         let size = model.scope.sizes[sig];
-        let ident = rust_ident(sig);
+        let ident = rust_sort(sig, config_api);
         let all: Vec<String> = (0..size).map(|index| format!("{ident}({index})")).collect();
         // A sig with named members names its atoms from a table (#276);
         // the others keep the positional codec.
@@ -548,7 +625,7 @@ fn rust_module(model: &Model, source: Option<&str>, config: Option<&str>) -> Str
         if name == BOOL {
             continue;
         }
-        let ident = rust_ident(name);
+        let ident = rust_sort(name, config_api);
         let variants: Vec<String> = members
             .iter()
             .map(|m| format!("{ident}::{}", rust_ident(m)))
@@ -575,31 +652,36 @@ fn rust_module(model: &Model, source: Option<&str>, config: Option<&str>) -> Str
         ));
     }
     for (name, children) in &model.sums {
-        let ident = rust_ident(name);
+        let ident = rust_sort(name, config_api);
         let variants: Vec<String> = children
             .iter()
             .map(|c| {
-                let child = rust_ident(c);
+                let child = rust_sort(c, config_api);
                 format!("{child}({child})")
             })
             .collect();
         let to: Vec<String> = children
             .iter()
-            .map(|c| format!("        {ident}::{}(x) => to_{c}(x),", rust_ident(c)))
+            .map(|c| {
+                format!(
+                    "        {ident}::{}(x) => to_{c}(x),",
+                    rust_sort(c, config_api)
+                )
+            })
             .collect();
         let from: Vec<String> = children
             .iter()
             .map(|c| {
                 format!(
                     "    if let Ok(x) = key_{c}(s) {{\n        return Ok({ident}::{}(x));\n    }}",
-                    rust_ident(c)
+                    rust_sort(c, config_api)
                 )
             })
             .collect();
         let all: Vec<String> = children
             .iter()
             .map(|c| {
-                let child = rust_ident(c);
+                let child = rust_sort(c, config_api);
                 format!("{child}::ALL.iter().map(|x| {ident}::{child}(*x))")
             })
             .collect();
@@ -615,9 +697,9 @@ fn rust_module(model: &Model, source: Option<&str>, config: Option<&str>) -> Str
             from.join("\n")
         ));
     }
-    structured::rust(model, &mut out);
+    structured::rust(model, &mut out, config_api);
     for record in &model.records {
-        let ident = rust_ident(&record.name);
+        let ident = rust_sort(&record.name, config_api);
         let derive = if model.has_structures() {
             "#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]"
         } else {
@@ -626,7 +708,13 @@ fn rust_module(model: &Model, source: Option<&str>, config: Option<&str>) -> Str
         let fields: Vec<String> = record
             .fields
             .iter()
-            .map(|(field, sort)| format!("    pub {}: {},", rust_ident(field), rust_type(sort)))
+            .map(|(field, sort)| {
+                format!(
+                    "    pub {}: {},",
+                    rust_ident(field),
+                    rust_type(sort, config_api)
+                )
+            })
             .collect();
         let to: Vec<String> = record
             .fields
@@ -684,8 +772,8 @@ fn rust_module(model: &Model, source: Option<&str>, config: Option<&str>) -> Str
     let all = |sort: &str| -> String {
         match kind(model, sort) {
             Kind::Bool => "[false, true].to_vec()".into(),
-            Kind::Sum(_) => format!("{}::all()", rust_ident(sort)),
-            _ => format!("{}::ALL.to_vec()", rust_ident(sort)),
+            Kind::Sum(_) => format!("{}::all()", rust_sort(sort, config_api)),
+            _ => format!("{}::ALL.to_vec()", rust_sort(sort, config_api)),
         }
     };
     let key_fn = |sort: &str| format!("key_{sort}");
@@ -698,7 +786,7 @@ fn rust_module(model: &Model, source: Option<&str>, config: Option<&str>) -> Str
                 format!(
                     "    pub {}: {},",
                     rust_ident(&r.name),
-                    rust_relation(&r.shape)
+                    rust_relation(&r.shape, config_api)
                 )
             })
             .collect();
@@ -785,7 +873,9 @@ fn rust_module(model: &Model, source: Option<&str>, config: Option<&str>) -> Str
             let params: Vec<String> = action
                 .params
                 .iter()
-                .map(|(param, sort)| format!("{}: {}", rust_ident(param), rust_type(sort)))
+                .map(|(param, sort)| {
+                    format!("{}: {}", rust_ident(param), rust_type(sort, config_api))
+                })
                 .collect();
             format!(
                 "    {} {{ {} }},",
@@ -831,7 +921,7 @@ fn rust_module(model: &Model, source: Option<&str>, config: Option<&str>) -> Str
             let params: Vec<String> = action
                 .params
                 .iter()
-                .map(|(param, sort)| format!(", {}: {}", rust_ident(param), rust_type(sort)))
+                .map(|(param, sort)| format!(", {}: {}", rust_ident(param), rust_type(sort, config_api)))
                 .collect();
             let notes: String = domain_notes(action)
                 .iter()
@@ -858,7 +948,7 @@ fn rust_module(model: &Model, source: Option<&str>, config: Option<&str>) -> Str
         model_ident = rust_ident(&model.name),
     ));
     if source.is_some() {
-        rust_driver(model, config, &mut out);
+        rust_driver(model, config, configs, &mut out);
     }
     // A domain result type can be named Result. Qualify the generated
     // return types in that case, leaving the embedded source intact.
@@ -869,7 +959,7 @@ fn rust_module(model: &Model, source: Option<&str>, config: Option<&str>) -> Str
     out
 }
 
-fn rust_driver(model: &Model, config: Option<&str>, out: &mut String) {
+fn rust_driver(model: &Model, config: Option<&str>, configs: &[&str], out: &mut String) {
     let calls: Vec<String> = model
         .actions
         .iter()
@@ -890,14 +980,38 @@ fn rust_driver(model: &Model, config: Option<&str>, out: &mut String) {
         "/// Drives an implementation for idealis-check's conformance check.\n\
          pub struct Driver<I>(pub Option<I>);\n\
          impl<I: {0}> idealis_check::conform::Driver for Driver<I> {{\n    fn reset(&mut self, config: &Value) -> Result<Value, String> {{\n        let domain = I::new(&Config::from_json(config)?);\n        let state = domain.state().to_json();\n        self.0 = Some(domain);\n        Ok(state)\n    }}\n    fn apply(&mut self, command: &Value) -> Result<(bool, Value), String> {{\n        let domain = self.0.as_mut().ok_or(\"apply before reset\")?;\n        let accepted = match Command::from_json(command)? {{\n{1}\n        }};\n        Ok((accepted, domain.state().to_json()))\n    }}\n}}\n\n\
-         /// Checks an implementation against the model's reference semantics.\n\
-         pub fn conformance<I: {0}>(budget: idealis_check::conform::Budget) -> idealis_check::conform::Report {{\n    let model = idealis_model::parse(MODEL).expect(\"the generated model parses\");{2}\n    idealis_check::conform::conform(&model, &mut Driver::<I>(None), budget)\n}}\n",
+         ",
         rust_ident(&model.name),
         calls.join("\n"),
-        config.map_or(String::new(), |name| format!(
-            "\n    let model = model.configured({name:?}).expect(\"the generated config exists\");"
-        )) + &written_parameters(model)
     ));
+    let trait_name = rust_ident(&model.name);
+    let parse =
+        "    let model = idealis_model::parse(MODEL).expect(\"the generated model parses\");";
+    let check = "    idealis_check::conform::conform(&model, &mut Driver::<I>(None), budget)";
+    let written = written_parameters(model);
+    if configs.is_empty() {
+        out.push_str(&format!(
+            "/// Checks an implementation against the model's reference semantics.\n\
+             pub fn conformance<I: {trait_name}>(budget: idealis_check::conform::Budget) -> idealis_check::conform::Report {{\n{parse}{written}\n{check}\n}}\n",
+        ));
+        return;
+    }
+    // A model with configs (#315): one check per config the types serve.
+    let listed: Vec<String> = configs.iter().map(|name| format!("{name:?}")).collect();
+    out.push_str(&format!(
+        "/// The configs of the model these types serve: those whose scope\n\
+         /// gives their sigs the same atoms.\n\
+         pub const CONFIGS: &[&str] = &[{}];\n\n\
+         /// Checks an implementation against one config of `CONFIGS`.\n\
+         pub fn conformance_in<I: {trait_name}>(config: &str, budget: idealis_check::conform::Budget) -> idealis_check::conform::Report {{\n    if !CONFIGS.contains(&config) {{\n        return idealis_check::conform::Report::error(format!(\"no config {{config}} in these bindings; they serve {{}}\", CONFIGS.join(\", \")));\n    }}\n{parse}\n    let model = model.configured(config).expect(\"the generated config exists\");{written}\n{check}\n}}\n",
+        listed.join(", ")
+    ));
+    if let Some(name) = config {
+        out.push_str(&format!(
+            "\n/// Checks an implementation against the config {name}.\n\
+             pub fn conformance<I: {trait_name}>(budget: idealis_check::conform::Budget) -> idealis_check::conform::Report {{\n    conformance_in::<I>({name:?}, budget)\n}}\n",
+        ));
+    }
 }
 
 /// Restores the written names of renamed parameters (#227) on the model the

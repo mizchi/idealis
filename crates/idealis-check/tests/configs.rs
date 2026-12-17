@@ -439,8 +439,11 @@ fn generated_rust_conformance_checks_the_selected_config() {
         "atomic",
     ]);
     assert_eq!(code, Some(0), "{stderr}");
+    // `conformance()` lowers the embedded model to the selected config
+    // through `conformance_in` (#315).
     assert!(
-        stdout.contains(".configured(\"atomic\")"),
+        stdout.contains("conformance_in::<I>(\"atomic\", budget)")
+            && stdout.contains(".configured(config)"),
         "conformance must lower the embedded model to the selected config"
     );
     let plain_model = source(

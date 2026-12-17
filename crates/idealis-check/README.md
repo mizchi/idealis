@@ -47,7 +47,9 @@ idealis-check model.model --checker rprob --question Safe --expect holds
 
 Answers are `holds`, `violated`, `reachable`, `unreachable`, `empty`,
 `unknown` (incomplete coverage) or `error`, with the coverage and, for a
-violation or a reachable state, the shortest depth. A bounded `holds` is not
+violation or a reachable state, the shortest depth. An `error` answer
+covers nothing: its coverage is `{"kind":"none"}`, whatever the checker
+declares, as for a `skipped` question. A bounded `holds` is not
 a proof, `empty` is not a pass, and `unknown` is never read as either. The
 command exits 1 when two definite answers disagree.
 `steps` counts transitions from the initial state in every checker. A
@@ -234,6 +236,17 @@ require `--config` for a model with configs. `generate ir --config NAME`
 writes the config as a model without configs; the IR has no configs and
 keeps the config's expected verdicts in `expectations`. `generate … rust --config NAME`
 embeds the whole source, and its `conformance()` checks the selected config.
+The generated types also serve every other config whose scope gives the sigs
+the same atoms: `CONFIGS` lists them, and `conformance_in(config, budget)`
+checks any of them, so a test can run a normal config and a broken variant
+from one file. A config outside `CONFIGS` gives a report with status `error`,
+not a match. `generate … rust` without `--config` works when every config has
+the same types, and then has `conformance_in` but no `conformance()`; when
+the atoms differ, as for `scope Handler = 2` and `= 3`, it fails and asks for
+`--config` (#315). In bindings with `CONFIGS`, a sort named `CONFIGS` or
+`conformance_in` gets the Rust type `__idealis_CONFIGS` or
+`__idealis_conformance_in`, so those items keep their meaning; its atoms
+keep their names in JSON. Bindings without them keep the sort's name.
 `generate` does not take `--config` with `--public`, `branch-map`,
 `source-view` or `dictionary`; those targets, like the other commands, refuse
 a model with configs.
@@ -342,6 +355,21 @@ A reachable state or violation includes a `trace` with `config`, `initial`,
 A violated transition includes the offending operation. The validator will
 reject an operation that violates the model when replaying that final step.
 A trace can be empty for an initial-state witness.
+
+`--states` adds two lists to the trace (#314). `states[i]` is the state after
+`commands[i]`, and `changes[i]` holds only the variables whose value
+`commands[i]` changed, an empty object for a stuttering `null` edge. The
+commands are replayed from `initial` with the reference evaluator, without
+checking properties, so the last state is `finalState` even when it leaves the
+integer scope or breaks a declaration. A range sort's values, arguments and
+relation keys are integers, held to the range. A replay that does not end in
+`finalState`, or a trace without commands whose `initial` is not its
+`finalState`, is an error. `witness --checker rprob`, `witness-step` and
+`observation-pair` (each trace of the pair) take the same option.
+
+```sh
+idealis-check witness examples/model-patterns/outbox/delivery.ideal StoppedAfterSend --states
+```
 
 The reference evaluator stores paths only for this subcommand. It returns a
 shortest witness when `complete` is true. The finite witness search narrows

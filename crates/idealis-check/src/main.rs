@@ -9,9 +9,9 @@
 //! idealis-check coverage <model> [--instances] [--branch-map PATH] [--max-states N] [--max-arguments N]
 //! idealis-check deadlock <model> [--unless REACHABLE] [--ignore-stutter] [--max-states N] [--max-arguments N]
 //! idealis-check branches <model> <action> [--branch-map PATH] [--max-states N] [--max-arguments N]
-//! idealis-check witness <model> <question> [--checker rprob] [--max-states N] [--max-arguments N]
-//! idealis-check witness-step <model> <action> <predicate> [--max-states N] [--max-arguments N]
-//! idealis-check observation-pair <model> <request.json|-> [--max-states N]
+//! idealis-check witness <model> <question> [--checker rprob] [--max-states N] [--max-arguments N] [--states]
+//! idealis-check witness-step <model> <action> <predicate> [--max-states N] [--max-arguments N] [--states]
+//! idealis-check observation-pair <model> <request.json|-> [--max-states N] [--states]
 //! idealis-check lean-oracle <model> <file.lean> [--max-states N]
 //! idealis-check record-itf <source-label> <recording.json|->
 //! idealis-check replay-itf <model> <trace.itf.json|->
@@ -377,7 +377,11 @@ fn main() {
         if predicate.is_some() {
             refuse_alternatives(path, target);
         }
-        let limits = search_limits(flags, predicate.is_none().then_some("--checker"));
+        let limits = parse_search_limits(
+            flags,
+            predicate.is_none().then_some("--checker"),
+            Some("--states"),
+        );
         if limits.selected.is_some_and(|checker| checker != "rprob") {
             fail("witness --checker accepts rprob");
         }
@@ -394,7 +398,7 @@ fn main() {
             fail("--max-arguments applies to finite witness search");
         }
         let budget = limits.budget();
-        let report = match predicate {
+        let mut report = match predicate {
             Some(predicate) => idealis_check::conform::transition_witness_with_budget(
                 &model, target, predicate, budget,
             ),
@@ -410,6 +414,11 @@ fn main() {
             None => idealis_check::conform::witness_with_budget(&model, target, budget),
         }
         .unwrap_or_else(|error| fail(&error));
+        // The state after each command (#314).
+        if limits.flag_set {
+            idealis_check::conform::add_states(&model, &mut report)
+                .unwrap_or_else(|error| fail(&format!("{command} --states: {error}")));
+        }
         println!("{}", serde_json::to_string_pretty(&report).expect("JSON"));
         return;
     }
@@ -445,24 +454,27 @@ fn main() {
     if let Some((command, args)) = arguments.split_first()
         && command == "observation-pair"
     {
-        let (path, request, budget) = match args {
-            [path, request] => (path, request, idealis_check::Budget::default().states),
-            [path, request, flag, limit] if flag == "--max-states" => (
-                path,
-                request,
-                limit
-                    .parse()
-                    .unwrap_or_else(|_| fail("invalid --max-states")),
-            ),
-            _ => usage(),
+        let [path, request, flags @ ..] = args else {
+            usage()
         };
+        let limits = parse_search_limits(flags, None, Some("--states"));
+        if limits.arguments.is_some() {
+            usage();
+        }
+        let budget = limits
+            .states
+            .unwrap_or(idealis_check::Budget::default().states);
         let (model, omitted) = load_model_config(path, config);
         if !omitted.is_empty() {
             fail("observation-pair requires a complete model; the IR has adapter omissions");
         }
         let query = read_request(request);
-        let report = idealis_check::conform::observation_pair(&model, &query, budget)
+        let mut report = idealis_check::conform::observation_pair(&model, &query, budget)
             .unwrap_or_else(|error| fail(&error));
+        if limits.flag_set {
+            idealis_check::conform::add_states(&model, &mut report)
+                .unwrap_or_else(|error| fail(&format!("observation-pair --states: {error}")));
+        }
         println!("{}", serde_json::to_string_pretty(&report).expect("JSON"));
         return;
     }
@@ -499,6 +511,9 @@ fn main() {
             println!("{}", serde_json::to_string_pretty(&report).expect("JSON"));
             return;
         }
+        // The model before its config, for Rust bindings that serve every
+        // config with the same types (#315).
+        let mut configurable = None;
         let (model, source) = if public {
             let (mut model, exports) = idealis_check::project::load_public_binding_source(path)
                 .unwrap_or_else(|error| fail(&error));
@@ -511,10 +526,17 @@ fn main() {
         } else {
             let (model, source) = idealis_check::project::load_configurable_model_source(path)
                 .unwrap_or_else(|error| fail(&error));
-            (
-                select_config(path, model, config).into_model(),
-                Some(source),
-            )
+            if target == "rust" {
+                configurable = Some(model.clone().into_model());
+            }
+            let model = if target == "rust" && config.is_none() {
+                // `rust_configs` decides whether every config has the same
+                // types; the declarations checked below are in all of them.
+                model.into_model()
+            } else {
+                select_config(path, model, config).into_model()
+            };
+            (model, Some(source))
         };
         if let Some(range) = model.ranges.first()
             && matches!(
@@ -528,9 +550,10 @@ fn main() {
             ));
         }
         let text = match target.as_str() {
-            "rust" => match (source.as_deref(), config) {
-                (Some(source), Some(config)) => {
-                    idealis_model::bindings::rust_configured(&model, source, config)
+            "rust" => match (source.as_deref(), configurable.as_ref()) {
+                (Some(source), Some(configurable)) => {
+                    idealis_model::bindings::rust_configs(configurable, source, config)
+                        .unwrap_or_else(|error| fail(&format!("{path}: {error}")))
                 }
                 (Some(source), None) => idealis_model::bindings::rust(&model, source),
                 (None, _) => idealis_model::bindings::rust_api(&model),
@@ -1247,9 +1270,9 @@ const USAGE: &str = "Usage:
   idealis-check coverage <model> [--instances] [--branch-map PATH] [--max-states N] [--max-arguments N]
   idealis-check deadlock <model> [--unless REACHABLE] [--ignore-stutter] [--max-states N] [--max-arguments N] [--config NAME]
   idealis-check branches <model> <action> [--branch-map PATH] [--max-states N] [--max-arguments N]
-  idealis-check witness <model> <question> [--checker rprob] [--max-states N] [--max-arguments N] [--config NAME]
-  idealis-check witness-step <model> <action> <predicate> [--max-states N] [--max-arguments N] [--config NAME]
-  idealis-check observation-pair <model> <request.json|-> [--max-states N] [--config NAME]
+  idealis-check witness <model> <question> [--checker rprob] [--max-states N] [--max-arguments N] [--states] [--config NAME]
+  idealis-check witness-step <model> <action> <predicate> [--max-states N] [--max-arguments N] [--states] [--config NAME]
+  idealis-check observation-pair <model> <request.json|-> [--max-states N] [--states] [--config NAME]
   idealis-check lean-oracle <model> <file.lean> [--max-states N]
   idealis-check validate <model> <request.json|-> [--config NAME]
   idealis-check record-itf <source-label> <recording.json|->

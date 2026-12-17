@@ -2,12 +2,12 @@
 use super::{go_type, rust_type, ts_type};
 use crate::Model;
 
-pub(super) fn rust(model: &Model, out: &mut String) {
+pub(super) fn rust(model: &Model, out: &mut String, config_api: bool) {
     for seq in &model.sequences {
         let name = &seq.name;
-        let ident = super::rust_ident(name);
+        let ident = super::rust_sort(name, config_api);
         let item = &seq.element;
-        let ty = rust_type(item);
+        let ty = rust_type(item, config_api);
         let max = seq.max;
         out.push_str(&format!(
             r#"pub type {ident} = Vec<{ty}>;
@@ -26,7 +26,7 @@ fn from_{name}(v: &Value) -> Result<{ident}, String> {{
     }
     for v in &model.variants {
         let name = &v.name;
-        let ident = super::rust_ident(name);
+        let ident = super::rust_sort(name, config_api);
         let mut cases = String::new();
         let mut encoders = String::new();
         let mut decoders = String::new();
@@ -34,7 +34,7 @@ fn from_{name}(v: &Value) -> Result<{ident}, String> {{
             let tag = &case.tag;
             let variant = super::rust_ident(tag);
             if let Some(item) = &case.payload {
-                let ty = rust_type(item);
+                let ty = rust_type(item, config_api);
                 cases.push_str(&format!("    {variant}({ty}),\n"));
                 encoders.push_str(&format!(
                     "        {ident}::{variant}(value) => serde_json::json!({{\"tag\":\"{tag}\",\"value\":to_{item}(value)}}),\n"

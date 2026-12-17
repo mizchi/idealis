@@ -38,7 +38,8 @@ pub enum Coverage {
     /// (issue #284): SAT's trace bound, or the depth bound a complete
     /// checker falls back to when its search does not finish (issue #246).
     Bounded { steps: usize },
-    /// Nothing: the question was skipped, not checked (#283).
+    /// Nothing: the question was skipped, not checked (#283), or the
+    /// checker failed and its answer is `error` (#330).
     None,
 }
 
@@ -521,6 +522,12 @@ fn validate_answer(
             .is_some_and(|steps| answer.coverage == Coverage::Bounded { steps });
     let problem = if answer.question != question.name || answer.checker != checker.name() {
         INVALID_ANSWERS[0]
+    } else if answer.verdict == Verdict::Error {
+        // A failed checker covers nothing, whatever it declared (#330).
+        return Answer {
+            coverage: Coverage::None,
+            ..answer
+        };
     } else if answer.coverage != coverage && !fallback {
         INVALID_ANSWERS[1]
     } else if match answer.verdict {
@@ -541,7 +548,7 @@ fn validate_answer(
         question: question.name.clone(),
         checker: checker.name(),
         verdict: Verdict::Error,
-        coverage,
+        coverage: Coverage::None,
         depth: None,
         detail: Some(problem.into()),
         diagnostics: Vec::new(),
