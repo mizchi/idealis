@@ -1686,6 +1686,9 @@ pub(crate) mod vocabulary;
 
 #[derive(Default)]
 struct Parser {
+    /// Reading a behavior's `update`, where the state after the step is
+    /// written `x'` only (#312).
+    in_update: bool,
     tokens: Vec<String>,
     offsets: Vec<usize>,
     locations: Locations,
@@ -3183,7 +3186,10 @@ impl Parser {
                         .insert(action.name.clone(), binding_branches);
                 }
                 let mut branches = Vec::new();
-                action.assignments = self.update_assignments(&mut Vec::new(), &mut branches)?;
+                self.in_update = true;
+                let assignments = self.update_assignments(&mut Vec::new(), &mut branches);
+                self.in_update = false;
+                action.assignments = assignments?;
                 self.save_branches(&action.name, branches);
                 self.save_bindings(&action.name, definitions);
             }
@@ -4419,6 +4425,15 @@ impl Parser {
                         Expr::Record(name, vec![*value])
                     }
                     "len" => Expr::Length(required(argument)?),
+                    "before" | "after" if self.in_update => {
+                        let read = match argument.as_deref() {
+                            Some(Expr::Name(var)) => var.as_str(),
+                            _ => "x",
+                        };
+                        return Err(Error::syntax(format!(
+                            "{name}(…) is for transition properties; in an update, write {read}' for the value an included behavior assigns"
+                        )));
+                    }
                     "before" => Expr::At(Phase::Before, required(argument)?),
                     "after" => Expr::At(Phase::After, required(argument)?),
                     "append" | "at" => {
@@ -4615,6 +4630,9 @@ impl ReadLocation<'_> {
 struct Checker<'a> {
     model: &'a Model,
     transition: bool,
+    /// Checking the right side of an update, which may read `x'` for a
+    /// state variable that an included update assigns (#312).
+    primed: bool,
     source_calls: bool,
     sigs: &'a BTreeSet<&'a str>,
     singletons: Vec<Expr>,
@@ -5498,6 +5516,14 @@ impl Checker<'_> {
                 })?;
                 *sort = carrier;
                 int()
+            }
+            Expr::At(Phase::After, inner)
+                if self.primed
+                    && matches!(inner.as_ref(), Expr::Name(var) if self.model.relation(var).is_some_and(|relation| relation.var)) =>
+            {
+                // Replaced by the included update's value when includes
+                // are expanded; a behavior without one is an error there.
+                self.expression(inner, bound, vars)?
             }
             Expr::At(phase, inner) => {
                 if !self.transition {
@@ -6496,6 +6522,7 @@ fn read_model(source: &str, track_locations: bool) -> Result<(Parser, Model), Pa
         .iter()
         .any(|token| [BOOL, "true", "false"].contains(&token.as_str()));
     let mut parser = Parser {
+        in_update: false,
         tokens,
         offsets,
         locations: Locations::default(),
@@ -6761,6 +6788,10 @@ pub(crate) fn parse(
         &mut parser.locations.named,
     )
     .map_err(|(error, offset)| ParseDiagnostic { error, offset })?;
+    includes::reject_primes(&model).map_err(|(error, behavior)| ParseDiagnostic {
+        error,
+        offset: parser.locations.named.get(&behavior).copied(),
+    })?;
     for config in configs {
         let checked = check_config(&model, &config)?;
         model.configs.push(checked);
@@ -7313,6 +7344,7 @@ pub fn transition_predicate(
     }
     let (tokens, offsets) = tokens(source).map_err(|diagnostic| diagnostic.error)?;
     let mut parser = Parser {
+        in_update: false,
         tokens,
         offsets,
         locations: Locations::default(),
@@ -7392,6 +7424,7 @@ pub fn transition_predicate(
         model,
         sigs: &sigs,
         transition: true,
+        primed: false,
         source_calls: true,
         singletons: Vec::new(),
         local_bindings: None,
@@ -8077,6 +8110,7 @@ fn check_in(
         model,
         sigs: &sigs,
         transition: false,
+        primed: false,
         source_calls,
         singletons: Vec::new(),
         local_bindings: None,
@@ -8503,7 +8537,12 @@ fn check_in(
                 )));
             }
             let expected = Checker::shape(&relation.shape);
-            let value = checker.expecting(value, &expected, &bound, true)?;
+            // Only the parser expands includes, which replaces `x'`; a model
+            // built outside it (the JSON IR) has nothing to replace it with.
+            checker.primed = checker.source_calls;
+            let value = checker.expecting(value, &expected, &bound, true);
+            checker.primed = false;
+            let value = value?;
             if !checker.fits_storage(&value, &expected) {
                 let what = if value.arity() == expected.arity() {
                     format!(

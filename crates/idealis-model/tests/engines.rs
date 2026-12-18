@@ -327,7 +327,7 @@ fn malformed_models_are_rejected() {
         ("invariant I { some w }", "unknown name w"),
         ("fact { some v }", "fact refers to the var v"),
         ("invariant I { some v' }", "expected"),
-        ("action a() { v' = v' }", "expected"),
+        ("action a() { v' = v' }", "no included behavior assigns it"),
         ("action a() { v' = v  v' = none }", "assigned twice"),
         ("action a() { r' = r }", "is not a var"),
         ("action a(x: A) { v' = x -> x }", "another arity"),

@@ -64,6 +64,21 @@ model Switch {
 
 確認した結果: [構文テスト](tests/entity.rs) で、説明付きの `sig` が `entity` と同じ説明・翻訳・Rust と TypeScript の生成物になり、名前付きの個体と説明を併せて書け、`entity` の範囲の型が `sig` と同じ参照評価器の答えになり、説明付きの範囲の型を拒否し、`sig`・`entity` の次の行の `description` がモデルの説明になる。
 
+## 取り込んだ操作が代入した値を `x'` で読む（#312）
+
+書きたいモデル: 部品 `Machine` の `step` が `phase` を 1 から 2 に進めた手で、根のゴースト変数 `reached` を立てる（`behavior step(ok: Bool) includes m.step(ok) { update { reached = if { m.phase = 2 } then true else reached } }`）。根の `update` は手の前の状態を読むので、`phase` を 2 にする手では `m.phase` がまだ 1 で、`reached` は立たない。`PhaseTwo` は深さ2で `reachable` なのに `Reached` は `unreachable` だった。回避策は部品の分岐条件を根に書き写すか、次の手で記録するかで、前者は部品の論理を重複させ、後者はゴースト変数が部品と1手ずれる。
+
+比べた案: A `after(m.phase)`、B `m.phase'`、C 性質の側の過去の述語 `once { m.phase = 2 }`。B にした（ユーザーの判断、2026-12-18）。TLA+ の `reached' = IF m_phase' = 2 …` と同じ書き方で、新しい語が要らない。C はゴースト変数そのものを不要にするが、検査器ごとに履歴を状態に足す新しい種類の性質なので、`until` と合わせて別に扱う。
+
+この判断の上で決めたこと:
+
+- `x'` は、取り込む側の操作が自分の `update` の右辺で、取り込んだ操作が代入する変数にだけ書ける。取り込んだ更新は手の前の状態だけを読むので、取り込む側の代入に依存せず、評価の順序に迷いがない。取り込んだ操作が代入しない変数（変わらないので値は `x` と同じ）や、取り込みのない操作の `x'` は `x' reads x after the step, but no included behavior assigns it` のエラーにした。変わらない変数の `x'` を `x` と読む案は、書き手が取り込みの代入を誤解していても黙って通るため採らなかった。
+- 展開で、`x'` を取り込んだ更新の式で置き換える。検査済みモデルと IR には `x'` が残らず、参照評価器・explicit・rprob・SAT・生成コードは変更なしで答える。選択肢ごとに展開するので、選択肢によって代入する変数が違えば、代入しない選択肢でエラーになる。
+- `update` の中の `before(…)`・`after(…)` は、`x'` を案内する構文エラーにした。同じ意味の綴りを2つ持たないため（#326）。`guard`・`let` の `x'` は従来どおり型エラー。
+- 置き換えた式の中の `if` は、取り込んだ操作の分岐として、置き換える前と同じく1回ずつ `coverage` に出る。
+
+確認した結果: 変更前は [回帰試験](../idealis-check/tests/primed_includes.rs) が `before, after and prime are only allowed in a transition property` の型エラーで失敗した。変更後は、`m.phase'` で書いた版と部品の条件を根に書き写した版が、参照評価器・explicit・rprob の判定・網羅・深さと SAT の `unsupported` の理由で一致した。`Reached` は `PhaseTwo` と同じ深さ2で `reachable`、`reached = true iff m.phase = 2` は3つの検査器で `holds`。`coverage` は根の `if` と部品の2つの `if` を1回ずつ報告した。[構文の試験](../idealis-syntax/tests/includes.rs) で、手で書き下したモデルとの一致、代入しない変数と取り込みのない操作の `x'` の誤り、`update` の `after(…)` の誤りを確かめた。[`x'` の版](../../fixtures/includes/primed/root.ideal) · [書き写した版](../../fixtures/includes/primed/by-hand.ideal)
+
 ## 部品の `transition` を、その操作を取り込む根の手で検査する（#311）
 
 書きたいモデル: 部品 `Counter` が自分の操作の性質 `transition Grows on inc { after(n) = before(n) + 1 }` を持ち、根のモデルが `instance c = Counter steps none` と `behavior tick() includes c.inc() { update { ticks = ticks + 1 } }` で環境の記録を足す。現行では `transition c.Grows refers to c.inc, which tick includes; an included behavior is not a step` の型エラーになり、部品の性質は部品だけの根のモデルでしか検査できなかった。
