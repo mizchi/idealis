@@ -436,7 +436,7 @@ impl<'m> Walker<'m, '_> {
                 }
                 self.scoped(var, |w| w.formula(body, phase));
             }
-            Expr::Sum(var, _, domain, body) => {
+            Expr::Sum(var, _, domain, body) | Expr::Map(var, _, domain, body) => {
                 self.expr(domain, phase);
                 self.scoped(var, |w| w.expr(body, phase));
             }

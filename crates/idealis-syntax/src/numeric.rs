@@ -283,6 +283,11 @@ impl<'a> Arithmetic<'a> {
                 crate::syntax::atoms(self.model) as i128
             }
             Expr::Select(_, _, Some(domain), _) => self.cardinality_bound(domain),
+            // Each key of the domain has at most the body's rows.
+            Expr::Map(_, _, domain, body) => self
+                .cardinality_bound(domain)
+                .saturating_mul(self.cardinality_bound(body))
+                .min(MAX),
             Expr::SetLiteral(items) => items.len() as i128,
             Expr::Call(..) => unreachable!("calls are removed by type checking"),
             Expr::Row(..) => unreachable!("row assignments are removed by type checking"),
@@ -448,6 +453,10 @@ impl<'a> Arithmetic<'a> {
                 self.expression(domain)?;
                 self.binder(name, sort, Some(domain))?.expression(body)?;
                 self.bounds(expression)?;
+            }
+            Expr::Map(name, sort, domain, body) => {
+                self.expression(domain)?;
+                self.binder(name, sort, Some(domain))?.expression(body)?;
             }
             Expr::Arith(_, left, right) => {
                 self.expression(left)?;

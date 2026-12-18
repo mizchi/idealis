@@ -4,6 +4,34 @@
 
 [設計と評価](design.md)に、変更ごとのゴールと意味の証拠を採用判断につなげる規則を記載する。
 
+## キーごとに関係を組み立てる `map(k: K | e)`（#318）
+
+書きたいモデル: 各キーの行を場合分けで作り直す。
+
+```text
+model Board {
+  enum Worker = W1 | W2
+  enum Task = T1 | T2
+  var assigned: Worker -> set Task
+  init { no assigned }
+  behavior finish(t: Task) {
+    update { assigned = map(w: Worker | w.assigned - t) }
+  }
+}
+```
+
+困っていた点: TLA+ の `[k \in K |-> e]` に当たる形がなく、値の側の結合で行を除いていた（`cb - cb.m -> m`）。結合を逆向き（`m.cb`）に書いても型検査を通った。
+
+判断: `map(k: K | e)` を足す（ユーザーの判断、2026-12-19）。`K` は atom の sort か atom の集合の式で、`e` は `k` を束縛して評価する値の集合。結果は、`K` の各キー `k` と `e` の各値 `v` の行 `k -> v` からなる二項関係。`e` が空のキーには行を作らず、`K` の外のキーにも行を作らない。`select` と同じ検査器（参照評価器・明示検査器・rprob）に対応させ、Alloy への変換は `map(k: K | e) has no Alloy lowering` と答える（ユーザーの判断、2026-12-19）。
+
+この判断の上で決めたこと:
+
+- 型: `K` は `sum` と同じく atom の sort か atom の集合でなければ型エラー。`e` が値の集合でない（二項関係や `none`）なら「map needs a set of values for each key」の型エラー。結果の型は、`K` の sort と `e` の値の sort の組。
+- TLA+ では `UNION {{<<k, y>> : y \in e} : k \in K}` に変換する。rprob は sort の atom ごとに「`K` に含まれれば `k -> e`、含まれなければ空」を作り、その和を取る。
+- 値が整数の `map`（`map(w: Worker | #w.assigned)`）は参照評価器と明示検査器で検査できる。rprob は整数を値に持つ関係を扱わないので、`map` を使わずに書いた同じ式と同じ理由で断る。
+- 確かめたこと: `map` で書いたモデルと手で展開したモデルを、参照評価器・明示検査器・rprob で検査し、判定が一致した。空の値と定義域の外のキーに行がないことも、同じ 3 つの検査器で確かめた。[回帰試験](../idealis-check/tests/map.rs)
+- 残った疑問: #318 の3つ目の案（`r ++ k -> e` の lint）は入れていない。
+
 ## モデルを `model 名前 { … }` で囲む
 
 書きたいモデル: 部品と同じく、モデルの範囲を波括弧で示す。

@@ -568,6 +568,9 @@ pub fn alloy_supports(model: &Model) -> Result<(), String> {
     if features.sum {
         return Err(SUM_UNSUPPORTED.into());
     }
+    if features.map {
+        return Err(MAP_UNSUPPORTED.into());
+    }
     if features
         .literals
         .iter()
@@ -636,7 +639,9 @@ fn alloy_unlowered_integers(model: &Model) -> Option<&'static str> {
                 .as_deref()
                 .and_then(expression)
                 .or_else(|| formula(predicate)),
-            Expr::Sum(_, _, domain, body) => expression(domain).or_else(|| expression(body)),
+            Expr::Sum(_, _, domain, body) | Expr::Map(_, _, domain, body) => {
+                expression(domain).or_else(|| expression(body))
+            }
             Expr::Binary(_, left, right)
             | Expr::Arith(_, left, right)
             | Expr::Append(left, right)
@@ -693,6 +698,9 @@ pub fn alloy_transition_supports(model: &Model) -> Result<(), String> {
     if features.sum {
         return Err(SUM_UNSUPPORTED.into());
     }
+    if features.map {
+        return Err(MAP_UNSUPPORTED.into());
+    }
     if features
         .literals
         .iter()
@@ -729,6 +737,7 @@ fn alloy_assignment(
 const VALUES: &str = "alloy_supports rejects models with values";
 const CHOOSE_MAY_BE_EMPTY: &str = "choose from a set not shown nonempty: an empty set is an evaluation error, which Alloy cannot report";
 const SUM_UNSUPPORTED: &str = "sum(x: S | e) has no Alloy lowering";
+const MAP_UNSUPPORTED: &str = "map(k: K | e) has no Alloy lowering";
 
 /// Whether an expression denotes a binary relation.
 fn is_pair(model: &Model, expression: &Expr, scope: &AlloyScope) -> bool {
@@ -743,7 +752,9 @@ fn is_pair(model: &Model, expression: &Expr, scope: &AlloyScope) -> bool {
                     Some(Shape::Binary { .. })
                 )
         }
-        Expr::Binary(SetOp::Product | SetOp::WithoutKeys, _, _) | Expr::Closure(_) => true,
+        Expr::Binary(SetOp::Product | SetOp::WithoutKeys, _, _)
+        | Expr::Closure(_)
+        | Expr::Map(..) => true,
         Expr::Binary(SetOp::Join, left, right) => {
             is_pair(model, left, scope) && is_pair(model, right, scope)
         }
@@ -909,6 +920,7 @@ fn alloy_expression(model: &Model, expression: &Expr, scope: &AlloyScope) -> Str
         Expr::Literal(_)
         | Expr::Arith(..)
         | Expr::Sum(..)
+        | Expr::Map(..)
         | Expr::Record(..)
         | Expr::Field(..)
         | Expr::Sequence(..)
@@ -1140,6 +1152,7 @@ fn tla_listed_sorts<'a>(
             Expr::Row(..) => unreachable!("row assignments are removed by type checking"),
             Expr::Binary(_, left, right)
             | Expr::Sum(_, _, left, right)
+            | Expr::Map(_, _, left, right)
             | Expr::Arith(_, left, right)
             | Expr::Range(left, right)
             | Expr::Append(left, right)
@@ -1424,7 +1437,7 @@ fn repeated_expressions(action: &Action) -> Vec<&Expr> {
                     }
                     self.formula(predicate);
                 }
-                Expr::Sum(variable, _, domain, body) => {
+                Expr::Sum(variable, _, domain, body) | Expr::Map(variable, _, domain, body) => {
                     self.binders.insert(variable);
                     self.expression(domain);
                     self.expression(body);
@@ -1534,7 +1547,7 @@ fn repeated_expressions(action: &Action) -> Vec<&Expr> {
                 bound.pop();
                 at | inside
             }
-            Expr::Sum(variable, _, domain, body) => {
+            Expr::Sum(variable, _, domain, body) | Expr::Map(variable, _, domain, body) => {
                 let at = free(domain, bound, out);
                 bound.push(variable.clone());
                 let inside = free(body, bound, out);
@@ -2510,6 +2523,21 @@ impl Tla<'_> {
                     Arity::Set,
                 )
             }
+            // The rows `<<k, v>>` for every key of the domain and every
+            // value of the body under it (#318).
+            Expr::Map(variable, _, domain, body) => {
+                let id = self.next();
+                let (domain, _) = self.expression(domain, scope);
+                let mut inner = scope.clone();
+                inner.insert(variable.clone(), format!("{{v_{variable}}}"));
+                let (body, _) = self.expression(body, &inner);
+                (
+                    format!(
+                        "UNION {{{{<<v_{variable}, y{id}>> : y{id} \\in {body}}} : v_{variable} \\in {domain}}}"
+                    ),
+                    Arity::Pair,
+                )
+            }
             // Unrolled over the sort's atoms, since TLA+ has no built-in
             // fold: each atom in the domain adds the body's one integer.
             Expr::Sum(variable, sort, domain, body) => {
@@ -3242,6 +3270,7 @@ fn expression_choices<'a>(value: &'a Expr, out: &mut Vec<&'a str>) {
             formula_choices(predicate, out);
         }
         Expr::Sum(_, _, left, right)
+        | Expr::Map(_, _, left, right)
         | Expr::Binary(_, left, right)
         | Expr::Arith(_, left, right)
         | Expr::Range(left, right)
@@ -3313,6 +3342,7 @@ struct CollectionFeatures<'a> {
     pub literals: Vec<i64>,
     pub selection: bool,
     pub sum: bool,
+    pub map: bool,
 }
 
 fn collection_features(model: &Model, transitions_only: bool) -> CollectionFeatures<'_> {
@@ -3374,6 +3404,7 @@ fn collection_features(model: &Model, transitions_only: bool) -> CollectionFeatu
                 formula(predicate, features);
             }
             Expr::Sum(..) => features.sum = true,
+            Expr::Map(..) => features.map = true,
             Expr::At(_, inner) | Expr::Keys(inner) | Expr::Closure(inner) => {
                 expression(inner, features)
             }

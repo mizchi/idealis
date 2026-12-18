@@ -93,6 +93,12 @@ pub enum Expr {
     /// domain, and the body. Each binding adds its value, so equal values
     /// of different atoms all count; an empty domain sums to 0.
     Sum(String, String, Box<Expr>, Box<Expr>),
+    /// `map(k: K | e)` (#318): the binary relation of the rows `k -> v` for
+    /// every key `k` of the domain `K` and every value `v` of `e`. Fields as
+    /// in `Sum`: the variable, the sort of the keys (filled in by the type
+    /// checker), the domain, and the body. A key whose `e` is empty gets no
+    /// row, and a key outside `K` gets none either.
+    Map(String, String, Box<Expr>, Box<Expr>),
     /// An integer literal, the set of one integer (plan 0103).
     Literal(i64),
     /// `#e`, the set of one integer.
@@ -590,6 +596,7 @@ impl Model {
             Expr::If(..)
             | Expr::Select(..)
             | Expr::Sum(..)
+            | Expr::Map(..)
             | Expr::Choose(..)
             | Expr::At(..)
             | Expr::Call(..)
@@ -4317,23 +4324,28 @@ impl Parser {
             // The type checker fills in the sort and whether the set is
             // known nonempty.
             Expr::Choose(String::new(), false, Box::new(set))
-        } else if self.peek() == "sum"
+        } else if matches!(self.peek(), "sum" | "map")
             && self.peek_at(1) == "("
             && self.peek_at(3 + usize::from(self.peek_at(2) == "#")) == ":"
         {
+            let sum = self.peek() == "sum";
             self.position += 2;
             let first = self.locations.binders.len();
             let variable = self.symbol_name()?;
             self.binder(&variable, None);
             self.expect(":")?;
-            let domain = self.expression(0)?;
+            let domain = Box::new(self.expression(0)?);
             self.open_scopes(first);
             self.expect("|")?;
-            let body = self.expression(0)?;
+            let body = Box::new(self.expression(0)?);
             self.expect(")")?;
             self.close_scopes(first);
             // The type checker fills in the sort of the domain's atoms.
-            Expr::Sum(variable, String::new(), Box::new(domain), Box::new(body))
+            if sum {
+                Expr::Sum(variable, String::new(), domain, body)
+            } else {
+                Expr::Map(variable, String::new(), domain, body)
+            }
         } else if self.take("(") {
             let inner = self.value(true, locations.as_deref_mut())?;
             self.expect(")")?;
@@ -5516,6 +5528,24 @@ impl Checker<'_> {
                 })?;
                 *sort = carrier;
                 int()
+            }
+            Expr::Map(variable, sort, domain, body) => {
+                let Type::Set(carrier) = self.expression(domain, bound, vars)? else {
+                    return Err(Error::kind("map ranges over a sort or a set of atoms"));
+                };
+                self.check_domain_sort(&carrier)?;
+                let value =
+                    self.binding_scope(variable, &carrier, bound, |checker, inner| match checker
+                        .expression(body, inner, vars)?
+                    {
+                        Type::Set(value) => Ok(value),
+                        ty => Err(Error::kind(format!(
+                            "map needs a set of values for each key. This value is {}",
+                            ty.describe()
+                        ))),
+                    })?;
+                *sort = carrier.clone();
+                Type::Pair(carrier, value)
             }
             Expr::At(Phase::After, inner)
                 if self.primed
@@ -7511,7 +7541,7 @@ fn inspect_expression(
             }
             inspect_formula(predicate, nodes, depth + 1, names)?;
         }
-        Expr::Sum(_, sort, domain, body) => {
+        Expr::Sum(_, sort, domain, body) | Expr::Map(_, sort, domain, body) => {
             if !sort.is_empty() {
                 names.insert(sort.clone());
             }

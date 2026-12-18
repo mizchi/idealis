@@ -720,6 +720,25 @@ impl Universe<'_> {
                 }
                 singleton(Atom::Int(total))
             }
+            // A row `k -> v` for every key in the domain and every value of
+            // the body under that key (#318).
+            Expr::Map(name, _, domain, body) => {
+                let mut bound = scene.bound.clone();
+                let mut rows = Value::new();
+                for tuple in self.expression(domain, scene) {
+                    let key = tuple[0].clone();
+                    bound.insert(name.clone(), key.clone());
+                    let inner = Scene {
+                        relations: scene.relations,
+                        after: scene.after,
+                        bound: &bound,
+                    };
+                    for value in self.expression(body, &inner) {
+                        rows.insert(vec![key.clone(), value[0].clone()]);
+                    }
+                }
+                rows
+            }
             Expr::If(condition, yes, no) => {
                 let branch = if self.formula(condition, scene) {
                     yes
@@ -1323,9 +1342,10 @@ fn expression_bindings(universe: &Universe<'_>, expression: &Expr) -> u128 {
             )
         }
         // The domain is evaluated once; the body once per atom of its sort.
-        Expr::Sum(_, sort, domain, body) => expr(domain).saturating_add(
-            binder_size(universe, sort, Some(domain)).saturating_mul(expr(body).max(1)),
-        ),
+        Expr::Sum(_, sort, domain, body) | Expr::Map(_, sort, domain, body) => expr(domain)
+            .saturating_add(
+                binder_size(universe, sort, Some(domain)).saturating_mul(expr(body).max(1)),
+            ),
         Expr::If(condition, then, otherwise) => formula_bindings(universe, condition)
             .saturating_add(expr(then))
             .saturating_add(expr(otherwise)),

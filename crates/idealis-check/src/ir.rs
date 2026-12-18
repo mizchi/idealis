@@ -414,6 +414,13 @@ pub enum E {
         domain: Box<E>,
         body: Box<E>,
     },
+    /// `map(var: domain | body)` (#318). The key sort is the domain's, so
+    /// the checker derives it again when loading.
+    Map {
+        var: String,
+        domain: Box<E>,
+        body: Box<E>,
+    },
     Union {
         left: Box<E>,
         right: Box<E>,
@@ -700,6 +707,11 @@ fn expr(e: &Expr) -> Result<E, String> {
             domain: Box::new(expr(domain)?),
             body: Box::new(expr(body)?),
         },
+        Expr::Map(var, _, domain, body) => E::Map {
+            var: var.clone(),
+            domain: Box::new(expr(domain)?),
+            body: Box::new(expr(body)?),
+        },
         Expr::Binary(op, l, r) => {
             let (left, right) = pair(l, r)?;
             match op {
@@ -835,6 +847,12 @@ fn expr_back(e: &E) -> Expr {
             Box::new(formula_back(predicate)),
         ),
         E::Sum { var, domain, body } => Expr::Sum(
+            var.clone(),
+            String::new(),
+            Box::new(expr_back(domain)),
+            Box::new(expr_back(body)),
+        ),
+        E::Map { var, domain, body } => Expr::Map(
             var.clone(),
             String::new(),
             Box::new(expr_back(domain)),
