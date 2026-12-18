@@ -9,15 +9,16 @@ import {
 import {
   commandFromJson,
   configFromJson,
+  decodeAmount,
   stateToJson,
 } from "./generated/withdrawal.js";
 import type { Config, Domain, State } from "./generated/withdrawal.js";
 
 function account(_config: Config, corruptRejection: boolean): Domain {
   let state: State = {
-    balance: { units: 2 },
-    beforeBalance: { units: 2 },
-    requested: { units: 0 },
+    balance: decodeAmount({ units: 2 }),
+    beforeBalance: decodeAmount({ units: 2 }),
+    requested: decodeAmount({ units: 0 }),
     result: "Idle",
   };
   return {
@@ -38,7 +39,7 @@ function account(_config: Config, corruptRejection: boolean): Domain {
         state = {
           ...state,
           beforeBalance: state.balance,
-          balance: { units: remaining },
+          balance: decodeAmount({ units: remaining }),
           result: "Withdrawn",
         };
         return true;
@@ -47,7 +48,9 @@ function account(_config: Config, corruptRejection: boolean): Domain {
         state = {
           ...state,
           beforeBalance: state.balance,
-          balance: corruptRejection ? { units: 0 } : state.balance,
+          balance: corruptRejection
+            ? decodeAmount({ units: 0 })
+            : state.balance,
           result: "InsufficientFunds",
         };
         return true;

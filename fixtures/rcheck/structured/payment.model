@@ -1,5 +1,5 @@
 model Payment {
-  record Amount { units: Nat }
+  data Amount = { units: Nat }
   enum Reason = Declined | Offline
   variant Outcome = Pending | Paid(Amount) | Rejected(Reason)
   var result: one Outcome

@@ -1,7 +1,7 @@
 // `r[k] = e` and `withoutKeys(r, k) + k -> e` give the same state on every
 // step, with an empty and a nonempty right side and in a conditional update.
 model SameState {
-  sig Worker
+  entity Worker
   enum Mode = Idle | Busy
   var current: set Worker
   var snap: Worker -> set Worker

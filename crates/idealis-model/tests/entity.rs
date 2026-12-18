@@ -111,3 +111,79 @@ fn invalid_descriptions_are_rejected() {
         assert!(idealis_model::parse(&source).is_err(), "{description}");
     }
 }
+
+/// `sig` takes the same description as `entity` (#326), so the two
+/// keywords declare the same sort and one of them can be retired.
+#[test]
+fn sig_takes_the_description_that_entity_takes() {
+    let sig = SOURCE.replace("entity Account", "sig Account");
+    let described = idealis_model::parse(&sig).unwrap();
+    let entity = idealis_model::parse(SOURCE).unwrap();
+    assert_eq!(described.entity_definitions, entity.entity_definitions);
+    assert_eq!(
+        idealis_model::bindings::rust(&described, &sig),
+        idealis_model::bindings::rust(&entity, &sig)
+    );
+    assert_eq!(
+        idealis_model::bindings::typescript(&described),
+        idealis_model::bindings::typescript(&entity)
+    );
+
+    let translated = idealis_model::parse(
+        r#"model Ledger {
+  sig Account description = { default: "Account", ja: "口座" }
+  scope Account = 1, steps = 2
+}"#,
+    )
+    .unwrap();
+    assert_eq!(translated.entity_definitions["Account"], "Account");
+    assert_eq!(translated.entity_translations["Account"]["ja"], "口座");
+
+    let members = idealis_model::parse(
+        "model Ledger {\n  sig Handler \"処理系\" { H1, H2 }\n  var on: set Handler\n  init { on = H1 }\n  scope steps = 2\n}",
+    )
+    .unwrap();
+    assert_eq!(members.entity_definitions["Handler"], "処理系");
+    assert_eq!(members.sig_member("H2"), Some(("Handler", 1)));
+}
+
+#[test]
+fn entity_is_an_alias_of_sig_including_range_sorts() {
+    let range = "model Months {\n  sig Month = 1..3\n  var now: one Month\n  init { now = 1 }\n  invariant ThreeMonths { #Month = 3 }\n  scope Int = 0..3, steps = 2\n}";
+    let sig = idealis_model::parse(range).unwrap();
+    let entity = idealis_model::parse(&range.replace("sig Month", "entity Month")).unwrap();
+    let verdicts = idealis_model::reference::evaluate(&sig, 100);
+    assert_eq!(verdicts.len(), 1);
+    assert_eq!(
+        verdicts[0].outcome,
+        idealis_model::reference::Outcome::Holds
+    );
+    assert_eq!(verdicts, idealis_model::reference::evaluate(&entity, 100));
+    // A range sort generates no binding to carry a description.
+    let described = idealis_model::parse(&range.replace("sig Month", "sig Month \"月\""));
+    assert!(
+        described
+            .unwrap_err()
+            .message
+            .contains("a range sort takes no description"),
+    );
+}
+
+/// A `description` on a later line than the sort's name is the model's
+/// description, as it was after a `sig` before `sig` took descriptions.
+#[test]
+fn a_description_on_the_next_line_is_the_models() {
+    for keyword in ["sig", "entity"] {
+        let source = format!(
+            "model Ledger {{\n  {keyword} Account\n  description = {{ en: \"The ledger.\" }}\n  var open: set Account\n  init {{ no open }}\n  scope Account = 1, steps = 1\n}}"
+        );
+        let located = idealis_model::parse_located(&source).unwrap();
+        assert!(located.model.entity_definitions.is_empty(), "{keyword}");
+        assert!(located.model.entity_translations.is_empty(), "{keyword}");
+        assert_eq!(
+            located.descriptions.values().next().unwrap()["en"],
+            "The ledger.",
+            "{keyword}"
+        );
+    }
+}

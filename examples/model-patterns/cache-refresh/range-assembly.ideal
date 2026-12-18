@@ -3,7 +3,7 @@ model RangeAssembly {
   enum Tag = Old | New
   enum Mode = Plain | Resume
   enum Status = Partial | Full
-  record Reply { tag: Tag, status: Status }
+  data Reply = { tag: Tag, status: Status }
 
   var origin: one Tag
   var pending: Part -> lone Reply

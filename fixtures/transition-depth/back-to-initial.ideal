@@ -2,7 +2,7 @@
 // returns to the initial state. The violation is at depth 2 even though
 // the state it ends in was first reached at depth 0.
 model R329 {
-  sig A
+  entity A
   var s0: set A
   init { no s0 }
   behavior act0() { guard { #s0 = 1 } update { s0 = none } }

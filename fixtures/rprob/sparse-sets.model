@@ -1,7 +1,7 @@
 model SparseSets {
-  sig A
-  sig B
-  sig C
+  entity A
+  entity B
+  entity C
   type Item = A + B + C
   var selected: set Item
   init { no selected }

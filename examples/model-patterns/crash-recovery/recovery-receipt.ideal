@@ -3,7 +3,7 @@ model RecoveryReceipt {
   enum Request = Primary | Fresh
   enum Body = A | B
 
-  record Receipt { body: Body, author: Writer }
+  data Receipt = { body: Body, author: Writer }
   variant Reply = Silent | Stored(Receipt) | Conflict | Fenced
 
   var owner: one Writer

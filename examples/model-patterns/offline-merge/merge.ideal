@@ -2,7 +2,7 @@ model OfflineMerge {
   enum Editor = Alice | Bob
   enum Setting = Original | Remote | Local
   enum Reply = Merged | Conflict
-  record Document { title: Setting, label: Setting }
+  data Document = { title: Setting, label: Setting }
 
   var live: one Document
   var bases: Editor -> lone Document

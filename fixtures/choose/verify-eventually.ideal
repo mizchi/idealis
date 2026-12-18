@@ -2,7 +2,7 @@
 // (#320): the property fails to evaluate on the loop, so the lasso does not
 // verify a violation.
 model VerifyEventually {
-  sig W { Wz, Wa }
+  entity W { Wz, Wa }
   var idle: set W
   init { idle = W }
   behavior take(w: W) {

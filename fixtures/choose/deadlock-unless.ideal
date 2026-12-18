@@ -2,7 +2,7 @@
 // no behavior is enabled (#320). Elsewhere W - idle is empty, and evaluating
 // the condition there would fail.
 model DeadlockUnless {
-  sig W { Wz, Wa }
+  entity W { Wz, Wa }
   var idle: set W
   init { idle = W }
   behavior take(w: W) {

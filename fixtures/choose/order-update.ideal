@@ -2,7 +2,7 @@
 // empty idle fails (#320). Every checker checks a state when the search
 // generates it, so the witness counts; NoW2 has none and is an error.
 model OrderUpdate {
-  sig W { W1, W2 }
+  entity W { W1, W2 }
   var idle: set W
   var got: lone W
   init { idle = W1, no got }

@@ -4,7 +4,7 @@ model ReceiptWire {
   enum Decision = Accepted | Declined
   enum Attempt = First | Second
 
-  record Frame { format: Format, code: Code }
+  data Frame = { format: Format, code: Code }
 
   rel result: one Decision
 

@@ -2,7 +2,7 @@
 // hop along a link from the current node, whose second parameter reads
 // the first. state-set-guard.ideal writes the same model with guards.
 model StateDomain {
-  sig Job
+  entity Job
   enum Node = A | B | C
   rel link: Node -> set Node
   var queue: set Job

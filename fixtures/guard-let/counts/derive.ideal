@@ -2,8 +2,8 @@
 // model without scope Int (#282 review): each comparison is the one with
 // the count written out, which SAT checks too.
 model DeriveCounts {
-  sig S
-  sig T
+  entity S
+  entity T
   var seen: set S
   var link: S -> set T
   init { no seen, no link }

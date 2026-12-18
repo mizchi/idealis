@@ -3,7 +3,7 @@ model ReceiptRestoreAttempt {
   enum Part = Boundary | Ledger
   enum Revision = Target | Older
   enum Phase = Idle | Fetching | Aborted | Published
-  record Offer { attempt: Attempt, revision: Revision }
+  data Offer = { attempt: Attempt, revision: Revision }
 
   var active: one Attempt
   var phase: one Phase

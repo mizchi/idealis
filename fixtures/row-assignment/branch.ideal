@@ -1,6 +1,6 @@
 // A conditional on the right of a row assignment is an update branch.
 model Branch {
-  sig Worker
+  entity Worker
   var current: set Worker
   var snap: Worker -> set Worker
   init { no current, no snap }

@@ -1,6 +1,6 @@
 // `choose` in a guard, a derive and a property (#320).
 model Dispatch {
-  sig Worker { W1, W2, W3 }
+  entity Worker { W1, W2, W3 }
   var idle: set Worker
   var busy: set Worker
   init { idle = Worker, no busy }

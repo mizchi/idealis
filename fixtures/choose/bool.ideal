@@ -1,6 +1,6 @@
 // Bool is the enum false | true, so choose takes false before true (#320).
 model BoolOrder {
-  sig W { W1, W2 }
+  entity W { W1, W2 }
   var flag: W -> one Bool
   var got: lone Bool
   init { flag = W -> true, no got }

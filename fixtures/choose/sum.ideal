@@ -1,8 +1,8 @@
 // A sum takes its children's atoms in the order of its declaration (#320):
 // Pet = Dog + Cat puts Rex before Tom.
 model SumOrder {
-  sig Cat { Tom }
-  sig Dog { Rex }
+  entity Cat { Tom }
+  entity Dog { Rex }
   type Pet = Dog + Cat
   var here: set Pet
   var chosen: lone Pet

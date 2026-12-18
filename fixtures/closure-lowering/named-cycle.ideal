@@ -1,5 +1,5 @@
 model NamedCycle {
-  sig Node { N1, N2, N3, N4, N5 }
+  entity Node { N1, N2, N3, N4, N5 }
   var r: Node -> lone Node
   init { r = (N1 -> N2) + (N2 -> N3) + (N3 -> N4) + (N4 -> N5) + (N5 -> N1) }
   behavior noop() {

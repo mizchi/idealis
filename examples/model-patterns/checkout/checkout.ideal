@@ -1,7 +1,7 @@
 model Checkout {
   entity Order "顧客が金額を指定して決済を依頼する注文。"
-  record Amount { units: Nat }
-  record Receipt { units: Nat }
+  data Amount = { units: Nat }
+  data Receipt = { units: Nat }
   enum Reason = IssuerDeclined | Expired
   variant Payment = Unplaced | Pending | Captured(Receipt) | Rejected(Reason)
 

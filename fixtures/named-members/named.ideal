@@ -1,8 +1,8 @@
 // Named members of a scoped sig (#276): H1 and H2 are atoms of Handler, and
 // a config's scope adds unnamed atoms to them.
 model Readers {
-  sig Handler { H1, H2 }
-  record Event { handler: Handler, late: Bool }
+  entity Handler { H1, H2 }
+  data Event = { handler: Handler, late: Bool }
   var read: set Handler
   var first: lone Handler
   var last: lone Event

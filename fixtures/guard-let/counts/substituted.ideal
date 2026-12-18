@@ -1,6 +1,6 @@
 // bound.ideal with the binding substituted by hand.
 model M {
-  sig S
+  entity S
   var seen: set S
   init { no seen }
   behavior t() {

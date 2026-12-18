@@ -1,6 +1,6 @@
 model Mutex {
-  sig Proc
-  sig Lock
+  entity Proc
+  entity Lock
   var holder: Lock -> lone Proc
   init { no holder }
   action acquire(p: Proc, l: Lock) {

@@ -2,7 +2,7 @@ model DeliverySlotReuse {
   enum Slot = Primary | Hedge
   enum Ticket = First | Second | Third
   enum Epoch = Initial | AfterFirst | AfterSecond
-  record Connection { slot: Slot, epoch: Epoch }
+  data Connection = { slot: Slot, epoch: Epoch }
 
   var epoch: one Epoch
   var issued: set Ticket

@@ -1,6 +1,6 @@
 model Edges {
-  sig Left
-  sig Right
+  entity Left
+  entity Right
   var edges: Left -> set Right
   init { no edges }
   behavior add(l: Left, r: Right) {

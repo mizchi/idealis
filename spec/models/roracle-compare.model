@@ -5,7 +5,7 @@
 model OracleCompare {
   enum Outcome = Matched | Mismatch | Invalid | Unknown | Error
   enum Observed = ValueOf | AllowedSet | UnknownObservation | InvalidObservation | ErrorObservation
-  sig Value
+  entity Value
   rel referenceKind: one Observed
   rel referenceValue: lone Value
   rel referenceAllowed: set Value

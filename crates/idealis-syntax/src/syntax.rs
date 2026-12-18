@@ -2217,6 +2217,8 @@ impl Parser {
                     }
                     model.variants.push(Variant { name, cases });
                 }
+                // `record X { … }` is the older spelling of `data X = { … }`
+                // (#326).
                 "record" | "data" => {
                     let data = self.peek() == "data";
                     self.position += 1;
@@ -2242,7 +2244,7 @@ impl Parser {
                             self.expect(":")?;
                             fields.push((field, self.symbol_name()?));
                         }
-                        data.then_some(DataKind::Record)
+                        Some(DataKind::Record)
                     };
                     if fields.is_empty() {
                         return Err(Error::syntax(format!("record {name} has no fields")));
@@ -2251,7 +2253,7 @@ impl Parser {
                         name.clone(),
                         fields.iter().map(|(field, _)| field.clone()).collect(),
                     );
-                    let refinements = if data && self.take("where") {
+                    let refinements = if self.take("where") {
                         self.refinements()?
                     } else {
                         Vec::new()
@@ -2263,8 +2265,8 @@ impl Parser {
                         data: kind,
                     });
                 }
+                // `sig` is the older spelling of `entity` (#326).
                 "sig" | "entity" => {
-                    let entity = self.peek() == "entity";
                     self.position += 1;
                     let name = self.symbol_name()?;
                     if name == "steps" {
@@ -2272,10 +2274,15 @@ impl Parser {
                             "a sig cannot be named steps: scope steps = n is the step bound",
                         ));
                     }
-                    if entity {
-                        self.entity_description(&name, &mut model)?;
-                    }
-                    if !entity && self.take("=") {
+                    self.entity_description(&name, &mut model)?;
+                    if self.take("=") {
+                        if model.entity_definitions.contains_key(&name)
+                            || model.entity_translations.contains_key(&name)
+                        {
+                            return Err(Error::syntax(format!(
+                                "sig {name} = lo..hi: a range sort takes no description"
+                            )));
+                        }
                         let Expr::Range(low, high) = self.expression(0)? else {
                             return Err(Error::syntax(format!(
                                 "sig {name} = lo..hi: a sort of integers is a range"
@@ -2708,6 +2715,22 @@ impl Parser {
         Ok((names, offset))
     }
 
+    /// Whether a line break separates this token from the one before it.
+    fn line_break_before(&self) -> bool {
+        let (Some(&before), Some(&at)) = (
+            self.position
+                .checked_sub(1)
+                .and_then(|previous| self.offsets.get(previous)),
+            self.offsets.get(self.position),
+        ) else {
+            return false;
+        };
+        let first_break = self.newlines.partition_point(|&line| line < before);
+        self.newlines
+            .get(first_break)
+            .is_some_and(|&line| line < at)
+    }
+
     fn entity_description(&mut self, name: &str, model: &mut Model) -> Result<(), Error> {
         if let Some(definition) = self.peek().strip_prefix('"') {
             model
@@ -2716,9 +2739,12 @@ impl Parser {
             self.position += 1;
             return Ok(());
         }
-        if !self.take("description") {
+        // A `description` on a later line starts the model's description:
+        // that is how it read after a `sig` before `sig` took one (#326).
+        if self.peek() != "description" || self.line_break_before() {
             return Ok(());
         }
+        self.position += 1;
         self.expect("=")?;
         if !self.take("{") {
             model

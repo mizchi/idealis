@@ -1,8 +1,8 @@
 model ReusedSourceResync {
   enum Host = Primary | Backup
   enum Body = Seed | OldData | NewData | BackupData
-  record Stamp { endpoint: Host, instance: Nat }
-  record Image { owner: Stamp, offset: Nat, contents: Body }
+  data Stamp = { endpoint: Host, instance: Nat }
+  data Image = { owner: Stamp, offset: Nat, contents: Body }
 
   var active: one Stamp
   var saved: one Image

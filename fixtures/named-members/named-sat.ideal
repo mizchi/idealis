@@ -1,7 +1,7 @@
 // Named members of a scoped sig (#276) without records, which SAT does not
 // lower: SAT must tell the named atoms from the unnamed one.
 model Readers {
-  sig Handler { H1, H2 }
+  entity Handler { H1, H2 }
   var read: set Handler
   var first: lone Handler
   init { no read, no first }

@@ -4,7 +4,7 @@ model ReceiptMigration {
   enum Issuance = V1 | V2
   enum Phase = Legacy | Snapshot | Following | Current
 
-  record Receipt { body: Body, issuedAs: Issuance }
+  data Receipt = { body: Body, issuedAs: Issuance }
 
   rel content: Request -> one Body
   fact { content = (Primary -> A) + (Tail -> B) }

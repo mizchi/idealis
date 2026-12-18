@@ -4,7 +4,7 @@
 model TraceSteps {
   enum Handler = A | B
   enum Kind = Read | Decide
-  record Event { kind: Kind, handler: Handler }
+  data Event = { kind: Kind, handler: Handler }
   sequence Trace = Event, max = 3
   var fc_reads: set Handler
   var fc_decided: set Handler

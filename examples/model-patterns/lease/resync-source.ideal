@@ -2,7 +2,7 @@ model SourceGenerationResync {
   enum Origin = Primary | Replacement
   enum Ticket = First | Second
   enum Image = OldData | NewData | LaterData
-  record Snapshot { origin: Origin, offset: Nat, image: Image }
+  data Snapshot = { origin: Origin, offset: Nat, image: Image }
 
   var active: one Origin
   var saved: one Snapshot

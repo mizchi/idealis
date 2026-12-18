@@ -1,6 +1,6 @@
 // As order-update.ideal, with the empty set bound by a let in the update.
 model OrderUpdateLet {
-  sig N { A, B }
+  entity N { A, B }
   var idle: set N
   var got: lone N
   init { idle = A, no got }

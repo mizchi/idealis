@@ -4,9 +4,9 @@ use serde_json::{Map, Value};
 use std::collections::{BTreeMap, BTreeSet};
 
 pub const MODEL: &str = r####"model Permissions {
-  sig User
-  sig Role
-  sig Doc
+  entity User
+  entity Role
+  entity Doc
   rel grants: User -> set Role
   rel reads: Role -> set Doc
   rel secret: set Doc

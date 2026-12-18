@@ -5,7 +5,7 @@
 // three comparisons fit three slots.
 model OracleReport {
   enum Status = Matched | Mismatch | Invalid | Unknown | Error
-  sig Slot
+  entity Slot
   rel status: Slot -> lone Status
   rel report: one Status
   fact { no status implies report = Invalid }

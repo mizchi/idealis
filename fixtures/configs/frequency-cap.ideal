@@ -1,7 +1,7 @@
 // One model, three check configurations (plan 0166). A config pins the
 // `const` values and the scope, and may restate a property's expected verdict.
 model FrequencyCap {
-  sig Handler
+  entity Handler
   const atomic: one Bool
   const cap: one Nat
   var served: one Nat
