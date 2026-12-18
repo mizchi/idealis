@@ -1,0 +1,28 @@
+[package]
+name = "idealis-evidence-types"
+version = "0.0.0"
+edition = "2024"
+publish = false
+
+# Experiment (plan 0168): generated evidence types that let an operation
+# apply only after the implementation's own policy check. Not part of any
+# crate; adoption is decided separately.
+[dependencies]
+idealis-check = { path = "../../../crates/idealis-check" }
+idealis-model = { path = "../../../crates/idealis-model" }
+serde_json = "1.0"
+sha2 = "0.10"
+
+# Each feature swaps one entry point of one version for its planted fault
+# (plan 0168, "故障集合"). The runner checks each on its own.
+[features]
+bool_f1 = []
+bool_f2 = []
+bool_f4 = []
+bool_f5 = []
+bool_f1_direct = []
+evidence_f1 = []
+evidence_f2 = []
+evidence_f4 = []
+evidence_f5 = []
+evidence_f1_direct = []

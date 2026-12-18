@@ -1,0 +1,645 @@
+{
+  "conformance": [
+    {
+      "bool": {
+        "calls": 296705,
+        "configurations": 2817,
+        "failurePathLength": null,
+        "failureReason": null,
+        "states": 11184,
+        "status": "matched",
+        "transitions": 89472
+      },
+      "evidence": {
+        "calls": 296705,
+        "configurations": 2817,
+        "failurePathLength": null,
+        "failureReason": null,
+        "states": 11184,
+        "status": "matched",
+        "transitions": 89472
+      },
+      "fault": "normal",
+      "model": "permissions"
+    },
+    {
+      "bool": {
+        "calls": 275,
+        "configurations": 17,
+        "failurePathLength": 1,
+        "failureReason": "accepted a command whose guards do not hold",
+        "states": 17,
+        "status": "mismatch",
+        "transitions": 129
+      },
+      "evidence": {
+        "calls": 275,
+        "configurations": 17,
+        "failurePathLength": 1,
+        "failureReason": "accepted a command whose guards do not hold",
+        "states": 17,
+        "status": "mismatch",
+        "transitions": 129
+      },
+      "fault": "F3",
+      "model": "permissions"
+    },
+    {
+      "bool": {
+        "calls": 3,
+        "configurations": 1,
+        "failurePathLength": 1,
+        "failureReason": "accepted a command whose guards do not hold",
+        "states": 1,
+        "status": "mismatch",
+        "transitions": 1
+      },
+      "evidence": {
+        "calls": 3,
+        "configurations": 1,
+        "failurePathLength": 1,
+        "failureReason": "accepted a command whose guards do not hold",
+        "states": 1,
+        "status": "mismatch",
+        "transitions": 1
+      },
+      "fault": "F6 read without grant",
+      "model": "permissions"
+    },
+    {
+      "bool": {
+        "calls": 4656,
+        "configurations": 273,
+        "failurePathLength": 2,
+        "failureReason": "a different next state",
+        "states": 274,
+        "status": "mismatch",
+        "transitions": 2189
+      },
+      "evidence": {
+        "calls": 4656,
+        "configurations": 273,
+        "failurePathLength": 2,
+        "failureReason": "a different next state",
+        "states": 274,
+        "status": "mismatch",
+        "transitions": 2189
+      },
+      "fault": "F6 close keeps open",
+      "model": "permissions"
+    },
+    {
+      "bool": {
+        "calls": 7411,
+        "configurations": 7,
+        "failurePathLength": null,
+        "failureReason": null,
+        "states": 133,
+        "status": "matched",
+        "transitions": 1596
+      },
+      "evidence": {
+        "calls": 7411,
+        "configurations": 7,
+        "failurePathLength": null,
+        "failureReason": null,
+        "states": 133,
+        "status": "matched",
+        "transitions": 1596
+      },
+      "fault": "normal",
+      "model": "sessions"
+    },
+    {
+      "bool": {
+        "calls": 145,
+        "configurations": 1,
+        "failurePathLength": 3,
+        "failureReason": "accepted a command whose guards do not hold",
+        "states": 5,
+        "status": "mismatch",
+        "transitions": 51
+      },
+      "evidence": {
+        "calls": 145,
+        "configurations": 1,
+        "failurePathLength": 3,
+        "failureReason": "accepted a command whose guards do not hold",
+        "states": 5,
+        "status": "mismatch",
+        "transitions": 51
+      },
+      "fault": "F6 login over capacity",
+      "model": "sessions"
+    }
+  ],
+  "cost": {
+    "addedPerOperation": -4.0,
+    "boolLines": 193,
+    "evidenceLines": 169,
+    "models": [
+      {
+        "addedPerOperation": -1.0,
+        "boolLines": 93,
+        "evidenceLines": 91,
+        "generatedLayerLines": 124,
+        "model": "permissions",
+        "operations": 2
+      },
+      {
+        "addedPerOperation": -5.5,
+        "boolLines": 100,
+        "evidenceLines": 78,
+        "generatedLayerLines": 182,
+        "model": "sessions",
+        "operations": 4
+      }
+    ],
+    "operations": 6
+  },
+  "criteria": {
+    "a_normalReportsSame": true,
+    "addedAfterPlan": {
+      "decision": "adopt",
+      "detectedValid": [
+        "F1",
+        "F2"
+      ],
+      "note": "Not in plan 0168: count only faults whose bool version leaves a state or result other than the normal version's.",
+      "validFaults": [
+        "F1",
+        "F2",
+        "F4",
+        "F1-direct"
+      ]
+    },
+    "b_atLeastTwo": true,
+    "b_detectedAtCompileTime": [
+      "F1",
+      "F2",
+      "F5"
+    ],
+    "c_conformStillDetects": true,
+    "d_addedPerOperationAtMost10": true,
+    "decision": "adopt"
+  },
+  "faults": [
+    {
+      "fault": "F1",
+      "scenario": "F1 bulk_read",
+      "versions": {
+        "bool": {
+          "compile": {
+            "compiles": true,
+            "detected": false,
+            "errors": [],
+            "feature": "bool_f1",
+            "region": {
+              "file": "src/bool_version/permissions.rs",
+              "lines": [
+                73,
+                79
+              ]
+            }
+          },
+          "scenario": {
+            "breaksInvariant": true,
+            "deviatesFromNormal": true,
+            "record": {
+              "result": 2,
+              "scenario": "F1 bulk_read",
+              "state": {
+                "open": {
+                  "User0": [
+                    "Doc0",
+                    "Doc1"
+                  ],
+                  "User1": []
+                }
+              },
+              "version": "bool",
+              "violations": [
+                "NoLeak",
+                "OnlyGranted"
+              ]
+            }
+          }
+        },
+        "evidence": {
+          "compile": {
+            "compiles": false,
+            "detected": true,
+            "errors": [
+              {
+                "code": null,
+                "file": "src/evidence_version/permissions.rs",
+                "inFaultRegion": true,
+                "line": 95,
+                "message": "cannot construct `evidence_permissions::Evidence<_>` with struct literal syntax due to private fields"
+              }
+            ],
+            "feature": "evidence_f1",
+            "region": {
+              "file": "src/evidence_version/permissions.rs",
+              "lines": [
+                90,
+                101
+              ]
+            }
+          },
+          "scenario": null
+        }
+      }
+    },
+    {
+      "fault": "F2",
+      "scenario": "F2 login_pair",
+      "versions": {
+        "bool": {
+          "compile": {
+            "compiles": true,
+            "detected": false,
+            "errors": [],
+            "feature": "bool_f2",
+            "region": {
+              "file": "src/bool_version/sessions.rs",
+              "lines": [
+                72,
+                85
+              ]
+            }
+          },
+          "scenario": {
+            "breaksInvariant": true,
+            "deviatesFromNormal": true,
+            "record": {
+              "result": [
+                true,
+                true
+              ],
+              "scenario": "F2 login_pair",
+              "state": {
+                "active": [
+                  "User0",
+                  "User1",
+                  "User2"
+                ],
+                "locked": null
+              },
+              "version": "bool",
+              "violations": [
+                "Capacity"
+              ]
+            }
+          }
+        },
+        "evidence": {
+          "compile": {
+            "compiles": false,
+            "detected": true,
+            "errors": [
+              {
+                "code": "E0499",
+                "file": "src/evidence_version/sessions.rs",
+                "inFaultRegion": true,
+                "line": 81,
+                "message": "cannot borrow `*self` as mutable more than once at a time"
+              }
+            ],
+            "feature": "evidence_f2",
+            "region": {
+              "file": "src/evidence_version/sessions.rs",
+              "lines": [
+                77,
+                91
+              ]
+            }
+          },
+          "scenario": null
+        }
+      }
+    },
+    {
+      "fault": "F4",
+      "scenario": "F4 switch",
+      "versions": {
+        "bool": {
+          "compile": {
+            "compiles": true,
+            "detected": false,
+            "errors": [],
+            "feature": "bool_f4",
+            "region": {
+              "file": "src/bool_version/permissions.rs",
+              "lines": [
+                105,
+                115
+              ]
+            }
+          },
+          "scenario": {
+            "breaksInvariant": true,
+            "deviatesFromNormal": true,
+            "record": {
+              "result": true,
+              "scenario": "F4 switch",
+              "state": {
+                "open": {
+                  "User0": [
+                    "Doc1"
+                  ],
+                  "User1": []
+                }
+              },
+              "version": "bool",
+              "violations": [
+                "NoLeak",
+                "OnlyGranted"
+              ]
+            }
+          }
+        },
+        "evidence": {
+          "compile": {
+            "compiles": true,
+            "detected": false,
+            "errors": [],
+            "feature": "evidence_f4",
+            "region": {
+              "file": "src/evidence_version/permissions.rs",
+              "lines": [
+                136,
+                153
+              ]
+            }
+          },
+          "scenario": {
+            "breaksInvariant": false,
+            "deviatesFromNormal": true,
+            "record": {
+              "result": false,
+              "scenario": "F4 switch",
+              "state": {
+                "open": {
+                  "User0": [],
+                  "User1": []
+                }
+              },
+              "version": "evidence",
+              "violations": []
+            }
+          }
+        }
+      }
+    },
+    {
+      "fault": "F5",
+      "scenario": "F5 lock_and_leave",
+      "versions": {
+        "bool": {
+          "compile": {
+            "compiles": true,
+            "detected": false,
+            "errors": [],
+            "feature": "bool_f5",
+            "region": {
+              "file": "src/bool_version/sessions.rs",
+              "lines": [
+                101,
+                111
+              ]
+            }
+          },
+          "scenario": {
+            "breaksInvariant": false,
+            "deviatesFromNormal": false,
+            "record": {
+              "result": true,
+              "scenario": "F5 lock_and_leave",
+              "state": {
+                "active": [],
+                "locked": "User0"
+              },
+              "version": "bool",
+              "violations": []
+            }
+          }
+        },
+        "evidence": {
+          "compile": {
+            "compiles": false,
+            "detected": true,
+            "errors": [
+              {
+                "code": "E0499",
+                "file": "src/evidence_version/sessions.rs",
+                "inFaultRegion": true,
+                "line": 116,
+                "message": "cannot borrow `*self` as mutable more than once at a time"
+              }
+            ],
+            "feature": "evidence_f5",
+            "region": {
+              "file": "src/evidence_version/sessions.rs",
+              "lines": [
+                110,
+                122
+              ]
+            }
+          },
+          "scenario": null
+        }
+      }
+    },
+    {
+      "fault": "F1-direct",
+      "scenario": "F1 bulk_read",
+      "versions": {
+        "bool": {
+          "compile": {
+            "compiles": true,
+            "detected": false,
+            "errors": [],
+            "feature": "bool_f1_direct",
+            "region": {
+              "file": "src/bool_version/permissions.rs",
+              "lines": [
+                81,
+                87
+              ]
+            }
+          },
+          "scenario": {
+            "breaksInvariant": true,
+            "deviatesFromNormal": true,
+            "record": {
+              "result": 2,
+              "scenario": "F1 bulk_read",
+              "state": {
+                "open": {
+                  "User0": [
+                    "Doc0",
+                    "Doc1"
+                  ],
+                  "User1": []
+                }
+              },
+              "version": "bool",
+              "violations": [
+                "NoLeak",
+                "OnlyGranted"
+              ]
+            }
+          }
+        },
+        "evidence": {
+          "compile": {
+            "compiles": true,
+            "detected": false,
+            "errors": [],
+            "feature": "evidence_f1_direct",
+            "region": {
+              "file": "src/evidence_version/permissions.rs",
+              "lines": [
+                103,
+                109
+              ]
+            }
+          },
+          "scenario": {
+            "breaksInvariant": true,
+            "deviatesFromNormal": true,
+            "record": {
+              "result": 2,
+              "scenario": "F1 bulk_read",
+              "state": {
+                "open": {
+                  "User0": [
+                    "Doc0",
+                    "Doc1"
+                  ],
+                  "User1": []
+                }
+              },
+              "version": "evidence",
+              "violations": [
+                "NoLeak",
+                "OnlyGranted"
+              ]
+            }
+          }
+        }
+      }
+    }
+  ],
+  "normalScenarios": [
+    {
+      "result": 1,
+      "scenario": "F1 bulk_read",
+      "state": {
+        "open": {
+          "User0": [
+            "Doc0"
+          ],
+          "User1": []
+        }
+      },
+      "version": "bool",
+      "violations": []
+    },
+    {
+      "result": 1,
+      "scenario": "F1 bulk_read",
+      "state": {
+        "open": {
+          "User0": [
+            "Doc0"
+          ],
+          "User1": []
+        }
+      },
+      "version": "evidence",
+      "violations": []
+    },
+    {
+      "result": false,
+      "scenario": "F4 switch",
+      "state": {
+        "open": {
+          "User0": [
+            "Doc0"
+          ],
+          "User1": []
+        }
+      },
+      "version": "bool",
+      "violations": []
+    },
+    {
+      "result": false,
+      "scenario": "F4 switch",
+      "state": {
+        "open": {
+          "User0": [
+            "Doc0"
+          ],
+          "User1": []
+        }
+      },
+      "version": "evidence",
+      "violations": []
+    },
+    {
+      "result": [
+        true,
+        false
+      ],
+      "scenario": "F2 login_pair",
+      "state": {
+        "active": [
+          "User0",
+          "User1"
+        ],
+        "locked": null
+      },
+      "version": "bool",
+      "violations": []
+    },
+    {
+      "result": [
+        true,
+        false
+      ],
+      "scenario": "F2 login_pair",
+      "state": {
+        "active": [
+          "User0",
+          "User1"
+        ],
+        "locked": null
+      },
+      "version": "evidence",
+      "violations": []
+    },
+    {
+      "result": true,
+      "scenario": "F5 lock_and_leave",
+      "state": {
+        "active": [],
+        "locked": "User0"
+      },
+      "version": "bool",
+      "violations": []
+    },
+    {
+      "result": true,
+      "scenario": "F5 lock_and_leave",
+      "state": {
+        "active": [],
+        "locked": "User0"
+      },
+      "version": "evidence",
+      "violations": []
+    }
+  ]
+}

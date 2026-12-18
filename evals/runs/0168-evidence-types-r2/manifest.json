@@ -1,0 +1,27 @@
+{
+  "budget": "Budget { configurations: 18446744073709551615, calls: 10000000 }",
+  "cargo": "cargo 1.97.0 (c980f4866 2026-06-30)",
+  "dirtyPaths": [],
+  "plan": "evals/plans/0168-evidence-types.md",
+  "revision": "f3825b2b91e43378fea3b0b0fa74afa96ad5dee1",
+  "rustc": "rustc 1.97.0 (2d8144b78 2026-07-07)",
+  "sources": {
+    "evals/experiments/evidence-types/Cargo.lock": "66d541feeaa0bccca80e277fabb257f2e5455d2238cb32a6f39a3ba50a8fa40a",
+    "evals/experiments/evidence-types/Cargo.toml": "799e5ffeb3b72306f8db5376007fafe4aec00c5d8899b7c36ff2b35db9554d27",
+    "evals/experiments/evidence-types/src/bool_version/permissions.rs": "89b4bb48a4de872a206a4cc0c4b1c41a235d2f26d8410439b4dd7ff664ff3533",
+    "evals/experiments/evidence-types/src/bool_version/sessions.rs": "60a32e86b884b101403c3bf75c777dc9d8c5e1ead46428fa6410a16fb5bdae9e",
+    "evals/experiments/evidence-types/src/evidence_version/permissions.rs": "a7f57d42bab5e6a3eb2097dd3bdb64d3ed02181f0ba3207227ae32391831b504",
+    "evals/experiments/evidence-types/src/evidence_version/sessions.rs": "eaeb8ccc71ee9e0664565377111245eb67d9b2099618eb2aec8e1e34c12d4628",
+    "evals/experiments/evidence-types/src/generate.rs": "df86713cca3b030e1b74a1c4e7e5948aa7cbeac02c451ed4f412d3b60cf5c1ad",
+    "evals/experiments/evidence-types/src/generated/evidence_permissions.rs": "2d343e32d32c1ecd629137c8bff8fd60849b6e5c82b6d6955c6aff00962c0218",
+    "evals/experiments/evidence-types/src/generated/evidence_sessions.rs": "0930016b647f34562424a62cc306ba0af7b5e5ed6d9b36c7b0f6dadf2414a1b3",
+    "evals/experiments/evidence-types/src/generated/permissions.rs": "4fd4ae98092619fcf9e8ba27cf5c7873dddd70e9324046724f562618413bb4f9",
+    "evals/experiments/evidence-types/src/generated/sessions.rs": "062869194cd0f9983b27e1e041caaa52af669804353952f4270872c7638529ff",
+    "evals/experiments/evidence-types/src/lib.rs": "aa858d9719a111689badf4c4c747371c8746de8f46d2e0402d70693eacefc232",
+    "evals/experiments/evidence-types/src/main.rs": "a61dc371c451d9d473ac784da99c944ba2b46b4ce83404267877c9614ac8decf",
+    "evals/experiments/evidence-types/src/measure.rs": "cb499df56b8f7777eeeafbc1da5217d0fc5c0568abb56bc47ec10c3de1f84d4b",
+    "evals/experiments/evidence-types/src/scenarios.rs": "6be9857e256f9fd451db2a92ef0f042da46d502de7208bf55fc850f18c1154f8",
+    "fixtures/rmodel/permissions.model": "4ed9bd0782bbd94b14a19cb31f14bbedda6713900c98516724362065b976910e",
+    "fixtures/rmodel/sessions.model": "171b9219a82a265e3f3878aaba46d37b5982c2ede7422fcc3ccf6f183090fb38"
+  }
+}
