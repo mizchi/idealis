@@ -11,53 +11,54 @@ pub const MODEL: &str = r####"// Sorts named like what the Rust bindings of a mo
 // generic parameter and the function of the same names and keep their
 // names, and the generated return types name `std::result::Result`, so
 // `Result` keeps its name too. The atoms keep their names in JSON.
-model Colliding
-sig Driver
-sig Value
-sig Option
-sig MODEL
-sig x
-sig I
-enum Colliding = Fast | Slow
-enum conformance = On | Off
-data String = { speed: Colliding, mode: conformance }
-variant Result = Pending | Picked(Driver)
-rel cap: one Nat
-var picked: set Driver
-var seen: Value -> lone Colliding
-var last: lone Option
-var marks: set MODEL
-var xs: set x
-var items: set I
-var label: lone String
-var result: one Result
-init {
-  no picked, no seen, no last, no marks, no xs, no items, no label
-  result = Pending()
-}
-behavior pick(s: Driver) {
-  guard { #picked < cap, s not in picked }
-  update {
-    picked = picked + s
-    result = Picked(s)
+model Colliding {
+  sig Driver
+  sig Value
+  sig Option
+  sig MODEL
+  sig x
+  sig I
+  enum Colliding = Fast | Slow
+  enum conformance = On | Off
+  data String = { speed: Colliding, mode: conformance }
+  variant Result = Pending | Picked(Driver)
+  rel cap: one Nat
+  var picked: set Driver
+  var seen: Value -> lone Colliding
+  var last: lone Option
+  var marks: set MODEL
+  var xs: set x
+  var items: set I
+  var label: lone String
+  var result: one Result
+  init {
+    no picked, no seen, no last, no marks, no xs, no items, no label
+    result = Pending()
   }
-}
-behavior see(v: Value, d: Colliding) {
-  update { seen = seen ++ v -> d }
-}
-behavior keep(o: Option, m: MODEL, a: x, i: I) {
-  update {
-    last = o
-    marks = marks + m
-    xs = xs + a
-    items = items + i
+  behavior pick(s: Driver) {
+    guard { #picked < cap, s not in picked }
+    update {
+      picked = picked + s
+      result = Picked(s)
+    }
   }
-}
-behavior tag(d: Colliding, c: conformance) {
-  update { label = String { speed: d, mode: c } }
-}
-fact { cap = 1 }
-scope Driver = 2, Value = 2, Option = 1, MODEL = 1, x = 1, I = 1, Int = 0..2, steps = 3"####;
+  behavior see(v: Value, d: Colliding) {
+    update { seen = seen ++ v -> d }
+  }
+  behavior keep(o: Option, m: MODEL, a: x, i: I) {
+    update {
+      last = o
+      marks = marks + m
+      xs = xs + a
+      items = items + i
+    }
+  }
+  behavior tag(d: Colliding, c: conformance) {
+    update { label = String { speed: d, mode: c } }
+  }
+  fact { cap = 1 }
+  scope Driver = 2, Value = 2, Option = 1, MODEL = 1, x = 1, I = 1, Int = 0..2, steps = 3
+}"####;
 
 fn to_Int(x: &i64) -> Value {
     Value::from(*x)

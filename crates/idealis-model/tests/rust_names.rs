@@ -8,13 +8,13 @@ use idealis_model::bindings;
 /// relation and an action of it.
 fn model(declaration: &str, name: &str, extra: &str) -> String {
     format!(
-        "model Probe
-{declaration}
-var picked: set {name}
-{extra}init {{ no picked }}
-behavior pick(a: {name}) {{ update {{ picked = picked + a }} }}
-scope Int = 0..2, steps = 2
-"
+        "model Probe {{
+  {declaration}
+  var picked: set {name}
+  {extra}init {{ no picked }}
+  behavior pick(a: {name}) {{ update {{ picked = picked + a }} }}
+  scope Int = 0..2, steps = 2
+}}\n"
     )
 }
 

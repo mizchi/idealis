@@ -8,21 +8,22 @@ pub const MODEL: &str = r####"// Sorts named like the config, the state and the 
 // the atoms keep their names in JSON. The JSON Schema of the model still
 // gives the sort `State` and the state the same definition, so the
 // conformance check reports the model invalid.
-model Names
-sig State
-enum Config = Small | Large
-data Command = { size: Config }
-rel size: one Config
-var held: set State
-var last: lone Command
-init { no held, no last }
-behavior hold(s: State) {
-  update { held = held + s }
-}
-behavior order(c: Config) {
-  update { last = Command { size: c } }
-}
-scope State = 2, steps = 2"####;
+model Names {
+  sig State
+  enum Config = Small | Large
+  data Command = { size: Config }
+  rel size: one Config
+  var held: set State
+  var last: lone Command
+  init { no held, no last }
+  behavior hold(s: State) {
+    update { held = held + s }
+  }
+  behavior order(c: Config) {
+    update { last = Command { size: c } }
+  }
+  scope State = 2, steps = 2
+}"####;
 
 fn to_Int(x: &i64) -> Value {
     Value::from(*x)
