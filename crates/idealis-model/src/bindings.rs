@@ -16,7 +16,10 @@
 //! - the configuration and the state are objects of their relations, and a
 //!   command is `{"kind": action, param: element, ...}`. An argument named
 //!   `kind` uses the key `"$kind"` to preserve the action tag.
+mod rust_names;
 mod structured;
+
+use std::collections::BTreeSet;
 
 use idealis_syntax::{
     Action, Arith, BOOL, Expr, INT, Model, Mult, NAT, Phase, Record, SetOp, Shape,
@@ -427,29 +430,101 @@ fn rust_ident(name: &str) -> std::borrow::Cow<'_, str> {
     }
 }
 
-/// The Rust type of a sort the model declares: `rust_ident`, but when the
-/// bindings have the config API (#315), a sort named like one of its items
-/// is renamed. A sig's type is a tuple struct, a value too, which would
-/// collide with `CONFIGS` and `conformance_in`. Bindings without the API
-/// keep the name, and the atoms keep their names in JSON.
-fn rust_sort(name: &str, config_api: bool) -> std::borrow::Cow<'_, str> {
-    if config_api && matches!(name, "CONFIGS" | "conformance_in") {
+/// How the Rust bindings spell the sorts the model declares (#342).
+#[derive(Clone, Copy)]
+enum SortNames<'a> {
+    /// Every sort renamed, so that the module's tokens show the names the
+    /// module itself uses.
+    Probe,
+    /// The sorts that would collide with those names, renamed.
+    Renamed(&'a BTreeSet<String>),
+}
+
+/// The Rust type of a sort the model declares: `rust_ident`, or
+/// `__idealis_{name}` for a sort renamed because its type would collide
+/// with a name the module defines, imports or uses (#342). The atoms keep
+/// their names in JSON.
+fn rust_sort<'a>(name: &'a str, names: SortNames<'_>) -> std::borrow::Cow<'a, str> {
+    let renamed = match names {
+        SortNames::Probe => true,
+        SortNames::Renamed(renamed) => renamed.contains(name),
+    };
+    if renamed {
         return format!("__idealis_{name}").into();
     }
     rust_ident(name)
 }
 
-fn rust_type(sort: &str, config_api: bool) -> String {
+/// The sorts whose types would collide with a name of the module (#342).
+/// A sig's type is a tuple struct, which is also a value: it collides with
+/// any name the module uses, a local variable included. The types of the
+/// other sorts collide with the names in the type namespace. A sort named
+/// `Result` keeps its name, since the module names `std::result::Result`
+/// instead, as it did before; only in a model named `Result`, whose trait
+/// the module defines under that name, is it renamed.
+fn colliding_sorts(model: &Model, names: &rust_names::Names) -> BTreeSet<String> {
+    let result_trait = rust_ident(&model.name) == "Result";
+    declared_sorts(model)
+        .filter(|name| {
+            let ident = rust_ident(name);
+            let sig = model.sigs.contains(name);
+            (*name != "Result" || result_trait)
+                && names.used.contains(&*ident)
+                && (sig || names.is_type(&ident))
+        })
+        .cloned()
+        .collect()
+}
+
+/// The sorts the model declares that the Rust bindings give a type.
+fn declared_sorts(model: &Model) -> impl Iterator<Item = &String> {
+    let enums = model.enums.iter().map(|(name, _)| name);
+    model
+        .sigs
+        .iter()
+        .chain(enums.filter(|name| *name != BOOL))
+        .chain(model.sums.iter().map(|(name, _)| name))
+        .chain(model.records.iter().map(|record| &record.name))
+        .chain(model.sequences.iter().map(|sequence| &sequence.name))
+        .chain(model.variants.iter().map(|variant| &variant.name))
+}
+
+/// `definitions` with every `Result<` the module names as
+/// `std::result::Result<`, for a model with a sort named `Result`. Comments
+/// keep their text.
+fn qualify_result(definitions: &str) -> String {
+    let mut out = String::with_capacity(definitions.len());
+    for line in definitions.split_inclusive('\n') {
+        if line.trim_start().starts_with("//") {
+            out.push_str(line);
+            continue;
+        }
+        let mut rest = line;
+        while let Some(at) = rest.find("Result<") {
+            let before = rest[..at].chars().next_back();
+            out.push_str(&rest[..at]);
+            if !before.is_some_and(|c| c.is_alphanumeric() || c == '_' || c == ':') {
+                out.push_str("std::result::");
+            }
+            out.push_str("Result<");
+            rest = &rest[at + "Result<".len()..];
+        }
+        out.push_str(rest);
+    }
+    out
+}
+
+fn rust_type(sort: &str, names: SortNames<'_>) -> String {
     match sort {
         INT => "i64".into(),
         NAT => "u64".into(),
         BOOL => "bool".into(),
-        other => rust_sort(other, config_api).into_owned(),
+        other => rust_sort(other, names).into_owned(),
     }
 }
 
-fn rust_held(sort: &str, mult: Mult, config_api: bool) -> String {
-    let element = rust_type(sort, config_api);
+fn rust_held(sort: &str, mult: Mult, names: SortNames<'_>) -> String {
+    let element = rust_type(sort, names);
     match mult {
         Mult::Set | Mult::Some => format!("BTreeSet<{element}>"),
         Mult::Lone => format!("Option<{element}>"),
@@ -457,16 +532,16 @@ fn rust_held(sort: &str, mult: Mult, config_api: bool) -> String {
     }
 }
 
-fn rust_relation(shape: &Shape, config_api: bool) -> String {
+fn rust_relation(shape: &Shape, names: SortNames<'_>) -> String {
     match shape {
-        Shape::Unary { sig, mult } => rust_held(sig, *mult, config_api),
+        Shape::Unary { sig, mult } => rust_held(sig, *mult, names),
         // `lone`: a missing key holds no value.
         Shape::Binary { from, to, mult } => {
             let value = match mult {
-                Mult::Lone | Mult::One => rust_type(to, config_api),
-                Mult::Set | Mult::Some => format!("BTreeSet<{}>", rust_type(to, config_api)),
+                Mult::Lone | Mult::One => rust_type(to, names),
+                Mult::Set | Mult::Some => format!("BTreeSet<{}>", rust_type(to, names)),
             };
-            format!("BTreeMap<{}, {value}>", rust_type(from, config_api))
+            format!("BTreeMap<{}, {value}>", rust_type(from, names))
         }
     }
 }
@@ -556,8 +631,21 @@ fn rust_module(
     configs: &[&str],
 ) -> String {
     let model = &*presented(model);
-    // `rust_driver` adds `CONFIGS` and `conformance_in` (#315).
-    let config_api = source.is_some() && !configs.is_empty();
+    // The names the module uses depend on what it emits (#342): `MODEL`
+    // and the driver come with the source, `CONFIGS` with configs, `Vec`
+    // with sums and sequences, and each codec has its locals.
+    let probe = rust_items(model, source, config, configs, SortNames::Probe);
+    let renamed = colliding_sorts(model, &rust_names::names(&probe));
+    rust_items(model, source, config, configs, SortNames::Renamed(&renamed))
+}
+
+fn rust_items(
+    model: &Model,
+    source: Option<&str>,
+    config: Option<&str>,
+    configs: &[&str],
+    names: SortNames<'_>,
+) -> String {
     let mut out = format!(
         "//! Generated by idealis-model from the model {} (plan 0102). Do not edit.\n\
          #![allow(dead_code, unused_imports, unused_mut, unused_variables, non_snake_case, non_camel_case_types, clippy::all)]\n\
@@ -595,7 +683,7 @@ fn rust_module(
             }
         }
         let size = model.scope.sizes[sig];
-        let ident = rust_sort(sig, config_api);
+        let ident = rust_sort(sig, names);
         let all: Vec<String> = (0..size).map(|index| format!("{ident}({index})")).collect();
         // A sig with named members names its atoms from a table (#276);
         // the others keep the positional codec.
@@ -625,7 +713,7 @@ fn rust_module(
         if name == BOOL {
             continue;
         }
-        let ident = rust_sort(name, config_api);
+        let ident = rust_sort(name, names);
         let variants: Vec<String> = members
             .iter()
             .map(|m| format!("{ident}::{}", rust_ident(m)))
@@ -652,36 +740,31 @@ fn rust_module(
         ));
     }
     for (name, children) in &model.sums {
-        let ident = rust_sort(name, config_api);
+        let ident = rust_sort(name, names);
         let variants: Vec<String> = children
             .iter()
             .map(|c| {
-                let child = rust_sort(c, config_api);
+                let child = rust_sort(c, names);
                 format!("{child}({child})")
             })
             .collect();
         let to: Vec<String> = children
             .iter()
-            .map(|c| {
-                format!(
-                    "        {ident}::{}(x) => to_{c}(x),",
-                    rust_sort(c, config_api)
-                )
-            })
+            .map(|c| format!("        {ident}::{}(x) => to_{c}(x),", rust_sort(c, names)))
             .collect();
         let from: Vec<String> = children
             .iter()
             .map(|c| {
                 format!(
                     "    if let Ok(x) = key_{c}(s) {{\n        return Ok({ident}::{}(x));\n    }}",
-                    rust_sort(c, config_api)
+                    rust_sort(c, names)
                 )
             })
             .collect();
         let all: Vec<String> = children
             .iter()
             .map(|c| {
-                let child = rust_sort(c, config_api);
+                let child = rust_sort(c, names);
                 format!("{child}::ALL.iter().map(|x| {ident}::{child}(*x))")
             })
             .collect();
@@ -697,9 +780,9 @@ fn rust_module(
             from.join("\n")
         ));
     }
-    structured::rust(model, &mut out, config_api);
+    structured::rust(model, &mut out, names);
     for record in &model.records {
-        let ident = rust_sort(&record.name, config_api);
+        let ident = rust_sort(&record.name, names);
         let derive = if model.has_structures() {
             "#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]"
         } else {
@@ -709,11 +792,7 @@ fn rust_module(
             .fields
             .iter()
             .map(|(field, sort)| {
-                format!(
-                    "    pub {}: {},",
-                    rust_ident(field),
-                    rust_type(sort, config_api)
-                )
+                format!("    pub {}: {},", rust_ident(field), rust_type(sort, names))
             })
             .collect();
         let to: Vec<String> = record
@@ -772,8 +851,8 @@ fn rust_module(
     let all = |sort: &str| -> String {
         match kind(model, sort) {
             Kind::Bool => "[false, true].to_vec()".into(),
-            Kind::Sum(_) => format!("{}::all()", rust_sort(sort, config_api)),
-            _ => format!("{}::ALL.to_vec()", rust_sort(sort, config_api)),
+            Kind::Sum(_) => format!("{}::all()", rust_sort(sort, names)),
+            _ => format!("{}::ALL.to_vec()", rust_sort(sort, names)),
         }
     };
     let key_fn = |sort: &str| format!("key_{sort}");
@@ -786,7 +865,7 @@ fn rust_module(
                 format!(
                     "    pub {}: {},",
                     rust_ident(&r.name),
-                    rust_relation(&r.shape, config_api)
+                    rust_relation(&r.shape, names)
                 )
             })
             .collect();
@@ -873,9 +952,7 @@ fn rust_module(
             let params: Vec<String> = action
                 .params
                 .iter()
-                .map(|(param, sort)| {
-                    format!("{}: {}", rust_ident(param), rust_type(sort, config_api))
-                })
+                .map(|(param, sort)| format!("{}: {}", rust_ident(param), rust_type(sort, names)))
                 .collect();
             format!(
                 "    {} {{ {} }},",
@@ -921,7 +998,7 @@ fn rust_module(
             let params: Vec<String> = action
                 .params
                 .iter()
-                .map(|(param, sort)| format!(", {}: {}", rust_ident(param), rust_type(sort, config_api)))
+                .map(|(param, sort)| format!(", {}: {}", rust_ident(param), rust_type(sort, names)))
                 .collect();
             let notes: String = domain_notes(action)
                 .iter()
@@ -950,10 +1027,10 @@ fn rust_module(
     if source.is_some() {
         rust_driver(model, config, configs, &mut out);
     }
-    // A domain result type can be named Result. Qualify the generated
-    // return types in that case, leaving the embedded source intact.
-    if model.variant("Result").is_some() {
-        let qualified = out[definitions_start..].replace(" -> Result<", " -> std::result::Result<");
+    // A sort can be named Result. Qualify the generated result types in
+    // that case, leaving the embedded source intact.
+    if declared_sorts(model).any(|name| name == "Result") {
+        let qualified = qualify_result(&out[definitions_start..]);
         out.replace_range(definitions_start.., &qualified);
     }
     out

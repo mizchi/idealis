@@ -87,7 +87,8 @@
 
 - [x] Rust の生成器は予約語の識別子をエスケープし、JSON の名前をモデルと一致させる。[回帰試験](../idealis-check/tests/portable_syntax.rs)
 - [x] 実装のためのbindings（`bindings`、0102）: JSONの形（atomは名前、Boolはboolean、recordはobject、二項関係は定義域のatomを鍵にしたobject）、JSON Schema（draft 2020-12）、Rustのtraitと型、TypeScriptの型とJSON Linesのdriver、Goのinterfaceと厳密なdecoder・`Serve`（0104、出力はgofmtの書式）、MoonBitのtraitと厳密なdecoder・`Server::handle`（0105、targetに依存しない）。参照評価器を1歩ずつ進める`reference::Machine`。 コマンド JSON では `kind` 引数を `$kind` に写し、操作タグの `kind` と区別する。[契約](src/bindings.rs)。
-- [x] 構成のあるモデルの Rust の束縛（`bindings::rust_configs`）は、構成ごとに型を生成して比べ、既定の構成と同じ型の構成を `CONFIGS` に挙げて `conformance_in` を出す。sig の大きさや名前付きの個体が違う構成は挙げない。既定の構成がなければ、すべての構成の型が同じときだけ生成する（#315）。`CONFIGS` を出す束縛では、`CONFIGS`・`conformance_in` という名前の sort の型は `__idealis_` を付けた名前にし、個体と JSON の名前は変えない。`rust`・`rust_api` の束縛では sort の名前のまま。[回帰試験](../idealis-check/tests/generated_configs.rs)
+- [x] 構成のあるモデルの Rust の束縛（`bindings::rust_configs`）は、構成ごとに型を生成して比べ、既定の構成と同じ型の構成を `CONFIGS` に挙げて `conformance_in` を出す。sig の大きさや名前付きの個体が違う構成は挙げない。既定の構成がなければ、すべての構成の型が同じときだけ生成する（#315）。`CONFIGS` を出す束縛では、`CONFIGS`・`conformance_in` という名前の sig の型は `__idealis_` を付けた名前にし、個体と JSON の名前は変えない。`rust`・`rust_api` の束縛では sort の名前のまま。[回帰試験](../idealis-check/tests/generated_configs.rs)
+- [x] Rust の束縛は、生成する module が定義・import・参照する名前と衝突する sort の型を `__idealis_` を付けた名前にする（#342）。名前は一度すべての sort を改名して生成した module の字句から読むので、出す項目（`MODEL`・`Driver`・`CONFIGS`、列や和の `Vec`、各 codec の局所変数）に従う。sig の型は値でもある tuple struct なので、局所変数・関数・定数を含む名前と衝突する。ほかの sort の型は型の名前空間の名前（生成する型・trait、import、crate、prelude の型、基本型）とだけ衝突する。メソッド・フィールド・列挙子・マクロ・path の途中・項目の総称引数（`I`）は module の名前に数えない。`Result` という名前の sort は改名せず、束縛が `std::result::Result` と書く。ただしモデルの名前も `Result` のときは、module が trait `Result` を定義するので改名する。衝突しない sort、個体、JSON の名前は変えない。[名前の試験](tests/rust_names.rs) · [生成した束縛の試験](../idealis-check/tests/generated_names.rs)
 - [x] 構成が内部の名前に置き換えた引数（#227）は、Schema・Rust・TypeScript・Go・MoonBit の束縛で書いた名前のフィールドと引数になる。生成した Rust の `conformance` は結合したソースを読んだモデルに書いた名前を戻し、同じ鍵のコマンドで照合する（正しい実装は一致し、誤った実装は `{"kind":"a_bump","r":"R1"}` で不一致になる）。[構成の試験](../idealis-check/tests/composition.rs) · [生成した束縛](../idealis-check/tests/generated/counters.rs)
 
 - [x] `validate`（0108）: parserを通らない構文木（核のIRのJSONなど）を、parserと同じ型検査と大きさの上限で検査する。Boolは名前が現れたときに足す。
@@ -102,6 +103,8 @@
 
 - [x] 引数の集合（#321）を TLA+ では `\E p_d \in (集合)` で量化する（`a(*)` の公平性は型全体）。`scope Int` の外に出うる集合は explicit の対応外。Rust・TypeScript・Go・MoonBit のバインディングは操作のコメントに範囲を書く。[検査器の比較](../idealis-check/tests/set_domain.rs)
 
+- [ ] Rust の束縛で、関係・操作・引数・モデルの名前が生成する項目と衝突すること、TypeScript・Go・MoonBit の束縛で sort の名前が衝突すること（#342 は Rust の sort の名前だけを扱う）。
+- [ ] JSON Schema の `$defs` で、`Config`・`State`・`Command` という名前の sort と構成・状態・コマンドの定義を分けること。同じ鍵になるので、その名前の sort を持つモデルの照合は `invalid` になる。
 - [ ] 3項以上の関係、任意の時相論理式、三状態以上を直接参照する性質、module、sig の階層。
 - [ ] Pklの仕様との結びつけ（0092）、Quint IRからの写し方。
 - [ ] SATの有界な結果（stepsの外）を完全な検査として扱うこと。
