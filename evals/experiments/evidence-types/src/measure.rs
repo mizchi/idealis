@@ -36,10 +36,13 @@ fn crate_dir() -> PathBuf {
 
 fn cargo(args: &[&str]) -> Command {
     let mut command = Command::new(std::env::var("CARGO").unwrap_or_else(|_| "cargo".into()));
+    // `--manifest-path` goes before the arguments: after `--` it would
+    // reach the binary.
     command
-        .args(args)
+        .arg(args[0])
         .arg("--manifest-path")
         .arg(crate_dir().join("Cargo.toml"))
+        .args(&args[1..])
         .env("CARGO_TARGET_DIR", crate_dir().join("target/measure"));
     command
 }
