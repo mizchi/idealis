@@ -1,0 +1,105 @@
+{
+  "$defs": {
+    "Command": {
+      "oneOf": [
+        {
+          "additionalProperties": false,
+          "properties": {
+            "kind": {
+              "const": "hold"
+            },
+            "s": {
+              "$ref": "#/$defs/__idealis_State"
+            }
+          },
+          "required": [
+            "kind",
+            "s"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "c": {
+              "$ref": "#/$defs/__idealis_Config"
+            },
+            "kind": {
+              "const": "order"
+            }
+          },
+          "required": [
+            "kind",
+            "c"
+          ],
+          "type": "object"
+        }
+      ]
+    },
+    "Config": {
+      "additionalProperties": false,
+      "properties": {
+        "size": {
+          "$ref": "#/$defs/__idealis_Config"
+        }
+      },
+      "required": [
+        "size"
+      ],
+      "type": "object"
+    },
+    "State": {
+      "additionalProperties": false,
+      "properties": {
+        "held": {
+          "items": {
+            "$ref": "#/$defs/__idealis_State"
+          },
+          "type": "array",
+          "uniqueItems": true
+        },
+        "last": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/__idealis_Command"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "held",
+        "last"
+      ],
+      "type": "object"
+    },
+    "__idealis_Command": {
+      "additionalProperties": false,
+      "properties": {
+        "size": {
+          "$ref": "#/$defs/__idealis_Config"
+        }
+      },
+      "required": [
+        "size"
+      ],
+      "type": "object"
+    },
+    "__idealis_Config": {
+      "enum": [
+        "Small",
+        "Large"
+      ]
+    },
+    "__idealis_State": {
+      "enum": [
+        "State0",
+        "State1"
+      ]
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Names"
+}

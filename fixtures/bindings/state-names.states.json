@@ -1,0 +1,87 @@
+[
+  {
+    "held": [
+      "State0",
+      "State1"
+    ],
+    "last": null
+  },
+  {
+    "held": [
+      "State0",
+      "State1"
+    ],
+    "last": {
+      "size": "Large"
+    }
+  },
+  {
+    "held": [
+      "State0",
+      "State1"
+    ],
+    "last": {
+      "size": "Small"
+    }
+  },
+  {
+    "held": [
+      "State0"
+    ],
+    "last": null
+  },
+  {
+    "held": [
+      "State0"
+    ],
+    "last": {
+      "size": "Large"
+    }
+  },
+  {
+    "held": [
+      "State0"
+    ],
+    "last": {
+      "size": "Small"
+    }
+  },
+  {
+    "held": [
+      "State1"
+    ],
+    "last": null
+  },
+  {
+    "held": [
+      "State1"
+    ],
+    "last": {
+      "size": "Large"
+    }
+  },
+  {
+    "held": [
+      "State1"
+    ],
+    "last": {
+      "size": "Small"
+    }
+  },
+  {
+    "held": [],
+    "last": null
+  },
+  {
+    "held": [],
+    "last": {
+      "size": "Large"
+    }
+  },
+  {
+    "held": [],
+    "last": {
+      "size": "Small"
+    }
+  }
+]
