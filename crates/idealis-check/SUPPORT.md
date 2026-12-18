@@ -33,6 +33,7 @@
 - [x] 検査器の宣言（`supports`）: 参照評価器は関係の取りうるtupleが20以下ならcomplete、明示状態（rtlc）はcomplete、SAT（ralloy）はstepsまでのbounded（0101）。
 - [x] 検査器が失敗した `error` の答えは、宣言した網羅によらず `coverage` を `none` にする。参照評価器・explicit の評価エラーと下ろしの失敗、SAT の資源の上限、アダプタが返した `error`、メタデータで退けた答えのどれも `complete` や `bounded` を名乗らない（#330）。[回帰試験](tests/error_coverage.rs)
 - [x] 深さの上限（#246）: 参照評価器・明示状態・rprob は、完全な探索が `unknown` に終わったとき、モデルの `scope steps = N` を上限に答え直す。初期状態から N 回までの遷移で至る状態がすべて整数の範囲と宣言を守り、予算内に調べきれたときだけ `holds`・`unreachable` を `bounded`（`steps: N`）で返す。完全な探索で決まる答えと N より深い反例は変えない。時相の問いには有界の答えを出さない。[回帰試験](tests/depth_bound.rs)
+- [x] 明示状態の状態数の予算（`--max-states`）は探索を止める。`receipt-frontier.ideal` の `RemovedReceiptsAreFenced`（1,940 状態）は、work 50,000,000 のもとで状態数 10・100・1,000 なら予算 `states` の `unknown`、5,000 なら `complete` の `holds`。#287 の前の下ろしは閉包の各段が前の段を要素ごとに読み、状態数 10 でも work の予算を使い切っていた（#293）。work を状態数より先に使い切る問いは予算 `work` の `unknown` のまま。[回帰試験](tests/state_budget.rs)
 - [x] SAT の到達性検査は、到達条件を満たす経路がないとき、同じ経路長と残予算で初期状態の有無を確認する。`empty`、`unreachable`、予算切れの `unknown` を区別する。[検査器間の回帰試験](tests/registry.rs)
 - [x] SAT の `violated`・`reachable` は、Alloy の反例で性質が初めて破れる（満たされる）状態までの遷移の数を `depth` に、そこまでの操作と引数を `trace`（`witness` と同じ `config`・`initial`・`commands`・`finalState`）に付ける。各手の操作と引数は、参照評価器の手のうち次の状態が一致するものから選び、変化のない手は除く。読み戻せない手があれば `trace.undecoded` にその手を書き、空の経路にしない。反例は最短とは限らないので、深さは `steps` 以下で、完全な探索の最短の深さ以上。合成のモデルの操作名は他の検査器と同じ平坦化した名前（#300）。[回帰試験](tests/sat_trace.rs)
 - [x] SAT に渡す Alloy の宣言数を事前に確認し、上限を超える場合は種類・件数・上限を対応外の理由として返す。型検査や探索のほかの制約はそれぞれの経路で報告する。[境界の回帰試験](tests/registry.rs)
