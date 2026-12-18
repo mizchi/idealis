@@ -140,7 +140,7 @@ fn deadlock_requires_a_reachable_state_and_a_full_guard_check() {
     ] {
         std::fs::write(
             &model,
-            format!("model State {{\n{body}\nscope Int = 0..0, steps = 2\n}}"),
+            format!("model State {{\n  {body}\n  scope Int = 0..0, steps = 2\n}}"),
         )
         .unwrap();
         let result = deadlock(&model, &[], status);
@@ -436,7 +436,7 @@ fn every_finite_checker_gives_the_deadlock_command_answer_for_the_property() {
     ] {
         std::fs::write(
             &model,
-            format!("model State {{\n{body}\ndeadlock Stuck\nscope {scope}\n}}"),
+            format!("model State {{\n  {body}\n  deadlock Stuck\n  scope {scope}\n}}"),
         )
         .unwrap();
         let path = model.to_str().unwrap();
@@ -578,8 +578,7 @@ const WORKER: &str = "export model Worker {
 
   deadlock Stuck expect violated
   deadlock Finished unless { done }
-}
-";
+}\n";
 
 /// A part's deadlock property is renamed into each instance's namespace,
 /// like a part's invariant, and asks whether the whole composed model has a
@@ -592,7 +591,7 @@ fn a_part_deadlock_is_checked_on_the_whole_composed_model() {
     std::fs::write(directory.join("worker.ideal"), WORKER).unwrap();
     for (name, instances, depth) in [("one", &["solo"][..], 1), ("two", &["left", "right"], 2)] {
         let mut source =
-            String::from("model System {\nimport { Worker } from \"./worker.ideal\"\n}\n");
+            String::from("model System {\n  import { Worker } from \"./worker.ideal\"\n}\n");
         for instance in instances {
             source.push_str(&format!("instance {instance} = Worker\n"));
         }

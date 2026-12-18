@@ -416,7 +416,7 @@ const ROOT_BODY: &str = "var last: lone Event\n\
 fn a_named_import_builds_record_literals() {
     let path = imported(
         "named-import",
-        &format!("model C {{\nimport {{ Event }} from \"./types.ideal\"\n{ROOT_BODY}\n}}"),
+        &format!("model C {{\n  import {{ Event }} from \"./types.ideal\"\n  {ROOT_BODY}\n}}"),
         &[],
     );
     assert_verdicts(&path, &[("Seen", "reachable"), ("NoOther", "holds")]);
@@ -426,7 +426,7 @@ fn a_named_import_builds_record_literals() {
 fn a_whole_file_import_builds_record_literals() {
     let path = imported(
         "file-import",
-        &format!("model C {{\nimport \"./types.ideal\"\n{ROOT_BODY}\n}}"),
+        &format!("model C {{\n  import \"./types.ideal\"\n  {ROOT_BODY}\n}}"),
         &[],
     );
     assert_verdicts(&path, &[("Seen", "reachable"), ("NoOther", "holds")]);

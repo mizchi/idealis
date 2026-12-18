@@ -3,9 +3,10 @@ use idealis_check::{Budget, Coverage, Selection, Verdict};
 #[test]
 fn sat_options_and_integer_width_do_not_restrict_the_reference_language() {
     let source = "model Members {
-entity Member
-invariant Fits { #Member <= 8 }
-scope Member = 1\n}";
+  entity Member
+  invariant Fits { #Member <= 8 }
+  scope Member = 1
+}";
     let check = |source, checker: &str| {
         let model = idealis_model::parse(source).unwrap();
         idealis_check::check(
@@ -55,8 +56,9 @@ scope Member = 1\n}";
     assert_eq!(decoded.scope.steps, Some(40));
     assert!(idealis_model::alloy_supports(&decoded).is_err());
     let no_scope = "model Singleton {
-enum Choice = Only
-invariant Fits { one Choice }\n}";
+  enum Choice = Only
+  invariant Fits { one Choice }
+}";
     assert_eq!(
         check(no_scope, "reference").unwrap().answers[0].verdict,
         Verdict::Holds
@@ -70,11 +72,12 @@ invariant Fits { one Choice }\n}";
 #[test]
 fn rust_reserves_identifiers_without_renaming_json_keys() {
     let source = "model Naming {
-data Request = { match: Nat } where { match <= 1 }
-var use: lone Request
-init { no use }
-behavior loop(typeArg: Request) { update { use = typeArg } }
-scope Int = 0..1, steps = 1\n}";
+  data Request = { match: Nat } where { match <= 1 }
+  var use: lone Request
+  init { no use }
+  behavior loop(typeArg: Request) { update { use = typeArg } }
+  scope Int = 0..1, steps = 1
+}";
     let model = idealis_model::parse(source).unwrap();
     let rust = idealis_model::bindings::rust(&model, source);
     assert!(rust.contains("pub r#match: u64"));

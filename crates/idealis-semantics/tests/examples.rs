@@ -7,33 +7,33 @@ use std::collections::BTreeMap;
 
 const LIBRARY: &str = r#"
 model Library {
-entity Copy "a copy"
-enum Member = Aki | Ren
+  entity Copy "a copy"
+  enum Member = Aki | Ren
 
-var borrower: Copy -> lone Member
-var everBorrowed: set Copy
-init { no borrower, no everBorrowed }
+  var borrower: Copy -> lone Member
+  var everBorrowed: set Copy
+  init { no borrower, no everBorrowed }
 
-behavior borrow(c: Copy, m: Member) {
-  guard { no c.borrower }
-  update {
-    borrower = borrower + (c -> m)
-    everBorrowed = everBorrowed + c
+  behavior borrow(c: Copy, m: Member) {
+    guard { no c.borrower }
+    update {
+      borrower = borrower + (c -> m)
+      everBorrowed = everBorrowed + c
+    }
   }
-}
 
-behavior giveBack(c: Copy, m: Member) {
-  guard { m in c.borrower }
-  update { borrower = borrower - (c -> m) }
-}
+  behavior giveBack(c: Copy, m: Member) {
+    guard { m in c.borrower }
+    update { borrower = borrower - (c -> m) }
+  }
 
-invariant LoanIsRecorded { keys(borrower) in everBorrowed }
-invariant RenNeverBorrows { no borrower.Ren }
-invariant RecordIsSmall { lone everBorrowed }
-reachable RenCanBorrow { some c: Copy | Ren in c.borrower }
-transition ReturnKeepsRecord on giveBack { unchanged(everBorrowed) }
+  invariant LoanIsRecorded { keys(borrower) in everBorrowed }
+  invariant RenNeverBorrows { no borrower.Ren }
+  invariant RecordIsSmall { lone everBorrowed }
+  reachable RenCanBorrow { some c: Copy | Ren in c.borrower }
+  transition ReturnKeepsRecord on giveBack { unchanged(everBorrowed) }
 
-scope Copy = 2
+  scope Copy = 2
 }
 "#;
 
@@ -311,15 +311,15 @@ fn an_atom_is_resolved_within_the_sort_it_must_belong_to() {
     let model = idealis_syntax::parse(
         r#"
 model Clash {
-entity A "an entity"
-enum E = A0 | Other
-var selected: set A
-var chosen: lone E
-init { no selected, no chosen }
-behavior pick(a: A) { update { selected = selected + a } }
-invariant NothingSelected { no selected }
-invariant NothingChosen { no chosen }
-scope A = 1
+  entity A "an entity"
+  enum E = A0 | Other
+  var selected: set A
+  var chosen: lone E
+  init { no selected, no chosen }
+  behavior pick(a: A) { update { selected = selected + a } }
+  invariant NothingSelected { no selected }
+  invariant NothingChosen { no chosen }
+  scope A = 1
 }
 "#,
     )

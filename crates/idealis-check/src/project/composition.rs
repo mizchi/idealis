@@ -25,20 +25,20 @@ pub(super) struct Edited {
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
-enum Kind {
+pub(super) enum Kind {
     Name,
     Text,
     Symbol,
 }
 
 #[derive(Clone)]
-struct Token {
-    kind: Kind,
-    text: String,
-    span: Range<usize>,
+pub(super) struct Token {
+    pub(super) kind: Kind,
+    pub(super) text: String,
+    pub(super) span: Range<usize>,
 }
 
-fn scan(source: &str) -> Vec<Token> {
+pub(super) fn scan(source: &str) -> Vec<Token> {
     let bytes = source.as_bytes();
     let mut tokens = Vec::new();
     let mut at = 0;

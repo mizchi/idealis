@@ -244,24 +244,24 @@ fn a_domain_read_from_an_earlier_parameter_or_a_computed_value_is_estimated() {
             "earlier",
             "f: the domain of b",
             "model Earlier {
-sig R = -1..1
-var u: one Int
-init { u = 0 }
-behavior f(a: R, b: a..a) { guard { a = -1 } update { u = 1 } }
-reachable One { u = 1 }
-scope Int = 0..2
+  sig R = -1..1
+  var u: one Int
+  init { u = 0 }
+  behavior f(a: R, b: a..a) { guard { a = -1 } update { u = 1 } }
+  reachable One { u = 1 }
+  scope Int = 0..2
 }\n",
         ),
         (
             "selector",
             "pick: the domain of d",
             "model Selector {
-sequence Nums = Int, max = 1
-var u: one Int
-init { u = 0 }
-behavior pick(d: elements(Nums[3])) { guard { d = 3 } update { u = 1 } }
-reachable One { u = 1 }
-scope Int = 0..2
+  sequence Nums = Int, max = 1
+  var u: one Int
+  init { u = 0 }
+  behavior pick(d: elements(Nums[3])) { guard { d = 3 } update { u = 1 } }
+  reachable One { u = 1 }
+  scope Int = 0..2
 }\n",
         ),
     ] {
@@ -280,12 +280,12 @@ scope Int = 0..2
     let (code, stdout, _) = run_source(
         "selector-inside",
         "model Selector {
-sequence Nums = Int, max = 1
-var u: one Int
-init { u = 0 }
-behavior pick(d: elements(Nums[2])) { guard { d = 2 } update { u = 1 } }
-reachable One { u = 1 }
-scope Int = 0..2
+  sequence Nums = Int, max = 1
+  var u: one Int
+  init { u = 0 }
+  behavior pick(d: elements(Nums[2])) { guard { d = 2 } update { u = 1 } }
+  reachable One { u = 1 }
+  scope Int = 0..2
 }\n",
     );
     assert_eq!(code, Some(0), "{stdout}");
@@ -299,11 +299,11 @@ fn no_command_answers_completely_past_a_member_outside_the_scope() {
     std::fs::write(
         &path,
         "model Dead {
-var u: one Int
-init { u = 0 }
-behavior step(n: -1..0) { guard { n = -1 } update { u = 1 } }
-reachable One { u = 1 }
-scope Int = 0..1
+  var u: one Int
+  init { u = 0 }
+  behavior step(n: -1..0) { guard { n = -1 } update { u = 1 } }
+  reachable One { u = 1 }
+  scope Int = 0..1
 }\n",
     )
     .unwrap();
@@ -337,17 +337,17 @@ fn domain_members_are_tried_in_the_order_of_their_sort() {
     // Pet puts Rex before Tom. pick(Tom) chooses from an empty set and
     // stops the search, so only pick(Rex) tried first reaches GotRex.
     let source = "model Order {
-sig Cat { Tom }
-sig Dog { Rex }
-type Pet = Dog + Cat
-var idle: set Cat
-var got: lone Pet
-init { no idle, no got }
-behavior pick(p: Cat + Dog) {
-  guard { no got }
-  update { got = if { p = Rex } then Rex else choose(x: Cat | x in idle) }
-}
-reachable GotRex { got = Rex }
+  sig Cat { Tom }
+  sig Dog { Rex }
+  type Pet = Dog + Cat
+  var idle: set Cat
+  var got: lone Pet
+  init { no idle, no got }
+  behavior pick(p: Cat + Dog) {
+    guard { no got }
+    update { got = if { p = Rex } then Rex else choose(x: Cat | x in idle) }
+  }
+  reachable GotRex { got = Rex }
 }\n";
     let guarded = source
         .replace("pick(p: Cat + Dog)", "pick(p: Pet)")
@@ -398,12 +398,12 @@ fn the_tla_lowering_binds_only_members_of_the_refined_sort() {
     let found = verdicts_of(
         "refined",
         "model Refine {
-data Amount = Nat where { 0 <= value and value <= 1 }
-var hit: one Bool
-init { hit = false }
-behavior submit(input: {Amount(2)}) { update { hit = true } }
-invariant Never { hit = false }
-scope Int = 0..2
+  data Amount = Nat where { 0 <= value and value <= 1 }
+  var hit: one Bool
+  init { hit = false }
+  behavior submit(input: {Amount(2)}) { update { hit = true } }
+  invariant Never { hit = false }
+  scope Int = 0..2
 }\n",
     );
     for checker in ["reference", "explicit"] {
@@ -418,19 +418,19 @@ fn the_tla_lowering_reads_a_domain_only_where_the_guard_before_it_holds() {
     let found = verdicts_of(
         "guarded-choose",
         "model ChooseDomain {
-sig Job { J1, J2 }
-var queue: set Job
-init { no queue }
-behavior add(j: Job) {
-  guard { j not in queue }
-  update { queue = queue + j }
-}
-behavior pick(x: {choose(y: Job | y in queue)}) {
-  guard { some queue }
-  update { queue = queue - x }
-}
-reachable Full { queue = Job }
-deadlock Stuck
+  sig Job { J1, J2 }
+  var queue: set Job
+  init { no queue }
+  behavior add(j: Job) {
+    guard { j not in queue }
+    update { queue = queue + j }
+  }
+  behavior pick(x: {choose(y: Job | y in queue)}) {
+    guard { some queue }
+    update { queue = queue - x }
+  }
+  reachable Full { queue = Job }
+  deadlock Stuck
 }\n",
     );
     for checker in ["reference", "explicit"] {

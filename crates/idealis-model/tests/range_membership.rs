@@ -3,17 +3,17 @@
 fn guard_of(guard: &str, derive: &str) -> String {
     let model = idealis_model::parse(&format!(
         "model P {{
-rel k: one Nat
-var x: one Int
-{derive}
-fact {{ k = 6 }}
-init {{ x = 0 }}
-behavior step(d: Int) {{
-  guard {{ {guard} }}
-  update {{ x = d }}
-}}
-invariant Bound {{ x <= 33 }}
-scope Int = -1..33
+  rel k: one Nat
+  var x: one Int
+  {derive}
+  fact {{ k = 6 }}
+  init {{ x = 0 }}
+  behavior step(d: Int) {{
+    guard {{ {guard} }}
+    update {{ x = d }}
+  }}
+  invariant Bound {{ x <= 33 }}
+  scope Int = -1..33
 }}\n"
     ))
     .unwrap();

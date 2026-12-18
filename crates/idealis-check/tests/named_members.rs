@@ -176,15 +176,15 @@ fn a_sig_without_a_scope_has_exactly_its_named_members() {
     let path = source(
         "unscoped",
         "model Unscoped {
-sig Handler { H1, H2 }
-var read: set Handler
-init { no read }
-behavior readOne(h: Handler) {
-  guard { h not in read }
-  update { read = read + h }
-}
-invariant TwoHandlers { #Handler = 2, Handler = H1 + H2 }
-reachable BothRead { read = H1 + H2 }
+  sig Handler { H1, H2 }
+  var read: set Handler
+  init { no read }
+  behavior readOne(h: Handler) {
+    guard { h not in read }
+    update { read = read + h }
+  }
+  invariant TwoHandlers { #Handler = 2, Handler = H1 + H2 }
+  reachable BothRead { read = H1 + H2 }
 }\n",
     );
     let (answers, unsupported) = answers(&path);
@@ -218,15 +218,15 @@ fn a_named_member_is_a_name_of_its_own() {
     for (label, text) in [
         (
             "enum",
-            "model Clash {\nenum Mode = H1 | Off\nsig Handler { H1, H2 }\nvar m: one Mode\ninit { m = Off }\ninvariant I { m = Off }\n}\n",
+            "model Clash {\n  enum Mode = H1 | Off\n  sig Handler { H1, H2 }\n  var m: one Mode\n  init { m = Off }\n  invariant I { m = Off }\n}\n",
         ),
         (
             "twice",
-            "model Clash {\nsig Handler { H1, H1 }\nvar m: lone Handler\ninit { no m }\ninvariant I { no m }\n}\n",
+            "model Clash {\n  sig Handler { H1, H1 }\n  var m: lone Handler\n  init { no m }\n  invariant I { no m }\n}\n",
         ),
         (
             "sig",
-            "model Clash {\nsig Handler { Handler, H2 }\nvar m: lone Handler\ninit { no m }\ninvariant I { no m }\n}\n",
+            "model Clash {\n  sig Handler { Handler, H2 }\n  var m: lone Handler\n  init { no m }\n  invariant I { no m }\n}\n",
         ),
     ] {
         let (code, _, stderr) = run(&[&source(label, text)]);
@@ -240,18 +240,18 @@ fn an_included_behavior_takes_a_named_member_as_its_argument() {
     let path = source(
         "includes",
         "model Includes {
-sig Handler { H1, H2 }
-var read: set Handler
-init { no read }
-behavior readOne(h: Handler) {
-  guard { h not in read }
-  update { read = read + h }
-}
-behavior readH1() includes readOne(H1) {}
-reachable H1Read { H1 in read }
-reachable H2Read expect unreachable { H2 in read }
-config two { scope Handler = 2 }
-config three { scope Handler = 3 }
+  sig Handler { H1, H2 }
+  var read: set Handler
+  init { no read }
+  behavior readOne(h: Handler) {
+    guard { h not in read }
+    update { read = read + h }
+  }
+  behavior readH1() includes readOne(H1) {}
+  reachable H1Read { H1 in read }
+  reachable H2Read expect unreachable { H2 in read }
+  config two { scope Handler = 2 }
+  config three { scope Handler = 3 }
 }\n",
     );
     let (answers, _) = answers(&path);
@@ -317,20 +317,20 @@ fn a_component_and_its_root_use_the_named_members_of_an_imported_sig() {
 /// `sig H { H1 }` in scope 3: the positional names of the unnamed atoms
 /// would include `H1`, which the model's `H1` does not mean (review of #279).
 const CLASH: &str = "model Clash {
-sig H { H1 }
-var cur: lone H
-init { no cur }
-behavior pick(h: H) {
-  guard { no cur, h != H1 }
-  update { cur = h }
-}
-behavior pickNamed() {
-  guard { no cur }
-  update { cur = H1 }
-}
-reachable Unnamed { some cur - H1 }
-reachable Named { cur = H1 }
-scope H = 3
+  sig H { H1 }
+  var cur: lone H
+  init { no cur }
+  behavior pick(h: H) {
+    guard { no cur, h != H1 }
+    update { cur = h }
+  }
+  behavior pickNamed() {
+    guard { no cur }
+    update { cur = H1 }
+  }
+  reachable Unnamed { some cur - H1 }
+  reachable Named { cur = H1 }
+  scope H = 3
 }\n";
 
 fn run_with_input(args: &[&str], input: &str) -> (Option<i32>, String, String) {
@@ -446,7 +446,7 @@ fn named_members_beyond_the_scope_cap_are_an_error() {
     let path = source(
         "cap",
         &format!(
-            "model Cap {{\nsig A {{ {} }}\nvar cur: lone A\ninit {{ no cur }}\ninvariant I {{ lone cur }}\n}}\n",
+            "model Cap {{\n  sig A {{ {} }}\n  var cur: lone A\n  init {{ no cur }}\n  invariant I {{ lone cur }}\n}}\n",
             members.join(", ")
         ),
     );
@@ -472,14 +472,13 @@ fn a_type_inside_a_component_is_an_error_that_points_at_export_sig() {
     guard { j not in done }
     update { done = done + j }
   }
-}
-",
+}\n",
     )
     .unwrap();
     let system = directory.join("system.ideal");
     std::fs::write(
         &system,
-        "model System {\nimport { Worker } from \"./worker.ideal\"\ninstance a = Worker\nreachable Any { some a.done }\n}\n",
+        "model System {\n  import { Worker } from \"./worker.ideal\"\n  instance a = Worker\n  reachable Any { some a.done }\n}\n",
     )
     .unwrap();
     let (code, _, stderr) = run(&[system.to_str().unwrap()]);
@@ -495,14 +494,14 @@ fn a_per_member_pin_takes_an_enum_member_only() {
     let path = source(
         "pin",
         "model Pin {
-sig H { H1 }
-enum G = Ga | Gb
-rel grp: H -> one G
-var cur: lone H
-init { no cur }
-invariant I { lone cur }
-config whole { grp = H1 -> Ga, scope H = 1 }
-config member { H1.grp = Ga, scope H = 1 }
+  sig H { H1 }
+  enum G = Ga | Gb
+  rel grp: H -> one G
+  var cur: lone H
+  init { no cur }
+  invariant I { lone cur }
+  config whole { grp = H1 -> Ga, scope H = 1 }
+  config member { H1.grp = Ga, scope H = 1 }
 }\n",
     );
     let (code, _, stderr) = run(&[&path]);
@@ -516,18 +515,18 @@ config member { H1.grp = Ga, scope H = 1 }
 #[test]
 fn a_range_sort_and_a_sig_with_named_members_live_side_by_side() {
     let text = "model Both {
-sig Month = 1..3
-sig H { H1 }
-var seen: H -> lone Month
-init { no seen }
-behavior see(h: H, m: Month) {
-  guard { no h.seen }
-  update { seen = seen ++ h -> m }
-}
-reachable NamedInLastMonth { H1.seen = 3 }
-reachable UnnamedSeen { some (H - H1).seen }
-invariant MonthsInRange { all h: H | h.seen in Month }
-scope H = 2, Int = 0..3
+  sig Month = 1..3
+  sig H { H1 }
+  var seen: H -> lone Month
+  init { no seen }
+  behavior see(h: H, m: Month) {
+    guard { no h.seen }
+    update { seen = seen ++ h -> m }
+  }
+  reachable NamedInLastMonth { H1.seen = 3 }
+  reachable UnnamedSeen { some (H - H1).seen }
+  invariant MonthsInRange { all h: H | h.seen in Month }
+  scope H = 2, Int = 0..3
 }\n";
     let model = idealis_model::parse(text).unwrap();
     assert_eq!(model.sig_atom_names("H"), ["H1", "H0"]);
@@ -569,7 +568,7 @@ fn a_sig_is_a_range_or_has_named_members_not_both() {
         let path = source(
             label,
             &format!(
-                "model Mixed {{\n{declaration}\nvar cur: lone M\ninit {{ no cur }}\ninvariant I {{ lone cur }}\n}}\n"
+                "model Mixed {{\n  {declaration}\n  var cur: lone M\n  init {{ no cur }}\n  invariant I {{ lone cur }}\n}}\n"
             ),
         );
         let (code, _, stderr) = run(&[&path]);

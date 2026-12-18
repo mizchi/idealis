@@ -31,20 +31,20 @@ const CLAIMED_RULE: &str = r#"  rule #ack.after-write {
 "#;
 
 const MODEL: &str = "model Ack {
-enum Post = P1 | P2
-var acked: set Post
-var applied: set Post
-init { no acked, no applied }
-behavior apply(p: Post) { update { applied = applied + p } }
-behavior ack(p: Post) {
-  guard { p in applied }
-  update { acked = acked + p }
-}
-RULE_OPEN
-invariant AckAfterWrite { acked in applied }
-invariant NothingAcked expect violated { no acked }
-RULE_CLOSE
-scope steps = 4
+  enum Post = P1 | P2
+  var acked: set Post
+  var applied: set Post
+  init { no acked, no applied }
+  behavior apply(p: Post) { update { applied = applied + p } }
+  behavior ack(p: Post) {
+    guard { p in applied }
+    update { acked = acked + p }
+  }
+  RULE_OPEN
+  invariant AckAfterWrite { acked in applied }
+  invariant NothingAcked expect violated { no acked }
+  RULE_CLOSE
+  scope steps = 4
 }\n";
 
 const EMBEDDED_OPEN: &str = r#"rule #ack.after-write {

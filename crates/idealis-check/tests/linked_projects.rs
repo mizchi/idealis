@@ -161,8 +161,9 @@ fn withdrawal_bindings_and_property_stay_in_sync() {
 fn raw_boundary_cases_preserve_large_integers_but_typescript_refuses_rounding() {
     let model = idealis_model::parse(
         "model Large {
-         behavior positive(value: Int) { guard { value > 9007199254740992 } }
-         scope Int = 9007199254740992..9007199254740993, steps = 1\n}",
+  behavior positive(value: Int) { guard { value > 9007199254740992 } }
+  scope Int = 9007199254740992..9007199254740993, steps = 1
+}",
     )
     .unwrap();
     let budget = idealis_check::Budget::default().states;
@@ -257,7 +258,7 @@ fn syntax_and_type_errors_point_to_the_original_fragment() {
     .unwrap();
     std::fs::write(
         root.join("domain.model"),
-        "model Split {\nentity Client \"利用者\"\nscope Client = 1, steps = 2\n}",
+        "model Split {\n  entity Client \"利用者\"\n  scope Client = 1, steps = 2\n}",
     )
     .unwrap();
 
@@ -348,7 +349,7 @@ fn project_rejects_unowned_writes_and_keeps_component_source_positions() {
     let run = |body: &str, other: serde_json::Value, contract_extra: &str, expected: &str| {
         std::fs::write(
             root.join("contract.model"),
-            format!("model Ownership {{\nvar shared: one Bool\ninit {{ not shared }}\nscope steps = 2\n{contract_extra}\n}}"),
+            format!("model Ownership {{\n  var shared: one Bool\n  init {{ not shared }}\n  scope steps = 2\n  {contract_extra}\n}}"),
         ).unwrap();
         std::fs::write(root.join("part.model"), body).unwrap();
         std::fs::write(
@@ -389,13 +390,13 @@ fn project_rejects_unowned_writes_and_keeps_component_source_positions() {
         "var @local: one Bool\ninit { not @local }",
         writer.clone(),
         "behavior spoof() { update { observer_local = true } }",
-        "contract.model:5:1: spoof cannot write observer_local",
+        "contract.model:5:3: spoof cannot write observer_local",
     );
     run(
         "behavior @watch() { guard { @input } }",
         writer.clone(),
         "behavior spoof() { update { shared = true } }",
-        "contract.model:5:1: spoof cannot write shared",
+        "contract.model:5:3: spoof cannot write shared",
     );
     run(
         "// 日本語\nbehavior @watch() ]",

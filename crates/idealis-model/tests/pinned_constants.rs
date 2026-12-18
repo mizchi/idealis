@@ -128,22 +128,22 @@ fn repeated(uses: usize) -> idealis_model::Model {
     let correction = (uses > 1).then(|| format!(" - {}", vec!["#s"; uses - 1].join(" - ")));
     let source = format!(
         "model Repeated {{
-enum Item = A | B | C | D
-rel weight: Item -> one Nat
-fact {{ A.weight = 1, B.weight = 2, C.weight = 3, D.weight = 4 }}
-var pub: set Item
-var total: one Nat
-init {{ no pub, total = 0 }}
-behavior publish(m: Item) {{
-  guard {{ m not in pub }}
-  update {{
-    let s = select(k: Item | k.weight < m.weight and k in pub)
-    pub = pub + m
-    total = {total}{correction}
+  enum Item = A | B | C | D
+  rel weight: Item -> one Nat
+  fact {{ A.weight = 1, B.weight = 2, C.weight = 3, D.weight = 4 }}
+  var pub: set Item
+  var total: one Nat
+  init {{ no pub, total = 0 }}
+  behavior publish(m: Item) {{
+    guard {{ m not in pub }}
+    update {{
+      let s = select(k: Item | k.weight < m.weight and k in pub)
+      pub = pub + m
+      total = {total}{correction}
+    }}
   }}
-}}
-invariant Bounded {{ total <= 3 }}
-scope Int = 0..8
+  invariant Bounded {{ total <= 3 }}
+  scope Int = 0..8
 }}\n",
         correction = correction.unwrap_or_default()
     );
@@ -206,12 +206,12 @@ fn an_expression_that_reads_a_bound_variable_is_not_shared() {
 #[test]
 fn a_const_lowers_with_its_pinned_value() {
     let source = "model Limited {
-const limit: one Nat
-var n: one Nat
-init { n = 0 }
-behavior step() { guard { n < limit } update { n = n + 1 } }
-invariant Within { n <= limit }
-config two { limit = 2, scope Int = 0..2 }
+  const limit: one Nat
+  var n: one Nat
+  init { n = 0 }
+  behavior step() { guard { n < limit } update { n = n + 1 } }
+  invariant Within { n <= limit }
+  config two { limit = 2, scope Int = 0..2 }
 }\n";
     let constant = idealis_model::parse(source)
         .unwrap()
@@ -226,13 +226,13 @@ config two { limit = 2, scope Int = 0..2 }
     assert_eq!(tla, idealis_model::to_tla(&rel, "Within").unwrap().0);
     // Alloy has no integers here; a const of atoms is a pinned fact.
     let atoms = "model Owned {
-enum Actor = A1 | A2
-const owner: one Actor
-var held: set Actor
-init { no held }
-behavior take(a: Actor) { guard { a = owner } update { held = held + a } }
-invariant OnlyOwner { held in owner }
-config first { owner = A1 }
+  enum Actor = A1 | A2
+  const owner: one Actor
+  var held: set Actor
+  init { no held }
+  behavior take(a: Actor) { guard { a = owner } update { held = held + a } }
+  invariant OnlyOwner { held in owner }
+  config first { owner = A1 }
 }\n";
     let constant = idealis_model::parse(atoms)
         .unwrap()

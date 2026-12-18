@@ -1,11 +1,11 @@
 const SOURCE: &str = r#"
 model Ledger {
-entity Account "残高を持つ口座。引用: \"口座\"。"
-var open: set Account
-init { no open }
-action add(a: Account) { open' = open + a }
-reachable Opened { some open }
-scope Account = 2, steps = 3
+  entity Account "残高を持つ口座。引用: \"口座\"。"
+  var open: set Account
+  init { no open }
+  action add(a: Account) { open' = open + a }
+  reachable Opened { some open }
+  scope Account = 2, steps = 3
 }
 "#;
 
@@ -63,14 +63,14 @@ fn definition_text_remains_text_in_generated_sources() {
 #[test]
 fn descriptions_preserve_languages_lines_and_literal_comment_markers() {
     let source = r#"model Ledger {
-// Type names are shared across languages.
-entity Account description = {
-  default: "Account",
-  ja: """残高を持つ口座。
+  // Type names are shared across languages.
+  entity Account description = {
+    default: "Account",
+    ja: """残高を持つ口座。
 // この行は説明の一部。 */""",
-  "EN-US": "An account that holds a balance."
-}
-scope Account = 1, steps = 2 // one account is enough
+    "EN-US": "An account that holds a balance."
+  }
+  scope Account = 1, steps = 2 // one account is enough
 }
 "#;
     let model = idealis_model::parse(source).unwrap();
@@ -106,7 +106,7 @@ fn invalid_descriptions_are_rejected() {
         r#""""unterminated"#,
     ] {
         let source = format!(
-            "model Ledger {{ entity Account description = {description}\nscope Account = 1, steps = 2 }}"
+            "model Ledger {{ entity Account description = {description}\n  scope Account = 1, steps = 2 }}"
         );
         assert!(idealis_model::parse(&source).is_err(), "{description}");
     }

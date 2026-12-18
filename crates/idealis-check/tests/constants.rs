@@ -137,15 +137,15 @@ fn a_const_without_configs_is_pinned_by_a_fact() {
     let source = |fact: &str| {
         format!(
             "model Plain {{
-const limit: one Nat
-var n: one Nat
-init {{ n = 0 }}
-behavior step() {{
-  guard {{ n < limit }}
-  update {{ n = n + 1 }}
-}}
-reachable ReachesLimit {{ n = limit, n > 1 }}
-{fact}scope Int = 0..2
+  const limit: one Nat
+  var n: one Nat
+  init {{ n = 0 }}
+  behavior step() {{
+    guard {{ n < limit }}
+    update {{ n = n + 1 }}
+  }}
+  reachable ReachesLimit {{ n = limit, n > 1 }}
+  {fact}scope Int = 0..2
 }}\n"
         )
     };
@@ -153,7 +153,7 @@ reachable ReachesLimit {{ n = limit, n > 1 }}
     let (code, _, stderr) = run(&[&path]);
     assert_eq!(code, Some(2), "{stderr}");
     assert!(
-        stderr.contains("plain-unpinned.ideal:2:1: Type: const limit is not pinned; a model without configs pins it with fact { limit = value }"),
+        stderr.contains("plain-unpinned.ideal:2:3: Type: const limit is not pinned; a model without configs pins it with fact { limit = value }"),
         "{stderr}"
     );
     let path = write("plain-bounded.ideal", &source("fact { limit > 1 }\n"));
@@ -294,17 +294,16 @@ fn all_answers(name: &str, source: &str) -> Vec<Value> {
 }
 
 const COUNTER: &str = "model Counter {
-const limit: one Nat
-const k: one Nat
-var n: one Nat
-init { n = 0 }
-behavior step() {
-  guard { n < limit }
-  update { n = n + 1 }
-}
-reachable ReachesLimit { n = limit, n > 0 }
-invariant WithinLimit { n <= limit }
-";
+  const limit: one Nat
+  const k: one Nat
+  var n: one Nat
+  init { n = 0 }
+  behavior step() {
+    guard { n < limit }
+    update { n = n + 1 }
+  }
+  reachable ReachesLimit { n = limit, n > 0 }
+  invariant WithinLimit { n <= limit }\n";
 
 /// A pin that reads pinned consts answers as the pin of its value.
 #[test]
@@ -334,16 +333,16 @@ fn per_member_fact_pins_answer_as_the_whole_value() {
     let source = |pins: &str| {
         format!(
             "model Owned {{
-enum Lock = L1 | L2
-enum Actor = A1 | A2
-const owner: Lock -> one Actor
-var held: set Lock
-init {{ no held }}
-behavior take(l: Lock) {{ guard {{ l.owner = A1, l not in held }} update {{ held = held + l }} }}
-reachable Both expect unreachable {{ held = Lock }}
-reachable First {{ held = L1 }}
-invariant OnlyOwned {{ held.owner in A1 }}
-{pins}
+  enum Lock = L1 | L2
+  enum Actor = A1 | A2
+  const owner: Lock -> one Actor
+  var held: set Lock
+  init {{ no held }}
+  behavior take(l: Lock) {{ guard {{ l.owner = A1, l not in held }} update {{ held = held + l }} }}
+  reachable Both expect unreachable {{ held = Lock }}
+  reachable First {{ held = L1 }}
+  invariant OnlyOwned {{ held.owner in A1 }}
+  {pins}
 }}\n"
         )
     };

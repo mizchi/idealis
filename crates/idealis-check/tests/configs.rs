@@ -241,13 +241,13 @@ fn malformed_configs_are_errors_with_positions() {
 #[test]
 fn per_member_pins_cover_every_member() {
     let source = "model Sequenced {
-enum Run = R1 | R2 | R3
-rel seq: Run -> one Nat
-var at: one Nat
-init { at = 0 }
-behavior step() { guard { at < 2 } update { at = at + 1 } }
-invariant Ordered { R1.seq < R2.seq }
-config partial { R1.seq = 1, R2.seq = 2, scope Int = 0..3 }
+  enum Run = R1 | R2 | R3
+  rel seq: Run -> one Nat
+  var at: one Nat
+  init { at = 0 }
+  behavior step() { guard { at < 2 } update { at = at + 1 } }
+  invariant Ordered { R1.seq < R2.seq }
+  config partial { R1.seq = 1, R2.seq = 2, scope Int = 0..3 }
 }\n";
     let path = std::env::temp_dir().join(format!(
         "idealis-configs-{}-partial.ideal",
@@ -256,7 +256,7 @@ config partial { R1.seq = 1, R2.seq = 2, scope Int = 0..3 }
     std::fs::write(&path, source).unwrap();
     let (code, _, stderr) = run(&[path.to_str().unwrap()]);
     assert_eq!(code, Some(2), "{stderr}");
-    assert!(stderr.contains(":8:18:"), "{stderr}");
+    assert!(stderr.contains(":8:20:"), "{stderr}");
     assert!(
         stderr.contains("config partial: seq pins R1, R2 but not R3; pin every member of Run"),
         "{stderr}"
@@ -453,7 +453,7 @@ fn generated_rust_conformance_checks_the_selected_config() {
     );
     let plain_model = source(
         "plain-rust",
-        "model Plain {\nvar x: one Bool\ninit { x = false }\nbehavior go() { update { x = true } }\ninvariant Ok { x = x }\n}\n",
+        "model Plain {\n  var x: one Bool\n  init { x = false }\n  behavior go() { update { x = true } }\n  invariant Ok { x = x }\n}\n",
     );
     let (code, plain, stderr) = run(&["generate", &plain_model, "rust"]);
     assert_eq!(code, Some(0), "{stderr}");

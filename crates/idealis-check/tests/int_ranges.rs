@@ -128,17 +128,17 @@ fn parse_error(name: &str, source: &str) -> String {
 }
 
 const COUNTER: &str = "model Counter {
-rel k: one Nat
-var x: one Int
-fact { k = 2 }
-init { x = 0 }
-behavior up() { guard { x + 1 <= k } update { x = x + 1 } }
-behavior down() { guard { DOWN } update { x = x - 1 } }
-invariant TypeOK { TYPE }
-invariant Bounded { BOUNDED }
-reachable Low { LOW }
-invariant Excludes expect violated { EXCLUDES }
-scope Int = -3..3, steps = 6
+  rel k: one Nat
+  var x: one Int
+  fact { k = 2 }
+  init { x = 0 }
+  behavior up() { guard { x + 1 <= k } update { x = x + 1 } }
+  behavior down() { guard { DOWN } update { x = x - 1 } }
+  invariant TypeOK { TYPE }
+  invariant Bounded { BOUNDED }
+  reachable Low { LOW }
+  invariant Excludes expect violated { EXCLUDES }
+  scope Int = -3..3, steps = 6
 }\n";
 
 fn counter(down: &str, ty: &str, bounded: &str, low: &str, excludes: &str) -> String {
@@ -178,16 +178,16 @@ fn ranges_and_unary_minus_match_comparisons_and_subtraction() {
 }
 
 const SET: &str = "model Picks {
-var picked: set Nat
-var top: one Nat
-init { no picked and top = 0 }
-behavior add(n: Nat) { guard { n not in picked } update { picked = union(picked, n) } }
-TAKE
-invariant TopPicked { top = 0 or top in picked }
-reachable Three { top = 3 }
-reachable Count { #SELECT = 3 }
-reachable Sum { SUM = 6 }
-scope Int = 0..3, steps = 4
+  var picked: set Nat
+  var top: one Nat
+  init { no picked and top = 0 }
+  behavior add(n: Nat) { guard { n not in picked } update { picked = union(picked, n) } }
+  TAKE
+  invariant TopPicked { top = 0 or top in picked }
+  reachable Three { top = 3 }
+  reachable Count { #SELECT = 3 }
+  reachable Sum { SUM = 6 }
+  scope Int = 0..3, steps = 4
 }\n";
 
 fn set(take: &str, select: &str, sum: &str) -> String {
@@ -225,20 +225,20 @@ fn ranges_are_sets_of_integers() {
     let path = write(
         "sets",
         "model Sets {
-var n: one Nat
-var s: set Int
-init { n = 0 and s = 1..2 }
-behavior grow() { guard { n < 3 } update { n = n + 1  s = s + ((n + 1)..3) } }
-invariant EmptyWhenReversed { no 3..1 and #(2..2) = 1 }
-invariant Literal { 0..2 = {0, 1, 2} and #(-1..1) = 3 }
-invariant Union { (-1..0) + (2..3) = {-1, 0, 2, 3} and 0..1 + 1 = {0, 1, 2} }
-invariant InScope { s in 1..3 }
-reachable Full { s = 1..3 and #s = 3 }
-reachable Empty expect unreachable { no s }
-invariant Extremes { some s implies (max(s) = 3 or min(s) = 1) }
-invariant MinOfRange { min(n..3) = n and max(n..3) = 3 }
-invariant EmptyExtremes { no max(3..1) and no min(none & s) }
-scope Int = -1..3, steps = 4
+  var n: one Nat
+  var s: set Int
+  init { n = 0 and s = 1..2 }
+  behavior grow() { guard { n < 3 } update { n = n + 1  s = s + ((n + 1)..3) } }
+  invariant EmptyWhenReversed { no 3..1 and #(2..2) = 1 }
+  invariant Literal { 0..2 = {0, 1, 2} and #(-1..1) = 3 }
+  invariant Union { (-1..0) + (2..3) = {-1, 0, 2, 3} and 0..1 + 1 = {0, 1, 2} }
+  invariant InScope { s in 1..3 }
+  reachable Full { s = 1..3 and #s = 3 }
+  reachable Empty expect unreachable { no s }
+  invariant Extremes { some s implies (max(s) = 3 or min(s) = 1) }
+  invariant MinOfRange { min(n..3) = n and max(n..3) = 3 }
+  invariant EmptyExtremes { no max(3..1) and no min(none & s) }
+  scope Int = -1..3, steps = 4
 }\n",
     );
     let report = report(&path);
@@ -268,12 +268,12 @@ fn a_range_beyond_the_scope_is_not_truncated_where_it_is_a_set() {
     let source = |questions: &str| {
         format!(
             "model Beyond {{
-rel k: one Nat
-var x: one Nat
-fact {{ k = 2 }}
-init {{ x = 0 }}
-{questions}
-scope Int = 0..3
+  rel k: one Nat
+  var x: one Nat
+  fact {{ k = 2 }}
+  init {{ x = 0 }}
+  {questions}
+  scope Int = 0..3
 }}\n"
         )
     };
@@ -324,11 +324,11 @@ fn a_range_stored_beyond_the_scope_leaves_the_scope() {
     let path = write(
         "stored-beyond",
         "model Stored {
-var s: set Int
-init { no s }
-behavior fill() { update { s = 0..4 } }
-invariant Small { #s <= 5 }
-scope Int = 0..3
+  var s: set Int
+  init { no s }
+  behavior fill() { update { s = 0..4 } }
+  invariant Small { #s <= 5 }
+  scope Int = 0..3
 }\n",
     );
     let report = report(&path);
@@ -351,13 +351,13 @@ fn max_and_min_need_a_nonempty_set_to_be_one_integer() {
     let model = |top: &str| {
         format!(
             "model M {{
-var s: set Nat
-var top: one Nat
-init {{ no s and top = 0 }}
-behavior add(n: Nat) {{ update {{ s = union(s, n) }} }}
-behavior take() {{ update {{ top = {top} }} }}
-reachable Top {{ top = 3 }}
-scope Int = 0..3, steps = 2
+  var s: set Nat
+  var top: one Nat
+  init {{ no s and top = 0 }}
+  behavior add(n: Nat) {{ update {{ s = union(s, n) }} }}
+  behavior take() {{ update {{ top = {top} }} }}
+  reachable Top {{ top = 3 }}
+  scope Int = 0..3, steps = 2
 }}\n"
         )
     };
@@ -407,11 +407,11 @@ fn ranges_and_extremes_report_type_errors() {
             name,
             &format!(
                 "model E {{
-enum Color = Red | Blue
-var s: set Nat
-init {{ no s }}
-invariant Bad {{ {body} }}
-scope Int = 0..3
+  enum Color = Red | Blue
+  var s: set Nat
+  init {{ no s }}
+  invariant Bad {{ {body} }}
+  scope Int = 0..3
 }}\n"
             ),
         );
@@ -424,16 +424,16 @@ fn ranges_and_extremes_survive_the_ir() {
     let path = write(
         "ir",
         "model Ir {
-rel k: one Nat
-var s: set Int
-var top: one Int
-fact { k = 2 }
-init { s = -k..k and top = 0 }
-behavior take() { update { top = if { no s } then 0 else max(s) - min(s) } }
-invariant InRange { all d: s | d in -k..k }
-reachable Four { top = 4 }
-reachable Negative expect unreachable { top = -(k + 1) }
-scope Int = -3..4
+  rel k: one Nat
+  var s: set Int
+  var top: one Int
+  fact { k = 2 }
+  init { s = -k..k and top = 0 }
+  behavior take() { update { top = if { no s } then 0 else max(s) - min(s) } }
+  invariant InRange { all d: s | d in -k..k }
+  reachable Four { top = 4 }
+  reachable Negative expect unreachable { top = -(k + 1) }
+  scope Int = -3..4
 }\n",
     );
     let (code, ir, stderr) = run(&["generate", path.to_str().unwrap(), "ir"]);
@@ -465,11 +465,11 @@ fn select_and_quantifiers_over_nat_both_range_over_the_scope() {
             "nat",
             &format!(
                 "model N {{
-var x: one Nat
-init {{ x = 0 }}
-reachable FourNaturals expect {expected} {{ #select(n: Nat | n >= 0) = 4 }}
-reachable FourByQuantifier expect {expected} {{ some n: Nat | n = 3 }}
-scope Int = {scope}
+  var x: one Nat
+  init {{ x = 0 }}
+  reachable FourNaturals expect {expected} {{ #select(n: Nat | n >= 0) = 4 }}
+  reachable FourByQuantifier expect {expected} {{ some n: Nat | n = 3 }}
+  scope Int = {scope}
 }}\n"
             ),
         );
@@ -494,12 +494,12 @@ fn rprob_answers_membership_in_a_range_beyond_the_scope_like_comparisons() {
         (
             "sum-of-pins",
             "model R {
-rel k: one Nat
-var x: one Nat
-init { x = 0 }
-behavior bump() { guard { x < 2 } update { x = x + 1 } }
-invariant Bound { COND }
-config c { k = 1, scope Int = 0..3 }
+  rel k: one Nat
+  var x: one Nat
+  init { x = 0 }
+  behavior bump() { guard { x < 2 } update { x = x + 1 } }
+  invariant Bound { COND }
+  config c { k = 1, scope Int = 0..3 }
 }\n",
             ("x in 0..k + k", "x >= 0 and x <= k + k"),
             "Bound",
@@ -508,13 +508,13 @@ config c { k = 1, scope Int = 0..3 }
         (
             "delta",
             "model R {
-rel k: one Nat
-var x: one Int
-init { x = 0 }
-behavior step(d: Int) { guard { COND, x + d >= -1, x + d <= 2 } update { x = x + d } }
-invariant Bound { x <= 2 }
-reachable Low { x = -1 }
-config c { k = 1, scope Int = -1..2 }
+  rel k: one Nat
+  var x: one Int
+  init { x = 0 }
+  behavior step(d: Int) { guard { COND, x + d >= -1, x + d <= 2 } update { x = x + d } }
+  invariant Bound { x <= 2 }
+  reachable Low { x = -1 }
+  config c { k = 1, scope Int = -1..2 }
 }\n",
             ("d in -k..k", "d >= -k and d <= k"),
             "Low",
@@ -523,12 +523,12 @@ config c { k = 1, scope Int = -1..2 }
         (
             "count",
             "model R {
-enum Run = R1 | R2 | R3
-var at: Run -> one Nat
-init { all r: Run | r.at >= 1 and r.at <= 3 }
-behavior noop() { update { at = at } }
-invariant TypeOK { all r: Run | COND }
-config c { scope Int = 0..3 }
+  enum Run = R1 | R2 | R3
+  var at: Run -> one Nat
+  init { all r: Run | r.at >= 1 and r.at <= 3 }
+  behavior noop() { update { at = at } }
+  invariant TypeOK { all r: Run | COND }
+  config c { scope Int = 0..3 }
 }\n",
             ("r.at in 1..#Run", "r.at >= 1 and r.at <= #Run"),
             "TypeOK",
@@ -537,12 +537,12 @@ config c { scope Int = 0..3 }
         (
             "not-in",
             "model R {
-rel k: one Nat
-var x: one Int
-init { x = 0 }
-behavior step(d: Int) { update { x = d } }
-reachable Outside { COND }
-config c { k = 2, scope Int = -1..2 }
+  rel k: one Nat
+  var x: one Int
+  init { x = 0 }
+  behavior step(d: Int) { update { x = d } }
+  reachable Outside { COND }
+  config c { k = 2, scope Int = -1..2 }
 }\n",
             ("x not in 0..k - 1", "x < 0 or x > k - 1"),
             "Outside",
@@ -585,12 +585,12 @@ fn rprob_bounds_a_range_by_pinned_constants() {
     let path = write(
         "pinned-domain",
         "model P {
-rel k: one Nat
-var x: one Nat
-init { x = 0 }
-invariant Inside { all d: 0..k | d <= k }
-reachable Count { #(1..k) = 2 }
-config c { k = 2, scope Int = 0..3 }
+  rel k: one Nat
+  var x: one Nat
+  init { x = 0 }
+  invariant Inside { all d: 0..k | d <= k }
+  reachable Count { #(1..k) = 2 }
+  config c { k = 2, scope Int = 0..3 }
 }\n",
     );
     let answers = report(&path);
@@ -606,9 +606,9 @@ config c { k = 2, scope Int = 0..3 }
     let outside = report(&write(
         "pinned-outside",
         "model P {
-rel k: one Nat
-invariant Outside expect violated { all d: -k..k | d >= 0 }
-config c { k = 2, scope Int = 0..3 }
+  rel k: one Nat
+  invariant Outside expect violated { all d: -k..k | d >= 0 }
+  config c { k = 2, scope Int = 0..3 }
 }\n",
     ));
     assert_eq!(
@@ -622,20 +622,20 @@ fn max_and_min_of_a_union_with_one_value_are_one_integer() {
     let path = write(
         "min-literal",
         "model T {
-rel a: one Nat
-rel b: one Nat
-var x: one Nat
-var s: set Nat
-var t: set Nat
-init { x = 0 and no s and no t }
-behavior step(d: Nat) { guard { d in 0..min({a, b}) } update { x = d } }
-behavior top() { update { x = max({a, b}) } }
-behavior add(n: Nat) { guard { n <= 1 } update { s = union(s, n) } }
-behavior low() { guard { some s } update { x = min(union(t, s)) } }
-invariant I { x <= 3 }
-reachable Two { x = 2 }
-reachable Three { x = 3 }
-config c { a = 2, b = 3, scope Int = 0..4 }
+  rel a: one Nat
+  rel b: one Nat
+  var x: one Nat
+  var s: set Nat
+  var t: set Nat
+  init { x = 0 and no s and no t }
+  behavior step(d: Nat) { guard { d in 0..min({a, b}) } update { x = d } }
+  behavior top() { update { x = max({a, b}) } }
+  behavior add(n: Nat) { guard { n <= 1 } update { s = union(s, n) } }
+  behavior low() { guard { some s } update { x = min(union(t, s)) } }
+  invariant I { x <= 3 }
+  reachable Two { x = 2 }
+  reachable Three { x = 3 }
+  config c { a = 2, b = 3, scope Int = 0..4 }
 }\n",
     );
     let report = report(&path);
@@ -657,15 +657,15 @@ fn max_and_min_of_a_literal_of_integers_match_nested_ifs() {
     let source = |value: &str, bound: &str| {
         format!(
             "model R {{
-rel k: one Nat
-var x: one Nat
-var y: one Nat
-init {{ x = 0 and y = 0 }}
-behavior step() {{ guard {{ x < 2 }} update {{ x = {value} }} }}
-behavior pick(d: Nat) {{ guard {{ d in 0..{bound} }} update {{ y = d }} }}
-invariant Bound {{ x <= 2 and y <= 2 }}
-reachable Top {{ x = 2 and y = 2 }}
-config c {{ k = 2, scope Int = 0..3 }}
+  rel k: one Nat
+  var x: one Nat
+  var y: one Nat
+  init {{ x = 0 and y = 0 }}
+  behavior step() {{ guard {{ x < 2 }} update {{ x = {value} }} }}
+  behavior pick(d: Nat) {{ guard {{ d in 0..{bound} }} update {{ y = d }} }}
+  invariant Bound {{ x <= 2 and y <= 2 }}
+  reachable Top {{ x = 2 and y = 2 }}
+  config c {{ k = 2, scope Int = 0..3 }}
 }}\n"
         )
     };
@@ -715,17 +715,17 @@ fn derives_with_parameters_reach_into_ranges_and_extremes() {
     let source = |derives: &str, within: &dyn Fn(&str, &str) -> String, top: &str| {
         format!(
             "model D {{
-rel k: one Nat
-var x: one Int
-var s: set Nat
-{derives}
-init {{ x = 0 and no s }}
-behavior step(d: Int) {{ guard {{ {}, {} }} update {{ x = x + d }} }}
-behavior add(n: Nat) {{ guard {{ n <= 2 }} update {{ s = union(s, n) }} }}
-invariant Small {{ {} }}
-invariant Top {{ {top} <= 2 }}
-reachable High {{ {top} = 2 and x = -2 }}
-config c {{ k = 1, scope Int = -2..3 }}
+  rel k: one Nat
+  var x: one Int
+  var s: set Nat
+  {derives}
+  init {{ x = 0 and no s }}
+  behavior step(d: Int) {{ guard {{ {}, {} }} update {{ x = x + d }} }}
+  behavior add(n: Nat) {{ guard {{ n <= 2 }} update {{ s = union(s, n) }} }}
+  invariant Small {{ {} }}
+  invariant Top {{ {top} <= 2 }}
+  reachable High {{ {top} = 2 and x = -2 }}
+  config c {{ k = 1, scope Int = -2..3 }}
 }}\n",
             within("d", "k"),
             within("x + d", "2"),
@@ -768,16 +768,16 @@ fn max_and_min_of_counts_need_no_integer_scope() {
     let path = write(
         "counts",
         "model S {
-sig User
-var on: set User
-var off: set User
-init { no on and no off }
-behavior add(u: User) { update { on = on + u } }
-behavior drop(u: User) { update { off = off + u } }
-reachable M { max({#on, #off}) = #User }
-invariant N { min({#on, #off}) <= #User }
-reachable Two { max({#on, #off}) > min({#on, #off}) }
-scope User = 2
+  sig User
+  var on: set User
+  var off: set User
+  init { no on and no off }
+  behavior add(u: User) { update { on = on + u } }
+  behavior drop(u: User) { update { off = off + u } }
+  reachable M { max({#on, #off}) = #User }
+  invariant N { min({#on, #off}) <= #User }
+  reachable Two { max({#on, #off}) > min({#on, #off}) }
+  scope User = 2
 }\n",
     );
     let report = report(&path);
@@ -804,13 +804,13 @@ fn a_condition_may_start_with_an_integer_added_to_a_range() {
     let path = write(
         "leading",
         "model L {
-var s: set Nat
-init { no s }
-invariant Minus { 3 - (0..1) = {3} }
-invariant Plus { -1 + (0..1) = -1..1 }
-invariant Count { #s + (0..1) = 0..1 }
-invariant Flipped { {3} = 3 - (0..1) }
-scope Int = -1..3
+  var s: set Nat
+  init { no s }
+  invariant Minus { 3 - (0..1) = {3} }
+  invariant Plus { -1 + (0..1) = -1..1 }
+  invariant Count { #s + (0..1) = 0..1 }
+  invariant Flipped { {3} = 3 - (0..1) }
+  scope Int = -1..3
 }\n",
     );
     let report = report(&path);

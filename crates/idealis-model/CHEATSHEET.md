@@ -227,6 +227,8 @@ config note { mode = true,  scope Int = 0..2, checks { Note } } expect { Note vi
 
 モデルは `model 名前 { … }` と書き、宣言を波括弧の中に置く。波括弧のない `model 名前` は誤り（`write the model's declarations inside braces`）で、それより前の書き方で書いた記録は `idealis-check upgrade-header ファイル` で波括弧の付いた形にしてから読む。閉じ括弧の後には何も書けない。最初の `model` より前には型（`enum`・`type`・`sequence`・`variant`・`record`・`data`・`sig`・`entity`）だけを書け、すべてのモデルが共有する。`var`・`rel`・操作・性質・`config` などはそのモデルのもので、ほかのモデルからは見えない。`import` もそれを書いたモデルだけが読み、最初の `model` より前の `import` は共有する。`instance`・`connect` はモデルの中に書く。
 
+字下げは括弧1段につき2文字で、`idealis-check fmt ファイル…` が揃える（`--check` はずれたファイルを表示して 1 で終わる）。式を次の行に続けるときは文の最初の行より深く下げれば、その下げ幅は保たれる。
+
 ```text
 enum Light = Red | Green
 

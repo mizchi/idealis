@@ -3,13 +3,13 @@
 //! may be mixed.
 
 const BASE: &str = "model Commas {
-enum Stage = Run | Done
-var stage: one Stage
-var n: one Nat
-var m: one Nat
-init { stage = Run, n = 0, m = 0 }
-BEHAVIOR
-scope Int = 0..3
+  enum Stage = Run | Done
+  var stage: one Stage
+  var n: one Nat
+  var m: one Nat
+  init { stage = Run, n = 0, m = 0 }
+  BEHAVIOR
+  scope Int = 0..3
 }\n";
 
 fn model(behavior: &str) -> String {

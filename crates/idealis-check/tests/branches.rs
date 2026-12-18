@@ -179,27 +179,28 @@ fn a_let_branch_is_reached_only_at_selected_uses_and_reported_once() {
     std::fs::write(
         &path,
         "model LetBranches {
-var first: one Bool
-var second: one Bool
-var guarded: one Bool
-init { not first second not guarded }
-behavior choose(enabled: Bool, left: Bool) {
-  update {
-    let ignored = if { true } then true else false
-    let value = if { enabled } then true else false
-    let alias = value
-    let onlyWhenEnabled = if { enabled } then true else false
-    if { enabled and left } then { first = alias guarded = onlyWhenEnabled }
-    if { not enabled and not left } then { second = value }
+  var first: one Bool
+  var second: one Bool
+  var guarded: one Bool
+  init { not first second not guarded }
+  behavior choose(enabled: Bool, left: Bool) {
+    update {
+      let ignored = if { true } then true else false
+      let value = if { enabled } then true else false
+      let alias = value
+      let onlyWhenEnabled = if { enabled } then true else false
+      if { enabled and left } then { first = alias guarded = onlyWhenEnabled }
+      if { not enabled and not left } then { second = value }
+    }
   }
-}
-scope steps = 2\n}",
+  scope steps = 2
+}",
     )
     .unwrap();
     let report = branches(&path, "choose", &[]);
     let rows = report["branches"].as_array().unwrap();
     assert_eq!(rows.len(), 4);
-    assert!(rows[0]["source"].as_str().unwrap().ends_with(":9:17"));
+    assert!(rows[0]["source"].as_str().unwrap().ends_with(":9:19"));
     assert_eq!(rows[0]["kind"], "value");
     assert_eq!(rows[0]["binding"], "value");
     assert_eq!(rows[0]["then"]["trace"]["finalState"]["first"], true);
@@ -272,17 +273,17 @@ fn nested_updates_respect_ancestors_and_include_implicit_else() {
     std::fs::write(
         &path,
         r#"model Nested {
-var seen: one Bool
-init { not seen }
-behavior choose(enabled: Bool) {
-  update {
-    let run = enabled
-    if { run } then {
-      if { not run } then { seen = false }
+  var seen: one Bool
+  init { not seen }
+  behavior choose(enabled: Bool) {
+    update {
+      let run = enabled
+      if { run } then {
+        if { not run } then { seen = false }
+      }
     }
   }
-}
-scope steps = 2
+  scope steps = 2
 }
 "#,
     )
@@ -291,8 +292,8 @@ scope steps = 2
     assert_eq!(report["complete"], true);
     let rows = report["branches"].as_array().unwrap();
     assert_eq!(rows.len(), 2);
-    assert!(rows[0]["source"].as_str().unwrap().ends_with(":7:5"));
-    assert!(rows[1]["source"].as_str().unwrap().ends_with(":8:7"));
+    assert!(rows[0]["source"].as_str().unwrap().ends_with(":7:7"));
+    assert!(rows[1]["source"].as_str().unwrap().ends_with(":8:9"));
     assert_eq!(rows[0]["then"]["trace"]["commands"][0]["enabled"], true);
     assert_eq!(rows[0]["else"]["trace"]["commands"][0]["enabled"], false);
     assert_eq!(rows[1]["then"]["verdict"], "unreachable");
@@ -307,7 +308,7 @@ fn linked_branches_point_to_original_update_groups_and_assigned_conditionals() {
     std::fs::create_dir_all(&directory).unwrap();
     std::fs::write(
         directory.join("contract.model"),
-        "model Linked {\nscope steps = 3\n}",
+        "model Linked {\n  scope steps = 3\n}",
     )
     .unwrap();
     let source = "behavior @choose() { update { if { true } then { @flag = if { true } then true else false } } }";
@@ -381,17 +382,18 @@ fn the_branches_inside_an_assigned_conditional_follow_the_selected_arms() {
     std::fs::write(
         &path,
         "model Assigned {
-enum Item = A | B | C
-var picked: one Item
-var other: set Item
-init { picked = C no other }
-behavior choose(flag: Bool) {
-  update {
-    picked = (if { flag } then A else if { not flag } then B else C)
-    other = (if { flag } then A else B) + C
+  enum Item = A | B | C
+  var picked: one Item
+  var other: set Item
+  init { picked = C no other }
+  behavior choose(flag: Bool) {
+    update {
+      picked = (if { flag } then A else if { not flag } then B else C)
+      other = (if { flag } then A else B) + C
+    }
   }
-}
-scope steps = 2\n}",
+  scope steps = 2
+}",
     )
     .unwrap();
     let report = branches(&path, "choose", &[]);

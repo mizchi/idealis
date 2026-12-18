@@ -27,25 +27,25 @@ fn only(source: &str) -> Explanation {
 }
 
 const SLOT: &str = "model Booking {
-data Hour = Nat where { value <= 3 }
-data Slot = { start: Hour, end: Hour } where { start.value <= end.value }
-var slot: lone Slot
-init { no slot }
-behavior book(s: Hour, e: Hour) {
-  guard { no slot GUARD }
-  update { slot = Slot { start: s, end: e } }
-}
-behavior shorten() {
-  guard { some slot, slot.end.value > slot.start.value }
-  update {
-    slot = Slot {
-      start: slot.start,
-      end: Hour(slot.end.value - 1)COMMA
+  data Hour = Nat where { value <= 3 }
+  data Slot = { start: Hour, end: Hour } where { start.value <= end.value }
+  var slot: lone Slot
+  init { no slot }
+  behavior book(s: Hour, e: Hour) {
+    guard { no slot GUARD }
+    update { slot = Slot { start: s, end: e } }
+  }
+  behavior shorten() {
+    guard { some slot, slot.end.value > slot.start.value }
+    update {
+      slot = Slot {
+        start: slot.start,
+        end: Hour(slot.end.value - 1)COMMA
+      }
     }
   }
-}
-reachable Shortened { slot = Slot { start: Hour(0), end: Hour(2) } }
-scope Int = 0..3, steps = 3
+  reachable Shortened { slot = Slot { start: Hour(0), end: Hour(2) } }
+  scope Int = 0..3, steps = 3
 }\n";
 
 #[test]
@@ -83,18 +83,18 @@ fn a_where_broken_by_parameters_names_the_type_the_behavior_and_the_path() {
 }
 
 const COUNTER: &str = "model Counter {
-enum Client = A | B
-var used: Client -> one Nat
-var total: one Nat
-init { used = Client -> 0, total = 0 }
-behavior call(c: Client) {
-  guard { c.used < 2 GUARD }
-  update {
-UPDATE
+  enum Client = A | B
+  var used: Client -> one Nat
+  var total: one Nat
+  init { used = Client -> 0, total = 0 }
+  behavior call(c: Client) {
+    guard { c.used < 2 GUARD }
+    update {
+      UPDATE
+    }
   }
-}
-invariant Within { all c: Client | c.used <= 2 }
-scope Int = 0..2, steps = 6
+  invariant Within { all c: Client | c.used <= 2 }
+  scope Int = 0..2, steps = 6
 }\n";
 
 const BOTH: &str = "    used = used ++ c -> (c.used + 1)\n    total = total + 1";
@@ -155,17 +155,17 @@ fn an_integer_leaving_the_scope_names_the_var_the_value_and_the_range() {
 #[test]
 fn a_second_binder_is_accepted() {
     let source = "model Access {
-enum User = U1 | U2
-enum Group = G1 | G2
-var member: User -> set Group
-var admin: set Group
-init { no member, admin = G1 }
-behavior join(u: User, g: Group) {
-  guard { g not in u.member }
-  update { member = member + u -> g }
-}
-invariant NoAdmins { all u: User, g: Group | g in admin implies g not in u.member }
-scope steps = 3
+  enum User = U1 | U2
+  enum Group = G1 | G2
+  var member: User -> set Group
+  var admin: set Group
+  init { no member, admin = G1 }
+  behavior join(u: User, g: Group) {
+    guard { g not in u.member }
+    update { member = member + u -> g }
+  }
+  invariant NoAdmins { all u: User, g: Group | g in admin implies g not in u.member }
+  scope steps = 3
 }\n";
     // Plan 0164: one quantifier binds several variables.
     assert!(explain(source).is_empty());
@@ -174,12 +174,12 @@ scope steps = 3
 #[test]
 fn fairness_items_are_separated_by_spaces() {
     let source = "model Tick {
-var n: one Nat
-init { n = 0 }
-behavior up() { guard { n < 2 } update { n = n + 1 } }
-behavior down() { guard { n > 0 } update { n = n - 1 } }
-leads_to Returns with { weak down, weak up } { n = 2 } { n = 0 }
-scope Int = 0..2, steps = 6
+  var n: one Nat
+  init { n = 0 }
+  behavior up() { guard { n < 2 } update { n = n + 1 } }
+  behavior down() { guard { n > 0 } update { n = n - 1 } }
+  leads_to Returns with { weak down, weak up } { n = 2 } { n = 0 }
+  scope Int = 0..2, steps = 6
 }\n";
     let explanation = only(source);
     assert_eq!(explanation.code, "fairness-separator");
@@ -193,17 +193,17 @@ scope Int = 0..2, steps = 6
 }
 
 const REVIEW: &str = "model Review {
-enum Reviewer = R1 | R2
-variant Status = Draft | InReview(Reviewer) | Approved(Reviewer)
-var status: one Status
-init { status = INIT }
-behavior submit(r: Reviewer) { guard { is(status, Draft) } update { status = InReview(r) } }
-behavior approve() {
-  guard { is(status, InReview) }
-  update { status = APPROVE }
-}
-reachable ByR2 { status = Approved(R2) }
-scope steps = 3
+  enum Reviewer = R1 | R2
+  variant Status = Draft | InReview(Reviewer) | Approved(Reviewer)
+  var status: one Status
+  init { status = INIT }
+  behavior submit(r: Reviewer) { guard { is(status, Draft) } update { status = InReview(r) } }
+  behavior approve() {
+    guard { is(status, InReview) }
+    update { status = APPROVE }
+  }
+  reachable ByR2 { status = Approved(R2) }
+  scope steps = 3
 }\n";
 
 #[test]
@@ -235,16 +235,16 @@ fn a_bare_tag_asks_for_parentheses() {
 #[test]
 fn a_lone_relation_given_a_second_value_names_the_multiplicity() {
     let source = "model Lend {
-enum Book = B1 | B2
-enum Member = M1 | M2
-var loans: Book -> lone Member
-init { no loans }
-behavior lend(b: Book, m: Member) {
-  guard { m not in b.loans }
-  update { loans = loans + b -> m }
-}
-reachable BothLent { some B1.loans and some B2.loans }
-scope steps = 3
+  enum Book = B1 | B2
+  enum Member = M1 | M2
+  var loans: Book -> lone Member
+  init { no loans }
+  behavior lend(b: Book, m: Member) {
+    guard { m not in b.loans }
+    update { loans = loans + b -> m }
+  }
+  reachable BothLent { some B1.loans and some B2.loans }
+  scope steps = 3
 }\n";
     let explanation = only(source);
     assert_eq!(explanation.code, "multiplicity");
@@ -271,10 +271,10 @@ fn json_and_text_share_one_explanation() {
 }
 
 const RUNAWAY: &str = "model Counter {
-var n: one Nat
-init { n = 0 }
-behavior inc() { update { n = n + 1 } }
-scope Int = 0..3, steps = 6
+  var n: one Nat
+  init { n = 0 }
+  behavior inc() { update { n = n + 1 } }
+  scope Int = 0..3, steps = 6
 }\n";
 
 /// A search cut short by `--max-states` has not shown the model is clear, so
@@ -309,14 +309,14 @@ fn a_value_outside_a_range_sort_names_the_range() {
     // range instead.
     let explanation = only(
         "model Calendar {
-derive maxMonth = 2
-sig Month = 1..maxMonth
-var now: one Month
-var past: set Month
-init { now = 1, no past }
-behavior skip() { update { past = union(past, now + 2) } }
-reachable Skipped { some past }
-scope Int = 0..3, steps = 4
+  derive maxMonth = 2
+  sig Month = 1..maxMonth
+  var now: one Month
+  var past: set Month
+  init { now = 1, no past }
+  behavior skip() { update { past = union(past, now + 2) } }
+  reachable Skipped { some past }
+  scope Int = 0..3, steps = 4
 }\n",
     );
     assert_eq!(explanation.code, "domain");
@@ -361,35 +361,35 @@ fn a_syntax_error_in_an_unless_condition_explains_the_condition_layout() {
 fn a_scope_exit_points_at_the_declaration_of_its_behavior() {
     let spaced = only(
         "model M {
-var n: one Nat
-init { n = 0 }
+  var n: one Nat
+  init { n = 0 }
 
-behavior  bump () {
-  update { n = n + 2 }
-}
-scope Int = 0..3, steps = 3
+  behavior  bump () {
+    update { n = n + 2 }
+  }
+  scope Int = 0..3, steps = 3
 }\n",
     );
     assert_eq!(spaced.code, "scope-exit");
     assert_eq!(spaced.line, 5, "{spaced:#?}");
     let alternative = only(
         "model M {
-enum Mode = X | Y
-var n: one Nat
-var mode: one Mode
-init { n = 0, mode = X }
-behavior up() {
-  update { n = n + 2 }
-}
-behavior down() {
-  update { n = n + 2 }
-}
-behavior go() {
-  when { mode = X } includes up()
-  or when { mode = Y } includes down()
-}
-not step up, down
-scope Int = 0..3, steps = 3
+  enum Mode = X | Y
+  var n: one Nat
+  var mode: one Mode
+  init { n = 0, mode = X }
+  behavior up() {
+    update { n = n + 2 }
+  }
+  behavior down() {
+    update { n = n + 2 }
+  }
+  behavior go() {
+    when { mode = X } includes up()
+    or when { mode = Y } includes down()
+  }
+  not step up, down
+  scope Int = 0..3, steps = 3
 }\n",
     );
     assert_eq!(alternative.code, "scope-exit");
@@ -398,17 +398,17 @@ scope Int = 0..3, steps = 3
     // declaration with a guard follows it (review of #291).
     let unguarded = only(
         "model M {
-var n: one Nat
-init { n = 0 }
+  var n: one Nat
+  init { n = 0 }
 
-behavior  bump () {
-  update { n = n + 2 }
-}
+  behavior  bump () {
+    update { n = n + 2 }
+  }
   behavior idle() {
     guard { n = 9 }
     update { n = n }
   }
-scope Int = 0..3, steps = 3
+  scope Int = 0..3, steps = 3
 }\n",
     );
     assert_eq!(unguarded.code, "scope-exit");

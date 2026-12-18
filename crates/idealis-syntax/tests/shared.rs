@@ -6,7 +6,7 @@ use idealis_syntax::{ErrorKind, parse_diagnostic};
 #[test]
 fn types_before_the_header_belong_to_the_model() {
     let model = parse_diagnostic(
-        "enum Light = Red | Green\nmodel Switch {\nvar lamp: one Light\ninit { lamp = Red }\n}\n",
+        "enum Light = Red | Green\nmodel Switch {\n  var lamp: one Light\n  init { lamp = Red }\n}\n",
     )
     .unwrap();
     assert_eq!(model.name, "Switch");
@@ -16,7 +16,7 @@ fn types_before_the_header_belong_to_the_model() {
 #[test]
 fn other_declarations_before_the_header_are_errors_at_their_position() {
     let source =
-        "enum Light = Red | Green\nvar lamp: one Light\nmodel Switch {\ninit { lamp = Red }\n}\n";
+        "enum Light = Red | Green\nvar lamp: one Light\nmodel Switch {\n  init { lamp = Red }\n}\n";
     let diagnostic = parse_diagnostic(source).unwrap_err();
     assert_eq!(diagnostic.error.kind, ErrorKind::Syntax);
     assert!(
@@ -32,7 +32,7 @@ fn other_declarations_before_the_header_are_errors_at_their_position() {
 #[test]
 fn a_second_header_is_still_an_error() {
     let diagnostic =
-        parse_diagnostic("model A {\nvar x: one Bool\ninit { x = false }\nmodel B\n}\n")
+        parse_diagnostic("model A {\n  var x: one Bool\n  init { x = false }\n  model B\n}\n")
             .unwrap_err();
     assert!(diagnostic.error.message.contains("model"), "{diagnostic}");
 }

@@ -199,18 +199,17 @@ fn selected_answers_equal_the_unmarked_model() {
 
 /// One property of each kind `checks` can name, every one unchecked.
 const KINDS: &str = "model K {
-var n: one Nat
-init { n = 0 }
-behavior up() { guard { n < 2 } update { n = n + 1 } }
-fairness weak up
-unchecked invariant Small { n <= 2 }
-unchecked reachable Two { n = 2 }
-unchecked transition Grows on up { after(n) = n + 1 }
-unchecked eventually Done { n = 2 }
-unchecked eventually always Stays { n = 2 }
-unchecked leads_to Next { n = 0 } { n = 1 }
-unchecked deadlock Stuck unless { n = 2 }
-";
+  var n: one Nat
+  init { n = 0 }
+  behavior up() { guard { n < 2 } update { n = n + 1 } }
+  fairness weak up
+  unchecked invariant Small { n <= 2 }
+  unchecked reachable Two { n = 2 }
+  unchecked transition Grows on up { after(n) = n + 1 }
+  unchecked eventually Done { n = 2 }
+  unchecked eventually always Stays { n = 2 }
+  unchecked leads_to Next { n = 0 } { n = 1 }
+  unchecked deadlock Stuck unless { n = 2 }\n";
 
 const KIND_VERDICTS: [(&str, &str); 7] = [
     ("Small", "holds"),
@@ -479,14 +478,14 @@ fn lowerings_leave_out_unchecked_properties() {
 
 /// rprob cannot lower B; A is the only property checked.
 const PAYLOAD: &str = "model M {
-variant Key = Imp(Nat)
-var items: set Key
-var n: one Nat
-init { no items, n = 0 }
-behavior bump() { guard { n < 2 } update { n = n + 1 } }
-invariant A { no items }
-unchecked invariant B { Imp(n + 1) in items }
-scope Int = 0..2
+  variant Key = Imp(Nat)
+  var items: set Key
+  var n: one Nat
+  init { no items, n = 0 }
+  behavior bump() { guard { n < 2 } update { n = n + 1 } }
+  invariant A { no items }
+  unchecked invariant B { Imp(n + 1) in items }
+  scope Int = 0..2
 }\n";
 
 #[test]
@@ -550,18 +549,17 @@ fn an_unchecked_component_property_is_selected_through_its_instance() {
   invariant Sane { done = done }
   unchecked invariant NeverDone { not done }
   export unchecked invariant Exported { done = done }
-}
-",
+}\n",
     )
     .unwrap();
     std::fs::write(
         dir.join("system.ideal"),
         "model System {
-import { Worker } from \"./worker.ideal\"
-instance solo = Worker steps finish
-unchecked invariant Top { solo.done = solo.done }
-config plain { scope Int = 0..1 }
-config done { scope Int = 0..1, checks { solo.NeverDone } } expect { solo.NeverDone violated }
+  import { Worker } from \"./worker.ideal\"
+  instance solo = Worker steps finish
+  unchecked invariant Top { solo.done = solo.done }
+  config plain { scope Int = 0..1 }
+  config done { scope Int = 0..1, checks { solo.NeverDone } } expect { solo.NeverDone violated }
 }\n",
     )
     .unwrap();
@@ -615,15 +613,15 @@ fn unchecked_on_a_non_property_is_an_error_at_the_marker() {
 /// A model whose unchecked property no explorer can evaluate: 41^5
 /// assignments of one quantifier.
 const BIG: &str = "model M {
-var x: one Nat
-init { x = 0 }
-behavior inc() {
-  guard { x < 2 }
-  update { x = x + 1 }
-}
-invariant Small { x <= 2 }
-HUGE
-scope Int = 0..40
+  var x: one Nat
+  init { x = 0 }
+  behavior inc() {
+    guard { x < 2 }
+    update { x = x + 1 }
+  }
+  invariant Small { x <= 2 }
+  HUGE
+  scope Int = 0..40
 }\n";
 
 const HUGE: &str = "invariant Huge { all a: Int, b: Int, c: Int, d: Int, e: Int | a + b + c + d + e >= 0 or x >= 0 }";

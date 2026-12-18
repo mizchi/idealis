@@ -78,7 +78,7 @@ fn ideal_sources_work_as_component_and_project_fragments() {
 
     std::fs::write(
         directory.join("host.ideal"),
-        "model Host {\nvar inbox: Request -> lone Nat\nscope Int = 0..2, steps = 4\n}",
+        "model Host {\n  var inbox: Request -> lone Nat\n  scope Int = 0..2, steps = 4\n}",
     )
     .unwrap();
     let project = directory.join("host.project.json");
@@ -123,14 +123,14 @@ fn project_link_checks_the_declared_port_shape_and_shared_types() {
     write_manifest("request-types.ideal", &instance);
     std::fs::write(
         &root,
-        "model Host {\nvar inbox: Request -> lone Nat\nscope Int = 0..2, steps = 4\n}",
+        "model Host {\n  var inbox: Request -> lone Nat\n  scope Int = 0..2, steps = 4\n}",
     )
     .unwrap();
     assert_eq!(report(&try_project)[0]["answers"][0]["verdict"], "holds");
 
     std::fs::write(
         &root,
-        "model Host {\nvar inbox: Request -> one Nat\nscope Int = 0..2, steps = 4\n}",
+        "model Host {\n  var inbox: Request -> one Nat\n  scope Int = 0..2, steps = 4\n}",
     )
     .unwrap();
     rejects(
@@ -139,7 +139,7 @@ fn project_link_checks_the_declared_port_shape_and_shared_types() {
     );
     std::fs::write(
         &root,
-        "model Host {\nvar inbox: Request -> lone Nat\nscope Int = 0..2, steps = 4\n}",
+        "model Host {\n  var inbox: Request -> lone Nat\n  scope Int = 0..2, steps = 4\n}",
     )
     .unwrap();
     std::fs::write(
@@ -254,7 +254,7 @@ fn a_finite_harness_supplies_input_and_exposes_vacuous_delivery() {
     ] {
         std::fs::copy(example().join(name), directory.join(name)).unwrap();
     }
-    std::fs::write(directory.join("delivery-harness.ideal"), "model NoDelivery {\nvar input: Request -> lone Nat\ninit { no input }\nscope Int = 0..2, steps = 6\n}\n").unwrap();
+    std::fs::write(directory.join("delivery-harness.ideal"), "model NoDelivery {\n  var input: Request -> lone Nat\n  init { no input }\n  scope Int = 0..2, steps = 6\n}\n").unwrap();
     let manifest = directory.join("delivery-harness.project.json");
     let no_input = run(&["contracts", manifest.to_str().unwrap()]);
     assert_eq!(no_input.status.code(), Some(1), "{no_input:?}");

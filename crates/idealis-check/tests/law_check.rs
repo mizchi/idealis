@@ -5,23 +5,23 @@ use std::process::Command;
 
 const MODEL: &str = r#"
 model Library {
-entity Copy "a copy"
-enum Member = Aki | Ren
-var borrower: Copy -> lone Member
-var everBorrowed: set Copy
-init { no borrower, no everBorrowed }
-behavior borrow(c: Copy, m: Member) {
-  guard { no c.borrower }
-  update { borrower = borrower + (c -> m) everBorrowed = everBorrowed + c }
-}
-behavior giveBack(c: Copy, m: Member) {
-  guard { m in c.borrower }
-  update { borrower = borrower - (c -> m) }
-}
-invariant LoanIsRecorded { keys(borrower) in everBorrowed }
-invariant RenNeverBorrowsTwice { lone borrower.Ren }
-transition ReturnKeepsRecord on giveBack { unchanged(everBorrowed) }
-scope Copy = 1
+  entity Copy "a copy"
+  enum Member = Aki | Ren
+  var borrower: Copy -> lone Member
+  var everBorrowed: set Copy
+  init { no borrower, no everBorrowed }
+  behavior borrow(c: Copy, m: Member) {
+    guard { no c.borrower }
+    update { borrower = borrower + (c -> m) everBorrowed = everBorrowed + c }
+  }
+  behavior giveBack(c: Copy, m: Member) {
+    guard { m in c.borrower }
+    update { borrower = borrower - (c -> m) }
+  }
+  invariant LoanIsRecorded { keys(borrower) in everBorrowed }
+  invariant RenNeverBorrowsTwice { lone borrower.Ren }
+  transition ReturnKeepsRecord on giveBack { unchanged(everBorrowed) }
+  scope Copy = 1
 }
 "#;
 

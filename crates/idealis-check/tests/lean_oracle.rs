@@ -75,7 +75,7 @@ fn empty_model_returns_empty_before_starting_lean() {
     let path = std::env::temp_dir().join(format!("rcheck-lean-empty-{}.model", std::process::id()));
     std::fs::write(
         &path,
-        "model Empty {\nenum Phase = On | Off\nvar phase: one Phase\ninit { phase = On phase = Off }\nscope steps = 1\n}",
+        "model Empty {\n  enum Phase = On | Off\n  var phase: one Phase\n  init { phase = On phase = Off }\n  scope steps = 1\n}",
     )
     .unwrap();
     let output = invoke(&path, &root().join("formal/rmodel/missing.lean"), &[]);

@@ -4,19 +4,19 @@
 use std::collections::BTreeSet;
 
 const KINDS: &str = "model K {
-enum Bool2 = No | Yes
-var n: one Nat
-init { n = 0 }
-behavior up() { guard { n < 2 } update { n = n + 1 } }
-fairness weak up
-MARK0invariant Small { n <= 2 }
-MARK1reachable Two { n = 2 }
-MARK2transition Grows on up { after(n) = n + 1 }
-MARK3eventually Done { n = 2 }
-MARK4eventually always Stays { n = 2 }
-MARK5leads_to Next { n = 0 } { n = 1 }
-MARK6deadlock Stuck unless { n = 2 }
-scope Int = 0..3
+  enum Bool2 = No | Yes
+  var n: one Nat
+  init { n = 0 }
+  behavior up() { guard { n < 2 } update { n = n + 1 } }
+  fairness weak up
+  MARK0invariant Small { n <= 2 }
+  MARK1reachable Two { n = 2 }
+  MARK2transition Grows on up { after(n) = n + 1 }
+  MARK3eventually Done { n = 2 }
+  MARK4eventually always Stays { n = 2 }
+  MARK5leads_to Next { n = 0 } { n = 1 }
+  MARK6deadlock Stuck unless { n = 2 }
+  scope Int = 0..3
 }\n";
 
 const NAMES: [&str; 7] = ["Small", "Two", "Grows", "Done", "Stays", "Next", "Stuck"];
@@ -87,18 +87,18 @@ fn a_question_is_asked_without_the_unchecked_properties() {
 }
 
 const CONFIGS: &str = "model M {
-rel mode: one Bool
-var x: one Nat
-init { x = 0 }
-behavior inc() {
-  guard { x < 2 }
-  update { x = if { mode } then x + 1 else 2 }
-}
-invariant Small { x <= 2 }
-unchecked invariant Note { x = 0 }
-config plain { mode = true, scope Int = 0..2 }
-config others { mode = true, scope Int = 0..2, checks { Small } }
-config note { mode = true, scope Int = 0..2, checks { Note } } expect { Note violated }
+  rel mode: one Bool
+  var x: one Nat
+  init { x = 0 }
+  behavior inc() {
+    guard { x < 2 }
+    update { x = if { mode } then x + 1 else 2 }
+  }
+  invariant Small { x <= 2 }
+  unchecked invariant Note { x = 0 }
+  config plain { mode = true, scope Int = 0..2 }
+  config others { mode = true, scope Int = 0..2, checks { Small } }
+  config note { mode = true, scope Int = 0..2, checks { Note } } expect { Note violated }
 }\n";
 
 /// `CONFIGS` with `declaration` as its last declaration.
@@ -212,17 +212,17 @@ fn a_config_cannot_expect_an_unchecked_property_it_does_not_select() {
 #[test]
 fn an_unchecked_property_may_sit_in_a_rule_and_after_an_enum() {
     let source = "model R {
-enum Mode = Up | Down
-unchecked invariant AfterEnum { 1 = 1 }
-var n: one Nat
-init { n = 0 }
-behavior up() { guard { n < 1 } update { n = n + 1 } }
-rule #counter.bounded {
-  text = \"n stays small\"
-  terms = [#n]
-  unchecked invariant InRule { n <= 1 }
-}
-scope Int = 0..1
+  enum Mode = Up | Down
+  unchecked invariant AfterEnum { 1 = 1 }
+  var n: one Nat
+  init { n = 0 }
+  behavior up() { guard { n < 1 } update { n = n + 1 } }
+  rule #counter.bounded {
+    text = \"n stays small\"
+    terms = [#n]
+    unchecked invariant InRule { n <= 1 }
+  }
+  scope Int = 0..1
 }\n";
     let model = parse(source);
     assert_eq!(model.unchecked, names(&["AfterEnum", "InRule"]));
@@ -253,11 +253,11 @@ fn an_unchecked_name_on_the_model_boundary_is_a_property() {
 fn unchecked_is_still_a_name_after_the_start_of_a_statement() {
     let model = parse(
         "model U {
-var unchecked: one Nat
-init { unchecked = 0 }
-behavior bump() { guard { unchecked < 1 } update { unchecked = unchecked + 1 } }
-unchecked invariant Low { unchecked <= 1 }
-scope Int = 0..1
+  var unchecked: one Nat
+  init { unchecked = 0 }
+  behavior bump() { guard { unchecked < 1 } update { unchecked = unchecked + 1 } }
+  unchecked invariant Low { unchecked <= 1 }
+  scope Int = 0..1
 }\n",
     );
     assert!(model.relation("unchecked").is_some());
@@ -278,7 +278,7 @@ fn unchecked_is_a_member_at_the_end_of_an_enum_or_variant() {
         ),
     ] {
         let source = format!(
-            "model M {{\n{list}\ninvariant A {{ 1 = 1 }}\nvar x: one Nat\ninit {{ x = 0 }}\nscope Int = 0..2\n}}\n"
+            "model M {{\n  {list}\n  invariant A {{ 1 = 1 }}\n  var x: one Nat\n  init {{ x = 0 }}\n  scope Int = 0..2\n}}\n"
         );
         let model = parse(&source);
         assert!(model.unchecked.is_empty(), "{list}: {:?}", model.unchecked);
@@ -307,7 +307,7 @@ fn unchecked_is_a_member_at_the_end_of_an_enum_or_variant() {
 #[test]
 fn a_scope_with_a_trailing_comma_ends_before_an_unchecked_property() {
     let model = parse(
-        "model M {\nvar x: one Nat\ninit { x = 0 }\nscope Int = 0..2,\nunchecked invariant A { x = 0 }\n}\n",
+        "model M {\n  var x: one Nat\n  init { x = 0 }\n  scope Int = 0..2,\n  unchecked invariant A { x = 0 }\n}\n",
     );
     assert_eq!(model.unchecked, names(&["A"]));
 }
@@ -355,7 +355,7 @@ fn the_line_decides_between_a_member_and_the_marker() {
         ] {
             let list = format!("{kind} E {written}");
             let source = format!(
-                "model M {{\n{list}\nvar x: one Nat\ninit {{ x = 0 }}\nscope Int = 0..2\n}}\n"
+                "model M {{\n  {list}\n  var x: one Nat\n  init {{ x = 0 }}\n  scope Int = 0..2\n}}\n"
             );
             let model = parse(&source);
             assert_eq!(members(&model, &list), expected, "{list}");

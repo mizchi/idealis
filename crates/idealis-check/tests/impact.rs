@@ -136,15 +136,15 @@ fn derived_reads_and_fairness_links_point_to_their_source() {
         &model,
         r#"
 model Relay {
-enum Bit = Off | On
-var source: one Bit
-var output: one Bit
-init { source = Off, output = Off }
-derive signal = source
-behavior emit() { update { output = signal } }
-behavior clear() { update { source = Off } }
-eventually Delivered with { weak emit } { output = On }
-scope steps = 4
+  enum Bit = Off | On
+  var source: one Bit
+  var output: one Bit
+  init { source = Off, output = Off }
+  derive signal = source
+  behavior emit() { update { output = signal } }
+  behavior clear() { update { source = Off } }
+  eventually Delivered with { weak emit } { output = On }
+  scope steps = 4
 }
 "#,
     )

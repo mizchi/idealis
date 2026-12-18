@@ -86,22 +86,23 @@ fn expect(source: &str, expected: &[(&str, &str, Option<usize>)]) {
 }
 
 const BANK: &str = "model Bank {
-sig Account
-var balance: Account -> one Int
-init { all a: Account | a.balance = 0 }
-action deposit(a: Account, n: Int) {
-  n > 0
-  a.balance + n <= 4
-  balance' = balance - a -> a.balance + a -> (a.balance + n)
-}
-action withdraw(a: Account, n: Int) {
-  n > 0
-  a.balance >= n
-  balance' = balance - a -> a.balance + a -> (a.balance - n)
-}
-invariant NonNegative { all a: Account | a.balance >= 0 }
-reachable Rich { some a: Account | a.balance >= 3 }
-scope Account = 2, Int = -4..4, steps = 4\n}";
+  sig Account
+  var balance: Account -> one Int
+  init { all a: Account | a.balance = 0 }
+  action deposit(a: Account, n: Int) {
+    n > 0
+    a.balance + n <= 4
+    balance' = balance - a -> a.balance + a -> (a.balance + n)
+  }
+  action withdraw(a: Account, n: Int) {
+    n > 0
+    a.balance >= n
+    balance' = balance - a -> a.balance + a -> (a.balance - n)
+  }
+  invariant NonNegative { all a: Account | a.balance >= 0 }
+  reachable Rich { some a: Account | a.balance >= 3 }
+  scope Account = 2, Int = -4..4, steps = 4
+}";
 
 #[test]
 fn integers_in_an_account() {
@@ -141,14 +142,15 @@ fn leaving_the_scope_is_unknown() {
 #[test]
 fn bools_on_doors() {
     let source = "model Doors {
-sig Door
-var open: Door -> one Bool
-init { all d: Door | not d.open }
-action push(d: Door) { not d.open  open' = open - d -> false + d -> true }
-action pull(d: Door) { d.open  open' = open - d -> true + d -> false }
-invariant AllClosed { all d: Door | not d.open }
-reachable BothOpen { all d: Door | d.open }
-scope Door = 2, steps = 4\n}";
+  sig Door
+  var open: Door -> one Bool
+  init { all d: Door | not d.open }
+  action push(d: Door) { not d.open  open' = open - d -> false + d -> true }
+  action pull(d: Door) { d.open  open' = open - d -> true + d -> false }
+  invariant AllClosed { all d: Door | not d.open }
+  reachable BothOpen { all d: Door | d.open }
+  scope Door = 2, steps = 4
+}";
     expect(
         source,
         &[
@@ -166,21 +168,22 @@ scope Door = 2, steps = 4\n}";
 #[test]
 fn records_in_a_purse() {
     let source = "model Purse {
-enum Currency = JPY | USD
-record Money { amount: Int, currency: Currency }
-sig Wallet
-var cash: Wallet -> one Money
-init { all w: Wallet | w.cash = Money { amount: 0, currency: JPY } }
-action add(w: Wallet, m: Money) {
-  m.currency = w.cash.currency
-  m.amount > 0
-  w.cash.amount + m.amount <= 3
-  cash' = cash - w -> w.cash + w -> Money { currency: w.cash.currency, amount: w.cash.amount + m.amount }
-}
-invariant OnlyYen { all w: Wallet | w.cash.currency = JPY }
-reachable Three { some w: Wallet | w.cash.amount = 3 }
-reachable Dollars { some w: Wallet | w.cash.currency = USD }
-scope Wallet = 1, Int = 0..3, steps = 4\n}";
+  enum Currency = JPY | USD
+  record Money { amount: Int, currency: Currency }
+  sig Wallet
+  var cash: Wallet -> one Money
+  init { all w: Wallet | w.cash = Money { amount: 0, currency: JPY } }
+  action add(w: Wallet, m: Money) {
+    m.currency = w.cash.currency
+    m.amount > 0
+    w.cash.amount + m.amount <= 3
+    cash' = cash - w -> w.cash + w -> Money { currency: w.cash.currency, amount: w.cash.amount + m.amount }
+  }
+  invariant OnlyYen { all w: Wallet | w.cash.currency = JPY }
+  reachable Three { some w: Wallet | w.cash.amount = 3 }
+  reachable Dollars { some w: Wallet | w.cash.currency = USD }
+  scope Wallet = 1, Int = 0..3, steps = 4
+}";
     expect(
         source,
         &[
@@ -198,23 +201,24 @@ scope Wallet = 1, Int = 0..3, steps = 4\n}";
 fn record_projection_uses_the_receiver_even_when_an_action_argument_has_the_field_name() {
     expect(
         "model Versions {
-         sig Replica
-         record Snapshot { revision: Nat }
-         var copies: Replica -> one Snapshot
-         init { all r: Replica | r.copies = Snapshot { revision: 0 } }
-         behavior store(replica: Replica, revision: Nat) {
-           guard { revision > replica.copies.revision }
-           update { copies = copies ++ replica -> Snapshot { revision: revision } }
-         }
-         transition StoresNewerRevision on store {
-           before(replica.copies.revision) < revision
-           after(replica.copies.revision) = revision
-         }
-         invariant ProjectionPreservesKeys {
-           all r: Replica | r.(copies.revision) = r.copies.revision
-         }
-         reachable Stored { some r: Replica | r.copies.revision = 2 }
-         scope Replica = 1, Int = 0..2, steps = 3\n}",
+  sig Replica
+  record Snapshot { revision: Nat }
+  var copies: Replica -> one Snapshot
+  init { all r: Replica | r.copies = Snapshot { revision: 0 } }
+  behavior store(replica: Replica, revision: Nat) {
+    guard { revision > replica.copies.revision }
+    update { copies = copies ++ replica -> Snapshot { revision: revision } }
+  }
+  transition StoresNewerRevision on store {
+    before(replica.copies.revision) < revision
+    after(replica.copies.revision) = revision
+  }
+  invariant ProjectionPreservesKeys {
+    all r: Replica | r.(copies.revision) = r.copies.revision
+  }
+  reachable Stored { some r: Replica | r.copies.revision = 2 }
+  scope Replica = 1, Int = 0..2, steps = 3
+}",
         &[
             ("StoresNewerRevision", "holds", None),
             ("ProjectionPreservesKeys", "holds", None),
@@ -227,18 +231,18 @@ fn record_projection_uses_the_receiver_even_when_an_action_argument_has_the_fiel
 fn presence_refines_optional_records_in_order_and_in_the_same_phase() {
     let base = "
 model Presence {
-record Snapshot { revision: Nat }
-var accepted: lone Snapshot
-init { no accepted }
-behavior publish() {
-  guard { no accepted }
-  update { accepted = Snapshot { revision: 1 } }
-}
-behavior clear() {
-  guard { some accepted }
-  update { accepted = none }
-}
-scope Int = 0..2, steps = 3
+  record Snapshot { revision: Nat }
+  var accepted: lone Snapshot
+  init { no accepted }
+  behavior publish() {
+    guard { no accepted }
+    update { accepted = Snapshot { revision: 1 } }
+  }
+  behavior clear() {
+    guard { some accepted }
+    update { accepted = none }
+  }
+  scope Int = 0..2, steps = 3
 }\n";
     let checks = "
 invariant RevisionFloor { some accepted implies accepted.revision >= 1 }
@@ -283,25 +287,26 @@ transition ClearedRevision on clear {
 fn field_names_are_scoped_to_the_record_type() {
     expect(
         "model LocalFields {
-         sig Order
-         enum Channel = Web | Store
-         record Amount { units: Nat }
-         record Receipt { via: Channel, units: Nat }
-         var units: Order -> one Amount
-         var posted: Order -> one Receipt
-         init {
-           units = Order -> Amount { units: 1 }
-           posted = Order -> Receipt { via: Web, units: 0 }
-         }
-         behavior capture(order: Order) {
-           guard { order.posted.units = 0 }
-           update { posted = posted ++ order -> Receipt { via: Store, units: order.units.units } }
-         }
-         transition CopiesAmount on capture {
-           after(order.posted.units) = before(order.units.units)
-         }
-         reachable Captured { some order: Order | order.posted.units = 1 }
-         scope Order = 1, Int = 0..1, steps = 2\n}",
+  sig Order
+  enum Channel = Web | Store
+  record Amount { units: Nat }
+  record Receipt { via: Channel, units: Nat }
+  var units: Order -> one Amount
+  var posted: Order -> one Receipt
+  init {
+    units = Order -> Amount { units: 1 }
+    posted = Order -> Receipt { via: Web, units: 0 }
+  }
+  behavior capture(order: Order) {
+    guard { order.posted.units = 0 }
+    update { posted = posted ++ order -> Receipt { via: Store, units: order.units.units } }
+  }
+  transition CopiesAmount on capture {
+    after(order.posted.units) = before(order.units.units)
+  }
+  reachable Captured { some order: Order | order.posted.units = 1 }
+  scope Order = 1, Int = 0..1, steps = 2
+}",
         &[
             ("CopiesAmount", "holds", None),
             ("Captured", "reachable", Some(1)),
@@ -318,23 +323,23 @@ fn field_names_are_scoped_to_the_record_type() {
 fn update_bindings_share_values_in_the_prestate() {
     let source = "
 model Local {
-var level: one Nat
-var old: one Nat
-var receipt: one Nat
-init { level = 1 old = 0 receipt = 0 }
-behavior capture() {
-  guard { level = 1 }
-  update {
-    let previous = level
-    let next = previous + 1
-    level = next
-    old = previous
-    receipt = next
+  var level: one Nat
+  var old: one Nat
+  var receipt: one Nat
+  init { level = 1 old = 0 receipt = 0 }
+  behavior capture() {
+    guard { level = 1 }
+    update {
+      let previous = level
+      let next = previous + 1
+      level = next
+      old = previous
+      receipt = next
+    }
   }
-}
-transition SameValue on capture { after(old) = before(level) after(level) = after(receipt) }
-reachable Captured { level = 2 old = 1 receipt = 2 }
-scope Int = 0..2, steps = 2
+  transition SameValue on capture { after(old) = before(level) after(level) = after(receipt) }
+  reachable Captured { level = 2 old = 1 receipt = 2 }
+  scope Int = 0..2, steps = 2
 }\n";
     expect(
         source,
@@ -364,7 +369,7 @@ scope Int = 0..2, steps = 2
 
 #[test]
 fn ill_typed_values_are_rejected() {
-    let base = "model M {\nsig A\nenum C = X | Y\nrecord R { n: Int, c: C }\nvar b: A -> one Int\nvar l: A -> lone Int\n";
+    let base = "model M {\n  sig A\n  enum C = X | Y\n  record R { n: Int, c: C }\n  var b: A -> one Int\n  var l: A -> lone Int\n";
     let scope = "\nscope A = 2, Int = 0..3, steps = 2\n}";
     for (body, needle) in [
         (
@@ -396,7 +401,7 @@ fn ill_typed_values_are_rejected() {
         assert!(error.message.contains(needle), "{body}: {error}");
     }
     let error = idealis_model::parse(
-        "model M {\nsig A\nvar b: A -> one Int\ninvariant I { some b }\nscope A = 1, steps = 1\n}",
+        "model M {\n  sig A\n  var b: A -> one Int\n  invariant I { some b }\n  scope A = 1, steps = 1\n}",
     )
     .unwrap_err();
     assert!(error.message.contains("scope Int"), "{error}");
@@ -408,12 +413,13 @@ fn ill_typed_values_are_rejected() {
 fn parenthesized_integers_start_comparisons() {
     let model = idealis_model::parse(
         "model P {
-sig A
-var b: A -> one Int
-init { all a: A | a.b = 0 }
-action up(a: A, n: Int) { (n + 0) < 2  (a.b * 2) >= 0  b' = b - a -> a.b + a -> (n) }
-invariant Small { all a: A | (a.b + 0) <= 2 }
-scope A = 1, Int = 0..2, steps = 2\n}",
+  sig A
+  var b: A -> one Int
+  init { all a: A | a.b = 0 }
+  action up(a: A, n: Int) { (n + 0) < 2  (a.b * 2) >= 0  b' = b - a -> a.b + a -> (n) }
+  invariant Small { all a: A | (a.b + 0) <= 2 }
+  scope A = 1, Int = 0..2, steps = 2
+}",
     );
     assert!(model.is_ok(), "{:?}", model.err());
 }
@@ -422,12 +428,13 @@ scope A = 1, Int = 0..2, steps = 2\n}",
 fn naturals_use_the_nonnegative_part_of_the_integer_scope() {
     let model = idealis_model::parse(
         "model NaturalCounter {
-         var n: one Nat
-         init { n = 0 }
-         behavior take(x: Nat) { guard { x = n + 1 } update { n = x } }
-         invariant NonNegative { n >= 0 }
-         reachable Two { n = 2 }
-         scope Int = -2..2, steps = 3\n}",
+  var n: one Nat
+  init { n = 0 }
+  behavior take(x: Nat) { guard { x = n + 1 } update { n = x } }
+  invariant NonNegative { n >= 0 }
+  reachable Two { n = 2 }
+  scope Int = -2..2, steps = 3
+}",
     )
     .unwrap();
     let report = idealis_model::reference::analyze(&model, 1_000);
@@ -441,11 +448,12 @@ fn naturals_use_the_nonnegative_part_of_the_integer_scope() {
 #[test]
 fn arithmetic_overflow_is_rejected_before_a_checker_can_report_holds() {
     let source = "model MaxInt {
-        var n: one Int
-        init { n = 9223372036854775807 }
-        behavior increment() { update { n = n + 1 } }
-        invariant AtMax { n = 9223372036854775807 }
-        scope Int = 9223372036854775806..9223372036854775807, steps = 2\n}";
+  var n: one Int
+  init { n = 9223372036854775807 }
+  behavior increment() { update { n = n + 1 } }
+  invariant AtMax { n = 9223372036854775807 }
+  scope Int = 9223372036854775806..9223372036854775807, steps = 2
+}";
     assert!(
         idealis_model::parse(source)
             .unwrap_err()
@@ -458,11 +466,12 @@ fn arithmetic_overflow_is_rejected_before_a_checker_can_report_holds() {
 fn a_wide_exact_model_can_be_checked_by_the_reference_without_promising_tlc_support() {
     let model = idealis_model::parse(
         "model Wide {
-         var n: one Int
-         init { n = 2147483647 }
-         behavior increment() { update { n = n + 1 } }
-         invariant InRange { n <= 2147483647 }
-         scope Int = 2147483646..2147483647, steps = 2\n}",
+  var n: one Int
+  init { n = 2147483647 }
+  behavior increment() { update { n = n + 1 } }
+  invariant InRange { n <= 2147483647 }
+  scope Int = 2147483646..2147483647, steps = 2
+}",
     )
     .unwrap();
     let report = idealis_model::reference::analyze(&model, 100);
@@ -478,11 +487,12 @@ fn a_wide_exact_model_can_be_checked_by_the_reference_without_promising_tlc_supp
 fn an_overflow_through_a_record_literal_projection_is_rejected() {
     let error = idealis_model::parse(
         "model Project {
-         record Amount { units: Int }
-         var n: one Int
-         init { n = 0 }
-         behavior explode() { update { n = (Amount {units: 9223372036854775807}).units + 1 } }
-         scope Int = 0..1, steps = 2\n}",
+  record Amount { units: Int }
+  var n: one Int
+  init { n = 0 }
+  behavior explode() { update { n = (Amount {units: 9223372036854775807}).units + 1 } }
+  scope Int = 0..1, steps = 2
+}",
     )
     .unwrap_err();
     assert!(error.message.contains("arithmetic"), "{error}");
@@ -492,10 +502,11 @@ fn an_overflow_through_a_record_literal_projection_is_rejected() {
 fn the_reference_accepts_the_lowest_signed_literal_without_wrap() {
     let model = idealis_model::parse(
         "model Low {
-         var n: one Int
-         init { n = -9223372036854775808 }
-         invariant AtMin { n = -9223372036854775808 }
-         scope Int = -9223372036854775808..-9223372036854775807, steps = 2\n}",
+  var n: one Int
+  init { n = -9223372036854775808 }
+  invariant AtMin { n = -9223372036854775808 }
+  scope Int = -9223372036854775808..-9223372036854775807, steps = 2
+}",
     )
     .unwrap();
     let result = idealis_model::reference::evaluate(&model, 100);
@@ -513,11 +524,12 @@ fn arithmetic_in_updates_accounts_for_large_count_domains() {
         .join(" | ");
     let source = format!(
         "model Many {{
-         enum Members = {members}
-         var n: one Int
-         init {{ n = 0 }}
-         behavior count() {{ update {{ n = #Members + 9223372036854775407 }} }}
-         scope Int = 0..0, steps = 2\n}}"
+  enum Members = {members}
+  var n: one Int
+  init {{ n = 0 }}
+  behavior count() {{ update {{ n = #Members + 9223372036854775407 }} }}
+  scope Int = 0..0, steps = 2
+}}"
     );
     assert!(
         idealis_model::parse(&source)
@@ -531,22 +543,23 @@ fn arithmetic_in_updates_accounts_for_large_count_domains() {
 fn relation_keys_project_distinct_left_values_in_both_states() {
     let model = idealis_model::parse(
         "model ConnectionKeys {
-         enum Ticket = First | Second
-         enum Slot = Primary | Hedge
-         record Connection { slot: Slot }
-         var pending: Ticket -> lone Connection
-         init { no pending }
-         behavior connect() {
-           update { pending = First -> Connection { slot: Primary } }
-         }
-         behavior clear() { guard { some pending } update { pending = none } }
-         reachable Connected { keys(pending) = First #keys(pending + First -> Connection { slot: Hedge }) = 1 }
-         invariant MatchesExistence {
-           { all ticket: Ticket | ticket in keys(pending) implies some ticket.pending }
-           { all ticket: Ticket | some ticket.pending implies ticket in keys(pending) }
-         }
-         transition ClearsKeys on clear { some before(keys(pending)) no after(keys(pending)) }
-         scope steps = 3\n}",
+  enum Ticket = First | Second
+  enum Slot = Primary | Hedge
+  record Connection { slot: Slot }
+  var pending: Ticket -> lone Connection
+  init { no pending }
+  behavior connect() {
+    update { pending = First -> Connection { slot: Primary } }
+  }
+  behavior clear() { guard { some pending } update { pending = none } }
+  reachable Connected { keys(pending) = First #keys(pending + First -> Connection { slot: Hedge }) = 1 }
+  invariant MatchesExistence {
+    { all ticket: Ticket | ticket in keys(pending) implies some ticket.pending }
+    { all ticket: Ticket | some ticket.pending implies ticket in keys(pending) }
+  }
+  transition ClearsKeys on clear { some before(keys(pending)) no after(keys(pending)) }
+  scope steps = 3
+}",
     )
     .unwrap();
     for (name, expected) in [
@@ -577,9 +590,9 @@ fn keys_requires_a_binary_relation_and_existing_variant_tags_keep_their_meaning(
     }
     let model = idealis_model::parse(
         "model Existing { enum Key = A variant Event = keys(Key)
-         var value: one Event init { value = keys(A) }
-         invariant TagStays { is(value, keys) }
-         scope steps = 1 }",
+  var value: one Event init { value = keys(A) }
+  invariant TagStays { is(value, keys) }
+  scope steps = 1 }",
     )
     .unwrap();
     assert_eq!(
@@ -592,9 +605,9 @@ fn keys_requires_a_binary_relation_and_existing_variant_tags_keep_their_meaning(
 fn binary_cardinality_does_not_extend_the_numeric_storage_scope() {
     let model = idealis_model::parse(
         "model CountScope { enum From = A | B | C enum To = D
-         var stored: one Nat init { stored = 0 }
-         behavior save() { update { stored = #(From -> To) } }
-         scope Int = 0..2, steps = 2 }",
+  var stored: one Nat init { stored = 0 }
+  behavior save() { update { stored = #(From -> To) } }
+  scope Int = 0..2, steps = 2 }",
     )
     .unwrap();
     let witness = idealis_model::reference::witness(&model, idealis_model::SCOPE, 100).unwrap();
@@ -628,17 +641,18 @@ fn a_fixed_sequence_uses_the_state_budget_without_enumerating_the_value_domain()
     // Two batches have over a hundred thousand possible values. The only
     // reachable values in this model are the ones constructed in the source.
     let nested_source = "model NestedBatches {
-         enum Callback = Microtask | NestedMicrotask | Immediate | Timer
-         sequence Batch = Callback, max = 4
-         sequence History = Batch, max = 2
-         var history: one History
-         init { history = History[] }
-         behavior store() {
-           guard { history = History[] }
-           update { history = History[Batch[Microtask], Batch[Timer]] }
-         }
-         reachable Stored { history = History[Batch[Microtask], Batch[Timer]] }
-         scope steps = 2\n}";
+  enum Callback = Microtask | NestedMicrotask | Immediate | Timer
+  sequence Batch = Callback, max = 4
+  sequence History = Batch, max = 2
+  var history: one History
+  init { history = History[] }
+  behavior store() {
+    guard { history = History[] }
+    update { history = History[Batch[Microtask], Batch[Timer]] }
+  }
+  reachable Stored { history = History[Batch[Microtask], Batch[Timer]] }
+  scope steps = 2
+}";
     let nested = idealis_model::parse(nested_source).unwrap();
     let answer = witness(&nested, "Stored", 4).unwrap();
     assert!(answer.complete);
@@ -741,17 +755,18 @@ fn discovers_one_enabled_call_in_a_large_argument_domain() {
 fn guard_prefix_prunes_bindings_and_keeps_argument_dependent_presence_order() {
     use idealis_model::reference::{Outcome, SearchBudget, analyze_instances_with_budget, witness};
     let source = "model GuardOrder {
-        enum Choice = Run | Skip
-        record Amount { units: Nat }
-        var saved: lone Amount
-        var accepted: one Bool
-        init { no saved not accepted }
-        behavior run(choice: Choice) {
-          guard { some saved, (choice = Run and saved.units > 0) }
-          update { accepted = true }
-        }
-        reachable Accepted { accepted }
-        scope Int = 0..1, steps = 3\n}";
+  enum Choice = Run | Skip
+  record Amount { units: Nat }
+  var saved: lone Amount
+  var accepted: one Bool
+  init { no saved not accepted }
+  behavior run(choice: Choice) {
+    guard { some saved, (choice = Run and saved.units > 0) }
+    update { accepted = true }
+  }
+  reachable Accepted { accepted }
+  scope Int = 0..1, steps = 3
+}";
     let model = idealis_model::parse(source).unwrap();
     let (report, calls) = analyze_instances_with_budget(
         &model,

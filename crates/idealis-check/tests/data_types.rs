@@ -58,17 +58,18 @@ fn data_types_reject_swapped_values_and_ordinary_records_have_no_call_constructo
 #[test]
 fn refinements_filter_arguments_and_survive_json_ir() {
     let source = "model Payment {
-data Amount = Nat where { 0 <= value and value <= 1 }
-data Fee = Nat
-data Request = { amount: Amount, fee: Fee } where { fee.value <= amount.value }
-var request: lone Request
-init { no request }
-behavior submit(input: Request) {
-  guard { no request }
-  update { request = input }
-}
-invariant Valid { some request implies request.fee.value <= request.amount.value }
-scope Int = 0..2, steps = 2\n}";
+  data Amount = Nat where { 0 <= value and value <= 1 }
+  data Fee = Nat
+  data Request = { amount: Amount, fee: Fee } where { fee.value <= amount.value }
+  var request: lone Request
+  init { no request }
+  behavior submit(input: Request) {
+    guard { no request }
+    update { request = input }
+  }
+  invariant Valid { some request implies request.fee.value <= request.amount.value }
+  scope Int = 0..2, steps = 2
+}";
     let model = idealis_model::parse(source).unwrap();
     let wire = serde_json::to_string(&idealis_check::ir::to_ir(&model).unwrap()).unwrap();
     let (decoded, omitted) = idealis_check::ir::parse(&wire).unwrap();
@@ -247,13 +248,14 @@ fn refinement_witnesses_decode_the_filtered_argument_order() {
 fn nested_refinements_are_checked_in_collections_and_packed_rows() {
     use idealis_check::{Budget, Selection, Verdict};
     let wrapped = "model Wrapped {
-data Delta = Int where { value >= -1, value != 1 }
-variant Item = NoItem | ItemValue(Delta)
-sequence Items = Item, max = 1
-var items: one Items
-init { items = Items[] }
-behavior write() { update { items = Items[ItemValue(Delta(1))] } }
-scope Int = -1..1, steps = 2\n}";
+  data Delta = Int where { value >= -1, value != 1 }
+  variant Item = NoItem | ItemValue(Delta)
+  sequence Items = Item, max = 1
+  var items: one Items
+  init { items = Items[] }
+  behavior write() { update { items = Items[ItemValue(Delta(1))] } }
+  scope Int = -1..1, steps = 2
+}";
     let rows = REFINED
         .replace(
             "var request: lone Request",

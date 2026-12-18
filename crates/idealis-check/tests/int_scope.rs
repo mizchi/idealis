@@ -132,7 +132,7 @@ fn the_parser_still_bounds_the_scope() {
     let path = std::env::temp_dir().join(format!("int-scope-huge-{}.ideal", std::process::id()));
     std::fs::write(
         &path,
-        "model Huge {\nvar x: one Int\ninit { x = 0 }\nscope Int = -32768..32768\n}\n",
+        "model Huge {\n  var x: one Int\n  init { x = 0 }\n  scope Int = -32768..32768\n}\n",
     )
     .unwrap();
     let (code, _, stderr) = run(&[path.to_str().unwrap()]);
@@ -143,7 +143,7 @@ fn the_parser_still_bounds_the_scope() {
     );
     std::fs::write(
         &path,
-        "model Huge {\nvar x: one Int\ninit { x = 0 }\nscope Int = -32768..32767\n}\n",
+        "model Huge {\n  var x: one Int\n  init { x = 0 }\n  scope Int = -32768..32767\n}\n",
     )
     .unwrap();
     let (code, _, stderr) = run(&[path.to_str().unwrap()]);

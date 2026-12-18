@@ -82,12 +82,13 @@ fn a_diverging_domain_instance_cannot_be_reused() {
 fn a_negative_result_in_a_nat_field_leaves_scope_in_both_checkers() {
     let model = idealis_model::parse(
         "model Decrement {
-         record Amount { units: Nat }
-         var n: one Amount
-         init { n = Amount {units: 0} }
-         behavior down() { update { n = Amount {units: n.units - 1} } }
-         invariant NonNegative { n.units >= 0 }
-         scope Int = -1..1, steps = 3\n}",
+  record Amount { units: Nat }
+  var n: one Amount
+  init { n = Amount {units: 0} }
+  behavior down() { update { n = Amount {units: n.units - 1} } }
+  invariant NonNegative { n.units >= 0 }
+  scope Int = -1..1, steps = 3
+}",
     )
     .unwrap();
     let report = idealis_model::reference::analyze(&model, 100);
@@ -126,12 +127,13 @@ fn a_negative_result_in_a_nat_field_leaves_scope_in_both_checkers() {
 fn a_next_state_must_satisfy_the_model_invariants() {
     let model = idealis_model::parse(
         "model Lock {
-         enum Status = Open | Locked
-         var value: one Status
-         init { value = Locked }
-         behavior unlock() { update { value = Open } }
-         invariant AlwaysLocked { value = Locked }
-         scope steps = 2\n}",
+  enum Status = Open | Locked
+  var value: one Status
+  init { value = Locked }
+  behavior unlock() { update { value = Open } }
+  invariant AlwaysLocked { value = Locked }
+  scope steps = 2
+}",
     )
     .unwrap();
     let validator = Validator::new(&model).unwrap();
@@ -312,15 +314,16 @@ fn validates_the_saved_queue_witness_without_enumerating_checkpoints() {
 fn validates_supplied_arguments_and_transition_properties_in_a_large_domain() {
     let model = idealis_model::parse(
         "model RestoreArgument {
-         enum Work = First | Second | Third | Fourth
-         sequence Batch = Work, max = 4
-         sequence History = Batch, max = 2
-         var current: one History
-         init { current = History[] }
-         behavior replace(history: History) { update { current = history } }
-         transition Matches on replace { after(current) = history }
-         transition NonEmpty on replace { some at(history, 0) }
-         scope Int = 0..2, steps = 2\n}",
+  enum Work = First | Second | Third | Fourth
+  sequence Batch = Work, max = 4
+  sequence History = Batch, max = 2
+  var current: one History
+  init { current = History[] }
+  behavior replace(history: History) { update { current = history } }
+  transition Matches on replace { after(current) = history }
+  transition NonEmpty on replace { some at(history, 0) }
+  scope Int = 0..2, steps = 2
+}",
     )
     .unwrap();
     assert!(idealis_model::reference::Machine::new(&model).is_err());
@@ -345,13 +348,14 @@ fn validates_supplied_arguments_and_transition_properties_in_a_large_domain() {
 fn validates_a_supplied_relation_without_enumerating_its_subsets() {
     let model = idealis_model::parse(
         "model GivenLinks {
-         enum Node = A | B | C | D | E
-         rel links: Node -> set Node
-         var enabled: one Bool
-         fact { no C.links }
-         init { not enabled }
-         behavior ready() { guard { B in A.links } update { enabled = true } }
-         scope steps = 2\n}",
+  enum Node = A | B | C | D | E
+  rel links: Node -> set Node
+  var enabled: one Bool
+  fact { no C.links }
+  init { not enabled }
+  behavior ready() { guard { B in A.links } update { enabled = true } }
+  scope steps = 2
+}",
     )
     .unwrap();
     assert!(idealis_model::reference::enumerable(&model).is_err());

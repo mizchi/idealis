@@ -511,23 +511,22 @@ fn validate_does_not_constrain_by_a_skipped_invariant() {
 // Merged with #272 (deadlock properties) and #275 (includes alternatives).
 
 const STEPPER: &str = "model Stepper {
-enum Kind = Up | Down
-var n: one Nat
-var last: lone Kind
-init { n = 0, no last }
-behavior up() { update { n = n + 1 } }
-behavior down() { update { n = n - 1 } }
-behavior step(k: Kind) {
-  guard { n < 2 }
-  when { k = Up } includes up()
-  or when { k = Down, n > 0 } includes down()
-  update { last = k }
-}
-invariant Small { n <= 2 }
-deadlock Stuck expect violated
-deadlock Done unless { n = 2 }
-transition Moves on step { after(n) != n }
-";
+  enum Kind = Up | Down
+  var n: one Nat
+  var last: lone Kind
+  init { n = 0, no last }
+  behavior up() { update { n = n + 1 } }
+  behavior down() { update { n = n - 1 } }
+  behavior step(k: Kind) {
+    guard { n < 2 }
+    when { k = Up } includes up()
+    or when { k = Down, n > 0 } includes down()
+    update { last = k }
+  }
+  invariant Small { n <= 2 }
+  deadlock Stuck expect violated
+  deadlock Done unless { n = 2 }
+  transition Moves on step { after(n) != n }\n";
 
 /// `STEPPER` with `configs` inside its braces.
 fn stepper(configs: &str) -> String {
@@ -612,17 +611,16 @@ fn a_component_deadlock_is_selected_through_its_instance() {
   }
   invariant Sane { done = done }
   deadlock Finished unless { done }
-}
-",
+}\n",
     )
     .unwrap();
     std::fs::write(
         dir.join("system.ideal"),
         "model System {
-import { Worker } from \"./worker.ideal\"
-instance solo = Worker
-config ends { scope Int = 0..1, checks { solo.Finished } }
-config sane { scope Int = 0..1, checks { solo.Sane } }
+  import { Worker } from \"./worker.ideal\"
+  instance solo = Worker
+  config ends { scope Int = 0..1, checks { solo.Finished } }
+  config sane { scope Int = 0..1, checks { solo.Sane } }
 }\n",
     )
     .unwrap();
@@ -787,15 +785,15 @@ fn lowerings_of_a_model_with_a_selection_leave_out_skipped_properties() {
 // whether a checker answers a selected one.
 
 const PAYLOAD: &str = "model M {
-variant Key = Imp(Nat)
-var items: set Key
-var n: one Nat
-init { no items, n = 0 }
-behavior bump() { guard { n < 2 } update { n = n + 1 } }
-invariant A { no items }
-invariant B { Imp(n + 1) in items }
-scope Int = 0..2
-config c { checks { A } }
+  variant Key = Imp(Nat)
+  var items: set Key
+  var n: one Nat
+  init { no items, n = 0 }
+  behavior bump() { guard { n < 2 } update { n = n + 1 } }
+  invariant A { no items }
+  invariant B { Imp(n + 1) in items }
+  scope Int = 0..2
+  config c { checks { A } }
 }\n";
 
 #[test]
@@ -859,7 +857,7 @@ fn a_skipped_property_does_not_make_a_selected_one_unsupported() {
 
 #[test]
 fn a_selection_is_validated_at_the_model_boundary() {
-    let source = "model M {\nvar on: one Bool\ninit { on = false }\nbehavior flip() { update { on = true } }\ninvariant Off { on = false }\n}\n";
+    let source = "model M {\n  var on: one Bool\n  init { on = false }\n  behavior flip() { update { on = true } }\n  invariant Off { on = false }\n}\n";
     for (checks, error) in [
         (vec!["Missing"], "selection: unknown property Missing"),
         (vec![], "selection: checks names no property"),

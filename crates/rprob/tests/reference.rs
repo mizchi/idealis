@@ -44,16 +44,16 @@ fn outcome(report: &idealis_model::reference::Report, name: &str) -> Outcome {
 #[test]
 fn key_removal_agrees_on_dense_and_sparse_layouts() {
     let model = r#"model RemoveKeys {
-sig Padding
-enum Key = Old | Keep | Missing
-enum Item = Shared | Extra
-var rows: Key -> set Item
-var expired: set Key
-init { rows = (Old -> (Shared + Extra)) + (Keep -> Shared) no expired }
-behavior mark(key: Key) { update { expired = expired + key } }
-behavior prune() { update { rows = withoutKeys(rows, expired) } }
-transition PruneMatchesPairs on prune { after(rows) = before(rows - (expired -> Item)) }
-reachable Kept { rows = (Keep -> Shared) }
+  sig Padding
+  enum Key = Old | Keep | Missing
+  enum Item = Shared | Extra
+  var rows: Key -> set Item
+  var expired: set Key
+  init { rows = (Old -> (Shared + Extra)) + (Keep -> Shared) no expired }
+  behavior mark(key: Key) { update { expired = expired + key } }
+  behavior prune() { update { rows = withoutKeys(rows, expired) } }
+  transition PruneMatchesPairs on prune { after(rows) = before(rows - (expired -> Item)) }
+  reachable Kept { rows = (Keep -> Shared) }
 }
 "#;
     for padding in [1, 4] {
@@ -77,41 +77,45 @@ fn finite_relations_match_the_reference() {
         ),
         include_str!("../../../fixtures/rprob/edges.model"),
         "model Graph {
-        sig Node
-        rel links: Node -> set Node
-        var copied: Node -> set Node
-        init { no copied }
-        behavior close() { update { copied = links.links } }
-        invariant Consistent { no copied or all n: Node | n.copied = n.links.links }
-        reachable TwoHops { some copied }
-        scope Node = 2, steps = 4\n}",
+  sig Node
+  rel links: Node -> set Node
+  var copied: Node -> set Node
+  init { no copied }
+  behavior close() { update { copied = links.links } }
+  invariant Consistent { no copied or all n: Node | n.copied = n.links.links }
+  reachable TwoHops { some copied }
+  scope Node = 2, steps = 4
+}",
         "model Sum {
-        sig A
-        sig B
-        type Party = B + A
-        rel input: one Party
-        var selected: lone Party
-        init { no selected }
-        behavior copy() { update { selected = input } }
-        reachable FoundA { some selected & A }
-        scope A = 1, B = 1, steps = 4\n}",
+  sig A
+  sig B
+  type Party = B + A
+  rel input: one Party
+  var selected: lone Party
+  init { no selected }
+  behavior copy() { update { selected = input } }
+  reachable FoundA { some selected & A }
+  scope A = 1, B = 1, steps = 4
+}",
         "model ExplicitSet {
-        enum Item = Left | Right
-        var pending: set Item
-        init { pending = Left }
-        behavior replace() {
-          guard { Left in pending }
-          update { pending = union(difference(pending, Left), Right) }
-        }
-        reachable Replaced { pending = Right }
-        scope steps = 3\n}",
+  enum Item = Left | Right
+  var pending: set Item
+  init { pending = Left }
+  behavior replace() {
+    guard { Left in pending }
+    update { pending = union(difference(pending, Left), Right) }
+  }
+  reachable Replaced { pending = Right }
+  scope steps = 3
+}",
         "model Filtered {
-        enum Item = Left | Right
-        var picked: set Item
-        init { picked = Item }
-        behavior prune() { update { picked = select(item: Item | item in picked and item != Left) } }
-        reachable OnlyRight { picked = Right }
-        scope steps = 3\n}",
+  enum Item = Left | Right
+  var picked: set Item
+  init { picked = Item }
+  behavior prune() { update { picked = select(item: Item | item in picked and item != Left) } }
+  reachable OnlyRight { picked = Right }
+  scope steps = 3
+}",
     ] {
         agree(source, &[0, 1, 15, 97, 1_000_000]);
     }
@@ -575,14 +579,15 @@ fn sparse_relations_with_unrelated_atoms_match_the_reference() {
         include_str!("../../../fixtures/rmodel/permissions-open.model"),
         include_str!("../../../fixtures/rprob/edges.model"),
         "model Graph {
-        sig Node
-        rel links: Node -> set Node
-        var copied: Node -> set Node
-        init { no copied }
-        behavior close() { update { copied = links.links } }
-        invariant Consistent { no copied or all n: Node | n.copied = n.links.links }
-        reachable TwoHops { some copied }
-        scope Node = 2, steps = 4\n}",
+  sig Node
+  rel links: Node -> set Node
+  var copied: Node -> set Node
+  init { no copied }
+  behavior close() { update { copied = links.links } }
+  invariant Consistent { no copied or all n: Node | n.copied = n.links.links }
+  reachable TwoHops { some copied }
+  scope Node = 2, steps = 4
+}",
     ] {
         let (declaration, rest) = source.split_once('\n').unwrap();
         let padding = "enum Padding = Pad0 | Pad1 | Pad2 | Pad3 | Pad4 | Pad5 | Pad6 | Pad7";
@@ -596,22 +601,24 @@ fn sparse_relations_with_unrelated_atoms_match_the_reference() {
 #[test]
 fn sparse_relations_keep_candidate_order_and_enforce_pair_capacity() {
     let lazy = "model Rows {
-        enum Row = R0 | R1 | R2 | R3 | R4 | R5 | R6 | R7 | R8
-        enum Value = Tag
-        rel assigned: Row -> lone Value
-        var selected: lone Value
-        init { no selected }
-        behavior select(row: Row) { update { selected = row.assigned } }
-        reachable CanSelect { some selected }
-        scope steps = 3\n}";
+  enum Row = R0 | R1 | R2 | R3 | R4 | R5 | R6 | R7 | R8
+  enum Value = Tag
+  rel assigned: Row -> lone Value
+  var selected: lone Value
+  init { no selected }
+  behavior select(row: Row) { update { selected = row.assigned } }
+  reachable CanSelect { some selected }
+  scope steps = 3
+}";
     let report = agree(lazy, &[1, 23, 255, 511, 512, 1000, 2_000]);
     assert_eq!(outcome(&report, "CanSelect"), Reachable { depth: 1 });
 
     let exact = "model Capacity {
-        enum Left = L0 | L1 | L2 | L3 | L4 | L5 | L6 | L7
-        enum Right = R0 | R1 | R2 | R3 | R4 | R5 | R6 | R7
-        rel assigned: Left -> one Right
-        scope steps = 1\n}";
+  enum Left = L0 | L1 | L2 | L3 | L4 | L5 | L6 | L7
+  enum Right = R0 | R1 | R2 | R3 | R4 | R5 | R6 | R7
+  rel assigned: Left -> one Right
+  scope steps = 1
+}";
     assert!(rprob::Compiled::new(&idealis_model::parse(exact).unwrap()).is_ok());
     let overflow = exact.replace("L6 | L7", "L6 | L7 | L8");
     let model = idealis_model::parse(&overflow).unwrap();
@@ -871,18 +878,19 @@ fn a_wide_total_function_uses_legal_rows_and_keeps_the_budget_boundary() {
 fn compact_frontier_keeps_distinct_edges_and_checks_known_destinations() {
     let report = agree(
         "model CompactFrontier {
-         sig Left
-         sig Right
-         var links: Left -> set Right
-         init { no links }
-         behavior add(l: Left, r: Right) {
-           guard { r not in l.links }
-           update { links = links + l -> r }
-         }
-         behavior repeat() { guard { some links } update { links = links } }
-         transition StrictChange { not unchanged(links) }
-         reachable Full { links = Left -> Right }
-         scope Left = 2, Right = 3, steps = 8\n}",
+  sig Left
+  sig Right
+  var links: Left -> set Right
+  init { no links }
+  behavior add(l: Left, r: Right) {
+    guard { r not in l.links }
+    update { links = links + l -> r }
+  }
+  behavior repeat() { guard { some links } update { links = links } }
+  transition StrictChange { not unchanged(links) }
+  reachable Full { links = Left -> Right }
+  scope Left = 2, Right = 3, steps = 8
+}",
         &[0, 1, 65, 66, 68, 128, 129],
     );
     assert_eq!(outcome(&report, "StrictChange"), Violated { depth: 2 });
@@ -907,14 +915,15 @@ fn frontier_modes_match_at_the_budget_boundary() {
 #[test]
 fn cached_guards_require_a_reached_state_to_count_as_enabled() {
     let source = "model Guard {
-        enum Flag = Only
-        rel setting: one Flag
-        var selected: lone Flag
-        init { selected = none }
-        behavior turnOn() { guard { Only in setting } update { selected = Flag } }
-        behavior disabled() { guard { setting = none } update { selected = none } }
-        reachable On { selected = Flag }
-        scope steps = 3\n}";
+  enum Flag = Only
+  rel setting: one Flag
+  var selected: lone Flag
+  init { selected = none }
+  behavior turnOn() { guard { Only in setting } update { selected = Flag } }
+  behavior disabled() { guard { setting = none } update { selected = none } }
+  reachable On { selected = Flag }
+  scope steps = 3
+}";
     let limited = agree(source, &[3]);
     assert_eq!(limited.scope, Unknown);
     assert_eq!(
@@ -936,21 +945,22 @@ fn cached_guards_require_a_reached_state_to_count_as_enabled() {
 fn full_updates_read_the_old_state_and_partial_updates_preserve_other_slots() {
     let report = agree(
         "model ParallelUpdates {
-         enum Token = A | B
-         var left: one Token
-         var right: one Token
-         init { left = A right = B }
-         behavior swap() {
-           update { left = right right = left }
-         }
-         behavior restoreLeft() {
-           guard { left = B and right = A }
-           update { left = A }
-         }
-         reachable Swapped { left = B and right = A }
-         reachable LeftRestored { left = A and right = A }
-         invariant NoBothB { not (left = B and right = B) }
-         scope steps = 4\n}",
+  enum Token = A | B
+  var left: one Token
+  var right: one Token
+  init { left = A right = B }
+  behavior swap() {
+    update { left = right right = left }
+  }
+  behavior restoreLeft() {
+    guard { left = B and right = A }
+    update { left = A }
+  }
+  reachable Swapped { left = B and right = A }
+  reachable LeftRestored { left = A and right = A }
+  invariant NoBothB { not (left = B and right = B) }
+  scope steps = 4
+}",
         &[5, 6, 7, 8],
     );
     assert_eq!(outcome(&report, "Swapped"), Reachable { depth: 1 });
@@ -961,14 +971,15 @@ fn full_updates_read_the_old_state_and_partial_updates_preserve_other_slots() {
 #[test]
 fn prepaid_initial_candidates_preserve_empty_and_partial_reports() {
     let source = "model InitialBudget {
-        enum Token = A | B
-        rel setting: lone Token
-        var left: set Token
-        var right: one Token
-        fact { some setting }
-        init { left = none right = B setting = A }
-        reachable Initialized { left = none and right = B }
-        scope steps = 3\n}";
+  enum Token = A | B
+  rel setting: lone Token
+  var left: set Token
+  var right: one Token
+  fact { some setting }
+  init { left = none right = B setting = A }
+  reachable Initialized { left = none and right = B }
+  scope steps = 3
+}";
     let budgets = [0, 1, 2, 9, 10, 11, 12, 19, 20, 22, 23, 24];
     let report = agree(source, &budgets);
     assert_eq!(report.scope, Holds);
@@ -990,9 +1001,10 @@ fn prepaid_initial_candidates_preserve_empty_and_partial_reports() {
         Holds
     );
     let no_state = "model NoState {
-        enum Token = A
-        reachable Initialized { some Token }
-        scope steps = 2\n}";
+  enum Token = A
+  reachable Initialized { some Token }
+  scope steps = 2
+}";
     assert_eq!(
         outcome(&agree(no_state, &[0, 1, 2, 3]), "Initialized"),
         Reachable { depth: 0 }
@@ -1135,24 +1147,25 @@ fn an_overflowing_candidate_product_only_blocks_accepted_configurations() {
 #[test]
 fn grouped_bit_updates_keep_the_original_action_order() {
     let source = "model ToggleOrder {
-        sig Row
-        enum A = X | Y
-        enum B = Z
-        type Column = A + B
-        var links: Row -> set Column
-        init { no links }
-        behavior add(r: Row, c: Column) {
-          guard { c not in r.links }
-          update { links = links + r -> c }
-        }
-        behavior remove(r: Row, c: Column) {
-          guard { c in r.links }
-          update { links = links - r -> c }
-        }
-        transition KeepsX { Row -> X in before(links) implies Row -> X in after(links) }
-        reachable HasX { Row -> X in links }
-        reachable HasZ { Row -> Z in links }
-        scope Row = 1, steps = 4\n}";
+  sig Row
+  enum A = X | Y
+  enum B = Z
+  type Column = A + B
+  var links: Row -> set Column
+  init { no links }
+  behavior add(r: Row, c: Column) {
+    guard { c not in r.links }
+    update { links = links + r -> c }
+  }
+  behavior remove(r: Row, c: Column) {
+    guard { c in r.links }
+    update { links = links - r -> c }
+  }
+  transition KeepsX { Row -> X in before(links) implies Row -> X in after(links) }
+  reachable HasX { Row -> X in links }
+  reachable HasZ { Row -> Z in links }
+  scope Row = 1, steps = 4
+}";
     for model in [source.to_owned(), source.replace("A + B", "B + A")] {
         let report = agree(&model, &[0, 8, 9, 10, 11, 12, 13, 17]);
         assert_eq!(report.scope, Holds);
@@ -1164,10 +1177,11 @@ fn grouped_bit_updates_keep_the_original_action_order() {
 fn an_empty_product_can_be_used_at_either_arity() {
     let report = agree(
         "model EmptyProduct {
-         sig A
-         invariant Kept { A in ((none -> A) + A) }
-         invariant RightEmpty { A in ((A -> none) + A) }
-         scope A = 1, steps = 2\n}",
+  sig A
+  invariant Kept { A in ((none -> A) + A) }
+  invariant RightEmpty { A in ((A -> none) + A) }
+  scope A = 1, steps = 2
+}",
         &[3],
     );
     assert_eq!(outcome(&report, "Kept"), Holds);
@@ -1178,13 +1192,14 @@ fn an_empty_product_can_be_used_at_either_arity() {
 fn cardinality_can_select_the_before_and_after_phase() {
     let report = agree(
         "model PhaseCounts {
-         sig Item
-         var selected: set Item
-         init { no selected }
-         behavior choose() { guard { no selected } update { selected = Item } }
-         transition Growth { after(#selected) > before(#selected) }
-         transition GrowthOfSet { #after(selected) > #before(selected) }
-         scope Item = 1, steps = 3\n}",
+  sig Item
+  var selected: set Item
+  init { no selected }
+  behavior choose() { guard { no selected } update { selected = Item } }
+  transition Growth { after(#selected) > before(#selected) }
+  transition GrowthOfSet { #after(selected) > #before(selected) }
+  scope Item = 1, steps = 3
+}",
         &[5, 6],
     );
     assert_eq!(outcome(&report, "Growth"), Holds);
@@ -1198,7 +1213,7 @@ fn action_parameter_depth_has_a_checked_limit() {
             .map(|index| format!("p{index}: Item"))
             .collect::<Vec<_>>();
         format!(
-            "model ManyParameters {{\n sig Item\n action pick({}) {{ true }}\n scope Item = 1, steps = 2\n}}",
+            "model ManyParameters {{\n  sig Item\n  action pick({}) {{ true }}\n  scope Item = 1, steps = 2\n}}",
             args.join(", ")
         )
     };
@@ -1214,26 +1229,27 @@ fn action_parameter_depth_has_a_checked_limit() {
 #[test]
 fn unchanged_cardinality_compares_counts_instead_of_set_members() {
     let source = "model KeepCount {
-        enum Item = A | B
-        var members: set Item
-        init { members = A }
-        behavior swap() {
-          guard { members = A }
-          update { members = B }
-        }
-        behavior add() {
-          guard { members = B }
-          update { members = Item }
-        }
-        transition SwapKeepsCount {
-          before(members) = A implies unchanged(#members)
-        }
-        transition NeverGrows { unchanged(#members) }
-        transition NeverGrowsExplicit { before(#members) = after(#members) }
-        transition NeverGrowsByInequality { not (before(#members) != after(#members)) }
-        transition NeverGrowsByMembership { before(#members) in after(#members) }
-        transition NeverGrowsByNonmembership { not (before(#members) not in after(#members)) }
-        scope steps = 3\n}";
+  enum Item = A | B
+  var members: set Item
+  init { members = A }
+  behavior swap() {
+    guard { members = A }
+    update { members = B }
+  }
+  behavior add() {
+    guard { members = B }
+    update { members = Item }
+  }
+  transition SwapKeepsCount {
+    before(members) = A implies unchanged(#members)
+  }
+  transition NeverGrows { unchanged(#members) }
+  transition NeverGrowsExplicit { before(#members) = after(#members) }
+  transition NeverGrowsByInequality { not (before(#members) != after(#members)) }
+  transition NeverGrowsByMembership { before(#members) in after(#members) }
+  transition NeverGrowsByNonmembership { not (before(#members) not in after(#members)) }
+  scope steps = 3
+}";
     let report = agree(source, &[0, 5, 6, 8]);
     assert_eq!(outcome(&report, "SwapKeepsCount"), Holds);
     for check in [
@@ -1280,12 +1296,13 @@ fn conditional_actions_compare_both_terminal_races() {
 #[test]
 fn conditionals_in_after_use_poststate_counts() {
     let source = "model ConditionalCount {
-        enum Item = A | B
-        var selected: set Item
-        init { no selected }
-        behavior add() { guard { no selected } update { selected = A } }
-        transition UsesAfter { after(if { #selected > 0 } then A else B) = A }
-        scope steps = 3\n}";
+  enum Item = A | B
+  var selected: set Item
+  init { no selected }
+  behavior add() { guard { no selected } update { selected = A } }
+  transition UsesAfter { after(if { #selected > 0 } then A else B) = A }
+  scope steps = 3
+}";
     assert_eq!(outcome(&agree(source, &[100]), "UsesAfter"), Holds);
 }
 
@@ -1339,15 +1356,16 @@ fn scoped_transition_uses_the_action_instance_including_noop_retries() {
 #[test]
 fn scoped_transition_retains_arguments_on_the_single_word_path() {
     let model = "model EnableFlag {
-enum Flag = A | B
-var active: set Flag
-init { no active }
-behavior enable(flag: Flag) {
-  guard { flag not in active }
-  update { active = active + flag }
-}
-transition OnlyA on enable { flag = A }
-scope steps = 3\n}";
+  enum Flag = A | B
+  var active: set Flag
+  init { no active }
+  behavior enable(flag: Flag) {
+    guard { flag not in active }
+    update { active = active + flag }
+  }
+  transition OnlyA on enable { flag = A }
+  scope steps = 3
+}";
     let report = agree(model, &[0, 20_000]);
     assert_eq!(
         outcome(&report, "OnlyA"),
@@ -1668,7 +1686,7 @@ invariant EmptyEdges { reachableFrom(Root + Isolated, none) = Root + Isolated }
 transition CycleKeepsReachability on closeCycle { unchanged(reachableFrom(Root, edges)) }
 scope steps = 3";
     for padding in ["", "enum Padding = P1 | P2 | P3 | P4 | P5\n"] {
-        let source = format!("model Reach {{\n{padding}{body}\n}}");
+        let source = format!("model Reach {{\n  {padding}{body}\n}}");
         let report = agree(&source, &[0, 1, 625, 10_000]);
         assert_eq!(report.scope, Holds);
         assert!(report.verdicts.iter().all(|check| check.outcome == Holds));
@@ -1726,25 +1744,26 @@ fn counts_ordered_pairs_in_dense_and_sparse_relations() {
 fn finite_integers_check_compacted_feed_and_keep_scope_exits_distinct() {
     let feed = include_str!("../../../examples/model-patterns/lease/feed-compaction.ideal");
     let signed = "model Signed {
-var integer: one Int
-var natural: one Nat
-init { integer = -1, natural = 0 }
-behavior within(value: Int) {
-  guard { integer = -1, value = -2 }
-  update { integer = integer * 2 }
-}
-behavior escape() {
-  guard { integer = -2 }
-  update { natural = integer }
-}
-behavior exceed() {
-  guard { integer = -2 }
-  update { integer = integer - 3 }
-}
-invariant Nonnegative { natural >= 0 }
-invariant IntermediateOutsideScope { all x: Int | x + 4 > x }
-reachable ReachedNegative { integer = -2 }
-scope Int = -2..2, steps = 5\n}";
+  var integer: one Int
+  var natural: one Nat
+  init { integer = -1, natural = 0 }
+  behavior within(value: Int) {
+    guard { integer = -1, value = -2 }
+    update { integer = integer * 2 }
+  }
+  behavior escape() {
+    guard { integer = -2 }
+    update { natural = integer }
+  }
+  behavior exceed() {
+    guard { integer = -2 }
+    update { integer = integer - 3 }
+  }
+  invariant Nonnegative { natural >= 0 }
+  invariant IntermediateOutsideScope { all x: Int | x + 4 > x }
+  reachable ReachedNegative { integer = -2 }
+  scope Int = -2..2, steps = 5
+}";
     let broken = feed.replace(
         "replicaTotal = snapshotTotal pending",
         "replicaTotal = snapshotTotal - 1 pending",
@@ -1799,43 +1818,45 @@ fn integer_rows_preserve_subscription_cursors_and_distinguish_invalid_updates() 
     );
     assert_ne!(broken, retention);
     let signed = "model Rows {
-enum Key = First | Second
-var cursors: Key -> one Nat
-var pending: Key -> lone Int
-init { cursors = Key -> 0, no pending }
-behavior capture(key: Key) {
-  guard { no key.pending, key = First }
-  update { pending = pending ++ key -> (key.cursors - 1) }
-}
-behavior advance(key: Key) {
-  guard { some key.pending }
-  update { cursors = cursors ++ key -> (key.pending + 2) }
-}
-behavior clear(key: Key) {
-  guard { some key.pending }
-  update { cursors = withoutKeys(cursors, key) }
-}
-behavior escape(key: Key) {
-  guard { some key.pending }
-  update { cursors = cursors ++ key -> (key.pending - 2) }
-}
-invariant OptionalMissingIsNotZero { Second.pending != First.cursors - First.cursors }
-invariant DistinctRowsProjectToDistinctValues {
-  First.cursors != Second.cursors implies Key.cursors != (Second.cursors + 1)
-}
-reachable Advanced { First.cursors = 1 and Second.cursors = 0 }
-scope Int = -1..1, steps = 5\n}";
+  enum Key = First | Second
+  var cursors: Key -> one Nat
+  var pending: Key -> lone Int
+  init { cursors = Key -> 0, no pending }
+  behavior capture(key: Key) {
+    guard { no key.pending, key = First }
+    update { pending = pending ++ key -> (key.cursors - 1) }
+  }
+  behavior advance(key: Key) {
+    guard { some key.pending }
+    update { cursors = cursors ++ key -> (key.pending + 2) }
+  }
+  behavior clear(key: Key) {
+    guard { some key.pending }
+    update { cursors = withoutKeys(cursors, key) }
+  }
+  behavior escape(key: Key) {
+    guard { some key.pending }
+    update { cursors = cursors ++ key -> (key.pending - 2) }
+  }
+  invariant OptionalMissingIsNotZero { Second.pending != First.cursors - First.cursors }
+  invariant DistinctRowsProjectToDistinctValues {
+    First.cursors != Second.cursors implies Key.cursors != (Second.cursors + 1)
+  }
+  reachable Advanced { First.cursors = 1 and Second.cursors = 0 }
+  scope Int = -1..1, steps = 5
+}";
     let sparse = signed
-        .replace("model Rows {\n", "model Rows {\nsig Padding\n")
+        .replace("model Rows {\n", "model Rows {\n  sig Padding\n")
         .replace("scope Int", "scope Padding = 4, Int");
     let negative = "model NegativeColumn {
-enum Key = First | Second
-var cursors: Key -> one Nat
-init { cursors = Key -> 0 }
-behavior decrement(key: Key) {
-  update { cursors = cursors ++ key -> (key.cursors - 1) }
-}
-scope Int = -1..1, steps = 3\n}";
+  enum Key = First | Second
+  var cursors: Key -> one Nat
+  init { cursors = Key -> 0 }
+  behavior decrement(key: Key) {
+    update { cursors = cursors ++ key -> (key.cursors - 1) }
+  }
+  scope Int = -1..1, steps = 3
+}";
     for source in [
         retention,
         broken.as_str(),
@@ -1885,25 +1906,26 @@ fn integer_sets_and_optional_integers_keep_transient_values_until_storage() {
     assert_ne!(route_only, navigation);
     assert_ne!(stale_save, autosave);
     let set = "model IntegerSets {
-var pending: set Nat
-var saved: lone Nat
-var required: some Int
-init { no pending, no saved, required = -1 }
-behavior stage() { update { pending = union(pending, 1) } }
-behavior display() {
-  update { saved = if { 1 in pending } then #pending + 1 else none }
-}
-behavior transient() {
-  update { pending = difference(union(pending, 4), 4) }
-}
-behavior clear() { update { required = difference(required, -1) } }
-invariant TransientHasOneNewValue { #(difference(union(pending, 4), pending)) = 1 }
-invariant TransientSetIsNonempty { some union(pending, 4) }
-invariant TransientIntersectionDeduplicates { one (union(4, 5) & union(4, 0)) }
-invariant SavedReadsAsInteger { some saved implies saved + 2 > saved }
-transition TransientKeepsPending on transient { unchanged(pending) }
-reachable Displayed { saved = 2 }
-scope Int = -1..3, steps = 5\n}";
+  var pending: set Nat
+  var saved: lone Nat
+  var required: some Int
+  init { no pending, no saved, required = -1 }
+  behavior stage() { update { pending = union(pending, 1) } }
+  behavior display() {
+    update { saved = if { 1 in pending } then #pending + 1 else none }
+  }
+  behavior transient() {
+    update { pending = difference(union(pending, 4), 4) }
+  }
+  behavior clear() { update { required = difference(required, -1) } }
+  invariant TransientHasOneNewValue { #(difference(union(pending, 4), pending)) = 1 }
+  invariant TransientSetIsNonempty { some union(pending, 4) }
+  invariant TransientIntersectionDeduplicates { one (union(4, 5) & union(4, 0)) }
+  invariant SavedReadsAsInteger { some saved implies saved + 2 > saved }
+  transition TransientKeepsPending on transient { unchanged(pending) }
+  reachable Displayed { saved = 2 }
+  scope Int = -1..3, steps = 5
+}";
     let escaped = set.replace(
         "difference(union(pending, 4), 4)",
         "difference(union(pending, 4), 3)",
@@ -1941,24 +1963,25 @@ fn finite_records_preserve_cas_evidence_and_nested_field_scope() {
     let broken = register.replace("if { saved = current }", "if { saved.slot = current.slot }");
     assert_ne!(broken, register);
     let nested = "model Records {
-enum Owner = First | Second
-record Stamp { tick: Nat }
-record Message { stamp: Stamp }
-var message: one Message
-var inbox: Owner -> lone Message
-init { message = Message { stamp: Stamp { tick: 0 } }, no inbox }
-behavior send(owner: Owner) {
-  guard { no owner.inbox }
-  update { inbox = inbox ++ owner -> message }
-}
-behavior bump() {
-  update { message = Message { stamp: Stamp { tick: message.stamp.tick + 1 } } }
-}
-invariant WholeRelationProjectionPreservesKeys { keys(inbox.stamp.tick) = keys(inbox) }
-reachable SentAtOne { some First.inbox and First.inbox.stamp.tick = 1 }
-scope Int = 0..1, steps = 5\n}";
+  enum Owner = First | Second
+  record Stamp { tick: Nat }
+  record Message { stamp: Stamp }
+  var message: one Message
+  var inbox: Owner -> lone Message
+  init { message = Message { stamp: Stamp { tick: 0 } }, no inbox }
+  behavior send(owner: Owner) {
+    guard { no owner.inbox }
+    update { inbox = inbox ++ owner -> message }
+  }
+  behavior bump() {
+    update { message = Message { stamp: Stamp { tick: message.stamp.tick + 1 } } }
+  }
+  invariant WholeRelationProjectionPreservesKeys { keys(inbox.stamp.tick) = keys(inbox) }
+  reachable SentAtOne { some First.inbox and First.inbox.stamp.tick = 1 }
+  scope Int = 0..1, steps = 5
+}";
     let sparse = nested
-        .replace("model Records {\n", "model Records {\nsig Padding\n")
+        .replace("model Records {\n", "model Records {\n  sig Padding\n")
         .replace("scope Int", "scope Padding = 4, Int");
     for source in [register, broken.as_str(), nested, sparse.as_str()] {
         let model = idealis_model::parse(source).unwrap();
@@ -2031,24 +2054,24 @@ fn computed_record_rows_preserve_replayed_offline_edits() {
 #[test]
 fn computed_record_rows_respect_keys_and_field_bounds() {
     let source = "model ReceiptRows {
-sig Padding
-enum Key = Left | Right
-record Receipt { revision: Nat }
-var receipts: Key -> lone Receipt
-init { receipts = (Left -> Receipt { revision: 0 }) + (Right -> Receipt { revision: 0 }) }
-behavior discard() {
-  update {
-    let unused = Key - Key
-    receipts = receipts ++ unused -> Receipt { revision: 2 }
+  sig Padding
+  enum Key = Left | Right
+  record Receipt { revision: Nat }
+  var receipts: Key -> lone Receipt
+  init { receipts = (Left -> Receipt { revision: 0 }) + (Right -> Receipt { revision: 0 }) }
+  behavior discard() {
+    update {
+      let unused = Key - Key
+      receipts = receipts ++ unused -> Receipt { revision: 2 }
+    }
   }
-}
-behavior advance() {
-  guard { some Left.receipts }
-  update { receipts = receipts ++ Left -> Receipt { revision: Left.receipts.revision + 1 } }
-}
-transition DiscardLeavesBothRows on discard { unchanged(receipts) }
-invariant RightRowIsUntouched { Right.receipts.revision = 0 }
-reachable LeftAtOne { Left.receipts.revision = 1 }
+  behavior advance() {
+    guard { some Left.receipts }
+    update { receipts = receipts ++ Left -> Receipt { revision: Left.receipts.revision + 1 } }
+  }
+  transition DiscardLeavesBothRows on discard { unchanged(receipts) }
+  invariant RightRowIsUntouched { Right.receipts.revision = 0 }
+  reachable LeftAtOne { Left.receipts.revision = 1 }
 }\n";
     for padding in [1, 4] {
         let source = with(
@@ -2108,22 +2131,23 @@ fn variants_keep_the_original_receipt_after_takeover() {
 #[test]
 fn nested_variant_payloads_preserve_tags_defaults_and_scope() {
     let source = "model NestedReplies {
-sig Padding
-variant Status = Missing | Version(Nat)
-record Receipt { body: Status }
-variant Reply = Waiting | Stored(Receipt)
-var reply: one Reply
-var tick: one Nat
-init { reply = Waiting() tick = 0 }
-behavior publish() {
-  update {
-    reply = Stored(Receipt { body: Version(tick + 1) })
-    tick = 1
+  sig Padding
+  variant Status = Missing | Version(Nat)
+  record Receipt { body: Status }
+  variant Reply = Waiting | Stored(Receipt)
+  var reply: one Reply
+  var tick: one Nat
+  init { reply = Waiting() tick = 0 }
+  behavior publish() {
+    update {
+      reply = Stored(Receipt { body: Version(tick + 1) })
+      tick = 1
+    }
   }
-}
-reachable WaitingHasNoStoredReceipt { is(reply, Waiting) and no payload(reply, Stored) }
-reachable Sent { payload(reply, Stored).body = Version(1) }
-scope Padding = 2, Int = 0..1, steps = 4\n}";
+  reachable WaitingHasNoStoredReceipt { is(reply, Waiting) and no payload(reply, Stored) }
+  reachable Sent { payload(reply, Stored).body = Version(1) }
+  scope Padding = 2, Int = 0..1, steps = 4
+}";
     let model = idealis_model::parse(source).unwrap();
     let actual = rprob::Compiled::new(&model).unwrap().analyze(1_000);
     let reference = idealis_model::reference::analyze_actions(&model, 1_000);
@@ -2184,36 +2208,38 @@ fn delivery_mailbox_preserves_order_and_detects_early_release() {
 #[test]
 fn mailbox_bounds_apply_on_storage_and_preserve_order() {
     let without_integers = "model Capacity {
-enum Message = A | B
-sequence Queue = Message, max = 1
-var queue: one Queue
-init { queue = Queue[A] }
-behavior grow() { update { queue = append(queue, B) } }
-scope steps = 2\n}";
+  enum Message = A | B
+  sequence Queue = Message, max = 1
+  var queue: one Queue
+  init { queue = Queue[A] }
+  behavior grow() { update { queue = append(queue, B) } }
+  scope steps = 2
+}";
     let small = idealis_model::parse(without_integers).unwrap();
     let scope = rprob::witness(&small, "Scope", 100).unwrap();
     assert_eq!(scope.outcome, Violated { depth: 1 });
     assert!(!scope.complete);
 
     let source = "model MailboxBounds {
-enum Message = A | B
-sequence Queue = Message, max = 2
-var queue: one Queue
-init { queue = Queue[A, A] }
-behavior shift() { update { queue = tail(append(queue, B)) } }
-behavior grow() { update { queue = append(queue, B) } }
-behavior trim() {
-  update { queue = removeAll(removeAt(take(queue, 2), -1), B) }
-}
-reachable InitiallyRepeated {
-  at(queue, 0) = A at(queue, 1) = A #elements(queue) = 1
-  append(queue, B) not in queue
-  append(queue, A) != append(queue, B)
-  len(append(queue, B)) = 3
-}
-reachable Shifted { queue = Queue[A, B] }
-reachable Trimmed { queue = Queue[A] }
-scope Int = -1..2, steps = 4\n}";
+  enum Message = A | B
+  sequence Queue = Message, max = 2
+  var queue: one Queue
+  init { queue = Queue[A, A] }
+  behavior shift() { update { queue = tail(append(queue, B)) } }
+  behavior grow() { update { queue = append(queue, B) } }
+  behavior trim() {
+    update { queue = removeAll(removeAt(take(queue, 2), -1), B) }
+  }
+  reachable InitiallyRepeated {
+    at(queue, 0) = A at(queue, 1) = A #elements(queue) = 1
+    append(queue, B) not in queue
+    append(queue, A) != append(queue, B)
+    len(append(queue, B)) = 3
+  }
+  reachable Shifted { queue = Queue[A, B] }
+  reachable Trimmed { queue = Queue[A] }
+  scope Int = -1..2, steps = 4
+}";
     let model = idealis_model::parse(source).unwrap();
     let fast = rprob::Compiled::new(&model).unwrap().analyze(1_000);
     let reference = idealis_model::reference::analyze_actions(&model, 1_000);

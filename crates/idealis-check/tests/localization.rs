@@ -8,7 +8,7 @@ fn projects_choose_required_translations_without_fabricating_them() {
     let manifest = dir.join("model.project.json");
     fs::write(
         dir.join("model.ideal"),
-        "model Loan {\ndescription = { ja: \"貸出\" }\n}\n",
+        "model Loan {\n  description = { ja: \"貸出\" }\n}\n",
     )
     .unwrap();
     fs::write(

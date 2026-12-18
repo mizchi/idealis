@@ -72,18 +72,19 @@ fn check_barrier(baseline: &str) {
 fn later_configurations_can_shorten_an_already_found_path() {
     let model = idealis_model::parse(
         "model Configured {
-         enum Mode = Longer | Shorter
-         enum Level = Start | Middle | End
-         rel mode: one Mode
-         var level: one Level
-         init { level = Start }
-         behavior step() {
-           guard { level = Start }
-           update { level = if { mode = Longer } then Middle else End }
-         }
-         behavior finish() { guard { level = Middle } update { level = End } }
-         reachable Reached { level = End }
-         scope steps = 3\n}",
+  enum Mode = Longer | Shorter
+  enum Level = Start | Middle | End
+  rel mode: one Mode
+  var level: one Level
+  init { level = Start }
+  behavior step() {
+    guard { level = Start }
+    update { level = if { mode = Longer } then Middle else End }
+  }
+  behavior finish() { guard { level = Middle } update { level = End } }
+  reachable Reached { level = End }
+  scope steps = 3
+}",
     )
     .unwrap();
     let partial = rprob::witness(&model, "Reached", 7).unwrap();
@@ -108,12 +109,13 @@ fn later_configurations_can_shorten_an_already_found_path() {
 fn declaration_witness_keeps_all_assignments_from_the_invalid_step() {
     let model = idealis_model::parse(
         "model Broken {
-         enum Entry = A
-         var required: one Entry
-         var toggled: one Bool
-         init { required = A not toggled }
-         behavior breakState() { update { required = none toggled = true } }
-         scope steps = 2\n}",
+  enum Entry = A
+  var required: one Entry
+  var toggled: one Bool
+  init { required = A not toggled }
+  behavior breakState() { update { required = none toggled = true } }
+  scope steps = 2
+}",
     )
     .unwrap();
     let result = rprob::witness(&model, idealis_model::DECLARATIONS, 100).unwrap();
@@ -128,15 +130,16 @@ fn declaration_witness_keeps_all_assignments_from_the_invalid_step() {
 fn a_single_word_toggle_keeps_the_selected_atom() {
     let model = idealis_model::parse(
         "model Members {
-         enum Item = A | B
-         var picked: set Item
-         init { no picked }
-         behavior pick(item: Item) {
-           guard { item not in picked }
-           update { picked = picked + item }
-         }
-         reachable Found { B in picked }
-         scope steps = 2\n}",
+  enum Item = A | B
+  var picked: set Item
+  init { no picked }
+  behavior pick(item: Item) {
+    guard { item not in picked }
+    update { picked = picked + item }
+  }
+  reachable Found { B in picked }
+  scope steps = 2
+}",
     )
     .unwrap();
     let fast = rprob::Compiled::new(&model).unwrap().analyze(100);

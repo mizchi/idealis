@@ -7,6 +7,7 @@ mod component;
 mod composition;
 mod contracts;
 mod dictionary;
+mod format;
 mod localization;
 use localization::Localization;
 pub mod impact;
@@ -1340,6 +1341,11 @@ pub fn model_names(path: &str) -> Result<Vec<String>, String> {
 pub fn upgrade_headers(path: &str, indent: bool) -> Result<String, String> {
     let text = std::fs::read_to_string(path).map_err(|error| format!("{path}: {error}"))?;
     Ok(composition::upgrade_headers(&text, indent))
+}
+
+/// `source` indented by `idealis-check fmt` (see `format::format`).
+pub fn format_source(source: &str) -> Result<String, String> {
+    format::format(source)
 }
 
 /// The error for a model name that the loaded file does not declare.

@@ -43,14 +43,15 @@ fn alloy_compares_conditional_values_in_invariants() {
 fn alloy_keeps_binary_arity_and_count_width_inside_conditionals() {
     let model = idealis_model::parse(
         "model ConditionalEdges {
-         enum Node = A | B | C | D | E | F | G | H
-         invariant Edges {
-           reachableFrom(A, if { #Node > 0 } then (A -> B) else none) = A + B
-         }
-         invariant DirectEdge {
-           A.(if { #Node > 0 } then (A -> B) else none) = B
-         }
-         scope steps = 1\n}",
+  enum Node = A | B | C | D | E | F | G | H
+  invariant Edges {
+    reachableFrom(A, if { #Node > 0 } then (A -> B) else none) = A + B
+  }
+  invariant DirectEdge {
+    A.(if { #Node > 0 } then (A -> B) else none) = B
+  }
+  scope steps = 1
+}",
     )
     .unwrap();
     let alloy = ralloy::Model::parse(&idealis_model::to_alloy(&model)).unwrap();
@@ -61,11 +62,12 @@ fn alloy_keeps_binary_arity_and_count_width_inside_conditionals() {
 
     let too_wide = idealis_model::parse(
         "model WideConditional {
-         sig Node
-         sig Other
-         sig Spare
-         invariant I { (if { #Node > 0 } then Node else none) = Node }
-         scope Node = 7, Other = 7, Spare = 2, steps = 1\n}",
+  sig Node
+  sig Other
+  sig Spare
+  invariant I { (if { #Node > 0 } then Node else none) = Node }
+  scope Node = 7, Other = 7, Spare = 2, steps = 1
+}",
     )
     .unwrap();
     assert!(
@@ -280,19 +282,20 @@ fn external_tools_agree_on_the_current_lowerings() {
 fn composed_relations_agree() {
     let model = idealis_model::parse(
         "model Compose {
-sig A
-sig B
-sig C
-rel f: A -> set B
-rel g: B -> set C
-var h: A -> set C
-init { no h }
-action compose() { h' = f.g }
-action pairs(a: A, c: C) { h' = h + a -> c }
-reachable Composed { some h and h = f.g }
-invariant WithinComposition { h in f.g }
-invariant Product { f.g in A -> C }
-scope A = 2, B = 2, C = 2, steps = 4\n}",
+  sig A
+  sig B
+  sig C
+  rel f: A -> set B
+  rel g: B -> set C
+  var h: A -> set C
+  init { no h }
+  action compose() { h' = f.g }
+  action pairs(a: A, c: C) { h' = h + a -> c }
+  reachable Composed { some h and h = f.g }
+  invariant WithinComposition { h in f.g }
+  invariant Product { f.g in A -> C }
+  scope A = 2, B = 2, C = 2, steps = 4
+}",
     )
     .unwrap();
     let alloy = ralloy::Model::parse(&idealis_model::to_alloy(&model)).unwrap();
@@ -318,7 +321,7 @@ scope A = 2, B = 2, C = 2, steps = 4\n}",
 
 #[test]
 fn malformed_models_are_rejected() {
-    let base = "model M {\nsig A\nvar v: set A\nrel r: set A\n";
+    let base = "model M {\n  sig A\n  var v: set A\n  rel r: set A\n";
     let scope = "\nscope A = 2, steps = 3\n}";
     for (body, needle) in [
         ("invariant I { some w }", "unknown name w"),
@@ -334,9 +337,11 @@ fn malformed_models_are_rejected() {
         let error = idealis_model::parse(&format!("{base}{body}{scope}")).unwrap_err();
         assert!(error.message.contains(needle), "{body}: {error}");
     }
-    assert!(idealis_model::parse("model M {\nsig A\nscope A = 8, steps = 3\n}").is_err());
-    assert!(idealis_model::parse("model M {\nsig A\nscope A = 2\n}").is_ok());
-    assert!(idealis_model::parse("model M {\nsig A\nsig B\nscope A = 2, steps = 3\n}").is_err());
+    assert!(idealis_model::parse("model M {\n  sig A\n  scope A = 8, steps = 3\n}").is_err());
+    assert!(idealis_model::parse("model M {\n  sig A\n  scope A = 2\n}").is_ok());
+    assert!(
+        idealis_model::parse("model M {\n  sig A\n  sig B\n  scope A = 2, steps = 3\n}").is_err()
+    );
 }
 
 /// Enums name their atoms in both lowerings (plan 0093).
@@ -344,19 +349,20 @@ fn malformed_models_are_rejected() {
 fn enums_agree() {
     let model = idealis_model::parse(
         "model Light {
-enum Color = Red | Green | Amber
-sig Lamp
-var shows: Lamp -> one Color
-init { Lamp.shows in Red }
-action next(l: Lamp) { Red in l.shows  shows' = shows - l -> Red + l -> Green }
-action caution(l: Lamp) { Green in l.shows  shows' = shows - l -> Green + l -> Amber }
-action stop(l: Lamp) { Amber in l.shows  shows' = shows - l -> Amber + l -> Red }
-invariant OneColor { all l: Lamp | one l.shows }
-reachable AllGreen { Lamp.shows = Green }
-reachable Mixed { some shows.Red and some shows.Amber }
-invariant NeverAmber { no shows.Amber }
-reachable AmberAfterRed { all c: Color | c in Lamp.shows }
-scope Lamp = 2, steps = 6\n}",
+  enum Color = Red | Green | Amber
+  sig Lamp
+  var shows: Lamp -> one Color
+  init { Lamp.shows in Red }
+  action next(l: Lamp) { Red in l.shows  shows' = shows - l -> Red + l -> Green }
+  action caution(l: Lamp) { Green in l.shows  shows' = shows - l -> Green + l -> Amber }
+  action stop(l: Lamp) { Amber in l.shows  shows' = shows - l -> Amber + l -> Red }
+  invariant OneColor { all l: Lamp | one l.shows }
+  reachable AllGreen { Lamp.shows = Green }
+  reachable Mixed { some shows.Red and some shows.Amber }
+  invariant NeverAmber { no shows.Amber }
+  reachable AmberAfterRed { all c: Color | c in Lamp.shows }
+  scope Lamp = 2, steps = 6
+}",
     )
     .unwrap();
     let alloy = ralloy::Model::parse(&idealis_model::to_alloy(&model))
@@ -387,19 +393,19 @@ scope Lamp = 2, steps = 6\n}",
 fn malformed_enums_are_rejected() {
     for (source, needle) in [
         (
-            "model M {\nenum E = A | A\nscope steps = 1\n}",
+            "model M {\n  enum E = A | A\n  scope steps = 1\n}",
             "duplicate name A",
         ),
         (
-            "model M {\nenum E = A\nsig S\nscope S = 1, E = 1, steps = 1\n}",
+            "model M {\n  enum E = A\n  sig S\n  scope S = 1, E = 1, steps = 1\n}",
             "scope for unknown sig E",
         ),
         (
-            "model M {\nenum E = A\nrel r: set E\ninvariant I { r in B }\nscope steps = 1\n}",
+            "model M {\n  enum E = A\n  rel r: set E\n  invariant I { r in B }\n  scope steps = 1\n}",
             "unknown name B",
         ),
         (
-            "model M {\nenum E = A\nsig A\nscope A = 1, steps = 1\n}",
+            "model M {\n  enum E = A\n  sig A\n  scope A = 1, steps = 1\n}",
             "duplicate name A",
         ),
     ] {
@@ -415,14 +421,15 @@ fn malformed_enums_are_rejected() {
 fn counts_across_signatures_do_not_wrap() {
     let model = idealis_model::parse(
         "model Count {
-sig A
-sig B
-var marked: set A
-init { no marked }
-action mark(a: A) { marked' = marked + a }
-reachable Big { #(marked + A) > 6 }
-reachable AllMarked { #marked = 7 }
-scope A = 7, B = 4, steps = 9\n}",
+  sig A
+  sig B
+  var marked: set A
+  init { no marked }
+  action mark(a: A) { marked' = marked + a }
+  reachable Big { #(marked + A) > 6 }
+  reachable AllMarked { #marked = 7 }
+  scope A = 7, B = 4, steps = 9
+}",
     )
     .unwrap();
     let alloy = ralloy::Model::parse(&idealis_model::to_alloy(&model)).unwrap();
@@ -442,7 +449,7 @@ scope A = 7, B = 4, steps = 9\n}",
     }
     // Explicit exploration can still check counts when the Alloy width is insufficient.
     let wide = idealis_model::parse(
-        "model Wide {\nsig A\nsig B\nsig C\ninvariant I { #A > 0 }\nscope A = 6, B = 6, C = 6, steps = 1\n}",
+        "model Wide {\n  sig A\n  sig B\n  sig C\n  invariant I { #A > 0 }\n  scope A = 6, B = 6, C = 6, steps = 1\n}",
     ).unwrap();
     assert!(
         idealis_model::alloy_supports(&wide)
@@ -457,14 +464,15 @@ scope A = 7, B = 4, steps = 9\n}",
 fn none_for_a_binary_relation() {
     let model = idealis_model::parse(
         "model Clear {
-sig A
-var edges: A -> set A
-init { some edges }
-action clear() { edges' = none }
-action link(a: A, b: A) { edges' = edges + a -> b }
-reachable Cleared { edges = none }
-invariant Within { edges in A -> A }
-scope A = 2, steps = 4\n}",
+  sig A
+  var edges: A -> set A
+  init { some edges }
+  action clear() { edges' = none }
+  action link(a: A, b: A) { edges' = edges + a -> b }
+  reachable Cleared { edges = none }
+  invariant Within { edges in A -> A }
+  scope A = 2, steps = 4
+}",
     )
     .unwrap();
     let source = idealis_model::to_alloy(&model);
@@ -488,7 +496,7 @@ scope A = 2, steps = 4\n}",
 /// Review of #102: deep nesting is an error, never a stack overflow.
 #[test]
 fn deep_inputs_are_refused() {
-    let base = "model M {\nsig A\nvar v: set A\n";
+    let base = "model M {\n  sig A\n  var v: set A\n";
     let scope = "\nscope A = 1, steps = 1\n}";
     let nested = format!(
         "invariant I {{ {}some v{} }}",
@@ -508,7 +516,7 @@ fn deep_inputs_are_refused() {
 #[test]
 fn enum_atoms_are_another_sort() {
     let error = idealis_model::parse(
-        "model Names {\nenum E = S0\nsig S\nvar on: set S\ninit { no on }\ninvariant Disjoint { no S & E }\nscope S = 1, steps = 3\n}",
+        "model Names {\n  enum E = S0\n  sig S\n  var on: set S\n  init { no on }\n  invariant Disjoint { no S & E }\n  scope S = 1, steps = 3\n}",
     )
     .unwrap_err();
     assert!(error.message.contains("different sorts"), "{error}");
@@ -517,7 +525,8 @@ fn enum_atoms_are_another_sort() {
 /// Plan 0099: expressions whose sorts do not match are type errors.
 #[test]
 fn sort_mismatches_are_rejected() {
-    let base = "model M {\nsig A\nsig B\nenum E = Ea | Eb\nvar a: set A\nvar f: A -> set B\n";
+    let base =
+        "model M {\n  sig A\n  sig B\n  enum E = Ea | Eb\n  var a: set A\n  var f: A -> set B\n";
     let scope = "\nscope A = 2, B = 2, steps = 3\n}";
     for (body, needle) in [
         ("invariant I { a in B }", "comparison of different sorts"),
@@ -555,16 +564,17 @@ fn sort_mismatches_are_rejected() {
 fn count_free_models_keep_the_small_width() {
     let model = idealis_model::parse(
         "model Wide {
-sig A
-sig B
-sig C
-sig D
-sig E
-var on: set A
-init { no on }
-action add(a: A) { on' = on + a }
-reachable Some { some on }
-scope A = 7, B = 7, C = 7, D = 7, E = 7, steps = 3\n}",
+  sig A
+  sig B
+  sig C
+  sig D
+  sig E
+  var on: set A
+  init { no on }
+  action add(a: A) { on' = on + a }
+  reachable Some { some on }
+  scope A = 7, B = 7, C = 7, D = 7, E = 7, steps = 3
+}",
     )
     .unwrap();
     let source = idealis_model::to_alloy(&model);
@@ -578,12 +588,13 @@ scope A = 7, B = 7, C = 7, D = 7, E = 7, steps = 3\n}",
 fn compound_none_for_a_binary_relation() {
     let model = idealis_model::parse(
         "model Clear {
-sig A
-var edges: A -> set A
-init { some edges }
-action clear() { edges' = none + none }
-reachable Cleared { edges = none - none }
-scope A = 2, steps = 4\n}",
+  sig A
+  var edges: A -> set A
+  init { some edges }
+  action clear() { edges' = none + none }
+  reachable Cleared { edges = none - none }
+  scope A = 2, steps = 4
+}",
     )
     .unwrap();
     let source = idealis_model::to_alloy(&model);
@@ -602,7 +613,7 @@ fn formula_size_is_bounded() {
         expression = level(expression);
     }
     let source = format!(
-        "model M {{\nsig A\nvar v: set A\ninvariant I {{ some {expression} }}\nscope A = 1, steps = 1\n}}"
+        "model M {{\n  sig A\n  var v: set A\n  invariant I {{ some {expression} }}\n  scope A = 1, steps = 1\n}}"
     );
     let error = idealis_model::parse(&source).unwrap_err();
     assert!(error.message.contains("nodes"), "{error}");
@@ -614,7 +625,7 @@ fn long_negation_chains_are_refused() {
     let chain = format!("invariant I {{ {}some v }}", "not ".repeat(100_000));
     assert!(
         idealis_model::parse(&format!(
-            "model M {{\nsig A\nvar v: set A\n{chain}\nscope A = 1, steps = 1\n}}"
+            "model M {{\n  sig A\n  var v: set A\n  {chain}\n  scope A = 1, steps = 1\n}}"
         ))
         .is_err()
     );
@@ -624,7 +635,7 @@ fn long_negation_chains_are_refused() {
 #[test]
 fn parenthesized_sets_start_comparisons() {
     let model = idealis_model::parse(
-        "model P {\nsig A\nsig B\nvar v: set A\ninit { (A + A) in (A + A) and (no v) }\naction add(a: A) { v' = v + a }\ninvariant I { (v + v) in A }\nreachable R { ((some v)) }\nscope A = 1, B = 1, steps = 3\n}",
+        "model P {\n  sig A\n  sig B\n  var v: set A\n  init { (A + A) in (A + A) and (no v) }\n  action add(a: A) { v' = v + a }\n  invariant I { (v + v) in A }\n  reachable R { ((some v)) }\n  scope A = 1, B = 1, steps = 3\n}",
     )
     .unwrap();
     assert_eq!(model.checks.len(), 2);
@@ -638,14 +649,15 @@ fn parenthesized_sets_start_comparisons() {
 fn broken_states_do_not_step() {
     let model = idealis_model::parse(
         "model Broken {
-sig A
-var x: lone A
-var y: set A
-init { no x and no y }
-action add(a: A) { x' = x + a }
-action flag() { #x = 2  y' = A  x' = none }
-invariant NeverFlagged { no y }
-scope A = 2, steps = 6\n}",
+  sig A
+  var x: lone A
+  var y: set A
+  init { no x and no y }
+  action add(a: A) { x' = x + a }
+  action flag() { #x = 2  y' = A  x' = none }
+  invariant NeverFlagged { no y }
+  scope A = 2, steps = 6
+}",
     )
     .unwrap();
     let report = idealis_model::reference::analyze(&model, 100_000);
@@ -682,25 +694,26 @@ scope A = 2, steps = 6\n}",
 fn sum_sorts_restore_polymorphic_idioms() {
     let model = idealis_model::parse(
         "model Zoo {
-sig Cat
-sig Dog
-sig Fish
-type Animal = Cat + Dog
-sig Account
-sig Customer
-sig Staff
-type Party = Customer + Staff
-rel owner: Account -> one Party
-var fed: set Animal
-init { no fed }
-action feed(a: Animal) { fed' = fed + a }
-action feedCat(c: Cat) { fed' = fed + c }
-invariant Plain { all a: Animal | a in Cat + Dog }
-invariant Owned { Account.owner in Customer + Staff }
-reachable AllFed { fed = Cat + Dog }
-reachable OnlyCats { some fed and fed in Cat }
-invariant NeverDog { no fed & Dog }
-scope Cat = 2, Dog = 1, Fish = 1, Account = 2, Customer = 1, Staff = 1, steps = 5\n}",
+  sig Cat
+  sig Dog
+  sig Fish
+  type Animal = Cat + Dog
+  sig Account
+  sig Customer
+  sig Staff
+  type Party = Customer + Staff
+  rel owner: Account -> one Party
+  var fed: set Animal
+  init { no fed }
+  action feed(a: Animal) { fed' = fed + a }
+  action feedCat(c: Cat) { fed' = fed + c }
+  invariant Plain { all a: Animal | a in Cat + Dog }
+  invariant Owned { Account.owner in Customer + Staff }
+  reachable AllFed { fed = Cat + Dog }
+  reachable OnlyCats { some fed and fed in Cat }
+  invariant NeverDog { no fed & Dog }
+  scope Cat = 2, Dog = 1, Fish = 1, Account = 2, Customer = 1, Staff = 1, steps = 5
+}",
     )
     .unwrap();
     let alloy = ralloy::Model::parse(&idealis_model::to_alloy(&model))
@@ -739,7 +752,7 @@ scope Cat = 2, Dog = 1, Fish = 1, Account = 2, Customer = 1, Staff = 1, steps = 
 
 #[test]
 fn malformed_sum_sorts_are_rejected() {
-    let base = "model M {\nsig A\nsig B\nsig C\n";
+    let base = "model M {\n  sig A\n  sig B\n  sig C\n";
     let scope = "\nscope A = 1, B = 1, C = 1, steps = 1\n}";
     for (body, needle) in [
         (
@@ -871,9 +884,9 @@ fn binary_cardinality_counts_pairs_in_all_backends() {
 fn alloy_accepts_a_named_count_in_an_equality() {
     let model = idealis_model::parse(
         "model NamedCount { enum A = First | Second
-         var seen: A -> set A init { no seen }
-         derive size = #seen invariant Equal { size = #(seen + none) }
-         scope steps = 2 }",
+  var seen: A -> set A init { no seen }
+  derive size = #seen invariant Equal { size = #(seen + none) }
+  scope steps = 2 }",
     )
     .unwrap();
     assert_eq!(idealis_model::alloy_supports(&model), Ok(()));
@@ -886,8 +899,8 @@ fn alloy_pair_cardinality_selects_a_sound_width_or_declines() {
     for (size, width) in [(3, Some(5)), (4, None)] {
         let model = idealis_model::parse(&format!(
             "model PairCap {{ sig A rel edges: A -> set A
-             fact {{ edges = A -> A }} invariant Exact {{ #edges > 0 }}
-             scope A = {size}, steps = 2 }}"
+  fact {{ edges = A -> A }} invariant Exact {{ #edges > 0 }}
+  scope A = {size}, steps = 2 }}"
         ))
         .unwrap();
         if let Some(width) = width {

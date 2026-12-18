@@ -2,11 +2,11 @@
 //! `update` (#313) parses to the model of `else { if { c } then { … } … }`.
 
 const BASE: &str = "model ElseIf {
-var n: one Nat
-var m: one Nat
-init { n = 0, m = 0 }
-BEHAVIOR
-scope Int = 0..3
+  var n: one Nat
+  var m: one Nat
+  init { n = 0, m = 0 }
+  BEHAVIOR
+  scope Int = 0..3
 }\n";
 
 fn model(behavior: &str) -> String {

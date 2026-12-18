@@ -3,13 +3,13 @@
 fn model(scope: &str, property: &str) -> String {
     format!(
         "model Ledger {{
-enum Month = M1 | M2 | M3
-rel amount: Month -> one Int
-var paid: set Month
-var total: one Int
-init {{ no paid }}
-invariant P {{ {property} }}
-scope Int = {scope}
+  enum Month = M1 | M2 | M3
+  rel amount: Month -> one Int
+  var paid: set Month
+  var total: one Int
+  init {{ no paid }}
+  invariant P {{ {property} }}
+  scope Int = {scope}
 }}\n"
     )
 }
@@ -85,10 +85,10 @@ fn the_bound_counts_every_atom_of_the_sort() {
 fn integers(property: &str) -> Result<idealis_syntax::Model, String> {
     idealis_syntax::parse(&format!(
         "model Integers {{
-var x: one Nat
-init {{ x = 0 }}
-invariant P {{ {property} }}
-scope Int = 0..0
+  var x: one Nat
+  init {{ x = 0 }}
+  invariant P {{ {property} }}
+  scope Int = 0..0
 }}\n"
     ))
     .map_err(|error| error.message)
@@ -143,11 +143,11 @@ fn a_binder_over_value_literals_ranges_over_their_integers() {
     let property = |formula: &str| {
         idealis_syntax::parse(&format!(
             "model Values {{
-record Pair {{ a: Int, b: Int }}
-var pairs: set Pair
-init {{ no pairs }}
-invariant P {{ {formula} }}
-scope Int = 0..0
+  record Pair {{ a: Int, b: Int }}
+  var pairs: set Pair
+  init {{ no pairs }}
+  invariant P {{ {formula} }}
+  scope Int = 0..0
 }}\n"
         ))
         .map_err(|error| error.message)

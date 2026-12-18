@@ -30,7 +30,7 @@ fn source(position: Position, levels: usize) -> String {
         Position::Update => format!("behavior t() {{ update {{ flag = {value} }} }}"),
     };
     format!(
-        "model Nested {{\nvar flag: one Bool\ninit {{ flag = false }}\n{declaration}\nscope steps = 1\n}}\n"
+        "model Nested {{\n  var flag: one Bool\n  init {{ flag = false }}\n  {declaration}\n  scope steps = 1\n}}\n"
     )
 }
 

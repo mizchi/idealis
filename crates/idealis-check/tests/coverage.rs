@@ -86,7 +86,7 @@ fn a_portable_branch_map_recovers_linked_source_diagnostics() {
     let project = root.join("subscriber.rmodel.json");
     let ir = root.join("subscriber.json");
     let map = root.join("branches.json");
-    std::fs::write(&host, "model Subscriber {\nscope steps = 3\n}\n").unwrap();
+    std::fs::write(&host, "model Subscriber {\n  scope steps = 3\n}\n").unwrap();
     std::fs::write(&part, "// 受信\nvar @ready: one Bool\ninit { not @ready }\nbehavior @poll() { update {\n  if { @ready } then { @ready = false }\n} }\n").unwrap();
     std::fs::write(
         &project,
@@ -149,7 +149,7 @@ fn coverage_keeps_missing_initial_states_and_broken_declarations_inconclusive() 
     ] {
         std::fs::write(
             &path,
-            format!("model Flag {{\nvar flag: one Bool\ninit {{ {init} }}\nbehavior tick() {{ update {{ {update} }} }}\nbehavior blocked() {{ guard {{ false }} }}\nscope steps = 2\n}}"),
+            format!("model Flag {{\n  var flag: one Bool\n  init {{ {init} }}\n  behavior tick() {{ update {{ {update} }} }}\n  behavior blocked() {{ guard {{ false }} }}\n  scope steps = 2\n}}"),
         )
         .unwrap();
         let report = coverage(&path, &[], exit);
@@ -237,15 +237,15 @@ fn an_explicit_empty_else_arm_can_be_expected_unreachable() {
     let path =
         std::env::temp_dir().join(format!("rcheck-expected-else-{}.model", std::process::id()));
     let source = r#"model Ready {
-var ready: one Bool
-init { ready }
-behavior refresh() {
-  update {
-    if { ready } then { ready = true }
-    else expect unreachable "Refresh preserves readiness" {}
+  var ready: one Bool
+  init { ready }
+  behavior refresh() {
+    update {
+      if { ready } then { ready = true }
+      else expect unreachable "Refresh preserves readiness" {}
+    }
   }
-}
-scope steps = 2
+  scope steps = 2
 }
 "#;
     std::fs::write(&path, source).unwrap();
@@ -275,17 +275,18 @@ fn the_same_search_reports_argument_bindings_and_update_arms() {
     std::fs::write(
         &path,
         "model AllowedCalls {
-        enum Registration = Original | Replacement | Secondary
-        var sent: set Registration
-        init { no sent }
-        behavior sendLegacy(registration: Registration) {
-          guard { registration != Replacement registration not in sent }
-          update {
-            if { no sent } then { sent = registration }
-            else { sent = sent + registration }
-          }
-        }
-        scope steps = 4\n}",
+  enum Registration = Original | Replacement | Secondary
+  var sent: set Registration
+  init { no sent }
+  behavior sendLegacy(registration: Registration) {
+    guard { registration != Replacement registration not in sent }
+    update {
+      if { no sent } then { sent = registration }
+      else { sent = sent + registration }
+    }
+  }
+  scope steps = 4
+}",
     )
     .unwrap();
     let report = coverage(&path, &["--instances"], 1);
@@ -335,7 +336,7 @@ fn an_oversized_catalogue_keeps_smaller_actions_and_is_inconclusive() {
         .collect::<Vec<_>>()
         .join(" | ");
     std::fs::write(&model, format!(
-        "model ManyCalls {{\nenum Choice = {choices}\nbehavior send(a: Choice, b: Choice, c: Choice) {{}}\nbehavior heartbeat() {{}}\nscope steps = 2\n}}"
+        "model ManyCalls {{\n  enum Choice = {choices}\n  behavior send(a: Choice, b: Choice, c: Choice) {{}}\n  behavior heartbeat() {{}}\n  scope steps = 2\n}}"
     )).unwrap();
     let result = coverage(&model, &["--instances"], 3);
     assert_eq!(result["coverage"], "complete");

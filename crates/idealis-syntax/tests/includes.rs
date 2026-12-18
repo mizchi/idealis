@@ -3,29 +3,29 @@
 //! longer a step of its own.
 
 const BASE: &str = "model Includes {
-enum Handler = A | B
-enum Mode = On | Off
-var reads: set Handler
-var count: one Nat
-var ti: one Nat
-var mode: one Mode
-var cursor: one Handler
-init { no reads, count = 0, ti = 0, mode = Off, cursor = A }
-behavior read(h: Handler) {
-  guard { h not in reads }
-  update {
-    let next = count + 1
-    reads = reads + h
-    count = next
+  enum Handler = A | B
+  enum Mode = On | Off
+  var reads: set Handler
+  var count: one Nat
+  var ti: one Nat
+  var mode: one Mode
+  var cursor: one Handler
+  init { no reads, count = 0, ti = 0, mode = Off, cursor = A }
+  behavior read(h: Handler) {
+    guard { h not in reads }
+    update {
+      let next = count + 1
+      reads = reads + h
+      count = next
+    }
   }
-}
-behavior switch(m: Mode) {
-  guard { m != mode }
-  update { mode = m }
-}
-INCLUDING
-invariant Bounded { count <= 2 }
-scope Int = 0..3
+  behavior switch(m: Mode) {
+    guard { m != mode }
+    update { mode = m }
+  }
+  INCLUDING
+  invariant Bounded { count <= 2 }
+  scope Int = 0..3
 }\n";
 
 fn model(including: &str) -> String {
@@ -40,7 +40,7 @@ fn same(including: &str, expanded: &str, removed: &[&str]) {
     let mut by_hand = model(expanded);
     for name in removed {
         let start = by_hand.find(&format!("behavior {name}(")).unwrap();
-        let end = start + by_hand[start..].find("\n}\n").unwrap() + 3;
+        let end = start + by_hand[start..].find("\n  }\n").unwrap() + 5;
         by_hand.replace_range(start..end, "");
     }
     let parsed = parse(&model(including));
@@ -278,11 +278,10 @@ fn a_name_bound_in_the_included_behavior_cannot_be_a_parameter() {
 #[test]
 fn an_include_substitutes_its_argument_into_a_binder_domain() {
     let head = "model Domains {
-enum Handler = A | B
-var reads: set Handler
-var picked: set Handler
-init { no reads, no picked }
-";
+  enum Handler = A | B
+  var reads: set Handler
+  var picked: set Handler
+  init { no reads, no picked }\n";
     let tail = "scope Int = 0..2\n}\n";
     let including = format!(
         "{head}behavior probe(h: Handler) {{
@@ -338,13 +337,13 @@ fn lone_cursor(including: &str, expanded: bool) -> String {
     if expanded {
         source = source.replace(
             "behavior read(h: Handler) {
-  guard { h not in reads }
-  update {
-    let next = count + 1
-    reads = reads + h
-    count = next
+    guard { h not in reads }
+    update {
+      let next = count + 1
+      reads = reads + h
+      count = next
+    }
   }
-}
 ",
             "",
         );
@@ -624,7 +623,7 @@ fn a_source_that_ends_inside_an_include_list_is_a_diagnostic() {
         // parser meets the end of the list, not of the model.
         let closing = if tail.contains('{') { "\n}" } else { "" };
         let source = BASE.replace(
-            "INCLUDING\ninvariant Bounded { count <= 2 }\nscope Int = 0..3\n",
+            "INCLUDING\n  invariant Bounded { count <= 2 }\n  scope Int = 0..3\n",
             &format!("{tail}{closing}\n"),
         );
         let message = match idealis_syntax::parse_diagnostic(&source) {

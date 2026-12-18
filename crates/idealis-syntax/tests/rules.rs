@@ -2,44 +2,44 @@
 use idealis_syntax::Expectation;
 
 const FLAT: &str = "model Ack {
-enum Post = P1 | P2
-var acked: set Post
-var applied: set Post
-init { no acked, no applied }
-behavior apply(p: Post) { update { applied = applied + p } }
-behavior ack(p: Post) {
-  guard { p in applied }
-  update { acked = acked + p }
-}
-invariant #AckAfterWrite { acked in applied }
-reachable #AllAcked expect reachable { acked = Post }
-reachable Lost expect unreachable { some acked - applied }
-scope steps = 4
+  enum Post = P1 | P2
+  var acked: set Post
+  var applied: set Post
+  init { no acked, no applied }
+  behavior apply(p: Post) { update { applied = applied + p } }
+  behavior ack(p: Post) {
+    guard { p in applied }
+    update { acked = acked + p }
+  }
+  invariant #AckAfterWrite { acked in applied }
+  reachable #AllAcked expect reachable { acked = Post }
+  reachable Lost expect unreachable { some acked - applied }
+  scope steps = 4
 }\n";
 
 const RULED: &str = "model Ack {
-enum Post = P1 | P2
-var acked: set Post
-var applied: set Post
-init { no acked, no applied }
-behavior apply(p: Post) { update { applied = applied + p } }
-behavior ack(p: Post) {
-  guard { p in applied }
-  update { acked = acked + p }
-}
-rule #microblog.ack-after-write {
-  context = #consumer
-  text = {
-    en: \"Every acknowledged post has been applied.\",
-    ja: \"ACK 済みの投稿は反映済みである。\",
+  enum Post = P1 | P2
+  var acked: set Post
+  var applied: set Post
+  init { no acked, no applied }
+  behavior apply(p: Post) { update { applied = applied + p } }
+  behavior ack(p: Post) {
+    guard { p in applied }
+    update { acked = acked + p }
   }
-  terms = [#ack, #applied]
+  rule #microblog.ack-after-write {
+    context = #consumer
+    text = {
+      en: \"Every acknowledged post has been applied.\",
+      ja: \"ACK 済みの投稿は反映済みである。\",
+    }
+    terms = [#ack, #applied]
 
-  invariant #AckAfterWrite { acked in applied }
-  reachable #AllAcked expect reachable { acked = Post }
-}
-reachable Lost expect unreachable { some acked - applied }
-scope steps = 4
+    invariant #AckAfterWrite { acked in applied }
+    reachable #AllAcked expect reachable { acked = Post }
+  }
+  reachable Lost expect unreachable { some acked - applied }
+  scope steps = 4
 }\n";
 
 #[test]
@@ -96,19 +96,23 @@ fn model_rules_reads_rules_without_checking_the_model() {
 #[test]
 fn a_rule_rejects_what_it_cannot_claim() {
     for (before, after, message) in [
-        ("  terms = [#ack, #applied]\n", "", "at least one term"),
-        ("  text = {", "  note = {", "only properties"),
+        ("    terms = [#ack, #applied]\n", "", "at least one term"),
+        ("    text = {", "    note = {", "only properties"),
         (
-            "  reachable #AllAcked",
-            "  var extra: set Post\n  reachable #AllAcked",
+            "    reachable #AllAcked",
+            "    var extra: set Post\n    reachable #AllAcked",
             "only properties",
         ),
         (
-            "  invariant #AckAfterWrite { acked in applied }\n  reachable #AllAcked expect reachable { acked = Post }\n",
+            "    invariant #AckAfterWrite { acked in applied }\n    reachable #AllAcked expect reachable { acked = Post }\n",
             "",
             "at least one property",
         ),
-        ("\n}\nreachable Lost", "\nreachable Lost", "not closed"),
+        (
+            "\n  }\n  reachable Lost",
+            "\n  reachable Lost",
+            "not closed",
+        ),
     ] {
         let source = RULED.replace(before, after);
         assert_ne!(source, RULED, "{before}");
@@ -120,15 +124,15 @@ fn a_rule_rejects_what_it_cannot_claim() {
 #[test]
 fn a_rule_names_an_eventually_always_property_after_always() {
     let source = "model Settle {
-var done: one Bool
-init { not done }
-behavior finish() { update { done = true } }
-rule #settles {
-  text = { en: \"Work settles.\" }
-  terms = [#work]
-  eventually always Settles expect holds with { weak finish } { done }
-}
-scope steps = 2
+  var done: one Bool
+  init { not done }
+  behavior finish() { update { done = true } }
+  rule #settles {
+    text = { en: \"Work settles.\" }
+    terms = [#work]
+    eventually always Settles expect holds with { weak finish } { done }
+  }
+  scope steps = 2
 }\n";
     for rules in [
         idealis_syntax::parse(source)

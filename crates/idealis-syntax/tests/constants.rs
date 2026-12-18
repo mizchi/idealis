@@ -12,7 +12,7 @@ reachable ReachesLimit { n = limit, n > 0 }
 ";
 
 fn model(declaration: &str, rest: &str) -> String {
-    format!("model Constants {{\n{declaration}\n{BODY}{rest}\n}}")
+    format!("model Constants {{\n  {declaration}\n  {BODY}{rest}\n}}")
 }
 
 fn error(source: &str) -> idealis_syntax::ParseDiagnostic {
@@ -110,21 +110,21 @@ fn a_fact_pin_counts_in_every_config() {
 #[test]
 fn consts_of_every_shape_are_pinned_like_rels() {
     let source = "model Shapes {
-enum Lock = L1 | L2
-enum Actor = A1 | A2
-const owner: Lock -> one Actor
-const allowed: set Actor
-const spare: lone Actor
-const cap: one Nat
-var held: set Lock
-init { no held }
-behavior take(l: Lock) {
-  guard { l not in held, l.owner in allowed, #held < cap }
-  update { held = held + l }
-}
-reachable Both { held = Lock }
-config wide { L1.owner = A1, L2.owner = A2, allowed = Actor, no spare, cap = 2, scope Int = 0..2 }
-config narrow { owner = L1 -> A1 + L2 -> A1, allowed = {A1}, spare = A2, cap = 1, scope Int = 0..2 }
+  enum Lock = L1 | L2
+  enum Actor = A1 | A2
+  const owner: Lock -> one Actor
+  const allowed: set Actor
+  const spare: lone Actor
+  const cap: one Nat
+  var held: set Lock
+  init { no held }
+  behavior take(l: Lock) {
+    guard { l not in held, l.owner in allowed, #held < cap }
+    update { held = held + l }
+  }
+  reachable Both { held = Lock }
+  config wide { L1.owner = A1, L2.owner = A2, allowed = Actor, no spare, cap = 2, scope Int = 0..2 }
+  config narrow { owner = L1 -> A1 + L2 -> A1, allowed = {A1}, spare = A2, cap = 1, scope Int = 0..2 }
 }\n";
     let parsed = idealis_syntax::parse(source).unwrap();
     for name in ["owner", "allowed", "spare", "cap"] {
@@ -141,19 +141,19 @@ config narrow { owner = L1 -> A1 + L2 -> A1, allowed = {A1}, spare = A2, cap = 1
 #[test]
 fn const_is_still_a_name_outside_a_declaration_start() {
     let source = "model Named {
-record Entry { const: Nat }
-var const: one Nat
-var log: set Entry
-init { const = 0, no log }
-behavior bump() {
-  guard { const < 1 }
-  update {
-    const = const + 1
-    log = log + Entry { const: const }
+  record Entry { const: Nat }
+  var const: one Nat
+  var log: set Entry
+  init { const = 0, no log }
+  behavior bump() {
+    guard { const < 1 }
+    update {
+      const = const + 1
+      log = log + Entry { const: const }
+    }
   }
-}
-reachable Bumped { const = 1 }
-scope Int = 0..1
+  reachable Bumped { const = 1 }
+  scope Int = 0..1
 }\n";
     idealis_syntax::parse(source).unwrap_or_else(|error| panic!("{error}"));
 }
@@ -273,14 +273,14 @@ fn a_config_must_pin_a_const_whatever_it_checks() {
     );
     // `limit` is read only by an unchecked property.
     let unchecked = "model U {
-const limit: one Nat
-var n: one Nat
-init { n = 0 }
-behavior step() { guard { n < 2 } update { n = n + 1 } }
-invariant A { n <= 2 }
-unchecked invariant B { n <= limit }
-config a { scope Int = 0..3 }
-config b { limit = 1, scope Int = 0..3, checks { B } }
+  const limit: one Nat
+  var n: one Nat
+  init { n = 0 }
+  behavior step() { guard { n < 2 } update { n = n + 1 } }
+  invariant A { n <= 2 }
+  unchecked invariant B { n <= limit }
+  config a { scope Int = 0..3 }
+  config b { limit = 1, scope Int = 0..3, checks { B } }
 }\n";
     let diagnostic = error(unchecked);
     assert!(
@@ -305,7 +305,7 @@ reachable Both { held = Lock }
 
 /// The model of `OWNED` with `rest` among its declarations.
 fn owned(rest: &str) -> String {
-    format!("model Owned {{\n{OWNED}{rest}}}\n")
+    format!("model Owned {{\n  {OWNED}{rest}}}\n")
 }
 
 /// `L1.owner = A1, L2.owner = A2` in a fact pins `owner` as the same pins
@@ -414,7 +414,7 @@ fn a_pin_that_reads_a_free_rel_or_a_var_stays_unpinned() {
 
 fn listed(list: &str) -> String {
     format!(
-        "model Listed {{\nvar n: one Nat\ninit {{ n = 0 }}\n{list}\nunchecked invariant J {{ n = 0 }}\nscope Int = 0..1\n}}\n"
+        "model Listed {{\n  var n: one Nat\n  init {{ n = 0 }}\n  {list}\n  unchecked invariant J {{ n = 0 }}\n  scope Int = 0..1\n}}\n"
     )
 }
 
@@ -457,7 +457,7 @@ fn a_pin_may_read_a_const_inside_a_count() {
         "fact { members = true, n = #members }",
     ] {
         accepted(&format!(
-            "model Counted {{\nconst members: set Bool\nconst n: one Nat\nvar m: one Nat\ninit {{ m = 0 }}\nreachable R {{ m = n }}\n{pins}\nscope Int = 0..2\n}}\n"
+            "model Counted {{\n  const members: set Bool\n  const n: one Nat\n  var m: one Nat\n  init {{ m = 0 }}\n  reachable R {{ m = n }}\n  {pins}\n  scope Int = 0..2\n}}\n"
         ));
     }
 }
@@ -481,14 +481,14 @@ fn a_pin_between_two_consts_fixes_either_one() {
 #[test]
 fn per_member_pins_that_read_each_other_are_a_cycle() {
     let source = "model Members {
-enum Lock = L1 | L2
-const a: Lock -> one Nat
-const b: Lock -> one Nat
-var n: one Nat
-init { n = 0 }
-reachable R { n = L1.a }
-fact { L1.a = L1.b, L2.a = L2.b, L1.b = L1.a, L2.b = L2.a }
-scope Int = 0..2
+  enum Lock = L1 | L2
+  const a: Lock -> one Nat
+  const b: Lock -> one Nat
+  var n: one Nat
+  init { n = 0 }
+  reachable R { n = L1.a }
+  fact { L1.a = L1.b, L2.a = L2.b, L1.b = L1.a, L2.b = L2.a }
+  scope Int = 0..2
 }\n";
     assert_eq!(
         error(source).error.message,
@@ -513,7 +513,7 @@ fn substituting_pins_is_bounded() {
         }
     }
     let source = format!(
-        "model Doubling {{\n{declarations}var n: one Bool\ninit {{ n = true }}\nreachable R {{ n in c{steps} }}\n{facts}\n}}"
+        "model Doubling {{\n  {declarations}var n: one Bool\n  init {{ n = true }}\n  reachable R {{ n in c{steps} }}\n  {facts}\n}}"
     );
     let message = error(&source).error.message;
     assert!(
@@ -524,7 +524,7 @@ fn substituting_pins_is_bounded() {
         "{message}"
     );
     let mut ints = String::from(
-        "model Sums {\nconst k0: one Nat\nvar n: one Nat\ninit { n = 0 }\nreachable R { n = k0 }\nfact { k0 = 1 }\n",
+        "model Sums {\n  const k0: one Nat\n  var n: one Nat\n  init { n = 0 }\n  reachable R { n = k0 }\n  fact { k0 = 1 }\n",
     );
     for step in 1..=steps {
         let previous = step - 1;
@@ -544,13 +544,13 @@ fn substituting_pins_is_bounded() {
 #[test]
 fn a_config_pin_may_put_the_const_on_the_right() {
     let source = "model Flag {
-const enabled: one Bool
-var on: one Bool
-init { on = false }
-behavior flip() { guard { enabled } update { on = true } }
-reachable On { on }
-config c { false = enabled }
-config d { enabled = true }
+  const enabled: one Bool
+  var on: one Bool
+  init { on = false }
+  behavior flip() { guard { enabled } update { on = true } }
+  reachable On { on }
+  config c { false = enabled }
+  config d { enabled = true }
 }\n";
     let parsed = accepted(source);
     let reversed = format!("{:?}", parsed.configs[0].pins);
@@ -580,7 +580,7 @@ fn a_config_pin_between_two_consts_keeps_its_const() {
 #[test]
 fn substituting_config_pins_is_bounded() {
     let mut source = String::from(
-        "model Sums {\nconst k0: one Nat\nvar n: one Nat\ninit { n = 0 }\nreachable R { n = k0 }\nfact { k0 = 1 }\n",
+        "model Sums {\n  const k0: one Nat\n  var n: one Nat\n  init { n = 0 }\n  reachable R { n = k0 }\n  fact { k0 = 1 }\n",
     );
     let mut pins = Vec::new();
     for step in 1..=14 {
@@ -610,17 +610,17 @@ fn a_reversed_config_pin_reads_like_the_forward_one() {
     let source = |pins: &str| {
         format!(
             "model Reversed {{
-enum C = X | Y
-record P {{ x: Nat }}
-variant O = Packed | Sent(C)
-const k: one Int
-const s: set Bool
-const p: one P
-const o: one O
-var n: one Bool
-init {{ n = true }}
-reachable R {{ n }}
-config c {{ {pins}, scope Int = -1..3 }}
+  enum C = X | Y
+  record P {{ x: Nat }}
+  variant O = Packed | Sent(C)
+  const k: one Int
+  const s: set Bool
+  const p: one P
+  const o: one O
+  var n: one Bool
+  init {{ n = true }}
+  reachable R {{ n }}
+  config c {{ {pins}, scope Int = -1..3 }}
 }}\n"
         )
     };

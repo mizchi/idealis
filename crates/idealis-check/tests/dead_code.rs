@@ -4,17 +4,17 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 
 const MODEL: &str = "
 model Gate {
-enum Position = Open | Closed
-var position: one Position
-init { position = Closed }
+  enum Position = Open | Closed
+  var position: one Position
+  init { position = Closed }
 
-behavior unlock() {
-  guard { position = Closed }
-  update { position = Open }
-}
-behavior enter() { guard { position = Open } }
-behavior jam() { guard { position = Open position = Closed } }
-scope steps = 3
+  behavior unlock() {
+    guard { position = Closed }
+    update { position = Open }
+  }
+  behavior enter() { guard { position = Open } }
+  behavior jam() { guard { position = Open position = Closed } }
+  scope steps = 3
 }\n";
 
 fn invoke(source: &str, extension: &str, args: &[&str]) -> Output {
@@ -109,11 +109,11 @@ fn empty_models_and_partial_search_do_not_claim_dead_code() {
 fn scope_exits_leave_unseen_actions_unknown() {
     let source = "
 model Counter {
-var count: one Int
-init { count = 0 }
-behavior advance() { guard { count = 0 } update { count = 1 } }
-behavior later() { guard { count = 1 } }
-scope Int = 0..0, steps = 3
+  var count: one Int
+  init { count = 0 }
+  behavior advance() { guard { count = 0 } update { count = 1 } }
+  behavior later() { guard { count = 1 } }
+  scope Int = 0..0, steps = 3
 }\n";
     assert_eq!(
         run(source, &[]),
@@ -149,11 +149,11 @@ scope Int = 0..0, steps = 3
 fn scope_exit_and_exhaustion_are_both_reported() {
     let source = "
 model Counter {
-var count: one Int
-init { count = 0 }
-behavior escape() { guard { count = 0 } update { count = 2 } }
-behavior advance() { guard { count = 0 } update { count = 1 } }
-scope Int = 0..1, steps = 3
+  var count: one Int
+  init { count = 0 }
+  behavior escape() { guard { count = 0 } update { count = 2 } }
+  behavior advance() { guard { count = 0 } update { count = 1 } }
+  scope Int = 0..1, steps = 3
 }\n";
     let (status, report) = run(source, &["--max-states", "3"]);
     assert_eq!(status, Some(3));
@@ -201,15 +201,15 @@ fn complete_ir_agrees_and_omitted_actions_are_rejected() {
 fn selected_action_reports_reachability_of_each_argument_binding() {
     let source = "
 model Dispatch {
-enum Worker = Left | Right
-enum Task = Work | Cleanup
-var done: set Worker
-init { no done }
-behavior handle(worker: Worker, task: Task) {
-  guard { task = Work or (worker = Left and Right in done) }
-  update { done = done + worker }
-}
-scope steps = 3
+  enum Worker = Left | Right
+  enum Task = Work | Cleanup
+  var done: set Worker
+  init { no done }
+  behavior handle(worker: Worker, task: Task) {
+    guard { task = Work or (worker = Left and Right in done) }
+    update { done = done + worker }
+  }
+  scope steps = 3
 }\n";
     let (status, result) = run(source, &["--instances", "handle"]);
     assert_eq!(status, Some(1));
@@ -344,16 +344,16 @@ fn fixed_initial_values_leave_budget_to_check_the_edit_retry() {
 fn coverage_keeps_all_configurations_allowed_by_a_disjunctive_fact() {
     let source = "
 model Configured {
-enum Choice = First | Second | Third
-rel allowed: one Choice
-var observed: lone Choice
-fact { allowed = First or allowed = Second }
-init { no observed }
-behavior pick(choice: Choice) {
-  guard { choice = allowed }
-  update { observed = choice }
-}
-scope steps = 2
+  enum Choice = First | Second | Third
+  rel allowed: one Choice
+  var observed: lone Choice
+  fact { allowed = First or allowed = Second }
+  init { no observed }
+  behavior pick(choice: Choice) {
+    guard { choice = allowed }
+    update { observed = choice }
+  }
+  scope steps = 2
 }\n";
     let (status, result) = run(source, &["--instances", "pick"]);
     assert_eq!(status, Some(1));

@@ -3,13 +3,13 @@
 use std::process::{Command, Output};
 
 const MODEL: &str = "model Expect {
-enum User = U1 | U2
-var seen: set User
-init { no seen }
-behavior see(u: User) { update { seen = seen + u } }
-invariant Few EXPECT_FEW { lone seen }
-reachable Both { seen = U1 + U2 }
-scope steps = 3
+  enum User = U1 | U2
+  var seen: set User
+  init { no seen }
+  behavior see(u: User) { update { seen = seen + u } }
+  invariant Few EXPECT_FEW { lone seen }
+  reachable Both { seen = U1 + U2 }
+  scope steps = 3
 }\n";
 
 fn check(source: &str, extra: &[&str]) -> Output {

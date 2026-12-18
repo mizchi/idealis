@@ -9,12 +9,12 @@ model Observation {
   behavior take() {
     guard { some idle }
     update { idle = none
-             k = 1 }
+      k = 1 }
   }
   behavior take2() {
     guard { some idle }
     update { idle = none
-             k = 2 }
+      k = 2 }
   }
   reachable Any { k >= 1 }
   scope Int = 0..3
