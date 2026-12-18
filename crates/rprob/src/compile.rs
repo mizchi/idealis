@@ -1770,6 +1770,38 @@ impl<'m> Compiler<'m> {
                     .collect::<Result<_, Unsupported>>()?;
                 Ok((Width::Unary, Term::Select(choices), support))
             }
+            // Unrolled over the sort's atoms (#318): each atom in the domain
+            // adds its rows `k -> e`, any other atom adds none.
+            Expr::Map(name, sort, domain, body) => {
+                self.enumerable_domain(name, sort, Some(domain))?;
+                let key = Expr::Name(name.clone());
+                let row = Expr::If(
+                    Box::new(Formula::Compare(
+                        Compare::In,
+                        key.clone(),
+                        domain.as_ref().clone(),
+                    )),
+                    Box::new(Expr::Binary(SetOp::Product, Box::new(key), body.clone())),
+                    Box::new(Expr::None),
+                );
+                let mut nested = bound.clone();
+                let mut rows = (Width::Empty, Term::Const(0), 0);
+                for &atom in self.sort(sort)? {
+                    nested.insert(name.clone(), Binding::Constant(atom));
+                    let (width, term, support) = self.lower_term(&row, &nested, after)?;
+                    let term = match (rows.1, term) {
+                        (Term::Const(a), Term::Const(b)) => Term::Const(a | b),
+                        (Term::Const(bits), input) | (input, Term::Const(bits)) => {
+                            Term::mask(input, u64::MAX, bits)
+                        }
+                        (left, right) => {
+                            Term::Binary(|a, b| a | b, Box::new(left), Box::new(right))
+                        }
+                    };
+                    rows = (rows.0.common(width)?, term, rows.2 | support);
+                }
+                Ok(rows)
+            }
             Expr::Range(low, high) => {
                 let select = self.range_selection(low, high)?;
                 self.lower_term(&select, bound, after)

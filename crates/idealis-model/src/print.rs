@@ -160,7 +160,9 @@ impl QuintLike<'_> {
                         Some(Shape::Binary { .. })
                     )
             }
-            Expr::Binary(SetOp::Product | SetOp::WithoutKeys, _, _) | Expr::Closure(_) => true,
+            Expr::Binary(SetOp::Product | SetOp::WithoutKeys, _, _)
+            | Expr::Closure(_)
+            | Expr::Map(..) => true,
             Expr::Binary(SetOp::Join, left, right) => self.is_pair(left) && self.is_pair(right),
             Expr::Binary(_, left, right) => self.is_pair(left) || self.is_pair(right),
             Expr::At(_, expr) => self.is_pair(expr),
@@ -221,6 +223,13 @@ impl QuintLike<'_> {
                 let body = self.expression(body);
                 self.atoms.remove(variable);
                 format!("{domain}.fold(0, (total, {variable}) => total + {body})")
+            }
+            Expr::Map(variable, _, domain, body) => {
+                let domain = self.set(domain);
+                self.atoms.insert(variable.clone());
+                let body = self.set(body);
+                self.atoms.remove(variable);
+                format!("{domain}.map({variable} => tuples(Set({variable}), {body})).flatten()")
             }
             Expr::If(condition, yes, no) => format!(
                 "(if ({}) {} else {})",

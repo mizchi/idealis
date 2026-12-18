@@ -121,7 +121,7 @@ impl Names {
                     names.formula(predicate, scope);
                 });
             }
-            Expr::Sum(variable, _, domain, body) => {
+            Expr::Sum(variable, _, domain, body) | Expr::Map(variable, _, domain, body) => {
                 self.expr(domain, scope);
                 self.bind(variable, scope, |names, scope| names.expr(body, scope));
             }

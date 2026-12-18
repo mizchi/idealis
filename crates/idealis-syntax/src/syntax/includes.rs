@@ -700,7 +700,7 @@ impl Rename<'_> {
                 }
                 self.formula(predicate)
             }
-            Expr::Sum(variable, _, domain, body) => {
+            Expr::Sum(variable, _, domain, body) | Expr::Map(variable, _, domain, body) => {
                 self.binder(variable)?;
                 self.expr(domain)?;
                 self.expr(body)
