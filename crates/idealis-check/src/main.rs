@@ -25,6 +25,7 @@
 //! idealis-check law-check <spec.ideal|spec.json> [--law ID] [--root DIR] [--max-states N] [--require-calibration]
 //! idealis-check traceability <spec.ideal|spec.json> (--rule ID | --check MODEL CHECK) [--root DIR] [--document PATH] [--max-states N]
 //! idealis-check impact <model> <state> [--spec SPEC.ideal|SPEC.json [--root DIR]]
+//! idealis-check upgrade-header <model.ideal> [--indent]
 //! Answers every question of an Idealis model, or one, and prints JSON. Exits
 //! 1 when two definite answers disagree, 2 on a usage or model error.
 use idealis_check::{Selection, Verdict};
@@ -62,6 +63,7 @@ const COMMANDS: &[&str] = &[
     "replay-itf",
     "observation-pair",
     "generate",
+    "upgrade-header",
 ];
 /// Subcommands that check one configuration of a model with configs
 /// (plan 0166); the others refuse such a model.
@@ -90,6 +92,7 @@ const MODELLESS_COMMANDS: &[&str] = &[
     "component",
     "checker-verify",
     "record-itf",
+    "upgrade-header",
 ];
 
 /// Remove `FLAG NAME` (`--config` or `--model`) from the arguments.
@@ -129,6 +132,19 @@ fn main() {
         fail(&format!("{command} does not take --config"));
     }
     let config = config.as_deref();
+    if let Some((command, args)) = arguments.split_first()
+        && command == "upgrade-header"
+    {
+        let (path, indent) = match args {
+            [path] => (path, false),
+            [path, flag] if flag == "--indent" => (path, true),
+            _ => usage(),
+        };
+        let text = idealis_check::project::upgrade_headers(path, indent)
+            .unwrap_or_else(|error| fail(&error));
+        print!("{text}");
+        return;
+    }
     if let Some((command, args)) = arguments.split_first()
         && command == "capabilities"
     {
@@ -1288,6 +1304,7 @@ const USAGE: &str = "Usage:
   idealis-check traceability <spec.ideal|spec.json> (--rule ID | --check MODEL CHECK)
          [--root DIR] [--document PATH] [--max-states N]
   idealis-check impact <model> <state> [--spec SPEC.ideal|SPEC.json [--root DIR]]
+  idealis-check upgrade-header <model.ideal> [--indent]   # print a model written before `model NAME { … }` with its braces
 
 Model inputs: .ideal source (.model also accepted), .project.json project (.rmodel.json also accepted),
               or JSON IR (except for generate).

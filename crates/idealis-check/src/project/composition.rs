@@ -102,6 +102,7 @@ pub(super) fn names(source: &str) -> impl Iterator<Item = String> {
 /// Whether a model source uses the composition syntax.
 pub(super) fn is_composition(source: &str) -> bool {
     let tokens = scan(source);
+    let roots = root_brace_tokens(&tokens);
     let mut depth = 0usize;
     // Older models may use these words as names (`behavior connect(…)`,
     // `enum Kind = instance | …`), so only the statement shapes count.
@@ -112,6 +113,9 @@ pub(super) fn is_composition(source: &str) -> bool {
             .is_some_and(|token| token.kind == Kind::Name)
     };
     for (index, token) in tokens.iter().enumerate() {
+        if roots.contains(&index) {
+            continue;
+        }
         match token.text.as_str() {
             "{" => depth += 1,
             "}" => depth = depth.saturating_sub(1),
@@ -426,10 +430,16 @@ impl Composition {
             .position(|token| token.span.start >= from)
             .unwrap_or(tokens.len());
         let mut depth = 0usize;
+        let roots = root_brace_tokens(&tokens);
         let text = |i: usize| tokens.get(i).map_or("", |token| token.text.as_str());
         let end = |i: usize| tokens.get(i).map_or(0, |token| token.span.end);
         while index < tokens.len() {
             let start = tokens[index].span.start;
+            if roots.contains(&index) {
+                kept += 1;
+                index += 1;
+                continue;
+            }
             if depth > 0 {
                 match text(index) {
                     "{" => depth += 1,
@@ -1054,12 +1064,23 @@ impl Composition {
         let mut flat = String::new();
         // The start of each lowered fragment in `flat`, with its index.
         let mut starts = Vec::new();
+        let mut closed = false;
         for (index, text) in lowered.iter().enumerate() {
             if let Some(text) = text {
                 starts.push((flat.len(), index));
+                let start = flat.len();
                 flat.push_str(&text.text);
                 flat.push('\n');
+                // The root model's braces hold the fragments after its own,
+                // as `Source::append` assembles them.
+                if let Some(close) = root_close(&flat[start..]) {
+                    flat.replace_range(start + close..start + close + 1, " ");
+                    closed = true;
+                }
             }
+        }
+        if closed {
+            flat.push('}');
         }
         // A model the parser cannot read keeps its error for the checker.
         let Ok(binders) = idealis_model::binders(&flat) else {
@@ -1213,6 +1234,131 @@ impl Lowered {
 fn unquote(text: &str) -> &str {
     let path = text.trim_matches('"');
     path.strip_prefix("./").unwrap_or(path)
+}
+
+/// The braces of the root models, `model NAME { … }`, as token indices of
+/// each `{` and its matching `}`. Their bodies are the file's top level.
+fn root_braces(tokens: &[Token]) -> Vec<(usize, usize)> {
+    let mut pairs = Vec::new();
+    let mut closes = BTreeSet::new();
+    let mut depth = 0usize;
+    let mut index = 0;
+    while index < tokens.len() {
+        if closes.contains(&index) {
+            index += 1;
+            continue;
+        }
+        match tokens[index].text.as_str() {
+            "{" => depth += 1,
+            "}" => depth = depth.saturating_sub(1),
+            "model"
+                if depth == 0
+                    && tokens[index].kind == Kind::Name
+                    && (index == 0 || tokens[index - 1].text != "export") =>
+            {
+                let mut open = index + 1;
+                if tokens.get(open).is_some_and(|token| token.text == "#") {
+                    open += 1;
+                }
+                open += 1;
+                if tokens.get(open).is_some_and(|token| token.text == "{")
+                    && let Some(close) = matching(tokens, open)
+                {
+                    pairs.push((open, close));
+                    closes.insert(close);
+                    index = open + 1;
+                    continue;
+                }
+            }
+            _ => {}
+        }
+        index += 1;
+    }
+    pairs
+}
+
+/// The token indices of the root models' braces, which do not nest the
+/// statements inside them.
+fn root_brace_tokens(tokens: &[Token]) -> BTreeSet<usize> {
+    root_braces(tokens)
+        .into_iter()
+        .flat_map(|(open, close)| [open, close])
+        .collect()
+}
+
+/// `source` with each root model written before braces were required,
+/// `model NAME` and its declarations up to the next root model or the end,
+/// as `model NAME { … }`. Without `indent` every position of the old text
+/// stays where it was: the braces go at the end of the header's line and in
+/// front of the next header or at the end. With `indent` the declarations
+/// move two spaces right and the closing brace takes a line of its own.
+/// A model that already has its braces is kept.
+pub(super) fn upgrade_headers(source: &str, indent: bool) -> String {
+    let tokens = scan(source);
+    let braced: BTreeSet<usize> = root_braces(&tokens)
+        .into_iter()
+        .map(|(open, _)| tokens[open].span.start)
+        .collect();
+    let headers = model_headers(source);
+    let mut out = String::new();
+    let mut cursor = 0;
+    for (position, (_, start)) in headers.iter().enumerate() {
+        let header = tokens
+            .iter()
+            .position(|token| token.span.start == *start)
+            .expect("a header is a token");
+        let name = header + if tokens[header + 1].text == "#" { 2 } else { 1 };
+        let name_end = tokens[name].span.end;
+        let end = headers
+            .get(position + 1)
+            .map_or(source.len(), |&(_, next)| next);
+        out.push_str(&source[cursor..name_end]);
+        cursor = name_end;
+        if tokens
+            .get(name + 1)
+            .is_some_and(|token| braced.contains(&token.span.start))
+        {
+            continue;
+        }
+        let body = &source[name_end..end];
+        let last = position + 1 == headers.len();
+        if indent {
+            let (line, rest) = body.split_once('\n').unwrap_or((body, ""));
+            out.push_str(" {");
+            out.push_str(line);
+            out.push('\n');
+            for line in rest.trim_end().lines() {
+                if !line.is_empty() {
+                    out.push_str("  ");
+                }
+                out.push_str(line);
+                out.push('\n');
+            }
+            out.push_str(if last { "}\n" } else { "}\n\n" });
+        } else {
+            out.push_str(" {");
+            out.push_str(body);
+            if last {
+                if !body.ends_with('\n') {
+                    out.push('\n');
+                }
+                out.push_str("}\n");
+            } else {
+                out.push_str("} ");
+            }
+        }
+        cursor = end;
+    }
+    out.push_str(&source[cursor..]);
+    out
+}
+
+/// The byte offset of the closing brace of the last root model of `source`.
+pub(super) fn root_close(source: &str) -> Option<usize> {
+    let tokens = scan(source);
+    root_braces(&tokens)
+        .last()
+        .map(|&(_, close)| tokens[close].span.start)
 }
 
 fn matching(tokens: &[Token], open: usize) -> Option<usize> {

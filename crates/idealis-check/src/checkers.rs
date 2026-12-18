@@ -738,13 +738,13 @@ mod tests {
     use super::*;
     use std::cell::Cell;
 
-    const MODEL: &str = "model Toggle
+    const MODEL: &str = "model Toggle {
 enum Tab = Left | Right
 var current: one Tab
 init { current = Left }
 behavior flip() { update { current = Right } }
 invariant Known { current = Left or current = Right }
-scope steps = 2";
+scope steps = 2\n}";
     const SOURCE: &str = include_str!("../../../fixtures/work-width/WorkBudget.tla");
     const SMALL: &str = include_str!("../../../fixtures/work-width/WorkBudget_10_50.cfg");
     const LARGE: &str = include_str!("../../../fixtures/work-width/WorkBudget_150_1300.cfg");
@@ -765,13 +765,13 @@ scope steps = 2";
     #[test]
     fn questions_of_one_model_share_the_built_in_searches() {
         let model = idealis_model::parse(
-            "model Counter
+            "model Counter {
 var n: one Nat
 init { n = 0 }
 behavior inc() { guard { n < 2 } update { n = n + 1 } }
 invariant Below { n <= 2 }
 invariant Natural { n >= 0 }
-scope Int = 0..3",
+scope Int = 0..3\n}",
         )
         .unwrap();
         let before = SEARCHES.with(Cell::get);
