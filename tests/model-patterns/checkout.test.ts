@@ -26,6 +26,7 @@ import {
   Orders,
   commandFromJson,
   decodeNat,
+  decodeReceipt,
   stateToJson,
 } from "../idealis-check/generated/checkout.js";
 
@@ -69,7 +70,10 @@ function createCheckout(chargeDuplicate: boolean): Domain {
           if (current?.tag !== "Pending" && current?.tag !== "Captured")
             return false;
           if (current.tag === "Captured" && !chargeDuplicate) return true;
-          payment.set(order, { tag: "Captured", value: command.amount });
+          payment.set(order, {
+            tag: "Captured",
+            value: decodeReceipt({ units: command.amount.units }),
+          });
           chargeCount.set(order, decodeNat((chargeCount.get(order) ?? 0) + 1));
           return true;
       }
