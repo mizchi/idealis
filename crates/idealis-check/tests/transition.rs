@@ -455,10 +455,16 @@ fn a_stale_tab_cannot_change_the_server_setting() {
             Budget::default(),
         )
         .unwrap();
-        assert_eq!(report.answers.len(), 3);
+        assert_eq!(report.answers.len(), 4);
         for answer in report.answers {
+            // SAT's path is within its steps, not the shortest (#322).
+            let observed = if answer.checker == "sat" && answer.depth >= depth {
+                depth
+            } else {
+                answer.depth
+            };
             assert_eq!(
-                (answer.verdict, answer.depth),
+                (answer.verdict, observed),
                 (expected.clone(), depth),
                 "{:?}",
                 answer.detail
@@ -790,7 +796,7 @@ fn direct_initial_bindings_preserve_alternatives_and_reject_impossible_initial_s
         .unwrap();
         for (question, expected, depth) in questions {
             let result = idealis_check::check(&model, question, &Selection::All, budget).unwrap();
-            assert_eq!(result.answers.len(), 3, "{result:?}");
+            assert_eq!(result.answers.len(), 4, "{result:?}");
             for answer in result.answers {
                 assert_eq!(
                     (&answer.verdict, answer.depth),

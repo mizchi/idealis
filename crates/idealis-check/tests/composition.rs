@@ -393,12 +393,14 @@ fn agreement_needs_a_definitive_answer() {
         "unknown-only",
         &[(
             "flat.ideal",
+            // The scope is past Alloy's widest integers, so that SAT does
+            // not answer either (#322).
             "model U {
   var n: one Nat
   init { n = 0 }
-  behavior inc() { guard { n < 3 } update { n = n + 1 } }
-  invariant Small { n < 3 }
-  scope Int = 0..3, steps = 5
+  behavior inc() { guard { n < 20 } update { n = n + 1 } }
+  invariant Small { n < 20 }
+  scope Int = 0..20, steps = 5
 }\n",
         )],
     );

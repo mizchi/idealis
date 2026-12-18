@@ -227,10 +227,15 @@ fn normal_checks_use_fixed_initial_values_in_the_contention_model() {
         let model = idealis_model::parse(source).unwrap();
         let report = idealis_check::check(&model, name, &Selection::All, budget).unwrap();
         assert!(!report.disagreement);
-        assert_eq!(report.answers.len(), 3);
+        assert_eq!(report.answers.len(), 4);
         for answer in report.answers {
             assert_eq!(answer.verdict, expected, "{}: {name}", answer.checker);
-            assert_eq!(answer.depth, depth, "{}: {name}", answer.checker);
+            // SAT's path is within its steps, not the shortest (#322).
+            if answer.checker == "sat" {
+                assert!(answer.depth >= depth, "{name}: {:?}", answer.depth);
+            } else {
+                assert_eq!(answer.depth, depth, "{}: {name}", answer.checker);
+            }
         }
     };
     run(&source, "UniqueAssignments", Verdict::Holds, None);
@@ -282,29 +287,26 @@ const ESCAPING: &str = "model Bank {
 }";
 
 /// Plan 0103: integers that leave the scope make every negative answer
-/// unknown, and SAT declines integer values.
+/// unknown. SAT answers alike, without the depth it left at (#322).
 #[test]
-fn values_leave_the_scope_and_sat_declines_them() {
+fn values_leave_the_scope_and_every_negative_answer_is_unknown() {
     let model = idealis_model::parse(ESCAPING).unwrap();
     let report =
         idealis_check::check(&model, "NonNegative", &Selection::All, Budget::default()).unwrap();
     let checkers: Vec<_> = report.answers.iter().map(|a| a.checker).collect();
-    assert_eq!(checkers, ["reference", "explicit", "rprob"]);
+    assert_eq!(checkers, ["reference", "explicit", "sat", "rprob"]);
     for answer in &report.answers {
         assert_eq!(answer.verdict, Verdict::Unknown, "{answer:?}");
         let wire = serde_json::to_value(answer).unwrap();
         assert_eq!(wire["diagnostics"][0]["kind"], "scope_exit", "{wire}");
-        assert!(wire["diagnostics"][0]["depth"].as_u64().is_some());
+        assert_eq!(
+            wire["diagnostics"][0]["depth"].as_u64().is_some(),
+            answer.checker != "sat",
+            "{wire}"
+        );
     }
-    let wire = serde_json::to_value(&report).unwrap();
-    assert_eq!(wire["unsupported"][0]["checker"], "sat", "{wire}");
-    assert!(
-        wire["unsupported"][0]["reason"]
-            .as_str()
-            .unwrap()
-            .contains("integer")
-    );
     let rich = idealis_check::check(&model, "Rich", &Selection::All, Budget::default()).unwrap();
+    assert_eq!(rich.answers.len(), 4);
     for answer in &rich.answers {
         assert_eq!(
             (&answer.verdict, answer.depth),
@@ -312,22 +314,16 @@ fn values_leave_the_scope_and_sat_declines_them() {
             "{answer:?}"
         );
     }
-    match idealis_check::check(
-        &model,
-        "Rich",
-        &Selection::Named("sat".into()),
-        Budget::default(),
-    ) {
-        Err(Error::Unsupported(_, reasons)) => {
-            assert!(reasons[0].1.contains("integer"), "{reasons:?}")
-        }
-        other => panic!("{other:?}"),
-    }
 }
 
 #[test]
 fn cli_reports_the_state_budget_and_unsupported_engine_separately() {
-    let model = root().join("fixtures/rcheck/bank.model");
+    // Integers past Alloy's widest, so that SAT declines the model (#322).
+    let source = std::fs::read_to_string(root().join("fixtures/rcheck/bank.model"))
+        .unwrap()
+        .replace("Int = -4..4", "Int = -40..40");
+    let model = std::env::temp_dir().join(format!("registry-bank-{}.ideal", std::process::id()));
+    std::fs::write(&model, source).unwrap();
     let output = std::process::Command::new(env!("CARGO_BIN_EXE_idealis-check"))
         .arg(model)
         .args([

@@ -49,7 +49,8 @@ fn alloy_trace_states(model: &Model) -> usize {
 }
 
 fn alloy_bitwidth(model: &Model, features: CollectionFeatures<'_>) -> usize {
-    if alloy_count_bound(model, features.counts) > 7
+    if alloy_integer_bits(model).is_some_and(|bits| bits > 4)
+        || alloy_count_bound(model, features.counts) > 7
         || features
             .literals
             .iter()
@@ -59,6 +60,153 @@ fn alloy_bitwidth(model: &Model, features: CollectionFeatures<'_>) -> usize {
     } else {
         4
     }
+}
+
+/// ralloy's limit on the tuples of a field per owner atom.
+const ALLOY_FIELD_TUPLES: usize = 64;
+
+/// The widest Alloy integers, of 5 bits: ralloy takes no more.
+const ALLOY_INTEGERS: std::ops::RangeInclusive<i64> = -16..=15;
+
+/// The bits of Alloy integers that hold every value of a model with
+/// integer values: the scope, the literals, and the result of each
+/// arithmetic expression, bounded from the scope by `integer_bounds`
+/// (#322). Then no Alloy integer wraps: a step from a state within the
+/// scope computes exact values, and the trace stops at a state outside
+/// it. Counts are bounded by their capacity, as without integer values.
+/// `None` for a model without integer values or arithmetic; `Some(6)` past
+/// ralloy's widest integers.
+fn alloy_integer_bits(model: &Model) -> Option<usize> {
+    let (states, transitions) = (
+        collection_features(model, false),
+        collection_features(model, true),
+    );
+    if model.scope.ints.is_none()
+        && states.arithmetic.is_empty()
+        && transitions.arithmetic.is_empty()
+    {
+        return None;
+    }
+    let mut ranges: Vec<_> = model
+        .scope
+        .ints
+        .map(|(low, high)| Some((i128::from(low), i128::from(high))))
+        .into_iter()
+        .collect();
+    for features in [&states, &transitions] {
+        ranges.extend(
+            features
+                .literals
+                .iter()
+                .map(|&value| Some((i128::from(value), i128::from(value)))),
+        );
+        ranges.extend(
+            features
+                .arithmetic
+                .iter()
+                .map(|value| alloy_arithmetic_bounds(model, value)),
+        );
+    }
+    let fits = |bits: u32| {
+        let (low, high) = (-(1i128 << (bits - 1)), (1i128 << (bits - 1)) - 1);
+        ranges
+            .iter()
+            .all(|range| range.is_some_and(|(min, max)| low <= min && max <= high))
+    };
+    Some(if fits(4) {
+        4
+    } else if fits(5) {
+        5
+    } else {
+        6
+    })
+}
+
+/// The range of an arithmetic expression, by interval arithmetic over its
+/// operands. A count is bounded by its capacity, as Alloy counts are
+/// (`alloy_collection_bound`); `integer_bounds` bounds a count of a relation
+/// by the square of the atoms, which would decline a model for a count of
+/// a small sort. Any other operand is bounded by `integer_bounds`.
+fn alloy_arithmetic_bounds(model: &Model, expression: &Expr) -> Option<(i128, i128)> {
+    match expression {
+        Expr::Literal(value) => Some((i128::from(*value), i128::from(*value))),
+        Expr::Count(counted) => Some((
+            0,
+            i128::try_from(alloy_collection_bound(model, counted)).ok()?,
+        )),
+        Expr::At(_, inner) => alloy_arithmetic_bounds(model, inner),
+        Expr::Arith(operator, left, right) => {
+            let (a, b) = alloy_arithmetic_bounds(model, left)?;
+            let (c, d) = alloy_arithmetic_bounds(model, right)?;
+            Some(match operator {
+                Arith::Add => (a.checked_add(c)?, b.checked_add(d)?),
+                Arith::Sub => (a.checked_sub(d)?, b.checked_sub(c)?),
+                Arith::Mul => {
+                    let products = [
+                        a.checked_mul(c)?,
+                        a.checked_mul(d)?,
+                        b.checked_mul(c)?,
+                        b.checked_mul(d)?,
+                    ];
+                    (*products.iter().min()?, *products.iter().max()?)
+                }
+            })
+        }
+        _ => idealis_syntax::integer_bounds(model, expression),
+    }
+}
+
+/// The integers a sort holds within the scope: `Int` is the scope and
+/// `Nat` its part from 0. `None` for another sort.
+fn alloy_scope_range(model: &Model, sort: &str) -> Option<(i64, i64)> {
+    let (low, high) = model.scope.ints?;
+    match sort {
+        INT => Some((low, high)),
+        NAT => Some((low.max(0), high)),
+        _ => None,
+    }
+}
+
+/// The Alloy set of a sort's integers within the scope.
+fn alloy_scope_set(model: &Model, sort: &str) -> Option<String> {
+    alloy_scope_range(model, sort)
+        .map(|(low, high)| format!("{{i: Int | i >= {low} and i <= {high}}}"))
+}
+
+/// The Alloy name of a sort: `Int` for the integer sorts.
+fn alloy_sort(sort: &str) -> String {
+    if matches!(sort, INT | NAT) {
+        INT.to_owned()
+    } else {
+        format!("s_{sort}")
+    }
+}
+
+/// Every integer the relations hold within the scope, as one formula, or
+/// `None` for a model without integer values (#322). Like the TLA+
+/// lowering's `InScope`, it reads the vars only; `statics` adds the other
+/// relations, fixed with the initial state.
+fn alloy_in_scope(model: &Model, statics: bool) -> Option<String> {
+    model.scope.ints?;
+    let parts: Vec<String> = model
+        .relations
+        .iter()
+        .filter(|relation| relation.var || statics)
+        .filter_map(|relation| {
+            let (values, sort) = match &relation.shape {
+                Shape::Unary { sig, .. } => (format!("(World.r_{})", relation.name), sig),
+                Shape::Binary { from, to, .. } => {
+                    (format!("(s_{from}.(World.r_{}))", relation.name), to)
+                }
+            };
+            Some(format!("({values} in {})", alloy_scope_set(model, sort)?))
+        })
+        .collect();
+    Some(if parts.is_empty() {
+        "(no none)".to_owned()
+    } else {
+        format!("({})", parts.join(" and "))
+    })
 }
 
 /// Render Alloy for a model accepted by `alloy_supports`.
@@ -106,9 +254,11 @@ pub fn to_alloy(model: &Model) -> String {
             // reachable violation rather than a declaration (plan 0099).
             let mult = |mult: Mult| if relation.var { Mult::Set } else { mult };
             let shape = match &relation.shape {
-                Shape::Unary { sig, mult: m } => format!("{} s_{sig}", alloy_mult(mult(*m))),
+                Shape::Unary { sig, mult: m } => {
+                    format!("{} {}", alloy_mult(mult(*m)), alloy_sort(sig))
+                }
                 Shape::Binary { from, to, mult: m } => {
-                    format!("s_{from} -> {} s_{to}", alloy_mult(mult(*m)))
+                    format!("s_{from} -> {} {}", alloy_mult(mult(*m)), alloy_sort(to))
                 }
             };
             let var = if relation.var { "var " } else { "" };
@@ -127,6 +277,18 @@ pub fn to_alloy(model: &Model) -> String {
     if let Some(declared) = &declared {
         out.push_str(&format!("fact {{ {declared} }}\n"));
     }
+    // The initial state holds only integers of the scope, which every
+    // checker enumerates it from; a step may leave the scope (#322).
+    let in_scope = alloy_in_scope(model, false);
+    if let Some(initial) = alloy_in_scope(model, true) {
+        out.push_str(&format!("fact {{ {initial} }}\n"));
+    }
+    // A state that breaks a declaration or leaves the scope stays as it
+    // is, and no property judges it, as in the TLA+ lowering.
+    let valid = match (&declared, &in_scope) {
+        (Some(declared), Some(in_scope)) => Some(format!("({declared} and {in_scope})")),
+        (one, None) | (None, one) => one.clone(),
+    };
     for formula in model.facts.iter().chain(&model.init) {
         out.push_str(&format!(
             "fact {{ {} }}\n",
@@ -143,11 +305,20 @@ pub fn to_alloy(model: &Model) -> String {
     let mut steps = Vec::new();
     for action in &model.actions {
         let scope = alloy_action_scope(action);
+        // An integer parameter ranges over the scope.
         let mut body: Vec<String> = action
-            .guards
+            .params
             .iter()
-            .map(|guard| alloy_formula(model, guard, &scope))
+            .filter_map(|(param, sort)| {
+                Some(format!("(p_{param} in {})", alloy_scope_set(model, sort)?))
+            })
             .collect();
+        body.extend(
+            action
+                .guards
+                .iter()
+                .map(|guard| alloy_formula(model, guard, &scope)),
+        );
         for (var, value) in &action.assignments {
             let pair = matches!(
                 model.relation(var).map(|relation| &relation.shape),
@@ -189,11 +360,11 @@ pub fn to_alloy(model: &Model) -> String {
     } else {
         format!("({})", stutter.join(" and "))
     });
-    match &declared {
+    match &valid {
         None => out.push_str(&format!("fact {{ always {{ {} }} }}\n", steps.join(" or "))),
         // A state that breaks a multiplicity stays as it is.
-        Some(declared) => out.push_str(&format!(
-            "fact {{ always {{ ({declared} implies ({})) and ((not {declared}) implies {}) }} }}\n",
+        Some(valid) => out.push_str(&format!(
+            "fact {{ always {{ ({valid} implies ({})) and ((not {valid}) implies {}) }} }}\n",
             steps.join(" or "),
             steps.last().expect("stutter")
         )),
@@ -242,10 +413,10 @@ pub fn to_alloy(model: &Model) -> String {
             CheckKind::Reachable => ("run", "eventually"),
             _ => ("check", "always"),
         };
-        let formula = match &declared {
+        let formula = match &valid {
             None => formula,
-            Some(declared) if kind == "run" => format!("({declared} and {formula})"),
-            Some(declared) => format!("({declared} implies {formula})"),
+            Some(valid) if kind == "run" => format!("({valid} and {formula})"),
+            Some(valid) => format!("({valid} implies {formula})"),
         };
         out.push_str(&format!(
             "{}: {kind} {{ {temporal} {{ {formula} }} }} for {}\n",
@@ -259,7 +430,7 @@ pub fn to_alloy(model: &Model) -> String {
         .iter()
         .filter(|check| emit_transitions && model.skipped(&check.name).is_none())
     {
-        let formula = alloy_transition(model, check, declared.as_deref(), action_steps);
+        let formula = alloy_transition(model, check, valid.as_deref(), action_steps);
         // Not `always`: an Alloy trace is a lasso, and `always` also judges
         // the step from its last state back into the loop, which is not one
         // of the `steps` transitions (review of #302). Each of the first
@@ -286,12 +457,24 @@ pub fn to_alloy(model: &Model) -> String {
             scope.join(", ")
         ));
     }
+    // Within the scope, as the TLA+ lowering's `InScope => TypeOK`.
+    let declarations = match (&declared, &in_scope) {
+        (Some(declared), Some(in_scope)) => format!("({in_scope} implies {declared})"),
+        (Some(declared), None) => declared.clone(),
+        (None, _) => "(no none)".to_owned(),
+    };
     out.push_str(&format!(
-        "{}: check {{ always {{ {} }} }} for {}\n",
+        "{}: check {{ always {{ {declarations} }} }} for {}\n",
         alloy_label(DECLARATIONS),
-        declared.as_deref().unwrap_or("(no none)"),
         scope.join(", ")
     ));
+    if let Some(in_scope) = &in_scope {
+        out.push_str(&format!(
+            "{}: check {{ always {{ {in_scope} }} }} for {}\n",
+            alloy_label(SCOPE),
+            scope.join(", ")
+        ));
+    }
     out
 }
 
@@ -356,7 +539,7 @@ fn alloy_parameters(action: &Action) -> Vec<String> {
     action
         .params
         .iter()
-        .map(|(param, sig)| format!("p_{param}: s_{sig}"))
+        .map(|(param, sig)| format!("p_{param}: {}", alloy_sort(sig)))
         .collect()
 }
 
@@ -466,6 +649,9 @@ fn alloy_sort_size(model: &Model, name: &str) -> usize {
     if let Some(size) = model.scope.sizes.get(name) {
         return *size;
     }
+    if let Some((low, high)) = alloy_scope_range(model, name) {
+        return usize::try_from(high - low + 1).unwrap_or(0);
+    }
     if let Some((_, members)) = model.enums.iter().find(|(sort, _)| sort == name) {
         return members.len();
     }
@@ -535,8 +721,9 @@ fn alloy_count_bound(model: &Model, counts: Vec<&Expr>) -> usize {
         .unwrap_or(0)
 }
 
-/// Whether the Alloy lowering can express the model: Alloy integers wrap
-/// at their bit width, and the value semantics of records has no lowering
+/// Whether the Alloy lowering can express the model: integers only where
+/// no value can wrap at ralloy's widest bit width (#322), and no records,
+/// sequences or payload variants, whose value semantics has no lowering
 /// yet (plan 0103).
 pub fn alloy_supports(model: &Model) -> Result<(), String> {
     if !(1..=ALLOY_MAX_STEPS).contains(&alloy_steps(model)) {
@@ -546,8 +733,40 @@ pub fn alloy_supports(model: &Model) -> Result<(), String> {
     if let Some(reason) = alloy_unlowered_integers(model) {
         return Err(reason.into());
     }
-    if model.scope.ints.is_some() {
-        return Err("integer values: Alloy integers wrap at their bit width".into());
+    if alloy_integer_bits(model).is_some_and(|bits| bits > 5) {
+        return Err(format!(
+            "integer values: a value or an intermediate result may leave Alloy's widest integers {}..={}, where they would wrap",
+            ALLOY_INTEGERS.start(),
+            ALLOY_INTEGERS.end()
+        ));
+    }
+    // A parameter ranges over the scope set, so a member of its domain
+    // outside the scope would be dropped, as in the other checkers (#321).
+    if let Some(reason) = idealis_semantics::parameter_domain_outside_scope(model) {
+        return Err(reason);
+    }
+    // ralloy holds at most 64 tuples of a field per owner atom, and every
+    // field is World's: a relation to integers can hold one tuple per key
+    // and Alloy integer.
+    if let Some(bits) = alloy_integer_bits(model) {
+        let integers = 1usize << bits;
+        for relation in &model.relations {
+            let tuples = match &relation.shape {
+                Shape::Binary { from, to, .. } if matches!(to.as_str(), INT | NAT) => {
+                    alloy_sort_size(model, from).saturating_mul(integers)
+                }
+                _ => continue,
+            };
+            if tuples > ALLOY_FIELD_TUPLES {
+                return Err(format!(
+                    "integer values: {} may hold {tuples} tuples of {bits}-bit Alloy integers, past ralloy's {ALLOY_FIELD_TUPLES} per field",
+                    relation.name
+                ));
+            }
+        }
+    }
+    if !model.ranges.is_empty() {
+        return Err("range sorts have no Alloy lowering".into());
     }
     if model.has_structures() {
         return Err("sequences and payload variants have no Alloy lowering".into());
@@ -625,7 +844,6 @@ fn alloy_unlowered_integers(model: &Model) -> Option<&'static str> {
             // (#320), so it lowers only a set a guard shows nonempty.
             Expr::Choose(_, false, _) => Some(CHOOSE_MAY_BE_EMPTY),
             Expr::Choose(_, true, inner) => expression(inner),
-            Expr::Range(..) => Some("integer ranges have no Alloy lowering"),
             Expr::Name(_) | Expr::None | Expr::Literal(_) | Expr::Variant(_, None) => None,
             Expr::SetLiteral(values)
             | Expr::Record(_, values)
@@ -644,6 +862,7 @@ fn alloy_unlowered_integers(model: &Model) -> Option<&'static str> {
             }
             Expr::Binary(_, left, right)
             | Expr::Arith(_, left, right)
+            | Expr::Range(left, right)
             | Expr::Append(left, right)
             | Expr::Take(left, right)
             | Expr::RemoveAt(left, right)
@@ -738,6 +957,34 @@ const VALUES: &str = "alloy_supports rejects models with values";
 const CHOOSE_MAY_BE_EMPTY: &str = "choose from a set not shown nonempty: an empty set is an evaluation error, which Alloy cannot report";
 const SUM_UNSUPPORTED: &str = "sum(x: S | e) has no Alloy lowering";
 const MAP_UNSUPPORTED: &str = "map(k: K | e) has no Alloy lowering";
+
+/// An expression of exactly one integer as an Alloy integer expression
+/// (#322). Type checking admits only such operands for arithmetic and
+/// integer comparisons, so Alloy's sum of a set equals its one integer.
+fn alloy_int(model: &Model, expression: &Expr, scope: &AlloyScope) -> String {
+    match expression {
+        Expr::Literal(value) => value.to_string(),
+        Expr::Count(counted) => format!("#{}", alloy_expression(model, counted, scope)),
+        Expr::Arith(operator, left, right) => {
+            let function = match operator {
+                Arith::Add => "plus",
+                Arith::Sub => "minus",
+                Arith::Mul => "mul",
+            };
+            format!(
+                "{function}[{}, {}]",
+                alloy_int(model, left, scope),
+                alloy_int(model, right, scope)
+            )
+        }
+        Expr::At(phase, inner) => {
+            let mut scope = scope.clone();
+            scope.after = *phase == Phase::After;
+            alloy_int(model, inner, &scope)
+        }
+        _ => alloy_expression(model, expression, scope),
+    }
+}
 
 /// Whether an expression denotes a binary relation.
 fn is_pair(model: &Model, expression: &Expr, scope: &AlloyScope) -> bool {
@@ -884,6 +1131,8 @@ fn alloy_expression(model: &Model, expression: &Expr, scope: &AlloyScope) -> Str
                 format!("(World.r_{name}){prime}")
             } else if model.member(name).is_some() {
                 format!("e_{name}")
+            } else if let Some(set) = alloy_scope_set(model, name) {
+                set
             } else {
                 format!("s_{name}")
             }
@@ -916,10 +1165,17 @@ fn alloy_expression(model: &Model, expression: &Expr, scope: &AlloyScope) -> Str
                 alloy_as(model, right, scope, pair)
             )
         }
-        Expr::Count(counted) => format!("(#{})", alloy_expression(model, counted, scope)),
-        Expr::Literal(_)
-        | Expr::Arith(..)
-        | Expr::Sum(..)
+        // An integer is the set of its one Alloy integer (#322).
+        Expr::Count(..) | Expr::Literal(_) | Expr::Arith(..) => {
+            format!("{{i: Int | i = {}}}", alloy_int(model, expression, scope))
+        }
+        // Both ends are one integer each (#267).
+        Expr::Range(low, high) => format!(
+            "{{i: Int | i >= {} and i <= {}}}",
+            alloy_int(model, low, scope),
+            alloy_int(model, high, scope)
+        ),
+        Expr::Sum(..)
         | Expr::Map(..)
         | Expr::Record(..)
         | Expr::Field(..)
@@ -934,7 +1190,6 @@ fn alloy_expression(model: &Model, expression: &Expr, scope: &AlloyScope) -> Str
         | Expr::Index(..)
         | Expr::Variant(..)
         | Expr::Payload(..)
-        | Expr::Range(..)
         | Expr::Extremum(..) => {
             unreachable!("{VALUES}")
         }
@@ -964,7 +1219,10 @@ fn alloy_formula(model: &Model, formula: &Formula, scope: &AlloyScope) -> String
             let int = |int: &Int| match int {
                 Int::Count(counted) => format!("#{}", expression(counted)),
                 Int::Literal(value) => value.to_string(),
-                Int::Value(_) | Int::LocatedValue(..) => unreachable!("{VALUES}"),
+                Int::Value(value) => alloy_int(model, value, scope),
+                Int::LocatedValue(..) => {
+                    unreachable!("located values are removed by type checking")
+                }
             };
             let symbol = match operator {
                 IntCompare::Less => "<",
@@ -1000,8 +1258,9 @@ fn alloy_formula(model: &Model, formula: &Formula, scope: &AlloyScope) -> String
             alloy_formula(model, right, scope)
         ),
         Formula::Quantified(quantifier, variable, sig, domain, body) => {
+            // An integer sort ranges over the scope, as in the TLA+ lowering.
             let domain = domain.as_deref().map_or_else(
-                || format!("s_{sig}"),
+                || alloy_scope_set(model, sig).unwrap_or_else(|| format!("s_{sig}")),
                 |domain| alloy_as(model, domain, scope, false),
             );
             let mut inner = scope.clone();
@@ -3343,6 +3602,8 @@ struct CollectionFeatures<'a> {
     pub selection: bool,
     pub sum: bool,
     pub map: bool,
+    /// The arithmetic expressions, whose results the bit width holds.
+    pub arithmetic: Vec<&'a Expr>,
 }
 
 fn collection_features(model: &Model, transitions_only: bool) -> CollectionFeatures<'_> {
@@ -3405,6 +3666,18 @@ fn collection_features(model: &Model, transitions_only: bool) -> CollectionFeatu
             }
             Expr::Sum(..) => features.sum = true,
             Expr::Map(..) => features.map = true,
+            Expr::Literal(literal) => features.literals.push(*literal),
+            Expr::Arith(_, left, right) => {
+                features.arithmetic.push(value);
+                expression(left, features);
+                expression(right, features);
+            }
+            // The integers between the ends hold no value past them.
+            Expr::Range(low, high) => {
+                features.arithmetic.extend([low.as_ref(), high.as_ref()]);
+                expression(low, features);
+                expression(high, features);
+            }
             Expr::At(_, inner) | Expr::Keys(inner) | Expr::Closure(inner) => {
                 expression(inner, features)
             }

@@ -49,7 +49,7 @@
 - [x] 予算: 参照評価器は、到達した状態だけでなく、調べた設定と初期状態の候補も予算に数え、組み合わせを1つずつ作る（0101、0100のcrashした2 seed）。
 - [x] 通常の参照検査と経路生成は、無条件の `fact`・`init` で固定された値を先に束縛する。競合する ID 割り当てで状態予算2万の判定と深さを明示検査器と照合した。[回帰試験](tests/registry.rs)
 
-- [x] 値（0103）: SATは整数とrecordのモデルに対応しないと宣言する。明示状態は、否定の答えの前に組み込みの`Scope`を検査し、状態が整数の範囲の外へ出たら未確定と答える。
+- [x] 値（0103）: SATはrecordのモデルに対応しないと宣言する（整数は #322 の項目）。明示状態は、否定の答えの前に組み込みの`Scope`を検査し、状態が整数の範囲の外へ出たら未確定と答える。
 - [x] 明示状態の組み込みの `Scope` と `Declarations` の答えは問いによらないので、同じ変換結果・歩数・予算の答えを次の問いに使い回す。構成ごとにすべての性質を問う実行で、否定の答えのたびに状態空間を探索し直さない。[単体試験](src/checkers.rs)
 
 - [x] 明示状態の破れる・到達できるの深さは、rtlc が返す反例の遷移の数。`transition` を破る手が以前に訪れた状態へ戻る場合も、その手までの遷移の数を返し、参照評価器・rprob の深さと再生した経路の長さに一致する（#292）。[回帰試験](tests/transition.rs) · [固定入力](../../fixtures/transition-depth/back-to-initial.ideal)
@@ -64,10 +64,11 @@
 - [x] IR の版をフィールドや式の型より先に検査する。初期の Pkl IR を固定して現行ソースの判定と到達経路に照合する。[固定入力](../../fixtures/rcheck/ir-compat/README.md) · [回帰試験](tests/ir.rs)
 - [x] 明示的な集合の和と差は `set_union`・`set_difference` として IR に運ぶ。算術の `add`・`sub` と区別し、負数を含む集合の所属と更新を参照検査器・明示検査器で照合する。[回帰試験](tests/ir.rs)
 - [x] `sum(x: S | e)` の変数・定義域・本体を IR（`"op": "sum"`）に運び、読み戻した型検査で sort を求め直す。元のモデルと同じ判定を返す。参照評価器・明示検査器・rprob の判定を手で展開したモデルと照合し、SAT は対応外を返す（0166）。[回帰試験](tests/sum.rs)
+- [x] SAT は `scope Int` の整数のモデルに答える（#322）。holds・unreachable の前に Alloy の `Scope` の命令を検査し、`steps` の内側で範囲の外に出る trace があれば、明示検査器と同じく `scope_exit` の診断を付けて unknown にする。反例の経路は Alloy の整数の atom（10進の文字列）を整数として読み戻し、整数の引数は範囲の値から選ぶ。値が 5 bit に収まらないモデルは、桁あふれで誤った判定を出す代わりに対応外と答える。引数の集合が範囲の外の整数を含みうるモデルは、ほかの検査器と同じ理由で対応外（#321）。[回帰試験](tests/sat_integers.rs) · [引数の集合](tests/set_domain.rs)
 - [x] `map(k: K | e)` の変数・定義域・本体を IR（`"op": "map"`）に運び、読み戻した型検査で sort を求め直す。参照評価器・明示検査器・rprob の判定を手で展開したモデルと照合し、SAT は対応外を返す（#318）。[回帰試験](tests/map.rs)
 - [x] 集合のリテラル `{a, b}` は型検査で `set_union` の連鎖になって IR に運ばれる。量化と `select` の束縛の集合の式は任意フィールド `domain` に運び、読み戻した型検査で sort を求め直す。`config` の固定に書いたリテラルは値の固定になる。参照評価器・明示検査器・rprob が同じ判定を返す（#242）。[回帰試験](tests/set_literals.rs)
 - [x] 範囲 `lo..hi` は IR の `range`（`low`・`high`）、`max`・`min` は `max`・`min`（`of`）に運び、単項の `-e` は `sub` になる。範囲・単項の `-`・`max` で書いたモデルと、比較・`0 - k`・量化したガードで書いたモデルで、参照評価器・明示検査器・rprob の判定・網羅度・深さが一致する。`scope Int` を超えうる範囲も、`in`・`not in` の右辺なら3つの検査器が比較の形と同じ判定を返す（#267）。[回帰試験](tests/int_ranges.rs)
-- [x] 範囲の sort `sig Month = 1..maxMonth` は IR の任意フィールド `ranges`（`name`・`low`・`high`）に運び、読み戻した型検査で端の固定を求め直す。端を `config` で 2 と 3 に固定したモデルと `enum` と `rel index` で書いたモデルで、参照評価器・明示検査器・rprob の判定・網羅度・深さが一致し、SAT は整数の理由で対応外を返す。反例と JSON Schema は範囲の atom を整数で書き、二項関係のキーは整数の10進表記。`validate` と経路の再生はその値・引数・キーを整数として読み、範囲の外の値は `invalid input`。Rust・TypeScript・Go・MoonBit のバインディング生成は `range sort Month: … bindings have no type for integer atoms yet` で拒否する。`explain` は範囲の外の値を `Month = 1..maxMonth` の範囲の外として説明する（#271）。[回帰試験](tests/range_sorts.rs)
+- [x] 範囲の sort `sig Month = 1..maxMonth` は IR の任意フィールド `ranges`（`name`・`low`・`high`）に運び、読み戻した型検査で端の固定を求め直す。端を `config` で 2 と 3 に固定したモデルと `enum` と `rel index` で書いたモデルで、参照評価器・明示検査器・rprob の判定・網羅度・深さが一致し、SAT は範囲の sort の理由で対応外を返す。反例と JSON Schema は範囲の atom を整数で書き、二項関係のキーは整数の10進表記。`validate` と経路の再生はその値・引数・キーを整数として読み、範囲の外の値は `invalid input`。Rust・TypeScript・Go・MoonBit のバインディング生成は `range sort Month: … bindings have no type for integer atoms yet` で拒否する。`explain` は範囲の外の値を `Month = 1..maxMonth` の範囲の外として説明する（#271）。[回帰試験](tests/range_sorts.rs)
 - [x] 範囲 `lo..hi` は IR の `range`（`low`・`high`）、`max`・`min` は `max`・`min`（`of`）に運び、単項の `-e` は `sub` になる。範囲・単項の `-`・`max` で書いたモデルと、比較・`0 - k`・量化したガードで書いたモデルで、参照評価器・明示検査器・rprob の判定・網羅度・深さが一致する。`scope Int` を超えうる範囲も、`in`・`not in` の右辺なら3つの検査器が比較の形と同じ判定を返す。引数を取る `derive` の引数が範囲や `max` の中に入っても、呼び出しを書き下したモデルと判定が一致する（#267）。[回帰試験](tests/int_ranges.rs)
 - [x] `choose` を IR の `choose`（`of`）に運び、読み戻した型検査で要素の sort と空でないかを求め直す。空集合の `choose` は `--checker all` で `error`、`witness` で `error`、`dead-code`・`coverage` で `evaluation_error` の診断になり、`explain` と `pbt-cases` は中断を報告する。再現モデルで参照評価器と explicit が同じ要素を選び、ガードで空でない集合では4つの検査器が一致する（#320）。[回帰試験](tests/choose.rs)
 - [x] 評価エラーの `error` には `evaluation_error` の診断を付け、完全な探索の確定した判定と並んだら不一致とする。`checker-verify` は評価できない反例や lasso を拒み、`observation-pair` は `error` を返す（#320）。[回帰試験](tests/choose.rs)

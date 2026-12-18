@@ -146,7 +146,7 @@ fn integer_set_operations_round_trip_without_becoming_arithmetic() {
         idealis_check::Budget::default(),
     )
     .unwrap();
-    assert_eq!(report.answers.len(), 3);
+    assert_eq!(report.answers.len(), 4);
     for answer in report.answers {
         assert_eq!(
             answer.verdict,
@@ -154,7 +154,12 @@ fn integer_set_operations_round_trip_without_becoming_arithmetic() {
             "{}",
             answer.checker
         );
-        assert_eq!(answer.depth, Some(1));
+        // SAT's witness is within its steps, not the shortest (#322).
+        if answer.checker == "sat" {
+            assert!(answer.depth >= Some(1), "{:?}", answer.depth);
+        } else {
+            assert_eq!(answer.depth, Some(1));
+        }
     }
 }
 
@@ -507,14 +512,26 @@ fn previously_published_pkl_v1_retains_its_verdicts_and_witness() {
         serde_json::from_slice::<serde_json::Value>(&output.stdout).unwrap()
     };
     for question in ["NonNegative", "Rich"] {
+        // The two give equivalent Alloy written apart, so the solver may
+        // pick another witness of the same verdict (#322).
         let report = |path: &std::path::Path| {
-            invoke(&[
+            let mut report = invoke(&[
                 path.to_str().unwrap(),
                 "--checker",
                 "all",
                 "--question",
                 question,
-            ])
+            ]);
+            for entry in report.as_array_mut().unwrap() {
+                for answer in entry["answers"].as_array_mut().unwrap() {
+                    if answer["checker"] == "sat" {
+                        let answer = answer.as_object_mut().unwrap();
+                        answer.remove("trace");
+                        answer.remove("depth");
+                    }
+                }
+            }
+            report
         };
         assert_eq!(report(&legacy), report(&source));
     }
@@ -940,12 +957,14 @@ fn finite_integer_quantifiers_respect_the_declared_domain_in_both_checkers() {
     ] {
         let observed =
             idealis_check::check(&model, question, &Selection::All, Budget::default()).unwrap();
-        assert_eq!(observed.answers.len(), 3, "{observed:?}");
+        assert_eq!(observed.answers.len(), 4, "{observed:?}");
         for answer in observed.answers {
-            assert_eq!(answer.coverage, Coverage::Complete);
+            // SAT binds the scope too, within its steps (#322).
+            if answer.checker != "sat" {
+                assert_eq!(answer.coverage, Coverage::Complete);
+            }
             assert_eq!(answer.verdict, expected, "{question}: {answer:?}");
         }
-        assert_eq!(observed.unsupported[0].checker, "sat");
     }
 
     for source in [
