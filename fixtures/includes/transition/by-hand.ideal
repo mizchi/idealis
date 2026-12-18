@@ -8,13 +8,14 @@ export model Counter {
   }
 }
 
-model Root
-var ticks: one Nat
-init { ticks = 0 }
-instance c = Counter steps none
-behavior tick(k: Nat) includes c.add(k) {
-  update { ticks = ticks + 1 }
+model Root {
+  var ticks: one Nat
+  init { ticks = 0 }
+  instance c = Counter steps none
+  behavior tick(k: Nat) includes c.add(k) {
+    update { ticks = ticks + 1 }
+  }
+  transition Adds on tick { after(c.n) = before(c.n) + k }
+  transition Doubles expect violated on tick { after(c.n) = before(c.n) + k + k }
+  scope Int = 0..3
 }
-transition Adds on tick { after(c.n) = before(c.n) + k }
-transition Doubles expect violated on tick { after(c.n) = before(c.n) + k + k }
-scope Int = 0..3

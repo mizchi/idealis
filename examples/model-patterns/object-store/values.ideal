@@ -1,2 +1,3 @@
-model ObjectStore
-enum Body = V1 | V2
+model ObjectStore {
+  enum Body = V1 | V2
+}

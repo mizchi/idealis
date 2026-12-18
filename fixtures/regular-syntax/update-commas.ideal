@@ -1,23 +1,24 @@
 // Commas between the statements of update (#323), mixed with newlines.
 // update-commas-newlines.ideal writes one statement per line.
-model Transfer
-enum Side = Left | Right
-var at: one Side
-var moved: one Nat
-var last: lone Side
-init { at = Left, moved = 0, no last }
-behavior move() {
-  guard { moved < 3 }
-  update {
-    let next = moved + 1, let from = at,
-    if { at = Left } then { at = Right, last = from } else { at = Left, last = from },
-    moved = next,
+model Transfer {
+  enum Side = Left | Right
+  var at: one Side
+  var moved: one Nat
+  var last: lone Side
+  init { at = Left, moved = 0, no last }
+  behavior move() {
+    guard { moved < 3 }
+    update {
+      let next = moved + 1, let from = at,
+      if { at = Left } then { at = Right, last = from } else { at = Left, last = from },
+      moved = next,
+    }
   }
+  behavior reset() {
+    guard { moved = 3 }
+    update { at = Left, moved = 0, last = none }
+  }
+  invariant LastIsOther { some last implies last != at }
+  reachable ThreeMoves { moved = 3, at = Right }
+  scope Int = 0..3
 }
-behavior reset() {
-  guard { moved = 3 }
-  update { at = Left, moved = 0, last = none }
-}
-invariant LastIsOther { some last implies last != at }
-reachable ThreeMoves { moved = 3, at = Right }
-scope Int = 0..3

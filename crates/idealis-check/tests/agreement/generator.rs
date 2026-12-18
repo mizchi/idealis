@@ -305,7 +305,7 @@ impl Generated {
     }
 
     pub fn text(&self) -> String {
-        let mut out = format!("model {}\n", self.name);
+        let mut out = format!("model {} {{\n", self.name);
         for (i, _) in self.sorts.iter().enumerate() {
             out.push_str(&format!("sig {}\n", SORTS[i]));
         }
@@ -357,6 +357,7 @@ impl Generated {
         }
         scope.push(format!("steps = {}", self.steps));
         out.push_str(&format!("scope {}\n", scope.join(", ")));
+        out.push_str("}\n");
         out
     }
 

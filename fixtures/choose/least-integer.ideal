@@ -1,26 +1,27 @@
 // `choose` over integers takes the least number (#320).
-model Tickets
-var free: set Nat
-var taken: set Nat
-var last: lone Nat
-init { free = {1, 2, 3}, no taken, no last }
-behavior take() {
-  guard { some free }
-  update {
-    last = choose(n: free)
-    free = difference(free, choose(n: free))
-    taken = union(taken, choose(n: free))
+model Tickets {
+  var free: set Nat
+  var taken: set Nat
+  var last: lone Nat
+  init { free = {1, 2, 3}, no taken, no last }
+  behavior take() {
+    guard { some free }
+    update {
+      last = choose(n: free)
+      free = difference(free, choose(n: free))
+      taken = union(taken, choose(n: free))
+    }
   }
-}
-behavior giveBack(n: Nat) {
-  guard { n in taken }
-  update {
-    taken = difference(taken, n)
-    free = union(free, n)
+  behavior giveBack(n: Nat) {
+    guard { n in taken }
+    update {
+      taken = difference(taken, n)
+      free = union(free, n)
+    }
   }
+  transition TakesTheLeast on take { after(last) = min(before(free)) }
+  invariant LeastIsMin { some free implies choose(n: free) = min(free) }
+  invariant Negative { choose(n: -2..1) = -2 }
+  reachable LastThree { last = 3 }
+  scope Int = -2..3
 }
-transition TakesTheLeast on take { after(last) = min(before(free)) }
-invariant LeastIsMin { some free implies choose(n: free) = min(free) }
-invariant Negative { choose(n: -2..1) = -2 }
-reachable LastThree { last = 3 }
-scope Int = -2..3

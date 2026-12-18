@@ -6,10 +6,19 @@ use serde_json::Value;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
+/// The rewrite `name`, read through the header upgrade into a temporary
+/// file: the sources under evals/experiments are fixed inputs written
+/// before `model NAME { … }` was required.
 fn model(name: &str) -> PathBuf {
-    Path::new(env!("CARGO_MANIFEST_DIR"))
+    let source = Path::new(env!("CARGO_MANIFEST_DIR"))
         .join("../../evals/experiments/ideal-rewrite/tla")
-        .join(name)
+        .join(name);
+    let text = idealis_check::project::upgrade_headers(source.to_str().unwrap(), false).unwrap();
+    let dir = std::env::temp_dir().join(format!("idealis-tla-rewrites-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let path = dir.join(name);
+    std::fs::write(&path, text).unwrap();
+    path
 }
 
 fn json(args: &[&str]) -> (Option<i32>, Value) {

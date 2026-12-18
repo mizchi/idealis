@@ -1,13 +1,14 @@
 // bound.ideal with the binding substituted by hand.
-model M
-entity S
-var seen: set S
-init { no seen }
-behavior t() {
-  guard {
-    #seen <= #S
+model M {
+  entity S
+  var seen: set S
+  init { no seen }
+  behavior t() {
+    guard {
+      #seen <= #S
+    }
+    update { seen = S }
   }
-  update { seen = S }
+  invariant Safe { seen in S }
+  scope S = 1
 }
-invariant Safe { seen in S }
-scope S = 1

@@ -4,16 +4,16 @@
 use idealis_semantics::fixed_initial_values;
 use idealis_semantics::reference::{Outcome, SearchBudget, analyze_with_budget};
 
-const SEQUENCED: &str = "model Sequenced
-enum Run = R1 | R2 | R3
-rel seq: Run -> one Nat
-rel limit: one Nat
-var at: one Nat
-init { at = 0 }
-behavior step() { guard { at < limit } update { at = at + 1 } }
-invariant Ordered { R1.seq < R2.seq and R2.seq < R3.seq }
-config wide { R1.seq = 1, R2.seq = 2, R3.seq = 3, limit = 12, scope Int = 0..12 }
-";
+const SEQUENCED: &str = "model Sequenced {
+  enum Run = R1 | R2 | R3
+  rel seq: Run -> one Nat
+  rel limit: one Nat
+  var at: one Nat
+  init { at = 0 }
+  behavior step() { guard { at < limit } update { at = at + 1 } }
+  invariant Ordered { R1.seq < R2.seq and R2.seq < R3.seq }
+  config wide { R1.seq = 1, R2.seq = 2, R3.seq = 3, limit = 12, scope Int = 0..12 }
+}\n";
 
 #[test]
 fn whole_and_per_member_pins_are_fixed_values() {
@@ -53,19 +53,19 @@ fn a_config_replaces_the_scope_and_keeps_the_model_unconfigured() {
 #[test]
 fn pins_that_name_pinned_relations_are_fixed_values() {
     let model = idealis_syntax::parse(
-        "model Chained
-rel total: one Nat
-rel half: one Nat
-rel free: one Nat
-rel open: one Nat
-var target: one Nat
-var copy: one Nat
-var loose: one Nat
-fact { total = half + half, half = 3, open = free }
-init { copy = target, target = total + 1, loose = free }
-behavior step() { guard { target < 13 } update { target = target + 1 } }
-config c { scope Int = 0..13 }
-",
+        "model Chained {
+  rel total: one Nat
+  rel half: one Nat
+  rel free: one Nat
+  rel open: one Nat
+  var target: one Nat
+  var copy: one Nat
+  var loose: one Nat
+  fact { total = half + half, half = 3, open = free }
+  init { copy = target, target = total + 1, loose = free }
+  behavior step() { guard { target < 13 } update { target = target + 1 } }
+  config c { scope Int = 0..13 }
+}\n",
     )
     .unwrap()
     .configured("c")

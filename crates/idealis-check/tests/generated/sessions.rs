@@ -3,37 +3,38 @@
 use serde_json::{Map, Value};
 use std::collections::{BTreeMap, BTreeSet};
 
-pub const MODEL: &str = r####"model Sessions
-entity User
-rel admins: set User
-fact { some admins }
-var active: set User
-var locked: lone User
-init { no active and no locked }
-action login(u: User) {
-  u not in active
-  #active < 2
-  active' = active + u
-}
-action logout(u: User) {
-  u in active
-  active' = active - u
-}
-action lock(u: User) {
-  no locked
-  u in admins & active
-  locked' = u
-}
-action unlock(u: User) {
-  u in locked
-  locked' = none
-}
-invariant Capacity { #active <= 2 }
-invariant LockedByAdmin { locked in admins }
-invariant LockedIsActive expect violated { locked in active }
-reachable Full { #active = 2 and some locked }
-reachable ThreeActive expect unreachable { #active = 3 }
-scope User = 3, steps = 8"####;
+pub const MODEL: &str = r####"model Sessions {
+  entity User
+  rel admins: set User
+  fact { some admins }
+  var active: set User
+  var locked: lone User
+  init { no active and no locked }
+  action login(u: User) {
+    u not in active
+    #active < 2
+    active' = active + u
+  }
+  action logout(u: User) {
+    u in active
+    active' = active - u
+  }
+  action lock(u: User) {
+    no locked
+    u in admins & active
+    locked' = u
+  }
+  action unlock(u: User) {
+    u in locked
+    locked' = none
+  }
+  invariant Capacity { #active <= 2 }
+  invariant LockedByAdmin { locked in admins }
+  invariant LockedIsActive expect violated { locked in active }
+  reachable Full { #active = 2 and some locked }
+  reachable ThreeActive expect unreachable { #active = 3 }
+  scope User = 3, steps = 8
+}"####;
 
 fn to_Int(x: &i64) -> Value {
     Value::from(*x)

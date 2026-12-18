@@ -1,16 +1,17 @@
-model Sys
-import { Request } from "./types.ideal"
-import { Counter } from "./counter.ideal"
+model Sys {
+  import { Request } from "./types.ideal"
+  import { Counter } from "./counter.ideal"
 
-var r: one Nat
-var o: Request -> lone Nat
-var p: Request -> lone Nat
-init { r = 0, no o, no p }
+  var r: one Nat
+  var o: Request -> lone Nat
+  var p: Request -> lone Nat
+  init { r = 0, no o, no p }
 
-instance a = Counter
-instance b = Counter
-connect a.out <- o
-connect b.out <- p
+  instance a = Counter
+  instance b = Counter
+  connect a.out <- o
+  connect b.out <- p
 
-reachable Bumped { some o }
-scope Int = 0..3, steps = 4
+  reachable Bumped { some o }
+  scope Int = 0..3, steps = 4
+}

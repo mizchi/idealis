@@ -1,24 +1,25 @@
-model ClosurePaths
-enum Node = A | B | C
-var r: Node -> set Node
-init { no r }
-behavior add(x: Node, y: Node) {
-  guard { (x -> y) not in r }
-  update { r = r + (x -> y) }
+model ClosurePaths {
+  enum Node = A | B | C
+  var r: Node -> set Node
+  init { no r }
+  behavior add(x: Node, y: Node) {
+    guard { (x -> y) not in r }
+    update { r = r + (x -> y) }
+  }
+  behavior del(x: Node, y: Node) {
+    guard { (x -> y) in r }
+    update { r = r - (x -> y) }
+  }
+  invariant ClosureIsPaths { closure(r) = r + r.r + r.r.r }
+  invariant ReachIsPaths { all n: Node | reachableFrom(n, r) = n + n.r + n.r.r + n.r.r.r }
+  invariant ReachEmpty { no reachableFrom(none, r) }
+  invariant ReachMulti { reachableFrom(A + B, r) = reachableFrom(A, r) + reachableFrom(B, r) }
+  invariant Nested { closure(closure(r)) = closure(r) }
+  invariant NestedReach { all n: Node | reachableFrom(n.closure(r), closure(r)) = n.closure(r) }
+  invariant JoinClosure { closure(r.r) in closure(r) }
+  invariant QuantCapture { all n: Node | all m: n.closure(r) | m.closure(r) in n.closure(r) }
+  reachable SelfLoopCycle { some n: Node | n in n.closure(r) }
+  reachable ThreeCycle { A in A.closure(r), no A.r & A, no B.r & B, no C.r & C, A.r = B }
+  transition AddGrows on add { before(closure(r)) in after(closure(r)) }
+  transition AddNew on add { (x -> y) in after(closure(r)) }
 }
-behavior del(x: Node, y: Node) {
-  guard { (x -> y) in r }
-  update { r = r - (x -> y) }
-}
-invariant ClosureIsPaths { closure(r) = r + r.r + r.r.r }
-invariant ReachIsPaths { all n: Node | reachableFrom(n, r) = n + n.r + n.r.r + n.r.r.r }
-invariant ReachEmpty { no reachableFrom(none, r) }
-invariant ReachMulti { reachableFrom(A + B, r) = reachableFrom(A, r) + reachableFrom(B, r) }
-invariant Nested { closure(closure(r)) = closure(r) }
-invariant NestedReach { all n: Node | reachableFrom(n.closure(r), closure(r)) = n.closure(r) }
-invariant JoinClosure { closure(r.r) in closure(r) }
-invariant QuantCapture { all n: Node | all m: n.closure(r) | m.closure(r) in n.closure(r) }
-reachable SelfLoopCycle { some n: Node | n in n.closure(r) }
-reachable ThreeCycle { A in A.closure(r), no A.r & A, no B.r & B, no C.r & C, A.r = B }
-transition AddGrows on add { before(closure(r)) in after(closure(r)) }
-transition AddNew on add { (x -> y) in after(closure(r)) }

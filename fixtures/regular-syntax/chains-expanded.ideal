@@ -1,20 +1,21 @@
 // Chains of order comparisons in one direction (#323), in conditions and
 // in data … where. chains-expanded.ideal writes each comparison out.
-model Chains
-data Level = Int where { 0 <= value, value <= 2 }
-var level: one Level
-var n: one Nat
-var m: one Nat
-init { level = Level(0), n = 0, m = 0 }
-behavior raise() {
-  guard { 0 <= n and n < 3 }
-  update { n = n + 1, level = Level(n) }
+model Chains {
+  data Level = Int where { 0 <= value, value <= 2 }
+  var level: one Level
+  var n: one Nat
+  var m: one Nat
+  init { level = Level(0), n = 0, m = 0 }
+  behavior raise() {
+    guard { 0 <= n and n < 3 }
+    update { n = n + 1, level = Level(n) }
+  }
+  behavior follow() {
+    guard { 3 > n and n > m }
+    update { m = m + 1 }
+  }
+  invariant Ordered { 0 <= m and m <= n and n <= 3 }
+  invariant LevelBelowTwo expect violated { level.value < 2 }
+  reachable Caught { 0 < m and m <= n, n <= m }
+  scope Int = 0..3
 }
-behavior follow() {
-  guard { 3 > n and n > m }
-  update { m = m + 1 }
-}
-invariant Ordered { 0 <= m and m <= n and n <= 3 }
-invariant LevelBelowTwo expect violated { level.value < 2 }
-reachable Caught { 0 < m and m <= n, n <= m }
-scope Int = 0..3

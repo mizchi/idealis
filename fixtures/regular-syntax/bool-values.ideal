@@ -1,23 +1,24 @@
 // A condition written as a Bool value (#323). bool-values-block.ideal
 // writes each one inside bool { … }.
-model BoolValue
-enum Stage = Run | Finished | Stopped
-var stage: one Stage
-var n: one Nat
-var flag: one Bool
-init { stage = Run, n = 0, flag = false }
-derive terminated = stage in Finished + Stopped
-derive limitHit(k: Nat) = n >= k
-behavior tick() {
-  guard { not terminated }
-  update {
-    n = n + 1
-    flag = flag or n + 1 > 1
-    stage = if { limitHit(1) } then Finished else Run
+model BoolValue {
+  enum Stage = Run | Finished | Stopped
+  var stage: one Stage
+  var n: one Nat
+  var flag: one Bool
+  init { stage = Run, n = 0, flag = false }
+  derive terminated = stage in Finished + Stopped
+  derive limitHit(k: Nat) = n >= k
+  behavior tick() {
+    guard { not terminated }
+    update {
+      n = n + 1
+      flag = flag or n + 1 > 1
+      stage = if { limitHit(1) } then Finished else Run
+    }
   }
+  behavior stop() { guard { not terminated } update { stage = Stopped } }
+  invariant FlagMeansStepped { flag implies n >= 2 }
+  invariant FlagIsPinned { flag = n >= 2 }
+  reachable Done { terminated }
+  scope Int = 0..2
 }
-behavior stop() { guard { not terminated } update { stage = Stopped } }
-invariant FlagMeansStepped { flag implies n >= 2 }
-invariant FlagIsPinned { flag = n >= 2 }
-reachable Done { terminated }
-scope Int = 0..2

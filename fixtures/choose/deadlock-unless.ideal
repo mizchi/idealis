@@ -1,12 +1,13 @@
 // The unless condition of a deadlock property is read only in a state where
 // no behavior is enabled (#320). Elsewhere W - idle is empty, and evaluating
 // the condition there would fail.
-model DeadlockUnless
-entity W { Wz, Wa }
-var idle: set W
-init { idle = W }
-behavior take(w: W) {
-  guard { w in idle }
-  update { idle = idle - w }
+model DeadlockUnless {
+  entity W { Wz, Wa }
+  var idle: set W
+  init { idle = W }
+  behavior take(w: W) {
+    guard { w in idle }
+    update { idle = idle - w }
+  }
+  deadlock D unless { choose(x: W - idle) = Wz }
 }
-deadlock D unless { choose(x: W - idle) = Wz }

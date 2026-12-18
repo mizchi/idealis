@@ -6,34 +6,35 @@ use idealis_semantics::reference::{
 use std::collections::BTreeMap;
 
 const LIBRARY: &str = r#"
-model Library
-entity Copy "a copy"
-enum Member = Aki | Ren
+model Library {
+  entity Copy "a copy"
+  enum Member = Aki | Ren
 
-var borrower: Copy -> lone Member
-var everBorrowed: set Copy
-init { no borrower, no everBorrowed }
+  var borrower: Copy -> lone Member
+  var everBorrowed: set Copy
+  init { no borrower, no everBorrowed }
 
-behavior borrow(c: Copy, m: Member) {
-  guard { no c.borrower }
-  update {
-    borrower = borrower + (c -> m)
-    everBorrowed = everBorrowed + c
+  behavior borrow(c: Copy, m: Member) {
+    guard { no c.borrower }
+    update {
+      borrower = borrower + (c -> m)
+      everBorrowed = everBorrowed + c
+    }
   }
+
+  behavior giveBack(c: Copy, m: Member) {
+    guard { m in c.borrower }
+    update { borrower = borrower - (c -> m) }
+  }
+
+  invariant LoanIsRecorded { keys(borrower) in everBorrowed }
+  invariant RenNeverBorrows { no borrower.Ren }
+  invariant RecordIsSmall { lone everBorrowed }
+  reachable RenCanBorrow { some c: Copy | Ren in c.borrower }
+  transition ReturnKeepsRecord on giveBack { unchanged(everBorrowed) }
+
+  scope Copy = 2
 }
-
-behavior giveBack(c: Copy, m: Member) {
-  guard { m in c.borrower }
-  update { borrower = borrower - (c -> m) }
-}
-
-invariant LoanIsRecorded { keys(borrower) in everBorrowed }
-invariant RenNeverBorrows { no borrower.Ren }
-invariant RecordIsSmall { lone everBorrowed }
-reachable RenCanBorrow { some c: Copy | Ren in c.borrower }
-transition ReturnKeepsRecord on giveBack { unchanged(everBorrowed) }
-
-scope Copy = 2
 "#;
 
 fn model() -> idealis_syntax::Model {
@@ -309,16 +310,17 @@ fn an_atom_is_resolved_within_the_sort_it_must_belong_to() {
     // The entity atom of A and the enum member A0 display alike.
     let model = idealis_syntax::parse(
         r#"
-model Clash
-entity A "an entity"
-enum E = A0 | Other
-var selected: set A
-var chosen: lone E
-init { no selected, no chosen }
-behavior pick(a: A) { update { selected = selected + a } }
-invariant NothingSelected { no selected }
-invariant NothingChosen { no chosen }
-scope A = 1
+model Clash {
+  entity A "an entity"
+  enum E = A0 | Other
+  var selected: set A
+  var chosen: lone E
+  init { no selected, no chosen }
+  behavior pick(a: A) { update { selected = selected + a } }
+  invariant NothingSelected { no selected }
+  invariant NothingChosen { no chosen }
+  scope A = 1
+}
 "#,
     )
     .expect("model with clashing display names");
@@ -336,13 +338,13 @@ scope A = 1
 #[test]
 fn a_choose_from_an_empty_set_gives_no_truth() {
     let model = idealis_syntax::parse(
-        "model Pick\n\
+        "model Pick {\n\
          sig W { Wz, Wa }\n\
          var idle: set W\n\
          init { idle = W }\n\
          behavior take(w: W) {\n  guard { w in idle }\n  update { idle = idle - w }\n}\n\
          invariant FirstIsWz { choose(x: idle) = Wz }\n\
-         invariant Small { lone idle }\n",
+         invariant Small { lone idle }\n}\n",
     )
     .expect("model");
     let empty = values(&[("idle", &[])]);

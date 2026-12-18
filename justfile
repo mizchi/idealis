@@ -362,10 +362,17 @@ rprob-goal output revision:
 rprob-goal-replay output:
   python3 -B evals/experiments/rprob/goal.py replay {{quote(output)}}
 
+# Report the model files whose indentation `idealis-check fmt` would change.
+# The fixed inputs of evals, archive and vendor keep their original text.
+ideal-fmt-check:
+  cargo build --locked --manifest-path crates/idealis-check/Cargo.toml
+  git ls-files -z '*.ideal' '*.model' ':!:evals/**' ':!:archive/**' ':!:vendor/**' | xargs -0 crates/idealis-check/target/debug/idealis-check fmt --check
+
 idealis-check-test:
   cargo fmt --manifest-path crates/idealis-check/Cargo.toml -- --check
   cargo clippy --all-targets --locked --manifest-path crates/idealis-check/Cargo.toml -- -D warnings
   cargo test --all-targets --locked --manifest-path crates/idealis-check/Cargo.toml
+  just ideal-fmt-check
   python3 -B -m unittest discover -s evals/experiments/ideal-rewrite -p test_verdicts.py
 
 # Every checker on the corpus and on seeded random models, with the summary,

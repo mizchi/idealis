@@ -9,32 +9,33 @@ Idealis では、こうした業務の用語と操作を `.ideal` ファイル�
 次の内容を `library.ideal` として保存します。
 
 ```ideal
-model Library
-entity Copy "図書館が所蔵する1冊"
-enum Member = Aki | Ren
+model Library {
+  entity Copy "図書館が所蔵する1冊"
+  enum Member = Aki | Ren
 
-var borrower: Copy -> lone Member
-var everBorrowed: set Copy
-init { no borrower, no everBorrowed }
+  var borrower: Copy -> lone Member
+  var everBorrowed: set Copy
+  init { no borrower, no everBorrowed }
 
-behavior borrow(c: Copy, m: Member) {
-  guard { no c.borrower }
-  update {
-    borrower = borrower + (c -> m)
-    everBorrowed = everBorrowed + c
+  behavior borrow(c: Copy, m: Member) {
+    guard { no c.borrower }
+    update {
+      borrower = borrower + (c -> m)
+      everBorrowed = everBorrowed + c
+    }
   }
+
+  behavior giveBack(c: Copy, m: Member) {
+    guard { m in c.borrower }
+    update { borrower = borrower - (c -> m) }
+  }
+
+  invariant LoanIsRecorded { keys(borrower) in everBorrowed }
+  reachable RenCanBorrow { some c: Copy | Ren in c.borrower }
+  transition ReturnKeepsRecord on giveBack { unchanged(everBorrowed) }
+
+  scope Copy = 1
 }
-
-behavior giveBack(c: Copy, m: Member) {
-  guard { m in c.borrower }
-  update { borrower = borrower - (c -> m) }
-}
-
-invariant LoanIsRecorded { keys(borrower) in everBorrowed }
-reachable RenCanBorrow { some c: Copy | Ren in c.borrower }
-transition ReturnKeepsRecord on giveBack { unchanged(everBorrowed) }
-
-scope Copy = 1
 ```
 
 `entity Copy` で「蔵書の1冊」に名前を付けます。引用符内の説明は、後で生成する用語集にも使われます。`scope Copy = 1` で検査対象を1冊に絞り、`enum Member` には名前付きの会員を2人置きます。

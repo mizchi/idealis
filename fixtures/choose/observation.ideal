@@ -1,20 +1,21 @@
 // An observed derive that chooses from a set the operations empty (#320):
 // comparing observations evaluates it after each step, where it fails.
-model Observation
-entity W { W1, W2 }
-var idle: set W
-var k: one Nat
-init { idle = W1, k = 0 }
-derive first = choose(w: idle)
-behavior take() {
-  guard { some idle }
-  update { idle = none
-           k = 1 }
+model Observation {
+  entity W { W1, W2 }
+  var idle: set W
+  var k: one Nat
+  init { idle = W1, k = 0 }
+  derive first = choose(w: idle)
+  behavior take() {
+    guard { some idle }
+    update { idle = none
+      k = 1 }
+  }
+  behavior take2() {
+    guard { some idle }
+    update { idle = none
+      k = 2 }
+  }
+  reachable Any { k >= 1 }
+  scope Int = 0..3
 }
-behavior take2() {
-  guard { some idle }
-  update { idle = none
-           k = 2 }
-}
-reachable Any { k >= 1 }
-scope Int = 0..3

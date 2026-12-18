@@ -1,27 +1,28 @@
 // state-set.ideal with each parameter over its whole sort and the domains
 // written as the last guard conditions, in parameter order (#321).
-model StateDomain
-entity Job
-enum Node = A | B | C
-rel link: Node -> set Node
-var queue: set Job
-var done: set Job
-var at: one Node
-init { queue = Job, no done, at = A }
-behavior take(j: Job) {
-  guard { j in queue }
-  update {
-    queue = queue - j
-    done = done + j
+model StateDomain {
+  entity Job
+  enum Node = A | B | C
+  rel link: Node -> set Node
+  var queue: set Job
+  var done: set Job
+  var at: one Node
+  init { queue = Job, no done, at = A }
+  behavior take(j: Job) {
+    guard { j in queue }
+    update {
+      queue = queue - j
+      done = done + j
+    }
   }
+  behavior hop(from: Node, to: Node) {
+    guard { from in at, to in from.link }
+    update { at = to }
+  }
+  invariant Partition { no queue & done }
+  reachable AllDone { no queue }
+  reachable AtC { at = C }
+  reachable Stuck { no at.link }
+  invariant NeverAtA expect violated { at != A }
+  config small { link = A -> B + B -> C, scope Job = 2 }
 }
-behavior hop(from: Node, to: Node) {
-  guard { from in at, to in from.link }
-  update { at = to }
-}
-invariant Partition { no queue & done }
-reachable AllDone { no queue }
-reachable AtC { at = C }
-reachable Stuck { no at.link }
-invariant NeverAtA expect violated { at != A }
-config small { link = A -> B + B -> C, scope Job = 2 }

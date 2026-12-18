@@ -61,14 +61,15 @@ fn nested_constraints_and_variant_payloads_round_trip_through_ir() {
     std::fs::write(
         &source,
         "\
-model Mixed
+model Mixed {
 data Missing = Nat where { value < 0 }
 data Cutoff = Int where { value = -4 }
 sequence History = Missing, max = 1
 variant Mode = Bad(Missing) | Good(Bool)
 data Input = { cutoff: Cutoff, value: Int, mode: Mode, history: History }
   where { value <= cutoff.value and value != cutoff.value }
-scope Int = -4..0, steps = 1",
+scope Int = -4..0, steps = 1
+}",
     )
     .unwrap();
     let model = idealis_model::parse(&std::fs::read_to_string(&source).unwrap()).unwrap();

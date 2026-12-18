@@ -1,22 +1,23 @@
 // `choose` where every set is nonempty by the guard (#320): reference,
 // explicit, rprob and SAT all answer, in the same order.
-model Queue
-entity Job { J1, J2 }
-var waiting: set Job
-var running: lone Job
-init { waiting = Job, no running }
-behavior start() {
-  guard { no running, some waiting }
-  update {
-    running = choose(j: waiting)
-    waiting = waiting - choose(j: waiting)
+model Queue {
+  entity Job { J1, J2 }
+  var waiting: set Job
+  var running: lone Job
+  init { waiting = Job, no running }
+  behavior start() {
+    guard { no running, some waiting }
+    update {
+      running = choose(j: waiting)
+      waiting = waiting - choose(j: waiting)
+    }
   }
+  behavior finish() {
+    guard { some running }
+    update { running = none }
+  }
+  reachable J1Runs { running = J1 }
+  reachable J2Runs { running = J2 }
+  reachable J2RunsBeforeJ1 expect unreachable { running = J2, J1 in waiting }
+  invariant OneRuns { lone running }
 }
-behavior finish() {
-  guard { some running }
-  update { running = none }
-}
-reachable J1Runs { running = J1 }
-reachable J2Runs { running = J2 }
-reachable J2RunsBeforeJ1 expect unreachable { running = J2, J1 in waiting }
-invariant OneRuns { lone running }

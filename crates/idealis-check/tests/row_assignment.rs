@@ -105,7 +105,7 @@ fn the_override_trap_is_rejected_with_the_row_assignment_to_use() {
     let (code, stdout, stderr) = run(&[fixture("trap.ideal").to_str().unwrap()]);
     assert_eq!(code, Some(2), "{stdout}\n{stderr}");
     assert!(
-        stderr.contains("trap.ideal:10:1: Type: snap ++ k -> e keeps k's old row when e is empty; write snap[k] = e"),
+        stderr.contains("trap.ideal:10:3: Type: snap ++ k -> e keeps k's old row when e is empty; write snap[k] = e"),
         "{stderr}"
     );
 }

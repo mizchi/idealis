@@ -1,61 +1,62 @@
 // composition/trace.ideal written out by hand as one model: the instance's
 // state under its namespace, one behavior per alternative, and strong
 // fairness of the disjunction of flip's alternatives.
-model TraceCap
-enum Handler = A | B
-enum Mode = X | Y
-enum Kind = Read | Decide
-data Event = { kind: Kind, handler: Handler }
-sequence Trace = Event, max = 3
-var fc_reads: set Handler
-var fc_decided: set Handler
-var fc_mode: one Mode
-var trace: one Trace
-var ti: one Nat
-init {
-  no fc_reads, no fc_decided, fc_mode = X
-  trace = Trace[Event { kind: Read, handler: A }, Event { kind: Decide, handler: A }, Event { kind: Read, handler: B }]
-  ti = 0
-}
-
-behavior fc_flip_fc_flipX() {
-  guard { fc_mode = X }
-  update { fc_mode = Y }
-}
-
-behavior fc_flip_fc_flipY() {
-  guard { fc_mode = Y }
-  update { fc_mode = X }
-}
-
-behavior traceStep_fc_read() {
-  guard {
-    some at(trace, ti)
-    at(trace, ti).kind = Read
-    at(trace, ti).handler not in fc_reads
+model TraceCap {
+  enum Handler = A | B
+  enum Mode = X | Y
+  enum Kind = Read | Decide
+  data Event = { kind: Kind, handler: Handler }
+  sequence Trace = Event, max = 3
+  var fc_reads: set Handler
+  var fc_decided: set Handler
+  var fc_mode: one Mode
+  var trace: one Trace
+  var ti: one Nat
+  init {
+    no fc_reads, no fc_decided, fc_mode = X
+    trace = Trace[Event { kind: Read, handler: A }, Event { kind: Decide, handler: A }, Event { kind: Read, handler: B }]
+    ti = 0
   }
-  update {
-    fc_reads = fc_reads + at(trace, ti).handler
-    ti = ti + 1
-  }
-}
 
-behavior traceStep_fc_decide() {
-  guard {
-    some at(trace, ti)
-    at(trace, ti).kind = Decide
-    at(trace, ti).handler in fc_reads
-    at(trace, ti).handler not in fc_decided
+  behavior fc_flip_fc_flipX() {
+    guard { fc_mode = X }
+    update { fc_mode = Y }
   }
-  update {
-    fc_decided = fc_decided + at(trace, ti).handler
-    ti = ti + 1
-  }
-}
 
-transition fc_FlipChangesX on fc_flip_fc_flipX { after(fc_mode) != before(fc_mode) }
-transition fc_FlipChangesY on fc_flip_fc_flipY { after(fc_mode) != before(fc_mode) }
-invariant fc_DecidedRead { fc_decided in fc_reads }
-reachable TraceDone { ti = 3 }
-eventually Flipped with { strong (fc_flip_fc_flipX | fc_flip_fc_flipY) } { fc_mode = Y }
-scope Int = 0..3
+  behavior fc_flip_fc_flipY() {
+    guard { fc_mode = Y }
+    update { fc_mode = X }
+  }
+
+  behavior traceStep_fc_read() {
+    guard {
+      some at(trace, ti)
+      at(trace, ti).kind = Read
+      at(trace, ti).handler not in fc_reads
+    }
+    update {
+      fc_reads = fc_reads + at(trace, ti).handler
+      ti = ti + 1
+    }
+  }
+
+  behavior traceStep_fc_decide() {
+    guard {
+      some at(trace, ti)
+      at(trace, ti).kind = Decide
+      at(trace, ti).handler in fc_reads
+      at(trace, ti).handler not in fc_decided
+    }
+    update {
+      fc_decided = fc_decided + at(trace, ti).handler
+      ti = ti + 1
+    }
+  }
+
+  transition fc_FlipChangesX on fc_flip_fc_flipX { after(fc_mode) != before(fc_mode) }
+  transition fc_FlipChangesY on fc_flip_fc_flipY { after(fc_mode) != before(fc_mode) }
+  invariant fc_DecidedRead { fc_decided in fc_reads }
+  reachable TraceDone { ti = 3 }
+  eventually Flipped with { strong (fc_flip_fc_flipX | fc_flip_fc_flipY) } { fc_mode = Y }
+  scope Int = 0..3
+}

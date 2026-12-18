@@ -15,12 +15,13 @@ export model Cap {
   invariant WithinCap { count <= cap }
 }
 
-model CapAlone
-rel cap: one Nat
-instance c = Cap
-connect c.cap <- cap
-reachable Full { c.count = cap }
-config single { cap = 1, scope Int = 0..2 }
+model CapAlone {
+  rel cap: one Nat
+  instance c = Cap
+  connect c.cap <- cap
+  reachable Full { c.count = cap }
+  config single { cap = 1, scope Int = 0..2 }
 
-// Declared only in the root model: not exported.
-enum Local = L
+  // Declared only in the root model: not exported.
+  enum Local = L
+}

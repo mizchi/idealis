@@ -6,23 +6,24 @@ use std::collections::{BTreeMap, BTreeSet};
 pub const MODEL: &str = r####"// Sigs named like the items the Rust bindings of a model with configs add
 // (#315): the sigs' types are renamed, so `CONFIGS` and `conformance_in`
 // keep their meaning and the bindings compile. The atoms keep their names.
-model Reserved
-entity CONFIGS
-entity conformance_in
-rel cap: one Nat
-var picked: set CONFIGS
-var marked: set conformance_in
-init { no picked, no marked }
-behavior pick(c: CONFIGS) {
-  guard { #picked < cap, c not in picked }
-  update { picked = picked + c }
-}
-behavior mark(m: conformance_in) {
-  update { marked = marked + m }
-}
-config small { cap = 1 }
-config large { cap = 2 }
-scope CONFIGS = 2, conformance_in = 1, Int = 0..2"####;
+model Reserved {
+  entity CONFIGS
+  entity conformance_in
+  rel cap: one Nat
+  var picked: set CONFIGS
+  var marked: set conformance_in
+  init { no picked, no marked }
+  behavior pick(c: CONFIGS) {
+    guard { #picked < cap, c not in picked }
+    update { picked = picked + c }
+  }
+  behavior mark(m: conformance_in) {
+    update { marked = marked + m }
+  }
+  config small { cap = 1 }
+  config large { cap = 2 }
+  scope CONFIGS = 2, conformance_in = 1, Int = 0..2
+}"####;
 
 fn to_Int(x: &i64) -> Value {
     Value::from(*x)

@@ -25,7 +25,7 @@ fn optional_numeric_operand_points_to_the_comparison_and_explains_presence() {
     assert_eq!(output.status.code(), Some(2));
     let error = String::from_utf8_lossy(&output.stderr);
     assert!(
-        error.contains(":15:11: Type: an integer comparison needs exactly one integer"),
+        error.contains(":15:13: Type: an integer comparison needs exactly one integer"),
         "{error}"
     );
     assert!(
@@ -56,7 +56,7 @@ fn optional_numeric_operand_points_to_the_comparison_and_explains_presence() {
     let output = check(&path);
     assert_eq!(output.status.code(), Some(2));
     let error = String::from_utf8_lossy(&output.stderr);
-    assert!(error.contains(":15:29: Type:"), "{error}");
+    assert!(error.contains(":15:31: Type:"), "{error}");
     assert!(
         error.contains("may be empty or contain several integers"),
         "{error}"
@@ -69,7 +69,7 @@ fn duplicate_comparisons_in_a_component_point_to_the_unproven_operand() {
     let directory =
         std::env::temp_dir().join(format!("rcheck-number-component-{}", std::process::id()));
     std::fs::create_dir_all(&directory).unwrap();
-    std::fs::write(directory.join("main.model"), "model Linked\nvar sharedRevision: lone Nat\ninit { no sharedRevision }\nscope Int = 0..2, steps = 3").unwrap();
+    std::fs::write(directory.join("main.model"), "model Linked {\n  var sharedRevision: lone Nat\n  init { no sharedRevision }\n  scope Int = 0..2, steps = 3\n}").unwrap();
     std::fs::write(
         directory.join("component.model"),
         r#"// 取得済みの版

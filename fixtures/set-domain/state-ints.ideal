@@ -1,18 +1,19 @@
 // A domain read from a stored set of integers (#321): an offer that has
 // not been paid yet. state-ints-guard.ideal writes it with a guard.
-model StateInts
-var spent: one Nat
-var offers: set Nat
-init { spent = 0, offers = {1, 2} }
-behavior pay(n: offers) {
-  guard { spent + n <= 3 }
-  update {
-    spent = spent + n
-    offers = difference(offers, n)
+model StateInts {
+  var spent: one Nat
+  var offers: set Nat
+  init { spent = 0, offers = {1, 2} }
+  behavior pay(n: offers) {
+    guard { spent + n <= 3 }
+    update {
+      spent = spent + n
+      offers = difference(offers, n)
+    }
   }
+  invariant SpentBound { spent <= 3 }
+  reachable SpentAll { spent = 3 }
+  reachable PaidTwice { spent = 2 }
+  invariant OffersShrink { #offers <= 2 }
+  config small { scope Int = 0..3 }
 }
-invariant SpentBound { spent <= 3 }
-reachable SpentAll { spent = 3 }
-reachable PaidTwice { spent = 2 }
-invariant OffersShrink { #offers <= 2 }
-config small { scope Int = 0..3 }

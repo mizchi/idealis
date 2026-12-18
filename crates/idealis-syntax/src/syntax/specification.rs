@@ -413,11 +413,26 @@ impl Parser {
     fn embedded_rules(&mut self) -> Result<Vec<ModelRule>, Error> {
         let mut rules = Vec::new();
         let mut depth = 0usize;
+        // The depth of a root model's body, `model NAME { … }`, whose rules
+        // are the model's.
+        let mut top = 0usize;
         while !self.peek().is_empty() {
-            if depth > 0 || self.peek() != "rule" {
+            if depth == top && self.peek() == "model" {
+                let name = self.position + if self.peek_at(1) == "#" { 2 } else { 1 };
+                if self.tokens.get(name + 1).is_some_and(|token| token == "{") {
+                    self.position = name + 2;
+                    depth += 1;
+                    top = depth;
+                    continue;
+                }
+            }
+            if depth > top || self.peek() != "rule" {
                 match self.peek() {
                     "{" | "(" | "[" => depth += 1,
-                    "}" | ")" | "]" => depth = depth.saturating_sub(1),
+                    "}" | ")" | "]" => {
+                        depth = depth.saturating_sub(1);
+                        top = top.min(depth);
+                    }
                     _ => {}
                 }
                 self.position += 1;

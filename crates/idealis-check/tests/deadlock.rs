@@ -140,7 +140,7 @@ fn deadlock_requires_a_reachable_state_and_a_full_guard_check() {
     ] {
         std::fs::write(
             &model,
-            format!("model State\n{body}\nscope Int = 0..0, steps = 2"),
+            format!("model State {{\n  {body}\n  scope Int = 0..0, steps = 2\n}}"),
         )
         .unwrap();
         let result = deadlock(&model, &[], status);
@@ -436,7 +436,7 @@ fn every_finite_checker_gives_the_deadlock_command_answer_for_the_property() {
     ] {
         std::fs::write(
             &model,
-            format!("model State\n{body}\ndeadlock Stuck\nscope {scope}"),
+            format!("model State {{\n  {body}\n  deadlock Stuck\n  scope {scope}\n}}"),
         )
         .unwrap();
         let path = model.to_str().unwrap();
@@ -533,9 +533,9 @@ fn a_steps_bound_never_answers_a_deadlock_property() {
     let model = directory.join("counter.ideal");
     std::fs::write(
         &model,
-        "model Counter\nvar n: one Nat\ninit { n = 0 }\n\
+        "model Counter {\nvar n: one Nat\ninit { n = 0 }\n\
          behavior tick() { update { n = n + 1 } }\n\
-         invariant NonNeg { n >= 0 }\ndeadlock Stuck\nscope Int = 0..2, steps = 2\n",
+         invariant NonNeg { n >= 0 }\ndeadlock Stuck\nscope Int = 0..2, steps = 2\n}\n",
     )
     .unwrap();
     let (_, stdout, stderr) = run(&[model.to_str().unwrap(), "--checker", "all"]);
@@ -578,8 +578,7 @@ const WORKER: &str = "export model Worker {
 
   deadlock Stuck expect violated
   deadlock Finished unless { done }
-}
-";
+}\n";
 
 /// A part's deadlock property is renamed into each instance's namespace,
 /// like a part's invariant, and asks whether the whole composed model has a
@@ -591,7 +590,8 @@ fn a_part_deadlock_is_checked_on_the_whole_composed_model() {
     std::fs::create_dir_all(&directory).unwrap();
     std::fs::write(directory.join("worker.ideal"), WORKER).unwrap();
     for (name, instances, depth) in [("one", &["solo"][..], 1), ("two", &["left", "right"], 2)] {
-        let mut source = String::from("model System\nimport { Worker } from \"./worker.ideal\"\n");
+        let mut source =
+            String::from("model System {\n  import { Worker } from \"./worker.ideal\"\n}\n");
         for instance in instances {
             source.push_str(&format!("instance {instance} = Worker\n"));
         }

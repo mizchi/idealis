@@ -7,6 +7,7 @@ mod component;
 mod composition;
 mod contracts;
 mod dictionary;
+mod format;
 mod localization;
 use localization::Localization;
 pub mod impact;
@@ -671,11 +672,17 @@ pub(crate) fn load_update_branches(
     Ok((located, positions))
 }
 
+/// The root model's closing brace at the end of the assembled text.
+const ROOT_CLOSE: &str = "}\n";
+
 #[derive(Default)]
 struct Source {
     text: String,
     fragments: Vec<Fragment>,
     characters: usize,
+    /// Whether `text` ends with the closing brace of the root model, moved
+    /// there so that the fragments after the model's own sit inside it.
+    closed: bool,
     exports: Option<Vec<String>>,
     domains: Vec<Domain>,
     dictionary: Option<dictionary::Dictionary>,
@@ -785,9 +792,24 @@ impl Source {
         instance: Option<Instance>,
         edits: Option<Vec<(Range<usize>, String)>>,
     ) -> Result<(), String> {
+        if self.closed {
+            self.text.truncate(self.text.len() - ROOT_CLOSE.len());
+            self.characters -= ROOT_CLOSE.chars().count();
+        }
         self.push(path, original, instance, edits)?;
         self.text.push('\n');
         self.characters += 1;
+        let start = self.fragments.last().map_or(0, |fragment| fragment.start);
+        // A space of the same width keeps every position of the fragment.
+        if let Some(close) = composition::root_close(&self.text[start..]) {
+            self.text
+                .replace_range(start + close..start + close + 1, " ");
+            self.closed = true;
+        }
+        if self.closed {
+            self.text.push_str(ROOT_CLOSE);
+            self.characters += ROOT_CLOSE.chars().count();
+        }
         Ok(())
     }
 
@@ -1311,6 +1333,19 @@ pub fn model_names(path: &str) -> Result<Vec<String>, String> {
         .into_iter()
         .map(|(name, _)| name)
         .collect())
+}
+
+/// The text of the model file at `path` with its root models written as
+/// `model NAME { … }`: the reading of models recorded before braces were
+/// required (see `composition::upgrade_headers`).
+pub fn upgrade_headers(path: &str, indent: bool) -> Result<String, String> {
+    let text = std::fs::read_to_string(path).map_err(|error| format!("{path}: {error}"))?;
+    Ok(composition::upgrade_headers(&text, indent))
+}
+
+/// `source` indented by `idealis-check fmt` (see `format::format`).
+pub fn format_source(source: &str) -> Result<String, String> {
+    format::format(source)
 }
 
 /// The error for a model name that the loaded file does not declare.

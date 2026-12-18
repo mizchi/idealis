@@ -60,25 +60,25 @@ fn round_trip(model: &idealis_model::Model) -> idealis_model::Model {
     back
 }
 
-const FLICKER: &str = "model Flicker
-var lit: one Bool
-var latched: one Bool
-init { lit = false latched = false }
-behavior toggle() {
-  guard { not latched }
-  update { lit = if { lit } then false else true }
-}
-behavior latch() {
-  guard { lit, not latched }
-  update { latched = true }
-}
-eventually Lit with { weak toggle } { lit }
-eventually always StaysLit expect violated with { weak toggle } { lit }
-eventually always LatchesLit with { weak toggle strong latch } { lit }
-eventually always WeakLatch expect violated with { weak toggle weak latch } { lit }
-eventually always NoFairness expect violated with {} { lit }
-scope steps = 4
-";
+const FLICKER: &str = "model Flicker {
+  var lit: one Bool
+  var latched: one Bool
+  init { lit = false latched = false }
+  behavior toggle() {
+    guard { not latched }
+    update { lit = if { lit } then false else true }
+  }
+  behavior latch() {
+    guard { lit, not latched }
+    update { latched = true }
+  }
+  eventually Lit with { weak toggle } { lit }
+  eventually always StaysLit expect violated with { weak toggle } { lit }
+  eventually always LatchesLit with { weak toggle strong latch } { lit }
+  eventually always WeakLatch expect violated with { weak toggle weak latch } { lit }
+  eventually always NoFairness expect violated with {} { lit }
+  scope steps = 4
+}\n";
 
 #[test]
 fn eventually_always_requires_the_condition_to_hold_from_some_point_on() {
@@ -100,17 +100,18 @@ fn eventually_always_requires_the_condition_to_hold_from_some_point_on() {
 #[test]
 fn eventually_always_is_violated_by_a_run_that_stops_where_the_condition_is_false() {
     let model = idealis_model::parse(
-        "model Halt
-         var lit: one Bool
-         var done: one Bool
-         init { lit = true done = false }
-         behavior stop() {
-           guard { not done }
-           update { done = true lit = false }
-         }
-         eventually always StaysLit expect violated with { weak stop } { lit }
-         eventually always StaysDone with { weak stop } { done }
-         scope steps = 3",
+        "model Halt {
+  var lit: one Bool
+  var done: one Bool
+  init { lit = true done = false }
+  behavior stop() {
+    guard { not done }
+    update { done = true lit = false }
+  }
+  eventually always StaysLit expect violated with { weak stop } { lit }
+  eventually always StaysDone with { weak stop } { done }
+  scope steps = 3
+}",
     )
     .unwrap();
     assert_temporal(&model, "StaysLit", Verdict::Violated);
@@ -120,36 +121,38 @@ fn eventually_always_is_violated_by_a_run_that_stops_where_the_condition_is_fals
 #[test]
 fn eventually_always_quantifies_over_parameters() {
     let model = idealis_model::parse(
-        "model Settle
-         entity Client
-         var done: set Client
-         init { no done }
-         behavior settle(c: Client) {
-           guard { c not in done }
-           update { done = done + c }
-         }
-         behavior reset(c: Client) {
-           guard { c in done }
-           update { done = done - c }
-         }
-         eventually always Settled(c: Client) expect violated with { weak settle } { c in done }
-         scope Client = 2, steps = 3",
+        "model Settle {
+  entity Client
+  var done: set Client
+  init { no done }
+  behavior settle(c: Client) {
+    guard { c not in done }
+    update { done = done + c }
+  }
+  behavior reset(c: Client) {
+    guard { c in done }
+    update { done = done - c }
+  }
+  eventually always Settled(c: Client) expect violated with { weak settle } { c in done }
+  scope Client = 2, steps = 3
+}",
     )
     .unwrap();
     // Reset takes a settled client out again, forever.
     assert_temporal(&model, "Settled", Verdict::Violated);
     let without_reset = idealis_model::parse(
-        "model Settle
-         entity Client
-         var done: set Client
-         init { no done }
-         behavior settle(c: Client) {
-           guard { c not in done }
-           update { done = done + c }
-         }
-         eventually always Settled(c: Client) with { weak settle } { c in done }
-         eventually always Unfair(c: Client) expect violated with {} { c in done }
-         scope Client = 2, steps = 3",
+        "model Settle {
+  entity Client
+  var done: set Client
+  init { no done }
+  behavior settle(c: Client) {
+    guard { c not in done }
+    update { done = done + c }
+  }
+  eventually always Settled(c: Client) with { weak settle } { c in done }
+  eventually always Unfair(c: Client) expect violated with {} { c in done }
+  scope Client = 2, steps = 3
+}",
     )
     .unwrap();
     assert_temporal(&without_reset, "Settled", Verdict::Holds);
@@ -194,24 +197,24 @@ fn eventually_always_witnesses_are_replayable_lassos() {
 /// `left` and `right` are each enabled only half the time while `toggle`
 /// runs, but one of them always is until `done`. `flip` stays enabled after
 /// `done` whenever `turn` is set.
-const ALTERNATION: &str = "model Alternation
-var turn: one Bool
-var done: one Bool
-var hits: one Bool
-init { turn = false done = false hits = false }
-behavior toggle() { update { turn = if { turn } then false else true } }
-behavior left() { guard { not turn, not done } update { done = true } }
-behavior right() { guard { turn, not done } update { done = true } }
-behavior flip() { guard { turn } update { hits = if { hits } then false else true } }
-eventually WeakGroup with { weak toggle weak (left | right) } { done }
-eventually WeakEach expect violated with { weak toggle weak left weak right } { done }
-eventually WeakSingle expect violated with { weak toggle weak (left) } { done }
-eventually StrongGroup expect violated with { weak toggle strong (left | flip) } { done }
-eventually StrongEach with { weak toggle strong left strong flip } { done }
-eventually always WeakGroupForever with { weak toggle weak (left | right) } { done }
-eventually always WeakEachForever expect violated with { weak toggle weak left weak right } { done }
-scope steps = 4
-";
+const ALTERNATION: &str = "model Alternation {
+  var turn: one Bool
+  var done: one Bool
+  var hits: one Bool
+  init { turn = false done = false hits = false }
+  behavior toggle() { update { turn = if { turn } then false else true } }
+  behavior left() { guard { not turn, not done } update { done = true } }
+  behavior right() { guard { turn, not done } update { done = true } }
+  behavior flip() { guard { turn } update { hits = if { hits } then false else true } }
+  eventually WeakGroup with { weak toggle weak (left | right) } { done }
+  eventually WeakEach expect violated with { weak toggle weak left weak right } { done }
+  eventually WeakSingle expect violated with { weak toggle weak (left) } { done }
+  eventually StrongGroup expect violated with { weak toggle strong (left | flip) } { done }
+  eventually StrongEach with { weak toggle strong left strong flip } { done }
+  eventually always WeakGroupForever with { weak toggle weak (left | right) } { done }
+  eventually always WeakEachForever expect violated with { weak toggle weak left weak right } { done }
+  scope steps = 4
+}\n";
 
 #[test]
 fn fairness_groups_differ_from_fairness_for_each_member() {
@@ -271,14 +274,15 @@ fn fairness_group_witnesses_satisfy_the_group() {
 fn fairness_groups_reject_repeats_and_per_argument_members() {
     let model = |fairness: &str| {
         idealis_model::parse(&format!(
-            "model Groups
-             entity Worker
-             var done: one Bool
-             init {{ done = false }}
-             behavior a(w: Worker) {{ update {{ done = true }} }}
-             behavior b() {{ update {{ done = true }} }}
-             eventually Done with {{ {fairness} }} {{ done }}
-             scope Worker = 1"
+            "model Groups {{
+  entity Worker
+  var done: one Bool
+  init {{ done = false }}
+  behavior a(w: Worker) {{ update {{ done = true }} }}
+  behavior b() {{ update {{ done = true }} }}
+  eventually Done with {{ {fairness} }} {{ done }}
+  scope Worker = 1
+}}"
         ))
         .map(|_| ())
         .map_err(|error| error.to_string())
@@ -309,12 +313,13 @@ fn fairness_groups_reject_repeats_and_per_argument_members() {
 #[test]
 fn a_property_may_still_be_named_always() {
     let model = idealis_model::parse(
-        "model Named
-         var done: one Bool
-         init { done = false }
-         behavior finish() { update { done = true } }
-         eventually always with { weak finish } { done }
-         scope steps = 2",
+        "model Named {
+  var done: one Bool
+  init { done = false }
+  behavior finish() { update { done = true } }
+  eventually always with { weak finish } { done }
+  scope steps = 2
+}",
     )
     .unwrap();
     assert_eq!(model.temporal[0].name, "always");

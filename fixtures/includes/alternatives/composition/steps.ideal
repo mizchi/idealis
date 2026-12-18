@@ -1,27 +1,28 @@
 // Trace replay through an instance with no steps of its own (issues #270,
 // #275): fc's behaviors run only through traceStep, which includes read or
 // decide with the event's handler.
-model TraceSteps
-import { Log, Handler } from "./log.ideal"
+model TraceSteps {
+  import { Log, Handler } from "./log.ideal"
 
-instance fc = Log steps none
+  instance fc = Log steps none
 
-enum Kind = Read | Decide
-data Event = { kind: Kind, handler: Handler }
-sequence Trace = Event, max = 3
-var trace: one Trace
-var ti: one Nat
-init {
-  trace = Trace[Event { kind: Read, handler: A }, Event { kind: Decide, handler: A }, Event { kind: Read, handler: B }]
-  ti = 0
+  enum Kind = Read | Decide
+  data Event = { kind: Kind, handler: Handler }
+  sequence Trace = Event, max = 3
+  var trace: one Trace
+  var ti: one Nat
+  init {
+    trace = Trace[Event { kind: Read, handler: A }, Event { kind: Decide, handler: A }, Event { kind: Read, handler: B }]
+    ti = 0
+  }
+
+  behavior traceStep() {
+    guard { some at(trace, ti) }
+    when { at(trace, ti).kind = Read } includes fc.read(at(trace, ti).handler)
+    or when { at(trace, ti).kind = Decide } includes fc.decide(at(trace, ti).handler)
+    update { ti = ti + 1 }
+  }
+
+  reachable TraceDone { ti = 3 }
+  scope Int = 0..3
 }
-
-behavior traceStep() {
-  guard { some at(trace, ti) }
-  when { at(trace, ti).kind = Read } includes fc.read(at(trace, ti).handler)
-  or when { at(trace, ti).kind = Decide } includes fc.decide(at(trace, ti).handler)
-  update { ti = ti + 1 }
-}
-
-reachable TraceDone { ti = 3 }
-scope Int = 0..3

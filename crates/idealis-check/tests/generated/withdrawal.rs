@@ -3,11 +3,12 @@
 use serde_json::{Map, Value};
 use std::collections::{BTreeMap, BTreeSet};
 
-pub const MODEL: &str = r####"model Withdrawal
-// Amount is an amount of money in integer units. Balance equal to the requested
-// amount is sufficient. InsufficientFunds is a completed business rejection.
-data Amount = { units: Int }
-enum WithdrawalResult = Idle | Pending | Withdrawn | InsufficientFunds
+pub const MODEL: &str = r####"model Withdrawal {
+  // Amount is an amount of money in integer units. Balance equal to the requested
+  // amount is sufficient. InsufficientFunds is a completed business rejection.
+  data Amount = { units: Int }
+  enum WithdrawalResult = Idle | Pending | Withdrawn | InsufficientFunds
+ 
 
 var balance: one Amount
 var beforeBalance: one Amount
@@ -39,7 +40,9 @@ invariant RejectionPreservesBalance { result = InsufficientFunds implies balance
 invariant SuccessDebitsAmount { result = Withdrawn implies balance.units + requested.units = beforeBalance.units }
 reachable CanWithdrawExactBalance { result = Withdrawn and balance.units = 0 }
 reachable CanReject { result = InsufficientFunds }
-scope Int = 0..4, steps = 6"####;
+scope Int = 0..4, steps = 6
+
+}"####;
 
 fn to_Int(x: &i64) -> Value {
     Value::from(*x)

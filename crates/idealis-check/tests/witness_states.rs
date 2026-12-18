@@ -38,30 +38,30 @@ fn run(args: &[&str]) -> Value {
     serde_json::from_slice(&output.stdout).unwrap()
 }
 
-const STEPS: &str = "model Steps
-enum Phase = Idle | Busy | Done
-var phase: one Phase
-var n: one Nat
-var log: set Phase
-init { phase = Idle, n = 0, no log }
-behavior start() {
-  guard { phase = Idle }
-  update {
-    phase = Busy
-    log = log + Idle
+const STEPS: &str = "model Steps {
+  enum Phase = Idle | Busy | Done
+  var phase: one Phase
+  var n: one Nat
+  var log: set Phase
+  init { phase = Idle, n = 0, no log }
+  behavior start() {
+    guard { phase = Idle }
+    update {
+      phase = Busy
+      log = log + Idle
+    }
   }
-}
-behavior work() {
-  guard { phase = Busy, n < 2 }
-  update { n = n + 1 }
-}
-behavior finish() {
-  guard { phase = Busy, n = 2 }
-  update { phase = Done }
-}
-reachable Finished { phase = Done }
-scope Int = 0..2
-";
+  behavior work() {
+    guard { phase = Busy, n < 2 }
+    update { n = n + 1 }
+  }
+  behavior finish() {
+    guard { phase = Busy, n = 2 }
+    update { phase = Done }
+  }
+  reachable Finished { phase = Done }
+  scope Int = 0..2
+}\n";
 
 /// The states and changes of `Steps`, written out by hand.
 #[test]
@@ -148,8 +148,8 @@ fn assert_consistent(trace: &Value) {
 fn a_lasso_lists_the_state_after_each_edge() {
     let path = temp(
         "wait",
-        "model WaitForever var ready: one Bool init { ready = false }
-         eventually Progress { ready } scope steps = 3",
+        "model WaitForever { var ready: one Bool init { ready = false }
+  eventually Progress { ready } scope steps = 3 }",
     );
     let result = run(&["witness", &path, "Progress", "--states"]);
     assert_eq!(result["trace"]["commands"], json!([null]));
@@ -192,11 +192,12 @@ fn the_last_state_may_leave_the_scope_or_break_a_declaration() {
     }
     let path = temp(
         "broken",
-        "model Broken
-         enum Item = A | B
-         var held: lone Item
-         init { no held }
-         behavior take(i: Item) { update { held = held + i } }",
+        "model Broken {
+  enum Item = A | B
+  var held: lone Item
+  init { no held }
+  behavior take(i: Item) { update { held = held + i } }
+}",
     );
     let result = run(&["witness", &path, "Declarations", "--states"]);
     assert_eq!(result["verdict"], "violated", "{result}");
@@ -241,19 +242,19 @@ fn witness_step_and_observation_pairs_take_the_option() {
 fn range_sorted_values_and_keys_replay() {
     let path = temp(
         "delta",
-        "model Steps
-derive top = 1
-sig Delta = -top..top
-var d: one Delta
-var seen: set Delta
-init { d = 0 and no seen }
-behavior up() { update { d = d + 1 } }
-behavior down() { guard { d > -top } update { d = d - 1 } }
-behavior mark(x: Delta) { guard { x < d } update { seen = union(seen, x) } }
-reachable Low { d = -1 }
-reachable Marked { some x: seen | x = -1 }
-scope Int = -2..2
-",
+        "model Steps {
+  derive top = 1
+  sig Delta = -top..top
+  var d: one Delta
+  var seen: set Delta
+  init { d = 0 and no seen }
+  behavior up() { update { d = d + 1 } }
+  behavior down() { guard { d > -top } update { d = d - 1 } }
+  behavior mark(x: Delta) { guard { x < d } update { seen = union(seen, x) } }
+  reachable Low { d = -1 }
+  reachable Marked { some x: seen | x = -1 }
+  scope Int = -2..2
+}\n",
     );
     let result = run(&["witness", &path, "Low", "--states"]);
     assert_eq!(result["trace"]["commands"], json!([{"kind": "down"}]));
@@ -269,22 +270,22 @@ scope Int = -2..2
 
     let path = temp(
         "billing",
-        "model Billing
-rel maxMonth: one Nat
-sig Month = 1..maxMonth
-rel amount: Month -> one Nat
-fact { all m: Month | m.amount = m }
-var now: one Month
-var pub: set Month
-var pm: Month -> lone Month
-init { now = 1, no pub, no pm }
-behavior publish(m: Month) { guard { m = now, m not in pub } update { pub = union(pub, m) } }
-behavior pay(k: Month) { guard { k in pub, no k.pm } update { pm = pm ++ k -> now } }
-behavior advance() { guard { now < maxMonth } update { now = now + 1 } }
-reachable AllPaid { all k: Month | some k.pm }
-config two { maxMonth = 2 }
-scope Int = 0..3, steps = 8
-",
+        "model Billing {
+  rel maxMonth: one Nat
+  sig Month = 1..maxMonth
+  rel amount: Month -> one Nat
+  fact { all m: Month | m.amount = m }
+  var now: one Month
+  var pub: set Month
+  var pm: Month -> lone Month
+  init { now = 1, no pub, no pm }
+  behavior publish(m: Month) { guard { m = now, m not in pub } update { pub = union(pub, m) } }
+  behavior pay(k: Month) { guard { k in pub, no k.pm } update { pm = pm ++ k -> now } }
+  behavior advance() { guard { now < maxMonth } update { now = now + 1 } }
+  reachable AllPaid { all k: Month | some k.pm }
+  config two { maxMonth = 2 }
+  scope Int = 0..3, steps = 8
+}\n",
     );
     let result = run(&["witness", &path, "AllPaid", "--config", "two", "--states"]);
     assert_eq!(result["trace"]["config"]["amount"], json!({"1": 1, "2": 2}));
@@ -301,14 +302,14 @@ scope Int = 0..3, steps = 8
 #[test]
 fn an_argument_outside_its_range_sort_is_not_replayed() {
     let model = idealis_model::parse(
-        "model Steps
-sig Delta = -1..1
-var d: one Delta
-var seen: set Delta
-init { d = 0 and no seen }
-behavior mark(x: Delta) { guard { x < d } update { seen = union(seen, x) } }
-scope Int = -2..2
-",
+        "model Steps {
+  sig Delta = -1..1
+  var d: one Delta
+  var seen: set Delta
+  init { d = 0 and no seen }
+  behavior mark(x: Delta) { guard { x < d } update { seen = union(seen, x) } }
+  scope Int = -2..2
+}\n",
     )
     .unwrap();
     let mut report = json!({"trace": {
@@ -325,16 +326,16 @@ scope Int = -2..2
 
     // A key outside the range a config pins.
     let model = idealis_model::parse(
-        "model Billing
-rel maxMonth: one Nat
-sig Month = 1..maxMonth
-rel amount: Month -> one Nat
-var now: one Month
-init { now = 1 }
-behavior advance() { guard { now < maxMonth } update { now = now + 1 } }
-config two { maxMonth = 2 }
-scope Int = 0..3
-",
+        "model Billing {
+  rel maxMonth: one Nat
+  sig Month = 1..maxMonth
+  rel amount: Month -> one Nat
+  var now: one Month
+  init { now = 1 }
+  behavior advance() { guard { now < maxMonth } update { now = now + 1 } }
+  config two { maxMonth = 2 }
+  scope Int = 0..3
+}\n",
     )
     .unwrap()
     .configured("two")

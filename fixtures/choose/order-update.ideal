@@ -1,18 +1,19 @@
 // The witness of GotW1 is generated before the step that chooses from the
 // empty idle fails (#320). Every checker checks a state when the search
 // generates it, so the witness counts; NoW2 has none and is an error.
-model OrderUpdate
-entity W { W1, W2 }
-var idle: set W
-var got: lone W
-init { idle = W1, no got }
-behavior take() {
-  guard { some idle }
-  update { idle = none }
+model OrderUpdate {
+  entity W { W1, W2 }
+  var idle: set W
+  var got: lone W
+  init { idle = W1, no got }
+  behavior take() {
+    guard { some idle }
+    update { idle = none }
+  }
+  behavior pick() {
+    guard { no got }
+    update { got = choose(x: idle) }
+  }
+  reachable GotW1 { got = W1 }
+  invariant NoW2 { got != W2 }
 }
-behavior pick() {
-  guard { no got }
-  update { got = choose(x: idle) }
-}
-reachable GotW1 { got = W1 }
-invariant NoW2 { got != W2 }
