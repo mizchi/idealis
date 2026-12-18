@@ -145,13 +145,16 @@ scope Account = 1, steps = 2"#,
 
 #[test]
 fn entity_is_an_alias_of_sig_including_range_sorts() {
-    let range = "model Months\nsig Month = 1..3\nvar now: one Month\ninit { now = 1 }\nscope Int = 0..3, steps = 2";
+    let range = "model Months\nsig Month = 1..3\nvar now: one Month\ninit { now = 1 }\ninvariant ThreeMonths { #Month = 3 }\nscope Int = 0..3, steps = 2";
     let sig = idealis_model::parse(range).unwrap();
     let entity = idealis_model::parse(&range.replace("sig Month", "entity Month")).unwrap();
+    let verdicts = idealis_model::reference::evaluate(&sig, 100);
+    assert_eq!(verdicts.len(), 1);
     assert_eq!(
-        idealis_model::reference::evaluate(&sig, 100),
-        idealis_model::reference::evaluate(&entity, 100)
+        verdicts[0].outcome,
+        idealis_model::reference::Outcome::Holds
     );
+    assert_eq!(verdicts, idealis_model::reference::evaluate(&entity, 100));
     // A range sort generates no binding to carry a description.
     let described = idealis_model::parse(&range.replace("sig Month", "sig Month \"月\""));
     assert!(
