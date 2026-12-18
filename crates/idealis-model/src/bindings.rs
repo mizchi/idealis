@@ -256,10 +256,22 @@ fn presented(model: &Model) -> std::borrow::Cow<'_, Model> {
     std::borrow::Cow::Owned(shown)
 }
 
+/// The `$defs` key of a sort's definition in the JSON Schema (#345). The
+/// schema's own definitions keep the keys `Config`, `State` and `Command`,
+/// so a sort of one of those names is defined as `__idealis_{name}`, and so
+/// is a sort whose name has that prefix, so that no two sorts share a key.
+/// The values keep the model's names.
+fn schema_key(sort: &str) -> std::borrow::Cow<'_, str> {
+    if matches!(sort, "Config" | "State" | "Command") || sort.starts_with("__idealis_") {
+        return format!("__idealis_{sort}").into();
+    }
+    sort.into()
+}
+
 /// JSON Schema (draft 2020-12) of `Config`, `State` and `Command`.
 pub fn json_schema(model: &Model) -> String {
     let model = &*presented(model);
-    let element = |sort: &str| format!("{{\"$ref\":\"#/$defs/{sort}\"}}");
+    let element = |sort: &str| format!("{{\"$ref\":\"#/$defs/{}\"}}", schema_key(sort));
     let held = |sort: &str, mult: Mult| match mult {
         Mult::Set => format!(
             "{{\"type\":\"array\",\"items\":{},\"uniqueItems\":true}}",
@@ -357,7 +369,7 @@ pub fn json_schema(model: &Model) -> String {
                     .collect(),
             ),
         };
-        defs.push((sort.to_owned(), schema));
+        defs.push((schema_key(sort).into_owned(), schema));
     }
     let part = |var: bool| {
         object(

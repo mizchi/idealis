@@ -196,9 +196,8 @@ fn a_sort_is_renamed_only_where_the_bindings_use_its_name() {
 }
 
 /// Sorts named like the config, the state and the command: their types are
-/// renamed and read and write the model's names. The conformance check
-/// reports the model invalid, never matched: the JSON Schema still gives the
-/// sort `State` and the state one definition.
+/// renamed and read and write the model's names. Their JSON Schema
+/// definitions are renamed too (#345), so the conformance check reads them.
 #[test]
 fn sorts_named_like_the_state_types_are_renamed() {
     let (code, generated, stderr) = generate("state-names.ideal");
@@ -230,14 +229,18 @@ fn sorts_named_like_the_state_types_are_renamed() {
             s: n::__idealis_State(0)
         })
     );
-    let report = n::conformance::<Held>(Budget::default());
-    assert_eq!(report.status, Status::Invalid, "{report:?}");
+    let report = n::conformance::<Held<false>>(Budget::default());
+    assert_eq!(report.status, Status::Matched, "{report:?}");
+    assert!(report.transitions > 0, "{report:?}");
+    let report = n::conformance::<Held<true>>(Budget::default());
+    assert_eq!(report.status, Status::Mismatch, "{report:?}");
 }
 
-/// The reference behavior of `state-names`.
-struct Held(n::State);
+/// The reference behavior of `state-names`, or, with `FAULTY`, an `order`
+/// that drops its size.
+struct Held<const FAULTY: bool>(n::State);
 
-impl n::Names for Held {
+impl<const FAULTY: bool> n::Names for Held<FAULTY> {
     fn new(_: &n::Config) -> Self {
         Self(n::State {
             held: Default::default(),
@@ -255,7 +258,12 @@ impl n::Names for Held {
     }
 
     fn order(&mut self, c: n::__idealis_Config) -> bool {
-        self.0.last = Some(n::__idealis_Command { size: c });
+        let size = if FAULTY {
+            n::__idealis_Config::Small
+        } else {
+            c
+        };
+        self.0.last = Some(n::__idealis_Command { size });
         true
     }
 }

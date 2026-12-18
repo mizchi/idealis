@@ -1,8 +1,9 @@
 // Sorts named like the config, the state and the command of the Rust
 // bindings (#342): their types are renamed, so the bindings compile, and
-// the atoms keep their names in JSON. The JSON Schema of the model still
-// gives the sort `State` and the state the same definition, so the
-// conformance check reports the model invalid.
+// the atoms keep their names in JSON. The JSON Schema defines the sorts as
+// `__idealis_State`, `__idealis_Config` and `__idealis_Command`, apart from
+// the state, the config and the command (#345), so the conformance check
+// reads the model's values.
 model Names {
   sig State
   enum Config = Small | Large
