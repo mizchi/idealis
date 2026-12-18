@@ -33,3 +33,8 @@
 - functionのintern検索findがWasm/nativeで残る。値の完全比較と一重保持を保ち、lookup/probeと値配列比較の費用を分ける。
 - 整数位置checkはfunctionで改善したが、短いdomainのchannels最大8ではleafのみの段階より遅い。domain幅別のlookup sweepで適用範囲を確認する。
 - Wasm scalarは今回counterで約8%、ringで約6%短縮した。以前の後退を全条件で解消したとの判定にはせず、operator評価に残る費用を調べる。
+
+0168（依存型の考え方で方針を扱う）で分けた次の経路:
+
+- 0106 の帰納法の VC を Lean に出し、z3 が `relative`・未確定と答えた義務や、強めた不変条件の証明を Lean のカーネルで閉じる。有限の `holds`、SMT の帰納的、Lean の証明済みを別の答えにし、整数の意味（`scope Int` と ℤ）を変換の契約に書く。スコープの外でだけ破れる故障（[Bank.lean](../formal/rmodel/Bank.lean) の上限4→5 と同じ形）で、有限検査との差を測る。
+- 0168 の結果を見て、TypeScript（ブランド型）と Go（非公開のフィールド）の証拠型、方針の名前ごとの証拠、値で添字付けた型（`FeeFor(amount)`）を別の計画にする。
