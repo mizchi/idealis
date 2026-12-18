@@ -4,7 +4,7 @@ use idealis_spec::{
 };
 
 const MODEL: &str = r#"
-model Library
+model Library {
 entity Copy "a copy"
 enum Member = Aki | Ren
 var borrower: Copy -> lone Member
@@ -23,6 +23,7 @@ invariant RenNeverBorrows { no borrower.Ren }
 reachable RenCanBorrow { some c: Copy | Ren in c.borrower }
 transition ReturnKeepsRecord on giveBack { unchanged(everBorrowed) }
 scope Copy = 2
+}
 "#;
 
 fn law(claim: &str, examples: &str) -> idealis_spec::Rule {

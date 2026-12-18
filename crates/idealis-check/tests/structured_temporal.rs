@@ -235,7 +235,7 @@ fn a_payment_can_carry_a_numeric_record_or_a_rejection_reason() {
 #[test]
 fn integer_boundaries_inside_a_sequence_keep_the_other_elements_fixed() {
     let model = idealis_model::parse(
-        "model SequenceInput
+        "model SequenceInput {
          sequence Values = Nat, max = 2
          var active: one Bool
          init { active = false }
@@ -243,7 +243,7 @@ fn integer_boundaries_inside_a_sequence_keep_the_other_elements_fixed() {
            guard { len(values) = 2 at(values, 1) = 1 }
            update { active = true }
          }
-         scope Int = 0..1, steps = 3",
+         scope Int = 0..1, steps = 3\n}",
     )
     .unwrap();
     let cases = idealis_check::conform::boundary_cases(&model, 1_000).unwrap();
@@ -266,7 +266,7 @@ fn integer_boundaries_inside_a_sequence_keep_the_other_elements_fixed() {
 #[test]
 fn a_list_of_record_literals_is_reachable_in_all_supported_checkers() {
     let model = idealis_model::parse(
-        "model NestedLiteral
+        "model NestedLiteral {
 enum Label = Outer | Inner
 enum Value = Original | Staged
 record Mark { label: Label, snapshot: Value }
@@ -282,7 +282,7 @@ behavior push() {
 reachable Found {
   marks = Marks[Mark { label: Outer, snapshot: Original }, Mark { label: Outer, snapshot: Staged }]
 }
-scope Int = 0..2, steps = 3",
+scope Int = 0..2, steps = 3\n}",
     )
     .unwrap();
     let result = idealis_check::check(&model, "Found", &Selection::All, Budget::default()).unwrap();

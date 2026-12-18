@@ -178,7 +178,7 @@ fn a_let_branch_is_reached_only_at_selected_uses_and_reported_once() {
         std::env::temp_dir().join(format!("rcheck-let-selected-{}.model", std::process::id()));
     std::fs::write(
         &path,
-        "model LetBranches
+        "model LetBranches {
 var first: one Bool
 var second: one Bool
 var guarded: one Bool
@@ -193,7 +193,7 @@ behavior choose(enabled: Bool, left: Bool) {
     if { not enabled and not left } then { second = value }
   }
 }
-scope steps = 2",
+scope steps = 2\n}",
     )
     .unwrap();
     let report = branches(&path, "choose", &[]);
@@ -236,14 +236,14 @@ fn partition_publish_reports_both_arms_once_with_replayable_paths() {
     let source = std::fs::read_to_string(&path).unwrap();
     let publish_line = source
         .lines()
-        .position(|line| line.starts_with("    if { Payments.captured"))
+        .position(|line| line.starts_with("      if { Payments.captured"))
         .unwrap()
         + 1;
     assert!(
         rows[0]["source"]
             .as_str()
             .unwrap()
-            .ends_with(&format!("partition-snapshot.ideal:{publish_line}:5"))
+            .ends_with(&format!("partition-snapshot.ideal:{publish_line}:7"))
     );
     for (arm, decision) in [("then", "Accepted"), ("else", "Rejected")] {
         let branch = &rows[0][arm];
@@ -271,7 +271,7 @@ fn nested_updates_respect_ancestors_and_include_implicit_else() {
     let path = std::env::temp_dir().join(format!("rcheck-branches-{}.model", std::process::id()));
     std::fs::write(
         &path,
-        r#"model Nested
+        r#"model Nested {
 var seen: one Bool
 init { not seen }
 behavior choose(enabled: Bool) {
@@ -283,6 +283,7 @@ behavior choose(enabled: Bool) {
   }
 }
 scope steps = 2
+}
 "#,
     )
     .unwrap();
@@ -306,7 +307,7 @@ fn linked_branches_point_to_original_update_groups_and_assigned_conditionals() {
     std::fs::create_dir_all(&directory).unwrap();
     std::fs::write(
         directory.join("contract.model"),
-        "model Linked\nscope steps = 3",
+        "model Linked {\nscope steps = 3\n}",
     )
     .unwrap();
     let source = "behavior @choose() { update { if { true } then { @flag = if { true } then true else false } } }";
@@ -379,7 +380,7 @@ fn the_branches_inside_an_assigned_conditional_follow_the_selected_arms() {
     ));
     std::fs::write(
         &path,
-        "model Assigned
+        "model Assigned {
 enum Item = A | B | C
 var picked: one Item
 var other: set Item
@@ -390,7 +391,7 @@ behavior choose(flag: Bool) {
     other = (if { flag } then A else B) + C
   }
 }
-scope steps = 2",
+scope steps = 2\n}",
     )
     .unwrap();
     let report = branches(&path, "choose", &[]);

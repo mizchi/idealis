@@ -1,14 +1,15 @@
 // Statement-level else if in update (#313). else-if-nested.ideal nests
 // each later if inside the else block before it.
-model ElseIf
-var n: one Nat
-init { n = 0 }
-behavior step() {
-  update {
-    if { n = 0 } then { n = 1 } else if { n = 1 } then { n = 2 } else { n = 0 }
+model ElseIf {
+  var n: one Nat
+  init { n = 0 }
+  behavior step() {
+    update {
+      if { n = 0 } then { n = 1 } else if { n = 1 } then { n = 2 } else { n = 0 }
+    }
   }
+  reachable Two { n = 2 }
+  invariant BelowThree { n < 3 }
+  invariant NeverTwo expect violated { n != 2 }
+  scope Int = 0..3
 }
-reachable Two { n = 2 }
-invariant BelowThree { n < 3 }
-invariant NeverTwo expect violated { n != 2 }
-scope Int = 0..3

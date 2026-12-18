@@ -1,47 +1,48 @@
 // A conditional on the right of a row assignment is an update branch.
-model Branch
-sig Worker
-var current: set Worker
-var snap: Worker -> set Worker
-init { no current, no snap }
-behavior publish(w: Worker) { update { current = current + w } }
-behavior read(w: Worker) {
-  update { snap[w] = if { some current } then current else w }
-}
-// Inside a conditional update, the arms of both conditionals are branches.
-behavior reset(w: Worker) {
-  update {
-    if { w in current } then { snap[w] = if { some w.snap } then none else w }
+model Branch {
+  sig Worker
+  var current: set Worker
+  var snap: Worker -> set Worker
+  init { no current, no snap }
+  behavior publish(w: Worker) { update { current = current + w } }
+  behavior read(w: Worker) {
+    update { snap[w] = if { some current } then current else w }
   }
-}
-// A conditional bound by `let`, in the update or the guard, is a branch at
-// the row assignment that uses it.
-behavior bind(w: Worker) {
-  update {
-    let v = if { some current } then current else w
-    snap[w] = v
+  // Inside a conditional update, the arms of both conditionals are branches.
+  behavior reset(w: Worker) {
+    update {
+      if { w in current } then { snap[w] = if { some w.snap } then none else w }
+    }
   }
-}
-behavior guarded(w: Worker) {
-  guard {
-    let v = if { w in current } then current else w
-    some v
+  // A conditional bound by `let`, in the update or the guard, is a branch at
+  // the row assignment that uses it.
+  behavior bind(w: Worker) {
+    update {
+      let v = if { some current } then current else w
+      snap[w] = v
+    }
   }
-  update { snap[w] = v }
-}
-// A conditional bound by `let` and used only as the key is a branch too.
-behavior keyed(w: Worker, x: Worker) {
-  update {
-    let k = if { w in current } then w else x
-    snap[k] = current
+  behavior guarded(w: Worker) {
+    guard {
+      let v = if { w in current } then current else w
+      some v
+    }
+    update { snap[w] = v }
   }
-}
-behavior keyedGuard(w: Worker, x: Worker) {
-  guard {
-    let k = if { w in current } then w else x
-    some k
+  // A conditional bound by `let` and used only as the key is a branch too.
+  behavior keyed(w: Worker, x: Worker) {
+    update {
+      let k = if { w in current } then w else x
+      snap[k] = current
+    }
   }
-  update { snap[k] = current }
+  behavior keyedGuard(w: Worker, x: Worker) {
+    guard {
+      let k = if { w in current } then w else x
+      some k
+    }
+    update { snap[k] = current }
+  }
+  reachable Read { some snap }
+  scope Worker = 2
 }
-reachable Read { some snap }
-scope Worker = 2

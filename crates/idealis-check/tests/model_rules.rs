@@ -30,7 +30,7 @@ const CLAIMED_RULE: &str = r#"  rule #ack.after-write {
   }
 "#;
 
-const MODEL: &str = "model Ack
+const MODEL: &str = "model Ack {
 enum Post = P1 | P2
 var acked: set Post
 var applied: set Post
@@ -45,7 +45,7 @@ invariant AckAfterWrite { acked in applied }
 invariant NothingAcked expect violated { no acked }
 RULE_CLOSE
 scope steps = 4
-";
+}\n";
 
 const EMBEDDED_OPEN: &str = r#"rule #ack.after-write {
   text = "Every acknowledged post has been applied."

@@ -100,7 +100,7 @@ reachable LatestPublished { LATEST }
 /// The model with `sig Month = 1..maxMonth` and one config per end.
 fn range_model(advance_guard: &str, advance: &str) -> String {
     format!(
-        "model Billing
+        "model Billing {{
 rel maxMonth: one Nat
 sig Month = 1..maxMonth
 fact {{ all m: Month | m.amount = m }}
@@ -108,7 +108,7 @@ init {{ now = 1, no pub, no pm }}
 {}config two {{ maxMonth = 2 }}
 config three {{ maxMonth = 3 }}
 scope Int = 0..3, steps = 8
-",
+}}\n",
         BODY.replace("ADVANCE_GUARD", advance_guard)
             .replace("ADVANCE", advance)
             .replace("LESS_EQUAL(k, k.pm)", "k <= k.pm")
@@ -124,7 +124,7 @@ fn enum_model(months: usize, advance_guard: &str, advance: &str) -> String {
         .map(|month| format!("M{month}.index = {month}"))
         .collect();
     format!(
-        "model Billing
+        "model Billing {{
 enum Month = {}
 rel index: Month -> one Nat
 fact {{ {} }}
@@ -133,7 +133,7 @@ fact {{ maxMonth = {months} }}
 fact {{ all m: Month | m.amount = m.index }}
 init {{ now = M1, no pub, no pm }}
 {}scope Int = 0..3, steps = 8
-",
+}}\n",
         members.join(" | "),
         pins.join(", "),
         BODY.replace("ADVANCE_GUARD", advance_guard)
@@ -281,7 +281,7 @@ fn answers(path: &Path, question: &str) -> Vec<String> {
 fn literal_and_derived_ends_bound_negative_integers() {
     let path = write(
         "delta",
-        "model Steps
+        "model Steps {
 derive top = 1
 sig Delta = -top..top
 var d: one Delta
@@ -294,7 +294,7 @@ reachable Low { d = -1 }
 reachable Marked { some x: seen | x = -1 }
 invariant Small { #Delta = 3 }
 scope Int = -2..2
-",
+}\n",
     );
     for (question, expected) in [
         ("Low", "reachable coverage={\"kind\":\"complete\"} depth=1"),
@@ -332,14 +332,14 @@ fn rprob_refuses_a_range_beyond_the_scope() {
     // `lo..hi` (#267); rprob stores integers as bits of the scope.
     let path = write(
         "wide",
-        "model Wide
+        "model Wide {
 sig Day = 1..5
 var d: one Day
 init { d = 1 }
 behavior next() { guard { d < 5 } update { d = d + 1 } }
 reachable Last { d = 5 }
 scope Int = 0..3
-",
+}\n",
     );
     let lines = answers(&path, "Last");
     for checker in ["reference", "explicit"] {
@@ -359,55 +359,55 @@ fn range_sorts_report_their_errors() {
     for (name, source, needle) in [
         (
             "unpinned",
-            "model M\nrel k: one Nat\nsig S = 1..k\nvar x: one S\ninit { x = 1 }\nscope Int = 0..3\n",
+            "model M {\nrel k: one Nat\nsig S = 1..k\nvar x: one S\ninit { x = 1 }\nscope Int = 0..3\n}\n",
             "3:1: Type: sig S = lo..hi: each end is fixed before any state: an integer literal, a rel that a fact or every config pins with rel = value, or +, - and * of these, directly or through a derive",
         ),
         (
             // `max` and `min` are not resolved for an end (#271 review).
             "max",
-            "model M\nderive top = max({2, 3})\nsig S = 1..top\nvar x: one S\ninit { x = 1 }\nscope Int = 0..3\n",
+            "model M {\nderive top = max({2, 3})\nsig S = 1..top\nvar x: one S\ninit { x = 1 }\nscope Int = 0..3\n}\n",
             "3:1: Type: sig S = lo..hi: each end is fixed before any state",
         ),
         (
             // A derive parameter is checked by type, as `Int` is for a `Nat`
             // parameter; only storage is checked against the range.
             "argument",
-            "model M\nsig S = 1..3\nderive gap(m: S, n: S) = n - m\nvar x: one S\ninit { x = 1 }\ninvariant G { gap(x, x + 1) = 1 }\nscope Int = 0..4\n",
+            "model M {\nsig S = 1..3\nderive gap(m: S, n: S) = n - m\nvar x: one S\ninit { x = 1 }\ninvariant G { gap(x, x + 1) = 1 }\nscope Int = 0..4\n}\n",
             "gap: argument 2 is Set[Int], but n is Set[S]; only storage checks an integer against S, so declare n: Int to pass any integer",
         ),
         (
             "config",
-            "model M\nrel k: one Nat\nsig S = 1..k\nvar x: one S\ninit { x = 1 }\nconfig a { k = 2 }\nconfig b { }\nscope Int = 0..3\n",
+            "model M {\nrel k: one Nat\nsig S = 1..k\nvar x: one S\ninit { x = 1 }\nconfig a { k = 2 }\nconfig b { }\nscope Int = 0..3\n}\n",
             "config b: sig S = lo..hi: each end",
         ),
         (
             "var",
-            "model M\nvar k: one Nat\nsig S = 1..k\ninit { k = 1 }\nscope Int = 0..3\n",
+            "model M {\nvar k: one Nat\nsig S = 1..k\ninit { k = 1 }\nscope Int = 0..3\n}\n",
             "cannot read the var k",
         ),
         (
             "shape",
-            "model M\nsig S = 3\nscope Int = 0..3\n",
+            "model M {\nsig S = 3\nscope Int = 0..3\n}\n",
             "sig S = lo..hi: a sort of integers is a range",
         ),
         (
             "field",
-            "model M\nsig S = 1..2\nrecord R { s: S }\nvar r: one R\nscope Int = 0..3\n",
+            "model M {\nsig S = 1..2\nrecord R { s: S }\nvar r: one R\nscope Int = 0..3\n}\n",
             "R: the range sort S is not a field, element or payload type",
         ),
         (
             "scope",
-            "model M\nsig S = 1..2\nvar x: one S\n",
+            "model M {\nsig S = 1..2\nvar x: one S\n}\n",
             "sig S = lo..hi needs a scope Int = lo..hi",
         ),
         (
             "large",
-            "model M\nsig S = 1..70000\nscope Int = 0..3\n",
+            "model M {\nsig S = 1..70000\nscope Int = 0..3\n}\n",
             "at most 65536 consecutive integers",
         ),
         (
             "bindings",
-            "model M\nsig S = 1..2\nvar x: one S\ninit { x = 1 }\nscope Int = 0..3\n",
+            "model M {\nsig S = 1..2\nvar x: one S\ninit { x = 1 }\nscope Int = 0..3\n}\n",
             "",
         ),
     ] {
@@ -463,7 +463,7 @@ fn a_universe_beyond_one_row_keeps_range_relations() {
         let path = write(
             &format!("sparse-{first}"),
             &format!(
-                "model K
+                "model K {{
 sig Month = {range}
 var link: Month -> lone Month
 var cur: one Month
@@ -473,7 +473,7 @@ behavior over(k: Month) {{ update {{ link = link ++ k -> (k + 1) }} }}
 behavior step() {{ update {{ cur = cur + 1 }} }}
 reachable Two {{ #link = 2 }}
 scope Int = 0..8
-"
+}}\n"
             ),
         );
         for (question, expected) in [("Two", "reachable"), ("Declarations", "violated")] {
@@ -513,14 +513,14 @@ fn an_integer_outside_the_range_breaks_the_declaration_in_every_column() {
             let path = write(
                 &format!("column-{name}-{}", &scope[3..]),
                 &format!(
-                    "model Column
+                    "model Column {{
 sig Month = 1..2
 {var}
 init {{ no pm }}
 behavior put(k: Nat) {{ guard {{ no pm }} update {{ {update} }} }}
 reachable Stored {{ some pm }}
 scope Int = {scope}, steps = 4
-"
+}}\n"
                 ),
             );
             for (question, expected) in [
@@ -550,13 +550,13 @@ scope Int = {scope}, steps = 4
 fn an_initial_value_outside_the_range_leaves_no_initial_state() {
     let path = write(
         "initial",
-        "model Initial
+        "model Initial {
 sig Month = 1..2
 var now: one Month
 init { now = 3 }
 reachable Start { now = 3 }
 scope Int = 0..3, steps = 2
-",
+}\n",
     );
     for question in ["Start", "Declarations"] {
         let lines = answers(&path, question);
@@ -599,14 +599,14 @@ fn validate_reads_range_sorted_values_and_keys() {
     }
     let delta = write(
         "validate-delta",
-        "model Steps
+        "model Steps {
 sig Delta = -1..1
 var d: one Delta
 var seen: set Delta
 init { d = 0 and no seen }
 behavior mark(x: Delta) { guard { x < d } update { seen = union(seen, x) } }
 scope Int = -2..2
-",
+}\n",
     );
     let (code, stdout, stderr) = validate(
         &delta,

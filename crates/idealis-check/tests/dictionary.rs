@@ -27,7 +27,7 @@ fn a_project_resolves_dictionary_terms_and_rejects_stale_bindings() {
         .to_string(),
     )
     .unwrap();
-    let source = r#"model Loan
+    let source = r#"model Loan {
 enum Member = Ren
 var active: set Member
 init { active = Member }
@@ -35,6 +35,7 @@ term "active-member" for active
 behavior close() { update { active = none } }
 reachable Closed { no active }
 scope steps = 2
+}
 "#;
     let command = |path: &Path, target: &str| {
         Command::new(env!("CARGO_BIN_EXE_idealis-check"))

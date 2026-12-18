@@ -47,7 +47,7 @@ fn delivery_revision_resolves_record_projections_again_after_ir_import() {
 #[test]
 fn a_selection_preserves_its_binding_and_prestate_through_ir() {
     let model = idealis_model::parse(
-        r#"model Selection
+        r#"model Selection {
 enum Item = Old | Boundary | Future
 rel generation: Item -> one Nat
 fact { generation = (Old -> 0) + (Boundary -> 1) + (Future -> 2) }
@@ -60,6 +60,7 @@ behavior prune() {
 
 reachable BoundaryAndFuture { kept = Boundary + Future }
 scope Int = 0..2, steps = 2
+}
 "#,
     )
     .unwrap();
@@ -86,13 +87,14 @@ scope Int = 0..2, steps = 2
 #[test]
 fn sat_reports_selection_as_unsupported_and_other_checkers_answer() {
     let model = idealis_model::parse(
-        r#"model SelectAtoms
+        r#"model SelectAtoms {
 enum Item = Left | Right
 var kept: set Item
 init { kept = Item }
 behavior prune() { update { kept = select(item: Item | item in kept and item != Left) } }
 reachable OnlyRight { kept = Right }
 scope steps = 2
+}
 "#,
     )
     .unwrap();
@@ -118,7 +120,7 @@ scope steps = 2
 #[test]
 fn integer_set_operations_round_trip_without_becoming_arithmetic() {
     let model = idealis_model::parse(
-        r#"model IntegerSet
+        r#"model IntegerSet {
 var values: some Int
 init { values = -2 }
 behavior replace() {
@@ -127,6 +129,7 @@ behavior replace() {
 }
 reachable Replacement { 1 in values and -2 not in values }
 scope Int = -2..1, steps = 2
+}
 "#,
     )
     .unwrap();
@@ -166,7 +169,7 @@ fn checkout_round_trips_fields_shared_by_different_record_types() {
 
 #[test]
 fn a_transition_local_keeps_its_binding_phase_when_joined_with_after_state() {
-    let prefix = "model Captured
+    let prefix = "model Captured {
 enum Ticket = First | Second
 enum Reader = Active
 var pending: one Ticket
@@ -176,7 +179,7 @@ behavior claim(reader: Reader) {
   update { pending = Second claimed = claimed + (pending -> reader) }
 }
 transition ClaimsPrevious on claim {";
-    let suffix = "} scope steps = 3";
+    let suffix = "} scope steps = 3 }";
     let with_local = "let ticket = before(pending) reader in ticket.after(claimed)";
     let inline = "reader in before(pending).after(claimed)";
     let scoped = idealis_model::parse(&format!("{prefix} {with_local} {suffix}")).unwrap();
@@ -265,7 +268,7 @@ fn equivalence_checks_both_directions_of_the_delivery_conflict() {
 
 #[test]
 fn removing_keys_preserves_a_row_with_the_same_value_and_ignores_missing_keys() {
-    let source = r#"model RemoveKeys
+    let source = r#"model RemoveKeys {
 enum Key = Old | Keep | Missing
 enum Item = Shared | Extra
 var rows: Key -> set Item
@@ -273,6 +276,7 @@ init { rows = (Old -> (Shared + Extra)) + (Keep -> Shared) }
 behavior prune() { update { rows = withoutKeys(rows, Old + Missing) } }
 reachable Kept { rows = (Keep -> Shared) }
 scope steps = 2
+}
 "#;
     let model = idealis_model::parse(source).unwrap();
     round_trip("remove keys", &model);
@@ -308,9 +312,9 @@ scope steps = 2
 
 #[test]
 fn update_bindings_expand_to_the_same_ir_as_direct_assignments() {
-    let prefix = "model Local var number: one Nat var receipt: one Nat
+    let prefix = "model Local { var number: one Nat var receipt: one Nat
                   init { number = 0 receipt = 0 } behavior write() { guard { number = 0 } update {";
-    let suffix = "} } reachable Written { number = 1 receipt = 1 } scope Int = 0..1, steps = 2";
+    let suffix = "} } reachable Written { number = 1 receipt = 1 } scope Int = 0..1, steps = 2 }";
     let scoped = idealis_model::parse(&format!(
         "{prefix} let next = number + 1 number = next receipt = next {suffix}"
     ))
@@ -350,7 +354,7 @@ fn entity_definitions_survive_ir_and_cannot_name_an_unknown_sort() {
 
 #[test]
 fn localized_glossary_is_the_same_from_ideal_source_and_ir() {
-    let source = r#"model Ledger
+    let source = r#"model Ledger {
 entity Account description = {
   default: "Account",
   ja: """残高を持つ口座。
@@ -359,6 +363,7 @@ entity Account description = {
 }
 entity Currency description = { en: "Currency" }
 scope Account = 1, Currency = 1, steps = 2
+}
 "#;
     let model = idealis_model::parse(source).unwrap();
     round_trip("localized glossary", &model);
@@ -544,13 +549,13 @@ fn linked_models_round_trip() {
 
 #[test]
 fn cli_withholds_verdicts_when_an_adapter_omits_a_transition() {
-    let source = "model Gate
+    let source = "model Gate {
         enum Flag = Off | On
         var x: one Flag
         init { x = Off }
         behavior open() { update { x = On } }
         invariant Closed { x = Off }
-        scope steps = 3";
+        scope steps = 3\n}";
     let mut ir = idealis_check::ir::to_ir(&idealis_model::parse(source).unwrap()).unwrap();
     ir.actions.clear();
     ir.omitted.push(idealis_check::ir::Omitted {
@@ -597,12 +602,10 @@ fn the_adoption_self_model_uses_the_existing_transition_ir() {
 
 #[test]
 fn fifo_tail_round_trips_through_the_ir() {
-    let source = concat!(
-        include_str!("../../../examples/model-patterns/fifo/messages.ideal"),
-        "\n",
-        include_str!("../../../examples/model-patterns/fifo/mailbox.ideal"),
-    );
-    let model = idealis_model::parse(source).unwrap();
+    let project = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../../examples/model-patterns/fifo/model.project.json");
+    let source = idealis_check::project::load_source(project.to_str().unwrap()).unwrap();
+    let model = idealis_model::parse(&source).unwrap();
     let ir = idealis_check::ir::to_ir(&model).unwrap();
     let encoded = serde_json::to_string(&ir).unwrap();
     assert!(encoded.contains("\"op\":\"tail\""));
@@ -738,7 +741,7 @@ fn transitive_closure_round_trips_with_its_binary_result() {
 
 #[test]
 fn named_derivations_expand_into_the_same_ir_with_phase_and_guard_reads() {
-    let inline = "model Derived enum Item = A | B
+    let inline = "model Derived { enum Item = A | B
 rel available: set Item fact { available = Item }
 var processed: set Item init { no processed }
 behavior add(item: Item) {
@@ -749,7 +752,7 @@ transition RemovesOne on add {
   after(available - processed) = before(available - processed) - item
 }
 reachable Done { no (available - processed) }
-scope steps = 3";
+scope steps = 3 }";
     let named = inline
         .replace(
             "fact { available = Item }",
@@ -786,7 +789,7 @@ fn count_of_a_binary_relation_round_trips_through_the_existing_count_node() {
 
 #[test]
 fn intersections_narrow_both_columns_when_the_operand_sorts_are_contained() {
-    let source = "model Narrow
+    let source = "model Narrow {
         enum Legacy = Original | Secondary
         enum Current = Replacement
         type Registration = Legacy + Current
@@ -796,7 +799,7 @@ fn intersections_narrow_both_columns_when_the_operand_sorts_are_contained() {
         init { no kept }
         behavior retain() { update { kept = delivered & (Legacy -> Legacy) } }
         reachable Exported { kept = Original -> Secondary }
-        scope steps = 2";
+        scope steps = 2\n}";
     let model = idealis_model::parse(source).unwrap();
     round_trip("narrowed intersection", &model);
     let report = idealis_check::check(
@@ -818,7 +821,7 @@ fn intersections_narrow_both_columns_when_the_operand_sorts_are_contained() {
 
 #[test]
 fn graph_paths_preserve_the_destination_sort_when_it_excludes_the_origin() {
-    let source = "model Positioned
+    let source = "model Positioned {
         enum Origin = Zero
         enum Entry = One | Two | Three
         type Position = Origin + Entry
@@ -832,7 +835,7 @@ fn graph_paths_preserve_the_destination_sort_when_it_excludes_the_origin() {
         }
         reachable EntryOnly { reached = Entry Zero.paths = Entry One.paths = Two + Three }
         reachable IncludesOrigin { reachableFrom(Zero, next) = Position }
-        scope steps = 3";
+        scope steps = 3\n}";
     let model = idealis_model::parse(source).unwrap();
     round_trip("typed endpoints", &model);
     let report = idealis_check::check(
@@ -862,7 +865,7 @@ fn graph_paths_preserve_the_destination_sort_when_it_excludes_the_origin() {
 
 #[test]
 fn a_boolean_condition_lowers_to_the_same_ir_as_an_explicit_value_choice() {
-    let source = "model Gate
+    let source = "model Gate {
 enum Mode = Old | New
 var mode: one Mode
 var bool: one Bool
@@ -872,7 +875,7 @@ behavior enter() { update { mode = New } }
 behavior mark() { update { bool = enabled } }
 invariant SetOnlyInNew { bool implies mode = New }
 reachable CanSet { bool }
-scope steps = 4";
+scope steps = 4\n}";
     let expanded = source.replace(
         "bool { mode = New, not bool }",
         "if { mode = New, not bool } then true else false",
@@ -899,13 +902,13 @@ scope steps = 4";
 #[test]
 fn a_record_named_bool_keeps_its_literal_syntax() {
     let model = idealis_model::parse(
-        "model Record
+        "model Record {
 record bool { value: Bool }
 var flag: one bool
 init { flag = bool { value: false } }
 behavior mark() { update { flag = bool { value: true } } }
 reachable CanSet { flag.value }
-scope steps = 3",
+scope steps = 3\n}",
     )
     .unwrap();
     round_trip("record named bool", &model);
@@ -915,12 +918,12 @@ scope steps = 3",
 fn finite_integer_quantifiers_respect_the_declared_domain_in_both_checkers() {
     use idealis_check::{Budget, Coverage, Selection, Verdict};
 
-    let source = "model Indices
+    let source = "model Indices {
 invariant NatIsNonnegative { all i: Nat | i >= 0 }
 invariant NegativeBelongsToInt { some i: Int | i < 0 }
 invariant AllNatIndicesExist { all i: Nat | i < 2 }
 invariant NoNegativeNat { some i: Nat | i < 0 }
-scope Int = -2..2, steps = 2";
+scope Int = -2..2, steps = 2\n}";
     let model = idealis_model::parse(source).unwrap();
     round_trip("finite integer quantifiers", &model);
     for (question, expected) in [
@@ -940,8 +943,8 @@ scope Int = -2..2, steps = 2";
     }
 
     for source in [
-        "model MissingScope invariant Checked { some i: Int | i = 0 }",
-        "model EmptyNat invariant Checked { some i: Nat | i = 0 } scope Int = -2..-1",
+        "model MissingScope { invariant Checked { some i: Int | i = 0 } }",
+        "model EmptyNat { invariant Checked { some i: Nat | i = 0 } scope Int = -2..-1 }",
     ] {
         assert!(
             idealis_model::parse(source)
@@ -956,7 +959,7 @@ scope Int = -2..2, steps = 2";
 fn expanded_bindings_keep_their_own_selection_and_quantifier_variables() {
     use idealis_check::{Budget, Selection, Verdict};
 
-    let source = "model Choice
+    let source = "model Choice {
 enum Item = A | B
 var chosen: lone Item
 derive _rmodel_bound_0 = B
@@ -976,7 +979,7 @@ behavior choose(item: Item) {
 }
 invariant PicksOnlyB { chosen in B }
 reachable CanPick { chosen = B }
-scope steps = 3";
+scope steps = 3\n}";
     let manual = source
         .replace(
             "select(item: Item | item = A)",
@@ -1018,10 +1021,10 @@ scope steps = 3";
         );
     }
 
-    let explicit_shadow = "model M
+    let explicit_shadow = "model M {
 enum Item = A | B
 derive bad = select(item: Item | some item: Item | item = B)
-scope steps = 3";
+scope steps = 3\n}";
     assert!(
         idealis_model::parse(explicit_shadow)
             .unwrap_err()

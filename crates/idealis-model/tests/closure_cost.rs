@@ -11,7 +11,7 @@
 fn levels(nodes: usize) -> idealis_model::Model {
     let names: Vec<String> = (1..=nodes).map(|node| format!("N{node}")).collect();
     idealis_model::parse(&format!(
-        "model Levels
+        "model Levels {{
          enum Node = {}
          var r: Node -> lone Node
          init {{ r = (N1 -> N2) + (N2 -> N3) }}
@@ -20,7 +20,7 @@ fn levels(nodes: usize) -> idealis_model::Model {
          }}
          invariant Reach {{ reachableFrom(N1, r) in N1 + N2 + N3 + N4 }}
          invariant Closure {{ N1.closure(r) in N2 + N3 + N4 }}
-         invariant Plain {{ N1.r in N2 + N3 + N4 }}",
+         invariant Plain {{ N1.r in N2 + N3 + N4 }}\n}}",
         names.join(" | ")
     ))
     .unwrap()

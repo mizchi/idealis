@@ -2,13 +2,18 @@ use idealis_model::reference::{Machine, Next, Outcome, evaluate};
 
 const SOURCE: &str = include_str!("../../../spec/models/rmodel-behavior.model");
 const SWAP: &str = "behavior swap() {
-  guard { left = Off right = On }
-  update { left = right right = left }
-}";
+    guard { left = Off right = On }
+    update { left = right right = left }
+  }";
 
 fn source(declaration: &str) -> String {
     assert_eq!(SOURCE.matches(SWAP).count(), 1);
     SOURCE.replacen(SWAP, declaration, 1)
+}
+
+fn with(source: &str, declarations: &str) -> String {
+    let body = source.trim_end().strip_suffix('}').expect("a braced model");
+    format!("{body}\n{declarations}\n}}\n")
 }
 
 #[test]
@@ -96,7 +101,7 @@ fn unchanged_expands_to_equality_of_the_same_expression_in_both_states() {
             Outcome::Violated { depth: 2 },
         ),
     ] {
-        let source = format!("{source}\n{suffix}");
+        let source = with(source, suffix);
         let original = idealis_model::parse(&source).unwrap();
         let candidate =
             idealis_model::parse(&source.replace(written, "unchanged(payload(status, Shipped))"))
@@ -129,14 +134,14 @@ fn unchanged_expands_to_equality_of_the_same_expression_in_both_states() {
 
 #[test]
 fn unchanged_preserves_names_and_requires_a_transition_with_an_unphased_expression() {
-    let source = "model KeepSet
+    let source = "model KeepSet {
         enum Member = A | B
         var members: set Member
         var unchanged: one Bool
         init { members = A unchanged }
         behavior visit() { update { unchanged = false } }
         transition Stable { unchanged(members) }
-        scope steps = 2";
+        scope steps = 2\n}";
     let model = idealis_model::parse(source).unwrap();
     let stable = evaluate(&model, 100)
         .into_iter()
@@ -153,19 +158,19 @@ fn unchanged_preserves_names_and_requires_a_transition_with_an_unphased_expressi
             idealis_model::ErrorKind::Type
         );
     }
-    let constructor = "model UseConstructor
+    let constructor = "model UseConstructor {
         enum Member = A
         variant Result = unchanged(Member)
         var value: one Result
         init { value = unchanged(A) }
         invariant Same { unchanged(A) = value }
-        scope steps = 2";
+        scope steps = 2\n}";
     assert!(idealis_model::parse(constructor).is_ok());
 }
 
 #[test]
 fn nested_conditions_select_values_in_the_selected_state() {
-    let source = "model Choice
+    let source = "model Choice {
       enum Item = A | B
       var selected: lone Item
       init { selected = none }
@@ -177,7 +182,7 @@ fn nested_conditions_select_values_in_the_selected_state() {
         after(if { some selected } then selected else B) = A
       }
       reachable Selected { selected = A }
-      scope steps = 3";
+      scope steps = 3\n}";
     let model = idealis_model::parse(source).unwrap();
     let verdicts = evaluate(&model, 100);
     assert_eq!(verdicts[0].outcome, Outcome::Reachable { depth: 1 });
@@ -198,7 +203,7 @@ fn nested_conditions_select_values_in_the_selected_state() {
 
 #[test]
 fn a_conditional_checks_types_and_evaluates_the_chosen_branch() {
-    let source = "model Choice
+    let source = "model Choice {
       var value: one Nat
       var if: one Bool
       init { value = 0 if { true } }
@@ -207,7 +212,7 @@ fn a_conditional_checks_types_and_evaluates_the_chosen_branch() {
         update { value = if { if } then 1 else 2 }
       }
       reachable Chosen { value = 1 }
-      scope Int = 0..1, steps = 2";
+      scope Int = 0..1, steps = 2\n}";
     let check = |text: &str| {
         let model = idealis_model::parse(text).unwrap();
         idealis_model::reference::analyze(&model, 1_000)
@@ -233,7 +238,7 @@ fn a_conditional_checks_types_and_evaluates_the_chosen_branch() {
 #[test]
 fn alloy_counts_in_conditional_updates_fit_the_model_scope() {
     let model = idealis_model::parse(
-        "model LargeConditionalCount
+        "model LargeConditionalCount {
 sig A
 sig B
 type Item = A + B
@@ -242,7 +247,7 @@ var flag: one Flag
 init { flag = Off }
 behavior choose() { update { flag = if { #Item > 7 } then On else Off } }
 reachable Chosen { flag = On }
-scope A = 4, B = 4, steps = 2",
+scope A = 4, B = 4, steps = 2\n}",
     )
     .unwrap();
     assert!(idealis_model::to_alloy(&model).contains("5 Int"));
@@ -296,15 +301,13 @@ fn relationship_override_replaces_only_the_domain_of_the_patch() {
     assert_eq!(answers[0].outcome, Outcome::Holds);
     assert_eq!(answers[1].outcome, Outcome::Holds);
     assert_eq!(answers[2].outcome, Outcome::Reachable { depth: 1 });
-    assert!(idealis_model::parse("model Invalid enum Tab = Left invariant OnlyPairs { Left ++ Left = Left } scope steps = 2").is_err());
+    assert!(idealis_model::parse("model Invalid { enum Tab = Left invariant OnlyPairs { Left ++ Left = Left } scope steps = 2 }").is_err());
 }
 
 #[test]
 fn a_parenthesized_value_can_start_a_post_state_comparison() {
-    let model = idealis_model::parse(&format!(
-        "{SOURCE}\ntransition Parens {{ (left)' = after(left) }}"
-    ))
-    .unwrap();
+    let model =
+        idealis_model::parse(&with(SOURCE, "transition Parens { (left)' = after(left) }")).unwrap();
     assert_eq!(
         evaluate(&model, 100)
             .into_iter()
@@ -323,9 +326,10 @@ fn a_comma_separates_a_parenthesized_condition_from_the_previous_name() {
             (right = Off or left = On),
         }
     "#;
-    let separated = idealis_model::parse(&format!("{SOURCE}{suffix}")).unwrap();
-    let explicit = idealis_model::parse(&format!(
-        "{SOURCE} invariant Grouped {{ left in Value and (right = Off or left = On) }}"
+    let separated = idealis_model::parse(&with(SOURCE, suffix)).unwrap();
+    let explicit = idealis_model::parse(&with(
+        SOURCE,
+        "invariant Grouped { left in Value and (right = Off or left = On) }",
     ))
     .unwrap();
     let verdicts = evaluate(&separated, 100);
@@ -340,7 +344,8 @@ fn a_comma_separates_a_parenthesized_condition_from_the_previous_name() {
     );
     for invalid in ["left in Value,, right = On", ", left in Value"] {
         assert!(
-            idealis_model::parse(&format!("{SOURCE} invariant Invalid {{ {invalid} }}")).is_err()
+            idealis_model::parse(&with(SOURCE, &format!("invariant Invalid {{ {invalid} }}")))
+                .is_err()
         );
     }
 }
@@ -348,7 +353,7 @@ fn a_comma_separates_a_parenthesized_condition_from_the_previous_name() {
 #[test]
 fn conditional_update_groups_read_the_prestate_and_preserve_skipped_fields() {
     let source = r#"
-        model Grouped
+        model Grouped {
         enum Lamp = Off | On
         var left: one Lamp
         var right: one Lamp
@@ -368,7 +373,7 @@ fn conditional_update_groups_read_the_prestate_and_preserve_skipped_fields() {
         reachable Swapped { left = On right = Off done }
         reachable Reset { left = Off right = Off done }
         scope steps = 3
-    "#;
+}"#;
     let grouped = idealis_model::parse(source).unwrap();
     let expanded = idealis_model::parse(
         &source
@@ -437,7 +442,7 @@ fn expansion_of_conditional_updates_stays_within_the_node_budget() {
 #[test]
 fn presence_guards_make_optional_integers_available_only_where_proven() {
     let source = "
-        model OptionalPosition
+        model OptionalPosition {
         enum Request = Old | New
         var captured: Request -> lone Nat
         var cursor: one Nat
@@ -454,7 +459,7 @@ fn presence_guards_make_optional_integers_available_only_where_proven() {
         }
         reachable Applied { cursor = 2 }
         scope Int = 0..3, steps = 4
-    ";
+    \n}";
     let model = idealis_model::parse(source).unwrap();
     assert_eq!(
         evaluate(&model, 1000)[0].outcome,
@@ -494,7 +499,7 @@ fn presence_guards_make_optional_integers_available_only_where_proven() {
 #[test]
 fn a_presence_guard_can_protect_a_sequence_lookup() {
     let source = "
-        model OptionalHead
+        model OptionalHead {
         enum Entry = A
         sequence Queue = Entry, max = 2
         var pending: one Queue
@@ -510,7 +515,7 @@ fn a_presence_guard_can_protect_a_sequence_lookup() {
         }
         reachable Processed { processed = Queue[A] }
         scope Int = 0..2, steps = 4
-    ";
+    \n}";
     let model = idealis_model::parse(source).unwrap();
     assert_eq!(
         evaluate(&model, 1000)[0].outcome,
@@ -523,7 +528,7 @@ fn a_presence_guard_can_protect_a_sequence_lookup() {
 #[test]
 fn reachable_from_includes_roots_and_only_nodes_on_their_paths() {
     use idealis_model::reference::{self, Outcome};
-    let source = "model Closure
+    let source = "model Closure {
 enum Node = Root | Near | Far | Other
 var links: Node -> lone Node
 init { links = (Root -> Near) + (Near -> Far) + (Far -> Near) }
@@ -535,7 +540,7 @@ reachable NewNode { Other in reachableFrom(Root, links) }
 transition ChangeUsesBothGraphs on connect {
   (Other not in before(reachableFrom(Root, links))) implies Other in after(reachableFrom(Root, links))
 }
-scope steps = 4";
+scope steps = 4\n}";
     let model = idealis_model::parse(source).unwrap();
     let report = reference::analyze(&model, 10_000);
     assert_eq!(report.scope, Outcome::Holds);
@@ -570,18 +575,18 @@ fn closure_requires_comparable_atom_sorts_and_preserves_variant_tags() {
         "closure(0 -> 0)",
     ] {
         let source = format!(
-            "model Invalid enum Node = A enum Other = N
-             invariant Invalid {{ no {expression} }} scope Int = 0..1, steps = 2"
+            "model Invalid {{ enum Node = A enum Other = N
+             invariant Invalid {{ no {expression} }} scope Int = 0..1, steps = 2 }}"
         );
         let error = idealis_model::parse(&source).unwrap_err();
         assert!(error.message.contains("closure needs"), "{error}");
     }
-    let source = "model Existing enum Node = A variant Event = closure(Node)
+    let source = "model Existing { enum Node = A variant Event = closure(Node)
                   var event: one Event init { event = closure(A) }
-                  invariant StillAConstructor { is(event, closure) } scope steps = 2";
+                  invariant StillAConstructor { is(event, closure) } scope steps = 2 }";
     assert!(idealis_model::parse(source).is_ok());
-    let source = "model Invalid record Node { value: Bool }
-                  invariant Invalid { no closure(Node { value: true } -> Node { value: true }) } scope steps = 2";
+    let source = "model Invalid { record Node { value: Bool }
+                  invariant Invalid { no closure(Node { value: true } -> Node { value: true }) } scope steps = 2 }";
     assert!(
         idealis_model::parse(source)
             .unwrap_err()
@@ -592,7 +597,7 @@ fn closure_requires_comparable_atom_sorts_and_preserves_variant_tags() {
 
 #[test]
 fn model_derivations_obey_name_and_phase_rules() {
-    let prefix = "model Bad enum Item = A var seen: set Item init { no seen }";
+    let prefix = "model Bad { enum Item = A var seen: set Item init { no seen }";
     let cases = [
         ("derive derived = derived", "unknown name derived"),
         (
@@ -620,19 +625,19 @@ fn model_derivations_obey_name_and_phase_rules() {
     ];
     for (definition, expected) in cases {
         let error =
-            idealis_model::parse(&format!("{prefix} {definition} scope steps = 2")).unwrap_err();
+            idealis_model::parse(&format!("{prefix} {definition} scope steps = 2 }}")).unwrap_err();
         assert!(error.message.contains(expected), "{definition}: {error}");
     }
 }
 
 #[test]
 fn derived_expression_expansion_cannot_exceed_tree_limits() {
-    let mut source = "model Deep enum Item = A derive d0 = Item".to_owned();
+    let mut source = "model Deep { enum Item = A derive d0 = Item".to_owned();
     for index in 1..=20 {
         let previous = index - 1;
         source.push_str(&format!(" derive d{index} = d{previous} + d{previous}"));
     }
-    source.push_str(" scope steps = 2");
+    source.push_str(" scope steps = 2 }");
     let error = idealis_model::parse(&source).unwrap_err();
     assert!(error.message.contains("size limit"), "{error}");
 }
@@ -641,12 +646,12 @@ fn derived_expression_expansion_cannot_exceed_tree_limits() {
 fn value_arm_expectations_are_limited_to_direct_conditional_assignments() {
     let model = |value: &str| {
         format!(
-            "model Assigned
+            "model Assigned {{
              enum Choice = expect | Other
              var picked: set Choice
              init {{ no picked }}
              behavior choose() {{ update {{ picked = {value} }} }}
-             scope steps = 2"
+             scope steps = 2\n}}"
         )
     };
     let plain = "if { false } then expect else Other";
@@ -669,7 +674,7 @@ fn value_arm_expectations_are_limited_to_direct_conditional_assignments() {
 #[test]
 fn an_else_if_chain_takes_the_first_branch_whose_condition_holds() {
     let source = r#"
-        model Chain
+        model Chain {
         enum Level = Low | Mid | High
         enum Phase = P0 | P1 | P2 | P3
         var level: one Level
@@ -686,7 +691,7 @@ fn an_else_if_chain_takes_the_first_branch_whose_condition_holds() {
         reachable LowThird { level = Low phase = P3 }
         invariant Order { phase = P1 implies level = Mid }
         scope steps = 4
-    "#;
+}"#;
     let chained = idealis_model::parse(source).unwrap();
     let nested = idealis_model::parse(&source.replace(
         "else if { phase = P1 } then { level = High phase = P2 } else { level = Low phase = P3 }",

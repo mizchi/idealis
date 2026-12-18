@@ -3,27 +3,28 @@
 // cannot be replayed: the replay stops before the trace ends. TLC reports
 // such a state as a deadlock; `deadlock TraceStuck unless { ti = 2 }` asks
 // the same question in every config.
-model TraceReplay
-enum Handler = A | B
-rel first: one Handler
-rel second: one Handler
-var reads: set Handler
-var ti: one Nat
-init { no reads, ti = 0 }
+model TraceReplay {
+  enum Handler = A | B
+  rel first: one Handler
+  rel second: one Handler
+  var reads: set Handler
+  var ti: one Nat
+  init { no reads, ti = 0 }
 
-behavior read(h: Handler) {
-  guard { h not in reads, ti < 2, ti = 0 implies h = first, ti = 1 implies h = second }
-  update {
-    reads = reads + h
-    ti = ti + 1
+  behavior read(h: Handler) {
+    guard { h not in reads, ti < 2, ti = 0 implies h = first, ti = 1 implies h = second }
+    update {
+      reads = reads + h
+      ti = ti + 1
+    }
   }
+
+  reachable TraceDone { ti = 2 }
+  deadlock TraceStuck unless { ti = 2 }
+  // Without `unless`, the end of every trace is a deadlock too.
+  deadlock Halts expect violated
+
+  config replays { first = A, second = B, scope Int = 0..3 }
+  config repeats { first = A, second = A, scope Int = 0..3 } expect { TraceDone unreachable, TraceStuck violated }
+  config reversed { first = B, second = A, scope Int = 0..3 }
 }
-
-reachable TraceDone { ti = 2 }
-deadlock TraceStuck unless { ti = 2 }
-// Without `unless`, the end of every trace is a deadlock too.
-deadlock Halts expect violated
-
-config replays { first = A, second = B, scope Int = 0..3 }
-config repeats { first = A, second = A, scope Int = 0..3 } expect { TraceDone unreachable, TraceStuck violated }
-config reversed { first = B, second = A, scope Int = 0..3 }

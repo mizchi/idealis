@@ -71,7 +71,7 @@ fn check_barrier(baseline: &str) {
 #[test]
 fn later_configurations_can_shorten_an_already_found_path() {
     let model = idealis_model::parse(
-        "model Configured
+        "model Configured {
          enum Mode = Longer | Shorter
          enum Level = Start | Middle | End
          rel mode: one Mode
@@ -83,7 +83,7 @@ fn later_configurations_can_shorten_an_already_found_path() {
          }
          behavior finish() { guard { level = Middle } update { level = End } }
          reachable Reached { level = End }
-         scope steps = 3",
+         scope steps = 3\n}",
     )
     .unwrap();
     let partial = rprob::witness(&model, "Reached", 7).unwrap();
@@ -107,13 +107,13 @@ fn later_configurations_can_shorten_an_already_found_path() {
 #[test]
 fn declaration_witness_keeps_all_assignments_from_the_invalid_step() {
     let model = idealis_model::parse(
-        "model Broken
+        "model Broken {
          enum Entry = A
          var required: one Entry
          var toggled: one Bool
          init { required = A not toggled }
          behavior breakState() { update { required = none toggled = true } }
-         scope steps = 2",
+         scope steps = 2\n}",
     )
     .unwrap();
     let result = rprob::witness(&model, idealis_model::DECLARATIONS, 100).unwrap();
@@ -127,7 +127,7 @@ fn declaration_witness_keeps_all_assignments_from_the_invalid_step() {
 #[test]
 fn a_single_word_toggle_keeps_the_selected_atom() {
     let model = idealis_model::parse(
-        "model Members
+        "model Members {
          enum Item = A | B
          var picked: set Item
          init { no picked }
@@ -136,7 +136,7 @@ fn a_single_word_toggle_keeps_the_selected_atom() {
            update { picked = picked + item }
          }
          reachable Found { B in picked }
-         scope steps = 2",
+         scope steps = 2\n}",
     )
     .unwrap();
     let fast = rprob::Compiled::new(&model).unwrap().analyze(100);

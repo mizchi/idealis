@@ -13,7 +13,7 @@ fn counter(int: &str, steps: Option<usize>, extra: &str) -> idealis_model::Model
         None => format!("scope Int = {int}"),
     };
     let source = format!(
-        "model counter\n\
+        "model counter {{\n\
          var n: one Nat\n\
          init {{ n = 0 }}\n\
          behavior inc() {{ update {{ n = n + 1 }} }}\n\
@@ -23,7 +23,7 @@ fn counter(int: &str, steps: Option<usize>, extra: &str) -> idealis_model::Model
          reachable Two {{ n = 2 }}\n\
          transition Grows {{ after(n) = before(n) + 1 }}\n\
          {extra}\n\
-         {scope}\n"
+         {scope}\n}}\n"
     );
     idealis_model::parse(&source).unwrap_or_else(|error| panic!("{error}\n{source}"))
 }
@@ -122,13 +122,13 @@ fn a_witness_beyond_the_bound_is_still_reported() {
 
 #[test]
 fn a_search_that_finishes_before_the_bound_stays_complete() {
-    let source = "model counter\n\
+    let source = "model counter {\n\
                   var n: one Nat\n\
                   init { n = 0 }\n\
                   behavior inc() { guard { n < 2 } update { n = n + 1 } }\n\
                   invariant Small { n <= 2 }\n\
                   reachable Five { n = 5 }\n\
-                  scope Int = 0..5, steps = 2\n";
+                  scope Int = 0..5, steps = 2\n}\n";
     let model = idealis_model::parse(source).unwrap();
     for checker in FINITE {
         for (question, expected) in [("Small", Verdict::Holds), ("Five", Verdict::Unreachable)] {
@@ -201,7 +201,7 @@ fn a_temporal_property_gets_no_bounded_answer() {
 fn marking(steps: usize) -> idealis_model::Model {
     // `mark` breaks `lone` at depth 3, once n reaches 2.
     let source = format!(
-        "model marking\n\
+        "model marking {{\n\
          enum Item = I1\n\
          enum Label = Red | Blue\n\
          var n: one Nat\n\
@@ -210,7 +210,7 @@ fn marking(steps: usize) -> idealis_model::Model {
          behavior inc() {{ guard {{ n < 5 }} update {{ n = n + 1 }} }}\n\
          behavior mark() {{ guard {{ n >= 2 }} update {{ tag = tag + I1 -> Red }} }}\n\
          invariant NonNeg {{ n >= 0 }}\n\
-         scope Int = 0..5, steps = {steps}\n"
+         scope Int = 0..5, steps = {steps}\n}}\n"
     );
     idealis_model::parse(&source).unwrap_or_else(|error| panic!("{error}\n{source}"))
 }

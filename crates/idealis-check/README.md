@@ -254,7 +254,8 @@ a model with configs.
 ### Check every model of a file
 
 A file can hold several `model` blocks, as an external specification can hold
-several modules. Each model runs from its `model NAME` line to the next one.
+several modules. Each model is written `model NAME { … }`, its declarations
+inside the braces; nothing follows a model's closing brace but the next model.
 The declarations before the first `model` are types (`enum`, `sig`, `record`,
 …) that every model of the file shares; a model sees only its own
 declarations and the shared types.

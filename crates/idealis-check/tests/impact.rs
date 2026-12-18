@@ -135,7 +135,7 @@ fn derived_reads_and_fairness_links_point_to_their_source() {
     std::fs::write(
         &model,
         r#"
-model Relay
+model Relay {
 enum Bit = Off | On
 var source: one Bit
 var output: one Bit
@@ -145,6 +145,7 @@ behavior emit() { update { output = signal } }
 behavior clear() { update { source = Off } }
 eventually Delivered with { weak emit } { output = On }
 scope steps = 4
+}
 "#,
     )
     .unwrap();
@@ -169,10 +170,10 @@ fn a_deadlock_property_depends_on_every_action_that_uses_the_state() {
     let model = directory.join("model.ideal");
     std::fs::write(
         &model,
-        "model Root\nvar served: one Nat\nvar open: one Bool\ninit { served = 0, open }\n\
+        "model Root {\nvar served: one Nat\nvar open: one Bool\ninit { served = 0, open }\n\
          behavior serve() { guard { open, served < 1 } update { served = served + 1 } }\n\
          behavior close() { guard { open } update { open = false } }\n\
-         deadlock Stops unless { served = 1 }\nscope Int = 0..2\n",
+         deadlock Stops unless { served = 1 }\nscope Int = 0..2\n}\n",
     )
     .unwrap();
     let output = impact(&[model.to_str().unwrap(), "open"]);

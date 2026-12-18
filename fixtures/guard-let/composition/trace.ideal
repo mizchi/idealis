@@ -1,29 +1,30 @@
 // Trace replay through an instance with guard bindings (issue #282): the
 // instance's behaviors and traceStep each name a value in their guards.
-model GuardLetComposition
-import { Cap, Handler } from "./cap.ideal"
+model GuardLetComposition {
+  import { Cap, Handler } from "./cap.ideal"
 
-instance fc = Cap steps none
+  instance fc = Cap steps none
 
-enum Kind = Read | Decide
-record Event { kind: Kind, handler: Handler }
-sequence Trace = Event, max = 3
-var trace: one Trace
-var ti: one Nat
-init {
-  trace = Trace[Event { kind: Read, handler: A }, Event { kind: Decide, handler: A }, Event { kind: Read, handler: B }]
-  ti = 1
-}
-
-behavior traceStep() {
-  guard {
-    let e = at(trace, ti - 1)
-    some e
+  enum Kind = Read | Decide
+  record Event { kind: Kind, handler: Handler }
+  sequence Trace = Event, max = 3
+  var trace: one Trace
+  var ti: one Nat
+  init {
+    trace = Trace[Event { kind: Read, handler: A }, Event { kind: Decide, handler: A }, Event { kind: Read, handler: B }]
+    ti = 1
   }
-  when { e.kind = Read } includes fc.read(e.handler)
-  or when { e.kind = Decide } includes fc.decide(e.handler)
-  update { ti = ti + 1 }
-}
 
-reachable TraceDone { ti = 4 }
-scope Int = 0..4
+  behavior traceStep() {
+    guard {
+      let e = at(trace, ti - 1)
+      some e
+    }
+    when { e.kind = Read } includes fc.read(e.handler)
+    or when { e.kind = Decide } includes fc.decide(e.handler)
+    update { ti = ti + 1 }
+  }
+
+  reachable TraceDone { ti = 4 }
+  scope Int = 0..4
+}

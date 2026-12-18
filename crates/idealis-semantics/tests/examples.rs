@@ -6,7 +6,7 @@ use idealis_semantics::reference::{
 use std::collections::BTreeMap;
 
 const LIBRARY: &str = r#"
-model Library
+model Library {
 entity Copy "a copy"
 enum Member = Aki | Ren
 
@@ -34,6 +34,7 @@ reachable RenCanBorrow { some c: Copy | Ren in c.borrower }
 transition ReturnKeepsRecord on giveBack { unchanged(everBorrowed) }
 
 scope Copy = 2
+}
 "#;
 
 fn model() -> idealis_syntax::Model {
@@ -309,7 +310,7 @@ fn an_atom_is_resolved_within_the_sort_it_must_belong_to() {
     // The entity atom of A and the enum member A0 display alike.
     let model = idealis_syntax::parse(
         r#"
-model Clash
+model Clash {
 entity A "an entity"
 enum E = A0 | Other
 var selected: set A
@@ -319,6 +320,7 @@ behavior pick(a: A) { update { selected = selected + a } }
 invariant NothingSelected { no selected }
 invariant NothingChosen { no chosen }
 scope A = 1
+}
 "#,
     )
     .expect("model with clashing display names");
@@ -336,13 +338,13 @@ scope A = 1
 #[test]
 fn a_choose_from_an_empty_set_gives_no_truth() {
     let model = idealis_syntax::parse(
-        "model Pick\n\
+        "model Pick {\n\
          sig W { Wz, Wa }\n\
          var idle: set W\n\
          init { idle = W }\n\
          behavior take(w: W) {\n  guard { w in idle }\n  update { idle = idle - w }\n}\n\
          invariant FirstIsWz { choose(x: idle) = Wz }\n\
-         invariant Small { lone idle }\n",
+         invariant Small { lone idle }\n}\n",
     )
     .expect("model");
     let empty = values(&[("idle", &[])]);

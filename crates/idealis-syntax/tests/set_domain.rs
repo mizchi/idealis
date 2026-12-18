@@ -3,7 +3,7 @@
 //! the set, and the checked behavior is the one with the whole sort and the
 //! guard `d in -k..k` as its last condition, plus the domain itself.
 
-const BASE: &str = "model Domain
+const BASE: &str = "model Domain {
 enum Status = Draft | Open | Closed
 sig Job
 rel k: one Nat
@@ -15,7 +15,7 @@ init { u = 0, status = Draft, queue = Job }
 fact { k = 1 }
 DECLARATIONS
 scope Job = 2, Int = -1..3
-";
+}\n";
 
 fn model(declarations: &str) -> String {
     BASE.replace("DECLARATIONS", declarations)
@@ -145,11 +145,11 @@ fn a_domain_of_no_known_sort_or_of_pairs_is_an_error() {
 
 #[test]
 fn an_integer_domain_needs_the_integer_scope() {
-    let source = "model NoScope
+    let source = "model NoScope {
 var u: one Int
 init { u = 0 }
 behavior step(d: 0..2) { update { u = d } }
-";
+}\n";
     let Err(diagnostic) = idealis_syntax::parse_diagnostic(source) else {
         panic!(
             "accepted:
@@ -178,14 +178,14 @@ eventually Done(j: Open + Closed) { no queue }",
 fn a_field_label_in_a_domain_is_no_parameter_read() {
     let source = |behavior: &str| {
         format!(
-            "model Field
+            "model Field {{
 enum Status = Draft | Open
 record Slot {{ value: Status }}
 var r: one Slot
 var status: one Status
 init {{ r = Slot {{ value: Open }}, status = Draft }}
 {behavior}
-"
+}}\n"
         )
     };
     for (with_domain, guarded) in [

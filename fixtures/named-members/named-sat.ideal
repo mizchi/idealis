@@ -1,29 +1,30 @@
 // Named members of a scoped sig (#276) without records, which SAT does not
 // lower: SAT must tell the named atoms from the unnamed one.
-model Readers
-sig Handler { H1, H2 }
-var read: set Handler
-var first: lone Handler
-init { no read, no first }
+model Readers {
+  sig Handler { H1, H2 }
+  var read: set Handler
+  var first: lone Handler
+  init { no read, no first }
 
-behavior readFirst(h: Handler) {
-  guard { h not in read, no first }
-  update {
-    read = read + h
-    first = h
+  behavior readFirst(h: Handler) {
+    guard { h not in read, no first }
+    update {
+      read = read + h
+      first = h
+    }
   }
-}
-behavior readLater(h: Handler) {
-  guard { h not in read, some first }
-  update { read = read + h }
-}
+  behavior readLater(h: Handler) {
+    guard { h not in read, some first }
+    update { read = read + h }
+  }
 
-reachable H1First { first = H1 }
-reachable H2First { first = H2 }
-reachable UnnamedFirst { some first - (H1 + H2) }
-reachable AllRead { read = Handler }
-invariant NamedFirst { first in H1 + H2 }
-invariant AtMostTwo { #read <= 2 }
+  reachable H1First { first = H1 }
+  reachable H2First { first = H2 }
+  reachable UnnamedFirst { some first - (H1 + H2) }
+  reachable AllRead { read = Handler }
+  invariant NamedFirst { first in H1 + H2 }
+  invariant AtMostTwo { #read <= 2 }
 
-config two { scope Handler = 2 } expect { UnnamedFirst unreachable }
-config three { scope Handler = 3 } expect { NamedFirst violated, AtMostTwo violated }
+  config two { scope Handler = 2 } expect { UnnamedFirst unreachable }
+  config three { scope Handler = 3 } expect { NamedFirst violated, AtMostTwo violated }
+}

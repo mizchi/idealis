@@ -3,7 +3,7 @@ use std::process::{Command, Output};
 use std::sync::atomic::{AtomicUsize, Ordering};
 
 const MODEL: &str = "
-model Gate
+model Gate {
 enum Position = Open | Closed
 var position: one Position
 init { position = Closed }
@@ -15,7 +15,7 @@ behavior unlock() {
 behavior enter() { guard { position = Open } }
 behavior jam() { guard { position = Open position = Closed } }
 scope steps = 3
-";
+}\n";
 
 fn invoke(source: &str, extension: &str, args: &[&str]) -> Output {
     static NEXT: AtomicUsize = AtomicUsize::new(0);
@@ -108,13 +108,13 @@ fn empty_models_and_partial_search_do_not_claim_dead_code() {
 #[test]
 fn scope_exits_leave_unseen_actions_unknown() {
     let source = "
-model Counter
+model Counter {
 var count: one Int
 init { count = 0 }
 behavior advance() { guard { count = 0 } update { count = 1 } }
 behavior later() { guard { count = 1 } }
 scope Int = 0..0, steps = 3
-";
+}\n";
     assert_eq!(
         run(source, &[]),
         (
@@ -148,13 +148,13 @@ scope Int = 0..0, steps = 3
 #[test]
 fn scope_exit_and_exhaustion_are_both_reported() {
     let source = "
-model Counter
+model Counter {
 var count: one Int
 init { count = 0 }
 behavior escape() { guard { count = 0 } update { count = 2 } }
 behavior advance() { guard { count = 0 } update { count = 1 } }
 scope Int = 0..1, steps = 3
-";
+}\n";
     let (status, report) = run(source, &["--max-states", "3"]);
     assert_eq!(status, Some(3));
     assert_eq!(
@@ -169,7 +169,7 @@ scope Int = 0..1, steps = 3
 #[test]
 fn an_unsupported_candidate_domain_names_the_relation() {
     let (status, report) = run(
-        "model Wide sig A var links: A -> set A behavior wait() {} scope A = 5, steps = 2",
+        "model Wide { sig A var links: A -> set A behavior wait() {} scope A = 5, steps = 2 }",
         &[],
     );
     assert_eq!(status, Some(3));
@@ -200,7 +200,7 @@ fn complete_ir_agrees_and_omitted_actions_are_rejected() {
 #[test]
 fn selected_action_reports_reachability_of_each_argument_binding() {
     let source = "
-model Dispatch
+model Dispatch {
 enum Worker = Left | Right
 enum Task = Work | Cleanup
 var done: set Worker
@@ -210,7 +210,7 @@ behavior handle(worker: Worker, task: Task) {
   update { done = done + worker }
 }
 scope steps = 3
-";
+}\n";
     let (status, result) = run(source, &["--instances", "handle"]);
     assert_eq!(status, Some(1));
     assert_eq!(result["coverage"], "complete");
@@ -285,8 +285,7 @@ fn checkout_preserves_structured_argument_values() {
 
 #[test]
 fn setup_failures_do_not_claim_that_instances_are_dead() {
-    let unsupported =
-        "model Wide sig A var links: A -> set A behavior visit(item: A) {} scope A = 5, steps = 2";
+    let unsupported = "model Wide { sig A var links: A -> set A behavior visit(item: A) {} scope A = 5, steps = 2 }";
     let (status, result) = run(unsupported, &["--instances", "visit"]);
     assert_eq!(status, Some(3));
     assert_eq!(
@@ -297,7 +296,7 @@ fn setup_failures_do_not_claim_that_instances_are_dead() {
     assert_eq!(instances.len(), 5);
     assert!(instances.iter().all(|entry| entry["status"] == "unknown"));
 
-    let wide = "model Wide sig A behavior mix(a: A, b: A, c: A, d: A, e: A, f: A) {} scope A = 5, steps = 2";
+    let wide = "model Wide { sig A behavior mix(a: A, b: A, c: A, d: A, e: A, f: A) {} scope A = 5, steps = 2 }";
     let output = invoke(wide, "model", &["--instances", "mix"]);
     assert_eq!(output.status.code(), Some(2));
     assert!(output.stdout.is_empty());
@@ -306,7 +305,7 @@ fn setup_failures_do_not_claim_that_instances_are_dead() {
 
 #[test]
 fn a_parameter_named_kind_is_distinct_from_the_action_name() {
-    let source = "model KindParam enum A = Item behavior choose(kind: A) {} scope steps = 2";
+    let source = "model KindParam { enum A = Item behavior choose(kind: A) {} scope steps = 2 }";
     let (status, report) = run(source, &["--instances", "choose"]);
     assert_eq!(status, Some(0));
     assert_eq!(
@@ -344,7 +343,7 @@ fn fixed_initial_values_leave_budget_to_check_the_edit_retry() {
 #[test]
 fn coverage_keeps_all_configurations_allowed_by_a_disjunctive_fact() {
     let source = "
-model Configured
+model Configured {
 enum Choice = First | Second | Third
 rel allowed: one Choice
 var observed: lone Choice
@@ -355,7 +354,7 @@ behavior pick(choice: Choice) {
   update { observed = choice }
 }
 scope steps = 2
-";
+}\n";
     let (status, result) = run(source, &["--instances", "pick"]);
     assert_eq!(status, Some(1));
     assert_eq!(result["coverage"], "complete");

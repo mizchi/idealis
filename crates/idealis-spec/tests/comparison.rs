@@ -124,10 +124,11 @@ fn empty_and_unsupported_are_distinct_from_agreement() {
     let spec = idealis_spec::from_json(SPEC).unwrap();
     let shipment = idealis_spec::clause_report(&spec, root, "SHIPMENT-TRACKING", 100_000).unwrap();
     let mut plan = ComparisonPlan::pin("candidate", &shipment, 100_000).unwrap();
-    let mut source = std::fs::read_to_string(root.join(&plan.model)).unwrap();
+    let model = std::fs::read_to_string(root.join(&plan.model)).unwrap();
     // Keep the shipment checks and add an unused domain beyond the bitset limit.
     let members = (0..65).map(|n| format!("Spill{n}")).collect::<Vec<_>>();
-    source.push_str(&format!("\nenum Unused = {}\n", members.join(" | ")));
+    let body = model.trim_end().strip_suffix('}').expect("a braced model");
+    let source = format!("{body}\nenum Unused = {}\n}}\n", members.join(" | "));
     plan.source_sha256 = format!("{:x}", Sha256::digest(&source));
     let reference = run_checker(&plan, Checker::Reference, &source, |model, budget| {
         Ok(idealis_model::reference::analyze(model, budget))
@@ -146,7 +147,7 @@ fn empty_and_unsupported_are_distinct_from_agreement() {
         SemanticComparison::Incomplete
     );
 
-    let source = MODEL.replace("current = First\n  no adopted", "false\n  no adopted");
+    let source = MODEL.replace("current = First\n    no adopted", "false\n    no adopted");
     assert_ne!(source, MODEL);
     let mut plan = ComparisonPlan::pin(
         "empty-fixture",

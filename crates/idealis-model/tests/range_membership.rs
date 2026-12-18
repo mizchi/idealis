@@ -2,7 +2,7 @@
 
 fn guard_of(guard: &str, derive: &str) -> String {
     let model = idealis_model::parse(&format!(
-        "model P
+        "model P {{
 rel k: one Nat
 var x: one Int
 {derive}
@@ -14,7 +14,7 @@ behavior step(d: Int) {{
 }}
 invariant Bound {{ x <= 33 }}
 scope Int = -1..33
-"
+}}\n"
     ))
     .unwrap();
     let (source, _) = idealis_model::to_tla(&model, "Bound").unwrap();

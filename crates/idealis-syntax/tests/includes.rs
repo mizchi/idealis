@@ -2,7 +2,7 @@
 //! model is the one with a's guard and update written into b, and a is no
 //! longer a step of its own.
 
-const BASE: &str = "model Includes
+const BASE: &str = "model Includes {
 enum Handler = A | B
 enum Mode = On | Off
 var reads: set Handler
@@ -26,7 +26,7 @@ behavior switch(m: Mode) {
 INCLUDING
 invariant Bounded { count <= 2 }
 scope Int = 0..3
-";
+}\n";
 
 fn model(including: &str) -> String {
     BASE.replace("INCLUDING", including)
@@ -277,13 +277,13 @@ fn a_name_bound_in_the_included_behavior_cannot_be_a_parameter() {
 // included parameter, so the argument must be substituted there too.
 #[test]
 fn an_include_substitutes_its_argument_into_a_binder_domain() {
-    let head = "model Domains
+    let head = "model Domains {
 enum Handler = A | B
 var reads: set Handler
 var picked: set Handler
 init { no reads, no picked }
 ";
-    let tail = "scope Int = 0..2\n";
+    let tail = "scope Int = 0..2\n}\n";
     let including = format!(
         "{head}behavior probe(h: Handler) {{
   guard {{ all x: {{h}} | x not in reads }}
@@ -620,9 +620,12 @@ fn a_source_that_ends_inside_an_include_list_is_a_diagnostic() {
         "behavior t() { when { mode = On } includes",
         "behavior t() { when { mode = On } includes read(A),",
     ] {
+        // The behavior's own brace closes before the model's, so the
+        // parser meets the end of the list, not of the model.
+        let closing = if tail.contains('{') { "\n}" } else { "" };
         let source = BASE.replace(
             "INCLUDING\ninvariant Bounded { count <= 2 }\nscope Int = 0..3\n",
-            tail,
+            &format!("{tail}{closing}\n"),
         );
         let message = match idealis_syntax::parse_diagnostic(&source) {
             Ok(_) => panic!("accepted:\n{source}"),

@@ -127,7 +127,7 @@ fn parse_error(name: &str, source: &str) -> String {
     stderr
 }
 
-const COUNTER: &str = "model Counter
+const COUNTER: &str = "model Counter {
 rel k: one Nat
 var x: one Int
 fact { k = 2 }
@@ -139,7 +139,7 @@ invariant Bounded { BOUNDED }
 reachable Low { LOW }
 invariant Excludes expect violated { EXCLUDES }
 scope Int = -3..3, steps = 6
-";
+}\n";
 
 fn counter(down: &str, ty: &str, bounded: &str, low: &str, excludes: &str) -> String {
     COUNTER
@@ -177,7 +177,7 @@ fn ranges_and_unary_minus_match_comparisons_and_subtraction() {
     );
 }
 
-const SET: &str = "model Picks
+const SET: &str = "model Picks {
 var picked: set Nat
 var top: one Nat
 init { no picked and top = 0 }
@@ -188,7 +188,7 @@ reachable Three { top = 3 }
 reachable Count { #SELECT = 3 }
 reachable Sum { SUM = 6 }
 scope Int = 0..3, steps = 4
-";
+}\n";
 
 fn set(take: &str, select: &str, sum: &str) -> String {
     SET.replace("TAKE", take)
@@ -224,7 +224,7 @@ fn max_min_select_and_sum_over_ranges_match_quantified_guards() {
 fn ranges_are_sets_of_integers() {
     let path = write(
         "sets",
-        "model Sets
+        "model Sets {
 var n: one Nat
 var s: set Int
 init { n = 0 and s = 1..2 }
@@ -239,7 +239,7 @@ invariant Extremes { some s implies (max(s) = 3 or min(s) = 1) }
 invariant MinOfRange { min(n..3) = n and max(n..3) = 3 }
 invariant EmptyExtremes { no max(3..1) and no min(none & s) }
 scope Int = -1..3, steps = 4
-",
+}\n",
     );
     let report = report(&path);
     for (question, expected) in [
@@ -267,14 +267,14 @@ scope Int = -1..3, steps = 4
 fn a_range_beyond_the_scope_is_not_truncated_where_it_is_a_set() {
     let source = |questions: &str| {
         format!(
-            "model Beyond
+            "model Beyond {{
 rel k: one Nat
 var x: one Nat
 fact {{ k = 2 }}
 init {{ x = 0 }}
 {questions}
 scope Int = 0..3
-"
+}}\n"
         )
     };
     // rprob refuses a whole model when one question needs a refused range.
@@ -323,13 +323,13 @@ scope Int = 0..3
 fn a_range_stored_beyond_the_scope_leaves_the_scope() {
     let path = write(
         "stored-beyond",
-        "model Stored
+        "model Stored {
 var s: set Int
 init { no s }
 behavior fill() { update { s = 0..4 } }
 invariant Small { #s <= 5 }
 scope Int = 0..3
-",
+}\n",
     );
     let report = report(&path);
     let answers = entry(&report, "Small")["answers"]
@@ -350,7 +350,7 @@ scope Int = 0..3
 fn max_and_min_need_a_nonempty_set_to_be_one_integer() {
     let model = |top: &str| {
         format!(
-            "model M
+            "model M {{
 var s: set Nat
 var top: one Nat
 init {{ no s and top = 0 }}
@@ -358,7 +358,7 @@ behavior add(n: Nat) {{ update {{ s = union(s, n) }} }}
 behavior take() {{ update {{ top = {top} }} }}
 reachable Top {{ top = 3 }}
 scope Int = 0..3, steps = 2
-"
+}}\n"
         )
     };
     for unguarded in ["max(s) + 0", "1 + min(s)", "max(union(s, s)) + 0"] {
@@ -406,13 +406,13 @@ fn ranges_and_extremes_report_type_errors() {
         let message = parse_error(
             name,
             &format!(
-                "model E
+                "model E {{
 enum Color = Red | Blue
 var s: set Nat
 init {{ no s }}
 invariant Bad {{ {body} }}
 scope Int = 0..3
-"
+}}\n"
             ),
         );
         assert!(message.contains(needle), "{name}: {message}");
@@ -423,7 +423,7 @@ scope Int = 0..3
 fn ranges_and_extremes_survive_the_ir() {
     let path = write(
         "ir",
-        "model Ir
+        "model Ir {
 rel k: one Nat
 var s: set Int
 var top: one Int
@@ -434,7 +434,7 @@ invariant InRange { all d: s | d in -k..k }
 reachable Four { top = 4 }
 reachable Negative expect unreachable { top = -(k + 1) }
 scope Int = -3..4
-",
+}\n",
     );
     let (code, ir, stderr) = run(&["generate", path.to_str().unwrap(), "ir"]);
     assert_eq!(code, Some(0), "{stderr}");
@@ -464,13 +464,13 @@ fn select_and_quantifiers_over_nat_both_range_over_the_scope() {
         let path = write(
             "nat",
             &format!(
-                "model N
+                "model N {{
 var x: one Nat
 init {{ x = 0 }}
 reachable FourNaturals expect {expected} {{ #select(n: Nat | n >= 0) = 4 }}
 reachable FourByQuantifier expect {expected} {{ some n: Nat | n = 3 }}
 scope Int = {scope}
-"
+}}\n"
             ),
         );
         let report = report(&path);
@@ -493,21 +493,21 @@ fn rprob_answers_membership_in_a_range_beyond_the_scope_like_comparisons() {
     for (name, range, comparisons, question, expected) in [
         (
             "sum-of-pins",
-            "model R
+            "model R {
 rel k: one Nat
 var x: one Nat
 init { x = 0 }
 behavior bump() { guard { x < 2 } update { x = x + 1 } }
 invariant Bound { COND }
 config c { k = 1, scope Int = 0..3 }
-",
+}\n",
             ("x in 0..k + k", "x >= 0 and x <= k + k"),
             "Bound",
             "holds",
         ),
         (
             "delta",
-            "model R
+            "model R {
 rel k: one Nat
 var x: one Int
 init { x = 0 }
@@ -515,35 +515,35 @@ behavior step(d: Int) { guard { COND, x + d >= -1, x + d <= 2 } update { x = x +
 invariant Bound { x <= 2 }
 reachable Low { x = -1 }
 config c { k = 1, scope Int = -1..2 }
-",
+}\n",
             ("d in -k..k", "d >= -k and d <= k"),
             "Low",
             "reachable",
         ),
         (
             "count",
-            "model R
+            "model R {
 enum Run = R1 | R2 | R3
 var at: Run -> one Nat
 init { all r: Run | r.at >= 1 and r.at <= 3 }
 behavior noop() { update { at = at } }
 invariant TypeOK { all r: Run | COND }
 config c { scope Int = 0..3 }
-",
+}\n",
             ("r.at in 1..#Run", "r.at >= 1 and r.at <= #Run"),
             "TypeOK",
             "holds",
         ),
         (
             "not-in",
-            "model R
+            "model R {
 rel k: one Nat
 var x: one Int
 init { x = 0 }
 behavior step(d: Int) { update { x = d } }
 reachable Outside { COND }
 config c { k = 2, scope Int = -1..2 }
-",
+}\n",
             ("x not in 0..k - 1", "x < 0 or x > k - 1"),
             "Outside",
             "reachable",
@@ -584,14 +584,14 @@ fn rprob_bounds_a_range_by_pinned_constants() {
     // reaches -2, outside the scope, so a quantifier over it is refused.
     let path = write(
         "pinned-domain",
-        "model P
+        "model P {
 rel k: one Nat
 var x: one Nat
 init { x = 0 }
 invariant Inside { all d: 0..k | d <= k }
 reachable Count { #(1..k) = 2 }
 config c { k = 2, scope Int = 0..3 }
-",
+}\n",
     );
     let answers = report(&path);
     for (question, expected) in [("Inside", "holds"), ("Count", "reachable")] {
@@ -605,11 +605,11 @@ config c { k = 2, scope Int = 0..3 }
     }
     let outside = report(&write(
         "pinned-outside",
-        "model P
+        "model P {
 rel k: one Nat
 invariant Outside expect violated { all d: -k..k | d >= 0 }
 config c { k = 2, scope Int = 0..3 }
-",
+}\n",
     ));
     assert_eq!(
         verdict(&outside, "Outside", "rprob"),
@@ -621,7 +621,7 @@ config c { k = 2, scope Int = 0..3 }
 fn max_and_min_of_a_union_with_one_value_are_one_integer() {
     let path = write(
         "min-literal",
-        "model T
+        "model T {
 rel a: one Nat
 rel b: one Nat
 var x: one Nat
@@ -636,7 +636,7 @@ invariant I { x <= 3 }
 reachable Two { x = 2 }
 reachable Three { x = 3 }
 config c { a = 2, b = 3, scope Int = 0..4 }
-",
+}\n",
     );
     let report = report(&path);
     for (question, expected) in [("I", "holds"), ("Two", "reachable"), ("Three", "reachable")] {
@@ -656,7 +656,7 @@ config c { a = 2, b = 3, scope Int = 0..4 }
 fn max_and_min_of_a_literal_of_integers_match_nested_ifs() {
     let source = |value: &str, bound: &str| {
         format!(
-            "model R
+            "model R {{
 rel k: one Nat
 var x: one Nat
 var y: one Nat
@@ -666,7 +666,7 @@ behavior pick(d: Nat) {{ guard {{ d in 0..{bound} }} update {{ y = d }} }}
 invariant Bound {{ x <= 2 and y <= 2 }}
 reachable Top {{ x = 2 and y = 2 }}
 config c {{ k = 2, scope Int = 0..3 }}
-"
+}}\n"
         )
     };
     for (name, literal, nested) in [
@@ -714,7 +714,7 @@ config c {{ k = 2, scope Int = 0..3 }}
 fn derives_with_parameters_reach_into_ranges_and_extremes() {
     let source = |derives: &str, within: &dyn Fn(&str, &str) -> String, top: &str| {
         format!(
-            "model D
+            "model D {{
 rel k: one Nat
 var x: one Int
 var s: set Nat
@@ -726,7 +726,7 @@ invariant Small {{ {} }}
 invariant Top {{ {top} <= 2 }}
 reachable High {{ {top} = 2 and x = -2 }}
 config c {{ k = 1, scope Int = -2..3 }}
-",
+}}\n",
             within("d", "k"),
             within("x + d", "2"),
             within("x", "2"),
@@ -767,7 +767,7 @@ derive top(t: set Nat) = if { no t } then 0 else max(t)",
 fn max_and_min_of_counts_need_no_integer_scope() {
     let path = write(
         "counts",
-        "model S
+        "model S {
 sig User
 var on: set User
 var off: set User
@@ -778,7 +778,7 @@ reachable M { max({#on, #off}) = #User }
 invariant N { min({#on, #off}) <= #User }
 reachable Two { max({#on, #off}) > min({#on, #off}) }
 scope User = 2
-",
+}\n",
     );
     let report = report(&path);
     for (question, expected) in [("M", "reachable"), ("N", "holds"), ("Two", "reachable")] {
@@ -803,7 +803,7 @@ scope User = 2
 fn a_condition_may_start_with_an_integer_added_to_a_range() {
     let path = write(
         "leading",
-        "model L
+        "model L {
 var s: set Nat
 init { no s }
 invariant Minus { 3 - (0..1) = {3} }
@@ -811,7 +811,7 @@ invariant Plus { -1 + (0..1) = -1..1 }
 invariant Count { #s + (0..1) = 0..1 }
 invariant Flipped { {3} = 3 - (0..1) }
 scope Int = -1..3
-",
+}\n",
     );
     let report = report(&path);
     for question in ["Minus", "Plus", "Count", "Flipped"] {

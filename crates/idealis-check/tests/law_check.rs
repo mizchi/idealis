@@ -4,7 +4,7 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 
 const MODEL: &str = r#"
-model Library
+model Library {
 entity Copy "a copy"
 enum Member = Aki | Ren
 var borrower: Copy -> lone Member
@@ -22,6 +22,7 @@ invariant LoanIsRecorded { keys(borrower) in everBorrowed }
 invariant RenNeverBorrowsTwice { lone borrower.Ren }
 transition ReturnKeepsRecord on giveBack { unchanged(everBorrowed) }
 scope Copy = 1
+}
 "#;
 
 fn spec(loan_examples: &str) -> String {

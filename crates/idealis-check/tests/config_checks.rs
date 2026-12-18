@@ -247,36 +247,36 @@ fn an_expected_verdict_for_a_skipped_question_is_not_met() {
 /// Each malformed selection is an error at its position.
 #[test]
 fn malformed_selections_are_errors_with_positions() {
-    let naive = "checks { BoundedOverDelivery, Delivered, CountsOne }\n}";
+    let naive = "checks { BoundedOverDelivery, Delivered, CountsOne }\n  }";
     let cases = [
         (
-            "checks { BoundedOverDelivery, Delivered, CountsOne }\n} expect { NoOverDelivery violated }",
-            ":43:12:",
+            "checks { BoundedOverDelivery, Delivered, CountsOne }\n  } expect { NoOverDelivery violated }",
+            ":43:14:",
             "config naive: expect names NoOverDelivery, which checks does not select",
         ),
         (
-            "checks { BoundedOverDelivery, Missing }\n}",
-            ":42:33:",
+            "checks { BoundedOverDelivery, Missing }\n  }",
+            ":42:35:",
             "config naive: checks names unknown property Missing",
         ),
         (
-            "checks { Delivered, Delivered }\n}",
-            ":42:23:",
+            "checks { Delivered, Delivered }\n  }",
+            ":42:25:",
             "config naive: checks names Delivered twice",
         ),
         (
-            "checks { }\n}",
-            ":42:3:",
+            "checks { }\n  }",
+            ":42:5:",
             "config naive: checks names no property",
         ),
         (
-            "checks { Declarations }\n}",
-            ":42:12:",
+            "checks { Declarations }\n  }",
+            ":42:14:",
             "config naive: Declarations is always checked; checks names properties",
         ),
         (
-            "checks { Delivered },\n  checks { CountsOne }\n}",
-            ":43:3:",
+            "checks { Delivered },\n    checks { CountsOne }\n  }",
+            ":43:5:",
             "config naive has two checks lists",
         ),
     ];
@@ -510,7 +510,7 @@ fn validate_does_not_constrain_by_a_skipped_invariant() {
 
 // Merged with #272 (deadlock properties) and #275 (includes alternatives).
 
-const STEPPER: &str = "model Stepper
+const STEPPER: &str = "model Stepper {
 enum Kind = Up | Down
 var n: one Nat
 var last: lone Kind
@@ -529,13 +529,18 @@ deadlock Done unless { n = 2 }
 transition Moves on step { after(n) != n }
 ";
 
+/// `STEPPER` with `configs` inside its braces.
+fn stepper(configs: &str) -> String {
+    format!("{STEPPER}{configs}}}\n")
+}
+
 #[test]
 fn a_config_selects_and_skips_deadlock_properties() {
     let path = temp(
         "deadlock.ideal",
-        &format!(
-            "{STEPPER}config deadlocks {{ scope Int = 0..3, checks {{ Stuck, Done }} }}\n\
-             config safety {{ scope Int = 0..3, checks {{ Small, Moves }} }}\n"
+        &stepper(
+            "config deadlocks { scope Int = 0..3, checks { Stuck, Done } }\n\
+             config safety { scope Int = 0..3, checks { Small, Moves } }\n",
         ),
     );
     let (code, stdout, stderr) = run(&[&path, "--checker", "all"]);
@@ -576,7 +581,9 @@ fn an_alternative_behavior_is_not_a_property() {
     for name in ["step_up", "step"] {
         let path = temp(
             &format!("alternative-{name}.ideal"),
-            &format!("{STEPPER}config c {{ scope Int = 0..3, checks {{ Small, {name} }} }}\n"),
+            &stepper(&format!(
+                "config c {{ scope Int = 0..3, checks {{ Small, {name} }} }}\n"
+            )),
         );
         let (code, _, stderr) = run(&[&path]);
         assert_eq!(code, Some(2), "{name}: {stderr}");
@@ -611,12 +618,12 @@ fn a_component_deadlock_is_selected_through_its_instance() {
     .unwrap();
     std::fs::write(
         dir.join("system.ideal"),
-        "model System
+        "model System {
 import { Worker } from \"./worker.ideal\"
 instance solo = Worker
 config ends { scope Int = 0..1, checks { solo.Finished } }
 config sane { scope Int = 0..1, checks { solo.Sane } }
-",
+}\n",
     )
     .unwrap();
     let path = dir.join("system.ideal").to_string_lossy().into_owned();
@@ -698,19 +705,19 @@ fn a_checker_that_cannot_answer_a_skipped_question_is_unsupported() {
 fn checks_is_separated_from_the_other_items_by_a_comma() {
     for (index, (from, to, position)) in [
         (
-            "Int = 0..3,\n  checks { BoundedOverDelivery",
-            "Int = 0..3\n  checks { BoundedOverDelivery",
-            ":42:3:",
+            "Int = 0..3,\n    checks { BoundedOverDelivery",
+            "Int = 0..3\n    checks { BoundedOverDelivery",
+            ":42:5:",
         ),
         (
             "checks { NoOverDelivery, AllServed },",
             "checks { NoOverDelivery, AllServed }",
-            ":47:3:",
+            ":47:5:",
         ),
         (
             "atomic = true, cap = 1, scope",
             "atomic = true, cap = 1 checks { Delivered }, scope",
-            ":44:40:",
+            ":44:42:",
         ),
     ]
     .into_iter()
@@ -745,9 +752,9 @@ fn an_ir_selection_cannot_name_declarations() {
 fn lowerings_of_a_model_with_a_selection_leave_out_skipped_properties() {
     let path = temp(
         "flip.ideal",
-        "model Flip\nvar on: one Bool\ninit { on = false }\nbehavior flip() { update { on = true } }\n\
+        "model Flip {\nvar on: one Bool\ninit { on = false }\nbehavior flip() { update { on = true } }\n\
          invariant Off { on = false }\ninvariant Any { on = on }\nreachable On { on }\n\
-         eventually Lit with { weak flip } { on }\nconfig quiet { checks { Any, On } }\n",
+         eventually Lit with { weak flip } { on }\nconfig quiet { checks { Any, On } }\n}\n",
     );
     let (code, ir, stderr) = run(&["generate", &path, "ir", "--config", "quiet"]);
     assert_eq!(code, Some(0), "{stderr}");
@@ -779,7 +786,7 @@ fn lowerings_of_a_model_with_a_selection_leave_out_skipped_properties() {
 // CodeRabbit review of #288: a property the config skips must not decide
 // whether a checker answers a selected one.
 
-const PAYLOAD: &str = "model M
+const PAYLOAD: &str = "model M {
 variant Key = Imp(Nat)
 var items: set Key
 var n: one Nat
@@ -789,7 +796,7 @@ invariant A { no items }
 invariant B { Imp(n + 1) in items }
 scope Int = 0..2
 config c { checks { A } }
-";
+}\n";
 
 #[test]
 fn a_skipped_property_does_not_make_a_selected_one_unsupported() {
@@ -852,7 +859,7 @@ fn a_skipped_property_does_not_make_a_selected_one_unsupported() {
 
 #[test]
 fn a_selection_is_validated_at_the_model_boundary() {
-    let source = "model M\nvar on: one Bool\ninit { on = false }\nbehavior flip() { update { on = true } }\ninvariant Off { on = false }\n";
+    let source = "model M {\nvar on: one Bool\ninit { on = false }\nbehavior flip() { update { on = true } }\ninvariant Off { on = false }\n}\n";
     for (checks, error) in [
         (vec!["Missing"], "selection: unknown property Missing"),
         (vec![], "selection: checks names no property"),

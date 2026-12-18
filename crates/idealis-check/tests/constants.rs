@@ -43,9 +43,12 @@ fn as_rels(name: &str) -> String {
     let text = std::fs::read_to_string(fixture(name)).unwrap();
     let rels: String = text
         .lines()
-        .map(|line| match line.strip_prefix("const ") {
-            Some(rest) => format!("rel {rest}\n"),
-            None => format!("{line}\n"),
+        .map(|line| {
+            let indent = &line[..line.len() - line.trim_start().len()];
+            match line.trim_start().strip_prefix("const ") {
+                Some(rest) => format!("{indent}rel {rest}\n"),
+                None => format!("{line}\n"),
+            }
         })
         .collect();
     assert_ne!(rels, text);
@@ -99,7 +102,7 @@ fn a_config_that_forgets_a_const_is_rejected_at_the_config() {
     let (code, stdout, stderr) = run(&[&path, "--checker", "all"]);
     assert_eq!(code, Some(2), "{stderr}\n{stdout}");
     assert!(
-        stderr.contains("unpinned.ideal:16:1: Type: config forgot: const limit is not pinned"),
+        stderr.contains("unpinned.ideal:16:3: Type: config forgot: const limit is not pinned"),
         "{stderr}"
     );
     // The configs are checked when the model is loaded, as TLC rejects a
@@ -133,7 +136,7 @@ fn a_pinned_const_answers_as_the_pinned_rel() {
 fn a_const_without_configs_is_pinned_by_a_fact() {
     let source = |fact: &str| {
         format!(
-            "model Plain
+            "model Plain {{
 const limit: one Nat
 var n: one Nat
 init {{ n = 0 }}
@@ -143,7 +146,7 @@ behavior step() {{
 }}
 reachable ReachesLimit {{ n = limit, n > 1 }}
 {fact}scope Int = 0..2
-"
+}}\n"
         )
     };
     let path = write("plain-unpinned.ideal", &source(""));
@@ -290,7 +293,7 @@ fn all_answers(name: &str, source: &str) -> Vec<Value> {
     answers(&stdout)
 }
 
-const COUNTER: &str = "model Counter
+const COUNTER: &str = "model Counter {
 const limit: one Nat
 const k: one Nat
 var n: one Nat
@@ -319,8 +322,8 @@ fn a_pin_reading_pinned_consts_answers_as_its_value() {
         } else {
             ""
         };
-        let with_reads = all_answers("reads.ideal", &format!("{COUNTER}{read}{scope}\n"));
-        let with_values = all_answers("values.ideal", &format!("{COUNTER}{literal}{scope}\n"));
+        let with_reads = all_answers("reads.ideal", &format!("{COUNTER}{read}{scope}\n}}\n"));
+        let with_values = all_answers("values.ideal", &format!("{COUNTER}{literal}{scope}\n}}\n"));
         assert_eq!(with_reads, with_values, "{read}");
     }
 }
@@ -330,7 +333,7 @@ fn a_pin_reading_pinned_consts_answers_as_its_value() {
 fn per_member_fact_pins_answer_as_the_whole_value() {
     let source = |pins: &str| {
         format!(
-            "model Owned
+            "model Owned {{
 enum Lock = L1 | L2
 enum Actor = A1 | A2
 const owner: Lock -> one Actor
@@ -341,7 +344,7 @@ reachable Both expect unreachable {{ held = Lock }}
 reachable First {{ held = L1 }}
 invariant OnlyOwned {{ held.owner in A1 }}
 {pins}
-"
+}}\n"
         )
     };
     let members = all_answers(

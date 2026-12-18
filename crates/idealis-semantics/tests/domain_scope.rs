@@ -5,13 +5,13 @@ use idealis_semantics::parameter_domain_outside_scope;
 
 fn model(param: &str) -> idealis_syntax::Model {
     let source = format!(
-        "model Pick
+        "model Pick {{
 record P {{ n: Int }}
 var hit: one Int
 init {{ hit = 0 }}
 behavior pick({param}) {{ update {{ hit = 1 }} }}
 scope Int = 0..2
-"
+}}\n"
     );
     idealis_syntax::parse(&source).unwrap_or_else(|error| panic!("{error}\n{source}"))
 }

@@ -32,8 +32,8 @@ fn sat_checks_publication_against_its_preceding_graph() {
     let source =
         include_str!("../../../examples/model-patterns/worker-transfer/graph-publication.ideal");
     let faulty = source.replace(
-        "if { capturedAt = generation } then {\n      phase = Done",
-        "if { phase = Checked } then {\n      phase = Done",
+        "if { capturedAt = generation } then {\n        phase = Done",
+        "if { phase = Checked } then {\n        phase = Done",
     );
     assert_ne!(faulty, source);
     for (source, expected) in [
@@ -61,7 +61,7 @@ fn sat_checks_publication_against_its_preceding_graph() {
 
 #[test]
 fn sat_checks_every_matching_argument_and_only_the_named_action() {
-    let source = "model Calls
+    let source = "model Calls {
         enum Choice = Allowed | Other
         var ready: one Bool
         init { not ready }
@@ -71,7 +71,7 @@ fn sat_checks_every_matching_argument_and_only_the_named_action() {
         }
         behavior alias(choice: Choice) { guard { not ready } update { ready = true } }
         transition Checked on selected { choice = Allowed and not before(ready) and after(ready) }
-        scope steps = 3";
+        scope steps = 3\n}";
     let faulty = source.replace("not ready choice = Allowed", "not ready");
     for (source, expected) in [
         (source, Verdict::Holds),
@@ -93,13 +93,13 @@ fn sat_checks_every_matching_argument_and_only_the_named_action() {
 
 #[test]
 fn sat_distinguishes_an_empty_graph_and_a_multiplicity_violation() {
-    let source = "model Clear
+    let source = "model Clear {
         enum Token = A
         var value: one Token
         init { value = A }
         behavior clear() { update { value = none } }
         transition Keep on clear { unchanged(value) }
-        scope steps = 3";
+        scope steps = 3\n}";
     let model = idealis_model::parse(source).unwrap();
     let check = |model, question| {
         idealis_check::check(
@@ -124,7 +124,7 @@ fn sat_distinguishes_an_empty_graph_and_a_multiplicity_violation() {
 #[test]
 fn a_wide_transition_count_does_not_disable_state_checks() {
     let model = idealis_model::parse(
-        "model WideTransition
+        "model WideTransition {
          sig A
          sig B
          sig C
@@ -133,7 +133,7 @@ fn a_wide_transition_count_does_not_disable_state_checks() {
          behavior fill() { update { values = A } }
          invariant WithinA { values in A }
          transition Nonempty on fill { #after(values) > 0 }
-         scope A = 7, B = 7, C = 2, steps = 3",
+         scope A = 7, B = 7, C = 2, steps = 3\n}",
     )
     .unwrap();
     let bounded = Selection::Named("sat".into());
@@ -192,12 +192,12 @@ fn shipment_guarantee_checks_every_operation_before_and_after() {
 
 #[test]
 fn the_rule_checks_explicit_no_ops_but_ignores_implicit_waiting() {
-    let source = "model NoOp
+    let source = "model NoOp {
         var done: one Bool
         init { done = false }
         behavior work() { guard { done = false } update { done = true } }
         transition Changes { before(done) != after(done) }
-        scope steps = 4";
+        scope steps = 4\n}";
     let explicit = source.replace(
         "transition Changes",
         "behavior acknowledge() { guard { done = true } } transition Changes",
@@ -271,12 +271,12 @@ fn an_empty_or_incomplete_graph_cannot_satisfy_a_transition_question() {
         ..Budget::default()
     };
     let escaped = idealis_model::parse(
-        "model Escape
+        "model Escape {
           var v: one Nat
           init { v = 0 }
           behavior tick() { update { v = v + 1 } }
           transition NonDecreasing { after(v) >= before(v) }
-          scope Int = 0..0, steps = 4",
+          scope Int = 0..0, steps = 4\n}",
     )
     .unwrap();
     for (model, name, budget, expected) in [
@@ -434,9 +434,9 @@ fn a_stale_tab_cannot_change_the_server_setting() {
     let source = include_str!("../../../examples/model-patterns/tab-settings/settings.ideal");
     let fault = source.replace(
         "if { tab.loaded = version } then {
-      value = setting",
+        value = setting",
         "value = setting
-    if { tab.loaded = version } then {",
+      if { tab.loaded = version } then {",
     );
     for (source, expected, depth) in [
         (source, Verdict::Holds, None),
@@ -554,7 +554,7 @@ fn dispatch_cannot_transfer_an_event_to_a_new_subscription() {
 #[test]
 fn a_fact_that_fixes_a_relation_does_not_require_enumerating_it() {
     let model = idealis_model::parse(
-        "model FixedOwners
+        "model FixedOwners {
 enum Account = A | B | C | D | E
 enum Role = X | Y | Z | W
 rel owners: Account -> set Role
@@ -564,7 +564,7 @@ init { no seen }
 behavior observe() { update { seen = A.owners } }
 invariant OwnersStay { owners = A -> X + B -> Y }
 reachable SeesX { seen = X }
-scope steps = 4",
+scope steps = 4\n}",
     )
     .unwrap();
     let budget = Budget {
@@ -592,54 +592,54 @@ scope steps = 4",
 fn fixed_relation_lowering_keeps_domain_constraints_and_other_facts() {
     for (source, questions) in [
         (
-            "model Alternatives
+            "model Alternatives {
              enum Choice = A | B
              rel selected: one Choice
              fact { selected = A or selected = B }
              reachable FirstChoice { selected = A }
              reachable SecondChoice { selected = B }
-             scope steps = 2",
+             scope steps = 2\n}",
             &[
                 ("FirstChoice", Verdict::Reachable),
                 ("SecondChoice", Verdict::Reachable),
             ][..],
         ),
         (
-            "model Conflict
+            "model Conflict {
              enum Choice = A | B
              rel selected: one Choice
              fact { selected = A selected = B }
              reachable FirstChoice { selected = A }
-             scope steps = 2",
+             scope steps = 2\n}",
             &[("FirstChoice", Verdict::Empty)][..],
         ),
         (
-            "model Outside
+            "model Outside {
              enum Allowed = A
              enum Disallowed = B
              type Choice = Allowed + Disallowed
              rel selected: one Allowed
              fact { selected = B }
              reachable FirstChoice { selected = A }
-             scope steps = 2",
+             scope steps = 2\n}",
             &[("FirstChoice", Verdict::Empty)][..],
         ),
         (
-            "model OutsideNat
+            "model OutsideNat {
              rel selected: one Nat
              fact { selected = -1 }
              reachable Positive { selected = 1 }
-             scope Int = -1..1, steps = 2",
+             scope Int = -1..1, steps = 2\n}",
             &[("Positive", Verdict::Empty)][..],
         ),
         (
-            "model DependsOnAnother
+            "model DependsOnAnother {
              enum Choice = A | B
              rel selected: one Choice
              rel copy: one Choice
              fact { copy = selected selected = A }
              reachable FirstChoice { copy = A }
-             scope steps = 2",
+             scope steps = 2\n}",
             &[("FirstChoice", Verdict::Reachable)][..],
         ),
     ] {
@@ -766,14 +766,14 @@ fn direct_initial_bindings_preserve_alternatives_and_reject_impossible_initial_s
         ("n = -1", &[("Zero", Verdict::Empty, None)][..]),
     ] {
         let model = idealis_model::parse(&format!(
-            "model InitialBindings
+            "model InitialBindings {{
              var n: one Nat
              var saved: lone Nat
              init {{ {predicate} }}
              behavior increment() {{ guard {{ n = 0 }} update {{ n = n + 1 }} }}
              reachable Zero {{ n = 0 }}
              reachable One {{ n = 1 }}
-             scope Int = -1..1, steps = 2",
+             scope Int = -1..1, steps = 2\n}}",
         ))
         .unwrap();
         for (question, expected, depth) in questions {
@@ -882,14 +882,14 @@ fn a_transition_broken_by_the_kth_step_has_depth_k() {
                 })
                 .collect();
             let source = format!(
-                "model Chain\n\
+                "model Chain {{\n\
                  enum K = {}\n\
                  var cur: one K\n\
                  init {{ cur = S0 }}\n\
                  {forward}\
                  behavior back() {{ guard {{ cur = S{} }} update {{ cur = S{target} }} }}\n\
                  transition NoBack on back {{ after(cur) != S{target} }}\n\
-                 scope steps = {k}\n",
+                 scope steps = {k}\n}}\n",
                 states.join(" | "),
                 k - 1,
             );

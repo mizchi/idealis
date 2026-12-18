@@ -1,12 +1,13 @@
 // A trace that ends where the property's own choose has nothing to pick
 // (#320): the invariant fails to evaluate there, so a reply that claims the
 // trace violates it is not a verified witness.
-model VerifyInvariant
-sig W { Wz, Wa }
-var idle: set W
-init { idle = W }
-behavior take(w: W) {
-  guard { w in idle }
-  update { idle = idle - w }
+model VerifyInvariant {
+  sig W { Wz, Wa }
+  var idle: set W
+  init { idle = W }
+  behavior take(w: W) {
+    guard { w in idle }
+    update { idle = idle - w }
+  }
+  invariant I { choose(x: idle) = Wz or choose(x: idle) = Wa }
 }
-invariant I { choose(x: idle) = Wz or choose(x: idle) = Wa }

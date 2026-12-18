@@ -71,14 +71,14 @@ fn auto_meets_every_claim_and_all_agree() {
     assert_eq!(compared, 32);
 }
 
-const WIDE: &str = "model Wide
+const WIDE: &str = "model Wide {
 sig A
 var r: A -> set A
 init { no r }
 action link(a: A, b: A) { r' = r + a -> b }
 invariant Loose { all a: A | lone a.r }
 reachable Linked { some r }
-scope A = 5, steps = 3";
+scope A = 5, steps = 3\n}";
 
 /// The unconstrained initial relation has 2^25 values. Keep its exploration bounded.
 fn small() -> Budget {
@@ -130,13 +130,13 @@ fn auto_falls_back_to_explicit_and_says_unknown_when_it_runs_out() {
 #[test]
 fn sat_answers_within_its_bound() {
     let model = idealis_model::parse(
-        "model Deep
+        "model Deep {
 sig A
 var x: set A
 init { no x }
 action add(a: A) { x' = x + a }
 invariant Small { #x < 3 }
-scope A = 3, steps = 2",
+scope A = 3, steps = 2\n}",
     )
     .unwrap();
     let report = idealis_check::check(&model, "Small", &Selection::All, Budget::default()).unwrap();
@@ -174,7 +174,7 @@ fn unknown_names_are_errors() {
     );
 }
 
-const MANY: &str = "model Many
+const MANY: &str = "model Many {
 sig S
 enum E = Ea | Eb
 rel r0: S -> some E
@@ -183,7 +183,7 @@ var v: S -> set S
 init { no v }
 action a(s: S) { v' = v + s -> s }
 invariant Inv { v in r1 + (S -> S) }
-scope S = 4, steps = 3";
+scope S = 4, steps = 3\n}";
 
 /// Seed 6130 of the 0100 confirmation run: each relation is enumerable, but
 /// configurations times initial candidates are not. The budget must cover
@@ -265,7 +265,7 @@ fn explicit_configurations_count_against_the_budget() {
     );
 }
 
-const ESCAPING: &str = "model Bank
+const ESCAPING: &str = "model Bank {
 sig Account
 var balance: Account -> one Int
 init { all a: Account | a.balance = 0 }
@@ -275,7 +275,7 @@ action deposit(a: Account, n: Int) {
 }
 invariant NonNegative { all a: Account | a.balance >= 0 }
 reachable Rich { some a: Account | a.balance >= 3 }
-scope Account = 1, Int = 0..4, steps = 3";
+scope Account = 1, Int = 0..4, steps = 3\n}";
 
 /// Plan 0103: integers that leave the scope make every negative answer
 /// unknown, and SAT declines integer values.
@@ -399,7 +399,7 @@ fn sat_preflight_matches_the_generated_alloy_at_all_declaration_boundaries() {
     ];
     for (resource, at_limit, prefix) in cases {
         for count in [at_limit, at_limit + 1] {
-            let mut text = format!("model Capacity {prefix}\n");
+            let mut text = format!("model Capacity {{ {prefix}\n");
             match resource {
                 "signatures" => {
                     let members = |range: std::ops::Range<usize>| {
@@ -440,7 +440,7 @@ enum Other = {}",
                 }
                 _ => unreachable!(),
             }
-            text.push_str("invariant Safe { some S } scope steps = 2");
+            text.push_str("invariant Safe { some S } scope steps = 2 }");
             let model = idealis_model::parse(&text).unwrap();
             let direct = ralloy::Model::parse(&idealis_model::to_alloy(&model));
             let preflight = idealis_check::check(
@@ -477,11 +477,11 @@ enum Other = {}",
 
 #[test]
 fn sat_capacity_excludes_transition_commands_omitted_by_the_lowering() {
-    let mut source = "model Capacity sig S sig T sig U invariant Safe { some S }".to_owned();
+    let mut source = "model Capacity { sig S sig T sig U invariant Safe { some S }".to_owned();
     for index in 0..64 {
         source.push_str(&format!(" transition Count{index} {{ #S > 0 }}"));
     }
-    source.push_str(" scope S = 6, T = 6, U = 6, steps = 2");
+    source.push_str(" scope S = 6, T = 6, U = 6, steps = 2 }");
     let model = idealis_model::parse(&source).unwrap();
     assert!(ralloy::Model::parse(&idealis_model::to_alloy(&model)).is_ok());
     let selection = Selection::Named("sat".into());
@@ -498,12 +498,12 @@ fn sat_capacity_excludes_transition_commands_omitted_by_the_lowering() {
 
 #[test]
 fn sat_distinguishes_an_empty_model_from_an_unreachable_goal() {
-    const SOURCE: &str = "model Selection
+    const SOURCE: &str = "model Selection {
 enum Member = Ren
 var selected: lone Member
 init { no selected }
 reachable Selected { some selected }
-scope steps = 2";
+scope steps = 2\n}";
     let empty = SOURCE.replace(
         "init { no selected }",
         "init { no selected, some selected }",
@@ -516,13 +516,13 @@ scope steps = 2";
         "init { no selected }",
         "fact { no Member }\ninit { no selected }",
     );
-    let broken = "model Selection
+    let broken = "model Selection {
 enum Member = Ren
 var selected: one Member
 init { selected = Ren }
 behavior forget() { update { selected = none } }
 reachable Selected { no selected }
-scope steps = 2";
+scope steps = 2\n}";
     for (source, expected) in [
         (SOURCE, Verdict::Unreachable),
         (&empty, Verdict::Empty),
@@ -548,12 +548,12 @@ scope steps = 2";
 #[test]
 fn sat_spends_only_the_remaining_budget_to_check_for_initial_states() {
     let model = idealis_model::parse(
-        "model Selection
+        "model Selection {
 enum Member = Ren
 var selected: lone Member
 init { no selected }
 reachable Selected { some selected }
-scope steps = 2",
+scope steps = 2\n}",
     )
     .unwrap();
     let alloy = ralloy::Model::parse(&idealis_model::to_alloy(&model)).unwrap();
@@ -585,7 +585,7 @@ scope steps = 2",
 #[test]
 fn a_skipped_answer_is_not_definite_and_agrees_with_nothing() {
     let model = idealis_model::parse(
-        "model Flip\nvar on: one Bool\ninit { on = false }\nbehavior flip() { update { on = true } }\ninvariant Off { on = false }\ninvariant Any { on = on }\nconfig quiet { checks { Any } }\n",
+        "model Flip {\nvar on: one Bool\ninit { on = false }\nbehavior flip() { update { on = true } }\ninvariant Off { on = false }\ninvariant Any { on = on }\nconfig quiet { checks { Any } }\n}\n",
     )
     .unwrap();
     let quiet = model.configured("quiet").unwrap();

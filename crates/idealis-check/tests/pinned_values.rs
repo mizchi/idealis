@@ -10,7 +10,7 @@ use std::time::{Duration, Instant};
 /// A replay of one recorded trace. `Trace` has 1 + 6 + 6^2 + 6^3 + 6^4 =
 /// 1,555 values of 13 nodes each, beyond the 16,384-node limit.
 const REPLAY: &str = "\
-model Replay
+model Replay {
 enum Handler = H1 | H2 | H3
 enum Action = Read | Decide
 record Event { action: Action, handler: Handler }
@@ -41,6 +41,7 @@ reachable AllConsumed { ti = 4 }
 
 config ordered { trace = Trace[Event { action: Read, handler: H1 }, Event { action: Decide, handler: H1 }, Event { action: Read, handler: H2 }, Event { action: Decide, handler: H2 }], scope Int = 0..4 }
 config early { trace = Trace[Event { action: Read, handler: H1 }, Event { action: Decide, handler: H3 }, Event { action: Read, handler: H2 }, Event { action: Decide, handler: H2 }], scope Int = 0..4 } expect { DecideAfterRead violated }
+}
 ";
 
 const LIMIT: &str = "Trace exceeds the TLA+ value materialization limit";
@@ -302,7 +303,7 @@ fn explicit_rejects_a_pinned_value_outside_the_scope() {
 #[test]
 fn explicit_checks_a_pinned_sequence_of_variants() {
     let source = "\
-model Steps
+model Steps {
 enum Handler = H1 | H2 | H3
 enum Action = Read | Decide
 record Event { action: Action, handler: Handler, at: Nat }
@@ -330,6 +331,7 @@ invariant NotH3 { H3 not in seen }
 
 config inside { trace = Trace[Idle(), Act(Event { action: Read, handler: H1, at: 0 }), Act(Event { action: Read, handler: H3, at: 0 }), Idle()], scope Int = 0..4 } expect { NotH3 violated }
 config outside { trace = Trace[Idle(), Act(Event { action: Read, handler: H1, at: 7 }), Idle(), Idle()], scope Int = 0..4 } expect { AllConsumed unreachable }
+}
 ";
     let path = write("variants", source);
     let (_, stdout, stderr) = run_within(
@@ -354,7 +356,7 @@ config outside { trace = Trace[Idle(), Act(Event { action: Read, handler: H1, at
 #[test]
 fn explicit_checks_a_pinned_binary_rel_of_a_large_type() {
     let source = "\
-model PerHandler
+model PerHandler {
 enum Handler = H1 | H2 | H3
 enum Action = Read | Decide
 record Event { action: Action, handler: Handler }
@@ -372,6 +374,7 @@ reachable AllDone { done = Handler }
 reachable SomeDone { some done }
 
 config c { H1.plan = Trace[Event { action: Read, handler: H1 }, Event { action: Decide, handler: H1 }], H2.plan = Trace[Event { action: Read, handler: H2 }], H3.plan = Trace[], scope Int = 0..4 } expect { AllDone unreachable }
+}
 ";
     let path = write("binary", source);
     let (code, stdout, stderr) = run_within(

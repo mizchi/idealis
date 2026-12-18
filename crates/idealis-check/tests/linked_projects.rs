@@ -160,9 +160,9 @@ fn withdrawal_bindings_and_property_stay_in_sync() {
 #[test]
 fn raw_boundary_cases_preserve_large_integers_but_typescript_refuses_rounding() {
     let model = idealis_model::parse(
-        "model Large
+        "model Large {
          behavior positive(value: Int) { guard { value > 9007199254740992 } }
-         scope Int = 9007199254740992..9007199254740993, steps = 1",
+         scope Int = 9007199254740992..9007199254740993, steps = 1\n}",
     )
     .unwrap();
     let budget = idealis_check::Budget::default().states;
@@ -257,7 +257,7 @@ fn syntax_and_type_errors_point_to_the_original_fragment() {
     .unwrap();
     std::fs::write(
         root.join("domain.model"),
-        "model Split\nentity Client \"利用者\"\nscope Client = 1, steps = 2",
+        "model Split {\nentity Client \"利用者\"\nscope Client = 1, steps = 2\n}",
     )
     .unwrap();
 
@@ -348,7 +348,7 @@ fn project_rejects_unowned_writes_and_keeps_component_source_positions() {
     let run = |body: &str, other: serde_json::Value, contract_extra: &str, expected: &str| {
         std::fs::write(
             root.join("contract.model"),
-            format!("model Ownership\nvar shared: one Bool\ninit {{ not shared }}\nscope steps = 2\n{contract_extra}"),
+            format!("model Ownership {{\nvar shared: one Bool\ninit {{ not shared }}\nscope steps = 2\n{contract_extra}\n}}"),
         ).unwrap();
         std::fs::write(root.join("part.model"), body).unwrap();
         std::fs::write(
@@ -427,9 +427,9 @@ fn component_reads_only_local_state_or_declared_ports() {
     let manifest = root.join("project.rmodel.json");
     std::fs::write(
         root.join("contract.model"),
-        "model Reads\nrecord Event { left: Bool }\nvar left: one Bool\nvar right: one Bool\n\
+        "model Reads {\nrecord Event { left: Bool }\nvar left: one Bool\nvar right: one Bool\n\
          rel ready: one Bool\nderive leak = left\ninit { left right }\nscope steps = 3\n\
-         invariant ProjectCanReadPrivateState { observer_local }",
+         invariant ProjectCanReadPrivateState { observer_local }\n}",
     )
     .unwrap();
     std::fs::write(

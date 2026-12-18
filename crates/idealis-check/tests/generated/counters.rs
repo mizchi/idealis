@@ -3,22 +3,23 @@
 use serde_json::{Map, Value};
 use std::collections::{BTreeMap, BTreeSet};
 
-pub const MODEL: &str = r####"model Sys
+pub const MODEL: &str = r####"model Sys {
+  
+  
 
+  var r: one Nat
+  var o: Request -> lone Nat
+  var p: Request -> lone Nat
+  init { r = 0, no o, no p }
 
+  
+  
+  
+  
 
-var r: one Nat
-var o: Request -> lone Nat
-var p: Request -> lone Nat
-init { r = 0, no o, no p }
-
-
-
-
-
-
-reachable Bumped { some o }
-scope Int = 0..3, steps = 4
+  reachable Bumped { some o }
+  scope Int = 0..3, steps = 4
+ 
 
 enum Request = R1 | R2
 
@@ -46,7 +47,9 @@ enum Request = R1 | R2
       b_n = b_n + 1
       p = p ++ b_r -> b_n
     }
-  }"####;
+  }
+
+}"####;
 
 fn to_Int(x: &i64) -> Value {
     Value::from(*x)

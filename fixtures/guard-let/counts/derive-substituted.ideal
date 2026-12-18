@@ -1,18 +1,19 @@
 // derive.ideal with each derive written out by hand.
-model DeriveCounts
-sig S
-sig T
-var seen: set S
-var link: S -> set T
-init { no seen, no link }
-behavior add(s: S) {
-  guard { s not in seen, #seen <= #S }
-  update { seen = seen + s }
+model DeriveCounts {
+  sig S
+  sig T
+  var seen: set S
+  var link: S -> set T
+  init { no seen, no link }
+  behavior add(s: S) {
+    guard { s not in seen, #seen <= #S }
+    update { seen = seen + s }
+  }
+  behavior tie(s: S, t: T) {
+    guard { s in seen, s -> t not in link, #(seen.link) < 2 }
+    update { link = link + s -> t }
+  }
+  invariant Bound { #seen <= #S, #(seen.link) <= #T, #seen <= 2 }
+  reachable Full { #S <= #seen, #(seen.link) = 2 }
+  scope S = 2, T = 2
 }
-behavior tie(s: S, t: T) {
-  guard { s in seen, s -> t not in link, #(seen.link) < 2 }
-  update { link = link + s -> t }
-}
-invariant Bound { #seen <= #S, #(seen.link) <= #T, #seen <= 2 }
-reachable Full { #S <= #seen, #(seen.link) = 2 }
-scope S = 2, T = 2

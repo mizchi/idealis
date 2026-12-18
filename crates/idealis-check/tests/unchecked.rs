@@ -42,6 +42,12 @@ fn temp(name: &str, text: &str) -> String {
     path.to_string_lossy().into_owned()
 }
 
+/// `model` with `declaration` added inside its closing brace.
+fn with_declaration(model: &str, declaration: &str) -> String {
+    let close = model.rfind('}').unwrap();
+    format!("{}{declaration}\n{}", &model[..close], &model[close..])
+}
+
 /// A text with each `(from, to)` replaced, checking that every one applies.
 fn edited(text: &str, edits: &[(&str, &str)]) -> String {
     edits.iter().fold(text.to_owned(), |text, (from, to)| {
@@ -192,7 +198,7 @@ fn selected_answers_equal_the_unmarked_model() {
 }
 
 /// One property of each kind `checks` can name, every one unchecked.
-const KINDS: &str = "model K
+const KINDS: &str = "model K {
 var n: one Nat
 init { n = 0 }
 behavior up() { guard { n < 2 } update { n = n + 1 } }
@@ -219,7 +225,7 @@ const KIND_VERDICTS: [(&str, &str); 7] = [
 #[test]
 fn every_property_kind_is_skipped_unless_a_config_selects_it() {
     // Without configs only Declarations is checked.
-    let path = temp("kinds.ideal", &format!("{KINDS}scope Int = 0..3\n"));
+    let path = temp("kinds.ideal", &format!("{KINDS}scope Int = 0..3\n}}\n"));
     let (code, stdout, stderr) = run(&[&path, "--checker", "all"]);
     assert_eq!(code, Some(0), "{stderr}\n{stdout}");
     let found = answers(&stdout);
@@ -234,7 +240,7 @@ fn every_property_kind_is_skipped_unless_a_config_selects_it() {
         &format!(
             "{KINDS}config plain {{ scope Int = 0..3 }}\n\
              config every {{ scope Int = 0..3, checks {{ {names} }} }}\n\
-             config single {{ scope Int = 0..3, checks {{ Next }} }}\n"
+             config single {{ scope Int = 0..3, checks {{ Next }} }}\n}}\n"
         ),
     );
     let (code, stdout, stderr) = run(&[&path, "--checker", "all"]);
@@ -282,7 +288,7 @@ fn an_explicit_question_without_a_selecting_config_checks_nothing() {
         "unconfigured.ideal",
         &fixture_text()
             .lines()
-            .filter(|line| !line.starts_with("config "))
+            .filter(|line| !line.trim_start().starts_with("config "))
             .map(|line| format!("{line}\n"))
             .collect::<String>()
             .replace("invariant Typed", "scope Int = 0..2\ninvariant Typed"),
@@ -426,8 +432,8 @@ fn the_ir_carries_the_marker() {
 fn the_ir_of_a_model_without_configs_leaves_out_an_unenforced_expect() {
     let path = temp(
         "flip.ideal",
-        "model Flip\nvar on: one Bool\ninit { on = false }\nbehavior flip() { update { on = true } }\n\
-         unchecked invariant Off expect violated { on = false }\ninvariant Any { on = on }\n",
+        "model Flip {\nvar on: one Bool\ninit { on = false }\nbehavior flip() { update { on = true } }\n\
+         unchecked invariant Off expect violated { on = false }\ninvariant Any { on = on }\n}\n",
     );
     let (code, ir, stderr) = run(&["generate", &path, "ir"]);
     assert_eq!(code, Some(0), "{stderr}");
@@ -444,9 +450,9 @@ fn the_ir_of_a_model_without_configs_leaves_out_an_unenforced_expect() {
 fn lowerings_leave_out_unchecked_properties() {
     let path = temp(
         "lowered.ideal",
-        "model Flip\nvar on: one Bool\ninit { on = false }\nbehavior flip() { update { on = true } }\n\
+        "model Flip {\nvar on: one Bool\ninit { on = false }\nbehavior flip() { update { on = true } }\n\
          unchecked invariant Off { on = false }\ninvariant Any { on = on }\nreachable On { on }\n\
-         unchecked eventually Lit with { weak flip } { on }\n",
+         unchecked eventually Lit with { weak flip } { on }\n}\n",
     );
     let (code, ir, stderr) = run(&["generate", &path, "ir"]);
     assert_eq!(code, Some(0), "{stderr}");
@@ -472,7 +478,7 @@ fn lowerings_leave_out_unchecked_properties() {
 }
 
 /// rprob cannot lower B; A is the only property checked.
-const PAYLOAD: &str = "model M
+const PAYLOAD: &str = "model M {
 variant Key = Imp(Nat)
 var items: set Key
 var n: one Nat
@@ -481,7 +487,7 @@ behavior bump() { guard { n < 2 } update { n = n + 1 } }
 invariant A { no items }
 unchecked invariant B { Imp(n + 1) in items }
 scope Int = 0..2
-";
+}\n";
 
 #[test]
 fn an_unchecked_property_does_not_make_a_checked_one_unsupported() {
@@ -550,13 +556,13 @@ fn an_unchecked_component_property_is_selected_through_its_instance() {
     .unwrap();
     std::fs::write(
         dir.join("system.ideal"),
-        "model System
+        "model System {
 import { Worker } from \"./worker.ideal\"
 instance solo = Worker steps finish
 unchecked invariant Top { solo.done = solo.done }
 config plain { scope Int = 0..1 }
 config done { scope Int = 0..1, checks { solo.NeverDone } } expect { solo.NeverDone violated }
-",
+}\n",
     )
     .unwrap();
     let path = dir.join("system.ideal").to_string_lossy().into_owned();
@@ -599,7 +605,7 @@ fn unchecked_on_a_non_property_is_an_error_at_the_marker() {
     let path = temp("bad-marker.ideal", &text);
     let (code, _, stderr) = run(&[&path]);
     assert_eq!(code, Some(2), "{stderr}");
-    assert!(stderr.contains(":8:1:"), "{stderr}");
+    assert!(stderr.contains(":8:3:"), "{stderr}");
     assert!(
         stderr.contains("unchecked marks a property (invariant, reachable, transition, eventually, leads_to or deadlock), not \"var\""),
         "{stderr}"
@@ -608,7 +614,7 @@ fn unchecked_on_a_non_property_is_an_error_at_the_marker() {
 
 /// A model whose unchecked property no explorer can evaluate: 41^5
 /// assignments of one quantifier.
-const BIG: &str = "model M
+const BIG: &str = "model M {
 var x: one Nat
 init { x = 0 }
 behavior inc() {
@@ -618,7 +624,7 @@ behavior inc() {
 invariant Small { x <= 2 }
 HUGE
 scope Int = 0..40
-";
+}\n";
 
 const HUGE: &str = "invariant Huge { all a: Int, b: Int, c: Int, d: Int, e: Int | a + b + c + d + e >= 0 or x >= 0 }";
 
@@ -634,7 +640,7 @@ fn whole_model_commands_ignore_a_property_that_is_not_checked() {
     let configured = |name: &str, text: String| {
         temp(
             name,
-            &format!("{text}config only {{ scope Int = 0..40, checks {{ Small }} }}\n"),
+            &with_declaration(&text, "config only { scope Int = 0..40, checks { Small } }"),
         )
     };
     let big283 = configured("big283.ideal", BIG.replace("HUGE", HUGE));
@@ -680,9 +686,9 @@ fn a_checker_that_cannot_answer_a_skipped_property_does_not_fail_the_run() {
     );
     let big283 = temp(
         "big283-checker.ideal",
-        &format!(
-            "{}config only {{ scope Int = 0..40, checks {{ Small }} }}\n",
-            BIG.replace("HUGE", HUGE)
+        &with_declaration(
+            &BIG.replace("HUGE", HUGE),
+            "config only { scope Int = 0..40, checks { Small } }",
         ),
     );
     for (args, config, reason) in [

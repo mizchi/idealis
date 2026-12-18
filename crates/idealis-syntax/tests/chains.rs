@@ -2,7 +2,7 @@
 //! in `data … where`, parses to the model of the comparisons joined by
 //! `and`.
 
-const BASE: &str = "model Chains
+const BASE: &str = "model Chains {
 data Level = Int where { WHERE }
 var n: one Nat
 var m: one Nat
@@ -10,7 +10,7 @@ var level: one Level
 init { n = 0, m = 0, level = Level(0) }
 DECLARATIONS
 scope Int = 0..3
-";
+}\n";
 
 fn model(where_: &str, declarations: &str) -> String {
     BASE.replace("WHERE", where_)

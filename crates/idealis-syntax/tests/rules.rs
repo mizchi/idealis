@@ -1,7 +1,7 @@
 //! Business rules written next to the properties that check them (plan 0164).
 use idealis_syntax::Expectation;
 
-const FLAT: &str = "model Ack
+const FLAT: &str = "model Ack {
 enum Post = P1 | P2
 var acked: set Post
 var applied: set Post
@@ -15,9 +15,9 @@ invariant #AckAfterWrite { acked in applied }
 reachable #AllAcked expect reachable { acked = Post }
 reachable Lost expect unreachable { some acked - applied }
 scope steps = 4
-";
+}\n";
 
-const RULED: &str = "model Ack
+const RULED: &str = "model Ack {
 enum Post = P1 | P2
 var acked: set Post
 var applied: set Post
@@ -40,7 +40,7 @@ rule #microblog.ack-after-write {
 }
 reachable Lost expect unreachable { some acked - applied }
 scope steps = 4
-";
+}\n";
 
 #[test]
 fn a_rule_holds_properties_without_changing_the_model() {
@@ -119,7 +119,7 @@ fn a_rule_rejects_what_it_cannot_claim() {
 
 #[test]
 fn a_rule_names_an_eventually_always_property_after_always() {
-    let source = "model Settle
+    let source = "model Settle {
 var done: one Bool
 init { not done }
 behavior finish() { update { done = true } }
@@ -129,7 +129,7 @@ rule #settles {
   eventually always Settles expect holds with { weak finish } { done }
 }
 scope steps = 2
-";
+}\n";
     for rules in [
         idealis_syntax::parse(source)
             .unwrap_or_else(|error| panic!("{error}"))

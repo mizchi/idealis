@@ -233,11 +233,11 @@ fn names_that_match_composition_keywords_stay_plain_models() {
     for (name, source) in [
         (
             "behavior.ideal",
-            "model Conn\nvar up: one Bool\ninit { up = false }\nbehavior connect() { guard { up = false } update { up = true } }\nbehavior export() { update { up = false } }\nreachable Up { up = true }\nscope steps = 2\n",
+            "model Conn {\nvar up: one Bool\ninit { up = false }\nbehavior connect() { guard { up = false } update { up = true } }\nbehavior export() { update { up = false } }\nreachable Up { up = true }\nscope steps = 2\n}\n",
         ),
         (
             "member.ideal",
-            "model Kinds\nenum Kind = instance | template | export | connect\nvar kind: one Kind\ninit { kind = instance }\nbehavior pick(k: Kind) { update { kind = k } }\nreachable Exported { kind = export }\nscope steps = 2\n",
+            "model Kinds {\nenum Kind = instance | template | export | connect\nvar kind: one Kind\ninit { kind = instance }\nbehavior pick(k: Kind) { update { kind = k } }\nreachable Exported { kind = export }\nscope steps = 2\n}\n",
         ),
     ] {
         let path = directory.join(name).to_string_lossy().into_owned();
@@ -393,13 +393,13 @@ fn agreement_needs_a_definitive_answer() {
         "unknown-only",
         &[(
             "flat.ideal",
-            "model U
+            "model U {
 var n: one Nat
 init { n = 0 }
 behavior inc() { guard { n < 3 } update { n = n + 1 } }
 invariant Small { n < 3 }
 scope Int = 0..3, steps = 5
-",
+}\n",
         )],
     );
     all_checkers_with(
@@ -426,7 +426,7 @@ export model Owners {
 }
 ";
 
-const OWNERS_FLAT: &str = "model Sys
+const OWNERS_FLAT: &str = "model Sys {
 enum Person = P1 | P2
 enum Item = I1 | I2
 DECLARATION
@@ -440,7 +440,7 @@ reachable a_TwoGiven { #a_owner = 2 }
 reachable a_EveryoneOwns { all a_p: Person | some a_owner.a_p }
 invariant a_NotEveryone { not (all a_p: Person | some a_owner.a_p) }
 scope steps = 3
-";
+}\n";
 
 /// A component's quantifier variables are its own: a declaration of the
 /// composition with the same name neither clashes with them nor is read in
@@ -468,7 +468,7 @@ fn a_quantifier_of_a_component_may_have_a_name_of_the_composition() {
                 (
                     "system.ideal",
                     &format!(
-                        "model Sys\nimport {{ Person, Item, Owners }} from \"./comp.ideal\"\n{import}{declaration}\ninstance a = Owners\nscope steps = 3\n"
+                        "model Sys {{\nimport {{ Person, Item, Owners }} from \"./comp.ideal\"\n{import}{declaration}\ninstance a = Owners\nscope steps = 3\n}}\n"
                     ),
                 ),
                 (
@@ -528,7 +528,7 @@ export model Counter {
 }
 ";
 
-const COUNTERS: &str = "model Sys
+const COUNTERS: &str = "model Sys {
 import { Request } from \"./types.ideal\"
 import { Counter } from \"./counter.ideal\"
 
@@ -545,7 +545,7 @@ connect b.out <- p
 reachable Bumped { some o }
 invariant Small { a.n <= 3 }
 scope Int = 0..4, steps = 4
-";
+}\n";
 
 /// Two instances of `Counter` whose parameter `r` is also a state of the
 /// composition, and the same model linked by hand. With `Int = 0..4` every
@@ -562,7 +562,7 @@ fn counters(name: &str, int: &str) -> PathBuf {
             (
                 "flat.ideal",
                 &scoped(
-                    "model Sys
+                    "model Sys {
 enum Request = R1 | R2
 var r: one Nat
 var o: Request -> lone Nat
@@ -589,7 +589,7 @@ behavior b_bump(b_r: Request) {
 reachable Bumped { some o }
 invariant Small { a_n <= 3 }
 scope Int = 0..4, steps = 4
-",
+}\n",
                 ),
             ),
         ],
@@ -665,7 +665,7 @@ export model Owners {
   reachable EveryoneOwns { all p: Person | some owner.p }
 }
 ";
-    let flat = "model Sys
+    let flat = "model Sys {
 enum Person = P1 | P2
 enum Item = I1 | I2
 DECLARATION
@@ -678,7 +678,7 @@ behavior a_give(i: Item, a_p: Person) {
 reachable a_TwoGiven { #a_owner = 2 }
 reachable a_EveryoneOwns { all a_p: Person | some a_owner.a_p }
 scope steps = 3
-";
+}\n";
     for (name, declaration, import) in [
         ("state", "var p: one Person\ninit { p = P1 }", ""),
         (
@@ -700,7 +700,7 @@ scope steps = 3
                 (
                     "system.ideal",
                     &format!(
-                        "model Sys\nimport {{ Person, Item, Owners }} from \"./comp.ideal\"\n{import}{declaration}\ninstance a = Owners\nscope steps = 3\n"
+                        "model Sys {{\nimport {{ Person, Item, Owners }} from \"./comp.ideal\"\n{import}{declaration}\ninstance a = Owners\nscope steps = 3\n}}\n"
                     ),
                 ),
                 (
@@ -913,13 +913,13 @@ export model Batch {
             ),
             (
                 "system.ideal",
-                "model Sys
+                "model Sys {
 import { Request, Mode, Batch } from \"./comp.ideal\"
 var r: one Nat
 init { r = 0 }
 instance a = Batch
 scope Int = 0..3, steps = 3
-",
+}\n",
             ),
         ],
     );
@@ -961,17 +961,17 @@ export model Owners {
             ),
             (
                 "system.ideal",
-                "model Sys
+                "model Sys {
 import { Person, Owners } from \"./comp.ideal\"
 rel p: one Person
 fact { p = P1 }
 instance a = Owners
 scope steps = 2
-",
+}\n",
             ),
             (
                 "flat.ideal",
-                "model Sys
+                "model Sys {
 enum Person = P1 | P2
 rel p: one Person
 fact { p = P1 }
@@ -980,7 +980,7 @@ init { no a_last }
 behavior a_b(a_p: Person) { update { a_last = a_p } }
 transition a_OnlyP1 on a_b { a_p = P1 }
 scope steps = 2
-",
+}\n",
             ),
         ],
     );
@@ -1012,17 +1012,17 @@ export model Owners {
             ),
             (
                 "system.ideal",
-                "model Sys
+                "model Sys {
 import { Person, Owners } from \"./comp.ideal\"
 rel p: one Person
 fact { p = P1 }
 instance a = Owners
 scope steps = 2
-",
+}\n",
             ),
             (
                 "flat.ideal",
-                "model Sys
+                "model Sys {
 enum Person = P1 | P2
 rel p: one Person
 fact { p = P1 }
@@ -1035,7 +1035,7 @@ transition a_Let {
   a_p = P1
 }
 scope steps = 2
-",
+}\n",
             ),
         ],
     );
@@ -1061,7 +1061,7 @@ export model Owners {
             ),
             (
                 "system.ideal",
-                "model Sys
+                "model Sys {
 import { Person, Owners } from \"./comp.ideal\"
 rel p: one Person
 fact { p = P1 }
@@ -1069,11 +1069,11 @@ instance a = Owners
 transition OnlyP1 on a.b { p = P1 }
 transition Pinned { p = P1 }
 scope steps = 2
-",
+}\n",
             ),
             (
                 "flat.ideal",
-                "model Sys
+                "model Sys {
 enum Person = P1 | P2
 rel p: one Person
 fact { p = P1 }
@@ -1083,7 +1083,7 @@ behavior a_b(a_p: Person) { update { a_last = a_p } }
 transition OnlyP1 on a_b { a_p = P1 }
 transition Pinned { p = P1 }
 scope steps = 2
-",
+}\n",
             ),
         ],
     );
@@ -1119,15 +1119,15 @@ export model Owners {
             ),
             (
                 "system.ideal",
-                "model Sys
+                "model Sys {
 import { Person, p, Owners } from \"./comp.ideal\"
 instance a = Owners
 scope steps = 2
-",
+}\n",
             ),
             (
                 "flat.ideal",
-                "model Sys
+                "model Sys {
 enum Person = P1 | P2
 type p = Person
 var a_last: lone p
@@ -1136,7 +1136,7 @@ behavior a_b(a_p: p) { update { a_last = a_p } }
 reachable a_Some { some a_last }
 invariant a_Each { all a_p: p | a_p = a_p }
 scope steps = 2
-",
+}\n",
             ),
         ],
     );
@@ -1165,17 +1165,17 @@ export model Owners {
             ),
             (
                 "system.ideal",
-                "model Sys
+                "model Sys {
 import { Person, Owners } from \"./comp.ideal\"
 var p: lone Person
 init { no p }
 instance a = Owners
 scope steps = 2
-",
+}\n",
             ),
             (
                 "flat.ideal",
-                "model Sys
+                "model Sys {
 enum Person = P1 | P2
 var p: lone Person
 init { no p }
@@ -1187,7 +1187,7 @@ behavior a_b(fresh: Person, a_p: Person) {
 }
 reachable a_Some { some a_last }
 scope steps = 2
-",
+}\n",
             ),
         ],
     );
@@ -1224,18 +1224,18 @@ export model Owners {
             ),
             (
                 "system.ideal",
-                "model Sys
+                "model Sys {
 import { Person, Owners } from \"./comp.ideal\"
 var p: lone Person
 var p_1: lone Person
 init { no p, no p_1 }
 instance a = Owners
 scope steps = 2
-",
+}\n",
             ),
             (
                 "flat.ideal",
-                "model Sys
+                "model Sys {
 enum Person = P1 | P2
 var p: lone Person
 var spare: lone Person
@@ -1248,7 +1248,7 @@ behavior a_b(fresh: Person, p_1: Person, a_p: Person) {
 }
 reachable a_Some { some a_last }
 scope steps = 2
-",
+}\n",
             ),
         ],
     );
@@ -1358,18 +1358,18 @@ export model Owners {
             ),
             (
                 "system.ideal",
-                "model Sys
+                "model Sys {
 import { Person, Owners } from \"./comp.ideal\"
 sig Handler { #H1, H2 }
 var p: lone Person
 init { no p }
 instance a = Owners
 scope steps = 2
-",
+}\n",
             ),
             (
                 "flat.ideal",
-                "model Sys
+                "model Sys {
 enum Person = P1 | P2
 sig Handler { #H1, H2 }
 var p: lone Person
@@ -1380,7 +1380,7 @@ behavior a_b(a_H2: Person) { update { a_last = a_H2 } }
 reachable a_Some { some a_last }
 invariant a_Each { all #a_p: Person | a_p = a_p }
 scope steps = 2
-",
+}\n",
             ),
         ],
     );
@@ -1410,17 +1410,17 @@ export model Counter {
             ),
             (
                 "system.ideal",
-                "model Sys
+                "model Sys {
 import { Amount, Counter } from \"./comp.ideal\"
 var value: one Nat
 init { value = 0 }
 instance a = Counter
 scope Int = 0..2, steps = 2
-",
+}\n",
             ),
             (
                 "flat.ideal",
-                "model Sys
+                "model Sys {
 record Amount { value: Nat }
 var value: one Nat
 init { value = 0 }
@@ -1432,7 +1432,7 @@ behavior a_set(a_value: Nat) {
 }
 reachable a_Two { a_n = 2 }
 scope Int = 0..2, steps = 2
-",
+}\n",
             ),
         ],
     );
@@ -1464,17 +1464,17 @@ export model Log {
             ),
             (
                 "system.ideal",
-                "model Sys
+                "model Sys {
 import { Entry, Journal, Log } from \"./comp.ideal\"
 var len: one Nat
 init { len = 0 }
 instance a = Log
 scope Int = 0..2, steps = 3
-",
+}\n",
             ),
             (
                 "flat.ideal",
-                "model Sys
+                "model Sys {
 enum Entry = A | B
 sequence Journal = Entry, max = 2
 var len: one Nat
@@ -1488,7 +1488,7 @@ behavior a_add(a_len: Entry) {
 invariant a_Bounded { len(a_log) <= 2 }
 reachable a_Full { len(a_log) = 2 }
 scope Int = 0..2, steps = 3
-",
+}\n",
             ),
         ],
     );
@@ -1517,17 +1517,17 @@ export model Owners {
             ),
             (
                 "system.ideal",
-                "model Sys
+                "model Sys {
 import { Person, Owners } from \"./comp.ideal\"
 rel p: one Person
 fact { p = P1 }
 instance a = Owners
 scope steps = 2
-",
+}\n",
             ),
             (
                 "flat.ideal",
-                "model Sys
+                "model Sys {
 enum Person = P1 | P2
 rel p: one Person
 fact { p = P1 }
@@ -1538,7 +1538,7 @@ transition a_All on a_b { all q: #a_p | q = P1 }
 transition a_Select on a_b { some (select(q: #a_p | q = q) & P2) implies a_p = P1 }
 invariant a_Outer { all a_p: #a_last | a_p in a_last }
 scope steps = 2
-",
+}\n",
             ),
         ],
     );
@@ -1572,16 +1572,16 @@ export model Owners {
             ),
             (
                 "system.ideal",
-                "model Sys
+                "model Sys {
 import { Person, Owners } from \"./comp.ideal\"
 entity Key \"A key.\" { K1, #K2 }
 instance a = Owners
 scope steps = 2
-",
+}\n",
             ),
             (
                 "flat.ideal",
-                "model Sys
+                "model Sys {
 enum Person = P1 | P2
 entity Key \"A key.\" { K1, #K2 }
 var a_last: lone Person
@@ -1589,7 +1589,7 @@ init { no a_last }
 behavior a_b(a_K2: Person) { update { a_last = a_K2 } }
 reachable a_Some { some a_last }
 scope steps = 2
-",
+}\n",
             ),
         ],
     );
@@ -1615,13 +1615,13 @@ export model C {
             ),
             (
                 "system.ideal",
-                "model Sys
+                "model Sys {
 import { Request, C } from \"./comp.ideal\"
 var r: one Nat
 init { r = 0 }
 instance a = C
 scope Int = 0..1, steps = 3
-",
+}\n",
             ),
         ],
     );
@@ -1739,7 +1739,7 @@ fn connecting_an_unknown_state_points_at_the_connect_line() {
     );
     let message = error(&path);
     assert!(
-        message.contains("system.ideal:12:1: unknown state nosuch"),
+        message.contains("system.ideal:12:3: unknown state nosuch"),
         "{message}"
     );
 }
@@ -1762,7 +1762,7 @@ fn an_instance_names_a_model_its_file_imports() {
     ]);
     let message = error(&path);
     assert!(
-        message.contains("system.ideal:9:1: unknown model Delivery"),
+        message.contains("system.ideal:9:3: unknown model Delivery"),
         "{message}"
     );
     let path = variants(&[
@@ -1792,7 +1792,7 @@ fn an_instance_names_a_model_its_file_imports() {
     ]);
     let message = error(&path);
     assert!(
-        message.contains("system.ideal:4:1: duplicate model Storage"),
+        message.contains("system.ideal:4:3: duplicate model Storage"),
         "{message}"
     );
 }
@@ -1898,17 +1898,17 @@ export model Owners {
             ),
             (
                 "system.ideal",
-                "model Sys
+                "model Sys {
 import { Person, Owners } from \"./comp.ideal\"
 var q: lone Person
 init { no q }
 instance a = Owners
 scope steps = 2
-",
+}\n",
             ),
             (
                 "flat.ideal",
-                "model Sys
+                "model Sys {
 enum Person = P1 | P2
 var q: lone Person
 init { no q }
@@ -1919,7 +1919,7 @@ reachable a_Some { some a_last }
 invariant a_Typed { all p: Person, a_q: Person | a_q = a_q }
 invariant a_Shared { all p, a_q: Person | p = p or a_q = a_q }
 scope steps = 2
-",
+}\n",
             ),
         ],
     );
@@ -1953,17 +1953,17 @@ export model Owners {
             ),
             (
                 "system.ideal",
-                "model Sys
+                "model Sys {
 import { Person, Owners } from \"./comp.ideal\"
 rel p: one Person
 fact { p = P1 }
 instance a = Owners
 scope steps = 2
-",
+}\n",
             ),
             (
                 "flat.ideal",
-                "model Sys
+                "model Sys {
 enum Person = P1 | P2
 rel p: one Person
 fact { p = P1 }
@@ -1979,7 +1979,7 @@ behavior a_b(q: Person) {
 reachable a_Later { some a_p: Person, q: a_p | q = P2 }
 invariant a_Last { no a_last or a_last = P2 }
 scope steps = 2
-",
+}\n",
             ),
         ],
     );
@@ -2005,17 +2005,17 @@ export model Owners {
             ),
             (
                 "system.ideal",
-                "model Sys
+                "model Sys {
 import { Person, Owners } from \"./comp.ideal\"
 rel p: one Person
 fact { p = P1 }
 instance a = Owners
 scope steps = 2
-",
+}\n",
             ),
             (
                 "flat.ideal",
-                "model Sys
+                "model Sys {
 enum Person = P1 | P2
 rel p: one Person
 fact { p = P1 }
@@ -2024,7 +2024,7 @@ init { no a_last }
 behavior a_b() { update { a_last = choose(a_p: Person | a_p = P2) } }
 reachable a_Chosen { a_last = P2 }
 scope steps = 2
-",
+}\n",
             ),
         ],
     );
@@ -2053,13 +2053,13 @@ export model Counter {
             ),
             (
                 "system.ideal",
-                "model Sys
+                "model Sys {
 import { Amount, Counter } from \"./comp.ideal\"
 var value: one Nat
 init { value = 0 }
 instance a = Counter
 scope Int = 0..2, steps = 2
-",
+}\n",
             ),
         ],
     );
@@ -2091,7 +2091,7 @@ export model Owners {
             ),
             (
                 "system.ideal",
-                "model Sys
+                "model Sys {
 import { Person, Owners } from \"./comp.ideal\"
 type p = Person
 instance a = Owners
@@ -2100,11 +2100,11 @@ transition Listed on a.b { some q: {p} | q = p }
 transition Wrapped on a.b { all q: (p) | q = p }
 transition Picked on a.b { choose(q: p) = p }
 scope steps = 2
-",
+}\n",
             ),
             (
                 "flat.ideal",
-                "model Sys
+                "model Sys {
 enum Person = P1 | P2
 type p = Person
 var a_last: lone Person
@@ -2115,7 +2115,7 @@ transition Listed on a_b { some q: {a_p} | q = a_p }
 transition Wrapped on a_b { all q: (p) | q = a_p }
 transition Picked on a_b { choose(q: a_p) = a_p }
 scope steps = 2
-",
+}\n",
             ),
         ],
     );
@@ -2156,7 +2156,7 @@ export model Owners {
             ),
             (
                 "system.ideal",
-                "model Sys
+                "model Sys {
 import { Person, Owners } from \"./comp.ideal\"
 enum a = p | Q1
 enum Other = p | Q2
@@ -2164,11 +2164,11 @@ var mode: one a
 init { mode = p }
 instance a = Owners
 scope steps = 2
-",
+}\n",
             ),
             (
                 "flat.ideal",
-                "model Sys
+                "model Sys {
 enum Person = P1 | P2
 enum a = p | Q1
 enum Other = p | Q2
@@ -2179,7 +2179,7 @@ init { no a_last }
 behavior a_b(a_p_1: Person) { update { a_last = a_p_1 } }
 reachable a_Set { some a_last }
 scope steps = 2
-",
+}\n",
             ),
         ],
     );
@@ -2206,7 +2206,7 @@ export model Owners {
             ),
             (
                 "system.ideal",
-                "model Sys
+                "model Sys {
 import { Person, Owners } from \"./comp.ideal\"
 enum State = Busy | Idle
 enum Other = Busy | Off
@@ -2214,11 +2214,11 @@ var mode: one State
 init { mode = Busy }
 instance a = Owners
 scope steps = 2
-",
+}\n",
             ),
             (
                 "flat.ideal",
-                "model Sys
+                "model Sys {
 enum Person = P1 | P2
 enum State = Busy | Idle
 enum Other = Busy | Off
@@ -2229,7 +2229,7 @@ init { no a_last }
 behavior a_b(a_State_Busy: Person) { update { a_last = a_State_Busy } }
 reachable a_Set { some a_last }
 scope steps = 2
-",
+}\n",
             ),
         ],
     );

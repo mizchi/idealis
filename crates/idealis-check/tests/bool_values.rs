@@ -35,14 +35,14 @@ fn a_bare_equality_in_a_value_is_a_syntax_error_at_the_equality() {
     let path = directory.join("bare.ideal");
     std::fs::write(
         &path,
-        "model Bare
+        "model Bare {
 enum Stage = Run | Done
 var stage: one Stage
 var flag: one Bool
 init { stage = Run, flag = false }
 behavior t() { update { flag = stage = Done } }
 scope steps = 1
-",
+}\n",
     )
     .unwrap();
     let (code, stdout, stderr) = run(&[path.to_str().unwrap()]);
@@ -59,14 +59,14 @@ fn an_equality_of_bools_beside_or_is_an_error_at_the_equality() {
     let path = directory.join("beside.ideal");
     std::fs::write(
         &path,
-        "model Beside
+        "model Beside {
 var flag: one Bool
 var other: one Bool
 init { flag = false, other = false }
 behavior t() { update { flag = not flag } }
 invariant I { flag = other or flag }
 scope steps = 1
-",
+}\n",
     )
     .unwrap();
     let (code, stdout, stderr) = run(&[path.to_str().unwrap()]);
@@ -83,14 +83,14 @@ fn a_connective_after_the_else_arm_of_a_value_if_is_an_error_at_the_connective()
     let path = directory.join("arm.ideal");
     std::fs::write(
         &path,
-        "model Arm
+        "model Arm {
 var flag: one Bool
 var other: one Bool
 init { flag = false, other = false }
 behavior t() { update { flag = not flag } }
 invariant I { if { flag } then other else flag or other }
 scope steps = 1
-",
+}\n",
     )
     .unwrap();
     let (code, stdout, stderr) = run(&[path.to_str().unwrap()]);

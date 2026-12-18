@@ -1,6 +1,6 @@
 #[test]
 fn checked_model_can_be_loaded_without_a_checker() {
-    let source = "model Library
+    let source = "model Library {
 entity Copy \"冊子\"
 var held: lone Copy
 init { no held }
@@ -8,7 +8,7 @@ behavior borrow(c: Copy) {
   guard { no held }
   update { held = c }
 }
-scope Copy = 1";
+scope Copy = 1\n}";
     let located = idealis_syntax::parse_located_checked(source).unwrap();
     let offset = located.declarations["borrow"];
     assert_eq!(
@@ -21,16 +21,17 @@ scope Copy = 1";
 
 #[test]
 fn source_descriptions_support_both_languages_and_block_strings() {
-    let source = r#"model Notes
+    let source = r#"model Notes {
 description = {
   ja: "モデルの目的",
   en: """First line
 Second line with @text and "quotes".""",
 }
+}
 "#;
     let located = idealis_syntax::parse_located_checked(source).unwrap();
     let (offset, descriptions) = located.descriptions.first_key_value().unwrap();
-    assert_eq!(*offset, "model Notes\n".len());
+    assert_eq!(*offset, "model Notes {\n".len());
     assert_eq!(descriptions["ja"], "モデルの目的");
     assert_eq!(
         descriptions["en"],

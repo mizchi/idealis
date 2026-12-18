@@ -159,8 +159,8 @@ fn a_config_without_an_override_expects_the_default() {
 fn a_model_without_configs_keeps_its_output_shape() {
     let path = variant(
         "plain",
-        "config naive { atomic = false, cap = 1, scope Handler = 2, Int = 0..3 } expect { NoOverDelivery violated }\nconfig atomic { atomic = true, cap = 1, scope Handler = 2, Int = 0..3 }\nconfig bound { atomic = false, cap = 1, scope Handler = 3, Int = 0..4 } expect { NoOverDelivery violated }",
-        "fact { atomic = true, cap = 1 }\nscope Handler = 2, Int = 0..3",
+        "config naive { atomic = false, cap = 1, scope Handler = 2, Int = 0..3 } expect { NoOverDelivery violated }\n  config atomic { atomic = true, cap = 1, scope Handler = 2, Int = 0..3 }\n  config bound { atomic = false, cap = 1, scope Handler = 3, Int = 0..4 } expect { NoOverDelivery violated }",
+        "fact { atomic = true, cap = 1 }\n  scope Handler = 2, Int = 0..3",
     );
     let (code, stdout, stderr) = run(&[&path]);
     assert_eq!(code, Some(0), "{stderr}");
@@ -190,42 +190,42 @@ fn malformed_configs_are_errors_with_positions() {
         ),
         (
             "config atomic { atomic = true, cap = 1, scope Handler = 2, Int = 0..3 } expect { NoUnderDelivery holds }",
-            ":37:82:",
+            ":37:84:",
             "config atomic: unknown property NoUnderDelivery",
         ),
         (
             "config atomic { atomic = true, cap = 1, scope Handler = 2, Int = 0..3 } expect { NoOverDelivery reachable }",
-            ":37:82:",
+            ":37:84:",
             "config atomic: NoOverDelivery expects holds or violated, got reachable",
         ),
         (
             "config atomic { atomic = true, served = 1, scope Handler = 2, Int = 0..3 }",
-            ":37:32:",
+            ":37:34:",
             "config atomic: served is a var; a config pins rel values",
         ),
         (
             "config atomic { atomic = true, Handler = 1, scope Handler = 2, Int = 0..3 }",
-            ":37:32:",
+            ":37:34:",
             "config atomic: Handler is not a rel",
         ),
         (
             "config atomic { atomic = true, cap > 0, scope Handler = 2, Int = 0..3 }",
-            ":37:32:",
+            ":37:34:",
             "config atomic: a pin is `rel = value` or `Member.rel = value`",
         ),
         (
             "config atomic { atomic = true, atomic = false, cap = 1, scope Handler = 2, Int = 0..3 }",
-            ":37:32:",
+            ":37:34:",
             "config atomic pins atomic twice",
         ),
         (
             "config atomic { atomic = true, cap = 1, scope Int = 0..3 }",
-            ":37:1:",
+            ":37:3:",
             "config atomic: no scope for Handler",
         ),
         (
             "config atomic { atomic = true, cap = R1, scope Handler = 2, Int = 0..3 }",
-            ":37:32:",
+            ":37:34:",
             "config atomic:",
         ),
     ];
@@ -240,7 +240,7 @@ fn malformed_configs_are_errors_with_positions() {
 
 #[test]
 fn per_member_pins_cover_every_member() {
-    let source = "model Sequenced
+    let source = "model Sequenced {
 enum Run = R1 | R2 | R3
 rel seq: Run -> one Nat
 var at: one Nat
@@ -248,7 +248,7 @@ init { at = 0 }
 behavior step() { guard { at < 2 } update { at = at + 1 } }
 invariant Ordered { R1.seq < R2.seq }
 config partial { R1.seq = 1, R2.seq = 2, scope Int = 0..3 }
-";
+}\n";
     let path = std::env::temp_dir().join(format!(
         "idealis-configs-{}-partial.ideal",
         std::process::id()
@@ -347,22 +347,27 @@ fn source(name: &str, text: &str) -> String {
     path.to_string_lossy().into_owned()
 }
 
-const SHARED: &str = "model Shared\n\
+const SHARED: &str = "model Shared {\n\
     enum A = Same | AOnly\n\
     enum B = Same | BOnly\n\
     var x: one Bool\n\
     init { x = false }\n\
     behavior go() { update { x = true } }\n";
 
+/// `SHARED` with `rest` inside its braces.
+fn shared(rest: &str) -> String {
+    format!("{SHARED}{rest}}}\n")
+}
+
 #[test]
 fn a_pin_resolves_a_member_shared_by_two_enums() {
     let path = source(
         "shared-pin",
-        &format!(
-            "{SHARED}rel b: one B\n\
-             invariant IsSame {{ b = Same }}\n\
-             config same {{ b = Same }}\n\
-             config other {{ b = BOnly }} expect {{ IsSame violated }}\n"
+        &shared(
+            "rel b: one B\n\
+             invariant IsSame { b = Same }\n\
+             config same { b = Same }\n\
+             config other { b = BOnly } expect { IsSame violated }\n",
         ),
     );
     let (code, stdout, stderr) = run(&[&path, "--checker", "reference"]);
@@ -382,10 +387,10 @@ fn a_pin_resolves_a_member_shared_by_two_enums() {
 fn a_per_member_pin_takes_the_member_of_the_relation_source() {
     let path = source(
         "shared-member-pin",
-        &format!(
-            "{SHARED}rel r: B -> one Bool\n\
-             invariant SameIsTrue {{ Same.r = true }}\n\
-             config c {{ Same.r = true, BOnly.r = false }}\n"
+        &shared(
+            "rel r: B -> one Bool\n\
+             invariant SameIsTrue { Same.r = true }\n\
+             config c { Same.r = true, BOnly.r = false }\n",
         ),
     );
     let (code, stdout, stderr) = run(&[&path, "--checker", "reference"]);
@@ -400,7 +405,7 @@ fn a_per_member_pin_takes_the_member_of_the_relation_source() {
 fn a_pin_cannot_name_an_internal_member() {
     let path = source(
         "internal-pin",
-        &format!("{SHARED}rel b: one B\ninvariant Ok {{ x = x }}\nconfig c {{ b = B_Same }}\n"),
+        &shared("rel b: one B\ninvariant Ok { x = x }\nconfig c { b = B_Same }\n"),
     );
     let (code, _, stderr) = run(&[&path]);
     assert_eq!(code, Some(2), "{stderr}");
@@ -411,14 +416,14 @@ fn a_pin_cannot_name_an_internal_member() {
 fn a_pin_that_cannot_be_a_fixed_value_is_an_error() {
     let path = source(
         "open-pin",
-        "model Open\n\
+        "model Open {\n\
          sig S\n\
          rel r: S -> set S\n\
          var x: one Bool\n\
          init { x = false }\n\
          behavior go() { update { x = true } }\n\
          invariant Ok { x = x }\n\
-         config c { r = if { true } then S -> S else none, scope S = 7 }\n",
+         config c { r = if { true } then S -> S else none, scope S = 7 }\n}\n",
     );
     let (code, _, stderr) = run(&[&path]);
     assert_eq!(code, Some(2), "{stderr}");
@@ -448,7 +453,7 @@ fn generated_rust_conformance_checks_the_selected_config() {
     );
     let plain_model = source(
         "plain-rust",
-        "model Plain\nvar x: one Bool\ninit { x = false }\nbehavior go() { update { x = true } }\ninvariant Ok { x = x }\n",
+        "model Plain {\nvar x: one Bool\ninit { x = false }\nbehavior go() { update { x = true } }\ninvariant Ok { x = x }\n}\n",
     );
     let (code, plain, stderr) = run(&["generate", &plain_model, "rust"]);
     assert_eq!(code, Some(0), "{stderr}");
@@ -610,8 +615,8 @@ fn validate_still_constrains_by_invariants_and_transitions_expected_to_hold() {
         "{stderr}"
     );
     let text = std::fs::read_to_string(&transition).unwrap().replace(
-        "expect { NoOverDelivery violated }\nconfig atomic",
-        "expect { NoOverDelivery violated, WithinCap violated }\nconfig atomic",
+        "expect { NoOverDelivery violated }\n  config atomic",
+        "expect { NoOverDelivery violated, WithinCap violated }\n  config atomic",
     );
     let ignored = source("transition-violated", &text);
     let (code, stdout, stderr) = run_with_input(

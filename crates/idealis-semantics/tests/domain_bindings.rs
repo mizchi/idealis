@@ -11,7 +11,7 @@ use idealis_semantics::reference::{
 #[test]
 fn a_domain_that_fails_while_its_behavior_is_disabled_stops_the_search() {
     let model = idealis_syntax::parse(
-        "model Fault
+        "model Fault {
 sig Job { J1, J2 }
 var idle: set Job
 init { no idle }
@@ -20,7 +20,7 @@ behavior bad(x: {choose(y: Job | y in idle)}) {
   update { idle = idle - x }
 }
 deadlock Stuck
-",
+}\n",
     )
     .unwrap();
     let (report, _) =
@@ -38,7 +38,7 @@ deadlock Stuck
 #[test]
 fn the_argument_budget_stops_a_product_of_domains_as_it_is_read() {
     let model = idealis_syntax::parse(
-        "model Budget
+        "model Budget {
 var u: one Int
 init { u = 0 }
 behavior f(a: 0..255, b: 0..255, c: 0..255, d: 0..255) {
@@ -47,7 +47,7 @@ behavior f(a: 0..255, b: 0..255, c: 0..255, d: 0..255) {
 }
 reachable One { u = 1 }
 scope Int = 0..255
-",
+}\n",
     )
     .unwrap();
     let budget = SearchBudget {

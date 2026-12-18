@@ -1,10 +1,11 @@
-model NamedCycle
-sig Node { N1, N2, N3, N4, N5 }
-var r: Node -> lone Node
-init { r = (N1 -> N2) + (N2 -> N3) + (N3 -> N4) + (N4 -> N5) + (N5 -> N1) }
-behavior noop() {
-  guard { some r }
-  update { r = r }
+model NamedCycle {
+  sig Node { N1, N2, N3, N4, N5 }
+  var r: Node -> lone Node
+  init { r = (N1 -> N2) + (N2 -> N3) + (N3 -> N4) + (N4 -> N5) + (N5 -> N1) }
+  behavior noop() {
+    guard { some r }
+    update { r = r }
+  }
+  invariant CycleClosed { N1 in N1.closure(r) }
+  invariant ReachAll { reachableFrom(N1, r) = Node }
 }
-invariant CycleClosed { N1 in N1.closure(r) }
-invariant ReachAll { reachableFrom(N1, r) = Node }

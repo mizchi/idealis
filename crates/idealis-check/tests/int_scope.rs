@@ -9,14 +9,14 @@ fn write(name: &str, limit: i64) -> PathBuf {
     std::fs::write(
         &path,
         format!(
-            "model Poll\n\
+            "model Poll {{\n\
              var tries: one Nat\n\
              init {{ tries = 0 }}\n\
              behavior retry() {{ guard {{ tries < {limit} }} update {{ tries = tries + 1 }} }}\n\
              invariant WithinLimit {{ tries <= {limit} }}\n\
              invariant NeverGivesUp expect violated {{ tries < {limit} }}\n\
              reachable GaveUp {{ tries = {limit} }}\n\
-             scope Int = 0..{limit}\n"
+             scope Int = 0..{limit}\n}}\n"
         ),
     )
     .unwrap();
@@ -132,7 +132,7 @@ fn the_parser_still_bounds_the_scope() {
     let path = std::env::temp_dir().join(format!("int-scope-huge-{}.ideal", std::process::id()));
     std::fs::write(
         &path,
-        "model Huge\nvar x: one Int\ninit { x = 0 }\nscope Int = -32768..32768\n",
+        "model Huge {\nvar x: one Int\ninit { x = 0 }\nscope Int = -32768..32768\n}\n",
     )
     .unwrap();
     let (code, _, stderr) = run(&[path.to_str().unwrap()]);
@@ -143,7 +143,7 @@ fn the_parser_still_bounds_the_scope() {
     );
     std::fs::write(
         &path,
-        "model Huge\nvar x: one Int\ninit { x = 0 }\nscope Int = -32768..32767\n",
+        "model Huge {\nvar x: one Int\ninit { x = 0 }\nscope Int = -32768..32767\n}\n",
     )
     .unwrap();
     let (code, _, stderr) = run(&[path.to_str().unwrap()]);
@@ -158,7 +158,7 @@ fn keyed(name: &str, init: &str, limit: i64) -> PathBuf {
     std::fs::write(
         &path,
         format!(
-            "model Keyed\n\
+            "model Keyed {{\n\
              sig Client\n\
              var used: Client -> one Nat\n\
              init {{ {init} }}\n\
@@ -166,7 +166,7 @@ fn keyed(name: &str, init: &str, limit: i64) -> PathBuf {
              invariant WithinLimit {{ all c: Client | c.used <= {limit} }}\n\
              reachable OneSpent {{ some c: Client | c.used = {limit} }}\n\
              reachable StartsAtOne {{ some c: Client | c.used = 1 }}\n\
-             scope Client = 2, Int = 0..{limit}\n"
+             scope Client = 2, Int = 0..{limit}\n}}\n"
         ),
     )
     .unwrap();
@@ -217,13 +217,13 @@ fn the_reference_evaluator_declines_quantifiers_it_cannot_expand() {
     let path = std::env::temp_dir().join(format!("int-scope-triple-{}.ideal", std::process::id()));
     std::fs::write(
         &path,
-        "model Triple\n\
+        "model Triple {\n\
          var x: one Nat\n\
          init { x = 0 }\n\
          behavior inc() { guard { x < 3 } update { x = x + 1 } }\n\
          invariant Sums { all a, b, c: Nat | a + b + c >= x or a + b + c < x }\n\
          invariant Pairs { all a, b: Nat | a + b >= x or a + b < x }\n\
-         scope Int = 0..999\n",
+         scope Int = 0..999\n}\n",
     )
     .unwrap();
     let started = std::time::Instant::now();
@@ -258,12 +258,12 @@ fn triple(name: &str, body: &str) -> PathBuf {
     std::fs::write(
         &path,
         format!(
-            "model Triple\n\
+            "model Triple {{\n\
              var x: one Nat\n\
              init {{ x = 0 }}\n\
              behavior inc() {{ guard {{ x < 3 }} update {{ x = x + 1 }} }}\n\
              invariant Sums {{ all a, b, c: Nat | {body} }}\n\
-             scope Int = 0..999\n"
+             scope Int = 0..999\n}}\n"
         ),
     )
     .unwrap();

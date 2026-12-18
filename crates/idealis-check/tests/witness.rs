@@ -90,8 +90,8 @@ fn temporal_witness_replays_parameterized_edges_and_closes_its_loop() {
 #[test]
 fn temporal_witness_preserves_a_stuttering_cycle() {
     let model = idealis_model::parse(
-        "model WaitForever var ready: one Bool init { ready = false }
-         eventually Progress { ready } scope steps = 3",
+        "model WaitForever { var ready: one Bool init { ready = false }
+         eventually Progress { ready } scope steps = 3 }",
     )
     .unwrap();
     let result = idealis_check::conform::witness(&model, "Progress", 100).unwrap();
@@ -126,7 +126,7 @@ fn a_transition_violation_keeps_the_final_resend_in_the_trace() {
 #[test]
 fn an_initial_violation_still_has_a_witness() {
     let model = idealis_model::parse(
-        "model Start enum Item = A invariant Broken { no Item } scope steps = 2",
+        "model Start { enum Item = A invariant Broken { no Item } scope steps = 2 }",
     )
     .unwrap();
     let result = idealis_check::conform::witness(&model, "Broken", 100).unwrap();
@@ -138,13 +138,13 @@ fn an_initial_violation_still_has_a_witness() {
 #[test]
 fn a_witness_found_before_the_budget_runs_out_is_marked_incomplete() {
     let model = idealis_model::parse(
-        "model Early
+        "model Early {
 enum Phase = Start | Done
 var phase: one Phase
 init { phase = Start }
 behavior finish() { guard { phase = Start } update { phase = Done } }
 reachable Initial { phase = Start }
-scope steps = 3",
+scope steps = 3\n}",
     )
     .unwrap();
     // Configuration, the fixed initial candidate, and the initial reachable state.
@@ -162,17 +162,17 @@ scope steps = 3",
 fn built_in_violations_include_the_outside_state() {
     for (source, question, final_state, commands) in [
         (
-            "model Overflow var n: one Nat init { n = 0 }
+            "model Overflow { var n: one Nat init { n = 0 }
              behavior increment() { update { n = n + 1 } }
-             scope Int = 0..1, steps = 3",
+             scope Int = 0..1, steps = 3 }",
             "Scope",
             json!({"n":2}),
             json!([{"kind":"increment"},{"kind":"increment"}]),
         ),
         (
-            "model Multiplicity enum Flag = A | B var active: lone Flag init { no active }
+            "model Multiplicity { enum Flag = A | B var active: lone Flag init { no active }
              behavior fill() { update { active = Flag } }
-             scope steps = 3",
+             scope steps = 3 }",
             "Declarations",
             json!({"active":["A","B"]}),
             json!([{"kind":"fill"}]),
@@ -193,7 +193,7 @@ fn built_in_violations_include_the_outside_state() {
 #[test]
 fn rprob_scope_witness_keeps_numeric_rows_and_other_simultaneous_writes() {
     let model = idealis_model::parse(
-        "model RowLimit
+        "model RowLimit {
          sig Padding
          enum Key = First | Second
          rel cap: one Nat
@@ -211,7 +211,7 @@ fn rprob_scope_witness_keeps_numeric_rows_and_other_simultaneous_writes() {
              crossed = bool { next > cap }
            }
          }
-         scope Padding = 7, Int = 0..1, steps = 4",
+         scope Padding = 7, Int = 0..1, steps = 4\n}",
     )
     .unwrap();
     let expected = idealis_check::conform::witness(&model, "Scope", 100).unwrap();
@@ -241,13 +241,13 @@ fn rprob_scope_witness_keeps_numeric_rows_and_other_simultaneous_writes() {
 #[test]
 fn temporal_witness_keeps_the_chosen_arguments_when_edges_have_the_same_states() {
     let model = idealis_model::parse(
-        "model Ambiguous
+        "model Ambiguous {
          enum Label = A | B
          var side: one Bool
          init { side = false }
          behavior flip(label: Label) { update { side = if { side } then false else true } }
          eventually Never with { weak flip } { false }
-         scope steps = 3",
+         scope steps = 3\n}",
     )
     .unwrap();
     let result = idealis_check::conform::witness(&model, "Never", 2_000).unwrap();
@@ -280,7 +280,7 @@ fn temporal_witness_keeps_the_chosen_arguments_when_edges_have_the_same_states()
 #[test]
 fn temporal_witness_matches_structured_values_and_static_relations() {
     let model = idealis_model::parse(
-        "model Structured
+        "model Structured {
          enum Part = A | B
          sequence Parts = Part, max = 1
          record Payload { items: Parts, amount: Nat }
@@ -298,7 +298,7 @@ fn temporal_witness_matches_structured_values_and_static_relations() {
            update { status = Waiting() }
          }
          eventually Never with { weak send weak reset } { false }
-         scope Int = 0..1, steps = 3",
+         scope Int = 0..1, steps = 3\n}",
     )
     .unwrap();
     let result = idealis_check::conform::witness(&model, "Never", 20_000).unwrap();
@@ -325,7 +325,7 @@ fn temporal_witness_matches_structured_values_and_static_relations() {
 #[test]
 fn temporal_witness_reports_when_grounded_actions_exceed_the_compiler_limit() {
     let model = idealis_model::parse(
-        "model Wide
+        "model Wide {
          entity Worker
          var done: one Bool
          init { done = false }
@@ -333,7 +333,7 @@ fn temporal_witness_reports_when_grounded_actions_exceed_the_compiler_limit() {
            update { done = true }
          }
          eventually Progress { done }
-         scope Worker = 7, steps = 3",
+         scope Worker = 7, steps = 3\n}",
     )
     .unwrap();
     let error = idealis_check::conform::witness(&model, "Progress", 2_000).unwrap_err();
@@ -362,14 +362,14 @@ fn fixed_initial_relations_leave_budget_for_a_queued_delivery_witness() {
 #[test]
 fn witness_initial_binding_keeps_all_legal_alternatives() {
     let model = idealis_model::parse(
-        "model InitialValues
+        "model InitialValues {
          enum Choice = A | B
          var selected: one Choice
          var saved: lone Choice
          init { no saved and (selected = A or selected = B) }
          reachable First { selected = A }
          reachable Second { selected = B }
-         scope steps = 2",
+         scope steps = 2\n}",
     )
     .unwrap();
     for (question, value) in [("First", "A"), ("Second", "B")] {
@@ -594,8 +594,8 @@ fn notifying_only_the_first_waiter_can_leave_the_ready_one_queued() {
     use idealis_check::{Budget, Selection, Verdict};
     let source = include_str!("../../../examples/model-patterns/wait-notify/shared-queue.ideal");
     let single = source.replace(
-        "queue = Queue[]\n    woken = elements(queue)",
-        "queue = tail(queue)\n    woken = at(queue, 0)",
+        "queue = Queue[]\n      woken = elements(queue)",
+        "queue = tail(queue)\n      woken = at(queue, 0)",
     );
     for (source, verdict, depth) in [
         (source, Verdict::Holds, None),
@@ -642,7 +642,7 @@ fn timed_handoff_has_distinct_leak_and_double_reservation_witnesses() {
     use idealis_check::{Budget, Selection, Verdict};
     let model = include_str!("../../../examples/model-patterns/lease/handoff.ideal");
     let leak = model.replace(
-        "stage = stage ++ client -> Cancelled\n      reserved = reserved - client",
+        "stage = stage ++ client -> Cancelled\n        reserved = reserved - client",
         "stage = stage ++ client -> Cancelled",
     );
     let double = model.replace("if { no reserved } then", "if { true } then");
@@ -1264,8 +1264,8 @@ fn batch_replay_uses_item_receipts_and_reports_completion_only_after_all_items()
     use idealis_check::{Budget, Selection, Verdict};
     let source = include_str!("../../../examples/model-patterns/offline-merge/batch-retry.ideal");
     let duplicate = source.replace(
-        "effects = effects ++ item -> Once\n    }",
-        "effects = effects ++ item -> Once\n    } else { effects = effects ++ item -> Twice }",
+        "effects = effects ++ item -> Once\n      }",
+        "effects = effects ++ item -> Once\n      } else { effects = effects ++ item -> Twice }",
     );
     let omit_missing = source.replace(
         "if { item not in receipts }",
@@ -1833,11 +1833,11 @@ fn shared_fetch_preserves_other_waiters_and_aborts_after_the_last() {
     let source = include_str!("../../../examples/model-patterns/cancellation/shared-fetch.ideal");
     let abort_first = source.replace(
         "results = results ++ caller -> Cancelled
-      waiting = waiting - caller
-      if { waiting = caller } then { phase = Aborted }",
+        waiting = waiting - caller
+        if { waiting = caller } then { phase = Aborted }",
         "results = results ++ (caller -> Cancelled) ++ ((waiting - caller) -> Failed)
-         waiting = none
-         phase = Aborted",
+           waiting = none
+           phase = Aborted",
     );
     let never_abort = source.replace("if { waiting = caller } then { phase = Aborted }", "");
     for (text, question, expected, depth) in [
@@ -2279,7 +2279,7 @@ fn worker_exit_reports_failure_and_releases_the_slot() {
         "jobs = jobs ++ Active -> Failed",
         "jobs = jobs ++ Active -> Done",
     );
-    let leak = source.replace("live = none\n    slot = none", "live = none");
+    let leak = source.replace("live = none\n      slot = none", "live = none");
     let explicit = Selection::Named("explicit".into());
     for (text, question, expected, depth) in [
         (source, "CrashReportsFailure", Verdict::Holds, None),
@@ -2330,10 +2330,10 @@ fn worker_retry_distinguishes_unknown_outcome_from_durable_commit() {
     let source = include_str!("../../../examples/model-patterns/cancellation/worker-retry.ideal");
     let duplicate = source.replace("if { no receipt } then {", "if { true } then {");
     let split = source.replace(
-        "if { point = AfterCommit } then {\n      effects = 1",
-        "effects = 1\n    if { point = AfterCommit } then {",
+        "if { point = AfterCommit } then {\n        effects = 1",
+        "effects = 1\n      if { point = AfterCommit } then {",
     );
-    let failed = source.replace("outcome = Unknown\n    if", "outcome = Failed\n    if");
+    let failed = source.replace("outcome = Unknown\n      if", "outcome = Failed\n      if");
     assert!(
         [&duplicate, &split, &failed]
             .iter()
@@ -2410,8 +2410,8 @@ fn worker_fence_separates_stale_writes_from_stale_replies() {
         )
         .replace("attempt = current and no receipt", "no receipt");
     let old_reply = source.replace(
-        "if { attempt = current } then {\n      replyFrom",
-        "if { true } then {\n      replyFrom",
+        "if { attempt = current } then {\n        replyFrom",
+        "if { true } then {\n        replyFrom",
     );
     assert!([&old_write, &old_reply].iter().all(|text| *text != source));
     let explicit = Selection::Named("explicit".into());
@@ -3059,7 +3059,7 @@ fn shared_wasm_views_keep_prefix_aliasing_but_need_more_extent_for_suffix() {
         "then { value = if { view = FirstPage } then Original else prefix }",
     );
     let short_view = source.replace(
-        "view = pages\n      value = suffix",
+        "view = pages\n        value = suffix",
         "value = if { view = BothPages } then suffix else none",
     );
     assert!(
@@ -3895,14 +3895,14 @@ fn observation_pair_returns_independent_witnesses_for_a_single_model() {
 #[test]
 fn observation_pair_compares_only_within_a_configuration_and_reports_empty() {
     use idealis_check::conform::{ObservationQuery, observation_pair};
-    let source = "model Compare
+    let source = "model Compare {
         enum Choice = A | B
         rel mode: one Choice
         var shown: one Bool
         var internal: one Choice
         init { shown internal = mode }
         reachable Observed { shown }
-        scope steps = 2";
+        scope steps = 2\n}";
     let query = ObservationQuery {
         at: "Observed".into(),
         observe: vec!["shown".into()],
@@ -3992,12 +3992,12 @@ fn observation_history_distinguishes_transient_notifications() {
 fn observation_history_handles_zero_step_pairs_and_scope_escape() {
     use idealis_check::conform::{ObservationComparison, ObservationQuery, observation_pair};
     let model = idealis_model::parse(
-        "model Initial
+        "model Initial {
         var secret: one Bool
         var notice: one Bool
         init { not notice }
         reachable Seen { not notice }
-        scope steps = 2",
+        scope steps = 2\n}",
     )
     .unwrap();
     let query = ObservationQuery {
@@ -4015,13 +4015,13 @@ fn observation_history_handles_zero_step_pairs_and_scope_escape() {
     assert_ne!(pair[0]["initial"]["secret"], pair[1]["initial"]["secret"]);
 
     let model = idealis_model::parse(
-        "model Escape
+        "model Escape {
         var secret: one Nat
         var notice: one Bool
         init { secret = 0 not notice }
         behavior advance() { update { secret = secret + 1 } }
         reachable Seen { not notice }
-        scope Int = 0..0, steps = 2",
+        scope Int = 0..0, steps = 2\n}",
     )
     .unwrap();
     assert_eq!(
@@ -4082,7 +4082,7 @@ fn observation_history_can_skip_internal_retries() {
 #[test]
 fn silent_history_minimizes_total_commands_instead_of_product_edges() {
     use idealis_check::conform::{ObservationComparison, ObservationQuery, observation_pair};
-    let model = idealis_model::parse("model Weighted
+    let model = idealis_model::parse("model Weighted {
         enum Phase = Ready | Silent1 | Silent2 | Silent3 | Public1 | Public2 | Done
         var phase: one Phase
         var internal: one Bool
@@ -4098,7 +4098,7 @@ fn silent_history_minimizes_total_commands_instead_of_product_edges() {
         behavior show2() { guard { phase = Public1 } update { phase = Public2 } }
         behavior show3(value: Bool) { guard { phase = Public2 } update { internal = value phase = Done } }
         reachable Final { phase = Done }
-        scope steps = 8").unwrap();
+        scope steps = 8\n}").unwrap();
     let mut query = ObservationQuery {
         at: "Final".into(),
         observe: vec!["phase".into()],
@@ -4195,14 +4195,14 @@ fn history_requires_equal_event_names_even_when_payload_fields_agree() {
         ObservationComparison, ObservationEmission, ObservationQuery, observation_pair,
     };
     let model = idealis_model::parse(
-        "model Events
+        "model Events {
         var done: one Bool
         var accepted: one Bool
         init { not done not accepted }
         behavior accept() { guard { not done } update { done = true accepted = true } }
         behavior reject() { guard { not done } update { done = true } }
         reachable Final { done }
-        scope steps = 4",
+        scope steps = 4\n}",
     )
     .unwrap();
     let mut query = ObservationQuery {
@@ -4245,7 +4245,7 @@ fn history_requires_equal_event_names_even_when_payload_fields_agree() {
 fn action_with_a_kind_parameter_round_trips_through_witness_and_validation() {
     let model = idealis_model::parse(
         "
-model PickKind
+model PickKind {
 enum Choice = First | Second
 var picked: lone Choice
 init { no picked }
@@ -4253,7 +4253,7 @@ behavior choose(kind: Choice) { update { picked = kind } }
 transition PicksArgument on choose { after(picked) = kind }
 reachable Picked { picked = Second }
 scope steps = 3
-",
+}\n",
     )
     .unwrap();
     let result = idealis_check::conform::witness(&model, "Picked", 100).unwrap();
@@ -4278,12 +4278,12 @@ scope steps = 3
 fn integer_boundary_cases_vary_kind_argument_and_preserve_the_action_tag() {
     let model = idealis_model::parse(
         "
-model PickCount
+model PickCount {
 var count: one Nat
 init { count = 0 }
 behavior pick(kind: Nat) { guard { kind > 0 } update { count = kind } }
 scope Int = 0..2, steps = 2
-",
+}\n",
     )
     .unwrap();
     let corpus = idealis_check::conform::boundary_cases(&model, 100).unwrap();
@@ -4333,7 +4333,7 @@ fn delivery_gap_progress_distinguishes_strong_and_weak_retry_fairness() {
 fn witness_snapshots_use_validator_set_order_and_keep_sequence_order() {
     let model = idealis_model::parse(
         "
-model SnapshotOrder
+model SnapshotOrder {
 enum Item = Zeta | Alpha
 enum Phase = Idle | Started | Done
 sequence Trail = Item, max = 2
@@ -4353,7 +4353,7 @@ behavior finish() { guard { phase = Started } update { phase = Done } }
 reachable Finished { phase = Done }
 eventually FinishesWithoutFairness { phase = Done }
 scope steps = 3
-",
+}\n",
     )
     .unwrap();
 
@@ -4466,8 +4466,8 @@ fn positive_transition_query_replays_a_same_checkpoint_obsolete_reply() {
 #[test]
 fn positive_transition_queries_distinguish_empty_and_out_of_scope() {
     let empty = idealis_model::parse(
-        "model Empty enum Item = A init { no Item }
-         behavior advance() {} scope steps = 2",
+        "model Empty { enum Item = A init { no Item }
+         behavior advance() {} scope steps = 2 }",
     )
     .unwrap();
     let result =
@@ -4476,9 +4476,9 @@ fn positive_transition_queries_distinguish_empty_and_out_of_scope() {
     assert_eq!(result["trace"], Value::Null);
 
     let scoped = idealis_model::parse(
-        "model Bounded var n: one Nat init { n = 0 }
+        "model Bounded { var n: one Nat init { n = 0 }
          behavior advance() { update { n = n + 1 } }
-         scope Int = 0..0, steps = 2",
+         scope Int = 0..0, steps = 2 }",
     )
     .unwrap();
     let result =
@@ -4495,7 +4495,7 @@ fn named_derivations_work_in_queries_after_ir_roundtrip() {
     use idealis_check::conform::{ObservationQuery, observation_pair, transition_witness};
     use serde_json::json;
     let model = idealis_model::parse(
-        "model Derived
+        "model Derived {
          enum Stage = Ready | Done
          var stage: one Stage
          var detail: one Bool
@@ -4507,7 +4507,7 @@ fn named_derivations_work_in_queries_after_ir_roundtrip() {
            update { stage = Done detail = result }
          }
          reachable Final { some completed }
-         scope steps = 3",
+         scope steps = 3\n}",
     )
     .unwrap();
     let ir = idealis_check::ir::to_ir(&model).unwrap();

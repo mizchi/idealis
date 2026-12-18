@@ -8,7 +8,7 @@ fn projects_choose_required_translations_without_fabricating_them() {
     let manifest = dir.join("model.project.json");
     fs::write(
         dir.join("model.ideal"),
-        "model Loan\ndescription = { ja: \"貸出\" }\n",
+        "model Loan {\ndescription = { ja: \"貸出\" }\n}\n",
     )
     .unwrap();
     fs::write(
@@ -93,7 +93,7 @@ specification "loan" {
         diagnostics.contains("description: missing translation en"),
         "{diagnostics}"
     );
-    fs::write(dir.join("model.ideal"), "model Loan\n").unwrap();
+    fs::write(dir.join("model.ideal"), "model Loan {\n}\n").unwrap();
     fs::write(dir.join("component.ideal"), "// Empty component\n").unwrap();
     let manifest_with_names = |name: Value| {
         fs::write(

@@ -100,7 +100,7 @@ fn temporal_evidence_checks_the_prefix_and_interprets_fairness_as_state_pairs() 
     let model = root.join("flags.model");
     std::fs::write(
         &model,
-        r#"model Flags
+        r#"model Flags {
 var on: one Bool
 init { not on }
 behavior flip() { update { on = if { on } then false else true } }
@@ -111,6 +111,7 @@ eventually On { on }
 eventually Stalled with { strong wait } { on }
 leads_to Responds { not on } { on }
 scope steps = 4
+}
 "#,
     )
     .unwrap();
@@ -161,7 +162,7 @@ fn temporal_evidence_checks_eventually_always_and_fairness_groups() {
     let model = root.join("flags.model");
     std::fs::write(
         &model,
-        r#"model Flags
+        r#"model Flags {
 var on: one Bool
 init { not on }
 behavior flip() { update { on = if { on } then false else true } }
@@ -172,6 +173,7 @@ eventually Grouped with { weak (flip | alias) } { false }
 eventually StrongWait with { strong wait } { false }
 eventually StrongGroup with { strong (wait | flip) } { false }
 scope steps = 4
+}
 "#,
     )
     .unwrap();
@@ -334,7 +336,7 @@ fn finite_violations_are_checked_at_the_final_state_or_named_edge() {
     let model = directory.join("flag.model");
     std::fs::write(
         &model,
-        r#"model Flag
+        r#"model Flag {
 var flag: one Bool
 init { not flag }
 behavior setFlag() { update { flag = true } }
@@ -343,6 +345,7 @@ behavior eraseFlag() { update { flag = none } }
 invariant AlwaysClear { not flag }
 transition NeverAssign on setFlag { unchanged(flag) }
 scope steps = 4
+}
 "#,
     )
     .unwrap();
@@ -415,7 +418,7 @@ fn an_external_deadlock_witness_is_replayed_to_a_state_without_enabled_behaviors
     let model = root.join("trace.ideal");
     std::fs::write(
         &model,
-        r#"model Trace
+        r#"model Trace {
 enum Handler = A | B
 var reads: set Handler
 var ti: one Nat
@@ -429,6 +432,7 @@ behavior read(h: Handler) {
 }
 deadlock TraceStuck unless { ti = 2 }
 scope Int = 0..3
+}
 "#,
     )
     .unwrap();

@@ -142,7 +142,7 @@ fn parse_error(path: &Path) -> String {
     stderr
 }
 
-const VALUES: &str = "model Values\n\
+const VALUES: &str = "model Values {\n\
      rel values: set Nat\n\
      var picked: lone Nat\n\
      init { no picked }\n\
@@ -155,7 +155,7 @@ const VALUES: &str = "model Values\n\
 fn a_config_pin_with_a_set_literal_is_a_fixed_value() {
     let path = write(
         "config-pin",
-        &format!("{VALUES}config small {{ values = {{1, 2}}, scope Int = 0..3 }}\n"),
+        &format!("{VALUES}config small {{ values = {{1, 2}}, scope Int = 0..3 }}\n}}\n"),
     );
     assert_verdicts(
         &path,
@@ -176,7 +176,7 @@ fn a_set_literal_in_a_fact_matches_union() {
             &format!("fact-{name}"),
             &format!(
                 "{VALUES}fact {{ values = {values} }}\nscope Int = 0..3\n\
-                 reachable Both {{ values = {{2, 1}} and {{1}} in values }}\n"
+                 reachable Both {{ values = {{2, 1}} and {{1}} in values }}\n}}\n"
             ),
         );
         assert_verdicts(
@@ -197,7 +197,7 @@ fn a_set_literal_in_a_fact_matches_union() {
 fn set_literals_of_atoms_in_init_guards_updates_and_properties() {
     let path = write(
         "atoms",
-        "model Lit\n\
+        "model Lit {\n\
          enum Color = Red | Green | Blue\n\
          var seen: set Color\n\
          init { seen = {} }\n\
@@ -206,7 +206,7 @@ fn set_literals_of_atoms_in_init_guards_updates_and_properties() {
          invariant NoBlue { Blue not in seen }\n\
          invariant Within { seen in {Red, Green} }\n\
          reachable Both { {Green, Red} = seen }\n\
-         reachable AllThree expect unreachable { seen = {Red, Green, Blue} }\n",
+         reachable AllThree expect unreachable { seen = {Red, Green, Blue} }\n}\n",
     );
     let stdout = assert_verdicts(
         &path,
@@ -231,7 +231,7 @@ fn set_literals_of_atoms_in_init_guards_updates_and_properties() {
 fn set_literals_of_variants_and_records() {
     let path = write(
         "values",
-        "model Keys\n\
+        "model Keys {\n\
          variant Key = Plain | Imp(Nat)\n\
          record Pair { a: Nat, b: Nat }\n\
          var keys: set Key\n\
@@ -241,7 +241,7 @@ fn set_literals_of_variants_and_records() {
          invariant HasPlain { Plain() in keys }\n\
          reachable Two { {Imp(1), Imp(2)} in keys }\n\
          invariant OnePair { pairs = {Pair { a: 0, b: 1 }, Pair { a: 0, b: 1 }} }\n\
-         scope Int = 0..2\n",
+         scope Int = 0..2\n}\n",
     );
     assert_verdicts(
         &path,
@@ -259,12 +259,12 @@ fn set_literals_of_variants_and_records() {
 fn shared_members_in_a_set_literal_take_the_expected_enum() {
     let path = write(
         "shared",
-        "model E\n\
+        "model E {\n\
          enum Parent = Waiting | Done\n\
          enum Child = Running | Done\n\
          var p: set Parent\n\
          init { p = {Waiting, Done} }\n\
-         invariant Both { p = {Done, Waiting} }\n",
+         invariant Both { p = {Done, Waiting} }\n}\n",
     );
     assert_verdicts(
         &path,
@@ -278,25 +278,25 @@ fn shared_members_in_a_set_literal_take_the_expected_enum() {
 fn a_set_literal_lists_single_values_of_one_sort() {
     let path = write(
         "set-element",
-        "model E\n\
+        "model E {\n\
          sig S\n\
          var a: set S\n\
          var b: set S\n\
          init { no a and no b }\n\
          invariant Bad { {a, b} = a }\n\
-         scope S = 2\n",
+         scope S = 2\n}\n",
     );
     let message = parse_error(&path);
     assert!(message.contains("set literal"), "{message}");
     assert!(message.contains("one value"), "{message}");
     let path = write(
         "mixed-sorts",
-        "model E\n\
+        "model E {\n\
          enum Color = Red | Green\n\
          var n: one Nat\n\
          init { n = 0 }\n\
          invariant Bad { n in {1, Red} }\n\
-         scope Int = 0..2\n",
+         scope Int = 0..2\n}\n",
     );
     let message = parse_error(&path);
     assert!(message.contains("set literal"), "{message}");
@@ -306,7 +306,7 @@ fn a_set_literal_lists_single_values_of_one_sort() {
 fn a_set_literal_survives_the_ir() {
     let path = write(
         "ir",
-        &format!("{VALUES}fact {{ values = {{1, 2}} }}\nscope Int = 0..3\n"),
+        &format!("{VALUES}fact {{ values = {{1, 2}} }}\nscope Int = 0..3\n}}\n"),
     );
     let (code, ir, stderr) = run(&["generate", path.to_str().unwrap(), "ir"]);
     assert_eq!(code, Some(0), "{stderr}");
@@ -325,7 +325,7 @@ fn a_set_literal_survives_the_ir() {
 
 // Quantifiers, select and sum bounded by a set expression.
 
-const READS: &str = "model QuantifyValueSet\n\
+const READS: &str = "model QuantifyValueSet {\n\
      record Snapshot { a: Nat, b: Nat }\n\
      var reads: set Snapshot\n\
      init { no reads }\n\
@@ -339,7 +339,7 @@ const READS: &str = "model QuantifyValueSet\n\
      reachable Total { sum(r: reads | r.a) = 3 }\n\
      invariant Small { sum(r: reads | r.b) <= 4 }\n\
      reachable EqualTermsAllCount { sum(r: reads | r.b) = 4 }\n\
-     scope Int = 0..2\n";
+     scope Int = 0..2\n}\n";
 
 #[test]
 fn quantifiers_select_and_sum_range_over_a_set_of_records() {
@@ -368,7 +368,7 @@ fn quantifiers_select_and_sum_range_over_a_set_of_records() {
 fn quantifiers_range_over_sets_of_atoms_and_literals() {
     let path = write(
         "atom-domains",
-        "model Lit\n\
+        "model Lit {\n\
          enum Color = Red | Green | Blue\n\
          var seen: set Color\n\
          init { no seen }\n\
@@ -378,7 +378,7 @@ fn quantifiers_range_over_sets_of_atoms_and_literals() {
          reachable SomeGreen { some c: seen, d: {Red, Green} - c | c = Green and d = Red }\n\
          reachable AllWarm expect unreachable { some seen and (all c: seen | c = Blue) }\n\
          invariant Literals { all n: {1, 2} | n > 0 }\n\
-         scope Int = 0..2\n",
+         scope Int = 0..2\n}\n",
     );
     assert_verdicts(
         &path,
@@ -398,13 +398,13 @@ fn quantifiers_range_over_sets_of_atoms_and_literals() {
 fn every_checker_answers_a_quantifier_over_a_set_of_atoms() {
     let path = write(
         "atom-domains-sat",
-        "model Lit\n\
+        "model Lit {\n\
          enum Color = Red | Green | Blue\n\
          var seen: set Color\n\
          init { no seen }\n\
          behavior see(c: Color) { guard { c != Blue } update { seen = seen + c } }\n\
          invariant NoBlue { all c: seen | c != Blue }\n\
-         reachable Two { some c: seen, d: seen - c | c in {Red, Green} and d in {Red, Green} }\n",
+         reachable Two { some c: seen, d: seen - c | c in {Red, Green} and d in {Red, Green} }\n}\n",
     );
     let stdout = assert_verdicts(
         &path,
@@ -454,13 +454,13 @@ fn a_quantifier_over_a_value_sort_points_to_a_set_expression() {
 fn a_bounded_variable_is_not_in_scope_in_its_own_domain() {
     let path = write(
         "own-domain",
-        "model Own\n\
+        "model Own {\n\
          sig S\n\
          rel next: S -> set S\n\
          var x: one Bool\n\
          init { x = false }\n\
          invariant Bad { all s: s.next | s = s }\n\
-         scope S = 2\n",
+         scope S = 2\n}\n",
     );
     let message = parse_error(&path);
     assert!(message.contains("unknown name s"), "{message}");
@@ -470,11 +470,11 @@ fn a_bounded_variable_is_not_in_scope_in_its_own_domain() {
 fn an_empty_domain_needs_a_sort() {
     let path = write(
         "empty-domain",
-        "model Empty\n\
+        "model Empty {\n\
          enum Color = Red | Blue\n\
          var x: one Color\n\
          init { x = Red }\n\
-         invariant Bad { all c: {} | c = Blue }\n",
+         invariant Bad { all c: {} | c = Blue }\n}\n",
     );
     let message = parse_error(&path);
     assert!(message.contains("no known sort"), "{message}");
@@ -484,14 +484,14 @@ fn an_empty_domain_needs_a_sort() {
 fn an_integer_domain_beyond_the_scope_is_not_truncated() {
     let path = write(
         "integer-domain-beyond-scope",
-        "model Beyond\n\
+        "model Beyond {\n\
          var x: one Nat\n\
          init { x = 0 }\n\
          invariant AllBeyond expect violated { all n: {3} | n < 3 }\n\
          reachable SomeBeyond { some n: {3} | n = 3 }\n\
          reachable SelectBeyond { #select(n: {3} | n = 3) = 1 }\n\
          reachable SumBeyond { sum(n: {1, 3} | n) = 4 }\n\
-         scope Int = 0..2\n",
+         scope Int = 0..2\n}\n",
     );
     let stdout = assert_verdicts(
         &path,
@@ -524,8 +524,8 @@ fn an_integer_domain_beyond_the_scope_is_not_truncated() {
         let path = write(
             "integer-domain-beyond-scope-one",
             &format!(
-                "model Beyond\nvar x: one Nat\ninit {{ x = 0 }}\n\
-                 reachable Q {{ {formula} }}\nscope Int = 0..2\n"
+                "model Beyond {{\nvar x: one Nat\ninit {{ x = 0 }}\n\
+                 reachable Q {{ {formula} }}\nscope Int = 0..2\n}}\n"
             ),
         );
         let (_, stdout, stderr) = run(&[path.to_str().unwrap(), "--checker", "rprob"]);
@@ -541,14 +541,14 @@ fn an_integer_domain_beyond_the_scope_is_not_truncated() {
 fn an_integer_domain_within_the_scope_is_enumerated() {
     let path = write(
         "integer-domain-within-scope",
-        "model Within\n\
+        "model Within {\n\
          var x: one Nat\n\
          init { x = 0 }\n\
          invariant AllWithin { all n: {2} | n < 3 }\n\
          reachable SomeWithin { some n: {2} | n = 2 }\n\
          reachable SelectWithin { #select(n: {1, 2} | n > 0) = 2 }\n\
          reachable SumWithin { sum(n: {1, 2} | n) = 3 }\n\
-         scope Int = 0..2\n",
+         scope Int = 0..2\n}\n",
     );
     assert_verdicts(
         &path,
@@ -579,11 +579,11 @@ fn a_conditional_in_a_set_literal_keeps_its_branch_coverage() {
         let path = write(
             "branch-coverage",
             &format!(
-                "model C\n\
+                "model C {{\n\
                  enum Color = Red | Green | Blue\n\
                  var v: set Color\n\
                  init {{ no v }}\n\
-                 behavior step() {{ update {{ v = {literal} }} }}\n"
+                 behavior step() {{ update {{ v = {literal} }} }}\n}}\n"
             ),
         );
         let (code, stdout, stderr) = run(&["coverage", path.to_str().unwrap()]);
@@ -616,11 +616,11 @@ fn a_bound_conditional_in_a_set_literal_keeps_its_branch_coverage() {
         let path = write(
             "bound-branch-coverage",
             &format!(
-                "model C\n\
+                "model C {{\n\
                  enum Color = Red | Green | Blue\n\
                  var v: set Color\n\
                  init {{ no v }}\n\
-                 behavior step() {{\n  update {{\n    let {binding}\n    v = {value}\n  }}\n}}\n"
+                 behavior step() {{\n  update {{\n    let {binding}\n    v = {value}\n  }}\n}}\n}}\n"
             ),
         );
         let (code, stdout, stderr) = run(&["coverage", path.to_str().unwrap()]);

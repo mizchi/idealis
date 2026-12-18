@@ -1,26 +1,27 @@
 // trace.ideal with each guard binding substituted by hand, here and in the
 // component.
-model GuardLetComposition
-import { Cap, Handler } from "./cap-expanded.ideal"
+model GuardLetComposition {
+  import { Cap, Handler } from "./cap-expanded.ideal"
 
-instance fc = Cap steps none
+  instance fc = Cap steps none
 
-enum Kind = Read | Decide
-record Event { kind: Kind, handler: Handler }
-sequence Trace = Event, max = 3
-var trace: one Trace
-var ti: one Nat
-init {
-  trace = Trace[Event { kind: Read, handler: A }, Event { kind: Decide, handler: A }, Event { kind: Read, handler: B }]
-  ti = 1
+  enum Kind = Read | Decide
+  record Event { kind: Kind, handler: Handler }
+  sequence Trace = Event, max = 3
+  var trace: one Trace
+  var ti: one Nat
+  init {
+    trace = Trace[Event { kind: Read, handler: A }, Event { kind: Decide, handler: A }, Event { kind: Read, handler: B }]
+    ti = 1
+  }
+
+  behavior traceStep() {
+    guard { some at(trace, ti - 1) }
+    when { at(trace, ti - 1).kind = Read } includes fc.read(at(trace, ti - 1).handler)
+    or when { at(trace, ti - 1).kind = Decide } includes fc.decide(at(trace, ti - 1).handler)
+    update { ti = ti + 1 }
+  }
+
+  reachable TraceDone { ti = 4 }
+  scope Int = 0..4
 }
-
-behavior traceStep() {
-  guard { some at(trace, ti - 1) }
-  when { at(trace, ti - 1).kind = Read } includes fc.read(at(trace, ti - 1).handler)
-  or when { at(trace, ti - 1).kind = Decide } includes fc.decide(at(trace, ti - 1).handler)
-  update { ti = ti + 1 }
-}
-
-reachable TraceDone { ti = 4 }
-scope Int = 0..4

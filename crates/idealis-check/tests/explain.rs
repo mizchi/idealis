@@ -26,7 +26,7 @@ fn only(source: &str) -> Explanation {
     explanations.remove(0)
 }
 
-const SLOT: &str = "model Booking
+const SLOT: &str = "model Booking {
 data Hour = Nat where { value <= 3 }
 data Slot = { start: Hour, end: Hour } where { start.value <= end.value }
 var slot: lone Slot
@@ -46,7 +46,7 @@ behavior shorten() {
 }
 reachable Shortened { slot = Slot { start: Hour(0), end: Hour(2) } }
 scope Int = 0..3, steps = 3
-";
+}\n";
 
 #[test]
 fn a_valid_model_has_nothing_to_explain() {
@@ -82,7 +82,7 @@ fn a_where_broken_by_parameters_names_the_type_the_behavior_and_the_path() {
     assert_eq!(explanation.trace[0].behavior, "book");
 }
 
-const COUNTER: &str = "model Counter
+const COUNTER: &str = "model Counter {
 enum Client = A | B
 var used: Client -> one Nat
 var total: one Nat
@@ -95,7 +95,7 @@ UPDATE
 }
 invariant Within { all c: Client | c.used <= 2 }
 scope Int = 0..2, steps = 6
-";
+}\n";
 
 const BOTH: &str = "    used = used ++ c -> (c.used + 1)\n    total = total + 1";
 
@@ -154,7 +154,7 @@ fn an_integer_leaving_the_scope_names_the_var_the_value_and_the_range() {
 
 #[test]
 fn a_second_binder_is_accepted() {
-    let source = "model Access
+    let source = "model Access {
 enum User = U1 | U2
 enum Group = G1 | G2
 var member: User -> set Group
@@ -166,21 +166,21 @@ behavior join(u: User, g: Group) {
 }
 invariant NoAdmins { all u: User, g: Group | g in admin implies g not in u.member }
 scope steps = 3
-";
+}\n";
     // Plan 0164: one quantifier binds several variables.
     assert!(explain(source).is_empty());
 }
 
 #[test]
 fn fairness_items_are_separated_by_spaces() {
-    let source = "model Tick
+    let source = "model Tick {
 var n: one Nat
 init { n = 0 }
 behavior up() { guard { n < 2 } update { n = n + 1 } }
 behavior down() { guard { n > 0 } update { n = n - 1 } }
 leads_to Returns with { weak down, weak up } { n = 2 } { n = 0 }
 scope Int = 0..2, steps = 6
-";
+}\n";
     let explanation = only(source);
     assert_eq!(explanation.code, "fairness-separator");
     assert!(
@@ -192,7 +192,7 @@ scope Int = 0..2, steps = 6
     );
 }
 
-const REVIEW: &str = "model Review
+const REVIEW: &str = "model Review {
 enum Reviewer = R1 | R2
 variant Status = Draft | InReview(Reviewer) | Approved(Reviewer)
 var status: one Status
@@ -204,7 +204,7 @@ behavior approve() {
 }
 reachable ByR2 { status = Approved(R2) }
 scope steps = 3
-";
+}\n";
 
 #[test]
 fn a_payload_passed_to_a_constructor_offers_the_alternatives() {
@@ -234,7 +234,7 @@ fn a_bare_tag_asks_for_parentheses() {
 
 #[test]
 fn a_lone_relation_given_a_second_value_names_the_multiplicity() {
-    let source = "model Lend
+    let source = "model Lend {
 enum Book = B1 | B2
 enum Member = M1 | M2
 var loans: Book -> lone Member
@@ -245,7 +245,7 @@ behavior lend(b: Book, m: Member) {
 }
 reachable BothLent { some B1.loans and some B2.loans }
 scope steps = 3
-";
+}\n";
     let explanation = only(source);
     assert_eq!(explanation.code, "multiplicity");
     let subject = explanation.subject.as_ref().unwrap();
@@ -270,12 +270,12 @@ fn json_and_text_share_one_explanation() {
     assert!(text.contains("fix:"));
 }
 
-const RUNAWAY: &str = "model Counter
+const RUNAWAY: &str = "model Counter {
 var n: one Nat
 init { n = 0 }
 behavior inc() { update { n = n + 1 } }
 scope Int = 0..3, steps = 6
-";
+}\n";
 
 /// A search cut short by `--max-states` has not shown the model is clear, so
 /// it neither reports "No errors" nor exits 0.
@@ -308,7 +308,7 @@ fn a_value_outside_a_range_sort_names_the_range() {
     // #271 review: a range sort has no `where`; the explanation names its
     // range instead.
     let explanation = only(
-        "model Calendar
+        "model Calendar {
 derive maxMonth = 2
 sig Month = 1..maxMonth
 var now: one Month
@@ -317,7 +317,7 @@ init { now = 1, no past }
 behavior skip() { update { past = union(past, now + 2) } }
 reachable Skipped { some past }
 scope Int = 0..3, steps = 4
-",
+}\n",
     );
     assert_eq!(explanation.code, "domain");
     for text in [&explanation.summary, &explanation.rule] {
@@ -343,8 +343,8 @@ fn a_syntax_error_in_an_unless_condition_explains_the_condition_layout() {
         "deadlock Stuck\n  unless { done = }",
     ] {
         let source = format!(
-            "model Flag\nvar done: one Bool\ninit {{ not done }}\n\
-             behavior finish() {{ guard {{ not done }} update {{ done = true }} }}\n{layout}\n"
+            "model Flag {{\nvar done: one Bool\ninit {{ not done }}\n\
+             behavior finish() {{ guard {{ not done }} update {{ done = true }} }}\n{layout}\n}}\n"
         );
         let explanation = only(&source);
         assert!(
@@ -360,7 +360,7 @@ fn a_syntax_error_in_an_unless_condition_explains_the_condition_layout() {
 #[test]
 fn a_scope_exit_points_at_the_declaration_of_its_behavior() {
     let spaced = only(
-        "model M
+        "model M {
 var n: one Nat
 init { n = 0 }
 
@@ -368,12 +368,12 @@ behavior  bump () {
   update { n = n + 2 }
 }
 scope Int = 0..3, steps = 3
-",
+}\n",
     );
     assert_eq!(spaced.code, "scope-exit");
     assert_eq!(spaced.line, 5, "{spaced:#?}");
     let alternative = only(
-        "model M
+        "model M {
 enum Mode = X | Y
 var n: one Nat
 var mode: one Mode
@@ -390,14 +390,14 @@ behavior go() {
 }
 not step up, down
 scope Int = 0..3, steps = 3
-",
+}\n",
     );
     assert_eq!(alternative.code, "scope-exit");
     assert_eq!(alternative.line, 12, "{alternative:#?}");
     // A behavior without a guard keeps its own line, even when an indented
     // declaration with a guard follows it (review of #291).
     let unguarded = only(
-        "model M
+        "model M {
 var n: one Nat
 init { n = 0 }
 
@@ -409,7 +409,7 @@ behavior  bump () {
     update { n = n }
   }
 scope Int = 0..3, steps = 3
-",
+}\n",
     );
     assert_eq!(unguarded.code, "scope-exit");
     assert_eq!(unguarded.line, 5, "{unguarded:#?}");

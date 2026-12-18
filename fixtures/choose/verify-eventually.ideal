@@ -1,12 +1,13 @@
 // A lasso whose loop state leaves the property's choose nothing to pick
 // (#320): the property fails to evaluate on the loop, so the lasso does not
 // verify a violation.
-model VerifyEventually
-sig W { Wz, Wa }
-var idle: set W
-init { idle = W }
-behavior take(w: W) {
-  guard { w in idle }
-  update { idle = idle - w }
+model VerifyEventually {
+  sig W { Wz, Wa }
+  var idle: set W
+  init { idle = W }
+  behavior take(w: W) {
+    guard { w in idle }
+    update { idle = idle - w }
+  }
+  eventually E { choose(x: idle) = Wa }
 }
-eventually E { choose(x: idle) = Wa }

@@ -316,12 +316,12 @@ fn an_audit_of_a_guarded_choose_reaches_every_action() {
 
 #[test]
 fn choose_stays_a_name_outside_an_expression() {
-    let source = "model Picker\n\
+    let source = "model Picker {\n\
          sig Item { A, B }\n\
          var picked: lone Item\n\
          init { no picked }\n\
          behavior choose(i: Item) { guard { no picked } update { picked = i } }\n\
-         reachable PickedB { picked = B }\n";
+         reachable PickedB { picked = B }\n}\n";
     let path = write("name", source);
     let (code, stdout, stderr) = run(&[path.to_str().unwrap()]);
     assert_eq!(code, Some(0), "{stdout}{stderr}");
@@ -329,14 +329,14 @@ fn choose_stays_a_name_outside_an_expression() {
 
 #[test]
 fn choose_takes_a_set_of_atoms_or_integers() {
-    let source = "model Records\n\
+    let source = "model Records {\n\
          record Pair { left: Nat, right: Nat }\n\
          var pairs: set Pair\n\
          var picked: lone Pair\n\
          init { no pairs, no picked }\n\
          behavior pick() { guard { some pairs } update { picked = choose(p: pairs) } }\n\
          invariant Fine { lone picked }\n\
-         scope Int = 0..1\n";
+         scope Int = 0..1\n}\n";
     let path = write("records", source);
     let (code, stdout, stderr) = run(&[path.to_str().unwrap()]);
     assert_eq!(code, Some(2), "{stdout}{stderr}");
@@ -350,7 +350,7 @@ fn choose_takes_a_set_of_atoms_or_integers() {
 /// `choose` follows the declarations.
 #[test]
 fn the_order_is_the_declaration_order_not_the_names() {
-    let source = "model Order\n\
+    let source = "model Order {\n\
          sig Person { Zed, Amy }\n\
          enum Level = Zero | Alpha\n\
          var people: set Person\n\
@@ -366,7 +366,7 @@ fn the_order_is_the_declaration_order_not_the_names() {
          reachable ZedFirst { first = Zed, level = Zero }\n\
          reachable AmyFirst expect unreachable { first = Amy, Zed in people }\n\
          reachable AlphaFirst expect unreachable { level = Alpha }\n\
-         reachable AmyAlone { first = Amy }\n";
+         reachable AmyAlone { first = Amy }\n}\n";
     let path = write("order", source);
     let (code, all) = check_all(&path);
     assert_eq!(code, Some(0), "{all:?}");
@@ -389,7 +389,7 @@ fn the_order_is_the_declaration_order_not_the_names() {
 /// The atoms a sig does not name are ordered after its named ones.
 #[test]
 fn unnamed_atoms_follow_the_named_ones() {
-    let source = "model Pool\n\
+    let source = "model Pool {\n\
          sig Slot { Main }\n\
          var free: set Slot\n\
          var used: lone Slot\n\
@@ -402,7 +402,7 @@ fn unnamed_atoms_follow_the_named_ones() {
          reachable MainUsed { used = Main }\n\
          reachable OtherBeforeMain expect unreachable { some used, used != Main, Main in free }\n\
          reachable OtherUsed { some used, used != Main }\n\
-         scope Slot = 3\n";
+         scope Slot = 3\n}\n";
     let path = write("pool", source);
     let (code, all) = check_all(&path);
     assert_eq!(code, Some(0), "{all:?}");
@@ -455,14 +455,14 @@ fn property_test_cases_expect_the_least_element() {
 
 #[test]
 fn a_chosen_integer_is_one_value_in_arithmetic() {
-    let source = "model Next\n\
+    let source = "model Next {\n\
          var free: set Nat\n\
          var after: lone Nat\n\
          init { free = 1..2, no after }\n\
          behavior step() { guard { some free, no after } update { after = choose(n: free) + 1 } }\n\
          reachable Two { after = 2 }\n\
          reachable Three expect unreachable { after = 3 }\n\
-         scope Int = 0..3\n";
+         scope Int = 0..3\n}\n";
     let path = write("arith", source);
     let (_, all) = check_all(&path);
     for checker in ["reference", "explicit"] {

@@ -225,19 +225,21 @@ config note { mode = true,  scope Int = 0..2, checks { Note } } expect { Note vi
 
 ### 一つのファイルに複数のモデルを書く
 
-`model 名前` の行から次の `model` の行までが一つのモデル。最初の `model` より前には型（`enum`・`type`・`sequence`・`variant`・`record`・`data`・`sig`・`entity`）だけを書け、すべてのモデルが共有する。`var`・`rel`・操作・性質・`config` などはそのモデルのもので、ほかのモデルからは見えない。`import` もそれを書いたモデルだけが読み、最初の `model` より前の `import` は共有する。`instance`・`connect` はモデルの中に書く。
+モデルは `model 名前 { … }` と書き、宣言を波括弧の中に置く。波括弧のない `model 名前` は誤り（`write the model's declarations inside braces`）で、それより前の書き方で書いた記録は `idealis-check upgrade-header ファイル` で波括弧の付いた形にしてから読む。閉じ括弧の後には何も書けない。最初の `model` より前には型（`enum`・`type`・`sequence`・`variant`・`record`・`data`・`sig`・`entity`）だけを書け、すべてのモデルが共有する。`var`・`rel`・操作・性質・`config` などはそのモデルのもので、ほかのモデルからは見えない。`import` もそれを書いたモデルだけが読み、最初の `model` より前の `import` は共有する。`instance`・`connect` はモデルの中に書く。
 
 ```text
 enum Light = Red | Green
 
-model Switch
-var lamp: one Light
-...
+model Switch {
+  var lamp: one Light
+  ...
+}
 
-model Steady
-rel start: one Light
-...
-config red { start = Red }
+model Steady {
+  rel start: one Light
+  ...
+  config red { start = Red }
+}
 ```
 
 `idealis-check file.ideal` はすべてのモデル（構成があれば各構成）を検査し、JSON の各問いに `model` を付ける。期待に反すれば終了コード1で、標準エラーに `モデル: 構成: 性質: expected …` を書く。`--model 名前` で1つを選ぶ。モデルが複数あるファイルでは、`--config` と `--question` に `--model` が必要で、モデルを読むほかのコマンド（`capabilities`・`witness`・`coverage`・`generate` など）も `--model` を求める。`text-lint`・仕様のコマンド・`component`・`checker-verify`・`record-itf` は `--model` を取らない。モデルが一つのファイルの JSON は変わらず、`--model` はそのモデルの名前だけを受け付ける。`--model` はコマンドに渡したファイルからだけ選ぶので、モデルが複数あるファイルは名前を挙げない `import "path"` で取り込めず、`.project.json` の断片にもできない。`import { 名前 } from` なら、根のモデルがいくつあっても、最初の根の `model` より前の型と部品だけを読む。[2つのモデルの例](../../fixtures/models/two-lights.ideal) · [合成と並べる例](../../fixtures/models/composed.ideal)
@@ -257,12 +259,13 @@ SAT の `violated`・`reachable` は、反例の中で性質が初めて破れ�
 | 状態が整数の範囲を外れる、更新が宣言に反する、予算内に調べきれない | `unknown` のまま（元の `diagnostics`）        |
 
 ```text
-model counter
-var n: one Nat
-init { n = 0 }
-behavior inc() { update { n = n + 1 } }
-invariant NonNeg { n >= 0 }
-scope Int = 0..2, steps = 2
+model counter {
+  var n: one Nat
+  init { n = 0 }
+  behavior inc() { update { n = n + 1 } }
+  invariant NonNeg { n >= 0 }
+  scope Int = 0..2, steps = 2
+}
 ```
 
 `n` が範囲を外れるのは3回目の遷移の後（`n = 3`）なので、`NonNeg` は3つの検査器で `holds`（`bounded`、`steps: 2`）。`steps = 3` なら範囲外の状態が上限の内側に入り、`unknown`（`scope_exit`）。対象は `invariant`・`reachable`・`transition`・`Declarations`。`eventually`・`leads_to` などの時相の問いは実行全体を見るので、上限の内側だけでは答えない。これまでどおり `complete` の答えか、`unknown` になる。`bounded` の `holds`・`unreachable` は確定した判定ではないので、`expect` に反しても終了コード1にはならず、確定した判定が1つもなければ終了コード3。`steps` を書かないモデルの答えは変わらない。
@@ -329,29 +332,30 @@ leads_to Served with { weak toggle weak serve } { waiting } { not waiting }
 `fact` は設定を制約し、`init` は初期状態を制約する。ブロックに条件を複数並べると、すべて成立することを要求する。条件の境目は `no published, (Prerequisite - ThresholdMet) in confirmed` のようにカンマでも表せる。次の条件が括弧で始まるとき、前の名前に続く呼び出しと区別できる。操作の右辺は遷移前の状態で評価し、更新は同時に反映する。代入を省いた変数は値を保つ。
 
 ```ideal
-model Locking
-entity Worker "ロックを取得する作業者"
-entity Lock "同時に一人だけが保持できる資源"
-enum Robot = Bot
-type Actor = Worker + Robot
+model Locking {
+  entity Worker "ロックを取得する作業者"
+  entity Lock "同時に一人だけが保持できる資源"
+  enum Robot = Bot
+  type Actor = Worker + Robot
 
-rel authorized: Lock -> set Actor
-var holder: Lock -> lone Actor
-fact { all l: Lock | some l.authorized }
-init { no holder }
+  rel authorized: Lock -> set Actor
+  var holder: Lock -> lone Actor
+  fact { all l: Lock | some l.authorized }
+  init { no holder }
 
-behavior acquire(a: Actor, l: Lock) {
-  guard { a in l.authorized, no l.holder }
-  update { holder = holder + l -> a }
+  behavior acquire(a: Actor, l: Lock) {
+    guard { a in l.authorized, no l.holder }
+    update { holder = holder + l -> a }
+  }
+  behavior release(a: Actor, l: Lock) {
+    guard { a in l.holder }
+    update { holder = holder - l -> a }
+  }
+
+  invariant OnlyAuthorized { all l: Lock | l.holder in l.authorized }
+  reachable Held { some holder }
+  scope Worker = 1, Lock = 1
 }
-behavior release(a: Actor, l: Lock) {
-  guard { a in l.holder }
-  update { holder = holder - l -> a }
-}
-
-invariant OnlyAuthorized { all l: Lock | l.holder in l.authorized }
-reachable Held { some holder }
-scope Worker = 1, Lock = 1
 ```
 
 `OnlyAuthorized` は成立し、`Held` は取得操作1回で到達する。旧表記の `action` では条件と `holder' = 式` を同じブロックに書ける。
@@ -459,28 +463,29 @@ reachable Mixed { some m: Month | mixed(m) }
 | 同じ式の値が操作をまたいで保たれるか               | `unchanged(e)` は `before(e) = after(e)` に展開する試作構文。引数には位相指定を含まない状態式を書く。 |
 
 ```ideal
-model Shipment
-enum Carrier = Post | Courier
-variant Status = Ready | Shipped(Carrier)
-var status: one Status
-init { status = Ready() }
+model Shipment {
+  enum Carrier = Post | Courier
+  variant Status = Ready | Shipped(Carrier)
+  var status: one Status
+  init { status = Ready() }
 
-behavior ship() {
-  guard { is(status, Ready) }
-  update { status = Shipped(Post) }
-}
-behavior reroute() {
-  guard { status = Shipped(Post) }
-  update { status = Shipped(Courier) }
-}
+  behavior ship() {
+    guard { is(status, Ready) }
+    update { status = Shipped(Post) }
+  }
+  behavior reroute() {
+    guard { status = Shipped(Post) }
+    update { status = Shipped(Courier) }
+  }
 
-invariant HasCarrier { is(status, Shipped) implies some payload(status, Shipped) }
-reachable CanShip { is(status, Shipped) }
-transition KeepsTracking {
-  (is(before(status), Shipped) and is(after(status), Shipped))
-    implies unchanged(payload(status, Shipped))
+  invariant HasCarrier { is(status, Shipped) implies some payload(status, Shipped) }
+  reachable CanShip { is(status, Shipped) }
+  transition KeepsTracking {
+    (is(before(status), Shipped) and is(after(status), Shipped))
+      implies unchanged(payload(status, Shipped))
+  }
+  scope steps = 4
 }
-scope steps = 4
 ```
 
 この例では `reroute` が配送方法を書き換える。各状態に配送方法は入っているため `HasCarrier` は成立する。 `CanShip` は1手で到達し、`KeepsTracking` は `ship`、`reroute` の2手で違反する。
@@ -526,24 +531,25 @@ transition MoveClearsSource on move {
 ### 停止の性質
 
 ```ideal
-model RepeatedRead
-enum Handler = A | B
-var reads: set Handler
-var ti: one Nat
-init { no reads, ti = 0 }
+model RepeatedRead {
+  enum Handler = A | B
+  var reads: set Handler
+  var ti: one Nat
+  init { no reads, ti = 0 }
 
-// The trace reads A twice; read refuses a handler it has already read.
-behavior read(h: Handler) {
-  guard { h not in reads, ti < 2, h = A }
-  update {
-    reads = reads + h
-    ti = ti + 1
+  // The trace reads A twice; read refuses a handler it has already read.
+  behavior read(h: Handler) {
+    guard { h not in reads, ti < 2, h = A }
+    update {
+      reads = reads + h
+      ti = ti + 1
+    }
   }
-}
 
-deadlock TraceStuck expect violated unless { ti = 2 }
-deadlock Halts expect violated
-scope Int = 0..3
+  deadlock TraceStuck expect violated unless { ti = 2 }
+  deadlock Halts expect violated
+  scope Int = 0..3
+}
 ```
 
 `TraceStuck` は `read(A)` の1手で止まる状態を返す。構成ごとに期待を変えるときは `config repeats { … } expect { TraceStuck violated }` と書く。
@@ -580,20 +586,21 @@ scope Int = 0..3
 | 有限列                 | `sequence Journal = Entry, max = 2`、`Journal[]`、`append(log, e)`、`tail(log)`、`take(log, 2)`、`removeAt(log, 1)`、`removeAll(log, ids)`、`len(log)`、`at(log, 0)`、`elements(log)`。添字は0始まり。`elements(log)` は要素の集合で、`t in elements(log)`、`no served & elements(log)`、`#elements(log) = len(log)`（重複がない）のように集合として使う。`removeAt(log, i)` は `i` 番目を除き、残りの順を保つ（範囲外の `i` なら列は変わらない）。`removeAll(log, ids)` は `ids` に含まれる要素をすべて除き、残りの順を保つ。          |
 
 ```ideal
-model SmallJournal
-record Entry { units: Nat }
-sequence Journal = Entry, max = 2
+model SmallJournal {
+  record Entry { units: Nat }
+  sequence Journal = Entry, max = 2
 
-var log: one Journal
-init { log = Journal[] }
-behavior appendEntry(e: Entry) {
-  guard { len(log) < 2, e.units > 0 }
-  update { log = append(log, e) }
+  var log: one Journal
+  init { log = Journal[] }
+  behavior appendEntry(e: Entry) {
+    guard { len(log) < 2, e.units > 0 }
+    update { log = append(log, e) }
+  }
+
+  invariant Bounded { len(log) <= 2 }
+  reachable FirstEntry { at(log, 0) = Entry { units: 1 } }
+  scope Int = 0..2, steps = 3
 }
-
-invariant Bounded { len(log) <= 2 }
-reachable FirstEntry { at(log, 0) = Entry { units: 1 } }
-scope Int = 0..2, steps = 3
 ```
 
 `tail(log)` は先頭を取り除き、空列には空列を返す。`removeAt(log, i)` は指定位置の1件を取り除き、範囲外なら列を保つ。[FIFO の例](../../examples/model-patterns/fifo/model.project.json)
@@ -613,30 +620,31 @@ scope Int = 0..2, steps = 3
 `strong acquire` は、取得できる worker が繰り返し現れるなら、誰かが取得し続けるという前提。`strong acquire(*)` は、取得できる機会が繰り返しある各引数の組に、その前提を課す。二つの worker が同じロックを取り合うモデルで違いを検査した。[取り合いと FIFO のモデル](../../examples/model-patterns/README.md)
 
 ```ideal
-model Service
-entity Client
-var waiting: set Client
-var served: set Client
-init { no waiting, no served }
+model Service {
+  entity Client
+  var waiting: set Client
+  var served: set Client
+  init { no waiting, no served }
 
-behavior request(c: Client) {
-  guard { c not in waiting, c not in served }
-  update { waiting = waiting + c }
-}
-behavior serve(c: Client) {
-  guard { c in waiting }
-  update {
-    waiting = waiting - c
-    served = served + c
+  behavior request(c: Client) {
+    guard { c not in waiting, c not in served }
+    update { waiting = waiting + c }
   }
-}
+  behavior serve(c: Client) {
+    guard { c in waiting }
+    update {
+      waiting = waiting - c
+      served = served + c
+    }
+  }
 
-fairness weak request
-fairness weak serve
-eventually FirstService { some served }
-leads_to ServesWaiting(c: Client) with { weak serve } { c in waiting } { c in served }
-leads_to MayStarve(c: Client) with {} { c in waiting } { c in served }
-scope Client = 1, steps = 4
+  fairness weak request
+  fairness weak serve
+  eventually FirstService { some served }
+  leads_to ServesWaiting(c: Client) with { weak serve } { c in waiting } { c in served }
+  leads_to MayStarve(c: Client) with {} { c in waiting } { c in served }
+  scope Client = 1, steps = 4
+}
 ```
 
 `FirstService` と `ServesWaiting` はそれぞれの公平性の下で成立する。 `MayStarve` には受付後に永遠に待たせる反例がある。時相の性質は TLA+ へ変換して検査する。
@@ -663,21 +671,22 @@ export model Storage {
 
 ```ideal
 // system.ideal
-model Stores
-import { Request } from "./types.ideal"
-import { Storage } from "./storage.ideal"
-import { Delivery } from "./delivery.ideal"
+model Stores {
+  import { Request } from "./types.ideal"
+  import { Storage } from "./storage.ideal"
+  import { Delivery } from "./delivery.ideal"
 
-var eastReceipt: Request -> lone Nat
-init { no eastReceipt }
+  var eastReceipt: Request -> lone Nat
+  init { no eastReceipt }
 
-instance east = Storage
-instance eastDelivery = Delivery
-connect east.receipt <- eastReceipt
-connect eastDelivery.receipt <- eastReceipt
+  instance east = Storage
+  instance eastDelivery = Delivery
+  connect east.receipt <- eastReceipt
+  connect eastDelivery.receipt <- eastReceipt
 
-invariant HeadBounded { east.head <= 2 }
-scope Int = 0..3, steps = 6
+  invariant HeadBounded { east.head <= 2 }
+  scope Int = 0..3, steps = 6
+}
 ```
 
 | 書くもの                                   | 意味                                                                                                                                                                                                                                                             |
@@ -704,30 +713,31 @@ scope Int = 0..3, steps = 6
 `behavior 名前(引数) includes 操作(実引数) { guard { … } update { … } }` は、取り込んだ操作のガードと更新に、自分のガードと更新を足した操作になる（TLA+ の `TraceRead == Read(h) /\ ti' = ti + 1`）。部品の操作は `includes fc.read(h)` と、インスタンス名を付けて書く。[1つのモデルの例](../../fixtures/includes/trace.ideal) · [部品の操作を取り込む例](../../fixtures/includes/composition/trace.ideal)
 
 ```ideal
-model TraceCounter
-enum Handler = A | B
-var reads: set Handler
-var count: one Nat
-var ti: one Nat
-init { no reads, count = 0, ti = 0 }
+model TraceCounter {
+  enum Handler = A | B
+  var reads: set Handler
+  var count: one Nat
+  var ti: one Nat
+  init { no reads, count = 0, ti = 0 }
 
-behavior read(h: Handler) {
-  guard { h not in reads }
-  update {
-    reads = reads + h
-    count = count + 1
+  behavior read(h: Handler) {
+    guard { h not in reads }
+    update {
+      reads = reads + h
+      count = count + 1
+    }
   }
-}
 
-// トレース: A、次に B
-behavior traceRead(h: Handler) includes read(h) {
-  guard { ti = 0 implies h = A, ti = 1 implies h = B, ti < 2 }
-  update { ti = ti + 1 }
-}
+  // トレース: A、次に B
+  behavior traceRead(h: Handler) includes read(h) {
+    guard { ti = 0 implies h = A, ti = 1 implies h = B, ti < 2 }
+    update { ti = ti + 1 }
+  }
 
-reachable TraceDone { ti = 2 }
-invariant CountFollowsTrace { count = ti }
-scope Int = 0..3
+  reachable TraceDone { ti = 2 }
+  invariant CountFollowsTrace { count = ti }
+  scope Int = 0..3
+}
 ```
 
 | 書くもの                                  | 意味                                                                                                                                                                                                                                                                                                                                                                         |

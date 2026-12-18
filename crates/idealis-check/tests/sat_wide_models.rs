@@ -8,7 +8,7 @@ const BEHAVIORS: usize = 60;
 
 fn wide() -> idealis_model::Model {
     let mut source = String::from(
-        "model Wide\n\
+        "model Wide {\n\
          sig W\n\
          var done: set W\n\
          var seen: set W\n\
@@ -24,7 +24,7 @@ fn wide() -> idealis_model::Model {
          invariant FewDone { #done < 2 }\n\
          reachable AllDone { #done = 3 }\n\
          reachable SeenSome { some seen }\n\
-         scope W = 3, steps = 3\n",
+         scope W = 3, steps = 3\n}\n",
     );
     idealis_model::parse(&source).unwrap_or_else(|error| panic!("{error}\n{source}"))
 }

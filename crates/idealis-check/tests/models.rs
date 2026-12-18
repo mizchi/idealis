@@ -288,7 +288,7 @@ fn a_model_does_not_see_another_models_declarations() {
     let (code, _, stderr) = run(&[&path, "--model", "Steady"]);
     assert_eq!(code, Some(2), "{stderr}");
     // The position is the line in the original file.
-    assert!(stderr.contains(":23:"), "{stderr}");
+    assert!(stderr.contains(":24:"), "{stderr}");
     assert!(stderr.contains("lamp"), "{stderr}");
     // The other model is unaffected.
     let (code, _, stderr) = run(&[&path, "--model", "Switch"]);
@@ -313,8 +313,8 @@ const IMPORT: &str = "import { Counter } from \"../configs/composition/counter.i
 fn an_import_before_the_first_model_is_shared() {
     let path = composed_variant(
         "shared-import",
-        &format!("model Counters\n{IMPORT}"),
-        &format!("{IMPORT}model Counters\n"),
+        &format!("model Counters {{\n  {IMPORT}"),
+        &format!("{IMPORT}model Counters {{\n"),
     );
     let (code, stdout, stderr) = run(&[&path, "--checker", "reference"]);
     let _ = std::fs::remove_file(&path);
@@ -331,8 +331,8 @@ fn an_import_before_the_first_model_is_shared() {
 fn an_instance_before_the_first_model_is_an_error() {
     let path = composed_variant(
         "shared-instance",
-        &format!("model Counters\n{IMPORT}"),
-        &format!("{IMPORT}instance west = Counter\nmodel Counters\n"),
+        &format!("model Counters {{\n  {IMPORT}"),
+        &format!("{IMPORT}instance west = Counter\nmodel Counters {{\n"),
     );
     let (code, _, stderr) = run(&[&path, "--model", "Plain"]);
     let _ = std::fs::remove_file(&path);

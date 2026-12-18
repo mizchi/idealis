@@ -5,37 +5,40 @@
 // now rejected (trap.ideal), so the model writes the condition out.
 sig Worker
 
-model Row
-var current: set Worker
-var snap: Worker -> set Worker
-init { no current, no snap }
-behavior publish(w: Worker) { update { current = current + w } }
-behavior clear() { update { current = none } }
-behavior read(w: Worker) { update { snap[w] = current } }
-transition ReadCopiesCurrent on read { after(w.snap) = before(current) }
-transition ReadKeepsOtherRows on read { all v: Worker | v != w implies after(v.snap) = before(v.snap) }
-scope Worker = 2
-
-model Workaround
-var current: set Worker
-var snap: Worker -> set Worker
-init { no current, no snap }
-behavior publish(w: Worker) { update { current = current + w } }
-behavior clear() { update { current = none } }
-behavior read(w: Worker) { update { snap = (snap - w -> Worker) + w -> current } }
-transition ReadCopiesCurrent on read { after(w.snap) = before(current) }
-transition ReadKeepsOtherRows on read { all v: Worker | v != w implies after(v.snap) = before(v.snap) }
-scope Worker = 2
-
-model KeepWhenEmpty
-var current: set Worker
-var snap: Worker -> set Worker
-init { no current, no snap }
-behavior publish(w: Worker) { update { current = current + w } }
-behavior clear() { update { current = none } }
-behavior read(w: Worker) {
-  update { snap = if { some current } then snap ++ w -> current else snap }
+model Row {
+  var current: set Worker
+  var snap: Worker -> set Worker
+  init { no current, no snap }
+  behavior publish(w: Worker) { update { current = current + w } }
+  behavior clear() { update { current = none } }
+  behavior read(w: Worker) { update { snap[w] = current } }
+  transition ReadCopiesCurrent on read { after(w.snap) = before(current) }
+  transition ReadKeepsOtherRows on read { all v: Worker | v != w implies after(v.snap) = before(v.snap) }
+  scope Worker = 2
 }
-transition ReadCopiesCurrent expect violated on read { after(w.snap) = before(current) }
-transition ReadKeepsOtherRows on read { all v: Worker | v != w implies after(v.snap) = before(v.snap) }
-scope Worker = 2
+
+model Workaround {
+  var current: set Worker
+  var snap: Worker -> set Worker
+  init { no current, no snap }
+  behavior publish(w: Worker) { update { current = current + w } }
+  behavior clear() { update { current = none } }
+  behavior read(w: Worker) { update { snap = (snap - w -> Worker) + w -> current } }
+  transition ReadCopiesCurrent on read { after(w.snap) = before(current) }
+  transition ReadKeepsOtherRows on read { all v: Worker | v != w implies after(v.snap) = before(v.snap) }
+  scope Worker = 2
+}
+
+model KeepWhenEmpty {
+  var current: set Worker
+  var snap: Worker -> set Worker
+  init { no current, no snap }
+  behavior publish(w: Worker) { update { current = current + w } }
+  behavior clear() { update { current = none } }
+  behavior read(w: Worker) {
+    update { snap = if { some current } then snap ++ w -> current else snap }
+  }
+  transition ReadCopiesCurrent expect violated on read { after(w.snap) = before(current) }
+  transition ReadKeepsOtherRows on read { all v: Worker | v != w implies after(v.snap) = before(v.snap) }
+  scope Worker = 2
+}
