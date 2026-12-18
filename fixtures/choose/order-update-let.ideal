@@ -1,22 +1,23 @@
 // As order-update.ideal, with the empty set bound by a let in the update.
-model OrderUpdateLet
-sig N { A, B }
-var idle: set N
-var got: lone N
-init { idle = A, no got }
-behavior take(n: N) {
-  guard { n in idle }
-  update { idle = idle - n }
-}
-behavior pick() {
-  guard {
-    let s = idle
-    no got
+model OrderUpdateLet {
+  entity N { A, B }
+  var idle: set N
+  var got: lone N
+  init { idle = A, no got }
+  behavior take(n: N) {
+    guard { n in idle }
+    update { idle = idle - n }
   }
-  update {
-    let t = idle
-    got = choose(x: t)
+  behavior pick() {
+    guard {
+      let s = idle
+      no got
+    }
+    update {
+      let t = idle
+      got = choose(x: t)
+    }
   }
+  reachable GotA { got = A }
+  invariant Never { no got or got = A }
 }
-reachable GotA { got = A }
-invariant Never { no got or got = A }

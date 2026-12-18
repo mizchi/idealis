@@ -197,18 +197,18 @@ fn a_conditional_in_a_guard_binding_is_a_branch_of_the_update_that_reads_it() {
     let bound = variant(
         "branch",
         &["trace.ideal"],
-        "    let h = e.handler\n",
-        "    let h = e.handler\n    let step = if { e.kind = Read } then 1 else 1\n",
+        "      let h = e.handler\n",
+        "      let h = e.handler\n      let step = if { e.kind = Read } then 1 else 1\n",
     );
     let text = std::fs::read_to_string(&bound[0])
         .unwrap()
-        .replace("ti = ti + 1\n  }\n}", "ti = ti + step\n  }\n}");
+        .replace("ti = ti + 1\n    }\n  }", "ti = ti + step\n    }\n  }");
     std::fs::write(&bound[0], text).unwrap();
     let substituted = variant(
         "branch-substituted",
         &["trace-expanded.ideal"],
-        "    ti = ti + 1\n  }\n}",
-        "    ti = ti + (if { at(trace, ti - 1).kind = Read } then 1 else 1)\n  }\n}",
+        "      ti = ti + 1\n    }\n  }",
+        "      ti = ti + (if { at(trace, ti - 1).kind = Read } then 1 else 1)\n    }\n  }",
     );
     for action in ["traceStep_read", "traceStep_decide"] {
         let mut found = branches(&bound[0], action);
@@ -217,7 +217,7 @@ fn a_conditional_in_a_guard_binding_is_a_branch_of_the_update_that_reads_it() {
         // update binding does.
         let branch = found["branches"][0].as_object_mut().unwrap();
         let source = branch.remove("source").unwrap();
-        assert!(source.as_str().unwrap().ends_with(":37:16"), "{source}");
+        assert!(source.as_str().unwrap().ends_with(":37:18"), "{source}");
         assert_eq!(branch.remove("binding").unwrap(), "step");
         expected["branches"][0]
             .as_object_mut()

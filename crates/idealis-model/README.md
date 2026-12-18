@@ -16,18 +16,19 @@ value. The same checked model is lowered independently to
   enumerates the configurations.
 
 ```
-model Mutex
-entity Proc "A process that can acquire locks."
-entity Lock "A resource held by at most one process."
-var holder: Lock -> lone Proc
-init { no holder }
-behavior acquire(p: Proc, l: Lock) {
-  guard { no l.holder }
-  update { holder = holder + l -> p }
+model Mutex {
+  entity Proc "A process that can acquire locks."
+  entity Lock "A resource held by at most one process."
+  var holder: Lock -> lone Proc
+  init { no holder }
+  behavior acquire(p: Proc, l: Lock) {
+    guard { no l.holder }
+    update { holder = holder + l -> p }
+  }
+  invariant OneHolder { all l: Lock | lone l.holder }
+  reachable Handover { all l: Lock | some l.holder }
+  scope Proc = 2, Lock = 2, steps = 6
 }
-invariant OneHolder { all l: Lock | lone l.holder }
-reachable Handover { all l: Lock | some l.holder }
-scope Proc = 2, Lock = 2, steps = 6
 ```
 
 `behavior` accepts an optional `guard` block followed by an optional

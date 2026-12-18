@@ -1,22 +1,23 @@
 // trace.ideal written out by hand as one model that never had atomicStep:
 // the instance's state under its namespace, and read inside traceRead.
-model TraceLog
-var ti: one Nat
-init { ti = 0 }
+model TraceLog {
+  var ti: one Nat
+  init { ti = 0 }
 
-behavior traceRead(h: Handler) {
-  guard { h in fc_opened, h not in fc_reads, ti = 0 implies h = A, ti < 1 }
-  update {
-    fc_reads = fc_reads + h
-    ti = ti + 1
+  behavior traceRead(h: Handler) {
+    guard { h in fc_opened, h not in fc_reads, ti = 0 implies h = A, ti < 1 }
+    update {
+      fc_reads = fc_reads + h
+      ti = ti + 1
+    }
   }
+
+  reachable TraceDone expect unreachable { ti = 1 }
+  reachable Opened expect unreachable { some fc_opened }
+  scope Int = 0..2
+
+  enum Handler = A | B
+  var fc_opened: set Handler
+  var fc_reads: set Handler
+  init { no fc_opened, no fc_reads }
 }
-
-reachable TraceDone expect unreachable { ti = 1 }
-reachable Opened expect unreachable { some fc_opened }
-scope Int = 0..2
-
-enum Handler = A | B
-var fc_opened: set Handler
-var fc_reads: set Handler
-init { no fc_opened, no fc_reads }

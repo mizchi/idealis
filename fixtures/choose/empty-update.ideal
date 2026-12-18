@@ -1,12 +1,13 @@
 // `choose` from an empty set is an evaluation error, as in TLC (#320).
 // No checker may turn it into a verdict.
-model EmptyUpdate
-sig Job { J1, J2 }
-var queue: set Job
-var running: lone Job
-init { no queue, no running }
-behavior start() {
-  guard { no running }
-  update { running = choose(j: queue) }
+model EmptyUpdate {
+  entity Job { J1, J2 }
+  var queue: set Job
+  var running: lone Job
+  init { no queue, no running }
+  behavior start() {
+    guard { no running }
+    update { running = choose(j: queue) }
+  }
+  invariant NothingRuns { no running }
 }
-invariant NothingRuns { no running }

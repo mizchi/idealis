@@ -1,18 +1,19 @@
 // Bool is the enum false | true, so choose takes false before true (#320).
-model BoolOrder
-sig W { W1, W2 }
-var flag: W -> one Bool
-var got: lone Bool
-init { flag = W -> true, no got }
-behavior flip(w: W) {
-  guard { w.flag = true }
-  update { flag = flag ++ w -> false }
+model BoolOrder {
+  entity W { W1, W2 }
+  var flag: W -> one Bool
+  var got: lone Bool
+  init { flag = W -> true, no got }
+  behavior flip(w: W) {
+    guard { w.flag = true }
+    update { flag = flag ++ w -> false }
+  }
+  behavior pick() {
+    guard { no got, some W.flag }
+    update { got = choose(b: W.flag) }
+  }
+  reachable GotTrue { got = true }
+  // The flags only turn false, so got = false with a true flag left means
+  // choose took false while true was there.
+  reachable FalseWhileTrue { got = false, true in W.flag }
 }
-behavior pick() {
-  guard { no got, some W.flag }
-  update { got = choose(b: W.flag) }
-}
-reachable GotTrue { got = true }
-// The flags only turn false, so got = false with a true flag left means
-// choose took false while true was there.
-reachable FalseWhileTrue { got = false, true in W.flag }

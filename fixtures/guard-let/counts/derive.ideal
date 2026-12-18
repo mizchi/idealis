@@ -1,22 +1,23 @@
 // Parameterless derives of counts compared with counts and literals in a
 // model without scope Int (#282 review): each comparison is the one with
 // the count written out, which SAT checks too.
-model DeriveCounts
-sig S
-sig T
-var seen: set S
-var link: S -> set T
-init { no seen, no link }
-derive n = #seen
-derive m = #(seen.link)
-behavior add(s: S) {
-  guard { s not in seen, n <= #S }
-  update { seen = seen + s }
+model DeriveCounts {
+  entity S
+  entity T
+  var seen: set S
+  var link: S -> set T
+  init { no seen, no link }
+  derive n = #seen
+  derive m = #(seen.link)
+  behavior add(s: S) {
+    guard { s not in seen, n <= #S }
+    update { seen = seen + s }
+  }
+  behavior tie(s: S, t: T) {
+    guard { s in seen, s -> t not in link, m < 2 }
+    update { link = link + s -> t }
+  }
+  invariant Bound { n <= #S, m <= #T, n <= 2 }
+  reachable Full { #S <= n, m = 2 }
+  scope S = 2, T = 2
 }
-behavior tie(s: S, t: T) {
-  guard { s in seen, s -> t not in link, m < 2 }
-  update { link = link + s -> t }
-}
-invariant Bound { n <= #S, m <= #T, n <= 2 }
-reachable Full { #S <= n, m = 2 }
-scope S = 2, T = 2

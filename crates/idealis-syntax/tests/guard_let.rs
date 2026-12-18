@@ -2,31 +2,31 @@
 //! with each binding substituted where it is read, in the guard, the `when`
 //! conditions and their include arguments, and the update.
 
-const BASE: &str = "model GuardLet
-enum Handler = A | B
-enum Kind = Read | Decide
-record Event { kind: Kind, handler: Handler }
-sequence Trace = Event, max = 3
-var trace: one Trace
-var reads: set Handler
-var decided: set Handler
-var seen: set Handler
-var ti: one Nat
-init {
-  trace = Trace[Event { kind: Read, handler: A }]
-  no reads, no decided, no seen, ti = 1
-}
-behavior read(h: Handler) {
-  guard { h not in reads }
-  update { reads = reads + h }
-}
-behavior decide(h: Handler) {
-  guard { all x: Handler | x in reads }
-  update { decided = decided + h }
-}
-BEHAVIOR
-scope Int = 0..3
-";
+const BASE: &str = "model GuardLet {
+  enum Handler = A | B
+  enum Kind = Read | Decide
+  record Event { kind: Kind, handler: Handler }
+  sequence Trace = Event, max = 3
+  var trace: one Trace
+  var reads: set Handler
+  var decided: set Handler
+  var seen: set Handler
+  var ti: one Nat
+  init {
+    trace = Trace[Event { kind: Read, handler: A }]
+    no reads, no decided, no seen, ti = 1
+  }
+  behavior read(h: Handler) {
+    guard { h not in reads }
+    update { reads = reads + h }
+  }
+  behavior decide(h: Handler) {
+    guard { all x: Handler | x in reads }
+    update { decided = decided + h }
+  }
+  BEHAVIOR
+  scope Int = 0..3
+}\n";
 
 fn model(behavior: &str) -> String {
     BASE.replace("BEHAVIOR", behavior)
@@ -484,14 +484,14 @@ fn a_local_name_cannot_take_the_name_of_a_derive_with_parameters() {
 }
 
 /// A model without `scope Int`, where only cardinalities are integers.
-const COUNTS: &str = "model Counts
-sig S
-var seen: set S
-init { no seen }
-BEHAVIOR
-invariant Safe { seen in S }
-scope S = 2
-";
+const COUNTS: &str = "model Counts {
+  sig S
+  var seen: set S
+  init { no seen }
+  BEHAVIOR
+  invariant Safe { seen in S }
+  scope S = 2
+}\n";
 
 #[test]
 fn a_binding_of_a_count_compares_as_the_count_written_out() {

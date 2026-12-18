@@ -8,13 +8,13 @@ use std::path::{Path, PathBuf};
 
 fn growing(steps: usize, checks: &str) -> idealis_model::Model {
     let source = format!(
-        "model C\n\
+        "model C {{\n\
          sig W\n\
          var done: set W\n\
          init {{ no done }}\n\
          behavior go(w: W) {{ guard {{ w not in done }} update {{ done = done + w }} }}\n\
          {checks}\n\
-         scope W = 4, steps = {steps}\n"
+         scope W = 4, steps = {steps}\n}}\n"
     );
     idealis_model::parse(&source).unwrap_or_else(|error| panic!("{error}\n{source}"))
 }
@@ -167,7 +167,7 @@ fn a_sat_path_names_the_arguments_of_parameterized_behaviors() {
 #[test]
 fn a_sat_path_binds_every_parameter_and_ends_at_a_broken_declaration() {
     let model = idealis_model::parse(
-        "model Paint\n\
+        "model Paint {\n\
          enum Color = Red | Blue\n\
          sig Slot\n\
          var paint: Slot -> lone Color\n\
@@ -175,7 +175,7 @@ fn a_sat_path_binds_every_parameter_and_ends_at_a_broken_declaration() {
          behavior put(s: Slot, c: Color) { guard { no s.paint } update { paint = paint + s -> c } }\n\
          behavior both(s: Slot) { guard { some s.paint } update { paint = paint + s -> Red + s -> Blue } }\n\
          reachable TwoBlue { #paint = 2 and Slot.paint = Blue }\n\
-         scope Slot = 2, steps = 3\n",
+         scope Slot = 2, steps = 3\n}\n",
     )
     .unwrap();
     let (sat, _) = sat_witness(&model, "TwoBlue");
@@ -219,14 +219,14 @@ fn a_sat_path_through_a_composition_uses_its_behavior_names() {
         ),
         (
             "system.ideal",
-            "model Pair\n\
+            "model Pair {\n\
              import { Request } from \"./types.ideal\"\n\
              import { Queue } from \"./queue.ideal\"\n\
              instance left = Queue\n\
              instance right = Queue\n\
              reachable BothFull { left.sent = Request and right.sent = Request }\n\
              invariant LeftShort { #left.sent < 2 }\n\
-             scope steps = 4\n",
+             scope steps = 4\n}\n",
         ),
     ] {
         std::fs::write(directory.join(name), text).unwrap();
@@ -295,13 +295,13 @@ fn an_undecodable_step_is_reported_in_the_answer() {
 fn a_transition_violation_replays_up_to_the_largest_bound() {
     for steps in [16, 17, 31] {
         let source = format!(
-            "model Wrap2\n\
+            "model Wrap2 {{\n\
              enum K = A | B | C | D\n\
              var cur: one K\n\
              init {{ cur = A }}\n\
              behavior step(k: K) {{ guard {{ k != cur }} update {{ cur = k }} }}\n\
              transition NeverBackToA on step {{ k != A }}\n\
-             scope steps = {steps}\n"
+             scope steps = {steps}\n}}\n"
         );
         let model = idealis_model::parse(&source).unwrap();
         let sat = ask(&model, "NeverBackToA", "sat");

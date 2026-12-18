@@ -1,37 +1,38 @@
 // The workaround for named members of a scoped sig (#276): an enum at the
 // largest size, with the members in use pinned per config.
-model Readers
-enum Handler = H1 | H2 | H3
-rel handlers: set Handler
-record Event { handler: Handler, late: Bool }
-var read: set Handler
-var first: lone Handler
-var last: lone Event
-init { no read, no first, no last }
+model Readers {
+  enum Handler = H1 | H2 | H3
+  rel handlers: set Handler
+  data Event = { handler: Handler, late: Bool }
+  var read: set Handler
+  var first: lone Handler
+  var last: lone Event
+  init { no read, no first, no last }
 
-behavior readFirst(h: Handler) {
-  guard { h in handlers, h not in read, no first }
-  update {
-    read = read + h
-    first = h
-    last = Event { handler: h, late: false }
+  behavior readFirst(h: Handler) {
+    guard { h in handlers, h not in read, no first }
+    update {
+      read = read + h
+      first = h
+      last = Event { handler: h, late: false }
+    }
   }
-}
-behavior readLater(h: Handler) {
-  guard { h in handlers, h not in read, some first }
-  update {
-    read = read + h
-    last = Event { handler: h, late: true }
+  behavior readLater(h: Handler) {
+    guard { h in handlers, h not in read, some first }
+    update {
+      read = read + h
+      last = Event { handler: h, late: true }
+    }
   }
+
+  reachable H1First { first = H1 }
+  reachable H2First { first = H2 }
+  reachable UnnamedFirst { some first - (H1 + H2) }
+  reachable AllRead { read = handlers }
+  reachable H2AfterH1 { first = H1, last = Event { handler: H2, late: true } }
+  invariant NamedFirst { first in H1 + H2 }
+  invariant AtMostTwo { #read <= 2 }
+
+  config two { handlers = H1 + H2 } expect { UnnamedFirst unreachable }
+  config three { handlers = H1 + H2 + H3 } expect { NamedFirst violated, AtMostTwo violated }
 }
-
-reachable H1First { first = H1 }
-reachable H2First { first = H2 }
-reachable UnnamedFirst { some first - (H1 + H2) }
-reachable AllRead { read = handlers }
-reachable H2AfterH1 { first = H1, last = Event { handler: H2, late: true } }
-invariant NamedFirst { first in H1 + H2 }
-invariant AtMostTwo { #read <= 2 }
-
-config two { handlers = H1 + H2 } expect { UnnamedFirst unreachable }
-config three { handlers = H1 + H2 + H3 } expect { NamedFirst violated, AtMostTwo violated }

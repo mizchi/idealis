@@ -7,33 +7,33 @@ fn same(new: &str, old: &str) {
     assert_eq!(format!("{parsed:?}"), format!("{expected:?}"));
 }
 
-const BASE: &str = "model Trail
-enum Status = Draft | Done
-enum User = U1 | U2
-enum Group = G1 | G2
-variant Result = Ok(User) | Failed
-data Pair = { left: User, right: User }
-sequence Log = User, max = 2
-var status: one Status
-var member: User -> set Group
-var admin: set Group
-var pair: lone Pair
-var log: one Log
-init { status = Draft, no member, admin = G1, no pair, log = Log[] }
-behavior join(u: User, g: Group) {
-  guard { g not in u.member }
-  update { member = member + u -> g }
-}
-behavior remember(a: User, b: User) {
-  update {
-    pair = Pair { left: a, right: b }
-    log = Log[a, b]
+const BASE: &str = "model Trail {
+  enum Status = Draft | Done
+  enum User = U1 | U2
+  enum Group = G1 | G2
+  variant Result = Ok(User) | Failed
+  data Pair = { left: User, right: User }
+  sequence Log = User, max = 2
+  var status: one Status
+  var member: User -> set Group
+  var admin: set Group
+  var pair: lone Pair
+  var log: one Log
+  init { status = Draft, no member, admin = G1, no pair, log = Log[] }
+  behavior join(u: User, g: Group) {
+    guard { g not in u.member }
+    update { member = member + u -> g }
   }
-}
-invariant NoAdmins { all u: User | all g: Group | g in admin implies g not in u.member }
-invariant Some2 { some u: User | some v: User | u != v }
-scope Int = 0..2, steps = 3
-";
+  behavior remember(a: User, b: User) {
+    update {
+      pair = Pair { left: a, right: b }
+      log = Log[a, b]
+    }
+  }
+  invariant NoAdmins { all u: User | all g: Group | g in admin implies g not in u.member }
+  invariant Some2 { some u: User | some v: User | u != v }
+  scope Int = 0..2, steps = 3
+}\n";
 
 #[test]
 fn record_values_take_a_trailing_comma() {
@@ -80,8 +80,8 @@ fn enum_and_variant_alternatives_take_leading_and_trailing_bars() {
 fn a_trailing_bar_before_any_declaration_ends_the_list() {
     let new = BASE.replace("enum Group = G1 | G2", "enum Group = G1 | G2 |");
     same(&new, BASE);
-    let last = "model Last\nenum A = X | Y |";
-    same(last, "model Last\nenum A = X | Y");
+    let last = "model Last {\n  enum A = X | Y |\n}";
+    same(last, "model Last {\n  enum A = X | Y\n}");
 }
 
 #[test]
@@ -124,18 +124,18 @@ fn a_comma_after_the_body_still_separates_conditions() {
     same(&new, &old);
 }
 
-const EXPECT: &str = "model Expect
-enum User = U1 | U2
-var seen: set User
-init { no seen }
-behavior see(u: User) { update { seen = seen + u } }
-invariant Few expect violated { lone seen }
-reachable Nobody expect unreachable { some u: User | u in seen and u not in seen }
-reachable Both { seen = U1 + U2 }
-invariant Known { seen in User }
-transition Grows expect holds on see { before(seen) in seen }
-leads_to Settles(u: User) expect holds { u in seen } { u in seen }
-";
+const EXPECT: &str = "model Expect {
+  enum User = U1 | U2
+  var seen: set User
+  init { no seen }
+  behavior see(u: User) { update { seen = seen + u } }
+  invariant Few expect violated { lone seen }
+  reachable Nobody expect unreachable { some u: User | u in seen and u not in seen }
+  reachable Both { seen = U1 + U2 }
+  invariant Known { seen in User }
+  transition Grows expect holds on see { before(seen) in seen }
+  leads_to Settles(u: User) expect holds { u in seen } { u in seen }
+}\n";
 
 #[test]
 fn a_property_states_its_expected_verdict() {
@@ -182,13 +182,15 @@ fn a_member_named_like_a_declaration_is_still_a_member() {
     ] {
         for source in [
             format!(
-                "model M\nenum Kind = code | {word}\nvar kind: one Kind\ninit {{ kind = code }}\n"
+                "model M {{\n  enum Kind = code | {word}\n  var kind: one Kind\n  init {{ kind = code }}\n}}\n"
             ),
-            format!("model M\nenum Kind = code | {word}"),
+            format!("model M {{\n  enum Kind = code | {word}\n}}"),
             format!(
-                "model M\nenum P = P1\nvariant V = Code | {word}(P)\nvar v: lone V\ninit {{ no v }}\n"
+                "model M {{\n  enum P = P1\n  variant V = Code | {word}(P)\n  var v: lone V\n  init {{ no v }}\n}}\n"
             ),
-            format!("model M\nvariant V = Code | {word}\nvar v: lone V\ninit {{ no v }}\n"),
+            format!(
+                "model M {{\n  variant V = Code | {word}\n  var v: lone V\n  init {{ no v }}\n}}\n"
+            ),
         ] {
             let model = idealis_syntax::parse(&source)
                 .unwrap_or_else(|error| panic!("{word}: {error}\n{source}"));

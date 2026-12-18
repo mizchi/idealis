@@ -1,12 +1,13 @@
 // The Trap model of #318: `snap ++ w -> current` keeps w's old row when
 // current is empty. It is rejected and points to `snap[w] = current`.
-model Trap
-sig Worker
-var current: set Worker
-var snap: Worker -> set Worker
-init { no current, no snap }
-behavior publish(w: Worker) { update { current = current + w } }
-behavior clear() { update { current = none } }
-behavior read(w: Worker) { update { snap = snap ++ w -> current } }
-transition ReadCopiesCurrent expect violated on read { after(w.snap) = before(current) }
-scope Worker = 1
+model Trap {
+  entity Worker
+  var current: set Worker
+  var snap: Worker -> set Worker
+  init { no current, no snap }
+  behavior publish(w: Worker) { update { current = current + w } }
+  behavior clear() { update { current = none } }
+  behavior read(w: Worker) { update { snap = snap ++ w -> current } }
+  transition ReadCopiesCurrent expect violated on read { after(w.snap) = before(current) }
+  scope Worker = 1
+}

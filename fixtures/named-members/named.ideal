@@ -1,36 +1,37 @@
 // Named members of a scoped sig (#276): H1 and H2 are atoms of Handler, and
 // a config's scope adds unnamed atoms to them.
-model Readers
-sig Handler { H1, H2 }
-record Event { handler: Handler, late: Bool }
-var read: set Handler
-var first: lone Handler
-var last: lone Event
-init { no read, no first, no last }
+model Readers {
+  entity Handler { H1, H2 }
+  data Event = { handler: Handler, late: Bool }
+  var read: set Handler
+  var first: lone Handler
+  var last: lone Event
+  init { no read, no first, no last }
 
-behavior readFirst(h: Handler) {
-  guard { h not in read, no first }
-  update {
-    read = read + h
-    first = h
-    last = Event { handler: h, late: false }
+  behavior readFirst(h: Handler) {
+    guard { h not in read, no first }
+    update {
+      read = read + h
+      first = h
+      last = Event { handler: h, late: false }
+    }
   }
-}
-behavior readLater(h: Handler) {
-  guard { h not in read, some first }
-  update {
-    read = read + h
-    last = Event { handler: h, late: true }
+  behavior readLater(h: Handler) {
+    guard { h not in read, some first }
+    update {
+      read = read + h
+      last = Event { handler: h, late: true }
+    }
   }
+
+  reachable H1First { first = H1 }
+  reachable H2First { first = H2 }
+  reachable UnnamedFirst { some first - (H1 + H2) }
+  reachable AllRead { read = Handler }
+  reachable H2AfterH1 { first = H1, last = Event { handler: H2, late: true } }
+  invariant NamedFirst { first in H1 + H2 }
+  invariant AtMostTwo { #read <= 2 }
+
+  config two { scope Handler = 2 } expect { UnnamedFirst unreachable }
+  config three { scope Handler = 3 } expect { NamedFirst violated, AtMostTwo violated }
 }
-
-reachable H1First { first = H1 }
-reachable H2First { first = H2 }
-reachable UnnamedFirst { some first - (H1 + H2) }
-reachable AllRead { read = Handler }
-reachable H2AfterH1 { first = H1, last = Event { handler: H2, late: true } }
-invariant NamedFirst { first in H1 + H2 }
-invariant AtMostTwo { #read <= 2 }
-
-config two { scope Handler = 2 } expect { UnnamedFirst unreachable }
-config three { scope Handler = 3 } expect { NamedFirst violated, AtMostTwo violated }

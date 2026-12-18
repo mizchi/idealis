@@ -1,17 +1,18 @@
 // `choose(x: Sort | P(x))` picks the least atom that satisfies `P` (#320).
-model Assign
-sig Worker { W1, W2, W3 }
-var busy: set Worker
-var lead: lone Worker
-init { no busy, no lead }
-behavior join(w: Worker) {
-  guard { w not in busy, no lead }
-  update { busy = busy + w }
+model Assign {
+  entity Worker { W1, W2, W3 }
+  var busy: set Worker
+  var lead: lone Worker
+  init { no busy, no lead }
+  behavior join(w: Worker) {
+    guard { w not in busy, no lead }
+    update { busy = busy + w }
+  }
+  behavior elect() {
+    guard { some busy }
+    update { lead = choose(w: Worker | w in busy) }
+  }
+  transition ElectsTheFirstBusy on elect { W1 in before(busy) implies after(lead) = W1 }
+  reachable W3Leads { lead = W3 }
+  reachable W3LeadsBesideW2 expect unreachable { lead = W3, W2 in busy, W3 in busy }
 }
-behavior elect() {
-  guard { some busy }
-  update { lead = choose(w: Worker | w in busy) }
-}
-transition ElectsTheFirstBusy on elect { W1 in before(busy) implies after(lead) = W1 }
-reachable W3Leads { lead = W3 }
-reachable W3LeadsBesideW2 expect unreachable { lead = W3, W2 in busy, W3 in busy }

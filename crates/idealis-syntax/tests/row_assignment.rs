@@ -4,18 +4,18 @@
 
 fn model(behaviors: &str) -> String {
     format!(
-        "model Snapshot
-sig Worker
-enum Mode = Idle | Busy
-var current: set Worker
-var snap: Worker -> set Worker
-var spare: Worker -> set Worker
-var mode: Worker -> lone Mode
-var count: Worker -> one Nat
-init {{ no current, no snap, no spare, no mode, count = Worker -> 0 }}
-{behaviors}
-scope Worker = 2, Int = 0..2
-"
+        "model Snapshot {{
+  sig Worker
+  enum Mode = Idle | Busy
+  var current: set Worker
+  var snap: Worker -> set Worker
+  var spare: Worker -> set Worker
+  var mode: Worker -> lone Mode
+  var count: Worker -> one Nat
+  init {{ no current, no snap, no spare, no mode, count = Worker -> 0 }}
+  {behaviors}
+  scope Worker = 2, Int = 0..2
+}}\n"
     )
 }
 

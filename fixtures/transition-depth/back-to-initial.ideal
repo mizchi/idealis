@@ -1,11 +1,12 @@
 // #292: act0 breaks Step0 on the second transition, act1 then act0, and
 // returns to the initial state. The violation is at depth 2 even though
 // the state it ends in was first reached at depth 0.
-model R329
-sig A
-var s0: set A
-init { no s0 }
-behavior act0() { guard { #s0 = 1 } update { s0 = none } }
-behavior act1() { update { s0 = A } }
-transition Step0 expect violated on act0 { some s0 implies unchanged(s0) }
-scope A = 1, steps = 1
+model R329 {
+  entity A
+  var s0: set A
+  init { no s0 }
+  behavior act0() { guard { #s0 = 1 } update { s0 = none } }
+  behavior act1() { update { s0 = A } }
+  transition Step0 expect violated on act0 { some s0 implies unchanged(s0) }
+  scope A = 1, steps = 1
+}

@@ -65,11 +65,11 @@ idealis-check witness-step examples/model-patterns/checkout/checkout.ideal captu
 
 | 書きたいもの                     | 書き方                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
 | -------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| 名前と説明を持つドメイン用語     | `entity Worker "作業者"`。複数行は `description = """…"""`、翻訳は `description = { en: "…", ja: "…" }`。                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
-| 個体の型                         | `sig Lock`、または説明のない `entity Lock`。個体数は `scope Lock = 1` で指定する。                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           |
-| 整数の個体の型                   | `sig Month = 1..maxMonth`。個体は `maxMonth` までの整数で、`k < m`・`m + 1`・`#Month`・`max(pub)`・`sum(k: Month \| …)` に使える。両端は整数リテラル、`derive`、`fact` か `config` が `maxMonth = 3` と固定する `rel`。関係の始点と終点、操作の引数、量化と `select` の束縛に書ける。範囲の外の整数を保存すると `Declarations` の違反。                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
+| 名前と説明を持つドメイン用語     | `entity Worker "作業者"`。複数行は `description = """…"""`、翻訳は `description = { en: "…", ja: "…" }`。説明は名前と同じ行から書く（次の行の `description` はモデルの説明）。                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               |
+| 個体の型                         | `entity Lock`。個体数は `scope Lock = 1` で指定する。旧い綴りの `sig Lock` も同じ意味で読む。                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                |
+| 整数の個体の型                   | `entity Month = 1..maxMonth`。個体は `maxMonth` までの整数で、`k < m`・`m + 1`・`#Month`・`max(pub)`・`sum(k: Month \| …)` に使える。両端は整数リテラル、`derive`、`fact` か `config` が `maxMonth = 3` と固定する `rel`。関係の始点と終点、操作の引数、量化と `select` の束縛に書ける。範囲の外の整数を保存すると `Declarations` の違反。                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
 | 名前の付いた個体                 | `enum Carrier = Post \| Courier`。各メンバーが一つの個体になる。メンバーは1要素の集合として式に書ける（`B1.loans`、`loans.M1`、`B1 -> M1`、`B1 + B2`）。個体数は決まっているので `scope` は要らない。別の `enum` と同じメンバー名を使える（`enum Child = Running \| Done`）。`p = Done`・`Done in finished`・代入・フィールド・関係の対（`pc ++ h -> Done`）のように期待する型が決まる箇所で解決し、決まらない箇所（`some Done`）は両方の `enum` 名を出す型エラー。反例には `Parent_Done` のような内部名が出る                                                                                                                                                                                                                                                                                                                                               |
-| 個体数の変わる型の名前付きの個体 | `sig Handler { H1, H2 }`。`H1`・`H2` は `Handler` の個体で、`enum` のメンバーと同じ箇所（式、`includes` の実引数、構成の固定、レコードのフィールド）に書ける。`scope Handler = 3` は名前付きの2個と名前のない1個。名前の数より小さい `scope` は誤り。`scope` を書かなければ名前付きの個体だけになり、名前は7個まで。反例や生成コードでは名前付きの個体はその名前、名前のない個体は `Handler0` のように番号で出る（使われている名前は飛ばす）。構成の固定は関係全体の値（`r = H1 -> 1 + …`）だけで、メンバーごとの固定（`H1.r = 1`）は `enum` から始まる関係に限る。型は `export model` の中に書けず、最上位で `export sig` する                                                                                                                                                                                                                              |
+| 個体数の変わる型の名前付きの個体 | `entity Handler { H1, H2 }`。`H1`・`H2` は `Handler` の個体で、`enum` のメンバーと同じ箇所（式、`includes` の実引数、構成の固定、レコードのフィールド）に書ける。`scope Handler = 3` は名前付きの2個と名前のない1個。名前の数より小さい `scope` は誤り。`scope` を書かなければ名前付きの個体だけになり、名前は7個まで。反例や生成コードでは名前付きの個体はその名前、名前のない個体は `Handler0` のように番号で出る（使われている名前は飛ばす）。構成の固定は関係全体の値（`r = H1 -> 1 + …`）だけで、メンバーごとの固定（`H1.r = 1`）は `enum` から始まる関係に限る。型は `export model` の中に書けず、最上位で `export entity` する                                                                                                                                                                                                                        |
 | 複数の型をまとめる               | `type Actor = Worker + Robot`。所属する個体は各型の和になる。                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                |
 | 型の全体                         | 型名はその型の全要素の集合として書ける（`taken = Seat`、`taken - Seat`、`booked.c = Seat`）。全キーを同じ値にするのは `used = Client -> 0`、キー `s` の行をすべて消すのは `held - s -> Customer`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             |
 | 固定の設定・変化する状態         | `rel authorized: Lock -> set Actor`、`var holder: Lock -> lone Actor`。`rel` は運用中に変わらない設定で、検査器は `fact` と `rel` の多重度を満たすすべての設定を探す。`invariant` はどの設定でも、`reachable` はどれかの設定で成り立てばよい。多重度や `fact` で除かれた設定でしか成り立たない `reachable` は `unreachable`（探索は `complete`）。`rel allowed: Person -> some Room` の `some` だけでも、空の設定は除かれる                                                                                                                                                                                                                                                                                                                                                                                                                                  |
@@ -206,7 +206,7 @@ config atomic { atomic = true,  cap = 1, scope Handler = 2, Int = 0..3 }
 
 `const` はすべての構成が固定する。固定を書き忘れた構成は、モデルを読むときにその構成の位置のエラーになり、`--config` でほかの構成を選んでも検査を始めない（TLC が CONSTANT に値のない cfg を拒否するのと同じ）。`rel` で書いて固定を忘れると、検査器はその `rel` のすべての値を探し、`reachable` は意図しない値で成り立ちうる。[固定漏れの例](../../fixtures/constants/unpinned.ideal)
 
-`idealis-check model.ideal` はすべての構成を検査し、JSON の各問いに `config` を付ける。期待に反する構成が1つでもあれば終了コード1で、標準エラーに `構成: 性質: expected …` を書く。`--config 名前` で1つを選ぶ。`capabilities`・`witness`・`witness-step`・`dead-code`・`generate`・`validate`・`observation-pair` は構成のあるモデルに `--config` が必要で、`generate ir --config 名前` は固定と範囲を反映した構成なしのモデルを出す（IR には構成を載せず、構成の期待は `expectations` に、`checks` は `selection` に載せる）。`validate` は期待が `holds` の不変条件と遷移の性質だけで観測した状態を制約する。`violated` を期待する性質（罠の性質）を破る状態や手順は、モデルの内側として受け付ける。`generate … rust --config 名前` の `conformance()` は選んだ構成を検査し、sig の個体が同じ構成は `CONFIGS` に並び `conformance_in(構成, budget)` で検査できる。すべての構成の型が同じモデルは `--config` なしでも `generate … rust` でき、そのときは `conformance_in` だけを出す。`generate` の `--public`・`branch-map`・`source-view`・`dictionary` は `--config` を取らず、構成のあるモデルも受け付けない。`deadlock` も `--config` を受け付ける。ほかのコマンド（`coverage`、`branches`、`explain`、`contracts`、`spec-check` など）は構成のあるモデルを受け付けない。構成を書かないモデルの JSON と終了コードは変わらない。
+`idealis-check model.ideal` はすべての構成を検査し、JSON の各問いに `config` を付ける。期待に反する構成が1つでもあれば終了コード1で、標準エラーに `構成: 性質: expected …` を書く。`--config 名前` で1つを選ぶ。`capabilities`・`witness`・`witness-step`・`dead-code`・`generate`・`validate`・`observation-pair` は構成のあるモデルに `--config` が必要で、`generate ir --config 名前` は固定と範囲を反映した構成なしのモデルを出す（IR には構成を載せず、構成の期待は `expectations` に、`checks` は `selection` に載せる）。`validate` は期待が `holds` の不変条件と遷移の性質だけで観測した状態を制約する。`violated` を期待する性質（罠の性質）を破る状態や手順は、モデルの内側として受け付ける。`generate … rust --config 名前` の `conformance()` は選んだ構成を検査し、entity の個体が同じ構成は `CONFIGS` に並び `conformance_in(構成, budget)` で検査できる。すべての構成の型が同じモデルは `--config` なしでも `generate … rust` でき、そのときは `conformance_in` だけを出す。`generate` の `--public`・`branch-map`・`source-view`・`dictionary` は `--config` を取らず、構成のあるモデルも受け付けない。`deadlock` も `--config` を受け付ける。ほかのコマンド（`coverage`、`branches`、`explain`、`contracts`、`spec-check` など）は構成のあるモデルを受け付けない。構成を書かないモデルの JSON と終了コードは変わらない。
 
 `skipped` は判定ではない。合格にも失敗にも確定した判定にも数えず、性質の `expect` は選ばない構成では使わない（`validate` の制約にもしない）。`--question X` で X を選ばない構成は `skipped` を返し、ほかの構成の答えで終了コードが決まる。すべての答えが `skipped` なら何も検査していないので、標準エラーに `構成: 性質: not checked: not selected by config 名前` と `nothing was checked` を書いて終了コード3で終わる（`--expect` を付けても同じ）。`generate ir --config 名前` は選んだ性質を `selection`（`config` と `checks`）に載せ、IR からも同じ答えを返す。`capabilities` は選ばない問いの各検査器を `"status": "skipped"` にし、`witness` は `"verdict": "skipped"` を返す。`checker-request` は選ばない問いを拒否する。`--question` のない実行で、選んだ検査器のどれも答えられない選ばない問いは、`answers` が空で `unsupported` に検査器と理由を載せた報告になり、標準エラーに `構成: 性質: not checked: not selected by config 名前` を書いて、終了コードを決めない（`--question` で明示すると `no checker answers` の誤りで終了コード2）。[性質を選ぶ構成の例](../../fixtures/configs/selected-checks.ideal) · [3つの構成の例](../../fixtures/configs/frequency-cap.ideal) · [構成のモデルの例](../../fixtures/configs/composition/system.ideal)
 
@@ -225,19 +225,23 @@ config note { mode = true,  scope Int = 0..2, checks { Note } } expect { Note vi
 
 ### 一つのファイルに複数のモデルを書く
 
-`model 名前` の行から次の `model` の行までが一つのモデル。最初の `model` より前には型（`enum`・`type`・`sequence`・`variant`・`record`・`data`・`sig`・`entity`）だけを書け、すべてのモデルが共有する。`var`・`rel`・操作・性質・`config` などはそのモデルのもので、ほかのモデルからは見えない。`import` もそれを書いたモデルだけが読み、最初の `model` より前の `import` は共有する。`instance`・`connect` はモデルの中に書く。
+モデルは `model 名前 { … }` と書き、宣言を波括弧の中に置く。波括弧のない `model 名前` は誤り（`write the model's declarations inside braces`）で、それより前の書き方で書いた記録は `idealis-check upgrade-header ファイル` で波括弧の付いた形にしてから読む。閉じ括弧の後には何も書けない。最初の `model` より前には型（`enum`・`type`・`sequence`・`variant`・`record`・`data`・`sig`・`entity`）だけを書け、すべてのモデルが共有する。`var`・`rel`・操作・性質・`config` などはそのモデルのもので、ほかのモデルからは見えない。`import` もそれを書いたモデルだけが読み、最初の `model` より前の `import` は共有する。`instance`・`connect` はモデルの中に書く。
+
+字下げは括弧1段につき2文字で、`idealis-check fmt ファイル…` が揃える（`--check` はずれたファイルを表示して 1 で終わる）。式を次の行に続けるときは文の最初の行より深く下げれば、その下げ幅は保たれる。
 
 ```text
 enum Light = Red | Green
 
-model Switch
-var lamp: one Light
-...
+model Switch {
+  var lamp: one Light
+  ...
+}
 
-model Steady
-rel start: one Light
-...
-config red { start = Red }
+model Steady {
+  rel start: one Light
+  ...
+  config red { start = Red }
+}
 ```
 
 `idealis-check file.ideal` はすべてのモデル（構成があれば各構成）を検査し、JSON の各問いに `model` を付ける。期待に反すれば終了コード1で、標準エラーに `モデル: 構成: 性質: expected …` を書く。`--model 名前` で1つを選ぶ。モデルが複数あるファイルでは、`--config` と `--question` に `--model` が必要で、モデルを読むほかのコマンド（`capabilities`・`witness`・`coverage`・`generate` など）も `--model` を求める。`text-lint`・仕様のコマンド・`component`・`checker-verify`・`record-itf` は `--model` を取らない。モデルが一つのファイルの JSON は変わらず、`--model` はそのモデルの名前だけを受け付ける。`--model` はコマンドに渡したファイルからだけ選ぶので、モデルが複数あるファイルは名前を挙げない `import "path"` で取り込めず、`.project.json` の断片にもできない。`import { 名前 } from` なら、根のモデルがいくつあっても、最初の根の `model` より前の型と部品だけを読む。[2つのモデルの例](../../fixtures/models/two-lights.ideal) · [合成と並べる例](../../fixtures/models/composed.ideal)
@@ -257,17 +261,18 @@ SAT の `violated`・`reachable` は、反例の中で性質が初めて破れ�
 | 状態が整数の範囲を外れる、更新が宣言に反する、予算内に調べきれない | `unknown` のまま（元の `diagnostics`）        |
 
 ```text
-model counter
-var n: one Nat
-init { n = 0 }
-behavior inc() { update { n = n + 1 } }
-invariant NonNeg { n >= 0 }
-scope Int = 0..2, steps = 2
+model counter {
+  var n: one Nat
+  init { n = 0 }
+  behavior inc() { update { n = n + 1 } }
+  invariant NonNeg { n >= 0 }
+  scope Int = 0..2, steps = 2
+}
 ```
 
 `n` が範囲を外れるのは3回目の遷移の後（`n = 3`）なので、`NonNeg` は3つの検査器で `holds`（`bounded`、`steps: 2`）。`steps = 3` なら範囲外の状態が上限の内側に入り、`unknown`（`scope_exit`）。対象は `invariant`・`reachable`・`transition`・`Declarations`。`eventually`・`leads_to` などの時相の問いは実行全体を見るので、上限の内側だけでは答えない。これまでどおり `complete` の答えか、`unknown` になる。`bounded` の `holds`・`unreachable` は確定した判定ではないので、`expect` に反しても終了コード1にはならず、確定した判定が1つもなければ終了コード3。`steps` を書かないモデルの答えは変わらない。
 
-`steps` は `scope Client = 1, steps = 4` のように個体数と同じ `scope` 文に書ける。`enum` だけのモデルでは `scope steps = 6` を単独の行に書ける。整数の範囲と同じ行にも書ける（`scope Int = 0..2, steps = 8`）。`steps` が特別な語なのは `scope` の中だけで、`var steps: one Nat` のように変数・フィールド・引数の名前に使える。`scope steps = n` と区別できないので、sig の名前にはできない。同様に `action` も宣言の先頭以外では名前に使える（`record Event { action: Kind }`）。
+`steps` は `scope Client = 1, steps = 4` のように個体数と同じ `scope` 文に書ける。`enum` だけのモデルでは `scope steps = 6` を単独の行に書ける。整数の範囲と同じ行にも書ける（`scope Int = 0..2, steps = 8`）。`steps` が特別な語なのは `scope` の中だけで、`var steps: one Nat` のように変数・フィールド・引数の名前に使える。`scope steps = n` と区別できないので、entity の名前にはできない。同様に `action` も宣言の先頭以外では名前に使える（`data Event = { action: Kind }`）。
 
 ### 公平性
 
@@ -312,11 +317,11 @@ leads_to Served with { weak toggle weak serve } { waiting } { not waiting }
 
 `lo..hi` は `lo` から `hi` までの整数の集合で、`lo > hi` なら空になる。両端は整数1つの式で、`-k..k` や `0..len(log) - 1` と書ける。`x in 0..cap`、`#(1..n)`、`0..2 = {0, 1, 2}` のように整数の集合を書く場所で使え、`all d: -k..k | …`・`select(n: 1..3 | …)`・`sum(n: 1..3 | …)` の束縛にも書ける。`sum` の束縛は集合の式なので `sum(n: Nat | …)` は書けず、範囲を明示する。`..` は `+` や `-` より弱く結合するので、`0..n + 1` は `0..(n + 1)`。範囲を含む `+` と `-` は和集合と差集合になり、`(0..1) + (3..4)` は `{0, 1, 3, 4}`。範囲は `scope Int` の外に出てもよく、参照評価器と explicit は外の整数も束縛し、状態に書けば `scope_exit` になる。rprob は `x in 0..k + k` や `d in -k..k` のように範囲を `in`・`not in` の右辺に書き、左辺が整数1つか状態の集合なら、両端との比較として扱う。左辺が `union(x + 1, s)` のような計算した集合なら範囲を作るので、次の制限を受ける。集合として使う範囲（`#`、`=`、和集合、状態への代入）と束縛に書く範囲は、構成で固定した値で両端を見積もっても `scope Int` の外に出うるなら `unsupported` と答える。1つの範囲の要素は 65,536 個まで。`-k`・`-(a + b)` は整数1つの符号を反転し、`0 - k` と同じ意味になる。[範囲の例](../idealis-check/tests/int_ranges.rs)
 
-`sig Month = 1..maxMonth` は、`1` から `maxMonth` までの整数を個体とする型。`rel maxMonth: one Nat` を `config two { maxMonth = 2 }`・`config three { maxMonth = 3 }` で固定すると、構成ごとに月の数が変わる。`var pm: Month -> lone Month`、`var pub: set Month`、`select(k: Month | k < now and k in pub and no k.pm)` のように、`enum` と `rel index` を使わずに整数として比較できる。`now = now + 1` のように整数を保存でき、範囲の外なら `Declarations` が `violated` になる。和集合は `union(pub, m)`（範囲の型どうしの `+` は算術）。範囲の型は record のフィールドや variant のペイロードには書けない。rprob は範囲が `scope Int` に収まるときだけ答え、SAT は整数を扱わない。Rust・TypeScript・Go・MoonBit のバインディングは生成できない（`schema` と `ir` は生成できる）。[範囲の型の例](../idealis-check/tests/range_sorts.rs)
+`entity Month = 1..maxMonth` は、`1` から `maxMonth` までの整数を個体とする型。`rel maxMonth: one Nat` を `config two { maxMonth = 2 }`・`config three { maxMonth = 3 }` で固定すると、構成ごとに月の数が変わる。`var pm: Month -> lone Month`、`var pub: set Month`、`select(k: Month | k < now and k in pub and no k.pm)` のように、`enum` と `rel index` を使わずに整数として比較できる。`now = now + 1` のように整数を保存でき、範囲の外なら `Declarations` が `violated` になる。和集合は `union(pub, m)`（範囲の型どうしの `+` は算術）。範囲の型は record のフィールドや variant のペイロードには書けない。rprob は範囲が `scope Int` に収まるときだけ答え、SAT は整数を扱わない。Rust・TypeScript・Go・MoonBit のバインディングは生成できない（`schema` と `ir` は生成できる）。[範囲の型の例](../idealis-check/tests/range_sorts.rs)
 
 `max(s)` と `min(s)` は整数の集合 `s` の最大値と最小値を返し、`s` が空なら空集合を返す。算術や `one` の変数への代入で整数1つとして使うには、`s` が空でないことを型検査器が分かる位置に書く。`if { no s } then 0 else max(s)`、`if { some s } then max(s) + 1 else 0`、ガードに `some s` を置いた更新の `top = max(s)` がそれに当たる。和集合はどちらかの辺が整数1つか空でないと分かれば空でないので、`min({a, b})` や `max(union(s, n))` はそのまま使える。ガードのない `max(s) + 1` は `Check presence with some` の型エラー。[範囲の例](../idealis-check/tests/int_ranges.rs)
 
-`choose(b: best)` は集合 `best` の要素を1つ返し、`choose(b: Bidder | b.bids > 0)` は条件を満たす要素を1つ返す。TLA+ の `CHOOSE` にあたり、同じ集合からは常に同じ要素を選ぶ。どの検査器も sig の宣言順（名前付きの個体が先）、enum のメンバーの順（`Bool` は `false` が先）、和の sort の子の順で最初の atom を、整数なら最小の数を選ぶ。ただし TLA+ は選ぶ要素を決めないので、性質はどの要素が選ばれるかに依存させない。結果は値1つで、`winner = choose(b: best)` や `choose(n: free) + 1` と書ける。空集合から選ぶと TLC と同じ評価エラーになり、エラーより前に生成した状態の反例と到達だけが判定として残る。ほかの性質の判定は `error` になる。rprob と SAT は、ガードの `some best` などで空でないと分かる集合だけに答え、それ以外は対応外と答える。[同点の勝者を選ぶ例](../../fixtures/choose/tie-break.ideal)
+`choose(b: best)` は集合 `best` の要素を1つ返し、`choose(b: Bidder | b.bids > 0)` は条件を満たす要素を1つ返す。TLA+ の `CHOOSE` にあたり、同じ集合からは常に同じ要素を選ぶ。どの検査器も entity の宣言順（名前付きの個体が先）、enum のメンバーの順（`Bool` は `false` が先）、和の sort の子の順で最初の atom を、整数なら最小の数を選ぶ。ただし TLA+ は選ぶ要素を決めないので、性質はどの要素が選ばれるかに依存させない。結果は値1つで、`winner = choose(b: best)` や `choose(n: free) + 1` と書ける。空集合から選ぶと TLC と同じ評価エラーになり、エラーより前に生成した状態の反例と到達だけが判定として残る。ほかの性質の判定は `error` になる。rprob と SAT は、ガードの `some best` などで空でないと分かる集合だけに答え、それ以外は対応外と答える。[同点の勝者を選ぶ例](../../fixtures/choose/tie-break.ideal)
 
 `pending: set Nat` は未完了の世代番号を保持できる。追加は `union(pending, visitId)`、取り除くには `difference(pending, visitId)`、含まれるかは `1 in pending` と書く。整数の `+` と `-` は単一の値の算術に使う。[再訪モデル](../../examples/model-patterns/browser/navigation-activation.ideal)
 
@@ -329,29 +334,30 @@ leads_to Served with { weak toggle weak serve } { waiting } { not waiting }
 `fact` は設定を制約し、`init` は初期状態を制約する。ブロックに条件を複数並べると、すべて成立することを要求する。条件の境目は `no published, (Prerequisite - ThresholdMet) in confirmed` のようにカンマでも表せる。次の条件が括弧で始まるとき、前の名前に続く呼び出しと区別できる。操作の右辺は遷移前の状態で評価し、更新は同時に反映する。代入を省いた変数は値を保つ。
 
 ```ideal
-model Locking
-entity Worker "ロックを取得する作業者"
-entity Lock "同時に一人だけが保持できる資源"
-enum Robot = Bot
-type Actor = Worker + Robot
+model Locking {
+  entity Worker "ロックを取得する作業者"
+  entity Lock "同時に一人だけが保持できる資源"
+  enum Robot = Bot
+  type Actor = Worker + Robot
 
-rel authorized: Lock -> set Actor
-var holder: Lock -> lone Actor
-fact { all l: Lock | some l.authorized }
-init { no holder }
+  rel authorized: Lock -> set Actor
+  var holder: Lock -> lone Actor
+  fact { all l: Lock | some l.authorized }
+  init { no holder }
 
-behavior acquire(a: Actor, l: Lock) {
-  guard { a in l.authorized, no l.holder }
-  update { holder = holder + l -> a }
+  behavior acquire(a: Actor, l: Lock) {
+    guard { a in l.authorized, no l.holder }
+    update { holder = holder + l -> a }
+  }
+  behavior release(a: Actor, l: Lock) {
+    guard { a in l.holder }
+    update { holder = holder - l -> a }
+  }
+
+  invariant OnlyAuthorized { all l: Lock | l.holder in l.authorized }
+  reachable Held { some holder }
+  scope Worker = 1, Lock = 1
 }
-behavior release(a: Actor, l: Lock) {
-  guard { a in l.holder }
-  update { holder = holder - l -> a }
-}
-
-invariant OnlyAuthorized { all l: Lock | l.holder in l.authorized }
-reachable Held { some holder }
-scope Worker = 1, Lock = 1
 ```
 
 `OnlyAuthorized` は成立し、`Held` は取得操作1回で到達する。旧表記の `action` では条件と `holder' = 式` を同じブロックに書ける。
@@ -459,28 +465,29 @@ reachable Mixed { some m: Month | mixed(m) }
 | 同じ式の値が操作をまたいで保たれるか               | `unchanged(e)` は `before(e) = after(e)` に展開する試作構文。引数には位相指定を含まない状態式を書く。 |
 
 ```ideal
-model Shipment
-enum Carrier = Post | Courier
-variant Status = Ready | Shipped(Carrier)
-var status: one Status
-init { status = Ready() }
+model Shipment {
+  enum Carrier = Post | Courier
+  variant Status = Ready | Shipped(Carrier)
+  var status: one Status
+  init { status = Ready() }
 
-behavior ship() {
-  guard { is(status, Ready) }
-  update { status = Shipped(Post) }
-}
-behavior reroute() {
-  guard { status = Shipped(Post) }
-  update { status = Shipped(Courier) }
-}
+  behavior ship() {
+    guard { is(status, Ready) }
+    update { status = Shipped(Post) }
+  }
+  behavior reroute() {
+    guard { status = Shipped(Post) }
+    update { status = Shipped(Courier) }
+  }
 
-invariant HasCarrier { is(status, Shipped) implies some payload(status, Shipped) }
-reachable CanShip { is(status, Shipped) }
-transition KeepsTracking {
-  (is(before(status), Shipped) and is(after(status), Shipped))
-    implies unchanged(payload(status, Shipped))
+  invariant HasCarrier { is(status, Shipped) implies some payload(status, Shipped) }
+  reachable CanShip { is(status, Shipped) }
+  transition KeepsTracking {
+    (is(before(status), Shipped) and is(after(status), Shipped))
+      implies unchanged(payload(status, Shipped))
+  }
+  scope steps = 4
 }
-scope steps = 4
 ```
 
 この例では `reroute` が配送方法を書き換える。各状態に配送方法は入っているため `HasCarrier` は成立する。 `CanShip` は1手で到達し、`KeepsTracking` は `ship`、`reroute` の2手で違反する。
@@ -526,24 +533,25 @@ transition MoveClearsSource on move {
 ### 停止の性質
 
 ```ideal
-model RepeatedRead
-enum Handler = A | B
-var reads: set Handler
-var ti: one Nat
-init { no reads, ti = 0 }
+model RepeatedRead {
+  enum Handler = A | B
+  var reads: set Handler
+  var ti: one Nat
+  init { no reads, ti = 0 }
 
-// The trace reads A twice; read refuses a handler it has already read.
-behavior read(h: Handler) {
-  guard { h not in reads, ti < 2, h = A }
-  update {
-    reads = reads + h
-    ti = ti + 1
+  // The trace reads A twice; read refuses a handler it has already read.
+  behavior read(h: Handler) {
+    guard { h not in reads, ti < 2, h = A }
+    update {
+      reads = reads + h
+      ti = ti + 1
+    }
   }
-}
 
-deadlock TraceStuck expect violated unless { ti = 2 }
-deadlock Halts expect violated
-scope Int = 0..3
+  deadlock TraceStuck expect violated unless { ti = 2 }
+  deadlock Halts expect violated
+  scope Int = 0..3
+}
 ```
 
 `TraceStuck` は `read(A)` の1手で止まる状態を返す。構成ごとに期待を変えるときは `config repeats { … } expect { TraceStuck violated }` と書く。
@@ -554,7 +562,7 @@ scope Int = 0..3
 
 ## 値を扱う
 
-`data Amount = Nat` は `Amount(1)` で構築し、`amount.value` で中の値を読みます。同じ `Nat` を包む `Fee` とは別の型です。複数の値をまとめるときは `data Request = { amount: Amount, fee: Fee }` と書きます。[支払申請のモデル](../../examples/model-patterns/payment-data/payment.ideal)
+`data Amount = Nat` は `Amount(1)` で構築し、`amount.value` で中の値を読みます。同じ `Nat` を包む `Fee` とは別の型です。複数の値をまとめるときは `data Request = { amount: Amount, fee: Fee }` と書きます。旧い綴りの `record Request { amount: Amount, fee: Fee }` も同じ意味で読みます。[支払申請のモデル](../../examples/model-patterns/payment-data/payment.ideal)
 
 `data Amount = Nat where { value <= 1000 }` は支払額の上限を定義します。`Int` を土台にして `data Level = Int where { value >= 0, value <= 2 }` とも書け、`Nat where { value <= 2 }` と同じ値をとります。`Int` で `value >= 0` を省くと、`scope Int` の範囲の負の値も含みます。どちらで書いても検査の結果は同じなので、0以上の値なら短い `Nat` で書けば足ります。申請全体なら `data Request = { amount: Amount, fee: Fee } where { fee.value <= amount.value }` と書きます。試作では `Int`・`Nat` のフィールドを整数リテラルか別の数値フィールドと比較でき、複数の比較を `and` またはカンマで連ねられます。同じ向きの比較は `0 <= value <= 2` と並べられ、`0 <= value, value <= 2` と同じです。`scope Int = 0..2` は探索時に使う整数だけを指定します。[範囲付きの支払申請](../../examples/model-patterns/payment-data/payment-refined.ideal)
 
@@ -575,25 +583,26 @@ scope Int = 0..3
 | 書きたいもの           | 書き方                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
 | ---------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | 整数、自然数、真偽値   | `Int`、`Nat`、`Bool`。整数範囲は `scope Int = 0..2`。 `Nat` はその範囲の0以上の部分を使う。                                                                                                                                                                                                                                                                                                                                                                                                                                             |
-| フィールド付きの値     | `record Entry { units: Nat }`、`Entry { units: 1 }`、`e.units`。操作引数が `units` でも、`e.units` は `Entry` のフィールドを読む。値の集合は `var seen: set Entry`・`rel allowed: set Entry` と書き、`seen + e`・`seen - e`・`e in seen`・`#seen` を使う（SAT は値を扱わず `unsupported`）。状態から計算した値を加える `seen + Entry { units: count + 1 }` は rprob も答えるが、条件や差の中の計算した値（`Entry { units: count + 1 } in seen`）は rprob では `unsupported`。個体から値の集合への関係（`Run -> set Entry`）は書けない。 |
+| フィールド付きの値     | `data Entry = { units: Nat }`、`Entry { units: 1 }`、`e.units`。操作引数が `units` でも、`e.units` は `Entry` のフィールドを読む。値の集合は `var seen: set Entry`・`rel allowed: set Entry` と書き、`seen + e`・`seen - e`・`e in seen`・`#seen` を使う（SAT は値を扱わず `unsupported`）。状態から計算した値を加える `seen + Entry { units: count + 1 }` は rprob も答えるが、条件や差の中の計算した値（`Entry { units: count + 1 } in seen`）は rprob では `unsupported`。個体から値の集合への関係（`Run -> set Entry`）は書けない。 |
 | タグと任意のペイロード | `variant Status = Ready \| Shipped(Carrier)`、`Ready()`、`Shipped(Post)`、`is(status, Shipped)`、`payload(status, Shipped)`。引数のないタグも値は `Ready()` と括弧を付ける（`Ready` だけでは `unknown name`）。`is` の第2引数はタグ名だけ。`payload` は高々1つの値で、構築子には渡せない（下の段落）                                                                                                                                                                                                                                    |
 | 有限列                 | `sequence Journal = Entry, max = 2`、`Journal[]`、`append(log, e)`、`tail(log)`、`take(log, 2)`、`removeAt(log, 1)`、`removeAll(log, ids)`、`len(log)`、`at(log, 0)`、`elements(log)`。添字は0始まり。`elements(log)` は要素の集合で、`t in elements(log)`、`no served & elements(log)`、`#elements(log) = len(log)`（重複がない）のように集合として使う。`removeAt(log, i)` は `i` 番目を除き、残りの順を保つ（範囲外の `i` なら列は変わらない）。`removeAll(log, ids)` は `ids` に含まれる要素をすべて除き、残りの順を保つ。          |
 
 ```ideal
-model SmallJournal
-record Entry { units: Nat }
-sequence Journal = Entry, max = 2
+model SmallJournal {
+  data Entry = { units: Nat }
+  sequence Journal = Entry, max = 2
 
-var log: one Journal
-init { log = Journal[] }
-behavior appendEntry(e: Entry) {
-  guard { len(log) < 2, e.units > 0 }
-  update { log = append(log, e) }
+  var log: one Journal
+  init { log = Journal[] }
+  behavior appendEntry(e: Entry) {
+    guard { len(log) < 2, e.units > 0 }
+    update { log = append(log, e) }
+  }
+
+  invariant Bounded { len(log) <= 2 }
+  reachable FirstEntry { at(log, 0) = Entry { units: 1 } }
+  scope Int = 0..2, steps = 3
 }
-
-invariant Bounded { len(log) <= 2 }
-reachable FirstEntry { at(log, 0) = Entry { units: 1 } }
-scope Int = 0..2, steps = 3
 ```
 
 `tail(log)` は先頭を取り除き、空列には空列を返す。`removeAt(log, i)` は指定位置の1件を取り除き、範囲外なら列を保つ。[FIFO の例](../../examples/model-patterns/fifo/model.project.json)
@@ -613,30 +622,31 @@ scope Int = 0..2, steps = 3
 `strong acquire` は、取得できる worker が繰り返し現れるなら、誰かが取得し続けるという前提。`strong acquire(*)` は、取得できる機会が繰り返しある各引数の組に、その前提を課す。二つの worker が同じロックを取り合うモデルで違いを検査した。[取り合いと FIFO のモデル](../../examples/model-patterns/README.md)
 
 ```ideal
-model Service
-entity Client
-var waiting: set Client
-var served: set Client
-init { no waiting, no served }
+model Service {
+  entity Client
+  var waiting: set Client
+  var served: set Client
+  init { no waiting, no served }
 
-behavior request(c: Client) {
-  guard { c not in waiting, c not in served }
-  update { waiting = waiting + c }
-}
-behavior serve(c: Client) {
-  guard { c in waiting }
-  update {
-    waiting = waiting - c
-    served = served + c
+  behavior request(c: Client) {
+    guard { c not in waiting, c not in served }
+    update { waiting = waiting + c }
   }
-}
+  behavior serve(c: Client) {
+    guard { c in waiting }
+    update {
+      waiting = waiting - c
+      served = served + c
+    }
+  }
 
-fairness weak request
-fairness weak serve
-eventually FirstService { some served }
-leads_to ServesWaiting(c: Client) with { weak serve } { c in waiting } { c in served }
-leads_to MayStarve(c: Client) with {} { c in waiting } { c in served }
-scope Client = 1, steps = 4
+  fairness weak request
+  fairness weak serve
+  eventually FirstService { some served }
+  leads_to ServesWaiting(c: Client) with { weak serve } { c in waiting } { c in served }
+  leads_to MayStarve(c: Client) with {} { c in waiting } { c in served }
+  scope Client = 1, steps = 4
+}
 ```
 
 `FirstService` と `ServesWaiting` はそれぞれの公平性の下で成立する。 `MayStarve` には受付後に永遠に待たせる反例がある。時相の性質は TLA+ へ変換して検査する。
@@ -663,27 +673,28 @@ export model Storage {
 
 ```ideal
 // system.ideal
-model Stores
-import { Request } from "./types.ideal"
-import { Storage } from "./storage.ideal"
-import { Delivery } from "./delivery.ideal"
+model Stores {
+  import { Request } from "./types.ideal"
+  import { Storage } from "./storage.ideal"
+  import { Delivery } from "./delivery.ideal"
 
-var eastReceipt: Request -> lone Nat
-init { no eastReceipt }
+  var eastReceipt: Request -> lone Nat
+  init { no eastReceipt }
 
-instance east = Storage
-instance eastDelivery = Delivery
-connect east.receipt <- eastReceipt
-connect eastDelivery.receipt <- eastReceipt
+  instance east = Storage
+  instance eastDelivery = Delivery
+  connect east.receipt <- eastReceipt
+  connect eastDelivery.receipt <- eastReceipt
 
-invariant HeadBounded { east.head <= 2 }
-scope Int = 0..3, steps = 6
+  invariant HeadBounded { east.head <= 2 }
+  scope Int = 0..3, steps = 6
+}
 ```
 
 | 書くもの                                   | 意味                                                                                                                                                                                                                                                             |
 | ------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `export enum Request = …`                  | ほかのファイルから `import { Request } from "./types.ideal"` で読める型。`enum`・`variant`・`data`・`record`・`sequence`・`type`・`sig`・`entity` に付けられる。`export` のない名前を取り込むと `does not export` のエラー                                       |
-| `import "./locks.ideal"`                   | 名前を挙げずに、断片のファイルを同じモデルにそのまま加える（`model` の行のない断片）。取り込んだ `record` はどちらの `import` でもリテラル（`Event { op: 1 }`）で作れる                                                                                          |
+| `import "./locks.ideal"`                   | 名前を挙げずに、断片のファイルを同じモデルにそのまま加える（`model` の行のない断片）。取り込んだ `data` の値の型はどちらの `import` でもリテラル（`Event { op: 1 }`）で作れる                                                                                    |
 | `const cap: one Nat`（部品の中）           | インスタンスごとの定数。構成のモデルの各構成が `east.cap = 1` で固定し、固定しなければ `const east.cap is not pinned` のエラー。[例](../../fixtures/constants/composition/system.ideal)                                                                          |
 | `export model Storage { … }`               | 部品。中に `var`・`init`・`behavior`・性質を書く。`scope` と `model` の行は書かない                                                                                                                                                                              |
 | 部品と根のモデルを一つのファイルに         | `export model Cap { … }` のあとに `model CapAlone` と書けば、そのファイルは単独でも検査でき、ほかのファイルからは `import { Cap }` で部品だけを取り込める。取り込む側が読むのは最初の根の `model` より前だけ。[例](../../fixtures/models/extends/trace.ideal)    |
@@ -704,30 +715,31 @@ scope Int = 0..3, steps = 6
 `behavior 名前(引数) includes 操作(実引数) { guard { … } update { … } }` は、取り込んだ操作のガードと更新に、自分のガードと更新を足した操作になる（TLA+ の `TraceRead == Read(h) /\ ti' = ti + 1`）。部品の操作は `includes fc.read(h)` と、インスタンス名を付けて書く。[1つのモデルの例](../../fixtures/includes/trace.ideal) · [部品の操作を取り込む例](../../fixtures/includes/composition/trace.ideal)
 
 ```ideal
-model TraceCounter
-enum Handler = A | B
-var reads: set Handler
-var count: one Nat
-var ti: one Nat
-init { no reads, count = 0, ti = 0 }
+model TraceCounter {
+  enum Handler = A | B
+  var reads: set Handler
+  var count: one Nat
+  var ti: one Nat
+  init { no reads, count = 0, ti = 0 }
 
-behavior read(h: Handler) {
-  guard { h not in reads }
-  update {
-    reads = reads + h
-    count = count + 1
+  behavior read(h: Handler) {
+    guard { h not in reads }
+    update {
+      reads = reads + h
+      count = count + 1
+    }
   }
-}
 
-// トレース: A、次に B
-behavior traceRead(h: Handler) includes read(h) {
-  guard { ti = 0 implies h = A, ti = 1 implies h = B, ti < 2 }
-  update { ti = ti + 1 }
-}
+  // トレース: A、次に B
+  behavior traceRead(h: Handler) includes read(h) {
+    guard { ti = 0 implies h = A, ti = 1 implies h = B, ti < 2 }
+    update { ti = ti + 1 }
+  }
 
-reachable TraceDone { ti = 2 }
-invariant CountFollowsTrace { count = ti }
-scope Int = 0..3
+  reachable TraceDone { ti = 2 }
+  invariant CountFollowsTrace { count = ti }
+  scope Int = 0..3
+}
 ```
 
 | 書くもの                                  | 意味                                                                                                                                                                                                                                                                                                                                                                         |

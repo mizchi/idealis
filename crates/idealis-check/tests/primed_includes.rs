@@ -88,6 +88,6 @@ fn coverage_reports_each_branch_once_with_the_primed_value_in_place() {
     sources.sort();
     assert_eq!(
         sources,
-        ["root.ideal:12:9", "root.ideal:23:22", "root.ideal:9:7"]
+        ["root.ideal:12:9", "root.ideal:23:24", "root.ideal:9:7"]
     );
 }

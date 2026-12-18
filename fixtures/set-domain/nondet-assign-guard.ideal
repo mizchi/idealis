@@ -1,24 +1,25 @@
 // nondet-assign.ideal with each parameter over its whole sort and the
 // domain written as the last guard condition (#321).
-model NondetAssign
-enum Status = Draft | Open | Closed
-rel k: one Nat
-rel hi: one Nat
-var u: one Int
-var status: one Status
-init { u = 0, status = Draft }
-derive clampTo(x: Int, lo: Int, top: Int) =
-  if { x < lo } then lo else if { x > top } then top else x
-behavior step(d: Int) {
-  guard { d in -k..k }
-  update { u = clampTo(u + d, 0, hi) }
+model NondetAssign {
+  enum Status = Draft | Open | Closed
+  rel k: one Nat
+  rel hi: one Nat
+  var u: one Int
+  var status: one Status
+  init { u = 0, status = Draft }
+  derive clampTo(x: Int, lo: Int, top: Int) =
+    if { x < lo } then lo else if { x > top } then top else x
+  behavior step(d: Int) {
+    guard { d in -k..k }
+    update { u = clampTo(u + d, 0, hi) }
+  }
+  behavior create(s: Status) {
+    guard { status = Draft, s in Open + Closed }
+    update { status = s }
+  }
+  invariant InRange { u in 0..hi }
+  reachable Top { u = hi }
+  reachable Closing { status = Closed }
+  invariant NeverDraftAgain { status = Draft or u >= 0 }
+  config small { k = 1, hi = 3, scope Int = -1..4 }
 }
-behavior create(s: Status) {
-  guard { status = Draft, s in Open + Closed }
-  update { status = s }
-}
-invariant InRange { u in 0..hi }
-reachable Top { u = hi }
-reachable Closing { status = Closed }
-invariant NeverDraftAgain { status = Draft or u >= 0 }
-config small { k = 1, hi = 3, scope Int = -1..4 }

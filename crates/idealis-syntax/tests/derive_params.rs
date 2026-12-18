@@ -2,15 +2,15 @@
 //! in place of the parameters. The checked model is the one with every call
 //! written out by hand, and has no derive with parameters left.
 
-const BASE: &str = "model Derive
-enum Slot = A | B | C
-var level: one Int
-var marked: set Slot
-var done: set Slot
-init { level = 0, no marked, no done }
-DECLARATIONS
-scope Int = 0..3
-";
+const BASE: &str = "model Derive {
+  enum Slot = A | B | C
+  var level: one Int
+  var marked: set Slot
+  var done: set Slot
+  init { level = 0, no marked, no done }
+  DECLARATIONS
+  scope Int = 0..3
+}\n";
 
 fn model(declarations: &str) -> String {
     BASE.replace("DECLARATIONS", declarations)
@@ -177,13 +177,13 @@ invariant Two { atLeast(marked, 2) or #marked < 2 }",
 
 #[test]
 fn an_integer_parameter_needs_an_int_scope() {
-    let source = "model Counts
-enum Slot = A | B
-var marked: set Slot
-init { no marked }
-derive atLeast(s: set Slot, n: Int) = bool { #s >= n }
-invariant Two { atLeast(marked, 2) or #marked < 2 }
-";
+    let source = "model Counts {
+  enum Slot = A | B
+  var marked: set Slot
+  init { no marked }
+  derive atLeast(s: set Slot, n: Int) = bool { #s >= n }
+  invariant Two { atLeast(marked, 2) or #marked < 2 }
+}\n";
     let error = idealis_syntax::parse(source).unwrap_err();
     assert_eq!(error.message, "atLeast: n: Int needs a scope Int = lo..hi");
 }

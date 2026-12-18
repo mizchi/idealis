@@ -1,11 +1,12 @@
 // Only the property that chooses from an empty set has no verdict (#320).
-model EmptyProperty
-sig Job { J1, J2 }
-var queue: set Job
-init { no queue }
-behavior add(j: Job) {
-  guard { j not in queue }
-  update { queue = queue + j }
+model EmptyProperty {
+  entity Job { J1, J2 }
+  var queue: set Job
+  init { no queue }
+  behavior add(j: Job) {
+    guard { j not in queue }
+    update { queue = queue + j }
+  }
+  invariant FirstIsJ1 { choose(j: queue) = J1 }
+  reachable Full { queue = Job }
 }
-invariant FirstIsJ1 { choose(j: queue) = J1 }
-reachable Full { queue = Job }

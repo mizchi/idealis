@@ -15,14 +15,15 @@ export model Machine {
   }
 }
 
-model Root
-instance m = Machine steps none
-var reached: one Bool
-init { reached = false }
-behavior step(ok: Bool) includes m.step(ok) {
-  update { reached = if { m.phase' = 2 } then true else reached }
+model Root {
+  instance m = Machine steps none
+  var reached: one Bool
+  init { reached = false }
+  behavior step(ok: Bool) includes m.step(ok) {
+    update { reached = if { m.phase' = 2 } then true else reached }
+  }
+  reachable Reached { reached = true }
+  reachable PhaseTwo { m.phase = 2 }
+  invariant RecordsPhaseTwo { reached = true iff m.phase = 2 }
+  scope Int = 0..3
 }
-reachable Reached { reached = true }
-reachable PhaseTwo { m.phase = 2 }
-invariant RecordsPhaseTwo { reached = true iff m.phase = 2 }
-scope Int = 0..3

@@ -1,6 +1,7 @@
 # idealis-syntax の対応範囲
 
 - [x] Idealis のモデルソースを読み、名前・型・式を確認して検査済みモデルにする。[構文と型検査](src/syntax.rs) · [単独利用の試験](tests/source.rs)
+- [x] モデルを `model 名前 { … }` と書き、宣言を波括弧の中に読む。共有する型は `model` より前に書く。波括弧のない `model 名前`、閉じない波括弧、閉じ括弧の後の字句は構文エラー。[構文の試験](tests/model_block.rs)
 - [x] ソース位置、用語 ID の束縛、更新分岐のソース情報を保持する。外部で構築したモデルも同じ型検査に通せる。[公開 API](src/lib.rs)
 - [x] ソースの `description = { en: """...""", ja: "..." }` を位置つきのメタデータとして読む。[構文の試験](tests/source.rs)
 - [x] `specification` のドメイン、コンテキスト、用語、ルールと参照を構文解析する。[仕様の構文](src/syntax/specification.rs)

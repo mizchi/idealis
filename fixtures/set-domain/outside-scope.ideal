@@ -1,12 +1,13 @@
 // A domain that holds an integer outside `scope Int` (#321): -k is -1,
 // and the scope starts at 0. The guard form would drop -1 silently, so
 // every checker refuses the model instead.
-model OutsideScope
-rel k: one Nat
-var u: one Int
-init { u = 0 }
-behavior step(d: -k..k) {
-  update { u = if { u + d < 0 } then 0 else if { u + d > 3 } then 3 else u + d }
+model OutsideScope {
+  rel k: one Nat
+  var u: one Int
+  init { u = 0 }
+  behavior step(d: -k..k) {
+    update { u = if { u + d < 0 } then 0 else if { u + d > 3 } then 3 else u + d }
+  }
+  invariant InRange { u in 0..3 }
+  config small { k = 1, scope Int = 0..4 }
 }
-invariant InRange { u in 0..3 }
-config small { k = 1, scope Int = 0..4 }

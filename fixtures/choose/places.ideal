@@ -1,25 +1,26 @@
 // `choose` in a guard, a derive and a property (#320).
-model Dispatch
-sig Worker { W1, W2, W3 }
-var idle: set Worker
-var busy: set Worker
-init { idle = Worker, no busy }
-derive first = choose(w: idle)
-behavior assign(w: Worker) {
-  guard { some idle, w = choose(x: idle) }
-  update {
-    idle = idle - w
-    busy = busy + w
+model Dispatch {
+  entity Worker { W1, W2, W3 }
+  var idle: set Worker
+  var busy: set Worker
+  init { idle = Worker, no busy }
+  derive first = choose(w: idle)
+  behavior assign(w: Worker) {
+    guard { some idle, w = choose(x: idle) }
+    update {
+      idle = idle - w
+      busy = busy + w
+    }
   }
-}
-behavior finish(w: Worker) {
-  guard { w in busy }
-  update {
-    busy = busy - w
-    idle = idle + w
+  behavior finish(w: Worker) {
+    guard { w in busy }
+    update {
+      busy = busy - w
+      idle = idle + w
+    }
   }
+  transition AssignsTheFirstIdle on assign { W1 in before(idle) implies after(busy) - before(busy) = W1 }
+  invariant FirstIsIdle { some idle implies first in idle }
+  invariant W1BeforeOthers { W1 in idle implies first = W1 }
+  reachable W2Assigned { busy = W2 }
 }
-transition AssignsTheFirstIdle on assign { W1 in before(idle) implies after(busy) - before(busy) = W1 }
-invariant FirstIsIdle { some idle implies first in idle }
-invariant W1BeforeOthers { W1 in idle implies first = W1 }
-reachable W2Assigned { busy = W2 }

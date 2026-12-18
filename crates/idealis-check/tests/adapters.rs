@@ -61,7 +61,10 @@ fn rmodel_source(input: &(String, Vec<String>)) -> Observation<Verdicts> {
         "evals/experiments/surface-languages/rmodel/{}.model",
         input.0
     ));
-    match idealis_model::parse(&std::fs::read_to_string(path).unwrap()) {
+    // The sources under evals/experiments are fixed inputs written before
+    // `model NAME { … }` was required; they are read through the upgrade.
+    let text = idealis_check::project::upgrade_headers(path.to_str().unwrap(), false).unwrap();
+    match idealis_model::parse(&text) {
         Ok(model) => verdicts(&model, &input.1),
         Err(error) => Observation::Error {
             message: error.to_string(),

@@ -2220,6 +2220,8 @@ impl Parser {
                     }
                     model.variants.push(Variant { name, cases });
                 }
+                // `record X { … }` is the older spelling of `data X = { … }`
+                // (#326).
                 "record" | "data" => {
                     let data = self.peek() == "data";
                     self.position += 1;
@@ -2245,7 +2247,7 @@ impl Parser {
                             self.expect(":")?;
                             fields.push((field, self.symbol_name()?));
                         }
-                        data.then_some(DataKind::Record)
+                        Some(DataKind::Record)
                     };
                     if fields.is_empty() {
                         return Err(Error::syntax(format!("record {name} has no fields")));
@@ -2254,7 +2256,7 @@ impl Parser {
                         name.clone(),
                         fields.iter().map(|(field, _)| field.clone()).collect(),
                     );
-                    let refinements = if data && self.take("where") {
+                    let refinements = if self.take("where") {
                         self.refinements()?
                     } else {
                         Vec::new()
@@ -2266,8 +2268,8 @@ impl Parser {
                         data: kind,
                     });
                 }
+                // `sig` is the older spelling of `entity` (#326).
                 "sig" | "entity" => {
-                    let entity = self.peek() == "entity";
                     self.position += 1;
                     let name = self.symbol_name()?;
                     if name == "steps" {
@@ -2275,10 +2277,15 @@ impl Parser {
                             "a sig cannot be named steps: scope steps = n is the step bound",
                         ));
                     }
-                    if entity {
-                        self.entity_description(&name, &mut model)?;
-                    }
-                    if !entity && self.take("=") {
+                    self.entity_description(&name, &mut model)?;
+                    if self.take("=") {
+                        if model.entity_definitions.contains_key(&name)
+                            || model.entity_translations.contains_key(&name)
+                        {
+                            return Err(Error::syntax(format!(
+                                "sig {name} = lo..hi: a range sort takes no description"
+                            )));
+                        }
                         let Expr::Range(low, high) = self.expression(0)? else {
                             return Err(Error::syntax(format!(
                                 "sig {name} = lo..hi: a sort of integers is a range"
@@ -2711,6 +2718,22 @@ impl Parser {
         Ok((names, offset))
     }
 
+    /// Whether a line break separates this token from the one before it.
+    fn line_break_before(&self) -> bool {
+        let (Some(&before), Some(&at)) = (
+            self.position
+                .checked_sub(1)
+                .and_then(|previous| self.offsets.get(previous)),
+            self.offsets.get(self.position),
+        ) else {
+            return false;
+        };
+        let first_break = self.newlines.partition_point(|&line| line < before);
+        self.newlines
+            .get(first_break)
+            .is_some_and(|&line| line < at)
+    }
+
     fn entity_description(&mut self, name: &str, model: &mut Model) -> Result<(), Error> {
         if let Some(definition) = self.peek().strip_prefix('"') {
             model
@@ -2719,9 +2742,12 @@ impl Parser {
             self.position += 1;
             return Ok(());
         }
-        if !self.take("description") {
+        // A `description` on a later line starts the model's description:
+        // that is how it read after a `sig` before `sig` took one (#326).
+        if self.peek() != "description" || self.line_break_before() {
             return Ok(());
         }
+        self.position += 1;
         self.expect("=")?;
         if !self.take("{") {
             model
@@ -6408,14 +6434,77 @@ fn header_first(tokens: &mut [String], offsets: &mut [usize]) {
     }) else {
         return;
     };
-    let width = if tokens.get(at + 1).is_some_and(|token| token == "#") {
+    let mut width = if tokens.get(at + 1).is_some_and(|token| token == "#") {
         3
     } else {
         2
+    };
+    // The opening brace moves with the header, so the shared declarations
+    // sit inside the model's braces as the parser reads them.
+    if tokens.get(at + width).is_some_and(|token| token == "{") {
+        width += 1;
     }
-    .min(tokens.len() - at);
+    let width = width.min(tokens.len() - at);
     tokens[..at + width].rotate_right(width);
     offsets[..at + width].rotate_right(width);
+}
+
+/// Remove the braces of `model NAME { … }`, which hold the rest of the
+/// source: the parser reads a model's declarations to the end of its tokens.
+/// A brace without its match is removed too, and its model name and offset
+/// returned: a declaration that took the closing brace as its own then
+/// reports where it ends, and the caller reports the model otherwise.
+fn unbrace(
+    tokens: &mut Vec<String>,
+    offsets: &mut Vec<usize>,
+) -> Result<Option<(String, usize)>, ParseDiagnostic> {
+    if tokens.first().is_none_or(|token| token != "model") {
+        return Ok(None);
+    }
+    let open = if tokens.get(1).is_some_and(|token| token == "#") {
+        3
+    } else {
+        2
+    };
+    let name = tokens[1..open.min(tokens.len())].concat();
+    let at = |index: usize| Some(offsets[index.min(offsets.len() - 1)]);
+    if tokens.get(open).is_none_or(|token| token != "{") {
+        return Err(ParseDiagnostic {
+            error: Error::syntax(format!(
+                "model {name}: write the model's declarations inside braces, model {name} {{ … }}"
+            )),
+            offset: at(0),
+        });
+    }
+    let mut depth = 0usize;
+    let close = (open..tokens.len()).find(|&index| {
+        match tokens[index].as_str() {
+            "{" => depth += 1,
+            "}" => depth -= 1,
+            _ => {}
+        }
+        depth == 0
+    });
+    let Some(close) = close else {
+        let offset = offsets[open];
+        tokens.remove(open);
+        offsets.remove(open);
+        return Ok(Some((name, offset)));
+    };
+    if close + 1 < tokens.len() {
+        return Err(ParseDiagnostic {
+            error: Error::syntax(format!(
+                "{:?} after the closing brace of model {name}: the model's declarations go inside its braces",
+                tokens[close + 1]
+            )),
+            offset: at(close + 1),
+        });
+    }
+    tokens.remove(close);
+    offsets.remove(close);
+    tokens.remove(open);
+    offsets.remove(open);
+    Ok(None)
 }
 
 /// Read the model of `source` without checking it.
@@ -6428,6 +6517,7 @@ fn read_model(source: &str, track_locations: bool) -> Result<(Parser, Model), Pa
     }
     let (mut tokens, mut offsets) = tokens(source)?;
     header_first(&mut tokens, &mut offsets);
+    let unclosed = unbrace(&mut tokens, &mut offsets)?;
     let boolean = tokens
         .iter()
         .any(|token| [BOOL, "true", "false"].contains(&token.as_str()));
@@ -6470,6 +6560,14 @@ fn read_model(source: &str, track_locations: bool) -> Result<(Parser, Model), Pa
                 .unwrap_or_else(|| source.chars().count()),
         ),
     })?;
+    // A declaration inside that took the brace as its own reports its own
+    // error above; only a model that reads to the end is missing it.
+    if let Some((name, open)) = unclosed {
+        return Err(ParseDiagnostic {
+            error: Error::syntax(format!("model {name} {{ has no closing brace")),
+            offset: Some(open),
+        });
+    }
     parser.close_scopes(0);
     Ok((parser, model))
 }

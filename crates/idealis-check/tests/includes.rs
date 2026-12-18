@@ -208,8 +208,8 @@ fn an_included_branch_is_covered_under_the_including_behavior() {
     let paths = variant(
         "branches",
         &["trace.ideal"],
-        "    count = count + 1\n",
-        "    if { h = A } then { count = count + 1 } else { count = count + 1 }\n",
+        "      count = count + 1\n",
+        "      if { h = A } then { count = count + 1 } else { count = count + 1 }\n",
     );
     let path = paths[0].to_str().unwrap();
     let (code, stdout, stderr) = run(&["branches", path, "traceRead"]);
@@ -219,7 +219,7 @@ fn an_included_branch_is_covered_under_the_including_behavior() {
     assert_eq!(branches.len(), 1, "{report}");
     // The branch is located in read, the included behavior.
     assert!(
-        branches[0]["source"].as_str().unwrap().ends_with(":15:5"),
+        branches[0]["source"].as_str().unwrap().ends_with(":15:7"),
         "{report}"
     );
     assert_eq!(branches[0]["then"]["verdict"], "reachable");

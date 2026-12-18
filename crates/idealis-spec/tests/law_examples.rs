@@ -4,25 +4,26 @@ use idealis_spec::{
 };
 
 const MODEL: &str = r#"
-model Library
-entity Copy "a copy"
-enum Member = Aki | Ren
-var borrower: Copy -> lone Member
-var everBorrowed: set Copy
-init { no borrower, no everBorrowed }
-behavior borrow(c: Copy, m: Member) {
-  guard { no c.borrower }
-  update { borrower = borrower + (c -> m) everBorrowed = everBorrowed + c }
+model Library {
+  entity Copy "a copy"
+  enum Member = Aki | Ren
+  var borrower: Copy -> lone Member
+  var everBorrowed: set Copy
+  init { no borrower, no everBorrowed }
+  behavior borrow(c: Copy, m: Member) {
+    guard { no c.borrower }
+    update { borrower = borrower + (c -> m) everBorrowed = everBorrowed + c }
+  }
+  behavior giveBack(c: Copy, m: Member) {
+    guard { m in c.borrower }
+    update { borrower = borrower - (c -> m) }
+  }
+  invariant LoanIsRecorded { keys(borrower) in everBorrowed }
+  invariant RenNeverBorrows { no borrower.Ren }
+  reachable RenCanBorrow { some c: Copy | Ren in c.borrower }
+  transition ReturnKeepsRecord on giveBack { unchanged(everBorrowed) }
+  scope Copy = 2
 }
-behavior giveBack(c: Copy, m: Member) {
-  guard { m in c.borrower }
-  update { borrower = borrower - (c -> m) }
-}
-invariant LoanIsRecorded { keys(borrower) in everBorrowed }
-invariant RenNeverBorrows { no borrower.Ren }
-reachable RenCanBorrow { some c: Copy | Ren in c.borrower }
-transition ReturnKeepsRecord on giveBack { unchanged(everBorrowed) }
-scope Copy = 2
 "#;
 
 fn law(claim: &str, examples: &str) -> idealis_spec::Rule {

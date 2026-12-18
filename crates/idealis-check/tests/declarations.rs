@@ -40,11 +40,11 @@ const CHECKERS: [&str; 4] = ["reference", "rprob", "explicit", "sat"];
 fn a_broken_declaration_makes_negative_answers_unknown() {
     let path = model(
         "broken",
-        "model Twice\nenum Key = K\nenum Value = V1 | V2\nvar r: Key -> lone Value\ninit { no r }\n\
+        "model Twice {\nenum Key = K\nenum Value = V1 | V2\nvar r: Key -> lone Value\ninit { no r }\n\
          behavior both(k: Key) { update { r = r + k -> V1 + k -> V2 } }\n\
          transition NeverRuns on both { false }\n\
          invariant Empty { no r }\n\
-         reachable Filled { some r }\n",
+         reachable Filled { some r }\n}\n",
     );
     for checker in CHECKERS {
         for (question, expect) in [
@@ -78,11 +78,11 @@ fn a_broken_declaration_makes_negative_answers_unknown() {
 fn a_broken_declaration_keeps_witnesses_definite() {
     let path = model(
         "witness",
-        "model Twice\nenum Key = K\nenum Value = V1 | V2\nvar r: Key -> lone Value\ninit { no r }\n\
+        "model Twice {\nenum Key = K\nenum Value = V1 | V2\nvar r: Key -> lone Value\ninit { no r }\n\
          behavior put(k: Key) { update { r = r + k -> V1 } }\n\
          behavior both(k: Key) { update { r = r + k -> V1 + k -> V2 } }\n\
          invariant Empty { no r }\n\
-         reachable Filled { some r }\n",
+         reachable Filled { some r }\n}\n",
     );
     for checker in CHECKERS {
         for (question, verdict) in [("Empty", "violated"), ("Filled", "reachable")] {
@@ -99,10 +99,10 @@ fn a_broken_declaration_keeps_witnesses_definite() {
 fn a_kept_declaration_leaves_negative_answers_definite() {
     let path = model(
         "kept",
-        "model Once\nenum Key = K\nenum Value = V1 | V2\nvar r: Key -> lone Value\ninit { no r }\n\
+        "model Once {\nenum Key = K\nenum Value = V1 | V2\nvar r: Key -> lone Value\ninit { no r }\n\
          behavior assign(k: Key, v: Value) { update { r = r ++ k -> v } }\n\
          invariant AtMostOne { all k: Key | lone k.r }\n\
-         reachable Both { some r & K -> V1, some r & K -> V2 }\n",
+         reachable Both { some r & K -> V1, some r & K -> V2 }\n}\n",
     );
     for checker in CHECKERS {
         for (question, verdict) in [("AtMostOne", "holds"), ("Both", "unreachable")] {

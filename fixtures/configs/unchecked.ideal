@@ -3,18 +3,19 @@
 // `checks { … }`, and each new property meant editing every list. Note is
 // unchecked: it is checked only by a config whose `checks` names it, and
 // reported skipped everywhere else.
-model M
-rel mode: one Bool
-var x: one Nat
-init { x = 0 }
-behavior inc() {
-  guard { x < 2 }
-  update { x = if { mode } then x + 1 else 2 }
+model M {
+  rel mode: one Bool
+  var x: one Nat
+  init { x = 0 }
+  behavior inc() {
+    guard { x < 2 }
+    update { x = if { mode } then x + 1 else 2 }
+  }
+  invariant Small { x <= 2 }
+  invariant Typed { x in 0..2 }
+  unchecked invariant Note { x = 0 }
+  config a { mode = true,  scope Int = 0..2 }
+  config b { mode = false, scope Int = 0..2 }
+  config c { mode = false, scope Int = 0..3 }
+  config note { mode = true, scope Int = 0..2, checks { Note } } expect { Note violated }
 }
-invariant Small { x <= 2 }
-invariant Typed { x in 0..2 }
-unchecked invariant Note { x = 0 }
-config a { mode = true,  scope Int = 0..2 }
-config b { mode = false, scope Int = 0..2 }
-config c { mode = false, scope Int = 0..3 }
-config note { mode = true, scope Int = 0..2, checks { Note } } expect { Note violated }

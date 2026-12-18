@@ -11,11 +11,12 @@ export model Counter {
   transition Doubles expect violated on add { after(n) = before(n) + k + k }
 }
 
-model Root
-var ticks: one Nat
-init { ticks = 0 }
-instance c = Counter steps none
-behavior tick(k: Nat) includes c.add(k) {
-  update { ticks = ticks + 1 }
+model Root {
+  var ticks: one Nat
+  init { ticks = 0 }
+  instance c = Counter steps none
+  behavior tick(k: Nat) includes c.add(k) {
+    update { ticks = ticks + 1 }
+  }
+  scope Int = 0..3
 }
-scope Int = 0..3

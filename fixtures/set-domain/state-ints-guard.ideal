@@ -1,18 +1,19 @@
 // state-ints.ideal with the parameter over Nat and the domain written as
 // the last guard condition (#321).
-model StateInts
-var spent: one Nat
-var offers: set Nat
-init { spent = 0, offers = {1, 2} }
-behavior pay(n: Nat) {
-  guard { spent + n <= 3, n in offers }
-  update {
-    spent = spent + n
-    offers = difference(offers, n)
+model StateInts {
+  var spent: one Nat
+  var offers: set Nat
+  init { spent = 0, offers = {1, 2} }
+  behavior pay(n: Nat) {
+    guard { spent + n <= 3, n in offers }
+    update {
+      spent = spent + n
+      offers = difference(offers, n)
+    }
   }
+  invariant SpentBound { spent <= 3 }
+  reachable SpentAll { spent = 3 }
+  reachable PaidTwice { spent = 2 }
+  invariant OffersShrink { #offers <= 2 }
+  config small { scope Int = 0..3 }
 }
-invariant SpentBound { spent <= 3 }
-reachable SpentAll { spent = 3 }
-reachable PaidTwice { spent = 2 }
-invariant OffersShrink { #offers <= 2 }
-config small { scope Int = 0..3 }

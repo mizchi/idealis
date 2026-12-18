@@ -1,26 +1,27 @@
 // TLA+ `TieBreak == CHOOSE b \in Arrived : bids[b] = MaxVal` (#320).
 // `choose` picks the least tied bidder in sig order, so from a tie only
 // P1 can win. A parameter over every tied candidate would reach both.
-model TieBreak
-sig Bidder { P1, P2 }
-var bids: Bidder -> one Nat
-var closed: one Bool
-var winner: lone Bidder
-init { bids = Bidder -> 0, closed = false, no winner }
-behavior arrive(b: Bidder) {
-  guard { not closed, b.bids = 0 }
-  update { bids = bids ++ b -> 1 }
-}
-derive arrived = select(b: Bidder | b.bids > 0)
-derive best = select(b: Bidder | b in arrived and b.bids = max(arrived.bids))
-behavior close() {
-  guard { not closed }
-  update {
-    closed = true
-    if { some arrived } then { winner = choose(b: best) }
+model TieBreak {
+  entity Bidder { P1, P2 }
+  var bids: Bidder -> one Nat
+  var closed: one Bool
+  var winner: lone Bidder
+  init { bids = Bidder -> 0, closed = false, no winner }
+  behavior arrive(b: Bidder) {
+    guard { not closed, b.bids = 0 }
+    update { bids = bids ++ b -> 1 }
   }
+  derive arrived = select(b: Bidder | b.bids > 0)
+  derive best = select(b: Bidder | b in arrived and b.bids = max(arrived.bids))
+  behavior close() {
+    guard { not closed }
+    update {
+      closed = true
+      if { some arrived } then { winner = choose(b: best) }
+    }
+  }
+  reachable TieToP1 { closed, P1.bids = 1, P2.bids = 1, winner = P1 }
+  reachable TieToP2 expect unreachable { closed, P1.bids = 1, P2.bids = 1, winner = P2 }
+  reachable LoneP2 { closed, winner = P2 }
+  scope Int = 0..1
 }
-reachable TieToP1 { closed, P1.bids = 1, P2.bids = 1, winner = P1 }
-reachable TieToP2 expect unreachable { closed, P1.bids = 1, P2.bids = 1, winner = P2 }
-reachable LoneP2 { closed, winner = P2 }
-scope Int = 0..1

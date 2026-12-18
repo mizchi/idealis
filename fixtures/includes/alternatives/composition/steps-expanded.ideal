@@ -1,46 +1,47 @@
 // composition/steps.ideal written out by hand as one model: the instance's
 // state under its namespace, no step of the instance, and one behavior per
 // alternative of traceStep.
-model TraceSteps
-enum Handler = A | B
-enum Kind = Read | Decide
-record Event { kind: Kind, handler: Handler }
-sequence Trace = Event, max = 3
-var fc_reads: set Handler
-var fc_decided: set Handler
-var trace: one Trace
-var ti: one Nat
-init {
-  no fc_reads, no fc_decided
-  trace = Trace[Event { kind: Read, handler: A }, Event { kind: Decide, handler: A }, Event { kind: Read, handler: B }]
-  ti = 0
-}
+model TraceSteps {
+  enum Handler = A | B
+  enum Kind = Read | Decide
+  data Event = { kind: Kind, handler: Handler }
+  sequence Trace = Event, max = 3
+  var fc_reads: set Handler
+  var fc_decided: set Handler
+  var trace: one Trace
+  var ti: one Nat
+  init {
+    no fc_reads, no fc_decided
+    trace = Trace[Event { kind: Read, handler: A }, Event { kind: Decide, handler: A }, Event { kind: Read, handler: B }]
+    ti = 0
+  }
 
-behavior traceStep_fc_read() {
-  guard {
-    some at(trace, ti)
-    at(trace, ti).kind = Read
-    at(trace, ti).handler not in fc_reads
+  behavior traceStep_fc_read() {
+    guard {
+      some at(trace, ti)
+      at(trace, ti).kind = Read
+      at(trace, ti).handler not in fc_reads
+    }
+    update {
+      fc_reads = fc_reads + at(trace, ti).handler
+      ti = ti + 1
+    }
   }
-  update {
-    fc_reads = fc_reads + at(trace, ti).handler
-    ti = ti + 1
-  }
-}
 
-behavior traceStep_fc_decide() {
-  guard {
-    some at(trace, ti)
-    at(trace, ti).kind = Decide
-    at(trace, ti).handler in fc_reads
-    at(trace, ti).handler not in fc_decided
+  behavior traceStep_fc_decide() {
+    guard {
+      some at(trace, ti)
+      at(trace, ti).kind = Decide
+      at(trace, ti).handler in fc_reads
+      at(trace, ti).handler not in fc_decided
+    }
+    update {
+      fc_decided = fc_decided + at(trace, ti).handler
+      ti = ti + 1
+    }
   }
-  update {
-    fc_decided = fc_decided + at(trace, ti).handler
-    ti = ti + 1
-  }
-}
 
-invariant fc_DecidedRead { fc_decided in fc_reads }
-reachable TraceDone { ti = 3 }
-scope Int = 0..3
+  invariant fc_DecidedRead { fc_decided in fc_reads }
+  reachable TraceDone { ti = 3 }
+  scope Int = 0..3
+}

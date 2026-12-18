@@ -83,12 +83,12 @@ fn assert_errors_cover_nothing(model: &Path, failing: &[&str]) {
 fn a_lowering_the_explicit_checker_cannot_parse_covers_nothing() {
     let nodes = 42;
     let source = format!(
-        "model DeepUnion\n\
+        "model DeepUnion {{\n\
          enum Node = {}\n\
          var r: Node -> lone Node\n\
          init {{ r = {} }}\n\
          invariant Small {{ no N1.r & N3 }}\n\
-         scope steps = 1\n",
+         scope steps = 1\n}}\n",
         (1..=nodes)
             .map(|node| format!("N{node}"))
             .collect::<Vec<_>>()

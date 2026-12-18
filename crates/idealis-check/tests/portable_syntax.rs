@@ -2,10 +2,11 @@ use idealis_check::{Budget, Coverage, Selection, Verdict};
 
 #[test]
 fn sat_options_and_integer_width_do_not_restrict_the_reference_language() {
-    let source = "model Members
-entity Member
-invariant Fits { #Member <= 8 }
-scope Member = 1";
+    let source = "model Members {
+  entity Member
+  invariant Fits { #Member <= 8 }
+  scope Member = 1
+}";
     let check = |source, checker: &str| {
         let model = idealis_model::parse(source).unwrap();
         idealis_check::check(
@@ -38,7 +39,7 @@ scope Member = 1";
             .to_string()
             .contains("integer literals")
     );
-    let long = format!("{source}, steps = 40");
+    let long = source.replace("scope Member = 1", "scope Member = 1, steps = 40");
     assert_eq!(
         check(&long, "reference").unwrap().answers[0].verdict,
         Verdict::Holds
@@ -54,9 +55,10 @@ scope Member = 1";
         idealis_check::ir::parse(&serde_json::to_string(&legacy_ir).unwrap()).unwrap();
     assert_eq!(decoded.scope.steps, Some(40));
     assert!(idealis_model::alloy_supports(&decoded).is_err());
-    let no_scope = "model Singleton
-enum Choice = Only
-invariant Fits { one Choice }";
+    let no_scope = "model Singleton {
+  enum Choice = Only
+  invariant Fits { one Choice }
+}";
     assert_eq!(
         check(no_scope, "reference").unwrap().answers[0].verdict,
         Verdict::Holds
@@ -69,12 +71,13 @@ invariant Fits { one Choice }";
 
 #[test]
 fn rust_reserves_identifiers_without_renaming_json_keys() {
-    let source = "model Naming
-data Request = { match: Nat } where { match <= 1 }
-var use: lone Request
-init { no use }
-behavior loop(typeArg: Request) { update { use = typeArg } }
-scope Int = 0..1, steps = 1";
+    let source = "model Naming {
+  data Request = { match: Nat } where { match <= 1 }
+  var use: lone Request
+  init { no use }
+  behavior loop(typeArg: Request) { update { use = typeArg } }
+  scope Int = 0..1, steps = 1
+}";
     let model = idealis_model::parse(source).unwrap();
     let rust = idealis_model::bindings::rust(&model, source);
     assert!(rust.contains("pub r#match: u64"));
@@ -92,7 +95,7 @@ fn cli_sat_bound_overrides_the_legacy_model_setting() {
     let path = dir.join("count.ideal");
     std::fs::write(
         &path,
-        "model Count enum Member = One invariant Fits { #Member <= 8 } scope steps = 40",
+        "model Count { enum Member = One invariant Fits { #Member <= 8 } scope steps = 40 }",
     )
     .unwrap();
     let output = std::process::Command::new(env!("CARGO_BIN_EXE_idealis-check"))

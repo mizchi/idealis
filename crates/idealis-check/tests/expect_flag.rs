@@ -69,9 +69,15 @@ fn autosave_ci_distinguishes_a_mismatch_from_an_incomplete_check() {
         // run exits the same way (plan 0164), incomplete included.
         assert_eq!(report, first_report(&invoke(&path, &check), status));
     }
+    // The added question goes inside the model's closing brace.
+    let close = AUTOSAVE.rfind('}').unwrap();
     std::fs::write(
         &path,
-        format!("{AUTOSAVE}\nreachable BothVersions {{ revision = 0 and revision = 1 }}"),
+        format!(
+            "{}  reachable BothVersions {{ revision = 0 and revision = 1 }}\n{}",
+            &AUTOSAVE[..close],
+            &AUTOSAVE[close..]
+        ),
     )
     .unwrap();
     let no_path = invoke(

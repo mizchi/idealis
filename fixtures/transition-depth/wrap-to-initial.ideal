@@ -1,13 +1,14 @@
 // #292: a parameterised transition broken by step(A) after one step away
 // from A, so at depth 2, beyond `steps = 1`. No trace of one transition
 // breaks it.
-model Wrap2
-enum K = A | B | C | D
-var cur: one K
-init { cur = A }
-behavior step(k: K) {
-  guard { k != cur }
-  update { cur = k }
+model Wrap2 {
+  enum K = A | B | C | D
+  var cur: one K
+  init { cur = A }
+  behavior step(k: K) {
+    guard { k != cur }
+    update { cur = k }
+  }
+  transition NeverBackToA expect violated on step { k != A }
+  scope steps = 1
 }
-transition NeverBackToA expect violated on step { k != A }
-scope steps = 1
