@@ -288,3 +288,34 @@ var requests: Account -> lone Request",
         }
     }
 }
+
+/// `record X { … }` is the older spelling of `data X = { … }` (#326): the
+/// same checked model, IR and generated types, `where` included.
+#[test]
+fn record_is_the_older_spelling_of_data() {
+    let data = "model Claims
+data Amount = Nat where { value <= 2 }
+data Claim = { paid: Amount, refund: Amount } where { refund.value <= paid.value }
+var claims: set Claim
+init { no claims }
+behavior file(paid: Amount, refund: Amount) {
+  update { claims = claims + Claim { paid: paid, refund: refund } }
+}
+reachable Filed { some claims }
+scope Int = 0..2, steps = 2
+";
+    let record = data.replace("data Claim = {", "record Claim {");
+    let (data, record) = (
+        idealis_model::parse(data).unwrap(),
+        idealis_model::parse(&record).unwrap(),
+    );
+    assert_eq!(
+        idealis_check::ir::to_ir(&data).unwrap(),
+        idealis_check::ir::to_ir(&record).unwrap()
+    );
+    assert_eq!(
+        idealis_model::bindings::typescript(&data),
+        idealis_model::bindings::typescript(&record)
+    );
+    assert!(idealis_model::bindings::typescript(&record).contains("readonly [$data]: \"Claim\""));
+}

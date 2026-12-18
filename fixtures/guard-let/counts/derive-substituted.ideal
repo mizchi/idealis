@@ -1,7 +1,7 @@
 // derive.ideal with each derive written out by hand.
 model DeriveCounts
-sig S
-sig T
+entity S
+entity T
 var seen: set S
 var link: S -> set T
 init { no seen, no link }

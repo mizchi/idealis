@@ -3,7 +3,7 @@
 model Readers
 enum Handler = H1 | H2 | H3
 rel handlers: set Handler
-record Event { handler: Handler, late: Bool }
+data Event = { handler: Handler, late: Bool }
 var read: set Handler
 var first: lone Handler
 var last: lone Event

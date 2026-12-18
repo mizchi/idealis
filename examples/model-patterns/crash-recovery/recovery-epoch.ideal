@@ -3,7 +3,7 @@ enum Process = FirstProcess | SecondProcess
 enum Generation = FirstBoot | SecondBoot
 enum Slot = FirstSlot
 
-record AttemptKey { generation: Generation, slot: Slot }
+data AttemptKey = { generation: Generation, slot: Slot }
 
 var active: lone Process
 var generation: one Generation

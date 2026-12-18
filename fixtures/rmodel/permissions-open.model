@@ -1,7 +1,7 @@
 model PermissionsOpen
-sig User
-sig Role
-sig Doc
+entity User
+entity Role
+entity Doc
 rel grants: User -> set Role
 rel reads: Role -> set Doc
 rel secret: set Doc

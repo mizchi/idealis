@@ -2,7 +2,7 @@
 // `choose` picks the least tied bidder in sig order, so from a tie only
 // P1 can win. A parameter over every tied candidate would reach both.
 model TieBreak
-sig Bidder { P1, P2 }
+entity Bidder { P1, P2 }
 var bids: Bidder -> one Nat
 var closed: one Bool
 var winner: lone Bidder

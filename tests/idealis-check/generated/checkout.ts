@@ -8,8 +8,11 @@ export type Reason = "IssuerDeclined" | "Expired";
 export const Reasons: readonly Reason[] = ["IssuerDeclined", "Expired"];
 export type Nat = number & { readonly __sort: "Nat" };
 export type Payment = { readonly tag: "Unplaced" } | { readonly tag: "Pending" } | { readonly tag: "Captured"; readonly value: Receipt } | { readonly tag: "Rejected"; readonly value: Reason };
-export interface Amount { readonly units: Nat }
-export interface Receipt { readonly units: Nat }
+declare const $data: unique symbol;
+export { from_Amount as decodeAmount };
+export interface Amount { readonly units: Nat; readonly [$data]: "Amount" }
+export { from_Receipt as decodeReceipt };
+export interface Receipt { readonly units: Nat; readonly [$data]: "Receipt" }
 export interface Config {
 
 }
@@ -81,13 +84,13 @@ function to_Payment(x: Payment): unknown {
 function from_Amount(v: unknown): Amount {
   if (typeof v !== "object" || v === null || Object.keys(v).length !== 1) throw new Error(`not a Amount: ${JSON.stringify(v)}`);
   const o = v as Record<string, unknown>;
-  return { units: from_Nat(o.units) };
+  return { units: from_Nat(o.units) } as Amount;
 }
 const to_Amount = (x: Amount): unknown => ({ units: to_Nat(x.units) });
 function from_Receipt(v: unknown): Receipt {
   if (typeof v !== "object" || v === null || Object.keys(v).length !== 1) throw new Error(`not a Receipt: ${JSON.stringify(v)}`);
   const o = v as Record<string, unknown>;
-  return { units: from_Nat(o.units) };
+  return { units: from_Nat(o.units) } as Receipt;
 }
 const to_Receipt = (x: Receipt): unknown => ({ units: to_Nat(x.units) });
 export function configFromJson(v: unknown): Config {

@@ -2,7 +2,7 @@
 // Wz comes first and its guard chooses from an empty set, so the search
 // stops before it generates the step with Wa.
 model OrderArguments
-sig W { Wz, Wa }
+entity W { Wz, Wa }
 var r: W -> set W
 var got: lone W
 init { r = Wa -> Wa, no got }

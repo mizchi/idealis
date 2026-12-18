@@ -1,7 +1,7 @@
 // `choose` from an empty set is an evaluation error, as in TLC (#320).
 // No checker may turn it into a verdict.
 model EmptyUpdate
-sig Job { J1, J2 }
+entity Job { J1, J2 }
 var queue: set Job
 var running: lone Job
 init { no queue, no running }

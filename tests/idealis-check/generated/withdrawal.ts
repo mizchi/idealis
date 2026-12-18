@@ -3,7 +3,9 @@ import { createInterface } from "node:readline";
 
 export type WithdrawalResult = "Idle" | "Pending" | "Withdrawn" | "InsufficientFunds";
 export const WithdrawalResults: readonly WithdrawalResult[] = ["Idle", "Pending", "Withdrawn", "InsufficientFunds"];
-export interface Amount { readonly units: number }
+declare const $data: unique symbol;
+export { from_Amount as decodeAmount };
+export interface Amount { readonly units: number; readonly [$data]: "Amount" }
 export interface Config {
 
 }
@@ -47,7 +49,7 @@ const to_Int = (x: number): unknown => x;
 function from_Amount(v: unknown): Amount {
   if (typeof v !== "object" || v === null || Object.keys(v).length !== 1) throw new Error(`not a Amount: ${JSON.stringify(v)}`);
   const o = v as Record<string, unknown>;
-  return { units: from_Int(o.units) };
+  return { units: from_Int(o.units) } as Amount;
 }
 const to_Amount = (x: Amount): unknown => ({ units: to_Int(x.units) });
 export function configFromJson(v: unknown): Config {

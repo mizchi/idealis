@@ -3,7 +3,7 @@
 // KeepWhenEmpty is what `snap ++ w -> current` means: when current is empty,
 // the right side has no row with key w, so the old row stays. That form is
 // now rejected (trap.ideal), so the model writes the condition out.
-sig Worker
+entity Worker
 
 model Row
 var current: set Worker

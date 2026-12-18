@@ -2,7 +2,7 @@
 // (#320). The witness from the argument A is generated before the argument B
 // fails, in the order of the sig.
 model OrderDerive
-sig N { A, B }
+entity N { A, B }
 var r: N -> set N
 var done: set N
 init { r = A -> B, no done }

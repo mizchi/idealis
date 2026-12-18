@@ -1,5 +1,5 @@
 model RelationShipment
-sig Order
+entity Order
 enum Carrier = Post | Courier
 var shipped: set Order
 var tracking: Order -> lone Carrier

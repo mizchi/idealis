@@ -1,7 +1,7 @@
 model DeliveryRevision
 enum Attempt = Primary | Hedge
 enum Answer = Delivered | Missing
-record Snapshot { revision: Nat, outcome: Answer }
+data Snapshot = { revision: Nat, outcome: Answer }
 
 var minimum: one Nat
 var open: set Attempt

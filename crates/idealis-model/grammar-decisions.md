@@ -4,6 +4,41 @@
 
 [設計と評価](design.md)に、変更ごとのゴールと意味の証拠を採用判断につなげる規則を記載する。
 
+## 同じものの綴りと入力形式の調査（#326）
+
+困っていた点: #323 の「過剰なもの」の1で、同じものに複数の綴りと入力形式があると指摘された。綴りごとに、意味が本当に同じか、どちらを残すか、どう移行するかを、実装と例の数から調べた。数は `examples/`・`fixtures/`・`evals/experiments/` などの `*.ideal`・`*.model` の行頭の宣言で、`evals/runs/` は別に数えた。`evals/runs/` の記録は編集せず replay が読み続けるので、どの綴りも読めなくすることはできず、移行は警告と書き換えに限る。
+
+| 組                                    | 使用数（現行 / runs）                 | 実装での違い                                                                                                                                                                                | 判定                                                       |
+| ------------------------------------- | ------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------- |
+| `sig X` と `entity X`                 | sig 71 / 692、entity 8 / 4            | `entity` だけが説明（`"…"`・`description = …`）を取り、`sig` だけが範囲の型（`= lo..hi`）になれた。それ以外は同じ sort（参照評価器・Alloy・TLA+ で同じ意味、[構文テスト](tests/entity.rs)） | 同じ意味にし、`entity` を残す（下記）                      |
+| `record X { … }` と `data X = { … }`  | record 37 / 57、`data … = {` 9 / 51   | 検査の意味は同じレコード。`data` だけが `where` を取り、TypeScript の生成型に `$data` の brand が付く。IR の `data` が `"record"` になる                                                    | `data` を残す（下記）                                      |
+| `enum E = A \| B` と `sig S { A, B }` | enum 544 / 573、名前付きの sig 22 / 0 | 名前付きの sig は個体数（`scope S = 3`）を持ち、名前のない個体を足せる。enum は個体数を持たない                                                                                             | 両方残す。違う意味                                         |
+| `type X = A + B` と `data X = Base`   | type 14 / 69、`data … = 型` 15 / 59   | `type` は別名ではなく sort の和（所属する個体が各型の和）。`data X = Nat` は `value` フィールドを1つ持つ新しい名前の型                                                                      | 両方残す。違う意味。Issue の表の「別名か」という前提は誤り |
+
+入力形式:
+
+| 形式                        | 書く人 | `.ideal` で書けるか                                                                                                                                                                                                       | 判定                                                                                                                                                 |
+| --------------------------- | ------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `.model`（44、runs に多数） | 人     | 同じ言語の旧拡張子。読み込みは `.ideal` と同じ経路（`project.rs` の `"ideal" \| "model"`）                                                                                                                                | 新規には使わない。runs の replay のため読み込みは残す                                                                                                |
+| `.rmodel.json`（2）         | 人     | 中身は `.project.json` と同じ `{"fragments": […]}`                                                                                                                                                                        | `project.json` へ改名できる。読み込みは残す                                                                                                          |
+| `.project.json`（28）       | 人     | `import`・`instance`・`connect`・`export behavior`・`specification = …` で書ける（CHEATSHEET は既に旧形式と記載）。`worker-locks` は同じ構成を `.project.ideal` と `.project.json` の両方で持つ                           | 新規には使わない。`domains` と `Instance` 形式（部品宣言のない断片の名前空間化）が `.ideal` で同じ結果になるかは、例ごとの変換と判定の比較で確かめる |
+| `.component.json`（36）     | 人     | `export model 名前 { port … }` で書ける                                                                                                                                                                                   | `.project.json` と同じ扱い                                                                                                                           |
+| `.pkl`（35）                | 人     | `spec/idealis.pkl` は用語集の生成元（`docs/glossary.md`）で、モデルの入力ではない。`impact --spec` などの仕様は `.ideal` も JSON も読む（`read_spec_at`）。`evals/experiments/surface-languages/pkl` は表層言語の比較実験 | 言語の入力形式ではない。整理の対象外                                                                                                                 |
+
+`sig` と `entity` の判断: `entity` は業務の読み手に向けて導入した語で（[個体を `entity` で宣言する](#個体を-entity-で宣言し用語の説明を添える)）、`sig` は Alloy の語なので、どちらを残すかを製品の判断として先に保留し、2つの語の違いをなくした。そのうえで `entity` を残すと決めた（ユーザーの判断、2026-12-17）。`sig` は `evals/runs/` の replay が読むので、旧い綴りとして読み続ける。`examples/`・`fixtures/`・`spec/models` の `sig` の宣言 62 行（47 ファイル）は `entity` に書き換え、CHEATSHEET は `entity` だけを案内する。`evals/experiments/` の入力は結果を見る前に固定した条件なので書き換えない。`sig` も説明を取り、`entity` も範囲の型になる。範囲の型は生成するバインディングを持たず説明の置き場がないので、説明付きの範囲の型は `a range sort takes no description` の構文エラーにした。
+
+変更で読み方が変わりうる箇所が一つあった。モデルの説明 `description = { … }` も宣言の先頭に書けるので、`sig Account` の次の行の `description = …` は、変更前はモデルの説明、`sig` が説明を取るとそのまま sort の説明として読まれる。sort の `description` は名前と同じ行から始まるときだけ sort の説明とし、次の行以降ならモデルの説明として読む。`entity` も同じ規則にした。`entity` の説明を次の行に書いた例は、runs を含めて 0 件だった。
+
+`record` と `data` の判断: `data X = { … }` へ寄せると、`record` の 37 件の TypeScript 型に brand が付き、生成した decoder を通さない値を渡せなくなる。`record` へ寄せて `where` を許すと、brand を付けるかどうかを `where` の有無で決める規則が新たに要り、`where` のない `data … = {` の 9 件は brand を失う。どちらも生成コードの利用者に見える変更なので、選ぶ前に brand の要否を決める。 そのうえで `data` を残すと決めた（ユーザーの判断、2026-12-17）。`record X { … }` は `data X = { … }` の旧い綴りとし、`where` も取る。どちらで書いても IR の `data` は `"record"` になり、TypeScript の生成型に brand が付く。`examples/`・`fixtures/`・`spec/models` の `record` の宣言 37 行（34 ファイル）を書き換え、`verdicts.py compare` で判定・網羅・診断・IR のハッシュの差分が 0 件だった。生成済みの TypeScript のうち `withdrawal.ts` に brand が付いた。
+
+残した作業:
+
+- 旧い綴りと旧形式の非推奨警告。`entity` は予約語ではなく `var entity` や語彙の `kind = entity` にも現れるので、字句の走査ではなく解析器が宣言として読んだ位置から出す。断片の位置への戻し方は構成の既存の経路を使う。
+- 解析器の後段のエラーメッセージ（`sig Month = lo..hi needs a scope Int = lo..hi` など）は `sig` の語のまま。どちらの語で書いたかを宣言ごとに持たないため。
+- `.project.json`・`.component.json` の例を `.ideal` に変換し、判定の一致を確かめる。
+
+確認した結果: [構文テスト](tests/entity.rs) で、説明付きの `sig` が `entity` と同じ説明・翻訳・Rust と TypeScript の生成物になり、名前付きの個体と説明を併せて書け、`entity` の範囲の型が `sig` と同じ参照評価器の答えになり、説明付きの範囲の型を拒否し、`sig`・`entity` の次の行の `description` がモデルの説明になる。
+
 ## 部品の `transition` を、その操作を取り込む根の手で検査する（#311）
 
 書きたいモデル: 部品 `Counter` が自分の操作の性質 `transition Grows on inc { after(n) = before(n) + 1 }` を持ち、根のモデルが `instance c = Counter steps none` と `behavior tick() includes c.inc() { update { ticks = ticks + 1 } }` で環境の記録を足す。現行では `transition c.Grows refers to c.inc, which tick includes; an included behavior is not a step` の型エラーになり、部品の性質は部品だけの根のモデルでしか検査できなかった。

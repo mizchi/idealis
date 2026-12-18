@@ -2,7 +2,7 @@ model WorkerCheckpoints
 enum Worker = East | West
 enum Work = First | Second | Third | Fourth
 sequence Pending = Work, max = 4
-record Checkpoint { pending: Pending, retries: Nat }
+data Checkpoint = { pending: Pending, retries: Nat }
 
 var saved: Worker -> lone Checkpoint
 init { no saved }

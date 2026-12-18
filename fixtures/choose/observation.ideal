@@ -1,7 +1,7 @@
 // An observed derive that chooses from a set the operations empty (#320):
 // comparing observations evaluates it after each step, where it fails.
 model Observation
-sig W { W1, W2 }
+entity W { W1, W2 }
 var idle: set W
 var k: one Nat
 init { idle = W1, k = 0 }

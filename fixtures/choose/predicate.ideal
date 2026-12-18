@@ -1,6 +1,6 @@
 // `choose(x: Sort | P(x))` picks the least atom that satisfies `P` (#320).
 model Assign
-sig Worker { W1, W2, W3 }
+entity Worker { W1, W2, W3 }
 var busy: set Worker
 var lead: lone Worker
 init { no busy, no lead }

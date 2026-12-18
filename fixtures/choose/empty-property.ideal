@@ -1,6 +1,6 @@
 // Only the property that chooses from an empty set has no verdict (#320).
 model EmptyProperty
-sig Job { J1, J2 }
+entity Job { J1, J2 }
 var queue: set Job
 init { no queue }
 behavior add(j: Job) {
