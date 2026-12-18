@@ -1,20 +1,21 @@
 // A sum takes its children's atoms in the order of its declaration (#320):
 // Pet = Dog + Cat puts Rex before Tom.
-model SumOrder
-entity Cat { Tom }
-entity Dog { Rex }
-type Pet = Dog + Cat
-var here: set Pet
-var chosen: lone Pet
-init { here = Pet, no chosen }
-behavior leave(p: Pet) {
-  guard { p in here }
-  update { here = here - p }
+model SumOrder {
+  entity Cat { Tom }
+  entity Dog { Rex }
+  type Pet = Dog + Cat
+  var here: set Pet
+  var chosen: lone Pet
+  init { here = Pet, no chosen }
+  behavior leave(p: Pet) {
+    guard { p in here }
+    update { here = here - p }
+  }
+  behavior pick() {
+    guard { some here, no chosen }
+    update { chosen = choose(x: here) }
+  }
+  reachable RexChosen { chosen = Rex }
+  reachable TomChosen { chosen = Tom }
+  reachable TomWhileRex expect unreachable { chosen = Tom, Rex in here }
 }
-behavior pick() {
-  guard { some here, no chosen }
-  update { chosen = choose(x: here) }
-}
-reachable RexChosen { chosen = Rex }
-reachable TomChosen { chosen = Tom }
-reachable TomWhileRex expect unreachable { chosen = Tom, Rex in here }

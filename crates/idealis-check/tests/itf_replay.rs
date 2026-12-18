@@ -126,17 +126,18 @@ fn itf_preserves_integer_precision_and_sequence_order() {
     std::fs::create_dir_all(&directory).unwrap();
     std::fs::write(
         directory.join("model.model"),
-        r#"model Packet
-enum Byte = A | B
-sequence PacketBytes = Byte, max = 2
-var offset: one Nat
-var packet: one PacketBytes
-init { offset = 9007199254740993 packet = PacketBytes[A, B] }
-behavior receive() {
-  guard { offset = 9007199254740993 }
-  update { offset = offset + 1 }
+        r#"model Packet {
+  enum Byte = A | B
+  sequence PacketBytes = Byte, max = 2
+  var offset: one Nat
+  var packet: one PacketBytes
+  init { offset = 9007199254740993 packet = PacketBytes[A, B] }
+  behavior receive() {
+    guard { offset = 9007199254740993 }
+    update { offset = offset + 1 }
+  }
+  scope Int = 9007199254740993..9007199254740994, steps = 2
 }
-scope Int = 9007199254740993..9007199254740994, steps = 2
 "#,
     )
     .unwrap();

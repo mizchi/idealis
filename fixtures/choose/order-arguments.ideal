@@ -1,13 +1,14 @@
 // The arguments of a behavior are tried in sig order, not name order (#320).
 // Wz comes first and its guard chooses from an empty set, so the search
 // stops before it generates the step with Wa.
-model OrderArguments
-entity W { Wz, Wa }
-var r: W -> set W
-var got: lone W
-init { r = Wa -> Wa, no got }
-behavior pick(w: W) {
-  guard { no got, choose(x: w.r) = Wa }
-  update { got = w }
+model OrderArguments {
+  entity W { Wz, Wa }
+  var r: W -> set W
+  var got: lone W
+  init { r = Wa -> Wa, no got }
+  behavior pick(w: W) {
+    guard { no got, choose(x: w.r) = Wa }
+    update { got = w }
+  }
+  reachable GotWa { got = Wa }
 }
-reachable GotWa { got = Wa }

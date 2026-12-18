@@ -1,20 +1,21 @@
 // As order-update.ideal, with the choose in a guard through a let.
-model OrderGuardLet
-entity N { A, B }
-var idle: set N
-var got: lone N
-init { idle = A, no got }
-behavior take(n: N) {
-  guard { n in idle }
-  update { idle = idle - n }
-}
-behavior pick() {
-  guard {
-    let s = idle
-    no got
-    choose(x: s) = A
+model OrderGuardLet {
+  entity N { A, B }
+  var idle: set N
+  var got: lone N
+  init { idle = A, no got }
+  behavior take(n: N) {
+    guard { n in idle }
+    update { idle = idle - n }
   }
-  update { got = A }
+  behavior pick() {
+    guard {
+      let s = idle
+      no got
+      choose(x: s) = A
+    }
+    update { got = A }
+  }
+  reachable GotA { got = A }
+  invariant Never expect violated { no got }
 }
-reachable GotA { got = A }
-invariant Never expect violated { no got }

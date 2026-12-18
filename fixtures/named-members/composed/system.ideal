@@ -1,14 +1,15 @@
-model Readers
-import { Handler } from "./types.ideal"
-import { Reader } from "./reader.ideal"
+model Readers {
+  import { Handler } from "./types.ideal"
+  import { Reader } from "./reader.ideal"
 
-rel watched: one Handler
+  rel watched: one Handler
 
-instance left = Reader
+  instance left = Reader
 
-reachable WatchedRead { watched in left.read }
-reachable AllRead { left.read = Handler }
-invariant AtMostTwo { #left.read <= 2 }
+  reachable WatchedRead { watched in left.read }
+  reachable AllRead { left.read = Handler }
+  invariant AtMostTwo { #left.read <= 2 }
 
-config two { watched = H2, scope Handler = 2 }
-config three { watched = H2, scope Handler = 3 } expect { AtMostTwo violated }
+  config two { watched = H2, scope Handler = 2 }
+  config three { watched = H2, scope Handler = 3 } expect { AtMostTwo violated }
+}

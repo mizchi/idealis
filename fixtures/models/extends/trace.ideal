@@ -1,22 +1,23 @@
 // Imports the component of a file that has a root model (issue #261), as a
 // TLA+ trace spec EXTENDS a module that has its own cfgs.
-model Trace
-import { Cap, Handler } from "./cap.ideal"
+model Trace {
+  import { Cap, Handler } from "./cap.ideal"
 
-rel cap: one Nat
-instance fc = Cap
-connect fc.cap <- cap
+  rel cap: one Nat
+  instance fc = Cap
+  connect fc.cap <- cap
 
-var ti: one Nat
-init { ti = 0 }
+  var ti: one Nat
+  init { ti = 0 }
 
-// The trace: A, then B.
-behavior traceServe(h: Handler) includes fc.serve(h) {
-  guard { ti = 0 implies h = A, ti = 1 implies h = B, ti < 2 }
-  update { ti = ti + 1 }
+  // The trace: A, then B.
+  behavior traceServe(h: Handler) includes fc.serve(h) {
+    guard { ti = 0 implies h = A, ti = 1 implies h = B, ti < 2 }
+    update { ti = ti + 1 }
+  }
+
+  reachable TraceDone { ti = 2 }
+
+  config wide { cap = 2, scope Int = 0..3 }
+  config narrow { cap = 1, scope Int = 0..3 } expect { TraceDone unreachable }
 }
-
-reachable TraceDone { ti = 2 }
-
-config wide { cap = 2, scope Int = 0..3 }
-config narrow { cap = 1, scope Int = 0..3 } expect { TraceDone unreachable }

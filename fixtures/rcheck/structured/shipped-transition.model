@@ -1,39 +1,40 @@
-model Shipment
-enum Carrier = Post | Courier
-variant Status = Ready | Shipped(Carrier)
-var status: one Status
-var acknowledged: one Bool
-init { status = Ready() acknowledged = false }
-behavior ship(method: Carrier) {
-  guard { is(status, Ready) }
-  update { status = Shipped(method) }
-}
-behavior acknowledge() {
-  guard { is(status, Shipped) }
-  update { acknowledged = true }
-}
-transition ShippedStays {
-  is(before(status), Shipped) implies {
-    is(after(status), Shipped)
-    payload(before(status), Shipped) = payload(after(status), Shipped)
+model Shipment {
+  enum Carrier = Post | Courier
+  variant Status = Ready | Shipped(Carrier)
+  var status: one Status
+  var acknowledged: one Bool
+  init { status = Ready() acknowledged = false }
+  behavior ship(method: Carrier) {
+    guard { is(status, Ready) }
+    update { status = Shipped(method) }
   }
+  behavior acknowledge() {
+    guard { is(status, Shipped) }
+    update { acknowledged = true }
+  }
+  transition ShippedStays {
+    is(before(status), Shipped) implies {
+      is(after(status), Shipped)
+      payload(before(status), Shipped) = payload(after(status), Shipped)
+    }
+  }
+  reachable WasShipped { is(status, Shipped) }
+  transition StaysShipped {
+    is(before(status), Shipped) implies is(after(status), Shipped)
+  }
+  transition KeepsTracking {
+    (is(before(status), Shipped) and is(after(status), Shipped)) implies
+    { payload(before(status), Shipped) = payload(after(status), Shipped) }
+  }
+  reachable ConfirmCourier {
+    is(status, Shipped)
+    payload(status, Shipped) = Courier
+    acknowledged = true
+  }
+  reachable ConfirmPost {
+    is(status, Shipped)
+    payload(status, Shipped) = Post
+    acknowledged = true
+  }
+  scope steps = 4
 }
-reachable WasShipped { is(status, Shipped) }
-transition StaysShipped {
-  is(before(status), Shipped) implies is(after(status), Shipped)
-}
-transition KeepsTracking {
-  (is(before(status), Shipped) and is(after(status), Shipped)) implies
-  { payload(before(status), Shipped) = payload(after(status), Shipped) }
-}
-reachable ConfirmCourier {
-  is(status, Shipped)
-  payload(status, Shipped) = Courier
-  acknowledged = true
-}
-reachable ConfirmPost {
-  is(status, Shipped)
-  payload(status, Shipped) = Post
-  acknowledged = true
-}
-scope steps = 4

@@ -118,7 +118,7 @@ fn parse_error(path: &Path) -> String {
 fn a_set_of_variant_values_is_a_state_variable() {
     let path = write(
         "variant-set",
-        "model Keys\n\
+        "model Keys {\n\
          variant Key = ImpKey | Imp(Nat)\n\
          var items: set Key\n\
          init { no items }\n\
@@ -129,7 +129,7 @@ fn a_set_of_variant_values_is_a_state_variable() {
          invariant NoPlainKey { ImpKey() not in items }\n\
          reachable BothHigh { Imp(1) in items and Imp(2) in items }\n\
          reachable AllThree { #items = 3 }\n\
-         scope Int = 0..2\n",
+         scope Int = 0..2\n}\n",
     );
     let stdout = assert_verdicts(
         &path,
@@ -155,8 +155,14 @@ fn a_set_of_variant_values_is_a_state_variable() {
     );
 }
 
+/// `model` with `declaration` added inside its closing brace.
+fn with_declaration(model: &str, declaration: &str) -> String {
+    let close = model.rfind('}').unwrap();
+    format!("{}{declaration}\n{}", &model[..close], &model[close..])
+}
+
 // Issue #243: a payload computed from state, added to a stored set.
-const PAYLOAD_FROM_STATE: &str = "model RprobVariantPayloadSet\n\
+const PAYLOAD_FROM_STATE: &str = "model RprobVariantPayloadSet {\n\
      variant Key = ImpKey | Imp(Nat)\n\
      var items: set Key\n\
      var attempts: one Nat\n\
@@ -171,7 +177,7 @@ const PAYLOAD_FROM_STATE: &str = "model RprobVariantPayloadSet\n\
      invariant NoDoubleCount expect violated { #items <= 1 }\n\
      reachable Both { Imp(1) in items and Imp(2) in items }\n\
      reachable Zero expect unreachable { Imp(0) in items }\n\
-     scope Int = 0..3\n";
+     scope Int = 0..3\n}\n";
 
 #[test]
 fn rprob_adds_a_variant_payload_computed_from_state_to_a_set() {
@@ -225,7 +231,7 @@ fn rprob_reports_a_computed_payload_that_leaves_the_integer_scope() {
     }
 }
 
-const RECORD_FROM_STATE: &str = "model Tagged\n\
+const RECORD_FROM_STATE: &str = "model Tagged {\n\
      enum Color = Red | Blue\n\
      record Entry { color: Color, n: Nat }\n\
      var entries: set Entry\n\
@@ -240,7 +246,7 @@ const RECORD_FROM_STATE: &str = "model Tagged\n\
      }\n\
      reachable Two { Entry { color: Red, n: 1 } in entries and Entry { color: Blue, n: 2 } in entries }\n\
      reachable NoZero expect unreachable { Entry { color: Red, n: 0 } in entries }\n\
-     scope Int = 0..2\n";
+     scope Int = 0..2\n}\n";
 
 #[test]
 fn rprob_adds_a_record_field_computed_from_state_to_a_set() {
@@ -255,8 +261,9 @@ fn rprob_adds_a_record_field_computed_from_state_to_a_set() {
     // A computed field that is only read is declined with its own reason.
     let path = write(
         "record-field-read",
-        &format!(
-            "{RECORD_FROM_STATE}reachable Ahead expect unreachable {{ Entry {{ color: Red, n: count + 1 }} in entries }}\n"
+        &with_declaration(
+            RECORD_FROM_STATE,
+            "reachable Ahead expect unreachable { Entry { color: Red, n: count + 1 } in entries }",
         ),
     );
     let stdout = assert_verdicts(&path, &[("Ahead", "unreachable")]);
@@ -274,8 +281,9 @@ fn rprob_adds_a_record_field_computed_from_state_to_a_set() {
 fn rprob_declines_a_computed_payload_it_only_reads_with_a_reason() {
     let path = write(
         "variant-payload-read",
-        &format!(
-            "{PAYLOAD_FROM_STATE}reachable Ahead expect unreachable {{ Imp(attempts + 1) in items }}\n"
+        &with_declaration(
+            PAYLOAD_FROM_STATE,
+            "reachable Ahead expect unreachable { Imp(attempts + 1) in items }",
         ),
     );
     let stdout = assert_verdicts(&path, &[("Ahead", "unreachable")]);
@@ -293,7 +301,7 @@ fn rprob_declines_a_computed_payload_it_only_reads_with_a_reason() {
 fn a_set_of_records_without_integers_is_declined_by_sat_with_a_reason() {
     let path = write(
         "record-set-no-int",
-        "model Pairs\n\
+        "model Pairs {\n\
          enum Color = Red | Blue\n\
          record Pair { a: Color, b: Color }\n\
          var pairs: set Pair\n\
@@ -301,7 +309,7 @@ fn a_set_of_records_without_integers_is_declined_by_sat_with_a_reason() {
          behavior add(c: Color) { update { pairs = pairs + Pair { a: c, b: c } } }\n\
          behavior drop(p: Pair) { guard { p in pairs } update { pairs = pairs - p } }\n\
          reachable Both { #pairs = 2 }\n\
-         reachable Mixed expect unreachable { Pair { a: Red, b: Blue } in pairs }\n",
+         reachable Mixed expect unreachable { Pair { a: Red, b: Blue } in pairs }\n}\n",
     );
     let stdout = assert_verdicts(&path, &[("Both", "reachable"), ("Mixed", "unreachable")]);
     assert!(
@@ -317,12 +325,12 @@ fn a_set_of_records_without_integers_is_declined_by_sat_with_a_reason() {
 fn a_relation_from_atoms_to_a_set_of_values_is_still_refused() {
     let path = write(
         "binary-value-set",
-        "model Keys\n\
+        "model Keys {\n\
          enum Run = R1 | R2\n\
          variant Key = Plain | Imp(Nat)\n\
          var items: Run -> set Key\n\
          init { no items }\n\
-         scope Int = 0..1\n",
+         scope Int = 0..1\n}\n",
     );
     let message = parse_error(&path);
     assert!(
@@ -335,7 +343,7 @@ fn a_relation_from_atoms_to_a_set_of_values_is_still_refused() {
 fn a_configured_set_of_records_limits_a_set_of_records() {
     let path = write(
         "record-set",
-        "model Events\n\
+        "model Events {\n\
          record Event { op: Nat, who: Nat }\n\
          rel allowed: set Event\n\
          fact { allowed = Event { op: 0, who: 1 } + Event { op: 1, who: 0 } }\n\
@@ -346,7 +354,7 @@ fn a_configured_set_of_records_limits_a_set_of_records() {
          invariant NeverBoth expect violated { #seen < 2 }\n\
          reachable SawFirst { Event { op: 0, who: 1 } in seen }\n\
          reachable SawOther expect unreachable { Event { op: 1, who: 1 } in seen }\n\
-         scope Int = 0..1\n",
+         scope Int = 0..1\n}\n",
     );
     assert_verdicts(
         &path,
@@ -363,14 +371,14 @@ fn a_configured_set_of_records_limits_a_set_of_records() {
 fn a_set_of_values_survives_the_ir() {
     let path = write(
         "variant-set-ir",
-        "model Keys\n\
+        "model Keys {\n\
          variant Key = ImpKey | Imp(Nat)\n\
          var items: set Key\n\
          init { no items }\n\
          behavior add(n: Nat) { update { items = items + Imp(n) } }\n\
          reachable BothHigh { Imp(1) in items and Imp(2) in items }\n\
          invariant Few { #items <= 3 }\n\
-         scope Int = 0..2\n",
+         scope Int = 0..2\n}\n",
     );
     let (code, ir, stderr) = run(&["generate", path.to_str().unwrap(), "ir"]);
     assert_eq!(code, Some(0), "{stderr}");
@@ -408,7 +416,7 @@ const ROOT_BODY: &str = "var last: lone Event\n\
 fn a_named_import_builds_record_literals() {
     let path = imported(
         "named-import",
-        &format!("model C\nimport {{ Event }} from \"./types.ideal\"\n{ROOT_BODY}"),
+        &format!("model C {{\n  import {{ Event }} from \"./types.ideal\"\n  {ROOT_BODY}\n}}"),
         &[],
     );
     assert_verdicts(&path, &[("Seen", "reachable"), ("NoOther", "holds")]);
@@ -418,7 +426,7 @@ fn a_named_import_builds_record_literals() {
 fn a_whole_file_import_builds_record_literals() {
     let path = imported(
         "file-import",
-        &format!("model C\nimport \"./types.ideal\"\n{ROOT_BODY}"),
+        &format!("model C {{\n  import \"./types.ideal\"\n  {ROOT_BODY}\n}}"),
         &[],
     );
     assert_verdicts(&path, &[("Seen", "reachable"), ("NoOther", "holds")]);
@@ -428,12 +436,12 @@ fn a_whole_file_import_builds_record_literals() {
 fn a_component_builds_record_literals_of_an_imported_record() {
     let path = imported(
         "component-import",
-        "model C\n\
+        "model C {\n\
          import { Event } from \"./types.ideal\"\n\
          import { Logger } from \"./logger.ideal\"\n\
          instance log = Logger\n\
          reachable Seen { some log.last }\n\
-         scope Int = 0..2\n",
+         scope Int = 0..2\n}\n",
         &[(
             "logger.ideal",
             "import { Event } from \"./types.ideal\"\n\
@@ -450,7 +458,7 @@ fn a_component_builds_record_literals_of_an_imported_record() {
 
 // 3. Relations pinned atom by atom.
 
-const PINNED: &str = "model D\n\
+const PINNED: &str = "model D {\n\
      enum Run = R1 | R2 | R3\n\
      rel seq: Run -> one Nat\n\
      fact { R1.seq = 1, R2.seq = 2, R3.seq = 3 }\n\
@@ -460,7 +468,7 @@ const PINNED: &str = "model D\n\
      invariant Ordered { all a, b: Run | (a in done and b in done) implies (a.seq <= b.seq or b.seq <= a.seq) }\n\
      reachable ThirdLast { R3 in done and R3.seq = 3 }\n\
      reachable SecondIsOne expect unreachable { R2.seq = 1 }\n\
-     scope Int = 0..12\n";
+     scope Int = 0..12\n}\n";
 
 #[test]
 fn every_atom_pinned_fixes_the_relation() {
@@ -489,14 +497,14 @@ fn every_atom_pinned_fixes_the_relation() {
 fn every_atom_pinned_in_init_fixes_the_state() {
     let path = write(
         "pinned-init",
-        "model D\n\
+        "model D {\n\
          enum Run = R1 | R2 | R3\n\
          var seq: Run -> one Nat\n\
          init { R1.seq = 1, R2.seq = 2, R3.seq = 3 }\n\
          behavior bump(r: Run) { guard { r.seq < 12 } update { seq = seq ++ r -> (r.seq + 1) } }\n\
          reachable Top { R1.seq = 12 }\n\
          reachable StartsLow expect unreachable { R3.seq < 3 }\n\
-         scope Int = 0..12\n",
+         scope Int = 0..12\n}\n",
     );
     let (code, stdout, stderr) = run_within(
         &[path.to_str().unwrap(), "--checker", "reference"],
@@ -511,7 +519,7 @@ fn every_atom_pinned_in_init_fixes_the_state() {
 fn some_atoms_pinned_still_choose_among_the_others() {
     let path = write(
         "partly-pinned",
-        "model D\n\
+        "model D {\n\
          enum Run = R1 | R2 | R3\n\
          rel seq: Run -> one Nat\n\
          fact { R1.seq = 1, R2.seq = 2 }\n\
@@ -521,7 +529,7 @@ fn some_atoms_pinned_still_choose_among_the_others() {
          reachable ThirdLow { R3.seq = 0 }\n\
          reachable ThirdHigh { R3.seq = 2 }\n\
          reachable FirstMoves expect unreachable { R1.seq = 0 }\n\
-         scope Int = 0..2\n",
+         scope Int = 0..2\n}\n",
     );
     assert_verdicts(
         &path,
@@ -537,7 +545,7 @@ fn some_atoms_pinned_still_choose_among_the_others() {
 fn conflicting_pins_leave_no_configuration() {
     let path = write(
         "conflicting-pins",
-        "model D\n\
+        "model D {\n\
          enum Run = R1 | R2\n\
          rel seq: Run -> one Nat\n\
          fact { R1.seq = 1, R2.seq = 2, R1.seq = 2 }\n\
@@ -545,7 +553,7 @@ fn conflicting_pins_leave_no_configuration() {
          init { no done }\n\
          behavior ingest(r: Run) { guard { r not in done } update { done = done + r } }\n\
          reachable Any { some done }\n\
-         scope Int = 0..2\n",
+         scope Int = 0..2\n}\n",
     );
     let (_, stdout, stderr) = run(&[path.to_str().unwrap(), "--checker", "reference"]);
     assert!(
@@ -560,7 +568,7 @@ fn conflicting_pins_leave_no_configuration() {
 fn a_shared_member_is_resolved_by_the_expected_type() {
     let path = write(
         "shared-member",
-        "model E\n\
+        "model E {\n\
          enum Parent = Waiting | Done\n\
          enum Child = Running | Done\n\
          var p: one Parent\n\
@@ -574,7 +582,7 @@ fn a_shared_member_is_resolved_by_the_expected_type() {
          invariant ParentAfterChild { p = Done implies c = Done }\n\
          reachable ParentDone { p = Done }\n\
          reachable ChildFinished { Done in finished }\n\
-         reachable Same expect unreachable { p = Waiting and c = Done and no finished }\n",
+         reachable Same expect unreachable { p = Waiting and c = Done and no finished }\n}\n",
     );
     assert_verdicts(
         &path,
@@ -593,7 +601,7 @@ fn a_shared_member_is_resolved_by_the_expected_type() {
 fn a_shared_member_in_a_record_field_and_a_variant_payload() {
     let path = write(
         "shared-member-values",
-        "model E\n\
+        "model E {\n\
          enum Parent = Waiting | Done\n\
          enum Child = Running | Done\n\
          record Step { child: Child, n: Nat }\n\
@@ -603,7 +611,7 @@ fn a_shared_member_in_a_record_field_and_a_variant_payload() {
          init { no last and note = Quiet() }\n\
          behavior go() { update {\n last = Step { child: Done, n: 0 }\n note = Said(Done)\n } }\n\
          reachable Went { some last and last.child = Done and note = Said(Done) }\n\
-         scope Int = 0..1\n",
+         scope Int = 0..1\n}\n",
     );
     assert_verdicts(&path, &[("Went", "reachable")]);
 }
@@ -612,12 +620,12 @@ fn a_shared_member_in_a_record_field_and_a_variant_payload() {
 fn an_ambiguous_shared_member_names_both_enums() {
     let path = write(
         "ambiguous-member",
-        "model E\n\
+        "model E {\n\
          enum Parent = Waiting | Done\n\
          enum Child = Running | Done\n\
          var p: one Parent\n\
          init { p = Waiting }\n\
-         reachable Bad { some Done }\n",
+         reachable Bad { some Done }\n}\n",
     );
     let message = parse_error(&path);
     assert!(message.contains("Done"), "{message}");
@@ -630,25 +638,25 @@ fn an_ambiguous_shared_member_names_both_enums() {
 fn a_member_shared_with_another_kind_of_name_is_still_a_duplicate() {
     let path = write(
         "member-and-sig",
-        "model E\n\
+        "model E {\n\
          sig Done\n\
          enum Parent = Waiting | Done\n\
          var p: one Parent\n\
          init { p = Waiting }\n\
-         scope Done = 1\n",
+         scope Done = 1\n}\n",
     );
     let message = parse_error(&path);
     assert!(message.contains("duplicate name Done"), "{message}");
 }
 
-const SHARED: &str = "model E\n\
+const SHARED: &str = "model E {\n\
      enum Parent = Waiting | Done\n\
      enum Child = Running | Done\n\
      var p: one Parent\n\
      init { p = Waiting }\n\
      behavior finish() { update { p = Done } }\n\
      invariant Ok { p = Waiting or p = Done }\n\
-     reachable Finished { p = Done }\n";
+     reachable Finished { p = Done }\n}\n";
 
 #[test]
 fn every_checker_answers_a_model_with_a_shared_member() {
@@ -690,7 +698,7 @@ fn the_internal_name_of_a_shared_member_is_not_source_syntax() {
 fn a_quantified_variable_cannot_hide_a_shared_member() {
     let path = write(
         "shared-shadow",
-        &format!("{SHARED}invariant Hidden {{ all Done: Parent | some Done }}\n"),
+        &with_declaration(SHARED, "invariant Hidden { all Done: Parent | some Done }"),
     );
     let message = parse_error(&path);
     assert!(message.contains("Done shadows another name"), "{message}");
@@ -702,13 +710,13 @@ fn a_quantified_variable_cannot_hide_a_shared_member() {
 fn both_branches_of_a_conditional_take_the_expected_enum() {
     let path = write(
         "shared-conditional",
-        "model T\n\
+        "model T {\n\
          enum Parent = Waiting | Done\n\
          enum Child = Waiting | Done\n\
          var p: one Parent\n\
          init { p = Waiting }\n\
          behavior flip() { update { p = if { p = Waiting } then Done else Waiting } }\n\
-         reachable Flipped { p = Done }\n",
+         reachable Flipped { p = Done }\n}\n",
     );
     assert_verdicts(&path, &[("Flipped", "reachable")]);
 }
@@ -717,13 +725,13 @@ fn both_branches_of_a_conditional_take_the_expected_enum() {
 fn the_keys_of_without_keys_take_the_source_enum() {
     let path = write(
         "shared-without-keys",
-        "model K\n\
+        "model K {\n\
          enum Parent = Waiting | Done\n\
          enum Child = Waiting | Done\n\
          var r: Parent -> set Child\n\
          init { r = Parent -> Child }\n\
          behavior drop() { update { r = withoutKeys(r, Done) } }\n\
-         reachable Dropped { no Done.r and some r }\n",
+         reachable Dropped { no Done.r and some r }\n}\n",
     );
     let stdout = assert_verdicts(&path, &[]);
     assert!(stdout.contains("Dropped"), "{stdout}");
@@ -733,13 +741,13 @@ fn the_keys_of_without_keys_take_the_source_enum() {
 fn an_observation_predicate_resolves_shared_members_like_the_source() {
     let path = write(
         "shared-observation",
-        "model W\n\
+        "model W {\n\
          enum Parent = Waiting | Done\n\
          enum Child = Running | Done\n\
          var p: one Parent\n\
          init { p = Waiting }\n\
          behavior finish() { update { p = Done } }\n\
-         invariant Ok { p = Waiting or p = Done }\n",
+         invariant Ok { p = Waiting or p = Done }\n}\n",
     );
     let model = path.to_str().unwrap();
     let (code, stdout, stderr) = run(&["witness-step", model, "finish", "after(p) = Done"]);
@@ -752,7 +760,7 @@ fn an_observation_predicate_resolves_shared_members_like_the_source() {
 
 #[test]
 fn unclosed_record_declarations_are_rejected_in_linear_time() {
-    let mut source = String::from("model M\n");
+    let mut source = String::from("model M {\n");
     for _ in 0..90_000 {
         source.push_str("record R { ");
     }
@@ -767,7 +775,7 @@ fn unclosed_record_declarations_are_rejected_in_linear_time() {
 fn a_shared_member_on_the_right_of_override_takes_the_relation_target() {
     let path = write(
         "shared-override-pair",
-        "model SharedMemberArrow\n\
+        "model SharedMemberArrow {\n\
          enum Handler = H1 | H2\n\
          enum Action = Read | Decide\n\
          enum Phase = Start | Decide | Done\n\
@@ -778,7 +786,7 @@ fn a_shared_member_on_the_right_of_override_takes_the_relation_target() {
            update { pc = pc ++ h -> Decide }\n\
          }\n\
          reachable Deciding { some h: Handler | h.pc = Decide }\n\
-         invariant NeverDone { all h: Handler | h.pc != Done }\n",
+         invariant NeverDone { all h: Handler | h.pc != Done }\n}\n",
     );
     assert_verdicts(&path, &[("Deciding", "reachable"), ("NeverDone", "holds")]);
 }
@@ -787,7 +795,7 @@ fn a_shared_member_on_the_right_of_override_takes_the_relation_target() {
 fn a_shared_member_in_a_pair_added_to_compared_with_or_removed_from_a_relation() {
     let path = write(
         "shared-union-pair",
-        "model SharedMemberPairs\n\
+        "model SharedMemberPairs {\n\
          enum Handler = H1 | H2\n\
          enum Action = Read | Decide\n\
          enum Phase = Start | Decide | Done\n\
@@ -800,7 +808,7 @@ fn a_shared_member_in_a_pair_added_to_compared_with_or_removed_from_a_relation()
          }\n\
          reachable Seen { some h: Handler | Decide in h.seen }\n\
          reachable SeenFirst { H1 -> Decide in seen }\n\
-         invariant OnlyDecide { all h: Handler | h.seen in Decide }\n",
+         invariant OnlyDecide { all h: Handler | h.seen in Decide }\n}\n",
     );
     assert_verdicts(
         &path,
@@ -818,14 +826,14 @@ fn a_shared_member_in_a_pair_added_to_compared_with_or_removed_from_a_relation()
 fn steps_names_a_top_level_variable() {
     let path = write(
         "steps-variable",
-        "model StepsName\n\
+        "model StepsName {\n\
          var steps: one Nat\n\
          init { steps = 0 }\n\
          behavior tick() { guard { steps < 2 } update { steps = steps + 1 } }\n\
          invariant Bounded { steps <= 2 }\n\
          invariant NeverTwo expect violated { steps < 2 }\n\
          reachable Two { steps = 2 }\n\
-         scope Int = 0..2, steps = 3\n",
+         scope Int = 0..2, steps = 3\n}\n",
     );
     assert_verdicts(
         &path,
@@ -841,7 +849,7 @@ fn steps_names_a_top_level_variable() {
 fn every_checker_answers_variables_named_steps_and_action() {
     let path = write(
         "steps-action-all",
-        "model M\n\
+        "model M {\n\
          enum S = A | B\n\
          var steps: one S\n\
          var action: one S\n\
@@ -849,7 +857,7 @@ fn every_checker_answers_variables_named_steps_and_action() {
          behavior go() { update { steps = B } }\n\
          reachable Bs { steps = B }\n\
          invariant Act { action = A }\n\
-         scope steps = 3\n",
+         scope steps = 3\n}\n",
     );
     let stdout = assert_verdicts(&path, &[("Bs", "reachable"), ("Act", "holds")]);
     let answers = answers(&stdout, "Bs");
@@ -865,14 +873,14 @@ fn every_checker_answers_variables_named_steps_and_action() {
 fn action_names_a_record_field() {
     let path = write(
         "action-field",
-        "model ReservedFieldAction\n\
+        "model ReservedFieldAction {\n\
          enum Kind = Read | Decide\n\
          record Event { action: Kind }\n\
          var e: lone Event\n\
          init { no e }\n\
          behavior record_it(k: Kind) { update { e = Event { action: k } } }\n\
          reachable Decided { some e and e.action = Decide }\n\
-         invariant Kinds { no e or e.action = Read or e.action = Decide }\n",
+         invariant Kinds { no e or e.action = Read or e.action = Decide }\n}\n",
     );
     assert_verdicts(&path, &[("Decided", "reachable"), ("Kinds", "holds")]);
 }
@@ -881,10 +889,10 @@ fn action_names_a_record_field() {
 fn a_sort_named_steps_is_refused_because_scope_steps_means_the_step_bound() {
     let path = write(
         "steps-sig",
-        "model M\n\
+        "model M {\n\
          sig steps\n\
          var s: set steps\n\
-         init { no s }\n",
+         init { no s }\n}\n",
     );
     let message = parse_error(&path);
     assert!(message.contains("steps"), "{message}");

@@ -1,14 +1,15 @@
 // A derive with a parameter chooses from an empty set for one argument
 // (#320). The witness from the argument A is generated before the argument B
 // fails, in the order of the sig.
-model OrderDerive
-entity N { A, B }
-var r: N -> set N
-var done: set N
-init { r = A -> B, no done }
-derive g(k: N) = choose(x: k.r)
-behavior pick(k: N, j: N) {
-  guard { some k.r, g(j) = B }
-  update { done = done + j }
+model OrderDerive {
+  entity N { A, B }
+  var r: N -> set N
+  var done: set N
+  init { r = A -> B, no done }
+  derive g(k: N) = choose(x: k.r)
+  behavior pick(k: N, j: N) {
+    guard { some k.r, g(j) = B }
+    update { done = done + j }
+  }
+  reachable Picked { some done }
 }
-reachable Picked { some done }

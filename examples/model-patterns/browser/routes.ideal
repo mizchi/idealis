@@ -1,2 +1,3 @@
-model BrowserHistory
-enum Route = Home | Catalog | Detail
+model BrowserHistory {
+  enum Route = Home | Catalog | Detail
+}

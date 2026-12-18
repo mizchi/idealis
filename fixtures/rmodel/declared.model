@@ -2,18 +2,19 @@
 // breaks a declaration makes negative answers unknown (plan 0150), so the
 // guard keeps each lock with at most one holder; tests/declarations.rs in
 // idealis-check checks that every lowering reports a broken declaration.
-model Declared
-entity Proc
-entity Lock
-var holder: Lock -> lone Proc
-var waiting: one Proc
-init { no holder }
-action grab(p: Proc, l: Lock) {
-  no l.holder
-  holder' = holder + l -> p
+model Declared {
+  entity Proc
+  entity Lock
+  var holder: Lock -> lone Proc
+  var waiting: one Proc
+  init { no holder }
+  action grab(p: Proc, l: Lock) {
+    no l.holder
+    holder' = holder + l -> p
+  }
+  action wait(p: Proc) { waiting' = p }
+  invariant OneHolder { all l: Lock | lone l.holder }
+  invariant OneWaiting { one waiting }
+  reachable BothHeld { all l: Lock | some l.holder }
+  scope Proc = 2, Lock = 2, steps = 6
 }
-action wait(p: Proc) { waiting' = p }
-invariant OneHolder { all l: Lock | lone l.holder }
-invariant OneWaiting { one waiting }
-reachable BothHeld { all l: Lock | some l.holder }
-scope Proc = 2, Lock = 2, steps = 6

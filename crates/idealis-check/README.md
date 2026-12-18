@@ -254,7 +254,8 @@ a model with configs.
 ### Check every model of a file
 
 A file can hold several `model` blocks, as an external specification can hold
-several modules. Each model runs from its `model NAME` line to the next one.
+several modules. Each model is written `model NAME { … }`, its declarations
+inside the braces; nothing follows a model's closing brace but the next model.
 The declarations before the first `model` are types (`enum`, `sig`, `record`,
 …) that every model of the file shares; a model sees only its own
 declarations and the shared types.
@@ -275,6 +276,21 @@ and `--question` need `--model`, and every other command that reads a model
 `record-itf` refuse `--model`. `--model` selects from the file named on the
 command line only, so a file with several models cannot be imported or listed
 as a project fragment.
+
+### Indent a model
+
+```sh
+idealis-check fmt fixtures/models/two-lights.ideal
+idealis-check fmt --check $(git ls-files '*.ideal')
+```
+
+`fmt` sets the indentation of each line from its brackets, two spaces a
+level, and drops trailing whitespace. A line that continues an expression,
+indented deeper than its statement's first line, keeps that distance, so
+aligned `if … then … else` chains stay as written; lines inside `"""` stay
+untouched. It refuses to write a result whose tokens differ from the source.
+`--check` lists the files it would change and exits 1; `-` reads standard
+input and writes standard output.
 
 ## See available checkers before searching
 

@@ -1,23 +1,23 @@
 //! A condition written where a Bool value goes (#323) parses to the model
 //! of the same condition inside `bool { … }`.
 
-const BASE: &str = "model Values
-enum Stage = Run | Finished | Stopped
-variant Outcome = Flag(Bool) | Empty
-record Mark { ok: Bool, n: Nat }
-sequence Bits = Bool, max = 2
-var stage: one Stage
-var n: one Nat
-var flag: one Bool
-var other: one Bool
-var mark: one Mark
-var outcome: one Outcome
-var bools: set Bool
-var bits: one Bits
-init { stage = Run, n = 0, flag = false, other = false, mark = Mark { ok: false, n: 0 }, outcome = Empty(), no bools, bits = Bits[] }
-DECLARATIONS
-scope Int = 0..2
-";
+const BASE: &str = "model Values {
+  enum Stage = Run | Finished | Stopped
+  variant Outcome = Flag(Bool) | Empty
+  record Mark { ok: Bool, n: Nat }
+  sequence Bits = Bool, max = 2
+  var stage: one Stage
+  var n: one Nat
+  var flag: one Bool
+  var other: one Bool
+  var mark: one Mark
+  var outcome: one Outcome
+  var bools: set Bool
+  var bits: one Bits
+  init { stage = Run, n = 0, flag = false, other = false, mark = Mark { ok: false, n: 0 }, outcome = Empty(), no bools, bits = Bits[] }
+  DECLARATIONS
+  scope Int = 0..2
+}\n";
 
 fn model(declarations: &str) -> String {
     BASE.replace("DECLARATIONS", declarations)

@@ -1,18 +1,19 @@
-model RelationKeys
-enum Ticket = First | Second
-enum Slot = Primary | Hedge
-var pending: Ticket -> set Slot
-var active: set Ticket
+model RelationKeys {
+  enum Ticket = First | Second
+  enum Slot = Primary | Hedge
+  var pending: Ticket -> set Slot
+  var active: set Ticket
 
-init { pending = First -> Slot no active }
+  init { pending = First -> Slot no active }
 
-behavior snapshot() { update { active = keys(pending) } }
-behavior clear() { update { pending = none } }
+  behavior snapshot() { update { active = keys(pending) } }
+  behavior clear() { update { pending = none } }
 
-invariant ProjectsDistinctKeys { active in First }
-invariant TypedEmptyRelation { no keys(if { some pending } then none else pending) }
-reachable FirstIsActive { active = First }
-transition SnapshotProjectsKeys on snapshot {
-  after(active) = before(keys(pending))
+  invariant ProjectsDistinctKeys { active in First }
+  invariant TypedEmptyRelation { no keys(if { some pending } then none else pending) }
+  reachable FirstIsActive { active = First }
+  transition SnapshotProjectsKeys on snapshot {
+    after(active) = before(keys(pending))
+  }
+  scope steps = 3
 }
-scope steps = 3

@@ -82,11 +82,11 @@ specification #transfer.terms {
     );
     write(
         "sender-model.ideal",
-        "model Sender\nenum Token = Item\nvar sent: set Token\ninit { no sent }\nbehavior send() { update { sent = Token } }\nreachable CanSend { some sent }\n",
+        "model Sender {\n  enum Token = Item\n  var sent: set Token\n  init { no sent }\n  behavior send() { update { sent = Token } }\n  reachable CanSend { some sent }\n}\n",
     );
     write(
         "receiver-model.ideal",
-        "model Receiver\nenum Token = Item\nvar delivered: set Token\ninit { no delivered }\nbehavior deliver() { update { delivered = Token } }\nreachable CanReceive { some delivered }\n",
+        "model Receiver {\n  enum Token = Item\n  var delivered: set Token\n  init { no delivered }\n  behavior deliver() { update { delivered = Token } }\n  reachable CanReceive { some delivered }\n}\n",
     );
     write("spec/delivery.ideal", delivery_spec);
     write("flow.project.json", &json!({
@@ -102,7 +102,7 @@ specification #transfer.terms {
     }).to_string());
     write(
         "flow.ideal",
-        "\n// Model header below the preamble.\nmodel #Flow\nenum #Token = #Item\nvar #sent: set #Token\nvar #delivered: set Token\ninit { no sent, no delivered }\nterm #transfer.token for #sent\ninvariant #DeliveryAfterSend { delivered in sent }\ninvariant #OneToken { #sent <= 1 }\nreachable #DeliveryPossible { some delivered }\nscope steps = 3\n",
+        "\n// Model header below the preamble.\nmodel #Flow {\n  enum #Token = #Item\n  var #sent: set #Token\n  var #delivered: set Token\n  init { no sent, no delivered }\n  term #transfer.token for #sent\n  invariant #DeliveryAfterSend { delivered in sent }\n  invariant #OneToken { #sent <= 1 }\n  reachable #DeliveryPossible { some delivered }\n  scope steps = 3\n}\n",
     );
     write(
         "send.ideal",

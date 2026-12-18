@@ -5,13 +5,13 @@ use idealis_check::{Answer, Budget, Coverage, Selection, Verdict};
 
 fn growing(steps: usize, checks: &str) -> idealis_model::Model {
     let source = format!(
-        "model C\n\
+        "model C {{\n\
          sig W\n\
          var done: set W\n\
          init {{ no done }}\n\
          behavior go(w: W) {{ guard {{ w not in done }} update {{ done = done + w }} }}\n\
          {checks}\n\
-         scope W = 4, steps = {steps}\n"
+         scope W = 4, steps = {steps}\n}}\n"
     );
     idealis_model::parse(&source).unwrap_or_else(|error| panic!("{error}\n{source}"))
 }
@@ -138,12 +138,12 @@ fn the_finite_checkers_bound_k_transitions() {
     for k in 1..=3 {
         let model = |steps: usize| {
             let source = format!(
-                "model counter\n\
+                "model counter {{\n\
                  var n: one Nat\n\
                  init {{ n = 0 }}\n\
                  behavior inc() {{ update {{ n = n + 1 }} }}\n\
                  invariant NonNeg {{ n >= 0 }}\n\
-                 scope Int = 0..{k}, steps = {steps}\n"
+                 scope Int = 0..{k}, steps = {steps}\n}}\n"
             );
             idealis_model::parse(&source).unwrap()
         };
@@ -184,13 +184,13 @@ fn sat_accepts_at_most_31_steps() {
 fn a_deadlock_at_the_bound_gets_no_bounded_answer() {
     for k in 1..=3 {
         let source = format!(
-            "model C\n\
+            "model C {{\n\
              sig W\n\
              var done: set W\n\
              init {{ no done }}\n\
              behavior go(w: W) {{ guard {{ w not in done }} update {{ done = done + w }} }}\n\
              deadlock Stuck\n\
-             scope W = {k}, steps = {k}\n"
+             scope W = {k}, steps = {k}\n}}\n"
         );
         let model = idealis_model::parse(&source).unwrap();
         for checker in ["reference", "explicit", "rprob"] {
@@ -221,25 +221,25 @@ fn a_deadlock_at_the_bound_gets_no_bounded_answer() {
 fn sat_does_not_check_the_step_that_closes_the_lasso() {
     let wrap = |steps: usize| {
         let source = format!(
-            "model Wrap\n\
+            "model Wrap {{\n\
              enum K = A | B | C\n\
              var cur: one K\n\
              init {{ cur = A }}\n\
              behavior next() {{ update {{ cur = if {{ cur = A }} then B else if {{ cur = B }} then C else A }} }}\n\
              transition NoWrap {{ not (before(cur) = C and after(cur) = A) }}\n\
-             scope steps = {steps}\n"
+             scope steps = {steps}\n}}\n"
         );
         idealis_model::parse(&source).unwrap()
     };
     let back = |steps: usize| {
         let source = format!(
-            "model Wrap2\n\
+            "model Wrap2 {{\n\
              enum K = A | B | C | D\n\
              var cur: one K\n\
              init {{ cur = A }}\n\
              behavior step(k: K) {{ guard {{ k != cur }} update {{ cur = k }} }}\n\
              transition NeverBackToA on step {{ k != A }}\n\
-             scope steps = {steps}\n"
+             scope steps = {steps}\n}}\n"
         );
         idealis_model::parse(&source).unwrap()
     };

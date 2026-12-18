@@ -3,7 +3,8 @@
 // reads only what precedes the model.
 export enum Kind = A
 
-model Main
-var x: one Kind
-init { x = A }
-invariant Safe { x = A }
+model Main {
+  var x: one Kind
+  init { x = A }
+  invariant Safe { x = A }
+}

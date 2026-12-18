@@ -1,15 +1,16 @@
 // The constants of unpinned.ideal, pinned by every config (#319).
-model PinnedConstant
-const limit: one Nat
-const fast: one Bool
-var n: one Nat
-init { n = 0 }
-behavior step() {
-  guard { n < limit }
-  update { n = if { fast and n + 2 <= limit } then n + 2 else n + 1 }
+model PinnedConstant {
+  const limit: one Nat
+  const fast: one Bool
+  var n: one Nat
+  init { n = 0 }
+  behavior step() {
+    guard { n < limit }
+    update { n = if { fast and n + 2 <= limit } then n + 2 else n + 1 }
+  }
+  reachable ReachesLimit { n = limit, n > 0 }
+  reachable Started { n = limit }
+  invariant WithinLimit { n <= limit }
+  config intended { limit = 2, fast = false, scope Int = 0..2 }
+  config quick { limit = 2, fast = true, scope Int = 0..2 }
 }
-reachable ReachesLimit { n = limit, n > 0 }
-reachable Started { n = limit }
-invariant WithinLimit { n <= limit }
-config intended { limit = 2, fast = false, scope Int = 0..2 }
-config quick { limit = 2, fast = true, scope Int = 0..2 }

@@ -35,19 +35,19 @@ fn a_bare_equality_in_a_value_is_a_syntax_error_at_the_equality() {
     let path = directory.join("bare.ideal");
     std::fs::write(
         &path,
-        "model Bare
-enum Stage = Run | Done
-var stage: one Stage
-var flag: one Bool
-init { stage = Run, flag = false }
-behavior t() { update { flag = stage = Done } }
-scope steps = 1
-",
+        "model Bare {
+  enum Stage = Run | Done
+  var stage: one Stage
+  var flag: one Bool
+  init { stage = Run, flag = false }
+  behavior t() { update { flag = stage = Done } }
+  scope steps = 1
+}\n",
     )
     .unwrap();
     let (code, stdout, stderr) = run(&[path.to_str().unwrap()]);
     assert_eq!(code, Some(2), "{stdout}{stderr}");
-    assert!(stderr.contains(":6:38:"), "{stderr}");
+    assert!(stderr.contains(":6:40:"), "{stderr}");
     assert!(stderr.contains("(a = b) or bool { a = b }"), "{stderr}");
 }
 
@@ -59,19 +59,19 @@ fn an_equality_of_bools_beside_or_is_an_error_at_the_equality() {
     let path = directory.join("beside.ideal");
     std::fs::write(
         &path,
-        "model Beside
-var flag: one Bool
-var other: one Bool
-init { flag = false, other = false }
-behavior t() { update { flag = not flag } }
-invariant I { flag = other or flag }
-scope steps = 1
-",
+        "model Beside {
+  var flag: one Bool
+  var other: one Bool
+  init { flag = false, other = false }
+  behavior t() { update { flag = not flag } }
+  invariant I { flag = other or flag }
+  scope steps = 1
+}\n",
     )
     .unwrap();
     let (code, stdout, stderr) = run(&[path.to_str().unwrap()]);
     assert_eq!(code, Some(2), "{stdout}{stderr}");
-    assert!(stderr.contains(":6:20:"), "{stderr}");
+    assert!(stderr.contains(":6:22:"), "{stderr}");
     assert!(stderr.contains("(a = b) or c and a = (b or c)"), "{stderr}");
 }
 
@@ -83,18 +83,18 @@ fn a_connective_after_the_else_arm_of_a_value_if_is_an_error_at_the_connective()
     let path = directory.join("arm.ideal");
     std::fs::write(
         &path,
-        "model Arm
-var flag: one Bool
-var other: one Bool
-init { flag = false, other = false }
-behavior t() { update { flag = not flag } }
-invariant I { if { flag } then other else flag or other }
-scope steps = 1
-",
+        "model Arm {
+  var flag: one Bool
+  var other: one Bool
+  init { flag = false, other = false }
+  behavior t() { update { flag = not flag } }
+  invariant I { if { flag } then other else flag or other }
+  scope steps = 1
+}\n",
     )
     .unwrap();
     let (code, stdout, stderr) = run(&[path.to_str().unwrap()]);
     assert_eq!(code, Some(2), "{stdout}{stderr}");
-    assert!(stderr.contains(":6:48:"), "{stderr}");
+    assert!(stderr.contains(":6:50:"), "{stderr}");
     assert!(stderr.contains("(if ... else a) or b"), "{stderr}");
 }

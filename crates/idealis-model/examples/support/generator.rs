@@ -326,7 +326,7 @@ pub fn generate(seed: u64) -> String {
         sums: Vec::new(),
         values: Vec::new(),
     };
-    let mut out = format!("model G{seed}\n");
+    let mut out = format!("model G{seed} {{\n");
     let mut scope = Vec::new();
     for index in 0..1 + g.random.below(2) {
         let name = format!("S{index}");
@@ -464,6 +464,6 @@ pub fn generate(seed: u64) -> String {
     out.push_str(&format!(
         "invariant Inv {{ {invariant} }}\nreachable Goal {{ {reachable} }}\n"
     ));
-    out.push_str(&format!("scope {}, steps = 6\n", scope.join(", ")));
+    out.push_str(&format!("scope {}, steps = 6\n}}\n", scope.join(", ")));
     out
 }

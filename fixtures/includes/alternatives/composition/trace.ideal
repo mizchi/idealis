@@ -1,28 +1,29 @@
 // Trace replay through an instance (issue #275): traceStep includes the
 // instance's read or decide with the event's handler, and the instance's
 // flip, a behavior with alternatives, stays a step under strong fairness.
-model TraceCap
-import { Cap, Handler, Mode } from "./cap.ideal"
+model TraceCap {
+  import { Cap, Handler, Mode } from "./cap.ideal"
 
-instance fc = Cap
+  instance fc = Cap
 
-enum Kind = Read | Decide
-data Event = { kind: Kind, handler: Handler }
-sequence Trace = Event, max = 3
-var trace: one Trace
-var ti: one Nat
-init {
-  trace = Trace[Event { kind: Read, handler: A }, Event { kind: Decide, handler: A }, Event { kind: Read, handler: B }]
-  ti = 0
+  enum Kind = Read | Decide
+  data Event = { kind: Kind, handler: Handler }
+  sequence Trace = Event, max = 3
+  var trace: one Trace
+  var ti: one Nat
+  init {
+    trace = Trace[Event { kind: Read, handler: A }, Event { kind: Decide, handler: A }, Event { kind: Read, handler: B }]
+    ti = 0
+  }
+
+  behavior traceStep() {
+    guard { some at(trace, ti) }
+    when { at(trace, ti).kind = Read } includes fc.read(at(trace, ti).handler)
+    or when { at(trace, ti).kind = Decide } includes fc.decide(at(trace, ti).handler)
+    update { ti = ti + 1 }
+  }
+
+  reachable TraceDone { ti = 3 }
+  eventually Flipped with { strong fc.flip } { fc.mode = Y }
+  scope Int = 0..3
 }
-
-behavior traceStep() {
-  guard { some at(trace, ti) }
-  when { at(trace, ti).kind = Read } includes fc.read(at(trace, ti).handler)
-  or when { at(trace, ti).kind = Decide } includes fc.decide(at(trace, ti).handler)
-  update { ti = ti + 1 }
-}
-
-reachable TraceDone { ti = 3 }
-eventually Flipped with { strong fc.flip } { fc.mode = Y }
-scope Int = 0..3

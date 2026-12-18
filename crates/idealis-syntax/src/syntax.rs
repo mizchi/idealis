@@ -6408,14 +6408,77 @@ fn header_first(tokens: &mut [String], offsets: &mut [usize]) {
     }) else {
         return;
     };
-    let width = if tokens.get(at + 1).is_some_and(|token| token == "#") {
+    let mut width = if tokens.get(at + 1).is_some_and(|token| token == "#") {
         3
     } else {
         2
+    };
+    // The opening brace moves with the header, so the shared declarations
+    // sit inside the model's braces as the parser reads them.
+    if tokens.get(at + width).is_some_and(|token| token == "{") {
+        width += 1;
     }
-    .min(tokens.len() - at);
+    let width = width.min(tokens.len() - at);
     tokens[..at + width].rotate_right(width);
     offsets[..at + width].rotate_right(width);
+}
+
+/// Remove the braces of `model NAME { … }`, which hold the rest of the
+/// source: the parser reads a model's declarations to the end of its tokens.
+/// A brace without its match is removed too, and its model name and offset
+/// returned: a declaration that took the closing brace as its own then
+/// reports where it ends, and the caller reports the model otherwise.
+fn unbrace(
+    tokens: &mut Vec<String>,
+    offsets: &mut Vec<usize>,
+) -> Result<Option<(String, usize)>, ParseDiagnostic> {
+    if tokens.first().is_none_or(|token| token != "model") {
+        return Ok(None);
+    }
+    let open = if tokens.get(1).is_some_and(|token| token == "#") {
+        3
+    } else {
+        2
+    };
+    let name = tokens[1..open.min(tokens.len())].concat();
+    let at = |index: usize| Some(offsets[index.min(offsets.len() - 1)]);
+    if tokens.get(open).is_none_or(|token| token != "{") {
+        return Err(ParseDiagnostic {
+            error: Error::syntax(format!(
+                "model {name}: write the model's declarations inside braces, model {name} {{ … }}"
+            )),
+            offset: at(0),
+        });
+    }
+    let mut depth = 0usize;
+    let close = (open..tokens.len()).find(|&index| {
+        match tokens[index].as_str() {
+            "{" => depth += 1,
+            "}" => depth -= 1,
+            _ => {}
+        }
+        depth == 0
+    });
+    let Some(close) = close else {
+        let offset = offsets[open];
+        tokens.remove(open);
+        offsets.remove(open);
+        return Ok(Some((name, offset)));
+    };
+    if close + 1 < tokens.len() {
+        return Err(ParseDiagnostic {
+            error: Error::syntax(format!(
+                "{:?} after the closing brace of model {name}: the model's declarations go inside its braces",
+                tokens[close + 1]
+            )),
+            offset: at(close + 1),
+        });
+    }
+    tokens.remove(close);
+    offsets.remove(close);
+    tokens.remove(open);
+    offsets.remove(open);
+    Ok(None)
 }
 
 /// Read the model of `source` without checking it.
@@ -6428,6 +6491,7 @@ fn read_model(source: &str, track_locations: bool) -> Result<(Parser, Model), Pa
     }
     let (mut tokens, mut offsets) = tokens(source)?;
     header_first(&mut tokens, &mut offsets);
+    let unclosed = unbrace(&mut tokens, &mut offsets)?;
     let boolean = tokens
         .iter()
         .any(|token| [BOOL, "true", "false"].contains(&token.as_str()));
@@ -6469,6 +6533,14 @@ fn read_model(source: &str, track_locations: bool) -> Result<(Parser, Model), Pa
                 .unwrap_or_else(|| source.chars().count()),
         ),
     })?;
+    // A declaration inside that took the brace as its own reports its own
+    // error above; only a model that reads to the end is missing it.
+    if let Some((name, open)) = unclosed {
+        return Err(ParseDiagnostic {
+            error: Error::syntax(format!("model {name} {{ has no closing brace")),
+            offset: Some(open),
+        });
+    }
     parser.close_scopes(0);
     Ok((parser, model))
 }

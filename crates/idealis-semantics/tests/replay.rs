@@ -3,16 +3,17 @@ use idealis_syntax::parse_located_checked;
 
 #[test]
 fn reference_evaluation_uses_the_checked_model_directly() {
-    let source = "model Library
-entity Copy
-var held: lone Copy
-init { no held }
-behavior borrow(c: Copy) {
-  guard { no held }
-  update { held = c }
-}
-reachable Borrowed { some held }
-scope Copy = 1";
+    let source = "model Library {
+  entity Copy
+  var held: lone Copy
+  init { no held }
+  behavior borrow(c: Copy) {
+    guard { no held }
+    update { held = c }
+  }
+  reachable Borrowed { some held }
+  scope Copy = 1
+}";
     let model = parse_located_checked(source).unwrap().model;
     let result = witness(&model, "Borrowed", 100).unwrap();
     assert_eq!(result.outcome, Outcome::Reachable { depth: 1 });
@@ -56,13 +57,14 @@ fn first_escape(source: &str) -> Vec<idealis_semantics::reference::Fault> {
 fn faults_name_the_var_and_the_broken_declaration() {
     use idealis_semantics::reference::{Fault, FaultKind};
     use idealis_syntax::Mult;
-    let lone = "model Lend
-enum Book = B1
-enum Member = M1 | M2
-var loans: Book -> lone Member
-init { no loans }
-behavior lend(b: Book, m: Member) { update { loans = loans + b -> m } }
-scope steps = 3";
+    let lone = "model Lend {
+  enum Book = B1
+  enum Member = M1 | M2
+  var loans: Book -> lone Member
+  init { no loans }
+  behavior lend(b: Book, m: Member) { update { loans = loans + b -> m } }
+  scope steps = 3
+}";
     assert_eq!(
         first_escape(lone),
         vec![Fault {
@@ -70,11 +72,12 @@ scope steps = 3";
             kind: FaultKind::Multiplicity(Mult::Lone)
         }]
     );
-    let below = "model Stock
-var n: one Nat
-init { n = 0 }
-behavior take() { update { n = n - 1 } }
-scope Int = 0..2, steps = 3";
+    let below = "model Stock {
+  var n: one Nat
+  init { n = 0 }
+  behavior take() { update { n = n - 1 } }
+  scope Int = 0..2, steps = 3
+}";
     assert_eq!(
         first_escape(below),
         vec![Fault {
@@ -82,12 +85,13 @@ scope Int = 0..2, steps = 3";
             kind: FaultKind::OutsideScope
         }]
     );
-    let refined = "model Shift
-data Hour = Nat where { value <= 1 }
-var end: one Hour
-init { end = Hour(1) }
-behavior extend() { update { end = Hour(end.value + 1) } }
-scope Int = 0..2, steps = 3";
+    let refined = "model Shift {
+  data Hour = Nat where { value <= 1 }
+  var end: one Hour
+  init { end = Hour(1) }
+  behavior extend() { update { end = Hour(end.value + 1) } }
+  scope Int = 0..2, steps = 3
+}";
     assert_eq!(
         first_escape(refined),
         vec![Fault {

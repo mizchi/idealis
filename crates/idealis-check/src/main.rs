@@ -25,6 +25,8 @@
 //! idealis-check law-check <spec.ideal|spec.json> [--law ID] [--root DIR] [--max-states N] [--require-calibration]
 //! idealis-check traceability <spec.ideal|spec.json> (--rule ID | --check MODEL CHECK) [--root DIR] [--document PATH] [--max-states N]
 //! idealis-check impact <model> <state> [--spec SPEC.ideal|SPEC.json [--root DIR]]
+//! idealis-check upgrade-header <model.ideal> [--indent]
+//! idealis-check fmt [--check] <file.ideal>… | -
 //! Answers every question of an Idealis model, or one, and prints JSON. Exits
 //! 1 when two definite answers disagree, 2 on a usage or model error.
 use idealis_check::{Selection, Verdict};
@@ -62,6 +64,8 @@ const COMMANDS: &[&str] = &[
     "replay-itf",
     "observation-pair",
     "generate",
+    "upgrade-header",
+    "fmt",
 ];
 /// Subcommands that check one configuration of a model with configs
 /// (plan 0166); the others refuse such a model.
@@ -90,6 +94,8 @@ const MODELLESS_COMMANDS: &[&str] = &[
     "component",
     "checker-verify",
     "record-itf",
+    "upgrade-header",
+    "fmt",
 ];
 
 /// Remove `FLAG NAME` (`--config` or `--model`) from the arguments.
@@ -129,6 +135,58 @@ fn main() {
         fail(&format!("{command} does not take --config"));
     }
     let config = config.as_deref();
+    if let Some((command, args)) = arguments.split_first()
+        && command == "fmt"
+    {
+        let check = args.first().is_some_and(|arg| arg == "--check");
+        let paths = &args[usize::from(check)..];
+        if paths.is_empty() {
+            usage();
+        }
+        if paths == ["-"] {
+            let mut source = String::new();
+            std::io::Read::read_to_string(&mut std::io::stdin(), &mut source)
+                .unwrap_or_else(|error| fail(&format!("stdin: {error}")));
+            let formatted = idealis_check::project::format_source(&source)
+                .unwrap_or_else(|error| fail(&format!("stdin: {error}")));
+            print!("{formatted}");
+            return;
+        }
+        let mut unformatted = false;
+        for path in paths {
+            let source = std::fs::read_to_string(path)
+                .unwrap_or_else(|error| fail(&format!("{path}: {error}")));
+            let formatted = idealis_check::project::format_source(&source)
+                .unwrap_or_else(|error| fail(&format!("{path}: {error}")));
+            if formatted == source {
+                continue;
+            }
+            if check {
+                println!("{path}");
+                unformatted = true;
+            } else {
+                std::fs::write(path, formatted)
+                    .unwrap_or_else(|error| fail(&format!("{path}: {error}")));
+            }
+        }
+        if unformatted {
+            std::process::exit(1);
+        }
+        return;
+    }
+    if let Some((command, args)) = arguments.split_first()
+        && command == "upgrade-header"
+    {
+        let (path, indent) = match args {
+            [path] => (path, false),
+            [path, flag] if flag == "--indent" => (path, true),
+            _ => usage(),
+        };
+        let text = idealis_check::project::upgrade_headers(path, indent)
+            .unwrap_or_else(|error| fail(&error));
+        print!("{text}");
+        return;
+    }
     if let Some((command, args)) = arguments.split_first()
         && command == "capabilities"
     {
@@ -1288,6 +1346,8 @@ const USAGE: &str = "Usage:
   idealis-check traceability <spec.ideal|spec.json> (--rule ID | --check MODEL CHECK)
          [--root DIR] [--document PATH] [--max-states N]
   idealis-check impact <model> <state> [--spec SPEC.ideal|SPEC.json [--root DIR]]
+  idealis-check upgrade-header <model.ideal> [--indent]   # print a model written before `model NAME { … }` with its braces
+  idealis-check fmt [--check] <file.ideal>... | -          # indent by brackets, two spaces a level; --check lists files it would change
 
 Model inputs: .ideal source (.model also accepted), .project.json project (.rmodel.json also accepted),
               or JSON IR (except for generate).

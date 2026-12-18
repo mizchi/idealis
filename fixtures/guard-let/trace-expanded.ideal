@@ -1,44 +1,45 @@
 // trace.ideal with each guard binding substituted by hand.
-model GuardLetTrace
-enum Handler = A | B
-enum Kind = Read | Decide
-data Event = { kind: Kind, handler: Handler }
-sequence Trace = Event, max = 3
-var trace: one Trace
-var reads: set Handler
-var decided: set Handler
-var seen: set Handler
-var ti: one Nat
-init {
-  trace = Trace[Event { kind: Read, handler: A }, Event { kind: Decide, handler: A }, Event { kind: Read, handler: B }]
-  no reads, no decided, no seen, ti = 1
-}
-
-behavior read(h: Handler) {
-  guard { h not in reads }
-  update { reads = reads + h }
-}
-
-behavior decide(h: Handler) {
-  guard { h in reads, h not in decided }
-  update { decided = decided + h }
-}
-
-behavior traceStep() {
-  guard {
-    some at(trace, ti - 1)
-    at(trace, ti - 1).handler not in decided
+model GuardLetTrace {
+  enum Handler = A | B
+  enum Kind = Read | Decide
+  data Event = { kind: Kind, handler: Handler }
+  sequence Trace = Event, max = 3
+  var trace: one Trace
+  var reads: set Handler
+  var decided: set Handler
+  var seen: set Handler
+  var ti: one Nat
+  init {
+    trace = Trace[Event { kind: Read, handler: A }, Event { kind: Decide, handler: A }, Event { kind: Read, handler: B }]
+    no reads, no decided, no seen, ti = 1
   }
-  when { at(trace, ti - 1).kind = Read } includes read(at(trace, ti - 1).handler)
-  or when { at(trace, ti - 1).kind = Decide } includes decide(at(trace, ti - 1).handler)
-  update {
-    seen = seen + at(trace, ti - 1).handler
-    ti = ti + 1
-  }
-}
 
-transition Advances on traceStep { after(ti) = before(ti) + 1 }
-reachable TraceDone { ti = 4 }
-invariant DecidedWereRead { decided in reads }
-invariant SeenWereRead { seen in reads }
-scope Int = 0..4
+  behavior read(h: Handler) {
+    guard { h not in reads }
+    update { reads = reads + h }
+  }
+
+  behavior decide(h: Handler) {
+    guard { h in reads, h not in decided }
+    update { decided = decided + h }
+  }
+
+  behavior traceStep() {
+    guard {
+      some at(trace, ti - 1)
+      at(trace, ti - 1).handler not in decided
+    }
+    when { at(trace, ti - 1).kind = Read } includes read(at(trace, ti - 1).handler)
+    or when { at(trace, ti - 1).kind = Decide } includes decide(at(trace, ti - 1).handler)
+    update {
+      seen = seen + at(trace, ti - 1).handler
+      ti = ti + 1
+    }
+  }
+
+  transition Advances on traceStep { after(ti) = before(ti) + 1 }
+  reachable TraceDone { ti = 4 }
+  invariant DecidedWereRead { decided in reads }
+  invariant SeenWereRead { seen in reads }
+  scope Int = 0..4
+}

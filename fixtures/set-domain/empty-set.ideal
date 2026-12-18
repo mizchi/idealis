@@ -3,26 +3,27 @@
 // status is both Open and Closed. `reopen` has instances, but its guard
 // never holds.
 // empty-set-guard.ideal writes the same model with guards.
-model EmptyDomain
-enum Status = Draft | Open | Closed
-rel blocked: set Status
-var status: one Status
-init { status = Draft }
-behavior open() {
-  guard { status = Draft }
-  update { status = Open }
+model EmptyDomain {
+  enum Status = Draft | Open | Closed
+  rel blocked: set Status
+  var status: one Status
+  init { status = Draft }
+  behavior open() {
+    guard { status = Draft }
+    update { status = Open }
+  }
+  behavior unblock(s: blocked) {
+    update { status = s }
+  }
+  behavior close(s: Open & Closed) {
+    update { status = s }
+  }
+  behavior reopen(s: Open + Closed) {
+    guard { status = Closed }
+    update { status = s }
+  }
+  reachable Opened { status = Open }
+  reachable Closing expect unreachable { status = Closed }
+  invariant NeverClosed { status != Closed }
+  config small { no blocked }
 }
-behavior unblock(s: blocked) {
-  update { status = s }
-}
-behavior close(s: Open & Closed) {
-  update { status = s }
-}
-behavior reopen(s: Open + Closed) {
-  guard { status = Closed }
-  update { status = s }
-}
-reachable Opened { status = Open }
-reachable Closing expect unreachable { status = Closed }
-invariant NeverClosed { status != Closed }
-config small { no blocked }

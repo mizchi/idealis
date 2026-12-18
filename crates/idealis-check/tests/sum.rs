@@ -4,7 +4,7 @@
 use std::path::PathBuf;
 use std::process::Command;
 
-const HEADER: &str = "model Ledger\n\
+const HEADER: &str = "model Ledger {\n\
      enum Month = M1 | M2 | M3\n\
      rel amount: Month -> one Nat\n\
      fact { amount = M1 -> 1 + M2 -> 2 + M3 -> 4 }\n\
@@ -45,7 +45,7 @@ fn ledger(expand: bool) -> String {
          reachable PaidFive {{ {} = 5 }}\n\
          reachable NothingPaid {{ {} = 0 }}\n\
          reachable PaidSix expect unreachable {{ {} = 6, M1 in paid }}\n\
-         scope Int = 0..7\n",
+         scope Int = 0..7\n}}\n",
         HEADER,
         sum("pending"),
         sum("paid"),
@@ -158,7 +158,7 @@ fn sum_over_a_set_matches_the_hand_expanded_ledger() {
 
 #[test]
 fn duplicate_values_count_once_per_binding_and_an_empty_set_sums_to_zero() {
-    let source = "model Same\n\
+    let source = "model Same {\n\
          enum Coin = A | B | C\n\
          rel worth: Coin -> one Nat\n\
          fact { worth = Coin -> 2 }\n\
@@ -176,7 +176,7 @@ fn duplicate_values_count_once_per_binding_and_an_empty_set_sums_to_zero() {
          reachable Empty { sum(c: held | c.worth) = 0 }\n\
          reachable Four { sum(c: held | c.worth) = 4 }\n\
          invariant Constant { sum(c: Coin | 1) = 3 }\n\
-         scope Int = 0..6\n";
+         scope Int = 0..6\n}\n";
     let all = check_all("same", source);
     for checker in ["reference", "explicit", "rprob"] {
         for (question, expected) in [
@@ -202,7 +202,7 @@ fn duplicate_values_count_once_per_binding_and_an_empty_set_sums_to_zero() {
 #[test]
 fn sum_needs_one_integer_per_binding() {
     let source = format!(
-        "{}invariant Bad {{ sum(m: Month | paid) = 0 }}\nscope Int = 0..7\n",
+        "{}invariant Bad {{ sum(m: Month | paid) = 0 }}\nscope Int = 0..7\n}}\n",
         HEADER
     );
     let path = write("bad", &source);
@@ -240,13 +240,13 @@ fn sum_survives_the_ir_with_the_same_verdicts() {
 fn the_reference_evaluator_counts_the_bindings_of_a_sum() {
     let days: Vec<String> = (1..=20).map(|day| format!("D{day}")).collect();
     let source = format!(
-        "model Days\n\
+        "model Days {{\n\
          enum Day = {}\n\
          var x: one Nat\n\
          init {{ x = 0 }}\n\
          behavior inc() {{ guard {{ x < 3 }} update {{ x = x + 1 }} }}\n\
          invariant Wide {{ all a, b: Nat | sum(d: Day | if {{ a + b >= x }} then 1 else 0) >= 0 }}\n\
-         scope Int = 0..999\n",
+         scope Int = 0..999\n}}\n",
         days.join(" | ")
     );
     let path = write("days", &source);
@@ -264,14 +264,14 @@ fn the_reference_evaluator_counts_the_bindings_of_a_sum() {
 fn sum_over_signature_atoms_without_an_integer_scope() {
     // No `scope Int`: the bodies are counts. Alloy declines the sum with a
     // reason instead of answering.
-    let source = "model Wallets\n\
+    let source = "model Wallets {\n\
          sig Coin\n\
          var held: set Coin\n\
          init { no held }\n\
          behavior take(c: Coin) { guard { c not in held } update { held = held + c } }\n\
          invariant Count { sum(c: Coin | #(c & held)) = #held }\n\
          invariant Squared expect violated { sum(c: held | #held) = #held }\n\
-         scope Coin = 3\n";
+         scope Coin = 3\n}\n";
     let all = check_all("wallets", source);
     for checker in ["reference", "explicit"] {
         assert_eq!(verdict(&all, "Count", checker), "holds", "{all:?}");

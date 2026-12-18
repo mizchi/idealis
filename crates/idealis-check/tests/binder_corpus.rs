@@ -119,7 +119,7 @@ fn is_composition(text: &str) -> bool {
     text.lines().any(|line| {
         ["instance ", "import ", "export "]
             .iter()
-            .any(|word| line.starts_with(word))
+            .any(|word| line.trim_start().starts_with(word))
     })
 }
 
@@ -228,7 +228,9 @@ fn a_composition_renames_every_component_binder_a_root_name_clashes_with() {
     for path in corpus() {
         let text = std::fs::read_to_string(&path).unwrap();
         // A root var needs the root to start a model of its own.
-        if !text.lines().any(|line| line.starts_with("instance "))
+        if !text
+            .lines()
+            .any(|line| line.trim_start().starts_with("instance "))
             || !text.lines().any(|line| line.starts_with("model "))
         {
             continue;
@@ -240,7 +242,12 @@ fn a_composition_renames_every_component_binder_a_root_name_clashes_with() {
         };
         let namespaces: Vec<&str> = text
             .lines()
-            .filter_map(|line| line.strip_prefix("instance ")?.split_whitespace().next())
+            .filter_map(|line| {
+                line.trim_start()
+                    .strip_prefix("instance ")?
+                    .split_whitespace()
+                    .next()
+            })
             .collect();
         let written: BTreeSet<&str> = text
             .split(|c: char| !(c.is_alphanumeric() || c == '_'))
@@ -282,9 +289,17 @@ fn a_composition_renames_every_component_binder_a_root_name_clashes_with() {
             variant.push_str(&rewritten);
             variant.push('\n');
         }
-        for name in &names {
-            variant.push_str(&format!("var {name}: one Nat\n"));
-        }
+        // The vars go inside the braces of the root model, which close on
+        // the file's last line of its own.
+        let close = variant
+            .rfind("\n}\n")
+            .unwrap_or_else(|| panic!("{}: no closing brace", path.display()))
+            + 1;
+        let vars: String = names
+            .iter()
+            .map(|name| format!("  var {name}: one Nat\n"))
+            .collect();
+        variant.insert_str(close, &vars);
         let target = std::env::temp_dir().join(format!(
             "idealis-binder-corpus-{}-{checked}.ideal",
             std::process::id()

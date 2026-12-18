@@ -147,7 +147,7 @@ fn public_exports_are_validated_and_empty_is_explicit() {
     std::fs::create_dir_all(&directory).unwrap();
     std::fs::write(
         directory.join("main.model"),
-        "model Surface\nbehavior tick() {}\nscope steps = 2",
+        "model Surface {\n  behavior tick() {}\n  scope steps = 2\n}",
     )
     .unwrap();
     let model = directory.join("project.rmodel.json");

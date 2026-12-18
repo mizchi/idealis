@@ -1,8 +1,9 @@
 // Each config pins the constant of each instance (#319).
-model Counters
-import { Counter } from "./counter.ideal"
+model Counters {
+  import { Counter } from "./counter.ideal"
 
-instance east = Counter
-instance west = Counter
+  instance east = Counter
+  instance west = Counter
 
-config small { east.cap = 1, west.cap = 2, scope Int = 0..3 }
+  config small { east.cap = 1, west.cap = 2, scope Int = 0..3 }
+}

@@ -2,6 +2,12 @@ use idealis_model::reference::{Machine, Next, Outcome, evaluate};
 use idealis_model::{CheckKind, Formula};
 use std::collections::{BTreeSet, VecDeque};
 
+/// The project places the fragments after the model's own inside its braces.
+fn with(source: &str, declarations: &str) -> String {
+    let body = source.trim_end().strip_suffix('}').expect("a braced model");
+    format!("{body}\n{declarations}\n}}\n")
+}
+
 #[test]
 fn deadlocked_reachability_matches_absence_of_an_enabled_worker_action() {
     let base = include_str!("../../../examples/model-patterns/worker-locks/locks.ideal");
@@ -15,7 +21,7 @@ fn deadlocked_reachability_matches_absence_of_an_enabled_worker_action() {
             Outcome::Reachable { depth: 2 },
         ),
     ] {
-        let mut model = idealis_model::parse(&format!("{base}\n{order}")).unwrap();
+        let mut model = idealis_model::parse(&with(base, order)).unwrap();
         let answers = evaluate(&model, 20_000);
         let outcome = |name| {
             answers
@@ -86,9 +92,8 @@ fn deadlocked_reachability_matches_absence_of_an_enabled_worker_action() {
 
 #[test]
 fn tla_groups_the_cartesian_products_in_the_reversed_order() {
-    let model = idealis_model::parse(concat!(
+    let model = idealis_model::parse(&with(
         include_str!("../../../examples/model-patterns/worker-locks/locks.ideal"),
-        "\n",
         include_str!("../../../examples/model-patterns/worker-locks/reversed.ideal"),
     ))
     .unwrap();
