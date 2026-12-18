@@ -702,3 +702,65 @@ fn an_update_reads_the_state_after_the_step_only_through_a_prime() {
     );
     assert!(message.contains("write count'"), "{message}");
 }
+
+#[test]
+fn a_model_built_outside_the_parser_cannot_read_the_state_after_the_step_in_an_update() {
+    // Only the parser expands includes, which replaces `x'`; validation of
+    // an IR model must not accept one it cannot replace.
+    let mut model = parse(
+        "model Primed
+var x: one Nat
+var y: one Nat
+init { x = 0 y = 0 }
+behavior step() { update { x = 1 y = y } }
+scope Int = 0..1",
+    );
+    let (_, value) = model.actions[0]
+        .assignments
+        .iter_mut()
+        .find(|(var, _)| var == "y")
+        .unwrap();
+    *value = idealis_syntax::Expr::At(
+        idealis_syntax::Phase::After,
+        Box::new(idealis_syntax::Expr::Name("x".to_owned())),
+    );
+    assert!(idealis_syntax::validate(model).is_err());
+}
+
+/// A balanced sum of `count` copies of `leaf`.
+fn balanced_sum(leaf: &str, count: usize) -> String {
+    if count == 1 {
+        leaf.to_owned()
+    } else {
+        let half = count / 2;
+        format!(
+            "({} + {})",
+            balanced_sum(leaf, half),
+            balanced_sum(leaf, count - half)
+        )
+    }
+}
+
+#[test]
+fn reading_an_included_value_with_a_prime_stays_within_the_declaration_size_limit() {
+    // Each `x'` copies the included value, so the sources' sizes do not
+    // bound the expanded update.
+    let source = format!(
+        "model Primed
+var x: one Int
+var y: one Int
+init {{ x = 0 y = 0 }}
+behavior fill() {{ update {{ x = {} }} }}
+behavior step() includes fill() {{ update {{ y = {} }} }}
+scope Int = 0..1",
+        balanced_sum("0", 512),
+        balanced_sum("x'", 128),
+    );
+    let error = idealis_syntax::parse(&source).expect_err("over the limit");
+    assert!(
+        error
+            .to_string()
+            .contains("exceeds the declaration size limit"),
+        "{error}"
+    );
+}

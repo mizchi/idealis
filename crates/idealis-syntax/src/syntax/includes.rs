@@ -447,11 +447,23 @@ impl Expander<'_> {
             reserved: &BTreeMap::new(),
             after: Some(&after),
         };
+        // Each `x'` copies an included value, so the source size does not
+        // bound the result.
+        let mut nodes = 0;
+        let mut names = BTreeSet::new();
         for (var, value) in &own.assignments {
             let mut value = value.clone();
             primes.expr(&mut value).map_err(|capture| match capture {
                 Capture::Unassigned(read) => (Error::kind(unassigned(name, &read)), offset),
                 Capture::Binder(..) => unreachable!("no name is reserved"),
+            })?;
+            super::inspect_expression(&value, &mut nodes, 0, &mut names).map_err(|_| {
+                (
+                    Error::kind(format!(
+                        "{name}: reading included values with x' exceeds the declaration size limit"
+                    )),
+                    offset,
+                )
             })?;
             if expanded
                 .action

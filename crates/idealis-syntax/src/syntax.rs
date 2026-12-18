@@ -8439,7 +8439,9 @@ fn check_in(
                 )));
             }
             let expected = Checker::shape(&relation.shape);
-            checker.primed = true;
+            // Only the parser expands includes, which replaces `x'`; a model
+            // built outside it (the JSON IR) has nothing to replace it with.
+            checker.primed = checker.source_calls;
             let value = checker.expecting(value, &expected, &bound, true);
             checker.primed = false;
             let value = value?;
