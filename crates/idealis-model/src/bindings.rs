@@ -459,14 +459,18 @@ fn rust_sort<'a>(name: &'a str, names: SortNames<'_>) -> std::borrow::Cow<'a, st
 /// A sig's type is a tuple struct, which is also a value: it collides with
 /// any name the module uses, a local variable included. The types of the
 /// other sorts collide with the names in the type namespace. A sort named
-/// `Result` keeps its name: the module names `std::result::Result` instead,
-/// as it did before.
+/// `Result` keeps its name, since the module names `std::result::Result`
+/// instead, as it did before; only in a model named `Result`, whose trait
+/// the module defines under that name, is it renamed.
 fn colliding_sorts(model: &Model, names: &rust_names::Names) -> BTreeSet<String> {
+    let result_trait = rust_ident(&model.name) == "Result";
     declared_sorts(model)
         .filter(|name| {
             let ident = rust_ident(name);
             let sig = model.sigs.contains(name);
-            *name != "Result" && names.used.contains(&*ident) && (sig || names.is_type(&ident))
+            (*name != "Result" || result_trait)
+                && names.used.contains(&*ident)
+                && (sig || names.is_type(&ident))
         })
         .cloned()
         .collect()

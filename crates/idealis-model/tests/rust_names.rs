@@ -188,3 +188,35 @@ fn a_sort_named_result_keeps_its_name_and_the_bindings_qualify_theirs() {
         );
     }
 }
+
+/// In a model named `Result` the module defines the model's trait
+/// `Result`, so a sort of that name is renamed like any other sort that
+/// collides with an item of the module.
+#[test]
+fn a_sort_named_result_is_renamed_in_a_model_named_result() {
+    for (declaration, source) in [
+        ("sig Result", sig("Result")),
+        ("enum Result", model("enum Result = A1 | A2", "Result", "")),
+    ] {
+        let source = source.replace("model Probe", "model Result");
+        let parsed = idealis_model::parse(&source).unwrap();
+        for (output, generated) in [
+            ("rust", bindings::rust(&parsed, &source)),
+            ("rust_api", bindings::rust_api(&parsed)),
+        ] {
+            let items = generated
+                .lines()
+                .filter(|line| {
+                    ["pub enum Result", "pub struct Result", "pub trait Result"]
+                        .iter()
+                        .any(|item| line.starts_with(item))
+                })
+                .count();
+            assert!(items <= 1, "{declaration} {output}: {generated}");
+        }
+        assert!(
+            bindings::rust(&parsed, &source).contains("__idealis_Result"),
+            "{declaration}"
+        );
+    }
+}
