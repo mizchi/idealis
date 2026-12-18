@@ -83,6 +83,8 @@ const NOT_STANDALONE: &[&str] = &[
 /// The compositions that select one of several models or configs, which
 /// the loader without `--model` or `--config` refuses.
 const SELECTS_A_MODEL: &[&str] = &[
+    "fixtures/composition/timed-wait/wait.ideal",
+    "fixtures/composition/timed-wait/watch.ideal",
     "fixtures/configs/composition/system.ideal",
     "fixtures/constants/composition/system.ideal",
     "fixtures/models/composed.ideal",
