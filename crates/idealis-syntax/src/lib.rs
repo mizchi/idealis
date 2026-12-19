@@ -21,7 +21,7 @@ pub use syntax::{
     Action, Arith, AtomName, BOOL, Binder, Check, CheckKind, CheckSelection, Compare, Config,
     DataKind, Expectation, Expr, Extremum, Fairness, FairnessKind, Formula, INT, Int, IntCompare,
     Model, Mult, NAT, Phase, Quantifier, RangeSort, Record, Relation, Scope, SetOp, Shape,
-    TemporalCheck, TransitionCheck,
+    TemporalCheck, TransitionCheck, Until,
 };
 pub use syntax::{
     atoms as atom_count, text_width_warnings, transition_predicate, valid_language_tag,

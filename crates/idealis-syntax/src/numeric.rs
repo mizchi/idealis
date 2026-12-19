@@ -68,12 +68,11 @@ pub fn validate(model: &Model, limits: RangeInclusive<i64>) -> Result<(), Error>
         .iter()
         .chain(&model.init)
         .chain(model.checks.iter().map(|check| &check.formula))
-        .chain(
-            model
-                .temporal
-                .iter()
-                .flat_map(|check| std::iter::once(&check.formula).chain(&check.trigger)),
-        )
+        .chain(model.temporal.iter().flat_map(|check| {
+            std::iter::once(&check.formula)
+                .chain(&check.trigger)
+                .chain(check.until.as_ref().map(|until| &until.hold))
+        }))
         .chain(model.transitions.iter().map(|check| &check.formula))
     {
         check.formula(formula)?;

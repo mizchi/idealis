@@ -21,6 +21,7 @@ const EXPECTED: &[(&str, &[(&str, Outcome)])] = &[
         &[("Bounded", Holds), ("FirstEntry", Reachable { depth: 1 })],
     ),
     ("Service", &[]),
+    ("Requests", &[]),
     (
         "RepeatedRead",
         &[
@@ -73,7 +74,25 @@ fn cheatsheet_models_keep_their_documented_verdicts() {
             .collect();
         assert_eq!(verdicts, expected, "{name}");
         if name == "Service" {
-            check_fairness(&model);
+            check_temporal(
+                &model,
+                &[
+                    ("FirstService", false),
+                    ("ServesWaiting", false),
+                    ("MayStarve", true),
+                ],
+            );
+        }
+        if name == "Requests" {
+            check_temporal(
+                &model,
+                &[
+                    ("WaitsUntilDone", false),
+                    ("WaitsUntilServed", true),
+                    ("ServedInTime", false),
+                    ("ServedWithoutFairness", true),
+                ],
+            );
         }
     }
     assert!(
@@ -82,12 +101,8 @@ fn cheatsheet_models_keep_their_documented_verdicts() {
     );
 }
 
-fn check_fairness(model: &idealis_model::Model) {
-    for (name, violates) in [
-        ("FirstService", false),
-        ("ServesWaiting", false),
-        ("MayStarve", true),
-    ] {
+fn check_temporal(model: &idealis_model::Model, expected: &[(&str, bool)]) {
+    for &(name, violates) in expected {
         let (source, config) = idealis_model::to_tla(model, name).unwrap();
         let result = idealis_core::compile_tla_with_options(
             &source,

@@ -15,7 +15,8 @@ pub struct TemporalWitness {
     /// entry in the schedule represents a stuttering edge.
     pub witness: Witness,
     pub stutters: Vec<bool>,
-    pub loop_start: usize,
+    /// None for the finite counterexample of `until` and `unless` (#323).
+    pub loop_start: Option<usize>,
 }
 
 pub enum TemporalOutcome {
@@ -89,6 +90,10 @@ pub(crate) struct Goal {
     pub(crate) response: Predicate,
     /// `<>[]response` rather than `<>response` (plan 0166).
     pub(crate) always: bool,
+    /// For `until` and `unless` (#323): the condition that lasts while a
+    /// wait from the trigger to the response has not ended. The response
+    /// must come only when `strong`.
+    pub(crate) until: Option<(Predicate, bool)>,
 }
 
 pub(crate) struct Question {
@@ -159,7 +164,7 @@ pub(crate) struct Path {
     pub(crate) config: Vec<u64>,
     pub(crate) initial: Vec<u64>,
     pub(crate) commands: Vec<Option<Call>>,
-    pub(crate) loop_start: usize,
+    pub(crate) loop_start: Option<usize>,
     pub(crate) final_state: Vec<u64>,
 }
 
@@ -198,6 +203,14 @@ impl Graph {
     }
 
     fn counterexample(&self, goal: &Goal, rules: &[Rule]) -> Option<Path> {
+        if let Some((hold, strong)) = &goal.until {
+            if let Some(path) = self.until_counterexample(goal, hold) {
+                return Some(path);
+            }
+            if !strong {
+                return None;
+            }
+        }
         let mut allowed = vec![false; self.nodes.len()];
         let mut starts = Vec::new();
         for (id, (state, node)) in self.nodes.iter().enumerate() {
@@ -257,9 +270,68 @@ impl Graph {
             config: self.config.clone(),
             initial: self.nodes[initial].0.to_vec(),
             commands,
-            loop_start,
+            loop_start: Some(loop_start),
             final_state: self.nodes[entry].0.to_vec(),
         })
+    }
+
+    /// The shortest path to a state where a wait has not ended and `hold`
+    /// is false (#323). A search state is a graph node and whether a wait
+    /// is open there: opened by the trigger, closed by the response.
+    fn until_counterexample(&self, goal: &Goal, hold: &Predicate) -> Option<Path> {
+        let values = |predicate: &Predicate| -> Vec<bool> {
+            self.nodes
+                .iter()
+                .map(|(state, _)| {
+                    predicate.evaluate(Environment {
+                        config: &self.config,
+                        before: state,
+                        after: &[],
+                        arguments: &[],
+                    })
+                })
+                .collect()
+        };
+        let trigger = values(goal.trigger.as_ref().expect("until has a trigger"));
+        let response = values(&goal.response);
+        let hold = values(hold);
+        let waits = |open: bool, id: usize| (open || trigger[id]) && !response[id];
+        let mut parents: Vec<Option<Parent>> = vec![None; 2 * self.nodes.len()];
+        let mut queue = VecDeque::new();
+        for (id, (_, node)) in self.nodes.iter().enumerate() {
+            if node.parent.is_none() {
+                let at = 2 * id + usize::from(waits(false, id));
+                parents[at] = Some(None);
+                queue.push_back(at);
+            }
+        }
+        while let Some(at) = queue.pop_front() {
+            let (id, open) = (at / 2, at % 2 == 1);
+            if open && !hold[id] {
+                let mut commands = Vec::new();
+                let mut back = at;
+                while let Some(Some((previous, call))) = parents[back] {
+                    commands.push(Some(call));
+                    back = previous;
+                }
+                commands.reverse();
+                return Some(Path {
+                    config: self.config.clone(),
+                    initial: self.nodes[back / 2].0.to_vec(),
+                    commands,
+                    loop_start: None,
+                    final_state: self.nodes[id].0.to_vec(),
+                });
+            }
+            for edge in &self.nodes[id].1.edges {
+                let next = 2 * edge.to + usize::from(waits(open, edge.to));
+                if parents[next].is_none() {
+                    parents[next] = Some(Some((at, edge.call)));
+                    queue.push_back(next);
+                }
+            }
+        }
+        None
     }
 
     fn extend_route(

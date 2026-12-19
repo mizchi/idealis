@@ -57,6 +57,7 @@
 - [x] 明示状態の破れる・到達できるの深さは、rtlc が返す反例の遷移の数。`transition` を破る手が以前に訪れた状態へ戻る場合も、その手までの遷移の数を返し、参照評価器・rprob の深さと再生した経路の長さに一致する（#292）。[回帰試験](tests/transition.rs) · [固定入力](../../fixtures/transition-depth/back-to-initial.ideal)
 
 - [x] 実装の照合（`conform`、0102）: 参照評価器を正本に、設定ごとに実装の初期状態がモデルの初期状態であること、到達する各状態で各action instanceの受け付けと次の状態が一致することを、幅優先で確かめる。答えは一致・bounded（設定の上限）・不一致（最短のcommandの列、期待と実測）・invalid（JSON Schemaに合わない答え）・空・未確定（呼び出しの予算）・エラー。driverは同じプロセス（生成したRustのtrait）か、JSON Linesの外部プロセス（生成したTypeScriptの`serve`）。
+- [x] 観測した値だけの照合（`conform_observed`、#310）: 状態変数と引数のない `derive` の名前を並べ、実装はその項目だけを報告する。変数は状態の JSON Schema で検査し、`derive` は集合として比べる（スカラーは1要素、`null` は空集合）。観測が同じモデルの状態はすべて候補に残し、どれかが実装の示す値に進めば一致、どれも進まなければ不一致（期待が複数なら `anyOf`）。拒否では候補を絞らない。経過時間を隠す実装は一致し、1単位遅れて諦める実装は不一致、観測にない項目は invalid、未知・重複の名前は driver を呼ばずに error。候補を最初の1つに絞ると、Seen から始まる実装を Waiting と比べて誤って不一致になる。[回帰試験](tests/conform_observed.rs) · [文書](README.md#conform-what-the-implementation-shows)
 - [x] `generate`: モデルからRustのtrait、TypeScriptの型とdriver、Goのinterfaceとdecoder（0104）、MoonBitのtraitとdecoder・`Server::handle`（0105）、JSON Schema、到達できる状態を生成する（0102）。JSON Schemaの検査は、生成するキーワードだけを扱う`schema::validate`で、知らないキーワードはエラーにする。
 - [x] `generate <model> typescript-types` は値・設定・状態・操作の型宣言を生成する。`--public` で操作をプロジェクトの公開リストに絞れる。[CLI の回帰試験](tests/public_bindings.rs) · [Workers での利用例](../../examples/model-patterns/worker-microblog/README.md#idealis-から接続面の型を生成する)
 
@@ -131,6 +132,7 @@
 - [x] 有限列と値付き variant を IR、状態 JSON、生成型へ渡す。検証と PBT は列の順序を維持する。[回帰テスト](tests/structured_temporal.rs)。
 - [x] rtlc で `eventually` と `leads_to` を検査する。時相の反例は周期の開始点を持ち、空や予算切れは合格にしない。参照評価器と SAT は時相の問いに対応しない。[回帰テスト](tests/structured_temporal.rs)。
 - [x] `eventually always` と公平性のグループ（`weak (a | b)`）は明示検査器と rprob が答え、IR（`always`、`or`）で往復して同じ判定になる。反例は循環で返し、参照評価器の再生で条件と公平性を検査する。参照評価器と SAT は対応しない理由を返す。[回帰試験](tests/persistence_and_groups.rs) · [外部の反例の検査](tests/external_checker.rs)
+- [x] `unless` と `until`（#323）は明示検査器が答え、IR（`until`）で往復して同じ判定になる。`unless` の反例は有限の経路で深さを返し、`until` の反例は循環。`witness` は監視の値を落とし、手を参照評価器で再生する。引数の組ごとに別々に待ち、部品の中の性質は名前空間つきで検査する。rprob も同じ判定を返し、`unless` と `until` の安全性の側の反例は有限の経路。SAT は `unless` と公平性のない `until` に bounded で答え、Alloy の反例を参照意味論で再生する。外部の検査器の `loopStart` のない経路は、`until` と `unless` の安全性の違反としてだけ受け付ける。参照評価器は対応しない理由を返す。[回帰試験](tests/until.rs)
 - [x] 参照評価器と rtlc は `transition` を検査し、処理前の validator も同じ性質を照合する。SAT は Alloy 対応範囲の前後状態を steps まで検査する。Alloy の trace は lasso なので、最後の状態から循環の先頭へ戻る手は steps 回の遷移に含めず、最初の steps 回の手だけを検査する（#302 のレビュー）。[lasso の回帰試験](tests/sat_steps.rs)操作指定は前後状態を作る指定操作の各引数に適用する。[遷移の回帰テスト](tests/transition.rs)。
 - [x] SAT は有限 atom の条件式を含む不変条件を steps まで検査する。[参照グラフの条件式](../idealis-model/tests/engines.rs)。
 

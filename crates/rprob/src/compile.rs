@@ -3451,10 +3451,16 @@ impl<'m> Compiler<'m> {
                 .map(|formula| self.predicate(formula, bound, false))
                 .transpose()?;
             let response = self.predicate(&question.formula, bound, false)?;
+            let until = question
+                .until
+                .as_ref()
+                .map(|until| Ok((self.predicate(&until.hold, bound, false)?, until.strong)))
+                .transpose()?;
             instances.push(temporal::Goal {
                 trigger,
                 response,
                 always: question.always,
+                until,
             });
         }
         Ok(())

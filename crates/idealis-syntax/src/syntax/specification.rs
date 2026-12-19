@@ -11,6 +11,8 @@ pub(super) const RULE_PROPERTIES: &[&str] = &[
     "transition",
     "eventually",
     "leads_to",
+    "until",
+    "unless",
 ];
 
 /// The marker of a property checked only where a config selects it (#304).
@@ -361,11 +363,13 @@ impl Parser {
         self.property_starts_at(0)
     }
     fn property_starts_at(&self, ahead: usize) -> bool {
-        let keyword = match self.peek_at(ahead) {
-            UNCHECKED => self.peek_at(ahead + 1),
-            keyword => keyword,
+        let (keyword, at) = match self.peek_at(ahead) {
+            UNCHECKED => (self.peek_at(ahead + 1), ahead + 1),
+            keyword => (keyword, ahead),
         };
-        RULE_PROPERTIES.contains(&keyword)
+        // `deadlock D unless { … }` continues a property; `unless U` starts
+        // one (#323).
+        RULE_PROPERTIES.contains(&keyword) && !(keyword == "unless" && self.peek_at(at + 1) == "{")
     }
 
     /// Whether `unchecked` here marks the property that follows it on the

@@ -11,7 +11,7 @@ mod branch_map;
 pub mod external;
 pub mod itf;
 mod sat;
-pub use sat::sat_trace;
+pub use sat::{sat_lasso, sat_trace};
 mod temporal;
 pub(crate) use temporal::rprob_temporal_answer;
 mod validation;
@@ -897,14 +897,24 @@ impl Run<'_> {
         }
         Ok(())
     }
-    fn valid(&self, state: &Value, config: &Value, path: &[Value]) -> Result<(), Stop> {
-        crate::schema::validate(&self.schema, "State", state).map_err(|reason| {
+    fn valid(
+        &self,
+        projection: &Projection<'_>,
+        state: &Value,
+        config: &Value,
+        path: &[Value],
+    ) -> Result<(), Stop> {
+        projection.validate(&self.schema, state).map_err(|reason| {
+            let expected = match projection {
+                Projection::State => "a State of the JSON Schema",
+                Projection::Fields(_) => "an observation of the observed fields",
+            };
             stop(
                 Status::Invalid,
                 Failure {
                     config: config.clone(),
                     path: path.to_vec(),
-                    expected: Value::String("a State of the JSON Schema".into()),
+                    expected: Value::String(expected.into()),
                     actual: state.clone(),
                     reason,
                 },
@@ -935,7 +945,203 @@ impl Run<'_> {
     }
 }
 
+/// What the comparison reads of a state: the whole state, or the named
+/// fields of an observation (#310).
+enum Projection<'m> {
+    State,
+    Fields(Vec<Field<'m>>),
+}
+
+enum Field<'m> {
+    Var(&'m str),
+    Derive(&'m str),
+}
+
+impl Projection<'_> {
+    fn new<'m>(
+        model: &'m idealis_model::Model,
+        observe: &[String],
+    ) -> Result<Projection<'m>, String> {
+        if observe.is_empty() || observe.iter().collect::<BTreeSet<_>>().len() != observe.len() {
+            return Err("observed fields must be nonempty and distinct".into());
+        }
+        let fields = observe
+            .iter()
+            .map(|name| {
+                if let Some(relation) = model.vars().find(|relation| relation.name == *name) {
+                    Ok(Field::Var(&relation.name))
+                } else if let Some((derived, _)) = model
+                    .derivations
+                    .iter()
+                    .find(|(derived, _)| derived == name)
+                {
+                    Ok(Field::Derive(derived))
+                } else {
+                    Err(format!("unknown state field or derive {name}"))
+                }
+            })
+            .collect::<Result<_, _>>()?;
+        Ok(Projection::Fields(fields))
+    }
+
+    /// The model's side, in the JSON form a driver reports.
+    fn model_side(
+        &self,
+        model: &idealis_model::Model,
+        machine: &Machine<'_>,
+        configuration: &Snapshot,
+        state: &Snapshot,
+    ) -> Value {
+        let Projection::Fields(fields) = self else {
+            return relations(model, machine.state_data(state));
+        };
+        let mut vars: Map<String, Value> = Map::new();
+        if fields.iter().any(|field| matches!(field, Field::Var(_))) {
+            for (name, tuples) in machine.state_data(state) {
+                let value = relation_value(model, &name, &tuples);
+                vars.insert(name, value);
+            }
+        }
+        let derives: Vec<String> = fields
+            .iter()
+            .filter_map(|field| match field {
+                Field::Derive(name) => Some((*name).to_owned()),
+                Field::Var(_) => None,
+            })
+            .collect();
+        let mut derived: Map<String, Value> = Map::new();
+        if !derives.is_empty() {
+            let data = machine
+                .derived_data(configuration, state, &derives)
+                .expect("derive names were resolved");
+            for (name, tuples) in data {
+                derived.insert(name, derived_value(&tuples));
+            }
+        }
+        Value::Object(
+            fields
+                .iter()
+                .map(|field| match field {
+                    Field::Var(name) => ((*name).to_owned(), vars[*name].clone()),
+                    Field::Derive(name) => ((*name).to_owned(), derived[*name].clone()),
+                })
+                .collect(),
+        )
+    }
+
+    /// The driver's side, for comparison with `model_side`. A derive is a
+    /// set; a scalar stands for the set of that one value, null for none.
+    fn driver_side(&self, actual: &Value) -> Value {
+        let (Projection::Fields(fields), Value::Object(object)) = (self, actual) else {
+            return canonical(actual);
+        };
+        Value::Object(
+            object
+                .iter()
+                .map(|(name, value)| {
+                    let derive = fields
+                        .iter()
+                        .any(|field| matches!(field, Field::Derive(d) if d == name));
+                    if !derive {
+                        return (name.clone(), canonical(value));
+                    }
+                    // A derive is a set of tuples: only the set is sorted,
+                    // a tuple keeps the order of its components.
+                    let items = match value {
+                        Value::Null => Vec::new(),
+                        Value::Array(items) => items.clone(),
+                        scalar => vec![scalar.clone()],
+                    };
+                    let tuples = items
+                        .iter()
+                        .map(|item| match item {
+                            Value::Array(tuple) => {
+                                Value::Array(tuple.iter().map(canonical).collect())
+                            }
+                            other => canonical(other),
+                        })
+                        .collect();
+                    (name.clone(), sorted_set(tuples))
+                })
+                .collect(),
+        )
+    }
+
+    /// The driver's answer fits the JSON form: a whole `State`, or an
+    /// object with exactly the observed fields, a variable's as the
+    /// `State` schema has it. A derive's value is any JSON.
+    fn validate(&self, schema: &Value, actual: &Value) -> Result<(), String> {
+        let Projection::Fields(fields) = self else {
+            return crate::schema::validate(schema, "State", actual);
+        };
+        let object = actual
+            .as_object()
+            .ok_or("an observation is a JSON object")?;
+        let names = |field: &Field<'_>| match field {
+            Field::Var(name) | Field::Derive(name) => (*name).to_owned(),
+        };
+        let expected: BTreeSet<String> = fields.iter().map(names).collect();
+        let reported: BTreeSet<String> = object.keys().cloned().collect();
+        if expected != reported {
+            return Err(format!(
+                "an observation has the fields {expected:?}, not {reported:?}"
+            ));
+        }
+        for field in fields {
+            if let Field::Var(name) = field {
+                crate::schema::validate_at(
+                    schema,
+                    &format!("/$defs/State/properties/{name}"),
+                    &format!("/{name}"),
+                    &object[*name],
+                )?;
+            }
+        }
+        Ok(())
+    }
+}
+
+/// A derive's value as a set: its unary tuples as elements.
+fn derived_value(tuples: &[Vec<Data>]) -> Value {
+    sorted_set(
+        tuples
+            .iter()
+            .map(|tuple| match tuple.as_slice() {
+                [single] => element(single),
+                tuple => Value::Array(tuple.iter().map(element).collect()),
+            })
+            .collect(),
+    )
+}
+
+/// Compare the whole state the driver reports with the model's.
 pub fn conform(model: &idealis_model::Model, driver: &mut dyn Driver, budget: Budget) -> Report {
+    run_conform(model, driver, budget, Projection::State)
+}
+
+/// Compare only the observed fields (#310): state variables, in the JSON
+/// form of the bindings, and model-level `derive` names, as sets. The
+/// driver reports an object with exactly these fields. The search keeps
+/// every model state the observations so far allow, so a hidden choice of
+/// the implementation is compared with each model state it may be.
+pub fn conform_observed(
+    model: &idealis_model::Model,
+    driver: &mut dyn Driver,
+    budget: Budget,
+    observe: &[String],
+) -> Report {
+    match Projection::new(model, observe) {
+        Ok(projection) => run_conform(model, driver, budget, projection),
+        Err(reason) => Report::error(reason),
+    }
+}
+
+fn run_conform(
+    model: &idealis_model::Model,
+    driver: &mut dyn Driver,
+    budget: Budget,
+    projection: Projection<'_>,
+) -> Report {
     let mut report = Report {
         status: Status::Matched,
         configurations: 0,
@@ -979,14 +1185,26 @@ pub fn conform(model: &idealis_model::Model, driver: &mut dyn Driver, budget: Bu
             report.configurations += 1;
             initial_seen = true;
             let config = relations(model, machine.configuration_data(&configuration));
+            let side = |state: &Snapshot| -> Result<Value, Stop> {
+                let value = projection.model_side(model, &machine, &configuration, state);
+                match machine.evaluation_error() {
+                    Some(message) => Err(Stop::Evaluation(message)),
+                    None => Ok(value),
+                }
+            };
             run.spend()?;
             let actual = run.driver.reset(&config).map_err(Stop::Driver)?;
-            run.valid(&actual, &config, &[])?;
-            let normalized = canonical(&actual);
-            let start: Option<Snapshot> = initial
-                .into_iter()
-                .find(|state| relations(model, machine.state_data(state)) == normalized);
-            let Some(start) = start else {
+            run.valid(&projection, &actual, &config, &[])?;
+            let normalized = projection.driver_side(&actual);
+            // Every initial state the observation allows (#310); the whole
+            // state allows at most one.
+            let mut start = BTreeSet::new();
+            for state in initial {
+                if side(&state)? == normalized {
+                    start.insert(state);
+                }
+            }
+            if start.is_empty() {
                 return Err(stop(
                     Status::Mismatch,
                     Failure {
@@ -997,23 +1215,39 @@ pub fn conform(model: &idealis_model::Model, driver: &mut dyn Driver, budget: Bu
                         reason: "the initial state is not one the model allows".into(),
                     },
                 ));
-            };
+            }
             let mut seen = BTreeSet::from([start.clone()]);
             let mut queue = VecDeque::from([(start, Vec::<Value>::new())]);
-            while let Some((state, path)) = queue.pop_front() {
+            while let Some((states, path)) = queue.pop_front() {
                 report.states += 1;
-                let steps = machine.steps(&configuration, &state);
-                if let Some(message) = machine.evaluation_error() {
-                    return Err(Stop::Evaluation(message));
+                // Each command, in the order the first state lists it, with
+                // each state's next state; a state without the command
+                // does not enable it.
+                let mut commands: Vec<(Value, Vec<Next>)> = Vec::new();
+                for state in &states {
+                    let steps = machine.steps(&configuration, state);
+                    if let Some(message) = machine.evaluation_error() {
+                        return Err(Stop::Evaluation(message));
+                    }
+                    for step in steps {
+                        let cmd = command(model, &step.action, &step.args);
+                        let index = match commands.iter().position(|(c, _)| *c == cmd) {
+                            Some(index) => index,
+                            None => {
+                                commands.push((cmd, Vec::new()));
+                                commands.len() - 1
+                            }
+                        };
+                        commands[index].1.extend(step.next);
+                    }
                 }
-                for step in steps {
-                    let cmd = command(model, &step.action, &step.args);
+                for (cmd, enabled) in commands {
                     run.replay(&config, &path)?;
                     run.spend()?;
                     let (accepted, actual) = run.driver.apply(&cmd).map_err(Stop::Driver)?;
                     report.transitions += 1;
                     let mut trail = path.clone();
-                    trail.push(cmd.clone());
+                    trail.push(cmd);
                     let fail = |expected: Value, actual: Value, reason: &str| {
                         stop(
                             Status::Mismatch,
@@ -1026,7 +1260,7 @@ pub fn conform(model: &idealis_model::Model, driver: &mut dyn Driver, budget: Bu
                             },
                         )
                     };
-                    let Some(next) = step.next else {
+                    if enabled.is_empty() {
                         if accepted {
                             return Err(fail(
                                 Value::Bool(false),
@@ -1035,30 +1269,51 @@ pub fn conform(model: &idealis_model::Model, driver: &mut dyn Driver, budget: Bu
                             ));
                         }
                         continue;
-                    };
+                    }
                     if !accepted {
-                        return Err(fail(
-                            Value::Bool(true),
-                            Value::Bool(false),
-                            "refused a command whose guards hold",
-                        ));
+                        // A refusal fits a state that does not enable the
+                        // command; the search does not narrow on it.
+                        if enabled.len() == states.len() {
+                            return Err(fail(
+                                Value::Bool(true),
+                                Value::Bool(false),
+                                "refused a command whose guards hold",
+                            ));
+                        }
+                        continue;
                     }
-                    let snapshot = match &next {
-                        Next::State(s) | Next::Broken(s) | Next::Outside(s) => s,
-                    };
-                    let expected = relations(model, machine.state_data(snapshot));
-                    if matches!(next, Next::State(_)) {
-                        run.valid(&actual, &config, &trail)?;
+                    if enabled.iter().all(|next| matches!(next, Next::State(_))) {
+                        run.valid(&projection, &actual, &config, &trail)?;
                     }
-                    if expected != canonical(&actual) {
+                    let normalized = projection.driver_side(&actual);
+                    let mut matched = false;
+                    let mut expected = Vec::new();
+                    let mut following = BTreeSet::new();
+                    for next in enabled {
+                        let snapshot = match &next {
+                            Next::State(s) | Next::Broken(s) | Next::Outside(s) => s,
+                        };
+                        let value = side(snapshot)?;
+                        if value == normalized {
+                            matched = true;
+                            // Broken and outside states end the exploration
+                            // there, as in the reference semantics.
+                            if let Next::State(s) = next {
+                                following.insert(s);
+                            }
+                        } else if !expected.contains(&value) {
+                            expected.push(value);
+                        }
+                    }
+                    if !matched {
+                        let expected = match <[Value; 1]>::try_from(expected) {
+                            Ok([one]) => one,
+                            Err(many) => serde_json::json!({ "anyOf": many }),
+                        };
                         return Err(fail(expected, actual, "a different next state"));
                     }
-                    // Broken and outside states end the exploration there,
-                    // as in the reference semantics.
-                    if let Next::State(s) = next
-                        && seen.insert(s.clone())
-                    {
-                        queue.push_back((s, trail));
+                    if !following.is_empty() && seen.insert(following.clone()) {
+                        queue.push_back((following, trail));
                     }
                 }
             }
