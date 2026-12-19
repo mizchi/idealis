@@ -597,7 +597,9 @@ impl Checker for Sat {
                 } else {
                     0
                 },
+            // Declarations, and Scope for a model with integer values.
             commands: 1
+                + usize::from(model.scope.ints.is_some())
                 + model
                     .checks
                     .iter()
@@ -679,6 +681,26 @@ impl Checker for Sat {
         } else {
             Vec::new()
         };
+        // Traces stop at a state outside the integer scope, so a negative
+        // answer does not cover the states after it (#322), as for the
+        // explicit checker.
+        if model.scope.ints.is_some() && matches!(verdict, Verdict::Holds | Verdict::Unreachable) {
+            match analyze(idealis_model::SCOPE, remaining).map(|scope| scope.status) {
+                Ok(ralloy::Status::NoCounterexample) => {}
+                Ok(ralloy::Status::Counterexample) => {
+                    verdict = Verdict::Unknown;
+                    diagnostics = vec![Diagnostic::ScopeExit { depth: None }];
+                }
+                Ok(ralloy::Status::Unknown) => {
+                    verdict = Verdict::Unknown;
+                    diagnostics = vec![Diagnostic::budget("work")];
+                }
+                Ok(other) => {
+                    return failed(format!("unexpected Alloy Scope result {other:?}"));
+                }
+                Err(error) => return failed(error),
+            }
+        }
         // Traces stop at an update that breaks a declaration, so a negative
         // answer does not cover the states after it (plan 0150).
         if model.has_declarations()

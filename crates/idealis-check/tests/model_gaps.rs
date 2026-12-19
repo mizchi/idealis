@@ -149,7 +149,7 @@ fn a_set_of_variant_values_is_a_state_variable() {
     assert!(
         answers.contains(&(
             "sat".into(),
-            "unsupported: integer values: Alloy integers wrap at their bit width".into()
+            "unsupported: sequences and payload variants have no Alloy lowering".into()
         )),
         "{answers:?}"
     );

@@ -205,7 +205,7 @@ fn a_domain_outside_the_integer_scope_is_unsupported() {
     let (code, stdout, stderr) = run(&[&fixture("outside-scope"), "--checker", "all"]);
     assert_eq!(code, Some(2), "{stdout}");
     assert!(stderr.starts_with("no checker answers InRange"), "{stderr}");
-    for checker in ["reference", "explicit", "rprob"] {
+    for checker in ["reference", "explicit", "sat", "rprob"] {
         assert!(
             stderr.contains(&format!(
                 "{checker}: step: the domain of d may hold integers outside the scope Int;"

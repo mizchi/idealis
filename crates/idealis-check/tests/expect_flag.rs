@@ -170,7 +170,16 @@ fn expected_verdict_requires_one_question_and_a_definite_answer() {
             "--expect",
             "reachable",
         ],
-        vec![
+    ] {
+        let output = invoke(&path, &args);
+        assert_eq!(output.status.code(), Some(2), "{args:?}");
+        assert!(output.stdout.is_empty(), "{args:?}");
+    }
+    // SAT's holds is bounded by its steps, so it does not meet `--expect
+    // holds` either (#322).
+    let output = invoke(
+        &path,
+        &[
             "--question",
             "FinishDoesNotEdit",
             "--checker",
@@ -178,9 +187,11 @@ fn expected_verdict_requires_one_question_and_a_definite_answer() {
             "--expect",
             "holds",
         ],
-    ] {
-        let output = invoke(&path, &args);
-        assert_eq!(output.status.code(), Some(2), "{args:?}");
-        assert!(output.stdout.is_empty(), "{args:?}");
-    }
+    );
+    assert_eq!(output.status.code(), Some(3));
+    assert!(
+        String::from_utf8_lossy(&output.stderr).contains("no definitive holds result"),
+        "{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
 }

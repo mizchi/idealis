@@ -690,10 +690,24 @@ fn max_and_min_of_a_literal_of_integers_match_nested_ifs() {
         let literal = report(&write(&format!("literal-{name}"), &literal));
         let nested = report(&write(&format!("nested-{name}"), &nested));
         for question in ["Bound", "Top"] {
+            // SAT answers the `if`s but has no lowering of `max` and `min`
+            // (#322), so the other checkers are compared.
+            let others = |report| -> Vec<String> {
+                compared(report, question)
+                    .into_iter()
+                    .filter(|line| !line.starts_with("sat "))
+                    .collect()
+            };
+            assert_eq!(others(&literal), others(&nested), "{name} {question}");
             assert_eq!(
-                compared(&literal, question),
-                compared(&nested, question),
-                "{name} {question}"
+                verdict(&literal, question, "sat"),
+                "sat unsupported: max and min have no Alloy lowering"
+            );
+            let sat = verdict(&nested, question, "sat");
+            let expected = verdict(&nested, question, "reference");
+            assert!(
+                sat.split(' ').nth(1) == expected.split(' ').nth(1),
+                "{name} {question}: {sat} against {expected}"
             );
             assert!(
                 verdict(&literal, question, "rprob").starts_with("rprob "),

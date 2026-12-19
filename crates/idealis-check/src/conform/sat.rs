@@ -35,6 +35,8 @@ pub fn sat_trace(
                         atoms
                             .get(atom)
                             .cloned()
+                            // An Alloy integer is its decimal text (#322).
+                            .or_else(|| atom.parse().ok().map(Data::Int))
                             .ok_or_else(|| format!("unknown Alloy atom {atom}"))
                     })
                     .collect::<Result<Vec<_>, _>>()
@@ -205,13 +207,23 @@ fn candidates(model: &idealis_model::Model) -> Vec<(String, Vec<(String, Data)>)
     for action in &model.actions {
         let mut bindings: Vec<Vec<(String, Data)>> = vec![Vec::new()];
         for (param, sort) in &action.params {
-            let keys = idealis_model::bindings::keys(model, sort);
+            // An integer parameter ranges over the scope (#322).
+            let keys: Vec<Data> = match (sort.as_str(), model.scope.ints) {
+                (idealis_model::INT, Some((low, high))) => (low..=high).map(Data::Int).collect(),
+                (idealis_model::NAT, Some((low, high))) => {
+                    (low.max(0)..=high).map(Data::Int).collect()
+                }
+                _ => idealis_model::bindings::keys(model, sort)
+                    .into_iter()
+                    .map(Data::Atom)
+                    .collect(),
+            };
             bindings = bindings
                 .into_iter()
                 .flat_map(|bound| {
                     keys.iter().map(move |key| {
                         let mut bound = bound.clone();
-                        bound.push((param.clone(), Data::Atom(key.clone())));
+                        bound.push((param.clone(), key.clone()));
                         bound
                     })
                 })
