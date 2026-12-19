@@ -178,6 +178,38 @@ fn select_keeps_input_order_and_duplicate_elements() {
 }
 
 #[test]
+fn select_accepts_a_named_predicate_in_a_flat_module() {
+    use idealis_core::Value::{Int, List};
+    use serde_json::json;
+
+    let mut ir: serde_json::Value = serde_json::from_str(LIST_SELECT).unwrap();
+    ir.as_object_mut().unwrap().remove("table");
+    let declarations = ir["modules"][0]["declarations"].as_array_mut().unwrap();
+    let step = declarations
+        .iter_mut()
+        .find(|d| d["name"] == "step")
+        .unwrap();
+    let predicate = &mut step["expr"]["args"][1]["args"][1];
+    let body = predicate.take();
+    *predicate = json!({"kind":"name", "name":"keep"});
+    declarations.push(json!({"kind":"def", "qualifier":"def", "name":"keep", "expr":body}));
+    let options = Options {
+        invariants: vec!["broken".into()],
+        ..Default::default()
+    };
+    let module = translate(&ir.to_string(), &options).unwrap();
+    let result = check_translation(module).unwrap();
+    assert_eq!(result.status, "invariant-violation");
+    let violation = result.violation.unwrap();
+    assert_eq!(violation.name, "broken");
+    assert_eq!(violation.trace.len(), 2);
+    assert_eq!(
+        violation.trace[1].values,
+        [List(vec![Int("1".into()), Int("3".into())])]
+    );
+}
+
+#[test]
 fn select_refuses_a_missing_predicate_or_an_extra_argument() {
     for missing in [true, false] {
         let input = revise_definition(LIST_SELECT, "step", |items| {
