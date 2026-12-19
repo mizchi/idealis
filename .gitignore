@@ -1,5 +1,6 @@
 **/target/
 formal/cache/.lake/
+formal/mutate/.lake/
 node_modules/
 dist/
 assets/

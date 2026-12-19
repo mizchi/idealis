@@ -1,0 +1,6 @@
+name = "idealis-mutate-proof"
+version = "0.1.0"
+defaultTargets = ["Mutate"]
+
+[[lean_lib]]
+name = "Mutate"

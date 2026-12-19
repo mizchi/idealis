@@ -673,6 +673,10 @@ mutants-diff crate base="origin/main":
   cd crates/{{crate}}
   cargo mutants --in-place --config ../../.cargo/mutants.toml --output ../../.artifacts/mutants/{{crate}} --in-diff "$diff"
 
+# Lean proofs of `idealis-check mutate` (formal/mutate).
+mutate-proof:
+  cd formal/mutate && lake build
+
 wasm-build: build
   node dist/scripts/build-wasm-tests.js
 
