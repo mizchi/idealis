@@ -1,0 +1,49 @@
+// The wait of wait.ideal with its environment as another component (issue
+// #317). The wait takes its input as the argument of tick, as the
+// implementation's entry point does; the composition builds the argument
+// from the sensor's state with a derive of the instance.
+import { Reading, Wait, Phase } from "./wait.ideal"
+
+export model Sensor {
+  var present: one Bool
+  init { present = true }
+  // The reading the wait gets in a time unit: lost readings are Quiet.
+  derive reading(delivered: Bool) = if { delivered and present } then Signal else Quiet
+  export behavior vanish() {
+    guard { present }
+    update { present = false }
+  }
+}
+
+model Watch {
+  rel retryAfter: one Nat
+  rel giveUpAfter: one Nat
+  rel cap: one Nat
+  // How many readings the network may lose in all.
+  rel lag: one Nat
+  fact { retryAfter < cap, giveUpAfter < cap, lag < cap }
+
+  instance env = Sensor
+  instance w = Wait steps none
+  connect w.retryAfter <- retryAfter
+  connect w.giveUpAfter <- giveUpAfter
+  connect w.cap <- cap
+
+  var lost: one Nat
+  init { lost = 0 }
+
+  behavior deliver() includes w.tick(env.reading(true)) {}
+  behavior lose() includes w.tick(env.reading(false)) {
+    guard { lost < lag }
+    update { lost = lost + 1 }
+  }
+
+  // The wait gives up only when even a delivered reading would be Quiet.
+  invariant GivesUpOnlyWithoutSignal { w.phase = GaveUp implies env.reading(true) = Quiet }
+
+  // Losing fewer readings than the give-up wait keeps the property; losing
+  // as many as the wait breaks it.
+  config fewLosses { retryAfter = 2, giveUpAfter = 4, cap = 5, lag = 3, scope Int = 0..6 }
+  config manyLosses { retryAfter = 2, giveUpAfter = 4, cap = 5, lag = 4, scope Int = 0..6 }
+  expect { GivesUpOnlyWithoutSignal violated }
+}

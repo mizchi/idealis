@@ -1,0 +1,60 @@
+// A sans-IO wait whose real waits are minutes long (issue #317). The model
+// keeps only the order the properties read (retryAfter < giveUpAfter <
+// cap), in small integers. The file is a component, for the composition in
+// watch.ideal, and a root model of its own, for checking and `conform`.
+export enum Reading = Quiet | Signal
+export enum Phase = Waiting | Retrying | Seen | GaveUp
+
+export model Wait {
+  port read retryAfter: one Nat
+  port read giveUpAfter: one Nat
+  port read cap: one Nat
+  var phase: one Phase
+  // Time units since the wait began, saturated at cap.
+  var elapsed: one Nat
+  var retried: one Bool
+  init {
+    phase = Waiting
+    elapsed = 0
+    retried = false
+  }
+
+  derive sat(x: Int) = if { x < cap } then x else cap
+
+  // One time unit passes; the reading is the input of that unit.
+  export behavior tick(r: Reading) {
+    guard { phase in Waiting + Retrying }
+    update {
+      elapsed = sat(elapsed + 1)
+      phase = if { r = Signal } then Seen
+        else if { sat(elapsed + 1) >= giveUpAfter } then GaveUp
+        else if { sat(elapsed + 1) >= retryAfter } then Retrying
+        else phase
+      retried = retried
+        or (r = Quiet and sat(elapsed + 1) >= retryAfter and sat(elapsed + 1) < giveUpAfter)
+    }
+  }
+
+  invariant GivesUpOnlyAfterRetrying { phase = GaveUp implies retried }
+  reachable GivesUp { phase = GaveUp }
+}
+
+model WaitAlone {
+  rel retryAfter: one Nat
+  rel giveUpAfter: one Nat
+  rel cap: one Nat
+  instance w = Wait
+  connect w.retryAfter <- retryAfter
+  connect w.giveUpAfter <- giveUpAfter
+  connect w.cap <- cap
+
+  // Saturation never hides a comparison: every compared value is below cap.
+  fact { retryAfter < cap, giveUpAfter < cap }
+
+  // 2 and 4 units stand for the real waits of 2 and 4 minutes.
+  config real { retryAfter = 2, giveUpAfter = 4, cap = 5, scope Int = 0..6 }
+  // A give-up wait no longer than the retry wait: the machine gives up
+  // without retrying.
+  config giveUpFirst { retryAfter = 2, giveUpAfter = 2, cap = 5, scope Int = 0..6 }
+  expect { w.GivesUpOnlyAfterRetrying violated }
+}

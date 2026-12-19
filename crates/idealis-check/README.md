@@ -800,6 +800,37 @@ an export list, `--public` limits the generated command union to that list.
 
 The [runtime model patterns](../../examples/model-patterns/README.md) show how to connect a browser, a Node.js callback batch, or an object store to model predictions through an asynchronous observation adapter.
 
+### Conform a timed state machine
+
+A sans-IO machine that waits minutes or hours is modeled in small time units
+that keep only the order its properties read. [wait.ideal](../../fixtures/composition/timed-wait/wait.ideal)
+saturates its elapsed time at `cap` and has a config for each change of that
+order; the [cheat sheet](../idealis-model/CHEATSHEET.md#時間を待つ状態機械)
+lists the patterns. The driver owns the clock: it maps one model unit to a
+fixed number of milliseconds, passes the time to the implementation with
+each command, and advances the clock only when the command is accepted.
+
+A value the implementation computes from the last time it received, such as
+the time waited or "poll again 500 ms after the last tick", is current only
+right after the call that set it. If the driver advances its clock without
+calling the implementation, the value is stale until the next call, and
+comparing it then reports a mismatch that comes from the driver's mapping,
+not from the implementation. Read such a value right after the call, or
+compute it from the driver's clock.
+
+To compare a component alone, follow `export model Wait { … }` with a root
+`model WaitAlone { … }` in the same file and run `conform` on `WaitAlone`.
+The root declares no state of its own, so the state compared is the
+instance's (`w_phase`, `w_elapsed`, `w_retried`); config relations are not
+state. Taking the component's inputs as behavior arguments (`tick(r: Reading)`)
+instead of reading the environment through ports makes the commands match the
+implementation's entry points. The composition
+[watch.ideal](../../fixtures/composition/timed-wait/watch.ideal) builds the
+argument from another component with `includes w.tick(env.reading(true))`.
+[The tests](tests/timed_wait.rs) run `conform` on `WaitAlone` against an
+implementation that keeps its waits in milliseconds: it matches in both
+configs, and the same implementation giving up one unit late is a mismatch.
+
 ## Split sources and boundary properties
 
 A `*.project.json` file lists ordered `fragments`, for example

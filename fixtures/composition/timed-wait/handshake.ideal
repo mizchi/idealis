@@ -1,0 +1,44 @@
+// A request counter that saturates, used as a handshake (issue #317). The
+// sender counts its requests and the receiver records the count it took; a
+// request is pending while the two differ. A request made while one is
+// pending joins it: two changes of an alternating count would bring it back
+// to the count taken.
+model Handshake {
+  // false: the count stops at 3. true: after 3 it alternates between 2
+  // and 3, so a new request always changes it.
+  rel alternate: one Bool
+  var sent: one Nat
+  var taken: one Nat
+  // Whether a request is still owed a take, kept to state the property.
+  var owed: one Bool
+  init {
+    sent = 0
+    taken = 0
+    owed = false
+  }
+
+  derive pending = taken != sent
+  derive next(n: Int) = if { n < 3 } then n + 1 else if { alternate } then 2 else 3
+
+  behavior request() {
+    update {
+      sent = if { pending } then sent else next(sent)
+      owed = true
+    }
+  }
+  behavior take() {
+    guard { pending }
+    update {
+      taken = sent
+      owed = false
+    }
+  }
+
+  // Every owed request is still visible to the receiver.
+  invariant OwedIsPending { owed implies pending }
+
+  // From the fourth request on, a saturated count drops the request: the
+  // receiver sees nothing pending and stops.
+  config saturating { alternate = false, scope Int = 0..4 } expect { OwedIsPending violated }
+  config alternating { alternate = true, scope Int = 0..4 }
+}
