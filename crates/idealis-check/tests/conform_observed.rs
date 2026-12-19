@@ -249,3 +249,40 @@ fn an_unknown_or_repeated_field_is_an_error() {
         assert_eq!(report.calls, 0, "{observe:?}: {report:?}");
     }
 }
+
+/// Reports one fixed value for every state.
+struct Fixed(Value);
+
+impl Driver for Fixed {
+    fn reset(&mut self, _: &Value) -> Result<Value, String> {
+        Ok(self.0.clone())
+    }
+    fn apply(&mut self, _: &Value) -> Result<(bool, Value), String> {
+        Ok((true, self.0.clone()))
+    }
+}
+
+#[test]
+fn a_derived_pair_keeps_the_order_of_its_components() {
+    let model = idealis_model::parse(
+        "enum T = A | Z
+model Pairs {
+  var x: one T
+  init { x = Z }
+  derive pair = x -> A
+  behavior stay() {}
+}",
+    )
+    .unwrap();
+    let run = |pair: Value| {
+        conform_observed(
+            &model,
+            &mut Fixed(json!({ "pair": pair })),
+            Default::default(),
+            &["pair".into()],
+        )
+        .status
+    };
+    assert_eq!(run(json!([["Z", "A"]])), Status::Matched);
+    assert_eq!(run(json!([["A", "Z"]])), Status::Mismatch);
+}

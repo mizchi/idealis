@@ -1042,13 +1042,26 @@ impl Projection<'_> {
                     let derive = fields
                         .iter()
                         .any(|field| matches!(field, Field::Derive(d) if d == name));
-                    let value = match value {
-                        Value::Null if derive => Value::Array(Vec::new()),
-                        Value::Array(_) => value.clone(),
-                        scalar if derive => Value::Array(vec![scalar.clone()]),
-                        other => other.clone(),
+                    if !derive {
+                        return (name.clone(), canonical(value));
+                    }
+                    // A derive is a set of tuples: only the set is sorted,
+                    // a tuple keeps the order of its components.
+                    let items = match value {
+                        Value::Null => Vec::new(),
+                        Value::Array(items) => items.clone(),
+                        scalar => vec![scalar.clone()],
                     };
-                    (name.clone(), canonical(&value))
+                    let tuples = items
+                        .iter()
+                        .map(|item| match item {
+                            Value::Array(tuple) => {
+                                Value::Array(tuple.iter().map(canonical).collect())
+                            }
+                            other => canonical(other),
+                        })
+                        .collect();
+                    (name.clone(), sorted_set(tuples))
                 })
                 .collect(),
         )
