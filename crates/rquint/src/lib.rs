@@ -823,6 +823,13 @@ impl Emitter<'_> {
                 let (bound, set, body) = self.binder(at(0)?, at(1)?)?;
                 format!("{{{body} : {bound} \\in {set}}}")
             }
+            "select" => {
+                let [sequence, predicate] = arguments.as_slice() else {
+                    return Err(Error("malformed arguments to select".into()));
+                };
+                let (bound, sequence, body) = self.binder(sequence, predicate)?;
+                format!("SelectSeq({sequence}, LAMBDA {bound}: {body})")
+            }
             "filter" => {
                 let (bound, set, body) = self.binder(at(0)?, at(1)?)?;
                 format!("{{{bound} \\in {set} : {body}}}")

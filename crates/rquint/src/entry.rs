@@ -1278,8 +1278,8 @@ fn builtin_arity(opcode: &str) -> Option<Arity> {
         | "keys" | "indices" | "oneOf" => Exact(1),
         "implies" | "iff" | "eq" | "neq" | "iadd" | "isub" | "imul" | "idiv" | "imod" | "ipow"
         | "ilt" | "ilte" | "igt" | "igte" | "assign" | "contains" | "in" | "union"
-        | "intersect" | "exclude" | "subseteq" | "to" | "map" | "filter" | "exists" | "forall"
-        | "nth" | "item" | "append" | "concat" | "field" | "get" | "mapBy" | "range"
+        | "intersect" | "exclude" | "subseteq" | "to" | "map" | "filter" | "select" | "exists"
+        | "forall" | "nth" | "item" | "append" | "concat" | "field" | "get" | "mapBy" | "range"
         | "variant" => Exact(2),
         "ite" | "fold" | "foldl" | "with" | "set" | "put" | "slice" | "replaceAt" => Exact(3),
         "Rec" => Record,
