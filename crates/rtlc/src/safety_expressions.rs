@@ -3230,6 +3230,11 @@ impl MembershipSet {
         union: bool,
         arena: &mut Arena,
     ) -> Result<MembershipKind, CoreError> {
+        if let (MembershipKind::Finite(a), MembershipKind::Finite(b)) = (&left.kind, &right.kind)
+            && let Some(value) = arena.finite_membership_set(*a, *b, union)?
+        {
+            return Ok(MembershipKind::Finite(value));
+        }
         let mut reducible = left.reducible_len(arena);
         if union && reducible.is_none() {
             reducible = right.reducible_len(arena);
@@ -4478,5 +4483,279 @@ mod tests {
         };
         assert_eq!(expression.eval(empty, &mut arena).unwrap(), Scalar::Int(42));
         assert_eq!(arena.work, 0);
+    }
+}
+
+#[cfg(all(test, not(target_arch = "wasm32")))]
+mod repeated_comparison_work {
+    use super::{MembershipKind, MembershipSet};
+    use crate::CoreError;
+    use crate::ir::Scalar;
+    use crate::safety_values::{Arena, candidates};
+    use crate::safety_work::WorkBudget;
+
+    fn combine(
+        arena: &mut Arena,
+        left: Scalar,
+        right: Scalar,
+        union: bool,
+    ) -> Result<Scalar, CoreError> {
+        let finite = |value| MembershipSet::new(MembershipKind::Finite(value), false);
+        let result = MembershipSet::binary(finite(left), finite(right), union, arena)?;
+        let MembershipKind::Finite(value) = result else {
+            unreachable!()
+        };
+        Ok(value)
+    }
+
+    #[test]
+    fn repeated_tuple_membership_charges_the_examined_prefix() {
+        for (field, union_cost, difference_cost) in [(0, 3, 2), (1, 4, 3), (2, 5, 4)] {
+            let mut root = Arena::new(1000);
+            let mut items = vec![Scalar::Int(0); 3];
+            let a = root.tuple(items.clone()).unwrap();
+            items[field] = Scalar::Int(1);
+            let b = root.tuple(items).unwrap();
+            let left = root.set(vec![a]).unwrap();
+            let right = root.set(vec![b]).unwrap();
+            let both = root.set(vec![a, b]).unwrap();
+            let cases = [(true, union_cost, both), (false, difference_cost, left)];
+            for (union, cost, expected) in cases {
+                for limit in [2 * cost - 1, 2 * cost] {
+                    let budget = WorkBudget::new(limit, 2);
+                    let mut child = root.fork(&budget, 0);
+                    let result = combine(&mut child, left, right, union).unwrap();
+                    assert_eq!(result, expected);
+                    assert_eq!(child.work, cost);
+                    let repeated = combine(&mut child, left, right, union);
+                    if limit == 2 * cost {
+                        assert_eq!(repeated.unwrap(), expected);
+                    } else {
+                        assert_eq!(repeated.unwrap_err().code, "budget");
+                    }
+                    assert_eq!(child.work, limit);
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn nested_pairs_reuse_the_search_and_charge_the_full_cost_at_every_limit() {
+        let mut root = Arena::new(1000);
+        let x = root.tuple(vec![Scalar::Int(1), Scalar::Int(2)]).unwrap();
+        let y = root.tuple(vec![Scalar::Int(1), Scalar::Int(3)]).unwrap();
+        let a = root.tuple(vec![Scalar::Int(0), x]).unwrap();
+        let b = root.tuple(vec![Scalar::Int(0), y]).unwrap();
+        let left = root.set(vec![a]).unwrap();
+        let right = root.set(vec![b]).unwrap();
+        let both = root.set(vec![a, b]).unwrap();
+        for (union, cost, expected) in [(true, 6, both), (false, 5, left)] {
+            for extra in 0..=cost {
+                let budget = WorkBudget::new(cost + extra, 2);
+                let mut child = root.fork(&budget, 0);
+                candidates::take();
+                let value = combine(&mut child, left, right, union).unwrap();
+                assert_eq!(value, expected);
+                assert_eq!(child.work, cost);
+                assert_eq!(candidates::take(), 1);
+                let repeated = combine(&mut child, left, right, union);
+                if extra == cost {
+                    assert_eq!(repeated.unwrap(), expected);
+                } else {
+                    assert_eq!(repeated.unwrap_err().code, "budget");
+                }
+                assert_eq!(child.work, cost + extra);
+                assert_eq!(candidates::take(), 0);
+            }
+        }
+    }
+
+    #[test]
+    fn repeated_scalar_pairs_still_skip_the_search() {
+        let mut root = Arena::new(1000);
+        let left = root.set(vec![Scalar::Int(1)]).unwrap();
+        let right = root.set(vec![Scalar::Int(2)]).unwrap();
+        let budget = WorkBudget::new(5, 2);
+        let mut child = root.fork(&budget, 1);
+        candidates::take();
+        let both = combine(&mut child, left, right, true).unwrap();
+        assert_eq!(child.work, 3);
+        assert_eq!(candidates::take(), 1);
+        assert_eq!(combine(&mut child, left, right, true).unwrap(), both);
+        assert_eq!(candidates::take(), 0);
+        assert_eq!(child.work, 5);
+    }
+
+    #[test]
+    fn the_set_operands_and_operation_are_local_to_each_worker() {
+        let mut root = Arena::new(100);
+        let a = root.set(vec![Scalar::Int(1)]).unwrap();
+        let b = root.set(vec![Scalar::Int(2)]).unwrap();
+        let both = root.set(vec![Scalar::Int(1), Scalar::Int(2)]).unwrap();
+        let budget = WorkBudget::new(16, 2);
+        for worker in 0..2 {
+            let mut child = root.fork(&budget, worker);
+            for (left, right, union, expected) in
+                [(a, b, true, both), (a, b, false, a), (b, a, false, b)]
+            {
+                candidates::take();
+                for searches in [1, 0] {
+                    let result = combine(&mut child, left, right, union).unwrap();
+                    assert_eq!(result, expected);
+                    assert_eq!(candidates::take(), searches);
+                }
+            }
+            assert_eq!(child.work, 8);
+        }
+    }
+
+    #[test]
+    fn a_serial_search_reuses_only_the_successful_result_and_charges_every_comparison() {
+        for union in [false, true] {
+            let width = if union { 2 } else { 1 };
+            let extra = u64::from(union);
+            let work = width + 2;
+            for left_over in 0..=work {
+                let limit = 4 + work + extra + left_over;
+                let mut arena = Arena::new(limit);
+                let (left, right) = tuple_sets(&mut arena);
+                assert_eq!(arena.work, 4);
+                candidates::take();
+                let both = combine(&mut arena, left, right, union).unwrap();
+                assert_eq!(arena.work, 4 + work + extra);
+                assert_eq!(candidates::take(), 1);
+                let repeated = combine(&mut arena, left, right, union);
+                if left_over == work {
+                    assert_eq!(repeated.unwrap(), both);
+                } else {
+                    assert_eq!(repeated.unwrap_err().code, "budget");
+                }
+                assert_eq!(arena.work, limit);
+                assert_eq!(candidates::take(), 0);
+            }
+        }
+    }
+
+    fn tuple_sets(arena: &mut Arena) -> (Scalar, Scalar) {
+        let a = arena.tuple(vec![Scalar::Int(2), Scalar::Int(3)]).unwrap();
+        let b = arena.tuple(vec![Scalar::Int(2), Scalar::Int(4)]).unwrap();
+        let left = arena.set(vec![a]).unwrap();
+        let right = arena.set(vec![b]).unwrap();
+        (left, right)
+    }
+
+    #[test]
+    fn introducing_a_model_value_reinstates_the_linear_lookup() {
+        let mut root = Arena::new(1000);
+        let left = root
+            .set(vec![Scalar::Int(1), Scalar::Int(2), Scalar::Int(3)])
+            .unwrap();
+        let right = root.set(vec![Scalar::Int(2)]).unwrap();
+        assert_eq!(combine(&mut root, left, right, true).unwrap(), left);
+        root.data(&crate::Value::ModelValue("M1".into())).unwrap();
+        let budget = WorkBudget::new(100, 2);
+        let mut child = root.fork(&budget, 1);
+        let expect_linear = |a: &mut Arena| {
+            candidates::take();
+            assert_eq!(combine(a, left, right, true).unwrap(), left);
+            assert_eq!(candidates::take(), 2);
+        };
+        expect_linear(&mut child);
+        drop(child);
+        expect_linear(&mut root);
+    }
+
+    #[test]
+    fn two_forks_can_reuse_cell_numbers_for_different_results() {
+        let base = Arena::new(1000);
+        let budget = WorkBudget::new(1000, 2);
+        for worker in 0..2 {
+            let mut arena = base.fork(&budget, worker);
+            let first = Scalar::Int(1);
+            let second = if worker == 0 { Scalar::Int(2) } else { first };
+            let left = arena.set(vec![first]).unwrap();
+            let right = arena.set(vec![second, Scalar::Int(3)]).unwrap();
+            let expected = if worker == 0 { vec![first] } else { vec![] };
+            for _ in 0..2 {
+                let result = combine(&mut arena, left, right, false).unwrap();
+                assert_eq!(arena.members(result).unwrap(), expected);
+            }
+        }
+    }
+
+    #[test]
+    fn a_refusal_or_a_mismatch_is_never_reused_as_a_value() {
+        let mut arena = Arena::new(1000);
+        let x = arena.set(vec![Scalar::Int(0)]).unwrap();
+        let y = arena.set(vec![Scalar::Bool(false)]).unwrap();
+        let empty = arena.set(vec![]).unwrap();
+        for _ in 0..2 {
+            for union in [true, false] {
+                candidates::take();
+                let message = combine(&mut arena, x, y, union).unwrap_err().message;
+                assert!(message.contains("Incomparable TLA values"));
+                assert_eq!(candidates::take(), 1);
+                let before = arena.work;
+                let result = combine(&mut arena, empty, x, union).unwrap();
+                assert_eq!(result, if union { x } else { empty });
+                assert_eq!(arena.work, before);
+            }
+        }
+    }
+
+    #[test]
+    fn independent_pairs_remain_distinct_when_entries_are_replaced() {
+        let mut arena = Arena::new(100_000);
+        let one = Scalar::Int(0);
+        let left = arena.set(vec![one]).unwrap();
+        for i in (1..=2049).chain((1..=2049).rev()) {
+            let other = Scalar::Int(i);
+            let right = arena.set(vec![other]).unwrap();
+            let result = combine(&mut arena, left, right, true).unwrap();
+            assert_eq!(arena.members(result).unwrap(), [one, other]);
+        }
+    }
+
+    #[cfg(debug_assertions)]
+    #[test]
+    fn repeated_membership_uses_the_recorded_lengths() {
+        let mut arena = Arena::new(100);
+        let left = arena.set(vec![Scalar::Int(0), Scalar::Int(1)]).unwrap();
+        let right = arena
+            .set(vec![Scalar::Int(1), Scalar::Int(2), Scalar::Int(3)])
+            .unwrap();
+        for union in [true, false] {
+            candidates::take_lengths();
+            let value = combine(&mut arena, left, right, union).unwrap();
+            assert!(candidates::take_lengths() > 0);
+            assert_eq!(combine(&mut arena, left, right, union).unwrap(), value);
+            assert_eq!(candidates::take_lengths(), 0);
+        }
+    }
+
+    #[test]
+    fn unequal_widths_charge_both_sides_only_for_union() {
+        let mut root = Arena::new(100);
+        let n = Scalar::Int;
+        let left = root.set(vec![n(0), n(1)]).unwrap();
+        let right = root.set(vec![n(1), n(2), n(3)]).unwrap();
+        let all = root.set(vec![n(0), n(1), n(2), n(3)]).unwrap();
+        let first = root.set(vec![n(0)]).unwrap();
+        for (union, cost, expected) in [(true, 5, all), (false, 2, first)] {
+            for extra in 0..=cost {
+                let budget = WorkBudget::new(cost + extra, 2);
+                let mut child = root.fork(&budget, 0);
+                let result = combine(&mut child, left, right, union).unwrap();
+                assert_eq!(result, expected);
+                assert_eq!(child.work, cost);
+                let repeated = combine(&mut child, left, right, union);
+                if extra == cost {
+                    assert_eq!(repeated.unwrap(), expected);
+                } else {
+                    assert_eq!(repeated.unwrap_err().code, "budget");
+                }
+                assert_eq!(child.work, cost + extra);
+            }
+        }
     }
 }

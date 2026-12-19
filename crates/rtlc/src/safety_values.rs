@@ -73,7 +73,17 @@ type RegisteredMembership = HashMap<usize, Option<Option<Arc<MembershipSet>>>>;
 
 type MembershipCache = HashMap<(u64, Scalar), Vec<(Arc<MembershipSet>, bool)>>;
 
+#[derive(Clone, Copy)]
+struct FiniteMembership {
+    operands: (u32, u32, bool),
+    result: u32,
+    left_len: u32,
+    right_len: u32,
+    comparisons: usize,
+}
+
 pub(crate) struct Arena<'a> {
+    finite_membership: Vec<Option<FiniteMembership>>,
     pub definitions: &'a [Definition],
     pub metadata: Option<Arc<crate::safety_definitions::Metadata>>,
     base: Option<&'a Arena<'a>>,
@@ -107,10 +117,22 @@ pub(crate) mod candidates {
 
     thread_local! {
         static EXAMINED: Cell<u64> = const { Cell::new(0) };
+        #[cfg(all(debug_assertions, not(target_arch = "wasm32")))]
+        static LENGTHS: Cell<u64> = const { Cell::new(0) };
     }
 
     pub(crate) fn count() {
         EXAMINED.with(|examined| examined.set(examined.get() + 1));
+    }
+
+    #[cfg(all(debug_assertions, not(target_arch = "wasm32")))]
+    pub(crate) fn count_length() {
+        LENGTHS.with(|lengths| lengths.set(lengths.get() + 1));
+    }
+
+    #[cfg(all(debug_assertions, not(target_arch = "wasm32")))]
+    pub(crate) fn take_lengths() -> u64 {
+        LENGTHS.with(|lengths| lengths.replace(0))
     }
 
     pub(crate) fn take() -> u64 {
@@ -153,6 +175,7 @@ pub(crate) mod comparisons {
 impl<'scope> Arena<'scope> {
     pub fn new(maximum: u64) -> Self {
         Self {
+            finite_membership: Vec::new(),
             definitions: &[],
             metadata: None,
             base: None,
@@ -874,6 +897,80 @@ impl<'scope> Arena<'scope> {
             _ => Err(CoreError::protocol("Expected a collection")),
         }
     }
+    pub(crate) fn finite_membership_set(
+        &mut self,
+        left: Scalar,
+        right: Scalar,
+        union: bool,
+    ) -> Result<Option<Scalar>, CoreError> {
+        let (Scalar::Ref(a), Scalar::Ref(b)) = (left, right) else {
+            return Ok(None);
+        };
+        if self.holds_model_value() {
+            return Ok(None);
+        }
+        const CAPACITY: usize = 1024;
+        let operands = (a, b, union);
+        let mut hash = ValueHasher::default();
+        (left, right, union).hash(&mut hash);
+        let index = (hash.finish().wrapping_mul(0x9e37_79b9_7f4a_7c15)
+            >> (u64::BITS - CAPACITY.ilog2())) as usize;
+        if let Some(Some(entry)) = self.finite_membership.get(index).copied()
+            && entry.operands == operands
+        {
+            self.consume(entry.left_len as usize)?;
+            if union {
+                self.consume(entry.right_len as usize)?;
+            }
+            self.consume(entry.comparisons)?;
+            return Ok(Some(Scalar::Ref(entry.result)));
+        }
+        let (Some(n), Some(m)) = (self.set_len(left), self.set_len(right)) else {
+            return Ok(None);
+        };
+        if n == 0 {
+            return Ok(None);
+        }
+        self.consume(n)?;
+        if union {
+            self.consume(m)?;
+        }
+        let (from, test, len) = if union {
+            (right, left, m)
+        } else {
+            (left, right, n)
+        };
+        let mut values = if union {
+            self.members(left)?
+        } else {
+            Vec::new()
+        };
+        let before = self.work;
+        for i in 0..len {
+            let item = self.member_at(from, i)?;
+            if !self.contains(item, test)? {
+                values.push(item);
+            }
+        }
+        let cost = self.work - before;
+        let value = self.set(values)?;
+        if let Scalar::Ref(result) = value
+            && let (Ok(left_len), Ok(right_len)) = (u32::try_from(n), u32::try_from(m))
+            && let Ok(comparisons) = usize::try_from(cost)
+        {
+            if self.finite_membership.is_empty() {
+                self.finite_membership.resize(CAPACITY, None);
+            }
+            self.finite_membership[index] = Some(FiniteMembership {
+                operands,
+                result,
+                left_len,
+                right_len,
+                comparisons,
+            });
+        }
+        Ok(Some(value))
+    }
     pub fn set(&mut self, mut values: Vec<Scalar>) -> Result<Scalar, CoreError> {
         values = self.ordered(values)?;
         self.intern(Cell::Set(values))
@@ -1067,6 +1164,8 @@ impl<'scope> Arena<'scope> {
         self.intern(Cell::Function(function))
     }
     pub fn set_len(&self, value: Scalar) -> Option<usize> {
+        #[cfg(all(test, debug_assertions, not(target_arch = "wasm32")))]
+        candidates::count_length();
         let Ok(Cell::Set(values)) = self.cell(value) else {
             return None;
         };

@@ -135,6 +135,80 @@ mod measurements {
             )
         });
         group.finish();
+        let mut group = criterion.benchmark_group("finite-pairs");
+        group.throughput(Throughput::Elements(1024));
+        let read = |slot| Box::new(Expression::Read { slot, next: false });
+        let cup = Expression::Cup {
+            left: read(1),
+            right: read(2),
+        };
+        let difference = Expression::Difference {
+            left: read(1),
+            right: read(2),
+        };
+        for (name, right) in [("union", cup), ("difference", difference)] {
+            let check = Expression::FunctionIn {
+                left: read(0),
+                right: Box::new(right),
+            };
+            for distinct in [1, 1024] {
+                let inputs = || {
+                    let mut arena = Arena::new(10_000_000);
+                    let mut rows = Vec::new();
+                    for index in 0..distinct {
+                        let x = arena
+                            .tuple(vec![Scalar::Int(index), Scalar::Int(1)])
+                            .unwrap();
+                        let y = arena
+                            .tuple(vec![Scalar::Int(index), Scalar::Int(2)])
+                            .unwrap();
+                        let a = arena.tuple(vec![Scalar::Int(0), x]).unwrap();
+                        let b = arena.tuple(vec![Scalar::Int(0), y]).unwrap();
+                        let left = arena.set(vec![a]).unwrap();
+                        let right = arena.set(vec![b]).unwrap();
+                        arena.set(vec![a, b]).unwrap();
+                        rows.push([a, left, right]);
+                    }
+                    let inputs = rows.iter().copied().cycle().take(1024).collect::<Vec<_>>();
+                    (arena, inputs)
+                };
+                group.bench_function(
+                    BenchmarkId::new(format!("{name}-serial"), distinct),
+                    |bencher| {
+                        bencher.iter_batched(
+                            inputs,
+                            |(mut arena, rows)| {
+                                for row in black_box(&rows) {
+                                    let value =
+                                        check.eval(EvalContext::new(row, &[]), &mut arena).unwrap();
+                                    assert_eq!(value, Scalar::Bool(true));
+                                }
+                                black_box(arena.work);
+                                (arena, rows)
+                            },
+                            BatchSize::PerIteration,
+                        );
+                    },
+                );
+                let (arena, inputs) = inputs();
+                group.bench_function(
+                    BenchmarkId::new(format!("{name}-fork"), distinct),
+                    |bencher| {
+                        bencher.iter(|| {
+                            let budget = crate::safety_work::WorkBudget::new(10_000_000, 2);
+                            let mut worker = arena.fork(&budget, 0);
+                            for row in black_box(&inputs) {
+                                let value =
+                                    check.eval(EvalContext::new(row, &[]), &mut worker).unwrap();
+                                assert_eq!(value, Scalar::Bool(true));
+                            }
+                            black_box(worker.work)
+                        });
+                    },
+                );
+            }
+        }
+        group.finish();
         let mut group = criterion.benchmark_group("membership");
         group.throughput(Throughput::Elements(4096));
         for name in ["function-cube", "parallel-channels"] {
