@@ -689,7 +689,7 @@ model Requests {
 
 `WaitsUntilServed` の反例は `request, drop` の2手、`ServedWithoutFairness` の反例は待ちのまま足踏みする lasso。
 
-答えるのは explicit だけで、参照評価器・SAT・rprob は `unsupported` と答える。explicit は、その問いの TLA+ にだけ、前件が成り立ってから終わりの条件がまだ来ていない引数の組を記録する変数を足して検査する。公平性はモデルの状態だけを見るので、この変数だけが変わる手は操作が起きたと数えない。`deadlock 名前 unless { … }` の `unless` はこれまでどおり。[試験](../idealis-check/tests/until.rs)
+explicit と rprob が答え、SAT は `unless` と公平性のない `until` にだけ `steps` までの範囲で答える。参照評価器は対応外。`until` の安全性の側の違反は、explicit が lasso、rprob と SAT が有限の経路で返す。explicit は、その問いの TLA+ にだけ、前件が成り立ってから終わりの条件がまだ来ていない引数の組を記録する変数を足して検査する。公平性はモデルの状態だけを見るので、この変数だけが変わる手は操作が起きたと数えない。`deadlock 名前 unless { … }` の `unless` はこれまでどおり。[試験](../idealis-check/tests/until.rs)
 
 ## 同じ部品を二度つなぐ
 

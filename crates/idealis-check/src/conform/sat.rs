@@ -21,52 +21,10 @@ pub fn sat_trace(
     question: &Question,
     instance: &ralloy::Instance,
 ) -> Result<(usize, Value), String> {
-    let atoms = atom_data(model, instance)?;
-    let decode = |fields: &BTreeMap<String, Vec<Vec<String>>>, relation: &str| {
-        fields
-            .get(&format!("r_{relation}"))
-            .into_iter()
-            .flatten()
-            .map(|row| {
-                // The first atom is World's, the owner of every field.
-                row.iter()
-                    .skip(1)
-                    .map(|atom| {
-                        atoms
-                            .get(atom)
-                            .cloned()
-                            // An Alloy integer is its decimal text (#322).
-                            .or_else(|| atom.parse().ok().map(Data::Int))
-                            .ok_or_else(|| format!("unknown Alloy atom {atom}"))
-                    })
-                    .collect::<Result<Vec<_>, _>>()
-            })
-            .collect::<Result<BTreeSet<_>, _>>()
-    };
-    let states = instance
-        .trace
-        .iter()
-        .map(|fields| {
-            model
-                .vars()
-                .map(|var| Ok((var.name.clone(), decode(fields, &var.name)?)))
-                .collect::<Result<State, String>>()
-        })
-        .collect::<Result<Vec<_>, _>>()?;
+    let (states, statics) = decode_instance(model, instance)?;
     let Some(first) = states.first() else {
         return Err("the instance has no state".into());
     };
-    let statics = model
-        .relations
-        .iter()
-        .filter(|relation| !relation.var)
-        .map(|relation| {
-            Ok((
-                relation.name.clone(),
-                decode(&instance.fields, &relation.name)?,
-            ))
-        })
-        .collect::<Result<State, String>>()?;
 
     // Only the question is checked, and a goal is checked as the invariant
     // its negation is, as the witness verifier does.
@@ -281,4 +239,172 @@ fn atom_data(
         }
     }
     Ok(atoms)
+}
+
+/// The var relations of each state of the instance's trace, and the static
+/// relations, in the model's atoms.
+fn decode_instance(
+    model: &idealis_model::Model,
+    instance: &ralloy::Instance,
+) -> Result<(Vec<State>, State), String> {
+    let atoms = atom_data(model, instance)?;
+    let decode = |fields: &BTreeMap<String, Vec<Vec<String>>>, relation: &str| {
+        fields
+            .get(&format!("r_{relation}"))
+            .into_iter()
+            .flatten()
+            .map(|row| {
+                // The first atom is World's, the owner of every field.
+                row.iter()
+                    .skip(1)
+                    .map(|atom| {
+                        atoms
+                            .get(atom)
+                            .cloned()
+                            // An Alloy integer is its decimal text (#322).
+                            .or_else(|| atom.parse().ok().map(Data::Int))
+                            .ok_or_else(|| format!("unknown Alloy atom {atom}"))
+                    })
+                    .collect::<Result<Vec<_>, _>>()
+            })
+            .collect::<Result<BTreeSet<_>, _>>()
+    };
+    let states = instance
+        .trace
+        .iter()
+        .map(|fields| {
+            model
+                .vars()
+                .map(|var| Ok((var.name.clone(), decode(fields, &var.name)?)))
+                .collect::<Result<State, String>>()
+        })
+        .collect::<Result<Vec<_>, _>>()?;
+    let statics = model
+        .relations
+        .iter()
+        .filter(|relation| !relation.var)
+        .map(|relation| {
+            Ok((
+                relation.name.clone(),
+                decode(&instance.fields, &relation.name)?,
+            ))
+        })
+        .collect::<Result<State, String>>()?;
+    Ok((states, statics))
+}
+
+/// The counterexample of an `until` or `unless` in an Alloy instance
+/// (#323), checked by the reference semantics: a finite path to the first
+/// state where a wait has not ended and the second condition is false, or
+/// else the whole lasso, closed by the step from the last state back to
+/// the instance's loop. The depth is the finite path's.
+pub fn sat_lasso(
+    model: &idealis_model::Model,
+    question: &Question,
+    instance: &ralloy::Instance,
+    work: u64,
+) -> Result<(Option<usize>, Value), String> {
+    let check = model
+        .temporal
+        .iter()
+        .find(|check| check.name == question.name)
+        .ok_or_else(|| format!("no temporal property named {}", question.name))?;
+    let until = check
+        .until
+        .as_ref()
+        .ok_or("SAT checks only until and unless")?;
+    let (states, statics) = decode_instance(model, instance)?;
+    let Some(first) = states.first() else {
+        return Err("the instance has no state".into());
+    };
+    let runtime = Runtime::new(model);
+    let listed = |state: &State, relation: &idealis_model::Relation| {
+        state
+            .get(&relation.name)
+            .map(|tuples| tuples.iter().cloned().collect())
+    };
+    let config = runtime
+        .read_configuration(|relation| listed(&statics, relation))
+        .ok_or("the instance's static relations do not satisfy the model's facts")?;
+    let initial = runtime
+        .read_initial(&config, |relation| listed(first, relation))
+        .ok_or("the instance's first state does not satisfy init")?;
+    let values = |state: &Snapshot| -> State {
+        runtime
+            .state_data(state)
+            .into_iter()
+            .map(|(name, tuples)| (name, tuples.into_iter().collect()))
+            .collect()
+    };
+    let candidates = candidates(model);
+
+    // The instance's states in visiting order: on a lasso, twice round the
+    // loop, so a wait that starts late in the loop reaches its states again.
+    let mut order: Vec<usize> = (0..states.len()).collect();
+    if let Some(back) = instance.back {
+        order.extend(back..states.len());
+    }
+    let mut snapshots = vec![initial.clone()];
+    let mut commands = Vec::new();
+    for pair in order.windows(2) {
+        let state = snapshots.last().expect("initial state").clone();
+        let wanted = &states[pair[1]];
+        if values(&state) == *wanted {
+            commands.push(Value::Null);
+            snapshots.push(state);
+            continue;
+        }
+        let step = candidates.iter().find_map(|(action, args)| {
+            let bound = runtime.read_command(action, |param, _| {
+                args.iter()
+                    .find(|(name, _)| name == param)
+                    .map(|(_, value)| value.clone())
+            })?;
+            match runtime.execute(&config, &state, &bound) {
+                Some(Next::State(after)) if values(&after) == *wanted => {
+                    Some((command(model, action, args), after))
+                }
+                _ => None,
+            }
+        });
+        let Some((step, after)) = step else {
+            return Err(format!(
+                "step {}: no behavior of the model leads from the instance's state {} to its state {}",
+                commands.len() + 1,
+                pair[0],
+                pair[1]
+            ));
+        };
+        commands.push(step);
+        snapshots.push(after);
+    }
+    if let Some(message) = runtime.evaluation_error() {
+        return Err(format!("the instance's path fails to evaluate: {message}"));
+    }
+    let path: Vec<&Snapshot> = snapshots.iter().collect();
+    let mut budget = work;
+    let broken = runtime
+        .until_violation(&config, &path, check, until, &mut budget)
+        .map_err(|error| format!("{error:?}"))?;
+    let (end, loop_start) = match (broken, instance.back) {
+        (Some(index), _) => (index, None),
+        // The lasso: each state once, and the step back into the loop.
+        (None, Some(back)) if until.strong => (states.len(), Some(back)),
+        _ => return Err(format!("the instance does not violate {}", question.name)),
+    };
+    let mut witness = serde_json::json!({
+        "config": relations(model, runtime.configuration_data(&config)),
+        "initial": relations(model, runtime.state_data(&initial)),
+        "commands": commands[..end],
+        "finalState": relations(model, runtime.state_data(&snapshots[end])),
+    });
+    if let Some(start) = loop_start {
+        witness["loopStart"] = serde_json::json!(start);
+    }
+    let concrete = serde_json::from_value(witness.clone()).map_err(|error| error.to_string())?;
+    match super::validation::verify_lasso(model, question, &concrete, loop_start, work) {
+        Ok(()) | Err(idealis_model::reference::LassoError::Unverified(_)) => {}
+        Err(idealis_model::reference::LassoError::Invalid(reason)) => return Err(reason),
+    }
+    Ok((loop_start.is_none().then_some(end), witness))
 }

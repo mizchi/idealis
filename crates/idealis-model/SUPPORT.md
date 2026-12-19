@@ -80,6 +80,7 @@
 - [x] `weak serve(*)` と `strong serve(*)` は操作の各引数の組に公平性を課す。引数を書かない `weak serve` と `strong serve` は操作全体に適用する。rtlc と TLC で照合した。[ロックの公平性](../../examples/model-patterns/worker-fairness/competitive.ideal)。
 - [x] `eventually always` を TLA+ の `<>[]P` に、`weak (a | b)` と `strong (a | b)` を `WF_vars(A \/ B)`・`SF_vars(A \/ B)` に写す。グループの中の `(*)` は構文エラー。生成した TLA+ と手書きの同等の仕様を TLC 1.8.0 で照合した。[回帰試験](../idealis-check/tests/persistence_and_groups.rs) · [判断と TLC の判定](grammar-decisions.md)
 - [x] `unless 名前 { 前件 } { 続く条件 } { 終わりの条件 }` を `[] (前件 => (続く条件 W 終わりの条件))`、`until` を `[] (前件 => (続く条件 U 終わりの条件))` として TLA+ に写す（#323）。その問いの TLA+ にだけ監視の変数を足し、各操作と足踏みの手が手の前の状態から更新する。`unless` は不変条件、`until` はその安全性と `leads_to` の形の連言。公平性の添字はモデルの変数だけ、`[][Next]_` の添字は監視を含む。`deadlock … unless { … }` の `unless` は従来どおり。[判断の記録](grammar-decisions.md#条件が続く間を書く-unless-と-until323) · [回帰試験](../idealis-check/tests/until.rs)
+- [x] `unless` と `until` を Alloy に写す（#323）。`always { 前件 implies ((valid implies 続く条件) until 終わりの条件) }` を引数ごとの `all` で囲み、`unless` には `or always (valid implies 続く条件)` を足す。公平性は書けないので、`until` は公平性が空のときだけ命令を出し、`alloy_temporal_supports` が理由を返す。[判断の記録](grammar-decisions.md#条件が続く間を書く-unless-と-until323) · [回帰試験](../idealis-check/tests/until.rs)
 - [x] 参照評価器は再生した循環経路の閉路・進行性・公平性を調べる。外部の `eventually` と `leads_to` の反例を検査し、予算切れを区別する。[外部検査器の回帰試験](../idealis-check/tests/external_checker.rs)
 
 - [x] `transition` は実行可能な各操作の前後を比較する。式の `before` と `after`、対照のプライムを型検査し、参照評価器と TLA+ で検査する。[出荷の例](../../fixtures/rcheck/structured/shipped-transition.model)。

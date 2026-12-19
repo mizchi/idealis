@@ -1,6 +1,6 @@
 //! Truth on a concrete, replayed ultimately periodic behavior.
 use super::{Atom, Next, Runtime, Scene, Snapshot, bindings};
-use idealis_syntax::{Action, Fairness, FairnessKind, Formula};
+use idealis_syntax::{Action, Fairness, FairnessKind, Formula, TemporalCheck, Until};
 use std::collections::BTreeMap;
 
 #[derive(Debug)]
@@ -19,15 +19,48 @@ fn charge(work: &mut u64) -> Result<(), LassoError> {
 }
 
 impl Runtime<'_> {
-    /// Check a replayed lasso, including the repeated closing state at the end.
+    /// Check a replayed lasso, including the repeated closing state at the
+    /// end. Without `loop_start` the states are a finite path, which only
+    /// the safety part of `until` and `unless` can break (#323).
     pub fn verify_temporal_lasso(
         &self,
         configuration: &Snapshot,
         states: &[Snapshot],
-        loop_start: usize,
+        loop_start: Option<usize>,
         name: &str,
         mut work: u64,
     ) -> Result<(), LassoError> {
+        let check = self
+            .model
+            .temporal
+            .iter()
+            .find(|check| check.name == name)
+            .ok_or_else(|| LassoError::Invalid(format!("no temporal property named {name}")))?;
+        if let Some(until) = &check.until {
+            // On a lasso the path goes round the loop twice, so a wait that
+            // starts late in the loop reaches its earlier states again.
+            let path: Vec<&Snapshot> = match loop_start {
+                Some(start) if start < states.len() => states
+                    .iter()
+                    .chain(states.get(start + 1..).into_iter().flatten())
+                    .collect(),
+                _ => states.iter().collect(),
+            };
+            if self
+                .until_violation(configuration, &path, check, until, &mut work)?
+                .is_some()
+            {
+                return Ok(());
+            }
+            if loop_start.is_none() || !until.strong {
+                return Err(LassoError::Invalid(format!("path does not violate {name}")));
+            }
+        }
+        let Some(loop_start) = loop_start else {
+            return Err(LassoError::Invalid(
+                "temporal witness requires loopStart".into(),
+            ));
+        };
         let Some(cycle) = states.get(loop_start..).filter(|cycle| cycle.len() >= 2) else {
             return Err(LassoError::Invalid(
                 "loopStart must name a state before the closing edge".into(),
@@ -38,12 +71,6 @@ impl Runtime<'_> {
                 "last replayed step does not close the loop".into(),
             ));
         }
-        let check = self
-            .model
-            .temporal
-            .iter()
-            .find(|check| check.name == name)
-            .ok_or_else(|| LassoError::Invalid(format!("no temporal property named {name}")))?;
         for fairness in check.fairness.as_ref().unwrap_or(&self.model.fairness) {
             let actions: Vec<&Action> = fairness
                 .actions
@@ -145,6 +172,54 @@ impl Runtime<'_> {
         Err(LassoError::Invalid(format!(
             "lasso does not violate {name}"
         )))
+    }
+
+    /// The first state of `path` where a wait of `until` or `unless` has
+    /// not ended and its second condition is false (#323), for some
+    /// argument tuple. A wait starts in a state where the trigger holds and
+    /// ends in one where the third condition holds.
+    pub fn until_violation(
+        &self,
+        configuration: &Snapshot,
+        path: &[&Snapshot],
+        check: &TemporalCheck,
+        until: &Until,
+        work: &mut u64,
+    ) -> Result<Option<usize>, LassoError> {
+        let trigger = check
+            .trigger
+            .as_ref()
+            .expect("until and unless have a trigger");
+        self.check_groundings(&check.params)?;
+        let mut first: Option<usize> = None;
+        for bound in bindings(&self.universe, &check.params) {
+            let mut holds = |state: &Snapshot, formula: &Formula| {
+                charge(work)?;
+                let relations = self.relations(&configuration.0, &state.0);
+                let holds = self.universe.formula(
+                    formula,
+                    &Scene {
+                        relations: &relations,
+                        after: None,
+                        bound: &bound,
+                    },
+                );
+                self.evaluated()?;
+                Ok::<_, LassoError>(holds)
+            };
+            let mut waiting = false;
+            for (index, state) in path.iter().enumerate() {
+                if first.is_some_and(|first| first <= index) {
+                    break;
+                }
+                waiting = (waiting || holds(state, trigger)?) && !holds(state, &check.formula)?;
+                if waiting && !holds(state, &until.hold)? {
+                    first = Some(index);
+                    break;
+                }
+            }
+        }
+        Ok(first)
     }
 
     /// A formula on the lasso failed to evaluate (#320): the lasso shows

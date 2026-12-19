@@ -157,7 +157,11 @@ pub(crate) fn rprob_temporal_answer(
                     })
                     .collect(),
             );
-            trace["loopStart"] = json!(result.loop_start);
+            match result.loop_start {
+                Some(start) => trace["loopStart"] = json!(start),
+                // The finite counterexample of `until` or `unless` (#323).
+                None => answer.depth = trace["commands"].as_array().map(Vec::len),
+            }
             let concrete =
                 serde_json::from_value(trace.clone()).map_err(|error| error.to_string())?;
             match super::validation::verify_lasso(

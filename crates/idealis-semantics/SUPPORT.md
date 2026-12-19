@@ -3,6 +3,7 @@
 - [x] 有限の設定・初期状態・有効な操作を探索し、状態と遷移の性質を判定する。空、予算切れ、スコープ逸脱、宣言違反を区別する。[参照評価器](src/reference.rs) · [単独利用の試験](tests/replay.rs)
 - [x] `analyze_actions_within` は初期状態から `steps` 回までの遷移の経路だけを探す。上限の外の状態は展開せず、判定は上限の内側についてだけ述べる（#246、#284）。[遷移の数の試験](../idealis-check/tests/sat_steps.rs) · [回帰試験](../idealis-check/tests/depth_bound.rs)
 - [x] `deadlock` の性質は、状態の操作をすべて調べた後、どの操作もある引数でガードが成り立たず `unless` が偽なら違反にする。範囲外・宣言違反・同じ状態を返す操作も有効に数える。`steps` の上限の探索では最後の段の操作を調べないので、違反がなければ `unknown`。`deadlock_witness_with_mode` は `--unless` の式を `unless` とする性質を足して同じ探索で答える。`Runtime::violated_deadlock` は外部の反例の最後の状態を確かめる（#272）。[回帰試験](../idealis-check/tests/deadlock.rs)
+- [x] `verify_temporal_lasso` は `loopStart` のない有限の経路を `until` と `unless` の安全性の違反としてだけ受け付ける。`until_violation` は経路の上で引数の組ごとに待ちを開閉し、続く条件が偽になる最初の位置を返す。lasso ではループを2周した経路を調べ、なければ `until` の `leads_to` の違反を調べる（#323）。[回帰試験](../idealis-check/tests/until.rs)
 - [x] 二項関係に対する `all x: S | x.r = e`（`e` は閉じた式）を `r = S -> e` と同じ初期値の固定として扱い、候補を列挙しない。1 回の評価で調べる条件が 2^24 を超える量化のモデルは、探索せずに対応外と答える（0165）。[初期値](src/initial.rs) · [回帰試験](../idealis-check/tests/int_scope.rs)
 - [x] `config` の固定（`rel = 値`、メンバーごとの固定を集めた `rel = M1 -> v1 + …`）を初期値の固定として束縛し、候補を列挙しない（0166）。[構成の試験](tests/configs.rs)
 - [x] 固定済みの関係を参照する固定（`init { target = base }` で `base` を固定済み）は、参照を値で置き換えた閉じた式として固定し、候補を列挙しない（#244）。[初期値](src/initial.rs) · [回帰試験](../idealis-model/tests/pinned_constants.rs)

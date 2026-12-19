@@ -9,31 +9,71 @@ fn check(model: &idealis_model::Model, name: &str) -> Report {
     idealis_check::check(model, name, &Selection::All, Budget::default()).unwrap()
 }
 
-/// The explicit checker answers `expected`; the others say why they do not.
+/// Every checker that answers gives `expected`. SAT answers when the
+/// question reads no fairness: `unless`, or `until` with none.
 fn assert_answer(model: &idealis_model::Model, name: &str, expected: Verdict) {
     let report = check(model, name);
-    let checkers: Vec<_> = report.answers.iter().map(|a| a.checker).collect();
-    assert_eq!(checkers, ["explicit"], "{name}: {report:?}");
-    let answer = &report.answers[0];
-    assert_eq!(answer.coverage, Coverage::Complete, "{name}");
-    assert_eq!(answer.verdict, expected, "{name}: {:?}", answer.detail);
-    // Only the counterexample of `unless`, a finite path, has a depth.
-    let weak = model
+    let question = model
         .temporal
         .iter()
-        .any(|check| check.name == name && check.until.as_ref().is_some_and(|until| !until.strong));
-    assert_eq!(
-        answer.depth.is_some(),
-        weak && expected == Verdict::Violated,
-        "{name}: {:?}",
-        answer.depth
-    );
-    let unsupported: Vec<_> = report.unsupported.iter().map(|u| u.checker).collect();
-    assert_eq!(
-        unsupported,
-        ["reference", "sat", "rprob"],
-        "{name}: {report:?}"
-    );
+        .find(|check| check.name == name)
+        .unwrap();
+    let weak = question.until.as_ref().is_some_and(|until| !until.strong);
+    let sat = weak
+        || question
+            .fairness
+            .as_ref()
+            .unwrap_or(&model.fairness)
+            .is_empty();
+    let checkers: Vec<_> = report.answers.iter().map(|a| a.checker).collect();
+    let mut answering = vec!["explicit"];
+    let mut unsupported = vec!["reference"];
+    if sat {
+        answering.push("sat");
+    } else {
+        unsupported.push("sat");
+    }
+    answering.push("rprob");
+    assert_eq!(checkers, answering, "{name}: {report:?}");
+    let refused: Vec<_> = report.unsupported.iter().map(|u| u.checker).collect();
+    assert_eq!(refused, unsupported, "{name}: {report:?}");
+    for answer in &report.answers {
+        let checker = answer.checker;
+        assert_eq!(
+            answer.verdict, expected,
+            "{name} {checker}: {:?}",
+            answer.detail
+        );
+        let coverage = if checker == "sat" {
+            Coverage::Bounded {
+                steps: idealis_model::alloy_steps(model),
+            }
+        } else {
+            Coverage::Complete
+        };
+        assert_eq!(answer.coverage, coverage, "{name} {checker}");
+        // A finite counterexample has a depth. `unless` has only those;
+        // the explicit checker answers `until` with a lasso, where rprob
+        // and SAT give a finite path if the safety part breaks.
+        if expected != Verdict::Violated || weak || checker == "explicit" {
+            assert_eq!(
+                answer.depth.is_some(),
+                weak && expected == Verdict::Violated,
+                "{name} {checker}: {:?}",
+                answer.depth
+            );
+        }
+    }
+    // The searches over the whole graph find a shortest finite path.
+    if weak {
+        let depths: Vec<_> = report
+            .answers
+            .iter()
+            .filter(|answer| answer.checker != "sat")
+            .map(|answer| answer.depth)
+            .collect();
+        assert_eq!(depths[0], depths[1], "{name}");
+    }
 }
 
 fn round_trip(model: &idealis_model::Model) -> idealis_model::Model {
@@ -265,4 +305,114 @@ model Root {
     assert_eq!(report[0]["question"], "q_WaitsUntilServed", "{report}");
     assert_eq!(report[0]["answers"][0]["verdict"], "violated", "{report}");
     assert_eq!(report[0]["answers"][0]["depth"], 2, "{report}");
+}
+
+#[test]
+fn rprob_and_sat_give_counterexamples_the_semantics_replay() {
+    let model = idealis_model::parse(QUEUE).unwrap();
+    let lasso = |name: &str, checker: &str| {
+        let report = check(&model, name);
+        let answer = report
+            .answers
+            .iter()
+            .find(|answer| answer.checker == checker)
+            .unwrap_or_else(|| panic!("{name} {checker}: {report:?}"));
+        answer.lasso.clone().unwrap()
+    };
+    let kinds = |trace: &serde_json::Value| -> Vec<serde_json::Value> {
+        trace["commands"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|command| command["kind"].clone())
+            .collect()
+    };
+    let trace = lasso("WaitsUntilServed", "rprob");
+    assert_eq!(kinds(&trace), ["request", "drop"], "{trace}");
+    assert!(trace.get("loopStart").is_none(), "{trace}");
+    // SAT finds some path within its bound; each waits and then drops.
+    let trace = lasso("WaitsUntilServed", "sat");
+    assert_eq!(kinds(&trace).last().unwrap(), "drop", "{trace}");
+    assert_eq!(trace["finalState"]["phase"], "Dropped", "{trace}");
+    assert!(trace.get("loopStart").is_none(), "{trace}");
+    // The response never comes: both end in a loop that stays Waiting.
+    for checker in ["rprob", "sat"] {
+        let trace = lasso("EndsWithoutFairness", checker);
+        assert!(trace["loopStart"].is_number(), "{checker}: {trace}");
+        assert_eq!(
+            trace["finalState"]["phase"], "Waiting",
+            "{checker}: {trace}"
+        );
+    }
+    // rprob gives the safety part of `until` a finite path.
+    let trace = lasso("ServedAndWaiting", "rprob");
+    assert_eq!(kinds(&trace), ["request", "drop"], "{trace}");
+}
+
+#[test]
+fn an_external_counterexample_of_unless_needs_no_loop() {
+    let source = QUEUE.replace(
+        "  // drop leaves Waiting",
+        "  leads_to Responds with {} { phase = Waiting } { phase = Served }\n  // drop leaves Waiting",
+    );
+    let root = std::env::temp_dir().join(format!("idealis-until-external-{}", std::process::id()));
+    std::fs::create_dir_all(&root).unwrap();
+    let model = root.join("queue.ideal");
+    std::fs::write(&model, source).unwrap();
+    let (request, reply) = (root.join("request.json"), root.join("reply.json"));
+    let run = |args: &[&std::ffi::OsStr]| {
+        std::process::Command::new(env!("CARGO_BIN_EXE_idealis-check"))
+            .args(args)
+            .output()
+            .unwrap()
+    };
+    let verify = |name: &str, witness: serde_json::Value| {
+        let output = run(&["checker-request".as_ref(), model.as_os_str(), name.as_ref()]);
+        assert_eq!(output.status.code(), Some(0), "{output:?}");
+        std::fs::write(&request, &output.stdout).unwrap();
+        let header: serde_json::Value = serde_json::from_slice(&output.stdout).unwrap();
+        let body = serde_json::json!({
+            "version": 1, "requestId": header["requestId"], "verdict": "violated",
+            "coverage": {"kind": "complete"}, "witness": witness,
+        });
+        std::fs::write(&reply, body.to_string()).unwrap();
+        let output = run(&[
+            "checker-verify".as_ref(),
+            request.as_os_str(),
+            reply.as_os_str(),
+        ]);
+        let report = String::from_utf8_lossy(&output.stdout).into_owned();
+        let error = String::from_utf8_lossy(&output.stderr).into_owned();
+        (output.status.code(), report, error)
+    };
+    let dropped = serde_json::json!({
+        "config": {}, "initial": {"phase": "Idle"},
+        "commands": [{"kind": "request"}, {"kind": "drop"}],
+        "finalState": {"phase": "Dropped"},
+    });
+    let (status, report, _) = verify("WaitsUntilServed", dropped.clone());
+    assert_eq!(status, Some(0), "{report}");
+    let report: serde_json::Value = serde_json::from_str(&report).unwrap();
+    assert_eq!(report["status"], "verified", "{report}");
+    assert_eq!(report["depth"], 2, "{report}");
+    // The same path where the wait ends as it may.
+    let (status, _, error) = verify("WaitsUntilDone", dropped.clone());
+    assert_eq!(status, Some(2), "{error}");
+    assert!(error.contains("does not violate"), "{error}");
+    // Other temporal properties still need a loop.
+    let (status, _, error) = verify("Responds", dropped);
+    assert_eq!(status, Some(2), "{error}");
+    assert!(error.contains("requires loopStart"), "{error}");
+    // A run that stays Waiting breaks `until` only without fairness.
+    let waiting = serde_json::json!({
+        "config": {}, "initial": {"phase": "Idle"},
+        "commands": [{"kind": "request"}, null], "loopStart": 1,
+        "finalState": {"phase": "Waiting"},
+    });
+    let (status, _, error) = verify("EndsWithoutFairness", waiting.clone());
+    assert_eq!(status, Some(0), "{error}");
+    let (status, _, error) = verify("EndsWithFairness", waiting);
+    assert_eq!(status, Some(2), "{error}");
+    assert!(error.contains("fairness"), "{error}");
+    std::fs::remove_dir_all(root).unwrap();
 }

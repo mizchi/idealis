@@ -510,10 +510,10 @@ pub(super) fn verify_lasso(
     model: &Model,
     question: &crate::Question,
     witness: &super::external::Witness,
-    loop_start: usize,
+    loop_start: Option<usize>,
     work: u64,
 ) -> Result<(), LassoError> {
-    if loop_start >= witness.commands.len() {
+    if loop_start.is_some_and(|start| start >= witness.commands.len()) {
         return Err(LassoError::Invalid(
             "loopStart must name a state before the closing edge".into(),
         ));

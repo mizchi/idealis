@@ -463,6 +463,41 @@ pub fn to_alloy(model: &Model) -> String {
             scope.join(", ")
         ));
     }
+    // `until` and `unless` (#323), each tuple of arguments on its own. A
+    // state that breaks a declaration stutters for ever after, and no
+    // property judges it, as `UntilSafe` in the TLA+ lowering.
+    for check in model.temporal.iter().filter(|check| {
+        model.skipped(&check.name).is_none() && alloy_temporal_supports(model, check).is_ok()
+    }) {
+        let until = check.until.as_ref().expect("supported until");
+        let mut inner = empty.clone();
+        for (param, _) in &check.params {
+            inner.names.insert(param.clone(), format!("v_{param}"));
+        }
+        let trigger = check.trigger.as_ref().expect("until has a trigger");
+        let trigger = alloy_formula(model, trigger, &inner);
+        let hold = alloy_formula(model, &until.hold, &inner);
+        let hold = match &valid {
+            None => hold,
+            Some(valid) => format!("({valid} implies {hold})"),
+        };
+        let end = alloy_formula(model, &check.formula, &inner);
+        let lasts = if until.strong {
+            format!("({hold} until {end})")
+        } else {
+            format!("(({hold} until {end}) or (always {hold}))")
+        };
+        let mut formula = format!("always {{ ({trigger} implies {lasts}) }}");
+        for (param, sort) in check.params.iter().rev() {
+            let domain = alloy_scope_set(model, sort).unwrap_or_else(|| format!("s_{sort}"));
+            formula = format!("(all v_{param}: {domain} | {formula})");
+        }
+        out.push_str(&format!(
+            "{}: check {{ {formula} }} for {}\n",
+            alloy_label(&check.name),
+            scope.join(", ")
+        ));
+    }
     // Within the scope, as the TLA+ lowering's `InScope => TypeOK`.
     let declarations = match (&declared, &in_scope) {
         (Some(declared), Some(in_scope)) => format!("({in_scope} implies {declared})"),
@@ -909,6 +944,27 @@ fn alloy_unlowered_integers(model: &Model) -> Option<&'static str> {
                 .chain(&model.derivations)
                 .find_map(|(_, value)| expression(value))
         })
+}
+
+/// Whether the Alloy lowering emits a command for a temporal property:
+/// `unless`, or `until` under no fairness (#323). An Alloy trace may
+/// stutter forever, as a behavior without fairness may; the lowering has
+/// no enabledness to state weak or strong fairness with.
+pub fn alloy_temporal_supports(model: &Model, check: &TemporalCheck) -> Result<(), String> {
+    match &check.until {
+        None => Err("the SAT lowering compiles only until and unless temporal properties".into()),
+        Some(until)
+            if until.strong
+                && !check
+                    .fairness
+                    .as_ref()
+                    .unwrap_or(&model.fairness)
+                    .is_empty() =>
+        {
+            Err("the SAT lowering does not compile fairness".into())
+        }
+        Some(_) => alloy_supports(model),
+    }
 }
 
 /// Whether the Alloy lowering can also emit the model's transition checks.
