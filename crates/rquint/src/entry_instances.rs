@@ -8,7 +8,34 @@ pub(super) struct Literal<'ir>(&'ir Value);
 
 impl Literal<'_> {
     pub(super) fn expression(self, occurrence: Id) -> Value {
-        json!({"id": occurrence, "kind": self.0["kind"], "value": self.0["value"]})
+        let mut literal = self.0.clone();
+        literal["id"] = json!(occurrence);
+        literal
+    }
+}
+
+fn scalar_literal(value: &Value) -> Result<&str> {
+    if value.as_object().is_none_or(|fields| fields.len() != 3) {
+        return unsupported("instance override must be a closed literal");
+    }
+    match string(value, "kind")? {
+        "int" if is_integer(&value["value"]) => Ok("int"),
+        "bool" if value["value"].is_boolean() => Ok("bool"),
+        "str" if value["value"].is_string() => {
+            string_literal::encode(string(value, "value")?, "instance string override")?;
+            Ok("str")
+        }
+        _ => unsupported("instance override must be a closed literal"),
+    }
+}
+
+fn scalar_type(annotation: &Value) -> Result<&str> {
+    id(annotation)?;
+    match string(annotation, "kind")? {
+        kind @ ("int" | "str" | "bool") if annotation.as_object().is_some_and(|t| t.len() == 2) => {
+            Ok(kind)
+        }
+        _ => unsupported("instance override type mismatch"),
     }
 }
 
@@ -103,21 +130,6 @@ impl<'ir> Instance<'ir> {
             if !override_names.insert(spelling) {
                 return unsupported(format!("duplicate instance override {spelling}"));
             }
-            let literal_kind = match string(expression, "kind")? {
-                "int" if is_integer(&expression["value"]) => "int",
-                "bool" if expression["value"].is_boolean() => "bool",
-                "str" if expression["value"].is_string() => "str",
-                _ => return unsupported("instance override must be a closed literal"),
-            };
-            if expression
-                .as_object()
-                .is_none_or(|object| object.len() != 3)
-            {
-                return unsupported("instance override must be a closed literal");
-            }
-            if literal_kind == "str" {
-                string_literal::encode(string(expression, "value")?, "instance string override")?;
-            }
             if !occurrences.insert(key)
                 || !occurrences.insert(occurrence)
                 || instance.members.contains_key(&key)
@@ -134,14 +146,34 @@ impl<'ir> Instance<'ir> {
                 return Err(inconsistent(spelling));
             }
             let annotation = &member["typeAnnotation"];
-            if annotation["kind"] != literal_kind
-                || annotation
-                    .as_object()
-                    .is_none_or(|object| object.len() != 2)
-            {
+            if expression["kind"] == "app" && expression["opcode"] == "Set" {
+                if expression.as_object().is_none_or(|obj| obj.len() != 4) {
+                    return unsupported("instance override must be a closed literal");
+                }
+                if annotation["kind"] != "set"
+                    || annotation.as_object().is_none_or(|obj| obj.len() != 3)
+                {
+                    return unsupported(format!("instance override type mismatch for {spelling}"));
+                }
+                id(annotation)?;
+                let element = scalar_type(&annotation["elem"])?;
+                for arg in array(expression, "args")? {
+                    let node = id(arg)?;
+                    if !occurrences.insert(node)
+                        || instance.members.contains_key(&node)
+                        || table.contains_key(&node.to_string())
+                    {
+                        return Err(Error("inconsistent instance override ids".into()));
+                    }
+                    if scalar_literal(arg)? != element {
+                        return unsupported(format!(
+                            "instance override type mismatch for {spelling}"
+                        ));
+                    }
+                }
+            } else if scalar_literal(expression)? != scalar_type(annotation)? {
                 return unsupported(format!("instance override type mismatch for {spelling}"));
             }
-            id(annotation)?;
             instance.literals.insert(id(member)?, Literal(expression));
         }
         if instance.literals.len() != const_count {

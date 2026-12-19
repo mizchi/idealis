@@ -62,6 +62,7 @@ struct Declaration<'ir> {
 enum ImportMode<'ir> {
     Qualified(&'ir str),
     Instance(&'ir str),
+    Named(&'ir str),
     Wildcard,
 }
 
@@ -76,15 +77,20 @@ struct Import<'ir> {
 impl<'ir> Import<'ir> {
     fn read(value: &'ir Value) -> Result<Self> {
         if value["kind"] != "import" || value.get("overrides").is_some() {
-            return unsupported("an import other than a direct qualified or wildcard import");
+            return unsupported(
+                "an import other than a direct qualified, named or wildcard import",
+            );
         }
         let module = name(value, "protoName")?;
         let qualified_name = value.get("qualifiedName").map(checked_name).transpose()?;
         let mode = match value.get("defName") {
             None => ImportMode::Qualified(qualified_name.unwrap_or(module)),
             Some(def) if def == "*" && qualified_name.is_none() => ImportMode::Wildcard,
+            Some(def) if qualified_name.is_none() => ImportMode::Named(checked_name(def)?),
             Some(_) => {
-                return unsupported("an import other than a direct qualified or wildcard import");
+                return unsupported(
+                    "an import other than a direct qualified, named or wildcard import",
+                );
             }
         };
         Ok(Self {
@@ -412,11 +418,7 @@ impl<'ir> Linker<'ir> {
             .collect();
         for &edge in &headers.imports {
             let source = &self.headers[&edge.source];
-            for (&name, &id) in &source.by_name {
-                let spelling = match edge.declaration.mode {
-                    ImportMode::Qualified(alias) => format!("{alias}::{name}"),
-                    ImportMode::Wildcard | ImportMode::Instance(_) => name.to_owned(),
-                };
+            let mut publish = |spelling: String, id: Id| -> Result<()> {
                 if let Some(previous) = visible.get(&spelling)
                     && (previous.id != id
                         || !previous.import.is_some_and(|prior| {
@@ -433,6 +435,25 @@ impl<'ir> Linker<'ir> {
                         import: Some(edge),
                     },
                 );
+                Ok(())
+            };
+            if let ImportMode::Named(selected) = edge.declaration.mode {
+                let Some(&id) = source.by_name.get(selected) else {
+                    return Err(Error(format!("missing import of {selected}")));
+                };
+                if !source.variables.is_empty() {
+                    return unsupported("named import from a stateful module");
+                }
+                publish(selected.to_owned(), id)?;
+                continue;
+            }
+            for (&name, &id) in &source.by_name {
+                let spelling = if let ImportMode::Qualified(alias) = edge.declaration.mode {
+                    format!("{alias}::{name}")
+                } else {
+                    name.to_owned()
+                };
+                publish(spelling, id)?;
             }
         }
         self.headers
@@ -459,7 +480,7 @@ impl<'ir> Linker<'ir> {
                 .qualified_namespaces
                 .get(&(qualification, alias, edge.source))
                 .copied(),
-            ImportMode::Wildcard => self
+            ImportMode::Wildcard | ImportMode::Named(_) => self
                 .wildcard_namespaces
                 .get(&(qualification, edge.source))
                 .copied(),
@@ -502,7 +523,7 @@ impl<'ir> Linker<'ir> {
                     .insert((scope.qualification, alias, module), child);
                 (format!("{}{alias}::", scope.prefix), child)
             }
-            ImportMode::Wildcard => {
+            ImportMode::Wildcard | ImportMode::Named(_) => {
                 self.wildcard_namespaces
                     .insert((scope.qualification, module), child);
                 (scope.prefix.clone(), scope.qualification)
@@ -1205,6 +1226,9 @@ fn import_namespaces_match(mode: ImportMode<'_>, name: &str, namespaces: Option<
     let recorded = namespaces.and_then(Value::as_array).map(Vec::as_slice);
     match mode {
         ImportMode::Instance(_) => false,
+        ImportMode::Named(selected) => {
+            selected == name && (namespaces.is_none() || recorded == Some(&[]))
+        }
         ImportMode::Wildcard => namespaces.is_none() || recorded == Some(&[]),
         ImportMode::Qualified(alias) => {
             matches!(recorded, Some([namespace]) if namespace.as_str() == Some(alias))

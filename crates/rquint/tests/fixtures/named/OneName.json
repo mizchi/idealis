@@ -1,0 +1,714 @@
+{
+  "main": "OneName",
+  "modules": [
+    {
+      "id": 28,
+      "name": "Math",
+      "declarations": [
+        {
+          "id": 2,
+          "kind": "def",
+          "name": "hiddenOnly",
+          "qualifier": "pureval",
+          "expr": { "id": 1, "kind": "bool", "value": true }
+        },
+        {
+          "id": 10,
+          "kind": "def",
+          "name": "unused",
+          "qualifier": "puredef",
+          "expr": {
+            "id": 9,
+            "kind": "lambda",
+            "params": [
+              {
+                "id": 4,
+                "name": "n",
+                "typeAnnotation": { "id": 3, "kind": "int" }
+              }
+            ],
+            "qualifier": "puredef",
+            "expr": {
+              "id": 8,
+              "kind": "app",
+              "opcode": "iadd",
+              "args": [
+                { "id": 6, "kind": "name", "name": "n" },
+                { "id": 7, "kind": "int", "value": 100 }
+              ]
+            }
+          },
+          "typeAnnotation": {
+            "kind": "oper",
+            "args": [{ "id": 3, "kind": "int" }],
+            "res": { "id": 5, "kind": "int" }
+          }
+        },
+        {
+          "id": 18,
+          "kind": "def",
+          "name": "limit",
+          "qualifier": "puredef",
+          "expr": {
+            "id": 17,
+            "kind": "lambda",
+            "params": [
+              {
+                "id": 12,
+                "name": "n",
+                "typeAnnotation": { "id": 11, "kind": "int" }
+              }
+            ],
+            "qualifier": "puredef",
+            "expr": {
+              "id": 16,
+              "kind": "app",
+              "opcode": "imod",
+              "args": [
+                { "id": 14, "kind": "name", "name": "n" },
+                { "id": 15, "kind": "int", "value": 3 }
+              ]
+            }
+          },
+          "typeAnnotation": {
+            "kind": "oper",
+            "args": [{ "id": 11, "kind": "int" }],
+            "res": { "id": 13, "kind": "int" }
+          }
+        },
+        {
+          "id": 27,
+          "kind": "def",
+          "name": "advance",
+          "qualifier": "puredef",
+          "expr": {
+            "id": 26,
+            "kind": "lambda",
+            "params": [
+              {
+                "id": 20,
+                "name": "n",
+                "typeAnnotation": { "id": 19, "kind": "int" }
+              }
+            ],
+            "qualifier": "puredef",
+            "expr": {
+              "id": 25,
+              "kind": "app",
+              "opcode": "limit",
+              "args": [
+                {
+                  "id": 24,
+                  "kind": "app",
+                  "opcode": "iadd",
+                  "args": [
+                    { "id": 22, "kind": "name", "name": "n" },
+                    { "id": 23, "kind": "int", "value": 1 }
+                  ]
+                }
+              ]
+            }
+          },
+          "typeAnnotation": {
+            "kind": "oper",
+            "args": [{ "id": 19, "kind": "int" }],
+            "res": { "id": 21, "kind": "int" }
+          }
+        }
+      ]
+    },
+    {
+      "id": 56,
+      "name": "OneName",
+      "declarations": [
+        {
+          "kind": "var",
+          "name": "x",
+          "typeAnnotation": { "id": 36, "kind": "int" },
+          "id": 37,
+          "depth": 0
+        },
+        {
+          "id": 29,
+          "kind": "import",
+          "defName": "advance",
+          "protoName": "Math"
+        },
+        {
+          "id": 35,
+          "kind": "def",
+          "name": "unused",
+          "qualifier": "puredef",
+          "expr": {
+            "id": 34,
+            "kind": "lambda",
+            "params": [
+              {
+                "id": 31,
+                "name": "n",
+                "typeAnnotation": { "id": 30, "kind": "int" }
+              }
+            ],
+            "qualifier": "puredef",
+            "expr": { "id": 33, "kind": "name", "name": "n" }
+          },
+          "typeAnnotation": {
+            "kind": "oper",
+            "args": [{ "id": 30, "kind": "int" }],
+            "res": { "id": 32, "kind": "int" }
+          }
+        },
+        {
+          "id": 41,
+          "kind": "def",
+          "name": "init",
+          "qualifier": "action",
+          "expr": {
+            "id": 40,
+            "kind": "app",
+            "opcode": "assign",
+            "args": [
+              { "id": 39, "kind": "name", "name": "x" },
+              { "id": 38, "kind": "int", "value": 0 }
+            ]
+          }
+        },
+        {
+          "id": 55,
+          "kind": "def",
+          "name": "broken",
+          "qualifier": "val",
+          "expr": {
+            "id": 54,
+            "kind": "app",
+            "opcode": "ilt",
+            "args": [
+              { "id": 52, "kind": "name", "name": "x" },
+              { "id": 53, "kind": "int", "value": 2 }
+            ]
+          }
+        },
+        {
+          "id": 46,
+          "kind": "def",
+          "name": "step",
+          "qualifier": "action",
+          "expr": {
+            "id": 45,
+            "kind": "app",
+            "opcode": "assign",
+            "args": [
+              { "id": 44, "kind": "name", "name": "x" },
+              {
+                "id": 43,
+                "kind": "app",
+                "opcode": "advance",
+                "args": [{ "id": 42, "kind": "name", "name": "x" }]
+              }
+            ]
+          }
+        },
+        {
+          "id": 51,
+          "kind": "def",
+          "name": "safe",
+          "qualifier": "val",
+          "expr": {
+            "id": 50,
+            "kind": "app",
+            "opcode": "ilt",
+            "args": [
+              {
+                "id": 48,
+                "kind": "app",
+                "opcode": "unused",
+                "args": [{ "id": 47, "kind": "name", "name": "x" }]
+              },
+              { "id": 49, "kind": "int", "value": 3 }
+            ]
+          }
+        },
+        {
+          "id": 60,
+          "kind": "def",
+          "name": "q::init",
+          "qualifier": "action",
+          "expr": { "id": 59, "kind": "name", "name": "init" }
+        },
+        {
+          "id": 62,
+          "kind": "def",
+          "name": "q::step",
+          "qualifier": "action",
+          "expr": { "id": 61, "kind": "name", "name": "step" }
+        },
+        {
+          "id": 65,
+          "kind": "def",
+          "name": "q::inv",
+          "qualifier": "val",
+          "expr": {
+            "id": 64,
+            "kind": "app",
+            "opcode": "and",
+            "args": [{ "id": 63, "kind": "name", "name": "safe" }]
+          }
+        }
+      ]
+    }
+  ],
+  "table": {
+    "2": {
+      "id": 2,
+      "kind": "def",
+      "name": "hiddenOnly",
+      "qualifier": "pureval",
+      "expr": { "id": 1, "kind": "bool", "value": true },
+      "depth": 0
+    },
+    "6": {
+      "id": 4,
+      "name": "n",
+      "typeAnnotation": { "id": 3, "kind": "int" },
+      "kind": "param",
+      "depth": 1
+    },
+    "10": {
+      "id": 10,
+      "kind": "def",
+      "name": "unused",
+      "qualifier": "puredef",
+      "expr": {
+        "id": 9,
+        "kind": "lambda",
+        "params": [
+          { "id": 4, "name": "n", "typeAnnotation": { "id": 3, "kind": "int" } }
+        ],
+        "qualifier": "puredef",
+        "expr": {
+          "id": 8,
+          "kind": "app",
+          "opcode": "iadd",
+          "args": [
+            { "id": 6, "kind": "name", "name": "n" },
+            { "id": 7, "kind": "int", "value": 100 }
+          ]
+        }
+      },
+      "typeAnnotation": {
+        "kind": "oper",
+        "args": [{ "id": 3, "kind": "int" }],
+        "res": { "id": 5, "kind": "int" }
+      },
+      "depth": 0
+    },
+    "14": {
+      "id": 12,
+      "name": "n",
+      "typeAnnotation": { "id": 11, "kind": "int" },
+      "kind": "param",
+      "depth": 1,
+      "shadowing": false
+    },
+    "18": {
+      "id": 18,
+      "kind": "def",
+      "name": "limit",
+      "qualifier": "puredef",
+      "expr": {
+        "id": 17,
+        "kind": "lambda",
+        "params": [
+          {
+            "id": 12,
+            "name": "n",
+            "typeAnnotation": { "id": 11, "kind": "int" }
+          }
+        ],
+        "qualifier": "puredef",
+        "expr": {
+          "id": 16,
+          "kind": "app",
+          "opcode": "imod",
+          "args": [
+            { "id": 14, "kind": "name", "name": "n" },
+            { "id": 15, "kind": "int", "value": 3 }
+          ]
+        }
+      },
+      "typeAnnotation": {
+        "kind": "oper",
+        "args": [{ "id": 11, "kind": "int" }],
+        "res": { "id": 13, "kind": "int" }
+      },
+      "depth": 0
+    },
+    "22": {
+      "id": 20,
+      "name": "n",
+      "typeAnnotation": { "id": 19, "kind": "int" },
+      "kind": "param",
+      "depth": 1,
+      "shadowing": false
+    },
+    "25": {
+      "id": 18,
+      "kind": "def",
+      "name": "limit",
+      "qualifier": "puredef",
+      "expr": {
+        "id": 17,
+        "kind": "lambda",
+        "params": [
+          {
+            "id": 12,
+            "name": "n",
+            "typeAnnotation": { "id": 11, "kind": "int" }
+          }
+        ],
+        "qualifier": "puredef",
+        "expr": {
+          "id": 16,
+          "kind": "app",
+          "opcode": "imod",
+          "args": [
+            { "id": 14, "kind": "name", "name": "n" },
+            { "id": 15, "kind": "int", "value": 3 }
+          ]
+        }
+      },
+      "depth": 0
+    },
+    "27": {
+      "id": 27,
+      "kind": "def",
+      "name": "advance",
+      "qualifier": "puredef",
+      "expr": {
+        "id": 26,
+        "kind": "lambda",
+        "params": [
+          {
+            "id": 20,
+            "name": "n",
+            "typeAnnotation": { "id": 19, "kind": "int" }
+          }
+        ],
+        "qualifier": "puredef",
+        "expr": {
+          "id": 25,
+          "kind": "app",
+          "opcode": "limit",
+          "args": [
+            {
+              "id": 24,
+              "kind": "app",
+              "opcode": "iadd",
+              "args": [
+                { "id": 22, "kind": "name", "name": "n" },
+                { "id": 23, "kind": "int", "value": 1 }
+              ]
+            }
+          ]
+        }
+      },
+      "typeAnnotation": {
+        "kind": "oper",
+        "args": [{ "id": 19, "kind": "int" }],
+        "res": { "id": 21, "kind": "int" }
+      },
+      "depth": 0
+    },
+    "33": {
+      "id": 31,
+      "name": "n",
+      "typeAnnotation": { "id": 30, "kind": "int" },
+      "kind": "param",
+      "depth": 1
+    },
+    "35": {
+      "id": 35,
+      "kind": "def",
+      "name": "unused",
+      "qualifier": "puredef",
+      "expr": {
+        "id": 34,
+        "kind": "lambda",
+        "params": [
+          {
+            "id": 31,
+            "name": "n",
+            "typeAnnotation": { "id": 30, "kind": "int" }
+          }
+        ],
+        "qualifier": "puredef",
+        "expr": { "id": 33, "kind": "name", "name": "n" }
+      },
+      "typeAnnotation": {
+        "kind": "oper",
+        "args": [{ "id": 30, "kind": "int" }],
+        "res": { "id": 32, "kind": "int" }
+      },
+      "depth": 0
+    },
+    "39": {
+      "kind": "var",
+      "name": "x",
+      "typeAnnotation": { "id": 36, "kind": "int" },
+      "id": 37,
+      "depth": 0
+    },
+    "41": {
+      "id": 41,
+      "kind": "def",
+      "name": "init",
+      "qualifier": "action",
+      "expr": {
+        "id": 40,
+        "kind": "app",
+        "opcode": "assign",
+        "args": [
+          { "id": 39, "kind": "name", "name": "x" },
+          { "id": 38, "kind": "int", "value": 0 }
+        ]
+      },
+      "depth": 0
+    },
+    "42": {
+      "kind": "var",
+      "name": "x",
+      "typeAnnotation": { "id": 36, "kind": "int" },
+      "id": 37,
+      "depth": 0
+    },
+    "43": {
+      "id": 27,
+      "kind": "def",
+      "name": "advance",
+      "qualifier": "puredef",
+      "expr": {
+        "id": 26,
+        "kind": "lambda",
+        "params": [
+          {
+            "id": 20,
+            "name": "n",
+            "typeAnnotation": { "id": 19, "kind": "int" }
+          }
+        ],
+        "qualifier": "puredef",
+        "expr": {
+          "id": 25,
+          "kind": "app",
+          "opcode": "limit",
+          "args": [
+            {
+              "id": 24,
+              "kind": "app",
+              "opcode": "iadd",
+              "args": [
+                { "id": 22, "kind": "name", "name": "n" },
+                { "id": 23, "kind": "int", "value": 1 }
+              ]
+            }
+          ]
+        }
+      },
+      "depth": 0,
+      "importedFrom": {
+        "id": 29,
+        "kind": "import",
+        "defName": "advance",
+        "protoName": "Math"
+      },
+      "hidden": true
+    },
+    "44": {
+      "kind": "var",
+      "name": "x",
+      "typeAnnotation": { "id": 36, "kind": "int" },
+      "id": 37,
+      "depth": 0
+    },
+    "46": {
+      "id": 46,
+      "kind": "def",
+      "name": "step",
+      "qualifier": "action",
+      "expr": {
+        "id": 45,
+        "kind": "app",
+        "opcode": "assign",
+        "args": [
+          { "id": 44, "kind": "name", "name": "x" },
+          {
+            "id": 43,
+            "kind": "app",
+            "opcode": "advance",
+            "args": [{ "id": 42, "kind": "name", "name": "x" }]
+          }
+        ]
+      },
+      "depth": 0
+    },
+    "47": {
+      "kind": "var",
+      "name": "x",
+      "typeAnnotation": { "id": 36, "kind": "int" },
+      "id": 37,
+      "depth": 0
+    },
+    "48": {
+      "id": 35,
+      "kind": "def",
+      "name": "unused",
+      "qualifier": "puredef",
+      "expr": {
+        "id": 34,
+        "kind": "lambda",
+        "params": [
+          {
+            "id": 31,
+            "name": "n",
+            "typeAnnotation": { "id": 30, "kind": "int" }
+          }
+        ],
+        "qualifier": "puredef",
+        "expr": { "id": 33, "kind": "name", "name": "n" }
+      },
+      "depth": 0
+    },
+    "51": {
+      "id": 51,
+      "kind": "def",
+      "name": "safe",
+      "qualifier": "val",
+      "expr": {
+        "id": 50,
+        "kind": "app",
+        "opcode": "ilt",
+        "args": [
+          {
+            "id": 48,
+            "kind": "app",
+            "opcode": "unused",
+            "args": [{ "id": 47, "kind": "name", "name": "x" }]
+          },
+          { "id": 49, "kind": "int", "value": 3 }
+        ]
+      },
+      "depth": 0
+    },
+    "52": {
+      "kind": "var",
+      "name": "x",
+      "typeAnnotation": { "id": 36, "kind": "int" },
+      "id": 37,
+      "depth": 0
+    },
+    "55": {
+      "id": 55,
+      "kind": "def",
+      "name": "broken",
+      "qualifier": "val",
+      "expr": {
+        "id": 54,
+        "kind": "app",
+        "opcode": "ilt",
+        "args": [
+          { "id": 52, "kind": "name", "name": "x" },
+          { "id": 53, "kind": "int", "value": 2 }
+        ]
+      },
+      "depth": 0
+    },
+    "59": {
+      "id": 41,
+      "kind": "def",
+      "name": "init",
+      "qualifier": "action",
+      "expr": {
+        "id": 40,
+        "kind": "app",
+        "opcode": "assign",
+        "args": [
+          { "id": 39, "kind": "name", "name": "x" },
+          { "id": 38, "kind": "int", "value": 0 }
+        ]
+      },
+      "depth": 0
+    },
+    "60": {
+      "id": 60,
+      "kind": "def",
+      "name": "q::init",
+      "qualifier": "action",
+      "expr": { "id": 59, "kind": "name", "name": "init" },
+      "depth": 0
+    },
+    "61": {
+      "id": 46,
+      "kind": "def",
+      "name": "step",
+      "qualifier": "action",
+      "expr": {
+        "id": 45,
+        "kind": "app",
+        "opcode": "assign",
+        "args": [
+          { "id": 44, "kind": "name", "name": "x" },
+          {
+            "id": 43,
+            "kind": "app",
+            "opcode": "advance",
+            "args": [{ "id": 42, "kind": "name", "name": "x" }]
+          }
+        ]
+      },
+      "depth": 0
+    },
+    "62": {
+      "id": 62,
+      "kind": "def",
+      "name": "q::step",
+      "qualifier": "action",
+      "expr": { "id": 61, "kind": "name", "name": "step" },
+      "depth": 0
+    },
+    "63": {
+      "id": 51,
+      "kind": "def",
+      "name": "safe",
+      "qualifier": "val",
+      "expr": {
+        "id": 50,
+        "kind": "app",
+        "opcode": "ilt",
+        "args": [
+          {
+            "id": 48,
+            "kind": "app",
+            "opcode": "unused",
+            "args": [{ "id": 47, "kind": "name", "name": "x" }]
+          },
+          { "id": 49, "kind": "int", "value": 3 }
+        ]
+      },
+      "depth": 0
+    },
+    "65": {
+      "id": 65,
+      "kind": "def",
+      "name": "q::inv",
+      "qualifier": "val",
+      "expr": {
+        "id": 64,
+        "kind": "app",
+        "opcode": "and",
+        "args": [{ "id": 63, "kind": "name", "name": "safe" }]
+      },
+      "depth": 0
+    }
+  },
+  "errors": []
+}
