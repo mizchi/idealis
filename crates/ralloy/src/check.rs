@@ -1,4 +1,4 @@
-use crate::syntax::{Binary, Expr, Module, Mult, Parent, Quantifier, Unary};
+use crate::syntax::{Binary, Expr, Module, Mult, Parent, Quantifier, Signature, Unary};
 use crate::{Command, Error, ErrorKind, Kind, Scope, SignatureScope};
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -260,41 +260,39 @@ pub(crate) fn validate(module: &Module) -> Result<Vec<Command>, Error> {
                 ));
             }
         }
-        // Parents first: a signature without its own scope takes the
-        // overall scope at the top level and its parent's bound below it, and
-        // no signature exceeds its parent's bound (plan 0080).
-        let mut bounds: BTreeMap<&str, (usize, bool)> = BTreeMap::new();
-        for &index in &order {
-            let signature = &module.signatures[index];
-            if signature
+        let subset = |signature: &Signature| {
+            signature
                 .parent
                 .as_ref()
                 .is_some_and(|(kind, _)| *kind == Parent::In)
-                && explicit.contains_key(&signature.name)
-            {
-                return Err(Error::new(ErrorKind::Scope, "scope for a subset signature"));
-            }
+        };
+        if module
+            .signatures
+            .iter()
+            .any(|signature| subset(signature) && explicit.contains_key(&signature.name))
+        {
+            return Err(Error::new(ErrorKind::Scope, "scope for a subset signature"));
+        }
+        let derived = derive_scopes(module, &explicit, command.scope.overall)?;
+        // Parents first: a subset signature takes its parent's bound, and no
+        // signature exceeds its parent's bound (plan 0080).
+        let mut bounds: BTreeMap<&str, (usize, bool)> = BTreeMap::new();
+        for &index in &order {
+            let signature = &module.signatures[index];
             let parent = signature
                 .parent
                 .as_ref()
                 .map(|(_, parent)| bounds[parent.as_str()].0);
-            let inherited = match parent {
-                Some(maximum) => Some((maximum, false)),
-                None => command.scope.overall.map(|maximum| (maximum, false)),
-            };
-            let (maximum, exact) = match signature.mult {
-                Mult::One => (1, true),
-                Mult::Lone => explicit.get(&signature.name).copied().unwrap_or((1, false)),
-                _ => explicit
-                    .get(&signature.name)
-                    .copied()
-                    .or(inherited)
-                    .ok_or_else(|| {
-                        Error::new(
-                            ErrorKind::Scope,
-                            format!("missing scope for {}", signature.name),
-                        )
-                    })?,
+            let (maximum, exact) = match (subset(signature), signature.mult) {
+                (_, Mult::One) => (1, true),
+                (true, Mult::Lone) => (1, false),
+                (true, _) => (parent.expect("a subset signature has a parent"), false),
+                (false, _) => (
+                    derived[signature.name.as_str()],
+                    explicit
+                        .get(&signature.name)
+                        .is_some_and(|(_, exact)| *exact),
+                ),
             };
             let maximum = parent.map_or(maximum, |bound| maximum.min(bound));
             if signature.var
@@ -402,6 +400,133 @@ pub(crate) fn validate(module: &Module) -> Result<Vec<Command>, Error> {
         });
     }
     Ok(commands)
+}
+
+/// The scope of every signature `extends` builds, as Alloy 6.2.0's
+/// ScopeComputer derives it (#211). The command's scopes come first, a one
+/// signature has one atom and a lone one at most one unless scoped 0. Then
+/// each rule runs until it changes nothing, and the abstract rule is tried
+/// again after any change: an abstract signature whose children are all
+/// scoped gets their sum, the one child a scoped abstract signature leaves
+/// unscoped gets what the others leave (never below 0), a top-level
+/// signature gets the overall scope, and a child gets its parent's scope.
+/// A signature no rule reaches is refused, as Alloy refuses it.
+fn derive_scopes<'m>(
+    module: &'m Module,
+    explicit: &BTreeMap<String, (usize, bool)>,
+    overall: Option<usize>,
+) -> Result<BTreeMap<&'m str, usize>, Error> {
+    let primitive: Vec<&Signature> = module
+        .signatures
+        .iter()
+        .filter(|signature| {
+            signature
+                .parent
+                .as_ref()
+                .is_none_or(|(kind, _)| *kind == Parent::Extends)
+        })
+        .collect();
+    fn parent(signature: &Signature) -> Option<&str> {
+        signature.parent.as_ref().map(|(_, parent)| parent.as_str())
+    }
+    let missing = |name: &str| Error::new(ErrorKind::Scope, format!("missing scope for {name}"));
+    let mut scopes: BTreeMap<&str, usize> = BTreeMap::new();
+    for signature in &primitive {
+        let given = explicit.get(&signature.name).map(|(maximum, _)| *maximum);
+        let scope = match signature.mult {
+            Mult::One => Some(1),
+            Mult::Lone => Some(given.unwrap_or(1)),
+            _ => given,
+        };
+        if let Some(scope) = scope {
+            scopes.insert(&signature.name, scope);
+        }
+    }
+    let from_children = |scopes: &mut BTreeMap<&'m str, usize>| {
+        let mut changed = false;
+        'signatures: for signature in primitive.iter().filter(|signature| signature.abstract_) {
+            let (mut sum, mut unscoped, mut children) = (0, None, 0);
+            for child in primitive
+                .iter()
+                .filter(|child| parent(child) == Some(signature.name.as_str()))
+            {
+                children += 1;
+                match scopes.get(child.name.as_str()) {
+                    Some(scope) => sum += scope,
+                    None if unscoped.is_none() => unscoped = Some(child.name.as_str()),
+                    None => continue 'signatures,
+                }
+            }
+            if children == 0 {
+                continue;
+            }
+            match (scopes.get(signature.name.as_str()).copied(), unscoped) {
+                (None, None) => scopes.insert(&signature.name, sum),
+                (Some(scope), Some(child)) => scopes.insert(child, scope.saturating_sub(sum)),
+                _ => continue,
+            };
+            changed = true;
+        }
+        changed
+    };
+    let from_overall = |scopes: &mut BTreeMap<&'m str, usize>| {
+        let mut changed = false;
+        for signature in primitive
+            .iter()
+            .filter(|signature| signature.parent.is_none())
+        {
+            if !scopes.contains_key(signature.name.as_str()) {
+                let overall = overall.ok_or_else(|| missing(&signature.name))?;
+                scopes.insert(&signature.name, overall);
+                changed = true;
+            }
+        }
+        Ok::<_, Error>(changed)
+    };
+    let from_parent = |scopes: &mut BTreeMap<&'m str, usize>| {
+        let (mut changed, mut unreached) = (false, None);
+        for signature in &primitive {
+            let Some(parent) = parent(signature) else {
+                continue;
+            };
+            if scopes.contains_key(signature.name.as_str()) {
+                continue;
+            }
+            match scopes.get(parent).copied() {
+                Some(scope) => {
+                    scopes.insert(&signature.name, scope);
+                    changed = true;
+                }
+                None => unreached = Some(signature.name.as_str()),
+            }
+        }
+        match unreached {
+            Some(name) if !changed => Err(missing(name)),
+            _ => Ok(changed),
+        }
+    };
+    loop {
+        if from_children(&mut scopes) {
+            while from_children(&mut scopes) {}
+            continue;
+        }
+        if from_overall(&mut scopes)? {
+            while from_overall(&mut scopes)? {}
+            continue;
+        }
+        if from_parent(&mut scopes)? {
+            while from_parent(&mut scopes)? {}
+            continue;
+        }
+        break;
+    }
+    match primitive
+        .iter()
+        .find(|signature| !scopes.contains_key(signature.name.as_str()))
+    {
+        Some(signature) => Err(missing(&signature.name)),
+        None => Ok(scopes),
+    }
 }
 
 /// Signature indices with every parent before its children. Parents must be

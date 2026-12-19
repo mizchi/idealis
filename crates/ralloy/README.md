@@ -61,7 +61,7 @@ fn main() -> Result<(), ralloy::Error> {
 ## 対応するサブセット
 
 - sigとone/lone/some、`abstract`、`extends`、親が1つの`in`、一括宣言、signature fact。`enum E { A, B }`は、abstractな`E`と、それをextendsする`one sig A, B`にする（Alloyのenumの順序は入れない）。名前が一意なfield。fieldの既定multiplicityはone。`A -> B`・`A -> B -> C`と`A m -> n B`で4項までのfieldを書ける。fieldの範囲は式でもよい（同じsigの別のfield、和、括弧、arrowの両側の多重度）。sigだけの鎖でない範囲は、式から列のsigを推論し、`f in 範囲`と多重度をsignature factにする。`in`の右辺の多重度付きarrowも同じ制約に展開する。
-- fact、引数付きpred/fun（引数は既定の`one`）、名前付きassert、run/check（`run name { … }`のように名前と本体の両方も書ける）、全体scopeと型ごとの上限・exactly、`expect N`。呼び出しは`P[a, b]`・`a.P[b]`・`p.f`、それ以外の`r[x]`はbox join。同じ名前のpredとfunは、引数の数が違えば両方を宣言でき、呼び出しの引数の数で選ぶ。`s.name`で`name`が引数1つのpredと引数なしのfunの両方なら、`s`がpredの引数のsigの外にあるsigのときだけfunとのjoinにする（Alloyは型で選ぶ）。
+- fact、引数付きpred/fun（引数は既定の`one`）、名前付きassert、run/check（`run name { … }`のように名前と本体の両方も書ける）、全体scopeと型ごとの上限・exactly、`expect N`。scopeを書かないsigは、Alloy 6.2.0のScopeComputerと同じく、abstract sigなら子のscopeの和、scopeのあるabstract sigの子で1つだけ決まっていないものなら親の残り、最上位なら全体scope、子なら親のscopeにする。`for 2 A`のように全体scopeを書かず、どの規則でも決まらないsigはscope errorにする。呼び出しは`P[a, b]`・`a.P[b]`・`p.f`、それ以外の`r[x]`はbox join。同じ名前のpredとfunは、引数の数が違えば両方を宣言でき、呼び出しの引数の数で選ぶ。`s.name`で`name`が引数1つのpredと引数なしのfunの両方なら、`s`がpredの引数のsigの外にあるsigのときだけfunとのjoinにする（Alloyは型で選ぶ）。
 - 関係の和、差、交差、積、join、転置、推移閉包、反射推移閉包、domain/range制限。
 - 等価・包含、論理結合、単一atomを束縛するall/no/some/one/loneとdisj。集合の内包`{x: A, y: B | f}`（各変数は単項の範囲）。
 - none、univ、iden、Int、String。noneは単項の空集合で、二項の空関係はnone -> noneと書く。既定4-bitのInt atomはuniv/idenへ含める。0 Intも指定できる。

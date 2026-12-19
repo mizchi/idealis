@@ -40,6 +40,7 @@
     "examples/systems/lists",
     "examples/systems/marksweepgc",
     "examples/temporal/leader",
-    "examples/temporal/leader_events"
+    "examples/temporal/leader_events",
+    "examples/tutorial/farmer"
   ]
 }
