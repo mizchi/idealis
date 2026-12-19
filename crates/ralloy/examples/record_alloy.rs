@@ -107,7 +107,8 @@ fn main() {
         "reference": "alloy-6.2.0",
         "jar": std::path::Path::new(jar).file_name().map(|name| name.to_string_lossy().into_owned()),
         "jarSha256": sha256(&std::fs::read(jar).unwrap()),
-        "java": String::from_utf8_lossy(&java_version.stderr).lines().next(),
+        // JAVA_TOOL_OPTIONS and _JAVA_OPTIONS print "Picked up ..." first.
+        "java": String::from_utf8_lossy(&java_version.stderr).lines().find(|line| !line.starts_with("Picked up")),
         "solver": "sat4j",
         "models": models.iter().map(|(id, model)| json!({"id": id, "sha256": sha256(model.source.as_bytes())})).collect::<Vec<_>>(),
     });

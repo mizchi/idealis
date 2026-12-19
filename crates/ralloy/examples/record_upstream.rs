@@ -204,7 +204,8 @@ fn main() {
         "source": "https://github.com/AlloyTools/org.alloytools.alloy/tree/v6.2.0",
         "jar": Path::new(jar).file_name().map(|name| name.to_string_lossy().into_owned()),
         "jarSha256": sha256(&std::fs::read(jar).unwrap()),
-        "java": String::from_utf8_lossy(&java_version.stderr).lines().next(),
+        // JAVA_TOOL_OPTIONS and _JAVA_OPTIONS print "Picked up ..." first.
+        "java": String::from_utf8_lossy(&java_version.stderr).lines().find(|line| !line.starts_with("Picked up")),
         "solver": "sat4j",
         "timeoutSeconds": timeout.as_secs(),
         "keys": "command index, two digits",
