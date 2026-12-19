@@ -414,5 +414,108 @@ fn an_external_counterexample_of_unless_needs_no_loop() {
     let (status, _, error) = verify("EndsWithFairness", waiting);
     assert_eq!(status, Some(2), "{error}");
     assert!(error.contains("fairness"), "{error}");
+    // A loop that does not close is rejected, whatever its prefix shows.
+    let unclosed = serde_json::json!({
+        "config": {}, "initial": {"phase": "Idle"},
+        "commands": [{"kind": "request"}, null], "loopStart": 0,
+        "finalState": {"phase": "Waiting"},
+    });
+    let (status, _, error) = verify("TriggerStateCounts", unclosed);
+    assert_eq!(status, Some(2), "{error}");
+    assert!(error.contains("does not close the loop"), "{error}");
     std::fs::remove_dir_all(root).unwrap();
+}
+
+#[test]
+fn sat_keeps_a_violation_before_a_step_that_breaks_a_declaration() {
+    let model = idealis_model::parse(
+        "enum T = A | B
+model Corrupt {
+  var x: lone T
+  init { no x }
+  behavior corrupt() { update { x = A + B } }
+  unless U expect violated { no x } { some x } { some x }
+}",
+    )
+    .unwrap();
+    let report = check(&model, "U");
+    let sat = report
+        .answers
+        .iter()
+        .find(|answer| answer.checker == "sat")
+        .unwrap_or_else(|| panic!("{report:?}"));
+    assert_eq!(sat.verdict, Verdict::Violated, "{:?}", sat.detail);
+    assert_eq!(sat.depth, Some(0), "{sat:?}");
+}
+
+#[test]
+fn an_ir_until_needs_a_trigger_and_no_always() {
+    let model = idealis_model::parse(QUEUE).unwrap();
+    let ir = serde_json::to_value(idealis_check::ir::to_ir(&model).unwrap()).unwrap();
+    let index = ir["temporal"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .position(|check| check["name"] == "WaitsUntilServed")
+        .unwrap();
+    let mut untriggered = ir.clone();
+    untriggered["temporal"][index]
+        .as_object_mut()
+        .unwrap()
+        .remove("trigger");
+    let mut always = ir;
+    always["temporal"][index]["always"] = serde_json::json!(true);
+    for broken in [untriggered, always] {
+        let parsed = idealis_check::ir::parse(&broken.to_string());
+        assert!(parsed.is_err(), "{broken}");
+    }
+}
+
+#[test]
+fn sat_reads_the_conditions_of_until_when_it_lowers_integers() {
+    // The integer width covers a count in the second condition.
+    let model = idealis_model::parse(
+        "enum S = S1 | S2 | S3 | S4 | S5 | S6 | S7 | S8
+model Wide {
+  var x: one S
+  init { x = S1 }
+  unless U expect violated { true } { #S < 0 } { false }
+}",
+    )
+    .unwrap();
+    let report = check(&model, "U");
+    let verdicts: Vec<_> = report
+        .answers
+        .iter()
+        .map(|answer| (answer.checker, answer.verdict.clone()))
+        .collect();
+    assert!(
+        verdicts
+            .iter()
+            .all(|(_, verdict)| *verdict == Verdict::Violated),
+        "{verdicts:?}"
+    );
+    assert!(
+        verdicts.iter().any(|(checker, _)| *checker == "sat"),
+        "{verdicts:?}"
+    );
+    // An integer form the lowering lacks, only in the second condition,
+    // makes SAT answer unsupported instead of failing.
+    let model = idealis_model::parse(
+        "model Extreme {
+  var x: one Int
+  init { x = 0 }
+  unless U { true } { max(x) = 0 } { false }
+  scope Int = 0..3
+}",
+    )
+    .unwrap();
+    let report = check(&model, "U");
+    assert!(
+        report
+            .unsupported
+            .iter()
+            .any(|refused| refused.checker == "sat"),
+        "{report:?}"
+    );
 }

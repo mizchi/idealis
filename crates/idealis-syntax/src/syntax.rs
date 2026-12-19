@@ -8332,6 +8332,13 @@ fn check_in(
             checker.formula(trigger, &bound, true)?;
         }
         if let Some(until) = &mut check.until {
+            // The source always writes the trigger; an IR may leave it out.
+            if check.trigger.is_none() || check.always {
+                return Err(Error::kind(format!(
+                    "{}: until and unless need a trigger and are not eventually always",
+                    check.name
+                )));
+            }
             checker.formula(&mut until.hold, &bound, true)?;
         }
     }

@@ -928,12 +928,7 @@ fn alloy_unlowered_integers(model: &Model) -> Option<&'static str> {
         .chain(&model.init)
         .chain(model.checks.iter().map(|check| &check.formula))
         .chain(model.transitions.iter().map(|check| &check.formula))
-        .chain(
-            model
-                .temporal
-                .iter()
-                .flat_map(|check| std::iter::once(&check.formula).chain(&check.trigger)),
-        )
+        .chain(model.temporal.iter().flat_map(temporal_conditions))
         .chain(model.actions.iter().flat_map(|action| &action.guards))
         .find_map(formula)
         .or_else(|| {
@@ -3754,12 +3749,7 @@ fn chosen_sorts(model: &Model) -> std::collections::BTreeSet<&str> {
         .chain(&model.init)
         .chain(model.checks.iter().map(|check| &check.formula))
         .chain(model.transitions.iter().map(|check| &check.formula))
-        .chain(
-            model
-                .temporal
-                .iter()
-                .flat_map(|check| std::iter::once(&check.formula).chain(&check.trigger)),
-        )
+        .chain(model.temporal.iter().flat_map(temporal_conditions))
         .chain(model.actions.iter().flat_map(|action| &action.guards))
     {
         formula_choices(value, &mut sorts);
@@ -3888,6 +3878,14 @@ fn collection_features(model: &Model, transitions_only: bool) -> CollectionFeatu
             .iter()
             .chain(&model.init)
             .chain(model.checks.iter().map(|check| &check.formula))
+            // Only `until` and `unless` have an Alloy command (#323).
+            .chain(
+                model
+                    .temporal
+                    .iter()
+                    .filter(|check| check.until.is_some())
+                    .flat_map(temporal_conditions),
+            )
             .chain(model.actions.iter().flat_map(|action| &action.guards))
         {
             formula(condition, &mut features);
@@ -3909,4 +3907,12 @@ fn range_operand(expression: &Expr) -> Option<(Option<Phase>, &Expr, &Expr)> {
         },
         _ => None,
     }
+}
+
+/// The conditions of a temporal property: the response, the trigger, and
+/// the condition that lasts of `until` and `unless` (#323).
+fn temporal_conditions(check: &TemporalCheck) -> impl Iterator<Item = &Formula> {
+    std::iter::once(&check.formula)
+        .chain(&check.trigger)
+        .chain(check.until.as_ref().map(|until| &until.hold))
 }

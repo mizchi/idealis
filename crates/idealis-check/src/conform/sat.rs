@@ -346,6 +346,10 @@ pub fn sat_lasso(
     }
     let mut snapshots = vec![initial.clone()];
     let mut commands = Vec::new();
+    // A step the model does not make, such as one that breaks a
+    // declaration after which the lowering stutters, ends the replay; the
+    // path before it may already break the property.
+    let mut unmatched = None;
     for pair in order.windows(2) {
         let state = snapshots.last().expect("initial state").clone();
         let wanted = &states[pair[1]];
@@ -368,12 +372,13 @@ pub fn sat_lasso(
             }
         });
         let Some((step, after)) = step else {
-            return Err(format!(
+            unmatched = Some(format!(
                 "step {}: no behavior of the model leads from the instance's state {} to its state {}",
                 commands.len() + 1,
                 pair[0],
                 pair[1]
             ));
+            break;
         };
         commands.push(step);
         snapshots.push(after);
@@ -386,10 +391,11 @@ pub fn sat_lasso(
     let broken = runtime
         .until_violation(&config, &path, check, until, &mut budget)
         .map_err(|error| format!("{error:?}"))?;
-    let (end, loop_start) = match (broken, instance.back) {
-        (Some(index), _) => (index, None),
+    let (end, loop_start) = match (broken, instance.back, unmatched) {
+        (Some(index), _, _) => (index, None),
+        (None, _, Some(error)) => return Err(error),
         // The lasso: each state once, and the step back into the loop.
-        (None, Some(back)) if until.strong => (states.len(), Some(back)),
+        (None, Some(back), None) if until.strong => (states.len(), Some(back)),
         _ => return Err(format!("the instance does not violate {}", question.name)),
     };
     let mut witness = serde_json::json!({

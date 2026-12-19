@@ -36,15 +36,28 @@ impl Runtime<'_> {
             .iter()
             .find(|check| check.name == name)
             .ok_or_else(|| LassoError::Invalid(format!("no temporal property named {name}")))?;
+        // A supplied loop must close before any part of the lasso counts.
+        if let Some(loop_start) = loop_start {
+            let Some(cycle) = states.get(loop_start..).filter(|cycle| cycle.len() >= 2) else {
+                return Err(LassoError::Invalid(
+                    "loopStart must name a state before the closing edge".into(),
+                ));
+            };
+            if cycle.last() != cycle.first() {
+                return Err(LassoError::Invalid(
+                    "last replayed step does not close the loop".into(),
+                ));
+            }
+        }
         if let Some(until) = &check.until {
             // On a lasso the path goes round the loop twice, so a wait that
             // starts late in the loop reaches its earlier states again.
             let path: Vec<&Snapshot> = match loop_start {
-                Some(start) if start < states.len() => states
+                Some(start) => states
                     .iter()
                     .chain(states.get(start + 1..).into_iter().flatten())
                     .collect(),
-                _ => states.iter().collect(),
+                None => states.iter().collect(),
             };
             if self
                 .until_violation(configuration, &path, check, until, &mut work)?
@@ -61,16 +74,7 @@ impl Runtime<'_> {
                 "temporal witness requires loopStart".into(),
             ));
         };
-        let Some(cycle) = states.get(loop_start..).filter(|cycle| cycle.len() >= 2) else {
-            return Err(LassoError::Invalid(
-                "loopStart must name a state before the closing edge".into(),
-            ));
-        };
-        if cycle.last() != cycle.first() {
-            return Err(LassoError::Invalid(
-                "last replayed step does not close the loop".into(),
-            ));
-        }
+        let cycle = &states[loop_start..];
         for fairness in check.fairness.as_ref().unwrap_or(&self.model.fairness) {
             let actions: Vec<&Action> = fairness
                 .actions
