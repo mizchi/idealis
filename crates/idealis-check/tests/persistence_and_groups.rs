@@ -45,7 +45,7 @@ fn assert_temporal(model: &idealis_model::Model, name: &str, expected: Verdict) 
             ),
             (
                 "sat",
-                "the SAT lowering does not compile temporal properties"
+                "the SAT lowering compiles only until and unless temporal properties"
             ),
         ]
     );

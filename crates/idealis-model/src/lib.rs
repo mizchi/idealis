@@ -6,7 +6,8 @@ mod print;
 
 pub use emit::{
     GroundAction, TemporalWitnessTla, alloy_label, alloy_steps, alloy_supports,
-    alloy_transition_supports, tla_supports, to_alloy, to_tla, to_tla_temporal_witness,
+    alloy_temporal_supports, alloy_transition_supports, tla_supports, to_alloy, to_tla,
+    to_tla_temporal_witness,
 };
 pub use idealis_semantics::reference;
 pub use idealis_syntax::{
@@ -14,9 +15,10 @@ pub use idealis_syntax::{
     Config, DECLARATIONS, DataKind, Error, ErrorKind, Expectation, Expr, Extremum, Fairness,
     FairnessKind, Formula, INT, Int, IntCompare, LocalizedText, LocatedModel, Model, Mult, NAT,
     ParseDiagnostic, Phase, Quantifier, RangeSort, Record, Refinement, RefinementOperand, Relation,
-    SCOPE, Scope, Sequence, SetOp, Shape, TemporalCheck, TransitionCheck, UpdateBranch, ValueType,
-    Variant, Vocabulary, VocabularyRole, VocabularyTerm, binders, component_slots, internal_names,
-    parse, parse_diagnostic, parse_located, parse_located_checked, parse_vocabulary,
-    text_width_warnings, valid_language_tag, valid_term_id, validate, validate_checked,
+    SCOPE, Scope, Sequence, SetOp, Shape, TemporalCheck, TransitionCheck, Until, UpdateBranch,
+    ValueType, Variant, Vocabulary, VocabularyRole, VocabularyTerm, binders, component_slots,
+    internal_names, parse, parse_diagnostic, parse_located, parse_located_checked,
+    parse_vocabulary, text_width_warnings, valid_language_tag, valid_term_id, validate,
+    validate_checked,
 };
 pub use print::quint_like;

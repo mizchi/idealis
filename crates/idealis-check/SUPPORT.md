@@ -132,6 +132,7 @@
 - [x] 有限列と値付き variant を IR、状態 JSON、生成型へ渡す。検証と PBT は列の順序を維持する。[回帰テスト](tests/structured_temporal.rs)。
 - [x] rtlc で `eventually` と `leads_to` を検査する。時相の反例は周期の開始点を持ち、空や予算切れは合格にしない。参照評価器と SAT は時相の問いに対応しない。[回帰テスト](tests/structured_temporal.rs)。
 - [x] `eventually always` と公平性のグループ（`weak (a | b)`）は明示検査器と rprob が答え、IR（`always`、`or`）で往復して同じ判定になる。反例は循環で返し、参照評価器の再生で条件と公平性を検査する。参照評価器と SAT は対応しない理由を返す。[回帰試験](tests/persistence_and_groups.rs) · [外部の反例の検査](tests/external_checker.rs)
+- [x] `unless` と `until`（#323）は明示検査器が答え、IR（`until`）で往復して同じ判定になる。`unless` の反例は有限の経路で深さを返し、`until` の反例は循環。`witness` は監視の値を落とし、手を参照評価器で再生する。引数の組ごとに別々に待ち、部品の中の性質は名前空間つきで検査する。rprob も同じ判定を返し、`unless` と `until` の安全性の側の反例は有限の経路。SAT は `unless` と公平性のない `until` に bounded で答え、Alloy の反例を参照意味論で再生する。外部の検査器の `loopStart` のない経路は、`until` と `unless` の安全性の違反としてだけ受け付ける。参照評価器は対応しない理由を返す。[回帰試験](tests/until.rs)
 - [x] 参照評価器と rtlc は `transition` を検査し、処理前の validator も同じ性質を照合する。SAT は Alloy 対応範囲の前後状態を steps まで検査する。Alloy の trace は lasso なので、最後の状態から循環の先頭へ戻る手は steps 回の遷移に含めず、最初の steps 回の手だけを検査する（#302 のレビュー）。[lasso の回帰試験](tests/sat_steps.rs)操作指定は前後状態を作る指定操作の各引数に適用する。[遷移の回帰テスト](tests/transition.rs)。
 - [x] SAT は有限 atom の条件式を含む不変条件を steps まで検査する。[参照グラフの条件式](../idealis-model/tests/engines.rs)。
 

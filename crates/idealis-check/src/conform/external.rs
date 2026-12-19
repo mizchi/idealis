@@ -146,9 +146,9 @@ pub fn verify(request: Request, reply: Reply) -> Result<Value, String> {
             }
             if temporal {
                 use idealis_model::reference::LassoError;
-                let loop_start = witness
-                    .loop_start
-                    .ok_or("temporal witness requires loopStart")?;
+                // The semantics require loopStart except for the finite
+                // counterexample of `until` and `unless` (#323).
+                let loop_start = witness.loop_start;
                 match super::validation::verify_lasso(
                     &model,
                     &question,
@@ -156,7 +156,11 @@ pub fn verify(request: Request, reply: Reply) -> Result<Value, String> {
                     loop_start,
                     request.budget.work,
                 ) {
-                    Ok(()) => report["loopStart"] = json!(loop_start),
+                    Ok(()) => {
+                        if let Some(start) = loop_start {
+                            report["loopStart"] = json!(start);
+                        }
+                    }
                     Err(LassoError::Invalid(reason)) => return Err(reason),
                     Err(LassoError::Unverified(reason)) => {
                         report["verificationReason"] = json!(reason);

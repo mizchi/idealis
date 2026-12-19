@@ -242,6 +242,8 @@ const DECLARATIONS: &[&str] = &[
     "transition",
     "eventually",
     "leads_to",
+    "until",
+    "unless",
     "derive",
 ];
 const TYPES: &[&str] = &[
@@ -847,7 +849,9 @@ impl Composition {
                     ));
                 }
                 word => {
-                    if DECLARATIONS.contains(&word) {
+                    // `deadlock D unless { … }` continues a declaration (#323).
+                    if DECLARATIONS.contains(&word) && !(word == "unless" && text(index + 1) == "{")
+                    {
                         let mut name_at = index + 1;
                         // `eventually always Name`, as the parser reads it
                         // (plan 0166).
