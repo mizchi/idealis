@@ -4,6 +4,8 @@
 
 数字が示すのは**照合の判別力**だけである。人工的に壊したモデルを殺せても、実装の未知のバグを見つけたことにはならない。
 
+モデル自身の性質がモデルの変更をどれだけ検出するかを測るには、`.ideal` のソースの操作と初期状態を変える `idealis-check mutate` を使う（[idealis-check の README](../crates/idealis-check/README.md#measure-what-the-properties-pin-down)）。
+
 ```sh
 idealis mutate list counter.json                         # 変異体と分類
 idealis mutate list counter.json --witnesses             # 分類の根拠になる trace も出す

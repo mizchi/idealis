@@ -139,7 +139,7 @@ just wasm-test
 
 pnpm workspace のルートで開発タスクを実行する。公開パッケージは [packages/idealis](packages/idealis) にあり、SDK と CLI の TypeScript 部分は `just build-sdk`、配布する Wasm を含む CLI は `just package-prepack` でビルドできる。
 
-`just check` は Vite+ の format・lint 検査、TypeScript の型検査、Vitest、`node:test` を実行する。テスト対象と lint・format のルールは `vite.config.ts` にまとめている。単独で lint を実行するには `just lint`、整形を書き込むには `just fmt`、全 Vitest プロジェクトを実行するには `just vitest` を使う。`just wasm-test` は実Wasmの判定・ABI・反例再生・エラー復旧とnativeとの照合をNodeで実行する。ブラウザやDOMの起動は必要ない。共通の挙動テストを両ランナーに登録している。`just mutation` は `@mizchi/mutator` で TS ソースを変異させ、Vitest で検査する。
+`just check` は Vite+ の format・lint 検査、TypeScript の型検査、Vitest、`node:test` を実行する。テスト対象と lint・format のルールは `vite.config.ts` にまとめている。単独で lint を実行するには `just lint`、整形を書き込むには `just fmt`、全 Vitest プロジェクトを実行するには `just vitest` を使う。`just wasm-test` は実Wasmの判定・ABI・反例再生・エラー復旧とnativeとの照合をNodeで実行する。ブラウザやDOMの起動は必要ない。共通の挙動テストを両ランナーに登録している。`just mutation` は `@mizchi/mutator` で TS ソースを変異させ、Vitest で検査する。Rust の crate は [cargo-mutants](https://mutants.rs/)（`cargo install --locked cargo-mutants`）で、手元でだけ変異させる。`just mutants <crate> --file src/x.rs` は指定したファイル、`just mutants-diff <crate>` は `origin/main` から変えた行だけを対象にする。crate の試験全体を変異体ごとに流すと長いので、`just mutants <crate> --file src/x.rs -- --test x` のように試験を絞れる。結果は `.artifacts/mutants/<crate>` に出る。CI では流さない。
 
 評価と改善のループは `just eval-loop`、保存した故障の再現は `just replay-loop`。[evals/](evals/README.md) に仮説・条件・run・判断・次の仮説を残す。初回の幅広い比較は `just evaluate` / `just replay-evaluation` で再実行できる。実験用の探索器・履歴 checker は public API に含めない。
 

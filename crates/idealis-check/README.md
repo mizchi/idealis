@@ -277,6 +277,39 @@ and `--question` need `--model`, and every other command that reads a model
 command line only, so a file with several models cannot be imported or listed
 as a project fragment.
 
+### Measure what the properties pin down
+
+`mutate` changes the model's behaviors and initial state one at a time.
+For each changed model (a mutant), it asks every question again and
+compares the answers with what each property expects, as a plain run does.
+The properties are never changed: they act as the tests.
+
+```sh
+idealis-check mutate examples/model-patterns/checkout/checkout.ideal
+idealis-check mutate model.ideal --config small --min-score 0.8
+```
+
+| Mutant id                    | Change                                                                                      |
+| ---------------------------- | ------------------------------------------------------------------------------------------- |
+| `guard-drop:<action>#<i>`    | Remove guard clause `i` of the behavior                                                     |
+| `guard-negate:<action>#<i>`  | Negate guard clause `i`                                                                     |
+| `compare:<action>#<i>.<n>`   | Flip the `n`th comparison of guard clause `i` (`=`/`!=`, `in`/`not in`, `<`/`<=`, `>`/`>=`) |
+| `update-drop:<action>.<var>` | Leave the variable unchanged in the behavior                                                |
+| `action-drop:<action>`       | Remove the behavior                                                                         |
+| `init-drop:#<i>`             | Remove initial condition `i`                                                                |
+| `compare:init#<i>.<n>`       | Flip the `n`th comparison of initial condition `i`                                          |
+
+Each mutant ends as one of:
+
+- `killed`: a definite answer differs from a property's expectation. `killedBy` names the first such property in question order.
+- `survived`: every property gets its expected answer. Either no property constrains the change, or the mutant behaves like the model; `mutate` does not tell these apart.
+- `unknown`: some property has no definite answer, for example because the search exceeded its budget, and none kills the mutant.
+- `invalid`: the mutant does not type-check, for example because a removed behavior is named by fairness.
+
+The score is `killed / (killed + survived)`. `unknown` and `invalid` mutants are left out. If the model itself fails a property, no mutant is run, and the status is `baseline-failed` with exit status 2. `--min-score X` exits 1 when the score is below `X`. `--checker` and `--max-states` are the same as in a plain run. A model with configs needs `--config`.
+
+This measures the properties against changes of the model. It does not find bugs in an implementation. To measure how well conformance checks tell an implementation from a broken model, see [`idealis mutate`](../../docs/model-mutants.md).
+
 ### Indent a model
 
 ```sh
