@@ -1,0 +1,9 @@
+# cargo-mutants settings for `just mutants` and `just mutants-diff`, which
+# are run by hand, not in CI. Each crate is its own package, so the recipes
+# run in the crate's directory and pass this file with --config.
+
+# Formatting impls only print; their mutants say nothing about the checkers.
+exclude_re = ["impl (Debug|Display) for"]
+# Model checking tests vary in time; leave room before a mutant counts as a
+# timeout.
+timeout_multiplier = 3.0
