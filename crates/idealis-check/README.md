@@ -831,6 +831,45 @@ argument from another component with `includes w.tick(env.reading(true))`.
 implementation that keeps its waits in milliseconds: it matches in both
 configs, and the same implementation giving up one unit late is a mismatch.
 
+### Conform what the implementation shows
+
+`conform` compares the whole state, so the driver has to report every
+variable of the model. When the implementation keeps part of it private,
+such as a deadline or a count of samples, use
+`conform_observed(&model, &mut driver, budget, &observe)` instead (#310).
+`observe` names state variables and model-level `derive`s without
+arguments, as `observation-pair` does, and the driver reports an object with
+exactly these fields. A `derive` says how the model's state maps to what the
+implementation shows:
+
+```ideal
+enum Shown = Open | Closed
+var phase: one Phase      // Waiting, Seen or GaveUp; private
+var elapsed: one Nat      // private
+derive shown = if { phase = GaveUp } then Closed else Open
+```
+
+```rust
+let report = conform_observed(&model, &mut driver, Default::default(), &["shown".into()]);
+```
+
+A variable has its form from the JSON Schema of the state and is validated
+against it. A `derive` is a set, its unary tuples as elements
+(`{"shown": ["Open"]}`); a scalar stands for a set of one value and `null`
+for the empty set, so the driver can report `{"shown": "Open"}`. Any other
+field, or a missing one, makes the report `invalid`. An unknown or repeated
+name is an `error` before the driver is called.
+
+Several model states can show the same observation. The search keeps every
+state the observations so far allow, and a step matches when one of them
+leads to what the implementation shows; a mismatch lists each different
+expectation under `anyOf`. A refused command fits a state that does not
+enable it, and the search does not narrow on a refusal. Each set of model
+states is visited once, through one path: if the implementation's hidden
+state differs between two paths to the same set, only one of them is tried.
+[The tests](tests/conform_observed.rs) check a wait that hides its elapsed
+time.
+
 ## Split sources and boundary properties
 
 A `*.project.json` file lists ordered `fragments`, for example
