@@ -81,6 +81,11 @@ fn lower<'a>(
         .iter()
         .find(|check| check.name == name)
         .ok_or_else(|| Unsupported::new(format!("no temporal question named {name}")))?;
+    if question.until.is_some() {
+        return Err(Unsupported::new(
+            "the rprob temporal search does not check until or unless",
+        ));
+    }
     compile::lower_temporal(model, question)
 }
 

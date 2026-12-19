@@ -1405,6 +1405,12 @@ fn large_quantifier(model: &Model, universe: &Universe<'_>) -> Option<(String, u
     for temporal in &model.temporal {
         formulas.push((temporal.name.clone(), &temporal.formula));
         formulas.extend(temporal.trigger.iter().map(|f| (temporal.name.clone(), f)));
+        formulas.extend(
+            temporal
+                .until
+                .iter()
+                .map(|until| (temporal.name.clone(), &until.hold)),
+        );
     }
     for action in &model.actions {
         let name = format!("action {}", action.name);

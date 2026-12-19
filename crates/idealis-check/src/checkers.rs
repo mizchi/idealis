@@ -520,14 +520,25 @@ impl Explicit {
                 }
             }
         }
+        // `unless` is a safety property (#323): its counterexample is a
+        // finite path, kept where a lasso goes, with its depth.
+        let weak_until = model.temporal.iter().any(|check| {
+            check.name == question.name
+                && matches!(
+                    check.until,
+                    Some(idealis_model::Until { strong: false, .. })
+                )
+        });
         let lasso = result
             .violation
-            .filter(|trace| question.kind == Kind::Temporal && trace.loop_start.is_some())
+            .filter(|trace| {
+                question.kind == Kind::Temporal && (trace.loop_start.is_some() || weak_until)
+            })
             .map(|trace| serde_json::to_value(trace).expect("serializable trace"));
         (
             Answer {
                 lasso,
-                depth: depth.filter(|_| question.kind != Kind::Temporal),
+                depth: depth.filter(|_| question.kind != Kind::Temporal || weak_until),
                 detail,
                 diagnostics,
                 ..answer(self.name(), question, Coverage::Complete, verdict)

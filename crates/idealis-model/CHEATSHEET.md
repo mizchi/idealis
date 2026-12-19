@@ -458,13 +458,14 @@ reachable Mixed { some m: Month | mixed(m) }
 
 ## 性質の選び方
 
-| 知りたいこと                                       | 宣言                                                                                                  |
-| -------------------------------------------------- | ----------------------------------------------------------------------------------------------------- |
-| 初期状態を含む、到達可能なすべての状態で成立するか | `invariant 名前 { 条件 }`                                                                             |
-| 条件を満たす状態にたどり着けるか                   | `reachable 名前 { 条件 }`                                                                             |
-| 完了前に実行できる操作が尽きないか                 | `deadlock 名前 unless { 完了条件 }`。[停止の性質](#停止の性質)                                        |
-| 有効な各操作の直前と直後を比較したい               | `transition 名前 { 条件 }`。式は `before(e)`・`after(e)` で時点を指定する。                           |
-| 同じ式の値が操作をまたいで保たれるか               | `unchanged(e)` は `before(e) = after(e)` に展開する試作構文。引数には位相指定を含まない状態式を書く。 |
+| 知りたいこと                                       | 宣言                                                                                                                                           |
+| -------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------- |
+| 初期状態を含む、到達可能なすべての状態で成立するか | `invariant 名前 { 条件 }`                                                                                                                      |
+| 条件を満たす状態にたどり着けるか                   | `reachable 名前 { 条件 }`                                                                                                                      |
+| 完了前に実行できる操作が尽きないか                 | `deadlock 名前 unless { 完了条件 }`。[停止の性質](#停止の性質)                                                                                 |
+| 有効な各操作の直前と直後を比較したい               | `transition 名前 { 条件 }`。式は `before(e)`・`after(e)` で時点を指定する。                                                                    |
+| 同じ式の値が操作をまたいで保たれるか               | `unchanged(e)` は `before(e) = after(e)` に展開する試作構文。引数には位相指定を含まない状態式を書く。                                          |
+| 条件が起きるまで別の条件が続くか                   | `unless 名前 { 前件 } { 続く条件 } { 終わりの条件 }`。終わりが必ず来ることも求めるなら `until`。[条件が続く間](#条件が続く間を書くunlessuntil) |
 
 ```ideal
 model Shipment {
@@ -652,6 +653,43 @@ model Service {
 ```
 
 `FirstService` と `ServesWaiting` はそれぞれの公平性の下で成立する。 `MayStarve` には受付後に永遠に待たせる反例がある。時相の性質は TLA+ へ変換して検査する。
+
+### 条件が続く間を書く（`unless`・`until`）
+
+`unless 名前 { 前件 } { 続く条件 } { 終わりの条件 }` は、前件が成り立った状態から、終わりの条件が成り立つ状態の直前まで、続く条件が成り立ち続けることを求める（LTL の `[](前件 => (続く条件 W 終わりの条件))`）。前件が成り立つ状態そのものも数え、その状態で終わりの条件が成り立てば何も求めない。終わりの条件が来なくてもよい。安全性なので公平性を読まず、反例は続く条件が偽になる状態への有限の経路（`witness` の `trace` に `loopStart` がない）。`until 名前 { 前件 } { 続く条件 } { 終わりの条件 }` は、それに加えて終わりの条件がいつか成り立つことを求める（`[](前件 => (続く条件 U 終わりの条件))`、`unless` と `leads_to { 前件 } { 終わりの条件 }` を合わせたもの）。こちらは `with` と `fairness` を読み、反例は lasso。引数・`expect`・`with` は `leads_to` と同じ位置に書き、引数の組ごとに別々に待つ。ゴースト変数と `transition` の性質で書いていた「X が起きるまで Y が成り立ち続ける」を、そのまま書ける（#323）。
+
+```ideal
+model Requests {
+  enum Phase = Idle | Waiting | Served | Dropped
+  var phase: one Phase
+  init { phase = Idle }
+
+  behavior request() {
+    guard { phase = Idle }
+    update { phase = Waiting }
+  }
+  behavior serve() {
+    guard { phase = Waiting }
+    update { phase = Served }
+  }
+  behavior drop() {
+    guard { phase = Waiting }
+    update { phase = Dropped }
+  }
+
+  // 待ち状態は、処理されるか破棄されるまで続く
+  unless WaitsUntilDone { phase = Waiting } { phase = Waiting } { phase in Served + Dropped }
+  // drop が処理せずに待ちを終える
+  unless WaitsUntilServed expect violated { phase = Waiting } { phase = Waiting } { phase = Served }
+  // 待ちはいつか終わる
+  until ServedInTime with { weak serve } { phase = Waiting } { phase = Waiting } { phase in Served + Dropped }
+  until ServedWithoutFairness expect violated with {} { phase = Waiting } { phase = Waiting } { phase in Served + Dropped }
+}
+```
+
+`WaitsUntilServed` の反例は `request, drop` の2手、`ServedWithoutFairness` の反例は待ちのまま足踏みする lasso。
+
+答えるのは explicit だけで、参照評価器・SAT・rprob は `unsupported` と答える。explicit は、その問いの TLA+ にだけ、前件が成り立ってから終わりの条件がまだ来ていない引数の組を記録する変数を足して検査する。公平性はモデルの状態だけを見るので、この変数だけが変わる手は操作が起きたと数えない。`deadlock 名前 unless { … }` の `unless` はこれまでどおり。[試験](../idealis-check/tests/until.rs)
 
 ## 同じ部品を二度つなぐ
 

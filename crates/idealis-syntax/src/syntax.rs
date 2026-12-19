@@ -385,6 +385,21 @@ pub struct TemporalCheck {
     /// `eventually always`: from some point on the formula holds in every
     /// state (TLA+ `<>[]P`). Never set together with a trigger (plan 0166).
     pub always: bool,
+    /// `until` and `unless` (#323): from each trigger state, `hold` holds in
+    /// every state before the first one where the formula does. Always set
+    /// together with a trigger.
+    pub until: Option<Until>,
+}
+
+/// The condition that must last, from a trigger state, until the formula of
+/// a temporal property holds: LTL `[](trigger => (hold U formula))`.
+#[derive(Clone, Debug)]
+pub struct Until {
+    pub hold: Formula,
+    /// `until`: the formula must hold eventually, under the property's
+    /// fairness. `unless` (weak until, `W`): it may never hold, and `hold`
+    /// then lasts forever.
+    pub strong: bool,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -1094,6 +1109,8 @@ const DECLARATION_STARTS: &[&str] = &[
     "not",
     "eventually",
     "leads_to",
+    "until",
+    "unless",
     "transition",
     "invariant",
     "reachable",
@@ -2412,9 +2429,18 @@ impl Parser {
                         }
                     }
                 }
-                "eventually" | "leads_to" => {
-                    let leads_to = self.take("leads_to");
-                    if !leads_to {
+                "eventually" | "leads_to" | "until" | "unless" => {
+                    // `until` and `unless` take a trigger like `leads_to`,
+                    // then the condition that lasts (#323).
+                    let strong = match self.peek() {
+                        "until" => Some(true),
+                        "unless" => Some(false),
+                        _ => None,
+                    };
+                    let leads_to = strong.is_some() || self.take("leads_to");
+                    if strong.is_some() {
+                        self.position += 1;
+                    } else if !leads_to {
                         self.expect("eventually")?;
                     }
                     let always = !leads_to && self.take_always();
@@ -2440,6 +2466,13 @@ impl Parser {
                     } else {
                         None
                     };
+                    let until = match strong {
+                        Some(strong) => Some(Until {
+                            hold: Formula::And(self.block()?),
+                            strong,
+                        }),
+                        None => None,
+                    };
                     let formula = Formula::And(self.block()?);
                     model.temporal.push(TemporalCheck {
                         name,
@@ -2448,6 +2481,7 @@ impl Parser {
                         trigger,
                         fairness,
                         always,
+                        until,
                     });
                 }
                 "transition" => {
@@ -7640,12 +7674,11 @@ fn inspect_tree(model: &Model) -> Result<BTreeSet<String>, Error> {
         .iter()
         .chain(&model.init)
         .chain(model.checks.iter().map(|c| &c.formula))
-        .chain(
-            model
-                .temporal
-                .iter()
-                .flat_map(|c| std::iter::once(&c.formula).chain(&c.trigger)),
-        )
+        .chain(model.temporal.iter().flat_map(|c| {
+            std::iter::once(&c.formula)
+                .chain(&c.trigger)
+                .chain(c.until.as_ref().map(|until| &until.hold))
+        }))
         .chain(model.transitions.iter().map(|check| &check.formula))
     {
         inspect_formula(f, &mut nodes, 0, &mut names)?;
@@ -8297,6 +8330,9 @@ fn check_in(
         checker.formula(&mut check.formula, &bound, true)?;
         if let Some(trigger) = &mut check.trigger {
             checker.formula(trigger, &bound, true)?;
+        }
+        if let Some(until) = &mut check.until {
+            checker.formula(&mut until.hold, &bound, true)?;
         }
     }
     let transition_checker = Checker {

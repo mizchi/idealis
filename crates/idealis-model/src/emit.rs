@@ -16,9 +16,15 @@ use idealis_semantics::fixed_initial_values;
 use idealis_syntax::{
     Action, Arith, AtomName, Check, CheckKind, Compare, Expr, FairnessKind, Formula, INT, Int,
     IntCompare, Model, Mult, NAT, Phase, Quantifier, SetOp, Shape, TemporalCheck, TransitionCheck,
+    Until,
 };
 use idealis_syntax::{DECLARATIONS, Error, SCOPE, atom_count, validate_integer_bounds};
 use std::collections::BTreeMap;
+
+/// The variable of an `until` or `unless` question (#323): the argument
+/// tuples whose trigger has held, in this state or before it, with no state
+/// since where the third condition held. Only that question's module has it.
+const UNTIL_MONITOR: &str = "idealis_until";
 
 /// The Alloy command label of a check.
 pub fn alloy_label(check: &str) -> String {
@@ -1597,7 +1603,16 @@ fn lower_tla(
                 .ok_or_else(|| Error::kind(format!("no check {check}")))?,
         )
     };
-    let config = if matches!(target, Target::Temporal(_) | Target::Transition(_)) {
+    // `unless` is a safety property: an invariant over the states with its
+    // monitor (#323).
+    let weak_until = matches!(
+        target,
+        Target::Temporal(TemporalCheck {
+            until: Some(Until { strong: false, .. }),
+            ..
+        })
+    );
+    let config = if !weak_until && matches!(target, Target::Temporal(_) | Target::Transition(_)) {
         format!("SPECIFICATION Spec\nPROPERTY {}\n", alloy_label(check))
     } else {
         format!("INIT Init\nNEXT Next\nINVARIANT {}\n", alloy_label(check))
@@ -1608,6 +1623,7 @@ fn lower_tla(
         after: false,
         folds: false,
         shared: std::collections::HashMap::new(),
+        until: false,
     };
     Ok((emitter.module(target, grounded), config))
 }
@@ -1874,6 +1890,9 @@ struct Tla<'a> {
     /// Subexpressions of the action being lowered that its `LET` defines,
     /// by their `Debug` text: the name and arity of each definition.
     shared: std::collections::HashMap<String, (String, Arity)>,
+    /// Whether each step also updates the monitor of an `until` or `unless`
+    /// question (#323).
+    until: bool,
 }
 
 /// Adds `value * count` over a set of integer pairs `<<value, count>>`: a
@@ -1914,7 +1933,20 @@ impl Tla<'_> {
         if unit_state {
             variables.push("idealis_unit".into());
         }
-        out.push_str(&format!("VARIABLES {}\n", variables.join(", ")));
+        let until = match &check {
+            Target::Temporal(obligation) => {
+                obligation.until.as_ref().map(|until| (*obligation, until))
+            }
+            _ => None,
+        };
+        if until.is_some() {
+            out.push_str(&format!(
+                "VARIABLES {}, {UNTIL_MONITOR}\n",
+                variables.join(", ")
+            ));
+        } else {
+            out.push_str(&format!("VARIABLES {}\n", variables.join(", ")));
+        }
         for sig in &model.sigs {
             let atoms: Vec<String> = model
                 .sig_atom_names(sig)
@@ -2175,6 +2207,9 @@ impl Tla<'_> {
         if unit_state {
             init.push("idealis_unit = FALSE".into());
         }
+        if until.is_some() {
+            init.push(format!("{UNTIL_MONITOR} = {{}}"));
+        }
         init.extend(
             model
                 .relations
@@ -2185,6 +2220,10 @@ impl Tla<'_> {
             init.push(self.formula(formula, &empty));
         }
         out.push_str(&format!("Init == {}\n", init.join(" /\\ ")));
+        if let Some((obligation, until)) = until {
+            self.until_definitions(&mut out, obligation, until);
+            self.until = true;
+        }
         let mut steps = Vec::new();
         for action in &model.actions {
             let scope: BTreeMap<String, String> = action
@@ -2228,7 +2267,14 @@ impl Tla<'_> {
             let ordered = reads_choose(action);
             steps.push(self.some_arguments(action, head, ordered));
         }
-        steps.push(format!("UNCHANGED <<{}>>", variables.join(", ")));
+        // Every step, stuttering included, keeps the monitor as it is or
+        // updates it: it is a variable of the module, if not of the model.
+        let all = if until.is_some() {
+            format!("{}, {UNTIL_MONITOR}", variables.join(", "))
+        } else {
+            variables.join(", ")
+        };
+        steps.push(format!("UNCHANGED <<{all}>>"));
         // Only a state within the var multiplicities steps; checks look at
         // those states, and Declarations at the multiplicities themselves
         // (plan 0099).
@@ -2293,14 +2339,25 @@ impl Tla<'_> {
         // A state that breaks a multiplicity stays as it is, like the Alloy
         // lowering, rather than deadlocking.
         out.push_str(&format!(
-            "Next == ({valid} /\\ ({})) \\/ (~{valid} /\\ UNCHANGED <<{}>>)\n",
+            "Next == ({valid} /\\ ({})) \\/ (~{valid} /\\ UNCHANGED <<{all}>>)\n",
             steps.join(" \\/ "),
-            variables.join(", ")
         ));
+        if until.is_some() {
+            out.push_str(&format!(
+                "UntilSafe == {valid} => (\\A t \\in UntilTuples : UntilWaits(t) => UntilHolds(t))\n"
+            ));
+        }
         if let Target::Temporal(obligation) = &check {
             let state = format!("<<{}>>", variables.join(", "));
-            // Keep Init opaque to the compiler's SPECIFICATION splitter.
-            let mut spec = format!("(Init \\/ FALSE) /\\ [][Next]_{state}");
+            // Keep Init opaque to the compiler's SPECIFICATION splitter. A
+            // step that changes only the monitor is a step of Next, but not
+            // one of the model's state: fairness reads the model's state.
+            let boxed = if until.is_some() {
+                format!("<<{}, {UNTIL_MONITOR}>>", variables.join(", "))
+            } else {
+                state.clone()
+            };
+            let mut spec = format!("(Init \\/ FALSE) /\\ [][Next]_{boxed}");
             for (index, fairness) in obligation
                 .fairness
                 .as_ref()
@@ -2462,6 +2519,12 @@ impl Tla<'_> {
                 for (param, sort) in check.params.iter().rev() {
                     body = format!("(\\A p_{param} \\in s_{sort} : {body})");
                 }
+                // `until` is `unless` and `leads_to` together (#323).
+                match &check.until {
+                    Some(Until { strong: true, .. }) => body = format!("[](UntilSafe) /\\ {body}"),
+                    Some(Until { strong: false, .. }) => body = "UntilSafe".to_owned(),
+                    None => {}
+                }
                 (check.name.as_str(), body)
             }
             Target::Check(check) => {
@@ -2585,6 +2648,11 @@ impl Tla<'_> {
         // Make an explicitly enabled no-op distinguishable from an implicit wait.
         if observes_step {
             body.push("idealis_tick' = ~idealis_tick".into());
+        }
+        if self.until {
+            body.push(format!(
+                "{UNTIL_MONITOR}' = {{t \\in UntilTuples : UntilWaits(t)}}"
+            ));
         }
         if unit_state {
             body.push("UNCHANGED idealis_unit".into());
@@ -3165,6 +3233,71 @@ impl Tla<'_> {
                 idealis_syntax::AtomName::Member(name, member) => format!("\"{name}.{member}\""),
             })
             .collect()
+    }
+
+    /// The definitions of an `until` or `unless` question (#323). The
+    /// monitor reads the state before the step, like an update: in each
+    /// state it holds the argument tuples whose trigger held in an earlier
+    /// state with no state since, that one included, where the third
+    /// condition held. A tuple waits in a state when it is in the monitor
+    /// or its trigger holds there, and the third condition does not; while
+    /// it waits, the second condition must hold (`UntilSafe`).
+    fn until_definitions(&mut self, out: &mut String, obligation: &TemporalCheck, until: &Until) {
+        let params = &obligation.params;
+        let scope: BTreeMap<String, String> = params
+            .iter()
+            .map(|(param, _)| (param.clone(), format!("{{p_{param}}}")))
+            .collect();
+        let names: Vec<String> = params
+            .iter()
+            .map(|(param, _)| format!("p_{param}"))
+            .collect();
+        let head = |name: &str| {
+            if names.is_empty() {
+                name.to_owned()
+            } else {
+                format!("{name}({})", names.join(", "))
+            }
+        };
+        let trigger = obligation
+            .trigger
+            .as_ref()
+            .expect("until and unless have a trigger");
+        for (name, formula) in [
+            ("UntilTrigger", trigger),
+            ("UntilHold", &until.hold),
+            ("UntilEnd", &obligation.formula),
+        ] {
+            let condition = self.formula(formula, &scope);
+            out.push_str(&format!("{} == {condition}\n", head(name)));
+        }
+        // The argument tuples, and a call with a tuple's elements.
+        let tuples = match params.as_slice() {
+            [] => "{<<>>}".to_owned(),
+            [(_, sort)] => format!("{{<<x>> : x \\in s_{sort}}}"),
+            many => many
+                .iter()
+                .map(|(_, sort)| format!("s_{sort}"))
+                .collect::<Vec<_>>()
+                .join(" \\X "),
+        };
+        let call = |name: &str| {
+            if params.is_empty() {
+                name.to_owned()
+            } else {
+                let elements: Vec<String> = (1..=params.len())
+                    .map(|index| format!("t[{index}]"))
+                    .collect();
+                format!("{name}({})", elements.join(", "))
+            }
+        };
+        out.push_str(&format!("UntilTuples == {tuples}\n"));
+        out.push_str(&format!(
+            "UntilWaits(t) == (t \\in {UNTIL_MONITOR} \\/ {}) /\\ ~{}\n",
+            call("UntilTrigger"),
+            call("UntilEnd")
+        ));
+        out.push_str(&format!("UntilHolds(t) == {}\n", call("UntilHold")));
     }
 
     /// The set a binder ranges over without a bounding expression: a sort,

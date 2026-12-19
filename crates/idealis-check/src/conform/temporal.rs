@@ -9,10 +9,11 @@ use std::collections::BTreeMap;
 
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
+/// A lasso, or for `unless` a finite path without a loop (#323).
 struct Lasso {
     trace: Vec<TraceState>,
-    loop_start: usize,
-    loop_action: String,
+    loop_start: Option<usize>,
+    loop_action: Option<String>,
 }
 
 #[derive(Deserialize)]
@@ -46,9 +47,17 @@ pub(super) fn witness(
             .unwrap_or_else(|| "explicit checker failed".into()));
     }
     let trace = if answer.verdict == Verdict::Violated {
-        let raw = answer.lasso.ok_or("the explicit violation has no loop")?;
+        let raw = answer
+            .lasso
+            .ok_or("the explicit violation has no counterexample")?;
         let lasso = serde_json::from_value(raw).map_err(|err| format!("invalid lasso: {err}"))?;
-        replay_trace(model, lasso, &lowered.actions)?
+        // The values end with the monitor of `until` and `unless` (#323),
+        // which is not the model's.
+        let monitored = model
+            .temporal
+            .iter()
+            .any(|check| check.name == question && check.until.is_some());
+        replay_trace(model, lasso, &lowered.actions, monitored)?
     } else {
         Value::Null
     };
@@ -174,7 +183,13 @@ fn replay_trace(
     model: &idealis_model::Model,
     mut lasso: Lasso,
     actions: &[idealis_model::GroundAction],
+    monitored: bool,
 ) -> Result<Value, String> {
+    if monitored {
+        for state in &mut lasso.trace {
+            state.values.pop().ok_or("a lasso state has no monitor")?;
+        }
+    }
     let actions: BTreeMap<_, _> = actions
         .iter()
         .map(|action| (action.label.as_str(), action))
@@ -202,10 +217,20 @@ fn replay_trace(
             *value = normalized(std::mem::replace(value, Portable::Null))?;
         }
     }
-    let entry = lasso
-        .trace
-        .get(lasso.loop_start)
-        .ok_or("loopStart is outside the lasso")?;
+    let entry = match lasso.loop_start {
+        Some(start) => Some(
+            lasso
+                .trace
+                .get(start)
+                .ok_or("loopStart is outside the lasso")?,
+        ),
+        None => None,
+    };
+    let closing = match (&lasso.loop_action, entry) {
+        (Some(action), Some(entry)) => Some((Some(action.as_str()), entry)),
+        (None, None) => None,
+        _ => return Err("a lasso has a loopStart and a loopAction, or neither".into()),
+    };
     let initial = &lasso.trace[0];
     if initial.action.is_some() {
         return Err("initial lasso state has an incoming action".into());
@@ -259,10 +284,10 @@ fn replay_trace(
         .iter()
         .skip(1)
         .map(|target| (target.action.as_deref(), target))
-        .chain(std::iter::once((Some(lasso.loop_action.as_str()), entry)))
+        .chain(closing)
         .enumerate()
     {
-        if index == lasso.loop_start {
+        if Some(index) == lasso.loop_start {
             loop_state = state.clone();
         }
         let label = label.ok_or("lasso edge has no action")?;
@@ -304,14 +329,18 @@ fn replay_trace(
         }
         previous = target;
     }
-    if state != loop_state {
+    if lasso.loop_start.is_some() && state != loop_state {
         return Err("last reference step does not close the loop".into());
     }
-    Ok(json!({
+    let mut trace = json!({
         "config": relations(model, machine.configuration_data(&config)),
-        "initial": initial_json, "commands": commands, "loopStart": lasso.loop_start,
+        "initial": initial_json, "commands": commands,
         "finalState": relations(model, machine.state_data(&state)),
-    }))
+    });
+    if let Some(start) = lasso.loop_start {
+        trace["loopStart"] = json!(start);
+    }
+    Ok(trace)
 }
 
 fn is_stutter(label: &str) -> bool {
