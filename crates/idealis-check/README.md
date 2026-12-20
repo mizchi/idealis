@@ -954,6 +954,43 @@ need their own run. A composed model can be checked against a flat
 description of its outputs. [The tests](tests/refines.rs) check the
 composition of two counters this way.
 
+### Check that invariants are inductive over unbounded integers
+
+`inductive` asks whether each invariant is inductive (#323): kept by the
+initial states, and by every step from a state that keeps it and the other
+invariants expected to hold. Atoms of finite sorts are expanded within the
+scope, but integers are unbounded, so an `inductive` answer holds for every
+integer value, beyond `scope Int`. A model with configs is checked with its
+rels left free unless `--config` names one, so a bound such as `count <=
+limit` is shown for every `limit` at once.
+
+```sh
+idealis-check inductive handshake.ideal --config alternating
+idealis-check inductive limit.ideal --max-work 1000000
+```
+
+Each invariant gets one answer:
+
+- `inductive`: every condition of the model is unsatisfiable.
+- `relative`: this invariant's conditions are, but some other invariant it
+  assumes is not shown inductive.
+- `not-inductive`, with a `cti` (`config`, `state`, and `command`, none for an
+  initial state): a counterexample to induction. Its state keeps the
+  invariants but need not be reachable, so an invariant that holds within the
+  scope can still be not inductive and need strengthening. The CTI is
+  confirmed by the reference semantics before it is reported.
+- `budget`: rusmt ran out of `--max-work` (default 200,000,000 per condition).
+- `rejected`: rusmt does not solve a condition, such as a sum of two
+  variables; rusmt decides difference constraints only.
+- `unsupported`: the model is outside the fragment, with the `reason`.
+  Counts (`#`), ranges (`lo..hi`), closures, `reachableFrom`, `choose`, sets of
+  integers and relations from integers are not encoded.
+- `error`: a CTI the reference semantics does not confirm.
+
+The exit status is 0 when every invariant is `inductive`, 1 for a confirmed
+CTI, and 2 otherwise, also for a model without invariants. The prototype and
+its corpus run are in plan 0170.
+
 ## Split sources and boundary properties
 
 A `*.project.json` file lists ordered `fragments`, for example

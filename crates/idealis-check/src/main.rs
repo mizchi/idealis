@@ -10,6 +10,7 @@
 //! idealis-check deadlock <model> [--unless REACHABLE] [--ignore-stutter] [--max-states N] [--max-arguments N]
 //! idealis-check mutate <model> [--checker NAME] [--max-states N] [--min-score X]
 //! idealis-check refines <detailed> <abstract> [--max-states N] [--abstract-config NAME]
+//! idealis-check inductive <model> [--max-work N]
 //! idealis-check branches <model> <action> [--branch-map PATH] [--max-states N] [--max-arguments N]
 //! idealis-check witness <model> <question> [--checker rprob] [--max-states N] [--max-arguments N] [--states]
 //! idealis-check witness-step <model> <action> <predicate> [--max-states N] [--max-arguments N] [--states]
@@ -39,6 +40,7 @@ mod traceability;
 
 /// Subcommands; a first argument that is none of these is a model to check.
 const COMMANDS: &[&str] = &[
+    "inductive",
     "refines",
     "capabilities",
     "explain",
@@ -74,6 +76,7 @@ const COMMANDS: &[&str] = &[
 /// Subcommands that check one configuration of a model with configs
 /// (plan 0166); the others refuse such a model.
 const CONFIG_COMMANDS: &[&str] = &[
+    "inductive",
     "refines",
     "capabilities",
     "dead-code",
@@ -389,6 +392,12 @@ fn main() {
         && command == "mutate"
     {
         mutate(args, config);
+        return;
+    }
+    if let Some((command, args)) = arguments.split_first()
+        && command == "inductive"
+    {
+        inductive(args, config);
         return;
     }
     if let Some((command, args)) = arguments.split_first()
@@ -1347,6 +1356,7 @@ const USAGE: &str = "Usage:
   idealis-check deadlock <model> [--unless REACHABLE] [--ignore-stutter] [--max-states N] [--max-arguments N] [--config NAME]
   idealis-check mutate <model> [--checker NAME] [--max-states N] [--min-score X] [--config NAME]
   idealis-check refines <detailed> <abstract> [--max-states N] [--config NAME] [--abstract-config NAME]
+  idealis-check inductive <model> [--max-work N] [--config NAME]
   idealis-check branches <model> <action> [--branch-map PATH] [--max-states N] [--max-arguments N]
   idealis-check witness <model> <question> [--checker rprob] [--max-states N] [--max-arguments N] [--states] [--config NAME]
   idealis-check witness-step <model> <action> <predicate> [--max-states N] [--max-arguments N] [--states] [--config NAME]
@@ -1533,6 +1543,43 @@ fn refines(args: &[String], config: Option<&str>) {
     match report.status {
         idealis_check::conform::RefineStatus::Refined => {}
         idealis_check::conform::RefineStatus::Violated => std::process::exit(1),
+        _ => std::process::exit(2),
+    }
+}
+
+/// `inductive <model> [--max-work N]`: whether each invariant is inductive
+/// over unbounded integers. Without `--config`, a model with configs is
+/// checked for every value of its rels at once. Exits 0 when every
+/// invariant is inductive, 1 on a confirmed CTI, 2 otherwise.
+fn inductive(args: &[String], config: Option<&str>) {
+    let Some((path, flags)) = args.split_first() else {
+        usage();
+    };
+    let mut work = idealis_check::inductive::DEFAULT_WORK;
+    let mut flags = flags.iter();
+    while let Some(flag) = flags.next() {
+        let value = flags.next().unwrap_or_else(|| usage());
+        match flag.as_str() {
+            "--max-work" => {
+                work = value.parse().unwrap_or_else(|_| fail("invalid --max-work"));
+            }
+            _ => usage(),
+        }
+    }
+    let (model, omitted) = load_model_any(path);
+    if !omitted.is_empty() {
+        fail("inductive requires a complete model; the IR has adapter omissions");
+    }
+    // Without --config the rels stay free: one answer for every config.
+    let model = match config {
+        Some(_) => select_config(path, model, config),
+        None => model,
+    };
+    let report = idealis_check::inductive::inductive(&model, work);
+    println!("{}", serde_json::to_string_pretty(&report).expect("JSON"));
+    match report.status {
+        idealis_check::inductive::Answer::Inductive => {}
+        idealis_check::inductive::Answer::NotInductive => std::process::exit(1),
         _ => std::process::exit(2),
     }
 }
