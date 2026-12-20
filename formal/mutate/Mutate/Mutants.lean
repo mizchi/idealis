@@ -5,7 +5,9 @@ A model is its actions, its initial formulas, and the rest (variables,
 properties, questions, expectations), which `mutants` copies untouched.
 Assignments keep only the assigned variable, as `update-drop` reads only
 that; an id names the action by its index, where the Rust id uses the
-name, which validation keeps unique.
+name. Validation keeps the names unique and keeps any of them from being
+`init` (#372), the word the Rust ids of initial conditions use in its
+place (`compare:init#i.n`), so the index stands for the name in both.
 -/
 import Mutate.Flip
 

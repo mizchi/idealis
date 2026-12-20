@@ -335,6 +335,41 @@ fn a_model_with_nothing_to_mutate_has_no_score() {
 /// The theorems of `formal/mutate/Mutate/Mutants.lean`, on every example
 /// model: unique ids, the properties and the rest of the model kept, and
 /// every mutant different from the model.
+/// #372: the ids of an initial condition's mutants start with `init`, so
+/// a model read from JSON IR may not name an action `init` either, as the
+/// source cannot.
+#[test]
+fn json_ir_does_not_name_a_declaration_init() {
+    let dir = std::env::temp_dir().join(format!("idealis-mutate-372-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let source = dir.join("c.ideal");
+    std::fs::write(
+        &source,
+        "model C {\n  var n: one Int\n  init { n = 0 }\n  behavior go() { guard { n < 2 } update { n = n + 1 } }\n  invariant Small { n <= 2 }\n  scope Int = 0..3\n}\n",
+    )
+    .unwrap();
+    let cli = |args: &[&str]| {
+        std::process::Command::new(env!("CARGO_BIN_EXE_idealis-check"))
+            .args(args)
+            .output()
+            .unwrap()
+    };
+    let ir = cli(&["generate", source.to_str().unwrap(), "ir"]);
+    assert!(ir.status.success(), "{ir:?}");
+    let mut document: serde_json::Value = serde_json::from_slice(&ir.stdout).unwrap();
+    let text = serde_json::to_string(&document).unwrap();
+    assert!(text.contains("\"go\""), "{text}");
+    document = serde_json::from_str(&text.replace("\"go\"", "\"init\"")).unwrap();
+    let json = dir.join("c.json");
+    std::fs::write(&json, serde_json::to_vec(&document).unwrap()).unwrap();
+    let run = cli(&["mutate", json.to_str().unwrap()]);
+    let stderr = String::from_utf8_lossy(&run.stderr);
+    assert_eq!(run.status.code(), Some(2), "{run:?}");
+    assert!(stderr.contains("init"), "{stderr}");
+    assert!(run.stdout.is_empty(), "{run:?}");
+    std::fs::remove_dir_all(dir).unwrap();
+}
+
 #[test]
 fn the_mutants_of_the_examples_meet_the_proved_properties() {
     use std::collections::BTreeSet;
@@ -342,6 +377,7 @@ fn the_mutants_of_the_examples_meet_the_proved_properties() {
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../examples");
     let mut pending = vec![root];
     let mut models = 0;
+    let mut unloaded = Vec::new();
     while let Some(dir) = pending.pop() {
         for entry in std::fs::read_dir(&dir).unwrap() {
             let path = entry.unwrap().path();
@@ -352,8 +388,18 @@ fn the_mutants_of_the_examples_meet_the_proved_properties() {
             if path.extension().is_none_or(|ext| ext != "ideal") {
                 continue;
             }
-            let Ok(model) = idealis_model::parse(&std::fs::read_to_string(&path).unwrap()) else {
-                continue;
+            // #372: load as the CLI does, and account for every file that
+            // does not load instead of skipping it.
+            let model = match idealis_check::project::load_configurable_model_source(
+                path.to_str().unwrap(),
+            ) {
+                Ok((model, _)) => model.into_model(),
+                Err(error) => {
+                    if !is_not_a_model(&path) {
+                        unloaded.push(error);
+                    }
+                    continue;
+                }
             };
             models += 1;
             let mut ids = BTreeSet::new();
@@ -377,5 +423,32 @@ fn the_mutants_of_the_examples_meet_the_proved_properties() {
             }
         }
     }
-    assert!(models >= 20, "only {models} example models");
+    assert!(
+        unloaded.is_empty(),
+        "examples that do not load:\n{}",
+        unloaded.join("\n")
+    );
+    assert!(models >= 150, "only {models} example models");
+}
+
+/// A specification, a component, or a fragment that a composition in the
+/// same directory imports: a file that is not a model on its own.
+fn is_not_a_model(path: &std::path::Path) -> bool {
+    let name = path.file_name().unwrap().to_str().unwrap();
+    if name.ends_with(".spec.ideal") || name.ends_with(".component.ideal") {
+        return true;
+    }
+    std::fs::read_dir(path.parent().unwrap())
+        .unwrap()
+        .filter_map(|entry| entry.ok().map(|entry| entry.path()))
+        .filter(|other| {
+            other
+                .file_name()
+                .and_then(|name| name.to_str())
+                .is_some_and(|name| name.ends_with(".project.ideal"))
+        })
+        .any(|project| {
+            let text = std::fs::read_to_string(project).unwrap();
+            text.contains(&format!("\"{name}\"")) || text.contains(&format!("/{name}\""))
+        })
 }

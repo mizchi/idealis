@@ -7890,6 +7890,13 @@ fn check_in(
         if numeric_sort(name) || name == crate::SCOPE {
             return Err(Error::kind(format!("{name} is a built-in name")));
         }
+        // #372: the source cannot write it, and the initial state uses it
+        // (`compare:init#…` mutants), so a model from JSON IR may not either.
+        if name == "init" {
+            return Err(Error::kind(
+                "init names the initial state; a declaration cannot use it",
+            ));
+        }
         if name == crate::DECLARATIONS {
             return Err(Error::kind(format!(
                 "{name} is the built-in multiplicity check"
