@@ -44,7 +44,13 @@ JSON の構成も誤りにした。`.project.json`・`.rmodel.json`・`.componen
 - 用語の `model` の参照は作業ディレクトリからの相対パスで、claim と同じ。部品のファイルを指すと、その部品のインスタンスごとに接続後の名前（`library_everBorrowed`）になる。宣言がない、または種類が違うと `generate dictionary` が誤りにする。以前はモデルを読むたびに照合していた。
 - examples の束縛 12 件（library-membership の4件、worker-microblog の8件）を仕様と語彙の `model` に移し、`belongs_to` 6件を削除した。`generate dictionary` の `targets`（`active-member=activeMembers`、`known-active-member=knownActiveMembers`、`loan-record=library_everBorrowed`）、`source-view` の `contextMemberships`、`spec-check` の `integration` が5つの境界コンテキストで `matched` になることを、移したあとに確かめた。
 
-残した作業: 正規の文法（EBNF）と `docs/kernel-semantics.md` の更新、`with { … }` の公平性のカンマなしの項のような特例の整理。`evals/experiments/` の JSON を読むスクリプトは、結果を記録した時点の入力として残す。
+正規の文法を [`.ideal` の文法](../../docs/grammar.md) に EBNF で書いた（2026-12-21）。ファイルの種類（モデル、構成、仕様）、宣言、操作、性質、探索の範囲と構成、条件と式、仕様と語彙、誤りにする綴りを並べる。結合の強さは CHEATSHEET の表を正本として参照し、EBNF は形だけを示す。解析器の予約語・宣言の先頭の語・共有できる型の語と、構成の読み込みが文の先頭として読む語が、すべて文法の文書に `"語"` の形で現れることを、2つの単体試験が確かめる（語を1つ消すとその語を挙げて失敗することを確かめた）。
+
+`with { … }` の公平性の項目だけが、カンマを誤りにする特例だった。ほかのブロック（`guard`・`update`・`init` など）と同じく、空白・改行・カンマのどれで区切ってもよく、末尾のカンマも受け付けるようにした。カンマを2つ続けることと、先頭のカンマは誤り。`explain` の `fairness-separator`（カンマを空白に直す提案）は、カンマが誤りでなくなったので削除した。[公平性の項目の試験](../idealis-syntax/tests/fairness_items.rs)
+
+`docs/kernel-semantics.md` の「文法はまだ決めない」を文法の文書への参照にし、`record` の例を `data` に、時相の性質に `unless`・`until` を、詳細化（`refines`）の意味と、仕様がモデルを参照する向きを足した。未決の項目から詳細化を除いた。
+
+残した作業: `evals/experiments/` の JSON を読むスクリプトは、結果を記録した時点の入力として残す。
 
 ## モデル間の refinement（#323）
 

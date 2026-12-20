@@ -172,7 +172,7 @@ fn a_second_binder_is_accepted() {
 }
 
 #[test]
-fn fairness_items_are_separated_by_spaces() {
+fn fairness_items_may_be_separated_by_commas() {
     let source = "model Tick {
   var n: one Nat
   init { n = 0 }
@@ -181,15 +181,8 @@ fn fairness_items_are_separated_by_spaces() {
   leads_to Returns with { weak down, weak up } { n = 2 } { n = 0 }
   scope Int = 0..2, steps = 6
 }\n";
-    let explanation = only(source);
-    assert_eq!(explanation.code, "fairness-separator");
-    assert!(
-        explanation.fixes[0]
-            .replacement
-            .as_deref()
-            .unwrap()
-            .contains("with { weak down weak up }")
-    );
+    // #326: like every other block, not an error to explain.
+    assert!(explain(source).is_empty());
 }
 
 const REVIEW: &str = "model Review {

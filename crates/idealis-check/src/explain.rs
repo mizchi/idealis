@@ -400,7 +400,7 @@ fn block_grammar(block: &str) -> &'static str {
             "`init` lists conditions on the initial state, such as `x = value`, `no x` or `some x`, separated by commas or newlines."
         }
         "with" => {
-            "`with { … }` lists fairness items such as `weak a`, `strong a`, `weak a(*)` or `weak (a | b)`, separated by spaces or newlines, each with its own `weak` or `strong`."
+            "`with { … }` lists fairness items such as `weak a`, `strong a`, `weak a(*)` or `weak (a | b)`, separated by spaces, newlines or commas, each with its own `weak` or `strong`."
         }
         "record" => {
             "A record value is `Type { field: value, field: value }`: fields separated by commas, with no comma after the last field."
@@ -444,17 +444,6 @@ fn syntax(text: &Source<'_>, at: &Located<'_>, out: &mut Explanation) {
         return;
     }
     let excerpt = text.line(at.line);
-    if found == "," && block == "with" {
-        out.code = "fairness-separator";
-        out.summary = "a comma between fairness items".into();
-        out.rule = block_grammar("with").into();
-        out.fixes.push(Fix {
-            description: "Separate the items with spaces; repeat `weak` or `strong` for each."
-                .into(),
-            replacement: Some(rewrite_with(excerpt)),
-        });
-        return;
-    }
     if found == "," && expected == "|" {
         let prefix: String = excerpt.chars().take(at.column - 1).collect();
         if let Some(quantifier) = last_quantifier(&prefix) {
@@ -494,23 +483,6 @@ fn syntax(text: &Source<'_>, at: &Located<'_>, out: &mut Explanation) {
         description: format!("Rewrite this part of the `{block}` following the rule above."),
         replacement: None,
     });
-}
-
-fn rewrite_with(line: &str) -> String {
-    let Some(start) = line.find("with {") else {
-        return line.to_string();
-    };
-    let open = start + "with {".len();
-    let Some(close) = line[open..].find('}') else {
-        return line.to_string();
-    };
-    let items = line[open..open + close].replace(',', " ");
-    let items = items.split_whitespace().collect::<Vec<_>>().join(" ");
-    format!(
-        "{}with {{ {items} }}{}",
-        &line[..start],
-        &line[open + close + 1..]
-    )
 }
 
 fn last_quantifier(prefix: &str) -> Option<&'static str> {

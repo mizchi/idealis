@@ -2418,6 +2418,8 @@ impl Parser {
                         let mut rules = Vec::new();
                         while !self.take("}") {
                             rules.push(self.fairness()?);
+                            // Items separate like every other block's (#326).
+                            self.take(",");
                         }
                         Some(rules)
                     } else {
@@ -8625,4 +8627,22 @@ pub fn atoms(model: &Model) -> usize {
             .iter()
             .map(|(_, members)| members.len())
             .sum::<usize>()
+}
+
+#[cfg(test)]
+mod grammar_document {
+    /// The normative grammar names every word the parser reserves or reads
+    /// as the start of a declaration, so a new keyword cannot go
+    /// undocumented (#326).
+    #[test]
+    fn the_grammar_names_every_keyword_and_declaration() {
+        let grammar = include_str!("../../../docs/grammar.md");
+        let missing: Vec<_> = super::KEYWORDS
+            .iter()
+            .chain(super::DECLARATION_STARTS)
+            .chain(super::SHARED_DECLARATIONS)
+            .filter(|word| !grammar.contains(&format!("\"{word}\"")))
+            .collect();
+        assert!(missing.is_empty(), "docs/grammar.md lacks {missing:?}");
+    }
 }

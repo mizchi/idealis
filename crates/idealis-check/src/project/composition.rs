@@ -1667,3 +1667,20 @@ pub(super) fn lower(path: &Path, text: &str) -> Result<Option<Project>, String> 
         localization,
     }))
 }
+
+#[cfg(test)]
+mod grammar_document {
+    /// The normative grammar names every word a composition reads as the
+    /// start of a statement (#326).
+    #[test]
+    fn the_grammar_names_every_composition_statement() {
+        let grammar = include_str!("../../../../docs/grammar.md");
+        let missing: Vec<_> = super::DECLARATIONS
+            .iter()
+            .chain(super::TYPES)
+            .chain(super::STATEMENTS)
+            .filter(|word| !grammar.contains(&format!("\"{word}\"")))
+            .collect();
+        assert!(missing.is_empty(), "docs/grammar.md lacks {missing:?}");
+    }
+}
