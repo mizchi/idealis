@@ -17,8 +17,11 @@ concurrency:
 env:
   CI: true
 jobs:
+  # The SDK and crate checks ran as one job of about 27 minutes. They are split
+  # by what they compile, so each job builds its own crates once and the jobs
+  # run in parallel.
   sdk:
-    name: SDK and crates (1/4)
+    name: SDK
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -32,6 +35,76 @@ jobs:
       - name: Check crate support declarations and links
         run: just support-check
       - run: node --test dist/scripts/check-support-test.js
+      - run: just testing-build
+      - run: node --test dist/tests/testing-core/contract-test.js
+      - run: just vitest --project=testing
+      - run: cargo fmt --manifest-path evals/experiments/controlled-schedules/rust/Cargo.toml -- --check
+      - run: cargo clippy --all-targets --locked --manifest-path evals/experiments/controlled-schedules/rust/Cargo.toml -- -D warnings
+      - run: cargo test --all-targets --locked --manifest-path evals/experiments/controlled-schedules/rust/Cargo.toml
+      - run: cargo build --release --locked --manifest-path evals/experiments/controlled-schedules/rust/Cargo.toml
+      - run: cargo run --release --locked --example loom --manifest-path evals/experiments/controlled-schedules/rust/Cargo.toml
+      - run: node --test dist/tests/controlled-schedules/contract-test.js
+      - run: just vitest --project=schedules
+      - run: cargo fmt --manifest-path evals/experiments/structured-fuzz/rust/Cargo.toml -- --check
+      - run: cargo clippy --all-targets --locked --manifest-path evals/experiments/structured-fuzz/rust/Cargo.toml -- -D warnings
+      - run: cargo test --all-targets --locked --manifest-path evals/experiments/structured-fuzz/rust/Cargo.toml
+      - run: cargo build --release --locked --manifest-path evals/experiments/structured-fuzz/rust/Cargo.toml
+      - run: node --test dist/tests/structured-fuzz/contract-test.js
+      - run: just vitest --project=fuzz
+      - run: just mutation
+      - run: just evaluate
+      - run: just replay-evaluation
+      - run: just eval-loop evals/plans/0002-mixed-depth.json ci-mixed .artifacts/evals
+      - run: just replay-loop .artifacts/evals/ci-mixed-confirmation
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: ${{ !cancelled() }}
+        with:
+          name: verification-evidence-sdk
+          path: |
+            .mutator/report
+            .artifacts/evaluation
+            .artifacts/evals
+          if-no-files-found: warn
+
+  check-crate:
+    name: Crates (idealis-check)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: ./.github/actions/setup
+      - run: just idealis-check-test
+      # Some model-pattern tests run their system under test in Chromium.
+      - run: pnpm exec playwright install --with-deps --only-shell chromium
+      - run: just model-patterns-test
+      - run: just idealis-check-typescript
+      - run: just idealis-check-adapters
+
+  model-crates:
+    name: Crates (model, spec, quint, prob)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: ./.github/actions/setup
+      - run: rustup target add wasm32-unknown-unknown
+      - run: just rquint-test
+      - run: just idealis-model-test
+      - run: just rprob-test
+      - name: Install Pkl 0.31.1
+        run: |
+          curl -fsSL -o "$RUNNER_TEMP/pkl" https://github.com/apple/pkl/releases/download/0.31.1/pkl-linux-amd64
+          echo "618f13955d755cafbfe8c9cba1d27635848cd49dbc6abffd398d2751db1231bf  $RUNNER_TEMP/pkl" | sha256sum -c -
+          chmod +x "$RUNNER_TEMP/pkl"
+          echo "$RUNNER_TEMP" >> "$GITHUB_PATH"
+      - run: just idealis-spec-test
+      - run: just spec-check
+
+  solver-crates:
+    name: Crates (solvers, oracles, connect)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: ./.github/actions/setup
+      - run: rustup target add wasm32-unknown-unknown
       - run: cargo fmt --manifest-path evals/experiments/sat-foundation/rust/Cargo.toml -- --check
       - run: cargo clippy --all-targets --locked --manifest-path evals/experiments/sat-foundation/rust/Cargo.toml -- -D warnings
       - run: cargo test --all-targets --locked --manifest-path evals/experiments/sat-foundation/rust/Cargo.toml
@@ -52,59 +125,12 @@ jobs:
       - run: cargo clippy --all-targets --locked --manifest-path crates/idealis-cli/Cargo.toml -- -D warnings
       - run: cargo test --all-targets --all-features --locked --manifest-path crates/idealis-connect/Cargo.toml
       - run: cargo test --all-targets --locked --manifest-path crates/idealis-cli/Cargo.toml
-      - run: just testing-build
-      - run: node --test dist/tests/testing-core/contract-test.js
-      - run: just vitest --project=testing
-      - run: cargo fmt --manifest-path evals/experiments/controlled-schedules/rust/Cargo.toml -- --check
-      - run: cargo clippy --all-targets --locked --manifest-path evals/experiments/controlled-schedules/rust/Cargo.toml -- -D warnings
-      - run: cargo test --all-targets --locked --manifest-path evals/experiments/controlled-schedules/rust/Cargo.toml
-      - run: cargo build --release --locked --manifest-path evals/experiments/controlled-schedules/rust/Cargo.toml
-      - run: cargo run --release --locked --example loom --manifest-path evals/experiments/controlled-schedules/rust/Cargo.toml
-      - run: node --test dist/tests/controlled-schedules/contract-test.js
-      - run: just vitest --project=schedules
-      - run: cargo fmt --manifest-path evals/experiments/structured-fuzz/rust/Cargo.toml -- --check
-      - run: cargo clippy --all-targets --locked --manifest-path evals/experiments/structured-fuzz/rust/Cargo.toml -- -D warnings
-      - run: cargo test --all-targets --locked --manifest-path evals/experiments/structured-fuzz/rust/Cargo.toml
-      - run: cargo build --release --locked --manifest-path evals/experiments/structured-fuzz/rust/Cargo.toml
-      - run: node --test dist/tests/structured-fuzz/contract-test.js
-      - run: just vitest --project=fuzz
       - run: cargo fmt --manifest-path crates/ralloy/Cargo.toml -- --check
       - run: cargo clippy --all-targets --locked --manifest-path crates/ralloy/Cargo.toml -- -D warnings
       - run: cargo test --all-targets --locked --manifest-path crates/ralloy/Cargo.toml
-      - run: just rquint-test
-      - run: just idealis-model-test
-      - run: just rprob-test
-      - run: just idealis-check-test
-      # Some model-pattern tests run their system under test in Chromium.
-      - run: pnpm exec playwright install --with-deps --only-shell chromium
-      - run: just model-patterns-test
-      - run: just idealis-check-typescript
-      - name: Install Pkl 0.31.1
-        run: |
-          curl -fsSL -o "$RUNNER_TEMP/pkl" https://github.com/apple/pkl/releases/download/0.31.1/pkl-linux-amd64
-          echo "618f13955d755cafbfe8c9cba1d27635848cd49dbc6abffd398d2751db1231bf  $RUNNER_TEMP/pkl" | sha256sum -c -
-          chmod +x "$RUNNER_TEMP/pkl"
-          echo "$RUNNER_TEMP" >> "$GITHUB_PATH"
-      - run: just idealis-spec-test
-      - run: just spec-check
-      - run: just idealis-check-adapters
       - run: cargo fmt --manifest-path crates/rusmt/Cargo.toml -- --check
       - run: cargo clippy --all-targets --locked --manifest-path crates/rusmt/Cargo.toml -- -D warnings
       - run: cargo test --all-targets --locked --manifest-path crates/rusmt/Cargo.toml
-      - run: just mutation
-      - run: just evaluate
-      - run: just replay-evaluation
-      - run: just eval-loop evals/plans/0002-mixed-depth.json ci-mixed .artifacts/evals
-      - run: just replay-loop .artifacts/evals/ci-mixed-confirmation
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        if: ${{ !cancelled() }}
-        with:
-          name: verification-evidence-sdk
-          path: |
-            .mutator/report
-            .artifacts/evaluation
-            .artifacts/evals
-          if-no-files-found: warn
 
   wasm:
     name: Wasm and packages (2/4)
