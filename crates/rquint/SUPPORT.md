@@ -16,6 +16,7 @@
 - [x] 集合の `fold` は和集合や射影の結果が順序に依存しないと確認した場合に限って展開順を省ける。既定では一般の `fold` と `foldl` はローカル再帰で表す。`FoldOperators::Apalache` は `ApaFoldSet`・`ApaFoldSeqLeft` も使える。`q_` で始まる文字列、または追加するモジュール名・演算子名と同じ文字列が定義にあるときは、TLC の選択順を保つため標準出力のままにする。モデルの宣言が `Apalache` の公開演算子と衝突する場合も標準出力を保つ。main 自身が `Apalache` のときはこのオプションを拒否する（[検査](tests/fold_operators.rs)）。
 - [x] 一つだけ修飾 import した葉モジュールの状態を一切参照しない場合は、main の未選択の定義とその依存先も調べてから状態変数を省く。定義の出力は選んだ根から到達する範囲に限る（[検査](tests/leaf_footprint.rs)）。
 - [x] sum type はコンストラクタごとに異なる field の record とし、`match` は該当する payload を読む。異なる型の payload の集合でも照合できる。平坦化済みで unit variant だけの入力は従来の `[tag, value]` を使う（[検査](tests/variant_values.rs)）。`nondet`の`oneOf`は`\E`、`all`・`any`は`/\`・`\/`（0089）。
+- [x] 型注釈のある演算子の仮引数には、1個以上の値を受け取る名前付きの演算子を渡せる。呼び出し先が大域の定義なら、引数の個数が合うラムダ式も渡せる。演算子を引数に取る演算子は引数として渡せない（[検査](tests/operator_arguments.rs)）。
 - [x] 既定の出力は`Integers`・`Sequences`・`FiniteSets`・`TLC`だけを使い、ApalacheのmoduleやJVMを必要としない。依存はserde_jsonだけで、Wasmにもビルドできる。
 
 - [x] `to_alloy`: 整数とunitのvariantの状態変数を持つモデルを、Alloy 6へ写してralloyのSATで有界に検査する（5 bitの整数・8 steps）。状態に依存しない式は変換時に評価し、bit幅に収まらない定数は拒否する（0095）。状態に依存する足し算・引き算・符号反転の桁あふれは`c_overflow`で検出し、反例があれば判定を未確定にする。状態に依存する掛け算は拒否する（0096）。

@@ -1,0 +1,1216 @@
+{
+  "main": "ActionValue",
+  "modules": [
+    {
+      "id": 58,
+      "name": "ActionValue",
+      "declarations": [
+        {
+          "kind": "var",
+          "name": "x",
+          "typeAnnotation": {
+            "id": 1,
+            "kind": "int"
+          },
+          "id": 2,
+          "depth": 0
+        },
+        {
+          "id": 10,
+          "kind": "def",
+          "name": "writeNumber",
+          "qualifier": "action",
+          "expr": {
+            "id": 9,
+            "kind": "lambda",
+            "params": [
+              {
+                "id": 4,
+                "name": "n",
+                "typeAnnotation": {
+                  "id": 3,
+                  "kind": "int"
+                }
+              }
+            ],
+            "qualifier": "action",
+            "expr": {
+              "id": 8,
+              "kind": "app",
+              "opcode": "assign",
+              "args": [
+                {
+                  "id": 7,
+                  "kind": "name",
+                  "name": "x"
+                },
+                {
+                  "id": 6,
+                  "kind": "name",
+                  "name": "n"
+                }
+              ]
+            }
+          },
+          "typeAnnotation": {
+            "kind": "oper",
+            "args": [
+              {
+                "id": 3,
+                "kind": "int"
+              }
+            ],
+            "res": {
+              "id": 5,
+              "kind": "bool"
+            }
+          }
+        },
+        {
+          "id": 21,
+          "kind": "def",
+          "name": "applyWrite",
+          "qualifier": "action",
+          "expr": {
+            "id": 20,
+            "kind": "lambda",
+            "params": [
+              {
+                "id": 14,
+                "name": "write",
+                "typeAnnotation": {
+                  "id": 13,
+                  "kind": "oper",
+                  "args": [
+                    {
+                      "id": 11,
+                      "kind": "int"
+                    }
+                  ],
+                  "res": {
+                    "id": 12,
+                    "kind": "bool"
+                  }
+                }
+              },
+              {
+                "id": 16,
+                "name": "n",
+                "typeAnnotation": {
+                  "id": 15,
+                  "kind": "int"
+                }
+              }
+            ],
+            "qualifier": "action",
+            "expr": {
+              "id": 19,
+              "kind": "app",
+              "opcode": "write",
+              "args": [
+                {
+                  "id": 18,
+                  "kind": "name",
+                  "name": "n"
+                }
+              ]
+            }
+          },
+          "typeAnnotation": {
+            "kind": "oper",
+            "args": [
+              {
+                "id": 13,
+                "kind": "oper",
+                "args": [
+                  {
+                    "id": 11,
+                    "kind": "int"
+                  }
+                ],
+                "res": {
+                  "id": 12,
+                  "kind": "bool"
+                }
+              },
+              {
+                "id": 15,
+                "kind": "int"
+              }
+            ],
+            "res": {
+              "id": 17,
+              "kind": "bool"
+            }
+          }
+        },
+        {
+          "id": 29,
+          "kind": "def",
+          "name": "directInit",
+          "qualifier": "action",
+          "expr": {
+            "id": 28,
+            "kind": "app",
+            "opcode": "assign",
+            "args": [
+              {
+                "id": 27,
+                "kind": "name",
+                "name": "x"
+              },
+              {
+                "id": 26,
+                "kind": "int",
+                "value": 2
+              }
+            ]
+          }
+        },
+        {
+          "id": 37,
+          "kind": "def",
+          "name": "step",
+          "qualifier": "action",
+          "expr": {
+            "id": 36,
+            "kind": "app",
+            "opcode": "assign",
+            "args": [
+              {
+                "id": 35,
+                "kind": "name",
+                "name": "x"
+              },
+              {
+                "id": 34,
+                "kind": "app",
+                "opcode": "imod",
+                "args": [
+                  {
+                    "id": 32,
+                    "kind": "app",
+                    "opcode": "iadd",
+                    "args": [
+                      {
+                        "id": 30,
+                        "kind": "name",
+                        "name": "x"
+                      },
+                      {
+                        "id": 31,
+                        "kind": "int",
+                        "value": 1
+                      }
+                    ]
+                  },
+                  {
+                    "id": 33,
+                    "kind": "int",
+                    "value": 5
+                  }
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "id": 53,
+          "kind": "def",
+          "name": "safe",
+          "qualifier": "val",
+          "expr": {
+            "id": 52,
+            "kind": "app",
+            "opcode": "and",
+            "args": [
+              {
+                "id": 48,
+                "kind": "app",
+                "opcode": "igte",
+                "args": [
+                  {
+                    "id": 46,
+                    "kind": "name",
+                    "name": "x"
+                  },
+                  {
+                    "id": 47,
+                    "kind": "int",
+                    "value": 0
+                  }
+                ]
+              },
+              {
+                "id": 51,
+                "kind": "app",
+                "opcode": "ilt",
+                "args": [
+                  {
+                    "id": 49,
+                    "kind": "name",
+                    "name": "x"
+                  },
+                  {
+                    "id": 50,
+                    "kind": "int",
+                    "value": 5
+                  }
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "id": 57,
+          "kind": "def",
+          "name": "beforeThree",
+          "qualifier": "val",
+          "expr": {
+            "id": 56,
+            "kind": "app",
+            "opcode": "neq",
+            "args": [
+              {
+                "id": 54,
+                "kind": "name",
+                "name": "x"
+              },
+              {
+                "id": 55,
+                "kind": "int",
+                "value": 3
+              }
+            ]
+          }
+        },
+        {
+          "id": 25,
+          "kind": "def",
+          "name": "init",
+          "qualifier": "action",
+          "expr": {
+            "id": 24,
+            "kind": "app",
+            "opcode": "applyWrite",
+            "args": [
+              {
+                "id": 22,
+                "kind": "name",
+                "name": "writeNumber"
+              },
+              {
+                "id": 23,
+                "kind": "int",
+                "value": 2
+              }
+            ]
+          }
+        },
+        {
+          "id": 45,
+          "kind": "def",
+          "name": "relayStep",
+          "qualifier": "action",
+          "expr": {
+            "id": 44,
+            "kind": "app",
+            "opcode": "applyWrite",
+            "args": [
+              {
+                "id": 38,
+                "kind": "name",
+                "name": "writeNumber"
+              },
+              {
+                "id": 43,
+                "kind": "app",
+                "opcode": "imod",
+                "args": [
+                  {
+                    "id": 41,
+                    "kind": "app",
+                    "opcode": "iadd",
+                    "args": [
+                      {
+                        "id": 39,
+                        "kind": "name",
+                        "name": "x"
+                      },
+                      {
+                        "id": 40,
+                        "kind": "int",
+                        "value": 1
+                      }
+                    ]
+                  },
+                  {
+                    "id": 42,
+                    "kind": "int",
+                    "value": 5
+                  }
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "id": 62,
+          "kind": "def",
+          "name": "q::init",
+          "qualifier": "action",
+          "expr": {
+            "id": 61,
+            "kind": "name",
+            "name": "init"
+          }
+        },
+        {
+          "id": 64,
+          "kind": "def",
+          "name": "q::step",
+          "qualifier": "action",
+          "expr": {
+            "id": 63,
+            "kind": "name",
+            "name": "step"
+          }
+        },
+        {
+          "id": 67,
+          "kind": "def",
+          "name": "q::inv",
+          "qualifier": "val",
+          "expr": {
+            "id": 66,
+            "kind": "app",
+            "opcode": "and",
+            "args": [
+              {
+                "id": 65,
+                "kind": "name",
+                "name": "safe"
+              }
+            ]
+          }
+        }
+      ]
+    }
+  ],
+  "table": {
+    "6": {
+      "id": 4,
+      "name": "n",
+      "typeAnnotation": {
+        "id": 3,
+        "kind": "int"
+      },
+      "kind": "param",
+      "depth": 1
+    },
+    "7": {
+      "kind": "var",
+      "name": "x",
+      "typeAnnotation": {
+        "id": 1,
+        "kind": "int"
+      },
+      "id": 2,
+      "depth": 0
+    },
+    "10": {
+      "id": 10,
+      "kind": "def",
+      "name": "writeNumber",
+      "qualifier": "action",
+      "expr": {
+        "id": 9,
+        "kind": "lambda",
+        "params": [
+          {
+            "id": 4,
+            "name": "n",
+            "typeAnnotation": {
+              "id": 3,
+              "kind": "int"
+            }
+          }
+        ],
+        "qualifier": "action",
+        "expr": {
+          "id": 8,
+          "kind": "app",
+          "opcode": "assign",
+          "args": [
+            {
+              "id": 7,
+              "kind": "name",
+              "name": "x"
+            },
+            {
+              "id": 6,
+              "kind": "name",
+              "name": "n"
+            }
+          ]
+        }
+      },
+      "typeAnnotation": {
+        "kind": "oper",
+        "args": [
+          {
+            "id": 3,
+            "kind": "int"
+          }
+        ],
+        "res": {
+          "id": 5,
+          "kind": "bool"
+        }
+      },
+      "depth": 0
+    },
+    "18": {
+      "id": 16,
+      "name": "n",
+      "typeAnnotation": {
+        "id": 15,
+        "kind": "int"
+      },
+      "kind": "param",
+      "depth": 1,
+      "shadowing": false
+    },
+    "19": {
+      "id": 14,
+      "name": "write",
+      "typeAnnotation": {
+        "id": 13,
+        "kind": "oper",
+        "args": [
+          {
+            "id": 11,
+            "kind": "int"
+          }
+        ],
+        "res": {
+          "id": 12,
+          "kind": "bool"
+        }
+      },
+      "kind": "param",
+      "depth": 1
+    },
+    "21": {
+      "id": 21,
+      "kind": "def",
+      "name": "applyWrite",
+      "qualifier": "action",
+      "expr": {
+        "id": 20,
+        "kind": "lambda",
+        "params": [
+          {
+            "id": 14,
+            "name": "write",
+            "typeAnnotation": {
+              "id": 13,
+              "kind": "oper",
+              "args": [
+                {
+                  "id": 11,
+                  "kind": "int"
+                }
+              ],
+              "res": {
+                "id": 12,
+                "kind": "bool"
+              }
+            }
+          },
+          {
+            "id": 16,
+            "name": "n",
+            "typeAnnotation": {
+              "id": 15,
+              "kind": "int"
+            }
+          }
+        ],
+        "qualifier": "action",
+        "expr": {
+          "id": 19,
+          "kind": "app",
+          "opcode": "write",
+          "args": [
+            {
+              "id": 18,
+              "kind": "name",
+              "name": "n"
+            }
+          ]
+        }
+      },
+      "typeAnnotation": {
+        "kind": "oper",
+        "args": [
+          {
+            "id": 13,
+            "kind": "oper",
+            "args": [
+              {
+                "id": 11,
+                "kind": "int"
+              }
+            ],
+            "res": {
+              "id": 12,
+              "kind": "bool"
+            }
+          },
+          {
+            "id": 15,
+            "kind": "int"
+          }
+        ],
+        "res": {
+          "id": 17,
+          "kind": "bool"
+        }
+      },
+      "depth": 0
+    },
+    "22": {
+      "id": 10,
+      "kind": "def",
+      "name": "writeNumber",
+      "qualifier": "action",
+      "expr": {
+        "id": 9,
+        "kind": "lambda",
+        "params": [
+          {
+            "id": 4,
+            "name": "n",
+            "typeAnnotation": {
+              "id": 3,
+              "kind": "int"
+            }
+          }
+        ],
+        "qualifier": "action",
+        "expr": {
+          "id": 8,
+          "kind": "app",
+          "opcode": "assign",
+          "args": [
+            {
+              "id": 7,
+              "kind": "name",
+              "name": "x"
+            },
+            {
+              "id": 6,
+              "kind": "name",
+              "name": "n"
+            }
+          ]
+        }
+      },
+      "depth": 0
+    },
+    "24": {
+      "id": 21,
+      "kind": "def",
+      "name": "applyWrite",
+      "qualifier": "action",
+      "expr": {
+        "id": 20,
+        "kind": "lambda",
+        "params": [
+          {
+            "id": 14,
+            "name": "write",
+            "typeAnnotation": {
+              "id": 13,
+              "kind": "oper",
+              "args": [
+                {
+                  "id": 11,
+                  "kind": "int"
+                }
+              ],
+              "res": {
+                "id": 12,
+                "kind": "bool"
+              }
+            }
+          },
+          {
+            "id": 16,
+            "name": "n",
+            "typeAnnotation": {
+              "id": 15,
+              "kind": "int"
+            }
+          }
+        ],
+        "qualifier": "action",
+        "expr": {
+          "id": 19,
+          "kind": "app",
+          "opcode": "write",
+          "args": [
+            {
+              "id": 18,
+              "kind": "name",
+              "name": "n"
+            }
+          ]
+        }
+      },
+      "depth": 0
+    },
+    "25": {
+      "id": 25,
+      "kind": "def",
+      "name": "init",
+      "qualifier": "action",
+      "expr": {
+        "id": 24,
+        "kind": "app",
+        "opcode": "applyWrite",
+        "args": [
+          {
+            "id": 22,
+            "kind": "name",
+            "name": "writeNumber"
+          },
+          {
+            "id": 23,
+            "kind": "int",
+            "value": 2
+          }
+        ]
+      },
+      "depth": 0
+    },
+    "27": {
+      "kind": "var",
+      "name": "x",
+      "typeAnnotation": {
+        "id": 1,
+        "kind": "int"
+      },
+      "id": 2,
+      "depth": 0
+    },
+    "29": {
+      "id": 29,
+      "kind": "def",
+      "name": "directInit",
+      "qualifier": "action",
+      "expr": {
+        "id": 28,
+        "kind": "app",
+        "opcode": "assign",
+        "args": [
+          {
+            "id": 27,
+            "kind": "name",
+            "name": "x"
+          },
+          {
+            "id": 26,
+            "kind": "int",
+            "value": 2
+          }
+        ]
+      },
+      "depth": 0
+    },
+    "30": {
+      "kind": "var",
+      "name": "x",
+      "typeAnnotation": {
+        "id": 1,
+        "kind": "int"
+      },
+      "id": 2,
+      "depth": 0
+    },
+    "35": {
+      "kind": "var",
+      "name": "x",
+      "typeAnnotation": {
+        "id": 1,
+        "kind": "int"
+      },
+      "id": 2,
+      "depth": 0
+    },
+    "37": {
+      "id": 37,
+      "kind": "def",
+      "name": "step",
+      "qualifier": "action",
+      "expr": {
+        "id": 36,
+        "kind": "app",
+        "opcode": "assign",
+        "args": [
+          {
+            "id": 35,
+            "kind": "name",
+            "name": "x"
+          },
+          {
+            "id": 34,
+            "kind": "app",
+            "opcode": "imod",
+            "args": [
+              {
+                "id": 32,
+                "kind": "app",
+                "opcode": "iadd",
+                "args": [
+                  {
+                    "id": 30,
+                    "kind": "name",
+                    "name": "x"
+                  },
+                  {
+                    "id": 31,
+                    "kind": "int",
+                    "value": 1
+                  }
+                ]
+              },
+              {
+                "id": 33,
+                "kind": "int",
+                "value": 5
+              }
+            ]
+          }
+        ]
+      },
+      "depth": 0
+    },
+    "38": {
+      "id": 10,
+      "kind": "def",
+      "name": "writeNumber",
+      "qualifier": "action",
+      "expr": {
+        "id": 9,
+        "kind": "lambda",
+        "params": [
+          {
+            "id": 4,
+            "name": "n",
+            "typeAnnotation": {
+              "id": 3,
+              "kind": "int"
+            }
+          }
+        ],
+        "qualifier": "action",
+        "expr": {
+          "id": 8,
+          "kind": "app",
+          "opcode": "assign",
+          "args": [
+            {
+              "id": 7,
+              "kind": "name",
+              "name": "x"
+            },
+            {
+              "id": 6,
+              "kind": "name",
+              "name": "n"
+            }
+          ]
+        }
+      },
+      "depth": 0
+    },
+    "39": {
+      "kind": "var",
+      "name": "x",
+      "typeAnnotation": {
+        "id": 1,
+        "kind": "int"
+      },
+      "id": 2,
+      "depth": 0
+    },
+    "44": {
+      "id": 21,
+      "kind": "def",
+      "name": "applyWrite",
+      "qualifier": "action",
+      "expr": {
+        "id": 20,
+        "kind": "lambda",
+        "params": [
+          {
+            "id": 14,
+            "name": "write",
+            "typeAnnotation": {
+              "id": 13,
+              "kind": "oper",
+              "args": [
+                {
+                  "id": 11,
+                  "kind": "int"
+                }
+              ],
+              "res": {
+                "id": 12,
+                "kind": "bool"
+              }
+            }
+          },
+          {
+            "id": 16,
+            "name": "n",
+            "typeAnnotation": {
+              "id": 15,
+              "kind": "int"
+            }
+          }
+        ],
+        "qualifier": "action",
+        "expr": {
+          "id": 19,
+          "kind": "app",
+          "opcode": "write",
+          "args": [
+            {
+              "id": 18,
+              "kind": "name",
+              "name": "n"
+            }
+          ]
+        }
+      },
+      "depth": 0
+    },
+    "45": {
+      "id": 45,
+      "kind": "def",
+      "name": "relayStep",
+      "qualifier": "action",
+      "expr": {
+        "id": 44,
+        "kind": "app",
+        "opcode": "applyWrite",
+        "args": [
+          {
+            "id": 38,
+            "kind": "name",
+            "name": "writeNumber"
+          },
+          {
+            "id": 43,
+            "kind": "app",
+            "opcode": "imod",
+            "args": [
+              {
+                "id": 41,
+                "kind": "app",
+                "opcode": "iadd",
+                "args": [
+                  {
+                    "id": 39,
+                    "kind": "name",
+                    "name": "x"
+                  },
+                  {
+                    "id": 40,
+                    "kind": "int",
+                    "value": 1
+                  }
+                ]
+              },
+              {
+                "id": 42,
+                "kind": "int",
+                "value": 5
+              }
+            ]
+          }
+        ]
+      },
+      "depth": 0
+    },
+    "46": {
+      "kind": "var",
+      "name": "x",
+      "typeAnnotation": {
+        "id": 1,
+        "kind": "int"
+      },
+      "id": 2,
+      "depth": 0
+    },
+    "49": {
+      "kind": "var",
+      "name": "x",
+      "typeAnnotation": {
+        "id": 1,
+        "kind": "int"
+      },
+      "id": 2,
+      "depth": 0
+    },
+    "53": {
+      "id": 53,
+      "kind": "def",
+      "name": "safe",
+      "qualifier": "val",
+      "expr": {
+        "id": 52,
+        "kind": "app",
+        "opcode": "and",
+        "args": [
+          {
+            "id": 48,
+            "kind": "app",
+            "opcode": "igte",
+            "args": [
+              {
+                "id": 46,
+                "kind": "name",
+                "name": "x"
+              },
+              {
+                "id": 47,
+                "kind": "int",
+                "value": 0
+              }
+            ]
+          },
+          {
+            "id": 51,
+            "kind": "app",
+            "opcode": "ilt",
+            "args": [
+              {
+                "id": 49,
+                "kind": "name",
+                "name": "x"
+              },
+              {
+                "id": 50,
+                "kind": "int",
+                "value": 5
+              }
+            ]
+          }
+        ]
+      },
+      "depth": 0
+    },
+    "54": {
+      "kind": "var",
+      "name": "x",
+      "typeAnnotation": {
+        "id": 1,
+        "kind": "int"
+      },
+      "id": 2,
+      "depth": 0
+    },
+    "57": {
+      "id": 57,
+      "kind": "def",
+      "name": "beforeThree",
+      "qualifier": "val",
+      "expr": {
+        "id": 56,
+        "kind": "app",
+        "opcode": "neq",
+        "args": [
+          {
+            "id": 54,
+            "kind": "name",
+            "name": "x"
+          },
+          {
+            "id": 55,
+            "kind": "int",
+            "value": 3
+          }
+        ]
+      },
+      "depth": 0
+    },
+    "61": {
+      "id": 25,
+      "kind": "def",
+      "name": "init",
+      "qualifier": "action",
+      "expr": {
+        "id": 24,
+        "kind": "app",
+        "opcode": "applyWrite",
+        "args": [
+          {
+            "id": 22,
+            "kind": "name",
+            "name": "writeNumber"
+          },
+          {
+            "id": 23,
+            "kind": "int",
+            "value": 2
+          }
+        ]
+      },
+      "depth": 0
+    },
+    "62": {
+      "id": 62,
+      "kind": "def",
+      "name": "q::init",
+      "qualifier": "action",
+      "expr": {
+        "id": 61,
+        "kind": "name",
+        "name": "init"
+      },
+      "depth": 0
+    },
+    "63": {
+      "id": 37,
+      "kind": "def",
+      "name": "step",
+      "qualifier": "action",
+      "expr": {
+        "id": 36,
+        "kind": "app",
+        "opcode": "assign",
+        "args": [
+          {
+            "id": 35,
+            "kind": "name",
+            "name": "x"
+          },
+          {
+            "id": 34,
+            "kind": "app",
+            "opcode": "imod",
+            "args": [
+              {
+                "id": 32,
+                "kind": "app",
+                "opcode": "iadd",
+                "args": [
+                  {
+                    "id": 30,
+                    "kind": "name",
+                    "name": "x"
+                  },
+                  {
+                    "id": 31,
+                    "kind": "int",
+                    "value": 1
+                  }
+                ]
+              },
+              {
+                "id": 33,
+                "kind": "int",
+                "value": 5
+              }
+            ]
+          }
+        ]
+      },
+      "depth": 0
+    },
+    "64": {
+      "id": 64,
+      "kind": "def",
+      "name": "q::step",
+      "qualifier": "action",
+      "expr": {
+        "id": 63,
+        "kind": "name",
+        "name": "step"
+      },
+      "depth": 0
+    },
+    "65": {
+      "id": 53,
+      "kind": "def",
+      "name": "safe",
+      "qualifier": "val",
+      "expr": {
+        "id": 52,
+        "kind": "app",
+        "opcode": "and",
+        "args": [
+          {
+            "id": 48,
+            "kind": "app",
+            "opcode": "igte",
+            "args": [
+              {
+                "id": 46,
+                "kind": "name",
+                "name": "x"
+              },
+              {
+                "id": 47,
+                "kind": "int",
+                "value": 0
+              }
+            ]
+          },
+          {
+            "id": 51,
+            "kind": "app",
+            "opcode": "ilt",
+            "args": [
+              {
+                "id": 49,
+                "kind": "name",
+                "name": "x"
+              },
+              {
+                "id": 50,
+                "kind": "int",
+                "value": 5
+              }
+            ]
+          }
+        ]
+      },
+      "depth": 0
+    },
+    "67": {
+      "id": 67,
+      "kind": "def",
+      "name": "q::inv",
+      "qualifier": "val",
+      "expr": {
+        "id": 66,
+        "kind": "app",
+        "opcode": "and",
+        "args": [
+          {
+            "id": 65,
+            "kind": "name",
+            "name": "safe"
+          }
+        ]
+      },
+      "depth": 0
+    }
+  },
+  "errors": []
+}
