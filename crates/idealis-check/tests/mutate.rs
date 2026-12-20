@@ -126,6 +126,53 @@ fn a_model_that_fails_its_own_properties_is_not_mutated() {
     assert_eq!(report.score, None);
 }
 
+/// #371: a model whose own properties get no definite answer within the
+/// budget has not been shown to fail them.
+#[test]
+fn a_model_without_a_definite_answer_is_not_reported_as_failing() {
+    let model = idealis_model::parse(DOOR).unwrap();
+    let budget = Budget {
+        states: 1,
+        ..Budget::default()
+    };
+    let report = mutate(&model, &Selection::Auto, budget);
+    assert_eq!(report.status, Status::BaselineUnknown, "{report:?}");
+    assert!(report.mutants.is_empty());
+    assert_eq!(report.score, None);
+}
+
+/// #371: the CLI exits as a plain run does: 2 for a checker it does not
+/// know, 3 when the budget leaves the model without a definite answer.
+#[test]
+fn the_cli_separates_a_bad_checker_and_an_exhausted_budget_from_a_failing_model() {
+    let path =
+        std::env::temp_dir().join(format!("idealis-mutate-371-{}.ideal", std::process::id()));
+    std::fs::write(&path, DOOR).unwrap();
+    let run = |args: &[&str]| {
+        std::process::Command::new(env!("CARGO_BIN_EXE_idealis-check"))
+            .arg("mutate")
+            .arg(&path)
+            .args(args)
+            .output()
+            .unwrap()
+    };
+    let bogus = run(&["--checker", "bogus"]);
+    let stderr = String::from_utf8_lossy(&bogus.stderr);
+    assert_eq!(bogus.status.code(), Some(2), "{bogus:?}");
+    assert!(stderr.contains("no checker named bogus"), "{stderr}");
+    assert!(!stderr.contains("does not meet"), "{stderr}");
+    assert!(bogus.stdout.is_empty(), "{bogus:?}");
+
+    let small = run(&["--max-states", "1"]);
+    let stderr = String::from_utf8_lossy(&small.stderr);
+    assert_eq!(small.status.code(), Some(3), "{small:?}");
+    assert!(!stderr.contains("does not meet"), "{stderr}");
+    assert!(stderr.contains("no definite answer"), "{stderr}");
+    let report: serde_json::Value = serde_json::from_slice(&small.stdout).unwrap();
+    assert_eq!(report["status"], "baseline-unknown");
+    std::fs::remove_file(path).unwrap();
+}
+
 #[test]
 fn the_cli_reports_mutants_and_enforces_a_minimum_score() {
     let path = std::env::temp_dir().join(format!("idealis-mutate-{}.ideal", std::process::id()));

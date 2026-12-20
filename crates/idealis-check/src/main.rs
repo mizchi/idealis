@@ -1466,7 +1466,8 @@ fn fail(message: &str) -> ! {
 
 /// `mutate <model> [--checker NAME] [--max-states N] [--min-score X]`:
 /// mutants of the model judged by its own properties. Exits 2 when the
-/// model fails its properties, 1 when the score is below `--min-score`.
+/// model fails its properties or names an unknown checker, 3 when the model
+/// has no definite answer for them, 1 when the score is below `--min-score`.
 fn mutate(args: &[String], config: Option<&str>) {
     let Some((path, flags)) = args.split_first() else {
         usage();
@@ -1502,18 +1503,34 @@ fn mutate(args: &[String], config: Option<&str>) {
             _ => usage(),
         }
     }
+    // #371: a misspelt checker is a usage error, as in a plain run, not a
+    // model that fails its properties.
+    if let Selection::Named(name) = &selection
+        && !idealis_check::checkers()
+            .iter()
+            .any(|checker| checker.name() == name.as_str())
+    {
+        fail(&idealis_check::Error::NoChecker(name.clone()).to_string());
+    }
     let (model, omitted) = load_model_config(path, config);
     if !omitted.is_empty() {
         fail("mutate requires a complete model; the IR has adapter omissions");
     }
     let report = idealis_check::mutate::mutate(&model, &selection, budget);
     println!("{}", serde_json::to_string_pretty(&report).expect("JSON"));
-    if report.status == idealis_check::mutate::Status::BaselineFailed {
-        eprintln!(
-            "{path}: the model does not meet its own properties: {}",
-            report.baseline.as_deref().unwrap_or_default()
-        );
-        std::process::exit(2);
+    let baseline = report.baseline.as_deref().unwrap_or_default();
+    match report.status {
+        idealis_check::mutate::Status::Completed => {}
+        idealis_check::mutate::Status::BaselineFailed => {
+            eprintln!("{path}: the model does not meet its own properties: {baseline}");
+            std::process::exit(2);
+        }
+        idealis_check::mutate::Status::BaselineUnknown => {
+            eprintln!(
+                "{path}: the model has no definite answer for its own properties: {baseline}"
+            );
+            std::process::exit(3);
+        }
     }
     if let Some(minimum) = minimum
         && report.score.unwrap_or(0.0) < minimum

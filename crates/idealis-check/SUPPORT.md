@@ -4,7 +4,7 @@
 
 ## 対応済み
 
-- [x] `mutate` はモデルの操作と初期状態を1か所ずつ変えた変異体（ガードの削除・否定・比較の反転、更新の削除、操作の削除、初期条件の削除・比較の反転）を作り、モデル自身の性質で判定する。性質の `expect`（なければ種類の既定）と違う確定の答えが出れば `killed`、すべて期待どおりなら `survived`、確定の答えがなければ `unknown`、型検査を通らなければ `invalid`。得点は killed /（killed + survived）。モデル自身が性質を満たさなければ変異体を流さず `baseline-failed`（終了コード 2）、`--min-score` を下回れば終了コード 1。性質は変えない。比較の反転、変異体が元と異なること・性質以外を変えないこと・id の一意性・個数、判定と得点の性質を Lean で証明した（Rust からの転記に対する証明で、例題モデルでの対応は回帰試験で確かめる）。[回帰試験](tests/mutate.rs) · [Lean の証明](../../formal/mutate/Mutate.lean)
+- [x] `mutate` はモデルの操作と初期状態を1か所ずつ変えた変異体（ガードの削除・否定・比較の反転、更新の削除、操作の削除、初期条件の削除・比較の反転）を作り、モデル自身の性質で判定する。性質の `expect`（なければ種類の既定）と違う確定の答えが出れば `killed`、すべて期待どおりなら `survived`、確定の答えがなければ `unknown`、型検査を通らなければ `invalid`。得点は killed /（killed + survived）。モデル自身が性質を満たさなければ変異体を流さず `baseline-failed`（終了コード 2）、モデル自身の性質に確定の答えが出なければ（予算切れ・検査器の失敗）`baseline-unknown`（終了コード 3、#371）、存在しない検査器の名前は検査の前に終了コード 2、`--min-score` を下回れば終了コード 1。性質は変えない。比較の反転、変異体が元と異なること・性質以外を変えないこと・id の一意性・個数、判定と得点の性質を Lean で証明した（Rust からの転記に対する証明で、例題モデルでの対応は回帰試験で確かめる）。[回帰試験](tests/mutate.rs) · [Lean の証明](../../formal/mutate/Mutate.lean)
 - [x] `spec-compile` は `.ideal` の仕様を既存 JSON に変換する。仕様がモデルを参照し、構成は仕様を参照しない（#326）。`traceability` と `impact` は仕様ソースを直接読める。[microblog の仕様](../../examples/model-patterns/worker-microblog/model.spec.ideal)
 - [x] `localization.required` で名前・定義・規則の本文と、記述されたモデルの説明に必要な翻訳を検査する。`localization.fallback` は Studio に表示順を渡す。[検査の例](tests/localization.rs)
 

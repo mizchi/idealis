@@ -17,6 +17,9 @@ pub enum Status {
     Completed,
     /// The model itself does not meet its properties, so no mutant is run.
     BaselineFailed,
+    /// A property of the model itself has no definite answer (the budget
+    /// ran out, or a checker failed), so no mutant is run (#371).
+    BaselineUnknown,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
@@ -58,7 +61,7 @@ pub struct Totals {
 pub struct Report {
     pub model: String,
     pub status: Status,
-    /// Why the model fails its own properties.
+    /// Why the model fails its own properties, or has no answer for them.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub baseline: Option<String>,
     pub mutants: Vec<Mutant>,
@@ -131,7 +134,7 @@ pub fn mutate(model: &Model, selection: &Selection, budget: Budget) -> Report {
             return report;
         }
         Outcome::Unknown { reason } | Outcome::Invalid { reason } => {
-            report.status = Status::BaselineFailed;
+            report.status = Status::BaselineUnknown;
             report.baseline = Some(reason);
             return report;
         }
