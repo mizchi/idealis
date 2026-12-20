@@ -114,26 +114,45 @@ fn a_mixed_chain_keeps_precedence() {
 #[test]
 fn a_chain_of_a_non_associative_operator_is_bounded_by_its_height() {
     let difference = |operands: usize| format!("{} = none", chain("-", &vec!["A"; operands]));
-    assert_eq!(check(&difference(40)), [Status::NoCounterexample; 2]);
-    // Type checking refuses a tree higher than 64, as before #303. Up to the
-    // parser's bound, the passes that run first stay within the stack. The
-    // block of the command is a level of the tree too.
+    // The block, `=` and the chain: 62 operands are 64 levels.
+    assert_eq!(check(&difference(62)), [Status::NoCounterexample; 2]);
     assert_eq!(
-        refusal(&difference(126)).as_deref(),
-        Some("type checking limit")
-    );
-    assert_eq!(
-        refusal(&difference(127)).as_deref(),
-        Some("expression height exceeds 128")
+        refusal(&difference(63)).as_deref(),
+        Some("expression height exceeds 64")
     );
     // Near the 100000-token bound of a source, the parser stops the chain
     // before the tree grows that high.
     for operands in [WIDE, 49_000] {
         assert_eq!(
             refusal(&difference(operands)).as_deref(),
-            Some("expression height exceeds 128")
+            Some("expression height exceeds 64")
         );
     }
+}
+
+/// Every pass has one limit (issue #307): a tree the parser admits, type
+/// checking and both backends answer on a 1 MiB stack; one it refuses is
+/// refused for its height, whichever pass sees it.
+#[test]
+fn every_pass_has_the_same_height_limit() {
+    for operands in 1..=70 {
+        let body = format!("{} = none", chain("-", &vec!["A"; operands]));
+        match refusal(&body) {
+            None => assert!(operands <= 62, "{operands} operands answered"),
+            Some(message) => {
+                assert_eq!(message, "expression height exceeds 64", "{operands}");
+                assert!(operands > 62, "{operands} operands refused");
+            }
+        }
+    }
+    // A prefix operator nests a call of the parser as well as a level of the
+    // tree: the parser's own bound of 48 nested calls comes first.
+    let nots = |count: usize| format!("{}some A", "not ".repeat(count));
+    assert_eq!(check(&nots(40)), [Status::NoCounterexample; 2]);
+    assert_eq!(
+        refusal(&nots(70)).as_deref(),
+        Some("expression nesting exceeds 48")
+    );
 }
 
 /// `name[a, b, …]` of a relation is the box join `b.(a.name)`, one level per
@@ -149,7 +168,7 @@ fn a_box_join_of_many_arguments_is_bounded_by_its_height() {
     ] {
         assert_eq!(
             refusal(&body).as_deref(),
-            Some("expression height exceeds 128"),
+            Some("expression height exceeds 64"),
             "{}",
             &body[..24]
         );
@@ -161,7 +180,7 @@ fn a_box_join_of_many_arguments_is_bounded_by_its_height() {
     );
     assert_eq!(
         refusal_of(fun).as_deref(),
-        Some("expression height exceeds 128")
+        Some("expression height exceeds 64")
     );
 }
 
@@ -178,7 +197,7 @@ fn a_chain_of_let_bindings_is_bounded_by_its_height() {
     for count in [200, WIDE] {
         assert_eq!(
             refusal(&bindings(count)).as_deref(),
-            Some("expression height exceeds 128")
+            Some("expression height exceeds 64")
         );
     }
 }
@@ -230,18 +249,11 @@ fn a_chain_of_pred_calls_is_bounded_by_its_expanded_height() {
         })
     });
     assert_eq!(answered, [Status::NoCounterexample; 2]);
-    // 87 and 128 levels: the passes before type checking stay within the
-    // stack, and the backends do not run.
-    for preds in [3, 4] {
+    // 87 levels and more: refused before the backends run.
+    for preds in [3, 4, 5, 100] {
         assert_eq!(
             refusal_of(chain(preds)).as_deref(),
-            Some("type checking limit")
-        );
-    }
-    for preds in [5, 100] {
-        assert_eq!(
-            refusal_of(chain(preds)).as_deref(),
-            Some("expression height exceeds 128")
+            Some("expression height exceeds 64")
         );
     }
 }
