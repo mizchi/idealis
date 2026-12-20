@@ -1680,6 +1680,29 @@ impl Parser {
         loop {
             let exact = self.take("exactly");
             let number = self.number()?;
+            // `L..N`, `L..` (no end) and an increment `:i` (Alloy.cup's
+            // `TypeNumber`).
+            let range = if self.peek() == "."
+                && self
+                    .tokens
+                    .get(self.position + 1)
+                    .is_some_and(|token| token == ".")
+            {
+                self.position += 2;
+                let end = self
+                    .peek()
+                    .bytes()
+                    .next()
+                    .is_some_and(|byte| byte.is_ascii_digit())
+                    .then(|| self.number())
+                    .transpose()?;
+                Some(end)
+            } else {
+                None
+            };
+            if self.peek() == ":" {
+                return Err(Error::new(ErrorKind::Unsupported, "a scope increment"));
+            }
             if self.take("Int") {
                 if seen_int || exact {
                     return Err(Error::new(
@@ -1687,14 +1710,23 @@ impl Parser {
                         "duplicate or exact integer bitwidth",
                     ));
                 }
+                if range.is_some() {
+                    return Err(Error::new(ErrorKind::Unsupported, "a range of bitwidths"));
+                }
                 scope.bitwidth = number;
                 seen_int = true;
             } else if self.take("steps") {
-                if scope.steps.is_some() || exact {
-                    return Err(Error::new(ErrorKind::Scope, "duplicate or exact steps"));
+                if scope.steps.is_some() {
+                    return Err(Error::new(ErrorKind::Scope, "duplicate steps"));
                 }
-                scope.steps = Some(number);
+                scope.steps = Some(steps(exact, number, range)?);
             } else {
+                if range.is_some() {
+                    return Err(Error::new(
+                        ErrorKind::Unsupported,
+                        "a range of scopes for a signature",
+                    ));
+                }
                 scope.entries.push((self.name()?, number, exact));
             }
             if !self.take(",") {
@@ -1715,7 +1747,7 @@ impl Parser {
             if self.peek().is_empty() {
                 return Err(Error::new(ErrorKind::Syntax, "unterminated block"));
             }
-            expressions.push(self.expression(0)?);
+            expressions.push(self.sequence()?);
         }
         Ok(Expr::Block(expressions))
     }
@@ -1783,6 +1815,32 @@ impl Parser {
             }
         }
     }
+    /// Alloy's `Expr`: formulas joined by `;`, `a ; b` being `a and after
+    /// b` (`TRCSEQ` in Alloy.cup, issue #204). It is the lowest operator and
+    /// groups to the right; only parentheses and the formulas of a block take
+    /// it, so a quantifier's or `let`'s bar body ends before it and `p ; q`
+    /// in a block joins `p` and `q` alone.
+    fn sequence(&mut self) -> Result<Expr, Error> {
+        let mut operands = vec![self.expression(0)?];
+        while self.take(";") {
+            // Each operand adds two levels; stop before building a tree
+            // whose own drop would recurse too deep.
+            if operands.len() > MAX_HEIGHT / 2 {
+                return Err(too_high());
+            }
+            operands.push(self.expression(0)?);
+        }
+        let mut sequence = operands.pop().expect("one operand");
+        while let Some(previous) = operands.pop() {
+            sequence = Expr::Binary(
+                Binary::And,
+                Box::new(previous),
+                Box::new(Expr::Unary(Unary::After, Box::new(sequence))),
+            );
+        }
+        check_height(&sequence)?;
+        Ok(sequence)
+    }
     fn expression(&mut self, minimum: u8) -> Result<Expr, Error> {
         self.depth += 1;
         if self.depth > 48 {
@@ -1792,7 +1850,7 @@ impl Parser {
             ));
         }
         let mut left = if self.take("(") {
-            let inner = self.expression(0)?;
+            let inner = self.sequence()?;
             self.expect(")")?;
             inner
         } else if self.peek() == "{" && self.comprehension_ahead() {
@@ -2126,6 +2184,38 @@ fn balanced(operator: Binary, mut operands: Vec<Expr>) -> Expr {
 /// Type checking refuses a tree higher than 64, so a higher bound here
 /// refuses no model that was answered; 128 keeps the passes within a 1 MiB
 /// stack in a debug build, which a tree of 200 levels overflows.
+/// The trace length of `[exactly] L[..[N]] steps`. Alloy searches lengths
+/// L to N, and a lasso of fewer states is one of N states unrolled (its loop
+/// entered one state later), so `L..N` and `exactly N` answer as `N` does;
+/// the trace has N states.
+fn steps(exact: bool, start: usize, range: Option<Option<usize>>) -> Result<usize, Error> {
+    match range {
+        None => Ok(start),
+        // Alloy reads `exactly L..N` as `exactly L` (`Alloy.cup`).
+        Some(_) if exact => Err(Error::new(
+            ErrorKind::Unsupported,
+            "exactly with a range of steps",
+        )),
+        Some(None) if start == 1 => Err(Error::new(
+            ErrorKind::Unsupported,
+            "unbounded steps need complete model checking",
+        )),
+        Some(None) => Err(Error::new(
+            ErrorKind::Scope,
+            "unbounded steps must start at 1",
+        )),
+        Some(Some(_)) if start == 0 => Err(Error::new(
+            ErrorKind::Scope,
+            "a trace must have at least one step",
+        )),
+        Some(Some(end)) if end < start => Err(Error::new(
+            ErrorKind::Scope,
+            format!("steps end ({end}) below their start ({start})"),
+        )),
+        Some(Some(end)) => Ok(end),
+    }
+}
+
 const MAX_HEIGHT: usize = 128;
 
 /// The nodes `let` substitution may walk and copy in one source. A binding

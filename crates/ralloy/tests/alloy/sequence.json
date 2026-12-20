@@ -1,0 +1,113 @@
+{
+  "version": 1,
+  "group": "sequence",
+  "reference": "alloy-6.2.0",
+  "implementations": [
+    "ralloy"
+  ],
+  "status": "error",
+  "cases": [
+    {
+      "case": {
+        "id": "fact",
+        "input": {
+          "source": "-- `;` in a fact and a pred body (issue #204).\nvar sig X {}\nfact { no X ; some X }\npred grow { no X ; some X ; X in X' }\nStarts: check { no X } for 2 but 3 steps\nNext: check { after some X } for 2 but 3 steps\nLater: check { after after some X } for 2 but 3 steps\nGrowsLater: check { grow implies after after (X in X') } for 2 but 3 steps\nNotAtSecond: check { grow implies after (X in X') } for 2 but 3 steps\nGrowsEmpty: run { grow and after after no X } for 2 but 3 steps\n"
+        }
+      },
+      "reference": {
+        "kind": "value",
+        "value": {
+          "GrowsEmpty": true,
+          "GrowsLater": false,
+          "Later": true,
+          "Next": false,
+          "NotAtSecond": true,
+          "Starts": false
+        }
+      },
+      "comparisons": [
+        {
+          "id": "ralloy",
+          "status": "error",
+          "actual": {
+            "kind": "error",
+            "message": "Unsupported: expected supported identifier, got ;"
+          }
+        }
+      ]
+    },
+    {
+      "case": {
+        "id": "lengths",
+        "input": {
+          "source": "-- `exactly N steps` and `L..N steps` (issue #204). A lasso of fewer states\n-- is one of N states unrolled, so Alloy's answers follow N alone.\nvar sig X {}\nOneStep: check { always (some X implies always some X) } for 2 but 1 steps\nTwoSteps: check { always (some X implies always some X) } for 2 but 2 steps\nThreeToThree: check { always (some X implies always some X) } for 2 but 3..3 steps\nExactlyThree: check { always (some X implies always some X) } for 2 but exactly 3 steps\nTwoToFive: check { always (some X implies always some X) } for 2 but 2..5 steps\nExactlyOne: check { always (some X implies always some X) } for 2 but exactly 1 steps\nOneToOne: check { always (some X implies always some X) } for 2 but 1..1 steps\nConstantLong: run { always no X } for 2 but 4..5 steps\nNeedsThreeStates: run { no X ; some X ; no X ; some X } for 2 but exactly 2 steps\nNeedsThreeStatesRange: run { no X ; (some X and after always no X) } for 3..4 steps\nNeedsFourStates: run { no X ; (one X and after (no X and after always some X)) } for 2 but 1..3 steps\nWithoutBut: run { no X ; some X } for 2..3 steps\n"
+        }
+      },
+      "reference": {
+        "kind": "value",
+        "value": {
+          "ConstantLong": true,
+          "ExactlyOne": false,
+          "ExactlyThree": true,
+          "NeedsFourStates": false,
+          "NeedsThreeStates": true,
+          "NeedsThreeStatesRange": true,
+          "OneStep": false,
+          "OneToOne": false,
+          "ThreeToThree": true,
+          "TwoSteps": true,
+          "TwoToFive": true,
+          "WithoutBut": true
+        }
+      },
+      "comparisons": [
+        {
+          "id": "ralloy",
+          "status": "error",
+          "actual": {
+            "kind": "error",
+            "message": "Unsupported: expected supported identifier, got ."
+          }
+        }
+      ]
+    },
+    {
+      "case": {
+        "id": "precedence",
+        "input": {
+          "source": "-- `a ; b` is `a and after b` (Alloy.cup: TRCSEQ, issue #204). It is the\n-- lowest operator and groups to the right; `after` binds tighter; a\n-- quantifier's bar body ends before it; in a block it joins only the next\n-- formula.\nvar sig X {}\nvar sig Y {}\nRightAssoc: check { (no X ; some X ; no X) implies after after no X } for 2 but 4 steps\nNotLeftAssoc: check { (no X ; some X ; no X) implies after no X } for 2 but 4 steps\nBelowOr: check { (no X or some Y ; some X) implies after some X } for 2 but 4 steps\nBelowImplies: check { (no X implies some Y ; some X) implies after some X } for 2 but 4 steps\nBelowIff: check { (no X iff some Y ; some X) implies after some X } for 2 but 4 steps\nInBarBody: check { (no X and (all x: X | x in Y ; no X)) implies after no X } for 2 but 4 steps\nInBlockBody: check { (some X and (all x: X { x in Y ; no X })) implies after no X } for 2 but 4 steps\nLetBody: check { (let s = X | s in Y ; no X) implies after no X } for 2 but 4 steps\nAfterBindsTighter: run { after no X ; some X } for 2 but 4 steps\nNotBindsTighter: check { (not some X ; some X) implies (no X and after some X) } for 2 but 4 steps\nBlockRest: check { { no X ; some X  no Y } implies no Y } for 2 but 4 steps\nBlockRestAfter: check { { no X ; some X  no Y } implies after no Y } for 2 but 4 steps\nInsideAlways: check { always (some X ; no X) implies after no X } for 2 but 4 steps\nInsideEventually: run { eventually (some X ; no X) and no X } for 2 but 4 steps\nSatisfiable: run { no X ; some X ; no X } for 2 but 4 steps\n"
+        }
+      },
+      "reference": {
+        "kind": "value",
+        "value": {
+          "AfterBindsTighter": false,
+          "BelowIff": false,
+          "BelowImplies": false,
+          "BelowOr": false,
+          "BlockRest": false,
+          "BlockRestAfter": true,
+          "InBarBody": false,
+          "InBlockBody": false,
+          "InsideAlways": false,
+          "InsideEventually": true,
+          "LetBody": false,
+          "NotBindsTighter": false,
+          "NotLeftAssoc": true,
+          "RightAssoc": false,
+          "Satisfiable": true
+        }
+      },
+      "comparisons": [
+        {
+          "id": "ralloy",
+          "status": "error",
+          "actual": {
+            "kind": "error",
+            "message": "Syntax: expected ), got ; at token 17"
+          }
+        }
+      ]
+    }
+  ]
+}

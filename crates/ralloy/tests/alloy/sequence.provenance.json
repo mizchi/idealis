@@ -1,0 +1,22 @@
+{
+  "group": "sequence",
+  "jar": "org.alloytools.alloy.dist.jar",
+  "jarSha256": "6b8c1cb5bc93bedfc7c61435c4e1ab6e688a242dc702a394628d9a9801edb78d",
+  "java": "openjdk version \"21.0.13.1\" 2026-11-17",
+  "models": [
+    {
+      "id": "fact",
+      "sha256": "f6cd7c8d89806eebed52e6b1eb4f0c9641c5b78e89a455ca172c852b9fb8dd43"
+    },
+    {
+      "id": "lengths",
+      "sha256": "e9c85ef6d5f20743a7f73215c1229999cbbd7ec031aedfc296c7e342d8bfe114"
+    },
+    {
+      "id": "precedence",
+      "sha256": "fae47cc2b9b14a06b7c6e5127b05b27f4b98cf9669f7735cb28340f426895a74"
+    }
+  ],
+  "reference": "alloy-6.2.0",
+  "solver": "sat4j"
+}
