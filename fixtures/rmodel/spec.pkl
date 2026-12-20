@@ -3,13 +3,13 @@
 // replace expected.json with the same verdicts.
 import "../../spec/Schema.pkl" as s
 
-local mutex = "fixtures/rmodel/mutex.model"
+local mutex = "fixtures/rmodel/mutex.ideal"
 // declared.model and its claims were added after the multiplicity fault
 // went undetected in 0091; their verdicts were written before running it.
-local declared = "fixtures/rmodel/declared.model"
-local permissions = "fixtures/rmodel/permissions.model"
-local permissionsOpen = "fixtures/rmodel/permissions-open.model"
-local sessions = "fixtures/rmodel/sessions.model"
+local declared = "fixtures/rmodel/declared.ideal"
+local permissions = "fixtures/rmodel/permissions.ideal"
+local permissionsOpen = "fixtures/rmodel/permissions-open.ideal"
+local sessions = "fixtures/rmodel/sessions.ideal"
 
 local function term(termId: String, termKind: s.Kind, termGroup: String, ja: String, en: String, jaDefinition: String, enDefinition: String, refs: Listing<s.ModelRef>): s.Term = new {
   id = termId

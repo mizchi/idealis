@@ -1,6 +1,6 @@
 use idealis_model::reference::{Machine, Next, Outcome, evaluate};
 
-const SOURCE: &str = include_str!("../../../spec/models/rmodel-behavior.model");
+const SOURCE: &str = include_str!("../../../spec/models/rmodel-behavior.ideal");
 const SWAP: &str = "behavior swap() {
     guard { left = Off right = On }
     update { left = right right = left }
@@ -88,7 +88,7 @@ fn behavior_checks_update_targets_and_keeps_legacy_identifiers() {
 
 #[test]
 fn unchanged_expands_to_equality_of_the_same_expression_in_both_states() {
-    let source = include_str!("../../../fixtures/rcheck/structured/shipped-transition.model");
+    let source = include_str!("../../../fixtures/rcheck/structured/shipped-transition.ideal");
     let written = "payload(before(status), Shipped) = payload(after(status), Shipped)";
     assert_eq!(source.matches(written).count(), 2);
     for (suffix, expected) in [
@@ -299,7 +299,7 @@ fn a_transition_can_check_only_one_action_and_bind_its_arguments() {
 #[test]
 fn relationship_override_replaces_only_the_domain_of_the_patch() {
     let model = idealis_model::parse(include_str!(
-        "../../../fixtures/rmodel/relations/override.model"
+        "../../../fixtures/rmodel/relations/override.ideal"
     ))
     .unwrap();
     let answers = evaluate(&model, 20_000);

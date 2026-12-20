@@ -20,7 +20,7 @@ use std::{fs, path::Path};
 const SPEC: &str = include_str!("../../../spec/rmodel-design.json");
 const ROOT: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../..");
 const RULE: &str = "RMODEL-EVIDENCE-PROVENANCE";
-const MODEL: &str = "spec/models/evidence-adoption.model";
+const MODEL: &str = "spec/models/evidence-adoption.ideal";
 
 fn report(spec: &Value, root: &Path, budget: usize) -> idealis_spec::ClauseReport {
     let spec = idealis_spec::from_json(&spec.to_string()).unwrap();

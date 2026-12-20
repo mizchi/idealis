@@ -146,18 +146,18 @@ fn public_exports_are_validated_and_empty_is_explicit() {
     let directory = std::env::temp_dir().join(format!("rcheck-exports-{}", std::process::id()));
     std::fs::create_dir_all(&directory).unwrap();
     std::fs::write(
-        directory.join("main.model"),
+        directory.join("main.ideal"),
         "model Surface {\n  behavior tick() {}\n  scope steps = 2\n}",
     )
     .unwrap();
     let model = directory.join("project.rmodel.json");
     for (manifest, message) in [
         (
-            json!({"fragments":["main.model"],"exports":["Tick"]}),
+            json!({"fragments":["main.ideal"],"exports":["Tick"]}),
             "export names unknown action Tick",
         ),
         (
-            json!({"fragments":["main.model"],"exports":["tick","tick"]}),
+            json!({"fragments":["main.ideal"],"exports":["tick","tick"]}),
             "duplicate export tick",
         ),
     ] {
@@ -169,14 +169,14 @@ fn public_exports_are_validated_and_empty_is_explicit() {
             "{result:?}"
         );
     }
-    std::fs::write(&model, r#"{"fragments":["main.model"]}"#).unwrap();
+    std::fs::write(&model, r#"{"fragments":["main.ideal"]}"#).unwrap();
     assert_eq!(
         run(&model, &["generate"], &["go", "--public"])
             .status
             .code(),
         Some(2)
     );
-    std::fs::write(&model, r#"{"fragments":["main.model"],"exports":[]}"#).unwrap();
+    std::fs::write(&model, r#"{"fragments":["main.ideal"],"exports":[]}"#).unwrap();
     let typescript = success(run(&model, &["generate"], &["typescript", "--public"]));
     assert!(typescript.contains("export type Command = never;"));
     let schema: Value = serde_json::from_str(&success(run(

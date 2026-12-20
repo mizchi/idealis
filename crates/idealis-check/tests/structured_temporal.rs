@@ -2,7 +2,7 @@ use idealis_check::{Budget, Coverage, Selection, Verdict};
 
 #[test]
 fn fairness_changes_progress_without_changing_reachability() {
-    let fair = include_str!("../../../fixtures/rcheck/structured/delivery.model");
+    let fair = include_str!("../../../fixtures/rcheck/structured/delivery.ideal");
     for (source, expected) in [
         (fair.to_owned(), Verdict::Holds),
         (
@@ -38,7 +38,7 @@ fn fairness_changes_progress_without_changing_reachability() {
 
 #[test]
 fn structured_values_round_trip_and_have_the_same_verdict_in_the_explicit_checker() {
-    let source = include_str!("../../../fixtures/rcheck/structured/ordered-log.model");
+    let source = include_str!("../../../fixtures/rcheck/structured/ordered-log.ideal");
     let model = idealis_model::parse(source).unwrap();
     let ir = idealis_check::ir::to_ir(&model).unwrap();
     let (model, omitted) = idealis_check::ir::parse(&serde_json::to_string(&ir).unwrap()).unwrap();
@@ -71,7 +71,7 @@ fn runtime_validation_preserves_sequence_order_and_checks_tags() {
     use idealis_check::conform::{ValidationError, Validator};
     use serde_json::json;
 
-    let source = include_str!("../../../fixtures/rcheck/structured/ordered-log.model");
+    let source = include_str!("../../../fixtures/rcheck/structured/ordered-log.ideal");
     let model = idealis_model::parse(source).unwrap();
     let validator = Validator::new(&model).unwrap();
     let mut session = validator
@@ -106,7 +106,7 @@ fn runtime_validation_preserves_sequence_order_and_checks_tags() {
 
 #[test]
 fn append_past_the_bound_is_not_a_successful_safety_check() {
-    let source = include_str!("../../../fixtures/rcheck/structured/ordered-log.model")
+    let source = include_str!("../../../fixtures/rcheck/structured/ordered-log.ideal")
         .replace("guard { len(log) < 2 }", "");
     let model = idealis_model::parse(&source).unwrap();
     assert_eq!(
@@ -122,7 +122,7 @@ fn append_past_the_bound_is_not_a_successful_safety_check() {
 
 #[test]
 fn strong_fairness_handles_a_delivery_enabled_only_intermittently() {
-    let strong = include_str!("../../../fixtures/rcheck/structured/retry-delivery.model");
+    let strong = include_str!("../../../fixtures/rcheck/structured/retry-delivery.ideal");
     for (source, expected) in [
         (strong.to_owned(), Verdict::Holds),
         (
@@ -148,7 +148,7 @@ fn strong_fairness_handles_a_delivery_enabled_only_intermittently() {
 
 #[test]
 fn empty_or_budget_limited_progress_does_not_pass() {
-    let fair = include_str!("../../../fixtures/rcheck/structured/delivery.model");
+    let fair = include_str!("../../../fixtures/rcheck/structured/delivery.ideal");
     let empty = idealis_model::parse(&fair.replace(
         "init { status = Waiting }",
         "init { status = Waiting status = Delivered }",
@@ -168,7 +168,7 @@ fn empty_or_budget_limited_progress_does_not_pass() {
 
 #[test]
 fn new_declarations_reject_wrong_payloads_and_recursive_types() {
-    let good = include_str!("../../../fixtures/rcheck/structured/ordered-log.model");
+    let good = include_str!("../../../fixtures/rcheck/structured/ordered-log.ideal");
     for (source, message) in [
         (good.replace("Added(e)", "Added()"), "payload"),
         (good.replace("Added(e)", "Added(log)"), "one Entry"),
@@ -198,7 +198,7 @@ fn a_payment_can_carry_a_numeric_record_or_a_rejection_reason() {
     use serde_json::json;
 
     let model = idealis_model::parse(include_str!(
-        "../../../fixtures/rcheck/structured/payment.model"
+        "../../../fixtures/rcheck/structured/payment.ideal"
     ))
     .unwrap();
     for (name, expected) in [

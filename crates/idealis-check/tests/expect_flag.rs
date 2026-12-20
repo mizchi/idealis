@@ -4,7 +4,7 @@ use serde_json::Value;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output};
 
-const AUTOSAVE: &str = include_str!("../../../fixtures/rcheck/autosave.model");
+const AUTOSAVE: &str = include_str!("../../../fixtures/rcheck/autosave.ideal");
 
 fn fixture(name: &str) -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR"))
@@ -38,7 +38,7 @@ fn autosave_ci_distinguishes_a_mismatch_from_an_incomplete_check() {
     let directory =
         std::env::temp_dir().join(format!("rcheck-expect-autosave-{}", std::process::id()));
     std::fs::create_dir_all(&directory).unwrap();
-    let path = directory.join("autosave.model");
+    let path = directory.join("autosave.ideal");
     let check = ["--checker", "reference", "--question", "FinishDoesNotEdit"];
     let expect = [check.as_slice(), &["--expect", "holds"]].concat();
     for (source, verdict, status) in [
@@ -93,7 +93,7 @@ fn autosave_ci_distinguishes_a_mismatch_from_an_incomplete_check() {
 
 #[test]
 fn bounded_absence_cannot_pass_but_a_bounded_witness_can() {
-    let mutex = fixture("../rmodel/mutex.model");
+    let mutex = fixture("../rmodel/mutex.ideal");
     let valid = invoke(
         &mutex,
         &[
@@ -157,7 +157,7 @@ fn bounded_absence_cannot_pass_but_a_bounded_witness_can() {
 
 #[test]
 fn expected_verdict_requires_one_question_and_a_definite_answer() {
-    let path = fixture("autosave.model");
+    let path = fixture("autosave.ideal");
     for args in [
         vec!["--expect", "holds"],
         vec!["--question", "FinishDoesNotEdit", "--expect", "unknown"],

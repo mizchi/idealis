@@ -33,7 +33,7 @@ fn question(report: &Value, name: &str) -> Value {
 
 #[test]
 fn scope_witness_is_discoverable_and_replays_the_first_out_of_scope_write() {
-    let model = "fixtures/rcheck/feed-scope.model";
+    let model = "fixtures/rcheck/feed-scope.ideal";
     let capabilities = report(&["capabilities", model]);
     let scope = &capabilities["scopeWitness"];
     assert_eq!(

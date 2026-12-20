@@ -72,10 +72,10 @@ const NOT_STANDALONE: &[&str] = &[
     "fixtures/law-examples/library/spec.ideal",
     "fixtures/named-members/composed/reader.ideal",
     "fixtures/named-members/composed/types.ideal",
-    "fixtures/rcheck/linked/raft/domain.model",
-    "fixtures/rcheck/linked/raft/election.model",
-    "fixtures/rcheck/linked/withdrawal/domain.model",
-    "fixtures/rcheck/linked/withdrawal/withdrawal.model",
+    "fixtures/rcheck/linked/raft/domain.ideal",
+    "fixtures/rcheck/linked/raft/election.ideal",
+    "fixtures/rcheck/linked/withdrawal/domain.ideal",
+    "fixtures/rcheck/linked/withdrawal/withdrawal.ideal",
     "spec/toolchain.ideal",
 ];
 
@@ -83,7 +83,7 @@ const NOT_STANDALONE: &[&str] = &[
 const OTHER_EXITS: &[(&str, i32)] = &[
     // Leaves the integer scope on purpose (scope witness fixture), so its
     // declarations have no definite answer.
-    ("fixtures/rcheck/feed-scope.model", 3),
+    ("fixtures/rcheck/feed-scope.ideal", 3),
     // A parameter domain that may leave the integer scope (#321): every
     // checker refuses it, so no checker answers.
     ("fixtures/set-domain/outside-scope.ideal", 2),
@@ -136,7 +136,7 @@ fn models(directory: &Path, out: &mut Vec<PathBuf>) -> std::io::Result<()> {
             }
         } else if path
             .extension()
-            .is_some_and(|extension| extension == "ideal" || extension == "model")
+            .is_some_and(|extension| extension == "ideal")
         {
             out.push(path);
         }

@@ -128,7 +128,7 @@ fn an_evaluation_error_covers_nothing() {
 /// covers no trace at all.
 #[test]
 fn a_sat_resource_error_covers_no_bound() {
-    assert_errors_cover_nothing(&root().join("fixtures/rprob/sparse-sets.model"), &["sat"]);
+    assert_errors_cover_nothing(&root().join("fixtures/rprob/sparse-sets.ideal"), &["sat"]);
 }
 
 struct Adapter {

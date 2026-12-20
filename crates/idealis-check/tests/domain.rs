@@ -223,9 +223,9 @@ fn a_bounded_check_says_so() {
 fn generated_bindings_are_fresh() {
     let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
     for (model, name) in [
-        ("fixtures/rmodel/permissions.model", "permissions"),
-        ("fixtures/rmodel/sessions.model", "sessions"),
-        ("fixtures/rcheck/bank.model", "bank"),
+        ("fixtures/rmodel/permissions.ideal", "permissions"),
+        ("fixtures/rmodel/sessions.ideal", "sessions"),
+        ("fixtures/rcheck/bank.ideal", "bank"),
     ] {
         let source = std::fs::read_to_string(root.join(model)).unwrap();
         let parsed = idealis_model::parse(&source).unwrap();

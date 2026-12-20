@@ -7,7 +7,7 @@ fn an_inline_record_field_branch_respects_the_enclosing_update_and_round_trips()
     let directory =
         std::env::temp_dir().join(format!("rcheck-record-branch-{}", std::process::id()));
     std::fs::create_dir_all(&directory).unwrap();
-    let path = directory.join("cache.model");
+    let path = directory.join("cache.ideal");
     let base = include_str!("../../../examples/model-patterns/cache-refresh/conditional-304.ideal");
     let source = base.replace(
         "tag: cached.tag, body: cached.body, policy: Refreshed",
@@ -26,7 +26,7 @@ fn an_inline_record_field_branch_respects_the_enclosing_update_and_round_trips()
         .find(|(_, text)| text.contains("policy: if"))
         .unwrap();
     assert!(inline["source"].as_str().unwrap().ends_with(&format!(
-        "cache.model:{}:{}",
+        "cache.ideal:{}:{}",
         line + 1,
         text.find("if").unwrap() + 1
     )));
@@ -144,7 +144,7 @@ fn the_same_range_conditional_can_be_inlined_or_bound_within_a_record() {
         &format!("    {record_binding}\n    pending = pending ++ part -> reply"),
     );
     let path =
-        std::env::temp_dir().join(format!("rcheck-range-inline-{}.model", std::process::id()));
+        std::env::temp_dir().join(format!("rcheck-range-inline-{}.ideal", std::process::id()));
     let generate_ir = |file: &Path| {
         let output = Command::new(env!("CARGO_BIN_EXE_idealis-check"))
             .args(["generate", file.to_str().unwrap(), "ir"])
@@ -175,7 +175,7 @@ fn the_same_range_conditional_can_be_inlined_or_bound_within_a_record() {
 #[test]
 fn a_let_branch_is_reached_only_at_selected_uses_and_reported_once() {
     let path =
-        std::env::temp_dir().join(format!("rcheck-let-selected-{}.model", std::process::id()));
+        std::env::temp_dir().join(format!("rcheck-let-selected-{}.ideal", std::process::id()));
     std::fs::write(
         &path,
         "model LetBranches {
@@ -269,7 +269,7 @@ fn partition_publish_reports_both_arms_once_with_replayable_paths() {
 
 #[test]
 fn nested_updates_respect_ancestors_and_include_implicit_else() {
-    let path = std::env::temp_dir().join(format!("rcheck-branches-{}.model", std::process::id()));
+    let path = std::env::temp_dir().join(format!("rcheck-branches-{}.ideal", std::process::id()));
     std::fs::write(
         &path,
         r#"model Nested {
@@ -307,20 +307,20 @@ fn linked_branches_point_to_original_update_groups_and_assigned_conditionals() {
     let directory = std::env::temp_dir().join(format!("rcheck-branch-link-{}", std::process::id()));
     std::fs::create_dir_all(&directory).unwrap();
     std::fs::write(
-        directory.join("contract.model"),
+        directory.join("contract.ideal"),
         "model Linked {\n  scope steps = 3\n}",
     )
     .unwrap();
     let source = "behavior @choose() { update { if { true } then { @flag = if { true } then true else false } } }";
     std::fs::write(
-        directory.join("part.model"),
+        directory.join("part.ideal"),
         format!("// 日本語\nvar @flag: one Bool\ninit {{ not @flag }}\n{source}"),
     )
     .unwrap();
     let manifest = directory.join("project.rmodel.json");
     std::fs::write(
         &manifest,
-        r#"{"fragments":["contract.model",{"path":"part.model","namespace":"subscriber"}]}"#,
+        r#"{"fragments":["contract.ideal",{"path":"part.ideal","namespace":"subscriber"}]}"#,
     )
     .unwrap();
     let report = branches(&manifest, "subscriber_choose", &[]);
@@ -330,7 +330,7 @@ fn linked_branches_point_to_original_update_groups_and_assigned_conditionals() {
         rows[0]["source"]
             .as_str()
             .unwrap()
-            .ends_with(&format!("part.model:4:{}", source.find("if").unwrap() + 1))
+            .ends_with(&format!("part.ideal:4:{}", source.find("if").unwrap() + 1))
     );
     assert_eq!(rows[0]["then"]["verdict"], "reachable");
     assert_eq!(rows[0]["else"]["verdict"], "unreachable");
@@ -338,7 +338,7 @@ fn linked_branches_point_to_original_update_groups_and_assigned_conditionals() {
         rows[1]["source"]
             .as_str()
             .unwrap()
-            .ends_with(&format!("part.model:4:{}", source.rfind("if").unwrap() + 1))
+            .ends_with(&format!("part.ideal:4:{}", source.rfind("if").unwrap() + 1))
     );
     assert_eq!(rows[1]["kind"], "value");
     assert_eq!(rows[1]["then"]["verdict"], "reachable");
@@ -361,7 +361,7 @@ fn linked_branches_point_to_original_update_groups_and_assigned_conditionals() {
         assert!(generated.status.success(), "{generated:?}");
         std::fs::write(file, generated.stdout).unwrap();
     }
-    std::fs::remove_file(directory.join("part.model")).unwrap();
+    std::fs::remove_file(directory.join("part.ideal")).unwrap();
     assert_eq!(
         branches(
             &ir,
@@ -376,7 +376,7 @@ fn linked_branches_point_to_original_update_groups_and_assigned_conditionals() {
 #[test]
 fn the_branches_inside_an_assigned_conditional_follow_the_selected_arms() {
     let path = std::env::temp_dir().join(format!(
-        "rcheck-value-branches-{}.model",
+        "rcheck-value-branches-{}.ideal",
         std::process::id()
     ));
     std::fs::write(

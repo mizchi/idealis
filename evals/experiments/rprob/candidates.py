@@ -47,8 +47,8 @@ def main():
     assert source.count("Left = 3") == 1
     dense.write_text(source.replace("Left = 3", "Left = 4"))
 
-    measure(output, "large-sets", before, "cold", Path("fixtures/rprob/candidates-large.model"), 1, 1)
-    measure(output, "total-function", before, "cold", Path("fixtures/rprob/function-choice.model"), 20, 1000)
+    measure(output, "large-sets", before, "cold", Path("fixtures/rprob/candidates-large.ideal"), 1, 1)
+    measure(output, "total-function", before, "cold", Path("fixtures/rprob/function-choice.ideal"), 20, 1000)
     measure(output, "dense-edges", before, "prepared", dense, 3)
     measure(output, "permissions", before, "prepared", PERMISSIONS, 20)
 

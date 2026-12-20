@@ -1,6 +1,6 @@
 use idealis_check::{Budget, Selection, Verdict};
 
-const SHIPMENT: &str = include_str!("../../../fixtures/rcheck/structured/shipped-transition.model");
+const SHIPMENT: &str = include_str!("../../../fixtures/rcheck/structured/shipped-transition.ideal");
 
 fn assert_atom_transition_answers(
     report: &idealis_check::Report,

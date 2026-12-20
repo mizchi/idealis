@@ -85,7 +85,7 @@ fn broken_links_are_reported() {
             "D2",
             "No such file",
             Box::new(|spec| {
-                spec["spec"]["terms"][0]["model"][0]["path"] = json!("fixtures/rmodel/ghost.model")
+                spec["spec"]["terms"][0]["model"][0]["path"] = json!("fixtures/rmodel/ghost.ideal")
             }),
         ),
         (
@@ -228,7 +228,7 @@ fn stale_markdown_is_detected() {
 fn terms_may_reference_checks() {
     let mut spec = load("spec/idealis.json");
     spec["spec"]["terms"][0]["model"] =
-        json!([{"path": "spec/models/roracle-report.model", "name": "MatchedOnlyIfAllMatched"}]);
+        json!([{"path": "spec/models/roracle-report.ideal", "name": "MatchedOnlyIfAllMatched"}]);
     assert_eq!(problems(&spec), vec![]);
 }
 

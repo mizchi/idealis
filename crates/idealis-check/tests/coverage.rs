@@ -81,8 +81,8 @@ fn coverage_of_a_project_includes_public_and_internal_operations() {
 fn a_portable_branch_map_recovers_linked_source_diagnostics() {
     let root = std::env::temp_dir().join(format!("rcheck-branch-map-{}", std::process::id()));
     std::fs::create_dir_all(&root).unwrap();
-    let host = root.join("host.model");
-    let part = root.join("subscriber.model");
+    let host = root.join("host.ideal");
+    let part = root.join("subscriber.ideal");
     let project = root.join("subscriber.rmodel.json");
     let ir = root.join("subscriber.json");
     let map = root.join("branches.json");
@@ -90,7 +90,7 @@ fn a_portable_branch_map_recovers_linked_source_diagnostics() {
     std::fs::write(&part, "// 受信\nvar @ready: one Bool\ninit { not @ready }\nbehavior @poll() { update {\n  if { @ready } then { @ready = false }\n} }\n").unwrap();
     std::fs::write(
         &project,
-        r#"{"fragments":["host.model",{"path":"subscriber.model","namespace":"sub"}]}"#,
+        r#"{"fragments":["host.ideal",{"path":"subscriber.ideal","namespace":"sub"}]}"#,
     )
     .unwrap();
     let current = coverage(&project, &[], 1);
@@ -100,7 +100,7 @@ fn a_portable_branch_map_recovers_linked_source_diagnostics() {
         row["source"]
             .as_str()
             .unwrap()
-            .ends_with("subscriber.model:5:3")
+            .ends_with("subscriber.ideal:5:3")
     );
     assert_eq!(row["then"]["verdict"], "unreachable");
     let generate = |target| {
@@ -141,7 +141,7 @@ fn a_portable_branch_map_recovers_linked_source_diagnostics() {
 
 #[test]
 fn coverage_keeps_missing_initial_states_and_broken_declarations_inconclusive() {
-    let path = std::env::temp_dir().join(format!("rcheck-coverage-{}.model", std::process::id()));
+    let path = std::env::temp_dir().join(format!("rcheck-coverage-{}.ideal", std::process::id()));
     for (init, update, exit, scope, status) in [
         ("false", "flag = false", 3, "empty", "empty"),
         ("flag", "flag = none", 3, "unknown", "unknown"),
@@ -172,7 +172,7 @@ fn a_documented_impossible_arm_is_checked_and_catches_a_newly_reachable_branch()
     let annotated = std::fs::read_to_string(base).unwrap();
     let source = annotated.replace(annotation, "");
     assert_ne!(source, annotated);
-    let model = root.join("receipt.model");
+    let model = root.join("receipt.ideal");
     let ir = root.join("receipt.json");
     let map = root.join("branch-map.json");
     let generate = |target| {
@@ -235,7 +235,7 @@ fn a_documented_impossible_arm_is_checked_and_catches_a_newly_reachable_branch()
 #[test]
 fn an_explicit_empty_else_arm_can_be_expected_unreachable() {
     let path =
-        std::env::temp_dir().join(format!("rcheck-expected-else-{}.model", std::process::id()));
+        std::env::temp_dir().join(format!("rcheck-expected-else-{}.ideal", std::process::id()));
     let source = r#"model Ready {
   var ready: one Bool
   init { ready }
@@ -271,7 +271,7 @@ fn an_explicit_empty_else_arm_can_be_expected_unreachable() {
 #[test]
 fn the_same_search_reports_argument_bindings_and_update_arms() {
     let path =
-        std::env::temp_dir().join(format!("rcheck-all-arguments-{}.model", std::process::id()));
+        std::env::temp_dir().join(format!("rcheck-all-arguments-{}.ideal", std::process::id()));
     std::fs::write(
         &path,
         "model AllowedCalls {
@@ -330,7 +330,7 @@ fn the_same_search_reports_argument_bindings_and_update_arms() {
 fn an_oversized_catalogue_keeps_smaller_actions_and_is_inconclusive() {
     let directory = std::env::temp_dir().join(format!("rcheck-catalogue-{}", std::process::id()));
     std::fs::create_dir_all(&directory).unwrap();
-    let model = directory.join("test.model");
+    let model = directory.join("test.ideal");
     let choices = (0..17)
         .map(|index| format!("C{index}"))
         .collect::<Vec<_>>()
@@ -421,7 +421,7 @@ fn a_value_arm_expectation_catches_restoring_an_open_checkpoint() {
     let root =
         std::env::temp_dir().join(format!("rcheck-value-expectation-{}", std::process::id()));
     std::fs::create_dir_all(&root).unwrap();
-    let model = root.join("checkpoint.model");
+    let model = root.join("checkpoint.ideal");
     let ir = root.join("checkpoint.json");
     let map = root.join("branch-map.json");
     let annotated = std::fs::read_to_string(&source).unwrap();

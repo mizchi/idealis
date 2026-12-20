@@ -3,7 +3,7 @@ use std::path::Path;
 use std::process::Command;
 
 const SPEC: &str = "spec/rmodel-design.json";
-const MODEL: &str = "spec/models/checker-comparison.model";
+const MODEL: &str = "spec/models/checker-comparison.ideal";
 const RULE: &str = "RMODEL-RECEIPT-IMMUTABILITY";
 const CHECK: &str = "ReceivedResultStays";
 
@@ -108,7 +108,7 @@ fn a_clause_link_preserves_the_sentence_and_its_parent_rule() {
     let linked = report(
         &[
             "--check",
-            "fixtures/rcheck/structured/shipped-transition.model",
+            "fixtures/rcheck/structured/shipped-transition.ideal",
             "KeepsTracking",
         ],
         0,

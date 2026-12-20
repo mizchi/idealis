@@ -145,3 +145,35 @@ fn upgrade_rewrites_the_older_spellings_of_entity_and_data() {
     // A file in the current spelling is kept as it is.
     assert_eq!(upgrade(&new, false), new);
 }
+
+/// `.model` was an older extension of the language (#326). It is an error
+/// for a model and for a fragment of a project, so one extension names it.
+#[test]
+fn the_model_extension_is_an_error_for_files_and_fragments() {
+    let directory = file("").parent().unwrap().to_owned();
+    let model = directory.join("old.model");
+    std::fs::write(&model, NEW_COUNTER).unwrap();
+    let project = directory.join("old.project.json");
+    std::fs::write(&project, r#"{"fragments":["old.model"]}"#).unwrap();
+    for path in [&model, &project] {
+        let output = Command::new(env!("CARGO_BIN_EXE_idealis-check"))
+            .arg(path)
+            .output()
+            .unwrap();
+        let stderr = String::from_utf8_lossy(&output.stderr);
+        assert!(!output.status.success(), "{}", path.display());
+        assert!(
+            stderr.contains("old.model: the .model extension is no longer read; rename the file to .ideal"),
+            "{stderr}"
+        );
+    }
+}
+
+const NEW_COUNTER: &str = "model Counter {
+  var count: one Nat
+  init { count = 0 }
+  behavior inc() { guard { count < 2 } update { count = count + 1 } }
+  reachable Two { count = 2 }
+  scope Int = 0..2
+}
+";

@@ -1,4 +1,4 @@
-// Command sessions implements fixtures/rmodel/sessions.model (plan 0104).
+// Command sessions implements fixtures/rmodel/sessions.ideal (plan 0104).
 // The first argument "login" skips the capacity check.
 package main
 

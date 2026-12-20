@@ -34,8 +34,8 @@ pub mod evidence_version {
 
 /// The models, as (fixture, module name).
 pub const MODELS: [(&str, &str); 2] = [
-    ("fixtures/rmodel/permissions.model", "permissions"),
-    ("fixtures/rmodel/sessions.model", "sessions"),
+    ("fixtures/rmodel/permissions.ideal", "permissions"),
+    ("fixtures/rmodel/sessions.ideal", "sessions"),
 ];
 
 /// The repository root.

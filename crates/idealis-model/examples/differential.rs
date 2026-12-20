@@ -117,7 +117,7 @@ fn one(seed: u64, output: &str) -> String {
                 "{{\"seed\":{seed},\"generator\":{:?}}}",
                 error.to_string()
             );
-            std::fs::write(format!("{output}/models/{seed}.model"), &source).unwrap();
+            std::fs::write(format!("{output}/models/{seed}.ideal"), &source).unwrap();
             return lines;
         }
     };
@@ -166,7 +166,7 @@ fn one(seed: u64, output: &str) -> String {
         );
     }
     if keep {
-        std::fs::write(format!("{output}/models/{seed}.model"), &source).unwrap();
+        std::fs::write(format!("{output}/models/{seed}.ideal"), &source).unwrap();
     }
     lines
 }
@@ -224,7 +224,7 @@ fn main() {
             // Neither agreement nor disagreement: recorded as a crash.
             let reason = status.map_or("timeout after 600s".to_owned(), |s| s.to_string());
             writeln!(file, "{{\"seed\":{seed},\"crash\":{reason:?}}}").unwrap();
-            std::fs::write(format!("{output}/models/{seed}.model"), generate(seed)).unwrap();
+            std::fs::write(format!("{output}/models/{seed}.ideal"), generate(seed)).unwrap();
         }
     }
 }

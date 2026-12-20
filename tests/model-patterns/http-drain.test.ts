@@ -41,7 +41,7 @@ test(
     ];
     const directory = await mkdtemp(join(tmpdir(), "idealis-http-drain-"));
     t.after(() => rm(directory, { recursive: true, force: true }));
-    const unfair = join(directory, "unfair.model");
+    const unfair = join(directory, "unfair.ideal");
     await writeFile(
       unfair,
       (await readFile(model, "utf8")).replace(

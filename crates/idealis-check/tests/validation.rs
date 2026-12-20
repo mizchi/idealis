@@ -4,7 +4,7 @@ use serde_json::json;
 #[test]
 fn a_domain_callback_only_runs_for_a_command_allowed_by_the_model() {
     let model =
-        idealis_model::parse(include_str!("../../../fixtures/rcheck/nat-account.model")).unwrap();
+        idealis_model::parse(include_str!("../../../fixtures/rcheck/nat-account.ideal")).unwrap();
     let validator = Validator::new(&model).unwrap();
     let mut session = validator
         .start(&json!({"limit": 3}), &json!({"balance":{"units":3}}))
@@ -47,7 +47,7 @@ fn a_domain_callback_only_runs_for_a_command_allowed_by_the_model() {
 #[test]
 fn facts_and_initial_state_are_checked_before_domain_processing() {
     let model =
-        idealis_model::parse(include_str!("../../../fixtures/rcheck/nat-account.model")).unwrap();
+        idealis_model::parse(include_str!("../../../fixtures/rcheck/nat-account.ideal")).unwrap();
     let validator = Validator::new(&model).unwrap();
     assert!(matches!(
         validator.start(&json!({"limit":4}), &json!({"balance":{"units":3}})),
@@ -62,7 +62,7 @@ fn facts_and_initial_state_are_checked_before_domain_processing() {
 #[test]
 fn a_diverging_domain_instance_cannot_be_reused() {
     let model =
-        idealis_model::parse(include_str!("../../../fixtures/rcheck/nat-account.model")).unwrap();
+        idealis_model::parse(include_str!("../../../fixtures/rcheck/nat-account.ideal")).unwrap();
     let validator = Validator::new(&model).unwrap();
     let mut session = validator
         .start(&json!({"limit":3}), &json!({"balance":{"units":3}}))
@@ -215,7 +215,7 @@ fn cli_validates_an_accepted_prefix_without_running_the_domain() {
     };
 
     let model = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join("../../fixtures/rcheck/nat-account.model");
+        .join("../../fixtures/rcheck/nat-account.ideal");
     let run = |units| {
         let mut child = Command::new(env!("CARGO_BIN_EXE_idealis-check"))
             .arg("validate")
@@ -259,7 +259,7 @@ fn cli_validates_an_accepted_prefix_without_running_the_domain() {
 fn nat_round_trips_and_ir_passes_through_the_same_arithmetic_checks() {
     use idealis_check::ir::{E, from_ir, to_ir};
 
-    let source = include_str!("../../../fixtures/rcheck/nat-account.model");
+    let source = include_str!("../../../fixtures/rcheck/nat-account.ideal");
     let model = idealis_model::parse(source).unwrap();
     let mut ir = to_ir(&model).unwrap();
     assert_eq!(to_ir(&from_ir(&ir).unwrap()).unwrap(), ir);

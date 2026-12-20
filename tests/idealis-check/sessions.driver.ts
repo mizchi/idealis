@@ -1,4 +1,4 @@
-// Plan 0102: a TypeScript implementation of fixtures/rmodel/sessions.model.
+// Plan 0102: a TypeScript implementation of fixtures/rmodel/sessions.ideal.
 // argv[2] "login" skips the capacity check.
 import {
   type Config,

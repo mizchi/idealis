@@ -1,4 +1,4 @@
-// Implements fixtures/rmodel/sessions.model (plan 0105). The argument
+// Implements fixtures/rmodel/sessions.ideal (plan 0105). The argument
 // "login" skips the capacity check.
 
 ///|

@@ -30,7 +30,7 @@ test(
   async (t) => {
     const directory = await mkdtemp(join(tmpdir(), "idealis-on-call-"));
     t.after(() => rm(directory, { recursive: true, force: true }));
-    const faulty = join(directory, "unchecked.model");
+    const faulty = join(directory, "unchecked.ideal");
     const source = await readFile(model, "utf8");
     const unchecked = source.replace(
       "if { doctor.basis = onDuty }",
@@ -198,7 +198,7 @@ test(
   async (t) => {
     const directory = await mkdtemp(join(tmpdir(), "idealis-roster-aba-"));
     t.after(() => rm(directory, { recursive: true, force: true }));
-    const faulty = join(directory, "values-only.model");
+    const faulty = join(directory, "values-only.ideal");
     const source = await readFile(abaModel, "utf8");
     const unchecked = source.replace(
       "if { captured = epoch }",

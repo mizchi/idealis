@@ -187,7 +187,7 @@ def main():
                                     "beforeBalance = balance balance = Amount { units: 0 } result = InsufficientFunds"), False),
         ("raft", raft, True),
         ("raft-fault", mutant(raft, "v != c no v.votes", "v != c"), True),
-        ("acl", (ROOT / "fixtures/rmodel/permissions.model").read_text(), True),
+        ("acl", (ROOT / "fixtures/rmodel/permissions.ideal").read_text(), True),
         ("empty", EMPTY, True),
         ("escape", ESCAPE, False),
         ("integer-width", MAX_INT, False),

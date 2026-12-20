@@ -43,7 +43,7 @@ reachable {carrier}Acknowledged {{
     questions = ("ShippedStays", "CourierAcknowledged", "PostAcknowledged")
     observations = {}
     with tempfile.TemporaryDirectory() as directory:
-        model = Path(directory) / "shipment.model"
+        model = Path(directory) / "shipment.ideal"
         for name, version, expected in examples:
             model.write_text(version)
             reports = run(model, "--checker", "reference")

@@ -24,8 +24,8 @@ fn run(model: &str, driver: &str, fault: &str) -> idealis_check::conform::Report
 #[ignore = "needs the MoonBit drivers; run by just idealis-check-moonbit"]
 fn moonbit_implementations_conform() {
     for (model, driver) in [
-        ("fixtures/rmodel/permissions.model", "permissions"),
-        ("fixtures/rmodel/sessions.model", "sessions"),
+        ("fixtures/rmodel/permissions.ideal", "permissions"),
+        ("fixtures/rmodel/sessions.ideal", "sessions"),
     ] {
         let report = run(model, driver, "");
         assert_eq!(report.status, Status::Matched, "{driver}: {report:?}");
@@ -41,18 +41,18 @@ fn moonbit_implementations_conform() {
 fn moonbit_faults_are_found() {
     for (model, driver, fault, length) in [
         (
-            "fixtures/rmodel/permissions.model",
+            "fixtures/rmodel/permissions.ideal",
             "permissions",
             "read",
             1,
         ),
         (
-            "fixtures/rmodel/permissions.model",
+            "fixtures/rmodel/permissions.ideal",
             "permissions",
             "close",
             2,
         ),
-        ("fixtures/rmodel/sessions.model", "sessions", "login", 3),
+        ("fixtures/rmodel/sessions.ideal", "sessions", "login", 3),
     ] {
         let report = run(model, driver, fault);
         assert_eq!(

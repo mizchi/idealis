@@ -495,9 +495,9 @@ model Shipment {
 
 この例では `reroute` が配送方法を書き換える。各状態に配送方法は入っているため `HasCarrier` は成立する。 `CanShip` は1手で到達し、`KeepsTracking` は `ship`、`reroute` の2手で違反する。
 
-idealis 自身の採用モデルでは、`unchanged(current)` で同じ版の遷移を選び、採用済みなら `unchanged(adopted)` で保持を求める。改版は採用を解除する条件として別に検査する。[idealis の採用モデル](../../spec/models/evidence-adoption.model) · [採用を保持する規則](../../spec/rmodel-design.md#rmodel-adoption-lifetime)
+idealis 自身の採用モデルでは、`unchanged(current)` で同じ版の遷移を選び、採用済みなら `unchanged(adopted)` で保持を求める。改版は採用を解除する条件として別に検査する。[idealis の採用モデル](../../spec/models/evidence-adoption.ideal) · [採用を保持する規則](../../spec/rmodel-design.md#rmodel-adoption-lifetime)
 
-検査器比較では、量化した版 `r` と検査器 `c` に対して `unchanged(c & r.completed)` を書く。その組の完了状態だけを比較するので、別の組の結果は追加できる。性能測定では、改善を発行する操作で `unchanged(confirmed)` を求める。[検査器比較](../../spec/models/checker-comparison.model) · [測定の発行](../../spec/models/measurement-gate.model)
+検査器比較では、量化した版 `r` と検査器 `c` に対して `unchanged(c & r.completed)` を書く。その組の完了状態だけを比較するので、別の組の結果は追加できる。性能測定では、改善を発行する操作で `unchanged(confirmed)` を求める。[検査器比較](../../spec/models/checker-comparison.ideal) · [測定の発行](../../spec/models/measurement-gate.ideal)
 
 配送の操作だけで成り立つ規則は `on deliver` で指定する。`request` は `deliver(request: Request)` の引数。
 
@@ -871,11 +871,11 @@ behavior traceStep() {
 
 ## 実行と構文の変更
 
-上のモデルを一つずつ `.model` に保存して検査できる。リポジトリのルートで、発送例の違反を見るには次を実行する。
+上のモデルを一つずつ `.ideal` に保存して検査できる。リポジトリのルートで、発送例の違反を見るには次を実行する。
 
 ```sh
 cargo run --quiet --locked --manifest-path crates/idealis-check/Cargo.toml \
-  -- shipment.model --checker reference --question KeepsTracking
+  -- shipment.ideal --checker reference --question KeepsTracking
 ```
 
 `just idealis-model-test` はこのページからモデルを読み、参照評価器の判定・最短深さと TLA+ による公平性の有無の差を検査する。構文を変えるときは、先に書きたい例と互換性の条件を記録し、同じ変更で必要な例と期待値を更新する。[文法の意思決定ログ](grammar-decisions.md) · [検査コード](tests/cheatsheet.rs)

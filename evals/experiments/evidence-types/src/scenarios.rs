@@ -46,7 +46,7 @@ fn permissions_config() -> permissions::Config {
     }
 }
 
-/// `NoLeak` and `OnlyGranted` of `fixtures/rmodel/permissions.model`.
+/// `NoLeak` and `OnlyGranted` of `fixtures/rmodel/permissions.ideal`.
 fn permissions_violations(
     config: &permissions::Config,
     state: &permissions::State,
@@ -74,7 +74,7 @@ fn permissions_violations(
     broken
 }
 
-/// `Capacity` and `LockedByAdmin` of `fixtures/rmodel/sessions.model`.
+/// `Capacity` and `LockedByAdmin` of `fixtures/rmodel/sessions.ideal`.
 fn sessions_violations(config: &sessions::Config, state: &sessions::State) -> Vec<&'static str> {
     let mut broken = Vec::new();
     if state.active.len() > 2 {

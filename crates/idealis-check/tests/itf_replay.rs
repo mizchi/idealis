@@ -4,7 +4,7 @@ use std::process::{Command, Output};
 
 fn bank() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join("../../fixtures/rcheck/bank.model")
+        .join("../../fixtures/rcheck/bank.ideal")
         .canonicalize()
         .unwrap()
 }
@@ -81,7 +81,7 @@ fn portable_replay_distinguishes_a_difference_missing_evidence_and_invalid_comma
     std::fs::write(directory.join("recording.json"), recorded.to_string()).unwrap();
     let encoded = run(
         &directory,
-        &["record-itf", "recording-host/bank.model", "recording.json"],
+        &["record-itf", "recording-host/bank.ideal", "recording.json"],
         0,
     );
     let mut trace: Value = serde_json::from_slice(&encoded.stdout).unwrap();
@@ -125,7 +125,7 @@ fn itf_preserves_integer_precision_and_sequence_order() {
     let directory = std::env::temp_dir().join(format!("rcheck-itf-values-{}", std::process::id()));
     std::fs::create_dir_all(&directory).unwrap();
     std::fs::write(
-        directory.join("model.model"),
+        directory.join("model.ideal"),
         r#"model Packet {
   enum Byte = A | B
   sequence PacketBytes = Byte, max = 2
@@ -160,7 +160,7 @@ fn itf_preserves_integer_precision_and_sequence_order() {
         std::fs::write(directory.join("saved.itf.json"), trace.to_string()).unwrap();
         run(
             &directory,
-            &["replay-itf", "model.model", "saved.itf.json"],
+            &["replay-itf", "model.ideal", "saved.itf.json"],
             status,
         )
     };

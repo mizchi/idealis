@@ -153,7 +153,7 @@ test("an unreachable state cannot become a replay scenario", async () => {
   await assert.rejects(
     reachableScenario(
       "crates/idealis-check/target/debug/idealis-check",
-      "spec/models/rmodel-behavior.model",
+      "spec/models/rmodel-behavior.ideal",
       "BothOn",
     ),
     /no complete reachability witness for BothOn: unreachable/,

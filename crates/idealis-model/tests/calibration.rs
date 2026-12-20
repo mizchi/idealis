@@ -1,6 +1,6 @@
 use idealis_model::reference::{Data, Machine, Next, Outcome, Snapshot, analyze};
 
-const SOURCE: &str = include_str!("../../../spec/models/rmodel-calibration.model");
+const SOURCE: &str = include_str!("../../../spec/models/rmodel-calibration.ideal");
 const BUDGET: usize = 100;
 
 fn verdict(source: &str, check: &str) -> Outcome {

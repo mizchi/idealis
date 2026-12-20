@@ -7,7 +7,7 @@ from pathlib import Path
 import subprocess
 import tempfile
 
-MODEL = Path("fixtures/rcheck/structured/shipped-transition.model")
+MODEL = Path("fixtures/rcheck/structured/shipped-transition.ideal")
 CASES = Path("fixtures/rcheck/requirement-links/cases.json")
 RCHECK = Path("crates/idealis-check/target/debug/idealis-check")
 PARTS = ("status", "tracking")
@@ -55,7 +55,7 @@ def split_claim(formula):
 
 
 def describe(source, prose, name, directory):
-    model_file = directory / "shipment.model"
+    model_file = directory / "shipment.ideal"
     model_file.write_text(source)
     ir = run("generate", model_file, "ir")
     formula = find_claim(ir, name)

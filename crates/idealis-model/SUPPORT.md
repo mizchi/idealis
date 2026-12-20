@@ -34,7 +34,7 @@
 - [x] `closure(edges)` は、両端の atom sort が同じか一方が他方に含まれる関係で、1辺以上の経路がある順序対を返す。辺の始点・終点の sort を保持する。空の辺では空関係を返し、自分自身への順序対は循環がある場合に含む。参照評価器・TLA+・Alloy で照合した。[検査器の照合](tests/engines.rs)
 - [x] TLA+ への変換では、`closure` と `reachableFrom` の不動点の各段が前の段の値を 1 回だけ読む。rtlc は引数も capture もない LET の値を覚えないので、前の段を要素ごとに読むと work が段の数の指数で増える（#287）。段の数は関係の始点・終点の sort と式に現れる atom の数で決め、model 全体の atom の数は使わない。`reachableFrom` の段が 32 を超えるときは、rtlc の評価の入れ子の上限 256 に届かないよう `closure` の倍々の段から根の行き先を取る。[段を倍にしても work は 3 倍以内](tests/closure_cost.rs)、[大きい enum 上の関係も explicit で答える](../idealis-check/tests/closure_lowering.rs)
 - [x] `keys(relation)` は二項関係に現れる左側の値を重複なく求める。参照評価器と TLA+ でレコードへの関係を扱い、有限 atom の関係は Alloy にも写す。[検査器の照合](tests/engines.rs)。
-- [x] 二項関係の `left ++ right` は、右辺に現れるキーの行をすべて右辺の値で置き換える。右辺が空なら左辺を保つ。参照評価器・TLA+・Alloy で照合した。[関係の置き換え](../../fixtures/rmodel/relations/override.model)。
+- [x] 二項関係の `left ++ right` は、右辺に現れるキーの行をすべて右辺の値で置き換える。右辺が空なら左辺を保つ。参照評価器・TLA+・Alloy で照合した。[関係の置き換え](../../fixtures/rmodel/relations/override.ideal)。
 - [x] `&` の両辺で対応する sort に包含関係があるとき、結果は狭い sort を採る。二項関係では左右の列ごとに判定する。[IR の回帰試験](../idealis-check/tests/ir.rs)
 - [x] `invariant`（到達できる全状態）と`reachable`（到達できる状態がある）。関係の型と多重度を検査し、違反は組み込みの `Declarations` で報告する（0091）。
 - [x] `scope` は個体数や整数域を指定する。有限値域の指定が不要なモデルでは省略できる。経路長は SAT が決め、従来の `scope steps = N` も任意の指定として読める。数値比較のリテラルを収める Alloy の整数幅と SAT の上限は lowering で判断する。[回帰試験](../idealis-check/tests/portable_syntax.rs)
@@ -71,7 +71,7 @@
 - [x] `withoutKeys(relation, keys)` は二項関係から左側のキーで行を取り除く。同じ値を持つ別のキーは残る。関係に存在しないキーには削除対象がない。[回帰試験](../idealis-check/tests/ir.rs)
 - [x] 単項の `set Int`・`set Nat`・`some Int`・`some Nat` は、有限スコープ内の整数を複数保持できる。`union`・`difference` は集合演算を明示し、`1 in pending` のようにリテラルで所属を調べられる。[再訪モデル](../../examples/model-patterns/browser/navigation-activation.ideal) · [IR の回帰試験](../idealis-check/tests/ir.rs)
 
-- [x] 名前付きの有限列と値付き variant。列は最大長1〜4。`tail(列)` は先頭を除き、空列には空列を返す。`take(列, 件数)` は先頭から指定件数を取り、件数を0から列の長さまでに収める。`removeAt(列, 添字)` は0始まりの指定位置を取り除き、範囲外では列を保つ。`removeAll(列, 除外集合)` は指定した値の出現をすべて取り除き、残りの順序と重複を保つ。`elements(列)` は列に出現する値を集合で返す。参照評価器と TLA+ で検査する。型検査では有限の値域の大きさを計算する。参照評価器は固定した初期値と更新を構造で検査し、候補列挙が要るときだけ値域を展開する。参照探索の単項 `one`・`lone` の自由な初期値は、候補を一件ずつ生成して状態予算に計上する。参照探索の操作引数も一件ずつ生成して予算に計上する。引数に依存しない先頭のガードで拒否した操作は、その状態の候補を生成しない。一括の状態生成、引数一覧の出力、TLA+ 変換には個別の上限がある。variant の各ケースは値なしまたは1値で、値型の再帰は拒否する。[有限列の例](../../fixtures/rcheck/structured/ordered-log.model) · [決済の例](../../fixtures/rcheck/structured/payment.model)。
+- [x] 名前付きの有限列と値付き variant。列は最大長1〜4。`tail(列)` は先頭を除き、空列には空列を返す。`take(列, 件数)` は先頭から指定件数を取り、件数を0から列の長さまでに収める。`removeAt(列, 添字)` は0始まりの指定位置を取り除き、範囲外では列を保つ。`removeAll(列, 除外集合)` は指定した値の出現をすべて取り除き、残りの順序と重複を保つ。`elements(列)` は列に出現する値を集合で返す。参照評価器と TLA+ で検査する。型検査では有限の値域の大きさを計算する。参照評価器は固定した初期値と更新を構造で検査し、候補列挙が要るときだけ値域を展開する。参照探索の単項 `one`・`lone` の自由な初期値は、候補を一件ずつ生成して状態予算に計上する。参照探索の操作引数も一件ずつ生成して予算に計上する。引数に依存しない先頭のガードで拒否した操作は、その状態の候補を生成しない。一括の状態生成、引数一覧の出力、TLA+ 変換には個別の上限がある。variant の各ケースは値なしまたは1値で、値型の再帰は拒否する。[有限列の例](../../fixtures/rcheck/structured/ordered-log.ideal) · [決済の例](../../fixtures/rcheck/structured/payment.ideal)。
 - [x] TLA+ 変換の実体化上限は、explicit が値域全体を並べる型（引数、量化と `select`、固定していない `rel`、`var`、絞り込んだレコードと、それらが含む値型）に課す。構成や `fact` で固定した `rel` だけが持つ型は上限を超えてもよく、固定した値を構造で検査する演算子 `m_T` で値域を並べずに調べる。[回帰試験](../idealis-check/tests/pinned_values.rs)
 - [x] `const`（#319）は固定した `rel` と同じく変換する。TLA+ は固定した値を `Init` で束縛し、Alloy は `fact` に書き、同じ値を固定した `rel` と同じ出力になる。[変換の試験](tests/pinned_constants.rs)
 - [x] TLA+ 変換は、一つの操作のガードと更新に 2 回以上現れ、操作の中で束縛した変数を読まない式を、操作の `LET` で一度だけ定義する。`update` の `let` は変換前に式へ置き換わるため、同じ束縛を何度も読む更新は式を繰り返していた。rtlc は `LET` の定義を最初に読んだときに評価して値を保つので、評価の順序は変わらない。[回帰試験](tests/pinned_constants.rs)
@@ -83,7 +83,7 @@
 - [x] `unless` と `until` を Alloy に写す（#323）。`always { 前件 implies ((valid implies 続く条件) until 終わりの条件) }` を引数ごとの `all` で囲み、`unless` には `or always (valid implies 続く条件)` を足す。公平性は書けないので、`until` は公平性が空のときだけ命令を出し、`alloy_temporal_supports` が理由を返す。[判断の記録](grammar-decisions.md#条件が続く間を書く-unless-と-until323) · [回帰試験](../idealis-check/tests/until.rs)
 - [x] 参照評価器は再生した循環経路の閉路・進行性・公平性を調べる。外部の `eventually` と `leads_to` の反例を検査し、予算切れを区別する。[外部検査器の回帰試験](../idealis-check/tests/external_checker.rs)
 
-- [x] `transition` は実行可能な各操作の前後を比較する。式の `before` と `after`、対照のプライムを型検査し、参照評価器と TLA+ で検査する。[出荷の例](../../fixtures/rcheck/structured/shipped-transition.model)。
+- [x] `transition` は実行可能な各操作の前後を比較する。式の `before` と `after`、対照のプライムを型検査し、参照評価器と TLA+ で検査する。[出荷の例](../../fixtures/rcheck/structured/shipped-transition.ideal)。
 - [x] `transition 名前 on 操作 { ... }` は指定した操作の合法な呼び出しに適用する。操作の引数を前後で同じ値として参照できる。参照評価器、TLA+、rprob、idealis-check の操作前検査で扱う。Alloy の対象範囲では各引数の遷移を steps まで検査する。[再送の例](../../examples/model-patterns/retry/delivery.ideal)。
 - [x] `transition 名前 on 操作` が選択肢を持つ操作を指すとき（#275）、検査済みモデルの `transition` は選択肢の操作の一覧を持つ。TLA+ はその和 `a_t_a(p) \/ a_t_b(p)`、Alloy は呼び出しの `or` を前提にする。[回帰試験](../idealis-check/tests/includes.rs)
 - [x] `transition` の先頭で `let` に式を束縛できる。明示した前後状態は型検査時の展開で保持する。束縛名は位相指定の外から参照し、`ticket.after(claimed)` のように前後の値を結合できる。[リングのスロット再利用](../../examples/model-patterns/worker-deque/ring-reuse.ideal)。

@@ -299,7 +299,7 @@ impl Loader {
             let path = root.join(&model);
             if !path
                 .extension()
-                .is_some_and(|extension| extension == "ideal" || extension == "model")
+                .is_some_and(|extension| extension == "ideal")
             {
                 continue;
             }

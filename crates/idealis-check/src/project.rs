@@ -122,10 +122,20 @@ pub fn is_manifest(path: &str) -> bool {
 }
 
 fn is_model_source(path: &Path) -> bool {
-    matches!(
-        path.extension().and_then(|extension| extension.to_str()),
-        Some("ideal" | "model")
-    )
+    path.extension().and_then(|extension| extension.to_str()) == Some("ideal")
+}
+
+/// The `.model` extension was an older name of `.ideal` (#326). Once the
+/// grammar is settled it is an error, so that one extension names the
+/// language; recorded files are renamed rather than read under it.
+fn reject_old_extension(path: &Path) -> Result<(), String> {
+    if path.extension().and_then(|extension| extension.to_str()) == Some("model") {
+        return Err(format!(
+            "{}: the .model extension is no longer read; rename the file to .ideal",
+            path.display()
+        ));
+    }
+    Ok(())
 }
 
 pub fn load_source(path: &str) -> Result<String, String> {
@@ -1421,6 +1431,7 @@ fn selected_text(path: &str, text: String) -> Result<String, String> {
 
 fn read_source(path: &str) -> Result<Source, String> {
     let entry = Path::new(path);
+    reject_old_extension(entry)?;
     let read = |file: &Path| {
         std::fs::read_to_string(file).map_err(|error| format!("{}: {error}", file.display()))
     };
@@ -1590,9 +1601,10 @@ fn assemble(path: &str, mut project: Project) -> Result<Source, String> {
                 }
             }
         }
+        reject_old_extension(&file)?;
         if !is_model_source(&file) {
             return Err(format!(
-                "{path}: expected an .ideal or .model fragment: {}",
+                "{path}: expected an .ideal fragment: {}",
                 file.display()
             ));
         }

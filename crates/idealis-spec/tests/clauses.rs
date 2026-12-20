@@ -36,7 +36,7 @@ fn shipment_names_its_four_clause_checks() {
     assert!(idealis_spec::links(&spec, Path::new(ROOT)).is_empty());
 }
 
-const MODEL: &str = "fixtures/rcheck/structured/shipped-transition.model";
+const MODEL: &str = "fixtures/rcheck/structured/shipped-transition.ideal";
 const RULE: &str = "SHIPMENT-TRACKING";
 
 fn report(source: &Value, root: &Path, budget: usize) -> idealis_spec::ClauseReport {

@@ -78,7 +78,7 @@ Idealis が接続層を通して外部形式やエンジンを利用する。TLA
 ## 移行
 
 - 変換と型生成の crate は `idealis-model`、検査・照合の crate とコマンドは `idealis-check`。Rust から参照する場合の名前は `idealis_model` と `idealis_check`。
-- 新しいソースは `.ideal` を使う。単独ファイルと、`.project.json`・`.component.json` に含まれる断片を読める。旧拡張子の `.model` と `.rmodel.json` も引き続き読める。
+- 新しいソースは `.ideal` を使う。単独ファイルと、`.project.json`・`.component.json` に含まれる断片を読める。旧拡張子の `.model` は誤りで、`.ideal` に改名する。`.rmodel.json` は引き続き読める。
 - 仕様リンクのクレートは `idealis-spec`。Pkl の入力形式、規則 ID、既存の照合リビジョンのハッシュ方式は引き続き利用できる。
 - TLA+ ソースの読み込みとバンドルのコンパイルは `rtla-compiler` が担当する。既存の `idealis_core::compile_tla` と Wasm リクエストは、その API を呼ぶ入口として使える。
 - `idealis-check` はソースと JSON IR の両方を `idealis-syntax` が所有する `CheckedModel` に通す。`idealis_model::CheckedModel` は同じ型の再公開。`rprob` と `idealis-spec` のライブラリは新しい両 crate を直接使う。

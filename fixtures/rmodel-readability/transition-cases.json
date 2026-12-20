@@ -1,7 +1,7 @@
 [
   {
     "id": "shipment",
-    "baseline": "fixtures/rcheck/structured/shipped-transition.model",
+    "baseline": "fixtures/rcheck/structured/shipped-transition.ideal",
     "questions": [
       {
         "text": "Ready から Shipped(Courier) になった一歩について、ShippedStays は何を求めるか。",
@@ -22,7 +22,7 @@
   },
   {
     "id": "retry",
-    "baseline": "fixtures/rcheck/structured/retry-transition.model",
+    "baseline": "fixtures/rcheck/structured/retry-transition.ideal",
     "questions": [
       {
         "text": "回数の大小を比較するのはどのときか。",

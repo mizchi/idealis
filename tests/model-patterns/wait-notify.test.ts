@@ -36,7 +36,7 @@ test(
     assert.equal(parked.commands.length, 2);
     const dir = await mkdtemp(join(tmpdir(), "idealis-lost-wakeup-"));
     t.after(() => rm(dir, { recursive: true, force: true }));
-    const faultyModel = join(dir, "fault.model");
+    const faultyModel = join(dir, "fault.ideal");
     const text = await readFile(model, "utf8");
     await writeFile(
       faultyModel,

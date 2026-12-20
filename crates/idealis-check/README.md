@@ -4,7 +4,7 @@ For a model with `entity` definitions, `idealis-check generate <model> glossary`
 exports the checked names and default definitions as a flat JSON object.
 `idealis-check generate <model> glossary-localized` exports all available definitions
 keyed by entity and language, using `default` for untagged text. Both commands
-read model source or JSON IR. The [bank model](../../fixtures/rcheck/bank.model) generates
+read model source or JSON IR. The [bank model](../../fixtures/rcheck/bank.ideal) generates
 both language bindings. Its [snapshot sequence](../../fixtures/rcheck/bank.trace.json)
 can be replayed against the Rust and TypeScript drivers using
 `just idealis-check-test` and `just idealis-check-typescript`.
@@ -39,10 +39,10 @@ it answers completely, within a bound, or not at all:
 
 ```sh
 idealis-check --help                          # inputs, commands, and generation targets
-idealis-check model.model                    # auto: the first complete checker
-idealis-check model.model --checker all      # every checker, and whether they disagree
-idealis-check model.model --checker sat --question Safe
-idealis-check model.model --checker rprob --question Safe --expect holds
+idealis-check model.ideal                    # auto: the first complete checker
+idealis-check model.ideal --checker all      # every checker, and whether they disagree
+idealis-check model.ideal --checker sat --question Safe
+idealis-check model.ideal --checker rprob --question Safe --expect holds
 ```
 
 Answers are `holds`, `violated`, `reachable`, `unreachable`, `empty`,
@@ -91,7 +91,7 @@ with a checked source model and a replayed witness.
 ## Exchange evidence with an external checker
 
 ```sh
-idealis-check checker-request fixtures/rcheck/external/panel.model CanOpen > request.json
+idealis-check checker-request fixtures/rcheck/external/panel.ideal CanOpen > request.json
 python3 -B tests/idealis-check/external-panel.py < request.json > reply.json
 idealis-check checker-verify request.json reply.json
 ```
@@ -133,7 +133,7 @@ one Boolean state variable.
 idealis-check traceability spec/rmodel-design.json --rule RMODEL-RECEIPT-IMMUTABILITY \
   --document spec/rmodel-design.md
 idealis-check traceability spec/rmodel-design.json \
-  --check spec/models/checker-comparison.model ReceivedResultStays \
+  --check spec/models/checker-comparison.ideal ReceivedResultStays \
   --document spec/rmodel-design.md
 ```
 
@@ -180,7 +180,7 @@ against the implementation to establish behavioral impact.
 ## Check an expected verdict in CI
 
 ```sh
-idealis-check fixtures/rcheck/autosave.model --question FinishDoesNotEdit --expect holds
+idealis-check fixtures/rcheck/autosave.ideal --question FinishDoesNotEdit --expect holds
 ```
 
 For SAT, use `--sat-steps N` to set the trace bound for this run. The
@@ -800,7 +800,7 @@ budget independently for each query.
 ## Lean snapshot oracle
 
 ```sh
-idealis-check lean-oracle fixtures/rcheck/bank.model formal/rmodel/Bank.lean
+idealis-check lean-oracle fixtures/rcheck/bank.ideal formal/rmodel/Bank.lean
 ```
 
 The reference evaluator must finish a nonempty search within the model
@@ -994,8 +994,8 @@ its corpus run are in plan 0170.
 ## Split sources and boundary properties
 
 A `*.project.json` file lists ordered `fragments`, for example
-`{"fragments":["domain.ideal","withdrawal.ideal"]}`. The legacy `.rmodel.json` suffix also works. Both `.ideal` and
-`.model` fragments are accepted. Paths are relative
+`{"fragments":["domain.ideal","withdrawal.ideal"]}`. The legacy `.rmodel.json` suffix also works. Only `.ideal`
+fragments are read; a `.model` fragment is an error (rename it to `.ideal`). Paths are relative
 to the manifest. The fragments are parsed together with one model name and
 one namespace. This is an input format for idealis-check, with the usual Idealis
 syntax in each fragment. See the [withdrawal](../../fixtures/rcheck/linked/withdrawal/project.rmodel.json)
@@ -1255,7 +1255,7 @@ optional prefix. With no prefix this validates the initial snapshot alone.
 If `derive` is requested, `derived` is a single map for that snapshot.
 
 ```sh
-idealis-check validate fixtures/rcheck/nat-account.model - <<'JSON'
+idealis-check validate fixtures/rcheck/nat-account.ideal - <<'JSON'
 {
   "config": {"limit": 3},
   "initial": {"balance": {"units": 3}},
@@ -1282,8 +1282,8 @@ For a startup-only recording, use an empty `commands` array and one
 initial observation. A difference in this frame is reported at step 0.
 
 ```sh
-idealis-check record-itf bank.model observations.json > saved.itf.json
-idealis-check replay-itf /path/to/bank.model saved.itf.json
+idealis-check record-itf bank.ideal observations.json > saved.itf.json
+idealis-check replay-itf /path/to/bank.ideal saved.itf.json
 ```
 
 The first argument to `record-itf` labels the trace. Choose the model

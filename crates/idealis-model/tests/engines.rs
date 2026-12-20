@@ -194,7 +194,7 @@ fn both_engines_give_the_expected_verdicts() {
     let mut compared = 0;
     for (file, checks) in claims() {
         let source =
-            std::fs::read_to_string(root().join(format!("fixtures/rmodel/{file}.model"))).unwrap();
+            std::fs::read_to_string(root().join(format!("fixtures/rmodel/{file}.ideal"))).unwrap();
         let model = idealis_model::parse(&source).unwrap_or_else(|error| panic!("{file}: {error}"));
         let alloy_source = idealis_model::to_alloy(&model);
         let alloy = ralloy::Model::parse(&alloy_source)
@@ -248,7 +248,7 @@ fn external_tools_agree_on_the_current_lowerings() {
         let file = row["model"].as_str().unwrap();
         let check = row["check"].as_str().unwrap();
         let model = idealis_model::parse(
-            &std::fs::read_to_string(root().join(format!("fixtures/rmodel/{file}.model"))).unwrap(),
+            &std::fs::read_to_string(root().join(format!("fixtures/rmodel/{file}.ideal"))).unwrap(),
         )
         .unwrap();
         assert_eq!(
@@ -780,7 +780,7 @@ fn malformed_sum_sorts_are_rejected() {
 #[test]
 fn relational_override_agrees_in_alloy_and_tla() {
     let model = idealis_model::parse(include_str!(
-        "../../../fixtures/rmodel/relations/override.model"
+        "../../../fixtures/rmodel/relations/override.ideal"
     ))
     .unwrap();
     let alloy = ralloy::Model::parse(&idealis_model::to_alloy(&model)).unwrap();
@@ -798,7 +798,7 @@ fn relational_override_agrees_in_alloy_and_tla() {
 #[test]
 fn relation_keys_agree_in_alloy_and_explicit_exploration() {
     let model = idealis_model::parse(include_str!(
-        "../../../fixtures/rmodel/relations/keys.model"
+        "../../../fixtures/rmodel/relations/keys.ideal"
     ))
     .unwrap();
     let alloy = ralloy::Model::parse(&idealis_model::to_alloy(&model)).unwrap();
@@ -816,7 +816,7 @@ fn relation_keys_agree_in_alloy_and_explicit_exploration() {
 #[test]
 fn transitive_closure_agrees_in_reference_alloy_and_explicit_exploration() {
     let model = idealis_model::parse(include_str!(
-        "../../../fixtures/rmodel/relations/closure.model"
+        "../../../fixtures/rmodel/relations/closure.ideal"
     ))
     .unwrap();
     let alloy = ralloy::Model::parse(&idealis_model::to_alloy(&model)).unwrap();
@@ -842,7 +842,7 @@ fn transitive_closure_agrees_in_reference_alloy_and_explicit_exploration() {
 #[test]
 fn binary_cardinality_counts_pairs_in_all_backends() {
     let model = idealis_model::parse(include_str!(
-        "../../../fixtures/rmodel/relations/count-pairs.model"
+        "../../../fixtures/rmodel/relations/count-pairs.ideal"
     ))
     .unwrap();
     assert_eq!(idealis_model::alloy_supports(&model), Ok(()));
@@ -871,7 +871,7 @@ fn binary_cardinality_counts_pairs_in_all_backends() {
     assert_eq!(report.verdicts[3].outcome, Outcome::Reachable { depth: 1 });
     assert_eq!(report.verdicts[4].outcome, Outcome::Holds);
 
-    let with_row_sum = include_str!("../../../fixtures/rmodel/relations/count-pairs.model").replace(
+    let with_row_sum = include_str!("../../../fixtures/rmodel/relations/count-pairs.ideal").replace(
         "scope steps",
         "invariant RowsAgree { #seen = #(Old.seen) + #(New.seen) + #(Later.seen) }\nscope Int = 0..6, steps",
     );

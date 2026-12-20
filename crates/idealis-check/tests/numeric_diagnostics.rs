@@ -10,9 +10,9 @@ fn check(path: &Path) -> std::process::Output {
 
 #[test]
 fn optional_numeric_operand_points_to_the_comparison_and_explains_presence() {
-    let original = include_str!("../../../fixtures/rcheck/autosave.model");
+    let original = include_str!("../../../fixtures/rcheck/autosave.ideal");
     let path = std::env::temp_dir().join(format!(
-        "rcheck-optional-number-{}.model",
+        "rcheck-optional-number-{}.ideal",
         std::process::id()
     ));
     let replacement = "tab.pending >= revision, some tab.pending";
@@ -69,9 +69,9 @@ fn duplicate_comparisons_in_a_component_point_to_the_unproven_operand() {
     let directory =
         std::env::temp_dir().join(format!("rcheck-number-component-{}", std::process::id()));
     std::fs::create_dir_all(&directory).unwrap();
-    std::fs::write(directory.join("main.model"), "model Linked {\n  var sharedRevision: lone Nat\n  init { no sharedRevision }\n  scope Int = 0..2, steps = 3\n}").unwrap();
+    std::fs::write(directory.join("main.ideal"), "model Linked {\n  var sharedRevision: lone Nat\n  init { no sharedRevision }\n  scope Int = 0..2, steps = 3\n}").unwrap();
     std::fs::write(
-        directory.join("component.model"),
+        directory.join("component.ideal"),
         r#"// 取得済みの版
 behavior @read() {
   guard {
@@ -83,11 +83,11 @@ behavior @read() {
     )
     .unwrap();
     let manifest = directory.join("project.rmodel.json");
-    std::fs::write(&manifest, r#"{"fragments":["main.model",{"path":"component.model","namespace":"reader","ports":{"rev":{"state":"sharedRevision","access":"read"}}}]}"#).unwrap();
+    std::fs::write(&manifest, r#"{"fragments":["main.ideal",{"path":"component.ideal","namespace":"reader","ports":{"rev":{"state":"sharedRevision","access":"read"}}}]}"#).unwrap();
     let output = check(&manifest);
     assert_eq!(output.status.code(), Some(2));
     let error = String::from_utf8_lossy(&output.stderr);
-    assert!(error.contains("component.model:5:11: Type:"), "{error}");
+    assert!(error.contains("component.ideal:5:11: Type:"), "{error}");
     assert!(
         error.contains("Check presence with `some` before using it"),
         "{error}"

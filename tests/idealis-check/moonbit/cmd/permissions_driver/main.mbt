@@ -1,4 +1,4 @@
-// Implements fixtures/rmodel/permissions.model against the generated trait
+// Implements fixtures/rmodel/permissions.ideal against the generated trait
 // and serves it to rcheck (plan 0105). The argument selects a fault: "read"
 // skips the grant check, "close" leaves the document open.
 

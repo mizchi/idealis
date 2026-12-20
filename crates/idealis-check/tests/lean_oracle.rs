@@ -29,7 +29,7 @@ fn check(model: &Path, args: &[&str]) -> (i32, Value) {
 #[test]
 #[ignore = "needs Lean on PATH; run by just idealis-check-lean-oracle"]
 fn lean_checks_reachable_states_and_reports_a_counterexample() {
-    let bank = root().join("fixtures/rcheck/bank.model");
+    let bank = root().join("fixtures/rcheck/bank.ideal");
     let (code, normal) = check(&bank, &[]);
     assert_eq!(code, 0, "{normal}");
     assert_eq!(normal["status"], "holds");
@@ -40,7 +40,7 @@ fn lean_checks_reachable_states_and_reports_a_counterexample() {
         .replace("a.balance + n <= 4", "a.balance + n <= 5")
         .replace("Int = -4..4", "Int = -4..5");
     let file = std::env::temp_dir().join(format!(
-        "idealis-check-lean-oracle-{}.model",
+        "idealis-check-lean-oracle-{}.ideal",
         std::process::id()
     ));
     std::fs::write(&file, fault).unwrap();
@@ -60,7 +60,7 @@ fn lean_checks_reachable_states_and_reports_a_counterexample() {
 
 #[test]
 fn incomplete_search_returns_unknown_before_starting_lean() {
-    let bank = root().join("fixtures/rcheck/bank.model");
+    let bank = root().join("fixtures/rcheck/bank.ideal");
     let (code, report) = decode(invoke(
         &bank,
         &root().join("formal/rmodel/missing.lean"),
@@ -72,7 +72,7 @@ fn incomplete_search_returns_unknown_before_starting_lean() {
 
 #[test]
 fn empty_model_returns_empty_before_starting_lean() {
-    let path = std::env::temp_dir().join(format!("rcheck-lean-empty-{}.model", std::process::id()));
+    let path = std::env::temp_dir().join(format!("rcheck-lean-empty-{}.ideal", std::process::id()));
     std::fs::write(
         &path,
         "model Empty {\n  enum Phase = On | Off\n  var phase: one Phase\n  init { phase = On phase = Off }\n  scope steps = 1\n}",
@@ -89,7 +89,7 @@ fn empty_model_returns_empty_before_starting_lean() {
 #[test]
 #[ignore = "needs Lean on PATH; run by just idealis-check-lean-oracle"]
 fn incomplete_answers_and_lean_errors_are_not_counterexamples() {
-    let model = root().join("fixtures/rcheck/bank.model");
+    let model = root().join("fixtures/rcheck/bank.ideal");
     let oracle = std::env::temp_dir().join(format!("RcheckOracle{}.lean", std::process::id()));
     for (source, diagnostic) in [
         (

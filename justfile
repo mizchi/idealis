@@ -366,7 +366,7 @@ rprob-goal-replay output:
 # The fixed inputs of evals, archive and vendor keep their original text.
 ideal-fmt-check:
   cargo build --locked --manifest-path crates/idealis-check/Cargo.toml
-  git ls-files -z '*.ideal' '*.model' ':!:evals/**' ':!:archive/**' ':!:vendor/**' | xargs -0 crates/idealis-check/target/debug/idealis-check fmt --check
+  git ls-files -z '*.ideal' ':!:evals/**' ':!:archive/**' ':!:vendor/**' | xargs -0 crates/idealis-check/target/debug/idealis-check fmt --check
 
 idealis-check-test:
   cargo fmt --manifest-path crates/idealis-check/Cargo.toml -- --check

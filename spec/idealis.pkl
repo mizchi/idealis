@@ -9,8 +9,8 @@ local ralloy = "crates/ralloy/src/lib.rs"
 local rtlc = "crates/rtlc/src/safety.rs"
 local roracle = "crates/roracle/src/report.rs"
 local idealisSyntax = "crates/idealis-syntax/src/syntax.rs"
-local report = "spec/models/roracle-report.model"
-local compare = "spec/models/roracle-compare.model"
+local report = "spec/models/roracle-report.ideal"
+local compare = "spec/models/roracle-compare.ideal"
 local toolchain = (new json.Parser {}).parse(read("toolchain.json").text).spec
 
 spec: s.Spec = new {

@@ -1,165 +1,165 @@
 {
   "comparisons": [
     {
-      "id": "rule-rmodel-semantics-spec-models-rmodel-calibration-model",
+      "id": "rule-rmodel-semantics-spec-models-rmodel-calibration-ideal",
       "mode": "semantic",
       "reference": {
-        "source": "spec-models-rmodel-calibration-model"
+        "source": "spec-models-rmodel-calibration-ideal"
       },
       "target": {
         "heading": "RMODEL-SEMANTICS",
         "source": "spec-rmodel-design-md"
       },
-      "topic": "rule RMODEL-SEMANTICS の文と、モデル spec/models/rmodel-calibration.model の宣言・action・checkの意味"
+      "topic": "rule RMODEL-SEMANTICS の文と、モデル spec/models/rmodel-calibration.ideal の宣言・action・checkの意味"
     },
     {
-      "id": "rule-rmodel-goal-spec-models-rmodel-calibration-model",
+      "id": "rule-rmodel-goal-spec-models-rmodel-calibration-ideal",
       "mode": "semantic",
       "reference": {
-        "source": "spec-models-rmodel-calibration-model"
+        "source": "spec-models-rmodel-calibration-ideal"
       },
       "target": {
         "heading": "RMODEL-GOAL",
         "source": "spec-rmodel-design-md"
       },
-      "topic": "rule RMODEL-GOAL の文と、モデル spec/models/rmodel-calibration.model の宣言・action・checkの意味"
+      "topic": "rule RMODEL-GOAL の文と、モデル spec/models/rmodel-calibration.ideal の宣言・action・checkの意味"
     },
     {
-      "id": "rule-rmodel-evidence-provenance-spec-models-evidence-adoption-model",
+      "id": "rule-rmodel-evidence-provenance-spec-models-evidence-adoption-ideal",
       "mode": "semantic",
       "reference": {
-        "source": "spec-models-evidence-adoption-model"
+        "source": "spec-models-evidence-adoption-ideal"
       },
       "target": {
         "heading": "RMODEL-EVIDENCE-PROVENANCE",
         "source": "spec-rmodel-design-md"
       },
-      "topic": "rule RMODEL-EVIDENCE-PROVENANCE の文と、モデル spec/models/evidence-adoption.model の宣言・action・checkの意味"
+      "topic": "rule RMODEL-EVIDENCE-PROVENANCE の文と、モデル spec/models/evidence-adoption.ideal の宣言・action・checkの意味"
     },
     {
-      "id": "rule-rmodel-adoption-lifetime-spec-models-evidence-adoption-model",
+      "id": "rule-rmodel-adoption-lifetime-spec-models-evidence-adoption-ideal",
       "mode": "semantic",
       "reference": {
-        "source": "spec-models-evidence-adoption-model"
+        "source": "spec-models-evidence-adoption-ideal"
       },
       "target": {
         "heading": "RMODEL-ADOPTION-LIFETIME",
         "source": "spec-rmodel-design-md"
       },
-      "topic": "rule RMODEL-ADOPTION-LIFETIME の文と、モデル spec/models/evidence-adoption.model の宣言・action・checkの意味"
+      "topic": "rule RMODEL-ADOPTION-LIFETIME の文と、モデル spec/models/evidence-adoption.ideal の宣言・action・checkの意味"
     },
     {
-      "id": "rule-rmodel-expected-checkers-spec-models-checker-comparison-model",
+      "id": "rule-rmodel-expected-checkers-spec-models-checker-comparison-ideal",
       "mode": "semantic",
       "reference": {
-        "source": "spec-models-checker-comparison-model"
+        "source": "spec-models-checker-comparison-ideal"
       },
       "target": {
         "heading": "RMODEL-EXPECTED-CHECKERS",
         "source": "spec-rmodel-design-md"
       },
-      "topic": "rule RMODEL-EXPECTED-CHECKERS の文と、モデル spec/models/checker-comparison.model の宣言・action・checkの意味"
+      "topic": "rule RMODEL-EXPECTED-CHECKERS の文と、モデル spec/models/checker-comparison.ideal の宣言・action・checkの意味"
     },
     {
-      "id": "rule-rmodel-receipt-immutability-spec-models-checker-comparison-model",
+      "id": "rule-rmodel-receipt-immutability-spec-models-checker-comparison-ideal",
       "mode": "semantic",
       "reference": {
-        "source": "spec-models-checker-comparison-model"
+        "source": "spec-models-checker-comparison-ideal"
       },
       "target": {
         "heading": "RMODEL-RECEIPT-IMMUTABILITY",
         "source": "spec-rmodel-design-md"
       },
-      "topic": "rule RMODEL-RECEIPT-IMMUTABILITY の文と、モデル spec/models/checker-comparison.model の宣言・action・checkの意味"
+      "topic": "rule RMODEL-RECEIPT-IMMUTABILITY の文と、モデル spec/models/checker-comparison.ideal の宣言・action・checkの意味"
     },
     {
-      "id": "rule-rmodel-measured-improvement-spec-models-measurement-gate-model",
+      "id": "rule-rmodel-measured-improvement-spec-models-measurement-gate-ideal",
       "mode": "semantic",
       "reference": {
-        "source": "spec-models-measurement-gate-model"
+        "source": "spec-models-measurement-gate-ideal"
       },
       "target": {
         "heading": "RMODEL-MEASURED-IMPROVEMENT",
         "source": "spec-rmodel-design-md"
       },
-      "topic": "rule RMODEL-MEASURED-IMPROVEMENT の文と、モデル spec/models/measurement-gate.model の宣言・action・checkの意味"
+      "topic": "rule RMODEL-MEASURED-IMPROVEMENT の文と、モデル spec/models/measurement-gate.ideal の宣言・action・checkの意味"
     },
     {
-      "id": "rule-rmodel-prerequisite-at-publication-spec-models-measurement-gate-model",
+      "id": "rule-rmodel-prerequisite-at-publication-spec-models-measurement-gate-ideal",
       "mode": "semantic",
       "reference": {
-        "source": "spec-models-measurement-gate-model"
+        "source": "spec-models-measurement-gate-ideal"
       },
       "target": {
         "heading": "RMODEL-PREREQUISITE-AT-PUBLICATION",
         "source": "spec-rmodel-design-md"
       },
-      "topic": "rule RMODEL-PREREQUISITE-AT-PUBLICATION の文と、モデル spec/models/measurement-gate.model の宣言・action・checkの意味"
+      "topic": "rule RMODEL-PREREQUISITE-AT-PUBLICATION の文と、モデル spec/models/measurement-gate.ideal の宣言・action・checkの意味"
     },
     {
-      "id": "rule-rmodel-swap-spec-models-rmodel-behavior-model",
+      "id": "rule-rmodel-swap-spec-models-rmodel-behavior-ideal",
       "mode": "semantic",
       "reference": {
-        "source": "spec-models-rmodel-behavior-model"
+        "source": "spec-models-rmodel-behavior-ideal"
       },
       "target": {
         "heading": "RMODEL-SWAP",
         "source": "spec-rmodel-design-md"
       },
-      "topic": "rule RMODEL-SWAP の文と、モデル spec/models/rmodel-behavior.model の宣言・action・checkの意味"
+      "topic": "rule RMODEL-SWAP の文と、モデル spec/models/rmodel-behavior.ideal の宣言・action・checkの意味"
     },
     {
-      "id": "rule-rmodel-nat-fixtures-rcheck-nat-account-model",
+      "id": "rule-rmodel-nat-fixtures-rcheck-nat-account-ideal",
       "mode": "semantic",
       "reference": {
-        "source": "fixtures-rcheck-nat-account-model"
+        "source": "fixtures-rcheck-nat-account-ideal"
       },
       "target": {
         "heading": "RMODEL-NAT",
         "source": "spec-rmodel-design-md"
       },
-      "topic": "rule RMODEL-NAT の文と、モデル fixtures/rcheck/nat-account.model の宣言・action・checkの意味"
+      "topic": "rule RMODEL-NAT の文と、モデル fixtures/rcheck/nat-account.ideal の宣言・action・checkの意味"
     },
     {
-      "id": "rule-shipment-tracking-fixtures-rcheck-structured-shipped-transition-model",
+      "id": "rule-shipment-tracking-fixtures-rcheck-structured-shipped-transition-ideal",
       "mode": "semantic",
       "reference": {
-        "source": "fixtures-rcheck-structured-shipped-transition-model"
+        "source": "fixtures-rcheck-structured-shipped-transition-ideal"
       },
       "target": {
         "heading": "SHIPMENT-TRACKING",
         "source": "spec-rmodel-design-md"
       },
-      "topic": "rule SHIPMENT-TRACKING の文と、モデル fixtures/rcheck/structured/shipped-transition.model の宣言・action・checkの意味"
+      "topic": "rule SHIPMENT-TRACKING の文と、モデル fixtures/rcheck/structured/shipped-transition.ideal の宣言・action・checkの意味"
     }
   ],
   "files": {
-    "fixtures-rcheck-nat-account-model": {
-      "path": "fixtures/rcheck/nat-account.model",
+    "fixtures-rcheck-nat-account-ideal": {
+      "path": "fixtures/rcheck/nat-account.ideal",
       "role": "reference"
     },
-    "fixtures-rcheck-structured-shipped-transition-model": {
-      "path": "fixtures/rcheck/structured/shipped-transition.model",
+    "fixtures-rcheck-structured-shipped-transition-ideal": {
+      "path": "fixtures/rcheck/structured/shipped-transition.ideal",
       "role": "reference"
     },
-    "spec-models-checker-comparison-model": {
-      "path": "spec/models/checker-comparison.model",
+    "spec-models-checker-comparison-ideal": {
+      "path": "spec/models/checker-comparison.ideal",
       "role": "reference"
     },
-    "spec-models-evidence-adoption-model": {
-      "path": "spec/models/evidence-adoption.model",
+    "spec-models-evidence-adoption-ideal": {
+      "path": "spec/models/evidence-adoption.ideal",
       "role": "reference"
     },
-    "spec-models-measurement-gate-model": {
-      "path": "spec/models/measurement-gate.model",
+    "spec-models-measurement-gate-ideal": {
+      "path": "spec/models/measurement-gate.ideal",
       "role": "reference"
     },
-    "spec-models-rmodel-behavior-model": {
-      "path": "spec/models/rmodel-behavior.model",
+    "spec-models-rmodel-behavior-ideal": {
+      "path": "spec/models/rmodel-behavior.ideal",
       "role": "reference"
     },
-    "spec-models-rmodel-calibration-model": {
-      "path": "spec/models/rmodel-calibration.model",
+    "spec-models-rmodel-calibration-ideal": {
+      "path": "spec/models/rmodel-calibration.ideal",
       "role": "reference"
     },
     "spec-rmodel-design-md": {
@@ -168,13 +168,13 @@
     }
   },
   "roots": [
-    "fixtures/rcheck/nat-account.model",
-    "fixtures/rcheck/structured/shipped-transition.model",
-    "spec/models/checker-comparison.model",
-    "spec/models/evidence-adoption.model",
-    "spec/models/measurement-gate.model",
-    "spec/models/rmodel-behavior.model",
-    "spec/models/rmodel-calibration.model",
+    "fixtures/rcheck/nat-account.ideal",
+    "fixtures/rcheck/structured/shipped-transition.ideal",
+    "spec/models/checker-comparison.ideal",
+    "spec/models/evidence-adoption.ideal",
+    "spec/models/measurement-gate.ideal",
+    "spec/models/rmodel-behavior.ideal",
+    "spec/models/rmodel-calibration.ideal",
     "spec/rmodel-design.md"
   ],
   "schema": "jev-lint-documents-manifest-1"

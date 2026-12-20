@@ -76,6 +76,10 @@ const NOT_STANDALONE: &[&str] = &[
     "fixtures/constants/unpinned.ideal",
     "fixtures/law-examples/library/spec.ideal",
     "fixtures/models/two-lights.ideal",
+    "fixtures/rcheck/linked/raft/domain.ideal",
+    "fixtures/rcheck/linked/raft/election.ideal",
+    "fixtures/rcheck/linked/withdrawal/domain.ideal",
+    "fixtures/rcheck/linked/withdrawal/withdrawal.ideal",
     "fixtures/row-assignment/snapshot.ideal",
     "fixtures/row-assignment/trap.ideal",
 ];

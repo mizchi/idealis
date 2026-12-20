@@ -9,230 +9,230 @@
 発送時に選んだ Post または Courier。
 
 - id: `shipment-carrier`
-- モデル: `fixtures/rcheck/structured/shipped-transition.model` の `Carrier`
-- モデル: `fixtures/rcheck/structured/shipped-transition.model` の `Post`
-- モデル: `fixtures/rcheck/structured/shipped-transition.model` の `Courier`
+- モデル: `fixtures/rcheck/structured/shipped-transition.ideal` の `Carrier`
+- モデル: `fixtures/rcheck/structured/shipped-transition.ideal` の `Post`
+- モデル: `fixtures/rcheck/structured/shipped-transition.ideal` の `Courier`
 
 ### 発送状態（shipment status）
 
 未発送または、追跡方法を持つ発送済み。
 
 - id: `shipment-status`
-- モデル: `fixtures/rcheck/structured/shipped-transition.model` の `status`
+- モデル: `fixtures/rcheck/structured/shipped-transition.ideal` の `status`
 
 ### 発送する（ship the order）
 
 未発送の注文を、指定した追跡方法で発送済みにする。
 
 - id: `ship-order`
-- モデル: `fixtures/rcheck/structured/shipped-transition.model` の `ship`
+- モデル: `fixtures/rcheck/structured/shipped-transition.ideal` の `ship`
 
 ### 発送を確認する（acknowledge shipment）
 
 注文の発送を確認済みにする。
 
 - id: `acknowledge-shipment`
-- モデル: `fixtures/rcheck/structured/shipped-transition.model` の `acknowledge`
-- モデル: `fixtures/rcheck/structured/shipped-transition.model` の `acknowledged`
-- モデル: `fixtures/rcheck/structured/shipped-transition.model` の `Bool`
-- モデル: `fixtures/rcheck/structured/shipped-transition.model` の `true`
-- モデル: `fixtures/rcheck/structured/shipped-transition.model` の `false`
+- モデル: `fixtures/rcheck/structured/shipped-transition.ideal` の `acknowledge`
+- モデル: `fixtures/rcheck/structured/shipped-transition.ideal` の `acknowledged`
+- モデル: `fixtures/rcheck/structured/shipped-transition.ideal` の `Bool`
+- モデル: `fixtures/rcheck/structured/shipped-transition.ideal` の `true`
+- モデル: `fixtures/rcheck/structured/shipped-transition.ideal` の `false`
 
 ### 採用判断（adoption decision）
 
 変更を評価中にするか採用するかの状態。
 
 - id: `adoption`
-- モデル: `spec/models/rmodel-calibration.model` の `Decision`
-- モデル: `spec/models/rmodel-calibration.model` の `Trial`
-- モデル: `spec/models/rmodel-calibration.model` の `Adopted`
-- モデル: `spec/models/rmodel-calibration.model` の `decision`
+- モデル: `spec/models/rmodel-calibration.ideal` の `Decision`
+- モデル: `spec/models/rmodel-calibration.ideal` の `Trial`
+- モデル: `spec/models/rmodel-calibration.ideal` の `Adopted`
+- モデル: `spec/models/rmodel-calibration.ideal` の `decision`
 
 ### 意味の証拠（semantic evidence）
 
 対照との一致、差異、結果の欠落、空、探索未完了、未確認を記録する。
 
 - id: `semantic-evidence`
-- モデル: `spec/models/rmodel-calibration.model` の `SemanticEvidence`
-- モデル: `spec/models/rmodel-calibration.model` の `Unchecked`
-- モデル: `spec/models/rmodel-calibration.model` の `Equivalent`
-- モデル: `spec/models/rmodel-calibration.model` の `Diverges`
-- モデル: `spec/models/rmodel-calibration.model` の `EmptyCheck`
-- モデル: `spec/models/rmodel-calibration.model` の `Incomplete`
-- モデル: `spec/models/rmodel-calibration.model` の `MissingComparison`
-- モデル: `spec/models/rmodel-calibration.model` の `semantics`
+- モデル: `spec/models/rmodel-calibration.ideal` の `SemanticEvidence`
+- モデル: `spec/models/rmodel-calibration.ideal` の `Unchecked`
+- モデル: `spec/models/rmodel-calibration.ideal` の `Equivalent`
+- モデル: `spec/models/rmodel-calibration.ideal` の `Diverges`
+- モデル: `spec/models/rmodel-calibration.ideal` の `EmptyCheck`
+- モデル: `spec/models/rmodel-calibration.ideal` の `Incomplete`
+- モデル: `spec/models/rmodel-calibration.ideal` の `MissingComparison`
+- モデル: `spec/models/rmodel-calibration.ideal` の `semantics`
 
 ### ゴールの証拠（goal evidence）
 
 事前の基準に照らした改善、改善なし、悪化、未測定を記録する。
 
 - id: `goal-evidence`
-- モデル: `spec/models/rmodel-calibration.model` の `GoalEvidence`
-- モデル: `spec/models/rmodel-calibration.model` の `Unmeasured`
-- モデル: `spec/models/rmodel-calibration.model` の `Improved`
-- モデル: `spec/models/rmodel-calibration.model` の `NoGain`
-- モデル: `spec/models/rmodel-calibration.model` の `Regressed`
-- モデル: `spec/models/rmodel-calibration.model` の `goal`
+- モデル: `spec/models/rmodel-calibration.ideal` の `GoalEvidence`
+- モデル: `spec/models/rmodel-calibration.ideal` の `Unmeasured`
+- モデル: `spec/models/rmodel-calibration.ideal` の `Improved`
+- モデル: `spec/models/rmodel-calibration.ideal` の `NoGain`
+- モデル: `spec/models/rmodel-calibration.ideal` の `Regressed`
+- モデル: `spec/models/rmodel-calibration.ideal` の `goal`
 
 ### 意味の証拠を記録（record semantic evidence）
 
 評価中で意味が未確認の版に、結果を記録する。
 
 - id: `record-semantics`
-- モデル: `spec/models/rmodel-calibration.model` の `recordSemantics`
+- モデル: `spec/models/rmodel-calibration.ideal` の `recordSemantics`
 
 ### ゴールの証拠を記録（record goal evidence）
 
 評価中でゴールが未測定の版に、測定結果を記録する。
 
 - id: `record-goal`
-- モデル: `spec/models/rmodel-calibration.model` の `recordGoal`
+- モデル: `spec/models/rmodel-calibration.ideal` の `recordGoal`
 
 ### 採用（adopt）
 
 評価中の版の意味とゴールの証拠を確認し、採用に進める。
 
 - id: `adopt`
-- モデル: `spec/models/rmodel-calibration.model` の `adopt`
+- モデル: `spec/models/rmodel-calibration.ideal` の `adopt`
 
 ### 改版（revise）
 
 次の版を評価中に戻し、証拠を取り直す。
 
 - id: `revise`
-- モデル: `spec/models/rmodel-calibration.model` の `revise`
+- モデル: `spec/models/rmodel-calibration.ideal` の `revise`
 
 ### 候補の版（candidate revision）
 
 改版前後の候補を区別する。
 
 - id: `candidate-revision`
-- モデル: `spec/models/evidence-adoption.model` の `Revision`
-- モデル: `spec/models/evidence-adoption.model` の `First`
-- モデル: `spec/models/evidence-adoption.model` の `Second`
-- モデル: `spec/models/evidence-adoption.model` の `current`
-- モデル: `spec/models/evidence-adoption.model` の `revise`
+- モデル: `spec/models/evidence-adoption.ideal` の `Revision`
+- モデル: `spec/models/evidence-adoption.ideal` の `First`
+- モデル: `spec/models/evidence-adoption.ideal` の `Second`
+- モデル: `spec/models/evidence-adoption.ideal` の `current`
+- モデル: `spec/models/evidence-adoption.ideal` の `revise`
 
 ### レビューを終えた版（reviewed revision）
 
 要件の節と式のレビューが済み、各節の検査が期待値と一致した版。
 
 - id: `reviewed-revision`
-- モデル: `spec/models/evidence-adoption.model` の `reviewed`
-- モデル: `spec/models/evidence-adoption.model` の `recordReview`
+- モデル: `spec/models/evidence-adoption.ideal` の `reviewed`
+- モデル: `spec/models/evidence-adoption.ideal` の `recordReview`
 
 ### 意味比較が一致した版（compared revision）
 
 遅れて届いた結果にも、検査した時点の版を保持する。
 
 - id: `compared-revision`
-- モデル: `spec/models/evidence-adoption.model` の `equivalent`
-- モデル: `spec/models/evidence-adoption.model` の `lateSemantic`
-- モデル: `spec/models/evidence-adoption.model` の `recordSemantics`
-- モデル: `spec/models/evidence-adoption.model` の `receiveLateSemantics`
+- モデル: `spec/models/evidence-adoption.ideal` の `equivalent`
+- モデル: `spec/models/evidence-adoption.ideal` の `lateSemantic`
+- モデル: `spec/models/evidence-adoption.ideal` の `recordSemantics`
+- モデル: `spec/models/evidence-adoption.ideal` の `receiveLateSemantics`
 
 ### ゴールが改善した版（improved revision）
 
 測定した時点の版でゴールが改善した。
 
 - id: `improved-revision`
-- モデル: `spec/models/evidence-adoption.model` の `improved`
-- モデル: `spec/models/evidence-adoption.model` の `recordGoal`
+- モデル: `spec/models/evidence-adoption.ideal` の `improved`
+- モデル: `spec/models/evidence-adoption.ideal` の `recordGoal`
 
 ### 採用した版（adopted revision）
 
 現行の候補に必要な証拠がそろった状態。
 
 - id: `adopted-revision`
-- モデル: `spec/models/evidence-adoption.model` の `adopted`
-- モデル: `spec/models/evidence-adoption.model` の `adopt`
+- モデル: `spec/models/evidence-adoption.ideal` の `adopted`
+- モデル: `spec/models/evidence-adoption.ideal` の `adopt`
 
 ### 比較結果の版（comparison revision）
 
 受け取った結果は実行時の版を維持する。
 
 - id: `comparison-origin`
-- モデル: `spec/models/checker-comparison.model` の `Revision`
-- モデル: `spec/models/checker-comparison.model` の `First`
-- モデル: `spec/models/checker-comparison.model` の `Second`
-- モデル: `spec/models/checker-comparison.model` の `current`
-- モデル: `spec/models/checker-comparison.model` の `revise`
+- モデル: `spec/models/checker-comparison.ideal` の `Revision`
+- モデル: `spec/models/checker-comparison.ideal` の `First`
+- モデル: `spec/models/checker-comparison.ideal` の `Second`
+- モデル: `spec/models/checker-comparison.ideal` の `current`
+- モデル: `spec/models/checker-comparison.ideal` の `revise`
 
 ### 比較する検査器（required checkers）
 
 参照評価器と rprob の二つ。
 
 - id: `required-checkers`
-- モデル: `spec/models/checker-comparison.model` の `Checker`
-- モデル: `spec/models/checker-comparison.model` の `Reference`
-- モデル: `spec/models/checker-comparison.model` の `Fast`
+- モデル: `spec/models/checker-comparison.ideal` の `Checker`
+- モデル: `spec/models/checker-comparison.ideal` の `Reference`
+- モデル: `spec/models/checker-comparison.ideal` の `Fast`
 
 ### 検査器の結果（checker result）
 
 到着・完了を区別し、二種類の結果を抽象化して比較する。
 
 - id: `checker-receipt`
-- モデル: `spec/models/checker-comparison.model` の `received`
-- モデル: `spec/models/checker-comparison.model` の `completed`
-- モデル: `spec/models/checker-comparison.model` の `valueA`
-- モデル: `spec/models/checker-comparison.model` の `receiveA`
-- モデル: `spec/models/checker-comparison.model` の `receiveB`
-- モデル: `spec/models/checker-comparison.model` の `receiveIncomplete`
+- モデル: `spec/models/checker-comparison.ideal` の `received`
+- モデル: `spec/models/checker-comparison.ideal` の `completed`
+- モデル: `spec/models/checker-comparison.ideal` の `valueA`
+- モデル: `spec/models/checker-comparison.ideal` の `receiveA`
+- モデル: `spec/models/checker-comparison.ideal` の `receiveB`
+- モデル: `spec/models/checker-comparison.ideal` の `receiveIncomplete`
 
 ### 比較結果の発行（publish comparison）
 
 現行の対象を二つの検査器が完了まで調べ、結果が一致したときに発行する。
 
 - id: `comparison-publication`
-- モデル: `spec/models/checker-comparison.model` の `published`
-- モデル: `spec/models/checker-comparison.model` の `publish`
+- モデル: `spec/models/checker-comparison.ideal` の `published`
+- モデル: `spec/models/checker-comparison.ideal` の `publish`
 
 ### 改善の判定条件（improvement prerequisites）
 
 測定が同じ計画に属し、有効で安定した標本があり、事前に決めた改善幅に達する。
 
 - id: `measurement-prerequisite`
-- モデル: `spec/models/measurement-gate.model` の `Prerequisite`
-- モデル: `spec/models/measurement-gate.model` の `PinnedRun`
-- モデル: `spec/models/measurement-gate.model` の `StableSamples`
-- モデル: `spec/models/measurement-gate.model` の `ThresholdMet`
-- モデル: `spec/models/measurement-gate.model` の `confirmed`
-- モデル: `spec/models/measurement-gate.model` の `confirm`
+- モデル: `spec/models/measurement-gate.ideal` の `Prerequisite`
+- モデル: `spec/models/measurement-gate.ideal` の `PinnedRun`
+- モデル: `spec/models/measurement-gate.ideal` の `StableSamples`
+- モデル: `spec/models/measurement-gate.ideal` の `ThresholdMet`
+- モデル: `spec/models/measurement-gate.ideal` の `confirmed`
+- モデル: `spec/models/measurement-gate.ideal` の `confirm`
 
 ### 測定から発行した改善（published improvement）
 
 条件を満たしたときにだけ発行できるゴール改善の証拠。
 
 - id: `published-measurement`
-- モデル: `spec/models/measurement-gate.model` の `GoalDecision`
-- モデル: `spec/models/measurement-gate.model` の `Improvement`
-- モデル: `spec/models/measurement-gate.model` の `published`
-- モデル: `spec/models/measurement-gate.model` の `publishImprovement`
+- モデル: `spec/models/measurement-gate.ideal` の `GoalDecision`
+- モデル: `spec/models/measurement-gate.ideal` の `Improvement`
+- モデル: `spec/models/measurement-gate.ideal` の `published`
+- モデル: `spec/models/measurement-gate.ideal` の `publishImprovement`
 
 ### 値（toggle value）
 
 例の変数に入る二通りの値。
 
 - id: `toggle-value`
-- モデル: `spec/models/rmodel-behavior.model` の `Value`
-- モデル: `spec/models/rmodel-behavior.model` の `On`
-- モデル: `spec/models/rmodel-behavior.model` の `Off`
+- モデル: `spec/models/rmodel-behavior.ideal` の `Value`
+- モデル: `spec/models/rmodel-behavior.ideal` の `On`
+- モデル: `spec/models/rmodel-behavior.ideal` の `Off`
 
 ### 状態変数（state variables）
 
 入れ替える二変数と、代入せずに保持する変数。
 
 - id: `toggle-state`
-- モデル: `spec/models/rmodel-behavior.model` の `left`
-- モデル: `spec/models/rmodel-behavior.model` の `right`
-- モデル: `spec/models/rmodel-behavior.model` の `update`
+- モデル: `spec/models/rmodel-behavior.ideal` の `left`
+- モデル: `spec/models/rmodel-behavior.ideal` の `right`
+- モデル: `spec/models/rmodel-behavior.ideal` の `update`
 
 ### 入れ替え（swap）
 
 左が Off かつ右が On のとき、二変数を同時に入れ替える。
 
 - id: `swap`
-- モデル: `spec/models/rmodel-behavior.model` の `swap`
+- モデル: `spec/models/rmodel-behavior.ideal` の `swap`
 
 ### 個体型（entity sort）
 
@@ -274,21 +274,21 @@
 出金例の現在の残高。
 
 - id: `nat-balance`
-- モデル: `fixtures/rcheck/nat-account.model` の `balance`
+- モデル: `fixtures/rcheck/nat-account.ideal` の `balance`
 
 ### 残高の上限（balance limit）
 
 出金例の設定で決まる残高の上限。
 
 - id: `nat-limit`
-- モデル: `fixtures/rcheck/nat-account.model` の `limit`
+- モデル: `fixtures/rcheck/nat-account.ideal` の `limit`
 
 ### 出金（withdraw）
 
 正の額が残高以下なら残高から引く。
 
 - id: `nat-withdraw`
-- モデル: `fixtures/rcheck/nat-account.model` の `withdraw`
+- モデル: `fixtures/rcheck/nat-account.ideal` の `withdraw`
 
 ### 自然数（natural number）
 
@@ -334,11 +334,11 @@
 
 ## 実装の照合
 
-- `evals/experiments/rprob/goal.py` の `score` を、`evals/experiments/rprob/test_goal.py` の `test_measurement_is_bound_to_pinned_inputs` がモデル `spec/models/measurement-gate.model` と照合する
-- `crates/idealis-spec/src/comparison.rs` の `compare_receipts` を、`crates/idealis-spec/tests/comparison.rs` の `real_checker_results_feed_adoption` がモデル `spec/models/checker-comparison.model` と照合する
-- `crates/idealis-spec/src/adoption.rs` の `assess_adoption` を、`crates/idealis-spec/tests/adoption.rs` の `a_late_result_cannot_authorize_the_current_candidate` がモデル `spec/models/evidence-adoption.model` と照合する
-- `crates/idealis-syntax/src/syntax.rs` の `action` を、`crates/idealis-model/tests/behavior.rs` の `behavior_has_the_same_guard_parallel_updates_and_frame_as_action` がモデル `spec/models/rmodel-behavior.model` と照合する
-- `crates/idealis-semantics/src/reference.rs` の `steps` を、`crates/idealis-model/tests/calibration.rs` の `the_next_revision_must_collect_new_evidence` がモデル `spec/models/rmodel-calibration.model` と照合する
+- `evals/experiments/rprob/goal.py` の `score` を、`evals/experiments/rprob/test_goal.py` の `test_measurement_is_bound_to_pinned_inputs` がモデル `spec/models/measurement-gate.ideal` と照合する
+- `crates/idealis-spec/src/comparison.rs` の `compare_receipts` を、`crates/idealis-spec/tests/comparison.rs` の `real_checker_results_feed_adoption` がモデル `spec/models/checker-comparison.ideal` と照合する
+- `crates/idealis-spec/src/adoption.rs` の `assess_adoption` を、`crates/idealis-spec/tests/adoption.rs` の `a_late_result_cannot_authorize_the_current_candidate` がモデル `spec/models/evidence-adoption.ideal` と照合する
+- `crates/idealis-syntax/src/syntax.rs` の `action` を、`crates/idealis-model/tests/behavior.rs` の `behavior_has_the_same_guard_parallel_updates_and_frame_as_action` がモデル `spec/models/rmodel-behavior.ideal` と照合する
+- `crates/idealis-semantics/src/reference.rs` の `steps` を、`crates/idealis-model/tests/calibration.rs` の `the_next_revision_must_collect_new_evidence` がモデル `spec/models/rmodel-calibration.ideal` と照合する
 
 ## rule
 
@@ -346,19 +346,19 @@
 
 採用した版には意味の一致が必要。差異、空、探索未完了、比較相手の欠落は、ゴールが改善しても一致として扱わない。
 
-- `spec/models/rmodel-calibration.model` の `AdoptionNeedsEquivalence` は holds
-- `spec/models/rmodel-calibration.model` の `ImprovedButDiverges` は reachable
-- `spec/models/rmodel-calibration.model` の `ImprovedButEmpty` は reachable
-- `spec/models/rmodel-calibration.model` の `ImprovedButIncomplete` は reachable
-- `spec/models/rmodel-calibration.model` の `ImprovedButMissingComparison` は reachable
+- `spec/models/rmodel-calibration.ideal` の `AdoptionNeedsEquivalence` は holds
+- `spec/models/rmodel-calibration.ideal` の `ImprovedButDiverges` は reachable
+- `spec/models/rmodel-calibration.ideal` の `ImprovedButEmpty` は reachable
+- `spec/models/rmodel-calibration.ideal` の `ImprovedButIncomplete` は reachable
+- `spec/models/rmodel-calibration.ideal` の `ImprovedButMissingComparison` は reachable
 
 ### RMODEL-GOAL
 
 採用した版にはゴールの改善が必要。意味だけが一致した版は評価中にでき、意味の一致とゴールの改善がそろった版は採用に進める。
 
-- `spec/models/rmodel-calibration.model` の `AdoptionNeedsImprovement` は holds
-- `spec/models/rmodel-calibration.model` の `EquivalentButUnmeasured` は reachable
-- `spec/models/rmodel-calibration.model` の `SupportedAdoption` は reachable
+- `spec/models/rmodel-calibration.ideal` の `AdoptionNeedsImprovement` は holds
+- `spec/models/rmodel-calibration.ideal` の `EquivalentButUnmeasured` は reachable
+- `spec/models/rmodel-calibration.ideal` の `SupportedAdoption` は reachable
 
 ### RMODEL-REVISION
 
@@ -370,63 +370,63 @@
 
 節レビュー・意味の一致・ゴール改善を、評価した候補の版に結び付けて採用を判断する。
 
-- `spec/models/evidence-adoption.model` の `AdoptedIsCurrent` は holds
-- `spec/models/evidence-adoption.model` の `OldAgreementArrives` は reachable
-- `spec/models/evidence-adoption.model` の `CurrentEvidenceCanAdopt` は reachable
+- `spec/models/evidence-adoption.ideal` の `AdoptedIsCurrent` は holds
+- `spec/models/evidence-adoption.ideal` の `OldAgreementArrives` は reachable
+- `spec/models/evidence-adoption.ideal` の `CurrentEvidenceCanAdopt` は reachable
 - `review`　採用した版には、対応レビューと期待通りのモデル検査が必要。
-  - `spec/models/evidence-adoption.model` の `AdoptionNeedsCurrentReview` は holds
+  - `spec/models/evidence-adoption.ideal` の `AdoptionNeedsCurrentReview` は holds
 - `agreement`　採用した版の意味比較が一致していなければならない。旧版の結果はその版に留める。
-  - `spec/models/evidence-adoption.model` の `AdoptionNeedsCurrentAgreement` は holds
+  - `spec/models/evidence-adoption.ideal` の `AdoptionNeedsCurrentAgreement` は holds
 - `goal`　採用した版でゴールが改善していなければならない。
-  - `spec/models/evidence-adoption.model` の `AdoptionNeedsCurrentImprovement` は holds
+  - `spec/models/evidence-adoption.ideal` の `AdoptionNeedsCurrentImprovement` は holds
 
 ### RMODEL-ADOPTION-LIFETIME
 
 版が変わらない間は、旧版の検査結果が遅れて届いても採用を保持する。版を変えたときに採用を解除する。
 
-- `spec/models/evidence-adoption.model` の `AdoptionSurvivesSameRevision` は holds
-- `spec/models/evidence-adoption.model` の `RevisionClearsAdoption` は holds
+- `spec/models/evidence-adoption.ideal` の `AdoptionSurvivesSameRevision` は holds
+- `spec/models/evidence-adoption.ideal` の `RevisionClearsAdoption` は holds
 
 ### RMODEL-EXPECTED-CHECKERS
 
 比較対象の版で、予定した二つの検査器が完了し、判定が一致して初めて意味の一致を発行できる。
 
-- `spec/models/checker-comparison.model` の `PublishedNeedsCurrentResults` は holds
-- `spec/models/checker-comparison.model` の `PublishedNeedsAgreement` は holds
-- `spec/models/checker-comparison.model` の `OneCompleteResult` は reachable
-- `spec/models/checker-comparison.model` の `OldResultsOnly` は reachable
-- `spec/models/checker-comparison.model` の `CurrentAgreementPublished` は reachable
+- `spec/models/checker-comparison.ideal` の `PublishedNeedsCurrentResults` は holds
+- `spec/models/checker-comparison.ideal` の `PublishedNeedsAgreement` は holds
+- `spec/models/checker-comparison.ideal` の `OneCompleteResult` は reachable
+- `spec/models/checker-comparison.ideal` の `OldResultsOnly` は reachable
+- `spec/models/checker-comparison.ideal` の `CurrentAgreementPublished` は reachable
 
 ### RMODEL-RECEIPT-IMMUTABILITY
 
 一度受領した検査結果は、版と検査器の組ごとに受領記録・完了状態・判定を保持する。
 
-- `spec/models/checker-comparison.model` の `ReceivedResultStays` は holds
+- `spec/models/checker-comparison.ideal` の `ReceivedResultStays` は holds
 
 ### RMODEL-MEASURED-IMPROVEMENT
 
 測定前に固定した計画に属し、標本が有効で安定し、改善幅を満たすときにゴール改善を発行する。
 
-- `spec/models/measurement-gate.model` の `ImprovementNeedsPinnedRun` は holds
-- `spec/models/measurement-gate.model` の `ImprovementNeedsStableSamples` は holds
-- `spec/models/measurement-gate.model` の `ImprovementNeedsThreshold` は holds
-- `spec/models/measurement-gate.model` の `UnsettledMeasurement` は reachable
-- `spec/models/measurement-gate.model` の `ImprovementPublished` は reachable
+- `spec/models/measurement-gate.ideal` の `ImprovementNeedsPinnedRun` は holds
+- `spec/models/measurement-gate.ideal` の `ImprovementNeedsStableSamples` は holds
+- `spec/models/measurement-gate.ideal` の `ImprovementNeedsThreshold` は holds
+- `spec/models/measurement-gate.ideal` の `UnsettledMeasurement` は reachable
+- `spec/models/measurement-gate.ideal` の `ImprovementPublished` は reachable
 
 ### RMODEL-PREREQUISITE-AT-PUBLICATION
 
 ゴール改善を発行するとき、その操作は確認済みの条件を変更しない。
 
-- `spec/models/measurement-gate.model` の `PublicationKeepsPrerequisites` は holds
+- `spec/models/measurement-gate.ideal` の `PublicationKeepsPrerequisites` は holds
 
 ### RMODEL-SWAP
 
 入れ替え例では左と右を遷移前の値から同時に更新する。二つの値は異なり続け、入れ替え後の状態に到達でき、両方が On の状態には到達しない。代入しない変数 update は Off のままにする。
 
-- `spec/models/rmodel-behavior.model` の `Distinct` は holds
-- `spec/models/rmodel-behavior.model` の `Swapped` は reachable
-- `spec/models/rmodel-behavior.model` の `BothOn` は unreachable
-- `spec/models/rmodel-behavior.model` の `PreservesUpdate` は holds
+- `spec/models/rmodel-behavior.ideal` の `Distinct` は holds
+- `spec/models/rmodel-behavior.ideal` の `Swapped` は reachable
+- `spec/models/rmodel-behavior.ideal` の `BothOn` は unreachable
+- `spec/models/rmodel-behavior.ideal` の `PreservesUpdate` は holds
 
 ### RMODEL-ENTITY
 
@@ -462,8 +462,8 @@
 
 出金例は Nat の金額を使い、残高を上限以下に保つ。残高をちょうど0にすることができる。
 
-- `fixtures/rcheck/nat-account.model` の `WithinLimit` は holds
-- `fixtures/rcheck/nat-account.model` の `EmptyBalance` は reachable
+- `fixtures/rcheck/nat-account.ideal` の `WithinLimit` は holds
+- `fixtures/rcheck/nat-account.ideal` の `EmptyBalance` は reachable
 
 ### RMODEL-VALIDATE
 
@@ -487,16 +487,16 @@
 
 注文が発送済みなら、実行可能な操作の直後も発送済みであり、追跡方法は操作直前と同じでなければならない。
 
-- `fixtures/rcheck/structured/shipped-transition.model` の `ShippedStays` は holds
-- `fixtures/rcheck/structured/shipped-transition.model` の `WasShipped` は reachable
+- `fixtures/rcheck/structured/shipped-transition.ideal` の `ShippedStays` は holds
+- `fixtures/rcheck/structured/shipped-transition.ideal` の `WasShipped` は reachable
 - `status`　発送済みの注文は、実行可能な操作の直後も発送済みのままとする。
-  - `fixtures/rcheck/structured/shipped-transition.model` の `StaysShipped` は holds
+  - `fixtures/rcheck/structured/shipped-transition.ideal` の `StaysShipped` は holds
 - `tracking`　操作の前後とも発送済みなら、追跡方法は等しい。
-  - `fixtures/rcheck/structured/shipped-transition.model` の `KeepsTracking` は holds
+  - `fixtures/rcheck/structured/shipped-transition.ideal` の `KeepsTracking` は holds
 - `confirm-courier`　Courier で発送し、追跡方法を維持したまま確認済みになる経路がある。
-  - `fixtures/rcheck/structured/shipped-transition.model` の `ConfirmCourier` は reachable
+  - `fixtures/rcheck/structured/shipped-transition.ideal` の `ConfirmCourier` は reachable
 - `confirm-post`　Post で発送し、追跡方法を維持したまま確認済みになる経路がある。
-  - `fixtures/rcheck/structured/shipped-transition.model` の `ConfirmPost` は reachable
+  - `fixtures/rcheck/structured/shipped-transition.ideal` の `ConfirmPost` は reachable
 
 ### RMODEL-TRANSITION
 

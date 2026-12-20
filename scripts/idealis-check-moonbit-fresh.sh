@@ -14,7 +14,7 @@ for copy in recorded fresh; do
       cp "$module/$file" "$work/$copy/$file"
     done
 done
-for model in fixtures/rmodel/permissions.model fixtures/rmodel/sessions.model fixtures/rcheck/bank.model; do
+for model in fixtures/rmodel/permissions.ideal fixtures/rmodel/sessions.ideal fixtures/rcheck/bank.ideal; do
   name=$(basename "$model" .model)
   "$checker" generate "$model" moonbit > "$work/fresh/$name/bindings.mbt"
 done

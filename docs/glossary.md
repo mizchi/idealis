@@ -33,9 +33,9 @@
 予算が尽きて、実例・反例の有無という判定そのものを出せなかったこと。合格にも不合格にも読み替えない。work の予算切れは、ralloy では unknown、rtlc では理由 work の bounded になる（0092 で記録した語の違い）。
 
 - id: `search.unknown`
-- モデル: `spec/models/roracle-report.model` の `Unknown`
-- モデル: `spec/models/roracle-compare.model` の `Unknown`
-- モデル: `spec/models/roracle-compare.model` の `UnknownObservation`
+- モデル: `spec/models/roracle-report.ideal` の `Unknown`
+- モデル: `spec/models/roracle-compare.ideal` の `Unknown`
+- モデル: `spec/models/roracle-compare.ideal` の `UnknownObservation`
 - コード: `crates/ralloy/src/lib.rs` の `Unknown`
 - コード: `crates/roracle/src/report.rs` の `Unknown`
 
@@ -94,8 +94,8 @@ reachable の条件を満たす状態に、初期状態から到達できるこ�
 実装や engine の観測が、基準（oracle やモデル）の答えと同じだったこと。
 
 - id: `compare.matched`
-- モデル: `spec/models/roracle-report.model` の `Matched`
-- モデル: `spec/models/roracle-compare.model` の `Matched`
+- モデル: `spec/models/roracle-report.ideal` の `Matched`
+- モデル: `spec/models/roracle-compare.ideal` の `Matched`
 - コード: `crates/roracle/src/report.rs` の `Matched`
 - コード: `crates/ralloy/src/lib.rs` の `Matched`
 
@@ -104,8 +104,8 @@ reachable の条件を満たす状態に、初期状態から到達できるこ�
 観測は正しく取れたうえで、基準の答えと異なったこと。
 
 - id: `compare.mismatch`
-- モデル: `spec/models/roracle-report.model` の `Mismatch`
-- モデル: `spec/models/roracle-compare.model` の `Mismatch`
+- モデル: `spec/models/roracle-report.ideal` の `Mismatch`
+- モデル: `spec/models/roracle-compare.ideal` の `Mismatch`
 - コード: `crates/roracle/src/report.rs` の `Mismatch`
 - コード: `crates/ralloy/src/lib.rs` の `Mismatch`
 
@@ -114,9 +114,9 @@ reachable の条件を満たす状態に、初期状態から到達できるこ�
 入力や観測が契約を満たさず、比較そのものが成立しなかったこと。不一致とは区別する。
 
 - id: `compare.invalid`
-- モデル: `spec/models/roracle-report.model` の `Invalid`
-- モデル: `spec/models/roracle-compare.model` の `Invalid`
-- モデル: `spec/models/roracle-compare.model` の `InvalidObservation`
+- モデル: `spec/models/roracle-report.ideal` の `Invalid`
+- モデル: `spec/models/roracle-compare.ideal` の `Invalid`
+- モデル: `spec/models/roracle-compare.ideal` の `InvalidObservation`
 - コード: `crates/roracle/src/report.rs` の `Invalid`
 - コード: `crates/ralloy/src/lib.rs` の `Invalid`
 
@@ -125,9 +125,9 @@ reachable の条件を満たす状態に、初期状態から到達できるこ�
 実装・oracle・基盤が失敗して、比較する観測そのものが得られなかったこと。不一致とも未確定とも区別する。
 
 - id: `compare.error`
-- モデル: `spec/models/roracle-report.model` の `Error`
-- モデル: `spec/models/roracle-compare.model` の `Error`
-- モデル: `spec/models/roracle-compare.model` の `ErrorObservation`
+- モデル: `spec/models/roracle-report.ideal` の `Error`
+- モデル: `spec/models/roracle-compare.ideal` の `Error`
+- モデル: `spec/models/roracle-compare.ideal` の `ErrorObservation`
 - コード: `crates/roracle/src/report.rs` の `Error`
 
 ### 比較の結果（comparison status）
@@ -135,10 +135,10 @@ reachable の条件を満たす状態に、初期状態から到達できるこ�
 1 つの比較が一致・不一致・無効・未確定・エラーのどれだったか。
 
 - id: `compare.status`
-- モデル: `spec/models/roracle-report.model` の `Status`
-- モデル: `spec/models/roracle-report.model` の `status`
-- モデル: `spec/models/roracle-compare.model` の `Outcome`
-- モデル: `spec/models/roracle-compare.model` の `outcome`
+- モデル: `spec/models/roracle-report.ideal` の `Status`
+- モデル: `spec/models/roracle-report.ideal` の `status`
+- モデル: `spec/models/roracle-compare.ideal` の `Outcome`
+- モデル: `spec/models/roracle-compare.ideal` の `outcome`
 - コード: `crates/roracle/src/report.rs` の `Status`
 
 ### 観測（observation）
@@ -146,7 +146,7 @@ reachable の条件を満たす状態に、初期状態から到達できるこ�
 実装や oracle から得た 1 回分の答え。値・許容値の集合・未確定・無効・エラーのいずれか。
 
 - id: `compare.observation`
-- モデル: `spec/models/roracle-compare.model` の `Observed`
+- モデル: `spec/models/roracle-compare.ideal` の `Observed`
 - コード: `crates/roracle/src/report.rs` の `Observation`
 
 ### 値（value）
@@ -154,8 +154,8 @@ reachable の条件を満たす状態に、初期状態から到達できるこ�
 正しく得られた観測の中身。基準の値とは等しさで比べる。
 
 - id: `compare.value`
-- モデル: `spec/models/roracle-compare.model` の `ValueOf`
-- モデル: `spec/models/roracle-compare.model` の `Value`
+- モデル: `spec/models/roracle-compare.ideal` の `ValueOf`
+- モデル: `spec/models/roracle-compare.ideal` の `Value`
 - コード: `crates/roracle/src/report.rs` の `Value`
 
 ### 許容値の集合（allowed set）
@@ -163,7 +163,7 @@ reachable の条件を満たす状態に、初期状態から到達できるこ�
 基準が 1 つの値に決まらないときに、受け入れる値をすべて並べたもの。空の集合とは比較が成立しない。
 
 - id: `compare.allowed`
-- モデル: `spec/models/roracle-compare.model` の `AllowedSet`
+- モデル: `spec/models/roracle-compare.ideal` の `AllowedSet`
 - コード: `crates/roracle/src/report.rs` の `Allowed`
 
 ### 基準の観測（reference observation）
@@ -171,9 +171,9 @@ reachable の条件を満たす状態に、初期状態から到達できるこ�
 比較の基準になる、oracle やモデルの観測。
 
 - id: `compare.reference`
-- モデル: `spec/models/roracle-compare.model` の `referenceKind`
-- モデル: `spec/models/roracle-compare.model` の `referenceValue`
-- モデル: `spec/models/roracle-compare.model` の `referenceAllowed`
+- モデル: `spec/models/roracle-compare.ideal` の `referenceKind`
+- モデル: `spec/models/roracle-compare.ideal` の `referenceValue`
+- モデル: `spec/models/roracle-compare.ideal` の `referenceAllowed`
 - コード: `crates/roracle/src/report.rs` の `reference`
 
 ### 実装の観測（actual observation）
@@ -181,9 +181,9 @@ reachable の条件を満たす状態に、初期状態から到達できるこ�
 検査する実装から得た観測。値でなければ一致にならない。
 
 - id: `compare.actual`
-- モデル: `spec/models/roracle-compare.model` の `actualKind`
-- モデル: `spec/models/roracle-compare.model` の `actualValue`
-- モデル: `spec/models/roracle-compare.model` の `actualAllowed`
+- モデル: `spec/models/roracle-compare.ideal` の `actualKind`
+- モデル: `spec/models/roracle-compare.ideal` の `actualValue`
+- モデル: `spec/models/roracle-compare.ideal` の `actualAllowed`
 - コード: `crates/roracle/src/report.rs` の `actual`
 
 ### 比較の枠（comparison slot）
@@ -191,14 +191,14 @@ reachable の条件を満たす状態に、初期状態から到達できるこ�
 モデルで比較の数を変えるための枠。結果を持つ枠だけが比較になる。
 
 - id: `compare.slot`
-- モデル: `spec/models/roracle-report.model` の `Slot`
+- モデル: `spec/models/roracle-report.ideal` の `Slot`
 
 ### 報告の結果（report status）
 
 比較の結果を 1 つにまとめた結果。最も重いものを示し、重い順にエラー・不一致・未確定・無効・一致。比較が 1 つもなければ無効。
 
 - id: `compare.report`
-- モデル: `spec/models/roracle-report.model` の `report`
+- モデル: `spec/models/roracle-report.ideal` の `report`
 - コード: `crates/roracle/src/report.rs` の `CheckReport`
 - コード: `crates/roracle/src/report.rs` の `aggregate`
 
@@ -342,8 +342,8 @@ rtla が解析した TLA+ のモジュールと TLC 設定の型付き構文木�
 
 ## 実装の照合
 
-- `crates/roracle/src/report.rs` の `compare` を、`crates/idealis-spec/tests/grounding.rs` の `compare_conforms_to_the_compare_model` がモデル `spec/models/roracle-compare.model` と照合する
-- `crates/roracle/src/report.rs` の `aggregate` を、`crates/idealis-spec/tests/grounding.rs` の `aggregate_conforms_to_the_report_model` がモデル `spec/models/roracle-report.model` と照合する
+- `crates/roracle/src/report.rs` の `compare` を、`crates/idealis-spec/tests/grounding.rs` の `compare_conforms_to_the_compare_model` がモデル `spec/models/roracle-compare.ideal` と照合する
+- `crates/roracle/src/report.rs` の `aggregate` を、`crates/idealis-spec/tests/grounding.rs` の `aggregate_conforms_to_the_report_model` がモデル `spec/models/roracle-report.ideal` と照合する
 
 ## rule
 
@@ -351,45 +351,45 @@ rtla が解析した TLA+ のモジュールと TLC 設定の型付き構文木�
 
 報告が一致になるのは、比較が 1 つ以上あり、そのすべてが一致したときだけ。未確定の比較があれば一致にならない。
 
-- `spec/models/roracle-report.model` の `MatchedOnlyIfAllMatched` は holds
-- `spec/models/roracle-report.model` の `UnknownNeverMatched` は holds
+- `spec/models/roracle-report.ideal` の `MatchedOnlyIfAllMatched` は holds
+- `spec/models/roracle-report.ideal` の `UnknownNeverMatched` は holds
 
 ### ORACLE-HEAVIEST-WINS
 
 報告は最も重い比較の結果を示す。不一致があれば、無効の比較があっても不一致になり、エラーと不一致がなければ未確定が無効より重い。
 
-- `spec/models/roracle-report.model` の `InvalidHiddenByMismatch` は reachable
-- `spec/models/roracle-report.model` の `UnknownOverInvalid` は holds
+- `spec/models/roracle-report.ideal` の `InvalidHiddenByMismatch` は reachable
+- `spec/models/roracle-report.ideal` の `UnknownOverInvalid` は holds
 
 ### ORACLE-INVALID-IS-NOT-MISMATCH
 
 無効の比較は、不一致の比較がない限り、報告を不一致にしない。
 
-- `spec/models/roracle-report.model` の `InvalidNotMismatch` は holds
+- `spec/models/roracle-report.ideal` の `InvalidNotMismatch` は holds
 
 ### ORACLE-FAILURES-FIRST
 
 基準か実装の観測が未確定・無効・エラーなら、比較は一致にならず、エラーがあれば必ずエラーになる。
 
-- `spec/models/roracle-compare.model` の `FailureNeverMatched` は holds
-- `spec/models/roracle-compare.model` の `ErrorDominates` は holds
+- `spec/models/roracle-compare.ideal` の `FailureNeverMatched` は holds
+- `spec/models/roracle-compare.ideal` の `ErrorDominates` は holds
 
 ### ORACLE-ACTUAL-IS-A-VALUE
 
 一致するのは実装の観測が値のときだけ。どちらの観測も未確定・無効・エラーでないとき、実装が許容値の集合を返したら、比較は無効。
 
-- `spec/models/roracle-compare.model` の `MatchedNeedsActualValue` は holds
-- `spec/models/roracle-compare.model` の `ActualAllowedIsInvalid` は holds
+- `spec/models/roracle-compare.ideal` の `MatchedNeedsActualValue` は holds
+- `spec/models/roracle-compare.ideal` の `ActualAllowedIsInvalid` は holds
 
 ### ORACLE-ALLOWED-SETS
 
 どちらの観測も未確定・無効・エラーでないとき、基準が許容値の集合なら、含まれる値は一致、含まれない値は不一致で、空の集合との比較は無効。
 
-- `spec/models/roracle-compare.model` の `EmptyAllowedIsInvalid` は reachable
-- `spec/models/roracle-compare.model` の `AllowedMismatch` は reachable
+- `spec/models/roracle-compare.ideal` の `EmptyAllowedIsInvalid` は reachable
+- `spec/models/roracle-compare.ideal` の `AllowedMismatch` は reachable
 
 ### ORACLE-EMPTY-IS-INVALID
 
 比較が 1 つもない報告は無効。
 
-- `spec/models/roracle-report.model` の `EmptyIsInvalid` は reachable
+- `spec/models/roracle-report.ideal` の `EmptyIsInvalid` は reachable

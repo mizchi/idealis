@@ -337,7 +337,7 @@ fn update_bindings_expand_to_the_same_ir_as_direct_assignments() {
 
 #[test]
 fn entity_definitions_survive_ir_and_cannot_name_an_unknown_sort() {
-    let model = idealis_model::parse(include_str!("../../../fixtures/rcheck/bank.model")).unwrap();
+    let model = idealis_model::parse(include_str!("../../../fixtures/rcheck/bank.ideal")).unwrap();
     let mut ir = idealis_check::ir::to_ir(&model).unwrap();
     let (round_tripped, _) =
         idealis_check::ir::parse(&serde_json::to_string(&ir).unwrap()).unwrap();
@@ -424,7 +424,7 @@ fn the_corpus_round_trips() {
     for dir in ["fixtures/rmodel", "spec/models", "fixtures/rcheck"] {
         for entry in std::fs::read_dir(root().join(dir)).unwrap() {
             let path = entry.unwrap().path();
-            if path.extension().is_some_and(|e| e == "model") {
+            if path.extension().is_some_and(|e| e == "ideal") {
                 let model = idealis_model::parse(&std::fs::read_to_string(&path).unwrap()).unwrap();
                 round_trip(&path.display().to_string(), &model);
                 count += 1;
@@ -449,7 +449,7 @@ fn generated_models_round_trip() {
 #[test]
 fn malformed_ir_is_rejected() {
     let model = idealis_model::parse(
-        &std::fs::read_to_string(root().join("fixtures/rmodel/permissions.model")).unwrap(),
+        &std::fs::read_to_string(root().join("fixtures/rmodel/permissions.ideal")).unwrap(),
     )
     .unwrap();
     let good = serde_json::to_value(idealis_check::ir::to_ir(&model).unwrap()).unwrap();
@@ -498,7 +498,7 @@ fn malformed_ir_is_rejected() {
 fn previously_published_pkl_v1_retains_its_verdicts_and_witness() {
     // This fixture was produced by the original Pkl adapter in 898b101d3.
     let legacy = root().join("fixtures/rcheck/ir-compat/pkl-bank-v1.json");
-    let source = root().join("fixtures/rcheck/bank.model");
+    let source = root().join("fixtures/rcheck/bank.ideal");
     let invoke = |args: &[&str]| {
         let output = std::process::Command::new(env!("CARGO_BIN_EXE_idealis-check"))
             .args(args)
@@ -604,7 +604,7 @@ fn cli_withholds_verdicts_when_an_adapter_omits_a_transition() {
 
 #[test]
 fn the_adoption_self_model_uses_the_existing_transition_ir() {
-    let source = include_str!("../../../spec/models/evidence-adoption.model");
+    let source = include_str!("../../../spec/models/evidence-adoption.ideal");
     let explicit = source
         .replace("unchanged(current)", "(before(current) = after(current))")
         .replace("unchanged(adopted)", "before(adopted) = after(adopted)");
@@ -732,7 +732,7 @@ fn guarded_optional_arithmetic_round_trips_through_ir() {
 #[test]
 fn keys_preserves_its_operand_and_type_through_ir() {
     let model = idealis_model::parse(include_str!(
-        "../../../fixtures/rmodel/relations/keys.model"
+        "../../../fixtures/rmodel/relations/keys.ideal"
     ))
     .unwrap();
     round_trip("relation keys", &model);
@@ -751,7 +751,7 @@ fn keys_preserves_its_operand_and_type_through_ir() {
 #[test]
 fn transitive_closure_round_trips_with_its_binary_result() {
     let model = idealis_model::parse(include_str!(
-        "../../../fixtures/rmodel/relations/closure.model"
+        "../../../fixtures/rmodel/relations/closure.ideal"
     ))
     .unwrap();
     round_trip("positive closure", &model);
@@ -799,7 +799,7 @@ fn named_derivations_expand_into_the_same_ir_with_phase_and_guard_reads() {
 #[test]
 fn count_of_a_binary_relation_round_trips_through_the_existing_count_node() {
     let model = idealis_model::parse(include_str!(
-        "../../../fixtures/rmodel/relations/count-pairs.model"
+        "../../../fixtures/rmodel/relations/count-pairs.ideal"
     ))
     .unwrap();
     round_trip("binary cardinality", &model);

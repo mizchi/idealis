@@ -186,7 +186,7 @@ test(
   async (t) => {
     const directory = await mkdtemp(join(tmpdir(), "idealis-lock-upgrade-"));
     t.after(() => rm(directory, { recursive: true, force: true }));
-    const retained = join(directory, "retained.model");
+    const retained = join(directory, "retained.ideal");
     const source = await readFile(model, "utf8");
     const fault = source.replace(
       "queued = queued + worker readers = readers - worker",

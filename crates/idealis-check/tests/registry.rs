@@ -319,7 +319,7 @@ fn values_leave_the_scope_and_every_negative_answer_is_unknown() {
 #[test]
 fn cli_reports_the_state_budget_and_unsupported_engine_separately() {
     // Integers past Alloy's widest, so that SAT declines the model (#322).
-    let source = std::fs::read_to_string(root().join("fixtures/rcheck/bank.model"))
+    let source = std::fs::read_to_string(root().join("fixtures/rcheck/bank.ideal"))
         .unwrap()
         .replace("Int = -4..4", "Int = -40..40");
     let model = std::env::temp_dir().join(format!("registry-bank-{}.ideal", std::process::id()));

@@ -1,7 +1,7 @@
 {
   "#meta": {
     "format": "ITF",
-    "source": "fixtures/rcheck/structured/shipped-transition.model"
+    "source": "fixtures/rcheck/structured/shipped-transition.ideal"
   },
   "vars": [
     "config",

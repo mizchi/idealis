@@ -31,16 +31,16 @@ def main():
     workloads = [
         ("dense-edges", dense, 3, None),
         ("permissions", PERMISSIONS, 20, None),
-        ("sparse-sets", FIXTURES / "sparse-sets.model", 3, None),
-        ("split-sets", FIXTURES / "split-sets.model", 3, None),
-        ("wide-function", FIXTURES / "wide-function.model", 40, 46658),
+        ("sparse-sets", FIXTURES / "sparse-sets.ideal", 3, None),
+        ("split-sets", FIXTURES / "split-sets.ideal", 3, None),
+        ("wide-function", FIXTURES / "wide-function.ideal", 40, 46658),
     ]
     options = {"warmup": 2, "runs": 9} if args.stress else {}
     if args.stress:
-        workloads.append(("bounded-initial", FIXTURES / "candidates-large.model", 3, 1_000_000))
+        workloads.append(("bounded-initial", FIXTURES / "candidates-large.ideal", 3, 1_000_000))
     for label, model, iterations, budget in workloads:
         measure(output, label, before, "prepared", model, iterations, budget, **options)
-    measure(output, "large-sets", before, "cold", FIXTURES / "candidates-large.model", 100 if args.stress else 1, 1, **options)
+    measure(output, "large-sets", before, "cold", FIXTURES / "candidates-large.ideal", 100 if args.stress else 1, 1, **options)
 
 
 if __name__ == "__main__":

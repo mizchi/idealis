@@ -6,13 +6,13 @@ use roracle::grounding::{aggregate, compare};
 use std::collections::BTreeMap;
 
 /// Every combination of zero to three comparison statuses, folded by
-/// `Status::aggregate`, is an instance of spec/models/roracle-report.model
+/// `Status::aggregate`, is an instance of spec/models/roracle-report.ideal
 /// that satisfies its facts (plan 0093).
 #[test]
 fn aggregate_conforms_to_the_report_model() {
     let root = std::path::Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/../.."));
     let model = idealis_model::parse(
-        &std::fs::read_to_string(root.join("spec/models/roracle-report.model")).unwrap(),
+        &std::fs::read_to_string(root.join("spec/models/roracle-report.ideal")).unwrap(),
     )
     .unwrap();
     let alloy = ralloy::Model::parse(&idealis_model::to_alloy(&model)).unwrap();
@@ -76,13 +76,13 @@ fn aggregate_conforms_to_the_report_model() {
 }
 
 /// Every pair of nine observations over the values {0, 1}, compared by
-/// `compare`, is an instance of spec/models/roracle-compare.model that
+/// `compare`, is an instance of spec/models/roracle-compare.ideal that
 /// satisfies its facts (plan 0094).
 #[test]
 fn compare_conforms_to_the_compare_model() {
     let root = std::path::Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/../.."));
     let model = idealis_model::parse(
-        &std::fs::read_to_string(root.join("spec/models/roracle-compare.model")).unwrap(),
+        &std::fs::read_to_string(root.join("spec/models/roracle-compare.ideal")).unwrap(),
     )
     .unwrap();
     let alloy = ralloy::Model::parse(&idealis_model::to_alloy(&model)).unwrap();

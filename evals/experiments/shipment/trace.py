@@ -5,7 +5,7 @@ from pathlib import Path
 import subprocess
 import tempfile
 
-MODEL = Path("fixtures/rcheck/structured/shipped-transition.model")
+MODEL = Path("fixtures/rcheck/structured/shipped-transition.ideal")
 R_CHECK = Path("crates/idealis-check/target/debug/idealis-check")
 FIXTURES = Path("fixtures/rcheck/shipment")
 BINDINGS = {
@@ -56,7 +56,7 @@ def verify_model_fault(courier_trace):
     old = "update { acknowledged = true }"
     assert source.count(old) == 1
     with tempfile.TemporaryDirectory() as directory:
-        fault = Path(directory) / "shipment.model"
+        fault = Path(directory) / "shipment.ideal"
         fault.write_text(source.replace(old, "update { acknowledged = true status = Shipped(Post) }"))
         report = invoke(fault, "--checker", "reference", "--question", "ShippedStays")
         answer = json.loads(report.stdout)[0]["answers"][0]

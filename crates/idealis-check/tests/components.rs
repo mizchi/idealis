@@ -111,12 +111,12 @@ fn project_link_checks_the_declared_port_shape_and_shared_types() {
     ] {
         std::fs::copy(example().join(name), directory.join(name)).unwrap();
     }
-    let root = directory.join("host.model");
+    let root = directory.join("host.ideal");
     let project = directory.join("host.rmodel.json");
     let try_project = [project.to_str().unwrap()];
     let instance = json!({"component":"delivery.component.json","namespace":"subscriber","ports":{"receipt":"inbox"}});
     let manifest =
-        |types: &str, instance: &Value| json!({"fragments":["host.model",types,instance]});
+        |types: &str, instance: &Value| json!({"fragments":["host.ideal",types,instance]});
     let write_manifest = |types: &str, instance: &Value| {
         std::fs::write(&project, manifest(types, instance).to_string()).unwrap()
     };
@@ -143,11 +143,11 @@ fn project_link_checks_the_declared_port_shape_and_shared_types() {
     )
     .unwrap();
     std::fs::write(
-        directory.join("lookalike.model"),
+        directory.join("lookalike.ideal"),
         "enum Request = First | Third",
     )
     .unwrap();
-    write_manifest("lookalike.model", &instance);
+    write_manifest("lookalike.ideal", &instance);
     rejects(&try_project, "subscriber requires a shared type fragment");
     write_manifest(
         "request-types.ideal",

@@ -28,11 +28,11 @@
         "avoid": [],
         "model": [
           {
-            "path": "fixtures/rmodel/mutex.model",
+            "path": "fixtures/rmodel/mutex.ideal",
             "name": "Proc"
           },
           {
-            "path": "fixtures/rmodel/declared.model",
+            "path": "fixtures/rmodel/declared.ideal",
             "name": "Proc"
           }
         ],
@@ -54,11 +54,11 @@
         "avoid": [],
         "model": [
           {
-            "path": "fixtures/rmodel/mutex.model",
+            "path": "fixtures/rmodel/mutex.ideal",
             "name": "Lock"
           },
           {
-            "path": "fixtures/rmodel/declared.model",
+            "path": "fixtures/rmodel/declared.ideal",
             "name": "Lock"
           }
         ],
@@ -80,15 +80,15 @@
         "avoid": [],
         "model": [
           {
-            "path": "fixtures/rmodel/permissions.model",
+            "path": "fixtures/rmodel/permissions.ideal",
             "name": "User"
           },
           {
-            "path": "fixtures/rmodel/permissions-open.model",
+            "path": "fixtures/rmodel/permissions-open.ideal",
             "name": "User"
           },
           {
-            "path": "fixtures/rmodel/sessions.model",
+            "path": "fixtures/rmodel/sessions.ideal",
             "name": "User"
           }
         ],
@@ -110,11 +110,11 @@
         "avoid": [],
         "model": [
           {
-            "path": "fixtures/rmodel/permissions.model",
+            "path": "fixtures/rmodel/permissions.ideal",
             "name": "Role"
           },
           {
-            "path": "fixtures/rmodel/permissions-open.model",
+            "path": "fixtures/rmodel/permissions-open.ideal",
             "name": "Role"
           }
         ],
@@ -136,11 +136,11 @@
         "avoid": [],
         "model": [
           {
-            "path": "fixtures/rmodel/permissions.model",
+            "path": "fixtures/rmodel/permissions.ideal",
             "name": "Doc"
           },
           {
-            "path": "fixtures/rmodel/permissions-open.model",
+            "path": "fixtures/rmodel/permissions-open.ideal",
             "name": "Doc"
           }
         ],
@@ -162,11 +162,11 @@
         "avoid": [],
         "model": [
           {
-            "path": "fixtures/rmodel/permissions.model",
+            "path": "fixtures/rmodel/permissions.ideal",
             "name": "grants"
           },
           {
-            "path": "fixtures/rmodel/permissions-open.model",
+            "path": "fixtures/rmodel/permissions-open.ideal",
             "name": "grants"
           }
         ],
@@ -188,11 +188,11 @@
         "avoid": [],
         "model": [
           {
-            "path": "fixtures/rmodel/permissions.model",
+            "path": "fixtures/rmodel/permissions.ideal",
             "name": "reads"
           },
           {
-            "path": "fixtures/rmodel/permissions-open.model",
+            "path": "fixtures/rmodel/permissions-open.ideal",
             "name": "reads"
           }
         ],
@@ -214,11 +214,11 @@
         "avoid": [],
         "model": [
           {
-            "path": "fixtures/rmodel/permissions.model",
+            "path": "fixtures/rmodel/permissions.ideal",
             "name": "secret"
           },
           {
-            "path": "fixtures/rmodel/permissions-open.model",
+            "path": "fixtures/rmodel/permissions-open.ideal",
             "name": "secret"
           }
         ],
@@ -240,11 +240,11 @@
         "avoid": [],
         "model": [
           {
-            "path": "fixtures/rmodel/permissions.model",
+            "path": "fixtures/rmodel/permissions.ideal",
             "name": "cleared"
           },
           {
-            "path": "fixtures/rmodel/permissions-open.model",
+            "path": "fixtures/rmodel/permissions-open.ideal",
             "name": "cleared"
           }
         ],
@@ -266,7 +266,7 @@
         "avoid": [],
         "model": [
           {
-            "path": "fixtures/rmodel/sessions.model",
+            "path": "fixtures/rmodel/sessions.ideal",
             "name": "admins"
           }
         ],
@@ -288,11 +288,11 @@
         "avoid": [],
         "model": [
           {
-            "path": "fixtures/rmodel/mutex.model",
+            "path": "fixtures/rmodel/mutex.ideal",
             "name": "holder"
           },
           {
-            "path": "fixtures/rmodel/declared.model",
+            "path": "fixtures/rmodel/declared.ideal",
             "name": "holder"
           }
         ],
@@ -314,7 +314,7 @@
         "avoid": [],
         "model": [
           {
-            "path": "fixtures/rmodel/declared.model",
+            "path": "fixtures/rmodel/declared.ideal",
             "name": "waiting"
           }
         ],
@@ -336,11 +336,11 @@
         "avoid": [],
         "model": [
           {
-            "path": "fixtures/rmodel/permissions.model",
+            "path": "fixtures/rmodel/permissions.ideal",
             "name": "open"
           },
           {
-            "path": "fixtures/rmodel/permissions-open.model",
+            "path": "fixtures/rmodel/permissions-open.ideal",
             "name": "open"
           }
         ],
@@ -362,7 +362,7 @@
         "avoid": [],
         "model": [
           {
-            "path": "fixtures/rmodel/sessions.model",
+            "path": "fixtures/rmodel/sessions.ideal",
             "name": "active"
           }
         ],
@@ -384,7 +384,7 @@
         "avoid": [],
         "model": [
           {
-            "path": "fixtures/rmodel/sessions.model",
+            "path": "fixtures/rmodel/sessions.ideal",
             "name": "locked"
           }
         ],
@@ -406,7 +406,7 @@
         "avoid": [],
         "model": [
           {
-            "path": "fixtures/rmodel/mutex.model",
+            "path": "fixtures/rmodel/mutex.ideal",
             "name": "acquire"
           }
         ],
@@ -428,7 +428,7 @@
         "avoid": [],
         "model": [
           {
-            "path": "fixtures/rmodel/mutex.model",
+            "path": "fixtures/rmodel/mutex.ideal",
             "name": "release"
           }
         ],
@@ -450,7 +450,7 @@
         "avoid": [],
         "model": [
           {
-            "path": "fixtures/rmodel/declared.model",
+            "path": "fixtures/rmodel/declared.ideal",
             "name": "grab"
           }
         ],
@@ -472,7 +472,7 @@
         "avoid": [],
         "model": [
           {
-            "path": "fixtures/rmodel/declared.model",
+            "path": "fixtures/rmodel/declared.ideal",
             "name": "wait"
           }
         ],
@@ -494,11 +494,11 @@
         "avoid": [],
         "model": [
           {
-            "path": "fixtures/rmodel/permissions.model",
+            "path": "fixtures/rmodel/permissions.ideal",
             "name": "read"
           },
           {
-            "path": "fixtures/rmodel/permissions-open.model",
+            "path": "fixtures/rmodel/permissions-open.ideal",
             "name": "read"
           }
         ],
@@ -520,11 +520,11 @@
         "avoid": [],
         "model": [
           {
-            "path": "fixtures/rmodel/permissions.model",
+            "path": "fixtures/rmodel/permissions.ideal",
             "name": "close"
           },
           {
-            "path": "fixtures/rmodel/permissions-open.model",
+            "path": "fixtures/rmodel/permissions-open.ideal",
             "name": "close"
           }
         ],
@@ -546,7 +546,7 @@
         "avoid": [],
         "model": [
           {
-            "path": "fixtures/rmodel/sessions.model",
+            "path": "fixtures/rmodel/sessions.ideal",
             "name": "login"
           }
         ],
@@ -568,7 +568,7 @@
         "avoid": [],
         "model": [
           {
-            "path": "fixtures/rmodel/sessions.model",
+            "path": "fixtures/rmodel/sessions.ideal",
             "name": "logout"
           }
         ],
@@ -590,7 +590,7 @@
         "avoid": [],
         "model": [
           {
-            "path": "fixtures/rmodel/sessions.model",
+            "path": "fixtures/rmodel/sessions.ideal",
             "name": "lock"
           }
         ],
@@ -612,7 +612,7 @@
         "avoid": [],
         "model": [
           {
-            "path": "fixtures/rmodel/sessions.model",
+            "path": "fixtures/rmodel/sessions.ideal",
             "name": "unlock"
           }
         ],
@@ -633,12 +633,12 @@
         ],
         "claims": [
           {
-            "model": "fixtures/rmodel/mutex.model",
+            "model": "fixtures/rmodel/mutex.ideal",
             "check": "OneHolder",
             "expect": "holds"
           },
           {
-            "model": "fixtures/rmodel/declared.model",
+            "model": "fixtures/rmodel/declared.ideal",
             "check": "OneHolder",
             "expect": "holds"
           }
@@ -657,17 +657,17 @@
         ],
         "claims": [
           {
-            "model": "fixtures/rmodel/mutex.model",
+            "model": "fixtures/rmodel/mutex.ideal",
             "check": "NeverHeld",
             "expect": "violated"
           },
           {
-            "model": "fixtures/rmodel/mutex.model",
+            "model": "fixtures/rmodel/mutex.ideal",
             "check": "Handover",
             "expect": "reachable"
           },
           {
-            "model": "fixtures/rmodel/declared.model",
+            "model": "fixtures/rmodel/declared.ideal",
             "check": "BothHeld",
             "expect": "reachable"
           }
@@ -686,7 +686,7 @@
         ],
         "claims": [
           {
-            "model": "fixtures/rmodel/mutex.model",
+            "model": "fixtures/rmodel/mutex.ideal",
             "check": "TwoLocksOneProc",
             "expect": "reachable"
           }
@@ -704,7 +704,7 @@
         ],
         "claims": [
           {
-            "model": "fixtures/rmodel/declared.model",
+            "model": "fixtures/rmodel/declared.ideal",
             "check": "OneWaiting",
             "expect": "holds"
           }
@@ -724,12 +724,12 @@
         ],
         "claims": [
           {
-            "model": "fixtures/rmodel/permissions.model",
+            "model": "fixtures/rmodel/permissions.ideal",
             "check": "NoLeak",
             "expect": "holds"
           },
           {
-            "model": "fixtures/rmodel/permissions.model",
+            "model": "fixtures/rmodel/permissions.ideal",
             "check": "UnclearedSecret",
             "expect": "unreachable"
           }
@@ -748,12 +748,12 @@
         ],
         "claims": [
           {
-            "model": "fixtures/rmodel/permissions-open.model",
+            "model": "fixtures/rmodel/permissions-open.ideal",
             "check": "NoLeak",
             "expect": "violated"
           },
           {
-            "model": "fixtures/rmodel/permissions-open.model",
+            "model": "fixtures/rmodel/permissions-open.ideal",
             "check": "UnclearedSecret",
             "expect": "reachable"
           }
@@ -772,12 +772,12 @@
         ],
         "claims": [
           {
-            "model": "fixtures/rmodel/permissions.model",
+            "model": "fixtures/rmodel/permissions.ideal",
             "check": "OnlyGranted",
             "expect": "holds"
           },
           {
-            "model": "fixtures/rmodel/permissions-open.model",
+            "model": "fixtures/rmodel/permissions-open.ideal",
             "check": "OnlyGranted",
             "expect": "holds"
           }
@@ -795,12 +795,12 @@
         ],
         "claims": [
           {
-            "model": "fixtures/rmodel/permissions.model",
+            "model": "fixtures/rmodel/permissions.ideal",
             "check": "SecretRead",
             "expect": "reachable"
           },
           {
-            "model": "fixtures/rmodel/permissions-open.model",
+            "model": "fixtures/rmodel/permissions-open.ideal",
             "check": "SecretRead",
             "expect": "reachable"
           }
@@ -818,12 +818,12 @@
         ],
         "claims": [
           {
-            "model": "fixtures/rmodel/sessions.model",
+            "model": "fixtures/rmodel/sessions.ideal",
             "check": "Capacity",
             "expect": "holds"
           },
           {
-            "model": "fixtures/rmodel/sessions.model",
+            "model": "fixtures/rmodel/sessions.ideal",
             "check": "ThreeActive",
             "expect": "unreachable"
           }
@@ -841,7 +841,7 @@
         ],
         "claims": [
           {
-            "model": "fixtures/rmodel/sessions.model",
+            "model": "fixtures/rmodel/sessions.ideal",
             "check": "Full",
             "expect": "reachable"
           }
@@ -860,7 +860,7 @@
         ],
         "claims": [
           {
-            "model": "fixtures/rmodel/sessions.model",
+            "model": "fixtures/rmodel/sessions.ideal",
             "check": "LockedByAdmin",
             "expect": "holds"
           }
@@ -879,7 +879,7 @@
         ],
         "claims": [
           {
-            "model": "fixtures/rmodel/sessions.model",
+            "model": "fixtures/rmodel/sessions.ideal",
             "check": "LockedIsActive",
             "expect": "violated"
           }

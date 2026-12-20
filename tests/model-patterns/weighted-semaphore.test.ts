@@ -79,7 +79,7 @@ function semaphore(
 test("granting any fitting waiter can keep bypassing the head indefinitely", async (t) => {
   const dir = await mkdtemp(join(tmpdir(), "idealis-weighted-"));
   t.after(() => rm(dir, { recursive: true, force: true }));
-  const bypass = join(dir, "bypass.model");
+  const bypass = join(dir, "bypass.ideal");
   const source = await readFile(model, "utf8");
   const changed = source.replace(
     "client = at(waiting, 0),",

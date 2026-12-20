@@ -106,15 +106,15 @@
         "avoid": [],
         "model": [
           {
-            "path": "spec/models/roracle-report.model",
+            "path": "spec/models/roracle-report.ideal",
             "name": "Unknown"
           },
           {
-            "path": "spec/models/roracle-compare.model",
+            "path": "spec/models/roracle-compare.ideal",
             "name": "Unknown"
           },
           {
-            "path": "spec/models/roracle-compare.model",
+            "path": "spec/models/roracle-compare.ideal",
             "name": "UnknownObservation"
           }
         ],
@@ -283,11 +283,11 @@
         "avoid": [],
         "model": [
           {
-            "path": "spec/models/roracle-report.model",
+            "path": "spec/models/roracle-report.ideal",
             "name": "Matched"
           },
           {
-            "path": "spec/models/roracle-compare.model",
+            "path": "spec/models/roracle-compare.ideal",
             "name": "Matched"
           }
         ],
@@ -318,11 +318,11 @@
         "avoid": [],
         "model": [
           {
-            "path": "spec/models/roracle-report.model",
+            "path": "spec/models/roracle-report.ideal",
             "name": "Mismatch"
           },
           {
-            "path": "spec/models/roracle-compare.model",
+            "path": "spec/models/roracle-compare.ideal",
             "name": "Mismatch"
           }
         ],
@@ -353,15 +353,15 @@
         "avoid": [],
         "model": [
           {
-            "path": "spec/models/roracle-report.model",
+            "path": "spec/models/roracle-report.ideal",
             "name": "Invalid"
           },
           {
-            "path": "spec/models/roracle-compare.model",
+            "path": "spec/models/roracle-compare.ideal",
             "name": "Invalid"
           },
           {
-            "path": "spec/models/roracle-compare.model",
+            "path": "spec/models/roracle-compare.ideal",
             "name": "InvalidObservation"
           }
         ],
@@ -392,15 +392,15 @@
         "avoid": [],
         "model": [
           {
-            "path": "spec/models/roracle-report.model",
+            "path": "spec/models/roracle-report.ideal",
             "name": "Error"
           },
           {
-            "path": "spec/models/roracle-compare.model",
+            "path": "spec/models/roracle-compare.ideal",
             "name": "Error"
           },
           {
-            "path": "spec/models/roracle-compare.model",
+            "path": "spec/models/roracle-compare.ideal",
             "name": "ErrorObservation"
           }
         ],
@@ -427,19 +427,19 @@
         "avoid": [],
         "model": [
           {
-            "path": "spec/models/roracle-report.model",
+            "path": "spec/models/roracle-report.ideal",
             "name": "Status"
           },
           {
-            "path": "spec/models/roracle-report.model",
+            "path": "spec/models/roracle-report.ideal",
             "name": "status"
           },
           {
-            "path": "spec/models/roracle-compare.model",
+            "path": "spec/models/roracle-compare.ideal",
             "name": "Outcome"
           },
           {
-            "path": "spec/models/roracle-compare.model",
+            "path": "spec/models/roracle-compare.ideal",
             "name": "outcome"
           }
         ],
@@ -466,7 +466,7 @@
         "avoid": [],
         "model": [
           {
-            "path": "spec/models/roracle-compare.model",
+            "path": "spec/models/roracle-compare.ideal",
             "name": "Observed"
           }
         ],
@@ -493,11 +493,11 @@
         "avoid": [],
         "model": [
           {
-            "path": "spec/models/roracle-compare.model",
+            "path": "spec/models/roracle-compare.ideal",
             "name": "ValueOf"
           },
           {
-            "path": "spec/models/roracle-compare.model",
+            "path": "spec/models/roracle-compare.ideal",
             "name": "Value"
           }
         ],
@@ -524,7 +524,7 @@
         "avoid": [],
         "model": [
           {
-            "path": "spec/models/roracle-compare.model",
+            "path": "spec/models/roracle-compare.ideal",
             "name": "AllowedSet"
           }
         ],
@@ -551,15 +551,15 @@
         "avoid": [],
         "model": [
           {
-            "path": "spec/models/roracle-compare.model",
+            "path": "spec/models/roracle-compare.ideal",
             "name": "referenceKind"
           },
           {
-            "path": "spec/models/roracle-compare.model",
+            "path": "spec/models/roracle-compare.ideal",
             "name": "referenceValue"
           },
           {
-            "path": "spec/models/roracle-compare.model",
+            "path": "spec/models/roracle-compare.ideal",
             "name": "referenceAllowed"
           }
         ],
@@ -586,15 +586,15 @@
         "avoid": [],
         "model": [
           {
-            "path": "spec/models/roracle-compare.model",
+            "path": "spec/models/roracle-compare.ideal",
             "name": "actualKind"
           },
           {
-            "path": "spec/models/roracle-compare.model",
+            "path": "spec/models/roracle-compare.ideal",
             "name": "actualValue"
           },
           {
-            "path": "spec/models/roracle-compare.model",
+            "path": "spec/models/roracle-compare.ideal",
             "name": "actualAllowed"
           }
         ],
@@ -621,7 +621,7 @@
         "avoid": [],
         "model": [
           {
-            "path": "spec/models/roracle-report.model",
+            "path": "spec/models/roracle-report.ideal",
             "name": "Slot"
           }
         ],
@@ -643,7 +643,7 @@
         "avoid": [],
         "model": [
           {
-            "path": "spec/models/roracle-report.model",
+            "path": "spec/models/roracle-report.ideal",
             "name": "report"
           }
         ],
@@ -1102,12 +1102,12 @@
         ],
         "claims": [
           {
-            "model": "spec/models/roracle-report.model",
+            "model": "spec/models/roracle-report.ideal",
             "check": "MatchedOnlyIfAllMatched",
             "expect": "holds"
           },
           {
-            "model": "spec/models/roracle-report.model",
+            "model": "spec/models/roracle-report.ideal",
             "check": "UnknownNeverMatched",
             "expect": "holds"
           }
@@ -1127,12 +1127,12 @@
         ],
         "claims": [
           {
-            "model": "spec/models/roracle-report.model",
+            "model": "spec/models/roracle-report.ideal",
             "check": "InvalidHiddenByMismatch",
             "expect": "reachable"
           },
           {
-            "model": "spec/models/roracle-report.model",
+            "model": "spec/models/roracle-report.ideal",
             "check": "UnknownOverInvalid",
             "expect": "holds"
           }
@@ -1151,7 +1151,7 @@
         ],
         "claims": [
           {
-            "model": "spec/models/roracle-report.model",
+            "model": "spec/models/roracle-report.ideal",
             "check": "InvalidNotMismatch",
             "expect": "holds"
           }
@@ -1171,12 +1171,12 @@
         ],
         "claims": [
           {
-            "model": "spec/models/roracle-compare.model",
+            "model": "spec/models/roracle-compare.ideal",
             "check": "FailureNeverMatched",
             "expect": "holds"
           },
           {
-            "model": "spec/models/roracle-compare.model",
+            "model": "spec/models/roracle-compare.ideal",
             "check": "ErrorDominates",
             "expect": "holds"
           }
@@ -1196,12 +1196,12 @@
         ],
         "claims": [
           {
-            "model": "spec/models/roracle-compare.model",
+            "model": "spec/models/roracle-compare.ideal",
             "check": "MatchedNeedsActualValue",
             "expect": "holds"
           },
           {
-            "model": "spec/models/roracle-compare.model",
+            "model": "spec/models/roracle-compare.ideal",
             "check": "ActualAllowedIsInvalid",
             "expect": "holds"
           }
@@ -1221,12 +1221,12 @@
         ],
         "claims": [
           {
-            "model": "spec/models/roracle-compare.model",
+            "model": "spec/models/roracle-compare.ideal",
             "check": "EmptyAllowedIsInvalid",
             "expect": "reachable"
           },
           {
-            "model": "spec/models/roracle-compare.model",
+            "model": "spec/models/roracle-compare.ideal",
             "check": "AllowedMismatch",
             "expect": "reachable"
           }
@@ -1244,7 +1244,7 @@
         ],
         "claims": [
           {
-            "model": "spec/models/roracle-report.model",
+            "model": "spec/models/roracle-report.ideal",
             "check": "EmptyIsInvalid",
             "expect": "reachable"
           }
@@ -1253,7 +1253,7 @@
     ],
     "groundings": [
       {
-        "model": "spec/models/roracle-compare.model",
+        "model": "spec/models/roracle-compare.ideal",
         "implementation": {
           "path": "crates/roracle/src/report.rs",
           "symbol": "compare"
@@ -1264,7 +1264,7 @@
         }
       },
       {
-        "model": "spec/models/roracle-report.model",
+        "model": "spec/models/roracle-report.ideal",
         "implementation": {
           "path": "crates/roracle/src/report.rs",
           "symbol": "aggregate"

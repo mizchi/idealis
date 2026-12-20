@@ -1,4 +1,4 @@
-// Plan 0102: a TypeScript implementation of fixtures/rmodel/permissions.model
+// Plan 0102: a TypeScript implementation of fixtures/rmodel/permissions.ideal
 // against the generated types, served to rcheck as a JSON Lines driver.
 // argv[2] selects a fault: "read" skips the grant check, "close" leaves the
 // document open.

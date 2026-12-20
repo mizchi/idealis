@@ -25,15 +25,15 @@
         "avoid": [],
         "model": [
           {
-            "path": "fixtures/rcheck/structured/shipped-transition.model",
+            "path": "fixtures/rcheck/structured/shipped-transition.ideal",
             "name": "Carrier"
           },
           {
-            "path": "fixtures/rcheck/structured/shipped-transition.model",
+            "path": "fixtures/rcheck/structured/shipped-transition.ideal",
             "name": "Post"
           },
           {
-            "path": "fixtures/rcheck/structured/shipped-transition.model",
+            "path": "fixtures/rcheck/structured/shipped-transition.ideal",
             "name": "Courier"
           }
         ],
@@ -55,7 +55,7 @@
         "avoid": [],
         "model": [
           {
-            "path": "fixtures/rcheck/structured/shipped-transition.model",
+            "path": "fixtures/rcheck/structured/shipped-transition.ideal",
             "name": "status"
           }
         ],
@@ -77,7 +77,7 @@
         "avoid": [],
         "model": [
           {
-            "path": "fixtures/rcheck/structured/shipped-transition.model",
+            "path": "fixtures/rcheck/structured/shipped-transition.ideal",
             "name": "ship"
           }
         ],
@@ -99,23 +99,23 @@
         "avoid": [],
         "model": [
           {
-            "path": "fixtures/rcheck/structured/shipped-transition.model",
+            "path": "fixtures/rcheck/structured/shipped-transition.ideal",
             "name": "acknowledge"
           },
           {
-            "path": "fixtures/rcheck/structured/shipped-transition.model",
+            "path": "fixtures/rcheck/structured/shipped-transition.ideal",
             "name": "acknowledged"
           },
           {
-            "path": "fixtures/rcheck/structured/shipped-transition.model",
+            "path": "fixtures/rcheck/structured/shipped-transition.ideal",
             "name": "Bool"
           },
           {
-            "path": "fixtures/rcheck/structured/shipped-transition.model",
+            "path": "fixtures/rcheck/structured/shipped-transition.ideal",
             "name": "true"
           },
           {
-            "path": "fixtures/rcheck/structured/shipped-transition.model",
+            "path": "fixtures/rcheck/structured/shipped-transition.ideal",
             "name": "false"
           }
         ],
@@ -137,19 +137,19 @@
         "avoid": [],
         "model": [
           {
-            "path": "spec/models/rmodel-calibration.model",
+            "path": "spec/models/rmodel-calibration.ideal",
             "name": "Decision"
           },
           {
-            "path": "spec/models/rmodel-calibration.model",
+            "path": "spec/models/rmodel-calibration.ideal",
             "name": "Trial"
           },
           {
-            "path": "spec/models/rmodel-calibration.model",
+            "path": "spec/models/rmodel-calibration.ideal",
             "name": "Adopted"
           },
           {
-            "path": "spec/models/rmodel-calibration.model",
+            "path": "spec/models/rmodel-calibration.ideal",
             "name": "decision"
           }
         ],
@@ -171,35 +171,35 @@
         "avoid": [],
         "model": [
           {
-            "path": "spec/models/rmodel-calibration.model",
+            "path": "spec/models/rmodel-calibration.ideal",
             "name": "SemanticEvidence"
           },
           {
-            "path": "spec/models/rmodel-calibration.model",
+            "path": "spec/models/rmodel-calibration.ideal",
             "name": "Unchecked"
           },
           {
-            "path": "spec/models/rmodel-calibration.model",
+            "path": "spec/models/rmodel-calibration.ideal",
             "name": "Equivalent"
           },
           {
-            "path": "spec/models/rmodel-calibration.model",
+            "path": "spec/models/rmodel-calibration.ideal",
             "name": "Diverges"
           },
           {
-            "path": "spec/models/rmodel-calibration.model",
+            "path": "spec/models/rmodel-calibration.ideal",
             "name": "EmptyCheck"
           },
           {
-            "path": "spec/models/rmodel-calibration.model",
+            "path": "spec/models/rmodel-calibration.ideal",
             "name": "Incomplete"
           },
           {
-            "path": "spec/models/rmodel-calibration.model",
+            "path": "spec/models/rmodel-calibration.ideal",
             "name": "MissingComparison"
           },
           {
-            "path": "spec/models/rmodel-calibration.model",
+            "path": "spec/models/rmodel-calibration.ideal",
             "name": "semantics"
           }
         ],
@@ -221,27 +221,27 @@
         "avoid": [],
         "model": [
           {
-            "path": "spec/models/rmodel-calibration.model",
+            "path": "spec/models/rmodel-calibration.ideal",
             "name": "GoalEvidence"
           },
           {
-            "path": "spec/models/rmodel-calibration.model",
+            "path": "spec/models/rmodel-calibration.ideal",
             "name": "Unmeasured"
           },
           {
-            "path": "spec/models/rmodel-calibration.model",
+            "path": "spec/models/rmodel-calibration.ideal",
             "name": "Improved"
           },
           {
-            "path": "spec/models/rmodel-calibration.model",
+            "path": "spec/models/rmodel-calibration.ideal",
             "name": "NoGain"
           },
           {
-            "path": "spec/models/rmodel-calibration.model",
+            "path": "spec/models/rmodel-calibration.ideal",
             "name": "Regressed"
           },
           {
-            "path": "spec/models/rmodel-calibration.model",
+            "path": "spec/models/rmodel-calibration.ideal",
             "name": "goal"
           }
         ],
@@ -263,7 +263,7 @@
         "avoid": [],
         "model": [
           {
-            "path": "spec/models/rmodel-calibration.model",
+            "path": "spec/models/rmodel-calibration.ideal",
             "name": "recordSemantics"
           }
         ],
@@ -285,7 +285,7 @@
         "avoid": [],
         "model": [
           {
-            "path": "spec/models/rmodel-calibration.model",
+            "path": "spec/models/rmodel-calibration.ideal",
             "name": "recordGoal"
           }
         ],
@@ -307,7 +307,7 @@
         "avoid": [],
         "model": [
           {
-            "path": "spec/models/rmodel-calibration.model",
+            "path": "spec/models/rmodel-calibration.ideal",
             "name": "adopt"
           }
         ],
@@ -329,7 +329,7 @@
         "avoid": [],
         "model": [
           {
-            "path": "spec/models/rmodel-calibration.model",
+            "path": "spec/models/rmodel-calibration.ideal",
             "name": "revise"
           }
         ],
@@ -351,23 +351,23 @@
         "avoid": [],
         "model": [
           {
-            "path": "spec/models/evidence-adoption.model",
+            "path": "spec/models/evidence-adoption.ideal",
             "name": "Revision"
           },
           {
-            "path": "spec/models/evidence-adoption.model",
+            "path": "spec/models/evidence-adoption.ideal",
             "name": "First"
           },
           {
-            "path": "spec/models/evidence-adoption.model",
+            "path": "spec/models/evidence-adoption.ideal",
             "name": "Second"
           },
           {
-            "path": "spec/models/evidence-adoption.model",
+            "path": "spec/models/evidence-adoption.ideal",
             "name": "current"
           },
           {
-            "path": "spec/models/evidence-adoption.model",
+            "path": "spec/models/evidence-adoption.ideal",
             "name": "revise"
           }
         ],
@@ -389,11 +389,11 @@
         "avoid": [],
         "model": [
           {
-            "path": "spec/models/evidence-adoption.model",
+            "path": "spec/models/evidence-adoption.ideal",
             "name": "reviewed"
           },
           {
-            "path": "spec/models/evidence-adoption.model",
+            "path": "spec/models/evidence-adoption.ideal",
             "name": "recordReview"
           }
         ],
@@ -415,19 +415,19 @@
         "avoid": [],
         "model": [
           {
-            "path": "spec/models/evidence-adoption.model",
+            "path": "spec/models/evidence-adoption.ideal",
             "name": "equivalent"
           },
           {
-            "path": "spec/models/evidence-adoption.model",
+            "path": "spec/models/evidence-adoption.ideal",
             "name": "lateSemantic"
           },
           {
-            "path": "spec/models/evidence-adoption.model",
+            "path": "spec/models/evidence-adoption.ideal",
             "name": "recordSemantics"
           },
           {
-            "path": "spec/models/evidence-adoption.model",
+            "path": "spec/models/evidence-adoption.ideal",
             "name": "receiveLateSemantics"
           }
         ],
@@ -449,11 +449,11 @@
         "avoid": [],
         "model": [
           {
-            "path": "spec/models/evidence-adoption.model",
+            "path": "spec/models/evidence-adoption.ideal",
             "name": "improved"
           },
           {
-            "path": "spec/models/evidence-adoption.model",
+            "path": "spec/models/evidence-adoption.ideal",
             "name": "recordGoal"
           }
         ],
@@ -475,11 +475,11 @@
         "avoid": [],
         "model": [
           {
-            "path": "spec/models/evidence-adoption.model",
+            "path": "spec/models/evidence-adoption.ideal",
             "name": "adopted"
           },
           {
-            "path": "spec/models/evidence-adoption.model",
+            "path": "spec/models/evidence-adoption.ideal",
             "name": "adopt"
           }
         ],
@@ -501,23 +501,23 @@
         "avoid": [],
         "model": [
           {
-            "path": "spec/models/checker-comparison.model",
+            "path": "spec/models/checker-comparison.ideal",
             "name": "Revision"
           },
           {
-            "path": "spec/models/checker-comparison.model",
+            "path": "spec/models/checker-comparison.ideal",
             "name": "First"
           },
           {
-            "path": "spec/models/checker-comparison.model",
+            "path": "spec/models/checker-comparison.ideal",
             "name": "Second"
           },
           {
-            "path": "spec/models/checker-comparison.model",
+            "path": "spec/models/checker-comparison.ideal",
             "name": "current"
           },
           {
-            "path": "spec/models/checker-comparison.model",
+            "path": "spec/models/checker-comparison.ideal",
             "name": "revise"
           }
         ],
@@ -539,15 +539,15 @@
         "avoid": [],
         "model": [
           {
-            "path": "spec/models/checker-comparison.model",
+            "path": "spec/models/checker-comparison.ideal",
             "name": "Checker"
           },
           {
-            "path": "spec/models/checker-comparison.model",
+            "path": "spec/models/checker-comparison.ideal",
             "name": "Reference"
           },
           {
-            "path": "spec/models/checker-comparison.model",
+            "path": "spec/models/checker-comparison.ideal",
             "name": "Fast"
           }
         ],
@@ -569,27 +569,27 @@
         "avoid": [],
         "model": [
           {
-            "path": "spec/models/checker-comparison.model",
+            "path": "spec/models/checker-comparison.ideal",
             "name": "received"
           },
           {
-            "path": "spec/models/checker-comparison.model",
+            "path": "spec/models/checker-comparison.ideal",
             "name": "completed"
           },
           {
-            "path": "spec/models/checker-comparison.model",
+            "path": "spec/models/checker-comparison.ideal",
             "name": "valueA"
           },
           {
-            "path": "spec/models/checker-comparison.model",
+            "path": "spec/models/checker-comparison.ideal",
             "name": "receiveA"
           },
           {
-            "path": "spec/models/checker-comparison.model",
+            "path": "spec/models/checker-comparison.ideal",
             "name": "receiveB"
           },
           {
-            "path": "spec/models/checker-comparison.model",
+            "path": "spec/models/checker-comparison.ideal",
             "name": "receiveIncomplete"
           }
         ],
@@ -611,11 +611,11 @@
         "avoid": [],
         "model": [
           {
-            "path": "spec/models/checker-comparison.model",
+            "path": "spec/models/checker-comparison.ideal",
             "name": "published"
           },
           {
-            "path": "spec/models/checker-comparison.model",
+            "path": "spec/models/checker-comparison.ideal",
             "name": "publish"
           }
         ],
@@ -637,27 +637,27 @@
         "avoid": [],
         "model": [
           {
-            "path": "spec/models/measurement-gate.model",
+            "path": "spec/models/measurement-gate.ideal",
             "name": "Prerequisite"
           },
           {
-            "path": "spec/models/measurement-gate.model",
+            "path": "spec/models/measurement-gate.ideal",
             "name": "PinnedRun"
           },
           {
-            "path": "spec/models/measurement-gate.model",
+            "path": "spec/models/measurement-gate.ideal",
             "name": "StableSamples"
           },
           {
-            "path": "spec/models/measurement-gate.model",
+            "path": "spec/models/measurement-gate.ideal",
             "name": "ThresholdMet"
           },
           {
-            "path": "spec/models/measurement-gate.model",
+            "path": "spec/models/measurement-gate.ideal",
             "name": "confirmed"
           },
           {
-            "path": "spec/models/measurement-gate.model",
+            "path": "spec/models/measurement-gate.ideal",
             "name": "confirm"
           }
         ],
@@ -679,19 +679,19 @@
         "avoid": [],
         "model": [
           {
-            "path": "spec/models/measurement-gate.model",
+            "path": "spec/models/measurement-gate.ideal",
             "name": "GoalDecision"
           },
           {
-            "path": "spec/models/measurement-gate.model",
+            "path": "spec/models/measurement-gate.ideal",
             "name": "Improvement"
           },
           {
-            "path": "spec/models/measurement-gate.model",
+            "path": "spec/models/measurement-gate.ideal",
             "name": "published"
           },
           {
-            "path": "spec/models/measurement-gate.model",
+            "path": "spec/models/measurement-gate.ideal",
             "name": "publishImprovement"
           }
         ],
@@ -713,15 +713,15 @@
         "avoid": [],
         "model": [
           {
-            "path": "spec/models/rmodel-behavior.model",
+            "path": "spec/models/rmodel-behavior.ideal",
             "name": "Value"
           },
           {
-            "path": "spec/models/rmodel-behavior.model",
+            "path": "spec/models/rmodel-behavior.ideal",
             "name": "On"
           },
           {
-            "path": "spec/models/rmodel-behavior.model",
+            "path": "spec/models/rmodel-behavior.ideal",
             "name": "Off"
           }
         ],
@@ -743,15 +743,15 @@
         "avoid": [],
         "model": [
           {
-            "path": "spec/models/rmodel-behavior.model",
+            "path": "spec/models/rmodel-behavior.ideal",
             "name": "left"
           },
           {
-            "path": "spec/models/rmodel-behavior.model",
+            "path": "spec/models/rmodel-behavior.ideal",
             "name": "right"
           },
           {
-            "path": "spec/models/rmodel-behavior.model",
+            "path": "spec/models/rmodel-behavior.ideal",
             "name": "update"
           }
         ],
@@ -773,7 +773,7 @@
         "avoid": [],
         "model": [
           {
-            "path": "spec/models/rmodel-behavior.model",
+            "path": "spec/models/rmodel-behavior.ideal",
             "name": "swap"
           }
         ],
@@ -905,7 +905,7 @@
         "avoid": [],
         "model": [
           {
-            "path": "fixtures/rcheck/nat-account.model",
+            "path": "fixtures/rcheck/nat-account.ideal",
             "name": "balance"
           }
         ],
@@ -927,7 +927,7 @@
         "avoid": [],
         "model": [
           {
-            "path": "fixtures/rcheck/nat-account.model",
+            "path": "fixtures/rcheck/nat-account.ideal",
             "name": "limit"
           }
         ],
@@ -949,7 +949,7 @@
         "avoid": [],
         "model": [
           {
-            "path": "fixtures/rcheck/nat-account.model",
+            "path": "fixtures/rcheck/nat-account.ideal",
             "name": "withdraw"
           }
         ],
@@ -1103,27 +1103,27 @@
         ],
         "claims": [
           {
-            "model": "spec/models/rmodel-calibration.model",
+            "model": "spec/models/rmodel-calibration.ideal",
             "check": "AdoptionNeedsEquivalence",
             "expect": "holds"
           },
           {
-            "model": "spec/models/rmodel-calibration.model",
+            "model": "spec/models/rmodel-calibration.ideal",
             "check": "ImprovedButDiverges",
             "expect": "reachable"
           },
           {
-            "model": "spec/models/rmodel-calibration.model",
+            "model": "spec/models/rmodel-calibration.ideal",
             "check": "ImprovedButEmpty",
             "expect": "reachable"
           },
           {
-            "model": "spec/models/rmodel-calibration.model",
+            "model": "spec/models/rmodel-calibration.ideal",
             "check": "ImprovedButIncomplete",
             "expect": "reachable"
           },
           {
-            "model": "spec/models/rmodel-calibration.model",
+            "model": "spec/models/rmodel-calibration.ideal",
             "check": "ImprovedButMissingComparison",
             "expect": "reachable"
           }
@@ -1143,17 +1143,17 @@
         ],
         "claims": [
           {
-            "model": "spec/models/rmodel-calibration.model",
+            "model": "spec/models/rmodel-calibration.ideal",
             "check": "AdoptionNeedsImprovement",
             "expect": "holds"
           },
           {
-            "model": "spec/models/rmodel-calibration.model",
+            "model": "spec/models/rmodel-calibration.ideal",
             "check": "EquivalentButUnmeasured",
             "expect": "reachable"
           },
           {
-            "model": "spec/models/rmodel-calibration.model",
+            "model": "spec/models/rmodel-calibration.ideal",
             "check": "SupportedAdoption",
             "expect": "reachable"
           }
@@ -1189,17 +1189,17 @@
         ],
         "claims": [
           {
-            "model": "spec/models/evidence-adoption.model",
+            "model": "spec/models/evidence-adoption.ideal",
             "check": "AdoptedIsCurrent",
             "expect": "holds"
           },
           {
-            "model": "spec/models/evidence-adoption.model",
+            "model": "spec/models/evidence-adoption.ideal",
             "check": "OldAgreementArrives",
             "expect": "reachable"
           },
           {
-            "model": "spec/models/evidence-adoption.model",
+            "model": "spec/models/evidence-adoption.ideal",
             "check": "CurrentEvidenceCanAdopt",
             "expect": "reachable"
           }
@@ -1212,7 +1212,7 @@
               "en": "The adopted revision must have reviewed correspondence and the expected model verdicts."
             },
             "claim": {
-              "model": "spec/models/evidence-adoption.model",
+              "model": "spec/models/evidence-adoption.ideal",
               "check": "AdoptionNeedsCurrentReview",
               "expect": "holds"
             }
@@ -1224,7 +1224,7 @@
               "en": "Agreement is required for the adopted revision. Results from an earlier revision remain tied to that revision."
             },
             "claim": {
-              "model": "spec/models/evidence-adoption.model",
+              "model": "spec/models/evidence-adoption.ideal",
               "check": "AdoptionNeedsCurrentAgreement",
               "expect": "holds"
             }
@@ -1236,7 +1236,7 @@
               "en": "The goal must improve on the adopted revision."
             },
             "claim": {
-              "model": "spec/models/evidence-adoption.model",
+              "model": "spec/models/evidence-adoption.ideal",
               "check": "AdoptionNeedsCurrentImprovement",
               "expect": "holds"
             }
@@ -1256,12 +1256,12 @@
         ],
         "claims": [
           {
-            "model": "spec/models/evidence-adoption.model",
+            "model": "spec/models/evidence-adoption.ideal",
             "check": "AdoptionSurvivesSameRevision",
             "expect": "holds"
           },
           {
-            "model": "spec/models/evidence-adoption.model",
+            "model": "spec/models/evidence-adoption.ideal",
             "check": "RevisionClearsAdoption",
             "expect": "holds"
           }
@@ -1281,27 +1281,27 @@
         ],
         "claims": [
           {
-            "model": "spec/models/checker-comparison.model",
+            "model": "spec/models/checker-comparison.ideal",
             "check": "PublishedNeedsCurrentResults",
             "expect": "holds"
           },
           {
-            "model": "spec/models/checker-comparison.model",
+            "model": "spec/models/checker-comparison.ideal",
             "check": "PublishedNeedsAgreement",
             "expect": "holds"
           },
           {
-            "model": "spec/models/checker-comparison.model",
+            "model": "spec/models/checker-comparison.ideal",
             "check": "OneCompleteResult",
             "expect": "reachable"
           },
           {
-            "model": "spec/models/checker-comparison.model",
+            "model": "spec/models/checker-comparison.ideal",
             "check": "OldResultsOnly",
             "expect": "reachable"
           },
           {
-            "model": "spec/models/checker-comparison.model",
+            "model": "spec/models/checker-comparison.ideal",
             "check": "CurrentAgreementPublished",
             "expect": "reachable"
           }
@@ -1320,7 +1320,7 @@
         ],
         "claims": [
           {
-            "model": "spec/models/checker-comparison.model",
+            "model": "spec/models/checker-comparison.ideal",
             "check": "ReceivedResultStays",
             "expect": "holds"
           }
@@ -1338,27 +1338,27 @@
         ],
         "claims": [
           {
-            "model": "spec/models/measurement-gate.model",
+            "model": "spec/models/measurement-gate.ideal",
             "check": "ImprovementNeedsPinnedRun",
             "expect": "holds"
           },
           {
-            "model": "spec/models/measurement-gate.model",
+            "model": "spec/models/measurement-gate.ideal",
             "check": "ImprovementNeedsStableSamples",
             "expect": "holds"
           },
           {
-            "model": "spec/models/measurement-gate.model",
+            "model": "spec/models/measurement-gate.ideal",
             "check": "ImprovementNeedsThreshold",
             "expect": "holds"
           },
           {
-            "model": "spec/models/measurement-gate.model",
+            "model": "spec/models/measurement-gate.ideal",
             "check": "UnsettledMeasurement",
             "expect": "reachable"
           },
           {
-            "model": "spec/models/measurement-gate.model",
+            "model": "spec/models/measurement-gate.ideal",
             "check": "ImprovementPublished",
             "expect": "reachable"
           }
@@ -1376,7 +1376,7 @@
         ],
         "claims": [
           {
-            "model": "spec/models/measurement-gate.model",
+            "model": "spec/models/measurement-gate.ideal",
             "check": "PublicationKeepsPrerequisites",
             "expect": "holds"
           }
@@ -1395,22 +1395,22 @@
         ],
         "claims": [
           {
-            "model": "spec/models/rmodel-behavior.model",
+            "model": "spec/models/rmodel-behavior.ideal",
             "check": "Distinct",
             "expect": "holds"
           },
           {
-            "model": "spec/models/rmodel-behavior.model",
+            "model": "spec/models/rmodel-behavior.ideal",
             "check": "Swapped",
             "expect": "reachable"
           },
           {
-            "model": "spec/models/rmodel-behavior.model",
+            "model": "spec/models/rmodel-behavior.ideal",
             "check": "BothOn",
             "expect": "unreachable"
           },
           {
-            "model": "spec/models/rmodel-behavior.model",
+            "model": "spec/models/rmodel-behavior.ideal",
             "check": "PreservesUpdate",
             "expect": "holds"
           }
@@ -1490,12 +1490,12 @@
         ],
         "claims": [
           {
-            "model": "fixtures/rcheck/nat-account.model",
+            "model": "fixtures/rcheck/nat-account.ideal",
             "check": "WithinLimit",
             "expect": "holds"
           },
           {
-            "model": "fixtures/rcheck/nat-account.model",
+            "model": "fixtures/rcheck/nat-account.ideal",
             "check": "EmptyBalance",
             "expect": "reachable"
           }
@@ -1553,12 +1553,12 @@
         ],
         "claims": [
           {
-            "model": "fixtures/rcheck/structured/shipped-transition.model",
+            "model": "fixtures/rcheck/structured/shipped-transition.ideal",
             "check": "ShippedStays",
             "expect": "holds"
           },
           {
-            "model": "fixtures/rcheck/structured/shipped-transition.model",
+            "model": "fixtures/rcheck/structured/shipped-transition.ideal",
             "check": "WasShipped",
             "expect": "reachable"
           }
@@ -1571,7 +1571,7 @@
               "en": "An enabled operation leaves a shipped order in the shipped state."
             },
             "claim": {
-              "model": "fixtures/rcheck/structured/shipped-transition.model",
+              "model": "fixtures/rcheck/structured/shipped-transition.ideal",
               "check": "StaysShipped",
               "expect": "holds"
             }
@@ -1583,7 +1583,7 @@
               "en": "If the order is shipped on both sides of an operation, the tracking method is unchanged."
             },
             "claim": {
-              "model": "fixtures/rcheck/structured/shipped-transition.model",
+              "model": "fixtures/rcheck/structured/shipped-transition.ideal",
               "check": "KeepsTracking",
               "expect": "holds"
             }
@@ -1595,7 +1595,7 @@
               "en": "There is an execution that ships with Courier and reaches an acknowledged state retaining Courier."
             },
             "claim": {
-              "model": "fixtures/rcheck/structured/shipped-transition.model",
+              "model": "fixtures/rcheck/structured/shipped-transition.ideal",
               "check": "ConfirmCourier",
               "expect": "reachable"
             }
@@ -1607,7 +1607,7 @@
               "en": "There is an execution that ships with Post and reaches an acknowledged state retaining Post."
             },
             "claim": {
-              "model": "fixtures/rcheck/structured/shipped-transition.model",
+              "model": "fixtures/rcheck/structured/shipped-transition.ideal",
               "check": "ConfirmPost",
               "expect": "reachable"
             }
@@ -1630,7 +1630,7 @@
     ],
     "groundings": [
       {
-        "model": "spec/models/measurement-gate.model",
+        "model": "spec/models/measurement-gate.ideal",
         "implementation": {
           "path": "evals/experiments/rprob/goal.py",
           "symbol": "score"
@@ -1641,7 +1641,7 @@
         }
       },
       {
-        "model": "spec/models/checker-comparison.model",
+        "model": "spec/models/checker-comparison.ideal",
         "implementation": {
           "path": "crates/idealis-spec/src/comparison.rs",
           "symbol": "compare_receipts"
@@ -1652,7 +1652,7 @@
         }
       },
       {
-        "model": "spec/models/evidence-adoption.model",
+        "model": "spec/models/evidence-adoption.ideal",
         "implementation": {
           "path": "crates/idealis-spec/src/adoption.rs",
           "symbol": "assess_adoption"
@@ -1663,7 +1663,7 @@
         }
       },
       {
-        "model": "spec/models/rmodel-behavior.model",
+        "model": "spec/models/rmodel-behavior.ideal",
         "implementation": {
           "path": "crates/idealis-syntax/src/syntax.rs",
           "symbol": "action"
@@ -1674,7 +1674,7 @@
         }
       },
       {
-        "model": "spec/models/rmodel-calibration.model",
+        "model": "spec/models/rmodel-calibration.ideal",
         "implementation": {
           "path": "crates/idealis-semantics/src/reference.rs",
           "symbol": "steps"

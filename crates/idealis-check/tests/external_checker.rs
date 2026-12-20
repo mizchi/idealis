@@ -97,7 +97,7 @@ fn temporal_evidence_checks_the_prefix_and_interprets_fairness_as_state_pairs() 
         std::process::id()
     ));
     std::fs::create_dir_all(&root).unwrap();
-    let model = root.join("flags.model");
+    let model = root.join("flags.ideal");
     std::fs::write(
         &model,
         r#"model Flags {
@@ -159,7 +159,7 @@ fn temporal_evidence_checks_eventually_always_and_fairness_groups() {
         std::process::id()
     ));
     std::fs::create_dir_all(&root).unwrap();
-    let model = root.join("flags.model");
+    let model = root.join("flags.ideal");
     std::fs::write(
         &model,
         r#"model Flags {
@@ -333,7 +333,7 @@ fn finite_violations_are_checked_at_the_final_state_or_named_edge() {
     let directory =
         std::env::temp_dir().join(format!("rcheck-external-edge-{}", std::process::id()));
     std::fs::create_dir_all(&directory).unwrap();
-    let model = directory.join("flag.model");
+    let model = directory.join("flag.ideal");
     std::fs::write(
         &model,
         r#"model Flag {

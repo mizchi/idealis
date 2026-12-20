@@ -7,7 +7,7 @@ syntax. ProB input formats and constraint solving are outside its current
 scope.
 
 ```sh
-cargo run --release --locked --manifest-path crates/rprob/Cargo.toml -- fixtures/rprob/shipment.model
+cargo run --release --locked --manifest-path crates/rprob/Cargo.toml -- fixtures/rprob/shipment.ideal
 just rprob-test
 just rprob-bench .artifacts/rprob-new
 ```

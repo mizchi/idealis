@@ -15,7 +15,7 @@ use idealis_spec::{
 use std::path::Path;
 
 const SPEC: &str = include_str!("../../../spec/rmodel-design.json");
-const MODEL: &str = include_str!("../../../spec/models/evidence-adoption.model");
+const MODEL: &str = include_str!("../../../spec/models/evidence-adoption.ideal");
 const ROOT: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../..");
 const RULE: &str = "RMODEL-EVIDENCE-PROVENANCE";
 

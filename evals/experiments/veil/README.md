@@ -3,7 +3,7 @@
 [Veil](https://veil.dev/)（verse-lab、Lean 4の上の状態遷移系の検証framework、CAV 2025）を試し、idealisの核の意味論（[docs/kernel-semantics.md](../../../docs/kernel-semantics.md)）との方向の一致と差を確かめた。採用の判断ではなく、意味論の抽出に限る。
 
 - 対象: verse-lab/veil `5a525eeca8cee37b2da8c010552db9b1aae968c2`、Lean `v4.35.0`。`lake build`の後、`lake lean <file>`で実行した（`lake env lean`ではcvc5のnative libraryが読まれない）。
-- 入力: [Permissions.lean](Permissions.lean)（`fixtures/rmodel/permissions.model`を手で写したもの）、[PermissionsFault.lean](PermissionsFault.lean)（`read`の付与の確認を外した人工故障）。出力は[evals/runs/veil-probe](../../runs/veil-probe/)。
+- 入力: [Permissions.lean](Permissions.lean)（`fixtures/rmodel/permissions.ideal`を手で写したもの）、[PermissionsFault.lean](PermissionsFault.lean)（`read`の付与の確認を外した人工故障）。出力は[evals/runs/veil-probe](../../runs/veil-probe/)。
 
 ## 結果
 

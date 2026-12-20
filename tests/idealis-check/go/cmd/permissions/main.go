@@ -1,4 +1,4 @@
-// Command permissions implements fixtures/rmodel/permissions.model against
+// Command permissions implements fixtures/rmodel/permissions.ideal against
 // the generated interface and serves it to rcheck (plan 0104). The first
 // argument selects a fault: "read" skips the grant check, "close" leaves
 // the document open.

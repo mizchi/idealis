@@ -66,7 +66,7 @@ fn a_barrier_stalls_when_only_wait_checks_remain() {
     let directory =
         std::env::temp_dir().join(format!("rcheck-deadlock-barrier-{}", std::process::id()));
     std::fs::create_dir_all(&directory).unwrap();
-    let missing_peer = directory.join("missing-peer.model");
+    let missing_peer = directory.join("missing-peer.ideal");
     let source = std::fs::read_to_string(&normal).unwrap();
     let fault = source.replace(
         "generation != Done worker.rounds = generation",
@@ -105,7 +105,7 @@ fn a_barrier_stalls_when_only_wait_checks_remain() {
 fn deadlock_requires_a_reachable_state_and_a_full_guard_check() {
     let directory = std::env::temp_dir().join(format!("rcheck-deadlock-{}", std::process::id()));
     std::fs::create_dir_all(&directory).unwrap();
-    let model = directory.join("test.model");
+    let model = directory.join("test.ideal");
     for (body, status, verdict, diagnostic) in [
         ("behavior tick() {}", 0, "unreachable", None),
         ("behavior tick() { guard { false } }", 1, "reachable", None),

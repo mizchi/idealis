@@ -2,7 +2,7 @@ module
 
 public import Veil
 
-/-! fixtures/rmodel/permissions.model written by hand in Veil, to compare
+/-! fixtures/rmodel/permissions.ideal written by hand in Veil, to compare
 the two semantics (the Veil experiment after plan 0105). `rel` becomes
 `immutable relation`, `fact` an `assumption`, `var` a `relation`, `init`
 the `after_init` block, and each action a Veil `action` with `require`. -/

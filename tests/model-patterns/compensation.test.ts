@@ -65,7 +65,7 @@ test(
 
     const dir = await mkdtemp(join(tmpdir(), "idealis-refund-"));
     t.after(() => rm(dir, { recursive: true, force: true }));
-    const weak = join(dir, "weak.model");
+    const weak = join(dir, "weak.ideal");
     const source = await readFile(model, "utf8");
     await writeFile(
       weak,

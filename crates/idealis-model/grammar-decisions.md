@@ -16,10 +16,11 @@
 - `upgrade-header` を `upgrade` に広げた（旧名も同じコマンドとして残す）。波括弧の追加に加えて、`sig X` を `entity X` に、`record X {` を `data X = {` にする。後者は同じ幅なので、その行のほかの位置は変わらない。`sig` は `entity` に3文字伸びるので、その行の後ろの列がずれる。コメントと文字列の中は変えない。
 - 後段のエラーメッセージも `entity` の語にした（`entity Month = lo..hi needs a scope Int = lo..hi`、`unknown entity X`、`data X has no fields`）。綴りの調査の時点では、どちらで書いたかを宣言ごとに持たないので `sig` の語のまま残していた。
 - Rust の試験に埋め込んだモデル（52 ファイル）、`fixtures/bindings` の2ファイル、生成器、文書の現行の説明を書き換えた。Alloy の `sig`（`ralloy`、Alloy への出力、playground の Alloy の例）は対象外。`evals/experiments/` の入力は結果を見る前に固定した条件なので書き換えず、読む試験が `upgrade` を通す。
+- 拡張子の `.model` も誤りにした（`the .model extension is no longer read; rename the file to .ideal`）。単独のファイルと、プロジェクトの断片の両方で拒否する。`examples/`・`fixtures/`・`spec/models` の 39 ファイルを `.ideal` に改名し、試験・文書・`evals/experiments/` のスクリプトの参照を書き換えた。`evals/` の記録と実験の入力は改名しない。
 
 確認した結果: [変換の試験](../idealis-check/tests/upgrade.rs)で、旧い綴りのモデルが構文エラーになり、`upgrade` の出力が今の綴りだけを変えたものと一致し、その出力が検査を通り、今の綴りのファイルを変えないことを確かめた。[構文テスト](tests/entity.rs)で、エラーが今の綴りとコマンドを示すことを確かめた。
 
-残した作業: `.model` の拡張子と、`.project.json`・`.component.json`・`.rmodel.json` の入力形式を誤りにすること。仕様と追跡の宣言を別のファイルの種類に分けること（ユーザーの判断、2026-12-20）。
+残した作業: `.project.json`・`.component.json`・`.rmodel.json` の入力形式を誤りにすること。公開パッケージ（`patterns.ts`）と Studio が `model.project.json` を既定のモデルとして読むので、`.ideal` の版への切り替えと合わせて行う。仕様と追跡の宣言を別のファイルの種類に分けること（ユーザーの判断、2026-12-20）。
 
 ## モデル間の refinement（#323）
 

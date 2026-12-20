@@ -154,7 +154,7 @@ fn pkl_service_carries_a_property_specific_fairness_assumption() {
     let (model, omitted) = idealis_check::ir::parse(source).unwrap();
     assert!(omitted.is_empty(), "{omitted:?}");
     let direct = idealis_model::parse(include_str!(
-        "../../../fixtures/rcheck/structured/service.model"
+        "../../../fixtures/rcheck/structured/service.ideal"
     ))
     .unwrap();
     for (name, expected) in [

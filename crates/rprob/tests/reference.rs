@@ -2,8 +2,8 @@ use idealis_model::reference::Outcome::{
     self, Empty, Holds, Reachable, Unknown, Unreachable, Violated,
 };
 
-const PERMISSIONS: &str = include_str!("../../../fixtures/rmodel/permissions.model");
-const SHIPMENT: &str = include_str!("../../../fixtures/rprob/shipment.model");
+const PERMISSIONS: &str = include_str!("../../../fixtures/rmodel/permissions.ideal");
+const SHIPMENT: &str = include_str!("../../../fixtures/rprob/shipment.ideal");
 
 /// Places declarations inside the closing brace of a model, as a project
 /// does with the fragments after the model's own.
@@ -68,14 +68,14 @@ fn key_removal_agrees_on_dense_and_sparse_layouts() {
 fn finite_relations_match_the_reference() {
     for source in [
         PERMISSIONS,
-        include_str!("../../../fixtures/rmodel/permissions-open.model"),
-        include_str!("../../../fixtures/rmodel/sessions.model"),
-        include_str!("../../../fixtures/rmodel/mutex.model"),
+        include_str!("../../../fixtures/rmodel/permissions-open.ideal"),
+        include_str!("../../../fixtures/rmodel/sessions.ideal"),
+        include_str!("../../../fixtures/rmodel/mutex.ideal"),
         &with(
-            include_str!("../../../fixtures/rcheck/linked/raft/domain.model"),
-            include_str!("../../../fixtures/rcheck/linked/raft/election.model"),
+            include_str!("../../../fixtures/rcheck/linked/raft/domain.ideal"),
+            include_str!("../../../fixtures/rcheck/linked/raft/election.ideal"),
         ),
-        include_str!("../../../fixtures/rprob/edges.model"),
+        include_str!("../../../fixtures/rprob/edges.ideal"),
         "model Graph {
   entity Node
   rel links: Node -> set Node
@@ -167,9 +167,9 @@ fn shipment_separates_reachable_differences_from_absence_and_budget() {
 fn unsupported_models_do_not_produce_a_verdict() {
     let sequence_model =
         include_str!("../../../examples/model-patterns/node-event-loop/nested-io-batch.ideal");
-    let temporal_model = include_str!("../../../fixtures/rcheck/structured/retry-delivery.model");
+    let temporal_model = include_str!("../../../fixtures/rcheck/structured/retry-delivery.ideal");
     let oversized =
-        include_str!("../../../fixtures/rprob/edges.model").replace("Left = 3", "Left = 6");
+        include_str!("../../../fixtures/rprob/edges.ideal").replace("Left = 3", "Left = 6");
     for source in [sequence_model, temporal_model, &oversized] {
         let model = idealis_model::parse(source).unwrap();
         assert!(rprob::Compiled::new(&model).is_err());
@@ -576,8 +576,8 @@ fn sparse_relations_with_unrelated_atoms_match_the_reference() {
     // joins in both directions, composition, and unbound initial candidates.
     for source in [
         PERMISSIONS,
-        include_str!("../../../fixtures/rmodel/permissions-open.model"),
-        include_str!("../../../fixtures/rprob/edges.model"),
+        include_str!("../../../fixtures/rmodel/permissions-open.ideal"),
+        include_str!("../../../fixtures/rprob/edges.ideal"),
         "model Graph {
   entity Node
   rel links: Node -> set Node
@@ -637,7 +637,7 @@ fn cli_accepts_a_model_and_refuses_an_unsupported_one() {
     let directory = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
     let binary = env!("CARGO_BIN_EXE_rprob");
     let output = std::process::Command::new(binary)
-        .arg(directory.join("fixtures/rprob/shipment.model"))
+        .arg(directory.join("fixtures/rprob/shipment.ideal"))
         .output()
         .unwrap();
     assert!(output.status.success());
@@ -659,7 +659,7 @@ fn cli_accepts_a_model_and_refuses_an_unsupported_one() {
     );
 
     let output = std::process::Command::new(binary)
-        .arg(directory.join("fixtures/rcheck/structured/retry-delivery.model"))
+        .arg(directory.join("fixtures/rcheck/structured/retry-delivery.ideal"))
         .output()
         .unwrap();
     assert_eq!(output.status.code(), Some(2));
@@ -673,7 +673,7 @@ fn cli_accepts_a_model_and_refuses_an_unsupported_one() {
 
 #[test]
 fn versioned_adoption_rejects_old_success_and_accepts_current_evidence() {
-    let source = include_str!("../../../spec/models/evidence-adoption.model");
+    let source = include_str!("../../../spec/models/evidence-adoption.ideal");
     let report = agree(source, &[0, 75, 100_000]);
     for property in [
         "AdoptedIsCurrent",
@@ -710,7 +710,7 @@ fn versioned_adoption_rejects_old_success_and_accepts_current_evidence() {
 
 #[test]
 fn adoption_lifetime_depends_on_revision_changes() {
-    let source = include_str!("../../../spec/models/evidence-adoption.model");
+    let source = include_str!("../../../spec/models/evidence-adoption.ideal");
     let report = agree(source, &[0, 75, 100_000]);
     assert_eq!(outcome(&report, "AdoptionSurvivesSameRevision"), Holds);
     assert_eq!(outcome(&report, "RevisionClearsAdoption"), Holds);
@@ -734,7 +734,7 @@ fn adoption_lifetime_depends_on_revision_changes() {
 
 #[test]
 fn comparison_requires_complete_agreement_on_current_results() {
-    let source = include_str!("../../../spec/models/checker-comparison.model");
+    let source = include_str!("../../../spec/models/checker-comparison.ideal");
     let report = agree(source, &[0, 300_000]);
     assert_eq!(outcome(&report, "PublishedNeedsCurrentResults"), Holds);
     assert_eq!(outcome(&report, "PublishedNeedsAgreement"), Holds);
@@ -808,7 +808,7 @@ fn comparison_requires_complete_agreement_on_current_results() {
 
 #[test]
 fn goal_improvement_requires_the_pinned_run_stable_samples_and_threshold() {
-    let source = include_str!("../../../spec/models/measurement-gate.model");
+    let source = include_str!("../../../spec/models/measurement-gate.ideal");
     let report = agree(source, &[0, 100_000]);
     let policy = "guard { no published confirmed = Prerequisite }";
     assert_eq!(source.matches(policy).count(), 1);
@@ -862,7 +862,7 @@ fn goal_improvement_requires_the_pinned_run_stable_samples_and_threshold() {
 
 #[test]
 fn a_wide_total_function_uses_legal_rows_and_keeps_the_budget_boundary() {
-    let source = include_str!("../../../fixtures/rprob/wide-function.model");
+    let source = include_str!("../../../fixtures/rprob/wide-function.ideal");
     let model = idealis_model::parse(source).unwrap();
     let compiled = rprob::Compiled::new(&model).expect("six legal choices per row");
     let candidates = 6usize.pow(6);
@@ -899,13 +899,13 @@ fn compact_frontier_keeps_distinct_edges_and_checks_known_destinations() {
 
 #[test]
 fn frontier_modes_match_at_the_budget_boundary() {
-    let function = include_str!("../../../fixtures/rprob/function-choice.model");
+    let function = include_str!("../../../fixtures/rprob/function-choice.ideal");
     assert_eq!(
         outcome(&agree(function, &[257, 258, 1024, 1025]), "Initialized"),
         Reachable { depth: 0 },
     );
     let split =
-        include_str!("../../../fixtures/rprob/split-sets.model").replace("Item = 7", "Item = 3");
+        include_str!("../../../fixtures/rprob/split-sets.ideal").replace("Item = 7", "Item = 3");
     assert_eq!(
         outcome(&agree(&split, &[65, 66, 128, 129]), "Full"),
         Reachable { depth: 6 },
@@ -1127,7 +1127,7 @@ fn safety_charges_only_configurations_allowed_by_constant_bindings() {
 
 #[test]
 fn an_overflowing_candidate_product_only_blocks_accepted_configurations() {
-    let source = include_str!("../../../fixtures/rprob/candidates-large.model");
+    let source = include_str!("../../../fixtures/rprob/candidates-large.ideal");
     let run = |source: &str| {
         rprob::Compiled::new(&idealis_model::parse(source).unwrap())
             .unwrap()
@@ -1460,7 +1460,7 @@ fn outbox_faults_distinguish_lost_and_repeated_effects() {
 
 #[test]
 fn relational_override_keeps_other_keys_and_multi_valued_rows() {
-    let source = include_str!("../../../fixtures/rmodel/relations/override.model");
+    let source = include_str!("../../../fixtures/rmodel/relations/override.ideal");
     let report = agree(source, &[0, 20_000]);
     assert_eq!(outcome(&report, "OtherTabKept"), Holds);
     assert_eq!(outcome(&report, "LeftReplaced"), Reachable { depth: 1 });
@@ -1695,7 +1695,7 @@ scope steps = 3";
 
 #[test]
 fn relation_keys_project_used_rows_in_dense_and_sparse_layouts() {
-    let source = include_str!("../../../fixtures/rmodel/relations/keys.model");
+    let source = include_str!("../../../fixtures/rmodel/relations/keys.ideal");
     let sparse = source.replace("scope steps = 3", "entity Spare scope Spare = 6, steps = 3");
     for model in [source, sparse.as_str()] {
         let report = agree(model, &[0, 90, 1_000]);
@@ -1708,7 +1708,7 @@ fn relation_keys_project_used_rows_in_dense_and_sparse_layouts() {
 
 #[test]
 fn transitive_closure_matches_reference_on_dense_and_sparse_edges() {
-    let source = include_str!("../../../fixtures/rmodel/relations/closure.model");
+    let source = include_str!("../../../fixtures/rmodel/relations/closure.ideal");
     let sparse = source.replacen(
         "enum Node",
         "enum Padding = P1 | P2 | P3 | P4 | P5\nenum Node",
@@ -1728,7 +1728,7 @@ fn transitive_closure_matches_reference_on_dense_and_sparse_edges() {
 
 #[test]
 fn counts_ordered_pairs_in_dense_and_sparse_relations() {
-    let source = include_str!("../../../fixtures/rmodel/relations/count-pairs.model");
+    let source = include_str!("../../../fixtures/rmodel/relations/count-pairs.ideal");
     let sparse = source.replace("scope steps = 3", "entity Spare scope Spare = 5, steps = 3");
     for source in [source, &sparse] {
         let report = agree(source, &[1, 10_000]);
@@ -2095,7 +2095,7 @@ fn computed_record_rows_respect_keys_and_field_bounds() {
 
 #[test]
 fn variants_keep_the_original_receipt_after_takeover() {
-    let shipment = include_str!("../../../fixtures/rcheck/structured/shipped-transition.model");
+    let shipment = include_str!("../../../fixtures/rcheck/structured/shipped-transition.ideal");
     let shipment = agree(shipment, &[1_000]);
     assert_eq!(outcome(&shipment, "WasShipped"), Reachable { depth: 1 });
     let source =

@@ -6,8 +6,8 @@ import sys
 from pathlib import Path
 
 BENCHMARK = Path("evals/experiments/rprob/target/release/rprob-benchmark")
-PERMISSIONS = Path("fixtures/rmodel/permissions.model")
-EDGES = Path("fixtures/rprob/edges.model")
+PERMISSIONS = Path("fixtures/rmodel/permissions.ideal")
+EDGES = Path("fixtures/rprob/edges.ideal")
 
 
 def command_args(backend, mode, model, loops):

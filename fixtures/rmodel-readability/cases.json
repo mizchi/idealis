@@ -10,7 +10,7 @@
   },
   {
     "id": "mutex",
-    "baseline": "fixtures/rmodel/mutex.model",
+    "baseline": "fixtures/rmodel/mutex.ideal",
     "questions": [
       { "text": "ロック l はプロセス p が保持し、ロック m は空いている。p と q が別のとき、どの操作が許されるか。", "options": ["acquire(p, l)", "acquire(q, l)", "release(q, l)", "acquire(q, m)"], "correct": 3 },
       { "text": "p が l と m の両方を保持している。release(p, l) が成立したとき、どの保持関係が変わるか。", "options": ["m と p の保持だけ消える", "l と p の保持だけ消える", "両方の保持が消える", "両方の保持が残る"], "correct": 1 },

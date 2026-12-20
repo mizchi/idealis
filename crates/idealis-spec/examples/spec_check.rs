@@ -94,14 +94,14 @@ pub fn drift_manifest(root: &Path) -> serde_json::Value {
             (
                 "rule-negated",
                 "semantic",
-                "fixtures/rmodel/permissions.model",
+                "fixtures/rmodel/permissions.ideal",
                 "fixtures/spec-controls/rule-negated.md",
                 Some("PERM-NO-LEAK"),
             ),
             (
                 "rule-paraphrase",
                 "semantic",
-                "fixtures/rmodel/permissions.model",
+                "fixtures/rmodel/permissions.ideal",
                 "fixtures/spec-controls/rule-negated.md",
                 Some("PERM-NO-LEAK-PARAPHRASE"),
             ),

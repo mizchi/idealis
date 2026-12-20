@@ -41,7 +41,7 @@ fn decode(output: Output) -> (Option<i32>, Value) {
 }
 
 fn run(model: &str, args: &[&str]) -> (Option<i32>, Value) {
-    decode(invoke(model, "model", args))
+    decode(invoke(model, "ideal", args))
 }
 
 fn report(coverage: &str, statuses: [&str; 3]) -> Value {
@@ -250,7 +250,7 @@ model Dispatch {
             .all(|entry| entry["status"] == "empty")
     );
 
-    let invalid = invoke(source, "model", &["--instances", "missing"]);
+    let invalid = invoke(source, "ideal", &["--instances", "missing"]);
     assert_eq!(invalid.status.code(), Some(2));
     assert!(String::from_utf8_lossy(&invalid.stderr).contains("no action missing"));
 }
@@ -297,7 +297,7 @@ fn setup_failures_do_not_claim_that_instances_are_dead() {
     assert!(instances.iter().all(|entry| entry["status"] == "unknown"));
 
     let wide = "model Wide { entity A behavior mix(a: A, b: A, c: A, d: A, e: A, f: A) {} scope A = 5, steps = 2 }";
-    let output = invoke(wide, "model", &["--instances", "mix"]);
+    let output = invoke(wide, "ideal", &["--instances", "mix"]);
     assert_eq!(output.status.code(), Some(2));
     assert!(output.stdout.is_empty());
     assert!(String::from_utf8_lossy(&output.stderr).contains("exceeds the 4096 instance limit"));
