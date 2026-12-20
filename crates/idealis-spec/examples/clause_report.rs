@@ -30,7 +30,7 @@ fn load_spec(path: &Path) -> Result<Spec, String> {
 fn run() -> Result<(), String> {
     let args: Vec<_> = std::env::args().skip(1).collect();
     let [spec, rule, mode @ ..] = args.as_slice() else {
-        return Err("usage: clause_report <spec.ideal|spec.json|spec.pkl> <rule-id> [--pin CANDIDATE | --plan CANDIDATE MAX_STATES | --assess CANDIDATE COMPARISON.json GOAL.json]".into());
+        return Err("usage: clause_report <FILE.spec.ideal|spec.json|spec.pkl> <rule-id> [--pin CANDIDATE | --plan CANDIDATE MAX_STATES | --assess CANDIDATE COMPARISON.json GOAL.json]".into());
     };
     let spec = load_spec(Path::new(spec))?;
     let report = idealis_spec::clause_report(&spec, Path::new("."), rule, 2_000_000)?;

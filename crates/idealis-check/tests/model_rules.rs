@@ -61,7 +61,7 @@ fn workspace(name: &str, embedded: bool) -> PathBuf {
     } else {
         (SPEC.replace("CLAIMED", CLAIMED_RULE), "", "")
     };
-    std::fs::write(root.join("spec.ideal"), spec).unwrap();
+    std::fs::write(root.join("main.spec.ideal"), spec).unwrap();
     let model = MODEL
         .replace("RULE_OPEN", open)
         .replace("RULE_CLOSE", close);
@@ -90,15 +90,20 @@ fn a_rule_in_the_model_checks_like_a_claim() {
     let claimed = workspace("claimed", false);
     let embedded = workspace("embedded", true);
     for args in [
-        &["traceability", "spec.ideal", "--rule", "#ack.after-write"][..],
         &[
             "traceability",
-            "spec.ideal",
+            "main.spec.ideal",
+            "--rule",
+            "#ack.after-write",
+        ][..],
+        &[
+            "traceability",
+            "main.spec.ideal",
             "--check",
             "ack.ideal",
             "NothingAcked",
         ][..],
-        &["spec-check", "spec.ideal"][..],
+        &["spec-check", "main.spec.ideal"][..],
     ] {
         let (claimed_code, claimed_json) = run(&claimed, args);
         let (embedded_code, embedded_json) = run(&embedded, args);
@@ -107,7 +112,12 @@ fn a_rule_in_the_model_checks_like_a_claim() {
     }
     let (_, trace) = run(
         &embedded,
-        &["traceability", "spec.ideal", "--rule", "#ack.after-write"],
+        &[
+            "traceability",
+            "main.spec.ideal",
+            "--rule",
+            "#ack.after-write",
+        ],
     );
     let claims = trace["rules"][0]["claims"].as_array().unwrap();
     assert_eq!(claims.len(), 2, "{trace:#}");
@@ -132,7 +142,10 @@ fn symbol<'a>(index: &'a Value, kind: &str, id: &str) -> &'a Value {
 #[test]
 fn spec_index_resolves_a_rule_in_the_model_both_ways() {
     let root = workspace("index", true);
-    let (code, index) = run(&root, &["spec-index", "spec.ideal", "#ack.after-write"]);
+    let (code, index) = run(
+        &root,
+        &["spec-index", "main.spec.ideal", "#ack.after-write"],
+    );
     assert_eq!(code, 0, "{index:#}");
     let rule = symbol(&index, "rule", "ack.after-write");
     assert_eq!(rule["definitions"][0]["file"], "ack.ideal", "{rule:#}");
@@ -152,7 +165,7 @@ fn spec_index_resolves_a_rule_in_the_model_both_ways() {
         );
     }
 
-    let (_, index) = run(&root, &["spec-index", "spec.ideal", "#AckAfterWrite"]);
+    let (_, index) = run(&root, &["spec-index", "main.spec.ideal", "#AckAfterWrite"]);
     let check = symbol(&index, "check", "ack.ideal::AckAfterWrite");
     assert!(
         check["incoming"]
@@ -169,10 +182,10 @@ fn spec_index_resolves_a_rule_in_the_model_both_ways() {
 fn a_rule_written_in_both_places_is_a_duplicate() {
     let root = workspace("duplicate", true);
     let spec = SPEC.replace("CLAIMED", CLAIMED_RULE);
-    std::fs::write(root.join("spec.ideal"), spec).unwrap();
+    std::fs::write(root.join("main.spec.ideal"), spec).unwrap();
     let output = Command::new(env!("CARGO_BIN_EXE_idealis-check"))
         .current_dir(&root)
-        .args(["spec-index", "spec.ideal"])
+        .args(["spec-index", "main.spec.ideal"])
         .output()
         .unwrap();
     assert_ne!(output.status.code(), Some(0), "{output:?}");
@@ -188,7 +201,7 @@ fn rules_in_models_are_found_under_the_given_root() {
     let root = workspace("root", true);
     let parent = root.parent().unwrap();
     let name = root.file_name().unwrap().to_str().unwrap();
-    let spec = format!("{name}/spec.ideal");
+    let spec = format!("{name}/main.spec.ideal");
     let (code, trace) = run(
         parent,
         &[
@@ -203,7 +216,12 @@ fn rules_in_models_are_found_under_the_given_root() {
     assert_eq!(code, 0, "{trace:#}");
     let (_, here) = run(
         &root,
-        &["traceability", "spec.ideal", "--rule", "#ack.after-write"],
+        &[
+            "traceability",
+            "main.spec.ideal",
+            "--rule",
+            "#ack.after-write",
+        ],
     );
     assert_eq!(trace["rules"], here["rules"]);
 
@@ -233,7 +251,7 @@ fn deadlock_workspace(name: &str, embedded: bool) -> PathBuf {
     );
     if !embedded {
         edit(
-            "spec.ideal",
+            "main.spec.ideal",
             "claim #NothingAcked violated",
             "claim #NeverStuck holds\n    claim #NothingAcked violated",
         );
@@ -245,7 +263,12 @@ fn deadlock_workspace(name: &str, embedded: bool) -> PathBuf {
 fn a_deadlock_property_in_a_rule_checks_like_a_claim() {
     let claimed = deadlock_workspace("deadlock-claimed", false);
     let embedded = deadlock_workspace("deadlock-embedded", true);
-    let args = ["traceability", "spec.ideal", "--rule", "#ack.after-write"];
+    let args = [
+        "traceability",
+        "main.spec.ideal",
+        "--rule",
+        "#ack.after-write",
+    ];
     let (claimed_code, claimed_json) = run(&claimed, &args);
     let (embedded_code, embedded_json) = run(&embedded, &args);
     assert_eq!(embedded_json, claimed_json);
@@ -276,8 +299,13 @@ fn an_unchecked_property_in_a_rule_checks_like_a_claim() {
         let claimed = unchecked_workspace(&format!("unchecked-claimed-{index}"), false, property);
         let embedded = unchecked_workspace(&format!("unchecked-embedded-{index}"), true, property);
         for args in [
-            &["traceability", "spec.ideal", "--rule", "#ack.after-write"][..],
-            &["spec-check", "spec.ideal"][..],
+            &[
+                "traceability",
+                "main.spec.ideal",
+                "--rule",
+                "#ack.after-write",
+            ][..],
+            &["spec-check", "main.spec.ideal"][..],
         ] {
             let (claimed_code, claimed_json) = run(&claimed, args);
             let (embedded_code, embedded_json) = run(&embedded, args);
@@ -286,7 +314,12 @@ fn an_unchecked_property_in_a_rule_checks_like_a_claim() {
         }
         let (_, trace) = run(
             &embedded,
-            &["traceability", "spec.ideal", "--rule", "#ack.after-write"],
+            &[
+                "traceability",
+                "main.spec.ideal",
+                "--rule",
+                "#ack.after-write",
+            ],
         );
         let claims = trace["rules"][0]["claims"].as_array().unwrap();
         assert_eq!(claims.len(), 2, "{property}: {trace:#}");

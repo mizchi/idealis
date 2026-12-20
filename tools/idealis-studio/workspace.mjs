@@ -10,7 +10,15 @@ import {
   writeFile,
 } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
+import {
+  basename,
+  dirname,
+  isAbsolute,
+  join,
+  relative,
+  resolve,
+  sep,
+} from "node:path";
 import { isDeepStrictEqual, promisify } from "node:util";
 import { designOverview, vocabulary } from "./design.mjs";
 import { layoutGraph } from "./layout.mjs";
@@ -130,7 +138,9 @@ async function collect(
     }
   }
   if (!spec) {
-    for (const file of ["spec.ideal", "spec.json"]) {
+    // `model.project.ideal` pairs with `model.spec.ideal` (#326).
+    const stem = basename(model).replace(/(\.project)?\.ideal$/, "");
+    for (const file of [`${stem}.spec.ideal`, "spec.json"]) {
       const candidate = join(dirname(model), file);
       const value = await source(root, candidate).catch(() => null);
       if (value === null) continue;

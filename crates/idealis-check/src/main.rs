@@ -19,14 +19,14 @@
 //! idealis-check replay-itf <model> <trace.itf.json|->
 //! idealis-check checker-request <model> <question> [--max-states N]
 //! idealis-check checker-verify <request.json> <reply.json|->
-//! idealis-check spec-compile <spec.ideal>
-//! idealis-check spec-index <spec.ideal> [ID] [--root DIR]
+//! idealis-check spec-compile <FILE.spec.ideal>
+//! idealis-check spec-index <FILE.spec.ideal> [ID] [--root DIR]
 //! idealis-check outline <model.ideal>
-//! idealis-check spec-imports <spec.ideal>
-//! idealis-check spec-check <spec.ideal|spec.json> [--root DIR] [--max-states N] [--require-integration]
+//! idealis-check spec-imports <FILE.spec.ideal>
+//! idealis-check spec-check <FILE.spec.ideal|spec.json> [--root DIR] [--max-states N] [--require-integration]
 //! idealis-check text-lint <file.ideal>...
-//! idealis-check law-check <spec.ideal|spec.json> [--law ID] [--root DIR] [--max-states N] [--require-calibration]
-//! idealis-check traceability <spec.ideal|spec.json> (--rule ID | --check MODEL CHECK) [--root DIR] [--document PATH] [--max-states N]
+//! idealis-check law-check <FILE.spec.ideal|spec.json> [--law ID] [--root DIR] [--max-states N] [--require-calibration]
+//! idealis-check traceability <FILE.spec.ideal|spec.json> (--rule ID | --check MODEL CHECK) [--root DIR] [--document PATH] [--max-states N]
 //! idealis-check impact <model> <state> [--spec SPEC.ideal|SPEC.json [--root DIR]]
 //! idealis-check upgrade <model.ideal> [--indent]
 //! idealis-check fmt [--check] <file.ideal>… | -
@@ -1376,14 +1376,14 @@ const USAGE: &str = "Usage:
   idealis-check replay-itf <model> <trace.itf.json|->
   idealis-check checker-request <model> <question> [--max-states N]
   idealis-check checker-verify <request.json> <reply.json|->
-  idealis-check spec-compile <spec.ideal>
-  idealis-check spec-index <spec.ideal> [ID] [--root DIR]
+  idealis-check spec-compile <FILE.spec.ideal>
+  idealis-check spec-index <FILE.spec.ideal> [ID] [--root DIR]
   idealis-check outline <model.ideal>   # files, specification, dictionary and wired instances of a model
-  idealis-check spec-imports <spec.ideal>
-  idealis-check spec-check <spec.ideal|spec.json> [--root DIR] [--max-states N] [--require-integration]
-  idealis-check law-check <spec.ideal|spec.json> [--law ID] [--root DIR] [--max-states N] [--require-calibration]
+  idealis-check spec-imports <FILE.spec.ideal>
+  idealis-check spec-check <FILE.spec.ideal|spec.json> [--root DIR] [--max-states N] [--require-integration]
+  idealis-check law-check <FILE.spec.ideal|spec.json> [--law ID] [--root DIR] [--max-states N] [--require-calibration]
   idealis-check text-lint <file.ideal>...
-  idealis-check traceability <spec.ideal|spec.json> (--rule ID | --check MODEL CHECK)
+  idealis-check traceability <FILE.spec.ideal|spec.json> (--rule ID | --check MODEL CHECK)
          [--root DIR] [--document PATH] [--max-states N]
   idealis-check impact <model> <state> [--spec SPEC.ideal|SPEC.json [--root DIR]]
   idealis-check upgrade <model.ideal> [--indent]   # print a model in the settled grammar: braces around models, entity for sig, data for record

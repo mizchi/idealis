@@ -39,7 +39,7 @@
 
 構成モデルは `.ideal` の `import`・`instance`・`connect` で部品と共有状態へのポート接続を指定する。部品は名前空間ごとに内部状態を持つ。同じ部品を複数回使う場合も、インスタンスごとに状態と接続を分ける。部品の型、ポートのアクセス権、共有状態の所有権を検査し、外部に公開する操作は `export behavior` で示す。[モデルの接続例](../examples/model-patterns/worker-microblog/model.project.ideal)
 
-仕様では `import { #id } from "./source.ideal"` で名前を取り込む。ルールの所属は境界コンテキストで表し、`claim` はその性質を確かめるモデルを参照する。境界間の性質は `integration` に書き、ルートの `facade` が指す構成モデルで検査する。モデル側の `belongs_to` と仕様側の所属が食い違えば、宣言位置を報告する。[仕様と検査の実例](../examples/model-patterns/worker-microblog/public.ideal) · [仕様の書式](specification.md)
+仕様では `import { #id } from "./source.ideal"` で名前を取り込む。ルールの所属は境界コンテキストで表し、`claim` はその性質を確かめるモデルを参照する。境界間の性質は `integration` に書き、ルートの `facade` が指す構成モデルで検査する。モデル側の `belongs_to` と仕様側の所属が食い違えば、宣言位置を報告する。[仕様と検査の実例](../examples/model-patterns/worker-microblog/public.spec.ideal) · [仕様の書式](specification.md)
 
 貸出部品を会員管理へ直接つなぐと `BorrowRequiresActive` が成立する。通知経由の接続では、会員を停止した直後に通知が届く前に貸し出す2手の反例が出る。同じ性質を接続ごとに調べることで、部品をまたぐ前提を確認できる。[貸出と会員管理の照合](../examples/model-patterns/library-membership/README.md#同じ業務ルールを二つの接続で検査する)
 

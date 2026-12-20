@@ -4,8 +4,8 @@ import {
   context #delivery-confirmation,
   term #delivery,
   term #timeline
-} from "./delivery.ideal"
-import { #microblog.redelivery } from "./public.ideal"
+} from "./delivery.spec.ideal"
+import { #microblog.redelivery } from "./public.spec.ideal"
 
 specification #worker-microblog {
   name = { en: "Worker Microblog", ja: "短文投稿サービス" }

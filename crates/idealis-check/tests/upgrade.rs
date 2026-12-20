@@ -217,3 +217,53 @@ const NEW_COUNTER: &str = "model Counter {
   scope Int = 0..2
 }
 ";
+
+#[test]
+fn specifications_and_models_use_separate_file_kinds() {
+    let directory = file("").parent().unwrap().to_owned();
+    let specification = std::fs::read_to_string(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../fixtures/law-examples/library/library.spec.ideal"
+    ))
+    .unwrap();
+    let run = |args: &[&str]| {
+        let output = Command::new(env!("CARGO_BIN_EXE_idealis-check"))
+            .args(args)
+            .current_dir(&directory)
+            .output()
+            .unwrap();
+        (
+            output.status.code(),
+            String::from_utf8_lossy(&output.stderr).into_owned(),
+        )
+    };
+
+    std::fs::write(directory.join("library.spec.ideal"), &specification).unwrap();
+    let (code, stderr) = run(&["spec-compile", "library.spec.ideal"]);
+    assert_eq!(code, Some(0), "{stderr}");
+
+    std::fs::write(directory.join("library.ideal"), &specification).unwrap();
+    let (code, stderr) = run(&["spec-compile", "library.ideal"]);
+    assert_ne!(code, Some(0));
+    assert!(
+        stderr.contains("a specification or vocabulary is a .spec.ideal file; rename it"),
+        "{stderr}"
+    );
+    let (code, stderr) = run(&["library.ideal"]);
+    assert_eq!(code, Some(2));
+    assert!(
+        stderr.contains("a specification is not a model: write it in a .spec.ideal file"),
+        "{stderr}"
+    );
+
+    std::fs::write(directory.join("counter.spec.ideal"), NEW_COUNTER).unwrap();
+    let (code, stderr) = run(&["counter.spec.ideal"]);
+    assert_eq!(code, Some(2));
+    assert!(
+        stderr.contains(
+            "counter.spec.ideal: a .spec.ideal file is a specification or vocabulary, \
+             not a model; spec-check reads it"
+        ),
+        "{stderr}"
+    );
+}

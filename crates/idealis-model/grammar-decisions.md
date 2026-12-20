@@ -30,7 +30,14 @@ JSON の構成も誤りにした。`.project.json`・`.rmodel.json`・`.componen
 - 公開パッケージの別名 `./patterns/models/*.model` と `browser/project.rmodel.json`・`object-store/project.rmodel.json` を削除した。既定のモデルは `model.project.ideal` にした。
 - JSON の構成と `.ideal` の構成の出力を比べていた `rewritten_compositions` の試験は、比べる相手がなくなったので削除した。JSON の構成を書いていた Rust の試験（14ファイル）は `.ideal` の構成に書き換え、同じエラーと位置を確かめた（位置は `export model` の行の分だけずれる）。
 
-残した作業: 仕様と追跡の宣言を別のファイルの種類に分けること（ユーザーの判断、2026-12-20）。`evals/experiments/` の JSON を読むスクリプトは、結果を記録した時点の入力として残す。
+仕様と語彙は `.spec.ideal` のファイルに書く（ユーザーの判断、2026-12-20）。モデルの文法には状態・操作・性質だけを残し、仕様の層はモデルを参照する別のファイルの種類にする。
+
+- 仕様の読み込み（`spec-check`・`law-check`・`traceability`・`spec-index` など）と辞書の読み込みは、`.ideal` で終わる名前のうち `.spec.ideal` でないものを「a specification or vocabulary is a .spec.ideal file; rename it」で拒否する。仕様の `import` も `.spec.ideal` だけを受け付ける。JSON と Pkl の仕様はそのまま読む。
+- モデルの読み込みは `.spec.ideal` を「a .spec.ideal file is a specification or vocabulary, not a model; spec-check reads it」で拒否する。解析器は先頭が `specification` か `vocabulary` のモデルを、`.spec.ideal` に書くよう案内して誤りにする。
+- 6つのファイルを改名した: `spec/toolchain.spec.ideal`、`fixtures/law-examples/library/library.spec.ideal`、`library-membership/dictionary.spec.ideal`、`worker-microblog/{model,delivery,public}.spec.ideal`。`worker-microblog/spec.ideal` は構成の `model.project.ideal` と組にするため `model.spec.ideal` にした。Studio は構成と同じ語幹の `.spec.ideal`（`model.project.ideal` なら `model.spec.ideal`）を探す。
+- 生成する `spec/*.json` と `dictionary.spec.json` は変わらないことを `spec_check -- --write` で確かめた。
+
+残した作業: 構成の `specification =` と `dictionary =` を廃止し、仕様からモデルへの一方向の参照にすること。モデルの中の `term … for`・`belongs_to`・`rule` を仕様側へ移すこと。`evals/experiments/` の JSON を読むスクリプトは、結果を記録した時点の入力として残す。
 
 ## モデル間の refinement（#323）
 
@@ -843,7 +850,7 @@ Pkl で用語の説明は書ける。処理系の入出力を説明文だけに�
 
 汎用の関係を増やす案と比べ、試作は入力・出力・比較先に絞る。入力は言語か成果物、出力は成果物、比較先は同じ種類のツールとする。辞書から従来の仕様 JSON の用語を生成し、既存の ID と日英の定義を引き継ぐ。処理系を実行するモデルは既存の検査経路で扱う。
 
-**検証。** 未宣言の ID、種類違い、同じ参照の重複を拒否する。TLA+ 処理系の辞書で `safety-program` を逆引きし、生成側が `rtla-compiler`、利用側が `rtlc` になることを確認する。[辞書の回帰試験](../idealis-spec/tests/vocabulary.rs) · [処理系の辞書](../../spec/toolchain.ideal)
+**検証。** 未宣言の ID、種類違い、同じ参照の重複を拒否する。TLA+ 処理系の辞書で `safety-program` を逆引きし、生成側が `rtla-compiler`、利用側が `rtlc` になることを確認する。[辞書の回帰試験](../idealis-spec/tests/vocabulary.rs) · [処理系の辞書](../../spec/toolchain.spec.ideal)
 
 **モデルへの接続。** 用語辞書の `kind` に個体型・状態・固定関係・操作・性質を加え、マニフェストの `dictionary` から辞書ソースを直接読めるようにする。JSON 辞書と同じ束縛検査を通す。貸出の辞書は一つの `.ideal` を正本にし、形式モデルはソースを、Pkl は生成した仕様 JSON を参照する。
 
@@ -3050,7 +3057,7 @@ TLA+ の `[f EXCEPT ![k] = S]` は、集合値の関数のキー1つの行を置
 
 ## ドメイン仕様をモデルと実装につなぐ
 
-用語、ルール、境界コンテキスト、実装とテストの参照は `specification` に書く。合成プロジェクトは `specification` のパスから用語と境界を解決する。モデルの `term #id for Declaration` が用語と宣言を結び、ルールの `claim` が性質と期待判定を指す。Studio の「設計」では、境界コンテキストから用語、状態と操作、検査、実装・テストをたどれる。実装とモデルの照合では観測を ITF から再生する。[仕様の書き方](../../docs/specification.md) · [microblog の実例](../../examples/model-patterns/worker-microblog/spec.ideal)
+用語、ルール、境界コンテキスト、実装とテストの参照は `specification` に書く。合成プロジェクトは `specification` のパスから用語と境界を解決する。モデルの `term #id for Declaration` が用語と宣言を結び、ルールの `claim` が性質と期待判定を指す。Studio の「設計」では、境界コンテキストから用語、状態と操作、検査、実装・テストをたどれる。実装とモデルの照合では観測を ITF から再生する。[仕様の書き方](../../docs/specification.md) · [microblog の実例](../../examples/model-patterns/worker-microblog/model.spec.ideal)
 
 プロジェクトが境界を JSON で直接宣言する場合は `domains[].contexts` に構成要素を割り当てる。`domains[].models` は同名の境界コンテキスト一つとして読む。コンポーネントの状態所有権と境界間のデータの流れはポート接続で決まる。
 

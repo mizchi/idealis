@@ -7,9 +7,9 @@ fn split_spec_indexes_links_and_a_broken_boundary_interaction_fails() {
     fs::create_dir_all(root.join("spec")).unwrap();
     let write = |name: &str, text: &str| fs::write(root.join(name), text).unwrap();
     write(
-        "spec.ideal",
+        "main.spec.ideal",
         r#"
-import { #sending, #receiving, grounding #transfer.integration-test } from "./spec/delivery.ideal"
+import { #sending, #receiving, grounding #transfer.integration-test } from "./spec/delivery.spec.ideal"
 specification #transfer {
   name = "Transfer"
   model = "flow.project.ideal"
@@ -19,7 +19,7 @@ specification #transfer {
 "#,
     );
     let delivery_spec = r#"
-import { #transfer.token } from "./terms.ideal"
+import { #transfer.token } from "./terms.spec.ideal"
 specification #transfer.delivery {
   name = "Delivery"
   model = "receiver-model.ideal"
@@ -57,7 +57,7 @@ specification #transfer.delivery {
 }
 "#;
     write(
-        "spec/terms.ideal",
+        "spec/terms.spec.ideal",
         r#"
 specification #transfer.terms {
   name = "Transfer vocabulary"
@@ -88,11 +88,11 @@ specification #transfer.terms {
         "receiver-model.ideal",
         "model Receiver {\n  enum Token = Item\n  var delivered: set Token\n  init { no delivered }\n  behavior deliver() { update { delivered = Token } }\n  reachable CanReceive { some delivered }\n}\n",
     );
-    write("spec/delivery.ideal", delivery_spec);
+    write("spec/delivery.spec.ideal", delivery_spec);
     write(
         "flow.project.ideal",
         "import \"./flow.ideal\"\nimport { Sender } from \"./send.ideal\"\n\
-         import { Receiver } from \"./receive.ideal\"\nspecification = \"spec.ideal\"\n\
+         import { Receiver } from \"./receive.ideal\"\nspecification = \"main.spec.ideal\"\n\
          instance sender = Sender\ninstance receiver = Receiver\n\
          connect sender.sent <- sent\nconnect receiver.sent <- sent\n\
          connect receiver.delivered <- delivered\n",
@@ -114,7 +114,7 @@ specification #transfer.terms {
             .output()
             .unwrap()
     };
-    let compile = run(&["spec-compile", "spec.ideal"]);
+    let compile = run(&["spec-compile", "main.spec.ideal"]);
     assert!(
         compile.status.success(),
         "{}",
@@ -128,19 +128,23 @@ specification #transfer.terms {
     assert_eq!(groundings.len(), 1);
     assert_eq!(groundings[0]["id"], "transfer.integration-test");
     assert_eq!(groundings[0]["implementation"]["symbol"], "deliver_item");
-    let grounding_index = run(&["spec-index", "spec.ideal", "#transfer.integration-test"]);
+    let grounding_index = run(&[
+        "spec-index",
+        "main.spec.ideal",
+        "#transfer.integration-test",
+    ]);
     assert!(grounding_index.status.success());
     let grounding_index: Value = serde_json::from_slice(&grounding_index.stdout).unwrap();
     assert_eq!(grounding_index["symbols"][0]["kind"], "grounding");
     assert_eq!(
         grounding_index["symbols"][0]["definitions"][0]["file"],
-        "spec/delivery.ideal"
+        "spec/delivery.spec.ideal"
     );
     assert_eq!(
         grounding_index["symbols"][0]["references"][0]["file"],
-        "spec.ideal"
+        "main.spec.ideal"
     );
-    let indexed = run(&["spec-index", "spec.ideal", "#transfer.token"]);
+    let indexed = run(&["spec-index", "main.spec.ideal", "#transfer.token"]);
     assert!(
         indexed.status.success(),
         "{}",
@@ -152,7 +156,7 @@ specification #transfer.terms {
             .as_array()
             .unwrap()
             .iter()
-            .any(|site| site["file"] == "spec/delivery.ideal")
+            .any(|site| site["file"] == "spec/delivery.spec.ideal")
     );
     assert!(
         index["symbols"][0]["references"]
@@ -168,13 +172,13 @@ specification #transfer.terms {
             .as_array()
             .unwrap()
             .iter()
-            .any(|site| site["file"] == "spec/terms.ideal")
+            .any(|site| site["file"] == "spec/terms.spec.ideal")
     );
-    let model_index = run(&["spec-index", "spec.ideal", "#Flow"]);
+    let model_index = run(&["spec-index", "main.spec.ideal", "#Flow"]);
     let model_index: Value = serde_json::from_slice(&model_index.stdout).unwrap();
     assert_eq!(model_index["symbols"][0]["definitions"][0]["line"], 3);
 
-    let rule = run(&["spec-index", "spec.ideal", "#transfer.after-send"]);
+    let rule = run(&["spec-index", "main.spec.ideal", "#transfer.after-send"]);
     assert!(rule.status.success());
     let rule: Value = serde_json::from_slice(&rule.stdout).unwrap();
     assert!(
@@ -185,7 +189,7 @@ specification #transfer.terms {
             .any(|link| link["kind"] == "check"
                 && link["id"] == "flow.project.ideal::DeliveryAfterSend")
     );
-    let property = run(&["spec-index", "spec.ideal", "#DeliveryAfterSend"]);
+    let property = run(&["spec-index", "main.spec.ideal", "#DeliveryAfterSend"]);
     assert!(property.status.success());
     let property: Value = serde_json::from_slice(&property.stdout).unwrap();
     assert!(
@@ -215,7 +219,7 @@ specification #transfer.terms {
             .iter()
             .any(|link| link["kind"] == "test" && link["id"] == "runtime.test.ts::replay")
     );
-    let checked = run(&["spec-check", "spec.ideal", "--require-integration"]);
+    let checked = run(&["spec-check", "main.spec.ideal", "--require-integration"]);
     assert!(
         checked.status.success(),
         "{}",
@@ -248,7 +252,7 @@ specification #transfer.terms {
         "receive.ideal",
         &receive.replace("guard { some sent } ", ""),
     );
-    let broken = run(&["spec-check", "spec.ideal", "--require-integration"]);
+    let broken = run(&["spec-check", "main.spec.ideal", "--require-integration"]);
     assert_eq!(
         broken.status.code(),
         Some(1),
@@ -264,10 +268,10 @@ specification #transfer.terms {
     assert_eq!(report["rules"][0]["claims"][0]["status"], "matched");
     assert_eq!(report["rules"][0]["claims"][1]["status"], "matched");
 
-    let entry = fs::read_to_string(root.join("spec.ideal")).unwrap();
+    let entry = fs::read_to_string(root.join("main.spec.ideal")).unwrap();
     let (body, _) = entry.trim_end().rsplit_once('}').unwrap();
     write(
-        "spec.ideal",
+        "main.spec.ideal",
         &format!(
             r#"{body}
   rule #transfer.leak {{
@@ -279,35 +283,35 @@ specification #transfer.terms {
 "#
         ),
     );
-    let transitive = run(&["spec-compile", "spec.ideal"]);
+    let transitive = run(&["spec-compile", "main.spec.ideal"]);
     assert!(!transitive.status.success());
-    assert!(String::from_utf8_lossy(&transitive.stderr).starts_with("spec.ideal:"));
+    assert!(String::from_utf8_lossy(&transitive.stderr).starts_with("main.spec.ideal:"));
     assert!(
         String::from_utf8_lossy(&transitive.stderr).contains("term transfer.token is not in scope")
     );
-    write("spec.ideal", &entry);
+    write("main.spec.ideal", &entry);
 
     write(
-        "spec/delivery.ideal",
+        "spec/delivery.spec.ideal",
         &delivery_spec.replace(
             "terms = [#transfer.token]",
             "terms = [#transfer.token, #transfer.unused]",
         ),
     );
-    let missing_import = run(&["spec-compile", "spec.ideal"]);
+    let missing_import = run(&["spec-compile", "main.spec.ideal"]);
     assert!(!missing_import.status.success());
     assert!(
         String::from_utf8_lossy(&missing_import.stderr)
             .contains("term transfer.unused is not in scope")
     );
     write(
-        "spec/delivery.ideal",
+        "spec/delivery.spec.ideal",
         &delivery_spec.replace(
             "import { #transfer.token }",
             "import { #transfer.not-found }",
         ),
     );
-    let invalid_import = run(&["spec-compile", "spec.ideal"]);
+    let invalid_import = run(&["spec-compile", "main.spec.ideal"]);
     assert!(!invalid_import.status.success());
     assert!(
         String::from_utf8_lossy(&invalid_import.stderr)
@@ -315,10 +319,10 @@ specification #transfer.terms {
     );
 
     write(
-        "spec/delivery.ideal",
-        &format!("import {{ #transfer }} from \"../spec.ideal\"\n{delivery_spec}"),
+        "spec/delivery.spec.ideal",
+        &format!("import {{ #transfer }} from \"../main.spec.ideal\"\n{delivery_spec}"),
     );
-    let cycle = run(&["spec-compile", "spec.ideal"]);
+    let cycle = run(&["spec-compile", "main.spec.ideal"]);
     assert!(!cycle.status.success());
     assert!(String::from_utf8_lossy(&cycle.stderr).contains("import cycle"));
     fs::remove_dir_all(root).unwrap();

@@ -33,6 +33,7 @@ impl Dictionary {
             .extension()
             .is_some_and(|extension| extension == "ideal")
         {
+            idealis_spec::require_specification_file(path)?;
             let vocabulary = idealis_model::parse_vocabulary(&text).map_err(|diagnostic| {
                 let location = diagnostic.offset.map_or_else(
                     || path.display().to_string(),

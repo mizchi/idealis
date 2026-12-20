@@ -69,11 +69,13 @@ test(
     await initialLanguage.selectOption("ja");
 
     await page.getByRole("button", { name: "設計", exact: true }).click();
-    await page.getByRole("button", { name: "spec.ideal", exact: true }).click();
+    await page
+      .getByRole("button", { name: "model.spec.ideal", exact: true })
+      .click();
     await expect(
       page
         .getByRole("main")
-        .getByRole("heading", { name: "spec.ideal", exact: true }),
+        .getByRole("heading", { name: "model.spec.ideal", exact: true }),
     ).toBeVisible();
     await page.getByRole("button", { name: "設計", exact: true }).click();
     const context = page.getByRole("region", {
@@ -389,7 +391,7 @@ test(
       queue.getByText("Gerencia entregas.", { exact: true }),
     ).toBeVisible();
     await expect(queue.getByText("en 訳なし", { exact: true })).toHaveCount(0);
-    const specFile = join(root, example, "delivery.ideal");
+    const specFile = join(root, example, "delivery.spec.ideal");
     const specSource = await readFile(specFile, "utf8");
     await writeFile(
       specFile,
@@ -401,7 +403,7 @@ test(
     await expect(
       page
         .locator("#diagnostics")
-        .getByText(/delivery\.ideal:.*wrap it at 140/),
+        .getByText(/delivery\.spec\.ideal:.*wrap it at 140/),
     ).toBeVisible();
     await expect(page.getByText("入力エラー", { exact: true })).toHaveCount(0);
     assert.deepEqual(errors, []);

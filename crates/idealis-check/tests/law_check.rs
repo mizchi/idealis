@@ -67,7 +67,7 @@ fn workspace(name: &str, loan_examples: &str) -> PathBuf {
     let root = std::env::temp_dir().join(format!("law-check-{name}-{}", std::process::id()));
     std::fs::create_dir_all(&root).unwrap();
     std::fs::write(root.join("library.ideal"), MODEL).unwrap();
-    std::fs::write(root.join("spec.ideal"), spec(loan_examples)).unwrap();
+    std::fs::write(root.join("main.spec.ideal"), spec(loan_examples)).unwrap();
     root
 }
 
@@ -87,7 +87,7 @@ const MATCHING: &str = r#"rejects "unrecorded" { state { borrower = Copy0 -> Aki
 #[test]
 fn law_check_reports_only_laws_with_examples_and_derived_limits() {
     let root = workspace("matched", MATCHING);
-    let report = run(&root, &["law-check", "spec.ideal"], 0);
+    let report = run(&root, &["law-check", "main.spec.ideal"], 0);
     let rules = report["rules"].as_array().unwrap();
     assert_eq!(rules.len(), 2, "plain rules are not laws");
     let law = &rules[0]["law"];
@@ -102,7 +102,12 @@ fn law_check_reports_only_laws_with_examples_and_derived_limits() {
 
     let one = run(
         &root,
-        &["law-check", "spec.ideal", "--law", "RETURN-KEEPS-RECORD"],
+        &[
+            "law-check",
+            "main.spec.ideal",
+            "--law",
+            "RETURN-KEEPS-RECORD",
+        ],
         0,
     );
     assert_eq!(one["rules"].as_array().unwrap().len(), 1);
@@ -116,13 +121,13 @@ fn a_wrong_law_example_fails_the_law_and_the_specification() {
         "wrong",
         r#"rejects "ren" { state { borrower = Copy0 -> Ren, everBorrowed = Copy0 } }"#,
     );
-    let report = run(&root, &["law-check", "spec.ideal"], 1);
+    let report = run(&root, &["law-check", "main.spec.ideal"], 1);
     assert_eq!(
         report["rules"][0]["law"]["examples"]["examples"][0]["result"],
         "mismatch"
     );
     assert_eq!(report["rules"][0]["status"], "mismatch");
-    let checked = run(&root, &["spec-check", "spec.ideal"], 1);
+    let checked = run(&root, &["spec-check", "main.spec.ideal"], 1);
     assert_eq!(checked["rules"][0]["law"]["examples"]["status"], "mismatch");
 }
 
@@ -132,7 +137,7 @@ fn an_invalid_example_is_invalid_not_matched() {
         "invalid",
         r#"rejects "nobody" { state { borrower = Copy0 -> Nobody, everBorrowed = none } }"#,
     );
-    let report = run(&root, &["law-check", "spec.ideal"], 2);
+    let report = run(&root, &["law-check", "main.spec.ideal"], 2);
     assert_eq!(report["rules"][0]["status"], "invalid");
 }
 
@@ -142,14 +147,14 @@ fn calibration_is_required_only_on_request() {
         "uncalibrated",
         r#"admits "recorded" { state { borrower = Copy0 -> Aki, everBorrowed = Copy0 } }"#,
     );
-    let report = run(&root, &["law-check", "spec.ideal"], 0);
+    let report = run(&root, &["law-check", "main.spec.ideal"], 0);
     assert_eq!(
         report["rules"][0]["law"]["examples"]["status"],
         "uncalibrated"
     );
     let required = run(
         &root,
-        &["law-check", "spec.ideal", "--require-calibration"],
+        &["law-check", "main.spec.ideal", "--require-calibration"],
         3,
     );
     assert_eq!(required["rules"][0]["status"], "unknown");
@@ -167,7 +172,7 @@ fn derived_limits_show_the_claim_s_own_fairness_and_checker() {
     );
     std::fs::write(root.join("library.ideal"), model).unwrap();
     std::fs::write(
-        root.join("spec.ideal"),
+        root.join("main.spec.ideal"),
         r#"
 specification "library" {
   name = "Library"
@@ -188,7 +193,7 @@ specification "library" {
 "#,
     )
     .unwrap();
-    let report = run(&root, &["law-check", "spec.ideal"], 0);
+    let report = run(&root, &["law-check", "main.spec.ideal"], 0);
     let limits = &report["rules"][0]["law"]["derivedLimits"];
     assert_eq!(limits["verdict"], "holds");
     assert_eq!(limits["fairness"], serde_json::json!(["weak giveBack(*)"]));

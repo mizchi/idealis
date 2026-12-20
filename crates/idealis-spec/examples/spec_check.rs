@@ -17,9 +17,9 @@ const DESIGN_MARKDOWN: &str = "spec/rmodel-design.md";
 const DESIGN_MANIFEST: &str = "spec/rmodel-design-documents.json";
 
 const VOCABULARIES: &[(&str, &str)] = &[
-    ("spec/toolchain.ideal", "spec/toolchain.json"),
+    ("spec/toolchain.spec.ideal", "spec/toolchain.json"),
     (
-        "examples/model-patterns/library-membership/dictionary.ideal",
+        "examples/model-patterns/library-membership/dictionary.spec.ideal",
         "examples/model-patterns/library-membership/dictionary.spec.json",
     ),
 ];

@@ -11,8 +11,8 @@ can be replayed against the Rust and TypeScript drivers using
 
 ### Bind model declarations to a domain dictionary
 
-A project manifest may declare `"dictionary": "dictionary.ideal"`, relative to
-the manifest. The source uses a `vocabulary` block with named `term` entries.
+A composition may declare `dictionary = "dictionary.spec.ideal"`, relative to
+the composition. The `.spec.ideal` file uses a `vocabulary` block with named `term` entries.
 The JSON dictionary format is also accepted, with an `id` and a `terms` array.
 Each JSON term has an `id`, a `kind`, and `name` and `definition` maps keyed by language. Use
 `term "active-member" for activeMembers` in a source fragment to bind a term to

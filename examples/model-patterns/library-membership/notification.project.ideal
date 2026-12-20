@@ -5,7 +5,7 @@ import "./delivery.ideal"
 import { Membership } from "./membership.component.ideal"
 import { Library } from "./library.component.ideal"
 
-dictionary = "dictionary.ideal"
+dictionary = "dictionary.spec.ideal"
 
 instance membership = Membership
 instance library = Library

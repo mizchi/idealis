@@ -88,7 +88,7 @@ test("microblog routes avoid the former feedback detours", async () => {
   } = JSON.parse(
     execFileSync(
       "crates/idealis-check/target/debug/idealis-check",
-      ["spec-compile", root + "/spec.ideal"],
+      ["spec-compile", root + "/model.spec.ideal"],
       { encoding: "utf8" },
     ),
   );

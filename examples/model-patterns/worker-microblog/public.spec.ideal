@@ -1,4 +1,4 @@
-import { context #delivery-confirmation, term #delivery, term #timeline } from "./delivery.ideal"
+import { context #delivery-confirmation, term #delivery, term #timeline } from "./delivery.spec.ideal"
 
 specification #microblog.public {
   name = { en: "Public delivery behaviour", ja: "配信の全体動作" }

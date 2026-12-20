@@ -1,12 +1,12 @@
 # ドメイン仕様と検証
 
-用語、境界コンテキスト、自然言語の規則、実装とテストへの参照は `.ideal` の `specification` に置きます。状態、操作、初期条件、検査式はモデルに書きます。短文投稿サービスを例に、参照の解決から結合検査までたどります。 [microblog の仕様](../examples/model-patterns/worker-microblog/spec.ideal)
+用語、境界コンテキスト、自然言語の規則、実装とテストへの参照は `.ideal` の `specification` に置きます。状態、操作、初期条件、検査式はモデルに書きます。短文投稿サービスを例に、参照の解決から結合検査までたどります。 [microblog の仕様](../examples/model-patterns/worker-microblog/model.spec.ideal)
 
 ## 用語と境界を宣言する
 
 `model.project.ideal` の `specification` にルートの仕様ファイルを指定します。仕様の先頭にある `model` は、そのファイルに書いた `claim` と `grounding` の既定の参照先です。仕様に書くモデルや実装のパスはリポジトリのルートからの相対パスです。
 
-`domain` の中に `context` を置き、`models` で構成モデルの名前空間を割り当てます。コンテキストの中には `term`、`rule`、`grounding` を書けます。モデル側の `belongs_to` は期待する所属を、`term #id for NAME` は用語とモデル宣言の対応を表します。仕様側で所属を移動または削除すると、モデル側の宣言行に診断が出ます。 [境界の定義](../examples/model-patterns/worker-microblog/delivery.ideal) · [所属を宣言するモデル](../examples/model-patterns/worker-microblog/consumer.ideal)
+`domain` の中に `context` を置き、`models` で構成モデルの名前空間を割り当てます。コンテキストの中には `term`、`rule`、`grounding` を書けます。モデル側の `belongs_to` は期待する所属を、`term #id for NAME` は用語とモデル宣言の対応を表します。仕様側で所属を移動または削除すると、モデル側の宣言行に診断が出ます。 [境界の定義](../examples/model-patterns/worker-microblog/delivery.spec.ideal) · [所属を宣言するモデル](../examples/model-patterns/worker-microblog/consumer.ideal)
 
 プロジェクトで直接境界を指定する場合は `domains[].contexts` に割り当てます。`domains[].models` は同名の境界コンテキスト一つとして読まれます。
 
@@ -42,13 +42,13 @@ rule #microblog.ack-after-write {
 }
 ```
 
-境界をまたぐ性質は、ルートの `facade` が指す構成モデルを `integration` で検査します。公開操作は部品の `export behavior` で示します。結合検査には、異なる境界の読み取りポートと書き込みポートが参照する共有状態が必要です。microblog では、再配信で行が増えないことを `holds`、再配信後に ACK できることを `reachable` で確認しています。 [公開側の規則](../examples/model-patterns/worker-microblog/public.ideal) · [構成プロジェクト](../examples/model-patterns/worker-microblog/model.project.ideal)
+境界をまたぐ性質は、ルートの `facade` が指す構成モデルを `integration` で検査します。公開操作は部品の `export behavior` で示します。結合検査には、異なる境界の読み取りポートと書き込みポートが参照する共有状態が必要です。microblog では、再配信で行が増えないことを `holds`、再配信後に ACK できることを `reachable` で確認しています。 [公開側の規則](../examples/model-patterns/worker-microblog/public.spec.ideal) · [構成プロジェクト](../examples/model-patterns/worker-microblog/model.project.ideal)
 
 `grounding #id` の `implementation` と `test` は、それぞれのファイルとシンボルを指します。Studio で参照をたどり、実装の振る舞いはリンクしたテストで照合します。 [microblog の実装照合](../examples/model-patterns/worker-microblog/README.md)
 
 ## 規則の範囲を例で確かめる
 
-`law` は、claim を持つ規則に「出典」「前提」「扱わない範囲」と、claim が拒否すべき例・受理すべき例を持たせます。文と式が同じ範囲を述べているかは、式を読むより、具体的な状態が規則に反するかを判定するほうが確かめやすいからです。 [microblog の law](../examples/model-patterns/worker-microblog/spec.ideal)
+`law` は、claim を持つ規則に「出典」「前提」「扱わない範囲」と、claim が拒否すべき例・受理すべき例を持たせます。文と式が同じ範囲を述べているかは、式を読むより、具体的な状態が規則に反するかを判定するほうが確かめやすいからです。 [microblog の law](../examples/model-patterns/worker-microblog/model.spec.ideal)
 
 ```ideal
 law #MICROBLOG-ACK-AFTER-WRITE {

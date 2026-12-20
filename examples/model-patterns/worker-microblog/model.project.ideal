@@ -8,7 +8,7 @@ import { Queue } from "./queue.component.ideal"
 import { Timeline } from "./timeline.component.ideal"
 import { Consumer } from "./consumer.component.ideal"
 
-specification = "spec.ideal"
+specification = "model.spec.ideal"
 localization {
   required = [en, ja]
   fallback = [en, ja]

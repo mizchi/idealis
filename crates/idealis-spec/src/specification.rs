@@ -194,6 +194,7 @@ struct Loader {
 
 impl Loader {
     fn read(&mut self, path: &Path) -> Result<usize, String> {
+        require_specification_file(path)?;
         let canonical = path
             .canonicalize()
             .map_err(|error| format!("{}: {error}", path.display()))?;
@@ -252,9 +253,9 @@ impl Loader {
         self.loading.push(canonical.clone());
         for import in imports {
             let import = Path::new(&import);
-            if import.is_absolute() || import.extension().is_none_or(|ext| ext != "ideal") {
+            if import.is_absolute() || !is_specification_file(import) {
                 return Err(format!(
-                    "{}: expected a relative .ideal import, got {}",
+                    "{}: expected a relative .spec.ideal import, got {}",
                     path.display(),
                     import.display()
                 ));
@@ -558,7 +559,27 @@ fn index_module(
     Ok(())
 }
 
-/// Read native `.ideal` source or legacy specification JSON.
+/// A specification or vocabulary file: `NAME.spec.ideal` (#326). Models
+/// are the other `.ideal` files, so the file name says which grammar it is.
+pub fn is_specification_file(path: &Path) -> bool {
+    path.file_name()
+        .and_then(|name| name.to_str())
+        .is_some_and(|name| name.ends_with(".spec.ideal"))
+}
+
+/// The error for a specification read from a model file name, or a model
+/// read as a specification.
+pub fn require_specification_file(path: &Path) -> Result<(), String> {
+    if is_specification_file(path) {
+        return Ok(());
+    }
+    Err(format!(
+        "{}: a specification or vocabulary is a .spec.ideal file; rename it",
+        path.display()
+    ))
+}
+
+/// Read native `.spec.ideal` source or legacy specification JSON.
 pub fn read_spec(path: &Path) -> Result<Spec, String> {
     read_spec_at(path, Path::new(""))
 }
@@ -570,6 +591,7 @@ pub fn read_spec_at(path: &Path, root: &Path) -> Result<Spec, String> {
         .extension()
         .is_some_and(|extension| extension == "ideal")
     {
+        require_specification_file(path)?;
         let document = load_specification_at(path, root)?.document;
         from_json(&document.to_string()).map_err(message)
     } else {

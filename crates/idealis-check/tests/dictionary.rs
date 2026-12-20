@@ -59,11 +59,11 @@ fn a_project_resolves_dictionary_terms_and_rejects_stale_bindings() {
     let native = directory.join("native.project.ideal");
     fs::write(
         &native,
-        "import \"./loan.ideal\"\ndictionary = \"dictionary.ideal\"\n",
+        "import \"./loan.ideal\"\ndictionary = \"dictionary.spec.ideal\"\n",
     )
     .unwrap();
     fs::write(
-        directory.join("dictionary.ideal"),
+        directory.join("dictionary.spec.ideal"),
         r#"vocabulary "lending" {
   name = "Lending"
   term "active-member" {

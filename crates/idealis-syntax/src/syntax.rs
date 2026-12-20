@@ -2047,6 +2047,12 @@ impl Parser {
     }
 
     fn model(&mut self) -> Result<Model, Error> {
+        if matches!(self.peek(), "specification" | "vocabulary") {
+            return Err(Error::syntax(format!(
+                "a {} is not a model: write it in a .spec.ideal file",
+                self.peek()
+            )));
+        }
         self.expect("model")?;
         self.locations.model_offset = self.offsets[self.position - 1];
         let mut model = Model {

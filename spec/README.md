@@ -30,7 +30,7 @@ model=examples/model-patterns/payment-data/payment-refined.ideal
 
 | 読みたいこと                                         | 最初に開くファイル                                                                                                                         |
 | ---------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------ |
-| TLA+ のソースをどの crate が読み、何を渡すか         | [処理系の辞書](toolchain.ideal)。`input`、`output`、`code` をたどる。                                                                      |
+| TLA+ のソースをどの crate が読み、何を渡すか         | [処理系の辞書](toolchain.spec.ideal)。`input`、`output`、`code` をたどる。                                                                 |
 | Idealis が「完全」「有界」「未確定」をどう区別するか | [Idealis の用語と規則](idealis.pkl)。規則が参照する検査は `claims` にある。                                                                |
 | 用語・境界・規則をモデルと実装につなぐ               | [ドメイン仕様と検証](../docs/specification.md)。名前付き import、結合検査、参照の逆引きをたどる。                                          |
 | 一つのモデルを Alloy/SAT と TLA+ でどう検査するか    | [複数の手法で検査する設計](../crates/idealis-model/design.md#一つのドメインモデルを複数の手法で検査する)。共通仕様と検査計画の役割を示す。 |

@@ -154,6 +154,12 @@ fn reject_old_extension(path: &Path) -> Result<(), String> {
             path.display()
         ));
     }
+    if idealis_spec::is_specification_file(path) {
+        return Err(format!(
+            "{}: a .spec.ideal file is a specification or vocabulary, not a model; spec-check reads it",
+            path.display()
+        ));
+    }
     Ok(())
 }
 

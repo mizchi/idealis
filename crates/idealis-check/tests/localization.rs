@@ -21,7 +21,7 @@ fn projects_choose_required_translations_without_fabricating_them() {
     )
     .unwrap();
     fs::write(
-        dir.join("spec.ideal"),
+        dir.join("main.spec.ideal"),
         r#"
 specification "loan" {
   name = { ja: "貸出" }
@@ -44,7 +44,7 @@ specification "loan" {
         fs::write(
             &manifest,
             format!(
-                "import \"./model.ideal\"\nspecification = \"spec.ideal\"\n\
+                "import \"./model.ideal\"\nspecification = \"main.spec.ideal\"\n\
                  localization {{\n  required = [{required}]\n  fallback = [\"pt-BR\", ja]\n}}\n"
             ),
         )
@@ -98,7 +98,7 @@ specification "loan" {
     .unwrap();
     let manifest_with_names = |name: &str| {
         fs::write(
-            dir.join("spec.ideal"),
+            dir.join("main.spec.ideal"),
             format!(
                 "specification \"loan\" {{\n  name = {{ \"pt-BR\": \"Empréstimo\" }}\n  \
                  model = \"model.project.ideal\"\n  domain \"lending\" {{\n    name = {name}\n    \
@@ -110,7 +110,7 @@ specification "loan" {
         fs::write(
             &manifest,
             "import \"./model.ideal\"\nimport { Worker } from \"./component.ideal\"\n\
-             instance worker = Worker\nspecification = \"spec.ideal\"\n\
+             instance worker = Worker\nspecification = \"main.spec.ideal\"\n\
              localization {\n  required = [\"pt-BR\"]\n}\n",
         )
         .unwrap();

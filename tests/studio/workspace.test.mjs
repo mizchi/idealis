@@ -7,7 +7,7 @@ import { createWorkspace } from "../../tools/idealis-studio/workspace.mjs";
 
 const example = "examples/model-patterns/worker-microblog";
 const model = join(example, "model.project.ideal");
-const spec = join(example, "spec.ideal");
+const spec = join(example, "model.spec.ideal");
 const checker = resolve("crates/idealis-check/target/debug/idealis-check");
 
 test("Studio links rules to checks and previews saved edits against the startup snapshot", async (t) => {
@@ -146,7 +146,7 @@ test("Studio previews domain membership changes and reports invalid assignments"
   );
   assert.equal(
     start.current.contextMemberships.relay.source,
-    join(example, "delivery.ideal"),
+    join(example, "delivery.spec.ideal"),
   );
   assert.ok(
     start.current.graph.width > start.current.graph.height,
@@ -183,7 +183,7 @@ test("Studio previews domain membership changes and reports invalid assignments"
 
   const path = join(root, spec);
   const before = await readFile(path, "utf8");
-  const deliveryPath = join(root, example, "delivery.ideal");
+  const deliveryPath = join(root, example, "delivery.spec.ideal");
   const deliverySource = await readFile(deliveryPath, "utf8");
   const withoutRelay = deliverySource.replace(
     "models = [#relay, #queue]",
@@ -253,7 +253,7 @@ test("the design view traces a bounded context and detects a changed implementat
   await cp(runtime, join(root, runtime));
   const workspace = await createWorkspace({ root, model, spec, checker });
   const { current } = await workspace.refresh();
-  const publicFile = join(example, "public.ideal");
+  const publicFile = join(example, "public.spec.ideal");
   assert.equal(current.ruleSources["microblog.redelivery"].file, publicFile);
   const publicRule = current.rules.find(
     ({ id }) => id === "microblog.redelivery",
