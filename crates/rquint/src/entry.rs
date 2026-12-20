@@ -116,6 +116,15 @@ struct ImportEdge<'ir> {
     source: Id,
 }
 
+impl ImportEdge<'_> {
+    fn shares_namespace(self, other: Self) -> bool {
+        use ImportMode::{Named, Wildcard};
+        let (a, b) = (self.declaration.mode, other.declaration.mode);
+        self.source == other.source
+            && (a == b || matches!((a, b), (Named(_), Wildcard) | (Wildcard, Named(_))))
+    }
+}
+
 #[derive(Clone, Copy)]
 struct Visible<'ir> {
     id: Id,
@@ -169,6 +178,7 @@ struct Linker<'ir> {
     namespaces: Vec<Namespace>,
     qualified_namespaces: BTreeMap<(usize, &'ir str, Id), usize>,
     wildcard_namespaces: BTreeMap<(usize, Id), usize>,
+    named_namespaces: BTreeSet<usize>,
     next_wildcard_scope: usize,
     scheduled: BTreeMap<Binding, usize>,
     nodes: Vec<Node<'ir>>,
@@ -228,6 +238,7 @@ impl<'ir> Linker<'ir> {
                 namespaces: vec![Namespace::new(main_id, String::new(), 0)],
                 qualified_namespaces: BTreeMap::new(),
                 wildcard_namespaces: BTreeMap::new(),
+                named_namespaces: BTreeSet::new(),
                 next_wildcard_scope: 0,
                 scheduled: BTreeMap::new(),
                 nodes: Vec::new(),
@@ -421,10 +432,9 @@ impl<'ir> Linker<'ir> {
             let mut publish = |spelling: String, id: Id| -> Result<()> {
                 if let Some(previous) = visible.get(&spelling)
                     && (previous.id != id
-                        || !previous.import.is_some_and(|prior| {
-                            prior.source == edge.source
-                                && prior.declaration.mode == edge.declaration.mode
-                        }))
+                        || !previous
+                            .import
+                            .is_some_and(|prior| prior.shares_namespace(edge)))
                 {
                     return unsupported(format!("ambiguous Quint binding for {spelling}"));
                 }
@@ -524,6 +534,9 @@ impl<'ir> Linker<'ir> {
                 (format!("{}{alias}::", scope.prefix), child)
             }
             ImportMode::Wildcard | ImportMode::Named(_) => {
+                if matches!(import.mode, ImportMode::Named(_)) {
+                    self.named_namespaces.insert(child);
+                }
                 self.wildcard_namespaces
                     .insert((scope.qualification, module), child);
                 (scope.prefix.clone(), scope.qualification)
@@ -589,6 +602,18 @@ impl<'ir> Linker<'ir> {
             return unsupported(format!("entry binding {name} uses a reserved name"));
         }
         let index = self.nodes.len();
+        let (name, lowered) = if self.named_namespaces.contains(&binding.namespace)
+            && matches!(declaration.kind, DeclarationKind::Def(_))
+            && self
+                .visible(namespace.qualification, declaration.name)
+                .is_none_or(|visible| visible.id != binding.id)
+        {
+            let private = format!("q::named{index}");
+            let lowered = identifier(&private);
+            (private, lowered)
+        } else {
+            (name, lowered)
+        };
         if traversal == Traversal::Emit {
             if let Some(&other) = self.lowered.get(&lowered) {
                 return unsupported(format!(

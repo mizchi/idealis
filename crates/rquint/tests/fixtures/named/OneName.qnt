@@ -6,10 +6,10 @@ module Math {
 }
 module OneName {
   import Math.advance
-  pure def unused(n: int): int = n
+  pure def limit(n: int): int = n
   var x: int
   action init = x' = 0
   action step = x' = advance(x)
-  val safe = unused(x) < 3
+  val safe = limit(3) > x
   val broken = x < 2
 }

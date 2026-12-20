@@ -69,7 +69,7 @@ fn imported_constructors_and_their_match_share_a_type() {
 }
 
 #[test]
-fn dependencies_resolve_at_the_source_without_exposing_siblings() {
+fn a_private_dependency_and_a_same_named_caller_definition_stay_distinct() {
     outcomes(SINGLE, "VARIABLES x", (3, 4), 2);
     let error = translate_entry(SINGLE, &options("hiddenOnly")).unwrap_err();
     assert_eq!(
@@ -82,7 +82,7 @@ fn dependencies_resolve_at_the_source_without_exposing_siblings() {
 fn missing_and_ambiguous_selections_are_refused_before_emission() {
     for (spelling, reason) in [
         ("absent", "missing import of absent"),
-        ("unused", "ambiguous Quint binding for unused"),
+        ("limit", "ambiguous Quint binding for limit"),
     ] {
         let mut ir: Value = serde_json::from_str(SINGLE).unwrap();
         named(&mut ir["modules"][1])["defName"] = json!(spelling);
@@ -116,12 +116,50 @@ fn a_binding_has_to_match_the_import_and_the_unqualified_name() {
 }
 
 #[test]
-fn a_named_import_cannot_expose_a_stateful_leaf_value() {
+fn repeated_selection_uses_the_last_header_for_each_declaration() {
+    for wildcard_first in [true, false] {
+        let mut ir: Value = serde_json::from_str(PIECES).unwrap();
+        let wildcard = json!({"kind": "import", "id": 999, "protoName": "Shapes", "defName": "*"});
+        let declarations = ir["modules"][1]["declarations"].as_array_mut().unwrap();
+        let end = declarations.partition_point(|d| d["kind"] == "import");
+        declarations.insert(if wildcard_first { 0 } else { end }, wildcard.clone());
+        let mut with_wildcard = ir.clone();
+        for row in with_wildcard["table"].as_object_mut().unwrap().values_mut() {
+            if row["importedFrom"]["protoName"] == "Shapes" {
+                row["importedFrom"] = wildcard.clone();
+            }
+        }
+        let (valid, stale) = if wildcard_first {
+            (ir, with_wildcard)
+        } else {
+            (with_wildcard, ir)
+        };
+        outcomes(&valid.to_string(), "VARIABLES s", (4, 5), 2);
+        refuse(&stale, "inconsistent Quint binding");
+    }
+}
+
+#[test]
+fn a_direct_named_import_cannot_expose_state() {
     for spelling in ["hidden", "indirect"] {
         let mut ir: Value = serde_json::from_str(LEAF).unwrap();
-        for module in &mut ir["modules"].as_array_mut().unwrap()[1..] {
-            named(module)["defName"] = json!(spelling);
-        }
+        let main = &mut ir["modules"][2];
+        main["declarations"]
+            .as_array_mut()
+            .unwrap()
+            .retain(|d| d["protoName"] != "Relay");
+        named(main)["defName"] = json!(spelling);
         refuse(&ir, "from a stateful module");
     }
+}
+
+#[test]
+fn a_stateful_named_import_is_refused_in_a_dependency() {
+    let mut ir: Value = serde_json::from_str(LEAF).unwrap();
+    ir["modules"][2]["declarations"]
+        .as_array_mut()
+        .unwrap()
+        .retain(|d| d["defName"] != "Count");
+    named(&mut ir["modules"][1])["defName"] = json!("indirect");
+    refuse(&ir, "from a stateful module");
 }

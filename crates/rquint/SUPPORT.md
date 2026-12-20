@@ -6,7 +6,7 @@
 
 - [x] 平坦化した1 moduleの`var`・`val`・`def`・`action`・型定義。`init`・`step`と名前を指定した不変条件を`INIT`・`NEXT`・`INVARIANT`にする（0089）。
 - [x] `translate_entry` は型検査済みの未平坦化 bundle の `main`・名前解決表と検査対象から、必要な定義のみを選ぶ。直接の修飾 import とその連鎖に対応し、同じ名前空間の同じ定義は一度だけリンクする。`init`・`step`・不変条件に直接指定する定義は引数なしに限るが、その定義からは引数付き定義を呼び出せる。`q::inv` は否定を含むコンパイル済みの不変条件を保つ（[統合テスト](tests/entry.rs)）。
-- [x] `import M.name` は状態変数を持たないモジュールの指定した宣言だけを公開する。定義の依存先は宣言元で解決する（[検査](tests/named_imports.rs)）。
+- [x] `import M.name` は状態変数を持たないモジュールの指定した宣言だけを公開する。依存先は宣言元で解決し、呼び出し側の同名の定義と区別する。`import M.*` と重なる宣言は最後の import と照合し、一度だけリンクする（[検査](tests/named_imports.rs)）。
 - [x] `import M.*` は非修飾のコマンド根・状態変数を同じ修飾スコープに取り込む。同じ修飾スコープで同じモジュール・同じ別名に到達する経路は状態を共有し、異なる修飾では共有しない。main の `export M.*` は、先行する一意の `import M.*` と解決元を照合する。文書コメントや別の `import M as Other` があってもよい（[wildcard](tests/wildcards.rs)、[export](tests/main_export.rs)）。
 - [x] main で一度だけ使う `import M(k = literal, ...).*` は、各定数を対応するリテラルで置き換える。注釈は `int`・`bool`・`str`、またはこれらを要素とする `Set`。集合の要素型は直接の型に限る（[検査](tests/instance_sets.rs)）。main の import グラフ内でのプロトタイプの再 import・再 export は対象外。到達しないモジュールの通常 import は名前を隠さなければ妨げにならない（[上書き](src/entry_instances.rs)、[共存](tests/instance_coexistence.rs)）。
 - [x] 文字列値とインスタンスの文字列上書きは同じ TLA+ エスケープを使う。改ページ・タブ・改行・復帰・引用符・バックスラッシュを区別して保持し、対象外の文字はコードポイントを示して拒否する（[検査](tests/literal_encoding.rs)）。
