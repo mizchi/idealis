@@ -14,7 +14,8 @@ pub const BUDGET: u64 = 50_000_000;
 #[serde(deny_unknown_fields)]
 pub struct AlloyModel {
     pub source: String,
-    /// Modules the model `open`s, by path (the upstream group only).
+    /// Modules the model `open`s, by path: Alloy's `util` for a model that
+    /// opens it, and the upstream models' own.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub modules: BTreeMap<String, String>,
 }
@@ -40,13 +41,12 @@ pub fn models(group: &str) -> Vec<(String, AlloyModel)> {
         .map(|path| {
             let id = path.file_stem().unwrap().to_string_lossy().into_owned();
             let source = std::fs::read_to_string(&path).unwrap();
-            (
-                id,
-                AlloyModel {
-                    source,
-                    modules: BTreeMap::new(),
-                },
-            )
+            let modules = if source.contains("open util/") {
+                util_modules()
+            } else {
+                BTreeMap::new()
+            };
+            (id, AlloyModel { source, modules })
         })
         .collect()
 }
@@ -57,18 +57,8 @@ pub fn models(group: &str) -> Vec<(String, AlloyModel)> {
 /// file's directory with the `module` path taken off its end (Alloy's own
 /// rule; the file's directory when the path does not end in it).
 pub fn upstream_models() -> Vec<(String, AlloyModel)> {
-    let base = root().join("upstream");
-    let models = base.join("models");
-    let util: BTreeMap<String, String> = als_files(&base.join("util"))
-        .into_iter()
-        .map(|path| {
-            let name = path.file_stem().unwrap().to_string_lossy().into_owned();
-            (
-                format!("util/{name}"),
-                std::fs::read_to_string(&path).unwrap(),
-            )
-        })
-        .collect();
+    let models = root().join("upstream/models");
+    let util = util_modules();
     als_files(&models)
         .into_iter()
         .map(|path| {
@@ -100,6 +90,20 @@ pub fn upstream_models() -> Vec<(String, AlloyModel)> {
                 }
             }
             (id, AlloyModel { source, modules })
+        })
+        .collect()
+}
+
+/// Alloy 6.2.0's `util` modules (`upstream/util`), by `util/name`.
+fn util_modules() -> BTreeMap<String, String> {
+    als_files(&root().join("upstream/util"))
+        .into_iter()
+        .map(|path| {
+            let name = path.file_stem().unwrap().to_string_lossy().into_owned();
+            (
+                format!("util/{name}"),
+                std::fs::read_to_string(&path).unwrap(),
+            )
         })
         .collect()
 }

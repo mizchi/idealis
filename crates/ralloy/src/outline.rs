@@ -292,7 +292,7 @@ pub(crate) fn outline(module: &Module) -> Outline {
             var: f.var,
         })
         .collect();
-    let predicates = module
+    let mut predicates: Vec<OutlinePredicate> = module
         .predicates
         .iter()
         .map(|(name, p)| {
@@ -307,7 +307,7 @@ pub(crate) fn outline(module: &Module) -> Outline {
             }
         })
         .collect();
-    let assertions = module
+    let assertions: Vec<OutlineAssertion> = module
         .assertions
         .iter()
         .map(|(name, body)| OutlineAssertion {
@@ -317,12 +317,12 @@ pub(crate) fn outline(module: &Module) -> Outline {
             references: references(module, &[body], &[]),
         })
         .collect();
-    let facts = module
+    let facts: Vec<References> = module
         .facts
         .iter()
         .map(|fact| references(module, &[fact], &[]))
         .collect();
-    let commands = module
+    let commands: Vec<OutlineCommand> = module
         .commands
         .iter()
         .map(|c| {
@@ -339,6 +339,31 @@ pub(crate) fn outline(module: &Module) -> Outline {
             }
         })
         .collect();
+    // An enum's order is opened without the model asking: keep only the
+    // preds and funs the model reaches through its own declarations.
+    let implicit = |name: &str| {
+        name.rsplit_once('/')
+            .is_some_and(|(prefix, _)| module.enum_orderings.contains(prefix))
+    };
+    let mut pending: Vec<String> = predicates
+        .iter()
+        .filter(|p| !implicit(&p.name))
+        .map(|p| &p.references)
+        .chain(assertions.iter().map(|a| &a.references))
+        .chain(facts.iter())
+        .chain(commands.iter().map(|c| &c.references))
+        .flat_map(|references| references.predicates.iter().cloned())
+        .chain(commands.iter().filter_map(|c| c.target.clone()))
+        .collect();
+    let mut reached: BTreeSet<String> = BTreeSet::new();
+    while let Some(name) = pending.pop() {
+        if reached.insert(name.clone())
+            && let Some(p) = predicates.iter().find(|p| p.name == name)
+        {
+            pending.extend(p.references.predicates.iter().cloned());
+        }
+    }
+    predicates.retain(|p| !implicit(&p.name) || reached.contains(&p.name));
     Outline {
         signatures,
         fields,

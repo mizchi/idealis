@@ -866,9 +866,12 @@ impl<'a> Translator<'a> {
                     }
                     Unary::Closure | Unary::Reflexive => {
                         let mut closure = value.relation();
-                        // Squaring doubles the path length each round.
+                        // Squaring doubles the path length each round. A path
+                        // visits only atoms of the relation's tuples, so it
+                        // has fewer steps than there are such atoms.
+                        let atoms: BTreeSet<_> = closure.tuples.keys().flatten().copied().collect();
                         let mut length = 1;
-                        while length < self.names.len().max(1) {
+                        while length < atoms.len().max(1) {
                             let squared = self.join(&closure, &closure)?;
                             closure = self.union(&closure, &squared)?;
                             length *= 2;
@@ -1480,7 +1483,7 @@ impl<'a> Translator<'a> {
 #[cfg(test)]
 mod tests {
     use super::{analyze, supported_for};
-    use crate::{CheckReason, CheckStatus, Kind, Model, Status, search::enumerate};
+    use crate::{CheckReason, CheckStatus, Kind, Status, search::enumerate};
 
     /// On every corpus command the backend covers, SAT answers like the
     /// enumerator, and its instances pass the instance check.
@@ -1501,7 +1504,7 @@ mod tests {
             .collect();
         paths.sort();
         for path in paths {
-            let model = Model::parse(&std::fs::read_to_string(&path).unwrap()).unwrap();
+            let model = crate::corpus::model(&path);
             for index in 0..model.commands().len() {
                 let (command, body, _) = model.get_command(index).unwrap();
                 // Temporal commands have no enumerator to compare against.

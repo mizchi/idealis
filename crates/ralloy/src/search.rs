@@ -682,8 +682,8 @@ mod portfolio_tests {
 #[cfg(test)]
 mod tests {
     use super::{Symmetry, analyze_with, tuple_permutation};
+    use crate::Status;
     use crate::eval::{World, bits};
-    use crate::{Model, Status};
     use std::collections::BTreeSet;
 
     /// The image of a mask selects exactly the swapped tuples, checked
@@ -744,7 +744,7 @@ mod tests {
                 .collect();
             models.sort();
             for path in models {
-                let model = Model::parse(&std::fs::read_to_string(&path).unwrap()).unwrap();
+                let model = crate::corpus::model(&path);
                 for index in 0..model.commands().len() {
                     let (command, body, _) = model.get_command(index).unwrap();
                     let run = |incremental| {
