@@ -10,6 +10,8 @@ mod boundaries;
 mod branch_map;
 pub mod external;
 pub mod itf;
+mod refine;
+pub use refine::{RefineFailure, RefineReport, RefineStatus, STUTTER, refines};
 mod sat;
 pub use sat::{sat_lasso, sat_trace};
 mod temporal;

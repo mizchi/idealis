@@ -905,6 +905,55 @@ state differs between two paths to the same set, only one of them is tried.
 [The tests](tests/conform_observed.rs) check a wait that hides its elapsed
 time.
 
+### Check that a detailed model refines an abstract one
+
+`refines` checks a detailed model against an abstract model, not against an
+implementation (#323). The detailed model refines the abstract one when,
+seen through the abstract model's variables, every reachable initial state
+is an abstract initial state, and every reachable step is either an abstract
+step or leaves those variables unchanged (a stutter).
+
+The mapping is written in the detailed model. For each variable of the
+abstract model, the detailed model has a variable or a `derive` without
+arguments of the same name, the observation of `conform_observed`. The two
+models declare the shared sorts, and atoms are matched by name:
+
+```ideal
+// abstract: var phase: one Phase, with start, finish and reset
+enum Stage = Fresh | Queued | Busy | Over
+var stage: one Stage
+derive phase = if { stage in Fresh + Queued } then Idle
+  else if { stage = Busy } then Running
+  else Done
+```
+
+```sh
+idealis-check refines queue.ideal job.ideal
+idealis-check refines queue.ideal job.ideal --config small --abstract-config small
+```
+
+The report has `status` (`refined`, `violated`, `empty`, `unknown`, `error`)
+and, under `actions`, the abstract actions that each detailed action matched,
+with `(stutter)` for steps that change no abstract variable. A `violated`
+report gives the detailed configuration, the detailed commands to the failing
+step, and the abstract variables `before` and `after` it. `before` is absent
+for an initial state. The exit status is 0 for `refined`, 1 for `violated`
+and 2 otherwise.
+
+`--config` selects the detailed model's config. The abstract configuration
+is the one whose configuration relations have the detailed configuration's
+values. Without `--abstract-config`, every configuration of the abstract
+model is a candidate. If none matches, the result is `error`.
+`--max-states` (default 1,000,000) bounds the detailed and abstract states
+together, and running out gives `unknown`, not `refined`.
+
+Only safety is checked: the detailed model does nothing the abstract one
+forbids. Whether it also does what the abstract model's fairness promises is
+not checked, and neither are the abstract model's properties. Those still
+need their own run. A composed model can be checked against a flat
+description of its outputs. [The tests](tests/refines.rs) check the
+composition of two counters this way.
+
 ## Split sources and boundary properties
 
 A `*.project.json` file lists ordered `fragments`, for example

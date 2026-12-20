@@ -9,6 +9,7 @@
 //! idealis-check coverage <model> [--instances] [--branch-map PATH] [--max-states N] [--max-arguments N]
 //! idealis-check deadlock <model> [--unless REACHABLE] [--ignore-stutter] [--max-states N] [--max-arguments N]
 //! idealis-check mutate <model> [--checker NAME] [--max-states N] [--min-score X]
+//! idealis-check refines <detailed> <abstract> [--max-states N] [--abstract-config NAME]
 //! idealis-check branches <model> <action> [--branch-map PATH] [--max-states N] [--max-arguments N]
 //! idealis-check witness <model> <question> [--checker rprob] [--max-states N] [--max-arguments N] [--states]
 //! idealis-check witness-step <model> <action> <predicate> [--max-states N] [--max-arguments N] [--states]
@@ -38,6 +39,7 @@ mod traceability;
 
 /// Subcommands; a first argument that is none of these is a model to check.
 const COMMANDS: &[&str] = &[
+    "refines",
     "capabilities",
     "explain",
     "refinements",
@@ -72,6 +74,7 @@ const COMMANDS: &[&str] = &[
 /// Subcommands that check one configuration of a model with configs
 /// (plan 0166); the others refuse such a model.
 const CONFIG_COMMANDS: &[&str] = &[
+    "refines",
     "capabilities",
     "dead-code",
     "deadlock",
@@ -386,6 +389,12 @@ fn main() {
         && command == "mutate"
     {
         mutate(args, config);
+        return;
+    }
+    if let Some((command, args)) = arguments.split_first()
+        && command == "refines"
+    {
+        refines(args, config);
         return;
     }
     if let Some((command, args)) = arguments.split_first()
@@ -1337,6 +1346,7 @@ const USAGE: &str = "Usage:
   idealis-check coverage <model> [--instances] [--branch-map PATH] [--max-states N] [--max-arguments N]
   idealis-check deadlock <model> [--unless REACHABLE] [--ignore-stutter] [--max-states N] [--max-arguments N] [--config NAME]
   idealis-check mutate <model> [--checker NAME] [--max-states N] [--min-score X] [--config NAME]
+  idealis-check refines <detailed> <abstract> [--max-states N] [--config NAME] [--abstract-config NAME]
   idealis-check branches <model> <action> [--branch-map PATH] [--max-states N] [--max-arguments N]
   idealis-check witness <model> <question> [--checker rprob] [--max-states N] [--max-arguments N] [--states] [--config NAME]
   idealis-check witness-step <model> <action> <predicate> [--max-states N] [--max-arguments N] [--states] [--config NAME]
@@ -1480,5 +1490,49 @@ fn mutate(args: &[String], config: Option<&str>) {
                 .map_or("none".to_owned(), |score| score.to_string())
         );
         std::process::exit(1);
+    }
+}
+
+/// `refines <detailed> <abstract> [--max-states N] [--abstract-config NAME]`:
+/// whether every step of the detailed model is an abstract step or a
+/// stutter, seen through the abstract variables. `--config` selects the
+/// detailed model's config; the abstract configuration is the one with the
+/// same values. Exits 1 on a violation, 2 when there is no answer.
+fn refines(args: &[String], config: Option<&str>) {
+    let [detailed, abstract_path, flags @ ..] = args else {
+        usage();
+    };
+    let mut max_states = 1_000_000;
+    let mut abstract_config = None;
+    let mut flags = flags.iter();
+    while let Some(flag) = flags.next() {
+        let value = flags.next().unwrap_or_else(|| usage());
+        match flag.as_str() {
+            "--max-states" => {
+                max_states = value
+                    .parse()
+                    .unwrap_or_else(|_| fail("invalid --max-states"));
+            }
+            "--abstract-config" => abstract_config = Some(value.as_str()),
+            _ => usage(),
+        }
+    }
+    let (concrete, omitted) = load_model_config(detailed, config);
+    let (abstract_model, abstract_omitted) = load_model_any(abstract_path);
+    if !omitted.is_empty() || !abstract_omitted.is_empty() {
+        fail("refines requires complete models; the IR has adapter omissions");
+    }
+    // Without --abstract-config every abstract configuration is a
+    // candidate, and the one with the detailed values is used.
+    let abstract_model = match abstract_config {
+        Some(_) => select_config(abstract_path, abstract_model, abstract_config),
+        None => abstract_model,
+    };
+    let report = idealis_check::conform::refines(&concrete, &abstract_model, max_states);
+    println!("{}", serde_json::to_string_pretty(&report).expect("JSON"));
+    match report.status {
+        idealis_check::conform::RefineStatus::Refined => {}
+        idealis_check::conform::RefineStatus::Violated => std::process::exit(1),
+        _ => std::process::exit(2),
     }
 }
