@@ -178,7 +178,7 @@ struct Linker<'ir> {
     namespaces: Vec<Namespace>,
     qualified_namespaces: BTreeMap<(usize, &'ir str, Id), usize>,
     wildcard_namespaces: BTreeMap<(usize, Id), usize>,
-    named_namespaces: BTreeSet<usize>,
+    named_dependencies: BTreeSet<(usize, Id)>,
     next_wildcard_scope: usize,
     scheduled: BTreeMap<Binding, usize>,
     nodes: Vec<Node<'ir>>,
@@ -238,7 +238,7 @@ impl<'ir> Linker<'ir> {
                 namespaces: vec![Namespace::new(main_id, String::new(), 0)],
                 qualified_namespaces: BTreeMap::new(),
                 wildcard_namespaces: BTreeMap::new(),
-                named_namespaces: BTreeSet::new(),
+                named_dependencies: BTreeSet::new(),
                 next_wildcard_scope: 0,
                 scheduled: BTreeMap::new(),
                 nodes: Vec::new(),
@@ -534,9 +534,6 @@ impl<'ir> Linker<'ir> {
                 (format!("{}{alias}::", scope.prefix), child)
             }
             ImportMode::Wildcard | ImportMode::Named(_) => {
-                if matches!(import.mode, ImportMode::Named(_)) {
-                    self.named_namespaces.insert(child);
-                }
                 self.wildcard_namespaces
                     .insert((scope.qualification, module), child);
                 (scope.prefix.clone(), scope.qualification)
@@ -547,6 +544,23 @@ impl<'ir> Linker<'ir> {
         child
     }
 
+    fn collect_named_dependencies(&mut self, qualification: usize, source: Id) {
+        let mut pending = vec![source];
+        while let Some(module) = pending.pop() {
+            if !self.named_dependencies.insert((qualification, module)) {
+                continue;
+            }
+            for edge in &self.headers[&module].imports {
+                if matches!(
+                    edge.declaration.mode,
+                    ImportMode::Named(_) | ImportMode::Wildcard
+                ) {
+                    pending.push(edge.source);
+                }
+            }
+        }
+    }
+
     fn expose_wildcards(&mut self) -> Result<()> {
         while self.next_wildcard_scope < self.namespaces.len() {
             let parent = self.next_wildcard_scope;
@@ -554,7 +568,12 @@ impl<'ir> Linker<'ir> {
             let module = self.namespaces[parent].module;
             for index in 0..self.headers[&module].imports.len() {
                 let edge = self.headers[&module].imports[index];
-                if edge.declaration.mode == ImportMode::Wildcard {
+                if matches!(edge.declaration.mode, ImportMode::Named(_)) {
+                    self.collect_named_dependencies(
+                        self.namespaces[parent].qualification,
+                        edge.source,
+                    );
+                } else if edge.declaration.mode == ImportMode::Wildcard {
                     let namespace = self.enter_import(parent, edge);
                     for id in self.headers[&edge.source].variables.clone() {
                         self.schedule(Binding { namespace, id }, Traversal::Emit)?;
@@ -602,7 +621,9 @@ impl<'ir> Linker<'ir> {
             return unsupported(format!("entry binding {name} uses a reserved name"));
         }
         let index = self.nodes.len();
-        let (name, lowered) = if self.named_namespaces.contains(&binding.namespace)
+        let (name, lowered) = if self
+            .named_dependencies
+            .contains(&(namespace.qualification, namespace.module))
             && matches!(declaration.kind, DeclarationKind::Def(_))
             && self
                 .visible(namespace.qualification, declaration.name)

@@ -79,6 +79,49 @@ fn a_private_dependency_and_a_same_named_caller_definition_stay_distinct() {
 }
 
 #[test]
+fn a_named_import_keeps_wildcard_dependencies_private_across_shared_paths() {
+    fn wildcard(id: u64, module: &str) -> Value {
+        json!({"kind": "import", "id": id, "protoName": module, "defName": "*"})
+    }
+
+    let mut ir: Value = serde_json::from_str(SINGLE).unwrap();
+    let math = ir["modules"][0]["declarations"].as_array_mut().unwrap();
+    let position = math.iter().position(|d| d["name"] == "limit").unwrap();
+    let limit = math.remove(position);
+    let advance = math.iter().find(|d| d["name"] == "advance").unwrap();
+    let call = advance["expr"]["expr"]["id"].to_string();
+    math.insert(1, wildcard(901, "Helpers"));
+    let arg = limit["expr"]["expr"]["args"][0]["id"].to_string();
+    ir["table"][&arg]
+        .as_object_mut()
+        .unwrap()
+        .remove("shadowing");
+    ir["table"][&call]["importedFrom"] = wildcard(901, "Helpers");
+    ir["table"][&call]["hidden"] = json!(true);
+    ir["modules"].as_array_mut().unwrap().insert(
+        0,
+        json!({"id": 900, "name": "Helpers", "declarations": [limit]}),
+    );
+    outcomes(&ir.to_string(), "VARIABLES x", (3, 4), 2);
+
+    let modules = ir["modules"].as_array_mut().unwrap();
+    modules[2]["declarations"]
+        .as_array_mut()
+        .unwrap()
+        .insert(1, wildcard(904, "Relay"));
+    modules.insert(
+        1,
+        json!({"id": 903, "name": "Relay", "declarations": [wildcard(902, "Helpers")]}),
+    );
+    outcomes(&ir.to_string(), "VARIABLES x", (3, 4), 2);
+    ir["modules"][3]["declarations"]
+        .as_array_mut()
+        .unwrap()
+        .swap(1, 2);
+    outcomes(&ir.to_string(), "VARIABLES x", (3, 4), 2);
+}
+
+#[test]
 fn missing_and_ambiguous_selections_are_refused_before_emission() {
     for (spelling, reason) in [
         ("absent", "missing import of absent"),
