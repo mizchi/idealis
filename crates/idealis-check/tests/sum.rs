@@ -265,7 +265,7 @@ fn sum_over_signature_atoms_without_an_integer_scope() {
     // No `scope Int`: the bodies are counts. Alloy declines the sum with a
     // reason instead of answering.
     let source = "model Wallets {\n\
-         sig Coin\n\
+         entity Coin\n\
          var held: set Coin\n\
          init { no held }\n\
          behavior take(c: Coin) { guard { c not in held } update { held = held + c } }\n\

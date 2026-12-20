@@ -233,7 +233,7 @@ fn rprob_reports_a_computed_payload_that_leaves_the_integer_scope() {
 
 const RECORD_FROM_STATE: &str = "model Tagged {\n\
      enum Color = Red | Blue\n\
-     record Entry { color: Color, n: Nat }\n\
+     data Entry = { color: Color, n: Nat }\n\
      var entries: set Entry\n\
      var count: one Nat\n\
      init { no entries, count = 0 }\n\
@@ -303,7 +303,7 @@ fn a_set_of_records_without_integers_is_declined_by_sat_with_a_reason() {
         "record-set-no-int",
         "model Pairs {\n\
          enum Color = Red | Blue\n\
-         record Pair { a: Color, b: Color }\n\
+         data Pair = { a: Color, b: Color }\n\
          var pairs: set Pair\n\
          init { no pairs }\n\
          behavior add(c: Color) { update { pairs = pairs + Pair { a: c, b: c } } }\n\
@@ -344,7 +344,7 @@ fn a_configured_set_of_records_limits_a_set_of_records() {
     let path = write(
         "record-set",
         "model Events {\n\
-         record Event { op: Nat, who: Nat }\n\
+         data Event = { op: Nat, who: Nat }\n\
          rel allowed: set Event\n\
          fact { allowed = Event { op: 0, who: 1 } + Event { op: 1, who: 0 } }\n\
          var seen: set Event\n\
@@ -392,7 +392,7 @@ fn a_set_of_values_survives_the_ir() {
 
 // 2. Record literals of an imported record.
 
-const TYPES: &str = "export record Event { op: Nat, who: Nat }\n";
+const TYPES: &str = "export data Event = { op: Nat, who: Nat }\n";
 
 fn imported(name: &str, root: &str, extra: &[(&str, &str)]) -> PathBuf {
     let directory = directory(name);
@@ -604,7 +604,7 @@ fn a_shared_member_in_a_record_field_and_a_variant_payload() {
         "model E {\n\
          enum Parent = Waiting | Done\n\
          enum Child = Running | Done\n\
-         record Step { child: Child, n: Nat }\n\
+         data Step = { child: Child, n: Nat }\n\
          variant Note = Quiet | Said(Parent)\n\
          var last: lone Step\n\
          var note: one Note\n\
@@ -639,7 +639,7 @@ fn a_member_shared_with_another_kind_of_name_is_still_a_duplicate() {
     let path = write(
         "member-and-sig",
         "model E {\n\
-         sig Done\n\
+         entity Done\n\
          enum Parent = Waiting | Done\n\
          var p: one Parent\n\
          init { p = Waiting }\n\
@@ -762,7 +762,7 @@ fn an_observation_predicate_resolves_shared_members_like_the_source() {
 fn unclosed_record_declarations_are_rejected_in_linear_time() {
     let mut source = String::from("model M {\n");
     for _ in 0..90_000 {
-        source.push_str("record R { ");
+        source.push_str("data R = { ");
     }
     let path = write("unclosed-records", &source);
     let (code, stdout, stderr) = run_within(&[path.to_str().unwrap()], Duration::from_secs(3));
@@ -875,7 +875,7 @@ fn action_names_a_record_field() {
         "action-field",
         "model ReservedFieldAction {\n\
          enum Kind = Read | Decide\n\
-         record Event { action: Kind }\n\
+         data Event = { action: Kind }\n\
          var e: lone Event\n\
          init { no e }\n\
          behavior record_it(k: Kind) { update { e = Event { action: k } } }\n\
@@ -890,7 +890,7 @@ fn a_sort_named_steps_is_refused_because_scope_steps_means_the_step_bound() {
     let path = write(
         "steps-sig",
         "model M {\n\
-         sig steps\n\
+         entity steps\n\
          var s: set steps\n\
          init { no s }\n}\n",
     );

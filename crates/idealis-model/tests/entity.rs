@@ -14,7 +14,7 @@ fn entity_definition_generates_both_types_and_has_signature_semantics() {
     let model = idealis_model::parse(SOURCE).unwrap();
     let old = idealis_model::parse(&SOURCE.replace(
         r#"entity Account "残高を持つ口座。引用: \"口座\"。""#,
-        "sig Account",
+        "entity Account",
     ))
     .unwrap();
     let definition = "残高を持つ口座。引用: \"口座\"。";
@@ -39,7 +39,7 @@ fn entity_definition_generates_both_types_and_has_signature_semantics() {
 #[test]
 fn entity_names_are_checked_at_declarations_and_references() {
     for change in [
-        SOURCE.replace("var open:", "sig Account\nvar open:"),
+        SOURCE.replace("var open:", "entity Account\nvar open:"),
         SOURCE.replace("set Account", "set Acccount"),
         SOURCE.replace(
             r#"entity Account "残高を持つ口座。引用: \"口座\"。""#,
@@ -112,26 +112,34 @@ fn invalid_descriptions_are_rejected() {
     }
 }
 
-/// `sig` takes the same description as `entity` (#326), so the two
-/// keywords declare the same sort and one of them can be retired.
+/// The older spellings `sig X` and `record X { … }` (#326) are rejected now
+/// that the grammar is settled. The error names the current spelling and
+/// the command that rewrites a file.
 #[test]
-fn sig_takes_the_description_that_entity_takes() {
-    let sig = SOURCE.replace("entity Account", "sig Account");
-    let described = idealis_model::parse(&sig).unwrap();
-    let entity = idealis_model::parse(SOURCE).unwrap();
-    assert_eq!(described.entity_definitions, entity.entity_definitions);
-    assert_eq!(
-        idealis_model::bindings::rust(&described, &sig),
-        idealis_model::bindings::rust(&entity, &sig)
+fn the_older_spellings_are_rejected_with_their_replacement() {
+    let sig = idealis_model::parse(&SOURCE.replace("entity Account", "sig Account")).unwrap_err();
+    assert!(sig.message.contains("write entity NAME"), "{}", sig.message);
+    assert!(
+        sig.message.contains("idealis-check upgrade"),
+        "{}",
+        sig.message
     );
-    assert_eq!(
-        idealis_model::bindings::typescript(&described),
-        idealis_model::bindings::typescript(&entity)
+    let record = idealis_model::parse(
+        "model M {\n  record R { n: Bool }\n  var r: lone R\n  init { no r }\n  scope steps = 1\n}",
+    )
+    .unwrap_err();
+    assert!(
+        record.message.contains("write data NAME = {"),
+        "{}",
+        record.message
     );
+}
 
+#[test]
+fn an_entity_takes_a_description_in_every_form() {
     let translated = idealis_model::parse(
         r#"model Ledger {
-  sig Account description = { default: "Account", ja: "口座" }
+  entity Account description = { default: "Account", ja: "口座" }
   scope Account = 1, steps = 2
 }"#,
     )
@@ -140,7 +148,7 @@ fn sig_takes_the_description_that_entity_takes() {
     assert_eq!(translated.entity_translations["Account"]["ja"], "口座");
 
     let members = idealis_model::parse(
-        "model Ledger {\n  sig Handler \"処理系\" { H1, H2 }\n  var on: set Handler\n  init { on = H1 }\n  scope steps = 2\n}",
+        "model Ledger {\n  entity Handler \"処理系\" { H1, H2 }\n  var on: set Handler\n  init { on = H1 }\n  scope steps = 2\n}",
     )
     .unwrap();
     assert_eq!(members.entity_definitions["Handler"], "処理系");
@@ -148,19 +156,17 @@ fn sig_takes_the_description_that_entity_takes() {
 }
 
 #[test]
-fn entity_is_an_alias_of_sig_including_range_sorts() {
-    let range = "model Months {\n  sig Month = 1..3\n  var now: one Month\n  init { now = 1 }\n  invariant ThreeMonths { #Month = 3 }\n  scope Int = 0..3, steps = 2\n}";
-    let sig = idealis_model::parse(range).unwrap();
-    let entity = idealis_model::parse(&range.replace("sig Month", "entity Month")).unwrap();
-    let verdicts = idealis_model::reference::evaluate(&sig, 100);
+fn an_entity_can_be_a_range_sort() {
+    let range = "model Months {\n  entity Month = 1..3\n  var now: one Month\n  init { now = 1 }\n  invariant ThreeMonths { #Month = 3 }\n  scope Int = 0..3, steps = 2\n}";
+    let entity = idealis_model::parse(range).unwrap();
+    let verdicts = idealis_model::reference::evaluate(&entity, 100);
     assert_eq!(verdicts.len(), 1);
     assert_eq!(
         verdicts[0].outcome,
         idealis_model::reference::Outcome::Holds
     );
-    assert_eq!(verdicts, idealis_model::reference::evaluate(&entity, 100));
     // A range sort generates no binding to carry a description.
-    let described = idealis_model::parse(&range.replace("sig Month", "sig Month \"月\""));
+    let described = idealis_model::parse(&range.replace("entity Month", "entity Month \"月\""));
     assert!(
         described
             .unwrap_err()
@@ -173,17 +179,12 @@ fn entity_is_an_alias_of_sig_including_range_sorts() {
 /// description, as it was after a `sig` before `sig` took descriptions.
 #[test]
 fn a_description_on_the_next_line_is_the_models() {
-    for keyword in ["sig", "entity"] {
-        let source = format!(
-            "model Ledger {{\n  {keyword} Account\n  description = {{ en: \"The ledger.\" }}\n  var open: set Account\n  init {{ no open }}\n  scope Account = 1, steps = 1\n}}"
-        );
-        let located = idealis_model::parse_located(&source).unwrap();
-        assert!(located.model.entity_definitions.is_empty(), "{keyword}");
-        assert!(located.model.entity_translations.is_empty(), "{keyword}");
-        assert_eq!(
-            located.descriptions.values().next().unwrap()["en"],
-            "The ledger.",
-            "{keyword}"
-        );
-    }
+    let source = "model Ledger {\n  entity Account\n  description = { en: \"The ledger.\" }\n  var open: set Account\n  init { no open }\n  scope Account = 1, steps = 1\n}";
+    let located = idealis_model::parse_located(source).unwrap();
+    assert!(located.model.entity_definitions.is_empty());
+    assert!(located.model.entity_translations.is_empty());
+    assert_eq!(
+        located.descriptions.values().next().unwrap()["en"],
+        "The ledger."
+    );
 }

@@ -429,7 +429,7 @@ fn every_finite_checker_gives_the_deadlock_command_answer_for_the_property() {
             "Int = 0..0",
         ),
         (
-            "sig Worker\nvar done: set Worker init { no done }\n\
+            "entity Worker\nvar done: set Worker init { no done }\n\
              behavior finish(w: Worker) { guard { w not in done } update { done = done + w } }",
             "Worker = 2",
         ),

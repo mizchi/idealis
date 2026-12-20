@@ -6,7 +6,7 @@ use idealis_check::{Answer, Budget, Coverage, Selection, Verdict};
 fn growing(steps: usize, checks: &str) -> idealis_model::Model {
     let source = format!(
         "model C {{\n\
-         sig W\n\
+         entity W\n\
          var done: set W\n\
          init {{ no done }}\n\
          behavior go(w: W) {{ guard {{ w not in done }} update {{ done = done + w }} }}\n\
@@ -185,7 +185,7 @@ fn a_deadlock_at_the_bound_gets_no_bounded_answer() {
     for k in 1..=3 {
         let source = format!(
             "model C {{\n\
-             sig W\n\
+             entity W\n\
              var done: set W\n\
              init {{ no done }}\n\
              behavior go(w: W) {{ guard {{ w not in done }} update {{ done = done + w }} }}\n\

@@ -9,7 +9,7 @@ use std::path::{Path, PathBuf};
 fn growing(steps: usize, checks: &str) -> idealis_model::Model {
     let source = format!(
         "model C {{\n\
-         sig W\n\
+         entity W\n\
          var done: set W\n\
          init {{ no done }}\n\
          behavior go(w: W) {{ guard {{ w not in done }} update {{ done = done + w }} }}\n\
@@ -169,7 +169,7 @@ fn a_sat_path_binds_every_parameter_and_ends_at_a_broken_declaration() {
     let model = idealis_model::parse(
         "model Paint {\n\
          enum Color = Red | Blue\n\
-         sig Slot\n\
+         entity Slot\n\
          var paint: Slot -> lone Color\n\
          init { no paint }\n\
          behavior put(s: Slot, c: Color) { guard { no s.paint } update { paint = paint + s -> c } }\n\

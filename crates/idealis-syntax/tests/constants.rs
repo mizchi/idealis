@@ -141,7 +141,7 @@ fn consts_of_every_shape_are_pinned_like_rels() {
 #[test]
 fn const_is_still_a_name_outside_a_declaration_start() {
     let source = "model Named {
-  record Entry { const: Nat }
+  data Entry = { const: Nat }
   var const: one Nat
   var log: set Entry
   init { const = 0, no log }
@@ -611,7 +611,7 @@ fn a_reversed_config_pin_reads_like_the_forward_one() {
         format!(
             "model Reversed {{
   enum C = X | Y
-  record P {{ x: Nat }}
+  data P = {{ x: Nat }}
   variant O = Packed | Sent(C)
   const k: one Int
   const s: set Bool

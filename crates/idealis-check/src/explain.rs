@@ -1129,7 +1129,7 @@ fn runtime_explanation(
                 .iter()
                 .find_map(|line| {
                     let line = line.split("//").next()?.trim();
-                    let rest = line.strip_prefix("sig ")?.trim_start();
+                    let rest = line.strip_prefix("entity ")?.trim_start();
                     let ends = rest
                         .strip_prefix(sig.as_str())?
                         .trim_start()

@@ -428,7 +428,7 @@ fn component_reads_only_local_state_or_declared_ports() {
     let manifest = root.join("project.rmodel.json");
     std::fs::write(
         root.join("contract.model"),
-        "model Reads {\nrecord Event { left: Bool }\nvar left: one Bool\nvar right: one Bool\n\
+        "model Reads {\ndata Event = { left: Bool }\nvar left: one Bool\nvar right: one Bool\n\
          rel ready: one Bool\nderive leak = left\ninit { left right }\nscope steps = 3\n\
          invariant ProjectCanReadPrivateState { observer_local }\n}",
     )

@@ -243,8 +243,8 @@ fn a_conditional_checks_types_and_evaluates_the_chosen_branch() {
 fn alloy_counts_in_conditional_updates_fit_the_model_scope() {
     let model = idealis_model::parse(
         "model LargeConditionalCount {
-  sig A
-  sig B
+  entity A
+  entity B
   type Item = A + B
   enum Flag = Off | On
   var flag: one Flag
@@ -593,7 +593,7 @@ fn closure_requires_comparable_atom_sorts_and_preserves_variant_tags() {
   var event: one Event init { event = closure(A) }
   invariant StillAConstructor { is(event, closure) } scope steps = 2 }";
     assert!(idealis_model::parse(source).is_ok());
-    let source = "model Invalid { record Node { value: Bool }
+    let source = "model Invalid { data Node = { value: Bool }
   invariant Invalid { no closure(Node { value: true } -> Node { value: true }) } scope steps = 2 }";
     assert!(
         idealis_model::parse(source)

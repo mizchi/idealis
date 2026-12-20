@@ -244,7 +244,7 @@ fn a_domain_read_from_an_earlier_parameter_or_a_computed_value_is_estimated() {
             "earlier",
             "f: the domain of b",
             "model Earlier {
-  sig R = -1..1
+  entity R = -1..1
   var u: one Int
   init { u = 0 }
   behavior f(a: R, b: a..a) { guard { a = -1 } update { u = 1 } }
@@ -337,8 +337,8 @@ fn domain_members_are_tried_in_the_order_of_their_sort() {
     // Pet puts Rex before Tom. pick(Tom) chooses from an empty set and
     // stops the search, so only pick(Rex) tried first reaches GotRex.
     let source = "model Order {
-  sig Cat { Tom }
-  sig Dog { Rex }
+  entity Cat { Tom }
+  entity Dog { Rex }
   type Pet = Dog + Cat
   var idle: set Cat
   var got: lone Pet
@@ -418,7 +418,7 @@ fn the_tla_lowering_reads_a_domain_only_where_the_guard_before_it_holds() {
     let found = verdicts_of(
         "guarded-choose",
         "model ChooseDomain {
-  sig Job { J1, J2 }
+  entity Job { J1, J2 }
   var queue: set Job
   init { no queue }
   behavior add(j: Job) {

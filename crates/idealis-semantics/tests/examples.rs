@@ -339,7 +339,7 @@ model Clash {
 fn a_choose_from_an_empty_set_gives_no_truth() {
     let model = idealis_syntax::parse(
         "model Pick {\n\
-         sig W { Wz, Wa }\n\
+         entity W { Wz, Wa }\n\
          var idle: set W\n\
          init { idle = W }\n\
          behavior take(w: W) {\n  guard { w in idle }\n  update { idle = idle - w }\n}\n\

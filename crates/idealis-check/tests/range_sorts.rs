@@ -1,4 +1,4 @@
-// Integer range sorts `sig Month = 1..maxMonth` (#271), checked against the
+// Integer range sorts `entity Month = 1..maxMonth` (#271), checked against the
 // enum-plus-index encoding of the same model.
 use std::path::{Path, PathBuf};
 use std::process::Command;
@@ -97,12 +97,12 @@ reachable AllPaid { all k: Month | some k.pm }
 reachable LatestPublished { LATEST }
 ";
 
-/// The model with `sig Month = 1..maxMonth` and one config per end.
+/// The model with `entity Month = 1..maxMonth` and one config per end.
 fn range_model(advance_guard: &str, advance: &str) -> String {
     format!(
         "model Billing {{
   rel maxMonth: one Nat
-  sig Month = 1..maxMonth
+  entity Month = 1..maxMonth
   fact {{ all m: Month | m.amount = m }}
   init {{ now = 1, no pub, no pm }}
   {}config two {{ maxMonth = 2 }}
@@ -283,7 +283,7 @@ fn literal_and_derived_ends_bound_negative_integers() {
         "delta",
         "model Steps {
   derive top = 1
-  sig Delta = -top..top
+  entity Delta = -top..top
   var d: one Delta
   var seen: set Delta
   init { d = 0 and no seen }
@@ -333,7 +333,7 @@ fn rprob_refuses_a_range_beyond_the_scope() {
     let path = write(
         "wide",
         "model Wide {
-  sig Day = 1..5
+  entity Day = 1..5
   var d: one Day
   init { d = 1 }
   behavior next() { guard { d < 5 } update { d = d + 1 } }
@@ -350,7 +350,7 @@ fn rprob_refuses_a_range_beyond_the_scope() {
     }
     assert_eq!(
         verdict(&lines, "rprob"),
-        "rprob unsupported: sig Day = 1..5 leaves the scope Int: rprob stores integers as bits of the scope"
+        "rprob unsupported: entity Day = 1..5 leaves the scope Int: rprob stores integers as bits of the scope"
     );
 }
 
@@ -359,55 +359,55 @@ fn range_sorts_report_their_errors() {
     for (name, source, needle) in [
         (
             "unpinned",
-            "model M {\n  rel k: one Nat\n  sig S = 1..k\n  var x: one S\n  init { x = 1 }\n  scope Int = 0..3\n}\n",
-            "3:3: Type: sig S = lo..hi: each end is fixed before any state: an integer literal, a rel that a fact or every config pins with rel = value, or +, - and * of these, directly or through a derive",
+            "model M {\n  rel k: one Nat\n  entity S = 1..k\n  var x: one S\n  init { x = 1 }\n  scope Int = 0..3\n}\n",
+            "3:3: Type: entity S = lo..hi: each end is fixed before any state: an integer literal, a rel that a fact or every config pins with rel = value, or +, - and * of these, directly or through a derive",
         ),
         (
             // `max` and `min` are not resolved for an end (#271 review).
             "max",
-            "model M {\n  derive top = max({2, 3})\n  sig S = 1..top\n  var x: one S\n  init { x = 1 }\n  scope Int = 0..3\n}\n",
-            "3:3: Type: sig S = lo..hi: each end is fixed before any state",
+            "model M {\n  derive top = max({2, 3})\n  entity S = 1..top\n  var x: one S\n  init { x = 1 }\n  scope Int = 0..3\n}\n",
+            "3:3: Type: entity S = lo..hi: each end is fixed before any state",
         ),
         (
             // A derive parameter is checked by type, as `Int` is for a `Nat`
             // parameter; only storage is checked against the range.
             "argument",
-            "model M {\n  sig S = 1..3\n  derive gap(m: S, n: S) = n - m\n  var x: one S\n  init { x = 1 }\n  invariant G { gap(x, x + 1) = 1 }\n  scope Int = 0..4\n}\n",
+            "model M {\n  entity S = 1..3\n  derive gap(m: S, n: S) = n - m\n  var x: one S\n  init { x = 1 }\n  invariant G { gap(x, x + 1) = 1 }\n  scope Int = 0..4\n}\n",
             "gap: argument 2 is Set[Int], but n is Set[S]; only storage checks an integer against S, so declare n: Int to pass any integer",
         ),
         (
             "config",
-            "model M {\n  rel k: one Nat\n  sig S = 1..k\n  var x: one S\n  init { x = 1 }\n  config a { k = 2 }\n  config b { }\n  scope Int = 0..3\n}\n",
-            "config b: sig S = lo..hi: each end",
+            "model M {\n  rel k: one Nat\n  entity S = 1..k\n  var x: one S\n  init { x = 1 }\n  config a { k = 2 }\n  config b { }\n  scope Int = 0..3\n}\n",
+            "config b: entity S = lo..hi: each end",
         ),
         (
             "var",
-            "model M {\n  var k: one Nat\n  sig S = 1..k\n  init { k = 1 }\n  scope Int = 0..3\n}\n",
+            "model M {\n  var k: one Nat\n  entity S = 1..k\n  init { k = 1 }\n  scope Int = 0..3\n}\n",
             "cannot read the var k",
         ),
         (
             "shape",
-            "model M {\n  sig S = 3\n  scope Int = 0..3\n}\n",
-            "sig S = lo..hi: a sort of integers is a range",
+            "model M {\n  entity S = 3\n  scope Int = 0..3\n}\n",
+            "entity S = lo..hi: a sort of integers is a range",
         ),
         (
             "field",
-            "model M {\n  sig S = 1..2\n  record R { s: S }\n  var r: one R\n  scope Int = 0..3\n}\n",
+            "model M {\n  entity S = 1..2\n  data R = { s: S }\n  var r: one R\n  scope Int = 0..3\n}\n",
             "R: the range sort S is not a field, element or payload type",
         ),
         (
             "scope",
-            "model M {\n  sig S = 1..2\n  var x: one S\n}\n",
-            "sig S = lo..hi needs a scope Int = lo..hi",
+            "model M {\n  entity S = 1..2\n  var x: one S\n}\n",
+            "entity S = lo..hi needs a scope Int = lo..hi",
         ),
         (
             "large",
-            "model M {\n  sig S = 1..70000\n  scope Int = 0..3\n}\n",
+            "model M {\n  entity S = 1..70000\n  scope Int = 0..3\n}\n",
             "at most 65536 consecutive integers",
         ),
         (
             "bindings",
-            "model M {\n  sig S = 1..2\n  var x: one S\n  init { x = 1 }\n  scope Int = 0..3\n}\n",
+            "model M {\n  entity S = 1..2\n  var x: one S\n  init { x = 1 }\n  scope Int = 0..3\n}\n",
             "",
         ),
     ] {
@@ -464,7 +464,7 @@ fn a_universe_beyond_one_row_keeps_range_relations() {
             &format!("sparse-{first}"),
             &format!(
                 "model K {{
-  sig Month = {range}
+  entity Month = {range}
   var link: Month -> lone Month
   var cur: one Month
   init {{ no link and cur = {first} }}
@@ -514,7 +514,7 @@ fn an_integer_outside_the_range_breaks_the_declaration_in_every_column() {
                 &format!("column-{name}-{}", &scope[3..]),
                 &format!(
                     "model Column {{
-  sig Month = 1..2
+  entity Month = 1..2
   {var}
   init {{ no pm }}
   behavior put(k: Nat) {{ guard {{ no pm }} update {{ {update} }} }}
@@ -551,7 +551,7 @@ fn an_initial_value_outside_the_range_leaves_no_initial_state() {
     let path = write(
         "initial",
         "model Initial {
-  sig Month = 1..2
+  entity Month = 1..2
   var now: one Month
   init { now = 3 }
   reachable Start { now = 3 }
@@ -600,7 +600,7 @@ fn validate_reads_range_sorted_values_and_keys() {
     let delta = write(
         "validate-delta",
         "model Steps {
-  sig Delta = -1..1
+  entity Delta = -1..1
   var d: one Delta
   var seen: set Delta
   init { d = 0 and no seen }

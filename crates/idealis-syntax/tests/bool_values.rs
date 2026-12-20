@@ -4,7 +4,7 @@
 const BASE: &str = "model Values {
   enum Stage = Run | Finished | Stopped
   variant Outcome = Flag(Bool) | Empty
-  record Mark { ok: Bool, n: Nat }
+  data Mark = { ok: Bool, n: Nat }
   sequence Bits = Bool, max = 2
   var stage: one Stage
   var n: one Nat

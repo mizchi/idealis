@@ -5,7 +5,7 @@
 fn model(behaviors: &str) -> String {
     format!(
         "model Snapshot {{
-  sig Worker
+  entity Worker
   enum Mode = Idle | Busy
   var current: set Worker
   var snap: Worker -> set Worker

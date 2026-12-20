@@ -63,7 +63,7 @@ fn rmodel_source(input: &(String, Vec<String>)) -> Observation<Verdicts> {
     ));
     // The sources under evals/experiments are fixed inputs written before
     // `model NAME { … }` was required; they are read through the upgrade.
-    let text = idealis_check::project::upgrade_headers(path.to_str().unwrap(), false).unwrap();
+    let text = idealis_check::project::upgrade(path.to_str().unwrap(), false).unwrap();
     match idealis_model::parse(&text) {
         Ok(model) => verdicts(&model, &input.1),
         Err(error) => Observation::Error {

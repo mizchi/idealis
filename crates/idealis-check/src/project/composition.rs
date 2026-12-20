@@ -1357,6 +1357,49 @@ pub(super) fn upgrade_headers(source: &str, indent: bool) -> String {
     out
 }
 
+/// `source` with the declarations spelled before the grammar was settled
+/// (#326) in their current spelling: `sig X` becomes `entity X`, and
+/// `record X { … }` becomes `data X = { … }`, which has the same width.
+/// Comments and strings are kept.
+pub(super) fn upgrade_spellings(source: &str) -> String {
+    let tokens = scan(source);
+    let mut out = String::with_capacity(source.len());
+    let mut cursor = 0;
+    for (index, token) in tokens.iter().enumerate() {
+        if token.kind != Kind::Name {
+            continue;
+        }
+        let replacement = match token.text.as_str() {
+            "sig" => "entity".to_owned(),
+            "record" => {
+                let name = index
+                    + if tokens.get(index + 1).is_some_and(|next| next.text == "#") {
+                        2
+                    } else {
+                        1
+                    };
+                match (tokens.get(name), tokens.get(name + 1)) {
+                    (Some(name), Some(open)) if open.text == "{" => {
+                        out.push_str(&source[cursor..token.span.start]);
+                        out.push_str("data");
+                        out.push_str(&source[token.span.end..name.span.end]);
+                        out.push_str(" =");
+                        cursor = name.span.end;
+                        continue;
+                    }
+                    _ => continue,
+                }
+            }
+            _ => continue,
+        };
+        out.push_str(&source[cursor..token.span.start]);
+        out.push_str(&replacement);
+        cursor = token.span.end;
+    }
+    out.push_str(&source[cursor..]);
+    out
+}
+
 /// The byte offset of the closing brace of the last root model of `source`.
 pub(super) fn root_close(source: &str) -> Option<usize> {
     let tokens = scan(source);

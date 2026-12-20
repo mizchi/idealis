@@ -82,7 +82,7 @@ fn a_diverging_domain_instance_cannot_be_reused() {
 fn a_negative_result_in_a_nat_field_leaves_scope_in_both_checkers() {
     let model = idealis_model::parse(
         "model Decrement {
-  record Amount { units: Nat }
+  data Amount = { units: Nat }
   var n: one Amount
   init { n = Amount {units: 0} }
   behavior down() { update { n = Amount {units: n.units - 1} } }

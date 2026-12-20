@@ -270,7 +270,7 @@ fn a_list_of_record_literals_is_reachable_in_all_supported_checkers() {
         "model NestedLiteral {
   enum Label = Outer | Inner
   enum Value = Original | Staged
-  record Mark { label: Label, snapshot: Value }
+  data Mark = { label: Label, snapshot: Value }
   sequence Marks = Mark, max = 2
   var marks: one Marks
   init { marks = Marks[] }

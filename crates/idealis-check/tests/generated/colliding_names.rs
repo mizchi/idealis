@@ -12,12 +12,12 @@ pub const MODEL: &str = r####"// Sorts named like what the Rust bindings of a mo
 // names, and the generated return types name `std::result::Result`, so
 // `Result` keeps its name too. The atoms keep their names in JSON.
 model Colliding {
-  sig Driver
-  sig Value
-  sig Option
-  sig MODEL
-  sig x
-  sig I
+  entity Driver
+  entity Value
+  entity Option
+  entity MODEL
+  entity x
+  entity I
   enum Colliding = Fast | Slow
   enum conformance = On | Off
   data String = { speed: Colliding, mode: conformance }

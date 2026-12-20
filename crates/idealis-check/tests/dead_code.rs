@@ -169,7 +169,7 @@ model Counter {
 #[test]
 fn an_unsupported_candidate_domain_names_the_relation() {
     let (status, report) = run(
-        "model Wide { sig A var links: A -> set A behavior wait() {} scope A = 5, steps = 2 }",
+        "model Wide { entity A var links: A -> set A behavior wait() {} scope A = 5, steps = 2 }",
         &[],
     );
     assert_eq!(status, Some(3));
@@ -285,7 +285,7 @@ fn checkout_preserves_structured_argument_values() {
 
 #[test]
 fn setup_failures_do_not_claim_that_instances_are_dead() {
-    let unsupported = "model Wide { sig A var links: A -> set A behavior visit(item: A) {} scope A = 5, steps = 2 }";
+    let unsupported = "model Wide { entity A var links: A -> set A behavior visit(item: A) {} scope A = 5, steps = 2 }";
     let (status, result) = run(unsupported, &["--instances", "visit"]);
     assert_eq!(status, Some(3));
     assert_eq!(
@@ -296,7 +296,7 @@ fn setup_failures_do_not_claim_that_instances_are_dead() {
     assert_eq!(instances.len(), 5);
     assert!(instances.iter().all(|entry| entry["status"] == "unknown"));
 
-    let wide = "model Wide { sig A behavior mix(a: A, b: A, c: A, d: A, e: A, f: A) {} scope A = 5, steps = 2 }";
+    let wide = "model Wide { entity A behavior mix(a: A, b: A, c: A, d: A, e: A, f: A) {} scope A = 5, steps = 2 }";
     let output = invoke(wide, "model", &["--instances", "mix"]);
     assert_eq!(output.status.code(), Some(2));
     assert!(output.stdout.is_empty());

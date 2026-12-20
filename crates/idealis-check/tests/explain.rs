@@ -310,7 +310,7 @@ fn a_value_outside_a_range_sort_names_the_range() {
     let explanation = only(
         "model Calendar {
   derive maxMonth = 2
-  sig Month = 1..maxMonth
+  entity Month = 1..maxMonth
   var now: one Month
   var past: set Month
   init { now = 1, no past }

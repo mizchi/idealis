@@ -5,7 +5,7 @@
 
 const BASE: &str = "model Domain {
   enum Status = Draft | Open | Closed
-  sig Job
+  entity Job
   rel k: one Nat
   rel link: Status -> set Status
   var u: one Int
@@ -180,7 +180,7 @@ fn a_field_label_in_a_domain_is_no_parameter_read() {
         format!(
             "model Field {{
   enum Status = Draft | Open
-  record Slot {{ value: Status }}
+  data Slot = {{ value: Status }}
   var r: one Slot
   var status: one Status
   init {{ r = Slot {{ value: Open }}, status = Draft }}

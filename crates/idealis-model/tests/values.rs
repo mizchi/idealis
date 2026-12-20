@@ -86,7 +86,7 @@ fn expect(source: &str, expected: &[(&str, &str, Option<usize>)]) {
 }
 
 const BANK: &str = "model Bank {
-  sig Account
+  entity Account
   var balance: Account -> one Int
   init { all a: Account | a.balance = 0 }
   action deposit(a: Account, n: Int) {
@@ -142,7 +142,7 @@ fn leaving_the_scope_is_unknown() {
 #[test]
 fn bools_on_doors() {
     let source = "model Doors {
-  sig Door
+  entity Door
   var open: Door -> one Bool
   init { all d: Door | not d.open }
   action push(d: Door) { not d.open  open' = open - d -> false + d -> true }
@@ -169,8 +169,8 @@ fn bools_on_doors() {
 fn records_in_a_purse() {
     let source = "model Purse {
   enum Currency = JPY | USD
-  record Money { amount: Int, currency: Currency }
-  sig Wallet
+  data Money = { amount: Int, currency: Currency }
+  entity Wallet
   var cash: Wallet -> one Money
   init { all w: Wallet | w.cash = Money { amount: 0, currency: JPY } }
   action add(w: Wallet, m: Money) {
@@ -201,8 +201,8 @@ fn records_in_a_purse() {
 fn record_projection_uses_the_receiver_even_when_an_action_argument_has_the_field_name() {
     expect(
         "model Versions {
-  sig Replica
-  record Snapshot { revision: Nat }
+  entity Replica
+  data Snapshot = { revision: Nat }
   var copies: Replica -> one Snapshot
   init { all r: Replica | r.copies = Snapshot { revision: 0 } }
   behavior store(replica: Replica, revision: Nat) {
@@ -231,7 +231,7 @@ fn record_projection_uses_the_receiver_even_when_an_action_argument_has_the_fiel
 fn presence_refines_optional_records_in_order_and_in_the_same_phase() {
     let base = "
 model Presence {
-  record Snapshot { revision: Nat }
+  data Snapshot = { revision: Nat }
   var accepted: lone Snapshot
   init { no accepted }
   behavior publish() {
@@ -287,10 +287,10 @@ transition ClearedRevision on clear {
 fn field_names_are_scoped_to_the_record_type() {
     expect(
         "model LocalFields {
-  sig Order
+  entity Order
   enum Channel = Web | Store
-  record Amount { units: Nat }
-  record Receipt { via: Channel, units: Nat }
+  data Amount = { units: Nat }
+  data Receipt = { via: Channel, units: Nat }
   var units: Order -> one Amount
   var posted: Order -> one Receipt
   init {
@@ -313,7 +313,7 @@ fn field_names_are_scoped_to_the_record_type() {
         ],
     );
     let err = idealis_model::parse(
-        "model Duplicate { record Amount { units: Nat, units: Nat } scope Int = 0..1, steps = 2 }",
+        "model Duplicate { data Amount = { units: Nat, units: Nat } scope Int = 0..1, steps = 2 }",
     )
     .unwrap_err();
     assert!(err.message.contains("Amount") && err.message.contains("duplicate field units"));
@@ -369,7 +369,7 @@ model Local {
 
 #[test]
 fn ill_typed_values_are_rejected() {
-    let base = "model M {\n  sig A\n  enum C = X | Y\n  record R { n: Int, c: C }\n  var b: A -> one Int\n  var l: A -> lone Int\n";
+    let base = "model M {\n  entity A\n  enum C = X | Y\n  data R = { n: Int, c: C }\n  var b: A -> one Int\n  var l: A -> lone Int\n";
     let scope = "\nscope A = 2, Int = 0..3, steps = 2\n}";
     for (body, needle) in [
         (
@@ -401,7 +401,7 @@ fn ill_typed_values_are_rejected() {
         assert!(error.message.contains(needle), "{body}: {error}");
     }
     let error = idealis_model::parse(
-        "model M {\n  sig A\n  var b: A -> one Int\n  invariant I { some b }\n  scope A = 1, steps = 1\n}",
+        "model M {\n  entity A\n  var b: A -> one Int\n  invariant I { some b }\n  scope A = 1, steps = 1\n}",
     )
     .unwrap_err();
     assert!(error.message.contains("scope Int"), "{error}");
@@ -413,7 +413,7 @@ fn ill_typed_values_are_rejected() {
 fn parenthesized_integers_start_comparisons() {
     let model = idealis_model::parse(
         "model P {
-  sig A
+  entity A
   var b: A -> one Int
   init { all a: A | a.b = 0 }
   action up(a: A, n: Int) { (n + 0) < 2  (a.b * 2) >= 0  b' = b - a -> a.b + a -> (n) }
@@ -487,7 +487,7 @@ fn a_wide_exact_model_can_be_checked_by_the_reference_without_promising_tlc_supp
 fn an_overflow_through_a_record_literal_projection_is_rejected() {
     let error = idealis_model::parse(
         "model Project {
-  record Amount { units: Int }
+  data Amount = { units: Int }
   var n: one Int
   init { n = 0 }
   behavior explode() { update { n = (Amount {units: 9223372036854775807}).units + 1 } }
@@ -545,7 +545,7 @@ fn relation_keys_project_distinct_left_values_in_both_states() {
         "model ConnectionKeys {
   enum Ticket = First | Second
   enum Slot = Primary | Hedge
-  record Connection { slot: Slot }
+  data Connection = { slot: Slot }
   var pending: Ticket -> lone Connection
   init { no pending }
   behavior connect() {
@@ -756,7 +756,7 @@ fn guard_prefix_prunes_bindings_and_keeps_argument_dependent_presence_order() {
     use idealis_model::reference::{Outcome, SearchBudget, analyze_instances_with_budget, witness};
     let source = "model GuardOrder {
   enum Choice = Run | Skip
-  record Amount { units: Nat }
+  data Amount = { units: Nat }
   var saved: lone Amount
   var accepted: one Bool
   init { no saved not accepted }

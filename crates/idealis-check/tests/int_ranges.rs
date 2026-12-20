@@ -782,7 +782,7 @@ fn max_and_min_of_counts_need_no_integer_scope() {
     let path = write(
         "counts",
         "model S {
-  sig User
+  entity User
   var on: set User
   var off: set User
   init { no on and no off }

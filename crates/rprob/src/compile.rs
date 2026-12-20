@@ -838,7 +838,7 @@ impl<'m> Compiler<'m> {
                 })
                 .ok_or_else(|| {
                     Unsupported::new(format!(
-                        "sig {} = {low}..{high} leaves the scope Int: rprob stores integers as bits of the scope",
+                        "entity {} = {low}..{high} leaves the scope Int: rprob stores integers as bits of the scope",
                         range.name
                     ))
                 })?;
@@ -864,7 +864,7 @@ impl<'m> Compiler<'m> {
                         .try_fold(1usize, |count, field| count.checked_mul(field.size()))
                         .ok_or_else(|| {
                             Unsupported::new(format!(
-                                "record {} exceeds the finite value limit",
+                                "data {} exceeds the finite value limit",
                                 spec.name
                             ))
                         })?;

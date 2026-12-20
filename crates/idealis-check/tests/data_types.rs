@@ -42,7 +42,7 @@ fn data_types_reject_swapped_values_and_ordinary_records_have_no_call_constructo
             "Request.amount needs one value of Amount",
         ),
         (
-            SOURCE.replace("data Amount = Nat", "record Amount { value: Nat }"),
+            SOURCE.replace("data Amount = Nat", "data Amount = { value: Nat }"),
             "unknown variant tag Amount",
         ),
         (
@@ -291,11 +291,11 @@ var requests: Account -> lone Request",
     }
 }
 
-/// `record X { … }` is the older spelling of `data X = { … }` (#326): the
-/// same checked model, IR and generated types, `where` included.
+/// A `data` record keeps its `where` through the IR, and its generated
+/// TypeScript type carries the `$data` brand (#326).
 #[test]
-fn record_is_the_older_spelling_of_data() {
-    let data = "model Claims {
+fn a_data_record_keeps_its_refinement_and_brand() {
+    let source = "model Claims {
   data Amount = Nat where { value <= 2 }
   data Claim = { paid: Amount, refund: Amount } where { refund.value <= paid.value }
   var claims: set Claim
@@ -307,18 +307,15 @@ fn record_is_the_older_spelling_of_data() {
   scope Int = 0..2, steps = 2
 }
 ";
-    let record = data.replace("data Claim = {", "record Claim {");
-    let (data, record) = (
-        idealis_model::parse(data).unwrap(),
-        idealis_model::parse(&record).unwrap(),
-    );
-    assert_eq!(
-        idealis_check::ir::to_ir(&data).unwrap(),
-        idealis_check::ir::to_ir(&record).unwrap()
-    );
-    assert_eq!(
-        idealis_model::bindings::typescript(&data),
-        idealis_model::bindings::typescript(&record)
-    );
-    assert!(idealis_model::bindings::typescript(&record).contains("readonly [$data]: \"Claim\""));
+    let model = idealis_model::parse(source).unwrap();
+    let ir = idealis_check::ir::to_ir(&model).unwrap();
+    let back = idealis_check::ir::from_ir(&ir).unwrap();
+    assert_eq!(idealis_check::ir::to_ir(&back).unwrap(), ir);
+    let claim = back
+        .records
+        .iter()
+        .find(|record| record.name == "Claim")
+        .unwrap();
+    assert!(!claim.refinements.is_empty());
+    assert!(idealis_model::bindings::typescript(&model).contains("readonly [$data]: \"Claim\""));
 }

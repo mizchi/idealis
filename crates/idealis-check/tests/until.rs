@@ -143,7 +143,7 @@ fn until_also_requires_the_end_to_come() {
 
 /// Each client waits on its own: the obligation of one client does not
 /// end with another's service.
-const CLIENTS: &str = "sig Client
+const CLIENTS: &str = "entity Client
 model Clients {
   var waiting: set Client
   var served: set Client

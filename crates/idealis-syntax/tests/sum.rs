@@ -143,7 +143,7 @@ fn a_binder_over_value_literals_ranges_over_their_integers() {
     let property = |formula: &str| {
         idealis_syntax::parse(&format!(
             "model Values {{
-  record Pair {{ a: Int, b: Int }}
+  data Pair = {{ a: Int, b: Int }}
   var pairs: set Pair
   init {{ no pairs }}
   invariant P {{ {formula} }}

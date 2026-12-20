@@ -233,7 +233,7 @@ fn set_literals_of_variants_and_records() {
         "values",
         "model Keys {\n\
          variant Key = Plain | Imp(Nat)\n\
-         record Pair { a: Nat, b: Nat }\n\
+         data Pair = { a: Nat, b: Nat }\n\
          var keys: set Key\n\
          var pairs: set Pair\n\
          init { keys = {Plain(), Imp(1)} and pairs = {Pair { a: 0, b: 1 }} }\n\
@@ -279,7 +279,7 @@ fn a_set_literal_lists_single_values_of_one_sort() {
     let path = write(
         "set-element",
         "model E {\n\
-         sig S\n\
+         entity S\n\
          var a: set S\n\
          var b: set S\n\
          init { no a and no b }\n\
@@ -326,7 +326,7 @@ fn a_set_literal_survives_the_ir() {
 // Quantifiers, select and sum bounded by a set expression.
 
 const READS: &str = "model QuantifyValueSet {\n\
-     record Snapshot { a: Nat, b: Nat }\n\
+     data Snapshot = { a: Nat, b: Nat }\n\
      var reads: set Snapshot\n\
      init { no reads }\n\
      behavior read() { update { reads = reads + Snapshot { a: 1, b: 2 } } }\n\
@@ -455,7 +455,7 @@ fn a_bounded_variable_is_not_in_scope_in_its_own_domain() {
     let path = write(
         "own-domain",
         "model Own {\n\
-         sig S\n\
+         entity S\n\
          rel next: S -> set S\n\
          var x: one Bool\n\
          init { x = false }\n\

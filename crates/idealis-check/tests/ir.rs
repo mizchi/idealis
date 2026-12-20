@@ -478,7 +478,7 @@ fn malformed_ir_is_rejected() {
     cases.push(("future schema", future, "IR version 2 (want 1)"));
     let mut ill_typed = good.clone();
     ill_typed["relations"][0]["shape"]["to"] = "Nowhere".into();
-    cases.push(("unknown sort", ill_typed, "unknown sig"));
+    cases.push(("unknown sort", ill_typed, "unknown entity"));
     let mut steps = good.clone();
     steps["scope"]["steps"] = 0.into();
     cases.push(("trace scope", steps, "steps"));
@@ -924,7 +924,7 @@ fn a_boolean_condition_lowers_to_the_same_ir_as_an_explicit_value_choice() {
 fn a_record_named_bool_keeps_its_literal_syntax() {
     let model = idealis_model::parse(
         "model Record {
-  record bool { value: Bool }
+  data bool = { value: Bool }
   var flag: one bool
   init { flag = bool { value: false } }
   behavior mark() { update { flag = bool { value: true } } }

@@ -310,7 +310,7 @@ fn a_newtype_does_not_take_the_fields_of_a_later_block() {
     let path = variant(
         "types.ideal",
         "export enum Request = R1 | R2\n",
-        "export enum Request = R1 | R2\nexport record Pair { seen: Request }\n",
+        "export enum Request = R1 | R2\nexport data Pair = { seen: Request }\n",
     );
     let message = error(&path);
     assert!(
@@ -494,14 +494,14 @@ fn a_quantifier_of_a_component_may_have_a_name_of_the_composition() {
 }
 
 /// A quantifier of a component may share its name with a named member of a
-/// sig that the composition declares (#276).
+/// entity that the composition declares (#276).
 #[test]
 fn a_quantifier_of_a_component_may_have_the_name_of_a_named_member() {
     let path = variants(&[
         (
             "types.ideal",
             "export enum Request = R1 | R2\n",
-            "export enum Request = R1 | R2\nexport sig Handler { H1, H2 }\n",
+            "export enum Request = R1 | R2\nexport entity Handler { H1, H2 }\n",
         ),
         (
             "storage.ideal",
@@ -1351,7 +1351,7 @@ export model Owners {
                 "system.ideal",
                 "model Sys {
   import { Person, Owners } from \"./comp.ideal\"
-  sig Handler { #H1, H2 }
+  entity Handler { #H1, H2 }
   var p: lone Person
   init { no p }
   instance a = Owners
@@ -1362,7 +1362,7 @@ export model Owners {
                 "flat.ideal",
                 "model Sys {
   enum Person = P1 | P2
-  sig Handler { #H1, H2 }
+  entity Handler { #H1, H2 }
   var p: lone Person
   init { no p }
   var a_last: lone Person
@@ -1387,7 +1387,7 @@ fn a_range_end_is_not_a_field_access() {
         &[
             (
                 "comp.ideal",
-                "export record Amount { value: Nat }
+                "export data Amount = { value: Nat }
 export model Counter {
   var n: one Nat
   init { n = 0 }
@@ -1411,7 +1411,7 @@ export model Counter {
             (
                 "flat.ideal",
                 "model Sys {
-  record Amount { value: Nat }
+  data Amount = { value: Nat }
   var value: one Nat
   init { value = 0 }
   var a_n: one Nat
@@ -2022,7 +2022,7 @@ fn a_parenthesized_join_operand_is_a_field_access() {
         &[
             (
                 "comp.ideal",
-                "export record Amount { value: Nat }
+                "export data Amount = { value: Nat }
 export model Counter {
   var n: one Nat
   init { n = 0 }

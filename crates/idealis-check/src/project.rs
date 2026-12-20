@@ -1335,12 +1335,19 @@ pub fn model_names(path: &str) -> Result<Vec<String>, String> {
         .collect())
 }
 
-/// The text of the model file at `path` with its root models written as
-/// `model NAME { … }`: the reading of models recorded before braces were
-/// required (see `composition::upgrade_headers`).
-pub fn upgrade_headers(path: &str, indent: bool) -> Result<String, String> {
+/// The text of the model file at `path` in the settled grammar: root models
+/// written as `model NAME { … }` (see `composition::upgrade_headers`), and
+/// `sig` and `record` declarations in their current spelling (see
+/// `composition::upgrade_spellings`). This is how models recorded before
+/// those changes are read.
+pub fn upgrade(path: &str, indent: bool) -> Result<String, String> {
     let text = std::fs::read_to_string(path).map_err(|error| format!("{path}: {error}"))?;
-    Ok(composition::upgrade_headers(&text, indent))
+    Ok(upgrade_source(&text, indent))
+}
+
+/// `upgrade` of a model source in memory.
+pub fn upgrade_source(source: &str, indent: bool) -> String {
+    composition::upgrade_spellings(&composition::upgrade_headers(source, indent))
 }
 
 /// `source` indented by `idealis-check fmt` (see `format::format`).

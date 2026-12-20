@@ -72,7 +72,7 @@ fn auto_meets_every_claim_and_all_agree() {
 }
 
 const WIDE: &str = "model Wide {
-  sig A
+  entity A
   var r: A -> set A
   init { no r }
   action link(a: A, b: A) { r' = r + a -> b }
@@ -132,7 +132,7 @@ fn auto_falls_back_to_explicit_and_says_unknown_when_it_runs_out() {
 fn sat_answers_within_its_bound() {
     let model = idealis_model::parse(
         "model Deep {
-  sig A
+  entity A
   var x: set A
   init { no x }
   action add(a: A) { x' = x + a }
@@ -177,7 +177,7 @@ fn unknown_names_are_errors() {
 }
 
 const MANY: &str = "model Many {
-  sig S
+  entity S
   enum E = Ea | Eb
   rel r0: S -> some E
   rel r1: S -> set S
@@ -274,7 +274,7 @@ fn explicit_configurations_count_against_the_budget() {
 }
 
 const ESCAPING: &str = "model Bank {
-  sig Account
+  entity Account
   var balance: Account -> one Int
   init { all a: Account | a.balance = 0 }
   action deposit(a: Account, n: Int) {
@@ -477,7 +477,8 @@ enum Other = {}",
 
 #[test]
 fn sat_capacity_excludes_transition_commands_omitted_by_the_lowering() {
-    let mut source = "model Capacity { sig S sig T sig U invariant Safe { some S }".to_owned();
+    let mut source =
+        "model Capacity { entity S entity T entity U invariant Safe { some S }".to_owned();
     for index in 0..64 {
         source.push_str(&format!(" transition Count{index} {{ #S > 0 }}"));
     }

@@ -1,4 +1,4 @@
-//! Named members of a scoped sig (#276): `sig Handler { H1, H2 }` names two
+//! Named members of a scoped sig (#276): `entity Handler { H1, H2 }` names two
 //! atoms of `Handler`, and `scope Handler = 3` adds one unnamed atom. The
 //! model gives the same answers as the workaround that fixes an enum at the
 //! largest size and pins the members in use per config.
@@ -156,7 +156,7 @@ fn sat_tells_named_members_from_the_unnamed_atom() {
 fn sat_answers_named_members_where_it_answers_a_scoped_sig() {
     let text = std::fs::read_to_string(fixture("named-sat.ideal")).unwrap();
     let plain = text
-        .replace("sig Handler { H1, H2 }", "sig Handler")
+        .replace("entity Handler { H1, H2 }", "entity Handler")
         .replace("first = H1", "some first")
         .replace("first = H2", "some first")
         .replace("first - (H1 + H2)", "first")
@@ -176,7 +176,7 @@ fn a_sig_without_a_scope_has_exactly_its_named_members() {
     let path = source(
         "unscoped",
         "model Unscoped {
-  sig Handler { H1, H2 }
+  entity Handler { H1, H2 }
   var read: set Handler
   init { no read }
   behavior readOne(h: Handler) {
@@ -218,15 +218,15 @@ fn a_named_member_is_a_name_of_its_own() {
     for (label, text) in [
         (
             "enum",
-            "model Clash {\n  enum Mode = H1 | Off\n  sig Handler { H1, H2 }\n  var m: one Mode\n  init { m = Off }\n  invariant I { m = Off }\n}\n",
+            "model Clash {\n  enum Mode = H1 | Off\n  entity Handler { H1, H2 }\n  var m: one Mode\n  init { m = Off }\n  invariant I { m = Off }\n}\n",
         ),
         (
             "twice",
-            "model Clash {\n  sig Handler { H1, H1 }\n  var m: lone Handler\n  init { no m }\n  invariant I { no m }\n}\n",
+            "model Clash {\n  entity Handler { H1, H1 }\n  var m: lone Handler\n  init { no m }\n  invariant I { no m }\n}\n",
         ),
         (
             "sig",
-            "model Clash {\n  sig Handler { Handler, H2 }\n  var m: lone Handler\n  init { no m }\n  invariant I { no m }\n}\n",
+            "model Clash {\n  entity Handler { Handler, H2 }\n  var m: lone Handler\n  init { no m }\n  invariant I { no m }\n}\n",
         ),
     ] {
         let (code, _, stderr) = run(&[&source(label, text)]);
@@ -240,7 +240,7 @@ fn an_included_behavior_takes_a_named_member_as_its_argument() {
     let path = source(
         "includes",
         "model Includes {
-  sig Handler { H1, H2 }
+  entity Handler { H1, H2 }
   var read: set Handler
   init { no read }
   behavior readOne(h: Handler) {
@@ -314,10 +314,10 @@ fn a_component_and_its_root_use_the_named_members_of_an_imported_sig() {
     }
 }
 
-/// `sig H { H1 }` in scope 3: the positional names of the unnamed atoms
+/// `entity H { H1 }` in scope 3: the positional names of the unnamed atoms
 /// would include `H1`, which the model's `H1` does not mean (review of #279).
 const CLASH: &str = "model Clash {
-  sig H { H1 }
+  entity H { H1 }
   var cur: lone H
   init { no cur }
   behavior pick(h: H) {
@@ -446,7 +446,7 @@ fn named_members_beyond_the_scope_cap_are_an_error() {
     let path = source(
         "cap",
         &format!(
-            "model Cap {{\n  sig A {{ {} }}\n  var cur: lone A\n  init {{ no cur }}\n  invariant I {{ lone cur }}\n}}\n",
+            "model Cap {{\n  entity A {{ {} }}\n  var cur: lone A\n  init {{ no cur }}\n  invariant I {{ lone cur }}\n}}\n",
             members.join(", ")
         ),
     );
@@ -456,7 +456,7 @@ fn named_members_beyond_the_scope_cap_are_an_error() {
 }
 
 #[test]
-fn a_type_inside_a_component_is_an_error_that_points_at_export_sig() {
+fn a_type_inside_a_component_is_an_error_that_points_at_export_entity() {
     let directory = std::env::temp_dir().join(format!(
         "idealis-named-members-{}-component",
         std::process::id()
@@ -465,7 +465,7 @@ fn a_type_inside_a_component_is_an_error_that_points_at_export_sig() {
     std::fs::write(
         directory.join("worker.ideal"),
         "export model Worker {
-  sig Job { J1 }
+  entity Job { J1 }
   var done: set Job
   init { no done }
   export behavior run(j: Job) {
@@ -484,7 +484,7 @@ fn a_type_inside_a_component_is_an_error_that_points_at_export_sig() {
     let (code, _, stderr) = run(&[system.to_str().unwrap()]);
     assert_eq!(code, Some(2), "{stderr}");
     assert!(
-        stderr.contains("worker.ideal:2:3: sig is not allowed inside export model; declare it at the top level with export sig"),
+        stderr.contains("worker.ideal:2:3: entity is not allowed inside export model; declare it at the top level with export entity"),
         "{stderr}"
     );
 }
@@ -494,7 +494,7 @@ fn a_per_member_pin_takes_an_enum_member_only() {
     let path = source(
         "pin",
         "model Pin {
-  sig H { H1 }
+  entity H { H1 }
   enum G = Ga | Gb
   rel grp: H -> one G
   var cur: lone H
@@ -515,8 +515,8 @@ fn a_per_member_pin_takes_an_enum_member_only() {
 #[test]
 fn a_range_sort_and_a_sig_with_named_members_live_side_by_side() {
     let text = "model Both {
-  sig Month = 1..3
-  sig H { H1 }
+  entity Month = 1..3
+  entity H { H1 }
   var seen: H -> lone Month
   init { no seen }
   behavior see(h: H, m: Month) {
@@ -556,13 +556,13 @@ fn a_sig_is_a_range_or_has_named_members_not_both() {
     for (label, declaration, message) in [
         (
             "range-then-members",
-            "sig M = 1..3 { M1 }",
-            "sig M = lo..hi: a range sort has no named members",
+            "entity M = 1..3 { M1 }",
+            "entity M = lo..hi: a range sort has no named members",
         ),
         (
             "members-then-range",
-            "sig M { M1 } = 1..3",
-            "sig M: a sig with named members is not a range sort",
+            "entity M { M1 } = 1..3",
+            "entity M: an entity with named members is not a range sort",
         ),
     ] {
         let path = source(

@@ -244,7 +244,7 @@ fn range_sorted_values_and_keys_replay() {
         "delta",
         "model Steps {
   derive top = 1
-  sig Delta = -top..top
+  entity Delta = -top..top
   var d: one Delta
   var seen: set Delta
   init { d = 0 and no seen }
@@ -272,7 +272,7 @@ fn range_sorted_values_and_keys_replay() {
         "billing",
         "model Billing {
   rel maxMonth: one Nat
-  sig Month = 1..maxMonth
+  entity Month = 1..maxMonth
   rel amount: Month -> one Nat
   fact { all m: Month | m.amount = m }
   var now: one Month
@@ -303,7 +303,7 @@ fn range_sorted_values_and_keys_replay() {
 fn an_argument_outside_its_range_sort_is_not_replayed() {
     let model = idealis_model::parse(
         "model Steps {
-  sig Delta = -1..1
+  entity Delta = -1..1
   var d: one Delta
   var seen: set Delta
   init { d = 0 and no seen }
@@ -328,7 +328,7 @@ fn an_argument_outside_its_range_sort_is_not_replayed() {
     let model = idealis_model::parse(
         "model Billing {
   rel maxMonth: one Nat
-  sig Month = 1..maxMonth
+  entity Month = 1..maxMonth
   rel amount: Month -> one Nat
   var now: one Month
   init { now = 1 }

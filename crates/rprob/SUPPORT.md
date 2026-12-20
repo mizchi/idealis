@@ -3,7 +3,7 @@
 ProB の集合・関係モデルに着想を得た試作。入力は rmodel の構文。
 
 - [x] 型検査済みの rmodel の有限 atom、列挙、和 sort、集合、二項関係をビット列に落とす。和・差・積集合、直積、関係の join と `++`（行の置き換え）、等値・包含、多重度、要素数の比較、有限量化を扱う。単項集合・二項関係の `unchanged(#式)` と位相を指定した要素数同士の比較も検査する。
-- [x] sig の名前付きの個体（`sig Handler { H1, H2 }`）を、その sig の先頭の atom のビットに落とす。`enum` を最大の大きさにして構成で個体を固定するモデルと、判定・網羅・深さが一致する（#276）。[回帰試験](../idealis-check/tests/named_members.rs)
+- [x] sig の名前付きの個体（`entity Handler { H1, H2 }`）を、その sig の先頭の atom のビットに落とす。`enum` を最大の大きさにして構成で個体を固定するモデルと、判定・網羅・深さが一致する（#276）。[回帰試験](../idealis-check/tests/named_members.rs)
 - [x] `reachableFrom` は根のビット集合から新しい到達先だけを繰り返し展開する。固定行列と疎な関係の両方で参照評価器と照合した。[差分テスト](tests/reference.rs)。
 - [x] `sum(x: S | e)` は sort の atom ごとに「`S` に含まれれば `e`、そうでなければ0」の和へ展開する。整数スコープが64原子の宇宙に収まるモデルで参照評価器と照合した（0166）。[回帰試験](../idealis-check/tests/sum.rs)
 - [x] `map(k: K | e)` は sort の atom ごとに「`K` に含まれれば `k -> e`、そうでなければ空」の和へ展開する。整数を値に持つ `map` は、展開した式と同じく対応外を返す。参照評価器と照合した（#318）。[回帰試験](../idealis-check/tests/map.rs)
@@ -11,7 +11,7 @@ ProB の集合・関係モデルに着想を得た試作。入力は rmodel の�
 - [x] 範囲 `lo..hi` は `scope Int` の整数の選択、`max(S)`・`min(S)` は他の要素に越えられない要素の選択として展開する。`e in lo..hi`・`e not in lo..hi` は両端との比較にするので、範囲が `scope Int` の外に出てもよい。集合として使う範囲と束縛に書く範囲は、事実が固定する `rel` の値を代入して求めた両端の値域が `scope Int` に収まらなければ `a range may hold integers outside the integer scope`、計算した整数の集合の `max`・`min` は `the set of max or min may hold integers outside the integer scope` で対応外と答える。ただし `min({x + 1, k})` のように要素がどれも整数1つのリテラルは、`if` を入れ子にした比較に展開するので、要素が `scope Int` の外に出ても答える。`scope Int` のないモデルでは、`max({#on, #off}) = #User` のような整数1つどうしの比較を数の比較として答え、それ以外の `max`・`min` は `without scope Int, max and min choose only among single integers` で対応外と答える（#267）。[回帰試験](../idealis-check/tests/int_ranges.rs)
 - [x] `choose` は、ガードなどから集合が空でないと分かる場合だけ、atom を sort の順に調べて先の atom が集合にないものの選択に、整数を `min` に展開する。空でないと分からない集合は評価エラーを報告できないので対応外と答える（#320）。[回帰試験](../idealis-check/tests/choose.rs)
 - [x] 行の置き換え `r[k] = e` は型検査で `withoutKeys(r, k) + k -> e` になってから届き、既存の `withoutKeys` と和の展開で扱う（#318）。大きな構造値をキー順の混合基数でまとめる `Key -> one/lone Value` の関係（`worker-checkpoints.ideal` の `saved` など）では和を展開しないので、行の置き換えは `indexed values require scalar slots and supported scalar expressions` で対応外と答える。この関係では `r ++ k -> e` で書く。[回帰試験](../idealis-check/tests/row_assignment.rs)
-- [x] 範囲の sort `sig Month = lo..hi` の atom を `scope Int` の整数のビットの部分集合にし、許すビットを refinement として登録する。範囲の外の整数の保存は `Declarations` の違反になる。始点が範囲の sort の関係に範囲の外のキーを保存したときも同じく違反になる。範囲の sort を保存する関係への書き込みが `scope Int` の外に出たときも、範囲の外なので `Declarations` の違反として扱う（反例の最終状態には更新前の値が残る）。範囲が `scope Int` に収まらなければ `sig Month = lo..hi leaves the scope Int: rprob stores integers as bits of the scope` と答える（#271）。[回帰試験](../idealis-check/tests/range_sorts.rs)
+- [x] 範囲の sort `entity Month = lo..hi` の atom を `scope Int` の整数のビットの部分集合にし、許すビットを refinement として登録する。範囲の外の整数の保存は `Declarations` の違反になる。始点が範囲の sort の関係に範囲の外のキーを保存したときも同じく違反になる。範囲の sort を保存する関係への書き込みが `scope Int` の外に出たときも、範囲の外なので `Declarations` の違反として扱う（反例の最終状態には更新前の値が残る）。範囲が `scope Int` に収まらなければ `entity Month = lo..hi leaves the scope Int: rprob stores integers as bits of the scope` と答える（#271）。[回帰試験](../idealis-check/tests/range_sorts.rs)
 - [x] `select` は有限 atom ごとの述語を評価して集合を作る。状態に依存する選択を参照評価器と照合した。[差分テスト](tests/reference.rs)
 - [x] `withoutKeys` は固定・疎の両表現で既存の行のビットを落とす。可変のキー集合を使うモデルを参照評価器と照合した。[差分テスト](tests/reference.rs)
 - [x] `closure` は有限 atom の二項関係を正の長さの経路で閉じる。固定行列と疎な関係を参照評価器と照合した。疎な関係では閉包で生じうる順序対も64組の上限に含める。[差分テスト](tests/reference.rs)

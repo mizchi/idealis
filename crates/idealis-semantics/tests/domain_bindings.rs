@@ -12,7 +12,7 @@ use idealis_semantics::reference::{
 fn a_domain_that_fails_while_its_behavior_is_disabled_stops_the_search() {
     let model = idealis_syntax::parse(
         "model Fault {
-  sig Job { J1, J2 }
+  entity Job { J1, J2 }
   var idle: set Job
   init { no idle }
   behavior bad(x: {choose(y: Job | y in idle)}) {

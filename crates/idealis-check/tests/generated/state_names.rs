@@ -10,7 +10,7 @@ pub const MODEL: &str = r####"// Sorts named like the config, the state and the 
 // the state, the config and the command (#345), so the conformance check
 // reads the model's values.
 model Names {
-  sig State
+  entity State
   enum Config = Small | Large
   data Command = { size: Config }
   rel size: one Config

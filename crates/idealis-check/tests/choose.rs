@@ -1,5 +1,5 @@
 // `choose(x: S)` and `choose(x: S | P)` (#320): one element of a set, the
-// least in sig order or the least integer. Every checker that answers picks
+// least in entity order or the least integer. Every checker that answers picks
 // the same element; one that cannot lower `choose` declines it with a
 // reason. Choosing from an empty set is an evaluation error, never a verdict.
 use serde_json::Value;
@@ -317,7 +317,7 @@ fn an_audit_of_a_guarded_choose_reaches_every_action() {
 #[test]
 fn choose_stays_a_name_outside_an_expression() {
     let source = "model Picker {\n\
-         sig Item { A, B }\n\
+         entity Item { A, B }\n\
          var picked: lone Item\n\
          init { no picked }\n\
          behavior choose(i: Item) { guard { no picked } update { picked = i } }\n\
@@ -330,7 +330,7 @@ fn choose_stays_a_name_outside_an_expression() {
 #[test]
 fn choose_takes_a_set_of_atoms_or_integers() {
     let source = "model Records {\n\
-         record Pair { left: Nat, right: Nat }\n\
+         data Pair = { left: Nat, right: Nat }\n\
          var pairs: set Pair\n\
          var picked: lone Pair\n\
          init { no pairs, no picked }\n\
@@ -351,7 +351,7 @@ fn choose_takes_a_set_of_atoms_or_integers() {
 #[test]
 fn the_order_is_the_declaration_order_not_the_names() {
     let source = "model Order {\n\
-         sig Person { Zed, Amy }\n\
+         entity Person { Zed, Amy }\n\
          enum Level = Zero | Alpha\n\
          var people: set Person\n\
          var levels: set Level\n\
@@ -386,11 +386,11 @@ fn the_order_is_the_declaration_order_not_the_names() {
     }
 }
 
-/// The atoms a sig does not name are ordered after its named ones.
+/// The atoms an entity does not name are ordered after its named ones.
 #[test]
 fn unnamed_atoms_follow_the_named_ones() {
     let source = "model Pool {\n\
-         sig Slot { Main }\n\
+         entity Slot { Main }\n\
          var free: set Slot\n\
          var used: lone Slot\n\
          init { free = Slot, no used }\n\

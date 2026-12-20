@@ -159,7 +159,7 @@ fn keyed(name: &str, init: &str, limit: i64) -> PathBuf {
         &path,
         format!(
             "model Keyed {{\n\
-             sig Client\n\
+             entity Client\n\
              var used: Client -> one Nat\n\
              init {{ {init} }}\n\
              behavior spend(c: Client) {{ guard {{ c.used < {limit} }} update {{ used = used ++ c -> (c.used + 1) }} }}\n\

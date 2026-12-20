@@ -7,7 +7,7 @@ fn barrier_witness_replays_a_five_step_violation_with_its_arguments() {
     check_barrier(BARRIER);
     check_barrier(
         &BARRIER
-            .replace("enum Worker", "sig Padding\nenum Worker")
+            .replace("enum Worker", "entity Padding\nenum Worker")
             .replace("scope steps = 9", "scope Padding = 4, steps = 9"),
     );
 }

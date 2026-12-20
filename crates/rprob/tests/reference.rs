@@ -44,7 +44,7 @@ fn outcome(report: &idealis_model::reference::Report, name: &str) -> Outcome {
 #[test]
 fn key_removal_agrees_on_dense_and_sparse_layouts() {
     let model = r#"model RemoveKeys {
-  sig Padding
+  entity Padding
   enum Key = Old | Keep | Missing
   enum Item = Shared | Extra
   var rows: Key -> set Item
@@ -77,7 +77,7 @@ fn finite_relations_match_the_reference() {
         ),
         include_str!("../../../fixtures/rprob/edges.model"),
         "model Graph {
-  sig Node
+  entity Node
   rel links: Node -> set Node
   var copied: Node -> set Node
   init { no copied }
@@ -87,8 +87,8 @@ fn finite_relations_match_the_reference() {
   scope Node = 2, steps = 4
 }",
         "model Sum {
-  sig A
-  sig B
+  entity A
+  entity B
   type Party = B + A
   rel input: one Party
   var selected: lone Party
@@ -579,7 +579,7 @@ fn sparse_relations_with_unrelated_atoms_match_the_reference() {
         include_str!("../../../fixtures/rmodel/permissions-open.model"),
         include_str!("../../../fixtures/rprob/edges.model"),
         "model Graph {
-  sig Node
+  entity Node
   rel links: Node -> set Node
   var copied: Node -> set Node
   init { no copied }
@@ -878,8 +878,8 @@ fn a_wide_total_function_uses_legal_rows_and_keeps_the_budget_boundary() {
 fn compact_frontier_keeps_distinct_edges_and_checks_known_destinations() {
     let report = agree(
         "model CompactFrontier {
-  sig Left
-  sig Right
+  entity Left
+  entity Right
   var links: Left -> set Right
   init { no links }
   behavior add(l: Left, r: Right) {
@@ -1147,7 +1147,7 @@ fn an_overflowing_candidate_product_only_blocks_accepted_configurations() {
 #[test]
 fn grouped_bit_updates_keep_the_original_action_order() {
     let source = "model ToggleOrder {
-  sig Row
+  entity Row
   enum A = X | Y
   enum B = Z
   type Column = A + B
@@ -1177,7 +1177,7 @@ fn grouped_bit_updates_keep_the_original_action_order() {
 fn an_empty_product_can_be_used_at_either_arity() {
     let report = agree(
         "model EmptyProduct {
-  sig A
+  entity A
   invariant Kept { A in ((none -> A) + A) }
   invariant RightEmpty { A in ((A -> none) + A) }
   scope A = 1, steps = 2
@@ -1192,7 +1192,7 @@ fn an_empty_product_can_be_used_at_either_arity() {
 fn cardinality_can_select_the_before_and_after_phase() {
     let report = agree(
         "model PhaseCounts {
-  sig Item
+  entity Item
   var selected: set Item
   init { no selected }
   behavior choose() { guard { no selected } update { selected = Item } }
@@ -1213,7 +1213,7 @@ fn action_parameter_depth_has_a_checked_limit() {
             .map(|index| format!("p{index}: Item"))
             .collect::<Vec<_>>();
         format!(
-            "model ManyParameters {{\n  sig Item\n  action pick({}) {{ true }}\n  scope Item = 1, steps = 2\n}}",
+            "model ManyParameters {{\n  entity Item\n  action pick({}) {{ true }}\n  scope Item = 1, steps = 2\n}}",
             args.join(", ")
         )
     };
@@ -1696,7 +1696,7 @@ scope steps = 3";
 #[test]
 fn relation_keys_project_used_rows_in_dense_and_sparse_layouts() {
     let source = include_str!("../../../fixtures/rmodel/relations/keys.model");
-    let sparse = source.replace("scope steps = 3", "sig Spare scope Spare = 6, steps = 3");
+    let sparse = source.replace("scope steps = 3", "entity Spare scope Spare = 6, steps = 3");
     for model in [source, sparse.as_str()] {
         let report = agree(model, &[0, 90, 1_000]);
         assert_eq!(outcome(&report, "ProjectsDistinctKeys"), Holds);
@@ -1729,7 +1729,7 @@ fn transitive_closure_matches_reference_on_dense_and_sparse_edges() {
 #[test]
 fn counts_ordered_pairs_in_dense_and_sparse_relations() {
     let source = include_str!("../../../fixtures/rmodel/relations/count-pairs.model");
-    let sparse = source.replace("scope steps = 3", "sig Spare scope Spare = 5, steps = 3");
+    let sparse = source.replace("scope steps = 3", "entity Spare scope Spare = 5, steps = 3");
     for source in [source, &sparse] {
         let report = agree(source, &[1, 10_000]);
         assert_eq!(outcome(&report, "NamedPairs"), Holds);
@@ -1846,7 +1846,7 @@ fn integer_rows_preserve_subscription_cursors_and_distinguish_invalid_updates() 
   scope Int = -1..1, steps = 5
 }";
     let sparse = signed
-        .replace("model Rows {\n", "model Rows {\n  sig Padding\n")
+        .replace("model Rows {\n", "model Rows {\n  entity Padding\n")
         .replace("scope Int", "scope Padding = 4, Int");
     let negative = "model NegativeColumn {
   enum Key = First | Second
@@ -1964,8 +1964,8 @@ fn finite_records_preserve_cas_evidence_and_nested_field_scope() {
     assert_ne!(broken, register);
     let nested = "model Records {
   enum Owner = First | Second
-  record Stamp { tick: Nat }
-  record Message { stamp: Stamp }
+  data Stamp = { tick: Nat }
+  data Message = { stamp: Stamp }
   var message: one Message
   var inbox: Owner -> lone Message
   init { message = Message { stamp: Stamp { tick: 0 } }, no inbox }
@@ -1981,7 +1981,7 @@ fn finite_records_preserve_cas_evidence_and_nested_field_scope() {
   scope Int = 0..1, steps = 5
 }";
     let sparse = nested
-        .replace("model Records {\n", "model Records {\n  sig Padding\n")
+        .replace("model Records {\n", "model Records {\n  entity Padding\n")
         .replace("scope Int", "scope Padding = 4, Int");
     for source in [register, broken.as_str(), nested, sparse.as_str()] {
         let model = idealis_model::parse(source).unwrap();
@@ -2054,9 +2054,9 @@ fn computed_record_rows_preserve_replayed_offline_edits() {
 #[test]
 fn computed_record_rows_respect_keys_and_field_bounds() {
     let source = "model ReceiptRows {
-  sig Padding
+  entity Padding
   enum Key = Left | Right
-  record Receipt { revision: Nat }
+  data Receipt = { revision: Nat }
   var receipts: Key -> lone Receipt
   init { receipts = (Left -> Receipt { revision: 0 }) + (Right -> Receipt { revision: 0 }) }
   behavior discard() {
@@ -2131,9 +2131,9 @@ fn variants_keep_the_original_receipt_after_takeover() {
 #[test]
 fn nested_variant_payloads_preserve_tags_defaults_and_scope() {
     let source = "model NestedReplies {
-  sig Padding
+  entity Padding
   variant Status = Missing | Version(Nat)
-  record Receipt { body: Status }
+  data Receipt = { body: Status }
   variant Reply = Waiting | Stored(Receipt)
   var reply: one Reply
   var tick: one Nat

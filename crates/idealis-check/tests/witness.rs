@@ -195,7 +195,7 @@ fn built_in_violations_include_the_outside_state() {
 fn rprob_scope_witness_keeps_numeric_rows_and_other_simultaneous_writes() {
     let model = idealis_model::parse(
         "model RowLimit {
-  sig Padding
+  entity Padding
   enum Key = First | Second
   rel cap: one Nat
   var positions: Key -> one Nat
@@ -286,7 +286,7 @@ fn temporal_witness_matches_structured_values_and_static_relations() {
         "model Structured {
   enum Part = A | B
   sequence Parts = Part, max = 1
-  record Payload { items: Parts, amount: Nat }
+  data Payload = { items: Parts, amount: Nat }
   variant Status = Waiting | Sent(Payload)
   rel chosen: Part -> one Part
   fact { chosen = (A -> B) + (B -> A) }
@@ -4351,7 +4351,7 @@ model SnapshotOrder {
   enum Item = Zeta | Alpha
   enum Phase = Idle | Started | Done
   sequence Trail = Item, max = 2
-  record Envelope { trail: Trail }
+  data Envelope = { trail: Trail }
   rel allowed: Item -> set Item
   fact { allowed = Zeta -> Item }
   var received: set Item

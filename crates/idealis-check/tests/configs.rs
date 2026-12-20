@@ -417,7 +417,7 @@ fn a_pin_that_cannot_be_a_fixed_value_is_an_error() {
     let path = source(
         "open-pin",
         "model Open {\n\
-         sig S\n\
+         entity S\n\
          rel r: S -> set S\n\
          var x: one Bool\n\
          init { x = false }\n\

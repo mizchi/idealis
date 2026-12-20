@@ -19,7 +19,8 @@ fn model(declaration: &str, name: &str, extra: &str) -> String {
 }
 
 fn sig(name: &str) -> String {
-    model(&format!("sig {name}"), name, "").replace("scope Int", &format!("scope {name} = 2, Int"))
+    model(&format!("entity {name}"), name, "")
+        .replace("scope Int", &format!("scope {name} = 2, Int"))
 }
 
 fn rust(source: &str) -> String {
@@ -88,7 +89,7 @@ fn a_prelude_type_collides_only_where_the_bindings_name_it() {
     assert!(without.contains("pub struct Vec(pub u8);"), "{without}");
     let with = rust(
         &model(
-            "sig Vec\nenum Color = Red | Blue\nsequence Colors = Color, max = 2",
+            "entity Vec\nenum Color = Red | Blue\nsequence Colors = Color, max = 2",
             "Vec",
             "var colors: one Colors\n",
         )
@@ -132,7 +133,7 @@ fn a_type_named_like_an_item_or_an_import_is_renamed() {
 }
 
 /// A value-only item does not collide with an enum, and the API bindings,
-/// which have no `MODEL` or `conformance`, leave a sig of those names as it
+/// which have no `MODEL` or `conformance`, leave an entity of those names as it
 /// is.
 #[test]
 fn a_value_item_collides_with_a_sig_only_where_it_is_emitted() {
@@ -163,7 +164,7 @@ fn a_value_item_collides_with_a_sig_only_where_it_is_emitted() {
 #[test]
 fn a_sort_named_result_keeps_its_name_and_the_bindings_qualify_theirs() {
     for (declaration, source) in [
-        ("sig Result", sig("Result")),
+        ("entity Result", sig("Result")),
         ("enum Result", model("enum Result = A1 | A2", "Result", "")),
     ] {
         let generated = rust(&source);
@@ -195,7 +196,7 @@ fn a_sort_named_result_keeps_its_name_and_the_bindings_qualify_theirs() {
 #[test]
 fn a_sort_named_result_is_renamed_in_a_model_named_result() {
     for (declaration, source) in [
-        ("sig Result", sig("Result")),
+        ("entity Result", sig("Result")),
         ("enum Result", model("enum Result = A1 | A2", "Result", "")),
     ] {
         let source = source.replace("model Probe", "model Result");

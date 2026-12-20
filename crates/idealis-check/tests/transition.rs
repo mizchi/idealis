@@ -127,9 +127,9 @@ fn sat_distinguishes_an_empty_graph_and_a_multiplicity_violation() {
 fn a_wide_transition_count_does_not_disable_state_checks() {
     let model = idealis_model::parse(
         "model WideTransition {
-  sig A
-  sig B
-  sig C
+  entity A
+  entity B
+  entity C
   var values: set A
   init { no values }
   behavior fill() { update { values = A } }

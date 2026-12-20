@@ -330,7 +330,7 @@ pub fn generate(seed: u64) -> String {
     let mut scope = Vec::new();
     for index in 0..1 + g.random.below(2) {
         let name = format!("S{index}");
-        out.push_str(&format!("sig {name}\n"));
+        out.push_str(&format!("entity {name}\n"));
         scope.push(format!("{name} = {}", 1 + g.random.below(3)));
         g.sorts.push(name);
     }
@@ -375,7 +375,7 @@ pub fn generate(seed: u64) -> String {
     let host = g.sorts[0].clone();
     let record = g.random.chance(15);
     if record {
-        out.push_str("record R { n: Int, b: Bool }\n");
+        out.push_str("data R = { n: Int, b: Bool }\n");
     }
     for (sort, percent) in [
         ("Int", 30),

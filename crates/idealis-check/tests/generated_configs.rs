@@ -197,7 +197,7 @@ impl<const FIXED: u64> reserved_names::Reserved for Picks<FIXED> {
     }
 }
 
-/// A sig may be named like an item the bindings define for configs: its
+/// A entity may be named like an item the bindings define for configs: its
 /// type is renamed and its atoms keep their names.
 #[test]
 fn sigs_named_like_the_config_items_are_renamed() {

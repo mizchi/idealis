@@ -13,7 +13,7 @@ fn model(name: &str) -> PathBuf {
     let source = Path::new(env!("CARGO_MANIFEST_DIR"))
         .join("../../evals/experiments/ideal-rewrite/tla")
         .join(name);
-    let text = idealis_check::project::upgrade_headers(source.to_str().unwrap(), false).unwrap();
+    let text = idealis_check::project::upgrade(source.to_str().unwrap(), false).unwrap();
     let dir = std::env::temp_dir().join(format!("idealis-tla-rewrites-{}", std::process::id()));
     std::fs::create_dir_all(&dir).unwrap();
     let path = dir.join(name);

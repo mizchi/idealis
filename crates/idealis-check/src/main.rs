@@ -28,7 +28,7 @@
 //! idealis-check law-check <spec.ideal|spec.json> [--law ID] [--root DIR] [--max-states N] [--require-calibration]
 //! idealis-check traceability <spec.ideal|spec.json> (--rule ID | --check MODEL CHECK) [--root DIR] [--document PATH] [--max-states N]
 //! idealis-check impact <model> <state> [--spec SPEC.ideal|SPEC.json [--root DIR]]
-//! idealis-check upgrade-header <model.ideal> [--indent]
+//! idealis-check upgrade <model.ideal> [--indent]
 //! idealis-check fmt [--check] <file.ideal>… | -
 //! Answers every question of an Idealis model, or one, and prints JSON. Exits
 //! 1 when two definite answers disagree, 2 on a usage or model error.
@@ -40,6 +40,7 @@ mod traceability;
 
 /// Subcommands; a first argument that is none of these is a model to check.
 const COMMANDS: &[&str] = &[
+    "upgrade",
     "inductive",
     "refines",
     "capabilities",
@@ -184,15 +185,15 @@ fn main() {
         return;
     }
     if let Some((command, args)) = arguments.split_first()
-        && command == "upgrade-header"
+        && (command == "upgrade" || command == "upgrade-header")
     {
         let (path, indent) = match args {
             [path] => (path, false),
             [path, flag] if flag == "--indent" => (path, true),
             _ => usage(),
         };
-        let text = idealis_check::project::upgrade_headers(path, indent)
-            .unwrap_or_else(|error| fail(&error));
+        let text =
+            idealis_check::project::upgrade(path, indent).unwrap_or_else(|error| fail(&error));
         print!("{text}");
         return;
     }
@@ -1376,7 +1377,7 @@ const USAGE: &str = "Usage:
   idealis-check traceability <spec.ideal|spec.json> (--rule ID | --check MODEL CHECK)
          [--root DIR] [--document PATH] [--max-states N]
   idealis-check impact <model> <state> [--spec SPEC.ideal|SPEC.json [--root DIR]]
-  idealis-check upgrade-header <model.ideal> [--indent]   # print a model written before `model NAME { … }` with its braces
+  idealis-check upgrade <model.ideal> [--indent]   # print a model in the settled grammar: braces around models, entity for sig, data for record
   idealis-check fmt [--check] <file.ideal>... | -          # indent by brackets, two spaces a level; --check lists files it would change
 
 Model inputs: .ideal source (.model also accepted), .project.json project (.rmodel.json also accepted),

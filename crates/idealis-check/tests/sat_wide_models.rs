@@ -9,7 +9,7 @@ const BEHAVIORS: usize = 60;
 fn wide() -> idealis_model::Model {
     let mut source = String::from(
         "model Wide {\n\
-         sig W\n\
+         entity W\n\
          var done: set W\n\
          var seen: set W\n\
          init { no done no seen }\n",

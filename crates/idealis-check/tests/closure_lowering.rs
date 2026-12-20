@@ -1,6 +1,6 @@
 //! `closure` and `reachableFrom` under every checker (issue #287). The TLA+
 //! lowering builds their fixpoints level by level; these models cover
-//! nesting, quantifiers, sums, named sig members, transitions, temporal
+//! nesting, quantifiers, sums, named entity members, transitions, temporal
 //! properties, an enum much larger than the relation, and a long chain.
 use idealis_check::{Budget, Coverage, Selection, Verdict};
 use std::path::PathBuf;

@@ -62,9 +62,9 @@ fn alloy_keeps_binary_arity_and_count_width_inside_conditionals() {
 
     let too_wide = idealis_model::parse(
         "model WideConditional {
-  sig Node
-  sig Other
-  sig Spare
+  entity Node
+  entity Other
+  entity Spare
   invariant I { (if { #Node > 0 } then Node else none) = Node }
   scope Node = 7, Other = 7, Spare = 2, steps = 1
 }",
@@ -282,9 +282,9 @@ fn external_tools_agree_on_the_current_lowerings() {
 fn composed_relations_agree() {
     let model = idealis_model::parse(
         "model Compose {
-  sig A
-  sig B
-  sig C
+  entity A
+  entity B
+  entity C
   rel f: A -> set B
   rel g: B -> set C
   var h: A -> set C
@@ -321,7 +321,7 @@ fn composed_relations_agree() {
 
 #[test]
 fn malformed_models_are_rejected() {
-    let base = "model M {\n  sig A\n  var v: set A\n  rel r: set A\n";
+    let base = "model M {\n  entity A\n  var v: set A\n  rel r: set A\n";
     let scope = "\nscope A = 2, steps = 3\n}";
     for (body, needle) in [
         ("invariant I { some w }", "unknown name w"),
@@ -332,15 +332,16 @@ fn malformed_models_are_rejected() {
         ("action a() { r' = r }", "is not a var"),
         ("action a(x: A) { v' = x -> x }", "another arity"),
         ("invariant I { all v: A | some v }", "shadows"),
-        ("sig A", "duplicate name A"),
+        ("entity A", "duplicate name A"),
     ] {
         let error = idealis_model::parse(&format!("{base}{body}{scope}")).unwrap_err();
         assert!(error.message.contains(needle), "{body}: {error}");
     }
-    assert!(idealis_model::parse("model M {\n  sig A\n  scope A = 8, steps = 3\n}").is_err());
-    assert!(idealis_model::parse("model M {\n  sig A\n  scope A = 2\n}").is_ok());
+    assert!(idealis_model::parse("model M {\n  entity A\n  scope A = 8, steps = 3\n}").is_err());
+    assert!(idealis_model::parse("model M {\n  entity A\n  scope A = 2\n}").is_ok());
     assert!(
-        idealis_model::parse("model M {\n  sig A\n  sig B\n  scope A = 2, steps = 3\n}").is_err()
+        idealis_model::parse("model M {\n  entity A\n  entity B\n  scope A = 2, steps = 3\n}")
+            .is_err()
     );
 }
 
@@ -350,7 +351,7 @@ fn enums_agree() {
     let model = idealis_model::parse(
         "model Light {
   enum Color = Red | Green | Amber
-  sig Lamp
+  entity Lamp
   var shows: Lamp -> one Color
   init { Lamp.shows in Red }
   action next(l: Lamp) { Red in l.shows  shows' = shows - l -> Red + l -> Green }
@@ -397,15 +398,15 @@ fn malformed_enums_are_rejected() {
             "duplicate name A",
         ),
         (
-            "model M {\n  enum E = A\n  sig S\n  scope S = 1, E = 1, steps = 1\n}",
-            "scope for unknown sig E",
+            "model M {\n  enum E = A\n  entity S\n  scope S = 1, E = 1, steps = 1\n}",
+            "scope for unknown entity E",
         ),
         (
             "model M {\n  enum E = A\n  rel r: set E\n  invariant I { r in B }\n  scope steps = 1\n}",
             "unknown name B",
         ),
         (
-            "model M {\n  enum E = A\n  sig A\n  scope A = 1, steps = 1\n}",
+            "model M {\n  enum E = A\n  entity A\n  scope A = 1, steps = 1\n}",
             "duplicate name A",
         ),
     ] {
@@ -421,8 +422,8 @@ fn malformed_enums_are_rejected() {
 fn counts_across_signatures_do_not_wrap() {
     let model = idealis_model::parse(
         "model Count {
-  sig A
-  sig B
+  entity A
+  entity B
   var marked: set A
   init { no marked }
   action mark(a: A) { marked' = marked + a }
@@ -449,7 +450,7 @@ fn counts_across_signatures_do_not_wrap() {
     }
     // Explicit exploration can still check counts when the Alloy width is insufficient.
     let wide = idealis_model::parse(
-        "model Wide {\n  sig A\n  sig B\n  sig C\n  invariant I { #A > 0 }\n  scope A = 6, B = 6, C = 6, steps = 1\n}",
+        "model Wide {\n  entity A\n  entity B\n  entity C\n  invariant I { #A > 0 }\n  scope A = 6, B = 6, C = 6, steps = 1\n}",
     ).unwrap();
     assert!(
         idealis_model::alloy_supports(&wide)
@@ -464,7 +465,7 @@ fn counts_across_signatures_do_not_wrap() {
 fn none_for_a_binary_relation() {
     let model = idealis_model::parse(
         "model Clear {
-  sig A
+  entity A
   var edges: A -> set A
   init { some edges }
   action clear() { edges' = none }
@@ -496,7 +497,7 @@ fn none_for_a_binary_relation() {
 /// Review of #102: deep nesting is an error, never a stack overflow.
 #[test]
 fn deep_inputs_are_refused() {
-    let base = "model M {\n  sig A\n  var v: set A\n";
+    let base = "model M {\n  entity A\n  var v: set A\n";
     let scope = "\nscope A = 1, steps = 1\n}";
     let nested = format!(
         "invariant I {{ {}some v{} }}",
@@ -516,7 +517,7 @@ fn deep_inputs_are_refused() {
 #[test]
 fn enum_atoms_are_another_sort() {
     let error = idealis_model::parse(
-        "model Names {\n  enum E = S0\n  sig S\n  var on: set S\n  init { no on }\n  invariant Disjoint { no S & E }\n  scope S = 1, steps = 3\n}",
+        "model Names {\n  enum E = S0\n  entity S\n  var on: set S\n  init { no on }\n  invariant Disjoint { no S & E }\n  scope S = 1, steps = 3\n}",
     )
     .unwrap_err();
     assert!(error.message.contains("different sorts"), "{error}");
@@ -525,8 +526,7 @@ fn enum_atoms_are_another_sort() {
 /// Plan 0099: expressions whose sorts do not match are type errors.
 #[test]
 fn sort_mismatches_are_rejected() {
-    let base =
-        "model M {\n  sig A\n  sig B\n  enum E = Ea | Eb\n  var a: set A\n  var f: A -> set B\n";
+    let base = "model M {\n  entity A\n  entity B\n  enum E = Ea | Eb\n  var a: set A\n  var f: A -> set B\n";
     let scope = "\nscope A = 2, B = 2, steps = 3\n}";
     for (body, needle) in [
         ("invariant I { a in B }", "comparison of different sorts"),
@@ -564,11 +564,11 @@ fn sort_mismatches_are_rejected() {
 fn count_free_models_keep_the_small_width() {
     let model = idealis_model::parse(
         "model Wide {
-  sig A
-  sig B
-  sig C
-  sig D
-  sig E
+  entity A
+  entity B
+  entity C
+  entity D
+  entity E
   var on: set A
   init { no on }
   action add(a: A) { on' = on + a }
@@ -588,7 +588,7 @@ fn count_free_models_keep_the_small_width() {
 fn compound_none_for_a_binary_relation() {
     let model = idealis_model::parse(
         "model Clear {
-  sig A
+  entity A
   var edges: A -> set A
   init { some edges }
   action clear() { edges' = none + none }
@@ -613,7 +613,7 @@ fn formula_size_is_bounded() {
         expression = level(expression);
     }
     let source = format!(
-        "model M {{\n  sig A\n  var v: set A\n  invariant I {{ some {expression} }}\n  scope A = 1, steps = 1\n}}"
+        "model M {{\n  entity A\n  var v: set A\n  invariant I {{ some {expression} }}\n  scope A = 1, steps = 1\n}}"
     );
     let error = idealis_model::parse(&source).unwrap_err();
     assert!(error.message.contains("nodes"), "{error}");
@@ -625,7 +625,7 @@ fn long_negation_chains_are_refused() {
     let chain = format!("invariant I {{ {}some v }}", "not ".repeat(100_000));
     assert!(
         idealis_model::parse(&format!(
-            "model M {{\n  sig A\n  var v: set A\n  {chain}\n  scope A = 1, steps = 1\n}}"
+            "model M {{\n  entity A\n  var v: set A\n  {chain}\n  scope A = 1, steps = 1\n}}"
         ))
         .is_err()
     );
@@ -635,7 +635,7 @@ fn long_negation_chains_are_refused() {
 #[test]
 fn parenthesized_sets_start_comparisons() {
     let model = idealis_model::parse(
-        "model P {\n  sig A\n  sig B\n  var v: set A\n  init { (A + A) in (A + A) and (no v) }\n  action add(a: A) { v' = v + a }\n  invariant I { (v + v) in A }\n  reachable R { ((some v)) }\n  scope A = 1, B = 1, steps = 3\n}",
+        "model P {\n  entity A\n  entity B\n  var v: set A\n  init { (A + A) in (A + A) and (no v) }\n  action add(a: A) { v' = v + a }\n  invariant I { (v + v) in A }\n  reachable R { ((some v)) }\n  scope A = 1, B = 1, steps = 3\n}",
     )
     .unwrap();
     assert_eq!(model.checks.len(), 2);
@@ -649,7 +649,7 @@ fn parenthesized_sets_start_comparisons() {
 fn broken_states_do_not_step() {
     let model = idealis_model::parse(
         "model Broken {
-  sig A
+  entity A
   var x: lone A
   var y: set A
   init { no x and no y }
@@ -694,13 +694,13 @@ fn broken_states_do_not_step() {
 fn sum_sorts_restore_polymorphic_idioms() {
     let model = idealis_model::parse(
         "model Zoo {
-  sig Cat
-  sig Dog
-  sig Fish
+  entity Cat
+  entity Dog
+  entity Fish
   type Animal = Cat + Dog
-  sig Account
-  sig Customer
-  sig Staff
+  entity Account
+  entity Customer
+  entity Staff
   type Party = Customer + Staff
   rel owner: Account -> one Party
   var fed: set Animal
@@ -752,7 +752,7 @@ fn sum_sorts_restore_polymorphic_idioms() {
 
 #[test]
 fn malformed_sum_sorts_are_rejected() {
-    let base = "model M {\n  sig A\n  sig B\n  sig C\n";
+    let base = "model M {\n  entity A\n  entity B\n  entity C\n";
     let scope = "\nscope A = 1, B = 1, C = 1, steps = 1\n}";
     for (body, needle) in [
         (
@@ -898,7 +898,7 @@ fn alloy_accepts_a_named_count_in_an_equality() {
 fn alloy_pair_cardinality_selects_a_sound_width_or_declines() {
     for (size, width) in [(3, Some(5)), (4, None)] {
         let model = idealis_model::parse(&format!(
-            "model PairCap {{ sig A rel edges: A -> set A
+            "model PairCap {{ entity A rel edges: A -> set A
   fact {{ edges = A -> A }} invariant Exact {{ #edges > 0 }}
   scope A = {size}, steps = 2 }}"
         ))

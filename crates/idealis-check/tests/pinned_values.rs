@@ -13,7 +13,7 @@ const REPLAY: &str = "\
 model Replay {
 enum Handler = H1 | H2 | H3
 enum Action = Read | Decide
-record Event { action: Action, handler: Handler }
+data Event = { action: Action, handler: Handler }
 sequence Trace = Event, max = 4
 rel trace: one Trace
 var ti: one Nat
@@ -252,8 +252,8 @@ fn explicit_tests_a_pinned_value_without_listing_its_type() {
 fn explicit_rejects_a_pinned_value_outside_the_scope() {
     let source = REPLAY
         .replace(
-            "record Event { action: Action, handler: Handler }",
-            "record Event { action: Action, handler: Handler, at: Nat }",
+            "data Event = { action: Action, handler: Handler }",
+            "data Event = { action: Action, handler: Handler, at: Nat }",
         )
         .replace("handler: H1 }", "handler: H1, at: 0 }")
         .replace("handler: H2 }", "handler: H2, at: 0 }")
@@ -306,7 +306,7 @@ fn explicit_checks_a_pinned_sequence_of_variants() {
 model Steps {
 enum Handler = H1 | H2 | H3
 enum Action = Read | Decide
-record Event { action: Action, handler: Handler, at: Nat }
+data Event = { action: Action, handler: Handler, at: Nat }
 variant Step = Idle | Act(Event)
 sequence Trace = Step, max = 4
 rel trace: one Trace
@@ -359,7 +359,7 @@ fn explicit_checks_a_pinned_binary_rel_of_a_large_type() {
 model PerHandler {
 enum Handler = H1 | H2 | H3
 enum Action = Read | Decide
-record Event { action: Action, handler: Handler }
+data Event = { action: Action, handler: Handler }
 sequence Trace = Event, max = 4
 rel plan: Handler -> one Trace
 var done: set Handler
@@ -435,7 +435,7 @@ fn explicit_declines_a_parameter_whose_type_holds_one_beyond_the_limit() {
     let source = REPLAY
         .replace(
             "sequence Trace = Event, max = 4",
-            "sequence Trace = Event, max = 4\nrecord Recording { trace: Trace }",
+            "sequence Trace = Event, max = 4\ndata Recording = { trace: Trace }",
         )
         .replace(
             "invariant DecideAfterRead",

@@ -1,7 +1,8 @@
-//! `idealis-check upgrade-header FILE [--indent]` writes a model of the form
-//! before braces were required, `model NAME` followed by its declarations to
-//! the end of the file, as `model NAME { … }`. Recorded inputs (evals) are
-//! read through it; the parser itself requires the braces.
+//! `idealis-check upgrade FILE [--indent]` writes a model in the settled
+//! grammar: `model NAME` followed by its declarations to the end of the file
+//! (before braces were required) as `model NAME { … }`, `sig X` as
+//! `entity X`, and `record X { … }` as `data X = { … }` (#326). Recorded
+//! inputs (evals) are read through it; the parser rejects the old forms.
 
 use std::path::PathBuf;
 use std::process::Command;
@@ -24,7 +25,7 @@ fn file(source: &str) -> PathBuf {
 fn upgrade(source: &str, indent: bool) -> String {
     let path = file(source);
     let mut command = Command::new(env!("CARGO_BIN_EXE_idealis-check"));
-    command.arg("upgrade-header").arg(&path);
+    command.arg("upgrade").arg(&path);
     if indent {
         command.arg("--indent");
     }
@@ -112,4 +113,35 @@ fn each_model_of_a_file_gets_its_braces() {
 fn a_braced_model_is_left_as_it_is() {
     let new = upgrade(OLD, true);
     assert_eq!(upgrade(&new, true), new);
+}
+
+/// The older spellings are rejected, and `upgrade` rewrites them without
+/// moving anything else: `record X {` and `data X = {` have the same width,
+/// and a `sig` in a comment or a string stays.
+#[test]
+fn upgrade_rewrites_the_older_spellings_of_entity_and_data() {
+    let old = "model Ledger {
+  // A sig of accounts.
+  sig Account \"a sig of money\"
+  record Entry { from: Account, to: Account }
+  var log: lone Entry
+  init { no log }
+  behavior move(a: Account, b: Account) { update { log = Entry { from: a, to: b } } }
+  reachable Moved { some log }
+  scope Account = 2, steps = 2
+}
+";
+    let (passed, output) = check(old);
+    assert!(!passed);
+    assert!(output.contains("write entity NAME"), "{output}");
+    let new = upgrade(old, false);
+    assert_eq!(
+        new,
+        old.replace("  sig Account", "  entity Account")
+            .replace("record Entry {", "data Entry = {")
+    );
+    let (passed, output) = check(&new);
+    assert!(passed, "{output}");
+    // A file in the current spelling is kept as it is.
+    assert_eq!(upgrade(&new, false), new);
 }

@@ -2244,17 +2244,26 @@ impl Parser {
                     }
                     model.variants.push(Variant { name, cases });
                 }
-                // `record X { … }` is the older spelling of `data X = { … }`
-                // (#326).
-                "record" | "data" => {
-                    let data = self.peek() == "data";
+                // The older spellings `record X { … }` and `sig X` (#326) are
+                // rejected once the grammar is settled; `upgrade` rewrites them.
+                "record" => {
+                    return Err(Error::syntax(
+                        "record is no longer a declaration: write data NAME = { … } \
+                         (idealis-check upgrade FILE rewrites a file)",
+                    ));
+                }
+                "sig" => {
+                    return Err(Error::syntax(
+                        "sig is no longer a declaration: write entity NAME \
+                         (idealis-check upgrade FILE rewrites a file)",
+                    ));
+                }
+                "data" => {
                     self.position += 1;
                     let name = self.symbol_name()?;
-                    if data {
-                        self.expect("=")?;
-                    }
+                    self.expect("=")?;
                     let mut fields = Vec::new();
-                    let kind = if data && self.peek() != "{" {
+                    let kind = if self.peek() != "{" {
                         fields.push(("value".into(), self.symbol_name()?));
                         self.newtypes.insert(name.clone());
                         Some(DataKind::Newtype)
@@ -2274,7 +2283,7 @@ impl Parser {
                         Some(DataKind::Record)
                     };
                     if fields.is_empty() {
-                        return Err(Error::syntax(format!("record {name} has no fields")));
+                        return Err(Error::syntax(format!("data {name} has no fields")));
                     }
                     self.records.insert(
                         name.clone(),
@@ -2292,13 +2301,12 @@ impl Parser {
                         data: kind,
                     });
                 }
-                // `sig` is the older spelling of `entity` (#326).
-                "sig" | "entity" => {
+                "entity" => {
                     self.position += 1;
                     let name = self.symbol_name()?;
                     if name == "steps" {
                         return Err(Error::syntax(
-                            "a sig cannot be named steps: scope steps = n is the step bound",
+                            "an entity cannot be named steps: scope steps = n is the step bound",
                         ));
                     }
                     self.entity_description(&name, &mut model)?;
@@ -2307,17 +2315,17 @@ impl Parser {
                             || model.entity_translations.contains_key(&name)
                         {
                             return Err(Error::syntax(format!(
-                                "sig {name} = lo..hi: a range sort takes no description"
+                                "entity {name} = lo..hi: a range sort takes no description"
                             )));
                         }
                         let Expr::Range(low, high) = self.expression(0)? else {
                             return Err(Error::syntax(format!(
-                                "sig {name} = lo..hi: a sort of integers is a range"
+                                "entity {name} = lo..hi: a sort of integers is a range"
                             )));
                         };
                         if self.peek() == "{" {
                             return Err(Error::syntax(format!(
-                                "sig {name} = lo..hi: a range sort has no named members"
+                                "entity {name} = lo..hi: a range sort has no named members"
                             )));
                         }
                         model.ranges.push(RangeSort {
@@ -2337,7 +2345,7 @@ impl Parser {
                             }
                             if members.is_empty() {
                                 return Err(Error::syntax(format!(
-                                    "sig {name} {{}} names no members; write sig {name}"
+                                    "entity {name} {{}} names no members; write entity {name}"
                                 )));
                             }
                             // The scope counts the named members, so it can be
@@ -2351,7 +2359,7 @@ impl Parser {
                             }
                             if self.peek() == "=" {
                                 return Err(Error::syntax(format!(
-                                    "sig {name}: a sig with named members is not a range sort"
+                                    "entity {name}: an entity with named members is not a range sort"
                                 )));
                             }
                             model.sig_members.insert(name.clone(), members);
@@ -6402,7 +6410,7 @@ impl Checker<'_> {
             )));
         }
         if !self.sigs.contains(sig) {
-            return Err(Error::kind(format!("unknown sig {sig}")));
+            return Err(Error::kind(format!("unknown entity {sig}")));
         }
         Ok(())
     }
@@ -7761,13 +7769,13 @@ fn check_range_ends(model: &Model) -> Result<(), (&str, Error)> {
         let fail = |message| Err((range.name.as_str(), Error::kind(message)));
         let Some((low, high)) = model.range_bounds(&range.name) else {
             return fail(format!(
-                "sig {} = lo..hi: each end is fixed before any state: an integer literal, a rel that a fact or every config pins with rel = value, or +, - and * of these, directly or through a derive",
+                "entity {} = lo..hi: each end is fixed before any state: an integer literal, a rel that a fact or every config pins with rel = value, or +, - and * of these, directly or through a derive",
                 range.name
             ));
         };
         if i128::from(high) - i128::from(low) >= i128::from(MAX_INT_SCOPE) {
             return fail(format!(
-                "sig {} = {low}..{high}: at most {MAX_INT_SCOPE} consecutive integers",
+                "entity {} = {low}..{high}: at most {MAX_INT_SCOPE} consecutive integers",
                 range.name
             ));
         }
@@ -8049,12 +8057,14 @@ fn check_in(
         .keys()
         .find(|sig| !sigs.contains(sig.as_str()))
     {
-        return Err(Error::kind(format!("named members of unknown sig {sig}")));
+        return Err(Error::kind(format!(
+            "named members of unknown entity {sig}"
+        )));
     }
     for sig in model.scope.sizes.keys() {
         locations.current.set(locations.scope);
         if !sigs.contains(sig.as_str()) {
-            return Err(Error::kind(format!("scope for unknown sig {sig}")));
+            return Err(Error::kind(format!("scope for unknown entity {sig}")));
         }
     }
     // Enums and sums are sorts for typing, without a scope.
@@ -8091,7 +8101,7 @@ fn check_in(
         locations.enter(&range.name);
         if model.scope.ints.is_none() {
             return Err(Error::kind(format!(
-                "sig {} = lo..hi needs a scope Int = lo..hi",
+                "entity {} = lo..hi needs a scope Int = lo..hi",
                 range.name
             )));
         }
@@ -8137,7 +8147,10 @@ fn check_in(
             Shape::Binary { from, to, .. } => vec![from, to],
         };
         if let Some(sig) = used.iter().find(|sig| !sigs.contains(sig.as_str())) {
-            return Err(Error::kind(format!("{}: unknown sig {sig}", relation.name)));
+            return Err(Error::kind(format!(
+                "{}: unknown entity {sig}",
+                relation.name
+            )));
         }
         // Unary integer sets use the finite Int scope. Value-bearing rows
         // and structured values retain their one/lone multiplicity.
@@ -8272,7 +8285,7 @@ fn check_in(
             let ty = checker.expression(end, &none, false).map_err(|error| {
                 match error.message.strip_prefix("fact refers to the var ") {
                     Some(var) => Error::kind(format!(
-                        "sig {} = lo..hi: the ends are fixed before any state, so they cannot read the var {var}",
+                        "entity {} = lo..hi: the ends are fixed before any state, so they cannot read the var {var}",
                         range.name
                     )),
                     None => error,
@@ -8280,7 +8293,7 @@ fn check_in(
             })?;
             if !ty.numeric(model) {
                 return Err(Error::kind(format!(
-                    "sig {} = lo..hi needs integer ends, got {}",
+                    "entity {} = lo..hi needs integer ends, got {}",
                     range.name,
                     ty.describe()
                 )));
@@ -8434,7 +8447,10 @@ fn check_in(
         let mut bound = Bound::new();
         for (param, sig) in &action.params {
             if !checker.sigs.contains(sig.as_str()) {
-                return Err(Error::kind(format!("{}: unknown sig {sig}", action.name)));
+                return Err(Error::kind(format!(
+                    "{}: unknown entity {sig}",
+                    action.name
+                )));
             }
             checker.fresh(param, &bound)?;
             bound.insert(param.clone(), sig.clone());

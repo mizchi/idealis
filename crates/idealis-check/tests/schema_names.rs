@@ -11,7 +11,7 @@ use serde_json::{Value, json};
 fn one(name: &str) -> String {
     format!(
         "model One {{
-  sig {name}
+  entity {name}
   var held: set {name}
   init {{ no held }}
   behavior hold(a: {name}) {{
@@ -121,7 +121,7 @@ fn references_to_a_sort_reach_its_definition() {
     );
 }
 
-/// `validate` reads valid input of a model whose sig is named like a
+/// `validate` reads valid input of a model whose entity is named like a
 /// definition and still refuses an atom outside the sig.
 #[test]
 fn validate_reads_a_sort_named_like_a_definition() {
@@ -159,8 +159,8 @@ fn validate_reads_a_sort_named_like_a_definition() {
 #[test]
 fn a_sort_named_with_the_prefix_keeps_a_definition_of_its_own() {
     let source = "model P {
-  sig State
-  sig __idealis_State
+  entity State
+  entity __idealis_State
   var held: set State
   var other: set __idealis_State
   init { no held, no other }

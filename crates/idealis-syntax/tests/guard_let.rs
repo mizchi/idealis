@@ -5,7 +5,7 @@
 const BASE: &str = "model GuardLet {
   enum Handler = A | B
   enum Kind = Read | Decide
-  record Event { kind: Kind, handler: Handler }
+  data Event = { kind: Kind, handler: Handler }
   sequence Trace = Event, max = 3
   var trace: one Trace
   var reads: set Handler
@@ -485,7 +485,7 @@ fn a_local_name_cannot_take_the_name_of_a_derive_with_parameters() {
 
 /// A model without `scope Int`, where only cardinalities are integers.
 const COUNTS: &str = "model Counts {
-  sig S
+  entity S
   var seen: set S
   init { no seen }
   BEHAVIOR

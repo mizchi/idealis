@@ -307,7 +307,7 @@ impl Generated {
     pub fn text(&self) -> String {
         let mut out = format!("model {} {{\n", self.name);
         for (i, _) in self.sorts.iter().enumerate() {
-            out.push_str(&format!("sig {}\n", SORTS[i]));
+            out.push_str(&format!("entity {}\n", SORTS[i]));
         }
         if let Some(phases) = self.phases {
             let members: Vec<String> = (0..phases).map(|k| format!("P{k}")).collect();
