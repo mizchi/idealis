@@ -4,6 +4,8 @@
 
 [0170: rusmt で整数の範囲を限らない帰納法](iterations/0170-induction-rusmt.md)は、個体を scope の中で展開し、整数だけを範囲なしの Int にして、invariant の帰納性を rusmt で検査する試作を作った。`examples/`・`fixtures/` の 113 モデルで、帰納的と答えて参照評価器が破れると答えた invariant は0、CTI はすべて参照評価器で確かめ直せた。frame と `Nat` の非負を外す人工故障は検出した。時間を待つ `handshake.ideal` の invariant を、整数の範囲を限らずに帰納的と答えた。予算切れは 55 行（部品の合成と、個体を展開した関係が多いモデル）。plan の基準で `adopt`。
 
+[0171](plans/0171-inductive-check.md)は、0170 の試作を `idealis-check inductive` として取り込む。
+
 [0168: 方針の証拠型](iterations/0168-evidence-types.md)は、生成する Rust バインディングに操作ごとの証拠型を加え、実装が書いた方針の検査を通らないと操作を適用できないようにした。`conform` が呼ばない入口に入れた故障のうち、同じ状態から二つの証拠を取る TOCTOU を E0499 で、検査を飛ばして操作を呼ぶ迂回を構築できないことで、コンパイル時に検出した。plan の基準では `adopt`（生成器に取り込む別の計画を立てる）。フィールドを直接書き換える迂回は両版とも通り、複数の操作をまとめる入口では判断と適用の二度書きから途中で止まる経路が生じた。
 
 [0158〜0162: writing4 の収束ループ](iterations/0162-ideal-converge-writing4-r4.md)は、2人以上が挙げた点を資料に書いて測り直すことを4周回した（[1周目](iterations/0158-ideal-converge-writing4-r1.md)・[2周目](iterations/0160-ideal-converge-writing4-r2.md)・[3周目](iterations/0161-ideal-converge-writing4-r3.md)）。4周とも 120/120 で、2人以上の指摘は 7・6・4・4点と減ったが0にならず、上限で打ち切った。指摘は空白から資料の構成に移った。
