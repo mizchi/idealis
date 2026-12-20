@@ -611,6 +611,7 @@ fn answers_disagree(a: &Answer, b: &Answer) -> bool {
 
 pub mod checkers;
 pub mod conform;
+pub mod inductive;
 pub mod ir;
 pub mod mutate;
 pub mod schema;
