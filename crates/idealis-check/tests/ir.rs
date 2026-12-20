@@ -558,7 +558,7 @@ fn previously_published_pkl_v1_retains_its_verdicts_and_witness() {
 #[test]
 fn linked_models_round_trip() {
     for name in ["withdrawal", "raft"] {
-        let path = root().join(format!("fixtures/rcheck/linked/{name}/project.rmodel.json"));
+        let path = root().join(format!("fixtures/rcheck/linked/{name}/project.ideal"));
         let source = idealis_check::project::load_source(path.to_str().unwrap()).unwrap();
         round_trip(name, &idealis_model::parse(&source).unwrap());
     }
@@ -621,7 +621,7 @@ fn the_adoption_self_model_uses_the_existing_transition_ir() {
 #[test]
 fn fifo_tail_round_trips_through_the_ir() {
     let project = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join("../../examples/model-patterns/fifo/model.project.json");
+        .join("../../examples/model-patterns/fifo/model.project.ideal");
     let source = idealis_check::project::load_source(project.to_str().unwrap()).unwrap();
     let model = idealis_model::parse(&source).unwrap();
     let ir = idealis_check::ir::to_ir(&model).unwrap();

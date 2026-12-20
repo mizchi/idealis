@@ -3,7 +3,7 @@ use idealis_spec::{compile_specification, from_json};
 const SOURCE: &str = r#"
 specification "delivery-test" {
   name = { ja: "配送", en: "Delivery" }
-  model = "examples/delivery.project.json"
+  model = "examples/delivery.project.ideal"
 
   domain "delivery" {
     name = { ja: "配送", en: "Delivery" }
@@ -19,7 +19,7 @@ specification "delivery-test" {
     description = """A durable record
 of an acknowledged message."""
     aliases = ["ACK"]
-    model = [{ path: "examples/delivery.project.json", name: "acked" }]
+    model = [{ path: "examples/delivery.project.ideal", name: "acked" }]
   }
 
   rule #ACK-AFTER-WRITE {
@@ -51,7 +51,7 @@ fn native_spec_lowers_to_the_same_contract_as_pkl() {
     assert_eq!(spec.terms[0].model[0].name, "acked");
     assert_eq!(
         spec.rules[0].claims[0].model,
-        "examples/delivery.project.json"
+        "examples/delivery.project.ideal"
     );
     assert_eq!(spec.rules[0].context.as_deref(), Some("consumer"));
     assert_eq!(

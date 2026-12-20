@@ -7,7 +7,7 @@ import { test, type TestContext } from "node:test";
 
 const checkerPath = "crates/idealis-check/target/debug/idealis-check";
 const example = "examples/model-patterns/worker-microblog";
-const manifest = "model.project.json";
+const manifest = "model.project.ideal";
 const budget = ["--max-states", "200000"];
 
 interface Command {
@@ -139,39 +139,39 @@ test("Workers feed properties hold with explicit queue and owner boundaries", ()
 
 const faults = [
   {
-    file: "consumer.ideal",
-    before: "    p in @applied,\n",
+    file: "consumer.component.ideal",
+    before: "      p in applied,\n",
     after: "",
     question: "AckAfterWrite",
     last: "queue_ack",
   },
   {
-    file: "queue.ideal",
-    before: "(p -> delivery) in @ackRequests",
-    after: "some p.@ackRequests",
+    file: "queue.component.ideal",
+    before: "(p -> delivery) in ackRequests",
+    after: "some p.ackRequests",
     question: "AckMatchesDelivery",
     last: "queue_ack",
   },
   {
     // Plan 0145: a law example showed the claim did not cover the in-flight match.
     label: "AckMatchesDelivery without the in-flight match",
-    file: "queue.ideal",
-    before: "delivery in p.@inFlight, ",
+    file: "queue.component.ideal",
+    before: "delivery in p.inFlight, ",
     after: "",
     question: "AckMatchesDelivery",
     last: "queue_ack",
   },
   {
-    file: "timeline.ideal",
-    before: "@replayed = @replayed + p",
+    file: "timeline.component.ideal",
+    before: "replayed = replayed + p",
     after:
-      "@replayed = @replayed + p\n        @entries = @entries + (@follows.author -> p)",
+      "replayed = replayed + p\n          entries = entries + (follows.author -> p)",
     question: "ReplayKeepsRows",
     last: "timeline_apply",
   },
   {
-    file: "timeline.ideal",
-    before: ", author in reader.@follows",
+    file: "timeline.component.ideal",
+    before: ", author in reader.follows",
     after: "",
     question: "ReadRespectsFollow",
     last: "timeline_read",
@@ -216,9 +216,9 @@ for (const fault of faults) {
 test("the publisher cannot forge a consumer ACK request", async (t) => {
   const directory = await changeFragment(
     t,
-    "relay.ideal",
-    "update { @offered = @offered + p }",
-    "update { @offered = @offered + p\n    ackRequests = ackRequests + (p -> Initial) }",
+    "relay.component.ideal",
+    "update { offered = offered + p }",
+    "update { offered = offered + p\n    ackRequests = ackRequests + (p -> Initial) }",
   );
   const result = spawnSync(checkerPath, [join(directory, manifest)], {
     encoding: "utf8",

@@ -4,7 +4,7 @@ use std::process::{Command, Output};
 
 fn project() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join("../../examples/model-patterns/offline-merge/two-stores/model.project.json")
+        .join("../../examples/model-patterns/offline-merge/two-stores/model.project.ideal")
 }
 
 fn run(path: &Path, before: &[&str], after: &[&str]) -> Output {
@@ -142,50 +142,37 @@ fn public_bindings_filter_commands_and_the_full_model_still_replays() {
 }
 
 #[test]
-fn public_exports_are_validated_and_empty_is_explicit() {
+fn public_bindings_follow_the_exported_behaviors() {
     let directory = std::env::temp_dir().join(format!("rcheck-exports-{}", std::process::id()));
     std::fs::create_dir_all(&directory).unwrap();
+    let model = directory.join("main.ideal");
     std::fs::write(
-        directory.join("main.ideal"),
+        &model,
         "model Surface {\n  behavior tick() {}\n  scope steps = 2\n}",
     )
     .unwrap();
-    let model = directory.join("project.rmodel.json");
-    for (manifest, message) in [
-        (
-            json!({"fragments":["main.ideal"],"exports":["Tick"]}),
-            "export names unknown action Tick",
-        ),
-        (
-            json!({"fragments":["main.ideal"],"exports":["tick","tick"]}),
-            "duplicate export tick",
-        ),
-    ] {
-        std::fs::write(&model, manifest.to_string()).unwrap();
-        let result = run(&model, &[], &[]);
-        assert_eq!(result.status.code(), Some(2));
-        assert!(
-            String::from_utf8_lossy(&result.stderr).contains(message),
-            "{result:?}"
-        );
-    }
-    std::fs::write(&model, r#"{"fragments":["main.ideal"]}"#).unwrap();
-    assert_eq!(
-        run(&model, &["generate"], &["go", "--public"])
-            .status
-            .code(),
-        Some(2)
+    let result = run(&model, &["generate"], &["go", "--public"]);
+    assert_eq!(result.status.code(), Some(2));
+    assert!(
+        String::from_utf8_lossy(&result.stderr)
+            .contains("public bindings require exported behaviors: mark them export behavior"),
+        "{result:?}"
     );
-    std::fs::write(&model, r#"{"fragments":["main.ideal"],"exports":[]}"#).unwrap();
+    std::fs::write(
+        &model,
+        "model Surface {\n  export behavior tick() {}\n  behavior tock() {}\n  scope steps = 2\n}",
+    )
+    .unwrap();
     let typescript = success(run(&model, &["generate"], &["typescript", "--public"]));
-    assert!(typescript.contains("export type Command = never;"));
+    assert!(typescript.contains("kind: \"tick\""));
+    assert!(!typescript.contains("kind: \"tock\""));
     let schema: Value = serde_json::from_str(&success(run(
         &model,
         &["generate"],
         &["schema", "--public"],
     )))
     .unwrap();
-    assert_eq!(schema["$defs"]["Command"], false);
-    assert!(idealis_check::schema::validate(&schema, "Command", &json!({"kind":"tick"})).is_err());
+    assert!(idealis_check::schema::validate(&schema, "Command", &json!({"kind":"tick"})).is_ok());
+    assert!(idealis_check::schema::validate(&schema, "Command", &json!({"kind":"tock"})).is_err());
     std::fs::remove_dir_all(directory).unwrap();
 }

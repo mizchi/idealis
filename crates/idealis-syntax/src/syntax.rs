@@ -1235,7 +1235,7 @@ fn warn_text(characters: &[char], start: usize, end: usize, warnings: &mut Vec<(
 
 pub fn text_width_warnings(source: &str) -> Result<Vec<(usize, usize)>, ParseDiagnostic> {
     let mut warnings = Vec::new();
-    lex(source, true, Some(&mut warnings))?;
+    lex(source, Some(&mut warnings))?;
     Ok(warnings)
 }
 
@@ -1315,28 +1315,11 @@ pub fn valid_term_id(id: &str) -> bool {
 }
 
 fn tokens(source: &str) -> Result<(Vec<String>, Vec<usize>), ParseDiagnostic> {
-    lex(source, false, None)
-}
-
-pub(crate) fn component_slots(
-    source: &str,
-) -> Result<Vec<(std::ops::Range<usize>, String)>, ParseDiagnostic> {
-    let (tokens, offsets) = lex(source, true, None)?;
-    let bytes: Vec<_> = source.char_indices().map(|(byte, _)| byte).collect();
-    Ok(tokens
-        .into_iter()
-        .zip(offsets)
-        .filter_map(|(token, start)| {
-            let name = token.strip_prefix('@')?;
-            let byte = bytes[start];
-            Some((byte..byte + token.len(), name.to_owned()))
-        })
-        .collect())
+    lex(source, None)
 }
 
 fn lex(
     source: &str,
-    component: bool,
     mut warnings: Option<&mut Vec<(usize, usize)>>,
 ) -> Result<(Vec<String>, Vec<usize>), ParseDiagnostic> {
     let mut tokens = Vec::new();
@@ -1372,15 +1355,7 @@ fn lex(
             tokens.push(token);
             continue;
         }
-        let slot = component
-            && character == '@'
-            && characters
-                .get(position + 1)
-                .is_some_and(|c| c.is_ascii_alphabetic() || *c == '_');
-        if slot {
-            position += 1;
-        }
-        if slot || character.is_ascii_alphanumeric() || character == '_' {
+        if character.is_ascii_alphanumeric() || character == '_' {
             while position < characters.len()
                 && (characters[position].is_ascii_alphanumeric() || characters[position] == '_')
             {

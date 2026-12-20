@@ -20,7 +20,17 @@
 
 確認した結果: [変換の試験](../idealis-check/tests/upgrade.rs)で、旧い綴りのモデルが構文エラーになり、`upgrade` の出力が今の綴りだけを変えたものと一致し、その出力が検査を通り、今の綴りのファイルを変えないことを確かめた。[構文テスト](tests/entity.rs)で、エラーが今の綴りとコマンドを示すことを確かめた。
 
-残した作業: `.project.json`・`.component.json`・`.rmodel.json` の入力形式を誤りにすること。公開パッケージ（`patterns.ts`）と Studio が `model.project.json` を既定のモデルとして読むので、`.ideal` の版への切り替えと合わせて行う。仕様と追跡の宣言を別のファイルの種類に分けること（ユーザーの判断、2026-12-20）。
+JSON の構成も誤りにした。`.project.json`・`.rmodel.json`・`.component.json` は「JSON projects and component descriptors are no longer read」と、`.ideal` の `import`・`export model`・`instance`・`connect` で書くことを案内する。`component` コマンドも同じ理由で誤りにした。
+
+- examples の16の JSON は同じ構成の `.ideal` があった（計画 0164 の書き直しで判定の一致を確かめていた）ので削除した。`.ideal` がなかった3つ（`fixtures/includes/alternatives/dispatch.project.json`、`fixtures/rcheck/linked/{raft,withdrawal}/project.rmodel.json`）は `import` だけの構成にした。`dispatch` の `exports` は、モデルの中の `export behavior write` に置き換えた。
+- JSON からしか読まない本体（`@name` で書いた12ファイル）と、`@name` を名前空間に置き換える処理（`component_slots`）を削除した。`@` は構成の部品では使わない。
+- JSON にあって構成にない機能が2つある。構成の `domains` は仕様（`specification`）の `domain` から読むので、JSON の `domains` は書き換え先がある。空の `exports`（公開する操作がないことの明示）は構成に書く方法がなく、`--public` は `export behavior` がないモデルを誤りにする。必要になれば構文を足す。
+- 構成の `localization` が `"pt-BR"` のような地域つきの言語タグを読めなかった（引用符ごと読むか、`pt`・`-`・`BR` に分かれた）。文字列で書いたタグを読むようにした。
+- Studio は JSON を解析して構成のファイルと接続を得ていた。代わりに検査器の `outline` が、構成の読むファイル、仕様と辞書、インスタンスごとのファイルと接続したポートを返す。
+- 公開パッケージの別名 `./patterns/models/*.model` と `browser/project.rmodel.json`・`object-store/project.rmodel.json` を削除した。既定のモデルは `model.project.ideal` にした。
+- JSON の構成と `.ideal` の構成の出力を比べていた `rewritten_compositions` の試験は、比べる相手がなくなったので削除した。JSON の構成を書いていた Rust の試験（14ファイル）は `.ideal` の構成に書き換え、同じエラーと位置を確かめた（位置は `export model` の行の分だけずれる）。
+
+残した作業: 仕様と追跡の宣言を別のファイルの種類に分けること（ユーザーの判断、2026-12-20）。`evals/experiments/` の JSON を読むスクリプトは、結果を記録した時点の入力として残す。
 
 ## モデル間の refinement（#323）
 

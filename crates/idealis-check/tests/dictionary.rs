@@ -6,11 +6,11 @@ fn a_project_resolves_dictionary_terms_and_rejects_stale_bindings() {
     let directory = std::env::temp_dir().join(format!("rcheck-dictionary-{}", std::process::id()));
     fs::create_dir_all(&directory).unwrap();
     let model = directory.join("loan.ideal");
-    let manifest = directory.join("loan.rmodel.json");
+    let manifest = directory.join("loan.project.ideal");
     let dictionary = directory.join("dictionary.json");
     fs::write(
         &manifest,
-        r#"{"dictionary":"dictionary.json","fragments":["loan.ideal"]}"#,
+        "import \"./loan.ideal\"\ndictionary = \"dictionary.json\"\n",
     )
     .unwrap();
     fs::write(
@@ -56,10 +56,10 @@ fn a_project_resolves_dictionary_terms_and_rejects_stale_bindings() {
     );
     assert_eq!(report["terms"][0]["targets"], json!(["active"]));
 
-    let native = directory.join("native.rmodel.json");
+    let native = directory.join("native.project.ideal");
     fs::write(
         &native,
-        r#"{"dictionary":"dictionary.ideal","fragments":["loan.ideal"]}"#,
+        "import \"./loan.ideal\"\ndictionary = \"dictionary.ideal\"\n",
     )
     .unwrap();
     fs::write(

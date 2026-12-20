@@ -68,7 +68,7 @@ test(
   async function replayWorkerMicroblog(t) {
     const { model, config, initial } = await reachableScenario<
       Observation["command"]
-    >(checker, `${directory}/model.project.json`, "RedeliveredAfterWrite");
+    >(checker, `${directory}/model.project.ideal`, "RedeliveredAfterWrite");
     const progress = new EventEmitter();
     const enqueued = once(progress, "queue_enqueue");
     const acked = once(progress, "queue_ack");

@@ -6,7 +6,7 @@ import test from "node:test";
 import { createWorkspace } from "../../tools/idealis-studio/workspace.mjs";
 
 const example = "examples/model-patterns/worker-microblog";
-const model = join(example, "model.project.json");
+const model = join(example, "model.project.ideal");
 const spec = join(example, "spec.ideal");
 const checker = resolve("crates/idealis-check/target/debug/idealis-check");
 
@@ -33,7 +33,7 @@ test("Studio links rules to checks and previews saved edits against the startup 
       .ports.some(({ state }) => state === "ackRequests"),
   );
 
-  const docs = join(root, example, "timeline.ideal");
+  const docs = join(root, example, "timeline.component.ideal");
   const documented = await readFile(docs, "utf8");
   await writeFile(
     docs,
@@ -56,10 +56,13 @@ test("Studio links rules to checks and previews saved edits against the startup 
   assert.deepEqual(descriptionEdit.current.checks, start.current.checks);
   await writeFile(docs, documented);
 
-  const source = await readFile(join(root, example, "consumer.ideal"), "utf8");
+  const source = await readFile(
+    join(root, example, "consumer.component.ideal"),
+    "utf8",
+  );
   await writeFile(
-    join(root, example, "consumer.ideal"),
-    source.replace("    p in @applied,\n", ""),
+    join(root, example, "consumer.component.ideal"),
+    source.replace("      p in applied,\n", ""),
   );
   const changed = await workspace.refresh();
   assert.ok(
@@ -67,12 +70,15 @@ test("Studio links rules to checks and previews saved edits against the startup 
       ({ kind, name }) => kind === "action" && name === "consumer_requestAck",
     ),
   );
-  assert.match(changed.preview.files[0].patch, /-    p in @applied,/);
+  assert.match(changed.preview.files[0].patch, /-      p in applied,/);
   const evidence = await workspace.witness("AckAfterWrite", changed.revision);
   assert.equal(evidence.verdict, "violated");
   assert.equal(evidence.trace.commands.at(-1).kind, "queue_ack");
 
-  await writeFile(join(root, example, "consumer.ideal"), "broken syntax");
+  await writeFile(
+    join(root, example, "consumer.component.ideal"),
+    "broken syntax",
+  );
   const invalid = await workspace.refresh();
   assert.ok(invalid.current.diagnostics.some(({ area }) => area === "model"));
   assert.equal(invalid.preview.symbols, null);
@@ -82,7 +88,7 @@ test("Studio links rules to checks and previews saved edits against the startup 
     /変更/,
   );
 
-  await writeFile(join(root, example, "consumer.ideal"), source);
+  await writeFile(join(root, example, "consumer.component.ideal"), source);
   const specSource = await readFile(join(root, spec), "utf8");
   await writeFile(
     join(root, spec),
@@ -107,7 +113,7 @@ test("Studio links rules to checks and previews saved edits against the startup 
 
 test("Studio resolves descriptor ports independently for instances of the same component", async () => {
   const project =
-    "examples/model-patterns/offline-merge/two-stores/model.project.json";
+    "examples/model-patterns/offline-merge/two-stores/model.project.ideal";
   const workspace = await createWorkspace({
     root: process.cwd(),
     model: project,
@@ -198,12 +204,12 @@ test("Studio previews domain membership changes and reports invalid assignments"
   const drift = await workspace.refresh();
   assert.ok(
     drift.current.diagnostics.some(({ message }) =>
-      /relay\.ideal:1:1:.*membership drift.*delivery.*delivery-queue.*publishing/.test(
+      /relay\.component\.ideal:6:3:.*membership drift.*delivery.*delivery-queue.*publishing/.test(
         message,
       ),
     ),
   );
-  const relay = join(root, example, "relay.ideal");
+  const relay = join(root, example, "relay.component.ideal");
   await writeFile(
     relay,
     (await readFile(relay, "utf8")).replace(

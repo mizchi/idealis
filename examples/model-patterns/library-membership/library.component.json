@@ -1,6 +1,0 @@
-{
-  "interface": "eligibility-interface.ideal",
-  "types": ["types.ideal"],
-  "body": "library.ideal",
-  "ports": { "eligible": "read" }
-}

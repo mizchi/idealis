@@ -268,13 +268,6 @@ pub fn internal_names(source: &str) -> Result<std::collections::BTreeSet<String>
     syntax::internal_names(source)
 }
 
-/// The byte spans of unquoted `@name` references in component source.
-pub fn component_slots(
-    source: &str,
-) -> Result<Vec<(std::ops::Range<usize>, String)>, ParseDiagnostic> {
-    syntax::component_slots(source)
-}
-
 /// Type-checks a syntax tree that did not come from the parser, such as
 /// one read from the JSON IR (plan 0108), and returns it ready for the
 /// checkers (arithmetic rewritten, Bool added when mentioned).

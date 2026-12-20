@@ -26,8 +26,8 @@
 | 同じ到達状態を独立した Lean の命題で検査する | `idealis-check lean-oracle model.ideal Oracle.lean`。[注文モデルの命題と実行例](../../examples/model-patterns/checkout/README.md#lean-で状態を検査する)                                         |
 | 同じ観測を返す二つの操作列を探す             | `idealis-check observation-pair model.ideal request.json`。[入力と出力](../idealis-check/README.md#finding-a-pair-of-indistinguishable-snapshots)                                               |
 | 内部操作を省いて公開イベントを照合する       | `observation-pair` の要求 JSON に `silent` や条件付きの `emit` を指定する。[通知の例](../idealis-check/README.md#finding-a-pair-of-indistinguishable-snapshots)                                 |
-| 接続する前に部品のポートと操作の型を調べる   | `idealis-check component 部品.component.json`。[部品の定義と接続](#同じ部品を二度つなぐ)                                                                                                        |
-| 接続先で部品の仮定・保証・到達条件を調べる   | `idealis-check contracts model.project.json`。[保存と配信の接続例](../../examples/model-patterns/offline-merge/two-stores/README.md)                                                            |
+| 構成が読むファイルと部品の接続を調べる       | `idealis-check outline model.project.ideal`。[部品の定義と接続](#同じ部品を二度つなぐ)                                                                                                          |
+| 接続先で部品の仮定・保証・到達条件を調べる   | `idealis-check contracts model.project.ideal`。[保存と配信の接続例](../../examples/model-patterns/offline-merge/two-stores/README.md)                                                           |
 | 規則から関連するモデル検査と反例を引く       | `idealis-check traceability spec.json --rule 規則ID`。検査名から引く場合は `--check モデルパス 検査名`。[規則と検査を引く](../idealis-check/README.md#follow-a-rule-to-its-checks-and-back)     |
 | 実際の画面・Node.js・ストアの観測を照合する  | `@mizchi/idealis/patterns` の環境別アダプターと `recordReplay` を使う。[パターンを接続する](../../docs/model-patterns.md)                                                                       |
 | 外部検査器の経路や時相反例を再生する         | `idealis-check checker-request model.ideal 名前` と `idealis-check checker-verify request.json reply.json`。[証拠の交換](../idealis-check/README.md#exchange-evidence-with-an-external-checker) |
@@ -44,7 +44,7 @@
 
 `witness` は既定で参照評価器を使う。明示的に選べるのは `--checker rprob`。`witness` が返すモデルの経路は、`reachableScenario` などを通して実装に渡せる。`record-itf` の入力は設定・初期状態・操作列と、初期時点から各ステップまでの実装観測を含む記録。TypeScript の場合は `recordReplay` でその観測を取り、`toReplayItf` で保存できる。[自動保存の規則から再生まで](../../examples/model-patterns/autosave/README.md) · [実装に接続する手順](../../docs/model-patterns.md)
 
-型検査済みのモデルを保存するには、`idealis-check generate model.ideal ir > model.json` とする。`witness` や `validate` はこの `.json` ファイルを読める。複数のソース断片を指定する `.project.json` はプロジェクト定義に使う。[JSON IR](../idealis-check/README.md)
+型検査済みのモデルを保存するには、`idealis-check generate model.ideal ir > model.json` とする。`witness` や `validate` はこの `.json` ファイルを読める。複数のソース断片を指定する `.project.ideal` はプロジェクト定義に使う。[JSON IR](../idealis-check/README.md)
 
 IR から更新の分岐を調べる場合は、同じソースから `idealis-check generate model.ideal branch-map > branches.json` を実行し、`coverage` や `branches` に `--branch-map branches.json` を渡す。[分岐マップの手順](../idealis-check/README.md#carry-branch-diagnostics-alongside-the-ir)
 
@@ -244,7 +244,7 @@ model Steady {
 }
 ```
 
-`idealis-check file.ideal` はすべてのモデル（構成があれば各構成）を検査し、JSON の各問いに `model` を付ける。期待に反すれば終了コード1で、標準エラーに `モデル: 構成: 性質: expected …` を書く。`--model 名前` で1つを選ぶ。モデルが複数あるファイルでは、`--config` と `--question` に `--model` が必要で、モデルを読むほかのコマンド（`capabilities`・`witness`・`coverage`・`generate` など）も `--model` を求める。`text-lint`・仕様のコマンド・`component`・`checker-verify`・`record-itf` は `--model` を取らない。モデルが一つのファイルの JSON は変わらず、`--model` はそのモデルの名前だけを受け付ける。`--model` はコマンドに渡したファイルからだけ選ぶので、モデルが複数あるファイルは名前を挙げない `import "path"` で取り込めず、`.project.json` の断片にもできない。`import { 名前 } from` なら、根のモデルがいくつあっても、最初の根の `model` より前の型と部品だけを読む。[2つのモデルの例](../../fixtures/models/two-lights.ideal) · [合成と並べる例](../../fixtures/models/composed.ideal)
+`idealis-check file.ideal` はすべてのモデル（構成があれば各構成）を検査し、JSON の各問いに `model` を付ける。期待に反すれば終了コード1で、標準エラーに `モデル: 構成: 性質: expected …` を書く。`--model 名前` で1つを選ぶ。モデルが複数あるファイルでは、`--config` と `--question` に `--model` が必要で、モデルを読むほかのコマンド（`capabilities`・`witness`・`coverage`・`generate` など）も `--model` を求める。`text-lint`・仕様のコマンド・`component`・`checker-verify`・`record-itf` は `--model` を取らない。モデルが一つのファイルの JSON は変わらず、`--model` はそのモデルの名前だけを受け付ける。`--model` はコマンドに渡したファイルからだけ選ぶので、モデルが複数あるファイルは名前を挙げない `import "path"` で取り込めず、`.project.ideal` の断片にもできない。`import { 名前 } from` なら、根のモデルがいくつあっても、最初の根の `model` より前の型と部品だけを読む。[2つのモデルの例](../../fixtures/models/two-lights.ideal) · [合成と並べる例](../../fixtures/models/composed.ideal)
 
 ### `scope steps` が効く検査器
 
@@ -608,7 +608,7 @@ model SmallJournal {
 }
 ```
 
-`tail(log)` は先頭を取り除き、空列には空列を返す。`removeAt(log, i)` は指定位置の1件を取り除き、範囲外なら列を保つ。[FIFO の例](../../examples/model-patterns/fifo/model.project.json)
+`tail(log)` は先頭を取り除き、空列には空列を返す。`removeAt(log, i)` は指定位置の1件を取り除き、範囲外なら列を保つ。[FIFO の例](../../examples/model-patterns/fifo/model.project.ideal)
 
 `some i: Nat | at(log, i) = entry` は、`scope Int` の非負部分に含まれる添字を検索する。整数全体の指定範囲を使うなら `i: Int` と書く。添字が範囲外なら `at` は空になる。`all`・`some`・`select` の束縛に書いた `Int` と `Nat` は `scope Int` の整数を表すので、判定は `scope Int` によって変わる（`all i: Nat | i < 4` は `scope Int = 0..3` で成立し、`0..4` で違反）。TLA+ の `Nat` は無限集合で、TLC はこの量化を列挙できずに止まる。範囲を明示するなら `some i: 0..len(log) - 1 | …` と書く。[最初に収まる要求の選択](../../examples/model-patterns/semaphore/weighted-first-fit.ideal)
 
@@ -749,7 +749,7 @@ model Stores {
 
 部品の性質は、接続後の状態で検査される。読み取りのポートの値をほかの部品が書き換えれば、その部品の `invariant` も `violated` になりうる。部品の中から、自分の変数とポート以外の状態は読めず、ポートが `read` なら書けない（`cannot write`）。エラーの位置は部品のファイルの行を指す。
 
-以前の `.project.json` と `.component.json`（`@` を付けた本体）も読める。[旧形式の接続例](../../examples/model-patterns/offline-merge/two-stores/README.md)
+以前の `.project.json`・`.rmodel.json`・`.component.json` は誤りで、構成を `.ideal` で書く。
 
 ## 既存の操作に条件と更新を足す
 

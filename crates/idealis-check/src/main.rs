@@ -3,8 +3,7 @@
 //! idealis-check refinements <model> [--type NAME] [--max-work N]
 //! idealis-check generate <model> rust|typescript|typescript-types|go|moonbit|ir|source-view|schema|states|glossary|glossary-localized|dictionary|pbt-cases|pbt-typescript|pbt-go|pbt-data-cases|pbt-data-typescript|branch-map
 //! idealis-check generate <project> rust|typescript|typescript-types|go|moonbit|schema --public
-//! idealis-check component <component.json>
-//! idealis-check contracts <model.project.json> [--max-states N] [--max-arguments N]
+//! idealis-check contracts <model.project.ideal> [--max-states N] [--max-arguments N]
 //! idealis-check dead-code <model> [--instances ACTION] [--max-states N] [--max-arguments N]
 //! idealis-check coverage <model> [--instances] [--branch-map PATH] [--max-states N] [--max-arguments N]
 //! idealis-check deadlock <model> [--unless REACHABLE] [--ignore-stutter] [--max-states N] [--max-arguments N]
@@ -22,6 +21,7 @@
 //! idealis-check checker-verify <request.json> <reply.json|->
 //! idealis-check spec-compile <spec.ideal>
 //! idealis-check spec-index <spec.ideal> [ID] [--root DIR]
+//! idealis-check outline <model.ideal>
 //! idealis-check spec-imports <spec.ideal>
 //! idealis-check spec-check <spec.ideal|spec.json> [--root DIR] [--max-states N] [--require-integration]
 //! idealis-check text-lint <file.ideal>...
@@ -47,6 +47,7 @@ const COMMANDS: &[&str] = &[
     "explain",
     "refinements",
     "text-lint",
+    "outline",
     "spec-imports",
     "spec-compile",
     "spec-index",
@@ -95,6 +96,7 @@ const CONFIG_COMMANDS: &[&str] = &[
 /// and needs `--model` for a file with several, except a plain check.
 const MODELLESS_COMMANDS: &[&str] = &[
     "text-lint",
+    "outline",
     "spec-imports",
     "spec-compile",
     "spec-index",
@@ -237,6 +239,13 @@ fn main() {
         }
         return;
     }
+    if let [command, model] = arguments.as_slice()
+        && command == "outline"
+    {
+        let outline = idealis_check::project::outline(model).unwrap_or_else(|error| fail(&error));
+        println!("{}", serde_json::to_string(&outline).expect("JSON"));
+        return;
+    }
     if let [command, spec] = arguments.as_slice()
         && command == "spec-imports"
     {
@@ -321,11 +330,11 @@ fn main() {
     if let Some((command, args)) = arguments.split_first()
         && command == "component"
     {
-        let [path] = args else { usage() };
-        let report =
-            idealis_check::project::check_component(path).unwrap_or_else(|error| fail(&error));
-        println!("{}", serde_json::to_string_pretty(&report).expect("JSON"));
-        return;
+        let [_] = args else { usage() };
+        fail(
+            "component descriptors are no longer read: declare the component as export model in \
+             .ideal and check the project that instantiates it",
+        );
     }
     if let [command, path, flags @ ..] = arguments.as_slice()
         && command == "contracts"
@@ -1350,8 +1359,7 @@ const USAGE: &str = "Usage:
   idealis-check refinements <model> [--type NAME] [--max-work N]
   idealis-check generate <model> <target> [--config NAME]
   idealis-check generate <project> rust|typescript|typescript-types|go|moonbit|schema --public
-  idealis-check component <component.json>
-  idealis-check contracts <model.project.json> [--max-states N] [--max-arguments N]
+  idealis-check contracts <model.project.ideal> [--max-states N] [--max-arguments N]
   idealis-check dead-code <model> [--instances ACTION] [--max-states N] [--max-arguments N] [--config NAME]
   idealis-check coverage <model> [--instances] [--branch-map PATH] [--max-states N] [--max-arguments N]
   idealis-check deadlock <model> [--unless REACHABLE] [--ignore-stutter] [--max-states N] [--max-arguments N] [--config NAME]
@@ -1370,6 +1378,7 @@ const USAGE: &str = "Usage:
   idealis-check checker-verify <request.json> <reply.json|->
   idealis-check spec-compile <spec.ideal>
   idealis-check spec-index <spec.ideal> [ID] [--root DIR]
+  idealis-check outline <model.ideal>   # files, specification, dictionary and wired instances of a model
   idealis-check spec-imports <spec.ideal>
   idealis-check spec-check <spec.ideal|spec.json> [--root DIR] [--max-states N] [--require-integration]
   idealis-check law-check <spec.ideal|spec.json> [--law ID] [--root DIR] [--max-states N] [--require-calibration]
@@ -1380,7 +1389,7 @@ const USAGE: &str = "Usage:
   idealis-check upgrade <model.ideal> [--indent]   # print a model in the settled grammar: braces around models, entity for sig, data for record
   idealis-check fmt [--check] <file.ideal>... | -          # indent by brackets, two spaces a level; --check lists files it would change
 
-Model inputs: .ideal source (.model also accepted), .project.json project (.rmodel.json also accepted),
+Model inputs: .ideal source or composition,
               or JSON IR (except for generate).
 Configs: a model with config blocks is checked in every config; --config NAME selects one. capabilities,
          witness, witness-step, dead-code, deadlock, generate, validate and observation-pair need --config for such a model; other commands refuse it.

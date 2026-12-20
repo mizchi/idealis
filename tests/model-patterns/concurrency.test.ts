@@ -18,7 +18,7 @@ type QueueCommand =
 
 test("a mailbox keeps order and duplicates", async () => {
   const scenario: Scenario<QueueCommand> = {
-    model: `${patterns}/fifo/model.project.json`,
+    model: `${patterns}/fifo/model.project.ideal`,
     config: {},
     initial: { queue: { $sequence: [] }, delivered: null },
     commands: [
@@ -260,7 +260,7 @@ test(
       const config: { first: Record<Side, Lock> } = {
         first: { Left: "Alpha", Right: reversed ? "Beta" : "Alpha" },
       };
-      const model = `${patterns}/worker-locks/${reversed ? "reversed" : "ordered"}.project.json`;
+      const model = `${patterns}/worker-locks/${reversed ? "reversed" : "ordered"}.project.ideal`;
       const scenario = reversed
         ? await deadlockScenario<Command>(checkerPath, model, "BothFinished")
         : await reachableScenario<Command>(checkerPath, model, "BothFinished");

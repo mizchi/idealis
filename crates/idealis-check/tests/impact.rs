@@ -44,19 +44,19 @@ fn reverse_lookup_uses_resolved_component_ports_and_links_rules() {
                     "text": {"ja": "貸出には資格が必要。", "en": "Borrowing requires eligibility."},
                     "terms": [],
                     "claims": [
-                        {"model": "notification.project.json", "check": "BorrowRequiresActive", "expect": "holds"},
-                        {"model": "direct.project.json", "check": "BorrowRequiresActive", "expect": "holds"}
+                        {"model": "notification.project.ideal", "check": "BorrowRequiresActive", "expect": "holds"},
+                        {"model": "direct.project.ideal", "check": "BorrowRequiresActive", "expect": "holds"}
                     ]
                 },
                 {
                     "id": "OTHER-MODEL",
                     "text": {"ja": "直接参照だけの規則。", "en": "A direct-only rule."},
                     "terms": [],
-                    "claims": [{"model": "direct.project.json", "check": "BorrowRequiresActive", "expect": "holds"}]
+                    "claims": [{"model": "direct.project.ideal", "check": "BorrowRequiresActive", "expect": "holds"}]
                 }
             ],
             "groundings": [{
-                "model": "notification.project.json",
+                "model": "notification.project.ideal",
                 "implementation": {"path": "library.go", "symbol": "Library"},
                 "test": {"path": "library_test.go", "symbol": "TestNotification"}
             }]
@@ -64,8 +64,8 @@ fn reverse_lookup_uses_resolved_component_ports_and_links_rules() {
         .to_string(),
     )
     .unwrap();
-    let direct = format!("{EXAMPLE}/direct.project.json");
-    let notify = format!("{EXAMPLE}/notification.project.json");
+    let direct = format!("{EXAMPLE}/direct.project.ideal");
+    let notify = format!("{EXAMPLE}/notification.project.ideal");
     let options = ["--spec", spec.to_str().unwrap(), "--root", EXAMPLE];
     let query = |model, state| {
         let args = [&[model, state], options.as_slice()].concat();
@@ -86,7 +86,7 @@ fn reverse_lookup_uses_resolved_component_ports_and_links_rules() {
         suspended["location"]
             .as_str()
             .unwrap()
-            .contains("membership.ideal:")
+            .contains("membership.component.ideal:")
     );
     assert_eq!(report["actions"][1]["writes"], false);
     assert_eq!(report["checks"][0]["reads"], true);
@@ -120,7 +120,7 @@ fn reverse_lookup_uses_resolved_component_ports_and_links_rules() {
 
 #[test]
 fn unknown_variables_report_a_model_error() {
-    let model = format!("{EXAMPLE}/direct.project.json");
+    let model = format!("{EXAMPLE}/direct.project.ideal");
     let output = impact(&[&model, "eligible"]);
     assert_eq!(output.status.code(), Some(2));
     assert!(String::from_utf8_lossy(&output.stderr).contains("unknown state variable eligible"));

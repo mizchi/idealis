@@ -2,7 +2,7 @@ import { context #delivery-confirmation, term #delivery, term #timeline } from "
 
 specification #microblog.public {
   name = { en: "Public delivery behaviour", ja: "配信の全体動作" }
-  model = "examples/model-patterns/worker-microblog/model.project.json"
+  model = "examples/model-patterns/worker-microblog/model.project.ideal"
 
   rule #microblog.redelivery {
     context = #delivery-confirmation

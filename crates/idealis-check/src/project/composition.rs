@@ -625,8 +625,16 @@ impl Composition {
                         cursor += 3;
                         let mut tags = Vec::new();
                         while text(cursor) != "]" && cursor < close {
-                            if text(cursor) != "," {
-                                tags.push(serde_json::Value::String(text(cursor).to_owned()));
+                            // A tag with a region, such as "pt-BR", is not a
+                            // name, so it is written as a string.
+                            match tokens.get(cursor) {
+                                Some(token) if token.kind == Kind::Text => tags.push(
+                                    serde_json::Value::String(unquote(&token.text).to_owned()),
+                                ),
+                                _ if text(cursor) != "," => {
+                                    tags.push(serde_json::Value::String(text(cursor).to_owned()))
+                                }
+                                _ => {}
                             }
                             cursor += 1;
                         }
@@ -1008,18 +1016,16 @@ impl Composition {
         let ports = component
             .ports
             .iter()
-            .map(|(name, (access, shape))| {
+            .map(|(name, (_, shape))| {
                 (
                     name.clone(),
                     Contract {
                         shape: shape.clone(),
-                        access: *access,
                     },
                 )
             })
             .collect();
         let instance = Instance {
-            path: file.path.clone(),
             namespace: namespace.to_owned(),
             ports: bindings
                 .iter()
@@ -1034,7 +1040,7 @@ impl Composition {
                 })
                 .collect(),
         };
-        Ok(FragmentInput::Edited(Edited {
+        Ok(Edited {
             path: file.path.clone(),
             original: file.text.clone(),
             edits,
@@ -1042,7 +1048,7 @@ impl Composition {
             ports,
             contract: component.has_contract.then(|| component.contract.clone()),
             written_parameters: Vec::new(),
-        }))
+        })
     }
 
     /// Rename the binders of the instances whose name a declaration of the
@@ -1060,10 +1066,7 @@ impl Composition {
     ) -> Result<(), String> {
         let lowered: Vec<Option<Lowered>> = fragments
             .iter()
-            .map(|fragment| match fragment {
-                FragmentInput::Edited(edited) => Some(Lowered::new(edited)),
-                _ => None,
-            })
+            .map(|edited| Some(Lowered::new(edited)))
             .collect();
         let mut flat = String::new();
         // The start of each lowered fragment in `flat`, with its index.
@@ -1158,13 +1161,11 @@ impl Composition {
             {
                 let message =
                     format!("{name} is both a record field and a name of {namespace}; rename one");
-                return Err(match &fragments[used] {
-                    FragmentInput::Edited(edited) => format!(
-                        "{}: {message}",
-                        location(&edited.path, &edited.original, at)
-                    ),
-                    _ => self.error(component.file, at, message),
-                });
+                let edited = &fragments[used];
+                return Err(format!(
+                    "{}: {message}",
+                    location(&edited.path, &edited.original, at)
+                ));
             }
             for (used, at) in binder.uses.iter().filter_map(|&offset| original(offset)) {
                 if reads_here(used) {
@@ -1182,9 +1183,7 @@ impl Composition {
             }
         }
         for (index, renames) in renames {
-            let FragmentInput::Edited(edited) = &mut fragments[index] else {
-                continue;
-            };
+            let edited = &mut fragments[index];
             edited.edits.extend(
                 renames
                     .into_iter()
@@ -1616,7 +1615,7 @@ pub(super) fn lower(path: &Path, text: &str) -> Result<Option<Project>, String> 
         }
         let mut edits = file.edits.clone();
         edits.sort_by_key(|(range, _)| range.start);
-        fragments.push(FragmentInput::Edited(Edited {
+        fragments.push(Edited {
             path: file.path.clone(),
             original: file.text.clone(),
             edits,
@@ -1624,7 +1623,7 @@ pub(super) fn lower(path: &Path, text: &str) -> Result<Option<Project>, String> 
             ports: BTreeMap::new(),
             contract: None,
             written_parameters: Vec::new(),
-        }));
+        });
     }
     for instance in &composition.instances {
         let (namespace, at) = (&instance.namespace, instance.at);
@@ -1654,9 +1653,7 @@ pub(super) fn lower(path: &Path, text: &str) -> Result<Option<Project>, String> 
                 .collect(),
         };
         let mut fragment = composition.instance(namespace, model, &ports, &not_steps)?;
-        if let FragmentInput::Edited(edited) = &mut fragment {
-            edited.edits.sort_by_key(|(range, _)| range.start);
-        }
+        fragment.edits.sort_by_key(|(range, _)| range.start);
         ports.clear();
         instances.insert(
             fragments.len(),

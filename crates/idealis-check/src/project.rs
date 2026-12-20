@@ -13,16 +13,14 @@ use localization::Localization;
 pub mod impact;
 pub use contracts::check_contracts;
 
-#[derive(Deserialize)]
-#[serde(deny_unknown_fields)]
+/// A project lowered from a `.ideal` composition (plan 0164). JSON projects
+/// were the older form of the same project and are no longer read (#326).
 struct Project {
     fragments: Vec<FragmentInput>,
     exports: Option<Vec<String>>,
     dictionary: Option<PathBuf>,
     specification: Option<PathBuf>,
-    #[serde(default)]
     localization: Localization,
-    #[serde(default)]
     domains: Vec<Domain>,
 }
 
@@ -50,65 +48,23 @@ struct ContextMembership {
     context: String,
 }
 
-#[derive(Deserialize)]
-#[serde(untagged)]
-enum FragmentInput {
-    Plain(PathBuf),
-    Instance(Instance),
-    Component(ComponentInstance),
-    /// A fragment lowered from a `.ideal` composition (plan 0164).
-    #[serde(skip)]
-    Edited(composition::Edited),
-}
+/// A fragment lowered from a `.ideal` composition (plan 0164).
+type FragmentInput = composition::Edited;
 
-#[derive(Deserialize)]
-#[serde(deny_unknown_fields)]
-struct ComponentInstance {
-    component: PathBuf,
-    namespace: String,
-    #[serde(default)]
-    ports: BTreeMap<String, String>,
-}
-
-#[derive(Deserialize)]
-#[serde(deny_unknown_fields)]
 struct Instance {
-    path: PathBuf,
     namespace: String,
-    #[serde(default)]
     ports: BTreeMap<String, Port>,
 }
 
-#[derive(Deserialize)]
-#[serde(deny_unknown_fields)]
 struct Port {
     state: String,
     access: Access,
 }
 
-#[derive(Clone, Copy, PartialEq, Eq, Deserialize)]
-#[serde(rename_all = "lowercase")]
+#[derive(Clone, Copy, PartialEq, Eq)]
 enum Access {
     Read,
     Write,
-}
-
-/// Type-check a component in its declared interface context.
-pub fn check_component(path: &str) -> Result<serde_json::Value, String> {
-    let checked = component::load(Path::new(path))?;
-    let ports: serde_json::Map<String, serde_json::Value> = checked.ports.into_iter().map(|(name, contract)| {
-        let access = match contract.access {
-            Access::Read => "read",
-            Access::Write => "write",
-        };
-        (name, serde_json::json!({"shape": component::shape_text(&contract.shape), "access": access}))
-    }).collect();
-    let mut output =
-        serde_json::json!({"status":"typed", "ports": ports, "operations": checked.operations});
-    if let Some(contract) = checked.contract {
-        output["contract"] = serde_json::json!(contract);
-    }
-    Ok(output)
 }
 
 /// A `.ideal` file written with the composition syntax (plan 0164).
@@ -117,8 +73,71 @@ pub fn is_composition_file(path: &str) -> bool {
         && std::fs::read_to_string(path).is_ok_and(|text| composition::is_composition(&text))
 }
 
+/// A JSON project or component descriptor: the older form of a `.ideal`
+/// composition (#326), which is no longer read.
 pub fn is_manifest(path: &str) -> bool {
-    path.ends_with(".project.json") || path.ends_with(".rmodel.json")
+    path.ends_with(".project.json")
+        || path.ends_with(".rmodel.json")
+        || path.ends_with(".component.json")
+}
+
+/// The files and wiring of a model, for tools that show its structure
+/// without linking it: every fragment the model reads, its specification
+/// and dictionary, and each instance with its file and connected ports.
+/// A model that is not a composition is its own only file.
+pub fn outline(path: &str) -> Result<serde_json::Value, String> {
+    if is_manifest(path) {
+        return Err(legacy_project(path));
+    }
+    let entry = Path::new(path);
+    reject_old_extension(entry)?;
+    let text = std::fs::read_to_string(entry).map_err(|error| format!("{path}: {error}"))?;
+    let shown = |file: &Path| file.to_string_lossy().into_owned();
+    let Some(project) = composition::lower(entry, &text)? else {
+        return Ok(serde_json::json!({ "files": [path], "instances": [] }));
+    };
+    let directory = entry.parent().unwrap_or_else(|| Path::new("."));
+    let mut files = vec![path.to_owned()];
+    let mut instances = Vec::new();
+    for fragment in &project.fragments {
+        let file = shown(&fragment.path);
+        if !files.contains(&file) {
+            files.push(file.clone());
+        }
+        if let Some(instance) = &fragment.instance {
+            let ports: Vec<_> = instance
+                .ports
+                .iter()
+                .map(|(name, port)| {
+                    let access = match port.access {
+                        Access::Read => "read",
+                        Access::Write => "write",
+                    };
+                    serde_json::json!({ "name": name, "state": port.state, "access": access })
+                })
+                .collect();
+            instances.push(serde_json::json!({
+                "namespace": instance.namespace,
+                "file": file,
+                "ports": ports,
+            }));
+        }
+    }
+    let related = |file: &Option<PathBuf>| file.as_ref().map(|file| shown(&directory.join(file)));
+    Ok(serde_json::json!({
+        "files": files,
+        "specification": related(&project.specification),
+        "dictionary": related(&project.dictionary),
+        "instances": instances,
+    }))
+}
+
+/// The error for a JSON project or component descriptor (#326).
+fn legacy_project(path: &str) -> String {
+    format!(
+        "{path}: JSON projects and component descriptors are no longer read; \
+         write the project in .ideal with import, export model, instance and connect"
+    )
 }
 
 fn is_model_source(path: &Path) -> bool {
@@ -624,9 +643,9 @@ pub fn load_public_binding_source(
     let source = read_source(path)?;
     let located = source.located_model(path)?;
     let model = located.model.into_model();
-    let exports = source
-        .exports
-        .ok_or_else(|| format!("{path}: public bindings require a manifest with exports"))?;
+    let exports = source.exports.ok_or_else(|| {
+        format!("{path}: public bindings require exported behaviors: mark them export behavior")
+    })?;
     // The model check rejected unknown exports; a missing one is a behavior
     // that another behavior includes, which is not a step (issue #247). A
     // behavior with alternatives (#275) exports each of its actions.
@@ -845,33 +864,6 @@ impl Source {
                 cursor = span.end;
                 edits.push(NameEdit {
                     lowered: at..self.text.len() - start,
-                    original: span,
-                });
-            }
-            self.text.push_str(&original[cursor..]);
-        } else if let Some(instance) = &instance {
-            let slots = idealis_model::component_slots(&original).map_err(|diagnostic| {
-                let byte = byte_offset(&original, diagnostic.offset.unwrap_or_default());
-                format!(
-                    "{}: {}",
-                    position(&path, &original[..byte]),
-                    diagnostic.error
-                )
-            })?;
-            let mut cursor = 0;
-            for (span, name) in slots {
-                self.text.push_str(&original[cursor..span.start]);
-                let lowered = self.text.len() - start;
-                if let Some(port) = instance.ports.get(&name) {
-                    self.text.push_str(&port.state);
-                } else {
-                    self.text.push_str(&instance.namespace);
-                    self.text.push('_');
-                    self.text.push_str(&name);
-                }
-                cursor = span.end;
-                edits.push(NameEdit {
-                    lowered: lowered..self.text.len() - start,
                     original: span,
                 });
             }
@@ -1435,29 +1427,24 @@ fn read_source(path: &str) -> Result<Source, String> {
     let read = |file: &Path| {
         std::fs::read_to_string(file).map_err(|error| format!("{}: {error}", file.display()))
     };
+    if is_manifest(path) {
+        return Err(legacy_project(path));
+    }
     let mut source = Source::default();
-    if !is_manifest(path) {
-        if !is_model_source(entry) {
-            source.push(entry.to_owned(), read(entry)?, None, None)?;
-            return Ok(source);
-        }
-        let text = selected_text(path, read(entry)?)?;
-        if let Some(project) = composition::lower(entry, &text)? {
-            return assemble(path, project);
-        }
-        source.push(entry.to_owned(), text, None, None)?;
+    if !is_model_source(entry) {
+        source.push(entry.to_owned(), read(entry)?, None, None)?;
         return Ok(source);
     }
-    let project: Project =
-        serde_json::from_str(&read(entry)?).map_err(|error| format!("{path}: {error}"))?;
-    assemble(path, project)
+    let text = selected_text(path, read(entry)?)?;
+    if let Some(project) = composition::lower(entry, &text)? {
+        return assemble(path, project);
+    }
+    source.push(entry.to_owned(), text, None, None)?;
+    Ok(source)
 }
 
 fn assemble(path: &str, mut project: Project) -> Result<Source, String> {
     let entry = Path::new(path);
-    let read = |file: &Path| {
-        std::fs::read_to_string(file).map_err(|error| format!("{}: {error}", file.display()))
-    };
     let mut source = Source::default();
     if project.fragments.is_empty() {
         return Err(format!("{path}: expected at least one fragment"));
@@ -1526,64 +1513,26 @@ fn assemble(path: &str, mut project: Project) -> Result<Source, String> {
     }
     let mut files = BTreeMap::new();
     let mut namespaces = BTreeSet::new();
-    let mut components = BTreeMap::<PathBuf, component::Checked>::new();
-    let mut type_dependencies = Vec::new();
-    for input in project.fragments {
-        let mut edits = None;
-        let (file, instance, text) = match input {
-            FragmentInput::Plain(file) => (directory.join(file), None, None),
-            FragmentInput::Edited(edited) => {
-                if let Some(instance) = &edited.instance {
-                    source
-                        .port_shapes
-                        .insert(instance.namespace.clone(), edited.ports);
-                    if let Some(contract) = edited.contract {
-                        source
-                            .contracts
-                            .insert(instance.namespace.clone(), contract);
-                    }
-                }
-                edits = Some(edited.edits);
-                for (declaration, lowered, written) in edited.written_parameters {
-                    source
-                        .written_parameters
-                        .entry(declaration)
-                        .or_default()
-                        .insert(lowered, written);
-                }
-                (edited.path, edited.instance, Some(edited.original))
-            }
-            FragmentInput::Instance(instance) => {
-                (directory.join(&instance.path), Some(instance), None)
-            }
-            FragmentInput::Component(input) => {
-                let descriptor = directory.join(&input.component);
-                let checked = match components.entry(descriptor.clone()) {
-                    std::collections::btree_map::Entry::Occupied(entry) => entry.into_mut(),
-                    std::collections::btree_map::Entry::Vacant(entry) => {
-                        let checked = component::load(entry.key())?;
-                        entry.insert(checked)
-                    }
-                };
-                let instance = checked
-                    .bind(input.namespace, input.ports)
-                    .map_err(|error| format!("{path}: {error}"))?;
-                type_dependencies.push((instance.namespace.clone(), descriptor));
+    for edited in project.fragments {
+        if let Some(instance) = &edited.instance {
+            source
+                .port_shapes
+                .insert(instance.namespace.clone(), edited.ports);
+            if let Some(contract) = edited.contract {
                 source
-                    .port_shapes
-                    .insert(instance.namespace.clone(), checked.ports.clone());
-                if let Some(contract) = &checked.contract {
-                    source
-                        .contracts
-                        .insert(instance.namespace.clone(), contract.clone());
-                }
-                (
-                    checked.body.clone(),
-                    Some(instance),
-                    Some(checked.text.clone()),
-                )
+                    .contracts
+                    .insert(instance.namespace.clone(), contract);
             }
-        };
+        }
+        let edits = Some(edited.edits);
+        for (declaration, lowered, written) in edited.written_parameters {
+            source
+                .written_parameters
+                .entry(declaration)
+                .or_default()
+                .insert(lowered, written);
+        }
+        let (file, instance, text) = (edited.path, edited.instance, edited.original);
         if let Some(instance) = &instance {
             let namespace = &instance.namespace;
             if !valid_identifier(namespace) || namespace.contains('_') {
@@ -1618,29 +1567,9 @@ fn assemble(path: &str, mut project: Project) -> Result<Source, String> {
         {
             return Err(format!("{path}: duplicate fragment {}", file.display()));
         }
-        let text = match text {
-            Some(text) => text,
-            None => read(&canonical)?,
-        };
         source.append(file, text, instance, edits)?;
     }
     source.context_memberships = validate_domains(path, &project.domains, &namespaces)?;
     source.domains = project.domains;
-    for (namespace, descriptor) in type_dependencies {
-        for (dependency, expected) in &components[&descriptor].types {
-            let Some(&index) = files.get(dependency) else {
-                return Err(format!(
-                    "{path}: {namespace} requires a shared type fragment {}",
-                    dependency.display()
-                ));
-            };
-            if &source.fragments[index].original != expected {
-                return Err(format!(
-                    "{path}: {} changed while loading {namespace}",
-                    dependency.display()
-                ));
-            }
-        }
-    }
     Ok(source)
 }

@@ -311,16 +311,18 @@ fn linked_branches_point_to_original_update_groups_and_assigned_conditionals() {
         "model Linked {\n  scope steps = 3\n}",
     )
     .unwrap();
-    let source = "behavior @choose() { update { if { true } then { @flag = if { true } then true else false } } }";
+    let source = "behavior choose() { update { if { true } then { flag = if { true } then true else false } } }";
     std::fs::write(
         directory.join("part.ideal"),
-        format!("// 日本語\nvar @flag: one Bool\ninit {{ not @flag }}\n{source}"),
+        format!(
+            "// 日本語\nexport model Part {{\nvar flag: one Bool\ninit {{ not flag }}\n{source}\n}}"
+        ),
     )
     .unwrap();
-    let manifest = directory.join("project.rmodel.json");
+    let manifest = directory.join("project.ideal");
     std::fs::write(
         &manifest,
-        r#"{"fragments":["contract.ideal",{"path":"part.ideal","namespace":"subscriber"}]}"#,
+        "import \"./contract.ideal\"\nimport { Part } from \"./part.ideal\"\ninstance subscriber = Part\n",
     )
     .unwrap();
     let report = branches(&manifest, "subscriber_choose", &[]);
@@ -330,7 +332,7 @@ fn linked_branches_point_to_original_update_groups_and_assigned_conditionals() {
         rows[0]["source"]
             .as_str()
             .unwrap()
-            .ends_with(&format!("part.ideal:4:{}", source.find("if").unwrap() + 1))
+            .ends_with(&format!("part.ideal:5:{}", source.find("if").unwrap() + 1))
     );
     assert_eq!(rows[0]["then"]["verdict"], "reachable");
     assert_eq!(rows[0]["else"]["verdict"], "unreachable");
@@ -338,7 +340,7 @@ fn linked_branches_point_to_original_update_groups_and_assigned_conditionals() {
         rows[1]["source"]
             .as_str()
             .unwrap()
-            .ends_with(&format!("part.ideal:4:{}", source.rfind("if").unwrap() + 1))
+            .ends_with(&format!("part.ideal:5:{}", source.rfind("if").unwrap() + 1))
     );
     assert_eq!(rows[1]["kind"], "value");
     assert_eq!(rows[1]["then"]["verdict"], "reachable");

@@ -1,0 +1,3 @@
+// The withdrawal steps over the shared account domain.
+import "./domain.ideal"
+import "./withdrawal.ideal"

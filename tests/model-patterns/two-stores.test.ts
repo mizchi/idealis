@@ -20,7 +20,7 @@ type Command = {
 
 const checker = "crates/idealis-check/target/debug/idealis-check";
 const model =
-  "examples/model-patterns/offline-merge/two-stores/model.project.json";
+  "examples/model-patterns/offline-merge/two-stores/model.project.ideal";
 
 test("two storage instances keep same-ID receipts separate across delivery", async (t) => {
   const scenario = await reachableScenario<Command>(
@@ -118,7 +118,7 @@ test("the standalone delivery harness replays a receipt across a message port", 
     | ({ kind: "publish" } & Input)
     | { kind: "subscriber_send"; request: Request };
   const harness =
-    "examples/model-patterns/offline-merge/two-stores/delivery-harness.project.json";
+    "examples/model-patterns/offline-merge/two-stores/delivery-harness.project.ideal";
   const scenario = await reachableScenario<Step>(
     checker,
     harness,

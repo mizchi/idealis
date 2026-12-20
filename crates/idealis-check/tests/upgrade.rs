@@ -153,8 +153,8 @@ fn the_model_extension_is_an_error_for_files_and_fragments() {
     let directory = file("").parent().unwrap().to_owned();
     let model = directory.join("old.model");
     std::fs::write(&model, NEW_COUNTER).unwrap();
-    let project = directory.join("old.project.json");
-    std::fs::write(&project, r#"{"fragments":["old.model"]}"#).unwrap();
+    let project = directory.join("old.project.ideal");
+    std::fs::write(&project, "import \"./old.model\"\n").unwrap();
     for path in [&model, &project] {
         let output = Command::new(env!("CARGO_BIN_EXE_idealis-check"))
             .arg(path)
@@ -169,6 +169,44 @@ fn the_model_extension_is_an_error_for_files_and_fragments() {
             "{stderr}"
         );
     }
+}
+
+/// JSON projects and component descriptors were the older form of a
+/// `.ideal` composition (#326): each is an error that names its replacement.
+#[test]
+fn json_projects_and_component_descriptors_are_errors() {
+    let directory = file("").parent().unwrap().to_owned();
+    std::fs::write(directory.join("json.ideal"), NEW_COUNTER).unwrap();
+    for name in [
+        "json.project.json",
+        "json.rmodel.json",
+        "json.component.json",
+    ] {
+        let path = directory.join(name);
+        std::fs::write(&path, r#"{"fragments":["json.ideal"]}"#).unwrap();
+        let output = Command::new(env!("CARGO_BIN_EXE_idealis-check"))
+            .arg(&path)
+            .output()
+            .unwrap();
+        let stderr = String::from_utf8_lossy(&output.stderr);
+        assert_eq!(output.status.code(), Some(2), "{name}: {stderr}");
+        assert!(
+            stderr.contains(&format!(
+                "{name}: JSON projects and component descriptors are no longer read; \
+                 write the project in .ideal with import, export model, instance and connect"
+            )),
+            "{stderr}"
+        );
+    }
+    let output = Command::new(env!("CARGO_BIN_EXE_idealis-check"))
+        .args(["component", "json.component.json"])
+        .output()
+        .unwrap();
+    assert_eq!(output.status.code(), Some(2));
+    assert!(
+        String::from_utf8_lossy(&output.stderr)
+            .contains("component descriptors are no longer read")
+    );
 }
 
 const NEW_COUNTER: &str = "model Counter {

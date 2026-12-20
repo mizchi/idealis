@@ -14,9 +14,9 @@ cargo build --locked --manifest-path crates/idealis-check/Cargo.toml
 checker=crates/idealis-check/target/debug/idealis-check
 pattern=examples/model-patterns/offline-merge/handoff
 
-"$checker" "$pattern/storage.project.json" --checker reference
-"$checker" "$pattern/model.project.json" --checker all --question DeliveredFromReceipt
-"$checker" witness "$pattern/model.project.json" WaitingForFirstReceipt
+"$checker" "$pattern/storage.project.ideal" --checker reference
+"$checker" "$pattern/model.project.ideal" --checker all --question DeliveredFromReceipt
+"$checker" witness "$pattern/model.project.ideal" WaitingForFirstReceipt
 just build
 node --test dist/tests/model-patterns/edit-handoff.test.js
 ```

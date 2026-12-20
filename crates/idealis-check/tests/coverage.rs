@@ -66,7 +66,7 @@ fn coverage_combines_actions_with_update_arms_and_keeps_ir_limit_visible() {
 #[test]
 fn coverage_of_a_project_includes_public_and_internal_operations() {
     let model = Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join("../../examples/model-patterns/offline-merge/two-stores/model.project.json");
+        .join("../../examples/model-patterns/offline-merge/two-stores/model.project.ideal");
     let report = coverage(&model, &[], 0);
     let actions = report["actions"].as_array().unwrap();
     assert!(actions.iter().any(|action| action["name"] == "east_commit"));
@@ -83,14 +83,14 @@ fn a_portable_branch_map_recovers_linked_source_diagnostics() {
     std::fs::create_dir_all(&root).unwrap();
     let host = root.join("host.ideal");
     let part = root.join("subscriber.ideal");
-    let project = root.join("subscriber.rmodel.json");
+    let project = root.join("subscriber.project.ideal");
     let ir = root.join("subscriber.json");
     let map = root.join("branches.json");
     std::fs::write(&host, "model Subscriber {\n  scope steps = 3\n}\n").unwrap();
-    std::fs::write(&part, "// 受信\nvar @ready: one Bool\ninit { not @ready }\nbehavior @poll() { update {\n  if { @ready } then { @ready = false }\n} }\n").unwrap();
+    std::fs::write(&part, "// 受信\nexport model Sub {\nvar ready: one Bool\ninit { not ready }\nbehavior poll() { update {\n  if { ready } then { ready = false }\n} }\n}\n").unwrap();
     std::fs::write(
         &project,
-        r#"{"fragments":["host.ideal",{"path":"subscriber.ideal","namespace":"sub"}]}"#,
+        "import \"./host.ideal\"\nimport { Sub } from \"./subscriber.ideal\"\ninstance sub = Sub\n",
     )
     .unwrap();
     let current = coverage(&project, &[], 1);
@@ -100,7 +100,7 @@ fn a_portable_branch_map_recovers_linked_source_diagnostics() {
         row["source"]
             .as_str()
             .unwrap()
-            .ends_with("subscriber.ideal:5:3")
+            .ends_with("subscriber.ideal:6:3")
     );
     assert_eq!(row["then"]["verdict"], "unreachable");
     let generate = |target| {

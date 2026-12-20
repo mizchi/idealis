@@ -556,7 +556,13 @@ fn alternatives_inside_an_instance_match_the_hand_split_model() {
 
 #[test]
 fn an_exported_behavior_with_alternatives_publishes_each_alternative() {
-    let manifest = fixtures().join("alternatives/dispatch.project.json");
+    let manifest = variant(
+        "exported-alternatives",
+        &["alternatives/dispatch.ideal"],
+        "  behavior write(w: Writer) {",
+        "  export behavior write(w: Writer) {",
+    )
+    .remove(0);
     let (code, stdout, stderr) = run(&[
         "generate",
         manifest.to_str().unwrap(),

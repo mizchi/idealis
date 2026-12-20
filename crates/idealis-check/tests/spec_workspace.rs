@@ -12,8 +12,8 @@ fn split_spec_indexes_links_and_a_broken_boundary_interaction_fails() {
 import { #sending, #receiving, grounding #transfer.integration-test } from "./spec/delivery.ideal"
 specification #transfer {
   name = "Transfer"
-  model = "flow.project.json"
-  facade = "flow.project.json"
+  model = "flow.project.ideal"
+  facade = "flow.project.ideal"
 
 }
 "#,
@@ -24,7 +24,7 @@ specification #transfer.delivery {
   name = "Delivery"
   model = "receiver-model.ideal"
   grounding #transfer.integration-test {
-    model = "flow.project.json"
+    model = "flow.project.ideal"
     implementation = { path: "runtime.ts", symbol: #deliver_item }
     test = { path: "runtime.test.ts", symbol: #replay }
   }
@@ -61,7 +61,7 @@ specification #transfer.delivery {
         r#"
 specification #transfer.terms {
   name = "Transfer vocabulary"
-  model = "unused.project.json"
+  model = "unused.project.ideal"
   term #transfer.token {
     kind = state
     name = "Token"
@@ -89,26 +89,23 @@ specification #transfer.terms {
         "model Receiver {\n  enum Token = Item\n  var delivered: set Token\n  init { no delivered }\n  behavior deliver() { update { delivered = Token } }\n  reachable CanReceive { some delivered }\n}\n",
     );
     write("spec/delivery.ideal", delivery_spec);
-    write("flow.project.json", &json!({
-        "specification": "spec.ideal",
-        "exports": ["sender_send", "receiver_deliver"],
-        "fragments": [
-            "flow.ideal",
-            {"path":"send.ideal", "namespace":"sender", "ports":{"sent":{"state":"sent","access":"write"}}},
-            {"path":"receive.ideal", "namespace":"receiver", "ports":{
-                "sent":{"state":"sent","access":"read"}, "delivered":{"state":"delivered","access":"write"}
-            }}
-        ]
-    }).to_string());
+    write(
+        "flow.project.ideal",
+        "import \"./flow.ideal\"\nimport { Sender } from \"./send.ideal\"\n\
+         import { Receiver } from \"./receive.ideal\"\nspecification = \"spec.ideal\"\n\
+         instance sender = Sender\ninstance receiver = Receiver\n\
+         connect sender.sent <- sent\nconnect receiver.sent <- sent\n\
+         connect receiver.delivered <- delivered\n",
+    );
     write(
         "flow.ideal",
         "\n// Model header below the preamble.\nmodel #Flow {\n  enum #Token = #Item\n  var #sent: set #Token\n  var #delivered: set Token\n  init { no sent, no delivered }\n  term #transfer.token for #sent\n  invariant #DeliveryAfterSend { delivered in sent }\n  invariant #OneToken { #sent <= 1 }\n  reachable #DeliveryPossible { some delivered }\n  scope steps = 3\n}\n",
     );
     write(
         "send.ideal",
-        "belongs_to #sending #sending.outbox\naction #@send() { #@sent' = Token }\n",
+        "export model Sender {\n  belongs_to #sending #sending.outbox\n  port write sent: set Token\n  export action #send() { #sent' = Token }\n}\n",
     );
-    let receive = "belongs_to #receiving #receiving.inbox\nbehavior #@deliver() { guard { some @sent } update { @delivered = Token } }\n";
+    let receive = "export model Receiver {\n  belongs_to #receiving #receiving.inbox\n  port read sent: set Token\n  port write delivered: set Token\n  export behavior #deliver() { guard { some sent } update { delivered = Token } }\n}\n";
     write("receive.ideal", receive);
     let run = |args: &[&str]| {
         Command::new(env!("CARGO_BIN_EXE_idealis-check"))
@@ -186,7 +183,7 @@ specification #transfer.terms {
             .unwrap()
             .iter()
             .any(|link| link["kind"] == "check"
-                && link["id"] == "flow.project.json::DeliveryAfterSend")
+                && link["id"] == "flow.project.ideal::DeliveryAfterSend")
     );
     let property = run(&["spec-index", "spec.ideal", "#DeliveryAfterSend"]);
     assert!(property.status.success());
@@ -209,7 +206,7 @@ specification #transfer.terms {
             .as_array()
             .unwrap()
             .iter()
-            .any(|link| link["kind"] == "state" && link["id"] == "flow.project.json::sent")
+            .any(|link| link["kind"] == "state" && link["id"] == "flow.project.ideal::sent")
     );
     assert!(
         grounding_index["symbols"][0]["outgoing"]
@@ -249,7 +246,7 @@ specification #transfer.terms {
 
     write(
         "receive.ideal",
-        &receive.replace("guard { some @sent } ", ""),
+        &receive.replace("guard { some sent } ", ""),
     );
     let broken = run(&["spec-check", "spec.ideal", "--require-integration"]);
     assert_eq!(

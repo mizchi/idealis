@@ -18,7 +18,7 @@ type Command = { kind: "commit" | "open" | "drop" | "send"; request: Request };
 type Fault = "none" | "early" | "latest";
 const checker = "crates/idealis-check/target/debug/idealis-check";
 const dir = "examples/model-patterns/offline-merge/handoff";
-const model = `${dir}/model.project.json`;
+const model = `${dir}/model.project.ideal`;
 const requests = ["First", "Second"] as const;
 
 async function startHandoff(t: TestContext, fault: Fault) {
@@ -147,7 +147,7 @@ test(
   async (t) => {
     const [{ stdout: storage }, openOnly] = await Promise.all([
       promisify(execFile)(checker, [
-        `${dir}/storage.project.json`,
+        `${dir}/storage.project.ideal`,
         "--checker",
         "reference",
         "--question",

@@ -37,7 +37,7 @@
 
 ## モデルを接続して検査する
 
-構成モデルは `.project.json` に部品と共有状態へのポート接続を指定する。部品は名前空間ごとに内部状態を持つ。同じ部品を複数回使う場合も、インスタンスごとに状態と接続を分ける。部品の型、ポートのアクセス権、共有状態の所有権を検査し、外部に公開する操作はプロジェクトの `exports` に列挙する。[モデルの接続例](../examples/model-patterns/worker-microblog/model.project.json)
+構成モデルは `.ideal` の `import`・`instance`・`connect` で部品と共有状態へのポート接続を指定する。部品は名前空間ごとに内部状態を持つ。同じ部品を複数回使う場合も、インスタンスごとに状態と接続を分ける。部品の型、ポートのアクセス権、共有状態の所有権を検査し、外部に公開する操作は `export behavior` で示す。[モデルの接続例](../examples/model-patterns/worker-microblog/model.project.ideal)
 
 仕様では `import { #id } from "./source.ideal"` で名前を取り込む。ルールの所属は境界コンテキストで表し、`claim` はその性質を確かめるモデルを参照する。境界間の性質は `integration` に書き、ルートの `facade` が指す構成モデルで検査する。モデル側の `belongs_to` と仕様側の所属が食い違えば、宣言位置を報告する。[仕様と検査の実例](../examples/model-patterns/worker-microblog/public.ideal) · [仕様の書式](specification.md)
 
@@ -78,7 +78,7 @@ Idealis が接続層を通して外部形式やエンジンを利用する。TLA
 ## 移行
 
 - 変換と型生成の crate は `idealis-model`、検査・照合の crate とコマンドは `idealis-check`。Rust から参照する場合の名前は `idealis_model` と `idealis_check`。
-- 新しいソースは `.ideal` を使う。単独ファイルと、`.project.json`・`.component.json` に含まれる断片を読める。旧拡張子の `.model` は誤りで、`.ideal` に改名する。`.rmodel.json` は引き続き読める。
+- ソースは `.ideal` だけを使う。単独ファイルと、`.ideal` の構成が `import` するファイルを読む。旧拡張子の `.model` と、JSON の構成（`.project.json`・`.rmodel.json`・`.component.json`）は誤りにする。
 - 仕様リンクのクレートは `idealis-spec`。Pkl の入力形式、規則 ID、既存の照合リビジョンのハッシュ方式は引き続き利用できる。
 - TLA+ ソースの読み込みとバンドルのコンパイルは `rtla-compiler` が担当する。既存の `idealis_core::compile_tla` と Wasm リクエストは、その API を呼ぶ入口として使える。
 - `idealis-check` はソースと JSON IR の両方を `idealis-syntax` が所有する `CheckedModel` に通す。`idealis_model::CheckedModel` は同じ型の再公開。`rprob` と `idealis-spec` のライブラリは新しい両 crate を直接使う。

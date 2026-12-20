@@ -6,7 +6,7 @@ fn project(name: &str) -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR"))
         .join("../../fixtures/rcheck/linked")
         .join(name)
-        .join("project.rmodel.json")
+        .join("project.ideal")
 }
 
 fn invoke(args: &[&str]) -> Value {
@@ -249,11 +249,11 @@ fn syntax_and_type_errors_point_to_the_original_fragment() {
     let root =
         std::env::temp_dir().join(format!("rcheck-fragment-location-{}", std::process::id()));
     std::fs::create_dir_all(&root).unwrap();
-    let manifest = root.join("project.rmodel.json");
+    let manifest = root.join("project.ideal");
     let checks = root.join("checks.ideal");
     std::fs::write(
         &manifest,
-        r#"{"fragments":["domain.ideal","checks.ideal"]}"#,
+        "import \"./domain.ideal\"\nimport \"./checks.ideal\"\n",
     )
     .unwrap();
     std::fs::write(
@@ -286,7 +286,7 @@ fn syntax_and_type_errors_point_to_the_original_fragment() {
             if generate {
                 cmd.arg("generate");
             }
-            cmd.arg("project.rmodel.json");
+            cmd.arg("project.ideal");
             if generate {
                 cmd.arg("ir");
             }
@@ -307,7 +307,7 @@ fn syntax_and_type_errors_point_to_the_original_fragment() {
 fn one_component_source_can_be_instantiated_twice_with_distinct_state() {
     let project = concat!(
         env!("CARGO_MANIFEST_DIR"),
-        "/../../examples/model-patterns/offline-merge/two-stores/model.project.json"
+        "/../../examples/model-patterns/offline-merge/two-stores/model.project.ideal"
     );
     let result = invoke(&[
         "witness",
@@ -342,73 +342,64 @@ fn one_component_source_can_be_instantiated_twice_with_distinct_state() {
 
 #[test]
 fn project_rejects_unowned_writes_and_keeps_component_source_positions() {
-    use serde_json::json;
     let root = std::env::temp_dir().join(format!("rcheck-write-owner-{}", std::process::id()));
     std::fs::create_dir_all(&root).unwrap();
-    let manifest = root.join("project.rmodel.json");
-    let run = |body: &str, other: serde_json::Value, contract_extra: &str, expected: &str| {
+    let manifest = root.join("project.ideal");
+    std::fs::write(
+        root.join("writer.ideal"),
+        "export model Writer {\n  port write output: one Bool\n  behavior raise() { update { output = true } }\n}\n",
+    )
+    .unwrap();
+    std::fs::write(
+        &manifest,
+        "import \"./contract.ideal\"\nimport { Observer } from \"./part.ideal\"\n\
+         import { Writer } from \"./writer.ideal\"\ninstance observer = Observer\n\
+         instance writer = Writer\nconnect observer.input <- shared\nconnect writer.output <- shared\n",
+    )
+    .unwrap();
+    let run = |body: &str, contract_extra: &str, expected: &str| {
         std::fs::write(
             root.join("contract.ideal"),
             format!("model Ownership {{\n  var shared: one Bool\n  init {{ not shared }}\n  scope steps = 2\n  {contract_extra}\n}}"),
         ).unwrap();
-        std::fs::write(root.join("part.ideal"), body).unwrap();
         std::fs::write(
-            root.join("writer.ideal"),
-            "behavior @update() { update { @output = true } }",
+            root.join("part.ideal"),
+            format!("// 日本語 @ignored\nexport model Observer {{\n  port read input: one Bool\n{body}\n}}\n"),
         )
         .unwrap();
-        let project = json!({
-            "fragments": [
-                "contract.ideal",
-                {"path":"part.ideal", "namespace":"observer", "ports": {
-                    "input":{"state":"shared","access":"read"}
-                }},
-                other
-            ]
-        });
-        std::fs::write(&manifest, project.to_string()).unwrap();
         let error = idealis_check::project::load_source(manifest.to_str().unwrap()).unwrap_err();
         assert!(error.contains(expected), "{error}");
     };
-    let writer = json!({
-        "path":"writer.ideal","namespace":"writer","ports":{
-            "output":{"state":"shared","access":"write"}
-        }
-    });
     for body in [
-        "// 日本語 @ignored\nbehavior @clear() { update { @input = false } }",
-        "// 日本語 @ignored\nbehavior @clear() { update { shared = false } }",
+        "  behavior clear() { update { input = false } }",
+        "  behavior clear() { update { shared = false } }",
     ] {
         run(
             body,
-            writer.clone(),
             "",
-            "part.ideal:2:1: observer_clear cannot write shared",
+            "part.ideal:4:3: observer_clear cannot write shared",
         );
     }
     run(
-        "var @local: one Bool\ninit { not @local }",
-        writer.clone(),
+        "  var local: one Bool\n  init { not local }",
         "behavior spoof() { update { observer_local = true } }",
         "contract.ideal:5:3: spoof cannot write observer_local",
     );
     run(
-        "behavior @watch() { guard { @input } }",
-        writer.clone(),
+        "  behavior watch() { guard { input } }",
         "behavior spoof() { update { shared = true } }",
         "contract.ideal:5:3: spoof cannot write shared",
     );
     run(
-        "// 日本語\nbehavior @watch() ]",
-        writer.clone(),
+        "  behavior watch() ]",
         "",
-        "part.ideal:2:19: Syntax: expected {",
+        "part.ideal:4:20: Syntax: expected {",
     );
-    let mut second_writer = writer.clone();
-    second_writer["namespace"] = json!("other");
     std::fs::write(
         &manifest,
-        json!({"fragments": ["contract.ideal", writer, second_writer]}).to_string(),
+        "import \"./contract.ideal\"\nimport { Writer } from \"./writer.ideal\"\n\
+         instance writer = Writer\ninstance other = Writer\n\
+         connect writer.output <- shared\nconnect other.output <- shared\n",
     )
     .unwrap();
     let error = idealis_check::project::load_model_source(manifest.to_str().unwrap()).unwrap_err();
@@ -421,11 +412,9 @@ fn project_rejects_unowned_writes_and_keeps_component_source_positions() {
 
 #[test]
 fn component_reads_only_local_state_or_declared_ports() {
-    use serde_json::json;
-
     let root = std::env::temp_dir().join(format!("rcheck-read-owner-{}", std::process::id()));
     std::fs::create_dir_all(&root).unwrap();
-    let manifest = root.join("project.rmodel.json");
+    let manifest = root.join("project.ideal");
     std::fs::write(
         root.join("contract.ideal"),
         "model Reads {\ndata Event = { left: Bool }\nvar left: one Bool\nvar right: one Bool\n\
@@ -435,53 +424,54 @@ fn component_reads_only_local_state_or_declared_ports() {
     .unwrap();
     std::fs::write(
         root.join("other.ideal"),
-        "var @private: one Bool\ninit { @private }",
+        "export model Other {\n  var private: one Bool\n  init { private }\n}\n",
     )
     .unwrap();
     std::fs::write(
         &manifest,
-        json!({"fragments":[
-            "contract.ideal",
-            {"path":"other.ideal", "namespace":"other"},
-            {"path":"part.ideal", "namespace":"observer", "ports":{
-                "input":{"state":"right","access":"read"}
-            }}
-        ]})
-        .to_string(),
+        "import \"./contract.ideal\"\nimport { Other } from \"./other.ideal\"\n\
+         import { Observer } from \"./part.ideal\"\ninstance other = Other\n\
+         instance observer = Observer\nconnect observer.input <- right\n",
     )
     .unwrap();
     let part = root.join("part.ideal");
-    let local = "var @local: one Bool\ninit { @local }\n";
+    let observer = |body: &str| {
+        format!(
+            "export model Observer {{\nport read input: one Bool\nvar local: one Bool\ninit {{ local }}\n{body}\n}}\n"
+        )
+    };
     std::fs::write(
         &part,
-        format!("{local}behavior @accept(event: Event) {{ guard {{ @input and @local and ready and event.left }} }}"),
+        observer(
+            "behavior accept(event: Event) { guard { input and local and ready and event.left } }",
+        ),
     )
     .unwrap();
     let path = manifest.to_str().unwrap();
     let result = invoke(&[path, "--question", "ProjectCanReadPrivateState"]);
     assert_eq!(result[0]["answers"][0]["verdict"], "holds");
     for (body, state) in [
-        ("behavior @accept() { guard { left } }", "left"),
+        ("behavior accept() { guard { left } }", "left"),
         (
-            "behavior @accept() { guard { other_private } }",
+            "behavior accept() { guard { other_private } }",
             "other_private",
         ),
-        ("behavior @accept() { guard { leak } }", "left"),
+        ("behavior accept() { guard { leak } }", "left"),
         (
-            "behavior @accept() { update { @local = if { left } then true else false } }",
+            "behavior accept() { update { local = if { left } then true else false } }",
             "left",
         ),
         (
-            "behavior @accept() { update { let hidden = left @local = true } }",
+            "behavior accept() { update { let hidden = left local = true } }",
             "left",
         ),
-        ("derive @hidden = left", "left"),
-        ("invariant @Safe { left }", "left"),
-        ("eventually @Progress { left }", "left"),
-        ("transition @Safe { after(left) }", "left"),
+        ("derive hidden = left", "left"),
+        ("invariant Safe { left }", "left"),
+        ("eventually Progress { left }", "left"),
+        ("transition Safe { after(left) }", "left"),
         ("init { left }", "left"),
     ] {
-        std::fs::write(&part, format!("{local}{body}")).unwrap();
+        std::fs::write(&part, observer(body)).unwrap();
         let output = Command::new(env!("CARGO_BIN_EXE_idealis-check"))
             .args(["generate", path, "ir"])
             .output()
@@ -489,7 +479,7 @@ fn component_reads_only_local_state_or_declared_ports() {
         assert!(!output.status.success(), "{body} read {state}");
         let error = String::from_utf8_lossy(&output.stderr);
         // A read in a `let` value is located at the `let` (#282).
-        let at = if body.contains("let ") { "3:31" } else { "3:1" };
+        let at = if body.contains("let ") { "5:30" } else { "5:1" };
         assert!(
             error.contains(&format!("part.ideal:{at}: observer cannot read {state}")),
             "{body}: {error}"

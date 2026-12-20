@@ -9,8 +9,8 @@ import { #microblog.redelivery } from "./public.ideal"
 
 specification #worker-microblog {
   name = { en: "Worker Microblog", ja: "短文投稿サービス" }
-  model = "examples/model-patterns/worker-microblog/model.project.json"
-  facade = "examples/model-patterns/worker-microblog/model.project.json"
+  model = "examples/model-patterns/worker-microblog/model.project.ideal"
+  facade = "examples/model-patterns/worker-microblog/model.project.ideal"
 
   domain #social {
     name = { en: "Following", ja: "フォロー" }

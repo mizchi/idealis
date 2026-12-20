@@ -21,18 +21,6 @@ import {
 const checkerPath = process.argv[2];
 assert.ok(checkerPath);
 
-const models = "@mizchi/idealis/patterns/models";
-for (const [legacy, canonical] of [
-  ["node-event-loop/io-batch.model", "node-event-loop/io-batch.ideal"],
-  ["browser/project.rmodel.json", "browser/model.project.json"],
-  ["object-store/project.rmodel.json", "object-store/model.project.json"],
-]) {
-  assert.equal(
-    import.meta.resolve(`${models}/${legacy}`),
-    import.meta.resolve(`${models}/${canonical}`),
-  );
-}
-
 const file = new URL(import.meta.url);
 const io = nodeIoBatchPattern(nodeFileIoBatch(file));
 const ticks = nodeNextTickPattern(nodeFileNextTickBatch(file));

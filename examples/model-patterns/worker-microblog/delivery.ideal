@@ -1,6 +1,6 @@
 specification #microblog.delivery {
   name = { en: "Delivery", ja: "配信" }
-  model = "examples/model-patterns/worker-microblog/model.project.json"
+  model = "examples/model-patterns/worker-microblog/model.project.ideal"
 
   domain #delivery {
     name = { en: "Delivery", ja: "配信" }

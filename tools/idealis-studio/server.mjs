@@ -5,7 +5,7 @@ import { createWorkspace } from "./workspace.mjs";
 
 const example = "examples/model-patterns/worker-microblog";
 const root = process.cwd();
-const model = process.argv[2] || join(example, "model.project.json");
+const model = process.argv[2] || join(example, "model.project.ideal");
 const checker = resolve(
   process.env.IDEALIS_CHECKER ??
     "crates/idealis-check/target/debug/idealis-check",

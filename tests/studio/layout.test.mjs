@@ -78,8 +78,11 @@ test("a larger cyclic model reserves space for every node and localized label", 
 
 test("microblog routes avoid the former feedback detours", async () => {
   const root = "examples/model-patterns/worker-microblog";
-  const model = root + "/model.project.json";
-  const { fragments } = JSON.parse(await readFile(model, "utf8"));
+  const model = root + "/model.project.ideal";
+  const checker = "crates/idealis-check/target/debug/idealis-check";
+  const { instances } = JSON.parse(
+    execFileSync(checker, ["outline", model], { encoding: "utf8" }),
+  );
   const {
     spec: { terms },
   } = JSON.parse(
@@ -89,12 +92,10 @@ test("microblog routes avoid the former feedback detours", async () => {
       { encoding: "utf8" },
     ),
   );
-  const components = fragments
-    .filter((fragment) => typeof fragment === "object")
-    .map((fragment) => ({
-      name: fragment.namespace,
-      ports: Object.values(fragment.ports),
-    }));
+  const components = instances.map(({ namespace, ports }) => ({
+    name: namespace,
+    ports,
+  }));
   const layout = await layoutGraph(components, {
     ja: stateNames(terms, model, "ja"),
     en: stateNames(terms, model, "en"),

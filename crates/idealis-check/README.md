@@ -160,7 +160,7 @@ sentence and its formal check express the same requirement.
 dir=examples/model-patterns/library-membership
 spec_json=$(mktemp)
 pkl eval -f json "$dir/spec.pkl" > "$spec_json"
-idealis-check impact "$dir/notification.project.json" knownActiveMembers \
+idealis-check impact "$dir/notification.project.ideal" knownActiveMembers \
   --spec "$spec_json" --root "$dir"
 rm "$spec_json"
 ```
@@ -728,8 +728,8 @@ uses the earliest of versions 2 through 4 that records all the paths.
 ## Find a state with no enabled operation
 
 ```sh
-idealis-check deadlock examples/model-patterns/worker-locks/reversed.project.json --unless BothFinished
-idealis-check deadlock examples/model-patterns/worker-locks/ordered.project.json --unless BothFinished
+idealis-check deadlock examples/model-patterns/worker-locks/reversed.project.ideal --unless BothFinished
+idealis-check deadlock examples/model-patterns/worker-locks/ordered.project.ideal --unless BothFinished
 idealis-check deadlock examples/model-patterns/worker-barrier/reuse.ideal --unless EveryonePassed --ignore-stutter
 ```
 
@@ -993,95 +993,72 @@ its corpus run are in plan 0170.
 
 ## Split sources and boundary properties
 
-A `*.project.json` file lists ordered `fragments`, for example
-`{"fragments":["domain.ideal","withdrawal.ideal"]}`. The legacy `.rmodel.json` suffix also works. Only `.ideal`
-fragments are read; a `.model` fragment is an error (rename it to `.ideal`). Paths are relative
-to the manifest. The fragments are parsed together with one model name and
-one namespace. This is an input format for idealis-check, with the usual Idealis
-syntax in each fragment. See the [withdrawal](../../fixtures/rcheck/linked/withdrawal/project.rmodel.json)
-and [Raft election](../../fixtures/rcheck/linked/raft/project.rmodel.json)
-projects. The withdrawal uses a record for money and an enum for outcomes.
-A request can be accepted and later complete with `InsufficientFunds`.
+A model can be split over several `.ideal` files. A composition file
+reads them with `import "./file.ideal"`, in order, and the files are
+parsed together with one model name and one namespace. Paths are
+relative to the importing file. See the
+[withdrawal](../../fixtures/rcheck/linked/withdrawal/project.ideal) and
+[Raft election](../../fixtures/rcheck/linked/raft/project.ideal)
+compositions. The withdrawal uses a record for money and an enum for
+outcomes. A request can be accepted and later complete with
+`InsufficientFunds`.
 
-A fragment can also instantiate a component file. The same path can appear
-under distinct namespaces.
+JSON projects (`.project.json`, `.rmodel.json`) and component
+descriptors (`.component.json`) were an older form of the same
+composition. They are errors now; write the project in `.ideal`.
 
-```json
-{
-  "path": "storage.ideal",
-  "namespace": "east",
-  "ports": { "receipt": { "state": "eastReceipt", "access": "write" } }
-}
+A component is an `export model NAME { … }` with `port read|write NAME:
+SHAPE` declarations. A composition imports it by name, instantiates it
+under a namespace, and connects each port to a state variable:
+
+```ideal
+import "./request-types.ideal"
+import { Storage } from "./storage.component.ideal"
+
+instance east = Storage
+instance west = Storage
+connect east.receipt <- eastReceipt
+connect west.receipt <- westReceipt
 ```
 
-Use `@name` for a component declaration or reference. An unbound
-`@head` becomes `east_head`. A bound `@receipt` resolves to the
-project-level state variable `eastReceipt`. Each shared variable can
-have one write port, and a write port also permits reads. Actions can
-assign their instance's own variables and shared variables granted
-through write ports. Project actions can assign unclaimed project
-variables. Namespaces prefix declarations and generated commands.
-Project formulas can refer to the flattened names. Plain fragments
-remain in the shared project scope.
+A component's own declarations become `east_head` and so on, and a
+connected port resolves to the composition's state variable
+`eastReceipt`. Each shared variable can have one write port, and a
+write port also permits reads. Actions can assign their instance's own
+variables and shared variables granted through write ports. Composition
+actions can assign unclaimed variables. Namespaces prefix declarations
+and generated commands. Composition formulas can refer to the flattened
+names.
 
-When loading the manifest, idealis-check checks state reads in each component
-against its local variables and declared port bindings. This includes
-reads through derived expressions, guards, updates, and properties.
-Components may use the project's types and static relations. The project
-assembles the initial-state contract and may inspect linked state.
-Generated IR contains the linked model. Input restrictions on the
-original component files are checked when reading the manifest.
+idealis-check checks state reads in each component against its local
+variables and connected ports. This includes reads through derived
+expressions, guards, updates, and properties. Components may use the
+composition's types and static relations. It checks that each port is
+connected, and that its shape and multiplicity match the connected
+variable exactly. Generated IR contains the linked model.
 
-Use a top-level `exports` array to select the operations in public
-bindings, using their linked names. For example, the two-stores project
-uses `"exports": ["east_commit", "west_commit"]`.
+`idealis-check outline MODEL` prints the files a composition reads, its
+`specification` and `dictionary`, and each instance with its file and
+connected ports, without linking them.
+
+Mark an operation `export behavior` to select it for public bindings.
+In a component, the linked name joins the namespace: the two-stores
+composition exports `east_commit` and `west_commit`.
 
 ```sh
-idealis-check generate examples/model-patterns/offline-merge/two-stores/model.project.json go --public
+idealis-check generate examples/model-patterns/offline-merge/two-stores/model.project.ideal go --public
 ```
 
 `--public` generates Rust, TypeScript, Go, MoonBit, or JSON Schema with
 only the exported operations in command types, decoders, and interfaces.
-An empty list produces a surface with no commands. `Config` and `State`
-still describe the model's configuration and observation snapshots.
-Rust public bindings include the trait and codecs. Use the ordinary
-generation target for a driver that checks the complete model.
+A model without exported behaviors is an error for `--public`. `Config`
+and `State` still describe the model's configuration and observation
+snapshots. Rust public bindings include the trait and codecs. Use the
+ordinary generation target for a driver that checks the complete model.
 
 Checks, witnesses, validation, IR, and PBT generation use all operations,
 including internal delivery. Ordinary binding generation also uses all
-operations for replay. Exports must name distinct operations that exist
-after linking.
-
-### Type-check a component on its own
-
-A `.component.json` descriptor identifies an interface source, shared
-type fragments, and the component body. It declares the access to each
-interface state variable.
-
-```json
-{
-  "interface": "receipt-interface.ideal",
-  "types": ["request-types.ideal"],
-  "body": "delivery.ideal",
-  "ports": { "receipt": "read" }
-}
-```
-
-The interface uses ordinary Idealis syntax for its model name, finite
-scope, and port variables. The type fragments declare the shared types.
-The body uses `@receipt` and local names such as `@received`.
-
-```sh
-idealis-check component examples/model-patterns/offline-merge/two-stores/delivery.component.json
-```
-
-The command reports the checked port shapes, read/write access, and
-operation names. Reachability and other properties are checked in the
-linked project. A project instance supplies `"component": "delivery.component.json"`,
-a `namespace`, and a `ports` map from interface names to project state
-variables. idealis-check checks the component before linking, requires the same
-shared type fragments in the project, and checks exact port shapes and
-multiplicities. The combined model uses the project's scope.
+operations for replay.
 
 See the [two stores example](../../examples/model-patterns/offline-merge/two-stores/README.md)
 for two instances, a shared port, and a SQLite replay.
@@ -1094,7 +1071,7 @@ operand position is available. A missing numeric value of multiplicity
 report the model input path.
 
 ```sh
-model=fixtures/rcheck/linked/withdrawal/project.rmodel.json
+model=fixtures/rcheck/linked/withdrawal/project.ideal
 idealis-check "$model" --checker reference
 idealis-check generate "$model" typescript > bindings.ts
 idealis-check generate "$model" pbt-cases > cases.json
@@ -1150,16 +1127,15 @@ rejected input.
 
 ### Check a component's behavior in a project
 
-An optional `contract` in the `.component.json` descriptor names checks
-declared in the component body. `assumptions` and `guarantees` name local
-`invariant` or `transition` declarations. `exercises` names `reachable`
-checks so a project can require a concrete exercise of its inputs and behavior.
-Write names without the component body's `@` or the instance's namespace.
-`idealis-check component` validates the names and kinds with the port types.
+A component declares its contract with `assume NAME`, `guarantee NAME`
+and `exercise NAME`. `assume` and `guarantee` name local `invariant` or
+`transition` declarations. `exercise` names a `reachable` check so a
+composition can require a concrete exercise of its inputs and behavior.
+Write names without the instance's namespace.
 
 ```sh
-idealis-check contracts examples/model-patterns/offline-merge/two-stores/model.project.json
-idealis-check contracts examples/model-patterns/offline-merge/two-stores/delivery-harness.project.json
+idealis-check contracts examples/model-patterns/offline-merge/two-stores/model.project.ideal
+idealis-check contracts examples/model-patterns/offline-merge/two-stores/delivery-harness.project.ideal
 ```
 
 Each instance reports the verdict and source location of every declared

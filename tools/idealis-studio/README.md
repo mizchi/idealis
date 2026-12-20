@@ -5,7 +5,7 @@ just studio
 ```
 
 Open http://127.0.0.1:4317. The default workspace is the [Worker microblog](../../examples/model-patterns/worker-microblog/).
-To open another workspace, pass an `.ideal` or `.project.json` path and optionally a `spec.ideal` or spec JSON path.
+To open another workspace, pass an `.ideal` model or composition path and optionally a `spec.ideal` or spec JSON path.
 Paths in spec claims are relative to the repository root. Studio reads the project's `specification` entry when available, then looks for a sibling `spec.ideal` or `spec.json`. An explicit third argument selects the specification to display.
 
 ```sh

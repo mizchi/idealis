@@ -2,16 +2,16 @@
 
 投稿 Worker が確定済みの投稿を Queue に送り、consumer Worker がフォロワーのタイムラインに反映する。Cloudflare Queues の再配信と順序の非保証を含む有限モデルを使う。[配信保証](https://developers.cloudflare.com/queues/reference/delivery-guarantees/) · [順序とバッチ](https://developers.cloudflare.com/queues/reference/how-queues-works/) · [ACK と再試行](https://developers.cloudflare.com/queues/configuration/batching-retries/)
 
-同じ構成を、`import`・`export model`・`instance`・`connect` を使う構文案と、現行のプロジェクト定義の両方で書いた。[構文案](composition.md) · [実行できるプロジェクト](model.project.json)
+構成は `import`・`export model`・`instance`・`connect` で書く。[構成の説明](composition.md) · [実行できる構成](model.project.ideal)
 
-| 部品                              | 所有する状態                       | 他の部品から読む状態         |
-| --------------------------------- | ---------------------------------- | ---------------------------- |
-| [ユーザーとフォロー](users.ideal) | フォロー関係                       |                              |
-| [投稿](posts.ideal)               | 確定した投稿と著者                 |                              |
-| [送信 relay](relay.ideal)         | Queue への送信要求                 | 確定した投稿、Queue 受理済み |
-| [Queue](queue.ideal)              | 受理済み、待機中、配信中、ACK 済み | 送信要求、ACK 要求           |
-| [タイムライン](timeline.ideal)    | ユーザーごとの索引行、反映済み     | 著者、フォロー関係、配信中   |
-| [consumer](consumer.ideal)        | 配信 ID ごとの ACK 要求            | タイムライン反映済み、配信中 |
+| 部品                                        | 所有する状態                       | 他の部品から読む状態         |
+| ------------------------------------------- | ---------------------------------- | ---------------------------- |
+| [ユーザーとフォロー](users.component.ideal) | フォロー関係                       |                              |
+| [投稿](posts.component.ideal)               | 確定した投稿と著者                 |                              |
+| [送信 relay](relay.component.ideal)         | Queue への送信要求                 | 確定した投稿、Queue 受理済み |
+| [Queue](queue.component.ideal)              | 受理済み、待機中、配信中、ACK 済み | 送信要求、ACK 要求           |
+| [タイムライン](timeline.component.ideal)    | ユーザーごとの索引行、反映済み     | 著者、フォロー関係、配信中   |
+| [consumer](consumer.component.ideal)        | 配信 ID ごとの ACK 要求            | タイムライン反映済み、配信中 |
 
 ## ACK の呼び出し
 
@@ -46,7 +46,7 @@ Author が Earlier と Later をこの順で投稿し、relay も Earlier を先
 ```sh
 cargo build --locked --manifest-path crates/idealis-check/Cargo.toml
 checker=crates/idealis-check/target/debug/idealis-check
-model=examples/model-patterns/worker-microblog/model.project.json
+model=examples/model-patterns/worker-microblog/model.project.ideal
 
 "$checker" "$model" --checker reference --max-states 200000
 "$checker" witness "$model" AckedAfterRedelivery --max-states 200000
@@ -81,31 +81,31 @@ node --test dist/tests/model-patterns/worker-microblog-runtime.test.js
 
 ## Idealis から接続面の型を生成する
 
-操作名と引数、モデルの値・状態の型は [model.project.json](model.project.json) から [idealis-generated.d.ts](idealis-generated.d.ts) に生成する。実行時のイベントをモデルの操作に写す `worker.ts` は `Command` と `Delivery` を `import type` で読む。`app.ts` の処理、ストアのインターフェース、Workers と D1 の bindings は手書きの実装。モデルを変更したら型宣言を再生成し、接続で使う操作名や引数を型検査する。
+操作名と引数、モデルの値・状態の型は [model.project.ideal](model.project.ideal) から [idealis-generated.d.ts](idealis-generated.d.ts) に生成する。実行時のイベントをモデルの操作に写す `worker.ts` は `Command` と `Delivery` を `import type` で読む。`app.ts` の処理、ストアのインターフェース、Workers と D1 の bindings は手書きの実装。モデルを変更したら型宣言を再生成し、接続で使う操作名や引数を型検査する。
 
 アプリの投稿 ID とユーザー ID は `string`。モデルでは検査範囲を有限にするために `Earlier`、`Later` などを列挙する。Worker では実測を文字列 ID のまま記録し、照合時に Idealis が値と操作の合法性を検査する。再生成した宣言とチェックイン済みの宣言が一致することはモデルパターンのテストで確認する。
 
 ```sh
 cargo build --locked --manifest-path crates/idealis-check/Cargo.toml
 crates/idealis-check/target/debug/idealis-check generate \
-  examples/model-patterns/worker-microblog/model.project.json typescript-types \
+  examples/model-patterns/worker-microblog/model.project.ideal typescript-types \
   > examples/model-patterns/worker-microblog/idealis-generated.d.ts
 ```
 
 ## 設計から実装を読む
 
-`just studio` の **設計** タブを開く。まず [仕様](spec.ideal) のドメインと境界コンテキストを見る。「反映確認と ACK」では、[仕様辞書](spec.ideal) の `ack-request`、[Consumer](consumer.ideal) の `requestAck`、[不変条件](system.ideal) の `AckAfterWrite`、[Workers の queue ハンドラ](worker.ts) と [照合テスト](../../../tests/model-patterns/worker-microblog-runtime.test.ts) をたどれる。用語の定義は辞書に置き、[モデル](system.ideal) の `term "ack-request" for ackRequests` が状態との対応を指定する。
+`just studio` の **設計** タブを開く。まず [仕様](spec.ideal) のドメインと境界コンテキストを見る。「反映確認と ACK」では、[仕様辞書](spec.ideal) の `ack-request`、[Consumer](consumer.component.ideal) の `requestAck`、[不変条件](system.ideal) の `AckAfterWrite`、[Workers の queue ハンドラ](worker.ts) と [照合テスト](../../../tests/model-patterns/worker-microblog-runtime.test.ts) をたどれる。用語の定義は辞書に置き、[モデル](system.ideal) の `term "ack-request" for ackRequests` が状態との対応を指定する。
 
-`model.project.json` の `specification` が `spec.ideal` を指定する。ドメイン、境界コンテキスト、用語、自然言語ルール、実装とテストの参照は同じファイルから読む。
+`model.project.ideal` の `specification` が `spec.ideal` を指定する。ドメイン、境界コンテキスト、用語、自然言語ルール、実装とテストの参照は同じファイルから読む。
 
 各構成要素は `belongs_to "delivery" "delivery-queue"` のように期待する所属を宣言する。Studio の構成要素の詳細から所属先へ戻れる。仕様側で所属を移動または削除すると、モデル側の宣言位置に診断が出る。
 
-`idealis-check generate model.project.json source-view` の `contextMemberships` でも、構成要素の名前からドメイン、境界コンテキスト、定義ファイルを逆引きできる。
+`idealis-check generate model.project.ideal source-view` の `contextMemberships` でも、構成要素の名前からドメイン、境界コンテキスト、定義ファイルを逆引きできる。
 
 [public.ideal](public.ideal) には、複数の境界をまたぐ公開側の性質を書く。`integration` は
 [spec.ideal](spec.ideal) の `facade` を使って、再配信でタイムライン行が増えないことと、
-再配信後に ACK へ到達できることを検査する。[model.project.json](model.project.json)
-の `exports` がアプリ側の公開操作を列挙する。
+再配信後に ACK へ到達できることを検査する。各部品の `export behavior` が
+アプリ側の公開操作を示す。[model.project.ideal](model.project.ideal)
 
 ```sh
 checker=crates/idealis-check/target/debug/idealis-check

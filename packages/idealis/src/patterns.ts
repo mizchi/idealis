@@ -76,7 +76,7 @@ function bundledModel(path: string): string {
 export function browserHistoryPattern(
   history: BrowserHistory,
   routes: Readonly<Record<HistoryRoute, Screen>>,
-  model = bundledModel("browser/model.project.json"),
+  model = bundledModel("browser/model.project.ideal"),
 ): ConnectedPattern<Navigation<HistoryRoute>> {
   return {
     scenario: {
@@ -137,7 +137,7 @@ function ioBatchScenario(
 export function objectStorePattern(
   store: ObjectStore,
   testKey: string,
-  model = bundledModel("object-store/model.project.json"),
+  model = bundledModel("object-store/model.project.ideal"),
 ): ConnectedPattern<ObjectCommand> {
   return {
     scenario: {

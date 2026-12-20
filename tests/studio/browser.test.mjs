@@ -307,9 +307,9 @@ test(
       .getByRole("button", { name: "差分プレビュー", exact: true })
       .click();
 
-    const file = join(root, example, "consumer.ideal");
+    const file = join(root, example, "consumer.component.ideal");
     const source = await readFile(file, "utf8");
-    await writeFile(file, source.replace("    p in @applied,\n", ""));
+    await writeFile(file, source.replace("      p in applied,\n", ""));
     await expect(
       page.getByRole("button", { name: "差分プレビュー (1)", exact: true }),
     ).toBeVisible();
@@ -317,7 +317,7 @@ test(
       main.getByText("consumer_requestAck", { exact: true }),
     ).toBeVisible();
     await expect(
-      main.locator(".minus").filter({ hasText: "p in @applied" }),
+      main.locator(".minus").filter({ hasText: "p in applied" }),
     ).toBeVisible();
     await page
       .getByRole("button", { name: "モデルと仕様", exact: true })
@@ -353,16 +353,16 @@ test(
       await page.evaluate(() => document.documentElement.scrollWidth),
       390,
     );
-    const manifest = join(root, example, "model.project.json");
-    const project = JSON.parse(await readFile(manifest, "utf8"));
+    const manifest = join(root, example, "model.project.ideal");
+    const project = await readFile(manifest, "utf8");
     await writeFile(
       manifest,
-      JSON.stringify({
-        ...project,
-        localization: { required: [], fallback: ["pt-BR", "ja"] },
-      }),
+      project.replace(
+        /localization \{[^}]*\}/,
+        'localization {\n  required = []\n  fallback = ["pt-BR", ja]\n}',
+      ),
     );
-    const queueFile = join(root, example, "queue.ideal");
+    const queueFile = join(root, example, "queue.component.ideal");
     const queueSource = await readFile(queueFile, "utf8");
     await writeFile(
       queueFile,

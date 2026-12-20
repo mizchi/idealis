@@ -9,7 +9,7 @@ import {
 
 const checkerPath = "crates/idealis-check/target/debug/idealis-check";
 const scenario: Scenario<{ kind: "push"; destination: "Catalog" }> = {
-  model: "examples/model-patterns/browser/model.project.json",
+  model: "examples/model-patterns/browser/model.project.ideal",
   config: { start: "Home" },
   initial: { current: "Home", nextRoute: null, atNext: false },
   commands: [{ kind: "push", destination: "Catalog" }],

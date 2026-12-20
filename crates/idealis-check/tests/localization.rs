@@ -1,11 +1,20 @@
 use serde_json::{Value, json};
 use std::{fs, process::Command};
 
+fn source_view(manifest: &std::path::Path) -> std::process::Output {
+    Command::new(env!("CARGO_BIN_EXE_idealis-check"))
+        .arg("generate")
+        .arg(manifest)
+        .arg("source-view")
+        .output()
+        .unwrap()
+}
+
 #[test]
 fn projects_choose_required_translations_without_fabricating_them() {
     let dir = std::env::temp_dir().join(format!("idealis-localization-{}", std::process::id()));
     fs::create_dir_all(&dir).unwrap();
-    let manifest = dir.join("model.project.json");
+    let manifest = dir.join("model.project.ideal");
     fs::write(
         dir.join("model.ideal"),
         "model Loan {\n  description = { ja: \"貸出\" }\n}\n",
@@ -16,7 +25,7 @@ fn projects_choose_required_translations_without_fabricating_them() {
         r#"
 specification "loan" {
   name = { ja: "貸出" }
-  model = "model.project.json"
+  model = "model.project.ideal"
   term "loan" {
     kind = concept
     name = "Loan"
@@ -31,25 +40,18 @@ specification "loan" {
 "#,
     )
     .unwrap();
-    let project = |required: Value| {
+    let project = |required: &str| {
         fs::write(
             &manifest,
-            json!({
-                "fragments": ["model.ideal"],
-                "specification": "spec.ideal",
-                "localization": { "required": required, "fallback": ["pt-BR", "ja"] }
-            })
-            .to_string(),
+            format!(
+                "import \"./model.ideal\"\nspecification = \"spec.ideal\"\n\
+                 localization {{\n  required = [{required}]\n  fallback = [\"pt-BR\", ja]\n}}\n"
+            ),
         )
         .unwrap();
-        Command::new(env!("CARGO_BIN_EXE_idealis-check"))
-            .arg("generate")
-            .arg(&manifest)
-            .arg("source-view")
-            .output()
-            .unwrap()
+        source_view(&manifest)
     };
-    let draft = project(json!([]));
+    let draft = project("");
     assert!(
         draft.status.success(),
         "{}",
@@ -62,7 +64,7 @@ specification "loan" {
     );
     assert_eq!(view["localization"]["fallback"], json!(["pt-br", "ja"]));
 
-    let strict = project(json!(["ja", "en"]));
+    let strict = project("ja, en");
     assert!(!strict.status.success());
     let diagnostics = String::from_utf8_lossy(&strict.stderr);
     assert!(diagnostics.contains("rule LOAN text"), "{diagnostics}");
@@ -71,21 +73,16 @@ specification "loan" {
         "{diagnostics}"
     );
 
-    let duplicate = project(json!(["pt-BR", "pt-br"]));
+    let duplicate = project("\"pt-BR\", \"pt-br\"");
     assert!(!duplicate.status.success());
     assert!(String::from_utf8_lossy(&duplicate.stderr).contains("duplicate language"));
 
     fs::write(
         &manifest,
-        r#"{"fragments":["model.ideal"],"localization":{"required":["en"]}}"#,
+        "import \"./model.ideal\"\nlocalization {\n  required = [en]\n}\n",
     )
     .unwrap();
-    let missing_description = Command::new(env!("CARGO_BIN_EXE_idealis-check"))
-        .arg("generate")
-        .arg(&manifest)
-        .arg("source-view")
-        .output()
-        .unwrap();
+    let missing_description = source_view(&manifest);
     assert!(!missing_description.status.success());
     let diagnostics = String::from_utf8_lossy(&missing_description.stderr);
     assert!(diagnostics.contains("model.ideal:2:"), "{diagnostics}");
@@ -94,26 +91,32 @@ specification "loan" {
         "{diagnostics}"
     );
     fs::write(dir.join("model.ideal"), "model Loan {\n}\n").unwrap();
-    fs::write(dir.join("component.ideal"), "// Empty component\n").unwrap();
-    let manifest_with_names = |name: Value| {
+    fs::write(
+        dir.join("component.ideal"),
+        "// Empty component\nexport model Worker {\n}\n",
+    )
+    .unwrap();
+    let manifest_with_names = |name: &str| {
         fs::write(
-            &manifest,
-            json!({
-                "fragments": ["model.ideal", {"path":"component.ideal", "namespace":"worker"}],
-                "localization": {"required":["pt-BR"]},
-                "domains":[{"id":"lending","name":name,"models":["worker"]}]
-            })
-            .to_string(),
+            dir.join("spec.ideal"),
+            format!(
+                "specification \"loan\" {{\n  name = {{ \"pt-BR\": \"Empréstimo\" }}\n  \
+                 model = \"model.project.ideal\"\n  domain \"lending\" {{\n    name = {name}\n    \
+                 context \"loans\" {{\n      name = {{ \"pt-BR\": \"Empréstimos\" }}\n      \
+                 models = [worker]\n    }}\n  }}\n}}\n"
+            ),
         )
         .unwrap();
-        Command::new(env!("CARGO_BIN_EXE_idealis-check"))
-            .arg("generate")
-            .arg(&manifest)
-            .arg("source-view")
-            .output()
-            .unwrap()
+        fs::write(
+            &manifest,
+            "import \"./model.ideal\"\nimport { Worker } from \"./component.ideal\"\n\
+             instance worker = Worker\nspecification = \"spec.ideal\"\n\
+             localization {\n  required = [\"pt-BR\"]\n}\n",
+        )
+        .unwrap();
+        source_view(&manifest)
     };
-    let localized = manifest_with_names(json!({"pt-BR":"Empréstimo"}));
+    let localized = manifest_with_names(r#"{ "pt-BR": "Empréstimo" }"#);
     assert!(
         localized.status.success(),
         "{}",
@@ -121,8 +124,9 @@ specification "loan" {
     );
     let view: Value = serde_json::from_slice(&localized.stdout).unwrap();
     assert_eq!(view["domains"][0]["name"], json!({"pt-br":"Empréstimo"}));
-    let duplicate = manifest_with_names(json!({"pt-BR":"Empréstimo","pt-br":"Empréstimo"}));
+    let duplicate = manifest_with_names(r#"{ "pt-BR": "Empréstimo", "pt-br": "Empréstimo" }"#);
     assert!(!duplicate.status.success());
-    assert!(String::from_utf8_lossy(&duplicate.stderr).contains("duplicate language"));
+    // The specification parser refuses the second spelling of one language.
+    assert!(String::from_utf8_lossy(&duplicate.stderr).contains("duplicate description for pt-br"));
     fs::remove_dir_all(dir).unwrap();
 }

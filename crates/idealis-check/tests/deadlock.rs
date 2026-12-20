@@ -21,7 +21,7 @@ fn deadlock(model: &Path, args: &[&str], code: i32) -> Value {
 fn locks(name: &str) -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR"))
         .join("../../examples/model-patterns/worker-locks")
-        .join(format!("{name}.project.json"))
+        .join(format!("{name}.project.ideal"))
 }
 
 #[test]

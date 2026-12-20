@@ -81,9 +81,6 @@
       "default": "./dist/src/patterns.js"
     },
     "./patterns/models/*": "./assets/model-patterns/*",
-    "./patterns/models/*.model": "./assets/model-patterns/*.ideal",
-    "./patterns/models/browser/project.rmodel.json": "./assets/model-patterns/browser/model.project.json",
-    "./patterns/models/object-store/project.rmodel.json": "./assets/model-patterns/object-store/model.project.json",
     "./check-cache": {
       "types": "./dist/src/check-cache.d.ts",
       "default": "./dist/src/check-cache.js"

@@ -73,21 +73,28 @@ fn duplicate_comparisons_in_a_component_point_to_the_unproven_operand() {
     std::fs::write(
         directory.join("component.ideal"),
         r#"// 取得済みの版
-behavior @read() {
+export model Reader {
+port read rev: lone Nat
+behavior read() {
   guard {
-    (some @rev and 0 <= @rev) or
-    (0 <= @rev)
+    (some rev and 0 <= rev) or
+    (0 <= rev)
   }
+}
 }
 "#,
     )
     .unwrap();
-    let manifest = directory.join("project.rmodel.json");
-    std::fs::write(&manifest, r#"{"fragments":["main.ideal",{"path":"component.ideal","namespace":"reader","ports":{"rev":{"state":"sharedRevision","access":"read"}}}]}"#).unwrap();
+    let manifest = directory.join("project.ideal");
+    std::fs::write(
+        &manifest,
+        "import \"./main.ideal\"\nimport { Reader } from \"./component.ideal\"\ninstance reader = Reader\nconnect reader.rev <- sharedRevision\n",
+    )
+    .unwrap();
     let output = check(&manifest);
     assert_eq!(output.status.code(), Some(2));
     let error = String::from_utf8_lossy(&output.stderr);
-    assert!(error.contains("component.ideal:5:11: Type:"), "{error}");
+    assert!(error.contains("component.ideal:7:11: Type:"), "{error}");
     assert!(
         error.contains("Check presence with `some` before using it"),
         "{error}"

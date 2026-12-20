@@ -36,19 +36,19 @@ term "active-member" for activeMembers
 
 ```sh
 crates/idealis-check/target/debug/idealis-check generate \
-  examples/model-patterns/library-membership/notification.project.json dictionary
+  examples/model-patterns/library-membership/notification.project.ideal dictionary
 ```
 
-この出力で「貸出履歴」は `library_everBorrowed` を指します。結び付けは接続後の名前で表示されるので、部品の `@everBorrowed` がどの状態になったかも分かります。
+この出力で「貸出履歴」は `library_everBorrowed` を指します。結び付けは接続後の名前で表示されるので、部品の `everBorrowed` がどの状態になったかも分かります。
 
 ## 接続を変える
 
-二つの部品は同じ `eligible: set Member` ポートを使います。会員管理のポートは書き込み用、貸出のポートは読み取り用です。`@eligible` は接続先が決める名前で、`@borrower` と `@everBorrowed` は貸出部品の状態です。[会員管理](membership.ideal) · [貸出](library.ideal)
+二つの部品は同じ `eligible: set Member` ポートを使います。会員管理のポートは書き込み用、貸出のポートは読み取り用です。`eligible` は接続先が決める名前で、`borrower` と `everBorrowed` は貸出部品の状態です。[会員管理](membership.component.ideal) · [貸出](library.component.ideal)
 
-| 接続                                  | 会員管理が書く状態 | 貸出が読む状態       |
-| ------------------------------------- | ------------------ | -------------------- |
-| [直接参照](direct.project.json)       | `activeMembers`    | `activeMembers`      |
-| [通知経由](notification.project.json) | `activeMembers`    | `knownActiveMembers` |
+| 接続                                   | 会員管理が書く状態 | 貸出が読む状態       |
+| -------------------------------------- | ------------------ | -------------------- |
+| [直接参照](direct.project.ideal)       | `activeMembers`    | `activeMembers`      |
+| [通知経由](notification.project.ideal) | `activeMembers`    | `knownActiveMembers` |
 
 通知経由では、`membership_suspend` で資格の正本が変わり、別の操作 `deliverSuspension` で貸出側の情報が追いつきます。通知は「正本から消え、貸出側にまだ残っている会員」で表します。この例では資格の停止だけを扱います。[通知のモデル](delivery.ideal)
 
@@ -60,8 +60,8 @@ crates/idealis-check/target/debug/idealis-check generate \
 cargo build --locked --manifest-path crates/idealis-check/Cargo.toml --bin idealis-check
 checker=crates/idealis-check/target/debug/idealis-check
 dir=examples/model-patterns/library-membership
-direct="$dir/direct.project.json"
-notification="$dir/notification.project.json"
+direct="$dir/direct.project.ideal"
+notification="$dir/notification.project.ideal"
 
 "$checker" "$direct" --checker reference --question BorrowRequiresActive --expect holds
 "$checker" witness "$notification" BorrowRequiresActive

@@ -67,7 +67,15 @@ async function materialize(path, files) {
 const invoke = (checker, args, cwd) =>
   exec(checker, args, { cwd, timeout: 30_000, maxBuffer: 8 * limit });
 
-async function collect(root, model, spec, known, compileSpec, specImports) {
+async function collect(
+  root,
+  model,
+  spec,
+  known,
+  compileSpec,
+  specImports,
+  outline,
+) {
   const files = Object.create(null);
   const diagnostics = [];
   const read = async (name, area) => {
@@ -83,64 +91,37 @@ async function collect(root, model, spec, known, compileSpec, specImports) {
   const components = [];
   let projectSpec;
   const entry = await read(model, "model");
-  if (model.endsWith(".project.json") && entry !== null) {
+  if (model.endsWith(".ideal") && entry !== null) {
     try {
-      const { fragments, dictionary, specification } = JSON.parse(entry);
-      if (!Array.isArray(fragments)) throw new Error("fragments が必要です");
+      const {
+        files: members,
+        dictionary,
+        specification,
+        instances,
+      } = await outline(model);
       const directory = dirname(model);
-      const memberPath = (parent, path) => {
-        if (typeof path !== "string" || !path || isAbsolute(path)) {
-          throw new Error("構成ファイルには相対パスが必要です");
-        }
-        const project = resolve(root, directory);
-        return inside(root, join(project, inside(project, join(parent, path))));
-      };
-      if (dictionary) await read(memberPath(".", dictionary), "model");
+      const instanceFiles = new Set(
+        instances.map(({ file }) => inside(root, file)),
+      );
+      for (const member of members) {
+        const file = inside(root, member);
+        await read(file, "model");
+        if (file === inside(root, model) || instanceFiles.has(file)) continue;
+        components.push({ file, name: relative(directory, file), ports: [] });
+      }
+      if (dictionary) await read(inside(root, dictionary), "model");
       if (specification) {
-        projectSpec = memberPath(".", specification);
+        projectSpec = inside(root, specification);
         spec ??= projectSpec;
       }
-      for (const fragment of fragments) {
-        if (typeof fragment === "string" || !("component" in fragment)) {
-          const path = typeof fragment === "string" ? fragment : fragment.path;
-          const file = memberPath(".", path);
-          await read(file, "model");
-          components.push({
-            file,
-            name: fragment.namespace ?? path,
-            ports: Object.entries(fragment.ports ?? {}).map(([name, port]) => ({
-              name,
-              ...port,
-            })),
-          });
-          continue;
-        }
-
-        const descriptor = memberPath(".", fragment.component);
-        const descriptorText = await read(descriptor, "model");
-        if (descriptorText === null) continue;
-        const {
-          body,
-          interface: interfaceFile,
-          types = [],
-          ports = {},
-        } = JSON.parse(descriptorText);
-        const parent = dirname(relative(directory, descriptor));
-        const file = memberPath(parent, body);
-        const dependencies = [
-          descriptor,
-          ...[interfaceFile, ...types].map((path) => memberPath(parent, path)),
-        ];
-        for (const dependency of [file, ...dependencies])
-          await read(dependency, "model");
+      for (const { file, namespace, ports } of instances) {
         components.push({
-          file,
-          name: fragment.namespace,
-          dependencies,
-          ports: Object.entries(fragment.ports ?? {}).map(([name, state]) => ({
+          file: inside(root, file),
+          name: namespace,
+          ports: ports.map(({ name, state, access }) => ({
             name,
             state,
-            access: ports[name],
+            access,
           })),
         });
       }
@@ -580,6 +561,12 @@ export async function createWorkspace({ root, model, spec, checker }) {
     importsCache.set(file, { text, result });
     return result;
   };
+  // The composition's files and wiring, from the files saved in the
+  // workspace: the checker reads the imports the composition names.
+  const outline = async (file) => {
+    const { stdout } = await invoke(checker, ["outline", file], root);
+    return JSON.parse(stdout);
+  };
   const compileSpec = (file, files) => {
     if (!file.endsWith(".ideal"))
       return { compiled: JSON.parse(files[file]), warnings: [] };
@@ -611,6 +598,7 @@ export async function createWorkspace({ root, model, spec, checker }) {
     [],
     compileSpec,
     specImports,
+    outline,
   );
   const base = await analyze(initial, model, checker);
   let latest;
@@ -625,6 +613,7 @@ export async function createWorkspace({ root, model, spec, checker }) {
         known,
         compileSpec,
         specImports,
+        outline,
       );
       for (const file of Object.keys(snapshot.files)) known.add(file);
       const revision = createHash("sha256")

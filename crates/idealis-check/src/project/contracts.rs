@@ -5,7 +5,7 @@ use std::collections::BTreeMap;
 /// Check the declared behavior contracts in the finite linked project.
 pub fn check_contracts(path: &str, budget: SearchBudget) -> Result<Value, String> {
     if !super::is_manifest(path) && !super::is_composition_file(path) {
-        return Err("contracts requires a .rmodel.json project".into());
+        return Err("contracts requires a .ideal composition".into());
     }
     let source = super::read_source(path)?;
     let located = source.located_model(path)?;
