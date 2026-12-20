@@ -284,3 +284,51 @@ fn a_model_with_nothing_to_mutate_has_no_score() {
     assert!(report.mutants.is_empty());
     assert_eq!(report.score, None);
 }
+
+/// The theorems of `formal/mutate/Mutate/Mutants.lean`, on every example
+/// model: unique ids, the properties and the rest of the model kept, and
+/// every mutant different from the model.
+#[test]
+fn the_mutants_of_the_examples_meet_the_proved_properties() {
+    use std::collections::BTreeSet;
+    use std::path::Path;
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../examples");
+    let mut pending = vec![root];
+    let mut models = 0;
+    while let Some(dir) = pending.pop() {
+        for entry in std::fs::read_dir(&dir).unwrap() {
+            let path = entry.unwrap().path();
+            if path.is_dir() {
+                pending.push(path);
+                continue;
+            }
+            if path.extension().is_none_or(|ext| ext != "ideal") {
+                continue;
+            }
+            let Ok(model) = idealis_model::parse(&std::fs::read_to_string(&path).unwrap()) else {
+                continue;
+            };
+            models += 1;
+            let mut ids = BTreeSet::new();
+            for (id, mutant) in idealis_check::mutate::mutants(&model) {
+                assert!(ids.insert(id.clone()), "{}: {id} twice", path.display());
+                assert_ne!(
+                    format!("{:?}{:?}", mutant.actions, mutant.init),
+                    format!("{:?}{:?}", model.actions, model.init),
+                    "{}: {id} changes nothing",
+                    path.display()
+                );
+                let mut rest = mutant;
+                rest.actions = model.actions.clone();
+                rest.init = model.init.clone();
+                assert_eq!(
+                    format!("{rest:?}"),
+                    format!("{model:?}"),
+                    "{}: {id} changes more than the actions and init",
+                    path.display()
+                );
+            }
+        }
+    }
+    assert!(models >= 20, "only {models} example models");
+}
