@@ -1,0 +1,769 @@
+{
+  "main": "DormantRelay",
+  "modules": [
+    {
+      "id": 17,
+      "name": "Arithmetic",
+      "declarations": [
+        {
+          "id": 2,
+          "kind": "typedef",
+          "name": "Count",
+          "type": { "id": 1, "kind": "int" },
+          "depth": 0
+        },
+        {
+          "kind": "var",
+          "name": "hidden",
+          "typeAnnotation": { "id": 3, "kind": "int" },
+          "id": 4,
+          "depth": 0
+        },
+        {
+          "id": 12,
+          "kind": "def",
+          "name": "bump",
+          "qualifier": "puredef",
+          "expr": {
+            "id": 11,
+            "kind": "lambda",
+            "params": [
+              {
+                "id": 6,
+                "name": "n",
+                "typeAnnotation": { "id": 5, "kind": "const", "name": "Count" }
+              }
+            ],
+            "qualifier": "puredef",
+            "expr": {
+              "id": 10,
+              "kind": "app",
+              "opcode": "iadd",
+              "args": [
+                { "id": 8, "kind": "name", "name": "n" },
+                { "id": 9, "kind": "int", "value": 1 }
+              ]
+            }
+          },
+          "typeAnnotation": {
+            "kind": "oper",
+            "args": [{ "id": 5, "kind": "const", "name": "Count" }],
+            "res": { "id": 7, "kind": "const", "name": "Count" }
+          }
+        },
+        {
+          "id": 16,
+          "kind": "def",
+          "name": "indirect",
+          "qualifier": "val",
+          "expr": {
+            "id": 15,
+            "kind": "app",
+            "opcode": "eq",
+            "args": [
+              { "id": 13, "kind": "name", "name": "hidden" },
+              { "id": 14, "kind": "int", "value": 0 }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": 29,
+      "name": "Relay",
+      "declarations": [
+        {
+          "id": 18,
+          "kind": "import",
+          "protoName": "Arithmetic",
+          "qualifiedName": "Tools"
+        },
+        {
+          "id": 19,
+          "kind": "import",
+          "defName": "Count",
+          "protoName": "Arithmetic"
+        },
+        {
+          "id": 21,
+          "kind": "def",
+          "name": "skipped",
+          "qualifier": "val",
+          "expr": { "id": 20, "kind": "name", "name": "Tools::indirect" }
+        },
+        {
+          "id": 28,
+          "kind": "def",
+          "name": "raised",
+          "qualifier": "puredef",
+          "expr": {
+            "id": 27,
+            "kind": "lambda",
+            "params": [
+              {
+                "id": 23,
+                "name": "n",
+                "typeAnnotation": { "id": 22, "kind": "const", "name": "Count" }
+              }
+            ],
+            "qualifier": "puredef",
+            "expr": {
+              "id": 26,
+              "kind": "app",
+              "opcode": "Tools::bump",
+              "args": [{ "id": 25, "kind": "name", "name": "n" }]
+            }
+          },
+          "typeAnnotation": {
+            "kind": "oper",
+            "args": [{ "id": 22, "kind": "const", "name": "Count" }],
+            "res": { "id": 24, "kind": "const", "name": "Count" }
+          }
+        }
+      ]
+    },
+    {
+      "id": 55,
+      "name": "DormantRelay",
+      "declarations": [
+        {
+          "id": 30,
+          "kind": "import",
+          "protoName": "Arithmetic",
+          "qualifiedName": "Tools"
+        },
+        {
+          "id": 31,
+          "kind": "import",
+          "defName": "Count",
+          "protoName": "Arithmetic"
+        },
+        {
+          "id": 32,
+          "kind": "import",
+          "protoName": "Relay",
+          "qualifiedName": "Via"
+        },
+        {
+          "kind": "var",
+          "name": "visible",
+          "typeAnnotation": { "id": 33, "kind": "const", "name": "Count" },
+          "id": 34,
+          "depth": 0
+        },
+        {
+          "id": 38,
+          "kind": "def",
+          "name": "init",
+          "qualifier": "action",
+          "expr": {
+            "id": 37,
+            "kind": "app",
+            "opcode": "assign",
+            "args": [
+              { "id": 36, "kind": "name", "name": "visible" },
+              { "id": 35, "kind": "int", "value": 0 }
+            ]
+          }
+        },
+        {
+          "id": 45,
+          "kind": "def",
+          "name": "step",
+          "qualifier": "action",
+          "expr": {
+            "id": 44,
+            "kind": "app",
+            "opcode": "assign",
+            "args": [
+              { "id": 43, "kind": "name", "name": "visible" },
+              {
+                "id": 42,
+                "kind": "app",
+                "opcode": "imod",
+                "args": [
+                  {
+                    "id": 40,
+                    "kind": "app",
+                    "opcode": "Via::raised",
+                    "args": [{ "id": 39, "kind": "name", "name": "visible" }]
+                  },
+                  { "id": 41, "kind": "int", "value": 2 }
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "id": 50,
+          "kind": "def",
+          "name": "safe",
+          "qualifier": "val",
+          "expr": {
+            "id": 49,
+            "kind": "app",
+            "opcode": "ilte",
+            "args": [
+              {
+                "id": 47,
+                "kind": "app",
+                "opcode": "Tools::bump",
+                "args": [{ "id": 46, "kind": "name", "name": "visible" }]
+              },
+              { "id": 48, "kind": "int", "value": 2 }
+            ]
+          }
+        },
+        {
+          "id": 54,
+          "kind": "def",
+          "name": "broken",
+          "qualifier": "val",
+          "expr": {
+            "id": 53,
+            "kind": "app",
+            "opcode": "eq",
+            "args": [
+              { "id": 51, "kind": "name", "name": "visible" },
+              { "id": 52, "kind": "int", "value": 0 }
+            ]
+          }
+        },
+        {
+          "id": 59,
+          "kind": "def",
+          "name": "q::init",
+          "qualifier": "action",
+          "expr": { "id": 58, "kind": "name", "name": "init" }
+        },
+        {
+          "id": 61,
+          "kind": "def",
+          "name": "q::step",
+          "qualifier": "action",
+          "expr": { "id": 60, "kind": "name", "name": "step" }
+        },
+        {
+          "id": 64,
+          "kind": "def",
+          "name": "q::inv",
+          "qualifier": "val",
+          "expr": {
+            "id": 63,
+            "kind": "app",
+            "opcode": "and",
+            "args": [{ "id": 62, "kind": "name", "name": "safe" }]
+          }
+        }
+      ]
+    }
+  ],
+  "table": {
+    "5": {
+      "id": 2,
+      "kind": "typedef",
+      "name": "Count",
+      "type": { "id": 1, "kind": "int" },
+      "depth": 0
+    },
+    "7": {
+      "id": 2,
+      "kind": "typedef",
+      "name": "Count",
+      "type": { "id": 1, "kind": "int" },
+      "depth": 0
+    },
+    "8": {
+      "id": 6,
+      "name": "n",
+      "typeAnnotation": { "id": 5, "kind": "const", "name": "Count" },
+      "kind": "param",
+      "depth": 1
+    },
+    "12": {
+      "id": 12,
+      "kind": "def",
+      "name": "bump",
+      "qualifier": "puredef",
+      "expr": {
+        "id": 11,
+        "kind": "lambda",
+        "params": [
+          {
+            "id": 6,
+            "name": "n",
+            "typeAnnotation": { "id": 5, "kind": "const", "name": "Count" }
+          }
+        ],
+        "qualifier": "puredef",
+        "expr": {
+          "id": 10,
+          "kind": "app",
+          "opcode": "iadd",
+          "args": [
+            { "id": 8, "kind": "name", "name": "n" },
+            { "id": 9, "kind": "int", "value": 1 }
+          ]
+        }
+      },
+      "typeAnnotation": {
+        "kind": "oper",
+        "args": [{ "id": 5, "kind": "const", "name": "Count" }],
+        "res": { "id": 7, "kind": "const", "name": "Count" }
+      },
+      "depth": 0
+    },
+    "13": {
+      "kind": "var",
+      "name": "hidden",
+      "typeAnnotation": { "id": 3, "kind": "int" },
+      "id": 4,
+      "depth": 0
+    },
+    "16": {
+      "id": 16,
+      "kind": "def",
+      "name": "indirect",
+      "qualifier": "val",
+      "expr": {
+        "id": 15,
+        "kind": "app",
+        "opcode": "eq",
+        "args": [
+          { "id": 13, "kind": "name", "name": "hidden" },
+          { "id": 14, "kind": "int", "value": 0 }
+        ]
+      },
+      "depth": 0
+    },
+    "20": {
+      "id": 16,
+      "kind": "def",
+      "name": "indirect",
+      "qualifier": "val",
+      "expr": {
+        "id": 15,
+        "kind": "app",
+        "opcode": "eq",
+        "args": [
+          { "id": 13, "kind": "name", "name": "hidden" },
+          { "id": 14, "kind": "int", "value": 0 }
+        ]
+      },
+      "depth": 0,
+      "importedFrom": {
+        "id": 18,
+        "kind": "import",
+        "protoName": "Arithmetic",
+        "qualifiedName": "Tools"
+      },
+      "hidden": true,
+      "namespaces": ["Tools"]
+    },
+    "21": {
+      "id": 21,
+      "kind": "def",
+      "name": "skipped",
+      "qualifier": "val",
+      "expr": { "id": 20, "kind": "name", "name": "Tools::indirect" },
+      "depth": 0
+    },
+    "22": {
+      "id": 2,
+      "kind": "typedef",
+      "name": "Count",
+      "type": { "id": 1, "kind": "int" },
+      "depth": 0,
+      "importedFrom": {
+        "id": 19,
+        "kind": "import",
+        "defName": "Count",
+        "protoName": "Arithmetic"
+      },
+      "hidden": true
+    },
+    "24": {
+      "id": 2,
+      "kind": "typedef",
+      "name": "Count",
+      "type": { "id": 1, "kind": "int" },
+      "depth": 0,
+      "importedFrom": {
+        "id": 19,
+        "kind": "import",
+        "defName": "Count",
+        "protoName": "Arithmetic"
+      },
+      "hidden": true
+    },
+    "25": {
+      "id": 23,
+      "name": "n",
+      "typeAnnotation": { "id": 22, "kind": "const", "name": "Count" },
+      "kind": "param",
+      "depth": 1
+    },
+    "26": {
+      "id": 12,
+      "kind": "def",
+      "name": "bump",
+      "qualifier": "puredef",
+      "expr": {
+        "id": 11,
+        "kind": "lambda",
+        "params": [
+          {
+            "id": 6,
+            "name": "n",
+            "typeAnnotation": { "id": 5, "kind": "const", "name": "Count" }
+          }
+        ],
+        "qualifier": "puredef",
+        "expr": {
+          "id": 10,
+          "kind": "app",
+          "opcode": "iadd",
+          "args": [
+            { "id": 8, "kind": "name", "name": "n" },
+            { "id": 9, "kind": "int", "value": 1 }
+          ]
+        }
+      },
+      "depth": 0,
+      "importedFrom": {
+        "id": 18,
+        "kind": "import",
+        "protoName": "Arithmetic",
+        "qualifiedName": "Tools"
+      },
+      "hidden": true,
+      "namespaces": ["Tools"]
+    },
+    "28": {
+      "id": 28,
+      "kind": "def",
+      "name": "raised",
+      "qualifier": "puredef",
+      "expr": {
+        "id": 27,
+        "kind": "lambda",
+        "params": [
+          {
+            "id": 23,
+            "name": "n",
+            "typeAnnotation": { "id": 22, "kind": "const", "name": "Count" }
+          }
+        ],
+        "qualifier": "puredef",
+        "expr": {
+          "id": 26,
+          "kind": "app",
+          "opcode": "Tools::bump",
+          "args": [{ "id": 25, "kind": "name", "name": "n" }]
+        }
+      },
+      "typeAnnotation": {
+        "kind": "oper",
+        "args": [{ "id": 22, "kind": "const", "name": "Count" }],
+        "res": { "id": 24, "kind": "const", "name": "Count" }
+      },
+      "depth": 0
+    },
+    "33": {
+      "id": 2,
+      "kind": "typedef",
+      "name": "Count",
+      "type": { "id": 1, "kind": "int" },
+      "depth": 0,
+      "importedFrom": {
+        "id": 31,
+        "kind": "import",
+        "defName": "Count",
+        "protoName": "Arithmetic"
+      },
+      "hidden": true
+    },
+    "36": {
+      "kind": "var",
+      "name": "visible",
+      "typeAnnotation": { "id": 33, "kind": "const", "name": "Count" },
+      "id": 34,
+      "depth": 0
+    },
+    "38": {
+      "id": 38,
+      "kind": "def",
+      "name": "init",
+      "qualifier": "action",
+      "expr": {
+        "id": 37,
+        "kind": "app",
+        "opcode": "assign",
+        "args": [
+          { "id": 36, "kind": "name", "name": "visible" },
+          { "id": 35, "kind": "int", "value": 0 }
+        ]
+      },
+      "depth": 0
+    },
+    "39": {
+      "kind": "var",
+      "name": "visible",
+      "typeAnnotation": { "id": 33, "kind": "const", "name": "Count" },
+      "id": 34,
+      "depth": 0
+    },
+    "40": {
+      "id": 28,
+      "kind": "def",
+      "name": "raised",
+      "qualifier": "puredef",
+      "expr": {
+        "id": 27,
+        "kind": "lambda",
+        "params": [
+          {
+            "id": 23,
+            "name": "n",
+            "typeAnnotation": { "id": 22, "kind": "const", "name": "Count" }
+          }
+        ],
+        "qualifier": "puredef",
+        "expr": {
+          "id": 26,
+          "kind": "app",
+          "opcode": "Tools::bump",
+          "args": [{ "id": 25, "kind": "name", "name": "n" }]
+        }
+      },
+      "depth": 0,
+      "importedFrom": {
+        "id": 32,
+        "kind": "import",
+        "protoName": "Relay",
+        "qualifiedName": "Via"
+      },
+      "hidden": true,
+      "namespaces": ["Via"]
+    },
+    "43": {
+      "kind": "var",
+      "name": "visible",
+      "typeAnnotation": { "id": 33, "kind": "const", "name": "Count" },
+      "id": 34,
+      "depth": 0
+    },
+    "45": {
+      "id": 45,
+      "kind": "def",
+      "name": "step",
+      "qualifier": "action",
+      "expr": {
+        "id": 44,
+        "kind": "app",
+        "opcode": "assign",
+        "args": [
+          { "id": 43, "kind": "name", "name": "visible" },
+          {
+            "id": 42,
+            "kind": "app",
+            "opcode": "imod",
+            "args": [
+              {
+                "id": 40,
+                "kind": "app",
+                "opcode": "Via::raised",
+                "args": [{ "id": 39, "kind": "name", "name": "visible" }]
+              },
+              { "id": 41, "kind": "int", "value": 2 }
+            ]
+          }
+        ]
+      },
+      "depth": 0
+    },
+    "46": {
+      "kind": "var",
+      "name": "visible",
+      "typeAnnotation": { "id": 33, "kind": "const", "name": "Count" },
+      "id": 34,
+      "depth": 0
+    },
+    "47": {
+      "id": 12,
+      "kind": "def",
+      "name": "bump",
+      "qualifier": "puredef",
+      "expr": {
+        "id": 11,
+        "kind": "lambda",
+        "params": [
+          {
+            "id": 6,
+            "name": "n",
+            "typeAnnotation": { "id": 5, "kind": "const", "name": "Count" }
+          }
+        ],
+        "qualifier": "puredef",
+        "expr": {
+          "id": 10,
+          "kind": "app",
+          "opcode": "iadd",
+          "args": [
+            { "id": 8, "kind": "name", "name": "n" },
+            { "id": 9, "kind": "int", "value": 1 }
+          ]
+        }
+      },
+      "depth": 0,
+      "importedFrom": {
+        "id": 30,
+        "kind": "import",
+        "protoName": "Arithmetic",
+        "qualifiedName": "Tools"
+      },
+      "hidden": true,
+      "namespaces": ["Tools"]
+    },
+    "50": {
+      "id": 50,
+      "kind": "def",
+      "name": "safe",
+      "qualifier": "val",
+      "expr": {
+        "id": 49,
+        "kind": "app",
+        "opcode": "ilte",
+        "args": [
+          {
+            "id": 47,
+            "kind": "app",
+            "opcode": "Tools::bump",
+            "args": [{ "id": 46, "kind": "name", "name": "visible" }]
+          },
+          { "id": 48, "kind": "int", "value": 2 }
+        ]
+      },
+      "depth": 0
+    },
+    "51": {
+      "kind": "var",
+      "name": "visible",
+      "typeAnnotation": { "id": 33, "kind": "const", "name": "Count" },
+      "id": 34,
+      "depth": 0
+    },
+    "54": {
+      "id": 54,
+      "kind": "def",
+      "name": "broken",
+      "qualifier": "val",
+      "expr": {
+        "id": 53,
+        "kind": "app",
+        "opcode": "eq",
+        "args": [
+          { "id": 51, "kind": "name", "name": "visible" },
+          { "id": 52, "kind": "int", "value": 0 }
+        ]
+      },
+      "depth": 0
+    },
+    "58": {
+      "id": 38,
+      "kind": "def",
+      "name": "init",
+      "qualifier": "action",
+      "expr": {
+        "id": 37,
+        "kind": "app",
+        "opcode": "assign",
+        "args": [
+          { "id": 36, "kind": "name", "name": "visible" },
+          { "id": 35, "kind": "int", "value": 0 }
+        ]
+      },
+      "depth": 0
+    },
+    "59": {
+      "id": 59,
+      "kind": "def",
+      "name": "q::init",
+      "qualifier": "action",
+      "expr": { "id": 58, "kind": "name", "name": "init" },
+      "depth": 0
+    },
+    "60": {
+      "id": 45,
+      "kind": "def",
+      "name": "step",
+      "qualifier": "action",
+      "expr": {
+        "id": 44,
+        "kind": "app",
+        "opcode": "assign",
+        "args": [
+          { "id": 43, "kind": "name", "name": "visible" },
+          {
+            "id": 42,
+            "kind": "app",
+            "opcode": "imod",
+            "args": [
+              {
+                "id": 40,
+                "kind": "app",
+                "opcode": "Via::raised",
+                "args": [{ "id": 39, "kind": "name", "name": "visible" }]
+              },
+              { "id": 41, "kind": "int", "value": 2 }
+            ]
+          }
+        ]
+      },
+      "depth": 0
+    },
+    "61": {
+      "id": 61,
+      "kind": "def",
+      "name": "q::step",
+      "qualifier": "action",
+      "expr": { "id": 60, "kind": "name", "name": "step" },
+      "depth": 0
+    },
+    "62": {
+      "id": 50,
+      "kind": "def",
+      "name": "safe",
+      "qualifier": "val",
+      "expr": {
+        "id": 49,
+        "kind": "app",
+        "opcode": "ilte",
+        "args": [
+          {
+            "id": 47,
+            "kind": "app",
+            "opcode": "Tools::bump",
+            "args": [{ "id": 46, "kind": "name", "name": "visible" }]
+          },
+          { "id": 48, "kind": "int", "value": 2 }
+        ]
+      },
+      "depth": 0
+    },
+    "64": {
+      "id": 64,
+      "kind": "def",
+      "name": "q::inv",
+      "qualifier": "val",
+      "expr": {
+        "id": 63,
+        "kind": "app",
+        "opcode": "and",
+        "args": [{ "id": 62, "kind": "name", "name": "safe" }]
+      },
+      "depth": 0
+    }
+  },
+  "errors": []
+}
