@@ -277,6 +277,41 @@ and `--question` need `--model`, and every other command that reads a model
 command line only, so a file with several models cannot be imported or listed
 as a project fragment.
 
+### Measure what the properties pin down
+
+`mutate` changes the model's behaviors and initial state one at a time.
+For each changed model (a mutant), it asks every question again and
+compares the answers with what each property expects, as a plain run does.
+The properties are never changed: they act as the tests.
+
+```sh
+idealis-check mutate examples/model-patterns/checkout/checkout.ideal
+idealis-check mutate model.ideal --config small --min-score 0.8
+```
+
+| Mutant id                    | Change                                                                                      |
+| ---------------------------- | ------------------------------------------------------------------------------------------- |
+| `guard-drop:<action>#<i>`    | Remove guard clause `i` of the behavior                                                     |
+| `guard-negate:<action>#<i>`  | Negate guard clause `i`                                                                     |
+| `compare:<action>#<i>.<n>`   | Flip the `n`th comparison of guard clause `i` (`=`/`!=`, `in`/`not in`, `<`/`<=`, `>`/`>=`) |
+| `update-drop:<action>.<var>` | Leave the variable unchanged in the behavior                                                |
+| `action-drop:<action>`       | Remove the behavior                                                                         |
+| `init-drop:#<i>`             | Remove initial condition `i`                                                                |
+| `compare:init#<i>.<n>`       | Flip the `n`th comparison of initial condition `i`                                          |
+
+Each mutant ends as one of:
+
+- `killed`: a definite answer differs from a property's expectation. `killedBy` names the first such property in question order.
+- `survived`: every property gets its expected answer. Either no property constrains the change, or the mutant behaves like the model; `mutate` does not tell these apart.
+- `unknown`: some property has no definite answer, for example because the search exceeded its budget, and none kills the mutant.
+- `invalid`: the mutant does not type-check, for example because a removed behavior is named by fairness.
+
+The score is `killed / (killed + survived)`. `unknown` and `invalid` mutants are left out. If the model itself fails a property, no mutant is run, and the status is `baseline-failed` with exit status 2. `--min-score X` exits 1 when the score is below `X`. `--checker` and `--max-states` are the same as in a plain run. A model with configs needs `--config`.
+
+The Lean proofs in [`formal/mutate`](../../formal/mutate/Mutate.lean) cover a transcription of this code. Flipping comparison `n` succeeds exactly when `n` is below the formula's number of comparisons, and swaps that one operator and no other. Every mutant differs from the model, keeps everything but the behaviors and the initial state, and has its own id. The number of mutants is fixed by the guards, comparisons, updates and initial conditions. A mutant is killed by the first property whose definite answer differs, and only by such a property. It survives exactly when no property kills it or leaves it unsettled. Each mutant is counted once, the score lies between 0 and 1, it is 1 only when nothing survived, and `unknown` and `invalid` mutants do not change it. `just mutate-proof` checks the proofs. The Lean code is not generated from the Rust code; the test `the_mutants_of_the_examples_meet_the_proved_properties` checks the mutant properties on every example model.
+
+This measures the properties against changes of the model. It does not find bugs in an implementation. To measure how well conformance checks tell an implementation from a broken model, see [`idealis mutate`](../../docs/model-mutants.md).
+
 ### Indent a model
 
 ```sh
@@ -830,6 +865,45 @@ argument from another component with `includes w.tick(env.reading(true))`.
 [The tests](tests/timed_wait.rs) run `conform` on `WaitAlone` against an
 implementation that keeps its waits in milliseconds: it matches in both
 configs, and the same implementation giving up one unit late is a mismatch.
+
+### Conform what the implementation shows
+
+`conform` compares the whole state, so the driver has to report every
+variable of the model. When the implementation keeps part of it private,
+such as a deadline or a count of samples, use
+`conform_observed(&model, &mut driver, budget, &observe)` instead (#310).
+`observe` names state variables and model-level `derive`s without
+arguments, as `observation-pair` does, and the driver reports an object with
+exactly these fields. A `derive` says how the model's state maps to what the
+implementation shows:
+
+```ideal
+enum Shown = Open | Closed
+var phase: one Phase      // Waiting, Seen or GaveUp; private
+var elapsed: one Nat      // private
+derive shown = if { phase = GaveUp } then Closed else Open
+```
+
+```rust
+let report = conform_observed(&model, &mut driver, Default::default(), &["shown".into()]);
+```
+
+A variable has its form from the JSON Schema of the state and is validated
+against it. A `derive` is a set, its unary tuples as elements
+(`{"shown": ["Open"]}`); a scalar stands for a set of one value and `null`
+for the empty set, so the driver can report `{"shown": "Open"}`. Any other
+field, or a missing one, makes the report `invalid`. An unknown or repeated
+name is an `error` before the driver is called.
+
+Several model states can show the same observation. The search keeps every
+state the observations so far allow, and a step matches when one of them
+leads to what the implementation shows; a mismatch lists each different
+expectation under `anyOf`. A refused command fits a state that does not
+enable it, and the search does not narrow on a refusal. Each set of model
+states is visited once, through one path: if the implementation's hidden
+state differs between two paths to the same set, only one of them is tried.
+[The tests](tests/conform_observed.rs) check a wait that hides its elapsed
+time.
 
 ## Split sources and boundary properties
 

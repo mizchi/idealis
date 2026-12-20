@@ -520,14 +520,25 @@ impl Explicit {
                 }
             }
         }
+        // `unless` is a safety property (#323): its counterexample is a
+        // finite path, kept where a lasso goes, with its depth.
+        let weak_until = model.temporal.iter().any(|check| {
+            check.name == question.name
+                && matches!(
+                    check.until,
+                    Some(idealis_model::Until { strong: false, .. })
+                )
+        });
         let lasso = result
             .violation
-            .filter(|trace| question.kind == Kind::Temporal && trace.loop_start.is_some())
+            .filter(|trace| {
+                question.kind == Kind::Temporal && (trace.loop_start.is_some() || weak_until)
+            })
             .map(|trace| serde_json::to_value(trace).expect("serializable trace"));
         (
             Answer {
                 lasso,
-                depth: depth.filter(|_| question.kind != Kind::Temporal),
+                depth: depth.filter(|_| question.kind != Kind::Temporal || weak_until),
                 detail,
                 diagnostics,
                 ..answer(self.name(), question, Coverage::Complete, verdict)
@@ -561,7 +572,16 @@ impl Checker for Sat {
     }
     fn supports(&self, model: &idealis_model::Model, question: &Question) -> Support {
         if question.kind == Kind::Temporal {
-            return Support::No("the SAT lowering does not compile temporal properties".into());
+            let Some(check) = model
+                .temporal
+                .iter()
+                .find(|check| check.name == question.name)
+            else {
+                return Support::No(format!("no temporal property named {}", question.name));
+            };
+            if let Err(reason) = idealis_model::alloy_temporal_supports(model, check) {
+                return Support::No(reason);
+            }
         }
         if question.kind == Kind::Deadlock {
             return Support::No("the SAT lowering does not compile deadlock properties".into());
@@ -609,7 +629,12 @@ impl Checker for Sat {
                     model.transitions.len()
                 } else {
                     0
-                },
+                }
+                + model
+                    .temporal
+                    .iter()
+                    .filter(|check| idealis_model::alloy_temporal_supports(model, check).is_ok())
+                    .count(),
         };
         if let Err(error) = counts.check_limits() {
             return Support::No(error.message);
@@ -731,6 +756,22 @@ impl Checker for Sat {
         }
         // The witness's depth and path, read back from the instance
         // (issue #300); a path that cannot be read is reported, not left out.
+        // An `until` or `unless` counterexample is a lasso or a finite path
+        // to the state that breaks it (#323).
+        if question.kind == Kind::Temporal && verdict == Verdict::Violated {
+            let Some(instance) = &analysis.instance else {
+                return failed("the SAT result has no instance".into());
+            };
+            return match crate::conform::sat_lasso(model, question, instance, budget.work) {
+                Ok((depth, lasso)) => Answer {
+                    depth,
+                    lasso: Some(lasso),
+                    diagnostics,
+                    ..answer(self.name(), question, coverage, verdict)
+                },
+                Err(undecoded) => failed(undecoded),
+            };
+        }
         let (depth, trace) = match (&verdict, &analysis.instance) {
             (Verdict::Violated | Verdict::Reachable, Some(instance)) => {
                 match crate::conform::sat_trace(model, question, instance) {

@@ -19,7 +19,9 @@ type Row = (String, String, String, Option<u64>);
 
 /// The exit code and the row of each question of a plain run under every
 /// checker: the reference evaluator, explicit and rprob answer it with the
-/// same verdict and depth, completely, and SAT does not support integers.
+/// same verdict and depth, completely. SAT lowers the integers (#322) and
+/// searches a bounded number of steps: a path it finds is the same, and a
+/// deeper one it may miss.
 fn answers(path: &Path) -> (Option<i32>, Vec<Row>) {
     let output = Command::new(env!("CARGO_BIN_EXE_idealis-check"))
         .arg(path)
@@ -31,19 +33,41 @@ fn answers(path: &Path) -> (Option<i32>, Vec<Row>) {
     let mut found = Vec::new();
     for entry in report.as_array().unwrap() {
         assert_eq!(entry["disagreement"], false, "{entry}");
-        let answers = entry["answers"].as_array().unwrap();
-        let checkers: Vec<_> = answers
+        let all = entry["answers"].as_array().unwrap();
+        let checkers: Vec<_> = all
             .iter()
             .map(|answer| answer["checker"].as_str().unwrap())
             .collect();
-        assert_eq!(checkers, ["reference", "explicit", "rprob"], "{entry}");
-        let answer = &answers[0];
+        assert_eq!(
+            checkers,
+            ["reference", "explicit", "sat", "rprob"],
+            "{entry}"
+        );
+        let (sat, answers): (Vec<_>, Vec<_>) = all.iter().partition(|a| a["checker"] == "sat");
+        let answer = answers[0];
         for other in answers {
             assert_eq!(other["coverage"]["kind"], "complete", "{entry}");
             assert_eq!(other["verdict"], answer["verdict"], "{entry}");
             assert_eq!(other["depth"], answer["depth"], "{entry}");
         }
-        assert_eq!(entry["unsupported"][0]["checker"], "sat", "{entry}");
+        assert_eq!(sat[0]["coverage"]["kind"], "bounded", "{entry}");
+        if sat[0]["depth"].is_u64() {
+            assert_eq!(sat[0]["verdict"], answer["verdict"], "{entry}");
+            assert_eq!(sat[0]["depth"], answer["depth"], "{entry}");
+        } else {
+            let missed = matches!(answer["verdict"].as_str(), Some("reachable" | "violated"));
+            let none = if missed {
+                "unreachable or holds"
+            } else {
+                "the same"
+            };
+            assert!(
+                sat[0]["verdict"] == answer["verdict"]
+                    || (missed
+                        && matches!(sat[0]["verdict"].as_str(), Some("unreachable" | "holds"))),
+                "SAT answers {none}: {entry}"
+            );
+        }
         found.push((
             entry["config"].as_str().unwrap().to_owned(),
             entry["question"].as_str().unwrap().to_owned(),

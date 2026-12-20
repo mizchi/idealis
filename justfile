@@ -651,6 +651,32 @@ test-node: build
 mutation:
   pnpm exec mutator
 
+# The crates are separate packages with path dependencies, which a copied
+# tree cannot reach, so mutants are applied in place one at a time and each
+# file is restored afterwards; leave the crate alone while it runs.
+# A whole crate takes long; narrow it, e.g. `just mutants rprob --file
+# src/temporal.rs`. Results go to .artifacts/mutants/<crate>.
+# Mutation testing of one Rust crate with cargo-mutants, by hand (not in CI).
+[positional-arguments]
+mutants crate *args:
+  mkdir -p .artifacts/mutants/"$1" && cd crates/"$1" && shift && cargo mutants --in-place --config ../../.cargo/mutants.toml --output ../../.artifacts/mutants/"$(basename "$PWD")" "$@"
+
+# Mutants of only the lines this branch changed in one crate since `base`.
+mutants-diff crate base="origin/main":
+  #!/usr/bin/env bash
+  set -euo pipefail
+  diff="$(mktemp)"
+  trap 'rm -f "$diff"' EXIT
+  git diff --relative=crates/{{crate}} {{base}}... -- crates/{{crate}} > "$diff"
+  if [ ! -s "$diff" ]; then echo "no changes in crates/{{crate}} since {{base}}"; exit 0; fi
+  mkdir -p .artifacts/mutants/{{crate}}
+  cd crates/{{crate}}
+  cargo mutants --in-place --config ../../.cargo/mutants.toml --output ../../.artifacts/mutants/{{crate}} --in-diff "$diff"
+
+# Lean proofs of `idealis-check mutate` (formal/mutate).
+mutate-proof:
+  cd formal/mutate && lake build
+
 wasm-build: build
   node dist/scripts/build-wasm-tests.js
 

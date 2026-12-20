@@ -8,6 +8,7 @@
 //! idealis-check dead-code <model> [--instances ACTION] [--max-states N] [--max-arguments N]
 //! idealis-check coverage <model> [--instances] [--branch-map PATH] [--max-states N] [--max-arguments N]
 //! idealis-check deadlock <model> [--unless REACHABLE] [--ignore-stutter] [--max-states N] [--max-arguments N]
+//! idealis-check mutate <model> [--checker NAME] [--max-states N] [--min-score X]
 //! idealis-check branches <model> <action> [--branch-map PATH] [--max-states N] [--max-arguments N]
 //! idealis-check witness <model> <question> [--checker rprob] [--max-states N] [--max-arguments N] [--states]
 //! idealis-check witness-step <model> <action> <predicate> [--max-states N] [--max-arguments N] [--states]
@@ -54,6 +55,7 @@ const COMMANDS: &[&str] = &[
     "checker-verify",
     "dead-code",
     "deadlock",
+    "mutate",
     "coverage",
     "branches",
     "lean-oracle",
@@ -73,6 +75,7 @@ const CONFIG_COMMANDS: &[&str] = &[
     "capabilities",
     "dead-code",
     "deadlock",
+    "mutate",
     "witness",
     "witness-step",
     "generate",
@@ -377,6 +380,12 @@ fn main() {
         && command == "deadlock"
     {
         deadlock(args, config);
+        return;
+    }
+    if let Some((command, args)) = arguments.split_first()
+        && command == "mutate"
+    {
+        mutate(args, config);
         return;
     }
     if let Some((command, args)) = arguments.split_first()
@@ -1327,6 +1336,7 @@ const USAGE: &str = "Usage:
   idealis-check dead-code <model> [--instances ACTION] [--max-states N] [--max-arguments N] [--config NAME]
   idealis-check coverage <model> [--instances] [--branch-map PATH] [--max-states N] [--max-arguments N]
   idealis-check deadlock <model> [--unless REACHABLE] [--ignore-stutter] [--max-states N] [--max-arguments N] [--config NAME]
+  idealis-check mutate <model> [--checker NAME] [--max-states N] [--min-score X] [--config NAME]
   idealis-check branches <model> <action> [--branch-map PATH] [--max-states N] [--max-arguments N]
   idealis-check witness <model> <question> [--checker rprob] [--max-states N] [--max-arguments N] [--states] [--config NAME]
   idealis-check witness-step <model> <action> <predicate> [--max-states N] [--max-arguments N] [--states] [--config NAME]
@@ -1407,4 +1417,68 @@ fn usage() -> ! {
 fn fail(message: &str) -> ! {
     eprintln!("{message}");
     std::process::exit(2);
+}
+
+/// `mutate <model> [--checker NAME] [--max-states N] [--min-score X]`:
+/// mutants of the model judged by its own properties. Exits 2 when the
+/// model fails its properties, 1 when the score is below `--min-score`.
+fn mutate(args: &[String], config: Option<&str>) {
+    let Some((path, flags)) = args.split_first() else {
+        usage();
+    };
+    let mut selection = Selection::Auto;
+    let mut budget = idealis_check::Budget::default();
+    let mut minimum = None;
+    let mut flags = flags.iter();
+    while let Some(flag) = flags.next() {
+        let value = flags.next().unwrap_or_else(|| usage());
+        match flag.as_str() {
+            "--checker" => {
+                selection = match value.as_str() {
+                    "auto" => Selection::Auto,
+                    "all" => Selection::All,
+                    name => Selection::Named(name.to_owned()),
+                }
+            }
+            "--max-states" => {
+                budget.states = value
+                    .parse()
+                    .unwrap_or_else(|_| fail("invalid --max-states"));
+            }
+            "--min-score" => {
+                minimum = Some(
+                    value
+                        .parse::<f64>()
+                        .ok()
+                        .filter(|score| (0.0..=1.0).contains(score))
+                        .unwrap_or_else(|| fail("--min-score needs a number from 0 to 1")),
+                );
+            }
+            _ => usage(),
+        }
+    }
+    let (model, omitted) = load_model_config(path, config);
+    if !omitted.is_empty() {
+        fail("mutate requires a complete model; the IR has adapter omissions");
+    }
+    let report = idealis_check::mutate::mutate(&model, &selection, budget);
+    println!("{}", serde_json::to_string_pretty(&report).expect("JSON"));
+    if report.status == idealis_check::mutate::Status::BaselineFailed {
+        eprintln!(
+            "{path}: the model does not meet its own properties: {}",
+            report.baseline.as_deref().unwrap_or_default()
+        );
+        std::process::exit(2);
+    }
+    if let Some(minimum) = minimum
+        && report.score.unwrap_or(0.0) < minimum
+    {
+        eprintln!(
+            "{path}: mutation score {} is below {minimum}",
+            report
+                .score
+                .map_or("none".to_owned(), |score| score.to_string())
+        );
+        std::process::exit(1);
+    }
 }

@@ -345,6 +345,14 @@ jobs:
           lint: "false"
           use-mathlib-cache: "false"
           leanchecker: "false"
+      - uses: leanprover/lean-action@ba3fdfe5c4476c925da13bf11a005ddb47e47aee # v1
+        with:
+          lake-package-directory: formal/mutate
+          build: "true"
+          test: "false"
+          lint: "false"
+          use-mathlib-cache: "false"
+          leanchecker: "false"
       - run: just cache-proof .artifacts/cache-proof
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: ${{ !cancelled() }}

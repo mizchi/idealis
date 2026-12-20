@@ -1,0 +1,334 @@
+//! `mutate`: mutants of a model's behaviors and initial state, and which of
+//! them the model's own properties kill. A property kills a mutant when a
+//! checker's definite answer differs from what the property expects.
+use idealis_check::mutate::{Outcome, Status, mutate};
+use idealis_check::{Budget, Selection};
+
+/// A door that may be locked only while closed.
+const DOOR: &str = "model Door {
+  var open: one Bool
+  var locked: one Bool
+  init { open = false, locked = false }
+  behavior lock() {
+    guard { not open }
+    update { locked = true }
+  }
+  behavior unlock() { update { locked = false } }
+  behavior push() {
+    guard { not locked }
+    update { open = true }
+  }
+  behavior close() { update { open = false } }
+  invariant ClosedWhileLocked { not (open and locked) }
+  reachable CanLock { locked }
+}";
+
+/// A counter bounded by its guard.
+const COUNTER: &str = "model Counter {
+  var count: one Nat
+  init { count = 0 }
+  behavior inc() {
+    guard { count < 3 }
+    update { count = count + 1 }
+  }
+  invariant AtMostThree { count <= 3 }
+  fairness weak inc
+  scope Int = 0..4
+}";
+
+fn report(source: &str) -> idealis_check::mutate::Report {
+    let model = idealis_model::parse(source).unwrap();
+    mutate(&model, &Selection::Auto, Budget::default())
+}
+
+fn outcome<'a>(report: &'a idealis_check::mutate::Report, id: &str) -> &'a Outcome {
+    &report
+        .mutants
+        .iter()
+        .find(|mutant| mutant.id == id)
+        .unwrap_or_else(|| panic!("no mutant {id}: {report:?}"))
+        .outcome
+}
+
+#[test]
+fn the_properties_kill_the_mutants_they_constrain() {
+    let report = report(DOOR);
+    assert_eq!(report.status, Status::Completed, "{report:?}");
+    // Locking an open door breaks the invariant.
+    assert_eq!(
+        outcome(&report, "guard-drop:lock#0"),
+        &Outcome::Killed {
+            by: "ClosedWhileLocked".into()
+        }
+    );
+    assert!(matches!(
+        outcome(&report, "guard-negate:push#0"),
+        Outcome::Killed { .. }
+    ));
+    // A lock that does nothing never locks.
+    assert_eq!(
+        outcome(&report, "update-drop:lock.locked"),
+        &Outcome::Killed {
+            by: "CanLock".into()
+        }
+    );
+    assert!(matches!(
+        outcome(&report, "action-drop:lock"),
+        Outcome::Killed { .. }
+    ));
+}
+
+#[test]
+fn a_mutant_no_property_constrains_survives() {
+    let report = report(DOOR);
+    // Nothing says the door can be unlocked again.
+    assert_eq!(outcome(&report, "action-drop:unlock"), &Outcome::Survived);
+    assert_eq!(
+        outcome(&report, "update-drop:unlock.locked"),
+        &Outcome::Survived
+    );
+    let totals = &report.totals;
+    assert_eq!(
+        totals.killed + totals.survived + totals.unknown + totals.invalid,
+        report.mutants.len()
+    );
+    assert!(totals.survived > 0 && totals.killed > 0, "{totals:?}");
+    let score = totals.killed as f64 / (totals.killed + totals.survived) as f64;
+    assert_eq!(report.score, Some(score));
+}
+
+#[test]
+fn a_comparison_is_mutated_in_place() {
+    let report = report(COUNTER);
+    // `count < 3` becomes `count <= 3`: the counter reaches 4.
+    assert_eq!(
+        outcome(&report, "compare:inc#0.0"),
+        &Outcome::Killed {
+            by: "AtMostThree".into()
+        }
+    );
+    // Dropping a behavior that fairness names gives a model that does not
+    // type-check; it is set aside, not counted.
+    assert!(matches!(
+        outcome(&report, "action-drop:inc"),
+        Outcome::Invalid { .. }
+    ));
+}
+
+#[test]
+fn a_model_that_fails_its_own_properties_is_not_mutated() {
+    let report = report(&DOOR.replace(
+        "reachable CanLock { locked }",
+        "invariant NeverLocked { not locked }",
+    ));
+    assert_eq!(report.status, Status::BaselineFailed, "{report:?}");
+    assert!(report.mutants.is_empty());
+    assert_eq!(report.score, None);
+}
+
+#[test]
+fn the_cli_reports_mutants_and_enforces_a_minimum_score() {
+    let path = std::env::temp_dir().join(format!("idealis-mutate-{}.ideal", std::process::id()));
+    std::fs::write(&path, DOOR).unwrap();
+    let run = |args: &[&str]| {
+        std::process::Command::new(env!("CARGO_BIN_EXE_idealis-check"))
+            .arg("mutate")
+            .arg(&path)
+            .args(args)
+            .output()
+            .unwrap()
+    };
+    let output = run(&[]);
+    assert_eq!(output.status.code(), Some(0), "{output:?}");
+    let report: serde_json::Value = serde_json::from_slice(&output.stdout).unwrap();
+    assert_eq!(report["status"], "completed");
+    assert!(report["mutants"].as_array().unwrap().iter().any(|mutant| {
+        mutant["id"] == "guard-drop:lock#0"
+            && mutant["outcome"] == "killed"
+            && mutant["killedBy"] == "ClosedWhileLocked"
+    }));
+    // Survivors leave the score below 1.
+    assert_eq!(run(&["--min-score", "1"]).status.code(), Some(1));
+    assert_eq!(run(&["--min-score", "0.1"]).status.code(), Some(0));
+    std::fs::remove_file(path).unwrap();
+}
+
+/// The `n`th comparison of a condition, counted left to right through
+/// `and` and `or`, is the one flipped.
+#[test]
+fn each_comparison_of_a_condition_has_its_own_mutant() {
+    let source = "model Gate {
+  var count: one Nat
+  init { count = 0 }
+  behavior inc() {
+    guard { count < 3 and count != 4 }
+    update { count = count + 1 }
+  }
+  behavior reset() {
+    guard { count = 3 or count = 2 }
+    update { count = 0 }
+  }
+  invariant AtMostThree { count <= 3 }
+  scope Int = 0..4
+}";
+    let model = idealis_model::parse(source).unwrap();
+    let guards = |id: &str| -> Vec<idealis_model::Formula> {
+        let (_, mutant) = idealis_check::mutate::mutants(&model)
+            .into_iter()
+            .find(|(mutant, _)| mutant == id)
+            .unwrap_or_else(|| panic!("no mutant {id}"));
+        mutant
+            .actions
+            .into_iter()
+            .flat_map(|action| action.guards)
+            .collect()
+    };
+    let flipped = |from: &str, to: &str| -> Vec<idealis_model::Formula> {
+        let model = idealis_model::parse(&source.replace(from, to)).unwrap();
+        model
+            .actions
+            .into_iter()
+            .flat_map(|action| action.guards)
+            .collect()
+    };
+    assert_eq!(
+        guards("compare:inc#0.0"),
+        flipped("count < 3 and", "count <= 3 and")
+    );
+    assert_eq!(
+        guards("compare:inc#0.1"),
+        flipped("count != 4", "count = 4")
+    );
+    assert_eq!(
+        guards("compare:reset#0.1"),
+        flipped("or count = 2", "or count != 2")
+    );
+    let ids: Vec<String> = idealis_check::mutate::mutants(&model)
+        .into_iter()
+        .map(|(id, _)| id)
+        .filter(|id| id.starts_with("compare:"))
+        .collect();
+    assert_eq!(
+        ids,
+        [
+            "compare:inc#0.0",
+            "compare:inc#0.1",
+            "compare:reset#0.0",
+            "compare:reset#0.1",
+            "compare:init#0.0",
+        ]
+    );
+}
+
+#[test]
+fn the_totals_count_each_outcome() {
+    for source in [DOOR, COUNTER] {
+        let report = report(source);
+        let count = |wanted: fn(&Outcome) -> bool| {
+            report
+                .mutants
+                .iter()
+                .filter(|mutant| wanted(&mutant.outcome))
+                .count()
+        };
+        let totals = &report.totals;
+        assert_eq!(
+            totals.killed,
+            count(|o| matches!(o, Outcome::Killed { .. }))
+        );
+        assert_eq!(totals.survived, count(|o| matches!(o, Outcome::Survived)));
+        assert_eq!(
+            totals.unknown,
+            count(|o| matches!(o, Outcome::Unknown { .. }))
+        );
+        assert_eq!(
+            totals.invalid,
+            count(|o| matches!(o, Outcome::Invalid { .. }))
+        );
+    }
+    assert!(report(COUNTER).totals.invalid > 0);
+    // Without its guard the counter leaves the scope, and the invariant has
+    // no definite answer.
+    let report = report(
+        "model Open {
+  var count: one Nat
+  init { count = 0 }
+  behavior inc() {
+    guard { count < 4 }
+    update { count = count + 1 }
+  }
+  invariant NonNegative { count >= 0 }
+  scope Int = 0..4
+}",
+    );
+    assert!(
+        matches!(
+            outcome(&report, "guard-drop:inc#0"),
+            Outcome::Unknown { .. }
+        ),
+        "{report:?}"
+    );
+    // `count <= 4` leaves it as well.
+    assert_eq!(report.totals.unknown, 2, "{report:?}");
+}
+
+#[test]
+fn a_model_with_nothing_to_mutate_has_no_score() {
+    let report = report(
+        "model Still {
+  var on: lone Bool
+  invariant Anything { no on or some on }
+}",
+    );
+    assert_eq!(report.status, Status::Completed);
+    assert!(report.mutants.is_empty());
+    assert_eq!(report.score, None);
+}
+
+/// The theorems of `formal/mutate/Mutate/Mutants.lean`, on every example
+/// model: unique ids, the properties and the rest of the model kept, and
+/// every mutant different from the model.
+#[test]
+fn the_mutants_of_the_examples_meet_the_proved_properties() {
+    use std::collections::BTreeSet;
+    use std::path::Path;
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../examples");
+    let mut pending = vec![root];
+    let mut models = 0;
+    while let Some(dir) = pending.pop() {
+        for entry in std::fs::read_dir(&dir).unwrap() {
+            let path = entry.unwrap().path();
+            if path.is_dir() {
+                pending.push(path);
+                continue;
+            }
+            if path.extension().is_none_or(|ext| ext != "ideal") {
+                continue;
+            }
+            let Ok(model) = idealis_model::parse(&std::fs::read_to_string(&path).unwrap()) else {
+                continue;
+            };
+            models += 1;
+            let mut ids = BTreeSet::new();
+            for (id, mutant) in idealis_check::mutate::mutants(&model) {
+                assert!(ids.insert(id.clone()), "{}: {id} twice", path.display());
+                assert_ne!(
+                    format!("{:?}{:?}", mutant.actions, mutant.init),
+                    format!("{:?}{:?}", model.actions, model.init),
+                    "{}: {id} changes nothing",
+                    path.display()
+                );
+                let mut rest = mutant;
+                rest.actions = model.actions.clone();
+                rest.init = model.init.clone();
+                assert_eq!(
+                    format!("{rest:?}"),
+                    format!("{model:?}"),
+                    "{}: {id} changes more than the actions and init",
+                    path.display()
+                );
+            }
+        }
+    }
+    assert!(models >= 20, "only {models} example models");
+}

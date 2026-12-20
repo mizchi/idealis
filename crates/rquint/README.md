@@ -65,22 +65,27 @@ part of the state even when no selected definition reads it. The main module
 may re-export a unique preceding `import M.*` with `export M.*`, even with a
 documentation comment or a separate `import M as Other`.
 
-A single main-module `import M(k = literal, ...).*` may supply all prototype
-constants with literal IR nodes of the matching type. The prototype constants
-must be annotated directly with `int`, `bool` or `str`; aliases of those types
-are not resolved for instance overrides. Quint 0.33.1
-represents `-1` as a unary application, not a literal node. Aliased, nested,
-partial and multiple reachable instances are not supported. A second import
-or re-export of the prototype in main's import graph is not supported either.
-An ordinary import in an unrelated module does not count, provided it does
-not mask the prototype's name. Distinct wildcard definitions
+A named import such as `import Shapes.weight` exposes only the selected
+declaration. Its dependencies resolve in the declaring module. The source
+module must declare no state variables.
+
+A single main-module `import M(k = literal, ...).*` must supply every
+prototype constant. Use a matching literal for `int`, `bool` or `str`, or a
+set of matching literals for `Set[int]`, `Set[bool]` or `Set[str]`. For
+example, `import Proto(ITEMS = Set(1, 2)).*` supplies `ITEMS: Set[int]`.
+The prototype must use these types directly. Quint 0.33.1 represents
+`-1` as a unary application, which the literal check rejects. Aliased,
+nested, partial and multiple reachable instances are unsupported.
+The main import graph may contain no other import or re-export of
+the prototype. An unrelated module may import the prototype if it does
+not mask its name. Distinct wildcard definitions
 that would emit the same name are refused. A reached qualified import with a
 partially referenced state vector is refused. When the bundle contains only
 main and a qualified leaf, and that leaf contributes no variables, the linker verifies this against **all** main
 definitions, including unselected ones, before omitting its declared state. An
 omitted import must be provably stateless, including its own imports. A
 module source potentially masked by an alias from a different module is
-refused rather than guessed. A direct `import M as M` does not itself change
-that binding. Init, step and invariant names may be qualified, but must select
-definitions that take no arguments. They can call parameterized definitions.
+refused rather than guessed. A direct `import M as M` preserves the binding. Init, step and invariant
+names may be qualified, but must select definitions that take no
+arguments. They can call parameterized definitions.
 Entry-directed linking is opt-in. Alloy translation and the Quint CLI are unchanged.

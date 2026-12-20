@@ -7,11 +7,21 @@
 use serde_json::Value;
 
 pub fn validate(schema: &Value, definition: &str, value: &Value) -> Result<(), String> {
-    let root = schema;
-    let target = root
-        .pointer(&format!("/$defs/{definition}"))
-        .ok_or_else(|| format!("no definition {definition}"))?;
-    check(root, target, value, &format!("/{definition}"))
+    validate_at(
+        schema,
+        &format!("/$defs/{definition}"),
+        &format!("/{definition}"),
+        value,
+    )
+}
+
+/// Validate against the schema at a JSON pointer, such as one property of
+/// a definition; `path` names the value in an error.
+pub fn validate_at(schema: &Value, pointer: &str, path: &str, value: &Value) -> Result<(), String> {
+    let target = schema
+        .pointer(pointer)
+        .ok_or_else(|| format!("no schema at {pointer}"))?;
+    check(schema, target, value, path)
 }
 
 fn check(root: &Value, schema: &Value, value: &Value, path: &str) -> Result<(), String> {

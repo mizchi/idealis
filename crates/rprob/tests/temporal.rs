@@ -28,7 +28,7 @@ fn strong_fairness_can_leave_a_smaller_cycle_where_progress_is_disabled() {
     else {
         panic!("paused states can stutter without enabling finish");
     };
-    assert_eq!(trace.loop_start, 1);
+    assert_eq!(trace.loop_start, Some(1));
     assert_eq!(trace.stutters, [false, true]);
     assert_eq!(trace.witness.commands[0].action, "pause");
     assert_eq!(

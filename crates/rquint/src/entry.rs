@@ -62,6 +62,7 @@ struct Declaration<'ir> {
 enum ImportMode<'ir> {
     Qualified(&'ir str),
     Instance(&'ir str),
+    Named(&'ir str),
     Wildcard,
 }
 
@@ -76,15 +77,20 @@ struct Import<'ir> {
 impl<'ir> Import<'ir> {
     fn read(value: &'ir Value) -> Result<Self> {
         if value["kind"] != "import" || value.get("overrides").is_some() {
-            return unsupported("an import other than a direct qualified or wildcard import");
+            return unsupported(
+                "an import other than a direct qualified, named or wildcard import",
+            );
         }
         let module = name(value, "protoName")?;
         let qualified_name = value.get("qualifiedName").map(checked_name).transpose()?;
         let mode = match value.get("defName") {
             None => ImportMode::Qualified(qualified_name.unwrap_or(module)),
             Some(def) if def == "*" && qualified_name.is_none() => ImportMode::Wildcard,
+            Some(def) if qualified_name.is_none() => ImportMode::Named(checked_name(def)?),
             Some(_) => {
-                return unsupported("an import other than a direct qualified or wildcard import");
+                return unsupported(
+                    "an import other than a direct qualified, named or wildcard import",
+                );
             }
         };
         Ok(Self {
@@ -108,6 +114,15 @@ struct ImportEdge<'ir> {
     id: Id,
     declaration: Import<'ir>,
     source: Id,
+}
+
+impl ImportEdge<'_> {
+    fn shares_namespace(self, other: Self) -> bool {
+        use ImportMode::{Named, Wildcard};
+        let (a, b) = (self.declaration.mode, other.declaration.mode);
+        self.source == other.source
+            && (a == b || matches!((a, b), (Named(_), Wildcard) | (Wildcard, Named(_))))
+    }
 }
 
 #[derive(Clone, Copy)]
@@ -163,6 +178,7 @@ struct Linker<'ir> {
     namespaces: Vec<Namespace>,
     qualified_namespaces: BTreeMap<(usize, &'ir str, Id), usize>,
     wildcard_namespaces: BTreeMap<(usize, Id), usize>,
+    named_dependencies: BTreeSet<(usize, Id)>,
     next_wildcard_scope: usize,
     scheduled: BTreeMap<Binding, usize>,
     nodes: Vec<Node<'ir>>,
@@ -222,6 +238,7 @@ impl<'ir> Linker<'ir> {
                 namespaces: vec![Namespace::new(main_id, String::new(), 0)],
                 qualified_namespaces: BTreeMap::new(),
                 wildcard_namespaces: BTreeMap::new(),
+                named_dependencies: BTreeSet::new(),
                 next_wildcard_scope: 0,
                 scheduled: BTreeMap::new(),
                 nodes: Vec::new(),
@@ -412,17 +429,12 @@ impl<'ir> Linker<'ir> {
             .collect();
         for &edge in &headers.imports {
             let source = &self.headers[&edge.source];
-            for (&name, &id) in &source.by_name {
-                let spelling = match edge.declaration.mode {
-                    ImportMode::Qualified(alias) => format!("{alias}::{name}"),
-                    ImportMode::Wildcard | ImportMode::Instance(_) => name.to_owned(),
-                };
+            let mut publish = |spelling: String, id: Id| -> Result<()> {
                 if let Some(previous) = visible.get(&spelling)
                     && (previous.id != id
-                        || !previous.import.is_some_and(|prior| {
-                            prior.source == edge.source
-                                && prior.declaration.mode == edge.declaration.mode
-                        }))
+                        || !previous
+                            .import
+                            .is_some_and(|prior| prior.shares_namespace(edge)))
                 {
                     return unsupported(format!("ambiguous Quint binding for {spelling}"));
                 }
@@ -433,6 +445,25 @@ impl<'ir> Linker<'ir> {
                         import: Some(edge),
                     },
                 );
+                Ok(())
+            };
+            if let ImportMode::Named(selected) = edge.declaration.mode {
+                let Some(&id) = source.by_name.get(selected) else {
+                    return Err(Error(format!("missing import of {selected}")));
+                };
+                if !source.variables.is_empty() {
+                    return unsupported("named import from a stateful module");
+                }
+                publish(selected.to_owned(), id)?;
+                continue;
+            }
+            for (&name, &id) in &source.by_name {
+                let spelling = if let ImportMode::Qualified(alias) = edge.declaration.mode {
+                    format!("{alias}::{name}")
+                } else {
+                    name.to_owned()
+                };
+                publish(spelling, id)?;
             }
         }
         self.headers
@@ -459,7 +490,7 @@ impl<'ir> Linker<'ir> {
                 .qualified_namespaces
                 .get(&(qualification, alias, edge.source))
                 .copied(),
-            ImportMode::Wildcard => self
+            ImportMode::Wildcard | ImportMode::Named(_) => self
                 .wildcard_namespaces
                 .get(&(qualification, edge.source))
                 .copied(),
@@ -502,7 +533,7 @@ impl<'ir> Linker<'ir> {
                     .insert((scope.qualification, alias, module), child);
                 (format!("{}{alias}::", scope.prefix), child)
             }
-            ImportMode::Wildcard => {
+            ImportMode::Wildcard | ImportMode::Named(_) => {
                 self.wildcard_namespaces
                     .insert((scope.qualification, module), child);
                 (scope.prefix.clone(), scope.qualification)
@@ -513,6 +544,23 @@ impl<'ir> Linker<'ir> {
         child
     }
 
+    fn collect_named_dependencies(&mut self, qualification: usize, source: Id) {
+        let mut pending = vec![source];
+        while let Some(module) = pending.pop() {
+            if !self.named_dependencies.insert((qualification, module)) {
+                continue;
+            }
+            for edge in &self.headers[&module].imports {
+                if matches!(
+                    edge.declaration.mode,
+                    ImportMode::Named(_) | ImportMode::Wildcard
+                ) {
+                    pending.push(edge.source);
+                }
+            }
+        }
+    }
+
     fn expose_wildcards(&mut self) -> Result<()> {
         while self.next_wildcard_scope < self.namespaces.len() {
             let parent = self.next_wildcard_scope;
@@ -520,7 +568,12 @@ impl<'ir> Linker<'ir> {
             let module = self.namespaces[parent].module;
             for index in 0..self.headers[&module].imports.len() {
                 let edge = self.headers[&module].imports[index];
-                if edge.declaration.mode == ImportMode::Wildcard {
+                if matches!(edge.declaration.mode, ImportMode::Named(_)) {
+                    self.collect_named_dependencies(
+                        self.namespaces[parent].qualification,
+                        edge.source,
+                    );
+                } else if edge.declaration.mode == ImportMode::Wildcard {
                     let namespace = self.enter_import(parent, edge);
                     for id in self.headers[&edge.source].variables.clone() {
                         self.schedule(Binding { namespace, id }, Traversal::Emit)?;
@@ -568,6 +621,20 @@ impl<'ir> Linker<'ir> {
             return unsupported(format!("entry binding {name} uses a reserved name"));
         }
         let index = self.nodes.len();
+        let (name, lowered) = if self
+            .named_dependencies
+            .contains(&(namespace.qualification, namespace.module))
+            && matches!(declaration.kind, DeclarationKind::Def(_))
+            && self
+                .visible(namespace.qualification, declaration.name)
+                .is_none_or(|visible| visible.id != binding.id)
+        {
+            let private = format!("q::named{index}");
+            let lowered = identifier(&private);
+            (private, lowered)
+        } else {
+            (name, lowered)
+        };
         if traversal == Traversal::Emit {
             if let Some(&other) = self.lowered.get(&lowered) {
                 return unsupported(format!(
@@ -1205,6 +1272,9 @@ fn import_namespaces_match(mode: ImportMode<'_>, name: &str, namespaces: Option<
     let recorded = namespaces.and_then(Value::as_array).map(Vec::as_slice);
     match mode {
         ImportMode::Instance(_) => false,
+        ImportMode::Named(selected) => {
+            selected == name && (namespaces.is_none() || recorded == Some(&[]))
+        }
         ImportMode::Wildcard => namespaces.is_none() || recorded == Some(&[]),
         ImportMode::Qualified(alias) => {
             matches!(recorded, Some([namespace]) if namespace.as_str() == Some(alias))

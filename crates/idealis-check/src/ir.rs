@@ -340,6 +340,17 @@ pub struct TemporalIr {
     /// `eventually always`: `<>[]formula` (plan 0166).
     #[serde(default, skip_serializing_if = "is_false")]
     pub always: bool,
+    /// `until` and `unless`: the condition that lasts from the trigger (#323).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub until: Option<UntilIr>,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct UntilIr {
+    pub hold: F,
+    /// `until`; false for `unless`.
+    pub strong: bool,
 }
 
 /// `action` is the first operation; `or` holds the rest of a group,
@@ -1329,6 +1340,16 @@ pub fn to_ir(model: &Model) -> Result<Ir, String> {
                         .as_ref()
                         .map(|rules| rules.iter().map(fairness).collect()),
                     always: check.always,
+                    until: check
+                        .until
+                        .as_ref()
+                        .map(|until| {
+                            Ok::<_, String>(UntilIr {
+                                hold: formula(&until.hold)?,
+                                strong: until.strong,
+                            })
+                        })
+                        .transpose()?,
                 })
             })
             .collect::<Result<_, String>>()?,
@@ -1631,6 +1652,10 @@ fn from_ir_checked(ir: &Ir) -> Result<idealis_model::CheckedModel, String> {
                     .as_ref()
                     .map(|rules| rules.iter().map(fairness_back).collect()),
                 always: check.always,
+                until: check.until.as_ref().map(|until| idealis_model::Until {
+                    hold: formula_back(&until.hold),
+                    strong: until.strong,
+                }),
             })
             .collect(),
         transitions: ir

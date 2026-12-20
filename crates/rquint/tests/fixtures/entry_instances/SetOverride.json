@@ -1,0 +1,563 @@
+{
+  "main": "SetOverride",
+  "modules": [
+    {
+      "id": 30,
+      "name": "Proto",
+      "declarations": [
+        {
+          "kind": "const",
+          "name": "ITEMS",
+          "typeAnnotation": {
+            "id": 2,
+            "kind": "set",
+            "elem": { "id": 1, "kind": "int" }
+          },
+          "id": 3,
+          "depth": 0
+        },
+        {
+          "kind": "var",
+          "name": "x",
+          "typeAnnotation": { "id": 4, "kind": "int" },
+          "id": 5,
+          "depth": 0
+        },
+        {
+          "id": 25,
+          "kind": "def",
+          "name": "safe",
+          "qualifier": "val",
+          "expr": {
+            "id": 24,
+            "kind": "app",
+            "opcode": "or",
+            "args": [
+              {
+                "id": 20,
+                "kind": "app",
+                "opcode": "eq",
+                "args": [
+                  { "id": 18, "kind": "name", "name": "x" },
+                  { "id": 19, "kind": "int", "value": 0 }
+                ]
+              },
+              {
+                "id": 23,
+                "kind": "app",
+                "opcode": "contains",
+                "args": [
+                  { "id": 21, "kind": "name", "name": "ITEMS" },
+                  { "id": 22, "kind": "name", "name": "x" }
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "id": 29,
+          "kind": "def",
+          "name": "broken",
+          "qualifier": "val",
+          "expr": {
+            "id": 28,
+            "kind": "app",
+            "opcode": "neq",
+            "args": [
+              { "id": 26, "kind": "name", "name": "x" },
+              { "id": 27, "kind": "int", "value": 2 }
+            ]
+          }
+        },
+        {
+          "id": 9,
+          "kind": "def",
+          "name": "init",
+          "qualifier": "action",
+          "expr": {
+            "id": 8,
+            "kind": "app",
+            "opcode": "assign",
+            "args": [
+              { "id": 7, "kind": "name", "name": "x" },
+              { "id": 6, "kind": "int", "value": 0 }
+            ]
+          }
+        },
+        {
+          "id": 17,
+          "kind": "def",
+          "name": "step",
+          "qualifier": "action",
+          "expr": {
+            "id": 16,
+            "kind": "let",
+            "opdef": {
+              "id": 12,
+              "kind": "def",
+              "name": "i",
+              "qualifier": "nondet",
+              "expr": {
+                "id": 11,
+                "kind": "app",
+                "opcode": "oneOf",
+                "args": [{ "id": 10, "kind": "name", "name": "ITEMS" }]
+              }
+            },
+            "expr": {
+              "id": 15,
+              "kind": "app",
+              "opcode": "assign",
+              "args": [
+                { "id": 14, "kind": "name", "name": "x" },
+                { "id": 13, "kind": "name", "name": "i" }
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": 36,
+      "name": "SetOverride",
+      "declarations": [
+        {
+          "id": 35,
+          "kind": "instance",
+          "protoName": "Proto",
+          "overrides": [
+            [
+              { "id": 34, "name": "ITEMS" },
+              {
+                "id": 33,
+                "kind": "app",
+                "opcode": "Set",
+                "args": [
+                  { "id": 31, "kind": "int", "value": 1 },
+                  { "id": 32, "kind": "int", "value": 2 }
+                ]
+              }
+            ]
+          ],
+          "identityOverride": true
+        },
+        {
+          "id": 40,
+          "kind": "def",
+          "name": "q::init",
+          "qualifier": "action",
+          "expr": { "id": 39, "kind": "name", "name": "init" }
+        },
+        {
+          "id": 42,
+          "kind": "def",
+          "name": "q::step",
+          "qualifier": "action",
+          "expr": { "id": 41, "kind": "name", "name": "step" }
+        },
+        {
+          "id": 45,
+          "kind": "def",
+          "name": "q::inv",
+          "qualifier": "val",
+          "expr": {
+            "id": 44,
+            "kind": "app",
+            "opcode": "and",
+            "args": [{ "id": 43, "kind": "name", "name": "safe" }]
+          }
+        }
+      ]
+    }
+  ],
+  "table": {
+    "7": {
+      "kind": "var",
+      "name": "x",
+      "typeAnnotation": { "id": 4, "kind": "int" },
+      "id": 5,
+      "depth": 0
+    },
+    "9": {
+      "id": 9,
+      "kind": "def",
+      "name": "init",
+      "qualifier": "action",
+      "expr": {
+        "id": 8,
+        "kind": "app",
+        "opcode": "assign",
+        "args": [
+          { "id": 7, "kind": "name", "name": "x" },
+          { "id": 6, "kind": "int", "value": 0 }
+        ]
+      },
+      "depth": 0
+    },
+    "10": {
+      "kind": "const",
+      "name": "ITEMS",
+      "typeAnnotation": {
+        "id": 2,
+        "kind": "set",
+        "elem": { "id": 1, "kind": "int" }
+      },
+      "id": 3,
+      "depth": 0
+    },
+    "12": {
+      "id": 12,
+      "kind": "def",
+      "name": "i",
+      "qualifier": "nondet",
+      "expr": {
+        "id": 11,
+        "kind": "app",
+        "opcode": "oneOf",
+        "args": [{ "id": 10, "kind": "name", "name": "ITEMS" }]
+      },
+      "depth": 2
+    },
+    "13": {
+      "id": 12,
+      "kind": "def",
+      "name": "i",
+      "qualifier": "nondet",
+      "expr": {
+        "id": 11,
+        "kind": "app",
+        "opcode": "oneOf",
+        "args": [{ "id": 10, "kind": "name", "name": "ITEMS" }]
+      },
+      "depth": 2
+    },
+    "14": {
+      "kind": "var",
+      "name": "x",
+      "typeAnnotation": { "id": 4, "kind": "int" },
+      "id": 5,
+      "depth": 0
+    },
+    "17": {
+      "id": 17,
+      "kind": "def",
+      "name": "step",
+      "qualifier": "action",
+      "expr": {
+        "id": 16,
+        "kind": "let",
+        "opdef": {
+          "id": 12,
+          "kind": "def",
+          "name": "i",
+          "qualifier": "nondet",
+          "expr": {
+            "id": 11,
+            "kind": "app",
+            "opcode": "oneOf",
+            "args": [{ "id": 10, "kind": "name", "name": "ITEMS" }]
+          }
+        },
+        "expr": {
+          "id": 15,
+          "kind": "app",
+          "opcode": "assign",
+          "args": [
+            { "id": 14, "kind": "name", "name": "x" },
+            { "id": 13, "kind": "name", "name": "i" }
+          ]
+        }
+      },
+      "depth": 0
+    },
+    "18": {
+      "kind": "var",
+      "name": "x",
+      "typeAnnotation": { "id": 4, "kind": "int" },
+      "id": 5,
+      "depth": 0
+    },
+    "21": {
+      "kind": "const",
+      "name": "ITEMS",
+      "typeAnnotation": {
+        "id": 2,
+        "kind": "set",
+        "elem": { "id": 1, "kind": "int" }
+      },
+      "id": 3,
+      "depth": 0
+    },
+    "22": {
+      "kind": "var",
+      "name": "x",
+      "typeAnnotation": { "id": 4, "kind": "int" },
+      "id": 5,
+      "depth": 0
+    },
+    "25": {
+      "id": 25,
+      "kind": "def",
+      "name": "safe",
+      "qualifier": "val",
+      "expr": {
+        "id": 24,
+        "kind": "app",
+        "opcode": "or",
+        "args": [
+          {
+            "id": 20,
+            "kind": "app",
+            "opcode": "eq",
+            "args": [
+              { "id": 18, "kind": "name", "name": "x" },
+              { "id": 19, "kind": "int", "value": 0 }
+            ]
+          },
+          {
+            "id": 23,
+            "kind": "app",
+            "opcode": "contains",
+            "args": [
+              { "id": 21, "kind": "name", "name": "ITEMS" },
+              { "id": 22, "kind": "name", "name": "x" }
+            ]
+          }
+        ]
+      },
+      "depth": 0
+    },
+    "26": {
+      "kind": "var",
+      "name": "x",
+      "typeAnnotation": { "id": 4, "kind": "int" },
+      "id": 5,
+      "depth": 0
+    },
+    "29": {
+      "id": 29,
+      "kind": "def",
+      "name": "broken",
+      "qualifier": "val",
+      "expr": {
+        "id": 28,
+        "kind": "app",
+        "opcode": "neq",
+        "args": [
+          { "id": 26, "kind": "name", "name": "x" },
+          { "id": 27, "kind": "int", "value": 2 }
+        ]
+      },
+      "depth": 0
+    },
+    "34": {
+      "kind": "const",
+      "name": "ITEMS",
+      "typeAnnotation": {
+        "id": 2,
+        "kind": "set",
+        "elem": { "id": 1, "kind": "int" }
+      },
+      "id": 3,
+      "depth": 0,
+      "importedFrom": {
+        "id": 35,
+        "kind": "instance",
+        "protoName": "Proto",
+        "overrides": [
+          [
+            { "id": 34, "name": "ITEMS" },
+            {
+              "id": 33,
+              "kind": "app",
+              "opcode": "Set",
+              "args": [
+                { "id": 31, "kind": "int", "value": 1 },
+                { "id": 32, "kind": "int", "value": 2 }
+              ]
+            }
+          ]
+        ],
+        "identityOverride": true
+      },
+      "hidden": true,
+      "namespaces": ["Proto", "SetOverride"]
+    },
+    "39": {
+      "id": 9,
+      "kind": "def",
+      "name": "init",
+      "qualifier": "action",
+      "expr": {
+        "id": 8,
+        "kind": "app",
+        "opcode": "assign",
+        "args": [
+          { "id": 7, "kind": "name", "name": "x" },
+          { "id": 6, "kind": "int", "value": 0 }
+        ]
+      },
+      "depth": 0,
+      "importedFrom": {
+        "id": 35,
+        "kind": "instance",
+        "protoName": "Proto",
+        "overrides": [
+          [
+            { "id": 34, "name": "ITEMS" },
+            {
+              "id": 33,
+              "kind": "app",
+              "opcode": "Set",
+              "args": [
+                { "id": 31, "kind": "int", "value": 1 },
+                { "id": 32, "kind": "int", "value": 2 }
+              ]
+            }
+          ]
+        ],
+        "identityOverride": true
+      },
+      "hidden": true,
+      "namespaces": ["Proto", "SetOverride"]
+    },
+    "40": {
+      "id": 40,
+      "kind": "def",
+      "name": "q::init",
+      "qualifier": "action",
+      "expr": { "id": 39, "kind": "name", "name": "init" },
+      "depth": 0
+    },
+    "41": {
+      "id": 17,
+      "kind": "def",
+      "name": "step",
+      "qualifier": "action",
+      "expr": {
+        "id": 16,
+        "kind": "let",
+        "opdef": {
+          "id": 12,
+          "kind": "def",
+          "name": "i",
+          "qualifier": "nondet",
+          "expr": {
+            "id": 11,
+            "kind": "app",
+            "opcode": "oneOf",
+            "args": [{ "id": 10, "kind": "name", "name": "ITEMS" }]
+          }
+        },
+        "expr": {
+          "id": 15,
+          "kind": "app",
+          "opcode": "assign",
+          "args": [
+            { "id": 14, "kind": "name", "name": "x" },
+            { "id": 13, "kind": "name", "name": "i" }
+          ]
+        }
+      },
+      "depth": 0,
+      "importedFrom": {
+        "id": 35,
+        "kind": "instance",
+        "protoName": "Proto",
+        "overrides": [
+          [
+            { "id": 34, "name": "ITEMS" },
+            {
+              "id": 33,
+              "kind": "app",
+              "opcode": "Set",
+              "args": [
+                { "id": 31, "kind": "int", "value": 1 },
+                { "id": 32, "kind": "int", "value": 2 }
+              ]
+            }
+          ]
+        ],
+        "identityOverride": true
+      },
+      "hidden": true,
+      "namespaces": ["Proto", "SetOverride"]
+    },
+    "42": {
+      "id": 42,
+      "kind": "def",
+      "name": "q::step",
+      "qualifier": "action",
+      "expr": { "id": 41, "kind": "name", "name": "step" },
+      "depth": 0
+    },
+    "43": {
+      "id": 25,
+      "kind": "def",
+      "name": "safe",
+      "qualifier": "val",
+      "expr": {
+        "id": 24,
+        "kind": "app",
+        "opcode": "or",
+        "args": [
+          {
+            "id": 20,
+            "kind": "app",
+            "opcode": "eq",
+            "args": [
+              { "id": 18, "kind": "name", "name": "x" },
+              { "id": 19, "kind": "int", "value": 0 }
+            ]
+          },
+          {
+            "id": 23,
+            "kind": "app",
+            "opcode": "contains",
+            "args": [
+              { "id": 21, "kind": "name", "name": "ITEMS" },
+              { "id": 22, "kind": "name", "name": "x" }
+            ]
+          }
+        ]
+      },
+      "depth": 0,
+      "importedFrom": {
+        "id": 35,
+        "kind": "instance",
+        "protoName": "Proto",
+        "overrides": [
+          [
+            { "id": 34, "name": "ITEMS" },
+            {
+              "id": 33,
+              "kind": "app",
+              "opcode": "Set",
+              "args": [
+                { "id": 31, "kind": "int", "value": 1 },
+                { "id": 32, "kind": "int", "value": 2 }
+              ]
+            }
+          ]
+        ],
+        "identityOverride": true
+      },
+      "hidden": true,
+      "namespaces": ["Proto", "SetOverride"]
+    },
+    "45": {
+      "id": 45,
+      "kind": "def",
+      "name": "q::inv",
+      "qualifier": "val",
+      "expr": {
+        "id": 44,
+        "kind": "app",
+        "opcode": "and",
+        "args": [{ "id": 43, "kind": "name", "name": "safe" }]
+      },
+      "depth": 0
+    }
+  },
+  "errors": []
+}
