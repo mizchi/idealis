@@ -452,3 +452,103 @@ fn is_not_a_model(path: &std::path::Path) -> bool {
             text.contains(&format!("\"{name}\"")) || text.contains(&format!("/{name}\""))
         })
 }
+
+fn ids(source: &str) -> Vec<String> {
+    let model = idealis_model::parse(source).unwrap();
+    idealis_check::mutate::mutants(&model)
+        .into_iter()
+        .map(|(id, _)| id)
+        .collect()
+}
+
+/// #370: `d: -1..1` is checked as the guard `d in -1..1`, which the user
+/// did not write and every checker enumerates anyway. It has no mutants,
+/// and the user's own guard keeps its number.
+#[test]
+fn a_parameter_domain_is_not_a_guard_to_mutate() {
+    let pick = "model Pick {
+  var last: one Int
+  init { last = 0 }
+  behavior step(d: -1..1) { update { last = d } }
+  invariant Small { last >= -1 and last <= 1 }
+  reachable Neg { last = -1 }
+  scope Int = -4..4
+}";
+    let step: Vec<_> = ids(pick)
+        .into_iter()
+        .filter(|id| id.contains(":step"))
+        .collect();
+    assert_eq!(step, ["update-drop:step.last", "action-drop:step"]);
+    let model = idealis_model::parse(pick).unwrap();
+    let report = mutate(&model, &Selection::All, Budget::default());
+    assert_eq!(report.score, Some(1.0), "{report:?}");
+
+    let guarded = pick.replace(
+        "behavior step(d: -1..1) { update",
+        "behavior step(d: -1..1) { guard { last < 1 } update",
+    );
+    let step: Vec<_> = ids(&guarded)
+        .into_iter()
+        .filter(|id| id.contains(":step#"))
+        .collect();
+    assert_eq!(
+        step,
+        [
+            "guard-drop:step#0",
+            "guard-negate:step#0",
+            "compare:step#0.0"
+        ]
+    );
+}
+
+/// #370: flipping the one `=` or `in` a guard consists of, under any
+/// `not`, is the guard negated, which `guard-negate` already counts. An
+/// ordering flip (`<` to `<=`) is a different change and stays.
+#[test]
+fn a_flip_that_negates_the_whole_guard_is_not_counted_twice() {
+    let door = ids(DOOR);
+    assert!(door.contains(&"guard-negate:lock#0".to_owned()));
+    assert!(
+        !door.iter().any(|id| id.starts_with("compare:lock#")),
+        "{door:?}"
+    );
+    assert!(
+        !door.iter().any(|id| id.starts_with("compare:push#")),
+        "{door:?}"
+    );
+    // The initial state has no negation, so its comparisons are flipped.
+    assert!(
+        door.iter().any(|id| id.starts_with("compare:init#")),
+        "{door:?}"
+    );
+    assert!(ids(COUNTER).contains(&"compare:inc#0.0".to_owned()));
+}
+
+/// #370: comparisons inside an expression (`select`, `if`, a quantifier's
+/// domain) are flipped too, numbered in preorder after the comparison
+/// that holds them.
+#[test]
+fn comparisons_inside_expressions_are_flipped() {
+    let path = concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../examples/model-patterns/semaphore/weighted-first-fit.ideal"
+    );
+    let (model, _) = idealis_check::project::load_configurable_model_source(path).unwrap();
+    let model = model.into_model();
+    let grant: Vec<_> = idealis_check::mutate::mutants(&model)
+        .into_iter()
+        .filter(|(id, _)| id.starts_with("compare:grant#0."))
+        .collect();
+    let numbers: Vec<_> = grant.iter().map(|(id, _)| id.as_str()).collect();
+    // The outer `client in …` is the guard negated (#0.0, not made); the
+    // `select` holds three more.
+    assert!(numbers.len() >= 3, "{numbers:?}");
+    assert!(!numbers.contains(&"compare:grant#0.0"), "{numbers:?}");
+    for (id, mutant) in &grant {
+        assert_ne!(
+            format!("{:?}", mutant.actions),
+            format!("{:?}", model.actions),
+            "{id}"
+        );
+    }
+}

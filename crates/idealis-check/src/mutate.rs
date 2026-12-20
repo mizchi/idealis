@@ -8,7 +8,7 @@
 //! survivor is a change of the model that no property notices, or a
 //! mutant with the same behavior as the model, which this does not detect.
 use crate::{Budget, Error, Selection, Verdict};
-use idealis_model::{Compare, Formula, IntCompare, Model};
+use idealis_model::{Action, Compare, Expr, Formula, Int, IntCompare, Model};
 use serde::Serialize;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
@@ -81,6 +81,9 @@ pub fn mutants(model: &Model) -> Vec<(String, Model)> {
             out.push((id, mutant));
         };
         for (guard, formula) in action.guards.iter().enumerate() {
+            if is_domain(action, formula) {
+                continue;
+            }
             changed(format!("guard-drop:{name}#{guard}"), &|action| {
                 action.guards.remove(guard);
             });
@@ -88,7 +91,10 @@ pub fn mutants(model: &Model) -> Vec<(String, Model)> {
                 let negated = Formula::Not(Box::new(action.guards[guard].clone()));
                 action.guards[guard] = negated;
             });
-            for nth in 0..comparisons(formula) {
+            // #370: when the guard is one `=` or `in` under any `not`,
+            // flipping it negates the guard, which guard-negate counts.
+            let first = usize::from(negates(formula));
+            for nth in first..comparisons(formula) {
                 changed(format!("compare:{name}#{guard}.{nth}"), &|action| {
                     flip(&mut action.guards[guard], &mut nth.clone());
                 });
@@ -114,6 +120,28 @@ pub fn mutants(model: &Model) -> Vec<(String, Model)> {
         }
     }
     out
+}
+
+/// `d in S` that the type checker adds for a parameter `d: S` (#321): the
+/// user did not write it, and every checker enumerates the domain anyway,
+/// so dropping or changing it is no change of the model (#370).
+fn is_domain(action: &Action, formula: &Formula) -> bool {
+    matches!(formula, Formula::Compare(Compare::In, Expr::Name(param), domain)
+        if action.domains.get(param) == Some(domain))
+}
+
+/// Whether flipping the formula's first comparison negates it: the
+/// formula is one comparison whose flip is its complement (`=`, `in`, or
+/// an integer `=`), under any number of `not`.
+fn negates(formula: &Formula) -> bool {
+    match formula {
+        Formula::Not(inner) => negates(inner),
+        Formula::Compare(..) => true,
+        Formula::Ints(operator, ..) => {
+            matches!(operator, IntCompare::Equal | IntCompare::NotEqual)
+        }
+        _ => false,
+    }
 }
 
 /// Judge every mutant by the model's properties.
@@ -223,9 +251,9 @@ fn flip(formula: &mut Formula, nth: &mut usize) -> bool {
         }
     };
     match formula {
-        Formula::Compare(operator, ..) => {
+        Formula::Compare(operator, left, right) => {
             if !hit(nth) {
-                return false;
+                return flip_expr(left, nth) || flip_expr(right, nth);
             }
             *operator = match operator {
                 Compare::In => Compare::NotIn,
@@ -235,9 +263,9 @@ fn flip(formula: &mut Formula, nth: &mut usize) -> bool {
             };
             true
         }
-        Formula::Ints(operator, ..) => {
+        Formula::Ints(operator, left, right) => {
             if !hit(nth) {
-                return false;
+                return flip_int(left, nth) || flip_int(right, nth);
             }
             *operator = match operator {
                 IntCompare::Less => IntCompare::LessEqual,
@@ -249,14 +277,75 @@ fn flip(formula: &mut Formula, nth: &mut usize) -> bool {
             };
             true
         }
-        Formula::Not(inner) | Formula::Quantified(.., inner) => flip(inner, nth),
+        Formula::Not(inner) => flip(inner, nth),
+        Formula::Quantified(.., domain, inner) => {
+            domain
+                .as_deref_mut()
+                .is_some_and(|domain| flip_expr(domain, nth))
+                || flip(inner, nth)
+        }
         Formula::And(parts) => parts.iter_mut().any(|part| flip(part, nth)),
         Formula::Or(left, right) | Formula::Implies(left, right) => {
             flip(left, nth) || flip(right, nth)
         }
-        Formula::BesideConnective(..)
-        | Formula::Mult(..)
-        | Formula::Empty(..)
-        | Formula::HasTag(..) => false,
+        Formula::Mult(_, expr) | Formula::Empty(expr) | Formula::HasTag(expr, _) => {
+            flip_expr(expr, nth)
+        }
+        // A parse-time marker the type checker removes.
+        Formula::BesideConnective(..) => false,
+    }
+}
+
+/// `flip` through the formulas an integer holds.
+fn flip_int(int: &mut Int, nth: &mut usize) -> bool {
+    match int {
+        Int::Count(expr) | Int::Value(expr) | Int::LocatedValue(expr, _) => flip_expr(expr, nth),
+        Int::Literal(_) => false,
+    }
+}
+
+/// `flip` through the formulas an expression holds (#370), left to right:
+/// an `if` condition, a `select` predicate, and those of nested
+/// expressions.
+fn flip_expr(expr: &mut Expr, nth: &mut usize) -> bool {
+    match expr {
+        Expr::Name(_) | Expr::None | Expr::Literal(_) | Expr::Variant(_, None) => false,
+        Expr::If(condition, then, otherwise) => {
+            flip(condition, nth) || flip_expr(then, nth) || flip_expr(otherwise, nth)
+        }
+        Expr::Select(_, _, domain, predicate) => {
+            domain
+                .as_deref_mut()
+                .is_some_and(|domain| flip_expr(domain, nth))
+                || flip(predicate, nth)
+        }
+        Expr::Binary(_, left, right)
+        | Expr::Sum(_, _, left, right)
+        | Expr::Map(_, _, left, right)
+        | Expr::Arith(_, left, right)
+        | Expr::Range(left, right)
+        | Expr::Append(left, right)
+        | Expr::Take(left, right)
+        | Expr::RemoveAt(left, right)
+        | Expr::RemoveAll(left, right)
+        | Expr::ReachableFrom(left, right)
+        | Expr::Index(left, right)
+        | Expr::Row(_, left, right) => flip_expr(left, nth) || flip_expr(right, nth),
+        Expr::Count(inner)
+        | Expr::Extremum(_, inner)
+        | Expr::Choose(_, _, inner)
+        | Expr::Field(inner, _)
+        | Expr::Tail(inner)
+        | Expr::Keys(inner)
+        | Expr::Closure(inner)
+        | Expr::Length(inner)
+        | Expr::Elements(inner)
+        | Expr::Variant(_, Some(inner))
+        | Expr::Payload(inner, _)
+        | Expr::At(_, inner) => flip_expr(inner, nth),
+        Expr::Record(_, parts)
+        | Expr::Sequence(_, parts)
+        | Expr::SetLiteral(parts)
+        | Expr::Call(_, parts) => parts.iter_mut().any(|part| flip_expr(part, nth)),
     }
 }

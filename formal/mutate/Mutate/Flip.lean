@@ -2,10 +2,13 @@
 The comparison flip of `crates/idealis-check/src/mutate.rs`.
 
 The formula keeps the shape of `idealis_model::Formula` that `flip` walks:
-operands are abstracted to a `Nat` tag, and the four variants that hold no
-comparison flip `flip` leaves alone are one `atom`. `flip` returns the
-changed formula, or the index it has left once it has passed every
-comparison, as the Rust code mutates `nth` and returns whether it hit.
+operands are abstracted to a `Nat` tag and the formulas they hold, in the
+order `flip_expr` visits them (an `if` condition, a `select` predicate,
+#370). `Mult`, `Empty` and `HasTag` are one `atom` holding the formulas of
+their expression, and a quantifier holds those of its domain before its
+body. `flip` returns the changed formula, or the index it has left once it
+has passed every comparison, as the Rust code mutates `nth` and returns
+whether it hit.
 -/
 set_option autoImplicit false
 set_option warningAsError true
@@ -32,14 +35,14 @@ theorem Cmp.swap_ne (c : Cmp) : c.swap ≠ c := by cases c <;> decide
 theorem ICmp.swap_ne (c : ICmp) : c.swap ≠ c := by cases c <;> decide
 
 inductive Formula where
-  | cmp (op : Cmp) (operands : Nat)
-  | ints (op : ICmp) (operands : Nat)
+  | cmp (op : Cmp) (operands : Nat) (inside : List Formula)
+  | ints (op : ICmp) (operands : Nat) (inside : List Formula)
   | not (inner : Formula)
-  | quant (binder : Nat) (inner : Formula)
+  | quant (binder : Nat) (domain : List Formula) (inner : Formula)
   | and (parts : List Formula)
   | or (left right : Formula)
   | implies (left right : Formula)
-  | atom (tag : Nat)
+  | atom (tag : Nat) (inside : List Formula)
   deriving Repr
 
 /-- A comparison operator, in the order `flip` counts them. -/
@@ -58,12 +61,13 @@ theorem Op.swap_ne (o : Op) : o.swap ≠ o := by
 mutual
 /-- The comparisons of a formula in preorder. -/
 def ops : Formula → List Op
-  | .cmp c _ => [.cmp c]
-  | .ints c _ => [.ints c]
-  | .not f | .quant _ f => ops f
+  | .cmp c _ xs => .cmp c :: opsList xs
+  | .ints c _ xs => .ints c :: opsList xs
+  | .not f => ops f
+  | .quant _ d f => opsList d ++ ops f
   | .and parts => opsList parts
   | .or l r | .implies l r => ops l ++ ops r
-  | .atom _ => []
+  | .atom _ xs => opsList xs
 
 def opsList : List Formula → List Op
   | [] => []
@@ -74,14 +78,22 @@ mutual
 /-- `flip` of mutate.rs: `.inr` the changed formula when the `n`th
 comparison is in it, otherwise `.inl` what is left of `n`. -/
 def flip : Formula → Nat → Sum Nat Formula
-  | .cmp c x, n => if n = 0 then .inr (.cmp c.swap x) else .inl (n - 1)
-  | .ints c x, n => if n = 0 then .inr (.ints c.swap x) else .inl (n - 1)
+  | .cmp c x xs, n => if n = 0 then .inr (.cmp c.swap x xs) else
+    match flipList xs (n - 1) with
+    | .inr ys => .inr (.cmp c x ys)
+    | .inl m => .inl m
+  | .ints c x xs, n => if n = 0 then .inr (.ints c.swap x xs) else
+    match flipList xs (n - 1) with
+    | .inr ys => .inr (.ints c x ys)
+    | .inl m => .inl m
   | .not f, n => match flip f n with
     | .inr g => .inr (.not g)
     | .inl m => .inl m
-  | .quant b f, n => match flip f n with
-    | .inr g => .inr (.quant b g)
-    | .inl m => .inl m
+  | .quant b d f, n => match flipList d n with
+    | .inr e => .inr (.quant b e f)
+    | .inl m => match flip f m with
+      | .inr g => .inr (.quant b d g)
+      | .inl k => .inl k
   | .and parts, n => match flipList parts n with
     | .inr gs => .inr (.and gs)
     | .inl m => .inl m
@@ -95,7 +107,9 @@ def flip : Formula → Nat → Sum Nat Formula
     | .inl m => match flip r m with
       | .inr g => .inr (.implies l g)
       | .inl k => .inl k
-  | .atom _, n => .inl n
+  | .atom t xs, n => match flipList xs n with
+    | .inr ys => .inr (.atom t ys)
+    | .inl m => .inl m
 
 /-- `parts.iter_mut().any(|part| flip(part, nth))`. -/
 def flipList : List Formula → Nat → Sum Nat (List Formula)
@@ -203,24 +217,85 @@ theorem flips_pair (l r : Formula) (n : Nat) (wrap : Formula → Formula → For
     rw [(ihr _).miss (by omega)]
     simp; omega
 
+/-- A comparison: the `0`th flip swaps its operator, a later one flips in the
+formulas its operands hold, one place further on. -/
+theorem flips_head (o : Op) (wrap : List Formula → Formula) (swapped : Formula)
+    (xs : List Formula) (n : Nat)
+    (hops : ∀ ys, ops (wrap ys) = o :: opsList ys) (hsw : ops swapped = o.swap :: opsList xs)
+    (h0 : n = 0 → flip (wrap xs) n = .inr swapped)
+    (hs : n ≠ 0 → flip (wrap xs) n = (match flipList xs (n - 1) with
+      | .inr ys => .inr (wrap ys)
+      | .inl m => .inl m))
+    (ih : FlipsList xs (n - 1) (flipList xs (n - 1))) :
+    Flips (wrap xs) n (flip (wrap xs) n) := by
+  by_cases hn : n = 0
+  · subst hn
+    refine ⟨fun _ => ⟨swapped, h0 rfl, by rw [hops, hsw]; rfl⟩, fun h => ?_⟩
+    rw [hops] at h; simp at h
+  · rw [hs hn]
+    constructor
+    · intro h
+      rw [hops] at h; simp at h
+      obtain ⟨gs, hg, hg'⟩ := ih.hit (by omega)
+      refine ⟨wrap gs, by rw [hg], ?_⟩
+      rw [hops, hops, hg']
+      obtain ⟨k, rfl⟩ : ∃ k, n = k + 1 := ⟨n - 1, by omega⟩
+      rfl
+    · intro h
+      rw [hops] at h; simp at h
+      rw [ih.miss (by omega)]
+      simp [hops]; omega
+
+/-- Formulas then one more, as a quantifier's domain and body. -/
+theorem flips_listPair (d : List Formula) (f : Formula) (n : Nat)
+    (wrap : List Formula → Formula → Formula)
+    (hops : ∀ e g, ops (wrap e g) = opsList e ++ ops g)
+    (ihd : FlipsList d n (flipList d n)) (ihf : ∀ m, Flips f m (flip f m)) :
+    Flips (wrap d f) n (match flipList d n with
+      | .inr e => .inr (wrap e f)
+      | .inl m => match flip f m with
+        | .inr g => .inr (wrap d g)
+        | .inl k => .inl k) := by
+  constructor
+  · intro h
+    rw [hops] at h
+    by_cases hl : n < (opsList d).length
+    · obtain ⟨e, he, he'⟩ := ihd.hit hl
+      refine ⟨wrap e f, by rw [he], ?_⟩
+      rw [hops, hops, he', swapAt_append_left _ _ _ hl]
+    · rw [ihd.miss (by omega)]
+      have hr : n - (opsList d).length < (ops f).length := by simp at h; omega
+      obtain ⟨g, hg, hg'⟩ := (ihf _).hit hr
+      refine ⟨wrap d g, by simp only [hg], ?_⟩
+      rw [hops, hops, hg']
+      have := swapAt_append_right (opsList d) (ops f) (n - (opsList d).length)
+      rw [show (opsList d).length + (n - (opsList d).length) = n by omega] at this
+      exact this.symm
+  · intro h
+    rw [hops] at h ⊢
+    simp at h
+    rw [ihd.miss (by omega)]
+    simp only
+    rw [(ihf _).miss (by omega)]
+    simp; omega
+
 mutual
 theorem flip_spec : (f : Formula) → (n : Nat) → Flips f n (flip f n)
-  | .cmp c x, n => by
-    constructor
-    · intro h; simp [ops] at h; subst h
-      exact ⟨.cmp c.swap x, by simp [flip], by simp [ops, swapAt, Op.swap]⟩
-    · intro h; simp [ops] at h; simp [flip, ops]; omega
-  | .ints c x, n => by
-    constructor
-    · intro h; simp [ops] at h; subst h
-      exact ⟨.ints c.swap x, by simp [flip], by simp [ops, swapAt, Op.swap]⟩
-    · intro h; simp [ops] at h; simp [flip, ops]; omega
+  | .cmp c x xs, n => by
+    have ih := flipList_spec xs (n - 1)
+    exact flips_head (.cmp c) (fun ys => .cmp c x ys) (.cmp c.swap x xs) xs n
+      (fun _ => rfl) rfl (fun h => by subst h; simp [flip]) (fun h => by simp [flip, h]) ih
+  | .ints c x xs, n => by
+    have ih := flipList_spec xs (n - 1)
+    exact flips_head (.ints c) (fun ys => .ints c x ys) (.ints c.swap x xs) xs n
+      (fun _ => rfl) rfl (fun h => by subst h; simp [flip]) (fun h => by simp [flip, h]) ih
   | .not f, n => by
     simp only [flip]
     exact flips_wrap f n .not (fun _ => by simp [ops]) (by simp [ops]) (flip_spec f n)
-  | .quant b f, n => by
+  | .quant b d f, n => by
     simp only [flip]
-    exact flips_wrap f n (.quant b) (fun _ => by simp [ops]) (by simp [ops]) (flip_spec f n)
+    exact flips_listPair d f n (fun e g => .quant b e g) (fun _ _ => by simp [ops])
+      (flipList_spec d n) (fun m => flip_spec f m)
   | .and parts, n => by
     have ih := flipList_spec parts n
     simp only [flip]
@@ -237,10 +312,15 @@ theorem flip_spec : (f : Formula) → (n : Nat) → Flips f n (flip f n)
     simp only [flip]
     exact flips_pair l r n .implies (fun _ _ => by simp [ops]) (flip_spec l n)
       (fun m => flip_spec r m)
-  | .atom t, n => by
+  | .atom t xs, n => by
+    have ih := flipList_spec xs n
+    simp only [flip]
     constructor
-    · intro h; simp [ops] at h
-    · intro _; simp [flip, ops]
+    · intro h
+      simp only [ops] at h
+      obtain ⟨gs, hg, hg'⟩ := ih.hit h
+      exact ⟨.atom t gs, by rw [hg], by simp [ops, hg']⟩
+    · intro h; simp only [ops] at h ⊢; rw [ih.miss h]
 
 theorem flipList_spec : (fs : List Formula) → (n : Nat) → FlipsList fs n (flipList fs n)
   | [], n => by
