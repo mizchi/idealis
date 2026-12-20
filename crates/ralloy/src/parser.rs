@@ -42,10 +42,12 @@ pub(crate) fn parse_within(
         enum_orderings: BTreeSet::new(),
         synthesized: 0,
         companions: BTreeMap::new(),
+        overloads: Vec::new(),
         merged: Module::default(),
     };
     loader.load(None, source, &[], None)?;
     let companions = loader.companions;
+    let overloads = loader.overloads;
     let mut module = loader.merged;
     module.enum_orderings = loader.enum_orderings;
     if limits.commands_required && module.commands.is_empty() {
@@ -60,7 +62,7 @@ pub(crate) fn parse_within(
         module.facts.push(fact);
     }
     resolve_calls(&mut module)?;
-    unite(&mut module, &companions);
+    unite(&mut module, &companions, &overloads)?;
     check_expanded_heights(&module)?;
     crate::ranges::expand_arrows(&mut module)?;
     crate::skolem::skolemize(&mut module);
@@ -85,17 +87,29 @@ struct Loader<'a> {
     /// A relation of a module beside an enum's of the same name and arity,
     /// to the enum's (`unite`).
     companions: BTreeMap<String, Vec<String>>,
+    /// Names several reachable modules declare, or a qualified name of a
+    /// relation with companions: the name written and the declarations it
+    /// may be. A use is the placeholder `overload` names, resolved once the
+    /// scopes of local names are known (`unite`).
+    overloads: Vec<(String, Vec<String>)>,
     merged: Module,
+}
+
+/// The token standing for `overloads[index]`, a name no source can write.
+fn overload(token: &str, index: usize) -> String {
+    format!("{token}$overload{index}")
 }
 
 /// The names a module declares, and the arity of each of its relations:
 /// its fields and its funs of no parameters with a result of two columns or
-/// more. A name several modules declare as relations of one arity is their
-/// union (`Loader::load`).
+/// more. A name several modules declare is resolved by `unite`.
 #[derive(Clone, Default)]
 struct Declared {
     names: BTreeSet<String>,
     relations: BTreeMap<String, usize>,
+    /// The module is merged into the shared namespace: its names keep no
+    /// prefix.
+    shared: bool,
 }
 
 /// Instances reachable through a module's opens, at any depth: Alloy
@@ -258,7 +272,20 @@ impl Loader<'_> {
                 parser.tokens.splice(body_start..body_start, declaration);
             }
         }
+        // What the first pass did to each token: an argument stands for a
+        // name of the opening module and is not renamed again; a qualified
+        // name selects its declaration alone.
+        let mut substituted = Vec::new();
+        let mut explicit = Vec::new();
         for token in &mut parser.tokens[body_start..] {
+            let qualified = token
+                .rsplit_once('/')
+                .is_some_and(|(qualifier, _)| qualifiers.contains_key(qualifier));
+            let bare = token
+                .rsplit_once('/')
+                .map_or(token.as_str(), |(_, name)| name);
+            substituted.push(substitution.contains_key(bare));
+            explicit.push(qualified);
             *token = qualify(token, &qualifiers, &substitution);
         }
         let declared = declared_names(
@@ -280,6 +307,10 @@ impl Loader<'_> {
         // can write; its atoms are ordered as the members are declared.
         for (name, members) in enums(&parser.tokens[body_start..]) {
             let instance = format!("{}$ordering", renamed(&name));
+            // An enum declared twice is the type checker's duplicate.
+            if self.enum_orderings.contains(&instance) {
+                continue;
+            }
             let arguments: Vec<String> = std::iter::once(&name)
                 .chain(&members)
                 .map(|token| renamed(token))
@@ -311,49 +342,57 @@ impl Loader<'_> {
             }
         }
         // Second pass: an instance renames what it declares; an unqualified
-        // name declared by one reachable instance (and not here) is that one's.
+        // name declared by one reachable module (and not here) is that one's,
+        // and one several declare is an overload (`unite`).
         let body = parser.tokens.split_off(body_start);
-        for token in body {
-            if token.contains('/') {
-                parser.tokens.push(token);
-                continue;
-            }
-            if declared.names.contains(token.as_str()) {
-                parser.tokens.push(renamed(&token));
-                continue;
-            }
-            let owners: Vec<(&String, &Declared)> = visible
-                .iter()
-                .filter(|(_, names)| names.names.contains(token.as_str()))
-                .collect();
-            let arities: BTreeSet<Option<&usize>> = owners
-                .iter()
-                .map(|(_, names)| names.relations.get(token.as_str()))
-                .collect();
-            match owners.as_slice() {
-                [] => parser.tokens.push(token),
-                [(owner, _)] => parser.tokens.push(format!("{owner}/{token}")),
-                // Relations of one arity: Alloy keeps the one whose
-                // signatures the other side of the join can be. Their union
-                // joins the same, because the others relate other signatures.
-                _ if arities.len() == 1 && !arities.contains(&None) => {
-                    parser.tokens.push("(".to_owned());
-                    for (index, (owner, _)) in owners.iter().enumerate() {
-                        if index > 0 {
-                            parser.tokens.push("+".to_owned());
+        // One placeholder for each overloaded name here, so that a binder
+        // and its uses stay one name.
+        let mut placeholders: BTreeMap<(String, Vec<String>), String> = BTreeMap::new();
+        let mut placeholder = |name: &str, candidates: Vec<String>| -> String {
+            placeholders
+                .entry((name.to_owned(), candidates.clone()))
+                .or_insert_with(|| {
+                    let token = overload(name, self.overloads.len());
+                    self.overloads.push((name.to_owned(), candidates));
+                    token
+                })
+                .clone()
+        };
+        for (index, token) in body.into_iter().enumerate() {
+            let resolved = if substituted[index] || explicit[index] || token.contains('/') {
+                token
+            } else if declared.names.contains(token.as_str()) {
+                renamed(&token)
+            } else {
+                let owners: Vec<String> = visible
+                    .iter()
+                    .filter(|(_, names)| names.names.contains(token.as_str()))
+                    .map(|(owner, names)| {
+                        if names.shared {
+                            token.clone()
+                        } else {
+                            format!("{owner}/{token}")
                         }
-                        parser.tokens.push(format!("{owner}/{token}"));
+                    })
+                    .collect();
+                match owners.as_slice() {
+                    [] => token,
+                    [owner] => owner.clone(),
+                    _ => {
+                        let token = placeholder(&token, owners);
+                        parser.tokens.push(token);
+                        continue;
                     }
-                    parser.tokens.push(")".to_owned());
                 }
-                _ => {
-                    return Err(Error::new(
-                        ErrorKind::Unsupported,
-                        format!(
-                            "{token} is declared by several opened modules; qualify it (Alloy picks by type)"
-                        ),
-                    ));
-                }
+            };
+            if explicit[index] && self.companions.contains_key(&resolved) {
+                let name = resolved
+                    .rsplit_once('/')
+                    .map_or(resolved.as_str(), |(_, name)| name);
+                let token = placeholder(name, vec![resolved.clone()]);
+                parser.tokens.push(token);
+            } else {
+                parser.tokens.push(resolved);
             }
         }
         let module = parser.module()?;
@@ -362,8 +401,22 @@ impl Loader<'_> {
             _ => here,
         };
         self.merge(path.is_none(), &origin, module)?;
-        if let Some(prefix) = prefix {
-            visible.insert(prefix.to_owned(), declared);
+        match (prefix, path) {
+            (Some(prefix), _) => {
+                visible.insert(prefix.to_owned(), declared);
+            }
+            // A module opened into the shared namespace declares names
+            // beside its opener's instances too.
+            (None, Some(path)) => {
+                visible.insert(
+                    format!("{path} (shared)"),
+                    Declared {
+                        shared: true,
+                        ..declared
+                    },
+                );
+            }
+            (None, None) => {}
         }
         Ok(visible)
     }
@@ -472,79 +525,227 @@ fn declared_names(module: &Module) -> Declared {
                     .map(|(name, predicate)| (name.clone(), predicate.result_columns)),
             )
             .collect(),
+        shared: false,
     }
 }
 
-/// Each use of a relation that has `companions`, outside the scope of a
-/// variable of its name, becomes its union with them.
-fn unite(module: &mut Module, companions: &BTreeMap<String, Vec<String>>) {
-    if companions.is_empty() {
-        return;
+/// Resolves the names whose declaration depends on the scopes of local
+/// names. A placeholder of `overloads` bound by a quantifier or a parameter
+/// is that variable again; elsewhere it is the one declaration it may be,
+/// or the union of several (`united`). Each other use of a relation that
+/// has `companions`, outside the scope of a variable of its name, is its
+/// union with them.
+fn unite(
+    module: &mut Module,
+    companions: &BTreeMap<String, Vec<String>>,
+    overloads: &[(String, Vec<String>)],
+) -> Result<(), Error> {
+    if companions.is_empty() && overloads.is_empty() {
+        return Ok(());
     }
-    fn walk(
-        expression: &mut Expr,
-        companions: &BTreeMap<String, Vec<String>>,
-        bound: &mut Vec<String>,
-    ) {
-        match expression {
-            Expr::Name(name) if !bound.contains(name) => {
-                if let Some(others) = companions.get(name) {
-                    let united = others
-                        .iter()
-                        .fold(Expr::Name(name.clone()), |union, other| {
-                            Expr::Binary(
-                                Binary::Union,
-                                Box::new(union),
-                                Box::new(Expr::Name(other.clone())),
-                            )
-                        });
-                    *expression = united;
-                }
+    let placeholders: BTreeMap<String, usize> = overloads
+        .iter()
+        .enumerate()
+        .map(|(index, (name, _))| (overload(name, index), index))
+        .collect();
+    struct Names<'a> {
+        companions: &'a BTreeMap<String, Vec<String>>,
+        overloads: &'a [(String, Vec<String>)],
+        placeholders: &'a BTreeMap<String, usize>,
+        fields: BTreeMap<String, (String, usize)>,
+        funs: BTreeMap<String, (Option<String>, usize)>,
+        signatures: BTreeMap<String, Option<(Parent, String)>>,
+    }
+    let names = Names {
+        companions,
+        overloads,
+        placeholders: &placeholders,
+        fields: module
+            .fields
+            .iter()
+            .map(|field| {
+                (
+                    field.name.clone(),
+                    (field.owner.clone(), field.columns.len() + 1),
+                )
+            })
+            .collect(),
+        funs: module
+            .predicates
+            .iter()
+            .filter(|(_, predicate)| predicate.function && predicate.params.is_empty())
+            .map(|(name, predicate)| {
+                (
+                    name.clone(),
+                    (predicate.result_domain.clone(), predicate.result_columns),
+                )
+            })
+            .collect(),
+        signatures: module
+            .signatures
+            .iter()
+            .map(|signature| (signature.name.clone(), signature.parent.clone()))
+            .collect(),
+    };
+    /// A binder's name: a placeholder is the name written again.
+    fn bind(name: &mut String, names: &Names, bound: &mut Vec<String>) {
+        bound.push(name.clone());
+        if let Some(&index) = names.placeholders.get(name.as_str()) {
+            *name = names.overloads[index].0.clone();
+        }
+    }
+    fn walk(expression: &mut Expr, names: &Names, bound: &mut Vec<String>) -> Result<(), Error> {
+        // A name, or a call of a fun of no parameters (`next[x]` once
+        // `resolve_calls` made it a join).
+        let used = match expression {
+            Expr::Name(name) => Some(name.clone()),
+            Expr::Apply(name, arguments) if arguments.is_empty() => Some(name.clone()),
+            _ => None,
+        };
+        if let Some(name) = used {
+            if let Some(&index) = names.placeholders.get(&name) {
+                let (written, candidates) = &names.overloads[index];
+                *expression = if bound.contains(&name) {
+                    Expr::Name(written.clone())
+                } else {
+                    united(names, written, candidates)?
+                };
+            } else if !bound.contains(&name)
+                && let Some(others) = names.companions.get(&name)
+            {
+                let candidates: Vec<String> = std::iter::once(name.clone())
+                    .chain(others.iter().cloned())
+                    .collect();
+                *expression = united(names, &name, &candidates)?;
             }
+            return Ok(());
+        }
+        match expression {
             Expr::Name(_) | Expr::Number(_) => {}
             Expr::Apply(_, arguments) | Expr::Block(arguments) => {
                 for argument in arguments {
-                    walk(argument, companions, bound);
+                    walk(argument, names, bound)?;
                 }
             }
-            Expr::Unary(_, child) => walk(child, companions, bound),
+            Expr::Unary(_, child) => walk(child, names, bound)?,
             Expr::Binary(_, left, right) => {
-                walk(left, companions, bound);
-                walk(right, companions, bound);
+                walk(left, names, bound)?;
+                walk(right, names, bound)?;
             }
             Expr::Conditional(test, yes, no) => {
-                walk(test, companions, bound);
-                walk(yes, companions, bound);
-                walk(no, companions, bound);
+                walk(test, names, bound)?;
+                walk(yes, names, bound)?;
+                walk(no, names, bound)?;
             }
             Expr::Quantified(_, declarations, body) => {
                 let depth = bound.len();
                 for declaration in declarations.iter_mut() {
-                    walk(&mut declaration.domain, companions, bound);
-                    bound.extend(declaration.names.iter().cloned());
+                    walk(&mut declaration.domain, names, bound)?;
+                    for name in &mut declaration.names {
+                        bind(name, names, bound);
+                    }
                 }
-                walk(body, companions, bound);
+                walk(body, names, bound)?;
                 bound.truncate(depth);
             }
         }
+        Ok(())
+    }
+    /// The union of `candidates`, each a field or a fun of no parameters
+    /// restricted to its declared domain, when they have one arity and
+    /// their domains are disjoint signatures. A join then picks the
+    /// candidate Alloy picks by type: the others relate other atoms.
+    fn united(names: &Names, written: &str, candidates: &[String]) -> Result<Expr, Error> {
+        if let [candidate] = candidates {
+            return Ok(Expr::Name(candidate.clone()));
+        }
+        let refused = || {
+            Error::new(
+                ErrorKind::Unsupported,
+                format!(
+                    "{written} is declared by several opened modules; qualify it (Alloy picks by type)"
+                ),
+            )
+        };
+        let mut terms = Vec::new();
+        let mut domains: Vec<&str> = Vec::new();
+        let mut arities = BTreeSet::new();
+        for candidate in candidates {
+            let (domain, arity, term) = if let Some((owner, arity)) = names.fields.get(candidate) {
+                (owner.as_str(), *arity, Expr::Name(candidate.clone()))
+            } else if let Some((Some(domain), arity)) = names.funs.get(candidate)
+                && *arity > 1
+            {
+                let term = Expr::Binary(
+                    Binary::Domain,
+                    Box::new(Expr::Name(domain.clone())),
+                    Box::new(Expr::Name(candidate.clone())),
+                );
+                (domain.as_str(), *arity, term)
+            } else {
+                return Err(refused());
+            };
+            if domains
+                .iter()
+                .any(|other| !disjoint(&names.signatures, other, domain))
+            {
+                return Err(refused());
+            }
+            domains.push(domain);
+            arities.insert(arity);
+            terms.push(term);
+        }
+        if arities.len() != 1 {
+            return Err(refused());
+        }
+        Ok(terms
+            .into_iter()
+            .reduce(|union, term| Expr::Binary(Binary::Union, Box::new(union), Box::new(term)))
+            .expect("two candidates"))
     }
     let mut bound = Vec::new();
     for fact in &mut module.facts {
-        walk(fact, companions, &mut bound);
+        walk(fact, &names, &mut bound)?;
     }
     for body in module.assertions.values_mut() {
-        walk(body, companions, &mut bound);
+        walk(body, &names, &mut bound)?;
     }
     for command in &mut module.commands {
-        walk(&mut command.body, companions, &mut bound);
+        walk(&mut command.body, &names, &mut bound)?;
     }
     for predicate in module.predicates.values_mut() {
         for param in &mut predicate.params {
-            walk(&mut param.domain, companions, &mut bound);
-            bound.extend(param.names.iter().cloned());
+            walk(&mut param.domain, &names, &mut bound)?;
+            for name in &mut param.names {
+                bind(name, &names, &mut bound);
+            }
         }
-        walk(&mut predicate.body, companions, &mut bound);
+        walk(&mut predicate.body, &names, &mut bound)?;
         bound.clear();
+    }
+    Ok(())
+}
+
+/// Whether two signatures can share no atom: neither is the other or its
+/// ancestor, and both descend from the top by `extends` alone.
+fn disjoint(signatures: &BTreeMap<String, Option<(Parent, String)>>, a: &str, b: &str) -> bool {
+    let chain = |name: &str| -> Option<Vec<String>> {
+        let mut chain = vec![name.to_owned()];
+        let mut current = signatures.get(name)?;
+        while let Some((parent, name)) = current {
+            if *parent != Parent::Extends {
+                return None;
+            }
+            chain.push(name.clone());
+            current = signatures.get(name)?;
+        }
+        Some(chain)
+    };
+    match (chain(a), chain(b)) {
+        (Some(left), Some(right)) => {
+            !left.iter().any(|name| name == b) && !right.iter().any(|name| name == a)
+        }
+        _ => false,
     }
 }
 
@@ -1330,12 +1531,21 @@ impl Parser {
                 };
                 // The result type is read but not used for evaluation; its
                 // columns tell names of several modules apart (`Declared`).
-                let result_columns = if function {
+                let (result_columns, result_domain) = if function {
                     self.expect(":")?;
                     self.mult(Mult::One);
-                    crate::ranges::declared_columns(&self.expression(0)?)
+                    let result = self.expression(0)?;
+                    let mut first = &result;
+                    while let Expr::Binary(Binary::Product | Binary::Arrow(..), left, _) = first {
+                        first = left;
+                    }
+                    let domain = match first {
+                        Expr::Name(name) => Some(name.clone()),
+                        _ => None,
+                    };
+                    (crate::ranges::declared_columns(&result), domain)
                 } else {
-                    0
+                    (0, None)
                 };
                 let body = if function {
                     self.expect("{")?;
@@ -1351,6 +1561,7 @@ impl Parser {
                     function,
                     higher_order: self.higher_order,
                     result_columns,
+                    result_domain,
                 };
                 // A second pred or fun of the name with another number of
                 // parameters is kept as `name#arity`; calls pick it by their

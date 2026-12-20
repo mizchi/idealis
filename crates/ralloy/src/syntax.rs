@@ -197,6 +197,9 @@ pub(crate) struct Predicate {
     pub higher_order: bool,
     /// The columns of a fun's declared result type; 0 for a pred.
     pub result_columns: usize,
+    /// The signature of the first column of a fun's declared result type,
+    /// when it is one (`A -> B`).
+    pub result_domain: Option<String>,
 }
 /// Whether an expression uses a temporal operator.
 pub(crate) fn uses_temporal(expression: &Expr) -> bool {

@@ -110,3 +110,147 @@ fn the_outline_shows_only_the_order_the_model_reaches() {
         .to_vec()
     );
 }
+
+fn status_with(source: &str, modules: &[(&str, &str)]) -> Status {
+    let modules = modules
+        .iter()
+        .map(|(path, text)| (path.to_string(), text.to_string()))
+        .collect();
+    Model::parse_with_modules(source, &modules)
+        .unwrap()
+        .analyze(0, 2_000_000)
+        .unwrap()
+        .status
+}
+
+/// A member named as one of the order's names stays the member; the order
+/// still relates it (review of #363).
+#[test]
+fn members_named_like_the_order_s_names_are_members() {
+    assert_eq!(
+        status(
+            "enum E { first, second } check { E.next = second and first.next = second } for 0 Int"
+        ),
+        Status::NoCounterexample
+    );
+}
+
+/// With two enums, names both orders declare can still be bound locally.
+#[test]
+fn local_names_like_two_orders_names_stay_local() {
+    let two = "enum A { A1, A2 } enum B { B1, B2 } ";
+    assert_eq!(
+        status(&format!(
+            "{two}run {{ some next: A | some next }} for 0 Int"
+        )),
+        Status::Instance
+    );
+    assert_eq!(
+        status(&format!(
+            "{two}pred p[max: A] {{ some max }} run {{ some a: A | p[a] }} for 0 Int"
+        )),
+        Status::Instance
+    );
+    // A use outside the binding is still the union of both orders.
+    assert_eq!(
+        status(&format!(
+            "{two}check {{ (some next: A | some next) and A1.next = A2 and B1.next = B2 }} for 0 Int"
+        )),
+        Status::NoCounterexample
+    );
+}
+
+/// A field of a module opened into the shared namespace is one of the
+/// names an enum's order sits beside.
+#[test]
+fn a_shared_module_s_field_sits_beside_the_order() {
+    let m = "module m\nsig Node { next: set Node }";
+    assert_eq!(
+        status_with(
+            "open m\nenum E { E1, E2 }\nrun { some Node.next } for 2 Node, 0 Int",
+            &[("m", m)]
+        ),
+        Status::Instance
+    );
+    assert_eq!(
+        status_with(
+            "open m\nenum E { E1, E2 }\ncheck { E1.next = E2 and no Node.next } for 2 Node, 0 Int",
+            &[("m", m)]
+        ),
+        Status::Counterexample
+    );
+}
+
+/// Two enums of one name are a duplicate signature, not a panic.
+#[test]
+fn an_enum_declared_twice_is_an_error() {
+    let message = refusal("enum E { A } enum E { B } run {}");
+    assert!(message.contains("duplicate signature E"), "{message}");
+}
+
+/// `next[E1]` and `E1.next` name the same union when the model declares a
+/// fun `next` of its own.
+#[test]
+fn a_fun_of_the_model_unites_with_the_order_in_a_box_join() {
+    assert_eq!(
+        status(
+            "enum E { E1, E2 } sig S {} fun next: S -> S { none -> none }
+             check { next[E1] = E1.next and E1.next = E2 } for 0 Int"
+        ),
+        Status::NoCounterexample
+    );
+}
+
+/// `this/next` selects the model's field alone.
+#[test]
+fn a_qualified_name_is_not_united() {
+    assert_eq!(
+        status("enum E { E1, E2 } sig S { next: lone S } check { some this/next } for 2 S, 0 Int"),
+        Status::Counterexample
+    );
+    assert_eq!(
+        status("enum E { E1, E2 } sig S { next: lone S } check { E1.next = E2 } for 2 S, 0 Int"),
+        Status::NoCounterexample
+    );
+}
+
+/// Funs unite only where their declared domains are disjoint signatures,
+/// each restricted to its own: then a join picks the one Alloy picks.
+#[test]
+fn funs_unite_only_over_disjoint_declared_domains() {
+    let p = "module p[T]\nfun f: T -> T { univ -> T }";
+    let q = "module q[T]\nfun f: T -> T { T -> T }";
+    // Over A and B: `a.f` is p's `f` restricted to A.
+    assert_eq!(
+        status_with(
+            "open p[A] as pa\nopen p[B] as pb\nsig A {} sig B {}
+             check { all a: A | a.f = A } for 2 but 0 Int",
+            &[("p", p)]
+        ),
+        Status::NoCounterexample
+    );
+    // Over the same signature Alloy cannot pick; ralloy refuses.
+    let message = refusal_with(
+        "open p[A] as pa\nopen q[A] as qa\nsig A {}\nrun { some f } for 2",
+        &[("p", p), ("q", q)],
+    );
+    assert!(message.contains("several opened modules"), "{message}");
+    // A domain that is not a signature is refused too.
+    let u = "module u[T]\nfun f: univ -> T { univ -> T }";
+    let message = refusal_with(
+        "open u[A] as ua\nopen u[B] as ub\nsig A {} sig B {}\nrun { some f } for 2",
+        &[("u", u)],
+    );
+    assert!(message.contains("several opened modules"), "{message}");
+}
+
+fn refusal_with(source: &str, modules: &[(&str, &str)]) -> String {
+    let modules = modules
+        .iter()
+        .map(|(path, text)| (path.to_string(), text.to_string()))
+        .collect();
+    match Model::parse_with_modules(source, &modules) {
+        Ok(_) => panic!("accepted: {source}"),
+        Err(error) => error.to_string(),
+    }
+}
