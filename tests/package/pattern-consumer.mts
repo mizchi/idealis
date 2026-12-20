@@ -131,10 +131,10 @@ const bypass = fifo.replace(
   "client in elements(waiting),",
 );
 assert.notEqual(bypass, fifo);
-await writeFile("weighted-bypass.model", bypass);
+await writeFile("weighted-bypass.ideal", bypass);
 const finite = await repeatedTemporalScenario<{ kind: string; client: string }>(
   checkerPath,
-  "weighted-bypass.model",
+  "weighted-bypass.ideal",
   "HeadGetsCapacity",
   2,
 );

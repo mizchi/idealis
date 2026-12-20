@@ -163,7 +163,9 @@ fn the_model_extension_is_an_error_for_files_and_fragments() {
         let stderr = String::from_utf8_lossy(&output.stderr);
         assert!(!output.status.success(), "{}", path.display());
         assert!(
-            stderr.contains("old.model: the .model extension is no longer read; rename the file to .ideal"),
+            stderr.contains(
+                "old.model: the .model extension is no longer read; rename the file to .ideal"
+            ),
             "{stderr}"
         );
     }
