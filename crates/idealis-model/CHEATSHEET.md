@@ -745,7 +745,7 @@ model Stores {
 | `connect east.receipt <- eastReceipt`      | ポートを構成の共有変数につなぐ。すべてのポートをつなぐ（つながないと `is missing port`）。共有変数ごとに書き込みのポートは1つ。読み取りのポートは、ほかの部品の状態（`connect audit.head <- east.head`）や、`config` で固定する構成のモデルの `rel` にもつなげる |
 | `east.head`（構成のモデルの中）            | 部品の状態や性質を名前空間つきで読む                                                                                                                                                                                                                             |
 | `env.reading(true)`（構成のモデルの中）    | 部品の `derive` を名前空間つきで呼ぶ。引数のある `derive` には値を渡す。性質の中にも、`includes` の実引数（`includes w.tick(env.reading(true))`）にも書ける。[例](../../fixtures/composition/timed-wait/watch.ideal)                                             |
-| `specification = "./public.ideal"`         | 構成のモデルに、仕様（`dictionary = "…"`）と翻訳の要件（`localization { required = [ja] fallback = [en, ja] }`）を指定する                                                                                                                                       |
+| `localization { required = [ja] }`         | 構成のモデルに翻訳の要件（`fallback = [en, ja]` も書ける）を指定する。仕様は構成を指さず、仕様の `model` が構成を指す。仕様を使うコマンドには `--spec` で渡す                                                                                                    |
 
 部品の性質は、接続後の状態で検査される。読み取りのポートの値をほかの部品が書き換えれば、その部品の `invariant` も `violated` になりうる。部品の中から、自分の変数とポート以外の状態は読めず、ポートが `read` なら書けない（`cannot write`）。エラーの位置は部品のファイルの行を指す。
 

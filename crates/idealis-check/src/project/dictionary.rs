@@ -1,5 +1,5 @@
 use super::{byte_offset, position};
-use idealis_model::{CheckedModel, LocatedModel, VocabularyRole};
+use idealis_model::{CheckedModel, VocabularyRole};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use std::{collections::BTreeMap, path::Path};
@@ -18,6 +18,9 @@ struct Term {
     kind: String,
     name: BTreeMap<String, String>,
     definition: BTreeMap<String, String>,
+    /// What the term names in models, as `(path, name)` (#326).
+    #[serde(skip)]
+    model: Vec<(String, String)>,
 }
 
 pub(super) struct Dictionary {
@@ -51,6 +54,7 @@ impl Dictionary {
                         kind: term.role.as_str().into(),
                         name: term.name,
                         definition: term.description,
+                        model: term.model,
                     })
                     .collect(),
             }
@@ -79,6 +83,11 @@ impl Dictionary {
                         kind: term.flow.map_or(term.kind, |flow| flow.role),
                         name: term.name,
                         definition: term.definition,
+                        model: term
+                            .model
+                            .into_iter()
+                            .map(|reference| (reference.path, reference.name))
+                            .collect(),
                     })
                     .collect(),
             },
@@ -139,50 +148,37 @@ impl Dictionary {
         }
     }
 
-    pub(super) fn check(
-        dictionary: Option<&Self>,
-        located: &LocatedModel<CheckedModel>,
-        position: impl Fn(usize) -> String,
-    ) -> Result<(), String> {
-        for (target, id) in &located.model.term_bindings {
-            let location = || position(located.term_locations[target]);
-            let dictionary = dictionary.ok_or_else(|| {
-                format!("{}: term {id} requires a project dictionary", location())
-            })?;
-            let term = dictionary
-                .terms
-                .get(id)
-                .ok_or_else(|| format!("{}: unknown dictionary term {id}", location()))?;
-            let kind = located
-                .model
-                .term_target_kind(target)
-                .expect("checked term target");
-            let expected = &term.kind;
-            if expected != kind {
-                return Err(format!(
-                    "{}: term {id} expects {expected}, but {target} is {kind}",
-                    location()
-                ));
+    /// Each term with the names it denotes in `model`, from its
+    /// `model = [{ path, name }]` references; `targets` gives the linked
+    /// names a reference denotes. A target must exist and be of the term's
+    /// kind.
+    pub(super) fn report(
+        &self,
+        model: &CheckedModel,
+        targets: impl Fn(&str, &str) -> Vec<String>,
+    ) -> Result<Value, String> {
+        let mut terms = Vec::new();
+        for term in self.terms.values() {
+            let mut names = Vec::new();
+            for (path, name) in &term.model {
+                for target in targets(path, name) {
+                    let id = &term.id;
+                    let kind = model
+                        .term_target_kind(&target)
+                        .ok_or_else(|| format!("term {id}: {path} declares no {name}"))?;
+                    let expected = &term.kind;
+                    if expected != kind {
+                        return Err(format!(
+                            "term {id} expects {expected}, but {target} is {kind}"
+                        ));
+                    }
+                    names.push(target);
+                }
             }
+            let mut entry = json!(term);
+            entry["targets"] = json!(names);
+            terms.push(entry);
         }
-        Ok(())
-    }
-
-    pub(super) fn report(&self, model: &CheckedModel) -> Value {
-        let mut targets: BTreeMap<&str, Vec<&str>> = BTreeMap::new();
-        for (target, id) in &model.term_bindings {
-            targets.entry(id).or_default().push(target);
-        }
-        let terms: Vec<_> = self
-            .terms
-            .values()
-            .map(|term| {
-                let mut entry = json!(term);
-                entry["targets"] =
-                    json!(targets.get(term.id.as_str()).map_or(&[][..], Vec::as_slice));
-                entry
-            })
-            .collect();
-        json!({"id": self.id, "terms": terms})
+        Ok(json!({"id": self.id, "terms": terms}))
     }
 }

@@ -54,7 +54,7 @@ fn main() {
             let model = models
                 .entry(claim.model.clone())
                 .or_insert_with(|| {
-                    idealis_check::project::load_spec_model(&claim.model)
+                    idealis_check::project::load_spec_model(&claim.model, None)
                         .expect("model")
                         .model
                 })
@@ -104,7 +104,7 @@ fn timing(args: &[String]) {
             let Some(claim) = rule.claims.first() else {
                 continue;
             };
-            let model = idealis_check::project::load_spec_model(&claim.model)
+            let model = idealis_check::project::load_spec_model(&claim.model, None)
                 .expect("model")
                 .model;
             let mut rule = rule.clone();

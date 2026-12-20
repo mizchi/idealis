@@ -25,21 +25,25 @@ flowchart LR
 
 ## 辞書を参照して形式化する
 
-先に `dictionary.spec.ideal` に「有効な会員」と「貸出側が有効と把握している会員」を別々に登録します。両プロジェクトはマニフェストの `dictionary` で同じ辞書ソースを読みます。モデルでは用語 ID を状態に結び付けます。
+先に `dictionary.spec.ideal` に「有効な会員」と「貸出側が有効と把握している会員」を別々に登録します。用語の `model` に、その用語が指すモデルの宣言を書きます。モデルは辞書を参照しません。
 
 ```ideal
-var activeMembers: set Member
-term "active-member" for activeMembers
+term "active-member" {
+  kind = state
+  model = [{ path: "examples/model-patterns/library-membership/system.ideal", name: "activeMembers" }]
+  …
+}
 ```
 
-通知版では `known-active-member` を `knownActiveMembers` に結び付けます。Pkl の業務ルールは同じ辞書から生成した `dictionary.spec.json` を読みます。辞書を変更したら `just spec-write` で再生成します。辞書の ID や状態名が解決できない場合と、状態として登録した用語を操作に割り当てた場合は、モデルを読み込む時点でエラーになります。
+`known-active-member` は通知版だけにある `knownActiveMembers` を指します。Pkl の業務ルールは同じ辞書から生成した `dictionary.spec.json` を読みます。辞書を変更したら `just spec-write` で再生成します。辞書を渡したとき、用語が指す宣言がない場合と、状態として登録した用語が操作を指す場合はエラーになります。
 
 ```sh
 crates/idealis-check/target/debug/idealis-check generate \
-  examples/model-patterns/library-membership/notification.project.ideal dictionary
+  examples/model-patterns/library-membership/notification.project.ideal dictionary \
+  --spec examples/model-patterns/library-membership/dictionary.spec.ideal
 ```
 
-この出力で「貸出履歴」は `library_everBorrowed` を指します。結び付けは接続後の名前で表示されるので、部品の `everBorrowed` がどの状態になったかも分かります。
+この出力で「貸出履歴」は `library_everBorrowed` を指します。直接版では `knownActiveMembers` を持たないので、`known-active-member` の `targets` は空です。結び付けは接続後の名前で表示されるので、部品の `everBorrowed` がどの状態になったかも分かります。
 
 ## 接続を変える
 

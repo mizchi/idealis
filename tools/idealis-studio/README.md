@@ -6,7 +6,7 @@ just studio
 
 Open http://127.0.0.1:4317. The default workspace is the [Worker microblog](../../examples/model-patterns/worker-microblog/).
 To open another workspace, pass an `.ideal` model or composition path and optionally a `.spec.ideal` or spec JSON path.
-Paths in spec claims are relative to the repository root. Studio reads the project's `specification` entry when available, then looks for a sibling `<name>.spec.ideal` (so `model.project.ideal` pairs with `model.spec.ideal`) or `spec.json`. An explicit third argument selects the specification to display.
+Paths in spec claims are relative to the repository root. Studio looks for a sibling `<name>.spec.ideal` (so `model.project.ideal` pairs with `model.spec.ideal`) or `spec.json`. An explicit third argument selects the specification to display.
 
 ```sh
 just studio examples/model-patterns/autosave/autosave.ideal examples/model-patterns/autosave/spec.json
@@ -20,7 +20,7 @@ IDEALIS_STUDIO_PORT=4318 just studio
 
 ## From design to implementation
 
-Open **設計** to browse domains, bounded contexts, vocabulary, state machines, rules, and implementation references together. A context can use terms from the model's checked dictionary bindings or from the natural-language rules assigned to that context.
+Open **設計** to browse domains, bounded contexts, vocabulary, state machines, rules, and implementation references together. A context can use terms that the specification binds to model declarations with `model = [{ path, name }]`, or terms from the natural-language rules assigned to that context.
 
 Use the [domain specification guide](../../docs/specification.md) to author
 contexts, terms, rules, and groundings. Open a component to follow its
@@ -47,10 +47,10 @@ Cards show counts for internal, shared, and single-model project states. Select 
 
 Use the language switch to preview descriptions. Select a card to read the
 full text. Saving an edit refreshes the card and the diff preview. Studio
-reports prose width warnings with the file and line. The manifest and source
+reports prose width warnings with the file and line. The composition and source
 syntax are documented under [説明と翻訳を書く](../../docs/specification.md#説明と翻訳を書く).
 The checker exports this metadata alongside the checked model through
-`generate MODEL source-view`.
+`generate MODEL source-view --spec SPEC`. The specification names the model; the model does not name its specification.
 
 The server listens on loopback and reads files from the selected workspace. The preview displays source and declaration changes. For behavioral evidence, run the corresponding model check or the repository's implementation conformance tests.
 

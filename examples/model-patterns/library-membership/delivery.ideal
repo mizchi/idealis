@@ -1,5 +1,4 @@
 var knownActiveMembers: set Member
-term "known-active-member" for knownActiveMembers
 init { knownActiveMembers = Member }
 
 // 未配信の停止は、正本から消えて貸出側に残っている会員で表す。

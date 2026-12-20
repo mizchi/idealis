@@ -3,6 +3,7 @@
 //! idealis-check refinements <model> [--type NAME] [--max-work N]
 //! idealis-check generate <model> rust|typescript|typescript-types|go|moonbit|ir|source-view|schema|states|glossary|glossary-localized|dictionary|pbt-cases|pbt-typescript|pbt-go|pbt-data-cases|pbt-data-typescript|branch-map
 //! idealis-check generate <project> rust|typescript|typescript-types|go|moonbit|schema --public
+//! idealis-check generate <model> source-view|dictionary --spec <FILE.spec.ideal>
 //! idealis-check contracts <model.project.ideal> [--max-states N] [--max-arguments N]
 //! idealis-check dead-code <model> [--instances ACTION] [--max-states N] [--max-arguments N]
 //! idealis-check coverage <model> [--instances] [--branch-map PATH] [--max-states N] [--max-arguments N]
@@ -286,8 +287,12 @@ fn main() {
         } else {
             std::path::Path::new(root)
         };
-        let mut loaded = idealis_spec::load_specification_at(std::path::Path::new(spec), root)
-            .unwrap_or_else(|error| fail(&error));
+        let spec = std::path::Path::new(spec);
+        let mut loaded =
+            idealis_spec::load_specification(spec).unwrap_or_else(|error| fail(&error));
+        // The facade's instances are in the contexts the specification
+        // assigns them (#326).
+        let facade = loaded.document["facade"].as_str().map(str::to_owned);
         let unresolved: Vec<_> = loaded
             .models
             .iter()
@@ -296,6 +301,7 @@ fn main() {
                     &root.join(model),
                     model,
                     &mut loaded.index,
+                    (facade.as_deref() == Some(model.as_str())).then_some(spec),
                 )
                 .err()
                 .map(|diagnostic| serde_json::json!({"model": model, "diagnostic": diagnostic}))
@@ -576,11 +582,17 @@ fn main() {
     if let [command, path, target, flags @ ..] = arguments.as_slice()
         && command == "generate"
     {
-        let public = match flags {
-            [] => false,
-            [flag] if flag == "--public" => true,
+        // The specification names the model, so the model's terms and
+        // contexts come from the one given here (#326).
+        let (public, specification) = match flags {
+            [] => (false, None),
+            [flag] if flag == "--public" => (true, None),
+            [flag, file] if flag == "--spec" => (false, Some(std::path::Path::new(file))),
             _ => usage(),
         };
+        if specification.is_some() && !matches!(target.as_str(), "source-view" | "dictionary") {
+            fail("generate takes --spec for source-view and dictionary");
+        }
         if config.is_some()
             && (public || matches!(target.as_str(), "branch-map" | "source-view" | "dictionary"))
         {
@@ -595,13 +607,15 @@ fn main() {
             return;
         }
         if target == "source-view" && !public {
-            let view =
-                idealis_check::project::source_view(path).unwrap_or_else(|error| fail(&error));
+            let view = idealis_check::project::source_view(path, specification)
+                .unwrap_or_else(|error| fail(&error));
             println!("{}", serde_json::to_string_pretty(&view).expect("JSON"));
             return;
         }
         if target == "dictionary" && !public {
-            let report = idealis_check::project::dictionary_report(path)
+            let specification = specification
+                .unwrap_or_else(|| fail("generate dictionary requires --spec FILE.spec.ideal"));
+            let report = idealis_check::project::dictionary_report(path, specification)
                 .unwrap_or_else(|error| fail(&error));
             println!("{}", serde_json::to_string_pretty(&report).expect("JSON"));
             return;
@@ -1359,6 +1373,7 @@ const USAGE: &str = "Usage:
   idealis-check refinements <model> [--type NAME] [--max-work N]
   idealis-check generate <model> <target> [--config NAME]
   idealis-check generate <project> rust|typescript|typescript-types|go|moonbit|schema --public
+  idealis-check generate <model> source-view|dictionary --spec <FILE.spec.ideal>
   idealis-check contracts <model.project.ideal> [--max-states N] [--max-arguments N]
   idealis-check dead-code <model> [--instances ACTION] [--max-states N] [--max-arguments N] [--config NAME]
   idealis-check coverage <model> [--instances] [--branch-map PATH] [--max-states N] [--max-arguments N]

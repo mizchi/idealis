@@ -115,7 +115,7 @@ fn report(
 ) -> Result<(Status, Value), String> {
     let read =
         |path: &str| std::fs::read_to_string(path).map_err(|error| format!("{path}: {error}"));
-    let spec = idealis_spec::read_spec_at(Path::new(spec_path), root)?;
+    let spec = idealis_spec::read_spec(Path::new(spec_path))?;
     let rendered = document.map(read).transpose()?;
     let mut status = Status::Matched;
     let mut rules = Vec::new();
@@ -150,9 +150,16 @@ fn report(
                 integration_count += 1;
                 row["integration"] = json!(true);
             }
-            let model = models.entry(claim.model.as_str()).or_insert_with(|| {
-                project::load_spec_model(&root.join(&claim.model).to_string_lossy())
-            });
+            // Only an integration claim reads the contexts the
+            // specification assigns the facade's instances to (#326).
+            let model = models
+                .entry((claim.model.as_str(), claim.integration))
+                .or_insert_with(|| {
+                    project::load_spec_model(
+                        &root.join(&claim.model).to_string_lossy(),
+                        claim.integration.then_some(Path::new(spec_path)),
+                    )
+                });
             let result = model.as_ref().map_err(Clone::clone).and_then(|model| {
                 if claim.integration {
                     if model.integration_contexts.len() < 2 {
@@ -213,7 +220,7 @@ fn report(
             let model = rule
                 .claims
                 .first()
-                .and_then(|claim| models.get(claim.model.as_str()))
+                .and_then(|claim| models.get(&(claim.model.as_str(), claim.integration)))
                 .and_then(|model| model.as_ref().ok());
             if let Some(model) = model {
                 let examples = idealis_spec::evaluate_law_examples(&model.model, rule)

@@ -39,29 +39,13 @@
 
 構成モデルは `.ideal` の `import`・`instance`・`connect` で部品と共有状態へのポート接続を指定する。部品は名前空間ごとに内部状態を持つ。同じ部品を複数回使う場合も、インスタンスごとに状態と接続を分ける。部品の型、ポートのアクセス権、共有状態の所有権を検査し、外部に公開する操作は `export behavior` で示す。[モデルの接続例](../examples/model-patterns/worker-microblog/model.project.ideal)
 
-仕様では `import { #id } from "./source.ideal"` で名前を取り込む。ルールの所属は境界コンテキストで表し、`claim` はその性質を確かめるモデルを参照する。境界間の性質は `integration` に書き、ルートの `facade` が指す構成モデルで検査する。モデル側の `belongs_to` と仕様側の所属が食い違えば、宣言位置を報告する。[仕様と検査の実例](../examples/model-patterns/worker-microblog/public.spec.ideal) · [仕様の書式](specification.md)
+仕様は `.spec.ideal` に書き、`import { #id } from "./source.spec.ideal"` で名前を取り込む。ルールの所属は境界コンテキストで表し、`claim` はその性質を確かめるモデルを参照する。境界間の性質は `integration` に書き、ルートの `facade` が指す構成モデルで検査する。仕様がモデルを参照し、モデルは仕様を参照しない。構成要素の所属は仕様のコンテキストの `models` だけで決まる。[仕様と検査の実例](../examples/model-patterns/worker-microblog/public.spec.ideal) · [仕様の書式](specification.md)
 
 貸出部品を会員管理へ直接つなぐと `BorrowRequiresActive` が成立する。通知経由の接続では、会員を停止した直後に通知が届く前に貸し出す2手の反例が出る。同じ性質を接続ごとに調べることで、部品をまたぐ前提を確認できる。[貸出と会員管理の照合](../examples/model-patterns/library-membership/README.md#同じ業務ルールを二つの接続で検査する)
 
-## 業務ルールと検査式を並べる
+## 仕様からモデルへの一方向の参照
 
-同じモデルに属する業務ルールと検査式は、モデルの `.ideal` に並べて書ける（0164）。`rule` の中に `invariant` などの性質を直接書き、業務文は `text`、用語は `terms`、境界コンテキストは `context` に置く。中の性質はモデルの検査としてそのまま動き、規則の側からはそのモデルへの `claim` として扱う。複数モデルで共有する規則は仕様の `claim`、境界をまたぐ規則は `integration` で検査対象を指定する。
-
-```ideal
-rule #microblog.ack-after-write {
-  text = {
-    en: "Every acknowledged post has been applied to the timeline.",
-    ja: "ACK 済みの投稿はすべてタイムラインに反映済みである。",
-  }
-  terms = [#ack, #applied]
-
-  invariant #AckAfterWrite {
-    acked in applied
-  }
-}
-```
-
-確定の条件は、仕様に `claim` で書いた同じ規則と `spec-check`・`traceability` の出力（判定・期待判定・反例）と終了コードが一致すること、`spec-index` で規則から検査と用語へ、検査から規則へ引けることで、どちらも試験で固定した。 [試験](../crates/idealis-check/tests/model_rules.rs) · [仕様の書式](specification.md#自然言語の規則を検査に結ぶ)
+モデルの文法は状態・操作・性質だけを持ち、業務ルール・用語の対応・境界コンテキストへの所属は `.spec.ideal` の仕様に書く（#326）。以前はモデルの中に `rule`・`term … for`・`belongs_to` を書け、構成は `specification = "…"` で仕様を指していた。参照が両方向にあると、どちらを直せばよいかがファイルを見ても決まらず、食い違いの診断を別に持つ必要があった。いまはこれらをモデルと構成に書くと構文エラーになり、仕様での書き方を示す。用語とモデル宣言の対応は用語の `model = [{ path, name }]` に書き、仕様を使うコマンド（`spec-check`、`spec-index`、`generate MODEL source-view --spec FILE`）が仕様の側から解決する。 [構文の試験](../crates/idealis-syntax/tests/rules.rs) · [仕様の書式](specification.md#用語と境界を宣言する)
 
 ## 再利用できる実装
 

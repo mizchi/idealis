@@ -17,14 +17,6 @@ model #WorkerMicroblog {
   var #applied: set Post
   var #replayed: set Post
 
-  term #delivery for #inFlight
-  term #timeline for #entries
-  term #follow for #follows
-  term #post-authors for #authors
-  term #delivery-offer for #offered
-  term #queue-admission for #accepted
-  term #timeline-applied for #applied
-  term #ack-request for #ackRequests
 
   invariant #AckAfterWrite { acked in applied }
   invariant #IndexedPostsAreCommitted { User.entries in keys(authors) }

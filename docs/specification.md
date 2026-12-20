@@ -4,23 +4,20 @@
 
 ## 用語と境界を宣言する
 
-`model.project.ideal` の `specification` にルートの仕様ファイルを指定します。仕様の先頭にある `model` は、そのファイルに書いた `claim` と `grounding` の既定の参照先です。仕様に書くモデルや実装のパスはリポジトリのルートからの相対パスです。
+仕様は `.spec.ideal` のファイルに書き、仕様の側からモデルを参照します。モデルと構成は仕様を参照しません。仕様を使うコマンドには仕様ファイルを渡します（`spec-check FILE.spec.ideal`、`generate MODEL source-view --spec FILE.spec.ideal`）。仕様の先頭にある `model` は、そのファイルに書いた `claim` と `grounding` の既定の参照先です。仕様に書くモデルや実装のパスはリポジトリのルートからの相対パスです。
 
-`domain` の中に `context` を置き、`models` で構成モデルの名前空間を割り当てます。コンテキストの中には `term`、`rule`、`grounding` を書けます。モデル側の `belongs_to` は期待する所属を、`term #id for NAME` は用語とモデル宣言の対応を表します。仕様側で所属を移動または削除すると、モデル側の宣言行に診断が出ます。 [境界の定義](../examples/model-patterns/worker-microblog/delivery.spec.ideal) · [所属を宣言するモデル](../examples/model-patterns/worker-microblog/consumer.ideal)
-
-プロジェクトで直接境界を指定する場合は `domains[].contexts` に割り当てます。`domains[].models` は同名の境界コンテキスト一つとして読まれます。
+`domain` の中に `context` を置き、`models` で構成モデルの名前空間を割り当てます。コンテキストの中には `term`、`rule`、`grounding` を書けます。構成要素の所属は、仕様の `models` だけで決まります。用語とモデル宣言の対応は、用語の `model = [{ path: "…", name: "…" }]` に書きます。`generate MODEL dictionary --spec FILE` は、その宣言が構成の中に存在し、用語の `kind` と同じ種類であることを確かめます。 [境界の定義](../examples/model-patterns/worker-microblog/delivery.spec.ideal)
 
 ## 名前で取り込む
 
 宣言や仕様からの参照は `#` 付きで書けます。たとえば `var #inFlight: set Delivery`、
-`term #delivery for #inFlight`、`claim #AckAfterWrite holds` のように、モデルと仕様で
-同じ名前を使います。コンテキストの `models = [#consumer]` や、実装への
+`claim #AckAfterWrite holds` のように、モデルと仕様で同じ名前を使います。コンテキストの `models = [#consumer]` や、実装への
 `symbol: #queue` にも使えます。式で `#inFlight` と書くと集合の要素数になります。
 
 各ファイルに `specification` を一つ置き、先頭の `import` で使う名前を指定します。import のパスは、その import を書いたファイルからの相対パスです。
 
 ```ideal
-import { context #delivery-confirmation, term #delivery, term #timeline } from "./delivery.ideal"
+import { context #delivery-confirmation, term #delivery, term #timeline } from "./delivery.spec.ideal"
 ```
 
 参照できるのはそのファイルの宣言と、明示的に取り込んだ名前です。結合結果には選んだ宣言と必要な依存先が含まれます。依存先の名前を別のファイルから直接使う場合は、そのファイルでも import します。同じ ID が複数の種別にあるときは、`term #delivery` や `domain #delivery` のように種別を指定します。重複、未解決の名前、import の循環はエラーです。
@@ -29,18 +26,7 @@ import { context #delivery-confirmation, term #delivery, term #timeline } from "
 
 `rule #id` の `terms` に用語 ID を、`claim` に検査名と期待判定を書きます。対象モデルを変える場合は、検査名の前にモデルのパスを書きます。節ごとに対応を見直す規則では `clause #id` を使います。検査式との対応を確認した版は `reviewed` に記録できます。 [節レビュー](../crates/idealis-spec/README.md#clause-reviews)
 
-規則をモデルの性質の隣に書くこともできます。モデルの中の `rule #id { … }` に `context`・`text`・`terms` と、`invariant`・`reachable`・`transition`・時相の性質を直接書きます。中の性質は、そのモデルを対象にした `claim` として扱われ、期待判定は性質の `expect`（省略時は種類ごとの既定）です。仕様が `model`・`facade`・`claim` で参照する `.ideal`・`.model` のモデルから読み込むので、`spec-check`・`traceability`・`spec-index` は仕様に書いた `claim` と同じ判定・反例・参照を返します。同じ規則 ID を仕様とモデルの両方に書くと重複エラーです。`.project.ideal` の断片に書いた規則は読みません。 [検査の試験](../crates/idealis-check/tests/model_rules.rs)
-
-```ideal
-rule #microblog.ack-after-write {
-  context = #consumer
-  text = { en: "Every acknowledged post has been applied.", ja: "ACK 済みの投稿は反映済みである。" }
-  terms = [#ack, #applied]
-
-  invariant #AckAfterWrite { acked in applied }
-  reachable #AllAcked { acked = Post }
-}
-```
+規則は仕様にだけ書きます。モデルの中の `rule`、`term … for`、`belongs_to` は構文エラーになり、仕様での書き方を示します。 [構文の試験](../crates/idealis-syntax/tests/rules.rs)
 
 境界をまたぐ性質は、ルートの `facade` が指す構成モデルを `integration` で検査します。公開操作は部品の `export behavior` で示します。結合検査には、異なる境界の読み取りポートと書き込みポートが参照する共有状態が必要です。microblog では、再配信で行が増えないことを `holds`、再配信後に ACK できることを `reachable` で確認しています。 [公開側の規則](../examples/model-patterns/worker-microblog/public.spec.ideal) · [構成プロジェクト](../examples/model-patterns/worker-microblog/model.project.ideal)
 

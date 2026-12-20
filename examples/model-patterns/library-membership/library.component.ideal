@@ -4,7 +4,6 @@ export model Library {
 
   var borrower: Copy -> lone Member
   var everBorrowed: set Copy
-  term "loan-record" for everBorrowed
   init { no borrower, no everBorrowed }
 
   export behavior borrow(c: Copy, m: Member) {

@@ -2,12 +2,17 @@ use serde_json::{Value, json};
 use std::{fs, process::Command};
 
 fn source_view(manifest: &std::path::Path) -> std::process::Output {
-    Command::new(env!("CARGO_BIN_EXE_idealis-check"))
-        .arg("generate")
-        .arg(manifest)
-        .arg("source-view")
-        .output()
-        .unwrap()
+    specified_view(manifest, &[])
+}
+
+/// The view with the specification that names the model (#326).
+fn specified_view(manifest: &std::path::Path, spec: &[&std::path::Path]) -> std::process::Output {
+    let mut command = Command::new(env!("CARGO_BIN_EXE_idealis-check"));
+    command.arg("generate").arg(manifest).arg("source-view");
+    for spec in spec {
+        command.arg("--spec").arg(spec);
+    }
+    command.output().unwrap()
 }
 
 #[test]
@@ -44,12 +49,12 @@ specification "loan" {
         fs::write(
             &manifest,
             format!(
-                "import \"./model.ideal\"\nspecification = \"main.spec.ideal\"\n\
+                "import \"./model.ideal\"\n\
                  localization {{\n  required = [{required}]\n  fallback = [\"pt-BR\", ja]\n}}\n"
             ),
         )
         .unwrap();
-        source_view(&manifest)
+        specified_view(&manifest, &[&dir.join("main.spec.ideal")])
     };
     let draft = project("");
     assert!(
@@ -110,11 +115,11 @@ specification "loan" {
         fs::write(
             &manifest,
             "import \"./model.ideal\"\nimport { Worker } from \"./component.ideal\"\n\
-             instance worker = Worker\nspecification = \"main.spec.ideal\"\n\
+             instance worker = Worker\n\
              localization {\n  required = [\"pt-BR\"]\n}\n",
         )
         .unwrap();
-        source_view(&manifest)
+        specified_view(&manifest, &[&dir.join("main.spec.ideal")])
     };
     let localized = manifest_with_names(r#"{ "pt-BR": "Empréstimo" }"#);
     assert!(

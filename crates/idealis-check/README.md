@@ -11,18 +11,22 @@ can be replayed against the Rust and TypeScript drivers using
 
 ### Bind model declarations to a domain dictionary
 
-A composition may declare `dictionary = "dictionary.spec.ideal"`, relative to
-the composition. The `.spec.ideal` file uses a `vocabulary` block with named `term` entries.
-The JSON dictionary format is also accepted, with an `id` and a `terms` array.
-Each JSON term has an `id`, a `kind`, and `name` and `definition` maps keyed by language. Use
-`term "active-member" for activeMembers` in a source fragment to bind a term to
-a declaration. Supported kinds are `entity` (an atom sort or enum), `state`,
-`relation` (fixed), `action`, and `check`.
+The specification names the model; the model and its composition never name
+the specification (#326). A term binds itself to a declaration with
+`model = [{ path: "examples/.../system.ideal", name: "activeMembers" }]` in a
+`vocabulary` or `specification` written in a `.spec.ideal` file. The path is
+relative to the working directory, as for claims. A JSON dictionary, with an
+`id` and a `terms` array whose entries have an `id`, a `kind`, and `name` and
+`definition` maps keyed by language, is also read, without bindings.
+Supported kinds are `entity` (an atom sort or enum), `state`, `relation`
+(fixed), `action`, and `check`.
 
-`idealis-check generate PROJECT dictionary` emits the vocabulary and its linked
-targets. Unknown IDs and targets, kind mismatches, and duplicate dictionary
-IDs fail when loading the project. JSON IR preserves the declaration-to-ID
-bindings. The dictionary text is read from the project's file.
+`idealis-check generate MODEL dictionary --spec FILE.spec.ideal` emits the
+terms with the linked names they bind in that model: a binding to a component
+file names the declaration in every instance of it. A binding to a name the
+model lacks, or to a declaration of another kind, fails. `generate MODEL
+source-view --spec FILE` adds the dictionary, the domains and the instances'
+contexts to the view.
 [Library and membership example](../../examples/model-patterns/library-membership/README.md)
 
 One entry point for the questions of an [rmodel](../idealis-model) model: its

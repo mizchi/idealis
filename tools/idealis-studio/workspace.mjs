@@ -97,16 +97,10 @@ async function collect(
     return files[name];
   };
   const components = [];
-  let projectSpec;
   const entry = await read(model, "model");
   if (model.endsWith(".ideal") && entry !== null) {
     try {
-      const {
-        files: members,
-        dictionary,
-        specification,
-        instances,
-      } = await outline(model);
+      const { files: members, instances } = await outline(model);
       const directory = dirname(model);
       const instanceFiles = new Set(
         instances.map(({ file }) => inside(root, file)),
@@ -116,11 +110,6 @@ async function collect(
         await read(file, "model");
         if (file === inside(root, model) || instanceFiles.has(file)) continue;
         components.push({ file, name: relative(directory, file), ports: [] });
-      }
-      if (dictionary) await read(inside(root, dictionary), "model");
-      if (specification) {
-        projectSpec = inside(root, specification);
-        spec ??= projectSpec;
       }
       for (const { file, namespace, ports } of instances) {
         components.push({
@@ -171,7 +160,6 @@ async function collect(
   let compiled;
   let specWarnings = [];
   try {
-    if (projectSpec) await readSpecTree(projectSpec);
     if (spec) {
       await readSpecTree(spec);
       if (Object.hasOwn(specSources, spec)) {
@@ -320,7 +308,14 @@ async function analyze(snapshot, model, checker) {
         await materialize(path, snapshot.files);
         const { stdout } = await invoke(
           checker,
-          ["generate", model, "source-view"],
+          // The specification names the model; the model's terms and
+          // contexts come from it (#326).
+          [
+            "generate",
+            model,
+            "source-view",
+            ...(snapshot.spec ? ["--spec", snapshot.spec] : []),
+          ],
           path,
         );
         return JSON.parse(stdout);

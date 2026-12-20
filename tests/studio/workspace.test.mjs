@@ -190,10 +190,13 @@ test("Studio previews domain membership changes and reports invalid assignments"
     "models = [#queue]",
   );
   await writeFile(deliveryPath, withoutRelay);
+  // The specification alone assigns a model to a context (#326): a model
+  // it no longer lists has none, and nothing in the model disagrees.
   const unassigned = await workspace.refresh();
+  assert.equal(unassigned.current.contextMemberships.relay, undefined);
   assert.ok(
-    unassigned.current.diagnostics.some(({ message }) =>
-      /membership drift for model relay.*has no assigned context/.test(message),
+    !unassigned.current.diagnostics.some(({ message }) =>
+      /relay/.test(message),
     ),
   );
   const moved = before.replace(
@@ -201,22 +204,6 @@ test("Studio previews domain membership changes and reports invalid assignments"
     "models = [#posts, #relay]",
   );
   await writeFile(path, moved);
-  const drift = await workspace.refresh();
-  assert.ok(
-    drift.current.diagnostics.some(({ message }) =>
-      /relay\.component\.ideal:6:3:.*membership drift.*delivery.*delivery-queue.*publishing/.test(
-        message,
-      ),
-    ),
-  );
-  const relay = join(root, example, "relay.component.ideal");
-  await writeFile(
-    relay,
-    (await readFile(relay, "utf8")).replace(
-      "belongs_to #delivery #delivery-queue",
-      "belongs_to #publishing #publishing",
-    ),
-  );
   const preview = await workspace.refresh();
   assert.equal(preview.current.contextMemberships.relay.domain, "publishing");
   assert.equal(preview.current.contextMemberships.relay.context, "publishing");

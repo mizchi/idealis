@@ -521,8 +521,6 @@ pub struct Model {
     pub entity_definitions: BTreeMap<String, String>,
     /// Translated glossary text keyed by sort name and normalized language tag.
     pub entity_translations: BTreeMap<String, BTreeMap<String, String>>,
-    /// External vocabulary ID keyed by the declaration that gives it a formal meaning.
-    pub term_bindings: BTreeMap<String, String>,
     /// `enum Name = A | B`: named atoms, one each, with no scope (0093).
     pub enums: Vec<(String, Vec<String>)>,
     /// `sig Month = 1..maxMonth`: sorts of integer atoms (#271).
@@ -546,8 +544,6 @@ pub struct Model {
     pub scope: Scope,
     /// Verdicts written with `expect`, by property name (plan 0164).
     pub expectations: BTreeMap<String, Expectation>,
-    /// Business rules written around their properties (plan 0164).
-    pub rules: Vec<specification::ModelRule>,
     /// Check configurations (plan 0166). When there are any, the model's
     /// own `scope` is only a default and the checkers take one config at a
     /// time from `configured`.
@@ -1383,9 +1379,7 @@ struct Locations {
     named: BTreeMap<String, usize>,
     descriptions: BTreeMap<usize, BTreeMap<String, String>>,
     model_offset: usize,
-    context_memberships: BTreeMap<usize, (String, String)>,
     spec_symbols: Vec<specification::Symbol>,
-    terms: BTreeMap<String, usize>,
     facts: Vec<usize>,
     init: Vec<usize>,
     scope: Option<usize>,
@@ -2060,7 +2054,6 @@ impl Parser {
             sigs: Vec::new(),
             entity_definitions: BTreeMap::new(),
             entity_translations: BTreeMap::new(),
-            term_bindings: BTreeMap::new(),
             enums: Vec::new(),
             ranges: Vec::new(),
             sums: Vec::new(),
@@ -2082,7 +2075,6 @@ impl Parser {
                 steps: None,
             },
             expectations: BTreeMap::new(),
-            rules: Vec::new(),
             configs: Vec::new(),
             selection: None,
             unchecked: BTreeSet::new(),
@@ -2091,25 +2083,10 @@ impl Parser {
             written_parameters: BTreeMap::new(),
         };
         let mut scoped = false;
-        let mut open_rule: Option<specification::OpenRule> = None;
         // The first binder of the current declaration: earlier ones were
         // closed at an earlier boundary, so each boundary checks only its own.
         let mut first_binder = 0;
         while !self.peek().is_empty() {
-            if let Some(rule) = open_rule.as_mut() {
-                self.rule_fields(rule)?;
-                if self.take("}") {
-                    let rule = open_rule.take().expect("open rule");
-                    model.rules.push(Self::rule_close(rule)?);
-                    continue;
-                }
-                if !self.property_starts() {
-                    return Err(Error::syntax(specification::rule_misplaced(
-                        rule.id(),
-                        self.peek(),
-                    )));
-                }
-            }
             // The node bound applies to each declaration (issue #106).
             self.nodes = 0;
             self.formulas.clear();
@@ -2131,8 +2108,12 @@ impl Parser {
                 )));
             }
             match self.peek() {
+                // The specification layer refers to models, never the
+                // reverse (#326): these were model-side links into it.
                 "rule" => {
-                    open_rule = Some(self.rule_open()?);
+                    return Err(Error::syntax(
+                        "a rule belongs to the specification: write it with its claims in a .spec.ideal file",
+                    ));
                 }
                 "description" => {
                     self.position += 1;
@@ -2143,22 +2124,14 @@ impl Parser {
                         .insert(self.offsets[start], descriptions);
                 }
                 "belongs_to" => {
-                    self.position += 1;
-                    let domain = self.term_id()?;
-                    let context = self.term_id()?;
-                    self.locations
-                        .context_memberships
-                        .insert(self.offsets[start], (domain, context));
+                    return Err(Error::syntax(
+                        "belongs_to is no longer read: list the instance in `models` of its context in the specification",
+                    ));
                 }
                 "term" => {
-                    self.position += 1;
-                    let id = self.term_id()?;
-                    self.expect("for")?;
-                    let target = self.symbol_name()?;
-                    if model.term_bindings.insert(target.clone(), id).is_some() {
-                        return Err(Error::syntax(format!("more than one term binds {target}")));
-                    }
-                    self.locations.terms.insert(target, self.offsets[start]);
+                    return Err(Error::syntax(
+                        "a term binding belongs to the specification: add `model = [{ path: \"FILE\", name: \"NAME\" }]` to the term in a .spec.ideal file",
+                    ));
                 }
                 "derive" => {
                     self.position += 1;
@@ -2558,7 +2531,7 @@ impl Parser {
                 "scope" => self.locations.scope = Some(offset),
                 // Config names are a namespace of their own (`config atomic`
                 // may pin `rel atomic`).
-                "fairness" | "term" | "description" | "belongs_to" | "rule" | "config" | "not" => {}
+                "fairness" | "description" | "config" | "not" => {}
                 kind => {
                     let mut name = start + 1;
                     if kind == "eventually" && always_at(&self.tokens, name) {
@@ -2568,25 +2541,12 @@ impl Parser {
                         name += 1;
                     }
                     let name = self.tokens[name].clone();
-                    if let Some(rule) = open_rule.as_mut()
-                        && specification::RULE_PROPERTIES.contains(&kind)
-                    {
-                        let expect = model.expected(&name).expect("declared property");
-                        rule.checks.push(specification::RuleCheck {
-                            name: name.clone(),
-                            offset,
-                            expect,
-                        });
-                    }
                     if unchecked {
                         model.unchecked.insert(name.clone());
                     }
                     self.locations.named.insert(name, offset);
                 }
             }
-        }
-        if let Some(rule) = open_rule {
-            return Err(Error::syntax(specification::rule_misplaced(rule.id(), "")));
         }
         Ok(model)
     }
@@ -6853,9 +6813,7 @@ pub(crate) fn parse(
         model,
         declarations: parser.locations.named,
         model_offset: parser.locations.model_offset,
-        term_locations: parser.locations.terms,
         descriptions: parser.locations.descriptions,
-        context_memberships: parser.locations.context_memberships,
         state_reads: state_reads.into_inner(),
         update_branches: parser.locations.update_branches,
         included: expansion.included,
@@ -8006,15 +7964,6 @@ fn check_in(
                     "{name}: expected a nonempty description with printable text for {tag}"
                 )));
             }
-        }
-    }
-    for (target, id) in &model.term_bindings {
-        locations.current.set(locations.terms.get(target).copied());
-        if !valid_term_id(id) {
-            return Err(Error::kind(format!("invalid term ID {id:?}")));
-        }
-        if model.term_target_kind(target).is_none() {
-            return Err(Error::kind(format!("unknown term target {target}")));
         }
     }
     for sig in &model.sigs {

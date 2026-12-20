@@ -11,8 +11,8 @@ use std::fmt;
 pub use structured::{Case, Sequence, ValueDomain, ValueType, Variant};
 pub use syntax::specification::{
     Claim as SpecificationClaim, ExampleBody, ExampleValues as SpecificationExampleValues,
-    LawExample, LawRecord, ModelRule, RuleCheck, Specification, Symbol as SpecificationSymbol,
-    embedded_specification, model_rules, parse_specification, parse_specification_module,
+    LawExample, LawRecord, Specification, Symbol as SpecificationSymbol, parse_specification,
+    parse_specification_module,
 };
 pub use syntax::vocabulary::{
     LocalizedText, Vocabulary, VocabularyRole, VocabularyTerm, parse_vocabulary,
@@ -131,9 +131,6 @@ pub struct LocatedModel<M = Model> {
     pub declarations: std::collections::BTreeMap<String, usize>,
     /// Source descriptions keyed by the character offset of the declaration.
     pub descriptions: std::collections::BTreeMap<usize, std::collections::BTreeMap<String, String>>,
-    /// Expected domain and bounded context, keyed by source offset.
-    pub context_memberships: std::collections::BTreeMap<usize, (String, String)>,
-    pub term_locations: std::collections::BTreeMap<String, usize>,
     /// Mutable state read by each declaration, including expanded derived expressions.
     pub state_reads: std::collections::BTreeMap<usize, std::collections::BTreeSet<String>>,
     /// Source-level update groups and value branches, in source order per action.
@@ -229,9 +226,7 @@ pub fn parse_located_checked(source: &str) -> Result<LocatedModel<CheckedModel>,
         model,
         model_offset,
         declarations,
-        term_locations,
         descriptions,
-        context_memberships,
         state_reads,
         update_branches,
         included,
@@ -243,9 +238,7 @@ pub fn parse_located_checked(source: &str) -> Result<LocatedModel<CheckedModel>,
         model: CheckedModel(model),
         model_offset,
         declarations,
-        term_locations,
         descriptions,
-        context_memberships,
         state_reads,
         update_branches,
         included,

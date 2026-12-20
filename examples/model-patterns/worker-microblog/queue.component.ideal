@@ -6,8 +6,6 @@ export model Queue {
   port write inFlight: Post -> lone Delivery
   port write acked: set Post
 
-  belongs_to #delivery #delivery-queue
-
   description = {
     en: "Manages first delivery, retries, and acknowledgements.",
     ja: "初回配信・再配信・ACK を管理する。",

@@ -64,6 +64,7 @@ specification #transfer.terms {
   model = "unused.project.ideal"
   term #transfer.token {
     kind = state
+    model = [{ path: "flow.ideal", name: "sent" }]
     name = "Token"
     description = "Token being transferred."
   }
@@ -92,20 +93,20 @@ specification #transfer.terms {
     write(
         "flow.project.ideal",
         "import \"./flow.ideal\"\nimport { Sender } from \"./send.ideal\"\n\
-         import { Receiver } from \"./receive.ideal\"\nspecification = \"main.spec.ideal\"\n\
+         import { Receiver } from \"./receive.ideal\"\n\
          instance sender = Sender\ninstance receiver = Receiver\n\
          connect sender.sent <- sent\nconnect receiver.sent <- sent\n\
          connect receiver.delivered <- delivered\n",
     );
     write(
         "flow.ideal",
-        "\n// Model header below the preamble.\nmodel #Flow {\n  enum #Token = #Item\n  var #sent: set #Token\n  var #delivered: set Token\n  init { no sent, no delivered }\n  term #transfer.token for #sent\n  invariant #DeliveryAfterSend { delivered in sent }\n  invariant #OneToken { #sent <= 1 }\n  reachable #DeliveryPossible { some delivered }\n  scope steps = 3\n}\n",
+        "\n// Model header below the preamble.\nmodel #Flow {\n  enum #Token = #Item\n  var #sent: set #Token\n  var #delivered: set Token\n  init { no sent, no delivered }\n  invariant #DeliveryAfterSend { delivered in sent }\n  invariant #OneToken { #sent <= 1 }\n  reachable #DeliveryPossible { some delivered }\n  scope steps = 3\n}\n",
     );
     write(
         "send.ideal",
-        "export model Sender {\n  belongs_to #sending #sending.outbox\n  port write sent: set Token\n  export action #send() { #sent' = Token }\n}\n",
+        "export model Sender {\n  port write sent: set Token\n  export action #send() { #sent' = Token }\n}\n",
     );
-    let receive = "export model Receiver {\n  belongs_to #receiving #receiving.inbox\n  port read sent: set Token\n  port write delivered: set Token\n  export behavior #deliver() { guard { some sent } update { delivered = Token } }\n}\n";
+    let receive = "export model Receiver {\n  port read sent: set Token\n  port write delivered: set Token\n  export behavior #deliver() { guard { some sent } update { delivered = Token } }\n}\n";
     write("receive.ideal", receive);
     let run = |args: &[&str]| {
         Command::new(env!("CARGO_BIN_EXE_idealis-check"))
@@ -158,12 +159,14 @@ specification #transfer.terms {
             .iter()
             .any(|site| site["file"] == "spec/delivery.spec.ideal")
     );
+    // The term names the declaration; the model does not name the term.
     assert!(
-        index["symbols"][0]["references"]
+        index["symbols"][0]["outgoing"]
             .as_array()
             .unwrap()
             .iter()
-            .any(|site| site["file"] == "flow.ideal")
+            .any(|link| link["kind"] == "declaration" && link["id"] == "flow.ideal::sent"),
+        "{index}"
     );
 
     assert_eq!(index["unresolvedModels"], json!([]));
@@ -192,21 +195,23 @@ specification #transfer.terms {
     let property = run(&["spec-index", "main.spec.ideal", "#DeliveryAfterSend"]);
     assert!(property.status.success());
     let property: Value = serde_json::from_slice(&property.stdout).unwrap();
+    // The term's binding indexes flow.ideal too; the rule claims the facade's check.
+    let facade = property["symbols"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|symbol| symbol["id"] == "flow.project.ideal::DeliveryAfterSend")
+        .unwrap_or_else(|| panic!("{property}"));
+    assert!(!facade["definitions"].as_array().unwrap().is_empty());
     assert!(
-        !property["symbols"][0]["definitions"]
-            .as_array()
-            .unwrap()
-            .is_empty()
-    );
-    assert!(
-        property["symbols"][0]["incoming"]
+        facade["incoming"]
             .as_array()
             .unwrap()
             .iter()
             .any(|link| link["kind"] == "rule" && link["id"] == "transfer.after-send")
     );
     assert!(
-        property["symbols"][0]["outgoing"]
+        facade["outgoing"]
             .as_array()
             .unwrap()
             .iter()

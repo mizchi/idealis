@@ -1,3 +1,2 @@
 entity Copy
-term "copy" for Copy
 enum Member = Aki | Ren

@@ -25,8 +25,6 @@ pub struct Ir {
     pub entity_definitions: BTreeMap<String, String>,
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub entity_translations: BTreeMap<String, BTreeMap<String, String>>,
-    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
-    pub term_bindings: BTreeMap<String, String>,
     #[serde(default)]
     pub enums: Vec<Named>,
     /// `sig Month = 1..maxMonth` (#271).
@@ -1168,7 +1166,6 @@ pub fn to_ir(model: &Model) -> Result<Ir, String> {
             .collect(),
         entity_definitions: model.entity_definitions.clone(),
         entity_translations: model.entity_translations.clone(),
-        term_bindings: model.term_bindings.clone(),
         enums: named(&model.enums),
         ranges: model
             .ranges
@@ -1496,7 +1493,6 @@ fn from_ir_checked(ir: &Ir) -> Result<idealis_model::CheckedModel, String> {
             .collect(),
         entity_definitions: ir.entity_definitions.clone(),
         entity_translations: ir.entity_translations.clone(),
-        term_bindings: ir.term_bindings.clone(),
         enums: ir
             .enums
             .iter()
@@ -1683,7 +1679,6 @@ fn from_ir_checked(ir: &Ir) -> Result<idealis_model::CheckedModel, String> {
             steps: ir.scope.steps,
         },
         expectations: Default::default(),
-        rules: Vec::new(),
         configs: Vec::new(),
         selection: None,
         unchecked: unchecked_back(ir)?,

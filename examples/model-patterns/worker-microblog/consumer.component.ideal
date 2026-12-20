@@ -3,8 +3,6 @@ export model Consumer {
   port read applied: set Post
   port write ackRequests: Post -> set Delivery
 
-  belongs_to #delivery #delivery-confirmation
-
   description = {
     en: "Requests an acknowledgement for the attempt after application.",
     ja: "反映を確認し、その配信試行の ACK を要求する。",

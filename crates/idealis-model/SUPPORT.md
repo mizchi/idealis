@@ -8,7 +8,7 @@
 
 - [x] `sig`（scopeでちょうどの大きさ、1〜7）、静的な`rel`と状態の`var`。単項（`set`・`lone`・`one`・`some`）と二項（`A -> m B`）の関係（0091）。
 - [x] `entity` は個体を持つ sort と任意の説明を宣言する。1行の説明、`description = """…"""`、言語タグ付きの説明を扱う。型と意味は `sig` と共通。説明は Rust・TypeScript 型と用語集に反映する。[構文の照合テスト](tests/entity.rs)。
-- [x] `term "id" for 宣言名` は用語 ID を個体型・状態・固定関係・操作・性質に結び付ける。宣言名は型検査し、プロジェクトの辞書との照合は idealis-check が行う。[辞書の CLI テスト](../idealis-check/tests/dictionary.rs)
+- [x] モデルの中の `term … for`・`belongs_to`・`rule` は構文エラーにし、仕様（`.spec.ideal`）での書き方を示す。用語と宣言の対応は仕様の用語の `model = [{ path, name }]` に書く（#326）。[構文の試験](../idealis-syntax/tests/rules.rs) · [辞書の CLI テスト](../idealis-check/tests/dictionary.rs)
 - [x] `data Amount = Nat` は名前付きの値を定義し、`Amount(1)` と `.value` を使う。フィールド付きの `data` も既存のレコード表現に落とす。[支払申請のモデル](../../examples/model-patterns/payment-data/payment.ideal)
 - [x] `data ... where` は、値自身の数値フィールドと整数リテラル、または二つの数値フィールドの比較を連言で指定する。参照評価器と Rust・TypeScript・Go・MoonBit の生成デコーダーで適用する。`scope` は有限探索の設定。TLA+ では絞り込んだ値域を使い、保存時の述語違反と整数スコープ逸脱を区別する。Alloy への変換は対象外。JSON Schema は構造を記述し、フィールド間の比較はデコーダーが検査する。[回帰試験](../idealis-check/tests/data_types.rs)
 - [x] sig の名前付きの個体（`entity Handler { H1, H2 }`）は sig の先頭の個体で、個体の名前はその名前。TLA+ では `{"H1"}`、Alloy では `one sig e_H1, e_H2 extends s_Handler` に写す。SAT の対称性の削減は名前付きの個体を入れ替えない。生成コード（Schema・TypeScript・Rust・Go・MoonBit）は名前付きの個体を持つ sig の個体を名前の表で符号化し、名前のない個体は使われていない `{sig}{n}` にする（#276）。[回帰試験](../idealis-check/tests/named_members.rs)

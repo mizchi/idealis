@@ -251,20 +251,16 @@ fn a_witness_of_unless_is_a_path_and_of_until_a_lasso() {
 }
 
 #[test]
-fn a_rule_holds_unless_after_deadlock_unless() {
-    // In a rule, `unless {` continues the deadlock property and `unless U`
-    // starts the next one.
+fn an_unless_property_follows_deadlock_unless() {
+    // `unless {` continues the deadlock property and `unless U` starts the
+    // next one.
     let model = idealis_model::parse(
         "model M {
   var x: one Bool
   init { x = false }
   behavior flip() { update { x = if { x } then false else true } }
-  rule #r {
-    text = \"x does not stop.\"
-    terms = [#x]
-    deadlock D unless { x }
-    unless U expect violated { not x } { x } { x }
-  }
+  deadlock D unless { x }
+  unless U expect violated { not x } { x } { x }
 }\n",
     )
     .unwrap();

@@ -210,18 +210,14 @@ fn a_config_cannot_expect_an_unchecked_property_it_does_not_select() {
 }
 
 #[test]
-fn an_unchecked_property_may_sit_in_a_rule_and_after_an_enum() {
+fn an_unchecked_property_may_sit_after_an_enum() {
     let source = "model R {
   enum Mode = Up | Down
   unchecked invariant AfterEnum { 1 = 1 }
   var n: one Nat
   init { n = 0 }
   behavior up() { guard { n < 1 } update { n = n + 1 } }
-  rule #counter.bounded {
-    text = \"n stays small\"
-    terms = [#n]
-    unchecked invariant InRule { n <= 1 }
-  }
+  unchecked invariant InRule { n <= 1 }
   scope Int = 0..1
 }\n";
     let model = parse(source);
@@ -235,7 +231,6 @@ fn an_unchecked_property_may_sit_in_a_rule_and_after_an_enum() {
             .1,
         ["Up", "Down"]
     );
-    assert_eq!(model.rules[0].checks[0].name, "InRule");
 }
 
 #[test]

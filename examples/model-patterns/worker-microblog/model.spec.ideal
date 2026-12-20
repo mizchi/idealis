@@ -37,6 +37,7 @@ specification #worker-microblog {
   }
 
   term #follow {
+    model = [{ path: "examples/model-patterns/worker-microblog/system.ideal", name: "follows" }]
     kind = state
     group = "タイムライン"
     name = { en: "follow relationship", ja: "フォロー関係" }
@@ -47,6 +48,7 @@ specification #worker-microblog {
   }
 
   term #post-authors {
+    model = [{ path: "examples/model-patterns/worker-microblog/system.ideal", name: "authors" }]
     kind = state
     group = "投稿と配信"
     name = { en: "Post authorship", ja: "投稿者の記録" }
@@ -57,6 +59,7 @@ specification #worker-microblog {
   }
 
   term #delivery-offer {
+    model = [{ path: "examples/model-patterns/worker-microblog/system.ideal", name: "offered" }]
     kind = state
     group = "投稿と配信"
     name = { en: "Delivery offer", ja: "配信依頼" }
@@ -67,6 +70,7 @@ specification #worker-microblog {
   }
 
   term #queue-admission {
+    model = [{ path: "examples/model-patterns/worker-microblog/system.ideal", name: "accepted" }]
     kind = state
     group = "投稿と配信"
     name = { en: "Admitted posts", ja: "受付済み" }
@@ -77,6 +81,7 @@ specification #worker-microblog {
   }
 
   term #timeline-applied {
+    model = [{ path: "examples/model-patterns/worker-microblog/system.ideal", name: "applied" }]
     kind = state
     group = "投稿と配信"
     name = { en: "Applied posts", ja: "反映済み" }
@@ -87,6 +92,7 @@ specification #worker-microblog {
   }
 
   term #ack-request {
+    model = [{ path: "examples/model-patterns/worker-microblog/system.ideal", name: "ackRequests" }]
     kind = state
     group = "投稿と配信"
     name = { en: "ACK requests", ja: "ACK 要求" }

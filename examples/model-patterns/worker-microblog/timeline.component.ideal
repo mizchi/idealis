@@ -6,8 +6,6 @@ export model Timeline {
   port write applied: set Post
   port write replayed: set Post
 
-  belongs_to #timeline #timeline
-
   description = {
     en:
       #|Creates timeline rows on first delivery.

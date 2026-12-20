@@ -11,7 +11,8 @@
 - [x] `vocabulary` から入出力と比較先を含む仕様 JSON を生成する。用語 ID と種類を検査し、成果物の生成側・利用側を逆引きできる。[TLA+ の処理系辞書](../../spec/toolchain.spec.ideal) · [回帰試験](tests/vocabulary.rs)
 - [x] D1〜D4: idの一意性、参照の解決（モデルは宣言、コードは識別子として現れること）、参照するモデルの語彙が閉じていること、checkがすべてclaimされること、期待がcheckの種類と合うこと（0092）、期待がモデルの `expect`（既定を含む）と同じこと（0164）。
 - [x] D5: claimの期待を、ralloyのSATとrtlcの判定と照らす（`just spec-check`）。D6: Pklの評価結果・Markdown・jev-lintのmanifestが古くないこと（0092）。
-- [x] 仕様が `model`・`facade`・`claim` で参照する `.ideal` のモデルに書いた `rule` を読み込み、中の性質をそのモデルへの claim として検査・索引する。仕様の claim と同じ判定・反例・参照を返し、同じ規則 ID は重複エラーにする。[試験](../idealis-check/tests/model_rules.rs)
+- [x] 規則は仕様にだけ書く。モデルに書いた `rule` は構文エラーで、仕様が参照するモデルからは規則を読まない（#326）。[構文の試験](../idealis-syntax/tests/rules.rs)
+- [x] `spec-index` と結合検査（`integration`）は、`facade` の構成のインスタンスを仕様のコンテキストの `models` で割り当てる。モデル側の所属の宣言（`belongs_to`）は読まない。[試験](../idealis-check/tests/spec_workspace.rs)
 - [x] `transition` の名前と期待値を claim として検査する。発送仕様の `ShippedStays` は rmodel の参照評価器に照合する（0118）。
 - [x] `ClauseRule` は節ごとに名前付きの claim を持てる。参照評価器による現在の判定と、対応レビューの版を `just clause-report` で照合する（0120）。
 - [x] 採用判断には、現行候補と同じ版の節レビュー・意味比較・ゴール改善が必要。二つの候補版のモデルと実装テストを照合する（0122）。

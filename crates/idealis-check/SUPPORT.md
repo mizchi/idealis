@@ -5,14 +5,14 @@
 ## 対応済み
 
 - [x] `mutate` はモデルの操作と初期状態を1か所ずつ変えた変異体（ガードの削除・否定・比較の反転、更新の削除、操作の削除、初期条件の削除・比較の反転）を作り、モデル自身の性質で判定する。性質の `expect`（なければ種類の既定）と違う確定の答えが出れば `killed`、すべて期待どおりなら `survived`、確定の答えがなければ `unknown`、型検査を通らなければ `invalid`。得点は killed /（killed + survived）。モデル自身が性質を満たさなければ変異体を流さず `baseline-failed`（終了コード 2）、`--min-score` を下回れば終了コード 1。性質は変えない。比較の反転、変異体が元と異なること・性質以外を変えないこと・id の一意性・個数、判定と得点の性質を Lean で証明した（Rust からの転記に対する証明で、例題モデルでの対応は回帰試験で確かめる）。[回帰試験](tests/mutate.rs) · [Lean の証明](../../formal/mutate/Mutate.lean)
-- [x] `spec-compile` は `.ideal` の仕様を既存 JSON に変換する。合成プロジェクトの `specification` が辞書と境界を読み、`traceability` と `impact` は仕様ソースを直接読める。[microblog の仕様](../../examples/model-patterns/worker-microblog/model.spec.ideal)
+- [x] `spec-compile` は `.ideal` の仕様を既存 JSON に変換する。仕様がモデルを参照し、構成は仕様を参照しない（#326）。`traceability` と `impact` は仕様ソースを直接読める。[microblog の仕様](../../examples/model-patterns/worker-microblog/model.spec.ideal)
 - [x] `localization.required` で名前・定義・規則の本文と、記述されたモデルの説明に必要な翻訳を検査する。`localization.fallback` は Studio に表示順を渡す。[検査の例](tests/localization.rs)
 
 - [x] `--checker rprob` と `--checker all` で有限の安全性・到達性・時相を検査する。対応外の理由は `capabilities` と共有し、時相の違反では再生済みの循環を返す。[登録と CLI の試験](tests/capabilities.rs)
 
 - [x] IR の `sig_members`（sig ごとの名前付きの個体の並び）を読み書きし、往復しても IR と判定は変わらない。名前付きの個体を持つ sig を取り込んだ部品と根のモデルの構成を4つの検査器で検査する。witness と `validate` は個体を名前で出し入れする。`export model` の中の型は `export sig` を案内するエラー（#276）。[回帰試験](tests/named_members.rs)
 - [x] 問い: モデルの`invariant`・`reachable`と、組み込みの`Declarations`（0101）。
-- [x] `.ideal` の構成（`import`、`export model`、`port read|write`、`instance`、`connect`、`guarantee`・`assume`・`exercise`、`specification`・`dictionary`・`localization`）を結合と検査に写す。エラーは部品のファイルの位置を指す。`specification`・`dictionary` は構成のファイルからの相対パスで、別のディレクトリから実行しても同じ（0164）。[構成の試験](tests/composition.rs)
+- [x] `.ideal` の構成（`import`、`export model`、`port read|write`、`instance`、`connect`、`guarantee`・`assume`・`exercise`、`localization`）を結合と検査に写す。エラーは部品のファイルの位置を指す（0164）。構成に `specification =`・`dictionary =` を書くと、仕様の側から参照して `--spec` で渡すよう案内するエラーにする（#326）。[構成の試験](tests/composition.rs)
 - [x] 構成の `explain` は部品のファイルの元の行と、構成での名前（`east.commit`、`east.head`）を示す。部品の量化と `let` の変数が構成の名前と同じなら接頭辞を付けて衝突を避け（`.` の右の使用も含む）、同じ名前の引数も内部では空いている名前に置き換え（有効範囲と `transition … on` の本体だけ、型と量化の範囲は残す）、束縛と有効範囲と使用の位置は構文の層の解析器が返すものを使い（`examples/` と `fixtures/` の単独で読めるモデルと構成で検査）、`explain` は操作の `guard` の行を解析器の位置で指し、`guard` のない操作は宣言の行を指す。`explain`・反例・`witness`・`validate`・生成する束縛・IR の `written` には書いた名前を示し、`connect` の未知の状態はその行を指す。`instance` は構成のファイルが宣言または `import` したモデルだけを指し、別のファイルの同じ名前のモデルは衝突しない。`data N = Sort` は後ろの括弧からフィールドを読まない（#227）。[構成の試験](tests/composition.rs) · [束縛の全数の試験](tests/binder_corpus.rs)
 - [x] 構成の根の操作が `includes fc.read(h)` で部品の操作を取り込める。取り込んだ更新は部品の状態を書け、取り込む側の `update` は従来どおり部品の状態を書けない。取り込まれた `export behavior` は公開の対象から外す。トレースを再生できる場合と取り込んだガードが止める場合の判定・`deadlock` の出力が、手で書き下したモデルと一致する（#247）。[回帰試験](tests/includes.rs)
 - [x] `instance fc = Model steps none` と `steps a, b` で、部品の操作のうち単独の手に残すものを選べる。外した操作は `includes` を通してだけ実行され、`fairness`・`transition … on`・`branches` で使うとエラー、公開の対象からも外れる。部品にない名前、重複、`none` と名前の併記はエラー。参照評価器・explicit・rprob の判定、`deadlock --unless TraceDone` の初期状態の deadlock、IR が、その操作を持たない手書きのモデルと一致する（#270）。[回帰試験](tests/instance_steps.rs)
@@ -20,7 +20,7 @@
 - [x] `guard` の先頭の `let` を持つモデルが、束縛を手で置き換えたモデルと参照評価器・explicit・rprob で同じ判定・網羅・深さ、同じ `deadlock` の出力と IR を返す。トレースを再生できる場合と取り込んだガードが止める場合、1つのモデルと `steps none` のインスタンスの部品の操作で確かめた。束縛の値の `if` は手で置き換えた `update` の `if` と同じ `branches` の結果になり、`binding` に束縛の名前が出る（#282）。[回帰試験](tests/guard_let.rs)
 - [x] 引数の型に集合の式を書いたモデル（#321）が、型全体の引数とガードで書いたモデルと4つの検査器で同じ判定・網羅・深さ・`unsupported` の理由を返す。`dead-code --instances` と `pbt-cases` は集合の要素だけを並べ、IR は引数の `domain` とガードの両方を持ち、ガードのない IR にはガードを加えて読む。`scope Int` の外に出うる集合は参照評価器・explicit・rprob が対応外と答える。[回帰試験](tests/set_domain.rs)
 - [x] JSON の構成（`.project.json`・`.rmodel.json`・`.component.json`）と `component` コマンドを誤りにし、置き換え先を示す（#326）。examples の JSON は `.ideal` の構成に置き換えた。[誤りの試験](tests/upgrade.rs)
-- [x] `outline` で構成が読むファイル、仕様と辞書、インスタンスごとのファイルと接続したポートを出す。Studio が構成を読むのに使う。
+- [x] `outline` で構成が読むファイル、インスタンスごとのファイルと接続したポートを出す。Studio が構成を読むのに使う。
 - [x] 通常の実行は、性質の `expect`（なければ既定の期待）に反する確定した判定で終了コード1を返す。`unknown` と `bounded` は失敗にしない（0164）。[期待の試験](tests/expectations.rs)
 - [x] `config` のあるモデルは、通常の実行ですべての構成を検査し、JSON の問いに `config` を付ける。構成ごとの期待に反すれば終了コード1。`--config NAME` で一つを選ぶ。`capabilities`・`witness`・`witness-step`・`dead-code`・`generate`（`ir` は構成を下ろしたモデル、`rust` の `conformance()` は選んだ構成を検査し、`conformance_in` は型を共有する構成を検査）・`validate`・`observation-pair`・`refines`（詳細モデルの構成。抽象モデルは `--abstract-config`）は `--config` を取る。`generate` の `--public`・`branch-map`・`source-view`・`dictionary` は `--config` を取らず、構成のあるモデルを拒否する。ほかのコマンドは構成のあるモデルを拒否する。構成のモデルの読み取りポートは固定する `rel` にもつなげる（0166）。[構成の試験](tests/configs.rs)
 - [x] 構成のあるモデルの生成した Rust は、選んだ構成と sig の個体が同じ構成をすべて `CONFIGS` に挙げ、`conformance_in(構成, budget)` でどれでも照合する。`conformance()` は `--config` の構成を照合する。構成の `rel` の値だけ違う再現モデルで、構成の値を読む実装は両方の構成に一致し、上限を固定した実装は片方だけに不一致になる。`CONFIGS` にない構成は照合せずに `error`。`scope Handler` の大きさが違う構成は `CONFIGS` から外す。`--config` なしの生成はすべての構成の型が同じときだけ受け付け、`conformance()` を出さない（#315）。`CONFIGS` を出す束縛では、`CONFIGS`・`conformance_in` という名前の sig の型は `__idealis_` を付けた名前にし、個体の名前は変えない。その束縛はコンパイルでき、両方の構成に一致する。`CONFIGS` を出さない束縛では sort の名前のまま。[回帰試験](tests/generated_configs.rs) · [生成した束縛](tests/generated/limit.rs) · [名前を変えた束縛](tests/generated/reserved_names.rs)
@@ -65,7 +65,7 @@
 - [x] `generate`: モデルからRustのtrait、TypeScriptの型とdriver、Goのinterfaceとdecoder（0104）、MoonBitのtraitとdecoder・`Server::handle`（0105）、JSON Schema、到達できる状態を生成する（0102）。JSON Schemaの検査は、生成するキーワードだけを扱う`schema::validate`で、知らないキーワードはエラーにする。
 - [x] `generate <model> typescript-types` は値・設定・状態・操作の型宣言を生成する。`--public` で操作をプロジェクトの公開リストに絞れる。[CLI の回帰試験](tests/public_bindings.rs) · [Workers での利用例](../../examples/model-patterns/worker-microblog/README.md#idealis-から接続面の型を生成する)
 
-- [x] `generate <model> source-view` は検査済み IR、元のファイルごとの説明、名前付きフラグメントのドメイン境界を返す。境界の所属は既存の名前空間へ解決する。状態宣言の所有者・型・ポートの読み書きも返す。ドメイン内の境界コンテキストと、仕様辞書に結び付いた宣言も表示できる。[Studio の利用例](../../tools/idealis-studio/README.md#model-descriptions)
+- [x] `generate <model> source-view [--spec FILE]` は検査済み IR、元のファイルごとの説明、状態宣言の所有者・型・ポートの読み書きを返す。`--spec` で渡した仕様のドメイン境界と、インスタンスの所属（仕様の `models` を名前空間へ解決したもの）、仕様の用語が結び付く宣言も返す。[Studio の利用例](../../tools/idealis-studio/README.md#model-descriptions)
 
 - [x] 核のIRのJSON（version 1、`ir`、0108）: Idealis の型検査前の構文木。式・論理式は`op`で区別する木、知らないtag・欠けたfield・知らないfieldは拒む。`idealis-check generate <model> ir`で書き、`.json`の入力は`idealis_model::validate`で型検査してから検査器に渡す。adapterが写せなかった部分は`omitted`。
 - [x] IR の版をフィールドや式の型より先に検査する。初期の Pkl IR を固定して現行ソースの判定と到達経路に照合する。[固定入力](../../fixtures/rcheck/ir-compat/README.md) · [回帰試験](tests/ir.rs)
@@ -85,7 +85,7 @@
 - [x] `closure` を IR の式のタグとして往復し、二項関係として型検査する。[IR の往復テスト](tests/ir.rs)
 - [x] `entity` の用語定義と翻訳を IR の任意フィールド `entity_definitions` と `entity_translations` に写す。`generate glossary` は既定の説明を、`generate glossary-localized` は全言語を返す。定義を持たない IR も読める。[IR の往復テスト](tests/ir.rs)。
 - [x] `data` の宣言形式を IR のレコードに保持し、読み込み時に構成を検査する。TypeScript では異なる `data` を代入で混同できない型を生成する。[回帰試験](tests/data_types.rs)
-- [x] `.ideal` の `vocabulary` または JSON をプロジェクト辞書として読み、`term` の束縛を接続後の宣言の種類と照合する。`generate dictionary` は定義と参照先を出力し、IR は束縛を保持する。[辞書の CLI テスト](tests/dictionary.rs)
+- [x] `generate <model> dictionary --spec FILE` は `.spec.ideal` の `vocabulary`・`specification` または JSON の用語を読み、用語の `model = [{ path, name }]` が指す宣言を接続後の名前（部品ならインスタンスごと）で出力する。宣言がない、または用語の種類と違えば誤り。IR は用語の対応を持たない（#326）。[辞書の CLI テスト](tests/dictionary.rs)
 - [x] `idealis-check dead-code` は参照評価器で、到達する状態で成立するガードを操作ごとに調べる。`--instances ACTION` は選んだ操作の引数の組を最大4,096件まで個別に調べる。未確定、空、IR の欠落をデッド扱いしない。[到達性の CLI テスト](tests/dead_code.rs)。
 - [x] `idealis-check deadlock` は操作の全引数のガードを調べ、有効な操作がない到達状態の経路を返す。`--unless` で完了条件を指定し、初期状態なし・未確定・宣言違反を区別する。[回帰試験](tests/deadlock.rs)
 - [x] `deadlock --ignore-stutter` は有効な操作が同じ状態を返す場合も停止候補にする。状態が変わる操作、範囲外への遷移、宣言違反を生む遷移が残っていれば、その状態を停止と判定しない。[再利用バリアの対照](tests/deadlock.rs)

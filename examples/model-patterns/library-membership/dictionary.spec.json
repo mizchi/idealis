@@ -18,6 +18,12 @@
         "group": "貸出と会員管理",
         "id": "copy",
         "kind": "entity",
+        "model": [
+          {
+            "name": "Copy",
+            "path": "examples/model-patterns/library-membership/types.ideal"
+          }
+        ],
         "name": {
           "en": "Library copy",
           "ja": "蔵書"
@@ -32,6 +38,12 @@
         "group": "貸出と会員管理",
         "id": "active-member",
         "kind": "state",
+        "model": [
+          {
+            "name": "activeMembers",
+            "path": "examples/model-patterns/library-membership/system.ideal"
+          }
+        ],
         "name": {
           "en": "Active member",
           "ja": "有効な会員"
@@ -46,6 +58,12 @@
         "group": "貸出と会員管理",
         "id": "known-active-member",
         "kind": "state",
+        "model": [
+          {
+            "name": "knownActiveMembers",
+            "path": "examples/model-patterns/library-membership/delivery.ideal"
+          }
+        ],
         "name": {
           "en": "Member known to be active by lending",
           "ja": "貸出側が有効と把握している会員"
@@ -60,6 +78,12 @@
         "group": "貸出と会員管理",
         "id": "loan-record",
         "kind": "state",
+        "model": [
+          {
+            "name": "everBorrowed",
+            "path": "examples/model-patterns/library-membership/library.component.ideal"
+          }
+        ],
         "name": {
           "en": "Loan history",
           "ja": "貸出履歴"

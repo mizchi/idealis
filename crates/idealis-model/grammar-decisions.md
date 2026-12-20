@@ -37,7 +37,14 @@ JSON の構成も誤りにした。`.project.json`・`.rmodel.json`・`.componen
 - 6つのファイルを改名した: `spec/toolchain.spec.ideal`、`fixtures/law-examples/library/library.spec.ideal`、`library-membership/dictionary.spec.ideal`、`worker-microblog/{model,delivery,public}.spec.ideal`。`worker-microblog/spec.ideal` は構成の `model.project.ideal` と組にするため `model.spec.ideal` にした。Studio は構成と同じ語幹の `.spec.ideal`（`model.project.ideal` なら `model.spec.ideal`）を探す。
 - 生成する `spec/*.json` と `dictionary.spec.json` は変わらないことを `spec_check -- --write` で確かめた。
 
-残した作業: 構成の `specification =` と `dictionary =` を廃止し、仕様からモデルへの一方向の参照にすること。モデルの中の `term … for`・`belongs_to`・`rule` を仕様側へ移すこと。`evals/experiments/` の JSON を読むスクリプトは、結果を記録した時点の入力として残す。
+仕様からモデルへの参照を一方向にした（ユーザーの判断、2026-12-20）。モデルの中の `term … for`・`belongs_to`・`rule` は仕様の層への参照で、構成の `specification =`・`dictionary =` も同じ向きだった。両方向に参照があると、食い違いを報告する診断（`membership drift`、辞書の束縛の照合）が別に必要になり、どちらのファイルを直すかがファイルからは決まらなかった。
+
+- モデルの `rule` は「a rule belongs to the specification」、`term … for` は「a term binding belongs to the specification」と用語の `model = [{ path, name }]` を、`belongs_to` は仕様のコンテキストの `models` を示す構文エラーにした。語は予約語のまま残す。IR の `term_bindings`、解析器の `context_memberships`・`term_locations`、モデルの `rules`、仕様の読み込みがモデルから規則を集める処理を削除した。
+- 構成の `specification =`・`dictionary =` は、仕様がモデルを指し `--spec` で渡すよう案内するエラーにした。`generate MODEL source-view` は `--spec FILE` を受け取り、`generate MODEL dictionary` は `--spec FILE` を必須にした。`spec-index` は `facade` の構成に、`spec-check`・`traceability` は `integration` の claim に、その仕様のドメインを当てる。構成の `localization` は残し、仕様を渡したときに仕様の文へも当てる。
+- 用語の `model` の参照は作業ディレクトリからの相対パスで、claim と同じ。部品のファイルを指すと、その部品のインスタンスごとに接続後の名前（`library_everBorrowed`）になる。宣言がない、または種類が違うと `generate dictionary` が誤りにする。以前はモデルを読むたびに照合していた。
+- examples の束縛 12 件（library-membership の4件、worker-microblog の8件）を仕様と語彙の `model` に移し、`belongs_to` 6件を削除した。`generate dictionary` の `targets`（`active-member=activeMembers`、`known-active-member=knownActiveMembers`、`loan-record=library_everBorrowed`）、`source-view` の `contextMemberships`、`spec-check` の `integration` が5つの境界コンテキストで `matched` になることを、移したあとに確かめた。
+
+残した作業: 正規の文法（EBNF）と `docs/kernel-semantics.md` の更新、`with { … }` の公平性のカンマなしの項のような特例の整理。`evals/experiments/` の JSON を読むスクリプトは、結果を記録した時点の入力として残す。
 
 ## モデル間の refinement（#323）
 

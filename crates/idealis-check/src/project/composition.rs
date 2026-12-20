@@ -330,8 +330,6 @@ struct Composition {
     instances: Vec<InstanceDeclaration>,
     connects: Vec<Connect>,
     exports: Vec<String>,
-    specification: Option<PathBuf>,
-    dictionary: Option<PathBuf>,
     localization: Option<serde_json::Value>,
     fields: BTreeSet<String>,
     /// The relations and derived names among them, which a port may bind.
@@ -592,21 +590,17 @@ impl Composition {
                     edits.push((start..end(last), String::new()));
                     index = last + 1;
                 }
-                "specification" | "dictionary"
-                    if root
-                        && text(index + 1) == "="
-                        && tokens.get(index + 2).is_some_and(|t| t.kind == Kind::Text) =>
-                {
-                    // Relative to the composition, as in a manifest: the
-                    // project joins it to the composition's directory.
-                    let value = Some(PathBuf::from(unquote(text(index + 2))));
-                    if text(index) == "specification" {
-                        self.specification = value;
-                    } else {
-                        self.dictionary = value;
-                    }
-                    edits.push((start..end(index + 2), String::new()));
-                    index += 3;
+                // The specification names the model with `model = "…"`
+                // and the model never names it back (#326).
+                "specification" | "dictionary" if root && text(index + 1) == "=" => {
+                    return Err(self.error(
+                        file,
+                        start,
+                        format!(
+                            "a composition does not name its {}: the .spec.ideal file names the model, and commands take it with --spec",
+                            text(index)
+                        ),
+                    ));
                 }
                 "localization" if root && text(index + 1) == "{" => {
                     let close = matching(&tokens, index + 1)
@@ -1670,9 +1664,6 @@ pub(super) fn lower(path: &Path, text: &str) -> Result<Option<Project>, String> 
     Ok(Some(Project {
         fragments,
         exports: (!exports.is_empty()).then_some(exports),
-        dictionary: composition.dictionary,
-        specification: composition.specification,
         localization,
-        domains: Vec::new(),
     }))
 }

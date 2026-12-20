@@ -3,8 +3,6 @@ export model Relay {
   port read accepted: set Post
   port write offered: set Post
 
-  belongs_to #delivery #delivery-queue
-
   description = {
     en: "Hands saved posts to the delivery queue.",
     ja: "保存済みの投稿を配信 Queue に渡す。",

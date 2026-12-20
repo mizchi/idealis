@@ -3,6 +3,7 @@ vocabulary "library-membership" {
 
   term "copy" {
     kind = entity
+    model = [{ path: "examples/model-patterns/library-membership/types.ideal", name: "Copy" }]
     name = { en: "Library copy", ja: "蔵書" }
     description = {
       en: "A single copy held by the library. Copies with the same title are tracked separately.",
@@ -11,6 +12,7 @@ vocabulary "library-membership" {
   }
 
   term "active-member" {
+    model = [{ path: "examples/model-patterns/library-membership/system.ideal", name: "activeMembers" }]
     kind = state
     name = { en: "Active member", ja: "有効な会員" }
     description = {
@@ -21,6 +23,7 @@ vocabulary "library-membership" {
 
   term "known-active-member" {
     kind = state
+    model = [{ path: "examples/model-patterns/library-membership/delivery.ideal", name: "knownActiveMembers" }]
     name = { en: "Member known to be active by lending", ja: "貸出側が有効と把握している会員" }
     description = {
       en: "A member considered eligible according to the information applied by lending. This may differ from the authority until a suspension is applied.",
@@ -29,6 +32,7 @@ vocabulary "library-membership" {
   }
 
   term "loan-record" {
+    model = [{ path: "examples/model-patterns/library-membership/library.component.ideal", name: "everBorrowed" }]
     kind = state
     name = { en: "Loan history", ja: "貸出履歴" }
     description = {
