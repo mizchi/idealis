@@ -1,0 +1,1054 @@
+{
+  "main": "Pieces",
+  "modules": [
+    {
+      "id": 30,
+      "name": "Shapes",
+      "declarations": [
+        {
+          "id": 3,
+          "kind": "typedef",
+          "name": "Shape",
+          "type": {
+            "id": 3,
+            "kind": "sum",
+            "fields": {
+              "kind": "row",
+              "fields": [
+                {
+                  "fieldName": "Dot",
+                  "fieldType": {
+                    "id": 1,
+                    "kind": "tup",
+                    "fields": {
+                      "kind": "row",
+                      "fields": [],
+                      "other": { "kind": "empty" }
+                    }
+                  }
+                },
+                { "fieldName": "Line", "fieldType": { "id": 2, "kind": "int" } }
+              ],
+              "other": { "kind": "empty" }
+            }
+          },
+          "depth": 0
+        },
+        {
+          "id": 14,
+          "kind": "def",
+          "name": "Line",
+          "qualifier": "def",
+          "typeAnnotation": {
+            "kind": "oper",
+            "args": [{ "id": 2, "kind": "int" }],
+            "res": { "id": 4, "kind": "const", "name": "Shape" }
+          },
+          "expr": {
+            "id": 13,
+            "kind": "lambda",
+            "params": [{ "id": 10, "name": "__LineParam" }],
+            "qualifier": "def",
+            "expr": {
+              "id": 12,
+              "kind": "app",
+              "opcode": "variant",
+              "args": [
+                { "id": 9, "kind": "str", "value": "Line" },
+                { "kind": "name", "name": "__LineParam", "id": 11 }
+              ]
+            }
+          }
+        },
+        {
+          "id": 29,
+          "kind": "def",
+          "name": "weight",
+          "qualifier": "puredef",
+          "expr": {
+            "id": 28,
+            "kind": "lambda",
+            "params": [
+              {
+                "id": 16,
+                "name": "s",
+                "typeAnnotation": { "id": 15, "kind": "const", "name": "Shape" }
+              }
+            ],
+            "qualifier": "puredef",
+            "expr": {
+              "id": 21,
+              "kind": "app",
+              "opcode": "matchVariant",
+              "args": [
+                { "id": 18, "kind": "name", "name": "s" },
+                { "id": 22, "kind": "str", "value": "Dot" },
+                {
+                  "id": 23,
+                  "kind": "lambda",
+                  "qualifier": "def",
+                  "expr": { "id": 19, "kind": "int", "value": 0 },
+                  "params": [{ "name": "_", "id": 24 }]
+                },
+                { "id": 25, "kind": "str", "value": "Line" },
+                {
+                  "id": 26,
+                  "kind": "lambda",
+                  "qualifier": "def",
+                  "expr": { "id": 20, "kind": "name", "name": "n" },
+                  "params": [{ "name": "n", "id": 27 }]
+                }
+              ]
+            }
+          },
+          "typeAnnotation": {
+            "kind": "oper",
+            "args": [{ "id": 15, "kind": "const", "name": "Shape" }],
+            "res": { "id": 17, "kind": "int" }
+          }
+        },
+        {
+          "id": 8,
+          "kind": "def",
+          "name": "Dot",
+          "qualifier": "val",
+          "typeAnnotation": { "id": 4, "kind": "const", "name": "Shape" },
+          "expr": {
+            "id": 7,
+            "kind": "app",
+            "opcode": "variant",
+            "args": [
+              { "id": 5, "kind": "str", "value": "Dot" },
+              { "id": 6, "kind": "app", "opcode": "Tup", "args": [] }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": 65,
+      "name": "Pieces",
+      "declarations": [
+        {
+          "id": 31,
+          "kind": "import",
+          "defName": "Shape",
+          "protoName": "Shapes"
+        },
+        { "id": 32, "kind": "import", "defName": "Dot", "protoName": "Shapes" },
+        {
+          "id": 33,
+          "kind": "import",
+          "defName": "Line",
+          "protoName": "Shapes"
+        },
+        {
+          "id": 34,
+          "kind": "import",
+          "defName": "weight",
+          "protoName": "Shapes"
+        },
+        {
+          "kind": "var",
+          "name": "s",
+          "typeAnnotation": { "id": 35, "kind": "const", "name": "Shape" },
+          "id": 36,
+          "depth": 0
+        },
+        {
+          "id": 40,
+          "kind": "def",
+          "name": "init",
+          "qualifier": "action",
+          "expr": {
+            "id": 39,
+            "kind": "app",
+            "opcode": "assign",
+            "args": [
+              { "id": 38, "kind": "name", "name": "s" },
+              { "id": 37, "kind": "name", "name": "Dot" }
+            ]
+          }
+        },
+        {
+          "id": 54,
+          "kind": "def",
+          "name": "step",
+          "qualifier": "action",
+          "expr": {
+            "id": 53,
+            "kind": "app",
+            "opcode": "assign",
+            "args": [
+              { "id": 52, "kind": "name", "name": "s" },
+              {
+                "id": 51,
+                "kind": "app",
+                "opcode": "ite",
+                "args": [
+                  {
+                    "id": 44,
+                    "kind": "app",
+                    "opcode": "ilt",
+                    "args": [
+                      {
+                        "id": 42,
+                        "kind": "app",
+                        "opcode": "weight",
+                        "args": [{ "id": 41, "kind": "name", "name": "s" }]
+                      },
+                      { "id": 43, "kind": "int", "value": 3 }
+                    ]
+                  },
+                  {
+                    "id": 49,
+                    "kind": "app",
+                    "opcode": "Line",
+                    "args": [
+                      {
+                        "id": 48,
+                        "kind": "app",
+                        "opcode": "iadd",
+                        "args": [
+                          {
+                            "id": 46,
+                            "kind": "app",
+                            "opcode": "weight",
+                            "args": [{ "id": 45, "kind": "name", "name": "s" }]
+                          },
+                          { "id": 47, "kind": "int", "value": 1 }
+                        ]
+                      }
+                    ]
+                  },
+                  { "id": 50, "kind": "name", "name": "Dot" }
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "id": 59,
+          "kind": "def",
+          "name": "safe",
+          "qualifier": "val",
+          "expr": {
+            "id": 58,
+            "kind": "app",
+            "opcode": "ilte",
+            "args": [
+              {
+                "id": 56,
+                "kind": "app",
+                "opcode": "weight",
+                "args": [{ "id": 55, "kind": "name", "name": "s" }]
+              },
+              { "id": 57, "kind": "int", "value": 3 }
+            ]
+          }
+        },
+        {
+          "id": 64,
+          "kind": "def",
+          "name": "broken",
+          "qualifier": "val",
+          "expr": {
+            "id": 63,
+            "kind": "app",
+            "opcode": "ilt",
+            "args": [
+              {
+                "id": 61,
+                "kind": "app",
+                "opcode": "weight",
+                "args": [{ "id": 60, "kind": "name", "name": "s" }]
+              },
+              { "id": 62, "kind": "int", "value": 2 }
+            ]
+          }
+        },
+        {
+          "id": 69,
+          "kind": "def",
+          "name": "q::init",
+          "qualifier": "action",
+          "expr": { "id": 68, "kind": "name", "name": "init" }
+        },
+        {
+          "id": 71,
+          "kind": "def",
+          "name": "q::step",
+          "qualifier": "action",
+          "expr": { "id": 70, "kind": "name", "name": "step" }
+        },
+        {
+          "id": 74,
+          "kind": "def",
+          "name": "q::inv",
+          "qualifier": "val",
+          "expr": {
+            "id": 73,
+            "kind": "app",
+            "opcode": "and",
+            "args": [{ "id": 72, "kind": "name", "name": "safe" }]
+          }
+        }
+      ]
+    }
+  ],
+  "table": {
+    "4": {
+      "id": 3,
+      "kind": "typedef",
+      "name": "Shape",
+      "type": {
+        "id": 3,
+        "kind": "sum",
+        "fields": {
+          "kind": "row",
+          "fields": [
+            {
+              "fieldName": "Dot",
+              "fieldType": {
+                "id": 1,
+                "kind": "tup",
+                "fields": {
+                  "kind": "row",
+                  "fields": [],
+                  "other": { "kind": "empty" }
+                }
+              }
+            },
+            { "fieldName": "Line", "fieldType": { "id": 2, "kind": "int" } }
+          ],
+          "other": { "kind": "empty" }
+        }
+      },
+      "depth": 0
+    },
+    "8": {
+      "id": 8,
+      "kind": "def",
+      "name": "Dot",
+      "qualifier": "val",
+      "typeAnnotation": { "id": 4, "kind": "const", "name": "Shape" },
+      "expr": {
+        "id": 7,
+        "kind": "app",
+        "opcode": "variant",
+        "args": [
+          { "id": 5, "kind": "str", "value": "Dot" },
+          { "id": 6, "kind": "app", "opcode": "Tup", "args": [] }
+        ]
+      },
+      "depth": 0
+    },
+    "11": { "id": 10, "name": "__LineParam", "kind": "param", "depth": 1 },
+    "14": {
+      "id": 14,
+      "kind": "def",
+      "name": "Line",
+      "qualifier": "def",
+      "typeAnnotation": {
+        "kind": "oper",
+        "args": [{ "id": 2, "kind": "int" }],
+        "res": { "id": 4, "kind": "const", "name": "Shape" }
+      },
+      "expr": {
+        "id": 13,
+        "kind": "lambda",
+        "params": [{ "id": 10, "name": "__LineParam" }],
+        "qualifier": "def",
+        "expr": {
+          "id": 12,
+          "kind": "app",
+          "opcode": "variant",
+          "args": [
+            { "id": 9, "kind": "str", "value": "Line" },
+            { "kind": "name", "name": "__LineParam", "id": 11 }
+          ]
+        }
+      },
+      "depth": 0
+    },
+    "15": {
+      "id": 3,
+      "kind": "typedef",
+      "name": "Shape",
+      "type": {
+        "id": 3,
+        "kind": "sum",
+        "fields": {
+          "kind": "row",
+          "fields": [
+            {
+              "fieldName": "Dot",
+              "fieldType": {
+                "id": 1,
+                "kind": "tup",
+                "fields": {
+                  "kind": "row",
+                  "fields": [],
+                  "other": { "kind": "empty" }
+                }
+              }
+            },
+            { "fieldName": "Line", "fieldType": { "id": 2, "kind": "int" } }
+          ],
+          "other": { "kind": "empty" }
+        }
+      },
+      "depth": 0
+    },
+    "18": {
+      "id": 16,
+      "name": "s",
+      "typeAnnotation": { "id": 15, "kind": "const", "name": "Shape" },
+      "kind": "param",
+      "depth": 1
+    },
+    "20": { "name": "n", "id": 27, "kind": "param", "depth": 2 },
+    "29": {
+      "id": 29,
+      "kind": "def",
+      "name": "weight",
+      "qualifier": "puredef",
+      "expr": {
+        "id": 28,
+        "kind": "lambda",
+        "params": [
+          {
+            "id": 16,
+            "name": "s",
+            "typeAnnotation": { "id": 15, "kind": "const", "name": "Shape" }
+          }
+        ],
+        "qualifier": "puredef",
+        "expr": {
+          "id": 21,
+          "kind": "app",
+          "opcode": "matchVariant",
+          "args": [
+            { "id": 18, "kind": "name", "name": "s" },
+            { "id": 22, "kind": "str", "value": "Dot" },
+            {
+              "id": 23,
+              "kind": "lambda",
+              "qualifier": "def",
+              "expr": { "id": 19, "kind": "int", "value": 0 },
+              "params": [{ "name": "_", "id": 24 }]
+            },
+            { "id": 25, "kind": "str", "value": "Line" },
+            {
+              "id": 26,
+              "kind": "lambda",
+              "qualifier": "def",
+              "expr": { "id": 20, "kind": "name", "name": "n" },
+              "params": [{ "name": "n", "id": 27 }]
+            }
+          ]
+        }
+      },
+      "typeAnnotation": {
+        "kind": "oper",
+        "args": [{ "id": 15, "kind": "const", "name": "Shape" }],
+        "res": { "id": 17, "kind": "int" }
+      },
+      "depth": 0
+    },
+    "35": {
+      "id": 3,
+      "kind": "typedef",
+      "name": "Shape",
+      "type": {
+        "id": 3,
+        "kind": "sum",
+        "fields": {
+          "kind": "row",
+          "fields": [
+            {
+              "fieldName": "Dot",
+              "fieldType": {
+                "id": 1,
+                "kind": "tup",
+                "fields": {
+                  "kind": "row",
+                  "fields": [],
+                  "other": { "kind": "empty" }
+                }
+              }
+            },
+            { "fieldName": "Line", "fieldType": { "id": 2, "kind": "int" } }
+          ],
+          "other": { "kind": "empty" }
+        }
+      },
+      "depth": 0,
+      "importedFrom": {
+        "id": 31,
+        "kind": "import",
+        "defName": "Shape",
+        "protoName": "Shapes"
+      },
+      "hidden": true
+    },
+    "37": {
+      "id": 8,
+      "kind": "def",
+      "name": "Dot",
+      "qualifier": "val",
+      "expr": {
+        "id": 7,
+        "kind": "app",
+        "opcode": "variant",
+        "args": [
+          { "id": 5, "kind": "str", "value": "Dot" },
+          { "id": 6, "kind": "app", "opcode": "Tup", "args": [] }
+        ]
+      },
+      "depth": 0,
+      "importedFrom": {
+        "id": 32,
+        "kind": "import",
+        "defName": "Dot",
+        "protoName": "Shapes"
+      },
+      "hidden": true
+    },
+    "38": {
+      "kind": "var",
+      "name": "s",
+      "typeAnnotation": { "id": 35, "kind": "const", "name": "Shape" },
+      "id": 36,
+      "depth": 0
+    },
+    "40": {
+      "id": 40,
+      "kind": "def",
+      "name": "init",
+      "qualifier": "action",
+      "expr": {
+        "id": 39,
+        "kind": "app",
+        "opcode": "assign",
+        "args": [
+          { "id": 38, "kind": "name", "name": "s" },
+          { "id": 37, "kind": "name", "name": "Dot" }
+        ]
+      },
+      "depth": 0
+    },
+    "41": {
+      "kind": "var",
+      "name": "s",
+      "typeAnnotation": { "id": 35, "kind": "const", "name": "Shape" },
+      "id": 36,
+      "depth": 0
+    },
+    "42": {
+      "id": 29,
+      "kind": "def",
+      "name": "weight",
+      "qualifier": "puredef",
+      "expr": {
+        "id": 28,
+        "kind": "lambda",
+        "params": [
+          {
+            "id": 16,
+            "name": "s",
+            "typeAnnotation": { "id": 15, "kind": "const", "name": "Shape" }
+          }
+        ],
+        "qualifier": "puredef",
+        "expr": {
+          "id": 21,
+          "kind": "app",
+          "opcode": "matchVariant",
+          "args": [
+            { "id": 18, "kind": "name", "name": "s" },
+            { "id": 22, "kind": "str", "value": "Dot" },
+            {
+              "id": 23,
+              "kind": "lambda",
+              "qualifier": "def",
+              "expr": { "id": 19, "kind": "int", "value": 0 },
+              "params": [{ "name": "_", "id": 24 }]
+            },
+            { "id": 25, "kind": "str", "value": "Line" },
+            {
+              "id": 26,
+              "kind": "lambda",
+              "qualifier": "def",
+              "expr": { "id": 20, "kind": "name", "name": "n" },
+              "params": [{ "name": "n", "id": 27 }]
+            }
+          ]
+        }
+      },
+      "depth": 0,
+      "importedFrom": {
+        "id": 34,
+        "kind": "import",
+        "defName": "weight",
+        "protoName": "Shapes"
+      },
+      "hidden": true
+    },
+    "45": {
+      "kind": "var",
+      "name": "s",
+      "typeAnnotation": { "id": 35, "kind": "const", "name": "Shape" },
+      "id": 36,
+      "depth": 0
+    },
+    "46": {
+      "id": 29,
+      "kind": "def",
+      "name": "weight",
+      "qualifier": "puredef",
+      "expr": {
+        "id": 28,
+        "kind": "lambda",
+        "params": [
+          {
+            "id": 16,
+            "name": "s",
+            "typeAnnotation": { "id": 15, "kind": "const", "name": "Shape" }
+          }
+        ],
+        "qualifier": "puredef",
+        "expr": {
+          "id": 21,
+          "kind": "app",
+          "opcode": "matchVariant",
+          "args": [
+            { "id": 18, "kind": "name", "name": "s" },
+            { "id": 22, "kind": "str", "value": "Dot" },
+            {
+              "id": 23,
+              "kind": "lambda",
+              "qualifier": "def",
+              "expr": { "id": 19, "kind": "int", "value": 0 },
+              "params": [{ "name": "_", "id": 24 }]
+            },
+            { "id": 25, "kind": "str", "value": "Line" },
+            {
+              "id": 26,
+              "kind": "lambda",
+              "qualifier": "def",
+              "expr": { "id": 20, "kind": "name", "name": "n" },
+              "params": [{ "name": "n", "id": 27 }]
+            }
+          ]
+        }
+      },
+      "depth": 0,
+      "importedFrom": {
+        "id": 34,
+        "kind": "import",
+        "defName": "weight",
+        "protoName": "Shapes"
+      },
+      "hidden": true
+    },
+    "49": {
+      "id": 14,
+      "kind": "def",
+      "name": "Line",
+      "qualifier": "def",
+      "expr": {
+        "id": 13,
+        "kind": "lambda",
+        "params": [{ "id": 10, "name": "__LineParam" }],
+        "qualifier": "def",
+        "expr": {
+          "id": 12,
+          "kind": "app",
+          "opcode": "variant",
+          "args": [
+            { "id": 9, "kind": "str", "value": "Line" },
+            { "kind": "name", "name": "__LineParam", "id": 11 }
+          ]
+        }
+      },
+      "depth": 0,
+      "importedFrom": {
+        "id": 33,
+        "kind": "import",
+        "defName": "Line",
+        "protoName": "Shapes"
+      },
+      "hidden": true
+    },
+    "50": {
+      "id": 8,
+      "kind": "def",
+      "name": "Dot",
+      "qualifier": "val",
+      "expr": {
+        "id": 7,
+        "kind": "app",
+        "opcode": "variant",
+        "args": [
+          { "id": 5, "kind": "str", "value": "Dot" },
+          { "id": 6, "kind": "app", "opcode": "Tup", "args": [] }
+        ]
+      },
+      "depth": 0,
+      "importedFrom": {
+        "id": 32,
+        "kind": "import",
+        "defName": "Dot",
+        "protoName": "Shapes"
+      },
+      "hidden": true
+    },
+    "52": {
+      "kind": "var",
+      "name": "s",
+      "typeAnnotation": { "id": 35, "kind": "const", "name": "Shape" },
+      "id": 36,
+      "depth": 0
+    },
+    "54": {
+      "id": 54,
+      "kind": "def",
+      "name": "step",
+      "qualifier": "action",
+      "expr": {
+        "id": 53,
+        "kind": "app",
+        "opcode": "assign",
+        "args": [
+          { "id": 52, "kind": "name", "name": "s" },
+          {
+            "id": 51,
+            "kind": "app",
+            "opcode": "ite",
+            "args": [
+              {
+                "id": 44,
+                "kind": "app",
+                "opcode": "ilt",
+                "args": [
+                  {
+                    "id": 42,
+                    "kind": "app",
+                    "opcode": "weight",
+                    "args": [{ "id": 41, "kind": "name", "name": "s" }]
+                  },
+                  { "id": 43, "kind": "int", "value": 3 }
+                ]
+              },
+              {
+                "id": 49,
+                "kind": "app",
+                "opcode": "Line",
+                "args": [
+                  {
+                    "id": 48,
+                    "kind": "app",
+                    "opcode": "iadd",
+                    "args": [
+                      {
+                        "id": 46,
+                        "kind": "app",
+                        "opcode": "weight",
+                        "args": [{ "id": 45, "kind": "name", "name": "s" }]
+                      },
+                      { "id": 47, "kind": "int", "value": 1 }
+                    ]
+                  }
+                ]
+              },
+              { "id": 50, "kind": "name", "name": "Dot" }
+            ]
+          }
+        ]
+      },
+      "depth": 0
+    },
+    "55": {
+      "kind": "var",
+      "name": "s",
+      "typeAnnotation": { "id": 35, "kind": "const", "name": "Shape" },
+      "id": 36,
+      "depth": 0
+    },
+    "56": {
+      "id": 29,
+      "kind": "def",
+      "name": "weight",
+      "qualifier": "puredef",
+      "expr": {
+        "id": 28,
+        "kind": "lambda",
+        "params": [
+          {
+            "id": 16,
+            "name": "s",
+            "typeAnnotation": { "id": 15, "kind": "const", "name": "Shape" }
+          }
+        ],
+        "qualifier": "puredef",
+        "expr": {
+          "id": 21,
+          "kind": "app",
+          "opcode": "matchVariant",
+          "args": [
+            { "id": 18, "kind": "name", "name": "s" },
+            { "id": 22, "kind": "str", "value": "Dot" },
+            {
+              "id": 23,
+              "kind": "lambda",
+              "qualifier": "def",
+              "expr": { "id": 19, "kind": "int", "value": 0 },
+              "params": [{ "name": "_", "id": 24 }]
+            },
+            { "id": 25, "kind": "str", "value": "Line" },
+            {
+              "id": 26,
+              "kind": "lambda",
+              "qualifier": "def",
+              "expr": { "id": 20, "kind": "name", "name": "n" },
+              "params": [{ "name": "n", "id": 27 }]
+            }
+          ]
+        }
+      },
+      "depth": 0,
+      "importedFrom": {
+        "id": 34,
+        "kind": "import",
+        "defName": "weight",
+        "protoName": "Shapes"
+      },
+      "hidden": true
+    },
+    "59": {
+      "id": 59,
+      "kind": "def",
+      "name": "safe",
+      "qualifier": "val",
+      "expr": {
+        "id": 58,
+        "kind": "app",
+        "opcode": "ilte",
+        "args": [
+          {
+            "id": 56,
+            "kind": "app",
+            "opcode": "weight",
+            "args": [{ "id": 55, "kind": "name", "name": "s" }]
+          },
+          { "id": 57, "kind": "int", "value": 3 }
+        ]
+      },
+      "depth": 0
+    },
+    "60": {
+      "kind": "var",
+      "name": "s",
+      "typeAnnotation": { "id": 35, "kind": "const", "name": "Shape" },
+      "id": 36,
+      "depth": 0
+    },
+    "61": {
+      "id": 29,
+      "kind": "def",
+      "name": "weight",
+      "qualifier": "puredef",
+      "expr": {
+        "id": 28,
+        "kind": "lambda",
+        "params": [
+          {
+            "id": 16,
+            "name": "s",
+            "typeAnnotation": { "id": 15, "kind": "const", "name": "Shape" }
+          }
+        ],
+        "qualifier": "puredef",
+        "expr": {
+          "id": 21,
+          "kind": "app",
+          "opcode": "matchVariant",
+          "args": [
+            { "id": 18, "kind": "name", "name": "s" },
+            { "id": 22, "kind": "str", "value": "Dot" },
+            {
+              "id": 23,
+              "kind": "lambda",
+              "qualifier": "def",
+              "expr": { "id": 19, "kind": "int", "value": 0 },
+              "params": [{ "name": "_", "id": 24 }]
+            },
+            { "id": 25, "kind": "str", "value": "Line" },
+            {
+              "id": 26,
+              "kind": "lambda",
+              "qualifier": "def",
+              "expr": { "id": 20, "kind": "name", "name": "n" },
+              "params": [{ "name": "n", "id": 27 }]
+            }
+          ]
+        }
+      },
+      "depth": 0,
+      "importedFrom": {
+        "id": 34,
+        "kind": "import",
+        "defName": "weight",
+        "protoName": "Shapes"
+      },
+      "hidden": true
+    },
+    "64": {
+      "id": 64,
+      "kind": "def",
+      "name": "broken",
+      "qualifier": "val",
+      "expr": {
+        "id": 63,
+        "kind": "app",
+        "opcode": "ilt",
+        "args": [
+          {
+            "id": 61,
+            "kind": "app",
+            "opcode": "weight",
+            "args": [{ "id": 60, "kind": "name", "name": "s" }]
+          },
+          { "id": 62, "kind": "int", "value": 2 }
+        ]
+      },
+      "depth": 0
+    },
+    "68": {
+      "id": 40,
+      "kind": "def",
+      "name": "init",
+      "qualifier": "action",
+      "expr": {
+        "id": 39,
+        "kind": "app",
+        "opcode": "assign",
+        "args": [
+          { "id": 38, "kind": "name", "name": "s" },
+          { "id": 37, "kind": "name", "name": "Dot" }
+        ]
+      },
+      "depth": 0
+    },
+    "69": {
+      "id": 69,
+      "kind": "def",
+      "name": "q::init",
+      "qualifier": "action",
+      "expr": { "id": 68, "kind": "name", "name": "init" },
+      "depth": 0
+    },
+    "70": {
+      "id": 54,
+      "kind": "def",
+      "name": "step",
+      "qualifier": "action",
+      "expr": {
+        "id": 53,
+        "kind": "app",
+        "opcode": "assign",
+        "args": [
+          { "id": 52, "kind": "name", "name": "s" },
+          {
+            "id": 51,
+            "kind": "app",
+            "opcode": "ite",
+            "args": [
+              {
+                "id": 44,
+                "kind": "app",
+                "opcode": "ilt",
+                "args": [
+                  {
+                    "id": 42,
+                    "kind": "app",
+                    "opcode": "weight",
+                    "args": [{ "id": 41, "kind": "name", "name": "s" }]
+                  },
+                  { "id": 43, "kind": "int", "value": 3 }
+                ]
+              },
+              {
+                "id": 49,
+                "kind": "app",
+                "opcode": "Line",
+                "args": [
+                  {
+                    "id": 48,
+                    "kind": "app",
+                    "opcode": "iadd",
+                    "args": [
+                      {
+                        "id": 46,
+                        "kind": "app",
+                        "opcode": "weight",
+                        "args": [{ "id": 45, "kind": "name", "name": "s" }]
+                      },
+                      { "id": 47, "kind": "int", "value": 1 }
+                    ]
+                  }
+                ]
+              },
+              { "id": 50, "kind": "name", "name": "Dot" }
+            ]
+          }
+        ]
+      },
+      "depth": 0
+    },
+    "71": {
+      "id": 71,
+      "kind": "def",
+      "name": "q::step",
+      "qualifier": "action",
+      "expr": { "id": 70, "kind": "name", "name": "step" },
+      "depth": 0
+    },
+    "72": {
+      "id": 59,
+      "kind": "def",
+      "name": "safe",
+      "qualifier": "val",
+      "expr": {
+        "id": 58,
+        "kind": "app",
+        "opcode": "ilte",
+        "args": [
+          {
+            "id": 56,
+            "kind": "app",
+            "opcode": "weight",
+            "args": [{ "id": 55, "kind": "name", "name": "s" }]
+          },
+          { "id": 57, "kind": "int", "value": 3 }
+        ]
+      },
+      "depth": 0
+    },
+    "74": {
+      "id": 74,
+      "kind": "def",
+      "name": "q::inv",
+      "qualifier": "val",
+      "expr": {
+        "id": 73,
+        "kind": "app",
+        "opcode": "and",
+        "args": [{ "id": 72, "kind": "name", "name": "safe" }]
+      },
+      "depth": 0
+    }
+  },
+  "errors": []
+}
