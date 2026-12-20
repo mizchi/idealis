@@ -60,7 +60,7 @@ fn main() -> Result<(), ralloy::Error> {
 
 ## 対応するサブセット
 
-- sigとone/lone/some、`abstract`、`extends`、親が1つの`in`、一括宣言、signature fact。`enum E { A, B }`は、abstractな`E`と、それをextendsする`one sig A, B`にする（Alloyのenumの順序は入れない）。名前が一意なfield。fieldの既定multiplicityはone。`A -> B`・`A -> B -> C`と`A m -> n B`で4項までのfieldを書ける。fieldの範囲は式でもよい（同じsigの別のfield、和、括弧、arrowの両側の多重度）。sigだけの鎖でない範囲は、式から列のsigを推論し、`f in 範囲`と多重度をsignature factにする。`in`の右辺の多重度付きarrowも同じ制約に展開する。
+- sigとone/lone/some、`abstract`、`extends`、親が1つの`in`、一括宣言、signature fact。`enum E { A, B }`は、abstractな`E`と、それをextendsする`one sig A, B`にし、Alloyと同じく`util/ordering[E]`をモデルが書けない名前で開く。`first`・`next`などの順序は宣言の順に固定する。名前が一意なfield。fieldの既定multiplicityはone。`A -> B`・`A -> B -> C`と`A m -> n B`で4項までのfieldを書ける。fieldの範囲は式でもよい（同じsigの別のfield、和、括弧、arrowの両側の多重度）。sigだけの鎖でない範囲は、式から列のsigを推論し、`f in 範囲`と多重度をsignature factにする。`in`の右辺の多重度付きarrowも同じ制約に展開する。
 - fact、引数付きpred/fun（引数は既定の`one`）、名前付きassert、run/check（`run name { … }`のように名前と本体の両方も書ける）、全体scopeと型ごとの上限・exactly、`expect N`。scopeを書かないsigは、Alloy 6.2.0のScopeComputerと同じく、abstract sigなら子のscopeの和、scopeのあるabstract sigの子で1つだけ決まっていないものなら親の残り、最上位なら全体scope、子なら親のscopeにする。`for 2 A`のように全体scopeを書かず、どの規則でも決まらないsigはscope errorにする。呼び出しは`P[a, b]`・`a.P[b]`・`p.f`、それ以外の`r[x]`はbox join。同じ名前のpredとfunは、引数の数が違えば両方を宣言でき、呼び出しの引数の数で選ぶ。`s.name`で`name`が引数1つのpredと引数なしのfunの両方なら、`s`がpredの引数のsigの外にあるsigのときだけfunとのjoinにする（Alloyは型で選ぶ）。
 - 関係の和、差、交差、積、join、転置、推移閉包、反射推移閉包、domain/range制限。
 - 等価・包含、論理結合、単一atomを束縛するall/no/some/one/loneとdisj。集合の内包`{x: A, y: B | f}`（各変数は単項の範囲）。
@@ -73,7 +73,7 @@ signatureは最大16個、fieldは最大32個、predとassertは合わせて128�
 
 `open path [as alias]`は、hostが渡したmodule（pathからsourceへの対応。`Model::parse_with_modules`、JSONLの`modules`）か、組み込みの`util/boolean`を読み込む。読み込んだmoduleの宣言は1つの名前空間へ合わせ、`alias/Name`・`path/Name`・`this/Name`は`Name`を指す。同じmoduleを何度`open`しても1回だけ読み、そのmoduleのcommandは使わない。引数のない2つのmoduleが同じ名前を宣言するとエラーにする。
 
-引数付きのmodule（`util/ordering[S]`など）は、引数の組ごとに1つのinstanceとして読み、宣言を`alias/Name`（aliasがなければ`path/Name`）に改名する。修飾のない名前は、`open`を何段たどってでも届くinstanceのうち、それを宣言する1つに解決する。複数のinstanceが同じ項数のfieldを宣言していれば、それらの和にする。Alloyはjoinの相手の型で1つを選ぶが、ほかのfieldの所有者は別のsigなので、joinした値は同じになる。sig・pred・項数の違うfieldの重複は、型で選ぶ代わりに未対応として拒否する。`exactly`の引数はその引数のscopeを固定し、モデル自身の`module m[A]`の引数は新しい最上位sigになる。
+引数付きのmodule（`util/ordering[S]`など）は、引数の組ごとに1つのinstanceとして読み、宣言を`alias/Name`（aliasがなければ`path/Name`）に改名する。修飾のない名前は、`open`を何段たどってでも届くinstanceのうち、それを宣言する1つに解決する。複数のinstanceが同じ項数の関係（field、または引数がなく2列以上を返すfun）を宣言していれば、それらの和にする。Alloyはjoinの相手の型で1つを選ぶが、ほかの関係は別のsigを結ぶので、joinした値は同じになる。sig・pred・引数のあるfun・1列のfun・項数の違う関係の重複は、型で選ぶ代わりに未対応として拒否する。enumの順序の関係は、モデル自身の同じ名前・項数の関係とも、ローカルの名前の外で和にする。`exactly`の引数はその引数のscopeを固定し、モデル自身の`module m[A]`の引数は新しい最上位sigになる。
 
 関係を量化する式は、Alloyがskolem化する所（runの`some`、checkのassertの`all`、runするpredの関係の引数）で、そのcommandだけの関係`$label_r`として解く。それ以外の高階量化、setを束縛する量化、5項以上の関係、時相の`;`は未対応として拒否する。Alloyの型検査全体や全構文の互換性は示さない。
 

@@ -1,0 +1,222 @@
+{
+  "version": 1,
+  "group": "enums",
+  "reference": "alloy-6.2.0",
+  "implementations": [
+    "ralloy"
+  ],
+  "status": "matched",
+  "cases": [
+    {
+      "case": {
+        "id": "beside-ordering",
+        "input": {
+          "source": "open util/ordering[Time]\nsig Time {}\nenum Phase { Idle, Busy }\none sig Machine { phase: Time -> one Phase }\nPhaseOrder: check { Idle.next = Busy and no Busy.next } for 3 Time, 0 Int\nTimeHasNext: run { some t: Time | some t.next } for 3 Time, 0 Int\nAdvance: run { some t: Time | Machine.phase[t] = Idle and Machine.phase[t.next] = Busy } for 3 Time, 0 Int\nNoStepPastBusy: run { some t: Time | Machine.phase[t] = Busy and some Machine.phase[t].next } for 3 Time, 0 Int\n",
+          "modules": {
+            "util/boolean": "module util/boolean\n\n/*\n * Creates a Bool type with two singleton subtypes: True\n * and False. Provides common boolean operations.\n *\n * author: Greg Dennis\n */\n\nabstract sig Bool {}\none sig True, False extends Bool {}\n\npred isTrue[b: Bool] { b in True }\n\npred isFalse[b: Bool] { b in False }\n\nfun Not[b: Bool] : Bool {\n  Bool - b\n}\n\nfun And[b1, b2: Bool] : Bool {\n  subset_[b1 + b2, True]\n}\n\nfun Or[b1, b2: Bool] : Bool {\n  subset_[True, b1 + b2]\n}\n\nfun Xor[b1, b2: Bool] : Bool {\n  subset_[Bool, b1 + b2]\n}\n\nfun Nand[b1, b2: Bool] : Bool {\n  subset_[False, b1 + b2]\n}\n\nfun Nor[b1, b2: Bool] : Bool {\n  subset_[b1 + b2, False]\n}\n\nprivate fun subset_[s1, s2: set Bool] : Bool {\n  (s1 in s2) => True else False\n}\n",
+            "util/graph": "module util/graph[node]\n\n/*\n * Utilities for some common operations and constraints\n * on graphs.\n *\n * author: Greg Dennis\n */\n\nopen util/relation as rel\n\n/** graph in undirected */\npred undirected [r: node->node] {\n  symmetric[r]\n}\n\n/** graph has no self-loops */\npred noSelfLoops[r: node->node] {\n  irreflexive[r]\n}\n\n/** graph is weakly connected */\npred weaklyConnected[r: node->node] {\n  all n1, n2: node | n1 in n2.*(r + ~r)  // Changed from ^ to * to permit singleton\n}\n\n/** graph is strongly connected */\npred stronglyConnected[r: node->node] {\n  all n1, n2: node | n1 in n2.*r         // Changed from ^ to * to permit singleton\n}\n\n/** graph is rooted at root */\npred rootedAt[r: node->node, root: node] {\n  node in root.*r\n}\n\n/** graph is a ring */\npred ring [r: node->node] {\n  all n: node | one n.r && rootedAt[r, n]\n}\n\n/** graph is a dag */\npred dag [r: node->node] {\n  acyclic[r, node]\n}\n\n/** graph is a forest */\npred forest [r: node->node] {\n  dag[r]\n  all n: node | lone r.n\n}\n\n/** graph is a tree */\npred tree [r: node->node] {\n  forest[r]\n  lone root: node | no r.root\n}\n\n/** graph is a tree rooted at root */\npred treeRootedAt[r: node->node, root: node] {\n  forest[r]\n  rootedAt[r, root]\n}\n\n/** returns the roots of the graph */\nfun roots [r: node->node] : set node {\n  node - node.^r\n}\n\n/** returns the leaves of the graph */\nfun leaves [r: node->node] : set node {\n  node - node.^~r\n}\n\n/** returns the inner nodes (non-leaves) of the graph */\nfun  innerNodes [r: node->node] : set node {\n  node - leaves[r]\n}\n",
+            "util/integer": "module util/integer\n\n/*\n * A collection of utility functions for using Integers in Alloy.\n * Note that integer overflows are silently truncated to the current bitwidth\n * using the 2's complement arithmetic, unless the \"forbid overfows\" option is\n * turned on, in which case only models that don't have any overflows are \n * analyzed. \n */\n\nfun add  [n1, n2: Int] : Int { this/plus[n1, n2] }\nfun plus [n1, n2: Int] : Int { n1 fun/add n2 }\n\nfun sub   [n1, n2: Int] : Int { this/minus[n1, n2] }\nfun minus [n1, n2: Int] : Int { n1 fun/sub n2 }\n\nfun mul [n1, n2: Int] : Int { n1 fun/mul n2 }\n\n/**\n * Performs the division with \"round to zero\" semantics, except the following 3 cases\n * 1) if a is 0, then it returns 0\n * 2) else if b is 0, then it returns 1 if a is negative and -1 if a is positive\n * 3) else if a is the smallest negative integer, and b is -1, then it returns a\n */\nfun div [n1, n2: Int] : Int { n1 fun/div n2 }\n\n/** answer is defined to be the unique integer that satisfies \"a = ((a/b)*b) + remainder\" */\nfun rem [n1, n2: Int] : Int { n1 fun/rem n2 }\n\n/** negate */\nfun negate [n: Int] : Int { 0 fun/sub n }\n\n/** equal to */\npred eq [n1, n2: Int] { int[n1] = int[n2] }\n\n/** greater than */\npred gt [n1, n2: Int] { n1 > n2 }\n\n/** less then */\npred lt [n1, n2: Int] { n1 < n2 }\n\n/** greater than or equal */\npred gte [n1, n2: Int] { n1 >= n2 }\n\n/** less than or equal */\npred lte [n1, n2: Int] { n1 <= n2 }\n\n/** integer is zero */\npred zero [n: Int] { n = 0 }\n\n/** positive */\npred pos  [n: Int] { n > 0 }\n\n/** negative */\npred neg  [n: Int] { n < 0 }\n\n/** non-positive */\npred nonpos [n: Int] { n <= 0 }\n\n/** non-negative */\npred nonneg [n: Int] { n >= 0 }\n\n/** signum (aka sign or sgn) */\nfun signum [n: Int] : Int { n<0 => (0 fun/sub 1) else (n>0 => 1 else 0) }\n\n/**\n * returns the ith element (zero-based) from the set s\n * in the ordering of 'next', which is a linear ordering\n * relation like that provided by util/ordering\n */\nfun int2elem[i: Int, next: univ->univ, s: set univ] : lone s {\n  {e: s | #^next.e = int i }\n}\n\n/**\n * returns the index of the element (zero-based) in the\n * ordering of next, which is a linear ordering relation\n * like that provided by util/ordering\n */\nfun elem2int[e: univ, next: univ->univ] : lone Int {\n  Int[#^next.e]\n}\n\n/** returns the largest integer in the current bitwidth */\nfun max:one Int { fun/max }\n\n/** returns the smallest integer in the current bitwidth */\nfun min:one Int { fun/min }\n\n/** maps each integer (except max) to the integer after it */\nfun next:Int->Int { fun/next }\n\n/** maps each integer (except min) to the integer before it */\nfun prev:Int->Int { ~next }\n\n/** given a set of integers, return the largest element */\nfun max [es: set Int]: lone Int { es - es.^prev }\n\n/** given a set of integers, return the smallest element */\nfun min [es: set Int]: lone Int { es - es.^next }\n\n/** given an integer, return all integers prior to it */\nfun prevs [e: Int]: set Int { e.^prev }\n\n/** given an integer, return all integers following it */\nfun nexts [e: Int]: set Int { e.^next }\n\n/** returns the larger of the two integers */\nfun larger [e1, e2: Int]: Int { let a=int[e1], b=int[e2] | (a<b => b else a) }\n\n/** returns the smaller of the two integers */\nfun smaller [e1, e2: Int]: Int { let a=int[e1], b=int[e2] | (a<b => a else b) }\n",
+            "util/natural": "module util/natural\n\n/*\n * Utility function and predicates for using the set of\n * nonnegative integers (0, 1, 2, . . .). The number of\n * naturals present in an analysis will be equal to the\n * scope on Natural. Specifically, if the scope on Natural\n * is N, then the naturals 0 through N-1 will be present.\n *\n * Note that the functions that return Naturals, such as\n * 'add' and 'div', may return an empty set if no such\n * Natural exists for that integer value.\n *\n * To write an Alloy model that makes use of negative\n * integers, use the util/integer module instead.\n *\n * @author Greg Dennis\n */\n\nprivate open util/ordering[Natural] as ord\nprivate open util/integer as integer\n\nsig Natural {}\n\n/** the integer zero */\none sig Zero in Natural {}\n\n/** the integer one will be the empty set if the scope on Natural is less than two */\nlone sig One in Natural {}\n\nfact {\n  first in Zero\n  next[first] in One\n}\n\n/** returns n + 1 */\nfun inc [n: Natural] : lone Natural { ord/next[n] }\n\n/** returns n - 1 */\nfun dec [n: Natural] : lone Natural { ord/prev[n] }\n\n/** returns n1 + n2 */\nfun add [n1, n2: Natural] : lone Natural {\n  {n: Natural | #ord/prevs[n] = plus[#ord/prevs[n1], #ord/prevs[n2]]}\n}\n\n/** returns n1 - n2 */\nfun sub [n1, n2: Natural] : lone Natural {\n  {n: Natural | #ord/prevs[n1] = plus[#ord/prevs[n2], #ord/prevs[n]]}\n}\n\n/** returns n1 * n2 */\nfun mul [n1, n2: Natural] : lone Natural {\n  {n: Natural | #ord/prevs[n] = #(ord/prevs[n1]->ord/prevs[n2])}\n}\n\n/** returns n1 / n2 */\nfun div [n1, n2: Natural] : lone Natural {\n  {n: Natural | #ord/prevs[n1] = #(ord/prevs[n2]->ord/prevs[n])}\n}\n\n/**  returns true iff n1 is greater than n2 */\npred gt  [n1, n2: Natural] { ord/gt [n1, n2] }\n\n/**  returns true iff n1 is less than n2 */\npred lt  [n1, n2: Natural] { ord/lt [n1, n2] }\n\n/**  returns true iff n1 is greater than or equal to n2 */\npred gte [n1, n2: Natural] { ord/gte[n1, n2] }\n\n/**  returns true iff n1 is less than or equal to n2 */\npred lte [n1, n2: Natural] { ord/lte[n1, n2] }\n\n/** returns the maximum integer in ns */\nfun max [ns: set Natural] : lone Natural { ord/max[ns] }\n\n/** returns the minimum integer in ns */\nfun min [ns: set Natural] : lone Natural { ord/min[ns] }\n",
+            "util/ordering": "module util/ordering[exactly elem]\n\n/*\n * Creates a single linear ordering over the atoms in elem. It also constrains all\n * the atoms to exist that are permitted by the scope on elem. That is, if the scope\n * on a signature S is 5, opening util/ordering[S] will force S to have 5 elements\n * and create a linear ordering over those five elements. The predicates and\n * functions below provide access to properties of the linear ordering, such as\n * which element is first in the ordering, or whether a given element precedes\n * another. You cannotcreate multiple linear orderings over the same signature with\n * this model. If you that functionality, try using the util/sequence module instead.\n *\n * Technical comment:\n * An important constraint: elem must contain all atoms permitted by the scope.\n * This is to let the analyzer optimize the analysis by setting all fields of each\n * instantiation of Ord to predefined values: e.g. by setting 'last' to the highest\n * atom of elem and by setting 'next' to {<T0,T1>,<T1,T2>,...<Tn-1,Tn>}, where n is\n * the scope of elem. Without this constraint, it might not be true that Ord.last is\n * a subset of elem, and that the domain and range of Ord.next lie inside elem.\n *\n * author: Ilya Shlyakhter\n * revisions: Daniel jackson\n */\n\nprivate one sig Ord {\n   First: set elem,\n   Next: elem -> elem\n} {\n   pred/totalOrder[elem,First,Next]\n}\n\n/** first */\nfun first: one elem { Ord.First }\n\n/** last */\nfun last: one elem { elem - (next.elem) }\n\n/** return a mapping from each element to its predecessor */\nfun prev : elem->elem { ~(Ord.Next) }\n\n/** return a mapping from each element to its successor */\nfun next : elem->elem { Ord.Next }\n\n/** return elements prior to e in the ordering */\nfun prevs [e: elem]: set elem { e.^(~(Ord.Next)) }\n\n/** return elements following e in the ordering */\nfun nexts [e: elem]: set elem { e.^(Ord.Next) }\n\n/** e1 is less than e2 in the ordering */\npred lt [e1, e2: elem] { e1 in prevs[e2] }\n\n/** e1 is greater than e2 in the ordering */\npred gt [e1, e2: elem] { e1 in nexts[e2] }\n\n/** e1 is less than or equal to e2 in the ordering */\npred lte [e1, e2: elem] { e1=e2 || lt [e1,e2] }\n\n/** e1 is greater than or equal to e2 in the ordering */\npred gte [e1, e2: elem] { e1=e2 || gt [e1,e2] }\n\n/** returns the larger of the two elements in the ordering */\nfun larger [e1, e2: elem]: elem { lt[e1,e2] => e2 else e1 }\n\n/** returns the smaller of the two elements in the ordering */\nfun smaller [e1, e2: elem]: elem { lt[e1,e2] => e1 else e2 }\n\n/**\n * returns the largest element in es\n * or the empty set if es is empty\n */\nfun max [es: set elem]: lone elem { es - es.^(~(Ord.Next)) }\n\n/**\n * returns the smallest element in es\n * or the empty set if es is empty\n */\nfun min [es: set elem]: lone elem { es - es.^(Ord.Next) }\n\nassert correct {\n  let mynext = Ord.Next |\n  let myprev = ~mynext | {\n     ( all b:elem | (lone b.next) && (lone b.prev) && (b !in b.^mynext) )\n     ( (no first.prev) && (no last.next) )\n     ( all b:elem | (b!=first && b!=last) => (one b.prev && one b.next) )\n     ( !one elem => (one first && one last && first!=last && one first.next && one last.prev) )\n     ( one elem => (first=elem && last=elem && no myprev && no mynext) )\n     ( myprev=~mynext )\n     ( elem = first.*mynext )\n     (all disj a,b:elem | a in b.^mynext or a in b.^myprev)\n     (no disj a,b:elem | a in b.^mynext and a in b.^myprev)\n     (all disj a,b,c:elem | (b in a.^mynext and c in b.^mynext) =>(c in a.^mynext))\n     (all disj a,b,c:elem | (b in a.^myprev and c in b.^myprev) =>(c in a.^myprev))\n  }\n}\nrun {} for exactly 0 elem expect 0\nrun {} for exactly 1 elem expect 1\nrun {} for exactly 2 elem expect 1\nrun {} for exactly 3 elem expect 1\nrun {} for exactly 4 elem expect 1\ncheck correct for exactly 0 elem\ncheck correct for exactly 1 elem\ncheck correct for exactly 2 elem\ncheck correct for exactly 3 elem\ncheck correct for exactly 4 elem\ncheck correct for exactly 5 elem\n",
+            "util/relation": "module util/relation\n\n/*\n * Utilities for some common operations and constraints\n * on binary relations. The keyword 'univ' represents the\n * top-level type, which all other types implicitly extend.\n * Therefore, all the functions and predicates in this model\n * may be applied to binary relations of any type.\n *\n * author: Greg Dennis\n */\n\n/** returns the domain of a binary relation */\nfun dom [r: univ->univ] : set (r.univ) { r.univ }\n\n/** returns the range of a binary relation */\nfun ran [r: univ->univ] : set (univ.r) { univ.r }\n\n/** r is total over the domain s */\npred total [r: univ->univ, s: set univ] {\n  all x: s | some x.r\n}\n\n/** r is a partial function over the domain s */\npred functional [r: univ->univ, s: set univ] {\n  all x: s | lone x.r\n}\n\n/** r is a total function over the domain s */\npred function [r: univ->univ, s: set univ] {\n  all x: s | one x.r\n}\n\n/** r is surjective over the codomain s */\npred surjective [r: univ->univ, s: set univ] {\n  all x: s | some r.x\n}\n\n/** r is injective */\npred injective [r: univ->univ, s: set univ] {\n  all x: s | lone r.x\n}\n\n/** r is bijective over the codomain s */\npred bijective[r: univ->univ, s: set univ] {\n  all x: s | one r.x\n}\n\n/** r is a bijection over the domain d and the codomain c */\npred bijection[r: univ->univ, d, c: set univ] {\n  function[r, d] && bijective[r, c]\n}\n\n/** r is reflexive over the set s */\npred reflexive [r: univ -> univ, s: set univ] {s<:iden in r}\n\n/** r is irreflexive */\npred irreflexive [r: univ -> univ] {no iden & r}\n\n/** r is symmetric */\npred symmetric [r: univ -> univ] {~r in r}\n\n/** r is anti-symmetric */\npred antisymmetric [r: univ -> univ] {~r & r in iden}\n\n/** r is transitive */\npred transitive [r: univ -> univ] {r.r in r}\n\n/** r is acyclic over the set s */\npred acyclic[r: univ->univ, s: set univ] {\n  all x: s | x !in x.^r\n}\n\n/** r is complete over the set s */\npred complete[r: univ->univ, s: univ] {\n  all x,y:s | (x!=y => x->y in (r + ~r))\n}\n\n/** r is a preorder (or a quasi-order) over the set s */\npred preorder [r: univ -> univ, s: set univ] {\n  reflexive[r, s]\n  transitive[r]\n}\n\n/** r is an equivalence relation over the set s */\npred equivalence [r: univ->univ, s: set univ] {\n  preorder[r, s]\n  symmetric[r]\n}\n\n/** r is a partial order over the set s */\npred partialOrder [r: univ -> univ, s: set univ] {\n  preorder[r, s]\n  antisymmetric[r]\n}\n\n/** r is a total order over the set s */\npred totalOrder [r: univ -> univ, s: set univ] {\n  partialOrder[r, s]\n  complete[r, s]\n}\n",
+            "util/seqrel": "module util/seqrel[elem]\n\n/*\n * A sequence utility for modeling sequences as just a\n * relation as opposed to reifying them into sequence\n * atoms like the util/sequence module does.\n *\n * @author Greg Dennis\n */\n\nopen util/integer\nopen util/ordering[SeqIdx] as ord\n\nsig SeqIdx {}\n\n/** sequence covers a prefix of SeqIdx */\npred isSeq[s: SeqIdx -> elem] {\n  s in SeqIdx -> lone elem\n  s.inds - ord/next[s.inds] in ord/first\n}\n\n/** returns all the elements in this sequence */\nfun elems [s: SeqIdx -> elem]: set elem { SeqIdx.s }\n\n/** returns the first element in the sequence */\nfun first [s: SeqIdx -> elem]: lone elem { s[ord/first] }\n\n/** returns the last element in the sequence */\nfun last [s: SeqIdx -> elem]: lone elem { s[lastIdx[s]] }\n\n/** returns the cdr of the sequence */\nfun rest [s: SeqIdx -> elem] : SeqIdx -> elem {\n  (ord/next).s\n}\n\n/** returns all but the last element of the sequence */\nfun butlast [s: SeqIdx -> elem] : SeqIdx -> elem {\n  (SeqIdx - lastIdx[s]) <: s\n}\n\n/** true if the sequence is empty */\npred isEmpty [s: SeqIdx -> elem] { no s }\n\n/** true if this sequence has duplicates */\npred hasDups [s: SeqIdx -> elem] { # elems[s] < # inds[s] }\n\n/** returns all the indices occupied by this sequence */\nfun inds [s: SeqIdx -> elem]: set SeqIdx { s.elem }\n\n/** returns last index occupied by this sequence */\nfun lastIdx [s: SeqIdx -> elem]: lone SeqIdx { ord/max[inds[s]] }\n\n/**\n * returns the index after the last index\n * if this sequence is empty, returns the first index,\n * if this sequence is full, returns empty set\n */\nfun afterLastIdx [s: SeqIdx -> elem] : lone SeqIdx {\n  ord/min[SeqIdx - inds[s]]\n}\n\n/** returns first index at which given element appears or the empty set if it doesn't */\nfun idxOf [s: SeqIdx -> elem, e: elem] : lone SeqIdx { ord/min[indsOf[s, e]] }\n\n/** returns last index at which given element appears or the empty set if it doesn't */\nfun lastIdxOf [s: SeqIdx -> elem, e: elem] : lone SeqIdx { ord/max[indsOf[s, e]] }\n\n/** returns set of indices at which given element appears or the empty set if it doesn't */\nfun indsOf [s: SeqIdx -> elem, e: elem] : set SeqIdx { s.e }\n\n/**\n * return the result of appending e to the end of s\n * just returns s if s exhausted SeqIdx\n */\nfun add [s: SeqIdx -> elem, e: elem] : SeqIdx -> elem {\n  setAt[s, afterLastIdx[s], e]\n}\n\n/** returns the result of setting the value at index i in sequence to e */\nfun setAt [s: SeqIdx -> elem, i: SeqIdx, e: elem] : SeqIdx -> elem {\n  s ++ i -> e\n}\n\n/** returns the result of inserting value e at index i */\nfun insert [s: SeqIdx -> elem, i: SeqIdx, e: elem] : SeqIdx -> elem {\n  (ord/prevs[i] <: s) + (i->e) + (~(ord/next)).((ord/nexts[i] + i) <: s)\n}\n\n/** returns the result of deleting the value at index i */\nfun delete[s: SeqIdx -> elem, i: SeqIdx] : SeqIdx -> elem {\n  (ord/prevs[i] <: s) + (ord/next).(ord/nexts[i] <: s)\n}\n\n/** appended is the result of appending s2 to s1 */\nfun append [s1, s2: SeqIdx -> elem] : SeqIdx -> elem {\n  let shift = {i\", i: SeqIdx | #ord/prevs[i\"] = add[#ord/prevs[i], add[#ord/prevs[lastIdx[s1]], 1]] } |\n    s1 + shift.s2\n}\n\n/** returns the subsequence of s between from and to, inclusive */\nfun subseq [s: SeqIdx -> elem, from, to: SeqIdx] : SeqIdx -> elem {\n  let shift = {i\", i: SeqIdx | #ord/prevs[i\"] = sub[#ord/prevs[i], #ord/prevs[from]] } |\n    shift.((SeqIdx - ord/nexts[to]) <: s)\n}\n\nfun firstIdx: SeqIdx { ord/first }\n\nfun finalIdx: SeqIdx { ord/last }",
+            "util/sequence": "module util/sequence[elem]\n\n/*\n * Creates sequences (or lists) of elements. The ordered signature SeqIdx\n * represents the indexes at which elements can be located, and a sequence\n * is modeled as a mapping from indexes to elements. Empty sequences are\n * allowed, and a sequence may have a single element appear multiple times.\n * Maximum length of a sequence is determined by the scope of SeqIdx.\n *\n * Sequences always cover an initial segment of SeqIdx. That is, every\n * sequence (except the empty sequence) begins at the first SeqIdx and does\n * not have gaps in indexes that it covers. In other words, if a sequence has\n * its last element at index i, then the sequence has elements at all the\n * indexes that precede i.\n *\n * Oftentimes, a model will need to require that all sequences that could\n * exist, do exist. Calling the allExist predicate will ensure that that there is\n * a Seq atom for each possible sequences of elements with length less than\n * or equal to the scope of SeqIdx.\n *\n * The functions and predicates at the bottom of this module provide all\n * functionality of util/ordering on SeqIdx.\n *\n * revisions: Greg Dennis\n */\n\nopen util/ordering[SeqIdx] as ord\n\nsig SeqIdx {}\n\nsig Seq {\n   seqElems: SeqIdx -> lone elem\n}\n{\n  // Ensure that elems covers only an initial segment of SeqIdx,\n  // equal to the length of the signature\n  all i: SeqIdx - ord/first | some i.seqElems => some ord/prev[i].seqElems\n}\n\n/** no two sequences are identical */\nfact canonicalizeSeqs {\n  no s1, s2: Seq | s1!=s2 && s1.seqElems=s2.seqElems\n}\n\n/** invoke if you want none of the sequences to have duplicates */\npred noDuplicates {\n  all s: Seq | !s.hasDups\n}\n\n/** invoke if you want all sequences within scope to exist */\npred allExist {\n  (some s: Seq | s.isEmpty) &&\n  (all s: Seq | SeqIdx !in s.inds => (all e: elem | some s\": Seq | s.add[e, s\"]))\n}\n\n/** invoke if you want all sequences within scope with no duplicates */\npred allExistNoDuplicates {\n  some s: Seq | s.isEmpty\n  all s: Seq {\n    !s.hasDups\n    SeqIdx !in s.inds => (all e: elem - s.elems | some s\": Seq | s.add[e, s\"])\n  }\n}\n\n/** returns element at the given index */\nfun at [s: Seq, i: SeqIdx]: lone elem { i.(s.seqElems) }\n\n/** returns all the elements in this sequence */\nfun elems [s: Seq]: set elem { SeqIdx.(s.seqElems) }\n\n/** returns the first element in the sequence */\nfun first [s:Seq]: lone elem { s.at[ord/first] }\n\n/** returns the last element in the sequence */\nfun last [s:Seq]: lone elem { s.at[s.lastIdx] }\n\n/**\n * true if the argument is the \"cdr\" of this sequence\n * false if this sequence is empty\n */\npred rest [s, r: Seq] {\n   !s.isEmpty\n   all i: SeqIdx | r.at[i] = s.at[ord/next[i]]\n}\n\n/** true if the sequence is empty */\npred isEmpty [s:Seq] { no s.elems }\n\n/** true if this sequence has duplicates */\npred hasDups [s:Seq] { # elems[s] < # inds[s] }\n\n/** returns all the indices occupied by this sequence */\nfun inds [s:Seq] : set SeqIdx { elem.~(s.seqElems) }\n\n/** returns last index occupied by this sequence */\nfun lastIdx [s:Seq] : lone SeqIdx { ord/max[s.inds] }\n\n/**\n * returns the index after the last index\n * if this sequence is empty, returns the first index,\n * if this sequence is full, returns empty set\n */\nfun afterLastIdx [s:Seq] : lone SeqIdx {\n  ord/min[SeqIdx - s.inds]\n}\n\n/** returns first index at which given element appears or the empty set if it doesn't */\nfun idxOf [s: Seq, e: elem] : lone SeqIdx { ord/min[s.indsOf[e]] }\n\n/** returns last index at which given element appears or the empty set if it doesn't */\nfun lastIdxOf [s: Seq, e: elem] : lone SeqIdx { ord/max[s.indsOf[e]] }\n\n/** returns set of indices at which given element appears or the empty set if it doesn't */\nfun indsOf [s: Seq, e: elem] : set SeqIdx { (s.seqElems).e }\n\n/** true if this starts with prefix */\npred startsWith [s, prefix: Seq] {\n  all i: prefix.inds | s.at[i] = prefix.at[i]\n}\n\n/** added is the result of appending e to the end of s */\npred add [s: Seq, e: elem, added: Seq] {\n  added.startsWith[s]\n  added.seqElems[s.afterLastIdx] = e\n  #added.inds = (#s.inds).add[1]\n}\n\n/** setted is the result of setting value at index i to e */\npred setAt [s: Seq, idx: SeqIdx, e: elem, setted: Seq] {\n  setted.seqElems = s.seqElems ++ idx->e\n}\n\n/** inserts is the result of inserting value e at index i */\npred insert [s: Seq, idx: SeqIdx, e: elem, inserted: Seq] {\n  inserted.at[idx] = e\n  all i: ord/prevs[idx] | inserted.at[i] = s.at[i]\n  all i: ord/nexts[idx] | inserted.at[i] = s.at[ord/prev[i]]\n  #inserted.inds = (#s.inds).add[1]\n}\n\n/** copies source into dest starting at destStart */\npred copy [source, dest: Seq, destStart: SeqIdx] {\n  all sourceIdx : source.inds | some destIdx: SeqIdx {\n    ord/gte[destIdx, destStart]\n    dest.at[destIdx] = source.at[sourceIdx]\n    #ord/prevs[sourceIdx] = #(ord/prevs[destIdx] - ord/prevs[destStart])\n  }\n}\n\n/** appended is the result of appending s2 to s1 */\npred append [s1, s2, appended: Seq] {\n  appended.startsWith[s1]\n  copy[s2, appended, s1.afterLastIdx]\n  #appended.inds = (#s1.inds).add[#s2.inds]\n}\n\n/** sub is the subsequence of s between from and to, inclusive */\npred subseq [s, sub: Seq, from, to: SeqIdx] {\n  ord/lte[from, to]\n  copy[sub, s, from]\n  #sub.inds = #(to + ord/prevs[to] - ord/prevs[from])\n}\n\nfun firstIdx: SeqIdx { ord/first }\n\nfun finalIdx: SeqIdx { ord/last }\n",
+            "util/sequniv": "module util/sequniv\n\nopen util/integer as ui\n\n/*\n * NOTE: Do not include this module manually.\n * Instead, use the \"seq\" keyword which will automatically\n * import this module with the correct additional constraints as needed.\n */\n\n/*\n * A sequence utility for modeling sequences as just a\n * relation as opposed to reifying them into sequence\n * atoms like the util/sequence module does.\n *\n * Precondition: each input sequence must range over a prefix\n * of seq/Int.\n *\n * Postcondition: we guarantee the returned sequence\n * also ranges over a prefix of seq/Int.\n *\n * @author Greg Dennis\n */\n\n/** sequence covers a prefix of seq/Int */\npred isSeq[s: Int -> univ] {\n  s in seq/Int -> lone univ\n  s.inds - ui/next[s.inds] in 0\n}\n\n/** returns all the elements in this sequence */\nfun elems [s: Int -> univ]: set (Int.s) { seq/Int . s }\n\n/**\n * returns the first element in the sequence\n * (Returns the empty set if the sequence is empty)\n */\nfun first [s: Int -> univ]: lone (Int.s) { s[0] }\n\n/**\n * returns the last element in the sequence\n * (Returns the empty set if the sequence is empty)\n */\nfun last [s: Int -> univ]: lone (Int.s) { s[lastIdx[s]] }\n\n/**\n * returns the cdr of the sequence\n * (Returns the empty sequence if the sequence has 1 or fewer element)\n */\nfun rest [s: Int -> univ] : s { seq/Int <: ((ui/next).s) }\n\n/** returns all but the last element of the sequence */\nfun butlast [s: Int -> univ] : s {\n  (seq/Int - lastIdx[s]) <: s\n}\n\n/** true if the sequence is empty */\npred isEmpty [s: Int -> univ] { no s }\n\n/** true if this sequence has duplicates */\npred hasDups [s: Int -> univ] { # elems[s] < # inds[s] }\n\n/** returns all the indices occupied by this sequence */\nfun inds [s: Int -> univ]: set Int { s.univ }\n\n/**\n * returns last index occupied by this sequence\n * (Returns the empty set if the sequence is empty)\n */\nfun lastIdx [s: Int -> univ]: lone Int { ui/max[inds[s]] }\n\n/**\n * returns the index after the last index\n * if this sequence is empty, returns 0\n * if this sequence is full, returns empty set\n */\nfun afterLastIdx [s: Int -> univ] : lone Int { ui/min[seq/Int - inds[s]] }\n\n/** returns first index at which given element appears or the empty set if it doesn't */\nfun idxOf [s: Int -> univ, e: univ] : lone Int { ui/min[indsOf[s, e]] }\n\n/** returns last index at which given element appears or the empty set if it doesn't */\nfun lastIdxOf [s: Int -> univ, e: univ] : lone Int { ui/max[indsOf[s, e]] }\n\n/** returns set of indices at which given element appears or the empty set if it doesn't */\nfun indsOf [s: Int -> univ, e: univ] : set Int { s.e }\n\n/**\n * return the result of appending e to the end of s\n * (returns s if s exhausted seq/Int)\n */\nfun add [s: Int -> univ, e: univ] : s + (seq/Int->e) {\n  setAt[s, afterLastIdx[s], e]\n}\n\n/**\n * returns the result of setting the value at index i in sequence to e\n * Precondition: 0 <= i < #s\n */\nfun setAt [s: Int -> univ, i: Int, e: univ] : s + (seq/Int->e) {\n  s ++ i -> e\n}\n\n/**\n * returns the result of inserting value e at index i\n * (if sequence was full, the original last element will be removed first)\n * Precondition: 0 <= i <= #s\n */\nfun insert [s: Int -> univ, i: Int, e: univ] : s + (seq/Int->e) {\n  seq/Int <: ((ui/prevs[i] <: s) + (i->e) + ui/prev.((ui/nexts[i] + i) <: s))\n}\n\n/**\n * returns the result of deleting the value at index i\n * Precondition: 0 <= i < #s\n */\nfun delete[s: Int -> univ, i: Int] : s {\n  (ui/prevs[i] <: s) + (ui/next).(ui/nexts[i] <: s)\n}\n\n/**\n * appended is the result of appending s2 to s1\n * (If the resulting sequence is too long, it will be truncated)\n */\nfun append [s1, s2: Int -> univ] : s1+s2 {\n  let shift = {i\", i: seq/Int | int[i\"] = ui/add[int[i], ui/add[int[lastIdx[s1]], 1]] } |\n    no s1 => s2 else (s1 + shift.s2)\n}\n\n/**\n * returns the subsequence of s between from and to, inclusive\n * Precondition: 0 <= from <= to < #s\n */\nfun subseq [s: Int -> univ, from, to: Int] : s {\n  let shift = {i\", i: seq/Int | int[i\"] = ui/sub[int[i], int[from]] } |\n    shift.((seq/Int - ui/nexts[to]) <: s)\n}\n",
+            "util/ternary": "module util/ternary\n\n/*\n * Utilities for some common operations and constraints\n * on ternary relations. The keyword 'univ' represents the\n * top-level type, which all other types implicitly extend.\n * Therefore, all the functions and predicates in this model\n * may be applied to ternary relations of any type.\n *\n * author: Greg Dennis\n */\n\n/** returns the domain of a ternary relation */\nfun dom [r: univ->univ->univ] : set ((r.univ).univ) { (r.univ).univ }\n\n/** returns the range of a ternary relation */\nfun ran [r: univ->univ->univ] : set (univ.(univ.r)) { univ.(univ.r) }\n\n/** returns the \"middle range\" of a ternary relation */\nfun mid [r: univ->univ->univ] : set (univ.(r.univ)) { univ.(r.univ) }\n\n/** returns the first two columns of a ternary relation */\nfun select12 [r: univ->univ->univ] : r.univ {\n  r.univ\n}\n\n/** returns the first and last columns of a ternary relation */\nfun select13 [r: univ->univ->univ] : ((r.univ).univ) -> (univ.(univ.r)) {\n  {x: (r.univ).univ, z: univ.(univ.r) | some (x.r).z}\n}\n\n/** returns the last two columns of a ternary relation */\nfun select23 [r: univ->univ->univ] : univ.r {\n  univ.r\n}\n\n/** flips the first two columns of a ternary relation */\nfun flip12 [r: univ->univ->univ] : (univ.(r.univ))->((r.univ).univ)->(univ.(univ.r)) {\n  {x: univ.(r.univ), y: (r.univ).univ, z: univ.(univ.r) | y->x->z in r}\n}\n\n/** flips the first and last columns of a ternary relation */\nfun flip13 [r: univ->univ->univ] : (univ.(univ.r))->(univ.(r.univ))->((r.univ).univ) {\n  {x: univ.(univ.r), y: univ.(r.univ), z: (r.univ).univ | z->y->x in r}\n}\n\n/** flips the last two columns of a ternary relation */\nfun flip23 [r: univ->univ->univ] : ((r.univ).univ)->(univ.(univ.r))->(univ.(r.univ)) {\n  {x: (r.univ).univ, y: univ.(univ.r), z: univ.(r.univ) | x->z->y in r}\n}\n",
+            "util/time": "open util/ordering[Time]\n\nsig Time { }\n\nlet dynamic[x] = x one-> Time\n\nlet dynamicSet[x] = x -> Time\n\nlet then [a, b, t, t\"] {\n    some x:Time | a[t,x] && b[x,t\"]\n}\n\nlet while = while3\n\nlet while9 [cond, body, t, t\"] {\n    some x:Time | (cond[t] => body[t,x] else t=x) && while8[cond,body,x,t\"]\n}\n\nlet while8 [cond, body, t, t\"] {\n    some x:Time | (cond[t] => body[t,x] else t=x) && while7[cond,body,x,t\"]\n}\n\nlet while7 [cond, body, t, t\"] {\n    some x:Time | (cond[t] => body[t,x] else t=x) && while6[cond,body,x,t\"]\n}\n\nlet while6 [cond, body, t, t\"] {\n    some x:Time | (cond[t] => body[t,x] else t=x) && while5[cond,body,x,t\"]\n}\n\nlet while5 [cond, body, t, t\"] {\n    some x:Time | (cond[t] => body[t,x] else t=x) && while4[cond,body,x,t\"]\n}\n\nlet while4 [cond, body, t, t\"] {\n    some x:Time | (cond[t] => body[t,x] else t=x) && while3[cond,body,x,t\"]\n}\n\nlet while3 [cond, body, t, t\"] {\n    some x:Time | (cond[t] => body[t,x] else t=x) && while2[cond,body,x,t\"]\n}\n\nlet while2 [cond, body, t, t\"] {\n    some x:Time | (cond[t] => body[t,x] else t=x) && while1[cond,body,x,t\"]\n}\n\nlet while1 [cond, body, t, t\"] {\n    some x:Time | (cond[t] => body[t,x] else t=x) && while0[cond,body,x,t\"]\n}\n\nlet while0 [cond, body, t, t\"] {\n    !cond[t] && t=t\"\n}\n"
+          }
+        }
+      },
+      "reference": {
+        "kind": "value",
+        "value": {
+          "Advance": true,
+          "NoStepPastBusy": false,
+          "PhaseOrder": false,
+          "TimeHasNext": true
+        }
+      },
+      "comparisons": [
+        {
+          "id": "ralloy",
+          "status": "matched",
+          "actual": {
+            "kind": "value",
+            "value": {
+              "Advance": true,
+              "NoStepPastBusy": false,
+              "PhaseOrder": false,
+              "TimeHasNext": true
+            }
+          }
+        }
+      ]
+    },
+    {
+      "case": {
+        "id": "order",
+        "input": {
+          "source": "enum Color { Red, Green, Blue }\nsig Light { c: one Color }\nFirstIsRed: check { first = Red } for 2 Light, 0 Int\nFirstIsGreen: check { first = Green } for 2 Light, 0 Int\nNextChain: check { Red.next = Green and Green.next = Blue and no Blue.next } for 2 Light, 0 Int\nLastIsBlue: check { last = Blue } for 2 Light, 0 Int\nPrevChain: check { Blue.prev = Green and no Red.prev } for 2 Light, 0 Int\nNexts: check { nexts[Red] = Green + Blue and prevs[Blue] = Red + Green and no nexts[Blue] } for 2 Light, 0 Int\nCompare: check { lt[Red, Blue] and not lt[Blue, Red] and lte[Red, Red] and gt[Blue, Green] and gte[Blue, Blue] } for 2 Light, 0 Int\nLargerSmaller: check { larger[Red, Green] = Green and smaller[Red, Green] = Red } for 2 Light, 0 Int\nMaxMin: check { max[Red + Blue] = Blue and min[Green + Blue] = Green } for 2 Light, 0 Int\nNextOfLight: run { some l: Light | l.c.next = Blue } for 2 Light, 0 Int\nNoNextOfBlueLight: run { some l: Light | l.c = Blue and some l.c.next } for 2 Light, 0 Int\n"
+        }
+      },
+      "reference": {
+        "kind": "value",
+        "value": {
+          "Compare": false,
+          "FirstIsGreen": true,
+          "FirstIsRed": false,
+          "LargerSmaller": false,
+          "LastIsBlue": false,
+          "MaxMin": false,
+          "NextChain": false,
+          "NextOfLight": true,
+          "Nexts": false,
+          "NoNextOfBlueLight": false,
+          "PrevChain": false
+        }
+      },
+      "comparisons": [
+        {
+          "id": "ralloy",
+          "status": "matched",
+          "actual": {
+            "kind": "value",
+            "value": {
+              "Compare": false,
+              "FirstIsGreen": true,
+              "FirstIsRed": false,
+              "LargerSmaller": false,
+              "LastIsBlue": false,
+              "MaxMin": false,
+              "NextChain": false,
+              "NextOfLight": true,
+              "Nexts": false,
+              "NoNextOfBlueLight": false,
+              "PrevChain": false
+            }
+          }
+        }
+      ]
+    },
+    {
+      "case": {
+        "id": "own-next",
+        "input": {
+          "source": "enum E { E1, E2 }\nsig Node { next: lone Node }\nOwnField: run { some n: Node | some n.next } for 2 Node, 0 Int\nEnumNext: check { E1.next = E2 and no E2.next } for 2 Node, 0 Int\nNodeNextStaysNodes: check { all n: Node | n.next in Node } for 2 Node, 0 Int\n"
+        }
+      },
+      "reference": {
+        "kind": "value",
+        "value": {
+          "EnumNext": false,
+          "NodeNextStaysNodes": false,
+          "OwnField": true
+        }
+      },
+      "comparisons": [
+        {
+          "id": "ralloy",
+          "status": "matched",
+          "actual": {
+            "kind": "value",
+            "value": {
+              "EnumNext": false,
+              "NodeNextStaysNodes": false,
+              "OwnField": true
+            }
+          }
+        }
+      ]
+    },
+    {
+      "case": {
+        "id": "single",
+        "input": {
+          "source": "enum Only { Solo }\nOneMember: check { first = Solo and last = Solo and no Solo.next and no Solo.prev } for 0 Int\nNothingAfter: run { some nexts[Solo] } for 0 Int\n"
+        }
+      },
+      "reference": {
+        "kind": "value",
+        "value": {
+          "NothingAfter": false,
+          "OneMember": false
+        }
+      },
+      "comparisons": [
+        {
+          "id": "ralloy",
+          "status": "matched",
+          "actual": {
+            "kind": "value",
+            "value": {
+              "NothingAfter": false,
+              "OneMember": false
+            }
+          }
+        }
+      ]
+    },
+    {
+      "case": {
+        "id": "traffic",
+        "input": {
+          "source": "enum Signal { Green, Yellow, Red }\nsig Light { cur: one Signal, upcoming: one Signal }\nfact { all l: Light | l.upcoming = (l.cur = last implies first else l.cur.next) }\nRedThenGreen: check { all l: Light | l.cur = Red implies l.upcoming = Green } for 3 Light, 0 Int\nGreenThenYellow: check { all l: Light | l.cur = Green implies l.upcoming = Yellow } for 3 Light, 0 Int\nYellowThenGreen: run { some l: Light | l.cur = Yellow and l.upcoming = Green } for 3 Light, 0 Int\nCycle: run { some disj a, b, c: Light | a.upcoming = b.cur and b.upcoming = c.cur and c.upcoming = a.cur } for 3 Light, 0 Int\n"
+        }
+      },
+      "reference": {
+        "kind": "value",
+        "value": {
+          "Cycle": true,
+          "GreenThenYellow": false,
+          "RedThenGreen": false,
+          "YellowThenGreen": false
+        }
+      },
+      "comparisons": [
+        {
+          "id": "ralloy",
+          "status": "matched",
+          "actual": {
+            "kind": "value",
+            "value": {
+              "Cycle": true,
+              "GreenThenYellow": false,
+              "RedThenGreen": false,
+              "YellowThenGreen": false
+            }
+          }
+        }
+      ]
+    },
+    {
+      "case": {
+        "id": "two-enums",
+        "input": {
+          "source": "enum A { A1, A2, A3 }\nenum B { B1, B2 }\nJoined: check { A1.next = A2 and A2.next = A3 and B1.next = B2 and no B2.next } for 0 Int\nBackward: check { A3.prev = A2 and B2.prev = B1 } for 0 Int\nNotWrapped: run { some x: A | x.next = A1 } for 0 Int\n"
+        }
+      },
+      "reference": {
+        "kind": "value",
+        "value": {
+          "Backward": false,
+          "Joined": false,
+          "NotWrapped": false
+        }
+      },
+      "comparisons": [
+        {
+          "id": "ralloy",
+          "status": "matched",
+          "actual": {
+            "kind": "value",
+            "value": {
+              "Backward": false,
+              "Joined": false,
+              "NotWrapped": false
+            }
+          }
+        }
+      ]
+    }
+  ]
+}

@@ -195,6 +195,8 @@ pub(crate) struct Predicate {
     pub function: bool,
     /// Some parameter is `set`, `lone` or `some`.
     pub higher_order: bool,
+    /// The columns of a fun's declared result type; 0 for a pred.
+    pub result_columns: usize,
 }
 /// Whether an expression uses a temporal operator.
 pub(crate) fn uses_temporal(expression: &Expr) -> bool {
@@ -330,4 +332,7 @@ pub(crate) struct Module {
     /// `Signature::parent` holds. Analysis refuses them; the outline lists
     /// them.
     pub other_parents: BTreeMap<String, Vec<String>>,
+    /// The instances of `util/ordering` an enum opens: the prefixes of their
+    /// names, which the outline shows only where the model reaches them.
+    pub enum_orderings: BTreeSet<String>,
 }

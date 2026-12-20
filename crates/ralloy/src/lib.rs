@@ -1,4 +1,6 @@
 mod check;
+#[cfg(test)]
+mod corpus;
 mod engine;
 mod eval;
 mod instance;
