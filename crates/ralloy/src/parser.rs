@@ -1,7 +1,7 @@
 use crate::library;
 use crate::syntax::{
-    Binary, Declaration, Expr, Field, Module, Mult, Parent, Predicate, Quantifier, RawCommand,
-    RawScope, Signature, Unary,
+    Binary, Declaration, Expr, Field, MAX_HEIGHT, Module, Mult, Parent, Predicate, Quantifier,
+    RawCommand, RawScope, Signature, Unary, too_high,
 };
 use crate::{DeclarationCounts, Error, ErrorKind, Kind, Limits};
 use std::collections::{BTreeMap, BTreeSet};
@@ -2216,19 +2216,10 @@ fn steps(exact: bool, start: usize, range: Option<Option<usize>>) -> Result<usiz
     }
 }
 
-const MAX_HEIGHT: usize = 128;
-
 /// The nodes `let` substitution may walk and copy in one source. A binding
 /// used twice doubles its tree each time it is bound again, so 60 bindings
 /// would need 2^60 nodes; type checking visits at most 100000.
 const MAX_SUBSTITUTED: usize = 1 << 20;
-
-fn too_high() -> Error {
-    Error::new(
-        ErrorKind::Resource,
-        format!("expression height exceeds {MAX_HEIGHT}"),
-    )
-}
 
 /// Refuses an expression higher than `MAX_HEIGHT`, calls not counted.
 fn check_height(expression: &Expr) -> Result<(), Error> {

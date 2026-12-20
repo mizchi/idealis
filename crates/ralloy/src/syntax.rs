@@ -201,6 +201,21 @@ pub(crate) struct Predicate {
     /// when it is one (`A -> B`).
     pub result_domain: Option<String>,
 }
+/// The height of a tree every pass may walk: the root is one level, and
+/// the body of each pred or fun counts at each of its calls, as both
+/// backends expand it there. Parsing, type checking, evaluation and the SAT
+/// encoding all recurse once per level; on a 1 MiB stack (a Wasm module's
+/// default) the SAT encoding overflowed at 87 levels. Each pass refuses a
+/// higher tree with `too_high` (issue #307).
+pub(crate) const MAX_HEIGHT: usize = 64;
+
+pub(crate) fn too_high() -> crate::Error {
+    crate::Error {
+        kind: crate::ErrorKind::Resource,
+        message: format!("expression height exceeds {MAX_HEIGHT}"),
+    }
+}
+
 /// Whether an expression uses a temporal operator.
 pub(crate) fn uses_temporal(expression: &Expr) -> bool {
     match expression {

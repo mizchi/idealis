@@ -1,4 +1,6 @@
-use crate::syntax::{Binary, Expr, Module, Mult, Parent, Quantifier, Signature, Unary};
+use crate::syntax::{
+    Binary, Expr, MAX_HEIGHT, Module, Mult, Parent, Quantifier, Signature, Unary, too_high,
+};
 use crate::{Command, Error, ErrorKind, Kind, Scope, SignatureScope};
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -35,11 +37,6 @@ impl Type {
 
 /// Relations of higher arity are rejected as unsupported.
 const MAX_ARITY: usize = 4;
-
-/// The deepest level type checking walks, the body of each pred or fun
-/// counted at each of its calls, as the backends expand it. Evaluation and
-/// the SAT encoding recurse once per level.
-const MAX_DEPTH: usize = 64;
 
 fn too_deep() -> Error {
     Error::new(ErrorKind::Resource, "type checking limit")
@@ -596,8 +593,9 @@ impl Checker<'_> {
             // Both backends expand the body again at this call: it counts
             // as deep as when it was first checked.
             let reached = depth + self.heights[name];
-            if reached > MAX_DEPTH {
-                return Err(too_deep());
+            // A level at depth `d` is the tree's level `d + 1`.
+            if reached >= MAX_HEIGHT {
+                return Err(too_high());
             }
             self.deepest = self.deepest.max(reached);
             self.relational |= self.relational_predicates.contains(name);
@@ -653,7 +651,10 @@ impl Checker<'_> {
         depth: usize,
     ) -> Result<Type, Error> {
         self.work += 1;
-        if depth > MAX_DEPTH || self.work > 100_000 {
+        if depth >= MAX_HEIGHT {
+            return Err(too_high());
+        }
+        if self.work > 100_000 {
             return Err(too_deep());
         }
         self.deepest = self.deepest.max(depth);
