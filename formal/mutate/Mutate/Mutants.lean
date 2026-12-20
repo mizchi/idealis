@@ -1,0 +1,317 @@
+/-
+`mutants` of `crates/idealis-check/src/mutate.rs`.
+
+A model is its actions, its initial formulas, and the rest (variables,
+properties, questions, expectations), which `mutants` copies untouched.
+Assignments keep only the assigned variable, as `update-drop` reads only
+that; an id names the action by its index, where the Rust id uses the
+name, which validation keeps unique.
+-/
+import Mutate.Flip
+
+set_option autoImplicit false
+set_option warningAsError true
+
+namespace Mutate
+
+structure Action where
+  guards : List Formula
+  assigned : List Nat
+
+structure Model (Rest : Type) where
+  actions : List Action
+  init : List Formula
+  rest : Rest
+
+inductive Id where
+  | guardDrop (action guard : Nat)
+  | guardNegate (action guard : Nat)
+  | compare (action guard nth : Nat)
+  | updateDrop (action var : Nat)
+  | actionDrop (action : Nat)
+  | initDrop (index : Nat)
+  | compareInit (index nth : Nat)
+  deriving DecidableEq, Repr
+
+/-- The formula with its `nth` comparison flipped, or unchanged past them. -/
+def flipped (f : Formula) (nth : Nat) : Formula :=
+  match flip f nth with
+  | .inr g => g
+  | .inl _ => f
+
+def setAction {R : Type} (m : Model R) (i : Nat) (a : Action) : Model R :=
+  { m with actions := m.actions.set i a }
+
+def guardMutants {R : Type} (m : Model R) (i : Nat) (a : Action) (j : Nat) (g : Formula) :
+    List (Id × Model R) :=
+  [(.guardDrop i j, setAction m i { a with guards := a.guards.eraseIdx j }),
+   (.guardNegate i j, setAction m i { a with guards := a.guards.set j (.not g) })] ++
+  (List.range (ops g).length).map fun nth =>
+    (.compare i j nth, setAction m i { a with guards := a.guards.set j (flipped g nth) })
+
+def actionMutants {R : Type} (m : Model R) (i : Nat) (a : Action) : List (Id × Model R) :=
+  (a.guards.zipIdx.flatMap fun (g, j) => guardMutants m i a j g) ++
+  (a.assigned.map fun v =>
+    (.updateDrop i v, setAction m i { a with assigned := a.assigned.filter (· != v) })) ++
+  [(.actionDrop i, { m with actions := m.actions.eraseIdx i })]
+
+def initMutants {R : Type} (m : Model R) (i : Nat) (f : Formula) : List (Id × Model R) :=
+  (.initDrop i, { m with init := m.init.eraseIdx i }) ::
+  (List.range (ops f).length).map fun nth =>
+    (.compareInit i nth, { m with init := m.init.set i (flipped f nth) })
+
+def mutants {R : Type} (m : Model R) : List (Id × Model R) :=
+  (m.actions.zipIdx.flatMap fun (a, i) => actionMutants m i a) ++
+  (m.init.zipIdx.flatMap fun (f, i) => initMutants m i f)
+
+/-! The properties are never mutated. -/
+
+theorem mutants_keep_rest {R : Type} (m : Model R) (id : Id) (x : Model R)
+    (h : (id, x) ∈ mutants m) : x.rest = m.rest := by
+  simp only [mutants, List.mem_append, List.mem_flatMap] at h
+  rcases h with ⟨⟨a, i⟩, _, h⟩ | ⟨⟨f, i⟩, _, h⟩
+  · simp only [actionMutants, guardMutants, setAction, List.mem_append, List.mem_flatMap,
+      List.mem_map, List.mem_cons, List.mem_range, List.not_mem_nil, or_false,
+      Prod.mk.injEq] at h
+    rcases h with (⟨_, _, ((⟨-, rfl⟩ | ⟨-, rfl⟩) | ⟨_, _, -, rfl⟩)⟩ | ⟨_, _, -, rfl⟩) | ⟨-, rfl⟩
+      <;> rfl
+  · simp only [initMutants, List.mem_cons, List.mem_map, List.mem_range, Prod.mk.injEq] at h
+    rcases h with ⟨-, rfl⟩ | ⟨_, _, -, rfl⟩ <;> rfl
+
+/-! The number of mutants. -/
+
+def guardCount (g : Formula) : Nat := 2 + (ops g).length
+
+def actionCount (a : Action) : Nat :=
+  (a.guards.map guardCount).sum + a.assigned.length + 1
+
+def initCount (f : Formula) : Nat := 1 + (ops f).length
+
+theorem flatMap_zipIdx_length {α β : Type} (xs : List α) (k : Nat) (f : α × Nat → List β)
+    (c : α → Nat) (hf : ∀ x i, (f (x, i)).length = c x) :
+    ((xs.zipIdx k).flatMap f).length = (xs.map c).sum := by
+  induction xs generalizing k with
+  | nil => rfl
+  | cons x xs ih => simp [List.zipIdx_cons, List.length_flatMap, hf] at ih ⊢; rw [← ih (k + 1)]
+
+theorem mutants_length {R : Type} (m : Model R) :
+    (mutants m).length = (m.actions.map actionCount).sum + (m.init.map initCount).sum := by
+  simp only [mutants, List.length_append]
+  rw [flatMap_zipIdx_length _ _ _ actionCount, flatMap_zipIdx_length _ _ _ initCount]
+  · intro f i; simp [initMutants, initCount]; omega
+  · intro a i
+    simp only [actionMutants, List.length_append, List.length_map, List.length_singleton,
+      actionCount]
+    rw [flatMap_zipIdx_length _ _ _ guardCount]
+    intro g j; simp [guardMutants, guardCount]; omega
+
+
+/-! Every mutant differs from the model. A survivor is then a change no
+property notices, though it may still behave as the model does. -/
+
+theorem not_ne (g : Formula) : Formula.not g ≠ g := by
+  intro h; have := congrArg sizeOf h; simp at this
+
+theorem set_ne {α : Type} (xs : List α) (i : Nat) (a b : α) (hi : xs[i]? = some a) (hb : b ≠ a) :
+    xs.set i b ≠ xs := by
+  intro h
+  have := congrArg (·[i]?) h
+  simp only [List.getElem?_set] at this
+  have hlen : i < xs.length := by
+    rcases Nat.lt_or_ge i xs.length with h | h
+    · exact h
+    · rw [List.getElem?_eq_none h] at hi; cases hi
+  simp [hlen] at this
+  rw [List.getElem?_eq_getElem hlen] at hi
+  exact hb (this.trans (Option.some.inj hi))
+
+theorem eraseIdx_ne {α : Type} (xs : List α) (i : Nat) (hi : i < xs.length) : xs.eraseIdx i ≠ xs := by
+  intro h; have := congrArg List.length h; simp [List.length_eraseIdx, hi] at this; omega
+
+theorem zipIdx_get {α : Type} (xs : List α) (a : α) (i : Nat) (h : (a, i) ∈ xs.zipIdx) :
+    xs[i]? = some a := by
+  rw [List.mem_zipIdx_iff_getElem?] at h; simpa using h
+
+theorem setAction_ne {R : Type} (m : Model R) (i : Nat) (a b : Action)
+    (hi : m.actions[i]? = some a) (hb : b ≠ a) : setAction m i b ≠ m := by
+  intro h
+  exact set_ne _ _ _ _ hi hb (congrArg Model.actions h)
+
+theorem flipped_ne (g : Formula) (nth : Nat) (h : nth < (ops g).length) : flipped g nth ≠ g := by
+  obtain ⟨g', hg, _⟩ := (flip_spec g nth).hit h
+  simp only [flipped, hg]
+  exact flip_ne g g' nth hg
+
+theorem mutants_ne {R : Type} (m : Model R) (id : Id) (x : Model R)
+    (h : (id, x) ∈ mutants m) : x ≠ m := by
+  simp only [mutants, List.mem_append, List.mem_flatMap] at h
+  rcases h with ⟨⟨a, i⟩, ha, h⟩ | ⟨⟨f, i⟩, hf, h⟩
+  · have hi := zipIdx_get _ _ _ ha
+    simp only [actionMutants, guardMutants, List.mem_append, List.mem_flatMap,
+      List.mem_map, List.mem_cons, List.mem_range, List.not_mem_nil, or_false,
+      Prod.mk.injEq] at h
+    rcases h with (⟨⟨g, j⟩, hg, ((⟨-, rfl⟩ | ⟨-, rfl⟩) | ⟨nth, hnth, -, rfl⟩)⟩ | ⟨v, hv, -, rfl⟩)
+      | ⟨-, rfl⟩
+    · have hj := zipIdx_get _ _ _ hg
+      have hlen : j < a.guards.length := by
+        rcases Nat.lt_or_ge j a.guards.length with h | h
+        · exact h
+        · rw [List.getElem?_eq_none h] at hj; cases hj
+      apply setAction_ne _ _ _ _ hi
+      intro e; exact eraseIdx_ne _ _ hlen (congrArg Action.guards e)
+    · have hj := zipIdx_get _ _ _ hg
+      apply setAction_ne _ _ _ _ hi
+      intro e; exact set_ne _ _ _ _ hj (not_ne g) (congrArg Action.guards e)
+    · have hj := zipIdx_get _ _ _ hg
+      apply setAction_ne _ _ _ _ hi
+      intro e; exact set_ne _ _ _ _ hj (flipped_ne g nth hnth) (congrArg Action.guards e)
+    · apply setAction_ne _ _ _ _ hi
+      intro e
+      have hlt : (a.assigned.filter (· != v)).length < a.assigned.length := by
+        apply List.length_filter_lt_length_iff_exists.2
+        exact ⟨v, hv, by simp⟩
+      have := congrArg (List.length ∘ Action.assigned) e
+      simp only [Function.comp] at this
+      omega
+    · intro e
+      have hlen : i < m.actions.length := by
+        rcases Nat.lt_or_ge i m.actions.length with h | h
+        · exact h
+        · rw [List.getElem?_eq_none h] at hi; cases hi
+      exact eraseIdx_ne _ _ hlen (congrArg Model.actions e)
+  · have hi := zipIdx_get _ _ _ hf
+    have hlen : i < m.init.length := by
+      rcases Nat.lt_or_ge i m.init.length with h | h
+      · exact h
+      · rw [List.getElem?_eq_none h] at hi; cases hi
+    simp only [initMutants, List.mem_cons, List.mem_map, List.mem_range, Prod.mk.injEq] at h
+    rcases h with ⟨-, rfl⟩ | ⟨nth, hnth, -, rfl⟩
+    · intro e; exact eraseIdx_ne _ _ hlen (congrArg Model.init e)
+    · intro e; exact set_ne _ _ _ _ hi (flipped_ne f nth hnth) (congrArg Model.init e)
+
+
+/-! The ids are unique, when no action assigns a variable twice. -/
+
+def Id.action : Id → Option Nat
+  | .guardDrop i _ | .guardNegate i _ | .compare i _ _ | .updateDrop i _ | .actionDrop i => some i
+  | .initDrop _ | .compareInit _ _ => none
+
+def Id.init : Id → Option Nat
+  | .initDrop i | .compareInit i _ => some i
+  | _ => none
+
+def Id.guard : Id → Option Nat
+  | .guardDrop _ j | .guardNegate _ j | .compare _ j _ => some j
+  | _ => none
+
+theorem pairwise_zipIdx {α : Type} (xs : List α) (k : Nat) (R : α × Nat → α × Nat → Prop)
+    (h : ∀ a i b j, i ≠ j → R (a, i) (b, j)) : (xs.zipIdx k).Pairwise R := by
+  induction xs generalizing k with
+  | nil => simp
+  | cons x xs ih =>
+    simp only [List.zipIdx_cons, List.pairwise_cons]
+    refine ⟨?_, ih (k + 1)⟩
+    rintro ⟨b, j⟩ hb
+    have := List.le_snd_of_mem_zipIdx hb
+    exact h _ _ _ _ (by simp at this; omega)
+
+theorem guard_ids {R : Type} (m : Model R) (i : Nat) (a : Action) (j : Nat) (g : Formula) :
+    ∀ p ∈ guardMutants m i a j g, p.1.action = some i ∧ p.1.guard = some j := by
+  intro p hp
+  simp only [guardMutants, List.mem_append, List.mem_cons, List.mem_map, List.not_mem_nil,
+    or_false] at hp
+  rcases hp with (rfl | rfl) | ⟨_, _, rfl⟩ <;> simp [Id.action, Id.guard]
+
+theorem action_ids {R : Type} (m : Model R) (i : Nat) (a : Action) :
+    ∀ p ∈ actionMutants m i a, p.1.action = some i := by
+  intro p hp
+  simp only [actionMutants, List.mem_append, List.mem_flatMap, List.mem_map, List.mem_cons,
+    List.not_mem_nil, or_false] at hp
+  rcases hp with (⟨⟨g, j⟩, _, hp⟩ | ⟨_, _, rfl⟩) | rfl
+  · exact (guard_ids m i a j g p hp).1
+  · rfl
+  · rfl
+
+theorem init_ids {R : Type} (m : Model R) (i : Nat) (f : Formula) :
+    ∀ p ∈ initMutants m i f, p.1.init = some i := by
+  intro p hp
+  simp only [initMutants, List.mem_cons, List.mem_map] at hp
+  rcases hp with rfl | ⟨_, _, rfl⟩ <;> rfl
+
+theorem guard_nodup {R : Type} (m : Model R) (i : Nat) (a : Action) (j : Nat) (g : Formula) :
+    ((guardMutants m i a j g).map Prod.fst).Nodup := by
+  simp only [guardMutants, List.map_append, List.map_cons, List.map_nil, List.map_map]
+  apply List.pairwise_append.2
+  refine ⟨by simp, ?_, ?_⟩
+  · apply List.pairwise_map.2
+    exact List.nodup_range.imp (by intro x y h e; simp [Function.comp] at e; exact h e)
+  · intro x hx y hy; simp at hx hy
+    rcases hy with ⟨_, _, rfl⟩
+    rcases hx with rfl | rfl <;> simp
+
+theorem action_nodup {R : Type} (m : Model R) (i : Nat) (a : Action) (ha : a.assigned.Nodup) :
+    ((actionMutants m i a).map Prod.fst).Nodup := by
+  simp only [actionMutants, List.map_append, List.map_flatMap, List.map_map, List.map_cons,
+    List.map_nil]
+  unfold List.Nodup
+  rw [List.pairwise_append, List.pairwise_append]
+  refine ⟨⟨?_, ?_, ?_⟩, by simp, ?_⟩
+  · rw [List.pairwise_flatMap]
+    refine ⟨fun ⟨g, j⟩ _ => guard_nodup m i a j g, ?_⟩
+    apply pairwise_zipIdx
+    intro g j g' j' hne x hx y hy e
+    simp only [List.mem_map] at hx hy
+    obtain ⟨p, hp, rfl⟩ := hx; obtain ⟨q, hq, rfl⟩ := hy
+    have h1 := (guard_ids m i a j g p hp).2
+    have h2 := (guard_ids m i a j' g' q hq).2
+    rw [e] at h1; rw [h1] at h2; cases h2; exact hne rfl
+  · apply List.pairwise_map.2
+    exact ha.imp (by intro x y h e; simp [Function.comp] at e; exact h e)
+  · intro x hx y hy e
+    simp only [List.mem_flatMap, List.mem_map] at hx hy
+    obtain ⟨⟨g, j⟩, _, p, hp, rfl⟩ := hx
+    obtain ⟨v, _, rfl⟩ := hy
+    have := (guard_ids m i a j g p hp).2
+    simp only [Function.comp] at e; rw [e] at this; simp [Id.guard] at this
+  · intro x hx y hy e
+    simp only [List.mem_append, List.mem_flatMap, List.mem_map] at hx
+    simp at hy; subst hy
+    rcases hx with ⟨⟨g, j⟩, _, p, hp, rfl⟩ | ⟨v, _, rfl⟩
+    · have := (guard_ids m i a j g p hp).2
+      rw [e] at this; simp [Id.guard] at this
+    · simp [Function.comp] at e
+
+theorem mutants_nodup {R : Type} (m : Model R) (h : ∀ a ∈ m.actions, a.assigned.Nodup) :
+    ((mutants m).map Prod.fst).Nodup := by
+  simp only [mutants, List.map_append, List.map_flatMap]
+  unfold List.Nodup
+  rw [List.pairwise_append, List.pairwise_flatMap, List.pairwise_flatMap]
+  refine ⟨⟨?_, ?_⟩, ⟨?_, ?_⟩, ?_⟩
+  · rintro ⟨a, i⟩ ha
+    exact action_nodup m i a (h a (List.mem_zipIdx' ha |>.2 ▸ List.getElem_mem _))
+  · apply pairwise_zipIdx
+    intro a i b j hne x hx y hy e
+    simp only [List.mem_map] at hx hy
+    obtain ⟨p, hp, rfl⟩ := hx; obtain ⟨q, hq, rfl⟩ := hy
+    have h1 := action_ids m i a p hp; have h2 := action_ids m j b q hq
+    rw [e, h2] at h1; cases h1; exact hne rfl
+  · rintro ⟨f, i⟩ _
+    simp only [initMutants, List.map_cons, List.map_map]
+    apply List.nodup_cons.2
+    refine ⟨by simp, ?_⟩
+    apply List.pairwise_map.2
+    exact List.nodup_range.imp (by intro x y h e; simp [Function.comp] at e; exact h e)
+  · apply pairwise_zipIdx
+    intro a i b j hne x hx y hy e
+    simp only [List.mem_map] at hx hy
+    obtain ⟨p, hp, rfl⟩ := hx; obtain ⟨q, hq, rfl⟩ := hy
+    have h1 := init_ids m i a p hp; have h2 := init_ids m j b q hq
+    rw [e, h2] at h1; cases h1; exact hne rfl
+  · intro x hx y hy e
+    simp only [List.mem_flatMap, List.mem_map] at hx hy
+    obtain ⟨⟨a, i⟩, _, p, hp, rfl⟩ := hx
+    obtain ⟨⟨f, j⟩, _, q, hq, rfl⟩ := hy
+    have h1 := action_ids m i a p hp; have h2 := init_ids m j f q hq
+    rw [e] at h1; cases hq' : q.1 <;> simp_all [Id.action, Id.init]
+
+end Mutate
