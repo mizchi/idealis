@@ -114,3 +114,166 @@ fn products_with_fewer_than_two_factors_are_not_silently_coerced() {
         );
     }
 }
+
+const LIST_SELECT: &str = include_str!("fixtures/list-select.json");
+
+fn selection(invariant: &str) -> Options {
+    Options {
+        init: "q::init".into(),
+        step: "q::step".into(),
+        invariants: vec![invariant.into()],
+    }
+}
+
+fn revise_definition(input: &str, name: &str, edit: impl Fn(&mut serde_json::Value)) -> String {
+    let mut ir: serde_json::Value = serde_json::from_str(input).unwrap();
+    let declaration = ir["modules"][0]["declarations"]
+        .as_array_mut()
+        .unwrap()
+        .iter_mut()
+        .find(|d| d["name"] == name)
+        .unwrap();
+    edit(&mut declaration["expr"]["args"][1]["args"]);
+    let expression = declaration["expr"].clone();
+    for row in ir["table"].as_object_mut().unwrap().values_mut() {
+        if row["kind"] == "def" && row["name"] == name {
+            row["expr"] = expression.clone();
+        }
+    }
+    ir.to_string()
+}
+
+#[test]
+fn select_reaches_a_fixed_point_with_both_fold_modes() {
+    for folds in [
+        rquint::FoldOperators::Standard,
+        rquint::FoldOperators::Apalache,
+    ] {
+        let module =
+            rquint::translate_entry_with_folds(LIST_SELECT, &selection("q::inv"), folds).unwrap();
+        let result = check_translation(module).unwrap();
+        assert_eq!(result.status, "complete");
+        assert_eq!((result.states, result.generated), (2, 3));
+    }
+}
+
+#[test]
+fn select_keeps_input_order_and_duplicate_elements() {
+    use idealis_core::Value::{Int, List};
+    let list = |values: &[i32]| List(values.iter().map(|x| Int(x.to_string())).collect());
+    for (first, last) in [(1, 3), (3, 1), (3, 3)] {
+        let input = revise_definition(LIST_SELECT, "init", |items| {
+            items[0]["value"] = first.into();
+            items[2]["value"] = last.into();
+        });
+        let module = translate_entry(&input, &selection("broken")).unwrap();
+        let result = check_translation(module).unwrap();
+        assert_eq!(result.status, "invariant-violation");
+        let violation = result.violation.unwrap();
+        assert_eq!(violation.name, "broken");
+        assert_eq!(violation.trace.len(), 2);
+        assert_eq!(violation.trace[0].values, [list(&[first, 2, last])]);
+        assert_eq!(violation.trace[1].values, [list(&[first, last])]);
+    }
+}
+
+#[test]
+fn select_accepts_a_named_predicate_in_a_flat_module() {
+    use idealis_core::Value::{Int, List};
+    use serde_json::json;
+
+    let mut ir: serde_json::Value = serde_json::from_str(LIST_SELECT).unwrap();
+    ir.as_object_mut().unwrap().remove("table");
+    let declarations = ir["modules"][0]["declarations"].as_array_mut().unwrap();
+    let step = declarations
+        .iter_mut()
+        .find(|d| d["name"] == "step")
+        .unwrap();
+    let predicate = &mut step["expr"]["args"][1]["args"][1];
+    let body = predicate.take();
+    *predicate = json!({"kind":"name", "name":"keep"});
+    declarations.push(json!({"kind":"def", "qualifier":"def", "name":"keep", "expr":body}));
+    let options = Options {
+        invariants: vec!["broken".into()],
+        ..Default::default()
+    };
+    let module = translate(&ir.to_string(), &options).unwrap();
+    let result = check_translation(module).unwrap();
+    assert_eq!(result.status, "invariant-violation");
+    let violation = result.violation.unwrap();
+    assert_eq!(violation.name, "broken");
+    assert_eq!(violation.trace.len(), 2);
+    assert_eq!(
+        violation.trace[1].values,
+        [List(vec![Int("1".into()), Int("3".into())])]
+    );
+}
+
+#[test]
+fn select_refuses_a_missing_predicate_or_an_extra_argument() {
+    for missing in [true, false] {
+        let input = revise_definition(LIST_SELECT, "step", |items| {
+            let args = items.as_array_mut().unwrap();
+            if missing {
+                args.pop();
+            } else {
+                args.push(serde_json::json!({"kind":"int","value":0,"id":41}));
+            }
+        });
+        for error in [
+            translate_entry(&input, &selection("safe")).unwrap_err(),
+            translate(&input, &Options::default()).unwrap_err(),
+        ] {
+            assert_eq!(error.0, "malformed arguments to select");
+        }
+    }
+}
+
+#[test]
+fn select_stops_at_the_first_predicate_error_and_skips_empty_input() {
+    use serde_json::json;
+    let with_errors = revise_definition(LIST_SELECT, "step", |args| {
+        let body = &mut args[1]["expr"];
+        let condition = body.take();
+        *body = json!({"id":41, "kind":"app", "opcode":"eq","args":[
+            {"id":42,"kind":"app","opcode":"ite","args":[
+                condition,
+                {"id":43,"kind":"app","opcode":"head","args":[
+                    {"id":44,"kind":"app","opcode":"List","args":[]}
+                ]},
+                {"id":45,"kind":"app","opcode":"length","args":[
+                    {"id":46,"kind":"app","opcode":"tail","args":[
+                        {"id":47,"kind":"app","opcode":"List","args":[]}
+                    ]}
+                ]}
+            ]},
+            {"id":48,"kind":"int","value":0}
+        ]});
+    });
+    for (first, error) in [
+        (1, "Head of an empty sequence"),
+        (2, "Tail of an empty sequence"),
+    ] {
+        let input = revise_definition(&with_errors, "init", |items| {
+            items[0]["value"] = first.into();
+            items[1]["value"] = (3 - first).into();
+            items.as_array_mut().unwrap().truncate(2);
+        });
+        let module = translate_entry(&input, &selection("safe")).unwrap();
+        let failure = check_translation(module).unwrap_err();
+        assert!(failure.message.contains(error), "{failure}");
+    }
+    let empty = revise_definition(&with_errors, "init", |items| *items = json!([]));
+    let module = translate_entry(
+        &empty,
+        &Options {
+            init: "q::init".into(),
+            step: "q::step".into(),
+            invariants: vec![],
+        },
+    )
+    .unwrap();
+    let result = check_translation(module).unwrap();
+    assert_eq!(result.status, "complete");
+    assert_eq!((result.states, result.generated), (1, 2));
+}

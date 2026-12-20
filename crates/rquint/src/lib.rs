@@ -521,7 +521,7 @@ impl Emitter<'_> {
     /// A set comprehension or quantifier over one lambda parameter.
     fn binder(&mut self, set: &Value, lambda: &Value) -> Result<(String, String, String)> {
         let set = self.expression(set)?;
-        if self.initial_helpers.is_some() && lambda["kind"] == "name" {
+        if lambda["kind"] == "name" {
             let operator = text(&lambda["name"])?;
             if self.scopes.iter().any(|(name, _)| name == operator) {
                 return unsupported("a local operator passed to a set operator");
@@ -822,6 +822,13 @@ impl Emitter<'_> {
             "map" => {
                 let (bound, set, body) = self.binder(at(0)?, at(1)?)?;
                 format!("{{{body} : {bound} \\in {set}}}")
+            }
+            "select" => {
+                let [sequence, predicate] = arguments.as_slice() else {
+                    return Err(Error("malformed arguments to select".into()));
+                };
+                let (bound, sequence, body) = self.binder(sequence, predicate)?;
+                format!("SelectSeq({sequence}, LAMBDA {bound}: {body})")
             }
             "filter" => {
                 let (bound, set, body) = self.binder(at(0)?, at(1)?)?;
