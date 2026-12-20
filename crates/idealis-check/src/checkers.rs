@@ -31,6 +31,9 @@ impl Checker for Reference {
         "reference"
     }
     fn supports(&self, model: &idealis_model::Model, question: &Question) -> Support {
+        if let Some(reason) = unscoped(model) {
+            return Support::No(reason);
+        }
         if question.kind == Kind::Temporal {
             return Support::No("the reference checker only checks state properties".into());
         }
@@ -176,6 +179,9 @@ impl Checker for Rprob {
     }
 
     fn supports(&self, model: &idealis_model::Model, question: &Question) -> Support {
+        if let Some(reason) = unscoped(model) {
+            return Support::No(reason);
+        }
         match if question.kind == Kind::Temporal {
             rprob::temporal_support(model, &question.name)
         } else {
@@ -227,6 +233,9 @@ impl Checker for Explicit {
         "explicit"
     }
     fn supports(&self, model: &idealis_model::Model, _: &Question) -> Support {
+        if let Some(reason) = unscoped(model) {
+            return Support::No(reason);
+        }
         match idealis_model::tla_supports(model) {
             Ok(()) => Support::Yes(Coverage::Complete),
             Err(reason) => Support::No(reason),
@@ -571,6 +580,9 @@ impl Checker for Sat {
         "sat"
     }
     fn supports(&self, model: &idealis_model::Model, question: &Question) -> Support {
+        if let Some(reason) = unscoped(model) {
+            return Support::No(reason);
+        }
         if question.kind == Kind::Temporal {
             let Some(check) = model
                 .temporal
@@ -794,6 +806,21 @@ impl Checker for Sat {
             ..answer(self.name(), question, coverage, verdict)
         }
     }
+}
+
+/// A sig without a size: a model whose configs give its scope, asked
+/// before a config is chosen. Every checker enumerates the sigs, so none
+/// can answer it.
+fn unscoped(model: &idealis_model::Model) -> Option<String> {
+    let sig = model
+        .sigs
+        .iter()
+        .find(|sig| !model.scope.sizes.contains_key(*sig))?;
+    Some(if model.config_names().next().is_some() {
+        format!("no scope for {sig}: choose a config")
+    } else {
+        format!("no scope for {sig}")
+    })
 }
 
 #[cfg(test)]

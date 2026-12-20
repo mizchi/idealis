@@ -9,6 +9,7 @@
 - [x] `localization.required` で名前・定義・規則の本文と、記述されたモデルの説明に必要な翻訳を検査する。`localization.fallback` は Studio に表示順を渡す。[検査の例](tests/localization.rs)
 
 - [x] `--checker rprob` と `--checker all` で有限の安全性・到達性・時相を検査する。対応外の理由は `capabilities` と共有し、時相の違反では再生済みの循環を返す。[登録と CLI の試験](tests/capabilities.rs)
+- [x] 言語の核と SAT の拡張を [`docs/language-core.md`](../../docs/language-core.md) に定める。`examples/` と `fixtures/` のすべてのモデル（構成ごと）で、各検査器の拒否が文書の表のどれかに当たること、表のどの行も実際の拒否に当たることを確かめる（#323）。範囲のない sig を持つモデル（構成を選ぶ前の素のモデル）は、どの検査器も panic せず `no scope for X` で拒否する。[回帰試験](tests/language_core.rs)
 
 - [x] IR の `sig_members`（sig ごとの名前付きの個体の並び）を読み書きし、往復しても IR と判定は変わらない。名前付きの個体を持つ sig を取り込んだ部品と根のモデルの構成を4つの検査器で検査する。witness と `validate` は個体を名前で出し入れする。`export model` の中の型は `export sig` を案内するエラー（#276）。[回帰試験](tests/named_members.rs)
 - [x] 問い: モデルの`invariant`・`reachable`と、組み込みの`Declarations`（0101）。

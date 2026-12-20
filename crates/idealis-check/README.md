@@ -342,7 +342,7 @@ idealis-check capabilities examples/model-patterns/stream-terminal/split-termina
 
 Each entry in `questions` names a question and its kind. Each registered
 checker reports `supported` with the coverage it can attempt, or
-`unsupported` with the same eligibility reason used by normal checks.
+`unsupported` with the same eligibility reason used by normal checks. Which refusals each checker may give, and which constructs form the core every checker but `sat` answers, is in [the language core and the SAT extension](../../docs/language-core.md); a test fails when a checker refuses an example for a reason it does not list (#323).
 Run a supported checker with `idealis-check MODEL --question NAME --checker CHECKER`.
 
 `rprob` in the checker list describes the normal `--checker rprob` check.

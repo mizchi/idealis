@@ -1,6 +1,6 @@
 # `.ideal` の文法
 
-この文書が `.ideal` の文法の正本です。解析器（`crates/idealis-syntax`）と構成の読み込み（`crates/idealis-check/src/project/composition.rs`）はこの文法を受け付け、ここにない形は誤りにします。予約語と宣言の先頭の語がこの文書にすべて現れることを、解析器の単体試験が確かめます。意味は [核の意味論](kernel-semantics.md)、例と読み方は [CHEATSHEET](../crates/idealis-model/CHEATSHEET.md)、文法を変えた理由は [文法の意思決定ログ](../crates/idealis-model/grammar-decisions.md) にあります。
+この文書が `.ideal` の文法の正本です。解析器（`crates/idealis-syntax`）と構成の読み込み（`crates/idealis-check/src/project/composition.rs`）はこの文法を受け付け、ここにない形は誤りにします。予約語と宣言の先頭の語がこの文書にすべて現れることを、解析器の単体試験が確かめます。意味は [核の意味論](kernel-semantics.md)、どの検査器がどの構成に答えるかは [言語の核と検査器の拡張](language-core.md)、例と読み方は [CHEATSHEET](../crates/idealis-model/CHEATSHEET.md)、文法を変えた理由は [文法の意思決定ログ](../crates/idealis-model/grammar-decisions.md) にあります。
 
 ファイルは3種類です。拡張子で種類が決まり、ほかの種類として読もうとすると誤りになります（#326）。
 
