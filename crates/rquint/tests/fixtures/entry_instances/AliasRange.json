@@ -1,0 +1,582 @@
+{
+  "main": "AliasRange",
+  "modules": [
+    {
+      "id": 32,
+      "name": "Grid",
+      "declarations": [
+        {
+          "id": 2,
+          "kind": "typedef",
+          "name": "Index",
+          "type": { "id": 1, "kind": "int" },
+          "depth": 0
+        },
+        {
+          "kind": "var",
+          "name": "x",
+          "typeAnnotation": { "id": 6, "kind": "int" },
+          "id": 7,
+          "depth": 0
+        },
+        {
+          "id": 11,
+          "kind": "def",
+          "name": "init",
+          "qualifier": "action",
+          "expr": {
+            "id": 10,
+            "kind": "app",
+            "opcode": "assign",
+            "args": [
+              { "id": 9, "kind": "name", "name": "x" },
+              { "id": 8, "kind": "int", "value": 0 }
+            ]
+          }
+        },
+        {
+          "id": 31,
+          "kind": "def",
+          "name": "broken",
+          "qualifier": "val",
+          "expr": {
+            "id": 30,
+            "kind": "app",
+            "opcode": "neq",
+            "args": [
+              { "id": 28, "kind": "name", "name": "x" },
+              { "id": 29, "kind": "int", "value": 2 }
+            ]
+          }
+        },
+        {
+          "kind": "const",
+          "name": "DIGITS",
+          "typeAnnotation": {
+            "id": 4,
+            "kind": "set",
+            "elem": { "id": 3, "kind": "const", "name": "Index" }
+          },
+          "id": 5,
+          "depth": 0
+        },
+        {
+          "id": 27,
+          "kind": "def",
+          "name": "safe",
+          "qualifier": "val",
+          "expr": {
+            "id": 26,
+            "kind": "app",
+            "opcode": "or",
+            "args": [
+              {
+                "id": 22,
+                "kind": "app",
+                "opcode": "eq",
+                "args": [
+                  { "id": 20, "kind": "name", "name": "x" },
+                  { "id": 21, "kind": "int", "value": 0 }
+                ]
+              },
+              {
+                "id": 25,
+                "kind": "app",
+                "opcode": "contains",
+                "args": [
+                  { "id": 23, "kind": "name", "name": "DIGITS" },
+                  { "id": 24, "kind": "name", "name": "x" }
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "id": 19,
+          "kind": "def",
+          "name": "step",
+          "qualifier": "action",
+          "expr": {
+            "id": 18,
+            "kind": "let",
+            "opdef": {
+              "id": 14,
+              "kind": "def",
+              "name": "i",
+              "qualifier": "nondet",
+              "expr": {
+                "id": 13,
+                "kind": "app",
+                "opcode": "oneOf",
+                "args": [{ "id": 12, "kind": "name", "name": "DIGITS" }]
+              }
+            },
+            "expr": {
+              "id": 17,
+              "kind": "app",
+              "opcode": "assign",
+              "args": [
+                { "id": 16, "kind": "name", "name": "x" },
+                { "id": 15, "kind": "name", "name": "i" }
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": 39,
+      "name": "AliasRange",
+      "declarations": [
+        {
+          "id": 38,
+          "kind": "instance",
+          "protoName": "Grid",
+          "overrides": [
+            [
+              { "id": 37, "name": "DIGITS" },
+              {
+                "id": 36,
+                "kind": "app",
+                "opcode": "Set",
+                "args": [
+                  { "id": 33, "kind": "int", "value": 2 },
+                  { "id": 34, "kind": "int", "value": 1 },
+                  { "id": 35, "kind": "int", "value": 2 }
+                ]
+              }
+            ]
+          ],
+          "identityOverride": true
+        },
+        {
+          "id": 43,
+          "kind": "def",
+          "name": "q::init",
+          "qualifier": "action",
+          "expr": { "id": 42, "kind": "name", "name": "init" }
+        },
+        {
+          "id": 45,
+          "kind": "def",
+          "name": "q::step",
+          "qualifier": "action",
+          "expr": { "id": 44, "kind": "name", "name": "step" }
+        },
+        {
+          "id": 48,
+          "kind": "def",
+          "name": "q::inv",
+          "qualifier": "val",
+          "expr": {
+            "id": 47,
+            "kind": "app",
+            "opcode": "and",
+            "args": [{ "id": 46, "kind": "name", "name": "safe" }]
+          }
+        }
+      ]
+    }
+  ],
+  "table": {
+    "3": {
+      "id": 2,
+      "kind": "typedef",
+      "name": "Index",
+      "type": { "id": 1, "kind": "int" },
+      "depth": 0
+    },
+    "9": {
+      "kind": "var",
+      "name": "x",
+      "typeAnnotation": { "id": 6, "kind": "int" },
+      "id": 7,
+      "depth": 0
+    },
+    "11": {
+      "id": 11,
+      "kind": "def",
+      "name": "init",
+      "qualifier": "action",
+      "expr": {
+        "id": 10,
+        "kind": "app",
+        "opcode": "assign",
+        "args": [
+          { "id": 9, "kind": "name", "name": "x" },
+          { "id": 8, "kind": "int", "value": 0 }
+        ]
+      },
+      "depth": 0
+    },
+    "12": {
+      "kind": "const",
+      "name": "DIGITS",
+      "typeAnnotation": {
+        "id": 4,
+        "kind": "set",
+        "elem": { "id": 3, "kind": "const", "name": "Index" }
+      },
+      "id": 5,
+      "depth": 0
+    },
+    "14": {
+      "id": 14,
+      "kind": "def",
+      "name": "i",
+      "qualifier": "nondet",
+      "expr": {
+        "id": 13,
+        "kind": "app",
+        "opcode": "oneOf",
+        "args": [{ "id": 12, "kind": "name", "name": "DIGITS" }]
+      },
+      "depth": 2
+    },
+    "15": {
+      "id": 14,
+      "kind": "def",
+      "name": "i",
+      "qualifier": "nondet",
+      "expr": {
+        "id": 13,
+        "kind": "app",
+        "opcode": "oneOf",
+        "args": [{ "id": 12, "kind": "name", "name": "DIGITS" }]
+      },
+      "depth": 2
+    },
+    "16": {
+      "kind": "var",
+      "name": "x",
+      "typeAnnotation": { "id": 6, "kind": "int" },
+      "id": 7,
+      "depth": 0
+    },
+    "19": {
+      "id": 19,
+      "kind": "def",
+      "name": "step",
+      "qualifier": "action",
+      "expr": {
+        "id": 18,
+        "kind": "let",
+        "opdef": {
+          "id": 14,
+          "kind": "def",
+          "name": "i",
+          "qualifier": "nondet",
+          "expr": {
+            "id": 13,
+            "kind": "app",
+            "opcode": "oneOf",
+            "args": [{ "id": 12, "kind": "name", "name": "DIGITS" }]
+          }
+        },
+        "expr": {
+          "id": 17,
+          "kind": "app",
+          "opcode": "assign",
+          "args": [
+            { "id": 16, "kind": "name", "name": "x" },
+            { "id": 15, "kind": "name", "name": "i" }
+          ]
+        }
+      },
+      "depth": 0
+    },
+    "20": {
+      "kind": "var",
+      "name": "x",
+      "typeAnnotation": { "id": 6, "kind": "int" },
+      "id": 7,
+      "depth": 0
+    },
+    "23": {
+      "kind": "const",
+      "name": "DIGITS",
+      "typeAnnotation": {
+        "id": 4,
+        "kind": "set",
+        "elem": { "id": 3, "kind": "const", "name": "Index" }
+      },
+      "id": 5,
+      "depth": 0
+    },
+    "24": {
+      "kind": "var",
+      "name": "x",
+      "typeAnnotation": { "id": 6, "kind": "int" },
+      "id": 7,
+      "depth": 0
+    },
+    "27": {
+      "id": 27,
+      "kind": "def",
+      "name": "safe",
+      "qualifier": "val",
+      "expr": {
+        "id": 26,
+        "kind": "app",
+        "opcode": "or",
+        "args": [
+          {
+            "id": 22,
+            "kind": "app",
+            "opcode": "eq",
+            "args": [
+              { "id": 20, "kind": "name", "name": "x" },
+              { "id": 21, "kind": "int", "value": 0 }
+            ]
+          },
+          {
+            "id": 25,
+            "kind": "app",
+            "opcode": "contains",
+            "args": [
+              { "id": 23, "kind": "name", "name": "DIGITS" },
+              { "id": 24, "kind": "name", "name": "x" }
+            ]
+          }
+        ]
+      },
+      "depth": 0
+    },
+    "28": {
+      "kind": "var",
+      "name": "x",
+      "typeAnnotation": { "id": 6, "kind": "int" },
+      "id": 7,
+      "depth": 0
+    },
+    "31": {
+      "id": 31,
+      "kind": "def",
+      "name": "broken",
+      "qualifier": "val",
+      "expr": {
+        "id": 30,
+        "kind": "app",
+        "opcode": "neq",
+        "args": [
+          { "id": 28, "kind": "name", "name": "x" },
+          { "id": 29, "kind": "int", "value": 2 }
+        ]
+      },
+      "depth": 0
+    },
+    "37": {
+      "kind": "const",
+      "name": "DIGITS",
+      "typeAnnotation": {
+        "id": 4,
+        "kind": "set",
+        "elem": { "id": 3, "kind": "const", "name": "Index" }
+      },
+      "id": 5,
+      "depth": 0,
+      "importedFrom": {
+        "id": 38,
+        "kind": "instance",
+        "protoName": "Grid",
+        "overrides": [
+          [
+            { "id": 37, "name": "DIGITS" },
+            {
+              "id": 36,
+              "kind": "app",
+              "opcode": "Set",
+              "args": [
+                { "id": 33, "kind": "int", "value": 2 },
+                { "id": 34, "kind": "int", "value": 1 },
+                { "id": 35, "kind": "int", "value": 2 }
+              ]
+            }
+          ]
+        ],
+        "identityOverride": true
+      },
+      "hidden": true,
+      "namespaces": ["Grid", "AliasRange"]
+    },
+    "42": {
+      "id": 11,
+      "kind": "def",
+      "name": "init",
+      "qualifier": "action",
+      "expr": {
+        "id": 10,
+        "kind": "app",
+        "opcode": "assign",
+        "args": [
+          { "id": 9, "kind": "name", "name": "x" },
+          { "id": 8, "kind": "int", "value": 0 }
+        ]
+      },
+      "depth": 0,
+      "importedFrom": {
+        "id": 38,
+        "kind": "instance",
+        "protoName": "Grid",
+        "overrides": [
+          [
+            { "id": 37, "name": "DIGITS" },
+            {
+              "id": 36,
+              "kind": "app",
+              "opcode": "Set",
+              "args": [
+                { "id": 33, "kind": "int", "value": 2 },
+                { "id": 34, "kind": "int", "value": 1 },
+                { "id": 35, "kind": "int", "value": 2 }
+              ]
+            }
+          ]
+        ],
+        "identityOverride": true
+      },
+      "hidden": true,
+      "namespaces": ["Grid", "AliasRange"]
+    },
+    "43": {
+      "id": 43,
+      "kind": "def",
+      "name": "q::init",
+      "qualifier": "action",
+      "expr": { "id": 42, "kind": "name", "name": "init" },
+      "depth": 0
+    },
+    "44": {
+      "id": 19,
+      "kind": "def",
+      "name": "step",
+      "qualifier": "action",
+      "expr": {
+        "id": 18,
+        "kind": "let",
+        "opdef": {
+          "id": 14,
+          "kind": "def",
+          "name": "i",
+          "qualifier": "nondet",
+          "expr": {
+            "id": 13,
+            "kind": "app",
+            "opcode": "oneOf",
+            "args": [{ "id": 12, "kind": "name", "name": "DIGITS" }]
+          }
+        },
+        "expr": {
+          "id": 17,
+          "kind": "app",
+          "opcode": "assign",
+          "args": [
+            { "id": 16, "kind": "name", "name": "x" },
+            { "id": 15, "kind": "name", "name": "i" }
+          ]
+        }
+      },
+      "depth": 0,
+      "importedFrom": {
+        "id": 38,
+        "kind": "instance",
+        "protoName": "Grid",
+        "overrides": [
+          [
+            { "id": 37, "name": "DIGITS" },
+            {
+              "id": 36,
+              "kind": "app",
+              "opcode": "Set",
+              "args": [
+                { "id": 33, "kind": "int", "value": 2 },
+                { "id": 34, "kind": "int", "value": 1 },
+                { "id": 35, "kind": "int", "value": 2 }
+              ]
+            }
+          ]
+        ],
+        "identityOverride": true
+      },
+      "hidden": true,
+      "namespaces": ["Grid", "AliasRange"]
+    },
+    "45": {
+      "id": 45,
+      "kind": "def",
+      "name": "q::step",
+      "qualifier": "action",
+      "expr": { "id": 44, "kind": "name", "name": "step" },
+      "depth": 0
+    },
+    "46": {
+      "id": 27,
+      "kind": "def",
+      "name": "safe",
+      "qualifier": "val",
+      "expr": {
+        "id": 26,
+        "kind": "app",
+        "opcode": "or",
+        "args": [
+          {
+            "id": 22,
+            "kind": "app",
+            "opcode": "eq",
+            "args": [
+              { "id": 20, "kind": "name", "name": "x" },
+              { "id": 21, "kind": "int", "value": 0 }
+            ]
+          },
+          {
+            "id": 25,
+            "kind": "app",
+            "opcode": "contains",
+            "args": [
+              { "id": 23, "kind": "name", "name": "DIGITS" },
+              { "id": 24, "kind": "name", "name": "x" }
+            ]
+          }
+        ]
+      },
+      "depth": 0,
+      "importedFrom": {
+        "id": 38,
+        "kind": "instance",
+        "protoName": "Grid",
+        "overrides": [
+          [
+            { "id": 37, "name": "DIGITS" },
+            {
+              "id": 36,
+              "kind": "app",
+              "opcode": "Set",
+              "args": [
+                { "id": 33, "kind": "int", "value": 2 },
+                { "id": 34, "kind": "int", "value": 1 },
+                { "id": 35, "kind": "int", "value": 2 }
+              ]
+            }
+          ]
+        ],
+        "identityOverride": true
+      },
+      "hidden": true,
+      "namespaces": ["Grid", "AliasRange"]
+    },
+    "48": {
+      "id": 48,
+      "kind": "def",
+      "name": "q::inv",
+      "qualifier": "val",
+      "expr": {
+        "id": 47,
+        "kind": "app",
+        "opcode": "and",
+        "args": [{ "id": 46, "kind": "name", "name": "safe" }]
+      },
+      "depth": 0
+    }
+  },
+  "errors": []
+}

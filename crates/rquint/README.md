@@ -73,7 +73,9 @@ A single main-module `import M(k = literal, ...).*` must supply every
 prototype constant. Use a matching literal for `int`, `bool` or `str`, or a
 set of matching literals for `Set[int]`, `Set[bool]` or `Set[str]`. For
 example, `import Proto(ITEMS = Set(1, 2)).*` supplies `ITEMS: Set[int]`.
-The prototype must use these types directly. Quint 0.33.1 represents
+A set element type can also name an alias declared in the prototype
+that directly denotes `int`, `bool` or `str`. Scalar constants still
+require a direct annotation. Quint 0.33.1 represents
 `-1` as a unary application, which the literal check rejects. Aliased,
 nested, partial and multiple reachable instances are unsupported.
 The main import graph may contain no other import or re-export of
