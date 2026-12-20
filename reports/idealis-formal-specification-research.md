@@ -18,7 +18,7 @@ DDD の「一つ」は、**一つのコンテキストで業務用語の意味�
 
 ## 発送の規則を二つの文法で書く
 
-既存の Idealis では、`acknowledge` が追跡方法を変更しない性質を `transition ShippedStays` に書き、自然文の `SHIPMENT-TRACKING` から参照している。Rust・TypeScript・Go で同じ Courier／Post の ITF を再生し、追跡方法を上書きする故障を特定の操作で検出できた。自然文の意味比較は入力を準備した段階で、ライブ判定は未計測だった。この題材なら、モデル・トレースを固定して文法だけを比較できる。 [既存モデル](../fixtures/rcheck/structured/shipped-transition.model) · [再生と仕様比較の評価](../evals/iterations/0118-shipment-drift-and-replay.md)
+既存の Idealis では、`acknowledge` が追跡方法を変更しない性質を `transition ShippedStays` に書き、自然文の `SHIPMENT-TRACKING` から参照している。Rust・TypeScript・Go で同じ Courier／Post の ITF を再生し、追跡方法を上書きする故障を特定の操作で検出できた。自然文の意味比較は入力を準備した段階で、ライブ判定は未計測だった。この題材なら、モデル・トレースを固定して文法だけを比較できる。 [既存モデル](../fixtures/rcheck/structured/shipped-transition.ideal) · [再生と仕様比較の評価](../evals/iterations/0118-shipment-drift-and-replay.md)
 
 **案 A は、自由文を既存の性質に結ぶ。** 自由文から作業を始めるときは要件 ID を先に確保し、形式化した時点でリンクを埋める。用語はフルネームかコンテキスト内の名前で参照する。文章・性質・名前解決に使った語彙の版をレビュー記録に残し、どれかが変わったら再確認する。ProR に先行例がある方式で、業務専門家が表現を選べる。既存の idealis-spec に近く、実験で追加するのは版の照合と型付きの証明リンクで済む。以下はいずれも未実装の構文案。 [ProR のリンク管理](https://wiki.event-b.org/images/Pror-integration.pdf)
 
