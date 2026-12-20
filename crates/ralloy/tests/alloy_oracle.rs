@@ -111,6 +111,13 @@ fn enums_agree_with_alloy() {
     replay("enums", &[]);
 }
 
+/// The temporal sequence `a ; b` (`a and after b`), its precedence and
+/// grouping, and step scopes `exactly N` and `L..N` (issue #204).
+#[test]
+fn sequences_agree_with_alloy() {
+    replay("sequence", &[]);
+}
+
 /// The models shipped with Alloy 6.2.0 (`tests/alloy/upstream`), keyed by
 /// command index. A model ralloy answers must agree with Alloy command by
 /// command; a model ralloy rejects (error) or leaves undecided (unknown) is

@@ -66,7 +66,7 @@ fn main() -> Result<(), ralloy::Error> {
 - 等価・包含、論理結合、単一atomを束縛するall/no/some/one/loneとdisj。集合の内包`{x: A, y: B | f}`（各変数は単項の範囲）。
 - none、univ、iden、Int、String。noneは単項の空集合で、二項の空関係はnone -> noneと書く。既定4-bitのInt atomはuniv/idenへ含める。0 Intも指定できる。
 - 整数リテラル、`#e`、`plus`などの算術と比較。Int型の関係は値の和として整数になり、値はbit幅の2の補数で桁あふれする（Alloy 6.2.0の既定）。
-- fieldとsigの`var`、`always`・`eventually`・`after`、過去の`once`・`historically`・`before`、二項の`until`・`releases`・`since`・`triggered`、prime（`e'`）、`N steps`（既定10）。traceは長さstepsのlassoで、SATへ展開して解く。loopの状態は訪れるたびに過去が長くなるので、式の過去の演算子（`since`・`triggered`を含む）の入れ子の深さだけloopを展開し、状態を位置と周回の組で数える。Instanceは静的なfieldを`fields`、varのfieldとvar sigの所属を状態ごとに`trace`、最後の状態の次を`back`に持つ。var sigの`signatures`は、どれかの状態で所属するatomを並べる。
+- fieldとsigの`var`、`always`・`eventually`・`after`、過去の`once`・`historically`・`before`、二項の`until`・`releases`・`since`・`triggered`、順次の`a ; b`（`a and after b`。最も弱く右結合で、量化子や`let`の`|`の本体はその前で終わり、ブロックでは次の式1つだけとつなぐ）、prime（`e'`）、`N steps`（既定10）・`exactly N steps`・`L..N steps`。stepsは1〜32までで、`L..N`は1 ≤ L ≤ N ≤ 32のときに解き、32を超えるstepsはresource errorにする。Alloyは長さLからNのtraceを探すが、短いlassoはloopを1つ遅く入ればN状態のlassoになるので、どれも長さNのlassoと同じ答えになる。`L.. steps`（完全なモデル検査）と`exactly L..N`、scopeの増分、sigやIntの範囲は未対応として拒否し、Alloyが拒否する`0..N`・終わりが始まりより小さい範囲・1から始まらない`L..`はscope errorにする。traceは長さstepsのlassoで、SATへ展開して解く。loopの状態は訪れるたびに過去が長くなるので、式の過去の演算子（`since`・`triggered`を含む）の入れ子の深さだけloopを展開し、状態を位置と周回の組で数える。Instanceは静的なfieldを`fields`、varのfieldとvar sigの所属を状態ごとに`trace`、最後の状態の次を`back`に持つ。var sigの`signatures`は、どれかの状態で所属するatomを並べる。
 - var sigのatomはscopeで決まり、各状態で所属が変わる。親の所属の中で、多重度とscopeは状態ごとに成り立つ。`univ`・`iden`はその状態にあるatomだけを含む。fieldを持つvar sig、fieldの列になるvar sig、abstractなvar sigとその子、var sigの中の静的なsig、var sigのexactなscopeは未対応として拒否する。
 
 signatureは最大16個、fieldは最大32個、predとassertは合わせて128個、signatureのscopeは最大8、Intは0-5 bit、全体は64 atomまで。2列以上のfieldは、ownerのatomごとのtuple空間が64まで。sourceは1 MiB、10万token、tokenは256 bytes、式の再帰は48段、構文木の高さは128段まで。高さは呼び出し解決（`r[a, b]`のbox join）と`let`の置換の後に、呼ぶpred・funの本体を呼び出し位置に足して測る。`let`の置換は1 sourceで1048576ノードまで。`and`・`or`・`+`・`&`の連なりは、16項を超えると高さが対数になるよう組み直すので、項の数に上限はない。型検査は、検査済みのpredも呼び出し位置に本体の深さを足して、高さ64までを扱う。超える入力はresource errorにする。
@@ -75,7 +75,7 @@ signatureは最大16個、fieldは最大32個、predとassertは合わせて128�
 
 引数付きのmodule（`util/ordering[S]`など）は、引数の組ごとに1つのinstanceとして読み、宣言を`alias/Name`（aliasがなければ`path/Name`）に改名する。修飾のない名前は、`open`を何段たどってでも届くmodule（instanceと、共有の名前空間に開いたmodule）のうち、それを宣言する1つに解決する。複数のmoduleが宣言する名前は、量化子や引数の束縛を読んだあとで解決する。束縛された名前はその変数のまま、それ以外は、同じ項数の関係で定義域が互いに素なsigのときだけ、それらの和にする。関係はfieldか、引数がなく2列以上を返すfunで、funは宣言した結果の型の1列目のsigへdomain制限する。Alloyはjoinの相手の型で1つを選ぶが、ほかの関係は別のsigのatomから始まるので、joinした値は同じになる。sig・pred・引数のあるfun・1列のfun・項数の違う関係・定義域が互いに素と言えない関係の重複は、型で選ぶ代わりに未対応として拒否する。enumの順序の関係は、モデル自身の同じ名前・項数の関係とも、ローカルの名前の外で同じ条件で和にする。`this/next`のように修飾した名前は、その宣言だけを指す。`exactly`の引数はその引数のscopeを固定し、モデル自身の`module m[A]`の引数は新しい最上位sigになる。
 
-関係を量化する式は、Alloyがskolem化する所（runの`some`、checkのassertの`all`、runするpredの関係の引数）で、そのcommandだけの関係`$label_r`として解く。それ以外の高階量化、setを束縛する量化、5項以上の関係、時相の`;`は未対応として拒否する。Alloyの型検査全体や全構文の互換性は示さない。
+関係を量化する式は、Alloyがskolem化する所（runの`some`、checkのassertの`all`、runするpredの関係の引数）で、そのcommandだけの関係`$label_r`として解く。それ以外の高階量化、setを束縛する量化、5項以上の関係は未対応として拒否する。Alloyの型検査全体や全構文の互換性は示さない。
 
 ## 結果と探索
 
