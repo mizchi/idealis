@@ -15,7 +15,7 @@ for copy in recorded fresh; do
     done
 done
 for model in fixtures/rmodel/permissions.ideal fixtures/rmodel/sessions.ideal fixtures/rcheck/bank.ideal; do
-  name=20 20 12 61 79 80 81 701 33 98 100 204 250 395 398 399 400basename "" .ideal)
+  name=$(basename "$model" .ideal)
   "$checker" generate "$model" moonbit > "$work/fresh/$name/bindings.mbt"
 done
 (cd "$work/recorded" && moon fmt >/dev/null)
