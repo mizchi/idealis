@@ -1,0 +1,14 @@
+[package]
+name = "idealis-induction-rusmt"
+version = "0.0.0"
+edition = "2024"
+publish = false
+
+# Prototype (plan 0170): inductive invariants with rusmt, atoms expanded
+# within the scope and integers unbounded. Not part of any crate; adoption
+# is decided separately.
+[dependencies]
+idealis-model = { path = "../../../crates/idealis-model" }
+idealis-check = { path = "../../../crates/idealis-check" }
+rusmt = { path = "../../../crates/rusmt" }
+serde_json = "1.0"
