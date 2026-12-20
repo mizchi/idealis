@@ -26,7 +26,7 @@ just ralloy-replay evals/runs/my-alloy-confirmation
 
 各runは新しいディレクトリを必要とする。開発seedは0x34a1で32件、確認seedは0x34c3で64件。固定ケースも毎回実行する。TSの集合演算・グラフ走査で期待値を独立に計算し、native/Wasm/公式Analyzerの判定を比較する。返却構造はsigとfieldを固定する別commandへ変換し、公式Analyzerが受け入れることも検査する。
 
-同じモデルで`Feasible` commandも実行するため、checkの反例なしと、factを満たす構造がない結果を区別できる。未対応・型・scope違反とwork予算切れは成功へ変換しない。
+同じモデルで`Feasible` commandも実行するため、checkの反例なしと、factを満たす構造がない結果を区別できる。未対応・型・scope違反とwork予算切れは成功へ変換しない。拒否の対照（`controls`）はどれもerrorになることを検査する。#207で`abstract var sig A {}`が対応になったため、その対照を、公式Analyzerも拒否する`var sig A {} run {} for exactly 2 A`へ差し替えた。それ以前のrunは差し替え前の対照を記録している。
 
 manifestにsource/binary/JARのSHA256、参照版、seedと全入力を記録する。release assetに公式checksumはなく、JARのhashは取得したファイルの観測値。各caseのソース、公式receipt、stdout/stderrも保存する。replayは証拠hashを検査し、現在の同一ソース・同一native/Wasmで全応答を再現する。replay時に公式Analyzerは再実行しない。
 

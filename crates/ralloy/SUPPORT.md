@@ -17,7 +17,7 @@
 - [x] `div`・`rem`を含まないモデルのcommandは、列挙を5000 workまで試し、決まらなければ残りの予算で関係・階層・整数をSATへ符号化してralloy内のCDCLで解く（0085、0086、0088、0143）。1か所からだけ使われるandを多入力のandにまとめ、必要な向きの節だけを作り、学習節を最小化する。
 - [x] 時相（Alloy 6）: fieldの`var`、`always`・`eventually`・`after`、prime、`N steps`（既定10）。長さstepsのlassoをSATへ展開して解き、traceを評価器で検査し直す。時相の演算子のないfactとcommandは最初の状態で、fieldの宣言は全状態で成り立つ（0090）。
 - [x] 時相の順次`a ; b`（`a and after b`）と`exactly N steps`・`L..N steps`。`;`の優先順位・結合・量化子の本体との境界はAlloy.cupの`TRCSEQ`の規則に合わせ、Alloy 6.2.0の答えと照合する。stepsの範囲は長さNのlassoで解く（短いlassoは展開すれば長さNになる）。traceは1〜32 stepsまでで、`L..N`は1 ≤ L ≤ N ≤ 32のときに解き、Nが32を超えるとresource errorにする。`L.. steps`、`exactly L..N`、scopeの増分は拒否する（#204）。[テスト](tests/sequence.rs)
-- [x] var sig（所属が状態ごとに変わる）、過去の`once`・`historically`・`before`（loopを過去の深さだけ展開する）、集合の内包、`enum`、引数の数が違う同名のpred/fun、`run name { … }`。二項の時相演算子`until`・`releases`・`since`・`triggered`。upstreamの`leader`・`leader_events`がAlloyと一致する。
+- [x] var sig（所属が状態ごとに変わる。abstractなvar sig、varの子と静的な子、fieldの所有者や列のvar sig、trace全体のscope。#207）、過去の`once`・`historically`・`before`（loopを過去の深さだけ展開する）、集合の内包、`enum`、引数の数が違う同名のpred/fun、`run name { … }`。二項の時相演算子`until`・`releases`・`since`・`triggered`。upstreamの`leader`・`leader_events`がAlloyと一致する。
 - [x] enumの順序: Alloyと同じく、enumごとに`util/ordering`を開く（モデルが書けない名前で）。`first`・`last`・`next`・`prev`・`nexts`・`prevs`・`lt`・`gt`・`lte`・`gte`・`larger`・`smaller`・`max`・`min`で、宣言の順に並ぶ。複数のenumや別のorderingが同じ名前を宣言するとき、`next`・`prev`は、宣言した定義域へ制限した関係の和にする（定義域が互いに素なsigなら、joinした値は型で選ぶAlloyと同じ）。和にするのはjoinの左右か、その転置・閉包（`x.*(~next)`）の中だけで、`no next`・`#next`・`^next`のようにjoinの外で使えば、Alloyと同じく曖昧として拒否する（#398）。`first`や引数のあるpred/funはAlloyのように型で選ばず、ローカルに束縛されていない使用を未対応として拒否する。モデル自身や共有の名前空間に開いたmoduleの同じ項数の関係（`next`という名前のfieldなど）とは、ローカルの名前の外で和にし、`this/next`のような修飾はその宣言だけを指す。enumのmemberが`first`などの名前でもmemberのまま順序に並ぶ。`run first { ... }`や`first: run { ... }`のcommandの名前も順序の名前に改名しない（#397）。これらの宣言はAlloyの宣言数の上限に数えず、outlineにはモデルから届くものだけを出す。Alloyはutil/integerの`next`・`max`なども候補にして、型で決まらなければ曖昧として拒否するが、ralloyにutil/integerはない（#208）。[テスト](tests/enum_order.rs)
 - [x] 宣言の依存（`outline`）と lint: 未使用の assert・sig・field、前提を満たす構造がない check（`vacuous-premise`）、予算内に決まらない前提（`premise-unknown`）。前提は最上位の`implies`だけを見る。outlineは解析の上限（sig 16個・scope 8）を超えるモデル、commandの無いmodule、複数の親を持つsubset sigも読む。[テスト](tests/outline.rs)
 - [x] `open path [as alias]`: hostが渡すmoduleと組み込みの`util/boolean`。宣言を1つの名前空間へ合わせ、`alias/Name`・`path/Name`・`this/Name`を解決する。同じmoduleは1回だけ読み、そのcommandは使わない。名前の衝突はエラー。[テスト](tests/open.rs)
@@ -30,7 +30,7 @@
 
 ## Alloyとの差分テスト
 
-- [x] 公式Alloy 6.2.0の答えをroracleの`CheckReport`として保存し、`cargo test`で再生する。5 group・38モデル・178 commandすべてで一致する（0078〜0086）。時相の5モデル・25 commandも一致する（0090）。導出するscopeの`scopes` groupの6モデル・19 commandも一致する（#211）。enumの順序の`enums` groupの6モデル・27 commandも一致する（#208）。順次とstepsの範囲の`sequence` groupの3モデル・33 commandも一致する（#204）。
+- [x] 公式Alloy 6.2.0の答えをroracleの`CheckReport`として保存し、`cargo test`で再生する。5 group・38モデル・178 commandすべてで一致する（0078〜0086）。時相の5モデル・25 commandも一致する（0090）。導出するscopeの`scopes` groupの6モデル・19 commandも一致する（#211）。enumの順序の`enums` groupの6モデル・27 commandも一致する（#208）。順次とstepsの範囲の`sequence` groupの3モデル・33 commandも一致する（#204）。var sigの階層・field・scopeの`varsigs` groupの10モデル・54 commandも一致する（#207）。
 
 - [x] Alloy 6.2.0に同梱された83モデル（`tests/alloy/upstream`）を番号ごとに再生し、ralloyが答えるモデルはすべて一致する。一致するモデルの一覧を`upstream.ratchet.json`で固定する。Alloyと食い違うモデルは0件。ralloyが答えないモデル（未対応の構文、宣言数の上限、予算切れ）の理由ごとの件数はテストの出力にある。
 
@@ -39,7 +39,7 @@
 ## 非対応・対象外
 
 - [ ] 親が複数の`in`、`@field`、`run`で量化する`set`などの引数、skolem化できない高階量化、型で選ぶ名前の解決（fieldの和で済むもの以外）、5項以上の関係、`sum`、整数を関係として使う式、0による割り算。
-- [ ] 時相: `1.. steps`などの無限の検査、TSのcontractでのtraceの受け渡し。fieldを持つvar sigなど、READMEに書いたvar sigの形。型で選ぶ同名の解決の一般形。
+- [ ] 時相: `1.. steps`などの無限の検査、TSのcontractでのtraceの受け渡し、`util/ordering`のvar sig。型で選ぶ同名の解決の一般形。
 - [ ] Alloy全体の構文・型検査、`div`・`rem`のSAT符号化。
 - [ ] lint: 量化の内側の前提、bit幅の桁あふれに依存する結果の検出（桁あふれを禁止する解析がない）。
 - [ ] 固定instanceの一致だけから未観測の実装履歴を保証すること。

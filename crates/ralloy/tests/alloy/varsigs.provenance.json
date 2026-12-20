@@ -1,0 +1,50 @@
+{
+  "group": "varsigs",
+  "jar": "org.alloytools.alloy.dist.jar",
+  "jarSha256": "6b8c1cb5bc93bedfc7c61435c4e1ab6e688a242dc702a394628d9a9801edb78d",
+  "java": "openjdk version \"21.0.13.1\" 2026-11-17",
+  "models": [
+    {
+      "id": "abstract-static",
+      "sha256": "015811c29af9d46ae38b299f7e6ff3052ae7d8beefef68152ab1c4427009b0b1"
+    },
+    {
+      "id": "child-scope",
+      "sha256": "227d836b164c66eef2bb4c96ecafcc59eb5f0a2b2142ce779c217cd3ad5c67b9"
+    },
+    {
+      "id": "fields",
+      "sha256": "6bfb92d8420cd454fb65ebf259b65908f97ca26cb79cb446640a26d4f95dd886"
+    },
+    {
+      "id": "hierarchy",
+      "sha256": "56574f47dcfce80d3629a9b3e148991f950ce29d773288449996052cb701931a"
+    },
+    {
+      "id": "mult",
+      "sha256": "1f065821441bd11618efc28250d3a5ee9d127ba740d0c5624d0be7accd2bf0d1"
+    },
+    {
+      "id": "relations",
+      "sha256": "d8cb1d374946be8c2e1a946ce06eb80b196d9137b58ba21226daa65b73a195fd"
+    },
+    {
+      "id": "scopes",
+      "sha256": "52d69478e855f8cd233fda4349150375aaa2328934d1175c582a52bda8161815"
+    },
+    {
+      "id": "siblings",
+      "sha256": "03a26ff3a1f095ec4ca31207f8f97f0a47dc5191e0f2b051d1b0995bf5e207ec"
+    },
+    {
+      "id": "static-parent",
+      "sha256": "5201f1ab30b0867a22b50e80e8efe9e89eac317164083a93e64a9681a4bc7532"
+    },
+    {
+      "id": "var-parent",
+      "sha256": "0c02de5420cff6284cae26f0d9eac30db263b07982f77e340bbdf17d7494c73f"
+    }
+  ],
+  "reference": "alloy-6.2.0",
+  "solver": "sat4j"
+}

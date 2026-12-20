@@ -144,7 +144,7 @@ fn budget_and_unsupported_input_never_become_success() {
     assert_eq!(result.status, Status::Unknown);
     assert!(result.instance.is_none());
     for source in [
-        "abstract var sig A {} run {}",
+        "var sig A {} run {} for exactly 2 A",
         "open util/ordering[A] sig A {} run {}",
         "sig A {} pred P { P } run {}",
         "sig A {} fact { A } run {}",

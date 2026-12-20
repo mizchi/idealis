@@ -55,7 +55,10 @@ export const registerContract = (
     );
     assert.throws(
       () =>
-        runtime.analyze({ ...input, source: "abstract var sig N {} run {}" }),
+        runtime.analyze({
+          ...input,
+          source: "var sig N {} run {} for exactly 2 N",
+        }),
       AlloyError,
     );
     const expected = runtime.analyze({

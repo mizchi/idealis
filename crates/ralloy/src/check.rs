@@ -61,50 +61,6 @@ struct Checker<'a> {
     relational_predicates: BTreeSet<String>,
 }
 
-/// The shapes of `var sig` ralloy solves: a var signature has no fields, is
-/// no field's column, is not abstract nor inside an abstract one, and has no
-/// static signature inside it.
-fn refuse_var_signatures(module: &Module) -> Result<(), Error> {
-    let var = |name: &str| {
-        module
-            .signatures
-            .iter()
-            .any(|signature| signature.name == name && signature.var)
-    };
-    let abstract_ = |name: &str| {
-        module
-            .signatures
-            .iter()
-            .any(|signature| signature.name == name && signature.abstract_)
-    };
-    let refuse = |message: String| Err(Error::new(ErrorKind::Unsupported, message));
-    for signature in &module.signatures {
-        let parent = signature.parent.as_ref().map(|(_, parent)| parent.as_str());
-        if signature.var {
-            if signature.abstract_ || parent.is_some_and(abstract_) {
-                return refuse(format!("the abstract var signature {}", signature.name));
-            }
-        } else if parent.is_some_and(var) {
-            return refuse(format!(
-                "the static signature {} inside a var signature",
-                signature.name
-            ));
-        }
-    }
-    for field in &module.fields {
-        if var(&field.owner) {
-            return refuse(format!("the field {} of a var signature", field.name));
-        }
-        if field.columns.iter().any(|column| var(column)) {
-            return refuse(format!(
-                "the field {} ranging over a var signature",
-                field.name
-            ));
-        }
-    }
-    Ok(())
-}
-
 pub(crate) fn validate(module: &Module) -> Result<Vec<Command>, Error> {
     if !module.other_parents.is_empty() {
         return Err(Error::new(
@@ -142,7 +98,6 @@ pub(crate) fn validate(module: &Module) -> Result<Vec<Command>, Error> {
         }
     }
     let order = hierarchy(module)?;
-    refuse_var_signatures(module)?;
     let all = (1 << (module.signatures.len() + 2)) - 1;
     checker
         .globals
@@ -247,8 +202,26 @@ pub(crate) fn validate(module: &Module) -> Result<Vec<Command>, Error> {
             if explicit.insert(name.clone(), (*maximum, *exact)).is_some() {
                 return Err(Error::new(ErrorKind::Scope, "duplicate signature scope"));
             }
-            if signature.mult == Mult::One && *maximum != 1
-                || signature.mult == Mult::Lone && *maximum > 1
+            // A var signature's scope bounds the atoms it ever holds, so it
+            // is never exact, and a var signature inside another takes its
+            // parent's (Alloy 6.2.0's CompModule).
+            if signature.var && *exact {
+                return Err(Error::new(
+                    ErrorKind::Scope,
+                    format!("the var signature {name} cannot have an exact scope"),
+                ));
+            }
+            if signature.var && signature.parent.is_some() {
+                return Err(Error::new(
+                    ErrorKind::Scope,
+                    format!("the var signature {name} is not top-level, so it has no scope"),
+                ));
+            }
+            // A var `one` or `lone` signature holds one atom in each state,
+            // possibly another in the next (ScopeComputer).
+            if signature.mult == Mult::One && *maximum != 1 && !signature.var
+                || signature.mult == Mult::One && *maximum == 0
+                || signature.mult == Mult::Lone && *maximum > 1 && !signature.var
                 || signature.mult == Mult::Some && *maximum == 0
             {
                 return Err(Error::new(
@@ -281,7 +254,7 @@ pub(crate) fn validate(module: &Module) -> Result<Vec<Command>, Error> {
                 .as_ref()
                 .map(|(_, parent)| bounds[parent.as_str()].0);
             let (maximum, exact) = match (subset(signature), signature.mult) {
-                (_, Mult::One) => (1, true),
+                (_, Mult::One) if !signature.var || subset(signature) => (1, true),
                 (true, Mult::Lone) => (1, false),
                 (true, _) => (parent.expect("a subset signature has a parent"), false),
                 (false, _) => (
@@ -292,12 +265,8 @@ pub(crate) fn validate(module: &Module) -> Result<Vec<Command>, Error> {
                 ),
             };
             let maximum = parent.map_or(maximum, |bound| maximum.min(bound));
-            if signature.var
-                && (explicit
-                    .get(&signature.name)
-                    .is_some_and(|(_, exact)| *exact)
-                    || module.exact_signatures.contains(&signature.name))
-            {
+            // `util/ordering` makes its signature exact.
+            if signature.var && module.exact_signatures.contains(&signature.name) {
                 return Err(Error::new(
                     ErrorKind::Unsupported,
                     format!("an exact scope for the var signature {}", signature.name),
@@ -400,8 +369,9 @@ pub(crate) fn validate(module: &Module) -> Result<Vec<Command>, Error> {
 }
 
 /// The scope of every signature `extends` builds, as Alloy 6.2.0's
-/// ScopeComputer derives it (#211). The command's scopes come first, a one
-/// signature has one atom and a lone one at most one unless scoped 0. Then
+/// ScopeComputer derives it (#211). The command's scopes come first, a static
+/// one signature has one atom and a static lone one at most one unless
+/// scoped 0. Then
 /// each rule runs until it changes nothing, and the abstract rule is tried
 /// again after any change: an abstract signature whose children are all
 /// scoped gets their sum, the one child a scoped abstract signature leaves
@@ -430,9 +400,9 @@ fn derive_scopes<'m>(
     let mut scopes: BTreeMap<&str, usize> = BTreeMap::new();
     for signature in &primitive {
         let given = explicit.get(&signature.name).map(|(maximum, _)| *maximum);
-        let scope = match signature.mult {
-            Mult::One => Some(1),
-            Mult::Lone => Some(given.unwrap_or(1)),
+        let scope = match (signature.mult, signature.var) {
+            (Mult::One, false) => Some(1),
+            (Mult::Lone, false) => Some(given.unwrap_or(1)),
             _ => given,
         };
         if let Some(scope) = scope {

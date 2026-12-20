@@ -118,6 +118,15 @@ fn sequences_agree_with_alloy() {
     replay("sequence", &[]);
 }
 
+/// Var signatures in hierarchies, with fields, scopes and multiplicities:
+/// an atom never moves between var children nor back into the rest of the
+/// parent, and a var signature's scope bounds the atoms it ever holds
+/// (issue #207).
+#[test]
+fn var_signatures_agree_with_alloy() {
+    replay("varsigs", &[]);
+}
+
 /// The models shipped with Alloy 6.2.0 (`tests/alloy/upstream`), keyed by
 /// command index. A model ralloy answers must agree with Alloy command by
 /// command; a model ralloy rejects (error) or leaves undecided (unknown) is

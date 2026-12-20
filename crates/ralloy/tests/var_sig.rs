@@ -100,23 +100,191 @@ fn the_outline_marks_var_signatures() {
     assert_eq!(vars, [("File", true), ("Trash", true)]);
 }
 
+/// Alloy 6.2.0 refuses an exact scope on a var signature and any scope on a
+/// var signature inside another, and lets a var `one` or `lone` signature
+/// have a larger scope: its atom may change (ScopeComputer, issue #207).
 #[test]
-fn var_sigs_outside_the_supported_shapes_are_refused() {
+fn var_sig_scopes_follow_alloy() {
     for source in [
-        "abstract var sig A {} run {} for 2",
-        "var sig A { f: set A } run {} for 2",
-        "var sig A {} sig B extends A {} run {} for 2",
-        "var sig A {} sig B { f: set A } run {} for 2",
         "var sig A {} run {} for exactly 2 A",
+        "sig P {} var sig A extends P {} run {} for 3 but 2 A",
+        "var sig P {} var sig A extends P {} run {} for 3 but 2 A",
+        "sig P {} var sig A in P {} run {} for 3 but 2 A",
+        "one var sig O {} run {} for 3 but 0 O",
+        "some var sig M {} run {} for 3 but 0 M",
     ] {
         let error = Model::parse(source)
             .err()
             .unwrap_or_else(|| panic!("{source}"));
+        assert_eq!(error.kind, ErrorKind::Scope, "{source}: {}", error.message);
+    }
+    let lone = "lone var sig L {}
+run { one L and L != L' and after one L } for 3 but 2 L, 3 steps
+run { one L and L != L' and after one L } for 3 but 1 L, 3 steps
+run { #L = 2 } for 3 but 2 L, 3 steps";
+    solve(lone, 0, Status::Instance);
+    solve(lone, 1, Status::NoInstance);
+    solve(lone, 2, Status::NoInstance);
+}
+
+/// Tuples of atoms, and the members of the var signatures and var fields in
+/// one state.
+type Rows<'a> = &'a [&'a [&'a str]];
+type State<'a> = &'a [(&'a str, Rows<'a>)];
+
+/// An instance with the given atoms of each signature, static field tuples,
+/// and the members of each var signature and var field state by state,
+/// looping back to the first state.
+fn traced(
+    signatures: &[(&str, &[&str])],
+    fields: &[(&str, Rows)],
+    states: &[State],
+) -> ralloy::Instance {
+    let tuples = |rows: Rows| -> Vec<Vec<String>> {
+        rows.iter()
+            .map(|row| row.iter().map(|atom| atom.to_string()).collect())
+            .collect()
+    };
+    ralloy::Instance {
+        signatures: signatures
+            .iter()
+            .map(|(name, atoms)| {
+                (
+                    name.to_string(),
+                    atoms.iter().map(|atom| atom.to_string()).collect(),
+                )
+            })
+            .collect(),
+        fields: fields
+            .iter()
+            .map(|(name, rows)| (name.to_string(), tuples(rows)))
+            .collect(),
+        trace: states
+            .iter()
+            .map(|state| {
+                state
+                    .iter()
+                    .map(|(name, rows)| (name.to_string(), tuples(rows)))
+                    .collect()
+            })
+            .collect(),
+        back: Some(0),
+    }
+}
+
+/// The evaluator checks what SAT declares for var hierarchies over the
+/// whole trace (BoundsComputer, issue #207): each instance below breaks
+/// one declaration and is invalid; the first of each model is valid.
+#[test]
+fn the_evaluator_checks_var_hierarchies_over_the_trace() {
+    let status = |source: &str, instance: &ralloy::Instance| {
+        let model = Model::parse(source).unwrap();
+        let check = model.check_instance(0, instance, 1_000_000).unwrap();
+        (check.status, check.reason)
+    };
+    let valid = (CheckStatus::Matched, None);
+    let declaration = (CheckStatus::Invalid, Some(ralloy::CheckReason::Declaration));
+    // Var siblings in a static parent: an atom never moves, and one in a
+    // child stays there while it is in the parent.
+    let siblings = "sig P {} var sig V, W extends P {} run {} for 2 but 3 steps";
+    let atoms: &[(&str, &[&str])] = &[("P", &["p", "q"]), ("V", &["p"]), ("W", &["p", "q"])];
+    for (trace, expected) in [
+        (
+            [
+                [("V", &[&["p"][..]][..]), ("W", &[&["q"]])],
+                [("V", &[&["p"]]), ("W", &[&["q"]])],
+            ],
+            valid,
+        ),
+        (
+            [
+                [("V", &[&["p"]]), ("W", &[])],
+                [("V", &[]), ("W", &[&["p"]])],
+            ],
+            declaration,
+        ),
+        (
+            [[("V", &[&["p"]]), ("W", &[])], [("V", &[]), ("W", &[])]],
+            declaration,
+        ),
+    ] {
+        let states: Vec<State> = trace.iter().map(|state| &state[..]).collect();
+        assert_eq!(status(siblings, &traced(atoms, &[], &states)), expected);
+    }
+    // A var child of a var parent leaves the child only with the parent.
+    let nested = "var sig P {} var sig V extends P {} run {} for 2 but 3 steps";
+    let atoms: &[(&str, &[&str])] = &[("P", &["p", "q"]), ("V", &["p"])];
+    for (trace, expected) in [
+        (
+            [
+                [("P", &[&["p"][..], &["q"]][..]), ("V", &[&["p"]])],
+                [("P", &[&["q"]]), ("V", &[])],
+            ],
+            valid,
+        ),
+        (
+            [
+                [("P", &[&["p"], &["q"]]), ("V", &[&["p"]])],
+                [("P", &[&["p"]]), ("V", &[])],
+            ],
+            declaration,
+        ),
+    ] {
+        let states: Vec<State> = trace.iter().map(|state| &state[..]).collect();
+        assert_eq!(status(nested, &traced(atoms, &[], &states)), expected);
+    }
+    // An abstract var parent is its children in each state, and a static
+    // signature inside a var one stays inside it.
+    let covered = "abstract var sig A {} var sig B extends A {} var sig P {} sig Q extends P {}
+run {} for 2 but 3 steps";
+    let atoms: &[(&str, &[&str])] = &[("A", &["a"]), ("B", &["a"]), ("P", &["p"]), ("Q", &["p"])];
+    let state = |a: &'static [&'static [&'static str]], b, p| [("A", a), ("B", b), ("P", p)];
+    for (trace, expected) in [
+        (
+            [
+                state(&[&["a"]], &[&["a"]], &[&["p"]]),
+                state(&[], &[], &[&["p"]]),
+            ],
+            valid,
+        ),
+        (
+            [
+                state(&[&["a"]], &[&["a"]], &[&["p"]]),
+                state(&[&["a"]], &[], &[&["p"]]),
+            ],
+            declaration,
+        ),
+        (
+            [state(&[&["a"]], &[&["a"]], &[&["p"]]), state(&[], &[], &[])],
+            declaration,
+        ),
+    ] {
+        let states: Vec<State> = trace.iter().map(|state| &state[..]).collect();
+        assert_eq!(status(covered, &traced(atoms, &[], &states)), expected);
+    }
+    // A var child's scope bounds the atoms it ever holds: B gets 3 - 2.
+    let scoped = "abstract var sig A {} var sig B extends A {} sig C extends A {}
+run {} for 3 but 2 C, 3 steps";
+    let atoms: &[(&str, &[&str])] = &[("A", &["a", "b"]), ("B", &["a", "b"]), ("C", &[])];
+    let state = |members: &'static [&'static [&'static str]]| [("A", members), ("B", members)];
+    for (trace, expected) in [
+        ([state(&[&["a"]]), state(&[&["a"]])], valid),
+        (
+            [state(&[&["a"]]), state(&[&["b"]])],
+            (CheckStatus::Invalid, Some(ralloy::CheckReason::Scope)),
+        ),
+    ] {
+        let states: Vec<State> = trace.iter().map(|state| &state[..]).collect();
+        assert_eq!(status(scoped, &traced(atoms, &[], &states)), expected);
+    }
+    // A static field of a var signature keeps its owner in every state.
+    let field = "sig T {} var sig V { f: lone T } run {} for 2 but 3 steps";
+    let atoms: &[(&str, &[&str])] = &[("T", &["t"]), ("V", &["v"])];
+    for (members, expected) in [(&[&["v"][..]][..], valid), (&[], declaration)] {
+        let states: &[State] = &[&[("V", &[&["v"]])], &[("V", members)]];
         assert_eq!(
-            error.kind,
-            ErrorKind::Unsupported,
-            "{source}: {}",
-            error.message
+            status(field, &traced(atoms, &[("f", &[&["v", "t"]])], states)),
+            expected
         );
     }
 }

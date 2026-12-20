@@ -67,7 +67,11 @@ fn main() -> Result<(), ralloy::Error> {
 - none、univ、iden、Int、String。noneは単項の空集合で、二項の空関係はnone -> noneと書く。既定4-bitのInt atomはuniv/idenへ含める。0 Intも指定できる。
 - 整数リテラル、`#e`、`plus`などの算術と比較。Int型の関係は値の和として整数になり、値はbit幅の2の補数で桁あふれする（Alloy 6.2.0の既定）。
 - fieldとsigの`var`、`always`・`eventually`・`after`、過去の`once`・`historically`・`before`、二項の`until`・`releases`・`since`・`triggered`、順次の`a ; b`（`a and after b`。最も弱く右結合で、量化子や`let`の`|`の本体はその前で終わり、ブロックでは次の式1つだけとつなぐ）、prime（`e'`）、`N steps`（既定10）・`exactly N steps`・`L..N steps`。stepsは1〜32までで、`L..N`は1 ≤ L ≤ N ≤ 32のときに解き、32を超えるstepsはresource errorにする。Alloyは長さLからNのtraceを探すが、短いlassoはloopを1つ遅く入ればN状態のlassoになるので、どれも長さNのlassoと同じ答えになる。`L.. steps`（完全なモデル検査）と`exactly L..N`、scopeの増分、sigやIntの範囲は未対応として拒否し、Alloyが拒否する`0..N`・終わりが始まりより小さい範囲・1から始まらない`L..`はscope errorにする。traceは長さstepsのlassoで、SATへ展開して解く。loopの状態は訪れるたびに過去が長くなるので、式の過去の演算子（`since`・`triggered`を含む）の入れ子の深さだけloopを展開し、状態を位置と周回の組で数える。Instanceは静的なfieldを`fields`、varのfieldとvar sigの所属を状態ごとに`trace`、最後の状態の次を`back`に持つ。var sigの`signatures`は、どれかの状態で所属するatomを並べる。
-- var sigのatomはscopeで決まり、各状態で所属が変わる。親の所属の中で、多重度とscopeは状態ごとに成り立つ。`univ`・`iden`はその状態にあるatomだけを含む。fieldを持つvar sig、fieldの列になるvar sig、abstractなvar sigとその子、var sigの中の静的なsig、var sigのexactなscopeは未対応として拒否する。
+- var sigのatomはscopeで決まり、各状態で所属が変わる。Alloy 6.2.0のBoundsComputerとScopeComputerに合わせて、次のように扱う（#207）。
+  - 親の所属の中にあることと多重度（`one`・`lone`・`some`）は状態ごとに成り立つ。var sigのscopeは、trace全体で所属するatomの数の上限になる。var sigの`one`・`lone`は各状態で1つで、状態ごとに別のatomでもよい。
+  - `extends`の子のどれかがvarなら、atomはtrace全体で子の1つにしか所属しない。abstractな親は各状態で子の和になる。子に一度所属したatomは、親にある間はその子にある。そのため静的な親のvarな子は変化しない（Alloyも冗長と警告する）。
+  - var sigの中の静的なsigは、各状態で親の所属の中にある。fieldの宣言は、var sigのfieldでもvar sigを列に持つfieldでも、各状態でその状態の所属について成り立つ。runの`some r: V -> T`のskolemは最初の状態の関係になる。
+  - `univ`・`iden`はその状態にあるatomだけを含む。var sigのexactなscope、および他のsigの中のvar sigへのscopeは、Alloyと同じくscope errorにする。`util/ordering`のvar sigは未対応として拒否する。
 
 signatureは最大16個、fieldは最大32個、predとassertは合わせて128個、signatureのscopeは最大8、Intは0-5 bit、全体は64 atomまで。2列以上のfieldは、ownerのatomごとのtuple空間が64まで。sourceは1 MiB、10万token、tokenは256 bytes、parserの入れ子（括弧や前置演算子での再帰）は48段、構文木の高さは64段まで。高さは根を1段とし、呼び出し解決（`r[a, b]`のbox join）と`let`の置換の後に、呼ぶpred・funの本体を呼び出し位置に足して測る。両方のbackendは呼び出し位置で本体を展開するからである。parser・型検査・評価器・SATの符号化はどれも木を1段ごとに再帰でたどり、Wasmの既定と同じ1 MiBのstackではSATの符号化が87段で溢れたので、どの段も同じ64段を上限にして`expression height exceeds 64`で拒否する（#307）。`let`の置換は1 sourceで1048576ノードまで。`and`・`or`・`+`・`&`の連なりは、16項を超えると高さが対数になるよう組み直すので、項の数に上限はない。`-`などの結合的でない演算子の連なりは高さの上限に従う。超える入力はresource errorにする。
 

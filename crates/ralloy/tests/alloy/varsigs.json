@@ -1,0 +1,359 @@
+{
+  "version": 1,
+  "group": "varsigs",
+  "reference": "alloy-6.2.0",
+  "implementations": [
+    "ralloy"
+  ],
+  "status": "matched",
+  "cases": [
+    {
+      "case": {
+        "id": "abstract-static",
+        "input": {
+          "source": "-- A var child of a static abstract parent: Alloy calls the var redundant,\n-- since the parent and the static sibling fix it (issue #207).\nabstract sig A {}\nvar sig B extends A {}\nsig C extends A {}\nCovered: check { always (A = B + C) } for 3 but 3 steps\nBCanVanish: run { some B and after no B } for 3 but 3 steps\nAShrinks: run { #A = 2 and after #A = 1 } for 3 but 3 steps\n"
+        }
+      },
+      "reference": {
+        "kind": "value",
+        "value": {
+          "AShrinks": false,
+          "BCanVanish": false,
+          "Covered": false
+        }
+      },
+      "comparisons": [
+        {
+          "id": "ralloy",
+          "status": "matched",
+          "actual": {
+            "kind": "value",
+            "value": {
+              "AShrinks": false,
+              "BCanVanish": false,
+              "Covered": false
+            }
+          }
+        }
+      ]
+    },
+    {
+      "case": {
+        "id": "child-scope",
+        "input": {
+          "source": "-- A var child whose derived scope is below its parent's: its scope bounds\n-- the atoms it ever holds (issue #207).\nabstract var sig A {}\nvar sig B extends A {}\nsig C extends A {}\nBChanges: run { one B and B != B' and after one B } for 3 but 2 C, 3 steps\nBChangesWithRoom: run { one B and B != B' and after one B } for 3 but 1 C, 3 steps\nBTwoAtOnce: run { #B = 2 } for 3 but 1 C, 3 steps\n"
+        }
+      },
+      "reference": {
+        "kind": "value",
+        "value": {
+          "BChanges": false,
+          "BChangesWithRoom": true,
+          "BTwoAtOnce": true
+        }
+      },
+      "comparisons": [
+        {
+          "id": "ralloy",
+          "status": "matched",
+          "actual": {
+            "kind": "value",
+            "value": {
+              "BChanges": false,
+              "BChangesWithRoom": true,
+              "BTwoAtOnce": true
+            }
+          }
+        }
+      ]
+    },
+    {
+      "case": {
+        "id": "fields",
+        "input": {
+          "source": "-- Fields of a var signature and fields ranging over one (issue #207):\n-- each declaration holds in every state with the members of that state.\nsig T {}\nvar sig V { f: lone T, var g: set T }\nsig S { h: lone V, var k: set V }\nStaticFieldOwnerLeaves: run { some f and after no V } for 2 but 3 steps\nStaticFieldKeepsOwner: check { always (f.T in V) } for 2 but 3 steps\nStaticFieldAcrossStates: check { (some v: V | some v.f) implies after (some V) } for 2 but 3 steps\nVarFieldOwner: check { always (g.T in V) } for 2 but 3 steps\nStaticColumnLeaves: run { some h and after no V } for 2 but 3 steps\nStaticColumnKept: check { always (S.h in V) } for 2 but 3 steps\nVarColumn: check { always (S.k in V) } for 2 but 3 steps\nVarColumnLeaves: run { some k and after (no V and some S) } for 2 but 3 steps\nLoneOnStatic: check { always (all v: V | lone v.f) } for 2 but 3 steps\n"
+        }
+      },
+      "reference": {
+        "kind": "value",
+        "value": {
+          "LoneOnStatic": false,
+          "StaticColumnKept": false,
+          "StaticColumnLeaves": false,
+          "StaticFieldAcrossStates": false,
+          "StaticFieldKeepsOwner": false,
+          "StaticFieldOwnerLeaves": false,
+          "VarColumn": false,
+          "VarColumnLeaves": true,
+          "VarFieldOwner": false
+        }
+      },
+      "comparisons": [
+        {
+          "id": "ralloy",
+          "status": "matched",
+          "actual": {
+            "kind": "value",
+            "value": {
+              "LoneOnStatic": false,
+              "StaticColumnKept": false,
+              "StaticColumnLeaves": false,
+              "StaticFieldAcrossStates": false,
+              "StaticFieldKeepsOwner": false,
+              "StaticFieldOwnerLeaves": false,
+              "VarColumn": false,
+              "VarColumnLeaves": true,
+              "VarFieldOwner": false
+            }
+          }
+        }
+      ]
+    },
+    {
+      "case": {
+        "id": "hierarchy",
+        "input": {
+          "source": "-- An abstract var signature, var children, and static signatures inside\n-- a var one (issue #207). Atoms never move between var children.\nabstract var sig A {}\nvar sig B, C extends A {}\nvar sig P {}\nsig Q extends P {}\nsig R in P {}\nAbstractCovered: check { always (A = B + C) } for 3 but 3 steps\nChildrenDisjoint: check { always no (B & C) } for 3 but 3 steps\nCanMove: run { some b: B | after (b in C) } for 3 but 3 steps\nStaticInVar: check { always (Q in P) } for 3 but 3 steps\nStaticInVarIn: check { always (R in P) } for 3 but 3 steps\nPCanShrink: run { some P and after no P } for 3 but 3 steps\nPCanShrinkWithQ: run { some Q and after no P } for 3 but 3 steps\n"
+        }
+      },
+      "reference": {
+        "kind": "value",
+        "value": {
+          "AbstractCovered": false,
+          "CanMove": false,
+          "ChildrenDisjoint": false,
+          "PCanShrink": true,
+          "PCanShrinkWithQ": false,
+          "StaticInVar": false,
+          "StaticInVarIn": false
+        }
+      },
+      "comparisons": [
+        {
+          "id": "ralloy",
+          "status": "matched",
+          "actual": {
+            "kind": "value",
+            "value": {
+              "AbstractCovered": false,
+              "CanMove": false,
+              "ChildrenDisjoint": false,
+              "PCanShrink": true,
+              "PCanShrinkWithQ": false,
+              "StaticInVar": false,
+              "StaticInVarIn": false
+            }
+          }
+        }
+      ]
+    },
+    {
+      "case": {
+        "id": "mult",
+        "input": {
+          "source": "-- `one`, `lone` and `some` on a var signature hold in every state, and its\n-- scope still bounds the atoms it ever holds (issue #207).\none var sig O {}\nlone var sig L {}\nsome var sig M {}\nOneChanges: run { O != O' } for 3 but 3 steps\nOneAlways: check { always one O } for 3 but 3 steps\nOneThreeInTurn: run { O != O' and after (O != O' and after O != O') and no O & O'' } for 3 but 3 steps\nOneFourInTurn: run { O != O' and after (O != O' and after (O != O' and no O & O'')) and no O & O'' and no O & O''' and no O' & O''' } for 3 but 4 steps\nOneScoped: run { O != O' } for 3 but 1 O, 3 steps\nLoneEmpties: run { some L and after no L } for 3 but 3 steps\nLoneAlways: check { always lone L } for 3 but 3 steps\nSomeAlways: check { always some M } for 3 but 3 steps\nSomeChanges: run { M != M' } for 3 but 3 steps\nSomeTwoInOne: run { always #M = 2 } for 3 but 1 M, 3 steps\n"
+        }
+      },
+      "reference": {
+        "kind": "value",
+        "value": {
+          "LoneAlways": false,
+          "LoneEmpties": true,
+          "OneAlways": false,
+          "OneChanges": true,
+          "OneFourInTurn": false,
+          "OneScoped": false,
+          "OneThreeInTurn": true,
+          "SomeAlways": false,
+          "SomeChanges": true,
+          "SomeTwoInOne": false
+        }
+      },
+      "comparisons": [
+        {
+          "id": "ralloy",
+          "status": "matched",
+          "actual": {
+            "kind": "value",
+            "value": {
+              "LoneAlways": false,
+              "LoneEmpties": true,
+              "OneAlways": false,
+              "OneChanges": true,
+              "OneFourInTurn": false,
+              "OneScoped": false,
+              "OneThreeInTurn": true,
+              "SomeAlways": false,
+              "SomeChanges": true,
+              "SomeTwoInOne": false
+            }
+          }
+        }
+      ]
+    },
+    {
+      "case": {
+        "id": "relations",
+        "input": {
+          "source": "-- A quantified relation and a field over a union, beside a var signature\n-- (issue #207): a run's `some r: V -> T` is a relation of the first state,\n-- while a field's range holds in every state.\nsig T {}\nvar sig V {}\nsig S { u: lone (T + V) }\nSkolemFirstState: run { some r: V -> T | some r and after no V } for 2 but 3 steps\nSkolemKeepsRow: run { some r: V -> T | some r and after (no V and some r) } for 2 but 3 steps\nSkolemAll: check { all r: V -> T | r in V -> T } for 2 but 3 steps\nSkolemAllLater: check { all r: V -> T | always (r in V -> T) } for 2 but 3 steps\nUnionColumnLeaves: run { some S.u & V and after no V } for 2 but 3 steps\nUnionColumnKept: check { always (S.u in T + V) } for 2 but 3 steps\nUnionColumnStatic: run { some S.u & T and after no V } for 2 but 3 steps\n"
+        }
+      },
+      "reference": {
+        "kind": "value",
+        "value": {
+          "SkolemAll": false,
+          "SkolemAllLater": true,
+          "SkolemFirstState": true,
+          "SkolemKeepsRow": true,
+          "UnionColumnKept": false,
+          "UnionColumnLeaves": false,
+          "UnionColumnStatic": true
+        }
+      },
+      "comparisons": [
+        {
+          "id": "ralloy",
+          "status": "matched",
+          "actual": {
+            "kind": "value",
+            "value": {
+              "SkolemAll": false,
+              "SkolemAllLater": true,
+              "SkolemFirstState": true,
+              "SkolemKeepsRow": true,
+              "UnionColumnKept": false,
+              "UnionColumnLeaves": false,
+              "UnionColumnStatic": true
+            }
+          }
+        }
+      ]
+    },
+    {
+      "case": {
+        "id": "scopes",
+        "input": {
+          "source": "-- The scope of a var signature bounds the atoms it ever holds, not only\n-- the atoms of each state (BoundsComputer, issue #207). `univ` is the\n-- atoms of the current state, so the atoms are named in turn.\nvar sig V {}\nSwap: run { one V and V != V' and after one V } for 3 but 1 V, 3 steps\nSwapWithTwo: run { one V and V != V' and after one V } for 3 but 2 V, 3 steps\nThreeInTurnWithThree: run { one V and V != V' and after (one V and V != V' and after one V) and no V & V'' } for 3 V, 3 steps\nThreeInTurnWithTwo: run { one V and V != V' and after (one V and V != V' and after one V) and no V & V'' } for 3 but 2 V, 3 steps\nvar sig W in V {}\nSubsetGrows: run { no W and after some W } for 3 but 3 steps\nSubsetLeaves: run { some W and after (no V) } for 3 but 3 steps\nSubsetStaysIn: check { always (W in V) } for 3 but 3 steps\n"
+        }
+      },
+      "reference": {
+        "kind": "value",
+        "value": {
+          "SubsetGrows": true,
+          "SubsetLeaves": true,
+          "SubsetStaysIn": false,
+          "Swap": false,
+          "SwapWithTwo": true,
+          "ThreeInTurnWithThree": true,
+          "ThreeInTurnWithTwo": false
+        }
+      },
+      "comparisons": [
+        {
+          "id": "ralloy",
+          "status": "matched",
+          "actual": {
+            "kind": "value",
+            "value": {
+              "SubsetGrows": true,
+              "SubsetLeaves": true,
+              "SubsetStaysIn": false,
+              "Swap": false,
+              "SwapWithTwo": true,
+              "ThreeInTurnWithThree": true,
+              "ThreeInTurnWithTwo": false
+            }
+          }
+        }
+      ]
+    },
+    {
+      "case": {
+        "id": "siblings",
+        "input": {
+          "source": "-- Var siblings: an atom of one is never one of the other (issue #207).\nsig A {}\nvar sig B, C extends A {}\nCanMove: run { some b: B | after (b in C) } for 3 but 3 steps\nabstract sig D {}\nvar sig E, F extends D {}\nCanMoveAbstract: run { some e: E | after (e in F) } for 3 but 3 steps\n"
+        }
+      },
+      "reference": {
+        "kind": "value",
+        "value": {
+          "CanMove": false,
+          "CanMoveAbstract": false
+        }
+      },
+      "comparisons": [
+        {
+          "id": "ralloy",
+          "status": "matched",
+          "actual": {
+            "kind": "value",
+            "value": {
+              "CanMove": false,
+              "CanMoveAbstract": false
+            }
+          }
+        }
+      ]
+    },
+    {
+      "case": {
+        "id": "static-parent",
+        "input": {
+          "source": "-- A var child of a static parent never changes: an atom once in the child\n-- is never in the parent's remainder (BoundsComputer, issue #207).\nsig P {}\nvar sig V extends P {}\nTwoAtomsInTurn: run { some p: P | p in V and after (p not in V and some V) } for 3 but 3 steps\nJoinLater: run { some p: P | p not in V and after p in V } for 3 but 3 steps\nAllThreeInTurn: run { some disj p, q, r: P | p in V and after (q in V and after r in V) and always lone V } for 3 but 3 steps\n"
+        }
+      },
+      "reference": {
+        "kind": "value",
+        "value": {
+          "AllThreeInTurn": false,
+          "JoinLater": false,
+          "TwoAtomsInTurn": false
+        }
+      },
+      "comparisons": [
+        {
+          "id": "ralloy",
+          "status": "matched",
+          "actual": {
+            "kind": "value",
+            "value": {
+              "AllThreeInTurn": false,
+              "JoinLater": false,
+              "TwoAtomsInTurn": false
+            }
+          }
+        }
+      ]
+    },
+    {
+      "case": {
+        "id": "var-parent",
+        "input": {
+          "source": "-- A var child of a var parent: an atom that leaves the child leaves the\n-- parent too (issue #207).\nvar sig P {}\nvar sig V extends P {}\nTwoAtomsInTurn: run { some p: P | p in V and after (p not in V and some V) } for 3 but 3 steps\nLeaveVStayP: run { some p: V | after (p in P and p not in V) } for 3 but 3 steps\nAllThreeInTurn: run { some disj p, q, r: P | p in V and after (q in V and after r in V) and always lone V } for 3 but 3 steps\n"
+        }
+      },
+      "reference": {
+        "kind": "value",
+        "value": {
+          "AllThreeInTurn": false,
+          "LeaveVStayP": false,
+          "TwoAtomsInTurn": true
+        }
+      },
+      "comparisons": [
+        {
+          "id": "ralloy",
+          "status": "matched",
+          "actual": {
+            "kind": "value",
+            "value": {
+              "AllThreeInTurn": false,
+              "LeaveVStayP": false,
+              "TwoAtomsInTurn": true
+            }
+          }
+        }
+      ]
+    }
+  ]
+}
