@@ -1,0 +1,193 @@
+{
+  "version": 1,
+  "group": "scopes",
+  "reference": "alloy-6.2.0",
+  "implementations": [
+    "ralloy"
+  ],
+  "status": "matched",
+  "cases": [
+    {
+      "case": {
+        "id": "abstract-from-children",
+        "input": {
+          "source": "sig Component {}\nabstract sig Capability {}\none sig Read, Write extends Capability {}\nRepro: run { some Component } for 2 Component\nBothCapabilities: run { Capability = Read + Write } for 2 Component, 0 Int\nNoOtherCapability: run { some c: Capability | c not in Read + Write } for 2 Component, 0 Int\nThreeComponents: run { some disj a, b, c: Component | a in Component } for 2 Component, 0 Int\n"
+        }
+      },
+      "reference": {
+        "kind": "value",
+        "value": {
+          "BothCapabilities": true,
+          "NoOtherCapability": false,
+          "Repro": true,
+          "ThreeComponents": false
+        }
+      },
+      "comparisons": [
+        {
+          "id": "ralloy",
+          "status": "matched",
+          "actual": {
+            "kind": "value",
+            "value": {
+              "BothCapabilities": true,
+              "NoOtherCapability": false,
+              "Repro": true,
+              "ThreeComponents": false
+            }
+          }
+        }
+      ]
+    },
+    {
+      "case": {
+        "id": "enum",
+        "input": {
+          "source": "enum Color { Red, Green }\nsig Light { color: one Color }\nTwoColors: run { some disj a, b: Light | a.color != b.color } for 2 Light, 0 Int\nThreeLights: run { some disj a, b, c: Light | a in Light } for 2 Light, 0 Int\n"
+        }
+      },
+      "reference": {
+        "kind": "value",
+        "value": {
+          "ThreeLights": false,
+          "TwoColors": true
+        }
+      },
+      "comparisons": [
+        {
+          "id": "ralloy",
+          "status": "matched",
+          "actual": {
+            "kind": "value",
+            "value": {
+              "ThreeLights": false,
+              "TwoColors": true
+            }
+          }
+        }
+      ]
+    },
+    {
+      "case": {
+        "id": "exact-child",
+        "input": {
+          "source": "sig Light {}\nabstract sig Part {}\nsig Bolt extends Part {}\nTwoBolts: run { some disj x, y: Bolt | x in Bolt } for 2 Light, exactly 2 Bolt, 0 Int\nThreeParts: run { some disj x, y, z: Part | x in Part } for 2 Light, exactly 2 Bolt, 0 Int\nLightsStayBounded: run { some disj a, b, c: Light | a in Light } for 2 Light, exactly 2 Bolt, 0 Int\n"
+        }
+      },
+      "reference": {
+        "kind": "value",
+        "value": {
+          "LightsStayBounded": false,
+          "ThreeParts": false,
+          "TwoBolts": true
+        }
+      },
+      "comparisons": [
+        {
+          "id": "ralloy",
+          "status": "matched",
+          "actual": {
+            "kind": "value",
+            "value": {
+              "LightsStayBounded": false,
+              "ThreeParts": false,
+              "TwoBolts": true
+            }
+          }
+        }
+      ]
+    },
+    {
+      "case": {
+        "id": "lone-remainder",
+        "input": {
+          "source": "abstract sig A {}\nlone sig L extends A {}\nsig B extends A {}\nTwoB: run { some disj x, y: B | x in B } for 3 but 0 Int\nThreeB: run { some disj x, y, z: B | x in B } for 3 but 0 Int\nThreeBWithoutL: run { no L and (some disj x, y, z: B | x in B) } for 3 but 0 Int\n"
+        }
+      },
+      "reference": {
+        "kind": "value",
+        "value": {
+          "ThreeB": false,
+          "ThreeBWithoutL": false,
+          "TwoB": true
+        }
+      },
+      "comparisons": [
+        {
+          "id": "ralloy",
+          "status": "matched",
+          "actual": {
+            "kind": "value",
+            "value": {
+              "ThreeB": false,
+              "ThreeBWithoutL": false,
+              "TwoB": true
+            }
+          }
+        }
+      ]
+    },
+    {
+      "case": {
+        "id": "nested-abstract",
+        "input": {
+          "source": "sig Root {}\nabstract sig Kind {}\nabstract sig Group extends Kind {}\none sig X, Y extends Group {}\none sig Z extends Kind {}\nlone sig Spare extends Kind {}\nEverything: run { some Root and Kind = X + Y + Z + Spare } for 1 Root, 0 Int\nWithoutSpare: run { no Spare and some Root } for 1 Root, 0 Int\nTwoRoots: run { some disj a, b: Root | a in Root } for 1 Root, 0 Int\n"
+        }
+      },
+      "reference": {
+        "kind": "value",
+        "value": {
+          "Everything": true,
+          "TwoRoots": false,
+          "WithoutSpare": true
+        }
+      },
+      "comparisons": [
+        {
+          "id": "ralloy",
+          "status": "matched",
+          "actual": {
+            "kind": "value",
+            "value": {
+              "Everything": true,
+              "TwoRoots": false,
+              "WithoutSpare": true
+            }
+          }
+        }
+      ]
+    },
+    {
+      "case": {
+        "id": "remainder",
+        "input": {
+          "source": "abstract sig A {}\nsig B, C extends A {}\nOneC: run { some C } for 3 but 2 B, 0 Int\nTwoC: run { some disj x, y: C | x in C } for 3 but 2 B, 0 Int\nParentGiven: run { some disj x, y: C | x in C } for 3 but 3 A, 1 B, 0 Int\nNoRoomForC: run { some C } for 2 but 3 B, 0 Int\n"
+        }
+      },
+      "reference": {
+        "kind": "value",
+        "value": {
+          "NoRoomForC": false,
+          "OneC": true,
+          "ParentGiven": true,
+          "TwoC": false
+        }
+      },
+      "comparisons": [
+        {
+          "id": "ralloy",
+          "status": "matched",
+          "actual": {
+            "kind": "value",
+            "value": {
+              "NoRoomForC": false,
+              "OneC": true,
+              "ParentGiven": true,
+              "TwoC": false
+            }
+          }
+        }
+      ]
+    }
+  ]
+}

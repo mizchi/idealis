@@ -96,6 +96,13 @@ fn temporal_agrees_with_alloy() {
     replay("temporal", &[]);
 }
 
+/// Scopes Alloy derives rather than reads (issue #211): an abstract sig from
+/// its children, the one child left unscoped from its parent, and enums.
+#[test]
+fn scopes_agree_with_alloy() {
+    replay("scopes", &[]);
+}
+
 /// The models shipped with Alloy 6.2.0 (`tests/alloy/upstream`), keyed by
 /// command index. A model ralloy answers must agree with Alloy command by
 /// command; a model ralloy rejects (error) or leaves undecided (unknown) is

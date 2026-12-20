@@ -1,0 +1,34 @@
+{
+  "group": "scopes",
+  "jar": "org.alloytools.alloy.dist.jar",
+  "jarSha256": "6b8c1cb5bc93bedfc7c61435c4e1ab6e688a242dc702a394628d9a9801edb78d",
+  "java": "openjdk version \"21.0.13.1\" 2026-11-17",
+  "models": [
+    {
+      "id": "abstract-from-children",
+      "sha256": "9cca550db0de62aedf3c44299911caad8f30d445ff177eeae0a751ddc00cdf61"
+    },
+    {
+      "id": "enum",
+      "sha256": "61c290b032c861c0c4f5135ae398951011acd02add39f676f908c9c3929522d2"
+    },
+    {
+      "id": "exact-child",
+      "sha256": "ccfa0ef2a633302cbd6e6d0c9c5d69ef20daf17397a80fbf970dab4e151ccbf5"
+    },
+    {
+      "id": "lone-remainder",
+      "sha256": "ff7050f8cbff9a0bef2582938361749460ef6e43c7b41babb321ae9a9bf3a389"
+    },
+    {
+      "id": "nested-abstract",
+      "sha256": "d63c23e770ca76a550c5f57b96a85318f065ddad73b2f6d23d0277d3d85248d3"
+    },
+    {
+      "id": "remainder",
+      "sha256": "3b8bbbc2d4a901fe33245e1874353e663e6bb4cab287aeb8aed90cb0357f3236"
+    }
+  ],
+  "reference": "alloy-6.2.0",
+  "solver": "sat4j"
+}

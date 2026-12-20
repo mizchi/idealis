@@ -5,6 +5,7 @@
 ## 対応済み
 
 - [x] sig: トップレベル・`abstract`・`extends`・親が1つの`in`、one/lone/some、`sig A, B {}`、signature fact。子の明示scopeは親を超えず、one/exactlyの子は親を広げる（0080）。
+- [x] scopeを書かないsigは、Alloy 6.2.0のScopeComputerと同じ順で決める。子のscopeがすべて決まったabstract sigはその和、scopeのあるabstract sigの子で1つだけ決まっていないものは親の残り（0未満は0）、最上位は全体scope、子は親のscope。どの規則でも決まらないsigは、Alloyと同じくscopeの不足として拒否する。enumのscopeを明示してもAlloyのようには拒否しない（#211）。[テスト](tests/derived_scopes.rs)
 - [x] field: 名前が一意で4項まで、`A m -> n B`。fact、assert、run/check、全体scope・型ごとの上限・exactly、`for`なしの既定3（0079、0080）。
 - [x] 宣言数はシグネチャ16、フィールド32、述語とアサーションの合計128、コマンド64まで。シグネチャは型のマスクで1 bitずつ使うので16のまま。Alloy同梱のモデルはフィールド11・述語75までを使う。複数名を展開した後の件数を数え、上限を超えた種類・件数・上限を返す。[上限チェック](src/lib.rs)、[境界のテスト](tests/semantics.rs)
 - [x] 名前は2文字目から`"`を含められる（`b"`）。`a.r[x]`はdot joinが先に結合して`(a.r)[x]`になる（Alloyの優先順位）。
@@ -27,7 +28,7 @@
 
 ## Alloyとの差分テスト
 
-- [x] 公式Alloy 6.2.0の答えをroracleの`CheckReport`として保存し、`cargo test`で再生する。5 group・38モデル・178 commandすべてで一致する（0078〜0086）。時相の5モデル・25 commandも一致する（0090）。
+- [x] 公式Alloy 6.2.0の答えをroracleの`CheckReport`として保存し、`cargo test`で再生する。5 group・38モデル・178 commandすべてで一致する（0078〜0086）。時相の5モデル・25 commandも一致する（0090）。導出するscopeの`scopes` groupの6モデル・19 commandも一致する（#211）。
 
 - [x] Alloy 6.2.0に同梱された83モデル（`tests/alloy/upstream`）を番号ごとに再生し、ralloyが答えるモデルはすべて一致する。一致するモデルの一覧を`upstream.ratchet.json`で固定する。Alloyと食い違うモデルは0件。ralloyが答えないモデル（未対応の構文、宣言数の上限、予算切れ）の理由ごとの件数はテストの出力にある。
 
