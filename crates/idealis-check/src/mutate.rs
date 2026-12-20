@@ -1,7 +1,8 @@
 //! Mutants of a model's behaviors and initial state, judged by the model's
-//! own properties. A property kills a mutant when a checker's definite
-//! answer differs from what the property expects (its `expect`, or the
-//! default for its kind), as a plain run fails. The properties are never
+//! own properties, or by conformance to an implementation (#316). A
+//! property kills a mutant when a checker's definite answer differs from
+//! what the property expects (its `expect`, or the default for its kind),
+//! as a plain run fails. The properties are never
 //! mutated: they are the tests.
 //!
 //! The score measures how much of the model the properties pin down. A
@@ -146,6 +147,49 @@ fn negates(formula: &Formula) -> bool {
 
 /// Judge every mutant by the model's properties.
 pub fn mutate(model: &Model, selection: &Selection, budget: Budget) -> Report {
+    run(model, |candidate| {
+        judge(model, candidate, selection, budget)
+    })
+}
+
+/// Judge every mutant by conformance (#316): the implementation behind
+/// `driver` kills a mutant when `conform` (or `conform_observed`, with
+/// `observe`) finds it different. The model itself has to match first.
+pub fn conform(
+    model: &Model,
+    driver: &mut dyn crate::conform::Driver,
+    budget: crate::conform::Budget,
+    observe: Option<&[String]>,
+) -> Report {
+    use crate::conform::Status as Conform;
+    run(model, |candidate| {
+        let report = match observe {
+            Some(fields) => crate::conform::conform_observed(candidate, driver, budget, fields),
+            None => crate::conform::conform(candidate, driver, budget),
+        };
+        let status = serde_json::to_value(&report.status).expect("JSON");
+        let status = status.as_str().unwrap_or_default();
+        match report.status {
+            Conform::Matched => Outcome::Survived,
+            Conform::Mismatch | Conform::Invalid => Outcome::Killed {
+                by: format!("conform {status}"),
+            },
+            // Agreement on part of the configurations, a budget, nothing
+            // to check, or a failed driver: not a pass (#316).
+            Conform::Bounded | Conform::Unknown | Conform::Empty | Conform::Error => {
+                Outcome::Unknown {
+                    reason: match report.detail {
+                        Some(detail) => format!("conform {status}: {detail}"),
+                        None => format!("conform {status}"),
+                    },
+                }
+            }
+        }
+    })
+}
+
+/// The model judged first, then every mutant that type-checks.
+fn run(model: &Model, mut judge: impl FnMut(&Model) -> Outcome) -> Report {
     let mut report = Report {
         model: model.name.clone(),
         status: Status::Completed,
@@ -154,7 +198,7 @@ pub fn mutate(model: &Model, selection: &Selection, budget: Budget) -> Report {
         totals: Totals::default(),
         score: None,
     };
-    match judge(model, model, selection, budget) {
+    match judge(model) {
         Outcome::Survived => {}
         Outcome::Killed { by } => {
             report.status = Status::BaselineFailed;
@@ -169,7 +213,7 @@ pub fn mutate(model: &Model, selection: &Selection, budget: Budget) -> Report {
     }
     for (id, mutant) in mutants(model) {
         let outcome = match idealis_model::validate_checked(mutant) {
-            Ok(checked) => judge(model, &checked.into_model(), selection, budget),
+            Ok(checked) => judge(&checked.into_model()),
             Err(error) => Outcome::Invalid {
                 reason: error.to_string(),
             },

@@ -8,7 +8,7 @@
 //! idealis-check dead-code <model> [--instances ACTION] [--max-states N] [--max-arguments N]
 //! idealis-check coverage <model> [--instances] [--branch-map PATH] [--max-states N] [--max-arguments N]
 //! idealis-check deadlock <model> [--unless REACHABLE] [--ignore-stutter] [--max-states N] [--max-arguments N]
-//! idealis-check mutate <model> [--checker NAME] [--max-states N] [--min-score X]
+//! idealis-check mutate <model> [--list] [--checker NAME] [--max-states N] [--min-score X]
 //! idealis-check refines <detailed> <abstract> [--max-states N] [--abstract-config NAME]
 //! idealis-check inductive <model> [--max-work N]
 //! idealis-check branches <model> <action> [--branch-map PATH] [--max-states N] [--max-arguments N]
@@ -1378,7 +1378,7 @@ const USAGE: &str = "Usage:
   idealis-check dead-code <model> [--instances ACTION] [--max-states N] [--max-arguments N] [--config NAME]
   idealis-check coverage <model> [--instances] [--branch-map PATH] [--max-states N] [--max-arguments N]
   idealis-check deadlock <model> [--unless REACHABLE] [--ignore-stutter] [--max-states N] [--max-arguments N] [--config NAME]
-  idealis-check mutate <model> [--checker NAME] [--max-states N] [--min-score X] [--config NAME]
+  idealis-check mutate <model> [--list] [--checker NAME] [--max-states N] [--min-score X] [--config NAME]
   idealis-check refines <detailed> <abstract> [--max-states N] [--config NAME] [--abstract-config NAME]
   idealis-check inductive <model> [--max-work N] [--config NAME]
   idealis-check branches <model> <action> [--branch-map PATH] [--max-states N] [--max-arguments N]
@@ -1475,8 +1475,13 @@ fn mutate(args: &[String], config: Option<&str>) {
     let mut selection = Selection::Auto;
     let mut budget = idealis_check::Budget::default();
     let mut minimum = None;
+    let mut list = false;
     let mut flags = flags.iter();
     while let Some(flag) = flags.next() {
+        if flag == "--list" {
+            list = true;
+            continue;
+        }
         let value = flags.next().unwrap_or_else(|| usage());
         match flag.as_str() {
             "--checker" => {
@@ -1515,6 +1520,16 @@ fn mutate(args: &[String], config: Option<&str>) {
     let (model, omitted) = load_model_config(path, config);
     if !omitted.is_empty() {
         fail("mutate requires a complete model; the IR has adapter omissions");
+    }
+    // #316: the ids alone, for a caller that judges the mutants itself,
+    // such as a Rust test running conform on each.
+    if list {
+        let ids: Vec<String> = idealis_check::mutate::mutants(&model)
+            .into_iter()
+            .map(|(id, _)| id)
+            .collect();
+        println!("{}", serde_json::to_string_pretty(&ids).expect("JSON"));
+        return;
     }
     let report = idealis_check::mutate::mutate(&model, &selection, budget);
     println!("{}", serde_json::to_string_pretty(&report).expect("JSON"));

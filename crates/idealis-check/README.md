@@ -305,6 +305,26 @@ idealis-check mutate model.ideal --config small --min-score 0.8
 
 Comparisons are numbered in preorder, and those inside an expression count too: an `if` condition, a `select` predicate, or a quantifier's domain, after the comparison that holds them (#370). When a guard clause is a single `=`, `!=`, `in` or `not in` under any `not` (a bare Bool `open` is `open = true`), flipping it negates the clause, so `compare:…#<i>.0` is not made and `guard-negate` stands for it; its inner comparisons keep their numbers. The guard `d in S` that a parameter `d: S` adds is not the behavior's own guard and has no mutants; the clauses keep their positions as ids.
 
+`--list` prints the ids alone, without judging them.
+
+A model checked against an implementation can judge its mutants by
+conformance instead of by its properties (#316). `idealis_check::mutate::conform`
+runs `conform` (or `conform_observed`, given the observed fields) on the
+model and then on each mutant, with the same driver:
+
+```rust
+let report = idealis_check::mutate::conform(&model, &mut driver, Default::default(), None);
+```
+
+The implementation stays the same, so a mutant is `killed` when `conform`
+reports `mismatch` or `invalid` (`killedBy` is `conform mismatch`), and
+`survived` when it reports `matched`. `bounded`, `unknown`, `empty` and
+`error` leave it `unknown`. The model itself has to match first: otherwise
+the status is `baseline-failed`, or `baseline-unknown` when the budget or
+the driver stops it. A survivor is a change of the model the
+implementation's answers do not show, such as a dropped behavior that is
+then never sent.
+
 Each mutant ends as one of:
 
 - `killed`: a definite answer differs from a property's expectation. `killedBy` names the first such property in question order.
