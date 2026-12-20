@@ -1,4 +1,5 @@
 use crate::{Emitter, Result, Value, variant_field};
+use std::borrow::Cow;
 use std::collections::BTreeSet;
 
 impl Emitter<'_> {
@@ -21,9 +22,7 @@ impl Emitter<'_> {
                 return self.projected_fold(collection, seed, callback, label);
             }
             if self.unshadowed("union", &parameters)
-                && let Some([lhs, rhs]) = arguments(body, "union")
-                && is_name(lhs, accumulator)
-                && independent(rhs, Some(accumulator))
+                && let Some(rhs) = union_term(body, accumulator, element)
             {
                 let collection = self.expression(collection)?;
                 let seed = self.expression(seed)?;
@@ -53,7 +52,7 @@ impl Emitter<'_> {
                     ));
                 }
                 self.scopes.push((element.to_owned(), parameter.clone()));
-                let rhs = self.expression(rhs);
+                let rhs = self.expression(rhs.as_ref());
                 self.scopes.pop();
                 let rhs = rhs?;
                 return Ok(format!(
@@ -198,6 +197,36 @@ fn projection_label<'a>(body: &'a Value, accumulator: &str, element: &str) -> Op
     .then_some(label_text)
 }
 
+fn union_term<'a>(body: &'a Value, accumulator: &str, element: &str) -> Option<Cow<'a, Value>> {
+    let mut expression = body;
+    while expression["kind"] == "let" {
+        let definition = &expression["opdef"];
+        if definition["kind"] != "def"
+            || !matches!(definition["qualifier"].as_str(), Some("val" | "pureval"))
+            || [accumulator, element, "union"].contains(&parameter(definition)?)
+            || !independent(&definition["expr"], Some(accumulator))
+        {
+            return None;
+        }
+        expression = expression.get("expr")?;
+    }
+    let [lhs, rhs] = arguments(expression, "union")?;
+    if !is_name(lhs, accumulator) || !independent(rhs, Some(accumulator)) {
+        return None;
+    }
+    if body["kind"] != "let" {
+        return Some(Cow::Borrowed(rhs));
+    }
+    let mut result = body.clone();
+    let mut cursor = &mut result;
+    while cursor["kind"] == "let" {
+        cursor = cursor.get_mut("expr")?;
+    }
+    let term = cursor.get_mut("args")?.get_mut(1)?.take();
+    *cursor = term;
+    Some(Cow::Owned(result))
+}
+
 fn independent(expr: &Value, accumulator: Option<&str>) -> bool {
     match expr["kind"].as_str() {
         Some("bool") => expr["value"].is_boolean(),
@@ -304,9 +333,25 @@ mod tests {
     }
 
     fn render(expr: &Value, shared_unit_layout: bool, globals: &[&str], locals: &[&str]) -> String {
+        render_using(
+            expr,
+            shared_unit_layout,
+            globals,
+            locals,
+            crate::FoldOperators::Standard,
+        )
+    }
+
+    fn render_using(
+        expr: &Value,
+        shared_unit_layout: bool,
+        globals: &[&str],
+        locals: &[&str],
+        folds: crate::FoldOperators,
+    ) -> String {
         let definition = [("test".to_owned(), json!({"expr": expr}))].into();
         Emitter {
-            folds: crate::FoldOperators::Standard,
+            folds,
             lowered_globals: &globals
                 .iter()
                 .map(|&name| (crate::identifier(name), name))
@@ -334,6 +379,10 @@ mod tests {
     ) -> Result<(String, usize), String> {
         let expr = render(expr, shared_unit_layout, &[], &[]);
         let expected = render(expected, shared_unit_layout, &[], &[]);
+        check_rendered(expr, expected)
+    }
+
+    fn check_rendered(expr: String, expected: String) -> Result<(String, usize), String> {
         let source = format!(
             "---- MODULE FoldShapes ----\nEXTENDS Integers, Sequences, FiniteSets, TLC\n             VARIABLE result\nInit == result = {expr}\nStep == UNCHANGED result\n             Inv == result = {expected}\n====\n"
         );
@@ -531,6 +580,110 @@ mod tests {
         assert_eq!(
             check(&expr, &string("inner"), false),
             Ok(("complete".into(), 1))
+        );
+    }
+
+    fn local_fold(collection: Value, body: Value) -> Value {
+        app(
+            "fold",
+            [
+                collection,
+                app("Set", [int(9)]),
+                lambda(&["acc", "e"], body),
+            ],
+        )
+    }
+
+    #[test]
+    fn local_union_keeps_bindings_in_scope_and_includes_the_seed() {
+        let item = |n| app("Rec", [string("value"), int(n)]);
+        let mut body = let_in(
+            "n",
+            app("field", [name("e"), string("value")]),
+            let_in(
+                "items",
+                app("Set", [name("n"), int(1)]),
+                app("union", [name("acc"), name("items")]),
+            ),
+        );
+        body["opdef"]["qualifier"] = json!("val");
+        for (collection, expected) in [
+            (app("Set", []), app("Set", [int(9)])),
+            (
+                app("Set", [item(2), item(3)]),
+                app("Set", [int(1), int(2), int(3), int(9)]),
+            ),
+        ] {
+            let expr = local_fold(collection, body.clone());
+            for mode in [
+                crate::FoldOperators::Standard,
+                crate::FoldOperators::Apalache,
+            ] {
+                let output = render_using(&expr, false, &[], &[], mode);
+                assert!(output.contains("UNION {"), "missing local union: {output}");
+                assert!(!output.contains("ApaFoldSet(") && !output.contains("RECURSIVE"));
+                assert_eq!(
+                    check_rendered(output.clone(), render(&expected, false, &[], &[])),
+                    Ok(("complete".into(), 1))
+                );
+                assert_eq!(
+                    check_rendered(output, render(&app("Set", []), false, &[], &[])),
+                    Ok(("invariant-violation".into(), 1))
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn local_union_keeps_order_for_dependent_or_shadowed_values() {
+        let union = app("union", [name("acc"), app("Set", [name("e")])]);
+        let mut action = let_in("q", name("e"), union.clone());
+        action["opdef"]["qualifier"] = json!("action");
+        for body in [
+            let_in(
+                "n",
+                app("size", [name("acc")]),
+                app("union", [name("acc"), app("Set", [name("n")])]),
+            ),
+            let_in("n", name("e"), app("union", [name("acc"), name("acc")])),
+            let_in(
+                "n",
+                app("Set", [name("e")]),
+                app("union", [name("n"), app("Set", [int(1)])]),
+            ),
+            let_in(
+                "outer",
+                name("e"),
+                let_in("inner", name("acc"), union.clone()),
+            ),
+            let_in("acc", app("Set", []), union.clone()),
+            let_in("e", int(1), union.clone()),
+            let_in("union", lambda(&["a", "b"], name("a")), union),
+            action,
+        ] {
+            let expr = local_fold(app("Set", [int(1), int(2)]), body);
+            let recursive = render(&expr, false, &[], &[]);
+            assert!(recursive.contains("LET RECURSIVE"), "{recursive}");
+            let native = render_using(&expr, false, &[], &[], crate::FoldOperators::Apalache);
+            assert!(
+                native.contains("ApaFoldSet(") && !native.contains("UNION {"),
+                "{native}"
+            );
+        }
+    }
+
+    #[test]
+    fn local_union_respects_generated_name_literals() {
+        let body = let_in(
+            "local",
+            app("size", [app("Set", [string("q_acc_2")])]),
+            app("union", [name("acc"), app("Set", [name("local")])]),
+        );
+        let expr = local_fold(app("Set", [int(1)]), body);
+        let output = render(&expr, false, &[], &[]);
+        assert!(
+            output.contains("LET RECURSIVE q_fold_1") && !output.contains("UNION {"),
+            "{output}"
         );
     }
 

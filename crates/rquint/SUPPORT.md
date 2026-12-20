@@ -14,6 +14,7 @@
 - [x] 論理・整数・比較・`ite`、集合（和・積・差・`map`・`filter`・量化・`to`・`powerset`・`flatten`・`size`）、list（`nth`の0始まりの添字・`append`・`concat`・`head`・`tail`・`length`・`select`）、tuple、record、map（`mapBy`・`get`・`set`・`put`・`keys`）（0089）。
 - [x] リストの `select` は条件に合う要素の順序と重複を保つ。平坦化したモジュールでも、ラムダ式とトップレベルの単項定義の両方を述語に使える（[検査](tests/collection_ops.rs)）。
 - [x] 集合の `fold` は和集合や射影の結果が順序に依存しないと確認した場合に限って展開順を省ける。既定では一般の `fold` と `foldl` はローカル再帰で表す。`FoldOperators::Apalache` は `ApaFoldSet`・`ApaFoldSeqLeft` も使える。`q_` で始まる文字列、または追加するモジュール名・演算子名と同じ文字列が定義にあるときは、TLC の選択順を保つため標準出力のままにする。モデルの宣言が `Apalache` の公開演算子と衝突する場合も標準出力を保つ。main 自身が `Apalache` のときはこのオプションを拒否する（[検査](tests/fold_operators.rs)）。
+- [x] 集合の和を取る畳み込みで、途中で定義した値も和の右辺も累積値に依存しない場合は、要素ごとの集合をまとめて和を取る（[検査](tests/collection_ops.rs)）。
 - [x] 一つだけ修飾 import した葉モジュールの状態を一切参照しない場合は、main の未選択の定義とその依存先も調べてから状態変数を省く。定義の出力は選んだ根から到達する範囲に限る（[検査](tests/leaf_footprint.rs)）。
 - [x] sum type はコンストラクタごとに異なる field の record とし、`match` は該当する payload を読む。異なる型の payload の集合でも照合できる。平坦化済みで unit variant だけの入力は従来の `[tag, value]` を使う（[検査](tests/variant_values.rs)）。`nondet`の`oneOf`は`\E`、`all`・`any`は`/\`・`\/`（0089）。
 - [x] 既定の出力は`Integers`・`Sequences`・`FiniteSets`・`TLC`だけを使い、ApalacheのmoduleやJVMを必要としない。依存はserde_jsonだけで、Wasmにもビルドできる。

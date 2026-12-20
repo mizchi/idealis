@@ -31,6 +31,68 @@ fn check_translation(linked: Translation) -> Result<SafetyResult, CoreError> {
 }
 
 #[test]
+fn a_local_value_can_be_moved_only_when_independent_of_the_accumulator() {
+    use rquint::{FoldOperators, translate_entry_with_folds};
+    use serde_json::{Value, json};
+
+    const SETS: &str = include_str!("fixtures/callbacks/FoldShapes.json");
+    fn declaration<'a>(ir: &'a mut Value, name: &str) -> &'a mut Value {
+        ir["modules"][0]["declarations"]
+            .as_array_mut()
+            .unwrap()
+            .iter_mut()
+            .find(|d| d["name"] == name)
+            .unwrap()
+    }
+
+    let options = Options {
+        init: "q::init".into(),
+        step: "q::step".into(),
+        invariants: vec!["q::inv".into()],
+    };
+    for mode in [FoldOperators::Apalache, FoldOperators::Standard] {
+        let out = translate_entry_with_folds(SETS, &options, mode).unwrap();
+        assert!(out.source.contains("UNION {"), "missing independent union");
+        assert!(!out.source.contains("ApaFoldSet("));
+        let result = check_translation(out).unwrap();
+        assert_eq!(result.status, "complete");
+        assert_eq!((result.states, result.generated), (2, 3));
+    }
+    let mut ir: Value = serde_json::from_str(SETS).unwrap();
+    let body = &mut declaration(&mut ir, "nested")["expr"]["args"][2]["expr"];
+    let previous = body["expr"]["args"][0].clone();
+    let occurrence = previous["id"].to_string();
+    let op = &mut body["opdef"];
+    let id = op["expr"]["id"].clone();
+    let parameter = op["expr"]["args"][0]["id"].clone();
+    op["expr"] = json!({"id":id,"kind":"app","opcode":"size","args":[
+        {"id":parameter,"kind":"name","name":previous["name"]}
+    ]});
+    let value = op.clone();
+    assert!(
+        ir["table"]
+            .as_object_mut()
+            .unwrap()
+            .remove(&id.to_string())
+            .is_some()
+    );
+    ir["table"][parameter.to_string()] = ir["table"][&occurrence].clone();
+    let nested = declaration(&mut ir, "nested")["expr"].clone();
+    for row in ir["table"].as_object_mut().unwrap().values_mut() {
+        if row["kind"] == "def" && row["name"] == "nested" {
+            row["expr"] = nested.clone();
+        }
+        if row["kind"] == "def" && row["id"] == value["id"] {
+            row["expr"] = value["expr"].clone();
+        }
+    }
+    let dependent =
+        translate_entry_with_folds(&ir.to_string(), &options, FoldOperators::Apalache).unwrap();
+    assert!(dependent.source.contains("ApaFoldSet("));
+    assert!(!dependent.source.contains("UNION {"));
+}
+
+#[test]
 fn collection_values_preserve_domains_order_and_boundaries() {
     for property in [
         "product",
