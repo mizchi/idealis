@@ -14,6 +14,7 @@ usage: grade_writing.py CHECKER RUN_DIR [SET]
 """
 
 import json
+import re
 import shutil
 import subprocess
 import sys
@@ -40,14 +41,17 @@ def verdicts(checker: str, source: str) -> tuple[dict, str]:
 
 
 def project_verdicts(checker: str, task: str, directory: Path) -> tuple[dict, str]:
-    if not (directory / PROJECT_TOP).exists() or not (directory / PROJECT).exists():
+    # writing5 (0172): a composition is its root model, system.ideal, with
+    # instance and connect; earlier sets check model.project.json.
+    legacy = (WRITING / "reference" / task / PROJECT).exists()
+    if not (directory / PROJECT_TOP).exists() or (legacy and not (directory / PROJECT).exists()):
         return {}, "missing"
     with tempfile.TemporaryDirectory() as scratch:
         copy = Path(scratch) / task
         shutil.copytree(directory, copy)
         top = copy / PROJECT_TOP
         top.write_text(combined(task, top.read_text()))
-        return run(checker, str(copy / PROJECT))
+        return run(checker, str(copy / (PROJECT if legacy else PROJECT_TOP)))
 
 
 def run(checker: str, path: str) -> tuple[dict, str]:
@@ -69,7 +73,13 @@ def run(checker: str, path: str) -> tuple[dict, str]:
 
 
 def combined(task: str, model: str) -> str:
-    return model.rstrip("\n") + "\n" + (WRITING / "reference" / f"hidden-{task}.ideal").read_text()
+    hidden = (WRITING / "reference" / f"hidden-{task}.ideal").read_text()
+    text = model.rstrip()
+    # A model in braces (writing5, 0172) takes the hidden properties before
+    # its closing brace; earlier sets append them.
+    if text.endswith("}") and re.search(r"^\s*model\s+\w+\s*\{", text, re.M):
+        return text[:-1].rstrip() + "\n" + hidden.rstrip() + "\n}\n"
+    return model.rstrip("\n") + "\n" + hidden
 
 
 def main() -> int:
