@@ -988,7 +988,9 @@ invariants expected to hold. Atoms of finite sorts are expanded within the
 scope, but integers are unbounded, so an `inductive` answer holds for every
 integer value, beyond `scope Int`. A model with configs is checked with its
 rels left free unless `--config` names one, so a bound such as `count <=
-limit` is shown for every `limit` at once.
+limit` is shown for every `limit` at once. Each config scope that differs is
+checked in turn, and an invariant keeps its weakest answer, since a config
+with more atoms can break what holds with fewer.
 
 ```sh
 idealis-check inductive handshake.ideal --config alternating
