@@ -4814,6 +4814,13 @@ impl Checker<'_> {
         if matches!(expression, Expr::SetLiteral(_)) {
             return self.set_literal(expression, expected, bound, vars);
         }
+        // A literal where a number-wrapping `data` is expected is that
+        // value: `Claim { paid: 2 }` (plan 0172, the user's decision).
+        if let (Expr::Literal(literal), Type::Set(sort)) = (&*expression, expected)
+            && self.wrapped_base(sort).is_some()
+        {
+            *expression = Expr::Record(sort.clone(), vec![Expr::Literal(*literal)]);
+        }
         // A pair expected to be `A -> B` takes `A` on its left and `B` on its right.
         if let Type::Pair(from, to) = expected
             && self.awaits_type(expression, bound)
@@ -5220,6 +5227,23 @@ impl Checker<'_> {
             }
         })
     }
+    /// The number a `data` wraps (`Int` or `Nat`), if it wraps one.
+    fn wrapped_base(&self, sort: &str) -> Option<String> {
+        self.model
+            .records
+            .iter()
+            .find_map(|record| match record.fields.as_slice() {
+                [(field, base)]
+                    if record.name == sort
+                        && record.data == Some(DataKind::Newtype)
+                        && field == "value"
+                        && matches!(base.as_str(), "Int" | "Nat") =>
+                {
+                    Some(base.clone())
+                }
+                _ => None,
+            })
+    }
     /// A `data` that wraps a number on one side and a number on the other:
     /// readers compare `claim.paid = 2` and need `.value` (plan 0172).
     fn wrapped_number(&self, left: &Type, right: &Type) -> Option<(String, String)> {
@@ -5227,22 +5251,7 @@ impl Checker<'_> {
             return None;
         };
         let number = |sort: &str| matches!(sort, "Int" | "Nat");
-        let wrapper = |sort: &str| {
-            self.model
-                .records
-                .iter()
-                .find_map(|record| match record.fields.as_slice() {
-                    [(field, base)]
-                        if record.name == sort
-                            && record.data == Some(DataKind::Newtype)
-                            && field == "value"
-                            && number(base) =>
-                    {
-                        Some((record.name.clone(), base.clone()))
-                    }
-                    _ => None,
-                })
-        };
+        let wrapper = |sort: &str| self.wrapped_base(sort).map(|base| (sort.to_owned(), base));
         if number(b) {
             wrapper(a)
         } else if number(a) {

@@ -78,7 +78,7 @@ derive      = "derive" hash_name [ "(" [ sep_list( name ":" [ "set" ] name, "," 
 
 `init` は初期状態の条件です。`init` で一度も触れない `var` は型が許すどの値からでも始まり、`idealis-check` は警告を出します。`var`・`rel`・`const` と `port` の形は多重度を必ず書きます。`var r: A -> T` のように右の多重度を省くと誤りで、`A -> one T`・`A -> lone T`・`A -> set T` から選びます。
 
-`entity X = lo..hi` は整数の個体の型、`entity X { A, B }` は名前付きの個体を持つ型です。`data X = T` は名前付きの値、`data X = { f: T }` はフィールドを持つ値です。`where` の中は数の比較だけで、`value` は `data X = T` の中身、`f.value` はフィールド `f` の中身を読みます。`where` に反する値を更新で作っても、その手は除かれず `Declarations` の違反になります（[値の型](../crates/idealis-model/CHEATSHEET.md#値を扱う)）。
+`entity X = lo..hi` は整数の個体の型、`entity X { A, B }` は名前付きの個体を持つ型です。`data X = T` は名前付きの値、`data X = { f: T }` はフィールドを持つ値です。`where` の中は数の比較だけで、`value` は `data X = T` の中身、`f.value` はフィールド `f` の中身を読みます。数を包む `data X = Nat` が来ると決まっている位置（フィールドの値、`X` の `var` への代入、`=`・`!=` の右辺）の整数リテラルは `X(n)` と読みます。`where` に反する値を更新で作っても、その手は除かれず `Declarations` の違反になります（[値の型](../crates/idealis-model/CHEATSHEET.md#値を扱う)）。
 
 ### 操作
 

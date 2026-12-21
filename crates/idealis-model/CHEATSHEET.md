@@ -567,7 +567,7 @@ model RepeatedRead {
 
 ## 値を扱う
 
-`data Amount = Nat` は `Amount(1)` で構築し、`amount.value` で中の値を読みます。同じ `Nat` を包む `Fee` とは別の型です。複数の値をまとめるときは `data Request = { amount: Amount, fee: Fee }` と書きます。旧い綴りの `record Request { amount: Amount, fee: Fee }` は誤りで、`idealis-check upgrade ファイル` が `data` に書き換えます。[支払申請のモデル](../../examples/model-patterns/payment-data/payment.ideal)
+`data Amount = Nat` は `Amount(1)` で構築し、`amount.value` で中の値を読みます。`Amount` が来ると決まっている位置（フィールドの値 `Request { amount: 1, … }`、`Amount` の `var` への代入、`=`・`!=` の右辺 `amount = 1`）では、整数リテラルをそのまま書け、`Amount(1)` と同じ意味になります。大小の比較と計算は `amount.value` で読みます。同じ `Nat` を包む `Fee` とは別の型です。複数の値をまとめるときは `data Request = { amount: Amount, fee: Fee }` と書きます。旧い綴りの `record Request { amount: Amount, fee: Fee }` は誤りで、`idealis-check upgrade ファイル` が `data` に書き換えます。[支払申請のモデル](../../examples/model-patterns/payment-data/payment.ideal)
 
 `data Amount = Nat where { value <= 1000 }` は支払額の上限を定義します。`Int` を土台にして `data Level = Int where { value >= 0, value <= 2 }` とも書け、`Nat where { value <= 2 }` と同じ値をとります。`Int` で `value >= 0` を省くと、`scope Int` の範囲の負の値も含みます。どちらで書いても検査の結果は同じなので、0以上の値なら短い `Nat` で書けば足ります。申請全体なら `data Request = { amount: Amount, fee: Fee } where { fee.value <= amount.value }` と書きます。試作では `Int`・`Nat` のフィールドを整数リテラルか別の数値フィールドと比較でき、複数の比較を `and` またはカンマで連ねられます。同じ向きの比較は `0 <= value <= 2` と並べられ、`0 <= value, value <= 2` と同じです。`scope Int = 0..2` は探索時に使う整数だけを指定します。[範囲付きの支払申請](../../examples/model-patterns/payment-data/payment-refined.ideal)
 

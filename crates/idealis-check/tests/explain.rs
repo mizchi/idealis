@@ -479,7 +479,7 @@ fn no_in_update_asks_for_none() {
 
 #[test]
 fn comparing_a_wrapped_number_with_an_integer_points_at_value() {
-    let equal = counter("  invariant E { s = 1 }");
+    let equal = counter("  invariant E { s = x }");
     assert!(
         equal
             .summary
