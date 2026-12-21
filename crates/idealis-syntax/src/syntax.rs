@@ -8642,8 +8642,16 @@ fn check_in(
                 .filter(|relation| relation.var)
                 .ok_or_else(|| Error::kind(format!("{}: {var} is not a var", action.name)))?;
             if !assigned.insert(var) {
+                // Readers wrote `r[k1] = …` and `r[k2] = …` for two rows
+                // (plan 0172, round 3); one assignment can change both.
+                let hint = match relation.shape {
+                    Shape::Binary { .. } => format!(
+                        ": assign it once; to change two rows, write {var} = {var} - (k1 -> old1 + k2 -> old2) + (k1 -> new1 + k2 -> new2)"
+                    ),
+                    Shape::Unary { .. } => ": assign it once".into(),
+                };
                 return Err(Error::kind(format!(
-                    "{}: {var} assigned twice",
+                    "{}: {var} assigned twice{hint}",
                     action.name
                 )));
             }

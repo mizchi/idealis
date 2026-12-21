@@ -525,3 +525,16 @@ fn a_binding_inside_after_points_at_the_join_form() {
         "{explanation:#?}"
     );
 }
+
+#[test]
+fn two_row_assignments_to_one_relation_point_at_a_single_assignment() {
+    let explanation = counter(
+        "  enum K = K1 | K2\n  var pairs: K -> set K\n  behavior move(a: K, b: K) {\n    guard { a != b }\n    update {\n      pairs[a] = none\n      pairs[b] = a\n    }\n  }",
+    );
+    assert!(
+        explanation
+            .summary
+            .contains("pairs assigned twice: assign it once; to change two rows"),
+        "{explanation:#?}"
+    );
+}
