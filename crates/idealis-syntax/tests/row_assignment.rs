@@ -83,7 +83,7 @@ fn a_row_assignment_can_sit_in_a_conditional_update() {
 }
 
 #[test]
-fn two_row_assignments_to_one_relation_are_two_writes() {
+fn two_row_assignments_to_a_set_relation_are_two_writes() {
     let message = error(
         "behavior read(w: Worker, v: Worker) { update { snap[w] = current  snap[v] = current } }",
     );

@@ -156,10 +156,11 @@ pub enum Expr {
     #[doc(hidden)]
     Call(String, Vec<Expr>),
     /// `r[k] = e` in an update as parsed (#318), removed by type checking:
-    /// the relation, the key and the new row, which become
-    /// `withoutKeys(r, k) + k -> e`.
+    /// the relation and each key with its new row, which become
+    /// `withoutKeys(r, k) + k -> e`. Rows of one block are one assignment
+    /// (plan 0172): `withoutKeys(r, k1 + k2) + k1 -> e1 + k2 -> e2`.
     #[doc(hidden)]
-    Row(String, Box<Expr>, Box<Expr>),
+    Row(String, Vec<(Expr, Expr)>),
 }
 
 impl Expr {
@@ -1561,20 +1562,29 @@ fn record_binding_sites<'a>(
         return;
     }
     // `r[k] = e` is checked as `withoutKeys(r, k) + k -> e`: `k` is at
-    // [1, 0] and `e` at [1, 1]. The copy of `k` inside `withoutKeys` holds
+    // [1, 0] and `e` at [1, 1]; with more rows, row `i` of `n` sits under
+    // `n - 1 - i` left operands. The copy of `k` inside `withoutKeys` holds
     // the same bindings, so it adds no sites.
-    if let Expr::Row(_, key, value) = source {
-        for (step, source) in [(0, key), (1, value)] {
-            let Some(lowered) = checked
-                .coverage_child(1)
-                .and_then(|product| product.coverage_child(step))
-            else {
-                continue;
-            };
-            let depth = path.len();
-            path.extend([1, step]);
-            record_binding_sites(source, lowered, definitions, bindings, assignment, path);
-            path.truncate(depth);
+    if let Expr::Row(_, rows) = source {
+        for (index, (key, value)) in rows.iter().enumerate() {
+            let lefts = rows.len() - 1 - index;
+            let mut union = Some(checked);
+            for _ in 0..lefts {
+                union = union.and_then(|union| union.coverage_child(0));
+            }
+            for (step, source) in [(0, key), (1, value)] {
+                let Some(lowered) = union
+                    .and_then(|union| union.coverage_child(1))
+                    .and_then(|product| product.coverage_child(step))
+                else {
+                    continue;
+                };
+                let depth = path.len();
+                path.extend(std::iter::repeat_n(0, lefts));
+                path.extend([1, step]);
+                record_binding_sites(source, lowered, definitions, bindings, assignment, path);
+                path.truncate(depth);
+            }
         }
         return;
     }
@@ -3366,7 +3376,9 @@ impl Parser {
         ancestors: &mut Vec<bool>,
         branches: &mut Vec<crate::UpdateBranch>,
     ) -> Result<Vec<(String, Expr)>, Error> {
-        let mut assignments = Vec::new();
+        let mut assignments: Vec<(String, Expr)> = Vec::new();
+        // The row assignments of this block, by relation.
+        let mut rows: BTreeMap<String, usize> = BTreeMap::new();
         while !self.take("}") {
             if self.peek() == "if" && self.peek_at(1) == "{" {
                 self.enter()?;
@@ -3374,7 +3386,34 @@ impl Parser {
                 self.depth -= 1;
                 assignments.extend(group?);
             } else {
-                assignments.push(self.assignment(false, ancestors, branches)?);
+                let first_branch = branches.len();
+                let (var, value) = self.assignment(false, ancestors, branches)?;
+                let earlier = rows.get(&var).copied();
+                match (value, earlier) {
+                    // A second row of the relation in this block joins the
+                    // first assignment (plan 0172). Its rows move one left
+                    // operand down, so their conditionals' paths gain a 0.
+                    (Expr::Row(_, mut new), Some(index)) => {
+                        let Expr::Row(_, rows) = &mut assignments[index].1 else {
+                            unreachable!("rows index a row assignment")
+                        };
+                        let depth = ancestors.len();
+                        for branch in &mut branches[..first_branch] {
+                            for (assignee, path) in &mut branch.sites {
+                                if *assignee == var && path.len() > depth {
+                                    path.insert(depth, 0);
+                                }
+                            }
+                        }
+                        rows.append(&mut new);
+                    }
+                    (value, _) => {
+                        if matches!(value, Expr::Row(..)) {
+                            rows.insert(var.clone(), assignments.len());
+                        }
+                        assignments.push((var, value));
+                    }
+                }
             }
             // Commas separate statements as they separate conditions (#323).
             self.take(",");
@@ -3552,7 +3591,7 @@ impl Parser {
             self.value(false, Some(&mut locations))?
         };
         let value = match key {
-            Some(key) => Expr::Row(var.clone(), Box::new(key), Box::new(value)),
+            Some(key) => Expr::Row(var.clone(), vec![(key, value)]),
             None => value,
         };
         Ok((var, value))
@@ -4909,7 +4948,7 @@ impl Checker<'_> {
     /// Replaces `r[k] = e` with `withoutKeys(r, k) + k -> e` (#318): every
     /// row of `k` goes, also when `e` is empty, unlike `r ++ k -> e`.
     fn row(&self, expression: &mut Expr, bound: &Bound, vars: bool) -> Result<Type, Error> {
-        let Expr::Row(relation, key, value) = expression else {
+        let Expr::Row(relation, rows) = expression else {
             unreachable!("only a row assignment is lowered")
         };
         let Some(Shape::Binary { from, to, .. }) = self
@@ -4923,31 +4962,42 @@ impl Checker<'_> {
         };
         let expected = Type::Pair(from.clone(), to.clone());
         let relation = relation.clone();
-        let (key, value) = (
-            std::mem::replace(key.as_mut(), Expr::None),
-            std::mem::replace(value.as_mut(), Expr::None),
+        let rows = std::mem::take(rows);
+        let count = rows.len();
+        let keys = rows
+            .iter()
+            .map(|(key, _)| key.clone())
+            .reduce(|left, right| Expr::Binary(SetOp::Union, Box::new(left), Box::new(right)))
+            .expect("a row assignment has a row");
+        let mut lowered = Expr::Binary(
+            SetOp::WithoutKeys,
+            Box::new(Expr::Name(relation.clone())),
+            Box::new(keys),
         );
-        *expression = Expr::Binary(
-            SetOp::Union,
-            Box::new(Expr::Binary(
-                SetOp::WithoutKeys,
-                Box::new(Expr::Name(relation.clone())),
-                Box::new(key.clone()),
-            )),
-            Box::new(Expr::Binary(SetOp::Product, Box::new(key), Box::new(value))),
-        );
+        for (key, value) in rows {
+            lowered = Expr::Binary(
+                SetOp::Union,
+                Box::new(lowered),
+                Box::new(Expr::Binary(SetOp::Product, Box::new(key), Box::new(value))),
+            );
+        }
+        *expression = lowered;
         let ty = self.expecting(expression, &expected, bound, vars)?;
-        let Expr::Binary(_, _, product) = expression else {
-            unreachable!("a lowered row assignment is a union")
-        };
-        let Expr::Binary(_, key, _) = product.as_ref() else {
-            unreachable!("its right side is a product")
-        };
-        if !self.singular(key, bound) {
-            return Err(Error::kind(format!(
-                "the key of {relation}[…] = … must be exactly one value; \
-                 to replace the rows of a set of keys, write withoutKeys({relation}, keys) + keys -> e"
-            )));
+        let mut union = &*expression;
+        for _ in 0..count {
+            let Expr::Binary(_, left, product) = union else {
+                unreachable!("a lowered row assignment is a union")
+            };
+            let Expr::Binary(_, key, _) = product.as_ref() else {
+                unreachable!("its right side is a product")
+            };
+            if !self.singular(key, bound) {
+                return Err(Error::kind(format!(
+                    "the key of {relation}[…] = … must be exactly one value; \
+                     to replace the rows of a set of keys, write withoutKeys({relation}, keys) + keys -> e"
+                )));
+            }
+            union = left;
         }
         Ok(ty)
     }
@@ -7764,10 +7814,12 @@ fn inspect_expression(
                 inspect_expression(item, nodes, depth + 1, names)?;
             }
         }
-        Expr::Row(relation, key, value) => {
+        Expr::Row(relation, rows) => {
             names.insert(relation.clone());
-            inspect_expression(key, nodes, depth + 1, names)?;
-            inspect_expression(value, nodes, depth + 1, names)?;
+            for (key, value) in rows {
+                inspect_expression(key, nodes, depth + 1, names)?;
+                inspect_expression(value, nodes, depth + 1, names)?;
+            }
         }
         Expr::Variant(_, payload) => {
             if let Some(value) = payload {
@@ -8848,7 +8900,18 @@ fn check_in(
                 .relation(var)
                 .filter(|relation| relation.var)
                 .ok_or_else(|| Error::kind(format!("{}: {var} is not a var", action.name)))?;
-            if !assigned.insert(var) {
+            // Keys that meet with different values leave two rows, which only
+            // a `one` or `lone` right side reports; a `set` would merge them
+            // without notice (plan 0172, the user's decision).
+            let merged_rows = matches!(value, Expr::Row(_, rows) if rows.len() > 1)
+                && !matches!(
+                    relation.shape,
+                    Shape::Binary {
+                        mult: Mult::One | Mult::Lone,
+                        ..
+                    }
+                );
+            if !assigned.insert(var) || merged_rows {
                 // Readers wrote `r[k1] = …` and `r[k2] = …` for two rows
                 // (plan 0172, round 3); one assignment can change both.
                 let hint = match relation.shape {
