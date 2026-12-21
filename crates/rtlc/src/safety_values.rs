@@ -1039,7 +1039,10 @@ impl<'scope> Arena<'scope> {
             {
                 continue;
             }
-            let domain = record.domain.keys.as_ptr();
+            let layout = record.domain.as_ref();
+            #[cfg(not(target_arch = "wasm32"))]
+            let layout = layout.root.as_deref().unwrap_or(layout);
+            let domain = layout.keys.as_ptr();
             let kinds = if record.len() <= first_kinds.len()
                 && *first_domain.get_or_insert(domain) == domain
             {

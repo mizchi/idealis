@@ -318,3 +318,80 @@ fn lookups_with_model_values_match_the_linear_scan() {
     let (hits, misses, refusals) = every_lookup_matches_the_linear_scan(&mut arena, &pool);
     assert_eq!((hits, misses, refusals), (4532, 2492, 20848));
 }
+
+#[cfg(not(target_arch = "wasm32"))]
+mod worker_record_sets {
+    use super::{Arena, EvalContext, Expression, Scalar, WIDE, json};
+    use crate::safety_work::WorkBudget;
+
+    fn record(arena: &mut Arena, field: &str, number: i32, value: Scalar) -> Scalar {
+        let a = arena.string("a".into()).unwrap();
+        let b = arena.string(field.into()).unwrap();
+        arena
+            .function(vec![(a, Scalar::Int(number)), (b, value)])
+            .unwrap()
+    }
+
+    #[test]
+    fn union_membership_checks_the_later_field_in_parent_and_worker_records() {
+        let expression: Expression = serde_json::from_value(json!({
+            "op": "function-in",
+            "left": {"op": "read", "slot": 0, "next": false},
+            "right": {
+                "op": "cup",
+                "left": {"op": "read", "slot": 1, "next": false},
+                "right": {"op": "read", "slot": 2, "next": false},
+            },
+        }))
+        .unwrap();
+        let mut root = Arena::new(WIDE);
+        let first = record(&mut root, "b", 1, Scalar::Int(7));
+        let left = root.set(vec![first]).unwrap();
+        let budget = WorkBudget::new(WIDE, 2);
+        let mut worker = root.fork(&budget, 0);
+        let second = record(&mut worker, "b", 2, Scalar::Bool(true));
+        let right = worker.set(vec![second]).unwrap();
+        let slots = [first, left, right];
+        for _ in 0..2 {
+            let error = expression
+                .eval(EvalContext::new(&slots, &[]), &mut worker)
+                .expect_err("union accepted inconsistent field kinds");
+            assert_eq!(error.message, "Incomparable TLA values in record fields");
+        }
+    }
+
+    #[test]
+    fn a_different_layout_first_does_not_hide_a_later_conflict() {
+        let mut root = Arena::new(WIDE);
+        let other = record(&mut root, "c", 0, Scalar::Bool(true));
+        let first = record(&mut root, "b", 1, Scalar::Int(7));
+        let budget = WorkBudget::new(WIDE, 2);
+        let mut worker = root.fork(&budget, 1);
+        let second = record(&mut worker, "b", 2, Scalar::Bool(true));
+        let error = worker
+            .set(vec![second, first, other])
+            .expect_err("set accepted inconsistent field kinds");
+        assert_eq!(error.message, "Incomparable TLA values in record fields");
+    }
+
+    #[test]
+    fn consistent_records_can_mix_with_a_different_layout() {
+        let mut root = Arena::new(WIDE);
+        let other = record(&mut root, "c", 0, Scalar::Bool(true));
+        let first = record(&mut root, "b", 1, Scalar::Int(7));
+        let budget = WorkBudget::new(WIDE, 2);
+        let mut worker = root.fork(&budget, 0);
+        let second = record(&mut worker, "b", 2, Scalar::Int(9));
+        let result = worker.set(vec![second, first, other]).unwrap();
+        assert_eq!(worker.members(result).unwrap(), vec![other, first, second]);
+    }
+
+    #[test]
+    fn conflicting_fields_are_rejected_when_both_records_are_local() {
+        let mut root = Arena::new(WIDE);
+        let first = record(&mut root, "b", 1, Scalar::Int(7));
+        let second = record(&mut root, "b", 2, Scalar::Bool(true));
+        let error = root.set(vec![second, first]).unwrap_err();
+        assert_eq!(error.message, "Incomparable TLA values in record fields");
+    }
+}
