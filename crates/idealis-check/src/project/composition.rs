@@ -246,6 +246,17 @@ const DECLARATIONS: &[&str] = &[
     "unless",
     "derive",
 ];
+/// The declarations that may carry `expect`.
+const PROPERTIES: &[&str] = &[
+    "invariant",
+    "reachable",
+    "deadlock",
+    "transition",
+    "eventually",
+    "leads_to",
+    "until",
+    "unless",
+];
 const TYPES: &[&str] = &[
     "enum", "variant", "data", "record", "sequence", "type", "sig", "entity",
 ];
@@ -285,9 +296,13 @@ struct Component {
     behaviors: BTreeSet<String>,
     locals: BTreeSet<String>,
     edits: Vec<(Range<usize>, String)>,
+    /// Each property: where `expect` would follow its name and parameters,
+    /// and whether the component writes one there.
+    properties: BTreeMap<String, (usize, bool)>,
 }
 
-/// `instance NAME = MODEL [steps none | steps a, b]` (issue #270).
+/// `instance NAME = MODEL [steps none | steps a, b] [expect { P verdict, … }]`
+/// (issue #270, plan 0172).
 struct InstanceDeclaration {
     namespace: String,
     model: String,
@@ -295,6 +310,9 @@ struct InstanceDeclaration {
     /// The behaviors that stay steps with their offsets; `None` keeps every
     /// behavior of the component.
     steps: Option<Vec<(String, usize)>>,
+    /// The verdicts this wiring gives the component's properties: the
+    /// property, the verdict and its offset.
+    expectations: Vec<(String, String, usize)>,
 }
 
 struct File {
@@ -558,11 +576,45 @@ impl Composition {
                     } else {
                         None
                     };
+                    let mut expectations = Vec::new();
+                    if text(last + 1) == "expect" {
+                        if text(last + 2) != "{" {
+                            return Err(self.error(
+                                file,
+                                tokens[last + 1].span.start,
+                                "expected expect { Property verdict, … } after instance NAME = MODEL",
+                            ));
+                        }
+                        last += 3;
+                        while text(last) != "}" {
+                            let verdict = text(last + 1);
+                            if !matches!(
+                                verdict,
+                                "holds" | "violated" | "reachable" | "unreachable"
+                            ) {
+                                return Err(self.error(
+                                    file,
+                                    tokens.get(last).map_or(start, |token| token.span.start),
+                                    "expected Property holds, violated, reachable or unreachable in instance … expect { … }",
+                                ));
+                            }
+                            expectations.push((
+                                text(last).to_owned(),
+                                verdict.to_owned(),
+                                tokens[last].span.start,
+                            ));
+                            last += 2;
+                            if text(last) == "," {
+                                last += 1;
+                            }
+                        }
+                    }
                     self.instances.push(InstanceDeclaration {
                         namespace: text(index + 1).to_owned(),
                         model: text(index + 3).to_owned(),
                         at: start,
                         steps,
+                        expectations,
                     });
                     edits.push((start..end(last), String::new()));
                     index = last + 1;
@@ -745,6 +797,7 @@ impl Composition {
             behaviors: BTreeSet::new(),
             locals: BTreeSet::new(),
             edits: Vec::new(),
+            properties: BTreeMap::new(),
         };
         let mut index = open + 1;
         let mut depth = 0usize;
@@ -874,6 +927,30 @@ impl Composition {
                             name_at += 1;
                         }
                         component.locals.insert(text(name_at).to_owned());
+                        if PROPERTIES.contains(&word) {
+                            let mut last = name_at;
+                            if text(last + 1) == "(" {
+                                let mut depth = 0;
+                                loop {
+                                    last += 1;
+                                    match text(last) {
+                                        "(" => depth += 1,
+                                        ")" => depth -= 1,
+                                        "" => break,
+                                        _ => {}
+                                    }
+                                    if depth == 0 {
+                                        break;
+                                    }
+                                }
+                            }
+                            if let Some(token) = tokens.get(last) {
+                                component.properties.insert(
+                                    text(name_at).to_owned(),
+                                    (token.span.end, text(last + 1) == "expect"),
+                                );
+                            }
+                        }
                         if matches!(word, "behavior" | "action") {
                             component.behaviors.insert(text(name_at).to_owned());
                         }
@@ -1680,6 +1757,29 @@ pub(super) fn lower(path: &Path, text: &str) -> Result<Option<Project>, String> 
                 .collect(),
         };
         let mut fragment = composition.instance(namespace, model, &ports, &not_steps)?;
+        let component = &composition.components[model];
+        for (property, verdict, at) in &instance.expectations {
+            let Some(&(after, written)) = component.properties.get(property) else {
+                return Err(composition.error(
+                    0,
+                    *at,
+                    format!("{} has no property {property}", model.1),
+                ));
+            };
+            if written {
+                return Err(composition.error(
+                    0,
+                    *at,
+                    format!(
+                        "{} writes expect for {property}; write it in one place",
+                        model.1
+                    ),
+                ));
+            }
+            fragment
+                .edits
+                .push((after..after, format!(" expect {verdict}")));
+        }
         fragment.edits.sort_by_key(|(range, _)| range.start);
         ports.clear();
         instances.insert(
