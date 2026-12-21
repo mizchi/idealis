@@ -1,0 +1,16 @@
+import { Job } from "./types.ideal"
+
+// 処理: 受付箱を読むだけで、自分の処理済みだけを記録する。
+export model Worker {
+  port read inbox: set Job
+  var done: set Job
+  init { no done }
+
+  export behavior process(j: Job) {
+    guard { j in inbox, j not in done }
+    update { done = done + j }
+  }
+
+  // 取り下げで受付箱から仕事が出ても、処理済みの記録は残るので破れる。
+  invariant OnlyFromInbox expect violated { done in inbox }
+}

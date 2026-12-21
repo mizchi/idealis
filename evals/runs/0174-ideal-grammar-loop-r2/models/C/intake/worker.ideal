@@ -1,0 +1,16 @@
+import { Job } from "./types.ideal"
+
+// 受付箱にある仕事を処理する。受付箱は読むだけで書き込まない。
+export model Worker {
+  port read inbox: set Job
+  var done: set Job
+  init { no done }
+
+  export behavior process(j: Job) {
+    guard { j in inbox, j not in done }
+    update { done = done + j }
+  }
+
+  // 処理した後に受付の部品が取り下げると、受付箱から仕事が消える。
+  invariant OnlyFromInbox expect violated { done in inbox }
+}
