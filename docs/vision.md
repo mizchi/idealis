@@ -62,6 +62,13 @@ ITF を読み、同じトレースを Rust・TypeScript・Go の実装で再生�
 
 [Quint生成TLA+の実行](quint-generated.md)は、Rust frontendの限定したfragmentで確認している。生成物の実行と、Quint ConnectのDriverやITFへ直接接続する機能は別の範囲として扱う。
 
+## Alloy 6 との位置づけ
+
+`.ideal` の表層（sig と関係、多重度、`fact`、`scope`、結合と閉包、`var` と `rel`）は Alloy 6 に近い。意味の中心は TLA+ と同じ操作の系（`guard` と `update`、足踏み、公平性）で、idealis が目指すのは実装との照合を中心にしたモデル検査である（mizchi の判断、2026-12-22）。
+
+- Alloy 6 で書けることは、照合の中心を崩さない範囲で可能な限り対応する。任意に入れ子にした LTL、過去の演算子、状態を持たない構造の大きなスコープでの探索は、現在は対応していない。
+- 当面は SMT の軸のうち invariant の検査（`idealis-check inductive`）を先に広げる。埋め込み注釈の frontend と事前・事後条件は、その後に扱う。
+
 ## 埋め込みinvariantを言語別frontendからつなぐ
 
 [Why3](https://why3.org/)はWhyMLなどの表現から検証条件を作り、外部proverへ渡す。[WhyMLの注釈](https://why3.org/doc/whyml.html)には事前・事後条件、assertion、loop invariantがある。参考にするのは、言語ごとの表現を検証条件へ変換し、検査側を再利用する構成。
