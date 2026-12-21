@@ -180,7 +180,7 @@ link        = "instance" name "=" name [ "steps" ( "none" | sep_list( name, "," 
 
 `port` と `contract` は `export model` の中にだけ書けます。`instance` は部品を名前空間に置き、`connect` はそのポートを構成の状態か、ほかのインスタンスの状態につなぎます。
 
-根のモデルの中では、部品の状態・性質・操作を `left.done`・`left.OnlyFromInbox`・`on front.accept` と名前空間とドットで書きます。検査の結果と ITF では、同じものが `left_done`・`left_OnlyFromInbox`・`front_accept` と下線でつないだ名前になります。ソースに下線の名前を書いても読めますが、ドットの形で書きます。
+根のモデルの中では、部品の状態・性質・操作を `east.head`・`east.WithinHead`・`on east.commit` と名前空間とドットで書きます。検査の結果と ITF では、同じものが `east_head`・`east_WithinHead`・`east_commit` と下線でつないだ名前になります。ソースに下線の名前を書いても読めますが、ドットの形で書きます。
 
 `export behavior` は、部品の操作を公開の対象（`generate … --public` など）にするだけです。接続した構成の中で操作が単独の手になるかは `export` の有無ではなく、`instance … steps` で決まります。
 
