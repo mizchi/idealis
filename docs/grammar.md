@@ -71,10 +71,12 @@ compare     = "=" | "!=" | "<" | "<=" | ">" | ">=" ;
 entity      = "entity" hash_name [ string | "description" "=" localized ]
               [ "{" sep_list( name, "," ) "}" | "=" expression ".." expression ] ;
 relation    = ( "rel" | "var" | "const" ) hash_name ":" shape ;
-shape       = multiplicity name | name "->" [ multiplicity ] name ;
+shape       = multiplicity name | name "->" multiplicity name ;
 multiplicity = "set" | "lone" | "one" | "some" ;
 derive      = "derive" hash_name [ "(" [ sep_list( name ":" [ "set" ] name, "," ) ] ")" ] "=" value ;
 ```
+
+`var`・`rel`・`const` と `port` の形は多重度を必ず書きます。`var r: A -> T` のように右の多重度を省くと誤りで、`A -> one T`・`A -> lone T`・`A -> set T` から選びます。
 
 `entity X = lo..hi` は整数の個体の型、`entity X { A, B }` は名前付きの個体を持つ型です。`data X = T` は名前付きの値、`data X = { f: T }` はフィールドを持つ値です。`where` の中は数の比較だけで、`value` は `data X = T` の中身、`f.value` はフィールド `f` の中身を読みます。`where` に反する値を更新で作っても、その手は除かれず `Declarations` の違反になります（[値の型](../crates/idealis-model/CHEATSHEET.md#値を扱う)）。
 
@@ -116,7 +118,7 @@ fairness_set = "with" "{" { fairness [ "," ] } "}" ;
 fairness    = ( "weak" | "strong" ) ( name [ "(" "*" ")" ] | "(" name { "|" name } ")" ) ;
 ```
 
-`reachable` の期待は `reachable` か `unreachable`、ほかの性質の期待は `holds` か `violated` です。`transition` の本体では、印のない状態の名前は手の前の値（`before(x)` と同じ）で、手の後の値は `after(x)` か `x'` で読みます。`let` で付けた名前は手の前の値で、`after(…)` の中には書けないので、その値から手の後の関係を読むときは `prev.after(load)` と書きます。判定がつなぎ方で決まる部品の性質の期待は、根のモデルの `config 名前 { } expect { east.WithinHead violated }` に書きます。`with { … }` はモデルの `fairness` を置き換えます。項目は空白・改行・カンマのどれで区切ってもかまいません。`unchecked` を付けた性質は、それを選ぶ `config` でだけ検査します。
+`reachable` の期待は `reachable` か `unreachable`、ほかの性質の期待は `holds` か `violated` です。`transition` の本体では、印のない状態の名前は手の前の値（`before(x)` と同じ）で、手の後の値は `after(x)` で読みます。`transition` の本体に `x'` は書けません（`update` の右辺の `x'` は取り込んだ操作の代入後の値、`action` の `x'` は代入先です）。`let` で付けた名前は手の前の値で、`after(…)` の中には書けないので、その値から手の後の関係を読むときは `prev.after(load)` と書きます。判定がつなぎ方で決まる部品の性質の期待は、根のモデルの `config 名前 { } expect { east.WithinHead violated }` に書きます。`with { … }` はモデルの `fairness` を置き換えます。項目は空白・改行・カンマのどれで区切ってもかまいません。`unchecked` を付けた性質は、それを選ぶ `config` でだけ検査します。
 
 ### 探索の範囲と構成
 
@@ -140,7 +142,8 @@ block       = "{" conditions "}" ;
 conditions  = { condition [ "," ] } ;
 condition   = "all" binders "|" condition
             | "some" binders "|" condition
-            | condition ( "and" | "or" | "implies" | "iff" ) condition
+            | condition ( "and" | "or" ) condition
+            | condition ( "implies" | "iff" ) condition
             | "not" condition
             | ( "no" | "some" | "one" | "lone" ) expression
             | expression { comparison expression }
@@ -164,7 +167,7 @@ value       = expression
             | ( "sum" | "map" ) "(" binders "|" value ")" ;
 ```
 
-結合の強さと連鎖の規則は [演算子の結合の強さ](../crates/idealis-model/CHEATSHEET.md#演算子の結合の強さ) の表に従います。上の EBNF は形だけを示し、強さはその表で決まります。比較は1つの条件に1回だけ書け、同じ向きの順序の比較だけを連鎖できます。`call` の名前が組み込みの関数（`before`・`keys`・`max`・`min` など）でなければ、`derive` の呼び出しです。
+`implies` と `iff` は並べられません。`p implies q implies r` も `p implies q and q implies p` も誤りで、`p implies (q implies r)` や `(p implies q) and (q implies p)` と括弧で区切ります。`p implies q and r` は `p implies (q and r)` です。結合の強さと連鎖の規則は [演算子の結合の強さ](../crates/idealis-model/CHEATSHEET.md#演算子の結合の強さ) の表に従います。上の EBNF は形だけを示し、強さはその表で決まります。比較は1つの条件に1回だけ書け、同じ向きの順序の比較だけを連鎖できます。`call` の名前が組み込みの関数（`before`・`keys`・`max`・`min` など）でなければ、`derive` の呼び出しです。
 
 ## 部品と構成
 
@@ -180,7 +183,7 @@ link        = "instance" name "=" name [ "steps" ( "none" | sep_list( name, "," 
 
 `port` と `contract` は `export model` の中にだけ書けます。`instance` は部品を名前空間に置き、`connect` はそのポートを構成の状態か、ほかのインスタンスの状態につなぎます。
 
-根のモデルの中では、部品の状態・性質・操作を `east.head`・`east.WithinHead`・`on east.commit` と名前空間とドットで書きます。検査の結果と ITF では、同じものが `east_head`・`east_WithinHead`・`east_commit` と下線でつないだ名前になります。ソースに下線の名前を書いても読めますが、ドットの形で書きます。
+根のモデルの中では、部品の状態・性質・操作を `east.head`・`east.WithinHead`・`on east.commit` と名前空間とドットで書きます。検査の結果と ITF では、同じものが `east_head`・`east_WithinHead`・`east_commit` と下線でつないだ名前になります。ソースには下線の名前を書けず、ドットの形で書きます（`write east.head in the source`）。
 
 `export behavior` は、部品の操作を公開の対象（`generate … --public` など）にするだけです。接続した構成の中で操作が単独の手になるかは `export` の有無ではなく、`instance … steps` で決まります。
 

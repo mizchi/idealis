@@ -781,7 +781,14 @@ impl Composition {
                         ));
                     }
                     let (shape, last) = shape(tokens, index + 4).ok_or_else(|| {
-                        self.error(file, start, format!("port {name}: expected a shape"))
+                        self.error(
+                            file,
+                            start,
+                            format!(
+                                "port {name}: expected a shape with its multiplicity, \
+                                 such as set T, one T or A -> lone T"
+                            ),
+                        )
                     })?;
                     component.ports.insert(name, (access, shape));
                     component
@@ -1441,20 +1448,14 @@ fn shape(tokens: &[Token], at: usize) -> Option<(idealis_model::Shape, usize)> {
             at + 1,
         ));
     }
+    // A shape names every multiplicity, as a `var` does (plan 0172, the
+    // user's decision): an omitted one read as `one`.
     let from = tokens.get(at).filter(|t| t.kind == Kind::Name)?;
     if word(at + 1) != Some("->") {
-        return Some((
-            idealis_model::Shape::Unary {
-                sig: from.text.clone(),
-                mult: idealis_model::Mult::One,
-            },
-            at,
-        ));
+        return None;
     }
-    let (mult, to_at) = match word(at + 2).and_then(multiplicity) {
-        Some(mult) => (mult, at + 3),
-        None => (idealis_model::Mult::One, at + 2),
-    };
+    let mult = word(at + 2).and_then(multiplicity)?;
+    let to_at = at + 3;
     let to = tokens.get(to_at).filter(|t| t.kind == Kind::Name)?;
     Some((
         idealis_model::Shape::Binary {
@@ -1562,6 +1563,38 @@ pub(super) fn lower(path: &Path, text: &str) -> Result<Option<Project>, String> 
     }
     // Root references to instance state: `east.head` is `east_head`.
     let root_tokens = composition.files[0].tokens.clone();
+    // The flattened name is the name in results; the source writes the dot
+    // (plan 0172, the user's decision), so one member has one spelling.
+    // A name the root file declares itself, in another model, is its own.
+    let declared: BTreeSet<&str> = root_tokens
+        .windows(2)
+        .filter(|pair| DECLARATIONS.contains(&pair[0].text.as_str()))
+        .map(|pair| pair[1].text.as_str())
+        .collect();
+    for token in &root_tokens {
+        if token.kind != Kind::Name || declared.contains(token.text.as_str()) {
+            continue;
+        }
+        for (instance, model) in &namespaces {
+            let Some(member) = token
+                .text
+                .strip_prefix(instance.as_str())
+                .and_then(|rest| rest.strip_prefix('_'))
+            else {
+                continue;
+            };
+            if composition.components[model].locals.contains(member) {
+                return Err(composition.error(
+                    0,
+                    token.span.start,
+                    format!(
+                        "write {instance}.{member} in the source; {} is its name in results",
+                        token.text
+                    ),
+                ));
+            }
+        }
+    }
     for (index, token) in root_tokens.iter().enumerate() {
         if token.kind != Kind::Name
             || (index > 0 && root_tokens[index - 1].text == ".")

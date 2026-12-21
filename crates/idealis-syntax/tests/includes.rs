@@ -606,7 +606,7 @@ fn not_step_names_each_known_behavior_once() {
         "fairness refers to switch, which is not a step; it runs only through includes"
     );
     assert_eq!(
-        error("not step switch\ntransition Flips on switch { mode' != mode }"),
+        error("not step switch\ntransition Flips on switch { after(mode) != mode }"),
         "transition Flips refers to switch, which is not a step; it runs only through includes"
     );
 }

@@ -311,8 +311,11 @@ fn relationship_override_replaces_only_the_domain_of_the_patch() {
 
 #[test]
 fn a_parenthesized_value_can_start_a_post_state_comparison() {
-    let model =
-        idealis_model::parse(&with(SOURCE, "transition Parens { (left)' = after(left) }")).unwrap();
+    let model = idealis_model::parse(&with(
+        SOURCE,
+        "transition Parens { (after(left)) = after(left) }",
+    ))
+    .unwrap();
     assert_eq!(
         evaluate(&model, 100)
             .into_iter()

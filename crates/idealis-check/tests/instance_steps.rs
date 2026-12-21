@@ -200,7 +200,7 @@ fn a_behavior_that_is_not_a_step_cannot_be_named_as_one() {
         "transition",
         "trace.ideal",
         "scope Int",
-        "transition Opens on fc.atomicStep { some fc.opened' }\nscope Int",
+        "transition Opens on fc.atomicStep { some after(fc.opened) }\nscope Int",
     );
     let stderr = rejected(&transition);
     assert!(
@@ -243,4 +243,19 @@ fn a_steps_clause_names_each_behavior_of_the_component_once() {
         assert!(stderr.contains(message), "{name}: {stderr}");
         assert!(stderr.contains("trace.ideal:7:"), "{name}: {stderr}");
     }
+}
+
+#[test]
+fn the_root_names_an_instance_member_with_a_dot_not_an_underscore() {
+    let underscore = variant(
+        "underscore",
+        "trace.ideal",
+        "reachable Opened expect unreachable { some fc.opened }",
+        "reachable Opened expect unreachable { some fc_opened }",
+    );
+    let stderr = rejected(&underscore);
+    assert!(
+        stderr.contains("write fc.opened in the source; fc_opened is its name in results"),
+        "{stderr}"
+    );
 }

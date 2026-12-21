@@ -1682,6 +1682,9 @@ struct Parser {
     /// Reading a behavior's `update`, where the state after the step is
     /// written `x'` only (#312).
     in_update: bool,
+    /// Reading the body of this transition, where the state after the step
+    /// is written `after(x)` only (plan 0172, the user's decision).
+    in_transition: Option<String>,
     tokens: Vec<String>,
     offsets: Vec<usize>,
     locations: Locations,
@@ -2337,7 +2340,36 @@ impl Parser {
                         }
                     } else {
                         let from = self.symbol_name()?;
-                        self.expect("->")?;
+                        if self.peek() != "->" {
+                            return Err(Error::syntax(format!(
+                                "{} {name}: write a multiplicity: one {from}, lone {from} or set {from}",
+                                if var {
+                                    "var"
+                                } else if constant {
+                                    "const"
+                                } else {
+                                    "rel"
+                                }
+                            )));
+                        }
+                        self.position += 1;
+                        // An omitted multiplicity read as `one`, which no
+                        // document said and readers took for `set` (plan
+                        // 0172, the user's decision).
+                        if !["set", "lone", "one", "some"].contains(&self.peek()) {
+                            let to = self.peek().to_owned();
+                            return Err(Error::syntax(format!(
+                                "{} {name}: write the multiplicity of the right side: {from} -> one {to}, \
+                                 {from} -> lone {to} or {from} -> set {to}",
+                                if var {
+                                    "var"
+                                } else if constant {
+                                    "const"
+                                } else {
+                                    "rel"
+                                }
+                            )));
+                        }
                         let mult = self.mult();
                         Shape::Binary {
                             from,
@@ -2472,8 +2504,13 @@ impl Parser {
                     }
                     let body = self.position;
                     self.expect("{")?;
-                    let definitions = self.local_definitions(None)?;
-                    let formula = Formula::And(self.block_body()?);
+                    self.in_transition = Some(name.clone());
+                    let parsed = self
+                        .local_definitions(None)
+                        .and_then(|definitions| Ok((definitions, self.block_body()?)));
+                    self.in_transition = None;
+                    let (definitions, conditions) = parsed?;
+                    let formula = Formula::And(conditions);
                     for action in &actions {
                         self.locations
                             .on_scopes
@@ -3634,10 +3671,17 @@ impl Parser {
     fn implication(&mut self) -> Result<Formula, Error> {
         let left = self.disjunction()?;
         if self.take("implies") {
-            self.enter()?;
-            let right = self.implication();
-            self.depth -= 1;
-            return Ok(Formula::Implies(Box::new(left), Box::new(right?)));
+            let right = self.disjunction()?;
+            // `p implies q and q implies p` read as `p implies ((q and q)
+            // implies p)`; like `iff`, a chain needs parentheses (plan
+            // 0172, the user's decision).
+            if self.peek() == "implies" {
+                return Err(Error::syntax(
+                    "a chain of implies needs parentheses: write (p implies q) and (q implies p), \
+                     or p implies (q implies r)",
+                ));
+            }
+            return Ok(Formula::Implies(Box::new(left), Box::new(right)));
         }
         Ok(left)
     }
@@ -4531,7 +4575,19 @@ impl Parser {
                 }
             }
         };
-        if self.take("'") {
+        if self.peek() == "'" {
+            if let Some(transition) = &self.in_transition {
+                let previous = &self.tokens[self.position - 1];
+                let name = if previous.chars().all(|c| c.is_alphanumeric() || c == '_') {
+                    previous.as_str()
+                } else {
+                    "…"
+                };
+                return Err(Error::syntax(format!(
+                    "{transition}: write after({name}) for the value after the step; x' is not read in a transition"
+                )));
+            }
+            self.position += 1;
             left = Expr::At(Phase::After, Box::new(left));
         }
         while let Some((operator, precedence)) = Self::infix(self.peek()) {
@@ -6621,6 +6677,7 @@ fn read_model(source: &str, track_locations: bool) -> Result<(Parser, Model), Pa
         .any(|token| [BOOL, "true", "false"].contains(&token.as_str()));
     let mut parser = Parser {
         in_update: false,
+        in_transition: None,
         tokens,
         offsets,
         locations: Locations::default(),
@@ -7441,6 +7498,7 @@ pub fn transition_predicate(
     let (tokens, offsets) = tokens(source).map_err(|diagnostic| diagnostic.error)?;
     let mut parser = Parser {
         in_update: false,
+        in_transition: None,
         tokens,
         offsets,
         locations: Locations::default(),

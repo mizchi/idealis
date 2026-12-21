@@ -260,7 +260,7 @@ impl Generated {
                 action: Some(format!("act{action}")),
                 name: "Step0".into(),
                 text: format!(
-                    "transition Step0 on act{action} {{ {} implies unchanged({var}) }}",
+                    "transition Step0 on act{action} {{ ({}) implies unchanged({var}) }}",
                     context.condition(&mut random)
                 ),
             });
