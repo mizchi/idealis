@@ -5073,6 +5073,46 @@ impl Checker<'_> {
         Ok(())
     }
 
+    /// Whether an expression reads a name a transition's `let` binds.
+    fn reads_transition_binding(&self, expression: &Expr) -> bool {
+        let mut names = BTreeSet::new();
+        inspect_expression(expression, &mut 0, 0, &mut names).is_ok()
+            && names
+                .iter()
+                .any(|name| matches!(self.binding(name), Some((_, _, BindingSite::Transition))))
+    }
+    /// `after(e)` with `after` around each part of `e` that reads no let
+    /// name, which keeps its value before the step; `None` for a form it
+    /// does not go into.
+    fn after_around_bindings(&self, expression: &Expr) -> Option<Expr> {
+        if !self.reads_transition_binding(expression) {
+            // A field or member name is the same before and after the step,
+            // and `x.value` resolves the field only on a bare name.
+            if matches!(expression, Expr::Name(name) if self.model.relation(name).is_none()) {
+                return Some(expression.clone());
+            }
+            return Some(Expr::At(Phase::After, Box::new(expression.clone())));
+        }
+        Some(match expression {
+            Expr::Name(_) => expression.clone(),
+            Expr::Binary(operator, left, right) => Expr::Binary(
+                *operator,
+                Box::new(self.after_around_bindings(left)?),
+                Box::new(self.after_around_bindings(right)?),
+            ),
+            Expr::Count(inner) => Expr::Count(Box::new(self.after_around_bindings(inner)?)),
+            Expr::Field(receiver, field) => Expr::Field(
+                Box::new(self.after_around_bindings(receiver)?),
+                field.clone(),
+            ),
+            Expr::Arith(operator, left, right) => Expr::Arith(
+                *operator,
+                Box::new(self.after_around_bindings(left)?),
+                Box::new(self.after_around_bindings(right)?),
+            ),
+            _ => return None,
+        })
+    }
     fn binding(&self, name: &str) -> Option<(&BindingValue, &Cell<usize>, BindingSite)> {
         [
             self.local_bindings,
@@ -5677,6 +5717,20 @@ impl Checker<'_> {
                 // Replaced by the included update's value when includes
                 // are expanded; a behavior without one is an error there.
                 self.expression(inner, bound, vars)?
+            }
+            Expr::At(Phase::After, inner)
+                if self.transition && self.reads_transition_binding(inner) =>
+            {
+                // `after(prev.load)`: a let name keeps its value before
+                // the step, so `after` moves onto the rest, as in
+                // `prev.after(load)` (plan 0172, the user's decision).
+                *expression = self.after_around_bindings(inner).ok_or_else(|| {
+                    Error::kind(
+                        "a let name inside after(…) can be joined or combined with +, -, & and #; \
+                             for other forms write name.after(r)",
+                    )
+                })?;
+                return self.expression(expression, bound, vars);
             }
             Expr::At(phase, inner) => {
                 if !self.transition {

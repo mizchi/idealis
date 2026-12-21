@@ -212,8 +212,13 @@ fn a_transition_local_keeps_its_binding_phase_when_joined_with_after_state() {
         idealis_check::Verdict::Violated,
     );
     let regrouped = "let ticket = before(pending) reader in after(ticket.claimed)";
-    let error = idealis_model::parse(&format!("{prefix} {regrouped} {suffix}")).unwrap_err();
-    assert!(error.message.contains("outside before/after"), "{error}");
+    // The let name keeps its value before the step inside after(…) too
+    // (plan 0172, the user's decision).
+    let regrouped = idealis_model::parse(&format!("{prefix} {regrouped} {suffix}")).unwrap();
+    assert_eq!(
+        idealis_check::ir::to_ir(&regrouped).unwrap(),
+        idealis_check::ir::to_ir(&scoped).unwrap()
+    );
 }
 
 #[test]

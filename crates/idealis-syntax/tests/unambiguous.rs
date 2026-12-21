@@ -87,3 +87,25 @@ fn a_var_that_init_never_mentions_is_listed() {
     let all = model("");
     assert!(idealis_syntax::uninitialized_vars(&idealis_syntax::parse(&all).unwrap()).is_empty());
 }
+
+#[test]
+fn a_let_name_inside_after_keeps_its_value_before_the_step() {
+    let with = |body: &str| {
+        let source = model(&format!(
+            "var load: Agent -> set Ticket\n  transition Moves on take {{\n    let taker = a\n    {body}\n  }}"
+        ))
+        .replace("init {{ no owner, n = 0 }}", "init { no owner, n = 0 }")
+        .replace("init { no owner, n = 0 }", "init { no owner, no load, n = 0 }");
+        let parsed =
+            idealis_syntax::parse(&source).unwrap_or_else(|error| panic!("{error}\n{source}"));
+        format!("{:?}", parsed.transitions)
+    };
+    assert_eq!(
+        with("t not in after(taker.load)"),
+        with("t not in taker.after(load)")
+    );
+    assert_eq!(
+        with("after(taker.load + taker.load) = after(taker.load)"),
+        with("taker.after(load) + taker.after(load) = taker.after(load)")
+    );
+}

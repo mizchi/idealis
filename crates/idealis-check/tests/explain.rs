@@ -517,11 +517,18 @@ fn a_wrapped_number_in_where_asks_for_value() {
 }
 
 #[test]
-fn a_binding_inside_after_points_at_the_join_form() {
+fn a_binding_inside_after_in_a_form_it_does_not_go_into_points_at_the_join_form() {
+    let accepted = explain(&SMALL_COUNTER.replace(
+        "DECLARATION",
+        "  transition T on inc {\n    let old = s\n    after(old.value) >= 0\n  }",
+    ));
+    assert!(accepted.is_empty(), "{accepted:#?}");
     let explanation =
-        counter("  transition T on inc {\n    let old = s\n    after(old.value) >= 0\n  }");
+        counter("  transition T on inc {\n    let old = s\n    after(max(old.value)) >= 0\n  }");
     assert!(
-        explanation.summary.ends_with("write old.after(r)"),
+        explanation
+            .summary
+            .ends_with("for other forms write name.after(r)"),
         "{explanation:#?}"
     );
 }

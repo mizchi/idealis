@@ -118,7 +118,7 @@ fairness_set = "with" "{" { fairness [ "," ] } "}" ;
 fairness    = ( "weak" | "strong" ) ( name [ "(" "*" ")" ] | "(" name { "|" name } ")" ) ;
 ```
 
-`reachable` の期待は `reachable` か `unreachable`、ほかの性質の期待は `holds` か `violated` です。`transition` の本体では、印のない状態の名前は手の前の値（`before(x)` と同じ）で、手の後の値は `after(x)` で読みます。`transition` の本体に `x'` は書けません（`update` の右辺の `x'` は取り込んだ操作の代入後の値、`action` の `x'` は代入先です）。`let` で付けた名前は手の前の値で、`after(…)` の中には書けないので、その値から手の後の関係を読むときは `prev.after(load)` と書きます。判定がつなぎ方で決まる部品の性質の期待は、根のモデルの `config 名前 { } expect { east.WithinHead violated }` に書きます。`with { … }` はモデルの `fairness` を置き換えます。項目は空白・改行・カンマのどれで区切ってもかまいません。`unchecked` を付けた性質は、それを選ぶ `config` でだけ検査します。
+`reachable` の期待は `reachable` か `unreachable`、ほかの性質の期待は `holds` か `violated` です。`transition` の本体では、印のない状態の名前は手の前の値（`before(x)` と同じ）で、手の後の値は `after(x)` で読みます。`transition` の本体に `x'` は書けません（`update` の右辺の `x'` は取り込んだ操作の代入後の値、`action` の `x'` は代入先です）。`let` で付けた名前は手の前の値で、`after(…)` の中でも手の前の値のままです。`after(prev.load)` は `prev.after(load)` と同じで、`prev` は手の前、`load` は手の後で読みます。判定がつなぎ方で決まる部品の性質の期待は、根のモデルの `config 名前 { } expect { east.WithinHead violated }` に書きます。`with { … }` はモデルの `fairness` を置き換えます。項目は空白・改行・カンマのどれで区切ってもかまいません。`unchecked` を付けた性質は、それを選ぶ `config` でだけ検査します。
 
 ### 探索の範囲と構成
 

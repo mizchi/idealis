@@ -26,6 +26,8 @@
 
 実装（`init` の警告）: 既定の検査は、`init` が一度も触れない `var` ごとに `init does not mention var x, so it starts at any value of its type` を標準エラーに書く。検査の結果と終了コードは変えない。`examples/`・`fixtures/` の352ファイルのうち警告が出たのは3つで、どれも自由な初期値を意図したもの（`crash-recovery` の2つの `saved`、`fixtures/rmodel/declared.ideal` の `waiting`）。
 
+実装（`let` と `after`）: `transition` の本体で `let` の名前を含む `after(e)` は、`let` の名前を手の前の値のまま残し、ほかの部分を `after` で囲む形に下げる（`after(prev.load)` は `prev.after(load)` と同じ IR）。対応するのは結合・`+`・`-`・`&`・`#`・算術・フィールドで、それ以外の形（`max` など）は `name.after(r)` を案内する誤り。`writing5` の引き継ぎの参照モデルに足した2つの性質で、`prev.after(load)` と `after(prev.load)` の判定は参照評価器・explicit・SAT・rprob の4つとも同じだった。
+
 ## 代理読み手の文法ループ 3周目とまとめ（0175）
 
 [3周目](../../evals/iterations/0175-ideal-grammar-loop-r3.md) も3人とも 40/40。同じ関係の2行を別々に代入したときの `assigned twice` に、1つの代入で2行を変える形を添えた（3人）。計画どおり3周で打ち切った。3周で直したのは誤りのメッセージ8件と資料で、受け付ける形と意味は変えていない。判断に残した点: 部分更新の構文、包んだ数値へのリテラルの自動の包み、`let` の名前を `after(…)` の中で読むこと、キーの異なる2行の代入、構成なしで根に書く部品の性質の期待、二項関係の右の多重度の省略、`implies` と `and` の混在、`init` で触れない `var`、1歩の後の値の書き方、部品の名前の下線の形。

@@ -531,7 +531,7 @@ transition MoveClearsSource on move {
 }
 ```
 
-`let` を使わず `before(reader.observed).after(claimed)` とも書ける。束縛名の参照は `before(...)` や `after(...)` の外に置く。`some candidate` は候補が空の場合に含意の前提が成立するのを防ぐ。[リングのスロット再利用](../../examples/model-patterns/worker-deque/ring-reuse.ideal)
+`let` を使わず `before(reader.observed).after(claimed)` とも書ける。束縛名は手の前の値で、`after(...)` の中に置いても手の前の値のまま読む（`after(candidate.claimed)` は `candidate.after(claimed)` と同じ）。`before(...)` の中には置けない。`some candidate` は候補が空の場合に含意の前提が成立するのを防ぐ。[リングのスロット再利用](../../examples/model-patterns/worker-deque/ring-reuse.ideal)
 
 `unchanged(#members)` は要素数の保持を表す。たとえば集合を `{A}` から `{B}` に入れ替えても要素数は1のまま。その遷移で `unchanged(members)` は破れる。
 
