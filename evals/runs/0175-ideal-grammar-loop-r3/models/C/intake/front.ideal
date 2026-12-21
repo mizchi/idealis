@@ -1,0 +1,21 @@
+import { Job } from "./types.ideal"
+
+// 受付の部品。受付箱に書き込む。
+export model Front {
+  port write inbox: set Job
+  var seen: set Job
+  init { no seen }
+
+  export behavior accept(j: Job) {
+    guard { j not in seen }
+    update {
+      seen = seen + j
+      inbox = inbox + j
+    }
+  }
+
+  export behavior withdraw(j: Job) {
+    guard { j in inbox }
+    update { inbox = inbox - j }
+  }
+}

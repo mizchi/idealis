@@ -1,0 +1,2 @@
+// The jobs the front desk accepts and the workers process.
+export enum Job = J1 | J2

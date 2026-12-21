@@ -1,0 +1,20 @@
+import { Job } from "./types.ideal"
+
+export model Front {
+  port write inbox: set Job
+  var seen: set Job
+  init { no seen }
+
+  export behavior accept(j: Job) {
+    guard { j not in seen }
+    update {
+      seen = seen + j
+      inbox = inbox + j
+    }
+  }
+
+  export behavior withdraw(j: Job) {
+    guard { j in inbox }
+    update { inbox = inbox - j }
+  }
+}

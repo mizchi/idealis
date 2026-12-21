@@ -1,0 +1,24 @@
+model Intake {
+  import { Job } from "./types.ideal"
+  import { Front } from "./front.ideal"
+  import { Worker } from "./worker.ideal"
+
+  var inbox: set Job
+  init { no inbox }
+
+  instance front = Front
+  instance left = Worker
+  instance right = Worker
+  connect front.inbox <- inbox
+  connect left.inbox <- inbox
+  connect right.inbox <- inbox
+
+  invariant InboxWasAccepted { inbox in front.seen }
+  reachable BothBusy { some left.done, some right.done }
+  reachable ProcessedTwice { some left.done & right.done }
+
+  // 取り下げた仕事は処理済みのまま受付箱から出るので、処理の部品の性質は破れる
+  config wired { } expect { left.OnlyFromInbox violated, right.OnlyFromInbox violated }
+
+  scope steps = 4
+}

@@ -1,0 +1,27 @@
+model Intake {
+  import { Job } from "./types.ideal"
+  import { Front } from "./front.ideal"
+  import { Worker } from "./worker.ideal"
+
+  var inbox: set Job
+  init { no inbox }
+
+  instance front = Front
+  instance left = Worker
+  instance right = Worker
+  connect front.inbox <- inbox
+  connect left.inbox <- inbox
+  connect right.inbox <- inbox
+
+  invariant InboxWasAccepted expect holds { inbox in front.seen }
+  reachable BothBusy expect reachable { some left.done, some right.done }
+  reachable ProcessedTwice expect reachable { some left.done & right.done }
+
+  // A withdrawn job stays in a worker's done set, so OnlyFromInbox breaks.
+  config wired { } expect {
+    left.OnlyFromInbox violated,
+    right.OnlyFromInbox violated,
+  }
+
+  scope steps = 4
+}
