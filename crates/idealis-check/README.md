@@ -1006,11 +1006,16 @@ Each invariant gets one answer:
   scope can still be not inductive and need strengthening. The CTI is
   confirmed by the reference semantics before it is reported.
 - `budget`: rusmt ran out of `--max-work` (default 200,000,000 per condition).
+  rusmt solves each condition with clause learning (`solve_cdcl`), so
+  `budget` follows the size of the problem rather than the number of
+  Boolean case splits.
 - `rejected`: rusmt does not solve a condition, such as a sum of two
   variables; rusmt decides difference constraints only.
 - `unsupported`: the model is outside the fragment, with the `reason`.
-  Counts (`#`), ranges (`lo..hi`), closures, `reachableFrom`, `choose`, sets of
-  integers and relations from integers are not encoded.
+  Ranges (`lo..hi`), `choose`, counts of sets with integers, sets of
+  integers, relations from integers, and values of sequences and records
+  are not encoded. Counts of atoms, `closure`, `reachableFrom` and
+  `withoutKeys` are (plan 0176).
 - `error`: a CTI the reference semantics does not confirm.
 
 The exit status is 0 when every invariant is `inductive`, 1 for a confirmed

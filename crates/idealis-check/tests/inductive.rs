@@ -97,18 +97,145 @@ fn an_invariant_expected_violated_is_its_own_induction_hypothesis() {
     );
 }
 
-#[test]
-fn a_count_is_outside_the_fragment() {
-    let model = idealis_model::parse(
-        "enum Door = D1 | D2
-model Doors {
-  var open: set Door
-  init { no open }
-  behavior shut(d: Door) {
-    guard { d in open }
-    update { open = open - d }
+/// Visiting along a fixed graph from its root (plan 0176).
+const GRAPH: &str = "
+entity Node
+model Walk {
+  rel root: one Node
+  rel edges: Node -> set Node
+  var visited: set Node
+  init { visited = root }
+  behavior visit(n: Node) {
+    guard { some m: visited | n in m.edges }
+    update { visited = visited + n }
   }
-  invariant Few { #open <= 1 }
+  invariant WithinReach { visited in reachableFrom(root, edges) }
+  invariant WithinClosure expect violated { visited in root.closure(edges) }
+  scope Node = 3
+}";
+
+#[test]
+fn reachable_from_and_closure_are_in_the_fragment() {
+    let alone = |drop: &str| {
+        let source = GRAPH.replace(drop, "");
+        inductive(&idealis_model::parse(&source).unwrap(), WORK)
+    };
+    let reach = alone("invariant WithinClosure expect violated { visited in root.closure(edges) }");
+    assert_eq!(
+        answer(&reach, "WithinReach"),
+        Answer::Inductive,
+        "{reach:?}"
+    );
+    let report = alone("invariant WithinReach { visited in reachableFrom(root, edges) }");
+    // The root is visited but lies on no cycle: a confirmed CTI at init.
+    let closure = report
+        .invariants
+        .iter()
+        .find(|invariant| invariant.name == "WithinClosure")
+        .unwrap();
+    assert_eq!(closure.answer, Answer::NotInductive, "{report:?}");
+    assert!(
+        closure.cti.as_ref().unwrap().command.is_none(),
+        "{closure:?}"
+    );
+}
+
+/// Releasing items removes their rows (plan 0176).
+const LOANS: &str = "
+entity Item
+entity Person
+model Loans {
+  var owner: Item -> lone Person
+  var lent: set Item
+  init { no owner, no lent }
+  behavior lend(i: Item, p: Person) {
+    guard { i not in lent }
+    update {
+      owner[i] = p
+      lent = lent + i
+    }
+  }
+  behavior returnAll() {
+    guard { some lent }
+    update {
+      owner = withoutKeys(owner, lent)
+      lent = none
+    }
+  }
+  invariant OwnedIsLent { keys(owner) = lent }
+  scope Item = 2, Person = 2
+}";
+
+#[test]
+fn without_keys_is_in_the_fragment() {
+    let report = inductive(&idealis_model::parse(LOANS).unwrap(), WORK);
+    assert_eq!(
+        answer(&report, "OwnedIsLent"),
+        Answer::Inductive,
+        "{report:?}"
+    );
+}
+
+/// A counter kept equal to the number of waiting clients (plan 0176).
+const QUEUE: &str = "
+entity Client
+model Queue {
+  var waiting: set Client
+  var size: one Nat
+  init { no waiting, size = 0 }
+  behavior enter(c: Client) {
+    guard { c not in waiting }
+    update {
+      waiting = waiting + c
+      size = size + 1
+    }
+  }
+  behavior leave(c: Client) {
+    guard { c in waiting }
+    update {
+      waiting = waiting - c
+      size = size - 1
+    }
+  }
+  invariant SizeCounts { size = #waiting }
+  invariant AtMostTwo expect violated { #waiting <= 2 }
+  scope Client = 3, Int = 0..3
+}";
+
+#[test]
+fn a_count_of_atoms_is_in_the_fragment() {
+    // Each invariant alone: one expected violated is not assumed of the
+    // other, which would make it only relative.
+    let alone = |drop: &str| {
+        let source = QUEUE.replace(drop, "");
+        inductive(&idealis_model::parse(&source).unwrap(), WORK)
+    };
+    let counted = alone("invariant AtMostTwo expect violated { #waiting <= 2 }");
+    assert_eq!(
+        answer(&counted, "SizeCounts"),
+        Answer::Inductive,
+        "{counted:?}"
+    );
+    let bounded = alone("invariant SizeCounts { size = #waiting }");
+    assert_eq!(
+        answer(&bounded, "AtMostTwo"),
+        Answer::NotInductive,
+        "{bounded:?}"
+    );
+}
+
+#[test]
+fn a_set_of_integers_is_outside_the_fragment() {
+    let model = idealis_model::parse(
+        "model Offers {
+  var offers: set Int
+  init { no offers }
+  behavior clear() {
+    guard { some offers }
+    update { offers = none }
+  }
+  invariant NoneNegative { all n: offers | n >= 0 }
+  scope Int = 0..3
 }",
     )
     .unwrap();
@@ -119,7 +246,8 @@ model Doors {
             .reason
             .as_deref()
             .unwrap()
-            .contains('#')
+            .contains("integers"),
+        "{report:?}"
     );
 }
 
@@ -168,4 +296,45 @@ fn the_cli_exits_by_the_answer() {
         run("budget", BELOW, &["--max-work", "1"]).status.code(),
         Some(2)
     );
+}
+
+#[test]
+fn a_closure_over_too_many_nodes_is_outside_the_fragment_without_encoding_it() {
+    // 80 nodes: the squared matrix would build millions of terms before the
+    // solver's work budget counts any of them (plan 0176).
+    let report = inductive(
+        &fixture("fixtures/closure-lowering/long-chain.ideal", None),
+        WORK,
+    );
+    assert_eq!(report.status, Answer::Unsupported, "{report:?}");
+    assert_eq!(
+        report.invariants[0].reason.as_deref(),
+        Some("a closure over 80 nodes")
+    );
+}
+
+#[test]
+fn without_a_config_each_config_scope_is_checked() {
+    // `two` has two named handlers, `three` adds an unnamed one that can
+    // be read first. The model's own scope is `two`'s; an answer for it
+    // alone would call both invariants inductive (plan 0176).
+    let report = inductive(
+        &fixture("fixtures/named-members/named-sat.ideal", None),
+        WORK,
+    );
+    assert_eq!(
+        answer(&report, "NamedFirst"),
+        Answer::NotInductive,
+        "{report:?}"
+    );
+    assert_eq!(
+        answer(&report, "AtMostTwo"),
+        Answer::NotInductive,
+        "{report:?}"
+    );
+    let two = inductive(
+        &fixture("fixtures/named-members/named-sat.ideal", Some("two")),
+        WORK,
+    );
+    assert_eq!(two.status, Answer::Inductive, "{two:?}");
 }

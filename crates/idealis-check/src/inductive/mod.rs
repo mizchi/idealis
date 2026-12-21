@@ -169,7 +169,7 @@ fn solve(script: &str, work: u32) -> Solved {
         Ok(problem) => problem,
         Err(error) => return Solved::Rejected(error.to_string()),
     };
-    let solution = problem.solve(work);
+    let solution = problem.solve_cdcl(work);
     match solution.status.as_str() {
         "unsat" => Solved::Unsat,
         "sat" => Solved::Sat(solution),
@@ -197,8 +197,52 @@ fn bounded(script: &str, ints: &[String], bound: i64) -> String {
     )
 }
 
-/// Whether each invariant of the model is inductive.
+/// Whether each invariant of the model is inductive. A model with configs
+/// keeps its rels free, so one answer covers every config's rel values; a
+/// config's own scope is a different universe of atoms, so each distinct
+/// scope is checked and an invariant keeps its weakest answer (plan 0176).
 pub fn inductive(model: &idealis_model::Model, work: u32) -> Report {
+    let mut scopes: Vec<&idealis_model::Scope> = Vec::new();
+    for config in &model.configs {
+        // Scope has no equality; its debug form names every bound.
+        if !scopes
+            .iter()
+            .any(|seen| format!("{seen:?}") == format!("{:?}", config.scope))
+        {
+            scopes.push(&config.scope);
+        }
+    }
+    if scopes.len() <= 1 {
+        let mut model = model.clone();
+        if let Some(scope) = scopes.first() {
+            model.scope = (*scope).clone();
+        }
+        return in_scope(&model, work);
+    }
+    let mut combined: Option<Vec<Invariant>> = None;
+    for scope in scopes {
+        let mut scoped = model.clone();
+        scoped.scope = scope.clone();
+        let answers = in_scope(&scoped, work).invariants;
+        combined = Some(match combined {
+            None => answers,
+            Some(kept) => kept
+                .into_iter()
+                .zip(answers)
+                .map(|(kept, other)| {
+                    if rank(other.answer) < rank(kept.answer) {
+                        other
+                    } else {
+                        kept
+                    }
+                })
+                .collect(),
+        });
+    }
+    report(combined.unwrap_or_default())
+}
+
+fn in_scope(model: &idealis_model::Model, work: u32) -> Report {
     let names: Vec<String> = encode::invariants(model)
         .iter()
         .map(|(name, _, _)| (*name).to_owned())

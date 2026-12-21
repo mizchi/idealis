@@ -9,6 +9,9 @@ use idealis_model::{
 use std::collections::BTreeMap;
 
 pub type Unsupported = String;
+
+/// The most `and` terms a closure may build (plan 0176).
+const CLOSURE_TERMS: usize = 1_000_000;
 type R<T> = Result<T, Unsupported>;
 
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
@@ -445,6 +448,10 @@ pub struct Encoder<'m> {
     /// The auxiliary integer named for each integer value with several
     /// rows, so a repeated `sat(x + 1)` is one term.
     named: BTreeMap<String, (String, String)>,
+    /// The auxiliary count named for each counted set (plan 0176).
+    counts: BTreeMap<String, String>,
+    /// Auxiliary Bool variables declared so far.
+    fresh: usize,
 }
 
 /// The environment of an expression: the state and bound names.
@@ -461,6 +468,8 @@ impl<'m> Encoder<'m> {
             model,
             decls: Decls::default(),
             named: BTreeMap::new(),
+            counts: BTreeMap::new(),
+            fresh: 0,
         }
     }
 
@@ -490,6 +499,112 @@ impl<'m> Encoder<'m> {
         let found = (set.some(), aux);
         self.named.insert(key, found.clone());
         Ok(found)
+    }
+
+    /// A Bool variable equal to `term`, so a term used again in a
+    /// closure or a count is not copied into every later one.
+    fn name_bool(&mut self, term: String) -> String {
+        if term == "true" || term == "false" || term.starts_with('|') {
+            return term;
+        }
+        let name = self.decls.bool(format!("aux.b{}", self.fresh));
+        self.fresh += 1;
+        self.decls.facts.push(iff(name.clone(), term));
+        name
+    }
+
+    /// The pairs joined by paths of one or more rows of `edges` (plan 0176):
+    /// repeated squaring of the node matrix until the paths are as long as
+    /// the nodes are many. Squaring by `Set` joins would build `n^4` terms;
+    /// the matrix builds `n^3` per round, and a closure whose terms exceed
+    /// `CLOSURE_TERMS` is left outside the fragment, since encoding is not
+    /// counted against the solver's work.
+    fn closure(&mut self, edges: Set) -> R<Set> {
+        let edges = edges.normalize();
+        let mut nodes: Vec<Elem> = Vec::new();
+        for (_, tuple) in &edges.0 {
+            if tuple.len() != 2 || tuple.iter().any(|elem| matches!(elem, Elem::Int(_))) {
+                return Err("a closure of a relation that is not between atoms".into());
+            }
+            for elem in tuple {
+                if !nodes.contains(elem) {
+                    nodes.push(elem.clone());
+                }
+            }
+        }
+        let n = nodes.len();
+        let rounds = usize::BITS - n.saturating_sub(1).leading_zeros();
+        if n.pow(3).saturating_mul(rounds as usize) > CLOSURE_TERMS {
+            return Err(format!("a closure over {n} nodes"));
+        }
+        let index = |elem: &Elem| nodes.iter().position(|node| node == elem).unwrap();
+        let mut reach = vec![vec!["false".to_string(); n]; n];
+        for (guard, tuple) in edges.0 {
+            reach[index(&tuple[0])][index(&tuple[1])] = self.name_bool(guard);
+        }
+        for _ in 0..rounds {
+            let mut longer = reach.clone();
+            for (from, row) in longer.iter_mut().enumerate() {
+                for (to, cell) in row.iter_mut().enumerate() {
+                    let mut paths = vec![reach[from][to].clone()];
+                    for via in 0..n {
+                        if reach[from][via] != "false" && reach[via][to] != "false" {
+                            paths.push(and([reach[from][via].clone(), reach[via][to].clone()]));
+                        }
+                    }
+                    *cell = self.name_bool(or(paths));
+                }
+            }
+            reach = longer;
+        }
+        let mut out = Vec::new();
+        for (from, row) in reach.into_iter().enumerate() {
+            for (to, guard) in row.into_iter().enumerate() {
+                if guard != "false" {
+                    out.push((guard, vec![nodes[from].clone(), nodes[to].clone()]));
+                }
+            }
+        }
+        Ok(Set(out))
+    }
+
+    /// The number of rows of a set of atom tuples, as an auxiliary integer
+    /// equal to `j` when exactly `j` rows are present (plan 0176). A sum of
+    /// `ite` terms would leave difference logic; "at least j" is a
+    /// sequential counter of Bool variables instead.
+    fn count(&mut self, set: Set) -> R<String> {
+        let set = set.normalize();
+        if set
+            .0
+            .iter()
+            .any(|(_, tuple)| tuple.iter().any(|elem| matches!(elem, Elem::Int(_))))
+        {
+            return Err("# of a set with integers".into());
+        }
+        let key = format!("{:?}", set.0);
+        if let Some(found) = self.counts.get(&key) {
+            return Ok(found.clone());
+        }
+        let mut least: Vec<String> = vec!["true".into()];
+        for (guard, _) in &set.0 {
+            let mut next = vec!["true".to_string()];
+            for j in 1..=least.len() {
+                let kept = least.get(j).cloned().unwrap_or_else(|| "false".into());
+                let added = and([guard.clone(), least[j - 1].clone()]);
+                next.push(self.name_bool(or([kept, added])));
+            }
+            least = next;
+        }
+        let count = self.decls.int(format!("count.{}", self.counts.len()), true);
+        for (j, at_least) in least.iter().enumerate() {
+            let more = least.get(j + 1).cloned().unwrap_or_else(|| "false".into());
+            let exactly = and([at_least.clone(), not(more)]);
+            self.decls
+                .facts
+                .push(implies(exactly, int_eq(&count, &int_literal(j as i64))));
+        }
+        self.counts.insert(key, count.clone());
+        Ok(count)
     }
 
     /// A state with fresh variables; rels come from `shared` when given.
@@ -586,6 +701,21 @@ impl<'m> Encoder<'m> {
                 }
                 Set(out)
             }
+            Expr::Closure(edges) => {
+                let edges = self.expr(edges, env)?;
+                self.closure(edges)?
+            }
+            Expr::ReachableFrom(roots, edges) => {
+                let roots = self.expr(roots, env)?;
+                let edges = self.expr(edges, env)?;
+                let closure = self.closure(edges)?;
+                let reached = self.binary(SetOp::Join, roots.clone(), closure)?;
+                self.binary(SetOp::Union, roots, reached)?
+            }
+            Expr::Count(e) => {
+                let set = self.expr(e, env)?;
+                Set::single(Elem::Int(self.count(set)?))
+            }
             Expr::Keys(e) => {
                 let set = self.expr(e, env)?;
                 Set(set
@@ -663,6 +793,16 @@ impl<'m> Encoder<'m> {
                 out.extend(b.0);
                 Set(out).normalize()
             }
+            SetOp::WithoutKeys => Set(a
+                .0
+                .iter()
+                .map(|(guard, tuple)| {
+                    (
+                        and([guard.clone(), not(b.member(&tuple[..1]))]),
+                        tuple.clone(),
+                    )
+                })
+                .collect()),
             other => return Err(format!("the set operator {other:?}")),
         })
     }
@@ -746,7 +886,10 @@ impl<'m> Encoder<'m> {
                 let set = self.expr(expr, env)?;
                 self.scalar(&set)
             }
-            Int::Count(_) => Err("# (a count is not a difference constraint)".into()),
+            Int::Count(expr) => {
+                let set = self.expr(expr, env)?;
+                Ok(("true".into(), self.count(set)?))
+            }
         }
     }
 
