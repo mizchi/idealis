@@ -2457,6 +2457,19 @@ impl Parser {
                     } else {
                         Vec::new()
                     };
+                    if self.peek() == "expect" {
+                        let on = actions
+                            .first()
+                            .map_or(String::new(), |a| format!(" on {a}"));
+                        return Err(Error::syntax(format!(
+                            "{name}: expect comes right after the name: transition {name} expect … {}{{ … }}",
+                            if on.is_empty() {
+                                String::new()
+                            } else {
+                                format!("{} ", on.trim_start())
+                            }
+                        )));
+                    }
                     let body = self.position;
                     self.expect("{")?;
                     let definitions = self.local_definitions(None)?;
@@ -2523,6 +2536,12 @@ impl Parser {
                     self.position += 1;
                     let config = self.config(self.offsets[start])?;
                     self.configs.push(config);
+                }
+                "expect" => {
+                    return Err(Error::syntax(
+                        "expect comes right after a property's name, before its body: \
+                         invariant Name expect holds { … }",
+                    ));
                 }
                 other => return Err(Error::syntax(format!("unexpected {other:?}"))),
             }
@@ -3426,6 +3445,19 @@ impl Parser {
         ancestors: &[bool],
         branches: &mut Vec<crate::UpdateBranch>,
     ) -> Result<(String, Expr), Error> {
+        if !primed && matches!(self.peek(), "no" | "some") {
+            let word = self.peek().to_owned();
+            let var = self.peek_at(1).to_owned();
+            return Err(Error::syntax(if word == "no" {
+                format!(
+                    "update assigns: write {var} = none to empty {var} (no {var} is a condition, for guard and init)"
+                )
+            } else {
+                format!(
+                    "update assigns: write {var} = value; some {var} is a condition, for guard and init"
+                )
+            }));
+        }
         let var = self.symbol_name()?;
         if primed {
             self.expect("'")?;
@@ -5074,7 +5106,47 @@ impl Checker<'_> {
     /// Both sides of a set operation or comparison have one type, up to
     /// the sum sorts both belong to (plan 0100).
     fn same(&self, left: Type, right: Type, what: &str) -> Result<Type, Error> {
-        Self::combine_types(left, right, what, |a, b| self.model.join_sorts(a, b))
+        let wrapped = self.wrapped_number(&left, &right);
+        Self::combine_types(left, right, what, |a, b| self.model.join_sorts(a, b)).map_err(|error| {
+            match wrapped {
+                Some((data, base)) => Error::kind(format!(
+                    "{}: {data} wraps {base}, so read its number as x.value, or make one with {data}(n)",
+                    error.message
+                )),
+                None => error,
+            }
+        })
+    }
+    /// A `data` that wraps a number on one side and a number on the other:
+    /// readers compare `claim.paid = 2` and need `.value` (plan 0172).
+    fn wrapped_number(&self, left: &Type, right: &Type) -> Option<(String, String)> {
+        let (Type::Set(a), Type::Set(b)) = (left, right) else {
+            return None;
+        };
+        let number = |sort: &str| matches!(sort, "Int" | "Nat");
+        let wrapper = |sort: &str| {
+            self.model
+                .records
+                .iter()
+                .find_map(|record| match record.fields.as_slice() {
+                    [(field, base)]
+                        if record.name == sort
+                            && record.data == Some(DataKind::Newtype)
+                            && field == "value"
+                            && number(base) =>
+                    {
+                        Some((record.name.clone(), base.clone()))
+                    }
+                    _ => None,
+                })
+        };
+        if number(b) {
+            wrapper(a)
+        } else if number(a) {
+            wrapper(b)
+        } else {
+            None
+        }
     }
 
     fn intersection(&self, left: Type, right: Type) -> Result<Type, Error> {
@@ -5332,10 +5404,13 @@ impl Checker<'_> {
         bound: &Bound,
         vars: bool,
     ) -> Result<(), Error> {
-        if !self
-            .expression(expression, bound, vars)?
-            .numeric(self.model)
-        {
+        let operand = self.expression(expression, bound, vars)?;
+        if !operand.numeric(self.model) {
+            if let Some((data, base)) = self.wrapped_number(&operand, &Type::Set("Int".into())) {
+                return Err(Error::kind(format!(
+                    "an integer comparison needs integers: {data} wraps {base}, so read its number as x.value"
+                )));
+            }
             return Err(Error::kind("an integer comparison needs integers"));
         }
         self.integer(expression, bound, "an integer comparison")

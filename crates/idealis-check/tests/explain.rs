@@ -407,3 +407,89 @@ fn a_scope_exit_points_at_the_declaration_of_its_behavior() {
     assert_eq!(unguarded.code, "scope-exit");
     assert_eq!(unguarded.line, 5, "{unguarded:#?}");
 }
+
+const SMALL_COUNTER: &str = "model Counter {
+  data Small = Nat where { value <= 2 }
+  var x: one Nat
+  var s: one Small
+  init { x = 0, s = Small(0) }
+  behavior inc() {
+    guard { x < 2 }
+    update { x = x + 1 }
+  }
+DECLARATION
+  scope Int = 0..2, steps = 2
+}
+";
+
+fn counter(declaration: &str) -> Explanation {
+    only(&SMALL_COUNTER.replace("DECLARATION", declaration))
+}
+
+#[test]
+fn expect_after_on_says_where_expect_goes() {
+    let explanation = counter("  transition T on inc expect holds { x > 0 }");
+    assert_eq!(
+        explanation.summary,
+        "T: expect comes right after the name: transition T expect … on inc { … }"
+    );
+    assert!(
+        explanation
+            .rule
+            .starts_with("`transition Name [expect holds|violated] [on behavior]")
+    );
+}
+
+#[test]
+fn expect_after_the_body_says_where_expect_goes() {
+    let explanation = counter("  invariant I { x <= 2 } expect holds");
+    assert!(
+        explanation
+            .summary
+            .starts_with("expect comes right after a property's name")
+    );
+    assert!(
+        explanation
+            .rule
+            .starts_with("`invariant Name [expect holds|violated] { … }`")
+    );
+}
+
+#[test]
+fn an_error_in_a_declaration_head_inside_a_model_gets_that_declarations_rule() {
+    let explanation = counter("  data A = Nat where value <= 2");
+    assert!(
+        explanation
+            .rule
+            .contains("the constraints of `where` sit in braces"),
+        "{explanation:#?}"
+    );
+    assert!(!explanation.rule.contains("At the top level"));
+}
+
+#[test]
+fn no_in_update_asks_for_none() {
+    let explanation =
+        counter("  behavior clear() {\n    guard { x > 0 }\n    update { no x }\n  }");
+    assert_eq!(
+        explanation.summary,
+        "update assigns: write x = none to empty x (no x is a condition, for guard and init)"
+    );
+}
+
+#[test]
+fn comparing_a_wrapped_number_with_an_integer_points_at_value() {
+    let equal = counter("  invariant E { s = 1 }");
+    assert!(
+        equal
+            .summary
+            .ends_with("Small wraps Nat, so read its number as x.value, or make one with Small(n)"),
+        "{equal:#?}"
+    );
+    let less = counter("  invariant L { x < s }");
+    assert!(
+        less.summary
+            .ends_with("Small wraps Nat, so read its number as x.value"),
+        "{less:#?}"
+    );
+}

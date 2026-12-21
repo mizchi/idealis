@@ -33,14 +33,14 @@ language    = name | string ;                     (* "pt-BR" のような地域�
 ## モデルのファイル
 
 ```ebnf
-model_file  = { import } { shared_type } model_block { model_block | shared_type } ;
+model_file  = { import | link } { shared_type } model_block { model_block | shared_type } ;
 import      = "import" string
             | "import" "{" sep_list( name, "," ) "}" "from" string ;
 shared_type = [ "export" ] ( enum | sum | sequence | variant | data | entity ) ;
 model_block = [ "export" ] "model" hash_name "{" { declaration } "}" ;
 ```
 
-`model` の前には型（`enum`・`type`・`sequence`・`variant`・`data`・`entity`）だけを置けます。ファイルのすべての `model` がそれを共有します。`export model` は部品で、`import { Name } from "…"` で取り込みます。
+`model` の前には型（`enum`・`type`・`sequence`・`variant`・`data`・`entity`）と、`import`・`link`（部品の接続）だけを置けます。型はファイルのすべての `model` が共有します。`import` と `link` は根のモデルの中にも書け、どちらに書いても同じ意味です。例と fixture はモデルの中に書きます。`export model` は部品で、`import { Name } from "…"` で取り込みます。
 
 ## 宣言
 
@@ -54,6 +54,7 @@ declaration = description
             | "not" "step" sep_list( name, "," )
             | [ "unchecked" ] property
             | scope | config
+            | import | link
             | port | contract ;
 
 description = "description" "=" localized ;
@@ -63,7 +64,10 @@ sequence    = "sequence" hash_name "=" name "," "max" "=" integer ;
 variant     = "variant" hash_name "=" [ "|" ] case { "|" case } [ "|" ] ;
 case        = name [ "(" name ")" ] ;
 data        = "data" hash_name "=" ( name | "{" sep_list( name ":" name, "," ) "}" )
-              [ "where" refinement { "," refinement } ] ;
+              [ "where" "{" refinement { ( "," | "and" ) refinement } "}" ] ;
+refinement  = number { compare number } ;
+number      = integer | "value" | name "." "value" ;
+compare     = "=" | "!=" | "<" | "<=" | ">" | ">=" ;
 entity      = "entity" hash_name [ string | "description" "=" localized ]
               [ "{" sep_list( name, "," ) "}" | "=" expression ".." expression ] ;
 relation    = ( "rel" | "var" | "const" ) hash_name ":" shape ;
@@ -72,7 +76,7 @@ multiplicity = "set" | "lone" | "one" | "some" ;
 derive      = "derive" hash_name [ "(" [ sep_list( name ":" [ "set" ] name, "," ) ] ")" ] "=" value ;
 ```
 
-`entity X = lo..hi` は整数の個体の型、`entity X { A, B }` は名前付きの個体を持つ型です。`data X = T` は名前付きの値、`data X = { f: T }` はフィールドを持つ値です。
+`entity X = lo..hi` は整数の個体の型、`entity X { A, B }` は名前付きの個体を持つ型です。`data X = T` は名前付きの値、`data X = { f: T }` はフィールドを持つ値です。`where` の中は数の比較だけで、`value` は `data X = T` の中身、`f.value` はフィールド `f` の中身を読みます。`where` に反する値を更新で作っても、その手は除かれず `Declarations` の違反になります（[値の型](../crates/idealis-model/CHEATSHEET.md#値を扱う)）。
 
 ### 操作
 
@@ -169,13 +173,16 @@ value       = expression
 ```ebnf
 port        = "port" ( "read" | "write" ) name ":" shape ;
 contract    = ( "guarantee" | "assume" | "exercise" ) sep_list( name, "," ) ;
-composition = { import } { "instance" name "=" name [ "steps" ( "none" | sep_list( name, "," ) ) ]
+link        = "instance" name "=" name [ "steps" ( "none" | sep_list( name, "," ) ) ]
             | "connect" name "." name "<-" name [ "." name ]
-            | "localization" "{" { ( "required" | "fallback" ) "=" "[" [ sep_list( language, "," ) ] "]" } "}"
-            | model_block | shared_type } ;
+            | "localization" "{" { ( "required" | "fallback" ) "=" "[" [ sep_list( language, "," ) ] "]" } "}" ;
 ```
 
 `port` と `contract` は `export model` の中にだけ書けます。`instance` は部品を名前空間に置き、`connect` はそのポートを構成の状態か、ほかのインスタンスの状態につなぎます。
+
+根のモデルの中では、部品の状態・性質・操作を `left.done`・`left.OnlyFromInbox`・`on front.accept` と名前空間とドットで書きます。検査の結果と ITF では、同じものが `left_done`・`left_OnlyFromInbox`・`front_accept` と下線でつないだ名前になります。ソースに下線の名前を書いても読めますが、ドットの形で書きます。
+
+`export behavior` は、部品の操作を公開の対象（`generate … --public` など）にするだけです。接続した構成の中で操作が単独の手になるかは `export` の有無ではなく、`instance … steps` で決まります。
 
 ## 仕様と語彙のファイル
 

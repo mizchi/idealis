@@ -388,6 +388,50 @@ fn found_and_expected(message: &str) -> (Option<String>, Option<String>) {
     }
 }
 
+/// The rule of the declaration that starts the line, when the error is in
+/// its head rather than inside one of its blocks.
+fn header_grammar(block: &str, line: &str) -> Option<(&'static str, &'static str)> {
+    if !matches!(block, "model" | "export" | "top") {
+        return None;
+    }
+    let first = line.split_whitespace().next().unwrap_or_default();
+    let rule = match first {
+        "invariant" => {
+            "`invariant Name [expect holds|violated] { … }`: `expect` comes right after the name, before the body."
+        }
+        "reachable" => {
+            "`reachable Name [expect reachable|unreachable] { … }`: `expect` comes right after the name, before the body."
+        }
+        "transition" => {
+            "`transition Name [expect holds|violated] [on behavior] { … }`: `expect` comes right after the name, then `on`, then the body."
+        }
+        "deadlock" => {
+            "`deadlock Name [expect holds|violated] [unless { … }]`: `expect` comes right after the name."
+        }
+        "leads_to" => {
+            "`leads_to Name[(params)] [expect holds|violated] [with { … }] { trigger } { goal }`: `expect` comes after the name and its parameters, before `with`."
+        }
+        "eventually" => {
+            "`eventually [always] Name[(params)] [expect holds|violated] [with { … }] { … }`: `expect` comes after the name and its parameters, before `with`."
+        }
+        "data" => {
+            "`data Name = Type [where { … }]` or `data Name = { field: Type, … } [where { … }]`: the constraints of `where` sit in braces."
+        }
+        "var" => {
+            "`var name: one T`, `lone T`, `set T` or `T -> lone U`: a state variable names its multiplicity."
+        }
+        "behavior" => "`behavior name(param: T, …) { guard { … } update { … } }`.",
+        _ => return None,
+    };
+    Some((
+        TOP.iter()
+            .find(|word| **word == first)
+            .copied()
+            .unwrap_or("model"),
+        rule,
+    ))
+}
+
 fn block_grammar(block: &str) -> &'static str {
     match block {
         "update" => {
@@ -478,7 +522,19 @@ fn syntax(text: &Source<'_>, at: &Located<'_>, out: &mut Explanation) {
     } else {
         format!("unexpected `{found}` where {expected} was expected")
     };
-    out.rule = block_grammar(&block).into();
+    // Inside `model Name { … }` the innermost block is the model's own, so
+    // an error in a declaration's head gets that declaration's rule, not
+    // the list of declarations (plan 0172).
+    let block = match header_grammar(&block, text.line(at.line)) {
+        Some((keyword, rule)) => {
+            out.rule = rule.into();
+            keyword.to_string()
+        }
+        None => {
+            out.rule = block_grammar(&block).into();
+            block
+        }
+    };
     out.fixes.push(Fix {
         description: format!("Rewrite this part of the `{block}` following the rule above."),
         replacement: None,

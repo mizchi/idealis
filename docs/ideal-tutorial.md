@@ -126,7 +126,7 @@ leads_to LoanEventuallyReturns(c: Copy) with { weak giveBack(*) }
 "$checker" generate library.ideal go
 ```
 
-金額に名前を付けるなら `record Amount { units: Nat }`、決済状態ごとに持つ値が違うなら `variant Payment = Pending | Captured(Receipt)` と書けます。`scope Int = 0..2` と指定すると、このモデルで扱う自然数は0、1、2です。
+金額に名前を付けるなら `data Amount = { units: Nat }`、決済状態ごとに持つ値が違うなら `variant Payment = Pending | Captured(Receipt)` と書けます。`scope Int = 0..2` と指定すると、このモデルで扱う自然数は0、1、2です。
 
 注文と決済の例では、型とプロパティベーステストの境界ケースを生成します。操作前は `validate` で入力を検査し、操作後は実装の状態をモデルと照合します。途中の観測は ITF というトレース形式で保存して再生できます。[注文と決済の実行例](../examples/model-patterns/checkout/README.md)
 
