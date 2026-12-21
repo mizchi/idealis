@@ -52,6 +52,10 @@
 
 全再解析の参照実装と400系列で照合し、各checkで全再解析とkeyが一致することを検査した。人工故障3件を検出した。3dd74cb5bのnative/Wasmとの完全応答とZ3照合を、確認seedで記録した。`context-assert-256`は0.59倍、`context-constant-256`は0.47倍。cache benchの`prepared-4`は1組で1.127倍の後退として記録した。[評価0077](../../evals/iterations/0077-smt-lean-context.md)を参照。
 
+## 0176で追加した範囲
+
+- [x] Rust APIの`Problem::solve_cdcl`。式をTseitinで節に変え、ralloyと同じCDCL（節学習、非時系列のbackjump、Luby restart）で解き、各解の整数差分制約をBellman-Fordで検査する。負の閉路があれば、その閉路の原子をまとめて否定する節を足して解き直す。`solve`と同じ答えを返し、workの数え方と返すモデルは異なる。`solve`・JSONプロトコル・scriptは従来の分岐探索のまま（保存runの再生がworkとモデルの一致を見るため）。乱数で作ったBoolと差分制約の600式で`solve`と答えが一致し、satのモデルが元の式を満たすこと、鳩6羽と巣5つのBoolean UNSATを`solve`が1M workで解けず`solve_cdcl`が解くことを確かめた。[試験](tests/cdcl.rs)
+
 ## 非対応・対象外
 
 - [ ] scope内や後続コマンドでの宣言、global-declarationsとoption変更。
@@ -62,7 +66,7 @@
 - [ ] Unicodeの引用識別子とSMT-LIB構文・optionの拡張。
 - [ ] 一般LIA。例は自由変数を持つ`2*x + 3*y <= 7`。
 - [ ] 探索途中の理論矛盾による剪定・理論伝播。
-- [ ] CDCL、節学習、Boolean UNSATの改善。
+- [ ] JSONプロトコルとscriptからのCDCL。Rust APIの`solve_cdcl`だけが使う。
 - [ ] 学習状態・理論状態のincrementalな再利用。
 - [ ] work切れからの再開と中断の契約。
 - [ ] unsat core、unsat assumptions、proof certificate。

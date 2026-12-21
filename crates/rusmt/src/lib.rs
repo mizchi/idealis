@@ -1,4 +1,6 @@
 mod cache;
+mod cdcl;
+mod lazy;
 mod parser;
 mod protocol;
 mod script;
