@@ -56,3 +56,51 @@ fn order_comparisons_and_other_types_still_need_the_number_or_the_constructor() 
     let mixed = error(&model("0", "1", "Fee(2)", "= 2"));
     assert!(mixed.contains("Amount") && mixed.contains("Fee"), "{mixed}");
 }
+
+const AMEND: &str = "model Amend {
+  data Amount = Nat where { value <= 2 }
+  data Claim = { paid: Amount, refund: Amount, fee: Amount }
+  var claim: lone Claim
+  init { no claim }
+  behavior submit(p: Amount) {
+    guard { no claim }
+    update { claim = Claim { paid: p, refund: p, fee: 0 } }
+  }
+  behavior amend() {
+    guard { some claim, claim.refund.value > 0 }
+    update { claim = UPDATE }
+  }
+  transition Keeps on amend { TRANSITION }
+  scope Int = 0..2, steps = 2
+}\n";
+
+fn amend(update: &str, transition: &str) -> String {
+    AMEND
+        .replace("UPDATE", update)
+        .replace("TRANSITION", transition)
+}
+
+#[test]
+fn with_rebuilds_a_record_from_the_fields_it_does_not_name() {
+    assert_eq!(
+        debug(&amend(
+            "claim with { refund: Amount(claim.refund.value - 1) }",
+            "some claim implies after(claim) = before(claim) with { refund: Amount(before(claim).refund.value - 1) }"
+        )),
+        debug(&amend(
+            "Claim { paid: claim.paid, refund: Amount(claim.refund.value - 1), fee: claim.fee }",
+            "some claim implies after(claim) = Claim { paid: before(claim).paid, refund: Amount(before(claim).refund.value - 1), fee: before(claim).fee }"
+        ))
+    );
+}
+
+#[test]
+fn with_names_known_fields_once() {
+    let error = |update: &str| {
+        idealis_syntax::parse(&amend(update, "some claim"))
+            .unwrap_err()
+            .message
+    };
+    assert!(error("claim with { cost: 1 }").contains("Claim has no field cost"));
+    assert!(error("claim with { fee: 1, fee: 0 }").contains("names fee twice"));
+}

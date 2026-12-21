@@ -391,5 +391,8 @@ fn flip_expr(expr: &mut Expr, nth: &mut usize) -> bool {
         | Expr::Sequence(_, parts)
         | Expr::SetLiteral(parts)
         | Expr::Call(_, parts) => parts.iter_mut().any(|part| flip_expr(part, nth)),
+        Expr::With(receiver, fields) => {
+            flip_expr(receiver, nth) || fields.iter_mut().any(|(_, value)| flip_expr(value, nth))
+        }
     }
 }

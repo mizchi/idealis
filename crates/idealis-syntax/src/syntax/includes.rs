@@ -708,6 +708,12 @@ impl Rename<'_> {
             Expr::Record(_, values) | Expr::Sequence(_, values) => {
                 values.iter_mut().try_for_each(|value| self.expr(value))
             }
+            Expr::With(receiver, fields) => {
+                self.expr(receiver)?;
+                fields
+                    .iter_mut()
+                    .try_for_each(|(_, value)| self.expr(value))
+            }
             // Type checking lowers set literals and calls before includes are
             // expanded; substituting here keeps the walk total all the same.
             Expr::SetLiteral(items) | Expr::Call(_, items) => {

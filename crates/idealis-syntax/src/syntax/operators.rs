@@ -143,6 +143,12 @@ impl Names {
                     self.expr(value, scope);
                 }
             }
+            Expr::With(receiver, fields) => {
+                self.expr(receiver, scope);
+                for (_, value) in fields {
+                    self.expr(value, scope);
+                }
+            }
             Expr::Count(inner)
             | Expr::Tail(inner)
             | Expr::Keys(inner)

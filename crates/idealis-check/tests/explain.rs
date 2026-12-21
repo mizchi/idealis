@@ -501,7 +501,7 @@ fn assigning_a_field_asks_to_rebuild_the_value() {
     );
     assert_eq!(
         explanation.summary,
-        "update assigns whole variables: rebuild p with Type { …, a: value }, copying the other fields from p"
+        "update assigns whole variables: write p = p with { a: value }"
     );
 }
 

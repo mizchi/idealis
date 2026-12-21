@@ -573,7 +573,7 @@ model RepeatedRead {
 
 レコードのフィールド名は型ごとに扱う。`Amount { units: Nat }` と `Receipt { units: Nat }` のように同じ名前を使える。`receipt.units` は左辺の型からフィールドを選ぶ。
 
-レコードは `Slot { start: s, end: e }` のようにフィールド名と値で構築する。フィールドの区切りはカンマで、末尾にもカンマを置ける。構築子には式も渡せる（`Hour(slot.end.value - 1)`）。`guard { some slot }` の後なら、`lone` の `slot` のフィールドを単一の値として読み、構築に使える（`Slot { start: slot.start, end: … }`）。`variant` の `payload` とは違う。`lone` の変数を空にするには `slot = none` と書く。フィールドだけを書き換える構文はない（`slot.end = …` は構文エラー）。`slot = Slot { start: slot.start, end: Hour(0) }` のように全体を作り直す。
+レコードは `Slot { start: s, end: e }` のようにフィールド名と値で構築する。フィールドの区切りはカンマで、末尾にもカンマを置ける。構築子には式も渡せる（`Hour(slot.end.value - 1)`）。`guard { some slot }` の後なら、`lone` の `slot` のフィールドを単一の値として読み、構築に使える（`Slot { start: slot.start, end: … }`）。`variant` の `payload` とは違う。`lone` の変数を空にするには `slot = none` と書く。`slot.end = …` とフィールドへは代入できない（構文エラー）。一部のフィールドだけを替えるときは `slot = slot with { end: Hour(0) }` と書き、書かないフィールドは `slot` から写す。`slot = Slot { start: slot.start, end: Hour(0) }` と同じ意味になる。
 
 `where` は値の型の定義域を決める。引数の型が `Slot` なら、探索するのは `where` を満たす値だけ。別々の引数（`book(s: Hour, e: Hour)`）から `where` に反する `Slot` を構築する更新は除かれず、`Declarations` が `violated` になる（「宣言に反する更新」と同じく、その先は探索しない）。受け付けない入力は guard に同じ比較を書いて拒否する（`guard { no slot, s.value <= e.value }`）。構築子で `where` の外の値を作る更新も同じで、`Hour(4)` が `scope Int` の範囲内なら `Declarations` が `violated`、範囲外なら `scope_exit` で `unknown` になる。
 

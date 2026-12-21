@@ -289,6 +289,7 @@ impl<'a> Arithmetic<'a> {
                 .min(MAX),
             Expr::SetLiteral(items) => items.len() as i128,
             Expr::Call(..) => unreachable!("calls are removed by type checking"),
+            Expr::With(..) => unreachable!("with is removed by type checking"),
             Expr::Row(..) => unreachable!("row assignments are removed by type checking"),
             Expr::Range(low, high) => self.range_size(low, high).map_or(MAX, |size| size.min(MAX)),
             Expr::Closure(_) => (crate::syntax::atoms(self.model) as i128).pow(2).min(MAX),
@@ -504,6 +505,7 @@ impl<'a> Arithmetic<'a> {
                     self.expression(field)?;
                 }
             }
+            Expr::With(..) => unreachable!("with is removed by type checking"),
             Expr::Variant(_, payload) => {
                 if let Some(expr) = payload {
                     self.expression(expr)?;

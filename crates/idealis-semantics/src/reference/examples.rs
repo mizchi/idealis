@@ -446,6 +446,7 @@ impl<'m> Walker<'m, '_> {
             | Expr::Call(_, items) => {
                 items.iter().for_each(|item| self.expr(item, phase));
             }
+            Expr::With(..) => unreachable!("with is removed by type checking"),
             Expr::Row(..) => unreachable!("row assignments are removed by type checking"),
             Expr::None | Expr::Literal(_) | Expr::Variant(_, None) => {}
             Expr::Variant(_, Some(inner))

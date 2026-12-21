@@ -101,6 +101,11 @@ pub enum Expr {
     Map(String, String, Box<Expr>, Box<Expr>),
     /// An integer literal, the set of one integer (plan 0103).
     Literal(i64),
+    /// `e with { f: v, … }` (plan 0172): the record `e` with the named
+    /// fields replaced. The type checker rewrites it into the record
+    /// literal that copies every other field from `e`, so no checked
+    /// model holds it.
+    With(Box<Expr>, Vec<(String, Expr)>),
     /// `#e`, the set of one integer.
     Count(Box<Expr>),
     /// Arithmetic on two expressions of one integer each. The parser reads
@@ -600,6 +605,9 @@ impl Model {
             | Expr::Payload(inner, _) => closed(inner),
             Expr::Record(_, fields) | Expr::Sequence(_, fields) | Expr::SetLiteral(fields) => {
                 fields.iter().all(closed)
+            }
+            Expr::With(receiver, fields) => {
+                closed(receiver) && fields.iter().all(|(_, value)| closed(value))
             }
             Expr::Variant(_, payload) => payload.as_deref().is_none_or(closed),
             // A call's body may read state. A `choose` from an empty set
@@ -3499,8 +3507,7 @@ impl Parser {
         if !primed && self.peek() == "." {
             let field = self.peek_at(1).to_owned();
             return Err(Error::syntax(format!(
-                "update assigns whole variables: rebuild {var} with Type {{ …, {field}: value }}, \
-                 copying the other fields from {var}"
+                "update assigns whole variables: write {var} = {var} with {{ {field}: value }}"
             )));
         }
         if primed {
@@ -4627,6 +4634,22 @@ impl Parser {
             }
             let high = self.value_operand(1, 1, locations)?;
             left = Expr::Range(Box::new(left), Box::new(high));
+        }
+        if minimum == 0 && self.peek() == "with" && self.peek_at(1) == "{" {
+            self.position += 2;
+            let mut fields = Vec::new();
+            while !self.take("}") {
+                if !fields.is_empty() {
+                    self.expect(",")?;
+                    if self.take("}") {
+                        break;
+                    }
+                }
+                let field = self.name()?;
+                self.expect(":")?;
+                fields.push((field, self.value(false, None)?));
+            }
+            left = Expr::With(Box::new(left), fields);
         }
         Ok(left)
     }
@@ -5948,6 +5971,43 @@ impl Checker<'_> {
                     .and_then(|(_, c)| c.payload.as_ref())
                     .ok_or_else(|| Error::kind(format!("{tag} has no payload")))?;
                 Type::Set(sort.clone())
+            }
+            Expr::With(receiver, fields) => {
+                let Type::Set(sort) = self.expression(&mut receiver.clone(), bound, vars)? else {
+                    return Err(Error::kind("with needs one record on its left"));
+                };
+                let record = self
+                    .model
+                    .record(&sort)
+                    .filter(|record| record.data != Some(DataKind::Newtype))
+                    .ok_or_else(|| {
+                        Error::kind(format!("with needs a record; {sort} is not one"))
+                    })?;
+                let mut given: BTreeMap<String, Expr> = BTreeMap::new();
+                for (field, value) in std::mem::take(fields) {
+                    if !record.fields.iter().any(|(declared, _)| *declared == field) {
+                        return Err(Error::kind(format!("{sort} has no field {field}")));
+                    }
+                    if given.insert(field.clone(), value).is_some() {
+                        return Err(Error::kind(format!("with names {field} twice")));
+                    }
+                }
+                // The fields it does not name read as `e.f`, as written by hand.
+                let values = record
+                    .fields
+                    .iter()
+                    .map(|(field, _)| {
+                        given.remove(field).unwrap_or_else(|| {
+                            Expr::Binary(
+                                SetOp::Join,
+                                receiver.clone(),
+                                Box::new(Expr::Name(field.clone())),
+                            )
+                        })
+                    })
+                    .collect();
+                *expression = Expr::Record(sort, values);
+                return self.expression(expression, bound, vars);
             }
             Expr::Record(name, values) => {
                 let record = self
@@ -7743,6 +7803,12 @@ fn inspect_expression(
         Expr::Record(name, values) => {
             names.insert(name.clone());
             for v in values {
+                inspect_expression(v, nodes, depth + 1, names)?;
+            }
+        }
+        Expr::With(receiver, fields) => {
+            inspect_expression(receiver, nodes, depth + 1, names)?;
+            for (_, v) in fields {
                 inspect_expression(v, nodes, depth + 1, names)?;
             }
         }

@@ -474,6 +474,9 @@ fn children(expression: &Expr) -> Option<Vec<&Expr>> {
         Expr::Record(_, fields) | Expr::Sequence(_, fields) | Expr::SetLiteral(fields) => {
             fields.iter().collect()
         }
+        Expr::With(receiver, fields) => std::iter::once(&**receiver)
+            .chain(fields.iter().map(|(_, value)| value))
+            .collect(),
         Expr::Variant(_, payload) => payload.iter().map(|p| &**p).collect(),
         Expr::If(..)
         | Expr::Select(..)
@@ -540,6 +543,12 @@ fn replace_in(expression: &mut Expr, values: &BTreeMap<String, Expr>) {
         | Expr::Payload(inner, _) => replace_in(inner, values),
         Expr::Record(_, fields) | Expr::Sequence(_, fields) | Expr::SetLiteral(fields) => {
             for field in fields {
+                replace_in(field, values);
+            }
+        }
+        Expr::With(receiver, fields) => {
+            replace_in(receiver, values);
+            for (_, field) in fields {
                 replace_in(field, values);
             }
         }
