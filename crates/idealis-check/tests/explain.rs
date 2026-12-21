@@ -493,3 +493,35 @@ fn comparing_a_wrapped_number_with_an_integer_points_at_value() {
         "{less:#?}"
     );
 }
+
+#[test]
+fn assigning_a_field_asks_to_rebuild_the_value() {
+    let explanation = counter(
+        "  data Pair = { a: Small, b: Small }\n  var p: lone Pair\n  behavior setA() {\n    guard { some p }\n    update { p.a = Small(0) }\n  }",
+    );
+    assert_eq!(
+        explanation.summary,
+        "update assigns whole variables: rebuild p with Type { …, a: value }, copying the other fields from p"
+    );
+}
+
+#[test]
+fn a_wrapped_number_in_where_asks_for_value() {
+    let explanation = counter("  data Range = { lo: Small, hi: Small } where { lo <= hi }");
+    assert!(
+        explanation
+            .summary
+            .ends_with("Small wraps a number, so write lo.value"),
+        "{explanation:#?}"
+    );
+}
+
+#[test]
+fn a_binding_inside_after_points_at_the_join_form() {
+    let explanation =
+        counter("  transition T on inc {\n    let old = s\n    after(old.value) >= 0\n  }");
+    assert!(
+        explanation.summary.ends_with("write old.after(r)"),
+        "{explanation:#?}"
+    );
+}

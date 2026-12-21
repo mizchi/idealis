@@ -749,7 +749,7 @@ model Stores {
 | `env.reading(true)`（構成のモデルの中）    | 部品の `derive` を名前空間つきで呼ぶ。引数のある `derive` には値を渡す。性質の中にも、`includes` の実引数（`includes w.tick(env.reading(true))`）にも書ける。[例](../../fixtures/composition/timed-wait/watch.ideal)                                             |
 | `localization { required = [ja] }`         | 構成のモデルに翻訳の要件（`fallback = [en, ja]` も書ける）を指定する。仕様は構成を指さず、仕様の `model` が構成を指す。仕様を使うコマンドには `--spec` で渡す                                                                                                    |
 
-部品の性質は、接続後の状態で検査される。読み取りのポートの値をほかの部品が書き換えれば、その部品の `invariant` も `violated` になりうる。部品の中から、自分の変数とポート以外の状態は読めず、ポートが `read` なら書けない（`cannot write`）。エラーの位置は部品のファイルの行を指す。
+部品の性質は、接続後の状態で検査される。読み取りのポートの値をほかの部品が書き換えれば、その部品の `invariant` も `violated` になりうる。判定がつなぎ方で決まる部品の性質の期待は、部品の中ではなく根のモデルの構成に `config wired { } expect { east.WithinHead violated }` と書く（中身のない構成でよい）。部品の中から、自分の変数とポート以外の状態は読めず、ポートが `read` なら書けない（`cannot write`）。エラーの位置は部品のファイルの行を指す。
 
 以前の `.project.json`・`.rmodel.json`・`.component.json` は誤りで、構成を `.ideal` で書く。
 

@@ -3459,6 +3459,13 @@ impl Parser {
             }));
         }
         let var = self.symbol_name()?;
+        if !primed && self.peek() == "." {
+            let field = self.peek_at(1).to_owned();
+            return Err(Error::syntax(format!(
+                "update assigns whole variables: rebuild {var} with Type {{ …, {field}: value }}, \
+                 copying the other fields from {var}"
+            )));
+        }
         if primed {
             self.expect("'")?;
         }
@@ -5859,7 +5866,8 @@ impl Checker<'_> {
                 if let Some((value, remaining, site)) = self.binding(name) {
                     if matches!(site, BindingSite::Transition) && !self.transition {
                         return Err(Error::kind(format!(
-                            "transition binding {name} must be used outside before/after"
+                            "transition binding {name} must be used outside before/after: \
+                             to read a relation after the step from {name}, write {name}.after(r)"
                         )));
                     }
                     remaining.set(

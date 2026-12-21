@@ -98,8 +98,18 @@ pub(crate) fn validate(model: &Model, record: &Record) -> Result<(), Error> {
                         current = model.record(sort);
                     }
                     if !matches!(sort, INT | NAT) {
+                        // A field of a `data` that wraps a number is read
+                        // through `.value` (plan 0172, round 2).
+                        let wraps = model.record(sort).is_some_and(|inner| {
+                            matches!(inner.fields.as_slice(), [(field, base)] if field == "value" && matches!(base.as_str(), INT | NAT))
+                        });
+                        let hint = if wraps {
+                            format!(": {sort} wraps a number, so write {}.value", path.join("."))
+                        } else {
+                            String::new()
+                        };
                         return Err(Error::kind(format!(
-                            "{}: where field {} must be Int or Nat",
+                            "{}: where field {} must be Int or Nat{hint}",
                             record.name,
                             path.join(".")
                         )));
