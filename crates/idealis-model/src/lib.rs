@@ -18,6 +18,6 @@ pub use idealis_syntax::{
     SCOPE, Scope, Sequence, SetOp, Shape, TemporalCheck, TransitionCheck, Until, UpdateBranch,
     ValueType, Variant, Vocabulary, VocabularyRole, VocabularyTerm, binders, internal_names, parse,
     parse_diagnostic, parse_located, parse_located_checked, parse_vocabulary, text_width_warnings,
-    valid_language_tag, valid_term_id, validate, validate_checked,
+    uninitialized_vars, valid_language_tag, valid_term_id, validate, validate_checked,
 };
 pub use print::quint_like;

@@ -618,7 +618,7 @@ model SmallJournal {
 
 `Bounded` は成立し、`FirstEntry` は追加1回で到達する。 `scope` は有限モデルの範囲を決める。SAT の経路長は `idealis-check <model> --checker sat --sat-steps N` で指定する。省略時は既定の4遷移を使う。`scope steps = N` は SAT の経路長で、ほかの検査器が探しきれないときの深さの上限にもなる（[`scope steps` が効く検査器](#scope-steps-が効く検査器)）。エンジンごとの対応範囲と探索予算は個別に確認する。[対応範囲](SUPPORT.md)
 
-初期値を `init { calls = Invocations[] }` のような閉じた式で固定すると、参照評価器は値域全体を展開せずにその値から進める。4種類・長さ4の列では341通りのうち空列から始め、1手で4件のバッチに到達した。自由な初期値は探索予算を使う。値域の実体化上限に達したものは、探索の完了と区別して報告される。`config` や `fact` で固定した `rel` の型は上限を超えても explicit が答える（記録したトレースの再生など）。同じ型を操作の引数・固定しない `rel`・`var` に使うと、explicit は `… exceeds the TLA+ value materialization limit` を返す。[I/O バッチ](../../examples/model-patterns/node-event-loop/nested-io-batch.ideal)
+`init` で一度も触れない `var` は、型が許すどの値からでも始まる（自由な初期値）。書き忘れと区別できないので、`idealis-check` は `init does not mention var x` の警告を標準エラーに書く。検査の結果と終了コードは変わらない。初期値を `init { calls = Invocations[] }` のような閉じた式で固定すると、参照評価器は値域全体を展開せずにその値から進める。4種類・長さ4の列では341通りのうち空列から始め、1手で4件のバッチに到達した。自由な初期値は探索予算を使う。値域の実体化上限に達したものは、探索の完了と区別して報告される。`config` や `fact` で固定した `rel` の型は上限を超えても explicit が答える（記録したトレースの再生など）。同じ型を操作の引数・固定しない `rel`・`var` に使うと、explicit は `… exceeds the TLA+ value materialization limit` を返す。[I/O バッチ](../../examples/model-patterns/node-event-loop/nested-io-batch.ideal)
 
 ## 進行性と公平性
 

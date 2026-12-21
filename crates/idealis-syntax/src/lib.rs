@@ -24,8 +24,8 @@ pub use syntax::{
     TemporalCheck, TransitionCheck, Until,
 };
 pub use syntax::{
-    atoms as atom_count, text_width_warnings, transition_predicate, valid_language_tag,
-    valid_term_id,
+    atoms as atom_count, text_width_warnings, transition_predicate, uninitialized_vars,
+    valid_language_tag, valid_term_id,
 };
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

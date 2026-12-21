@@ -75,3 +75,15 @@ fn a_transition_reads_the_state_after_the_step_with_after() {
     );
     parses("transition Takes on take { t.after(owner) = a }");
 }
+
+#[test]
+fn a_var_that_init_never_mentions_is_listed() {
+    let source = model("var inbox: set Ticket\n  var seen: set Ticket");
+    let parsed = idealis_syntax::parse(&source).unwrap();
+    assert_eq!(
+        idealis_syntax::uninitialized_vars(&parsed),
+        vec!["inbox", "seen"]
+    );
+    let all = model("");
+    assert!(idealis_syntax::uninitialized_vars(&idealis_syntax::parse(&all).unwrap()).is_empty());
+}

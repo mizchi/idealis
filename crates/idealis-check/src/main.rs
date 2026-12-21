@@ -836,6 +836,11 @@ fn main() {
             }
             fail("checking requires a complete model; the IR has adapter omissions");
         }
+        for var in idealis_model::uninitialized_vars(&model) {
+            eprintln!(
+                "{path}: warning: init does not mention var {var}, so it starts at any value of its type"
+            );
+        }
         let name = name.filter(|_| several);
         // Plan 0166: a model with configs is checked in each, or in the one
         // `--config` selects; every report then names its config.

@@ -7788,6 +7788,26 @@ fn inspect_tree(model: &Model) -> Result<BTreeSet<String>, Error> {
     Ok(names)
 }
 
+/// The state variables `init` never mentions: they start at any value of
+/// their type. That is a feature, but readers forgot an `init` and got a
+/// different verdict without notice (plan 0172, the user's decision), so the
+/// CLI warns. A model too large to inspect lists none.
+pub fn uninitialized_vars(model: &Model) -> Vec<String> {
+    let mut names = BTreeSet::new();
+    let mut nodes = 0;
+    for formula in &model.init {
+        if inspect_formula(formula, &mut nodes, 0, &mut names).is_err() {
+            return Vec::new();
+        }
+    }
+    model
+        .relations
+        .iter()
+        .filter(|relation| relation.var && !names.contains(&relation.name))
+        .map(|relation| relation.name.clone())
+        .collect()
+}
+
 pub(crate) fn may_read_names(formula: &Formula, candidates: &BTreeSet<&str>) -> bool {
     let mut names = BTreeSet::new();
     inspect_formula(formula, &mut 0, 0, &mut names).is_err()
