@@ -612,6 +612,64 @@ impl Emitter<'_> {
         }
     }
 
+    fn shared_choice(&self, choice: &str, mut body: &Value) -> bool {
+        fn names<'a>(term: &'a Value, found: &mut BTreeSet<&'a str>) {
+            match term["kind"].as_str() {
+                Some("name") => {
+                    if let Some(name) = term["name"].as_str() {
+                        found.insert(name);
+                    }
+                }
+                Some("app") => {
+                    if let Some(args) = term["args"].as_array() {
+                        for item in args {
+                            names(item, found);
+                        }
+                    }
+                }
+                _ => {}
+            }
+        }
+        if self.initial || self.initial_helpers.is_none() || self.folds != FoldOperators::Apalache {
+            return false;
+        }
+        let mut values = Vec::new();
+        while body["kind"] == "let" && body["opdef"]["qualifier"] == "val" {
+            let Some(name) = body["opdef"]["name"].as_str() else {
+                return false;
+            };
+            values.push((name, &body["opdef"]["expr"]));
+            body = &body["expr"];
+        }
+        if values.len() < 2 || body["kind"] != "app" || body["opcode"] != "actionAll" {
+            return false;
+        }
+        let Some(terms) = body["args"].as_array() else {
+            return false;
+        };
+        if terms.len() < 2
+            || terms
+                .iter()
+                .any(|t| t["kind"] != "app" || t["opcode"] != "assign")
+        {
+            return false;
+        }
+        let mut assigned = BTreeSet::new();
+        names(body, &mut assigned);
+        let mut nested = BTreeSet::new();
+        for (name, value) in values.into_iter().rev() {
+            if !assigned.contains(name) {
+                continue;
+            }
+            let mut inputs = BTreeSet::new();
+            names(value, &mut inputs);
+            if nested.contains(name) && inputs.contains(choice) {
+                return true;
+            }
+            nested.extend(inputs);
+        }
+        false
+    }
     fn let_in(&mut self, expression: &Value) -> Result<String> {
         let definition = &expression["opdef"];
         let name = text(&definition["name"])?.to_owned();
@@ -622,6 +680,17 @@ impl Emitter<'_> {
                 return unsupported("nondet without oneOf");
             }
             let set = self.expression(&value["args"][0])?;
+            if self.shared_choice(&name, &expression["expr"]) {
+                let parameter = self.bound(&name);
+                let action = self.bound("choice");
+                self.scopes.push((name, parameter.clone()));
+                let body = self.expression(&expression["expr"]);
+                self.scopes.pop();
+                let body = body?;
+                return Ok(format!(
+                    "(\\E {tla} \\in {set}: (LET {action}({parameter}) == {body} IN ({action}({tla}) /\\ UNCHANGED <<>>)))"
+                ));
+            }
             self.scopes.push((name, tla.clone()));
             let body = self.expression(&expression["expr"]);
             self.scopes.pop();
