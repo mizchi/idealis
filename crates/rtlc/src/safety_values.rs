@@ -82,8 +82,11 @@ struct FiniteMembership {
     comparisons: usize,
 }
 
+type PriorSet = (Box<[Scalar]>, Scalar);
 pub(crate) struct Arena<'a> {
+    prior_sets: Vec<Option<PriorSet>>,
     finite_membership: Vec<Option<FiniteMembership>>,
+    set_slots: usize,
     pub definitions: &'a [Definition],
     pub metadata: Option<Arc<crate::safety_definitions::Metadata>>,
     base: Option<&'a Arena<'a>>,
@@ -175,8 +178,10 @@ pub(crate) mod comparisons {
 impl<'scope> Arena<'scope> {
     pub fn new(maximum: u64) -> Self {
         Self {
-            finite_membership: Vec::new(),
             definitions: &[],
+            prior_sets: Vec::new(),
+            finite_membership: Vec::new(),
+            set_slots: 0,
             metadata: None,
             base: None,
             prepared: None,
@@ -971,10 +976,46 @@ impl<'scope> Arena<'scope> {
         }
         Ok(Some(value))
     }
-    pub fn set(&mut self, mut values: Vec<Scalar>) -> Result<Scalar, CoreError> {
-        values = self.ordered(values)?;
-        self.intern(Cell::Set(values))
+    pub fn set(&mut self, values: Vec<Scalar>) -> Result<Scalar, CoreError> {
+        if self.base.is_none() || !(2..=128).contains(&values.len()) {
+            let ordered = self.ordered(values)?;
+            return self.intern(Cell::Set(ordered));
+        }
+        let mut hash = ValueHasher::default();
+        let n = values.len();
+        (n, values[0], values[n / 2], values[n - 1]).hash(&mut hash);
+        let index = (hash.finish().wrapping_mul(0x9e37_79b9_7f4a_7c15) >> 54) as usize;
+        let mut vacant = None;
+        for slot in [index, index ^ 1] {
+            if let Some(Some((row, result))) = self.prior_sets.get(slot) {
+                if row.as_ref() == values.as_slice() {
+                    return Ok(*result);
+                }
+            } else if vacant.is_none() {
+                vacant = Some(slot);
+            }
+        }
+        let index = vacant.unwrap_or(index);
+        let used = self
+            .prior_sets
+            .get(index)
+            .and_then(Option::as_ref)
+            .map_or(0, |(row, _)| row.len());
+        let next = self.set_slots - used + values.len();
+        if next > 32768 {
+            let ordered = self.ordered(values)?;
+            return self.intern(Cell::Set(ordered));
+        }
+        let ordered = self.ordered(values.clone())?;
+        let result = self.intern(Cell::Set(ordered))?;
+        if self.prior_sets.is_empty() {
+            self.prior_sets.resize_with(1024, || None);
+        }
+        self.prior_sets[index] = Some((values.into_boxed_slice(), result));
+        self.set_slots = next;
+        Ok(result)
     }
+
     pub(crate) fn choose_needs_intern_ids(&mut self, value: Scalar) -> Result<bool, CoreError> {
         if !matches!(value, Scalar::Ref(_)) {
             return Ok(false);
@@ -2971,6 +3012,169 @@ mod packed_hash_tests {
         assert!(arena.equal(boolean, integer).is_err());
         assert_eq!(arena.tuple(vec![Scalar::Bool(false); 64]).unwrap(), boolean);
         assert_eq!(arena.tuple(integers).unwrap(), integer);
+    }
+}
+
+#[cfg(all(test, debug_assertions, not(target_arch = "wasm32")))]
+mod repeated_worker_sets {
+    use super::{Arena, comparisons};
+    use crate::ir::Scalar;
+    use Scalar::{Bool, Int};
+    #[test]
+    fn previously_registered_rows_do_not_repeat_comparisons() {
+        let base = Arena::new(1);
+        let shared = crate::safety_work::WorkBudget::new(1, 2);
+        let mut arena = base.fork(&shared, 0);
+        let row = vec![Int(5), Int(4), Int(5)];
+        comparisons::take();
+        let answer = arena.set(row.clone()).unwrap();
+        let (sorted, checked) = comparisons::take();
+        assert!(sorted > 0 && checked > 0);
+        assert_eq!(arena.work, 1);
+        assert_eq!(arena.members(answer).unwrap(), vec![Int(4), Int(5)]);
+        assert_eq!(arena.set(vec![Int(5), Int(6)]).unwrap_err().code, "budget");
+        comparisons::take();
+        assert_eq!(arena.set(row.clone()).unwrap(), answer);
+        assert_eq!(comparisons::take(), (0, 0));
+        assert_eq!(arena.work, 1);
+        assert_eq!(arena.set(vec![Int(5), Int(4)]).unwrap(), answer);
+        assert!(comparisons::take().0 > 0);
+        let mut second = base.fork(&shared, 1);
+        assert_eq!(second.set(row).unwrap_err().code, "budget");
+    }
+    #[test]
+    fn incomparable_and_unregistered_rows_stay_errors() {
+        let base = Arena::new(10);
+        let budget = crate::safety_work::WorkBudget::new(1, 2);
+        let mut arena = base.fork(&budget, 0);
+        for _ in 0..2 {
+            assert_eq!(
+                arena.set(vec![Bool(false), Int(0)]).unwrap_err().message,
+                "Incomparable TLA values"
+            );
+            assert_eq!(arena.work, 0);
+        }
+        let result = arena.set(vec![Int(1), Int(3)]).unwrap();
+        for _ in 0..2 {
+            assert_eq!(arena.set(vec![Int(1), Int(2)]).unwrap_err().code, "budget");
+            assert_eq!(arena.set(vec![Int(1), Int(3)]).unwrap(), result);
+            assert_eq!(arena.work, 1);
+        }
+    }
+    #[test]
+    fn separate_ranges_with_equal_indices_get_their_own_sets() {
+        let mut base = Arena::new(40);
+        let budget = crate::safety_work::WorkBudget::new(20, 2);
+        let mut one = base.fork(&budget, 0);
+        let mut two = base.fork(&budget, 1);
+        let a = one.string_ref("a").unwrap();
+        let b = two.string_ref("b").unwrap();
+        let mid1 = one.string_ref("ax").unwrap();
+        let mid2 = two.string_ref("ax").unwrap();
+        assert_eq!(a, b);
+        assert_eq!(mid1, mid2);
+        let first = one.set(vec![a, mid1]).unwrap();
+        let second = two.set(vec![b, mid2]).unwrap();
+        for _ in 0..2 {
+            assert_eq!(one.set(vec![a, mid1]).unwrap(), first);
+            assert_eq!(two.set(vec![b, mid2]).unwrap(), second);
+            assert_eq!(one.members(first).unwrap(), vec![a, mid1]);
+            assert_eq!(two.members(second).unwrap(), vec![mid2, b]);
+        }
+        assert_eq!((one.work, two.work), (3, 3));
+        let left = one.into_delta();
+        let right = two.into_delta();
+        let result1 = base.merge(left).unwrap().get(first);
+        let result2 = base.merge(right).unwrap().get(second);
+        assert_ne!(result1, result2);
+        assert_ne!(
+            base.members(result1).unwrap(),
+            base.members(result2).unwrap()
+        );
+    }
+
+    #[test]
+    fn one_row_is_reused_only_at_supported_widths_in_a_worker() {
+        let mut base = Arena::new(20);
+        for width in [2, 128, 129] {
+            let row = (0..width).rev().map(Int).collect::<Vec<_>>();
+            let value = base.set(row.clone()).unwrap();
+            comparisons::take();
+            assert_eq!(base.set(row.clone()).unwrap(), value);
+            assert!(comparisons::take().0 > 0);
+            let budget = crate::safety_work::WorkBudget::new(0, 2);
+            let mut fork = base.fork(&budget, 0);
+            assert_eq!(fork.set(row.clone()).unwrap(), value);
+            comparisons::take();
+            assert_eq!(fork.set(row).unwrap(), value);
+            assert_eq!(comparisons::take().0 == 0, width <= 128, "width {width}");
+            assert_eq!(fork.work, 0);
+        }
+    }
+
+    #[test]
+    fn replacing_a_row_keeps_distinct_sets_distinct() {
+        let base = Arena::new(2);
+        let budget = crate::safety_work::WorkBudget::new(2, 2);
+        let mut fork = base.fork(&budget, 0);
+        let first = vec![Int(0), Int(1), Int(2), Int(3), Int(4)];
+        let second = vec![Int(0), Int(2), Int(2), Int(3), Int(4)];
+        let full = fork.set(first.clone()).unwrap();
+        let fewer = fork.set(second.clone()).unwrap();
+        assert_ne!(full, fewer, "distinct interior values");
+        let actual = fork.members(fewer).unwrap();
+        assert_eq!(actual, vec![Int(0), Int(2), Int(3), Int(4)]);
+        comparisons::take();
+        assert_eq!(fork.set(first).unwrap(), full);
+        assert_eq!(fork.set(second).unwrap(), fewer);
+        assert_eq!(comparisons::take(), (0, 0), "two recurring rows");
+        assert_eq!(fork.work, 2);
+        for (rows, width) in [(1025, 2), (257, 128)] {
+            let base = Arena::new(2_000);
+            let budget = crate::safety_work::WorkBudget::new(2_000, 2);
+            let mut fork = base.fork(&budget, 0);
+            let sequence = |i: i32| (i..i + width).rev().map(Int).collect::<Vec<_>>();
+            let mut handles = Vec::new();
+            for i in 0..rows {
+                let ordered = (i..i + width).map(Int).collect::<Vec<_>>();
+                let value = fork.set(sequence(i)).unwrap();
+                assert_eq!(
+                    fork.members(value).unwrap(),
+                    ordered,
+                    "row values must stay distinct"
+                );
+                handles.push(value);
+            }
+            assert_eq!(fork.work, u64::try_from(rows).unwrap());
+            comparisons::take();
+            for (i, handle) in (0..rows).zip(handles) {
+                assert_eq!(fork.set(sequence(i)).unwrap(), handle);
+            }
+            assert!(comparisons::take().0 > 0);
+            assert_eq!(fork.work, u64::try_from(rows).unwrap());
+        }
+    }
+
+    #[test]
+    fn unretained_rows_still_reuse_the_registered_value() {
+        let base = Arena::new(1_025);
+        let budget = crate::safety_work::WorkBudget::new(1_025, 2);
+        let mut fork = base.fork(&budget, 0);
+        let mut misses = 0;
+        for i in 0..1_025 {
+            let row = (i..i + 128).rev().map(Int).collect::<Vec<_>>();
+            let value = fork.set(row.clone()).unwrap();
+            comparisons::take();
+            assert_eq!(fork.set(row).unwrap(), value);
+            let (sorted, checked) = comparisons::take();
+            if i < 256 {
+                assert_eq!((sorted, checked), (0, 0), "row {i}");
+            } else if sorted > 0 && checked > 0 {
+                misses += 1;
+            }
+        }
+        assert_eq!(fork.work, 1_025);
+        assert!(misses > 0, "no fallback for wide rows");
     }
 }
 
