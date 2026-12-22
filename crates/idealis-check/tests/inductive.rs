@@ -788,3 +788,29 @@ model Restart {
     let report = inductive(&model, 20_000_000);
     assert_eq!(report.status, Answer::Inductive, "{report:?}");
 }
+
+#[test]
+fn a_reach_kept_by_a_step_is_inductive_past_the_squared_closure() {
+    // 30 nodes are ranked, not squared; the reach before and after the
+    // step agree only by induction on the ranks, which the lemma of the
+    // least lost member states (plan 0177).
+    let nodes: Vec<String> = (1..=30).map(|i| format!("N{i}")).collect();
+    let chain: Vec<String> = (1..15).map(|i| format!("(N{i} -> N{})", i + 1)).collect();
+    let model = idealis_model::parse(&format!(
+        "
+model Chain {{
+  enum Node = {}
+  var r: Node -> lone Node
+  init {{ r = {} }}
+  behavior extend() {{
+    update {{ r = if {{ (N15 -> N16) in r }} then r - (N15 -> N16) else r + (N15 -> N16) }}
+  }}
+  invariant End {{ N15 in reachableFrom(N1, r) }}
+}}",
+        nodes.join(" | "),
+        chain.join(" + ")
+    ))
+    .unwrap();
+    let report = inductive(&model, 20_000_000);
+    assert_eq!(report.status, Answer::Inductive, "{report:?}");
+}

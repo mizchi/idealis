@@ -13,8 +13,11 @@ const ABSENT: usize = usize::MAX;
 
 /// A theory check of a partial assignment, by variable: a clause of false
 /// literals when it is inconsistent.
+/// A theory check of the assignment: the values, the trail, and how much
+/// of the trail is unchanged since the last check, so that a theory can
+/// keep what it derived from that prefix (plan 0177).
 pub(crate) type Theory<'t> =
-    dyn FnMut(&[Option<bool>], &mut Budget<'_>) -> Result<Option<Vec<Lit>>, ()> + 't;
+    dyn FnMut(&[Option<bool>], &[Lit], usize, &mut Budget<'_>) -> Result<Option<Vec<Lit>>, ()> + 't;
 
 pub(crate) struct Budget<'a> {
     pub stats: &'a mut Stats,
@@ -45,6 +48,8 @@ pub(crate) struct Solver {
     reasons: Vec<Option<usize>>,
     trail: Vec<Lit>,
     limits: Vec<usize>,
+    /// The shortest the trail has been since the last theory check.
+    kept: usize,
     head: usize,
     activity: Vec<f64>,
     /// Unassigned variables (and some assigned ones, skipped when popped),
@@ -69,6 +74,7 @@ impl Solver {
             reasons: vec![None; variables],
             trail: Vec::new(),
             limits: Vec::new(),
+            kept: 0,
             head: 0,
             activity: vec![0.0; variables],
             heap: (0..variables).collect(),
@@ -264,6 +270,7 @@ impl Solver {
             return;
         }
         let start = self.limits[level];
+        self.kept = self.kept.min(start);
         let undone: Vec<Lit> = self.trail.drain(start..).collect();
         for lit in undone {
             let variable = var(lit);
@@ -336,13 +343,24 @@ impl Solver {
     /// budget runs out.
     #[cfg(test)]
     pub(crate) fn solve(&mut self, budget: &mut Budget) -> Result<Option<Vec<bool>>, ()> {
-        self.solve_with(budget, &mut |_, _| Ok(None))
+        self.solve_with(budget, &mut |_, _, _, _| Ok(None))
     }
     /// Solves, asking `theory` after every propagation whether the
     /// assignment so far is consistent. It returns a clause whose literals
     /// are all false to reject it (plan 0177): checking only complete
     /// assignments found one inconsistency per solve, thousands of solves
     /// for the ranks of a reachability over 17 nodes.
+    /// Asks `theory` about the assignment, with the trail kept since the
+    /// last check.
+    fn check(
+        &mut self,
+        theory: &mut Theory<'_>,
+        budget: &mut Budget,
+    ) -> Result<Option<Vec<Lit>>, ()> {
+        let kept = std::mem::replace(&mut self.kept, self.trail.len());
+        theory(&self.values, &self.trail, kept, budget)
+    }
+
     pub(crate) fn solve_with(
         &mut self,
         budget: &mut Budget,
@@ -357,7 +375,7 @@ impl Solver {
         loop {
             let conflict = match self.propagate(budget)? {
                 Some(conflict) => Some(conflict),
-                None => match theory(&self.values, budget)? {
+                None => match self.check(theory, budget)? {
                     None => None,
                     Some(clause) => {
                         let level = clause

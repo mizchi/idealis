@@ -791,6 +791,18 @@ pub struct Encoder<'m> {
     fresh: usize,
     /// The closure built for each relation, by its rows (plan 0177).
     closures: BTreeMap<String, Set>,
+    /// Each ranked reach built so far, to relate it to the later ones.
+    reaches: Vec<Reach>,
+}
+
+/// A ranked reach: its nodes and their membership, and the rows that may
+/// justify a member, roots by node and edges by their ends.
+#[derive(Clone)]
+struct Reach {
+    nodes: Vec<Elem>,
+    inside: Vec<String>,
+    roots: Vec<(String, usize)>,
+    edges: Vec<(String, usize, usize)>,
 }
 
 /// The environment of an expression: the state and bound names.
@@ -809,6 +821,7 @@ impl<'m> Encoder<'m> {
             named: BTreeMap::new(),
             counts: BTreeMap::new(),
             closures: BTreeMap::new(),
+            reaches: Vec::new(),
             fresh: 0,
         }
     }
@@ -1020,8 +1033,15 @@ impl<'m> Encoder<'m> {
             .collect();
         let index = |elem: &Elem| nodes.iter().position(|node| node == elem).unwrap();
         let mut justified: Vec<Vec<String>> = vec![Vec::new(); nodes.len()];
+        let mut reach = Reach {
+            nodes: nodes.clone(),
+            inside: inside.clone(),
+            roots: Vec::new(),
+            edges: Vec::new(),
+        };
         for (guard, tuple) in &roots.0 {
             let at = index(&tuple[0]);
+            reach.roots.push((guard.clone(), at));
             self.decls
                 .facts
                 .push(implies(guard.clone(), inside[at].clone()));
@@ -1030,6 +1050,7 @@ impl<'m> Encoder<'m> {
         for (guard, tuple) in &edges.0 {
             let guard = self.name_bool(guard.clone());
             let (from, to) = (index(&tuple[0]), index(&tuple[1]));
+            reach.edges.push((guard.clone(), from, to));
             self.decls.facts.push(implies(
                 and([inside[from].clone(), guard.clone()]),
                 inside[to].clone(),
@@ -1045,11 +1066,77 @@ impl<'m> Encoder<'m> {
                 .facts
                 .push(implies(inside[at].clone(), or(reasons)));
         }
+        for other in self.reaches.clone() {
+            self.least_lost(&reach, &other);
+            self.least_lost(&other, &reach);
+        }
+        self.reaches.push(reach);
         Ok(Set(inside
             .into_iter()
             .zip(nodes)
             .map(|(guard, node)| (guard, vec![node]))
             .collect()))
+    }
+
+    /// A node of `least` outside `closed` has one whose justification
+    /// left `closed` (plan 0177): the member of least rank among them is a
+    /// lost root, or follows by an edge of `least` a member of both. Every
+    /// model of the two reaches satisfies this, as `least` is justified by
+    /// strictly increasing ranks; stating it spares the solver the
+    /// induction on the ranks that shows two reaches of one chain equal.
+    fn least_lost(&mut self, least: &Reach, closed: &Reach) {
+        let in_closed: Vec<String> = least
+            .nodes
+            .iter()
+            .map(|node| {
+                closed
+                    .nodes
+                    .iter()
+                    .position(|other| other == node)
+                    .map_or_else(|| "false".to_string(), |at| closed.inside[at].clone())
+            })
+            .collect();
+        let lost: Vec<String> = (0..least.nodes.len())
+            .map(|at| {
+                let term = and([least.inside[at].clone(), not(in_closed[at].clone())]);
+                self.name_bool(term)
+            })
+            .collect();
+        // `closed` holds its roots and is closed under its edges, so the
+        // root or edge that left it is not one of its own.
+        let position = |node: &Elem| closed.nodes.iter().position(|other| other == node);
+        let mut closed_roots: BTreeMap<usize, Vec<String>> = BTreeMap::new();
+        for (guard, at) in &closed.roots {
+            closed_roots.entry(*at).or_default().push(guard.clone());
+        }
+        let mut closed_edges: BTreeMap<(usize, usize), Vec<String>> = BTreeMap::new();
+        for (guard, from, to) in &closed.edges {
+            closed_edges
+                .entry((*from, *to))
+                .or_default()
+                .push(guard.clone());
+        }
+        let mut boundary = Vec::new();
+        for (guard, at) in &least.roots {
+            let own = position(&least.nodes[*at])
+                .and_then(|c| closed_roots.get(&c))
+                .map_or_else(|| "false".to_string(), |guards| or(guards.clone()));
+            boundary.push(and([guard.clone(), not(own), lost[*at].clone()]));
+        }
+        for (guard, from, to) in &least.edges {
+            let own = position(&least.nodes[*from])
+                .zip(position(&least.nodes[*to]))
+                .and_then(|pair| closed_edges.get(&pair))
+                .map_or_else(|| "false".to_string(), |guards| or(guards.clone()));
+            boundary.push(and([
+                guard.clone(),
+                not(own),
+                least.inside[*from].clone(),
+                in_closed[*from].clone(),
+                lost[*to].clone(),
+            ]));
+        }
+        self.decls.facts.push(implies(or(lost), or(boundary)));
     }
 
     /// Whether a closure of these edges is past the squared matrix.

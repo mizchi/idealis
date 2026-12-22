@@ -194,36 +194,56 @@ impl Clauses {
 /// comes from (none for the anchors). An atom whose assigned polarity the
 /// formula lacks is left out: the formula is monotone in it, so its value
 /// cannot make the formula false.
-fn constraints(
-    anchors: &[Edge],
-    atoms: &[(usize, Edge)],
-    occurs: &HashMap<usize, u8>,
+fn constraints<'e>(
+    anchors: &'e [Edge],
+    atoms: &'e [Choice],
     value: impl Fn(usize) -> Option<bool>,
-) -> (Vec<Edge>, Vec<Option<Lit>>) {
-    let mut edges = anchors.to_vec();
+) -> (Vec<&'e Edge>, Vec<Option<Lit>>) {
+    let mut edges: Vec<&Edge> = anchors.iter().collect();
     let mut sources: Vec<Option<Lit>> = vec![None; edges.len()];
-    for (variable, edge) in atoms {
-        let Some(assigned) = value(*variable) else {
+    for choice in atoms {
+        let Some(assigned) = value(choice.variable) else {
             continue;
         };
-        let needed = if assigned { POSITIVE } else { NEGATIVE };
-        if occurs.get(variable).copied().unwrap_or(0) & needed == 0 {
-            continue;
-        }
-        let lit = (*variable as Lit) << 1;
-        if assigned {
-            edges.push(edge.clone());
-            sources.push(Some(lit));
+        let lit = (choice.variable as Lit) << 1;
+        let (edge, lit) = if assigned {
+            (&choice.holds, lit)
         } else {
-            edges.push(Edge {
-                from: edge.to,
-                to: edge.from,
-                bound: -&edge.bound - 1,
-            });
-            sources.push(Some(negate(lit)));
+            (&choice.fails, negate(lit))
+        };
+        if let Some(edge) = edge {
+            edges.push(edge);
+            sources.push(Some(lit));
         }
     }
     (edges, sources)
+}
+
+/// An edge atom with the edge each assignment adds, none where the formula
+/// lacks that polarity. Deciding these once spares every theory check a
+/// lookup and a copy of the bound per atom (plan 0177).
+struct Choice {
+    variable: usize,
+    holds: Option<Edge>,
+    fails: Option<Edge>,
+}
+
+fn choices(atoms: &[(usize, Edge)], occurs: &HashMap<usize, u8>) -> Vec<Choice> {
+    atoms
+        .iter()
+        .map(|(variable, edge)| {
+            let occurs = occurs.get(variable).copied().unwrap_or(0);
+            Choice {
+                variable: *variable,
+                holds: (occurs & POSITIVE != 0).then(|| edge.clone()),
+                fails: (occurs & NEGATIVE != 0).then(|| Edge {
+                    from: edge.to,
+                    to: edge.from,
+                    bound: -&edge.bound - 1,
+                }),
+            }
+        })
+        .collect()
 }
 
 /// Shortest paths from a virtual source to every node, relaxing only the
@@ -238,7 +258,7 @@ fn constraints(
 /// assignment touches the nodes that assignment moves, not every node.
 fn distances(
     nodes: usize,
-    edges: &[Edge],
+    edges: &[&Edge],
     start: &[BigInt],
     budget: &mut Budget<'_>,
 ) -> Result<Result<Vec<BigInt>, Vec<usize>>, ()> {
@@ -290,7 +310,7 @@ fn distances(
 fn cycle_through(
     node: usize,
     nodes: usize,
-    edges: &[Edge],
+    edges: &[&Edge],
     through: &[Option<usize>],
 ) -> Option<Vec<usize>> {
     let mut visited = vec![false; nodes];
@@ -348,6 +368,11 @@ impl Problem {
             solver.add(clause);
         }
         let nodes = self.integers + 1;
+        let choices = choices(&clauses.atoms, &clauses.occurs);
+        let mut by_variable: Vec<Option<usize>> = vec![None; clauses.variables];
+        for (at, choice) in choices.iter().enumerate() {
+            by_variable[choice.variable] = Some(at);
+        }
         // Distances that satisfy the last edges found consistent.
         let mut potential = vec![BigInt::zero(); nodes];
         loop {
@@ -355,33 +380,60 @@ impl Problem {
                 stats: &mut stats,
                 limit: max_work,
             };
-            let (atoms, occurs, anchors) = (&clauses.atoms, &clauses.occurs, &self.anchors);
+            let anchors = &self.anchors;
             let potential_in = &mut potential;
-            let mut theory = |values: &[Option<bool>], budget: &mut Budget<'_>| {
-                let (edges, sources) = constraints(anchors, atoms, occurs, |v| values[v]);
-                Ok(match distances(nodes, &edges, potential_in, budget)? {
-                    Ok(found) => {
-                        *potential_in = found;
-                        None
+            // The edges of the trail so far, and how many there were before
+            // each trail position: a check extends them by the new part of
+            // the trail instead of visiting every atom.
+            let mut edges: Vec<&Edge> = anchors.iter().collect();
+            let mut sources: Vec<Option<Lit>> = vec![None; edges.len()];
+            let mut marks: Vec<usize> = Vec::new();
+            let by_variable = &by_variable;
+            let choices = &choices;
+            let mut theory =
+                |_: &[Option<bool>], trail: &[Lit], kept: usize, budget: &mut Budget<'_>| {
+                    if kept < marks.len() {
+                        edges.truncate(marks[kept]);
+                        sources.truncate(marks[kept]);
+                        marks.truncate(kept);
                     }
-                    Err(cycle) => Some(
-                        cycle
-                            .iter()
-                            .filter_map(|index| sources[*index].map(negate))
-                            .collect(),
-                    ),
-                })
-            };
+                    for &lit in &trail[marks.len()..] {
+                        marks.push(edges.len());
+                        let Some(at) = by_variable.get((lit >> 1) as usize).copied().flatten()
+                        else {
+                            continue;
+                        };
+                        let choice: &Choice = &choices[at];
+                        let edge = if lit & 1 == 0 {
+                            &choice.holds
+                        } else {
+                            &choice.fails
+                        };
+                        if let Some(edge) = edge {
+                            edges.push(edge);
+                            sources.push(Some(lit));
+                        }
+                    }
+                    Ok(match distances(nodes, &edges, potential_in, budget)? {
+                        Ok(found) => {
+                            *potential_in = found;
+                            None
+                        }
+                        Err(cycle) => Some(
+                            cycle
+                                .iter()
+                                .filter_map(|index| sources[*index].map(negate))
+                                .collect(),
+                        ),
+                    })
+                };
             let model = match solver.solve_with(&mut budget, &mut theory) {
                 Err(()) => return Self::finished("unknown", stats, Some("work")),
                 Ok(None) => return Self::finished("unsat", stats, None),
                 Ok(Some(model)) => model,
             };
             budget.stats.branches += 1;
-            let (edges, sources) =
-                constraints(&self.anchors, &clauses.atoms, &clauses.occurs, |v| {
-                    Some(model[v])
-                });
+            let (edges, sources) = constraints(&self.anchors, choices, |v| Some(model[v]));
             match distances(nodes, &edges, &potential, &mut budget) {
                 Err(()) => return Self::finished("unknown", stats, Some("work")),
                 Ok(Err(cycle)) => {
@@ -453,7 +505,7 @@ fn linear(
     atoms: &[(usize, Inequality)],
     occurs: &HashMap<usize, u8>,
     model: &[bool],
-    edges: &[Edge],
+    edges: &[&Edge],
     sources: &[Option<Lit>],
     nodes: usize,
     budget: &mut Budget<'_>,
