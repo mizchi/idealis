@@ -14,11 +14,21 @@ use num_traits::Zero;
 use std::collections::HashMap;
 use std::sync::Arc;
 
+const POSITIVE: u8 = 1;
+const NEGATIVE: u8 = 2;
+
+fn swap(polarity: u8) -> u8 {
+    (polarity & POSITIVE) << 1 | (polarity & NEGATIVE) >> 1
+}
+
 struct Clauses {
     clauses: Vec<Vec<Lit>>,
     variables: usize,
-    /// The literal of each encoded formula node, by address.
-    encoded: HashMap<*const Formula, Lit>,
+    /// The literal of each encoded formula node, by address, and the
+    /// polarities (`POSITIVE`, `NEGATIVE`) whose clauses it has.
+    encoded: HashMap<*const Formula, (Lit, u8)>,
+    /// The polarities in which each edge atom's variable occurs.
+    occurs: HashMap<usize, u8>,
     /// The literal of each difference constraint `to - from <= bound`.
     edges: HashMap<(usize, usize, BigInt), Lit>,
     /// The edge of each edge literal's variable.
@@ -55,96 +65,207 @@ impl Clauses {
         self.atoms.push((self.variables - 1, edge.clone()));
         lit
     }
-    /// Tseitin: a literal equivalent to `formula`.
-    fn encode(&mut self, formula: &Arc<Formula>) -> Lit {
+    /// Plaisted-Greenbaum: a literal that implies `formula` when the
+    /// literal is true (`POSITIVE`) and is implied by it (`NEGATIVE`), as
+    /// `polarity` asks. A full Tseitin encoding makes every atom occur in
+    /// both polarities, so the theory check had to assert the negation of
+    /// every false atom, such as the rank comparisons of a reachability
+    /// that only ever need to hold, not to fail (plan 0177).
+    fn encode(&mut self, formula: &Arc<Formula>, polarity: u8) -> Lit {
         let address = Arc::as_ptr(formula);
-        if let Some(lit) = self.encoded.get(&address) {
-            return *lit;
-        }
-        let lit = match formula.as_ref() {
-            Formula::Constant(value) => {
-                let truth = self.truth();
-                if *value { truth } else { negate(truth) }
-            }
-            Formula::Boolean(slot) => (*slot as Lit) << 1,
-            Formula::Edge(edge) => self.edge(edge),
-            Formula::Not(inner) => negate(self.encode(inner)),
-            Formula::And(children) | Formula::Or(children) => {
-                let conjunction = matches!(formula.as_ref(), Formula::And(_));
-                // An `or` is the negated `and` of negated children.
-                let children: Vec<Lit> = children
-                    .iter()
-                    .map(|child| {
-                        let lit = self.encode(child);
-                        if conjunction { lit } else { negate(lit) }
-                    })
-                    .collect();
-                let all = self.fresh();
-                for child in &children {
-                    self.clauses.push(vec![negate(all), *child]);
-                }
-                let mut back: Vec<Lit> = children.iter().map(|child| negate(*child)).collect();
-                back.push(all);
-                self.clauses.push(back);
-                if conjunction { all } else { negate(all) }
-            }
-            Formula::Iff(left, right) => {
-                let (a, b) = (self.encode(left), self.encode(right));
-                let same = self.fresh();
-                self.clauses.extend([
-                    vec![negate(same), negate(a), b],
-                    vec![negate(same), a, negate(b)],
-                    vec![same, a, b],
-                    vec![same, negate(a), negate(b)],
-                ]);
-                same
+        let (lit, done) = match self.encoded.get(&address) {
+            Some(found) => *found,
+            None => {
+                let lit = match formula.as_ref() {
+                    Formula::Constant(value) => {
+                        let truth = self.truth();
+                        if *value { truth } else { negate(truth) }
+                    }
+                    Formula::Boolean(slot) => (*slot as Lit) << 1,
+                    Formula::Edge(edge) => self.edge(edge),
+                    Formula::Not(_) | Formula::And(_) | Formula::Or(_) | Formula::Iff(..) => {
+                        self.fresh()
+                    }
+                };
+                (lit, 0)
             }
         };
-        self.encoded.insert(address, lit);
+        let need = polarity & !done;
+        self.encoded.insert(address, (lit, done | polarity));
+        if need == 0 {
+            return lit;
+        }
+        match formula.as_ref() {
+            Formula::Constant(_) | Formula::Boolean(_) => {}
+            Formula::Edge(_) => {
+                // The atom's own variable, in the polarity it occurs.
+                let flipped = lit & 1 == 1;
+                let occurs = if flipped { swap(need) } else { need };
+                *self.occurs.entry((lit >> 1) as usize).or_default() |= occurs;
+            }
+            Formula::Not(inner) => {
+                let inner = self.encode(inner, swap(need));
+                if need & POSITIVE != 0 {
+                    self.clauses.push(vec![negate(lit), negate(inner)]);
+                }
+                if need & NEGATIVE != 0 {
+                    self.clauses.push(vec![lit, inner]);
+                }
+            }
+            Formula::And(children) | Formula::Or(children) => {
+                let conjunction = matches!(formula.as_ref(), Formula::And(_));
+                let children: Vec<Lit> = children
+                    .iter()
+                    .map(|child| self.encode(child, need))
+                    .collect();
+                // lit -> each child (and) / some child (or), and back.
+                if need & POSITIVE != 0 {
+                    if conjunction {
+                        for child in &children {
+                            self.clauses.push(vec![negate(lit), *child]);
+                        }
+                    } else {
+                        let mut some = children.clone();
+                        some.push(negate(lit));
+                        self.clauses.push(some);
+                    }
+                }
+                if need & NEGATIVE != 0 {
+                    if conjunction {
+                        let mut all: Vec<Lit> = children.iter().map(|c| negate(*c)).collect();
+                        all.push(lit);
+                        self.clauses.push(all);
+                    } else {
+                        for child in &children {
+                            self.clauses.push(vec![lit, negate(*child)]);
+                        }
+                    }
+                }
+            }
+            Formula::Iff(left, right) => {
+                let both = POSITIVE | NEGATIVE;
+                let (a, b) = (self.encode(left, both), self.encode(right, both));
+                if need & POSITIVE != 0 {
+                    self.clauses.extend([
+                        vec![negate(lit), negate(a), b],
+                        vec![negate(lit), a, negate(b)],
+                    ]);
+                }
+                if need & NEGATIVE != 0 {
+                    self.clauses
+                        .extend([vec![lit, a, b], vec![lit, negate(a), negate(b)]]);
+                }
+            }
+        }
         lit
     }
 }
 
-/// Bellman-Ford from a virtual source: the distances, or the indices of the
-/// edges of one negative cycle.
+/// The difference constraints of the assigned atoms, with the literal each
+/// comes from (none for the anchors). An atom whose assigned polarity the
+/// formula lacks is left out: the formula is monotone in it, so its value
+/// cannot make the formula false.
+fn constraints(
+    anchors: &[Edge],
+    atoms: &[(usize, Edge)],
+    occurs: &HashMap<usize, u8>,
+    value: impl Fn(usize) -> Option<bool>,
+) -> (Vec<Edge>, Vec<Option<Lit>>) {
+    let mut edges = anchors.to_vec();
+    let mut sources: Vec<Option<Lit>> = vec![None; edges.len()];
+    for (variable, edge) in atoms {
+        let Some(assigned) = value(*variable) else {
+            continue;
+        };
+        let needed = if assigned { POSITIVE } else { NEGATIVE };
+        if occurs.get(variable).copied().unwrap_or(0) & needed == 0 {
+            continue;
+        }
+        let lit = (*variable as Lit) << 1;
+        if assigned {
+            edges.push(edge.clone());
+            sources.push(Some(lit));
+        } else {
+            edges.push(Edge {
+                from: edge.to,
+                to: edge.from,
+                bound: -&edge.bound - 1,
+            });
+            sources.push(Some(negate(lit)));
+        }
+    }
+    (edges, sources)
+}
+
+/// Shortest paths from a virtual source to every node, relaxing only the
+/// edges out of nodes whose distance changed (a queue-based Bellman-Ford):
+/// the distances, or the indices of the edges of one negative cycle.
+/// Relaxing every edge in every pass spent nearly all the work on a
+/// closure over 80 atoms, whose conditions have tens of thousands of edges.
 fn distances(
     nodes: usize,
     edges: &[Edge],
     budget: &mut Budget<'_>,
 ) -> Result<Result<Vec<BigInt>, Vec<usize>>, ()> {
+    let mut out: Vec<Vec<usize>> = vec![Vec::new(); nodes];
+    for (index, edge) in edges.iter().enumerate() {
+        out[edge.from].push(index);
+    }
     let mut values = vec![BigInt::zero(); nodes];
     let mut through: Vec<Option<usize>> = vec![None; nodes];
-    let mut last = None;
-    for _ in 0..nodes {
-        last = None;
-        for (index, edge) in edges.iter().enumerate() {
+    // Edges on the path that last lowered each node.
+    let mut length = vec![0usize; nodes];
+    let mut queued = vec![true; nodes];
+    let mut queue: std::collections::VecDeque<usize> = (0..nodes).collect();
+    while let Some(node) = queue.pop_front() {
+        queued[node] = false;
+        for &index in &out[node] {
             budget.tick()?;
             budget.stats.relaxations += 1;
-            let candidate = &values[edge.from] + &edge.bound;
-            if candidate < values[edge.to] {
-                values[edge.to] = candidate;
-                through[edge.to] = Some(index);
-                last = Some(edge.to);
+            let edge = &edges[index];
+            let candidate = &values[node] + &edge.bound;
+            if candidate >= values[edge.to] {
+                continue;
+            }
+            values[edge.to] = candidate;
+            through[edge.to] = Some(index);
+            length[edge.to] = length[node] + 1;
+            if length[edge.to] >= nodes
+                && let Some(cycle) = cycle_through(edge.to, nodes, edges, &through)
+            {
+                return Ok(Err(cycle));
+            }
+            if !queued[edge.to] {
+                queued[edge.to] = true;
+                queue.push_back(edge.to);
             }
         }
-        if last.is_none() {
-            return Ok(Ok(values));
-        }
     }
-    // A node relaxed in pass `nodes` leads back into a cycle within `nodes`
-    // steps along the edges that last lowered each node.
-    let mut node = last.expect("relaxed in the last pass");
-    for _ in 0..nodes {
-        node = edges[through[node].expect("lowered")].from;
+    Ok(Ok(values))
+}
+
+/// A cycle of the edges that last lowered each node, reached by walking
+/// back from `node`; every such cycle is negative.
+fn cycle_through(
+    node: usize,
+    nodes: usize,
+    edges: &[Edge],
+    through: &[Option<usize>],
+) -> Option<Vec<usize>> {
+    let mut visited = vec![false; nodes];
+    let mut at = node;
+    while !visited[at] {
+        visited[at] = true;
+        at = edges[through[at]?].from;
     }
-    let start = node;
+    let start = at;
     let mut cycle = vec![];
     loop {
-        let index = through[node].expect("lowered");
+        let index = through[at]?;
         cycle.push(index);
-        node = edges[index].from;
-        if node == start {
-            return Ok(Err(cycle));
+        at = edges[index].from;
+        if at == start {
+            return Some(cycle);
         }
     }
 }
@@ -167,12 +288,14 @@ impl Problem {
             clauses: vec![],
             variables: self.booleans,
             encoded: HashMap::new(),
+            occurs: HashMap::new(),
             edges: HashMap::new(),
             atoms: vec![],
             truth: None,
         };
         for (formula, positive) in &todo {
-            let lit = clauses.encode(formula);
+            let polarity = if *positive { POSITIVE } else { NEGATIVE };
+            let lit = clauses.encode(formula, polarity);
             clauses
                 .clauses
                 .push(vec![if *positive { lit } else { negate(lit) }]);
@@ -187,28 +310,29 @@ impl Problem {
                 stats: &mut stats,
                 limit: max_work,
             };
-            let model = match solver.solve(&mut budget) {
+            let (atoms, occurs, anchors) = (&clauses.atoms, &clauses.occurs, &self.anchors);
+            let mut theory = |values: &[Option<bool>], budget: &mut Budget<'_>| {
+                let (edges, sources) = constraints(anchors, atoms, occurs, |v| values[v]);
+                Ok(match distances(nodes, &edges, budget)? {
+                    Ok(_) => None,
+                    Err(cycle) => Some(
+                        cycle
+                            .iter()
+                            .filter_map(|index| sources[*index].map(negate))
+                            .collect(),
+                    ),
+                })
+            };
+            let model = match solver.solve_with(&mut budget, &mut theory) {
                 Err(()) => return Self::finished("unknown", stats, Some("work")),
                 Ok(None) => return Self::finished("unsat", stats, None),
                 Ok(Some(model)) => model,
             };
             budget.stats.branches += 1;
-            let mut edges = self.anchors.clone();
-            let mut sources: Vec<Option<Lit>> = vec![None; edges.len()];
-            for (variable, edge) in &clauses.atoms {
-                let lit = (*variable as Lit) << 1;
-                if model[*variable] {
-                    edges.push(edge.clone());
-                    sources.push(Some(lit));
-                } else {
-                    edges.push(Edge {
-                        from: edge.to,
-                        to: edge.from,
-                        bound: -&edge.bound - 1,
-                    });
-                    sources.push(Some(negate(lit)));
-                }
-            }
+            let (edges, sources) =
+                constraints(&self.anchors, &clauses.atoms, &clauses.occurs, |v| {
+                    Some(model[v])
+                });
             match distances(nodes, &edges, &mut budget) {
                 Err(()) => return Self::finished("unknown", stats, Some("work")),
                 Ok(Err(cycle)) => {

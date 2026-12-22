@@ -1,0 +1,58 @@
+# 0177: `inductive` の残りの対象外と拒否をなくす
+
+[0176](0176-inductive-fragment.md) の後に corpus に残った `unsupported` 108 個と `rejected` 12 個を、理由ごとの checklist にして順に実装する（mizchi の指示、2026-12-22）。数は 0176 の結果の invariant の数。
+
+## checklist
+
+- [ ] 大きな閉包（6、`fixtures/closure-lowering/long-chain.ideal`・`sparse-domain.ideal`）: 開始点の集合からの到達を 1 段ずつ広げて、節点の行列の二乗を避ける。
+- [x] 宣言の数の上限を超える閉包（6、`fixtures/closure-lowering/sum-closure.ideal`）: 補助変数の数を減らす。
+- [x] `choose`（9、`fixtures/choose/`）: 空でないと型検査が示した集合から、sig の順で最小の個体を選ぶ。空になりうる `choose` は参照評価器が評価エラーにするので対象外のまま。
+- [x] `lo..hi`（8）: 範囲への所属を `lo <= x <= hi` にする。
+- [x] 整数の集合（7）: 値を持つかの Bool と値の整数の組を、集合の大きさの上限まで置く。実装では方法を変え、`scope Int` の整数ごとに Bool を置いた（下の結果を参照）。
+- [ ] 差分制約の外の整数式（6、`rejected`）: `x + y <= c` のような2変数以上の線形の式。rusmt に一般の線形整数算術を足す。
+- [ ] record の値（約 26）と、整数を包む data（4）: record を欄の値の組として表す。
+- [ ] payload を持つ variant（2）。
+- [ ] 列（46）: 長さの整数と、上限までの位置ごとの値で表す。
+
+## 判定基準（結果を見る前に固定）
+
+- 項目ごとに `crates/idealis-check/tests/inductive.rs` へ、`inductive` になる invariant と、確かめた CTI で `not-inductive` になる invariant を加える。
+- 項目ごとに corpus を測り直し、`inductive`・`relative` の invariant が参照評価器の `violated` と食い違う数が 0。
+- その項目の理由による `unsupported`・`rejected` が corpus から消える。消えないものは理由と数を記録して、項目を完了にしない。
+- `just check` が通る。
+
+## 対象外
+
+- 個体の数を限らない帰納法、invariant を強める候補の提案。
+
+## 結果（1 回目、2026-12-22）
+
+corpus は 0176 と同じ集め方（`examples/` と `fixtures/` の `.ideal` のうち invariant を持つもの、1 ファイル 120 秒、`--max-work 20000000`）。条件の変更として、計測の実行ファイルを debug から release に替えた。debug では sparse-domain が 120 秒を超えたため。
+
+| 答え          | 0176 の後 | 0177 の後 |
+| ------------- | --------- | --------- |
+| inductive     | 125       | 131       |
+| relative      | 60        | 66        |
+| not-inductive | 90        | 94        |
+| budget        | 0         | 5         |
+| rejected      | 12        | 13        |
+| unsupported   | 108       | 86        |
+
+参照評価器との食い違いは 121 ファイルで 0。
+
+実装したこと:
+
+- rusmt: 伝播のたびの理論検査、待ち行列の Bellman-Ford、極性つきの Tseitin、決定の heap、`Limits`。
+- 閉包: 節点が 16 を超える到達は、各節点が根か順位の低い要素から辺で届くことを表す順位つきの到達集合にした。到達集合は辺の値ごとに 1 度だけ作る。全体の閉包は節点の 3 乗が 100,000 を超えると対象外。
+- `#` は部分和の差分制約にし、無条件の行は定数のまま足す。6 行を超える `lone` は「前に現れたか」の Bool の列にした。
+- `choose` は宣言順で最初の個体、整数なら最小の値。型検査が空でないと示すか、無条件の行を持つ集合だけを対象にする。
+- 範囲への所属は 2 つの比較にした。リテラルの範囲は要素の集合にもなる。
+- 整数の集合は `scope Int` の整数ごとの Bool にした。要素が scope の外に出る手は取られないので、答えはその関係について scope の中に限られる。報告の `bounded` にその関係の名前を返す。計画では値の組を大きさの上限まで置くとしていたが、`spent + n` を差分制約に保つには引数をリテラルに展開する必要があり、要素をリテラルにするこの方法に替えた。
+- 符号化できない invariant だけを unsupported にし、残りはそれを仮定せずに検査する。検査する invariant が残らなければ手を符号化しない。
+- 後状態と更新値の等式を、組をキーにした表で引くようにした（80 節点で 1 手あたり 4,100 万回の比較だった）。
+
+残ったもの:
+
+- 大きな閉包: long-chain の 4 個は budget（23 秒）、sparse-domain の ReachSmall は budget（115 秒）、ClosureSmall は 80 節点の全体の閉包で unsupported。伝播のたびの理論検査が割り当て済みの制約を毎回組み直すことが主な費用で、差分による検査が要る。項目 1 は完了にしない。
+- `choose` の 7 個は空になりうる集合からの `choose` で、計画どおり対象外。
+- 差分制約の外の整数式の rejected は 13 個。sum-closure の 6 個（宣言の数の上限）は消え、`fixtures/set-domain/` の 7 個が新たに rejected になった。範囲と整数の集合が符号化できるようになり、`step(d: -k..k)` の `u + d`（`k` が rel なので引数をリテラルに展開できない）や、guard で集合に入る `n: Nat` の `spent + n` が rusmt に届いたため。項目 6 の一般の線形整数算術で扱う。

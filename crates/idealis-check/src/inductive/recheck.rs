@@ -59,6 +59,27 @@ fn relation(
     let atoms = |sort: &str| idealis_model::bindings::keys(model, sort);
     let is_int = |sort: &str| sort == idealis_model::INT || sort == idealis_model::NAT;
     match shape {
+        Shape::Unary { sig, mult }
+            if is_int(sig)
+                && matches!(mult, idealis_model::Mult::Set | idealis_model::Mult::Some) =>
+        {
+            // One Boolean per integer of the scope (plan 0177).
+            let (lo, hi) = model.scope.ints.unwrap_or((0, -1));
+            let lo = if sig == idealis_model::NAT {
+                lo.max(0)
+            } else {
+                lo
+            };
+            Value::Array(
+                (lo..=hi)
+                    .filter(|v| boolean(solution, &var(&[&v.to_string()])))
+                    .map(|v| {
+                        ints.push(v);
+                        Value::from(v)
+                    })
+                    .collect(),
+            )
+        }
         Shape::Unary { sig, mult } if is_int(sig) => {
             let present =
                 *mult == idealis_model::Mult::One || boolean(solution, &var(&["present"]));

@@ -67,6 +67,12 @@ pub struct Report {
     /// `relative` that some invariant has.
     pub status: Answer,
     pub invariants: Vec<Invariant>,
+    /// Sets of integers whose elements are encoded within `scope Int` only
+    /// (plan 0177): the answers hold for every value of the other integers,
+    /// but for these sets only over the scope, and a step that would add an
+    /// element outside it is not taken.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub bounded: Vec<String>,
 }
 
 /// A verification condition: what it shows, and the SMT-LIB script whose
@@ -80,7 +86,11 @@ pub struct Vc {
 
 /// The model's conditions and its integer names, or why it is outside the
 /// fragment.
-fn conditions(model: &idealis_model::Model) -> Result<(Vec<Vc>, Vec<String>), String> {
+/// The verification conditions, the integer variables, and the invariants
+/// outside the fragment with their reasons.
+type Conditions = (Vec<Vc>, Vec<String>, Vec<(String, String)>);
+
+fn conditions(model: &idealis_model::Model) -> Result<Conditions, String> {
     let mut encoder = Encoder::new(model);
     let pre = encoder.state("pre", None)?;
     let post = encoder.state("post", Some(&pre))?;
@@ -92,26 +102,40 @@ fn conditions(model: &idealis_model::Model) -> Result<(Vec<Vc>, Vec<String>), St
     for formula in &model.init {
         init.push(encoder.holds(formula, &pre)?);
     }
-    let invariants = encode::invariants(model);
+    // An invariant outside the fragment is left out, also from the
+    // assumptions of the others: assuming less keeps their answers sound
+    // (plan 0177).
+    let mut invariants = Vec::new();
+    let mut outside = Vec::new();
     let mut before = Vec::new();
     let mut after = Vec::new();
-    for (_, formula, _) in &invariants {
-        before.push(encoder.holds(formula, &pre)?);
-        after.push(encoder.holds(formula, &post)?);
+    for (name, formula, assumed) in encode::invariants(model) {
+        let encoded = encoder
+            .holds(formula, &pre)
+            .and_then(|pre| Ok((pre, encoder.holds(formula, &post)?)));
+        match encoded {
+            Ok((pre, post)) => {
+                invariants.push((name, formula, assumed));
+                before.push(pre);
+                after.push(post);
+            }
+            Err(reason) => outside.push((name.to_owned(), reason)),
+        }
+    }
+    if invariants.is_empty() {
+        // Nothing left to check: the steps are not encoded.
+        return Ok((Vec::new(), encoder.decls.ints.clone(), outside));
     }
     let steps = encoder.steps(&pre, &post)?;
-    // Built last: encoding declares auxiliary integers with their facts.
-    let base = and([
-        and(encoder.decls.facts.clone()),
-        and(facts),
-        encoder.multiplicities(&pre),
-    ]);
+    // Built last: encoding declares auxiliary variables with their facts.
+    let pre_mult = encoder.multiplicities(&pre);
+    let post_mult = encoder.multiplicities(&post);
+    let base = and([and(encoder.decls.facts.clone()), and(facts), pre_mult]);
     let assumed = and(invariants
         .iter()
         .zip(&before)
         .filter(|((_, _, assumed), _)| *assumed)
         .map(|(_, holds)| holds.clone()));
-    let post_mult = encoder.multiplicities(&post);
     let header = header(&encoder.decls.bools, &encoder.decls.ints);
     let script = |goal: String| format!("{header}(assert {goal})\n(check-sat)\n");
     let mut out = Vec::new();
@@ -143,7 +167,7 @@ fn conditions(model: &idealis_model::Model) -> Result<(Vec<Vc>, Vec<String>), St
             });
         }
     }
-    Ok((out, encoder.decls.ints.clone()))
+    Ok((out, encoder.decls.ints.clone(), outside))
 }
 
 fn header(bools: &[String], ints: &[String]) -> String {
@@ -165,7 +189,14 @@ enum Solved {
 }
 
 fn solve(script: &str, work: u32) -> Solved {
-    let problem = match rusmt::Problem::parse(script) {
+    // The script is built here, not received: the protocol's limits guard
+    // untrusted input, and a closure over many atoms needs more (plan 0177).
+    let limits = rusmt::Limits {
+        source_bytes: 256 << 20,
+        tokens: 40_000_000,
+        declarations: 1 << 20,
+    };
+    let problem = match rusmt::Problem::parse_with_limits(script, &limits) {
         Ok(problem) => problem,
         Err(error) => return Solved::Rejected(error.to_string()),
     };
@@ -202,6 +233,14 @@ fn bounded(script: &str, ints: &[String], bound: i64) -> String {
 /// config's own scope is a different universe of atoms, so each distinct
 /// scope is checked and an invariant keeps its weakest answer (plan 0176).
 pub fn inductive(model: &idealis_model::Model, work: u32) -> Report {
+    let mut report = each_scope(model, work);
+    if report.status != Answer::Unsupported {
+        report.bounded = encode::integer_sets(model);
+    }
+    report
+}
+
+fn each_scope(model: &idealis_model::Model, work: u32) -> Report {
     let mut scopes: Vec<&idealis_model::Scope> = Vec::new();
     for config in &model.configs {
         // Scope has no equality; its debug form names every bound.
@@ -247,7 +286,7 @@ fn in_scope(model: &idealis_model::Model, work: u32) -> Report {
         .iter()
         .map(|(name, _, _)| (*name).to_owned())
         .collect();
-    let (vcs, ints) = match conditions(model) {
+    let (vcs, ints, outside) = match conditions(model) {
         Ok(found) => found,
         Err(reason) => {
             let invariants: Vec<Invariant> = names
@@ -264,11 +303,21 @@ fn in_scope(model: &idealis_model::Model, work: u32) -> Report {
     };
     let mut invariants: Vec<Invariant> = names
         .iter()
-        .map(|name| Invariant {
-            name: name.clone(),
-            answer: Answer::Inductive,
-            reason: None,
-            cti: None,
+        .map(|name| {
+            let reason = outside
+                .iter()
+                .find(|(outside, _)| outside == name)
+                .map(|(_, reason)| reason.clone());
+            Invariant {
+                name: name.clone(),
+                answer: if reason.is_some() {
+                    Answer::Unsupported
+                } else {
+                    Answer::Inductive
+                },
+                reason,
+                cti: None,
+            }
         })
         .collect();
     let mut all_unsat = true;
@@ -346,6 +395,7 @@ fn report(invariants: Vec<Invariant>) -> Report {
         return Report {
             status: Answer::Unsupported,
             invariants,
+            bounded: Vec::new(),
         };
     }
     let status = invariants
@@ -353,5 +403,9 @@ fn report(invariants: Vec<Invariant>) -> Report {
         .map(|invariant| invariant.answer)
         .min_by_key(|answer| rank(*answer))
         .unwrap_or(Answer::Inductive);
-    Report { status, invariants }
+    Report {
+        status,
+        invariants,
+        bounded: Vec::new(),
+    }
 }

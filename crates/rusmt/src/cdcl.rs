@@ -9,6 +9,13 @@
 //! Wasm package and a support ledger to maintain.
 use crate::Stats;
 
+const ABSENT: usize = usize::MAX;
+
+/// A theory check of a partial assignment, by variable: a clause of false
+/// literals when it is inconsistent.
+pub(crate) type Theory<'t> =
+    dyn FnMut(&[Option<bool>], &mut Budget<'_>) -> Result<Option<Vec<Lit>>, ()> + 't;
+
 pub(crate) struct Budget<'a> {
     pub stats: &'a mut Stats,
     pub limit: u32,
@@ -40,6 +47,12 @@ pub(crate) struct Solver {
     limits: Vec<usize>,
     head: usize,
     activity: Vec<f64>,
+    /// Unassigned variables (and some assigned ones, skipped when popped),
+    /// a max-heap by activity; `position` is each one's index or `ABSENT`.
+    heap: Vec<usize>,
+    position: Vec<usize>,
+    /// Scratch marks of `analyze`, all false between conflicts.
+    seen: Vec<bool>,
     increment: f64,
     phases: Vec<bool>,
     /// An empty clause or a contradiction among units was added.
@@ -58,6 +71,9 @@ impl Solver {
             limits: Vec::new(),
             head: 0,
             activity: vec![0.0; variables],
+            heap: (0..variables).collect(),
+            position: (0..variables).collect(),
+            seen: vec![false; variables],
             increment: 1.0,
             phases: vec![false; variables],
             contradiction: false,
@@ -110,6 +126,18 @@ impl Solver {
             }
         }
     }
+    /// Stores a clause whose literals are all false, watching the two
+    /// assigned last, and returns its index for conflict analysis.
+    fn push_conflict(&mut self, mut clause: Vec<Lit>) -> usize {
+        clause.sort_by_key(|lit| std::cmp::Reverse(self.levels[var(*lit)]));
+        let index = self.clauses.len();
+        if clause.len() >= 2 {
+            self.watches[clause[0] as usize].push(index);
+            self.watches[clause[1] as usize].push(index);
+        }
+        self.clauses.push(clause);
+        index
+    }
     /// Unit propagation from the trail; returns a conflicting clause.
     fn propagate(&mut self, budget: &mut Budget) -> Result<Option<usize>, ()> {
         while self.head < self.trail.len() {
@@ -159,7 +187,8 @@ impl Solver {
     /// First-UIP learning; returns the learnt clause (asserting literal
     /// first) and the level to jump back to.
     fn analyze(&mut self, conflict: usize) -> (Vec<Lit>, usize) {
-        let mut seen = vec![false; self.values.len()];
+        let mut seen = std::mem::take(&mut self.seen);
+        let mut touched = Vec::new();
         let mut learnt = vec![0];
         let mut pending = 0usize;
         let mut implied: Option<Lit> = None;
@@ -176,6 +205,7 @@ impl Solver {
                     continue;
                 }
                 seen[variable] = true;
+                touched.push(variable);
                 self.bump(variable);
                 if self.levels[variable] == self.level() {
                     pending += 1;
@@ -198,6 +228,10 @@ impl Solver {
             implied = Some(lit);
             clause_index = self.reasons[var(lit)].expect("implied literal");
         };
+        for variable in touched {
+            seen[variable] = false;
+        }
+        self.seen = seen;
         learnt[0] = negate(asserting);
         let jump = learnt[1..]
             .iter()
@@ -215,6 +249,9 @@ impl Solver {
     }
     fn bump(&mut self, variable: usize) {
         self.activity[variable] += self.increment;
+        if self.position[variable] != ABSENT {
+            self.sift_up(self.position[variable]);
+        }
         if self.activity[variable] > 1e100 {
             for activity in &mut self.activity {
                 *activity *= 1e-100;
@@ -227,24 +264,90 @@ impl Solver {
             return;
         }
         let start = self.limits[level];
-        for lit in self.trail.drain(start..) {
+        let undone: Vec<Lit> = self.trail.drain(start..).collect();
+        for lit in undone {
             let variable = var(lit);
             self.phases[variable] = lit & 1 == 0;
             self.values[variable] = None;
             self.reasons[variable] = None;
+            if self.position[variable] == ABSENT {
+                self.position[variable] = self.heap.len();
+                self.heap.push(variable);
+                self.sift_up(self.heap.len() - 1);
+            }
         }
         self.limits.truncate(level);
         self.head = self.trail.len();
     }
     fn decide(&mut self) -> Option<Lit> {
-        let variable = (0..self.values.len())
-            .filter(|variable| self.values[*variable].is_none())
-            .max_by(|left, right| self.activity[*left].total_cmp(&self.activity[*right]))?;
-        Some((variable as Lit) << 1 | Lit::from(!self.phases[variable]))
+        // A linear scan per decision was quadratic in the variables, which
+        // a closure over 80 atoms reaches by the tens of thousands.
+        loop {
+            let variable = self.pop()?;
+            if self.values[variable].is_none() {
+                return Some((variable as Lit) << 1 | Lit::from(!self.phases[variable]));
+            }
+        }
+    }
+    fn higher(&self, a: usize, b: usize) -> bool {
+        self.activity[self.heap[a]] > self.activity[self.heap[b]]
+    }
+    fn swap(&mut self, a: usize, b: usize) {
+        self.heap.swap(a, b);
+        self.position[self.heap[a]] = a;
+        self.position[self.heap[b]] = b;
+    }
+    fn sift_up(&mut self, mut at: usize) {
+        while at > 0 {
+            let parent = (at - 1) / 2;
+            if !self.higher(at, parent) {
+                break;
+            }
+            self.swap(at, parent);
+            at = parent;
+        }
+    }
+    fn pop(&mut self) -> Option<usize> {
+        if self.heap.is_empty() {
+            return None;
+        }
+        let last = self.heap.len() - 1;
+        self.swap(0, last);
+        let top = self.heap.pop().expect("nonempty");
+        self.position[top] = ABSENT;
+        let mut at = 0;
+        loop {
+            let (left, right) = (2 * at + 1, 2 * at + 2);
+            let mut best = at;
+            if left < self.heap.len() && self.higher(left, best) {
+                best = left;
+            }
+            if right < self.heap.len() && self.higher(right, best) {
+                best = right;
+            }
+            if best == at {
+                return Some(top);
+            }
+            self.swap(at, best);
+            at = best;
+        }
     }
     /// A satisfying assignment, `None` when unsatisfiable, or `Err` when the
     /// budget runs out.
+    #[cfg(test)]
     pub(crate) fn solve(&mut self, budget: &mut Budget) -> Result<Option<Vec<bool>>, ()> {
+        self.solve_with(budget, &mut |_, _| Ok(None))
+    }
+    /// Solves, asking `theory` after every propagation whether the
+    /// assignment so far is consistent. It returns a clause whose literals
+    /// are all false to reject it (plan 0177): checking only complete
+    /// assignments found one inconsistency per solve, thousands of solves
+    /// for the ranks of a reachability over 17 nodes.
+    pub(crate) fn solve_with(
+        &mut self,
+        budget: &mut Budget,
+        theory: &mut Theory<'_>,
+    ) -> Result<Option<Vec<bool>>, ()> {
         if self.contradiction {
             return Ok(None);
         }
@@ -252,7 +355,25 @@ impl Solver {
         let mut restart = 1u64;
         let mut limit = luby(restart) * 64;
         loop {
-            if let Some(conflict) = self.propagate(budget)? {
+            let conflict = match self.propagate(budget)? {
+                Some(conflict) => Some(conflict),
+                None => match theory(&self.values, budget)? {
+                    None => None,
+                    Some(clause) => {
+                        let level = clause
+                            .iter()
+                            .map(|lit| self.levels[var(*lit)])
+                            .max()
+                            .unwrap_or(0);
+                        if level == 0 {
+                            return Ok(None);
+                        }
+                        self.backjump(level);
+                        Some(self.push_conflict(clause))
+                    }
+                },
+            };
+            if let Some(conflict) = conflict {
                 budget.tick()?;
                 if self.level() == 0 {
                     return Ok(None);

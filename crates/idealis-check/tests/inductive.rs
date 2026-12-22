@@ -225,33 +225,6 @@ fn a_count_of_atoms_is_in_the_fragment() {
 }
 
 #[test]
-fn a_set_of_integers_is_outside_the_fragment() {
-    let model = idealis_model::parse(
-        "model Offers {
-  var offers: set Int
-  init { no offers }
-  behavior clear() {
-    guard { some offers }
-    update { offers = none }
-  }
-  invariant NoneNegative { all n: offers | n >= 0 }
-  scope Int = 0..3
-}",
-    )
-    .unwrap();
-    let report = inductive(&model, WORK);
-    assert_eq!(report.status, Answer::Unsupported, "{report:?}");
-    assert!(
-        report.invariants[0]
-            .reason
-            .as_deref()
-            .unwrap()
-            .contains("integers"),
-        "{report:?}"
-    );
-}
-
-#[test]
 fn running_out_of_work_is_budget_not_inductive() {
     let model = idealis_model::parse(BELOW).unwrap();
     let report = inductive(&model, 1);
@@ -299,17 +272,71 @@ fn the_cli_exits_by_the_answer() {
 }
 
 #[test]
-fn a_closure_over_too_many_nodes_is_outside_the_fragment_without_encoding_it() {
-    // 80 nodes: the squared matrix would build millions of terms before the
-    // solver's work budget counts any of them (plan 0176).
-    let report = inductive(
-        &fixture("fixtures/closure-lowering/long-chain.ideal", None),
-        WORK,
+fn reachability_over_many_nodes_is_ranked_and_agrees_with_the_small_graph() {
+    // 17 nodes: past the squared matrix, reachability is a set closed
+    // under the edges whose members each have a predecessor of lower rank
+    // (plan 0177).
+    let members: Vec<String> = (1..=17).map(|i| format!("N{i}")).collect();
+    let large = GRAPH
+        .replace(
+            "entity Node",
+            &format!("enum Node = {}", members.join(" | ")),
+        )
+        .replace("scope Node = 3", "");
+    let alone = |drop: &str| {
+        let source = large.replace(drop, "");
+        inductive(&idealis_model::parse(&source).unwrap(), WORK)
+    };
+    let reach = alone("invariant WithinClosure expect violated { visited in root.closure(edges) }");
+    assert_eq!(
+        answer(&reach, "WithinReach"),
+        Answer::Inductive,
+        "{reach:?}"
     );
+    let closure = alone("invariant WithinReach { visited in reachableFrom(root, edges) }");
+    assert_eq!(
+        answer(&closure, "WithinClosure"),
+        Answer::NotInductive,
+        "{closure:?}"
+    );
+}
+
+#[test]
+fn a_whole_closure_over_eighty_nodes_is_outside_the_fragment_without_encoding_it() {
+    // Ranking reach from each of 80 nodes builds 80^3 terms before the
+    // solver counts any work (plan 0177). Only ClosureSmall is kept: the
+    // other invariants are checked without it.
+    let source = std::fs::read_to_string(
+        std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../fixtures/closure-lowering/sparse-domain.ideal"),
+    )
+    .unwrap()
+    .replace(
+        "invariant ReachSmall { reachableFrom(cur, r) in cur + N2 }",
+        "",
+    );
+    let report = inductive(&idealis_model::parse(&source).unwrap(), WORK);
     assert_eq!(report.status, Answer::Unsupported, "{report:?}");
     assert_eq!(
         report.invariants[0].reason.as_deref(),
         Some("a closure over 80 nodes")
+    );
+}
+
+#[test]
+fn counts_and_closures_inside_quantifiers_stay_within_the_declarations() {
+    // Four parties, but every quantified `from(p)` and `#owns` used to
+    // declare its own auxiliary Booleans (plan 0177).
+    let report = inductive(
+        &fixture("fixtures/closure-lowering/sum-closure.ideal", None),
+        WORK,
+    );
+    assert!(
+        report
+            .invariants
+            .iter()
+            .all(|invariant| invariant.answer != Answer::Rejected),
+        "{report:?}"
     );
 }
 
@@ -337,4 +364,156 @@ fn without_a_config_each_config_scope_is_checked() {
         WORK,
     );
     assert_eq!(two.status, Answer::Inductive, "{two:?}");
+}
+
+/// Workers taken in declaration order (plan 0177).
+const PICK: &str = "
+model Pick {
+  entity Worker { W1, W2, W3 }
+  var idle: set Worker
+  var busy: set Worker
+  init { idle = Worker, no busy }
+  behavior assign() {
+    guard { some idle }
+    update {
+      idle = idle - choose(x: idle)
+      busy = busy + choose(x: idle)
+    }
+  }
+  invariant Partition { no idle & busy }
+  invariant Cover { idle + busy = Worker }
+  invariant InOrder { W2 in busy implies W1 in busy }
+}";
+
+#[test]
+fn a_choose_from_a_set_known_nonempty_takes_the_first_atom() {
+    // InOrder is inductive only if choose takes the least idle worker:
+    // taking W2 leaves W1 out of idle, so in busy by Cover.
+    let report = inductive(&idealis_model::parse(PICK).unwrap(), WORK);
+    assert_eq!(report.status, Answer::Inductive, "{report:?}");
+}
+
+#[test]
+fn a_choose_that_may_be_empty_is_outside_the_fragment() {
+    // The reference semantics reports choosing from an empty set as an
+    // error; the encoding would read it as an empty value.
+    let source = PICK.replace("guard { some idle }\n", "");
+    let report = inductive(&idealis_model::parse(&source).unwrap(), WORK);
+    assert_eq!(report.status, Answer::Unsupported, "{report:?}");
+    assert!(
+        report.invariants[0]
+            .reason
+            .as_deref()
+            .unwrap()
+            .contains("choose"),
+        "{report:?}"
+    );
+}
+
+/// A counter clamped to a range set by a rel (plan 0177).
+const CLAMP: &str = "
+model Clamp {
+  rel hi: one Nat
+  var u: one Int
+  init { u = 0 }
+  behavior up() {
+    guard { u + 1 in 0..hi }
+    update { u = u + 1 }
+  }
+  behavior down() {
+    guard { u - 1 in 0..hi }
+    update { u = u - 1 }
+  }
+  invariant InRange { u in 0..hi }
+  scope Int = -1..4
+}";
+
+#[test]
+fn membership_in_a_range_is_a_pair_of_bounds() {
+    let report = inductive(&idealis_model::parse(CLAMP).unwrap(), WORK);
+    assert_eq!(report.status, Answer::Inductive, "{report:?}");
+    let loose = CLAMP.replace("guard { u + 1 in 0..hi }", "guard { u + 1 in 0..hi + 1 }");
+    let report = inductive(&idealis_model::parse(&loose).unwrap(), WORK);
+    assert_eq!(report.status, Answer::NotInductive, "{report:?}");
+}
+
+/// Offers paid from a stored set of integers (plan 0177).
+const OFFERS: &str = "
+model Offers {
+  var spent: one Nat
+  var offers: set Nat
+  init { spent = 0, offers = {1, 2} }
+  behavior pay(n: offers) {
+    guard { spent + n <= 3 }
+    update {
+      spent = spent + n
+      offers = difference(offers, n)
+    }
+  }
+  invariant SpentBound { spent <= 3 }
+  invariant FewOffers { #offers <= 2 }
+  scope Int = 0..3
+}";
+
+#[test]
+fn a_set_of_integers_is_encoded_within_the_scope_and_says_so() {
+    let report = inductive(&idealis_model::parse(OFFERS).unwrap(), WORK);
+    assert_eq!(
+        answer(&report, "SpentBound"),
+        Answer::Inductive,
+        "{report:?}"
+    );
+    // Paying only removes offers from a state that has at most two.
+    assert_eq!(
+        answer(&report, "FewOffers"),
+        Answer::Inductive,
+        "{report:?}"
+    );
+    // The elements of offers range over scope Int only, not every integer.
+    assert_eq!(report.bounded, vec!["offers".to_string()], "{report:?}");
+}
+
+/// Tickets taken from the least free number (plan 0177).
+const TICKETS: &str = "
+model Tickets {
+  var free: set Nat
+  var taken: set Nat
+  var last: lone Nat
+  init { free = {1, 2, 3}, no taken, no last }
+  behavior take() {
+    guard { some free }
+    update {
+      last = choose(n: free)
+      free = difference(free, choose(n: free))
+      taken = union(taken, choose(n: free))
+    }
+  }
+  behavior giveBack(n: taken) {
+    update {
+      taken = difference(taken, n)
+      free = union(free, n)
+    }
+  }
+  invariant Apart { no free & taken }
+  invariant LastBelowFree { all n: free | some last implies last < n }
+  scope Int = 0..3
+}";
+
+#[test]
+fn the_least_of_a_set_of_integers_is_chosen() {
+    let alone = |drop: &str| {
+        let source = TICKETS.replace(drop, "");
+        inductive(&idealis_model::parse(&source).unwrap(), WORK)
+    };
+    let apart = alone("invariant LastBelowFree { all n: free | some last implies last < n }");
+    assert_eq!(apart.status, Answer::Inductive, "{apart:?}");
+    // Taking the least keeps the rest above it, but giving back a smaller
+    // number breaks it: a CTI only if choose takes the least.
+    let below = alone("invariant Apart { no free & taken }");
+    let cti = below.invariants[0].cti.as_ref().expect("a CTI");
+    assert_eq!(
+        cti.command.as_ref().unwrap()["kind"],
+        "giveBack",
+        "{below:?}"
+    );
 }

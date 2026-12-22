@@ -1013,15 +1013,22 @@ Each invariant gets one answer:
   Boolean case splits.
 - `rejected`: rusmt does not solve a condition, such as a sum of two
   variables; rusmt decides difference constraints only.
-- `unsupported`: the model is outside the fragment, with the `reason`.
-  Ranges (`lo..hi`), `choose`, counts of sets with integers, sets of
-  integers, relations from integers, and values of sequences and records
-  are not encoded. Counts of atoms, `closure`, `reachableFrom` and
-  `withoutKeys` are (plan 0176).
+- `unsupported`: the invariant is outside the fragment, with the `reason`.
+  The other invariants are checked without assuming it. A `choose` from a
+  set that may be empty, relations from integers, and values of sequences
+  and records are not encoded. Counts of atoms, `closure`, `reachableFrom`
+  and `withoutKeys` are (plan 0176), as are memberships in ranges
+  (`lo..hi`), a `choose` from a set known nonempty, and sets of integers
+  (plan 0177).
 - `error`: a CTI the reference semantics does not confirm.
 
 The exit status is 0 when every invariant is `inductive`, 1 for a confirmed
-CTI, and 2 otherwise, also for a model without invariants. The prototype and
+CTI, and 2 otherwise, also for a model without invariants.
+
+A set of integers has one Boolean per integer of `scope Int`, so its
+elements stay within the scope, and a step that would store one outside it
+is not taken. The report lists such relations under `bounded`: for them an
+answer covers the scope only, while the other integers stay unbounded. The prototype and
 its corpus run are in plan 0170.
 
 ## Split sources and boundary properties

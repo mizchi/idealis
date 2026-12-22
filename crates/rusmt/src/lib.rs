@@ -137,6 +137,11 @@ impl Problem {
     pub fn parse(source: &str) -> Result<Self> {
         parser::compile(source)
     }
+    /// Parses with other resource limits than the protocol's, for a Rust caller
+    /// that builds its own source (plan 0177). The nesting limit stays.
+    pub fn parse_with_limits(source: &str, limits: &Limits) -> Result<Self> {
+        parser::compile_limited(source, limits)
+    }
     pub fn solve(&self, max_work: u32) -> Solution {
         self.solve_with(max_work, vec![(self.root.clone(), true)])
     }
@@ -256,6 +261,24 @@ impl Problem {
             booleans: BTreeMap::new(),
             reason: reason.map(str::to_owned),
             stats,
+        }
+    }
+}
+
+/// Resource limits on a parsed source. The defaults are the limits of the
+/// JSON protocol and of `Problem::parse`.
+#[derive(Clone, Debug)]
+pub struct Limits {
+    pub source_bytes: usize,
+    pub tokens: usize,
+    pub declarations: usize,
+}
+impl Default for Limits {
+    fn default() -> Self {
+        Self {
+            source_bytes: 1_048_576,
+            tokens: 200_000,
+            declarations: 4096,
         }
     }
 }

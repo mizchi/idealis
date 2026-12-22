@@ -10,8 +10,20 @@ use std::collections::BTreeMap;
 
 pub type Unsupported = String;
 
-/// The most `and` terms a closure may build (plan 0176).
-const CLOSURE_TERMS: usize = 1_000_000;
+/// The most nodes whose closure squares the node matrix; a larger one is
+/// ranked (plan 0177).
+const SQUARED_NODES: usize = 16;
+
+/// The most rows whose `lone` compares every pair (plan 0177).
+const LADDER_ROWS: usize = 6;
+
+/// The most elements of a range of literal bounds (plan 0177).
+const RANGE_ELEMENTS: i64 = 4096;
+
+/// The most `n^3` terms of a whole closure ranked from every node: encoding
+/// is not counted against the work budget, and 80 nodes took minutes
+/// before the solver started (plan 0177).
+const RANKED_CLOSURE_TERMS: usize = 100_000;
 type R<T> = Result<T, Unsupported>;
 
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
@@ -228,7 +240,7 @@ impl Set {
             if guard == "false" {
                 continue;
             }
-            if tuple.iter().all(|e| matches!(e, Elem::Atom(_))) {
+            if tuple.iter().all(|e| constant(e).is_some()) {
                 if !atoms.contains_key(&tuple) {
                     order.push(tuple.clone());
                 }
@@ -293,6 +305,8 @@ impl Set {
 /// The finite sorts and their atoms.
 pub struct Universe {
     pub atoms: BTreeMap<String, Vec<String>>,
+    /// `scope Int`, the elements of a set of integers (plan 0177).
+    pub ints: Option<(i64, i64)>,
 }
 
 impl Universe {
@@ -308,7 +322,10 @@ impl Universe {
             }
             atoms.insert(sort.clone(), idealis_model::bindings::keys(model, &sort));
         }
-        Universe { atoms }
+        Universe {
+            atoms,
+            ints: model.scope.ints,
+        }
     }
 
     fn finite(&self, sort: &str) -> bool {
@@ -320,6 +337,46 @@ impl Universe {
             .values()
             .any(|atoms| atoms.iter().any(|a| a == name))
     }
+}
+
+/// The value of a literal integer element.
+fn constant(elem: &Elem) -> Option<i64> {
+    match elem {
+        Elem::Atom(_) => Some(0),
+        Elem::Int(term) => term.parse().ok().or_else(|| {
+            let inner = term.strip_prefix("(- ")?.strip_suffix(')')?;
+            inner.parse::<i64>().ok().map(|value| -value)
+        }),
+    }
+}
+
+/// The value of an integer expression of literals.
+fn constant_expr(expr: &Expr) -> Option<i64> {
+    match expr {
+        Expr::Literal(value) => Some(*value),
+        Expr::Arith(op, a, b) => {
+            let (a, b) = (constant_expr(a)?, constant_expr(b)?);
+            match op {
+                Arith::Add => a.checked_add(b),
+                Arith::Sub => a.checked_sub(b),
+                Arith::Mul => a.checked_mul(b),
+            }
+        }
+        _ => None,
+    }
+}
+
+/// The relations that are sets of integers, encoded within `scope Int`.
+pub fn integer_sets(model: &Model) -> Vec<String> {
+    model
+        .relations
+        .iter()
+        .filter(|relation| {
+            matches!(&relation.shape, Shape::Unary { sig, mult }
+                if is_int(sig) && matches!(mult, Mult::Set | Mult::Some))
+        })
+        .map(|relation| relation.name.clone())
+        .collect()
 }
 
 fn is_int(sort: &str) -> bool {
@@ -376,7 +433,22 @@ fn declared(
             let present = match mult {
                 Mult::One => "true".to_owned(),
                 Mult::Lone => decls.bool(var(&["present"])),
-                _ => return Err(format!("{name}: a set of integers")),
+                _ => {
+                    // One Boolean per integer of the scope (plan 0177);
+                    // `Report::bounded` says the elements are limited.
+                    let (lo, hi) = universe
+                        .ints
+                        .ok_or_else(|| format!("{name}: a set of integers without scope Int"))?;
+                    let lo = if nat { lo.max(0) } else { lo };
+                    return Ok(Set((lo..=hi)
+                        .map(|value| {
+                            (
+                                decls.bool(var(&[&value.to_string()])),
+                                vec![Elem::Int(int_literal(value))],
+                            )
+                        })
+                        .collect()));
+                }
             };
             Ok(Set(vec![(
                 present,
@@ -418,29 +490,6 @@ fn declared(
     }
 }
 
-/// The declarations' multiplicities of a state.
-fn multiplicities(model: &Model, universe: &Universe, state: &State) -> String {
-    let mut parts = Vec::new();
-    for relation in &model.relations {
-        let set = &state.relations[&relation.name];
-        match &relation.shape {
-            Shape::Unary { mult, .. } => parts.push(set.mult(*mult)),
-            Shape::Binary { from, mult, .. } => {
-                for key in &universe.atoms[from] {
-                    let row = Set(set
-                        .0
-                        .iter()
-                        .filter(|(_, tuple)| tuple[0] == Elem::Atom(key.clone()))
-                        .map(|(guard, tuple)| (guard.clone(), tuple[1..].to_vec()))
-                        .collect());
-                    parts.push(row.mult(*mult));
-                }
-            }
-        }
-    }
-    and(parts)
-}
-
 pub struct Encoder<'m> {
     pub model: &'m Model,
     pub universe: Universe,
@@ -452,6 +501,8 @@ pub struct Encoder<'m> {
     counts: BTreeMap<String, String>,
     /// Auxiliary Bool variables declared so far.
     fresh: usize,
+    /// The closure built for each relation, by its rows (plan 0177).
+    closures: BTreeMap<String, Set>,
 }
 
 /// The environment of an expression: the state and bound names.
@@ -469,6 +520,7 @@ impl<'m> Encoder<'m> {
             decls: Decls::default(),
             named: BTreeMap::new(),
             counts: BTreeMap::new(),
+            closures: BTreeMap::new(),
             fresh: 0,
         }
     }
@@ -516,11 +568,20 @@ impl<'m> Encoder<'m> {
     /// The pairs joined by paths of one or more rows of `edges` (plan 0176):
     /// repeated squaring of the node matrix until the paths are as long as
     /// the nodes are many. Squaring by `Set` joins would build `n^4` terms;
-    /// the matrix builds `n^3` per round, and a closure whose terms exceed
-    /// `CLOSURE_TERMS` is left outside the fragment, since encoding is not
-    /// counted against the solver's work.
+    /// the matrix builds `n^3` per round. Past `SQUARED_NODES`, reach from
+    /// each node is ranked instead (plan 0177).
     fn closure(&mut self, edges: Set) -> R<Set> {
         let edges = edges.normalize();
+        let key = format!("{:?}", edges.0);
+        if let Some(found) = self.closures.get(&key) {
+            return Ok(found.clone());
+        }
+        let closure = self.closure_uncached(edges)?;
+        self.closures.insert(key, closure.clone());
+        Ok(closure)
+    }
+
+    fn closure_uncached(&mut self, edges: Set) -> R<Set> {
         let mut nodes: Vec<Elem> = Vec::new();
         for (_, tuple) in &edges.0 {
             if tuple.len() != 2 || tuple.iter().any(|elem| matches!(elem, Elem::Int(_))) {
@@ -534,8 +595,19 @@ impl<'m> Encoder<'m> {
         }
         let n = nodes.len();
         let rounds = usize::BITS - n.saturating_sub(1).leading_zeros();
-        if n.pow(3).saturating_mul(rounds as usize) > CLOSURE_TERMS {
-            return Err(format!("a closure over {n} nodes"));
+        if n > SQUARED_NODES {
+            // One ranked reach from each node's successors.
+            if n.pow(3) > RANKED_CLOSURE_TERMS {
+                return Err(format!("a closure over {n} nodes"));
+            }
+            let mut out = Vec::new();
+            for source in &nodes {
+                let first = self.binary(SetOp::Join, Set::single(source.clone()), edges.clone())?;
+                for (guard, tuple) in self.ranked_reach(first, &edges)?.0 {
+                    out.push((guard, vec![source.clone(), tuple[0].clone()]));
+                }
+            }
+            return Ok(Set(out));
         }
         let index = |elem: &Elem| nodes.iter().position(|node| node == elem).unwrap();
         let mut reach = vec![vec!["false".to_string(); n]; n];
@@ -577,34 +649,157 @@ impl<'m> Encoder<'m> {
         if set
             .0
             .iter()
-            .any(|(_, tuple)| tuple.iter().any(|elem| matches!(elem, Elem::Int(_))))
+            .any(|(_, tuple)| tuple.iter().any(|elem| constant(elem).is_none()))
         {
-            return Err("# of a set with integers".into());
+            return Err("# of a set with integer terms".into());
         }
         let key = format!("{:?}", set.0);
         if let Some(found) = self.counts.get(&key) {
             return Ok(found.clone());
         }
-        let mut least: Vec<String> = vec!["true".into()];
-        for (guard, _) in &set.0 {
-            let mut next = vec!["true".to_string()];
-            for j in 1..=least.len() {
-                let kept = least.get(j).cloned().unwrap_or_else(|| "false".into());
-                let added = and([guard.clone(), least[j - 1].clone()]);
-                next.push(self.name_bool(or([kept, added])));
+        // Partial sums: each row adds one to the sum before it or keeps it.
+        // `s_i - s_(i-1)` is 1 or 0, a difference constraint, where a sum of
+        // `ite` terms is not.
+        let id = self.counts.len();
+        let mut sum = "0".to_string();
+        for (row, (guard, _)) in set.0.iter().enumerate() {
+            // Rows present or absent in every state keep the sum a literal,
+            // which rusmt substitutes as a constant: `cap + #Handler - 1`
+            // has two variables only while `#Handler` is a number.
+            if let Ok(known) = sum.parse::<i64>() {
+                match guard.as_str() {
+                    "true" => {
+                        sum = (known + 1).to_string();
+                        continue;
+                    }
+                    "false" => continue,
+                    _ => {}
+                }
             }
-            least = next;
-        }
-        let count = self.decls.int(format!("count.{}", self.counts.len()), true);
-        for (j, at_least) in least.iter().enumerate() {
-            let more = least.get(j + 1).cloned().unwrap_or_else(|| "false".into());
-            let exactly = and([at_least.clone(), not(more)]);
+            let next = self.decls.int(format!("count.{id}.{row}"), true);
             self.decls
                 .facts
-                .push(implies(exactly, int_eq(&count, &int_literal(j as i64))));
+                .push(implies(guard.clone(), format!("(= {next} (+ {sum} 1))")));
+            self.decls
+                .facts
+                .push(implies(not(guard.clone()), int_eq(&next, &sum)));
+            sum = next;
         }
+        let count = sum;
         self.counts.insert(key, count.clone());
         Ok(count)
+    }
+
+    /// The nodes reachable from `roots` by zero or more rows of `edges`
+    /// (plan 0177): a set closed under the edges, each of whose members is
+    /// a root or follows a member of lower rank. Closedness keeps every
+    /// reachable node; the ranks, being integers that strictly decrease
+    /// along the justifying edges, admit no other. `n^2` terms where
+    /// squaring builds `n^3` per round.
+    fn ranked_reach(&mut self, roots: Set, edges: &Set) -> R<Set> {
+        let roots = roots.normalize();
+        // The same roots and edges before and after a step (a rel) must be
+        // one set: two rankings of it are equal only by induction on the
+        // ranks, which clause learning does not find.
+        let key = format!("reach {:?} {:?}", roots.0, edges.0);
+        if let Some(found) = self.closures.get(&key) {
+            return Ok(found.clone());
+        }
+        let reach = self.ranked_reach_uncached(roots, edges)?;
+        self.closures.insert(key, reach.clone());
+        Ok(reach)
+    }
+
+    fn ranked_reach_uncached(&mut self, roots: Set, edges: &Set) -> R<Set> {
+        let mut nodes: Vec<Elem> = Vec::new();
+        for (_, tuple) in roots.0.iter().chain(&edges.0) {
+            for elem in tuple {
+                if matches!(elem, Elem::Int(_)) {
+                    return Err("a closure of a relation that is not between atoms".into());
+                }
+                if !nodes.contains(elem) {
+                    nodes.push(elem.clone());
+                }
+            }
+        }
+        let id = self.fresh;
+        self.fresh += 1;
+        let inside: Vec<String> = (0..nodes.len())
+            .map(|i| self.decls.bool(format!("reach.{id}.{i}")))
+            .collect();
+        let rank: Vec<String> = (0..nodes.len())
+            .map(|i| self.decls.int(format!("rank.{id}.{i}"), false))
+            .collect();
+        let index = |elem: &Elem| nodes.iter().position(|node| node == elem).unwrap();
+        let mut justified: Vec<Vec<String>> = vec![Vec::new(); nodes.len()];
+        for (guard, tuple) in &roots.0 {
+            let at = index(&tuple[0]);
+            self.decls
+                .facts
+                .push(implies(guard.clone(), inside[at].clone()));
+            justified[at].push(guard.clone());
+        }
+        for (guard, tuple) in &edges.0 {
+            let guard = self.name_bool(guard.clone());
+            let (from, to) = (index(&tuple[0]), index(&tuple[1]));
+            self.decls.facts.push(implies(
+                and([inside[from].clone(), guard.clone()]),
+                inside[to].clone(),
+            ));
+            justified[to].push(and([
+                inside[from].clone(),
+                guard,
+                format!("(< {} {})", rank[from], rank[to]),
+            ]));
+        }
+        for (at, reasons) in justified.into_iter().enumerate() {
+            self.decls
+                .facts
+                .push(implies(inside[at].clone(), or(reasons)));
+        }
+        Ok(Set(inside
+            .into_iter()
+            .zip(nodes)
+            .map(|(guard, node)| (guard, vec![node]))
+            .collect()))
+    }
+
+    /// Whether a closure of these edges is past the squared matrix.
+    fn large(edges: &Set) -> bool {
+        let mut nodes: Vec<&Elem> = Vec::new();
+        for (_, tuple) in &edges.0 {
+            for elem in tuple {
+                if !nodes.contains(&elem) {
+                    nodes.push(elem);
+                }
+            }
+        }
+        nodes.len() > SQUARED_NODES
+    }
+
+    /// The least (or greatest) integer of a set of literal integers, as a
+    /// set of at most one (plan 0177).
+    fn extremum(&mut self, set: Set, greatest: bool) -> R<Set> {
+        let set = set.normalize();
+        let mut values = Vec::new();
+        for (guard, tuple) in &set.0 {
+            let [elem] = tuple.as_slice() else {
+                return Err("an extremum of tuples".into());
+            };
+            let value = constant(elem).ok_or("an extremum of integer terms")?;
+            values.push((value, guard.clone(), elem.clone()));
+        }
+        values.sort_by_key(|(value, _, _)| *value);
+        if greatest {
+            values.reverse();
+        }
+        let mut out = Vec::new();
+        let mut earlier = "false".to_string();
+        for (_, guard, elem) in values {
+            out.push((and([guard.clone(), not(earlier.clone())]), vec![elem]));
+            earlier = self.name_bool(or([earlier, guard]));
+        }
+        Ok(Set(out))
     }
 
     /// A state with fresh variables; rels come from `shared` when given.
@@ -673,6 +868,21 @@ impl<'m> Encoder<'m> {
                 };
                 Set(vec![(and([pa, pb]), vec![Elem::Int(value)])])
             }
+            Expr::Binary(SetOp::Join, a, b) if matches!(b.as_ref(), Expr::Closure(_)) => {
+                // `S.closure(r)` reaches from `S.r` without the whole closure.
+                let Expr::Closure(edges) = b.as_ref() else {
+                    unreachable!()
+                };
+                let a = self.expr(a, env)?;
+                let edges = self.expr(edges, env)?.normalize();
+                if Self::large(&edges) {
+                    let first = self.binary(SetOp::Join, a, edges.clone())?;
+                    self.ranked_reach(first, &edges)?
+                } else {
+                    let closure = self.closure(edges)?;
+                    self.binary(SetOp::Join, a, closure)?
+                }
+            }
             Expr::Binary(op, a, b) => {
                 let a = self.expr(a, env)?;
                 let b = self.expr(b, env)?;
@@ -707,7 +917,10 @@ impl<'m> Encoder<'m> {
             }
             Expr::ReachableFrom(roots, edges) => {
                 let roots = self.expr(roots, env)?;
-                let edges = self.expr(edges, env)?;
+                let edges = self.expr(edges, env)?.normalize();
+                if Self::large(&edges) {
+                    return self.ranked_reach(roots, &edges);
+                }
                 let closure = self.closure(edges)?;
                 let reached = self.binary(SetOp::Join, roots.clone(), closure)?;
                 self.binary(SetOp::Union, roots, reached)?
@@ -715,6 +928,50 @@ impl<'m> Encoder<'m> {
             Expr::Count(e) => {
                 let set = self.expr(e, env)?;
                 Set::single(Elem::Int(self.count(set)?))
+            }
+            Expr::Choose(sort, nonempty, set) => {
+                // The reference semantics reports choosing from an empty set
+                // as an evaluation error; read as an empty value, the
+                // encoding would let such a step pass (plan 0177).
+                let set = self.expr(set, env)?;
+                // A row present in every state, as of `-2..1`, also shows
+                // the set nonempty.
+                if !*nonempty && !set.0.iter().any(|(guard, _)| guard == "true") {
+                    return Err("a choose from a set not known nonempty".into());
+                }
+                if is_int(sort) {
+                    return self.extremum(set, false);
+                }
+                let atoms = self
+                    .universe
+                    .atoms
+                    .get(sort)
+                    .ok_or_else(|| format!("a choose of {sort}"))?
+                    .clone();
+                // The first atom in declaration order that the set holds.
+                let mut out = Vec::new();
+                let mut earlier = "false".to_string();
+                for atom in atoms {
+                    let elem = Elem::Atom(atom);
+                    let member = set.member(std::slice::from_ref(&elem));
+                    out.push((and([member.clone(), not(earlier.clone())]), vec![elem]));
+                    earlier = self.name_bool(or([earlier, member]));
+                }
+                Set(out)
+            }
+            Expr::Extremum(which, e) => {
+                let set = self.expr(e, env)?;
+                self.extremum(set, matches!(which, idealis_model::Extremum::Max))?
+            }
+            Expr::Range(lo, hi) => {
+                // Only a range of literal bounds is a finite set here; a
+                // membership in any range is a pair of comparisons.
+                match (constant_expr(lo), constant_expr(hi)) {
+                    (Some(lo), Some(hi)) if hi - lo < RANGE_ELEMENTS => Set((lo..=hi)
+                        .map(|value| ("true".into(), vec![Elem::Int(int_literal(value))]))
+                        .collect()),
+                    _ => return Err("a range outside a membership".into()),
+                }
             }
             Expr::Keys(e) => {
                 let set = self.expr(e, env)?;
@@ -731,12 +988,12 @@ impl<'m> Encoder<'m> {
 
     fn binary(&mut self, op: SetOp, a: Set, b: Set) -> R<Set> {
         Ok(match op {
-            SetOp::Union => {
+            SetOp::Union | SetOp::SetUnion => {
                 let mut out = a.0;
                 out.extend(b.0);
                 Set(out).normalize()
             }
-            SetOp::Difference => Set(a
+            SetOp::Difference | SetOp::SetDifference => Set(a
                 .0
                 .iter()
                 .map(|(guard, tuple)| (and([guard.clone(), not(b.member(tuple))]), tuple.clone()))
@@ -809,6 +1066,46 @@ impl<'m> Encoder<'m> {
 
     fn formula(&mut self, formula: &Formula, env: &Env<'_>) -> R<String> {
         Ok(match formula {
+            Formula::Compare(op @ (Compare::In | Compare::NotIn), a, b)
+                if matches!(b, Expr::Range(..)) =>
+            {
+                // `a in lo..hi`: every integer of `a` is within the bounds.
+                // A range is a set of integers, outside the encoding; as the
+                // right side of a membership it is two comparisons (plan 0177).
+                let Expr::Range(lo, hi) = b else {
+                    unreachable!()
+                };
+                let (lo_present, lo) = {
+                    let set = self.expr(lo, env)?;
+                    self.scalar(&set)?
+                };
+                let (hi_present, hi) = {
+                    let set = self.expr(hi, env)?;
+                    self.scalar(&set)?
+                };
+                let a = self.expr(a, env)?;
+                let mut inside = Vec::new();
+                for (guard, tuple) in &a.0 {
+                    let [Elem::Int(value)] = tuple.as_slice() else {
+                        return Err("a membership of non-integers in a range".into());
+                    };
+                    inside.push(implies(
+                        guard.clone(),
+                        and([
+                            lo_present.clone(),
+                            hi_present.clone(),
+                            format!("(<= {lo} {value})"),
+                            format!("(<= {value} {hi})"),
+                        ]),
+                    ));
+                }
+                let inside = and(inside);
+                if *op == Compare::In {
+                    inside
+                } else {
+                    not(inside)
+                }
+            }
             Formula::Compare(op, a, b) => {
                 let a = self.expr(a, env)?;
                 let b = self.expr(b, env)?;
@@ -832,7 +1129,10 @@ impl<'m> Encoder<'m> {
                 };
                 and([pa, pb, relation])
             }
-            Formula::Mult(mult, e) => self.expr(e, env)?.mult(*mult),
+            Formula::Mult(mult, e) => {
+                let set = self.expr(e, env)?;
+                self.mult(&set, *mult)
+            }
             Formula::Empty(e) => not(self.expr(e, env)?.some()),
             Formula::Not(inner) => not(self.formula(inner, env)?),
             Formula::And(parts) => {
@@ -844,6 +1144,31 @@ impl<'m> Encoder<'m> {
             }
             Formula::Or(a, b) => or([self.formula(a, env)?, self.formula(b, env)?]),
             Formula::Implies(a, b) => implies(self.formula(a, env)?, self.formula(b, env)?),
+            Formula::Quantified(quantifier, var, sort, Some(bound), body) if is_int(sort) => {
+                // Over a set of literal integers, such as a set of integers
+                // within the scope, one instance per element (plan 0177).
+                let set = self.expr(bound, env)?.normalize();
+                let mut parts = Vec::new();
+                for (guard, tuple) in &set.0 {
+                    let [elem] = tuple.as_slice() else {
+                        return Err(format!("a quantifier over {sort}"));
+                    };
+                    if constant(elem).is_none() {
+                        return Err(format!("a quantifier over {sort} terms"));
+                    }
+                    let mut inner = env.clone();
+                    inner.bound.insert(var.clone(), elem.clone());
+                    let body = self.formula(body, &inner)?;
+                    parts.push(match quantifier {
+                        Quantifier::All => implies(guard.clone(), body),
+                        Quantifier::Some => and([guard.clone(), body]),
+                    });
+                }
+                match quantifier {
+                    Quantifier::All => and(parts),
+                    Quantifier::Some => or(parts),
+                }
+            }
             Formula::Quantified(quantifier, var, sort, bound, body) => {
                 let atoms = self
                     .universe
@@ -901,12 +1226,89 @@ impl<'m> Encoder<'m> {
         self.formula(formula, &env)
     }
 
-    pub fn multiplicities(&self, state: &State) -> String {
-        multiplicities(self.model, &self.universe, state)
+    /// The declared multiplicities of every relation in `state`.
+    pub fn multiplicities(&mut self, state: &State) -> String {
+        let mut parts = Vec::new();
+        for relation in &self.model.relations {
+            let set = state.relations[&relation.name].clone();
+            match &relation.shape {
+                Shape::Unary { mult, .. } => parts.push(self.mult(&set, *mult)),
+                Shape::Binary { from, mult, .. } => {
+                    for key in self.universe.atoms[from].clone() {
+                        let row = Set(set
+                            .0
+                            .iter()
+                            .filter(|(_, tuple)| tuple[0] == Elem::Atom(key.clone()))
+                            .map(|(guard, tuple)| (guard.clone(), tuple[1..].to_vec()))
+                            .collect());
+                        parts.push(self.mult(&row, *mult));
+                    }
+                }
+            }
+        }
+        and(parts)
+    }
+
+    fn mult(&mut self, set: &Set, mult: Mult) -> String {
+        match mult {
+            Mult::One => and([set.some(), self.lone(set)]),
+            Mult::Lone => self.lone(set),
+            Mult::Some | Mult::Set => set.mult(mult),
+        }
+    }
+
+    /// At most one row. Rows of distinct atom tuples are at most one
+    /// present guard, a ladder of \"some earlier row\" Booleans: `n` terms
+    /// where comparing every pair builds `n^2`, which for `Node -> lone
+    /// Node` over 80 nodes was most of each condition (plan 0177).
+    fn lone(&mut self, set: &Set) -> String {
+        let set = set.clone().normalize();
+        let distinct_atoms = set
+            .0
+            .iter()
+            .all(|(_, tuple)| tuple.iter().all(|elem| matches!(elem, Elem::Atom(_))));
+        if set.0.len() <= LADDER_ROWS || !distinct_atoms {
+            return set.lone();
+        }
+        let mut parts = Vec::new();
+        let mut earlier = self.name_bool(set.0[0].0.clone());
+        for (guard, _) in &set.0[1..] {
+            parts.push(implies(guard.clone(), not(earlier.clone())));
+            earlier = self.name_bool(or([earlier, guard.clone()]));
+        }
+        and(parts)
     }
 
     /// Every action instance: finite parameters expanded, integer ones
     /// fresh. Each with its guard and the next state's constraints.
+    /// The values of a parameter whose domain is a set of literal integers
+    /// in every state, with the parameters bound before it.
+    fn literal_domain(
+        &mut self,
+        action: &idealis_model::Action,
+        param: &str,
+        instance: &[(String, Elem)],
+        pre: &State,
+    ) -> Option<Vec<i64>> {
+        let domain = action.domains.get(param)?;
+        let env = Env {
+            state: pre,
+            bound: instance.iter().cloned().collect(),
+        };
+        let set = self.expr(domain, &env).ok()?.normalize();
+        let mut values: Vec<i64> = set
+            .0
+            .iter()
+            .map(|(_, tuple)| match tuple.as_slice() {
+                [elem @ Elem::Int(_)] => constant(elem),
+                _ => None,
+            })
+            .collect::<Option<_>>()?;
+        values.sort_unstable();
+        values.dedup();
+        Some(values)
+    }
+
     pub fn steps(&mut self, pre: &State, post: &State) -> R<Vec<Step>> {
         let mut out = Vec::new();
         for action in &self.model.actions {
@@ -923,6 +1325,19 @@ impl<'m> Encoder<'m> {
                     }
                 } else if is_int(sort) {
                     for (index, instance) in instances.iter().enumerate() {
+                        // A domain of literal integers, such as a set of
+                        // integers within the scope, is expanded like a
+                        // finite sort: `spent + n` is then a difference
+                        // constraint (plan 0177). The guard still holds
+                        // `n in domain`.
+                        if let Some(values) = self.literal_domain(action, param, instance, pre) {
+                            for value in values {
+                                let mut grown = instance.clone();
+                                grown.push((param.clone(), Elem::Int(int_literal(value))));
+                                next.push(grown);
+                            }
+                            continue;
+                        }
                         let term = self.decls.int(
                             format!("arg.{}.{param}.{index}", action.name),
                             sort == idealis_model::NAT,
@@ -975,17 +1390,50 @@ impl<'m> Encoder<'m> {
             Shape::Unary { sig, .. } => is_int(sig),
             Shape::Binary { to, .. } => is_int(to),
         };
-        if !ints {
-            // Every value tuple is a declared one, and each declared tuple
-            // is present exactly when the value has it.
+        if let Shape::Unary {
+            sig,
+            mult: Mult::Set | Mult::Some,
+        } = shape
+            && is_int(sig)
+        {
+            // A set of integers has one row per integer of the scope: each
+            // is present exactly when the value holds it, and a value
+            // element outside the scope is not stored (plan 0177).
             let mut parts = Vec::new();
             for (guard, tuple) in &value.0 {
-                if !after.0.iter().any(|(_, t)| t == tuple) {
-                    parts.push(not(guard.clone()));
-                }
+                let stored = or(after.0.iter().map(|(_, t)| tuple_eq(t, tuple)));
+                parts.push(implies(guard.clone(), stored));
             }
             for (present, tuple) in &after.0 {
                 parts.push(iff(present.clone(), value.member(tuple)));
+            }
+            return Ok(and(parts));
+        }
+        if !ints {
+            // Every value tuple is a declared one, and each declared tuple
+            // is present exactly when the value has it. Tuples of atoms are
+            // equal as written, so the value is indexed once: scanning it
+            // per declared tuple costs `n^2` per step, 41M comparisons per
+            // step for 80 x 80 nodes.
+            let mut rows: BTreeMap<&[Elem], Vec<String>> = BTreeMap::new();
+            for (guard, tuple) in &value.0 {
+                rows.entry(tuple.as_slice())
+                    .or_default()
+                    .push(guard.clone());
+            }
+            let declared: std::collections::BTreeSet<&[Elem]> =
+                after.0.iter().map(|(_, t)| t.as_slice()).collect();
+            let mut parts = Vec::new();
+            for (tuple, guards) in &rows {
+                if !declared.contains(tuple) {
+                    parts.push(not(or(guards.iter().cloned())));
+                }
+            }
+            for (present, tuple) in &after.0 {
+                let member = rows
+                    .get(tuple.as_slice())
+                    .map_or_else(|| "false".to_string(), |guards| or(guards.iter().cloned()));
+                parts.push(iff(present.clone(), member));
             }
             return Ok(and(parts));
         }

@@ -56,6 +56,11 @@
 
 - [x] Rust APIの`Problem::solve_cdcl`。式をTseitinで節に変え、ralloyと同じCDCL（節学習、非時系列のbackjump、Luby restart）で解き、各解の整数差分制約をBellman-Fordで検査する。負の閉路があれば、その閉路の原子をまとめて否定する節を足して解き直す。`solve`と同じ答えを返し、workの数え方と返すモデルは異なる。`solve`・JSONプロトコル・scriptは従来の分岐探索のまま（保存runの再生がworkとモデルの一致を見るため）。乱数で作ったBoolと差分制約の600式で`solve`と答えが一致し、satのモデルが元の式を満たすこと、鳩6羽と巣5つのBoolean UNSATを`solve`が1M workで解けず`solve_cdcl`が解くことを確かめた。[試験](tests/cdcl.rs)
 
+## 0177で追加した範囲
+
+- [x] `solve_cdcl`の理論検査を伝播のたびに行う（DPLL(T)）。割り当て済みの原子だけの差分制約を待ち行列のBellman-Ford（SPFA）で検査し、負の閉路があればその原子の否定を節として返す。式の中で否定でしか現れない原子は真でも制約にしない（Plaisted-Greenbaumの極性つきTseitin）。決定は活動度のheapで選ぶ。
+- [x] Rust APIの`Problem::parse_with_limits`と`Limits`。入力の大きさ・token数・宣言数の上限を呼び出し側が決める。既定は従来と同じ。`idealis-check inductive`は自分で組んだscriptを解くので上限を広げる。
+
 ## 非対応・対象外
 
 - [ ] scope内や後続コマンドでの宣言、global-declarationsとoption変更。
@@ -65,7 +70,7 @@
 - [ ] SMT-LIBのget-model/get-value。モデル返却自体はRust/JSONで対応済み。
 - [ ] Unicodeの引用識別子とSMT-LIB構文・optionの拡張。
 - [ ] 一般LIA。例は自由変数を持つ`2*x + 3*y <= 7`。
-- [ ] 探索途中の理論矛盾による剪定・理論伝播。
+- [ ] 理論伝播。伝播のたびの理論検査は割り当て済みの制約を毎回組み直す。差分による検査は未対応。
 - [ ] JSONプロトコルとscriptからのCDCL。Rust APIの`solve_cdcl`だけが使う。
 - [ ] 学習状態・理論状態のincrementalな再利用。
 - [ ] work切れからの再開と中断の契約。

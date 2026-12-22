@@ -1,3 +1,4 @@
+use crate::Limits;
 use crate::{Assumption, Edge, Error, Formula, Problem, Result, Solver, Variable};
 use num_bigint::BigInt;
 use num_traits::{Signed, Zero};
@@ -21,8 +22,18 @@ fn list(node: &Node) -> Result<&[Node]> {
     }
 }
 pub(super) fn parse(source: &str) -> Result<Vec<Node>> {
-    if source.len() > 1_048_576 {
-        return Err(Error::new("resource", "source exceeds 1 MiB"));
+    parse_limited(source, &Limits::default())
+}
+pub(super) fn parse_limited(source: &str, limits: &Limits) -> Result<Vec<Node>> {
+    if source.len() > limits.source_bytes {
+        return Err(Error::new(
+            "resource",
+            if limits.source_bytes == Limits::default().source_bytes {
+                "source exceeds 1 MiB".to_string()
+            } else {
+                format!("source exceeds {} bytes", limits.source_bytes)
+            },
+        ));
     }
     let mut tokens = vec![];
     let mut chars = source.chars().peekable();
@@ -80,7 +91,7 @@ pub(super) fn parse(source: &str) -> Result<Vec<Node>> {
             }
             tokens.push(Node::Atom(value, false));
         }
-        if tokens.len() > 200_000 {
+        if tokens.len() > limits.tokens {
             return Err(Error::new("resource", "too many tokens"));
         }
     }
@@ -663,6 +674,9 @@ pub(super) type Constants = BTreeMap<String, BigInt>;
 pub(crate) type Variables = BTreeMap<String, (Variable, usize)>;
 
 pub(super) fn commands(nodes: &[Node]) -> Result<(Declarations, Vec<Asserted>)> {
+    commands_limited(nodes, &Limits::default())
+}
+fn commands_limited(nodes: &[Node], limits: &Limits) -> Result<(Declarations, Vec<Asserted>)> {
     let mut variables = BTreeMap::new();
     let mut integers = 0;
     let mut booleans = 0;
@@ -725,8 +739,11 @@ pub(super) fn commands(nodes: &[Node]) -> Result<(Declarations, Vec<Asserted>)> 
                 if variables.insert(name, (variable, order)).is_some() {
                     return Err(Error::new("type", "duplicate declaration"));
                 }
-                if variables.len() > 4096 {
-                    return Err(Error::new("resource", "more than 4096 declarations"));
+                if variables.len() > limits.declarations {
+                    return Err(Error::new(
+                        "resource",
+                        format!("more than {} declarations", limits.declarations),
+                    ));
                 }
             }
             "assert" => {
@@ -821,8 +838,11 @@ pub(super) fn problem(
     }
 }
 pub(super) fn compile(source: &str) -> Result<Problem> {
-    let nodes = parse(source)?;
-    let (declarations, assertions) = commands(&nodes)?;
+    compile_limited(source, &Limits::default())
+}
+pub(super) fn compile_limited(source: &str, limits: &Limits) -> Result<Problem> {
+    let nodes = parse_limited(source, limits)?;
+    let (declarations, assertions) = commands_limited(&nodes, limits)?;
     let mut constants = BTreeMap::new();
     for assertion in &assertions {
         let found = new_constants(&declarations, assertion, &constants);
