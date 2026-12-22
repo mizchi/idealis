@@ -1644,6 +1644,33 @@ impl<'m> Encoder<'m> {
                     Quantifier::Some => or(parts),
                 }
             }
+            Formula::Quantified(quantifier, var, sort, None, body) if is_int(sort) => {
+                // Like the reference evaluator, over the values of `scope
+                // Int`, the nonnegative ones for `Nat` (plan 0177). Bounding
+                // by a sequence's length would differ where the body holds
+                // past the end, such as `all i: Nat | i < 2`.
+                let (low, high) = self
+                    .universe
+                    .ints
+                    .ok_or_else(|| format!("a quantifier over {sort} without scope Int"))?;
+                let low = if sort == idealis_model::NAT {
+                    low.max(0)
+                } else {
+                    low
+                };
+                let mut parts = Vec::new();
+                for value in low..=high {
+                    let mut inner = env.clone();
+                    inner
+                        .bound
+                        .insert(var.clone(), Elem::Int(int_literal(value)));
+                    parts.push(self.formula(body, &inner)?);
+                }
+                match quantifier {
+                    Quantifier::All => and(parts),
+                    Quantifier::Some => or(parts),
+                }
+            }
             Formula::Quantified(quantifier, var, sort, bound, body) => {
                 let atoms = self
                     .universe

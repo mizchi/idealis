@@ -145,3 +145,17 @@ budget は long-chain の 4 個と、列を欄に持つ record（`Checkpoint`）
 sparse-domain の ReachSmall は budget（5 回目は時間切れ）から not-inductive になり（64 秒）、ClosureSmall は 80 節点の全体の閉包で unsupported のまま。unsupported が 1 個増えたのは、5 回目に時間切れで数えられなかった ClosureSmall が数えられたため。`restored-queue.ideal` の 1 個と `restart-budget.ideal` の 1 個も budget でなくなった。参照評価器との食い違いは 163 ファイルで 0。
 
 long-chain の 4 個は budget のまま（29 秒）。標本では CDCL の探索が差分制約の検査の 2 倍ほどの時間を占め、理論検査はもう主な費用ではない。80 節点の順位つき到達で「N40 に届かない」ことを反駁する探索そのものが重いと見ているが、確かめていない。項目 1 は完了にしない。
+
+## 結果（7 回目、範囲のない整数の量化、2026-12-22）
+
+範囲を書かない `Int` と `Nat` の量化を、`scope Int` の値（`Nat` は 0 以上の値）ごとに展開した。参照評価器も同じ値を束縛する。列の長さで範囲を限る案は採らなかった。`all i: Nat | i < 2` のように、列の末尾より後ろで本体が成り立つかどうかが答えを変える式では、参照評価器と意味が違ってしまうため。
+
+| 答え          | 6 回目 | 7 回目 |
+| ------------- | ------ | ------ |
+| inductive     | 177    | 179    |
+| relative      | 79     | 79     |
+| not-inductive | 123    | 123    |
+| budget        | 5      | 5      |
+| unsupported   | 11     | 9      |
+
+`weighted-first-fit.ideal` の 2 個が inductive になった。参照評価器との食い違いは 164 ファイルで 0。残る unsupported は、空になりうる `choose` の 7 個、80 節点の閉包の 1 個、列の列の 1 個。

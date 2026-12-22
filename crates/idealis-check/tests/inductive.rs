@@ -739,3 +739,26 @@ fn a_bounded_sequence_is_one_row_per_length_and_elements() {
         "{report:?}"
     );
 }
+
+#[test]
+fn a_quantifier_over_nat_ranges_over_the_scope() {
+    // The reference evaluator binds `Nat` to the nonnegative scope values,
+    // so `index` may run past the queue; `at` is then empty.
+    let first = FIFO.replace(
+        "invariant Short { len(waiting) <= 1 }",
+        "invariant Head { all c: Client | (some index: Nat | at(waiting, index) = c and (all earlier: Nat | earlier < index implies at(waiting, earlier) != c)) implies c in elements(waiting) }",
+    );
+    let report = inductive(&idealis_model::parse(&first).unwrap(), WORK);
+    assert_eq!(report.status, Answer::Inductive, "{report:?}");
+    let wrong = FIFO.replace(
+        "invariant Short { len(waiting) <= 1 }",
+        "invariant Below { all index: Nat | index < 2 }",
+    );
+    let report = inductive(&idealis_model::parse(&wrong).unwrap(), WORK);
+    let below = report
+        .invariants
+        .iter()
+        .find(|i| i.name == "Below")
+        .unwrap();
+    assert_eq!(below.answer, Answer::NotInductive, "{report:?}");
+}

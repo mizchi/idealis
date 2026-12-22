@@ -1016,12 +1016,12 @@ Each invariant gets one answer:
   rusmt decides by simplex and branch and bound (plan 0177).
 - `unsupported`: the invariant is outside the fragment, with the `reason`.
   The other invariants are checked without assuming it. A `choose` from a
-  set that may be empty, quantifiers over unbounded integers, relations
-  from integers, sets of records with integer fields, and types with more
+  set that may be empty, relations from integers, sets of records with integer fields, and types with more
   than 4096 values per slot are not encoded. Records and data are tuples
   of their fields, and their refinements hold in every state; a variant
-  value is its tag and payload, and a sequence its elements up to `max`
-  (plan 0177). Counts of atoms, `closure`, `reachableFrom`
+  value is its tag and payload, and a sequence its elements up to `max`.
+  A quantifier over `Int` or `Nat` without a range runs over the values of
+  `scope Int`, as in the reference evaluator (plan 0177). Counts of atoms, `closure`, `reachableFrom`
   and `withoutKeys` are (plan 0176), as are memberships in ranges
   (`lo..hi`), a `choose` from a set known nonempty, and sets of integers
   (plan 0177).
