@@ -577,6 +577,13 @@ model RepeatedRead {
 
 レコードは `Slot { start: s, end: e }` のようにフィールド名と値で構築する。フィールドの区切りはカンマで、末尾にもカンマを置ける。構築子には式も渡せる（`Hour(slot.end.value - 1)`）。`guard { some slot }` の後なら、`lone` の `slot` のフィールドを単一の値として読み、構築に使える（`Slot { start: slot.start, end: … }`）。`variant` の `payload` とは違う。`lone` の変数を空にするには `slot = none` と書く。`slot.end = …` とフィールドへは代入できない（構文エラー）。一部のフィールドだけを替えるときは `slot = slot with { end: Hour(0) }` と書き、書かないフィールドは `slot` から写す。`slot = Slot { start: slot.start, end: Hour(0) }` と同じ意味になる。
 
+二つ以上の値で引く表や盤面は、レコードをキーにする。`data Cell = { x: Nat, y: Nat }` と `var board: Cell -> lone Piece` で、1マスに駒は高々1つ。`Cell { x: x, y: y }.board` で読み、`board[Cell { x: x, y: y }] = p` で置く。`keys(board)`・`withoutKeys`・`map` もそのまま使える。キーのフィールドに書けるのは個体・`Bool`・`Int`・`Nat` と、それらだけのレコード。
+
+- フィールドがすべて個体か `Bool` のレコード（`data Rank = { kind: Kind, star: Star }`）は値の集合が決まるので、`rel damage: Rank -> one Nat` のように全部のキーに値を持たせられる。`all r: Rank | …`・`map(r: Rank | …)`・`sum(r: Rank | …)` と、集合としての `Rank` も使える。[例](../../fixtures/record-keys/damage.ideal)
+- `Int` か `Nat` のフィールドがあると、右に `one` と `some` は書けない（すべての整数に値が要ることになるため）。`lone` か `set` を使い、範囲は `all x: 0..size - 1, y: 0..size - 1 | …` と書く。`size` を `const` にすれば構成ごとに盤面の大きさを変えられる。[例](../../fixtures/record-keys/board.ideal)
+- `scope Int` の外の整数を含むキーを保存すると、値のときと同じく `unknown`（`scope_exit`）、`where` に反するキーは `Declarations` の違反になる。rprob は、`n + 1` のように計算したフィールドを持つキーを対応外と答える。
+- JSON では、キーはレコードを宣言順・空白なしで書いた文字列（`"{\"kind\":\"Tank\",\"star\":\"One\"}"`）。Rust・TypeScript・Go・MoonBit の生成はまだ対応しない。
+
 `where` は値の型の定義域を決める。引数の型が `Slot` なら、探索するのは `where` を満たす値だけ。別々の引数（`book(s: Hour, e: Hour)`）から `where` に反する `Slot` を構築する更新は除かれず、`Declarations` が `violated` になる（「宣言に反する更新」と同じく、その先は探索しない）。受け付けない入力は guard に同じ比較を書いて拒否する（`guard { no slot, s.value <= e.value }`）。構築子で `where` の外の値を作る更新も同じで、`Hour(4)` が `scope Int` の範囲内なら `Declarations` が `violated`、範囲外なら `scope_exit` で `unknown` になる。
 
 `lone` のレコードとの等値比較（`slot = Slot { … }`、`slot.start = Hour(0)`）には `some` は要らない。空なら等式が偽になる。`lone` のレコードを数値比較に使うときは、存在を先に確認する。例として `some accepted implies accepted.revision >= minimum` がある。連言では `some accepted and accepted.revision >= minimum` の順に書く。遷移の更新後を読むときは `some after(accepted)` で更新後の存在を確認する。

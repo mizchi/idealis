@@ -1,0 +1,23 @@
+// A function from two coordinates to a piece (#385). The key is a record;
+// `lone` says that a cell holds at most one piece, and `config` sets the size.
+enum Piece = X | O
+data Cell = { x: Nat, y: Nat }
+
+model Board {
+  const size: one Nat
+  var board: Cell -> lone Piece
+  init { no board }
+
+  behavior put(x: 0..size - 1, y: 0..size - 1, p: Piece) {
+    guard { no Cell { x: x, y: y }.board }
+    update { board[Cell { x: x, y: y }] = p }
+  }
+
+  invariant OnBoard { all c: keys(board) | c.x < size and c.y < size }
+  invariant NotFull expect violated { #keys(board) < size * size }
+  reachable Line { some p: Piece, x: 0..size - 1 | all y: 0..size - 1 | Cell { x: x, y: y }.board = p }
+
+  config tiny { size = 1 }
+  config two { size = 2 }
+  scope Int = 0..3
+}

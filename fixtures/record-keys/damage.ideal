@@ -1,0 +1,33 @@
+// A balance table keyed by kind and star (#385). Every field of `Rank` is an
+// enum, so the table is total (`one`) and a rule can range over all ranks.
+enum Kind = Tank | Mage
+enum Star = One | Two
+data Rank = { kind: Kind, star: Star }
+
+model Damage {
+  const damage: Rank -> one Nat
+  fact {
+    damage = Rank { kind: Tank, star: One } -> 1
+      + Rank { kind: Tank, star: Two } -> 3
+      + Rank { kind: Mage, star: One } -> 2
+      + Rank { kind: Mage, star: Two } -> 6
+  }
+
+  var hp: one Nat
+  var used: Rank -> one Bool
+  init { hp = 9 used = map(r: Rank | false) }
+
+  behavior hit(r: Rank) {
+    guard { r.damage <= hp r.used = false }
+    update { hp = hp - r.damage used[r] = true }
+  }
+
+  invariant TwoStarsHitHarder {
+    all k: Kind | Rank { kind: k, star: One }.damage < Rank { kind: k, star: Two }.damage
+  }
+  invariant Total { sum(r: Rank | r.damage) = 12 }
+  invariant Alive expect violated { hp > 0 }
+  reachable AllButOne { #select(r: Rank | r.used = true) = 3 }
+
+  scope Int = 0..12
+}

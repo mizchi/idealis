@@ -1595,13 +1595,22 @@ impl<'m> Compiler<'m> {
                 } else {
                     Vec::new()
                 };
-                let extra_rows = if keys { integers.clone() } else { Vec::new() };
+                // A record key may break its `where` (#385): its row reaches
+                // the refinement like an integer outside a range.
+                let refined_keys = !keys && self.refined.contains_key(from.as_str());
+                let extra_rows = if keys {
+                    integers.clone()
+                } else if refined_keys {
+                    self.raw_sort(from)?.to_vec()
+                } else {
+                    Vec::new()
+                };
                 let columns = if self.model.range(to).is_some() {
                     integers
                 } else {
                     Vec::new()
                 };
-                let refined = keys || self.refined.contains_key(to.as_str());
+                let refined = keys || refined_keys || self.refined.contains_key(to.as_str());
                 let from = self.sort(from)?;
                 let to = self.sort(to)?;
                 let (tuples, rows) = if let Some(layout) = &self.sparse {
@@ -1642,13 +1651,13 @@ impl<'m> Compiler<'m> {
                         "a function's candidate count exceeds the index range",
                     ));
                 }
-                let integer_mask = if self.sparse.is_some() && range {
+                let integer_mask = if self.sparse.is_some() && (range || numeric && refined_keys) {
                     // A sparse bit is a pair of atoms of the scope; an integer
                     // outside the scope has no bit and the write is invalid.
                     // Allocating every pair of integers instead would exceed
                     // the 64 pairs for a key of a range sort.
                     Some(u64::MAX)
-                } else if range {
+                } else if range || numeric && refined_keys {
                     // Rows and columns a stored range atom may take: each of
                     // the scope's integers when the side is a range sort.
                     let all_rows: Vec<u64> = from.iter().chain(&extra_rows).copied().collect();

@@ -2194,7 +2194,22 @@ impl Tla<'_> {
                 Shape::Unary { sig, .. } => sig,
                 Shape::Binary { to, .. } => to,
             };
-            if model.is_value(target) {
+            if let Shape::Binary { from, to, .. } = &relation.shape
+                && model.is_value(from)
+            {
+                // A record key holds integers, so each side is tested apart
+                // (#385): T_r keeps the declarations, InScope the scope.
+                let name = &relation.name;
+                let mut tests: Vec<String> = [(from, 1), (to, 2)]
+                    .into_iter()
+                    .filter(|(sort, _)| {
+                        !model.is_value(sort) || refined_sorts.contains(sort.as_str())
+                    })
+                    .map(|(sort, column)| format!("(\\A t \\in V : t[{column}] \\in s_{sort})"))
+                    .collect();
+                tests.push(shape);
+                out.push_str(&format!("T_{name}(V) == {}\n", tests.join(" /\\ ")));
+            } else if model.is_value(target) {
                 let name = &relation.name;
                 if refined_sorts.contains(target.as_str()) {
                     let domain = match &relation.shape {
@@ -2370,11 +2385,32 @@ impl Tla<'_> {
                 .filter(|relation| {
                     let target = match &relation.shape {
                         Shape::Unary { sig, .. } => sig,
+                        Shape::Binary { from, .. } if model.is_value(from) => from,
                         Shape::Binary { to, .. } => to,
                     };
                     model.is_value(target)
                 })
                 .map(|relation| {
+                    if let Shape::Binary { from, to, .. } = &relation.shape
+                        && model.is_value(from)
+                    {
+                        return [(from, 1), (to, 2)]
+                            .into_iter()
+                            .filter(|(sort, _)| model.is_value(sort))
+                            .map(|(sort, column)| {
+                                let prefix = if refined_sorts.contains(sort.as_str()) {
+                                    "u"
+                                } else {
+                                    "s"
+                                };
+                                format!(
+                                    "{{t[{column}] : t \\in r_{}}} \\subseteq {prefix}_{sort}",
+                                    relation.name
+                                )
+                            })
+                            .collect::<Vec<_>>()
+                            .join(" /\\ ");
+                    }
                     let sort = match &relation.shape {
                         Shape::Unary { sig, .. } => sig,
                         Shape::Binary { to, .. } => to,

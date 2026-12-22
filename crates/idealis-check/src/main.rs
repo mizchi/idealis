@@ -658,6 +658,18 @@ fn main() {
                 range.name
             ));
         }
+        if let Some(relation) = model.relations.iter().find(|relation| {
+            matches!(&relation.shape, idealis_model::Shape::Binary { from, .. }
+                if model.is_value(from))
+        }) && matches!(
+            target.as_str(),
+            "rust" | "typescript" | "typescript-types" | "go" | "moonbit"
+        ) {
+            fail(&format!(
+                "{}: {target} bindings have no type for a record key yet; generate schema or ir instead",
+                relation.name
+            ));
+        }
         let text = match target.as_str() {
             "rust" => match (source.as_deref(), configurable.as_ref()) {
                 (Some(source), Some(configurable)) => {

@@ -906,6 +906,33 @@ impl Model {
             || self.sequence(sort).is_some()
             || self.variant(sort).is_some()
     }
+    /// Whether a relation may start at the values of a sort (#385): a
+    /// record of atoms, integers and such records. A key is compared by its
+    /// fields, like every record.
+    pub fn is_record_key(&self, sort: &str) -> bool {
+        self.record(sort).is_some_and(|record| {
+            record.fields.iter().all(|(_, field)| {
+                numeric_sort(field) || !self.is_value(field) || self.is_record_key(field)
+            })
+        })
+    }
+    /// The first field of a key record that holds any integer, as `Cell.x`:
+    /// the reason that the record has no fixed set of values (#385). `None`
+    /// for a finite record, whose values are every combination of its atoms.
+    pub fn unbounded_field(&self, sort: &str) -> Option<String> {
+        let record = self.record(sort)?;
+        record.fields.iter().find_map(|(name, field)| {
+            if numeric_sort(field) {
+                Some(format!("{sort}.{name}"))
+            } else {
+                self.unbounded_field(field)
+            }
+        })
+    }
+    /// Whether a variable may range over every value of a record (#385).
+    pub fn is_finite_record(&self, sort: &str) -> bool {
+        self.is_record_key(sort) && self.unbounded_field(sort).is_none()
+    }
     /// Whether the model has integer or record values (plan 0103).
     pub fn has_values(&self) -> bool {
         self.scope.ints.is_some() || !self.records.is_empty() || self.has_structures()
@@ -2411,6 +2438,11 @@ impl Parser {
                         // 0172, the user's decision).
                         if !["set", "lone", "one", "some"].contains(&self.peek()) {
                             let to = self.peek().to_owned();
+                            if self.peek_at(1) == "->" {
+                                return Err(Error::syntax(format!(
+                                    "{name}: a relation has two sides; for a key of several values, declare data Key = {{ a: {from}, b: {to} }} and write Key -> … (#385)"
+                                )));
+                            }
                             return Err(Error::syntax(format!(
                                 "{} {name}: write the multiplicity of the right side: {from} -> one {to}, \
                                  {from} -> lone {to} or {from} -> set {to}",
@@ -6183,6 +6215,10 @@ impl Checker<'_> {
                     Type::Set(sort.clone())
                 } else if let Some(owners) = self.shared.get(name.as_str()) {
                     return Err(Self::ambiguous_member(name, owners, &Type::Any));
+                } else if self.model.is_finite_record(name) {
+                    // Every combination of its fields' atoms (#385).
+                    check_enumerable(self.model, name)?;
+                    Type::Set(name.clone())
                 } else if self.model.is_value(name) {
                     return Err(Error::kind(format!(
                         "{name} is a sort of values, not a set to use in an expression"
@@ -6567,17 +6603,24 @@ impl Checker<'_> {
             if numeric_sort(sort) {
                 return self.check_numeric_sort(sort);
             }
+            if self.model.is_finite_record(sort) {
+                return check_enumerable(self.model, sort);
+            }
             if self.model.is_value(sort) {
                 let example = self
                     .model
                     .relations
                     .iter()
-                    .find(|relation| {
-                        matches!(&relation.shape, Shape::Unary { sig, .. } if sig == sort)
+                    .find_map(|relation| match &relation.shape {
+                        Shape::Unary { sig, .. } if sig == sort => Some(relation.name.clone()),
+                        Shape::Binary { from, .. } if from == sort => {
+                            Some(format!("keys({})", relation.name))
+                        }
+                        _ => None,
                     })
-                    .map_or("a set of values", |relation| relation.name.as_str());
+                    .unwrap_or_else(|| "a set of values".into());
                 return Err(Error::kind(format!(
-                    "quantifying over {sort}: only atoms are quantified, values have no fixed set. Bound the variable by a set expression instead, such as all {variable}: {example} | …"
+                    "quantifying over {sort}: only atoms and records of atoms are quantified, other values have no fixed set. Bound the variable by a set expression instead, such as all {variable}: {example} | …"
                 )));
             }
             return self.check_atom_sort(sort);
@@ -8520,10 +8563,7 @@ fn check_in(
             Shape::Unary { sig, mult } => (sig, *mult),
             Shape::Binary { from, to, mult } => {
                 if model.is_value(from) {
-                    return Err(Error::kind(format!(
-                        "{}: a relation starts at atoms, not at the values of {from}",
-                        relation.name
-                    )));
+                    check_record_key(model, &relation.name, from, *mult)?;
                 }
                 (to, *mult)
             }
@@ -9066,6 +9106,40 @@ fn check_in(
         }
     }
     Ok(())
+}
+
+/// A relation that starts at the values of `from` (#385). Its keys are
+/// records of atoms and integers; only a finite record has a value for
+/// every key, so `one` and `some` need one.
+fn check_record_key(model: &Model, name: &str, from: &str, mult: Mult) -> Result<(), Error> {
+    if !model.is_record_key(from) {
+        return Err(Error::kind(format!(
+            "{name}: a relation starts at atoms or at a record of atoms and integers, not at the values of {from}"
+        )));
+    }
+    if matches!(mult, Mult::One | Mult::Some)
+        && let Some(field) = model.unbounded_field(from)
+    {
+        let mult = if mult == Mult::One { "one" } else { "some" };
+        return Err(Error::kind(format!(
+            "{name}: {mult} needs a value for every {from}, and {field} is any integer; use lone, or set, and state which keys have a value in an invariant"
+        )));
+    }
+    check_enumerable(model, from)
+}
+
+/// The checkers list every key and every value a variable ranges over.
+fn check_enumerable(model: &Model, sort: &str) -> Result<(), Error> {
+    let listed = model
+        .value_domains()?
+        .iter()
+        .any(|domain| domain.kind.name() == sort && domain.enumerable());
+    if listed {
+        return Ok(());
+    }
+    Err(Error::kind(format!(
+        "{sort}: too many values to list as keys or for a variable; use fewer fields or a smaller scope"
+    )))
 }
 
 /// Every atom in scope: signature sizes and enum members.

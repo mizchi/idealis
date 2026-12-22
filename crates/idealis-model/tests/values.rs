@@ -393,7 +393,7 @@ fn ill_typed_values_are_rejected() {
         ),
         (
             "invariant I { all r: R | some r }",
-            "only atoms are quantified",
+            "only atoms and records of atoms are quantified",
         ),
         ("invariant I { some a: A | a.b }", "expression of Bool"),
     ] {

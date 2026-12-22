@@ -446,7 +446,10 @@ fn a_quantifier_over_a_value_sort_points_to_a_set_expression() {
         &READS.replace("all r: reads | r.a = r.b", "all r: Snapshot | r.a = r.b"),
     );
     let message = parse_error(&path);
-    assert!(message.contains("only atoms are quantified"), "{message}");
+    assert!(
+        message.contains("only atoms and records of atoms are quantified"),
+        "{message}"
+    );
     assert!(message.contains("all r: reads"), "{message}");
 }
 

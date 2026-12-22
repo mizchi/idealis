@@ -21,6 +21,7 @@ mod structured;
 
 use std::collections::BTreeSet;
 
+use crate::reference::Data;
 use idealis_syntax::{
     Action, Arith, BOOL, Expr, INT, Model, Mult, NAT, Phase, Record, SetOp, Shape,
 };
@@ -158,14 +159,90 @@ pub fn keys(model: &Model, sort: &str) -> Vec<String> {
             .iter()
             .flat_map(|child| keys(model, child))
             .collect(),
-        Kind::Int | Kind::Nat | Kind::Record(_) | Kind::Sequence(_) | Kind::Variant(_) => {
-            unreachable!("values are not keys")
+        // A record key is the JSON text of the record (#385).
+        Kind::Record(_) => key_values(model, sort).iter().map(key).collect(),
+        Kind::Int | Kind::Nat | Kind::Sequence(_) | Kind::Variant(_) => {
+            unreachable!("the parser admits only atoms and records of them as keys")
         }
     }
 }
 
+/// The JSON object key of a value that a relation starts at: an atom's name,
+/// an integer's decimal text, or a record as JSON text without spaces, its
+/// fields in declaration order (#385).
+pub fn key(value: &Data) -> String {
+    match value {
+        Data::Atom(name) => name.clone(),
+        Data::Int(value) => value.to_string(),
+        Data::Record(_, fields) => {
+            let fields: Vec<String> = fields
+                .iter()
+                .map(|(name, value)| {
+                    let text = match value {
+                        // Bool's atoms are JSON booleans; no other atom has
+                        // their names.
+                        Data::Atom(atom) if atom != "true" && atom != "false" => quote(atom),
+                        value => key(value),
+                    };
+                    format!("{}:{text}", quote(name))
+                })
+                .collect();
+            format!("{{{}}}", fields.join(","))
+        }
+        Data::Sequence(_) | Data::Variant(..) => {
+            unreachable!("the parser admits only atoms and records of them as keys")
+        }
+    }
+}
+
+/// The values of a key record or of one of its fields, in the scope.
+fn key_values(model: &Model, sort: &str) -> Vec<Data> {
+    let (low, high) = model.scope.ints.unwrap_or((0, -1));
+    match kind(model, sort) {
+        Kind::Int => (low..=high).map(Data::Int).collect(),
+        Kind::Nat => (low.max(0)..=high).map(Data::Int).collect(),
+        Kind::Record(record) => record
+            .fields
+            .iter()
+            .fold(vec![Vec::new()], |rows: Vec<Vec<_>>, (name, sort)| {
+                let values = key_values(model, sort);
+                rows.iter()
+                    .flat_map(|row| {
+                        values.iter().map(move |value| {
+                            let mut row = row.clone();
+                            row.push((name.clone(), value.clone()));
+                            row
+                        })
+                    })
+                    .collect()
+            })
+            .into_iter()
+            .map(|fields| Data::Record(record.name.clone(), fields))
+            .filter(|value| {
+                record
+                    .refinements
+                    .iter()
+                    .all(|clause| clause.holds(|path| integer_field(value, path)))
+            })
+            .collect(),
+        _ => keys(model, sort).into_iter().map(Data::Atom).collect(),
+    }
+}
+
+fn integer_field(value: &Data, path: &[String]) -> i64 {
+    let field = path.iter().fold(value, |value, name| match value {
+        Data::Record(_, fields) => &fields.iter().find(|(field, _)| field == name).unwrap().1,
+        _ => unreachable!("checked field path"),
+    });
+    match field {
+        Data::Int(value) => *value,
+        _ => unreachable!("checked numeric field"),
+    }
+}
+
 fn quote(text: &str) -> String {
-    format!("\"{text}\"")
+    // Only a record key holds a quotation mark (#385); names never do.
+    format!("\"{}\"", text.replace('"', "\\\""))
 }
 
 #[derive(Clone, Copy)]

@@ -212,6 +212,10 @@ fn relation_input(model: &Model, shape: &Shape, wire: &Value) -> Option<Vec<Vec<
 /// The atom a key of a binary relation names: an integer of an integer or
 /// range sort, written as `key` in `conform` writes it, or an atom.
 fn relation_key(model: &Model, sort: &str, key: &str) -> Option<Data> {
+    if model.record(sort).is_some() {
+        let value = typed_value(model, sort, &serde_json::from_str(key).ok()?)?;
+        return (super::key(&value) == key).then_some(value);
+    }
     if !model.is_integer_sort(sort) {
         return Some(Data::Atom(key.to_owned()));
     }

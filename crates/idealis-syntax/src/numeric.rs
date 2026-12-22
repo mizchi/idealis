@@ -150,7 +150,12 @@ impl<'a> Arithmetic<'a> {
     /// whose elements the reference evaluator binds as written.
     fn binder(&self, name: &str, sort: &str, domain: Option<&Expr>) -> Result<Self, Error> {
         let range = match domain {
-            Some(domain) if self.model.sort_atoms(sort).is_none() => self.element_bounds(domain)?,
+            // A record of atoms holds no integer (#385).
+            Some(domain)
+                if self.model.sort_atoms(sort).is_none() && !self.model.is_finite_record(sort) =>
+            {
+                self.element_bounds(domain)?
+            }
             _ => None,
         };
         let mut bound = self.bound.clone();
@@ -308,16 +313,14 @@ impl<'a> Arithmetic<'a> {
             Expr::Name(_) => {
                 // Updates can count over more atoms than Alloy's formula limit.
                 // A binary relation has at most one value per atom or two atom columns.
-                let atoms = (crate::syntax::atoms(self.model).max(20) as i128).min(MAX);
+                let atoms = self.population().clamp(20, MAX);
                 (atoms * atoms).min(MAX)
             }
             Expr::At(_, expr) => self.cardinality_bound(expr),
             Expr::Field(receiver, _) | Expr::Keys(receiver) => self.cardinality_bound(receiver),
             Expr::If(_, yes, no) => self.cardinality_bound(yes).max(self.cardinality_bound(no)),
             Expr::Elements(seq) => self.length_bound(seq),
-            Expr::ReachableFrom(..) | Expr::Select(_, _, None, _) => {
-                crate::syntax::atoms(self.model) as i128
-            }
+            Expr::ReachableFrom(..) | Expr::Select(_, _, None, _) => self.population(),
             Expr::Select(_, _, Some(domain), _) => self.cardinality_bound(domain),
             // Each key of the domain has at most the body's rows.
             Expr::Map(_, _, domain, body) => self
@@ -329,7 +332,7 @@ impl<'a> Arithmetic<'a> {
             Expr::With(..) => unreachable!("with is removed by type checking"),
             Expr::Row(..) => unreachable!("row assignments are removed by type checking"),
             Expr::Range(low, high) => self.range_size(low, high).map_or(MAX, |size| size.min(MAX)),
-            Expr::Closure(_) => (crate::syntax::atoms(self.model) as i128).pow(2).min(MAX),
+            Expr::Closure(_) => self.population().pow(2).min(MAX),
             Expr::Literal(_)
             | Expr::Count(_)
             | Expr::Arith(..)
@@ -361,6 +364,19 @@ impl<'a> Arithmetic<'a> {
                 }
             }
         }
+    }
+
+    /// At most how many keys a relation has, or values a variable without a
+    /// domain ranges over: the atoms, or the records of a key sort (#385).
+    fn population(&self) -> i128 {
+        let atoms = crate::syntax::atoms(self.model) as i128;
+        let records = self.model.records.iter();
+        records
+            .filter(|record| self.model.is_record_key(&record.name))
+            .map(|record| self.value_count(&record.name))
+            .fold(atoms, i128::max)
+            // `pow(2)` stays within `i128`.
+            .min(i64::MAX.into())
     }
 
     /// How many values a value or integer sort has in the scope (#242).

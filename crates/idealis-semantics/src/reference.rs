@@ -497,6 +497,9 @@ impl<'a> Universe<'a> {
         };
         match shape {
             Shape::Unary { mult, .. } => fits(*mult, value.len()),
+            Shape::Binary {
+                mult: Mult::Set, ..
+            } => true,
             Shape::Binary { from, mult, .. } => self
                 .atoms(from)
                 .iter()
@@ -511,14 +514,17 @@ impl<'a> Universe<'a> {
 
     /// Whether every stored value lies in its scope, including nested fields.
     fn in_scope(&self, shape: &Shape, value: &Value) -> bool {
-        let target = match shape {
-            Shape::Unary { sig, .. } => sig,
-            Shape::Binary { to, .. } => to,
+        let inside = |sort: &str, column: usize| {
+            !self.model.is_value(sort)
+                || value
+                    .iter()
+                    .all(|tuple| self.contains_value(sort, &tuple[column], false))
         };
-        !self.model.is_value(target)
-            || value
-                .iter()
-                .all(|tuple| self.contains_value(target, tuple.last().expect("a target"), false))
+        match shape {
+            Shape::Unary { sig, .. } => inside(sig, 0),
+            // A record key holds integers like any value (#385).
+            Shape::Binary { from, to, .. } => inside(from, 0) && inside(to, 1),
+        }
     }
     /// The only integer of a set the checker proved singular.
     fn int(&self, value: &Value) -> i64 {
@@ -695,10 +701,7 @@ impl Universe<'_> {
                 if let Some(atom) = self.members.get(name.as_str()) {
                     return singleton(atom.clone());
                 }
-                self.sorts[name.as_str()]
-                    .iter()
-                    .map(|a| vec![a.clone()])
-                    .collect()
+                self.atoms(name).iter().map(|a| vec![a.clone()]).collect()
             }
             Expr::Select(name, sort, domain, predicate) => self
                 .binder_domain(sort, domain.as_deref(), scene)
@@ -3599,6 +3602,13 @@ impl<'a> Runtime<'a> {
                 {
                     FaultKind::Domain(match shape {
                         Shape::Unary { sig, .. } => sig.clone(),
+                        Shape::Binary { from, .. }
+                            if value
+                                .iter()
+                                .any(|tuple| !self.universe.contains(from, &tuple[0])) =>
+                        {
+                            from.clone()
+                        }
                         Shape::Binary { to, .. } => to.clone(),
                     })
                 } else {
