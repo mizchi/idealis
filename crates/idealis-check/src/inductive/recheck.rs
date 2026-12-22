@@ -61,6 +61,16 @@ fn element(
             ints.push(v);
             Value::from(v)
         }
+        Elem::Sequence(items) => {
+            let sequence = model.sequence(sort).ok_or("no sequence")?;
+            let items = items
+                .iter()
+                .map(|item| element(model, solution, &sequence.element, item, ints))
+                .collect::<Result<Vec<_>, _>>()?;
+            let mut object = Map::new();
+            object.insert("$sequence".into(), Value::Array(items));
+            Value::Object(object)
+        }
         Elem::Variant(tag, payload) => {
             let case = model
                 .variant(sort)

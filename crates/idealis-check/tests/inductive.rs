@@ -690,3 +690,52 @@ fn a_variant_is_its_tag_and_payload() {
     assert_eq!(cti.state["result"]["tag"], "Pending", "{report:?}");
     assert_eq!(cti.command.as_ref().unwrap()["n"], 0, "{report:?}");
 }
+
+/// A queue of clients as a bounded sequence (plan 0177).
+const FIFO: &str = "
+model Fifo {
+  enum Client = C1 | C2 | C3
+  sequence Waiters = Client, max = 2
+  var waiting: one Waiters
+  var served: set Client
+  init { waiting = Waiters[], no served }
+  behavior join(c: Client) {
+    guard { c not in elements(waiting), c not in served, len(waiting) < 2 }
+    update { waiting = append(waiting, c) }
+  }
+  behavior serve() {
+    guard { len(waiting) > 0 }
+    update {
+      served = served + at(waiting, 0)
+      waiting = tail(waiting)
+    }
+  }
+  behavior drop(c: Client) {
+    update { waiting = removeAll(waiting, c) }
+  }
+  invariant Apart { no elements(waiting) & served }
+  invariant Distinct { len(waiting) = 2 implies at(waiting, 0) != at(waiting, 1) }
+  invariant Short { len(waiting) <= 1 }
+  scope Int = 0..3
+}";
+
+#[test]
+fn a_bounded_sequence_is_one_row_per_length_and_elements() {
+    let apart = FIFO.replace("invariant Short { len(waiting) <= 1 }", "");
+    let report = inductive(&idealis_model::parse(&apart).unwrap(), WORK);
+    assert_eq!(report.status, Answer::Inductive, "{report:?}");
+    let short = FIFO
+        .replace("invariant Apart { no elements(waiting) & served }", "")
+        .replace(
+            "invariant Distinct { len(waiting) = 2 implies at(waiting, 0) != at(waiting, 1) }",
+            "",
+        );
+    let report = inductive(&idealis_model::parse(&short).unwrap(), WORK);
+    let cti = report.invariants[0].cti.as_ref().expect("a CTI");
+    assert_eq!(cti.command.as_ref().unwrap()["kind"], "join", "{report:?}");
+    assert_eq!(
+        cti.state["waiting"]["$sequence"].as_array().unwrap().len(),
+        1,
+        "{report:?}"
+    );
+}

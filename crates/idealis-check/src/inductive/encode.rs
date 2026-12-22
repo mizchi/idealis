@@ -34,6 +34,8 @@ pub enum Elem {
     Record(String, Vec<Elem>),
     /// A value of a variant: its tag, and its payload if the case has one.
     Variant(String, Vec<Elem>),
+    /// A value of a sequence, its elements in order.
+    Sequence(Vec<Elem>),
 }
 
 /// A set of tuples, each present when its guard holds.
@@ -225,6 +227,7 @@ fn elem_eq(a: &Elem, b: &Elem) -> String {
         {
             tuple_eq(xs, ys)
         }
+        (Elem::Sequence(xs), Elem::Sequence(ys)) => tuple_eq(xs, ys),
         _ => "false".into(),
     }
 }
@@ -321,6 +324,8 @@ pub struct Universe {
     pub records: BTreeMap<String, Vec<(String, String)>>,
     /// The cases of each variant, with their payload sorts.
     pub variants: BTreeMap<String, Vec<(String, Option<String>)>>,
+    /// The element sort and the most elements of each sequence.
+    pub sequences: BTreeMap<String, (String, usize)>,
 }
 
 impl Universe {
@@ -344,6 +349,11 @@ impl Universe {
                 .iter()
                 .map(|record| (record.name.clone(), record.fields.clone()))
                 .collect(),
+            sequences: model
+                .sequences
+                .iter()
+                .map(|seq| (seq.name.clone(), (seq.element.clone(), seq.max)))
+                .collect(),
             variants: model
                 .variants
                 .iter()
@@ -361,7 +371,9 @@ impl Universe {
 
     /// A record, data or variant sort.
     fn structured(&self, sort: &str) -> bool {
-        self.records.contains_key(sort) || self.variants.contains_key(sort)
+        self.records.contains_key(sort)
+            || self.variants.contains_key(sort)
+            || self.sequences.contains_key(sort)
     }
 
     fn finite(&self, sort: &str) -> bool {
@@ -379,7 +391,7 @@ impl Universe {
 fn constant(elem: &Elem) -> Option<i64> {
     match elem {
         Elem::Atom(_) => Some(0),
-        Elem::Record(_, fields) | Elem::Variant(_, fields) => fields
+        Elem::Record(_, fields) | Elem::Variant(_, fields) | Elem::Sequence(fields) => fields
             .iter()
             .try_for_each(|f| constant(f).map(|_| ()))
             .map(|()| 0),
@@ -475,6 +487,38 @@ pub fn templates(universe: &Universe, sort: &str) -> R<Vec<(Vec<String>, Elem)>>
         };
         return Ok(vec![(Vec::new(), Elem::Int(hole.into()))]);
     }
+    if let Some((element, max)) = universe.sequences.get(sort) {
+        // One template per length and elements; the key starts with the
+        // length so that keys of different lengths differ.
+        let options = templates(universe, element)?;
+        let mut out = Vec::new();
+        let mut level: Vec<(Vec<String>, Vec<Elem>)> = vec![(Vec::new(), Vec::new())];
+        for length in 0..=*max {
+            for (key, items) in &level {
+                let mut named = vec![format!("n{length}")];
+                named.extend(key.iter().cloned());
+                out.push((named, Elem::Sequence(items.clone())));
+            }
+            if length == *max {
+                break;
+            }
+            if out.len() + level.len() * options.len() > TEMPLATES {
+                return Err(format!("more than {TEMPLATES} values of {sort}"));
+            }
+            let mut next = Vec::new();
+            for (key, items) in &level {
+                for (more, elem) in &options {
+                    let mut key = key.clone();
+                    key.extend(more.iter().cloned());
+                    let mut items = items.clone();
+                    items.push(under(elem, &format!("i{length}")));
+                    next.push((key, items));
+                }
+            }
+            level = next;
+        }
+        return Ok(out);
+    }
     if let Some(cases) = universe.variants.get(sort) {
         let mut out = Vec::new();
         for (tag, payload) in cases {
@@ -536,6 +580,7 @@ fn under(elem: &Elem, field: &str) -> Elem {
             tag.clone(),
             payload.iter().map(|f| under(f, field)).collect(),
         ),
+        Elem::Sequence(items) => Elem::Sequence(items.iter().map(|f| under(f, field)).collect()),
         other => other.clone(),
     }
 }
@@ -559,6 +604,9 @@ pub fn fill(template: &Elem, decls: &mut Decls, base: &str) -> Elem {
             tag.clone(),
             payload.iter().map(|f| fill(f, decls, base)).collect(),
         ),
+        Elem::Sequence(items) => {
+            Elem::Sequence(items.iter().map(|f| fill(f, decls, base)).collect())
+        }
         other => other.clone(),
     }
 }
@@ -566,7 +614,9 @@ pub fn fill(template: &Elem, decls: &mut Decls, base: &str) -> Elem {
 fn has_holes(elem: &Elem) -> bool {
     match elem {
         Elem::Int(hole) => hole.starts_with('?'),
-        Elem::Record(_, fields) | Elem::Variant(_, fields) => fields.iter().any(has_holes),
+        Elem::Record(_, fields) | Elem::Variant(_, fields) | Elem::Sequence(fields) => {
+            fields.iter().any(has_holes)
+        }
         Elem::Atom(_) => false,
     }
 }
@@ -1244,6 +1294,143 @@ impl<'m> Encoder<'m> {
                 }
                 Set(out)
             }
+            Expr::Sequence(_, items) => {
+                let mut out: Vec<(String, Vec<Elem>)> = vec![("true".into(), Vec::new())];
+                for item in items {
+                    let set = self.expr(item, env)?;
+                    out = extend(&out, &set)?;
+                }
+                Set(out
+                    .into_iter()
+                    .map(|(guard, items)| (guard, vec![Elem::Sequence(items)]))
+                    .collect())
+            }
+            Expr::Append(seq, item) => {
+                let rows = self.sequences(seq, env)?;
+                let item = self.expr(item, env)?;
+                Set(extend(&rows, &item)?
+                    .into_iter()
+                    .map(|(guard, items)| (guard, vec![Elem::Sequence(items)]))
+                    .collect())
+            }
+            Expr::Tail(seq) => Set(self
+                .sequences(seq, env)?
+                .into_iter()
+                .map(|(guard, items)| {
+                    (
+                        guard,
+                        vec![Elem::Sequence(items.into_iter().skip(1).collect())],
+                    )
+                })
+                .collect()),
+            Expr::Elements(seq) => Set(self
+                .sequences(seq, env)?
+                .into_iter()
+                .flat_map(|(guard, items)| {
+                    items
+                        .into_iter()
+                        .map(move |item| (guard.clone(), vec![item]))
+                })
+                .collect()),
+            Expr::Length(seq) => Set(self
+                .sequences(seq, env)?
+                .into_iter()
+                .map(|(guard, items)| (guard, vec![Elem::Int(items.len().to_string())]))
+                .collect()),
+            Expr::Index(seq, index) => {
+                let (present, index) = {
+                    let set = self.expr(index, env)?;
+                    self.scalar(&set)?
+                };
+                let mut out = Vec::new();
+                for (guard, items) in self.sequences(seq, env)? {
+                    for (position, item) in items.into_iter().enumerate() {
+                        let at = int_eq(&index, &position.to_string());
+                        out.push((and([guard.clone(), present.clone(), at]), vec![item]));
+                    }
+                }
+                Set(out)
+            }
+            Expr::Take(seq, count) => {
+                let (present, count) = {
+                    let set = self.expr(count, env)?;
+                    self.scalar(&set)?
+                };
+                let mut out = Vec::new();
+                for (guard, items) in self.sequences(seq, env)? {
+                    // The count clamped to 0..=len.
+                    let n = items.len();
+                    for kept in 0..=n {
+                        let exactly = if n == 0 {
+                            "true".to_string()
+                        } else if kept == 0 {
+                            format!("(<= {count} 0)")
+                        } else if kept == n {
+                            format!("(>= {count} {n})")
+                        } else {
+                            int_eq(&count, &kept.to_string())
+                        };
+                        out.push((
+                            and([guard.clone(), present.clone(), exactly]),
+                            vec![Elem::Sequence(items[..kept].to_vec())],
+                        ));
+                    }
+                }
+                Set(out)
+            }
+            Expr::RemoveAt(seq, index) => {
+                let (present, index) = {
+                    let set = self.expr(index, env)?;
+                    self.scalar(&set)?
+                };
+                let mut out = Vec::new();
+                for (guard, items) in self.sequences(seq, env)? {
+                    let mut hits = Vec::new();
+                    for position in 0..items.len() {
+                        let at = int_eq(&index, &position.to_string());
+                        hits.push(at.clone());
+                        let mut kept = items.clone();
+                        kept.remove(position);
+                        out.push((
+                            and([guard.clone(), present.clone(), at]),
+                            vec![Elem::Sequence(kept)],
+                        ));
+                    }
+                    out.push((
+                        and([guard.clone(), present.clone(), not(or(hits))]),
+                        vec![Elem::Sequence(items)],
+                    ));
+                }
+                Set(out)
+            }
+            Expr::RemoveAll(seq, excluded) => {
+                let excluded = self.expr(excluded, env)?;
+                let mut out = Vec::new();
+                for (guard, items) in self.sequences(seq, env)? {
+                    if items.len() > 10 {
+                        return Err("removeAll over more than 10 elements".into());
+                    }
+                    // Each element kept or removed as the set holds it.
+                    let members: Vec<String> = items
+                        .iter()
+                        .map(|item| excluded.member(std::slice::from_ref(item)))
+                        .collect();
+                    for mask in 0..(1u32 << items.len()) {
+                        let mut parts = vec![guard.clone()];
+                        let mut kept = Vec::new();
+                        for (position, item) in items.iter().enumerate() {
+                            if mask >> position & 1 == 1 {
+                                parts.push(not(members[position].clone()));
+                                kept.push(item.clone());
+                            } else {
+                                parts.push(members[position].clone());
+                            }
+                        }
+                        out.push((and(parts), vec![Elem::Sequence(kept)]));
+                    }
+                }
+                Set(out)
+            }
             Expr::Field(receiver, field) => {
                 let set = self.expr(receiver, env)?;
                 let mut out = Vec::new();
@@ -1563,11 +1750,23 @@ impl<'m> Encoder<'m> {
         and(parts)
     }
 
+    /// The rows of a sequence expression, by their elements.
+    fn sequences(&mut self, seq: &Expr, env: &Env<'_>) -> R<Vec<(String, Vec<Elem>)>> {
+        let set = self.expr(seq, env)?;
+        set.0
+            .into_iter()
+            .map(|(guard, tuple)| match <[Elem; 1]>::try_from(tuple) {
+                Ok([Elem::Sequence(items)]) => Ok((guard, items)),
+                _ => Err("a sequence operation on a non-sequence".to_string()),
+            })
+            .collect()
+    }
+
     /// The refinements of the records in `elem` hold.
     fn refined(&self, elem: &Elem) -> String {
         let (name, fields) = match elem {
             Elem::Record(name, fields) => (name, fields),
-            Elem::Variant(_, payload) => {
+            Elem::Variant(_, payload) | Elem::Sequence(payload) => {
                 return and(payload.iter().map(|value| self.refined(value)));
             }
             _ => return "true".into(),
@@ -1766,7 +1965,7 @@ impl<'m> Encoder<'m> {
         if after.0.iter().any(|(_, tuple)| {
             tuple
                 .iter()
-                .any(|e| matches!(e, Elem::Record(..) | Elem::Variant(..)))
+                .any(|e| matches!(e, Elem::Record(..) | Elem::Variant(..) | Elem::Sequence(..)))
         }) {
             return Ok(by_skeleton(after, value));
         }
@@ -1860,6 +2059,22 @@ impl<'m> Encoder<'m> {
     }
 }
 
+/// Each row of `rows` extended by each one-element row of `set`.
+fn extend(rows: &[(String, Vec<Elem>)], set: &Set) -> R<Vec<(String, Vec<Elem>)>> {
+    let mut out = Vec::new();
+    for (guard, items) in rows {
+        for (item_guard, tuple) in &set.0 {
+            let [item] = tuple.as_slice() else {
+                return Err("a sequence element of tuples".into());
+            };
+            let mut items = items.clone();
+            items.push(item.clone());
+            out.push((and([guard.clone(), item_guard.clone()]), items));
+        }
+    }
+    Ok(out)
+}
+
 /// `tuple` with its integers left out: the atoms that name a declared row.
 fn skeleton(tuple: &[Elem]) -> Vec<Elem> {
     tuple
@@ -1868,6 +2083,7 @@ fn skeleton(tuple: &[Elem]) -> Vec<Elem> {
             Elem::Int(_) => Elem::Int(String::new()),
             Elem::Record(name, fields) => Elem::Record(name.clone(), skeleton(fields)),
             Elem::Variant(tag, payload) => Elem::Variant(tag.clone(), skeleton(payload)),
+            Elem::Sequence(items) => Elem::Sequence(skeleton(items)),
             atom => atom.clone(),
         })
         .collect()
