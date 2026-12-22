@@ -9,7 +9,7 @@
 - [x] `choose`（9、`fixtures/choose/`）: 空でないと型検査が示した集合から、sig の順で最小の個体を選ぶ。空になりうる `choose` は参照評価器が評価エラーにするので対象外のまま。
 - [x] `lo..hi`（8）: 範囲への所属を `lo <= x <= hi` にする。
 - [x] 整数の集合（7）: 値を持つかの Bool と値の整数の組を、集合の大きさの上限まで置く。実装では方法を変え、`scope Int` の整数ごとに Bool を置いた（下の結果を参照）。
-- [ ] 差分制約の外の整数式（6、`rejected`）: `x + y <= c` のような2変数以上の線形の式。rusmt に一般の線形整数算術を足す。
+- [x] 差分制約の外の整数式（6、`rejected`）: `x + y <= c` のような2変数以上の線形の式。rusmt に一般の線形整数算術を足す。
 - [ ] record の値（約 26）と、整数を包む data（4）: record を欄の値の組として表す。
 - [ ] payload を持つ variant（2）。
 - [ ] 列（46）: 長さの整数と、上限までの位置ごとの値で表す。
@@ -56,3 +56,20 @@ corpus は 0176 と同じ集め方（`examples/` と `fixtures/` の `.ideal` �
 - 大きな閉包: long-chain の 4 個は budget（23 秒）、sparse-domain の ReachSmall は budget（115 秒）、ClosureSmall は 80 節点の全体の閉包で unsupported。伝播のたびの理論検査が割り当て済みの制約を毎回組み直すことが主な費用で、差分による検査が要る。項目 1 は完了にしない。
 - `choose` の 7 個は空になりうる集合からの `choose` で、計画どおり対象外。
 - 差分制約の外の整数式の rejected は 13 個。sum-closure の 6 個（宣言の数の上限）は消え、`fixtures/set-domain/` の 7 個が新たに rejected になった。範囲と整数の集合が符号化できるようになり、`step(d: -k..k)` の `u + d`（`k` が rel なので引数をリテラルに展開できない）や、guard で集合に入る `n: Nat` の `spent + n` が rusmt に届いたため。項目 6 の一般の線形整数算術で扱う。
+
+## 結果（2 回目、一般 LIA、2026-12-22）
+
+rusmt の `solve_cdcl` に一般の線形整数算術を足した。`Limits::linear` を有効にしたときだけ差分制約の外の不等式を原子にし、全体の割り当てが決まった後に、線形の原子と変数でつながる制約を有理数の simplex と分枝限定法で解く。既定の `Limits`・`Problem::parse`・JSON プロトコルは従来どおり拒否するので、保存 run の再生は変わらない。
+
+corpus の集め方と条件は 1 回目と同じ（release の実行ファイル）。
+
+| 答え          | 1 回目 | 2 回目 |
+| ------------- | ------ | ------ |
+| inductive     | 131    | 143    |
+| relative      | 66     | 66     |
+| not-inductive | 94     | 95     |
+| budget        | 5      | 5      |
+| rejected      | 13     | 0      |
+| unsupported   | 86     | 86     |
+
+参照評価器との食い違いは 128 ファイルで 0。参照評価器が答えを出さなかったのは `fixtures/set-domain/outside-scope.ideal` の InRange で、引数の範囲 `-k..k` が `scope Int` の外の -1 を含むため、どの検査器もモデルを拒否する（fixture の意図）。inductive は整数の範囲を限らないので、clamp で `u in 0..3` が保たれることを示して inductive と答える。

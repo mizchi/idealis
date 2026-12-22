@@ -8,7 +8,8 @@
 //! work budget. It is kept as `solve` because saved runs replay its exact
 //! work and models.
 use crate::cdcl::{Budget, Lit, Solver, negate};
-use crate::{Edge, Formula, Problem, Solution, Stats, Variable};
+use crate::lia::{self, Outcome, Row};
+use crate::{Edge, Formula, Inequality, Problem, Solution, Stats, Variable};
 use num_bigint::BigInt;
 use num_traits::Zero;
 use std::collections::HashMap;
@@ -33,6 +34,10 @@ struct Clauses {
     edges: HashMap<(usize, usize, BigInt), Lit>,
     /// The edge of each edge literal's variable.
     atoms: Vec<(usize, Edge)>,
+    /// The literal of each linear constraint, and the constraint of each
+    /// linear literal's variable (plan 0177).
+    linears: HashMap<(Vec<(usize, BigInt)>, BigInt), Lit>,
+    linear_atoms: Vec<(usize, Inequality)>,
     truth: Option<Lit>,
 }
 
@@ -65,6 +70,29 @@ impl Clauses {
         self.atoms.push((self.variables - 1, edge.clone()));
         lit
     }
+    fn linear(&mut self, inequality: &Inequality) -> Lit {
+        let key = (inequality.terms.clone(), inequality.bound.clone());
+        if let Some(lit) = self.linears.get(&key) {
+            return *lit;
+        }
+        // Over the integers, `not (sum <= b)` is `-sum <= -b - 1`.
+        let complement = (
+            inequality
+                .terms
+                .iter()
+                .map(|(slot, c)| (*slot, -c))
+                .collect(),
+            -&inequality.bound - 1,
+        );
+        if let Some(lit) = self.linears.get(&complement) {
+            return negate(*lit);
+        }
+        let lit = self.fresh();
+        self.linears.insert(key, lit);
+        self.linear_atoms
+            .push((self.variables - 1, inequality.clone()));
+        lit
+    }
     /// Plaisted-Greenbaum: a literal that implies `formula` when the
     /// literal is true (`POSITIVE`) and is implied by it (`NEGATIVE`), as
     /// `polarity` asks. A full Tseitin encoding makes every atom occur in
@@ -83,6 +111,7 @@ impl Clauses {
                     }
                     Formula::Boolean(slot) => (*slot as Lit) << 1,
                     Formula::Edge(edge) => self.edge(edge),
+                    Formula::Linear(inequality) => self.linear(inequality),
                     Formula::Not(_) | Formula::And(_) | Formula::Or(_) | Formula::Iff(..) => {
                         self.fresh()
                     }
@@ -97,7 +126,7 @@ impl Clauses {
         }
         match formula.as_ref() {
             Formula::Constant(_) | Formula::Boolean(_) => {}
-            Formula::Edge(_) => {
+            Formula::Edge(_) | Formula::Linear(_) => {
                 // The atom's own variable, in the polarity it occurs.
                 let flipped = lit & 1 == 1;
                 let occurs = if flipped { swap(need) } else { need };
@@ -291,6 +320,8 @@ impl Problem {
             occurs: HashMap::new(),
             edges: HashMap::new(),
             atoms: vec![],
+            linears: HashMap::new(),
+            linear_atoms: vec![],
             truth: None,
         };
         for (formula, positive) in &todo {
@@ -346,14 +377,34 @@ impl Problem {
                     solver.add(&blocked);
                 }
                 Ok(Ok(values)) => {
+                    let integers = match linear(
+                        &clauses.linear_atoms,
+                        &clauses.occurs,
+                        &model,
+                        &edges,
+                        &sources,
+                        nodes,
+                        &mut budget,
+                    ) {
+                        Err(()) => return Self::finished("unknown", stats, Some("work")),
+                        Ok(Err(blocked)) => {
+                            if blocked.is_empty() {
+                                return Self::finished("unsat", stats, None);
+                            }
+                            solver.add(&blocked);
+                            continue;
+                        }
+                        Ok(Ok(integers)) => integers,
+                    };
                     let mut solution = Self::finished("sat", stats, None);
                     for (name, (variable, _)) in self.variables.iter() {
                         match variable {
                             Variable::Int(slot) => {
-                                solution.values.insert(
-                                    name.clone(),
-                                    (&values[*slot] - &values[0]).to_string(),
-                                );
+                                let value = integers
+                                    .get(slot)
+                                    .cloned()
+                                    .unwrap_or_else(|| &values[*slot] - &values[0]);
+                                solution.values.insert(name.clone(), value.to_string());
                             }
                             Variable::Bool(slot) => {
                                 solution.booleans.insert(name.clone(), model[*slot]);
@@ -365,4 +416,94 @@ impl Problem {
             }
         }
     }
+}
+
+fn find(parent: &mut [usize], mut node: usize) -> usize {
+    while parent[node] != node {
+        parent[node] = parent[parent[node]];
+        node = parent[node];
+    }
+    node
+}
+
+/// The full assignment's linear constraints, with the difference
+/// constraints that share a variable with them, decided by `lia`: integer
+/// values for their variables, or the negated literals of a conflict. The
+/// other difference constraints have no variable in common, so their
+/// shortest-path values stand.
+fn linear(
+    atoms: &[(usize, Inequality)],
+    occurs: &HashMap<usize, u8>,
+    model: &[bool],
+    edges: &[Edge],
+    sources: &[Option<Lit>],
+    nodes: usize,
+    budget: &mut Budget<'_>,
+) -> Result<Result<HashMap<usize, BigInt>, Vec<Lit>>, ()> {
+    let mut rows: Vec<Row> = Vec::new();
+    let mut origins: Vec<Option<Lit>> = Vec::new();
+    for (variable, inequality) in atoms {
+        let assigned = model[*variable];
+        let needed = if assigned { POSITIVE } else { NEGATIVE };
+        if occurs.get(variable).copied().unwrap_or(0) & needed == 0 {
+            continue;
+        }
+        let lit = (*variable as Lit) << 1;
+        rows.push(if assigned {
+            Row {
+                terms: inequality.terms.clone(),
+                bound: inequality.bound.clone(),
+            }
+        } else {
+            Row {
+                terms: inequality.terms.iter().map(|(s, c)| (*s, -c)).collect(),
+                bound: -&inequality.bound - 1,
+            }
+        });
+        origins.push(Some(if assigned { lit } else { negate(lit) }));
+    }
+    if rows.is_empty() {
+        return Ok(Ok(HashMap::new()));
+    }
+    // Slot 0 is the constant zero and joins nothing.
+    let mut parent: Vec<usize> = (0..nodes).collect();
+    let join = |parent: &mut Vec<usize>, a: usize, b: usize| {
+        if a != 0 && b != 0 {
+            let (a, b) = (find(parent, a), find(parent, b));
+            parent[a] = b;
+        }
+    };
+    for row in &rows {
+        for pair in row.terms.windows(2) {
+            join(&mut parent, pair[0].0, pair[1].0);
+        }
+    }
+    for edge in edges {
+        join(&mut parent, edge.from, edge.to);
+    }
+    let linked: std::collections::HashSet<usize> = rows
+        .iter()
+        .flat_map(|row| row.terms.iter().map(|(slot, _)| *slot))
+        .filter(|slot| *slot != 0)
+        .map(|slot| find(&mut parent, slot))
+        .collect();
+    for (edge, source) in edges.iter().zip(sources) {
+        let touches = [edge.from, edge.to]
+            .iter()
+            .any(|slot| *slot != 0 && linked.contains(&find(&mut parent, *slot)));
+        if touches {
+            rows.push(Row {
+                terms: vec![(edge.to, BigInt::from(1)), (edge.from, BigInt::from(-1))],
+                bound: edge.bound.clone(),
+            });
+            origins.push(*source);
+        }
+    }
+    Ok(match lia::solve(&rows, budget)? {
+        Outcome::Sat(values) => Ok(values.into_iter().collect()),
+        Outcome::Conflict(indices) => Err(indices
+            .iter()
+            .filter_map(|index| origins[*index].map(negate))
+            .collect()),
+    })
 }

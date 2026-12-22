@@ -195,6 +195,8 @@ fn solve(script: &str, work: u32) -> Solved {
         source_bytes: 256 << 20,
         tokens: 40_000_000,
         declarations: 1 << 20,
+        // Sums such as `x + y <= 10` (plan 0177).
+        linear: true,
     };
     let problem = match rusmt::Problem::parse_with_limits(script, &limits) {
         Ok(problem) => problem,

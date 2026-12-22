@@ -1011,8 +1011,9 @@ Each invariant gets one answer:
   rusmt solves each condition with clause learning (`solve_cdcl`), so
   `budget` follows the size of the problem rather than the number of
   Boolean case splits.
-- `rejected`: rusmt does not solve a condition, such as a sum of two
-  variables; rusmt decides difference constraints only.
+- `rejected`: rusmt does not solve a condition, such as a product of two
+  variables. Sums such as `x + y <= 10` are linear integer arithmetic, which
+  rusmt decides by simplex and branch and bound (plan 0177).
 - `unsupported`: the invariant is outside the fragment, with the `reason`.
   The other invariants are checked without assuming it. A `choose` from a
   set that may be empty, relations from integers, and values of sequences

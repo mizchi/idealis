@@ -517,3 +517,33 @@ fn the_least_of_a_set_of_integers_is_chosen() {
         "{below:?}"
     );
 }
+
+/// Two counters whose sum is bounded (plan 0177).
+const SUM: &str = "
+model Sum {
+  var x: one Nat
+  var y: one Nat
+  init { x = 0, y = 0 }
+  behavior moveX() {
+    guard { y > 0 }
+    update {
+      x = x + 1
+      y = y - 1
+    }
+  }
+  behavior addY() {
+    guard { x + y < 10 }
+    update { y = y + 1 }
+  }
+  invariant Total { x + y <= 10 }
+  scope Int = 0..10
+}";
+
+#[test]
+fn a_sum_of_two_counters_is_linear_arithmetic() {
+    let report = inductive(&idealis_model::parse(SUM).unwrap(), WORK);
+    assert_eq!(report.status, Answer::Inductive, "{report:?}");
+    let loose = SUM.replace("guard { x + y < 10 }", "guard { x + y <= 10 }");
+    let report = inductive(&idealis_model::parse(&loose).unwrap(), WORK);
+    assert_eq!(report.status, Answer::NotInductive, "{report:?}");
+}

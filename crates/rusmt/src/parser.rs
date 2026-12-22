@@ -252,6 +252,8 @@ struct Compiler<'a> {
     variables: &'a BTreeMap<String, (Variable, usize)>,
     constants: &'a BTreeMap<String, BigInt>,
     visible: usize,
+    /// `Limits::linear`.
+    linear: bool,
 }
 fn name(node: &Node) -> Result<String> {
     let value = symbol(node)?;
@@ -337,9 +339,30 @@ fn collect_constants(
     }
 }
 
-fn inequality(mut left: Linear, right: &Linear, strict: bool) -> Result<Arc<Formula>> {
+fn inequality(
+    mut left: Linear,
+    right: &Linear,
+    strict: bool,
+    linear: bool,
+) -> Result<Arc<Formula>> {
     left.add(right, -1);
     let raw_bound = -left.constant - BigInt::from(u8::from(strict));
+    if linear && !difference(&left.coefficients) {
+        // Divided by the gcd of the coefficients, the bound rounds down:
+        // `2x - 2y <= 1` is `x - y <= 0` over the integers.
+        let divisor = left
+            .coefficients
+            .values()
+            .fold(BigInt::zero(), |gcd, value| crate::lia::gcd(&gcd, value));
+        return Ok(Arc::new(Formula::Linear(crate::Inequality {
+            terms: left
+                .coefficients
+                .into_iter()
+                .map(|(slot, value)| (slot, value / &divisor))
+                .collect(),
+            bound: crate::lia::floor_div(&raw_bound, &divisor),
+        })));
+    }
     let scale = left
         .coefficients
         .values()
@@ -372,13 +395,22 @@ fn inequality(mut left: Linear, right: &Linear, strict: bool) -> Result<Arc<Form
         Formula::Edge(Edge { from, to, bound })
     }))
 }
-fn equality(left: Term, right: Term) -> Result<Arc<Formula>> {
+/// Whether `coefficients` is `c * to - c * from`, or one of them.
+fn difference(coefficients: &BTreeMap<usize, BigInt>) -> bool {
+    let mut values = coefficients.values();
+    match (values.next(), values.next(), values.next()) {
+        (None, _, _) | (Some(_), None, _) => true,
+        (Some(a), Some(b), None) => *a == -b,
+        _ => false,
+    }
+}
+fn equality(left: Term, right: Term, linear: bool) -> Result<Arc<Formula>> {
     match (left, right) {
         (Term::Bool(left), Term::Bool(right)) => Ok(Arc::new(Formula::Iff(left, right))),
         (Term::Int(left), Term::Int(right)) => integer_predicate(&left, &right, |left, right| {
             Ok(Arc::new(Formula::And(vec![
-                inequality(left.clone(), right, false)?,
-                inequality(right.clone(), left, false)?,
+                inequality(left.clone(), right, false, linear)?,
+                inequality(right.clone(), left, false, linear)?,
             ])))
         }),
         _ => Err(Error::new("type", "equality operands have different sorts")),
@@ -615,7 +647,8 @@ impl Compiler<'_> {
                                 &terms[index + 1..index + 2]
                             };
                             for other in others {
-                                let equal = equality(terms[index].clone(), other.clone())?;
+                                let equal =
+                                    equality(terms[index].clone(), other.clone(), self.linear)?;
                                 comparisons.push(if operator == "distinct" {
                                     Arc::new(Formula::Not(equal))
                                 } else {
@@ -641,7 +674,7 @@ impl Compiler<'_> {
                                 (&pair[0], &pair[1])
                             };
                             comparisons.push(integer_predicate(left, right, |left, right| {
-                                inequality(left.clone(), right, operator.len() == 1)
+                                inequality(left.clone(), right, operator.len() == 1, self.linear)
                             })?);
                         }
                         Ok(Term::Bool(Arc::new(Formula::And(comparisons))))
@@ -816,10 +849,19 @@ pub(super) fn formula(
     constants: &Constants,
     assertion: &Asserted,
 ) -> Result<Arc<Formula>> {
+    formula_with(declarations, constants, assertion, false)
+}
+fn formula_with(
+    declarations: &Declarations,
+    constants: &Constants,
+    assertion: &Asserted,
+    linear: bool,
+) -> Result<Arc<Formula>> {
     Compiler {
         variables: &declarations.variables,
         constants,
         visible: assertion.visible,
+        linear,
     }
     .term(&assertion.node, &BTreeMap::new(), 0)?
     .boolean()
@@ -850,7 +892,7 @@ pub(super) fn compile_limited(source: &str, limits: &Limits) -> Result<Problem> 
     }
     let formulas = assertions
         .iter()
-        .map(|assertion| formula(&declarations, &constants, assertion))
+        .map(|assertion| formula_with(&declarations, &constants, assertion, limits.linear))
         .collect::<Result<Vec<_>>>()?;
     Ok(problem(
         &declarations,

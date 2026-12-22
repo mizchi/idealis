@@ -60,6 +60,7 @@
 
 - [x] `solve_cdcl`の理論検査を伝播のたびに行う（DPLL(T)）。割り当て済みの原子だけの差分制約を待ち行列のBellman-Ford（SPFA）で検査し、負の閉路があればその原子の否定を節として返す。式の中で否定でしか現れない原子は真でも制約にしない（Plaisted-Greenbaumの極性つきTseitin）。決定は活動度のheapで選ぶ。
 - [x] Rust APIの`Problem::parse_with_limits`と`Limits`。入力の大きさ・token数・宣言数の上限を呼び出し側が決める。既定は従来と同じ。`idealis-check inductive`は自分で組んだscriptを解くので上限を広げる。
+- [x] `Limits::linear`を有効にしたときの一般LIA（`solve_cdcl`だけ）。差分制約の外の不等式を係数のgcdで割って丸めた原子にし、全体の割り当てが決まったら、線形の原子と変数でつながる制約だけを有理数のsimplex（Dutertre-de Moura、Blandの規則）と分枝限定法で解く。矛盾は、矛盾した行の原子の否定を節にする。分枝の深さが512を超えるとunknown。`solve`は線形の原子にunknownを返し、既定の`Limits`・`Problem::parse`・JSONプロトコルは従来どおり拒否する。3変数を-3..3に限った乱数の300系で、全探索と答えが一致し、satのモデルが式を満たすことを確かめた。[試験](tests/lia.rs)
 
 ## 非対応・対象外
 
@@ -69,7 +70,7 @@
 - [ ] define-funのmacro展開。
 - [ ] SMT-LIBのget-model/get-value。モデル返却自体はRust/JSONで対応済み。
 - [ ] Unicodeの引用識別子とSMT-LIB構文・optionの拡張。
-- [ ] 一般LIA。例は自由変数を持つ`2*x + 3*y <= 7`。
+- [ ] JSONプロトコルとscriptからの一般LIA、伝播ごとの線形の検査、切除平面。
 - [ ] 理論伝播。伝播のたびの理論検査は割り当て済みの制約を毎回組み直す。差分による検査は未対応。
 - [ ] JSONプロトコルとscriptからのCDCL。Rust APIの`solve_cdcl`だけが使う。
 - [ ] 学習状態・理論状態のincrementalな再利用。

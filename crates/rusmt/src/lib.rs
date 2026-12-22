@@ -1,6 +1,7 @@
 mod cache;
 mod cdcl;
 mod lazy;
+mod lia;
 mod parser;
 mod protocol;
 mod script;
@@ -46,11 +47,19 @@ struct Edge {
     to: usize,
     bound: BigInt,
 }
+/// `sum of coefficient * slot <= bound`, outside difference logic: only
+/// with `Limits::linear`, and only `solve_cdcl` decides it (plan 0177).
+#[derive(Clone)]
+struct Inequality {
+    terms: Vec<(usize, BigInt)>,
+    bound: BigInt,
+}
 #[derive(Clone)]
 enum Formula {
     Constant(bool),
     Boolean(usize),
     Edge(Edge),
+    Linear(Inequality),
     Not(Arc<Self>),
     And(Vec<Arc<Self>>),
     Or(Vec<Arc<Self>>),
@@ -197,6 +206,9 @@ impl Problem {
                             bound: -&edge.bound - 1,
                         }
                     }),
+                    Formula::Linear(_) => {
+                        return Self::finished("unknown", stats, Some("linear"));
+                    }
                     Formula::Not(inner) => state.todo.push((inner.clone(), !positive)),
                     Formula::And(children) | Formula::Or(children) => {
                         let conjunction = matches!(formula.as_ref(), Formula::And(_)) == positive;
@@ -272,6 +284,9 @@ pub struct Limits {
     pub source_bytes: usize,
     pub tokens: usize,
     pub declarations: usize,
+    /// Accept linear constraints outside difference logic, which only
+    /// `solve_cdcl` decides; `solve` answers unknown on them.
+    pub linear: bool,
 }
 impl Default for Limits {
     fn default() -> Self {
@@ -279,6 +294,7 @@ impl Default for Limits {
             source_bytes: 1_048_576,
             tokens: 200_000,
             declarations: 4096,
+            linear: false,
         }
     }
 }
