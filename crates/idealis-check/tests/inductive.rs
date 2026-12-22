@@ -877,3 +877,31 @@ fn a_violated_invariant_is_not_strengthened() {
         "{report:?}"
     );
 }
+
+#[test]
+fn lemmas_may_name_records_of_atoms() {
+    // `captured` holds receipts, records of two enums: its rows are as
+    // finite as atoms, and the proof needs `captured` within `old`, by its
+    // rows or by each key being nonempty.
+    let model = idealis_model::parse(include_str!(
+        "../../../examples/model-patterns/crash-recovery/receipt-migration.ideal"
+    ))
+    .unwrap();
+    let report = inductive(&model, WORK);
+    let kept = report
+        .invariants
+        .iter()
+        .find(|i| i.name == "MigratedReceiptsKeepTheirMeaning")
+        .unwrap();
+    assert_eq!(kept.answer, Answer::Strengthened, "{report:?}");
+    assert!(
+        kept.lemmas
+            .iter()
+            .any(|lemma| lemma.contains("captured implies") && lemma.contains("old")),
+        "{report:?}"
+    );
+    assert!(
+        kept.lemmas.iter().any(|lemma| lemma.contains("Receipt {")),
+        "{report:?}"
+    );
+}

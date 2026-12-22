@@ -1002,12 +1002,16 @@ Each invariant gets one answer:
 - `inductive`: every condition of the model is unsatisfiable.
 - `strengthened`, with `lemmas`: inductive together with the listed lemmas
   and the other invariants shown with them (plan 0178). When some invariant
-  has a CTI, candidate lemmas of one or two memberships of variable
-  relations between atoms (at most 64 such rows) are searched by Houdini's
-  method: each candidate or invariant that an initial state or a step
-  breaks is dropped until none is. The lemmas left are reduced and written
-  in the model's syntax, such as `Old in replyPending implies Old in
-  stored`; they hold in every reachable state.
+  has a CTI, Houdini's method searches lemmas of one or two letters: a
+  membership of a variable relation, such as `Old in stored`, or a
+  relation or key being nonempty, such as `some favored` (at most 64
+  letters). Each candidate or invariant that an initial state or a step
+  breaks is dropped until none is. Memberships of atoms are tried first,
+  and memberships of records and sequences of atoms only for the
+  invariants left. The lemmas left are reduced and written in the model's
+  syntax, such as `Old in replyPending implies Old in stored`; they hold in
+  every reachable state. An empty `lemmas` means the invariant needs no
+  lemma, only to leave out an invariant that is not shown.
 - `relative`: this invariant's conditions are, but some other invariant it
   assumes is not shown inductive.
 - `not-inductive`, with a `cti` (`config`, `state`, and `command`, none for an

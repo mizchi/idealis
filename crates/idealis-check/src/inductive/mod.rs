@@ -394,15 +394,28 @@ fn in_scope(model: &idealis_model::Model, work: u32) -> Report {
     if invariants
         .iter()
         .any(|invariant| invariant.answer == Answer::NotInductive)
-        && let Some(shown) = strengthen::strengthen(model, work)
     {
-        for invariant in &mut invariants {
-            if shown.invariants.contains(&invariant.name)
-                && matches!(invariant.answer, Answer::Relative | Answer::NotInductive)
-            {
-                invariant.answer = Answer::Strengthened;
-                invariant.cti = None;
-                invariant.lemmas = shown.lemmas.clone();
+        // Memberships of atoms first; the rows of records and sequences,
+        // many and long to read, only for the invariants left. With them at
+        // once, a queue of 40 sequence values left hundreds of lemmas that
+        // the reduction did not finish.
+        for structured in [false, true] {
+            if !invariants.iter().any(|invariant| {
+                matches!(invariant.answer, Answer::Relative | Answer::NotInductive)
+            }) {
+                break;
+            }
+            let Some(shown) = strengthen::strengthen(model, work, structured) else {
+                continue;
+            };
+            for invariant in &mut invariants {
+                if shown.invariants.contains(&invariant.name)
+                    && matches!(invariant.answer, Answer::Relative | Answer::NotInductive)
+                {
+                    invariant.answer = Answer::Strengthened;
+                    invariant.cti = None;
+                    invariant.lemmas = shown.lemmas.clone();
+                }
             }
         }
     }

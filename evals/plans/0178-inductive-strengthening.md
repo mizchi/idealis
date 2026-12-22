@@ -42,3 +42,29 @@ corpus は 0177 と同じ集め方（release、1 ファイル 120 秒、`--max-w
 - 答えの移り変わりは、not-inductive から `strengthened` が 42 個、relative から `strengthened` が 64 個。
 - 補題の数は invariant あたり中央値 2、最大 15。Houdini で残った節は upload で 62 個あり、多重度などで成り立つものが大半だったので、半分ずつから 1 個ずつへ外しても帰納的なままのものを外す縮小を加えた（上限 200 回の求解）。upload の `VisibleWasStored` は `Old in replyPending implies Old in stored` を含む 7 個になった。
 - corpus 全体は 99 秒から 108 秒。unsupported の 2 個の増加は #384 の fixture（定数で決まらない除数）で、この計画とは関係しない。
+
+## 結果（2 回目、2026-12-23）
+
+1 回目で残った 13 個を調べると、どれも Houdini は最後まで回り、必要な補題が候補の外にあった。次の 3 つを足した。
+
+- 欄が原子の record と、原子の列の値の行（`(Primary -> Receipt { body: A, issuedAs: V1 }) in old`、`Queue[] in queue`）。
+- 関係やキーが空でないことを 1 文字にしたもの（`some favored`、`some Primary.captured`）。行で書くと原子の数だけの長さの節が要る `notified implies some favored` を 2 文字で書ける。
+- Bool の関係は `notified` と `(not notified)` で書く。比較の `notified = true` は `implies` と並べると括弧が要る型エラーになった（参照評価器で 30 個の補題が読めなかったことで分かった）。
+
+列の値の行を一度に候補へ入れると、channel（`Waiters` の値が 40 通り）で Houdini の後に残る節が多く、縮小が上限で止まって補題が 366 個になった。原子の行と空でないことで先に探し、示せなかった invariant にだけ record と列の行を足す 2 段にして、10 個になった。縮小も、2 文字の節を 1 文字の節を固定して減らしてから 1 文字の節を減らす 2 段にした（一度に半分ずつ外すと、後半の 1 文字の節がまとめて外れ、同じことを言う 2 文字の節が残った）。
+
+計測の変更: corpus の出力を 20,000 文字で切っていたため、補題の多い channel の JSON が壊れ、補題の確認から漏れていた。4,000,000 文字にした。invariant は 402 個（#385 の record をキーにする fixture で増えた。その 5 個は inductive が関係の形を扱えず unsupported）。
+
+| 答え          | 1 回目 | 2 回目 |
+| ------------- | ------ | ------ |
+| inductive     | 181    | 181    |
+| strengthened  | 106    | 119    |
+| relative      | 14     | 13     |
+| not-inductive | 81     | 69     |
+| budget        | 4      | 4      |
+| unsupported   | 11     | 16     |
+
+- `strengthened` の 119 個のうち参照評価器で `violated` は 0。補題は重複を除いて 245 個で、すべて参照評価器で `holds`、読めないものは 0。inductive と relative の突き合わせも食い違い 0。
+- 対象の 41 個のうち 36 個が `strengthened`（1 回目の 28 個に 8 個を加えた）。残る 5 個は half-open・decoder-membership・deadline・delivery-revision・graph-version-reuse。delivery-revision は整数の欄（revision）が要る。
+- 補題の数は中央値 2、最大 20。補題が 0 個の `strengthened` が 24 個あり、どれも示せない invariant（参照評価器で破れるもの）を仮定から外せば補題なしで成り立つもの。
+- corpus 全体は 108 秒から 128 秒（計測中のロードアベレージは 11 から 14、ファイルごとに 3 秒以上増えたのは sum-closure と receipt-frontier だけ）。

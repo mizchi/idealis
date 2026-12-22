@@ -6,6 +6,7 @@
 
 use super::encode::{self, Elem, Encoder, and, not, or};
 use super::{Solved, header, solve};
+use idealis_model::Shape;
 use std::collections::BTreeSet;
 
 /// The most rows whose pairs are candidates: the clauses grow with the
@@ -30,9 +31,10 @@ pub struct Shown {
 struct Row {
     pre: String,
     post: String,
-    /// The member, such as `Old` or `(A -> B)`.
-    member: String,
-    relation: String,
+    /// The membership and its absence, such as `Old in stored` and
+    /// `Old not in stored`.
+    holds: String,
+    fails: String,
 }
 
 /// A clause in the model's syntax: a membership, an implication, an
@@ -40,8 +42,11 @@ struct Row {
 fn lemma(rows: &[Row], clause: &Clause) -> String {
     let member = |row: usize, present: bool| {
         let row = &rows[row];
-        let op = if present { "in" } else { "not in" };
-        format!("{} {op} {}", row.member, row.relation)
+        if present {
+            row.holds.clone()
+        } else {
+            row.fails.clone()
+        }
     };
     match clause.as_slice() {
         [(a, pa)] => member(*a, *pa),
@@ -58,11 +63,27 @@ fn lemma(rows: &[Row], clause: &Clause) -> String {
 /// A clause of one or two rows, each wanted present or absent.
 type Clause = Vec<(usize, bool)>;
 
-pub fn strengthen(model: &idealis_model::Model, work: u32) -> Option<Shown> {
+/// With `structured`, the rows whose values are records or sequences are
+/// candidates too; without, only their relations' emptiness is.
+pub fn strengthen(model: &idealis_model::Model, work: u32, structured: bool) -> Option<Shown> {
     let mut encoder = Encoder::new(model);
     let pre = encoder.state("pre", None).ok()?;
     let post = encoder.state("post", Some(&pre)).ok()?;
-    let rows = rows(model, &pre, &post);
+    let (mut rows, groups) = rows(model, &pre, &post, structured);
+    // Whether a relation, or a key's image, is empty: a lemma such as
+    // `notified = true implies some favored` needs it as one letter, where
+    // its rows would need a clause as long as the atoms are many.
+    for group in groups {
+        if group.pre.len() < 2 {
+            continue;
+        }
+        rows.push(Row {
+            pre: encoder.name(or(group.pre)),
+            post: encoder.name(or(group.post)),
+            holds: format!("some {}", group.text),
+            fails: format!("no {}", group.text),
+        });
+    }
     if rows.is_empty() || rows.len() > ROWS {
         return None;
     }
@@ -231,32 +252,44 @@ pub fn strengthen(model: &idealis_model::Model, work: u32) -> Option<Shown> {
             Solved::Budget | Solved::Rejected(_) => None,
         }
     };
-    let mut chunk = clauses.len().div_ceil(2).max(1);
+    // Two-row clauses are reduced first with the single memberships kept,
+    // then the single memberships: what is left prefers single ones, which
+    // read as plainer facts. Reducing both at once dropped the single ones
+    // with the second half and kept two-row clauses that say the same.
+    let (mut pairs, mut singles): (Vec<Clause>, Vec<Clause>) =
+        clauses.into_iter().partition(|clause| clause.len() == 2);
     let mut solved = 0;
-    'reduce: loop {
-        let mut start = 0;
-        while start < clauses.len() {
-            if solved == REDUCTIONS {
-                break 'reduce;
+    let mut reduce = |removable: &mut Vec<Clause>, fixed: &[Clause]| {
+        let mut chunk = removable.len().div_ceil(2).max(1);
+        loop {
+            let mut start = 0;
+            while start < removable.len() {
+                if solved == REDUCTIONS {
+                    return;
+                }
+                solved += 1;
+                let end = (start + chunk).min(removable.len());
+                let trial: Vec<Clause> = removable[..start]
+                    .iter()
+                    .chain(&removable[end..])
+                    .cloned()
+                    .collect();
+                let all: Vec<Clause> = trial.iter().chain(fixed).cloned().collect();
+                match closed(&all) {
+                    Some(true) => *removable = trial,
+                    Some(false) => start = end,
+                    None => return,
+                }
             }
-            solved += 1;
-            let end = (start + chunk).min(clauses.len());
-            let trial: Vec<Clause> = clauses[..start]
-                .iter()
-                .chain(&clauses[end..])
-                .cloned()
-                .collect();
-            match closed(&trial) {
-                Some(true) => clauses = trial,
-                Some(false) => start = end,
-                None => break 'reduce,
+            if chunk == 1 {
+                return;
             }
+            chunk = chunk.div_ceil(2);
         }
-        if chunk == 1 {
-            break;
-        }
-        chunk = chunk.div_ceil(2);
-    }
+    };
+    reduce(&mut pairs, &singles);
+    reduce(&mut singles, &pairs);
+    let clauses: Vec<Clause> = singles.into_iter().chain(pairs).collect();
     let shown: BTreeSet<String> = invariants
         .iter()
         .zip(&kept)
@@ -275,8 +308,22 @@ pub fn strengthen(model: &idealis_model::Model, work: u32) -> Option<Shown> {
 
 /// The rows of the variable relations between atoms whose membership is a
 /// variable before and after the step.
-fn rows(model: &idealis_model::Model, pre: &encode::State, post: &encode::State) -> Vec<Row> {
+/// The rows of a relation, or of one key of it, whose disjunction says it
+/// is not empty.
+struct Group {
+    pre: Vec<String>,
+    post: Vec<String>,
+    text: String,
+}
+
+fn rows(
+    model: &idealis_model::Model,
+    pre: &encode::State,
+    post: &encode::State,
+    structured: bool,
+) -> (Vec<Row>, Vec<Group>) {
     let mut out = Vec::new();
+    let mut groups: Vec<Group> = Vec::new();
     for relation in model.vars() {
         let (Some(before), Some(after)) = (
             pre.relations.get(&relation.name),
@@ -288,12 +335,14 @@ fn rows(model: &idealis_model::Model, pre: &encode::State, post: &encode::State)
             if !guard.starts_with('|') {
                 continue;
             }
-            let atoms: Option<Vec<&str>> = tuple
+            let sorts: Vec<&str> = match &relation.shape {
+                Shape::Unary { sig, .. } => vec![sig.as_str()],
+                Shape::Binary { from, to, .. } => vec![from.as_str(), to.as_str()],
+            };
+            let atoms: Option<Vec<String>> = sorts
                 .iter()
-                .map(|elem| match elem {
-                    Elem::Atom(atom) => Some(atom.as_str()),
-                    _ => None,
-                })
+                .zip(tuple)
+                .map(|(sort, elem)| text(model, sort, elem))
                 .collect();
             let Some(atoms) = atoms else { continue };
             let Some((after_guard, _)) = after.0.iter().find(|(_, other)| other == tuple) else {
@@ -302,19 +351,85 @@ fn rows(model: &idealis_model::Model, pre: &encode::State, post: &encode::State)
             if !after_guard.starts_with('|') || after_guard == guard {
                 continue;
             }
-            out.push(Row {
-                pre: guard.clone(),
-                post: after_guard.clone(),
-                member: if atoms.len() == 1 {
+            let name = &relation.name;
+            let text = match atoms.as_slice() {
+                [_] => name.clone(),
+                [key, ..] => format!("{key}.{name}"),
+                [] => unreachable!("a row has a value"),
+            };
+            match groups.iter_mut().find(|group| group.text == text) {
+                Some(group) => {
+                    group.pre.push(guard.clone());
+                    group.post.push(after_guard.clone());
+                }
+                None => groups.push(Group {
+                    pre: vec![guard.clone()],
+                    post: vec![after_guard.clone()],
+                    text,
+                }),
+            }
+            if !structured && tuple.iter().any(|elem| !matches!(elem, Elem::Atom(_))) {
+                continue;
+            }
+            let (holds, fails) = if sorts == [idealis_model::BOOL] {
+                // A Bool is a formula, not a set to be a member of; a comparison
+                // beside `and` or `implies` would need parentheses.
+                let (yes, no) = (name.clone(), format!("(not {name})"));
+                if atoms[0] == "true" {
+                    (yes, no)
+                } else {
+                    (no, yes)
+                }
+            } else {
+                let member = if atoms.len() == 1 {
                     atoms[0].to_owned()
                 } else {
                     format!("({})", atoms.join(" -> "))
-                },
-                relation: relation.name.clone(),
+                };
+                (
+                    format!("{member} in {name}"),
+                    format!("{member} not in {name}"),
+                )
+            };
+            out.push(Row {
+                pre: guard.clone(),
+                post: after_guard.clone(),
+                holds,
+                fails,
             });
         }
     }
-    out
+    (out, groups)
+}
+
+/// A value of `sort` in the model's syntax: an atom, or a record or a
+/// sequence of such values. Values with integers are not rows of finitely
+/// many.
+fn text(model: &idealis_model::Model, sort: &str, elem: &Elem) -> Option<String> {
+    match elem {
+        Elem::Atom(atom) => Some(atom.clone()),
+        Elem::Record(name, values) => {
+            let record = model.record(name)?;
+            let fields: Option<Vec<String>> = record
+                .fields
+                .iter()
+                .zip(values)
+                .map(|((field, field_sort), value)| {
+                    Some(format!("{field}: {}", text(model, field_sort, value)?))
+                })
+                .collect();
+            Some(format!("{name} {{ {} }}", fields?.join(", ")))
+        }
+        Elem::Sequence(items) => {
+            let sequence = model.sequence(sort)?;
+            let items: Option<Vec<String>> = items
+                .iter()
+                .map(|item| text(model, &sequence.element, item))
+                .collect();
+            Some(format!("{sort}[{}]", items?.join(", ")))
+        }
+        _ => None,
+    }
 }
 
 /// Every clause of one row, and of two rows with each polarity.
