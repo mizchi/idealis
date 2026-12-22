@@ -278,6 +278,7 @@ impl Expression {
         arena.reads_next |= outer;
         let value = result?;
         if !reads_next && let Some(head) = FunctionHead::of(&value, context, arena) {
+            arena.memo_epoch += 1;
             arena.function_heads.insert(definition, head);
         }
         Ok(value)

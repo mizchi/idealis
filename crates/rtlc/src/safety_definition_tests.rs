@@ -2790,6 +2790,227 @@ fn v1_enabled_subscripts_at_256_skip_the_depth_check() {
     );
 }
 
+pub(crate) mod repeated_successors {
+    use super::{binary, integer, program};
+    use crate::SafetyProgram;
+    use crate::ir::SafetyBounds;
+    use serde_json::{Value, json};
+    use std::cell::Cell;
+
+    thread_local! {
+        static SUMS: Cell<usize> = const { Cell::new(0) };
+    }
+
+    pub(crate) fn count() {
+        SUMS.set(SUMS.get() + 1);
+    }
+
+    fn bounds(max_work: u64) -> SafetyBounds {
+        SafetyBounds {
+            max_work,
+            max_depth: 8,
+            max_states: 16,
+            max_temporal_nodes: None,
+        }
+    }
+
+    fn read(slot: usize) -> Value {
+        json!({"op":"read","slot":slot,"next":false})
+    }
+
+    fn pairs(filtered: bool, tail: Value) -> Value {
+        let mut spec = program();
+        spec["variables"] = json!(["a", "b"]);
+        spec["invariants"] = json!([]);
+        spec["checkDeadlock"] = json!(true);
+        let start = |name: &str, a: i32, b: i32| {
+            json!({"name":name, "steps":[
+                {"kind":"assign","slot":0,"value":integer(a)},
+                {"kind":"assign","slot":1,"value":integer(b)}
+            ]})
+        };
+        spec["initial"] = json!([
+            start("First", 1, 0),
+            start("Second", 1, 1),
+            start("Third", 2, 1)
+        ]);
+        let mut steps = vec![];
+        if filtered {
+            let bound = json!({"op":"bound","slot":0});
+            steps.push(json!({"kind":"bind","slot":0,"domain":{"kind":"range","lower":integer(0),"upper":integer(2)}}));
+            steps.push(json!({"kind":"guard","expression":binary("lt",bound,integer(2))}));
+        }
+        steps.push(json!({"kind":"assign","slot":0,"value":binary("add",read(0),integer(0))}));
+        steps.push(json!({"kind":"assign","slot":1,"value":tail}));
+        spec["next"] = json!([{"name":"Step","steps":steps}]);
+        spec
+    }
+
+    #[test]
+    fn repeated_outputs_keep_their_multiplicity_and_reach_the_fourth_state() {
+        for (filtered, generated, work) in [(false, 7, 21), (true, 11, 49)] {
+            let input: SafetyProgram = serde_json::from_value(pairs(filtered, integer(0))).unwrap();
+            SUMS.set(0);
+            let result = input.check(bounds(64)).unwrap();
+            assert_eq!(result.status, "complete");
+            assert_eq!(
+                (result.states, result.generated, result.depth, result.work),
+                (4, generated, 1, work)
+            );
+            assert_eq!(SUMS.get(), 2);
+            SUMS.set(0);
+            assert_eq!(
+                input.check_with_coverage(bounds(64)).unwrap().result,
+                result
+            );
+            assert_eq!(SUMS.get(), if filtered { 8 } else { 4 });
+        }
+    }
+
+    #[test]
+    fn a_second_read_keeps_all_three_parent_states_distinct() {
+        let input: SafetyProgram = serde_json::from_value(pairs(false, read(1))).unwrap();
+        SUMS.set(0);
+        let result = input.check(bounds(64)).unwrap();
+        assert_eq!(result.status, "complete");
+        assert_eq!(
+            (result.states, result.generated, result.depth, result.work),
+            (3, 6, 0, 18)
+        );
+        assert_eq!(SUMS.get(), 3);
+    }
+
+    #[test]
+    fn each_work_cutoff_and_the_state_and_depth_limits_match_exhaustive_visits() {
+        for filtered in [false, true] {
+            let input: SafetyProgram = serde_json::from_value(pairs(filtered, integer(0))).unwrap();
+            for limits in (1..=50).map(bounds).chain([
+                SafetyBounds {
+                    max_states: 3,
+                    ..bounds(64)
+                },
+                SafetyBounds {
+                    max_depth: 0,
+                    ..bounds(64)
+                },
+            ]) {
+                assert_eq!(
+                    input.check(limits).unwrap(),
+                    input.check_with_coverage(limits).unwrap().result,
+                    "{filtered} {limits:?}"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn the_counterexample_uses_the_parent_that_first_reaches_the_bad_state() {
+        let mut spec = pairs(false, integer(0));
+        let property = binary(
+            "or",
+            binary("eq", read(0), integer(1)),
+            binary("eq", read(1), integer(1)),
+        );
+        spec["invariants"] = json!([{"name":"AtLeastOne","expression":property}]);
+        let input: SafetyProgram = serde_json::from_value(spec).unwrap();
+        let result = input.check(bounds(64)).unwrap();
+        assert_eq!(result.status, "invariant-violation");
+        assert_eq!((result.states, result.generated, result.depth), (4, 6, 1));
+        assert_eq!(
+            result,
+            input.check_with_coverage(bounds(64)).unwrap().result
+        );
+        let violation = result.violation.unwrap();
+        assert_eq!(violation.name, "AtLeastOne");
+        assert_eq!(violation.trace.len(), 2);
+        assert_eq!(violation.trace[0].action, None);
+        assert_eq!(violation.trace[1].action.as_deref(), Some("Step"));
+        for (row, y) in violation.trace.iter().zip([1, 0]) {
+            assert_eq!(
+                serde_json::to_value(&row.values).unwrap(),
+                json!([integer(2)["value"], integer(y)["value"]])
+            );
+        }
+    }
+
+    fn overlapping_calls() -> Value {
+        let mut spec = pairs(false, integer(0));
+        let step = |name: &str, start: i32| {
+            json!({"name":name,"steps":[
+                {"kind":"bind","slot":0,"domain":{"kind":"range","lower":integer(0),"upper":integer(0)}},
+                {"kind":"guard","expression":binary("eq",json!({"op":"bound","slot":0}),integer(0))},
+                {"kind":"bind","slot":1,"domain":{"kind":"range","lower":integer(start),"upper":integer(1)}},
+                {"kind":"call","definition":0,"arguments":[{"op":"bound","slot":1}],"captures":[]}
+            ]})
+        };
+        spec["definitions"] = json!([{
+            "id":0,"parameterCount":1,"captureCount":0,"localScope":0,"bodyKind":"action",
+            "body":[{"name":"Apply","steps":[
+                {"kind":"assign","slot":0,"value":binary("add",read(0),integer(0))},
+                {"kind":"assign","slot":1,"value":{"op":"parameter","slot":0}}
+            ]}]
+        }]);
+        spec["next"] = json!([step("One", 1), step("Both", 0)]);
+        spec
+    }
+
+    #[test]
+    fn overlapping_calls_share_only_the_same_argument_and_parent_read() {
+        let input: SafetyProgram = serde_json::from_value(overlapping_calls()).unwrap();
+        SUMS.set(0);
+        let exhaustive = input.check_with_coverage(bounds(512)).unwrap().result;
+        assert_eq!(SUMS.get(), 12);
+        SUMS.set(0);
+        let result = input.check(bounds(512)).unwrap();
+        assert_eq!(result.status, "complete");
+        assert_eq!(
+            (result.states, result.generated, result.depth),
+            (4, 15, 1),
+            "reachable pairs"
+        );
+        assert_eq!(result, exhaustive);
+        assert_eq!(SUMS.get(), 4, "distinct inputs");
+    }
+
+    #[test]
+    fn overlapping_calls_preserve_every_prefix_and_the_failing_action() {
+        let mut spec = overlapping_calls();
+        let input: SafetyProgram = serde_json::from_value(spec.clone()).unwrap();
+        let full = input.check_with_coverage(bounds(512)).unwrap().result;
+        assert_eq!(full.status, "complete");
+        assert!((1..=512).contains(&full.work));
+        for limit in 1..=full.work {
+            let expected = input.check_with_coverage(bounds(limit)).unwrap().result;
+            assert_eq!(input.check(bounds(limit)).unwrap(), expected, "{limit}");
+        }
+        let property = binary(
+            "or",
+            binary("eq", read(0), integer(1)),
+            binary("eq", read(1), integer(1)),
+        );
+        spec["invariants"] = json!([{"name":"OnePresent","expression":property}]);
+        let input: SafetyProgram = serde_json::from_value(spec).unwrap();
+        let result = input.check(bounds(512)).unwrap();
+        assert_eq!(result.status, "invariant-violation");
+        assert_eq!((result.states, result.generated, result.depth), (4, 11, 1));
+        assert_eq!(
+            result,
+            input.check_with_coverage(bounds(512)).unwrap().result
+        );
+        let violation = result.violation.unwrap();
+        assert_eq!(violation.name, "OnePresent");
+        assert_eq!(violation.trace.len(), 2);
+        assert_eq!(violation.trace[0].action, None);
+        assert_eq!(violation.trace[1].action.as_deref(), Some("Both"));
+        for (row, y) in violation.trace.iter().zip([1, 0]) {
+            assert_eq!(
+                serde_json::to_value(&row.values).unwrap(),
+                json!([integer(2)["value"], integer(y)["value"]])
+            );
+        }
+    }
+}
+
 fn definition_with(id: usize, parameters: usize, captures: usize, body: Value) -> Value {
     json!({"id":id,"parameterCount":parameters,"captureCount":captures,"bodyKind":"expression","localScope":0,"body":body})
 }

@@ -185,7 +185,7 @@ trait Reusable: Sized {
 const MEMO_NODE_LIMIT: usize = 256;
 const _: () = assert!(NODE_COUNT_SATURATION > MEMO_NODE_LIMIT);
 
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, PartialEq, Eq, Hash)]
 pub(crate) struct ClosedValue<T> {
     value: T,
     depth: u16,
@@ -1402,6 +1402,9 @@ impl Expression {
             Self::Literal { value } => Ok(*value),
             Self::Read { slot, next } => {
                 arena.reads_next |= *next || ctx.prime;
+                if !*next && !ctx.prime {
+                    arena.state_reads |= 1u64.checked_shl(*slot as u32).unwrap_or(u64::MAX);
+                }
                 ctx.read(*slot, *next)
             }
             Self::Bound { slot } => ctx
@@ -1487,6 +1490,10 @@ impl Expression {
             arena.reads_next |= outer;
             let value = result?;
             if !reads_next && arena.node_count(value) <= MEMO_NODE_LIMIT {
+                if arena.last_scalar != Some(definition) {
+                    arena.memo_epoch += 1;
+                    arena.last_scalar = Some(definition);
+                }
                 arena
                     .nullary_values
                     .insert(definition, ClosedValue::at(value, ctx));
@@ -1634,6 +1641,8 @@ impl Expression {
         else {
             return Err(CoreError::protocol("Expected an arithmetic operator"));
         };
+        #[cfg(test)]
+        crate::safety_definition_tests::repeated_successors::count();
         Ok({
             let left = left.eval(ctx, arena)?.integer()?;
             let right = right.eval(ctx, arena)?.integer()?;
@@ -1960,6 +1969,7 @@ impl Expression {
                 branches,
                 subscript,
             } => {
+                arena.state_reads = u64::MAX;
                 let current = if ctx.current.is_empty() || ctx.prime {
                     arena.reads_next = true;
                     ctx.next
@@ -3898,6 +3908,22 @@ fn step_reads(steps: &[Step], reads: &mut Vec<usize>) -> bool {
         }
     }
     true
+}
+
+pub(crate) fn can_repeat_suffix(branch: &Branch) -> bool {
+    let [Step::Bind { slot: 0, .. }, Step::Guard { .. }, suffix @ ..] = branch.steps.as_slice()
+    else {
+        return false;
+    };
+    if suffix.is_empty() {
+        return false;
+    }
+    let mut reads = vec![];
+    if !step_reads(&branch.steps[1..2], &mut reads) || !reads.contains(&0) {
+        return false;
+    }
+    reads.clear();
+    step_reads(suffix, &mut reads) && !reads.contains(&0)
 }
 
 fn plan_bind_run(branch: &Branch, position: usize) -> Option<BindRun> {
