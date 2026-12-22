@@ -228,9 +228,9 @@ fn recording_many_lets_in_one_frame_grows_the_table_logarithmically() {
 }
 
 #[test]
-fn calls_without_captures_allocate_as_before() {
+fn calls_without_captures_save_both_outer_bindings() {
     assert_eq!(
         allocations(&distinct_program(vec![])),
-        CAPTURE_LESS_ALLOCATIONS_BEFORE
+        CAPTURE_LESS_ALLOCATIONS_BEFORE - 2
     );
 }
