@@ -398,7 +398,7 @@ fn ranges_and_extremes_report_type_errors() {
         (
             "max-atoms",
             "max(Color) = Red",
-            "max needs a set of integers",
+            "the members of Color have no order",
         ),
         ("huge", "#(0..100000) > 0", "more than 65536 integers"),
         ("unary-set", "-s = s", "exactly one integer"),

@@ -38,7 +38,7 @@
 | record（値の意味論）                                    | `records`             |
 | `until`・`unless` 以外の時相の性質                      | `temporal`            |
 | `deadlock`                                              | `deadlock`            |
-| `max`・`min`                                            | `extremum`            |
+| 整数の `max`・`min`                                     | `extremum`            |
 | 割り算と余り（`/`・`%`）                                | `division`            |
 | 範囲の`entity`（`entity X = lo..hi`）                   | `range-sorts`         |
 | `fold`                                                  | `fold`                |

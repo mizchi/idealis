@@ -319,7 +319,7 @@ leads_to Served with { weak toggle weak serve } { waiting } { not waiting }
 
 `fold(item: offers, left = gold | pay(left, item))` は、列 `offers` を先頭から順に見て、`left` を本体の値で置き換えていき、最後の値を返す。`left` は `gold` から始まり、列が空なら `gold` のまま。1回の操作で複数の要素を順番に処理し、前の要素の結果を次の要素が読むときに使う。
 
-- 順に見られるのは、列、範囲 `lo..hi`、範囲の sort（`entity Slot = 1..8`）。集合と enum には順序がないので型エラー。順序によらない合計は `sum(x: S | e)` で書く。
+- 順に見られるのは、列、範囲 `lo..hi`、範囲の sort（`entity Slot = 1..8`）。集合と enum（`ordered enum` も）は型エラー。順序によらない合計は `sum(x: S | e)` で書く。
 - 累積値は値1つ（整数、個体、`Bool`、レコード、列）で、集合は持てない。複数の値を運ぶときはレコードにする: `fold(item: offers, p = Purse { gold: gold, bought: 0 } | if { p.gold >= item.price } then Purse { gold: p.gold - item.price, bought: p.bought + 1 } else p)`。
 - 整数の累積値の型は `Int`。`derive pay(left: Int, …)` のように受ける側を `Int` で宣言する。
 - 途中の値は `scope Int` の外に出てもよい。保存する最後の値だけを判定する。
@@ -336,6 +336,8 @@ leads_to Served with { weak toggle weak serve } { waiting } { not waiting }
 `a / b` は商、`a % b` は余り。`copies / 3` は3枚ごとの組の数、`copies % 3` は残りの枚数、`round % 2 = 0` は偶数の判定。負の数は切り下げで、`-7 / 3` は `-3`、`-7 % 3` は `2`（TLA+ の `\div` と `%` と同じ）。Rust・Go・TypeScript・MoonBit の割り算は0に向かって丸めるので、負になりうる値を割る実装と比べるときは注意する（Rust なら `div_euclid`）。除数は正の整数リテラルか `const` だけで、`var`・`rel`・式は型エラー。`const` の値が0以下の構成もエラーになる。SAT は対応外と答える。[例](../../fixtures/division/growth.ideal)
 
 `max(s)` と `min(s)` は整数の集合 `s` の最大値と最小値を返し、`s` が空なら空集合を返す。算術や `one` の変数への代入で整数1つとして使うには、`s` が空でないことを型検査器が分かる位置に書く。`if { no s } then 0 else max(s)`、`if { some s } then max(s) + 1 else 0`、ガードに `some s` を置いた更新の `top = max(s)` がそれに当たる。和集合はどちらかの辺が整数1つか空でないと分かれば空でないので、`min({a, b})` や `max(union(s, n))` はそのまま使える。ガードのない `max(s) + 1` は `Check presence with some` の型エラー。[範囲の例](../idealis-check/tests/int_ranges.rs)
+
+`ordered enum Rank = Bronze | Silver | Gold` と宣言すると、メンバーを宣言した順（左が小さい）で比べられる。`r > rank`、`Bronze < r <= Gold`、`max(Unit.rank)`、`min(select(r: Rank | r > rank))`（次の階級）のように書く。比べる両辺は同じ enum の値1つで、`max`・`min` は整数の集合と同じく、空の集合には空集合を返す。`ordered` のない enum を比べると、宣言の直し方を示す型エラー。順序に数は付かないので `rank + 1` や整数との比較は書けない。[昇格の例](../../fixtures/ordered-enum/promotion.ideal)
 
 `choose(b: best)` は集合 `best` の要素を1つ返し、`choose(b: Bidder | b.bids > 0)` は条件を満たす要素を1つ返す。TLA+ の `CHOOSE` にあたり、同じ集合からは常に同じ要素を選ぶ。どの検査器も entity の宣言順（名前付きの個体が先）、enum のメンバーの順（`Bool` は `false` が先）、和の sort の子の順で最初の atom を、整数なら最小の数を選ぶ。ただし TLA+ は選ぶ要素を決めないので、性質はどの要素が選ばれるかに依存させない。結果は値1つで、`winner = choose(b: best)` や `choose(n: free) + 1` と書ける。空集合から選ぶと TLC と同じ評価エラーになり、エラーより前に生成した状態の反例と到達だけが判定として残る。ほかの性質の判定は `error` になる。rprob と SAT は、ガードの `some best` などで空でないと分かる集合だけに答え、それ以外は対応外と答える。[同点の勝者を選ぶ例](../../fixtures/choose/tie-break.ideal)
 

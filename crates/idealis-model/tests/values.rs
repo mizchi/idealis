@@ -830,3 +830,30 @@ fn one_refines_a_derived_row_to_an_integer_index() {
     let error = guarded("not one label.latest").unwrap_err();
     assert!(error.contains("one integer index"), "{error}");
 }
+
+/// The order of an `ordered enum` reaches TLA+ as pairs of members (#388).
+#[test]
+fn an_ordered_enum_has_its_order_in_tla() {
+    expect(
+        "ordered enum Rank = Low | Mid | High
+model Order {
+  var here: one Rank
+  var seen: set Rank
+  init { here = Low, seen = Low }
+  behavior go(next: Rank) {
+    guard { next = min(select(r: Rank | r > here)) }
+    update { here = next, seen = union(seen, next) }
+  }
+  invariant TopIsHere { max(seen) = here }
+  invariant BelowHigh { here < High }
+  reachable All { min(seen) = Low, max(seen) = High }
+}
+",
+        &[
+            ("TopIsHere", "holds", None),
+            ("BelowHigh", "violated", Some(2)),
+            ("All", "reachable", Some(2)),
+            ("Declarations", "holds", None),
+        ],
+    );
+}

@@ -58,7 +58,7 @@ declaration = description
             | port | contract ;
 
 description = "description" "=" localized ;
-enum        = "enum" hash_name "=" [ "|" ] name { "|" name } [ "|" ] ;
+enum        = [ "ordered" ] "enum" hash_name "=" [ "|" ] name { "|" name } [ "|" ] ;
 sum         = "type" hash_name "=" name { "+" name } ;
 sequence    = "sequence" hash_name "=" name "," "max" "=" integer ;
 variant     = "variant" hash_name "=" [ "|" ] case { "|" case } [ "|" ] ;
@@ -75,6 +75,8 @@ shape       = multiplicity name | name "->" multiplicity name ;
 multiplicity = "set" | "lone" | "one" | "some" ;
 derive      = "derive" hash_name [ "(" [ sep_list( name ":" ( [ "set" ] name | name "->" multiplicity name ), "," ) ] ")" ] "=" value ;
 ```
+
+`ordered enum` のメンバーは、宣言した順で `<`・`<=`・`>`・`>=` と `max(S)`・`min(S)` に使えます。`ordered` のない enum に使うと型エラーです。`ordered` は `enum` の前でだけ特別な語で、ほかの位置では名前に使えます。
 
 `init` は初期状態の条件です。`init` で一度も触れない `var` は型が許すどの値からでも始まり、`idealis-check` は警告を出します。`var`・`rel`・`const` と `port` の形は多重度を必ず書きます。`var r: A -> T` のように右の多重度を省くと誤りで、`A -> one T`・`A -> lone T`・`A -> set T` から選びます。
 

@@ -1,0 +1,42 @@
+// Units rise through the ranks, one rank at a time, and a mission takes only
+// units of its rank or above (#388). `ordered` gives the members the order
+// they are declared in; `Mood` has none, so its members are not compared.
+ordered enum Rank = Bronze | Silver | Gold
+enum Mood = Calm | Tired
+
+model Promotion {
+  enum Unit = Ann | Ben
+  var rank: Unit -> one Rank
+  var mood: Unit -> one Mood
+  var needed: one Rank
+  var sent: lone Unit
+  init { rank = Unit -> Bronze, mood = Unit -> Calm, needed = Bronze, no sent }
+
+  derive above(from: Rank) = select(r: Rank | r > from)
+  derive leaders = select(u: Unit | u.rank = max(Unit.rank))
+
+  behavior promote(unit: Unit) {
+    guard { some above(unit.rank), unit.mood = Calm }
+    update { rank[unit] = min(above(unit.rank)), mood[unit] = Tired }
+  }
+  behavior rest(unit: Unit) { update { mood[unit] = Calm } }
+  behavior raise() {
+    guard { needed < max(Unit.rank) }
+    update { needed = max(Unit.rank), sent = none }
+  }
+  behavior send(unit: Unit) {
+    guard { unit.rank >= needed }
+    update { sent = unit }
+  }
+
+  invariant SentIsAble { all u: Unit | u in sent implies u.rank >= needed }
+  invariant NeededIsHeld { some u: Unit | needed <= u.rank }
+  invariant SomeoneLeads { some leaders }
+  invariant AllBelowGold expect violated { max(Unit.rank) < Gold }
+  transition RanksRise on promote {
+    before(unit.rank) < after(unit.rank)
+    not (before(unit.rank) = Bronze and after(unit.rank) = Gold)
+  }
+  reachable GoldNeeded { needed = Gold, some sent }
+  reachable Apart { min(Unit.rank) = Bronze, max(Unit.rank) = Gold }
+}

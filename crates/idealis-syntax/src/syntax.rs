@@ -603,6 +603,10 @@ pub struct Model {
     pub entity_translations: BTreeMap<String, BTreeMap<String, String>>,
     /// `enum Name = A | B`: named atoms, one each, with no scope (0093).
     pub enums: Vec<(String, Vec<String>)>,
+    /// The enums declared `ordered enum` (#388), whose members `<` and
+    /// `max` compare in declaration order. Only the type checker reads it:
+    /// the checked model writes the order out as pairs of members.
+    pub ordered: BTreeSet<String>,
     /// `sig Month = 1..maxMonth`: sorts of integer atoms (#271).
     pub ranges: Vec<RangeSort>,
     /// `type Party = Person + Org`: a union of signatures and enums with no
@@ -1214,6 +1218,7 @@ const MAX_SCOPE: usize = 7;
 /// Tokens that start a top-level declaration; a trailing `|` before one of
 /// them (or the end) ends an `enum` or `variant` (plan 0164).
 const DECLARATION_STARTS: &[&str] = &[
+    "ordered",
     "model",
     "rule",
     "description",
@@ -2091,10 +2096,15 @@ impl Parser {
             .map_or("", String::as_str);
         self.peek().is_empty()
             || self.marker_on_line()
+            // `ordered` starts a declaration only before `enum` (#388), so a
+            // member may have the name.
+            || (self.peek() == "ordered" && next == "enum")
             || (DECLARATION_STARTS.contains(&self.peek())
+                && self.peek() != "ordered"
                 && !(next.is_empty()
                     || matches!(next, "|" | "(")
-                    || DECLARATION_STARTS.contains(&next)
+                    || (DECLARATION_STARTS.contains(&next)
+                        && (next != "ordered" || self.peek_at(2) == "enum"))
                     || self.marker_on_line_at(1)))
     }
     fn name(&mut self) -> Result<String, Error> {
@@ -2203,6 +2213,7 @@ impl Parser {
             entity_definitions: BTreeMap::new(),
             entity_translations: BTreeMap::new(),
             enums: Vec::new(),
+            ordered: BTreeSet::new(),
             ranges: Vec::new(),
             sums: Vec::new(),
             records: Vec::new(),
@@ -2292,9 +2303,14 @@ impl Parser {
                     let value = self.value(false, None)?;
                     model.derivations.push((name, value));
                 }
-                "enum" => {
-                    self.position += 1;
+                "enum" | "ordered" => {
+                    // `ordered enum` (#388) gives the members their order.
+                    let ordered = self.take("ordered");
+                    self.expect("enum")?;
                     let name = self.symbol_name()?;
+                    if ordered {
+                        model.ordered.insert(name.clone());
+                    }
                     self.expect("=")?;
                     self.take("|");
                     let mut members = vec![self.declared_name()?];
@@ -5613,6 +5629,9 @@ impl Checker<'_> {
             | Expr::Fold(..)
             | Expr::Choose(..) => true,
             Expr::Extremum(_, set) => self.known_nonempty(set, bound),
+            Expr::Binary(SetOp::Difference, ..) => self
+                .extreme_of(expression)
+                .is_some_and(|set| self.known_nonempty(set, bound)),
             Expr::At(phase, expr) => self.state_checker(*phase).singular(expr, bound),
             Expr::If(condition, yes, no) => {
                 let mut branch = self.clone();
@@ -5854,7 +5873,9 @@ impl Checker<'_> {
                     self.known_nonempty(left, bound) || self.known_nonempty(right, bound)
                 }
                 Expr::Binary(SetOp::Join, key, relation) => {
-                    self.singular(key, bound)
+                    // One key of a set with a value is enough (#388):
+                    // `max(Unit.rank)` over a whole `Unit`.
+                    self.known_nonempty(key, bound)
                         && self.key_covered(&self.rows(relation, bound), key, bound)
                 }
                 Expr::Name(name) => {
@@ -5902,6 +5923,7 @@ impl Checker<'_> {
                 self.singular(key, bound) && self.rows(relation, bound).lone
             }
             Expr::Index(..) | Expr::Extremum(..) | Expr::Choose(..) => true,
+            Expr::Binary(SetOp::Difference, ..) => self.extreme_of(expression).is_some(),
             _ => false,
         }
     }
@@ -5941,6 +5963,8 @@ impl Checker<'_> {
             self.singletons.push(expression.clone());
         }
         if let Expr::Extremum(_, set) = expression {
+            self.nonempty(set, bound);
+        } else if let Some(set) = self.extreme_of(expression) {
             self.nonempty(set, bound);
         }
         for extremum in [Extremum::Max, Extremum::Min] {
@@ -6007,13 +6031,19 @@ impl Checker<'_> {
             operator.symbol()
         )))
     }
+    /// Checks one side of an order comparison; `Some` with the enum when it
+    /// is a member of an ordered one (#388).
     fn comparison_operand(
         &self,
         expression: &mut Expr,
         bound: &Bound,
         vars: bool,
-    ) -> Result<(), Error> {
+    ) -> Result<Option<String>, Error> {
         let operand = self.expression(expression, bound, vars)?;
+        if let Some(name) = self.ordered_enum(&operand)? {
+            self.one_member(expression, bound)?;
+            return Ok(Some(name));
+        }
         if !operand.numeric(self.model) {
             if let Some((data, base)) = self.wrapped_number(&operand, &Type::Set("Int".into())) {
                 return Err(Error::kind(format!(
@@ -6022,7 +6052,189 @@ impl Checker<'_> {
             }
             return Err(Error::kind("an integer comparison needs integers"));
         }
-        self.integer(expression, bound, "an integer comparison")
+        self.integer(expression, bound, "an integer comparison")?;
+        Ok(None)
+    }
+    /// The enum of a type whose members have an order (#388): `None` for a
+    /// type that is no enum, an error for an enum without `ordered`.
+    fn ordered_enum(&self, ty: &Type) -> Result<Option<String>, Error> {
+        let Type::Set(sort) = ty else {
+            return Ok(None);
+        };
+        if self.model.ordered.contains(sort) {
+            return Ok(Some(sort.clone()));
+        }
+        if sort != BOOL && self.model.enums.iter().any(|(name, _)| name == sort) {
+            return Err(Error::kind(format!(
+                "the members of {sort} have no order: declare it as `ordered enum {sort} = …` \
+                 to compare them in declaration order"
+            )));
+        }
+        Ok(None)
+    }
+    /// The members of the enum `sort`, in declaration order.
+    fn declared_members(&self, sort: &str) -> &[String] {
+        (self.model.enums.iter())
+            .find(|(name, _)| name == sort)
+            .map_or(&[], |(_, members)| members)
+    }
+    /// An order comparison with a member that several enums declare, which
+    /// takes its enum from the other side.
+    fn shared_comparison(
+        &self,
+        operator: IntCompare,
+        left: &mut Int,
+        right: &mut Int,
+        bound: &Bound,
+        vars: bool,
+    ) -> Result<Formula, Error> {
+        let (
+            Int::Value(left) | Int::LocatedValue(left, _),
+            Int::Value(right) | Int::LocatedValue(right, _),
+        ) = (left, right)
+        else {
+            return Err(Error::kind("an integer comparison needs integers"));
+        };
+        let ty = if self.awaits_type(left, bound) {
+            let ty = self.expression(right, bound, vars)?;
+            self.expecting(left, &ty, bound, vars)?;
+            ty
+        } else {
+            let ty = self.expression(left, bound, vars)?;
+            self.expecting(right, &ty, bound, vars)?;
+            ty
+        };
+        let Some(sort) = self.ordered_enum(&ty)? else {
+            return Err(Error::kind(format!(
+                "a comparison needs integers or members of an ordered enum, got {}",
+                ty.describe()
+            )));
+        };
+        self.one_member(left, bound)?;
+        self.one_member(right, bound)?;
+        let left = std::mem::replace(left, Expr::None);
+        let right = std::mem::replace(right, Expr::None);
+        Ok(self.compare_members(&sort, operator, left, right))
+    }
+    fn one_member(&self, expression: &Expr, bound: &Bound) -> Result<(), Error> {
+        if self.singular(expression, bound) {
+            return Ok(());
+        }
+        Err(Error::kind(if self.at_most_one(expression, bound) {
+            "a comparison needs exactly one member on each side. This value may be empty. \
+             Check presence with `some` before using it"
+        } else {
+            "a comparison needs exactly one member on each side. \
+             This value may be empty or contain several members"
+        }))
+    }
+    /// `left < right` between two members of the ordered enum `sort`, as a
+    /// membership in the members on that side of `right` (#388).
+    fn compare_members(
+        &self,
+        sort: &str,
+        operator: IntCompare,
+        left: Expr,
+        right: Expr,
+    ) -> Formula {
+        let flipped = match operator {
+            IntCompare::Less => IntCompare::Greater,
+            IntCompare::LessEqual => IntCompare::GreaterEqual,
+            IntCompare::Greater => IntCompare::Less,
+            IntCompare::GreaterEqual => IntCompare::LessEqual,
+            IntCompare::Equal => return Formula::Compare(Compare::Equal, left, right),
+            IntCompare::NotEqual => return Formula::Compare(Compare::NotEqual, left, right),
+        };
+        let members = self.declared_members(sort);
+        let named = |expression: &Expr| match expression {
+            Expr::Name(name) => members.iter().position(|member| member == name),
+            _ => None,
+        };
+        // Against a written member, the members on its side are a plain set.
+        if let Some(at) = named(&right) {
+            let side = Self::members_beside(members, at, operator);
+            return Formula::Compare(Compare::In, left, side);
+        }
+        if let Some(at) = named(&left) {
+            let side = Self::members_beside(members, at, flipped);
+            return Formula::Compare(Compare::In, right, side);
+        }
+        let pairs = Self::member_order(members, operator);
+        Formula::Compare(
+            Compare::In,
+            left,
+            Expr::Binary(SetOp::Join, Box::new(right), Box::new(pairs)),
+        )
+    }
+    /// The members `m` with `m operator members[at]`.
+    fn members_beside(members: &[String], at: usize, operator: IntCompare) -> Expr {
+        let side = match operator {
+            IntCompare::Less => &members[..at],
+            IntCompare::LessEqual => &members[..=at],
+            IntCompare::Greater => &members[at + 1..],
+            IntCompare::GreaterEqual => &members[at..],
+            IntCompare::Equal | IntCompare::NotEqual => unreachable!("only an order is read"),
+        };
+        side.iter()
+            .map(|member| Expr::Name(member.clone()))
+            .reduce(|left, right| Expr::Binary(SetOp::Union, Box::new(left), Box::new(right)))
+            .unwrap_or(Expr::None)
+    }
+    /// From each member `m`, the members `n` with `n operator m`.
+    fn member_order(members: &[String], operator: IntCompare) -> Expr {
+        (0..members.len())
+            .map(|at| (at, Self::members_beside(members, at, operator)))
+            // A member with none is left out, but for an enum of one.
+            .filter(|(_, side)| members.len() == 1 || *side != Expr::None)
+            .map(|(at, side)| {
+                Expr::Binary(
+                    SetOp::Product,
+                    Box::new(Expr::Name(members[at].clone())),
+                    Box::new(side),
+                )
+            })
+            .reduce(|left, right| Expr::Binary(SetOp::Union, Box::new(left), Box::new(right)))
+            .expect("an enum has a member")
+    }
+    /// `max(S)` over an ordered enum is `S` without the members below one of
+    /// `S`, and `min(S)` without those above (#388): empty when `S` is.
+    fn extreme_member(&self, sort: &str, extremum: Extremum, set: Expr) -> Expr {
+        let operator = match extremum {
+            Extremum::Max => IntCompare::Less,
+            Extremum::Min => IntCompare::Greater,
+        };
+        let pairs = Self::member_order(self.declared_members(sort), operator);
+        let beaten = Expr::Binary(SetOp::Join, Box::new(set.clone()), Box::new(pairs));
+        Expr::Binary(SetOp::Difference, Box::new(set), Box::new(beaten))
+    }
+    /// The `S` of an expression that `extreme_member` wrote. It holds at most
+    /// one member, and one when `S` is not empty.
+    fn extreme_of<'e>(&self, expression: &'e Expr) -> Option<&'e Expr> {
+        let Expr::Binary(SetOp::Difference, set, beaten) = expression else {
+            return None;
+        };
+        let Expr::Binary(SetOp::Join, from, pairs) = beaten.as_ref() else {
+            return None;
+        };
+        let mut first = pairs.as_ref();
+        while let Expr::Binary(SetOp::Union, left, _) = first {
+            first = left;
+        }
+        let Expr::Binary(SetOp::Product, member, _) = first else {
+            return None;
+        };
+        let Expr::Name(member) = member.as_ref() else {
+            return None;
+        };
+        if set != from {
+            return None;
+        }
+        let (_, members) =
+            (self.model.enums.iter()).find(|(_, members)| members.contains(member))?;
+        [IntCompare::Less, IntCompare::Greater]
+            .into_iter()
+            .any(|operator| **pairs == Self::member_order(members, operator))
+            .then_some(set.as_ref())
     }
     fn sequence_type(
         &self,
@@ -6128,8 +6340,13 @@ impl Checker<'_> {
                 match self.expression(set, bound, vars)? {
                     ty @ Type::Set(_) if ty.numeric(self.model) => ty,
                     ty => {
+                        if let Some(sort) = self.ordered_enum(&ty)? {
+                            let set = std::mem::replace(set.as_mut(), Expr::None);
+                            *expression = self.extreme_member(&sort, *extremum, set);
+                            return Ok(ty);
+                        }
                         return Err(Error::kind(format!(
-                            "{name} needs a set of integers, got {}",
+                            "{name} needs a set of integers or of an ordered enum, got {}",
                             ty.describe()
                         )));
                     }
@@ -6798,7 +7015,17 @@ impl Checker<'_> {
                 };
                 self.same(left, right, "comparison")?;
             }
-            Formula::Ints(_, left, right) => {
+            Formula::Ints(operator, left, right) => {
+                let shared = |int: &Int| match int {
+                    Int::Value(side) | Int::LocatedValue(side, _) => {
+                        self.shared_member(side, bound).is_some()
+                    }
+                    _ => false,
+                };
+                if shared(left) || shared(right) {
+                    *formula = self.shared_comparison(*operator, left, right, bound, vars)?;
+                    return Ok(());
+                }
                 // A literal argument (#266), or a binding or parameterless
                 // derive of a literal or a count (#282), compared in place of
                 // its name reads as the literal or count written there, so the
@@ -6819,7 +7046,9 @@ impl Checker<'_> {
                 let counts = matches!(left, Int::Count(_))
                     || matches!(right, Int::Count(_))
                     || bound_counts.contains(&true);
-                for (int, count) in [&mut *left, &mut *right].into_iter().zip(bound_counts) {
+                let mut enums = [None, None];
+                let sides = [&mut *left, &mut *right].into_iter().zip(bound_counts);
+                for ((int, count), member) in sides.zip(&mut enums) {
                     match int {
                         Int::Value(expression) | Int::LocatedValue(expression, _) if count => {
                             // The binding expands, charged to its budget,
@@ -6846,17 +7075,38 @@ impl Checker<'_> {
                             }
                         }
                         Int::Value(expression) => {
-                            self.comparison_operand(expression, bound, vars)?
+                            *member = self.comparison_operand(expression, bound, vars)?;
                         }
                         Int::LocatedValue(expression, offset) => {
-                            if let Err(error) = self.comparison_operand(expression, bound, vars) {
-                                if self.operand_error.get().is_none() {
-                                    self.operand_error.set(Some(*offset));
+                            match self.comparison_operand(expression, bound, vars) {
+                                Ok(sort) => *member = sort,
+                                Err(error) => {
+                                    if self.operand_error.get().is_none() {
+                                        self.operand_error.set(Some(*offset));
+                                    }
+                                    return Err(error);
                                 }
-                                return Err(error);
                             }
                             *int = Int::Value(std::mem::replace(expression, Expr::None));
                         }
+                    }
+                }
+                match (enums, &mut *left, &mut *right) {
+                    ([None, None], ..) => {}
+                    ([Some(a), Some(b)], Int::Value(left), Int::Value(right)) if a == b => {
+                        let left = std::mem::replace(left, Expr::None);
+                        let right = std::mem::replace(right, Expr::None);
+                        *formula = self.compare_members(&a, *operator, left, right);
+                    }
+                    ([a, b], ..) => {
+                        let describe =
+                            |sort: Option<String>| sort.unwrap_or_else(|| "an integer".to_owned());
+                        return Err(Error::kind(format!(
+                            "a comparison needs two members of one ordered enum, or two integers; \
+                             got {} and {}",
+                            describe(a),
+                            describe(b)
+                        )));
                     }
                 }
             }
@@ -7256,7 +7506,7 @@ impl Checker<'_> {
 /// Declarations that may precede the `model` header (issue #248): types,
 /// which a file with several models shares between them.
 const SHARED_DECLARATIONS: &[&str] = &[
-    "enum", "type", "sequence", "variant", "record", "data", "sig", "entity",
+    "ordered", "enum", "type", "sequence", "variant", "record", "data", "sig", "entity",
 ];
 
 /// Move a `model NAME` header that follows shared declarations to the front,

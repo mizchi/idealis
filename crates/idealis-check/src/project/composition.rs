@@ -132,6 +132,7 @@ pub(super) fn is_composition(source: &str) -> bool {
             "export"
                 if depth == 0
                     && (at(index + 1) == "model"
+                        || at(index + 1) == ORDERED
                         || TYPES.contains(&at(index + 1))
                         || DECLARATIONS.contains(&at(index + 1))) =>
             {
@@ -257,6 +258,8 @@ const PROPERTIES: &[&str] = &[
     "until",
     "unless",
 ];
+/// The word before `enum` that gives its members their order (#388).
+const ORDERED: &str = "ordered";
 const TYPES: &[&str] = &[
     "enum", "variant", "data", "record", "sequence", "type", "sig", "entity",
 ];
@@ -549,11 +552,13 @@ impl Composition {
                     index = close + 1;
                 }
                 "export" => {
-                    let mut name_at = index + 2;
+                    // `export ordered enum …` (#388) exports the enum.
+                    let keyword = index + 1 + usize::from(text(index + 1) == ORDERED);
+                    let mut name_at = keyword + 1;
                     if text(name_at) == "#" {
                         name_at += 1;
                     }
-                    let keyword = text(index + 1);
+                    let keyword = text(keyword);
                     if TYPES.contains(&keyword) {
                         self.files[file].exports.insert(text(name_at).to_owned());
                     } else if matches!(keyword, "behavior" | "action") {
@@ -901,7 +906,14 @@ impl Composition {
                 // by every instance, and its name and members are not put in
                 // the instance's namespace (#276). Types are shared through
                 // `export` at the top level instead.
-                word if TYPES.contains(&word) && self.starts_line(file, start) => {
+                word if (TYPES.contains(&word) || word == ORDERED && text(index + 1) == "enum")
+                    && self.starts_line(file, start) =>
+                {
+                    let word = if word == ORDERED {
+                        "ordered enum"
+                    } else {
+                        word
+                    };
                     return Err(self.error(
                         file,
                         start,

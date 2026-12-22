@@ -8,7 +8,7 @@ use idealis_model::{
     Shape,
 };
 use serde::{Deserialize, Serialize};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 pub const VERSION: u32 = 1;
 
@@ -1553,6 +1553,8 @@ fn from_ir_checked(ir: &Ir) -> Result<idealis_model::CheckedModel, String> {
             .iter()
             .map(|n| (n.name.clone(), n.members.clone()))
             .collect(),
+        // The order is written out as pairs in the checked model (#388).
+        ordered: BTreeSet::new(),
         ranges: ir
             .ranges
             .iter()

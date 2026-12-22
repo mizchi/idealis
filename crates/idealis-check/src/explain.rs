@@ -353,6 +353,7 @@ fn is_declaration_head(head: &str) -> bool {
 
 const TOP: &[&str] = &[
     "model",
+    "ordered",
     "enum",
     "variant",
     "data",
