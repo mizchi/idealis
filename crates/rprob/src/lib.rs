@@ -39,6 +39,14 @@ impl fmt::Display for Unsupported {
 
 impl std::error::Error for Unsupported {}
 
+/// The model as the lowering reads it, with each `fold` written out as the
+/// value of its last step (#386).
+fn without_folds(
+    model: &idealis_syntax::Model,
+) -> Result<std::borrow::Cow<'_, idealis_syntax::Model>, Unsupported> {
+    idealis_semantics::without_folds(model).map_err(Unsupported::new)
+}
+
 /// Analysis of state and transition questions, with temporal questions named separately.
 pub struct SafetyAnalysis {
     pub report: Report,
@@ -50,6 +58,8 @@ pub fn analyze_safety(
     model: &idealis_syntax::Model,
     max_states: usize,
 ) -> Result<SafetyAnalysis, Unsupported> {
+    let unrolled = without_folds(model)?;
+    let model = unrolled.as_ref();
     Ok(SafetyAnalysis {
         report: compile::lower_safety(model)?.analyze(max_states),
         omitted_temporal: model
@@ -67,6 +77,8 @@ pub fn analyze_safety_within(
     max_states: usize,
     steps: usize,
 ) -> Result<SafetyAnalysis, Unsupported> {
+    let unrolled = without_folds(model)?;
+    let model = unrolled.as_ref();
     Ok(SafetyAnalysis {
         report: compile::lower_safety(model)?.analyze_within(max_states, steps),
         omitted_temporal: model
@@ -79,7 +91,7 @@ pub fn analyze_safety_within(
 
 /// Check whether the model can be lowered for finite safety exploration.
 pub fn safety_support(model: &idealis_syntax::Model) -> Result<(), Unsupported> {
-    compile::lower_safety(model).map(|_| ())
+    compile::lower_safety(without_folds(model)?.as_ref()).map(|_| ())
 }
 
 struct Action {
@@ -247,7 +259,7 @@ impl Compiled {
                 "temporal obligations are outside the finite atom fragment",
             ));
         }
-        compile::lower(model)
+        compile::lower(without_folds(model)?.as_ref())
     }
 
     /// Same work budget as the reference evaluator: count configurations,

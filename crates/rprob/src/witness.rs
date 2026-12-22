@@ -353,7 +353,7 @@ fn recover_scope_exit(model: &Model, witness: &mut Witness) -> Result<(), Unsupp
 /// Check whether the model can be prepared for finite witness search.
 /// This lowers the model without exploring its reachable states.
 pub fn witness_support(model: &Model) -> Result<(), Unsupported> {
-    compile::lower_for_witness(model, false).map(|_| ())
+    compile::lower_for_witness(crate::without_folds(model)?.as_ref(), false).map(|_| ())
 }
 
 /// Find a finite state, transition, or declaration/scope violation witness.
@@ -381,6 +381,8 @@ fn search_witness(
     budget: SearchBudget,
     force_argument_search: bool,
 ) -> Result<WitnessResult, Unsupported> {
+    let unrolled = crate::without_folds(model)?;
+    let model = unrolled.as_ref();
     let target = if question == idealis_syntax::DECLARATIONS {
         Target::Declarations
     } else if question == idealis_syntax::SCOPE {

@@ -3,7 +3,7 @@ use idealis_syntax::{Compare, Expr, Formula, Model, Quantifier, SetOp, Shape};
 use std::borrow::Cow;
 use std::collections::BTreeMap;
 
-type Fixed<'a> = BTreeMap<&'a str, Cow<'a, Expr>>;
+pub(crate) type Fixed<'a> = BTreeMap<&'a str, Cow<'a, Expr>>;
 
 /// `expression` as a closed value: as it is, or with the relations whose
 /// values are already fixed replaced by those values (issue #244), so that

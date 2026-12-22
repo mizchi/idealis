@@ -13,11 +13,12 @@ pub use idealis_semantics::reference;
 pub use idealis_syntax::{
     Action, Arith, BOOL, Binder, Case, Check, CheckKind, CheckSelection, CheckedModel, Compare,
     Config, DECLARATIONS, DataKind, Error, ErrorKind, Expectation, Expr, Extremum, Fairness,
-    FairnessKind, Formula, INT, Int, IntCompare, LocalizedText, LocatedModel, Model, Mult, NAT,
-    ParseDiagnostic, Phase, Quantifier, RangeSort, Record, Refinement, RefinementOperand, Relation,
-    SCOPE, Scope, Sequence, SetOp, Shape, TemporalCheck, TransitionCheck, Until, UpdateBranch,
-    ValueType, Variant, Vocabulary, VocabularyRole, VocabularyTerm, binders, internal_names, parse,
-    parse_diagnostic, parse_located, parse_located_checked, parse_vocabulary, text_width_warnings,
-    uninitialized_vars, valid_language_tag, valid_term_id, validate, validate_checked,
+    FairnessKind, Fold, Formula, INT, Int, IntCompare, LocalizedText, LocatedModel, Model, Mult,
+    NAT, ParseDiagnostic, Phase, Quantifier, RangeSort, Record, Refinement, RefinementOperand,
+    Relation, SCOPE, Scope, Sequence, SetOp, Shape, TemporalCheck, TransitionCheck, Until,
+    UpdateBranch, ValueType, Variant, Vocabulary, VocabularyRole, VocabularyTerm, binders,
+    internal_names, parse, parse_diagnostic, parse_located, parse_located_checked,
+    parse_vocabulary, text_width_warnings, uninitialized_vars, valid_language_tag, valid_term_id,
+    validate, validate_checked,
 };
 pub use print::quint_like;

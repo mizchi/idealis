@@ -482,6 +482,7 @@ fn children(expression: &Expr) -> Option<Vec<&Expr>> {
         | Expr::Select(..)
         | Expr::Sum(..)
         | Expr::Map(..)
+        | Expr::Fold(..)
         | Expr::Choose(..)
         | Expr::At(..)
         | Expr::Call(..)

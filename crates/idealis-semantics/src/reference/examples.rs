@@ -440,6 +440,13 @@ impl<'m> Walker<'m, '_> {
                 self.expr(domain, phase);
                 self.scoped(var, |w| w.expr(body, phase));
             }
+            Expr::Fold(fold) => {
+                self.expr(&fold.domain, phase);
+                self.expr(&fold.init, phase);
+                self.scoped(&fold.element, |w| {
+                    w.scoped(&fold.accumulator, |w| w.expr(&fold.body, phase));
+                });
+            }
             Expr::Record(_, items)
             | Expr::Sequence(_, items)
             | Expr::SetLiteral(items)

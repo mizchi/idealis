@@ -5,7 +5,7 @@ mod structured;
 mod syntax;
 
 pub use numeric::validate as validate_integer_bounds;
-pub use numeric::{integer_bounds, integer_element_bounds, parameter_element_bounds};
+pub use numeric::{fold_steps, integer_bounds, integer_element_bounds, parameter_element_bounds};
 pub use refinement::{Refinement, RefinementOperand};
 use std::fmt;
 pub use structured::{Case, Sequence, ValueDomain, ValueType, Variant};
@@ -19,9 +19,9 @@ pub use syntax::vocabulary::{
 };
 pub use syntax::{
     Action, Arith, AtomName, BOOL, Binder, Check, CheckKind, CheckSelection, Compare, Config,
-    DataKind, Expectation, Expr, Extremum, Fairness, FairnessKind, Formula, INT, Int, IntCompare,
-    Model, Mult, NAT, Phase, Quantifier, RangeSort, Record, Relation, Scope, SetOp, Shape,
-    TemporalCheck, TransitionCheck, Until,
+    DataKind, Expectation, Expr, Extremum, Fairness, FairnessKind, Fold, Formula, INT, Int,
+    IntCompare, MAX_FOLD_STEPS, Model, Mult, NAT, Phase, Quantifier, RangeSort, Record, Relation,
+    Scope, SetOp, Shape, TemporalCheck, TransitionCheck, Until,
 };
 pub use syntax::{
     atoms as atom_count, text_width_warnings, transition_predicate, uninitialized_vars,

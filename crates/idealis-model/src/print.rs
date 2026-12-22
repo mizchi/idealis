@@ -180,6 +180,7 @@ impl QuintLike<'_> {
             | Expr::ReachableFrom(..)
             | Expr::Select(..)
             | Expr::Sum(..)
+            | Expr::Fold(..)
             | Expr::Keys(..)
             | Expr::Length(_)
             | Expr::Elements(_)
@@ -224,6 +225,27 @@ impl QuintLike<'_> {
                 let body = self.expression(body);
                 self.atoms.remove(variable);
                 format!("{domain}.fold(0, (total, {variable}) => total + {body})")
+            }
+            Expr::Fold(fold) => {
+                let domain = match fold.ends(self.model) {
+                    Some((low, high)) => format!(
+                        "range({}, {} + 1)",
+                        self.expression(low),
+                        self.expression(high)
+                    ),
+                    None => self.expression(&fold.domain),
+                };
+                let init = self.expression(&fold.init);
+                let names = [&fold.accumulator, &fold.element];
+                self.atoms.extend(names.map(Clone::clone));
+                let body = self.expression(&fold.body);
+                for name in names {
+                    self.atoms.remove(name);
+                }
+                format!(
+                    "{domain}.foldl({init}, ({}, {}) => {body})",
+                    fold.accumulator, fold.element
+                )
             }
             Expr::Map(variable, _, domain, body) => {
                 let domain = self.set(domain);

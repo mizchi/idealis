@@ -14,9 +14,9 @@
 use crate::reference::{Data, Machine};
 use idealis_semantics::fixed_initial_values;
 use idealis_syntax::{
-    Action, Arith, AtomName, Check, CheckKind, Compare, Expr, FairnessKind, Formula, INT, Int,
-    IntCompare, Model, Mult, NAT, Phase, Quantifier, SetOp, Shape, TemporalCheck, TransitionCheck,
-    Until,
+    Action, Arith, AtomName, Check, CheckKind, Compare, Expr, FairnessKind, Fold, Formula, INT,
+    Int, IntCompare, Model, Mult, NAT, Phase, Quantifier, SetOp, Shape, TemporalCheck,
+    TransitionCheck, Until,
 };
 use idealis_syntax::{DECLARATIONS, Error, SCOPE, atom_count, validate_integer_bounds};
 use std::collections::BTreeMap;
@@ -906,6 +906,7 @@ fn alloy_unlowered_integers(model: &Model) -> Option<&'static str> {
             Expr::Sum(_, _, domain, body) | Expr::Map(_, _, domain, body) => {
                 expression(domain).or_else(|| expression(body))
             }
+            Expr::Fold(_) => Some(FOLD_UNSUPPORTED),
             Expr::Binary(_, left, right)
             | Expr::Arith(_, left, right)
             | Expr::Range(left, right)
@@ -1023,6 +1024,7 @@ const CHOOSE_MAY_BE_EMPTY: &str = "choose from a set not shown nonempty: an empt
 const SUM_UNSUPPORTED: &str = "sum(x: S | e) has no Alloy lowering";
 const DIVISION_UNSUPPORTED: &str = "integer division has no Alloy lowering";
 const MAP_UNSUPPORTED: &str = "map(k: K | e) has no Alloy lowering";
+const FOLD_UNSUPPORTED: &str = "fold(x: S, acc = init | e) has no Alloy lowering";
 
 /// An expression of exactly one integer as an Alloy integer expression
 /// (#322). Type checking admits only such operands for arithmetic and
@@ -1077,6 +1079,7 @@ fn is_pair(model: &Model, expression: &Expr, scope: &AlloyScope) -> bool {
         Expr::Binary(_, left, right) => is_pair(model, left, scope) || is_pair(model, right, scope),
         Expr::Literal(_)
         | Expr::Count(_)
+        | Expr::Fold(..)
         | Expr::Arith(..)
         | Expr::Record(..)
         | Expr::Field(..)
@@ -1252,6 +1255,7 @@ fn alloy_expression(model: &Model, expression: &Expr, scope: &AlloyScope) -> Str
         ),
         Expr::Sum(..)
         | Expr::Map(..)
+        | Expr::Fold(..)
         | Expr::Record(..)
         | Expr::Field(..)
         | Expr::Sequence(..)
@@ -1485,6 +1489,11 @@ fn tla_listed_sorts<'a>(
                 .for_each(|value| expression(model, value, sorts)),
             Expr::With(..) => unreachable!("with is removed by type checking"),
             Expr::Row(..) => unreachable!("row assignments are removed by type checking"),
+            Expr::Fold(fold) => {
+                for part in [&fold.domain, &fold.init, &fold.body] {
+                    expression(model, part, sorts);
+                }
+            }
             Expr::Binary(_, left, right)
             | Expr::Sum(_, _, left, right)
             | Expr::Map(_, _, left, right)
@@ -1792,6 +1801,13 @@ fn repeated_expressions(action: &Action) -> Vec<&Expr> {
                     self.expression(domain);
                     self.expression(body);
                 }
+                Expr::Fold(fold) => {
+                    self.binders.insert(&fold.element);
+                    self.binders.insert(&fold.accumulator);
+                    self.expression(&fold.domain);
+                    self.expression(&fold.init);
+                    self.expression(&fold.body);
+                }
                 Expr::Binary(_, left, right)
                 | Expr::Arith(_, left, right)
                 | Expr::Append(left, right)
@@ -1903,6 +1919,13 @@ fn repeated_expressions(action: &Action) -> Vec<&Expr> {
                 bound.push(variable.clone());
                 let inside = free(body, bound, out);
                 bound.pop();
+                at | inside
+            }
+            Expr::Fold(fold) => {
+                let at = free(&fold.domain, bound, out) | free(&fold.init, bound, out);
+                bound.extend([fold.element.clone(), fold.accumulator.clone()]);
+                let inside = free(&fold.body, bound, out);
+                bound.truncate(bound.len() - 2);
                 at | inside
             }
             Expr::Binary(_, left, right)
@@ -2913,6 +2936,72 @@ impl Tla<'_> {
         format!("{definitions}\n  IN rows{id}_{doublings})")
     }
 
+    /// `fold(x: S, acc = init | e)` (#386), one step per element. Each step
+    /// binds the accumulator to the one element of the step before it, so
+    /// it is evaluated once however often the body reads it. TLA+ needs the
+    /// number of steps in the text; a domain that turns out longer than the
+    /// estimate is an evaluation error rather than a shorter fold.
+    fn fold(&mut self, fold: &Fold, scope: &BTreeMap<String, String>) -> String {
+        let id = self.next();
+        let (init, _) = self.expression(&fold.init, scope);
+        let mut inner = scope.clone();
+        for name in [&fold.element, &fold.accumulator] {
+            inner.insert(name.clone(), format!("{{v_{name}}}"));
+        }
+        let (body, _) = self.expression(&fold.body, &inner);
+        let steps = idealis_syntax::fold_steps(self.model, fold)
+            .expect("the checked model bounds a fold's steps");
+        // Each step is a definition of its own, since rtlc limits how deep
+        // the text of an expression nests. Only the next step reads it.
+        let unroll = |step: &dyn Fn(usize, &str) -> String| {
+            let mut definitions = format!("LET acc{id}_0 == {init}");
+            for index in 1..=steps {
+                let accumulator = format!("a{id}_{index}");
+                definitions.push_str(&format!(
+                    "\n  acc{id}_{index} == UNION {{{} : {accumulator} \\in acc{id}_{}}}",
+                    step(index, &accumulator),
+                    index - 1
+                ));
+            }
+            format!("({definitions}\n  IN acc{id}_{steps})")
+        };
+        let bounded = |value: &str, longer: &str| {
+            format!("(IF {longer} THEN {{CHOOSE longer{id} \\in {{}} : TRUE}} ELSE {value})")
+        };
+        let value = match fold.ends(self.model) {
+            Some((Expr::Literal(low), Expr::Literal(_))) => unroll(&|index, accumulator| {
+                let element = low + index as i64 - 1;
+                format!("fold{id}_step({element}, {accumulator})")
+            }),
+            Some((low, high)) => {
+                let value = unroll(&|index, accumulator| {
+                    let element = format!("low{id} + {}", index - 1);
+                    format!(
+                        "(IF {element} <= high{id} THEN fold{id}_step({element}, {accumulator}) ELSE {{{accumulator}}})"
+                    )
+                });
+                let value = bounded(&value, &format!("high{id} - low{id} >= {steps}"));
+                let (low, _) = self.expression(low, scope);
+                let (high, _) = self.expression(high, scope);
+                format!("UNION {{UNION {{{value} : high{id} \\in {high}}} : low{id} \\in {low}}}")
+            }
+            None => {
+                let value = unroll(&|index, accumulator| {
+                    format!(
+                        "(IF {index} <= Len(seq{id}) THEN fold{id}_step(seq{id}[{index}], {accumulator}) ELSE {{{accumulator}}})"
+                    )
+                });
+                let value = bounded(&value, &format!("Len(seq{id}) > {steps}"));
+                let (domain, _) = self.expression(&fold.domain, scope);
+                format!("UNION {{{value} : seq{id} \\in {domain}}}")
+            }
+        };
+        format!(
+            "(LET fold{id}_step(v_{}, v_{}) == {body}\n  IN {value})",
+            fold.element, fold.accumulator
+        )
+    }
+
     fn expression(
         &mut self,
         expression: &Expr,
@@ -3071,6 +3160,7 @@ impl Tla<'_> {
                     Arity::Set,
                 )
             }
+            Expr::Fold(fold) => (self.fold(fold, scope), Arity::Set),
             Expr::At(phase, expr) => {
                 let after = std::mem::replace(&mut self.after, *phase == crate::Phase::After);
                 let lowered = self.expression(expr, scope);
@@ -3823,6 +3913,11 @@ fn expression_choices<'a>(value: &'a Expr, out: &mut Vec<&'a str>) {
                 expression_choices(domain, out);
             }
             formula_choices(predicate, out);
+        }
+        Expr::Fold(fold) => {
+            for part in [&fold.domain, &fold.init, &fold.body] {
+                expression_choices(part, out);
+            }
         }
         Expr::Sum(_, _, left, right)
         | Expr::Map(_, _, left, right)

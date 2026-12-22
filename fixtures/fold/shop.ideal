@@ -1,0 +1,46 @@
+// A visitor buys the offers from the front, each as long as the gold lasts
+// (#386). The order matters: a sword first leaves no gold for the potions.
+model Shop {
+  enum Name = Potion | Sword
+  entity Price = 1..3
+  data Item = { name: Name, price: Price }
+  data Purse = { gold: Int, bought: Int }
+  sequence Offers = Item, max = 3
+
+  derive priceOf(name: Name) = if { name = Potion } then 1 else 3
+  derive pay(left: Int, item: Item) = if { left >= item.price } then left - item.price else left
+
+  var offers: one Offers
+  var gold: one Nat
+  var bought: one Nat
+  init { offers = Offers[], gold = 4, bought = 0 }
+
+  behavior offer(name: Name) {
+    guard { len(offers) < 3 }
+    update { offers = append(offers, Item { name: name, price: priceOf(name) }) }
+  }
+  behavior visit() {
+    guard { len(offers) = 3 }
+    update {
+      gold = fold(item: offers, left = gold | pay(left, item))
+      bought = fold(
+        item: offers,
+        purse = Purse { gold: gold, bought: 0 }
+        | if { purse.gold >= item.price }
+          then Purse { gold: purse.gold - item.price, bought: purse.bought + 1 }
+          else purse
+      ).bought
+      offers = Offers[]
+    }
+  }
+
+  invariant BoughtWithinOffers { bought <= 3 }
+  transition PaysForWhatItBuys on visit { before(gold) - after(gold) >= after(bought) }
+  // Sword, Potion, … spends all 4; Potion, Potion, Sword leaves 2.
+  reachable SpendsAll { gold = 0 }
+  reachable LeavesTwo { gold = 2, bought = 2 }
+  reachable BuysAllThree { gold = 1, bought = 3 }
+  reachable SpendsAllOnThree expect unreachable { gold = 0, bought = 3 }
+
+  scope Int = 0..4, steps = 4
+}

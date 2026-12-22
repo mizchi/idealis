@@ -31,7 +31,7 @@ pub enum TemporalOutcome {
 }
 
 pub fn temporal_support(model: &Model, name: &str) -> Result<(), Unsupported> {
-    lower(model, name).map(|_| ())
+    lower(crate::without_folds(model)?.as_ref(), name).map(|_| ())
 }
 
 pub fn temporal_witness(
@@ -39,6 +39,8 @@ pub fn temporal_witness(
     name: &str,
     max_states: usize,
 ) -> Result<TemporalOutcome, Unsupported> {
+    let unrolled = crate::without_folds(model)?;
+    let model = unrolled.as_ref();
     let (compiled, layout) = lower(model, name)?;
     let question = compiled
         .temporal

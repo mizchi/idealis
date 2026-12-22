@@ -46,6 +46,11 @@ const REFUSALS: &[(&str, &str, &str)] = &[
     ("sat", "range-sorts", "range sorts have no Alloy lowering"),
     (
         "sat",
+        "fold",
+        "fold(x: S, acc = init | e) has no Alloy lowering",
+    ),
+    (
+        "sat",
         "select",
         "set selection requires Alloy comprehension",
     ),

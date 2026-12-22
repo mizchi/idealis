@@ -749,6 +749,35 @@ impl Universe<'_> {
                 }
                 rows
             }
+            // Each element in order gives the next accumulator (#386). Only
+            // the last one is stored, so none before it is held to the scope.
+            Expr::Fold(fold) => {
+                let elements: Vec<Atom> = match fold.ends(self.model) {
+                    Some((low, high)) => {
+                        let low = self.int(&self.expression(low, scene));
+                        let high = self.int(&self.expression(high, scene));
+                        (low..=high).map(Atom::Int).collect()
+                    }
+                    None => match self.scalar(&fold.domain, scene) {
+                        Atom::Sequence(items) => items,
+                        // A failed evaluation has a placeholder value.
+                        _ => Vec::new(),
+                    },
+                };
+                let mut bound = scene.bound.clone();
+                let mut accumulator = self.scalar(&fold.init, scene);
+                for element in elements {
+                    bound.insert(fold.element.clone(), element);
+                    bound.insert(fold.accumulator.clone(), accumulator);
+                    let inner = Scene {
+                        relations: scene.relations,
+                        after: scene.after,
+                        bound: &bound,
+                    };
+                    accumulator = self.scalar(&fold.body, &inner);
+                }
+                singleton(accumulator)
+            }
             Expr::If(condition, yes, no) => {
                 let branch = if self.formula(condition, scene) {
                     yes
@@ -1359,6 +1388,13 @@ fn expression_bindings(universe: &Universe<'_>, expression: &Expr) -> u128 {
             .saturating_add(
                 binder_size(universe, sort, Some(domain)).saturating_mul(expr(body).max(1)),
             ),
+        // The body once per element.
+        Expr::Fold(fold) => {
+            let steps = idealis_syntax::fold_steps(universe.model, fold).unwrap_or(0);
+            expr(&fold.domain)
+                .saturating_add(expr(&fold.init))
+                .saturating_add((steps as u128).saturating_mul(expr(&fold.body).max(1)))
+        }
         Expr::If(condition, then, otherwise) => formula_bindings(universe, condition)
             .saturating_add(expr(then))
             .saturating_add(expr(otherwise)),

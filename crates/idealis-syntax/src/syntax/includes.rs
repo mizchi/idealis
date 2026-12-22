@@ -705,6 +705,13 @@ impl Rename<'_> {
                 self.expr(domain)?;
                 self.expr(body)
             }
+            Expr::Fold(fold) => {
+                self.binder(&fold.element)?;
+                self.binder(&fold.accumulator)?;
+                self.expr(&mut fold.domain)?;
+                self.expr(&mut fold.init)?;
+                self.expr(&mut fold.body)
+            }
             Expr::Record(_, values) | Expr::Sequence(_, values) => {
                 values.iter_mut().try_for_each(|value| self.expr(value))
             }

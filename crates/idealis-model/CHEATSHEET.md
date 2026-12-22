@@ -317,6 +317,16 @@ leads_to Served with { weak toggle weak serve } { waiting } { not waiting }
 
 `map(w: Worker | w.assigned - t)` は、各 `w` について `w -> v`（`v` は `w.assigned - t` の各値）の行を集めた二項関係を返す。`assigned = map(w: Worker | w.assigned - t)` は全員の割り当てから `t` を外す。本体が空のキーには行がなく、定義域の外のキーにも行がない。`map(w: W1 | w.assigned)` は `W1 -> W1.assigned` と同じ。本体は値の集合でなければ型エラー。`map(w: Worker | #w.assigned)` のように整数も値にできるが、rprob は整数を値に持つ関係を扱わない。SAT（Alloy）は対応外と答える。[割り当ての例](../idealis-check/tests/map.rs)
 
+`fold(item: offers, left = gold | pay(left, item))` は、列 `offers` を先頭から順に見て、`left` を本体の値で置き換えていき、最後の値を返す。`left` は `gold` から始まり、列が空なら `gold` のまま。1回の操作で複数の要素を順番に処理し、前の要素の結果を次の要素が読むときに使う。
+
+- 順に見られるのは、列、範囲 `lo..hi`、範囲の sort（`entity Slot = 1..8`）。集合と enum には順序がないので型エラー。順序によらない合計は `sum(x: S | e)` で書く。
+- 累積値は値1つ（整数、個体、`Bool`、レコード、列）で、集合は持てない。複数の値を運ぶときはレコードにする: `fold(item: offers, p = Purse { gold: gold, bought: 0 } | if { p.gold >= item.price } then Purse { gold: p.gold - item.price, bought: p.bought + 1 } else p)`。
+- 整数の累積値の型は `Int`。`derive pay(left: Int, …)` のように受ける側を `Int` で宣言する。
+- 途中の値は `scope Int` の外に出てもよい。保存する最後の値だけを判定する。
+- 要素は最大32個。SAT（Alloy）と `inductive` は対応外と答える。本体が累積値を1段で何度も読む長い範囲では、rprob も対応外と答える。
+
+[店の例](../../fixtures/fold/shop.ideal)
+
 `{1, 2}`、`{Red, Green}`、`{Imp(1), Plain()}` は集合のリテラル。要素は1つの値か atom で、同じ sort にそろえる（集合を並べると型エラー。集合を合わせるときは `+`）。`union(1, 2)` と同じ意味で、`{}` は `none`。`config` の固定（`values = {1, 2}`）、`fact`、ガード、更新、性質のどこにも書ける。条件の先頭に書くと `{` が条件のまとまりと読まれるので、`{1, 2} = values` のように直後に比較か集合演算を置く（`-` で始まる式は `values = …` の向きに書く）。`all r: reads | r.a = r.b` のように集合の式で量化すれば、値の集合の各要素について調べられる。`all r: Snapshot | …` のように値の sort を直接束縛すると型エラー。[集合のリテラルの例](../idealis-check/tests/set_literals.rs)
 
 `lo..hi` は `lo` から `hi` までの整数の集合で、`lo > hi` なら空になる。両端は整数1つの式で、`-k..k` や `0..len(log) - 1` と書ける。`x in 0..cap`、`#(1..n)`、`0..2 = {0, 1, 2}` のように整数の集合を書く場所で使え、`all d: -k..k | …`・`select(n: 1..3 | …)`・`sum(n: 1..3 | …)` の束縛にも書ける。`sum` の束縛は集合の式なので `sum(n: Nat | …)` は書けず、範囲を明示する。`..` は `+` や `-` より弱く結合するので、`0..n + 1` は `0..(n + 1)`。範囲を含む `+` と `-` は和集合と差集合になり、`(0..1) + (3..4)` は `{0, 1, 3, 4}`。範囲は `scope Int` の外に出てもよく、参照評価器と explicit は外の整数も束縛し、状態に書けば `scope_exit` になる。rprob は `x in 0..k + k` や `d in -k..k` のように範囲を `in`・`not in` の右辺に書き、左辺が整数1つか状態の集合なら、両端との比較として扱う。左辺が `union(x + 1, s)` のような計算した集合なら範囲を作るので、次の制限を受ける。集合として使う範囲（`#`、`=`、和集合、状態への代入）と束縛に書く範囲は、構成で固定した値で両端を見積もっても `scope Int` の外に出うるなら `unsupported` と答える。1つの範囲の要素は 65,536 個まで。`-k`・`-(a + b)` は整数1つの符号を反転し、`0 - k` と同じ意味になる。[範囲の例](../idealis-check/tests/int_ranges.rs)

@@ -9,6 +9,7 @@
 - [x] 固定済みの関係を参照する固定（`init { target = base }` で `base` を固定済み）は、参照を値で置き換えた閉じた式として固定し、候補を列挙しない（#244）。[初期値](src/initial.rs) · [回帰試験](../idealis-model/tests/pinned_constants.rs)
 - [x] `sum(x: S | e)` を評価する。束縛ごとに `e` を足し、空の `S` は0。1 回の評価で調べる条件の見積もりは、量化と同じく `e` の条件数に sort の atom 数を掛ける（0166）。[回帰試験](../idealis-check/tests/sum.rs)
 - [x] `map(k: K | e)` を評価する。`K` の各キーについて `e` の各値との組を集め、`e` が空のキーには行を作らない。条件の見積もりは `sum` と同じ（#318）。[回帰試験](../idealis-check/tests/map.rs)
+- [x] `fold(x: S, acc = init | e)` を先頭の要素から順に評価する。途中の値は保存しないので、`scope Int` と `where` で判定するのは最後の値だけ。`fold` を持たない検査器のために、最後の段の式へ書き下す `without_folds` も提供する（最大 250,000 節点）（#386）。[回帰試験](../idealis-check/tests/fold.rs)
 - [x] 集合の式で束縛した `all`・`some`・`select`・`sum` は、その式の要素だけを束縛して評価する。値（record・variant）や整数の集合も扱う（#242）。[回帰試験](../idealis-check/tests/set_literals.rs)
 - [x] 範囲 `lo..hi` は `scope Int` の外も含めて両端の間の整数を並べ、`max`・`min` は集合の要素から選ぶ（空なら空集合）。リテラルを両端に持つ範囲で束縛した量化は、束縛の数の見積もりに範囲の要素数を使う（#267）。[回帰試験](../idealis-check/tests/int_ranges.rs)
 - [x] `choose` は sort の順（sig の名前付きの個体が先、enum はメンバー順）で最初の atom、整数は最小の数を選ぶ（#320）。空集合は評価エラーで、`fact`・`init`・ガード・更新なら探索を止めて `StopReason::Evaluation`、性質の式ならその性質を `Report::errors` に記録する。どちらも判定には読み替えない。[回帰試験](../idealis-check/tests/choose.rs)

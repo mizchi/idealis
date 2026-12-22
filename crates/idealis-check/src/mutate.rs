@@ -374,6 +374,11 @@ fn flip_expr(expr: &mut Expr, nth: &mut usize) -> bool {
         | Expr::RemoveAll(left, right)
         | Expr::ReachableFrom(left, right)
         | Expr::Index(left, right) => flip_expr(left, nth) || flip_expr(right, nth),
+        Expr::Fold(fold) => {
+            flip_expr(&mut fold.domain, nth)
+                || flip_expr(&mut fold.init, nth)
+                || flip_expr(&mut fold.body, nth)
+        }
         Expr::Row(_, rows) => rows
             .iter_mut()
             .any(|(key, value)| flip_expr(key, nth) || flip_expr(value, nth)),

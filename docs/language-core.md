@@ -41,6 +41,7 @@
 | `max`・`min`                                            | `extremum`            |
 | 割り算と余り（`/`・`%`）                                | `division`            |
 | 範囲の`entity`（`entity X = lo..hi`）                   | `range-sorts`         |
+| `fold`                                                  | `fold`                |
 | `select`（集合の内包）                                  | `select`              |
 | 空でないと示されていない `choose`、sort からの `choose` | `choose-may-be-empty` |
 

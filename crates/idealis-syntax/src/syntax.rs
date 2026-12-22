@@ -132,6 +132,8 @@ pub enum Expr {
     /// checker), the domain, and the body. A key whose `e` is empty gets no
     /// row, and a key outside `K` gets none either.
     Map(String, String, Box<Expr>, Box<Expr>),
+    /// `fold(x: S, acc = init | e)` (#386).
+    Fold(Box<Fold>),
     /// An integer literal, the set of one integer (plan 0103).
     Literal(i64),
     /// `e with { f: v, … }` (plan 0172): the record `e` with the named
@@ -194,6 +196,35 @@ pub enum Expr {
     /// (plan 0172): `withoutKeys(r, k1 + k2) + k1 -> e1 + k2 -> e2`.
     #[doc(hidden)]
     Row(String, Vec<(Expr, Expr)>),
+}
+
+/// `fold(x: S, acc = init | e)` (#386): the value of `acc` after the
+/// elements `x` of `S` are visited in order, each replacing `acc` with `e`.
+/// It starts as `init`, which is the result for an empty `S`.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Fold {
+    pub element: String,
+    /// The sort of the elements, filled in by the type checker.
+    pub element_sort: String,
+    pub accumulator: String,
+    /// The sort of `acc`, filled in by the type checker. An integer is an
+    /// `Int`, since a step may leave `Nat` or a range before the last one.
+    pub accumulator_sort: String,
+    /// One sequence, `lo..hi`, or the name of a range sort.
+    pub domain: Expr,
+    pub init: Expr,
+    pub body: Expr,
+}
+
+impl Fold {
+    /// The first and last integer visited, unless the domain is a sequence.
+    pub fn ends<'a>(&'a self, model: &'a Model) -> Option<(&'a Expr, &'a Expr)> {
+        match &self.domain {
+            Expr::Range(low, high) => Some((low, high)),
+            Expr::Name(name) => model.range(name).map(|range| (&range.low, &range.high)),
+            _ => None,
+        }
+    }
 }
 
 impl Expr {
@@ -650,6 +681,7 @@ impl Model {
             | Expr::Select(..)
             | Expr::Sum(..)
             | Expr::Map(..)
+            | Expr::Fold(..)
             | Expr::Choose(..)
             | Expr::At(..)
             | Expr::Call(..)
@@ -1213,6 +1245,9 @@ const DECLARATION_STARTS: &[&str] = &[
 /// a checker with a smaller universe (rprob packs every atom into 64 bits)
 /// reports the model as unsupported instead of the parser refusing it.
 pub const MAX_INT_SCOPE: i64 = 65_536;
+/// How many elements one `fold` may visit (#386). The checkers unroll it
+/// into one nested evaluation per element.
+pub const MAX_FOLD_STEPS: i64 = 32;
 
 /// Whether the token at `at`, after `eventually`, is the `always` of
 /// `eventually always Name`. `always` is not reserved: before `{`, `(`,
@@ -4550,6 +4585,38 @@ impl Parser {
             } else {
                 Expr::Map(variable, String::new(), domain, body)
             }
+        } else if self.peek() == "fold"
+            && self.peek_at(1) == "("
+            && self.peek_at(3 + usize::from(self.peek_at(2) == "#")) == ":"
+        {
+            // `fold(x: S, acc = init | e)` (#386).
+            self.position += 2;
+            let first = self.locations.binders.len();
+            let element = self.symbol_name()?;
+            self.binder(&element, None);
+            self.expect(":")?;
+            let domain = self.expression(0)?;
+            self.expect(",")?;
+            let accumulator = self.symbol_name()?;
+            self.binder(&accumulator, None);
+            self.expect("=")?;
+            let init = self.expression(0)?;
+            // Neither the domain nor the first value reads the binders.
+            self.open_scopes(first);
+            self.expect("|")?;
+            let body = self.value(true, None)?;
+            self.expect(")")?;
+            self.close_scopes(first);
+            // The type checker fills in both sorts.
+            Expr::Fold(Box::new(Fold {
+                element,
+                element_sort: String::new(),
+                accumulator,
+                accumulator_sort: String::new(),
+                domain,
+                init,
+                body,
+            }))
         } else if self.take("(") {
             let inner = self.value(true, locations.as_deref_mut())?;
             self.expect(")")?;
@@ -4998,6 +5065,9 @@ impl Checker<'_> {
                 .otherwise(condition, bound)
                 .expecting(no, expected, bound, vars)?;
             return self.same(yes, no, "conditional branches");
+        }
+        if let Expr::Fold(fold) = expression {
+            return self.fold(fold, expected, bound, vars);
         }
         if matches!(expression, Expr::Call(..)) {
             return self.call(expression, expected, bound, vars);
@@ -5469,6 +5539,7 @@ impl Checker<'_> {
             | Expr::Count(_)
             | Expr::Arith(..)
             | Expr::Sum(..)
+            | Expr::Fold(..)
             | Expr::Choose(..) => true,
             Expr::Extremum(_, set) => self.known_nonempty(set, bound),
             Expr::At(phase, expr) => self.state_checker(*phase).singular(expr, bound),
@@ -5909,6 +5980,7 @@ impl Checker<'_> {
                 *sort = carrier.clone();
                 Type::Pair(carrier, value)
             }
+            Expr::Fold(fold) => return self.fold(fold, &Type::Any, bound, vars),
             Expr::At(Phase::After, inner)
                 if self.primed
                     && matches!(inner.as_ref(), Expr::Name(var) if self.model.relation(var).is_some_and(|relation| relation.var)) =>
@@ -6585,6 +6657,76 @@ impl Checker<'_> {
     }
     /// The sort a set expression bounding a variable ranges over (#242):
     /// atoms, values or integers, but one set of a known sort.
+    /// The type of `fold(x: S, acc = init | e)` (#386).
+    fn fold(
+        &self,
+        fold: &mut Fold,
+        expected: &Type,
+        bound: &Bound,
+        vars: bool,
+    ) -> Result<Type, Error> {
+        let domain = self.expression(&mut fold.domain, bound, vars)?;
+        let sequence = match &domain {
+            Type::Set(sort) => self.model.sequence(sort),
+            _ => None,
+        };
+        fold.element_sort = match (&domain, sequence) {
+            (_, Some(sequence)) if self.singular(&fold.domain, bound) => sequence.element.clone(),
+            (_, Some(sequence)) => {
+                return Err(Error::kind(format!(
+                    "fold visits one sequence, and this value may be empty or hold several of {}",
+                    sequence.name
+                )));
+            }
+            (Type::Set(sort), None) if fold.ends(self.model).is_some() => sort.clone(),
+            _ => {
+                return Err(Error::kind(format!(
+                    "fold visits its domain in order, and this one is {}, which has no order. Use a sequence, a range lo..hi or a range sort, or add up a set with sum(x: S | e)",
+                    domain.describe()
+                )));
+            }
+        };
+        let start = self.expecting(&mut fold.init, expected, bound, vars)?;
+        let Type::Set(start) = start else {
+            return Err(Error::kind(format!(
+                "fold starts from one value, and this one is {}",
+                start.describe()
+            )));
+        };
+        if !self.singular(&fold.init, bound) {
+            return Err(Error::kind(format!(
+                "fold starts from one {start}, and this value may be empty or hold several"
+            )));
+        }
+        let carried = match expected {
+            _ if self.model.is_integer_sort(&start) => INT.to_owned(),
+            Type::Set(sort) if self.model.subsort(&start, sort) => sort.clone(),
+            _ => start,
+        };
+        let element_sort = fold.element_sort.clone();
+        let (accumulator, body) = (&mut fold.accumulator, &mut fold.body);
+        self.binding_scope(&mut fold.element, &element_sort, bound, |checker, inner| {
+            checker.binding_scope(accumulator, &carried, inner, |checker, inner| {
+                let carried = Type::Set(carried.clone());
+                let next = checker.expecting(body, &carried, inner, vars)?;
+                if checker.fits(&next, &carried) && checker.singular(body, inner) {
+                    return Ok(());
+                }
+                let detail = if checker.fits(&next, &carried) {
+                    "may be empty or hold several values".to_owned()
+                } else {
+                    format!("is {}", next.describe())
+                };
+                Err(Error::kind(format!(
+                    "each step of fold gives the next accumulator, one value of the type it starts with ({}). This value {detail}",
+                    carried.describe()
+                )))
+            })
+        })?;
+        fold.accumulator_sort.clone_from(&carried);
+        Ok(Type::Set(carried))
+    }
+
     fn check_domain_sort(&self, sort: &str) -> Result<(), Error> {
         if numeric_sort(sort) {
             self.check_numeric_sort(sort)
@@ -7990,6 +8132,16 @@ fn inspect_expression(
             }
             inspect_expression(domain, nodes, depth + 1, names)?;
             inspect_expression(body, nodes, depth + 1, names)?;
+        }
+        Expr::Fold(fold) => {
+            for sort in [&fold.element_sort, &fold.accumulator_sort] {
+                if !sort.is_empty() {
+                    names.insert(sort.clone());
+                }
+            }
+            for part in [&fold.domain, &fold.init, &fold.body] {
+                inspect_expression(part, nodes, depth + 1, names)?;
+            }
         }
         Expr::Count(inner) => inspect_expression(inner, nodes, depth + 1, names)?,
         Expr::Binary(_, l, r) | Expr::Arith(_, l, r) => {

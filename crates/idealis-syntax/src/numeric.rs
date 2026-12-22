@@ -1,6 +1,6 @@
 //! Arithmetic is exact for admitted models. The finite enumeration scope
 //! bounds inputs to operations; intermediate expressions have their own limit.
-use crate::{Arith, Error, Expr, Formula, Int, Model, SetOp};
+use crate::{Arith, Error, Expr, Fold, Formula, Int, Model, SetOp};
 use std::cell::RefCell;
 use std::ops::RangeInclusive;
 
@@ -59,6 +59,14 @@ pub fn parameter_element_bounds(
     arithmetic.element_bounds(domain).ok()
 }
 
+/// At most how many elements a fold visits, read like `integer_bounds`:
+/// an end that reads an accumulator outside the scope, or a sequence longer
+/// than its declared maximum, may visit more (#386).
+pub fn fold_steps(model: &Model, fold: &Fold) -> Option<usize> {
+    let steps = Arithmetic::new(model, i64::MIN..=i64::MAX).fold_steps(fold);
+    usize::try_from(steps.ok()?).ok()
+}
+
 pub fn validate(model: &Model, limits: RangeInclusive<i64>) -> Result<(), Error> {
     let check = Arithmetic::new(model, limits);
     if let Some((lo, hi)) = model.scope.ints {
@@ -89,6 +97,17 @@ pub(crate) fn validate_divisors(model: &Model) -> Result<(), (String, Error)> {
 
 type Range = (i128, i128);
 
+/// At most how long a stored sequence is.
+const STORED_LENGTH: i128 = crate::structured::MAX_SEQUENCE_LENGTH as i128;
+
+/// The smallest range that holds both.
+fn hull(a: Option<Range>, b: Option<Range>) -> Option<Range> {
+    match (a, b) {
+        (Some((a, b)), Some((c, d))) => Some((a.min(c), b.max(d))),
+        (one, None) | (None, one) => one,
+    }
+}
+
 /// The first const that divides without a positive value, with its value.
 type BadDivisor = RefCell<Option<(String, Option<i64>)>>;
 
@@ -100,6 +119,9 @@ struct Arithmetic<'a> {
     /// the fields and payloads of values). `None` is a variable that
     /// ranges over the scope and hides an outer one of the same name.
     bound: Vec<(String, Option<Range>)>,
+    /// The same variables, with the length of the longest sequence each may
+    /// hold. Only a fold's accumulator outgrows a stored sequence (#386).
+    lengths: Vec<(String, i128)>,
     /// Where `validate_divisors` collects its finding; the other walks run
     /// before a config pins the consts and do not look.
     divisors: Option<&'a BadDivisor>,
@@ -111,6 +133,7 @@ impl<'a> Arithmetic<'a> {
             model,
             limits,
             bound: Vec::new(),
+            lengths: Vec::new(),
             divisors: None,
         }
     }
@@ -160,10 +183,16 @@ impl<'a> Arithmetic<'a> {
         };
         let mut bound = self.bound.clone();
         bound.push((name.to_owned(), range));
+        let mut lengths = self.lengths.clone();
+        lengths.push((
+            name.to_owned(),
+            domain.map_or(STORED_LENGTH, |domain| self.longest(domain)),
+        ));
         Ok(Self {
             model: self.model,
             limits: self.limits.clone(),
             bound,
+            lengths,
             divisors: self.divisors,
         })
     }
@@ -171,10 +200,6 @@ impl<'a> Arithmetic<'a> {
     /// The range of the integers a set expression may hold, as elements or
     /// inside value elements; `None` when it holds none.
     fn element_bounds(&self, domain: &Expr) -> Result<Option<Range>, Error> {
-        let hull = |a: Option<Range>, b: Option<Range>| match (a, b) {
-            (Some((a, b)), Some((c, d))) => Some((a.min(c), b.max(d))),
-            (one, None) | (None, one) => one,
-        };
         Ok(match domain {
             Expr::None => None,
             Expr::At(_, inner)
@@ -218,11 +243,43 @@ impl<'a> Arithmetic<'a> {
                 Some(payload) => self.element_bounds(payload)?,
                 None => None,
             },
+            Expr::Fold(fold) => self.fold(fold)?.1,
             // The items of a computed sequence are not bound by the scope.
             Expr::Elements(seq) => self.element_bounds(seq)?,
             // One integer, or a stored set whose integers are in the scope.
             _ => Some(self.bounds(domain)?),
         })
+    }
+
+    /// The check of a fold's body, with `acc` in the range the steps before
+    /// the last give it, the range every step gives it, and the length of
+    /// the longest sequence any step gives it (#386).
+    fn fold(&self, fold: &Fold) -> Result<(Self, Option<Range>, i128), Error> {
+        let mut step = self.binder(&fold.element, &fold.element_sort, Some(&fold.domain))?;
+        let mut range = self.element_bounds(&fold.init)?;
+        let mut length = self.longest(&fold.init);
+        step.bound.push((fold.accumulator.clone(), range));
+        step.lengths.push((fold.accumulator.clone(), length));
+        // The last step reads what the steps before it may give.
+        for _ in 0..self.fold_steps(fold)? {
+            step.bound.last_mut().expect("the accumulator").1 = range;
+            step.lengths.last_mut().expect("the accumulator").1 = length;
+            let next = hull(range, step.element_bounds(&fold.body)?);
+            let longer = length.max(step.longest(&fold.body));
+            if next == range && longer == length {
+                break;
+            }
+            (range, length) = (next, longer);
+        }
+        Ok((step, range, length))
+    }
+
+    /// At most how many elements a fold visits.
+    fn fold_steps(&self, fold: &Fold) -> Result<i128, Error> {
+        match fold.ends(self.model) {
+            Some((low, high)) => self.range_size(low, high),
+            None => Ok(self.length_bound(&fold.domain)),
+        }
     }
 
     /// The range of a bound variable, or of a field, payload or item read
@@ -271,6 +328,7 @@ impl<'a> Arithmetic<'a> {
             | Expr::Extremum(..)
             | Expr::Choose(..)
             | Expr::Sum(..)
+            | Expr::Fold(..)
             | Expr::Length(_)
             | Expr::Record(..)
             | Expr::Variant(..)
@@ -339,6 +397,7 @@ impl<'a> Arithmetic<'a> {
             | Expr::Extremum(..)
             | Expr::Choose(..)
             | Expr::Sum(..)
+            | Expr::Fold(..)
             | Expr::Record(..)
             | Expr::Sequence(..)
             | Expr::Append(..)
@@ -414,7 +473,45 @@ impl<'a> Arithmetic<'a> {
                 self.length_bound(seq)
             }
             Expr::If(_, yes, no) => self.length_bound(yes).max(self.length_bound(no)),
-            _ => crate::structured::MAX_SEQUENCE_LENGTH as i128,
+            other => self.longest(other),
+        }
+    }
+
+    /// At most how long a sequence is that the value of `expr` is or holds.
+    fn longest(&self, expr: &Expr) -> i128 {
+        let each = |parts: &[Expr]| parts.iter().map(|part| self.longest(part)).max();
+        match self.projected(expr) {
+            Expr::Name(name) => self
+                .lengths
+                .iter()
+                .rev()
+                .find_map(|(bound, length)| (bound == name).then_some(*length))
+                .unwrap_or(STORED_LENGTH),
+            Expr::Sequence(_, items) => each(items).unwrap_or(0).max(items.len() as i128),
+            Expr::Append(seq, item) => (1 + self.longest(seq)).max(self.longest(item)),
+            // A fold that is refused is refused where it is checked.
+            Expr::Fold(fold) => self
+                .fold(fold)
+                .map_or(STORED_LENGTH, |(_, _, length)| length),
+            Expr::Record(_, fields) => each(fields).unwrap_or(0),
+            Expr::Variant(_, Some(inner))
+            | Expr::Field(inner, _)
+            | Expr::Tail(inner)
+            | Expr::Take(inner, _)
+            | Expr::RemoveAt(inner, _)
+            | Expr::RemoveAll(inner, _)
+            | Expr::Index(inner, _)
+            | Expr::Elements(inner)
+            | Expr::Choose(_, _, inner)
+            | Expr::Select(_, _, Some(inner), _) => self.longest(inner),
+            Expr::If(_, left, right)
+            | Expr::Binary(_, left, right)
+            | Expr::Map(_, _, left, right) => self.longest(left).max(self.longest(right)),
+            _ => self
+                .lengths
+                .iter()
+                .map(|(_, length)| *length)
+                .fold(STORED_LENGTH, i128::max),
         }
     }
 
@@ -470,6 +567,7 @@ impl<'a> Arithmetic<'a> {
                 };
                 ((bindings * lo).min(0), (bindings * hi).max(0))
             }
+            Expr::Fold(fold) => self.fold(fold)?.1.unwrap_or((0, 0)),
             // An element of the set, or none.
             Expr::Extremum(_, set) | Expr::Choose(_, _, set) => {
                 self.element_bounds(set)?.unwrap_or((0, 0))
@@ -531,6 +629,18 @@ impl<'a> Arithmetic<'a> {
             Expr::Map(name, sort, domain, body) => {
                 self.expression(domain)?;
                 self.binder(name, sort, Some(domain))?.expression(body)?;
+            }
+            Expr::Fold(fold) => {
+                self.expression(&fold.domain)?;
+                self.expression(&fold.init)?;
+                if self.fold_steps(fold)? > i128::from(crate::syntax::MAX_FOLD_STEPS) {
+                    return Err(Error::kind(format!(
+                        "fold may visit more than {} elements",
+                        crate::syntax::MAX_FOLD_STEPS
+                    )));
+                }
+                let (step, ..) = self.fold(fold)?;
+                step.expression(&fold.body)?;
             }
             Expr::Arith(_, left, right) => {
                 self.expression(left)?;

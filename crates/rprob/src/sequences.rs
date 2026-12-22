@@ -276,6 +276,7 @@ impl LiteralDomain<'_> {
             Expr::Call(..) => unreachable!("calls are removed by type checking"),
             Expr::With(..) => unreachable!("with is removed by type checking"),
             Expr::Row(..) => unreachable!("row assignments are removed by type checking"),
+            Expr::Fold(_) => unreachable!("folds are written out before lowering"),
             Expr::Sum(_, _, domain, body) | Expr::Map(_, _, domain, body) => {
                 self.expression(domain) && self.expression(body)
             }

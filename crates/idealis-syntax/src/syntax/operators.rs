@@ -125,6 +125,15 @@ impl Names {
                 self.expr(domain, scope);
                 self.bind(variable, scope, |names, scope| names.expr(body, scope));
             }
+            Expr::Fold(fold) => {
+                self.expr(&fold.domain, scope);
+                self.expr(&fold.init, scope);
+                self.bind(&fold.element, scope, |names, scope| {
+                    names.bind(&fold.accumulator, scope, |names, scope| {
+                        names.expr(&fold.body, scope);
+                    });
+                });
+            }
             Expr::Row(relation, rows) => {
                 if !scope.contains(relation) {
                     self.free.insert(relation.clone());

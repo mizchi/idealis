@@ -4,7 +4,8 @@
 //! never decides typing. Expressions and formulas are trees tagged by
 //! `op`; unknown tags and fields are rejected.
 use idealis_model::{
-    Arith, Compare, Expr, Extremum, Formula, Int, IntCompare, Model, Mult, Quantifier, SetOp, Shape,
+    Arith, Compare, Expr, Extremum, Fold, Formula, Int, IntCompare, Model, Mult, Quantifier, SetOp,
+    Shape,
 };
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
@@ -430,6 +431,15 @@ pub enum E {
         domain: Box<E>,
         body: Box<E>,
     },
+    /// `fold(var: domain, acc = init | body)` (#386). The checker derives
+    /// both sorts again when loading.
+    Fold {
+        var: String,
+        acc: String,
+        domain: Box<E>,
+        init: Box<E>,
+        body: Box<E>,
+    },
     Union {
         left: Box<E>,
         right: Box<E>,
@@ -732,6 +742,13 @@ fn expr(e: &Expr) -> Result<E, String> {
             domain: Box::new(expr(domain)?),
             body: Box::new(expr(body)?),
         },
+        Expr::Fold(fold) => E::Fold {
+            var: fold.element.clone(),
+            acc: fold.accumulator.clone(),
+            domain: Box::new(expr(&fold.domain)?),
+            init: Box::new(expr(&fold.init)?),
+            body: Box::new(expr(&fold.body)?),
+        },
         Expr::Binary(op, l, r) => {
             let (left, right) = pair(l, r)?;
             match op {
@@ -882,6 +899,21 @@ fn expr_back(e: &E) -> Expr {
             Box::new(expr_back(domain)),
             Box::new(expr_back(body)),
         ),
+        E::Fold {
+            var,
+            acc,
+            domain,
+            init,
+            body,
+        } => Expr::Fold(Box::new(Fold {
+            element: var.clone(),
+            element_sort: String::new(),
+            accumulator: acc.clone(),
+            accumulator_sort: String::new(),
+            domain: expr_back(domain),
+            init: expr_back(init),
+            body: expr_back(body),
+        })),
         E::Union { left, right } => {
             let (l, r) = pair(left, right);
             Expr::Binary(SetOp::Union, l, r)

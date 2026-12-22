@@ -1,0 +1,173 @@
+//! `fold(x: S, acc = init | e)` (#386): what it visits, the types of its
+//! binders and its result, and the limits the checked model promises.
+
+fn model(property: &str) -> String {
+    format!(
+        "model Shop {{
+  enum Name = Potion | Sword
+  entity Slot = 1..3
+  data Item = {{ name: Name, price: Nat }}
+  data Purse = {{ gold: Int, last: Name }}
+  sequence Offers = Item, max = 3
+  derive pay(left: Int, item: Item) = if {{ left >= item.price }} then left - item.price else left
+  var offers: one Offers
+  var stored: set Offers
+  var gold: one Nat
+  init {{ offers = Offers[], no stored, gold = 0 }}
+  invariant P {{ {property} }}
+  scope Int = 0..4
+}}\n"
+    )
+}
+
+fn error(property: &str) -> String {
+    match idealis_syntax::parse(&model(property)) {
+        Ok(_) => panic!("accepted {property}"),
+        Err(error) => error.message,
+    }
+}
+
+#[test]
+fn a_fold_visits_a_sequence_a_range_or_a_range_sort() {
+    for property in [
+        "fold(item: offers, left = gold | pay(left, item)) >= 0",
+        "fold(item: append(offers, Item { name: Sword, price: 3 }), left = 4 | left - item.price) <= 1",
+        "fold(i: 1..gold, total = 0 | total + i) >= 0",
+        "fold(s: Slot, total = 0 | total + s) = 6",
+        "fold(item: offers, last = Potion | item.name) in Name",
+        "fold(item: offers, seen = Offers[] | append(seen, item)) = offers",
+        "fold(item: offers, p = Purse { gold: gold, last: Potion } | p with { gold: pay(p.gold, item) }).gold >= 0",
+        // The body may be a condition, for an accumulator of Bool.
+        "fold(item: offers, cheap = true | cheap and item.price < 3) in {true, false}",
+        "fold(item: offers, n = 0 | if { item.name = Potion } then n + 1 else n) <= 3",
+        // A fold inside a fold.
+        "fold(i: 1..2, n = 0 | fold(item: offers, m = n | m + item.price)) >= 0",
+    ] {
+        idealis_syntax::parse(&model(property))
+            .unwrap_or_else(|error| panic!("{property}: {error}"));
+    }
+}
+
+#[test]
+fn the_sorts_of_the_element_and_the_accumulator_are_recorded() {
+    let parsed =
+        idealis_syntax::parse(&model("fold(item: offers, left = gold | left) >= 0")).unwrap();
+    let text = format!("{:?}", parsed.checks[0].formula);
+    // An integer accumulator is an Int even where it starts as a Nat: a
+    // step may be negative before the last one.
+    for part in [
+        "element_sort: \"Item\"",
+        "accumulator_sort: \"Int\"",
+        "domain: Name(\"offers\")",
+    ] {
+        assert!(text.contains(part), "{text}");
+    }
+}
+
+#[test]
+fn a_set_has_no_order_to_visit() {
+    for property in [
+        "fold(n: Name, total = 0 | total + 1) = 2",
+        "fold(n: {1, 2}, total = 0 | total + n) = 3",
+        "fold(item: elements(offers), total = 0 | total + item.price) = 0",
+    ] {
+        let message = error(property);
+        assert!(message.contains("which has no order"), "{message}");
+    }
+    let message = error("fold(item: stored, total = 0 | total) = 0");
+    assert!(message.contains("fold visits one sequence"), "{message}");
+}
+
+#[test]
+fn the_accumulator_is_one_value_of_one_type() {
+    for (property, expected) in [
+        (
+            "some fold(i: 1..2, a = none | a)",
+            "fold starts from one value, and this one is none",
+        ),
+        (
+            "some fold(i: 1..2, a = {1, 2} | a)",
+            "may be empty or hold several",
+        ),
+        (
+            "some fold(i: 1..2, a = 0 | Potion)",
+            "one value of the type it starts with (Set[Int]). This value is Set[Name]",
+        ),
+        (
+            "some fold(i: 1..2, a = 0 | {a, i})",
+            "This value may be empty or hold several values",
+        ),
+    ] {
+        let message = error(property);
+        assert!(message.contains(expected), "{property}: {message}");
+    }
+}
+
+#[test]
+fn the_binders_are_in_scope_in_the_body_only() {
+    for (property, expected) in [
+        ("fold(i: 1..2, a = i | a) = 0", "unknown name i"),
+        ("fold(i: 1..a, a = 0 | a) = 0", "unknown name a"),
+        ("fold(i: 1..2, i = 0 | i) = 0", "i shadows another name"),
+        (
+            "fold(i: 1..2, gold = 0 | i) = 0",
+            "gold shadows another name",
+        ),
+    ] {
+        let message = error(property);
+        assert!(message.contains(expected), "{property}: {message}");
+    }
+}
+
+#[test]
+fn the_steps_and_the_integers_of_a_fold_are_bounded() {
+    let wide = |property: &str| model(property);
+    idealis_syntax::parse(&wide("fold(i: 1..32, a = 0 | a + i) = 528")).unwrap();
+    let message = error("fold(i: 1..33, a = 0 | a + i) = 561");
+    assert!(
+        message.contains("fold may visit more than 32 elements"),
+        "{message}"
+    );
+    // Each step multiplies what the step before it may give.
+    idealis_syntax::parse(&wide("fold(i: 1..3, a = 1 | a * 1000000) > 0")).unwrap();
+    let message = error("fold(i: 1..4, a = 1 | a * 1000000) > 0");
+    assert!(
+        message.contains("may exceed the supported integer range"),
+        "{message}"
+    );
+}
+
+#[test]
+fn a_sequence_a_fold_makes_longer_counts_in_full() {
+    // Each inner fold gives up to twice as many items as `offers` stores,
+    // so a step that multiplies runs more often than a stored length says.
+    for longer in [
+        "fold(y: offers, s = offers | append(s, y))",
+        "fold(y: offers, r = Bag { items: offers } | Bag { items: append(r.items, y) }).items",
+    ] {
+        let source = model(&format!("fold(x: {longer}, n = 1 | n * 1000) > 0")).replace(
+            "  var offers",
+            "  data Bag = { items: Offers }\n  var offers",
+        );
+        let error = idealis_syntax::parse(&source).unwrap_err();
+        assert!(
+            error
+                .message
+                .contains("may exceed the supported integer range"),
+            "{longer}: {}",
+            error.message
+        );
+    }
+    idealis_syntax::parse(&model("fold(x: offers, n = 1 | n * 1000) > 0")).unwrap();
+}
+
+#[test]
+fn fold_is_still_a_name_where_no_binding_follows() {
+    let source = "model Paper {
+  enum Side = Front | Back
+  var fold: set Side
+  init { no fold }
+  invariant Small { #fold <= 2 }
+}\n";
+    idealis_syntax::parse(source).unwrap();
+}
