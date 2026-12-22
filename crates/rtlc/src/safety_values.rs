@@ -484,18 +484,24 @@ impl<'scope> Arena<'scope> {
         }
         self.sequence(value)
     }
+    #[inline]
     fn cell(&self, value: Scalar) -> Result<&Cell, CoreError> {
-        match value {
-            Scalar::Ref(index) if (index as usize) < self.offset => self
+        #[cfg(all(test, debug_assertions))]
+        comparison_reads::record();
+        let Scalar::Ref(index) = value else {
+            return Err(CoreError::protocol("Expected a collection or string"));
+        };
+        let index = index as usize;
+        let mut store = self;
+        while index < store.offset {
+            store = store
                 .base
-                .ok_or_else(|| CoreError::protocol("Missing base value store"))?
-                .cell(value),
-            Scalar::Ref(index) => self
-                .cells
-                .get(index as usize - self.offset)
-                .ok_or_else(|| CoreError::protocol("Invalid interned value")),
-            _ => Err(CoreError::protocol("Expected a collection or string")),
+                .ok_or_else(|| CoreError::protocol("Missing base value store"))?;
         }
+        store
+            .cells
+            .get(index - store.offset)
+            .ok_or_else(|| CoreError::protocol("Invalid interned value"))
     }
     pub(crate) fn node_count(&self, value: Scalar) -> usize {
         match value {
@@ -666,37 +672,49 @@ impl<'scope> Arena<'scope> {
         self.data.insert(value.clone(), result);
         Ok(result)
     }
-    fn rank(&self, value: Scalar) -> u8 {
+    #[inline]
+    fn ranked(&self, value: Scalar) -> (u8, Option<&Cell>) {
         match value {
-            Scalar::Bool(_) => 1,
-            Scalar::Int(_) => 2,
-            Scalar::Ref(_) => match self.cell(value) {
-                Ok(Cell::ModelValue(_)) => 0,
-                Ok(Cell::String(_)) => 3,
-                Ok(Cell::Set(_)) => 4,
-                _ => 5,
-            },
+            Scalar::Bool(_) => (1, None),
+            Scalar::Int(_) => (2, None),
+            Scalar::Ref(_) => {
+                let cell = self.cell(value).ok();
+                let rank = match cell {
+                    Some(Cell::ModelValue(_)) => 0,
+                    Some(Cell::String(_)) => 3,
+                    Some(Cell::Set(_)) => 4,
+                    _ => 5,
+                };
+                (rank, cell)
+            }
         }
+    }
+    fn rank(&self, value: Scalar) -> u8 {
+        self.ranked(value).0
     }
     pub fn total(&self, left: Scalar, right: Scalar) -> Ordering {
         #[cfg(all(test, debug_assertions))]
         comparisons::count_total();
-        let rank = self.rank(left).cmp(&self.rank(right));
+        if left == right {
+            return Ordering::Equal;
+        }
+        let (left_rank, left_cell) = self.ranked(left);
+        let (right_rank, right_cell) = self.ranked(right);
+        let rank = left_rank.cmp(&right_rank);
         if rank != Ordering::Equal {
             return rank;
         }
         match (left, right) {
             (Scalar::Bool(left), Scalar::Bool(right)) => left.cmp(&right),
             (Scalar::Int(left), Scalar::Int(right)) => left.cmp(&right),
-            _ if left == right => Ordering::Equal,
-            _ => match (self.cell(left), self.cell(right)) {
-                (Ok(Cell::String(left)), Ok(Cell::String(right))) => utf16_order(left, right),
-                (Ok(Cell::ModelValue(left)), Ok(Cell::ModelValue(right))) => left.cmp(right),
-                (Ok(Cell::Set(left)), Ok(Cell::Set(right))) => left
+            _ => match (left_cell, right_cell) {
+                (Some(Cell::String(left)), Some(Cell::String(right))) => utf16_order(left, right),
+                (Some(Cell::ModelValue(left)), Some(Cell::ModelValue(right))) => left.cmp(right),
+                (Some(Cell::Set(left)), Some(Cell::Set(right))) => left
                     .len()
                     .cmp(&right.len())
                     .then_with(|| self.compare_lists(left, right)),
-                (Ok(Cell::Function(left)), Ok(Cell::Function(right))) => {
+                (Some(Cell::Function(left)), Some(Cell::Function(right))) => {
                     let size = left.len().cmp(&right.len());
                     if size != Ordering::Equal {
                         return size;
@@ -740,16 +758,16 @@ impl<'scope> Arena<'scope> {
         Ok(false)
     }
     fn model_comparison(&self, left: Scalar, right: Scalar) -> Result<bool, CoreError> {
-        let name = |value| {
-            if matches!(value, Scalar::Ref(_)) {
-                match self.cell(value) {
-                    Ok(Cell::ModelValue(name)) => Some(name.as_str()),
-                    _ => None,
-                }
+        Self::model_pair(self.ranked(left).1, self.ranked(right).1)
+    }
+    fn model_pair(left: Option<&Cell>, right: Option<&Cell>) -> Result<bool, CoreError> {
+        fn name(cell: Option<&Cell>) -> Option<&str> {
+            if let Some(Cell::ModelValue(name)) = cell {
+                Some(name.as_str())
             } else {
                 None
             }
-        };
+        }
         let left = name(left);
         let right = name(right);
         if left.is_none() && right.is_none() {
@@ -780,20 +798,19 @@ impl<'scope> Arena<'scope> {
         if left == right {
             return Ok(());
         }
-        if (matches!(left, Scalar::Ref(_)) && matches!(self.cell(left), Ok(Cell::ModelValue(_))))
-            || (matches!(right, Scalar::Ref(_))
-                && matches!(self.cell(right), Ok(Cell::ModelValue(_))))
-        {
+        let (left_rank, left_cell) = self.ranked(left);
+        let (right_rank, right_cell) = self.ranked(right);
+        if left_rank == 0 || right_rank == 0 {
             return Ok(());
         }
-        if self.rank(left) != self.rank(right) {
+        if left_rank != right_rank {
             return Err(CoreError::protocol("Incomparable TLA values"));
         }
         if matches!(left, Scalar::Int(_) | Scalar::Bool(_)) {
             return Ok(());
         }
-        match (self.cell(left), self.cell(right)) {
-            (Ok(Cell::Set(left)), Ok(Cell::Set(right))) if left.len() == right.len() => {
+        match (left_cell, right_cell) {
+            (Some(Cell::Set(left)), Some(Cell::Set(right))) if left.len() == right.len() => {
                 for (left, right) in left.iter().copied().zip(right.iter().copied()) {
                     self.comparable(left, right)?;
                     if self.total(left, right) != Ordering::Equal {
@@ -801,7 +818,9 @@ impl<'scope> Arena<'scope> {
                     }
                 }
             }
-            (Ok(Cell::Function(left)), Ok(Cell::Function(right))) if left.len() == right.len() => {
+            (Some(Cell::Function(left)), Some(Cell::Function(right)))
+                if left.len() == right.len() =>
+            {
                 'entries: for (left, right) in left.iter().zip(right.iter()) {
                     for (left, right) in [(left.0, right.0), (left.1, right.1)] {
                         self.comparable(left, right)?;
@@ -825,22 +844,24 @@ impl<'scope> Arena<'scope> {
         ) {
             return Ok(false);
         }
-        if self.model_comparison(left, right)? {
+        let (left_rank, left_cell) = self.ranked(left);
+        let (right_rank, right_cell) = self.ranked(right);
+        if (left_rank == 0 || right_rank == 0) && Self::model_pair(left_cell, right_cell)? {
             return Ok(false);
         }
-        if self.rank(left) != self.rank(right) {
+        if left_rank != right_rank {
             return Err(CoreError::protocol("Incomparable TLA values"));
         }
         if matches!(left, Scalar::Int(_) | Scalar::Bool(_)) {
             return Ok(false);
         }
-        let width = match (self.cell(left), self.cell(right)) {
-            (Ok(Cell::Function(first)), Ok(Cell::Function(second)))
+        let width = match (left_cell, right_cell) {
+            (Some(Cell::Function(first)), Some(Cell::Function(second)))
                 if first.len() == second.len() =>
             {
                 first.len()
             }
-            (Ok(Cell::Set(first)), Ok(Cell::Set(second))) if first.len() == second.len() => {
+            (Some(Cell::Set(first)), Some(Cell::Set(second))) if first.len() == second.len() => {
                 first.len()
             }
             _ => return Ok(false),
@@ -3091,5 +3112,96 @@ mod prepared_data_tests {
             root.portable(actual).unwrap(),
             Value::String("right".into())
         );
+    }
+}
+
+#[cfg(all(test, debug_assertions))]
+mod comparison_reads {
+    use super::{Arena, Cell, Scalar};
+    use std::cmp::Ordering;
+
+    thread_local! {
+        static READS: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+    }
+
+    pub(super) fn record() {
+        READS.set(READS.get() + 1);
+    }
+
+    fn reads<T>(expected: usize, operation: impl FnOnce() -> T) -> T {
+        READS.set(0);
+        let result = operation();
+        assert_eq!(READS.get(), expected);
+        result
+    }
+
+    fn ordered_strings(arena: &mut Arena<'_>, first: Scalar, second: Scalar) {
+        assert_eq!(reads(2, || arena.total(first, second)), Ordering::Less);
+        assert_eq!(reads(2, || arena.total(second, first)), Ordering::Greater);
+        assert!(!reads(2, || arena.equal(first, second)).unwrap());
+        reads(2, || arena.comparable(first, second)).unwrap();
+        assert_eq!(reads(0, || arena.total(first, first)), Ordering::Equal);
+        assert!(reads(0, || arena.equal(first, first)).unwrap());
+        reads(0, || arena.comparable(first, first)).unwrap();
+    }
+
+    #[test]
+    fn string_order_uses_utf16_and_resolves_each_operand_once() {
+        let mut arena = Arena::new(1000);
+        let first = arena.string("\u{10000}".into()).unwrap();
+        let second = arena.string("\u{e000}".into()).unwrap();
+        ordered_strings(&mut arena, first, second);
+        let left = arena.set(vec![first]).unwrap();
+        let right = arena.set(vec![second]).unwrap();
+        assert_eq!(reads(4, || arena.total(left, right)), Ordering::Less);
+        let before = arena.work;
+        assert!(!arena.equal(left, right).unwrap());
+        assert_eq!(arena.work - before, 1);
+        arena.maximum = arena.work;
+        let error = arena.equal(left, right).unwrap_err();
+        assert_eq!(error.code, "budget");
+        assert_eq!(arena.work, arena.maximum);
+        assert!(arena.equal(left, left).unwrap());
+        assert!(!arena.equal(first, second).unwrap());
+    }
+
+    #[cfg(not(target_arch = "wasm32"))]
+    #[test]
+    fn comparisons_resolve_inherited_and_local_strings_once() {
+        use crate::safety_work::WorkBudget;
+
+        let mut base = Arena::new(1000);
+        let first = base.string("a".into()).unwrap();
+        let budget = WorkBudget::new(1000, 1);
+        let mut child = base.fork(&budget, 0);
+        let second = child.string("ab".into()).unwrap();
+        ordered_strings(&mut child, first, second);
+    }
+
+    #[test]
+    fn primitives_need_no_cell_lookups() {
+        let mut arena = Arena::new(1000);
+        let (a, b) = (Scalar::Int(1), Scalar::Int(2));
+        assert_eq!(reads(0, || arena.total(a, b)), Ordering::Less);
+        assert!(!reads(0, || arena.equal(a, b)).unwrap());
+        reads(0, || arena.comparable(a, b)).unwrap();
+    }
+
+    #[test]
+    fn equality_keeps_typed_model_value_errors() {
+        let mut arena = Arena::new(1000);
+        let a = arena.intern(Cell::ModelValue("A_one".into())).unwrap();
+        let b = arena.intern(Cell::ModelValue("B_two".into())).unwrap();
+        let c = arena.intern(Cell::ModelValue("A_two".into())).unwrap();
+        let plain = arena.intern(Cell::ModelValue("plain".into())).unwrap();
+        let string = arena.string("A_one".into()).unwrap();
+        assert!(arena.equal(a, b).is_err());
+        assert!(arena.equal(a, string).is_err());
+        assert!(arena.equal(Scalar::Bool(false), a).is_err());
+        assert!(!arena.equal(a, c).unwrap());
+        assert!(!arena.equal(plain, string).unwrap());
+        assert!(!arena.equal(a, plain).unwrap());
+        assert!(arena.comparable(a, b).is_ok());
+        assert!(arena.comparable(Scalar::Int(0), string).is_err());
     }
 }
