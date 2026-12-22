@@ -1,0 +1,32 @@
+// A square board whose size each config fixes (#385). The coordinates are a
+// range, so the cells are a fixed set: every cell has a mark (`one`), and
+// `all c: Cell` needs no coordinates.
+enum Mark = Blank | X | O
+
+model Grid {
+  const size: one Nat
+  entity Axis = 0..size - 1
+  data Cell = { x: Axis, y: Axis }
+
+  var board: Cell -> one Mark
+  var at: one Cell
+  init { board = map(c: Cell | Blank) at = Cell { x: 0, y: 0 } }
+
+  behavior put(c: Cell, m: Mark) {
+    guard { c.board = Blank m != Blank }
+    update { board[c] = m }
+  }
+  behavior right() {
+    guard { at.x < size - 1 }
+    update { at = Cell { x: at.x + 1, y: at.y } }
+  }
+
+  invariant NotFull expect violated { some c: Cell | c.board = Blank }
+  reachable Row { some m: Mark, y: Axis | (m != Blank) and (all c: Cell | (c.y = y) implies (c.board = m)) }
+  reachable Corner { at.x = size - 1 at.y = 0 }
+  invariant Cells { #Cell = size * size }
+
+  config tiny { size = 1 }
+  config two { size = 2 }
+  scope Int = 0..3
+}

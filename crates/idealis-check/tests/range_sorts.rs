@@ -392,8 +392,8 @@ fn range_sorts_report_their_errors() {
         ),
         (
             "field",
-            "model M {\n  entity S = 1..2\n  data R = { s: S }\n  var r: one R\n  scope Int = 0..3\n}\n",
-            "R: the range sort S is not a field, element or payload type",
+            "model M {\n  entity S = 1..2\n  sequence R = S, max = 2\n  var r: one R\n  scope Int = 0..3\n}\n",
+            "R: the range sort S is not an element or payload type",
         ),
         (
             "scope",

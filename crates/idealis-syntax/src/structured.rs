@@ -145,6 +145,14 @@ impl Model {
             sizes.insert(INT, (high - low + 1) as usize);
             sizes.insert(NAT, (high - low.max(0) + 1).max(0) as usize);
         }
+        // The ends of a range sort may wait for a config; each config checks
+        // the sizes again with the ends it fixes (#385).
+        for range in &self.ranges {
+            let size = self.range_bounds(&range.name).map_or(1, |(low, high)| {
+                usize::try_from(i128::from(high) - i128::from(low) + 1).unwrap_or(0)
+            });
+            sizes.insert(range.name.as_str(), size);
+        }
 
         let mut ordered = Vec::new();
         let mut nodes = BTreeMap::new();

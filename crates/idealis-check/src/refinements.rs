@@ -193,6 +193,16 @@ impl Encoding<'_> {
             }
             return Ok(Template::Integer(symbol));
         }
+        if self.model.range(sort).is_some() {
+            let (low, high) = self
+                .model
+                .range_bounds(sort)
+                .ok_or_else(|| format!("{sort}: the ends of the range are not fixed"))?;
+            let symbol = self.variable();
+            constraints.push(format!("(>= {symbol} {})", integer(low)));
+            constraints.push(format!("(<= {symbol} {})", integer(high)));
+            return Ok(Template::Integer(symbol));
+        }
         if let Some(record) = self.model.record(sort) {
             let fields = record
                 .fields

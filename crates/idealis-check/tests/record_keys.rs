@@ -291,3 +291,206 @@ fn a_third_column_is_answered_with_a_key_record() {
     );
     assert!(message.contains("data Key = { a: K, b: S }"), "{message}");
 }
+
+#[test]
+fn a_range_field_gives_every_cell_a_mark() {
+    let model = idealis_model::parse_located(&fixture("grid.ideal")).unwrap();
+    for (config, size) in [("tiny", 1), ("two", 2)] {
+        let model = model.model.configured(config).unwrap();
+        agree(&model, "NotFull", Verdict::Violated, Some(size * size));
+        agree(&model, "Row", Verdict::Reachable, Some(size));
+        agree(&model, "Corner", Verdict::Reachable, Some(size - 1));
+        agree(&model, "Cells", Verdict::Holds, None);
+        agree(&model, "Declarations", Verdict::Holds, None);
+    }
+}
+
+/// `at` steps past the ends of its range, inside and outside `scope Int`.
+#[test]
+fn an_integer_outside_a_range_field_breaks_the_declaration() {
+    let model = |holder: &str, init: &str, store: &str, scope: &str| {
+        let source = format!(
+            "model Edge {{
+  entity Axis = 0..2
+  data Cell = {{ x: Axis }}
+  data Deep = {{ cell: Cell, flag: Bool }}
+  var n: one Int
+  {holder}
+  init {{ n = 0 {init} }}
+  behavior up() {{ guard {{ n < 3 }} update {{ n = n + 1 }} }}
+  behavior go() {{ update {{ {store} }} }}
+  invariant Small {{ n < 9 }}
+  scope Int = {scope}
+}}"
+        );
+        idealis_model::parse(&source).unwrap_or_else(|error| panic!("{source}: {error:?}"))
+    };
+    let cell = "Cell { x: n + 1 }";
+    for scope in ["-1..3", "-2..7"] {
+        for (holder, init, store) in [
+            (
+                "var a: one Cell",
+                "a = Cell { x: 0 }",
+                format!("a = {cell}"),
+            ),
+            ("var a: lone Cell", "no a", format!("a = {cell}")),
+            ("var a: set Cell", "no a", format!("a = a + {cell}")),
+            (
+                "var a: one Deep",
+                "a = Deep { cell: Cell { x: 0 }, flag: false }",
+                format!("a = Deep {{ cell: {cell}, flag: true }}"),
+            ),
+            (
+                "var a: Bool -> lone Cell",
+                "no a",
+                format!("a[true] = {cell}"),
+            ),
+        ] {
+            // n = 2, then x = 3.
+            fault(
+                &model(holder, init, &store, scope),
+                Verdict::Violated,
+                3,
+                false,
+            );
+        }
+        // A key: rprob refuses a computed one and takes a stored one.
+        let holder = "var a: Cell -> lone Bool";
+        fault(
+            &model(holder, "no a", &format!("a[{cell}] = true"), scope),
+            Verdict::Violated,
+            3,
+            true,
+        );
+        fault(
+            &model(holder, "no a", "a[Cell { x: n }] = true", scope),
+            Verdict::Violated,
+            4,
+            true,
+        );
+    }
+    // One step past the scope and the range at once.
+    fault(
+        &model(
+            "var a: one Cell",
+            "a = Cell { x: 0 }",
+            "a = Cell { x: a.x - 1 }",
+            "0..3",
+        ),
+        Verdict::Violated,
+        1,
+        false,
+    );
+}
+
+fn mixed(x: &str, n: &str, scope: &str) -> Model {
+    idealis_model::parse(&format!(
+        "model Mixed {{
+  entity Axis = 0..1
+  data P = {{ x: Axis, n: Nat }}
+  var k: one Nat
+  var a: one P
+  init {{ k = 0 a = P {{ x: 0, n: 0 }} }}
+  behavior up() {{ guard {{ k < 3 }} update {{ k = k + 1 }} }}
+  behavior go() {{ update {{ a = P {{ x: {x}, n: {n} }} }} }}
+  invariant I {{ k < 9 }}
+  scope Int = {scope}
+}}"
+    ))
+    .unwrap()
+}
+
+/// The scope decides first: a `Nat` beside the range leaves it.
+#[test]
+fn a_record_may_mix_a_range_and_a_scope_integer() {
+    for (x, n, scope, verdict, depth) in [
+        ("k + 1", "0", "0..3", Verdict::Violated, 2),
+        ("0", "k + 1", "0..3", Verdict::Unknown, 4),
+        ("a.x", "k - 1", "0..3", Verdict::Unknown, 1),
+        ("k + 4", "k + 4", "0..3", Verdict::Unknown, 1),
+        // A negative Nat leaves the scope even where `scope Int` holds it.
+        ("k + 2", "0 - 1", "-1..3", Verdict::Unknown, 1),
+    ] {
+        fault(&mixed(x, n, scope), verdict, depth, false);
+    }
+}
+
+/// A value beside a range key leaves the scope, not the range.
+#[test]
+fn a_value_beside_a_range_key_leaves_the_scope() {
+    let model = idealis_model::parse(
+        "model Table {
+  entity Month = 0..1
+  var n: one Nat
+  var paid: Month -> lone Nat
+  init { n = 0 no paid }
+  behavior pay(m: Month) { update { paid[m] = n + 1 } }
+  behavior up() { guard { n < 3 } update { n = n + 1 } }
+  invariant I { n < 9 }
+  scope Int = 0..3
+}",
+    )
+    .unwrap();
+    fault(&model, Verdict::Unknown, 4, false);
+}
+
+/// A range may lie outside `scope Int`; rprob refuses it.
+#[test]
+fn a_range_field_may_leave_the_scope() {
+    let model = idealis_model::parse(
+        "model Far {
+  entity Axis = 5..7
+  data Cell = { x: Axis }
+  var a: one Cell
+  init { a = Cell { x: 5 } }
+  behavior go(c: Cell) { guard { c.x > a.x } update { a = c } }
+  invariant Below { a.x < 7 }
+  scope Int = 0..3
+}",
+    )
+    .unwrap();
+    for checker in ["reference", "explicit"] {
+        assert_eq!(
+            answer(&model, "Below", checker),
+            (Verdict::Violated, Some(1))
+        );
+        assert_eq!(
+            answer(&model, "Declarations", checker),
+            (Verdict::Holds, None)
+        );
+    }
+}
+
+#[test]
+fn json_reads_and_writes_range_fields() {
+    let model = idealis_model::parse_located(&fixture("grid.ideal")).unwrap();
+    let model = model.model.configured("two").unwrap();
+    let schema: Value =
+        serde_json::from_str(&idealis_model::bindings::json_schema(&model)).unwrap();
+    let keys = schema["$defs"]["State"]["properties"]["board"]["properties"]
+        .as_object()
+        .unwrap();
+    assert_eq!(keys.len(), 4);
+    assert!(keys.contains_key(r#"{"x":0,"y":1}"#), "{keys:?}");
+    let validator = Validator::new(&model).unwrap();
+    let state = |x: i64, mark: &str| {
+        json!({"at": {"x": x, "y": 0}, "board": {
+            r#"{"x":0,"y":0}"#: "Blank", r#"{"x":0,"y":1}"#: mark,
+            r#"{"x":1,"y":0}"#: "Blank", r#"{"x":1,"y":1}"#: "Blank",
+        }})
+    };
+    let session = validator
+        .start(&json!({"size": 2}), &state(0, "Blank"))
+        .unwrap();
+    assert_eq!(
+        session.validate(&json!({"kind": "right"})).unwrap(),
+        state(1, "Blank")
+    );
+    let put = |y: i64| json!({"kind": "put", "c": {"x": 0, "y": y}, "m": "X"});
+    assert_eq!(session.validate(&put(1)).unwrap(), state(0, "X"));
+    assert!(session.validate(&put(2)).is_err());
+    let ir = idealis_check::ir::to_ir(&model).unwrap();
+    let text = serde_json::to_string(&ir).unwrap();
+    let (read, _) = idealis_check::ir::parse(&text).unwrap();
+    agree(&read, "Corner", Verdict::Reachable, Some(1));
+}

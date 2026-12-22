@@ -382,7 +382,8 @@ impl<'a> Universe<'a> {
                 let record = &self.model.records[usize::from(*index)];
                 self.satisfies_refinements(atom)
                     && record.fields.iter().zip(fields).all(|((_, sort), atom)| {
-                        (!matches!((sort.as_str(), atom), (idealis_syntax::NAT, Atom::Int(n)) if *n < 0))
+                        (self.model.range(sort).is_none() || self.contains(sort, atom))
+                            && (!matches!((sort.as_str(), atom), (idealis_syntax::NAT, Atom::Int(n)) if *n < 0))
                             && self.valid_data(atom)
                     })
             }
@@ -417,7 +418,12 @@ impl<'a> Universe<'a> {
         self.contains_value(sort, atom, true)
     }
 
+    /// Without `refined`, only the scope counts: an integer outside a range
+    /// sort breaks the declaration, as a broken `where` does (#385).
     fn contains_value(&self, sort: &str, atom: &Atom, refined: bool) -> bool {
+        if !refined && self.model.range(sort).is_some() {
+            return matches!(atom, Atom::Int(_));
+        }
         if let Some(values) = self.sorts.get(sort) {
             return values.contains(atom);
         }

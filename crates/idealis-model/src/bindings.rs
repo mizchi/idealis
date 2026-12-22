@@ -201,6 +201,7 @@ fn key_values(model: &Model, sort: &str) -> Vec<Data> {
     match kind(model, sort) {
         Kind::Int => (low..=high).map(Data::Int).collect(),
         Kind::Nat => (low.max(0)..=high).map(Data::Int).collect(),
+        Kind::Range(low, high) => (low..=high).map(Data::Int).collect(),
         Kind::Record(record) => record
             .fields
             .iter()

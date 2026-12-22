@@ -97,7 +97,7 @@ pub(crate) fn validate(model: &Model, record: &Record) -> Result<(), Error> {
                         sort = field_sort;
                         current = model.record(sort);
                     }
-                    if !matches!(sort, INT | NAT) {
+                    if !model.is_integer_sort(sort) {
                         // A field of a `data` that wraps a number is read
                         // through `.value` (plan 0172, round 2).
                         let wraps = model.record(sort).is_some_and(|inner| {
@@ -109,7 +109,7 @@ pub(crate) fn validate(model: &Model, record: &Record) -> Result<(), Error> {
                             String::new()
                         };
                         return Err(Error::kind(format!(
-                            "{}: where field {} must be Int or Nat{hint}",
+                            "{}: where field {} must be Int, Nat or a range sort{hint}",
                             record.name,
                             path.join(".")
                         )));

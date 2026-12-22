@@ -883,11 +883,32 @@ impl Model {
     /// can store an integer outside the range (#271).
     pub fn reaches_range(&self, shape: &Shape) -> bool {
         match shape {
-            Shape::Unary { sig, .. } => self.range(sig).is_some(),
-            Shape::Binary { from, to, .. } => {
-                self.range(from).is_some() || self.range(to).is_some()
-            }
+            Shape::Unary { sig, .. } => self.holds_range(sig),
+            Shape::Binary { from, to, .. } => self.holds_range(from) || self.holds_range(to),
         }
+    }
+
+    /// Whether a sort is a range sort or a value with one inside (#385).
+    pub fn holds_range(&self, sort: &str) -> bool {
+        if self.ranges.is_empty() {
+            return false;
+        }
+        if self.range(sort).is_some() {
+            return true;
+        }
+        if let Some(record) = self.record(sort) {
+            return record.fields.iter().any(|(_, sort)| self.holds_range(sort));
+        }
+        if let Some(seq) = self.sequence(sort) {
+            return self.holds_range(&seq.element);
+        }
+        self.variant(sort).is_some_and(|variant| {
+            variant
+                .cases
+                .iter()
+                .filter_map(|case| case.payload.as_deref())
+                .any(|sort| self.holds_range(sort))
+        })
     }
 
     pub fn record(&self, name: &str) -> Option<&Record> {
@@ -8500,8 +8521,8 @@ fn check_in(
         .chain(model.sums.iter().map(|(name, _)| name.as_str()))
         .collect();
     // A range sort types like a signature whose atoms are integers (#271).
-    // Values are compared by their fields, and a record or payload of one
-    // would have to carry its range into every value domain.
+    // A record may hold one as a field (#385); an element or a payload would
+    // have to carry its range into the value domains of sequences.
     for range in &model.ranges {
         locations.enter(&range.name);
         if model.scope.ints.is_none() {
@@ -8511,10 +8532,9 @@ fn check_in(
             )));
         }
         let inside = model
-            .records
+            .sequences
             .iter()
-            .flat_map(|record| record.fields.iter().map(|(_, sort)| (&record.name, sort)))
-            .chain(model.sequences.iter().map(|seq| (&seq.name, &seq.element)))
+            .map(|seq| (&seq.name, &seq.element))
             .chain(model.variants.iter().flat_map(|variant| {
                 variant
                     .cases
@@ -8525,7 +8545,7 @@ fn check_in(
             .find(|(_, sort)| **sort == range.name);
         if let Some((value, _)) = inside {
             return Err(Error::kind(format!(
-                "{value}: the range sort {} is not a field, element or payload type; use Int or Nat with a where clause",
+                "{value}: the range sort {} is not an element or payload type; use Int or Nat, or a data type with a field of that sort",
                 range.name
             )));
         }
@@ -9122,7 +9142,7 @@ fn check_record_key(model: &Model, name: &str, from: &str, mult: Mult) -> Result
     {
         let mult = if mult == Mult::One { "one" } else { "some" };
         return Err(Error::kind(format!(
-            "{name}: {mult} needs a value for every {from}, and {field} is any integer; use lone, or set, and state which keys have a value in an invariant"
+            "{name}: {mult} needs a value for every {from}, and {field} is any integer; give the field a range sort (entity X = lo..hi), or use lone or set and state which keys have a value in an invariant"
         )));
     }
     check_enumerable(model, from)

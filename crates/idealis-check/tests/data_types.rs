@@ -172,7 +172,7 @@ fn refinement_paths_are_numeric_and_value_local_in_source_and_ir() {
         idealis_model::parse(&invalid)
             .unwrap_err()
             .message
-            .contains("must be Int or Nat")
+            .contains("must be Int, Nat or a range sort")
     );
     let mut ir = serde_json::to_value(idealis_check::ir::to_ir(&model).unwrap()).unwrap();
     ir["records"][0]["where"][0]["left"] = json!({"field": ["typo"]});

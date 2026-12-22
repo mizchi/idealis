@@ -17,7 +17,7 @@ mod witness;
 pub use temporal::{TemporalOutcome, TemporalWitness, temporal_support, temporal_witness};
 pub use witness::{witness, witness_support, witness_with_budget};
 
-use compile::{Environment, Predicate, Term};
+use compile::{Environment, Escape, Predicate, Term};
 use frontier::{BitmapLayout, Frontier};
 use idealis_semantics::reference::{Outcome, Report, SearchBudget, StopReason, Verdict};
 use std::fmt;
@@ -169,19 +169,17 @@ impl ActiveAction<'_> {
                 for (index, expr) in *assignments {
                     let domain = &domain[*index];
                     let value = if checked_storage {
-                        let Some(value) = expr.evaluate_write(env) else {
-                            if domain.range {
-                                if !TRACE {
-                                    return Step::Invalid;
-                                }
-                                // No bit holds the integer; the trace keeps
-                                // the value before the update.
+                        match expr.evaluate_write(env) {
+                            Ok(value) => value,
+                            Err(Escape::Scope) if !domain.range => return Step::ScopeExit,
+                            // No bit holds the integer; the trace keeps the
+                            // value before the update. A later assignment
+                            // may still leave the scope.
+                            Err(_) => {
                                 invalid = true;
                                 continue;
                             }
-                            return Step::ScopeExit;
-                        };
-                        value
+                        }
                     } else {
                         expr.evaluate(env)
                     };

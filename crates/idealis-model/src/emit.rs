@@ -1559,7 +1559,11 @@ fn tla_listed_sorts<'a>(
             }
         }
     }
-    let mut refined = std::collections::BTreeSet::new();
+    let mut refined: std::collections::BTreeSet<&str> = model
+        .ranges
+        .iter()
+        .map(|range| range.name.as_str())
+        .collect();
     for domain in domains {
         let ty = domain.kind;
         let own = matches!(ty, idealis_syntax::ValueType::Record(record) if !record.refinements.is_empty());
@@ -2072,36 +2076,38 @@ impl Tla<'_> {
                 format!("{value} \\in s_{sort}")
             }
         };
+        // Whether `v` is a value of a type, by a test of each part.
+        let members = |ty: ValueType<'_>, member: &dyn Fn(&str, &str) -> String| match ty {
+            ValueType::Record(record) if record.fields.is_empty() => "TRUE".to_owned(),
+            ValueType::Record(record) => record
+                .fields
+                .iter()
+                .map(|(field, sort)| member(sort, &format!("v.f_{field}")))
+                .collect::<Vec<_>>()
+                .join(" /\\ "),
+            ValueType::Sequence(seq) => format!(
+                "Len(v) =< {} /\\ (\\A i \\in 1..Len(v) : {})",
+                seq.max,
+                member(&seq.element, "v[i]")
+            ),
+            ValueType::Variant(variant) => variant
+                .cases
+                .iter()
+                .map(|case| match case.payload.as_deref() {
+                    Some(sort) => format!(
+                        "(DOMAIN v = {{\"{0}\"}} /\\ {1})",
+                        case.tag,
+                        member(sort, &format!("v[\"{}\"]", case.tag))
+                    ),
+                    None => format!("v = {}", Self::tagged_value(&case.tag, "\"\"")),
+                })
+                .collect::<Vec<_>>()
+                .join(" \\/ "),
+        };
         for value in model.value_domains().expect("checked value types") {
             let ty = value.kind;
             if !value.enumerable() {
-                let test = match ty {
-                    ValueType::Record(record) if record.fields.is_empty() => "TRUE".to_owned(),
-                    ValueType::Record(record) => record
-                        .fields
-                        .iter()
-                        .map(|(field, sort)| member(&large, sort, &format!("v.f_{field}")))
-                        .collect::<Vec<_>>()
-                        .join(" /\\ "),
-                    ValueType::Sequence(seq) => format!(
-                        "Len(v) =< {} /\\ (\\A i \\in 1..Len(v) : {})",
-                        seq.max,
-                        member(&large, &seq.element, "v[i]")
-                    ),
-                    ValueType::Variant(variant) => variant
-                        .cases
-                        .iter()
-                        .map(|case| match case.payload.as_deref() {
-                            Some(sort) => format!(
-                                "(DOMAIN v = {{\"{0}\"}} /\\ {1})",
-                                case.tag,
-                                member(&large, sort, &format!("v[\"{}\"]", case.tag))
-                            ),
-                            None => format!("v = {}", Self::tagged_value(&case.tag, "\"\"")),
-                        })
-                        .collect::<Vec<_>>()
-                        .join(" \\/ "),
-                };
+                let test = members(ty, &|sort, value| member(&large, sort, value));
                 out.push_str(&format!("m_{}(v) == {test}\n", ty.name()));
                 large.insert(ty.name());
             }
@@ -2156,7 +2162,24 @@ impl Tla<'_> {
             };
             let name = ty.name();
             out.push_str(&format!("s_{name} == {filtered}\n"));
-            if !own.is_empty() || children.iter().any(|sort| refined_sorts.contains(sort)) {
+            if model.holds_range(name) {
+                // An integer outside a field's range breaks the declaration,
+                // inside the scope or not, and no set lists those integers:
+                // `w_T` tests the scope of the other parts (#385).
+                let test = members(ty, &|sort, value| {
+                    if model.range(sort).is_some() {
+                        "TRUE".to_owned()
+                    } else if model.holds_range(sort) {
+                        format!("w_{sort}({value})")
+                    } else if refined_sorts.contains(sort) {
+                        format!("{value} \\in u_{sort}")
+                    } else {
+                        format!("{value} \\in s_{sort}")
+                    }
+                });
+                out.push_str(&format!("w_{name}(v) == {test}\n"));
+                refined_sorts.insert(name);
+            } else if !own.is_empty() || children.iter().any(|sort| refined_sorts.contains(sort)) {
                 out.push_str(&format!("u_{name} == {}\n", domain(true)));
                 refined_sorts.insert(name);
             }
@@ -2212,13 +2235,15 @@ impl Tla<'_> {
             } else if model.is_value(target) {
                 let name = &relation.name;
                 if refined_sorts.contains(target.as_str()) {
-                    let domain = match &relation.shape {
-                        Shape::Unary { .. } => format!("u_{target}"),
-                        Shape::Binary { from, .. } => {
-                            product(&format!("s_{from}"), &format!("u_{target}"), 0)
-                        }
-                    };
-                    out.push_str(&format!("U_{name} == {domain}\n"));
+                    if !model.holds_range(target) {
+                        let domain = match &relation.shape {
+                            Shape::Unary { .. } => format!("u_{target}"),
+                            Shape::Binary { from, .. } => {
+                                product(&format!("s_{from}"), &format!("u_{target}"), 0)
+                            }
+                        };
+                        out.push_str(&format!("U_{name} == {domain}\n"));
+                    }
                     out.push_str(&format!(
                         "T_{name}(V) == V \\subseteq D_{name} /\\ {shape}\n"
                     ));
@@ -2391,6 +2416,30 @@ impl Tla<'_> {
                     model.is_value(target)
                 })
                 .map(|relation| {
+                    let sides = match &relation.shape {
+                        Shape::Unary { sig, .. } => vec![(sig, "t")],
+                        Shape::Binary { from, to, .. } => vec![(from, "t[1]"), (to, "t[2]")],
+                    };
+                    if sides
+                        .iter()
+                        .any(|(sort, _)| model.is_value(sort) && model.holds_range(sort))
+                    {
+                        return sides
+                            .into_iter()
+                            .filter(|(sort, _)| model.is_value(sort))
+                            .map(|(sort, side)| {
+                                let test = if model.holds_range(sort) {
+                                    format!("w_{sort}({side})")
+                                } else if refined_sorts.contains(sort.as_str()) {
+                                    format!("{side} \\in u_{sort}")
+                                } else {
+                                    format!("{side} \\in s_{sort}")
+                                };
+                                format!("(\\A t \\in r_{} : {test})", relation.name)
+                            })
+                            .collect::<Vec<_>>()
+                            .join(" /\\ ");
+                    }
                     if let Shape::Binary { from, to, .. } = &relation.shape
                         && model.is_value(from)
                     {

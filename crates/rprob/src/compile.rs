@@ -94,6 +94,9 @@ pub(crate) enum Term {
         shift: usize,
     },
     EncodeInteger(Box<IntegerOperand>, Integers),
+    /// An integer field that may miss its sort's bits, which the mask holds,
+    /// and what missing them means (#385).
+    Within(Box<Term>, u64, Escape),
     WriteProduct(Box<RowProduct>),
     Record(Arc<values::RecordLayout>, Vec<Term>),
     Indexed(Arc<indexed::Layout>, Vec<Term>),
@@ -145,6 +148,7 @@ impl Term {
             Self::Mask { input, .. } => input.reads_state(),
             Self::Row { matrix, .. } => matrix.reads_state(),
             Self::EncodeInteger(operand, _) => operand.reads_state(),
+            Self::Within(value, ..) => value.reads_state(),
             Self::WriteProduct(row) => row.keys.reads_state() || row.value.reads_state(),
             Self::Record(_, fields) | Self::Indexed(_, fields) => {
                 fields.iter().any(Self::reads_state)
@@ -186,7 +190,7 @@ impl Term {
                 .fold(0, |value, (atom, _)| value | atom),
             Self::Mask { input, keep, add } => (input.evaluate(env) & keep) | add,
             Self::Row { matrix, shift } => (matrix.evaluate(env) >> shift) & 0xff,
-            Self::EncodeInteger(..) | Self::WriteProduct(_) => {
+            Self::EncodeInteger(..) | Self::Within(..) | Self::WriteProduct(_) => {
                 unreachable!("computed storage requires checked evaluation")
             }
             Self::Record(layout, fields) => layout
@@ -223,36 +227,46 @@ impl Term {
         }
     }
 
-    pub(crate) fn evaluate_write(&self, env: Environment<'_>) -> Option<u64> {
+    /// The value an assignment stores, or why no bit holds it.
+    pub(crate) fn evaluate_write(&self, env: Environment<'_>) -> Result<u64, Escape> {
         match self {
-            Self::EncodeInteger(operand, integers) => {
-                operand.evaluate(env, *integers).stored_bits()
-            }
-            Self::Record(layout, fields) => {
-                layout.encode(fields.iter().map(|field| field.evaluate_write(env)))
-            }
-            Self::Indexed(layout, fields) => {
-                layout.encode(fields.iter().map(|field| field.evaluate_write(env)))
-            }
+            Self::EncodeInteger(operand, integers) => operand
+                .evaluate(env, *integers)
+                .stored_bits()
+                .ok_or(Escape::Scope),
+            Self::Within(value, mask, escape) => match value.evaluate_write(env) {
+                Ok(value) if value & !mask == 0 => Ok(value),
+                _ => Err(*escape),
+            },
+            Self::Record(layout, fields) => layout
+                .encode(fields.iter().map(|field| field.evaluate_write(env).ok()))
+                .ok_or_else(|| Escape::of(fields, env)),
+            Self::Indexed(layout, fields) => layout
+                .encode(fields.iter().map(|field| field.evaluate_write(env).ok()))
+                .ok_or_else(|| Escape::of(fields, env)),
             Self::IndexedRows(layout, op, left, right) => {
                 let left = left.evaluate_write(env)?;
                 if matches!(op, indexed_rows::Operation::Product) && left == 0 {
-                    return Some(0);
+                    return Ok(0);
                 }
-                Some(layout.evaluate(*op, left, right.evaluate_write(env)?))
+                Ok(layout.evaluate(*op, left, right.evaluate_write(env)?))
             }
-            Self::Variant(case, value) => case.encode(value.evaluate_write(env)?),
-            Self::Sequence(layout, seq) => layout.encode(&seq.evaluate(env, layout)),
+            Self::Variant(case, value) => {
+                case.encode(value.evaluate_write(env)?).ok_or(Escape::Scope)
+            }
+            Self::Sequence(layout, seq) => layout
+                .encode(&seq.evaluate(env, layout))
+                .ok_or(Escape::Scope),
             Self::WriteProduct(row) => {
                 let keys = row.keys.evaluate(env);
                 if keys == 0 {
-                    return Some(0);
+                    return Ok(0);
                 }
                 let values = row.value.evaluate_write(env)?;
                 if values & !row.columns != 0 {
-                    return None;
+                    return Err(Escape::Scope);
                 }
-                Some(match &row.product {
+                Ok(match &row.product {
                     Some(op) => op.evaluate(keys, values),
                     None => bits::product(keys, values),
                 })
@@ -264,12 +278,45 @@ impl Term {
             // Computed products appear here only under a union or as the
             // replacement rows of an override. Their new tuples survive.
             Self::Binary(op, left, right) => {
-                Some(op(left.evaluate_write(env)?, right.evaluate_write(env)?))
+                let (left, right) =
+                    Escape::both(left.evaluate_write(env), right.evaluate_write(env))?;
+                Ok(op(left, right))
             }
             Self::Sparse(op, left, right) => {
-                Some(op.evaluate(left.evaluate_write(env)?, right.evaluate_write(env)?))
+                let (left, right) =
+                    Escape::both(left.evaluate_write(env), right.evaluate_write(env))?;
+                Ok(op.evaluate(left, right))
             }
-            _ => Some(self.evaluate(env)),
+            _ => Ok(self.evaluate(env)),
+        }
+    }
+}
+
+/// Why a computed value has no bit. A value that does both leaves the scope,
+/// as the other checkers decide the scope first.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub(crate) enum Escape {
+    /// A field of a range sort holds an integer outside its range, which
+    /// breaks the declaration (#385).
+    Range,
+    /// An integer or a length leaves the scope.
+    Scope,
+}
+
+impl Escape {
+    fn of(fields: &[Term], env: Environment<'_>) -> Self {
+        fields
+            .iter()
+            .filter_map(|field| field.evaluate_write(env).err())
+            .max()
+            .unwrap_or(Self::Scope)
+    }
+
+    fn both(left: Result<u64, Self>, right: Result<u64, Self>) -> Result<(u64, u64), Self> {
+        match (left, right) {
+            (Ok(left), Ok(right)) => Ok((left, right)),
+            (Err(left), Err(right)) => Err(left.max(right)),
+            (Err(escape), Ok(_)) | (Ok(_), Err(escape)) => Err(escape),
         }
     }
 }
@@ -1498,7 +1545,7 @@ impl<'m> Compiler<'m> {
             return self.indexed_term(sort, expr, bound, after, write);
         }
         if write {
-            return self.value_write(expr, matches!(sort, "Int" | "Nat"), bound);
+            return self.field_write(sort, expr, bound);
         }
         let (_, term, support) = self.lower_term(expr, bound, after)?;
         let mask = self.sort(sort)?.iter().fold(0, |mask, &bit| mask | bit);
@@ -1585,6 +1632,7 @@ impl<'m> Compiler<'m> {
                     });
                 }
                 let numeric = matches!(to.as_str(), "Int" | "Nat");
+                let value_sort = to;
                 let keys = self.model.range(from).is_some();
                 let range = keys || self.model.range(to).is_some();
                 // Every integer of the scope has a row and a column, so that
@@ -1677,7 +1725,8 @@ impl<'m> Compiler<'m> {
                     tuples,
                     integer_mask,
                     ordinal_count: None,
-                    range,
+                    // Only a computed value may lack a bit; a key has one.
+                    range: self.model.range(value_sort).is_some(),
                 }
             }
         };
@@ -2347,7 +2396,7 @@ impl<'m> Compiler<'m> {
         let mut terms = Vec::with_capacity(fields.len());
         for (index, (expr, (field, sort))) in fields.iter().zip(&spec.fields).enumerate() {
             let term = if write {
-                self.value_write(expr, matches!(sort.as_str(), "Int" | "Nat"), bound)?
+                self.field_write(sort, expr, bound)?
             } else if self.computed_value(expr)
                 || !matches!(expr, Expr::Literal(_)) && self.computed_integers(expr)
             {
@@ -2424,6 +2473,24 @@ impl<'m> Compiler<'m> {
             Term::Variant(Arc::clone(case), Box::new(term)),
             case.mask,
         ))
+    }
+
+    /// A record's field as an assignment stores it.
+    fn field_write(&self, sort: &str, expr: &Expr, bound: &Bindings) -> Result<Term, Unsupported> {
+        let term = self.value_write(expr, self.model.is_integer_sort(sort), bound)?;
+        let escape = if self.model.range(sort).is_some() {
+            Escape::Range
+        } else if sort == idealis_syntax::NAT {
+            // A negative integer of the scope has a bit, but not as a Nat.
+            Escape::Scope
+        } else {
+            return Ok(term);
+        };
+        let mask = self.sort(sort)?.iter().fold(0, |mask, bit| mask | bit);
+        Ok(match term {
+            Term::Const(value) if value & !mask == 0 => term,
+            term => Term::Within(Box::new(term), mask, escape),
+        })
     }
 
     fn value_write(

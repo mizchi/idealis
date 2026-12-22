@@ -1183,6 +1183,23 @@ fn runtime_explanation(
                 }],
             )
         }
+        FaultKind::Domain(sig) if model.holds_range(sig) => (
+            "domain",
+            Some(sig.clone()),
+            format!(
+                "`{call}` builds a `{sig}` value with a field outside its declaration: `{}` = {value}",
+                var
+            ),
+            format!(
+                "A field of a range sort holds only the integers of the range, and a `where` must hold. A parameter of type `{sig}` ranges only over such values, but one built by arithmetic is not filtered: storing it breaks `Declarations`."
+            ),
+            vec![Fix {
+                description: format!(
+                    "Add to `{behavior}`'s guard a condition that keeps each field of `{sig}` within its range."
+                ),
+                replacement: None,
+            }],
+        ),
         FaultKind::Domain(sig) => (
             "domain",
             Some(sig.clone()),

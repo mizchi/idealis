@@ -43,6 +43,7 @@ const REFUSALS: &[(&str, &str, &str)] = &[
     ("sat", "deadlock", "does not compile deadlock"),
     ("sat", "division", "integer division has no Alloy lowering"),
     ("sat", "extremum", "max and min have no Alloy lowering"),
+    ("sat", "range-sorts", "range sorts have no Alloy lowering"),
     (
         "sat",
         "select",
