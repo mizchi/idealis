@@ -960,3 +960,21 @@ fn lemmas_may_say_a_relation_of_integer_records_is_nonempty() {
         "{lemmas:?}"
     );
 }
+
+#[test]
+fn lemmas_may_be_found_by_blocking_ctis() {
+    // A reply is promised for a sealed registration it was sent to: a
+    // clause of three rows for each registration, outside the two-row
+    // candidates, found by blocking the states that break the invariant.
+    let (answer, lemmas) = shown(
+        include_str!("../../../examples/model-patterns/crash-recovery/decoder-membership.ideal"),
+        "SafeRetirement",
+    );
+    assert_eq!(answer, Answer::Strengthened, "{lemmas:?}");
+    assert!(
+        lemmas
+            .iter()
+            .any(|lemma| lemma.contains(" and ") && lemma.ends_with("in promised")),
+        "{lemmas:?}"
+    );
+}

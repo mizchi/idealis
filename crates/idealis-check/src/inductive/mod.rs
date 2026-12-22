@@ -399,13 +399,13 @@ fn in_scope(model: &idealis_model::Model, work: u32) -> Report {
         // many and long to read, only for the invariants left. With them at
         // once, a queue of 40 sequence values left hundreds of lemmas that
         // the reduction did not finish.
-        for structured in [false, true] {
+        for (structured, block) in [(false, false), (true, false), (false, true)] {
             if !invariants.iter().any(|invariant| {
                 matches!(invariant.answer, Answer::Relative | Answer::NotInductive)
             }) {
                 break;
             }
-            let Some(shown) = strengthen::strengthen(model, work, structured) else {
+            let Some(shown) = strengthen::strengthen(model, work, structured, block) else {
                 continue;
             };
             for invariant in &mut invariants {

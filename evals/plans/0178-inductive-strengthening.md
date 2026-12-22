@@ -103,3 +103,36 @@ corpus は 0177 と同じ集め方（release、1 ファイル 120 秒、`--max-w
 - `strengthened` 123 個で参照評価器で `violated` は 0。補題は 294 個ですべて `holds`。inductive と relative の突き合わせの食い違いも 0。
 - ファイルごとの時間の増加は最大 4 秒（decoder-membership、receipt-frontier、delivery-ticket-watermark）。corpus 全体は 149 秒。
 - 残る graph-version-reuse と decoder-membership は 3 文字以上の節が要る。候補の数が文字数の 3 乗で増えるため、入れるなら費用を先に測る。
+
+## 結果（4 回目、2026-12-23）
+
+残る 2 個（graph-version-reuse、decoder-membership）は 3 文字以上の節が要る。
+
+まず 3 文字の節をすべて候補にして測った。graph-version-reuse は 46 行で候補が 125,672 節になり、示せたが 169 秒かかった。decoder-membership は 10 分で終わらなかったので止めた。採らない。
+
+代わりに、2 文字までの Houdini の後で、まだ示せない invariant の CTI を IC3 と同じ手順で塞ぐ段を足した。
+
+1. Houdini の節と対象の invariant を仮定した CTI を求め、その pre の状態の文字を cube にする。
+2. cube に初期状態がなく、cube の外の状態から 1 歩で入れないなら、後ろの文字（空でないことや比較）から順に、外しても同じことが言えるものを外し、否定を節として足す。後ろから外すのは、行の所属の文字を残して読みやすくするため。
+3. 外の状態から入れるなら、その状態の cube を先に塞ぐ（深さ 8 まで）。初期状態が cube に入るか、解が出ないなら、その invariant を諦める。
+4. 足した節で除かれた cube は塞ぎ直さない。これがないと同じ節を何度も足していた。
+
+1 個の invariant に塞ぐ cube は 64 まで。1 個が示せたら、その節を使って残りを試し直す（decoder-membership は NoDroppedLegacyReply を先に示してから SafeRetirement が示せた）。この段では値どうしの等式の文字を使わない。使うと cube の大半が等式になり、補題が読めず、64 の上限内で示せなかった。
+
+示せたかは、足した節とすべての仮定を合わせた条件が成り立たないことで判定し、足した節はどれも初期状態で成り立つことを確かめているので、cube の文字が状態を粗くしか表さないことは結論の健全性に影響しない。
+
+| 答え          | 3 回目 | 4 回目 |
+| ------------- | ------ | ------ |
+| inductive     | 181    | 181    |
+| strengthened  | 123    | 127    |
+| relative      | 13     | 12     |
+| not-inductive | 65     | 62     |
+| budget        | 4      | 4      |
+| unsupported   | 19     | 21     |
+
+- invariant は 407 個（別の作業で増えた fixture の 2 個は unsupported）。
+- 答えが変わったのは 4 個: decoder-membership の 2 個、graph-version-reuse と、対象外だった graph-version の PublishedMatchesCurrentGraph。
+- 1 回目で残った 13 個はすべて `strengthened` になった。対象の 41 個もすべて。
+- `strengthened` 127 個で参照評価器で `violated` は 0。補題は 330 個ですべて `holds`。突き合わせの食い違いも 0。補題の書き方（1 文字の側の括弧を外した）を変えた後、3 文字以上の補題を持つ 3 ファイルの 48 個も確かめ直し、すべて `holds`。
+- decoder-membership の補題はサブエージェントが手で見つけた形と同じ `(Original in sent and Original in taken) implies Original in promised` を含む。
+- 時間の増加はファイルごとに最大 5 秒（sum-closure）。corpus 全体は 162 秒（計測中のロードアベレージは 4 から 8）。

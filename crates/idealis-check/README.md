@@ -1010,7 +1010,12 @@ Each invariant gets one answer:
   `First.pending = generation`. Each candidate or invariant that an initial state or a step
   breaks is dropped until none is. Memberships of atoms are tried first,
   and memberships of records and sequences of atoms only for the
-  invariants left. The lemmas left are reduced and written in the model's
+  invariants left. For an invariant still left, its CTIs are blocked as in
+  IC3: the letters of a CTI's state, less each letter whose absence keeps
+  the state unreachable from outside, give a clause of any length, such as
+  `(Original in sent and Original in taken) implies Original in promised`,
+  and a state that enters it is blocked first (at most 64 states for one
+  invariant). The lemmas left are reduced and written in the model's
   syntax, such as `Old in replyPending implies Old in stored`; they hold in
   every reachable state. An empty `lemmas` means the invariant needs no
   lemma, only to leave out an invariant that is not shown.

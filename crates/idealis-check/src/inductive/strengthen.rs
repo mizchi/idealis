@@ -56,7 +56,33 @@ fn lemma(rows: &[Row], clause: &Clause) -> String {
             format!("not ({} and {})", member(*a, true), member(*b, true))
         }
         [(a, true), (b, true)] => format!("{} or {}", member(*a, true), member(*b, true)),
-        _ => unreachable!("clauses have one or two rows"),
+        _ => {
+            let (present, absent): (Vec<_>, Vec<_>) =
+                clause.iter().partition(|(_, present)| *present);
+            let all = |part: &[&(usize, bool)], join: &str| {
+                part.iter()
+                    .map(|(row, _)| member(*row, true))
+                    .collect::<Vec<_>>()
+                    .join(join)
+            };
+            // Parentheses only around more than one row.
+            let side = |part: &[&(usize, bool)], join: &str| {
+                if part.len() > 1 {
+                    format!("({})", all(part, join))
+                } else {
+                    all(part, join)
+                }
+            };
+            match (absent.is_empty(), present.is_empty()) {
+                (true, _) => all(&present, " or "),
+                (_, true) => format!("not ({})", all(&absent, " and ")),
+                _ => format!(
+                    "{} implies {}",
+                    side(&absent, " and "),
+                    side(&present, " or ")
+                ),
+            }
+        }
     }
 }
 
@@ -64,12 +90,37 @@ fn lemma(rows: &[Row], clause: &Clause) -> String {
 /// with.
 const INTS: i64 = 4;
 
+/// The most CTIs blocked for one invariant, the most cubes looked at for
+/// them, and the most cubes waiting behind one another.
+const BLOCKS: usize = 16;
+const OBLIGATIONS: usize = 64;
+const DEPTH: usize = 8;
+
+/// What a cube of rows is to the frame of the blocking search.
+enum Block {
+    /// No initial state is in it, and no step enters it.
+    Closed,
+    /// A step from the state of these rows enters it.
+    Entered(Clause),
+    /// An initial state is in it, or the solver gave no answer.
+    Open,
+}
+
 /// A clause of one or two rows, each wanted present or absent.
 type Clause = Vec<(usize, bool)>;
 
 /// With `structured`, the rows whose values are records or sequences are
 /// candidates too; without, only their relations' emptiness is.
-pub fn strengthen(model: &idealis_model::Model, work: u32, structured: bool) -> Option<Shown> {
+///
+/// With `block`, each invariant that the clauses do not show is shown, if
+/// it can be, by blocking its CTIs: the rows of a CTI's state, less each
+/// row whose absence keeps the blocked set closed, give one more clause.
+pub fn strengthen(
+    model: &idealis_model::Model,
+    work: u32,
+    structured: bool,
+    block: bool,
+) -> Option<Shown> {
     let mut encoder = Encoder::new(model);
     let pre = encoder.state("pre", None).ok()?;
     let post = encoder.state("post", Some(&pre)).ok()?;
@@ -127,7 +178,7 @@ pub fn strengthen(model: &idealis_model::Model, work: u32, structured: bool) -> 
     // `notified = true implies some favored` needs it as one letter, where
     // its rows would need a clause as long as the atoms are many.
     for group in groups {
-        if group.pre.len() < 2 {
+        if group.pre.len() < 2 || group.sort == idealis_model::BOOL {
             continue;
         }
         rows.push(Row {
@@ -142,7 +193,10 @@ pub fn strengthen(model: &idealis_model::Model, work: u32, structured: bool) -> 
     }
     // Comparisons only while they fit, so that a model searched before
     // without them is not given up.
-    for row in extra {
+    for row in extra
+        .into_iter()
+        .filter(|row| !block || !row.holds.contains(" = ") || row.holds.ends_with(char::is_numeric))
+    {
         if rows.len() == ROWS {
             break;
         }
@@ -280,6 +334,160 @@ pub fn strengthen(model: &idealis_model::Model, work: u32, structured: bool) -> 
             return None;
         }
     }
+    if block {
+        let state = |cube: &Clause, after: bool| {
+            and(cube.iter().map(|(row, present)| {
+                let name = if after {
+                    &rows[*row].post
+                } else {
+                    &rows[*row].pre
+                };
+                if *present {
+                    name.clone()
+                } else {
+                    not(name.clone())
+                }
+            }))
+        };
+        let negated = |cube: &Clause| -> Clause {
+            cube.iter().map(|(row, present)| (*row, !present)).collect()
+        };
+        // Once one is shown, its clauses may show one tried before.
+        let mut progress = true;
+        while progress {
+            progress = false;
+            for target in 0..invariants.len() {
+                if kept[target] {
+                    continue;
+                }
+                // The clauses and invariants assumed with the target, before or
+                // after a step.
+                let frame = |added: &[Clause], after: bool| {
+                    and(clauses
+                        .iter()
+                        .chain(added)
+                        .map(|clause| holds(clause, after))
+                        .chain(
+                            invariants
+                                .iter()
+                                .zip(&kept)
+                                .enumerate()
+                                .filter(|(index, (_, kept))| **kept || *index == target)
+                                .map(|(_, ((_, before, after_name), _))| {
+                                    if after {
+                                        after_name.clone()
+                                    } else {
+                                        before.clone()
+                                    }
+                                }),
+                        ))
+                };
+                // Whether no initial state is in the cube, and no step from the
+                // frame outside the cube enters it; if one does, the rows of the
+                // state it leaves.
+                let blocks = |added: &[Clause], cube: &Clause| -> Block {
+                    let initial = and([base.clone(), and(init.clone()), state(cube, false)]);
+                    match solve(&script(initial), work) {
+                        Solved::Unsat => {}
+                        Solved::Sat(_) | Solved::Budget | Solved::Rejected(_) => {
+                            return Block::Open;
+                        }
+                    }
+                    let goal = and([
+                        base.clone(),
+                        frame(added, false),
+                        not(state(cube, false)),
+                        step.clone(),
+                        post_mult.clone(),
+                        state(cube, true),
+                    ]);
+                    match solve(&script(goal), work) {
+                        Solved::Unsat => Block::Closed,
+                        Solved::Sat(solution) => (0..rows.len())
+                            .map(|row| Some((row, value(&solution, &rows[row].pre)?)))
+                            .collect::<Option<Clause>>()
+                            .map_or(Block::Open, Block::Entered),
+                        Solved::Budget | Solved::Rejected(_) => Block::Open,
+                    }
+                };
+                // The clauses hold initially, the target may not.
+                let initial = and([
+                    base.clone(),
+                    and(init.clone()),
+                    not(invariants[target].1.clone()),
+                ]);
+                if !matches!(solve(&script(initial), work), Solved::Unsat) {
+                    continue;
+                }
+                let mut added: Vec<Clause> = Vec::new();
+                let mut shown = false;
+                let mut obligations = 0;
+                'search: for _ in 0..BLOCKS {
+                    let goal = and([
+                        base.clone(),
+                        frame(&added, false),
+                        step.clone(),
+                        post_mult.clone(),
+                        not(frame(&added, true)),
+                    ]);
+                    let solution = match solve(&script(goal), work) {
+                        Solved::Unsat => {
+                            shown = true;
+                            break;
+                        }
+                        Solved::Sat(solution) => solution,
+                        Solved::Budget | Solved::Rejected(_) => break,
+                    };
+                    let Some(cube) = (0..rows.len())
+                        .map(|row| Some((row, value(&solution, &rows[row].pre)?)))
+                        .collect::<Option<Clause>>()
+                    else {
+                        break;
+                    };
+                    // A cube that a state outside enters is blocked after that
+                    // state's cube, as in IC3; an initial one ends the search.
+                    let mut stack = vec![cube];
+                    while let Some(top) = stack.last() {
+                        // A cube that a clause added since excludes is blocked.
+                        if added.iter().any(|clause| {
+                            clause
+                                .iter()
+                                .all(|(row, present)| top.contains(&(*row, !present)))
+                        }) {
+                            stack.pop();
+                            continue;
+                        }
+                        obligations += 1;
+                        if obligations > OBLIGATIONS {
+                            break 'search;
+                        }
+                        match blocks(&added, top) {
+                            Block::Closed => {
+                                let mut cube = stack.pop().expect("a top");
+                                // From the last rows, the emptiness and comparisons, so that
+                                // the memberships, plainer to read, are what is left.
+                                for index in (0..cube.len()).rev() {
+                                    let mut trial = cube.clone();
+                                    trial.remove(index);
+                                    if matches!(blocks(&added, &trial), Block::Closed) {
+                                        cube = trial;
+                                    }
+                                }
+                                added.push(negated(&cube));
+                            }
+                            Block::Entered(before) if stack.len() < DEPTH => stack.push(before),
+                            Block::Entered(_) | Block::Open => break 'search,
+                        }
+                    }
+                }
+                if shown {
+                    clauses.extend(added);
+                    kept[target] = true;
+                    progress = true;
+                }
+            }
+        }
+    }
     // Most clauses left hold for reasons such as the multiplicities, and
     // would bury the few that the proof needs. Leaving out halves, then
     // quarters, down to single clauses keeps the set inductive; a subset
@@ -322,8 +530,10 @@ pub fn strengthen(model: &idealis_model::Model, work: u32, structured: bool) -> 
     // then the single memberships: what is left prefers single ones, which
     // read as plainer facts. Reducing both at once dropped the single ones
     // with the second half and kept two-row clauses that say the same.
+    let (mut wide, rest): (Vec<Clause>, Vec<Clause>) =
+        clauses.into_iter().partition(|clause| clause.len() > 2);
     let (mut pairs, mut singles): (Vec<Clause>, Vec<Clause>) =
-        clauses.into_iter().partition(|clause| clause.len() == 2);
+        rest.into_iter().partition(|clause| clause.len() == 2);
     let mut solved = 0;
     let mut reduce = |removable: &mut Vec<Clause>, fixed: &[Clause]| {
         let mut chunk = removable.len().div_ceil(2).max(1);
@@ -353,9 +563,13 @@ pub fn strengthen(model: &idealis_model::Model, work: u32, structured: bool) -> 
             chunk = chunk.div_ceil(2);
         }
     };
-    reduce(&mut pairs, &singles);
-    reduce(&mut singles, &pairs);
-    let clauses: Vec<Clause> = singles.into_iter().chain(pairs).collect();
+    let fixed: Vec<Clause> = singles.iter().chain(&pairs).cloned().collect();
+    reduce(&mut wide, &fixed);
+    let fixed: Vec<Clause> = singles.iter().chain(&wide).cloned().collect();
+    reduce(&mut pairs, &fixed);
+    let fixed: Vec<Clause> = pairs.iter().chain(&wide).cloned().collect();
+    reduce(&mut singles, &fixed);
+    let clauses: Vec<Clause> = singles.into_iter().chain(pairs).chain(wide).collect();
     let shown: BTreeSet<String> = invariants
         .iter()
         .zip(&kept)
@@ -564,18 +778,22 @@ fn text(model: &idealis_model::Model, sort: &str, elem: &Elem) -> Option<String>
 
 /// Every clause of one row, and of two rows with each polarity.
 fn candidates(rows: usize) -> Vec<Clause> {
-    let mut out = Vec::new();
-    for a in 0..rows {
-        for present in [true, false] {
-            out.push(vec![(a, present)]);
-        }
-        for b in a + 1..rows {
-            for pa in [true, false] {
-                for pb in [true, false] {
-                    out.push(vec![(a, pa), (b, pb)]);
+    let mut out: Vec<Clause> = vec![Vec::new()];
+    let mut start = 0;
+    for _ in 0..2 {
+        let end = out.len();
+        for index in start..end {
+            let first = out[index].last().map_or(0, |(row, _)| row + 1);
+            for row in first..rows {
+                for present in [true, false] {
+                    let mut clause = out[index].clone();
+                    clause.push((row, present));
+                    out.push(clause);
                 }
             }
         }
+        start = end;
     }
+    out.remove(0);
     out
 }
