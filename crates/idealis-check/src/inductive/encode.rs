@@ -30,6 +30,8 @@ type R<T> = Result<T, Unsupported>;
 pub enum Elem {
     Atom(String),
     Int(String),
+    /// A value of a record, by its fields in declaration order (plan 0177).
+    Record(String, Vec<Elem>),
 }
 
 /// A set of tuples, each present when its guard holds.
@@ -215,6 +217,7 @@ fn elem_eq(a: &Elem, b: &Elem) -> String {
     match (a, b) {
         (Elem::Atom(x), Elem::Atom(y)) => if x == y { "true" } else { "false" }.into(),
         (Elem::Int(x), Elem::Int(y)) => int_eq(x, y),
+        (Elem::Record(x, xs), Elem::Record(y, ys)) if x == y => tuple_eq(xs, ys),
         _ => "false".into(),
     }
 }
@@ -307,6 +310,8 @@ pub struct Universe {
     pub atoms: BTreeMap<String, Vec<String>>,
     /// `scope Int`, the elements of a set of integers (plan 0177).
     pub ints: Option<(i64, i64)>,
+    /// The fields of each record and data, with their sorts (plan 0177).
+    pub records: BTreeMap<String, Vec<(String, String)>>,
 }
 
 impl Universe {
@@ -325,6 +330,11 @@ impl Universe {
         Universe {
             atoms,
             ints: model.scope.ints,
+            records: model
+                .records
+                .iter()
+                .map(|record| (record.name.clone(), record.fields.clone()))
+                .collect(),
         }
     }
 
@@ -343,6 +353,10 @@ impl Universe {
 fn constant(elem: &Elem) -> Option<i64> {
     match elem {
         Elem::Atom(_) => Some(0),
+        Elem::Record(_, fields) => fields
+            .iter()
+            .try_for_each(|f| constant(f).map(|_| ()))
+            .map(|()| 0),
         Elem::Int(term) => term.parse().ok().or_else(|| {
             let inner = term.strip_prefix("(- ")?.strip_suffix(')')?;
             inner.parse::<i64>().ok().map(|value| -value)
@@ -414,6 +428,131 @@ impl Decls {
     }
 }
 
+/// The most values one declared slot of a record sort has.
+const TEMPLATES: usize = 4096;
+
+/// The values a declared slot of `sort` holds, one per combination of the
+/// atoms of its finite parts: the atoms naming the combination, and the
+/// value with a hole `?n.path` (`Nat`) or `?i.path` (`Int`) per integer.
+pub fn templates(universe: &Universe, sort: &str) -> R<Vec<(Vec<String>, Elem)>> {
+    if let Some(atoms) = universe.atoms.get(sort) {
+        return Ok(atoms
+            .iter()
+            .map(|atom| (vec![atom.clone()], Elem::Atom(atom.clone())))
+            .collect());
+    }
+    if is_int(sort) {
+        let hole = if sort == idealis_model::NAT {
+            "?n"
+        } else {
+            "?i"
+        };
+        return Ok(vec![(Vec::new(), Elem::Int(hole.into()))]);
+    }
+    let fields = universe
+        .records
+        .get(sort)
+        .ok_or_else(|| format!("a value of {sort}"))?;
+    let mut out: Vec<(Vec<String>, Vec<Elem>)> = vec![(Vec::new(), Vec::new())];
+    for (field, field_sort) in fields {
+        let options = templates(universe, field_sort)?;
+        if out.len() * options.len() > TEMPLATES {
+            return Err(format!("more than {TEMPLATES} values of {sort}"));
+        }
+        let mut next = Vec::new();
+        for (key, elems) in &out {
+            for (more, elem) in &options {
+                let mut key = key.clone();
+                key.extend(more.iter().cloned());
+                let mut elems = elems.clone();
+                elems.push(under(elem, field));
+                next.push((key, elems));
+            }
+        }
+        out = next;
+    }
+    Ok(out
+        .into_iter()
+        .map(|(key, elems)| (key, Elem::Record(sort.to_owned(), elems)))
+        .collect())
+}
+
+/// `elem` as the value of `field`: its holes' paths start with the field.
+fn under(elem: &Elem, field: &str) -> Elem {
+    match elem {
+        Elem::Int(hole) if hole.starts_with('?') => {
+            Elem::Int(format!("{}.{field}{}", &hole[..2], &hole[2..]))
+        }
+        Elem::Record(name, fields) => Elem::Record(
+            name.clone(),
+            fields.iter().map(|f| under(f, field)).collect(),
+        ),
+        other => other.clone(),
+    }
+}
+
+/// `template` with a fresh integer named `base` and the path per hole.
+pub fn fill(template: &Elem, decls: &mut Decls, base: &str) -> Elem {
+    match template {
+        Elem::Int(hole) if hole.starts_with('?') => {
+            let path = if hole.len() == 2 {
+                ".value"
+            } else {
+                &hole[2..]
+            };
+            Elem::Int(decls.int(format!("{base}{path}"), hole.starts_with("?n")))
+        }
+        Elem::Record(name, fields) => Elem::Record(
+            name.clone(),
+            fields.iter().map(|f| fill(f, decls, base)).collect(),
+        ),
+        other => other.clone(),
+    }
+}
+
+fn has_holes(elem: &Elem) -> bool {
+    match elem {
+        Elem::Int(hole) => hole.starts_with('?'),
+        Elem::Record(_, fields) => fields.iter().any(has_holes),
+        Elem::Atom(_) => false,
+    }
+}
+
+/// The rows of one declared slot of a record sort: one per template, each
+/// present by its own Boolean, unless the slot holds exactly one value of
+/// a sort with one template.
+fn record_rows(
+    universe: &Universe,
+    decls: &mut Decls,
+    base: &str,
+    name: &str,
+    sort: &str,
+    mult: Mult,
+    key: &[Elem],
+) -> R<Vec<(String, Vec<Elem>)>> {
+    let templates = templates(universe, sort)?;
+    if matches!(mult, Mult::Set | Mult::Some) && templates.iter().any(|(_, t)| has_holes(t)) {
+        // One integer per template could not hold two values that differ
+        // in an integer only.
+        return Err(format!("{name}: a set of {sort} values with integers"));
+    }
+    let mut rows = Vec::new();
+    for (parts, template) in &templates {
+        let base = parts
+            .iter()
+            .fold(base.to_owned(), |base, part| format!("{base}.{part}"));
+        let present = if mult == Mult::One && templates.len() == 1 {
+            "true".to_owned()
+        } else {
+            decls.bool(format!("{base}.has"))
+        };
+        let mut tuple = key.to_vec();
+        tuple.push(fill(template, decls, &base));
+        rows.push((present, tuple));
+    }
+    Ok(rows)
+}
+
 /// The symbolic set of a declared relation, with fresh variables.
 fn declared(
     universe: &Universe,
@@ -483,6 +622,32 @@ fn declared(
                         Elem::Int(decls.int(var(&[a, "value"]), nat)),
                     ],
                 ));
+            }
+            Ok(Set(out))
+        }
+        Shape::Unary { sig, mult } if universe.records.contains_key(sig) => Ok(Set(record_rows(
+            universe,
+            decls,
+            &format!("{prefix}.{name}"),
+            name,
+            sig,
+            *mult,
+            &[],
+        )?)),
+        Shape::Binary { from, to, mult }
+            if universe.finite(from) && universe.records.contains_key(to) =>
+        {
+            let mut out = Vec::new();
+            for a in &universe.atoms[from] {
+                out.extend(record_rows(
+                    universe,
+                    decls,
+                    &format!("{prefix}.{name}.{a}"),
+                    name,
+                    to,
+                    *mult,
+                    &[Elem::Atom(a.clone())],
+                )?);
             }
             Ok(Set(out))
         }
@@ -973,6 +1138,46 @@ impl<'m> Encoder<'m> {
                     _ => return Err("a range outside a membership".into()),
                 }
             }
+            Expr::Record(name, fields) => {
+                // One row per combination of the fields' rows.
+                let mut out: Vec<(String, Vec<Elem>)> = vec![("true".into(), Vec::new())];
+                for field in fields {
+                    let set = self.expr(field, env)?.normalize();
+                    let mut next = Vec::new();
+                    for (guard, elems) in &out {
+                        for (field_guard, tuple) in &set.0 {
+                            let [elem] = tuple.as_slice() else {
+                                return Err("a record field of tuples".into());
+                            };
+                            let mut elems = elems.clone();
+                            elems.push(elem.clone());
+                            next.push((and([guard.clone(), field_guard.clone()]), elems));
+                        }
+                    }
+                    out = next;
+                }
+                Set(out
+                    .into_iter()
+                    .map(|(guard, elems)| (guard, vec![Elem::Record(name.clone(), elems)]))
+                    .collect())
+            }
+            Expr::Field(receiver, field) => {
+                let set = self.expr(receiver, env)?;
+                let mut out = Vec::new();
+                for (guard, mut tuple) in set.0 {
+                    let Some(Elem::Record(name, fields)) = tuple.pop() else {
+                        return Err(format!("the field {field} of a non-record"));
+                    };
+                    let index = self
+                        .model
+                        .record(&name)
+                        .and_then(|record| record.field_index(field))
+                        .ok_or_else(|| format!("the field {field} of {name}"))?;
+                    tuple.push(fields[index].clone());
+                    out.push((guard, tuple));
+                }
+                Set(out)
+            }
             Expr::Keys(e) => {
                 let set = self.expr(e, env)?;
                 Set(set
@@ -1246,6 +1451,61 @@ impl<'m> Encoder<'m> {
                 }
             }
         }
+        // Every present value keeps its data's refinements (plan 0177).
+        for relation in &self.model.relations {
+            for (guard, tuple) in &state.relations[&relation.name].0 {
+                for elem in tuple {
+                    let holds = self.refined(elem);
+                    if holds != "true" {
+                        parts.push(implies(guard.clone(), holds));
+                    }
+                }
+            }
+        }
+        and(parts)
+    }
+
+    /// The refinements of the records in `elem` hold.
+    fn refined(&self, elem: &Elem) -> String {
+        let Elem::Record(name, fields) = elem else {
+            return "true".into();
+        };
+        let record = self.model.record(name).expect("a declared record");
+        let operand = |operand: &idealis_model::RefinementOperand| -> String {
+            match operand {
+                idealis_model::RefinementOperand::Literal(value) => int_literal(*value),
+                idealis_model::RefinementOperand::Field(path) => {
+                    let mut at = elem;
+                    for part in path {
+                        let Elem::Record(name, fields) = at else {
+                            unreachable!("a typed refinement path")
+                        };
+                        let index = self
+                            .model
+                            .record(name)
+                            .and_then(|record| record.field_index(part))
+                            .expect("a typed refinement path");
+                        at = &fields[index];
+                    }
+                    let Elem::Int(term) = at else {
+                        unreachable!("a numeric refinement operand")
+                    };
+                    term.clone()
+                }
+            }
+        };
+        let mut parts: Vec<String> = fields.iter().map(|field| self.refined(field)).collect();
+        for clause in &record.refinements {
+            let (a, b) = (operand(&clause.left), operand(&clause.right));
+            parts.push(match clause.op {
+                IntCompare::Less => format!("(< {a} {b})"),
+                IntCompare::LessEqual => format!("(<= {a} {b})"),
+                IntCompare::Greater => format!("(> {a} {b})"),
+                IntCompare::GreaterEqual => format!("(>= {a} {b})"),
+                IntCompare::Equal => int_eq(&a, &b),
+                IntCompare::NotEqual => not(int_eq(&a, &b)),
+            });
+        }
         and(parts)
     }
 
@@ -1263,10 +1523,11 @@ impl<'m> Encoder<'m> {
     /// Node` over 80 nodes was most of each condition (plan 0177).
     fn lone(&mut self, set: &Set) -> String {
         let set = set.clone().normalize();
-        let distinct_atoms = set
-            .0
-            .iter()
-            .all(|(_, tuple)| tuple.iter().all(|elem| matches!(elem, Elem::Atom(_))));
+        // Rows whose atoms differ hold different values, whatever their
+        // integers (plan 0177).
+        let skeletons: std::collections::BTreeSet<Vec<Elem>> =
+            set.0.iter().map(|(_, tuple)| skeleton(tuple)).collect();
+        let distinct_atoms = skeletons.len() == set.0.len();
         if set.0.len() <= LADDER_ROWS || !distinct_atoms {
             return set.lone();
         }
@@ -1320,6 +1581,20 @@ impl<'m> Encoder<'m> {
                         for atom in atoms {
                             let mut grown = instance.clone();
                             grown.push((param.clone(), Elem::Atom(atom.clone())));
+                            next.push(grown);
+                        }
+                    }
+                } else if self.universe.records.contains_key(sort) {
+                    // One instance per template, its integers fresh.
+                    let templates = templates(&self.universe, sort)?;
+                    for (index, instance) in instances.iter().enumerate() {
+                        for (parts, template) in &templates {
+                            let base = parts.iter().fold(
+                                format!("arg.{}.{param}.{index}", action.name),
+                                |base, part| format!("{base}.{part}"),
+                            );
+                            let mut grown = instance.clone();
+                            grown.push((param.clone(), fill(template, &mut self.decls, &base)));
                             next.push(grown);
                         }
                     }
@@ -1386,6 +1661,13 @@ impl<'m> Encoder<'m> {
 
     /// The declared set `after` holds exactly the tuples of `value`.
     fn equal(&self, shape: &Shape, after: &Set, value: &Set) -> R<String> {
+        if after
+            .0
+            .iter()
+            .any(|(_, tuple)| tuple.iter().any(|e| matches!(e, Elem::Record(..))))
+        {
+            return Ok(by_skeleton(after, value));
+        }
         let ints = match shape {
             Shape::Unary { sig, .. } => is_int(sig),
             Shape::Binary { to, .. } => is_int(to),
@@ -1474,6 +1756,50 @@ impl<'m> Encoder<'m> {
         }
         Ok(and(parts))
     }
+}
+
+/// `tuple` with its integers left out: the atoms that name a declared row.
+fn skeleton(tuple: &[Elem]) -> Vec<Elem> {
+    tuple
+        .iter()
+        .map(|elem| match elem {
+            Elem::Int(_) => Elem::Int(String::new()),
+            Elem::Record(name, fields) => Elem::Record(name.clone(), skeleton(fields)),
+            atom => atom.clone(),
+        })
+        .collect()
+}
+
+/// The declared rows `after` equal to `value` (plan 0177): each row of
+/// `after` has its own atoms, so it is present exactly when a value row
+/// with the same atoms is, with the same integers; at most one such value
+/// row differs in its integers, and a value row with atoms no declared row
+/// has is absent.
+fn by_skeleton(after: &Set, value: &Set) -> String {
+    let mut rows: BTreeMap<Vec<Elem>, Vec<(String, Vec<Elem>)>> = BTreeMap::new();
+    for (guard, tuple) in &value.0 {
+        rows.entry(skeleton(tuple))
+            .or_default()
+            .push((guard.clone(), tuple.clone()));
+    }
+    let mut parts = Vec::new();
+    for (present, tuple) in &after.0 {
+        let Some(matching) = rows.remove(&skeleton(tuple)) else {
+            parts.push(not(present.clone()));
+            continue;
+        };
+        parts.push(iff(
+            present.clone(),
+            or(matching.iter().map(|(guard, _)| guard.clone())),
+        ));
+        for (guard, row) in &matching {
+            parts.push(implies(guard.clone(), tuple_eq(tuple, row)));
+        }
+    }
+    for (_, unmatched) in rows {
+        parts.extend(unmatched.into_iter().map(|(guard, _)| not(guard)));
+    }
+    and(parts)
 }
 
 pub struct Step {

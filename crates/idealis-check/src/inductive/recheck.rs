@@ -6,7 +6,7 @@
 //! breaks the invariant; a step CTI when the state keeps it and the action
 //! instance leads to a state that breaks it.
 use super::Vc;
-use super::encode::Elem;
+use super::encode::{Elem, Set};
 use idealis_model::{Model, Shape};
 use serde_json::{Map, Value};
 
@@ -46,87 +46,75 @@ fn held(mult: idealis_model::Mult, mut items: Vec<Value>) -> Value {
     }
 }
 
-/// A relation's value in a solution, in the bindings' JSON form.
-fn relation(
+/// An element's value in a solution, in the bindings' JSON form.
+fn element(
     model: &Model,
     solution: &rusmt::Solution,
-    prefix: &str,
-    name: &str,
-    shape: &Shape,
+    sort: &str,
+    elem: &Elem,
     ints: &mut Vec<i64>,
-) -> Value {
-    let var = |parts: &[&str]| format!("{prefix}.{name}.{}", parts.join("."));
-    let atoms = |sort: &str| idealis_model::bindings::keys(model, sort);
-    let is_int = |sort: &str| sort == idealis_model::INT || sort == idealis_model::NAT;
-    match shape {
-        Shape::Unary { sig, mult }
-            if is_int(sig)
-                && matches!(mult, idealis_model::Mult::Set | idealis_model::Mult::Some) =>
-        {
-            // One Boolean per integer of the scope (plan 0177).
-            let (lo, hi) = model.scope.ints.unwrap_or((0, -1));
-            let lo = if sig == idealis_model::NAT {
-                lo.max(0)
-            } else {
-                lo
-            };
-            Value::Array(
-                (lo..=hi)
-                    .filter(|v| boolean(solution, &var(&[&v.to_string()])))
-                    .map(|v| {
-                        ints.push(v);
-                        Value::from(v)
-                    })
-                    .collect(),
-            )
+) -> Result<Value, String> {
+    Ok(match elem {
+        Elem::Atom(atom) => atom_json(model, sort, atom),
+        Elem::Int(term) => {
+            let v = value(solution, term).ok_or_else(|| format!("no value of {term}"))?;
+            ints.push(v);
+            Value::from(v)
         }
-        Shape::Unary { sig, mult } if is_int(sig) => {
-            let present =
-                *mult == idealis_model::Mult::One || boolean(solution, &var(&["present"]));
-            match value(solution, &var(&["value"])) {
-                Some(v) if present => {
-                    ints.push(v);
-                    Value::from(v)
-                }
-                _ => Value::Null,
-            }
-        }
-        Shape::Unary { sig, mult } => held(
-            *mult,
-            atoms(sig)
-                .iter()
-                .filter(|a| boolean(solution, &var(&[a])))
-                .map(|a| atom_json(model, sig, a))
-                .collect(),
-        ),
-        Shape::Binary { from, to, mult } => {
+        Elem::Record(name, fields) => {
+            let record = model.record(name).ok_or("no record")?;
             let mut object = Map::new();
-            for key in atoms(from) {
-                let row = if is_int(to) {
-                    let present = *mult == idealis_model::Mult::One
-                        || boolean(solution, &var(&[&key, "present"]));
-                    match value(solution, &var(&[&key, "value"])) {
-                        Some(v) if present => {
-                            ints.push(v);
-                            Value::from(v)
-                        }
-                        _ => Value::Null,
-                    }
-                } else {
-                    held(
-                        *mult,
-                        atoms(to)
-                            .iter()
-                            .filter(|b| boolean(solution, &var(&[&key, b])))
-                            .map(|b| atom_json(model, to, b))
-                            .collect(),
-                    )
-                };
-                object.insert(key, row);
+            for ((field, sort), elem) in record.fields.iter().zip(fields) {
+                object.insert(field.clone(), element(model, solution, sort, elem, ints)?);
             }
             Value::Object(object)
         }
+    })
+}
+
+fn present(solution: &rusmt::Solution, guard: &str) -> Result<bool, String> {
+    match guard {
+        "true" => Ok(true),
+        "false" => Ok(false),
+        name if !name.starts_with('(') => Ok(boolean(solution, name.trim_matches('|'))),
+        _ => Err(format!("a declared row guarded by {guard}")),
     }
+}
+
+/// A relation's value in a solution, in the bindings' JSON form, read from
+/// its declared rows.
+fn relation(
+    model: &Model,
+    solution: &rusmt::Solution,
+    rows: &Set,
+    shape: &Shape,
+    ints: &mut Vec<i64>,
+) -> Result<Value, String> {
+    let mut held_by = |key: Option<&str>, sort: &str| -> Result<Vec<Value>, String> {
+        let mut items = Vec::new();
+        for (guard, tuple) in &rows.0 {
+            let elem = match (key, tuple.as_slice()) {
+                (None, [elem]) => elem,
+                (Some(key), [Elem::Atom(atom), elem]) if atom == key => elem,
+                _ => continue,
+            };
+            if present(solution, guard)? {
+                items.push(element(model, solution, sort, elem, ints)?);
+            }
+        }
+        Ok(items)
+    };
+    Ok(match shape {
+        Shape::Unary { sig, mult } => held(*mult, held_by(None, sig)?),
+        Shape::Binary { from, to, mult } => {
+            let mut object = Map::new();
+            for key in idealis_model::bindings::keys(model, from) {
+                let items = held_by(Some(&key), to)?;
+                object.insert(key, held(*mult, items));
+            }
+            Value::Object(object)
+        }
+    })
 }
 
 pub fn confirm(model: &Model, vc: &Vc, solution: &rusmt::Solution) -> Result<super::Cti, String> {
@@ -137,12 +125,12 @@ pub fn confirm(model: &Model, vc: &Vc, solution: &rusmt::Solution) -> Result<sup
         if rel.var {
             state.insert(
                 rel.name.clone(),
-                relation(model, solution, "pre", &rel.name, &rel.shape, &mut ints),
+                relation(model, solution, &vc.state[&rel.name], &rel.shape, &mut ints)?,
             );
         } else {
             config.insert(
                 rel.name.clone(),
-                relation(model, solution, "rel", &rel.name, &rel.shape, &mut ints),
+                relation(model, solution, &vc.state[&rel.name], &rel.shape, &mut ints)?,
             );
         }
     }
@@ -160,14 +148,7 @@ pub fn confirm(model: &Model, vc: &Vc, solution: &rusmt::Solution) -> Result<sup
                 .find(|(name, _)| name == param)
                 .map(|(_, e)| e.clone())
                 .ok_or("no argument")?;
-            let json = match elem {
-                Elem::Atom(atom) => atom_json(model, sort, &atom),
-                Elem::Int(term) => {
-                    let v = value(solution, &term).ok_or("no argument value")?;
-                    ints.push(v);
-                    Value::from(v)
-                }
-            };
+            let json = element(model, solution, sort, &elem, &mut ints)?;
             let key = idealis_model::bindings::command_argument_key(
                 model.written_parameter(action, param),
             );

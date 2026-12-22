@@ -82,6 +82,8 @@ pub struct Vc {
     /// `None` for initialization, else the action and its arguments.
     pub step: Option<(String, Vec<(String, Elem)>)>,
     pub script: String,
+    /// The rows of every relation before the step, read back into a CTI.
+    pub state: std::sync::Arc<std::collections::BTreeMap<String, encode::Set>>,
 }
 
 /// The model's conditions and its integer names, or why it is outside the
@@ -94,6 +96,7 @@ fn conditions(model: &idealis_model::Model) -> Result<Conditions, String> {
     let mut encoder = Encoder::new(model);
     let pre = encoder.state("pre", None)?;
     let post = encoder.state("post", Some(&pre))?;
+    let rows = std::sync::Arc::new(pre.relations.clone());
     let mut facts = Vec::new();
     for fact in &model.facts {
         facts.push(encoder.holds(fact, &pre)?);
@@ -143,6 +146,7 @@ fn conditions(model: &idealis_model::Model) -> Result<Conditions, String> {
         out.push(Vc {
             invariant: (*name).to_owned(),
             step: None,
+            state: rows.clone(),
             script: script(and([
                 base.clone(),
                 and(init.clone()),
@@ -153,6 +157,7 @@ fn conditions(model: &idealis_model::Model) -> Result<Conditions, String> {
             out.push(Vc {
                 invariant: (*name).to_owned(),
                 step: Some((step.action.clone(), step.args.clone())),
+                state: rows.clone(),
                 script: script(and([
                     base.clone(),
                     assumed.clone(),

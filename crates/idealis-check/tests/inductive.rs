@@ -547,3 +547,112 @@ fn a_sum_of_two_counters_is_linear_arithmetic() {
     let report = inductive(&idealis_model::parse(&loose).unwrap(), WORK);
     assert_eq!(report.status, Answer::NotInductive, "{report:?}");
 }
+
+/// A balance as a record with an integer field (plan 0177).
+const WALLET: &str = "
+model Wallet {
+  enum Currency = JPY | USD
+  data Money = { amount: Nat, currency: Currency }
+  var balance: one Money
+  var spent: one Nat
+  init { balance = Money { amount: 10, currency: JPY }, spent = 0 }
+  behavior pay(n: Nat) {
+    guard { n <= balance.amount }
+    update {
+      balance = Money { amount: balance.amount - n, currency: balance.currency }
+      spent = spent + n
+    }
+  }
+  invariant Conserved { balance.amount + spent = 10 }
+  invariant Yen { balance.currency = JPY }
+  scope Int = 0..10
+}";
+
+#[test]
+fn a_record_with_an_integer_field_is_a_tuple_of_its_fields() {
+    let report = inductive(&idealis_model::parse(WALLET).unwrap(), WORK);
+    assert_eq!(report.status, Answer::Inductive, "{report:?}");
+    let leak = WALLET.replace("spent = spent + n\n", "spent = spent + n + 1\n");
+    let report = inductive(&idealis_model::parse(&leak).unwrap(), WORK);
+    assert_eq!(
+        answer(&report, "Conserved"),
+        Answer::NotInductive,
+        "{report:?}"
+    );
+    let cti = report.invariants[0].cti.as_ref().expect("a CTI");
+    assert_eq!(cti.state["balance"]["currency"], "JPY", "{report:?}");
+    let yen = leak.replace("invariant Conserved { balance.amount + spent = 10 }", "");
+    let report = inductive(&idealis_model::parse(&yen).unwrap(), WORK);
+    assert_eq!(report.status, Answer::Inductive, "{report:?}");
+}
+
+/// Replies per part, records of finite fields (plan 0177).
+const REPLIES: &str = "
+model Replies {
+  entity Part { P1, P2 }
+  enum Tag = Fresh | Stale
+  enum Status = Ok | Failed
+  data Reply = { tag: Tag, status: Status }
+  var replies: Part -> lone Reply
+  init { no replies }
+  behavior answer(p: Part, s: Status) {
+    guard { no p.replies }
+    update { replies = replies + p -> Reply { tag: Fresh, status: s } }
+  }
+  behavior age(p: Part) {
+    guard { some p.replies }
+    update { replies = replies ++ p -> Reply { tag: Stale, status: p.replies.status } }
+  }
+  invariant OkFresh { all p: Part | some p.replies implies p.replies.tag = Fresh }
+  invariant Known { all p: Part | some p.replies implies p.replies.status in Ok + Failed }
+}";
+
+#[test]
+fn records_of_finite_fields_are_values_of_a_relation() {
+    let known = REPLIES.replace(
+        "invariant OkFresh { all p: Part | some p.replies implies p.replies.tag = Fresh }",
+        "",
+    );
+    let report = inductive(&idealis_model::parse(&known).unwrap(), WORK);
+    assert_eq!(report.status, Answer::Inductive, "{report:?}");
+    let report = inductive(&idealis_model::parse(REPLIES).unwrap(), WORK);
+    let cti = report.invariants[0].cti.as_ref().expect("a CTI");
+    assert_eq!(cti.command.as_ref().unwrap()["kind"], "age", "{report:?}");
+}
+
+/// A level wrapping an integer with a refinement (plan 0177).
+const LEVELS: &str = "
+model Levels {
+  data Level = Int where { 0 <= value <= 2 }
+  var level: one Level
+  init { level = Level(0) }
+  behavior up() {
+    guard { level.value < 2 }
+    update { level = Level(level.value + 1) }
+  }
+  behavior reset() {
+    update { level = Level(0) }
+  }
+  invariant NotNegative { level.value >= 0 }
+  invariant BelowTwo { level.value < 2 }
+  scope Int = 0..3
+}";
+
+#[test]
+fn a_wrapped_integer_keeps_its_refinement_in_every_state() {
+    let alone = LEVELS.replace("invariant BelowTwo { level.value < 2 }", "");
+    let report = inductive(&idealis_model::parse(&alone).unwrap(), WORK);
+    assert_eq!(report.status, Answer::Inductive, "{report:?}");
+    let report = inductive(&idealis_model::parse(LEVELS).unwrap(), WORK);
+    let cti = report.invariants[1].cti.as_ref().expect("a CTI");
+    assert_eq!(cti.state["level"]["value"], 1, "{report:?}");
+    // Without the guard, up from 2 would make Level(3); the refinement
+    // leaves that step out, as the reference reports it as a broken
+    // declaration rather than a state.
+    let unguarded = alone.replace("guard { level.value < 2 }\n", "").replace(
+        "invariant NotNegative { level.value >= 0 }",
+        "invariant AtMostTwo { level.value <= 2 }",
+    );
+    let report = inductive(&idealis_model::parse(&unguarded).unwrap(), WORK);
+    assert_eq!(report.status, Answer::Inductive, "{report:?}");
+}
