@@ -762,3 +762,29 @@ fn a_quantifier_over_nat_ranges_over_the_scope() {
         .unwrap();
     assert_eq!(below.answer, Answer::NotInductive, "{report:?}");
 }
+
+#[test]
+fn the_integers_of_a_lone_value_are_one_term_across_its_templates() {
+    // 341 values of Pending each with a retries field: a field per template
+    // made the comparison of two checkpoints quadratic in the templates.
+    let model = idealis_model::parse(
+        "
+model Restart {
+  enum Work = First | Second | Third | Fourth
+  sequence Pending = Work, max = 4
+  data Checkpoint = { pending: Pending, retries: Nat }
+  var saved: one Checkpoint
+  var restored: lone Checkpoint
+  init { no restored }
+  behavior restart() {
+    guard { no restored, saved.retries > 0 }
+    update { restored = Checkpoint { pending: saved.pending, retries: saved.retries - 1 } }
+  }
+  invariant Consumes { some restored implies restored.retries + 1 = saved.retries }
+  scope Int = 0..7
+}",
+    )
+    .unwrap();
+    let report = inductive(&model, 20_000_000);
+    assert_eq!(report.status, Answer::Inductive, "{report:?}");
+}

@@ -6,7 +6,7 @@ use idealis_model::{
     Arith, CheckKind, Compare, Expr, Formula, Int, IntCompare, Model, Mult, Quantifier, SetOp,
     Shape,
 };
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 pub type Unsupported = String;
 
@@ -249,6 +249,7 @@ impl Set {
         let mut atoms: BTreeMap<Vec<Elem>, Vec<String>> = BTreeMap::new();
         let mut order = Vec::new();
         let mut ints = Vec::new();
+        let mut seen: BTreeMap<Vec<Elem>, usize> = BTreeMap::new();
         for (guard, tuple) in self.0 {
             if guard == "false" {
                 continue;
@@ -258,7 +259,11 @@ impl Set {
                     order.push(tuple.clone());
                 }
                 atoms.entry(tuple).or_default().push(guard);
+            } else if let Some(&at) = seen.get(&tuple) {
+                let (old, _): &mut (String, Vec<Elem>) = &mut ints[at];
+                *old = or([std::mem::take(old), guard]);
             } else {
+                seen.insert(tuple.clone(), ints.len());
                 ints.push((guard, tuple));
             }
         }
@@ -448,6 +453,7 @@ pub struct Decls {
     pub ints: Vec<String>,
     /// Constraints that hold of every declared value (`Nat` is nonnegative).
     pub facts: Vec<String>,
+    seen: BTreeSet<String>,
 }
 
 impl Decls {
@@ -457,7 +463,14 @@ impl Decls {
         quoted
     }
     fn int(&mut self, name: String, nat: bool) -> String {
+        // A shared name declares one variable; `Nat` and `Int` holes at
+        // the same path stay apart so the bound of one does not limit the
+        // other.
+        let name = if nat { name } else { format!("{name}.i") };
         let quoted = format!("|{name}|");
+        if !self.seen.insert(quoted.clone()) {
+            return quoted;
+        }
         self.ints.push(quoted.clone());
         if nat {
             self.facts.push(format!("(>= {quoted} 0)"));
@@ -640,6 +653,7 @@ fn record_rows(
         return Err(format!("{name}: a set of {sort} values with integers"));
     }
     let mut rows = Vec::new();
+    let outer = base;
     for (parts, template) in &templates {
         let base = parts
             .iter()
@@ -649,8 +663,16 @@ fn record_rows(
         } else {
             decls.bool(format!("{base}.has"))
         };
+        // At most one value of a `one` or `lone` slot is present, so its
+        // templates share their integers: a field then reads as one term
+        // rather than one per template (plan 0177).
+        let shared = if matches!(mult, Mult::One | Mult::Lone) {
+            outer
+        } else {
+            &base
+        };
         let mut tuple = key.to_vec();
-        tuple.push(fill(template, decls, &base));
+        tuple.push(fill(template, decls, shared));
         rows.push((present, tuple));
     }
     Ok(rows)

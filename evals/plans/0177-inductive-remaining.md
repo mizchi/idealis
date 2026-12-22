@@ -159,3 +159,17 @@ long-chain の 4 個は budget のまま（29 秒）。標本では CDCL の探�
 | unsupported   | 11     | 9      |
 
 `weighted-first-fit.ideal` の 2 個が inductive になった。参照評価器との食い違いは 164 ファイルで 0。残る unsupported は、空になりうる `choose` の 7 個、80 節点の閉包の 1 個、列の列の 1 個。
+
+## 結果（8 回目、one / lone の値の整数の共有、2026-12-22）
+
+`one` / `lone` の関係（二項なら左の原子ごと）では、値は同時に 1 つしか存在しない。そこで、雛形ごとに別の整数変数を作るのをやめ、同じ欄の整数を雛形の間で共有した。あわせて、同じ組の行を guard の論理和でまとめるようにした。これで `restored.retries` は 341 行ではなく 1 行の項になり、2 つの checkpoint の比較は雛形の数の 2 乗の組み合わせにならない。`Nat` と `Int` の欄が同じ経路を持つときは、`Nat` の下限が `Int` の欄に及ばないように別の変数にする。
+
+| 答え          | 7 回目 | 8 回目 |
+| ------------- | ------ | ------ |
+| inductive     | 179    | 181    |
+| relative      | 79     | 78     |
+| not-inductive | 123    | 123    |
+| budget        | 5      | 4      |
+| unsupported   | 9      | 9      |
+
+`restart-budget.ideal` の 2 個はどちらも inductive になった（17 秒の budget から 2 秒）。corpus 全体は 187 秒から 105 秒になり、`restored-queue.ideal` は 47 秒から遅いファイルの一覧の外に出た。参照評価器との食い違いは 164 ファイルで 0。回帰テストは work を 20,000,000 にしたもので、共有を外すと budget で落ちることを確かめた。
