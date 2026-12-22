@@ -68,3 +68,38 @@ corpus は 0177 と同じ集め方（release、1 ファイル 120 秒、`--max-w
 - 対象の 41 個のうち 36 個が `strengthened`（1 回目の 28 個に 8 個を加えた）。残る 5 個は half-open・decoder-membership・deadline・delivery-revision・graph-version-reuse。delivery-revision は整数の欄（revision）が要る。
 - 補題の数は中央値 2、最大 20。補題が 0 個の `strengthened` が 24 個あり、どれも示せない invariant（参照評価器で破れるもの）を仮定から外せば補題なしで成り立つもの。
 - corpus 全体は 108 秒から 128 秒（計測中のロードアベレージは 11 から 14、ファイルごとに 3 秒以上増えたのは sum-closure と receipt-frontier だけ）。
+
+## 結果（3 回目、2026-12-23）
+
+2 回目で残った 5 個について、それぞれ別のサブエージェントが、モデルの写しに補題を手で足して示せる形を探し、参照評価器で確かめた（リポジトリは編集しない）。
+
+| モデル              | 示すのに要った補題                                   | 候補との差                                       |
+| ------------------- | ---------------------------------------------------- | ------------------------------------------------ |
+| delivery-revision   | `some winner implies some accepted`                  | 整数の欄を持つ record の関係に空でない文字がない |
+| deadline            | `outcome` が Idle か Pending なら `releaseCount = 0` | 整数の文字がない                                 |
+| half-open           | Open のあいだ `r.pending` は `generation` と異なる   | 原子ごとでは 3 文字の節                          |
+| graph-version-reuse | `capturedGeneration = generation` を含む節           | 3〜4 文字の節                                    |
+| decoder-membership  | sealed かつ sent なら promised                       | 3 文字の節                                       |
+
+前の 3 つに当たる文字を足した。
+
+- 空でない文字を、値が書けない（整数を含む）関係にも作る。値の中の整数は状態ごとの項（`|pre.accepted.revision|`）なので、pre と post の行は整数の位置を同じとみなして突き合わせる。
+- 整数の変数と `scope Int` の各定数の等式（定数が 4 個まで）。2 つの変数の比較は組の数が行を上回るので入れない。
+- キーで引いた値や関係と、同じ原子の sort の変数の等式（`First.pending = generation`）。キーどうしの組は入れない。
+
+整数と等式の文字は、行が 64 に収まる分だけ足す。収まらないときに探索ごと諦めると、これまで補題が見つかっていたモデルが示せなくなるため。
+
+| 答え          | 2 回目 | 3 回目 |
+| ------------- | ------ | ------ |
+| inductive     | 181    | 181    |
+| strengthened  | 119    | 123    |
+| relative      | 13     | 13     |
+| not-inductive | 69     | 65     |
+| budget        | 4      | 4      |
+| unsupported   | 16     | 19     |
+
+- invariant は 405 個（別の作業で増えた fixture の 3 個は unsupported）。
+- 答えが変わったのは 4 個で、すべて not-inductive から strengthened。half-open・deadline・delivery-revision と、対象外だった partition-restart の PublishedRowBelongsToCurrentCheckpoint。
+- `strengthened` 123 個で参照評価器で `violated` は 0。補題は 294 個ですべて `holds`。inductive と relative の突き合わせの食い違いも 0。
+- ファイルごとの時間の増加は最大 4 秒（decoder-membership、receipt-frontier、delivery-ticket-watermark）。corpus 全体は 149 秒。
+- 残る graph-version-reuse と decoder-membership は 3 文字以上の節が要る。候補の数が文字数の 3 乗で増えるため、入れるなら費用を先に測る。

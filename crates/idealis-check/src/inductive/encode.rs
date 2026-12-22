@@ -209,7 +209,7 @@ fn int_eq(a: &str, b: &str) -> String {
     format!("(= {a} {b})")
 }
 
-fn int_literal(value: i64) -> String {
+pub fn int_literal(value: i64) -> String {
     if value < 0 {
         format!("(- {})", -(value as i128))
     } else {

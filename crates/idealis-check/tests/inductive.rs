@@ -905,3 +905,58 @@ fn lemmas_may_name_records_of_atoms() {
         "{report:?}"
     );
 }
+
+/// The answer and lemmas of one invariant of an example model.
+fn shown(source: &str, name: &str) -> (Answer, Vec<String>) {
+    let model = idealis_model::parse(source).unwrap();
+    let report = inductive(&model, WORK);
+    let invariant = report.invariants.iter().find(|i| i.name == name).unwrap();
+    (invariant.answer, invariant.lemmas.clone())
+}
+
+#[test]
+fn lemmas_may_compare_an_integer_with_a_constant() {
+    // A release is counted only once work settles: before, the count is 0.
+    let (answer, lemmas) = shown(
+        include_str!("../../../examples/model-patterns/http-drain/deadline.ideal"),
+        "SettledWorkReleasesOnce",
+    );
+    assert_eq!(answer, Answer::Strengthened, "{lemmas:?}");
+    assert!(
+        lemmas
+            .iter()
+            .any(|lemma| lemma.contains("releaseCount = 0")),
+        "{lemmas:?}"
+    );
+}
+
+#[test]
+fn lemmas_may_compare_a_keys_image_with_a_variable() {
+    // While open, no pending request is of the current generation.
+    let (answer, lemmas) = shown(
+        include_str!("../../../examples/model-patterns/circuit-breaker/half-open.ideal"),
+        "CurrentTrialIsUnique",
+    );
+    assert_eq!(answer, Answer::Strengthened, "{lemmas:?}");
+    assert!(
+        lemmas
+            .iter()
+            .any(|lemma| lemma.contains(".pending = generation")),
+        "{lemmas:?}"
+    );
+}
+
+#[test]
+fn lemmas_may_say_a_relation_of_integer_records_is_nonempty() {
+    // `accepted` holds a snapshot with an integer revision: no row of it can
+    // be named, but whether it is empty can.
+    let (answer, lemmas) = shown(
+        include_str!("../../../examples/model-patterns/subscriptions/delivery-revision.ideal"),
+        "WitnessMatchesWinner",
+    );
+    assert_eq!(answer, Answer::Strengthened, "{lemmas:?}");
+    assert!(
+        lemmas.iter().any(|lemma| lemma.contains("some accepted")),
+        "{lemmas:?}"
+    );
+}

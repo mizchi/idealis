@@ -60,6 +60,10 @@ fn lemma(rows: &[Row], clause: &Clause) -> String {
     }
 }
 
+/// The most integers of `scope Int` that an integer variable is compared
+/// with.
+const INTS: i64 = 4;
+
 /// A clause of one or two rows, each wanted present or absent.
 type Clause = Vec<(usize, bool)>;
 
@@ -69,7 +73,56 @@ pub fn strengthen(model: &idealis_model::Model, work: u32, structured: bool) -> 
     let mut encoder = Encoder::new(model);
     let pre = encoder.state("pre", None).ok()?;
     let post = encoder.state("post", Some(&pre)).ok()?;
-    let (mut rows, groups) = rows(model, &pre, &post, structured);
+    let (mut rows, groups, mut extra) = rows(model, &pre, &post, structured);
+    // A relation, or a key's image, equal to a variable of the same atoms,
+    // such as `First.pending = generation`: as rows it needs a clause of
+    // three letters for each atom.
+    for (index, left) in groups.iter().enumerate() {
+        for right in &groups[index + 1..] {
+            let (Some(left_cells), Some(right_cells)) = (&left.cells, &right.cells) else {
+                continue;
+            };
+            if left.sort != right.sort
+                || left.sort == idealis_model::BOOL
+                || (left.keyed && right.keyed)
+            {
+                continue;
+            }
+            let (left, right) = if left.keyed {
+                (left, right)
+            } else {
+                (right, left)
+            };
+            let values: BTreeSet<&String> = left_cells
+                .iter()
+                .chain(right_cells)
+                .map(|cell| &cell.0)
+                .collect();
+            let side = |cells: &[(String, String, String)], value: &String, post: bool| {
+                cells
+                    .iter()
+                    .find(|cell| &cell.0 == value)
+                    .map_or("false".to_owned(), |cell| {
+                        if post { cell.2.clone() } else { cell.1.clone() }
+                    })
+            };
+            let equal = |post: bool| {
+                and(values.iter().map(|value| {
+                    format!(
+                        "(= {} {})",
+                        side(left_cells, value, post),
+                        side(right_cells, value, post)
+                    )
+                }))
+            };
+            extra.push(Row {
+                pre: equal(false),
+                post: equal(true),
+                holds: format!("{} = {}", left.text, right.text),
+                fails: format!("{} != {}", left.text, right.text),
+            });
+        }
+    }
     // Whether a relation, or a key's image, is empty: a lemma such as
     // `notified = true implies some favored` needs it as one letter, where
     // its rows would need a clause as long as the atoms are many.
@@ -86,6 +139,19 @@ pub fn strengthen(model: &idealis_model::Model, work: u32, structured: bool) -> 
     }
     if rows.is_empty() || rows.len() > ROWS {
         return None;
+    }
+    // Comparisons only while they fit, so that a model searched before
+    // without them is not given up.
+    for row in extra {
+        if rows.len() == ROWS {
+            break;
+        }
+        // A solution gives values by name, so a comparison is named first.
+        rows.push(Row {
+            pre: encoder.name(row.pre),
+            post: encoder.name(row.post),
+            ..row
+        });
     }
     let mut facts = Vec::new();
     for fact in &model.facts {
@@ -314,6 +380,29 @@ struct Group {
     pre: Vec<String>,
     post: Vec<String>,
     text: String,
+    /// The sort of its values, and whether it is a key's image.
+    sort: String,
+    keyed: bool,
+    /// Each value's atom and its guards before and after, if every value
+    /// is an atom.
+    cells: Option<Vec<(String, String, String)>>,
+}
+
+/// Whether two values are the same row of a relation in two states: an
+/// integer inside a value is a term of its state, `|pre.x.revision|` before
+/// and `|post.x.revision|` after, and stands for the same slot.
+fn same_slot(a: &Elem, b: &Elem) -> bool {
+    match (a, b) {
+        (Elem::Int(_), Elem::Int(_)) => true,
+        (Elem::Record(x, xs), Elem::Record(y, ys))
+        | (Elem::Variant(x, xs), Elem::Variant(y, ys)) => {
+            x == y && xs.len() == ys.len() && xs.iter().zip(ys).all(|(a, b)| same_slot(a, b))
+        }
+        (Elem::Sequence(xs), Elem::Sequence(ys)) => {
+            xs.len() == ys.len() && xs.iter().zip(ys).all(|(a, b)| same_slot(a, b))
+        }
+        _ => a == b,
+    }
 }
 
 fn rows(
@@ -321,8 +410,9 @@ fn rows(
     pre: &encode::State,
     post: &encode::State,
     structured: bool,
-) -> (Vec<Row>, Vec<Group>) {
+) -> (Vec<Row>, Vec<Group>, Vec<Row>) {
     let mut out = Vec::new();
+    let mut extra = Vec::new();
     let mut groups: Vec<Group> = Vec::new();
     for relation in model.vars() {
         let (Some(before), Some(after)) = (
@@ -331,6 +421,25 @@ fn rows(
         ) else {
             continue;
         };
+        // An integer variable equal to each integer of `scope Int`, such as
+        // `releaseCount = 0`: no comparison between two variables, whose
+        // pairs would outnumber the rows.
+        if let ([(_, before)], [(_, after)], Some((low, high))) =
+            (before.0.as_slice(), after.0.as_slice(), model.scope.ints)
+            && let ([Elem::Int(before)], [Elem::Int(after)]) = (before.as_slice(), after.as_slice())
+            && high - low < INTS
+        {
+            for value in low..=high {
+                let literal = encode::int_literal(value);
+                extra.push(Row {
+                    pre: format!("(= {before} {literal})"),
+                    post: format!("(= {after} {literal})"),
+                    holds: format!("{} = {value}", relation.name),
+                    fails: format!("{} != {value}", relation.name),
+                });
+            }
+            continue;
+        }
         for (guard, tuple) in &before.0 {
             if !guard.starts_with('|') {
                 continue;
@@ -339,35 +448,56 @@ fn rows(
                 Shape::Unary { sig, .. } => vec![sig.as_str()],
                 Shape::Binary { from, to, .. } => vec![from.as_str(), to.as_str()],
             };
-            let atoms: Option<Vec<String>> = sorts
-                .iter()
-                .zip(tuple)
-                .map(|(sort, elem)| text(model, sort, elem))
-                .collect();
-            let Some(atoms) = atoms else { continue };
-            let Some((after_guard, _)) = after.0.iter().find(|(_, other)| other == tuple) else {
+            let Some((after_guard, _)) = after.0.iter().find(|(_, other)| {
+                other.len() == tuple.len() && other.iter().zip(tuple).all(|(a, b)| same_slot(a, b))
+            }) else {
                 continue;
             };
             if !after_guard.starts_with('|') || after_guard == guard {
                 continue;
             }
             let name = &relation.name;
-            let text = match atoms.as_slice() {
-                [_] => name.clone(),
-                [key, ..] => format!("{key}.{name}"),
-                [] => unreachable!("a row has a value"),
+            // Emptiness reads no value, so a relation of values with an
+            // integer, which no membership can name, still has its letter.
+            let group_text = match sorts.as_slice() {
+                [_] => Some(name.clone()),
+                [key, _] => text(model, key, &tuple[0]).map(|key| format!("{key}.{name}")),
+                _ => None,
             };
-            match groups.iter_mut().find(|group| group.text == text) {
-                Some(group) => {
-                    group.pre.push(guard.clone());
-                    group.post.push(after_guard.clone());
+            if let Some(text) = group_text {
+                let cell = match tuple.last() {
+                    Some(Elem::Atom(atom)) => {
+                        Some((atom.clone(), guard.clone(), after_guard.clone()))
+                    }
+                    _ => None,
+                };
+                let group = match groups.iter().position(|group| group.text == text) {
+                    Some(index) => &mut groups[index],
+                    None => {
+                        groups.push(Group {
+                            pre: Vec::new(),
+                            post: Vec::new(),
+                            text,
+                            sort: sorts[sorts.len() - 1].to_owned(),
+                            keyed: sorts.len() == 2,
+                            cells: Some(Vec::new()),
+                        });
+                        groups.last_mut().expect("pushed")
+                    }
+                };
+                group.pre.push(guard.clone());
+                group.post.push(after_guard.clone());
+                match (cell, &mut group.cells) {
+                    (Some(cell), Some(cells)) => cells.push(cell),
+                    _ => group.cells = None,
                 }
-                None => groups.push(Group {
-                    pre: vec![guard.clone()],
-                    post: vec![after_guard.clone()],
-                    text,
-                }),
             }
+            let atoms: Option<Vec<String>> = sorts
+                .iter()
+                .zip(tuple)
+                .map(|(sort, elem)| text(model, sort, elem))
+                .collect();
+            let Some(atoms) = atoms else { continue };
             if !structured && tuple.iter().any(|elem| !matches!(elem, Elem::Atom(_))) {
                 continue;
             }
@@ -399,7 +529,7 @@ fn rows(
             });
         }
     }
-    (out, groups)
+    (out, groups, extra)
 }
 
 /// A value of `sort` in the model's syntax: an atom, or a record or a

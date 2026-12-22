@@ -1004,8 +1004,10 @@ Each invariant gets one answer:
   and the other invariants shown with them (plan 0178). When some invariant
   has a CTI, Houdini's method searches lemmas of one or two letters: a
   membership of a variable relation, such as `Old in stored`, or a
-  relation or key being nonempty, such as `some favored` (at most 64
-  letters). Each candidate or invariant that an initial state or a step
+  relation or key being nonempty, such as `some favored`, and, while at most
+  64 letters, an integer variable equal to an integer of `scope Int`, such as
+  `releaseCount = 0`, or a key's image equal to a variable, such as
+  `First.pending = generation`. Each candidate or invariant that an initial state or a step
   breaks is dropped until none is. Memberships of atoms are tried first,
   and memberships of records and sequences of atoms only for the
   invariants left. The lemmas left are reduced and written in the model's
