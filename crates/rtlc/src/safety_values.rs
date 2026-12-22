@@ -109,6 +109,10 @@ pub(crate) struct Arena<'a> {
     pub work: u64,
     maximum: u64,
     pub(crate) reads_next: bool,
+    pub(crate) state_reads: u64,
+    pub(crate) memo_epoch: u64,
+    pub(crate) last_scalar: Option<usize>,
+    pub(crate) registered_work: u64,
 }
 
 #[cfg(test)]
@@ -201,6 +205,10 @@ impl<'scope> Arena<'scope> {
             work: 0,
             maximum,
             reads_next: false,
+            state_reads: 0,
+            memo_epoch: 0,
+            last_scalar: None,
+            registered_work: 0,
         }
     }
     pub fn with_prepared(maximum: u64, prepared: &'scope PreparedProgram) -> Self {
@@ -228,8 +236,13 @@ impl<'scope> Arena<'scope> {
             return Ok(value);
         }
         let value = self.data(value)?;
+        self.state_reads = u64::MAX;
         self.constants[slot] = Some(value);
         Ok(value)
+    }
+    pub(crate) fn stamp(&self) -> Option<crate::safety_expressions::ClosedValue<Scalar>> {
+        self.last_scalar
+            .and_then(|id| self.nullary_values.get(&id).copied())
     }
     pub fn tick(&mut self) -> Result<(), CoreError> {
         self.consume(1)
@@ -398,6 +411,7 @@ impl<'scope> Arena<'scope> {
         prepared: Option<Arc<MembershipSet>>,
     ) {
         let address = std::ptr::from_ref(expression) as usize;
+        self.state_reads = u64::MAX;
         if self.has_registered(address) {
             self.registered.insert(address, Some(prepared));
         } else {
@@ -429,6 +443,7 @@ impl<'scope> Arena<'scope> {
             .entry((prepared.fingerprint(), value))
             .or_default();
         if !entries.iter().any(|(stored, _)| *stored == prepared) {
+            self.state_reads = u64::MAX;
             entries.push((prepared, result));
         }
     }
@@ -581,11 +596,15 @@ impl<'scope> Arena<'scope> {
         }
         if charge {
             self.tick()?;
+            self.registered_work += 1;
         }
         let index = u32::try_from(self.offset + self.cells.len())
             .map_err(|_| CoreError::protocol("Value store exhausted"))?;
         self.links.push(self.index.insert(hash, index));
-        self.holds_model_value |= matches!(cell, Cell::ModelValue(_));
+        if !self.holds_model_value && matches!(cell, Cell::ModelValue(_)) {
+            self.memo_epoch += 1;
+            self.holds_model_value = true;
+        }
         self.cells.push(cell);
         self.extents.push(extent);
         Ok(Scalar::Ref(index))
@@ -663,6 +682,7 @@ impl<'scope> Arena<'scope> {
             }
             _ => return Err(CoreError::protocol("Unsupported TLA data value")),
         };
+        self.state_reads = u64::MAX;
         self.data.insert(value.clone(), result);
         Ok(result)
     }
