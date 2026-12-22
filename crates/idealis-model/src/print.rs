@@ -8,8 +8,7 @@
 //! `action a(x: T) = all { ... }` with an implicit frame, and `invariant` /
 //! `reachable` properties.
 use idealis_syntax::{
-    Arith, CheckKind, Compare, Expr, Formula, Int, IntCompare, Model, Mult, Quantifier, SetOp,
-    Shape,
+    CheckKind, Compare, Expr, Formula, Int, IntCompare, Model, Mult, Quantifier, SetOp, Shape,
 };
 use std::collections::BTreeSet;
 
@@ -264,11 +263,7 @@ impl QuintLike<'_> {
             Expr::Choose(_, _, set) => format!("{}.chooseLeast()", self.set(set)),
             Expr::Count(counted) => format!("{}.size()", self.set(counted)),
             Expr::Arith(operator, left, right) => {
-                let symbol = match operator {
-                    Arith::Add => "+",
-                    Arith::Sub => "-",
-                    Arith::Mul => "*",
-                };
+                let symbol = operator.symbol();
                 format!(
                     "({} {symbol} {})",
                     self.expression(left),
@@ -343,7 +338,9 @@ impl QuintLike<'_> {
                     .collect();
                 format!("{{ {} }}", fields.join(", "))
             }
-            Expr::Binary(SetOp::Multiply, ..) => unreachable!("the checker rewrites *"),
+            Expr::Binary(SetOp::Multiply | SetOp::Divide | SetOp::Remainder, ..) => {
+                unreachable!("the checker rewrites *")
+            }
             Expr::Binary(operator, left, right) => match operator {
                 SetOp::Union | SetOp::SetUnion => {
                     format!("{}.union({})", self.set(left), self.set(right))
@@ -363,7 +360,9 @@ impl QuintLike<'_> {
                 }
                 SetOp::Intersection => format!("{}.intersect({})", self.set(left), self.set(right)),
                 SetOp::Product => format!("tuples({}, {})", self.set(left), self.set(right)),
-                SetOp::Multiply => unreachable!("the checker rewrites *"),
+                SetOp::Multiply | SetOp::Divide | SetOp::Remainder => {
+                    unreachable!("the checker rewrites *")
+                }
                 SetOp::Join => match (self.is_pair(left), self.is_pair(right)) {
                     (false, true) => {
                         format!("{}.image({})", self.expression(right), self.set(left))

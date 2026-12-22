@@ -360,7 +360,7 @@ fn range_sorts_report_their_errors() {
         (
             "unpinned",
             "model M {\n  rel k: one Nat\n  entity S = 1..k\n  var x: one S\n  init { x = 1 }\n  scope Int = 0..3\n}\n",
-            "3:3: Type: entity S = lo..hi: each end is fixed before any state: an integer literal, a rel that a fact or every config pins with rel = value, or +, - and * of these, directly or through a derive",
+            "3:3: Type: entity S = lo..hi: each end is fixed before any state: an integer literal, a rel that a fact or every config pins with rel = value, or +, -, *, / and % of these, directly or through a derive",
         ),
         (
             // `max` and `min` are not resolved for an end (#271 review).

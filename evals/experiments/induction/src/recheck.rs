@@ -23,6 +23,8 @@ fn expr(e: &Expr) -> String {
                 SetOp::Product => "->",
                 SetOp::Join => ".",
                 SetOp::Multiply => "*",
+                SetOp::Divide => "/",
+                SetOp::Remainder => "%",
                 SetOp::WithoutKeys => unreachable!("handled as a function"),
             };
             format!("({} {symbol} {})", expr(l), expr(r))

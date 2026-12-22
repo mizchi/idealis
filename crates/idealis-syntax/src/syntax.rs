@@ -57,12 +57,45 @@ pub enum SetOp {
     Join,
     /// `*`: only between integers; the checker rewrites it to arithmetic.
     Multiply,
+    /// `/` and `%` (#384), rewritten like `*`.
+    Divide,
+    Remainder,
 }
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Arith {
     Add,
     Sub,
     Mul,
+    /// `a / b` rounds down and `a % b` is what is left, from 0 up to `b`
+    /// (#384): TLA+'s `\div` and `%`. The checked divisor is positive.
+    Div,
+    Mod,
+}
+
+impl Arith {
+    /// The operator as `.ideal` writes it.
+    pub fn symbol(self) -> &'static str {
+        match self {
+            Self::Add => "+",
+            Self::Sub => "-",
+            Self::Mul => "*",
+            Self::Div => "/",
+            Self::Mod => "%",
+        }
+    }
+    /// The result, or `None` past `i64` and for a divisor that is not
+    /// positive.
+    pub fn apply(self, left: i64, right: i64) -> Option<i64> {
+        match self {
+            Self::Add => left.checked_add(right),
+            Self::Sub => left.checked_sub(right),
+            Self::Mul => left.checked_mul(right),
+            // Euclidean division by a positive number rounds down.
+            Self::Div if right > 0 => left.checked_div_euclid(right),
+            Self::Mod if right > 0 => left.checked_rem_euclid(right),
+            Self::Div | Self::Mod => None,
+        }
+    }
 }
 /// `max(S)` or `min(S)` of a set of integers (#267).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -920,6 +953,12 @@ impl Model {
             self.fixed_integer(&range.high, 0)?,
         ))
     }
+    /// The integer an expression is fixed to before any state, as a range
+    /// sort's ends are: how a checker reads the divisor of `/` and `%`
+    /// (#384). `None` when it is not fixed, as before a config is chosen.
+    pub fn divisor(&self, expression: &Expr) -> Option<i64> {
+        self.fixed_integer(expression, 0)
+    }
     fn fixed_integer(&self, expression: &Expr, depth: usize) -> Option<i64> {
         // Pins that refer to each other in a cycle fix nothing.
         if depth > 32 {
@@ -930,11 +969,7 @@ impl Model {
             Expr::Arith(op, left, right) => {
                 let left = self.fixed_integer(left, depth + 1)?;
                 let right = self.fixed_integer(right, depth + 1)?;
-                match op {
-                    Arith::Add => left.checked_add(right),
-                    Arith::Sub => left.checked_sub(right),
-                    Arith::Mul => left.checked_mul(right),
-                }
+                op.apply(left, right)
             }
             Expr::Name(name) => {
                 if let Some((_, value)) = self.derivations.iter().find(|(n, _)| n == name) {
@@ -1370,7 +1405,7 @@ fn lex(
             characters[position..].starts_with(&operator.chars().collect::<Vec<_>>())
         }) {
             position += operator.len();
-        } else if "{}[]():,.+-*&#=<>'|".contains(character) {
+        } else if "{}[]():,.+-*/%&#=<>'|".contains(character) {
             position += 1;
         } else {
             return Err(ParseDiagnostic {
@@ -4081,6 +4116,8 @@ impl Parser {
             "-" => (SetOp::Difference, 1),
             "&" => (SetOp::Intersection, 2),
             "*" => (SetOp::Multiply, 2),
+            "/" => (SetOp::Divide, 2),
+            "%" => (SetOp::Remainder, 2),
             "->" => (SetOp::Product, 3),
             "." => (SetOp::Join, 4),
             _ => return None,
@@ -5583,6 +5620,32 @@ impl Checker<'_> {
         }
         Ok(())
     }
+    /// The divisor of `/` and `%` is a positive literal or a `const`, so no
+    /// state divides by zero (#384). A const's value is checked once it is
+    /// pinned, by `check_divisors`.
+    fn divisor(&self, operator: Arith, divisor: &Expr, bound: &Bound) -> Result<(), Error> {
+        if !matches!(operator, Arith::Div | Arith::Mod) {
+            return Ok(());
+        }
+        let fixed = match divisor {
+            Expr::Literal(value) => *value > 0,
+            Expr::Name(name) => {
+                !bound.contains_key(name)
+                    && self
+                        .model
+                        .relation(name)
+                        .is_some_and(|relation| relation.constant)
+            }
+            _ => false,
+        };
+        if fixed {
+            return Ok(());
+        }
+        Err(Error::kind(format!(
+            "{} needs a positive integer literal or a const as its divisor",
+            operator.symbol()
+        )))
+    }
     fn comparison_operand(
         &self,
         expression: &mut Expr,
@@ -5665,13 +5728,14 @@ impl Checker<'_> {
                 self.expression(counted, bound, vars)?;
                 int()
             }
-            Expr::Arith(_, left, right) => {
-                for side in [left, right] {
+            Expr::Arith(operator, left, right) => {
+                for side in [&mut *left, &mut *right] {
                     if !self.expression(side, bound, vars)?.numeric(self.model) {
                         return Err(Error::kind("arithmetic needs integers"));
                     }
                     self.integer(side, bound, "arithmetic")?;
                 }
+                self.divisor(*operator, right, bound)?;
                 int()
             }
             Expr::Range(low, high) => {
@@ -6185,11 +6249,14 @@ impl Checker<'_> {
                         self.expecting(right_expression, &expected, bound, vars)?
                     }
                 };
-                // `+`, `-` and `*` between integers are arithmetic (plan 0103).
+                // `+`, `-`, `*`, `/` and `%` between integers are arithmetic
+                // (plan 0103, #384).
                 let arith = match operator {
                     SetOp::Union => Some(Arith::Add),
                     SetOp::Difference => Some(Arith::Sub),
                     SetOp::Multiply => Some(Arith::Mul),
+                    SetOp::Divide => Some(Arith::Div),
+                    SetOp::Remainder => Some(Arith::Mod),
                     _ => None,
                 };
                 // A range on either side is a set: `(0..2) + 5` is a union
@@ -6204,6 +6271,7 @@ impl Checker<'_> {
                 {
                     self.integer(left_expression, bound, "arithmetic")?;
                     self.integer(right_expression, bound, "arithmetic")?;
+                    self.divisor(arith, right_expression, bound)?;
                     let (l, r) = (
                         std::mem::replace(left_expression.as_mut(), Expr::None),
                         std::mem::replace(right_expression.as_mut(), Expr::None),
@@ -6211,8 +6279,8 @@ impl Checker<'_> {
                     *expression = Expr::Arith(arith, Box::new(l), Box::new(r));
                     return Ok(int());
                 }
-                if *operator == SetOp::Multiply {
-                    return Err(Error::kind("* needs integers"));
+                if let Some(arith @ (Arith::Mul | Arith::Div | Arith::Mod)) = arith {
+                    return Err(Error::kind(format!("{} needs integers", arith.symbol())));
                 }
                 match operator {
                     SetOp::Intersection => self.intersection(left, right)?,
@@ -7098,6 +7166,10 @@ pub(crate) fn parse(
                 error: unpinned_without_configs(&unpinned),
             });
         }
+        crate::numeric::validate_divisors(&model).map_err(|(name, error)| ParseDiagnostic {
+            offset: parser.locations.named.get(&name).copied(),
+            error,
+        })?;
     } else {
         // Each config checks its pins; the model's own pins are resolved so
         // that a pin reading a const the model pins is a fixed value.
@@ -7579,6 +7651,14 @@ fn check_config(model: &Model, config: &PreparedConfig) -> Result<Config, ParseD
     if let Some(unpinned) = &unpinned {
         return Err(in_config(unpinned));
     }
+    lowered.facts.extend(pins.iter().cloned());
+    crate::numeric::validate_divisors(&lowered).map_err(|(_, error)| ParseDiagnostic {
+        error: Error {
+            kind: error.kind,
+            message: format!("config {}: {}", config.name, error.message),
+        },
+        offset: Some(config.offset),
+    })?;
     Ok(Config {
         name: config.name.clone(),
         pins,
@@ -8042,6 +8122,7 @@ pub(crate) fn validate(mut model: Model) -> Result<Model, Error> {
     model
         .pin_constants()
         .map_err(|unpinned| unpinned_without_configs(&unpinned))?;
+    crate::numeric::validate_divisors(&model).map_err(|(_, error)| error)?;
     Ok(model)
 }
 
@@ -8052,7 +8133,7 @@ fn check_range_ends(model: &Model) -> Result<(), (&str, Error)> {
         let fail = |message| Err((range.name.as_str(), Error::kind(message)));
         let Some((low, high)) = model.range_bounds(&range.name) else {
             return fail(format!(
-                "entity {} = lo..hi: each end is fixed before any state: an integer literal, a rel that a fact or every config pins with rel = value, or +, - and * of these, directly or through a derive",
+                "entity {} = lo..hi: each end is fixed before any state: an integer literal, a rel that a fact or every config pins with rel = value, or +, -, *, / and % of these, directly or through a derive",
                 range.name
             ));
         };

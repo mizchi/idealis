@@ -1,0 +1,26 @@
+// 3枚ごとの合成と、数ラウンドごとの成長を / と % で書く（#384）。
+model Growth {
+  const every: one Nat
+  var copies: one Nat
+  var round: one Nat
+
+  init { copies = 0, round = 1 }
+
+  derive elites = copies / 3
+  derive plains = copies % 3
+  derive capacity = 2 + round / every
+
+  behavior buy() {
+    guard { copies < 6, elites + plains < capacity }
+    update { copies = copies + 1 }
+  }
+  behavior advance() { guard { round < 6 } update { round = round + 1 } }
+
+  invariant NothingIsLost { copies = 3 * elites + plains }
+  invariant PlainsBelowAMerge { plains <= 2 }
+  reachable TwoElites { elites = 2, plains = 0 }
+  reachable WideBoard { capacity = 5 }
+
+  config fast { every = 2, scope Int = 0..8 }
+  config slow { every = 3, scope Int = 0..8 } expect { WideBoard unreachable }
+}

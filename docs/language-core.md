@@ -39,6 +39,7 @@
 | `until`・`unless` 以外の時相の性質                      | `temporal`            |
 | `deadlock`                                              | `deadlock`            |
 | `max`・`min`                                            | `extremum`            |
+| 割り算と余り（`/`・`%`）                                | `division`            |
 | `select`（集合の内包）                                  | `select`              |
 | 空でないと示されていない `choose`、sort からの `choose` | `choose-may-be-empty` |
 

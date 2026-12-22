@@ -1,6 +1,7 @@
 //! Arithmetic is exact for admitted models. The finite enumeration scope
 //! bounds inputs to operations; intermediate expressions have their own limit.
 use crate::{Arith, Error, Expr, Formula, Int, Model, SetOp};
+use std::cell::RefCell;
 use std::ops::RangeInclusive;
 
 pub(crate) fn validate_predicate(model: &Model, formula: &Formula) -> Result<(), Error> {
@@ -63,32 +64,33 @@ pub fn validate(model: &Model, limits: RangeInclusive<i64>) -> Result<(), Error>
     if let Some((lo, hi)) = model.scope.ints {
         check.require((i128::from(lo), i128::from(hi)), "integer scope")?;
     }
-    for formula in model
-        .facts
-        .iter()
-        .chain(&model.init)
-        .chain(model.checks.iter().map(|check| &check.formula))
-        .chain(model.temporal.iter().flat_map(|check| {
-            std::iter::once(&check.formula)
-                .chain(&check.trigger)
-                .chain(check.until.as_ref().map(|until| &until.hold))
-        }))
-        .chain(model.transitions.iter().map(|check| &check.formula))
-    {
-        check.formula(formula)?;
+    check.model_expressions()
+}
+
+/// Every const that divides is fixed to a positive integer (#384), in a
+/// model whose consts are pinned. The error names the const.
+pub(crate) fn validate_divisors(model: &Model) -> Result<(), (String, Error)> {
+    let bad = BadDivisor::default();
+    let mut check = Arithmetic::new(model, i64::MIN..=i64::MAX);
+    check.divisors = Some(&bad);
+    let walked = check.model_expressions();
+    if let Some((name, value)) = bad.take() {
+        let found = value.map_or_else(
+            || "is not fixed by integer literals, consts and arithmetic".to_owned(),
+            |value| format!("is {value}"),
+        );
+        let error = Error::kind(format!(
+            "the divisor {name} {found}; / and % need a positive divisor"
+        ));
+        return Err((name, error));
     }
-    for action in &model.actions {
-        for guard in &action.guards {
-            check.formula(guard)?;
-        }
-        for (_, value) in &action.assignments {
-            check.expression(value)?;
-        }
-    }
-    Ok(())
+    walked.map_err(|error| (String::new(), error))
 }
 
 type Range = (i128, i128);
+
+/// The first const that divides without a positive value, with its value.
+type BadDivisor = RefCell<Option<(String, Option<i64>)>>;
 
 struct Arithmetic<'a> {
     model: &'a Model,
@@ -98,6 +100,9 @@ struct Arithmetic<'a> {
     /// the fields and payloads of values). `None` is a variable that
     /// ranges over the scope and hides an outer one of the same name.
     bound: Vec<(String, Option<Range>)>,
+    /// Where `validate_divisors` collects its finding; the other walks run
+    /// before a config pins the consts and do not look.
+    divisors: Option<&'a BadDivisor>,
 }
 
 impl<'a> Arithmetic<'a> {
@@ -106,7 +111,38 @@ impl<'a> Arithmetic<'a> {
             model,
             limits,
             bound: Vec::new(),
+            divisors: None,
         }
+    }
+
+    fn model_expressions(&self) -> Result<(), Error> {
+        for formula in self
+            .model
+            .facts
+            .iter()
+            .chain(&self.model.init)
+            .chain(self.model.checks.iter().map(|check| &check.formula))
+            .chain(self.model.temporal.iter().flat_map(|check| {
+                std::iter::once(&check.formula)
+                    .chain(&check.trigger)
+                    .chain(check.until.as_ref().map(|until| &until.hold))
+            }))
+            .chain(self.model.transitions.iter().map(|check| &check.formula))
+        {
+            self.formula(formula)?;
+        }
+        for action in &self.model.actions {
+            for domain in action.domains.values() {
+                self.expression(domain)?;
+            }
+            for guard in &action.guards {
+                self.formula(guard)?;
+            }
+            for (_, value) in &action.assignments {
+                self.expression(value)?;
+            }
+        }
+        Ok(())
     }
 
     /// The check of a binder's body. The fallback scope does not bound a
@@ -123,6 +159,7 @@ impl<'a> Arithmetic<'a> {
             model: self.model,
             limits: self.limits.clone(),
             bound,
+            divisors: self.divisors,
         })
     }
 
@@ -318,7 +355,9 @@ impl<'a> Arithmetic<'a> {
                     SetOp::Difference | SetOp::SetDifference | SetOp::WithoutKeys => l,
                     SetOp::Intersection => l.min(r),
                     SetOp::Product | SetOp::Join => (l * r).min(MAX),
-                    SetOp::Multiply => unreachable!("rewritten by the type checker"),
+                    SetOp::Multiply | SetOp::Divide | SetOp::Remainder => {
+                        unreachable!("rewritten by the type checker")
+                    }
                 }
             }
         }
@@ -383,6 +422,17 @@ impl<'a> Arithmetic<'a> {
                         let values = [a * c, a * d, b * c, b * d];
                         (*values.iter().min().unwrap(), *values.iter().max().unwrap())
                     }
+                    // A const has no value yet before a config is chosen; any
+                    // positive divisor moves a quotient toward 0 or -1.
+                    Arith::Div => match self.model.divisor(right) {
+                        Some(k) if k > 0 => (a.div_euclid(k.into()), b.div_euclid(k.into())),
+                        _ => (a.min(0), b.max(0)),
+                    },
+                    Arith::Mod => match self.model.divisor(right) {
+                        Some(k) if 0 <= a && b < k.into() => (a, b),
+                        Some(k) if k > 0 => (0, i128::from(k) - 1),
+                        _ => (0, (d - 1).max(0)),
+                    },
                 }
             }
             // Between none and every atom of the sort is bound, and each
@@ -427,6 +477,14 @@ impl<'a> Arithmetic<'a> {
 
     fn expression(&self, expression: &Expr) -> Result<(), Error> {
         match expression {
+            Expr::Arith(Arith::Div | Arith::Mod, _, divisor)
+                if let Some(found) = self.divisors
+                    && let Expr::Name(name) = divisor.as_ref()
+                    && let value = self.model.divisor(divisor)
+                    && value.is_none_or(|value| value <= 0) =>
+            {
+                found.borrow_mut().get_or_insert((name.clone(), value));
+            }
             Expr::Literal(value) => {
                 self.require((i128::from(*value), i128::from(*value)), "integer literal")?;
             }

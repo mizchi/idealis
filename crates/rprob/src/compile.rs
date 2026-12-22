@@ -371,6 +371,9 @@ impl Number {
                     Arith::Add => left + right,
                     Arith::Sub => left - right,
                     Arith::Mul => left * right,
+                    // The checked divisor is positive, so these round down.
+                    Arith::Div => left.div_euclid(right),
+                    Arith::Mod => left.rem_euclid(right),
                 }
             }
             Self::If(condition, yes, no) => {
@@ -2030,7 +2033,9 @@ impl<'m> Compiler<'m> {
                         (Binary, Binary) => (Binary, bits::compose),
                         (Unary, Unary) => return Err(Unsupported::new("join of two unary sets")),
                     },
-                    SetOp::Multiply => return Err(Unsupported::new("integer multiplication")),
+                    SetOp::Multiply | SetOp::Divide | SetOp::Remainder => {
+                        return Err(Unsupported::new("integer multiplication or division"));
+                    }
                 };
                 if let Some(layout) = &self.sparse
                     && matches!(
@@ -2097,7 +2102,11 @@ impl<'m> Compiler<'m> {
                         SetOp::Difference | SetOp::SetDifference | SetOp::WithoutKeys => a,
                         SetOp::Intersection => a & b,
                         // In the dense layout no operator consults the support.
-                        SetOp::Product | SetOp::Join | SetOp::Multiply => 0,
+                        SetOp::Product
+                        | SetOp::Join
+                        | SetOp::Multiply
+                        | SetOp::Divide
+                        | SetOp::Remainder => 0,
                     },
                 };
                 Ok((width, term, support))

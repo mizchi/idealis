@@ -18,8 +18,8 @@
 //!   violation or reached state is definite; `holds` and `unreachable`
 //!   need the whole space within the budget, otherwise `unknown`.
 use idealis_syntax::{
-    Arith, Check, CheckKind, Compare, Expr, Formula, Int, IntCompare, Model, Mult, Quantifier,
-    SetOp, Shape,
+    Check, CheckKind, Compare, Expr, Formula, Int, IntCompare, Model, Mult, Quantifier, SetOp,
+    Shape,
 };
 use idealis_syntax::{ValueDomain, ValueType};
 use std::cell::RefCell;
@@ -758,11 +758,11 @@ impl Universe<'_> {
                     self.int(&self.expression(right, scene)),
                 );
                 // The checked model bounds every intermediate operation.
-                singleton(Atom::Int(match operator {
-                    Arith::Add => left + right,
-                    Arith::Sub => left - right,
-                    Arith::Mul => left * right,
-                }))
+                singleton(Atom::Int(
+                    operator
+                        .apply(left, right)
+                        .expect("bounded by the checked model"),
+                ))
             }
             // The checked model bounds the range's size (#267).
             Expr::Range(low, high) => {
@@ -944,7 +944,9 @@ impl Universe<'_> {
                                 .map(move |r| [&l[..l.len() - 1], &r[1..]].concat())
                         })
                         .collect(),
-                    SetOp::Multiply => unreachable!("the checker rewrites *"),
+                    SetOp::Multiply | SetOp::Divide | SetOp::Remainder => {
+                        unreachable!("the checker rewrites *")
+                    }
                 }
             }
         }

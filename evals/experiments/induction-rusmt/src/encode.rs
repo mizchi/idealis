@@ -561,6 +561,7 @@ impl<'m> Encoder<'m> {
                     Arith::Add => format!("(+ {va} {vb})"),
                     Arith::Sub => format!("(- {va} {vb})"),
                     Arith::Mul => format!("(* {va} {vb})"),
+                    Arith::Div | Arith::Mod => return Err("integer division".into()),
                 };
                 Set(vec![(and([pa, pb]), vec![Elem::Int(value)])])
             }

@@ -141,7 +141,7 @@ fn alloy_arithmetic_bounds(model: &Model, expression: &Expr) -> Option<(i128, i1
             i128::try_from(alloy_collection_bound(model, counted)).ok()?,
         )),
         Expr::At(_, inner) => alloy_arithmetic_bounds(model, inner),
-        Expr::Arith(operator, left, right) => {
+        Expr::Arith(operator @ (Arith::Add | Arith::Sub | Arith::Mul), left, right) => {
             let (a, b) = alloy_arithmetic_bounds(model, left)?;
             let (c, d) = alloy_arithmetic_bounds(model, right)?;
             Some(match operator {
@@ -156,6 +156,7 @@ fn alloy_arithmetic_bounds(model: &Model, expression: &Expr) -> Option<(i128, i1
                     ];
                     (*products.iter().min()?, *products.iter().max()?)
                 }
+                Arith::Div | Arith::Mod => unreachable!("not matched above"),
             })
         }
         _ => idealis_syntax::integer_bounds(model, expression),
@@ -828,6 +829,9 @@ pub fn alloy_supports(model: &Model) -> Result<(), String> {
     if features.sum {
         return Err(SUM_UNSUPPORTED.into());
     }
+    if features.division {
+        return Err(DIVISION_UNSUPPORTED.into());
+    }
     if features.map {
         return Err(MAP_UNSUPPORTED.into());
     }
@@ -975,6 +979,9 @@ pub fn alloy_transition_supports(model: &Model) -> Result<(), String> {
     if features.sum {
         return Err(SUM_UNSUPPORTED.into());
     }
+    if features.division {
+        return Err(DIVISION_UNSUPPORTED.into());
+    }
     if features.map {
         return Err(MAP_UNSUPPORTED.into());
     }
@@ -1014,6 +1021,7 @@ fn alloy_assignment(
 const VALUES: &str = "alloy_supports rejects models with values";
 const CHOOSE_MAY_BE_EMPTY: &str = "choose from a set not shown nonempty: an empty set is an evaluation error, which Alloy cannot report";
 const SUM_UNSUPPORTED: &str = "sum(x: S | e) has no Alloy lowering";
+const DIVISION_UNSUPPORTED: &str = "integer division has no Alloy lowering";
 const MAP_UNSUPPORTED: &str = "map(k: K | e) has no Alloy lowering";
 
 /// An expression of exactly one integer as an Alloy integer expression
@@ -1028,6 +1036,9 @@ fn alloy_int(model: &Model, expression: &Expr, scope: &AlloyScope) -> String {
                 Arith::Add => "plus",
                 Arith::Sub => "minus",
                 Arith::Mul => "mul",
+                Arith::Div | Arith::Mod => {
+                    unreachable!("alloy_supports rejects integer division")
+                }
             };
             format!(
                 "{function}[{}, {}]",
@@ -1207,7 +1218,11 @@ fn alloy_expression(model: &Model, expression: &Expr, scope: &AlloyScope) -> Str
                 SetOp::Intersection => "&",
                 SetOp::Product => "->",
                 SetOp::Join => ".",
-                SetOp::Override | SetOp::WithoutKeys | SetOp::Multiply => {
+                SetOp::Override
+                | SetOp::WithoutKeys
+                | SetOp::Multiply
+                | SetOp::Divide
+                | SetOp::Remainder => {
                     unreachable!("handled separately")
                 }
             };
@@ -3011,6 +3026,8 @@ impl Tla<'_> {
                     Arith::Add => "+",
                     Arith::Sub => "-",
                     Arith::Mul => "*",
+                    Arith::Div => "\\div",
+                    Arith::Mod => "%",
                 };
                 (
                     pairwise(&format!("x{id} {symbol} y{id}"), &left, &right, id),
@@ -3253,7 +3270,9 @@ impl Tla<'_> {
                         pick(left_arity, right_arity),
                     ),
                     SetOp::Product => (product(&left, &right, self.next()), Arity::Pair),
-                    SetOp::Multiply => unreachable!("the checker rewrites * to arithmetic"),
+                    SetOp::Multiply | SetOp::Divide | SetOp::Remainder => {
+                        unreachable!("the checker rewrites * / % to arithmetic")
+                    }
                     SetOp::Join => {
                         let id = self.next();
                         let (t, u) = (format!("t{id}"), format!("u{id}"));
@@ -3789,6 +3808,7 @@ struct CollectionFeatures<'a> {
     pub selection: bool,
     pub sum: bool,
     pub map: bool,
+    pub division: bool,
     /// The arithmetic expressions, whose results the bit width holds.
     pub arithmetic: Vec<&'a Expr>,
 }
@@ -3854,7 +3874,8 @@ fn collection_features(model: &Model, transitions_only: bool) -> CollectionFeatu
             Expr::Sum(..) => features.sum = true,
             Expr::Map(..) => features.map = true,
             Expr::Literal(literal) => features.literals.push(*literal),
-            Expr::Arith(_, left, right) => {
+            Expr::Arith(operator, left, right) => {
+                features.division |= matches!(operator, Arith::Div | Arith::Mod);
                 features.arithmetic.push(value);
                 expression(left, features);
                 expression(right, features);

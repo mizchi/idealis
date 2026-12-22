@@ -484,6 +484,16 @@ pub enum E {
         left: Box<E>,
         right: Box<E>,
     },
+    /// `left / right`, rounded down, and `left % right` (#384); the right
+    /// side is a positive literal or a constant relation.
+    Div {
+        left: Box<E>,
+        right: Box<E>,
+    },
+    Mod {
+        left: Box<E>,
+        right: Box<E>,
+    },
     /// `low..high` (#267); unary minus is `sub` from 0.
     Range {
         low: Box<E>,
@@ -738,6 +748,8 @@ fn expr(e: &Expr) -> Result<E, String> {
                 SetOp::Product => E::Product { left, right },
                 SetOp::Join => E::Join { left, right },
                 SetOp::Multiply => E::Mul { left, right },
+                SetOp::Divide => E::Div { left, right },
+                SetOp::Remainder => E::Mod { left, right },
             }
         }
         Expr::Literal(value) => E::Literal { value: *value },
@@ -750,6 +762,8 @@ fn expr(e: &Expr) -> Result<E, String> {
                 Arith::Add => E::Add { left, right },
                 Arith::Sub => E::Sub { left, right },
                 Arith::Mul => E::Mul { left, right },
+                Arith::Div => E::Div { left, right },
+                Arith::Mod => E::Mod { left, right },
             }
         }
         Expr::Range(low, high) => {
@@ -918,6 +932,14 @@ fn expr_back(e: &E) -> Expr {
         E::Mul { left, right } => {
             let (l, r) = pair(left, right);
             Expr::Arith(Arith::Mul, l, r)
+        }
+        E::Div { left, right } => {
+            let (l, r) = pair(left, right);
+            Expr::Arith(Arith::Div, l, r)
+        }
+        E::Mod { left, right } => {
+            let (l, r) = pair(left, right);
+            Expr::Arith(Arith::Mod, l, r)
         }
         E::Range { low, high } => {
             let (low, high) = pair(low, high);

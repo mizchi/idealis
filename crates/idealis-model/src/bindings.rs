@@ -59,11 +59,7 @@ fn source_text(expression: &Expr) -> String {
             format!("-{}", operand(inner))
         }
         Expr::Arith(op, left, right) => {
-            let op = match op {
-                Arith::Add => "+",
-                Arith::Sub => "-",
-                Arith::Mul => "*",
-            };
+            let op = op.symbol();
             format!("{} {op} {}", operand(left), operand(right))
         }
         // `..` binds more weakly than every operator in its ends.

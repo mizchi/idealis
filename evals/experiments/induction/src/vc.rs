@@ -251,7 +251,9 @@ impl<'a> Encoder<'a> {
                         self.member(r, &right_tuple, scope, copy)
                     )
                 }
-                SetOp::Multiply => unreachable!("no values in the fragment"),
+                SetOp::Multiply | SetOp::Divide | SetOp::Remainder => {
+                    unreachable!("no values in the fragment")
+                }
             },
             _ => unreachable!("no values in the fragment"),
         }

@@ -151,7 +151,7 @@ condition   = "all" binders "|" condition
             | "(" condition ")" ;
 binders     = sep_list( name { "," name } ":" expression, "," ) ;
 comparison  = "in" | "not" "in" | "=" | "!=" | "<" | "<=" | ">" | ">=" ;
-expression  = expression ( "." | "->" | "&" | "*" | "+" | "++" | "-" | ".." ) expression
+expression  = expression ( "." | "->" | "&" | "*" | "/" | "%" | "+" | "++" | "-" | ".." ) expression
             | expression "with" "{" sep_list( name ":" value, "," ) "}"
             | ( "#" | "-" ) expression
             | atom ;

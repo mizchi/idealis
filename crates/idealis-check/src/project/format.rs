@@ -18,13 +18,13 @@ const INDENT: usize = 2;
 /// Words and symbols that cannot start a statement.
 const CONTINUES: &[&str] = &[
     "and", "or", "implies", "iff", "then", "else", "with", "in", "+", "-", "&", "|", ".", "->",
-    "++", "=", "!", "<", ">", "*", "..", "{",
+    "++", "=", "!", "<", ">", "*", "/", "%", "..", "{",
 ];
 
 /// Words and symbols after which an expression goes on.
 const OPEN_ENDED: &[&str] = &[
     ":", "and", "or", "implies", "iff", "then", "else", "in", "+", "-", "&", "|", "->", "++", "=",
-    "<", ">", "*", "..",
+    "<", ">", "*", "/", "%", "..",
 ];
 
 fn opens(text: &str) -> bool {

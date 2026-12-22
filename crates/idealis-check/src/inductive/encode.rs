@@ -413,11 +413,7 @@ fn constant_expr(expr: &Expr) -> Option<i64> {
         Expr::Literal(value) => Some(*value),
         Expr::Arith(op, a, b) => {
             let (a, b) = (constant_expr(a)?, constant_expr(b)?);
-            match op {
-                Arith::Add => a.checked_add(b),
-                Arith::Sub => a.checked_sub(b),
-                Arith::Mul => a.checked_mul(b),
-            }
+            op.apply(a, b)
         }
         _ => None,
     }
@@ -854,6 +850,24 @@ impl<'m> Encoder<'m> {
         Ok(found)
     }
 
+    /// An auxiliary integer equal to `value` divided by a positive literal
+    /// and rounded down (#384). Every value has exactly one such integer, so
+    /// naming it neither adds nor removes a state.
+    fn quotient(&mut self, value: &str, divisor: i64) -> String {
+        let key = format!("{value} / {divisor}");
+        if let Some((_, found)) = self.named.get(&key) {
+            return found.clone();
+        }
+        let aux = self.decls.int(format!("aux.{}", self.named.len()), false);
+        let least = format!("(* {divisor} {aux})");
+        self.decls.facts.push(format!("(<= {least} {value})"));
+        self.decls
+            .facts
+            .push(format!("(< {value} (+ {least} {divisor}))"));
+        self.named.insert(key, ("true".into(), aux.clone()));
+        aux
+    }
+
     /// A Bool variable equal to `term`, so a term used again in a
     /// closure or a count is not copied into every later one.
     fn name_bool(&mut self, term: String) -> String {
@@ -1227,6 +1241,20 @@ impl<'m> Encoder<'m> {
                 }
                 Set(out).normalize()
             }
+            Expr::Arith(op @ (Arith::Div | Arith::Mod), a, b) => {
+                let divisor = self
+                    .model
+                    .divisor(b)
+                    .ok_or("a divisor that no fact or config fixes")?;
+                let set = self.expr(a, env)?;
+                let (present, value) = self.scalar(&set)?;
+                let quotient = self.quotient(&value, divisor);
+                let value = match op {
+                    Arith::Div => quotient,
+                    _ => format!("(- {value} (* {divisor} {quotient}))"),
+                };
+                Set(vec![(present, vec![Elem::Int(value)])])
+            }
             Expr::Arith(op, a, b) => {
                 let (pa, va) = {
                     let set = self.expr(a, env)?;
@@ -1240,6 +1268,7 @@ impl<'m> Encoder<'m> {
                     Arith::Add => format!("(+ {va} {vb})"),
                     Arith::Sub => format!("(- {va} {vb})"),
                     Arith::Mul => format!("(* {va} {vb})"),
+                    Arith::Div | Arith::Mod => unreachable!("matched above"),
                 };
                 Set(vec![(and([pa, pb]), vec![Elem::Int(value)])])
             }
