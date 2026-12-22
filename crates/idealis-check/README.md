@@ -1016,10 +1016,10 @@ Each invariant gets one answer:
   rusmt decides by simplex and branch and bound (plan 0177).
 - `unsupported`: the invariant is outside the fragment, with the `reason`.
   The other invariants are checked without assuming it. A `choose` from a
-  set that may be empty, relations from integers, values of sequences and
-  variants, and sets of records with integer fields are not encoded.
-  Records and data are tuples of their fields, and their refinements hold
-  in every state (plan 0177). Counts of atoms, `closure`, `reachableFrom`
+  set that may be empty, relations from integers, values of sequences,
+  and sets of records with integer fields are not encoded. Records and
+  data are tuples of their fields, and their refinements hold in every
+  state; a variant value is its tag and payload (plan 0177). Counts of atoms, `closure`, `reachableFrom`
   and `withoutKeys` are (plan 0176), as are memberships in ranges
   (`lo..hi`), a `choose` from a set known nonempty, and sets of integers
   (plan 0177).

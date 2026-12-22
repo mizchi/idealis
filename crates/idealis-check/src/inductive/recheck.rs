@@ -61,6 +61,18 @@ fn element(
             ints.push(v);
             Value::from(v)
         }
+        Elem::Variant(tag, payload) => {
+            let case = model
+                .variant(sort)
+                .and_then(|variant| variant.cases.iter().find(|case| case.tag == *tag))
+                .ok_or("no variant case")?;
+            let mut object = Map::new();
+            object.insert("tag".into(), Value::String(tag.clone()));
+            if let (Some(sort), [value]) = (&case.payload, payload.as_slice()) {
+                object.insert("value".into(), element(model, solution, sort, value, ints)?);
+            }
+            Value::Object(object)
+        }
         Elem::Record(name, fields) => {
             let record = model.record(name).ok_or("no record")?;
             let mut object = Map::new();

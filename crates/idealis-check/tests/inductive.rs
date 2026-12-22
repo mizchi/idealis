@@ -656,3 +656,37 @@ fn a_wrapped_integer_keeps_its_refinement_in_every_state() {
     let report = inductive(&idealis_model::parse(&unguarded).unwrap(), WORK);
     assert_eq!(report.status, Answer::Inductive, "{report:?}");
 }
+
+/// An outcome as a variant with payloads (plan 0177).
+const OUTCOME: &str = "
+model Outcome {
+  data Amount = { units: Nat }
+  enum Reason = Declined | Offline
+  variant Result = Pending | Paid(Amount) | Rejected(Reason)
+  var result: one Result
+  init { result = Pending() }
+  behavior pay(n: Nat) {
+    guard {
+      is(result, Pending)
+      n > 0
+    }
+    update { result = Paid(Amount { units: n }) }
+  }
+  behavior reject(r: Reason) {
+    guard { is(result, Pending) }
+    update { result = Rejected(r) }
+  }
+  invariant NoZeroPayment { payload(result, Paid) != Amount { units: 0 } }
+  scope Int = 0..2
+}";
+
+#[test]
+fn a_variant_is_its_tag_and_payload() {
+    let report = inductive(&idealis_model::parse(OUTCOME).unwrap(), WORK);
+    assert_eq!(report.status, Answer::Inductive, "{report:?}");
+    let zero = OUTCOME.replace("      n > 0\n", "");
+    let report = inductive(&idealis_model::parse(&zero).unwrap(), WORK);
+    let cti = report.invariants[0].cti.as_ref().expect("a CTI");
+    assert_eq!(cti.state["result"]["tag"], "Pending", "{report:?}");
+    assert_eq!(cti.command.as_ref().unwrap()["n"], 0, "{report:?}");
+}

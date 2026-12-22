@@ -32,6 +32,8 @@ pub enum Elem {
     Int(String),
     /// A value of a record, by its fields in declaration order (plan 0177).
     Record(String, Vec<Elem>),
+    /// A value of a variant: its tag, and its payload if the case has one.
+    Variant(String, Vec<Elem>),
 }
 
 /// A set of tuples, each present when its guard holds.
@@ -217,7 +219,12 @@ fn elem_eq(a: &Elem, b: &Elem) -> String {
     match (a, b) {
         (Elem::Atom(x), Elem::Atom(y)) => if x == y { "true" } else { "false" }.into(),
         (Elem::Int(x), Elem::Int(y)) => int_eq(x, y),
-        (Elem::Record(x, xs), Elem::Record(y, ys)) if x == y => tuple_eq(xs, ys),
+        (Elem::Record(x, xs), Elem::Record(y, ys))
+        | (Elem::Variant(x, xs), Elem::Variant(y, ys))
+            if x == y =>
+        {
+            tuple_eq(xs, ys)
+        }
         _ => "false".into(),
     }
 }
@@ -312,6 +319,8 @@ pub struct Universe {
     pub ints: Option<(i64, i64)>,
     /// The fields of each record and data, with their sorts (plan 0177).
     pub records: BTreeMap<String, Vec<(String, String)>>,
+    /// The cases of each variant, with their payload sorts.
+    pub variants: BTreeMap<String, Vec<(String, Option<String>)>>,
 }
 
 impl Universe {
@@ -335,7 +344,24 @@ impl Universe {
                 .iter()
                 .map(|record| (record.name.clone(), record.fields.clone()))
                 .collect(),
+            variants: model
+                .variants
+                .iter()
+                .map(|variant| {
+                    let cases = variant
+                        .cases
+                        .iter()
+                        .map(|case| (case.tag.clone(), case.payload.clone()))
+                        .collect();
+                    (variant.name.clone(), cases)
+                })
+                .collect(),
         }
+    }
+
+    /// A record, data or variant sort.
+    fn structured(&self, sort: &str) -> bool {
+        self.records.contains_key(sort) || self.variants.contains_key(sort)
     }
 
     fn finite(&self, sort: &str) -> bool {
@@ -353,7 +379,7 @@ impl Universe {
 fn constant(elem: &Elem) -> Option<i64> {
     match elem {
         Elem::Atom(_) => Some(0),
-        Elem::Record(_, fields) => fields
+        Elem::Record(_, fields) | Elem::Variant(_, fields) => fields
             .iter()
             .try_for_each(|f| constant(f).map(|_| ()))
             .map(|()| 0),
@@ -449,6 +475,25 @@ pub fn templates(universe: &Universe, sort: &str) -> R<Vec<(Vec<String>, Elem)>>
         };
         return Ok(vec![(Vec::new(), Elem::Int(hole.into()))]);
     }
+    if let Some(cases) = universe.variants.get(sort) {
+        let mut out = Vec::new();
+        for (tag, payload) in cases {
+            match payload {
+                None => out.push((vec![tag.clone()], Elem::Variant(tag.clone(), Vec::new()))),
+                Some(payload) => {
+                    for (more, elem) in templates(universe, payload)? {
+                        let mut key = vec![tag.clone()];
+                        key.extend(more);
+                        out.push((key, Elem::Variant(tag.clone(), vec![under(&elem, "value")])));
+                    }
+                }
+            }
+            if out.len() > TEMPLATES {
+                return Err(format!("more than {TEMPLATES} values of {sort}"));
+            }
+        }
+        return Ok(out);
+    }
     let fields = universe
         .records
         .get(sort)
@@ -487,6 +532,10 @@ fn under(elem: &Elem, field: &str) -> Elem {
             name.clone(),
             fields.iter().map(|f| under(f, field)).collect(),
         ),
+        Elem::Variant(tag, payload) => Elem::Variant(
+            tag.clone(),
+            payload.iter().map(|f| under(f, field)).collect(),
+        ),
         other => other.clone(),
     }
 }
@@ -506,6 +555,10 @@ pub fn fill(template: &Elem, decls: &mut Decls, base: &str) -> Elem {
             name.clone(),
             fields.iter().map(|f| fill(f, decls, base)).collect(),
         ),
+        Elem::Variant(tag, payload) => Elem::Variant(
+            tag.clone(),
+            payload.iter().map(|f| fill(f, decls, base)).collect(),
+        ),
         other => other.clone(),
     }
 }
@@ -513,7 +566,7 @@ pub fn fill(template: &Elem, decls: &mut Decls, base: &str) -> Elem {
 fn has_holes(elem: &Elem) -> bool {
     match elem {
         Elem::Int(hole) => hole.starts_with('?'),
-        Elem::Record(_, fields) => fields.iter().any(has_holes),
+        Elem::Record(_, fields) | Elem::Variant(_, fields) => fields.iter().any(has_holes),
         Elem::Atom(_) => false,
     }
 }
@@ -625,7 +678,7 @@ fn declared(
             }
             Ok(Set(out))
         }
-        Shape::Unary { sig, mult } if universe.records.contains_key(sig) => Ok(Set(record_rows(
+        Shape::Unary { sig, mult } if universe.structured(sig) => Ok(Set(record_rows(
             universe,
             decls,
             &format!("{prefix}.{name}"),
@@ -634,9 +687,7 @@ fn declared(
             *mult,
             &[],
         )?)),
-        Shape::Binary { from, to, mult }
-            if universe.finite(from) && universe.records.contains_key(to) =>
-        {
+        Shape::Binary { from, to, mult } if universe.finite(from) && universe.structured(to) => {
             let mut out = Vec::new();
             for a in &universe.atoms[from] {
                 out.extend(record_rows(
@@ -1161,6 +1212,38 @@ impl<'m> Encoder<'m> {
                     .map(|(guard, elems)| (guard, vec![Elem::Record(name.clone(), elems)]))
                     .collect())
             }
+            Expr::Variant(tag, payload) => match payload {
+                None => Set::single(Elem::Variant(tag.clone(), Vec::new())),
+                Some(payload) => {
+                    let set = self.expr(payload, env)?;
+                    let mut out = Vec::new();
+                    for (guard, tuple) in set.0 {
+                        let [elem] = <[Elem; 1]>::try_from(tuple)
+                            .map_err(|_| "a payload of tuples".to_string())?;
+                        out.push((guard, vec![Elem::Variant(tag.clone(), vec![elem])]));
+                    }
+                    Set(out)
+                }
+            },
+            Expr::Payload(value, tag) => {
+                // The payload of the values with the tag; none for others.
+                let set = self.expr(value, env)?;
+                let mut out = Vec::new();
+                for (guard, mut tuple) in set.0 {
+                    match tuple.pop() {
+                        Some(Elem::Variant(actual, mut payload)) => {
+                            if actual == *tag
+                                && let Some(value) = payload.pop()
+                            {
+                                tuple.push(value);
+                                out.push((guard, tuple));
+                            }
+                        }
+                        _ => return Err(format!("the payload {tag} of a non-variant")),
+                    }
+                }
+                Set(out)
+            }
             Expr::Field(receiver, field) => {
                 let set = self.expr(receiver, env)?;
                 let mut out = Vec::new();
@@ -1404,7 +1487,22 @@ impl<'m> Encoder<'m> {
                     Quantifier::Some => or(parts),
                 }
             }
-            Formula::HasTag(..) => return Err("variant tags".into()),
+            Formula::HasTag(value, tag) => {
+                // Some value with the tag, as the reference reads `is`.
+                let set = self.expr(value, env)?;
+                let mut parts = Vec::new();
+                for (guard, tuple) in &set.0 {
+                    match tuple.last() {
+                        Some(Elem::Variant(actual, _)) => {
+                            if actual == tag {
+                                parts.push(guard.clone());
+                            }
+                        }
+                        _ => return Err(format!("is({tag}) of a non-variant")),
+                    }
+                }
+                or(parts)
+            }
             Formula::BesideConnective(..) => unreachable!("removed by type checking"),
         })
     }
@@ -1467,8 +1565,12 @@ impl<'m> Encoder<'m> {
 
     /// The refinements of the records in `elem` hold.
     fn refined(&self, elem: &Elem) -> String {
-        let Elem::Record(name, fields) = elem else {
-            return "true".into();
+        let (name, fields) = match elem {
+            Elem::Record(name, fields) => (name, fields),
+            Elem::Variant(_, payload) => {
+                return and(payload.iter().map(|value| self.refined(value)));
+            }
+            _ => return "true".into(),
         };
         let record = self.model.record(name).expect("a declared record");
         let operand = |operand: &idealis_model::RefinementOperand| -> String {
@@ -1584,7 +1686,7 @@ impl<'m> Encoder<'m> {
                             next.push(grown);
                         }
                     }
-                } else if self.universe.records.contains_key(sort) {
+                } else if self.universe.structured(sort) {
                     // One instance per template, its integers fresh.
                     let templates = templates(&self.universe, sort)?;
                     for (index, instance) in instances.iter().enumerate() {
@@ -1661,11 +1763,11 @@ impl<'m> Encoder<'m> {
 
     /// The declared set `after` holds exactly the tuples of `value`.
     fn equal(&self, shape: &Shape, after: &Set, value: &Set) -> R<String> {
-        if after
-            .0
-            .iter()
-            .any(|(_, tuple)| tuple.iter().any(|e| matches!(e, Elem::Record(..))))
-        {
+        if after.0.iter().any(|(_, tuple)| {
+            tuple
+                .iter()
+                .any(|e| matches!(e, Elem::Record(..) | Elem::Variant(..)))
+        }) {
             return Ok(by_skeleton(after, value));
         }
         let ints = match shape {
@@ -1765,6 +1867,7 @@ fn skeleton(tuple: &[Elem]) -> Vec<Elem> {
         .map(|elem| match elem {
             Elem::Int(_) => Elem::Int(String::new()),
             Elem::Record(name, fields) => Elem::Record(name.clone(), skeleton(fields)),
+            Elem::Variant(tag, payload) => Elem::Variant(tag.clone(), skeleton(payload)),
             atom => atom.clone(),
         })
         .collect()
