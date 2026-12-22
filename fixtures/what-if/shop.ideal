@@ -1,0 +1,37 @@
+// A purchase is accepted only while the score it would give stays within
+// the cap (#387). `score` is one rule, read on the stored counts and on the
+// counts as they would be.
+model Shop {
+  enum Kind = Sword | Shield | Bow
+  var owned: Kind -> one Nat
+  var total: one Nat
+  init { owned = Kind -> 0, total = 0 }
+
+  derive score(items: Kind -> one Int) = Sword.items + sum(k: Kind | k.items)
+
+  behavior buy(kind: Kind) {
+    guard { score(owned ++ kind -> (kind.owned + 1)) <= 4 }
+    update {
+      let next = owned ++ kind -> (kind.owned + 1)
+      owned = next
+      total = score(next)
+    }
+  }
+  behavior sell(kind: Kind) {
+    guard { kind.owned > 0 }
+    update {
+      let next = map(k: Kind | if { k = kind } then k.owned - 1 else k.owned)
+      owned = next
+      total = score(next)
+    }
+  }
+
+  invariant Capped { score(owned) <= 4 }
+  invariant TotalIsTheScore { total = score(owned) }
+  transition ABowCostsOne on buy { kind = Bow implies after(total) = before(total) + 1 }
+  reachable Full { total = 4 }
+  reachable TwoSwords { Sword.owned = 2 }
+  reachable ThreeSwords expect unreachable { Sword.owned = 3 }
+
+  scope Int = 0..6
+}

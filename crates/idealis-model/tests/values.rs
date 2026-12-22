@@ -821,13 +821,12 @@ fn one_refines_a_derived_row_to_an_integer_index() {
             .outcome,
         idealis_model::reference::Outcome::Holds
     );
-    for guard in ["some label.latest", "not one label.latest"] {
-        let without_proof = source.replace("one label.latest", guard);
-        assert!(
-            idealis_model::parse(&without_proof)
-                .unwrap_err()
-                .message
-                .contains("one integer index")
-        );
-    }
+    // Each row `at(names, i) -> i` holds one index and `++` replaces rows, so
+    // no label has two, and `some` shows as much as `one` (#387).
+    let guarded = |guard: &str| {
+        idealis_model::parse(&source.replace("one label.latest", guard)).map_err(|e| e.message)
+    };
+    assert!(guarded("some label.latest").is_ok());
+    let error = guarded("not one label.latest").unwrap_err();
+    assert!(error.contains("one integer index"), "{error}");
 }

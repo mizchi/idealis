@@ -1,7 +1,9 @@
-//! `fold` written out, for a checker without one of its own (#386).
+//! `fold` written out (#386), and a value read from a relation an
+//! expression builds (#387), for a checker without its own form of either.
 use crate::{fixed_initial_values, initial::Fixed, with_fixed_values};
 use idealis_syntax::{
-    Expr, Fold, Formula, Int, IntCompare, Model, Phase, fold_steps, integer_bounds,
+    Compare, Expr, Fold, Formula, Int, IntCompare, Model, Mult, Phase, SetOp, Shape, fold_steps,
+    integer_bounds,
 };
 use std::borrow::Cow;
 
@@ -10,8 +12,9 @@ use std::borrow::Cow;
 const MAX_NODES: usize = 250_000;
 
 /// The model with every fold replaced by the value of its last step, or why
-/// it cannot be written out. A model without a fold is returned as it is.
-pub fn without_folds(model: &Model) -> Result<Cow<'_, Model>, String> {
+/// it cannot be written out, and with `k.(r ++ a -> e)` and the like
+/// replaced by the row they read. A model with neither is returned as it is.
+pub fn written_out(model: &Model) -> Result<Cow<'_, Model>, String> {
     let mut unrolled = model.clone();
     let mut unroller = Unroller {
         model,
@@ -21,6 +24,7 @@ pub fn without_folds(model: &Model) -> Result<Cow<'_, Model>, String> {
             .filter(|(name, _)| model.relation(name).is_some_and(|relation| !relation.var))
             .collect(),
         bindings: Vec::new(),
+        sorts: Vec::new(),
         nodes: 0,
         found: false,
     };
@@ -31,25 +35,27 @@ pub fn without_folds(model: &Model) -> Result<Cow<'_, Model>, String> {
             std::iter::once(&mut check.formula)
                 .chain(&mut check.trigger)
                 .chain(check.until.as_mut().map(|until| &mut until.hold))
-        }))
-        .chain(
-            unrolled
-                .transitions
-                .iter_mut()
-                .map(|check| &mut check.formula),
-        );
+        }));
     for formula in formulas {
         unroller.formula(formula, Phase::Before)?;
     }
+    for check in &mut unrolled.transitions {
+        unroller.sorts = (check.actions.first())
+            .and_then(|name| model.actions.iter().find(|action| action.name == *name))
+            .map_or_else(Vec::new, |action| action.params.clone());
+        unroller.formula(&mut check.formula, Phase::Before)?;
+    }
     for action in &mut unrolled.actions {
+        unroller.sorts.clone_from(&action.params);
         for domain in action.domains.values_mut() {
             unroller.expression(domain, Phase::Before)?;
         }
         for guard in &mut action.guards {
             unroller.formula(guard, Phase::Before)?;
         }
-        for (_, value) in &mut action.assignments {
+        for (name, value) in &mut action.assignments {
             unroller.expression(value, Phase::Before)?;
+            unroller.stored(name, value)?;
         }
     }
     Ok(if unroller.found {
@@ -66,6 +72,8 @@ struct Unroller<'m> {
     /// their values and the state those values are read in. A checked binder
     /// never shadows another name, so no binder captures a name in a value.
     bindings: Vec<(String, Expr, Phase)>,
+    /// The sorts of the variables around the expression.
+    sorts: Vec<(String, String)>,
     nodes: usize,
     found: bool,
 }
@@ -154,7 +162,7 @@ impl Unroller<'_> {
         self.nodes += nodes;
         if self.nodes > MAX_NODES {
             return Err(format!(
-                "a fold written out step by step exceeds {MAX_NODES} nodes"
+                "a fold or a relation written out step by step exceeds {MAX_NODES} nodes"
             ));
         }
         Ok(())
@@ -192,11 +200,14 @@ impl Unroller<'_> {
                 self.formula(left, phase)?;
                 self.formula(right, phase)
             }
-            Formula::Quantified(_, _, _, domain, body) => {
+            Formula::Quantified(_, name, sort, domain, body) => {
                 if let Some(domain) = domain {
                     self.expression(domain, phase)?;
                 }
-                self.formula(body, phase)
+                self.sorts.push((name.clone(), sort.clone()));
+                let result = self.formula(body, phase);
+                self.sorts.pop();
+                result
             }
         }
     }
@@ -246,15 +257,34 @@ impl Unroller<'_> {
                 self.expression(yes, phase)?;
                 self.expression(no, phase)
             }
-            Expr::Select(_, _, domain, predicate) => {
+            Expr::Select(name, sort, domain, predicate) => {
                 if let Some(domain) = domain {
                     self.expression(domain, phase)?;
                 }
-                self.formula(predicate, phase)
+                self.sorts.push((name.clone(), sort.clone()));
+                let result = self.formula(predicate, phase);
+                self.sorts.pop();
+                result
             }
-            Expr::Sum(_, _, left, right)
-            | Expr::Map(_, _, left, right)
-            | Expr::Binary(_, left, right)
+            Expr::Sum(name, sort, domain, body) | Expr::Map(name, sort, domain, body) => {
+                self.expression(domain, phase)?;
+                self.sorts.push((name.clone(), sort.clone()));
+                let result = self.expression(body, phase);
+                self.sorts.pop();
+                result
+            }
+            Expr::Binary(SetOp::Join, key, relation) => {
+                self.expression(key, phase)?;
+                self.expression(relation, phase)?;
+                if self.computes_values(relation)
+                    && let Some(value) = self.row(key, relation, phase)?
+                {
+                    self.found = true;
+                    *expression = value;
+                }
+                Ok(())
+            }
+            Expr::Binary(_, left, right)
             | Expr::Arith(_, left, right)
             | Expr::Range(left, right)
             | Expr::Append(left, right)
@@ -283,6 +313,168 @@ impl Unroller<'_> {
                 unreachable!("removed by type checking")
             }
         }
+    }
+
+    /// A stored relation to integers that overrides rows it computed before:
+    /// `(r ++ a -> x) ++ b -> y` becomes one row for each key, since a row
+    /// that is overridden is not stored and may leave the scope.
+    fn stored(&mut self, name: &str, value: &mut Expr) -> Result<(), String> {
+        const KEY: &str = "_rmodel_row";
+        fn overrides_twice(value: &Expr) -> bool {
+            match value {
+                Expr::If(_, yes, no) => overrides_twice(yes) || overrides_twice(no),
+                Expr::Binary(SetOp::Override, base, _) => !matches!(base.as_ref(), Expr::Name(_)),
+                Expr::Binary(SetOp::Union | SetOp::SetUnion, base, _) => matches!(
+                    base.as_ref(),
+                    Expr::Binary(SetOp::WithoutKeys, base, _) if !matches!(base.as_ref(), Expr::Name(_))
+                ),
+                _ => false,
+            }
+        }
+        let Some(Shape::Binary { from, to, .. }) =
+            self.model.relation(name).map(|relation| &relation.shape)
+        else {
+            return Ok(());
+        };
+        // An integer key outside a range sort would be lost here.
+        if !overrides_twice(value)
+            || !self.computes_values(value)
+            || !self.model.is_integer_sort(to)
+            || self.model.is_integer_sort(from)
+            || self.model.is_value(from)
+        {
+            return Ok(());
+        }
+        self.sorts.push((KEY.to_owned(), from.clone()));
+        let row = self.row(&Expr::Name(KEY.to_owned()), value, Phase::Before);
+        self.sorts.pop();
+        if let Some(row) = row? {
+            self.found = true;
+            *value = Expr::Map(
+                KEY.to_owned(),
+                from.clone(),
+                Box::new(Expr::Name(from.clone())),
+                Box::new(row),
+            );
+        }
+        Ok(())
+    }
+
+    /// Whether an expression gives a relation, or a value of one, that holds
+    /// integers computed from the state. A relation of stored values and
+    /// literals needs no rewriting: a checker holds it as a set of rows.
+    fn computes_values(&self, expression: &Expr) -> bool {
+        match expression {
+            Expr::Arith(..)
+            | Expr::Count(_)
+            | Expr::Length(_)
+            | Expr::Sum(..)
+            | Expr::Fold(_)
+            | Expr::Extremum(..) => true,
+            Expr::Literal(value) => {
+                (self.model.scope.ints).is_some_and(|(low, high)| !(low..=high).contains(value))
+            }
+            Expr::At(_, inner) => self.computes_values(inner),
+            Expr::Map(_, _, _, value) | Expr::Binary(SetOp::Product | SetOp::Join, _, value) => {
+                self.computes_values(value)
+            }
+            Expr::If(_, left, right) | Expr::Binary(_, left, right) => {
+                self.computes_values(left) || self.computes_values(right)
+            }
+            _ => false,
+        }
+    }
+
+    /// `key.relation` for a relation the expression builds: the value of the
+    /// one row it reads, or `None` where the join stays as it is. `key` is
+    /// one value, read in `phase`.
+    fn row(&mut self, key: &Expr, relation: &Expr, phase: Phase) -> Result<Option<Expr>, String> {
+        let Some(sort) = self.sort(key) else {
+            return Ok(None);
+        };
+        self.spend(1 + size(key))?;
+        // `value` for the keys in `keys`, and `other` for the rest.
+        let chosen = |unroller: &Self, keys: &Expr, value: Expr, other: Expr| {
+            let every = matches!(keys, Expr::Name(name) if *name == sort
+                || unroller.model.subsort(&sort, name));
+            if every || keys == key {
+                return value;
+            }
+            let member = Formula::Compare(Compare::In, key.clone(), keys.clone());
+            Expr::If(
+                Box::new(Formula::And(vec![member])),
+                Box::new(value),
+                Box::new(other),
+            )
+        };
+        let read = |unroller: &mut Self, relation: &Expr| {
+            Ok::<_, String>(match unroller.row(key, relation, phase)? {
+                Some(value) => value,
+                None => {
+                    unroller.spend(size(relation))?;
+                    Expr::Binary(
+                        SetOp::Join,
+                        Box::new(key.clone()),
+                        Box::new(relation.clone()),
+                    )
+                }
+            })
+        };
+        Ok(Some(match relation {
+            Expr::Binary(SetOp::Product, keys, value) => {
+                self.spend(size(keys) + size(value))?;
+                chosen(self, keys, value.as_ref().clone(), Expr::None)
+            }
+            Expr::Map(name, _, keys, body) => {
+                self.bindings.push((name.clone(), key.clone(), phase));
+                let mut value = body.as_ref().clone();
+                let result = self.expression(&mut value, phase);
+                self.bindings.pop();
+                result?;
+                self.spend(size(keys))?;
+                chosen(self, keys, value, Expr::None)
+            }
+            // The checker showed the value of each added row nonempty.
+            Expr::Binary(SetOp::Override, base, added)
+                if let Expr::Binary(SetOp::Product, keys, value) = added.as_ref() =>
+            {
+                let other = read(self, base)?;
+                self.spend(size(keys) + size(value))?;
+                chosen(self, keys, value.as_ref().clone(), other)
+            }
+            // `withoutKeys(r, a) + a -> e` replaces the rows of `a`.
+            Expr::Binary(SetOp::Union | SetOp::SetUnion, base, added)
+                if let Expr::Binary(SetOp::WithoutKeys, base, removed) = base.as_ref()
+                    && let Expr::Binary(SetOp::Product, keys, value) = added.as_ref()
+                    && removed == keys =>
+            {
+                let other = read(self, base)?;
+                self.spend(size(keys) + size(value))?;
+                chosen(self, keys, value.as_ref().clone(), other)
+            }
+            Expr::If(condition, yes, no) => {
+                let (yes, no) = (read(self, yes)?, read(self, no)?);
+                Expr::If(condition.clone(), Box::new(yes), Box::new(no))
+            }
+            _ => return Ok(None),
+        }))
+    }
+
+    /// The sort of an expression that is one value by its form.
+    fn sort(&self, key: &Expr) -> Option<String> {
+        let Expr::Name(name) = key else {
+            return None;
+        };
+        (self.sorts.iter().rev())
+            .find_map(|(bound, sort)| (bound == name).then(|| sort.clone()))
+            .or_else(|| self.model.member(name).map(str::to_owned))
+            .or_else(|| match &self.model.relation(name)?.shape {
+                Shape::Unary {
+                    sig,
+                    mult: Mult::One,
+                } => Some(sig.clone()),
+                _ => None,
+            })
     }
 
     /// `value.field`, read from the record literals the value chooses

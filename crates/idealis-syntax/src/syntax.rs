@@ -11,6 +11,16 @@ pub enum Mult {
     One,
     Some,
 }
+impl Mult {
+    fn word(self) -> &'static str {
+        match self {
+            Self::Set => "set",
+            Self::Lone => "lone",
+            Self::One => "one",
+            Self::Some => "some",
+        }
+    }
+}
 /// A relation's shape: a set of atoms of one sig, or a binary relation.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Shape {
@@ -1587,13 +1597,12 @@ pub struct Binder {
     pub shadows: bool,
 }
 
-/// A parameter of a `derive` with parameters (#266): one value of `sort`,
-/// or with `set`, any set of them.
+/// A parameter of a `derive` with parameters (#266): one value of a sort,
+/// with `set`, any set of them, or a relation `A -> one B` (#387).
 #[derive(Clone, Debug)]
 struct OperatorParam {
     name: String,
-    sort: String,
-    set: bool,
+    shape: Shape,
 }
 
 /// `includes a(x, e)`: the behavior, its arguments, and the source offset.
@@ -3277,7 +3286,8 @@ impl Parser {
         Ok(params)
     }
 
-    /// `(x: Int, s: set Slot)` after a derive's name (#266).
+    /// `(x: Int, s: set Slot, r: Slot -> lone Int)` after a derive's name
+    /// (#266, #387).
     fn operator_params(&mut self, name: &str) -> Result<Vec<OperatorParam>, Error> {
         self.expect("(")?;
         if self.peek() == ")" {
@@ -3292,11 +3302,27 @@ impl Parser {
             self.binder(&param, None);
             self.expect(":")?;
             let set = self.take("set");
-            params.push(OperatorParam {
-                name: param,
-                sort: self.symbol_name()?,
-                set,
-            });
+            let sort = self.symbol_name()?;
+            let shape = if !set && self.take("->") {
+                if !["set", "lone", "one", "some"].contains(&self.peek()) {
+                    let to = self.peek().to_owned();
+                    return Err(Error::syntax(format!(
+                        "derive {name}: {param}: {sort} -> {to} needs a multiplicity: {sort} -> one {to}, {sort} -> lone {to}, {sort} -> some {to} or {sort} -> set {to}"
+                    )));
+                }
+                let mult = self.mult();
+                Shape::Binary {
+                    from: sort,
+                    to: self.symbol_name()?,
+                    mult,
+                }
+            } else {
+                Shape::Unary {
+                    sig: sort,
+                    mult: if set { Mult::Set } else { Mult::One },
+                }
+            };
+            params.push(OperatorParam { name: param, shape });
             if !self.take(",") || self.peek() == ")" {
                 break;
             }
@@ -4888,6 +4914,14 @@ type Bound = BTreeMap<String, String>;
 /// Parameters and their sorts, in order.
 type Params = Vec<(String, String)>;
 
+/// What is known of the values a relation holds for a key (#387).
+struct Rows {
+    /// Every key of this sort has a value.
+    every: Option<String>,
+    /// No key has several.
+    lone: bool,
+}
+
 type BindingScope<'a> = (&'a BTreeMap<String, BindingValue>, &'a Cell<usize>);
 
 #[derive(Clone, Copy)]
@@ -4952,6 +4986,9 @@ struct Checker<'a> {
     /// which has bindings of its own.
     guard_bindings: Option<BindingScope<'a>>,
     derived_bindings: Option<BindingScope<'a>>,
+    /// The relation parameters of the derive whose declaration is checked
+    /// (#387). A call puts the argument in their place.
+    relation_params: Option<&'a BTreeMap<String, Shape>>,
     /// The `derive`s with parameters checked so far (#266), and the budget
     /// their expansions share with the other derivations.
     operators: Option<(&'a BTreeMap<String, operators::Operator>, &'a Cell<usize>)>,
@@ -5195,19 +5232,29 @@ impl Checker<'_> {
         let mut values = BTreeMap::new();
         for (index, (argument, param)) in arguments.iter_mut().zip(&operator.params).enumerate() {
             let position = index + 1;
-            let wanted = Type::Set(param.sort.clone());
+            let wanted = Self::shape(&param.shape);
             let found = self.expecting(argument, &wanted, bound, vars)?;
             if !self.fits(&found, &wanted) {
                 // An expanded derive has no state to check the argument
                 // against, unlike storing the integer, so the type decides.
-                let hint = match &found {
-                    Type::Set(sort)
-                        if self.model.is_integer_sort(sort)
-                            && self.model.is_integer_sort(&param.sort) =>
+                let hint = match (&found, &param.shape) {
+                    (
+                        Type::Set(sort) | Type::Pair(_, sort),
+                        Shape::Unary { sig: target, .. } | Shape::Binary { to: target, .. },
+                    ) if self.model.is_integer_sort(sort)
+                        && self.model.is_integer_sort(target)
+                        && !self.model.subsort(sort, target)
+                        && found.arity() == wanted.arity() =>
                     {
+                        let integers = match &param.shape {
+                            Shape::Unary { .. } => INT.to_owned(),
+                            Shape::Binary { from, mult, .. } => {
+                                format!("{from} -> {} {INT}", mult.word())
+                            }
+                        };
                         format!(
-                            "; only storage checks an integer against {}, so declare {}: Int to pass any integer",
-                            param.sort, param.name
+                            "; only storage checks an integer against {target}, so declare {}: {integers} to pass any integer",
+                            param.name
                         )
                     }
                     _ => String::new(),
@@ -5219,11 +5266,35 @@ impl Checker<'_> {
                     wanted.describe()
                 )));
             }
-            if !param.set && !self.singular(argument, bound) {
-                return Err(Error::kind(format!(
-                    "{name}: argument {position} needs one value of {}; declare {}: set {} to pass a set",
-                    param.sort, param.name, param.sort
-                )));
+            match &param.shape {
+                Shape::Unary { sig, mult } => {
+                    if *mult == Mult::One && !self.singular(argument, bound) {
+                        return Err(Error::kind(format!(
+                            "{name}: argument {position} needs one value of {sig}; declare {}: set {sig} to pass a set",
+                            param.name
+                        )));
+                    }
+                }
+                Shape::Binary { from, to, mult } => {
+                    let rows = self.rows(argument, bound);
+                    let missing =
+                        matches!(mult, Mult::One | Mult::Some) && !self.covers(&rows, from);
+                    let several = matches!(mult, Mult::One | Mult::Lone) && !rows.lone;
+                    if missing || several {
+                        let shown = match (missing, several) {
+                            (true, true) => format!("a value for every {from} and at most one"),
+                            (true, false) => format!("a value for every {from}"),
+                            _ => format!("at most one value for each {from}"),
+                        };
+                        return Err(Error::kind(format!(
+                            "{name}: argument {position} is not known to hold {shown}, and {} is {from} -> {} {to}; declare {}: {from} -> {} {to} to pass it",
+                            param.name,
+                            mult.word(),
+                            param.name,
+                            if several { "set" } else { "lone" },
+                        )));
+                    }
+                }
             }
             if let Some(binder) = operators::Names::of(argument)
                 .free
@@ -5574,19 +5645,185 @@ impl Checker<'_> {
             Expr::Binary(SetOp::Join, left, right) => {
                 self.singular(left, bound)
                     && match right.as_ref() {
-                        Expr::Name(name) => self.model.relation(name).is_some_and(|relation| {
-                            matches!(
-                                relation.shape,
-                                Shape::Binary {
-                                    mult: Mult::One,
-                                    ..
-                                }
-                            )
-                        }),
-                        _ => false,
+                        Expr::Name(name) => {
+                            self.model.relation(name).is_some_and(|relation| {
+                                matches!(
+                                    relation.shape,
+                                    Shape::Binary {
+                                        mult: Mult::One,
+                                        ..
+                                    }
+                                )
+                            }) || self.one_row(left, right, bound)
+                        }
+                        _ => self.one_row(left, right, bound),
                     }
             }
             _ => false,
+        }
+    }
+    /// Whether the relation is known to hold exactly one value for the key
+    /// `key`, which is one value (#387).
+    fn one_row(&self, key: &Expr, relation: &Expr, bound: &Bound) -> bool {
+        let rows = self.rows(relation, bound);
+        rows.lone && self.key_covered(&rows, key, bound)
+    }
+    /// Whether the relation holds a value for the key `key`: its sort is one
+    /// whose every value has a row.
+    fn key_covered(&self, rows: &Rows, key: &Expr, bound: &Bound) -> bool {
+        if rows.every.is_none() {
+            return false;
+        }
+        // The key is checked already, with every name in it resolved.
+        let resolved = Checker {
+            local_bindings: None,
+            guard_bindings: None,
+            derived_bindings: None,
+            read_location: None,
+            expanded_binders: Some(BTreeMap::new()),
+            ..self.clone()
+        };
+        match resolved.expression(&mut key.clone(), bound, true) {
+            Ok(Type::Set(sort)) => self.covers(rows, &sort),
+            _ => false,
+        }
+    }
+    fn covers(&self, rows: &Rows, sort: &str) -> bool {
+        (rows.every.as_deref()).is_some_and(|every| self.model.subsort(sort, every))
+    }
+    /// Whether a set is known to hold some value, and to hold no more than
+    /// one. A relation built in several steps asks once at each.
+    fn values(&self, set: &Expr, bound: &Bound) -> (bool, bool) {
+        match set {
+            Expr::If(condition, yes, no) if !self.singletons.contains(set) => {
+                let mut branch = self.clone();
+                branch.assume(condition, bound);
+                let yes = branch.values(yes, bound);
+                let no = self.otherwise(condition, bound).values(no, bound);
+                (yes.0 && no.0, yes.1 && no.1)
+            }
+            Expr::Binary(SetOp::Join, key, relation)
+                if !matches!(relation.as_ref(), Expr::Name(_))
+                    && !self.singletons.contains(set) =>
+            {
+                if !self.singular(key, bound) {
+                    return (false, false);
+                }
+                let rows = self.rows(relation, bound);
+                (self.key_covered(&rows, key, bound), rows.lone)
+            }
+            _ if self.singular(set, bound) => (true, true),
+            _ => (
+                self.known_nonempty(set, bound),
+                self.at_most_one(set, bound),
+            ),
+        }
+    }
+    /// How many values a relation is known to hold for a key (#387), so that
+    /// a relation built from others keeps their multiplicity.
+    fn rows(&self, relation: &Expr, bound: &Bound) -> Rows {
+        let unknown = Rows {
+            every: None,
+            lone: false,
+        };
+        let declared = |shape: &Shape| match shape {
+            Shape::Binary { from, mult, .. } => Rows {
+                every: matches!(mult, Mult::One | Mult::Some).then(|| from.clone()),
+                lone: matches!(mult, Mult::One | Mult::Lone),
+            },
+            Shape::Unary { .. } => Rows {
+                every: None,
+                lone: false,
+            },
+        };
+        // A sort by its name stands for all of its values.
+        let whole = |keys: &Expr| match keys {
+            Expr::Name(name)
+                if !bound.contains_key(name)
+                    && (self.sigs.contains(name.as_str()) || self.model.is_finite_record(name)) =>
+            {
+                Some(name.clone())
+            }
+            _ => None,
+        };
+        match relation {
+            Expr::None => Rows {
+                every: None,
+                lone: true,
+            },
+            Expr::Name(name) => (self.relation_params.and_then(|params| params.get(name)))
+                .or_else(|| self.model.relation(name).map(|relation| &relation.shape))
+                .map_or(unknown, declared),
+            Expr::At(phase, inner) => self.state_checker(*phase).rows(inner, bound),
+            Expr::If(condition, yes, no) => {
+                let mut branch = self.clone();
+                branch.assume(condition, bound);
+                let yes = branch.rows(yes, bound);
+                let no = self.otherwise(condition, bound).rows(no, bound);
+                Rows {
+                    lone: yes.lone && no.lone,
+                    every: match (yes.every, no.every) {
+                        (Some(a), Some(b)) if self.model.subsort(&a, &b) => Some(a),
+                        (Some(a), Some(b)) if self.model.subsort(&b, &a) => Some(b),
+                        _ => None,
+                    },
+                }
+            }
+            Expr::Map(variable, sort, keys, body) => {
+                let mut inner = bound.clone();
+                inner.insert(variable.clone(), sort.clone());
+                let (some, lone) = self.values(body, &inner);
+                Rows {
+                    every: whole(keys).filter(|_| some),
+                    lone,
+                }
+            }
+            Expr::Binary(operator, left, right) => match operator {
+                SetOp::Product => {
+                    let (some, lone) = self.values(right, bound);
+                    Rows {
+                        every: whole(left).filter(|_| some),
+                        lone,
+                    }
+                }
+                // The rows of a key the right side has replace the left's.
+                SetOp::Override => {
+                    let (left, right) = (self.rows(left, bound), self.rows(right, bound));
+                    Rows {
+                        every: left.every.or(right.every),
+                        lone: left.lone && right.lone,
+                    }
+                }
+                SetOp::WithoutKeys | SetOp::Difference | SetOp::SetDifference => Rows {
+                    every: None,
+                    ..self.rows(left, bound)
+                },
+                SetOp::Intersection => Rows {
+                    every: None,
+                    lone: self.rows(left, bound).lone || self.rows(right, bound).lone,
+                },
+                SetOp::Union | SetOp::SetUnion => {
+                    // `withoutKeys(r, k) + k -> e` replaces the rows of `k`.
+                    if let Expr::Binary(SetOp::WithoutKeys, base, removed) = left.as_ref()
+                        && let Expr::Binary(SetOp::Product, keys, value) = right.as_ref()
+                        && removed == keys
+                    {
+                        let base = self.rows(base, bound);
+                        let (some, lone) = self.values(value, bound);
+                        return Rows {
+                            every: base.every.filter(|_| some),
+                            lone: base.lone && lone,
+                        };
+                    }
+                    let (left, right) = (self.rows(left, bound), self.rows(right, bound));
+                    Rows {
+                        every: left.every.or(right.every),
+                        lone: false,
+                    }
+                }
+                _ => unknown,
+            },
+            _ => unknown,
         }
     }
     /// Whether `expression` holds at least one value: one value, a set a
@@ -5615,6 +5852,10 @@ impl Checker<'_> {
                 Expr::At(phase, inner) => self.state_checker(*phase).known_nonempty(inner, bound),
                 Expr::Binary(SetOp::Union | SetOp::SetUnion, left, right) => {
                     self.known_nonempty(left, bound) || self.known_nonempty(right, bound)
+                }
+                Expr::Binary(SetOp::Join, key, relation) => {
+                    self.singular(key, bound)
+                        && self.key_covered(&self.rows(relation, bound), key, bound)
                 }
                 Expr::Name(name) => {
                     !bound.contains_key(name)
@@ -5658,11 +5899,7 @@ impl Checker<'_> {
                 )
             }),
             Expr::Binary(SetOp::Join, key, relation) => {
-                self.singular(key, bound)
-                    && matches!(relation.as_ref(), Expr::Name(name)
-                    if self.model.relation(name).is_some_and(|relation| {
-                        matches!(relation.shape, Shape::Binary { mult: Mult::Lone, .. })
-                    }))
+                self.singular(key, bound) && self.rows(relation, bound).lone
             }
             Expr::Index(..) | Expr::Extremum(..) | Expr::Choose(..) => true,
             _ => false,
@@ -6306,6 +6543,9 @@ impl Checker<'_> {
                     .expression(expression, bound, vars);
                 } else if let Some(sort) = bound.get(name) {
                     Type::Set(sort.clone())
+                } else if let Some(shape) = self.relation_params.and_then(|params| params.get(name))
+                {
+                    Self::shape(shape)
                 } else if let Some(owners) = self.shared.get(name.as_str()) {
                     return Err(Self::ambiguous_member(name, owners, &Type::Any));
                 } else if self.model.is_finite_record(name) {
@@ -7003,6 +7243,9 @@ impl Checker<'_> {
             || self.model.member(name).is_some()
             || self.shared.contains_key(name)
             || self.model.relation(name).is_some()
+            || self
+                .relation_params
+                .is_some_and(|params| params.contains_key(name))
         {
             return Err(Error::kind(format!("{name} shadows another name")));
         }
@@ -8043,6 +8286,7 @@ pub fn transition_predicate(
         local_bindings: None,
         guard_bindings: None,
         derived_bindings: Some((&derived, &remaining)),
+        relation_params: None,
         operators: None,
         expanded_binders: None,
         read_location: None,
@@ -8766,6 +9010,7 @@ fn check_in(
         local_bindings: None,
         guard_bindings: None,
         derived_bindings: None,
+        relation_params: None,
         operators: None,
         expanded_binders: None,
         read_location: state_reads.map(|reads| ReadLocation {
@@ -8799,25 +9044,54 @@ fn check_in(
         };
         if let Some(params) = locations.operators.remove(&name) {
             let mut bound = Bound::new();
+            let mut relation_params = BTreeMap::new();
             for param in &params {
-                if !scoped.sigs.contains(param.sort.as_str()) {
-                    return Err(Error::kind(format!(
-                        "{name}: unknown sort {} for {}",
-                        param.sort, param.name
-                    )));
-                }
-                if numeric_sort(&param.sort) && model.scope.ints.is_none() {
-                    return Err(Error::kind(format!(
-                        "{name}: {}: {} needs a scope Int = lo..hi",
-                        param.name, param.sort
-                    )));
+                let sorts = match &param.shape {
+                    Shape::Unary { sig, .. } => vec![sig],
+                    Shape::Binary { from, to, .. } => vec![from, to],
+                };
+                for sort in sorts {
+                    if !scoped.sigs.contains(sort.as_str()) {
+                        return Err(Error::kind(format!(
+                            "{name}: unknown sort {sort} for {}",
+                            param.name
+                        )));
+                    }
+                    if numeric_sort(sort) && model.scope.ints.is_none() {
+                        return Err(Error::kind(format!(
+                            "{name}: {}: {sort} needs a scope Int = lo..hi",
+                            param.name
+                        )));
+                    }
                 }
                 scoped.fresh(&param.name, &bound)?;
-                bound.insert(param.name.clone(), param.sort.clone());
+                if relation_params.contains_key(&param.name) {
+                    return Err(Error::kind(format!("{} shadows another name", param.name)));
+                }
+                match &param.shape {
+                    Shape::Unary { sig, .. } => {
+                        bound.insert(param.name.clone(), sig.clone());
+                    }
+                    shape @ Shape::Binary { from, mult, .. } => {
+                        if model.is_value(from) {
+                            check_record_key(
+                                model,
+                                &format!("{name}: {}", param.name),
+                                from,
+                                *mult,
+                            )?;
+                        }
+                        relation_params.insert(param.name.clone(), shape.clone());
+                    }
+                }
             }
             // Checked once here so that a body reads no name of a caller;
             // each call checks it again with the arguments.
-            scoped.expression(&mut expression.clone(), &bound, true)?;
+            Checker {
+                relation_params: Some(&relation_params),
+                ..scoped.clone()
+            }
+            .expression(&mut expression.clone(), &bound, true)?;
             let nodes = binding_value_nodes(&expression, "derivation")?;
             callable.insert(
                 name,

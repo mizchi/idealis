@@ -63,6 +63,7 @@ const REFUSALS: &[(&str, &str, &str)] = &[
     ("sat", "size", "Alloy declaration limit"),
     ("sat", "size", "maximum of 15 atoms or tuples"),
     ("sat", "size", "-bit Alloy integers"),
+    ("sat", "size", "may leave Alloy's widest integers"),
 ];
 
 fn ideal_files(dir: &Path, out: &mut Vec<PathBuf>) {

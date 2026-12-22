@@ -315,7 +315,7 @@ leads_to Served with { weak toggle weak serve } { waiting } { not waiting }
 
 `sum(m: paid | m.amount)` は、集合 `paid` の各月について `m.amount` を足した整数を返す。`sum(m: Month | m.amount)` のように sort 全体も書ける。本体は束縛ごとに整数1つでなければ型エラー。同じ値を持つ月も束縛ごとに数え、`paid` が空なら0。ガード・更新・性質・`derive` のどこでも整数として使える（`total = total + sum(m: pending | m.amount)`）。範囲の検査は、sort の個体数と本体の値域から和の上下界を見積もる。SAT（Alloy）は対応外と答える。値の集合も足せる（`sum(r: reads | r.a)`）。[月ごとの支払いの例](../idealis-check/tests/sum.rs)
 
-`map(w: Worker | w.assigned - t)` は、各 `w` について `w -> v`（`v` は `w.assigned - t` の各値）の行を集めた二項関係を返す。`assigned = map(w: Worker | w.assigned - t)` は全員の割り当てから `t` を外す。本体が空のキーには行がなく、定義域の外のキーにも行がない。`map(w: W1 | w.assigned)` は `W1 -> W1.assigned` と同じ。本体は値の集合でなければ型エラー。`map(w: Worker | #w.assigned)` のように整数も値にできるが、rprob は整数を値に持つ関係を扱わない。SAT（Alloy）は対応外と答える。[割り当ての例](../idealis-check/tests/map.rs)
+`map(w: Worker | w.assigned - t)` は、各 `w` について `w -> v`（`v` は `w.assigned - t` の各値）の行を集めた二項関係を返す。`assigned = map(w: Worker | w.assigned - t)` は全員の割り当てから `t` を外す。本体が空のキーには行がなく、定義域の外のキーにも行がない。`map(w: W1 | w.assigned)` は `W1 -> W1.assigned` と同じ。本体は値の集合でなければ型エラー。`map(w: Worker | #w.assigned)` のように整数も値にできる。rprob が扱うのは、sort 全体の `map` の保存と、`w.map(…)` のようにキー1つで読む場合。SAT（Alloy）は対応外と答える。[割り当ての例](../idealis-check/tests/map.rs)
 
 `fold(item: offers, left = gold | pay(left, item))` は、列 `offers` を先頭から順に見て、`left` を本体の値で置き換えていき、最後の値を返す。`left` は `gold` から始まり、列が空なら `gold` のまま。1回の操作で複数の要素を順番に処理し、前の要素の結果を次の要素が読むときに使う。
 
@@ -465,10 +465,32 @@ reachable Mixed { some m: Month | mixed(m) }
 | -------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `x: Int`・`m: Month` | 引数の型は操作の引数と同じく sort・enum・`Int`・`Nat`。実引数は値1つで、型が合わなければ型エラー。`Int` と `Nat` の引数には `scope Int` が要る                                        |
 | `s: set Slot`        | 集合を渡す引数。実引数はその sort の集合                                                                                                                                              |
+| `r: Kind -> one Int` | 関係を渡す引数。多重度（`one`・`lone`・`some`・`set`）を必ず書く。実引数は、すべてのキーに値があるか、値が高々1つかを式の形から調べる                                                 |
 | 本体で読める名前     | 引数とモデルの名前だけ。呼び出し側の操作の引数・量化変数・`let` は読めない（`unknown name`）                                                                                          |
 | 呼び出しの順序       | 本体から呼べるのは先に宣言した `derive` だけ。自分自身を呼ぶと `cannot be recursive`、後の宣言を呼ぶと `declared after it` のエラー。操作と性質からはどこで宣言した `derive` も呼べる |
 | 束縛の衝突           | 本体が量化や `select` で束縛する名前を実引数が読むと `rename one` のエラー。呼び出し側の量化変数と名前が重なるだけなら、本体の変数の名前を付け替える                                  |
 | 使えない場所         | `config` の固定と、`witness-step`・`observation-pair` の述語。本体の `if` と実引数の `if` は `branches` の分岐に出ない                                                                |
+
+操作の前に「実行したらどうなるか」を調べるには、関係を引数に取る `derive` に変更後の関係を渡す。保存した値の規則と、変更後の値の規則を2回書かずに済む。[買い物の例](../../fixtures/what-if/shop.ideal)
+
+```text
+derive score(items: Kind -> one Int) = sum(k: Kind | k.items)
+
+behavior buy(kind: Kind) {
+  guard { score(owned ++ kind -> (kind.owned + 1)) <= 4 }
+  update {
+    let next = owned ++ kind -> (kind.owned + 1)
+    owned = next
+    total = score(next)
+  }
+}
+invariant Capped { score(owned) <= 4 }
+```
+
+- `owned` が `one` なら、`owned ++ k -> e`・`map(k: Kind | e)`・`Kind -> e`（`e` は値1つ）も `one` として渡せる。`let` で名付けても変わらない。
+- `withoutKeys(owned, k)` や一部のキーだけの `map` は `one` ではない。`lone` の引数で受け、`some k.items` で確かめてから読む。
+- `kind.owned + 1` は `Int` なので、引数は `Kind -> one Nat` ではなく `Kind -> one Int` と宣言する。
+- 本体が束縛する名前を実引数が読むと `rename one` のエラー。`all k: Kind | score(owned ++ k -> 1) …` と書くなら、本体の変数を別の名前にする。
 
 ## 性質の選び方
 
@@ -598,7 +620,7 @@ model RepeatedRead {
 
 `lone` のレコードとの等値比較（`slot = Slot { … }`、`slot.start = Hour(0)`）には `some` は要らない。空なら等式が偽になる。`lone` のレコードを数値比較に使うときは、存在を先に確認する。例として `some accepted implies accepted.revision >= minimum` がある。連言では `some accepted and accepted.revision >= minimum` の順に書く。遷移の更新後を読むときは `some after(accepted)` で更新後の存在を確認する。
 
-導出した関係から読むときは、`guard { one label.latest }` で結果がちょうど一値と確認できる。更新では `at(snapshots, label.latest)` の添字に使える。[名前付きセーブポイント](../../examples/model-patterns/sqlite-transactions/savepoint-named.ideal)
+導出した関係から読むときは、`guard { one label.latest }` で結果がちょうど一値と確認できる。`++` や `map` で作り、キーごとの値が高々1つと分かる関係なら、`some` でもよい。更新では `at(snapshots, label.latest)` の添字に使える。[名前付きセーブポイント](../../examples/model-patterns/sqlite-transactions/savepoint-named.ideal)
 
 `variant` はタグごとに必要な値が異なる場合に使う。注文では未処理を `Pending()`、確定を `Captured(Receipt { units: 2 })` と書く。`payload(order.payment, Captured)` は、注文のタグが `Captured` のとき領収書を返し、別のタグのとき空になる。
 

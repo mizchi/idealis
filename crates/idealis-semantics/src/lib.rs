@@ -5,7 +5,7 @@ pub mod reference;
 mod unroll;
 
 pub use initial::{fixed_initial_values, with_fixed_values};
-pub use unroll::without_folds;
+pub use unroll::written_out;
 
 use idealis_syntax::Model;
 

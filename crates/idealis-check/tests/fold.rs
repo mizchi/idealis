@@ -223,7 +223,7 @@ fn a_long_fold_is_answered_or_refused_aloud() {
     }
     let refusal = answer(&path, "P", "rprob");
     assert!(
-        refusal.contains("a fold written out step by step exceeds"),
+        refusal.contains("written out step by step exceeds"),
         "{refusal}"
     );
     // The end of the inner range is an accumulator above the scope. The

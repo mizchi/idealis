@@ -3323,6 +3323,70 @@ impl<'m> Compiler<'m> {
         )))
     }
 
+    /// The rows an update stores, and the bits they may set. Rows whose
+    /// values are computed may be joined with others by `+` and `++`, or
+    /// come from a `map` over a sort, one row for each atom (#387).
+    fn row_write(
+        &self,
+        value: &Expr,
+        bound: &Bindings,
+        integers: Option<Integers>,
+        columns: u64,
+    ) -> Result<(Term, u64), Unsupported> {
+        self.spend()?;
+        if let Some(row) = self.computed_row(value, bound, integers, columns)? {
+            return Ok(row);
+        }
+        match value {
+            Expr::Binary(op @ (SetOp::Union | SetOp::Override), left, right) => {
+                // A row that is overridden is not stored, so its value may
+                // leave the scope: the left of `++` is not a write.
+                let (left, left_support) = if *op == SetOp::Union {
+                    self.row_write(left, bound, integers, columns)?
+                } else {
+                    let (_, left, support) = self.lower_term(left, bound, false)?;
+                    (left, support)
+                };
+                let (right, right_support) = self.row_write(right, bound, integers, columns)?;
+                let (left, right) = (Box::new(left), Box::new(right));
+                let support = left_support | right_support;
+                if *op == SetOp::Union {
+                    return Ok((Term::Binary(|a, b| a | b, left, right), support));
+                }
+                if let Some(sparse) = &self.sparse {
+                    let operation = sparse.borrow().override_rows(left_support, right_support);
+                    self.spend_nodes(operation.rule_count())?;
+                    return Ok((Term::Sparse(Box::new(operation), left, right), support));
+                }
+                Ok((Term::Binary(bits::override_rows, left, right), support))
+            }
+            Expr::Map(name, sort, domain, body) if matches!(domain.as_ref(), Expr::Name(whole) if whole == sort) =>
+            {
+                self.enumerable_domain(name, sort, Some(domain))?;
+                let row = Expr::Binary(
+                    SetOp::Product,
+                    Box::new(Expr::Name(name.clone())),
+                    body.clone(),
+                );
+                let mut nested = bound.clone();
+                let mut rows = (Term::Const(0), 0);
+                for &atom in self.sort(sort)? {
+                    nested.insert(name.clone(), Binding::Constant(atom));
+                    let (term, support) = self.row_write(&row, &nested, integers, columns)?;
+                    rows = (
+                        Term::Binary(|a, b| a | b, Box::new(rows.0), Box::new(term)),
+                        rows.1 | support,
+                    );
+                }
+                Ok(rows)
+            }
+            _ => {
+                let (_, term, support) = self.lower_term(value, bound, false)?;
+                Ok((term, support))
+            }
+        }
+    }
+
     fn assignment(&self, name: &str, value: &Expr, bound: &Bindings) -> Result<Term, Unsupported> {
         if self.indexed_rows.contains_key(name) {
             let relation = self
@@ -3365,26 +3429,7 @@ impl<'m> Compiler<'m> {
                     Box::new(self.assignment(name, no, bound)?),
                 ));
             }
-            if let Some((term, _)) = self.computed_row(value, bound, integers, columns)? {
-                return Ok(term);
-            }
-            if let Expr::Binary(op @ (SetOp::Union | SetOp::Override), left, right) = value
-                && let Some((right, right_support)) =
-                    self.computed_row(right, bound, integers, columns)?
-            {
-                let (_, left, left_support) = self.lower_term(left, bound, false)?;
-                let left = Box::new(left);
-                let right = Box::new(right);
-                if *op == SetOp::Union {
-                    return Ok(Term::Binary(|a, b| a | b, left, right));
-                }
-                if let Some(sparse) = &self.sparse {
-                    let operation = sparse.borrow().override_rows(left_support, right_support);
-                    self.spend_nodes(operation.rule_count())?;
-                    return Ok(Term::Sparse(Box::new(operation), left, right));
-                }
-                return Ok(Term::Binary(bits::override_rows, left, right));
-            }
+            return Ok(self.row_write(value, bound, integers, columns)?.0);
         }
         Ok(self.term(value, bound, false)?.1)
     }
