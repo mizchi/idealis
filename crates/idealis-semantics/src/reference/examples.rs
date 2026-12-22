@@ -43,9 +43,11 @@ pub struct ExampleTruth {
 
 /// The relations a property reads, before and after a step.
 #[derive(Default)]
-struct Reads {
-    before: BTreeSet<String>,
+pub(crate) struct Reads {
+    pub(crate) before: BTreeSet<String>,
     after: BTreeSet<String>,
+    /// Whether a `choose` may find an empty set and fail to evaluate.
+    pub(crate) may_fail: bool,
 }
 
 pub fn evaluate_example(
@@ -359,7 +361,7 @@ pub fn property_reads(model: &Model, name: &str) -> Option<(BTreeSet<String>, BT
 /// The relations a formula reads, by phase. Bare names read the state
 /// before the step; `after(e)` reads the state after it. Derivations are
 /// followed; bound variables shadow relations.
-fn reads(model: &Model, formula: &Formula) -> Reads {
+pub(crate) fn reads(model: &Model, formula: &Formula) -> Reads {
     let mut reads = Reads::default();
     let mut walker = Walker {
         model,
@@ -368,6 +370,19 @@ fn reads(model: &Model, formula: &Formula) -> Reads {
         expanding: Vec::new(),
     };
     walker.formula(formula, Phase::Before);
+    reads
+}
+
+/// `reads` of an expression.
+pub(crate) fn value_reads(model: &Model, value: &Expr) -> Reads {
+    let mut reads = Reads::default();
+    let mut walker = Walker {
+        model,
+        reads: &mut reads,
+        bound: Vec::new(),
+        expanding: Vec::new(),
+    };
+    walker.expr(value, Phase::Before);
     reads
 }
 
@@ -456,10 +471,13 @@ impl<'m> Walker<'m, '_> {
             Expr::With(..) => unreachable!("with is removed by type checking"),
             Expr::Row(..) => unreachable!("row assignments are removed by type checking"),
             Expr::None | Expr::Literal(_) | Expr::Variant(_, None) => {}
+            Expr::Choose(_, nonempty, inner) => {
+                self.reads.may_fail |= !nonempty;
+                self.expr(inner, phase);
+            }
             Expr::Variant(_, Some(inner))
             | Expr::Count(inner)
             | Expr::Extremum(_, inner)
-            | Expr::Choose(_, _, inner)
             | Expr::Field(inner, _)
             | Expr::Tail(inner)
             | Expr::Keys(inner)

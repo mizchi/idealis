@@ -12,7 +12,7 @@
 //! a subset of their domain and stay unchanged thereafter.
 //! Every relation is typed and has its multiplicity in every state.
 use crate::reference::{Data, Machine};
-use idealis_semantics::fixed_initial_values;
+use idealis_semantics::{fixed_initial_values, initial_definitions};
 use idealis_syntax::{
     Action, Arith, AtomName, Check, CheckKind, Compare, Expr, FairnessKind, Fold, Formula, INT,
     Int, IntCompare, Model, Mult, NAT, Phase, Quantifier, SetOp, Shape, TemporalCheck,
@@ -2290,25 +2290,29 @@ impl Tla<'_> {
         }
         let empty = BTreeMap::new();
         let fixed = fixed_initial_values(model);
-        let mut init: Vec<String> = model
+        // `r = value`, with the domain restriction even when T_r only checks
+        // multiplicity.
+        let assigned = |relation: &idealis_syntax::Relation, value: String| {
+            let name = &relation.name;
+            let typed = match &relation.shape {
+                Shape::Unary { sig, .. } if large.contains(sig.as_str()) => {
+                    format!("(\\A x \\in r_{name} : {})", member(&large, sig, "x"))
+                }
+                Shape::Binary { from, to, .. } if large.contains(to.as_str()) => format!(
+                    "(\\A t \\in r_{name} : t[1] \\in s_{from} /\\ {})",
+                    member(&large, to, "t[2]")
+                ),
+                _ => format!("r_{name} \\subseteq D_{name}"),
+            };
+            format!("r_{name} = {value} /\\ {typed}")
+        };
+        let candidates: Vec<String> = model
             .relations
             .iter()
             .map(|relation| {
                 if let Some(value) = fixed.get(relation.name.as_str()) {
                     let (value, _) = self.expression(value, &empty);
-                    // Keep the domain restriction even when T_r only checks multiplicity.
-                    let name = &relation.name;
-                    let typed = match &relation.shape {
-                        Shape::Unary { sig, .. } if large.contains(sig.as_str()) => {
-                            format!("(\\A x \\in r_{name} : {})", member(&large, sig, "x"))
-                        }
-                        Shape::Binary { from, to, .. } if large.contains(to.as_str()) => format!(
-                            "(\\A t \\in r_{name} : t[1] \\in s_{from} /\\ {})",
-                            member(&large, to, "t[2]")
-                        ),
-                        _ => format!("r_{name} \\subseteq D_{name}"),
-                    };
-                    format!("r_{name} = {value} /\\ {typed}")
+                    assigned(relation, value)
                 } else if let Shape::Unary {
                     sig,
                     mult: Mult::One | Mult::Lone,
@@ -2336,6 +2340,37 @@ impl Tla<'_> {
                 }
             })
             .collect();
+        let definitions = [false, true].map(|variables| initial_definitions(model, variables));
+        let mut init: Vec<String> = Vec::new();
+        if definitions.iter().all(Vec::is_empty) {
+            init = candidates;
+        } else {
+            // A defined relation (#389) takes its value once the relations it
+            // reads have theirs and satisfy what the type checker relied on.
+            let typed = |name: &str| format!("T_{name}(r_{name})");
+            for (variables, definitions) in [false, true].into_iter().zip(&definitions) {
+                let (free, types): (Vec<_>, Vec<_>) = (model.relations.iter().zip(&candidates))
+                    .filter(|(r, _)| r.var == variables)
+                    .filter(|(r, _)| !definitions.iter().any(|d| d.name == r.name))
+                    .map(|(r, candidate)| (candidate.clone(), typed(&r.name)))
+                    .unzip();
+                init.extend(free.into_iter().chain(types));
+                for definition in definitions {
+                    for guard in &definition.guards {
+                        init.push(self.formula(guard, &empty));
+                    }
+                    let relation = model.relation(definition.name).expect("a defined relation");
+                    let (value, _) = self.expression(&definition.value, &empty);
+                    init.push(assigned(relation, value));
+                    init.push(typed(definition.name));
+                }
+                if !variables {
+                    for fact in &model.facts {
+                        init.push(self.formula(fact, &empty));
+                    }
+                }
+            }
+        }
         if observes_step {
             init.push("idealis_tick = FALSE".into());
         }

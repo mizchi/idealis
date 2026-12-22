@@ -3434,6 +3434,60 @@ impl<'m> Compiler<'m> {
         Ok(self.term(value, bound, false)?.1)
     }
 
+    /// The relations of one kind that take their first value from a
+    /// definition (#389), and the constraints to test: all but those a
+    /// definition makes true, which this fragment may not express as a test.
+    fn definitions(
+        &self,
+        variables: bool,
+        domains: &[bits::Domain],
+        budget: InitialBudget,
+    ) -> Result<(crate::Definitions, Predicate), Unsupported> {
+        let bound = Bindings::new();
+        let test = |formulas: &[&Formula]| {
+            (formulas.iter())
+                .map(|formula| self.predicate(formula, &bound, false))
+                .collect::<Result<Vec<_>, _>>()
+                .map(Predicate::all)
+        };
+        let mut remaining = idealis_semantics::conjuncts(if variables {
+            &self.model.init
+        } else {
+            &self.model.facts
+        });
+        let definitions = idealis_semantics::initial_definitions(self.model, variables)
+            .into_iter()
+            .filter_map(|definition| {
+                let slot = match self.slots.get(definition.name) {
+                    Some(&(Slot::State(slot) | Slot::Config(slot), _, _)) => slot,
+                    None => return None,
+                };
+                // The reference evaluator enumerates up to 20 tuples when
+                // the two compare the candidates they count.
+                (budget == InitialBudget::Narrowed
+                    || domains[slot].is_indexed()
+                    || domains[slot].tuples.len() > 20
+                    || test(&definition.constraints).is_err())
+                .then_some((slot, definition))
+            })
+            .map(|(slot, definition)| {
+                remaining.retain(|part| {
+                    !(definition.constraints.iter()).any(|made| std::ptr::eq(*part, *made))
+                });
+                // A guard that an earlier definition makes true needs no test.
+                let guards: Vec<_> = (definition.guards.iter().copied())
+                    .filter(|guard| remaining.iter().any(|part| std::ptr::eq(*part, *guard)))
+                    .collect();
+                Ok(crate::Definition {
+                    slot,
+                    guard: test(&guards)?,
+                    value: self.assignment(definition.name, &definition.value, &bound)?,
+                })
+            })
+            .collect::<Result<_, Unsupported>>()?;
+        Ok((crate::Definitions(definitions), test(&remaining)?))
+    }
+
     fn conjunction(
         &self,
         formulas: &[Formula],
@@ -3704,7 +3758,7 @@ fn candidate_product(candidates: &[bits::Candidates]) -> Option<usize> {
     }
 }
 
-fn legal_candidate(domain: &bits::Domain, value: u64) -> bool {
+pub(crate) fn legal_candidate(domain: &bits::Domain, value: u64) -> bool {
     if domain.is_indexed() {
         return domain.admits(value);
     }
@@ -3729,6 +3783,7 @@ fn initial_search(
     state: &[bits::Domain],
     budget: InitialBudget,
     has_values: bool,
+    definitions: &crate::Definitions,
 ) -> Initial {
     let mut fixed = vec![None; state.len()];
     init.fixed_values(&mut |slot, value| {
@@ -3756,8 +3811,11 @@ fn initial_search(
     let candidates: Vec<_> = state
         .iter()
         .zip(fixed)
-        .map(|(domain, value)| {
-            if budget == InitialBudget::Narrowed {
+        .enumerate()
+        .map(|(slot, (domain, value))| {
+            if definitions.defines(slot) {
+                bits::Candidates::Table(vec![0])
+            } else if budget == InitialBudget::Narrowed {
                 narrowed_candidates(domain, value)
             } else {
                 domain.candidates()
@@ -3913,8 +3971,14 @@ fn lower_impl<'a, const TRACE: bool>(
         .filter(|(_, check)| check.actions.is_empty())
         .map(|(index, check)| Ok((index, compiler.predicate(&check.formula, &scope, false)?)))
         .collect::<Result<_, Unsupported>>()?;
-    let init = compiler.conjunction(&model.init, &scope, false)?;
-    let initial = initial_search(&init, &state, initial_budget, model.has_values());
+    let (state_definitions, init) = compiler.definitions(true, &state, initial_budget)?;
+    let initial = initial_search(
+        &init,
+        &state,
+        initial_budget,
+        model.has_values(),
+        &state_definitions,
+    );
     let temporal = question
         .map(|question| {
             if question.params.len() > MAX_ACTION_PARAMETERS {
@@ -3958,23 +4022,24 @@ fn lower_impl<'a, const TRACE: bool>(
             Ok(temporal::Question { goals, fairness })
         })
         .transpose()?;
-    let facts = compiler.conjunction(&model.facts, &scope, false)?;
-    let config = match initial_budget {
-        InitialBudget::Comparable => config.iter().map(bits::Domain::candidates).collect(),
-        InitialBudget::Narrowed => {
-            let mut fixed = vec![None; config.len()];
-            facts.fixed_values(&mut |slot, value| {
-                if let Slot::Config(index) = slot {
-                    fixed[index].get_or_insert(value);
-                }
-            });
-            config
-                .iter()
-                .zip(fixed)
-                .map(|(domain, value)| narrowed_candidates(domain, value))
-                .collect()
-        }
-    };
+    let (config_definitions, facts) = compiler.definitions(false, &config, initial_budget)?;
+    let mut fixed = vec![None; config.len()];
+    if initial_budget == InitialBudget::Narrowed {
+        facts.fixed_values(&mut |slot, value| {
+            if let Slot::Config(index) = slot {
+                fixed[index].get_or_insert(value);
+            }
+        });
+    }
+    let config_candidates = (config.iter().zip(fixed).enumerate())
+        .map(|(slot, (domain, value))| {
+            if config_definitions.defines(slot) {
+                bits::Candidates::Table(vec![0])
+            } else {
+                narrowed_candidates(domain, value)
+            }
+        })
+        .collect();
     let compiled = Compiled {
         facts,
         init,
@@ -3984,7 +4049,10 @@ fn lower_impl<'a, const TRACE: bool>(
             _ => None,
         },
         state,
-        config,
+        config: config_candidates,
+        config_domains: config,
+        config_definitions,
+        state_definitions,
         actions,
         checks,
         transitions,

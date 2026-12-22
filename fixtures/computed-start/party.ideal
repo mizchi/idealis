@@ -1,0 +1,32 @@
+// Each unit starts with the health its kind gives it (#389). `kind` is free,
+// so there is one configuration for each assignment of kinds, and exactly one
+// initial state in each. `total` reads `hp`, which `init` computes too.
+enum Unit = Ann | Ben
+enum Kind = Tank | Mage
+
+model Party {
+  rel kind: Unit -> one Kind
+  const base: Kind -> one Nat
+  fact { base = Tank -> 5 + Mage -> 2 }
+  var hp: Unit -> one Nat
+  var total: one Nat
+  var first: one Nat
+  init {
+    total = sum(u: Unit | u.hp)
+    all u: Unit | u.hp = u.kind.base + (if { u = Ann } then 1 else 0)
+    first = Ann.hp
+  }
+
+  behavior hit(unit: Unit) {
+    guard { unit.hp > 3 }
+    update { hp[unit] = unit.hp - 1, total = total - 1 }
+  }
+
+  invariant TotalIsTheSum { total = sum(u: Unit | u.hp) }
+  invariant FirstIsAStart { first in {3, 6} }
+  invariant NeverFull expect violated { total < 11 }
+  invariant NeverLow expect violated { Ann.hp != 4 }
+  reachable AllMages { total = 5 }
+  reachable Lower expect unreachable { total < 5 }
+  scope Int = 0..11
+}

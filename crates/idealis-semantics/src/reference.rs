@@ -26,6 +26,7 @@ use std::cell::RefCell;
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 use std::sync::OnceLock;
 mod examples;
+pub(crate) use examples::{reads, value_reads};
 mod guards;
 mod history;
 use guards::GuardPlan;
@@ -558,6 +559,11 @@ impl<'a> Universe<'a> {
         })
     }
 
+    /// Whether the values of a relation are too many to enumerate.
+    fn too_many(&self, shape: &Shape) -> bool {
+        self.domain_size(shape) > MAX_DOMAIN || !self.shape_enumerable(shape)
+    }
+
     fn candidates<'s>(
         &self,
         shape: &'s Shape,
@@ -565,9 +571,7 @@ impl<'a> Universe<'a> {
         prefer_fixed: bool,
     ) -> Option<Candidates<'s>> {
         if let Some(expression) = fixed
-            && (prefer_fixed
-                || self.domain_size(shape) > MAX_DOMAIN
-                || !self.shape_enumerable(shape))
+            && (prefer_fixed || self.too_many(shape))
         {
             let value = self.expression(
                 expression,
@@ -1108,6 +1112,70 @@ fn candidate_indices(choices: &[Candidates<'_>]) -> impl Iterator<Item = Vec<usi
     index_product(choices.iter().map(Candidates::len).collect())
 }
 
+/// The relations of one kind, `rel` or `var`, that get their first value
+/// from a definition (#389). Each has one candidate, which `compute`
+/// replaces once the relations before it are known.
+struct Definitions<'a>(Vec<(usize, &'a Shape, crate::Definition<'a>)>);
+
+impl<'a> Definitions<'a> {
+    fn new(
+        universe: &Universe<'_>,
+        model: &'a Model,
+        relations: &[&'a idealis_syntax::Relation],
+        variables: bool,
+        prefer_fixed: bool,
+    ) -> Self {
+        Self(
+            crate::initial_definitions(model, variables)
+                .into_iter()
+                .filter_map(|definition| {
+                    let at = relations.iter().position(|r| r.name == definition.name)?;
+                    let shape = &relations[at].shape;
+                    (prefer_fixed || universe.too_many(shape)).then_some((at, shape, definition))
+                })
+                .collect(),
+        )
+    }
+
+    fn defines(&self, name: &str) -> bool {
+        (self.0.iter()).any(|(_, _, definition)| definition.name == name)
+    }
+
+    fn candidate(&self, name: &str) -> Option<Candidates<'a>> {
+        self.defines(name)
+            .then(|| Candidates::Ready(vec![Value::new()]))
+    }
+
+    /// Computes the defined values of one candidate, or `false` when it has
+    /// none. `relations` holds the relations known before, and `values` the
+    /// candidate, in the order of its relations.
+    fn compute<'s>(
+        &'s self,
+        universe: &Universe<'_>,
+        relations: &mut BTreeMap<&'s str, Value>,
+        values: &mut [Value],
+    ) -> bool {
+        let bound = BTreeMap::new();
+        for (at, shape, definition) in &self.0 {
+            let scene = Scene {
+                relations,
+                after: None,
+                bound: &bound,
+            };
+            if !(definition.guards.iter()).all(|guard| universe.formula(guard, &scene)) {
+                return false;
+            }
+            let value = universe.expression(&definition.value, &scene);
+            if !universe.in_domain(shape, &value) || !universe.admits(shape, &value) {
+                return false;
+            }
+            values[*at] = value.clone();
+            relations.insert(definition.name, value);
+        }
+        true
+    }
+}
+
 fn candidate_values(
     universe: &Universe<'_>,
     choices: &[Candidates<'_>],
@@ -1495,8 +1563,13 @@ fn check_enumerable(
         ));
     }
     let fixed = crate::initial::fixed_initial_values(model);
+    let defined: BTreeSet<&str> = [false, true]
+        .into_iter()
+        .flat_map(|variables| crate::initial::initial_definitions(model, variables))
+        .map(|definition| definition.name)
+        .collect();
     for relation in &model.relations {
-        if fixed.contains_key(relation.name.as_str()) {
+        if fixed.contains_key(relation.name.as_str()) || defined.contains(relation.name.as_str()) {
             continue;
         }
         if let Shape::Unary {
@@ -1521,8 +1594,10 @@ fn check_enumerable(
         }
         let size = universe.domain_size(&relation.shape);
         if size > MAX_DOMAIN {
+            let block = if relation.var { "init" } else { "fact" };
             return Err(format!(
-                "{} has {size} possible tuples, more than {MAX_DOMAIN}",
+                "{0} has {size} possible tuples, more than {MAX_DOMAIN}, and {block} does not \
+                 give its value: write {block} {{ {0} = … }}",
                 relation.name
             ));
         }
@@ -2568,14 +2643,25 @@ fn explore_within<'model>(
         });
     }
     let fixed = crate::initial::fixed_initial_values(model);
+    let prefer_fixed = matches!(initial_candidates, InitialCandidates::UseFixed);
+    let static_definitions = Definitions::new(universe, model, &statics, false, prefer_fixed);
+    let var_definitions = Definitions::new(universe, model, &vars, true, prefer_fixed);
     let candidates = |&relation: &&'model idealis_syntax::Relation| {
+        let definitions = if relation.var {
+            &var_definitions
+        } else {
+            &static_definitions
+        };
+        if let Some(defined) = definitions.candidate(&relation.name) {
+            return Ok(defined);
+        }
         universe
             .candidates(
                 &relation.shape,
                 fixed
                     .get(relation.name.as_str())
                     .map(|value| value.as_ref()),
-                matches!(initial_candidates, InitialCandidates::UseFixed),
+                prefer_fixed,
             )
             .ok_or_else(|| relation.name.clone())
     };
@@ -2607,12 +2693,15 @@ fn explore_within<'model>(
             break 'configurations;
         }
         explored += 1;
-        let configuration = candidate_values(universe, &static_choices, indices);
+        let mut configuration = candidate_values(universe, &static_choices, indices);
         let mut relations: BTreeMap<&str, Value> = statics
             .iter()
             .zip(&configuration)
             .map(|(r, value)| (r.name.as_str(), value.clone()))
             .collect();
+        if !static_definitions.compute(universe, &mut relations, &mut configuration) {
+            continue;
+        }
         let holds = model.facts.iter().all(|fact| {
             universe.formula(
                 fact,
@@ -2649,9 +2738,12 @@ fn explore_within<'model>(
                 break 'configurations;
             }
             explored += 1;
-            let state = candidate_values(universe, &var_choices, indices);
+            let mut state = candidate_values(universe, &var_choices, indices);
             for (r, value) in vars.iter().zip(&state) {
                 relations.insert(r.name.as_str(), value.clone());
+            }
+            if !var_definitions.compute(universe, &mut relations, &mut state) {
+                continue;
             }
             let scene = Scene {
                 relations: &relations,
@@ -3151,6 +3243,8 @@ pub struct Machine<'a> {
     runtime: Runtime<'a>,
     static_choices: Vec<Candidates<'a>>,
     var_choices: Vec<Candidates<'a>>,
+    static_definitions: Definitions<'a>,
+    var_definitions: Definitions<'a>,
 }
 
 /// Reference evaluation for supplied snapshots and commands.
@@ -3212,10 +3306,19 @@ impl<'a> Machine<'a> {
         let runtime = Runtime::new(model);
         check_enumerable(model, &runtime.universe, collect_initial)?;
         let fixed = crate::initial::fixed_initial_values(model);
-        let choices = |relations: &[&'a idealis_syntax::Relation]| {
+        let define = |relations: &[&'a idealis_syntax::Relation], variables| {
+            Definitions::new(&runtime.universe, model, relations, variables, true)
+        };
+        let static_definitions = define(&runtime.statics, false);
+        let var_definitions = define(&runtime.vars, true);
+        let choices = |relations: &[&'a idealis_syntax::Relation],
+                       definitions: &Definitions<'a>| {
             relations
                 .iter()
                 .map(|r| {
+                    if let Some(defined) = definitions.candidate(&r.name) {
+                        return defined;
+                    }
                     runtime
                         .universe
                         .candidates(
@@ -3227,19 +3330,38 @@ impl<'a> Machine<'a> {
                 })
                 .collect::<Vec<_>>()
         };
-        let (static_choices, var_choices) = (choices(&runtime.statics), choices(&runtime.vars));
+        let static_choices = choices(&runtime.statics, &static_definitions);
+        let var_choices = choices(&runtime.vars, &var_definitions);
         Ok(Self {
             runtime,
             static_choices,
             var_choices,
+            static_definitions,
+            var_definitions,
         })
     }
     /// Every configuration that satisfies the facts, one at a time.
     pub fn configurations(&self) -> impl Iterator<Item = Snapshot> + '_ {
         candidate_indices(&self.static_choices).filter_map(move |indices| {
             let values = candidate_values(&self.universe, &self.static_choices, indices);
-            self.accept_configuration(Snapshot(values))
+            self.accept_configuration(self.define_configuration(values)?)
         })
+    }
+
+    /// A candidate with the values its definitions give (#389), unless they
+    /// give none.
+    fn define_configuration(&self, mut values: Vec<Value>) -> Option<Snapshot> {
+        let mut relations = self.relations(&values, &[]);
+        self.static_definitions
+            .compute(&self.universe, &mut relations, &mut values)
+            .then_some(Snapshot(values))
+    }
+
+    fn define_initial(&self, configuration: &Snapshot, mut values: Vec<Value>) -> Option<Snapshot> {
+        let mut relations = self.relations(&configuration.0, &values);
+        self.var_definitions
+            .compute(&self.universe, &mut relations, &mut values)
+            .then_some(Snapshot(values))
     }
 
     /// The initial states of a configuration.
@@ -3247,7 +3369,7 @@ impl<'a> Machine<'a> {
         candidate_indices(&self.var_choices)
             .filter_map(|indices| {
                 let values = candidate_values(&self.universe, &self.var_choices, indices);
-                self.accept_initial(configuration, Snapshot(values))
+                self.accept_initial(configuration, self.define_initial(configuration, values)?)
             })
             .collect()
     }
@@ -3257,7 +3379,13 @@ impl<'a> Machine<'a> {
         &self,
         matches: impl FnMut(&str, Vec<Vec<Data>>) -> bool,
     ) -> Option<Snapshot> {
-        let configuration = self.match_snapshot(&self.statics, &self.static_choices, matches)?;
+        let configuration = self.match_snapshot(
+            &self.statics,
+            &self.static_choices,
+            &self.static_definitions,
+            |values| self.define_configuration(values),
+            matches,
+        )?;
         self.accept_configuration(configuration)
     }
 
@@ -3267,7 +3395,13 @@ impl<'a> Machine<'a> {
         configuration: &Snapshot,
         matches: impl FnMut(&str, Vec<Vec<Data>>) -> bool,
     ) -> Option<Snapshot> {
-        let state = self.match_snapshot(&self.vars, &self.var_choices, matches)?;
+        let state = self.match_snapshot(
+            &self.vars,
+            &self.var_choices,
+            &self.var_definitions,
+            |values| self.define_initial(configuration, values),
+            matches,
+        )?;
         self.accept_initial(configuration, state)
     }
 
@@ -3275,24 +3409,36 @@ impl<'a> Machine<'a> {
         &self,
         relations: &[&idealis_syntax::Relation],
         choices: &[Candidates<'_>],
+        definitions: &Definitions<'_>,
+        define: impl FnOnce(Vec<Value>) -> Option<Snapshot>,
         mut matches: impl FnMut(&str, Vec<Vec<Data>>) -> bool,
     ) -> Option<Snapshot> {
-        relations
+        let mut supplied = |relation: &idealis_syntax::Relation, value: &Value| {
+            let tuples = value
+                .iter()
+                .map(|tuple| tuple.iter().map(|atom| self.data(atom)).collect())
+                .collect();
+            matches(&relation.name, tuples)
+        };
+        // A defined relation is compared once the others give its value.
+        let defined: Vec<bool> = relations
+            .iter()
+            .map(|relation| definitions.defines(&relation.name))
+            .collect();
+        let values = relations
             .iter()
             .zip(choices)
-            .map(|(relation, candidates)| {
+            .zip(&defined)
+            .map(|((relation, candidates), defined)| {
                 (0..candidates.len())
                     .map(|index| candidates.at(index, &self.universe))
-                    .find(|value| {
-                        let tuples = value
-                            .iter()
-                            .map(|tuple| tuple.iter().map(|atom| self.data(atom)).collect())
-                            .collect();
-                        matches(&relation.name, tuples)
-                    })
+                    .find(|value| *defined || supplied(relation, value))
             })
-            .collect::<Option<Vec<_>>>()
-            .map(Snapshot)
+            .collect::<Option<Vec<_>>>()?;
+        let snapshot = define(values)?;
+        (relations.iter().zip(&snapshot.0).zip(defined))
+            .all(|((relation, value), defined)| !defined || supplied(relation, value))
+            .then_some(snapshot)
     }
 
     /// Check transition properties with the identity and arguments of an accepted step.

@@ -39,6 +39,9 @@ pub fn written_out(model: &Model) -> Result<Cow<'_, Model>, String> {
     for formula in formulas {
         unroller.formula(formula, Phase::Before)?;
     }
+    for formula in unrolled.facts.iter_mut().chain(&mut unrolled.init) {
+        unroller.defined(formula)?;
+    }
     for check in &mut unrolled.transitions {
         unroller.sorts = (check.actions.first())
             .and_then(|name| model.actions.iter().find(|action| action.name == *name))
@@ -312,6 +315,17 @@ impl Unroller<'_> {
             Expr::SetLiteral(_) | Expr::Call(..) | Expr::With(..) | Expr::Row(..) => {
                 unreachable!("removed by type checking")
             }
+        }
+    }
+
+    /// `r = e` in the constraints of the first state is computed as a write
+    /// of `r` (#389), so its rows are stored as those of an update.
+    fn defined(&mut self, formula: &mut Formula) -> Result<(), String> {
+        match formula {
+            Formula::And(parts) => parts.iter_mut().try_for_each(|part| self.defined(part)),
+            Formula::Compare(Compare::Equal, Expr::Name(name), value)
+            | Formula::Compare(Compare::Equal, value, Expr::Name(name)) => self.stored(name, value),
+            _ => Ok(()),
         }
     }
 

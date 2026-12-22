@@ -14,7 +14,8 @@
 - [x] sig の名前付きの個体（`entity Handler { H1, H2 }`）は sig の先頭の個体で、個体の名前はその名前。TLA+ では `{"H1"}`、Alloy では `one sig e_H1, e_H2 extends s_Handler` に写す。SAT の対称性の削減は名前付きの個体を入れ替えない。生成コード（Schema・TypeScript・Rust・Go・MoonBit）は名前付きの個体を持つ sig の個体を名前の表で符号化し、名前のない個体は使われていない `{sig}{n}` にする（#276）。[回帰試験](../idealis-check/tests/named_members.rs)
 - [x] `enum Name = A | B`: 名前の付いた、ちょうど1つずつのatom。scopeを書かず、sigと同じく量化と関係の型に使う（0093）。
 - [x] `fact`（varを参照しない設定の制約）、`init`、引数付きの`action`。actionは連言で、`v' = 式`の代入は1つのvarに1回まで、右辺と条件にprimeを書けない。代入しないvarと`rel`は変わらない（0091）。
-- [x] TLA+ 変換では、`fact` の静的関係と `init` の状態変数について、無条件の等式や空集合条件から初期値を直接束縛する。値の領域・多重度と元の条件も検査する。関係に依存する値や論理和の制約では従来の列挙を使う。
+- [x] TLA+ 変換では、`fact` の静的関係と `init` の状態変数について、無条件の等式や空集合条件から初期値を直接束縛する。値の領域・多重度と元の条件も検査する。論理和の制約では従来の列挙を使う。
+- [x] ほかの関係から計算する初期値 `r = e` は、TLA+ の `Init` で、読まれる関係とその条件の後に `r = e` として束縛し、値域の部分集合を列挙しない（#389）。[回帰試験](tests/values.rs)
 - [x] `behavior 名前(引数) { guard { 条件 } update { v = 式 } }`。各ブロックは省略でき、両方を書く場合はguardが先。従来のactionと同じ型検査と同時更新を使う。[構文の照合テスト](tests/behavior.rs)。
 - [x] `init`、`guard`、`invariant` などの条件ブロックでは、条件をカンマで区切れる。括弧で始まる次の条件を、直前の名前への呼び出しと区別する。[構文の照合テスト](tests/behavior.rs)。
 - [x] `update` 内で `if { 条件 } then { 更新群 } else { 更新群 }` を使える。選ばれた枝にない代入は遷移前の値を保持する。入れ子と `else` の省略、`else if` の連鎖（#313）に対応する。[構文の照合テスト](tests/behavior.rs)。`else if` の連鎖は同じ試験で入れ子と同じ判定・TLA+・Alloy になり、[構文の試験](../idealis-syntax/tests/else_if.rs) で入れ子と同じ検査済みモデルになる。

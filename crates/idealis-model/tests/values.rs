@@ -857,3 +857,40 @@ model Order {
         ],
     );
 }
+
+/// `init` computes `hp` from the configuration (#389): TLA+ binds it after
+/// `kind` instead of ranging over the subsets of its domain.
+#[test]
+fn an_initial_value_computed_from_the_configuration() {
+    let source = "enum Unit = A | B | C
+enum Kind = Tank | Mage
+model Start {
+  rel kind: Unit -> one Kind
+  var total: one Nat
+  var hp: Unit -> one Nat
+  init { total = sum(u: Unit | u.hp), all u: Unit | u.hp = (if { u.kind = Tank } then 4 else 2) }
+  action hit(u: Unit) { u.hp > 2 hp' = hp ++ u -> (u.hp - 1) total' = total - 1 }
+  invariant Sum { total = sum(u: Unit | u.hp) }
+  invariant NotAllTanks { total < 12 }
+  reachable Low { total = 6 }
+  scope Int = 0..12
+}";
+    expect(
+        source,
+        &[
+            ("Sum", "holds", None),
+            ("NotAllTanks", "violated", Some(0)),
+            ("Low", "reachable", Some(0)),
+            ("Declarations", "holds", None),
+        ],
+    );
+    let model = idealis_model::parse(source).unwrap();
+    let (text, _) = idealis_model::to_tla(&model, "Sum").unwrap();
+    let init = text
+        .lines()
+        .find(|line| line.starts_with("Init =="))
+        .unwrap();
+    assert!(init.contains("r_kind \\in SUBSET D_kind"), "{init}");
+    assert!(!init.contains("SUBSET D_hp"), "{init}");
+    assert!(!init.contains("SUBSET D_total"), "{init}");
+}

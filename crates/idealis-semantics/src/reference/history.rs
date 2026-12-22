@@ -209,11 +209,14 @@ impl<'a> Search<'a> {
     fn walk(&mut self) -> Result<(), ()> {
         for indices in candidate_indices(&self.machine.static_choices) {
             spend(&mut self.remaining)?;
-            let config = Snapshot(candidate_values(
+            let config = candidate_values(
                 &self.machine.universe,
                 &self.machine.static_choices,
                 indices,
-            ));
+            );
+            let Some(config) = self.machine.define_configuration(config) else {
+                continue;
+            };
             if !holds(self.machine, &config, &[], &self.machine.model.facts) {
                 continue;
             }
@@ -222,8 +225,10 @@ impl<'a> Search<'a> {
                 spend(&mut self.remaining)?;
                 let state =
                     candidate_values(&self.machine.universe, &self.machine.var_choices, indices);
-                if holds(self.machine, &config, &state, &self.machine.model.init) {
-                    initial.push(Snapshot(state));
+                if let Some(state) = self.machine.define_initial(&config, state)
+                    && holds(self.machine, &config, &state.0, &self.machine.model.init)
+                {
+                    initial.push(state);
                 }
             }
             self.has_initial |= !initial.is_empty();

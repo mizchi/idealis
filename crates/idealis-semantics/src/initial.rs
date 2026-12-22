@@ -1,7 +1,9 @@
 //! Initial constraints that bind relations without traversing candidates.
 use idealis_syntax::{Compare, Expr, Formula, Model, Quantifier, SetOp, Shape};
 use std::borrow::Cow;
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
+
+use crate::reference::{reads, value_reads};
 
 pub(crate) type Fixed<'a> = BTreeMap<&'a str, Cow<'a, Expr>>;
 
@@ -213,4 +215,195 @@ pub fn fixed_initial_values(model: &Model) -> Fixed<'_> {
         }
     }
     fixed
+}
+
+/// A relation whose first value the constraints give as an expression over
+/// other relations (#389): `init { hp = map(u: Unit | u.kind.health) }` with
+/// `kind` a `rel`. Unlike `fixed_initial_values`, the value differs between
+/// configurations, so it is computed once the relations it reads have
+/// theirs, instead of testing every value of the relation.
+pub struct Definition<'a> {
+    pub name: &'a str,
+    pub value: Cow<'a, Expr>,
+    /// The constraints written before this one that read only relations
+    /// known by now. The type checker may have relied on them, as in
+    /// `some top and next = Slot -> (top + 1)`, so the value is computed
+    /// only where they hold, in this order. Where one does not, there is no
+    /// initial value at all.
+    pub guards: Vec<&'a Formula>,
+    /// The constraints that say `r = value`, true wherever `r` holds it.
+    pub constraints: Vec<&'a Formula>,
+}
+
+/// The conjuncts of the facts or of `init`, in order. `Definition` refers to
+/// these.
+pub fn conjuncts(formulas: &[Formula]) -> Vec<&Formula> {
+    fn flatten<'a>(formula: &'a Formula, parts: &mut Vec<&'a Formula>) {
+        match formula {
+            Formula::And(inner) => inner.iter().for_each(|part| flatten(part, parts)),
+            _ => parts.push(formula),
+        }
+    }
+    let mut parts = Vec::new();
+    formulas.iter().for_each(|part| flatten(part, &mut parts));
+    parts
+}
+
+/// The definitions of the `rel`s by the facts, or of the `var`s by `init`,
+/// in an order in which each reads only relations that have their values:
+/// those fixed, defined earlier, or enumerated. The constraints themselves
+/// are checked as before, so a second, conflicting one leaves no value.
+///
+/// Forms, as for fixed values: `r = e`, `all x: S | x.r = e`, and `A.r = e`
+/// for every member `A` of an enum. A value that reads its own relation, or
+/// a `choose` that may find an empty set, is left to enumeration, which
+/// reports the error only where the constraints before it hold.
+pub fn initial_definitions<'a>(model: &'a Model, variables: bool) -> Vec<Definition<'a>> {
+    let parts = conjuncts(if variables { &model.init } else { &model.facts });
+    let fixed = fixed_initial_values(model);
+    let wanted = |name: &str| {
+        model.relation(name).is_some_and(|r| r.var == variables) && !fixed.contains_key(name)
+    };
+    // Every equation that would define a relation: the constraints that say
+    // it, and what it reads.
+    struct Equation<'a> {
+        name: &'a str,
+        value: Cow<'a, Expr>,
+        at: Vec<usize>,
+        reads: BTreeSet<String>,
+    }
+    let mut equations: Vec<Equation<'a>> = Vec::new();
+    let mut add = |name: &'a str, value: Cow<'a, Expr>, at: Vec<usize>| {
+        let reads = value_reads(model, &value);
+        if !reads.may_fail && !reads.before.contains(name) {
+            let reads = reads.before;
+            equations.push(Equation {
+                name,
+                value,
+                at,
+                reads,
+            });
+        }
+    };
+    let mut pins: BTreeMap<&str, BTreeMap<&str, (&Expr, usize)>> = BTreeMap::new();
+    // `key.r` with the relation's domain sort.
+    let row = |target: &'a Expr| match target {
+        Expr::Binary(SetOp::Join, key, name) => match (key.as_ref(), name.as_ref()) {
+            (Expr::Name(key), Expr::Name(name)) if wanted(name) => {
+                match &model.relation(name)?.shape {
+                    Shape::Binary { from, .. } => Some((key.as_str(), name.as_str(), from)),
+                    Shape::Unary { .. } => None,
+                }
+            }
+            _ => None,
+        },
+        _ => None,
+    };
+    for (at, part) in parts.iter().enumerate() {
+        match part {
+            Formula::Compare(Compare::Equal, left, right) => {
+                for (target, value) in [(left, right), (right, left)] {
+                    if let Expr::Name(name) = target
+                        && wanted(name)
+                    {
+                        add(name, Cow::Borrowed(value), vec![at]);
+                    } else if let Some((key, name, from)) = row(target)
+                        && model.member(key) == Some(from.as_str())
+                    {
+                        pins.entry(name)
+                            .or_default()
+                            .entry(key)
+                            .or_insert((value, at));
+                    }
+                }
+            }
+            Formula::Quantified(Quantifier::All, variable, sort, None, body) => {
+                let Formula::Compare(Compare::Equal, left, right) = body.as_ref() else {
+                    continue;
+                };
+                for (target, value) in [(left, right), (right, left)] {
+                    if let Some((key, name, from)) = row(target)
+                        && key == variable
+                        && from == sort
+                    {
+                        let rows = Expr::Map(
+                            variable.clone(),
+                            sort.clone(),
+                            Box::new(Expr::Name(sort.clone())),
+                            Box::new(value.clone()),
+                        );
+                        add(name, Cow::Owned(rows), vec![at]);
+                    }
+                }
+            }
+            _ => {}
+        }
+    }
+    for (name, pinned) in pins {
+        let Some(Shape::Binary { from, .. }) = model.relation(name).map(|r| &r.shape) else {
+            continue;
+        };
+        let Some((_, members)) = model.enums.iter().find(|(sort, _)| sort == from) else {
+            continue;
+        };
+        if members.iter().any(|m| !pinned.contains_key(m.as_str())) {
+            continue;
+        }
+        let rows = members
+            .iter()
+            .map(|member| {
+                Expr::Binary(
+                    SetOp::Product,
+                    Box::new(Expr::Name(member.clone())),
+                    Box::new(pinned[member.as_str()].0.clone()),
+                )
+            })
+            .reduce(|left, right| Expr::Binary(SetOp::Union, Box::new(left), Box::new(right)));
+        if let Some(rows) = rows {
+            let at = pinned.values().map(|(_, at)| *at).collect();
+            add(name, Cow::Owned(rows), at);
+        }
+    }
+    // A relation is known once it is fixed, enumerated or defined. Before
+    // the facts are checked, a `rel` cannot read a `var`.
+    let mut known: BTreeSet<&str> = model
+        .relations
+        .iter()
+        .filter(|r| r.var != variables || !equations.iter().any(|equation| equation.name == r.name))
+        .map(|r| r.name.as_str())
+        .collect();
+    let mut definitions = Vec::new();
+    while let Some(undefined) = equations
+        .iter()
+        .find(|equation| !known.contains(equation.name))
+        .map(|equation| equation.name)
+    {
+        let ready = equations.iter().position(|equation| {
+            !known.contains(equation.name)
+                && (equation.reads.iter()).all(|name| known.contains(name.as_str()))
+        });
+        // Relations that define each other: one of them is enumerated.
+        let Some(ready) = ready else {
+            known.insert(undefined);
+            continue;
+        };
+        let equation = equations.swap_remove(ready);
+        let last = equation.at.iter().copied().max().unwrap_or(0);
+        let guards = parts[..last]
+            .iter()
+            .copied()
+            .filter(|part| {
+                let reads = reads(model, part);
+                !reads.may_fail && (reads.before.iter()).all(|name| known.contains(name.as_str()))
+            })
+            .collect();
+        known.insert(equation.name);
+        definitions.push(Definition {
+            name: equation.name,
+            value: equation.value,
+            guards,
+            constraints: equation.at.iter().map(|&at| parts[at]).collect(),
+        });
+    }
+    definitions
 }

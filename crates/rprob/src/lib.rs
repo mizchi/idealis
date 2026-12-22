@@ -229,6 +229,64 @@ struct Initial {
     search: InitialSearch,
 }
 
+/// The slots of a configuration or an initial state whose first values are
+/// computed from the slots before them (#389). Each has one candidate, which
+/// `compute` replaces.
+#[derive(Default)]
+struct Definitions(Vec<Definition>);
+
+struct Definition {
+    slot: usize,
+    /// The constraints the value may rely on.
+    guard: Predicate,
+    value: Term,
+}
+
+impl Definitions {
+    fn defines(&self, slot: usize) -> bool {
+        self.0.iter().any(|definition| definition.slot == slot)
+    }
+
+    /// The candidate with its computed slots in `values`, or `None` when
+    /// they have no value the relations may hold. `config` is the
+    /// configuration of an initial state, and none for a configuration.
+    fn compute<'v>(
+        &self,
+        candidate: &'v [u64],
+        values: &'v mut Vec<u64>,
+        domains: &[bits::Domain],
+        checked_storage: bool,
+        config: Option<&[u64]>,
+    ) -> Option<&'v [u64]> {
+        if self.0.is_empty() {
+            return Some(candidate);
+        }
+        values.clear();
+        values.extend_from_slice(candidate);
+        for definition in &self.0 {
+            let env = Environment {
+                config: config.unwrap_or(values),
+                before: if config.is_some() { values } else { &[] },
+                after: &[],
+                arguments: &[],
+            };
+            if !definition.guard.evaluate(env) {
+                return None;
+            }
+            let value = if checked_storage {
+                definition.value.evaluate_write(env).ok()?
+            } else {
+                definition.value.evaluate(env)
+            };
+            if !compile::legal_candidate(&domains[definition.slot], value) {
+                return None;
+            }
+            values[definition.slot] = value;
+        }
+        Some(values)
+    }
+}
+
 enum InitialSearch {
     Fixed(Option<Vec<u64>>),
     Enumerated(Vec<Candidates>),
@@ -238,8 +296,11 @@ enum InitialSearch {
 /// one bit per ordered pair in an eight by eight matrix.
 pub struct Compiled {
     config: Vec<Candidates>,
+    config_domains: Vec<bits::Domain>,
     state: Vec<bits::Domain>,
     initial: Initial,
+    config_definitions: Definitions,
+    state_definitions: Definitions,
     bitmap: Option<BitmapLayout>,
     facts: Predicate,
     init: Predicate,
@@ -320,11 +381,22 @@ impl Compiled {
             Vec::new()
         };
         let mut configs = Combinations::new(&self.config);
+        let mut config_values = Vec::new();
+        let mut initial_values = Vec::new();
         'configurations: while let Some(config) = configs.next() {
             if !consume(&mut remaining) {
                 complete = false;
                 break;
             }
+            let Some(config) = self.config_definitions.compute(
+                config,
+                &mut config_values,
+                &self.config_domains,
+                self.checked_storage,
+                None,
+            ) else {
+                continue;
+            };
             let env = Environment {
                 config,
                 before: &[],
@@ -368,6 +440,15 @@ impl Compiled {
                 InitialSearch::Enumerated(choices) => {
                     let mut candidates = Combinations::new(choices);
                     while let Some(candidate) = candidates.next() {
+                        let Some(candidate) = self.state_definitions.compute(
+                            candidate,
+                            &mut initial_values,
+                            &self.state,
+                            self.checked_storage,
+                            Some(config),
+                        ) else {
+                            continue;
+                        };
                         if self.init.evaluate(Environment {
                             before: candidate,
                             ..env

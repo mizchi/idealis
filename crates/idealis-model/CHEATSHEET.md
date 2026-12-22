@@ -663,6 +663,8 @@ model SmallJournal {
 
 `init` で一度も触れない `var` は、型が許すどの値からでも始まる（自由な初期値）。書き忘れと区別できないので、`idealis-check` は `init does not mention var x` の警告を標準エラーに書く。検査の結果と終了コードは変わらない。初期値を `init { calls = Invocations[] }` のような閉じた式で固定すると、参照評価器は値域全体を展開せずにその値から進める。4種類・長さ4の列では341通りのうち空列から始め、1手で4件のバッチに到達した。自由な初期値は探索予算を使う。値域の実体化上限に達したものは、探索の完了と区別して報告される。`config` や `fact` で固定した `rel` の型は上限を超えても explicit が答える（記録したトレースの再生など）。同じ型を操作の引数・固定しない `rel`・`var` に使うと、explicit は `… exceeds the TLA+ value materialization limit` を返す。[I/O バッチ](../../examples/model-patterns/node-event-loop/nested-io-batch.ideal)
 
+初期値は `rel`・`const` や別の `var` から計算してもよい（#389）。`init { hp = map(u: Unit | u.kind.base) }`、`init { all u: Unit | u.hp = u.kind.base }`、enum の全メンバーの `A.hp = …` のどれも、候補を列挙せず、構成ごとに1回計算する。書く順序は問わない。`init` のほかの条件も成り立つ初期状態だけが残るので、計算した値が `scope Int` の外に出る構成には初期状態がない（更新と違い、違反にはならない）。範囲（`u.hp <= 9` など）だけを書いた `var` は自由な初期値で、候補が多いと参照評価器は `hp has 63 possible tuples, more than 20, and init does not give its value` と断る。[例](../../fixtures/computed-start/party.ideal)
+
 ## 進行性と公平性
 
 `eventually 名前 { 条件 }` はいつか条件を満たすことを求める。 `eventually always 名前 { 条件 }` は、ある時点から先ずっと条件を満たすことを求める（TLA+ の `<>[]P`）。条件が偽になる状態を繰り返し通る公平な実行か、条件が偽の状態で止まる実行が反例になる。`with`・`expect`・引数は `eventually` と同じ位置に書く。 `leads_to 名前(c: Client) { 前件 } { 後件 }` は、前件が成立するたびに後件がいずれ成立することを求める。 `fairness weak serve` は実行可能な状態が続く操作に、`fairness strong serve` は実行可能になる機会が繰り返しある操作に公平性を課す。各性質の `with { ... }` は既定の公平性を置き換える。 `with {}` で空にできる。

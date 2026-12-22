@@ -4,7 +4,9 @@ mod initial;
 pub mod reference;
 mod unroll;
 
-pub use initial::{fixed_initial_values, with_fixed_values};
+pub use initial::{
+    Definition, conjuncts, fixed_initial_values, initial_definitions, with_fixed_values,
+};
 pub use unroll::written_out;
 
 use idealis_syntax::Model;
