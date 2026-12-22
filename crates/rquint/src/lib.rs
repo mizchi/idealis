@@ -445,12 +445,32 @@ struct Emitter<'a> {
     fresh: usize,
 }
 
+fn formal_parameters(lambda: &Value, params: &[(String, String)]) -> Result<Vec<String>> {
+    params
+        .iter()
+        .enumerate()
+        .map(|(index, (_, tla))| {
+            let annotation = &lambda["params"][index]["typeAnnotation"];
+            if annotation["kind"] != "oper" {
+                return Ok(tla.clone());
+            }
+            let Some(args) = annotation["args"].as_array() else {
+                return unsupported("operator parameter without argument types");
+            };
+            if args.is_empty() || args.iter().any(|arg| arg["kind"] == "oper") {
+                return unsupported("operator parameter with unsupported arity or arguments");
+            }
+            Ok(format!("{tla}({})", vec!["_"; args.len()].join(", ")))
+        })
+        .collect()
+}
+
 impl Emitter<'_> {
     fn definition(&mut self, name: &str, declaration: &Value) -> Result<String> {
         let expression = &declaration["expr"];
         if expression["kind"] == "lambda" {
             let (params, body) = self.lambda(expression)?;
-            let tla_params: Vec<String> = params.iter().map(|(_, tla)| tla.clone()).collect();
+            let tla_params = formal_parameters(expression, &params)?;
             let mark = self.scopes.len();
             self.scopes.extend(params);
             let body = self.expression(body);
@@ -652,7 +672,7 @@ impl Emitter<'_> {
     fn let_value(&mut self, definition: &Value, tla: &str) -> Result<String> {
         let value = if definition["expr"]["kind"] == "lambda" {
             let (params, body) = self.lambda(&definition["expr"])?;
-            let tla_params: Vec<String> = params.iter().map(|(_, tla)| tla.clone()).collect();
+            let tla_params = formal_parameters(&definition["expr"], &params)?;
             let mark = self.scopes.len();
             self.scopes.extend(params);
             let body = self.expression(body);
@@ -664,18 +684,66 @@ impl Emitter<'_> {
         Ok(value)
     }
 
+    fn operator_arguments(&mut self, opcode: &str, arguments: &[Value]) -> Result<Vec<String>> {
+        arguments
+            .iter()
+            .enumerate()
+            .map(|(index, argument)| self.operator_argument(opcode, index, argument))
+            .collect()
+    }
+
+    fn operator_argument(
+        &mut self,
+        opcode: &str,
+        index: usize,
+        argument: &Value,
+    ) -> Result<String> {
+        if argument["kind"] != "lambda" {
+            return self.expression(argument);
+        }
+        if self.scopes.iter().any(|(name, _)| name == opcode) {
+            return unsupported("an inline operator passed to a local binding");
+        }
+        let Some(definition) = self.definitions.get(opcode) else {
+            return unsupported("an unresolved higher-order operator");
+        };
+        let formal = &definition["expr"]["params"][index]["typeAnnotation"];
+        if formal["kind"] != "oper" {
+            return unsupported("an inline operator without an operator parameter");
+        }
+        let expected = formal["args"].as_array().map(Vec::len);
+        let (params, body) = self.lambda(argument)?;
+        if params.is_empty() || Some(params.len()) != expected {
+            return unsupported("operator argument arity mismatch");
+        }
+        let names = params
+            .iter()
+            .map(|(_, name)| name.as_str())
+            .collect::<Vec<_>>()
+            .join(", ");
+        let mark = self.scopes.len();
+        self.scopes.extend(params);
+        let result = self.expression(body);
+        self.scopes.truncate(mark);
+        Ok(format!("LAMBDA {names}: {}", result?))
+    }
+
     fn application(&mut self, expression: &Value) -> Result<String> {
         let opcode = text(&expression["opcode"])?;
         let arguments = expression["args"].as_array().cloned().unwrap_or_default();
-        // In the initial phase, an action called with arguments is inlined
-        // with its parameters bound, so its assignments constrain the first
-        // state (review of #102).
         if self.initial
             && !self.scopes.iter().any(|(quint, _)| quint == opcode)
             && let Some(definition) = self.definitions.get(opcode)
             && definition["qualifier"] == "action"
         {
-            let values = self.all(&arguments)?;
+            let takes_operator = definition["expr"]["params"]
+                .as_array()
+                .is_some_and(|params| params.iter().any(|p| p["typeAnnotation"]["kind"] == "oper"));
+            if takes_operator {
+                self.initial_helpers
+                    .get_or_insert_with(InitialHelpers::default);
+            }
+            let values = self.operator_arguments(opcode, &arguments)?;
             if let Some(helpers) = &mut self.initial_helpers {
                 let alias = helpers.name(opcode);
                 return Ok(format!("{alias}({})", values.join(", ")));
@@ -696,7 +764,7 @@ impl Emitter<'_> {
                 .rev()
                 .find(|(quint, _)| quint == opcode)
                 .map_or_else(|| identifier(opcode), |(_, tla)| tla.clone());
-            let values = self.all(&arguments)?;
+            let values = self.operator_arguments(opcode, &arguments)?;
             return Ok(format!("{target}({})", values.join(", ")));
         }
         let at = |index: usize| -> Result<&Value> {
