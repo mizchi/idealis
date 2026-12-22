@@ -227,19 +227,8 @@ impl Expression {
             }
             Self::If { .. } => {
                 context.descend(arena)?;
-                let mut node = self;
-                while let Self::If {
-                    condition,
-                    consequent,
-                    alternative,
-                } = node
-                {
-                    if condition.eval(context, arena)?.boolean()? {
-                        return consequent.eval_function(context, arena);
-                    }
-                    node = alternative;
-                }
-                node.eval_function(context, arena)
+                self.select_alternative(context, arena)?
+                    .eval_function(context, arena)
             }
             Self::Function { bounds, body } => {
                 context.descend(arena)?;

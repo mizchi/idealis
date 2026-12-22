@@ -1792,12 +1792,80 @@ impl Expression {
             !left.eval(ctx, arena)?.boolean()? || right.eval(ctx, arena)?.boolean()?,
         ))
     }
-    #[inline]
-    fn eval_if<'p>(
+    fn repeated_domain_test(&self) -> Option<(usize, &[Expression], &Expression)> {
+        let Self::In {
+            value,
+            domain: Domain::Value { value: set },
+        } = self
+        else {
+            return None;
+        };
+        if !matches!(
+            value.as_ref(),
+            Self::Data {
+                value: crate::Value::String(_)
+            }
+        ) {
+            return None;
+        }
+        let Self::Domain { argument } = set.as_ref() else {
+            return None;
+        };
+        let Self::Call {
+            definition,
+            arguments,
+            captures,
+        } = argument.as_ref()
+        else {
+            return None;
+        };
+        if arguments.is_empty() && matches!(captures.as_slice(), [Self::Parameter { .. }]) {
+            Some((*definition, captures, value))
+        } else {
+            None
+        }
+    }
+
+    fn stored_domain_key<'p>(
+        definition: usize,
+        captures: &[Expression],
+        ctx: EvalContext<'_, 'p>,
+        arena: &Arena<'p>,
+    ) -> Option<Scalar> {
+        if !ctx.reuse
+            || ctx.prime
+            || ctx.recursive
+            || arena.metadata.is_none()
+            || arena.definitions.get(definition)?.recursive
+        {
+            return None;
+        }
+        let request = let_request::<lazy::FunctionValue<'p>>(definition, captures, ctx)?;
+        let rows = request.place.rows.borrow();
+        let row = rows.as_ref()?.iter().find(|row| row.id == request.id)?;
+        if row.key != request.key {
+            return None;
+        }
+        let key = match &row.state {
+            RowState::Function(lazy::FlatFunction::Scalar(value)) => {
+                arena.sole_key(*value).ok()??
+            }
+            RowState::Function(lazy::FlatFunction::Composite(entries)) => {
+                let [(key, _)] = entries.as_slice() else {
+                    return None;
+                };
+                *key
+            }
+            _ => return None,
+        };
+        arena.text(key).map(|_| key)
+    }
+
+    fn select_alternative<'p>(
         &'p self,
         ctx: EvalContext<'_, 'p>,
         arena: &mut Arena<'p>,
-    ) -> Result<Scalar, CoreError> {
+    ) -> Result<&'p Self, CoreError> {
         let mut node = self;
         while let Self::If {
             condition,
@@ -1806,11 +1874,43 @@ impl Expression {
         } = node
         {
             if condition.eval(ctx, arena)?.boolean()? {
-                return consequent.eval(ctx, arena);
+                return Ok(consequent);
             }
             node = alternative;
+            if matches!(node, Self::If { .. })
+                && let Some((definition, captures, _)) = condition.repeated_domain_test()
+                && let Some(key) = Self::stored_domain_key(definition, captures, ctx, arena)
+            {
+                let mut nested = ctx;
+                nested.descend(arena)?;
+                while let Self::If {
+                    condition,
+                    consequent,
+                    alternative,
+                } = node
+                    && let Some((next, arguments, literal)) = condition.repeated_domain_test()
+                    && definition == next
+                    && captures == arguments
+                {
+                    let value = literal.eval(nested, arena)?;
+                    arena.tick()?;
+                    if arena.equal(value, key)? {
+                        return Ok(consequent);
+                    }
+                    node = alternative;
+                }
+            }
         }
-        node.eval(ctx, arena)
+        Ok(node)
+    }
+
+    #[inline]
+    fn eval_if<'p>(
+        &'p self,
+        ctx: EvalContext<'_, 'p>,
+        arena: &mut Arena<'p>,
+    ) -> Result<Scalar, CoreError> {
+        self.select_alternative(ctx, arena)?.eval(ctx, arena)
     }
     #[inline]
     fn eval_in<'p>(
@@ -2693,6 +2793,8 @@ impl Expression {
         ctx: EvalContext<'_, 'p>,
         arena: &mut Arena<'p>,
     ) -> Result<Scalar, CoreError> {
+        #[cfg(test)]
+        crate::safety_definition_tests::domain_branches::count();
         let Self::Domain { argument } = self else {
             return Err(CoreError::protocol("Expected domain"));
         };

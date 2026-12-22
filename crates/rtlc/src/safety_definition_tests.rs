@@ -3694,3 +3694,174 @@ fn bindings_keep_an_expression_from_being_context_free() {
     )));
     assert!(metadata.is_context_free(&quantified(integer(1))));
 }
+
+#[cfg(test)]
+pub(crate) mod domain_branches {
+    use super::{call, definition, literal, program};
+    use crate::ir::SafetyBounds;
+    use crate::{SafetyProgram, SafetyResult};
+    use serde_json::{Value, json};
+    use std::cell::Cell;
+    thread_local! {
+        static EVALUATED:Cell<u32>=const{Cell::new(0)};
+    }
+    pub(crate) fn count() {
+        EVALUATED.set(EVALUATED.get() + 1);
+    }
+    #[derive(Clone, Copy, Debug)]
+    enum Input {
+        Stored,
+        Composite,
+        Wide,
+        DifferentArgument,
+        DifferentDefinition,
+        Heavy,
+    }
+    fn specimen(
+        kind: Input,
+        sequence: &[&str],
+        selected: Option<usize>,
+        control: bool,
+    ) -> SafetyProgram {
+        let mut spec = program();
+        let current = json!({"op":"read","slot":0,"next":false});
+        let mut fields = vec![json!(["blue", literal(true)])];
+        if matches!(kind, Input::Wide) {
+            fields.push(json!(["green", literal(false)]));
+        }
+        if matches!(kind, Input::Heavy) {
+            fields[0][1] = json!({"op":"tuple","values":vec![literal(true);260]});
+        }
+        spec["initial"][0]["steps"][0]["value"] = json!({"op":"record","fields":fields});
+        let selector = |id: usize, expr: Value| json!({"id":id,"parameterCount":0,"captureCount":1,"localScope":0,"bodyKind":"expression","body":expr});
+        let mut defs = vec![Value::Null, selector(1, json!({"op":"capture","slot":0}))];
+        let mut args = vec![current.clone()];
+        if matches!(kind, Input::Composite) {
+            args[0] = json!({"op":"record","fields":[["blue",current]]});
+        }
+        if matches!(kind, Input::DifferentArgument) {
+            args.push(json!({"op":"record","fields":[["green",literal(true)]]}));
+        }
+        if matches!(kind, Input::DifferentDefinition) {
+            defs.push(selector(
+                2,
+                json!({"op":"record","fields":[["green",{"op":"capture","slot":0}]]}),
+            ));
+        }
+        let mut tree = literal(false);
+        for (index, label) in sequence.iter().enumerate().rev() {
+            let arg = usize::from(index > 0 && matches!(kind, Input::DifferentArgument));
+            let id = if index > 0 && matches!(kind, Input::DifferentDefinition) {
+                2
+            } else {
+                1
+            };
+            let alias = call(id, vec![], vec![json!({"op":"parameter","slot":arg})]);
+            let mut condition = json!({
+                "op":"in",
+                "value":{"op":"data","value":{"type":"string","value":label}},
+                "domain":{"kind":"value","value":{"op":"domain","argument":alias}}
+            });
+            if control {
+                condition = json!({"op":"and","left":condition,"right":literal(true)});
+            }
+            tree = json!({"op":"if","condition":condition,"consequent":literal(Some(index)==selected),"alternative":tree});
+        }
+        defs[0] = definition(0, tree);
+        defs[0]["parameterCount"] = json!(args.len());
+        spec["definitions"] = json!(defs);
+        spec["invariants"][0]["expression"] = call(0, args, vec![]);
+        serde_json::from_value(spec).unwrap()
+    }
+    fn run(p: &SafetyProgram, prepared: bool, work: u64) -> (SafetyResult, u32) {
+        let bounds = SafetyBounds {
+            max_depth: 8,
+            max_states: 10,
+            max_work: work,
+            max_temporal_nodes: None,
+        };
+        EVALUATED.set(0);
+        let r = if prepared {
+            p.clone().prepare().unwrap().check(bounds)
+        } else {
+            p.check(bounds)
+        }
+        .unwrap();
+        (r, EVALUATED.get())
+    }
+    #[test]
+    fn skips_repeated_domain_evaluation() {
+        let names = ["red", "green", "blue"];
+        let input = specimen(Input::Stored, &names, Some(2), false);
+        let plain = specimen(Input::Stored, &names, Some(2), true);
+        for prepared in [false, true] {
+            let (baseline, visited) = run(&plain, prepared, 100);
+            assert_eq!(
+                (
+                    baseline.status.as_str(),
+                    baseline.states,
+                    baseline.generated,
+                    baseline.work,
+                    visited
+                ),
+                ("complete", 1, 2, 16, 3)
+            );
+            let (result, count) = run(&input, prepared, 100);
+            assert_eq!(result, baseline);
+            assert_eq!(count, 1, "redundant domain evaluations");
+        }
+    }
+    #[test]
+    fn preserves_selection_and_budgets() {
+        use Input::*;
+        for (case, labels, expected) in [
+            (Stored, vec!["blue", "blue"], Some(0)),
+            (Stored, vec!["red", "green", "blue", "blue"], Some(2)),
+            (Stored, vec!["red", "red", "red", "blue"], Some(3)),
+            (Stored, vec!["red", "green", "black"], None),
+            (Composite, vec!["red", "green", "blue"], Some(2)),
+            (Composite, vec!["red", "red", "green"], None),
+            (Wide, vec!["red", "green", "blue"], Some(1)),
+            (DifferentArgument, vec!["red", "green", "blue"], Some(1)),
+            (DifferentDefinition, vec!["red", "green", "blue"], Some(1)),
+            (Heavy, vec!["red", "green", "blue"], Some(2)),
+        ] {
+            let probe = specimen(case, &labels, expected, false);
+            let plain = specimen(case, &labels, expected, true);
+            for prepared in [false, true] {
+                let (reference, calls) = run(&plain, prepared, 2000);
+                let violation = expected.is_none();
+                assert_eq!(
+                    reference.status,
+                    if violation {
+                        "invariant-violation"
+                    } else {
+                        "complete"
+                    },
+                    "{case:?}"
+                );
+                assert_eq!(reference.states, 1);
+                assert_eq!(reference.generated, if violation { 1 } else { 2 });
+                assert_eq!(reference.violation.is_some(), violation);
+                assert_eq!(
+                    calls as usize,
+                    expected.map_or(labels.len(), |index| index + 1)
+                );
+                for work in 1..=reference.work + 1 {
+                    let expected_result = run(&plain, prepared, work).0;
+                    let (actual, observed) = run(&probe, prepared, work);
+                    assert_eq!(
+                        actual, expected_result,
+                        "{case:?} {labels:?} {prepared} {work}"
+                    );
+                    if work >= reference.work {
+                        assert_eq!(actual, reference);
+                        if matches!(case, Wide | Heavy) {
+                            assert_eq!(observed, calls);
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
