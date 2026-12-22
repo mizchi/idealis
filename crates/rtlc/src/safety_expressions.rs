@@ -2191,6 +2191,8 @@ impl Expression {
         let (Self::Set { values } | Self::Tuple { values }) = self else {
             return Err(CoreError::protocol("Expected a set or tuple"));
         };
+        #[cfg(test)]
+        crate::safety_definition_tests::guarded_candidates::count();
         Ok({
             let mut result = Vec::with_capacity(values.len());
             for value in values {
@@ -3656,6 +3658,259 @@ fn enumerate_functions(
 type BranchVisitor<'a, 'p> =
     dyn FnMut(&mut [Option<Scalar>], &mut Arena<'p>) -> Result<bool, CoreError> + 'a;
 
+#[derive(Default)]
+pub(crate) struct CandidateSets {
+    shapes: Vec<CandidateShape>,
+    records: usize,
+    slots: usize,
+}
+struct CandidateShape {
+    position: usize,
+    depth: u16,
+    mask: u64,
+    rows: HashMap<Vec<Scalar>, CandidateSet>,
+}
+#[derive(Clone, Copy)]
+struct CandidateSet {
+    set: Scalar,
+    work: usize,
+    epoch: u64,
+    stamp: Option<ClosedValue<Scalar>>,
+}
+impl CandidateSets {
+    fn read(
+        &self,
+        site: usize,
+        ctx: EvalContext<'_, '_>,
+        arena: &Arena,
+    ) -> Option<(u64, CandidateSet)> {
+        for shape in &self.shapes {
+            if shape.position != site || shape.depth != ctx.nesting_depth() {
+                continue;
+            }
+            let key = Self::key(shape.mask, ctx.current);
+            if let Some(row) = shape.rows.get(&key)
+                && row.epoch == arena.memo_epoch
+                && row.stamp == arena.stamp()
+                && arena.allows_local_skip(row.work)
+            {
+                return Some((shape.mask, *row));
+            }
+        }
+        None
+    }
+    fn key(mut mask: u64, values: &[Scalar]) -> Vec<Scalar> {
+        let mut key = Vec::with_capacity(mask.count_ones() as usize);
+        while mask != 0 {
+            key.push(values[mask.trailing_zeros() as usize]);
+            mask &= mask - 1;
+        }
+        key
+    }
+    fn save(&mut self, site: usize, ctx: EvalContext<'_, '_>, mask: u64, row: CandidateSet) {
+        let i = self.shapes.iter().position(|shape| {
+            shape.position == site && shape.depth == ctx.nesting_depth() && shape.mask == mask
+        });
+        let index = if let Some(i) = i {
+            i
+        } else if self.shapes.len() < 8 {
+            self.shapes.push(CandidateShape {
+                position: site,
+                depth: ctx.nesting_depth(),
+                mask,
+                rows: HashMap::new(),
+            });
+            self.shapes.len() - 1
+        } else {
+            return;
+        };
+        let key = Self::key(mask, ctx.current);
+        let table = &mut self.shapes[index].rows;
+        if let Some(old) = table.get_mut(&key) {
+            *old = row;
+        } else if self.records < 40_000 && self.slots + key.len() <= 262_144 {
+            self.records += 1;
+            self.slots += key.len();
+            table.insert(key, row);
+        }
+    }
+}
+impl Domain {
+    fn guarded_values<'p>(
+        &'p self,
+        ctx: EvalContext<'_, 'p>,
+        arena: &mut Arena<'p>,
+    ) -> Result<Values, CoreError> {
+        let Domain::Value { value } = self else {
+            return self.values(ctx, arena);
+        };
+        let Expression::Call {
+            definition,
+            arguments,
+            captures,
+        } = value.as_ref()
+        else {
+            return self.values(ctx, arena);
+        };
+        if !captures.is_empty()
+            || arguments.is_empty()
+            || !ctx.reuse
+            || ctx.forwarded != 0
+            || ctx.current.len() > 64
+            || !arguments
+                .iter()
+                .all(|p| matches!(p, Expression::Read { next: false, .. }))
+            || arena
+                .definitions
+                .get(*definition)
+                .is_none_or(|d| d.recursive)
+        {
+            return self.values(ctx, arena);
+        }
+        let site = std::ptr::from_ref(self) as usize;
+        if let Some((mask, hit)) = arena.candidate_sets.read(site, ctx, arena) {
+            arena.consume(hit.work)?;
+            arena.state_reads |= mask;
+            return Ok(Values::Items(arena.members(hit.set)?.into_iter()));
+        }
+        let old = std::mem::take(&mut arena.state_reads);
+        let prime = std::mem::take(&mut arena.reads_next);
+        let before = arena.work - arena.registered_work;
+        let epoch = arena.memo_epoch;
+        let stamp = arena.stamp();
+        let output = value.eval(ctx, arena);
+        let mask = arena.state_reads;
+        let stable = !arena.reads_next
+            && mask != u64::MAX
+            && epoch == arena.memo_epoch
+            && stamp == arena.stamp();
+        arena.state_reads |= old;
+        arena.reads_next |= prime;
+        let set = output?;
+        let elements = arena.members(set)?;
+        if stable && let Ok(work) = usize::try_from(arena.work - arena.registered_work - before) {
+            arena.candidate_sets.save(
+                site,
+                ctx,
+                mask,
+                CandidateSet {
+                    set,
+                    work,
+                    epoch,
+                    stamp,
+                },
+            );
+        }
+        Ok(Values::Items(elements.into_iter()))
+    }
+}
+
+fn independent_guards(branch: &Branch) -> Option<(&Expression, &Expression)> {
+    fn fixed(expr: &Expression) -> bool {
+        matches!(expr,Expression::Call{arguments,captures,..} if arguments.is_empty()&&captures.is_empty())
+    }
+    let [
+        Step::Bind { slot: 0, .. },
+        Step::Guard { expression: first },
+        Step::Guard { expression: second },
+        ..,
+    ] = branch.steps.as_slice()
+    else {
+        return None;
+    };
+    let Expression::Lt { left, right } = second else {
+        return None;
+    };
+    (fixed(first) && matches!(left.as_ref(), Expression::Read { next: false, .. }) && fixed(right))
+        .then_some((first, second))
+}
+
+fn check_guards<'a, 'p>(
+    pair: (&'p Expression, &'p Expression),
+    mut ctx: EvalContext<'a, 'p>,
+    next: &[Option<Scalar>],
+    arena: &mut Arena<'p>,
+) -> Result<(bool, EvalContext<'a, 'p>), CoreError> {
+    for expression in [pair.0, pair.1] {
+        ctx.descend(arena)?;
+        arena.tick()?;
+        if !expression
+            .eval(EvalContext { next, ..ctx }, arena)?
+            .boolean()?
+        {
+            return Ok((false, ctx));
+        }
+    }
+    Ok((true, ctx))
+}
+
+#[inline(never)]
+fn visit_guarded_binding<'p>(
+    branch: &'p Branch,
+    tests: (&'p Expression, &'p Expression),
+    ctx: EvalContext<'_, 'p>,
+    next: &mut [Option<Scalar>],
+    arena: &mut Arena<'p>,
+    visitor: &mut BranchVisitor<'_, 'p>,
+) -> Result<bool, CoreError> {
+    let Some(Step::Bind {
+        slot: 0,
+        domain,
+        tuple_size,
+    }) = branch.steps.first()
+    else {
+        return Err(CoreError::protocol("Expected guarded binding"));
+    };
+    let values = domain.guarded_values(EvalContext { next, ..ctx }, arena)?;
+    let mut pair = Some(tests);
+    let mut rejected = None;
+    for value in values {
+        arena.check_tuple(value, *tuple_size)?;
+        if let Some(cost) = rejected
+            && arena.allows_local_skip(cost)
+        {
+            arena.consume(cost)?;
+            continue;
+        }
+        let locals = [value];
+        let mut inside = EvalContext {
+            locals: &locals,
+            ..ctx
+        };
+        let mut start = 1;
+        if let Some(guards) = pair {
+            let before = arena.work - arena.registered_work;
+            let epoch = arena.memo_epoch;
+            let stamp = arena.stamp();
+            let reads = std::mem::take(&mut arena.state_reads);
+            let prime = std::mem::take(&mut arena.reads_next);
+            let observation = check_guards(guards, inside, next, arena);
+            let stable = arena.state_reads != u64::MAX
+                && !arena.reads_next
+                && epoch == arena.memo_epoch
+                && stamp == arena.stamp();
+            arena.reads_next |= prime;
+            arena.state_reads |= reads;
+            let (passed, inner) = observation?;
+            if !passed {
+                if stable {
+                    rejected = usize::try_from(arena.work - arena.registered_work - before).ok();
+                }
+
+                continue;
+            }
+            pair = None;
+            start += 2;
+            inside = inner;
+        }
+        let found = visit_branch(branch, start, inside, next, arena, visitor)?;
+        if found {
+            return Ok(true);
+        }
+    }
+    Ok(false)
+}
+
 pub(crate) fn visit_branch<'p>(
     branch: &'p Branch,
     position: usize,
@@ -3781,6 +4036,17 @@ pub(crate) fn visit_branch<'p>(
                     visitor,
                     &mut Continuations::default(),
                 );
+            }
+            if position == 0
+                && !ctx.current.is_empty()
+                && ctx.locals.is_empty()
+                && !ctx.recursive
+                && !ctx.prime
+                && ctx.evaluation_depth <= 2
+                && arena.allows_local_skip(0)
+                && let Some(pair) = independent_guards(branch)
+            {
+                return visit_guarded_binding(branch, pair, ctx, next, arena, visitor);
             }
             let values = domain.values(context, arena)?;
             let mut locals = ctx.locals.to_vec();

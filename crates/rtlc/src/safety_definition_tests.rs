@@ -552,6 +552,209 @@ fn integer(value: i32) -> Value {
     json!({"op":"literal","value":{"type":"int","value":value.to_string()}})
 }
 
+pub(crate) mod guarded_candidates {
+    use super::{binary, call, definition_with, integer, parameter};
+    use crate::ir::{Branch, Definition, Domain, Expression, Scalar, Step};
+    use crate::safety_expressions::{EvalContext, visit_branch};
+    use crate::safety_values::Arena;
+    use serde_json::{Value, json};
+    use std::cell::Cell;
+
+    thread_local! {
+        static BUILT: Cell<usize> = const { Cell::new(0) };
+    }
+
+    pub(crate) fn count() {
+        BUILT.set(BUILT.get() + 1);
+    }
+
+    fn candidates() -> (Vec<Definition>, Branch) {
+        let read = |slot: usize| json!({"op":"read","next":false,"slot":slot});
+        let choices =
+            json!({"op":"set","values":[parameter(0),binary("add",parameter(0),integer(1))]});
+        let definitions = Value::Array(vec![
+            definition_with(0, 1, 0, choices),
+            definition_with(1, 0, 0, read(1)),
+            definition_with(2, 0, 0, integer(10)),
+        ]);
+        let branch = json!({"name":"choose","steps":[
+            {"kind":"bind","slot":0,"domain":{"kind":"value","value":call(0,vec![read(0)],vec![])}},
+            {"kind":"guard","expression":call(1,vec![],vec![])},
+            {"kind":"guard","expression":binary("lt",read(0),call(2,vec![],vec![]))},
+            {"kind":"assign","slot":0,"value":{"op":"bound","slot":0}}
+        ]});
+        (
+            serde_json::from_value(definitions).unwrap(),
+            serde_json::from_value(branch).unwrap(),
+        )
+    }
+
+    fn visit<'p>(
+        branch: &'p Branch,
+        arena: &mut Arena<'p>,
+        number: i32,
+        enabled: bool,
+        output: &mut Vec<Scalar>,
+    ) -> Result<bool, crate::CoreError> {
+        let current = [Scalar::Int(number), Scalar::Bool(enabled)];
+        let mut next = [None];
+        visit_branch(
+            branch,
+            0,
+            EvalContext::new(&current, &[]),
+            &mut next,
+            arena,
+            &mut |row, _| {
+                output.push(row[0].unwrap());
+                Ok(false)
+            },
+        )
+    }
+
+    #[test]
+    fn only_the_read_argument_selects_the_set_and_both_guards_still_decide() {
+        let (definitions, branch) = candidates();
+        let mut arena = Arena::new(256);
+        arena.definitions = &definitions;
+        let mut values = vec![];
+        BUILT.set(0);
+        for (number, enabled, expected) in [
+            (3, true, 19),
+            (3, false, 29),
+            (4, true, 48),
+            (3, true, 66),
+            (10, true, 81),
+        ] {
+            assert!(!visit(&branch, &mut arena, number, enabled, &mut values).unwrap());
+            assert_eq!(arena.work, expected);
+        }
+        assert_eq!(values, [3, 4, 4, 5, 3, 4].map(Scalar::Int));
+        assert_eq!(BUILT.get(), 3);
+    }
+
+    #[test]
+    fn a_repeated_set_yields_only_the_prefix_reached_within_the_budget() {
+        let (definitions, branch) = candidates();
+        for left in 0..=19 {
+            let mut arena = Arena::new(19 + left);
+            arena.definitions = &definitions;
+            let mut output = vec![];
+            assert!(!visit(&branch, &mut arena, 3, true, &mut output).unwrap());
+            assert_eq!(output, [Scalar::Int(3), Scalar::Int(4)]);
+            output.clear();
+            let outcome = visit(&branch, &mut arena, 3, true, &mut output).map_err(|err| err.code);
+            assert_eq!(outcome, if left < 18 { Err("budget") } else { Ok(false) });
+            let expected = [Scalar::Int(3), Scalar::Int(4)];
+            let len = match left {
+                0..=11 => 0,
+                12..=17 => 1,
+                _ => 2,
+            };
+            assert_eq!(output.as_slice(), &expected[..len]);
+            assert_eq!(arena.work, 19 + left.min(18));
+        }
+    }
+
+    #[test]
+    fn rejecting_the_first_tuple_does_not_hide_a_wrong_length_in_the_second() {
+        let (definitions, mut branch) = candidates();
+        let tuple = |length| Expression::Tuple {
+            values: vec![
+                Expression::Literal {
+                    value: Scalar::Int(0)
+                };
+                length
+            ],
+        };
+        branch.steps[0] = Step::Bind {
+            slot: 0,
+            domain: Domain::Set {
+                values: vec![tuple(1), tuple(2)],
+            },
+            tuple_size: Some(1),
+        };
+        let mut arena = Arena::new(256);
+        arena.definitions = &definitions;
+        let mut output = vec![];
+        let error = visit(&branch, &mut arena, 3, false, &mut output).unwrap_err();
+        assert!(output.is_empty());
+        assert_eq!(error.code, "protocol");
+        assert_eq!(error.message, "Bound tuple pattern has the wrong length");
+    }
+
+    #[test]
+    fn only_the_selected_arm_affects_reuse_at_the_state_width_limit() {
+        let (mut definitions, branch) = candidates();
+        let read = |slot: usize| json!({"op":"read","next":false,"slot":slot});
+        let choice = json!({
+            "op":"if","condition":read(2),"consequent":read(63),"alternative":read(3)
+        });
+        let choices = json!({"op":"set","values":[parameter(0),choice]});
+        definitions[0] = serde_json::from_value(definition_with(0, 1, 0, choices)).unwrap();
+        for (width, builds) in [(65, 8), (64, 5)] {
+            let mut arena = Arena::new(512);
+            arena.definitions = &definitions;
+            BUILT.set(0);
+            for (argument, arm, high, low, expected) in [
+                (3, true, 6, 8, [3, 6]),
+                (3, true, 6, 9, [3, 6]),
+                (3, true, 7, 9, [3, 7]),
+                (3, false, 7, 9, [3, 9]),
+                (3, false, 8, 9, [3, 9]),
+                (3, false, 8, 10, [3, 10]),
+                (3, true, 6, 8, [3, 6]),
+                (4, true, 6, 8, [4, 6]),
+            ] {
+                let mut current = [Scalar::Int(0); 65];
+                current[0] = Scalar::Int(argument);
+                current[1] = Scalar::Bool(true);
+                current[2] = Scalar::Bool(arm);
+                current[3] = Scalar::Int(low);
+                current[63] = Scalar::Int(high);
+                let mut output = vec![];
+                let stopped = visit_branch(
+                    &branch,
+                    0,
+                    EvalContext::new(&current[..width], &[]),
+                    &mut [None; 65][..width],
+                    &mut arena,
+                    &mut |row, _| {
+                        output.push(row[0].unwrap());
+                        Ok(false)
+                    },
+                )
+                .unwrap();
+                assert!(!stopped);
+                assert_eq!(output, expected.map(Scalar::Int), "selected arm");
+            }
+            assert_eq!(BUILT.get(), builds, "state width {width}");
+        }
+    }
+
+    #[test]
+    fn separate_bindings_keep_their_own_choices_for_the_same_input() {
+        let (mut definitions, first) = candidates();
+        let choices =
+            json!({"op":"set","values":[parameter(0),binary("add",parameter(0),integer(2))]});
+        definitions.push(serde_json::from_value(definition_with(3, 1, 0, choices)).unwrap());
+        let mut second = first.clone();
+        let read = json!({"op":"read","next":false,"slot":0});
+        second.steps[0] = serde_json::from_value(json!({
+            "kind":"bind","slot":0,"domain":{"kind":"value","value":call(3,vec![read],vec![])}
+        }))
+        .unwrap();
+        let mut arena = Arena::new(256);
+        arena.definitions = &definitions;
+        let mut output = vec![];
+        BUILT.set(0);
+        for branch in [&first, &second, &second, &first] {
+            assert!(!visit(branch, &mut arena, 3, true, &mut output).unwrap());
+        }
+        assert_eq!(output, [3, 4, 3, 5, 3, 5, 3, 4].map(Scalar::Int));
+        assert_eq!(BUILT.get(), 2, "separate bindings");
+    }
+}
+
 fn range_descriptor(lower: Value, upper: Value) -> Value {
     json!({"op":"map-set","bounds":[{"slot":0,"domain":{"kind":"range","lower":lower,"upper":upper}}],"body":{"op":"bound","slot":0}})
 }
