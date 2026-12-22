@@ -5,6 +5,8 @@ use serde_json::{Value, json};
 const PIECES: &str = include_str!("fixtures/named/Pieces.json");
 const SINGLE: &str = include_str!("fixtures/named/OneName.json");
 const LEAF: &str = include_str!("fixtures/named/SharedLeaf.json");
+const ROOT_READ: &str = include_str!("fixtures/named/DormantRoot.json");
+const RELAY_READ: &str = include_str!("fixtures/named/DormantRelay.json");
 
 fn options(invariant: &str) -> Options {
     Options {
@@ -205,4 +207,49 @@ fn a_stateful_named_import_is_refused_in_a_dependency() {
         .retain(|d| d["defName"] != "Count");
     named(&mut ir["modules"][1])["defName"] = json!("indirect");
     refuse(&ir, "from a stateful module");
+}
+
+#[test]
+fn a_type_next_to_a_qualified_leaf_adds_no_hidden_state() {
+    outcomes(LEAF, "VARIABLES visible", (2, 3), 1);
+}
+
+#[test]
+fn unselected_definitions_in_the_root_and_relay_cannot_hide_state_reads() {
+    for input in [ROOT_READ, RELAY_READ] {
+        let ir: Value = serde_json::from_str(input).unwrap();
+        refuse(&ir, "declared variables");
+    }
+}
+
+#[test]
+fn a_missing_binding_in_an_unselected_relay_definition_is_an_error() {
+    let mut ir: Value = serde_json::from_str(RELAY_READ).unwrap();
+    let skipped = ir["modules"][1]["declarations"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|decl| decl["name"] == "skipped")
+        .unwrap();
+    let key = skipped["expr"]["id"].to_string();
+    assert!(ir["table"].as_object_mut().unwrap().remove(&key).is_some());
+    refuse(&ir, "missing Quint binding");
+}
+
+#[test]
+fn another_modules_qualified_import_cannot_cover_a_local_type_import() {
+    let mut ir: Value = serde_json::from_str(LEAF).unwrap();
+    let main = ir["modules"][2]["declarations"].as_array_mut().unwrap();
+    let count = main.len();
+    main.retain(|declaration| {
+        declaration["qualifiedName"] != "Tools"
+            && declaration["name"] != "safe"
+            && declaration["name"] != "q::inv"
+    });
+    assert_eq!(main.len() + 3, count);
+    let error = translate_entry(&ir.to_string(), &options("broken")).unwrap_err();
+    assert!(
+        error.0.contains("omitted import of stateful module"),
+        "{error}"
+    );
 }

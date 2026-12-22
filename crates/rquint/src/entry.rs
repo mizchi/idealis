@@ -451,8 +451,10 @@ impl<'ir> Linker<'ir> {
                 let Some(&id) = source.by_name.get(selected) else {
                     return Err(Error(format!("missing import of {selected}")));
                 };
-                if !source.variables.is_empty() {
-                    return unsupported("named import from a stateful module");
+                if !source.variables.is_empty()
+                    && source.by_id[&id].kind != DeclarationKind::Typedef
+                {
+                    return unsupported("named value from a stateful module");
                 }
                 publish(selected.to_owned(), id)?;
                 continue;
@@ -704,6 +706,7 @@ impl<'ir> Linker<'ir> {
                 .collect::<Result<_>>()?,
         };
         self.expand_from(0, Traversal::Emit)?;
+        self.link_leaf_types();
         self.certify_omitted_imports()?;
         let selected = self.topological_order()?;
         self.certify_state_vectors()?;
@@ -738,16 +741,25 @@ impl<'ir> Linker<'ir> {
     }
 
     fn certify_state_vectors(&mut self) -> Result<()> {
-        for index in 0..self.namespaces.len() {
-            let namespace = &self.namespaces[index];
-            let expected = self.headers[&namespace.module].variables.len();
-            let referred = namespace.variables.len();
-            if referred == expected {
-                continue;
-            }
-            if referred == 0 && self.is_sole_qualified_leaf(index) {
-                let start = self.nodes.len();
-                let roots: Vec<_> = self.headers[&self.namespaces[0].module]
+        let Some((index, namespace)) = self
+            .namespaces
+            .iter()
+            .enumerate()
+            .find(|(_, ns)| ns.variables.len() != self.headers[&ns.module].variables.len())
+        else {
+            return Ok(());
+        };
+        let leaf = namespace.module;
+        let expected = self.headers[&leaf].variables.len();
+        let referred = namespace.variables.len();
+        if referred == 0 && (self.is_sole_qualified_leaf(index) || self.is_shared_leaf(leaf)) {
+            let start = self.nodes.len();
+            for namespace in 0..self.namespaces.len() {
+                let module = self.namespaces[namespace].module;
+                if module == leaf {
+                    continue;
+                }
+                let roots: Vec<_> = self.headers[&module]
                     .by_id
                     .iter()
                     .filter_map(|(&id, decl)| {
@@ -755,22 +767,95 @@ impl<'ir> Linker<'ir> {
                     })
                     .collect();
                 for id in roots {
-                    self.schedule(Binding { namespace: 0, id }, Traversal::Footprint)?;
-                }
-                self.expand_from(start, Traversal::Footprint)?;
-                if self.nodes[start..]
-                    .iter()
-                    .all(|node| node.declaration.kind != DeclarationKind::Var)
-                {
-                    continue;
+                    self.schedule(Binding { namespace, id }, Traversal::Footprint)?;
                 }
             }
-            return unsupported(format!(
-                "namespace {} refers to {referred} of {expected} declared variables",
-                self.namespaces[index].prefix.trim_end_matches("::")
-            ));
+            self.expand_from(start, Traversal::Footprint)?;
+            if self.nodes[start..]
+                .iter()
+                .all(|node| node.declaration.kind != DeclarationKind::Var)
+            {
+                return Ok(());
+            }
         }
-        Ok(())
+        unsupported(format!(
+            "namespace {} refers to {referred} of {expected} declared variables",
+            self.namespaces[index].prefix.trim_end_matches("::")
+        ))
+    }
+
+    fn link_leaf_types(&mut self) {
+        for parent in 0..self.namespaces.len() {
+            let module = self.namespaces[parent].module;
+            for index in 0..self.headers[&module].imports.len() {
+                let imports = &self.headers[&module].imports;
+                let edge = imports[index];
+                if matches!(edge.declaration.mode, ImportMode::Qualified(_))
+                    && self.imported_namespace(parent, edge).is_none()
+                    && !self.headers[&edge.source].variables.is_empty()
+                    && self.namespaces.iter().any(|ns| ns.module == edge.source)
+                    && imports
+                        .iter()
+                        .any(|&other| other.source == edge.source && self.leaf_type(other))
+                {
+                    self.enter_import(parent, edge);
+                }
+            }
+        }
+    }
+
+    fn leaf_type(&self, edge: ImportEdge<'ir>) -> bool {
+        let ImportMode::Named(name) = edge.declaration.mode else {
+            return false;
+        };
+        let source = &self.headers[&edge.source];
+        source.imports.is_empty()
+            && source.reexports.is_empty()
+            && source
+                .by_name
+                .get(name)
+                .is_some_and(|id| source.by_id[id].kind == DeclarationKind::Typedef)
+    }
+
+    fn paired_type(&self, parent: usize, edge: ImportEdge<'ir>) -> bool {
+        self.leaf_type(edge)
+            && self.headers[&self.namespaces[parent].module]
+                .imports
+                .iter()
+                .any(|&other| {
+                    other.source == edge.source
+                        && matches!(other.declaration.mode, ImportMode::Qualified(_))
+                        && self.imported_namespace(parent, other).is_some()
+                })
+    }
+
+    fn is_shared_leaf(&self, leaf: Id) -> bool {
+        let mut paired = false;
+        for (index, ns) in self.namespaces.iter().enumerate() {
+            let module = &self.headers[&ns.module];
+            if !module.reexports.is_empty() {
+                return false;
+            }
+            if ns.module == leaf {
+                if index == 0 || !ns.variables.is_empty() || !module.imports.is_empty() {
+                    return false;
+                }
+            } else if ns.variables.len() != module.variables.len()
+                || (index != 0 && !module.variables.is_empty())
+            {
+                return false;
+            }
+            for &edge in &module.imports {
+                if edge.source == leaf && self.paired_type(index, edge) {
+                    paired = true;
+                } else if !matches!(edge.declaration.mode, ImportMode::Qualified(_))
+                    || self.imported_namespace(index, edge).is_none()
+                {
+                    return false;
+                }
+            }
+        }
+        paired
     }
 
     fn is_sole_qualified_leaf(&self, index: usize) -> bool {
@@ -793,7 +878,8 @@ impl<'ir> Linker<'ir> {
         let mut pending = Vec::new();
         for (index, namespace) in self.namespaces.iter().enumerate() {
             for &edge in &self.headers[&namespace.module].imports {
-                if self.imported_namespace(index, edge).is_none() {
+                if self.imported_namespace(index, edge).is_none() && !self.paired_type(index, edge)
+                {
                     pending.push(edge.source);
                 }
             }

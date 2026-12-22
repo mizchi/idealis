@@ -66,8 +66,8 @@ may re-export a unique preceding `import M.*` with `export M.*`, even with a
 documentation comment or a separate `import M as Other`.
 
 A named import such as `import Shapes.weight` exposes only the selected
-declaration. Its dependencies resolve in the declaring module. The source
-module must declare no state variables.
+declaration. Its dependencies resolve in the declaring module. Named
+value imports require a source module with no state variables.
 
 A single main-module `import M(k = literal, ...).*` must supply every
 prototype constant. Use a matching literal for `int`, `bool` or `str`, or a
@@ -82,12 +82,15 @@ The main import graph may contain no other import or re-export of
 the prototype. An unrelated module may import the prototype if it does
 not mask its name. Distinct wildcard definitions
 that would emit the same name are refused. A reached qualified import with a
-partially referenced state vector is refused. When the bundle contains only
-main and a qualified leaf, and that leaf contributes no variables, the linker verifies this against **all** main
-definitions, including unselected ones, before omitting its declared state. An
-omitted import must be provably stateless, including its own imports. A
-module source potentially masked by an alias from a different module is
-refused rather than guessed. A direct `import M as M` preserves the binding. Init, step and invariant
+partially referenced state vector is refused. The linker can omit the
+state of a single qualified leaf when no main definition reads that state.
+It also handles a shared leaf when a module imports a type by name
+alongside a qualified import of the same leaf. In this case it checks
+definitions in the main and intermediate modules, including unselected
+definitions, for reads of the leaf's state. Other omitted imports must
+be provably stateless, including their own imports. The linker rejects
+module sources that an alias in another module might mask.
+A direct `import M as M` preserves the binding. Init, step and invariant
 names may be qualified, but must select definitions that take no
 arguments. They can call parameterized definitions.
 Entry-directed linking is opt-in. Alloy translation and the Quint CLI are unchanged.
