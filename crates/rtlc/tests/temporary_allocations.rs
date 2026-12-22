@@ -263,6 +263,62 @@ fn nested_bindings_copy_the_locals_once() {
 }
 
 #[test]
+fn first_binding_saves_one_allocation_per_unary_call() {
+    use rtlc::ir::{BodyKind, Definition};
+    let cost = |arity: usize, rounds: usize| {
+        let mut arguments = vec![Expression::Bound { slot: 0 }];
+        if arity == 2 {
+            arguments.push(int(0));
+        }
+        let call = Expression::Call {
+            definition: 0,
+            arguments,
+            captures: vec![],
+        };
+        let invariant = Expression::Forall {
+            bounds: vec![range(0, rounds)],
+            body: Box::new(equal(call, Expression::Bound { slot: 0 })),
+        };
+        let mut subject = program(int(0), invariant);
+        subject.definitions = Some(vec![Definition {
+            recursive: false,
+            id: 0,
+            parameter_count: arity,
+            capture_count: 0,
+            body_kind: BodyKind::Expression,
+            local_scope: 0,
+            body: Expression::Parameter { slot: 0 }.into(),
+        }]);
+        measured(&subject)
+    };
+    let growth = |arity| {
+        let (once, start) = cost(arity, 1);
+        let (many, end) = cost(arity, ITERATIONS);
+        assert!(end > start);
+        (many - once, end - start)
+    };
+    let (unary, work) = growth(1);
+    let (binary, other) = growth(2);
+    assert_eq!(work, other);
+    assert_eq!(
+        binary,
+        unary + 2 * (ITERATIONS - 1),
+        "unexpected call allocations: unary {unary}, binary {binary}"
+    );
+    let baseline = |rounds| {
+        let value = Expression::Bound { slot: 0 };
+        let direct = Expression::Forall {
+            bounds: vec![range(0, rounds)],
+            body: Box::new(equal(value.clone(), value)),
+        };
+        measured(&program(int(0), direct)).0
+    };
+    let shared = baseline(ITERATIONS) - baseline(1);
+    assert_eq!(unary, shared + 4 * (ITERATIONS - 1));
+    assert_eq!(binary, shared + 6 * (ITERATIONS - 1));
+}
+
+#[test]
 fn a_function_with_one_bound_builds_no_key_vector() {
     let function = || Expression::Function {
         bounds: vec![range(0, ITERATIONS)],

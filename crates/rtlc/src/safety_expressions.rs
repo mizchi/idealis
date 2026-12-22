@@ -50,7 +50,8 @@ enum Route {
 pub(crate) struct CallFrame<'p>(Option<Rc<FrameBindings<'p>>>);
 
 struct FrameBindings<'p> {
-    bindings: Vec<Argument<'p>>,
+    first: Argument<'p>,
+    rest: Vec<Argument<'p>>,
     parameters: usize,
     parent: Option<CallFrame<'p>>,
     locals: Box<[Scalar]>,
@@ -428,11 +429,16 @@ fn evaluate_forwarded<'p, T: Reusable>(
 
 impl<'p> FrameBindings<'p> {
     fn binding(&self, reference: Reference) -> Option<&Argument<'p>> {
-        let (arguments, captures) = self.bindings.split_at(self.parameters);
-        if reference.captured {
-            captures.get(reference.slot)
+        let index = if reference.captured {
+            self.parameters.checked_add(reference.slot)?
+        } else if reference.slot < self.parameters {
+            reference.slot
         } else {
-            arguments.get(reference.slot)
+            return None;
+        };
+        match index {
+            0 => Some(&self.first),
+            _ => self.rest.get(index - 1),
         }
     }
 }
@@ -461,20 +467,20 @@ impl<'p> CallFrame<'p> {
         captures: &'p [Expression],
         context: EvalContext<'_, 'p>,
     ) -> Self {
-        if arguments.is_empty() && captures.is_empty() {
+        let mut bindings = arguments.iter().chain(captures).map(Argument::new);
+        let Some(first) = bindings.next() else {
             return Self(None);
-        }
+        };
         let parent = context.frame.cloned();
+        #[cfg(test)]
+        crate::safety_definition_tests::forwarded_identity::record_frame();
         let generation = parent
             .as_ref()
             .and_then(|parent| parent.0.as_ref())
             .map_or(0, |bindings| bindings.generation + 1);
         Self(Some(Rc::new(FrameBindings {
-            bindings: arguments
-                .iter()
-                .chain(captures)
-                .map(Argument::new)
-                .collect(),
+            first,
+            rest: bindings.collect(),
             parameters: arguments.len(),
             parent,
             locals: context.locals.into(),
@@ -500,6 +506,23 @@ impl<'p> CallSite<'p> {
         arena: &mut Arena<'p>,
         evaluate: Evaluate<'p, T>,
     ) -> Result<T, CoreError> {
+        if self.arguments.is_empty()
+            && let [capture] = self.captures
+            && matches!(self.body, Expression::Capture { slot: 0 })
+            && let Some(reference) = capture.reference()
+            && T::LET_USE.is_some()
+            && ctx.frame.is_some()
+        {
+            let mut inner = EvalContext {
+                recursive: self.recursive,
+                ..ctx
+            };
+            inner.descend(arena)?;
+            arena.consume(1)?;
+            inner.check_nesting(arena)?;
+            inner.forwarded = inner.forwarded.saturating_add(1);
+            return evaluate_forwarded(reference, inner, arena, evaluate);
+        }
         let frame = CallFrame::new(self.arguments, self.captures, ctx);
         evaluate(
             self.body,
@@ -3979,6 +4002,254 @@ mod tests {
     use crate::Value;
     use crate::ir::{Expression, Scalar};
     use crate::safety_values::Arena;
+
+    #[test]
+    fn first_binding_lives_in_the_call_frame() {
+        use super::{CallFrame, Reference};
+        use std::mem::size_of_val;
+        use std::ptr::from_ref;
+
+        let cells = [Expression::Literal {
+            value: Scalar::Int(7),
+        }];
+        for (arguments, captures, reference) in [
+            (cells.as_slice(), &[][..], Reference::argument(0)),
+            (&[][..], cells.as_slice(), Reference::capture(0)),
+            (cells.as_slice(), cells.as_slice(), Reference::argument(0)),
+        ] {
+            let frame = CallFrame::new(arguments, captures, EvalContext::new(&[], &[]));
+            let (owner, first) = frame.holder_binding(reference).unwrap();
+            let start = from_ref(owner).addr();
+            let address = from_ref(first).addr();
+            assert!(
+                start <= address && address + size_of_val(first) <= start + size_of_val(owner),
+                "first binding stored separately"
+            );
+        }
+    }
+
+    #[test]
+    fn first_binding_keeps_argument_and_capture_indices_separate() {
+        use super::{CallFrame, Reference};
+
+        let values = [0, 1, 2, 3, 4, 5].map(|n| Expression::Literal {
+            value: Scalar::Int(n),
+        });
+        for nargs in 0..=3 {
+            for ncaps in 0..=3 {
+                let arguments = &values[..nargs];
+                let captures = &values[3..3 + ncaps];
+                let frame = CallFrame::new(arguments, captures, EvalContext::new(&[], &[]));
+                assert_eq!(frame.is_empty(), nargs == 0 && ncaps == 0);
+                for slot in [0, 1, 2, 3, 4, 5, usize::MAX - 1, usize::MAX] {
+                    for (reference, expected) in [
+                        (Reference::argument(slot), arguments.get(slot)),
+                        (Reference::capture(slot), captures.get(slot)),
+                    ] {
+                        let actual = frame.binding(reference);
+                        match expected {
+                            Some(expr) => assert!(std::ptr::eq(actual.unwrap().expression, expr)),
+                            None => assert!(actual.is_err()),
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn first_binding_forwards_both_kinds_of_reference() {
+        use super::{CallFrame, Reference};
+        use std::rc::Rc;
+
+        let argument = [Expression::Literal {
+            value: Scalar::Int(4),
+        }];
+        let capture = [Expression::Literal {
+            value: Scalar::Int(6),
+        }];
+        let parent = CallFrame::new(&argument, &capture, EvalContext::new(&[], &[]));
+        let forwarded = [
+            Expression::Capture { slot: 0 },
+            Expression::Parameter { slot: 0 },
+        ];
+        let child = CallFrame::new(
+            &[],
+            &forwarded,
+            EvalContext {
+                frame: Some(&parent),
+                ..EvalContext::new(&[], &[])
+            },
+        );
+        for (slot, captured) in [(0, true), (1, false)] {
+            let (frame, item) = child.holder_binding(Reference::capture(slot)).unwrap();
+            let origin = item.origin(frame).unwrap();
+            assert!(Rc::ptr_eq(&origin.frame, parent.0.as_ref().unwrap()));
+            assert_eq!((origin.slot, origin.captured), (0, captured));
+        }
+    }
+
+    #[test]
+    fn capture_key_separates_slots_at_the_same_position() {
+        use super::{CallFrame, LetStart, RowState, let_begin, let_finish, let_request};
+        let binding = [Expression::Literal {
+            value: Scalar::Int(8),
+        }];
+        let frame = CallFrame::new(&binding, &binding, EvalContext::new(&[], &[]));
+        let ctx = EvalContext {
+            frame: Some(&frame),
+            ..EvalContext::new(&[], &[])
+        };
+        let parameter = [Expression::Parameter { slot: 0 }];
+        let capture = [Expression::Capture { slot: 0 }];
+        let first = let_request::<Scalar>(2, &parameter, ctx).unwrap();
+        let (place, id) = (first.place, first.id);
+        assert!(matches!(let_begin::<Scalar>(first), LetStart::Record));
+        let_finish(place, id, Some(RowState::Value(Scalar::Int(11))));
+        assert!(matches!(
+            let_begin::<Scalar>(let_request::<Scalar>(2, &parameter, ctx).unwrap()),
+            LetStart::Hit(Scalar::Int(11))
+        ));
+        assert!(
+            matches!(
+                let_begin::<Scalar>(let_request::<Scalar>(2, &capture, ctx).unwrap()),
+                LetStart::Record
+            ),
+            "argument reused as capture"
+        );
+        let_finish(place, id, None);
+    }
+
+    #[test]
+    fn capture_key_preserves_order_length_and_values() {
+        use super::{CallFrame, let_request};
+        let binding = [Expression::Literal {
+            value: Scalar::Int(8),
+        }];
+        let frame = CallFrame::new(&binding, &[], EvalContext::new(&[], &[]));
+        let locals = [Scalar::Int(0), Scalar::Bool(false), Scalar::Int(-1)];
+        let ctx = EvalContext {
+            frame: Some(&frame),
+            locals: &locals,
+            old: Some(Scalar::Int(0)),
+            ..EvalContext::new(&[], &[])
+        };
+        let key = |slots: &[usize]| {
+            let captures: Vec<_> = slots
+                .iter()
+                .map(|&slot| Expression::Bound { slot })
+                .collect();
+            let_request::<Scalar>(2, &captures, ctx).unwrap().key
+        };
+        let rows: &[&[usize]] = &[
+            &[],
+            &[0],
+            &[1],
+            &[0, 0],
+            &[0, 1],
+            &[1, 0],
+            &[0, 1, 0],
+            &[0, 1, 2],
+            &[0, 1, 2, 0],
+        ];
+        for left in rows {
+            for right in rows {
+                assert_eq!(key(left) == key(right), left == right);
+            }
+        }
+        assert!(
+            key(&[0])
+                == let_request::<Scalar>(2, &[Expression::Old], ctx)
+                    .unwrap()
+                    .key
+        );
+        let no_old = EvalContext { old: None, ..ctx };
+        assert!(let_request::<Scalar>(2, &[Expression::Old], no_old).is_none());
+        for count in 0..4 {
+            let mut invalid: Vec<_> = (0..count).map(|_| Expression::Bound { slot: 0 }).collect();
+            invalid.push(Expression::Bound { slot: 3 });
+            assert!(let_request::<Scalar>(2, &invalid, ctx).is_none());
+        }
+    }
+
+    #[test]
+    fn capture_key_places_forwarded_bindings_at_their_origin() {
+        use super::{CallFrame, let_request};
+        let binding = [Expression::Literal {
+            value: Scalar::Int(1),
+        }];
+        let outer = CallFrame::new(&binding, &[], EvalContext::new(&[], &[]));
+        let parent = EvalContext {
+            frame: Some(&outer),
+            ..EvalContext::new(&[], &[])
+        };
+        let forwarded = [Expression::Parameter { slot: 0 }];
+        let inner = CallFrame::new(&binding, &forwarded, parent);
+        let child = EvalContext {
+            frame: Some(&inner),
+            ..parent
+        };
+        let original = let_request::<Scalar>(4, &forwarded, parent).unwrap();
+        let through = let_request::<Scalar>(4, &[Expression::Capture { slot: 0 }], child).unwrap();
+        let current = let_request::<Scalar>(4, &forwarded, child).unwrap();
+        assert!(std::ptr::eq(original.place, through.place));
+        assert!(original.key == through.key);
+        assert!(!std::ptr::eq(original.place, current.place));
+        assert!(original.key != current.key);
+        for both in [
+            [
+                Expression::Capture { slot: 0 },
+                Expression::Parameter { slot: 0 },
+            ],
+            [
+                Expression::Parameter { slot: 0 },
+                Expression::Capture { slot: 0 },
+            ],
+        ] {
+            let mixed = let_request::<Scalar>(4, &both, child).unwrap();
+            assert!(std::ptr::eq(mixed.place, current.place));
+        }
+        assert!(let_request::<Scalar>(4, &[Expression::Parameter { slot: 1 }], child).is_none());
+        assert!(let_request::<Scalar>(4, &[Expression::Capture { slot: 1 }], child).is_none());
+        assert!(let_request::<Scalar>(4, &binding, child).is_none());
+    }
+
+    #[test]
+    fn forwarded_capture_switches_between_argument_and_capture_zero() {
+        use super::{CallFrame, CallSite, eval_let_call};
+        let parameter = [Expression::Literal {
+            value: Scalar::Int(7),
+        }];
+        let capture = [Expression::Literal {
+            value: Scalar::Int(13),
+        }];
+        let frame = CallFrame::new(&parameter, &capture, EvalContext::new(&[], &[]));
+        let ctx = EvalContext {
+            frame: Some(&frame),
+            ..EvalContext::new(&[], &[])
+        };
+        let first = [Expression::Parameter { slot: 0 }];
+        let second = [Expression::Capture { slot: 0 }];
+        let body = Expression::Capture { slot: 0 };
+        let mut arena = Arena::new(6);
+        for (source, value, work) in [
+            (&first, 7, 2),
+            (&first, 7, 2),
+            (&second, 13, 4),
+            (&second, 13, 4),
+            (&first, 7, 6),
+        ] {
+            let call = CallSite {
+                arguments: &[],
+                captures: source,
+                body: &body,
+                recursive: false,
+            };
+            let observed = eval_let_call(3, call, ctx, &mut arena, Expression::eval).unwrap();
+            assert_eq!(observed, Scalar::Int(value), "forwarded capture alias");
+            assert_eq!(arena.work, work);
+        }
+    }
 
     #[test]
     fn a_continuation_crossing_the_run_wide_budget_is_not_recorded_and_not_replayed() {

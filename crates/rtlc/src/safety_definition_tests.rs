@@ -3571,6 +3571,103 @@ fn v2_recursive_argument_read_only_after_a_long_chain_is_still_refused() {
     );
 }
 
+pub(crate) mod forwarded_identity {
+    use super::{Shape, forwarded_root, forwarding_chain, integer, literal, program, summarized};
+    use crate::SafetyProgram;
+    use crate::ir::{Expression, Scalar};
+    use crate::safety_expressions::EvalContext;
+    use crate::safety_values::Arena;
+    use serde_json::{Value, json};
+    use std::cell::Cell;
+    use std::sync::Arc;
+
+    thread_local! {
+        static FRAMES: Cell<u32> = const { Cell::new(0) };
+    }
+
+    pub(crate) fn record_frame() {
+        FRAMES.set(FRAMES.get() + 1);
+    }
+
+    fn run(definitions: Vec<Value>, root: Value, limit: u64) -> (String, u32) {
+        let mut input = program();
+        input["definitions"] = Value::Array(definitions);
+        input["invariants"][0]["expression"] = root.clone();
+        let model: SafetyProgram = serde_json::from_value(input).unwrap();
+        let metadata = Arc::new(crate::safety_definitions::validate_program(&model).unwrap());
+        let expr: Expression = serde_json::from_value(root).unwrap();
+        let mut arena = Arena::new(limit);
+        arena.definitions = model.definitions.as_deref().unwrap();
+        arena.metadata = Some(metadata);
+        FRAMES.set(0);
+        let result = expr.eval(EvalContext::new(&[Scalar::Int(0)], &[]), &mut arena);
+        (summarized((result, arena.work)), FRAMES.get())
+    }
+
+    #[test]
+    fn forwarding_a_parameter_or_capture_uses_only_the_parent_frame() {
+        for shape in [Shape::Alternating, Shape::Captures] {
+            let value = forwarded_root(shape, 0, literal(true));
+            let (result, frames) = run(forwarding_chain(shape, 0, 2), value, 4);
+            assert_eq!(result, "true work=4");
+            assert_eq!(frames, 1, "redundant forwarding frame");
+        }
+    }
+
+    #[test]
+    fn function_forwarding_keeps_each_budget_boundary() {
+        let pair = forwarded_root(
+            Shape::Alternating,
+            0,
+            json!({"op":"tuple","values":[literal(true)]}),
+        );
+        let root = json!({"op":"at","target":pair,"key":integer(1)});
+        let mut counts = Vec::new();
+        for limit in 0..=6 {
+            let (result, frames) = run(
+                forwarding_chain(Shape::Alternating, 0, 2),
+                root.clone(),
+                limit,
+            );
+            let expected = if limit < 5 {
+                format!("error budget: Safety work budget exhausted work={limit}")
+            } else {
+                "true work=5".to_owned()
+            };
+            assert_eq!(result, expected);
+            counts.push(frames);
+        }
+        assert_eq!(counts, [0, 1, 1, 1, 1, 1, 1], "redundant forwarding frame");
+    }
+
+    #[test]
+    fn repeated_local_calls_keep_their_recorded_result() {
+        for shape in [Shape::Alternating, Shape::Captures] {
+            let mut defs = forwarding_chain(shape, 0, 2);
+            let call = defs[0]["body"].clone();
+            defs[0]["body"] = json!({"op":"and","left":call,"right":call});
+            for limit in 0..=6 {
+                let root = forwarded_root(shape, 0, literal(true));
+                let (result, _) = run(defs.clone(), root, limit);
+                let expected = if limit < 5 {
+                    format!("error budget: Safety work budget exhausted work={limit}")
+                } else {
+                    "true work=5".into()
+                };
+                assert_eq!(result, expected);
+            }
+        }
+    }
+
+    #[test]
+    fn parameter_calls_still_create_both_frames() {
+        let outer = forwarded_root(Shape::Parameters, 0, literal(true));
+        let (result, frames) = run(forwarding_chain(Shape::Parameters, 0, 2), outer, 4);
+        assert_eq!(result, "true work=4");
+        assert_eq!(frames, 2);
+    }
+}
+
 #[test]
 fn v2_lazy_function_arguments_are_evaluated_again_for_each_read() {
     let function = json!({"op":"function","bounds":[{"slot":0,"domain":{"kind":"set","values":[integer(1)]}}],"body":integer(1)});
