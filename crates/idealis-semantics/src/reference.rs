@@ -337,6 +337,14 @@ impl<'a> Universe<'a> {
         self.fault.borrow_mut().get_or_insert(message);
     }
 
+    /// Records the read of a value the checker proved present and that is
+    /// not (#390): a record computed outside its fields' ranges, carried by a
+    /// fold, may still be a key without a row. After another error the value
+    /// may be empty too, and that error stays.
+    fn missing(&self) {
+        self.fail("a value read as exactly one is empty".to_owned());
+    }
+
     /// The evaluation error since the last call, if any.
     fn take_fault(&self) -> Option<String> {
         self.fault.borrow_mut().take()
@@ -538,7 +546,10 @@ impl<'a> Universe<'a> {
         match value.iter().next().map(|tuple| &tuple[0]) {
             Some(Atom::Int(value)) => *value,
             // See `one`.
-            None if self.fault.borrow().is_some() => 0,
+            None => {
+                self.missing();
+                0
+            }
             other => unreachable!("one integer by the checker, got {other:?}"),
         }
     }
@@ -641,8 +652,10 @@ impl Universe<'_> {
     fn one(&self, value: Value) -> Atom {
         match value.into_iter().next() {
             Some(tuple) => tuple.into_iter().next().expect("a unary value"),
-            None if self.fault.borrow().is_some() => Atom::Int(0),
-            None => unreachable!("one value by the checker"),
+            None => {
+                self.missing();
+                Atom::Int(0)
+            }
         }
     }
 

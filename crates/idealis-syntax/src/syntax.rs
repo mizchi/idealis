@@ -5661,22 +5661,8 @@ impl Checker<'_> {
             }
             Expr::Record(_, values) => values.iter().all(|value| self.singular(value, bound)),
             Expr::Field(receiver, _) => self.singular(receiver, bound),
-            Expr::Binary(SetOp::Join, left, right) => {
-                self.singular(left, bound)
-                    && match right.as_ref() {
-                        Expr::Name(name) => {
-                            self.model.relation(name).is_some_and(|relation| {
-                                matches!(
-                                    relation.shape,
-                                    Shape::Binary {
-                                        mult: Mult::One,
-                                        ..
-                                    }
-                                )
-                            }) || self.one_row(left, right, bound)
-                        }
-                        _ => self.one_row(left, right, bound),
-                    }
+            Expr::Binary(SetOp::Join, key, relation) => {
+                self.singular(key, bound) && self.one_row(key, relation, bound)
             }
             _ => false,
         }
@@ -5687,13 +5673,91 @@ impl Checker<'_> {
         let rows = self.rows(relation, bound);
         rows.lone && self.key_covered(&rows, key, bound)
     }
-    /// Whether the relation holds a value for the key `key`: its sort is one
-    /// whose every value has a row.
+    /// Whether the relation holds a value for the key `key`: every value the
+    /// key may have has a row (#387, #390).
     fn key_covered(&self, rows: &Rows, key: &Expr, bound: &Bound) -> bool {
-        if rows.every.is_none() {
-            return false;
+        (rows.every.as_deref()).is_some_and(|every| self.inside(key, every, bound))
+    }
+    fn covers(&self, rows: &Rows, sort: &str) -> bool {
+        (rows.every.as_deref()).is_some_and(|every| self.model.subsort(sort, every))
+    }
+    /// Whether every value of `set` is known to be one of `sort`: by its
+    /// sort, by fixed integers within a range sort, or by a condition
+    /// `set in domain` around it, which `lies_in` records.
+    fn inside(&self, set: &Expr, sort: &str, bound: &Bound) -> bool {
+        // A field may be given an integer outside its range sort.
+        if let Expr::Record(name, values) = set {
+            return name == sort
+                && self.model.record(name).is_some_and(|record| {
+                    (record.fields.iter().zip(values))
+                        .all(|((_, field), value)| self.inside(value, field, bound))
+                });
         }
-        // The key is checked already, with every name in it resolved.
+        // Neither does the sort of a set say that of a record built in it.
+        let parts: &[&Expr] = match set {
+            Expr::If(_, yes, no) | Expr::Binary(SetOp::Union | SetOp::SetUnion, yes, no) => {
+                &[yes, no]
+            }
+            Expr::Binary(SetOp::Difference | SetOp::SetDifference, left, _)
+            | Expr::Select(_, _, Some(left), _)
+            | Expr::Extremum(_, left)
+            | Expr::Choose(_, _, left) => &[left],
+            _ => &[],
+        };
+        if !parts.is_empty() && parts.iter().all(|part| self.inside(part, sort, bound)) {
+            return true;
+        }
+        if (parts.is_empty() || self.model.record(sort).is_none())
+            && self
+                .sort_of(set, bound)
+                .is_some_and(|found| self.model.subsort(&found, sort))
+        {
+            return true;
+        }
+        let part = match set {
+            Expr::Range(low, high) => self.model.range(sort).is_some_and(|range| {
+                (**low == range.low && **high == range.high)
+                    || self.fixed_inside(low, sort) && self.fixed_inside(high, sort)
+            }),
+            Expr::Binary(SetOp::Intersection, left, right) => {
+                self.inside(left, sort, bound) || self.inside(right, sort, bound)
+            }
+            Expr::Literal(_) => self.fixed_inside(set, sort),
+            _ => false,
+        };
+        part || self.singletons.iter().any(|known| {
+            matches!(known, Expr::Binary(SetOp::Intersection, value, domain)
+                if value.as_ref() == set && self.inside(domain, sort, bound))
+        })
+    }
+    /// Whether an integer fixed before any state is one of a range sort.
+    fn fixed_inside(&self, value: &Expr, sort: &str) -> bool {
+        (self.model.divisor(value).zip(self.model.range_bounds(sort)))
+            .is_some_and(|(value, (low, high))| low <= value && value <= high)
+    }
+    /// The sort of a checked expression that holds atoms or values, with
+    /// every name in it resolved.
+    fn sort_of(&self, expression: &Expr, bound: &Bound) -> Option<String> {
+        // Names and reads of relations answer without checking the keys in
+        // them once more at each level.
+        let target = |name: &str| {
+            let relation = self.model.relation(name)?;
+            Some(match &relation.shape {
+                Shape::Unary { sig, .. } => (None, sig.clone()),
+                Shape::Binary { from, to, .. } => (Some(from), to.clone()),
+            })
+        };
+        match expression {
+            Expr::Name(name) if let Some(sort) = bound.get(name) => return Some(sort.clone()),
+            Expr::Name(name) if let Some((None, sort)) = target(name) => return Some(sort),
+            Expr::Binary(SetOp::Join, _, relation)
+                if let Expr::Name(name) = relation.as_ref()
+                    && let Some((Some(_), sort)) = target(name) =>
+            {
+                return Some(sort);
+            }
+            _ => {}
+        }
         let resolved = Checker {
             local_bindings: None,
             guard_bindings: None,
@@ -5702,13 +5766,32 @@ impl Checker<'_> {
             expanded_binders: Some(BTreeMap::new()),
             ..self.clone()
         };
-        match resolved.expression(&mut key.clone(), bound, true) {
-            Ok(Type::Set(sort)) => self.covers(rows, &sort),
-            _ => false,
+        match resolved.expression(&mut expression.clone(), bound, true) {
+            Ok(Type::Set(sort)) => Some(sort),
+            _ => None,
         }
     }
-    fn covers(&self, rows: &Rows, sort: &str) -> bool {
-        (rows.every.as_deref()).is_some_and(|every| self.model.subsort(sort, every))
+    /// Records that one value lies in a set, as the one value of their
+    /// intersection.
+    fn lies_in(&mut self, value: &Expr, domain: &Expr) {
+        self.singletons.push(Expr::Binary(
+            SetOp::Intersection,
+            Box::new(value.clone()),
+            Box::new(domain.clone()),
+        ));
+    }
+    /// Why a value that is at most one may be missing, and what to do.
+    fn may_be_empty(&self, expression: &Expr, bound: &Bound) -> String {
+        let advice = "Check presence with `some` before using it";
+        if let Expr::Binary(SetOp::Join, key, relation) = expression
+            && self.singular(key, bound)
+            && let Some(every) = self.rows(relation, bound).every
+        {
+            return format!(
+                "This value may be empty, because the key may be outside {every}. {advice}"
+            );
+        }
+        format!("This value may be empty. {advice}")
     }
     /// Whether a set is known to hold some value, and to hold no more than
     /// one. A relation built in several steps asks once at each.
@@ -5939,6 +6022,9 @@ impl Checker<'_> {
             Formula::Mult(Mult::One, expression) => {
                 self.singletons.push(expression.clone());
             }
+            Formula::Compare(Compare::In, value, domain) if self.singular(value, bound) => {
+                self.lies_in(value, domain);
+            }
             _ => {}
         }
     }
@@ -5995,9 +6081,9 @@ impl Checker<'_> {
     fn integer(&self, expression: &Expr, bound: &Bound, what: &str) -> Result<(), Error> {
         if !self.singular(expression, bound) {
             let detail = if self.at_most_one(expression, bound) {
-                "This value may be empty. Check presence with `some` before using it"
+                self.may_be_empty(expression, bound)
             } else {
-                "This value may be empty or contain several integers"
+                "This value may be empty or contain several integers".to_owned()
             };
             return Err(Error::kind(format!(
                 "{what} needs exactly one integer on each side. {detail}"
@@ -6120,13 +6206,14 @@ impl Checker<'_> {
         if self.singular(expression, bound) {
             return Ok(());
         }
-        Err(Error::kind(if self.at_most_one(expression, bound) {
-            "a comparison needs exactly one member on each side. This value may be empty. \
-             Check presence with `some` before using it"
+        let detail = if self.at_most_one(expression, bound) {
+            self.may_be_empty(expression, bound)
         } else {
-            "a comparison needs exactly one member on each side. \
-             This value may be empty or contain several members"
-        }))
+            "This value may be empty or contain several members".to_owned()
+        };
+        Err(Error::kind(format!(
+            "a comparison needs exactly one member on each side. {detail}"
+        )))
     }
     /// `left < right` between two members of the ordered enum `sort`, as a
     /// membership in the members on that side of `right` (#388).
@@ -6386,7 +6473,7 @@ impl Checker<'_> {
             }
             Expr::Select(variable, sort, domain, predicate) => {
                 self.binder_sort(variable, sort, domain, bound, vars)?;
-                self.bound_formula(variable, sort, predicate, bound, vars)?;
+                self.bound_formula(variable, sort, domain.as_deref(), predicate, bound, vars)?;
                 Type::Set(sort.clone())
             }
             Expr::SetLiteral(_) => return self.set_literal(expression, &Type::Any, bound, vars),
@@ -6397,22 +6484,28 @@ impl Checker<'_> {
                     return Err(Error::kind("sum ranges over a sort or a set of atoms"));
                 };
                 self.check_domain_sort(&carrier)?;
-                self.binding_scope(variable, &carrier, bound, |checker, inner| {
-                    let ty = checker.expression(body, inner, vars)?;
-                    if ty.numeric(checker.model) && checker.singular(body, inner) {
-                        return Ok(());
-                    }
-                    let detail = if !ty.numeric(checker.model) {
-                        format!("This value is {}", ty.describe())
-                    } else if checker.at_most_one(body, inner) {
-                        "This value may be empty. Check presence with `some` before using it".into()
-                    } else {
-                        "This value may be empty or contain several integers".into()
-                    };
-                    Err(Error::kind(format!(
-                        "sum needs exactly one integer for each binding. {detail}"
-                    )))
-                })?;
+                self.binding_scope(
+                    variable,
+                    &carrier,
+                    Some(domain.as_ref()),
+                    bound,
+                    |checker, inner| {
+                        let ty = checker.expression(body, inner, vars)?;
+                        if ty.numeric(checker.model) && checker.singular(body, inner) {
+                            return Ok(());
+                        }
+                        let detail = if !ty.numeric(checker.model) {
+                            format!("This value is {}", ty.describe())
+                        } else if checker.at_most_one(body, inner) {
+                            checker.may_be_empty(body, inner)
+                        } else {
+                            "This value may be empty or contain several integers".into()
+                        };
+                        Err(Error::kind(format!(
+                            "sum needs exactly one integer for each binding. {detail}"
+                        )))
+                    },
+                )?;
                 *sort = carrier;
                 int()
             }
@@ -6421,16 +6514,19 @@ impl Checker<'_> {
                     return Err(Error::kind("map ranges over a sort or a set of atoms"));
                 };
                 self.check_domain_sort(&carrier)?;
-                let value =
-                    self.binding_scope(variable, &carrier, bound, |checker, inner| match checker
-                        .expression(body, inner, vars)?
-                    {
+                let value = self.binding_scope(
+                    variable,
+                    &carrier,
+                    Some(domain.as_ref()),
+                    bound,
+                    |checker, inner| match checker.expression(body, inner, vars)? {
                         Type::Set(value) => Ok(value),
                         ty => Err(Error::kind(format!(
                             "map needs a set of values for each key. This value is {}",
                             ty.describe()
                         ))),
-                    })?;
+                    },
+                )?;
                 *sort = carrier.clone();
                 Type::Pair(carrier, value)
             }
@@ -7127,7 +7223,7 @@ impl Checker<'_> {
             }
             Formula::Quantified(_, variable, sig, domain, body) => {
                 self.binder_sort(variable, sig, domain, bound, vars)?;
-                self.bound_formula(variable, sig, body, bound, vars)?;
+                self.bound_formula(variable, sig, domain.as_deref(), body, bound, vars)?;
             }
         }
         Ok(())
@@ -7194,9 +7290,10 @@ impl Checker<'_> {
             _ => start,
         };
         let element_sort = fold.element_sort.clone();
+        let visited = sequence.is_none().then_some(&fold.domain);
         let (accumulator, body) = (&mut fold.accumulator, &mut fold.body);
-        self.binding_scope(&mut fold.element, &element_sort, bound, |checker, inner| {
-            checker.binding_scope(accumulator, &carried, inner, |checker, inner| {
+        self.binding_scope(&mut fold.element, &element_sort, visited, bound, |checker, inner| {
+            checker.binding_scope(accumulator, &carried, None, inner, |checker, inner| {
                 let carried = Type::Set(carried.clone());
                 let next = checker.expecting(body, &carried, inner, vars)?;
                 if checker.fits(&next, &carried) && checker.singular(body, inner) {
@@ -7437,11 +7534,12 @@ impl Checker<'_> {
         &self,
         variable: &mut String,
         sort: &str,
+        domain: Option<&Expr>,
         body: &mut Formula,
         bound: &Bound,
         vars: bool,
     ) -> Result<(), Error> {
-        self.binding_scope(variable, sort, bound, |checker, inner| {
+        self.binding_scope(variable, sort, domain, bound, |checker, inner| {
             checker.formula(body, inner, vars)
         })
     }
@@ -7451,6 +7549,7 @@ impl Checker<'_> {
         &self,
         variable: &mut String,
         sort: &str,
+        domain: Option<&Expr>,
         bound: &Bound,
         check: impl FnOnce(&Self, &Bound) -> Result<T, Error>,
     ) -> Result<T, Error> {
@@ -7481,6 +7580,14 @@ impl Checker<'_> {
         };
         let mut inner = bound.clone();
         inner.insert(variable.clone(), sort.to_owned());
+        // Only integers and the values of a sum may be fewer than their sort.
+        if let Some(domain) = domain
+            && (numeric_sort(sort) || self.model.sums.iter().any(|(sum, _)| sum == sort))
+        {
+            let mut within = checker.clone();
+            within.lies_in(&Expr::Name(variable.clone()), domain);
+            return check(&within, &inner);
+        }
         check(checker, &inner)
     }
     fn fresh(&self, name: &str, bound: &Bound) -> Result<(), Error> {

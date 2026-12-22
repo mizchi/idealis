@@ -335,6 +335,8 @@ leads_to Served with { weak toggle weak serve } { waiting } { not waiting }
 
 `a / b` は商、`a % b` は余り。`copies / 3` は3枚ごとの組の数、`copies % 3` は残りの枚数、`round % 2 = 0` は偶数の判定。負の数は切り下げで、`-7 / 3` は `-3`、`-7 % 3` は `2`（TLA+ の `\div` と `%` と同じ）。Rust・Go・TypeScript・MoonBit の割り算は0に向かって丸めるので、負になりうる値を割る実装と比べるときは注意する（Rust なら `div_euclid`）。除数は正の整数リテラルか `const` だけで、`var`・`rel`・式は型エラー。`const` の値が0以下の構成もエラーになる。SAT は対応外と答える。[例](../../fixtures/division/growth.ideal)
 
+`age: Person -> one Nat` の値が1つに決まるのは、キーが `Person` のときだけ。もっと広い型のキー（`p: Party`、`Slot = 1..3` に対する `n: Nat` や `s + 1`）で読んだ `p.age` は空かもしれないので、計算や比較に使うと型エラーになる。`some p.age`・`p in Person`・`n in 1..3` をガードか `if` か `implies` の左に置くか、引数や束縛変数を `q: 1..3` と宣言する。`s < 3` のような大小比較からは推論しないので、`s + 1 in Slot` と書く（#390）。
+
 `max(s)` と `min(s)` は整数の集合 `s` の最大値と最小値を返し、`s` が空なら空集合を返す。算術や `one` の変数への代入で整数1つとして使うには、`s` が空でないことを型検査器が分かる位置に書く。`if { no s } then 0 else max(s)`、`if { some s } then max(s) + 1 else 0`、ガードに `some s` を置いた更新の `top = max(s)` がそれに当たる。和集合はどちらかの辺が整数1つか空でないと分かれば空でないので、`min({a, b})` や `max(union(s, n))` はそのまま使える。ガードのない `max(s) + 1` は `Check presence with some` の型エラー。[範囲の例](../idealis-check/tests/int_ranges.rs)
 
 `ordered enum Rank = Bronze | Silver | Gold` と宣言すると、メンバーを宣言した順（左が小さい）で比べられる。`r > rank`、`Bronze < r <= Gold`、`max(Unit.rank)`、`min(select(r: Rank | r > rank))`（次の階級）のように書く。比べる両辺は同じ enum の値1つで、`max`・`min` は整数の集合と同じく、空の集合には空集合を返す。`ordered` のない enum を比べると、宣言の直し方を示す型エラー。順序に数は付かないので `rank + 1` や整数との比較は書けない。[昇格の例](../../fixtures/ordered-enum/promotion.ideal)
