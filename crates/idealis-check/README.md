@@ -1000,6 +1000,14 @@ idealis-check inductive limit.ideal --max-work 1000000
 Each invariant gets one answer:
 
 - `inductive`: every condition of the model is unsatisfiable.
+- `strengthened`, with `lemmas`: inductive together with the listed lemmas
+  and the other invariants shown with them (plan 0178). When some invariant
+  has a CTI, candidate lemmas of one or two memberships of variable
+  relations between atoms (at most 64 such rows) are searched by Houdini's
+  method: each candidate or invariant that an initial state or a step
+  breaks is dropped until none is. The lemmas left are reduced and written
+  in the model's syntax, such as `Old in replyPending implies Old in
+  stored`; they hold in every reachable state.
 - `relative`: this invariant's conditions are, but some other invariant it
   assumes is not shown inductive.
 - `not-inductive`, with a `cti` (`config`, `state`, and `command`, none for an

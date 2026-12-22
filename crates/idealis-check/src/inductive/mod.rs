@@ -8,6 +8,7 @@
 //! `not-inductive`.
 mod encode;
 mod recheck;
+mod strengthen;
 
 use encode::{Elem, Encoder, and, not};
 use serde::Serialize;
@@ -22,6 +23,10 @@ pub enum Answer {
     /// Every verification condition of the model is unsatisfiable: the
     /// invariant holds in every reachable state, for every integer value.
     Inductive,
+    /// Inductive together with the lemmas in `lemmas` and the other
+    /// invariants shown with them (plan 0178): all of them hold initially
+    /// and every step keeps them.
+    Strengthened,
     /// Its own conditions are unsatisfiable, assuming the other invariants;
     /// some other invariant is not shown inductive.
     Relative,
@@ -58,6 +63,9 @@ pub struct Invariant {
     pub reason: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub cti: Option<Cti>,
+    /// The lemmas a `strengthened` invariant was shown with.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub lemmas: Vec<String>,
 }
 
 #[derive(Clone, Debug, Serialize)]
@@ -303,6 +311,7 @@ fn in_scope(model: &idealis_model::Model, work: u32) -> Report {
                     answer: Answer::Unsupported,
                     reason: Some(reason.clone()),
                     cti: None,
+                    lemmas: Vec::new(),
                 })
                 .collect();
             return report(invariants);
@@ -324,6 +333,7 @@ fn in_scope(model: &idealis_model::Model, work: u32) -> Report {
                 },
                 reason,
                 cti: None,
+                lemmas: Vec::new(),
             }
         })
         .collect();
@@ -379,6 +389,23 @@ fn in_scope(model: &idealis_model::Model, work: u32) -> Report {
             }
         }
     }
+    // Lemmas are sought only where some invariant has a CTI, since the
+    // search solves a condition per round (plan 0178).
+    if invariants
+        .iter()
+        .any(|invariant| invariant.answer == Answer::NotInductive)
+        && let Some(shown) = strengthen::strengthen(model, work)
+    {
+        for invariant in &mut invariants {
+            if shown.invariants.contains(&invariant.name)
+                && matches!(invariant.answer, Answer::Relative | Answer::NotInductive)
+            {
+                invariant.answer = Answer::Strengthened;
+                invariant.cti = None;
+                invariant.lemmas = shown.lemmas.clone();
+            }
+        }
+    }
     report(invariants)
 }
 
@@ -392,7 +419,8 @@ fn rank(answer: Answer) -> u8 {
         Answer::Rejected => 3,
         Answer::Budget => 4,
         Answer::Relative => 5,
-        Answer::Inductive => 6,
+        Answer::Strengthened => 6,
+        Answer::Inductive => 7,
     }
 }
 

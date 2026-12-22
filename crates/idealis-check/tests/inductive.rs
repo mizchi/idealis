@@ -814,3 +814,66 @@ model Chain {{
     let report = inductive(&model, 20_000_000);
     assert_eq!(report.status, Answer::Inductive, "{report:?}");
 }
+
+/// A reply is shown only after its request is stored, through the pending
+/// replies, which no invariant mentions (plan 0178).
+const UPLOAD: &str = "
+model Upload {
+  enum Request = Old | New
+  var stored: set Request
+  var replyPending: set Request
+  var writing: set Request
+  var shown: lone Request
+  init { no stored, no replyPending, no writing, no shown }
+  behavior write(r: Request) {
+    guard { r not in writing + stored }
+    update { writing = writing + r }
+  }
+  behavior persist(r: Request) {
+    guard { r in writing }
+    update {
+      writing = writing - r
+      stored = stored + r
+      replyPending = replyPending + r
+    }
+  }
+  behavior deliver(r: Request) {
+    guard { r in replyPending }
+    update { replyPending = replyPending - r, shown = r }
+  }
+  invariant VisibleWasStored { shown in stored }
+}";
+
+#[test]
+fn an_invariant_shown_with_lemmas_is_strengthened() {
+    let report = inductive(&idealis_model::parse(UPLOAD).unwrap(), WORK);
+    let visible = &report.invariants[0];
+    assert_eq!(visible.answer, Answer::Strengthened, "{report:?}");
+    assert!(
+        visible
+            .lemmas
+            .iter()
+            .any(|lemma| lemma.contains("replyPending") && lemma.contains("stored")),
+        "{report:?}"
+    );
+}
+
+#[test]
+fn a_violated_invariant_is_not_strengthened() {
+    let model = UPLOAD.replace(
+        "invariant VisibleWasStored { shown in stored }",
+        "invariant VisibleWasStored { shown in stored }\n  invariant NothingShown { no shown }",
+    );
+    let report = inductive(&idealis_model::parse(&model).unwrap(), WORK);
+    let nothing = report
+        .invariants
+        .iter()
+        .find(|i| i.name == "NothingShown")
+        .unwrap();
+    assert_eq!(nothing.answer, Answer::NotInductive, "{report:?}");
+    assert_eq!(
+        report.invariants[0].answer,
+        Answer::Strengthened,
+        "{report:?}"
+    );
+}

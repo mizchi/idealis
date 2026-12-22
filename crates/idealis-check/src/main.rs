@@ -1624,7 +1624,7 @@ fn refines(args: &[String], config: Option<&str>) {
 /// `inductive <model> [--max-work N]`: whether each invariant is inductive
 /// over unbounded integers. Without `--config`, a model with configs is
 /// checked for every value of its rels at once. Exits 0 when every
-/// invariant is inductive, 1 on a confirmed CTI, 2 otherwise.
+/// invariant is inductive, alone or with lemmas, 1 on a confirmed CTI, 2 otherwise.
 fn inductive(args: &[String], config: Option<&str>) {
     let Some((path, flags)) = args.split_first() else {
         usage();
@@ -1652,7 +1652,8 @@ fn inductive(args: &[String], config: Option<&str>) {
     let report = idealis_check::inductive::inductive(&model, work);
     println!("{}", serde_json::to_string_pretty(&report).expect("JSON"));
     match report.status {
-        idealis_check::inductive::Answer::Inductive => {}
+        idealis_check::inductive::Answer::Inductive
+        | idealis_check::inductive::Answer::Strengthened => {}
         idealis_check::inductive::Answer::NotInductive => std::process::exit(1),
         _ => std::process::exit(2),
     }

@@ -870,6 +870,17 @@ impl<'m> Encoder<'m> {
 
     /// A Bool variable equal to `term`, so a term used again in a
     /// closure or a count is not copied into every later one.
+    /// A Bool variable equal to `term`, so that a solution gives its value.
+    pub fn name(&mut self, term: String) -> String {
+        if term == "true" || term == "false" {
+            let name = self.decls.bool(format!("aux.b{}", self.fresh));
+            self.fresh += 1;
+            self.decls.facts.push(iff(name.clone(), term));
+            return name;
+        }
+        self.name_bool(term)
+    }
+
     fn name_bool(&mut self, term: String) -> String {
         if term == "true" || term == "false" || term.starts_with('|') {
             return term;
