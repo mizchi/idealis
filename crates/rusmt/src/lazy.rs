@@ -231,21 +231,33 @@ fn constraints(
 /// the distances, or the indices of the edges of one negative cycle.
 /// Relaxing every edge in every pass spent nearly all the work on a
 /// closure over 80 atoms, whose conditions have tens of thousands of edges.
+///
+/// The search starts from `start`, distances that satisfied the edges of an
+/// earlier check (plan 0177). They satisfy every subset of those edges, so
+/// only the edges they break are relaxed first: a check after one more
+/// assignment touches the nodes that assignment moves, not every node.
 fn distances(
     nodes: usize,
     edges: &[Edge],
+    start: &[BigInt],
     budget: &mut Budget<'_>,
 ) -> Result<Result<Vec<BigInt>, Vec<usize>>, ()> {
     let mut out: Vec<Vec<usize>> = vec![Vec::new(); nodes];
     for (index, edge) in edges.iter().enumerate() {
         out[edge.from].push(index);
     }
-    let mut values = vec![BigInt::zero(); nodes];
+    let mut values = start.to_vec();
     let mut through: Vec<Option<usize>> = vec![None; nodes];
     // Edges on the path that last lowered each node.
     let mut length = vec![0usize; nodes];
-    let mut queued = vec![true; nodes];
-    let mut queue: std::collections::VecDeque<usize> = (0..nodes).collect();
+    let mut queued = vec![false; nodes];
+    let mut queue = std::collections::VecDeque::new();
+    for edge in edges {
+        if !queued[edge.from] && &values[edge.from] + &edge.bound < values[edge.to] {
+            queued[edge.from] = true;
+            queue.push_back(edge.from);
+        }
+    }
     while let Some(node) = queue.pop_front() {
         queued[node] = false;
         for &index in &out[node] {
@@ -336,16 +348,22 @@ impl Problem {
             solver.add(clause);
         }
         let nodes = self.integers + 1;
+        // Distances that satisfy the last edges found consistent.
+        let mut potential = vec![BigInt::zero(); nodes];
         loop {
             let mut budget = Budget {
                 stats: &mut stats,
                 limit: max_work,
             };
             let (atoms, occurs, anchors) = (&clauses.atoms, &clauses.occurs, &self.anchors);
+            let potential_in = &mut potential;
             let mut theory = |values: &[Option<bool>], budget: &mut Budget<'_>| {
                 let (edges, sources) = constraints(anchors, atoms, occurs, |v| values[v]);
-                Ok(match distances(nodes, &edges, budget)? {
-                    Ok(_) => None,
+                Ok(match distances(nodes, &edges, potential_in, budget)? {
+                    Ok(found) => {
+                        *potential_in = found;
+                        None
+                    }
                     Err(cycle) => Some(
                         cycle
                             .iter()
@@ -364,7 +382,7 @@ impl Problem {
                 constraints(&self.anchors, &clauses.atoms, &clauses.occurs, |v| {
                     Some(model[v])
                 });
-            match distances(nodes, &edges, &mut budget) {
+            match distances(nodes, &edges, &potential, &mut budget) {
                 Err(()) => return Self::finished("unknown", stats, Some("work")),
                 Ok(Err(cycle)) => {
                     let blocked: Vec<Lit> = cycle

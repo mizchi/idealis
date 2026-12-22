@@ -128,3 +128,20 @@ variant の値を、タグと payload の要素にした。宣言された関係
 - 列の列（1、`deduplicate-batch.ideal` の `sequence Journal = Batch, max = 2`）。値の雛形が 4096 を超える。項目 9 は完了にしない。
 
 budget は long-chain の 4 個と、列を欄に持つ record（`Checkpoint`）を使う `restart-budget.ideal` の 2 個・`restored-queue.ideal` の 1 個。時間切れは sparse-domain。
+
+## 結果（6 回目、差分の理論検査、2026-12-22）
+
+伝播のたびの差分制約の検査を、直前に矛盾なく通った検査の距離から再開するようにした。ある辺の集合を満たす距離はその部分集合も満たすので、バックトラックの後も使える。新しい検査では、その距離を破る辺の始点だけを待ち行列に入れる。矛盾したときは前の距離を残す。
+
+| 答え          | 5 回目 | 6 回目 |
+| ------------- | ------ | ------ |
+| inductive     | 176    | 177    |
+| relative      | 78     | 79     |
+| not-inductive | 122    | 123    |
+| budget        | 7      | 5      |
+| unsupported   | 10     | 11     |
+| 時間切れ      | 1      | 0      |
+
+sparse-domain の ReachSmall は budget（5 回目は時間切れ）から not-inductive になり（64 秒）、ClosureSmall は 80 節点の全体の閉包で unsupported のまま。unsupported が 1 個増えたのは、5 回目に時間切れで数えられなかった ClosureSmall が数えられたため。`restored-queue.ideal` の 1 個と `restart-budget.ideal` の 1 個も budget でなくなった。参照評価器との食い違いは 163 ファイルで 0。
+
+long-chain の 4 個は budget のまま（29 秒）。標本では CDCL の探索が差分制約の検査の 2 倍ほどの時間を占め、理論検査はもう主な費用ではない。80 節点の順位つき到達で「N40 に届かない」ことを反駁する探索そのものが重いと見ているが、確かめていない。項目 1 は完了にしない。
