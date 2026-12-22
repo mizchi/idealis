@@ -156,7 +156,26 @@ impl<'ir> Instance<'ir> {
                     return unsupported(format!("instance override type mismatch for {spelling}"));
                 }
                 id(annotation)?;
-                let element = scalar_type(&annotation["elem"])?;
+                let elem = &annotation["elem"];
+                let element = if elem["kind"] == "const" {
+                    let bad = || Error(format!("inconsistent element alias for {spelling}"));
+                    let row = table.get(&id(elem)?.to_string()).ok_or_else(bad)?;
+                    let target = instance.members.get(&id(row)?).ok_or_else(bad)?;
+                    if elem.as_object().is_none_or(|obj| obj.len() != 3)
+                        || row != *target
+                        || row["kind"] != "typedef"
+                        || row["name"] != elem["name"]
+                        || row.get("hidden").is_some()
+                        || row["depth"] != 0
+                        || row.get("importedFrom").is_some()
+                        || row.get("namespaces").is_some()
+                    {
+                        return Err(bad());
+                    }
+                    scalar_type(&row["type"])?
+                } else {
+                    scalar_type(elem)?
+                };
                 for arg in array(expression, "args")? {
                     let node = id(arg)?;
                     if !occurrences.insert(node)

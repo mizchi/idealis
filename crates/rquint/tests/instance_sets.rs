@@ -4,6 +4,8 @@ use serde_json::{Value, json};
 
 const DIRECT: &str = include_str!("fixtures/entry_instances/SetOverride.json");
 
+const LOCAL: &str = include_str!("fixtures/entry_instances/AliasRange.json");
+
 fn entry(invariant: &str) -> Options {
     Options {
         init: "q::init".into(),
@@ -88,5 +90,71 @@ fn set_members_are_closed_distinct_occurrences_of_the_required_type() {
             }
         }
         refuse(&bundle, reason);
+    }
+}
+
+#[test]
+fn a_prototype_local_alias_keeps_choices_and_discards_duplicate_values() {
+    choices(LOCAL, "Grid_broken");
+}
+
+#[test]
+fn element_type_must_be_the_declared_local_scalar() {
+    let original: Value = serde_json::from_str(LOCAL).unwrap();
+    let alias = original["modules"][0]["declarations"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|d| d["kind"] == "const")
+        .unwrap()["typeAnnotation"]["elem"]["id"]
+        .to_string();
+    let mut missing = original.clone();
+    assert!(
+        missing["table"]
+            .as_object_mut()
+            .unwrap()
+            .remove(&alias)
+            .is_some()
+    );
+    refuse(&missing, "inconsistent element alias");
+    for (field, value) in [
+        ("type", json!({"id":1,"kind":"bool"})),
+        ("id", json!(555)),
+        ("name", json!("Other")),
+        ("depth", json!(1)),
+        ("importedFrom", json!({})),
+        ("hidden", json!(true)),
+        ("namespaces", json!(["Elsewhere"])),
+    ] {
+        let mut bundle = original.clone();
+        bundle["table"][&alias][field] = value;
+        refuse(&bundle, "inconsistent element alias");
+    }
+}
+
+#[test]
+fn agreeing_records_cannot_hide_the_origin_or_scope_of_the_alias() {
+    let original: Value = serde_json::from_str(LOCAL).unwrap();
+    let declarations = original["modules"][0]["declarations"].as_array().unwrap();
+    let elem = &declarations
+        .iter()
+        .find(|row| row["kind"] == "const")
+        .unwrap()["typeAnnotation"]["elem"];
+    let key = elem["id"].to_string();
+    let alias = &original["table"][&key];
+    let index = declarations.iter().position(|row| row == alias).unwrap();
+    for (field, changed) in [
+        ("name", json!("Another")),
+        ("depth", json!(1)),
+        ("hidden", json!(true)),
+        ("importedFrom", json!({})),
+        ("namespaces", json!(["Imported"])),
+    ] {
+        let mut ir = original.clone();
+        let mut declaration = alias.clone();
+        declaration[field] = changed;
+        ir["modules"][0]["declarations"][index] = declaration.clone();
+        ir["table"][&key] = declaration;
+        refuse(&ir, "inconsistent element alias");
     }
 }
