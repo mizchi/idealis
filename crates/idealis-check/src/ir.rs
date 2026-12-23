@@ -317,6 +317,11 @@ pub struct ResultIr {
 pub struct Assignment {
     pub var: String,
     pub value: E,
+    /// `value` with `after` of a variable where the source reads `x'`, what
+    /// the same step assigns to `x` (#410). A reader that runs the step uses
+    /// `value`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub named: Option<E>,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -1380,6 +1385,7 @@ pub fn to_ir(model: &Model) -> Result<Ir, String> {
                             Ok(Assignment {
                                 var: var.clone(),
                                 value: expr(value)?,
+                                named: a.named.get(var).map(expr).transpose()?,
                             })
                         })
                         .collect::<Result<_, String>>()?,
@@ -1724,6 +1730,11 @@ fn from_ir_checked(ir: &Ir) -> Result<idealis_model::CheckedModel, String> {
                     .iter()
                     .map(|x| (x.var.clone(), expr_back(&x.value)))
                     .collect(),
+                named: a
+                    .assignments
+                    .iter()
+                    .filter_map(|x| Some((x.var.clone(), expr_back(x.named.as_ref()?))))
+                    .collect(),
                 result: a.result.as_ref().map(|result| idealis_model::ActionResult {
                     name: result.name.clone(),
                     shape: Shape::Unary {
@@ -1824,6 +1835,18 @@ fn from_ir_checked(ir: &Ir) -> Result<idealis_model::CheckedModel, String> {
         .any(|check| check.named.is_some())
         .then(|| model.clone());
     let checked = idealis_model::validate_checked(model).map_err(|e| e.to_string())?;
+    // Checking derives an assigned value from `named` too, and a reader that
+    // runs the step uses the written one alone (#410).
+    for (derived, written) in checked.actions.iter().zip(&ir.actions) {
+        for ((var, value), written) in derived.assignments.iter().zip(&written.assignments) {
+            if written.named.is_some() && expr(value)? != written.value {
+                return Err(format!(
+                    "{}: the value of {var} is not named with the values that the step assigns",
+                    derived.name
+                ));
+            }
+        }
+    }
     // Checking derives `formula` from `named`; the one written has to agree,
     // since a reader that answers the property uses it alone (#402).
     if let Some(mut written) = written {

@@ -106,7 +106,7 @@ pub fn mutants(model: &Model) -> Vec<(String, Model)> {
         }
         for (var, _) in &action.assignments {
             changed(format!("update-drop:{name}.{var}"), &|action| {
-                action.assignments.retain(|(assigned, _)| assigned != var);
+                action.drop_update(var);
             });
         }
         let mut dropped = model.clone();

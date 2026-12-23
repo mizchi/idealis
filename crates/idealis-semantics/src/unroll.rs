@@ -62,6 +62,8 @@ pub fn written_out(model: &Model) -> Result<Cow<'_, Model>, String> {
             unroller.expression(value, Phase::Before)?;
             unroller.stored(name, value)?;
         }
+        // As for a transition: `value` is what the checkers read.
+        action.named.clear();
         if let Some(result) = &mut action.result {
             unroller.expression(&mut result.value, Phase::Before)?;
         }

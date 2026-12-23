@@ -88,7 +88,11 @@ Comparisons use the bound of each answer, counting its initial state.
 The kernel JSON IR currently accepts version 1. Incompatible versions
 are diagnosed by version before decoding their fields or opcodes. For
 supported versions, unknown fields and opcodes are rejected and the
-decoded model is type-checked. A frozen early Pkl IR exercises compatibility
+decoded model is type-checked. An assigned value that reads `x'` of an
+included update has the assigned value in its place as `value`, and `x'` by
+name as `named` (#410). A reader that runs the step uses `value`; the type
+checker reads `named` and refuses an IR where the two disagree.
+A frozen early Pkl IR exercises compatibility
 with a checked source model and a replayed witness.
 [Compatibility fixture](../../fixtures/rcheck/ir-compat/README.md)
 

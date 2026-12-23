@@ -620,6 +620,7 @@ impl Expander<'_> {
                 domains: own.domains.clone(),
                 guards: Vec::new(),
                 assignments: Vec::new(),
+                named: BTreeMap::new(),
                 result: own.result.clone(),
             },
             writers: BTreeMap::new(),
@@ -702,23 +703,9 @@ impl Expander<'_> {
     ) -> Result<Expanded, Failure> {
         let nothing = BTreeMap::new();
         let results = self.results.get(name).unwrap_or(&nothing);
-        let mut around = Names::default();
-        for value in (own.assignments.iter().map(|(_, value)| value)).chain(results.values()) {
-            around.read(value);
-        }
-        let after: BTreeMap<String, Expr> = (expanded.action.assignments.iter())
-            .map(|(var, value)| {
-                let rename = Rename {
-                    binders: &apart(&Names::of(value), &around.binders),
-                    ..Rename::of(&nothing)
-                };
-                (var.clone(), rename.copy(value))
-            })
+        let after: BTreeSet<String> = (expanded.action.assignments.iter())
+            .map(|(var, _)| var.clone())
             .collect();
-        // Each `x'` copies an included value, so the source size does not
-        // bound the result.
-        let mut nodes = 0;
-        let mut names = BTreeSet::new();
         for (var, value) in &own.assignments {
             let mut read = BTreeMap::new();
             let free = Names::of(value).free;
@@ -733,23 +720,11 @@ impl Expander<'_> {
                 })?;
                 read.insert(result.clone(), value);
             }
-            let primes = Rename {
-                after: Some(&after),
-                ..Rename::of(&read)
-            };
-            let mut value = value.clone();
-            primes.expr(&mut value).map_err(|capture| match capture {
-                Capture::Unassigned(read) => (Error::kind(unassigned(name, &read)), offset),
-                Capture::Binder(..) => unreachable!("no name is reserved"),
-            })?;
-            super::inspect_expression(&value, &mut nodes, 0, &mut names).map_err(|_| {
-                (
-                    Error::kind(format!(
-                        "{name}: reading included values with x' exceeds the declaration size limit"
-                    )),
-                    offset,
-                )
-            })?;
+            let value = Rename::of(&read).copy(value);
+            let primes = primes(&value);
+            if let Some(read) = primes.difference(&after).next() {
+                return Err((Error::kind(unassigned(name, read)), offset));
+            }
             if expanded
                 .action
                 .assignments
@@ -758,8 +733,12 @@ impl Expander<'_> {
             {
                 return Err((Error::kind(format!("{name}: {var} assigned twice")), offset));
             }
+            if !primes.is_empty() {
+                expanded.action.named.insert(var.clone(), value.clone());
+            }
             expanded.action.assignments.push((var.clone(), value));
         }
+        put_assigned(&mut expanded.action).map_err(|error| (error, offset))?;
         expanded
             .branches
             .extend(self.branches.get(name).into_iter().flatten().cloned());
@@ -795,8 +774,9 @@ impl Expander<'_> {
         for guard in &included.action.guards {
             inside.read_formula(guard);
         }
-        for (_, value) in &included.action.assignments {
-            inside.read(value);
+        let written = |var: &String, value| included.action.named.get(var).unwrap_or(value);
+        for (var, value) in &included.action.assignments {
+            inside.read(written(var, value));
         }
         for binding in self.guard_names.get(name).into_iter().flatten() {
             reserved.insert(binding.clone(), format!("a binding of {name}'s guard"));
@@ -831,7 +811,7 @@ impl Expander<'_> {
             into.action.guards.push(guard);
         }
         for (var, value) in &included.action.assignments {
-            let mut value = value.clone();
+            let mut value = written(var, value).clone();
             rename.expr(&mut value).map_err(bound)?;
             super::inspect_expression(&value, &mut nodes, 0, &mut names).map_err(limit)?;
             if into
@@ -841,6 +821,10 @@ impl Expander<'_> {
                 .any(|(other, _)| other == var)
             {
                 return Err(at(format!("{name}: {var} assigned twice")));
+            }
+            // `finish` puts what the step assigns in the place of `x'`.
+            if included.action.named.contains_key(var) {
+                into.action.named.insert(var.clone(), value.clone());
             }
             into.action.assignments.push((var.clone(), value));
             let writer = included
@@ -1056,37 +1040,148 @@ impl<'a> Rename<'a> {
     }
 }
 
-/// The value of a result in an update (#404): `x'` in it is what the included
-/// updates assign to `x`, and the value it has where no update assigns it.
-/// The error is a variable that the update of `own` assigns itself.
-fn result_in_update(
-    value: &Expr,
-    after: &BTreeMap<String, Expr>,
-    own: &Action,
-) -> Result<Expr, String> {
-    let mut after = after.clone();
-    let mut changed = None;
+/// The variables that a value reads as `x'`.
+fn primes(value: &Expr) -> BTreeSet<String> {
+    let mut read = BTreeSet::new();
     walk::expressions(&mut value.clone(), &mut |expression| {
         if let Expr::At(Phase::After, inner) = expression
             && let Expr::Name(var) = inner.as_ref()
-            && !after.contains_key(var)
         {
-            if own.assignments.iter().any(|(other, _)| other == var) {
-                changed = Some(var.clone());
-            }
-            after.insert(var.clone(), Expr::Name(var.clone()));
+            read.insert(var.clone());
         }
         true
     });
-    if let Some(var) = changed {
-        return Err(var);
+    read
+}
+
+/// The value of a result in an update (#404): `x'` in it is what the included
+/// updates assign to `x`, those in `after`, and the value it has where no
+/// update assigns it. The error is a variable that the update of `own`
+/// assigns itself.
+fn result_in_update(value: &Expr, after: &BTreeSet<String>, own: &Action) -> Result<Expr, String> {
+    let mut values = BTreeMap::new();
+    for var in primes(value) {
+        let now = Expr::Name(var.clone());
+        let read = if after.contains(&var) {
+            Expr::At(Phase::After, Box::new(now))
+        } else if own.assignments.iter().any(|(other, _)| *other == var) {
+            return Err(var);
+        } else {
+            now
+        };
+        values.insert(var, read);
     }
     let nothing = BTreeMap::new();
+    let rename = Rename {
+        after: Some(&values),
+        ..Rename::of(&nothing)
+    };
+    Ok(rename.copy(value))
+}
+
+/// `named` with the value of `x` in the place of each `x'` that has one.
+fn put_values(named: &Expr, values: &BTreeMap<String, Expr>) -> Expr {
+    let nothing = BTreeMap::new();
+    let around = Names::of(named).binders;
+    let after: BTreeMap<String, Expr> = (primes(named).into_iter())
+        .map(|var| {
+            let value = match values.get(&var) {
+                Some(value) => {
+                    let rename = Rename {
+                        binders: &apart(&Names::of(value), &around),
+                        ..Rename::of(&nothing)
+                    };
+                    rename.copy(value)
+                }
+                None => Expr::At(Phase::After, Box::new(Expr::Name(var.clone()))),
+            };
+            (var, value)
+        })
+        .collect();
     let rename = Rename {
         after: Some(&after),
         ..Rename::of(&nothing)
     };
-    Ok(rename.copy(value))
+    rename.copy(named)
+}
+
+impl Action {
+    /// Drops the update of `var`. The other updates keep their values, those
+    /// that read `x'` of the variable included (#410).
+    pub fn drop_update(&mut self, var: &str) {
+        let Some(at) = self.assignments.iter().position(|(other, _)| other == var) else {
+            return;
+        };
+        let dropped = BTreeMap::from([self.assignments.remove(at)]);
+        self.named.remove(var);
+        self.named.retain(|_, value| {
+            *value = put_values(value, &dropped);
+            !primes(value).is_empty()
+        });
+    }
+}
+
+/// Assigns each value of `action.named` with what the step assigns to `x` in
+/// the place of `x'` (#312). An expansion always can; a model built outside
+/// the parser may name a value that the step does not assign.
+pub(super) fn put_assigned(action: &mut Action) -> Result<(), Error> {
+    let name = &action.name;
+    let mut waiting: BTreeMap<&String, BTreeSet<String>> = (action.named.iter())
+        .map(|(var, value)| (var, primes(value)))
+        .collect();
+    let assigned: BTreeSet<&String> = action.assignments.iter().map(|(var, _)| var).collect();
+    if let Some(var) = waiting.keys().find(|var| !assigned.contains(*var)) {
+        return Err(Error::kind(format!(
+            "{name}: {var} has a named value, but {name} does not assign {var}"
+        )));
+    }
+    for (var, read) in &waiting {
+        if let Some(read) = read.iter().find(|read| !assigned.contains(read)) {
+            return Err(Error::kind(format!(
+                "{name}: {var} reads {read}', but {name} does not assign {read}"
+            )));
+        }
+    }
+    let mut values: BTreeMap<String, Expr> = (action.assignments.iter())
+        .filter(|(var, _)| !waiting.contains_key(var))
+        .cloned()
+        .collect();
+    // Each `x'` copies a value, so the size of the named ones does not bound
+    // the result.
+    let mut nodes = 0;
+    while !waiting.is_empty() {
+        let ready = (waiting.iter())
+            .find(|(_, read)| read.iter().all(|read| values.contains_key(read)))
+            .map(|(var, _)| *var);
+        let Some(var) = ready else {
+            let left: Vec<&str> = waiting.keys().map(|var| var.as_str()).collect();
+            let reads = match left.as_slice() {
+                [_] => "reads its own value after the step",
+                _ => "read each other's value after the step",
+            };
+            return Err(Error::kind(format!(
+                "{name}: {} {reads}",
+                left.join(" and ")
+            )));
+        };
+        waiting.remove(var);
+        let value = put_values(&action.named[var], &values);
+        super::inspect_expression(&value, &mut nodes, 0, &mut BTreeSet::new()).map_err(|_| {
+            Error::kind(format!(
+                "{name}: reading included values with x' exceeds the declaration size limit"
+            ))
+        })?;
+        values.insert(var.clone(), value);
+    }
+    for (var, value) in &mut action.assignments {
+        if let Some(put) = values
+            .remove(var)
+            .filter(|_| action.named.contains_key(var))
+        {
+            *value = put;
+        }
+    }
+    Ok(())
 }
 
 fn unassigned(behavior: &str, var: &str) -> String {

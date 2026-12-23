@@ -375,6 +375,11 @@ pub struct Action {
     pub guards: Vec<Formula>,
     /// Simultaneous updates, at most one per var.
     pub assignments: Vec<(String, Expr)>,
+    /// The assigned values that read `x'`, what the same step assigns to
+    /// `x` (#312), with `x'` by name. Checking reads `x'` as `x` is declared
+    /// (#410), puts the assigned value in its place and stores that in
+    /// `assignments`, which is what a checker reads.
+    pub named: BTreeMap<String, Expr>,
     /// `-> name: T` with `return e` (#395): what the step gives its caller.
     /// It is no part of the state: a transition on the behavior reads it
     /// (#400), and conformance compares it with the implementation's.
@@ -3439,6 +3444,7 @@ impl Parser {
             domains,
             guards: Vec::new(),
             assignments: Vec::new(),
+            named: BTreeMap::new(),
             result: None,
         };
         self.expect("{")?;
@@ -9869,6 +9875,10 @@ fn inspect_tree(model: &Model) -> Result<BTreeSet<String>, Error> {
     for f in model.transitions.iter().filter_map(|c| c.named.as_ref()) {
         inspect_formula(f, &mut named, 0, &mut BTreeSet::new())?;
     }
+    // And the assigned values with `x'` by name (#410).
+    for value in model.actions.iter().flat_map(|a| a.named.values()) {
+        inspect_expression(value, &mut named, 0, &mut BTreeSet::new())?;
+    }
     for action in &model.actions {
         names.extend(action.params.iter().map(|(_, sort)| sort.clone()));
         for domain in action.domains.values() {
@@ -10882,6 +10892,9 @@ fn check_in(
         let mut assigned = BTreeSet::new();
         for (var, value) in written.assignments.iter_mut() {
             let var = &*var;
+            let named = written.named.get_mut(var);
+            let by_name = named.is_some();
+            let value = named.unwrap_or(value);
             let relation = model
                 .relation(var)
                 .filter(|relation| relation.var)
@@ -10912,9 +10925,10 @@ fn check_in(
                 )));
             }
             let expected = Checker::shape(&relation.shape);
-            // Only the parser expands includes, which replaces `x'`; a model
-            // built outside it (the JSON IR) has nothing to replace it with.
-            checker.primed = checker.source_calls;
+            // The parser expands includes, which replaces `x'`, and so does
+            // `put_assigned` below. Elsewhere a model built outside the
+            // parser (the JSON IR) has nothing to replace it with.
+            checker.primed = checker.source_calls || by_name;
             let value = checker.expecting(value, &expected, &bound, true);
             checker.primed = false;
             let value = value?;
@@ -10934,6 +10948,7 @@ fn check_in(
                 )));
             }
         }
+        includes::put_assigned(written)?;
         if !locals.is_empty() || !guard_locals.is_empty() {
             for (_, value) in &written.assignments {
                 binding_value_nodes(value, "update expression")?;

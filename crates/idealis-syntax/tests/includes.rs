@@ -45,9 +45,11 @@ fn same(including: &str, expanded: &str, removed: &[&str]) {
     }
     let mut parsed = parse(&model(including));
     let expected = parse(&by_hand);
-    // Written by hand, an alternative is a behavior of its own (#405).
+    // Written by hand, an alternative is a behavior of its own (#405), and
+    // no value has an `x'` to keep by name (#410).
     for action in &mut parsed.actions {
         action.behavior = action.name.clone();
+        action.named.clear();
     }
     assert_eq!(format!("{parsed:?}"), format!("{expected:?}"));
 }
