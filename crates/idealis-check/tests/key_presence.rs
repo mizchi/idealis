@@ -99,3 +99,50 @@ fn a_read_the_types_do_not_catch_is_an_evaluation_error() {
         "{text}"
     );
 }
+
+/// The update is not evaluated where the guard is false, whichever form
+/// shows that the value is there. `sum` reads each value at once in the
+/// TLA+ of the explicit checker, and `transition` tries every argument of
+/// the sort.
+#[test]
+fn a_guard_protects_the_update_in_every_checker() {
+    for (parameters, guard, value) in [
+        ("", "guard { some p.age }", "p.age"),
+        ("", "guard { one p.age }", "p.age"),
+        ("", "guard { p in Person }", "p.age"),
+        ("", "guard { n in 1..3 }", "n.next"),
+        ("", "guard { n in Slot }", "n.next"),
+        ("q: 1..3", "", "q.next"),
+        ("q: bag & Slot", "", "q.next"),
+        ("q: Party & Person", "", "q.age"),
+    ] {
+        let source = format!(
+            "enum Person = Ann | Bob
+enum Org = Acme
+type Party = Person + Org
+model Guarded {{
+  entity Slot = 1..3
+  var next: Slot -> one Nat
+  var age: Person -> one Nat
+  var p: one Party
+  var bag: set Nat
+  var n: one Nat
+  init {{ next = Slot -> 1, age = Person -> 1, p = Acme, bag = {{0, 3}}, n = 0 }}
+  behavior go({parameters}) {{ {guard} update {{ n = sum(z: 1..2 | {value}) }} }}
+  behavior be(k: Party, i: Nat) {{ update {{ p = k, n = i }} }}
+  invariant I {{ n < 5 }}
+  transition Two on go {{ after(n) = 2 }}
+  scope Int = 0..4
+}}
+"
+        );
+        for checker in ["reference", "explicit", "rprob"] {
+            let text = run("protects", &source, checker);
+            assert_eq!(
+                text.matches("\"verdict\": \"holds\"").count(),
+                3,
+                "({parameters}) {guard} {checker}: {text}"
+            );
+        }
+    }
+}

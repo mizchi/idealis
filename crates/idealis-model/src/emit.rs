@@ -2855,8 +2855,12 @@ impl Tla<'_> {
     ) -> Vec<String> {
         let mut body = Vec::new();
         // A guard may establish that a value read by a later expression
-        // exists, or protect a `choose` from an empty set (#320).
-        let guards_first = action.guards.iter().any(tests_presence) || reads_choose(action);
+        // exists, or protect a `choose` from an empty set (#320). Only values
+        // are read as exactly one (#392): an update of atoms is a set, which
+        // TLC evaluates in any order, and keeps its earlier output.
+        let guards_first = action.guards.iter().any(tests_presence)
+            || (self.model.has_values() && action.guards.iter().any(tests_one))
+            || reads_choose(action);
         if guards_first {
             body.extend(action.guards.iter().map(|guard| self.formula(guard, scope)));
         }
@@ -4011,6 +4015,17 @@ fn tests_presence(formula: &Formula) -> bool {
     match formula {
         Formula::Mult(Mult::Some, _) => true,
         Formula::And(parts) => parts.iter().any(tests_presence),
+        _ => false,
+    }
+}
+
+/// The other guards that show a value is there, as the type checker reads them
+/// (`Checker::assume`): `one e` and `key in domain`, which the domain of a
+/// parameter is too.
+fn tests_one(formula: &Formula) -> bool {
+    match formula {
+        Formula::Mult(Mult::One, _) | Formula::Compare(Compare::In, _, _) => true,
+        Formula::And(parts) => parts.iter().any(tests_one),
         _ => false,
     }
 }
