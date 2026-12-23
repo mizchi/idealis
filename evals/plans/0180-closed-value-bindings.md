@@ -58,7 +58,7 @@
 | 400 要素の集合への所属（対象外）        |  1,992,164 | 1,992,164 |
 
 - リポジトリの `.tla` と `.cfg` の組は、内容の重複を除いて 1,013 組ある。IR v1・v2 と 1・2・4 worker の 6,078 要求で、差は 0。`work` が減ったのは 15 組で、どれも増えていない。
-- 乱数のモデル 61,743 要求で、差は 0。1 worker の `work` は 1,364 要求で減り、増えた要求はない。
+- 乱数のモデル 61,743 要求で、差は 0。1 worker の `work` は 1,364 要求で減り、増えた要求はない。seed は 41・42・43 で、上限は `maxWork` 600,000・`maxStates` 3,000・`maxDepth` 30。fixture の組の上限は `maxWork` 300,000・`maxStates` 2,000・`maxDepth` 8・`maxTemporalNodes` 5,000。
 - 0179 の 6 種類の入力（1・4 worker）は `work` が同じで、時間の比は 0.80〜1.06。計測のばらつきの範囲で、これらのモデルは束縛を持つ定数を使わない。
 - 人工故障: F1（変更前の判定）は `closed_constants_with_their_own_bindings_are_evaluated_once` と `a_constant_definition_in_an_invariant_is_evaluated_once` が、F2（parameter・capture・状態の確認を外す）は `a_definition_that_reads_state_or_its_frame_is_not_closed` が検出する。
 
@@ -71,3 +71,13 @@
 `fixtures/work-width/WorkBudget.tla` は、`work` が 2^32 を超える入力で予算の幅を確かめる。invariant が定数だったので、この変更の後は `work` が 45 億から 5,481 万に減り、確かめる対象がなくなる。期待値を下げず、invariant を `i >= 1` から `a + i >= 1` に変えて状態を読ませた。状態数・生成数・深さは同じで、`work` は変更前の実行ファイルで 4,530,649,908（以前の入力は 4,530,651,209）。新しい期待値はすべて変更前の実行ファイルで求め、変更後の実装が一致することを、`just work-width-release` の 4 件のテストで確かめた。`--release` の `idealis-core` のビルドは出力名の衝突で失敗することがあり（この変更の前の main でも起きる）、3 件は最適化した dev profile で実行した。以前の値は [0129](0129-work-width.md) に残る。
 
 [0179](0179-parallel-invariants.md) の fixture の比較（30,024 要求と 36,231 要求）は 80 秒で打ち切る比べ方で、リポジトリのモデルの全件ではなかった。この計画の比較は全件を終えており、基準には 0179 の変更が入っている。
+
+追記: 乱数の比較に使ったコードはこの計画では残していなかった。生成の範囲と比較の手順を [0181 の比較コード](../experiments/parallel-successors/compare.py) に置いた。0181 で action・定数・CONSTRAINT の種類を足したので、同じ seed でもこの計画のときと同じモデルにはならない。同じ上限の比較は次で行う（最後の 2 つの数は、乱数では seed と秒数、fixture では分割の番号と個数）。`BASE` と `NEW` は変更前後の `idealis-core`。
+
+```bash
+python3 evals/experiments/parallel-successors/compare.py --allow-less-work BASE NEW random 41 300
+```
+
+```bash
+python3 evals/experiments/parallel-successors/compare.py --allow-less-work BASE NEW fixtures . 0 1
+```

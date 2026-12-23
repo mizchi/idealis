@@ -195,8 +195,8 @@ mod measurements {
                     BenchmarkId::new(format!("{name}-fork"), distinct),
                     |bencher| {
                         bencher.iter(|| {
-                            let budget = crate::safety_work::WorkBudget::new(10_000_000, 2);
-                            let mut worker = arena.fork(&budget, 0);
+                            let budget = crate::safety_work::WorkBudget::new(10_000_000);
+                            let mut worker = arena.fork(&budget);
                             for row in black_box(&inputs) {
                                 let value =
                                     check.eval(EvalContext::new(row, &[]), &mut worker).unwrap();

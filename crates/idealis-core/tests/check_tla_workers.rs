@@ -94,3 +94,31 @@ fn check_tla_with_workers_out_of_range_is_the_check_safety_parallel_error() {
         assert_eq!(direct, composed, "workers {workers}");
     }
 }
+
+/// Every level has a new value of `y`, and each worker pays for its first
+/// lookup in the set. Which path evaluates the invariant shows in the work.
+const LEVELS: &str = "---- MODULE Levels ----\nEXTENDS Integers\nVARIABLES x, y\nInit == x \\in 0..63 /\\ y = 0\nNext == y < 4 /\\ y' = y + 1 /\\ x' = x\nInv == (\\A q \\in 0..3 : q >= 0) /\\ [a |-> y] \\in [a : 0..9]\n====";
+
+fn check_levels(engine: &mut Engine, workers: u64, max_work: u64) -> Value {
+    send(
+        engine,
+        json!({"kind":"check-tla","source":LEVELS,"irVersion":2,"workers":workers,
+            "config":"INIT Init\nNEXT Next\nINVARIANT Inv\nCHECK_DEADLOCK FALSE",
+            "bounds":{"maxDepth":100,"maxStates":1000,"maxWork":max_work}}),
+    )
+}
+
+#[test]
+fn invariants_within_the_budget_are_not_repeated_because_another_worker_borrowed_the_rest() {
+    let mut engine = Engine::default();
+    let single = check_levels(&mut engine, 1, 1_000_000);
+    for workers in [2, 4] {
+        let roomy = check_levels(&mut engine, workers, 1_000_000);
+        assert_eq!(roomy["result"]["status"], "complete");
+        let work = roomy["result"]["work"].as_u64().unwrap();
+        assert!(work > single["result"]["work"].as_u64().unwrap());
+        for spare in [100, 500, 2000] {
+            assert_eq!(check_levels(&mut engine, workers, work + spare), roomy);
+        }
+    }
+}

@@ -3005,7 +3005,17 @@ pub(crate) mod repeated_successors {
     }
 
     pub(crate) fn count() {
-        SUMS.set(SUMS.get() + 1);
+        add(1);
+    }
+
+    /// Moves the additions evaluated on a worker to the thread of the test.
+    #[cfg(not(target_arch = "wasm32"))]
+    pub(crate) fn take() -> usize {
+        SUMS.replace(0)
+    }
+
+    pub(crate) fn add(sums: usize) {
+        SUMS.set(SUMS.get() + sums);
     }
 
     fn bounds(max_work: u64) -> SafetyBounds {

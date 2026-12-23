@@ -98,7 +98,7 @@ pub(crate) struct Arena<'a> {
     pub(crate) recorded_closed: bool,
     offset: usize,
     #[cfg(not(target_arch = "wasm32"))]
-    budget: Option<(&'a WorkBudget, usize)>,
+    budget: Option<&'a WorkBudget>,
     cells: Vec<Cell>,
     domains: HashMap<u64, Vec<Arc<FunctionDomain>>>,
     #[cfg(not(target_arch = "wasm32"))]
@@ -112,6 +112,7 @@ pub(crate) struct Arena<'a> {
     registered: RegisteredMembership,
     membership: MembershipCache,
     pub work: u64,
+    /// `work` may reach this. A fork raises it by borrowing from its budget.
     maximum: u64,
     pub(crate) reads_next: bool,
     pub(crate) state_reads: u64,
@@ -268,31 +269,37 @@ impl<'scope> Arena<'scope> {
     pub(crate) fn allows_local_skip(&self, count: usize) -> bool {
         #[cfg(not(target_arch = "wasm32"))]
         if self.budget.is_some() {
-            return false;
+            return true;
         }
         count as u64 <= self.maximum - self.work
     }
+    #[inline]
     pub fn consume(&mut self, count: usize) -> Result<(), CoreError> {
-        #[cfg(not(target_arch = "wasm32"))]
-        if let Some((budget, worker)) = self.budget {
-            let used = budget.consume(worker, count)?;
-            self.work += used;
-            return if used == count as u64 {
-                Ok(())
-            } else {
-                Err(work_exhausted())
-            };
-        }
         let count = count as u64;
         if count > self.maximum - self.work {
-            self.work = self.maximum;
-            return Err(work_exhausted());
+            return self.consume_borrowed(count);
         }
         self.work += count;
         Ok(())
     }
+    #[cold]
+    #[inline(never)]
+    fn consume_borrowed(&mut self, count: u64) -> Result<(), CoreError> {
+        #[cfg(not(target_arch = "wasm32"))]
+        if let Some(budget) = self.budget {
+            self.maximum += budget.borrow(count - (self.maximum - self.work));
+            if count <= self.maximum - self.work {
+                self.work += count;
+                return Ok(());
+            }
+        }
+        #[cfg(target_arch = "wasm32")]
+        let _ = count;
+        self.work = self.maximum;
+        Err(work_exhausted())
+    }
     #[cfg(not(target_arch = "wasm32"))]
-    pub fn fork<'a>(&'a self, budget: &'a WorkBudget, worker: usize) -> Arena<'a> {
+    pub fn fork<'a>(&'a self, budget: &'a WorkBudget) -> Arena<'a> {
         let mut worker = Arena {
             definitions: self.definitions,
             metadata: self.metadata.clone(),
@@ -300,8 +307,8 @@ impl<'scope> Arena<'scope> {
             prepared: self.prepared,
             constants: vec![None; self.constants.len()],
             offset: self.offset + self.cells.len(),
-            budget: Some((budget, worker)),
-            ..Arena::new(self.maximum)
+            budget: Some(budget),
+            ..Arena::new(0)
         };
         let domains = self.domains.values().flatten();
         if domains.clone().take(17).count() <= 16 {
@@ -327,8 +334,8 @@ impl<'scope> Arena<'scope> {
     /// A fork that also starts from the closed definitions recorded here. A
     /// delta does not carry new records back: see `recorded_closed`.
     #[cfg(not(target_arch = "wasm32"))]
-    pub fn fork_with_records<'a>(&'a self, budget: &'a WorkBudget, worker: usize) -> Arena<'a> {
-        let mut fork = self.fork(budget, worker);
+    pub fn fork_with_records<'a>(&'a self, budget: &'a WorkBudget) -> Arena<'a> {
+        let mut fork = self.fork(budget);
         fork.nullary_values.clone_from(&self.nullary_values);
         fork.function_heads = self
             .function_heads
@@ -336,6 +343,7 @@ impl<'scope> Arena<'scope> {
             .map(|(definition, head)| (*definition, head.clone()))
             .collect();
         fork.last_scalar = self.last_scalar;
+        fork.memo_epoch = self.memo_epoch;
         fork
     }
     #[cfg(not(target_arch = "wasm32"))]
@@ -352,14 +360,14 @@ impl<'scope> Arena<'scope> {
         }
     }
     /// Merges values whose registration `delta` has already charged to `work`,
-    /// and returns the charge for those another worker registered as well.
+    /// and takes back the charge for those another worker registered as well.
     #[cfg(not(target_arch = "wasm32"))]
-    pub fn merge_charged(&mut self, delta: ValueDelta) -> Result<(), CoreError> {
+    pub fn merge_charged(&mut self, delta: ValueDelta) -> Result<ValueRemap, CoreError> {
         let charged = delta.cells.len();
         let before = self.cells.len();
-        self.merge(delta)?;
+        let mapping = self.merge(delta)?;
         self.work -= (charged - (self.cells.len() - before)) as u64;
-        Ok(())
+        Ok(mapping)
     }
     #[cfg(not(target_arch = "wasm32"))]
     pub fn merge(&mut self, delta: ValueDelta) -> Result<ValueRemap, CoreError> {
@@ -2344,9 +2352,9 @@ mod tests {
         let before = root.work;
         assert!(!root.equal(left, right).unwrap());
         let spent = root.work - before;
-        let budget = WorkBudget::new(10_000, 2);
-        for worker in [0, 1] {
-            let mut arena = root.fork(&budget, worker);
+        let budget = WorkBudget::new(2 * crate::safety_work::WORK_BLOCK);
+        for _ in 0..2 {
+            let mut arena = root.fork(&budget);
             let mut local = wide_tuples_differing_only_at_the_end(&mut arena, 300);
             local = (
                 arena.set(vec![local.0]).unwrap(),
@@ -2367,9 +2375,9 @@ mod tests {
         use crate::safety_work::WorkBudget;
         let mut base = Arena::new(1000);
         let original = base.tuple(vec![Scalar::Int(0)]).unwrap();
-        let budget = WorkBudget::new(900, 2);
-        let mut first = base.fork(&budget, 0);
-        let mut second = base.fork(&budget, 1);
+        let budget = WorkBudget::new(2 * crate::safety_work::WORK_BLOCK);
+        let mut first = base.fork(&budget);
+        let mut second = base.fork(&budget);
         assert_eq!(first.tuple(vec![Scalar::Int(0)]).unwrap(), original);
         let left = first.set(vec![Scalar::Int(1)]).unwrap();
         let right = second.set(vec![Scalar::Int(2)]).unwrap();
@@ -2410,8 +2418,8 @@ mod tests {
     fn a_worker_arena_consumes_a_budget_wider_than_u32_and_reports_it_in_its_delta() {
         use crate::safety_work::WorkBudget;
         let base = Arena::new(4_294_967_306);
-        let budget = WorkBudget::new(4_294_967_306, 1);
-        let mut worker = base.fork(&budget, 0);
+        let budget = WorkBudget::new(4_294_967_306);
+        let mut worker = base.fork(&budget);
         worker.consume(u32::MAX as usize).unwrap();
         worker.consume(10).unwrap();
         assert_eq!(worker.work, 4_294_967_305);
@@ -2461,8 +2469,8 @@ mod tests {
         ];
         let mut arena = Arena::new(1000);
         let base = arena.function(first.clone()).unwrap();
-        let budget = WorkBudget::new(900, 1);
-        let mut overlay = arena.fork(&budget, 0);
+        let budget = WorkBudget::new(900);
+        let mut overlay = arena.fork(&budget);
         let local = overlay.function(second.clone()).unwrap();
         assert_ne!(base, local);
         assert_eq!(overlay.function(first.clone()).unwrap(), base);
@@ -2717,9 +2725,9 @@ mod compact_overlay_tests {
     fn overlays_remap_function_keys_and_payloads_without_mutating_the_base() {
         let mut base = Arena::new(10000);
         let original = base.tuple(vec![Scalar::Int(0); 64]).unwrap();
-        let budget = WorkBudget::new(9000, 2);
-        let mut first = base.fork(&budget, 0);
-        let mut second = base.fork(&budget, 1);
+        let budget = WorkBudget::new(9000);
+        let mut first = base.fork(&budget);
+        let mut second = base.fork(&budget);
         let left = first.string("left".into()).unwrap();
         let right = second.string("right".into()).unwrap();
         assert_eq!(left, right);
@@ -2788,8 +2796,8 @@ mod compact_domain_owner_tests {
     #[test]
     fn a_worker_created_domain_is_registered_in_the_root_and_reused() {
         let mut root = Arena::new(1000);
-        let budget = WorkBudget::new(900, 1);
-        let mut worker = root.fork(&budget, 0);
+        let budget = WorkBudget::new(900);
+        let mut worker = root.fork(&budget);
         let original = worker.tuple(vec![Scalar::Int(0); 32]).unwrap();
         let Cell::Function(function) = worker.cell(original).unwrap() else {
             panic!("function")
@@ -2852,8 +2860,8 @@ mod binary_membership_tests {
         }
         #[cfg(not(target_arch = "wasm32"))]
         {
-            let budget = crate::safety_work::WorkBudget::new(900, 1);
-            let worker = arena.fork(&budget, 0);
+            let budget = crate::safety_work::WorkBudget::new(900);
+            let worker = arena.fork(&budget);
             assert_eq!(worker.binary_function_membership(integers, int_range), None);
         }
     }
@@ -2874,9 +2882,9 @@ mod compact_worker_alias_tests {
             panic!("function")
         };
         let original_domain = Arc::clone(&function.domain);
-        let budget = WorkBudget::new(9000, 2);
-        let mut first = root.fork(&budget, 0);
-        let mut second = root.fork(&budget, 1);
+        let budget = WorkBudget::new(9000);
+        let mut first = root.fork(&budget);
+        let mut second = root.fork(&budget);
         let left = first
             .replace(original, &[Scalar::Int(1)], Scalar::Int(1))
             .unwrap();
@@ -3001,8 +3009,8 @@ mod function_probe_tests {
                 (Scalar::Int(1_091_714_232), Scalar::Int(-1_935_938_920)),
             ])
             .unwrap();
-        let budget = WorkBudget::new(900, 1);
-        let mut worker = root.fork(&budget, 0);
+        let budget = WorkBudget::new(900);
+        let mut worker = root.fork(&budget);
         let source = worker
             .function(vec![
                 (Scalar::Int(0), Scalar::Int(2)),
@@ -3103,8 +3111,8 @@ mod repeated_worker_sets {
     #[test]
     fn previously_registered_rows_do_not_repeat_comparisons() {
         let base = Arena::new(1);
-        let shared = crate::safety_work::WorkBudget::new(1, 2);
-        let mut arena = base.fork(&shared, 0);
+        let shared = crate::safety_work::WorkBudget::new(1);
+        let mut arena = base.fork(&shared);
         let row = vec![Int(5), Int(4), Int(5)];
         comparisons::take();
         let answer = arena.set(row.clone()).unwrap();
@@ -3119,14 +3127,14 @@ mod repeated_worker_sets {
         assert_eq!(arena.work, 1);
         assert_eq!(arena.set(vec![Int(5), Int(4)]).unwrap(), answer);
         assert!(comparisons::take().0 > 0);
-        let mut second = base.fork(&shared, 1);
+        let mut second = base.fork(&shared);
         assert_eq!(second.set(row).unwrap_err().code, "budget");
     }
     #[test]
     fn incomparable_and_unregistered_rows_stay_errors() {
         let base = Arena::new(10);
-        let budget = crate::safety_work::WorkBudget::new(1, 2);
-        let mut arena = base.fork(&budget, 0);
+        let budget = crate::safety_work::WorkBudget::new(1);
+        let mut arena = base.fork(&budget);
         for _ in 0..2 {
             assert_eq!(
                 arena.set(vec![Bool(false), Int(0)]).unwrap_err().message,
@@ -3144,9 +3152,9 @@ mod repeated_worker_sets {
     #[test]
     fn separate_ranges_with_equal_indices_get_their_own_sets() {
         let mut base = Arena::new(40);
-        let budget = crate::safety_work::WorkBudget::new(20, 2);
-        let mut one = base.fork(&budget, 0);
-        let mut two = base.fork(&budget, 1);
+        let budget = crate::safety_work::WorkBudget::new(2 * crate::safety_work::WORK_BLOCK);
+        let mut one = base.fork(&budget);
+        let mut two = base.fork(&budget);
         let a = one.string_ref("a").unwrap();
         let b = two.string_ref("b").unwrap();
         let mid1 = one.string_ref("ax").unwrap();
@@ -3182,8 +3190,8 @@ mod repeated_worker_sets {
             comparisons::take();
             assert_eq!(base.set(row.clone()).unwrap(), value);
             assert!(comparisons::take().0 > 0);
-            let budget = crate::safety_work::WorkBudget::new(0, 2);
-            let mut fork = base.fork(&budget, 0);
+            let budget = crate::safety_work::WorkBudget::new(0);
+            let mut fork = base.fork(&budget);
             assert_eq!(fork.set(row.clone()).unwrap(), value);
             comparisons::take();
             assert_eq!(fork.set(row).unwrap(), value);
@@ -3195,8 +3203,8 @@ mod repeated_worker_sets {
     #[test]
     fn replacing_a_row_keeps_distinct_sets_distinct() {
         let base = Arena::new(2);
-        let budget = crate::safety_work::WorkBudget::new(2, 2);
-        let mut fork = base.fork(&budget, 0);
+        let budget = crate::safety_work::WorkBudget::new(2);
+        let mut fork = base.fork(&budget);
         let first = vec![Int(0), Int(1), Int(2), Int(3), Int(4)];
         let second = vec![Int(0), Int(2), Int(2), Int(3), Int(4)];
         let full = fork.set(first.clone()).unwrap();
@@ -3211,8 +3219,8 @@ mod repeated_worker_sets {
         assert_eq!(fork.work, 2);
         for (rows, width) in [(1025, 2), (257, 128)] {
             let base = Arena::new(2_000);
-            let budget = crate::safety_work::WorkBudget::new(2_000, 2);
-            let mut fork = base.fork(&budget, 0);
+            let budget = crate::safety_work::WorkBudget::new(2_000);
+            let mut fork = base.fork(&budget);
             let sequence = |i: i32| (i..i + width).rev().map(Int).collect::<Vec<_>>();
             let mut handles = Vec::new();
             for i in 0..rows {
@@ -3238,8 +3246,8 @@ mod repeated_worker_sets {
     #[test]
     fn unretained_rows_still_reuse_the_registered_value() {
         let base = Arena::new(1_025);
-        let budget = crate::safety_work::WorkBudget::new(1_025, 2);
-        let mut fork = base.fork(&budget, 0);
+        let budget = crate::safety_work::WorkBudget::new(1_025);
+        let mut fork = base.fork(&budget);
         let mut misses = 0;
         for i in 0..1_025 {
             let row = (i..i + 128).rev().map(Int).collect::<Vec<_>>();
@@ -3351,9 +3359,9 @@ mod prepared_data_tests {
         };
         let program = PreparedProgram::from_roots(vec![&expression]);
         let mut root = Arena::with_prepared(1000, &program);
-        let budget = WorkBudget::new(900, 2);
-        let mut first = root.fork(&budget, 0);
-        let mut second = root.fork(&budget, 1);
+        let budget = WorkBudget::new(2 * crate::safety_work::WORK_BLOCK);
+        let mut first = root.fork(&budget);
+        let mut second = root.fork(&budget);
         let left = first.string("left".into()).unwrap();
         let right = expression
             .eval(EvalContext::new(&[], &[]), &mut second)
@@ -3432,8 +3440,8 @@ mod comparison_reads {
 
         let mut base = Arena::new(1000);
         let first = base.string("a".into()).unwrap();
-        let budget = WorkBudget::new(1000, 1);
-        let mut child = base.fork(&budget, 0);
+        let budget = WorkBudget::new(1000);
+        let mut child = base.fork(&budget);
         let second = child.string("ab".into()).unwrap();
         ordered_strings(&mut child, first, second);
     }
