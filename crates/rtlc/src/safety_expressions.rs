@@ -1499,7 +1499,7 @@ impl Expression {
         }) && arena
             .metadata
             .as_ref()
-            .is_some_and(|metadata| metadata.is_closed_value_definition(definition))
+            .is_some_and(|metadata| metadata.is_closed_definition(definition))
         {
             if let Some(recorded) = arena.nullary_values.get(&definition).copied()
                 && recorded.covers(ctx)

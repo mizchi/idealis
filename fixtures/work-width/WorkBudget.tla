@@ -6,5 +6,5 @@ Init == a = 0 /\ b = 0 /\ c = 0
 Next == \/ a < N /\ a' = a + 1 /\ UNCHANGED <<b, c>>
         \/ b < N /\ b' = b + 1 /\ UNCHANGED <<a, c>>
         \/ c < N /\ c' = c + 1 /\ UNCHANGED <<a, b>>
-Inv == \A i \in 1..K : i >= 1
+Inv == \A i \in 1..K : a + i >= 1
 ====
