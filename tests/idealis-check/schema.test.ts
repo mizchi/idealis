@@ -25,7 +25,7 @@ const validators = async (name: string) => {
 };
 
 test("ajv accepts every reachable state", async () => {
-  for (const name of ["permissions", "sessions", "bank"]) {
+  for (const name of ["permissions", "sessions", "bank", "shop"]) {
     const valid = await validators(name);
     const states = (await read(`${name}.states.json`)) as unknown[];
     assert.ok(states.length > 0);

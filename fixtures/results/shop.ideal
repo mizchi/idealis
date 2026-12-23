@@ -1,0 +1,46 @@
+model Shop {
+  enum Item = Bow | Sword
+  data Offer = { item: Item, price: Nat }
+  var gold: one Nat
+  var owned: set Item
+  var held: lone Item
+
+  derive price(item: Item) = match item { Bow => 1  Sword => 2 }
+
+  init { gold = 3, no owned, no held }
+
+  // The caller learns whether the item was bought; a refusal changes nothing.
+  behavior offer(item: Item) -> bought: Bool {
+    guard { item not in owned }
+    update {
+      if { gold >= price(item) } then {
+        gold = gold - price(item)
+        owned = owned + item
+      }
+    }
+    return gold >= price(item)
+  }
+  // The item that was held before.
+  behavior equip(item: Item) -> before: lone Item {
+    guard { item in owned }
+    update { held = item }
+    return held
+  }
+  // What is left in the shop after the step, and the coins.
+  behavior list() -> unsold: set Item {
+    return Item - owned
+  }
+  behavior sell(item: Item) -> sold: Offer {
+    guard { item in owned, held != item }
+    update { gold = gold + price(item), owned = owned - item }
+    return Offer { item: item, price: gold' }
+  }
+  // A step without a result.
+  behavior drop() {
+    guard { some held }
+    update { held = none }
+  }
+
+  invariant Coins { gold <= 3 }
+  scope Int = 0..5
+}

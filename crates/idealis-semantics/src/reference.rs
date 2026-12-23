@@ -1554,7 +1554,9 @@ fn large_quantifier(model: &Model, universe: &Universe<'_>) -> Option<(String, u
     });
     from_formulas.or_else(|| {
         model.actions.iter().find_map(|action| {
-            action.assignments.iter().find_map(|(_, value)| {
+            let assigned = action.assignments.iter().map(|(_, value)| value);
+            let returned = action.result.iter().map(|result| &result.value);
+            assigned.chain(returned).find_map(|value| {
                 let bindings = expression_bindings(universe, value);
                 (bindings > MAX_BINDINGS).then(|| (format!("action {}", action.name), bindings))
             })
@@ -3250,6 +3252,9 @@ pub struct Step {
     pub action: String,
     pub args: Vec<(String, Data)>,
     pub next: Option<Next>,
+    /// The values of the action's result (#395), when it has one and the
+    /// guards hold.
+    pub result: Option<Vec<Data>>,
 }
 
 /// The reference semantics as a machine to drive step by step: the
@@ -3500,10 +3505,21 @@ impl<'a> Machine<'a> {
                     .map(|(param, _)| (param.clone(), self.data(&bound[param])))
                     .collect();
                 let next = self.next(action, &scene, state);
+                let result = match (&next, &action.result) {
+                    (Some(_), Some(result)) => Some(
+                        self.universe
+                            .expression(&result.value, &scene)
+                            .iter()
+                            .map(|tuple| self.data(&tuple[0]))
+                            .collect(),
+                    ),
+                    _ => None,
+                };
                 steps.push(Step {
                     action: action.name.clone(),
                     args,
                     next,
+                    result,
                 });
             }
         }

@@ -164,6 +164,9 @@ impl<'a> Arithmetic<'a> {
             for (_, value) in &action.assignments {
                 self.expression(value)?;
             }
+            if let Some(result) = &action.result {
+                self.expression(&result.value)?;
+            }
         }
         Ok(())
     }

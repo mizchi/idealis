@@ -32,6 +32,7 @@ fn typescript_implementations_conform() {
         ("fixtures/rmodel/permissions.ideal", "permissions"),
         ("fixtures/rmodel/sessions.ideal", "sessions"),
         ("fixtures/rcheck/bank.ideal", "bank"),
+        ("fixtures/results/shop.ideal", "shop"),
     ] {
         let report = run(model, driver, "none");
         assert_eq!(report.status, Status::Matched, "{driver}: {report:?}");
@@ -66,6 +67,9 @@ fn typescript_faults_are_found() {
         ),
         ("fixtures/rmodel/sessions.ideal", "sessions", "login", 3),
         ("fixtures/rcheck/bank.ideal", "bank", "withdraw", 2),
+        // Wrong results (#395); the states agree.
+        ("fixtures/results/shop.ideal", "shop", "equip", 2),
+        ("fixtures/results/shop.ideal", "shop", "sell", 2),
     ] {
         let report = run(model, driver, fault);
         assert_eq!(
@@ -76,4 +80,14 @@ fn typescript_faults_are_found() {
         let failure = report.failure.unwrap();
         assert_eq!(failure.path.len(), length, "{driver} {fault}: {failure:?}");
     }
+}
+
+/// The generated driver refuses an accepted command that gives no result.
+#[test]
+#[ignore = "needs the TypeScript build; run by just idealis-check-typescript"]
+fn typescript_reports_a_missing_result() {
+    let report = run("fixtures/results/shop.ideal", "shop", "none-given");
+    assert_eq!(report.status, Status::Error, "{report:?}");
+    let detail = report.detail.unwrap();
+    assert!(detail.contains("offer returns bought"), "{detail}");
 }

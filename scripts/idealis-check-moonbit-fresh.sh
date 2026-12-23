@@ -14,14 +14,14 @@ for copy in recorded fresh; do
       cp "$module/$file" "$work/$copy/$file"
     done
 done
-for model in fixtures/rmodel/permissions.ideal fixtures/rmodel/sessions.ideal fixtures/rcheck/bank.ideal; do
+for model in fixtures/rmodel/permissions.ideal fixtures/rmodel/sessions.ideal fixtures/rcheck/bank.ideal fixtures/results/shop.ideal; do
   name=$(basename "$model" .ideal)
   "$checker" generate "$model" moonbit > "$work/fresh/$name/bindings.mbt"
 done
 (cd "$work/recorded" && moon fmt >/dev/null)
 (cd "$work/fresh" && moon fmt >/dev/null)
 status=0
-for name in permissions sessions bank; do
+for name in permissions sessions bank shop; do
   if ! diff -u "$module/$name/bindings.mbt" "$work/fresh/$name/bindings.mbt"; then
     echo "$module/$name/bindings.mbt is stale: regenerate and run moon fmt" >&2
     status=1

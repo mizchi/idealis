@@ -421,7 +421,9 @@ fn header_grammar(block: &str, line: &str) -> Option<(&'static str, &'static str
         "var" => {
             "`var name: one T`, `lone T`, `set T` or `T -> lone U`: a state variable names its multiplicity."
         }
-        "behavior" => "`behavior name(param: T, …) { guard { … } update { … } }`.",
+        "behavior" => {
+            "`behavior name(param: T, …) { guard { … } update { … } }`, or with a result `behavior name(…) -> name: T { … return value }`."
+        }
         _ => return None,
     };
     Some((
@@ -450,7 +452,9 @@ fn block_grammar(block: &str) -> &'static str {
         "record" => {
             "A record value is `Type { field: value, field: value }`: fields separated by commas, with no comma after the last field."
         }
-        "behavior" => "A behavior body holds `guard { … }` and `update { … }`.",
+        "behavior" => {
+            "A behavior body holds `guard { … }` and `update { … }`, and `return value` at the end where the header declares a result."
+        }
         _ => {
             "At the top level, write declarations: `model`, `enum`, `variant`, `data`, `var`, `init`, `behavior`, `invariant`, `reachable`, `deadlock`, `transition`, `leads_to`, `eventually`, `fairness`, `scope`."
         }

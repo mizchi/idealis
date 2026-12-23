@@ -18,8 +18,8 @@ pub use syntax::vocabulary::{
     LocalizedText, Vocabulary, VocabularyRole, VocabularyTerm, parse_vocabulary,
 };
 pub use syntax::{
-    Action, Arith, AtomName, BOOL, Binder, Check, CheckKind, CheckSelection, Compare, Config,
-    DataKind, Expectation, Expr, Extremum, Fairness, FairnessKind, Fold, Formula, INT, Int,
+    Action, ActionResult, Arith, AtomName, BOOL, Binder, Check, CheckKind, CheckSelection, Compare,
+    Config, DataKind, Expectation, Expr, Extremum, Fairness, FairnessKind, Fold, Formula, INT, Int,
     IntCompare, MAX_FOLD_STEPS, Model, Mult, NAT, Phase, Quantifier, RangeSort, Record, Relation,
     Scope, SetOp, Shape, TemporalCheck, TransitionCheck, Until,
 };

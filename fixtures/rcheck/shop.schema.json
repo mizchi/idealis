@@ -1,0 +1,187 @@
+{
+  "$defs": {
+    "Bool": {
+      "type": "boolean"
+    },
+    "Command": {
+      "oneOf": [
+        {
+          "additionalProperties": false,
+          "properties": {
+            "item": {
+              "$ref": "#/$defs/Item"
+            },
+            "kind": {
+              "const": "offer"
+            }
+          },
+          "required": [
+            "kind",
+            "item"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "item": {
+              "$ref": "#/$defs/Item"
+            },
+            "kind": {
+              "const": "equip"
+            }
+          },
+          "required": [
+            "kind",
+            "item"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "kind": {
+              "const": "list"
+            }
+          },
+          "required": [
+            "kind"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "item": {
+              "$ref": "#/$defs/Item"
+            },
+            "kind": {
+              "const": "sell"
+            }
+          },
+          "required": [
+            "kind",
+            "item"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "kind": {
+              "const": "drop"
+            }
+          },
+          "required": [
+            "kind"
+          ],
+          "type": "object"
+        }
+      ]
+    },
+    "Config": {
+      "additionalProperties": false,
+      "properties": {},
+      "required": [],
+      "type": "object"
+    },
+    "Int": {
+      "type": "integer"
+    },
+    "Item": {
+      "enum": [
+        "Bow",
+        "Sword"
+      ]
+    },
+    "Nat": {
+      "maximum": 9223372036854775807,
+      "minimum": 0,
+      "type": "integer"
+    },
+    "Offer": {
+      "additionalProperties": false,
+      "properties": {
+        "item": {
+          "$ref": "#/$defs/Item"
+        },
+        "price": {
+          "$ref": "#/$defs/Nat"
+        }
+      },
+      "required": [
+        "item",
+        "price"
+      ],
+      "type": "object"
+    },
+    "Results": {
+      "additionalProperties": false,
+      "properties": {
+        "equip": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Item"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "list": {
+          "items": {
+            "$ref": "#/$defs/Item"
+          },
+          "type": "array",
+          "uniqueItems": true
+        },
+        "offer": {
+          "$ref": "#/$defs/Bool"
+        },
+        "sell": {
+          "$ref": "#/$defs/Offer"
+        }
+      },
+      "required": [
+        "offer",
+        "equip",
+        "list",
+        "sell"
+      ],
+      "type": "object"
+    },
+    "State": {
+      "additionalProperties": false,
+      "properties": {
+        "gold": {
+          "$ref": "#/$defs/Nat"
+        },
+        "held": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Item"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "owned": {
+          "items": {
+            "$ref": "#/$defs/Item"
+          },
+          "type": "array",
+          "uniqueItems": true
+        }
+      },
+      "required": [
+        "gold",
+        "owned",
+        "held"
+      ],
+      "type": "object"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Shop"
+}

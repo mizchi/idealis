@@ -100,6 +100,15 @@ impl QuintLike<'_> {
             for (var, value) in &action.assignments {
                 parts.push(format!("{var}' = {}", self.expression(value)));
             }
+            let returned = action.result.as_ref().map_or_else(String::new, |result| {
+                format!(
+                    "  // {} returns {} = {}\n",
+                    action.name,
+                    result.name,
+                    self.expression(&result.value)
+                )
+            });
+            out.push_str(&returned);
             out.push_str(&format!(
                 "  action {}({}) = all {{\n{}\n  }}\n",
                 action.name,
