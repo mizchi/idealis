@@ -116,6 +116,7 @@ pub(crate) struct Arena<'a> {
     pub(crate) memo_epoch: u64,
     pub(crate) last_scalar: Option<usize>,
     pub(crate) registered_work: u64,
+    pub(crate) candidate_sets: crate::safety_expressions::CandidateSets,
 }
 
 #[cfg(test)]
@@ -214,6 +215,7 @@ impl<'scope> Arena<'scope> {
             memo_epoch: 0,
             last_scalar: None,
             registered_work: 0,
+            candidate_sets: Default::default(),
         }
     }
     pub fn with_prepared(maximum: u64, prepared: &'scope PreparedProgram) -> Self {
@@ -259,6 +261,13 @@ impl<'scope> Arena<'scope> {
     ) -> Option<&'scope crate::safety_expressions::BindRun> {
         self.prepared
             .and_then(|prepared| prepared.bind_run(branch, position))
+    }
+    pub(crate) fn allows_local_skip(&self, count: usize) -> bool {
+        #[cfg(not(target_arch = "wasm32"))]
+        if self.budget.is_some() {
+            return false;
+        }
+        count as u64 <= self.maximum - self.work
     }
     pub fn consume(&mut self, count: usize) -> Result<(), CoreError> {
         #[cfg(not(target_arch = "wasm32"))]
