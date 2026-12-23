@@ -361,6 +361,9 @@ impl Formula {
 #[derive(Clone, Debug)]
 pub struct Action {
     pub name: String,
+    /// The behavior the source writes: `name`, but for the alternatives
+    /// (#275) of one, whose steps are actions named after what they include.
+    pub behavior: String,
     /// Parameters and their sigs.
     pub params: Vec<(String, String)>,
     /// `step(d: -k..k)` (#321): the set expression a parameter ranges over,
@@ -381,8 +384,6 @@ pub struct Action {
 #[derive(Clone, Debug, PartialEq)]
 pub struct ActionResult {
     pub name: String,
-    /// The behavior that declares it, which its alternatives (#275) share.
-    pub behavior: String,
     /// `T`, `lone T` or `set T`: always unary.
     pub shape: Shape,
     /// Read in the state before the step, with `x'` for the value of `x`
@@ -3429,6 +3430,7 @@ impl Parser {
             None
         };
         let mut action = Action {
+            behavior: name.clone(),
             name,
             params,
             domains,
@@ -3579,12 +3581,7 @@ impl Parser {
                 "{behavior}: return comes last in a behavior"
             )));
         }
-        Ok(Some(ActionResult {
-            name,
-            behavior: behavior.to_owned(),
-            shape,
-            value,
-        }))
+        Ok(Some(ActionResult { name, shape, value }))
     }
 
     /// The source offset of the next token, or `missing` at the end.
@@ -10714,7 +10711,7 @@ fn check_in(
         }
         if let Some(result) = &mut written.result {
             let reads = operators::Names::of(&result.value).free;
-            let offset = locations.returns.get(&result.behavior).copied();
+            let offset = locations.returns.get(&written.behavior).copied();
             locations.current.set(offset.or(locations.current.get()));
             if let Some((name, _)) = definitions
                 .iter()
@@ -10855,7 +10852,7 @@ fn check_in(
             branches.sort_by_key(|branch| branch.offset);
         }
     }
-    shared_results(&target.actions)?;
+    alternatives_agree(&target.actions)?;
     // After the behaviors, whose checked results the transitions read. A
     // model that is checked again, for a config or from the IR, has them by
     // name in `named` alone; only the source has declarations to point at.
@@ -10921,28 +10918,31 @@ fn check_in(
     Ok(())
 }
 
-/// The alternatives of a behavior (#275) return what the behavior does, and
-/// no other behavior has its name.
-fn shared_results(actions: &[Action]) -> Result<(), Error> {
-    let mut results: BTreeMap<&String, &ActionResult> = BTreeMap::new();
+/// The alternatives of a behavior (#275) return what the behavior does, or
+/// nothing where it returns nothing, and no other behavior has its name.
+/// The source always agrees; the IR may not.
+fn alternatives_agree(actions: &[Action]) -> Result<(), Error> {
+    let names: BTreeSet<&String> = actions.iter().map(|action| &action.name).collect();
+    let mut results: BTreeMap<&String, Option<&ActionResult>> = BTreeMap::new();
     for action in actions {
-        let Some(result) = &action.result else {
-            continue;
-        };
-        let behavior = &result.behavior;
-        if *behavior != action.name && actions.iter().any(|other| other.name == *behavior) {
+        let Action { name, behavior, .. } = action;
+        if behavior != name && names.contains(behavior) {
             return Err(Error::kind(format!(
-                "{}: returns the result of {behavior}, which is another behavior",
-                action.name
+                "{name}: an alternative of {behavior}, which is another behavior"
             )));
         }
-        let first = results.entry(behavior).or_insert(result);
-        if (&first.name, &first.shape) != (&result.name, &result.shape)
-            || !same_value(&first.value, &result.value)
-        {
+        let result = action.result.as_ref();
+        let first = *results.entry(behavior).or_insert(result);
+        let same = match (first, result) {
+            (Some(first), Some(result)) => {
+                (&first.name, &first.shape) == (&result.name, &result.shape)
+                    && same_value(&first.value, &result.value)
+            }
+            (first, result) => first.is_none() && result.is_none(),
+        };
+        if !same {
             return Err(Error::kind(format!(
-                "{}: {behavior} has another result in another alternative",
-                action.name
+                "{name}: {behavior} has another result in another alternative"
             )));
         }
     }

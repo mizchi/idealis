@@ -447,6 +447,56 @@ fn a_behavior_that_does_not_answer_is_an_error() {
     }
 }
 
+/// The same with alternatives (#405), whose steps have names of their own.
+#[test]
+fn a_behavior_with_alternatives_that_does_not_answer_is_an_error() {
+    let parse = |source: &str| idealis_model::parse(source).unwrap_or_else(|e| panic!("{e}"));
+    let model = |behaviors: &str| {
+        parse(&format!(
+            "model Purse {{
+  var gold: one Nat
+  init {{ gold = 1 }}
+  {behaviors}
+  scope Int = 0..1
+}}"
+        ))
+    };
+    let parts = "behavior has() { guard { gold > 0 } }
+  behavior lacks() { guard { gold = 0 } }
+  behavior pay() { guard { gold > 0 } update { gold = gold - 1 } }";
+    // A question changes nothing, so its alternatives were stutters.
+    let asked = model("behavior rich() -> yes: Bool { return gold > 0 }");
+    let alternatives = "when { gold > 0 } includes has() or when { gold = 0 } includes lacks()";
+    let silent = model(&format!("{parts} behavior rich() {{ {alternatives} }}"));
+    // An offer changes gold, so its alternatives were steps of another name.
+    let bought = model(
+        "behavior buy() -> bought: Bool {
+    update { if { gold > 0 } then { gold = gold - 1 } }
+    return gold > 0
+  }",
+    );
+    let paid = "when { gold > 0 } includes pay() or when { gold = 0 } includes lacks()";
+    let quiet = model(&format!("{parts} behavior buy() {{ {paid} }}"));
+    for (detailed, abstract_, detail) in [
+        (&silent, &asked, "rich returns yes"),
+        (&quiet, &bought, "buy returns bought"),
+    ] {
+        let report = refines(detailed, abstract_, usize::MAX);
+        assert_eq!(report.status, RefineStatus::Error, "{report:?}");
+        assert_eq!(
+            report.detail,
+            Some(format!(
+                "{detail} in the abstract model and nothing in the detailed one"
+            ))
+        );
+    }
+    // A behavior that only looks like an alternative of rich is another one.
+    let other = model("behavior rich_has() { guard { gold > 0 } }");
+    let report = refines(&other, &asked, usize::MAX);
+    assert_eq!(report.status, RefineStatus::Refined, "{report:?}");
+    assert_eq!(report.uncompared.len(), 1, "{report:?}");
+}
+
 /// A step under another name is matched by the states alone, so it cannot
 /// be one that answers; a behavior of the abstract name wraps it.
 #[test]

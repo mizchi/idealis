@@ -1091,3 +1091,44 @@ fn a_deadlock_property_and_its_condition_round_trip() {
         round_trip(config, &configured);
     }
 }
+
+/// #405: an alternative (#275) keeps the behavior it comes from, whether or
+/// not the behavior has a result.
+#[test]
+fn an_alternative_keeps_its_behavior() {
+    let source = "model M {
+  var gold: one Nat
+  init { gold = 1 }
+  behavior keep() { guard { gold = 0 } }
+  behavior spend() { guard { gold > 0 } update { gold = gold - 1 } }
+  behavior act() {
+    when { gold = 0 } includes keep() or when { gold > 0 } includes spend()
+  }
+  behavior reset() { update { gold = 1 } }
+  scope Int = 0..1
+}";
+    let model = idealis_model::parse(source).unwrap();
+    let written = serde_json::to_value(idealis_check::ir::to_ir(&model).unwrap()).unwrap();
+    let behaviors: Vec<_> = (written["actions"].as_array().unwrap().iter())
+        .map(|action| (&action["name"], action.get("behavior")))
+        .collect();
+    let act = serde_json::json!("act");
+    assert_eq!(
+        behaviors,
+        [
+            (&serde_json::json!("act_keep"), Some(&act)),
+            (&serde_json::json!("act_spend"), Some(&act)),
+            (&serde_json::json!("reset"), None),
+        ]
+    );
+    let (read, _) = idealis_check::ir::parse(&written.to_string()).unwrap();
+    let again = idealis_check::ir::to_ir(&read).unwrap();
+    assert_eq!(serde_json::to_value(again).unwrap(), written);
+    let mut wrong = written.clone();
+    wrong["actions"][0]["behavior"] = "reset".into();
+    let error = idealis_check::ir::parse(&wrong.to_string()).unwrap_err();
+    assert!(
+        error.contains("act_keep: an alternative of reset, which is another behavior"),
+        "{error}"
+    );
+}

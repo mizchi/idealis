@@ -139,7 +139,7 @@ pub fn refines(
 /// The behavior an action with a result answers for (#401); alternatives
 /// (#275) answer for the behavior that has them.
 fn answering(action: &Action) -> Option<String> {
-    Some(action.result.as_ref()?.behavior.clone())
+    action.result.as_ref().map(|_| action.behavior.clone())
 }
 
 /// What the caller of an answering behavior sees of a step: the arguments,
@@ -162,7 +162,7 @@ impl Answer {
         let result = action.result.as_ref()?;
         let values = step.result.as_ref()?;
         Some(Self {
-            behavior: result.behavior.clone(),
+            behavior: action.behavior.clone(),
             name: model
                 .written_parameter(&action.name, &result.name)
                 .to_owned(),
@@ -338,11 +338,11 @@ fn answering_behaviors(
             continue;
         };
         let silent =
-            |detailed: &Action| detailed.result.is_none() && detailed.name == result.behavior;
+            |detailed: &Action| detailed.result.is_none() && detailed.behavior == action.behavior;
         if concrete.actions.iter().any(silent) {
             return Err(Stop::Error(format!(
                 "{} returns {} in the abstract model and nothing in the detailed one",
-                result.behavior,
+                action.behavior,
                 abstract_.written_parameter(&action.name, &result.name)
             )));
         }
