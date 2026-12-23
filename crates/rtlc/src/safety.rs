@@ -230,6 +230,12 @@ struct Search<'a, 'cache, R: Recording = NoCoverage> {
     calls: HashMap<(usize, Scalar), RepeatedWork>,
     space: usize,
     epoch: u64,
+    /// Set while rounds run in parallel: `accept` then records new states in
+    /// `pending` instead of evaluating their invariants.
+    #[cfg(not(target_arch = "wasm32"))]
+    defers: bool,
+    #[cfg(not(target_arch = "wasm32"))]
+    pending: Vec<parallel::Pending>,
 }
 
 /// Concrete reachable states in program variable order. Successors are state indices
@@ -501,6 +507,10 @@ impl SafetyProgram {
             },
             space: 4_000_000,
             epoch: 0,
+            #[cfg(not(target_arch = "wasm32"))]
+            defers: false,
+            #[cfg(not(target_arch = "wasm32"))]
+            pending: Vec::new(),
             result: SafetyResult {
                 status: "complete".into(),
                 reason: None,
@@ -750,7 +760,9 @@ impl<'program, R: Recording> Search<'program, '_, R> {
                 if pool.is_none() {
                     pool = Some(parallel::Workers::new(workers, self.store.width)?);
                 }
+                self.defers = parallel::defers_invariants(program);
                 self.parallel_frontier(index..end, pool.as_mut().unwrap(), arena)?;
+                self.defers = false;
                 if self.stopped() {
                     return Ok(());
                 }
@@ -1458,6 +1470,16 @@ impl<'program, R: Recording> Search<'program, '_, R> {
         } else if !self.roots.contains(&index) {
             self.roots.push(index);
         }
+        #[cfg(not(target_arch = "wasm32"))]
+        if self.defers {
+            if existing.is_none() {
+                self.pending.push(parallel::Pending {
+                    index,
+                    generated: self.result.generated,
+                });
+            }
+            return Ok(());
+        }
         let checks_candidate = (existing.is_none() && !self.program.invariants.is_empty())
             || if parent.is_some() {
                 !self.program.action_properties.is_empty()
@@ -1495,6 +1517,24 @@ impl<'program, R: Recording> Search<'program, '_, R> {
         }
         Ok(())
     }
+    #[cfg(not(target_arch = "wasm32"))]
+    fn violate(
+        &mut self,
+        status: &str,
+        name: &str,
+        index: usize,
+        arena: &Arena,
+    ) -> Result<(), CoreError> {
+        self.result.status = status.into();
+        self.result.reason = None;
+        self.result.violation = Some(SafetyViolation {
+            name: name.into(),
+            trace: self.trace(index, arena)?,
+            loop_start: None,
+            loop_action: None,
+        });
+        Ok(())
+    }
     fn portable(&self, index: usize, arena: &Arena) -> Result<Vec<Value>, CoreError> {
         self.store
             .state(index)
@@ -1522,6 +1562,26 @@ impl<'program, R: Recording> Search<'program, '_, R> {
     }
 }
 
+/// The name of the first invariant that `values` violates.
+fn violated_invariant<'a>(
+    program: &'a SafetyProgram,
+    values: &[Scalar],
+    arena: &mut Arena<'a>,
+) -> Result<Option<&'a str>, CoreError> {
+    #[cfg(all(test, not(target_arch = "wasm32")))]
+    parallel::tests::record_evaluation();
+    for predicate in &program.invariants {
+        if !predicate
+            .expression
+            .eval(EvalContext::new(values, &[]), arena)?
+            .boolean()?
+        {
+            return Ok(Some(&predicate.name));
+        }
+    }
+    Ok(None)
+}
+
 fn check_properties<'a>(
     program: &'a SafetyProgram,
     values: &[Scalar],
@@ -1530,16 +1590,8 @@ fn check_properties<'a>(
     is_new: bool,
     arena: &mut Arena<'a>,
 ) -> Result<Option<(&'static str, &'a str)>, CoreError> {
-    if is_new {
-        for predicate in &program.invariants {
-            if !predicate
-                .expression
-                .eval(EvalContext::new(values, &[]), arena)?
-                .boolean()?
-            {
-                return Ok(Some(("invariant-violation", &predicate.name)));
-            }
-        }
+    if is_new && let Some(name) = violated_invariant(program, values, arena)? {
+        return Ok(Some(("invariant-violation", name)));
     }
     if let Some(parent) = parent {
         if program.action_properties.is_empty() {

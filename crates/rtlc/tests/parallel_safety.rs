@@ -289,3 +289,195 @@ fn wide_batches_keep_budget_cuts_and_action_constraint_errors() {
         );
     }
 }
+
+/// A 32 by 32 grid whose invariant ranges over a domain, so it is worth
+/// evaluating on the workers. `limit` bounds `a + b`.
+fn costly_grid(limit: i32) -> Value {
+    let read = |slot| json!({"op":"read","slot":slot,"next":false});
+    let mut input = grid();
+    for action in input["next"].as_array_mut().unwrap() {
+        action["steps"][0]["value"]["condition"]["right"] = integer(31);
+    }
+    input["invariants"][0]["expression"] = json!({"op":"forall",
+        "bounds":[{"slot":0,"domain":{"kind":"range","lower":integer(0),"upper":integer(9)}}],
+        "body":{"op":"lt",
+            "left":{"op":"add","left":{"op":"add","left":read(0),"right":read(1)},"right":{"op":"bound","slot":0}},
+            "right":integer(limit + 10)}});
+    input
+}
+
+fn wide_limits() -> SafetyBounds {
+    SafetyBounds {
+        max_states: 2000,
+        max_work: 1_000_000,
+        ..bounds()
+    }
+}
+
+#[test]
+fn a_violation_at_any_depth_stops_at_the_same_state_as_the_serial_search() {
+    for limit in 0..62 {
+        let program: SafetyProgram = serde_json::from_value(costly_grid(limit)).unwrap();
+        let expected = program.check(wide_limits()).unwrap();
+        assert_eq!(expected.status, "invariant-violation");
+        for workers in [2, 4, 8] {
+            let actual = program.check_parallel(wide_limits(), workers).unwrap();
+            assert_eq!(
+                (
+                    &actual.status,
+                    &actual.reason,
+                    actual.states,
+                    actual.generated,
+                    actual.depth,
+                    &actual.violation
+                ),
+                (
+                    &expected.status,
+                    &expected.reason,
+                    expected.states,
+                    expected.generated,
+                    expected.depth,
+                    &expected.violation
+                ),
+                "limit {limit}, workers {workers}"
+            );
+        }
+    }
+}
+
+#[test]
+fn an_earlier_violation_wins_over_a_later_state_limit_error_or_deadlock() {
+    let read = |slot| json!({"op":"read","slot":slot,"next":false});
+    let mut deadlocks = costly_grid(20);
+    let mut errors = costly_grid(20);
+    for slot in 0..2 {
+        // The state with `b = 20` has no successor. The first one is the last
+        // state at distance 20, so its round also reaches distance 21.
+        deadlocks["next"][slot]["steps"]
+            .as_array_mut()
+            .unwrap()
+            .insert(
+                0,
+                json!({"kind":"guard","expression":{"op":"lt","left":read(1),"right":integer(20)}}),
+            );
+        // The same state cannot be expanded at all.
+        errors["next"][slot]["steps"]
+            .as_array_mut()
+            .unwrap()
+            .insert(
+                0,
+                json!({"kind":"guard","expression":{"op":"if",
+                "condition":{"op":"lt","left":read(1),"right":integer(20)},
+                "consequent":{"op":"literal","value":{"type":"bool","value":true}},
+                "alternative":integer(0)}}),
+            );
+    }
+    for (name, input) in [("deadlock", &deadlocks), ("error", &errors)] {
+        for limit in [19, 20, 21, 30] {
+            let mut input = input.clone();
+            input["invariants"] = costly_grid(limit)["invariants"].clone();
+            let program: SafetyProgram = serde_json::from_value(input).unwrap();
+            let expected = program.check(wide_limits());
+            match &expected {
+                Ok(result) if limit < 21 => assert_eq!(result.status, "invariant-violation"),
+                Ok(result) => assert_eq!((name, result.status.as_str()), ("deadlock", "deadlock")),
+                Err(_) => assert!(name == "error" && limit >= 21),
+            }
+            for workers in [2, 4, 8] {
+                match (&expected, program.check_parallel(wide_limits(), workers)) {
+                    (Ok(expected), Ok(actual)) => assert_eq!(
+                        (&actual.status, actual.states, &actual.violation),
+                        (&expected.status, expected.states, &expected.violation),
+                        "{name} {limit} {workers}"
+                    ),
+                    (Err(expected), Err(actual)) => {
+                        assert_eq!(actual.message, expected.message, "{name} {limit} {workers}");
+                    }
+                    (expected, actual) => panic!("{name} {limit}: {expected:?} {actual:?}"),
+                }
+            }
+        }
+    }
+    // States at distance 20 have the numbers 210 to 230; the violation is at
+    // the first state of distance 21.
+    let program: SafetyProgram = serde_json::from_value(costly_grid(20)).unwrap();
+    for max_states in 225..=236 {
+        let limits = SafetyBounds {
+            max_states,
+            ..wide_limits()
+        };
+        let expected = program.check(limits).unwrap();
+        for workers in [2, 4, 8] {
+            let actual = program.check_parallel(limits, workers).unwrap();
+            assert_eq!(
+                (
+                    &actual.status,
+                    &actual.reason,
+                    actual.states,
+                    actual.generated,
+                    &actual.violation
+                ),
+                (
+                    &expected.status,
+                    &expected.reason,
+                    expected.states,
+                    expected.generated,
+                    &expected.violation
+                ),
+                "max states {max_states}, workers {workers}"
+            );
+        }
+    }
+}
+
+#[test]
+fn an_invariant_error_is_reported_unless_an_earlier_state_violates() {
+    let read = |slot| json!({"op":"read","slot":slot,"next":false});
+    for (limit, message) in [(19, None), (30, Some("Expected a boolean"))] {
+        let mut input = costly_grid(limit);
+        input["invariants"].as_array_mut().unwrap().push(json!({
+            "name":"Typed","expression":{"op":"if",
+                "condition":{"op":"lt","left":{"op":"add","left":read(0),"right":read(1)},"right":integer(21)},
+                "consequent":{"op":"literal","value":{"type":"bool","value":true}},
+                "alternative":integer(0)}}));
+        let program: SafetyProgram = serde_json::from_value(input).unwrap();
+        for workers in [1, 2, 4, 8] {
+            let outcome = program.check_parallel(wide_limits(), workers);
+            match message {
+                None => assert_eq!(outcome.unwrap().status, "invariant-violation"),
+                Some(message) => assert_eq!(outcome.unwrap_err().message, message),
+            }
+        }
+    }
+}
+
+/// Every state interns a set of its own and one that it shares with others.
+#[test]
+fn values_registered_by_several_workers_are_charged_once() {
+    let read = |slot| json!({"op":"read","slot":slot,"next":false});
+    let mut input = costly_grid(62);
+    let set = |base: Value| json!({"op":"set","values":(1..6).map(|n| json!({"op":"add","left":base.clone(),"right":integer(n * 100)})).collect::<Vec<_>>()});
+    input["invariants"].as_array_mut().unwrap().push(json!({
+        "name":"Sets","expression":{"op":"eq",
+            "left":{"op":"cardinality","argument":set(read(0))},
+            "right":{"op":"cardinality","argument":set(json!({"op":"add","left":read(0),"right":read(1)}))}}}));
+    let program: SafetyProgram = serde_json::from_value(input).unwrap();
+    let expected = program.check(wide_limits()).unwrap();
+    assert_eq!(
+        (expected.status.as_str(), expected.states),
+        ("complete", 1024)
+    );
+    for workers in [2, 4, 8] {
+        let actual = program.check_parallel(wide_limits(), workers).unwrap();
+        assert_eq!(actual, expected, "workers {workers}");
+        // The exact budget completes and one unit less does not.
+        for (max_work, status) in [(expected.work, "complete"), (expected.work - 1, "bounded")] {
+            let limits = SafetyBounds {
+                max_work,
+                ..wide_limits()
+            };
+            let cut = program.check_parallel(limits, workers).unwrap();
+            assert_eq!(cut.status, status, "workers {workers}, work {max_work}");
+        }
+    }
+}

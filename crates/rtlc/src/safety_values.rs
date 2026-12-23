@@ -335,6 +335,16 @@ impl<'scope> Arena<'scope> {
         }
     }
     #[cfg(not(target_arch = "wasm32"))]
+    /// Merges values whose registration `delta` has already charged to `work`,
+    /// and returns the charge for those another worker registered as well.
+    pub fn merge_charged(&mut self, delta: ValueDelta) -> Result<(), CoreError> {
+        let charged = delta.cells.len();
+        let before = self.cells.len();
+        self.merge(delta)?;
+        self.work -= (charged - (self.cells.len() - before)) as u64;
+        Ok(())
+    }
+    #[cfg(not(target_arch = "wasm32"))]
     pub fn merge(&mut self, delta: ValueDelta) -> Result<ValueRemap, CoreError> {
         let mut mapping = ValueRemap {
             offset: delta.offset,

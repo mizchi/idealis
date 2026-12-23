@@ -33,6 +33,7 @@
 - [x] callのactual/captureは一つのimmutableな親frameを共有する。再利用は上の条件の値に限り、要求時のworkとcurrent/next/primeを維持する。ソース生成の受理範囲とは区別する。
 - [x] v2のcallのactual/captureと遅延関数のbodyは、検査の間借りているIRを参照し、呼び出しごとに複製しない。frameは呼び出し側のlocals・EXCEPTのold・親frameを1つずつ持ち、actualとcaptureを1つの列に置く。frameの確保は、locals が空でなければ3回、空なら2回で、actualの数と大きさに依らない（`tests/call_argument_allocations.rs`）。
 - [x] nativeのcheck_parallelは1〜256 worker上限を受け取り、適したsafety frontierを並列展開する。
+- [x] nativeの複数workerは、重複を除いた新しい状態の軽くないinvariantも並列に評価する。違反・評価エラー・予算切れがあれば番号の順にrootで評価し直し、最初の違反と計数を保つ（[検査](tests/parallel_safety.rs)）。CONSTRAINT・ACTION_CONSTRAINT・SYMMETRYを持つモデルではrootで評価する。
 - [x] 軽いscalar・狭いfrontier・action/temporal property・fairnessは逐次へfallbackする。Wasmは逐次check。
 - [x] Rust rlibとしてnative/Wasmへビルドでき、idealis-coreやparser、外部solverには依存しない。
 - [x] 関数・record・sequenceのimmutable domainを共有し、64要素以下の全Boolまたは全Int(0/1)を別tagのbit列に保持する。混在・範囲外・65要素以上はScalar列へ戻す。公開Value/IRとcanonical identity、workを維持する。
