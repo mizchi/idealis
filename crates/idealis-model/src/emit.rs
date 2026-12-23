@@ -787,26 +787,7 @@ pub fn alloy_supports(model: &Model) -> Result<(), String> {
     if let Some(reason) = idealis_semantics::parameter_domain_outside_scope(model) {
         return Err(reason);
     }
-    // ralloy holds at most 64 tuples of a field per owner atom, and every
-    // field is World's: a relation to integers can hold one tuple per key
-    // and Alloy integer.
-    if let Some(bits) = alloy_integer_bits(model) {
-        let integers = 1usize << bits;
-        for relation in &model.relations {
-            let tuples = match &relation.shape {
-                Shape::Binary { from, to, .. } if matches!(to.as_str(), INT | NAT) => {
-                    alloy_sort_size(model, from).saturating_mul(integers)
-                }
-                _ => continue,
-            };
-            if tuples > ALLOY_FIELD_TUPLES {
-                return Err(format!(
-                    "integer values: {} may hold {tuples} tuples of {bits}-bit Alloy integers, past ralloy's {ALLOY_FIELD_TUPLES} per field",
-                    relation.name
-                ));
-            }
-        }
-    }
+    alloy_fields_fit(model, false)?;
     if !model.ranges.is_empty() {
         return Err("range sorts have no Alloy lowering".into());
     }
@@ -847,6 +828,29 @@ pub fn alloy_supports(model: &Model) -> Result<(), String> {
         return Err(format!(
             "counts exceed Alloy's maximum of 15 atoms or tuples: capacity {count}"
         ));
+    }
+    Ok(())
+}
+
+/// Whether every relation to integers fits a ralloy field at the bit width
+/// the lowering emits: ralloy holds at most 64 tuples of a field per owner
+/// atom, every field is World's, and such a relation can hold one tuple per
+/// key and Alloy integer.
+fn alloy_fields_fit(model: &Model, transitions: bool) -> Result<(), String> {
+    let bits = alloy_bitwidth(model, collection_features(model, transitions));
+    for relation in &model.relations {
+        let tuples = match &relation.shape {
+            Shape::Binary { from, to, .. } if matches!(to.as_str(), INT | NAT) => {
+                alloy_sort_size(model, from).saturating_mul(1 << bits)
+            }
+            _ => continue,
+        };
+        if tuples > ALLOY_FIELD_TUPLES {
+            return Err(format!(
+                "integer values: {} may hold {tuples} tuples of {bits}-bit Alloy integers, past ralloy's {ALLOY_FIELD_TUPLES} per field",
+                relation.name
+            ));
+        }
     }
     Ok(())
 }
@@ -1000,7 +1004,7 @@ pub fn alloy_transition_supports(model: &Model) -> Result<(), String> {
             "transition counts exceed Alloy's maximum of 15 atoms or tuples: capacity {count}"
         ));
     }
-    Ok(())
+    alloy_fields_fit(model, true)
 }
 
 fn alloy_assignment(
