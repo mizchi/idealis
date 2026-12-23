@@ -1088,12 +1088,13 @@ Each invariant gets one answer:
   (plan 0177). A relation keyed by records (#385) has a row per key value,
   every combination of its fields within `scope Int`, as in the reference
   evaluator; a range sort whose ends a config fixes is its integers, so
-  without `--config` such a range is not encoded. A quantifier, `select`,
-  A `fold` runs over each value of its sequence, or a range whose ends a
-  fact or config fixes, in order (#386); the accumulator is carried as terms
-  of the ones before while it has at most 16 values, and named past that.
-  `sum` and `map` over a record sort run over its values or the rows of
-  their bounding set. A product with a factor that a fact or config fixes
+  without `--config` each config is checked with its own ends and each
+  invariant keeps its weakest answer. A quantifier, `select`, `sum` and
+  `map` over a record sort run over its values or the rows of their
+  bounding set. A `fold` runs over each value of its sequence, or a range
+  whose ends a fact or config fixes, in order (#386); the accumulator is
+  carried as terms of the ones before while it has at most 16 values, and
+  named past that. A product with a factor that a fact or config fixes
   is linear. `/` and `%` by a divisor that a fact or config fixes are an
   auxiliary quotient bounded by it (#384); by a const that only the configs
   fix, without `--config`, the divisor is any positive integer, as every

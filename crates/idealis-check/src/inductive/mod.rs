@@ -281,6 +281,42 @@ fn bounded(script: &str, ints: &[String], bound: i64) -> String {
 /// config's own scope is a different universe of atoms, so each distinct
 /// scope is checked and an invariant keeps its weakest answer (plan 0176).
 pub fn inductive(model: &idealis_model::Model, work: u32) -> Report {
+    // A range sort whose ends only the configs fix has no values with the
+    // rels free, so each config is checked with its own (#385).
+    let unfixed = model
+        .ranges
+        .iter()
+        .any(|range| model.range_bounds(&range.name).is_none());
+    if unfixed && !model.configs.is_empty() {
+        let mut kept: Vec<Invariant> = Vec::new();
+        let mut bounded: Vec<String> = Vec::new();
+        for config in &model.configs {
+            let Some(configured) = model.configured(&config.name) else {
+                continue;
+            };
+            let report = inductive(&configured, work);
+            for name in report.bounded {
+                if !bounded.contains(&name) {
+                    bounded.push(name);
+                }
+            }
+            for other in report.invariants {
+                match kept
+                    .iter_mut()
+                    .find(|invariant| invariant.name == other.name)
+                {
+                    Some(invariant) if rank(other.answer) < rank(invariant.answer) => {
+                        *invariant = other;
+                    }
+                    Some(_) => {}
+                    None => kept.push(other),
+                }
+            }
+        }
+        let mut report = report(kept);
+        report.bounded = bounded;
+        return report;
+    }
     let mut report = each_scope(model, work);
     if report.status != Answer::Unsupported {
         report.bounded = encode::integer_sets(model);

@@ -1052,9 +1052,15 @@ fn a_key_of_a_range_a_config_fixes_has_a_row_per_cell() {
             "{config}: {report:?}"
         );
     }
-    // Without a config the range has no ends, so its cells are not finite.
+    // Without a config the range has no ends, so each config is checked
+    // with its own, and each invariant keeps its weakest answer.
     let report = inductive(&fixture("fixtures/record-keys/grid.ideal", None), WORK);
-    assert_eq!(answer(&report, "Cells"), Answer::Unsupported, "{report:?}");
+    assert!(shown_inductive(&report, "Cells"), "{report:?}");
+    assert_eq!(
+        answer(&report, "NotFull"),
+        Answer::NotInductive,
+        "{report:?}"
+    );
 }
 
 #[test]
