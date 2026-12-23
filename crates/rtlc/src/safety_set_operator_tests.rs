@@ -182,8 +182,8 @@ fn a_model_value_in_the_base_store_keeps_the_linear_scan_in_a_fork() {
     use crate::safety_work::WorkBudget;
     let mut base = Arena::new(WIDE);
     base.data(&Value::ModelValue("M1".into())).unwrap();
-    let budget = WorkBudget::new(WIDE, 1);
-    let mut fork = base.fork(&budget, 0);
+    let budget = WorkBudget::new(WIDE);
+    let mut fork = base.fork(&budget);
     let set = rows(&mut fork, 100, RIGHT);
     let missing = pair(&mut fork, 5, 6);
     assert_eq!(
@@ -347,8 +347,8 @@ mod worker_record_sets {
         let mut root = Arena::new(WIDE);
         let first = record(&mut root, "b", 1, Scalar::Int(7));
         let left = root.set(vec![first]).unwrap();
-        let budget = WorkBudget::new(WIDE, 2);
-        let mut worker = root.fork(&budget, 0);
+        let budget = WorkBudget::new(WIDE);
+        let mut worker = root.fork(&budget);
         let second = record(&mut worker, "b", 2, Scalar::Bool(true));
         let right = worker.set(vec![second]).unwrap();
         let slots = [first, left, right];
@@ -365,8 +365,8 @@ mod worker_record_sets {
         let mut root = Arena::new(WIDE);
         let other = record(&mut root, "c", 0, Scalar::Bool(true));
         let first = record(&mut root, "b", 1, Scalar::Int(7));
-        let budget = WorkBudget::new(WIDE, 2);
-        let mut worker = root.fork(&budget, 1);
+        let budget = WorkBudget::new(WIDE);
+        let mut worker = root.fork(&budget);
         let second = record(&mut worker, "b", 2, Scalar::Bool(true));
         let error = worker
             .set(vec![second, first, other])
@@ -379,8 +379,8 @@ mod worker_record_sets {
         let mut root = Arena::new(WIDE);
         let other = record(&mut root, "c", 0, Scalar::Bool(true));
         let first = record(&mut root, "b", 1, Scalar::Int(7));
-        let budget = WorkBudget::new(WIDE, 2);
-        let mut worker = root.fork(&budget, 0);
+        let budget = WorkBudget::new(WIDE);
+        let mut worker = root.fork(&budget);
         let second = record(&mut worker, "b", 2, Scalar::Int(9));
         let result = worker.set(vec![second, first, other]).unwrap();
         assert_eq!(worker.members(result).unwrap(), vec![other, first, second]);

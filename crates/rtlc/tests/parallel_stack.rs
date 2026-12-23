@@ -75,7 +75,7 @@ fn a_worker_pool_evaluates_nested_sets_up_to_the_nesting_limit() {
     assert_eq!(result.status, "complete");
     assert_eq!(result.states, 32);
     assert_eq!(result.generated, 64);
-    assert_eq!(result.work, 423);
+    assert_eq!(result.work, 421);
 }
 
 #[test]

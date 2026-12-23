@@ -4919,7 +4919,7 @@ mod tests {
     fn cached_membership_values_and_descriptors_remap_with_worker_references() {
         use crate::safety_work::WorkBudget;
         let mut base = Arena::new(1000);
-        let budget = WorkBudget::new(900, 2);
+        let budget = WorkBudget::new(2 * crate::safety_work::WORK_BLOCK);
         let first = membership(Expression::Literal {
             value: Scalar::Int(1),
         });
@@ -4933,8 +4933,8 @@ mod tests {
                 fields: vec![("other".into(), Expression::Set { values: vec![] })],
             }),
         });
-        let mut left = base.fork(&budget, 0);
-        let mut right = base.fork(&budget, 1);
+        let mut left = base.fork(&budget);
+        let mut right = base.fork(&budget);
         let left_value = left
             .data(&Value::Record(vec![(
                 "value".into(),
@@ -5188,8 +5188,8 @@ mod repeated_comparison_work {
             let cases = [(true, union_cost, both), (false, difference_cost, left)];
             for (union, cost, expected) in cases {
                 for limit in [2 * cost - 1, 2 * cost] {
-                    let budget = WorkBudget::new(limit, 2);
-                    let mut child = root.fork(&budget, 0);
+                    let budget = WorkBudget::new(limit);
+                    let mut child = root.fork(&budget);
                     let result = combine(&mut child, left, right, union).unwrap();
                     assert_eq!(result, expected);
                     assert_eq!(child.work, cost);
@@ -5217,8 +5217,8 @@ mod repeated_comparison_work {
         let both = root.set(vec![a, b]).unwrap();
         for (union, cost, expected) in [(true, 6, both), (false, 5, left)] {
             for extra in 0..=cost {
-                let budget = WorkBudget::new(cost + extra, 2);
-                let mut child = root.fork(&budget, 0);
+                let budget = WorkBudget::new(cost + extra);
+                let mut child = root.fork(&budget);
                 candidates::take();
                 let value = combine(&mut child, left, right, union).unwrap();
                 assert_eq!(value, expected);
@@ -5241,8 +5241,8 @@ mod repeated_comparison_work {
         let mut root = Arena::new(1000);
         let left = root.set(vec![Scalar::Int(1)]).unwrap();
         let right = root.set(vec![Scalar::Int(2)]).unwrap();
-        let budget = WorkBudget::new(5, 2);
-        let mut child = root.fork(&budget, 1);
+        let budget = WorkBudget::new(5);
+        let mut child = root.fork(&budget);
         candidates::take();
         let both = combine(&mut child, left, right, true).unwrap();
         assert_eq!(child.work, 3);
@@ -5258,9 +5258,9 @@ mod repeated_comparison_work {
         let a = root.set(vec![Scalar::Int(1)]).unwrap();
         let b = root.set(vec![Scalar::Int(2)]).unwrap();
         let both = root.set(vec![Scalar::Int(1), Scalar::Int(2)]).unwrap();
-        let budget = WorkBudget::new(16, 2);
-        for worker in 0..2 {
-            let mut child = root.fork(&budget, worker);
+        let budget = WorkBudget::new(2 * crate::safety_work::WORK_BLOCK);
+        for _ in 0..2 {
+            let mut child = root.fork(&budget);
             for (left, right, union, expected) in
                 [(a, b, true, both), (a, b, false, a), (b, a, false, b)]
             {
@@ -5319,8 +5319,8 @@ mod repeated_comparison_work {
         let right = root.set(vec![Scalar::Int(2)]).unwrap();
         assert_eq!(combine(&mut root, left, right, true).unwrap(), left);
         root.data(&crate::Value::ModelValue("M1".into())).unwrap();
-        let budget = WorkBudget::new(100, 2);
-        let mut child = root.fork(&budget, 1);
+        let budget = WorkBudget::new(100);
+        let mut child = root.fork(&budget);
         let expect_linear = |a: &mut Arena| {
             candidates::take();
             assert_eq!(combine(a, left, right, true).unwrap(), left);
@@ -5334,9 +5334,9 @@ mod repeated_comparison_work {
     #[test]
     fn two_forks_can_reuse_cell_numbers_for_different_results() {
         let base = Arena::new(1000);
-        let budget = WorkBudget::new(1000, 2);
+        let budget = WorkBudget::new(2 * crate::safety_work::WORK_BLOCK);
         for worker in 0..2 {
-            let mut arena = base.fork(&budget, worker);
+            let mut arena = base.fork(&budget);
             let first = Scalar::Int(1);
             let second = if worker == 0 { Scalar::Int(2) } else { first };
             let left = arena.set(vec![first]).unwrap();
@@ -5409,8 +5409,8 @@ mod repeated_comparison_work {
         let first = root.set(vec![n(0)]).unwrap();
         for (union, cost, expected) in [(true, 5, all), (false, 2, first)] {
             for extra in 0..=cost {
-                let budget = WorkBudget::new(cost + extra, 2);
-                let mut child = root.fork(&budget, 0);
+                let budget = WorkBudget::new(cost + extra);
+                let mut child = root.fork(&budget);
                 let result = combine(&mut child, left, right, union).unwrap();
                 assert_eq!(result, expected);
                 assert_eq!(child.work, cost);

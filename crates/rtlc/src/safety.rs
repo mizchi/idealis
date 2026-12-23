@@ -2,9 +2,12 @@
 mod coverage;
 use crate::safety_expressions::{EvalContext, validate_branches, visit_branch};
 use coverage::{NoCoverage, Recording, WithCoverage};
+use reuse::{Reuse, Successors};
 #[cfg(not(target_arch = "wasm32"))]
 #[path = "safety_parallel.rs"]
 mod parallel;
+#[path = "safety_reuse.rs"]
+mod reuse;
 use crate::expansions::Successor;
 use crate::ir::{
     Branch, SafetyBounds, SafetyCoverageReport, SafetyOptions, SafetyProgram, SafetyResult,
@@ -22,6 +25,7 @@ use crate::{
 use std::collections::{HashMap, HashSet};
 
 const MAX_SAFE_WORK: u64 = (1 << 53) - 1;
+const REUSE_CAPACITY: usize = 4_000_000;
 
 struct Node {
     parent: Option<usize>,
@@ -96,119 +100,6 @@ fn get_hash(values: &[Option<Scalar>]) -> Option<u64> {
         })
 }
 
-#[derive(Clone, Copy)]
-struct RepeatedWork {
-    stamp: Option<crate::safety_expressions::ClosedValue<Scalar>>,
-    epoch: u64,
-    cost: usize,
-    generated: u64,
-}
-
-impl RepeatedWork {
-    fn applies(&self, arena: &Arena, maximum: u64) -> bool {
-        self.epoch == arena.memo_epoch
-            && self.stamp == arena.stamp()
-            && self.cost as u64 <= maximum - arena.work
-    }
-}
-
-type StoredOutputs = HashMap<Vec<Scalar>, RepeatedWork>;
-
-#[derive(Default)]
-struct Patterns {
-    filtered: bool,
-    sibling: Option<usize>,
-    groups: Vec<(u64, StoredOutputs)>,
-    misses: usize,
-    hits: usize,
-}
-impl Patterns {
-    fn group_calls(entries: &mut [Self], branches: &[Branch]) {
-        use crate::ir::{Expression, Step};
-        let mut sites: HashMap<&Step, Vec<usize>> = HashMap::new();
-        for (index, (entry, branch)) in entries.iter().zip(branches).enumerate() {
-            if !entry.filtered {
-                continue;
-            }
-            let [
-                _,
-                _,
-                Step::Bind { slot: 1, .. },
-                call @ Step::Call {
-                    arguments,
-                    captures,
-                    ..
-                },
-            ] = branch.steps.as_slice()
-            else {
-                continue;
-            };
-            if captures.is_empty()
-                && arguments
-                    .iter()
-                    .any(|v| matches!(v, Expression::Bound { slot: 1 }))
-                && arguments.iter().all(|v| {
-                    matches!(
-                        v,
-                        Expression::Bound { slot: 1 } | Expression::Literal { .. }
-                    )
-                })
-            {
-                sites.entry(call).or_default().push(index);
-            }
-        }
-        for siblings in sites.values().filter(|set| set.len() > 1) {
-            for &index in siblings {
-                entries[index].sibling = Some(siblings[0]);
-            }
-        }
-    }
-
-    fn key(mut mask: u64, state: &[Scalar]) -> Vec<Scalar> {
-        let mut key = Vec::with_capacity(mask.count_ones() as usize);
-        while mask != 0 {
-            key.push(state[mask.trailing_zeros() as usize]);
-            mask &= mask - 1;
-        }
-        key
-    }
-    fn can_record(&self) -> bool {
-        self.misses < 4096 || self.hits > 0
-    }
-    fn get(&mut self, state: &[Scalar], arena: &Arena, maximum: u64) -> Option<RepeatedWork> {
-        for (mask, entries) in &self.groups {
-            if let Some(output) = entries.get(&Self::key(*mask, state)) {
-                if !output.applies(arena, maximum) {
-                    continue;
-                }
-                self.hits += 1;
-                return Some(*output);
-            }
-        }
-        self.misses += 1;
-        None
-    }
-    fn store(&mut self, mask: u64, state: &[Scalar], out: RepeatedWork, space: &mut usize) {
-        if mask.count_ones() as usize >= state.len() || out.cost == 0 && out.generated == 0 {
-            return;
-        }
-        let size = mask.count_ones() as usize + 96;
-        if size > *space {
-            return;
-        }
-        let index = if let Some(i) = self.groups.iter().position(|(m, _)| *m == mask) {
-            i
-        } else if self.groups.len() < 4 {
-            self.groups.push((mask, HashMap::new()));
-            self.groups.len() - 1
-        } else {
-            return;
-        };
-        *space -= size;
-        self.groups[index].1.insert(Self::key(mask, state), out);
-    }
-}
-
 struct Search<'a, 'cache, R: Recording = NoCoverage> {
     cache: Option<&'cache mut SafetyExpansionCache>,
     program: &'a SafetyProgram,
@@ -223,19 +114,39 @@ struct Search<'a, 'cache, R: Recording = NoCoverage> {
     options: SafetyOptions,
     partial_order: Option<PartialOrder>,
     validated: bool,
-    patterns: Vec<Patterns>,
-    parents: Option<Patterns>,
-    parent_reads: u64,
-    parent_excluded: u64,
-    calls: HashMap<(usize, Scalar), RepeatedWork>,
-    space: usize,
-    epoch: u64,
+    reuse: Option<Box<Reuse>>,
     /// Set while rounds run in parallel: `accept` then records new states in
     /// `pending` instead of evaluating their invariants.
     #[cfg(not(target_arch = "wasm32"))]
     defers: bool,
     #[cfg(not(target_arch = "wasm32"))]
     pending: Vec<parallel::Pending>,
+}
+
+/// Accepts the successors of `parent` as they come.
+struct Accepting<'s, 'a, 'cache, R: Recording> {
+    search: &'s mut Search<'a, 'cache, R>,
+    parent: usize,
+}
+
+impl<'a, R: Recording> Successors<'a> for Accepting<'_, 'a, '_, R> {
+    fn emit(
+        &mut self,
+        values: &[Option<Scalar>],
+        action: usize,
+        arena: &mut Arena<'a>,
+    ) -> Result<(), CoreError> {
+        self.search.accept(values, Some(self.parent), action, arena)
+    }
+    fn repeat(&mut self, count: u64) {
+        self.search.result.generated += count;
+    }
+    fn generated(&self) -> u64 {
+        self.search.result.generated
+    }
+    fn stopped(&self) -> bool {
+        self.search.stopped()
+    }
 }
 
 /// Concrete reachable states in program variable order. Successors are state indices
@@ -469,7 +380,6 @@ impl SafetyProgram {
         let mut arena = Arena::with_prepared(bounds.max_work, prepared);
         arena.metadata = preparation.and_then(|preparation| preparation.metadata.clone());
         arena.definitions = self.definitions.as_deref().unwrap_or_default();
-        let external = cache.is_some();
         let mut search = Search::<R> {
             cache,
             program: self,
@@ -483,30 +393,7 @@ impl SafetyProgram {
             options,
             partial_order: None,
             validated: preparation.is_some(),
-            calls: HashMap::new(),
-            parents: None,
-            parent_reads: 0,
-            parent_excluded: 0,
-            patterns: if options.workers == 1
-                && !R::ENABLED
-                && self.symmetry.is_none()
-                && !options.symmetry_actions
-                && !options.partial_order
-                && !external
-                && graph_output.is_none()
-                && self.properties.is_empty()
-                && self.fairness.is_empty()
-                && self.constraints.is_empty()
-                && self.action_constraints.is_empty()
-                && self.action_properties.is_empty()
-                && (2..=64).contains(&self.variables.len())
-            {
-                (0..self.next.len()).map(|_| Patterns::default()).collect()
-            } else {
-                Vec::new()
-            },
-            space: 4_000_000,
-            epoch: 0,
+            reuse: None,
             #[cfg(not(target_arch = "wasm32"))]
             defers: false,
             #[cfg(not(target_arch = "wasm32"))]
@@ -598,14 +485,9 @@ impl<'program, R: Recording> Search<'program, '_, R> {
             None
         };
         arena.metadata = metadata.clone();
-        for (entry, branch) in self.patterns.iter_mut().zip(&program.next) {
-            entry.filtered = crate::safety_expressions::can_repeat_suffix(branch);
-        }
-        if program.version == 2 && !self.patterns.is_empty() {
-            Patterns::group_calls(&mut self.patterns, &program.next);
-            if self.patterns.iter().all(|p| p.filtered) {
-                self.parents = Some(Patterns::default());
-            }
+        if self.reuses_successors() {
+            let reuse = Reuse::new(program, REUSE_CAPACITY);
+            self.reuse = Some(Box::new(reuse));
         }
         if let Some(cache) = self.cache.as_mut() {
             cache.bind_validated(program)?;
@@ -723,7 +605,6 @@ impl<'program, R: Recording> Search<'program, '_, R> {
                     definition: branch,
                     index,
                 },
-                0,
                 EvalContext::new(&[], &[]),
                 &mut next,
                 None,
@@ -758,7 +639,7 @@ impl<'program, R: Recording> Search<'program, '_, R> {
                 && program.fairness.is_empty()
             {
                 if pool.is_none() {
-                    pool = Some(parallel::Workers::new(workers, self.store.width)?);
+                    pool = Some(parallel::Workers::for_search(workers, self)?);
                 }
                 self.defers = parallel::defers_invariants(program);
                 self.parallel_frontier(index..end, pool.as_mut().unwrap(), arena)?;
@@ -802,6 +683,22 @@ impl<'program, R: Recording> Search<'program, '_, R> {
         }
         Ok(())
     }
+    /// A repeated successor must have no effect beyond its count: no edge to
+    /// record and nothing to evaluate on it.
+    fn reuses_successors(&self) -> bool {
+        let (program, options) = (self.program, self.options);
+        !R::ENABLED
+            && self.cache.is_none()
+            && self.graph.is_none()
+            && !options.symmetry_actions
+            && !options.partial_order
+            && program.symmetry.is_none()
+            && program.fairness.is_empty()
+            && program.constraints.is_empty()
+            && program.action_constraints.is_empty()
+            && program.action_properties.is_empty()
+            && (2..=64).contains(&program.variables.len())
+    }
     fn stopped(&self) -> bool {
         self.result.violation.is_some()
             || self.result.reason.as_deref() == Some("work")
@@ -820,73 +717,44 @@ impl<'program, R: Recording> Search<'program, '_, R> {
             return result;
         }
         let program = self.program;
-        self.calls.clear();
-        self.parent_reads = 0;
-        self.parent_excluded = 0;
-        arena.state_reads = 0;
         current.copy_from_slice(self.store.state(index));
         let mut enabled = false;
-        let record = self.parents.as_ref().is_some_and(Patterns::can_record)
-            && self.nodes[index].depth < self.bounds.max_depth;
-        if record
-            && let Some(hit) = self
-                .parents
-                .as_mut()
-                .and_then(|table| table.get(current, arena, self.bounds.max_work))
-        {
-            self.repeat_outputs(arena, &mut enabled, hit)?;
-            if !enabled && program.check_deadlock {
-                self.deadlock(index, arena)?;
-            }
-            return Ok(());
-        }
-        let before = arena.work - arena.registered_work;
-        let generated = self.result.generated;
-        let epoch = arena.memo_epoch;
-        let stamp = arena.stamp();
-        let selected = self
-            .partial_order
-            .as_ref()
-            .and_then(|partial_order| partial_order.selected(current));
-        for (branch_index, branch) in program.next.iter().enumerate() {
-            if selected.is_some_and(|selected| selected != branch_index) {
-                continue;
-            }
-            self.walk(
-                arena,
-                BranchCursor {
-                    definition: branch,
-                    index: branch_index,
-                },
-                0,
-                EvalContext::new(current, &[]),
-                next,
-                Some(index),
-                &mut enabled,
-            )?;
+        if let Some(mut reuse) = self.reuse.take() {
+            let settles = self.nodes[index].depth < self.bounds.max_depth;
+            let mut accepting = Accepting {
+                search: self,
+                parent: index,
+            };
+            let result = reuse.expand(program, current, settles, next, arena, &mut accepting);
+            self.reuse = Some(reuse);
+            enabled = result?;
             if self.stopped() {
                 return Ok(());
             }
-        }
-        if record
-            && let Some(table) = self.parents.as_mut()
-            && self.parent_reads | arena.state_reads != u64::MAX
-            && arena.memo_epoch == epoch
-            && arena.stamp() == stamp
-            && let Ok(cost) =
-                usize::try_from(arena.work - arena.registered_work - before - self.parent_excluded)
-        {
-            table.store(
-                self.parent_reads | arena.state_reads,
-                current,
-                RepeatedWork {
-                    cost,
-                    epoch,
-                    stamp,
-                    generated: self.result.generated - generated,
-                },
-                &mut self.space,
-            );
+        } else {
+            let selected = self
+                .partial_order
+                .as_ref()
+                .and_then(|partial_order| partial_order.selected(current));
+            for (branch_index, branch) in program.next.iter().enumerate() {
+                if selected.is_some_and(|selected| selected != branch_index) {
+                    continue;
+                }
+                self.walk(
+                    arena,
+                    BranchCursor {
+                        definition: branch,
+                        index: branch_index,
+                    },
+                    EvalContext::new(current, &[]),
+                    next,
+                    Some(index),
+                    &mut enabled,
+                )?;
+                if self.stopped() {
+                    return Ok(());
+                }
+            }
         }
         if !enabled && program.check_deadlock {
             self.deadlock(index, arena)?;
@@ -1003,236 +871,11 @@ impl<'program, R: Recording> Search<'program, '_, R> {
         });
         Ok(())
     }
-    fn repeat_outputs(
-        &mut self,
-        arena: &mut Arena<'program>,
-        enabled: &mut bool,
-        hit: RepeatedWork,
-    ) -> Result<(), CoreError> {
-        arena.consume(hit.cost)?;
-        self.result.generated += hit.generated;
-        *enabled |= hit.generated != 0;
-        Ok(())
-    }
-
-    #[allow(clippy::too_many_arguments)]
-    fn record_outputs(
-        &mut self,
-        arena: &mut Arena<'program>,
-        branch: BranchCursor<'program>,
-        position: usize,
-        context: EvalContext<'_, 'program>,
-        next: &mut [Option<Scalar>],
-        parent: Option<usize>,
-        enabled: &mut bool,
-    ) -> Result<Option<RepeatedWork>, CoreError> {
-        let epoch = arena.memo_epoch;
-        let stamp = arena.stamp();
-        let count = self.result.generated;
-        let mut excluded = arena.work - arena.registered_work;
-        let mut settled =
-            parent.is_some_and(|index| self.nodes[index].depth < self.bounds.max_depth);
-        self.parent_reads |= arena.state_reads;
-        arena.state_reads = 0;
-        let stopped = visit_branch(
-            branch.definition,
-            position,
-            context,
-            next,
-            arena,
-            &mut |values, arena| {
-                let reads = arena.state_reads;
-                let prior = arena.stamp();
-                let start = arena.work - arena.registered_work;
-                *enabled = true;
-                self.accept(values, parent, branch.index, arena)?;
-                excluded += arena.work - arena.registered_work - start;
-                self.parent_excluded += arena.work - arena.registered_work - start;
-                if prior != arena.stamp() {
-                    self.parent_reads = u64::MAX;
-                }
-                settled &= prior == arena.stamp();
-                arena.state_reads = reads;
-                Ok(self.stopped())
-            },
-        )?;
-        if settled
-            && !stopped
-            && !self.stopped()
-            && arena.state_reads != u64::MAX
-            && epoch == arena.memo_epoch
-            && stamp == arena.stamp()
-            && let Ok(cost) = usize::try_from(arena.work - arena.registered_work - excluded)
-        {
-            return Ok(Some(RepeatedWork {
-                epoch,
-                stamp,
-                cost,
-                generated: self.result.generated - count,
-            }));
-        }
-        Ok(None)
-    }
-
-    #[allow(clippy::too_many_arguments)]
-    fn walk_calls(
-        &mut self,
-        arena: &mut Arena<'program>,
-        branch: BranchCursor<'program>,
-        group: usize,
-        mut context: EvalContext<'_, 'program>,
-        next: &mut [Option<Scalar>],
-        parent: Option<usize>,
-        enabled: &mut bool,
-    ) -> Result<Option<RepeatedWork>, CoreError> {
-        use crate::ir::Step;
-        let [
-            _,
-            _,
-            Step::Bind {
-                slot: 1,
-                domain,
-                tuple_size,
-            },
-            _,
-        ] = branch.definition.steps.as_slice()
-        else {
-            return Err(CoreError::protocol("Invalid action binding"));
-        };
-        let [outer] = context.locals else {
-            return Err(CoreError::protocol("Unbound action variable"));
-        };
-        if arena.bind_run(branch.definition, 2).is_some() {
-            return self.record_outputs(arena, branch, 2, context, next, parent, enabled);
-        }
-        let epoch = arena.memo_epoch;
-        let stamp = arena.stamp();
-        let start = arena.work - arena.registered_work;
-        self.parent_reads |= arena.state_reads;
-        arena.state_reads = 0;
-        context.descend(arena)?;
-        arena.tick()?;
-        let values = domain.values(EvalContext { next, ..context }, arena)?;
-        let delta = arena.work - arena.registered_work - start;
-        let mut whole = usize::try_from(delta)
-            .ok()
-            .filter(|_| {
-                arena.state_reads != u64::MAX && epoch == arena.memo_epoch && stamp == arena.stamp()
-            })
-            .map(|cost| RepeatedWork {
-                cost,
-                epoch,
-                stamp,
-                generated: 0,
-            });
-        for v in values {
-            arena.check_tuple(v, *tuple_size)?;
-            let key = (group, v);
-            let recorded = self
-                .calls
-                .get(&key)
-                .copied()
-                .filter(|item| item.applies(arena, self.bounds.max_work));
-            let piece = if let Some(hit) = recorded {
-                self.repeat_outputs(arena, enabled, hit)?;
-                Some(hit)
-            } else {
-                let locals = [*outer, v];
-                let item = self.record_outputs(
-                    arena,
-                    branch,
-                    3,
-                    EvalContext {
-                        locals: &locals,
-                        ..context
-                    },
-                    next,
-                    parent,
-                    enabled,
-                )?;
-                if self.stopped() {
-                    return Ok(None);
-                }
-                if let Some(value) = item
-                    && self.calls.len() < 4096
-                {
-                    self.calls.insert(key, value);
-                }
-                item
-            };
-            whole = whole.zip(piece).and_then(|(mut total, part)| {
-                if total.epoch != part.epoch || total.stamp != part.stamp {
-                    return None;
-                }
-                total.cost = total.cost.checked_add(part.cost)?;
-                total.generated = total.generated.checked_add(part.generated)?;
-                Some(total)
-            });
-        }
-        Ok(whole)
-    }
-    fn walk_filtered(
-        &mut self,
-        arena: &mut Arena<'program>,
-        branch: BranchCursor<'program>,
-        mut context: EvalContext<'_, 'program>,
-        next: &mut [Option<Scalar>],
-        parent: Option<usize>,
-        enabled: &mut bool,
-    ) -> Result<(), CoreError> {
-        use crate::ir::Step;
-        let [
-            Step::Bind {
-                slot: 0,
-                domain,
-                tuple_size,
-            },
-            Step::Guard { expression },
-            ..,
-        ] = branch.definition.steps.as_slice()
-        else {
-            return Err(CoreError::protocol("Invalid guarded binding"));
-        };
-        context.descend(arena)?;
-        arena.tick()?;
-        let values = domain.values(EvalContext { next, ..context }, arena)?;
-        let mut saved: Option<RepeatedWork> = None;
-        for value in values {
-            arena.check_tuple(value, *tuple_size)?;
-            let locals = [value];
-            let mut inside = EvalContext {
-                locals: &locals,
-                ..context
-            };
-            inside.descend(arena)?;
-            arena.tick()?;
-            if !expression
-                .eval(EvalContext { next, ..inside }, arena)?
-                .boolean()?
-            {
-                continue;
-            }
-            if let Some(hit) = saved.filter(|out| out.applies(arena, self.bounds.max_work)) {
-                self.repeat_outputs(arena, enabled, hit)?;
-            } else {
-                saved = if let Some(group) = self.patterns[branch.index].sibling {
-                    self.walk_calls(arena, branch, group, inside, next, parent, enabled)?
-                } else {
-                    self.record_outputs(arena, branch, 2, inside, next, parent, enabled)?
-                };
-            }
-            if self.stopped() {
-                break;
-            }
-        }
-        Ok(())
-    }
     #[allow(clippy::too_many_arguments)]
     fn walk(
         &mut self,
         arena: &mut Arena<'program>,
         branch: BranchCursor<'program>,
-        position: usize,
         context: EvalContext<'_, 'program>,
         next: &mut [Option<Scalar>],
         parent: Option<usize>,
@@ -1251,36 +894,7 @@ impl<'program, R: Recording> Search<'program, '_, R> {
         } else {
             None
         };
-        if !self.patterns.is_empty() && self.epoch != arena.memo_epoch {
-            for p in &mut self.patterns {
-                p.groups.clear();
-            }
-            self.space = 4_000_000;
-            if let Some(table) = self.parents.as_mut() {
-                table.groups.clear();
-            }
-            self.epoch = arena.memo_epoch;
-        }
-        if parent.is_some()
-            && position == 0
-            && self.patterns.get(branch.index).is_some_and(|p| p.filtered)
-        {
-            return self.walk_filtered(arena, branch, context, next, parent, enabled);
-        }
-        let trial = parent.is_some()
-            && self
-                .patterns
-                .get(branch.index)
-                .is_some_and(Patterns::can_record);
-        let hit = if trial {
-            self.patterns[branch.index].get(context.current, arena, self.bounds.max_work)
-        } else {
-            None
-        };
-        let outcome = if let Some(hit) = hit {
-            self.repeat_outputs(arena, enabled, hit)?;
-            Ok(false)
-        } else if let Some(members) = members {
+        let outcome = if let Some(members) = members {
             visit_representatives(
                 branch.definition,
                 context,
@@ -1293,22 +907,10 @@ impl<'program, R: Recording> Search<'program, '_, R> {
                     Ok(self.stopped())
                 },
             )
-        } else if trial && self.space > 96 {
-            if let Some(out) =
-                self.record_outputs(arena, branch, position, context, next, parent, enabled)?
-            {
-                self.patterns[branch.index].store(
-                    arena.state_reads,
-                    context.current,
-                    out,
-                    &mut self.space,
-                );
-            }
-            Ok(self.stopped())
         } else {
             visit_branch(
                 branch.definition,
-                position,
+                0,
                 context,
                 next,
                 arena,

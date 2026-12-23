@@ -1,10 +1,11 @@
-use super::{Recording, Search, violated_invariant};
+use super::reuse::{Reuse, Successors};
+use super::{REUSE_CAPACITY, Recording, Search, violated_invariant};
 use crate::CoreError;
 use crate::ir::{SafetyProgram, Scalar, Step};
 use crate::safety_expressions::{EvalContext, visit_branch};
 use crate::safety_symmetry::visit_representatives;
 use crate::safety_values::{Arena, ValueDelta};
-use crate::safety_work::WorkBudget;
+use crate::safety_work::{WORK_BLOCK, WorkBudget};
 use rayon::iter::{
     IndexedParallelIterator, IntoParallelIterator, IntoParallelRefMutIterator, ParallelIterator,
 };
@@ -18,6 +19,8 @@ enum Event {
         action: usize,
         start: usize,
     },
+    /// Successors that repeat ones this worker listed before.
+    Repeated(u64),
     Deadlock(usize),
     Error(CoreError),
 }
@@ -26,12 +29,14 @@ enum Event {
 struct Candidates {
     events: Vec<Event>,
     values: Vec<Option<Scalar>>,
+    generated: u64,
 }
 
 impl Candidates {
     fn clear(&mut self) {
         self.events.clear();
         self.values.clear();
+        self.generated = 0;
     }
     fn push(&mut self, parent: usize, action: usize, values: &[Option<Scalar>]) {
         self.events.push(Event::Candidate {
@@ -40,12 +45,53 @@ impl Candidates {
             start: self.values.len(),
         });
         self.values.extend_from_slice(values);
+        self.generated += 1;
+    }
+    fn repeat(&mut self, count: u64) {
+        self.generated += count;
+        match self.events.last_mut() {
+            _ if count == 0 => {}
+            Some(Event::Repeated(total)) => *total += count,
+            _ => self.events.push(Event::Repeated(count)),
+        }
+    }
+}
+
+/// Lists the successors of `parent` for the root to accept in this order.
+struct Listing<'a> {
+    candidates: &'a mut Candidates,
+    parent: usize,
+}
+
+impl<'p> Successors<'p> for Listing<'_> {
+    fn emit(
+        &mut self,
+        values: &[Option<Scalar>],
+        action: usize,
+        _arena: &mut Arena<'p>,
+    ) -> Result<(), CoreError> {
+        self.candidates.push(self.parent, action, values);
+        Ok(())
+    }
+    fn repeat(&mut self, count: u64) {
+        self.candidates.repeat(count);
+    }
+    fn generated(&self) -> u64 {
+        self.candidates.generated
+    }
+    fn stopped(&self) -> bool {
+        false
     }
 }
 
 struct Buffer {
     candidates: Candidates,
     next: Vec<Option<Scalar>>,
+    reuse: Option<Reuse>,
+    /// This round recorded a closed definition that the root does not know.
+    recorded: bool,
+    #[cfg(test)]
+    sums: usize,
 }
 
 impl Buffer {
@@ -53,6 +99,10 @@ impl Buffer {
         Self {
             candidates: Candidates::default(),
             next: vec![None; width],
+            reuse: None,
+            recorded: false,
+            #[cfg(test)]
+            sums: 0,
         }
     }
     fn reset(&mut self) {
@@ -62,15 +112,20 @@ impl Buffer {
 }
 
 const WORKER_STACK_BYTES: usize = 8 * 1024 * 1024;
+/// Some 2,600 entries. Larger tables were not faster and took more memory than
+/// the states of a small model.
+const WORKER_REUSE_CAPACITY: usize = 250_000;
 
 pub(super) struct Workers {
     pool: rayon::ThreadPool,
     buffers: Vec<Buffer>,
     chunk: usize,
+    /// Rounds that may still be repeated on the root.
+    repeats: usize,
 }
 
 impl Workers {
-    pub(super) fn new(workers: usize, width: usize) -> Result<Self, CoreError> {
+    fn new(workers: usize, width: usize) -> Result<Self, CoreError> {
         Ok(Self {
             pool: rayon::ThreadPoolBuilder::new()
                 .num_threads(workers)
@@ -79,7 +134,24 @@ impl Workers {
                 .map_err(|error| CoreError::protocol(&format!("Safety worker pool: {error}")))?,
             buffers: (0..workers).map(|_| Buffer::new(width)).collect(),
             chunk: 64,
+            repeats: 0,
         })
+    }
+
+    pub(super) fn for_search<R: Recording>(
+        workers: usize,
+        search: &Search<'_, '_, R>,
+    ) -> Result<Self, CoreError> {
+        let program = search.program;
+        let mut created = Self::new(workers, search.store.width)?;
+        created.repeats = 2 * program.definitions.as_ref().map_or(0, Vec::len);
+        if search.reuse.is_some() {
+            for buffer in &mut created.buffers {
+                let capacity = (REUSE_CAPACITY / workers).min(WORKER_REUSE_CAPACITY);
+                buffer.reuse.insert(Reuse::new(program, capacity)).reserve();
+            }
+        }
+        Ok(created)
     }
 }
 
@@ -161,14 +233,13 @@ impl<'program, R: Recording> Search<'program, '_, R> {
         arena: &Arena<'program>,
     ) -> Option<Vec<ValueDelta>> {
         let chunk = self.pending.len().div_ceil(active);
-        let budget = WorkBudget::new(self.bounds.max_work - arena.work, active);
+        let budget = WorkBudget::new(self.bounds.max_work - arena.work);
         let failed = AtomicBool::new(false);
         let deltas = pool.install(|| {
             self.pending
                 .par_chunks(chunk)
-                .enumerate()
-                .map(|(worker, states)| {
-                    let mut fork = arena.fork_with_records(&budget, worker);
+                .map(|states| {
+                    let mut fork = arena.fork_with_records(&budget);
                     for state in states {
                         if failed.load(Ordering::Relaxed) {
                             break;
@@ -223,18 +294,45 @@ impl<'program, R: Recording> Search<'program, '_, R> {
                 .step_by(chunk)
                 .map(|first| first..(first + chunk).min(end))
                 .collect();
-            let budget = WorkBudget::new(self.bounds.max_work - arena.work, ranges.len());
+            // A worker is refused only after all of them together have spent
+            // more than the remaining work, whoever borrowed it.
+            let remaining = self.bounds.max_work - arena.work;
+            let budget = WorkBudget::new(remaining + ranges.len() as u64 * WORK_BLOCK);
             let expansions: Vec<_> = workers.pool.install(|| {
                 ranges
                     .into_par_iter()
                     .zip(workers.buffers.par_iter_mut())
-                    .enumerate()
-                    .map(|(worker, (range, buffer))| {
-                        self.expand_range(range, arena, &budget, worker, buffer)
+                    .map(|(range, buffer)| {
+                        let delta = self.expand_range(range, arena, &budget, buffer);
+                        #[cfg(test)]
+                        {
+                            buffer.sums =
+                                crate::safety_definition_tests::repeated_successors::take();
+                        }
+                        delta
                     })
                     .collect()
             });
-            arena.work += expansions.iter().map(|delta| delta.work).sum::<u64>();
+            #[cfg(test)]
+            for buffer in workers.buffers.iter_mut().take(expansions.len()) {
+                let sums = std::mem::take(&mut buffer.sums);
+                crate::safety_definition_tests::repeated_successors::add(sums);
+            }
+            let work = expansions.iter().map(|delta| delta.work).sum::<u64>();
+            let recorded = workers.repeats > 0
+                && workers.buffers[..expansions.len()]
+                    .iter()
+                    .any(|buffer| buffer.recorded);
+            if work > remaining || recorded {
+                workers.repeats -= usize::from(recorded);
+                self.expand_on_root(start..end, arena)?;
+                if self.stopped() {
+                    return Ok(());
+                }
+                start = end;
+                continue;
+            }
+            arena.work += work;
             let candidates = workers
                 .buffers
                 .iter()
@@ -242,8 +340,12 @@ impl<'program, R: Recording> Search<'program, '_, R> {
                 .map(|buffer| buffer.candidates.values.len() / self.store.width)
                 .sum();
             workers.observe(end - start, candidates);
-            for (delta, buffer) in expansions.into_iter().zip(&mut workers.buffers) {
-                let mapping = arena.merge(delta)?;
+            // Accepting can spend work, so first take back what was charged twice.
+            let mappings = expansions
+                .into_iter()
+                .map(|delta| arena.merge_charged(delta))
+                .collect::<Result<Vec<_>, _>>()?;
+            for (mapping, buffer) in mappings.into_iter().zip(&mut workers.buffers) {
                 for value in buffer.candidates.values.iter_mut().flatten() {
                     *value = mapping.get(*value);
                 }
@@ -265,6 +367,7 @@ impl<'program, R: Recording> Search<'program, '_, R> {
                                 return if self.stopped() { Ok(()) } else { accepted };
                             }
                         }
+                        Event::Repeated(count) => self.result.generated += count,
                         Event::Deadlock(parent) => {
                             self.settle(arena)?;
                             if !self.stopped() {
@@ -288,26 +391,87 @@ impl<'program, R: Recording> Search<'program, '_, R> {
         Ok(())
     }
 
+    /// Expands the parents of a round as a single worker does. The closed
+    /// definitions that this records stay on the root for later rounds.
+    fn expand_on_root(
+        &mut self,
+        parents: Range<usize>,
+        arena: &mut Arena<'program>,
+    ) -> Result<(), CoreError> {
+        let mut current = vec![Scalar::Int(0); self.store.width];
+        let mut next = vec![None; self.store.width];
+        let defers = std::mem::replace(&mut self.defers, false);
+        for parent in parents {
+            self.expand(parent, arena, &mut current, &mut next)?;
+            if self.stopped() {
+                break;
+            }
+        }
+        self.defers = defers;
+        Ok(())
+    }
+
     fn expand_range(
         &self,
         range: Range<usize>,
         base: &Arena,
         budget: &WorkBudget,
-        worker: usize,
         buffer: &mut Buffer,
     ) -> ValueDelta {
         buffer.reset();
-        let mut arena = base.fork(budget, worker);
+        let mut arena = base.fork_with_records(budget);
+        self.list_successors(range, &mut arena, buffer);
+        buffer.recorded = arena.recorded_closed;
+        if arena.memo_epoch != base.memo_epoch
+            && let Some(reuse) = &mut buffer.reuse
+        {
+            reuse.clear();
+        }
+        arena.into_delta()
+    }
+
+    fn list_successors<'p>(
+        &'p self,
+        range: Range<usize>,
+        arena: &mut Arena<'p>,
+        buffer: &mut Buffer,
+    ) {
         for parent in range {
             let current = self.store.state(parent);
             let mut enabled = false;
+            if let Some(reuse) = &mut buffer.reuse {
+                let mut listing = Listing {
+                    candidates: &mut buffer.candidates,
+                    parent,
+                };
+                let settles = self.nodes[parent].depth < self.bounds.max_depth;
+                match reuse.expand(
+                    self.program,
+                    current,
+                    settles,
+                    &mut buffer.next,
+                    arena,
+                    &mut listing,
+                ) {
+                    Ok(any) => enabled = any,
+                    Err(error) => {
+                        buffer.candidates.events.push(Event::Error(error));
+                        return;
+                    }
+                }
+                if !enabled && self.program.check_deadlock {
+                    buffer.candidates.events.push(Event::Deadlock(parent));
+                    return;
+                }
+                continue;
+            }
             for (action, branch) in self.program.next.iter().enumerate() {
                 let context = EvalContext::new(current, &[]);
                 let members = if self.options.symmetry_actions {
                     self.symmetry
                         .as_ref()
                         .unwrap()
-                        .action_members(branch, context, &mut arena)
+                        .action_members(branch, context, arena)
                 } else {
                     Ok(None)
                 };
@@ -317,7 +481,7 @@ impl<'program, R: Recording> Search<'program, '_, R> {
                         branch,
                         context,
                         &mut buffer.next,
-                        &mut arena,
+                        arena,
                         &members,
                         &mut |values, _arena| {
                             enabled = true;
@@ -330,7 +494,7 @@ impl<'program, R: Recording> Search<'program, '_, R> {
                         0,
                         EvalContext::new(current, &[]),
                         &mut buffer.next,
-                        &mut arena,
+                        arena,
                         &mut |values, _arena| {
                             enabled = true;
                             buffer.candidates.push(parent, action, values);
@@ -339,20 +503,19 @@ impl<'program, R: Recording> Search<'program, '_, R> {
                     ),
                 };
                 match result {
-                    Ok(true) => return arena.into_delta(),
+                    Ok(true) => return,
                     Ok(false) => {}
                     Err(error) => {
                         buffer.candidates.events.push(Event::Error(error));
-                        return arena.into_delta();
+                        return;
                     }
                 }
             }
             if !enabled && self.program.check_deadlock {
                 buffer.candidates.events.push(Event::Deadlock(parent));
-                break;
+                return;
             }
         }
-        arena.into_delta()
     }
 }
 
@@ -471,6 +634,338 @@ pub(super) mod tests {
             );
             assert_eq!(on_root, 64 + (expected.states - 192));
         }
+    }
+
+    fn int(value: i32) -> serde_json::Value {
+        json!({"op":"literal","value":{"type":"int","value":value.to_string()}})
+    }
+
+    fn read(slot: usize) -> serde_json::Value {
+        json!({"op":"read","slot":slot,"next":false})
+    }
+
+    fn assign(slot: usize, value: serde_json::Value) -> serde_json::Value {
+        json!({"kind":"assign","slot":slot,"value":value})
+    }
+
+    /// `x` starts in 0..63 with `y` = 0. `Step` moves `x` by 64 while it is
+    /// below 256, and the other branches read `y` alone. The quantified
+    /// invariant makes the rounds parallel.
+    fn rows(others: serde_json::Value) -> SafetyProgram {
+        serde_json::from_value(rows_json(others)).unwrap()
+    }
+
+    fn rows_json(others: serde_json::Value) -> serde_json::Value {
+        let mut next = vec![json!({"name":"Step","steps":[
+            {"kind":"guard","expression":{"op":"lt","left":read(0),"right":int(256)}},
+            assign(0, json!({"op":"add","left":read(0),"right":int(64)})),
+            assign(1, read(1))
+        ]})];
+        next.extend(others.as_array().unwrap().iter().cloned());
+        json!({
+            "format":"modelt.safety-program","version":1,"name":"Rows","variables":["x","y"],
+            "initial":[{"name":"Init","steps":[
+                {"kind":"choose","slot":0,"domain":{"kind":"range","lower":int(0),"upper":int(63)}},
+                assign(1, int(0))
+            ]}],
+            "next":next,"invariants":[{"name":"Small","expression":{"op":"forall",
+                "bounds":[{"slot":0,"domain":{"kind":"range","lower":int(0),"upper":int(3)}}],
+                "body":{"op":"lt","left":read(1),"right":int(1)}}}],
+            "assumptions":[],"checkDeadlock":true
+        })
+    }
+
+    fn sum(slot: usize, value: i32) -> serde_json::Value {
+        json!({"op":"add","left":read(slot),"right":int(value)})
+    }
+
+    fn additions(program: &SafetyProgram, workers: usize) -> (crate::SafetyResult, usize) {
+        use crate::safety_definition_tests::repeated_successors;
+        let bounds = SafetyBounds {
+            max_depth: 100,
+            max_states: 1000,
+            max_work: 1_000_000,
+            max_temporal_nodes: None,
+        };
+        repeated_successors::take();
+        let result = program.check_parallel(bounds, workers).unwrap();
+        (result, repeated_successors::take())
+    }
+
+    #[test]
+    fn workers_reuse_a_branch_whose_reads_repeat() {
+        // `Never` is disabled, and `Reset` always leads to the state <<0, 0>>.
+        // `Step` disables itself at the last level, where `Reset` alone keeps
+        // the states from being deadlocks.
+        let program = rows(json!([
+            {"name":"Never","steps":[
+                {"kind":"guard","expression":{"op":"lt","left":int(5),"right":sum(1, 1)}},
+                assign(0, int(0)), assign(1, int(0))
+            ]},
+            {"name":"Reset","steps":[assign(0, sum(1, 0)), assign(1, int(0))]}
+        ]));
+        let exhaustive = program
+            .check_with_coverage(SafetyBounds {
+                max_depth: 100,
+                max_states: 1000,
+                max_work: 1_000_000,
+                max_temporal_nodes: None,
+            })
+            .unwrap()
+            .result;
+        assert_eq!(
+            (
+                exhaustive.status.as_str(),
+                exhaustive.states,
+                exhaustive.generated
+            ),
+            ("complete", 320, 64 + 256 + 320)
+        );
+        // 256 additions of Step, and one of each other branch per table.
+        assert_eq!(additions(&program, 1), (exhaustive.clone(), 256 + 2));
+        for workers in [2, 4] {
+            let (result, sums) = additions(&program, workers);
+            assert_eq!(result, exhaustive);
+            assert_eq!(sums, 256 + 2 * workers);
+        }
+    }
+
+    #[test]
+    fn a_reused_branch_without_successors_leaves_a_deadlock() {
+        let program = rows(json!([{"name":"Never","steps":[
+            {"kind":"guard","expression":{"op":"lt","left":int(5),"right":sum(1, 1)}},
+            assign(0, int(0)), assign(1, int(0))
+        ]}]));
+        let (expected, _) = additions(&program, 1);
+        assert_eq!(expected.status, "deadlock");
+        for workers in [2, 4] {
+            let (result, _) = additions(&program, workers);
+            assert_eq!(result.violation, expected.violation);
+            assert_eq!(
+                (result.states, result.generated),
+                (expected.states, expected.generated)
+            );
+        }
+    }
+
+    #[test]
+    fn a_round_beyond_the_budget_stops_where_a_single_worker_does() {
+        let program = rows(json!([
+            {"name":"Reset","steps":[assign(0, sum(1, 0)), assign(1, int(0))]}
+        ]));
+        let (complete, _) = check(&program, 1, 1_000_000);
+        assert_eq!(complete.status, "complete");
+        // Each of the four rounds is cut short once, and so is the last unit.
+        let cuts = (1..=8).map(|part| complete.work * part / 8 - 1);
+        for max_work in cuts.chain([complete.work]) {
+            let (expected, _) = check(&program, 1, max_work);
+            for workers in [2, 4] {
+                let (actual, _) = check(&program, workers, max_work);
+                assert_eq!(actual.status, expected.status);
+                assert_eq!(
+                    (&actual.reason, actual.work),
+                    (&expected.reason, expected.work)
+                );
+                assert_eq!(actual, check(&program, workers, max_work).0);
+            }
+        }
+    }
+
+    /// Definition 0 is the constant Cardinality(1..200).
+    fn rows_with_a_constant(others: serde_json::Value) -> SafetyProgram {
+        let mut program = rows_json(others);
+        program["version"] = json!(2);
+        program["definitions"] = json!([{
+            "id":0,"parameterCount":0,"captureCount":0,"localScope":0,"bodyKind":"expression",
+            "body":{"op":"cardinality","argument":{"op":"interval","lower":int(1),"upper":int(200)}}
+        }]);
+        serde_json::from_value(program).unwrap()
+    }
+
+    #[test]
+    fn a_definition_first_met_by_a_worker_is_evaluated_once() {
+        let constant = json!({"op":"call","definition":0,"arguments":[],"captures":[]});
+        let program = rows_with_a_constant(json!([{"name":"Reset","steps":[
+            {"kind":"guard","expression":{"op":"lt","left":read(1),"right":constant}},
+            assign(0, sum(1, 0)), assign(1, int(0))
+        ]}]));
+        let (expected, _) = check(&program, 1, 1_000_000);
+        assert_eq!(expected.status, "complete");
+        for workers in [2, 4] {
+            let (actual, _) = check(&program, workers, 1_000_000);
+            assert_eq!(actual, expected);
+        }
+    }
+
+    fn limited(
+        program: &SafetyProgram,
+        workers: usize,
+        max_states: u32,
+        max_work: u64,
+    ) -> crate::SafetyResult {
+        let bounds = SafetyBounds {
+            max_depth: 100,
+            max_states,
+            max_work,
+            max_temporal_nodes: None,
+        };
+        program.check_parallel(bounds, workers).unwrap()
+    }
+
+    #[test]
+    fn a_round_cut_in_its_expansions_counts_like_a_single_worker() {
+        let program = rows(json!([]));
+        for level in 1..=4 {
+            // Stops at the first parent of the level, and then a little later.
+            let start = limited(&program, 1, 64 * level, 1_000_000).work;
+            for max_work in [start, start + 40, start + 80] {
+                let expected = limited(&program, 1, 1000, max_work);
+                assert_eq!(expected.reason.as_deref(), Some("work"));
+                for workers in [2, 4] {
+                    assert_eq!(limited(&program, workers, 1000, max_work), expected);
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn a_worker_may_spend_more_than_the_whole_budget_before_it_is_refused() {
+        // Every parent costs a few hundred, and `Never` reads only `y`.
+        let costly = json!({"op":"forall",
+            "bounds":[{"slot":0,"domain":{"kind":"range","lower":int(0),"upper":int(99)}}],
+            "body":{"op":"lt","left":read(0),"right":int(64)}});
+        let program = rows(json!([
+            {"name":"Costly","steps":[
+                {"kind":"guard","expression":costly}, assign(0, read(0)), assign(1, read(1))
+            ]},
+            {"name":"Never","steps":[
+                {"kind":"guard","expression":{"op":"lt","left":int(0),"right":read(1)}},
+                assign(0, int(0)), assign(1, int(0))
+            ]}
+        ]));
+        let start = limited(&program, 1, 64, 1_000_000).work;
+        for max_work in [start, start + 1, start + 100, start + 1000] {
+            let expected = limited(&program, 1, 1000, max_work);
+            assert_eq!(expected.reason.as_deref(), Some("work"));
+            for workers in [2, 4] {
+                assert_eq!(limited(&program, workers, 1000, max_work), expected);
+            }
+        }
+    }
+
+    #[test]
+    fn a_value_registered_by_every_worker_is_charged_once() {
+        let mut program = rows_json(json!([]));
+        program["variables"] = json!(["x", "y", "level"]);
+        program["initial"][0]["steps"]
+            .as_array_mut()
+            .unwrap()
+            .push(assign(2, int(0)));
+        let level = json!({"op":"set","values":[json!({"op":"set","values":[read(2)]})]});
+        program["next"][0]["steps"]
+            .as_array_mut()
+            .unwrap()
+            .push(assign(2, level));
+        program["checkDeadlock"] = json!(false);
+        let program: SafetyProgram = serde_json::from_value(program).unwrap();
+        let (expected, _) = check(&program, 1, 1_000_000);
+        assert_eq!(
+            (expected.status.as_str(), expected.states),
+            ("complete", 320)
+        );
+        for workers in [2, 4] {
+            assert_eq!(check(&program, workers, 1_000_000).0, expected);
+        }
+    }
+
+    /// In every level the states with `y` = 0 read the constant below nested
+    /// additions, and then those with `y` = 1 read it through forwarded
+    /// parameters. Neither recorded value is valid at the other place.
+    fn alternating(levels: i32) -> SafetyProgram {
+        let constant = json!({"op":"call","definition":0,"arguments":[],"captures":[]});
+        let deep = (0..12).fold(
+            constant.clone(),
+            |value, _| json!({"op":"add","left":value,"right":int(0)}),
+        );
+        let forwarded = json!({"op":"call","definition":1,"arguments":[constant],"captures":[]});
+        let branch = |name: &str, y: i32, value: serde_json::Value| {
+            json!({"name":name,"steps":[
+                {"kind":"guard","expression":{"op":"eq","left":read(1),"right":int(y)}},
+                {"kind":"guard","expression":{"op":"eq","left":value,"right":int(200)}},
+                assign(0, int(0)), assign(1, read(1))
+            ]})
+        };
+        let mut program = rows_json(json!([
+            branch("Deep", 0, deep),
+            branch("Forwarded", 1, forwarded)
+        ]));
+        program["version"] = json!(2);
+        program["initial"] = json!([0, 1].map(|y| json!({"name":"Init","steps":[
+            {"kind":"choose","slot":0,"domain":{"kind":"range","lower":int(0),"upper":int(63)}},
+            assign(1, int(y))
+        ]})));
+        program["next"][0]["steps"][0]["expression"]["right"] = int(64 * levels);
+        program["invariants"][0]["expression"]["body"]["right"] = int(2);
+        let parameter = json!({"op":"parameter","slot":0});
+        let mut definitions = vec![json!({
+            "id":0,"parameterCount":0,"captureCount":0,"localScope":0,"bodyKind":"expression",
+            "body":{"op":"cardinality","argument":{"op":"interval","lower":int(1),"upper":int(200)}}
+        })];
+        definitions.extend((1..=8).map(|id| {
+            let body = if id == 8 {
+                parameter.clone()
+            } else {
+                json!({"op":"call","definition":id + 1,"arguments":[parameter],"captures":[]})
+            };
+            json!({"id":id,"parameterCount":1,"captureCount":0,"localScope":0,"bodyKind":"expression","body":body})
+        }));
+        program["definitions"] = json!(definitions);
+        serde_json::from_value(program).unwrap()
+    }
+
+    #[test]
+    fn a_reused_branch_costs_what_the_recorded_definitions_allow() {
+        let program = alternating(6);
+        let bounds = SafetyBounds {
+            max_depth: 100,
+            max_states: 10_000,
+            max_work: 10_000_000,
+            max_temporal_nodes: None,
+        };
+        let exhaustive = program.check_with_coverage(bounds).unwrap().result;
+        assert_eq!(
+            (exhaustive.status.as_str(), exhaustive.states),
+            ("complete", 896)
+        );
+        // The constant is evaluated twice in every level.
+        assert!(exhaustive.work > 2 * 7 * 200);
+        for workers in [1, 2, 4] {
+            let result = program.check_parallel(bounds, workers).unwrap();
+            assert_eq!(result, exhaustive, "{workers}");
+        }
+    }
+
+    #[test]
+    fn records_that_replace_each_other_do_not_keep_every_round_on_the_root() {
+        let program = alternating(30);
+        let expected = limited(&program, 1, 10_000, 10_000_000);
+        assert_eq!(
+            (expected.status.as_str(), expected.states),
+            ("complete", 31 * 128)
+        );
+        EVALUATED.set(0);
+        let result = limited(&program, 2, 10_000, 10_000_000);
+        assert_eq!(
+            (result.status, result.states, result.generated, result.depth),
+            (
+                expected.status,
+                expected.states,
+                expected.generated,
+                expected.depth
+            )
+        );
+        // The initial states, and twice as many rounds as there are definitions.
+        assert_eq!(EVALUATED.get(), 128 + 2 * 9 * 128);
     }
 
     #[test]
