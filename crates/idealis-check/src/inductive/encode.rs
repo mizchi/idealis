@@ -29,6 +29,8 @@ const RANGE_ELEMENTS: i64 = 4096;
 /// before the solver started (plan 0177).
 const RANKED_CLOSURE_TERMS: usize = 100_000;
 type R<T> = Result<T, Unsupported>;
+/// The rows of a set with picked elements that `#` compares pairwise.
+const PICKED_ROWS: usize = 64;
 
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Elem {
@@ -40,6 +42,10 @@ pub enum Elem {
     Variant(String, Vec<Elem>),
     /// A value of a sequence, its elements in order.
     Sequence(Vec<Elem>),
+    /// One of the candidates, the one at the index the integer term holds:
+    /// an element of a sequence whose values are too many to list, each
+    /// position choosing its own. A template's index is a hole `?p.path`.
+    Pick(String, std::sync::Arc<Vec<Elem>>),
 }
 
 /// A set of tuples, each present when its guard holds.
@@ -223,6 +229,17 @@ pub fn int_literal(value: i64) -> String {
 
 fn elem_eq(a: &Elem, b: &Elem) -> String {
     match (a, b) {
+        (Elem::Pick(x, xs), Elem::Pick(y, ys)) if xs == ys => int_eq(x, y),
+        (Elem::Pick(index, candidates), other) | (other, Elem::Pick(index, candidates)) => {
+            or(candidates.iter().enumerate().map(|(at, candidate)| {
+                let equal = elem_eq(candidate, other);
+                if equal == "false" {
+                    equal
+                } else {
+                    and([int_eq(index, &at.to_string()), equal])
+                }
+            }))
+        }
         (Elem::Atom(x), Elem::Atom(y)) => if x == y { "true" } else { "false" }.into(),
         (Elem::Int(x), Elem::Int(y)) => int_eq(x, y),
         (Elem::Record(x, xs), Elem::Record(y, ys))
@@ -249,6 +266,29 @@ impl Set {
     }
 
     /// Merge entries with the same atom-only tuple, and drop false guards.
+    /// Each picked element replaced by its candidates, for an operation
+    /// that takes an element apart.
+    fn expanded(self) -> Self {
+        let mut out = Vec::new();
+        for (guard, tuple) in self.0 {
+            let mut rows = vec![(guard, Vec::new())];
+            for elem in tuple {
+                let options = picked(elem);
+                let mut next = Vec::with_capacity(rows.len() * options.len());
+                for (guard, prefix) in &rows {
+                    for (chosen, value) in &options {
+                        let mut tuple: Vec<Elem> = prefix.clone();
+                        tuple.push(value.clone());
+                        next.push((and([guard.clone(), chosen.clone()]), tuple));
+                    }
+                }
+                rows = next;
+            }
+            out.extend(rows);
+        }
+        Set(out)
+    }
+
     fn normalize(self) -> Self {
         let mut atoms: BTreeMap<Vec<Elem>, Vec<String>> = BTreeMap::new();
         let mut order = Vec::new();
@@ -506,6 +546,7 @@ fn label(value: &idealis_model::reference::Data) -> String {
 pub(super) fn constant(elem: &Elem) -> Option<i64> {
     match elem {
         Elem::Atom(_) => Some(0),
+        Elem::Pick(..) => None,
         Elem::Record(_, fields) | Elem::Variant(_, fields) | Elem::Sequence(fields) => fields
             .iter()
             .try_for_each(|f| constant(f).map(|_| ()))
@@ -639,7 +680,21 @@ pub fn templates(universe: &Universe, sort: &str) -> R<Vec<(Vec<String>, Elem)>>
                 break;
             }
             if out.len() + level.len() * options.len() > TEMPLATES {
-                return Err(format!("more than {TEMPLATES} values of {sort}"));
+                // Each position picks one of the element's values instead,
+                // one template per length.
+                if options.iter().any(|(_, option)| has_holes(option)) {
+                    return Err(format!("more than {TEMPLATES} values of {sort}"));
+                }
+                let candidates: std::sync::Arc<Vec<Elem>> =
+                    std::sync::Arc::new(options.into_iter().map(|(_, option)| option).collect());
+                return Ok((0..=*max)
+                    .map(|length| {
+                        let items = (0..length)
+                            .map(|at| Elem::Pick(format!("?p.i{at}"), candidates.clone()))
+                            .collect();
+                        (vec![format!("n{length}")], Elem::Sequence(items))
+                    })
+                    .collect());
             }
             let mut next = Vec::new();
             for (key, items) in &level {
@@ -717,6 +772,10 @@ fn under(elem: &Elem, field: &str) -> Elem {
             payload.iter().map(|f| under(f, field)).collect(),
         ),
         Elem::Sequence(items) => Elem::Sequence(items.iter().map(|f| under(f, field)).collect()),
+        Elem::Pick(hole, candidates) if hole.starts_with('?') => Elem::Pick(
+            format!("{}.{field}{}", &hole[..2], &hole[2..]),
+            candidates.clone(),
+        ),
         other => other.clone(),
     }
 }
@@ -743,13 +802,39 @@ pub fn fill(template: &Elem, decls: &mut Decls, base: &str) -> Elem {
         Elem::Sequence(items) => {
             Elem::Sequence(items.iter().map(|f| fill(f, decls, base)).collect())
         }
+        Elem::Pick(hole, candidates) if hole.starts_with('?') => {
+            let path = if hole.len() == 2 { ".pick" } else { &hole[2..] };
+            pick(decls, format!("{base}{path}"), candidates.clone())
+        }
         other => other.clone(),
+    }
+}
+
+/// A pick among `candidates` by a fresh index named `name`.
+fn pick(decls: &mut Decls, name: String, candidates: std::sync::Arc<Vec<Elem>>) -> Elem {
+    let index = decls.int(name, true);
+    decls
+        .facts
+        .push(format!("(< {index} {})", candidates.len()));
+    Elem::Pick(index, candidates)
+}
+
+/// Each candidate of a picked element with the condition that it is the
+/// one, or the element itself.
+pub(super) fn picked(elem: Elem) -> Vec<(String, Elem)> {
+    match elem {
+        Elem::Pick(index, candidates) => candidates
+            .iter()
+            .enumerate()
+            .map(|(at, candidate)| (int_eq(&index, &at.to_string()), candidate.clone()))
+            .collect(),
+        other => vec![("true".to_owned(), other)],
     }
 }
 
 fn has_holes(elem: &Elem) -> bool {
     match elem {
-        Elem::Int(hole) => hole.starts_with('?'),
+        Elem::Int(hole) | Elem::Pick(hole, _) => hole.starts_with('?'),
         Elem::Record(_, fields) | Elem::Variant(_, fields) | Elem::Sequence(fields) => {
             fields.iter().any(has_holes)
         }
@@ -915,6 +1000,8 @@ pub struct Encoder<'m> {
     fresh: usize,
     /// The closure built for each relation, by its rows (plan 0177).
     closures: BTreeMap<String, Set>,
+    /// How many closures were bounded instead of built.
+    pub bounded: usize,
     /// Each ranked reach built so far, to relate it to the later ones.
     reaches: Vec<Reach>,
     /// Conditions under which an evaluation encoded so far fails, as a
@@ -948,6 +1035,7 @@ impl<'m> Encoder<'m> {
             named: BTreeMap::new(),
             counts: BTreeMap::new(),
             closures: BTreeMap::new(),
+            bounded: 0,
             reaches: Vec::new(),
             fresh: 0,
             faults: Vec::new(),
@@ -988,6 +1076,11 @@ impl<'m> Encoder<'m> {
                 Elem::Sequence(items) => {
                     Elem::Sequence(items.iter().map(|f| fresh(f, decls)).collect())
                 }
+                Elem::Pick(_, candidates) => pick(
+                    decls,
+                    format!("aux.pick.{}", decls.ints.len()),
+                    candidates.clone(),
+                ),
                 atom => atom.clone(),
             }
         }
@@ -1022,6 +1115,13 @@ impl<'m> Encoder<'m> {
     /// rows gets an auxiliary integer equal to the present row's value: an
     /// `ite` in each comparison would make rusmt split on it every time.
     fn scalar(&mut self, set: &Set) -> R<(String, String)> {
+        let expanded;
+        let set = if set.0.iter().any(|(_, tuple)| tuple.iter().any(has_pick)) {
+            expanded = set.clone().expanded();
+            &expanded
+        } else {
+            set
+        };
         if let [(guard, tuple)] = set.0.as_slice() {
             let [Elem::Int(term)] = tuple.as_slice() else {
                 return Err("an integer expression of non-integers".into());
@@ -1170,7 +1270,7 @@ impl<'m> Encoder<'m> {
         if n > SQUARED_NODES {
             // One ranked reach from each node's successors.
             if n.pow(3) > RANKED_CLOSURE_TERMS {
-                return Err(format!("a closure over {n} nodes"));
+                return Ok(self.bounded_closure(&nodes, edges));
             }
             let mut out = Vec::new();
             for source in &nodes {
@@ -1212,13 +1312,67 @@ impl<'m> Encoder<'m> {
         Ok(Set(out))
     }
 
+    /// A closure too large to build, as a relation of its own between the
+    /// edges and the pairs from a node with an edge out to a node with an
+    /// edge in. A condition is satisfiable for every relation in between,
+    /// the closure among them, so an unsatisfiable one stays a proof; a step
+    /// that keeps the edges is not checked against it (see `reads`).
+    fn bounded_closure(&mut self, nodes: &[Elem], edges: Set) -> Set {
+        let index = |elem: &Elem| nodes.iter().position(|node| node == elem).unwrap();
+        let n = nodes.len();
+        let mut out_of = vec![Vec::new(); n];
+        let mut into = vec![Vec::new(); n];
+        let mut direct = vec![vec!["false".to_string(); n]; n];
+        for (guard, tuple) in edges.0 {
+            let (from, to) = (index(&tuple[0]), index(&tuple[1]));
+            let guard = self.name_bool(guard);
+            out_of[from].push(guard.clone());
+            into[to].push(guard.clone());
+            direct[from][to] = or([std::mem::take(&mut direct[from][to]), guard]);
+        }
+        let out_of: Vec<String> = out_of.into_iter().map(|g| self.name_bool(or(g))).collect();
+        let into: Vec<String> = into.into_iter().map(|g| self.name_bool(or(g))).collect();
+        let id = self.fresh;
+        self.fresh += 1;
+        self.bounded += 1;
+        let mut rows = Vec::new();
+        for from in 0..n {
+            if out_of[from] == "false" {
+                continue;
+            }
+            for to in 0..n {
+                if into[to] == "false" {
+                    continue;
+                }
+                // A free choice between the bounds, with no fact: facts
+                // are part of every condition.
+                let free = self.decls.bool(format!("closure.{id}.{from}.{to}"));
+                let pair = or([
+                    direct[from][to].clone(),
+                    and([free, out_of[from].clone(), into[to].clone()]),
+                ]);
+                rows.push((pair, vec![nodes[from].clone(), nodes[to].clone()]));
+            }
+        }
+        Set(rows)
+    }
+
     /// The number of rows of a set of atom tuples, as an auxiliary integer
     /// equal to `j` when exactly `j` rows are present (plan 0176). A sum of
     /// `ite` terms would leave difference logic; "at least j" is a
     /// sequential counter of Bool variables instead.
     fn count(&mut self, set: Set) -> R<String> {
-        let set = set.normalize();
-        if set
+        let mut set = set.normalize();
+        if set.0.iter().any(|(_, tuple)| tuple.iter().any(has_pick)) && set.0.len() <= PICKED_ROWS {
+            // A row counts where no row before it holds the same value.
+            let rows = set.0.clone();
+            for (at, (guard, tuple)) in set.0.iter_mut().enumerate() {
+                let earlier = rows[..at]
+                    .iter()
+                    .map(|(other, before)| and([other.clone(), tuple_eq(tuple, before)]));
+                *guard = and([guard.clone(), not(or(earlier))]);
+            }
+        } else if set
             .0
             .iter()
             .any(|(_, tuple)| tuple.iter().any(|elem| constant(elem).is_none()))
@@ -1644,7 +1798,8 @@ impl<'m> Encoder<'m> {
                             .iter()
                             .map(|(row, tuple)| (and([guard.clone(), row.clone()]), tuple.clone()))
                             .collect());
-                        for item in &items {
+                        for item in items.iter().cloned() {
+                            let options = picked(item);
                             // The body runs once per value the accumulator
                             // may have, so a branch's integers stay terms of
                             // the ones before; past a few values they are
@@ -1657,13 +1812,16 @@ impl<'m> Encoder<'m> {
                             for (row, tuple) in std::mem::take(&mut acc.0) {
                                 let [value] = <[Elem; 1]>::try_from(tuple)
                                     .map_err(|_| "a fold of tuples".to_owned())?;
-                                let mut inner = env.clone();
-                                inner.bound.insert(fold.element.clone(), item.clone());
-                                inner.bound.insert(fold.accumulator.clone(), value);
-                                let body =
-                                    this.under(&row, |this| this.expr(&fold.body, &inner))?;
-                                for (guard, tuple) in body.0 {
-                                    next.push((and([row.clone(), guard]), tuple));
+                                for (chosen, item) in &options {
+                                    let row = and([row.clone(), chosen.clone()]);
+                                    let mut inner = env.clone();
+                                    inner.bound.insert(fold.element.clone(), item.clone());
+                                    inner.bound.insert(fold.accumulator.clone(), value.clone());
+                                    let body =
+                                        this.under(&row, |this| this.expr(&fold.body, &inner))?;
+                                    for (guard, tuple) in body.0 {
+                                        next.push((and([row.clone(), guard]), tuple));
+                                    }
                                 }
                             }
                             acc = Set(next).normalize();
@@ -1805,7 +1963,7 @@ impl<'m> Encoder<'m> {
             },
             Expr::Payload(value, tag) => {
                 // The payload of the values with the tag; none for others.
-                let set = self.expr(value, env)?;
+                let set = self.expr(value, env)?.expanded();
                 let mut out = Vec::new();
                 for (guard, mut tuple) in set.0 {
                     match tuple.pop() {
@@ -1874,7 +2032,10 @@ impl<'m> Encoder<'m> {
                 for (guard, items) in self.sequences(seq, env)? {
                     for (position, item) in items.into_iter().enumerate() {
                         let at = int_eq(&index, &position.to_string());
-                        out.push((and([guard.clone(), present.clone(), at]), vec![item]));
+                        for (chosen, item) in picked(item) {
+                            let guard = and([guard.clone(), present.clone(), at.clone(), chosen]);
+                            out.push((guard, vec![item]));
+                        }
                     }
                 }
                 Set(out)
@@ -1960,7 +2121,7 @@ impl<'m> Encoder<'m> {
                 Set(out)
             }
             Expr::Field(receiver, field) => {
-                let set = self.expr(receiver, env)?;
+                let set = self.expr(receiver, env)?.expanded();
                 let mut out = Vec::new();
                 for (guard, mut tuple) in set.0 {
                     let Some(Elem::Record(name, fields)) = tuple.pop() else {
@@ -2086,7 +2247,7 @@ impl<'m> Encoder<'m> {
                     let set = self.expr(hi, env)?;
                     self.scalar(&set)?
                 };
-                let a = self.expr(a, env)?;
+                let a = self.expr(a, env)?.expanded();
                 let mut inside = Vec::new();
                 for (guard, tuple) in &a.0 {
                     let [Elem::Int(value)] = tuple.as_slice() else {
@@ -2232,7 +2393,7 @@ impl<'m> Encoder<'m> {
             }
             Formula::HasTag(value, tag) => {
                 // Some value with the tag, as the reference reads `is`.
-                let set = self.expr(value, env)?;
+                let set = self.expr(value, env)?.expanded();
                 let mut parts = Vec::new();
                 for (guard, tuple) in &set.0 {
                     match tuple.last() {
@@ -2358,7 +2519,7 @@ impl<'m> Encoder<'m> {
 
     /// The rows of a sequence expression, by their elements.
     fn sequences(&mut self, seq: &Expr, env: &Env<'_>) -> R<Vec<(String, Vec<Elem>)>> {
-        let set = self.expr(seq, env)?;
+        let set = self.expr(seq, env)?.expanded();
         set.0
             .into_iter()
             .map(|(guard, tuple)| match <[Elem; 1]>::try_from(tuple) {
@@ -2374,6 +2535,11 @@ impl<'m> Encoder<'m> {
             Elem::Record(name, fields) => (name, fields),
             Elem::Variant(_, payload) | Elem::Sequence(payload) => {
                 return and(payload.iter().map(|value| self.refined(value)));
+            }
+            Elem::Pick(..) => {
+                return and(picked(elem.clone())
+                    .into_iter()
+                    .map(|(chosen, value)| implies(chosen, self.refined(&value))));
             }
             _ => return "true".into(),
         };
@@ -2570,6 +2736,17 @@ impl<'m> Encoder<'m> {
                     guard: and(guard),
                     update: and(frame),
                     fault,
+                    kept: self
+                        .model
+                        .vars()
+                        .filter(|relation| {
+                            action
+                                .assignments
+                                .iter()
+                                .all(|(var, _)| *var != relation.name)
+                        })
+                        .map(|relation| relation.name.clone())
+                        .collect(),
                 });
             }
         }
@@ -2700,6 +2877,7 @@ fn skeleton(tuple: &[Elem]) -> Vec<Elem> {
             Elem::Record(name, fields) => Elem::Record(name.clone(), skeleton(fields)),
             Elem::Variant(tag, payload) => Elem::Variant(tag.clone(), skeleton(payload)),
             Elem::Sequence(items) => Elem::Sequence(skeleton(items)),
+            Elem::Pick(..) => Elem::Pick(String::new(), std::sync::Arc::new(Vec::new())),
             atom => atom.clone(),
         })
         .collect()
@@ -2712,6 +2890,16 @@ fn skeleton(tuple: &[Elem]) -> Vec<Elem> {
 /// value row differs in its integers, and a value row no declared row
 /// holds is absent.
 fn by_skeleton(after: &Set, value: &Set) -> String {
+    // The declared rows of picked elements are one per length, so a value
+    // row is matched by the lengths of its sequences only.
+    let picks = after.0.iter().any(|(_, tuple)| tuple.iter().any(has_pick));
+    let skeleton = |tuple: &[Elem]| {
+        if picks {
+            coarse(tuple)
+        } else {
+            skeleton(tuple)
+        }
+    };
     let mut rows: BTreeMap<Vec<Elem>, Vec<(String, Vec<Elem>)>> = BTreeMap::new();
     for (guard, tuple) in &value.0 {
         rows.entry(skeleton(tuple))
@@ -2744,6 +2932,30 @@ fn by_skeleton(after: &Set, value: &Set) -> String {
         }
     }
     and(parts)
+}
+
+fn has_pick(elem: &Elem) -> bool {
+    match elem {
+        Elem::Pick(..) => true,
+        Elem::Record(_, fields) | Elem::Variant(_, fields) | Elem::Sequence(fields) => {
+            fields.iter().any(has_pick)
+        }
+        _ => false,
+    }
+}
+
+/// `skeleton` with every element of a sequence left out but its place.
+fn coarse(tuple: &[Elem]) -> Vec<Elem> {
+    tuple
+        .iter()
+        .map(|elem| match elem {
+            Elem::Sequence(items) => Elem::Sequence(vec![Elem::Atom(String::new()); items.len()]),
+            Elem::Record(name, fields) => Elem::Record(name.clone(), coarse(fields)),
+            Elem::Variant(tag, payload) => Elem::Variant(tag.clone(), coarse(payload)),
+            Elem::Int(_) => Elem::Int(String::new()),
+            other => other.clone(),
+        })
+        .collect()
 }
 
 /// The equalities of the literal integers of a declared row with the
@@ -2781,11 +2993,29 @@ pub struct Step {
     /// When evaluating the guard, or the update once the guard holds,
     /// fails (#320).
     pub fault: String,
+    /// The rels the step does not assign.
+    pub kept: Vec<String>,
 }
 
 fn variant_name(expr: &Expr) -> String {
     let text = format!("{expr:?}");
     text.split(['(', ' ']).next().unwrap_or("?").to_owned()
+}
+
+/// The rels `formula` reads, or none when it calls a function, whose
+/// body may read others. A bound name equal to a rel's counts as one.
+pub fn reads(model: &Model, formula: &Formula) -> Option<Vec<String>> {
+    let text = format!("{formula:?}");
+    if text.contains("Call(") {
+        return None;
+    }
+    Some(
+        model
+            .vars()
+            .filter(|relation| text.contains(&format!("{:?}", relation.name)))
+            .map(|relation| relation.name.clone())
+            .collect(),
+    )
 }
 
 /// The invariants and which of them are assumed (expected to hold).

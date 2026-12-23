@@ -7,11 +7,21 @@
 //! (#310). Atoms are matched by name, so both models declare the shared
 //! sorts.
 //!
+//! An abstract behavior with a result (#401) answers its caller, so the
+//! detailed behavior of its name has to answer the same: each of its
+//! steps, one that changes no abstract variable too, is a step of that
+//! behavior with the same arguments and result. No other detailed
+//! behavior takes such a step.
+//!
 //! Only safety is checked: that the detailed model does nothing the
 //! abstract one forbids. Whether it also does what the abstract model's
 //! fairness promises is not.
-use super::{Field, Projection, command, key, relation_value, relations};
-use idealis_model::reference::{Machine, Next, Snapshot};
+use super::{
+    Field, Projection, any_of, command, element, key, relation_value, relations, result_value,
+    sorted_set,
+};
+use idealis_model::Action;
+use idealis_model::reference::{Data, Machine, Next, Snapshot, Step};
 use serde::Serialize;
 use serde_json::{Map, Value};
 use std::collections::{BTreeMap, BTreeSet, HashMap, VecDeque};
@@ -47,6 +57,12 @@ pub struct RefineFailure {
     /// The abstract variables the detailed state shows, which no abstract
     /// initial state or step from `before` has.
     pub after: Value,
+    /// The results the abstract behavior may give there, where only the
+    /// result differs, and the one the detailed behavior gave (#401).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub expected: Option<Value>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub actual: Option<Value>,
     pub reason: String,
 }
 
@@ -63,6 +79,11 @@ pub struct RefineReport {
     pub stutters: usize,
     /// For each detailed action, the abstract actions its steps match.
     pub actions: BTreeMap<String, BTreeSet<String>>,
+    /// Of a refined model, the abstract behaviors with a result that no
+    /// detailed step was compared with: the detailed model has none of that
+    /// name, or never takes one.
+    #[serde(skip_serializing_if = "BTreeSet::is_empty")]
+    pub uncompared: BTreeSet<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub failure: Option<RefineFailure>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -90,6 +111,7 @@ pub fn refines(
         transitions: 0,
         stutters: 0,
         actions: BTreeMap::new(),
+        uncompared: abstract_.actions.iter().filter_map(answering).collect(),
         failure: None,
         detail: None,
     };
@@ -107,7 +129,74 @@ pub fn refines(
             report.detail = Some(detail);
         }
     }
+    // A search that ended early may have had some still to come.
+    if report.status != RefineStatus::Refined {
+        report.uncompared.clear();
+    }
     report
+}
+
+/// The behavior an action with a result answers for (#401); alternatives
+/// (#275) answer for the behavior that has them.
+fn answering(action: &Action) -> Option<String> {
+    Some(action.result.as_ref()?.behavior.clone())
+}
+
+/// What the caller of an answering behavior sees of a step: the arguments,
+/// by the names the source writes, and the result's values.
+#[derive(Clone)]
+struct Answer {
+    behavior: String,
+    /// The name of the result as the source writes it.
+    name: String,
+    arguments: BTreeMap<String, Value>,
+    values: Value,
+    /// The values in the JSON form of the bindings.
+    shown: Value,
+}
+
+impl Answer {
+    /// The answer of a step whose action has a result.
+    fn of(model: &idealis_model::Model, step: &Step) -> Option<Self> {
+        let action = model.actions.iter().find(|a| a.name == step.action)?;
+        let result = action.result.as_ref()?;
+        let values = step.result.as_ref()?;
+        Some(Self {
+            behavior: result.behavior.clone(),
+            name: model
+                .written_parameter(&action.name, &result.name)
+                .to_owned(),
+            arguments: step
+                .args
+                .iter()
+                .map(|(name, value)| {
+                    let name = model.written_parameter(&action.name, name);
+                    (name.to_owned(), element(value))
+                })
+                .collect(),
+            values: sorted_set(values.iter().map(element).collect()),
+            shown: result_value(model, &action.name, values),
+        })
+    }
+
+    /// Whether the detailed call `self` may be the abstract call: an
+    /// argument only one of them has may be any value.
+    fn calls(&self, abstract_: &Self) -> bool {
+        self.arguments.iter().all(|(name, value)| {
+            abstract_
+                .arguments
+                .get(name)
+                .is_none_or(|expected| expected == value)
+        })
+    }
+}
+
+/// A step of the abstract model.
+struct Successor {
+    action: String,
+    /// The next state's JSON.
+    next: Value,
+    answer: Option<Answer>,
 }
 
 /// The abstract model in one configuration, explored as far as the
@@ -117,8 +206,7 @@ struct Abstract<'m> {
     machine: &'m Machine<'m>,
     configuration: Snapshot,
     states: HashMap<Value, Snapshot>,
-    /// Successors of an abstract state: the action and the next state's JSON.
-    next: HashMap<Value, Vec<(String, Value)>>,
+    next: HashMap<Value, Vec<Successor>>,
 }
 
 impl Abstract<'_> {
@@ -126,23 +214,140 @@ impl Abstract<'_> {
         relations(self.model, self.machine.state_data(state))
     }
 
-    fn successors(&mut self, from: &Value) -> Result<&[(String, Value)], Stop> {
+    fn successors(&mut self, from: &Value) -> Result<&[Successor], Stop> {
         if !self.next.contains_key(from) {
             let state = &self.states[from];
             let steps = self.machine.steps(&self.configuration, state);
             evaluated(self.machine)?;
             let mut out = Vec::new();
             for step in steps {
+                let answer = Answer::of(self.model, &step);
                 if let Some(Next::State(next)) = step.next {
                     let value = self.json(&next);
                     self.states.entry(value.clone()).or_insert(next);
-                    out.push((step.action, value));
+                    out.push(Successor {
+                        action: step.action,
+                        next: value,
+                        answer,
+                    });
                 }
             }
             self.next.insert(from.clone(), out);
         }
         Ok(&self.next[from])
     }
+
+    /// The abstract actions a detailed step from `before` to `after`
+    /// matches. `answer` is its answer where it is a step of a behavior
+    /// that answers in the abstract model.
+    fn matching(
+        &mut self,
+        before: &Value,
+        after: &Value,
+        answer: Option<&Answer>,
+    ) -> Result<Result<Vec<String>, Mismatch>, Stop> {
+        let Some(answer) = answer else {
+            if after == before {
+                return Ok(Ok(vec![STUTTER.to_owned()]));
+            }
+            let mut matched = Vec::new();
+            let mut answers = None;
+            for step in self.successors(before)? {
+                if step.next == *after {
+                    match &step.answer {
+                        None => matched.push(step.action.clone()),
+                        Some(answer) => answers = Some(answer),
+                    }
+                }
+            }
+            return Ok(match (matched.is_empty(), answers) {
+                (false, _) => Ok(matched),
+                (true, None) => Err("a step that is neither an abstract step nor a stutter".into()),
+                (true, Some(Answer { behavior, name, .. })) => Err(format!(
+                    "a step that only {behavior} of the abstract model takes, and {behavior} \
+                     returns {name}: return it from a behavior named {behavior}"
+                )
+                .into()),
+            });
+        };
+        let mut matched = Vec::new();
+        let mut expected = Vec::new();
+        for step in self.successors(before)? {
+            let Some(allowed) = &step.answer else {
+                continue;
+            };
+            if allowed.behavior != answer.behavior || step.next != *after || !answer.calls(allowed)
+            {
+                continue;
+            }
+            if allowed.values == answer.values {
+                matched.push(step.action.clone());
+            } else if !expected.contains(&allowed.shown) {
+                expected.push(allowed.shown.clone());
+            }
+        }
+        Ok(if !matched.is_empty() {
+            Ok(matched)
+        } else if expected.is_empty() {
+            Err(format!(
+                "a step that {} of the abstract model does not take",
+                answer.behavior
+            )
+            .into())
+        } else {
+            Err(Mismatch {
+                reason: format!("a different result {}", answer.name),
+                expected: Some(any_of(expected)),
+                actual: Some(answer.shown.clone()),
+            })
+        })
+    }
+}
+
+/// Why a detailed step matches no abstract one.
+struct Mismatch {
+    reason: String,
+    expected: Option<Value>,
+    actual: Option<Value>,
+}
+
+impl From<String> for Mismatch {
+    fn from(reason: String) -> Self {
+        Self {
+            reason,
+            expected: None,
+            actual: None,
+        }
+    }
+}
+
+impl From<&str> for Mismatch {
+    fn from(reason: &str) -> Self {
+        reason.to_owned().into()
+    }
+}
+
+/// The abstract behaviors that answer. The detailed behavior of the same
+/// name has to answer too.
+fn answering_behaviors(
+    concrete: &idealis_model::Model,
+    abstract_: &idealis_model::Model,
+) -> Result<BTreeSet<String>, Stop> {
+    for action in &abstract_.actions {
+        let Some(result) = &action.result else {
+            continue;
+        };
+        let silent =
+            |detailed: &Action| detailed.result.is_none() && detailed.name == result.behavior;
+        if concrete.actions.iter().any(silent) {
+            return Err(Stop::Error(format!(
+                "{} returns {} in the abstract model and nothing in the detailed one",
+                result.behavior,
+                abstract_.written_parameter(&action.name, &result.name)
+            )));
+        }
+    }
+    Ok(abstract_.actions.iter().filter_map(answering).collect())
 }
 
 fn evaluated(machine: &Machine<'_>) -> Result<(), Stop> {
@@ -161,6 +366,7 @@ fn check(
     let names: Vec<String> = abstract_.vars().map(|var| var.name.clone()).collect();
     let projection = Projection::new(concrete, &names)
         .map_err(|reason| Stop::Error(format!("the detailed model: {reason}")))?;
+    let answering = answering_behaviors(concrete, abstract_)?;
     let machine = Machine::new(concrete).map_err(Stop::Error)?;
     let abstract_machine = Machine::new(abstract_).map_err(Stop::Error)?;
     let abstract_configurations: Vec<(Value, Snapshot)> = abstract_machine
@@ -190,7 +396,7 @@ fn check(
         }
         report.configurations += 1;
         let config = relations(concrete, machine.configuration_data(&configuration));
-        let abstract_configuration = matching(&config, &abstract_configurations)?;
+        let abstract_configuration = same_configuration(&config, &abstract_configurations)?;
         let mut abstraction = Abstract {
             model: abstract_,
             machine: &abstract_machine,
@@ -220,6 +426,8 @@ fn check(
                     path: Vec::new(),
                     before: None,
                     after: value,
+                    expected: None,
+                    actual: None,
                     reason: "an initial state that is not an abstract initial state".into(),
                 })));
             }
@@ -234,6 +442,8 @@ fn check(
             let steps = machine.steps(&configuration, &state);
             evaluated(&machine)?;
             for step in steps {
+                let answer =
+                    Answer::of(concrete, &step).filter(|a| answering.contains(&a.behavior));
                 // A broken or outside state ends the search there, as in
                 // the reference semantics; the detailed model's own
                 // declarations report it.
@@ -242,29 +452,28 @@ fn check(
                 };
                 report.transitions += 1;
                 let after = shown(&next)?;
-                let matched: Vec<String> = if after == before {
+                if after == before {
                     report.stutters += 1;
-                    vec![STUTTER.to_owned()]
-                } else {
-                    let mut matched = Vec::new();
-                    for (action, value) in abstraction.successors(&before)? {
-                        if *value == after {
-                            matched.push(action.clone());
-                        }
-                    }
-                    matched
-                };
-                if matched.is_empty() {
-                    let mut path = trail(&parents, &state);
-                    path.push(command(concrete, &step.action, &step.args));
-                    return Err(Stop::Violated(Box::new(RefineFailure {
-                        config,
-                        path,
-                        before: Some(before),
-                        after,
-                        reason: "a step that is neither an abstract step nor a stutter".into(),
-                    })));
                 }
+                if let Some(answer) = &answer {
+                    report.uncompared.remove(&answer.behavior);
+                }
+                let matched = match abstraction.matching(&before, &after, answer.as_ref())? {
+                    Ok(matched) => matched,
+                    Err(mismatch) => {
+                        let mut path = trail(&parents, &state);
+                        path.push(command(concrete, &step.action, &step.args));
+                        return Err(Stop::Violated(Box::new(RefineFailure {
+                            config,
+                            path,
+                            before: Some(before),
+                            after,
+                            expected: mismatch.expected,
+                            actual: mismatch.actual,
+                            reason: mismatch.reason,
+                        })));
+                    }
+                };
                 report
                     .actions
                     .entry(step.action.clone())
@@ -287,7 +496,7 @@ fn check(
 
 /// The abstract configuration whose relations the detailed one has with
 /// the same values.
-fn matching(config: &Value, abstract_: &[(Value, Snapshot)]) -> Result<Snapshot, Stop> {
+fn same_configuration(config: &Value, abstract_: &[(Value, Snapshot)]) -> Result<Snapshot, Stop> {
     let empty = Map::new();
     let detailed = config.as_object().unwrap_or(&empty);
     abstract_
@@ -338,8 +547,7 @@ fn shown(
             Field::Var(_) => None,
         })
         .collect();
-    let mut data: HashMap<String, Vec<Vec<idealis_model::reference::Data>>> =
-        machine.state_data(state).into_iter().collect();
+    let mut data: HashMap<String, Vec<Vec<Data>>> = machine.state_data(state).into_iter().collect();
     if !derives.is_empty() {
         let derived = machine
             .derived_data(configuration, state, &derives)

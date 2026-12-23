@@ -293,17 +293,22 @@ idealis-check mutate examples/model-patterns/checkout/checkout.ideal
 idealis-check mutate model.ideal --config small --min-score 0.8
 ```
 
-| Mutant id                    | Change                                                                                      |
-| ---------------------------- | ------------------------------------------------------------------------------------------- |
-| `guard-drop:<action>#<i>`    | Remove guard clause `i` of the behavior                                                     |
-| `guard-negate:<action>#<i>`  | Negate guard clause `i`                                                                     |
-| `compare:<action>#<i>.<n>`   | Flip the `n`th comparison of guard clause `i` (`=`/`!=`, `in`/`not in`, `<`/`<=`, `>`/`>=`) |
-| `update-drop:<action>.<var>` | Leave the variable unchanged in the behavior                                                |
-| `action-drop:<action>`       | Remove the behavior                                                                         |
-| `init-drop:#<i>`             | Remove initial condition `i`                                                                |
-| `compare:init#<i>.<n>`       | Flip the `n`th comparison of initial condition `i`                                          |
+| Mutant id                     | Change                                                                                                           |
+| ----------------------------- | ---------------------------------------------------------------------------------------------------------------- |
+| `guard-drop:<action>#<i>`     | Remove guard clause `i` of the behavior                                                                          |
+| `guard-negate:<action>#<i>`   | Negate guard clause `i`                                                                                          |
+| `compare:<action>#<i>.<n>`    | Flip the `n`th comparison of guard clause `i` (`=`/`!=`, `in`/`not in`, `<`/`<=`, `>`/`>=`)                      |
+| `update-drop:<action>.<var>`  | Leave the variable unchanged in the behavior                                                                     |
+| `action-drop:<action>`        | Remove the behavior                                                                                              |
+| `compare:<action>.return.<n>` | Flip the `n`th comparison of what the behavior returns                                                           |
+| `return-drop:<action>`        | Return `none`, where the result is `lone T` or `set T`                                                           |
+| `return-state:<action>.<var>` | Read the variable after the step where `return` reads it before (`x`), and before where it reads it after (`x'`) |
+| `init-drop:#<i>`              | Remove initial condition `i`                                                                                     |
+| `compare:init#<i>.<n>`        | Flip the `n`th comparison of initial condition `i`                                                               |
 
 Comparisons are numbered in preorder, and those inside an expression count too: an `if` condition, a `select` predicate, or a quantifier's domain, after the comparison that holds them (#370). When a guard clause is a single `=`, `!=`, `in` or `not in` under any `not` (a bare Bool `open` is `open = true`), flipping it negates the clause, so `compare:…#<i>.0` is not made and `guard-negate` stands for it; its inner comparisons keep their numbers. The guard `d in S` that a parameter `d: S` adds is not the behavior's own guard and has no mutants; the clauses keep their positions as ids.
+
+What a behavior returns (#395) is part of the model, so its mutants are judged like the others (#402). A `transition` that reads the result by name judges the value the mutant returns; the property itself stays as written, and an expression in it that merely looks like the returned one keeps its value. A result that no property reads survives as `none` or with a flipped comparison: the properties do not pin it down. The alternatives of a behavior return one value, so a mutant changes it in all of them, and `<action>` is the behavior's name. `return-state` is made for the variables the behavior assigns, since the others have one value before and after the step. A result such as `return item` has no mutant. Where a property visits a returned range with `fold`, another value cannot take its place, and the mutants of that result are `unknown`.
 
 `--list` prints the ids alone, without judging them.
 
@@ -318,7 +323,9 @@ let report = idealis_check::mutate::conform(&model, &mut driver, Default::defaul
 
 The implementation stays the same, so a mutant is `killed` when `conform`
 reports `mismatch` or `invalid` (`killedBy` is `conform mismatch`), and
-`survived` when it reports `matched`. `bounded`, `unknown`, `empty` and
+`survived` when it reports `matched`. The results are compared too, so an
+implementation that returns the right values kills the mutants of `return`
+whether or not a property reads them. `bounded`, `unknown`, `empty` and
 `error` leave it `unknown`. The model itself has to match first: otherwise
 the status is `baseline-failed`, or `baseline-unknown` when the budget or
 the driver stops it. A survivor is a change of the model the
@@ -334,7 +341,7 @@ Each mutant ends as one of:
 
 The score is `killed / (killed + survived)`. `unknown` and `invalid` mutants are left out. If the model itself fails a property, no mutant is run, and the status is `baseline-failed` with exit status 2. If a property of the model itself has no definite answer (the budget ran out or a checker failed), no mutant is run either, and the status is `baseline-unknown` with exit status 3, as a plain run without a definite answer. A checker name that does not exist exits 2 before anything is checked. `--min-score X` exits 1 when the score is below `X`. `--checker` and `--max-states` are the same as in a plain run. A model with configs needs `--config`.
 
-The Lean proofs in [`formal/mutate`](../../formal/mutate/Mutate.lean) cover a transcription of this code. Flipping comparison `n` succeeds exactly when `n` is below the formula's number of comparisons, and swaps that one operator and no other. Every mutant differs from the model, keeps everything but the behaviors and the initial state, and has its own id. The number of mutants is fixed by the guards, comparisons, updates and initial conditions, with no mutant of a parameter's domain guard and no `compare` that negates its whole clause. The transcription abstracts each comparison's operands to the formulas they hold, so the proofs cover the comparisons inside expressions as well. A mutant is killed by the first property whose definite answer differs, and only by such a property. It survives exactly when no property kills it or leaves it unsettled. Each mutant is counted once, the score lies between 0 and 1, it is 1 only when nothing survived, and `unknown` and `invalid` mutants do not change it. `just mutate-proof` checks the proofs. The Lean code is not generated from the Rust code; the test `the_mutants_of_the_examples_meet_the_proved_properties` checks the mutant properties on every example model, loaded as the CLI loads it; a file under `examples/` that does not load fails the test unless it is a specification, a component, or a fragment a composition beside it imports (#372). Validation keeps a declaration from being named `init`, the word the ids of initial conditions use, so the ids stay unique for JSON IR too.
+The Lean proofs in [`formal/mutate`](../../formal/mutate/Mutate.lean) cover a transcription of this code. Flipping comparison `n` succeeds exactly when `n` is below the formula's number of comparisons, and swaps that one operator and no other. Every mutant differs from the model, keeps everything but the behaviors and the initial state, and has its own id. The number of mutants is fixed by the guards, comparisons, updates, returned values and initial conditions, with no mutant of a parameter's domain guard and no `compare` that negates its whole clause. The transcription abstracts each comparison's operands to the formulas they hold, so the proofs cover the comparisons inside expressions as well. A mutant is killed by the first property whose definite answer differs, and only by such a property. It survives exactly when no property kills it or leaves it unsettled. Each mutant is counted once, the score lies between 0 and 1, it is 1 only when nothing survived, and `unknown` and `invalid` mutants do not change it. `just mutate-proof` checks the proofs. The Lean code is not generated from the Rust code; the test `the_mutants_of_the_examples_meet_the_proved_properties` checks the mutant properties on every example model, loaded as the CLI loads it; a file under `examples/` that does not load fails the test unless it is a specification, a component, or a fragment a composition beside it imports (#372). Validation keeps a declaration from being named `init`, the word the ids of initial conditions use, so the ids stay unique for JSON IR too.
 
 This measures the properties against changes of the model. It does not find bugs in an implementation. To measure how well conformance checks tell an implementation from a broken model, see [`idealis mutate`](../../docs/model-mutants.md).
 
@@ -907,8 +914,9 @@ behavior offer(item: Item) -> bought: Bool {
 
 `conform` and `conform_observed` compare the value of each accepted command
 with the model's, and report `a different result bought` with both. The
-result is no part of the state, so it adds no states and no property reads
-it. A generated Rust method returns `Option<bool>` instead of `bool`, with
+result is no part of the state, so it adds no states. A `transition Paid on
+offer { bought iff item in after(owned) }` reads it by name (#400); no other
+property does. A generated Rust method returns `Option<bool>` instead of `bool`, with
 `None` for a refused command; the other targets return the value in their
 own form. A driver written by hand implements `Driver::answer`, which
 returns a `Reply` with `accepted`, `state` and `result`. A JSON Lines driver
@@ -920,8 +928,10 @@ adds `result` to its reply:
 
 `Results` in the JSON Schema gives the type of each behavior's result. A
 driver that answers without a result where the model has one makes the report
-an `error`; a result the model does not have is ignored. `refines`,
-`validate` and the `pbt-*` targets do not compare results.
+an `error`; a result the model does not have is ignored. `refines` compares
+the results of two models
+([below](#check-that-a-detailed-model-refines-an-abstract-one)); `validate`
+and the `pbt-*` targets do not compare results.
 [The tests](tests/results.rs) check an implementation that differs only in
 what it returns.
 
@@ -998,6 +1008,32 @@ report gives the detailed configuration, the detailed commands to the failing
 step, and the abstract variables `before` and `after` it. `before` is absent
 for an initial state. The exit status is 0 for `refined`, 1 for `violated`
 and 2 otherwise.
+
+An abstract behavior with a result (#401) answers its caller, so the detailed
+behavior of the same name has to give the same answer. Each step of it is a
+step of that abstract behavior, with the same arguments, result and abstract
+variables. That includes a step that changes no abstract variable, such as a
+refused offer or a question:
+
+```ideal
+// abstract
+behavior owns(item: Item) -> yes: Bool { return item in owned }
+// detailed: `a different result yes`
+behavior owns(item: Item) -> yes: Bool { return item not in owned }
+```
+
+- Arguments are matched by name. One that only one of the two behaviors has
+  may take any value, and then one equal answer among several is enough.
+- The values are compared, not the declared types or the results' names.
+- The report of a different result has `expected` and `actual`.
+- A detailed behavior of that name without a result makes the report an
+  `error`. A result that only the detailed behavior has is ignored.
+- A detailed behavior of another name cannot take a step that only an
+  answering abstract behavior takes. Wrap it in one of the abstract name:
+  `behavior buy(item: Item) includes purchase(item) -> bought: Bool { … }`.
+- In a `refined` report, `uncompared` lists the abstract behaviors with a result that no detailed
+  step was compared with. The detailed model may lack them, misspell them or
+  never enable them.
 
 `--config` selects the detailed model's config. The abstract configuration
 is the one whose configuration relations have the detailed configuration's
@@ -1080,7 +1116,16 @@ Each invariant gets one answer:
   integers, sets of records with integer fields, and types with more
   than 4096 values per slot are not encoded. Records and data are tuples
   of their fields, and their refinements hold in every state; a variant
-  value is its tag and payload, and a sequence its elements up to `max`.
+  value is its tag and payload, and a sequence its elements up to `max`;
+  a sequence with more than 4096 values has one value per length, each
+  element an index into the values of its element sort, and `#` of its
+  elements compares them pairwise. A `closure` whose ranked encoding
+  would have more than 100,000 terms is a relation of its own that holds
+  the edges and only pairs from a node with an edge out to a node with an
+  edge in: a condition is then satisfiable for every relation between
+  those bounds, the closure among them, so an unsatisfiable one is still a
+  proof. Such an invariant is not assumed for the others, and a step that
+  assigns no rel an invariant reads is checked only for its faults.
   A quantifier over `Int` or `Nat` without a range runs over the values of
   `scope Int`, as in the reference evaluator (plan 0177). Counts of atoms, `closure`, `reachableFrom`
   and `withoutKeys` are (plan 0176), as are memberships in ranges

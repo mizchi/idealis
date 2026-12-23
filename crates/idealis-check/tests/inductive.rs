@@ -302,28 +302,6 @@ fn reachability_over_many_nodes_is_ranked_and_agrees_with_the_small_graph() {
 }
 
 #[test]
-fn a_whole_closure_over_eighty_nodes_is_outside_the_fragment_without_encoding_it() {
-    // Ranking reach from each of 80 nodes builds 80^3 terms before the
-    // solver counts any work (plan 0177). Only ClosureSmall is kept: the
-    // other invariants are checked without it.
-    let source = std::fs::read_to_string(
-        std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
-            .join("../../fixtures/closure-lowering/sparse-domain.ideal"),
-    )
-    .unwrap()
-    .replace(
-        "invariant ReachSmall { reachableFrom(cur, r) in cur + N2 }",
-        "",
-    );
-    let report = inductive(&idealis_model::parse(&source).unwrap(), WORK);
-    assert_eq!(report.status, Answer::Unsupported, "{report:?}");
-    assert_eq!(
-        report.invariants[0].reason.as_deref(),
-        Some("a closure over 80 nodes")
-    );
-}
-
-#[test]
 fn counts_and_closures_inside_quantifiers_stay_within_the_declarations() {
     // Four parties, but every quantified `from(p)` and `#owns` used to
     // declare its own auxiliary Booleans (plan 0177).
@@ -1135,4 +1113,87 @@ fn a_quotient_by_an_unfixed_divisor_is_bounded_by_what_it_divides() {
             "{name}: {report:?}"
         );
     }
+}
+
+#[test]
+fn a_sequence_of_too_many_values_picks_each_element() {
+    // 341 batches make 116,623 journals: each position picks a batch.
+    let path = "examples/model-patterns/crash-recovery/deduplicate-batch.ideal";
+    let report = inductive(&fixture(path, None), WORK);
+    assert!(shown_inductive(&report, "NoDuplicateBatches"), "{report:?}");
+}
+
+/// As deduplicate-batch.ideal, without the check that keeps a batch once.
+const DUPLICATES: &str = "
+model Duplicates {
+  enum Work = First | Second | Third | Fourth
+  sequence Batch = Work, max = 4
+  sequence Journal = Batch, max = 2
+  var applied: one Journal
+  init { applied = Journal[Batch[First, Second]] }
+  behavior receive(batch: Batch) {
+    guard { batch = Batch[First, Second] or batch = Batch[First, Third] }
+    update {
+      if { len(applied) < 2 } then { applied = append(applied, batch) }
+    }
+  }
+  invariant NoDuplicateBatches { #elements(applied) = len(applied) }
+  scope Int = 0..2
+}";
+
+#[test]
+fn a_picked_element_is_compared_by_its_choice() {
+    let report = inductive(&idealis_model::parse(DUPLICATES).unwrap(), WORK);
+    assert_eq!(
+        answer(&report, "NoDuplicateBatches"),
+        Answer::NotInductive,
+        "{report:?}"
+    );
+}
+
+/// sparse-domain.ideal without the invariant on reach: a closure over 80
+/// nodes, more than the encoding builds.
+fn transitive(toggled: &str) -> String {
+    let nodes: Vec<String> = (1..=80).map(|n| format!("N{n}")).collect();
+    format!(
+        "model Transitive {{
+  enum Node = {}
+  var r: Node -> lone Node
+  var cur: one Node
+  init {{ no r, cur = N1 }}
+  behavior hop(n: Node) {{
+    guard {{ n not in cur }}
+    update {{ cur = n }}
+  }}
+  behavior toggle() {{
+    update {{ r = if {{ some r }} then none else ({toggled}) }}
+  }}
+  invariant ClosureSmall {{ closure(r) in r }}
+}}",
+        nodes.join(" | ")
+    )
+}
+
+#[test]
+fn a_closure_too_large_to_build_is_any_relation_between_its_bounds() {
+    let report = inductive(
+        &idealis_model::parse(&transitive("N1 -> N2")).unwrap(),
+        WORK,
+    );
+    assert_eq!(
+        answer(&report, "ClosureSmall"),
+        Answer::Inductive,
+        "{report:?}"
+    );
+}
+
+#[test]
+fn a_closure_too_large_to_build_still_finds_a_step_that_breaks_it() {
+    let model = transitive("N1 -> N2 + N2 -> N3");
+    let report = inductive(&idealis_model::parse(&model).unwrap(), WORK);
+    assert_eq!(
+        answer(&report, "ClosureSmall"),
+        Answer::NotInductive,
+        "{report:?}"
+    );
 }

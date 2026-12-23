@@ -271,3 +271,332 @@ fn a_configuration_the_abstract_model_lacks_is_an_error() {
         "{report:?}"
     );
 }
+
+/// A shop that answers its callers (#401): whether an offer was bought, and
+/// whether an item is owned.
+const SHOP: &str = "
+enum Item = Bow | Sword
+model Shop {
+  var gold: one Nat
+  var owned: set Item
+  init { gold = 3, no owned }
+  derive price(item: Item) = match item { Bow => 1  Sword => 2 }
+  behavior buy(item: Item) -> bought: Bool {
+    update { if { gold >= price(item), item not in owned } then { gold = gold - price(item)  owned = owned + item } }
+    return gold >= price(item) and item not in owned
+  }
+  behavior owns(item: Item) -> yes: Bool { return item in owned }
+  behavior missing() -> left: set Item { return Item - owned }
+  behavior forget() { guard { some owned } update { owned = none } }
+  scope Int = 0..3
+}";
+
+/// The shop with a log, and `BUY`, `OWNS`, `MISSING` and `EXTRA` in place.
+fn detailed(changes: &[(&str, &str)]) -> idealis_model::Model {
+    let mut source = SHOP
+        .replace("enum Item = Bow | Sword", "enum Item = Sword | Bow")
+        .replace(
+            "  init { gold",
+            "  var calls: one Nat\n  init { calls = 0, gold",
+        )
+        .replace(
+            "  scope",
+            "  behavior tick() { guard { calls < 1 } update { calls = calls + 1 } }\n  scope",
+        );
+    for (from, to) in changes {
+        assert!(source.contains(from), "{from}");
+        source = source.replace(from, to);
+    }
+    idealis_model::parse(&source).unwrap_or_else(|error| panic!("{error}\n{source}"))
+}
+
+fn shop() -> idealis_model::Model {
+    idealis_model::parse(SHOP).unwrap()
+}
+
+#[test]
+fn the_same_answers_refine() {
+    let report = refines(&detailed(&[]), &shop(), usize::MAX);
+    assert_eq!(report.status, RefineStatus::Refined, "{report:?}");
+    // A refused offer and a question change nothing, but they answer.
+    assert_eq!(
+        serde_json::to_value(&report.actions).unwrap(),
+        json!({
+            "buy": ["buy"],
+            "forget": ["forget"],
+            "missing": ["missing"],
+            "owns": ["owns"],
+            "tick": ["(stutter)"],
+        })
+    );
+    assert!(report.stutters < report.transitions, "{report:?}");
+}
+
+/// The states are the same in all of these: only an answer differs.
+#[test]
+fn a_different_answer_is_a_violation() {
+    for (from, to, name, expected, actual) in [
+        // Each answer is the right one for the other item.
+        (
+            "{ return item in owned }",
+            "{ return Item - item in owned }",
+            "yes",
+            json!(true),
+            json!(false),
+        ),
+        (
+            "{ return item in owned }",
+            "{ return item not in owned }",
+            "yes",
+            json!(false),
+            json!(true),
+        ),
+        (
+            "return gold >= price(item) and item not in owned",
+            "return gold >= price(item)",
+            "bought",
+            json!(false),
+            json!(true),
+        ),
+        (
+            "{ return Item - owned }",
+            "{ return owned }",
+            "left",
+            json!(["Bow", "Sword"]),
+            json!([]),
+        ),
+    ] {
+        let report = refines(&detailed(&[(from, to)]), &shop(), usize::MAX);
+        assert_eq!(report.status, RefineStatus::Violated, "{to}: {report:?}");
+        assert!(report.uncompared.is_empty(), "{report:?}");
+        let failure = report.failure.unwrap();
+        assert_eq!(failure.reason, format!("a different result {name}"));
+        assert_eq!(failure.expected, Some(expected), "{to}");
+        assert_eq!(failure.actual, Some(actual), "{to}");
+        assert_eq!(failure.before, Some(failure.after), "{to}");
+    }
+}
+
+/// `sell` may answer no where `buy` has to answer yes: an answer belongs to
+/// the behavior that was called.
+#[test]
+fn an_answer_of_another_behavior_does_not_count() {
+    let source = "model Shop {
+  var gold: one Nat
+  init { gold = 1 }
+  behavior look() -> ok: Bool { return (gold = 1) }
+  behavior sell() -> ok: Bool { return (gold = 0) }
+  scope Int = 0..1
+}";
+    let shop = |source: &str| idealis_model::parse(source).unwrap();
+    let report = refines(&shop(source), &shop(source), usize::MAX);
+    assert_eq!(report.status, RefineStatus::Refined, "{report:?}");
+    let wrong = source.replace("(gold = 1)", "(gold = 0)");
+    let report = refines(&shop(&wrong), &shop(source), usize::MAX);
+    assert_eq!(report.status, RefineStatus::Violated, "{report:?}");
+    assert_eq!(report.failure.unwrap().path[0]["kind"], "look");
+}
+
+/// The abstract shop refuses to sell what is owned; the detailed one sells
+/// it again, with a result of its own.
+#[test]
+fn a_call_the_abstract_behavior_refuses_is_a_violation() {
+    let guarded = SHOP.replace(
+        "-> bought: Bool {\n",
+        "-> bought: Bool {\n    guard { item not in owned }\n",
+    );
+    let guarded = idealis_model::parse(&guarded).unwrap();
+    let report = refines(&shop(), &guarded, usize::MAX);
+    assert_eq!(report.status, RefineStatus::Violated, "{report:?}");
+    let failure = report.failure.unwrap();
+    assert_eq!(
+        failure.reason,
+        "a step that buy of the abstract model does not take"
+    );
+    assert_eq!(failure.expected, None);
+    // The other way round, the detailed shop only refuses more.
+    let report = refines(&guarded, &shop(), usize::MAX);
+    assert_eq!(report.status, RefineStatus::Refined, "{report:?}");
+}
+
+#[test]
+fn a_behavior_that_does_not_answer_is_an_error() {
+    let silent = "behavior owns(item: Item) { guard { item in owned } }";
+    let answer = "behavior owns(item: Item) -> yes: Bool { return item in owned }";
+    let report = refines(&detailed(&[(answer, silent)]), &shop(), usize::MAX);
+    assert_eq!(report.status, RefineStatus::Error, "{report:?}");
+    assert_eq!(
+        report.detail.as_deref(),
+        Some("owns returns yes in the abstract model and nothing in the detailed one")
+    );
+    // The abstract shop does not say what owns answers.
+    let quiet = idealis_model::parse(&SHOP.replace(answer, silent)).unwrap();
+    let report = refines(&detailed(&[]), &quiet, usize::MAX);
+    assert_eq!(report.status, RefineStatus::Refined, "{report:?}");
+    // A detailed model without the behavior asks nothing, and the report
+    // says that nothing was compared: the name may be misspelt.
+    assert!(report.uncompared.is_empty(), "{report:?}");
+    let misspelt = answer.replace("owns", "own");
+    for changed in ["", &misspelt] {
+        let report = refines(&detailed(&[(answer, changed)]), &shop(), usize::MAX);
+        assert_eq!(report.status, RefineStatus::Refined, "{report:?}");
+        assert_eq!(
+            serde_json::to_value(&report).unwrap()["uncompared"],
+            json!(["owns"])
+        );
+    }
+}
+
+/// A step under another name is matched by the states alone, so it cannot
+/// be one that answers; a behavior of the abstract name wraps it.
+#[test]
+fn a_behavior_of_another_name_does_not_take_an_answering_step() {
+    let renamed = [("behavior buy(", "behavior purchase(")];
+    let report = refines(&detailed(&renamed), &shop(), usize::MAX);
+    assert_eq!(report.status, RefineStatus::Violated, "{report:?}");
+    let failure = report.failure.unwrap();
+    assert_eq!(
+        failure.reason,
+        "a step that only buy of the abstract model takes, and buy returns bought: \
+         return it from a behavior named buy"
+    );
+    let wrapped = [
+        renamed[0],
+        (
+            "  behavior tick",
+            "  behavior buy(item: Item) includes purchase(item) -> bought: Bool {
+    return gold' < gold
+  }
+  behavior tick",
+        ),
+    ];
+    let report = refines(&detailed(&wrapped), &shop(), usize::MAX);
+    assert_eq!(report.status, RefineStatus::Refined, "{report:?}");
+}
+
+/// The alternatives of a behavior answer as the behavior, in either model.
+#[test]
+fn alternatives_answer_as_their_behavior() {
+    let split = "enum Item = Bow | Sword
+model Split {
+  var gold: one Nat
+  var owned: set Item
+  init { gold = 3, no owned }
+  derive price(item: Item) = match item { Bow => 1  Sword => 2 }
+  behavior pay(item: Item) {
+    guard { gold >= price(item), item not in owned }
+    update { gold = gold - price(item), owned = owned + item }
+  }
+  behavior refuse(item: Item) { guard { gold < price(item) or item in owned } }
+  behavior buy(item: Item) -> bought: Bool {
+    when { gold > 0 } includes pay(item)
+    or when { gold >= 0 } includes refuse(item)
+    return ANSWER
+  }
+  scope Int = 0..3
+}";
+    let split = |answer: &str| idealis_model::parse(&split.replace("ANSWER", answer)).unwrap();
+    let report = refines(&split("gold' != gold"), &shop(), usize::MAX);
+    assert_eq!(report.status, RefineStatus::Refined, "{report:?}");
+    assert_eq!(
+        serde_json::to_value(&report.actions).unwrap(),
+        json!({ "buy_pay": ["buy"], "buy_refuse": ["buy"] })
+    );
+    let buying = detailed(&[
+        (
+            "behavior owns(item: Item) -> yes: Bool { return item in owned }",
+            "",
+        ),
+        (
+            "behavior missing() -> left: set Item { return Item - owned }",
+            "",
+        ),
+        (
+            "behavior forget() { guard { some owned } update { owned = none } }",
+            "",
+        ),
+    ]);
+    let report = refines(&buying, &split("gold' != gold"), usize::MAX);
+    assert_eq!(report.status, RefineStatus::Refined, "{report:?}");
+    let report = refines(&split("gold > 0"), &shop(), usize::MAX);
+    assert_eq!(report.status, RefineStatus::Violated, "{report:?}");
+}
+
+/// An argument the detailed behavior does not take may be any in the
+/// abstract one, so one of several answers is enough.
+#[test]
+fn one_of_several_answers_is_enough() {
+    let die = "model Die {
+  var last: one Int
+  init { last = 1 }
+  behavior roll(n: 1..3) -> shown: lone Int { update { last = n } return n }
+  scope Int = 0..4
+}";
+    let turning = |shown: &str| {
+        format!(
+            "model Turning {{
+  var last: one Int
+  init {{ last = 1 }}
+  behavior roll() -> face: Int {{
+    update {{ last = if {{ last = 3 }} then 1 else last + 1 }}
+    return {shown}
+  }}
+  scope Int = 0..4
+}}"
+        )
+    };
+    let parse = |source: &str| idealis_model::parse(source).unwrap_or_else(|e| panic!("{e}"));
+    let report = refines(&parse(&turning("last'")), &parse(die), usize::MAX);
+    assert_eq!(report.status, RefineStatus::Refined, "{report:?}");
+    // The face before the turn is one the die may show, but not then.
+    let report = refines(&parse(&turning("last")), &parse(die), usize::MAX);
+    assert_eq!(report.status, RefineStatus::Violated, "{report:?}");
+    let failure = report.failure.unwrap();
+    assert_eq!(
+        (failure.expected, failure.actual),
+        (Some(json!(2)), Some(json!(1)))
+    );
+}
+
+/// A behavior of an instance answers under its composed name.
+#[test]
+fn a_composition_answers_as_the_behavior_that_wraps_the_instance() {
+    let dir = std::env::temp_dir().join(format!("idealis-refines-parts-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let (item, model) = SHOP.trim().split_once('\n').unwrap();
+    std::fs::write(dir.join("types.ideal"), format!("export {item}")).unwrap();
+    let import = "import { Item } from \"./types.ideal\"\nexport model Shop {";
+    let part = model
+        .replace("model Shop {", import)
+        .replace("  scope Int = 0..3\n", "");
+    std::fs::write(dir.join("shop.ideal"), part).unwrap();
+    let load = |name: &str, yes: &str| {
+        let source = format!(
+            "model Mall {{
+  import {{ Item }} from \"./types.ideal\"
+  import {{ Shop }} from \"./shop.ideal\"
+  instance east = Shop steps none
+  derive gold = east.gold
+  derive owned = east.owned
+  behavior buy(item: Item) includes east.buy(item) -> bought: Bool {{ return east.gold' < east.gold }}
+  behavior owns(item: Item) -> yes: Bool {{ return {yes} }}
+  scope Int = 0..3
+}}"
+        );
+        let path = dir.join(name);
+        std::fs::write(&path, source).unwrap();
+        let (model, _) =
+            idealis_check::project::load_configurable_model_source(path.to_str().unwrap())
+                .unwrap_or_else(|error| panic!("{error}"));
+        model.into_model()
+    };
+    let report = refines(
+        &load("mall.ideal", "item in east.owned"),
+        &shop(),
+        usize::MAX,
+    );
+    assert_eq!(report.status, RefineStatus::Refined, "{report:?}");
+    let report = refines(&load("wrong.ideal", "item in Item"), &shop(), usize::MAX);
+    assert_eq!(report.status, RefineStatus::Violated, "{report:?}");
+    assert_eq!(report.failure.unwrap().reason, "a different result yes");
+}

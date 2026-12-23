@@ -229,6 +229,14 @@ fn result_of<'m>(model: &'m idealis_model::Model, command: &Value) -> Option<(&'
     Some((&action.name, model.written_parameter(&action.name, name)))
 }
 
+/// The one value expected, or the values any of which would do.
+fn any_of(expected: Vec<Value>) -> Value {
+    match <[Value; 1]>::try_from(expected) {
+        Ok([one]) => one,
+        Err(many) => serde_json::json!({ "anyOf": many }),
+    }
+}
+
 fn sorted_set(mut items: Vec<Value>) -> Value {
     items.sort_by_key(Value::to_string);
     Value::Array(items)
@@ -1409,10 +1417,6 @@ fn run_conform(
                         }
                     }
                     if !matched {
-                        let any_of = |expected: Vec<Value>| match <[Value; 1]>::try_from(expected) {
-                            Ok([one]) => one,
-                            Err(many) => serde_json::json!({ "anyOf": many }),
-                        };
                         if let (Some((_, name)), Some(actual), false) =
                             (returned, result, results.is_empty())
                         {

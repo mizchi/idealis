@@ -429,3 +429,213 @@ model Root {
         [("twice", "sum"), ("reset", "last"), ("b_inc", "total")]
     );
 }
+
+/// A transition on a behavior reads its result by name (#400). The checked
+/// model holds the value, so every checker and the JSON IR judge it.
+#[test]
+fn every_checker_judges_a_transition_that_reads_a_result() {
+    let source = SHOP.replace(
+        "  invariant Coins",
+        "  transition Paid on offer { bought iff item in after(owned) }
+  transition AlwaysBought on offer expect violated { bought }
+  transition Swapped on equip { no before or before in owned, after(held) = item }
+  transition Complete on list { all i: Item | i in unsold iff i not in owned }
+  transition Refunded on sell { sold.item = item, sold.price = gold + price(item) }
+  invariant Coins",
+    );
+    let source = source.replace(
+        "transition AlwaysBought on offer expect violated",
+        "transition AlwaysBought expect violated on offer",
+    );
+    // With two coins an offer can be refused.
+    let source = source.replace("gold = 3,", "gold = 2,");
+    let model = idealis_model::parse(&source).unwrap_or_else(|error| panic!("{error}"));
+    let dir = std::env::temp_dir().join(format!("idealis-result-reads-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    std::fs::write(dir.join("shop.ideal"), &source).unwrap();
+    let ir = serde_json::to_string(&ir::to_ir(&model).unwrap()).unwrap();
+    std::fs::write(dir.join("shop.json"), ir).unwrap();
+    for file in ["shop.ideal", "shop.json"] {
+        for checker in ["reference", "explicit", "rprob"] {
+            let output = std::process::Command::new(env!("CARGO_BIN_EXE_idealis-check"))
+                .args([dir.join(file).to_str().unwrap(), "--checker", checker])
+                .output()
+                .unwrap();
+            let report: Value = serde_json::from_slice(&output.stdout).unwrap();
+            let verdicts: Vec<_> = report
+                .as_array()
+                .unwrap()
+                .iter()
+                .map(|entry| {
+                    (
+                        entry["question"].as_str().unwrap(),
+                        entry["answers"][0]["verdict"].as_str().unwrap(),
+                    )
+                })
+                .filter(|(question, _)| !["Coins", "Declarations"].contains(question))
+                .collect();
+            assert_eq!(
+                verdicts,
+                [
+                    ("Paid", "holds"),
+                    ("AlwaysBought", "violated"),
+                    ("Swapped", "holds"),
+                    ("Complete", "holds"),
+                    ("Refunded", "holds"),
+                ],
+                "{file} {checker}"
+            );
+        }
+    }
+    std::fs::remove_dir_all(&dir).unwrap();
+}
+
+/// In a composition the root and the component read the result as the
+/// component writes it, although the composition renames it.
+#[test]
+fn a_composition_reads_the_result_of_an_instance() {
+    let dir = std::env::temp_dir().join(format!("idealis-result-parts-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    std::fs::write(
+        dir.join("counter.ideal"),
+        "export model Counter {
+  var n: one Nat
+  init { n = 0 }
+  behavior inc() -> total: Int { guard { n < 2 } update { n = n + 1 } return n' }
+  transition Counts on inc { total = n + 1 }
+}\n",
+    )
+    .unwrap();
+    let root = dir.join("root.ideal");
+    std::fs::write(
+        &root,
+        "import { Counter } from \"./counter.ideal\"
+model Root {
+  instance a = Counter
+  instance b = Counter
+  var total: one Nat
+  init { total = 0 }
+  behavior both() includes a.inc() { update { total = total + 1 } }
+  transition Seen on b.inc { total = after(b.n) }
+  scope Int = 0..3
+}\n",
+    )
+    .unwrap();
+    let loaded = idealis_check::project::load_model_source(root.to_str().unwrap());
+    std::fs::remove_dir_all(&dir).unwrap();
+    let (model, _) = loaded.unwrap_or_else(|error| panic!("{error}"));
+    let judged: Vec<_> = model
+        .transitions
+        .iter()
+        .map(|check| (check.name.as_str(), check.actions.concat()))
+        .collect();
+    assert_eq!(
+        judged,
+        [
+            ("Seen", "b_inc".to_owned()),
+            ("a_Counts", "both".to_owned()),
+            ("b_Counts", "b_inc".to_owned())
+        ]
+    );
+    // `total` is the result, as a parameter's name is the parameter; the
+    // root's variable of that name is read in a transition on no behavior.
+    for check in &model.transitions {
+        assert!(!format!("{:?}", check.formula).contains("total"));
+    }
+    // #402: a mutant changes the instance's result in both properties.
+    let report = idealis_check::mutate::mutate(
+        &model,
+        &idealis_check::Selection::Auto,
+        idealis_check::Budget::default(),
+    );
+    let mutant = (report.mutants.iter())
+        .find(|mutant| mutant.id == "return-state:b_inc.b_n")
+        .unwrap_or_else(|| panic!("{report:?}"));
+    assert!(
+        matches!(&mutant.outcome, idealis_check::mutate::Outcome::Killed { by } if by == "Seen"),
+        "{mutant:?}"
+    );
+}
+
+/// #402: the implementation's results tell every mutant of a result apart.
+#[test]
+fn conformance_kills_the_mutants_of_a_result() {
+    use idealis_check::mutate::{Outcome, Status};
+    let model = idealis_model::parse(SHOP).unwrap();
+    let mut driver = shop::Driver::<Shop<RIGHT>>(None);
+    let report = idealis_check::mutate::conform(&model, &mut driver, Budget::default(), None);
+    assert_eq!(report.status, Status::Completed, "{report:?}");
+    let returned: Vec<_> = (report.mutants.iter())
+        .filter(|mutant| mutant.id.contains("return"))
+        .map(|mutant| (mutant.id.as_str(), &mutant.outcome))
+        .collect();
+    let killed = Outcome::Killed {
+        by: "conform mismatch".into(),
+    };
+    assert_eq!(
+        returned,
+        [
+            ("compare:offer.return.0", &killed),
+            ("compare:offer.return.1", &killed),
+            ("return-state:offer.gold", &killed),
+            ("return-drop:equip", &killed),
+            ("return-state:equip.held", &killed),
+            ("return-drop:list", &killed),
+            ("return-state:sell.gold", &killed),
+        ]
+    );
+}
+
+/// #402: a reader of the IR answers a property with `formula`, and `mutate`
+/// with `named`, so the two have to agree; so do the alternatives that
+/// return one behavior's result.
+#[test]
+fn an_ir_whose_results_disagree_is_refused() {
+    let source = "model M {
+  var gold: one Nat
+  init { gold = 1 }
+  behavior keep() { guard { gold < 9 } }
+  behavior spend() { guard { gold > 0 } update { gold = gold - 1 } }
+  behavior act(up: Bool) -> left: Nat {
+    when { up } includes keep() or when { not up } includes spend()
+    return gold'
+  }
+  transition Left on act { left = after(gold) }
+  scope Int = 0..1
+}";
+    let model = idealis_model::parse(source).unwrap();
+    let written = serde_json::to_value(ir::to_ir(&model).unwrap()).unwrap();
+    let read = |ir: &Value| ir::parse(&ir.to_string()).map(|(model, _)| model);
+    let again = serde_json::to_value(ir::to_ir(&read(&written).unwrap()).unwrap()).unwrap();
+    assert_eq!(again, written);
+    let index = |name: &str| {
+        let actions = written["actions"].as_array().unwrap();
+        actions.iter().position(|a| a["name"] == name).unwrap()
+    };
+    let (keep, spend) = (index("act_keep"), index("act_spend"));
+    assert_eq!(written["actions"][keep]["result"]["behavior"], "act");
+
+    let refused = |change: &dyn Fn(&mut Value), message: &str| {
+        let mut ir = written.clone();
+        change(&mut ir);
+        let error = read(&ir).unwrap_err();
+        assert!(error.contains(message), "{error}");
+    };
+    let before = json!({"op": "name", "name": "gold"});
+    refused(
+        &|ir| ir["actions"][spend]["result"]["value"] = before.clone(),
+        "act_spend: act has another result in another alternative",
+    );
+    refused(
+        &|ir| {
+            for action in [keep, spend] {
+                ir["actions"][action]["result"]["value"] = before.clone();
+            }
+        },
+        "transition Left: formula is not named with the result's value",
+    );
+    refused(
+        &|ir| ir["actions"][keep]["result"]["behavior"] = json!("act_spend"),
+        "act_keep: returns the result of act_spend, which is another behavior",
+    );
+}

@@ -146,3 +146,31 @@ model Guarded {{
         }
     }
 }
+
+/// `is(e, C)` shows that the payload of `e` is there (#396).
+#[test]
+fn a_confirmed_case_protects_the_update_in_every_checker() {
+    let source = "model Boxes {
+  variant Box = Shut | Full(Int)
+  var n: one Int
+  var box: one Box
+  init { n = 0, box = Shut() }
+  behavior open() {
+    guard { is(box, Full) }
+    update { n = if { payload(box, Full) >= 1 } then 1 else 0 }
+  }
+  behavior fill() { update { box = Full(1) } }
+  invariant I { n < 2 }
+  transition One on open { after(n) = 1 }
+  scope Int = 0..3
+}
+";
+    for checker in ["reference", "explicit", "rprob"] {
+        let text = run("case", source, checker);
+        assert_eq!(
+            text.matches("\"verdict\": \"holds\"").count(),
+            3,
+            "{checker}: {text}"
+        );
+    }
+}

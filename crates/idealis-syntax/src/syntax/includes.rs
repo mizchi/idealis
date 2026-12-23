@@ -287,6 +287,9 @@ pub(super) fn expand(
         let mut seen = BTreeSet::new();
         actions.retain(|name| seen.insert(name.clone()));
         check.actions = actions;
+        // The step has a result of its own, or none: what the included
+        // behavior returned is no result of the checked model.
+        check.named = None;
     }
     // The behavior's name stands for the disjunction of its alternatives:
     // `weak t` is `weak (t_a | t_b)`, and `transition … on t` is on each.
@@ -766,44 +769,6 @@ impl Rename<'_> {
 
 fn unassigned(behavior: &str, var: &str) -> String {
     format!("{behavior}: {var}' reads {var} after the step, but no included behavior assigns it")
-}
-
-/// Puts the value a step assigns in place of `x'` in its result (#395), and
-/// `x` itself where the step does not change it. It runs once the includes
-/// are expanded, so an alternative's result reads what that one assigns.
-pub(super) fn assigned_results(model: &mut Model) -> Result<(), (Error, String)> {
-    let unchanged: BTreeMap<String, Expr> = model
-        .vars()
-        .map(|var| (var.name.clone(), Expr::Name(var.name.clone())))
-        .collect();
-    for action in &mut model.actions {
-        let Some(result) = &mut action.result else {
-            continue;
-        };
-        let mut after = unchanged.clone();
-        after.extend(action.assignments.iter().cloned());
-        let primes = Rename {
-            substitution: &BTreeMap::new(),
-            reserved: &BTreeMap::new(),
-            after: Some(&after),
-        };
-        let failed = |message: String| (Error::kind(message), action.name.clone());
-        primes
-            .expr(&mut result.value)
-            .map_err(|capture| match capture {
-                Capture::Unassigned(var) => failed(unassigned(&action.name, &var)),
-                Capture::Binder(..) => unreachable!("no name is reserved"),
-            })?;
-        super::inspect_expression(&result.value, &mut 0, 0, &mut BTreeSet::new()).map_err(
-            |_| {
-                failed(format!(
-                    "{}: reading assigned values with x' exceeds the declaration size limit",
-                    action.name
-                ))
-            },
-        )?;
-    }
-    Ok(())
 }
 
 /// `x'` left in a behavior that includes nothing (#312): only `finish`

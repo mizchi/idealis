@@ -17,6 +17,7 @@ pub use syntax::specification::{
 pub use syntax::vocabulary::{
     LocalizedText, Vocabulary, VocabularyRole, VocabularyTerm, parse_vocabulary,
 };
+pub use syntax::walk;
 pub use syntax::{
     Action, ActionResult, Arith, AtomName, BOOL, Binder, Check, CheckKind, CheckSelection, Compare,
     Config, DataKind, Expectation, Expr, Extremum, Fairness, FairnessKind, Fold, Formula, INT, Int,

@@ -9,8 +9,11 @@
 //! survivor is a change of the model that no property notices, or a
 //! mutant with the same behavior as the model, which this does not detect.
 use crate::{Budget, Error, Selection, Verdict};
-use idealis_model::{Action, Compare, Expr, Formula, Int, IntCompare, Model};
+use idealis_model::{
+    Action, ActionResult, Compare, Expr, Formula, Int, IntCompare, Model, Mult, Phase, Shape, walk,
+};
 use serde::Serialize;
+use std::collections::BTreeSet;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "kebab-case")]
@@ -110,6 +113,50 @@ pub fn mutants(model: &Model) -> Vec<(String, Model)> {
         dropped.actions.remove(index);
         out.push((format!("action-drop:{name}"), dropped));
     }
+    for result in results(model) {
+        let behavior = &result.behavior;
+        let mut changed = |id: String, value: Expr| {
+            let mut mutant = model.clone();
+            for action in &mut mutant.actions {
+                if let Some(other) = &mut action.result
+                    && other.behavior == *behavior
+                {
+                    other.value = value.clone();
+                }
+            }
+            out.push((id, mutant));
+        };
+        for nth in 0.. {
+            let mut value = result.value.clone();
+            if !flip_expr(&mut value, &mut nth.clone()) {
+                break;
+            }
+            changed(format!("compare:{behavior}.return.{nth}"), value);
+        }
+        let one = matches!(
+            result.shape,
+            Shape::Unary {
+                mult: Mult::One,
+                ..
+            }
+        );
+        if result.value != Expr::None && !one {
+            // `none` of the value's own type, which a bare `none` lacks where
+            // a property quantifies over the result.
+            let never = Expr::If(
+                Box::new(Formula::falsum()),
+                Box::new(result.value.clone()),
+                Box::new(Expr::None),
+            );
+            changed(format!("return-drop:{behavior}"), never);
+        }
+        for var in assigned(model, behavior) {
+            let mut value = result.value.clone();
+            if exchange_states(&mut value, var) {
+                changed(format!("return-state:{behavior}.{var}"), value);
+            }
+        }
+    }
     for (index, formula) in model.init.iter().enumerate() {
         let mut dropped = model.clone();
         dropped.init.remove(index);
@@ -121,6 +168,51 @@ pub fn mutants(model: &Model) -> Vec<(String, Model)> {
         }
     }
     out
+}
+
+/// The result of each behavior (#395), once for all its alternatives.
+fn results(model: &Model) -> Vec<&ActionResult> {
+    let mut seen = BTreeSet::new();
+    (model.actions.iter())
+        .filter_map(|action| action.result.as_ref())
+        .filter(|result| seen.insert(&result.behavior))
+        .collect()
+}
+
+/// The variables that a behavior, or an alternative of it, assigns. The
+/// others have one value before and after the step.
+fn assigned<'m>(model: &'m Model, behavior: &str) -> BTreeSet<&'m String> {
+    (model.actions.iter())
+        .filter(|action| {
+            let result = action.result.as_ref();
+            result.is_some_and(|result| result.behavior == behavior)
+        })
+        .flat_map(|action| action.assignments.iter().map(|(var, _)| var))
+        .collect()
+}
+
+/// Reads `var` after the step where the result reads it before, and before
+/// where it reads it after (`var'`). Whether the result reads it.
+fn exchange_states(value: &mut Expr, var: &str) -> bool {
+    let mut found = false;
+    let is_var = |expr: &Expr| matches!(expr, Expr::Name(name) if name == var);
+    walk::expressions(value, &mut |expr| {
+        match expr {
+            Expr::At(Phase::After, inner) if is_var(inner) => {
+                *expr = Expr::Name(var.to_owned());
+                found = true;
+            }
+            // The source writes `x'` on a name alone.
+            Expr::At(..) => {}
+            _ if is_var(expr) => {
+                *expr = Expr::At(Phase::After, Box::new(expr.clone()));
+                found = true;
+            }
+            _ => return true,
+        }
+        false
+    });
+    found
 }
 
 /// `d in S` that the type checker adds for a parameter `d: S` (#321): the
@@ -234,7 +326,7 @@ fn run(model: &Model, mut judge: impl FnMut(&Model) -> Outcome) -> Report {
 
 /// The candidate against the original's questions and expectations.
 fn judge(original: &Model, candidate: &Model, selection: &Selection, budget: Budget) -> Outcome {
-    let mut unknown = None;
+    let mut unknown = unread_result(original, candidate);
     for question in crate::questions(original) {
         let Some(expected) = original.expected(&question.name) else {
             continue;
@@ -267,6 +359,35 @@ fn judge(original: &Model, candidate: &Model, selection: &Selection, budget: Bud
         Some(reason) => Outcome::Unknown { reason },
         None => Outcome::Survived,
     }
+}
+
+/// Why a changed result is not judged: a transition reads it, but its
+/// formula keeps the original value in a place the name cannot stand in.
+fn unread_result(original: &Model, candidate: &Model) -> Option<String> {
+    let result = |model: &Model, action: &String| {
+        let action = model.actions.iter().find(|a| a.name == *action);
+        action.and_then(|action| action.result.clone())
+    };
+    original.transitions.iter().find_map(|check| {
+        let mut named = check.named.clone()?;
+        check.actions.iter().find_map(|action| {
+            let written = result(original, action)?;
+            if result(candidate, action).is_none_or(|changed| changed == written) {
+                return None;
+            }
+            let mut reads = false;
+            walk::formula_expressions(&mut named, &mut |expr| {
+                reads |= matches!(expr, Expr::Name(name) if *name == written.name);
+                true
+            });
+            (!reads).then(|| {
+                format!(
+                    "{}: cannot put another value in place of {}",
+                    check.name, written.name
+                )
+            })
+        })
+    })
 }
 
 /// The comparisons in a formula that `flip` can change, in preorder.
