@@ -892,6 +892,39 @@ argument from another component with `includes w.tick(env.reading(true))`.
 implementation that keeps its waits in milliseconds: it matches in both
 configs, and the same implementation giving up one unit late is a mismatch.
 
+### Conform what a behavior returns
+
+A behavior can return a value to its caller (#395): `-> name: T` after the
+parameters and `return value` at the end of the body.
+
+```ideal
+behavior offer(item: Item) -> bought: Bool {
+  guard { item not in owned }
+  update { if { gold >= 2 } then { gold = gold - 2, owned = owned + item } }
+  return gold >= 2
+}
+```
+
+`conform` and `conform_observed` compare the value of each accepted command
+with the model's, and report `a different result bought` with both. The
+result is no part of the state, so it adds no states and no property reads
+it. A generated Rust method returns `Option<bool>` instead of `bool`, with
+`None` for a refused command; the other targets return the value in their
+own form. A driver written by hand implements `Driver::answer`, which
+returns a `Reply` with `accepted`, `state` and `result`. A JSON Lines driver
+adds `result` to its reply:
+
+```json
+{ "accepted": true, "result": false, "state": { "gold": 1, "owned": ["Bow"] } }
+```
+
+`Results` in the JSON Schema gives the type of each behavior's result. A
+driver that answers without a result where the model has one makes the report
+an `error`; a result the model does not have is ignored. `refines`,
+`validate` and the `pbt-*` targets do not compare results.
+[The tests](tests/results.rs) check an implementation that differs only in
+what it returns.
+
 ### Conform what the implementation shows
 
 `conform` compares the whole state, so the driver has to report every

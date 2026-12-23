@@ -421,7 +421,9 @@ fn header_grammar(block: &str, line: &str) -> Option<(&'static str, &'static str
         "var" => {
             "`var name: one T`, `lone T`, `set T` or `T -> lone U`: a state variable names its multiplicity."
         }
-        "behavior" => "`behavior name(param: T, …) { guard { … } update { … } }`.",
+        "behavior" => {
+            "`behavior name(param: T, …) { guard { … } update { … } }`, or with a result `behavior name(…) -> name: T { … return value }`."
+        }
         _ => return None,
     };
     Some((
@@ -450,7 +452,9 @@ fn block_grammar(block: &str) -> &'static str {
         "record" => {
             "A record value is `Type { field: value, field: value }`: fields separated by commas, with no comma after the last field."
         }
-        "behavior" => "A behavior body holds `guard { … }` and `update { … }`.",
+        "behavior" => {
+            "A behavior body holds `guard { … }` and `update { … }`, and `return value` at the end where the header declares a result."
+        }
         _ => {
             "At the top level, write declarations: `model`, `enum`, `variant`, `data`, `var`, `init`, `behavior`, `invariant`, `reachable`, `deadlock`, `transition`, `leads_to`, `eventually`, `fairness`, `scope`."
         }
@@ -753,9 +757,13 @@ fn types(text: &Source<'_>, at: &Located<'_>, out: &mut Explanation) {
                     .map_or(1, |index| line[..index].chars().count() + 1);
                 out.excerpt = line.to_string();
                 out.summary = "`payload(…)` may be empty, so it cannot fill a place that needs exactly one value".into();
-                out.rule = "`payload(x, Tag)` gives at most one value. A constructor argument needs exactly one, and a guard or `let` does not change that.".into();
+                out.rule = "`payload(x, Tag)` gives at most one value. A constructor argument needs exactly one, so confirm the case first: after `guard { is(x, Tag) }`, in the `then` of `if { is(x, Tag) }` and in the arm `Tag(p) =>` of a `match`, the payload is one value.".into();
                 out.fixes.push(Fix {
-                    description: "Choose the value with a value `if` over the possible payloads, e.g. `if { x = Tag(A) } then Other(A) else Other(B)`.".into(),
+                    description: "Confirm the case with `is(x, Tag)` in the guard or in a conditional, or name the payload with `match x { Tag(p) => … }`.".into(),
+                    replacement: None,
+                });
+                out.fixes.push(Fix {
+                    description: "Or choose the value with a value `if` over the possible payloads, e.g. `if { x = Tag(A) } then Other(A) else Other(B)`.".into(),
                     replacement: None,
                 });
                 out.fixes.push(Fix {

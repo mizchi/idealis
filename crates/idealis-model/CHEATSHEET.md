@@ -834,6 +834,49 @@ model Stores {
 
 以前の `.project.json`・`.rmodel.json`・`.component.json` は誤りで、構成を `.ideal` で書く。
 
+## 操作の結果を返す
+
+`behavior` の引数の後に `-> 名前: 型`、本体の最後に `return 値` を書くと、その操作は呼び出し側に値を返す（#395）。`conform` は、実装が返した値もモデルと比べる。結果のための変数を状態に足さなくてよい。[店の例](../../fixtures/results/shop.ideal)
+
+```ideal
+model Shop {
+  enum Item = Bow | Sword
+  var gold: one Nat
+  var owned: set Item
+  init { gold = 3, no owned }
+  derive price(item: Item) = match item { Bow => 1  Sword => 2 }
+
+  behavior offer(item: Item) -> bought: Bool {
+    guard { item not in owned }
+    update {
+      if { gold >= price(item) } then { gold = gold - price(item), owned = owned + item }
+    }
+    return gold >= price(item)
+  }
+  behavior sell(item: Item) -> left: Nat {
+    guard { item in owned }
+    update { gold = gold + price(item), owned = owned - item }
+    return gold'
+  }
+  scope Int = 0..5
+}
+```
+
+| 書くもの                            | 意味                                                                                   |
+| ----------------------------------- | -------------------------------------------------------------------------------------- |
+| `-> bought: Bool`                   | 値を1つ返す。空でありうる式や集合は `needs one value` のエラー                         |
+| `-> before: lone Item`              | 値が1つか、なし                                                                        |
+| `-> unsold: set Item`               | 値の集合                                                                               |
+| `return gold`                       | 手の前の値。`update` の右辺と同じ                                                      |
+| `return gold'`                      | 手の後の値。この手が `gold` に代入しなければ、今の値                                   |
+| `return gold - 1`（型が `Nat`）     | エラー。変数への代入と違い、実行時に範囲を調べないので、`-> n: Int` と書く             |
+| `guard` の `let`                    | `return` からも読める。`update` の `let` は読めない                                    |
+| `when … or when …` のある操作の結果 | どの選択肢にも共通。`x'` は選ばれた選択肢の代入の値                                    |
+| `includes a(…)` した操作の結果      | 使わない。取り込む側に結果が要るなら、取り込む側に書く                                 |
+| 性質の中                            | 結果の名前は読めない。結果は手の前後の状態から決まるので、同じ式を `transition` に書く |
+
+実装の側では、結果のある操作のメソッドが値を返す。Rust と MoonBit は `Option`（断ったら `None`）、Go は値と受理したかどうかの2つ、TypeScript の `apply` は断ったら `false`、受理したら `{ kind: "offer", result: true }` を返す。
+
 ## 既存の操作に条件と更新を足す
 
 `behavior 名前(引数) includes 操作(実引数) { guard { … } update { … } }` は、取り込んだ操作のガードと更新に、自分のガードと更新を足した操作になる（TLA+ の `TraceRead == Read(h) /\ ti' = ti + 1`）。部品の操作は `includes fc.read(h)` と、インスタンス名を付けて書く。[1つのモデルの例](../../fixtures/includes/trace.ideal) · [部品の操作を取り込む例](../../fixtures/includes/composition/trace.ideal)

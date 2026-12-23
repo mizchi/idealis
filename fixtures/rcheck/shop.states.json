@@ -1,0 +1,59 @@
+[
+  {
+    "gold": 0,
+    "held": "Bow",
+    "owned": [
+      "Bow",
+      "Sword"
+    ]
+  },
+  {
+    "gold": 0,
+    "held": "Sword",
+    "owned": [
+      "Bow",
+      "Sword"
+    ]
+  },
+  {
+    "gold": 0,
+    "held": null,
+    "owned": [
+      "Bow",
+      "Sword"
+    ]
+  },
+  {
+    "gold": 1,
+    "held": "Sword",
+    "owned": [
+      "Sword"
+    ]
+  },
+  {
+    "gold": 1,
+    "held": null,
+    "owned": [
+      "Sword"
+    ]
+  },
+  {
+    "gold": 2,
+    "held": "Bow",
+    "owned": [
+      "Bow"
+    ]
+  },
+  {
+    "gold": 2,
+    "held": null,
+    "owned": [
+      "Bow"
+    ]
+  },
+  {
+    "gold": 3,
+    "held": null,
+    "owned": []
+  }
+]

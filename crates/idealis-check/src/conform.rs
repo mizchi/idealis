@@ -28,12 +28,37 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 use std::collections::{BTreeSet, VecDeque};
 
+/// The model's next state and the result of a step that leads there.
+type Outcome = (Next, Option<Value>);
+
 /// An implementation, in the JSON form of the bindings.
 pub trait Driver {
     /// Starts a fresh instance with a configuration; returns its state.
     fn reset(&mut self, config: &Value) -> Result<Value, String>;
     /// Applies a command; returns whether it was accepted, and the state.
     fn apply(&mut self, command: &Value) -> Result<(bool, Value), String>;
+    /// Applies a command and answers with its result too (#395). A driver
+    /// of a model whose behaviors have results implements this; the
+    /// default answers without one, which `conform` reports as an error
+    /// where the model has a result.
+    fn answer(&mut self, command: &Value) -> Result<Reply, String> {
+        let (accepted, state) = self.apply(command)?;
+        Ok(Reply {
+            accepted,
+            state,
+            result: None,
+        })
+    }
+}
+
+/// A driver's answer to a command.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Reply {
+    pub accepted: bool,
+    pub state: Value,
+    /// What the behavior returned (#395), in the JSON form of a state
+    /// variable of its type. A refused command needs none.
+    pub result: Option<Value>,
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -183,6 +208,25 @@ fn relation_value(model: &idealis_model::Model, name: &str, tuples: &[Vec<Data>]
             Value::Object(map)
         }
     }
+}
+
+/// The values of an action's result in the JSON form of the bindings.
+fn result_value(model: &idealis_model::Model, action: &str, values: &[Data]) -> Value {
+    let action = model.actions.iter().find(|a| a.name == action);
+    let result = action.and_then(|action| action.result.as_ref());
+    let idealis_model::Shape::Unary { mult, .. } = &result.expect("a result").shape else {
+        unreachable!("a result is unary")
+    };
+    held(*mult, values.iter().map(element).collect())
+}
+
+/// The action of a command that has a result, with the name of the result
+/// as the source writes it.
+fn result_of<'m>(model: &'m idealis_model::Model, command: &Value) -> Option<(&'m str, &'m str)> {
+    let kind = command["kind"].as_str()?;
+    let action = model.actions.iter().find(|action| action.name == kind)?;
+    let name = &action.result.as_ref()?.name;
+    Some((&action.name, model.written_parameter(&action.name, name)))
 }
 
 fn sorted_set(mut items: Vec<Value>) -> Value {
@@ -918,13 +962,40 @@ impl Run<'_> {
             )
         })
     }
+    /// Whether a result fits its type in the JSON Schema.
+    fn valid_result(
+        &self,
+        action: &str,
+        result: &Value,
+        config: &Value,
+        path: &[Value],
+    ) -> Result<(), Stop> {
+        crate::schema::validate_at(
+            &self.schema,
+            &format!("/$defs/Results/properties/{action}"),
+            "/result",
+            result,
+        )
+        .map_err(|reason| {
+            stop(
+                Status::Invalid,
+                Failure {
+                    config: config.clone(),
+                    path: path.to_vec(),
+                    expected: Value::String(format!("the result of {action} in the JSON Schema")),
+                    actual: result.clone(),
+                    reason,
+                },
+            )
+        })
+    }
     /// A fresh instance moved along `path`, each command accepted as before.
     fn replay(&mut self, config: &Value, path: &[Value]) -> Result<(), Stop> {
         self.spend()?;
         self.driver.reset(config).map_err(Stop::Driver)?;
         for (index, step) in path.iter().enumerate() {
             self.spend()?;
-            let (accepted, _) = self.driver.apply(step).map_err(Stop::Driver)?;
+            let accepted = self.driver.answer(step).map_err(Stop::Driver)?.accepted;
             if !accepted {
                 return Err(stop(
                     Status::Mismatch,
@@ -1220,7 +1291,7 @@ fn run_conform(
                 // Each command, in the order the first state lists it, with
                 // each state's next state; a state without the command
                 // does not enable it.
-                let mut commands: Vec<(Value, Vec<Next>)> = Vec::new();
+                let mut commands: Vec<(Value, Vec<Outcome>)> = Vec::new();
                 for state in &states {
                     let steps = machine.steps(&configuration, state);
                     if let Some(message) = machine.evaluation_error() {
@@ -1228,6 +1299,9 @@ fn run_conform(
                     }
                     for step in steps {
                         let cmd = command(model, &step.action, &step.args);
+                        let result = step
+                            .result
+                            .map(|values| result_value(model, &step.action, &values));
                         let index = match commands.iter().position(|(c, _)| *c == cmd) {
                             Some(index) => index,
                             None => {
@@ -1235,14 +1309,21 @@ fn run_conform(
                                 commands.len() - 1
                             }
                         };
-                        commands[index].1.extend(step.next);
+                        commands[index]
+                            .1
+                            .extend(step.next.map(|next| (next, result)));
                     }
                 }
                 for (cmd, enabled) in commands {
                     run.replay(&config, &path)?;
                     run.spend()?;
-                    let (accepted, actual) = run.driver.apply(&cmd).map_err(Stop::Driver)?;
+                    let Reply {
+                        accepted,
+                        state: actual,
+                        result,
+                    } = run.driver.answer(&cmd).map_err(Stop::Driver)?;
                     report.transitions += 1;
+                    let returned = result_of(model, &cmd);
                     let mut trail = path.clone();
                     trail.push(cmd);
                     let fail = |expected: Value, actual: Value, reason: &str| {
@@ -1279,19 +1360,44 @@ fn run_conform(
                         }
                         continue;
                     }
-                    if enabled.iter().all(|next| matches!(next, Next::State(_))) {
+                    if enabled
+                        .iter()
+                        .all(|(next, _)| matches!(next, Next::State(_)))
+                    {
                         run.valid(&projection, &actual, &config, &trail)?;
                     }
+                    // A result is compared only where the model has one.
+                    let result = match returned {
+                        None => None,
+                        Some((action, name)) => {
+                            let Some(result) = result else {
+                                return Err(Stop::Driver(format!(
+                                    "{action} returns {name}, but the driver's answer has no result"
+                                )));
+                            };
+                            run.valid_result(action, &result, &config, &trail)?;
+                            Some(result)
+                        }
+                    };
+                    let normalized_result = result.as_ref().map(canonical);
                     let normalized = projection.driver_side(&actual);
                     let mut matched = false;
                     let mut expected = Vec::new();
                     let mut following = BTreeSet::new();
-                    for next in enabled {
+                    // The results of the steps to the state shown.
+                    let mut results = Vec::new();
+                    for (next, returned) in enabled {
                         let snapshot = match &next {
                             Next::State(s) | Next::Broken(s) | Next::Outside(s) => s,
                         };
                         let value = side(snapshot)?;
                         if value == normalized {
+                            if returned != normalized_result {
+                                if !results.contains(&returned) {
+                                    results.push(returned);
+                                }
+                                continue;
+                            }
                             matched = true;
                             // Broken and outside states end the exploration
                             // there, as in the reference semantics.
@@ -1303,10 +1409,20 @@ fn run_conform(
                         }
                     }
                     if !matched {
-                        let expected = match <[Value; 1]>::try_from(expected) {
+                        let any_of = |expected: Vec<Value>| match <[Value; 1]>::try_from(expected) {
                             Ok([one]) => one,
                             Err(many) => serde_json::json!({ "anyOf": many }),
                         };
+                        if let (Some((_, name)), Some(actual), false) =
+                            (returned, result, results.is_empty())
+                        {
+                            return Err(fail(
+                                any_of(results.into_iter().flatten().collect()),
+                                actual,
+                                &format!("a different result {name}"),
+                            ));
+                        }
+                        let expected = any_of(expected);
                         return Err(fail(expected, actual, "a different next state"));
                     }
                     if !following.is_empty() && seen.insert(following.clone()) {
@@ -1342,7 +1458,8 @@ fn run_conform(
 
 /// A driver in another process speaking JSON Lines: `{"op":"reset",
 /// "config":..}` answered by `{"state":..}`, and `{"op":"apply",
-/// "command":..}` by `{"accepted":..,"state":..}`; `{"error":..}` fails.
+/// "command":..}` by `{"accepted":..,"state":..}`, with `"result":..` for an
+/// accepted command of a behavior that has one (#395); `{"error":..}` fails.
 pub struct Process {
     child: std::process::Child,
     input: std::process::ChildStdin,
@@ -1397,12 +1514,20 @@ impl Driver for Process {
         reply.get("state").cloned().ok_or("no state".into())
     }
     fn apply(&mut self, command: &Value) -> Result<(bool, Value), String> {
+        let reply = self.answer(command)?;
+        Ok((reply.accepted, reply.state))
+    }
+    fn answer(&mut self, command: &Value) -> Result<Reply, String> {
         let reply = self.ask(serde_json::json!({ "op": "apply", "command": command }))?;
         let accepted = reply
             .get("accepted")
             .and_then(Value::as_bool)
             .ok_or("no accepted")?;
-        Ok((accepted, reply.get("state").cloned().ok_or("no state")?))
+        Ok(Reply {
+            accepted,
+            state: reply.get("state").cloned().ok_or("no state")?,
+            result: reply.get("result").cloned(),
+        })
     }
 }
 

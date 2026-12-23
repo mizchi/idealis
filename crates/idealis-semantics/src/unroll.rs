@@ -60,6 +60,9 @@ pub fn written_out(model: &Model) -> Result<Cow<'_, Model>, String> {
             unroller.expression(value, Phase::Before)?;
             unroller.stored(name, value)?;
         }
+        if let Some(result) = &mut action.result {
+            unroller.expression(&mut result.value, Phase::Before)?;
+        }
     }
     Ok(if unroller.found {
         Cow::Owned(unrolled)

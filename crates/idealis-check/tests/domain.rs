@@ -226,6 +226,7 @@ fn generated_bindings_are_fresh() {
         ("fixtures/rmodel/permissions.ideal", "permissions"),
         ("fixtures/rmodel/sessions.ideal", "sessions"),
         ("fixtures/rcheck/bank.ideal", "bank"),
+        ("fixtures/results/shop.ideal", "shop"),
     ] {
         let source = std::fs::read_to_string(root.join(model)).unwrap();
         let parsed = idealis_model::parse(&source).unwrap();
@@ -277,7 +278,7 @@ fn the_schema_accepts_reachable_states_and_rejects_broken_ones() {
     let read = |path: &str| -> serde_json::Value {
         serde_json::from_str(&std::fs::read_to_string(root.join(path)).unwrap()).unwrap()
     };
-    for name in ["permissions", "sessions", "bank"] {
+    for name in ["permissions", "sessions", "bank", "shop"] {
         let schema = read(&format!("fixtures/rcheck/{name}.schema.json"));
         for state in read(&format!("fixtures/rcheck/{name}.states.json"))
             .as_array()

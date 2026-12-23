@@ -201,13 +201,17 @@ const REVIEW: &str = "model Review {
 
 #[test]
 fn a_payload_passed_to_a_constructor_offers_the_alternatives() {
-    let source = REVIEW
+    let guarded = REVIEW
         .replace("INIT", "Draft()")
         .replace("APPROVE", "Approved(payload(status, InReview))");
+    // The guard confirms the case (#396).
+    assert!(explain(&guarded).is_empty());
+    let source = guarded.replace("guard { is(status, InReview) }", "guard { some Reviewer }");
     let explanation = only(&source);
     assert_eq!(explanation.code, "payload-single-value");
     assert_eq!(explanation.line, 9);
     assert!(explanation.fixes.len() >= 2);
+    assert!(explanation.fixes[0].description.contains("is(x, Tag)"));
 }
 
 #[test]

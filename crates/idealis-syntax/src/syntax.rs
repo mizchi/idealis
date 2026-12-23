@@ -372,6 +372,20 @@ pub struct Action {
     pub guards: Vec<Formula>,
     /// Simultaneous updates, at most one per var.
     pub assignments: Vec<(String, Expr)>,
+    /// `-> name: T` with `return e` (#395): what the step gives its caller.
+    /// It is no part of the state, so no property reads it; conformance
+    /// compares it with the implementation's.
+    pub result: Option<ActionResult>,
+}
+/// The value a step gives its caller (#395).
+#[derive(Clone, Debug, PartialEq)]
+pub struct ActionResult {
+    pub name: String,
+    /// `T`, `lone T` or `set T`: always unary.
+    pub shape: Shape,
+    /// Read in the state before the step. A checked model holds no `x'`:
+    /// the value the step assigns to `x` stands in its place.
+    pub value: Expr,
 }
 
 impl Action {
@@ -1042,6 +1056,14 @@ impl Model {
                     .iter()
                     .flat_map(|action| action.params.iter().map(|(_, sort)| sort.as_str())),
             )
+            .chain(
+                self.actions
+                    .iter()
+                    .filter_map(|action| match &action.result.as_ref()?.shape {
+                        Shape::Unary { sig, .. } => Some(sig.as_str()),
+                        Shape::Binary { .. } => None,
+                    }),
+            )
     }
     /// The range sort with this name (#271).
     pub fn range(&self, name: &str) -> Option<&RangeSort> {
@@ -1559,6 +1581,8 @@ struct Locations {
     guard_binding_branches: BTreeMap<String, BTreeMap<String, Vec<BindingBranch>>>,
     /// The source offset of each condition of a behavior's guard (#282).
     guard_offsets: BTreeMap<String, Vec<usize>>,
+    /// The offset of each behavior's `return` (#395).
+    returns: BTreeMap<String, usize>,
     /// `includes` clauses by including behavior (issue #247), expanded after
     /// type checking.
     includes: BTreeMap<String, Vec<Include>>,
@@ -3388,12 +3412,18 @@ impl Parser {
             let includes = self.include_list()?;
             self.locations.includes.insert(name.clone(), includes);
         }
+        let declared = if explicit && self.take("->") {
+            Some(self.result_type(&name)?)
+        } else {
+            None
+        };
         let mut action = Action {
             name,
             params,
             domains,
             guards: Vec::new(),
             assignments: Vec::new(),
+            result: None,
         };
         self.expect("{")?;
         if explicit {
@@ -3457,6 +3487,7 @@ impl Parser {
                 self.save_branches(&action.name, branches);
                 self.save_bindings(&action.name, definitions);
             }
+            action.result = self.returned(&action.name, declared)?;
             self.expect("}")?;
             return Ok(action);
         }
@@ -3475,6 +3506,69 @@ impl Parser {
         }
         self.save_branches(&action.name, branches);
         Ok(action)
+    }
+
+    /// `name: T`, `name: lone T` or `name: set T` after `->` (#395).
+    fn result_type(&mut self, behavior: &str) -> Result<(String, Shape), Error> {
+        let name = self.symbol_name()?;
+        // Named like a parameter, so that a composition may rename it; no
+        // expression reads it.
+        self.binder(&name, Some(behavior));
+        let binder = self.locations.binders.len() - 1;
+        self.locations.binders[binder].scope = self.position..self.position;
+        self.expect(":")?;
+        let mult = match self.peek() {
+            "set" => Mult::Set,
+            "lone" => Mult::Lone,
+            "one" | "some" => {
+                return Err(Error::syntax(format!(
+                    "{behavior}: a result is {name}: T, {name}: lone T or {name}: set T"
+                )));
+            }
+            _ => Mult::One,
+        };
+        if mult != Mult::One {
+            self.position += 1;
+        }
+        let sig = self.symbol_name()?;
+        Ok((name, Shape::Unary { sig, mult }))
+    }
+
+    /// `return e` at the end of a behavior's body, with the type its header
+    /// declares (#395).
+    fn returned(
+        &mut self,
+        behavior: &str,
+        declared: Option<(String, Shape)>,
+    ) -> Result<Option<ActionResult>, Error> {
+        let Some((name, shape)) = declared else {
+            if self.peek() == "return" {
+                return Err(Error::syntax(format!(
+                    "{behavior} returns a value; declare it after the parameters: behavior {behavior}(…) -> name: Type"
+                )));
+            }
+            return Ok(None);
+        };
+        let offset = self.offset("unterminated behavior")?;
+        if !self.take("return") {
+            if self.peek() != "}" {
+                self.expect("return")?;
+            }
+            return Err(Error::syntax(format!(
+                "{behavior} declares the result {name} but returns nothing; end its body with return"
+            )));
+        }
+        self.locations.returns.insert(behavior.to_owned(), offset);
+        self.in_update = true;
+        let value = self.value(false, None);
+        self.in_update = false;
+        let value = value?;
+        if matches!(self.peek(), "guard" | "when" | "update" | "return") {
+            return Err(Error::syntax(format!(
+                "{behavior}: return comes last in a behavior"
+            )));
+        }
+        Ok(Some(ActionResult { name, shape, value }))
     }
 
     /// The source offset of the next token, or `missing` at the end.
@@ -6480,6 +6574,68 @@ impl Checker<'_> {
         Ok(())
     }
 
+    /// The result of a behavior (#395). No checker stores it, so the
+    /// type decides what a stored value is checked for in the state: how
+    /// many values it has, and which integers. A model read back from the
+    /// IR holds the assigned value in place of `x'`, which storage checks.
+    fn result(
+        &mut self,
+        behavior: &str,
+        result: &mut ActionResult,
+        bound: &Bound,
+    ) -> Result<(), Error> {
+        let name = &result.name;
+        let Shape::Unary { sig, mult } = &result.shape else {
+            return Err(Error::kind(format!(
+                "{behavior}: a result is {name}: T, {name}: lone T or {name}: set T"
+            )));
+        };
+        self.fresh(name, bound)?;
+        if !self.sigs.contains(sig.as_str()) {
+            return Err(Error::kind(format!("{behavior}: unknown entity {sig}")));
+        }
+        let wanted = Self::shape(&result.shape);
+        self.primed = self.source_calls;
+        let found = self.expecting(&mut result.value, &wanted, bound, true);
+        self.primed = false;
+        let found = found?;
+        if !self.source_calls && self.fits_storage(&found, &wanted) {
+            return Ok(());
+        }
+        if !self.fits(&found, &wanted) {
+            let hint = if self.fits_storage(&found, &wanted) {
+                let written = match mult {
+                    Mult::Set => format!("set {INT}"),
+                    Mult::Lone => format!("lone {INT}"),
+                    _ => INT.to_owned(),
+                };
+                format!(
+                    "; only storage checks an integer against {sig}, so declare {name}: {written} to return any integer"
+                )
+            } else {
+                String::new()
+            };
+            return Err(Error::kind(format!(
+                "{behavior}: {name} is {}, but the value is {}{hint}",
+                wanted.describe(),
+                found.describe()
+            )));
+        }
+        let one = self.singular(&result.value, bound);
+        let lone = one || self.at_most_one(&result.value, bound);
+        match mult {
+            Mult::One if !one => Err(Error::kind(format!(
+                "{behavior}: {name} needs one value of {sig}; declare {name}: {} {sig} to return {}",
+                if lone { "lone" } else { "set" },
+                if lone { "none too" } else { "a set" }
+            ))),
+            Mult::Lone if !lone => Err(Error::kind(format!(
+                "{behavior}: {name} needs at most one value of {sig}; declare {name}: set {sig} to return a set"
+            ))),
+            _ => Ok(()),
+        }
+    }
+
     fn integer(&self, expression: &Expr, bound: &Bound, what: &str) -> Result<(), Error> {
         if !self.singular(expression, bound) {
             let detail = if self.at_most_one(expression, bound) {
@@ -8591,6 +8747,10 @@ pub(crate) fn parse(
         &mut parser.locations.named,
     )
     .map_err(|(error, offset)| ParseDiagnostic { error, offset })?;
+    includes::assigned_results(&mut model).map_err(|(error, behavior)| ParseDiagnostic {
+        error,
+        offset: parser.locations.returns.get(&behavior).copied(),
+    })?;
     includes::reject_primes(&model).map_err(|(error, behavior)| ParseDiagnostic {
         error,
         offset: parser.locations.named.get(&behavior).copied(),
@@ -9465,6 +9625,15 @@ fn inspect_tree(model: &Model) -> Result<BTreeSet<String>, Error> {
             inspect_formula(g, &mut nodes, 0, &mut names)?;
         }
         for (_, value) in &action.assignments {
+            inspect_expression(value, &mut nodes, 0, &mut names)?;
+        }
+        if let Some(ActionResult {
+            shape: Shape::Unary { sig, .. },
+            value,
+            ..
+        }) = &action.result
+        {
+            names.insert(sig.clone());
             inspect_expression(value, &mut nodes, 0, &mut names)?;
         }
     }
@@ -10428,6 +10597,26 @@ fn check_in(
             return Err(Error::kind(format!(
                 "{behavior}: update binding {name} shadows a binding of {behavior}'s guard; rename one"
             )));
+        }
+        if let Some(result) = &mut written.result {
+            let reads = operators::Names::of(&result.value).free;
+            let offset = locations.returns.get(&action.name).copied();
+            locations.current.set(offset.or(locations.current.get()));
+            if let Some((name, _)) = definitions
+                .iter()
+                .flat_map(|definitions| &definitions.definitions)
+                .find(|(name, _)| reads.contains(name))
+            {
+                let behavior = &action.name;
+                return Err(Error::kind(format!(
+                    "{behavior}: return reads {name}, a binding of {behavior}'s update; bind it in guard"
+                )));
+            }
+            checker.result(&action.name, result, &bound)?;
+            if !guard_locals.is_empty() {
+                binding_value_nodes(&result.value, "return value")?;
+            }
+            locations.enter(&action.name);
         }
         // A conditional in a guard binding is a branch of the update that
         // reads it, as one in an update binding is; aliases may cross from

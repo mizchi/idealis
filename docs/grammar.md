@@ -87,8 +87,10 @@ derive      = "derive" hash_name [ "(" [ sep_list( name ":" ( [ "set" ] name | n
 ### 操作
 
 ```ebnf
-behavior    = [ "export" ] "behavior" hash_name parameters [ "includes" includes ]
-              "{" [ "guard" "{" { let } conditions "}" ] { alternative } [ "update" "{" { let } updates "}" ] "}" ;
+behavior    = [ "export" ] "behavior" hash_name parameters [ "includes" includes ] [ "->" result ]
+              "{" [ "guard" "{" { let } conditions "}" ] { alternative } [ "update" "{" { let } updates "}" ]
+                  [ "return" value ] "}" ;
+result      = name ":" [ "lone" | "set" ] name ;
 action      = [ "export" ] "action" hash_name parameters [ "includes" includes ]
               "{" { condition | primed_assignment } "}" ;
 parameters  = "(" [ sep_list( name ":" ( name | expression ), "," ) ] ")" ;
@@ -107,6 +109,8 @@ primed_assignment = hash_name "'" "=" value ;
 ```
 
 つの変数への代入は1回ですが、右が `one` か `lone` の関係には、同じブロックに `r[k1] = e1` と `r[k2] = e2` を書け、`withoutKeys(r, k1 + k2) + k1 -> e1 + k2 -> e2` と読みます。キーが重なり値が違えば `Declarations` の違反です。`update` の右辺は手の前の状態を読み、取り込んだ操作の代入後の値は `x'` で読みます（#312）。
+
+`-> 名前: 型` は操作が呼び出し側に返す値の宣言で、本体の最後の `return` と必ず組で書きます（#395）。`return` の値も手の前の状態を読み、`x'` は手の後の値です。`update` と違い、取り込んだ操作だけでなく、自分の `update` の代入も読めます。代入しない変数の `x'` は今の値です。型が `T` なら値1つ、`lone T` なら多くて1つと分かる式に限ります。結果は状態ではないので、性質からは読めません。`return` は予約語ではありません。
 
 ### 性質
 

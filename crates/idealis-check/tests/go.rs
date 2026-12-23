@@ -24,6 +24,7 @@ fn go_implementations_conform() {
     for (model, driver) in [
         ("fixtures/rmodel/permissions.ideal", "permissions"),
         ("fixtures/rmodel/sessions.ideal", "sessions"),
+        ("fixtures/results/shop.ideal", "shop"),
     ] {
         let report = run(model, driver, "");
         assert_eq!(report.status, Status::Matched, "{driver}: {report:?}");
@@ -51,6 +52,9 @@ fn go_faults_are_found() {
             2,
         ),
         ("fixtures/rmodel/sessions.ideal", "sessions", "login", 3),
+        // Wrong results (#395); the states agree.
+        ("fixtures/results/shop.ideal", "shop", "equip", 2),
+        ("fixtures/results/shop.ideal", "shop", "sell", 2),
     ] {
         let report = run(model, driver, fault);
         assert_eq!(

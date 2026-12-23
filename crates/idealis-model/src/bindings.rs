@@ -326,26 +326,48 @@ fn presented(model: &Model) -> std::borrow::Cow<'_, Model> {
         for ((param, _), (lowered, _)) in action.params.iter_mut().zip(&original.params) {
             *param = model.written_parameter(&original.name, lowered).to_owned();
         }
+        if let Some(result) = &mut action.result {
+            result.name = model
+                .written_parameter(&original.name, &result.name)
+                .to_owned();
+        }
     }
     std::borrow::Cow::Owned(shown)
+}
+
+/// The sort and multiplicity of an action's result (#395).
+fn returned(action: &Action) -> Option<(&str, Mult)> {
+    action.result.as_ref().map(|result| target(&result.shape))
+}
+
+/// Whether a behavior of the model has a result: only then do the bindings
+/// mention results, so that the others stay as they were.
+fn has_results(model: &Model) -> bool {
+    model.actions.iter().any(|action| action.result.is_some())
 }
 
 /// The `$defs` key of a sort's definition in the JSON Schema (#345). The
 /// schema's own definitions keep the keys `Config`, `State` and `Command`,
 /// so a sort of one of those names is defined as `__idealis_{name}`, and so
 /// is a sort whose name has that prefix, so that no two sorts share a key.
-/// The values keep the model's names.
-fn schema_key(sort: &str) -> std::borrow::Cow<'_, str> {
-    if matches!(sort, "Config" | "State" | "Command") || sort.starts_with("__idealis_") {
+/// The values keep the model's names. `Results` is a definition of its own
+/// only in a model with results (#395).
+fn schema_key(sort: &str, results: bool) -> std::borrow::Cow<'_, str> {
+    if matches!(sort, "Config" | "State" | "Command")
+        || results && sort == "Results"
+        || sort.starts_with("__idealis_")
+    {
         return format!("__idealis_{sort}").into();
     }
     sort.into()
 }
 
-/// JSON Schema (draft 2020-12) of `Config`, `State` and `Command`.
+/// JSON Schema (draft 2020-12) of `Config`, `State` and `Command`, and of
+/// `Results`, the result of each behavior that has one by its name (#395).
 pub fn json_schema(model: &Model) -> String {
     let model = &*presented(model);
-    let element = |sort: &str| format!("{{\"$ref\":\"#/$defs/{}\"}}", schema_key(sort));
+    let results = has_results(model);
+    let element = |sort: &str| format!("{{\"$ref\":\"#/$defs/{}\"}}", schema_key(sort, results));
     let held = |sort: &str, mult: Mult| match mult {
         Mult::Set => format!(
             "{{\"type\":\"array\",\"items\":{},\"uniqueItems\":true}}",
@@ -443,7 +465,7 @@ pub fn json_schema(model: &Model) -> String {
                     .collect(),
             ),
         };
-        defs.push((schema_key(sort).into_owned(), schema));
+        defs.push((schema_key(sort, results).into_owned(), schema));
     }
     let part = |var: bool| {
         object(
@@ -482,6 +504,13 @@ pub fn json_schema(model: &Model) -> String {
             format!("{{\"oneOf\":[{}]}}", commands.join(","))
         },
     ));
+    if results {
+        let results = model.actions.iter().filter_map(|action| {
+            let (sort, mult) = returned(action)?;
+            Some((action.name.clone(), held(sort, mult)))
+        });
+        defs.push(("Results".into(), object(results.collect())));
+    }
     let defs: Vec<String> = defs
         .iter()
         .map(|(name, schema)| format!("{}:{schema}", quote(name)))
@@ -1090,6 +1119,17 @@ fn rust_items(
                 .iter()
                 .map(|note| format!("\n    /// {note}"))
                 .collect();
+            if let Some(result) = &action.result {
+                let (sort, mult) = target(&result.shape);
+                return format!(
+                    "    /// Applies `{}` when its guards hold and returns `{}`, or `None`.{notes}\n    fn {}(&mut self{}) -> Option<{}>;",
+                    action.name,
+                    result.name,
+                    rust_ident(&action.name),
+                    params.concat(),
+                    rust_held(sort, mult, names)
+                );
+            }
             format!(
                 "    /// Applies `{}` when its guards hold, and says whether it did.{notes}\n    fn {}(&mut self{}) -> bool;",
                 action.name, rust_ident(&action.name),
@@ -1123,6 +1163,7 @@ fn rust_items(
 }
 
 fn rust_driver(model: &Model, config: Option<&str>, configs: &[&str], out: &mut String) {
+    let results = has_results(model);
     let calls: Vec<String> = model
         .actions
         .iter()
@@ -1132,20 +1173,43 @@ fn rust_driver(model: &Model, config: Option<&str>, configs: &[&str], out: &mut 
                 .iter()
                 .map(|(name, _)| rust_ident(name))
                 .collect();
+            let answer = match returned(action) {
+                _ if !results => String::new(),
+                None => ".then_some(None)".to_owned(),
+                Some((sort, mult)) => format!(
+                    ".map(|x| Some({}))",
+                    match mult {
+                        Mult::Set | Mult::Some =>
+                            format!("Value::Array(x.iter().map(to_{sort}).collect())"),
+                        Mult::Lone => format!("x.as_ref().map_or(Value::Null, to_{sort})"),
+                        Mult::One => format!("to_{sort}(&x)"),
+                    }
+                ),
+            };
             format!(
-                "            Command::{0} {{ {1} }} => domain.{0}({1}),",
+                "            Command::{0} {{ {1} }} => domain.{0}({1}){answer},",
                 rust_ident(&action.name),
                 params.join(", ")
             )
         })
         .collect();
+    let apply = if results {
+        format!(
+            "    fn apply(&mut self, command: &Value) -> Result<(bool, Value), String> {{\n        let reply = self.answer(command)?;\n        Ok((reply.accepted, reply.state))\n    }}\n    fn answer(&mut self, command: &Value) -> Result<idealis_check::conform::Reply, String> {{\n        let domain = self.0.as_mut().ok_or(\"apply before reset\")?;\n        let answer: Option<Option<Value>> = match Command::from_json(command)? {{\n{}\n        }};\n        Ok(idealis_check::conform::Reply {{\n            accepted: answer.is_some(),\n            state: domain.state().to_json(),\n            result: answer.flatten(),\n        }})\n    }}",
+            calls.join("\n")
+        )
+    } else {
+        format!(
+            "    fn apply(&mut self, command: &Value) -> Result<(bool, Value), String> {{\n        let domain = self.0.as_mut().ok_or(\"apply before reset\")?;\n        let accepted = match Command::from_json(command)? {{\n{}\n        }};\n        Ok((accepted, domain.state().to_json()))\n    }}",
+            calls.join("\n")
+        )
+    };
     out.push_str(&format!(
         "/// Drives an implementation for idealis-check's conformance check.\n\
          pub struct Driver<I>(pub Option<I>);\n\
-         impl<I: {0}> idealis_check::conform::Driver for Driver<I> {{\n    fn reset(&mut self, config: &Value) -> Result<Value, String> {{\n        let domain = I::new(&Config::from_json(config)?);\n        let state = domain.state().to_json();\n        self.0 = Some(domain);\n        Ok(state)\n    }}\n    fn apply(&mut self, command: &Value) -> Result<(bool, Value), String> {{\n        let domain = self.0.as_mut().ok_or(\"apply before reset\")?;\n        let accepted = match Command::from_json(command)? {{\n{1}\n        }};\n        Ok((accepted, domain.state().to_json()))\n    }}\n}}\n\n\
+         impl<I: {0}> idealis_check::conform::Driver for Driver<I> {{\n    fn reset(&mut self, config: &Value) -> Result<Value, String> {{\n        let domain = I::new(&Config::from_json(config)?);\n        let state = domain.state().to_json();\n        self.0 = Some(domain);\n        Ok(state)\n    }}\n{apply}\n}}\n\n\
          ",
         rust_ident(&model.name),
-        calls.join("\n"),
     ));
     let trait_name = rust_ident(&model.name);
     let parse =
@@ -1507,6 +1571,27 @@ fn typescript_module(model: &Model, runtime: bool) -> String {
             variants.join("\n")
         ));
     }
+    let results: Vec<(&str, &idealis_syntax::ActionResult)> = model
+        .actions
+        .iter()
+        .filter_map(|action| Some((action.name.as_str(), action.result.as_ref()?)))
+        .collect();
+    if !results.is_empty() {
+        let variants: Vec<String> = results
+            .iter()
+            .map(|(action, result)| {
+                format!(
+                    "  /** {} */\n  | {{ readonly kind: \"{action}\"; readonly result: {} }}",
+                    result.name,
+                    ts_result(&result.shape)
+                )
+            })
+            .collect();
+        out.push_str(&format!(
+            "/** What an accepted command returns, for the behaviors that have a result. */\nexport type Returned =\n{};\n",
+            variants.join("\n")
+        ));
+    }
     if !runtime {
         return out;
     }
@@ -1533,17 +1618,72 @@ fn typescript_module(model: &Model, runtime: bool) -> String {
         "export function commandFromJson(v: unknown): Command {{\n  const o = v as Record<string, unknown>;\n  switch (o.kind) {{\n{}\n    default:\n      throw new Error(`no action ${{String(o.kind)}}`);\n  }}\n}}\n",
         cases.join("\n")
     ));
-    out.push_str(
+    let (note, answer) = if results.is_empty() {
+        (
+            "Applies the command when its guards hold, and says whether it did.",
+            "boolean",
+        )
+    } else {
+        converters.push_str(&typescript_results(&results));
+        (
+            "Applies the command when its guards hold: false when they do not, else true or what the behavior returns.",
+            "boolean | Returned",
+        )
+    };
+    out.push_str(&format!(
         "/** An implementation of the model: it keeps the state and applies commands. */\n\
-         export interface Domain {\n  readonly state: State;\n  /** Applies the command when its guards hold, and says whether it did. */\n  apply(command: Command): boolean;\n}\n\
+         export interface Domain {{\n  readonly state: State;\n  /** {note} */\n  apply(command: Command): {answer};\n}}\n\
          export type Create = (config: Config) => Domain;\n\n",
-    );
+    ));
     out.push_str(&converters);
-    out.push_str(
-        "\n/** Serves idealis-check's JSON Lines driver protocol on stdin and stdout. */\n\
-         export function serve(create: Create): void {\n  let domain: Domain | undefined;\n  const lines = createInterface({ input: process.stdin });\n  lines.on(\"line\", (line) => {\n    let reply: unknown;\n    try {\n      const message = JSON.parse(line) as { op: string; config?: unknown; command?: unknown };\n      if (message.op === \"reset\") {\n        domain = create(configFromJson(message.config));\n        reply = { state: stateToJson(domain.state) };\n      } else if (message.op === \"apply\" && domain !== undefined) {\n        const accepted = domain.apply(commandFromJson(message.command));\n        reply = { accepted, state: stateToJson(domain.state) };\n      } else {\n        reply = { error: `unexpected message: ${line}` };\n      }\n    } catch (error) {\n      reply = { error: String(error) };\n    }\n    process.stdout.write(`${JSON.stringify(reply)}\\n`);\n  });\n}\n",
-    );
+    let serve = "\n/** Serves idealis-check's JSON Lines driver protocol on stdin and stdout. */\n\
+         export function serve(create: Create): void {\n  let domain: Domain | undefined;\n  const lines = createInterface({ input: process.stdin });\n  lines.on(\"line\", (line) => {\n    let reply: unknown;\n    try {\n      const message = JSON.parse(line) as { op: string; config?: unknown; command?: unknown };\n      if (message.op === \"reset\") {\n        domain = create(configFromJson(message.config));\n        reply = { state: stateToJson(domain.state) };\n      } else if (message.op === \"apply\" && domain !== undefined) {\n        const accepted = domain.apply(commandFromJson(message.command));\n        reply = { accepted, state: stateToJson(domain.state) };\n      } else {\n        reply = { error: `unexpected message: ${line}` };\n      }\n    } catch (error) {\n      reply = { error: String(error) };\n    }\n    process.stdout.write(`${JSON.stringify(reply)}\\n`);\n  });\n}\n";
+    if results.is_empty() {
+        out.push_str(serve);
+    } else {
+        // The reply carries the result beside the acceptance (#395).
+        let plain = "        const accepted = domain.apply(commandFromJson(message.command));\n        reply = { accepted, state: stateToJson(domain.state) };\n";
+        let answered = "        const command = commandFromJson(message.command);\n        const answer = domain.apply(command);\n        const result = answer === false ? {} : resultToJson(command, answer);\n        reply = { accepted: answer !== false, ...result, state: stateToJson(domain.state) };\n";
+        debug_assert!(serve.contains(plain));
+        out.push_str(&serve.replace(plain, answered));
+    }
     out
+}
+
+/// The TypeScript type of a result: `undefined` for no value of `lone T`.
+fn ts_result(shape: &Shape) -> String {
+    let (sort, mult) = target(shape);
+    match mult {
+        Mult::Set | Mult::Some => format!("ReadonlySet<{}>", ts_type(sort)),
+        Mult::Lone => format!("{} | undefined", ts_type(sort)),
+        Mult::One => ts_type(sort),
+    }
+}
+
+/// `resultToJson`, which checks that an accepted command with a result
+/// returned its own (#395).
+fn typescript_results(results: &[(&str, &idealis_syntax::ActionResult)]) -> String {
+    let cases: Vec<String> = results
+        .iter()
+        .map(|(action, result)| {
+            let (sort, mult) = target(&result.shape);
+            let value = match mult {
+                Mult::Set | Mult::Some => format!("[...answer.result].map(to_{sort})"),
+                Mult::Lone => {
+                    format!("answer.result === undefined ? null : to_{sort}(answer.result)")
+                }
+                Mult::One => format!("to_{sort}(answer.result)"),
+            };
+            format!(
+                "    case \"{action}\":\n      if (answer === true || answer.kind !== \"{action}\") throw new Error(\"{action} returns {}: answer {{ kind: \\\"{action}\\\", result }}\");\n      return {{ result: {value} }};",
+                result.name
+            )
+        })
+        .collect();
+    format!(
+        "function resultToJson(command: Command, answer: true | Returned): {{ readonly result?: unknown }} {{\n  switch (command.kind) {{\n{}\n    default:\n      return {{}};\n  }}\n}}\n",
+        cases.join("\n")
+    )
 }
 
 fn capital(name: &str) -> String {
@@ -1875,12 +2015,20 @@ fn go_text(model: &Model, package: &str) -> String {
         if !record.refinements.is_empty() {
             out.push_str(&format!("// Decode{name} checks the value at the input boundary.\nfunc Decode{name}(raw json.RawMessage) ({name}, error) {{ return decode{name}(raw) }}\n\n"));
         }
+        // gofmt keeps a function on one line up to 100 characters of header
+        // and body.
+        let header = format!("func encode{name}(x {name}) any");
+        let body = format!("return map[string]any{{{}}}", encoded.join(", "));
+        let encoder = if header.chars().count() + body.chars().count() <= 100 {
+            format!("{header} {{ {body} }}")
+        } else {
+            format!("{header} {{\n\t{body}\n}}")
+        };
         out.push_str(&format!(
             "// {name} is a record, equal when its fields are.\ntype {name} struct {{\n{}\n}}\n\n\
-             func encode{name}(x {name}) any {{ return map[string]any{{{}}} }}\n\n\
+             {encoder}\n\n\
              func decode{name}(raw json.RawMessage) ({name}, error) {{\n\tvar x {name}\n\tfields, err := object(raw, {})\n\tif err != nil {{\n\t\treturn x, fmt.Errorf(\"{name}: %w\", err)\n\t}}\n{}\n{validate}\treturn x, nil\n}}\n\n",
             fields.join("\n"),
-            encoded.join(", "),
             names.join(", "),
             decoded.join("\n")
         ));
@@ -2000,6 +2148,7 @@ fn go_text(model: &Model, package: &str) -> String {
     let mut cases = Vec::new();
     let mut methods = Vec::new();
     let mut applies = Vec::new();
+    let mut answers = Vec::new();
     for action in &model.actions {
         let type_name = format!("Command{}", capital(&action.name));
         let fields: Vec<String> = action
@@ -2046,22 +2195,51 @@ fn go_text(model: &Model, package: &str) -> String {
             .iter()
             .map(|note| format!("\n\t// {note}"))
             .collect();
-        methods.push(format!(
-            "\t// {} applies the action when its guards hold, and says whether it did.{notes}\n\t{}({}) bool",
-            capital(&action.name),
-            capital(&action.name),
-            params.join(", ")
-        ));
+        methods.push(match &action.result {
+            None => format!(
+                "\t// {} applies the action when its guards hold, and says whether it did.{notes}\n\t{}({}) bool",
+                capital(&action.name),
+                capital(&action.name),
+                params.join(", ")
+            ),
+            Some(result) => format!(
+                "\t// {} applies the action when its guards hold, and returns {} and whether it did.{notes}\n\t{}({}) ({}, bool)",
+                capital(&action.name),
+                result.name,
+                capital(&action.name),
+                params.join(", "),
+                go_relation(&result.shape)
+            ),
+        });
         let args: Vec<String> = action
             .params
             .iter()
             .map(|(param, _)| format!("c.{}", capital(param)))
             .collect();
-        applies.push(format!(
-            "\tcase {type_name}:\n\t\treturn domain.{}({})",
-            capital(&action.name),
-            args.join(", ")
-        ));
+        let call = format!("domain.{}({})", capital(&action.name), args.join(", "));
+        applies.push(match returned(action) {
+            None => format!("\tcase {type_name}:\n\t\treturn {call}"),
+            Some(_) => {
+                format!("\tcase {type_name}:\n\t\t_, accepted := {call}\n\t\treturn accepted")
+            }
+        });
+        answers.push(match returned(action) {
+            None => format!("\tcase {type_name}:\n\t\tanswer[\"accepted\"] = {call}"),
+            Some((sort, mult)) => {
+                let result = match mult {
+                    Mult::Set | Mult::Some => format!(
+                        "items := []any{{}}\n\t\t\tfor e := range v {{\n\t\t\t\titems = append(items, encode{sort}(e))\n\t\t\t}}\n\t\t\tanswer[\"result\"] = items"
+                    ),
+                    Mult::Lone => format!(
+                        "answer[\"result\"] = nil\n\t\t\tif v != nil {{\n\t\t\t\tanswer[\"result\"] = encode{sort}(*v)\n\t\t\t}}"
+                    ),
+                    Mult::One => format!("answer[\"result\"] = encode{sort}(v)"),
+                };
+                format!(
+                    "\tcase {type_name}:\n\t\tif v, ok := {call}; ok {{\n\t\t\tanswer[\"accepted\"] = true\n\t\t\t{result}\n\t\t}}"
+                )
+            }
+        });
     }
     out.push_str(&format!(
         "// DecodeCommand reads `{{\"kind\": action, param: value}}`.\n\
@@ -2074,11 +2252,27 @@ fn go_text(model: &Model, package: &str) -> String {
     } else {
         "c := command.(type)"
     };
+    let (answer, reply) = if has_results(model) {
+        (
+            format!(
+                "// Answer runs a command on an implementation and gives its reply without the state:\n// whether it was accepted, and what an accepted action returns.\n\
+                 func Answer(domain {model_name}, command Command) map[string]any {{\n\tanswer := map[string]any{{\"accepted\": false}}\n\tswitch {dispatch} {{\n{}\n\tdefault:\n\t\tpanic(\"unknown command\")\n\t}}\n\treturn answer\n}}\n\n",
+                answers.join("\n")
+            ),
+            "\t\t\t\tanswer := Answer(domain, command)\n\t\t\t\tanswer[\"state\"] = domain.State().Encode()\n\t\t\t\treply = answer",
+        )
+    } else {
+        (
+            String::new(),
+            "\t\t\t\taccepted := Apply(domain, command)\n\t\t\t\treply = map[string]any{\"accepted\": accepted, \"state\": domain.State().Encode()}",
+        )
+    };
     out.push_str(&format!(
         "// {model_name} is the model: an implementation keeps the state and applies the actions.\n\
          type {model_name} interface {{\n\tState() State\n{}\n}}\n\n\
          // Apply runs a command on an implementation.\n\
          func Apply(domain {model_name}, command Command) bool {{\n\tswitch {dispatch} {{\n{}\n\t}}\n\tpanic(\"unknown command\")\n}}\n\n\
+         {answer}\
          // Serve speaks idealis-check's JSON Lines driver protocol.\n\
          func Serve(create func(Config) {model_name}, in io.Reader, out io.Writer) error {{\n\
          \tscanner := bufio.NewScanner(in)\n\tscanner.Buffer(make([]byte, 1<<20), 1<<26)\n\tencoder := json.NewEncoder(out)\n\tvar domain {model_name}\n\
@@ -2087,7 +2281,7 @@ fn go_text(model: &Model, package: &str) -> String {
          \t\tif err := json.Unmarshal(scanner.Bytes(), &message); err != nil {{\n\t\t\treply = map[string]any{{\"error\": err.Error()}}\n\t\t}} else if message.Op == \"reset\" {{\n\
          \t\t\tif config, err := DecodeConfig(message.Config); err != nil {{\n\t\t\t\treply = map[string]any{{\"error\": err.Error()}}\n\t\t\t}} else {{\n\t\t\t\tdomain = create(config)\n\t\t\t\treply = map[string]any{{\"state\": domain.State().Encode()}}\n\t\t\t}}\n\
          \t\t}} else if message.Op == \"apply\" && domain != nil {{\n\
-         \t\t\tif command, err := DecodeCommand(message.Command); err != nil {{\n\t\t\t\treply = map[string]any{{\"error\": err.Error()}}\n\t\t\t}} else {{\n\t\t\t\taccepted := Apply(domain, command)\n\t\t\t\treply = map[string]any{{\"accepted\": accepted, \"state\": domain.State().Encode()}}\n\t\t\t}}\n\
+         \t\t\tif command, err := DecodeCommand(message.Command); err != nil {{\n\t\t\t\treply = map[string]any{{\"error\": err.Error()}}\n\t\t\t}} else {{\n{reply}\n\t\t\t}}\n\
          \t\t}} else {{\n\t\t\treply = map[string]any{{\"error\": \"unexpected message\"}}\n\t\t}}\n\
          \t\tif err := encoder.Encode(reply); err != nil {{\n\t\t\treturn err\n\t\t}}\n\t}}\n\treturn scanner.Err()\n}}\n",
         methods.join("\n"),
@@ -2497,6 +2691,15 @@ pub fn moonbit(model: &Model) -> String {
                 .iter()
                 .map(|note| format!("\n  /// {note}"))
                 .collect();
+            if let Some(result) = &action.result {
+                return format!(
+                    "  /// Applies `{0}` when its guards hold and returns `{1}`, or `None`.{notes}\n  fn {0}({2}) -> Option[{3}]",
+                    action.name,
+                    result.name,
+                    params.join(", "),
+                    mbt_relation(&result.shape)
+                );
+            }
             format!(
                 "  /// Applies `{0}` when its guards hold, and says whether it did.{notes}\n  fn {0}({1}) -> Bool",
                 action.name,
@@ -2508,27 +2711,36 @@ pub fn moonbit(model: &Model) -> String {
         "/// The model {model_name}: an implementation keeps the state and applies the actions.\npub(open) trait {model_name} {{\n  fn state(Self) -> State\n{}\n}}",
         methods.join("\n")
     )));
-    let applies: Vec<String> = model
+    // Each command's pattern and its call.
+    let calls: Vec<(&Action, String, String)> = model
         .actions
         .iter()
         .map(|action| {
             let params: Vec<&str> = action.params.iter().map(|(p, _)| p.as_str()).collect();
-            if params.is_empty() {
-                format!(
-                    "    {} => {model_name}::{}(domain)",
+            let (pattern, call) = if params.is_empty() {
+                (
                     capital(&action.name),
-                    action.name
+                    format!("{model_name}::{}(domain)", action.name),
                 )
             } else {
                 let pattern: Vec<String> = params.iter().map(|p| format!("{p}~")).collect();
-                format!(
-                    "    {}({}) => {model_name}::{}(domain, {})",
-                    capital(&action.name),
-                    pattern.join(", "),
-                    action.name,
-                    params.join(", ")
+                (
+                    format!("{}({})", capital(&action.name), pattern.join(", ")),
+                    format!(
+                        "{model_name}::{}(domain, {})",
+                        action.name,
+                        params.join(", ")
+                    ),
                 )
-            }
+            };
+            (action, pattern, call)
+        })
+        .collect();
+    let applies: Vec<String> = calls
+        .iter()
+        .map(|(action, pattern, call)| match returned(action) {
+            None => format!("    {pattern} => {call}"),
+            Some(_) => format!("    {pattern} => {call} is Some(_)"),
         })
         .collect();
     let apply_param = if applies.is_empty() {
@@ -2540,6 +2752,45 @@ pub fn moonbit(model: &Model) -> String {
         "/// Runs a command on an implementation.\npub fn[{apply_param}] apply(domain : D, command : Command) -> Bool {{\n  match command {{\n{}\n  }}\n}}",
         applies.join("\n")
     )));
+    let results = has_results(model);
+    if results {
+        let answers: Vec<String> = calls
+            .iter()
+            .map(|(action, pattern, call)| {
+                let Some((sort, mult)) = returned(action) else {
+                    return format!("    {pattern} => reply[\"accepted\"] = Json::boolean({call})");
+                };
+                let c = mbt_codec(sort);
+                let result = match mult {
+                    Mult::Set | Mult::Some => {
+                        format!("Json::array([for e in result => encode_{c}(e)])")
+                    }
+                    Mult::Lone => format!(
+                        "match result {{\n            Some(e) => encode_{c}(e)\n            None => Json::null()\n          }}"
+                    ),
+                    Mult::One => format!("encode_{c}(result)"),
+                };
+                format!(
+                    "    {pattern} =>\n      match {call} {{\n        Some(result) => {{\n          reply[\"accepted\"] = Json::boolean(true)\n          reply[\"result\"] = {result}\n        }}\n        None => reply[\"accepted\"] = Json::boolean(false)\n      }}"
+                )
+            })
+            .collect();
+        out.push_str(&block(format!(
+            "/// Runs a command on an implementation and writes its reply without the\n/// state: whether it was accepted, and what an accepted action returns.\nfn[D : {model_name}] answer(\n  domain : D,\n  command : Command,\n  reply : Map[String, Json],\n) -> Unit {{\n  match command {{\n{}\n  }}\n}}",
+            answers.join("\n")
+        )));
+    }
+    let (shown, run) = if results {
+        (
+            "with `{\"accepted\":..,\"state\":..}`,\n/// and `\"result\":..` where the action returns one",
+            "answer(domain, decode_command(command), reply)",
+        )
+    } else {
+        (
+            "with `{\"accepted\":..,\"state\":..}`",
+            "reply[\"accepted\"] = Json::boolean(apply(domain, decode_command(command)))",
+        )
+    };
     out.push_str(&block(
         "/// One driver of idealis-check's JSON Lines protocol.\npub struct Server[D] {\n  create : (Config) -> D\n  mut domain : D?\n}".into(),
     ));
@@ -2547,8 +2798,8 @@ pub fn moonbit(model: &Model) -> String {
         "/// A server that builds an implementation from each configuration.\npub fn[D] Server::Server(create : (Config) -> D) -> Server[D] {\n  { create, domain: None }\n}".into(),
     ));
     out.push_str(&format!(
-        "///|\n/// Answers one line: `{{\"op\":\"reset\",\"config\":..}}` with `{{\"state\":..}}`, and\n/// `{{\"op\":\"apply\",\"command\":..}}` with `{{\"accepted\":..,\"state\":..}}`.\n\
-         pub fn[D : {model_name}] Server::handle(self : Server[D], line : String) -> String {{\n  let reply : Map[String, Json] = Map([])\n  try {{\n    let message = @json.parse(line)\n    guard message is Object(o) && o.get(\"op\") is Some(String(op)) else {{\n      raise DecodeError(\"no op\")\n    }}\n    match (op, self.domain) {{\n      (\"reset\", _) => {{\n        guard o.get(\"config\") is Some(config) else {{ raise DecodeError(\"no config\") }}\n        let domain = (self.create)(decode_config(config))\n        self.domain = Some(domain)\n        reply[\"state\"] = encode_state({model_name}::state(domain))\n      }}\n      (\"apply\", Some(domain)) => {{\n        guard o.get(\"command\") is Some(command) else {{\n          raise DecodeError(\"no command\")\n        }}\n        reply[\"accepted\"] = Json::boolean(apply(domain, decode_command(command)))\n        reply[\"state\"] = encode_state({model_name}::state(domain))\n      }}\n      _ => raise DecodeError(\"unexpected message: \\{{line}}\")\n    }}\n  }} catch {{\n    e => reply[\"error\"] = Json::string(e.to_string())\n  }}\n  Json::object(reply).stringify()\n}}\n"
+        "///|\n/// Answers one line: `{{\"op\":\"reset\",\"config\":..}}` with `{{\"state\":..}}`, and\n/// `{{\"op\":\"apply\",\"command\":..}}` {shown}.\n\
+         pub fn[D : {model_name}] Server::handle(self : Server[D], line : String) -> String {{\n  let reply : Map[String, Json] = Map([])\n  try {{\n    let message = @json.parse(line)\n    guard message is Object(o) && o.get(\"op\") is Some(String(op)) else {{\n      raise DecodeError(\"no op\")\n    }}\n    match (op, self.domain) {{\n      (\"reset\", _) => {{\n        guard o.get(\"config\") is Some(config) else {{ raise DecodeError(\"no config\") }}\n        let domain = (self.create)(decode_config(config))\n        self.domain = Some(domain)\n        reply[\"state\"] = encode_state({model_name}::state(domain))\n      }}\n      (\"apply\", Some(domain)) => {{\n        guard o.get(\"command\") is Some(command) else {{\n          raise DecodeError(\"no command\")\n        }}\n        {run}\n        reply[\"state\"] = encode_state({model_name}::state(domain))\n      }}\n      _ => raise DecodeError(\"unexpected message: \\{{line}}\")\n    }}\n  }} catch {{\n    e => reply[\"error\"] = Json::string(e.to_string())\n  }}\n  Json::object(reply).stringify()\n}}\n"
     ));
     out
 }

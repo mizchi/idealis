@@ -286,6 +286,24 @@ pub struct ActionIr {
     pub guards: Vec<F>,
     #[serde(default)]
     pub assignments: Vec<Assignment>,
+    /// The value a step gives its caller (#395). It is no part of the
+    /// state, so a reader that answers properties may ignore it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub result: Option<ResultIr>,
+}
+
+/// `-> name: T` with `return value` (#395); `mult` is `one`, `lone` or
+/// `set`, and `value` is read in the state before the step.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ResultIr {
+    pub name: String,
+    /// As for a parameter.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub written: Option<String>,
+    pub sort: String,
+    pub mult: MultIr,
+    pub value: E,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -1353,6 +1371,22 @@ pub fn to_ir(model: &Model) -> Result<Ir, String> {
                             })
                         })
                         .collect::<Result<_, String>>()?,
+                    result: a
+                        .result
+                        .as_ref()
+                        .map(|result| {
+                            let Shape::Unary { sig, mult: m } = &result.shape else {
+                                return Err(format!("{}: a result is no relation", a.name));
+                            };
+                            Ok(ResultIr {
+                                name: result.name.clone(),
+                                written: written(model, &a.name, &result.name),
+                                sort: sig.clone(),
+                                mult: mult(*m),
+                                value: expr(&result.value)?,
+                            })
+                        })
+                        .transpose()?,
                 })
             })
             .collect::<Result<_, String>>()?,
@@ -1506,6 +1540,8 @@ fn written_parameters(ir: &Ir) -> Vec<(&str, Vec<WrittenParameter<'_>>)> {
     let actions = ir.actions.iter().map(|action| {
         let params = action.params.iter();
         let params = params.map(|p| (p.name.as_str(), p.written.as_deref()));
+        let result = action.result.iter();
+        let params = params.chain(result.map(|r| (r.name.as_str(), r.written.as_deref())));
         (action.name.as_str(), params.collect())
     });
     let temporal = ir.temporal.iter().map(|check| {
@@ -1674,6 +1710,14 @@ fn from_ir_checked(ir: &Ir) -> Result<idealis_model::CheckedModel, String> {
                     .iter()
                     .map(|x| (x.var.clone(), expr_back(&x.value)))
                     .collect(),
+                result: a.result.as_ref().map(|result| idealis_model::ActionResult {
+                    name: result.name.clone(),
+                    shape: Shape::Unary {
+                        sig: result.sort.clone(),
+                        mult: mult_back(result.mult),
+                    },
+                    value: expr_back(&result.value),
+                }),
             })
             .collect(),
         checks: ir
