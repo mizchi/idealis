@@ -1145,7 +1145,11 @@ Each invariant gets one answer:
   whose ends a fact or config fixes, in order (#386); the accumulator is
   carried as terms of the ones before while it has at most 16 values, and
   named past that. A product with a factor that a fact or config fixes
-  is linear. `/` and `%` by a divisor that a fact or config fixes are an
+  is linear. A product of two other terms, such as `size * size` without
+  `--config`, is an auxiliary integer equal to `k * b` where the first
+  factor is `k`, for each `k` from -16 to 16, and beyond that only of the
+  sign the factors' signs give; the true product is among its values, and
+  a CTI with integers within 16 has it exactly. `/` and `%` by a divisor that a fact or config fixes are an
   auxiliary quotient bounded by it (#384); by a const that only the configs
   fix, without `--config`, the divisor is any positive integer, as every
   config must make it, and the quotient and remainder are integers bound

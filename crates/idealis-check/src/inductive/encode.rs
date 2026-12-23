@@ -28,6 +28,10 @@ const RANGE_ELEMENTS: i64 = 4096;
 /// is not counted against the work budget, and 80 nodes took minutes
 /// before the solver started (plan 0177).
 const RANKED_CLOSURE_TERMS: usize = 100_000;
+
+/// The factors a product of two terms is split on: the CTI search first
+/// bounds integers by 16.
+const PRODUCT_FACTORS: i64 = 16;
 type R<T> = Result<T, Unsupported>;
 /// The rows of a set with picked elements that `#` compares pairwise.
 const PICKED_ROWS: usize = 64;
@@ -1240,6 +1244,35 @@ impl<'m> Encoder<'m> {
         (quotient, rest)
     }
 
+    /// The product of two integer terms, neither a literal: an auxiliary
+    /// integer equal to `k * b` where `a` is `k`, for each `k` within
+    /// `PRODUCT_FACTORS`, and beyond of the sign the factors' signs give. The true product is among its
+    /// values, and a CTI with integers within the bound has it exactly.
+    fn product(&mut self, a: &str, b: &str) -> String {
+        let key = format!("{a} * {b}");
+        if let Some((_, product)) = self.named.get(&key) {
+            return product.clone();
+        }
+        let product = self.decls.int(format!("aux.{}", self.named.len()), false);
+        self.named.insert(key, ("true".into(), product.clone()));
+        for factor in -PRODUCT_FACTORS..=PRODUCT_FACTORS {
+            let k = int_literal(factor);
+            self.decls.facts.push(implies(
+                format!("(= {a} {k})"),
+                format!("(= {product} (* {k} {b}))"),
+            ));
+        }
+        let at_least = |term: &str| format!("(>= {term} 0)");
+        let at_most = |term: &str| format!("(<= {term} 0)");
+        self.decls.facts.extend([
+            implies(and([at_least(a), at_least(b)]), at_least(&product)),
+            implies(and([at_most(a), at_most(b)]), at_least(&product)),
+            implies(and([at_least(a), at_most(b)]), at_most(&product)),
+            implies(and([at_most(a), at_least(b)]), at_most(&product)),
+        ]);
+        product
+    }
+
     /// A Bool variable equal to `term`, so a term used again in a
     /// closure or a count is not copied into every later one.
     /// A Bool variable equal to `term`, so that a solution gives its value.
@@ -1723,7 +1756,15 @@ impl<'m> Encoder<'m> {
                 let value = match op {
                     Arith::Add => format!("(+ {va} {vb})"),
                     Arith::Sub => format!("(- {va} {vb})"),
-                    Arith::Mul => format!("(* {} {})", fixed(a, va), fixed(b, vb)),
+                    Arith::Mul => {
+                        let (va, vb) = (fixed(a, va), fixed(b, vb));
+                        let literal = |term: &str| constant(&Elem::Int(term.to_owned())).is_some();
+                        if literal(&va) || literal(&vb) {
+                            format!("(* {va} {vb})")
+                        } else {
+                            self.product(&va, &vb)
+                        }
+                    }
                     Arith::Div | Arith::Mod => unreachable!("matched above"),
                 };
                 Set(vec![(and([pa, pb]), vec![Elem::Int(value)])])

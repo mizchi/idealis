@@ -1228,3 +1228,31 @@ fn a_relation_of_more_rows_than_pairs_allow_is_strengthened_with_single_membersh
         shown.lemmas
     );
 }
+
+fn squares(invariant: &str) -> idealis_model::Model {
+    idealis_model::parse(&format!(
+        "model Squares {{
+  const side: one Nat
+  var x: one Int
+  init {{ x = 0 }}
+  behavior up() {{ update {{ x = x + 1 }} }}
+  behavior down() {{ update {{ x = x - 1 }} }}
+  invariant {invariant}
+  config small {{ side = 2 }}
+  scope Int = -4..4
+}}"
+    ))
+    .unwrap()
+}
+
+#[test]
+fn a_product_of_two_terms_keeps_the_sign_of_its_factors() {
+    let report = inductive(&squares("Square { x * x >= 0 }"), WORK);
+    assert_eq!(answer(&report, "Square"), Answer::Inductive, "{report:?}");
+}
+
+#[test]
+fn a_product_of_two_terms_is_exact_for_small_factors() {
+    let report = inductive(&squares("Area { x * side < 9 }"), WORK);
+    assert_eq!(answer(&report, "Area"), Answer::NotInductive, "{report:?}");
+}
