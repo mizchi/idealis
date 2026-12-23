@@ -386,3 +386,26 @@ fn an_observation_predicate_reads_the_result() {
             .contains("result of buy")
     );
 }
+
+/// `none`, and a conditional whose branches hold at most one value each, is
+/// a `lone` result.
+#[test]
+fn a_lone_result_may_be_none() {
+    for value in [
+        "none",
+        "if { gold > 0 } then held else none",
+        "if { gold > 0 } then Bow else none",
+        "match i { Bow => held  Sword => none }",
+    ] {
+        let source = format!("behavior b(i: Item) -> r: lone Item {{ return {value} }}");
+        assert!(model(&source).actions[0].result.is_some(), "{value}");
+    }
+    rejects(
+        "behavior b() -> r: lone Item { return if { gold > 0 } then owned else none }",
+        "b: r needs at most one value of Item; declare r: set Item to return a set",
+    );
+    rejects(
+        "behavior b() -> r: Item { return if { gold > 0 } then Bow else none }",
+        "b: r needs one value of Item; declare r: lone Item to return none too",
+    );
+}

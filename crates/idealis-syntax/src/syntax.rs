@@ -6248,6 +6248,7 @@ impl Checker<'_> {
     /// one. A relation built in several steps asks once at each.
     fn values(&self, set: &Expr, bound: &Bound) -> (bool, bool) {
         match set {
+            Expr::None => (false, true),
             Expr::If(condition, yes, no) if !self.singletons.contains(set) => {
                 let mut branch = self.clone();
                 branch.assume(condition, bound);
@@ -6628,7 +6629,7 @@ impl Checker<'_> {
             )));
         }
         let one = self.singular(&result.value, bound);
-        let lone = one || self.at_most_one(&result.value, bound);
+        let lone = one || self.values(&result.value, bound).1;
         match mult {
             Mult::One if !one => Err(Error::kind(format!(
                 "{behavior}: {name} needs one value of {sig}; declare {name}: {} {sig} to return {}",
