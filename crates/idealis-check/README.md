@@ -1081,7 +1081,16 @@ Each invariant gets one answer:
   integers, sets of records with integer fields, and types with more
   than 4096 values per slot are not encoded. Records and data are tuples
   of their fields, and their refinements hold in every state; a variant
-  value is its tag and payload, and a sequence its elements up to `max`.
+  value is its tag and payload, and a sequence its elements up to `max`;
+  a sequence with more than 4096 values has one value per length, each
+  element an index into the values of its element sort, and `#` of its
+  elements compares them pairwise. A `closure` whose ranked encoding
+  would have more than 100,000 terms is a relation of its own that holds
+  the edges and only pairs from a node with an edge out to a node with an
+  edge in: a condition is then satisfiable for every relation between
+  those bounds, the closure among them, so an unsatisfiable one is still a
+  proof. Such an invariant is not assumed for the others, and a step that
+  assigns no rel an invariant reads is checked only for its faults.
   A quantifier over `Int` or `Nat` without a range runs over the values of
   `scope Int`, as in the reference evaluator (plan 0177). Counts of atoms, `closure`, `reachableFrom`
   and `withoutKeys` are (plan 0176), as are memberships in ranges

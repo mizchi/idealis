@@ -55,6 +55,14 @@ fn element(
     ints: &mut Vec<i64>,
 ) -> Result<Value, String> {
     Ok(match elem {
+        Elem::Pick(index, candidates) => {
+            let at = value(solution, index).ok_or_else(|| format!("no value of {index}"))?;
+            let chosen = usize::try_from(at)
+                .ok()
+                .and_then(|at| candidates.get(at))
+                .ok_or_else(|| format!("{index} = {at} picks no candidate"))?;
+            return element(model, solution, sort, chosen, ints);
+        }
         Elem::Atom(atom) => atom_json(model, sort, atom),
         Elem::Int(term) => {
             let v = value(solution, term).ok_or_else(|| format!("no value of {term}"))?;

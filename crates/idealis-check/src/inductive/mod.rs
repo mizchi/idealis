@@ -128,8 +128,13 @@ fn conditions(model: &idealis_model::Model) -> Result<Conditions, String> {
     let mut outside = Vec::new();
     let mut before = Vec::new();
     let mut after = Vec::new();
+    let mut local = Vec::new();
+    let mut optional: std::collections::HashSet<String> = std::collections::HashSet::new();
     for (name, formula, assumed) in encode::invariants(model) {
+        let facts = encoder.decls.facts.len();
+        let declared = (encoder.decls.bools.len(), encoder.decls.ints.len());
         // Kept and evaluated without a fault, before and after.
+        let bounded = encoder.bounded;
         let encoded = encoder.holds(formula, &pre).and_then(|holds| {
             let pre = and([not(encoder.faults()), holds]);
             let holds = encoder.holds(formula, &post)?;
@@ -138,6 +143,22 @@ fn conditions(model: &idealis_model::Model) -> Result<Conditions, String> {
         encoder.faults();
         match encoded {
             Ok((pre, post)) => {
+                // A bounded closure holds for relations that are not the
+                // closure: assumed for the others, it would only make
+                // their conditions larger.
+                let assumed = assumed && encoder.bounded == bounded;
+                // Their facts, too, are left out of the others' conditions;
+                // a condition with fewer facts only has more solutions.
+                local.push(if encoder.bounded == bounded {
+                    String::from("true")
+                } else {
+                    // So are its names: the solver gives each declared name
+                    // a value, which costs as much as the free choices are
+                    // many.
+                    optional.extend(encoder.decls.bools[declared.0..].iter().cloned());
+                    optional.extend(encoder.decls.ints[declared.1..].iter().cloned());
+                    and(encoder.decls.facts.split_off(facts))
+                });
                 invariants.push((name, formula, assumed));
                 before.push(pre);
                 after.push(post);
@@ -160,10 +181,26 @@ fn conditions(model: &idealis_model::Model) -> Result<Conditions, String> {
         .zip(&before)
         .filter(|((_, _, assumed), _)| *assumed)
         .map(|(_, holds)| holds.clone()));
-    let header = header(&encoder.decls.bools, &encoder.decls.ints);
-    let script = |goal: String| format!("{header}(assert {goal})\n(check-sat)\n");
+    let full = header(&encoder.decls.bools, &encoder.decls.ints);
+    let script = |goal: String| {
+        if optional.is_empty() {
+            return format!("{full}(assert {goal})\n(check-sat)\n");
+        }
+        let used: std::collections::HashSet<&str> = goal.split('|').skip(1).step_by(2).collect();
+        let keep = |names: &[String]| -> Vec<String> {
+            names
+                .iter()
+                .filter(|name| !optional.contains(*name) || used.contains(&name[1..name.len() - 1]))
+                .cloned()
+                .collect()
+        };
+        let header = header(&keep(&encoder.decls.bools), &keep(&encoder.decls.ints));
+        format!("{header}(assert {goal})\n(check-sat)\n")
+    };
     let mut out = Vec::new();
-    for (index, (name, _, _)) in invariants.iter().enumerate() {
+    for (index, (name, formula, _)) in invariants.iter().enumerate() {
+        let reads = encode::reads(model, formula);
+        let declared = and([declared.clone(), local[index].clone()]);
         out.push(Vc {
             invariant: (*name).to_owned(),
             step: None,
@@ -183,33 +220,46 @@ fn conditions(model: &idealis_model::Model) -> Result<Conditions, String> {
             ])),
         });
         for step in &steps {
+            // A step that keeps every rel the invariant reads keeps its
+            // value too: only a fault of the step can break it. Encoded, a
+            // closure too large to build is not the same term before and
+            // after, so the solver would have to find it equal.
+            let keeps = reads
+                .as_ref()
+                .is_some_and(|reads| reads.iter().all(|name| step.kept.contains(name)));
+            let breaks = if keeps {
+                "false".to_owned()
+            } else {
+                and([
+                    step.guard.clone(),
+                    step.update.clone(),
+                    post_mult.clone(),
+                    not(after[index].clone()),
+                ])
+            };
+            let goal = and([
+                declared.clone(),
+                or([
+                    facts_fault.clone(),
+                    and([
+                        facts.clone(),
+                        assumed.clone(),
+                        // The invariant itself is the induction
+                        // hypothesis, also when it is not assumed for
+                        // the others.
+                        before[index].clone(),
+                        or([step.fault.clone(), breaks]),
+                    ]),
+                ]),
+            ]);
+            if goal == "false" {
+                continue;
+            }
             out.push(Vc {
                 invariant: (*name).to_owned(),
                 step: Some((step.action.clone(), step.args.clone())),
                 state: rows.clone(),
-                script: script(and([
-                    declared.clone(),
-                    or([
-                        facts_fault.clone(),
-                        and([
-                            facts.clone(),
-                            assumed.clone(),
-                            // The invariant itself is the induction
-                            // hypothesis, also when it is not assumed for
-                            // the others.
-                            before[index].clone(),
-                            or([
-                                step.fault.clone(),
-                                and([
-                                    step.guard.clone(),
-                                    step.update.clone(),
-                                    post_mult.clone(),
-                                    not(after[index].clone()),
-                                ]),
-                            ]),
-                        ]),
-                    ]),
-                ])),
+                script: script(goal),
             });
         }
     }
