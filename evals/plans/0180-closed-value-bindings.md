@@ -65,9 +65,9 @@
 期待値を変えたテストは次の 3 つで、変えたのは `work` だけ。どれも invariant 自体が状態を読まない閉じた定義で、事前の検査と状態ごとに評価していたものが 1 回になった。
 
 - `let_controls_keep_their_work_and_responses` の `lazy-function`（26 → 16）と `selector-fold`（107 → 60）。
-- `tests/work-width` の `WorkBudget`（86,449 → 19,899）。差の 66,550 は 1,331 状態 × 50。
+- `crates/idealis-core/tests/check_tla_workers.rs` の 2 つの応答（86,449 → 19,899、23,163 → 5,063）。差は 1,331 状態 × 50 と 362 状態 × 50。
 - `fixtures/set-operators/cases.json` の v2 の 18 値。`record.js` で記録し直し、`work` の減少以外の差がないことを確かめた。
 
-`evals/experiments/work-width/large.ts` は、`WorkBudget_150_1300` の `work` が 2^32 を超えることを前提に変更前後の 2 つの実行ファイルを比べる過去の実験で、この変更の後の実行ファイルでは前提が成り立たない。`WorkBudgetNext` は状態を読まない式を action に直接書くので影響を受けない。
+`fixtures/work-width/WorkBudget.tla` は、`work` が 2^32 を超える入力で予算の幅を確かめる。invariant が定数だったので、この変更の後は `work` が 45 億から 5,481 万に減り、確かめる対象がなくなる。期待値を下げず、invariant を `i >= 1` から `a + i >= 1` に変えて状態を読ませた。状態数・生成数・深さは同じで、`work` は変更前の実行ファイルで 4,530,649,908（以前の入力は 4,530,651,209）。新しい期待値はすべて変更前の実行ファイルで求め、変更後の実装が一致することを、`just work-width-release` の 4 件のテストで確かめた。`--release` の `idealis-core` のビルドは出力名の衝突で失敗することがあり（この変更の前の main でも起きる）、3 件は最適化した dev profile で実行した。以前の値は [0129](0129-work-width.md) に残る。
 
 [0179](0179-parallel-invariants.md) の fixture の比較（30,024 要求と 36,231 要求）は 80 秒で打ち切る比べ方で、リポジトリのモデルの全件ではなかった。この計画の比較は全件を終えており、基準には 0179 の変更が入っている。

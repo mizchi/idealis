@@ -202,7 +202,7 @@ fn small_inputs_match_the_fixed_tlc_counts() {
     assert_eq!(
         send(&mut engine, &request(&plain, "check-tla"), BASELINE),
         json!({"kind":"safety","result":{"status":"complete","reason":null,"states":1331,
-            "generated":3631,"depth":30,"work":86449,"violation":null}})
+            "generated":3631,"depth":30,"work":86398,"violation":null}})
     );
     let next = small_next(&mut engine);
     assert_eq!(
@@ -357,7 +357,7 @@ fn work_width_sequential_check_completes_with_the_fixed_tlc_counts() {
     assert_eq!(
         response,
         json!({"kind":"safety","result":{"status":"complete","reason":null,"states":3442951,
-            "generated":10260451,"depth":450,"work":4530651209u64,"violation":null}})
+            "generated":10260451,"depth":450,"work":4530649908u64,"violation":null}})
     );
 }
 
@@ -382,7 +382,7 @@ fn work_width_the_old_ceiling_still_stops_at_its_budget() {
     let response = large_check(&mut engine, "4294967295", None);
     assert_eq!(
         response,
-        json!({"kind":"safety","result":{"status":"bounded","reason":"work","states":3263873,
-            "generated":9723148,"depth":349,"work":4294967295u64,"violation":null}})
+        json!({"kind":"safety","result":{"status":"bounded","reason":"work","states":3263874,
+            "generated":9723151,"depth":349,"work":4294967295u64,"violation":null}})
     );
 }

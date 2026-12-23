@@ -210,7 +210,7 @@ for (const host of hosts) {
         first.depth,
         first.work,
       ],
-      ["complete", 1331, 3631, 30, 19899],
+      ["complete", 1331, 3631, 30, 86398],
     );
     for (const [, cell] of cells)
       await assert.rejects(cell(host, refused), isRefusal);
