@@ -141,3 +141,16 @@ python3 evals/experiments/parallel-successors/measure.py BASE NEW
 
 - 再利用の表は worker の間で共有しない。同じ読み取りの枝を、worker ごとに 1 回は評価する。
 - 軽いモデル（4 つのカウンタ）は 4 worker でも 1 worker より遅い。逐次へ切り替える判定は別に扱う。
+
+## レビューで見つけた誤りと追記（2026-12-23）
+
+上の「`work` で打ち切られた要求は、繰り返しても応答が変わらなかった」は、比較した範囲だけで正しかった。invariant の並列評価は余裕のない予算を貸していたので、先に借りた worker が残りを抱えると、合計が予算内でもほかの worker が断られた。そのときは root で評価し直し、所属の判定の最初の費用が 1 回分になるので、`work` と打ち切りの位置が借りた順序で変わった。4 worker・49 種類の予算で 40 回ずつ繰り返すと、6 種類で応答が変わった（変更前の main では 2 種類）。
+
+- invariant の評価も展開と同じ量を貸し、合計が残りを超えたかどうかだけで判断する。修正後は、2・4 worker の 98 種類の予算で応答が変わらない。`invariants_within_the_budget_are_not_repeated_because_another_worker_borrowed_the_rest` は修正前の実装を拒否する。
+- 比較コードは、変更後だけが予算切れになった要求・両方の異常終了・比較した要求が 0 件の実行を合格にしていた。どれも不合格にし、繰り返しを調べる `repeats` を加えた。
+- 直した比較コードと実装で全件を比べ直した。乱数のモデル（seed 51・52・53、各 300 秒）221,793 要求と、1,013 組の 6,078 要求で差は 0。1 worker と `work` が違った完走は 10 件、差は最大 4。
+- 複数 worker の速度と最大 RSS も測り直した。`noinv` の 4 worker は 1,728 ms から 1,160 ms（0.67 倍）。ほかの 5 種類は 2・4 worker で 0.74〜0.96 倍。最大 RSS は 0.92〜1.19 倍で、最大は `noinv` の 4 worker。
+
+```bash
+python3 evals/experiments/parallel-successors/compare.py BASE NEW repeats
+```

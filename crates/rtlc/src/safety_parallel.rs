@@ -233,9 +233,9 @@ impl<'program, R: Recording> Search<'program, '_, R> {
         arena: &Arena<'program>,
     ) -> Option<Vec<ValueDelta>> {
         let chunk = self.pending.len().div_ceil(active);
-        let budget = WorkBudget::new(self.bounds.max_work - arena.work);
+        let (remaining, budget) = self.round_budget(active, arena);
         let failed = AtomicBool::new(false);
-        let deltas = pool.install(|| {
+        let deltas: Vec<ValueDelta> = pool.install(|| {
             self.pending
                 .par_chunks(chunk)
                 .map(|states| {
@@ -254,7 +254,17 @@ impl<'program, R: Recording> Search<'program, '_, R> {
                 })
                 .collect()
         });
-        (!failed.into_inner()).then_some(deltas)
+        let work = deltas.iter().map(|delta| delta.work).sum::<u64>();
+        (!failed.into_inner() && work <= remaining).then_some(deltas)
+    }
+
+    /// The remaining work, and what `workers` may borrow for one round. None of
+    /// them is refused before all of them together have spent more than what
+    /// remains, so whether that happens does not depend on who borrows first.
+    fn round_budget(&self, workers: usize, arena: &Arena) -> (u64, WorkBudget) {
+        let remaining = self.bounds.max_work - arena.work;
+        let lent = remaining + workers as u64 * WORK_BLOCK;
+        (remaining, WorkBudget::new(lent))
     }
 
     /// Evaluates the pending invariants in state order. A violation or an
@@ -294,10 +304,7 @@ impl<'program, R: Recording> Search<'program, '_, R> {
                 .step_by(chunk)
                 .map(|first| first..(first + chunk).min(end))
                 .collect();
-            // A worker is refused only after all of them together have spent
-            // more than the remaining work, whoever borrowed it.
-            let remaining = self.bounds.max_work - arena.work;
-            let budget = WorkBudget::new(remaining + ranges.len() as u64 * WORK_BLOCK);
+            let (remaining, budget) = self.round_budget(ranges.len(), arena);
             let expansions: Vec<_> = workers.pool.install(|| {
                 ranges
                     .into_par_iter()

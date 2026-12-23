@@ -75,9 +75,9 @@
 追記: 乱数の比較に使ったコードはこの計画では残していなかった。生成の範囲と比較の手順を [0181 の比較コード](../experiments/parallel-successors/compare.py) に置いた。0181 で action・定数・CONSTRAINT の種類を足したので、同じ seed でもこの計画のときと同じモデルにはならない。同じ上限の比較は次で行う（最後の 2 つの数は、乱数では seed と秒数、fixture では分割の番号と個数）。`BASE` と `NEW` は変更前後の `idealis-core`。
 
 ```bash
-python3 evals/experiments/parallel-successors/compare.py BASE NEW random 41 300
+python3 evals/experiments/parallel-successors/compare.py --allow-less-work BASE NEW random 41 300
 ```
 
 ```bash
-python3 evals/experiments/parallel-successors/compare.py BASE NEW fixtures . 0 1
+python3 evals/experiments/parallel-successors/compare.py --allow-less-work BASE NEW fixtures . 0 1
 ```

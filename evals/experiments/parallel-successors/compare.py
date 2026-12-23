@@ -2,18 +2,25 @@
 
     compare.py BASE NEW random SEED SECONDS
     compare.py BASE NEW fixtures DIRECTORY PART PARTS
+    compare.py BASE NEW repeats
 
 `random` checks generated models with 1, 2 and 4 workers and with cuts of work,
 states and depth. `fixtures` checks every .tla of a checkout with the .cfg
-files next to it that share its name, as IR v1 and v2. A completed or violated
-search must agree in everything but `work`, which may not grow. NEW must also
-complete with exactly the `work` that it reported, stop with one less, and give
-the same answer twice when it cuts a search at its work budget. The searches
-that report another `work` than one worker does are counted, not refused: every
-worker pays for the first use of a set that a later membership test reuses.
-Exits with 1 and writes the first differences to standard output if any differ.
+files next to it that share its name, as IR v1 and v2. `repeats` asks NEW 40
+times for each of many budgets, where the workers race for the last work.
+
+A completed or violated search must agree in everything but `work`, which may
+not grow. NEW must also complete with exactly the `work` that it reported, stop
+with one less, and give the same answer twice when it cuts a search at its work
+budget. The searches that report another `work` than one worker does are
+counted, not refused: every worker pays for the first use of a set that a later
+membership test reuses.
+With --allow-less-work one worker may report less work than BASE (plan 0180).
+Exits with 1 and writes the first differences to standard output if any differ,
+if an executable crashes or if nothing was compared.
 """
 
+import argparse
 import collections
 import glob
 import hashlib
@@ -36,9 +43,12 @@ class Core:
             stderr=subprocess.DEVNULL, text=True)
 
     def __call__(self, request):
-        self.process.stdin.write(json.dumps({"version": 1, "request": request}) + "\n")
-        self.process.stdin.flush()
-        line = self.process.stdout.readline()
+        try:
+            self.process.stdin.write(json.dumps({"version": 1, "request": request}) + "\n")
+            self.process.stdin.flush()
+            line = self.process.stdout.readline()
+        except BrokenPipeError:
+            line = ""
         if line:
             return json.loads(line)
         self.process.wait()
@@ -200,6 +210,7 @@ class Models:
         ])
         wide = [9, 60, 300]
         definitions = "\n".join(f"{name} == {action}" for name, action in zip(names, actions))
+        choices = " \\/ ".join(names)
         source = f"""---- MODULE M ----
 EXTENDS Integers, FiniteSets, TLC
 CONSTANT K
@@ -218,7 +229,7 @@ Dom(a) == LET z == Rec(a) IN IF "red" \\in DOMAIN z THEN 0 ELSE IF "green" \\in 
 Act(p) == {self.assignments(["p"])}
 Init == x \\in 0..{r.randint(0, 3)} /\\ y \\in 0..{r.randint(0, 3)} /\\ s = {{}} /\\ r = [a |-> 0, b |-> "red"]
 {definitions}
-Next == {" \\/ ".join(names)}
+Next == {choices}
 Inv == {invariant}
 Con == {self.boolean(2, [])}
 ===="""
@@ -229,7 +240,8 @@ Con == {self.boolean(2, [])}
 
 
 class Comparison:
-    def __init__(self, base, new):
+    def __init__(self, base, new, less_work=False):
+        self.less_work = less_work
         self.base, self.new = Core(base), Core(new)
         self.requests = self.different = self.unrepeatable = self.uneven = self.gap = 0
         self.outcomes, self.reduced = collections.Counter(), collections.Counter()
@@ -244,10 +256,13 @@ class Comparison:
         safe = before.get("kind") == after.get("kind") == "safety"
         reason = "/" + old["reason"] if old.get("reason") else ""
         self.outcomes[old.get("status", before["kind"]) + reason] += 1
-        if safe and "work" in (old["reason"], new["reason"]):
-            # Before 0181 several workers cut at varying positions.
-            same = (workers > 1 or before == after) and new["work"] <= bounds["maxWork"]
-            same &= new["reason"] == "work" or new["status"] == "complete" or new["violation"] is not None
+        if "crash" in (before["kind"], after["kind"]):
+            same = False
+        elif safe and old["reason"] == "work":
+            # Before 0181 several workers cut at varying positions, and NEW may
+            # need less work than BASE.
+            same = (workers > 1 or self.less_work or before == after)
+            same &= new["work"] <= bounds["maxWork"]
             if self.new(request) != after:
                 self.unrepeatable += 1
                 same = False
@@ -256,7 +271,7 @@ class Comparison:
                 return {key: value for key, value in result.items() if key != "work"}
 
             same = rest(old) == rest(new)
-            if workers == 1:
+            if workers == 1 and not self.less_work:
                 same &= old["work"] == new["work"]
             elif old["status"] == "complete":
                 same &= new["work"] <= old["work"]
@@ -277,6 +292,8 @@ class Comparison:
               "other work than one worker", self.uneven, "by at most", self.gap)
         for outcome, count in self.outcomes.most_common():
             print("  ", outcome, count)
+        if self.requests == 0:
+            sys.exit("nothing was compared")
         sys.exit(self.different > 0)
 
 
@@ -292,7 +309,9 @@ def compare_random(comparison, seed, seconds):
             continue
         work, states = single["result"]["work"], single["result"]["states"]
         for workers in (2, 4):
-            full = comparison.check(source, config, version, workers, **limits)["result"]
+            full = comparison.check(source, config, version, workers, **limits).get("result")
+            if full is None:
+                continue
             if full["status"] == "complete":
                 if full["work"] != work:
                     comparison.uneven += 1
@@ -332,10 +351,55 @@ def compare_fixtures(comparison, directory, part, parts):
     comparison.report(f"fixtures {len(selected)} of {len(pairs)} pairs")
 
 
-if __name__ == "__main__":
-    base, new, mode, *rest = sys.argv[1:]
-    compared = Comparison(base, new)
-    if mode == "random":
-        compare_random(compared, int(rest[0]), float(rest[1]))
+REPEATED = r"""---- MODULE Levels ----
+EXTENDS Integers
+VARIABLES x, y
+Init == x \in 0..255 /\ y = 0
+Next == y < 4 /\ y' = y + 1 /\ x' = x
+Inv == (\A q \in 0..(IF x < 128 THEN 1 ELSE 40) : q >= 0) /\ [a |-> y] \in [a : 0..9]
+===="""
+
+
+def compare_repeats(comparison):
+    def ask(work, workers):
+        comparison.requests += 1
+        return comparison.new(dict(
+            kind="check-tla", source=REPEATED, irVersion=2, workers=workers,
+            config="INIT Init\nNEXT Next\nINVARIANT Inv\nCHECK_DEADLOCK FALSE",
+            bounds=dict(maxDepth=100, maxStates=5000, maxWork=work)))
+
+    for workers in (2, 4):
+        full = ask(10_000_000, workers)["result"]["work"]
+        for work in range(full // 5, full + 20_000, 997):
+            first = ask(work, workers)
+            comparison.outcomes[first["result"]["status"]] += 1
+            if any(ask(work, workers) != first for _ in range(39)):
+                comparison.different += 1
+                comparison.unrepeatable += 1
+                print("varying answers at", work, "with", workers, "workers")
+    comparison.report("repeats")
+
+
+def main():
+    parser = argparse.ArgumentParser(usage=__doc__)
+    parser.add_argument("--allow-less-work", action="store_true")
+    parser.add_argument("base")
+    parser.add_argument("new")
+    parser.add_argument("mode", choices=["random", "fixtures", "repeats"])
+    parser.add_argument("rest", nargs="*")
+    options = parser.parse_args()
+    comparison = Comparison(options.base, options.new, options.allow_less_work)
+    if options.mode == "random":
+        seed, seconds = options.rest
+        compare_random(comparison, int(seed), float(seconds))
+    elif options.mode == "fixtures":
+        directory, part, parts = options.rest[0], *map(int, options.rest[1:])
+        if not os.path.isdir(directory) or not 0 <= part < parts:
+            parser.error("fixtures needs a directory and 0 <= PART < PARTS")
+        compare_fixtures(comparison, directory, part, parts)
     else:
-        compare_fixtures(compared, rest[0], int(rest[1]), int(rest[2]))
+        compare_repeats(comparison)
+
+
+if __name__ == "__main__":
+    main()

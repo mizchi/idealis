@@ -119,13 +119,14 @@ def main(base, new, *selected):
         times = [[one[0] for one in results[path]] for path in (base, new)]
         memory = [max(one[1] for one in results[path]) for path in (base, new)]
         before, after = (dict(results[path][0][2]) for path in (base, new))
+        steady = all(one[2] == results[path][0][2] for path in (base, new) for one in results[path])
         work = after.pop("work") / before.pop("work")
         old, now = map(statistics.median, times)
         print(f"{name:11} {old:6.0f} -> {now:6.0f} ms x{now / old:.2f}",
               f"[{min(times[0]):.0f}-{max(times[0]):.0f}] [{min(times[1]):.0f}-{max(times[1]):.0f}]",
               f"rss {memory[0]:.0f} -> {memory[1]:.0f} MiB x{memory[1] / memory[0]:.2f}",
               f"work x{work:.6f}", after["status"], after["states"],
-              "same" if before == after else "DIFFERENT", flush=True)
+              "same" if steady and before == after else "DIFFERENT", flush=True)
 
 
 if __name__ == "__main__":
