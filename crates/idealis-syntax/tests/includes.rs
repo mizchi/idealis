@@ -43,8 +43,12 @@ fn same(including: &str, expanded: &str, removed: &[&str]) {
         let end = start + by_hand[start..].find("\n  }\n").unwrap() + 5;
         by_hand.replace_range(start..end, "");
     }
-    let parsed = parse(&model(including));
+    let mut parsed = parse(&model(including));
     let expected = parse(&by_hand);
+    // Written by hand, an alternative is a behavior of its own (#405).
+    for action in &mut parsed.actions {
+        action.behavior = action.name.clone();
+    }
     assert_eq!(format!("{parsed:?}"), format!("{expected:?}"));
 }
 
@@ -469,6 +473,9 @@ behavior t_switch() {
 #[test]
 fn each_alternative_is_one_action() {
     same(ALTERNATIVES, SPLIT, &["read", "switch"]);
+    let model = parse(&model(ALTERNATIVES));
+    let behaviors = model.actions.iter().map(|a| (&*a.name, &*a.behavior));
+    assert!(behaviors.eq([("t_read", "t"), ("t_switch", "t")]));
 }
 
 #[test]

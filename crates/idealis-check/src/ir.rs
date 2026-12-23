@@ -280,6 +280,11 @@ pub struct RelationIr {
 #[serde(deny_unknown_fields)]
 pub struct ActionIr {
     pub name: String,
+    /// The behavior that has this action as an alternative (#275), unless
+    /// the action is the behavior. The alternatives of one behavior return
+    /// one result.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub behavior: Option<String>,
     #[serde(default)]
     pub params: Vec<ParamIr>,
     #[serde(default)]
@@ -302,10 +307,6 @@ pub struct ResultIr {
     /// As for a parameter.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub written: Option<String>,
-    /// The behavior whose alternatives (#275) share the result, unless the
-    /// action is the behavior.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub behavior: Option<String>,
     pub sort: String,
     pub mult: MultIr,
     pub value: E,
@@ -1354,6 +1355,7 @@ pub fn to_ir(model: &Model) -> Result<Ir, String> {
             .map(|a| {
                 Ok(ActionIr {
                     name: a.name.clone(),
+                    behavior: (a.behavior != a.name).then(|| a.behavior.clone()),
                     params: a
                         .params
                         .iter()
@@ -1391,8 +1393,6 @@ pub fn to_ir(model: &Model) -> Result<Ir, String> {
                             Ok(ResultIr {
                                 name: result.name.clone(),
                                 written: written(model, &a.name, &result.name),
-                                behavior: (result.behavior != a.name)
-                                    .then(|| result.behavior.clone()),
                                 sort: sig.clone(),
                                 mult: mult(*m),
                                 value: expr(&result.value)?,
@@ -1707,6 +1707,7 @@ fn from_ir_checked(ir: &Ir) -> Result<idealis_model::CheckedModel, String> {
             .iter()
             .map(|a| idealis_model::Action {
                 name: a.name.clone(),
+                behavior: a.behavior.clone().unwrap_or_else(|| a.name.clone()),
                 params: a
                     .params
                     .iter()
@@ -1725,7 +1726,6 @@ fn from_ir_checked(ir: &Ir) -> Result<idealis_model::CheckedModel, String> {
                     .collect(),
                 result: a.result.as_ref().map(|result| idealis_model::ActionResult {
                     name: result.name.clone(),
-                    behavior: result.behavior.clone().unwrap_or_else(|| a.name.clone()),
                     shape: Shape::Unary {
                         sig: result.sort.clone(),
                         mult: mult_back(result.mult),

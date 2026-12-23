@@ -355,6 +355,7 @@ impl Expander<'_> {
         let mut shared = Expanded {
             action: Action {
                 name: own.name.clone(),
+                behavior: own.name.clone(),
                 params: own.params.clone(),
                 domains: own.domains.clone(),
                 guards: Vec::new(),

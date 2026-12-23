@@ -613,7 +613,11 @@ fn an_ir_whose_results_disagree_is_refused() {
         actions.iter().position(|a| a["name"] == name).unwrap()
     };
     let (keep, spend) = (index("act_keep"), index("act_spend"));
-    assert_eq!(written["actions"][keep]["result"]["behavior"], "act");
+    assert_eq!(written["actions"][keep]["behavior"], "act");
+    // The others are behaviors of their own name.
+    let named = |action: &Value| action.get("behavior").is_some();
+    let actions = written["actions"].as_array().unwrap();
+    assert_eq!(actions.iter().filter(|action| named(action)).count(), 2);
 
     let refused = |change: &dyn Fn(&mut Value), message: &str| {
         let mut ir = written.clone();
@@ -635,7 +639,19 @@ fn an_ir_whose_results_disagree_is_refused() {
         "transition Left: formula is not named with the result's value",
     );
     refused(
-        &|ir| ir["actions"][keep]["result"]["behavior"] = json!("act_spend"),
-        "act_keep: returns the result of act_spend, which is another behavior",
+        &|ir| ir["actions"][keep]["behavior"] = json!("act_spend"),
+        "act_keep: an alternative of act_spend, which is another behavior",
     );
+    // #405: one alternative cannot answer for the behavior alone.
+    for silent in [keep, spend] {
+        refused(
+            &|ir| {
+                ir["actions"][silent]
+                    .as_object_mut()
+                    .unwrap()
+                    .remove("result");
+            },
+            "act has another result in another alternative",
+        );
+    }
 }

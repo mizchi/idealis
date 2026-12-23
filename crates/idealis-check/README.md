@@ -1027,7 +1027,8 @@ behavior owns(item: Item) -> yes: Bool { return item not in owned }
 - The values are compared, not the declared types or the results' names.
 - The report of a different result has `expected` and `actual`.
 - A detailed behavior of that name without a result makes the report an
-  `error`. A result that only the detailed behavior has is ignored.
+  `error`, with alternatives (`when { … } includes …`) or without (#405).
+  `actions` and `path` name the alternatives themselves. A result that only the detailed behavior has is ignored.
 - A detailed behavior of another name cannot take a step that only an
   answering abstract behavior takes. Wrap it in one of the abstract name:
   `behavior buy(item: Item) includes purchase(item) -> bought: Bool { … }`.

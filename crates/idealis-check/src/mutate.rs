@@ -113,13 +113,12 @@ pub fn mutants(model: &Model) -> Vec<(String, Model)> {
         dropped.actions.remove(index);
         out.push((format!("action-drop:{name}"), dropped));
     }
-    for result in results(model) {
-        let behavior = &result.behavior;
+    for (behavior, result) in results(model) {
         let mut changed = |id: String, value: Expr| {
             let mut mutant = model.clone();
             for action in &mut mutant.actions {
-                if let Some(other) = &mut action.result
-                    && other.behavior == *behavior
+                if action.behavior == *behavior
+                    && let Some(other) = &mut action.result
                 {
                     other.value = value.clone();
                 }
@@ -171,11 +170,11 @@ pub fn mutants(model: &Model) -> Vec<(String, Model)> {
 }
 
 /// The result of each behavior (#395), once for all its alternatives.
-fn results(model: &Model) -> Vec<&ActionResult> {
+fn results(model: &Model) -> Vec<(&String, &ActionResult)> {
     let mut seen = BTreeSet::new();
     (model.actions.iter())
-        .filter_map(|action| action.result.as_ref())
-        .filter(|result| seen.insert(&result.behavior))
+        .filter_map(|action| Some((&action.behavior, action.result.as_ref()?)))
+        .filter(|(behavior, _)| seen.insert(*behavior))
         .collect()
 }
 
@@ -183,10 +182,7 @@ fn results(model: &Model) -> Vec<&ActionResult> {
 /// others have one value before and after the step.
 fn assigned<'m>(model: &'m Model, behavior: &str) -> BTreeSet<&'m String> {
     (model.actions.iter())
-        .filter(|action| {
-            let result = action.result.as_ref();
-            result.is_some_and(|result| result.behavior == behavior)
-        })
+        .filter(|action| action.behavior == behavior)
         .flat_map(|action| action.assignments.iter().map(|(var, _)| var))
         .collect()
 }

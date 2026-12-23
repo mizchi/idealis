@@ -181,7 +181,8 @@ fn alternatives_share_the_result() {
     );
     for name in ["act_earn", "act_spend"] {
         assert_eq!(result(&model, name).value, after("gold"));
-        assert_eq!(result(&model, name).behavior, "act");
+        let action = model.actions.iter().find(|a| a.name == name).unwrap();
+        assert_eq!(action.behavior, "act");
     }
 }
 
