@@ -178,7 +178,7 @@ Bool 値を書く位置には条件をそのまま書ける。`bool { 条件 }` 
 
 条件の中では、両辺が Bool 値の `=`・`!=` を括弧なしで `and`・`or`・`implies` の隣に置くと型エラーになる（`flag = a or b`、`a or b = flag`、`flag = a implies b`）。`update` の `flag = a or b` は `a or b` の代入だが、条件では `and`・`or`・`implies` が `=` より弱いので `(flag = a) or b` と読め、同じ字面が場所で意味を変えるため。`(flag = a) or b` か `flag = (a or b)` と括弧で書く。Bool でない値の比較（`stage = Run or stage = Done`）と、`iff` の隣の比較（`flag = other iff flag`。Bool の `=` は `iff` と同じで、どちらに区切っても真偽が同じ）、これらの隣でない比較（`flag = other, other`）はそのまま書ける。
 
-`transition 名前 on 操作 { … }` の本体では、操作の引数を同じ名前で読む。`before` も `after` も付けない状態の名前は操作前の値で、`s` は `before(s)` と同じ。操作がほかの操作に取り込まれている（`includes`）なら、取り込む手のすべてで判定する。部品の `transition Grows on inc` は、根の `behavior tick() includes c.inc()` の手で検査される。本体が操作の引数を読むなら、取り込む手は同じ名前の自分の引数をそのまま渡す（`tick(k: Nat) includes c.add(k)`）。[部品の性質の例](../../fixtures/includes/transition/component.ideal)
+`transition 名前 on 操作 { … }` の本体では、操作の引数を同じ名前で読む。`before` も `after` も付けない状態の名前は操作前の値で、`s` は `before(s)` と同じ。操作がほかの操作に取り込まれている（`includes`）なら、取り込む手のすべてで判定する。部品の `transition Grows on inc` は、根の `behavior tick() includes c.inc()` の手で検査される。操作に結果があれば、それも名前で読める（#400）。操作の `guard` が成り立つ手だけを判定するので、`guard { some held }` の操作では `held` を値1つとして読める。本体が操作の引数を読むなら（引数から決まる結果を読むときも）、取り込む手は同じ名前の自分の引数をそのまま渡す（`tick(k: Nat) includes c.add(k)`）。[部品の性質の例](../../fixtures/includes/transition/component.ideal)
 
 ### 宣言に反する更新
 
@@ -858,22 +858,24 @@ model Shop {
     update { gold = gold + price(item), owned = owned - item }
     return gold'
   }
+  transition PaidWhenBought on offer { bought iff item in after(owned) }
   scope Int = 0..5
 }
 ```
 
-| 書くもの                            | 意味                                                                                   |
-| ----------------------------------- | -------------------------------------------------------------------------------------- |
-| `-> bought: Bool`                   | 値を1つ返す。空でありうる式や集合は `needs one value` のエラー                         |
-| `-> before: lone Item`              | 値が1つか、なし                                                                        |
-| `-> unsold: set Item`               | 値の集合                                                                               |
-| `return gold`                       | 手の前の値。`update` の右辺と同じ                                                      |
-| `return gold'`                      | 手の後の値。この手が `gold` に代入しなければ、今の値                                   |
-| `return gold - 1`（型が `Nat`）     | エラー。変数への代入と違い、実行時に範囲を調べないので、`-> n: Int` と書く             |
-| `guard` の `let`                    | `return` からも読める。`update` の `let` は読めない                                    |
-| `when … or when …` のある操作の結果 | どの選択肢にも共通。`x'` は選ばれた選択肢の代入の値                                    |
-| `includes a(…)` した操作の結果      | 使わない。取り込む側に結果が要るなら、取り込む側に書く                                 |
-| 性質の中                            | 結果の名前は読めない。結果は手の前後の状態から決まるので、同じ式を `transition` に書く |
+| 書くもの                                | 意味                                                                                                                |
+| --------------------------------------- | ------------------------------------------------------------------------------------------------------------------- |
+| `-> bought: Bool`                       | 値を1つ返す。空でありうる式や集合は `needs one value` のエラー                                                      |
+| `-> before: lone Item`                  | 値が1つか、なし                                                                                                     |
+| `-> unsold: set Item`                   | 値の集合                                                                                                            |
+| `return gold`                           | 手の前の値。`update` の右辺と同じ                                                                                   |
+| `return gold'`                          | 手の後の値。この手が `gold` に代入しなければ、今の値                                                                |
+| `return gold - 1`（型が `Nat`）         | エラー。変数への代入と違い、実行時に範囲を調べないので、`-> n: Int` と書く                                          |
+| `guard` の `let`                        | `return` からも読める。`update` の `let` は読めない                                                                 |
+| `when … or when …` のある操作の結果     | どの選択肢にも共通。`x'` は選ばれた選択肢の代入の値                                                                 |
+| `includes a(…)` した操作の結果          | 使わない。取り込む側に結果が要るなら、取り込む側に書く                                                              |
+| `transition 名前 on offer { bought … }` | その手の結果を名前で読む（#400）。`on` のない `transition`、ほかの操作の `transition`、`invariant` などでは読めない |
+| `before(bought)`・`after(bought)`       | 書かない。結果はその手の値1つで、手の前後の値を持たない                                                             |
 
 実装の側では、結果のある操作のメソッドが値を返す。Rust と MoonBit は `Option`（断ったら `None`）、Go は値と受理したかどうかの2つ、TypeScript の `apply` は断ったら `false`、受理したら `{ kind: "offer", result: true }` を返す。
 

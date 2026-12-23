@@ -5438,6 +5438,8 @@ struct Checker<'a> {
     /// A behavior's guard bindings (#282), read after the guard by its update,
     /// which has bindings of its own.
     guard_bindings: Option<BindingScope<'a>>,
+    /// The result of the behavior a `transition … on b` names (#400).
+    result_bindings: Option<BindingScope<'a>>,
     derived_bindings: Option<BindingScope<'a>>,
     /// The relation parameters of the derive whose declaration is checked
     /// (#387). A call puts the argument in their place.
@@ -5776,6 +5778,7 @@ impl Checker<'_> {
             Checker {
                 local_bindings: Some(((values, remaining), BindingSite::Argument)),
                 guard_bindings: None,
+                result_bindings: None,
                 expanded_binders: Some(BTreeMap::new()),
                 ..caller.clone()
             }
@@ -5888,6 +5891,8 @@ impl Checker<'_> {
         [
             self.local_bindings,
             self.guard_bindings.map(|scope| (scope, BindingSite::Guard)),
+            self.result_bindings
+                .map(|scope| (scope, BindingSite::Transition)),
             self.derived_bindings
                 .map(|scope| (scope, BindingSite::Derivation)),
         ]
@@ -6206,6 +6211,7 @@ impl Checker<'_> {
         let resolved = Checker {
             local_bindings: None,
             guard_bindings: None,
+            result_bindings: None,
             derived_bindings: None,
             read_location: None,
             expanded_binders: Some(BTreeMap::new()),
@@ -7408,6 +7414,7 @@ impl Checker<'_> {
                     return Checker {
                         local_bindings: None,
                         guard_bindings: None,
+                        result_bindings: None,
                         derived_bindings: None,
                         expanded_binders: Some(BTreeMap::new()),
                         ..self.clone()
@@ -7448,6 +7455,16 @@ impl Checker<'_> {
                 {
                     return Err(Error::kind(format!(
                         "{name} is a derive with parameters; call it as {name}(…)"
+                    )));
+                } else if let Some(action) = self.model.actions.iter().find(|action| {
+                    action
+                        .result
+                        .as_ref()
+                        .is_some_and(|result| result.name == *name)
+                }) {
+                    let behavior = &action.name;
+                    return Err(Error::kind(format!(
+                        "unknown name {name}: it is the result of {behavior}, which only a transition on {behavior} reads: transition Name on {behavior} {{ … }}"
                     )));
                 } else {
                     return Err(Error::kind(format!("unknown name {name}")));
@@ -9390,7 +9407,14 @@ pub fn transition_predicate(
             ))
         })
         .collect::<Result<BTreeMap<_, _>, Error>>()?;
-    let checker = Checker {
+    let bound: Bound = action.params.iter().cloned().collect();
+    let expansions = Cell::new(MAX_NODES * 16);
+    let results = action
+        .result
+        .iter()
+        .map(|result| Ok((result.name.clone(), result_binding(result)?)))
+        .collect::<Result<BTreeMap<_, _>, Error>>()?;
+    let mut checker = Checker {
         model,
         sigs: &sigs,
         transition: true,
@@ -9400,6 +9424,7 @@ pub fn transition_predicate(
         ruled_out: Vec::new(),
         local_bindings: None,
         guard_bindings: None,
+        result_bindings: None,
         derived_bindings: Some((&derived, &remaining)),
         relation_params: None,
         operators: None,
@@ -9408,7 +9433,18 @@ pub fn transition_predicate(
         operand_error: &parser.locations.operand_error,
         shared: &model.shared_members,
     };
-    checker.formula(&mut formula, &action.params.iter().cloned().collect(), true)?;
+    // The step's guards hold, as for a transition on it (#400).
+    let mut guards = Checker {
+        transition: false,
+        source_calls: false,
+        ..checker.clone()
+    };
+    for guard in &action.guards {
+        guards.guard(&mut guard.clone(), &bound, true)?;
+    }
+    checker.singletons = guards.singletons;
+    checker.result_bindings = Some((&results, &expansions));
+    checker.formula(&mut formula, &bound, true)?;
     inspect_formula(&formula, &mut 0, 0, &mut BTreeSet::new()).map_err(|_| {
         Error::syntax("expanded observation predicate exceeds the parser's size limits")
     })?;
@@ -10141,6 +10177,7 @@ fn check_in(
         ruled_out: Vec::new(),
         local_bindings: None,
         guard_bindings: None,
+        result_bindings: None,
         derived_bindings: None,
         relation_params: None,
         operators: None,
@@ -10373,44 +10410,6 @@ fn check_in(
             checker.formula(&mut until.hold, &bound, true)?;
         }
     }
-    let transition_checker = Checker {
-        transition: true,
-        ..checker.clone()
-    };
-    for check in &mut target.transitions {
-        locations.enter(&check.name);
-        // The alternatives of one behavior (#275) share its parameters.
-        let mut bound = Bound::new();
-        for name in &check.actions {
-            bound = model
-                .actions
-                .iter()
-                .find(|action| &action.name == name)
-                .ok_or_else(|| Error::kind(format!("{}: unknown action {name}", check.name)))?
-                .params
-                .iter()
-                .cloned()
-                .collect();
-        }
-        let remaining = Cell::new(0);
-        let locals = transition_checker.local_values(
-            locations.bindings.remove(&check.name),
-            &bound,
-            &remaining,
-            BindingSite::Transition,
-            &locations.current,
-        )?;
-        let scoped = Checker {
-            local_bindings: Some(((&locals, &remaining), BindingSite::Transition)),
-            ..transition_checker.clone()
-        };
-        scoped.formula(&mut check.formula, &bound, true)?;
-        if !locals.is_empty() {
-            inspect_formula(&check.formula, &mut 0, 0, &mut BTreeSet::new()).map_err(|_| {
-                Error::syntax("expanded transition formula exceeds the parser's size limits")
-            })?;
-        }
-    }
     locations.current.set(None);
     if let Some(check) = model
         .temporal
@@ -10459,6 +10458,14 @@ fn check_in(
             }
         }
     }
+    // The behaviors a transition names, and what their guards show to be one
+    // value: the transition is judged only where the guards hold (#400).
+    let judged: BTreeSet<&String> = model
+        .transitions
+        .iter()
+        .flat_map(|check| &check.actions)
+        .collect();
+    let mut known: BTreeMap<String, Vec<Expr>> = BTreeMap::new();
     for (action, written) in model.actions.iter().zip(&mut target.actions) {
         locations.enter(&action.name);
         let mut checker = checker.clone();
@@ -10558,6 +10565,9 @@ fn check_in(
                 unreachable!("a membership stays a membership")
             };
             written.domains.insert(param.clone(), domain.clone());
+        }
+        if judged.contains(&action.name) {
+            known.insert(action.name.clone(), checker.singletons.clone());
         }
         for alternative in locations
             .alternatives
@@ -10741,7 +10751,70 @@ fn check_in(
             branches.sort_by_key(|branch| branch.offset);
         }
     }
+    // After the behaviors, whose checked results the transitions read.
+    let transition_checker = Checker {
+        transition: true,
+        ..checker.clone()
+    };
+    for check in &mut target.transitions {
+        locations.enter(&check.name);
+        // The alternatives of one behavior (#275) share its parameters.
+        let mut bound = Bound::new();
+        let mut results = BTreeMap::new();
+        let mut singletons: Option<Vec<Expr>> = None;
+        for name in &check.actions {
+            let action = target
+                .actions
+                .iter()
+                .find(|action| &action.name == name)
+                .ok_or_else(|| Error::kind(format!("{}: unknown action {name}", check.name)))?;
+            bound = action.params.iter().cloned().collect();
+            let shown = &known[name];
+            match &mut singletons {
+                Some(common) => common.retain(|value| shown.contains(value)),
+                None => singletons = Some(shown.clone()),
+            }
+            // A checked model holds the value where the source reads the name.
+            if source_calls && let Some(result) = &action.result {
+                results.insert(result.name.clone(), result_binding(result)?);
+            }
+        }
+        let expansions = Cell::new(MAX_NODES * 16);
+        let mut transition_checker = transition_checker.clone();
+        transition_checker.singletons = singletons.unwrap_or_default();
+        if !results.is_empty() {
+            transition_checker.result_bindings = Some((&results, &expansions));
+        }
+        let remaining = Cell::new(0);
+        let locals = transition_checker.local_values(
+            locations.bindings.remove(&check.name),
+            &bound,
+            &remaining,
+            BindingSite::Transition,
+            &locations.current,
+        )?;
+        let scoped = Checker {
+            local_bindings: Some(((&locals, &remaining), BindingSite::Transition)),
+            ..transition_checker
+        };
+        scoped.formula(&mut check.formula, &bound, true)?;
+        if !locals.is_empty() || !results.is_empty() {
+            inspect_formula(&check.formula, &mut 0, 0, &mut BTreeSet::new()).map_err(|_| {
+                Error::syntax("expanded transition formula exceeds the parser's size limits")
+            })?;
+        }
+    }
+    locations.current.set(None);
     Ok(())
+}
+
+/// A result as a transition reads it (#400): its value reads the state before
+/// the step, and `x'` in it is the transition's `after(x)`.
+fn result_binding(result: &ActionResult) -> Result<BindingValue, Error> {
+    Ok(BindingValue {
+        nodes: binding_value_nodes(&result.value, "return value")?,
+        expression: result.value.clone(),
+    })
 }
 
 /// A relation that starts at the values of `from` (#385). Its keys are

@@ -549,3 +549,23 @@ fn two_row_assignments_to_one_relation_point_at_a_single_assignment() {
         "{explanation:#?}"
     );
 }
+
+#[test]
+fn a_result_outside_its_transition_names_the_behavior() {
+    let source = "model Shop {
+  var gold: one Nat
+  init { gold = 1 }
+  behavior buy() -> bought: Bool {
+    update { if { gold > 0 } then { gold = gold - 1 } }
+    return gold > 0
+  }
+  invariant Always { bought }
+  scope Int = 0..1
+}\n";
+    let explanation = only(source);
+    assert_eq!(explanation.code, "result-outside-transition");
+    assert_eq!(explanation.line, 8);
+    assert!(explanation.rule.contains("transition Name on buy"));
+    let read = source.replace("invariant Always {", "transition Paid on buy {");
+    assert!(explain(&read.replace("{ bought }", "{ bought iff gold = 1 }")).is_empty());
+}

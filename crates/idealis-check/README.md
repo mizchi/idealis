@@ -907,8 +907,9 @@ behavior offer(item: Item) -> bought: Bool {
 
 `conform` and `conform_observed` compare the value of each accepted command
 with the model's, and report `a different result bought` with both. The
-result is no part of the state, so it adds no states and no property reads
-it. A generated Rust method returns `Option<bool>` instead of `bool`, with
+result is no part of the state, so it adds no states. A `transition Paid on
+offer { bought iff item in after(owned) }` reads it by name (#400); no other
+property does. A generated Rust method returns `Option<bool>` instead of `bool`, with
 `None` for a refused command; the other targets return the value in their
 own form. A driver written by hand implements `Driver::answer`, which
 returns a `Reply` with `accepted`, `state` and `result`. A JSON Lines driver

@@ -232,3 +232,157 @@ fn an_error_points_at_the_return() {
 fn return_stays_a_name() {
     model("var return: one Nat\n  init { return = 0 }\n  behavior b() { update { return = 1 } }");
 }
+
+/// The formula of the first transition, printed for comparison.
+fn judged(body: &str) -> String {
+    format!("{:?}", model(body).transitions[0].formula)
+}
+
+const BUY: &str = "behavior buy(item: Item) -> bought: Bool {
+    guard { item not in owned }
+    update { if { gold >= 2 } then { gold = gold - 2, owned = owned + item } }
+    return gold >= 2
+  }
+  behavior sell(item: Item) -> sold: Offer {
+    guard { item in owned }
+    update { gold = gold + 1, owned = owned - item }
+    return Offer { item: item, price: gold' }
+  }
+";
+
+/// A result is read by its name in a transition on its behavior (#400): the
+/// value read before the step, with `after(x)` for `x'`.
+#[test]
+fn a_transition_reads_the_result_of_its_behavior() {
+    for (named, written) in [
+        (
+            "on buy { bought implies item in after(owned) }",
+            "on buy { bool { gold >= 2 } implies item in after(owned) }",
+        ),
+        (
+            "on sell { sold.price > gold, sold.item = item }",
+            "on sell { Offer { item: item, price: after(gold) }.price > gold, Offer { item: item, price: after(gold) }.item = item }",
+        ),
+        (
+            "on buy { let paid = gold - after(gold)  bought iff paid = 2 }",
+            "on buy { bool { gold >= 2 } iff gold - after(gold) = 2 }",
+        ),
+    ] {
+        assert_eq!(
+            judged(&format!("{BUY}transition T {named}")),
+            judged(&format!("{BUY}transition T {written}")),
+            "{named}"
+        );
+    }
+    // The transition may come before the behavior.
+    model(&format!(
+        "transition T on buy {{ bought or not bought }}\n{BUY}"
+    ));
+}
+
+#[test]
+fn a_result_is_read_only_on_its_behavior() {
+    let hint = "it is the result of buy, which only a transition on buy reads";
+    for body in [
+        "transition T { bought }",
+        "transition T on sell { bought }",
+        "invariant I { bought }",
+        "behavior other() -> x: Bool { return bought }",
+    ] {
+        rejects(&format!("{BUY}{body}"), hint);
+    }
+    // It is one value of the step, with no value before or after it.
+    rejects(
+        &format!("{BUY}transition T on sell {{ before(sold).price = 1 }}"),
+        "must be used outside before/after",
+    );
+    for body in [
+        "transition T on buy { let bought = gold  bought = 1 }",
+        "transition T on buy { all bought: Item | bought in owned }",
+    ] {
+        rejects(&format!("{BUY}{body}"), "bought shadows another name");
+    }
+}
+
+/// What the guard shows is one value stays one in the transition, which is
+/// judged only where the guard holds.
+#[test]
+fn a_guard_makes_a_result_one_value_in_a_transition() {
+    let read = "behavior use() -> was: Item {
+    guard { some held }
+    update { held = none }
+    return held
+  }
+  transition T on use { ";
+    judged(&format!(
+        "{read}Offer {{ item: was, price: 1 }}.item = was }}"
+    ));
+    judged(&format!(
+        "{read}Offer {{ item: held, price: 1 }}.item = held }}"
+    ));
+    rejects(
+        &format!("{read}Offer {{ item: after(held), price: 1 }}.item = was }}"),
+        "needs one value",
+    );
+    rejects(
+        "behavior use() { guard { some held } update { held = none } }
+  transition T { Offer { item: held, price: 1 }.item = held }",
+        "needs one value",
+    );
+}
+
+/// Included behaviors and alternatives: the result reads the state after
+/// the whole step.
+#[test]
+fn a_result_is_read_through_includes_and_alternatives() {
+    let include = model(&format!(
+        "{BUY}behavior wrap(item: Item) includes sell(item) {{ update {{ held = item }} }}
+  transition T on sell {{ sold.price = after(gold) }}"
+    ));
+    assert_eq!(include.transitions[0].actions, ["wrap"]);
+    rejects(
+        &format!(
+            "{BUY}behavior wrap(other: Item) includes sell(other) {{ }}
+  transition T on sell {{ sold.price = after(gold) }}"
+        ),
+        "transition T reads item, a parameter of sell",
+    );
+    let either = model(
+        "behavior up() { update { gold = gold + 1 } }
+  behavior keep() { update { gold = gold } }
+  behavior step() -> now: Int { when { gold < 2 } includes up() or when { gold > 0 } includes keep() return gold' }
+  transition T on step { now >= gold }",
+    );
+    assert_eq!(either.transitions[0].actions, ["step_up", "step_keep"]);
+}
+
+/// A result with a binder of its own, and with a member several enums share.
+#[test]
+fn a_result_keeps_its_own_names_in_a_transition() {
+    judged(
+        "enum P = Same | Pa
+  enum Q = Same | Qa
+  behavior pick() -> p: P { return Same }
+  behavior rest() -> left: set Item { return select(q: Item | q not in owned) }
+  transition T on pick { p = Same and p != Pa }
+  transition R on rest { all q: Item | q in left iff q not in owned }",
+    );
+    judged(
+        "behavior rest() -> left: set Item { return select(q: Item | q not in owned) }
+  transition R on rest { all q: Item | q in left iff q not in owned }",
+    );
+}
+
+#[test]
+fn an_observation_predicate_reads_the_result() {
+    let model = model(BUY);
+    let sell = model.actions.iter().find(|a| a.name == "sell").unwrap();
+    let read = |source| idealis_syntax::transition_predicate(&model, sell, source);
+    read("sold.price = 4").unwrap();
+    assert!(
+        read("bought")
+            .unwrap_err()
+            .message
+            .contains("result of buy")
+    );
+}

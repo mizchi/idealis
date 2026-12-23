@@ -429,3 +429,115 @@ model Root {
         [("twice", "sum"), ("reset", "last"), ("b_inc", "total")]
     );
 }
+
+/// A transition on a behavior reads its result by name (#400). The checked
+/// model holds the value, so every checker and the JSON IR judge it.
+#[test]
+fn every_checker_judges_a_transition_that_reads_a_result() {
+    let source = SHOP.replace(
+        "  invariant Coins",
+        "  transition Paid on offer { bought iff item in after(owned) }
+  transition AlwaysBought on offer expect violated { bought }
+  transition Swapped on equip { no before or before in owned, after(held) = item }
+  transition Complete on list { all i: Item | i in unsold iff i not in owned }
+  transition Refunded on sell { sold.item = item, sold.price = gold + price(item) }
+  invariant Coins",
+    );
+    let source = source.replace(
+        "transition AlwaysBought on offer expect violated",
+        "transition AlwaysBought expect violated on offer",
+    );
+    // With two coins an offer can be refused.
+    let source = source.replace("gold = 3,", "gold = 2,");
+    let model = idealis_model::parse(&source).unwrap_or_else(|error| panic!("{error}"));
+    let dir = std::env::temp_dir().join(format!("idealis-result-reads-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    std::fs::write(dir.join("shop.ideal"), &source).unwrap();
+    let ir = serde_json::to_string(&ir::to_ir(&model).unwrap()).unwrap();
+    std::fs::write(dir.join("shop.json"), ir).unwrap();
+    for file in ["shop.ideal", "shop.json"] {
+        for checker in ["reference", "explicit", "rprob"] {
+            let output = std::process::Command::new(env!("CARGO_BIN_EXE_idealis-check"))
+                .args([dir.join(file).to_str().unwrap(), "--checker", checker])
+                .output()
+                .unwrap();
+            let report: Value = serde_json::from_slice(&output.stdout).unwrap();
+            let verdicts: Vec<_> = report
+                .as_array()
+                .unwrap()
+                .iter()
+                .map(|entry| {
+                    (
+                        entry["question"].as_str().unwrap(),
+                        entry["answers"][0]["verdict"].as_str().unwrap(),
+                    )
+                })
+                .filter(|(question, _)| !["Coins", "Declarations"].contains(question))
+                .collect();
+            assert_eq!(
+                verdicts,
+                [
+                    ("Paid", "holds"),
+                    ("AlwaysBought", "violated"),
+                    ("Swapped", "holds"),
+                    ("Complete", "holds"),
+                    ("Refunded", "holds"),
+                ],
+                "{file} {checker}"
+            );
+        }
+    }
+    std::fs::remove_dir_all(&dir).unwrap();
+}
+
+/// In a composition the root and the component read the result as the
+/// component writes it, although the composition renames it.
+#[test]
+fn a_composition_reads_the_result_of_an_instance() {
+    let dir = std::env::temp_dir().join(format!("idealis-result-parts-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    std::fs::write(
+        dir.join("counter.ideal"),
+        "export model Counter {
+  var n: one Nat
+  init { n = 0 }
+  behavior inc() -> total: Int { guard { n < 2 } update { n = n + 1 } return n' }
+  transition Counts on inc { total = n + 1 }
+}\n",
+    )
+    .unwrap();
+    let root = dir.join("root.ideal");
+    std::fs::write(
+        &root,
+        "import { Counter } from \"./counter.ideal\"
+model Root {
+  instance a = Counter
+  instance b = Counter
+  var total: one Nat
+  init { total = 0 }
+  behavior both() includes a.inc() { update { total = total + 1 } }
+  transition Seen on b.inc { total = after(b.n) }
+  scope Int = 0..3
+}\n",
+    )
+    .unwrap();
+    let loaded = idealis_check::project::load_model_source(root.to_str().unwrap());
+    std::fs::remove_dir_all(&dir).unwrap();
+    let (model, _) = loaded.unwrap_or_else(|error| panic!("{error}"));
+    let judged: Vec<_> = model
+        .transitions
+        .iter()
+        .map(|check| (check.name.as_str(), check.actions.concat()))
+        .collect();
+    assert_eq!(
+        judged,
+        [
+            ("Seen", "b_inc".to_owned()),
+            ("a_Counts", "both".to_owned()),
+            ("b_Counts", "b_inc".to_owned())
+        ]
+    );
+    // `total` is the result, as a parameter's name is the parameter; the
+    // root's variable of that name is read in a transition on no behavior.
+    assert!(!format!("{:?}", model.transitions).contains("total"));
+}

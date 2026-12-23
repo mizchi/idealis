@@ -676,6 +676,25 @@ fn types(text: &Source<'_>, at: &Located<'_>, out: &mut Explanation) {
     let message = at.message;
     let names = identifiers(text);
     if let Some(name) = message.strip_prefix("unknown name ") {
+        // A behavior's result outside a transition on it (#400).
+        if let Some((name, behavior)) = name
+            .split_once(": it is the result of ")
+            .and_then(|(name, rest)| Some((name, rest.split_once(',')?.0)))
+        {
+            point(text, at, out, name);
+            out.code = "result-outside-transition";
+            out.summary = format!("`{name}` is the result of `{behavior}` and has no value here");
+            out.rule = format!(
+                "A result is no part of the state. Only a transition on its behavior reads it: `transition Name on {behavior} {{ … {name} … }}`."
+            );
+            out.fixes.push(Fix {
+                description: format!(
+                    "Read `{name}` in a `transition Name on {behavior} {{ … }}`, or write the expression that `{behavior}` returns."
+                ),
+                replacement: None,
+            });
+            return;
+        }
         let name = name.trim();
         if variant_tags(text).iter().any(|tag| tag == name) {
             point(text, at, out, name);
