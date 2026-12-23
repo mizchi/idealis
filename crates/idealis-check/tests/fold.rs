@@ -242,7 +242,7 @@ fn a_long_fold_is_answered_or_refused_aloud() {
 }
 
 #[test]
-fn sat_and_inductive_name_the_fold_they_do_not_read() {
+fn sat_names_the_fold_it_does_not_read_and_inductive_reads_it() {
     let path = write("sat", "ideal", &closed("fold(i: 1..2, a = 0 | a + i) = 3"));
     let refusal = answer(&path, "P", "sat");
     assert!(
@@ -251,7 +251,14 @@ fn sat_and_inductive_name_the_fold_they_do_not_read() {
     );
     let (_, stdout, _) = run(&["inductive", path.to_str().unwrap()]);
     let report: serde_json::Value = serde_json::from_str(&stdout).unwrap();
-    let text = report.to_string();
-    assert!(text.contains("the expression Fold"), "{text}");
+    assert_eq!(report["invariants"][0]["answer"], "inductive", "{report}");
+    // 0 + 1 + 2 is 3, not 4: the elements are visited once each.
+    std::fs::write(&path, closed("fold(i: 1..2, a = 0 | a + i) = 4")).unwrap();
+    let (_, stdout, _) = run(&["inductive", path.to_str().unwrap()]);
+    let report: serde_json::Value = serde_json::from_str(&stdout).unwrap();
+    assert_eq!(
+        report["invariants"][0]["answer"], "not-inductive",
+        "{report}"
+    );
     std::fs::remove_file(path).unwrap();
 }

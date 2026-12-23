@@ -1056,3 +1056,36 @@ fn a_key_of_a_range_a_config_fixes_has_a_row_per_cell() {
     let report = inductive(&fixture("fixtures/record-keys/grid.ideal", None), WORK);
     assert_eq!(answer(&report, "Cells"), Answer::Unsupported, "{report:?}");
 }
+
+#[test]
+fn a_fold_visits_the_elements_of_a_sequence_in_order() {
+    let report = inductive(&fixture("fixtures/fold/shop.ideal", None), WORK);
+    assert_eq!(
+        answer(&report, "BoughtWithinOffers"),
+        Answer::Inductive,
+        "{report:?}"
+    );
+}
+
+/// A fold over a range of fixed ends: the sum 0 + 1 + 2 + 3 is 6 only if
+/// every element is visited once, and `total` can only be that sum.
+const TRIANGLE: &str = "
+model Triangle {
+  var total: one Int
+  init { total = 0 }
+  behavior add() {
+    update { total = fold(i: 0..3, acc = 0 | acc + i) }
+  }
+  invariant Six { total = 0 or total = 6 }
+  invariant NotSeven { total != 7 }
+  scope Int = 0..8
+}";
+
+#[test]
+fn a_fold_over_a_range_adds_each_integer_once() {
+    let report = inductive(&idealis_model::parse(TRIANGLE).unwrap(), WORK);
+    assert_eq!(answer(&report, "Six"), Answer::Inductive, "{report:?}");
+    let wrong = TRIANGLE.replace("total = 0 or total = 6", "total = 0 or total = 5");
+    let report = inductive(&idealis_model::parse(&wrong).unwrap(), WORK);
+    assert_eq!(answer(&report, "Six"), Answer::NotInductive, "{report:?}");
+}

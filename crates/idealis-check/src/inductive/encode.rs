@@ -17,6 +17,10 @@ const SQUARED_NODES: usize = 16;
 /// The most rows whose `lone` compares every pair (plan 0177).
 const LADDER_ROWS: usize = 6;
 
+/// The most values of a fold's accumulator carried as terms of the ones
+/// before; more are named by fresh integers (#386).
+const FOLD_ROWS: usize = 16;
+
 /// The most elements of a range of literal bounds (plan 0177).
 const RANGE_ELEMENTS: i64 = 4096;
 
@@ -950,6 +954,51 @@ impl<'m> Encoder<'m> {
         }
     }
 
+    /// The one value of a set as one element, with whether it has one: a
+    /// set of several rows of the same shape gets fresh integers equal to
+    /// the present row's, as `scalar` names an integer.
+    fn single(&mut self, set: &Set) -> R<(String, Elem)> {
+        let set = set.clone().normalize();
+        if let [(guard, tuple)] = set.0.as_slice() {
+            let [elem] = tuple.as_slice() else {
+                return Err("a value of tuples".into());
+            };
+            return Ok((guard.clone(), elem.clone()));
+        }
+        let Some((_, first)) = set.0.first() else {
+            return Err("an empty value".into());
+        };
+        let shape = skeleton(first);
+        if first.len() != 1 || set.0.iter().any(|(_, tuple)| skeleton(tuple) != shape) {
+            return Err("a value of several shapes".into());
+        }
+        fn fresh(elem: &Elem, decls: &mut Decls) -> Elem {
+            match elem {
+                Elem::Int(_) => {
+                    Elem::Int(decls.int(format!("aux.value.{}", decls.ints.len()), false))
+                }
+                Elem::Record(name, fields) => Elem::Record(
+                    name.clone(),
+                    fields.iter().map(|f| fresh(f, decls)).collect(),
+                ),
+                Elem::Variant(tag, payload) => Elem::Variant(
+                    tag.clone(),
+                    payload.iter().map(|f| fresh(f, decls)).collect(),
+                ),
+                Elem::Sequence(items) => {
+                    Elem::Sequence(items.iter().map(|f| fresh(f, decls)).collect())
+                }
+                atom => atom.clone(),
+            }
+        }
+        let value = fresh(&first[0], &mut self.decls);
+        for (guard, tuple) in &set.0 {
+            let holds = tuple_eq(std::slice::from_ref(&value), tuple);
+            self.decls.facts.push(implies(guard.clone(), holds));
+        }
+        Ok((set.some(), value))
+    }
+
     /// The condition under which an evaluation encoded since the last call
     /// fails (#320): `false` when none can.
     pub fn faults(&mut self) -> String {
@@ -1498,6 +1547,79 @@ impl<'m> Encoder<'m> {
                     _ => format!("(+ {})", terms.join(" ")),
                 };
                 Set(vec![(and(defined), vec![Elem::Int(total)])])
+            }
+            Expr::Fold(fold) => {
+                // Each element in order binds the accumulator the one before
+                // it gave (#386): over the elements of each row of the
+                // sequence, or of a range whose ends a fact or config fixes.
+                let runs = match fold.ends(self.model) {
+                    Some((low, high)) => {
+                        let (Some(low), Some(high)) =
+                            (self.model.divisor(low), self.model.divisor(high))
+                        else {
+                            return Err("a fold over a range whose ends vary".into());
+                        };
+                        if high - low >= RANGE_ELEMENTS {
+                            return Err("a fold over a range of too many integers".into());
+                        }
+                        vec![(
+                            "true".to_owned(),
+                            (low..=high)
+                                .map(|value| Elem::Int(int_literal(value)))
+                                .collect(),
+                        )]
+                    }
+                    None => self.sequences(&fold.domain, env)?,
+                };
+                let init = self.expr(&fold.init, env)?;
+                let mut out = Vec::new();
+                for (guard, items) in runs {
+                    let acc = self.under(&guard, |this| {
+                        // Every step's integers hold only in its own run, so
+                        // the runs of absent sequences constrain nothing.
+                        let mut acc = Set(init
+                            .0
+                            .iter()
+                            .map(|(row, tuple)| (and([guard.clone(), row.clone()]), tuple.clone()))
+                            .collect());
+                        for item in &items {
+                            // The body runs once per value the accumulator
+                            // may have, so a branch's integers stay terms of
+                            // the ones before; past a few values they are
+                            // named instead.
+                            if acc.0.len() > FOLD_ROWS {
+                                let (present, value) = this.single(&acc)?;
+                                acc = Set(vec![(present, vec![value])]);
+                            }
+                            let mut next = Vec::new();
+                            for (row, tuple) in std::mem::take(&mut acc.0) {
+                                let [value] = <[Elem; 1]>::try_from(tuple)
+                                    .map_err(|_| "a fold of tuples".to_owned())?;
+                                let mut inner = env.clone();
+                                inner.bound.insert(fold.element.clone(), item.clone());
+                                inner.bound.insert(fold.accumulator.clone(), value);
+                                let body =
+                                    this.under(&row, |this| this.expr(&fold.body, &inner))?;
+                                for (guard, tuple) in body.0 {
+                                    next.push((and([row.clone(), guard]), tuple));
+                                }
+                            }
+                            acc = Set(next).normalize();
+                        }
+                        Ok(acc)
+                    })?;
+                    out.extend(
+                        acc.0
+                            .into_iter()
+                            .map(|(row, tuple)| (and([guard.clone(), row]), tuple)),
+                    );
+                }
+                // One value per sequence: as one element, an assignment of
+                // it needs no comparison of every pair of rows.
+                match self.single(&Set(out.clone())) {
+                    Ok((present, value)) if out.len() > 1 => Set(vec![(present, vec![value])]),
+                    _ => Set(out),
+                }
             }
             Expr::Map(var, _, domain, body) => {
                 // A row `k -> v` for each key of the domain and each value

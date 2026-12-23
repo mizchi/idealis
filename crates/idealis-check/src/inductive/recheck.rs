@@ -208,8 +208,25 @@ pub fn confirm(
     changed.unchecked.clear();
     changed.transitions.clear();
     changed.temporal.clear();
-    let low = ints.iter().copied().min().unwrap_or(0).min(0) - 2;
-    let high = ints.iter().copied().max().unwrap_or(0).max(0) + 2;
+    // The model's own scope too: a step's result, which the CTI does not
+    // hold, may lie past the CTI's integers but within it.
+    let (scope_low, scope_high) = model.scope.ints.unwrap_or((0, 0));
+    let low = ints
+        .iter()
+        .copied()
+        .min()
+        .unwrap_or(0)
+        .min(0)
+        .min(scope_low)
+        - 2;
+    let high = ints
+        .iter()
+        .copied()
+        .max()
+        .unwrap_or(0)
+        .max(0)
+        .max(scope_high)
+        + 2;
     changed.scope.ints = Some((low, high));
     // The wider scope has more values of a record key with an integer; the
     // encoding holds none past `scope Int` (#385).
