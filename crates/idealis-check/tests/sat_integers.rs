@@ -227,3 +227,69 @@ fn a_scope_past_alloys_integers_is_unsupported() {
         "{answer}"
     );
 }
+
+/// Three items by the 16 integers of 4 bits fit ralloy's 64 tuples per
+/// field. A count bounded by the 8 atoms of the model takes 5 bits.
+fn counted(properties: &str) -> String {
+    format!(
+        "entity Item
+enum Color = C1 | C2 | C3 | C4 | C5
+model Counters {{
+  var seen: Item -> one Nat
+  var color: one Color
+  init {{
+    seen = Item -> 0
+    color = C1
+  }}
+  behavior bump(i: Item) {{
+    guard {{ i.seen < 1 }}
+    update {{ seen[i] = 1 }}
+  }}
+  {properties}
+  scope Item = 3, Int = 0..3, steps = 3
+}}
+"
+    )
+}
+
+/// A relation too wide for ralloy once a count widens the integers is
+/// declined, not reported as an error (#406).
+#[test]
+fn a_count_that_widens_a_relation_past_ralloys_field_is_unsupported() {
+    agrees(
+        "uncounted",
+        &counted("invariant Bounded { all i: Item | i.seen <= 3 }"),
+        &[("Bounded", "holds")],
+    );
+    let sat = answers(
+        "counted",
+        &counted("invariant Bounded { all i: Item | i.seen <= #Item }"),
+        "sat",
+    );
+    for question in ["Bounded", "Declarations"] {
+        let answer = verdict(&sat, question)["verdict"].as_str().unwrap();
+        assert!(
+            answer.starts_with("unsupported: ") && answer.contains("seen may hold 96 tuples"),
+            "{question}: {answer}"
+        );
+    }
+}
+
+/// A count in a transition property declines that property only: the state
+/// properties keep the narrower integers (#406).
+#[test]
+fn a_count_in_a_transition_property_declines_only_that_property() {
+    let sat = agrees(
+        "counted-transition",
+        &counted(
+            "invariant Bounded { all i: Item | i.seen <= 3 }
+  transition Few { all i: Item | i.after(seen) <= #Item }",
+        ),
+        &[("Bounded", "holds"), ("Declarations", "holds")],
+    );
+    let answer = verdict(&sat, "Few")["verdict"].as_str().unwrap();
+    assert!(
+        answer.starts_with("unsupported: ") && answer.contains("seen may hold 96 tuples"),
+        "{answer}"
+    );
+}
